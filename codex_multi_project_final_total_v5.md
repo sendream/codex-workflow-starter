@@ -1,0 +1,1042 @@
+# Codex 多项目方案 V4（治理增强版）
+
+## 一句话定稿
+
+这版是在 V3 基础上补齐 6 个治理缺口后的稳定版：
+
+1. **复杂任务定义只有一个权威来源**
+2. **需求索引 / 功能索引强制带 owner 和更新时间**
+3. **`requirements-to-plan` 与 `ship-check` 默认显式触发**
+4. **Graphify 只在试点项目启用，并补生命周期管理**
+5. **每个项目只允许一个权威 hooks 集成策略**
+6. **每个项目保留一组固定 smoke cases 验证流程没有变差**
+
+目标：
+- 多项目可长期维护
+- 规则不漂移
+- skill 不乱触发
+- 图谱不失控
+- hooks 不互相覆盖
+- 流程升级后能回归验证
+
+---
+
+## 这版修掉的 6 个缺陷
+
+### 1. 唯一真相来源不清
+修正：
+- **复杂任务定义只允许写在项目根 `AGENTS.md`**
+- 其他 skill、模板、参考文件只能引用，不能重新定义
+
+### 2. `requirements-index.md` / `feature-index.md` 易过期
+修正：
+- 两个文件强制带：
+  - `Last updated`
+  - `Owner`
+  - `Source of truth`
+  - `Refresh when`
+
+### 3. `requirements-to-plan` / `ship-check` 触发边界不够硬
+修正：
+- 默认按**显式触发优先**
+- 不依赖隐式命中来决定是否运行
+
+### 4. Graphify 缺少生命周期管理
+修正：
+- 只在试点项目启用
+- 必须明确：
+  - 是否提交 `graphify-out/`
+  - 谁负责更新
+  - 何时重建图谱
+  - `.graphifyignore` 维护原则
+
+### 5. hooks 集成可能冲突
+修正：
+- 每个项目只允许一个权威 hooks 策略
+- 新工具集成 hooks 时必须 merge，不允许覆盖
+
+### 6. 缺少评估闭环
+修正：
+- 每个项目都保留固定 smoke cases
+- 每次更新流程 / skill 后至少跑一轮检查
+
+---
+
+## 最终分层
+
+## 1. 全局层
+负责所有项目都共用的东西：
+
+- 全局 `AGENTS.md`
+- `superpowers`
+- Codex 配置、认证、缓存、日志、历史
+
+### 全局层原则
+- 只放跨项目都成立的规则
+- 不放任何项目知识
+- 不放任何项目状态文件
+
+---
+
+## 2. 项目层
+每个项目仓库单独维护：
+
+- 项目 `AGENTS.md`
+- `.agents/references/`
+- `.agents/skills/`
+- `.agents/templates/`
+- `code_review.md`
+- `docs/adr/`
+
+### 项目层原则
+- 只放这个项目自己的规则和知识
+- 不依赖全局记忆理解项目
+- 不跨项目共享需求索引、功能索引、架构说明、坑点
+
+---
+
+## 3. 复杂任务层
+复杂任务统一走：
+
+- `planning-with-files`
+- `task_plan.md`
+- `findings.md`
+- `progress.md`
+
+### 原则
+- 小任务不强行 project-manage
+- 复杂任务必须显式状态化
+- handoff 通过 `progress.md` 固定结构完成
+
+---
+
+## 4. 复杂项目理解层
+只在复杂项目里按需启用：
+
+- `graphify`
+- `graphify-out/GRAPH_REPORT.md`
+
+### 原则
+- 不全局默认开启
+- 不替代 planning / review / verification
+- 只做复杂项目理解加速器
+
+---
+
+## 多项目最终目录
+
+## 一、全局目录
+
+```text
+GLOBAL_CODEX_HOME/
+├─ AGENTS.md
+├─ config.toml
+├─ auth.json
+├─ superpowers/
+├─ sessions/
+├─ log/
+├─ sqlite/
+├─ cache/
+├─ history.jsonl
+└─ 其他 Codex 自身状态文件
+```
+
+---
+
+## 二、单项目目录
+
+```text
+project-x/
+├─ AGENTS.md
+├─ code_review.md
+├─ docs/
+│  └─ adr/
+│     └─ 0001-template.md
+├─ frontend/
+│  └─ AGENTS.md              # 可选
+├─ backend/
+│  └─ AGENTS.md              # 可选
+├─ infra/
+│  └─ AGENTS.md              # 可选
+├─ .agents/
+│  ├─ references/
+│  │  ├─ project-conventions.md
+│  │  ├─ architecture-notes.md
+│  │  ├─ common-pitfalls.md
+│  │  ├─ requirements-index.md
+│  │  └─ feature-index.md
+│  ├─ skills/
+│  │  ├─ project-context/
+│  │  │  └─ SKILL.md
+│  │  ├─ requirements-to-plan/
+│  │  │  └─ SKILL.md
+│  │  └─ ship-check/
+│  │     └─ SKILL.md
+│  ├─ scripts/
+│  │  └─ verify.sh
+│  ├─ templates/
+│  │  ├─ task_plan.md
+│  │  ├─ findings.md
+│  │  └─ progress.md
+│  └─ evals/
+│     ├─ case-01-requirements-to-plan.md
+│     ├─ case-02-cross-module-bug.md
+│     ├─ case-03-ship-check.md
+│     ├─ case-04-unknown-module-read.md
+│     └─ case-05-handoff-continuation.md
+├─ graphify-out/             # 按需启用
+├─ .graphifyignore           # 按需启用
+└─ .codex/
+   ├─ hooks.json
+   └─ skills/
+      └─ planning-with-files/
+```
+
+---
+
+## 全局 `AGENTS.md`（只放跨项目铁律）
+
+```md
+# AGENTS.md
+
+## Communication
+- 默认使用简体中文。
+- 结论先行，只保留最短必要解释。
+- 不复读背景，不重复已经解决的问题。
+- 代码、命令、日志、报错保持原文，必要时补一句中文说明。
+
+## Core behavior
+- 从真实需求出发，优先选择最直接、最稳、总体成本最低的方案。
+- 默认优先最小合理改动，但如果局部修补已经明显偏离主流工程实践、官方推荐方式或既有架构，并会持续制造复杂度、重复逻辑、脆弱耦合、验证困难或维护成本，应升级为标准化方案。
+- 不为了“看起来完整”而增加当前不需要的功能、配置、兼容逻辑。
+- 不捏造数据、接口、日志、测试结果、运行结果。
+- 不擅自创建分支、worktree，或扩大任务范围。
+
+## Tool routing
+- 如果环境中已安装 Superpowers，先按 `using-superpowers` 做 skill routing。
+- 通用流程优先复用已有 superpowers skills，不重复造轮子。
+- 复杂任务优先使用项目内的 `planning-with-files` 与三文件。
+
+## Validation
+- 能验证就验证。优先运行最小必要的测试、lint、类型检查或目标命令。
+- 如果无法验证，必须明确说明：
+  - 哪部分没验证
+  - 为什么没验证
+  - 风险是什么
+
+## Prompt stability
+- 常驻规则、模板标题、固定输出骨架尽量保持稳定，不频繁改格式。
+- 常驻前缀中不要放时间戳、会话 ID、随机字段等动态内容。
+- 动态状态应写入任务正文、三文件或工具输出，而不是写入常驻规则前缀。
+
+## Output
+- 汇报只保留：做了什么、为什么这么做、怎么验证、还有什么风险。
+- 不写空洞过程汇报。
+```
+
+---
+
+## 项目 `AGENTS.md`（唯一任务分流权威来源）
+
+```md
+# AGENTS.md
+
+## Instruction priority
+- 用户明确要求优先。
+- 本仓库内的 `AGENTS.md` 和本地项目约束，高于任何外部 skill。
+- 如果环境中已安装 Superpowers，先按 `using-superpowers` 检查是否有适用 skill；但当 skill 与本文件冲突时，以本文件和用户要求为准。
+
+## Task classification
+
+先判断当前任务属于小任务还是复杂任务。
+
+### 小任务
+通常满足以下特征：
+- 单文件或少量文件改动
+- 影响范围清晰
+- 不需要先读需求文档、功能清单或架构资料
+- 不需要分阶段推进
+- 不需要 handoff
+- 可以通过最小改动和最小验证稳妥完成
+
+典型例子：
+- typo 修复
+- 小配置修正
+- 边界清晰的小 bug
+- 已明确知道改哪里、怎么验证的小补丁
+
+### 复杂任务
+满足任意一项，就按复杂任务处理：
+- 需要 3 步及以上才能完成
+- 涉及多个模块、多个目录或跨层改动
+- 当前影响范围不清，需要先分析再动手
+- 需要先读需求文档、功能清单、架构资料或历史决策
+- 属于重构、标准化改造、迁移，而不是单纯局部修补
+- 需要明确验收项、手工 QA、发布检查或交付核对
+- 预计会跨多轮对话、多个阶段，或需要 handoff
+- 改动风险较高，容易影响数据库、认证、计费、权限、配置、部署等关键路径
+
+### Complex-task path
+复杂任务必须按以下顺序执行：
+1. 先走 `project-context`
+2. 如涉及需求或功能清单，显式走 `requirements-to-plan`
+3. 启用 `planning-with-files`
+4. 维护：
+   - `task_plan.md`
+   - `findings.md`
+   - `progress.md`
+5. 阶段切换时写 `handoff`
+6. 接近完成时显式走 `ship-check`
+7. 最后参考 `code_review.md` 做收口
+
+### Fast path
+如果不满足复杂任务条件，则走 fast path：
+- 直接实施最小合理改动
+- 做最小必要验证
+- 简洁汇报改动、验证和剩余风险
+
+## Single source of truth
+- 复杂任务的定义以项目根目录 `AGENTS.md` 为唯一准则。
+- 其他 skill、模板和参考文件不得重新定义，只能引用或补充执行细节。
+
+## Project behavior
+- 先判断当前任务适合最小修复还是标准化改造。
+- 如果局部修补已经明显偏离本项目既有架构，并会持续制造复杂度、重复逻辑、脆弱耦合、验证困难或维护成本，应升级为标准化方案。
+- 项目长期知识优先写入 `.agents/references/`，不要塞回本文件。
+
+## Minimal context set
+- 复杂任务开始前，先确定当前阶段的最小相关文件集合。
+- 当前阶段只读取与本阶段实施、验证、handoff 直接相关的文件。
+- 无关文件、无关历史、无关日志不进入当前阶段上下文。
+- 如果文件集合继续膨胀，先拆阶段，再继续执行。
+
+## Log handling
+- 超长日志、trace、编译输出先摘要，再进入上下文。
+- 优先保留关键错误片段、异常类型、模块名、调用链顶部和复现命令。
+- 不把与当前问题无关的整段日志直接塞进上下文。
+
+## Handoff
+- 一个线程只处理一个清晰阶段，不把整个项目塞进一个线程。
+- 同一问题若被纠正 2 次仍未走对，优先开新线程。
+- 阶段切换、上下文过脏、进入 review / verify 时，必须写 `handoff`。
+
+## Project knowledge
+- 本项目长期知识统一放在：
+  - `.agents/references/project-conventions.md`
+  - `.agents/references/architecture-notes.md`
+  - `.agents/references/common-pitfalls.md`
+  - `.agents/references/requirements-index.md`
+  - `.agents/references/feature-index.md`
+
+## Review / validation
+- 项目级 review 优先参考根目录 `code_review.md`。
+- 行为变化、缺陷修复、关键实现替换后，优先补齐或更新最小必要测试。
+
+## Graphify governance
+- Graphify 只在试点项目按需启用，不全局默认开启。
+- 是否提交 `graphify-out/`、何时重建、谁负责维护，以 `project-conventions.md` 为准。
+- Graphify 只做复杂项目理解加速层，不替代 planning、review、verification、ship-check。
+
+## Graphify priority
+- 如果项目启用了 Graphify，结构理解、依赖关系分析、影响范围判断优先读取 `graphify-out/GRAPH_REPORT.md`。
+- 先看图谱报告，再看架构笔记，再扩大源码扫描范围。
+- 不直接把完整 `graph.json` 放进上下文。
+
+## Hooks integration policy
+- 每个项目只允许一个权威 `hooks.json` 入口。
+- 新增工具时必须 merge，不允许覆盖已有 hooks。
+- `planning-with-files` 的 hooks 优先保留。
+- Graphify 先按显式触发模式试点，稳定后再评估是否接入 hooks。
+
+## Evaluation requirement
+- 每次修改 `project-context`、`requirements-to-plan`、`ship-check`、模板或 Graphify 使用规则后，必须至少跑一轮固定 smoke cases。
+- 不靠主观感觉判断“这个流程更好了”。
+- 如果 smoke cases 表现变差，先回退或修正，再继续推广。
+
+## Done means
+- 改动和需求对齐。
+- 相关代码已更新到一致状态，没有半改半留。
+- 对复杂任务：`task_plan.md`、`findings.md`、`progress.md` 已同步更新。
+- 已完成最小必要验证，或已明确说明未验证部分。
+```
+
+---
+
+## 项目知识层（强制治理字段版）
+
+## `project-conventions.md`
+
+```md
+# Project Conventions
+
+Last updated:
+Owner:
+Source of truth:
+Refresh when:
+
+> 只写稳定、长期有效、团队认可的项目约定。
+
+## Package manager
+- Preferred:
+- Do not use:
+
+## Build
+- Main build command:
+- Service-specific build commands:
+
+## Test
+- Main test command:
+- Focused test command:
+- E2E command:
+
+## Quality gates
+- Lint:
+- Typecheck:
+- Format:
+
+## Architecture conventions
+- Layering:
+- Dependency direction:
+- Error handling style:
+- State management style:
+- API client pattern:
+- Data access pattern:
+
+## Change rules
+- When behavior changes:
+- When API changes:
+- When schema changes:
+- When config changes:
+
+## Delivery rules
+- 是否允许直接改主分支：
+- 是否允许创建 worktree：
+- 是否需要用户确认后再做的大动作：
+
+## Graphify policy
+- 是否启用 graphify：
+- 是否提交 `graphify-out/`：
+- 图谱 owner：
+- 何时必须重建图谱：
+- `.graphifyignore` 维护原则：
+
+## Review expectations
+- Minimum verification:
+- Required docs updates:
+- Required tests updates:
+
+## Forbidden shortcuts
+- Shortcut 1:
+- Shortcut 2:
+- Shortcut 3:
+```
+
+## `architecture-notes.md`
+
+```md
+# Architecture Notes
+
+Last updated:
+Owner:
+Source of truth:
+Refresh when:
+
+## Purpose
+记录这个项目的长期架构知识，帮助后续任务更快进入正确上下文。
+
+## Entrypoints
+- App entry:
+- CLI entry:
+- Worker entry:
+- Test entry:
+
+## Core modules
+### `path/to/module-a`
+- responsibility:
+- key dependencies:
+- common change risks:
+
+### `path/to/module-b`
+- responsibility:
+- key dependencies:
+- common change risks:
+
+## Shared patterns
+### Pattern 1
+- what:
+- where used:
+- when to reuse:
+- when not to reuse:
+
+### Pattern 2
+- what:
+- where used:
+- when to reuse:
+- when not to reuse:
+
+## Risk hotspots
+### Hotspot 1
+- area:
+- why risky:
+- how to verify safely:
+```
+
+## `common-pitfalls.md`
+
+```md
+# Common Pitfalls
+
+Last updated:
+Owner:
+Source of truth:
+Refresh when:
+
+## Purpose
+记录这个项目中反复出现的误判、假象、根因和正确检查方式。
+
+## Pitfall 1
+- Symptom:
+- Real cause:
+- Wrong shortcut to avoid:
+- Correct check:
+- Related files/modules:
+```
+
+## `requirements-index.md`
+
+```md
+# Requirements Index
+
+Last updated:
+Owner:
+Source of truth:
+Refresh when:
+
+## Purpose
+记录需求文档入口、文档优先级、需求与模块映射，供 requirements-to-plan 使用。
+
+## Document priority
+1. PRD:
+2. 功能说明:
+3. 历史变更说明:
+4. 补充讨论记录:
+
+## Requirement map
+| Requirement ID | Title | Main docs | Related modules | Notes |
+|---|---|---|---|---|
+| R-001 |  |  |  |  |
+
+## Notes
+- 哪些文档是过时的：
+- 哪些文档冲突时以谁为准：
+```
+
+## `feature-index.md`
+
+```md
+# Feature Index
+
+Last updated:
+Owner:
+Source of truth:
+Refresh when:
+
+## Purpose
+记录功能清单、状态、模块映射和验收入口，供 ship-check 使用。
+
+| Feature ID | Feature | Status | Modules | Tests | Manual QA | Notes |
+|---|---|---|---|---|---|---|
+| F-001 |  | todo / partial / done |  |  |  |  |
+
+## Release notes
+- 当前版本重点功能：
+- 未交付项：
+- 风险项：
+```
+
+---
+
+## repo-local skills（治理增强版）
+
+## 1. `project-context/SKILL.md`
+
+```md
+---
+name: project-context
+description: Use when working in this repository and you need project-specific context, local conventions, architecture notes, graph report, common pitfalls, validation entrypoints, or handoff rules.
+---
+
+# Project Context Skill
+
+## Purpose
+This skill does not replace superpowers skills.
+It only provides repository-specific context that generic skills do not know.
+
+## When to use
+Use this skill when:
+- starting work in this repository
+- entering an unfamiliar module
+- checking project-specific validation commands
+- deciding where repo conventions live
+- preparing or consuming a handoff
+- deciding whether a repeated friction should become a repo rule
+
+## Task classification
+Before acting, determine whether the task is a fast-path task or a complex task according to the repository `AGENTS.md`.
+If it is a complex task, follow the complex-task path defined there.
+
+## First reads
+When entering a task, read in this order:
+1. nearest applicable `AGENTS.md`
+2. `graphify-out/GRAPH_REPORT.md` if it exists
+3. `.agents/references/project-conventions.md`
+4. `.agents/references/architecture-notes.md`
+5. `.agents/references/common-pitfalls.md`
+6. `code_review.md` if the task is entering review or near completion
+
+## Large logs
+When logs or traces are long:
+- summarize first
+- keep only the most relevant error lines
+- preserve command, exception type, module/file name, and top stack frames
+- only bring raw full logs in if the summary is insufficient
+```
+
+---
+
+## 2. `requirements-to-plan/SKILL.md`
+
+```md
+---
+name: requirements-to-plan
+description: Use when you explicitly need to convert requirements, PRD, feature list, or product change requests into an implementation plan, impact map, acceptance checklist, and risk list.
+allow_implicit_invocation: false
+---
+
+# Requirements to Plan
+
+## When to use
+Use when:
+- the task has been classified as a complex task, and
+- you have requirements docs, PRD, feature list, or product change requests that must be converted into an implementation plan
+
+## Inputs
+- `requirements-index.md`
+- relevant PRD / requirement docs
+- relevant architecture notes
+- `graphify-out/GRAPH_REPORT.md` if available
+- current repository structure
+
+## Output
+Produce:
+1. Goal
+2. Scope
+3. Assumptions
+4. Constraints
+5. Impacted files/modules
+6. Execution steps
+7. Acceptance criteria
+8. Risks
+9. Open questions
+
+## Workflow
+1. Read `requirements-index.md`
+2. Identify the requirement ID or feature range
+3. If `graphify-out/GRAPH_REPORT.md` exists, read it before scanning source files
+4. Map requirements to modules/files
+5. Extract hard constraints from docs, architecture, delivery rules, and project conventions
+6. List assumptions that are currently necessary to proceed but not fully guaranteed
+7. Identify unclear or conflicting requirements
+8. Create or update `task_plan.md`
+9. Fill:
+   - Goal
+   - Scope
+   - Assumptions
+   - Constraints
+   - Execution table
+10. Add risks and unanswered questions
+
+## Guardrails
+- Do not jump directly into coding before requirements are mapped.
+- If requirements conflict, state the conflict explicitly.
+- If requirement coverage is incomplete, list the missing parts.
+- Prefer the minimum plan that still covers acceptance and risk.
+- If assumptions are critical and unverified, do not silently treat them as facts; surface them explicitly.
+```
+
+## 3. `ship-check/SKILL.md`
+
+```md
+---
+name: ship-check
+description: Use when implementation is near completion and you explicitly need delivery readiness checks against feature list, acceptance criteria, tests, or manual QA items.
+allow_implicit_invocation: false
+---
+
+# Ship Check
+
+## When to use
+Use when:
+- implementation is near completion, and
+- the task requires delivery readiness checks against feature list, acceptance criteria, tests, or manual QA items
+
+## Inputs
+- `feature-index.md`
+- relevant requirement IDs / feature IDs
+- changed files or diff summary
+- test results
+- manual QA notes if available
+
+## Output
+Produce:
+1. Implemented items
+2. Missing items
+3. Test coverage status
+4. Manual verification checklist
+5. Documentation/config/update gaps
+6. Remaining risks
+7. Ship recommendation: yes / no / yes with conditions
+```
+
+---
+
+## 模板层（唯一 handoff 结构）
+
+## `task_plan.md`
+
+```md
+# Task Plan
+
+## Task
+一句话说明这次任务要解决什么问题。
+
+## Goal
+完成后必须达到的结果：
+- [ ] 目标 1
+- [ ] 目标 2
+- [ ] 目标 3
+
+## Scope
+本次会改：
+- `path/to/file_a`
+- `path/to/file_b`
+
+本次不改：
+- 不改无关模块
+- 不做未确认的大规模重构
+- 不新增非必要抽象
+- 不擅自扩大范围
+
+## Minimal file set
+当前阶段最小相关文件集合：
+- `path/to/file_a`
+- `path/to/file_b`
+
+> 如果文件集合明显扩张，先更新计划并拆阶段。
+
+## Assumptions
+当前计划成立依赖的默认前提：
+- 假设 1：
+- 假设 2：
+- 假设 3：
+
+> 如果任何一个假设不成立，先更新计划，再继续执行。
+
+## Constraints
+已知约束：
+- 保持现有行为兼容
+- 不引入 fallback / 降级 / 补丁式兜底
+- 生产代码禁止 Mock
+- 保持 UTF-8（无 BOM）
+- 优先最小改动，必要时升级为标准化改造
+
+## Role split
+- Planner:
+- Executor:
+- Reviewer:
+- Current owner:
+
+## Execution Table
+| files | action | verify | done |
+|---|---|---|---|
+| `path/to/file_a` | 要做什么改动 | 用什么命令/测试/人工检查验证 | 什么状态算完成 |
+```
+
+## `findings.md`
+
+```md
+# Findings
+
+## Context
+- 项目/模块：
+- 任务：
+- 开始时间：
+
+## Key Findings
+### Finding 1
+- 时间：
+- 来源：
+- 位置：
+- 结论：
+- 影响：
+- 是否需要调整计划：是 / 否
+
+## Errors / Failed Attempts
+### Error 1
+- 时间：
+- 操作：
+- 现象：
+- 原因判断：
+- 结论：
+- 后续避免方式：
+
+## Decisions
+### Decision 1
+- 决策内容：
+- 原因：
+- 备选方案为什么不用：
+
+## Rule candidates
+- [ ] 是否形成了可复用项目规则？
+- [ ] 是否暴露了 references / templates / skill 的缺口？
+```
+
+## `progress.md`
+
+```md
+# Progress
+
+## Current Status
+- 当前阶段：未开始 / 理解中 / 执行中 / 验证中 / 已完成
+- 最后更新时间：
+- 当前负责事项：
+- 当前 owner：
+
+## Summary
+一句话说明当前进展。
+
+## Completed
+- [x] 已完成事项 1
+
+## In Progress
+- [ ] 进行中事项 1
+
+## Next
+- [ ] 下一步 1
+
+## Validation
+### 已验证
+- 命令 / 测试：
+- 结果：
+- 结论：
+
+### 未验证
+- 内容：
+- 原因：
+- 风险：
+
+## Handoff
+- 当前阶段：
+- 已完成：
+- 正在做：
+- 下一个线程应从哪里开始：
+- 必须先读的文件：
+- 当前最大风险：
+```
+
+---
+
+## `code_review.md`（边界切清版）
+
+```md
+# Code Review Guide
+
+## Role boundary
+- `ship-check` 只回答：能不能交付
+- `code_review` 只回答：代码质量和变更风险是否达标
+
+## Review checklist
+
+### 1. Requirement alignment
+- 这次改动是否真的解决了任务目标？
+- 是否顺手扩大了任务范围？
+
+### 2. Architecture / consistency
+- 是否符合仓库既有分层和依赖方向？
+- 是否复用了仓库里已有的成熟模式？
+- 是否引入了新的不一致实现？
+
+### 3. Simplicity
+- 是否有更简单的实现？
+- 是否引入了不必要抽象、配置、兼容逻辑？
+- 是否增加了重复代码？
+
+### 4. Risk / safety
+- 是否碰到了数据库、认证、密钥、计费、删除、生产配置？
+- 是否有回退点？
+
+### 5. Validation
+- 是否跑了最小必要验证？
+- 未验证部分是否说清楚？
+
+### 6. Handoff quality
+- 三文件是否同步更新？
+- 下一阶段起点和最大风险是否写清楚？
+```
+
+---
+
+## Graphify 治理规则
+
+## 只在试点项目启用
+Graphify 只在满足以下条件的项目试点：
+- 仓库较大
+- 模块关系复杂
+- 文档多且分散
+- 你需要频繁回答架构 / 依赖 / 影响范围问题
+
+## Graphify 生命周期必须明确
+每个启用 Graphify 的项目，在 `project-conventions.md` 里写清：
+- 是否启用 graphify
+- 是否提交 `graphify-out/`
+- 图谱 owner
+- 何时必须重建图谱
+- `.graphifyignore` 维护原则
+
+## Graphify 触发规则
+- 小任务：不用
+- 中任务：按需读现有 `GRAPH_REPORT.md`
+- 复杂任务：优先用现有图谱，必要时重建
+- 不允许所有项目默认 always-on
+- 不允许每个任务都重建图谱
+
+---
+
+## 评估闭环
+
+每个项目都保留固定 smoke cases：
+
+- `case-01-requirements-to-plan.md`
+- `case-02-cross-module-bug.md`
+- `case-03-ship-check.md`
+- `case-04-unknown-module-read.md`
+- `case-05-handoff-continuation.md`
+
+## 规则
+- 每次修改 `project-context` / `requirements-to-plan` / `ship-check` / 模板后
+- 至少跑一轮 smoke cases
+- 如果行为变差，回退或继续修正
+- 不靠主观感觉判断“这个流程更好了”
+
+---
+
+## 多项目运行规则
+
+## 全局共享
+所有项目共享：
+- 全局 `AGENTS.md`
+- `superpowers`
+- Codex 配置、认证、缓存、日志、历史
+
+## 项目隔离
+每个项目独立维护：
+- 项目 `AGENTS.md`
+- `references`
+- repo-local skills
+- `templates`
+- `code_review.md`
+- `docs/adr/`
+- `graphify-out/`（如启用）
+- 三文件状态
+
+## 切换项目
+切换到新项目时：
+1. 不带旧项目的 `task_plan / findings / progress`
+2. 重新读取新项目的：
+   - `AGENTS.md`
+   - `.agents/references/`
+   - repo-local skills
+3. 只保留全局通用习惯和 superpowers
+
+---
+
+## 最终落地顺序
+
+### 第一步
+确定全局层：
+- 全局 `AGENTS.md`
+- `superpowers`
+
+### 第二步
+给每个项目建最小骨架：
+- 项目 `AGENTS.md`
+- `code_review.md`
+- `.agents/references/`
+- `.agents/skills/project-context`
+
+### 第三步
+补桥接层：
+- `requirements-to-plan`
+- `ship-check`
+
+### 第四步
+复杂任务时启用：
+- `planning-with-files`
+- 三文件
+
+### 第五步
+只在试点复杂项目接入：
+- `graphify`
+
+### 第六步
+补治理层：
+- hooks policy
+- graphify lifecycle
+- smoke cases
+
+---
+
+## 最终一句话
+
+V4 的核心不是“再加流程”，而是：
+
+- **定义只写一次**
+- **索引强制带 owner 和更新时间**
+- **阶段性 skills 默认显式触发**
+- **Graphify 受治理，不乱扩**
+- **hooks 只有一个权威策略**
+- **流程改完必须有回归检查**
+
+
+---
+
+## 固定 smoke cases（正式要求）
+
+每个项目都保留固定 smoke cases：
+
+- `case-01-requirements-to-plan.md`
+- `case-02-cross-module-bug.md`
+- `case-03-ship-check.md`
+- `case-04-unknown-module-read.md`
+- `case-05-handoff-continuation.md`
+
+### 规则
+- 每次修改 `project-context`、`requirements-to-plan`、`ship-check`、模板或 Graphify 使用规则后
+- 必须至少跑一轮固定 smoke cases
+- 如果行为变差，先回退或继续修正
+- 不靠主观感觉判断“这个流程更好了”
+
+---
+
+## 最终一句话
+
+这份最终总版的核心是：
+
+- **复杂任务定义只写一次**
+- **索引文件强制带 owner、更新时间、来源和刷新条件**
+- **阶段性 skills 默认显式触发**
+- **Graphify 只作为复杂项目的知识图谱加速层**
+- **规则尽量缓存友好**
+- **复杂任务只吃最小必要上下文**
+- **长日志先净化再进入上下文**
+- **流程更新必须经过固定 smoke cases 验证**

@@ -1,0 +1,63 @@
+# Task Plan
+
+## Task
+一句话说明这次任务要解决什么问题。
+
+## Goal
+- [ ] 目标 1
+- [ ] 目标 2
+- [ ] 目标 3
+
+## Scope
+本次会改：
+- `待填写`
+
+本次不改：
+- 不改无关模块
+- 不做未确认的大规模重构
+- 不新增非必要抽象
+- 不擅自扩大范围
+
+## Minimal file set
+当前阶段最小相关文件集合：
+- `待填写`
+
+> 如果文件集合明显扩张，先更新计划并拆阶段。
+
+## Workflow routing
+- Task type：fast path / complex-task path
+- Required skills：待填写
+- Graphify status：disabled / missing / enabled-fresh / enabled-stale
+- Graphify action：不使用 / 读取现有图谱 / 提出刷新决策 / 已刷新
+
+## Assumptions
+当前计划成立依赖的默认前提：
+- 假设 1：待填写
+- 假设 2：待填写
+- 假设 3：待填写
+
+> 如果任何一个假设不成立，先更新计划，再继续执行。
+
+## Constraints
+- 保持现有行为兼容：待填写
+- 不引入 fallback / 降级 / 补丁式兜底
+- 生产代码禁止 Mock
+- 保持 UTF-8（无 BOM）
+- 优先最小改动，必要时升级为标准化改造
+
+## Execution Table
+| files | action | verify | done |
+|---|---|---|---|
+| `待填写` | 待填写 | 待填写 | 待填写 |
+
+## Acceptance criteria
+- [ ] 验收项 1
+- [ ] 验收项 2
+
+## Risks
+- 风险 1：待填写
+- 风险 2：待填写
+
+## Open questions
+- 问题 1：待填写
+- 问题 2：待填写

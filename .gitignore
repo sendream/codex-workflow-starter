@@ -1,0 +1,6 @@
+/.codex
+/.agents/state/
+/graphify-out/
+*.log
+*.tmp
+.DS_Store

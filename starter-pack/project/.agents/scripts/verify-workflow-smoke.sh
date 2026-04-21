@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+FAILURES=0
+
+pass() {
+  printf 'pass: %s\n' "$1"
+}
+
+fail() {
+  printf 'fail: %s\n' "$1" >&2
+  FAILURES=$((FAILURES + 1))
+}
+
+require_file() {
+  if [[ -f "$ROOT/$1" ]]; then
+    pass "file exists: $1"
+  else
+    fail "missing file: $1"
+  fi
+}
+
+require_contains() {
+  local file="$1"
+  local pattern="$2"
+  local label="$3"
+
+  if grep -Eq -- "$pattern" "$ROOT/$file"; then
+    pass "$label"
+  else
+    fail "$label"
+  fi
+}
+
+require_not_contains() {
+  local file="$1"
+  local pattern="$2"
+  local label="$3"
+
+  if grep -Eiq -- "$pattern" "$ROOT/$file"; then
+    fail "$label"
+  else
+    pass "$label"
+  fi
+}
+
+require_file "AGENTS.md"
+require_file "code_review.md"
+require_file ".codex/hooks.json"
+require_file ".graphifyignore"
+require_file ".agents/scripts/graphify-refresh.sh"
+require_file ".agents/evals/case-06-graphify-refresh.md"
+require_file ".agents/tasks/README.md"
+require_file ".agents/skills/planning-with-files/SKILL.md"
+
+if command -v python3 >/dev/null 2>&1; then
+  if python3 -m json.tool "$ROOT/.codex/hooks.json" >/dev/null; then
+    pass ".codex/hooks.json is valid JSON"
+  else
+    fail ".codex/hooks.json is invalid JSON"
+  fi
+else
+  fail "python3 is required to validate hooks JSON"
+fi
+
+if bash -n "$ROOT/.agents/scripts/graphify-refresh.sh"; then
+  pass "graphify-refresh.sh syntax"
+else
+  fail "graphify-refresh.sh syntax"
+fi
+
+require_contains "AGENTS.md" '本文件是复杂任务定义的唯一权威来源' "project AGENTS remains complex-task authority"
+require_contains "AGENTS.md" 'planning-with-files' "project AGENTS routes planning-with-files"
+require_contains "AGENTS.md" '不先加入 Graphify 的自动 hooks 启用逻辑' "Graphify auto hooks remain disabled"
+require_contains ".agents/skills/planning-with-files/SKILL.md" 'manual' "planning-with-files manual mode is documented"
+require_contains ".agents/skills/planning-with-files/SKILL.md" 'task_plan.md' "planning-with-files owns task_plan"
+require_contains ".agents/skills/requirements-to-plan/SKILL.md" '仅在显式' "requirements-to-plan remains explicit"
+require_contains ".agents/skills/ship-check/SKILL.md" '仅在显式' "ship-check remains explicit"
+require_contains ".agents/scripts/graphify-refresh.sh" '--dry-run' "Graphify refresh has dry-run mode"
+require_contains ".agents/scripts/graphify-refresh.sh" '--yes' "Graphify refresh requires explicit confirmation"
+require_contains ".agents/scripts/graphify-refresh.sh" 'update.*rel|update.*VALIDATED' "Graphify refresh uses update command"
+require_contains ".agents/scripts/graphify-refresh.sh" 'refusing workspace root' "Graphify refresh refuses project root"
+require_contains ".agents/scripts/graphify-refresh.sh" 'REFRESH_METADATA.md' "Graphify refresh writes metadata after actual run"
+require_contains ".graphifyignore" '^node_modules/' ".graphifyignore excludes dependencies"
+require_contains ".graphifyignore" '^graphify-out/' ".graphifyignore excludes generated graph output"
+require_contains ".graphifyignore" '^\.agents/state/' ".graphifyignore excludes transient agent state"
+require_contains ".graphifyignore" '^\.env' ".graphifyignore excludes environment files"
+require_not_contains ".codex/hooks.json" 'graphify' "hooks do not auto-run Graphify"
+require_not_contains ".codex/hooks.json" 'PreToolUse' "hooks do not add broad pre-tool interception"
+
+if "$ROOT/.agents/scripts/graphify-refresh.sh" --dry-run . >/tmp/graphify-refresh-root.out 2>&1; then
+  fail "graphify-refresh.sh must reject project root"
+else
+  pass "graphify-refresh.sh rejects project root"
+fi
+
+if [[ "$FAILURES" -gt 0 ]]; then
+  printf '\nSmoke failed: %d failure(s)\n' "$FAILURES" >&2
+  exit 1
+fi
+
+printf '\nSmoke passed\n'

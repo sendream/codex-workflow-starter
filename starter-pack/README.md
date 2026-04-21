@@ -1,0 +1,154 @@
+# Codex Workflow Starter Pack
+
+这是一套面向多项目的 Codex 工作流骨架。
+
+目标只有三个：
+- 把复杂任务定义收敛到项目根 `AGENTS.md`
+- 把项目长期知识收敛到 `.agents/references/`
+- 把复杂任务状态收敛到三文件和显式触发的 repo-local skills
+
+这份 starter pack 不包含任何业务代码、业务模块事实或默认启用的 Graphify 图谱产物。
+
+## 目录说明
+
+```text
+starter-pack/
+├─ global/
+│  └─ AGENTS.md
+├─ project/
+│  ├─ AGENTS.md
+│  ├─ code_review.md
+│  ├─ .codex/
+│  │  └─ hooks.json
+│  ├─ .graphifyignore
+│  └─ .agents/
+│     ├─ references/
+│     ├─ skills/
+│     ├─ templates/
+│     ├─ tasks/
+│     ├─ scripts/
+│     └─ evals/
+├─ profiles/
+│  └─ full/
+│     └─ project/
+└─ scripts/
+   └─ apply-starter-pack.sh
+```
+
+## 推荐接入顺序
+
+1. 先决定目标项目是否真的需要这套骨架。
+2. 把 `project/` 复制到真实项目根目录。
+3. 如果需要全局铁律，再把 `global/AGENTS.md` 合并到你的全局 Codex Home。
+4. 先补 `project/.agents/references/` 里的占位项，不要急着改 skill。
+5. 确认项目根 `AGENTS.md` 仍然是复杂任务定义的唯一权威来源。
+6. 首轮只手工跑通：
+   - `project-context`
+   - `requirements-to-plan`
+   - `planning-with-files`
+   - `ship-check`
+7. 只有流程稳定后，再考虑：
+   - 真实 hooks 接入
+   - smoke cases 自动化
+   - Graphify 试点启用
+
+## 安全复制
+
+默认推荐先 dry-run，再正式复制：
+
+```bash
+./starter-pack/scripts/apply-starter-pack.sh --project-dir /path/to/your-repo --dry-run
+./starter-pack/scripts/apply-starter-pack.sh --project-dir /path/to/your-repo
+```
+
+如果目标是中大型项目，推荐使用 full profile：
+
+```bash
+./starter-pack/scripts/apply-starter-pack.sh --project-dir /path/to/your-repo --profile full --dry-run
+./starter-pack/scripts/apply-starter-pack.sh --project-dir /path/to/your-repo --profile full
+```
+
+如果还要把全局 `AGENTS.md` 复制到某个 Codex Home：
+
+```bash
+./starter-pack/scripts/apply-starter-pack.sh \
+  --project-dir /path/to/your-repo \
+  --global-dir /path/to/your-codex-home
+```
+
+默认行为：
+- 不覆盖已有文件
+- 只复制 starter pack 自己包含的文件
+- 不生成假的 `graphify-out/GRAPH_REPORT.md`
+- 不自动扩张 `.codex/hooks.json`
+
+## 接入后第一轮必须补的内容
+
+优先补这 5 个文件：
+- `project/.agents/references/project-conventions.md`
+- `project/.agents/references/architecture-notes.md`
+- `project/.agents/references/common-pitfalls.md`
+- `project/.agents/references/requirements-index.md`
+- `project/.agents/references/feature-index.md`
+
+至少要补：
+- `Last updated`
+- `Owner`
+- `Source of truth`
+- `Refresh when`
+- 真实命令入口
+- 真实模块映射
+
+## 首轮验收建议
+
+最小验收顺序：
+
+1. 让 Codex 在真实项目里读取项目根 `AGENTS.md`
+2. 手工触发一次 `project-context`
+3. 用一条真实需求手工触发一次 `requirements-to-plan`
+4. 确认三文件模板能正常承载计划和 handoff
+5. 用一条接近完成的任务手工触发一次 `ship-check`
+6. 运行模板自检：
+
+```bash
+.agents/scripts/verify-workflow-smoke.sh
+```
+
+7. 再按 `.agents/evals/` 里的 smoke cases 做一轮人工抽样
+
+## Graphify 受控刷新
+
+Graphify 默认不启用，也不接 hooks。真实项目需要图谱时，只能显式运行：
+
+```bash
+.agents/scripts/graphify-refresh.sh --dry-run <source-root> [...]
+.agents/scripts/graphify-refresh.sh --yes <source-root> [...]
+```
+
+约束：
+- `<source-root>` 必须是真实业务源码目录，不能是项目根目录 `.`
+- 未安装 `graphify` 时，脚本不会生成图谱，只会提示安装缺口
+- 脚本不会修改 `.codex/hooks.json`
+- 成功刷新后，再人工更新 `project-conventions.md` 里的 Graphify 状态和时间
+
+## 不要一开始就做的事
+
+- 不要默认启用 Graphify
+- 不要把 `requirements-to-plan` 和 `ship-check` 改成隐式触发
+- 不要让 hooks 自动接入多个来源
+- 不要先写假的 `GRAPH_REPORT.md`
+- 不要在还没补 references 之前就依赖这套骨架做复杂任务
+
+## 真实项目接入时的补充文件
+
+如果你准备正式落地，优先再看：
+- `project/.agents/templates/project-bootstrap-checklist.md`
+- `project/AGENTS.md`
+- `project/code_review.md`
+
+## planning-with-files 承载
+
+starter pack 已提供 `.agents/skills/planning-with-files/SKILL.md`。复杂任务进入 `planning-with-files` 时：
+- 如果项目已有自动 hooks，只把 hooks 当轻量提醒和 smoke，不让 hooks 生成长内容
+- 如果没有自动 hooks，使用 manual 模式维护 `task_plan.md`、`findings.md`、`progress.md`
+- 完成复杂任务后，把三文件归档到 `.agents/tasks/YYYYMMDD-short-slug/`

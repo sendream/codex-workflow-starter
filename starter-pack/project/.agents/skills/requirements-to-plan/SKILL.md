@@ -1,0 +1,54 @@
+---
+name: requirements-to-plan
+description: "把需求、PRD、功能清单或产品变更请求转成实施计划、影响面、验收清单和风险列表。仅在显式点名 `requirements-to-plan` 或项目 `AGENTS.md` 明确要求执行此步骤时使用。"
+---
+
+# Requirements To Plan
+
+## Purpose
+只在显式触发时使用。
+
+把需求资料变成可执行的计划，不在需求未映射前直接开始 coding。
+
+## Inputs
+- `.agents/references/requirements-index.md`
+- 相关 PRD / 需求文档 / 变更说明
+- `.agents/references/project-conventions.md`
+- `.agents/references/architecture-notes.md`
+- `graphify-out/GRAPH_REPORT.md`，仅当项目 Graphify 状态为 `enabled-fresh` 且当前任务需要结构分析时
+- 当前仓库最小相关目录结构
+
+## Output
+产出并补齐：
+1. 目标
+2. 范围
+3. 假设
+4. 约束
+5. 影响模块 / 文件
+6. 执行步骤
+7. 验收标准
+8. 风险
+9. 未决问题
+
+## Workflow
+1. 读取 `requirements-index.md`，先确认需求入口和文档优先级。
+2. 锁定本次任务对应的 `Requirement ID` 或功能范围。
+3. 检查 `project-conventions.md` 的 Graphify 状态。
+4. 如果状态为 `enabled-fresh` 且当前任务需要结构分析，先读 `graphify-out/GRAPH_REPORT.md`，再扩大源码扫描。
+5. 如果状态为 `missing` 且任务明显跨模块，把“是否运行 `.agents/scripts/graphify-refresh.sh` 生成图谱”写成计划前置决策，不要自动生成。
+6. 如果状态为 `enabled-stale`，只把图谱当历史参考，并在风险里记录需要刷新或改用源码确认。
+7. 把需求映射到模块、文件、接口、配置或数据结构。
+8. 从 `project-conventions.md` 和 `architecture-notes.md` 提取硬约束。
+9. 把当前必须依赖但尚未完全确认的内容写成 `Assumptions`，不要把假设写成事实。
+10. 把冲突、缺失或模糊的需求明确列出来。
+11. 创建或更新 `task_plan.md`。
+12. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Assumptions`、`Constraints` 和 `Execution Table`。
+13. `Execution Table` 必须包含 `files | action | verify | done` 四列。
+14. 把关键发现和冲突同步写入 `findings.md`。
+15. 把当前阶段状态同步写入 `progress.md`。
+
+## Guardrails
+- 需求没映射清楚前，不直接开始 coding。
+- 文档冲突时，先写明冲突点和当前采用的优先级。
+- 计划保持最小，但必须覆盖验收和风险。
+- 关键假设如果无法确认，必须显式暴露，不要悄悄吞掉。

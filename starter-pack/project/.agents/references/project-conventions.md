@@ -1,0 +1,72 @@
+# Project Conventions
+
+Last updated: 待填写
+Owner: 待填写
+Source of truth: 待填写
+Refresh when: 工具链、目录结构、发布方式、评审规则或工程约定发生变化时更新
+
+> 只写稳定、长期有效、团队认可的项目约定。不要写一次性任务状态。
+
+## Project boundary
+- 仓库用途：待填写
+- 主要交付物：待填写
+- 不在本仓库处理的内容：待填写
+
+## Package manager
+- Preferred: 待填写
+- Do not use: 待填写
+
+## Build
+- Main build command: 待填写
+- Service-specific build commands: 待填写
+
+## Test
+- Main test command: 待填写
+- Focused test command: 待填写
+- E2E command: 待填写
+
+## Quality gates
+- Lint: 待填写
+- Typecheck: 待填写
+- Format: 待填写
+
+## Architecture conventions
+- Layering: 待填写
+- Dependency direction: 待填写
+- Error handling style: 待填写
+- State management style: 待填写
+- API client pattern: 待填写
+- Data access pattern: 待填写
+
+## Change rules
+- When behavior changes: 待填写
+- When API changes: 待填写
+- When schema changes: 待填写
+- When config changes: 待填写
+
+## Delivery rules
+- 是否允许直接改主分支：待填写
+- 是否允许创建 worktree：待填写
+- 是否需要用户确认后再做的大动作：待填写
+
+## Graphify policy
+- 状态：disabled / missing / enabled-fresh / enabled-stale
+- 当前状态：disabled
+- 是否提交 `graphify-out/`：待填写
+- 图谱 owner：待填写
+- Source roots：待填写；必须是真实业务源码目录，禁止使用项目根目录 `.`
+- 生成入口：`.agents/scripts/graphify-refresh.sh --dry-run <source-root> [...]`，确认后再运行 `.agents/scripts/graphify-refresh.sh --yes <source-root> [...]`
+- Last generated：无 / 待填写
+- 何时必须重建图谱：待填写
+- `.graphifyignore` 维护原则：排除依赖、构建产物、缓存、日志、归档、临时状态、敏感配置和 `graphify-out/`
+- hooks 规则：不把 Graphify 自动刷新写入 `.codex/hooks.json`
+
+## Review expectations
+- Minimum verification: 待填写
+- Required docs updates: 待填写
+- Required tests updates: 待填写
+
+## Forbidden shortcuts
+- Shortcut 1: 待填写
+- Shortcut 2: 待填写
+- Shortcut 3: 待填写

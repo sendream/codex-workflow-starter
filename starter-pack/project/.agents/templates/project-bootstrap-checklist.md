@@ -1,0 +1,105 @@
+# Project Bootstrap Checklist
+
+## Purpose
+把 starter pack 接到真实项目时，按这个清单补齐最小必要信息，避免只复制骨架不补事实。
+
+## 0. 接入前确认
+- [ ] 当前目标真的是“项目工作流接入”，不是临时实验目录
+- [ ] 项目根目录还没有另一套冲突的复杂任务定义
+- [ ] 你知道谁是这个项目的规则 owner
+
+## 1. 文件落位
+- [ ] 项目根已有 `AGENTS.md`
+- [ ] 项目根已有 `code_review.md`
+- [ ] `.agents/references/` 已复制
+- [ ] `.agents/skills/` 已复制
+- [ ] `.agents/templates/` 已复制
+- [ ] `.agents/scripts/` 已复制
+- [ ] `.agents/tasks/README.md` 已复制
+- [ ] `.agents/evals/` 已复制
+- [ ] `.codex/hooks.json` 已复制
+
+## 2. 先补长期知识，不先改 skill
+
+### `project-conventions.md`
+- [ ] 补 `Last updated`
+- [ ] 补 `Owner`
+- [ ] 补 `Source of truth`
+- [ ] 补 `Refresh when`
+- [ ] 补 package manager、build、test、lint、typecheck 命令
+- [ ] 补 delivery rules
+- [ ] 明确 Graphify policy
+- [ ] 如果 Graphify 状态是 `missing`、`enabled-fresh` 或 `enabled-stale`，补 source roots 和 owner
+
+### `architecture-notes.md`
+- [ ] 补系统目标和主要边界
+- [ ] 补入口点
+- [ ] 补核心模块职责
+- [ ] 补风险热点
+
+### `common-pitfalls.md`
+- [ ] 录入 2 到 5 个真实高频坑点
+- [ ] 每个坑点都包含 symptom、real cause、correct check
+
+### `requirements-index.md`
+- [ ] 填真实文档入口
+- [ ] 填文档优先级
+- [ ] 填 requirement 到模块映射
+- [ ] 明确冲突时以谁为准
+
+### `feature-index.md`
+- [ ] 填真实功能清单
+- [ ] 填功能状态
+- [ ] 填自动化测试入口
+- [ ] 填手工 QA 入口
+
+## 3. 再检查项目 `AGENTS.md`
+- [ ] 复杂任务定义仍只写在项目根 `AGENTS.md`
+- [ ] 小任务 / 复杂任务边界符合当前项目
+- [ ] `requirements-to-plan` 仍是显式触发
+- [ ] `ship-check` 仍是显式触发
+- [ ] Graphify 仍不是默认开启
+- [ ] hooks policy 仍只有一个权威入口
+
+## 4. 再看 hooks
+- [ ] `.codex/hooks.json` 没有覆盖项目现有 hooks
+- [ ] 如果项目已有 hooks，先 merge，再落盘
+- [ ] 未确认前，不接入 Graphify 自动 hooks
+- [ ] 未确认前，不把临时实验命令写入 hooks
+
+## 4.5 Graphify 受控入口
+- [ ] `.graphifyignore` 已排除依赖、构建产物、缓存、日志、归档、临时状态和敏感配置
+- [ ] `.agents/scripts/graphify-refresh.sh --dry-run .` 会拒绝扫描项目根
+- [ ] 已确认真实业务源码目录，且不是项目根目录 `.`
+- [ ] 只有用户明确同意后，才运行 `.agents/scripts/graphify-refresh.sh --yes <source-root> [...]`
+- [ ] 不把 Graphify 刷新写入 `.codex/hooks.json`
+
+## 5. 首轮手工验证
+- [ ] 手工触发一次 `project-context`
+- [ ] 用一条真实需求手工触发一次 `requirements-to-plan`
+- [ ] 用一个复杂任务手工触发一次 `planning-with-files`，确认三文件会被维护
+- [ ] 确认三文件模板能被正常填充
+- [ ] 用一条接近完成的任务手工触发一次 `ship-check`
+- [ ] 运行 `.agents/scripts/verify-workflow-smoke.sh`
+- [ ] 至少人工抽样一轮固定 smoke cases
+
+## 6. 首轮通过标准
+- [ ] Codex 能稳定读取项目根 `AGENTS.md`
+- [ ] Codex 不会把复杂任务定义从 skill 或 references 里“重新发明”
+- [ ] 三文件能稳定承载计划、发现和 handoff
+- [ ] `requirements-to-plan` 和 `ship-check` 没有隐式乱触发
+- [ ] Graphify 没有被误当成 always-on
+- [ ] 复杂任务完成后，三文件能归档到 `.agents/tasks/YYYYMMDD-short-slug/`
+
+## 7. 通过后再做的事
+- [ ] 评估是否需要把 smoke cases 串到项目 CI 或本地命令
+- [ ] 评估是否需要试点启用 Graphify
+- [ ] 评估是否需要补真实 hooks 命令
+
+## Notes
+- 接入时记录：
+  - 项目名：待填写
+  - 接入人：待填写
+  - 开始时间：待填写
+  - 完成时间：待填写
+  - 首轮风险：待填写
