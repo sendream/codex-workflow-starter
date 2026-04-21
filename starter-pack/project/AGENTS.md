@@ -103,6 +103,7 @@
 
 ## Graphify priority
 - 如果项目状态为 `enabled-fresh`，结构理解、依赖关系分析、影响范围判断优先读取 `graphify-out/GRAPH_REPORT.md`。
+- 如果 `.agents/state/graphify-stale.flag` 存在，即使项目规则仍写 `enabled-fresh`，也必须先按 `enabled-stale` 暴露风险。
 - 先看图谱报告，再看架构笔记，再扩大源码扫描范围。
 - 不直接把完整图数据放进上下文。
 
@@ -110,7 +111,7 @@
 - 每个项目只允许一个权威 `hooks.json` 入口。
 - 新增工具时必须 merge，不允许覆盖已有 hooks。
 - `planning-with-files` 的 hooks 优先保留。
-- 不先加入 Graphify 的自动 hooks 启用逻辑。
+- 不先加入 Graphify 的自动 hooks 启用逻辑；只允许 stale checker 做轻量提醒，不自动生成图谱。
 
 ## Evaluation requirement
 - 每次修改 `project-context`、`requirements-to-plan`、`ship-check`、模板或 Graphify 使用规则后，必须至少跑一轮固定 smoke cases。

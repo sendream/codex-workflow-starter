@@ -26,4 +26,4 @@
 - full profile 会覆盖同一次 base 复制刚创建的 `.agents/scripts/verify-workflow-smoke.sh`，加入 hooks/dirty 检查
 - full profile 不会覆盖目标项目原本已经存在的文件，除非显式传 `--overwrite`
 - Graphify 不会接入 hooks 自动生成图谱
-- hooks 只做轻量 dirty 标记和 Stop 时 smoke
+- hooks 只做轻量 dirty 标记、Graphify stale 标记和 Stop 时 smoke

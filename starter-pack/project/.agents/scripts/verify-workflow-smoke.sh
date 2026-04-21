@@ -51,6 +51,7 @@ require_file "code_review.md"
 require_file ".codex/hooks.json"
 require_file ".graphifyignore"
 require_file ".agents/scripts/graphify-refresh.sh"
+require_file ".agents/scripts/graphify-stale-check.sh"
 require_file ".agents/evals/case-06-graphify-refresh.md"
 require_file ".agents/tasks/README.md"
 require_file ".agents/skills/planning-with-files/SKILL.md"
@@ -71,11 +72,18 @@ else
   fail "graphify-refresh.sh syntax"
 fi
 
+if sh -n "$ROOT/.agents/scripts/graphify-stale-check.sh"; then
+  pass "graphify-stale-check.sh syntax"
+else
+  fail "graphify-stale-check.sh syntax"
+fi
+
 require_contains "AGENTS.md" '本文件是复杂任务定义的唯一权威来源' "project AGENTS remains complex-task authority"
 require_contains "AGENTS.md" 'planning-with-files' "project AGENTS routes planning-with-files"
 require_contains "AGENTS.md" '不先加入 Graphify 的自动 hooks 启用逻辑' "Graphify auto hooks remain disabled"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'manual' "planning-with-files manual mode is documented"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'task_plan.md' "planning-with-files owns task_plan"
+require_contains ".agents/skills/project-context/SKILL.md" 'graphify-stale.flag' "project-context handles Graphify stale flag"
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" '仅在显式' "requirements-to-plan remains explicit"
 require_contains ".agents/skills/ship-check/SKILL.md" '仅在显式' "ship-check remains explicit"
 require_contains ".agents/scripts/graphify-refresh.sh" '--dry-run' "Graphify refresh has dry-run mode"
@@ -83,6 +91,11 @@ require_contains ".agents/scripts/graphify-refresh.sh" '--yes' "Graphify refresh
 require_contains ".agents/scripts/graphify-refresh.sh" 'update.*rel|update.*VALIDATED' "Graphify refresh uses update command"
 require_contains ".agents/scripts/graphify-refresh.sh" 'refusing workspace root' "Graphify refresh refuses project root"
 require_contains ".agents/scripts/graphify-refresh.sh" 'REFRESH_METADATA.md' "Graphify refresh writes metadata after actual run"
+require_contains ".agents/scripts/graphify-stale-check.sh" 'graphify-stale.flag' "Graphify stale checker writes stale flag"
+require_contains ".agents/scripts/graphify-stale-check.sh" '-newer' "Graphify stale checker compares source mtime"
+require_contains ".agents/scripts/graphify-stale-check.sh" 'enabled-fresh' "Graphify stale checker only checks enabled-fresh projects"
+require_contains ".agents/references/project-conventions.md" 'src/graphify-out/' "project conventions records Graphify output ignore policy"
+require_contains ".agents/references/common-pitfalls.md" 'Graphify Git Pollution' "common pitfalls records Graphify Git pollution"
 require_contains ".graphifyignore" '^node_modules/' ".graphifyignore excludes dependencies"
 require_contains ".graphifyignore" '^graphify-out/' ".graphifyignore excludes generated graph output"
 require_contains ".graphifyignore" '^\.agents/state/' ".graphifyignore excludes transient agent state"
@@ -94,6 +107,12 @@ if "$ROOT/.agents/scripts/graphify-refresh.sh" --dry-run . >/tmp/graphify-refres
   fail "graphify-refresh.sh must reject project root"
 else
   pass "graphify-refresh.sh rejects project root"
+fi
+
+if "$ROOT/.agents/scripts/graphify-stale-check.sh" --quiet; then
+  pass "graphify-stale-check.sh skips disabled/missing projects"
+else
+  fail "graphify-stale-check.sh skips disabled/missing projects"
 fi
 
 if [[ "$FAILURES" -gt 0 ]]; then

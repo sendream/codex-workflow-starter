@@ -53,11 +53,13 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - 状态：disabled / missing / enabled-fresh / enabled-stale
 - 当前状态：disabled
 - 是否提交 `graphify-out/`：待填写
+- 是否提交原始图数据：默认否；业务子仓库应忽略 `src/graphify-out/` 或等效 Graphify 输出目录
 - 图谱 owner：待填写
 - Source roots：待填写；必须是真实业务源码目录，禁止使用项目根目录 `.`
 - 生成入口：`.agents/scripts/graphify-refresh.sh --dry-run <source-root> [...]`，确认后再运行 `.agents/scripts/graphify-refresh.sh --yes <source-root> [...]`
 - Last generated：无 / 待填写
 - 何时必须重建图谱：待填写
+- stale 提醒入口：`.agents/scripts/graphify-stale-check.sh --mark --quiet` 只写 `.agents/state/graphify-stale.flag`，不生成图谱
 - `.graphifyignore` 维护原则：排除依赖、构建产物、缓存、日志、归档、临时状态、敏感配置和 `graphify-out/`
 - hooks 规则：不把 Graphify 自动刷新写入 `.codex/hooks.json`
 

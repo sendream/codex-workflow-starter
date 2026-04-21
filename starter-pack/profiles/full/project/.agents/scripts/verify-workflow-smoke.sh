@@ -51,6 +51,7 @@ require_file "code_review.md"
 require_file ".codex/hooks.json"
 require_file ".graphifyignore"
 require_file ".agents/scripts/graphify-refresh.sh"
+require_file ".agents/scripts/graphify-stale-check.sh"
 require_file ".agents/scripts/check-workflow-dirty.sh"
 require_file ".agents/scripts/hook-dispatch.sh"
 require_file ".agents/state/README.md"
@@ -78,6 +79,12 @@ else
   fail "graphify-refresh.sh syntax"
 fi
 
+if sh -n "$ROOT/.agents/scripts/graphify-stale-check.sh"; then
+  pass "graphify-stale-check.sh syntax"
+else
+  fail "graphify-stale-check.sh syntax"
+fi
+
 if sh -n "$ROOT/.agents/scripts/check-workflow-dirty.sh"; then
   pass "check-workflow-dirty.sh syntax"
 else
@@ -95,6 +102,7 @@ require_contains "AGENTS.md" 'planning-with-files' "project AGENTS routes planni
 require_contains "AGENTS.md" '不先加入 Graphify 的自动 hooks 启用逻辑' "Graphify auto hooks remain disabled"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'manual' "planning-with-files manual mode is documented"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'task_plan.md' "planning-with-files owns task_plan"
+require_contains ".agents/skills/project-context/SKILL.md" 'graphify-stale.flag' "project-context handles Graphify stale flag"
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" '仅在显式' "requirements-to-plan remains explicit"
 require_contains ".agents/skills/ship-check/SKILL.md" '仅在显式' "ship-check remains explicit"
 
@@ -112,6 +120,7 @@ require_contains ".agents/scripts/check-workflow-dirty.sh" '\.agents/templates' 
 require_contains ".agents/scripts/check-workflow-dirty.sh" '\.agents/evals' "dirty checker watches evals"
 require_contains ".agents/scripts/check-workflow-dirty.sh" '\.agents/scripts' "dirty checker watches scripts"
 require_contains ".agents/scripts/hook-dispatch.sh" 'Keep stdout empty unless we' "hook dispatcher documents stdout protocol"
+require_contains ".agents/scripts/hook-dispatch.sh" 'graphify-stale-check.sh' "hook dispatcher runs Graphify stale checker"
 require_not_contains ".agents/scripts/hook-dispatch.sh" '\[workflow-hooks\]' "hook dispatcher avoids plain-text stdout markers"
 
 require_contains ".agents/scripts/graphify-refresh.sh" '--dry-run' "Graphify refresh has dry-run mode"
@@ -120,6 +129,11 @@ require_contains ".agents/scripts/graphify-refresh.sh" 'update.*rel|update.*VALI
 require_contains ".agents/scripts/graphify-refresh.sh" 'refusing workspace root' "Graphify refresh refuses project root"
 require_contains ".agents/scripts/graphify-refresh.sh" 'REFRESH_METADATA.md' "Graphify refresh writes metadata after actual run"
 require_contains ".agents/scripts/graphify-refresh.sh" 'has_supported_code' "Graphify refresh rejects unsupported source roots"
+require_contains ".agents/scripts/graphify-stale-check.sh" 'graphify-stale.flag' "Graphify stale checker writes stale flag"
+require_contains ".agents/scripts/graphify-stale-check.sh" '-newer' "Graphify stale checker compares source mtime"
+require_contains ".agents/scripts/graphify-stale-check.sh" 'enabled-fresh' "Graphify stale checker only checks enabled-fresh projects"
+require_contains ".agents/references/project-conventions.md" 'src/graphify-out/' "project conventions records Graphify output ignore policy"
+require_contains ".agents/references/common-pitfalls.md" 'Graphify Git Pollution' "common pitfalls records Graphify Git pollution"
 require_contains ".graphifyignore" '^node_modules/' ".graphifyignore excludes dependencies"
 require_contains ".graphifyignore" '^graphify-out/' ".graphifyignore excludes generated graph output"
 require_contains ".graphifyignore" '^\.agents/state/' ".graphifyignore excludes transient agent state"
@@ -129,6 +143,12 @@ if "$ROOT/.agents/scripts/graphify-refresh.sh" --dry-run . >/tmp/graphify-refres
   fail "graphify-refresh.sh must reject project root"
 else
   pass "graphify-refresh.sh rejects project root"
+fi
+
+if "$ROOT/.agents/scripts/graphify-stale-check.sh" --quiet; then
+  pass "graphify-stale-check.sh skips disabled/missing projects"
+else
+  fail "graphify-stale-check.sh skips disabled/missing projects"
 fi
 
 if [[ "$FAILURES" -gt 0 ]]; then

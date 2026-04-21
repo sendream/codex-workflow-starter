@@ -130,6 +130,7 @@ Graphify 默认不启用，也不接 hooks。真实项目需要图谱时，只�
 - 未安装 `graphify` 时，脚本不会生成图谱，只会提示安装缺口
 - 脚本不会修改 `.codex/hooks.json`
 - 成功刷新后，再人工更新 `project-conventions.md` 里的 Graphify 状态和时间
+- 如果启用了 full profile，Stop hook 只会静默运行 stale checker 写入 `.agents/state/graphify-stale.flag`，不会自动重建图谱
 
 ## 不要一开始就做的事
 

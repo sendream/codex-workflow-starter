@@ -13,18 +13,20 @@ description: "将当前仓库特有的约定、架构、坑点、验证入口和
 
 1. 就近适用的 `AGENTS.md`
 2. `.agents/references/project-conventions.md`
-3. `graphify-out/GRAPH_REPORT.md`，仅当 `project-conventions.md` 标记为 `enabled-fresh` 且当前任务需要结构、依赖或影响范围分析时
-4. `.agents/references/architecture-notes.md`
-5. `.agents/references/common-pitfalls.md`
-6. `.agents/references/requirements-index.md`，仅当任务涉及需求、PRD、功能说明或产品变更时
-7. `.agents/references/feature-index.md`，仅当任务接近交付或需要交付核对时
-8. `code_review.md`，仅在 review 或收口阶段读取
+3. `.agents/state/graphify-stale.flag`，仅当存在时读取；存在则把 Graphify 当作 `enabled-stale` 处理，除非本轮显式刷新成功
+4. `graphify-out/GRAPH_REPORT.md`，仅当 `project-conventions.md` 标记为 `enabled-fresh`、不存在 stale flag，且当前任务需要结构、依赖或影响范围分析时
+5. `.agents/references/architecture-notes.md`
+6. `.agents/references/common-pitfalls.md`
+7. `.agents/references/requirements-index.md`，仅当任务涉及需求、PRD、功能说明或产品变更时
+8. `.agents/references/feature-index.md`，仅当任务接近交付或需要交付核对时
+9. `code_review.md`，仅在 review 或收口阶段读取
 
 ## Graphify states
 - `disabled`：不使用 Graphify，不要求生成图谱。
 - `missing`：适合中大型项目但尚未生成图谱；遇到跨模块结构分析时，把“是否生成图谱”写入计划前置决策。
 - `enabled-fresh`：可读取 `graphify-out/GRAPH_REPORT.md` 作为结构理解入口。
 - `enabled-stale`：只能作为历史参考，不能替代源码和当前架构说明。
+- `.agents/state/graphify-stale.flag` 存在时，即使 `project-conventions.md` 仍写 `enabled-fresh`，也必须先暴露 stale 风险。
 
 ## Task classification
 - 先依据项目根 `AGENTS.md` 判断是 fast path 还是 complex-task path。

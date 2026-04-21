@@ -30,6 +30,7 @@
 - [ ] 补 delivery rules
 - [ ] 明确 Graphify policy
 - [ ] 如果 Graphify 状态是 `missing`、`enabled-fresh` 或 `enabled-stale`，补 source roots 和 owner
+- [ ] 如果 Graphify 状态是 `enabled-fresh`，确认 source root 所在 Git 仓库已忽略 `graphify-out/` 原始产物
 
 ### `architecture-notes.md`
 - [ ] 补系统目标和主要边界
@@ -70,9 +71,10 @@
 ## 4.5 Graphify 受控入口
 - [ ] `.graphifyignore` 已排除依赖、构建产物、缓存、日志、归档、临时状态和敏感配置
 - [ ] `.agents/scripts/graphify-refresh.sh --dry-run .` 会拒绝扫描项目根
+- [ ] `.agents/scripts/graphify-stale-check.sh --quiet` 可运行；没有启用 Graphify 时应跳过且返回成功
 - [ ] 已确认真实业务源码目录，且不是项目根目录 `.`
 - [ ] 只有用户明确同意后，才运行 `.agents/scripts/graphify-refresh.sh --yes <source-root> [...]`
-- [ ] 不把 Graphify 刷新写入 `.codex/hooks.json`
+- [ ] 不把 Graphify 自动生成写入 `.codex/hooks.json`；只允许 stale checker 做轻量提醒
 
 ## 5. 首轮手工验证
 - [ ] 手工触发一次 `project-context`
