@@ -5,6 +5,7 @@
 适用场景：
 - 中大型项目
 - 需要长期三文件 handoff
+- 需要 repo-local hooks 自动维护 planning 摘要、写后提醒、验证提醒和完成度检查
 - 需要 repo-local hooks 自动补跑 workflow smoke
 - 需要 Graphify 受控刷新入口
 
@@ -35,5 +36,18 @@
 - full profile 会覆盖同一次 base 复制刚创建的 `.agents/scripts/verify-workflow-smoke.sh`，加入 hooks/dirty 检查
 - full profile 不会覆盖目标项目原本已经存在的文件，除非显式传 `--overwrite`
 - Graphify 不会接入 hooks 自动生成图谱
-- hooks 只做轻量 dirty 标记、Graphify stale 标记和 Stop 时 smoke
+- hooks 会启用 `SessionStart`、`UserPromptSubmit`、`PostToolUse` 和 `Stop`
+- hooks 只输出空内容或合法 JSON，不输出普通 stdout
+- `SessionStart` / `UserPromptSubmit` 只输出 active plan 摘要，不输出三文件全文
+- `PostToolUse Write|Edit` 会标记 workflow dirty，并提醒同步 `progress.md`
+- `PostToolUse Bash` 会提醒记录验证命令、结果和结论
+- `Stop` 会做 Graphify stale 标记、必要时补跑 workflow smoke，并检查 `task_plan.md` 完成度
+- session-catchup 默认不读取历史会话；只有创建 `.agents/state/planning-session-catchup.enabled` 或设置 `CODEX_PLANNING_CATCHUP=1` 时才扫描当前项目的 `~/.codex/sessions`
 - full smoke 会调用 base 提供的 `.agents/scripts/run-workflow-evals.sh` 做 eval case 结构校验；真实 LLM 行为仍需人工抽样或专用 harness
+
+常用命令：
+
+```bash
+.agents/scripts/planning-status.sh
+.agents/scripts/planning-check-complete.sh
+```

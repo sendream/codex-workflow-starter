@@ -6,9 +6,21 @@
 - 当前 owner：待填写
 - 当前负责事项：待填写
 - Graphify：disabled / missing / enabled-fresh / enabled-stale / used / refresh-proposed / refreshed / skipped
+- 三文件状态：active / archived / needs-sync / stale
 
 ## Summary
 一句话说明当前进展。
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| Superpowers | not-used / used | 待填写 |
+| project-context | not-needed / used | 待填写 |
+| requirements-to-plan | not-needed / used | 待填写 |
+| planning-with-files | hook / manual / unavailable | 待填写 |
+| Graphify | disabled / missing / fresh / stale / refreshed | 待填写 |
+| ship-check | not-needed / used | 待填写 |
+| code_review | not-needed / used | 待填写 |
 
 ## Completed
 - [x] 已完成事项 1
@@ -22,14 +34,23 @@
 ## Validation
 
 ### 已验证
-- 命令 / 测试：待填写
-- 结果：待填写
-- 结论：待填写
+| command / check | result | conclusion |
+|---|---|---|
+| 待填写 | 待填写 | 待填写 |
 
 ### 未验证
 - 内容：待填写
 - 原因：待填写
 - 风险：待填写
+
+## Reboot Check
+| question | answer |
+|---|---|
+| 当前在哪个阶段？ | 待填写 |
+| 当前目标是什么？ | 待填写 |
+| 已经学到什么？ | 待填写 |
+| 已经完成什么？ | 待填写 |
+| 下一步是什么？ | 待填写 |
 
 ## Handoff
 - 当前阶段：待填写

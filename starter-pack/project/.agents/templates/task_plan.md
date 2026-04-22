@@ -3,6 +3,10 @@
 ## Task
 一句话说明这次任务要解决什么问题。
 
+## Current phase
+- 阶段：理解中 / 规划中 / 执行中 / 验证中 / 收口中 / 已完成
+- 最近计划同步时间：待填写
+
 ## Goal
 - [ ] 目标 1
 - [ ] 目标 2
@@ -27,6 +31,7 @@
 ## Workflow routing
 - Task type：fast path / complex-task path
 - Required skills：待填写
+- planning-with-files mode：hook / manual / unavailable
 - Graphify status：disabled / missing / enabled-fresh / enabled-stale
 - Graphify action：不使用 / 读取现有图谱 / 提出刷新决策 / 已刷新
 
@@ -50,9 +55,16 @@
 |---|---|---|---|
 | `待填写` | 待填写 | 待填写 | 待填写 |
 
+> Drift rule：如果实际文件集合、动作或验证方式与表格不一致，先更新本表，再继续执行。
+
 ## Acceptance criteria
 - [ ] 验收项 1
 - [ ] 验收项 2
+
+## Evidence required before done
+- [ ] 每个验收项都有对应验证记录
+- [ ] 每个 `Execution Table` 行都有 `verify` 结果
+- [ ] 未验证内容已写入 `progress.md` 的未验证部分
 
 ## Risks
 - 风险 1：待填写
@@ -61,3 +73,8 @@
 ## Open questions
 - 问题 1：待填写
 - 问题 2：待填写
+
+## Failed attempts
+| time | action | result | next different attempt |
+|---|---|---|---|
+| 待填写 | 待填写 | 待填写 | 待填写 |

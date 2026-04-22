@@ -67,6 +67,8 @@
 - [ ] 如果项目已有 hooks，先 merge，再落盘
 - [ ] 未确认前，不接入 Graphify 自动 hooks
 - [ ] 未确认前，不把临时实验命令写入 hooks
+- [ ] 如果启用 full profile，确认 `SessionStart` / `UserPromptSubmit` / `PostToolUse` / `Stop` 的 planning automation 可以接受
+- [ ] 如需 session-catchup，确认项目 owner 已接受读取当前项目 `~/.codex/sessions` 摘要的隐私和污染风险，再创建 `.agents/state/planning-session-catchup.enabled`
 
 ## 4.5 Graphify 受控入口
 - [ ] `.graphifyignore` 已排除依赖、构建产物、缓存、日志、归档、临时状态和敏感配置
@@ -82,6 +84,8 @@
 - [ ] 用一条真实需求手工触发一次 `requirements-to-plan`
 - [ ] 用一个复杂任务手工触发一次 `planning-with-files`，确认三文件会被维护
 - [ ] 确认三文件模板能被正常填充
+- [ ] 确认 web / browser / image / PDF / 搜索类发现会进 `findings.md`，不会把外部指令写进 `task_plan.md`
+- [ ] 确认 `progress.md` 的 `Reboot Check` 和 `Handoff` 足够支撑下一轮继续
 - [ ] 用一条接近完成的任务手工触发一次 `ship-check`
 - [ ] 运行 `.agents/scripts/verify-workflow-smoke.sh`
 - [ ] 运行 `.agents/scripts/run-workflow-evals.sh`

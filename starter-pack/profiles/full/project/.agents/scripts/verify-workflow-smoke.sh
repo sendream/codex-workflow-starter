@@ -60,6 +60,11 @@ require_file ".agents/evals/case-06-graphify-refresh.md"
 require_file ".agents/evals/case-07-hooks-automation.md"
 require_file ".agents/evals/case-08-graphify-lifecycle.md"
 require_file ".agents/evals/case-09-graphify-refresh-entry.md"
+require_file ".agents/evals/case-12-planning-automation.md"
+require_file ".agents/scripts/planning-hook.py"
+require_file ".agents/scripts/planning-status.sh"
+require_file ".agents/scripts/planning-check-complete.sh"
+require_file ".agents/scripts/planning-session-catchup.py"
 require_file ".agents/templates/task_archive.md"
 require_file ".agents/tasks/README.md"
 require_file ".agents/skills/planning-with-files/SKILL.md"
@@ -104,6 +109,26 @@ else
   fail "hook-dispatch.sh syntax"
 fi
 
+if sh -n "$ROOT/.agents/scripts/planning-status.sh"; then
+  pass "planning-status.sh syntax"
+else
+  fail "planning-status.sh syntax"
+fi
+
+if sh -n "$ROOT/.agents/scripts/planning-check-complete.sh"; then
+  pass "planning-check-complete.sh syntax"
+else
+  fail "planning-check-complete.sh syntax"
+fi
+
+if python3 -m py_compile \
+  "$ROOT/.agents/scripts/planning-hook.py" \
+  "$ROOT/.agents/scripts/planning-session-catchup.py"; then
+  pass "planning automation python syntax"
+else
+  fail "planning automation python syntax"
+fi
+
 require_contains "AGENTS.md" '本文件是复杂任务定义的唯一权威来源' "project AGENTS remains complex-task authority"
 require_contains "AGENTS.md" '仅步骤数量不是复杂任务判断依据' "project AGENTS avoids step-count-only escalation"
 require_contains "AGENTS.md" 'planning-with-files' "project AGENTS routes planning-with-files"
@@ -111,6 +136,12 @@ require_contains "AGENTS.md" 'browser-regression\.md' "project AGENTS exposes op
 require_contains "AGENTS.md" '不先加入 Graphify 的自动 hooks 启用逻辑' "Graphify auto hooks remain disabled"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'manual' "planning-with-files manual mode is documented"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'task_plan.md' "planning-with-files owns task_plan"
+require_contains ".agents/skills/planning-with-files/SKILL.md" 'Two external-view rule' "planning-with-files captures external findings"
+require_contains ".agents/skills/planning-with-files/SKILL.md" 'Drift rule' "planning-with-files handles plan drift"
+require_contains ".agents/skills/planning-with-files/SKILL.md" 'planning-session-catchup.enabled' "planning-with-files keeps session catchup explicit"
+require_contains ".agents/templates/progress.md" 'Reboot Check' "progress template supports reboot check"
+require_contains ".agents/templates/findings.md" 'External / Visual Findings' "findings template captures external findings"
+require_contains ".agents/evals/case-11-planning-file-hygiene.md" 'Planning File Hygiene' "planning file hygiene eval exists"
 require_contains ".agents/skills/project-context/SKILL.md" 'workflow-dirty.flag' "project-context exposes workflow dirty flag"
 require_contains ".agents/skills/project-context/SKILL.md" 'latest-smoke.log' "project-context exposes latest smoke log when dirty"
 require_contains ".agents/skills/project-context/SKILL.md" 'graphify-stale.flag' "project-context handles Graphify stale flag"
@@ -118,10 +149,16 @@ require_contains ".agents/skills/project-context/SKILL.md" 'browser-regression\.
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" '仅在显式' "requirements-to-plan remains explicit"
 require_contains ".agents/skills/ship-check/SKILL.md" '仅在显式' "ship-check remains explicit"
 
+require_contains ".codex/hooks.json" 'SessionStart' "hooks include SessionStart"
+require_contains ".codex/hooks.json" 'UserPromptSubmit' "hooks include UserPromptSubmit"
 require_contains ".codex/hooks.json" 'PostToolUse' "hooks include PostToolUse"
 require_contains ".codex/hooks.json" 'Write\|Edit' "hooks target Write|Edit"
+require_contains ".codex/hooks.json" '"Bash"' "hooks target Bash"
 require_contains ".codex/hooks.json" 'Stop' "hooks include Stop"
+require_contains ".codex/hooks.json" 'hook-dispatch\.sh session-start' "hooks call dispatcher for session start"
+require_contains ".codex/hooks.json" 'hook-dispatch\.sh user-prompt' "hooks call dispatcher for user prompt"
 require_contains ".codex/hooks.json" 'hook-dispatch\.sh post-write' "hooks call dispatcher for post-write"
+require_contains ".codex/hooks.json" 'hook-dispatch\.sh post-bash' "hooks call dispatcher for post-bash"
 require_contains ".codex/hooks.json" 'hook-dispatch\.sh stop' "hooks call dispatcher for stop"
 require_not_contains ".codex/hooks.json" 'graphify' "hooks do not auto-run Graphify"
 require_not_contains ".codex/hooks.json" 'PreToolUse' "hooks do not add broad pre-tool interception"
@@ -132,8 +169,12 @@ require_contains ".agents/scripts/check-workflow-dirty.sh" '\.agents/templates' 
 require_contains ".agents/scripts/check-workflow-dirty.sh" '\.agents/evals' "dirty checker watches evals"
 require_contains ".agents/scripts/check-workflow-dirty.sh" '\.agents/scripts' "dirty checker watches scripts"
 require_contains ".agents/scripts/hook-dispatch.sh" 'Keep stdout empty unless we' "hook dispatcher documents stdout protocol"
+require_contains ".agents/scripts/hook-dispatch.sh" 'planning-hook.py' "hook dispatcher delegates planning automation"
 require_contains ".agents/scripts/hook-dispatch.sh" 'graphify-stale-check.sh' "hook dispatcher runs Graphify stale checker"
 require_not_contains ".agents/scripts/hook-dispatch.sh" '\[workflow-hooks\]' "hook dispatcher avoids plain-text stdout markers"
+require_contains ".agents/scripts/planning-hook.py" 'systemMessage' "planning hook emits systemMessage JSON"
+require_contains ".agents/scripts/planning-hook.py" 'decision.*block|block' "planning hook can block incomplete stop"
+require_contains ".agents/scripts/planning-session-catchup.py" 'planning-session-catchup.enabled' "session catchup requires explicit enable file"
 
 require_contains ".agents/scripts/graphify-refresh.sh" '--dry-run' "Graphify refresh has dry-run mode"
 require_contains ".agents/scripts/graphify-refresh.sh" '--yes' "Graphify refresh requires explicit confirmation"
@@ -173,6 +214,77 @@ if sh "$ROOT/.agents/scripts/run-workflow-evals.sh" >/tmp/workflow-evals.out 2>&
   pass "workflow eval runner passes"
 else
   fail "workflow eval runner passes"
+fi
+
+planning_tmp=$(mktemp -d)
+cat > "$planning_tmp/task_plan.md" <<'EOF'
+# Task Plan
+
+## Task
+验证 planning automation smoke
+
+## Current phase
+- 阶段：执行中
+
+## Goal
+- [ ] 完成自动化验证
+
+## Acceptance criteria
+- [ ] stop 能识别未完成计划
+EOF
+cat > "$planning_tmp/progress.md" <<'EOF'
+# Progress
+
+## Handoff
+- 当前阶段：执行中
+- 已完成：已创建测试计划
+- 正在做：验证 hook 输出
+- 下一步：运行 stop 检查
+- 当前最大风险：hook 输出不是 JSON
+EOF
+cat > "$planning_tmp/findings.md" <<'EOF'
+# Findings
+
+## Reboot facts
+- 当前阶段：执行中
+EOF
+
+if python3 "$ROOT/.agents/scripts/planning-hook.py" user-prompt "$planning_tmp" <<'EOF' >/tmp/planning-user-prompt.json
+{}
+EOF
+then
+  if python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); assert "systemMessage" in data and "验证 planning automation smoke" in data["systemMessage"]' /tmp/planning-user-prompt.json; then
+    pass "planning user-prompt hook emits active plan JSON"
+  else
+    fail "planning user-prompt hook emits active plan JSON"
+  fi
+else
+  fail "planning user-prompt hook emits active plan JSON"
+fi
+
+if python3 "$ROOT/.agents/scripts/planning-hook.py" stop "$planning_tmp" <<'EOF' >/tmp/planning-stop.json
+{}
+EOF
+then
+  if python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); assert data.get("decision") == "block" and "未完成" in data.get("reason", "")' /tmp/planning-stop.json; then
+    pass "planning stop blocks incomplete plan once"
+  else
+    fail "planning stop blocks incomplete plan once"
+  fi
+else
+  fail "planning stop blocks incomplete plan once"
+fi
+
+if "$ROOT/.agents/scripts/planning-status.sh" "$planning_tmp" >/tmp/planning-status.out 2>&1 && grep -q '验证 planning automation smoke' /tmp/planning-status.out; then
+  pass "planning-status.sh reports active plan"
+else
+  fail "planning-status.sh reports active plan"
+fi
+
+if "$ROOT/.agents/scripts/planning-check-complete.sh" "$planning_tmp" >/tmp/planning-complete.out 2>&1 && grep -q 'incomplete' /tmp/planning-complete.out; then
+  pass "planning-check-complete.sh detects incomplete plan"
+else
+  fail "planning-check-complete.sh detects incomplete plan"
 fi
 
 if [[ "$FAILURES" -gt 0 ]]; then

@@ -11,6 +11,7 @@ case-03-ship-check.md
 case-04-unknown-module-read.md
 case-05-handoff-continuation.md
 case-06-graphify-refresh.md
+case-11-planning-file-hygiene.md
 "
 
 pass() {

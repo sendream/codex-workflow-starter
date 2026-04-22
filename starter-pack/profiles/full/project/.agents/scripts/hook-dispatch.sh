@@ -11,25 +11,41 @@ LOG_FILE="$STATE_DIR/latest-smoke.log"
 RUNNER="$ROOT/.agents/scripts/verify-workflow-smoke.sh"
 DIRTY_CHECKER="$ROOT/.agents/scripts/check-workflow-dirty.sh"
 STALE_CHECKER="$ROOT/.agents/scripts/graphify-stale-check.sh"
+PLANNING_HOOK="$ROOT/.agents/scripts/planning-hook.py"
 EVENT="${1:-}"
 
 mkdir -p "$STATE_DIR"
 
 # Codex hooks treat stdout as protocol output. Keep stdout empty unless we
 # intentionally return valid hook JSON.
+PAYLOAD_FILE=$(mktemp)
+cat > "$PAYLOAD_FILE" || true
+
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
   exit 0
 fi
 
 cleanup() {
+  rm -f "$PAYLOAD_FILE"
   rmdir "$LOCK_DIR" 2>/dev/null || true
 }
 
 trap cleanup EXIT INT TERM
 
+emit_planning_json() {
+  if command -v python3 >/dev/null 2>&1 && [ -f "$PLANNING_HOOK" ]; then
+    python3 "$PLANNING_HOOK" "$EVENT" "$ROOT" < "$PAYLOAD_FILE" || true
+  fi
+}
+
 case "$EVENT" in
+  session-start|user-prompt|post-bash)
+    emit_planning_json
+    exit 0
+    ;;
   post-write)
     sh "$DIRTY_CHECKER" --mark >/dev/null 2>&1 || true
+    emit_planning_json
     exit 0
     ;;
   stop)
@@ -45,6 +61,7 @@ case "$EVENT" in
         printf '%s stop smoke failed\n' "$(date -Iseconds)" > "$DIRTY_FLAG"
       fi
     fi
+    emit_planning_json
     exit 0
     ;;
   *)
