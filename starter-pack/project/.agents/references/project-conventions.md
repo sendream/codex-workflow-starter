@@ -58,6 +58,8 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - Source roots：待填写；必须是真实业务源码目录，禁止使用项目根目录 `.`
 - 生成入口：`.agents/scripts/graphify-refresh.sh --dry-run <source-root> [...]`，确认后再运行 `.agents/scripts/graphify-refresh.sh --yes <source-root> [...]`
 - Last generated：无 / 待填写
+- Source snapshot：由 `graphify-refresh.sh --yes` 写入 `graphify-out/REFRESH_METADATA.md`；stale checker 优先按 snapshot 判断，旧 metadata 才 fallback 到文件 mtime
+- 稳态升级方向：当项目愿意承担额外成本时，优先用 git commit/tree hash 或 source content hash 替代 mtime；未明确评估前不自动启用
 - 何时必须重建图谱：待填写
 - stale 提醒入口：`.agents/scripts/graphify-stale-check.sh --mark --quiet` 只写 `.agents/state/graphify-stale.flag`，不生成图谱
 - `.graphifyignore` 维护原则：排除依赖、构建产物、缓存、日志、归档、临时状态、敏感配置和 `graphify-out/`

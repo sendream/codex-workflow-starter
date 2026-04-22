@@ -27,3 +27,4 @@
 - full profile 不会覆盖目标项目原本已经存在的文件，除非显式传 `--overwrite`
 - Graphify 不会接入 hooks 自动生成图谱
 - hooks 只做轻量 dirty 标记、Graphify stale 标记和 Stop 时 smoke
+- full smoke 会调用 base 提供的 `.agents/scripts/run-workflow-evals.sh` 做 eval case 结构校验；真实 LLM 行为仍需人工抽样或专用 harness

@@ -1,16 +1,20 @@
 # Task Plan
 
 ## Task
-修复 Graphify 长期治理缺口：避免图谱产物污染业务子仓库 Git，并增加 stale 自动提醒能力。
+继续优化多项目 Codex 工作流 starter pack：在已完成全局规则同步、eval runner 和 Graphify snapshot 的基础上，进一步减轻日常开发负担并提高 hook 失败可见性。
 
 ## Goal
-- [x] 真实项目归档上一轮 Graphify enable/full profile 三文件
-- [x] 真实项目前端子仓库忽略 `src/graphify-out/`
-- [x] 新增通用 `graphify-stale-check.sh`
-- [x] full profile Stop hook 只做 stale 标记，不自动生成图谱
-- [x] project-context 能识别 `.agents/state/graphify-stale.flag`
-- [x] starter pack 同步通用模板与 smoke 覆盖
-- [x] 方案目录提交新一轮 starter pack 改动
+- [x] `starter-pack/global/AGENTS.md` 与当前稳定全局铁律对齐
+- [x] 方案仓库根目录新增 `AGENTS.md`，明确这里不是业务仓库
+- [x] starter base/full 增加 `.agents/scripts/run-workflow-evals.sh`
+- [x] base/full smoke 能调用 eval runner，而不是只靠主观抽样
+- [x] Graphify refresh metadata 记录 source snapshot，stale checker 优先按 snapshot 判断
+- [x] 文档同步说明新的 eval/stale 边界
+- [x] 完成正向、反向和脚本语法验证
+- [x] 收紧复杂任务触发条件，避免中等小改动误入三文件流程
+- [x] `project-context` 读取 workflow dirty/smoke 状态
+- [x] eval runner 强制必需 case 列表，缺 case 必须失败
+- [x] Graphify hash/commit 作为后续治理方向写入规则，不立即扩大实现
 
 ## Scope
 本次会改：
@@ -18,43 +22,54 @@
 - `task_plan.md`
 - `findings.md`
 - `progress.md`
-- `/mnt/c/Users/admin/Desktop/kaifa/kxdjd` 的工作流文件和 `.gitignore`
+- 方案仓库根 `AGENTS.md`
 
 本次不改：
-- 不改真实项目业务代码
-- 不重建 Graphify 图谱
+- 不改真实项目业务代码或部署资产
+- 不修改 `/mnt/d/WSL/codex-home/AGENTS.md`
+- 不自动重建 Graphify 图谱
 - 不接入 Graphify 自动生成 hooks
-- 不修改全局 Codex Home
 - 不创建分支或 worktree
 
 ## Workflow routing
 - Task type：complex-task path
-- Superpowers：using-superpowers、brainstorming、writing-plans、verification-before-completion
+- Superpowers：using-superpowers、writing-plans、test-driven-development（配置/文档场景降级为先写验收再实现）、verification-before-completion
 - planning-with-files：manual
-- Graphify：enabled-fresh / no rebuild
+- Graphify：治理脚本增强 / no rebuild
 - ship-check：最终验证后收口
 
 ## Execution Table
 | files | action | verify | done |
 |---|---|---|---|
-| 真实项目三文件 | 归档上一轮，初始化本轮 | 归档目录包含三文件 | done |
-| `ruoyi-web-src/.gitignore` | 忽略 `src/graphify-out/` | `git check-ignore` 命中；`src/graphify-out` 不再显示未跟踪 | done |
-| `graphify-stale-check.sh` | 新增 stale 检查与状态标记 | fresh 返回 0；隔离 stale 用例返回 1 | done |
-| `hook-dispatch.sh` | Stop 时静默运行 stale checker | stdout/stderr 为 0 | done |
-| `project-context` / conventions / pitfalls | 补 stale flag 读取和治理说明 | workflow smoke | done |
-| starter pack | 同步 base/full profile 和 smoke | base/full smoke | done |
-| 方案目录 Git | 提交 starter pack 改动 | `git status --short` clean | done |
+| `task_plan.md` / `findings.md` / `progress.md` | 初始化并收口本轮计划 | 三文件指向同一任务 | done |
+| `starter-pack/global/AGENTS.md` | 对齐当前全局跨项目铁律 | `diff -u /mnt/d/WSL/codex-home/AGENTS.md starter-pack/global/AGENTS.md` 无输出 | done |
+| `AGENTS.md` | 新增方案仓库根规则 | 文件存在；声明不扫描业务代码 | done |
+| `run-workflow-evals.sh` | 新增 base/full eval runner | 正向通过；缺 section 反向失败 | done |
+| `verify-workflow-smoke.sh` | base/full smoke 接入 eval runner | base/full smoke 通过 | done |
+| `graphify-refresh.sh` / `graphify-stale-check.sh` | metadata 加 source snapshot；stale 优先按 snapshot 判断 | 隔离 fresh/stale/legacy metadata 验证 | done |
+| README / conventions / pitfalls | 同步说明 eval runner 和 snapshot 规则 | smoke 和 grep 检查通过 | done |
+| `starter-pack/project/AGENTS.md` | 收紧复杂任务触发条件 | 不再包含“3 步及以上”宽触发 | done |
+| `project-context/SKILL.md` / state README | 增加 workflow dirty/smoke 读取说明 | grep 命中 `workflow-dirty.flag` / `latest-smoke.log` | done |
+| `run-workflow-evals.sh` | 强制 case-01 到 case-06 必需存在 | 删除必需 case 的反向验证失败 | done |
+| base/full smoke | 检查必需 case enforcement 和 dirty 可见性 | base/full smoke 通过 | done |
+| Graphify references | 记录 hash/commit 是下一步稳态方案 | grep 命中 hash/commit 治理说明 | done |
 
 ## Acceptance criteria
-- [x] Graphify 产物不污染前端 Git 状态
-- [x] stale checker 不会在 disabled/missing 项目误报
-- [x] stale checker 能识别 source root 中比 metadata 更新的源码文件
-- [x] hooks 不输出普通 stdout/stderr，不自动生成图谱
-- [x] starter base/full smoke 通过
-- [x] 真实项目 workflow smoke 通过
-- [x] 方案目录 Git 提交完成
+- [x] starter 全局模板不再弱于当前全局 AGENTS 的核心跨项目规则
+- [x] 方案仓库本身有根级 AGENTS，避免新会话误当业务项目处理
+- [x] eval runner 能验证 eval case 文档结构，并能被 smoke 调用
+- [x] Graphify stale checker 对新 metadata 使用 source snapshot，而不是只依赖 metadata 文件 mtime
+- [x] base starter smoke 通过
+- [x] full profile apply 后 smoke 通过
+- [x] 至少一个反向验证能证明 eval runner 会失败
+- [x] 方案目录 Git 状态可解释
+- [x] 缺失必需 eval case 时 runner 返回失败
+- [x] full profile hook smoke 失败可通过 project-context 入口被发现
+- [x] 复杂任务触发条件不再只因“3 步”过早升级
+- [x] 不引入新的常驻自动化或 Graphify 自动 rebuild
 
 ## Risks
-- 风险 1：stale flag 是提醒，不等于图谱已重建；仍需显式 `graphify-refresh.sh --yes`。
-- 风险 2：`ruoyi-web-src` 本身已有大量既有脏改，本轮只新增 `.gitignore` 规则，不处理其他业务变更。
-- 风险 3：如果未来要提交 source root 下的 `GRAPH_REPORT.md`，需要调整 `.gitignore` 策略。
+- 风险 1：eval runner 只能做结构和脚本级验证，不能替代真实 Codex 会话评估。
+- 风险 2：legacy Graphify metadata 仍需 fallback 到文件 mtime；只有下一次 refresh 后才具备 snapshot 判定。
+- 风险 3：同步全局模板只更新 starter pack，不会自动覆盖用户现有 Codex Home。
+- 风险 4：触发条件收紧后，个别中等任务可能被 fast path 处理；需要依靠风险条件兜底升级为 complex path。

@@ -87,6 +87,40 @@ supported_newer_file() {
     -newer "$METADATA" -print -quit
 }
 
+latest_source_mtime() {
+  dir=$1
+  latest=$(
+    find "$dir" -type f ! -path '*/graphify-out/*' \
+      \( -name '*.java' -o -name '*.kt' -o -name '*.scala' -o \
+         -name '*.js' -o -name '*.jsx' -o -name '*.ts' -o -name '*.tsx' -o -name '*.vue' -o \
+         -name '*.py' -o -name '*.go' -o -name '*.rs' -o -name '*.php' -o \
+         -name '*.cs' -o -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) \
+      -exec stat -c '%Y' {} \; 2>/dev/null | sort -nr | head -n 1
+  )
+
+  if [ -z "$latest" ]; then
+    latest=0
+  fi
+
+  printf '%s\n' "$latest"
+}
+
+snapshot_epoch() {
+  rel=$1
+  awk -v rel="$rel" '
+    /^  - `.*`: `[0-9]+`$/ {
+      line = $0
+      sub(/^  - `/, "", line)
+      split(line, parts, "`: `")
+      if (parts[1] == rel) {
+        sub(/`$/, "", parts[2])
+        print parts[2]
+        exit
+      }
+    }
+  ' "$METADATA"
+}
+
 if ! is_enabled_fresh; then
   reason="Graphify stale check skipped: status is not enabled-fresh"
   mark_result "fresh" "$reason"
@@ -133,12 +167,23 @@ while IFS= read -r rel; do
     exit 1
   fi
 
-  newer=$(supported_newer_file "$abs")
-  if [ -n "$newer" ]; then
-    reason="Graphify stale: $newer is newer than $METADATA"
-    mark_result "stale" "$reason"
-    say "$reason"
-    exit 1
+  snapshot=$(snapshot_epoch "$rel")
+  if [ -n "$snapshot" ]; then
+    current=$(latest_source_mtime "$abs")
+    if [ "$current" -gt "$snapshot" ]; then
+      reason="Graphify stale: $rel source mtime $current is newer than snapshot $snapshot"
+      mark_result "stale" "$reason"
+      say "$reason"
+      exit 1
+    fi
+  else
+    newer=$(supported_newer_file "$abs")
+    if [ -n "$newer" ]; then
+      reason="Graphify stale: $newer is newer than $METADATA"
+      mark_result "stale" "$reason"
+      say "$reason"
+      exit 1
+    fi
   fi
 done < "$roots_tmp"
 

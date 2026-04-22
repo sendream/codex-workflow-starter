@@ -13,13 +13,14 @@ description: "将当前仓库特有的约定、架构、坑点、验证入口和
 
 1. 就近适用的 `AGENTS.md`
 2. `.agents/references/project-conventions.md`
-3. `.agents/state/graphify-stale.flag`，仅当存在时读取；存在则把 Graphify 当作 `enabled-stale` 处理，除非本轮显式刷新成功
-4. `graphify-out/GRAPH_REPORT.md`，仅当 `project-conventions.md` 标记为 `enabled-fresh`、不存在 stale flag，且当前任务需要结构、依赖或影响范围分析时
-5. `.agents/references/architecture-notes.md`
-6. `.agents/references/common-pitfalls.md`
-7. `.agents/references/requirements-index.md`，仅当任务涉及需求、PRD、功能说明或产品变更时
-8. `.agents/references/feature-index.md`，仅当任务接近交付或需要交付核对时
-9. `code_review.md`，仅在 review 或收口阶段读取
+3. `.agents/state/workflow-dirty.flag`，仅当存在时读取；存在则继续读取 `.agents/state/latest-smoke.log` 和 `.agents/state/workflow-smoke.last`，先暴露 workflow smoke 失败或过期风险
+4. `.agents/state/graphify-stale.flag`，仅当存在时读取；存在则把 Graphify 当作 `enabled-stale` 处理，除非本轮显式刷新成功
+5. `graphify-out/GRAPH_REPORT.md`，仅当 `project-conventions.md` 标记为 `enabled-fresh`、不存在 stale flag，且当前任务需要结构、依赖或影响范围分析时
+6. `.agents/references/architecture-notes.md`
+7. `.agents/references/common-pitfalls.md`
+8. `.agents/references/requirements-index.md`，仅当任务涉及需求、PRD、功能说明或产品变更时
+9. `.agents/references/feature-index.md`，仅当任务接近交付或需要交付核对时
+10. `code_review.md`，仅在 review 或收口阶段读取
 
 ## Graphify states
 - `disabled`：不使用 Graphify，不要求生成图谱。
@@ -31,6 +32,11 @@ description: "将当前仓库特有的约定、架构、坑点、验证入口和
 ## Task classification
 - 先依据项目根 `AGENTS.md` 判断是 fast path 还是 complex-task path。
 - 如果是复杂任务，严格按项目根 `AGENTS.md` 的顺序执行，不在本 skill 里重写规则。
+
+## Workflow state
+- `.agents/state/workflow-dirty.flag` 存在时，说明 workflow 资产变更后还没有成功 smoke，或 Stop hook 自动 smoke 失败。
+- `.agents/state/latest-smoke.log` 只在 dirty flag 存在或用户要求排查 workflow smoke 时读取，不常驻塞入上下文。
+- `.agents/state/workflow-smoke.last` 只用于判断最近一次成功 smoke 时间，不替代实际验证。
 
 ## Context limits
 - 只读取当前阶段直接相关的最小文件集合。

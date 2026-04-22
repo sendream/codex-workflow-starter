@@ -98,6 +98,25 @@ has_supported_code() {
     -print -quit | grep -q .
 }
 
+latest_source_mtime() {
+  local latest
+
+  latest=$(
+    find "$1" -type f ! -path '*/graphify-out/*' \
+      \( -name '*.java' -o -name '*.kt' -o -name '*.scala' -o \
+         -name '*.js' -o -name '*.jsx' -o -name '*.ts' -o -name '*.tsx' -o -name '*.vue' -o \
+         -name '*.py' -o -name '*.go' -o -name '*.rs' -o -name '*.php' -o \
+         -name '*.cs' -o -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) \
+      -exec stat -c '%Y' {} \; 2>/dev/null | sort -nr | head -n 1
+  )
+
+  if [[ -z "$latest" ]]; then
+    latest=0
+  fi
+
+  printf '%s\n' "$latest"
+}
+
 VALIDATED=()
 
 for src in "${SOURCES[@]}"; do
@@ -176,6 +195,10 @@ TMP_METADATA="$METADATA.tmp"
   printf -- '- Source roots:\n'
   for rel in "${VALIDATED[@]}"; do
     printf -- '  - `%s`\n' "$rel"
+  done
+  printf -- '- Source snapshots:\n'
+  for rel in "${VALIDATED[@]}"; do
+    printf -- '  - `%s`: `%s`\n' "$rel" "$(latest_source_mtime "$PROJECT_ROOT/$rel")"
   done
   printf '\n'
   printf 'After a successful refresh, update `.agents/references/project-conventions.md` manually:\n'

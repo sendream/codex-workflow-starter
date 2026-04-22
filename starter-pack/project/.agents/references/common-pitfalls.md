@@ -33,8 +33,8 @@ Refresh when: 同类误判、常见故障模式或检查路径发生变化时更
 - Symptom: 有 `graphify-out/GRAPH_REPORT.md` 后，跨模块任务仍然判断错影响范围
 - Real cause: 图谱已经过期，或生成时没有覆盖当前任务涉及的真实 source roots
 - Wrong shortcut to avoid: 只要看到 `GRAPH_REPORT.md` 存在，就把它当成当前结构事实来源
-- Correct check: 先看 `.agents/state/graphify-stale.flag` 和 `project-conventions.md` 的 Graphify 状态、`Last generated`、`Source roots`、`Staleness rule`；只有没有 stale flag 且状态为 `enabled-fresh`，才能优先作为结构理解入口
-- Related files/modules: `.agents/state/graphify-stale.flag`, `.agents/references/project-conventions.md`, `graphify-out/GRAPH_REPORT.md`, `.graphifyignore`, `task_plan.md`
+- Correct check: 先看 `.agents/state/graphify-stale.flag` 和 `project-conventions.md` 的 Graphify 状态、`Last generated`、`Source roots`、`Source snapshot`；只有没有 stale flag 且状态为 `enabled-fresh`，才能优先作为结构理解入口。mtime snapshot 是轻量提醒，不是绝对一致性证明；需要更强保证时升级为 git commit/tree hash 或 source content hash。
+- Related files/modules: `.agents/state/graphify-stale.flag`, `.agents/references/project-conventions.md`, `graphify-out/REFRESH_METADATA.md`, `graphify-out/GRAPH_REPORT.md`, `.graphifyignore`, `task_plan.md`
 
 ## Pitfall: Graphify Git Pollution
 - Symptom: 运行 Graphify 后，业务子仓库出现大量未跟踪 `graphify-out/`、`graph.json` 或 `graph.html`

@@ -52,6 +52,14 @@ starter-pack/
    - smoke cases 自动化
    - Graphify 试点启用
 
+## 开发过程减重原则
+
+- 小任务走 fast path：最小合理改动、最小必要验证、简洁汇报。
+- 复杂任务才走三文件：跨模块、需求不清、风险较高、需要 handoff 或需要交付核对时才升级。
+- 仅步骤数量不是复杂任务判断依据；步骤较多但影响清晰、风险低、无需 handoff 时，仍优先 fast path。
+- full profile hooks 只检查 workflow 资产，不运行业务构建、不自动生成 Graphify 图谱。
+- Graphify stale checker 只标记风险，不替代显式刷新。
+
 ## 安全复制
 
 默认推荐先 dry-run，再正式复制：
@@ -114,7 +122,13 @@ starter-pack/
 .agents/scripts/verify-workflow-smoke.sh
 ```
 
-7. 再按 `.agents/evals/` 里的 smoke cases 做一轮人工抽样
+7. 运行 workflow eval 结构校验：
+
+```bash
+.agents/scripts/run-workflow-evals.sh
+```
+
+8. 再按 `.agents/evals/` 里的 smoke cases 做一轮人工抽样
 
 ## Graphify 受控刷新
 
@@ -130,6 +144,7 @@ Graphify 默认不启用，也不接 hooks。真实项目需要图谱时，只�
 - 未安装 `graphify` 时，脚本不会生成图谱，只会提示安装缺口
 - 脚本不会修改 `.codex/hooks.json`
 - 成功刷新后，再人工更新 `project-conventions.md` 里的 Graphify 状态和时间
+- 成功刷新后，`graphify-out/REFRESH_METADATA.md` 会记录 `Source snapshots`；stale checker 优先用 snapshot 判断图谱是否过期，旧 metadata 才 fallback 到文件 mtime
 - 如果启用了 full profile，Stop hook 只会静默运行 stale checker 写入 `.agents/state/graphify-stale.flag`，不会自动重建图谱
 
 ## 不要一开始就做的事

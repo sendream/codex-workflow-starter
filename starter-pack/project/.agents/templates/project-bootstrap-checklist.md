@@ -74,6 +74,7 @@
 - [ ] `.agents/scripts/graphify-stale-check.sh --quiet` 可运行；没有启用 Graphify 时应跳过且返回成功
 - [ ] 已确认真实业务源码目录，且不是项目根目录 `.`
 - [ ] 只有用户明确同意后，才运行 `.agents/scripts/graphify-refresh.sh --yes <source-root> [...]`
+- [ ] 实际刷新后，`graphify-out/REFRESH_METADATA.md` 包含 `Source snapshots`
 - [ ] 不把 Graphify 自动生成写入 `.codex/hooks.json`；只允许 stale checker 做轻量提醒
 
 ## 5. 首轮手工验证
@@ -83,6 +84,7 @@
 - [ ] 确认三文件模板能被正常填充
 - [ ] 用一条接近完成的任务手工触发一次 `ship-check`
 - [ ] 运行 `.agents/scripts/verify-workflow-smoke.sh`
+- [ ] 运行 `.agents/scripts/run-workflow-evals.sh`
 - [ ] 至少人工抽样一轮固定 smoke cases
 
 ## 6. 首轮通过标准
