@@ -1,0 +1,47 @@
+{
+  "manifestVersion": 1,
+  "description": "Codex workflow starter pack manifest. Keep this file JSON-compatible YAML so stdlib tooling can parse it without extra dependencies.",
+  "hooks": {
+    "dispatcher": ".agents/scripts/hook-dispatch.sh",
+    "rootStrategies": {
+      "git-root": {
+        "description": "Resolve repo-local hook commands from the current git root. Use for normal git repositories.",
+        "commandTemplate": "sh \"$(git rev-parse --show-toplevel)/{dispatcher}\" {event}"
+      },
+      "workspace-absolute": {
+        "description": "Render hook commands with the initialized workspace absolute path. Use for non-git roots or WSL-to-Windows paths.",
+        "commandTemplate": "sh {projectDir}/{dispatcher} {event}"
+      }
+    }
+  },
+  "profiles": {
+    "full": {
+      "rootStrategy": "git-root",
+      "hooks": {
+        "SessionStart": [
+          {
+            "matcher": "startup|resume",
+            "event": "session-start",
+            "statusMessage": "Loading planning context"
+          }
+        ],
+        "UserPromptSubmit": [
+          {
+            "event": "user-prompt"
+          }
+        ],
+        "PostToolUse": [
+          {
+            "matcher": "Bash",
+            "event": "post-bash"
+          }
+        ],
+        "Stop": [
+          {
+            "event": "stop"
+          }
+        ]
+      }
+    }
+  }
+}

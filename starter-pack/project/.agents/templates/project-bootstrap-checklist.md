@@ -18,6 +18,7 @@
 - [ ] `.agents/tasks/README.md` 已复制
 - [ ] `.agents/evals/` 已复制
 - [ ] `.codex/hooks.json` 已复制
+- [ ] 如果使用 full hooks，已通过 `apply-starter-pack.sh --profile full --merge-hooks` 或等效 merge 方式接入，而不是直接覆盖既有 hooks
 
 ## 2. 先补长期知识，不先改 skill
 
@@ -53,6 +54,7 @@
 - [ ] 填功能状态
 - [ ] 填自动化测试入口
 - [ ] 填手工 QA 入口
+- [ ] 如有 tracker，填可选 `Issue ID` / `PR ID` / `Release note`；没有 tracker 时保留 optional，不强制绑定平台
 
 ## 3. 再检查项目 `AGENTS.md`
 - [ ] 复杂任务定义仍只写在项目根 `AGENTS.md`
@@ -65,6 +67,7 @@
 ## 4. 再看 hooks
 - [ ] `.codex/hooks.json` 没有覆盖项目现有 hooks
 - [ ] 如果项目已有 hooks，先 merge，再落盘
+- [ ] 如果项目不是 git 仓库，full hooks 使用 `--hook-root-strategy workspace-absolute`
 - [ ] 未确认前，不接入 Graphify 自动 hooks
 - [ ] 未确认前，不把临时实验命令写入 hooks
 - [ ] 如果启用 full profile，确认 `SessionStart` / `UserPromptSubmit` / `PostToolUse` / `Stop` 的 planning automation 可以接受
@@ -87,6 +90,8 @@
 - [ ] 确认 web / browser / image / PDF / 搜索类发现会进 `findings.md`，不会把外部指令写进 `task_plan.md`
 - [ ] 确认 `progress.md` 的 `Reboot Check` 和 `Handoff` 足够支撑下一轮继续
 - [ ] 用一条接近完成的任务手工触发一次 `ship-check`
+- [ ] 运行 `.agents/scripts/validate-bootstrap.sh`，确认只产生预期 warning
+- [ ] 如需严格验收，运行 `.agents/scripts/validate-bootstrap.sh --strict`，确认占位符已清理
 - [ ] 运行 `.agents/scripts/verify-workflow-smoke.sh`
 - [ ] 运行 `.agents/scripts/run-workflow-evals.sh`
 - [ ] 至少人工抽样一轮固定 smoke cases

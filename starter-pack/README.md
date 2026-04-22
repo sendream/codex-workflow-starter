@@ -33,8 +33,11 @@ starter-pack/
 │     └─ project/
 │  └─ windows-browser-regression/
 │     └─ project/
+├─ workflow.manifest.yaml
 └─ scripts/
-   └─ apply-starter-pack.sh
+   ├─ apply-starter-pack.sh
+   ├─ render-hooks.py
+   └─ merge-hooks.py
 ```
 
 ## 推荐接入顺序
@@ -87,6 +90,33 @@ full profile 会启用较重的 planning automation，适合长期开发：
 - `PostToolUse Bash` 提醒记录验证命令、结果和结论
 - `Stop` 检查 planning 完成度，并保留 workflow smoke / Graphify stale 自动化
 - 受限 session-catchup 默认关闭，只能通过 `.agents/state/planning-session-catchup.enabled` 或 `CODEX_PLANNING_CATCHUP=1` 显式启用
+
+默认 `--profile full` 仍会复制 profile 内的 `.codex/hooks.json`，兼容旧接入方式。如果目标项目已有 hooks，推荐改用显式 merge，避免覆盖未知 hooks：
+
+```bash
+./starter-pack/scripts/apply-starter-pack.sh \
+  --project-dir /path/to/your-repo \
+  --profile full \
+  --merge-hooks \
+  --dry-run
+
+./starter-pack/scripts/apply-starter-pack.sh \
+  --project-dir /path/to/your-repo \
+  --profile full \
+  --merge-hooks
+```
+
+如果目标目录不是 git 仓库，或需要 WSL 路径显式写入 hook 命令，使用：
+
+```bash
+./starter-pack/scripts/apply-starter-pack.sh \
+  --project-dir /path/to/your-repo \
+  --profile full \
+  --merge-hooks \
+  --hook-root-strategy workspace-absolute
+```
+
+hook manifest 只覆盖 full profile 的 `SessionStart` / `UserPromptSubmit` / `PostToolUse Bash` / `Stop` 四类可靠入口。`merge-hooks.py` 会移除 starter pack 自己管理的旧 dispatcher hooks，保留未知 hooks，并对 `Write|Edit` 这类当前不可靠 matcher 给 warning。
 
 如果需要 WSL 控制 Windows 宿主机 Chrome 做页面回归，启用可选 browser regression profile：
 
@@ -143,6 +173,18 @@ full profile 会启用较重的 planning automation，适合长期开发：
 - 真实命令入口
 - 真实模块映射
 
+可以先用 warning-only 模式前移占位符风险：
+
+```bash
+.agents/scripts/validate-bootstrap.sh
+```
+
+正式接入前如果希望阻断遗漏占位符，再运行 strict：
+
+```bash
+.agents/scripts/validate-bootstrap.sh --strict
+```
+
 ## 首轮验收建议
 
 最小验收顺序：
@@ -165,6 +207,8 @@ full profile 会启用较重的 planning automation，适合长期开发：
 ```
 
 8. 再按 `.agents/evals/` 里的 smoke cases 做一轮人工抽样
+
+本仓库自身用 `.github/workflows/workflow-contract.yml` 跑 starter pack 合同测试。真实业务项目是否接入 CI 由项目自行决定，starter pack 不强制写入业务 CI。
 
 如果启用了 `windows-browser-regression` profile，再额外运行：
 
@@ -194,6 +238,7 @@ Graphify 默认不启用，也不接 hooks。真实项目需要图谱时，只�
 - 不要默认启用 Graphify
 - 不要把 `requirements-to-plan` 和 `ship-check` 改成隐式触发
 - 不要让 hooks 自动接入多个来源
+- 不要直接覆盖已有 `.codex/hooks.json`；需要 full hooks 时优先使用 `--merge-hooks`
 - 不要先写假的 `GRAPH_REPORT.md`
 - 不要在还没补 references 之前就依赖这套骨架做复杂任务
 

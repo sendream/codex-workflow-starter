@@ -53,6 +53,7 @@ require_file ".graphifyignore"
 require_file ".agents/scripts/graphify-refresh.sh"
 require_file ".agents/scripts/graphify-stale-check.sh"
 require_file ".agents/scripts/run-workflow-evals.sh"
+require_file ".agents/scripts/validate-bootstrap.sh"
 require_file ".agents/scripts/check-workflow-dirty.sh"
 require_file ".agents/scripts/hook-dispatch.sh"
 require_file ".agents/state/README.md"
@@ -95,6 +96,12 @@ if sh -n "$ROOT/.agents/scripts/run-workflow-evals.sh"; then
   pass "run-workflow-evals.sh syntax"
 else
   fail "run-workflow-evals.sh syntax"
+fi
+
+if sh -n "$ROOT/.agents/scripts/validate-bootstrap.sh"; then
+  pass "validate-bootstrap.sh syntax"
+else
+  fail "validate-bootstrap.sh syntax"
 fi
 
 if sh -n "$ROOT/.agents/scripts/check-workflow-dirty.sh"; then
@@ -140,7 +147,11 @@ require_contains ".agents/skills/planning-with-files/SKILL.md" 'Two external-vie
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Drift rule' "planning-with-files handles plan drift"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'planning-session-catchup.enabled' "planning-with-files keeps session catchup explicit"
 require_contains ".agents/templates/progress.md" 'Reboot Check' "progress template supports reboot check"
+require_contains ".agents/templates/task_plan.md" 'Requirement ID' "task plan template has requirement metadata"
+require_contains ".agents/templates/task_plan.md" 'Issue ID' "task plan template has issue metadata"
+require_contains ".agents/templates/progress.md" 'Release note' "progress template has release metadata"
 require_contains ".agents/templates/findings.md" 'External / Visual Findings' "findings template captures external findings"
+require_contains ".agents/skills/ship-check/SKILL.md" 'Release note' "ship-check handles release metadata"
 require_contains ".agents/evals/case-11-planning-file-hygiene.md" 'Planning File Hygiene' "planning file hygiene eval exists"
 require_contains ".agents/skills/project-context/SKILL.md" 'workflow-dirty.flag' "project-context exposes workflow dirty flag"
 require_contains ".agents/skills/project-context/SKILL.md" 'latest-smoke.log' "project-context exposes latest smoke log when dirty"
@@ -215,6 +226,18 @@ if sh "$ROOT/.agents/scripts/run-workflow-evals.sh" >/tmp/workflow-evals.out 2>&
   pass "workflow eval runner passes"
 else
   fail "workflow eval runner passes"
+fi
+
+if sh "$ROOT/.agents/scripts/validate-bootstrap.sh" "$ROOT" >/tmp/bootstrap-validate-warning.out 2>&1; then
+  pass "bootstrap validate warning mode returns success"
+else
+  fail "bootstrap validate warning mode returns success"
+fi
+
+if sh "$ROOT/.agents/scripts/validate-bootstrap.sh" --strict "$ROOT" >/tmp/bootstrap-validate-strict.out 2>&1; then
+  fail "bootstrap validate strict mode fails on template placeholders"
+else
+  pass "bootstrap validate strict mode fails on template placeholders"
 fi
 
 planning_tmp=$(mktemp -d)

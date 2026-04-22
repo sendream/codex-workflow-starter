@@ -13,6 +13,7 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 ## Inputs
 - `.agents/references/feature-index.md`
 - 相关 `Requirement ID` / `Feature ID`
+- 可选 `Issue ID` / `PR ID` / `Release note`
 - 改动文件列表或 diff 摘要
 - 测试结果
 - 手工 QA 记录，若有
@@ -26,7 +27,8 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 4. 手工验证清单
 5. 文档 / 配置 / 发布前置项缺口
 6. 剩余风险
-7. 交付建议：yes / no / yes with conditions
+7. Release note 建议：无需 / 建议内容 / 待补
+8. 交付建议：yes / no / yes with conditions
 
 ## Workflow
 1. 读取 `feature-index.md`，确认当前功能范围、状态、测试入口和手工 QA 入口。
@@ -34,9 +36,10 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 3. 明确列出未覆盖、部分覆盖或条件覆盖的功能点。
 4. 汇总自动化验证结果，并标出缺失验证。
 5. 如果需要手工验证，整理成可执行 checklist。
-6. 检查是否有遗漏的文档更新、配置更新、迁移步骤或发布前置动作。
-7. 给出明确交付建议，并写清条件和风险。
-8. 把结论同步到 `progress.md` 的 `Validation` 和 `Handoff`。
+6. 检查 `Issue ID`、`PR ID`、`Release note` 是否需要同步；没有 tracker 时标记为 optional，不强制阻塞。
+7. 检查是否有遗漏的文档更新、配置更新、迁移步骤或发布前置动作。
+8. 给出明确交付建议，并写清条件和风险。
+9. 把结论同步到 `progress.md` 的 `Validation`、`Delivery Metadata` 和 `Handoff`。
 
 ## Guardrails
 - 不把“代码已经写完”当成可交付。

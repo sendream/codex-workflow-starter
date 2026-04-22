@@ -15,9 +15,9 @@ Refresh when: 新需求入口出现、需求优先级变化、文档链接变更
 4. 补充讨论记录: 待填写
 
 ## Requirement map
-| Requirement ID | Title | Main docs | Related modules | Notes |
-|---|---|---|---|---|
-| R-001 | 待填写 | 待填写 | 待填写 | 待填写 |
+| Requirement ID | Title | Main docs | Related modules | Issue ID | PR ID | Release note | Notes |
+|---|---|---|---|---|---|---|---|
+| R-001 | 待填写 | 待填写 | 待填写 | optional / 待填写 | optional / 待填写 | optional / 待填写 | 待填写 |
 
 ## Notes
 - 哪些文档已经过时：待填写

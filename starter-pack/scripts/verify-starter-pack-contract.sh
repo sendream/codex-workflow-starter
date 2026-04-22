@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+FAILURES=0
+
+pass() {
+  printf 'pass: %s\n' "$1"
+}
+
+fail() {
+  printf 'fail: %s\n' "$1" >&2
+  FAILURES=$((FAILURES + 1))
+}
+
+require_file() {
+  if [[ -f "$ROOT/$1" ]]; then
+    pass "file exists: $1"
+  else
+    fail "missing file: $1"
+  fi
+}
+
+require_contains() {
+  local file="$1"
+  local pattern="$2"
+  local label="$3"
+
+  if grep -Eq -- "$pattern" "$ROOT/$file"; then
+    pass "$label"
+  else
+    fail "$label"
+  fi
+}
+
+require_file "starter-pack/workflow.manifest.yaml"
+require_file "starter-pack/scripts/render-hooks.py"
+require_file "starter-pack/scripts/merge-hooks.py"
+require_file ".github/workflows/workflow-contract.yml"
+
+require_contains "starter-pack/workflow.manifest.yaml" '"rootStrategy": "git-root"' "manifest records git-root strategy"
+require_contains "starter-pack/workflow.manifest.yaml" '"workspace-absolute"' "manifest documents workspace-absolute strategy"
+require_contains "starter-pack/scripts/apply-starter-pack.sh" '--merge-hooks' "apply supports explicit hook merge"
+require_contains "starter-pack/scripts/apply-starter-pack.sh" '--hook-root-strategy' "apply supports hook root strategy override"
+
+if python3 "$ROOT/starter-pack/scripts/render-hooks.py" \
+  --manifest "$ROOT/starter-pack/workflow.manifest.yaml" \
+  --profile full \
+  --project-dir "$ROOT/starter-pack/project" \
+  >/tmp/render-hooks-full.json; then
+  pass "render-hooks full profile runs"
+else
+  fail "render-hooks full profile runs"
+fi
+
+if python3 -m json.tool /tmp/render-hooks-full.json >/dev/null 2>&1; then
+  pass "render-hooks outputs valid JSON"
+else
+  fail "render-hooks outputs valid JSON"
+fi
+
+cat >/tmp/existing-hooks.json <<'JSON'
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo keep-me"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh .agents/scripts/hook-dispatch.sh post-write"
+          }
+        ]
+      }
+    ]
+  }
+}
+JSON
+
+if python3 "$ROOT/starter-pack/scripts/merge-hooks.py" \
+  --existing /tmp/existing-hooks.json \
+  --incoming /tmp/render-hooks-full.json \
+  >/tmp/merged-hooks.json 2>/tmp/merge-hooks.warn; then
+  pass "merge-hooks runs"
+else
+  fail "merge-hooks runs"
+fi
+
+if python3 - <<'PY'
+import json
+
+with open("/tmp/merged-hooks.json", encoding="utf-8") as fh:
+    data = json.load(fh)
+
+commands = []
+for entries in data["hooks"].values():
+    for entry in entries:
+        for hook in entry.get("hooks", []):
+            commands.append(hook.get("command", ""))
+
+assert "echo keep-me" in commands
+assert any("session-start" in command for command in commands)
+assert not any("post-write" in command for command in commands)
+PY
+then
+  pass "merge-hooks preserves unknown hooks and replaces managed hooks"
+else
+  fail "merge-hooks preserves unknown hooks and replaces managed hooks"
+fi
+
+if grep -q 'unsupported matcher Write|Edit' /tmp/merge-hooks.warn; then
+  pass "merge-hooks warns on unsupported Write|Edit"
+else
+  fail "merge-hooks warns on unsupported Write|Edit"
+fi
+
+if [[ "$FAILURES" -gt 0 ]]; then
+  printf '\nStarter pack contract failed: %d failure(s)\n' "$FAILURES" >&2
+  exit 1
+fi
+
+printf '\nStarter pack contract passed\n'

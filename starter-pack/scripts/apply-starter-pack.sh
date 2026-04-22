@@ -5,12 +5,14 @@ set -euo pipefail
 usage() {
   cat <<'EOF'
 Usage:
-  apply-starter-pack.sh --project-dir <path> [--global-dir <path>] [--profile <name>]... [--dry-run] [--overwrite]
+  apply-starter-pack.sh --project-dir <path> [--global-dir <path>] [--profile <name>]... [--merge-hooks] [--hook-root-strategy <name>] [--dry-run] [--overwrite]
 
 Options:
   --project-dir <path>   目标项目根目录。必填。
   --global-dir <path>    可选。目标 Codex Home 目录；仅用于复制 global/AGENTS.md。
   --profile <name>       可选。可重复传入多个 profile，按传入顺序叠加。默认只复制 base。
+  --merge-hooks          可选。按 workflow.manifest.yaml 渲染并 merge full profile hooks。
+  --hook-root-strategy   可选。覆盖 full hooks 路径策略：git-root 或 workspace-absolute。
   --dry-run              只输出将要复制或跳过的文件，不实际写入。
   --overwrite            允许覆盖已存在文件。默认不覆盖。
   -h, --help             显示帮助。
@@ -20,6 +22,7 @@ Behavior:
   - 每个 --profile 会在 base 后按顺序叠加 starter-pack/profiles/<name>/project/
   - 如果提供 --global-dir，则把 starter-pack/global/ 下的文件复制到目标目录
   - 默认不覆盖已有文件
+  - 默认不改写目标 .codex/hooks.json；只有显式 --merge-hooks 才做 hooks merge
 EOF
 }
 
@@ -28,6 +31,8 @@ GLOBAL_DIR=""
 PROFILE_ARGS=()
 DRY_RUN=0
 OVERWRITE=0
+MERGE_HOOKS=0
+HOOK_ROOT_STRATEGY=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -41,6 +46,14 @@ while [[ $# -gt 0 ]]; do
       ;;
     --profile)
       PROFILE_ARGS+=("${2:-}")
+      shift 2
+      ;;
+    --merge-hooks)
+      MERGE_HOOKS=1
+      shift
+      ;;
+    --hook-root-strategy)
+      HOOK_ROOT_STRATEGY="${2:-}"
       shift 2
       ;;
     --dry-run)
@@ -73,6 +86,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PACK_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 PROJECT_SRC="${PACK_DIR}/project"
 GLOBAL_SRC="${PACK_DIR}/global"
+MANIFEST="${PACK_DIR}/workflow.manifest.yaml"
 
 COPIED=0
 SKIPPED=0
@@ -123,6 +137,81 @@ copy_tree() {
   done < <(find "$src_root" -type f -print0 | sort -z)
 }
 
+profile_enabled() {
+  local expected="$1"
+  local profile
+
+  for profile in "${PROFILE_NAMES[@]}"; do
+    if [[ "$profile" = "$expected" ]]; then
+      return 0
+    fi
+  done
+
+  return 1
+}
+
+merge_full_hooks() {
+  local hooks_path="${PROJECT_DIR}/.codex/hooks.json"
+  local rendered
+  local merged
+  local render_args=()
+
+  if ! profile_enabled "full"; then
+    echo "--merge-hooks requires --profile full so hook-dispatch.sh exists in the target project" >&2
+    exit 1
+  fi
+
+  if [[ -n "$HOOK_ROOT_STRATEGY" && "$HOOK_ROOT_STRATEGY" != "git-root" && "$HOOK_ROOT_STRATEGY" != "workspace-absolute" ]]; then
+    echo "--hook-root-strategy must be git-root or workspace-absolute" >&2
+    exit 1
+  fi
+
+  if [[ ! -f "$MANIFEST" ]]; then
+    echo "workflow manifest not found: $MANIFEST" >&2
+    exit 1
+  fi
+
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "python3 is required for --merge-hooks" >&2
+    exit 1
+  fi
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    if [[ -n "$HOOK_ROOT_STRATEGY" ]]; then
+      printf 'merge  %s (profile=full root_strategy=%s)\n' "$hooks_path" "$HOOK_ROOT_STRATEGY"
+    else
+      printf 'merge  %s (profile=full root_strategy=manifest-default)\n' "$hooks_path"
+    fi
+    return
+  fi
+
+  mkdir -p "$(dirname "$hooks_path")"
+  if [[ ! -f "$hooks_path" ]]; then
+    printf '{\n  "hooks": {}\n}\n' > "$hooks_path"
+  fi
+
+  rendered="$(mktemp)"
+  merged="$(mktemp)"
+  render_args=(
+    "--manifest" "$MANIFEST"
+    "--profile" "full"
+    "--project-dir" "$PROJECT_DIR"
+  )
+
+  if [[ -n "$HOOK_ROOT_STRATEGY" ]]; then
+    render_args+=("--root-strategy" "$HOOK_ROOT_STRATEGY")
+  fi
+
+  python3 "$SCRIPT_DIR/render-hooks.py" "${render_args[@]}" > "$rendered"
+  python3 "$SCRIPT_DIR/merge-hooks.py" \
+    --existing "$hooks_path" \
+    --incoming "$rendered" \
+    --output "$merged"
+  cp "$merged" "$hooks_path"
+  rm -f "$rendered" "$merged"
+  printf 'merged %s\n' "$hooks_path"
+}
+
 PROFILE_NAMES=()
 
 for profile in "${PROFILE_ARGS[@]}"; do
@@ -155,6 +244,10 @@ done
 
 if [[ -n "$GLOBAL_DIR" ]]; then
   copy_tree "$GLOBAL_SRC" "$GLOBAL_DIR" 0
+fi
+
+if [[ "$MERGE_HOOKS" -eq 1 ]]; then
+  merge_full_hooks
 fi
 
 if [[ "${#PROFILE_NAMES[@]}" -gt 0 ]]; then

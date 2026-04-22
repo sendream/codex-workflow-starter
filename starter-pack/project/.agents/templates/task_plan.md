@@ -12,6 +12,13 @@
 - [ ] 目标 2
 - [ ] 目标 3
 
+## Traceability
+- Requirement ID：optional / 待填写
+- Feature ID：optional / 待填写
+- Issue ID：optional / 待填写
+- PR ID：optional / 待填写
+- Release note：optional / 待填写
+
 ## Scope
 本次会改：
 - `待填写`

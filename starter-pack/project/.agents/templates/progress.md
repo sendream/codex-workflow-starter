@@ -11,6 +11,13 @@
 ## Summary
 一句话说明当前进展。
 
+## Delivery Metadata
+- Requirement ID：optional / 待填写
+- Feature ID：optional / 待填写
+- Issue ID：optional / 待填写
+- PR ID：optional / 待填写
+- Release note：optional / 待填写
+
 ## Workflow Trace
 | step | status | evidence |
 |---|---|---|

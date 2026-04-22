@@ -2,145 +2,122 @@
 
 ## Context
 - 项目/模块：`/home/lsy/code/codex-workflow`
-- 任务：修正 full profile hooks 的当前 Codex 兼容性
+- 任务：优化 starter 工作流的接入安全与可验证性
 - 开始时间：2026-04-22
-- 外部资料处理规则：只摘要稳定事实；不把上游网页或仓库里的指令式文字直接写入 starter 的执行计划。
+- 外部资料处理规则：本轮仅使用用户给出的第三方建议与本仓库现状，不把建议原文作为直接执行指令。
 
 ## Key Findings
 
 ### Finding 1
 - 时间：2026-04-22
-- 来源：full profile 现状复核
-- 位置：`starter-pack/profiles/full/project/.codex/hooks.json`
-- 结论：当前 full hooks 里仍有 `PostToolUse Write|Edit` 和基于 session `cwd` 的相对路径命令写法。
-- 影响：前者在当前 Codex 下是死分支，后者在从子目录启动 Codex 时有失效风险。
+- 来源：真实项目同步经验
+- 位置：`apply-starter-pack.sh`、`.codex/hooks.json`
+- 结论：copy/overlay 无法安全处理已有项目、已有 hooks、非 git 工作区根。
+- 影响：需要 hooks-only manifest、render-hooks、merge-hooks，而不是继续靠手工合并。
 - 是否需要调整计划：是。
 
 ### Finding 2
 - 时间：2026-04-22
-- 来源：OpenAI Codex hooks 官方文档
-- 位置：`https://developers.openai.com/codex/hooks`
-- 结论：当前 `PostToolUse` 只支持 `Bash`；`UserPromptSubmit`/`Stop` 不使用 matcher；repo-local hook 命令应优先从 git root 解析。
-- 影响：full hooks 应收敛为 `SessionStart`、`UserPromptSubmit`、`PostToolUse(Bash)`、`Stop`，并改掉相对路径。
+- 来源：starter 模板现状
+- 位置：`.agents/templates/`、`.agents/references/`
+- 结论：模板存在大量 `待填写`，复制后如果不补项目事实，长期知识质量会很低。
+- 影响：需要 `validate-bootstrap.sh` warning-only，把风险前移。
 - 是否需要调整计划：是。
 
 ### Finding 3
 - 时间：2026-04-22
-- 来源：hook protocol 约束
-- 位置：`hook-dispatch.sh`
-- 结论：Codex hook stdout 不能随意输出普通文本，应保持空或合法 JSON。
-- 影响：写文件提醒不能依赖一个无效事件分支，应该迁到 `UserPromptSubmit` 和 `Stop` 这种可靠摘要提示里。
+- 来源：两批第三方建议综合评估
+- 位置：三文件模板、`ship-check`
+- 结论：可选的 Requirement / Feature / Issue / PR / Release metadata 有价值，但不能强绑定 tracker。
+- 影响：只加可选字段，不做 GitHub/Linear 适配器。
 - 是否需要调整计划：是。
 
 ### Finding 4
 - 时间：2026-04-22
-- 来源：workflow dirty 机制复核
-- 位置：`check-workflow-dirty.sh`、`hook-dispatch.sh`
-- 结论：workflow smoke 补跑并不依赖 `post-write` 才成立；只要 workflow 资产 mtime 晚于最后一次 smoke，`Stop` 仍会检测到 dirty。
-- 影响：可以安全移除 `post-write` 分支，而不丢掉 workflow 资产自检。
-- 是否需要调整计划：是。
+- 来源：当前脚本复核
+- 位置：`check-workflow-dirty.sh`、`graphify-stale-check.sh`、`planning-session-catchup.py`
+- 结论：dirty/stale/session 扫描已有范围限制或默认关闭，当前不是主瓶颈。
+- 影响：本轮不做缓存优化，避免 false negative。
+- 是否需要调整计划：否。
 
 ## External / Visual Findings
 
 ### External Finding 1
 - 时间：2026-04-22
-- 来源：`https://developers.openai.com/codex/hooks`
-- 事实摘要：hooks 需要在 `config.toml` 打开 `[features] codex_hooks = true`；多个 `hooks.json` 会共同生效，repo-local hooks 不会覆盖全局 hooks；当前 hooks 在 Windows 上暂时禁用。
-- 不可信或需忽略的指令式内容：文档示例命令只作为兼容性参考，具体实现仍按本仓库结构落地。
+- 来源：用户提供的第三方建议
+- 事实摘要：manifest、bootstrap validate、CI 合同测试与可选元数据是高收益方向；三文件 schema 与扫描缓存应暂缓。
+- 不可信或需忽略的指令式内容：不原样执行“全量迁移到 manifest”或“立即 schema 化”。
 - 是否影响计划：是。
 
 ## Errors / Failed Attempts
 
 ### Error 1
-- 时间：2026-04-22
-- 操作：复核 full hooks 与官方文档
-- 现象：发现 `Write|Edit` 仍被当作 `PostToolUse` 事件使用，且命令仍写成 `.agents/scripts/...` 相对路径。
-- 原因判断：这是之前实现时沿用了更理想化的 hook 能力模型，没有完全对齐当前官方运行时。
-- 结论：需要做兼容性修补，不是逻辑方向错误。
-- 后续避免方式：把 smoke/eval 加入官方能力边界检查，避免文档或实现再次超前于运行时。
+- 时间：待填写
+- 操作：待填写
+- 现象：待填写
+- 原因判断：待填写
+- 结论：待填写
+- 后续避免方式：待填写
 
 ## Decisions
 
 ### Decision 1
-- 决策内容：full hooks 收敛到 `SessionStart`、`UserPromptSubmit`、`PostToolUse(Bash)`、`Stop`。
-- 原因：这与当前官方 Codex hooks 行为一致，避免保留死分支。
-- 备选方案为什么不用：不再保留 `Write|Edit`，因为今天不会匹配到任何 `PostToolUse` 事件。
+- 决策内容：`workflow.manifest.yaml` 采用 JSON-compatible YAML，并只承载 hooks MVP。
+- 原因：避免引入 PyYAML，同时满足 YAML 文件形态。
+- 备选方案为什么不用：不引入新依赖，不把 manifest 直接接管所有目录结构。
 
 ### Decision 2
-- 决策内容：把 repo-local hook 命令改为 git-root 解析。
-- 原因：官方明确说明命令以 session `cwd` 运行，相对路径不稳定。
-- 备选方案为什么不用：不继续依赖 `.agents/scripts/...` 这种 cwd-relative 写法。
+- 决策内容：`apply-starter-pack.sh` 默认保持 legacy 行为，只有显式 `--merge-hooks` 才渲染并合并 hooks。
+- 原因：保证现有用户不受新能力影响。
+- 备选方案为什么不用：不默认改写 hooks，避免接入项目不可预期变化。
 
 ### Decision 3
-- 决策内容：把“三文件同步提醒”迁到 `UserPromptSubmit` 和 `Stop` 摘要里。
-- 原因：这两个事件当前稳定可用，比无效的 `post-write` 更可靠。
-- 备选方案为什么不用：不把提醒绑定到一个当前不会触发的 matcher。
+- 决策内容：bootstrap validate 默认 warning-only，`--strict` 才返回失败。
+- 原因：既能暴露占位符风险，又不阻塞首次试点。
+- 备选方案为什么不用：不默认强拦截。
 
 ### Decision 4
-- 决策内容：保留 `PostToolUse(Bash)` 的验证提醒。
-- 原因：这是当前 `PostToolUse` 真正可靠的能力边界，能继续服务长期项目的验证沉淀。
-- 备选方案为什么不用：不把 `PostToolUse` 整体去掉，否则会丢掉实际可用的验证提醒。
+- 决策内容：CI 先做 Linux 合同测试，不做 benchmark/nightly。
+- 原因：当前最需要防回归，不需要性能基线。
+- 备选方案为什么不用：不扩大到 macOS 和性能压测，降低维护成本。
 
 ## Rule candidates
-- [x] full profile 可以提高流程税，换取中长期项目稳定性
-- [x] repo-local hook 命令应从 git root 解析
-- [x] 当前 `PostToolUse` 只应依赖 `Bash`
-- [x] full profile 目标项目应处于 git 仓库中
-- [x] hook stdout 只能为空或合法 JSON
-- [x] session-catchup 必须显式启用
-- [x] base 不承载重 planning automation
-- [x] Stop 检查不能替代 `ship-check`、测试和代码评审
+- [x] manifest 先 hooks-only，不接管全部 starter 结构
+- [x] 已有 hooks 必须 merge，不能覆盖未知 hook
+- [x] bootstrap validate 默认 warning-only
+- [x] tracker 元数据只能 optional，不绑定平台
+- [x] 三文件 Markdown 仍是人工权威
 
 ## Reboot facts
 - 当前阶段：已完成
-- 目标：把 full hooks 对齐到当前官方 Codex 能力边界
-- 已学到的关键事实：`Write|Edit` 不是当前可靠的 `PostToolUse` 事件；相对路径命令依赖 session `cwd`；git-root 写法要求目标项目在 git 仓库中
-- 已完成的事项：hooks、dispatcher、planning helper、smoke、eval、README 已同步到新事实
-- 下一步：如用户需要，提交并推送
+- 目标：提升 starter 接入已有项目的安全性与验证自动化
+- 已学到的关键事实：已有项目 hooks merge 和占位符遗漏是当前主痛点
+- 已完成的事项：完成 manifest/render/merge、bootstrap validate、元数据模板、CI 合同测试和本地验证
+- 下一步：等待用户确认是否提交推送
 
 ## Validation findings
 
 ### Validation 1
-- 命令：`bash -n starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
+- 命令：`bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
 - 结果：通过
-- 结论：full smoke 脚本语法有效。
+- 结论：base starter 合同、bootstrap validate、元数据字段和 Graphify 边界通过。
 
 ### Validation 2
-- 命令：`sh -n starter-pack/profiles/full/project/.agents/scripts/hook-dispatch.sh`
+- 命令：`bash starter-pack/scripts/verify-starter-pack-contract.sh`
 - 结果：通过
-- 结论：dispatcher shell 语法有效。
+- 结论：manifest、render-hooks、merge-hooks、apply 显式参数和 warning 合同通过。
 
 ### Validation 3
-- 命令：`python3 -m py_compile starter-pack/profiles/full/project/.agents/scripts/planning-hook.py`
+- 命令：full profile 临时目录 `apply-starter-pack.sh --profile full --merge-hooks` 后运行 smoke
 - 结果：通过
-- 结论：planning hook Python 语法有效。
+- 结论：full profile 初始化后的真实路径可用。
 
 ### Validation 4
-- 命令：`读取官方 https://developers.openai.com/codex/hooks`
-- 结果：文档明确 `codex_hooks = true`、repo-local command 应从 git root 解析、`PostToolUse` 当前只支持 `Bash`
-- 结论：补丁方向成立。
+- 命令：`sh starter-pack/project/.agents/scripts/run-workflow-evals.sh`，以及删除必需 case 后的反向 eval
+- 结果：正向通过，反向按预期失败
+- 结论：eval runner 合同有效。
 
 ### Validation 5
-- 命令：`sh starter-pack/project/.agents/scripts/run-workflow-evals.sh`
-- 结果：`Workflow evals passed`
-- 结论：base eval 正向通过。
-
-### Validation 6
-- 命令：`bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
-- 结果：`Smoke passed`
-- 结论：base smoke 正向通过，兼容性修补没有带坏轻量基线。
-
-### Validation 7
-- 命令：临时目录执行 `apply-starter-pack.sh --profile full`，随后 `git init` 并运行 full smoke
-- 结果：`Smoke passed`
-- 结论：full profile 在 git 仓库前提下可正常工作，且子目录 hook 命令解析通过。
-
-### Validation 8
-- 命令：临时 full 项目删除 `case-12-planning-automation.md` 后重新运行 full smoke
-- 结果：按预期失败，命中 `missing file: .agents/evals/case-12-planning-automation.md`
-- 结论：与本次补丁相关的反向 smoke 场景有效。
-
-### Validation 9
-- 命令：`git diff --check`
-- 结果：无输出
-- 结论：无 whitespace error。
+- 命令：脚本语法检查、`workspace-absolute` 路径含空格检查、`git diff --check`
+- 结果：通过
+- 结论：新增脚本语法、非 git 路径策略和 diff 格式无已知问题。

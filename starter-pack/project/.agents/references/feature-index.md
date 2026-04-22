@@ -8,9 +8,9 @@ Refresh when: 功能状态、模块归属、测试入口、手工 QA 入口或�
 ## Purpose
 记录功能清单、状态、模块映射和验收入口，供 `ship-check` 使用。
 
-| Feature ID | Feature | Status | Modules | Tests | Manual QA | Notes |
-|---|---|---|---|---|---|---|
-| F-001 | 待填写 | todo / partial / done | 待填写 | 待填写 | 待填写 | 待填写 |
+| Feature ID | Feature | Status | Modules | Tests | Manual QA | Issue ID | PR ID | Release note | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| F-001 | 待填写 | todo / partial / done | 待填写 | 待填写 | 待填写 | optional / 待填写 | optional / 待填写 | optional / 待填写 | 待填写 |
 
 ## Release notes
 - 当前版本重点功能：待填写
