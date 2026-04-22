@@ -20,7 +20,8 @@ description: "将当前仓库特有的约定、架构、坑点、验证入口和
 7. `.agents/references/common-pitfalls.md`
 8. `.agents/references/requirements-index.md`，仅当任务涉及需求、PRD、功能说明或产品变更时
 9. `.agents/references/feature-index.md`，仅当任务接近交付或需要交付核对时
-10. `code_review.md`，仅在 review 或收口阶段读取
+10. `.agents/references/browser-regression.md`，仅当任务涉及浏览器回归、UI 自动化、WSL 控制 Windows 浏览器或宿主机 Chrome 调试，且该文件存在时读取
+11. `code_review.md`，仅在 review 或收口阶段读取
 
 ## Graphify states
 - `disabled`：不使用 Graphify，不要求生成图谱。

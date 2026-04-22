@@ -31,6 +31,8 @@ starter-pack/
 ├─ profiles/
 │  └─ full/
 │     └─ project/
+│  └─ windows-browser-regression/
+│     └─ project/
 └─ scripts/
    └─ apply-starter-pack.sh
 ```
@@ -59,6 +61,7 @@ starter-pack/
 - 仅步骤数量不是复杂任务判断依据；步骤较多但影响清晰、风险低、无需 handoff 时，仍优先 fast path。
 - full profile hooks 只检查 workflow 资产，不运行业务构建、不自动生成 Graphify 图谱。
 - Graphify stale checker 只标记风险，不替代显式刷新。
+- browser regression 只在显式 profile 中提供，不进入默认 base/full。
 
 ## 安全复制
 
@@ -76,6 +79,29 @@ starter-pack/
 ./starter-pack/scripts/apply-starter-pack.sh --project-dir /path/to/your-repo --profile full
 ```
 
+如果需要 WSL 控制 Windows 宿主机 Chrome 做页面回归，启用可选 browser regression profile：
+
+```bash
+./starter-pack/scripts/apply-starter-pack.sh \
+  --project-dir /path/to/your-repo \
+  --profile windows-browser-regression \
+  --dry-run
+
+./starter-pack/scripts/apply-starter-pack.sh \
+  --project-dir /path/to/your-repo \
+  --profile windows-browser-regression
+```
+
+如果同时需要 full hooks 和 browser regression，可重复传入 `--profile`：
+
+```bash
+./starter-pack/scripts/apply-starter-pack.sh \
+  --project-dir /path/to/your-repo \
+  --profile full \
+  --profile windows-browser-regression \
+  --dry-run
+```
+
 如果还要把全局 `AGENTS.md` 复制到某个 Codex Home：
 
 ```bash
@@ -89,6 +115,7 @@ starter-pack/
 - 只复制 starter pack 自己包含的文件
 - 不生成假的 `graphify-out/GRAPH_REPORT.md`
 - 不自动扩张 `.codex/hooks.json`
+- 多个 `--profile` 按传入顺序叠加
 
 ## 接入后第一轮必须补的内容
 
@@ -129,6 +156,12 @@ starter-pack/
 ```
 
 8. 再按 `.agents/evals/` 里的 smoke cases 做一轮人工抽样
+
+如果启用了 `windows-browser-regression` profile，再额外运行：
+
+```bash
+.agents/scripts/verify-windows-browser-regression-smoke.sh
+```
 
 ## Graphify 受控刷新
 

@@ -89,6 +89,7 @@
   - `.agents/references/common-pitfalls.md`
   - `.agents/references/requirements-index.md`
   - `.agents/references/feature-index.md`
+  - `.agents/references/browser-regression.md`，仅在项目启用了浏览器回归 profile 时使用
 
 ## Review / validation
 - 项目级 review 优先参考根目录 `code_review.md`。

@@ -21,6 +21,15 @@
   --profile full
 ```
 
+如果还要叠加 Windows 宿主机 Chrome 回归能力，可继续追加：
+
+```bash
+./starter-pack/scripts/apply-starter-pack.sh \
+  --project-dir /path/to/repo \
+  --profile full \
+  --profile windows-browser-regression
+```
+
 规则：
 - full profile 会覆盖同一次 base 复制刚创建的 `.codex/hooks.json`
 - full profile 会覆盖同一次 base 复制刚创建的 `.agents/scripts/verify-workflow-smoke.sh`，加入 hooks/dirty 检查

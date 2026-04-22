@@ -100,6 +100,14 @@
 - [ ] 评估是否需要试点启用 Graphify
 - [ ] 评估是否需要补真实 hooks 命令
 
+## 7.5 可选 browser regression profile
+- [ ] 只有确实需要 WSL 控制 Windows 宿主机 Chrome 做页面回归时，才启用 `windows-browser-regression` profile
+- [ ] 已确认当前机器满足 WSL + Windows Chrome + Node 条件
+- [ ] 已确认使用独立 Chrome profile，而不是个人日常 profile
+- [ ] 已确认回归 runner 的 Playwright 依赖策略：项目内依赖或单独 runner 包
+- [ ] 已确认安全账号、禁止操作和目标环境已经写入 `.agents/references/browser-regression.md`
+- [ ] 已运行 `.agents/scripts/verify-windows-browser-regression-smoke.sh`
+
 ## Notes
 - 接入时记录：
   - 项目名：待填写

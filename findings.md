@@ -2,7 +2,7 @@
 
 ## Context
 - 项目/模块：`/home/lsy/code/codex-workflow`
-- 任务：继续优化多项目 Codex 工作流 starter pack
+- 任务：新增可选 `windows-browser-regression` profile
 - 开始时间：2026-04-22
 
 ## Key Findings
@@ -63,7 +63,54 @@
 - 影响：hook 已经发现 workflow 资产异常时，下一轮 Codex 可能不知道失败原因。
 - 处理：把 `workflow-dirty.flag`、`latest-smoke.log`、`workflow-smoke.last` 纳入 project-context 最小读取顺序。
 
+### Finding 6
+- 时间：2026-04-22
+- 来源：WSL Windows Chrome POC
+- 位置：本机环境验证
+- 结论：WSL 可以通过 `127.0.0.1:9222` 访问 Windows Chrome DevTools。
+- 影响：Windows 宿主机 Chrome 页面回归能力可以抽成可选 profile，不必侵入默认 base/full。
+- 处理：新增 `windows-browser-regression` profile，提供显式 start / cdp-check / run / stop。
+
+### Finding 7
+- 时间：2026-04-22
+- 来源：POC 调试
+- 位置：Playwright CDP 连接
+- 结论：`connectOverCDP('http://127.0.0.1:9222')` 在当前 Chrome/Playwright 组合下可能因 `/json/version/` 400 失败。
+- 影响：如果直接把 HTTP URL 写死进 runner，用户可能误判“WSL 不能控制 Windows Chrome”。
+- 处理：runner 先读取 `/json/version` 获取 `webSocketDebuggerUrl`，再用 ws 地址连接。
+
+### Finding 8
+- 时间：2026-04-22
+- 来源：starter 结构复核
+- 位置：`starter-pack/scripts/apply-starter-pack.sh`
+- 结论：当前只能选择 `base` 或单个 `full` profile，不支持多个可选 profile 叠加。
+- 影响：新增 browser regression profile 后，无法与 `full` 组合。
+- 处理：改造 `apply-starter-pack.sh`，支持重复 `--profile` 叠加。
+
+### Finding 9
+- 时间：2026-04-22
+- 来源：starter 临时应用目录 runtime 实证
+- 位置：`starter-pack/profiles/windows-browser-regression/project/.agents/scripts/windows-chrome-start.sh`
+- 结论：starter 源模板里的旧版 `windows-chrome-start.sh` 在当前 WSL 调 `powershell.exe` 环境下会触发 `Start-Process` 的 `ArgumentList` 空参数错误。
+- 影响：browser regression profile 的结构 smoke 虽然通过，但真实 runtime 启动链路会失败。
+- 处理：按真实项目已验证实现回写源模板，不再依赖 Bash `export` 的 `CHROME_*` 环境变量透传到 PowerShell。
+
 ## Decisions
+
+### Decision 4
+- 决策内容：browser regression 做成独立 profile，不进入默认 base/full，也不改默认 hooks。
+- 原因：该能力有明显环境依赖和安全边界，不适合作为所有项目默认能力。
+- 备选方案为什么不用：不把 Windows Chrome 回归塞进 base/full 常驻流程。
+
+### Decision 5
+- 决策内容：browser regression 用单独 smoke，而不是改写默认 `verify-workflow-smoke.sh` 的执行路径。
+- 原因：profile 是可选增强，不该给未启用项目增加默认验证税。
+- 备选方案为什么不用：不让未启用 profile 的项目额外跑浏览器回归 smoke。
+
+### Decision 6
+- 决策内容：用真实项目已验证通过的 `windows-chrome-start.sh` 实现回写 starter 源模板。
+- 原因：问题已经在真实项目里完成根因定位和 runtime 验证，直接复用同一实现风险最低。
+- 备选方案为什么不用：不保留依赖 PowerShell 环境变量透传的旧实现。
 
 ### Decision 1
 - 决策内容：只更新 starter pack 的全局模板，不覆盖当前 Codex Home。
@@ -103,6 +150,41 @@
 - 命令：检查 `starter-pack/project/AGENTS.md` 是否还包含“需要 3 步及以上才能完成”
 - 结果：未命中
 - 结论：复杂任务不再只因步骤数升级。
+
+### Validation 9
+- 命令：`./starter-pack/scripts/apply-starter-pack.sh --project-dir <tmp> --profile full --profile windows-browser-regression --dry-run`
+- 结果：`profiles=full,windows-browser-regression`
+- 结论：多 profile 叠加入口可用。
+
+### Validation 10
+- 命令：profile-only 与 full+browser 两种临时目录分别执行 `.agents/scripts/verify-windows-browser-regression-smoke.sh`
+- 结果：均返回 `Windows browser regression smoke passed`
+- 结论：可选 profile 自带 smoke，且可与 full 共存。
+
+### Validation 11
+- 命令：profile-only 临时目录比较 `.codex/hooks.json`
+- 结果：browser regression profile 不改 hooks
+- 结论：该能力未侵入默认 hooks。
+
+### Validation 12
+- 命令：在未安装 `playwright` 的临时目录运行 `windows-browser-regression.mjs`
+- 结果：输出 `playwright dependency is missing`
+- 结论：runner 对依赖缺口有明确提示，不会隐式安装或伪装成功。
+
+### Validation 13
+- 命令：starter 临时应用目录运行旧版 `windows-chrome-start.sh --url about:blank`
+- 结果：稳定复现 `Start-Process : Cannot validate argument on parameter 'ArgumentList'`
+- 结论：starter 源脚本 runtime 风险已实证，不是猜测。
+
+### Validation 14
+- 命令：修复后在 starter 临时应用目录执行 `windows-chrome-start.sh --url about:blank` -> `windows-chrome-cdp-check.sh` -> `windows-chrome-stop.sh`
+- 结果：成功启动 Windows Chrome、读取 `/json/version`、并停止 CDP Chrome 进程
+- 结论：回写后的 starter 源脚本 runtime 链路可用。
+
+### Validation 15
+- 命令：修复后在 starter 临时应用目录执行 `windows-chrome-cdp-check.sh --quiet`
+- 结果：stop 后非零退出，curl 超时
+- 结论：浏览器停止后 9222 未残留可访问的 CDP 会话。
 
 ## Validation findings
 
