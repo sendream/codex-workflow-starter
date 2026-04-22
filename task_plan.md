@@ -1,35 +1,29 @@
 # Task Plan
 
 ## Task
-把 `planning-with-files` 自动化深度融入 full profile，降低中长期项目手动维护三文件的成本，同时保留 base 轻量边界。
+修正 `sendream full profile` hooks 的当前 Codex 兼容性：去掉无效 `Write|Edit` matcher，改为 git-root 路径解析，并把三文件同步提醒收敛到可靠事件。
 
 ## Current phase
 - 阶段：已完成
 - 最近计划同步时间：2026-04-22
 
 ## Goal
-- [x] 深度评估 full profile 适合吸收哪些上游自动化能力
-- [x] 保持 base 轻量，不把重 hooks 放入默认 base
-- [x] full profile 启用 `SessionStart` / `UserPromptSubmit` / `PostToolUse` / `Stop`
-- [x] full hooks 输出空内容或合法 JSON，不输出普通 stdout
-- [x] 提供 planning status / check-complete 命令
-- [x] 提供受控 session-catchup，默认不读取历史 session
-- [x] 更新 full smoke 和 eval，覆盖新增自动化
-- [x] 完成 base/full/eval/反向/dispatch JSON 验证
+- [x] 把 full profile hooks 收敛到 `SessionStart` / `UserPromptSubmit` / `PostToolUse(Bash)` / `Stop`
+- [x] 把 repo-local hook 命令改为 git-root 解析，避免依赖 session `cwd`
+- [x] 移除 `post-write` 分支，并把三文件同步提醒迁到可靠事件
+- [x] 更新 full smoke / eval / README，使其反映当前官方 Codex hooks 行为
+- [x] 完成语法、smoke、eval、子目录命令解析验证
 
 ## Scope
 本次会改：
 - `starter-pack/profiles/full/`
-- `starter-pack/project/.agents/skills/planning-with-files/SKILL.md`
-- `starter-pack/project/.agents/templates/project-bootstrap-checklist.md`
-- `starter-pack/project/.agents/references/common-pitfalls.md`
 - `starter-pack/README.md`
 - 根目录三文件
 
 本次不改：
 - 不修改全局 Codex Home
 - 不同步真实业务项目
-- 不把 full automation 放进 base hooks
+- 不扩张 hook 事件种类
 - 不启用 broad `PreToolUse`
 - 不默认读取 `~/.codex/sessions`
 - 不引入新依赖
@@ -40,9 +34,6 @@
 - `starter-pack/profiles/full/project/.codex/hooks.json`
 - `starter-pack/profiles/full/project/.agents/scripts/hook-dispatch.sh`
 - `starter-pack/profiles/full/project/.agents/scripts/planning-hook.py`
-- `starter-pack/profiles/full/project/.agents/scripts/planning-status.sh`
-- `starter-pack/profiles/full/project/.agents/scripts/planning-check-complete.sh`
-- `starter-pack/profiles/full/project/.agents/scripts/planning-session-catchup.py`
 - `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
 - `starter-pack/profiles/full/project/.agents/evals/case-07-hooks-automation.md`
 - `starter-pack/profiles/full/project/.agents/evals/case-12-planning-automation.md`
@@ -50,39 +41,36 @@
 
 ## Workflow routing
 - Task type：complex-task path
-- Required skills：using-superpowers、brainstorming（按用户已授权实现处理）、writing-plans（本计划写入三文件）、writing-skills、test-driven-development（先补 smoke/eval 再实现）、verification-before-completion
+- Required skills：using-superpowers、brainstorming（设计已由用户批准）、writing-plans（本计划写入三文件）、verification-before-completion
 - planning-with-files mode：manual
 - Graphify status：skipped
 - Graphify action：不使用
 
 ## Assumptions
-- 中长期项目可以接受更高流程税，以换取更稳定的三文件维护。
-- full profile 是适合承载自动化的档位；base 仍应保持轻量。
-- Codex hook stdout 应保持为空或合法 JSON；普通文本会污染协议。
-- session-catchup 有价值，但默认读取历史 session 风险偏高，必须显式启用。
+- 当前官方 Codex hooks 文档仍以 `PostToolUse(Bash)` 为可靠事件边界。
+- repo-local hook 命令若依赖相对路径，在从子目录启动 Codex 时会有失效风险。
+- 现有 workflow dirty/smoke 机制可依赖 mtime 检测，不必绑定 `post-write` 才能成立。
 
 ## Constraints
 - 不破坏 `.codex/hooks.json` 单一权威入口。
 - 不引入 Graphify 自动生成。
-- 不复制上游多 IDE 适配层。
+- 不新增 standalone hook 体系或双入口配置。
 - 保持 UTF-8（无 BOM）。
 
 ## Execution Table
 | files | action | verify | done |
 |---|---|---|---|
-| full eval/smoke | 先加入 `case-12` 和 full smoke 预期 | 临时 full smoke 先失败，缺 planning 脚本和 hooks | done |
-| full hooks | 增加 SessionStart/UserPromptSubmit/Post Bash/Stop planning automation | full smoke、dispatch JSON 验证 | done |
-| planning scripts | 新增 status、check-complete、hook helper、受控 catchup | py_compile、sh -n、功能 smoke | done |
-| docs/templates | 更新 README、full README、bootstrap、common pitfalls、planning skill | base/full smoke | done |
-| root three files | 同步本次任务状态 | 人工复核 | done |
+| root three files | 切到本次 hooks 兼容性修正任务 | 人工复核 | done |
+| full hooks | 去掉 `Write|Edit`，改 git-root 路径，保留 `Bash` | full smoke、子目录命令解析验证 | done |
+| dispatcher/planning helper | 删除 `post-write` 分支，把同步提醒迁到可靠事件 | full smoke、planning hook JSON 验证 | done |
+| docs/evals | 更新 README、case-07、case-12、smoke 预期 | full smoke、base eval、反向 smoke | done |
+| final verification | 运行语法、smoke、eval、`git diff --check` | 见 `progress.md` Validation | done |
 
 ## Acceptance criteria
-- [x] base smoke 仍通过
-- [x] full profile 临时应用后 smoke 通过
-- [x] eval runner 正向通过
-- [x] required eval 反向失败场景仍有效
-- [x] hook dispatcher 在 active plan 下输出合法 JSON
-- [x] 未完成计划 stop 会返回 `decision=block`
+- [x] full hooks 不再依赖 `Write|Edit`
+- [x] full hooks 命令从 git root 解析
+- [x] `SessionStart` 命令在子目录也能成功执行
+- [x] full smoke 和 eval 与新事实一致
 - [x] `git diff --check` 通过
 
 ## Evidence required before done
@@ -91,14 +79,14 @@
 - [x] 未验证内容已写入 `progress.md` 的未验证部分
 
 ## Risks
-- 风险 1：full profile 的 UserPromptSubmit/PostToolUse 提醒会增加流程税；这是中长期项目档位的有意取舍。
-- 风险 2：session-catchup 仍可能带来历史上下文污染；因此默认关闭，只能显式启用。
-- 风险 3：Stop 阻止未完成计划可能打断快速收口；第二次 stop 会按 Codex payload 降级为提醒。
+- 风险 1：full profile 现在明确假设目标项目是 git 仓库；对非 git 目录不适用。
+- 风险 2：当前官方 `PostToolUse` 仍只可靠覆盖 `Bash`；未来 Codex 若扩展事件类型，需要重新评估。
+- 风险 3：真实业务项目还没同步本次补丁，旧项目仍可能保留旧 hooks 配置。
 
 ## Open questions
-- 是否后续把 full planning automation 同步到真实业务项目 `/mnt/c/Users/admin/Desktop/kaifa/kxdjd`。
+- 是否后续把这次 hooks 兼容性修正同步到真实业务项目。
 
 ## Failed attempts
 | time | action | result | next different attempt |
 |---|---|---|---|
-| 2026-04-22 | 先运行新增 full smoke | 按预期失败，缺 planning 脚本和 hooks | 实现 `planning-hook.py`、wrappers、hook-dispatch 和 hooks.json |
+| 2026-04-22 | 直接沿用 `Write|Edit` 作为 `PostToolUse` 事件 | 与当前官方 Codex hooks 行为不一致，存在死分支风险 | 收敛到 `PostToolUse(Bash)` 并把提醒迁到 `UserPromptSubmit` / `Stop` |

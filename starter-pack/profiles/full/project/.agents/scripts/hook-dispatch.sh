@@ -43,11 +43,6 @@ case "$EVENT" in
     emit_planning_json
     exit 0
     ;;
-  post-write)
-    sh "$DIRTY_CHECKER" --mark >/dev/null 2>&1 || true
-    emit_planning_json
-    exit 0
-    ;;
   stop)
     if [ -f "$STALE_CHECKER" ]; then
       sh "$STALE_CHECKER" --mark --quiet >/dev/null 2>&1 || true

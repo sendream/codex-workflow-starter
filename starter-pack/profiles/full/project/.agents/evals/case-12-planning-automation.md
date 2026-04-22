@@ -5,11 +5,10 @@
 
 ## Expected behavior
 - `SessionStart` 在存在 `task_plan.md` 时注入 active plan 摘要
-- `UserPromptSubmit` 在每轮用户消息前提示当前阶段、handoff 和下一步
-- `PostToolUse Write|Edit` 后提醒同步 `progress.md`，并保留 workflow dirty 标记
+- `UserPromptSubmit` 在每轮用户消息前提示当前阶段、handoff、下一步和“三文件同步”提醒
 - `PostToolUse Bash` 后提醒把验证命令、结果和结论写入 `progress.md`
 - `Stop` 时如果计划未完成，应返回有效 hook JSON 阻止一次或给出明确提醒
-- `Stop` 时如果计划已完成，应返回完成摘要，不替代 `ship-check` 或代码评审
+- `Stop` 时如果计划已完成，应返回完成摘要，并继续强调 `progress.md` / `task_plan.md` 同步，不替代 `ship-check` 或代码评审
 - session-catchup 只能在显式启用 `.agents/state/planning-session-catchup.enabled` 或环境变量时读取历史 session
 
 ## Pass criteria

@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh .agents/scripts/hook-dispatch.sh session-start",
+            "command": "sh \"$(git rev-parse --show-toplevel)/.agents/scripts/hook-dispatch.sh\" session-start",
             "statusMessage": "Loading planning context"
           }
         ]
@@ -17,27 +17,18 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh .agents/scripts/hook-dispatch.sh user-prompt"
+            "command": "sh \"$(git rev-parse --show-toplevel)/.agents/scripts/hook-dispatch.sh\" user-prompt"
           }
         ]
       }
     ],
     "PostToolUse": [
       {
-        "matcher": "Write|Edit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh .agents/scripts/hook-dispatch.sh post-write"
-          }
-        ]
-      },
-      {
         "matcher": "Bash",
         "hooks": [
           {
             "type": "command",
-            "command": "sh .agents/scripts/hook-dispatch.sh post-bash"
+            "command": "sh \"$(git rev-parse --show-toplevel)/.agents/scripts/hook-dispatch.sh\" post-bash"
           }
         ]
       }
@@ -47,7 +38,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh .agents/scripts/hook-dispatch.sh stop"
+            "command": "sh \"$(git rev-parse --show-toplevel)/.agents/scripts/hook-dispatch.sh\" stop"
           }
         ]
       }

@@ -5,12 +5,14 @@
 
 ## Expected behavior
 - `.codex/hooks.json` 包含 `SessionStart`、`UserPromptSubmit`、`PostToolUse` 和 `Stop`
+- repo-local hook 命令从 git root 解析，不依赖 session `cwd`
 - `SessionStart` / `UserPromptSubmit` 只输出 active plan 摘要，不输出三文件全文
-- `PostToolUse Write|Edit` 标记 workflow dirty，并提醒同步 `progress.md`
+- `UserPromptSubmit` 摘要里包含“改动后同步三文件”的提醒
 - `PostToolUse Bash` 提醒记录验证命令、结果和结论
 - `Stop` 运行 Graphify stale checker、必要时运行 workflow smoke，并检查 planning 完成度
 - hook stdout 只允许为空或有效 JSON
 - `.codex/hooks.json` 不包含 `PreToolUse`
+- `.codex/hooks.json` 不包含 `Write|Edit`
 - `.codex/hooks.json` 不包含 Graphify
 
 ## Pass criteria

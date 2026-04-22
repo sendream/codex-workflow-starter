@@ -80,8 +80,10 @@ starter-pack/
 ```
 
 full profile 会启用较重的 planning automation，适合长期开发：
+- 目标项目应本身处于 git 仓库中，因为 repo-local hook 命令会从 git root 解析
 - `SessionStart` / `UserPromptSubmit` 注入 active plan 摘要
-- `PostToolUse Write|Edit` 提醒同步 `progress.md`
+- repo-local hook 命令从 git root 解析，避免从子目录启动 Codex 时失效
+- `UserPromptSubmit` 摘要提醒同步 `progress.md` / `task_plan.md`
 - `PostToolUse Bash` 提醒记录验证命令、结果和结论
 - `Stop` 检查 planning 完成度，并保留 workflow smoke / Graphify stale 自动化
 - 受限 session-catchup 默认关闭，只能通过 `.agents/state/planning-session-catchup.enabled` 或 `CODEX_PLANNING_CATCHUP=1` 显式启用

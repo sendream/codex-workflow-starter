@@ -152,16 +152,17 @@ require_contains ".agents/skills/ship-check/SKILL.md" '仅在显式' "ship-check
 require_contains ".codex/hooks.json" 'SessionStart' "hooks include SessionStart"
 require_contains ".codex/hooks.json" 'UserPromptSubmit' "hooks include UserPromptSubmit"
 require_contains ".codex/hooks.json" 'PostToolUse' "hooks include PostToolUse"
-require_contains ".codex/hooks.json" 'Write\|Edit' "hooks target Write|Edit"
 require_contains ".codex/hooks.json" '"Bash"' "hooks target Bash"
 require_contains ".codex/hooks.json" 'Stop' "hooks include Stop"
-require_contains ".codex/hooks.json" 'hook-dispatch\.sh session-start' "hooks call dispatcher for session start"
-require_contains ".codex/hooks.json" 'hook-dispatch\.sh user-prompt' "hooks call dispatcher for user prompt"
-require_contains ".codex/hooks.json" 'hook-dispatch\.sh post-write' "hooks call dispatcher for post-write"
-require_contains ".codex/hooks.json" 'hook-dispatch\.sh post-bash' "hooks call dispatcher for post-bash"
-require_contains ".codex/hooks.json" 'hook-dispatch\.sh stop' "hooks call dispatcher for stop"
+require_contains ".codex/hooks.json" 'git rev-parse --show-toplevel' "hooks resolve repo-local commands from git root"
+require_contains ".codex/hooks.json" 'hook-dispatch\.sh.*session-start' "hooks call dispatcher for session start"
+require_contains ".codex/hooks.json" 'hook-dispatch\.sh.*user-prompt' "hooks call dispatcher for user prompt"
+require_contains ".codex/hooks.json" 'hook-dispatch\.sh.*post-bash' "hooks call dispatcher for post-bash"
+require_contains ".codex/hooks.json" 'hook-dispatch\.sh.*stop' "hooks call dispatcher for stop"
 require_not_contains ".codex/hooks.json" 'graphify' "hooks do not auto-run Graphify"
 require_not_contains ".codex/hooks.json" 'PreToolUse' "hooks do not add broad pre-tool interception"
+require_not_contains ".codex/hooks.json" 'Write\|Edit' "hooks do not target unsupported Write|Edit"
+require_not_contains ".codex/hooks.json" '"command": "sh \.agents/scripts/' "hooks do not use cwd-relative hook paths"
 
 require_contains ".agents/scripts/check-workflow-dirty.sh" '\.agents/references' "dirty checker watches references"
 require_contains ".agents/scripts/check-workflow-dirty.sh" '\.agents/skills' "dirty checker watches skills"
@@ -260,6 +261,29 @@ then
   fi
 else
   fail "planning user-prompt hook emits active plan JSON"
+fi
+
+session_start_cmd=$(python3 - <<'PY' "$ROOT/.codex/hooks.json"
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as fh:
+    data = json.load(fh)
+
+print(data["hooks"]["SessionStart"][0]["hooks"][0]["command"])
+PY
+)
+
+if git -C "$ROOT" rev-parse --show-toplevel >/dev/null 2>&1; then
+  pass "full profile root is inside a git repo"
+else
+  fail "full profile root is inside a git repo"
+fi
+
+if (cd "$ROOT/.agents" && sh -lc "$session_start_cmd" >/tmp/session-start-hook.out 2>/tmp/session-start-hook.err); then
+  pass "session-start hook command resolves from subdir inside git repo"
+else
+  fail "session-start hook command resolves from subdir inside git repo"
 fi
 
 if python3 "$ROOT/.agents/scripts/planning-hook.py" stop "$planning_tmp" <<'EOF' >/tmp/planning-stop.json
