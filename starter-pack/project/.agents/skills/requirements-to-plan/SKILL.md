@@ -15,6 +15,7 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 - 相关 PRD / 需求文档 / 变更说明
 - `.agents/references/project-conventions.md`
 - `.agents/references/architecture-notes.md`
+- `task_plan.md` 的 `Design Checkpoint`，如果当前任务已经完成 `brainstorming` 分级判断
 - `graphify-out/GRAPH_REPORT.md`，仅当项目 Graphify 状态为 `enabled-fresh` 且当前任务需要结构分析时
 - 当前仓库最小相关目录结构
 
@@ -42,10 +43,11 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 9. 把当前必须依赖但尚未完全确认的内容写成 `Assumptions`，不要把假设写成事实。
 10. 把冲突、缺失或模糊的需求明确列出来。
 11. 创建或更新 `task_plan.md`。
-12. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Assumptions`、`Constraints` 和 `Execution Table`。
-13. `Execution Table` 必须包含 `files | action | verify | done` 四列。
-14. 把关键发现和冲突同步写入 `findings.md`。
-15. 把当前阶段状态同步写入 `progress.md`。
+12. 如果已有 `Design Checkpoint`，保留其 `Decision`、`Trade-offs` 和 `User approval`；如果需求变化导致设计取舍变化，先更新该区块。
+13. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Assumptions`、`Constraints` 和 `Execution Table`。
+14. `Execution Table` 必须包含 `files | action | verify | done` 四列。
+15. 把关键发现和冲突同步写入 `findings.md`。
+16. 把当前阶段状态同步写入 `progress.md`。
 
 ## Guardrails
 - 需求没映射清楚前，不直接开始 coding。

@@ -30,7 +30,7 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 5. 在 `task_plan.md` 填写 `Workflow routing`、`Goal`、`Current phase`、`Scope`、`Minimal file set`、`Assumptions`、`Constraints`、`Execution Table`。
 6. 执行前确认计划仍然匹配当前用户请求；如果实际文件、验证方式或范围已经偏离，先更新 `task_plan.md`，再继续。
 7. 把关键事实、外部资料摘要、失败尝试和决策写入 `findings.md`。
-8. 在 `progress.md` 写明 `Workflow Trace`，特别是 Superpowers、project-context、requirements-to-plan、planning-with-files、Graphify、ship-check、code_review 的实际状态。
+8. 在 `progress.md` 写明 `Workflow Trace`，特别是 Superpowers、brainstorming、project-context、requirements-to-plan、planning-with-files、Graphify、ship-check、code_review 的实际状态。
 9. 每次阶段切换、验证完成、遇到风险、失败重试或准备 handoff 时同步 `progress.md`。
 10. 任务完成或切换复杂任务前，把三文件归档到 `.agents/tasks/YYYYMMDD-short-slug/`。
 

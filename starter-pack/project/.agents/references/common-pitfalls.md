@@ -56,3 +56,17 @@ Refresh when: 同类误判、常见故障模式或检查路径发生变化时更
 - Wrong shortcut to avoid: 直接把整个 `src/graphify-out/` 加入提交，或在交付 diff 中混入大图谱原始数据
 - Correct check: 业务子仓库默认忽略 `src/graphify-out/`；需要提交报告时，只按团队策略单独处理轻量 `GRAPH_REPORT.md`
 - Related files/modules: `.gitignore`, `graphify-out/GRAPH_REPORT.md`, `.agents/scripts/graphify-stale-check.sh`
+
+## Pitfall: Brainstorming Design Gate Misuse
+- Symptom: 产品行为、UI / API 或数据模型变化直接进入实现，完成后才发现方案边界或验收口径不一致
+- Real cause: 没有把 Superpowers `brainstorming` 转成项目内可执行的分级 Design Gate；或者把它用成所有任务都要完整写 spec 的重流程
+- Wrong shortcut to avoid: 要么完全跳过方案比较，要么所有复杂任务都强制写 `docs/superpowers/specs`
+- Correct check: 按 `AGENTS.md` 判断 `brainstorming` 档位：小 bug / 纯验证为 `not-needed`，产品行为 / UI / API / 数据模型 / 跨模块改动为 `light`，大功能 / 架构 / 权限 / 认证 / 数据库 / 生产发布高风险改造为 `full`
+- Related files/modules: `AGENTS.md`, `.agents/templates/task_plan.md`, `.agents/templates/progress.md`, `.agents/evals/case-13-brainstorming-design-gate.md`
+
+## Pitfall: Code Review Gate Misuse
+- Symptom: 小改动也被要求走最重 review，或者高风险改动只做了口头自检
+- Real cause: 没有把 `code_review` 做成分级 gate；要么把所有代码改动都升级成 Superpowers review，要么完全跳过高风险升级
+- Wrong shortcut to avoid: “改了代码就一律最重 review” 或 “跑过测试就不用 review”
+- Correct check: 按 `AGENTS.md` 判断 `code_review` 档位：无行为变化为 `not-needed`，普通代码改动为 `local-checklist`，大功能 / 跨模块 / 权限 / 认证 / 数据库 / 计费 / 部署高风险改动或合并前关键收口为 `superpowers-review`；若需要子代理，先拿到用户明确同意
+- Related files/modules: `AGENTS.md`, `code_review.md`, `.agents/templates/progress.md`, `.agents/evals/case-14-code-review-gate.md`

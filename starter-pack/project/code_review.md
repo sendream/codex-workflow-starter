@@ -4,6 +4,17 @@
 - `ship-check` 只回答：能不能交付。
 - `code_review` 只回答：代码质量、变更风险和可维护性是否达标。
 
+## Review tiers
+- `not-needed / local-checklist / superpowers-review`
+- `not-needed`：纯文档、纯注释、纯格式化、纯文案或其他无行为变化改动。
+- `local-checklist`：默认档位。普通 bugfix、小功能、低风险重构、影响范围清晰的代码改动，直接按本文件清单检查。
+- `superpowers-review`：大功能、跨模块、标准化改造、权限 / 认证 / 数据库 / 计费 / 部署高风险改动、合并前关键收口，或用户明确要求更强 review。
+
+## Escalation rule
+- 只要有代码行为变化，默认至少走 `local-checklist`，不能直接记为 `not-needed`。
+- 需要调用 Superpowers `requesting-code-review` / reviewer 子代理时，必须先得到用户明确同意。
+- 如果当前会话没有子代理权限、用户未授权或运行时不支持，就先完成 `local-checklist`，并明确记录没有执行 `superpowers-review` 的原因和风险。
+
 ## Review checklist
 
 ### 1. Requirement alignment
@@ -40,3 +51,8 @@
 - 先列问题，再给结论。
 - 问题按严重程度排序，并给出文件或位置。
 - 如果没有发现明确问题，直接写“未发现明确问题”，再补剩余风险或验证空白。
+
+## Recording requirement
+- 在 `progress.md` 的 `Workflow Trace` 里记录 `code_review` 实际档位：`not-needed / local-checklist / superpowers-review`。
+- 如果选择 `not-needed`，写明“为什么是无行为变化”。
+- 如果选择 `superpowers-review` 但没有真正执行，写明阻塞原因，例如“未获用户明确同意”或“当前运行时不支持子代理”。

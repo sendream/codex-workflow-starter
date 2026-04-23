@@ -1,112 +1,110 @@
 # Task Plan
 
 ## Task
-按两批评估结论优化 starter 工作流：增加 hooks-only manifest/render/merge、bootstrap validate、CI 合同测试和可选交付元数据字段。
+把 code review 分级固化进 starter-pack，让普通改动走本地 checklist，高风险改动才升级 Superpowers review。
 
 ## Current phase
-- 阶段：已完成
-- 最近计划同步时间：2026-04-22
+- 阶段：收口中
+- 最近计划同步时间：2026-04-23
 
 ## Goal
-- [x] 新增 `workflow.manifest.yaml`，只承载 hooks/profile/root strategy 的 MVP，不迁移全部目录结构
-- [x] 新增 `render-hooks.py` / `merge-hooks.py`，支持 `git-root` 与 `workspace-absolute`
-- [x] 让 `apply-starter-pack.sh` 保持 legacy copy 默认行为，并提供显式 `--merge-hooks` 路径
-- [x] 新增 `validate-bootstrap.sh`，默认 warning-only，`--strict` 才阻断
-- [x] 给模板和 `ship-check` 增加可选 `Requirement ID` / `Feature ID` / `Issue ID` / `PR ID` / `Release note`
-- [x] 增加 GitHub Actions CI 合同测试
-- [x] 跑通 base/full/smoke/eval/negative/脚本语法验证
+- [x] `AGENTS.md` 增加 `not-needed / local-checklist / superpowers-review` 分级规则
+- [x] `code_review.md` 明确三档使用边界和输出要求
+- [x] `progress.md` 模板能记录 code review 档位
+- [x] 新增 code review 分级 eval case
+- [x] base/full smoke 覆盖 code review 分级
+- [x] 不把每次代码改动都强制升级为 Superpowers 子代理 review
 
 ## Scope
 本次会改：
-- `starter-pack/workflow.manifest.yaml`
-- `starter-pack/scripts/`
-- `starter-pack/project/.agents/scripts/`
-- `starter-pack/project/.agents/templates/`
-- `starter-pack/project/.agents/skills/ship-check/SKILL.md`
-- `starter-pack/project/.agents/references/`
+- `starter-pack/project/AGENTS.md`
+- `starter-pack/project/.agents/templates/task_plan.md`
+- `starter-pack/project/.agents/templates/progress.md`
 - `starter-pack/project/.agents/evals/`
+- `starter-pack/project/.agents/scripts/run-workflow-evals.sh`
 - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
 - `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
-- `.github/workflows/`
+- `starter-pack/project/.agents/references/common-pitfalls.md`
 - `starter-pack/README.md`
+- `starter-pack/project/code_review.md`
 - 根目录三文件
 
 本次不改：
-- 不把三文件 schema 化
-- 不做 dirty/stale/session 缓存优化
-- 不接入 GitHub Issues / Linear 适配器
-- 不把 manifest 接管 `skills/templates/references` 复制逻辑
-- 不修改真实业务项目或全局 Codex Home
-- 不创建分支或 worktree
+- 不修改业务项目
+- 不修改 Codex Home
+- 不改 hooks 行为
+- 不自动派发 Superpowers code-reviewer 子代理
+- 不把所有代码改动都升级成重 review
 
 ## Minimal file set
-当前阶段最小相关文件集合：
-- `starter-pack/scripts/apply-starter-pack.sh`
-- `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
-- `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
+- `starter-pack/project/AGENTS.md`
+- `starter-pack/project/code_review.md`
 - `starter-pack/project/.agents/templates/task_plan.md`
 - `starter-pack/project/.agents/templates/progress.md`
-- `starter-pack/project/.agents/templates/project-bootstrap-checklist.md`
-- `starter-pack/project/.agents/skills/ship-check/SKILL.md`
-- `starter-pack/project/.agents/references/requirements-index.md`
-- `starter-pack/project/.agents/references/feature-index.md`
-- `starter-pack/README.md`
+- `starter-pack/project/.agents/scripts/run-workflow-evals.sh`
+- `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
+- `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
 
 ## Workflow routing
 - Task type：complex-task path
 - Required skills：using-superpowers、test-driven-development、verification-before-completion
+- brainstorming：light
 - planning-with-files mode：manual
 - Graphify status：skipped
 - Graphify action：不使用
 
+## Design Checkpoint
+- Brainstorming：light
+- Options：
+  1. 每次代码改动都强制 Superpowers review：质量高但流程税和子代理消耗高
+  2. 只保留 `code_review.md`：轻量但关键改动可能缺少独立视角
+  3. 分级 review：普通改动本地 checklist，高风险或合并前升级 Superpowers review
+- Decision：采用 code review 分级
+- Trade-offs：默认降低流程税，但对跨模块、高风险、合并前场景保留强 review 门槛
+- User approval：explicit
+
 ## Assumptions
-- 当前最真实的痛点是“已有项目安全接入和 hook merge”，不是三文件 schema 或扫描缓存。
-- `workflow.manifest.yaml` 可以采用 JSON-compatible YAML，避免引入 PyYAML 等新依赖。
-- `apply-starter-pack.sh` 的默认行为必须保持不变；新能力通过显式参数启用。
-- bootstrap validate 初期只能 warning-only，strict 作为显式入口。
+- starter-pack 需要定义 review 分级，而不是依赖每次会话临场判断。
+- Superpowers `requesting-code-review` 有价值，但在当前 Codex 规则下 dispatch 子代理需要用户明确授权。
+- 普通代码改动至少应有本地 checklist；文档/typo 等无行为改动可以 not-needed。
 
 ## Constraints
-- 不破坏现有 `apply-starter-pack.sh --profile full` 验证。
-- 不覆盖未知 hooks。
-- 不把 `PreToolUse` 或 Graphify 自动生成接入 hooks。
+- 不破坏 `requirements-to-plan` 与 `ship-check` 的显式触发风格。
+- 不加入 hooks 自动触发 code review。
+- 不默认创建 subagent 或 worktree。
 - 不引入新依赖。
-- 保持 UTF-8（无 BOM）。
 
 ## Execution Table
 | files | action | verify | done |
 |---|---|---|---|
-| smoke/eval/CI 预期 | 先加入新能力检查，制造红灯 | base smoke 曾失败 7 项，contract 曾失败 13 项 | done |
-| manifest/render/merge/apply | 新增 hooks-only manifest、渲染、merge、显式 apply 参数 | `verify-starter-pack-contract.sh`、full apply smoke、workspace path with spaces | done |
-| bootstrap validate | 新增 warning/strict 检查，并接入 smoke | base/full smoke：warning 通过，strict 在模板上失败 | done |
-| metadata fields | 模板和 ship-check 增加可选元数据 | base/full smoke grep 通过 | done |
-| CI | 新增合同测试 workflow | 本地执行 CI 等价命令通过 | done |
-| final verification | base/full/eval/negative/语法/diff 检查 | 全部验证命令退出 0，反向 eval 按预期失败 | done |
+| smoke/eval | 先加入 code review 分级断言和 case，制造红灯 | base smoke 失败 8 项，eval 缺 case-14 失败 | done |
+| `AGENTS.md` / `code_review.md` | 增加 review 三档和升级条件 | base/full smoke 通过 | done |
+| 模板 | `progress.md` 记录 review 档位 | base/full smoke 通过 | done |
+| common pitfalls / README / bootstrap | 记录避免过重或漏审 | diff 复核通过 | done |
+| final verification | base/full smoke、eval、full apply、diff check、负向 case | 全部通过，缺失 case-14 会失败 | done |
 
 ## Acceptance criteria
-- [x] 默认 apply 行为仍可复制 base/full profile
-- [x] `render-hooks.py` 能生成 full profile hooks JSON
-- [x] `merge-hooks.py` 能保留未知 hooks，并替换我们管理的 dispatcher hooks
-- [x] `apply-starter-pack.sh --merge-hooks` 能在 dry-run 中暴露 merge 动作
-- [x] `validate-bootstrap.sh` 默认 warning-only 返回 0，`--strict` 在占位模板上返回非 0
-- [x] 模板和 `ship-check` 暴露可选 ID / release metadata
-- [x] CI workflow 覆盖 base/full/negative 合同测试
-- [x] base smoke、full smoke、eval、negative case、`git diff --check` 通过
+- [x] base smoke 能检查 code review 三档规则
+- [x] full smoke 能检查 code review 三档规则
+- [x] eval runner 要求 code review 分级 case 存在
+- [x] `progress.md` 模板能记录 review 档位
+- [x] README 说明不是每次代码改动都强制 Superpowers review
+- [x] fresh base/full/eval 验证通过
 
 ## Evidence required before done
-- [x] 每个验收项都有对应验证记录
-- [x] 每个 `Execution Table` 行都有 `verify` 结果
-- [x] 未验证内容已写入 `progress.md` 的未验证部分
+- [x] 红灯结果已确认
+- [x] 每个 `Execution Table` 行都有验证结果
+- [x] 未验证内容已写入 `progress.md`
 
 ## Risks
-- 风险 1：manifest 过度泛化会打散现有稳定目录约定；本轮限制为 hooks-only。
-- 风险 2：merge-hooks 如果覆盖未知 hook 会破坏用户项目；必须保留未知 hook。
-- 风险 3：bootstrap strict 过早阻断会影响试点速度；默认只 warning。
-- 风险 4：CI 中 hook 路径测试可能 flaky；只跑合同测试，不跑性能 benchmark。
+- 风险 1：规则过重会让小改动流程税过高。
+- 风险 2：规则过松会让高风险改动缺少独立审查。
+- 风险 3：Superpowers review 涉及子代理，不能在未授权情况下自动触发。
 
 ## Open questions
-- 是否下一轮把非 git 工作区根策略作为正式 profile 暴露，而不是只靠 `--hook-root-strategy workspace-absolute`。
+- 是否需要后续提交并推送本次 starter-pack 同步。
 
 ## Failed attempts
 | time | action | result | next different attempt |
 |---|---|---|---|
-| 2026-04-22 | 手工把 full hooks 同步到真实项目 | 可行但暴露已有项目 merge 和非 git 工作区根问题 | 增加 manifest/render/merge，减少手工同步 |
+| 2026-04-23 | 先加入 smoke/eval 断言后运行 base smoke | 预期失败 8 项，并缺少 case-14 | 补 starter-pack 规则、模板和 eval 后重跑 |

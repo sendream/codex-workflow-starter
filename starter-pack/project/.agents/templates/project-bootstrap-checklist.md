@@ -59,6 +59,10 @@
 ## 3. 再检查项目 `AGENTS.md`
 - [ ] 复杂任务定义仍只写在项目根 `AGENTS.md`
 - [ ] 小任务 / 复杂任务边界符合当前项目
+- [ ] 已确认 `brainstorming` Design Gate 的 `not-needed / light / full` 边界适合当前项目
+- [ ] `progress.md` 的 `Workflow Trace` 能记录 `brainstorming` 实际档位和证据
+- [ ] 已确认 `code_review` 的 `not-needed / local-checklist / superpowers-review` 边界适合当前项目
+- [ ] 已确认哪些场景必须先获得用户明确同意，才能升级为 Superpowers review
 - [ ] `requirements-to-plan` 仍是显式触发
 - [ ] `ship-check` 仍是显式触发
 - [ ] Graphify 仍不是默认开启

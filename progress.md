@@ -1,77 +1,75 @@
 # Progress
 
 ## Current Status
-- 当前阶段：已完成
-- 最后更新时间：2026-04-22
+- 当前阶段：收口中
+- 最后更新时间：2026-04-23
 - 当前 owner：Codex
-- 当前负责事项：优化 starter 接入安全与验证自动化
+- 当前负责事项：优化 code review 分级并同步到 starter-pack
 - Graphify：skipped
 - 三文件状态：active
 
 ## Summary
-已完成 hooks-only manifest/render/merge、bootstrap validate、CI 合同测试和可选交付元数据字段；三文件 schema 与扫描缓存优化仍未纳入本轮。
+已把 code review 分级固化到 starter-pack，普通代码改动走本地 checklist，高风险或合并前改动才升级 Superpowers review。
 
 ## Workflow Trace
 | step | status | evidence |
 |---|---|---|
-| Superpowers | used | 读取 `using-superpowers`、`test-driven-development` |
-| project-context | used | 读取 `apply-starter-pack.sh`、base/full smoke、模板、dirty/stale/session 脚本 |
-| requirements-to-plan | not-needed | 需求来源为用户直接同意的优化路线，不是独立 PRD |
+| Superpowers | used | 读取 `using-superpowers`、`test-driven-development`、`verification-before-completion` |
+| brainstorming | light | 用户同意采用 code review 分级方案 |
+| project-context | used | 读取 starter `AGENTS.md`、模板、base/full smoke、eval runner |
+| requirements-to-plan | not-needed | 本轮不是业务 PRD 映射 |
 | planning-with-files | manual | 根目录三文件已同步为当前任务 |
 | Graphify | skipped | 本轮不涉及图谱刷新 |
 | ship-check | not-needed | 本轮不是业务交付 |
-| code_review | used | 复核 hooks merge 保留未知 hook、默认 apply 不增加流程税、不写入业务事实 |
+| code_review | local-checklist | 当前 starter 规则已明确：普通代码改动默认本地 checklist，高风险再升级 |
 
 ## Completed
-- [x] 复核两批第三方建议并确定取舍
-- [x] 读取当前 starter 的 apply、smoke、模板和脚本现状
-- [x] 同步根目录三文件为本轮优化任务
-- [x] 增加红灯合同检查并确认缺失项能被捕捉
-- [x] 实现 manifest/render/merge/apply 显式 hook merge
-- [x] 实现 bootstrap validate warning/strict
-- [x] 更新模板、ship-check、requirements/feature index 可选元数据
-- [x] 新增 GitHub Actions 合同测试
-- [x] 完成 base/full/eval/negative/语法/diff 验证
+- [x] 读取 Superpowers 相关 skill
+- [x] 读取 starter-pack 当前 review 规则、模板、smoke/eval
+- [x] 同步根目录三文件为本轮任务
+- [x] 新增 case-14 并把 base/full smoke 固化到 code review 分级字段
+- [x] 更新 starter `AGENTS.md`、`code_review.md`、README、bootstrap checklist、pitfalls 和 `progress.md` 模板
+- [x] 完成 base/full/eval/负向验证
 
 ## In Progress
-- [x] 无
+- [ ] 等待用户确认是否需要提交并推送
 
 ## Next
-- [ ] 如用户确认，提交并推送本次 starter-pack 优化
+- [ ] 如需发布，执行提交并推送
 
 ## Validation
 
 ### 已验证
 | command / check | result | conclusion |
 |---|---|---|
-| `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 通过 | base starter 合同通过 |
-| `bash starter-pack/scripts/verify-starter-pack-contract.sh` | 通过 | manifest/render/merge 合同通过 |
-| `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 通过 | workflow eval 正向结构通过 |
-| full profile 临时目录 `apply-starter-pack.sh --profile full --merge-hooks` 后运行 smoke | 通过 | full 初始化路径可用 |
-| `workspace-absolute` 临时目录，路径包含空格 | 通过 | 非 git/显式路径策略可渲染 |
-| 删除必需 eval case 后运行 eval | 按预期失败 | negative case 有效 |
-| `python3 -m py_compile`、`bash -n`、`sh -n` | 通过 | 新增/修改脚本语法通过 |
-| `git diff --check` | 通过 | 无尾随空白等 diff 问题 |
+| `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`（红灯阶段） | exit 1，失败 8 项 | 断言能捕获 code review 分级缺口 |
+| `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh`（红灯阶段） | exit 1，缺少 case-14 | eval runner 会阻断缺失 case |
+| `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | exit 0 | base starter smoke 通过 |
+| `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | exit 0 | eval 结构通过且 case-14 被要求存在 |
+| `sh -n ... && bash -n ...` | exit 0 | 修改过的 shell 脚本语法通过 |
+| `apply-starter-pack.sh --profile full --merge-hooks` 临时目录后运行 smoke | exit 0 | full profile 叠加后通过 |
+| 删除临时目录中的 `case-14-code-review-gate.md` 后运行 eval | exit 1 | 负向验证通过，缺失 case-14 会失败 |
+| `git diff --check` | exit 0 | diff 无空白错误 |
 
 ### 未验证
-- 内容：GitHub Actions 远端实际运行
-- 原因：本轮只在本地执行 CI 等价命令，未提交触发远端 CI
-- 风险：远端环境理论上仍可能暴露 shell/路径差异，但本地命令使用 Ubuntu 兼容工具链，风险较低
+- 内容：未在业务项目重新应用本轮 starter-pack 变更
+- 原因：用户本轮只要求同步方案仓库 starter-pack
+- 风险：真实项目再次同步时仍需按项目状态 merge，避免覆盖项目事实
 
 ## Reboot Check
 | question | answer |
 |---|---|
-| 当前在哪个阶段？ | 已完成 |
-| 当前目标是什么？ | 优化 starter 的接入安全和可验证性 |
-| 已经学到什么？ | hooks-only manifest 足够解决已有项目安全接入，暂不需要全量 manifest/schema/cache |
-| 已经完成什么？ | starter-pack 优化和本地验证 |
-| 下一步是什么？ | 等用户确认是否提交推送 |
+| 当前在哪个阶段？ | 收口中 |
+| 当前目标是什么？ | 同步 code review 分级到 starter-pack |
+| 已经学到什么？ | base/full smoke 和 eval 已能稳定防止 code review 分级被误删 |
+| 已经完成什么？ | starter-pack 同步、验证和三文件更新 |
+| 下一步是什么？ | 用户确认后提交并推送 |
 
 ## Handoff
-- 当前阶段：已完成
-- 已完成：manifest/render/merge、bootstrap validate、元数据模板、CI 合同测试、本地验证
-- 正在做：无
-- 下一步：提交并推送，或按用户要求同步到 Codex Home / 业务项目
-- 必须先读的文件：`task_plan.md`、`starter-pack/README.md`、`starter-pack/scripts/apply-starter-pack.sh`
-- 归档建议：完成后可归档到 `.agents/tasks/20260422-workflow-entry-safety/`
-- 当前最大风险：远端 CI 尚未实际触发；真实项目接入仍需先 dry-run 再 merge
+- 当前阶段：收口中
+- 已完成：code review 分级同步、base/full/eval/负向验证
+- 正在做：等待是否提交推送
+- 下一步：如用户要求，提交并推送
+- 必须先读的文件：`task_plan.md`、`progress.md`、本轮 git diff
+- 归档建议：完成后可归档到 `.agents/tasks/20260423-brainstorming-design-gate-starter/`
+- 当前最大风险：后续把 starter-pack 再同步到真实项目时覆盖项目内已填写事实

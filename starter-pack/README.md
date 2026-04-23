@@ -66,6 +66,24 @@ starter-pack/
 - Graphify stale checker 只标记风险，不替代显式刷新。
 - browser regression 只在显式 profile 中提供，不进入默认 base/full。
 
+## Brainstorming Design Gate
+
+Superpowers `brainstorming` 在 starter pack 中采用分级 Design Gate，不是所有复杂任务都默认写完整 spec：
+- `not-needed`：typo、小 bug、纯验证、纯部署状态确认，或影响范围清晰且无需设计取舍的 fast path。
+- `light`：产品行为、UI / 交互、API、数据模型、跨前后端或跨模块改动；在 `task_plan.md` 的 `Design Checkpoint` 记录方案、决策、取舍和用户确认。
+- `full`：大功能、架构调整、权限 / 认证 / 数据库 / 生产发布高风险改造；可写入 `docs/superpowers/specs/...`，但不是默认流程。
+
+visual companion 只在 UI 视觉问题确实需要展示时显式询问，不因普通 UI 任务自动启用。
+
+## Code Review Gate
+
+starter pack 的 code review 也是分级 gate，不是每次代码改动都默认使用 Superpowers reviewer：
+- `not-needed`：纯文档、纯注释、纯格式化、纯文案或其他无行为变化改动。
+- `local-checklist`：默认档位。普通 bugfix、小功能、低风险重构、影响范围清晰的代码改动，使用项目根 `code_review.md` 收口。
+- `superpowers-review`：大功能、跨模块、标准化改造、权限 / 认证 / 数据库 / 计费 / 部署高风险改动、合并前关键收口，或用户明确要求更强 review。
+
+如果 `superpowers-review` 需要子代理，必须先得到用户明确同意；未获同意时，先做 `local-checklist`，并在 `progress.md` 记录原因和风险。
+
 ## 安全复制
 
 默认推荐先 dry-run，再正式复制：

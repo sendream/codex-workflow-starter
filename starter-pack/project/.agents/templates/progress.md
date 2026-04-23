@@ -22,12 +22,13 @@
 | step | status | evidence |
 |---|---|---|
 | Superpowers | not-used / used | 待填写 |
+| brainstorming | not-needed / light / full | 待填写 |
 | project-context | not-needed / used | 待填写 |
 | requirements-to-plan | not-needed / used | 待填写 |
 | planning-with-files | hook / manual / unavailable | 待填写 |
 | Graphify | disabled / missing / fresh / stale / refreshed | 待填写 |
 | ship-check | not-needed / used | 待填写 |
-| code_review | not-needed / used | 待填写 |
+| code_review | not-needed / local-checklist / superpowers-review | 待填写 |
 
 ## Completed
 - [x] 已完成事项 1

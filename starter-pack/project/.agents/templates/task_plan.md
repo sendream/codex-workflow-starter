@@ -19,6 +19,16 @@
 - PR ID：optional / 待填写
 - Release note：optional / 待填写
 
+## Design Checkpoint
+- Brainstorming：not-needed / light / full
+- Options：
+  1. 待填写
+  2. 待填写
+  3. 待填写
+- Decision：待填写
+- Trade-offs：待填写
+- User approval：explicit / inherited / pending / not-needed
+
 ## Scope
 本次会改：
 - `待填写`

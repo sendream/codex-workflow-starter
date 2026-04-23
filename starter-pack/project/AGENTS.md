@@ -39,18 +39,53 @@
 ## Complex-task path
 复杂任务必须按以下顺序执行：
 1. 先走 `project-context`
-2. 如涉及需求、PRD、功能清单或产品变更，显式走 `requirements-to-plan`
-3. 启用 `planning-with-files`；如果没有自动维护三文件的 hooks，就使用 `.agents/skills/planning-with-files/SKILL.md` 的 manual 模式
-4. 维护：
+2. 判断 Superpowers `brainstorming` Design Gate 档位：`not-needed / light / full`
+3. 如涉及需求、PRD、功能清单或产品变更，显式走 `requirements-to-plan`
+4. 启用 `planning-with-files`；如果没有自动维护三文件的 hooks，就使用 `.agents/skills/planning-with-files/SKILL.md` 的 manual 模式
+5. 维护：
    - `task_plan.md`
    - `findings.md`
    - `progress.md`
-5. 开始执行前，先在 `task_plan.md` 填好 `files | action | verify | done` 四列表
-6. 每 2 次 web / browser / image / PDF / 搜索类读取后，把稳定事实摘要进 `findings.md`
-7. 阶段切换、上下文过脏或需要 handoff 时更新 `progress.md` 的 `Reboot Check` 和 `Handoff`
-8. 实际执行偏离 `Execution Table` 时，先更新计划，再继续
-9. 接近完成时显式走 `ship-check`
-10. 最后参考根目录 `code_review.md` 做收口
+6. 开始执行前，先在 `task_plan.md` 填好 `files | action | verify | done` 四列表
+7. 每 2 次 web / browser / image / PDF / 搜索类读取后，把稳定事实摘要进 `findings.md`
+8. 阶段切换、上下文过脏或需要 handoff 时更新 `progress.md` 的 `Reboot Check` 和 `Handoff`
+9. 实际执行偏离 `Execution Table` 时，先更新计划，再继续
+10. 接近完成时显式走 `ship-check`
+11. 最后按 `Code Review Gate` 选择 `not-needed / local-checklist / superpowers-review` 收口
+
+## Brainstorming Design Gate
+`brainstorming` 采用分级 Design Gate，不是所有任务都走完整 spec。
+
+- `not-needed`：typo、明确单点小 bug、纯验证、纯部署状态确认、影响范围清晰且无需设计取舍的 fast path。
+- `light`：产品行为变化、UI / 交互变化、API 或数据模型变化、跨前后端、跨模块改动、用户要求“按你的建议实现”或“评估怎么做”。
+- `full`：大功能、架构调整、权限 / 认证 / 数据库 / 生产发布高风险改造，或设计不清会明显造成返工的任务。
+
+执行要求：
+- `light` 必须在 `task_plan.md` 的 `Design Checkpoint` 记录 `Options`、`Decision`、`Trade-offs`、`User approval`。
+- `full` 可写入 `docs/superpowers/specs/YYYY-MM-DD-topic-design.md`，但不作为所有复杂任务默认要求。
+- 如果选择 `not-needed`，必须在 `progress.md` 的 `brainstorming` 行写明跳过原因。
+- visual companion 只在 UI 视觉问题确实需要展示时显式询问；默认不启用，不因普通 UI 任务自动打开。
+- Design Gate 不替代 `requirements-to-plan`、TDD、ship-check、code review 或验证。
+
+## Workflow Trace
+复杂任务必须在 `progress.md` 中记录实际流程轨迹：
+- `Superpowers`：当前会话是否实际使用可用 skill。
+- `brainstorming`：`not-needed / light / full`，并记录证据或跳过原因。
+- `project-context`、`requirements-to-plan`、`planning-with-files`、`Graphify`、`ship-check`：按实际使用状态记录，不为追求完整而虚填。
+- `code_review`：`not-needed / local-checklist / superpowers-review`，并记录依据、结论和是否需要用户授权。
+
+## Code Review Gate
+`code_review` 采用分级 gate，不是每次代码改动都默认升级为 Superpowers review。
+
+- `not-needed`：纯文档、纯注释、纯格式化、纯文案或其他无行为变化改动。
+- `local-checklist`：默认档位。普通 bugfix、小功能、低风险重构、影响范围清晰的代码改动，使用项目根 `code_review.md` 收口。
+- `superpowers-review`：大功能、跨模块、标准化改造、权限 / 认证 / 数据库 / 计费 / 部署高风险改动、合并前关键收口，或用户明确要求更强 review。
+
+执行要求：
+- 只要有代码行为变化，默认至少走 `local-checklist`，不能直接记为 `not-needed`。
+- `superpowers-review` 如果需要调度 Superpowers reviewer 子代理，必须先获得用户明确同意；未获同意时，先做 `local-checklist`，并在 `progress.md` 记录缺口。
+- `code_review` 不替代 `ship-check`、测试、lint、类型检查或人工验证。
+- 目标是把 review 强度和风险匹配，而不是让所有改动都走最重流程。
 
 ## Fast path
 如果不满足复杂任务条件，则走 fast path：
@@ -95,7 +130,7 @@
   - `.agents/references/browser-regression.md`，仅在项目启用了浏览器回归 profile 时使用
 
 ## Review / validation
-- 项目级 review 优先参考根目录 `code_review.md`。
+- 项目级 review 按 `Code Review Gate` 分级执行，默认先参考根目录 `code_review.md`。
 - 行为变化、缺陷修复、关键实现替换后，优先补齐或更新最小必要测试。
 
 ## Graphify governance
