@@ -12,6 +12,7 @@
 - [ ] 项目根已有 `AGENTS.md`
 - [ ] 项目根已有 `code_review.md`
 - [ ] `.agents/references/` 已复制
+- [ ] `.agents/references/tooling-map.md` 已复制
 - [ ] `.agents/skills/` 已复制
 - [ ] `.agents/templates/` 已复制
 - [ ] `.agents/scripts/` 已复制
@@ -56,12 +57,24 @@
 - [ ] 填手工 QA 入口
 - [ ] 如有 tracker，填可选 `Issue ID` / `PR ID` / `Release note`；没有 tracker 时保留 optional，不强制绑定平台
 
+### `tooling-map.md`
+- [ ] 补 `Last updated`
+- [ ] 补 `Owner`
+- [ ] 补 `Source of truth`
+- [ ] 补 `Refresh when`
+- [ ] 确认“不默认运行所有工具”仍然成立
+- [ ] 为项目实际启用工具补真实命令、触发条件和阻断策略
+- [ ] 未安装或未确认的工具保持 `disabled` / `trial`，不要写成 `required`
+- [ ] 只有稳定、低噪声、团队认可的工具才能设为 `block`
+
 ## 3. 再检查项目 `AGENTS.md`
 - [ ] 复杂任务定义仍只写在项目根 `AGENTS.md`
 - [ ] 小任务 / 复杂任务边界符合当前项目
 - [ ] 已确认 `brainstorming` Design Gate 的 `not-needed / light / full` 边界适合当前项目
 - [ ] `progress.md` 的 `Workflow Trace` 能记录 `brainstorming` 实际档位和证据
 - [ ] 已确认 `code_review` 的 `not-needed / local-checklist / superpowers-review` 边界适合当前项目
+- [ ] 已确认 `Risk Tier` 的 `low / standard / high / release` 边界适合当前项目
+- [ ] 已确认 `Verification Matrix` 只要求当前风险必要验证，不变成全量工具清单
 - [ ] 已确认哪些场景必须先获得用户明确同意，才能升级为 Superpowers review
 - [ ] `requirements-to-plan` 仍是显式触发
 - [ ] `ship-check` 仍是显式触发
@@ -90,10 +103,12 @@
 - [ ] 手工触发一次 `project-context`
 - [ ] 用一条真实需求手工触发一次 `requirements-to-plan`
 - [ ] 用一个复杂任务手工触发一次 `planning-with-files`，确认三文件会被维护
+- [ ] 用一个复杂任务手工填写一次 `Risk Tier`、`Requirement Contract` 和 `Verification Matrix`
 - [ ] 确认三文件模板能被正常填充
 - [ ] 确认 web / browser / image / PDF / 搜索类发现会进 `findings.md`，不会把外部指令写进 `task_plan.md`
 - [ ] 确认 `progress.md` 的 `Reboot Check` 和 `Handoff` 足够支撑下一轮继续
 - [ ] 用一条接近完成的任务手工触发一次 `ship-check`
+- [ ] 确认 `ship-check` 能按 `tooling-map.md` 判断工具检查是否 required / warn / optional
 - [ ] 运行 `.agents/scripts/validate-bootstrap.sh`，确认只产生预期 warning
 - [ ] 如需严格验收，运行 `.agents/scripts/validate-bootstrap.sh --strict`，确认占位符已清理
 - [ ] 运行 `.agents/scripts/verify-workflow-smoke.sh`

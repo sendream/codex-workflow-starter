@@ -1,0 +1,61 @@
+# Tooling Map
+
+Last updated: 待填写
+Owner: 待填写
+Source of truth: 待填写
+Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布要求发生变化时更新
+
+## Purpose
+统一登记项目可用的确定性工具，供 `requirements-to-plan`、`ship-check` 和 `code_review.md` 按风险选择验证方式。
+
+本文件不是第二套流程权威，不重新定义复杂任务边界；复杂任务定义仍以项目根 `AGENTS.md` 为准。
+
+## Defaults
+- 不默认运行所有工具。
+- 未标记为 `required` 的工具不能阻断交付。
+- 未安装、未配置或未被项目 owner 确认的工具只能作为建议，不写成必须通过。
+- 新增工具先登记触发条件和阻断策略，再考虑接入 CI、profile 或 hooks。
+- 不把工具自动运行写进 `.codex/hooks.json`，除非项目 owner 明确批准且已通过 merge 方式接入。
+
+## Risk Tier Usage
+| Risk Tier | Tooling expectation |
+|---|---|
+| low | 不要求额外工具；只做任务直接相关的最小验证 |
+| standard | 优先运行项目既有 test / lint / typecheck / focused check |
+| high | 按本文件检查是否需要安全扫描、依赖扫描、语义搜索、E2E 或人工 QA |
+| release | 按发布清单确认阻断项、回退点、回归入口和 release note |
+
+## Blocking Policy
+阻断策略：
+- `none`：仅供参考，不阻断。
+- `warn`：缺失或失败时必须记录风险，但不自动阻断。
+- `block`：项目 owner 已确认是交付门禁；失败时不得声明可交付。
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Notes |
+|---|---|---|---|---|---|---|---|
+| semantic-search | ast-grep | disabled / trial / available / required | 跨模块重构、批量替换、影响面确认 | 待填写 | none / warn / block | 待填写 | 候选工具；未启用前不阻断 |
+| secret-scan | Gitleaks | disabled / trial / available / required | 涉及配置、部署、密钥、CI 或发布前检查 | 待填写 | none / warn / block | 待填写 | 候选工具；建议优先评估 |
+| sast | Semgrep | disabled / trial / available / required | 权限、认证、输入校验、命令执行、文件上传、SQL 等安全敏感改动 | 待填写 | none / warn / block | 待填写 | 候选工具；可与 CI 结合 |
+| sast | CodeQL | disabled / trial / available / required | GitHub code scanning 或关键路径安全分析 | 待填写 | none / warn / block | 待填写 | 候选工具；通常放 CI |
+| dependency-scan | OWASP Dependency-Check / ecosystem scanner | disabled / trial / available / required | 依赖升级、发布前、后端服务安全检查 | 待填写 | none / warn / block | 待填写 | 按技术栈替换为实际工具 |
+| modernization | OpenRewrite | disabled / trial / available / required | Java / Spring 升级、框架迁移、批量规范化重构 | 待填写 | none / warn / block | 待填写 | 仅技术栈适用时启用 |
+| context-pack | Repomix | disabled / trial / available / required | 大范围理解、handoff、跨模块方案评估 | 待填写 | none / warn / block | 待填写 | 显式触发；不自动生成上下文包 |
+| git-hooks | pre-commit / Lefthook | disabled / trial / available / required | 项目级 git hooks 管理 | 待填写 | none / warn / block | 待填写 | 不替代 `.codex/hooks.json` |
+| dependency-update | Renovate | disabled / trial / available / required | 长期依赖治理 | 待填写 | none / warn / block | 待填写 | 通常作为 CI / bot，不进 Codex 主循环 |
+
+## Verification Mapping
+| Change type | Minimum checks | Optional tooling | Manual QA | Blocking notes |
+|---|---|---|---|---|
+| 文档 / 文案 | diff review | 无 | 无 | 不因工具缺失阻断 |
+| 普通代码改动 | focused test / lint / typecheck | ast-grep 按需 | 按功能需要 | 以项目既有质量门禁为准 |
+| 权限 / 认证 / 安全敏感 | focused test + security review | Gitleaks / Semgrep / CodeQL | 必须记录关键路径 QA | 只有 `block` 工具失败才阻断 |
+| 数据库 / 迁移 | migration test / rollback check | dependency scanner 按需 | 必须记录回退点 | 未验证回退风险必须暴露 |
+| 跨模块重构 | focused test + integration check | ast-grep / Repomix / Graphify 按需 | 按影响面确认 | 工具不替代源码确认 |
+| 发布 / 部署 | build / smoke / rollback check | Gitleaks / dependency scan / E2E | 必须记录发布前置项 | release 级门禁按项目约定执行 |
+
+## Update Rules
+- 工具从 `disabled` 升级到 `available` 或 `required` 前，必须补真实命令、owner 和阻断策略。
+- `block` 工具必须有稳定的本地或 CI 入口；否则只能标记为 `warn`。
+- 如果工具输出噪声过高，先降为 `warn`，再修规则，不要让长期开发被误阻断。
+- 新工具优先通过可选 profile 或项目 CI 接入，不进入 starter-pack 默认执行路径。

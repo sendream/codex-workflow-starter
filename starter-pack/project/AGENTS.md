@@ -36,22 +36,55 @@
 
 如果只是步骤较多但影响范围清晰、风险低、无需 handoff，仍优先按 fast path 处理，并在执行中发现风险扩大时再升级为复杂任务。
 
+## Risk Tier
+复杂任务必须先判断 `Risk Tier`，并写入 `task_plan.md`。
+
+| Risk Tier | 适用场景 | 流程强度 |
+|---|---|---|
+| low | 影响面清晰、风险低、验证入口明确的小修 | fast path 或最小复杂任务记录 |
+| standard | 普通 bugfix、小功能、低风险重构 | focused 验证 + local checklist |
+| high | 跨模块、跨层、标准化改造，或涉及权限、认证、数据库、配置、部署等关键路径 | 三文件 + Requirement Contract + Verification Matrix + ship-check / code review |
+| release | 发布、部署、生产回归、关键交付收口 | high 基础上增加发布前置项、回退点、人工 QA 和 release note |
+
+风险分级不是按步骤数量判断；如果风险不清，先按更高一档计划，确认后再降级。
+
 ## Complex-task path
 复杂任务必须按以下顺序执行：
 1. 先走 `project-context`
 2. 判断 Superpowers `brainstorming` Design Gate 档位：`not-needed / light / full`
-3. 如涉及需求、PRD、功能清单或产品变更，显式走 `requirements-to-plan`
-4. 启用 `planning-with-files`；如果没有自动维护三文件的 hooks，就使用 `.agents/skills/planning-with-files/SKILL.md` 的 manual 模式
-5. 维护：
+3. 判断并记录 `Risk Tier`
+4. 如涉及需求、PRD、功能清单或产品变更，显式走 `requirements-to-plan`
+5. 启用 `planning-with-files`；如果没有自动维护三文件的 hooks，就使用 `.agents/skills/planning-with-files/SKILL.md` 的 manual 模式
+6. 维护：
    - `task_plan.md`
    - `findings.md`
    - `progress.md`
-6. 开始执行前，先在 `task_plan.md` 填好 `files | action | verify | done` 四列表
-7. 每 2 次 web / browser / image / PDF / 搜索类读取后，把稳定事实摘要进 `findings.md`
-8. 阶段切换、上下文过脏或需要 handoff 时更新 `progress.md` 的 `Reboot Check` 和 `Handoff`
-9. 实际执行偏离 `Execution Table` 时，先更新计划，再继续
-10. 接近完成时显式走 `ship-check`
-11. 最后按 `Code Review Gate` 选择 `not-needed / local-checklist / superpowers-review` 收口
+7. 开始执行前，先在 `task_plan.md` 填好 `Requirement Contract`、`Verification Matrix` 和 `files | action | verify | done` 四列表
+8. 如本次验证、review、安全或语义搜索需要外部工具，读取 `.agents/references/tooling-map.md`，只按当前 `Risk Tier` 选择必要工具
+9. 每 2 次 web / browser / image / PDF / 搜索类读取后，把稳定事实摘要进 `findings.md`
+10. 阶段切换、上下文过脏或需要 handoff 时更新 `progress.md` 的 `Reboot Check`、`Next Action`、`Blocked By` 和 `Handoff`
+11. 实际执行偏离 `Execution Table` 或 `Verification Matrix` 时，先更新计划，再继续
+12. 接近完成时显式走 `ship-check`
+13. 最后按 `Code Review Gate` 选择 `not-needed / local-checklist / superpowers-review` 收口
+
+## Verification Matrix
+复杂任务的验证必须写成矩阵，而不是一句“已测试”。
+
+- low：只需记录直接相关的最小验证。
+- standard：至少记录 focused test / lint / typecheck 中与改动匹配的项。
+- high：必须记录自动化验证、人工 QA、文档/配置同步、回退点和未验证风险。
+- release：必须额外记录发布前置项、环境确认、回归范围和 release note。
+
+如果项目启用了 `.agents/references/tooling-map.md` 中的 `block` 工具，对应验证失败时不得声明可交付。
+
+## Tooling Integration Layer
+`.agents/references/tooling-map.md` 是外部确定性工具的唯一登记入口。
+
+- `AGENTS.md` 只定义何时查工具，不登记具体项目工具命令。
+- `tooling-map.md` 只登记工具状态、触发条件、命令和阻断策略，不重新定义复杂任务流程。
+- 不默认运行所有工具；只按当前 `Risk Tier`、改动类型和项目 owner 标记选择必要工具。
+- 新工具优先通过可选 profile、项目 CI 或手工命令接入，不自动扩张 `.codex/hooks.json`。
+- Graphify 和 Repomix 这类重上下文工具保持显式触发，不自动生成。
 
 ## Brainstorming Design Gate
 `brainstorming` 采用分级 Design Gate，不是所有任务都走完整 spec。
@@ -71,7 +104,9 @@
 复杂任务必须在 `progress.md` 中记录实际流程轨迹：
 - `Superpowers`：当前会话是否实际使用可用 skill。
 - `brainstorming`：`not-needed / light / full`，并记录证据或跳过原因。
+- `risk_tier`：`low / standard / high / release`，并记录依据。
 - `project-context`、`requirements-to-plan`、`planning-with-files`、`Graphify`、`ship-check`：按实际使用状态记录，不为追求完整而虚填。
+- `tooling-map`、`verification_matrix`：按实际使用状态记录，不把未运行工具写成已通过。
 - `code_review`：`not-needed / local-checklist / superpowers-review`，并记录依据、结论和是否需要用户授权。
 
 ## Code Review Gate
@@ -127,11 +162,13 @@
   - `.agents/references/common-pitfalls.md`
   - `.agents/references/requirements-index.md`
   - `.agents/references/feature-index.md`
+  - `.agents/references/tooling-map.md`
   - `.agents/references/browser-regression.md`，仅在项目启用了浏览器回归 profile 时使用
 
 ## Review / validation
 - 项目级 review 按 `Code Review Gate` 分级执行，默认先参考根目录 `code_review.md`。
 - 行为变化、缺陷修复、关键实现替换后，优先补齐或更新最小必要测试。
+- 复杂任务按 `Verification Matrix` 验证；如需外部工具，按 `.agents/references/tooling-map.md` 的状态和阻断策略执行。
 
 ## Graphify governance
 - Graphify 只在项目按需启用，不全局默认开启。

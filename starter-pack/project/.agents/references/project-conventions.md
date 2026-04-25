@@ -29,6 +29,8 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - Lint: 待填写
 - Typecheck: 待填写
 - Format: 待填写
+- Tooling map: `.agents/references/tooling-map.md`
+- Verification Matrix: 复杂任务在 `task_plan.md` 按 `Risk Tier` 填写，不默认运行所有工具
 
 ## Architecture conventions
 - Layering: 待填写
@@ -69,6 +71,7 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - Minimum verification: 待填写
 - Required docs updates: 待填写
 - Required tests updates: 待填写
+- Tool-assisted checks: 以 `.agents/references/tooling-map.md` 为准；只有标记为 `block` 的工具失败才阻断交付
 
 ## Forbidden shortcuts
 - Shortcut 1: 待填写

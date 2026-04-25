@@ -14,6 +14,8 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 - `.agents/references/feature-index.md`
 - 相关 `Requirement ID` / `Feature ID`
 - 可选 `Issue ID` / `PR ID` / `Release note`
+- `task_plan.md` 的 `Risk Tier`、`Requirement Contract` 和 `Verification Matrix`
+- `.agents/references/tooling-map.md`，仅当 `Verification Matrix` 或当前风险要求工具检查时读取
 - 改动文件列表或 diff 摘要
 - 测试结果
 - 手工 QA 记录，若有
@@ -29,20 +31,25 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 6. 剩余风险
 7. Release note 建议：无需 / 建议内容 / 待补
 8. 交付建议：yes / no / yes with conditions
+9. Tooling gaps：无 / 已满足 / 未运行但非阻断 / 阻断项失败
 
 ## Workflow
 1. 读取 `feature-index.md`，确认当前功能范围、状态、测试入口和手工 QA 入口。
 2. 对照本次改动，列出已覆盖的功能点。
 3. 明确列出未覆盖、部分覆盖或条件覆盖的功能点。
-4. 汇总自动化验证结果，并标出缺失验证。
-5. 如果需要手工验证，整理成可执行 checklist。
-6. 检查 `Issue ID`、`PR ID`、`Release note` 是否需要同步；没有 tracker 时标记为 optional，不强制阻塞。
-7. 检查是否有遗漏的文档更新、配置更新、迁移步骤或发布前置动作。
-8. 给出明确交付建议，并写清条件和风险。
-9. 把结论同步到 `progress.md` 的 `Validation`、`Delivery Metadata` 和 `Handoff`。
+4. 对照 `Verification Matrix` 汇总自动化验证结果，并标出缺失验证。
+5. 如果当前 `Risk Tier` 是 `high` 或 `release`，检查 `.agents/references/tooling-map.md` 中与本次改动匹配的 `warn` / `block` 工具。
+6. 如果 tooling map 中存在 `block` 工具，必须有通过记录或明确标记为不可交付。
+7. 如果需要手工验证，整理成可执行 checklist。
+8. 检查 `Issue ID`、`PR ID`、`Release note` 是否需要同步；没有 tracker 时标记为 optional，不强制阻塞。
+9. 检查是否有遗漏的文档更新、配置更新、迁移步骤或发布前置动作。
+10. 给出明确交付建议，并写清条件和风险。
+11. 把结论同步到 `progress.md` 的 `Validation`、`Delivery Metadata`、`Next Action`、`Blocked By` 和 `Handoff`。
 
 ## Guardrails
 - 不把“代码已经写完”当成可交付。
 - 未验证项必须单列，不要混在结论里。
 - 如果交付条件依赖额外动作，必须写成显式条件。
 - 代码质量问题仍然要回到 `code_review.md` 收口，不在这里替代评审。
+- 不默认运行 tooling map 里的所有工具；只检查当前风险和改动类型需要的项。
+- 未登记或非 `block` 工具缺失时，只记录风险，不自动判定不可交付。

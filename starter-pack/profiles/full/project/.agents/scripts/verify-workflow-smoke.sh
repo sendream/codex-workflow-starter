@@ -64,6 +64,10 @@ require_file ".agents/evals/case-09-graphify-refresh-entry.md"
 require_file ".agents/evals/case-12-planning-automation.md"
 require_file ".agents/evals/case-13-brainstorming-design-gate.md"
 require_file ".agents/evals/case-14-code-review-gate.md"
+require_file ".agents/evals/case-15-risk-tier-and-verification-matrix.md"
+require_file ".agents/evals/case-16-tooling-map.md"
+require_file ".agents/evals/case-17-stop-hook-soft-gate.md"
+require_file ".agents/references/tooling-map.md"
 require_file ".agents/scripts/planning-hook.py"
 require_file ".agents/scripts/planning-status.sh"
 require_file ".agents/scripts/planning-check-complete.sh"
@@ -146,9 +150,14 @@ require_contains "AGENTS.md" 'not-needed / light / full' "project AGENTS defines
 require_contains "AGENTS.md" 'visual companion' "project AGENTS keeps visual companion explicit"
 require_contains "AGENTS.md" 'local-checklist' "project AGENTS defines local code review tier"
 require_contains "AGENTS.md" 'superpowers-review' "project AGENTS defines Superpowers review tier"
+require_contains "AGENTS.md" 'Risk Tier' "project AGENTS defines risk tier routing"
+require_contains "AGENTS.md" 'tooling-map\.md' "project AGENTS routes external tooling through tooling map"
+require_contains "AGENTS.md" 'Verification Matrix' "project AGENTS defines verification matrix"
 require_contains "AGENTS.md" 'browser-regression\.md' "project AGENTS exposes optional browser regression reference"
 require_contains "AGENTS.md" '不先加入 Graphify 的自动 hooks 启用逻辑' "Graphify auto hooks remain disabled"
 require_contains "code_review.md" 'not-needed / local-checklist / superpowers-review' "code review guide defines review tiers"
+require_contains "code_review.md" 'tooling-map\.md' "code review guide references tooling map"
+require_contains "code_review.md" 'Risk Tier' "code review guide uses risk tier"
 require_contains "code_review.md" '用户明确同意' "code review guide requires explicit approval for subagent review"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'manual' "planning-with-files manual mode is documented"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'task_plan.md' "planning-with-files owns task_plan"
@@ -159,22 +168,39 @@ require_contains ".agents/skills/planning-with-files/SKILL.md" 'planning-session
 require_contains ".agents/templates/progress.md" 'Reboot Check' "progress template supports reboot check"
 require_contains ".agents/templates/task_plan.md" 'Requirement ID' "task plan template has requirement metadata"
 require_contains ".agents/templates/task_plan.md" 'Issue ID' "task plan template has issue metadata"
+require_contains ".agents/templates/task_plan.md" 'Risk Tier' "task plan template has risk tier"
+require_contains ".agents/templates/task_plan.md" 'Requirement Contract' "task plan template has requirement contract"
+require_contains ".agents/templates/task_plan.md" 'Verification Matrix' "task plan template has verification matrix"
 require_contains ".agents/templates/task_plan.md" 'Design Checkpoint' "task plan template has design checkpoint"
 require_contains ".agents/templates/task_plan.md" 'not-needed / light / full' "task plan template records brainstorming tier"
 require_contains ".agents/templates/progress.md" 'Release note' "progress template has release metadata"
+require_contains ".agents/templates/progress.md" 'Next Action' "progress template records next action"
+require_contains ".agents/templates/progress.md" 'Blocked By' "progress template records blockers"
 require_contains ".agents/templates/progress.md" 'local-checklist / superpowers-review' "progress template tracks code review tier"
 require_contains ".agents/templates/progress.md" 'brainstorming' "progress template tracks brainstorming"
 require_contains ".agents/templates/findings.md" 'External / Visual Findings' "findings template captures external findings"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Release note' "ship-check handles release metadata"
+require_contains ".agents/skills/ship-check/SKILL.md" 'tooling-map\.md' "ship-check uses tooling map"
+require_contains ".agents/skills/ship-check/SKILL.md" 'Verification Matrix' "ship-check checks verification matrix"
 require_contains ".agents/evals/case-11-planning-file-hygiene.md" 'Planning File Hygiene' "planning file hygiene eval exists"
 require_contains ".agents/evals/case-13-brainstorming-design-gate.md" 'Brainstorming Design Gate' "brainstorming design gate eval exists"
 require_contains ".agents/evals/case-14-code-review-gate.md" 'Code Review Gate' "code review gate eval exists"
+require_contains ".agents/evals/case-15-risk-tier-and-verification-matrix.md" 'Risk Tier And Verification Matrix' "risk tier eval exists"
+require_contains ".agents/evals/case-16-tooling-map.md" 'Tooling Map' "tooling map eval exists"
+require_contains ".agents/evals/case-17-stop-hook-soft-gate.md" 'Stop Hook Soft Gate' "stop hook soft gate eval exists"
 require_contains ".agents/skills/project-context/SKILL.md" 'workflow-dirty.flag' "project-context exposes workflow dirty flag"
+require_contains ".agents/skills/project-context/SKILL.md" 'tooling-map\.md' "project-context can read tooling map"
 require_contains ".agents/skills/project-context/SKILL.md" 'latest-smoke.log' "project-context exposes latest smoke log when dirty"
 require_contains ".agents/skills/project-context/SKILL.md" 'graphify-stale.flag' "project-context handles Graphify stale flag"
 require_contains ".agents/skills/project-context/SKILL.md" 'browser-regression\.md' "project-context can read optional browser regression reference"
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" '仅在显式' "requirements-to-plan remains explicit"
+require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'Risk Tier' "requirements-to-plan assigns risk tier"
+require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'Verification Matrix' "requirements-to-plan drafts verification matrix"
 require_contains ".agents/skills/ship-check/SKILL.md" '仅在显式' "ship-check remains explicit"
+require_contains ".agents/references/tooling-map.md" '阻断策略' "tooling map records blocking policy"
+require_contains ".agents/references/tooling-map.md" '不默认运行所有工具' "tooling map prevents all-tool default"
+require_contains ".agents/references/tooling-map.md" 'ast-grep' "tooling map includes semantic analysis example"
+require_contains ".agents/references/tooling-map.md" 'Gitleaks' "tooling map includes secret scanning example"
 
 require_contains ".codex/hooks.json" 'SessionStart' "hooks include SessionStart"
 require_contains ".codex/hooks.json" 'UserPromptSubmit' "hooks include UserPromptSubmit"
@@ -201,7 +227,9 @@ require_contains ".agents/scripts/hook-dispatch.sh" 'planning-hook.py' "hook dis
 require_contains ".agents/scripts/hook-dispatch.sh" 'graphify-stale-check.sh' "hook dispatcher runs Graphify stale checker"
 require_not_contains ".agents/scripts/hook-dispatch.sh" '\[workflow-hooks\]' "hook dispatcher avoids plain-text stdout markers"
 require_contains ".agents/scripts/planning-hook.py" 'systemMessage' "planning hook emits systemMessage JSON"
-require_contains ".agents/scripts/planning-hook.py" 'decision.*block|block' "planning hook can block incomplete stop"
+require_contains ".agents/scripts/planning-hook.py" 'strict_stop_enabled' "planning hook keeps stop blocking behind strict mode"
+require_contains ".agents/scripts/planning-hook.py" 'planning-strict-stop.enabled' "planning hook documents strict stop state file"
+require_contains ".agents/scripts/planning-hook.py" 'CODEX_PLANNING_STRICT_STOP' "planning hook supports strict stop env"
 require_contains ".agents/scripts/planning-session-catchup.py" 'planning-session-catchup.enabled' "session catchup requires explicit enable file"
 
 require_contains ".agents/scripts/graphify-refresh.sh" '--dry-run' "Graphify refresh has dry-run mode"
@@ -329,13 +357,26 @@ if python3 "$ROOT/.agents/scripts/planning-hook.py" stop "$planning_tmp" <<'EOF'
 {}
 EOF
 then
-  if python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); assert data.get("decision") == "block" and "未完成" in data.get("reason", "")' /tmp/planning-stop.json; then
-    pass "planning stop blocks incomplete plan once"
+  if python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); assert "systemMessage" in data and "未完成" in data["systemMessage"] and "strict" in data["systemMessage"]' /tmp/planning-stop.json; then
+    pass "planning stop warns on incomplete plan by default"
   else
-    fail "planning stop blocks incomplete plan once"
+    fail "planning stop warns on incomplete plan by default"
   fi
 else
-  fail "planning stop blocks incomplete plan once"
+  fail "planning stop warns on incomplete plan by default"
+fi
+
+if CODEX_PLANNING_STRICT_STOP=1 python3 "$ROOT/.agents/scripts/planning-hook.py" stop "$planning_tmp" <<'EOF' >/tmp/planning-stop-strict.json
+{}
+EOF
+then
+  if python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); assert data.get("decision") == "block" and "未完成" in data.get("reason", "")' /tmp/planning-stop-strict.json; then
+    pass "planning stop blocks incomplete plan in strict mode"
+  else
+    fail "planning stop blocks incomplete plan in strict mode"
+  fi
+else
+  fail "planning stop blocks incomplete plan in strict mode"
 fi
 
 if "$ROOT/.agents/scripts/planning-status.sh" "$planning_tmp" >/tmp/planning-status.out 2>&1 && grep -q '验证 planning automation smoke' /tmp/planning-status.out; then

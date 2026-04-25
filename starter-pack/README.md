@@ -23,6 +23,7 @@ starter-pack/
 │  ├─ .graphifyignore
 │  └─ .agents/
 │     ├─ references/
+│     │  └─ tooling-map.md
 │     ├─ skills/
 │     ├─ templates/
 │     ├─ tasks/
@@ -84,6 +85,20 @@ starter pack 的 code review 也是分级 gate，不是每次代码改动都默�
 
 如果 `superpowers-review` 需要子代理，必须先得到用户明确同意；未获同意时，先做 `local-checklist`，并在 `progress.md` 记录原因和风险。
 
+## Risk Tier / Verification Matrix / Tooling Map
+
+starter pack 使用风险分级控制流程税：
+- `low`：最小验证，不强制三文件全量填写。
+- `standard`：普通代码改动，focused 验证 + local checklist。
+- `high`：跨模块、高风险或标准化改造，必须填写 `Requirement Contract` 和 `Verification Matrix`。
+- `release`：发布、部署或关键交付收口，必须补发布前置项、回退点、人工 QA 和 release note。
+
+外部工具统一登记在 `.agents/references/tooling-map.md`：
+- 不默认运行所有工具。
+- 未安装或未被项目 owner 标记为 `required` / `block` 的工具不能阻断交付。
+- ast-grep、Gitleaks、Semgrep、CodeQL、OpenRewrite、Repomix、pre-commit、Lefthook、Renovate 等只作为候选工具入口，不进入默认主流程。
+- `ship-check` 和 `code_review.md` 只按当前 `Risk Tier` 和 tooling map 的阻断策略选择必要项。
+
 ## 安全复制
 
 默认推荐先 dry-run，再正式复制：
@@ -106,7 +121,7 @@ full profile 会启用较重的 planning automation，适合长期开发：
 - repo-local hook 命令从 git root 解析，避免从子目录启动 Codex 时失效
 - `UserPromptSubmit` 摘要提醒同步 `progress.md` / `task_plan.md`
 - `PostToolUse Bash` 提醒记录验证命令、结果和结论
-- `Stop` 检查 planning 完成度，并保留 workflow smoke / Graphify stale 自动化
+- `Stop` 检查 planning 完成度，并保留 workflow smoke / Graphify stale 自动化；默认只 warning，不阻断，只有 `.agents/state/planning-strict-stop.enabled` 或 `CODEX_PLANNING_STRICT_STOP=1` 启用后才 block
 - 受限 session-catchup 默认关闭，只能通过 `.agents/state/planning-session-catchup.enabled` 或 `CODEX_PLANNING_CATCHUP=1` 显式启用
 
 默认 `--profile full` 仍会复制 profile 内的 `.codex/hooks.json`，兼容旧接入方式。如果目标项目已有 hooks，推荐改用显式 merge，避免覆盖未知 hooks：
@@ -182,6 +197,7 @@ hook manifest 只覆盖 full profile 的 `SessionStart` / `UserPromptSubmit` / `
 - `project/.agents/references/common-pitfalls.md`
 - `project/.agents/references/requirements-index.md`
 - `project/.agents/references/feature-index.md`
+- `project/.agents/references/tooling-map.md`
 
 至少要补：
 - `Last updated`

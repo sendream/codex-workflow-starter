@@ -15,6 +15,7 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 - 相关 PRD / 需求文档 / 变更说明
 - `.agents/references/project-conventions.md`
 - `.agents/references/architecture-notes.md`
+- `.agents/references/tooling-map.md`，仅当需要验证矩阵、工具辅助 review、安全扫描、语义搜索或发布检查时读取
 - `task_plan.md` 的 `Design Checkpoint`，如果当前任务已经完成 `brainstorming` 分级判断
 - `graphify-out/GRAPH_REPORT.md`，仅当项目 Graphify 状态为 `enabled-fresh` 且当前任务需要结构分析时
 - 当前仓库最小相关目录结构
@@ -30,6 +31,9 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 7. 验收标准
 8. 风险
 9. 未决问题
+10. Risk Tier
+11. Requirement Contract
+12. Verification Matrix
 
 ## Workflow
 1. 读取 `requirements-index.md`，先确认需求入口和文档优先级。
@@ -42,15 +46,21 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 8. 从 `project-conventions.md` 和 `architecture-notes.md` 提取硬约束。
 9. 把当前必须依赖但尚未完全确认的内容写成 `Assumptions`，不要把假设写成事实。
 10. 把冲突、缺失或模糊的需求明确列出来。
-11. 创建或更新 `task_plan.md`。
-12. 如果已有 `Design Checkpoint`，保留其 `Decision`、`Trade-offs` 和 `User approval`；如果需求变化导致设计取舍变化，先更新该区块。
-13. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Assumptions`、`Constraints` 和 `Execution Table`。
-14. `Execution Table` 必须包含 `files | action | verify | done` 四列。
-15. 把关键发现和冲突同步写入 `findings.md`。
-16. 把当前阶段状态同步写入 `progress.md`。
+11. 判断 `Risk Tier`：`low / standard / high / release`，并写明依据。
+12. 创建 `Requirement Contract`：需求来源、目标、非目标、验收标准、变更边界。
+13. 创建 `Verification Matrix`：改动类型、验证命令、人工 QA、工具检查、是否阻断。
+14. 如果需要工具辅助验证或 review，读取 `.agents/references/tooling-map.md`；只选择与当前风险和改动类型匹配的工具，不默认运行所有工具。
+15. 创建或更新 `task_plan.md`。
+16. 如果已有 `Design Checkpoint`，保留其 `Decision`、`Trade-offs` 和 `User approval`；如果需求变化导致设计取舍变化，先更新该区块。
+17. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Assumptions`、`Constraints`、`Risk Tier`、`Requirement Contract`、`Verification Matrix` 和 `Execution Table`。
+18. `Execution Table` 必须包含 `files | action | verify | done` 四列。
+19. 把关键发现和冲突同步写入 `findings.md`。
+20. 把当前阶段状态同步写入 `progress.md`。
 
 ## Guardrails
 - 需求没映射清楚前，不直接开始 coding。
 - 文档冲突时，先写明冲突点和当前采用的优先级。
 - 计划保持最小，但必须覆盖验收和风险。
 - 关键假设如果无法确认，必须显式暴露，不要悄悄吞掉。
+- `Verification Matrix` 不等于全量验证清单；按 `Risk Tier` 选择最小必要验证。
+- tooling map 中未安装、未登记或非 `block` 的工具不能被写成硬阻断。

@@ -19,6 +19,18 @@
 - PR ID：optional / 待填写
 - Release note：optional / 待填写
 
+## Risk Tier
+- Tier：low / standard / high / release
+- 理由：待填写
+- 流程强度：fast path / focused verification / full complex path / release gate
+
+## Requirement Contract
+- 需求来源：待填写
+- 目标：待填写
+- 非目标：待填写
+- 验收标准：待填写
+- 变更边界：待填写
+
 ## Design Checkpoint
 - Brainstorming：not-needed / light / full
 - Options：
@@ -51,6 +63,7 @@
 - planning-with-files mode：hook / manual / unavailable
 - Graphify status：disabled / missing / enabled-fresh / enabled-stale
 - Graphify action：不使用 / 读取现有图谱 / 提出刷新决策 / 已刷新
+- Tooling map：not-needed / read / missing / unavailable
 
 ## Assumptions
 当前计划成立依赖的默认前提：
@@ -66,6 +79,13 @@
 - 生产代码禁止 Mock
 - 保持 UTF-8（无 BOM）
 - 优先最小改动，必要时升级为标准化改造
+
+## Verification Matrix
+| change type | required checks | optional tooling | manual QA | blocking |
+|---|---|---|---|---|
+| 待填写 | 待填写 | none / 待填写 | none / 待填写 | none / warn / block |
+
+> 按 `Risk Tier` 选择最小必要验证；不默认运行 `.agents/references/tooling-map.md` 里的所有工具。
 
 ## Execution Table
 | files | action | verify | done |

@@ -118,6 +118,11 @@ def catchup_enabled(root: Path) -> bool:
     return enabled_file.exists() or os.getenv("CODEX_PLANNING_CATCHUP") == "1"
 
 
+def strict_stop_enabled(root: Path) -> bool:
+    enabled_file = root / ".agents" / "state" / "planning-strict-stop.enabled"
+    return enabled_file.exists() or os.getenv("CODEX_PLANNING_STRICT_STOP") == "1"
+
+
 def run_catchup(root: Path) -> str:
     if not catchup_enabled(root):
         return ""
@@ -210,6 +215,13 @@ def completion_status(root: Path) -> tuple[bool, str]:
     )
 
 
+def soft_stop_message(message: str) -> str:
+    return (
+        f"{message} 默认 Stop hook 仅提醒不阻断；如需强制阻断，请创建 "
+        ".agents/state/planning-strict-stop.enabled 或设置 CODEX_PLANNING_STRICT_STOP=1。"
+    )
+
+
 def plain_status(root: Path) -> int:
     context = active_context(root)
     if not context:
@@ -256,8 +268,10 @@ def main() -> int:
             emit_json({"systemMessage": message})
         elif bool(payload.get("stop_hook_active")):
             emit_json({"systemMessage": message})
-        else:
+        elif strict_stop_enabled(root):
             emit_json({"decision": "block", "reason": message})
+        else:
+            emit_json({"systemMessage": soft_stop_message(message)})
         return 0
 
     message = event_message(event, root)

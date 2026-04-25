@@ -10,10 +10,18 @@
 - `local-checklist`：默认档位。普通 bugfix、小功能、低风险重构、影响范围清晰的代码改动，直接按本文件清单检查。
 - `superpowers-review`：大功能、跨模块、标准化改造、权限 / 认证 / 数据库 / 计费 / 部署高风险改动、合并前关键收口，或用户明确要求更强 review。
 
+## Risk Tier
+开始 review 前先确认 `task_plan.md` 的 `Risk Tier`：
+- `low`：通常 `not-needed` 或最小 local checklist。
+- `standard`：默认 `local-checklist`。
+- `high`：至少 `local-checklist`，并检查是否需要工具辅助 review 或升级 `superpowers-review`。
+- `release`：必须结合 `ship-check`、发布前置项、回退点和未验证风险收口。
+
 ## Escalation rule
 - 只要有代码行为变化，默认至少走 `local-checklist`，不能直接记为 `not-needed`。
 - 需要调用 Superpowers `requesting-code-review` / reviewer 子代理时，必须先得到用户明确同意。
 - 如果当前会话没有子代理权限、用户未授权或运行时不支持，就先完成 `local-checklist`，并明确记录没有执行 `superpowers-review` 的原因和风险。
+- 如果当前 `Risk Tier` 是 `high` 或 `release`，先查看 `.agents/references/tooling-map.md` 是否有相关 `warn` 或 `block` 工具；只运行与本次改动匹配的工具，不默认跑全量工具。
 
 ## Review checklist
 
@@ -40,6 +48,8 @@
 ### 5. Validation
 - 是否跑了最小必要验证？
 - 测试、lint、类型检查或人工验证是否与改动相匹配？
+- `Verification Matrix` 是否覆盖本次改动类型？
+- `.agents/references/tooling-map.md` 中与当前风险匹配的 `block` 工具是否已通过，或已明确说明未运行原因？
 - 未验证部分是否说清楚原因和风险？
 
 ### 6. Handoff quality
@@ -51,6 +61,17 @@
 - 先列问题，再给结论。
 - 问题按严重程度排序，并给出文件或位置。
 - 如果没有发现明确问题，直接写“未发现明确问题”，再补剩余风险或验证空白。
+
+## Tool-assisted review
+工具只辅助确认事实，不替代 reviewer 判断。
+
+- 结构化搜索 / 批量影响面：按 `tooling-map.md` 查看是否启用 ast-grep 或等效工具。
+- 密钥和配置风险：按 `tooling-map.md` 查看是否启用 Gitleaks 或等效工具。
+- 安全敏感代码：按 `tooling-map.md` 查看是否启用 Semgrep、CodeQL 或等效工具。
+- Java / Spring 迁移：按 `tooling-map.md` 查看是否启用 OpenRewrite 或等效工具。
+- 大范围上下文打包：按 `tooling-map.md` 查看是否显式使用 Repomix 或等效工具。
+
+如果工具未登记、未安装或阻断策略不是 `block`，不得把未运行工具写成交付阻断；只能记录为建议或风险。
 
 ## Recording requirement
 - 在 `progress.md` 的 `Workflow Trace` 里记录 `code_review` 实际档位：`not-needed / local-checklist / superpowers-review`。

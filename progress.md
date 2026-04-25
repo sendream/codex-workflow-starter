@@ -2,74 +2,90 @@
 
 ## Current Status
 - 当前阶段：收口中
-- 最后更新时间：2026-04-23
+- 最后更新时间：2026-04-25
 - 当前 owner：Codex
-- 当前负责事项：优化 code review 分级并同步到 starter-pack
+- 当前负责事项：落地 starter-pack Tooling Integration Layer
 - Graphify：skipped
 - 三文件状态：active
+- Next Action：等待用户确认是否提交推送、是否同步 Codex Home / 业务项目
+- Blocked By：none
 
 ## Summary
-已把 code review 分级固化到 starter-pack，普通代码改动走本地 checklist，高风险或合并前改动才升级 Superpowers review。
+已把风险分级、工具登记表、验证矩阵和 Stop hook 降噪落到 starter-pack，并同步方案总文档；未修改 Codex Home 或业务项目。
+
+## Delivery Metadata
+- Requirement ID：workflow-tooling-layer
+- Feature ID：starter-pack-quality-gates
+- Issue ID：optional
+- PR ID：optional
+- Release note：建议：新增低流程税工具接入层和 Stop hook 降噪
 
 ## Workflow Trace
 | step | status | evidence |
 |---|---|---|
-| Superpowers | used | 读取 `using-superpowers`、`test-driven-development`、`verification-before-completion` |
-| brainstorming | light | 用户同意采用 code review 分级方案 |
-| project-context | used | 读取 starter `AGENTS.md`、模板、base/full smoke、eval runner |
-| requirements-to-plan | not-needed | 本轮不是业务 PRD 映射 |
-| planning-with-files | manual | 根目录三文件已同步为当前任务 |
-| Graphify | skipped | 本轮不涉及图谱刷新 |
-| ship-check | not-needed | 本轮不是业务交付 |
-| code_review | local-checklist | 当前 starter 规则已明确：普通代码改动默认本地 checklist，高风险再升级 |
+| Superpowers | used | 读取 plugin 版 `using-superpowers`、`test-driven-development`、`verification-before-completion`；旧缓存路径失效后重新定位 |
+| brainstorming | light | 用户已同意第一阶段优化方案 |
+| risk_tier | high | starter-pack 流程和 hook 行为改造 |
+| project-context | used | 读取 starter 规则、三文件、profile、smoke/eval |
+| requirements-to-plan | not-needed | 本轮不是业务 PRD 映射，但已更新该 skill 的计划字段 |
+| planning-with-files | manual | 已归档旧三文件并重建本轮三文件 |
+| tooling-map | created | 新增 `.agents/references/tooling-map.md` |
+| verification_matrix | checked | `task_plan.md` 已记录验证矩阵和执行表 |
+| Graphify | disabled | 本轮不涉及图谱刷新 |
+| ship-check | not-needed | 本轮不是业务交付，但已更新 ship-check 模板逻辑 |
+| code_review | local-checklist | 已按本地 checklist 做 diff 和验证收口，未升级 Superpowers review |
 
 ## Completed
-- [x] 读取 Superpowers 相关 skill
-- [x] 读取 starter-pack 当前 review 规则、模板、smoke/eval
-- [x] 同步根目录三文件为本轮任务
-- [x] 新增 case-14 并把 base/full smoke 固化到 code review 分级字段
-- [x] 更新 starter `AGENTS.md`、`code_review.md`、README、bootstrap checklist、pitfalls 和 `progress.md` 模板
-- [x] 完成 base/full/eval/负向验证
+- [x] 明确影响范围：base project + full profile + 方案总文档；不改 global
+- [x] 归档旧三文件到 `.agents/tasks/20260425-tooling-layer-design/`
+- [x] 建立本轮三文件
+- [x] 红灯阶段新增 smoke/eval 断言并确认失败
+- [x] 新增 `tooling-map.md`
+- [x] 更新 `AGENTS.md`、`code_review.md`、skills、templates、bootstrap checklist、README
+- [x] 调整 full profile Stop hook：默认 warning，strict 才 block
+- [x] 更新方案总文档 V5 增量
+- [x] 完成 base/full/eval/负向/contract/diff 验证
 
 ## In Progress
-- [ ] 等待用户确认是否需要提交并推送
+- [ ] 等待用户确认下一步
 
 ## Next
-- [ ] 如需发布，执行提交并推送
+- [ ] 如用户要求，提交并推送
+- [ ] 如用户要求，再同步到 Codex Home 和业务项目
 
 ## Validation
 
 ### 已验证
 | command / check | result | conclusion |
 |---|---|---|
-| `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`（红灯阶段） | exit 1，失败 8 项 | 断言能捕获 code review 分级缺口 |
-| `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh`（红灯阶段） | exit 1，缺少 case-14 | eval runner 会阻断缺失 case |
-| `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | exit 0 | base starter smoke 通过 |
-| `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | exit 0 | eval 结构通过且 case-14 被要求存在 |
-| `sh -n ... && bash -n ...` | exit 0 | 修改过的 shell 脚本语法通过 |
-| `apply-starter-pack.sh --profile full --merge-hooks` 临时目录后运行 smoke | exit 0 | full profile 叠加后通过 |
-| 删除临时目录中的 `case-14-code-review-gate.md` 后运行 eval | exit 1 | 负向验证通过，缺失 case-14 会失败 |
+| `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`（红灯阶段） | exit 1，失败 27 项 | 新断言能捕获缺失 tooling-map / Risk Tier / Verification Matrix / eval cases |
+| `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh`（红灯阶段） | exit 1，缺少 3 个新 case | eval runner 能捕获缺失的新治理 case |
+| `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | exit 0 | base smoke 和 eval 通过 |
+| `git init` 临时目录后 `apply-starter-pack.sh --profile full --merge-hooks` 并运行 full smoke | exit 0 | full profile 叠加后通过，Stop 默认 warning / strict block 被覆盖 |
+| 删除临时项目 `case-16-tooling-map.md` 后运行 eval | exit 1，缺失 case-16 | 负向 eval 有效 |
+| `bash starter-pack/scripts/verify-starter-pack-contract.sh` | exit 0 | hook render/merge 合同通过 |
+| `python3 -m py_compile ... && sh -n ... && bash -n ...` | exit 0 | 修改过的脚本语法通过 |
 | `git diff --check` | exit 0 | diff 无空白错误 |
 
 ### 未验证
-- 内容：未在业务项目重新应用本轮 starter-pack 变更
-- 原因：用户本轮只要求同步方案仓库 starter-pack
-- 风险：真实项目再次同步时仍需按项目状态 merge，避免覆盖项目事实
+- 内容：未同步到 Codex Home 或业务项目，未在真实业务项目运行新流程
+- 原因：本轮用户要求先优化方案仓库；同步需要用户明确目标
+- 风险：真实项目使用前仍需 dry-run、merge hooks，并补项目实际 tooling map 命令
 
 ## Reboot Check
 | question | answer |
 |---|---|
 | 当前在哪个阶段？ | 收口中 |
-| 当前目标是什么？ | 同步 code review 分级到 starter-pack |
-| 已经学到什么？ | base/full smoke 和 eval 已能稳定防止 code review 分级被误删 |
-| 已经完成什么？ | starter-pack 同步、验证和三文件更新 |
-| 下一步是什么？ | 用户确认后提交并推送 |
+| 当前目标是什么？ | 新增低流程税工具接入层和风险驱动验证机制 |
+| 已经学到什么？ | 当前主流程无需推翻，关键是抽出 tooling-map 并把 Stop hook 从默认 block 降为 soft gate |
+| 已经完成什么？ | starter-pack、full profile、方案总文档和三文件已同步；验证通过 |
+| 下一步是什么？ | 用户确认后提交推送，或同步到 Codex Home / 业务项目 |
 
 ## Handoff
 - 当前阶段：收口中
-- 已完成：code review 分级同步、base/full/eval/负向验证
-- 正在做：等待是否提交推送
-- 下一步：如用户要求，提交并推送
-- 必须先读的文件：`task_plan.md`、`progress.md`、本轮 git diff
-- 归档建议：完成后可归档到 `.agents/tasks/20260423-brainstorming-design-gate-starter/`
-- 当前最大风险：后续把 starter-pack 再同步到真实项目时覆盖项目内已填写事实
+- 已完成：Tooling Integration Layer、Risk Tier、Requirement Contract、Verification Matrix、Stop soft gate、smoke/eval/负向验证
+- 正在做：等待用户确认下一步
+- 下一步：提交推送或同步到目标环境
+- 必须先读的文件：`task_plan.md`、`progress.md`、`starter-pack/project/AGENTS.md`、`starter-pack/project/.agents/references/tooling-map.md`、`starter-pack/profiles/full/project/.agents/scripts/planning-hook.py`
+- 归档建议：完成后复制三文件到 `.agents/tasks/20260425-tooling-layer/`
+- 当前最大风险：真实项目接入时把 `tooling-map.md` 候选工具误写成全部 required，导致流程税升高

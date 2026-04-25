@@ -1,110 +1,154 @@
 # Task Plan
 
 ## Task
-把 code review 分级固化进 starter-pack，让普通改动走本地 checklist，高风险改动才升级 Superpowers review。
+把 Tooling Integration Layer 落到 starter-pack：风险分级、工具登记表、验证矩阵、Stop hook 降噪和对应 smoke/eval。
 
 ## Current phase
 - 阶段：收口中
-- 最近计划同步时间：2026-04-23
+- 最近计划同步时间：2026-04-25
 
 ## Goal
-- [x] `AGENTS.md` 增加 `not-needed / local-checklist / superpowers-review` 分级规则
-- [x] `code_review.md` 明确三档使用边界和输出要求
-- [x] `progress.md` 模板能记录 code review 档位
-- [x] 新增 code review 分级 eval case
-- [x] base/full smoke 覆盖 code review 分级
-- [x] 不把每次代码改动都强制升级为 Superpowers 子代理 review
+- [x] 新增 `tooling-map.md`，作为外部工具登记唯一入口
+- [x] 在项目 `AGENTS.md` 固化 `Risk Tier` 和工具接入边界
+- [x] 在 `task_plan.md` 模板加入 `Requirement Contract`、`Risk Tier`、`Verification Matrix`
+- [x] 让 `ship-check`、`code_review.md`、`project-context` 引用 tooling map，而不是各自散列工具规则
+- [x] 调整 full profile Stop hook：默认 warning，strict mode 才 block
+- [x] 新增 smoke/eval 覆盖，防止后续退化
+- [x] 同步方案总文档 `codex_multi_project_final_total_v5.md`
 
-## Scope
-本次会改：
-- `starter-pack/project/AGENTS.md`
-- `starter-pack/project/.agents/templates/task_plan.md`
-- `starter-pack/project/.agents/templates/progress.md`
-- `starter-pack/project/.agents/evals/`
-- `starter-pack/project/.agents/scripts/run-workflow-evals.sh`
-- `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
-- `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
-- `starter-pack/project/.agents/references/common-pitfalls.md`
-- `starter-pack/README.md`
-- `starter-pack/project/code_review.md`
-- 根目录三文件
+## Traceability
+- Requirement ID：workflow-tooling-layer
+- Feature ID：starter-pack-quality-gates
+- Issue ID：optional
+- PR ID：optional
+- Release note：建议：新增低流程税工具接入层和 Stop hook 降噪
 
-本次不改：
-- 不修改业务项目
-- 不修改 Codex Home
-- 不改 hooks 行为
-- 不自动派发 Superpowers code-reviewer 子代理
-- 不把所有代码改动都升级成重 review
+## Risk Tier
+- Tier：high
+- 理由：starter-pack 流程规则和 hook 行为改造，会影响后续项目初始化与长期开发体验。
+- 流程强度：full complex path
 
-## Minimal file set
-- `starter-pack/project/AGENTS.md`
-- `starter-pack/project/code_review.md`
-- `starter-pack/project/.agents/templates/task_plan.md`
-- `starter-pack/project/.agents/templates/progress.md`
-- `starter-pack/project/.agents/scripts/run-workflow-evals.sh`
-- `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
-- `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
-
-## Workflow routing
-- Task type：complex-task path
-- Required skills：using-superpowers、test-driven-development、verification-before-completion
-- brainstorming：light
-- planning-with-files mode：manual
-- Graphify status：skipped
-- Graphify action：不使用
+## Requirement Contract
+- 需求来源：用户同意“tooling-map + Risk Tier + Verification Matrix + Stop hook 降噪 + smoke/eval”优化方案。
+- 目标：长期项目保持低流程税，同时具备可验证的质量推进机制。
+- 非目标：不默认安装或运行 ast-grep、Semgrep、Gitleaks、OpenRewrite、Repomix；不引入第二套 agent 主流程；不修改 Codex Home 或业务项目。
+- 验收标准：base/full smoke、eval、负向 eval、starter contract、diff check 通过。
+- 变更边界：base starter-pack + full profile + 方案总文档；global 不改。
 
 ## Design Checkpoint
 - Brainstorming：light
 - Options：
-  1. 每次代码改动都强制 Superpowers review：质量高但流程税和子代理消耗高
-  2. 只保留 `code_review.md`：轻量但关键改动可能缺少独立视角
-  3. 分级 review：普通改动本地 checklist，高风险或合并前升级 Superpowers review
-- Decision：采用 code review 分级
-- Trade-offs：默认降低流程税，但对跨模块、高风险、合并前场景保留强 review 门槛
+  1. 把所有工具直接写进 `AGENTS.md`：短期快，但主流程会膨胀
+  2. 每个工具做独立 skill：扩展强，但会产生多权威和触发冲突
+  3. 新增 `tooling-map.md` 中间层，主流程只按风险引用工具类别
+- Decision：采用 `tooling-map.md + Risk Tier + Verification Matrix`
+- Trade-offs：多一个登记表，但避免主流程和模板被工具细节污染
 - User approval：explicit
 
+## Scope
+本次已改：
+- `codex_multi_project_final_total_v5.md`
+- `starter-pack/project/AGENTS.md`
+- `starter-pack/project/code_review.md`
+- `starter-pack/project/.agents/references/tooling-map.md`
+- `starter-pack/project/.agents/references/project-conventions.md`
+- `starter-pack/project/.agents/skills/project-context/SKILL.md`
+- `starter-pack/project/.agents/skills/requirements-to-plan/SKILL.md`
+- `starter-pack/project/.agents/skills/ship-check/SKILL.md`
+- `starter-pack/project/.agents/templates/task_plan.md`
+- `starter-pack/project/.agents/templates/progress.md`
+- `starter-pack/project/.agents/templates/project-bootstrap-checklist.md`
+- `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
+- `starter-pack/project/.agents/scripts/run-workflow-evals.sh`
+- `starter-pack/project/.agents/scripts/validate-bootstrap.sh`
+- `starter-pack/project/.agents/evals/case-15-risk-tier-and-verification-matrix.md`
+- `starter-pack/project/.agents/evals/case-16-tooling-map.md`
+- `starter-pack/project/.agents/evals/case-17-stop-hook-soft-gate.md`
+- `starter-pack/profiles/full/project/.agents/scripts/planning-hook.py`
+- `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
+- `starter-pack/profiles/full/project/.agents/state/README.md`
+- `starter-pack/profiles/full/README.md`
+- `starter-pack/README.md`
+- 根目录三文件
+
+本次未改：
+- 未修改全局 Codex Home
+- 未修改业务项目
+- 未默认安装或启用任何外部工具
+- 未新增 Graphify 自动生成逻辑
+- 未新增工具自动 hooks
+
+## Minimal file set
+当前阶段最小相关文件集合：
+- starter-pack project 规则、skills、templates、smoke/eval
+- full profile `planning-hook.py` 和 smoke
+- README / bootstrap checklist / 方案总文档
+
+## Workflow routing
+- Task type：complex-task path
+- Required skills：using-superpowers、test-driven-development、verification-before-completion
+- planning-with-files mode：manual
+- Graphify status：disabled
+- Graphify action：不使用
+- Tooling map：created
+
 ## Assumptions
-- starter-pack 需要定义 review 分级，而不是依赖每次会话临场判断。
-- Superpowers `requesting-code-review` 有价值，但在当前 Codex 规则下 dispatch 子代理需要用户明确授权。
-- 普通代码改动至少应有本地 checklist；文档/typo 等无行为改动可以 not-needed。
+- 外部工具应作为确定性辅助检查，不成为新的流程权威。
+- 中大型项目需要风险分级决定流程强度，而不是所有任务一刀切。
+- Stop hook 默认阻断会在长期开发中形成流程税，应改为 strict 才阻断。
 
 ## Constraints
-- 不破坏 `requirements-to-plan` 与 `ship-check` 的显式触发风格。
-- 不加入 hooks 自动触发 code review。
-- 不默认创建 subagent 或 worktree。
-- 不引入新依赖。
+- 未引入新依赖。
+- 未破坏 `requirements-to-plan` 与 `ship-check` 的显式触发风格。
+- 未把工具细节写进全局 `AGENTS.md`。
+- 未改变 Graphify 显式刷新原则。
+
+## Verification Matrix
+| change type | required checks | optional tooling | manual QA | blocking |
+|---|---|---|---|---|
+| starter-pack 规则/模板 | base smoke、eval | 无 | diff review | block |
+| full profile hook | full 临时应用 smoke、strict/warning 行为验证 | 无 | diff review | block |
+| eval case | 正向 eval、删除 case 的负向 eval | 无 | diff review | block |
+| shell/python 脚本 | syntax / py_compile / smoke 覆盖 | 无 | diff review | block |
+| 方案文档 | diff review、diff check | 无 | 内容一致性复核 | warn |
 
 ## Execution Table
 | files | action | verify | done |
 |---|---|---|---|
-| smoke/eval | 先加入 code review 分级断言和 case，制造红灯 | base smoke 失败 8 项，eval 缺 case-14 失败 | done |
-| `AGENTS.md` / `code_review.md` | 增加 review 三档和升级条件 | base/full smoke 通过 | done |
-| 模板 | `progress.md` 记录 review 档位 | base/full smoke 通过 | done |
-| common pitfalls / README / bootstrap | 记录避免过重或漏审 | diff 复核通过 | done |
-| final verification | base/full smoke、eval、full apply、diff check、负向 case | 全部通过，缺失 case-14 会失败 | done |
+| smoke/eval | 先增加新断言和 required cases | 红灯：base smoke 失败 27 项，eval 缺 3 个 case | done |
+| templates/references/skills | 增加 tooling-map、Risk Tier、Verification Matrix | base smoke + eval 通过 | done |
+| full profile hook | Stop 默认 warning，strict 才 block | full 临时 git 仓库应用后 smoke 通过 | done |
+| docs | 更新 README、bootstrap checklist、方案总文档 | diff review + smoke 覆盖 | done |
+| final verification | base/full/eval/负向验证/contract/diff check | 全部通过，未同步真实项目 | done |
 
 ## Acceptance criteria
-- [x] base smoke 能检查 code review 三档规则
-- [x] full smoke 能检查 code review 三档规则
-- [x] eval runner 要求 code review 分级 case 存在
-- [x] `progress.md` 模板能记录 review 档位
-- [x] README 说明不是每次代码改动都强制 Superpowers review
-- [x] fresh base/full/eval 验证通过
+- [x] base smoke 检查 `tooling-map.md`、Risk Tier、Verification Matrix
+- [x] eval runner 强制要求新 case 存在
+- [x] full smoke 检查 Stop hook strict/warning 语义
+- [x] `ship-check` 能按 tooling map 判断需要的工具检查
+- [x] `code_review.md` 能按风险推荐工具辅助 review
+- [x] Stop hook 默认不因未完成 checklist 阻断普通结束
 
 ## Evidence required before done
-- [x] 红灯结果已确认
-- [x] 每个 `Execution Table` 行都有验证结果
-- [x] 未验证内容已写入 `progress.md`
+- [x] 已记录红灯验证
+- [x] 已记录 base smoke
+- [x] 已记录 eval
+- [x] 已记录 full profile smoke
+- [x] 已记录 Stop hook warning/block 验证
+- [x] 已记录负向 eval
+- [x] 已记录 `git diff --check`
 
 ## Risks
-- 风险 1：规则过重会让小改动流程税过高。
-- 风险 2：规则过松会让高风险改动缺少独立审查。
-- 风险 3：Superpowers review 涉及子代理，不能在未授权情况下自动触发。
+- 风险 1：模板字段增加，真实项目使用时仍需坚持按 `Risk Tier` 最小填写，避免人为把流程变重。
+- 风险 2：`tooling-map.md` 只是登记入口，真实项目需要 owner 补实际命令和阻断策略。
+- 风险 3：本轮未同步 Codex Home 和业务项目，后续同步需要 dry-run / merge，避免覆盖项目事实。
 
 ## Open questions
-- 是否需要后续提交并推送本次 starter-pack 同步。
+- 是否需要提交并推送：待用户确认。
+- 是否需要同步到 Codex Home 和业务项目：待用户确认。
 
 ## Failed attempts
 | time | action | result | next different attempt |
 |---|---|---|---|
-| 2026-04-23 | 先加入 smoke/eval 断言后运行 base smoke | 预期失败 8 项，并缺少 case-14 | 补 starter-pack 规则、模板和 eval 后重跑 |
+| 2026-04-25 | 从 `starter-pack/project` 工作目录运行带 `starter-pack/project/...` 前缀的命令 | 路径错误，不作为红灯证据 | 从仓库根重新运行 smoke/eval |
+| 2026-04-25 | 在非 git 临时目录验证 full profile 默认 `git-root` hooks | full smoke 失败 2 项：不是 git repo，hook 无法从子目录解析 git root | 临时目录先 `git init` 再应用 full profile |
