@@ -64,6 +64,7 @@
 - Graphify status：disabled / missing / enabled-fresh / enabled-stale
 - Graphify action：不使用 / 读取现有图谱 / 提出刷新决策 / 已刷新
 - Tooling map：not-needed / read / missing / unavailable
+- Tooling router：not-needed / planned / run / validate-only
 
 ## Assumptions
 当前计划成立依赖的默认前提：
@@ -86,6 +87,7 @@
 | 待填写 | 待填写 | none / 待填写 | none / 待填写 | none / warn / block |
 
 > 按 `Risk Tier` 选择最小必要验证；不默认运行 `.agents/references/tooling-map.md` 里的所有工具。
+> `optional tooling` 优先写工具类：`secret-scan`、`sast`、`semantic-search`、`dependency-scan`、`modernization`、`context-pack`。
 
 ## Execution Table
 | files | action | verify | done |

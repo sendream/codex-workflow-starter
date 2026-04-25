@@ -82,7 +82,10 @@
 
 - `AGENTS.md` 只定义何时查工具，不登记具体项目工具命令。
 - `tooling-map.md` 只登记工具状态、触发条件、命令和阻断策略，不重新定义复杂任务流程。
+- `.agents/scripts/tooling-router.py` 是按需自动选择和运行工具的唯一入口；不要在 `ship-check`、`code_review.md` 或 hooks 里重复实现工具选择逻辑。
 - 不默认运行所有工具；只按当前 `Risk Tier`、改动类型和项目 owner 标记选择必要工具。
+- 自动按需启用的边界是：读取 `Verification Matrix` 和 `tooling-map.md`，运行已配置且状态为 `available` / `required` 的匹配工具。
+- router 不自动安装工具，不运行未配置命令的候选工具，不把 `trial` 工具纳入默认执行。
 - 新工具优先通过可选 profile、项目 CI 或手工命令接入，不自动扩张 `.codex/hooks.json`。
 - Graphify 和 Repomix 这类重上下文工具保持显式触发，不自动生成。
 
@@ -169,6 +172,7 @@
 - 项目级 review 按 `Code Review Gate` 分级执行，默认先参考根目录 `code_review.md`。
 - 行为变化、缺陷修复、关键实现替换后，优先补齐或更新最小必要测试。
 - 复杂任务按 `Verification Matrix` 验证；如需外部工具，按 `.agents/references/tooling-map.md` 的状态和阻断策略执行。
+- 工具执行优先通过 `.agents/scripts/tooling-router.py --mode plan` 预览，再在验证或收口阶段使用 `--mode run` 执行匹配工具。
 
 ## Graphify governance
 - Graphify 只在项目按需启用，不全局默认开启。

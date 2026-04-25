@@ -38,13 +38,14 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 2. 对照本次改动，列出已覆盖的功能点。
 3. 明确列出未覆盖、部分覆盖或条件覆盖的功能点。
 4. 对照 `Verification Matrix` 汇总自动化验证结果，并标出缺失验证。
-5. 如果当前 `Risk Tier` 是 `high` 或 `release`，检查 `.agents/references/tooling-map.md` 中与本次改动匹配的 `warn` / `block` 工具。
-6. 如果 tooling map 中存在 `block` 工具，必须有通过记录或明确标记为不可交付。
-7. 如果需要手工验证，整理成可执行 checklist。
-8. 检查 `Issue ID`、`PR ID`、`Release note` 是否需要同步；没有 tracker 时标记为 optional，不强制阻塞。
-9. 检查是否有遗漏的文档更新、配置更新、迁移步骤或发布前置动作。
-10. 给出明确交付建议，并写清条件和风险。
-11. 把结论同步到 `progress.md` 的 `Validation`、`Delivery Metadata`、`Next Action`、`Blocked By` 和 `Handoff`。
+5. 如果当前 `Risk Tier` 是 `high` 或 `release`，先运行 `.agents/scripts/tooling-router.py --mode plan` 查看本次匹配工具。
+6. 如果 router 选择了状态为 `available` / `required` 的工具，运行 `.agents/scripts/tooling-router.py --mode run`，并把结果写入 `progress.md`。
+7. 如果 tooling map 中存在 `block` 工具，必须有通过记录或明确标记为不可交付。
+8. 如果需要手工验证，整理成可执行 checklist。
+9. 检查 `Issue ID`、`PR ID`、`Release note` 是否需要同步；没有 tracker 时标记为 optional，不强制阻塞。
+10. 检查是否有遗漏的文档更新、配置更新、迁移步骤或发布前置动作。
+11. 给出明确交付建议，并写清条件和风险。
+12. 把结论同步到 `progress.md` 的 `Validation`、`Delivery Metadata`、`Next Action`、`Blocked By` 和 `Handoff`。
 
 ## Guardrails
 - 不把“代码已经写完”当成可交付。
@@ -53,3 +54,4 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 - 代码质量问题仍然要回到 `code_review.md` 收口，不在这里替代评审。
 - 不默认运行 tooling map 里的所有工具；只检查当前风险和改动类型需要的项。
 - 未登记或非 `block` 工具缺失时，只记录风险，不自动判定不可交付。
+- 不手工实现工具选择逻辑；统一通过 `tooling-router.py` 读取 `Verification Matrix` 和 `tooling-map.md`。

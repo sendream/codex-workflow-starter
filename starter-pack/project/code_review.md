@@ -22,6 +22,7 @@
 - 需要调用 Superpowers `requesting-code-review` / reviewer 子代理时，必须先得到用户明确同意。
 - 如果当前会话没有子代理权限、用户未授权或运行时不支持，就先完成 `local-checklist`，并明确记录没有执行 `superpowers-review` 的原因和风险。
 - 如果当前 `Risk Tier` 是 `high` 或 `release`，先查看 `.agents/references/tooling-map.md` 是否有相关 `warn` 或 `block` 工具；只运行与本次改动匹配的工具，不默认跑全量工具。
+- 工具选择必须优先使用 `.agents/scripts/tooling-router.py --mode plan`；需要执行时使用 `.agents/scripts/tooling-router.py --mode run`，不要在 review 中手工复制一套工具路由逻辑。
 
 ## Review checklist
 
@@ -65,6 +66,8 @@
 ## Tool-assisted review
 工具只辅助确认事实，不替代 reviewer 判断。
 
+- 先运行 `.agents/scripts/tooling-router.py --mode plan` 查看当前 `Risk Tier` 和 `Verification Matrix` 会选择哪些工具。
+- 如果进入高风险或发布级收口，并且 tooling map 中存在 `available` / `required` 的匹配工具，运行 `.agents/scripts/tooling-router.py --mode run`。
 - 结构化搜索 / 批量影响面：按 `tooling-map.md` 查看是否启用 ast-grep 或等效工具。
 - 密钥和配置风险：按 `tooling-map.md` 查看是否启用 Gitleaks 或等效工具。
 - 安全敏感代码：按 `tooling-map.md` 查看是否启用 Semgrep、CodeQL 或等效工具。

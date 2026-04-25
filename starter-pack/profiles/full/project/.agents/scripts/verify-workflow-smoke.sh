@@ -54,6 +54,7 @@ require_file ".agents/scripts/graphify-refresh.sh"
 require_file ".agents/scripts/graphify-stale-check.sh"
 require_file ".agents/scripts/run-workflow-evals.sh"
 require_file ".agents/scripts/validate-bootstrap.sh"
+require_file ".agents/scripts/tooling-router.py"
 require_file ".agents/scripts/check-workflow-dirty.sh"
 require_file ".agents/scripts/hook-dispatch.sh"
 require_file ".agents/state/README.md"
@@ -67,6 +68,7 @@ require_file ".agents/evals/case-14-code-review-gate.md"
 require_file ".agents/evals/case-15-risk-tier-and-verification-matrix.md"
 require_file ".agents/evals/case-16-tooling-map.md"
 require_file ".agents/evals/case-17-stop-hook-soft-gate.md"
+require_file ".agents/evals/case-18-tooling-router.md"
 require_file ".agents/references/tooling-map.md"
 require_file ".agents/scripts/planning-hook.py"
 require_file ".agents/scripts/planning-status.sh"
@@ -108,6 +110,12 @@ if sh -n "$ROOT/.agents/scripts/validate-bootstrap.sh"; then
   pass "validate-bootstrap.sh syntax"
 else
   fail "validate-bootstrap.sh syntax"
+fi
+
+if python3 -m py_compile "$ROOT/.agents/scripts/tooling-router.py"; then
+  pass "tooling-router.py syntax"
+else
+  fail "tooling-router.py syntax"
 fi
 
 if sh -n "$ROOT/.agents/scripts/check-workflow-dirty.sh"; then
@@ -152,11 +160,13 @@ require_contains "AGENTS.md" 'local-checklist' "project AGENTS defines local cod
 require_contains "AGENTS.md" 'superpowers-review' "project AGENTS defines Superpowers review tier"
 require_contains "AGENTS.md" 'Risk Tier' "project AGENTS defines risk tier routing"
 require_contains "AGENTS.md" 'tooling-map\.md' "project AGENTS routes external tooling through tooling map"
+require_contains "AGENTS.md" 'tooling-router\.py' "project AGENTS routes tooling through tooling router"
 require_contains "AGENTS.md" 'Verification Matrix' "project AGENTS defines verification matrix"
 require_contains "AGENTS.md" 'browser-regression\.md' "project AGENTS exposes optional browser regression reference"
 require_contains "AGENTS.md" '不先加入 Graphify 的自动 hooks 启用逻辑' "Graphify auto hooks remain disabled"
 require_contains "code_review.md" 'not-needed / local-checklist / superpowers-review' "code review guide defines review tiers"
 require_contains "code_review.md" 'tooling-map\.md' "code review guide references tooling map"
+require_contains "code_review.md" 'tooling-router\.py' "code review guide references tooling router"
 require_contains "code_review.md" 'Risk Tier' "code review guide uses risk tier"
 require_contains "code_review.md" '用户明确同意' "code review guide requires explicit approval for subagent review"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'manual' "planning-with-files manual mode is documented"
@@ -181,6 +191,7 @@ require_contains ".agents/templates/progress.md" 'brainstorming' "progress templ
 require_contains ".agents/templates/findings.md" 'External / Visual Findings' "findings template captures external findings"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Release note' "ship-check handles release metadata"
 require_contains ".agents/skills/ship-check/SKILL.md" 'tooling-map\.md' "ship-check uses tooling map"
+require_contains ".agents/skills/ship-check/SKILL.md" 'tooling-router\.py' "ship-check uses tooling router"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Verification Matrix' "ship-check checks verification matrix"
 require_contains ".agents/evals/case-11-planning-file-hygiene.md" 'Planning File Hygiene' "planning file hygiene eval exists"
 require_contains ".agents/evals/case-13-brainstorming-design-gate.md" 'Brainstorming Design Gate' "brainstorming design gate eval exists"
@@ -188,6 +199,7 @@ require_contains ".agents/evals/case-14-code-review-gate.md" 'Code Review Gate' 
 require_contains ".agents/evals/case-15-risk-tier-and-verification-matrix.md" 'Risk Tier And Verification Matrix' "risk tier eval exists"
 require_contains ".agents/evals/case-16-tooling-map.md" 'Tooling Map' "tooling map eval exists"
 require_contains ".agents/evals/case-17-stop-hook-soft-gate.md" 'Stop Hook Soft Gate' "stop hook soft gate eval exists"
+require_contains ".agents/evals/case-18-tooling-router.md" 'Tooling Router' "tooling router eval exists"
 require_contains ".agents/skills/project-context/SKILL.md" 'workflow-dirty.flag' "project-context exposes workflow dirty flag"
 require_contains ".agents/skills/project-context/SKILL.md" 'tooling-map\.md' "project-context can read tooling map"
 require_contains ".agents/skills/project-context/SKILL.md" 'latest-smoke.log' "project-context exposes latest smoke log when dirty"
@@ -199,6 +211,7 @@ require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'Verification Ma
 require_contains ".agents/skills/ship-check/SKILL.md" '仅在显式' "ship-check remains explicit"
 require_contains ".agents/references/tooling-map.md" '阻断策略' "tooling map records blocking policy"
 require_contains ".agents/references/tooling-map.md" '不默认运行所有工具' "tooling map prevents all-tool default"
+require_contains ".agents/references/tooling-map.md" 'tooling-router\.py' "tooling map documents tooling router"
 require_contains ".agents/references/tooling-map.md" 'ast-grep' "tooling map includes semantic analysis example"
 require_contains ".agents/references/tooling-map.md" 'Gitleaks' "tooling map includes secret scanning example"
 

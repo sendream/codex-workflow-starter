@@ -152,6 +152,7 @@
 只负责把确定性工具纳入项目质量体系，不接管 Codex 主流程：
 
 - `.agents/references/tooling-map.md`
+- `.agents/scripts/tooling-router.py`
 - `Risk Tier`
 - `Requirement Contract`
 - `Verification Matrix`
@@ -160,6 +161,7 @@
 - 不默认运行所有工具
 - 不把工具命令写进全局规则
 - 不把工具自动运行写入 hooks
+- 自动按需启用统一通过 `tooling-router.py --mode plan/run/validate`
 - 只有项目 owner 标记为 `block` 的工具失败才阻断交付
 - 工具输出只作为事实证据，不替代 planning、review、ship-check
 
@@ -347,6 +349,7 @@ project-x/
 
 ## Tooling Integration Layer
 - `.agents/references/tooling-map.md` 是外部工具唯一登记入口。
+- `.agents/scripts/tooling-router.py` 是自动按需选择和运行工具的唯一入口。
 - 不默认运行所有工具。
 - 未安装、未登记或非 `block` 的工具不能阻断交付。
 - Graphify 和 Repomix 这类重上下文工具保持显式触发。

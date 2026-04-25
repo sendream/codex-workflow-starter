@@ -30,6 +30,7 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - Typecheck: 待填写
 - Format: 待填写
 - Tooling map: `.agents/references/tooling-map.md`
+- Tooling router: `.agents/scripts/tooling-router.py`
 - Verification Matrix: 复杂任务在 `task_plan.md` 按 `Risk Tier` 填写，不默认运行所有工具
 
 ## Architecture conventions

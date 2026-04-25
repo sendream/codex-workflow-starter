@@ -95,9 +95,19 @@ starter pack 使用风险分级控制流程税：
 
 外部工具统一登记在 `.agents/references/tooling-map.md`：
 - 不默认运行所有工具。
-- 未安装或未被项目 owner 标记为 `required` / `block` 的工具不能阻断交付。
+- 未安装或未被项目 owner 标记为 `block` 的工具不能阻断交付。
 - ast-grep、Gitleaks、Semgrep、CodeQL、OpenRewrite、Repomix、pre-commit、Lefthook、Renovate 等只作为候选工具入口，不进入默认主流程。
 - `ship-check` 和 `code_review.md` 只按当前 `Risk Tier` 和 tooling map 的阻断策略选择必要项。
+
+自动按需启用工具统一走：
+
+```bash
+.agents/scripts/tooling-router.py --mode plan
+.agents/scripts/tooling-router.py --mode run
+.agents/scripts/tooling-router.py --mode validate
+```
+
+router 只运行已登记、已配置、状态为 `available` / `required` 且匹配当前 `Verification Matrix` 的工具；不自动安装工具，不默认运行所有工具，不写入 hooks。
 
 ## 安全复制
 

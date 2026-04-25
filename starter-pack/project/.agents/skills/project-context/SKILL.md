@@ -40,6 +40,7 @@ description: "将当前仓库特有的约定、架构、坑点、验证入口和
 - `.agents/references/tooling-map.md` 是外部工具登记入口，不是执行清单。
 - 只在当前任务需要工具辅助验证、review、语义搜索、安全扫描、上下文打包或发布检查时读取。
 - 不默认运行所有工具；只按 `Risk Tier`、改动类型和 tooling map 的阻断策略选择必要项。
+- 需要自动选择或执行工具时，统一使用 `.agents/scripts/tooling-router.py --mode plan/run/validate`。
 - 未登记或未标记为 `block` 的工具不能阻断交付，只能记录为建议或风险。
 
 ## Workflow state

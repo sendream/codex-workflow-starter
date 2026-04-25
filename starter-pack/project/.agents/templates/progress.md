@@ -30,6 +30,7 @@
 | requirements-to-plan | not-needed / used | 待填写 |
 | planning-with-files | hook / manual / unavailable | 待填写 |
 | tooling-map | not-needed / read / missing / unavailable | 待填写 |
+| tooling-router | not-needed / planned / run / validate-only | 待填写 |
 | verification_matrix | not-needed / drafted / checked | 待填写 |
 | Graphify | disabled / missing / fresh / stale / refreshed | 待填写 |
 | ship-check | not-needed / used | 待填写 |

@@ -12,10 +12,29 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 
 ## Defaults
 - 不默认运行所有工具。
-- 未标记为 `required` 的工具不能阻断交付。
+- 未标记为 `block` 的工具不能阻断交付。
 - 未安装、未配置或未被项目 owner 确认的工具只能作为建议，不写成必须通过。
 - 新增工具先登记触发条件和阻断策略，再考虑接入 CI、profile 或 hooks。
 - 不把工具自动运行写进 `.codex/hooks.json`，除非项目 owner 明确批准且已通过 merge 方式接入。
+
+## Automation Router
+`.agents/scripts/tooling-router.py` 是自动按需启用工具的唯一入口。
+
+常用命令：
+
+```bash
+.agents/scripts/tooling-router.py --mode plan
+.agents/scripts/tooling-router.py --mode run
+.agents/scripts/tooling-router.py --mode validate
+```
+
+执行边界：
+- router 读取 `task_plan.md` 的 `Risk Tier` 和 `Verification Matrix`。
+- router 读取本文件的 `Tool Registry`。
+- router 只运行状态为 `available` / `required`、命令已配置、且匹配当前任务的工具。
+- `trial` 工具默认不运行；需要试点时显式传 `--include-trial`。
+- `block` 工具失败时 router 返回非零退出码；`warn` 工具失败只记录风险。
+- router 不自动安装工具，不自动生成 Graphify / Repomix 产物，不修改 `.codex/hooks.json`。
 
 ## Risk Tier Usage
 | Risk Tier | Tooling expectation |

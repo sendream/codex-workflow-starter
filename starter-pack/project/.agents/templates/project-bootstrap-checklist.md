@@ -16,6 +16,7 @@
 - [ ] `.agents/skills/` 已复制
 - [ ] `.agents/templates/` 已复制
 - [ ] `.agents/scripts/` 已复制
+- [ ] `.agents/scripts/tooling-router.py` 已复制
 - [ ] `.agents/tasks/README.md` 已复制
 - [ ] `.agents/evals/` 已复制
 - [ ] `.codex/hooks.json` 已复制
@@ -63,6 +64,8 @@
 - [ ] 补 `Source of truth`
 - [ ] 补 `Refresh when`
 - [ ] 确认“不默认运行所有工具”仍然成立
+- [ ] 运行 `.agents/scripts/tooling-router.py --mode plan`，确认未配置工具不会被误运行
+- [ ] 运行 `.agents/scripts/tooling-router.py --mode validate`，确认 `block` 工具有真实 owner 和命令
 - [ ] 为项目实际启用工具补真实命令、触发条件和阻断策略
 - [ ] 未安装或未确认的工具保持 `disabled` / `trial`，不要写成 `required`
 - [ ] 只有稳定、低噪声、团队认可的工具才能设为 `block`

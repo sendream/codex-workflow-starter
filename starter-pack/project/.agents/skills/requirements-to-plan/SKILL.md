@@ -48,8 +48,8 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 10. 把冲突、缺失或模糊的需求明确列出来。
 11. 判断 `Risk Tier`：`low / standard / high / release`，并写明依据。
 12. 创建 `Requirement Contract`：需求来源、目标、非目标、验收标准、变更边界。
-13. 创建 `Verification Matrix`：改动类型、验证命令、人工 QA、工具检查、是否阻断。
-14. 如果需要工具辅助验证或 review，读取 `.agents/references/tooling-map.md`；只选择与当前风险和改动类型匹配的工具，不默认运行所有工具。
+13. 创建 `Verification Matrix`：改动类型、验证命令、人工 QA、工具检查、是否阻断；`optional tooling` 优先写工具类，例如 `secret-scan`、`sast`、`semantic-search`、`dependency-scan`、`modernization`、`context-pack`。
+14. 如果需要工具辅助验证或 review，读取 `.agents/references/tooling-map.md`，并用 `.agents/scripts/tooling-router.py --mode plan` 预览匹配工具；不要手工复制工具选择逻辑。
 15. 创建或更新 `task_plan.md`。
 16. 如果已有 `Design Checkpoint`，保留其 `Decision`、`Trade-offs` 和 `User approval`；如果需求变化导致设计取舍变化，先更新该区块。
 17. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Assumptions`、`Constraints`、`Risk Tier`、`Requirement Contract`、`Verification Matrix` 和 `Execution Table`。
@@ -64,3 +64,4 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 - 关键假设如果无法确认，必须显式暴露，不要悄悄吞掉。
 - `Verification Matrix` 不等于全量验证清单；按 `Risk Tier` 选择最小必要验证。
 - tooling map 中未安装、未登记或非 `block` 的工具不能被写成硬阻断。
+- `tooling-router.py` 不安装工具；只有 tooling map 中状态和命令已配置的工具才会被执行。
