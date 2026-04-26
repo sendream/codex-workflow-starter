@@ -23,6 +23,7 @@
 - 如果当前会话没有子代理权限、用户未授权或运行时不支持，就先完成 `local-checklist`，并明确记录没有执行 `superpowers-review` 的原因和风险。
 - 如果当前 `Risk Tier` 是 `high` 或 `release`，先查看 `.agents/references/tooling-map.md` 是否有相关 `warn` 或 `block` 工具；只运行与本次改动匹配的工具，不默认跑全量工具。
 - 工具选择必须优先使用 `.agents/scripts/tooling-router.py --mode plan`；需要执行时使用 `.agents/scripts/tooling-router.py --mode run`，不要在 review 中手工复制一套工具路由逻辑。
+- `release` review 必须查看 `progress.md` 的 `Changed Files Manifest`、`Verification Waivers` 和 `Browser / UI Evidence`；缺失时作为交付风险提出。
 
 ## Review checklist
 
@@ -51,10 +52,12 @@
 - 测试、lint、类型检查或人工验证是否与改动相匹配？
 - `Verification Matrix` 是否覆盖本次改动类型？
 - `.agents/references/tooling-map.md` 中与当前风险匹配的 `block` 工具是否已通过，或已明确说明未运行原因？
+- 必需验证失败、超时或被替代时，`Verification Waivers` 是否说明了原因、替代证据、owner 和后续动作？
 - 未验证部分是否说清楚原因和风险？
 
 ### 6. Handoff quality
 - `task_plan.md`、`findings.md`、`progress.md` 是否同步更新？
+- `Changed Files Manifest` 是否区分了本任务改动、既有脏文件、生成物和部署包？
 - 需要更新的 references、ADR 或配置说明是否已更新？
 - 下一阶段起点和最大风险是否写清楚？
 

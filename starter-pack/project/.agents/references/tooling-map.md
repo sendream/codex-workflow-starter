@@ -53,15 +53,15 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 ## Tool Registry
 | Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Notes |
 |---|---|---|---|---|---|---|---|
-| semantic-search | ast-grep | disabled / trial / available / required | 跨模块重构、批量替换、影响面确认 | 待填写 | none / warn / block | 待填写 | 候选工具；未启用前不阻断 |
-| secret-scan | Gitleaks | disabled / trial / available / required | 涉及配置、部署、密钥、CI 或发布前检查 | 待填写 | none / warn / block | 待填写 | 候选工具；建议优先评估 |
-| sast | Semgrep | disabled / trial / available / required | 权限、认证、输入校验、命令执行、文件上传、SQL 等安全敏感改动 | 待填写 | none / warn / block | 待填写 | 候选工具；可与 CI 结合 |
-| sast | CodeQL | disabled / trial / available / required | GitHub code scanning 或关键路径安全分析 | 待填写 | none / warn / block | 待填写 | 候选工具；通常放 CI |
-| dependency-scan | OWASP Dependency-Check / ecosystem scanner | disabled / trial / available / required | 依赖升级、发布前、后端服务安全检查 | 待填写 | none / warn / block | 待填写 | 按技术栈替换为实际工具 |
-| modernization | OpenRewrite | disabled / trial / available / required | Java / Spring 升级、框架迁移、批量规范化重构 | 待填写 | none / warn / block | 待填写 | 仅技术栈适用时启用 |
-| context-pack | Repomix | disabled / trial / available / required | 大范围理解、handoff、跨模块方案评估 | 待填写 | none / warn / block | 待填写 | 显式触发；不自动生成上下文包 |
-| git-hooks | pre-commit / Lefthook | disabled / trial / available / required | 项目级 git hooks 管理 | 待填写 | none / warn / block | 待填写 | 不替代 `.codex/hooks.json` |
-| dependency-update | Renovate | disabled / trial / available / required | 长期依赖治理 | 待填写 | none / warn / block | 待填写 | 通常作为 CI / bot，不进 Codex 主循环 |
+| semantic-search | ast-grep | disabled | 跨模块重构、批量替换、影响面确认 | 待填写 | none | optional | 候选工具；未启用前不阻断 |
+| secret-scan | Gitleaks | disabled | 涉及配置、部署、密钥、CI 或发布前检查 | 待填写 | none | optional | 候选工具；建议优先评估 |
+| sast | Semgrep | disabled | 权限、认证、输入校验、命令执行、文件上传、SQL 等安全敏感改动 | 待填写 | none | optional | 候选工具；可与 CI 结合 |
+| sast | CodeQL | disabled | GitHub code scanning 或关键路径安全分析 | 待填写 | none | optional | 候选工具；通常放 CI |
+| dependency-scan | OWASP Dependency-Check / ecosystem scanner | disabled | 依赖升级、发布前、后端服务安全检查 | 待填写 | none | optional | 按技术栈替换为实际工具 |
+| modernization | OpenRewrite | disabled | Java / Spring 升级、框架迁移、批量规范化重构 | 待填写 | none | optional | 仅技术栈适用时启用 |
+| context-pack | Repomix | disabled | 大范围理解、handoff、跨模块方案评估 | 待填写 | none | optional | 显式触发；不自动生成上下文包 |
+| git-hooks | pre-commit / Lefthook | disabled | 项目级 git hooks 管理 | 待填写 | none | optional | 不替代 `.codex/hooks.json` |
+| dependency-update | Renovate | disabled | 长期依赖治理 | 待填写 | none | optional | 通常作为 CI / bot，不进 Codex 主循环 |
 
 ## Verification Mapping
 | Change type | Minimum checks | Optional tooling | Manual QA | Blocking notes |

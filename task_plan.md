@@ -5,7 +5,7 @@
 
 ## Current phase
 - 阶段：收口中
-- 最近计划同步时间：2026-04-25
+- 最近计划同步时间：2026-04-26
 
 ## Goal
 - [x] 新增 repo-local `tooling-router.py`，自动读取 `task_plan.md` 和 `tooling-map.md`
@@ -183,3 +183,29 @@
   - starter base smoke、eval、contract 通过
   - full + browser profile 临时初始化后 smoke 通过
   - 真实 Windows Chrome start / cdp-check / stop 通过
+
+## Release Hygiene Optimization Addendum
+- 时间：2026-04-26
+- 触发：用户要求审核 `/mnt/c/Users/admin/Desktop/kaifa/kxdjd` 完成的一次复杂任务，判断是否有值得反向优化工作流的地方，并确认开始优化。
+- Risk Tier：high
+- 需求来源：用户直接要求；本轮不是业务 PRD。
+- 设计决策：
+  - 修复 `tooling-map.md` 默认占位符导致 router 把候选工具误判成 block 的问题。
+  - `high` / `release` 任务必须至少记录一次 `tooling-router --mode plan` 结果。
+  - 发布级任务增加 `Changed Files Manifest`、`Verification Waivers`、`Browser / UI Evidence`，防止长期 dirty worktree、替代验证和 UI 回归证据只停留在口头说明。
+  - `ship-check` 增加归档路径一致性和 references 沉淀检查，避免沿用上一任务归档路径或丢失长期项目经验。
+- 修复范围：
+  - `tooling-router.py`
+  - `tooling-map.md`
+  - 三文件模板
+  - `requirements-to-plan`、`planning-with-files`、`ship-check`
+  - `AGENTS.md`、`code_review.md`
+  - base / full smoke
+  - eval case `case-19-release-hygiene.md`
+  - `starter-pack/README.md`
+  - `codex_multi_project_final_total_v5.md`
+- 验收标准：
+  - base smoke 通过并覆盖 legacy 占位符安全处理。
+  - eval 正向通过，删除 `case-19-release-hygiene.md` 的负向场景失败。
+  - full profile 临时初始化后 smoke 通过。
+  - 脚本语法、starter contract、diff check 通过。

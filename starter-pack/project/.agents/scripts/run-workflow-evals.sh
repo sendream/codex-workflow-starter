@@ -18,6 +18,7 @@ case-15-risk-tier-and-verification-matrix.md
 case-16-tooling-map.md
 case-17-stop-hook-soft-gate.md
 case-18-tooling-router.md
+case-19-release-hygiene.md
 "
 
 pass() {

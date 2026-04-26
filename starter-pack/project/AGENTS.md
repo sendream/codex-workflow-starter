@@ -61,11 +61,12 @@
    - `progress.md`
 7. 开始执行前，先在 `task_plan.md` 填好 `Requirement Contract`、`Verification Matrix` 和 `files | action | verify | done` 四列表
 8. 如本次验证、review、安全或语义搜索需要外部工具，读取 `.agents/references/tooling-map.md`，只按当前 `Risk Tier` 选择必要工具
-9. 每 2 次 web / browser / image / PDF / 搜索类读取后，把稳定事实摘要进 `findings.md`
-10. 阶段切换、上下文过脏或需要 handoff 时更新 `progress.md` 的 `Reboot Check`、`Next Action`、`Blocked By` 和 `Handoff`
-11. 实际执行偏离 `Execution Table` 或 `Verification Matrix` 时，先更新计划，再继续
-12. 接近完成时显式走 `ship-check`
-13. 最后按 `Code Review Gate` 选择 `not-needed / local-checklist / superpowers-review` 收口
+9. 如果 `Risk Tier` 是 `high` 或 `release`，至少运行 `.agents/scripts/tooling-router.py --mode plan`，并把 plan/run/skip reason 写入 `progress.md`
+10. 每 2 次 web / browser / image / PDF / 搜索类读取后，把稳定事实摘要进 `findings.md`
+11. 阶段切换、上下文过脏或需要 handoff 时更新 `progress.md` 的 `Reboot Check`、`Next Action`、`Blocked By` 和 `Handoff`
+12. 实际执行偏离 `Execution Table` 或 `Verification Matrix` 时，先更新计划，再继续
+13. 接近完成时显式走 `ship-check`
+14. 最后按 `Code Review Gate` 选择 `not-needed / local-checklist / superpowers-review` 收口
 
 ## Verification Matrix
 复杂任务的验证必须写成矩阵，而不是一句“已测试”。
@@ -73,9 +74,11 @@
 - low：只需记录直接相关的最小验证。
 - standard：至少记录 focused test / lint / typecheck 中与改动匹配的项。
 - high：必须记录自动化验证、人工 QA、文档/配置同步、回退点和未验证风险。
-- release：必须额外记录发布前置项、环境确认、回归范围和 release note。
+- release：必须额外记录发布前置项、环境确认、回归范围、release note、变更清单和回退点。
 
 如果项目启用了 `.agents/references/tooling-map.md` 中的 `block` 工具，对应验证失败时不得声明可交付。
+必需验证失败、超时、不可运行或被替代验证覆盖时，必须在 `progress.md` 的 `Verification Waivers` 中写明原因、替代证据、owner 和后续动作。
+`release` 级 UI / 浏览器改动必须在 `progress.md` 的 `Browser / UI Evidence` 记录截图、trace、report、CDP check 或明确跳过原因。
 
 ## Tooling Integration Layer
 `.agents/references/tooling-map.md` 是外部确定性工具的唯一登记入口。
@@ -86,6 +89,7 @@
 - 不默认运行所有工具；只按当前 `Risk Tier`、改动类型和项目 owner 标记选择必要工具。
 - 自动按需启用的边界是：读取 `Verification Matrix` 和 `tooling-map.md`，运行已配置且状态为 `available` / `required` 的匹配工具。
 - router 不自动安装工具，不运行未配置命令的候选工具，不把 `trial` 工具纳入默认执行。
+- `high` / `release` 任务即使没有可运行工具，也必须记录 router plan 结果或不可用原因，避免交付收口只靠人工临场判断。
 - 新工具优先通过可选 profile、项目 CI 或手工命令接入，不自动扩张 `.codex/hooks.json`。
 - Graphify 和 Repomix 这类重上下文工具保持显式触发，不自动生成。
 
@@ -109,7 +113,7 @@
 - `brainstorming`：`not-needed / light / full`，并记录证据或跳过原因。
 - `risk_tier`：`low / standard / high / release`，并记录依据。
 - `project-context`、`requirements-to-plan`、`planning-with-files`、`Graphify`、`ship-check`：按实际使用状态记录，不为追求完整而虚填。
-- `tooling-map`、`verification_matrix`：按实际使用状态记录，不把未运行工具写成已通过。
+- `tooling-map`、`tooling-router`、`verification_matrix`：按实际使用状态记录，不把未运行工具写成已通过。
 - `code_review`：`not-needed / local-checklist / superpowers-review`，并记录依据、结论和是否需要用户授权。
 
 ## Code Review Gate
@@ -173,6 +177,8 @@
 - 行为变化、缺陷修复、关键实现替换后，优先补齐或更新最小必要测试。
 - 复杂任务按 `Verification Matrix` 验证；如需外部工具，按 `.agents/references/tooling-map.md` 的状态和阻断策略执行。
 - 工具执行优先通过 `.agents/scripts/tooling-router.py --mode plan` 预览，再在验证或收口阶段使用 `--mode run` 执行匹配工具。
+- `high` / `release` 任务必须在 `progress.md` 记录 `Changed Files Manifest`，区分本任务改动、既有脏文件、生成物和部署包。
+- 重复出现的环境坑、构建坑、WSL / Windows / 浏览器回归坑，不能只留在 `findings.md`；确认稳定后沉淀到 `.agents/references/`。
 
 ## Graphify governance
 - Graphify 只在项目按需启用，不全局默认开启。

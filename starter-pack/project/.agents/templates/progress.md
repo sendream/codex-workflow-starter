@@ -57,6 +57,30 @@
 - 原因：待填写
 - 风险：待填写
 
+## Changed Files Manifest
+> `high` / `release` 任务必须填写；fast path 可标记为 `not-needed`。
+
+| category | files / source | status | notes |
+|---|---|---|---|
+| task-owned changes | 待填写 | pending / checked | 本任务实际修改的文件 |
+| pre-existing dirty files | none / 待填写 | pending / checked | 执行前已存在或与本任务无关的脏文件 |
+| generated artifacts | none / 待填写 | pending / checked | 构建产物、截图、压缩包、日志等 |
+| deployment package | none / 待填写 | pending / checked | 发布包、备份、回滚点 |
+
+## Verification Waivers
+> 只有必需验证失败、超时、不可运行或被替代验证覆盖时填写；没有则写 `none`。
+
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none / 待填写 | 待填写 | 待填写 | yes / no / conditional | 待填写 |
+
+## Browser / UI Evidence
+> `release` 级 UI / 浏览器改动必须填写；非 UI 任务可标记为 `not-needed`。
+
+| evidence | path / command | result | notes |
+|---|---|---|---|
+| not-needed / screenshot / trace / report / CDP check | 待填写 | pass / fail / skipped | 待填写 |
+
 ## Reboot Check
 | question | answer |
 |---|---|
@@ -73,4 +97,5 @@
 - 下一步：待填写
 - 必须先读的文件：待填写
 - 归档建议：完成后复制三文件到 `.agents/tasks/YYYYMMDD-short-slug/`
+- 归档状态：not-archived / archived-at `.agents/tasks/YYYYMMDD-short-slug/`
 - 当前最大风险：待填写

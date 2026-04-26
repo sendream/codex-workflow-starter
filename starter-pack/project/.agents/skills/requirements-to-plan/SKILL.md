@@ -49,13 +49,14 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 11. 判断 `Risk Tier`：`low / standard / high / release`，并写明依据。
 12. 创建 `Requirement Contract`：需求来源、目标、非目标、验收标准、变更边界。
 13. 创建 `Verification Matrix`：改动类型、验证命令、人工 QA、工具检查、是否阻断；`optional tooling` 优先写工具类，例如 `secret-scan`、`sast`、`semantic-search`、`dependency-scan`、`modernization`、`context-pack`。
-14. 如果需要工具辅助验证或 review，读取 `.agents/references/tooling-map.md`，并用 `.agents/scripts/tooling-router.py --mode plan` 预览匹配工具；不要手工复制工具选择逻辑。
-15. 创建或更新 `task_plan.md`。
-16. 如果已有 `Design Checkpoint`，保留其 `Decision`、`Trade-offs` 和 `User approval`；如果需求变化导致设计取舍变化，先更新该区块。
-17. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Assumptions`、`Constraints`、`Risk Tier`、`Requirement Contract`、`Verification Matrix` 和 `Execution Table`。
-18. `Execution Table` 必须包含 `files | action | verify | done` 四列。
-19. 把关键发现和冲突同步写入 `findings.md`。
-20. 把当前阶段状态同步写入 `progress.md`。
+14. 如果当前 `Risk Tier` 是 `high` 或 `release`，必须读取 `.agents/references/tooling-map.md`，并用 `.agents/scripts/tooling-router.py --mode plan` 预览匹配工具；即使没有可运行工具，也要把 plan 结果或不可用原因写入 `progress.md` 的 `Workflow Trace`。
+15. 如果普通任务也需要工具辅助验证或 review，同样使用 `.agents/scripts/tooling-router.py --mode plan`，不要手工复制工具选择逻辑。
+16. 创建或更新 `task_plan.md`。
+17. 如果已有 `Design Checkpoint`，保留其 `Decision`、`Trade-offs` 和 `User approval`；如果需求变化导致设计取舍变化，先更新该区块。
+18. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Assumptions`、`Constraints`、`Risk Tier`、`Requirement Contract`、`Verification Matrix` 和 `Execution Table`。
+19. `Execution Table` 必须包含 `files | action | verify | done` 四列。
+20. 把关键发现和冲突同步写入 `findings.md`。
+21. 把当前阶段状态同步写入 `progress.md`。
 
 ## Guardrails
 - 需求没映射清楚前，不直接开始 coding。
@@ -65,3 +66,4 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 - `Verification Matrix` 不等于全量验证清单；按 `Risk Tier` 选择最小必要验证。
 - tooling map 中未安装、未登记或非 `block` 的工具不能被写成硬阻断。
 - `tooling-router.py` 不安装工具；只有 tooling map 中状态和命令已配置的工具才会被执行。
+- `high` / `release` 任务不得省略 `tooling-router` 的 plan 记录；没有工具可运行也是有效结论，但必须可追溯。

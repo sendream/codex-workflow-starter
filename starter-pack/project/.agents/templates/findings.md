@@ -48,6 +48,8 @@
 - [ ] 是否沉淀为 `architecture-notes.md`
 - [ ] 是否沉淀为 `common-pitfalls.md`
 - [ ] 是否暴露了 references / templates / skills 的缺口
+- [ ] 是否是重复出现的 WSL / Windows / 浏览器 / 构建 / 部署坑，需要沉淀为长期项目知识
+- [ ] 如果不沉淀，原因：一次性问题 / 证据不足 / 已有 references 覆盖 / 待确认
 
 ## Reboot facts
 - 当前阶段：待填写

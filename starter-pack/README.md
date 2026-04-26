@@ -91,7 +91,7 @@ starter pack 使用风险分级控制流程税：
 - `low`：最小验证，不强制三文件全量填写。
 - `standard`：普通代码改动，focused 验证 + local checklist。
 - `high`：跨模块、高风险或标准化改造，必须填写 `Requirement Contract` 和 `Verification Matrix`。
-- `release`：发布、部署或关键交付收口，必须补发布前置项、回退点、人工 QA 和 release note。
+- `release`：发布、部署或关键交付收口，必须补发布前置项、回退点、人工 QA、release note、变更清单和浏览器/回归证据。
 
 外部工具统一登记在 `.agents/references/tooling-map.md`：
 - 不默认运行所有工具。
@@ -107,7 +107,15 @@ starter pack 使用风险分级控制流程税：
 .agents/scripts/tooling-router.py --mode validate
 ```
 
-router 只运行已登记、已配置、状态为 `available` / `required` 且匹配当前 `Verification Matrix` 的工具；不自动安装工具，不默认运行所有工具，不写入 hooks。
+router 只运行已登记、已配置、状态为 `available` / `required` 且匹配当前 `Verification Matrix` 的工具；不自动安装工具，不默认运行所有工具，不写入 hooks。`high` / `release` 任务至少记录一次 router plan 结果，即使结论是没有可运行工具。
+
+## Release Hygiene
+
+发布级任务需要额外防止长期项目里的状态污染：
+- `Changed Files Manifest`：写入 `progress.md`，区分本任务改动、既有脏文件、生成物和部署包。
+- `Verification Waivers`：必需验证失败、超时、不可运行或被替代验证覆盖时填写，不允许只在最终回复里口头说明。
+- `Browser / UI Evidence`：`release` 级 UI / 浏览器改动记录截图、trace、report、CDP check 或明确跳过原因。
+- Handoff 归档状态必须对应当前任务，不能沿用上一任务的 `.agents/tasks/...` 路径。
 
 ## 安全复制
 

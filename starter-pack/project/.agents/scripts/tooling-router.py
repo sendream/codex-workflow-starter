@@ -130,6 +130,8 @@ def normalize_status(value: str) -> str:
 
 def normalize_policy(value: str) -> str:
     token = normalize_token(value)
+    if "/" in token or has_placeholder(token):
+        return "none"
     if token in {"block", "warn", "none"}:
         return token
     if "block" in token:
@@ -275,18 +277,23 @@ def select_tools(entries: list[ToolEntry], needed_classes: set[str], include_tri
     for entry in entries:
         if entry.tool_class not in needed_classes:
             continue
-        if entry.status in RUNNABLE_STATUS and command_ready(entry.command):
-            action = "run"
-            reason = "matched-required-class"
-        elif entry.status in TRIAL_STATUS and include_trial and command_ready(entry.command):
-            action = "run"
-            reason = "matched-trial-class"
+        if entry.status in RUNNABLE_STATUS:
+            if command_ready(entry.command):
+                action = "run"
+                reason = "matched-required-class"
+            else:
+                action = "configure"
+                reason = "command-not-configured"
+        elif entry.status in TRIAL_STATUS and include_trial:
+            if command_ready(entry.command):
+                action = "run"
+                reason = "matched-trial-class"
+            else:
+                action = "configure"
+                reason = "command-not-configured"
         elif entry.status in TRIAL_STATUS:
             action = "skip"
             reason = "trial-not-included"
-        elif not command_ready(entry.command):
-            action = "configure"
-            reason = "command-not-configured"
         else:
             action = "skip"
             reason = f"status-{entry.status}"

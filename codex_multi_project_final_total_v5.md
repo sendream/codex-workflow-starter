@@ -14,6 +14,7 @@
 8. **外部确定性工具统一登记到 tooling-map，不默认运行所有工具**
 9. **Verification Matrix 把改动类型映射到最小必要验证**
 10. **Stop hook 默认 warning，strict mode 才 block**
+11. **release 任务必须记录变更清单、验证豁免和 UI / 浏览器证据**
 
 目标：
 - 多项目可长期维护
@@ -84,6 +85,14 @@
 - full profile 的 Stop hook 默认只返回 warning
 - 只有 `.agents/state/planning-strict-stop.enabled` 或 `CODEX_PLANNING_STRICT_STOP=1` 启用时才 block
 - 目标是提醒长期推进，不把每轮开发退出都变成流程税
+
+### 10. 发布任务容易被长期 dirty worktree 污染
+修正：
+- `progress.md` 增加 `Changed Files Manifest`
+- `progress.md` 增加 `Verification Waivers`
+- `progress.md` 增加 `Browser / UI Evidence`
+- `ship-check` 检查归档路径，避免沿用上一任务的 `.agents/tasks/...`
+- 重复出现的 WSL / Windows / 浏览器 / 构建坑必须判断是否沉淀到 `.agents/references/`
 
 ---
 
@@ -231,7 +240,9 @@ project-x/
 │     ├─ case-05-handoff-continuation.md
 │     ├─ case-15-risk-tier-and-verification-matrix.md
 │     ├─ case-16-tooling-map.md
-│     └─ case-17-stop-hook-soft-gate.md
+│     ├─ case-17-stop-hook-soft-gate.md
+│     ├─ case-18-tooling-router.md
+│     └─ case-19-release-hygiene.md
 ├─ graphify-out/             # 按需启用
 ├─ .graphifyignore           # 按需启用
 └─ .codex/
@@ -337,22 +348,30 @@ project-x/
    - `progress.md`
 7. 开始执行前填好 `Requirement Contract`、`Verification Matrix` 和 `Execution Table`
 8. 如需要外部工具，读取 `.agents/references/tooling-map.md`，只按当前风险选择必要工具
-9. 阶段切换时写 `handoff`
-10. 接近完成时显式走 `ship-check`
-11. 最后按 `Code Review Gate` 做收口
+9. 如果 `Risk Tier` 是 `high` 或 `release`，至少运行 `tooling-router.py --mode plan` 并记录 plan/run/skip reason
+10. 阶段切换时写 `handoff`
+11. 接近完成时显式走 `ship-check`
+12. 最后按 `Code Review Gate` 做收口
 
 ## Risk Tier
 - `low`：最小验证，不强制完整三文件。
 - `standard`：普通代码改动，focused 验证 + local checklist。
 - `high`：跨模块、高风险或标准化改造，必须填写 `Requirement Contract` 和 `Verification Matrix`。
-- `release`：发布、部署或关键交付收口，必须补发布前置项、回退点、人工 QA 和 release note。
+- `release`：发布、部署或关键交付收口，必须补发布前置项、回退点、人工 QA、release note、变更清单和 UI / 浏览器证据。
 
 ## Tooling Integration Layer
 - `.agents/references/tooling-map.md` 是外部工具唯一登记入口。
 - `.agents/scripts/tooling-router.py` 是自动按需选择和运行工具的唯一入口。
 - 不默认运行所有工具。
 - 未安装、未登记或非 `block` 的工具不能阻断交付。
+- `high` / `release` 任务即使没有可运行工具，也必须记录 router plan 结果或不可用原因。
 - Graphify 和 Repomix 这类重上下文工具保持显式触发。
+
+## Release Hygiene
+- `Changed Files Manifest` 区分本任务改动、既有脏文件、生成物和部署包。
+- `Verification Waivers` 记录必需验证失败、超时、不可运行或被替代验证覆盖的原因、替代证据和 owner。
+- `Browser / UI Evidence` 记录 release 级 UI / 浏览器改动的截图、trace、report、CDP check 或跳过原因。
+- Handoff 的归档路径必须对应当前任务，不能沿用上一任务。
 
 ### Fast path
 如果不满足复杂任务条件，则走 fast path：
@@ -754,6 +773,7 @@ Use when:
 - changed files or diff summary
 - test results
 - manual QA notes if available
+- `progress.md` 的 `Changed Files Manifest`、`Verification Waivers` 和 `Browser / UI Evidence`
 
 ## Output
 Produce:
@@ -764,6 +784,8 @@ Produce:
 5. Documentation/config/update gaps
 6. Remaining risks
 7. Ship recommendation: yes / no / yes with conditions
+8. Dirty / artifact risk
+9. Verification waiver status
 ```
 
 ---
@@ -903,12 +925,31 @@ Produce:
 - 原因：
 - 风险：
 
+## Changed Files Manifest
+| category | files / source | status | notes |
+|---|---|---|---|
+| task-owned changes |  | pending / checked | 本任务实际修改的文件 |
+| pre-existing dirty files | none /  | pending / checked | 执行前已存在或与本任务无关的脏文件 |
+| generated artifacts | none /  | pending / checked | 构建产物、截图、压缩包、日志等 |
+| deployment package | none /  | pending / checked | 发布包、备份、回滚点 |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none /  |  |  | yes / no / conditional |  |
+
+## Browser / UI Evidence
+| evidence | path / command | result | notes |
+|---|---|---|---|
+| not-needed / screenshot / trace / report / CDP check |  | pass / fail / skipped |  |
+
 ## Handoff
 - 当前阶段：
 - 已完成：
 - 正在做：
 - 下一个线程应从哪里开始：
 - 必须先读的文件：
+- 归档状态：not-archived / archived-at `.agents/tasks/YYYYMMDD-short-slug/`
 - 当前最大风险：
 ```
 
@@ -992,6 +1033,8 @@ Graphify 只在满足以下条件的项目试点：
 - `case-15-risk-tier-and-verification-matrix.md`
 - `case-16-tooling-map.md`
 - `case-17-stop-hook-soft-gate.md`
+- `case-18-tooling-router.md`
+- `case-19-release-hygiene.md`
 
 ## 规则
 - 每次修改 `project-context` / `requirements-to-plan` / `ship-check` / 模板后
@@ -1096,6 +1139,8 @@ V4 的核心不是“再加流程”，而是：
 - `case-15-risk-tier-and-verification-matrix.md`
 - `case-16-tooling-map.md`
 - `case-17-stop-hook-soft-gate.md`
+- `case-18-tooling-router.md`
+- `case-19-release-hygiene.md`
 
 ### 规则
 - 每次修改 `project-context`、`requirements-to-plan`、`ship-check`、模板或 Graphify 使用规则后

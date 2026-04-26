@@ -74,6 +74,7 @@ require_file ".agents/evals/case-15-risk-tier-and-verification-matrix.md"
 require_file ".agents/evals/case-16-tooling-map.md"
 require_file ".agents/evals/case-17-stop-hook-soft-gate.md"
 require_file ".agents/evals/case-18-tooling-router.md"
+require_file ".agents/evals/case-19-release-hygiene.md"
 require_file ".agents/references/tooling-map.md"
 require_file ".agents/tasks/README.md"
 require_file ".agents/skills/planning-with-files/SKILL.md"
@@ -168,6 +169,7 @@ require_contains ".agents/evals/case-15-risk-tier-and-verification-matrix.md" 'R
 require_contains ".agents/evals/case-16-tooling-map.md" 'Tooling Map' "tooling map eval exists"
 require_contains ".agents/evals/case-17-stop-hook-soft-gate.md" 'Stop Hook Soft Gate' "stop hook soft gate eval exists"
 require_contains ".agents/evals/case-18-tooling-router.md" 'Tooling Router' "tooling router eval exists"
+require_contains ".agents/evals/case-19-release-hygiene.md" 'Release Hygiene' "release hygiene eval exists"
 require_contains ".agents/skills/project-context/SKILL.md" 'workflow-dirty.flag' "project-context exposes workflow dirty flag"
 require_contains ".agents/skills/project-context/SKILL.md" 'tooling-map\.md' "project-context can read tooling map"
 require_contains ".agents/skills/project-context/SKILL.md" 'latest-smoke.log' "project-context exposes latest smoke log when dirty"
@@ -182,6 +184,14 @@ require_contains ".agents/references/tooling-map.md" '不默认运行所有工�
 require_contains ".agents/references/tooling-map.md" 'tooling-router\.py' "tooling map documents tooling router"
 require_contains ".agents/references/tooling-map.md" 'ast-grep' "tooling map includes semantic analysis example"
 require_contains ".agents/references/tooling-map.md" 'Gitleaks' "tooling map includes secret scanning example"
+require_not_contains ".agents/references/tooling-map.md" 'disabled / trial / available / required' "tooling map uses concrete status defaults"
+require_not_contains ".agents/references/tooling-map.md" 'none / warn / block' "tooling map uses concrete blocking defaults"
+require_contains ".agents/templates/progress.md" 'Changed Files Manifest' "progress template tracks changed file manifest"
+require_contains ".agents/templates/progress.md" 'Verification Waivers' "progress template tracks verification waivers"
+require_contains ".agents/templates/progress.md" 'Browser / UI Evidence' "progress template tracks browser UI evidence"
+require_contains ".agents/skills/ship-check/SKILL.md" 'Changed Files Manifest' "ship-check requires changed file manifest when needed"
+require_contains ".agents/skills/ship-check/SKILL.md" 'Verification Waivers' "ship-check handles verification waivers"
+require_contains ".agents/skills/ship-check/SKILL.md" 'Browser / UI Evidence' "ship-check handles browser UI evidence"
 require_contains ".agents/scripts/graphify-refresh.sh" '--dry-run' "Graphify refresh has dry-run mode"
 require_contains ".agents/scripts/graphify-refresh.sh" '--yes' "Graphify refresh requires explicit confirmation"
 require_contains ".agents/scripts/graphify-refresh.sh" 'update.*rel|update.*VALIDATED' "Graphify refresh uses update command"
@@ -350,6 +360,34 @@ if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp
   fail "tooling-router validates block tool configuration"
 else
   pass "tooling-router validates block tool configuration"
+fi
+
+cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Notes |
+|---|---|---|---|---|---|---|---|
+| secret-scan | legacy-secret | disabled / trial / available / required | security check | 待填写 | none / warn / block | 待填写 | legacy placeholder |
+EOF
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode plan --format json >/tmp/tooling-router-legacy-placeholder.json; then
+  if python3 - <<'PY' /tmp/tooling-router-legacy-placeholder.json
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["validation_issues"] == []
+selected = data["selected"]
+assert selected and selected[0]["status"] == "disabled"
+assert selected[0]["blocking_policy"] == "none"
+assert selected[0]["action"] == "skip"
+PY
+  then
+    pass "tooling-router treats legacy placeholders as safe disabled candidates"
+  else
+    fail "tooling-router treats legacy placeholders as safe disabled candidates"
+  fi
+else
+  fail "tooling-router treats legacy placeholders as safe disabled candidates"
 fi
 
 if [[ "$FAILURES" -gt 0 ]]; then

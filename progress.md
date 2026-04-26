@@ -1,39 +1,39 @@
 # Progress
 
 ## Current Status
-- 当前阶段：浏览器流程优化回归完成
+- 当前阶段：发布治理优化验证完成
 - 最后更新时间：2026-04-26
 - 当前 owner：Codex
-- 当前负责事项：浏览器处理流程优化
+- 当前负责事项：从业务复杂任务复盘结果反向优化 starter-pack
 - Graphify：skipped
 - 三文件状态：active
-- Next Action：等待用户确认是否提交 / 推送
-- Blocked By：业务前端子仓库存在既有 `.env` diff-check 尾随空白噪声，不影响本轮触及文件
+- Next Action：等待用户确认是否提交 / 推送，或是否同步到 Codex Home / 业务项目
+- Blocked By：none
 
 ## Summary
-已在不引入 `chrome-devtools-mcp` 的前提下优化浏览器流程：runner 增加默认诊断摘要和显式 strict flags，文档澄清 `explorer.exe` 与 CDP 自动化边界，新增浏览器产物忽略片段，并同步到业务项目。
+已完成发布治理优化：修复 tooling-map 占位符对 router 的误判，新增 release hygiene 三个状态区块，并让 ship-check / smoke / eval 覆盖 dirty worktree、验证豁免、UI 回归证据和归档路径一致性。
 
 ## Delivery Metadata
-- Requirement ID：workflow-tooling-router
+- Requirement ID：workflow-release-hygiene
 - Feature ID：starter-pack-quality-gates
 - Issue ID：optional
 - PR ID：optional
-- Release note：建议：新增按需自动工具路由器
+- Release note：建议：新增发布级任务变更清单、验证豁免和 UI 证据治理
 
 ## Workflow Trace
 | step | status | evidence |
 |---|---|---|
-| Superpowers | used | 读取 `using-superpowers` 和 `brainstorming`；本轮按用户明确同意继续实施 |
-| brainstorming | light | 已评估三种方案，采用 tooling router |
-| risk_tier | high | starter-pack 自动化和交付门禁选择逻辑改造 |
-| project-context | used | 读取当前 starter-pack 规则、tooling-map、smoke/eval |
+| Superpowers | used | 读取 `using-superpowers`、`brainstorming`、`test-driven-development`；沿用上一轮设计确认后实施 |
+| brainstorming | light | 上轮评估提出 release hygiene 优化点，用户确认开始优化 |
+| risk_tier | high | starter-pack 交付门禁、模板和 router 行为变更 |
+| project-context | used | 读取当前 starter-pack 规则、router、模板、skills、smoke/eval |
 | requirements-to-plan | not-needed | 本轮不是业务 PRD 映射 |
-| planning-with-files | manual | 根目录三文件已更新为第二阶段任务 |
-| tooling-map | read | 以第一阶段 tooling-map 为输入 |
-| tooling-router | run | 已实现 plan/run/validate，并通过 smoke 验证 |
-| verification_matrix | checked | 已在 `task_plan.md` 记录 |
+| planning-with-files | manual | 根目录三文件已更新发布治理优化 addendum |
+| tooling-map | read | 修复默认候选工具占位符策略 |
+| tooling-router | run | smoke 覆盖 plan/run/block/validate 和 legacy placeholder safe behavior |
+| verification_matrix | checked | 本轮验证见 Release Hygiene 优化验证 |
 | Graphify | disabled | 不涉及图谱刷新 |
-| ship-check | not-needed | 本轮不是业务交付，但已更新 ship-check 使用 router |
+| ship-check | not-needed | 本轮不是业务交付，但已更新 ship-check 发布治理规则 |
 | code_review | local-checklist | 已按 diff 和验证收口，未升级 Superpowers review |
 
 ## Completed
@@ -49,6 +49,11 @@
 - [x] 完成 runner 诊断、strict flags、截图路径和 URL 脱敏验证
 - [x] 同步业务项目 browser regression 文件和前端子仓库 `.gitignore`
 - [x] 完成 starter / 业务项目 browser smoke 与真实 Windows Chrome 启停验证
+- [x] 完成 release hygiene 红灯验证
+- [x] 修复 tooling-map 占位符安全默认值和 router legacy placeholder 行为
+- [x] 新增 `Changed Files Manifest`、`Verification Waivers`、`Browser / UI Evidence`
+- [x] 新增 `case-19-release-hygiene.md`
+- [x] 完成 base/full/eval/负向/contract/diff 验证
 
 ## In Progress
 - [ ] 无
@@ -104,25 +109,38 @@
 | 业务前端 `git diff --check -- .gitignore` | exit 0 | 本轮触及 `.gitignore` 无空白错误 |
 | 业务前端全量 `git diff --check` | exit 2，既有 `.env` 尾随空白 / BOM | 历史噪声，不属于本轮改动 |
 
+### Release Hygiene 优化验证
+| command / check | result | conclusion |
+|---|---|---|
+| `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`（红灯阶段） | exit 1，9 项失败 | 新断言能捕获 tooling-map 占位符、三文件发布治理字段和 router legacy placeholder 缺口 |
+| `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | `Smoke passed` | base smoke 通过，覆盖 legacy placeholder safe behavior |
+| `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | `Workflow evals passed` | eval 正向通过，包含 `case-19-release-hygiene.md` |
+| 删除临时项目 `case-19-release-hygiene.md` 后运行 eval | exit 1，缺少 case-19 | 负向 eval 有效 |
+| `python3 -m py_compile ... && bash -n ... && sh -n ...` | exit 0 | router 和 smoke/eval 脚本语法通过 |
+| `bash starter-pack/scripts/verify-starter-pack-contract.sh` | `Starter pack contract passed` | starter 合同未被破坏 |
+| full profile 临时 git repo 初始化后 smoke | `Smoke passed` | full overlay 后仍保留 release hygiene 和 router 断言 |
+| `git diff --check` | exit 0 | 本轮 diff 无空白错误 |
+
 ### 未验证
-- 内容：尚未完成第二阶段提交和推送
-- 原因：当前 `.git` 只读，需要临时仓库提交；GitHub DNS 仍可能失败
-- 风险：远端仓库可能暂时没有本轮变更
+- 内容：尚未提交 / 推送本轮 release hygiene 优化；尚未同步到 Codex Home / 业务项目
+- 原因：等待用户确认下一步
+- 风险：远端仓库、Codex Home 和业务项目暂时没有本轮新增 release hygiene 模板与规则
 
 ## Reboot Check
 | question | answer |
 |---|---|
 | 当前在哪个阶段？ | 收口中 |
-| 当前目标是什么？ | 实现 tooling router，让工具按需自动启用 |
-| 已经学到什么？ | 自动化边界必须是“自动路由已登记工具”，不是“自动安装和全量运行” |
-| 已经完成什么？ | router、文档接入、smoke/eval 验证 |
-| 下一步是什么？ | 提交到临时仓库并尝试推送 |
+| 当前目标是什么？ | 把业务复杂任务复盘暴露出的发布治理缺口固化到 starter-pack |
+| 已经学到什么？ | release 任务最容易漏的是 dirty worktree 归因、验证豁免、UI 证据和 stale archive path |
+| 已经完成什么？ | router 占位符修复、release hygiene 模板、skills/rules/smoke/eval 和文档更新 |
+| 下一步是什么？ | 用户确认后提交 / 推送，必要时同步 Codex Home 和业务项目 |
 
 ## Handoff
 - 当前阶段：收口中
-- 已完成：第二阶段实现和主要验证
-- 正在做：提交推送
-- 下一步：网络恢复后推送远端，必要时同步到 Codex Home / 业务项目
-- 必须先读的文件：`task_plan.md`、`starter-pack/project/.agents/scripts/tooling-router.py`、`starter-pack/project/.agents/references/tooling-map.md`
-- 归档建议：完成后复制三文件到 `.agents/tasks/20260425-tooling-router/`
-- 当前最大风险：GitHub DNS 阻塞导致远端未更新
+- 已完成：release hygiene 优化和主要验证
+- 正在做：等待用户确认提交 / 推送 / 同步
+- 下一步：提交本轮变更；如用户要求，再同步到 Codex Home / 业务项目
+- 必须先读的文件：`task_plan.md`、`progress.md`、`starter-pack/project/.agents/templates/progress.md`、`starter-pack/project/.agents/skills/ship-check/SKILL.md`
+- 归档建议：完成后复制三文件到 `.agents/tasks/20260426-release-hygiene/`
+- 归档状态：not-archived
+- 当前最大风险：未提交前本轮优化只存在于工作区

@@ -240,3 +240,49 @@
 - 命令：业务前端子仓库 `git diff --check`
 - 结果：全量检查失败于既有 `.env` 尾随空白 / BOM；限定本轮触及 `.gitignore` 检查通过。
 - 结论：业务前端存在历史空白噪声，本轮新增 `.gitignore` 内容本身无 diff-check 问题。
+
+### Release Hygiene Finding 1
+- 时间：2026-04-26
+- 来源：业务项目复杂任务复盘
+- 位置：`/mnt/c/Users/admin/Desktop/kaifa/kxdjd/task_plan.md`、`progress.md`、`findings.md`
+- 结论：发布级任务虽然整体按复杂任务流程推进，但 tooling-router 记录、dirty worktree 归因、验证豁免、UI 证据和归档路径一致性仍容易漏。
+- 影响：长期中大型项目会累积状态污染，后续会话难以判断哪些变更属于当前任务、哪些验证是正式通过、哪些只是替代证据。
+- 是否需要调整计划：是
+
+### Release Hygiene Finding 2
+- 时间：2026-04-26
+- 来源：业务项目 `.agents/references/tooling-map.md` 与 router plan 结果
+- 位置：`starter-pack/project/.agents/references/tooling-map.md`、`starter-pack/project/.agents/scripts/tooling-router.py`
+- 结论：starter 默认 `disabled / trial / available / required`、`none / warn / block` 多选占位符会被 router 解析为 `disabled + block`，导致大量无意义 validation issues。
+- 影响：项目刚初始化时就出现类似阻断噪声，会降低对自动工具路由的信任。
+- 是否需要调整计划：是
+
+### Release Hygiene Decision 1
+- 决策内容：`tooling-map.md` 默认候选工具统一改为 `disabled` + `none` + `optional`，命令仍保留 `待填写` 供 bootstrap warning 发现。
+- 原因：初始化模板必须安全，不应把未启用候选工具误判成 block 门禁。
+- 备选方案为什么不用：完全删除候选工具会降低项目初始化可发现性；保留多选占位符会继续污染 router 输出。
+
+### Release Hygiene Decision 2
+- 决策内容：发布级任务在 `progress.md` 增加 `Changed Files Manifest`、`Verification Waivers`、`Browser / UI Evidence`。
+- 原因：这三个信息直接对应长期项目最常见的交付污染、替代验证不透明和 UI 回归证据不可追溯问题。
+- 备选方案为什么不用：只写在最终回复或 findings 里不够稳定，handoff 和 ship-check 难以结构化读取。
+
+### Release Hygiene Validation 1
+- 命令：`bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`（红灯阶段）
+- 结果：失败 9 项，覆盖 tooling-map 默认值、progress 三个区块、ship-check 三个检查点和 router legacy placeholder 行为。
+- 结论：新增断言能捕获本轮目标缺口。
+
+### Release Hygiene Validation 2
+- 命令：`bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
+- 结果：`Smoke passed`
+- 结论：base workflow 已覆盖 release hygiene 与 legacy placeholder safe behavior。
+
+### Release Hygiene Validation 3
+- 命令：`sh starter-pack/project/.agents/scripts/run-workflow-evals.sh`；删除临时项目 `case-19-release-hygiene.md` 后再运行 eval
+- 结果：正向 `Workflow evals passed`；负向失败于缺少 case-19。
+- 结论：eval runner 已把 release hygiene 纳入固定回归。
+
+### Release Hygiene Validation 4
+- 命令：full profile 应用到临时 git repo 后运行 `.agents/scripts/verify-workflow-smoke.sh`
+- 结果：`Smoke passed`
+- 结论：full overlay 不会覆盖掉 base 的 release hygiene 和 router 行为断言。

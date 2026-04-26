@@ -64,7 +64,7 @@
 - Graphify status：disabled / missing / enabled-fresh / enabled-stale
 - Graphify action：不使用 / 读取现有图谱 / 提出刷新决策 / 已刷新
 - Tooling map：not-needed / read / missing / unavailable
-- Tooling router：not-needed / planned / run / validate-only
+- Tooling router：not-needed / planned / run / validate-only / skipped-with-reason
 
 ## Assumptions
 当前计划成立依赖的默认前提：
@@ -88,6 +88,7 @@
 
 > 按 `Risk Tier` 选择最小必要验证；不默认运行 `.agents/references/tooling-map.md` 里的所有工具。
 > `optional tooling` 优先写工具类：`secret-scan`、`sast`、`semantic-search`、`dependency-scan`、`modernization`、`context-pack`。
+> `high` / `release` 任务至少运行 `.agents/scripts/tooling-router.py --mode plan`，或在 `progress.md` 记录无法运行的原因。
 
 ## Execution Table
 | files | action | verify | done |
@@ -104,6 +105,10 @@
 - [ ] 每个验收项都有对应验证记录
 - [ ] 每个 `Execution Table` 行都有 `verify` 结果
 - [ ] 未验证内容已写入 `progress.md` 的未验证部分
+- [ ] `high` / `release`：`tooling-router` 的 plan/run/skip reason 已写入 `progress.md`
+- [ ] `high` / `release`：`Changed Files Manifest` 已写入 `progress.md`
+- [ ] 必需验证失败、超时或被替代时：`Verification Waivers` 已写入 `progress.md`
+- [ ] `release` 级 UI / 浏览器改动：`Browser / UI Evidence` 已写入 `progress.md`，或已写明跳过原因
 
 ## Risks
 - 风险 1：待填写
