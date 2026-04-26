@@ -286,3 +286,23 @@
 - 命令：full profile 应用到临时 git repo 后运行 `.agents/scripts/verify-workflow-smoke.sh`
 - 结果：`Smoke passed`
 - 结论：full overlay 不会覆盖掉 base 的 release hygiene 和 router 行为断言。
+
+### Release Hygiene Sync Finding 1
+- 时间：2026-04-26
+- 来源：`git push origin main`
+- 位置：GitHub remote `sendream/codex-workflow-starter`
+- 结论：`main` 当前远端提交为 `ef7c89526dc993380b69296aa18a18b78e61fb9b`，本地 `main` 不是 fast-forward；通过 SSH 22 会被关闭，通过 `ssh.github.com:443` 能认证但 fetch pack 多次超时。
+- 影响：不能安全强推 `main`，否则可能覆盖远端未知提交；本轮已改为推送分支 `codex/release-hygiene-20260426`。
+- 是否需要调整计划：是
+
+### Release Hygiene Sync Validation 1
+- 时间：2026-04-26
+- 命令：`bash .agents/scripts/verify-workflow-smoke.sh`、`sh .agents/scripts/run-workflow-evals.sh`、`bash .agents/scripts/verify-windows-browser-regression-smoke.sh`
+- 位置：`/mnt/c/Users/admin/Desktop/kaifa/kxdjd`
+- 结果：全部通过。
+- 结论：业务项目 workflow 同步后可用；同步前备份在 `.agents/state/sync-backup-20260426-112106/`。
+
+### Release Hygiene Sync Decision 1
+- 决策内容：业务项目 `AGENTS.md` 不直接覆盖，只补 release hygiene 相关规则；workflow scripts / skills / templates / eval 可覆盖同步。
+- 原因：业务项目 `AGENTS.md` 已包含 workspace boundary、Graphify 策略和项目知识入口，直接覆盖会破坏项目约束。
+- 备选方案为什么不用：全量 `apply-starter-pack.sh --overwrite` 会覆盖项目 references 和业务定制，不符合“不破坏现有东西”的边界。

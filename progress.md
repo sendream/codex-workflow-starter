@@ -7,8 +7,8 @@
 - 当前负责事项：从业务复杂任务复盘结果反向优化 starter-pack
 - Graphify：skipped
 - 三文件状态：active
-- Next Action：等待用户确认是否提交 / 推送，或是否同步到 Codex Home / 业务项目
-- Blocked By：none
+- Next Action：远端 `main` 需要先集成未知提交 `ef7c895`，当前已推送到分支 `codex/release-hygiene-20260426`
+- Blocked By：GitHub SSH pack fetch/push main 不稳定；main 非 fast-forward，不能安全直接推送
 
 ## Summary
 已完成发布治理优化：修复 tooling-map 占位符对 router 的误判，新增 release hygiene 三个状态区块，并让 ship-check / smoke / eval 覆盖 dirty worktree、验证豁免、UI 回归证据和归档路径一致性。
@@ -122,9 +122,9 @@
 | `git diff --check` | exit 0 | 本轮 diff 无空白错误 |
 
 ### 未验证
-- 内容：尚未提交 / 推送本轮 release hygiene 优化；尚未同步到 Codex Home / 业务项目
-- 原因：等待用户确认下一步
-- 风险：远端仓库、Codex Home 和业务项目暂时没有本轮新增 release hygiene 模板与规则
+- 内容：远端 `main` 尚未更新到本轮提交
+- 原因：远端 `main` 当前为 `ef7c895`，本地 `main` 不是 fast-forward；fetch 该远端提交时 SSH pack 传输超时，不能安全 merge/rebase
+- 风险：GitHub 默认 `main` 暂时没有本轮变更；已推送备份分支 `codex/release-hygiene-20260426`
 
 ## Reboot Check
 | question | answer |
@@ -133,14 +133,14 @@
 | 当前目标是什么？ | 把业务复杂任务复盘暴露出的发布治理缺口固化到 starter-pack |
 | 已经学到什么？ | release 任务最容易漏的是 dirty worktree 归因、验证豁免、UI 证据和 stale archive path |
 | 已经完成什么？ | router 占位符修复、release hygiene 模板、skills/rules/smoke/eval 和文档更新 |
-| 下一步是什么？ | 用户确认后提交 / 推送，必要时同步 Codex Home 和业务项目 |
+| 下一步是什么？ | 网络稳定后 fetch 远端 `main`，再 merge/rebase 本轮分支并快进 main |
 
 ## Handoff
 - 当前阶段：收口中
-- 已完成：release hygiene 优化和主要验证
-- 正在做：等待用户确认提交 / 推送 / 同步
-- 下一步：提交本轮变更；如用户要求，再同步到 Codex Home / 业务项目
+- 已完成：release hygiene 优化、主要验证、业务项目同步、远端分支推送
+- 正在做：等待远端 main 可安全集成
+- 下一步：网络稳定后 fetch 远端 `main`，再 merge/rebase 本轮分支并快进 main
 - 必须先读的文件：`task_plan.md`、`progress.md`、`starter-pack/project/.agents/templates/progress.md`、`starter-pack/project/.agents/skills/ship-check/SKILL.md`
 - 归档建议：完成后复制三文件到 `.agents/tasks/20260426-release-hygiene/`
 - 归档状态：not-archived
-- 当前最大风险：未提交前本轮优化只存在于工作区
+- 当前最大风险：远端 `main` 未更新；本轮变更在远端分支 `codex/release-hygiene-20260426`

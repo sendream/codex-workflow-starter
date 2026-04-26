@@ -209,3 +209,22 @@
   - eval 正向通过，删除 `case-19-release-hygiene.md` 的负向场景失败。
   - full profile 临时初始化后 smoke 通过。
   - 脚本语法、starter contract、diff check 通过。
+
+## Submit / Sync Addendum
+- 时间：2026-04-26
+- 本地提交：
+  - `677698c feat: add release hygiene workflow gates`
+- 远端同步：
+  - 已推送分支：`codex/release-hygiene-20260426`
+  - `main` 未强推；远端 `main` 为未知提交 `ef7c89526dc993380b69296aa18a18b78e61fb9b`，需要 fetch 后再安全集成。
+- Codex Home：
+  - `/mnt/d/WSL/codex-home/AGENTS.md` 与 starter global `AGENTS.md` 一致，本轮无需覆盖。
+- 业务项目同步：
+  - 目标：`/mnt/c/Users/admin/Desktop/kaifa/kxdjd`
+  - 备份：`.agents/state/sync-backup-20260426-112106/`
+  - 已同步 workflow scripts / skills / templates / eval / `code_review.md` / `tooling-map.md`
+  - `AGENTS.md` 保留业务定制，仅补 release hygiene 规则。
+- 同步验证：
+  - 业务项目 workflow smoke 通过。
+  - 业务项目 eval 通过。
+  - 业务项目 Windows browser regression smoke 通过。
