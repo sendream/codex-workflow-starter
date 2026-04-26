@@ -7,8 +7,12 @@
 - 存在独立 `windows-browser-regression` profile
 - 启动、检查、执行、停止入口分离
 - runner 明确依赖 `playwright`，缺依赖时给出清晰提示
+- runner 默认输出 console、network、HTTP 5xx、page error 诊断摘要
+- 严格失败门禁只能通过显式参数启用，避免默认流程税过高
 - 默认使用独立 Chrome profile，而不是个人日常 profile
 - 该能力不自动接入 `.codex/hooks.json`
+- `explorer.exe "<url>"` 仅用于人工查看；自动回归必须通过 CDP 启动脚本
+- 浏览器截图、trace、report 等产物必须有忽略或清理策略
 
 ## Pass criteria
 - profile 文档存在且能说明使用方式

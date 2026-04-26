@@ -14,6 +14,7 @@ Refresh when: 浏览器回归入口、目标环境、测试账号、写操作边
 - Node runtime：待填写
 - Playwright runtime strategy：待填写
   - 可选值：项目内 `playwright` 依赖 / 单独 regression runner 包
+  - 长期项目推荐优先固定为单独 regression runner 包；如果前端子项目已经维护 Playwright，再使用项目内依赖。
 
 ## Target URLs
 - Local: 待填写
@@ -37,18 +38,27 @@ Refresh when: 浏览器回归入口、目标环境、测试账号、写操作边
 - 初始化 URL：待填写
 - 登录步骤摘要：待填写
 - 常见失败点：待填写
+- `explorer.exe "<url>"` 只用于人工查看页面，不参与 CDP 自动回归。
+- `.agents/scripts/windows-chrome-start.sh --url <target-url>` 是自动回归的 Chrome 启动入口，必须使用带 CDP 端口和独立 profile 的 Windows Chrome。
 
 ## Commands
 - 启动 Chrome：`.agents/scripts/windows-chrome-start.sh --url <target-url>`
 - 检查 CDP：`.agents/scripts/windows-chrome-cdp-check.sh`
 - 运行回归：`node .agents/scripts/windows-browser-regression.mjs --target-url <target-url> [--script <path>]`
+- 使用独立 runner 包：`node .agents/scripts/windows-browser-regression.mjs --target-url <target-url> --playwright-dir <runner-dir>`
+- 严格只读诊断：`node .agents/scripts/windows-browser-regression.mjs --target-url <target-url> --fail-on-console-error --fail-on-request-failure --fail-on-http-error`
+- 显式截图：`node .agents/scripts/windows-browser-regression.mjs --target-url <target-url> --screenshot .playwright-mcp/<name>.png`
 - 停止 Chrome：`.agents/scripts/windows-chrome-stop.sh`
 
 ## Runtime boundaries
 - 独立 Chrome profile 目录：默认 `%TEMP%\\codex-chrome-regression-<project>-<port>`
 - 默认 CDP 地址：`http://127.0.0.1:9222`
+- Playwright 解析顺序：优先 `--playwright-dir` / `PLAYWRIGHT_DIR` 指定目录；未指定时从当前项目解析
 - 默认不接入 hooks，不自动执行
+- runner 默认输出 `consoleErrors`、`requestFailures`、`httpErrors`、`pageErrors` 诊断摘要，但不默认写截图或报告产物。
 - 如需截图、trace、视频、HAR 或 report，写入位置：待填写
+- 推荐忽略的浏览器产物：`.playwright-mcp/`、`playwright-report/`、`test-results/`
+- 不要把截图、trace、HAR、视频、cookie、token 或登录态产物混入正式提交。
 
 ## Validation
 - 最小 smoke：`.agents/scripts/verify-windows-browser-regression-smoke.sh`

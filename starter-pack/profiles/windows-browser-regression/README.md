@@ -50,9 +50,33 @@ node .agents/scripts/windows-browser-regression.mjs --target-url http://localhos
 .agents/scripts/windows-chrome-stop.sh
 ```
 
+严格只读诊断可显式打开失败门禁：
+
+```bash
+node .agents/scripts/windows-browser-regression.mjs \
+  --target-url http://localhost:3000 \
+  --fail-on-console-error \
+  --fail-on-request-failure \
+  --fail-on-http-error
+```
+
+如果 `playwright` 不安装在项目根，可以显式指定独立 runner 包目录：
+
+```bash
+node .agents/scripts/windows-browser-regression.mjs \
+  --target-url http://localhost:3000 \
+  --playwright-dir /path/to/regression-runner
+```
+
+手工查看与自动回归不要混用：
+- `explorer.exe "<url>"` 只用于人工查看页面
+- 自动回归必须用 `.agents/scripts/windows-chrome-start.sh` 启动带 CDP 端口和独立 profile 的 Windows Chrome
+
 约束：
 - 该 profile 不会修改 `.codex/hooks.json`
 - 该 profile 不会默认打开 Chrome，也不会自动跑页面回归
 - 必须使用独立 Chrome profile，不能复用个人日常 profile
-- runner 默认要求项目本身已有 `playwright` 依赖；若没有，只会给出明确缺口提示
+- runner 默认从当前项目解析 `playwright`；也可通过 `--playwright-dir` 或 `PLAYWRIGHT_DIR` 指向独立 regression runner 包
+- runner 默认只输出诊断摘要，不默认写截图、trace、视频或 report
+- 如需产物，显式写入 `.playwright-mcp/` 或临时目录，并在项目 `.gitignore` 忽略 `.playwright-mcp/`、`playwright-report/`、`test-results/`
 - `verify-windows-browser-regression-smoke.sh` 只验证脚本和文档结构，不会假装真实连接 Windows Chrome

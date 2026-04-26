@@ -184,6 +184,12 @@ hook manifest 只覆盖 full profile 的 `SessionStart` / `UserPromptSubmit` / `
   --dry-run
 ```
 
+browser regression 的默认定位是显式页面回归入口，不进入 hooks：
+- `explorer.exe "<url>"` 只作为人工查看，不参与自动回归
+- 自动回归必须通过 `.agents/scripts/windows-chrome-start.sh` 启动带 CDP 端口和独立 profile 的 Windows Chrome
+- `windows-browser-regression.mjs` 默认输出 console/network/page/http 诊断摘要；需要阻断时显式加 `--fail-on-console-error`、`--fail-on-request-failure`、`--fail-on-http-error`
+- 截图、trace、report 等产物应显式写入 `.playwright-mcp/` 或临时目录，并在真实项目忽略 `.playwright-mcp/`、`playwright-report/`、`test-results/`
+
 如果还要把全局 `AGENTS.md` 复制到某个 Codex Home：
 
 ```bash

@@ -108,6 +108,14 @@ copy_tree() {
     rel="${file#${src_root}/}"
     dst="${dst_root}/${rel}"
 
+    case "$rel" in
+      __pycache__/*|*/__pycache__/*|*.pyc)
+        printf 'skip   %s (generated python cache)\n' "$dst"
+        SKIPPED=$((SKIPPED + 1))
+        continue
+        ;;
+    esac
+
     if [[ -e "$dst" && "$OVERWRITE" -ne 1 ]]; then
       if [[ "$allow_created_overwrite" -eq 1 ]] && grep -Fxq "$dst" "$CREATED_TMP"; then
         :

@@ -144,3 +144,99 @@
 - 命令：`bash starter-pack/scripts/verify-starter-pack-contract.sh`
 - 结果：`Starter pack contract passed`
 - 结论：hook manifest/render/merge 合同未被破坏。
+
+### Compatibility Finding 1
+- 时间：2026-04-25
+- 来源：真实 `hook-dispatch.sh stop` 验证
+- 位置：`starter-pack/profiles/full/project/.agents/scripts/hook-dispatch.sh`
+- 结论：Stop hook 通过 `sh "$RUNNER"` 调用 Bash smoke runner，在 WSL/Ubuntu `dash` 下失败：`set: Illegal option -o pipefail`。
+- 影响：手工 `bash verify-workflow-smoke.sh` 通过不代表 Codex Stop hook 自动 smoke 可用。
+- 是否需要调整计划：是
+
+### Compatibility Finding 2
+- 时间：2026-04-25
+- 来源：WSL -> `powershell.exe` 环境变量验证
+- 位置：`windows-chrome-stop.sh`
+- 结论：当前环境里 Bash 临时环境变量不会可靠进入 PowerShell；stop 脚本不能依赖 `$env:CHROME_REMOTE_PORT` 和 `$env:CHROME_PROFILE_PREFIX`。
+- 影响：匹配条件可能退化为过宽，存在误停 Chrome 风险。
+- 是否需要调整计划：是
+
+### Compatibility Finding 3
+- 时间：2026-04-25
+- 来源：starter apply 初始化验证
+- 位置：`starter-pack/project/.agents/scripts/__pycache__`
+- 结论：Python 缓存产物已混入 starter，`apply-starter-pack.sh` 未过滤时会复制到新项目。
+- 影响：污染新项目 workflow 资产。
+- 是否需要调整计划：是
+
+### Compatibility Validation 1
+- 时间：2026-04-25
+- 命令：full profile 临时初始化后运行 `.agents/scripts/verify-workflow-smoke.sh`
+- 结果：`Smoke passed`，并且 `pycache_in_init=0`
+- 结论：Stop hook Bash runner 断言和 pycache 过滤已生效。
+
+### Compatibility Validation 2
+- 时间：2026-04-25
+- 命令：业务项目 `sh .agents/scripts/hook-dispatch.sh stop`
+- 结果：`latest_smoke_tail=Smoke passed`，`dirty_flag=no`
+- 结论：真实 Codex Stop hook 路径不再因 `sh` / `pipefail` 失败。
+
+### Compatibility Validation 3
+- 时间：2026-04-25
+- 命令：业务项目 Windows Chrome `--port 9334` start / cdp-check / stop / post-stop check
+- 结果：启动后 `/json/version` 可访问；stop 后 `curl` 返回超时退出码 28；unused port stop 输出 `No matching Chrome processes found.`
+- 结论：WSL 控制 Windows Chrome 的显式启停链路可用，stop 不再依赖 WSL 环境变量传递。
+
+### Compatibility Validation 4
+- 时间：2026-04-25
+- 命令：`node .agents/scripts/windows-browser-regression.mjs --playwright-dir <fake-runner> --cdp-origin http://127.0.0.1:9`
+- 结果：报 `fetch failed`，不是 `playwright dependency is missing`
+- 结论：runner 已能从独立目录解析 Playwright；真实页面回归仍需要真实 Playwright 依赖和可用 CDP。
+
+### Browser Flow Finding 1
+- 时间：2026-04-26
+- 来源：浏览器流程复评
+- 位置：`starter-pack/profiles/windows-browser-regression/project/.agents/scripts/windows-browser-regression.mjs`
+- 结论：现有 runner 只输出 `title/url`，无法默认暴露 console error、request failure、HTTP 5xx 和 page error。
+- 影响：页面有明显异常时可能仍显示回归脚本成功；本轮已改为默认输出四类诊断摘要，并提供显式 strict flags。
+- 是否需要调整计划：是
+
+### Browser Flow Finding 2
+- 时间：2026-04-26
+- 来源：浏览器流程复评
+- 位置：`.agents/references/browser-regression.md`
+- 结论：`explorer.exe "<url>"` 与 CDP 自动回归入口容易混淆。
+- 影响：如果用普通 Chrome 窗口做自动回归，Playwright runner 无法稳定 attach；本轮已明确 `explorer.exe` 只用于人工查看，自动回归必须用 `windows-chrome-start.sh`。
+- 是否需要调整计划：是
+
+### Browser Flow Finding 3
+- 时间：2026-04-26
+- 来源：业务项目现场检查
+- 位置：`/mnt/c/Users/admin/Desktop/kaifa/kxdjd/.playwright-mcp`
+- 结论：业务项目已有截图、page snapshot、console log 等浏览器产物目录。
+- 影响：长期项目容易把临时浏览器产物混入提交；本轮新增 `.agents/templates/browser-regression-gitignore.md`，并给业务前端子仓库 `.gitignore` 补浏览器产物忽略规则。
+- 是否需要调整计划：是
+
+### Browser Flow Validation 1
+- 时间：2026-04-26
+- 命令：`bash .agents/scripts/verify-windows-browser-regression-smoke.sh`（红灯阶段）
+- 结果：先失败于 runner 诊断、strict flags、截图、文档边界和产物忽略策略。
+- 结论：新增断言能捕获本轮浏览器流程缺口。
+
+### Browser Flow Validation 2
+- 时间：2026-04-26
+- 命令：fake CDP + fake Playwright runner
+- 结果：默认运行 exit 0；strict flags 运行 exit 非零；`consoleErrors`、`requestFailures`、`httpErrors`、`pageErrors`、截图写入和 URL query/hash 脱敏均通过。
+- 结论：runner 新行为经过行为级验证，不只是 grep 结构验证。
+
+### Browser Flow Validation 3
+- 时间：2026-04-26
+- 命令：starter base smoke / eval / contract，full + browser profile 临时初始化 smoke，业务项目 workflow / eval / browser smoke，Windows Chrome 9337 start / cdp-check / stop
+- 结果：均通过；Windows Chrome stop 后 CDP 不可访问。
+- 结论：本轮优化未破坏 starter 主流程、业务项目 workflow 或 WSL -> Windows Chrome 控制链路。
+
+### Browser Flow Validation 4
+- 时间：2026-04-26
+- 命令：业务前端子仓库 `git diff --check`
+- 结果：全量检查失败于既有 `.env` 尾随空白 / BOM；限定本轮触及 `.gitignore` 检查通过。
+- 结论：业务前端存在历史空白噪声，本轮新增 `.gitignore` 内容本身无 diff-check 问题。

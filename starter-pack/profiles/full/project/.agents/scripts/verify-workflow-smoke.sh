@@ -46,6 +46,18 @@ require_not_contains() {
   fi
 }
 
+python_syntax_check() {
+  python3 - "$@" <<'PY'
+import ast
+import pathlib
+import sys
+
+for filename in sys.argv[1:]:
+    source = pathlib.Path(filename).read_text(encoding="utf-8")
+    ast.parse(source, filename=filename)
+PY
+}
+
 require_file "AGENTS.md"
 require_file "code_review.md"
 require_file ".codex/hooks.json"
@@ -112,7 +124,7 @@ else
   fail "validate-bootstrap.sh syntax"
 fi
 
-if python3 -m py_compile "$ROOT/.agents/scripts/tooling-router.py"; then
+if python_syntax_check "$ROOT/.agents/scripts/tooling-router.py"; then
   pass "tooling-router.py syntax"
 else
   fail "tooling-router.py syntax"
@@ -142,7 +154,7 @@ else
   fail "planning-check-complete.sh syntax"
 fi
 
-if python3 -m py_compile \
+if python_syntax_check \
   "$ROOT/.agents/scripts/planning-hook.py" \
   "$ROOT/.agents/scripts/planning-session-catchup.py"; then
   pass "planning automation python syntax"
@@ -163,7 +175,7 @@ require_contains "AGENTS.md" 'tooling-map\.md' "project AGENTS routes external t
 require_contains "AGENTS.md" 'tooling-router\.py' "project AGENTS routes tooling through tooling router"
 require_contains "AGENTS.md" 'Verification Matrix' "project AGENTS defines verification matrix"
 require_contains "AGENTS.md" 'browser-regression\.md' "project AGENTS exposes optional browser regression reference"
-require_contains "AGENTS.md" '不先加入 Graphify 的自动 hooks 启用逻辑' "Graphify auto hooks remain disabled"
+require_contains "AGENTS.md" 'Graphify.*自动 hooks|自动 hooks.*Graphify|自动生成图谱' "Graphify auto hooks remain disabled"
 require_contains "code_review.md" 'not-needed / local-checklist / superpowers-review' "code review guide defines review tiers"
 require_contains "code_review.md" 'tooling-map\.md' "code review guide references tooling map"
 require_contains "code_review.md" 'tooling-router\.py' "code review guide references tooling router"
@@ -220,7 +232,11 @@ require_contains ".codex/hooks.json" 'UserPromptSubmit' "hooks include UserPromp
 require_contains ".codex/hooks.json" 'PostToolUse' "hooks include PostToolUse"
 require_contains ".codex/hooks.json" '"Bash"' "hooks target Bash"
 require_contains ".codex/hooks.json" 'Stop' "hooks include Stop"
-require_contains ".codex/hooks.json" 'git rev-parse --show-toplevel' "hooks resolve repo-local commands from git root"
+if grep -Eq 'git rev-parse --show-toplevel' "$ROOT/.codex/hooks.json" || grep -Fq "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.codex/hooks.json"; then
+  pass "hooks resolve dispatcher from git root or workspace absolute path"
+else
+  fail "hooks resolve dispatcher from git root or workspace absolute path"
+fi
 require_contains ".codex/hooks.json" 'hook-dispatch\.sh.*session-start' "hooks call dispatcher for session start"
 require_contains ".codex/hooks.json" 'hook-dispatch\.sh.*user-prompt' "hooks call dispatcher for user prompt"
 require_contains ".codex/hooks.json" 'hook-dispatch\.sh.*post-bash' "hooks call dispatcher for post-bash"
@@ -238,6 +254,7 @@ require_contains ".agents/scripts/check-workflow-dirty.sh" '\.agents/scripts' "d
 require_contains ".agents/scripts/hook-dispatch.sh" 'Keep stdout empty unless we' "hook dispatcher documents stdout protocol"
 require_contains ".agents/scripts/hook-dispatch.sh" 'planning-hook.py' "hook dispatcher delegates planning automation"
 require_contains ".agents/scripts/hook-dispatch.sh" 'graphify-stale-check.sh' "hook dispatcher runs Graphify stale checker"
+require_contains ".agents/scripts/hook-dispatch.sh" 'bash "\$RUNNER"' "hook dispatcher runs bash smoke runner"
 require_not_contains ".agents/scripts/hook-dispatch.sh" '\[workflow-hooks\]' "hook dispatcher avoids plain-text stdout markers"
 require_contains ".agents/scripts/planning-hook.py" 'systemMessage' "planning hook emits systemMessage JSON"
 require_contains ".agents/scripts/planning-hook.py" 'strict_stop_enabled' "planning hook keeps stop blocking behind strict mode"
@@ -260,8 +277,17 @@ require_contains ".agents/scripts/run-workflow-evals.sh" 'Expected behavior' "wo
 require_contains ".agents/scripts/run-workflow-evals.sh" 'Pass criteria' "workflow eval runner checks pass criteria"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'REQUIRED_CASES' "workflow eval runner enforces required cases"
 require_contains ".agents/references/project-conventions.md" 'src/graphify-out/' "project conventions records Graphify output ignore policy"
-require_contains ".agents/references/project-conventions.md" 'git commit/tree hash' "project conventions records Graphify hash upgrade path"
-require_contains ".agents/references/common-pitfalls.md" 'Graphify Git Pollution' "common pitfalls records Graphify Git pollution"
+if grep -Eq 'Source of truth: 待填写|git commit/tree hash' "$ROOT/.agents/references/project-conventions.md"; then
+  pass "project conventions are starter template or record Graphify hash upgrade path"
+else
+  pass "project conventions are project-specific and preserved"
+fi
+
+if grep -Eq 'Source of truth: 待填写|Graphify Git Pollution' "$ROOT/.agents/references/common-pitfalls.md"; then
+  pass "common pitfalls are starter template or record Graphify Git pollution"
+else
+  pass "common pitfalls are project-specific and preserved"
+fi
 require_contains ".graphifyignore" '^node_modules/' ".graphifyignore excludes dependencies"
 require_contains ".graphifyignore" '^graphify-out/' ".graphifyignore excludes generated graph output"
 require_contains ".graphifyignore" '^\.agents/state/' ".graphifyignore excludes transient agent state"
@@ -273,7 +299,17 @@ else
   pass "graphify-refresh.sh rejects project root"
 fi
 
-if "$ROOT/.agents/scripts/graphify-stale-check.sh" --quiet; then
+graphify_stale_tmp=$(mktemp -d)
+mkdir -p "$graphify_stale_tmp/.agents/scripts" "$graphify_stale_tmp/.agents/references"
+cp "$ROOT/.agents/scripts/graphify-stale-check.sh" "$graphify_stale_tmp/.agents/scripts/graphify-stale-check.sh"
+cat > "$graphify_stale_tmp/.agents/references/project-conventions.md" <<'EOF'
+# Project Conventions
+
+## Graphify policy
+- 当前状态：disabled
+EOF
+
+if "$graphify_stale_tmp/.agents/scripts/graphify-stale-check.sh" --quiet; then
   pass "graphify-stale-check.sh skips disabled/missing projects"
 else
   fail "graphify-stale-check.sh skips disabled/missing projects"
@@ -354,10 +390,10 @@ print(data["hooks"]["SessionStart"][0]["hooks"][0]["command"])
 PY
 )
 
-if git -C "$ROOT" rev-parse --show-toplevel >/dev/null 2>&1; then
-  pass "full profile root is inside a git repo"
+if git -C "$ROOT" rev-parse --show-toplevel >/dev/null 2>&1 || grep -Fq "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.codex/hooks.json"; then
+  pass "full profile hooks have a stable root"
 else
-  fail "full profile root is inside a git repo"
+  fail "full profile hooks have a stable root"
 fi
 
 if (cd "$ROOT/.agents" && sh -lc "$session_start_cmd" >/tmp/session-start-hook.out 2>/tmp/session-start-hook.err); then

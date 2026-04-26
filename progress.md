@@ -1,17 +1,17 @@
 # Progress
 
 ## Current Status
-- 当前阶段：收口中
-- 最后更新时间：2026-04-25
+- 当前阶段：浏览器流程优化回归完成
+- 最后更新时间：2026-04-26
 - 当前 owner：Codex
-- 当前负责事项：第二阶段 tooling router 自动按需启用
+- 当前负责事项：浏览器处理流程优化
 - Graphify：skipped
 - 三文件状态：active
-- Next Action：最终 diff check、临时仓库提交并重试推送
-- Blocked By：GitHub DNS 影响推送，不影响本地提交
+- Next Action：等待用户确认是否提交 / 推送
+- Blocked By：业务前端子仓库存在既有 `.env` diff-check 尾随空白噪声，不影响本轮触及文件
 
 ## Summary
-已实现 `tooling-router.py`，支持按 `Risk Tier`、`Verification Matrix` 和 `tooling-map.md` 自动选择并运行已配置工具；第一阶段推送仍因 DNS 失败未完成。
+已在不引入 `chrome-devtools-mcp` 的前提下优化浏览器流程：runner 增加默认诊断摘要和显式 strict flags，文档澄清 `explorer.exe` 与 CDP 自动化边界，新增浏览器产物忽略片段，并同步到业务项目。
 
 ## Delivery Metadata
 - Requirement ID：workflow-tooling-router
@@ -45,12 +45,16 @@
 - [x] 新增 `case-18-tooling-router.md`
 - [x] 更新 AGENTS、code_review、skills、templates、tooling-map、README、方案总文档
 - [x] 完成 base/full/eval/负向/contract 主要验证
+- [x] 完成浏览器流程优化红灯验证
+- [x] 完成 runner 诊断、strict flags、截图路径和 URL 脱敏验证
+- [x] 同步业务项目 browser regression 文件和前端子仓库 `.gitignore`
+- [x] 完成 starter / 业务项目 browser smoke 与真实 Windows Chrome 启停验证
 
 ## In Progress
-- [ ] 临时仓库提交并重试推送
+- [ ] 无
 
 ## Next
-- [ ] 如果推送仍失败，保留临时仓库路径和提交号
+- [ ] 用户确认后提交 / 推送
 
 ## Validation
 
@@ -66,6 +70,39 @@
 | 删除临时项目 case-18 后运行 eval | exit 1 | 负向 eval 有效 |
 | `python3 -m py_compile ... && bash -n ... && sh -n ...` | exit 0 | 脚本语法通过 |
 | `bash starter-pack/scripts/verify-starter-pack-contract.sh` | exit 0 | starter hook 合同通过 |
+
+### WSL / Windows 兼容性修复验证
+| command / check | result | conclusion |
+|---|---|---|
+| full smoke 红灯 | 失败于 `hook dispatcher runs bash smoke runner` | 回归断言能捕获 Stop hook 用 `sh` 跑 Bash runner 的问题 |
+| browser smoke 红灯 | 失败于 Chrome stop 参数内联和 `--playwright-dir` | 回归断言能捕获 WSL env 传递和 runner 依赖策略问题 |
+| starter contract 红灯 | 失败于 pycache 过滤断言 | 回归断言能捕获初始化污染问题 |
+| `bash starter-pack/scripts/verify-starter-pack-contract.sh` | `Starter pack contract passed` | apply 脚本 pycache 过滤合同通过 |
+| full profile 临时初始化 + smoke | `Smoke passed`, `pycache_in_init=0` | full 初始化不再复制 Python 缓存，hook-dispatch 回归通过 |
+| windows-browser-regression profile smoke | `Windows browser regression smoke passed` | Chrome stop 参数内联和 `--playwright-dir` 断言通过 |
+| 业务项目 `bash .agents/scripts/verify-workflow-smoke.sh` | `Smoke passed` | 已同步业务项目 workflow，并通过 smoke |
+| 业务项目 `sh .agents/scripts/hook-dispatch.sh stop` | `latest_smoke_tail=Smoke passed`, `dirty_flag=no` | 真实 Stop hook 自动 smoke 路径已修复 |
+| Windows Chrome 9334 启动 / CDP / stop | stop 后 `cdp_9334_after_stop_rc=28` | 独立端口 Chrome 可启动、可检查、可停止 |
+| `--playwright-dir` fake runner | 报 `fetch failed` 而不是 `playwright dependency is missing` | runner 已能从独立目录解析 Playwright，失败点推进到 CDP 连接 |
+
+### 浏览器流程优化验证
+| command / check | result | conclusion |
+|---|---|---|
+| browser smoke 红灯 | 失败 13 项：缺 runner 诊断、strict flags、截图、文档边界和产物策略 | 新断言能捕获本轮目标缺口 |
+| gitignore snippet 红灯 | 失败 4 项：缺 `.agents/templates/browser-regression-gitignore.md` | 新断言能捕获产物忽略策略缺口 |
+| `bash starter-pack/profiles/windows-browser-regression/project/.agents/scripts/verify-windows-browser-regression-smoke.sh` | `Windows browser regression smoke passed` | starter browser profile 通过 |
+| 业务项目 `bash .agents/scripts/verify-windows-browser-regression-smoke.sh` | `Windows browser regression smoke passed` | 业务项目 browser profile 同步通过 |
+| fake CDP + fake Playwright runner | `default_rc_zero`、`strict_rc_nonzero`、诊断四类、截图、URL 脱敏均 pass | runner 行为不是只靠 grep 验证 |
+| `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | `Smoke passed` | base workflow 未被破坏 |
+| `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | `Workflow evals passed` | eval 未被破坏 |
+| `bash starter-pack/scripts/verify-starter-pack-contract.sh` | `Starter pack contract passed` | starter 合同未被破坏 |
+| full + browser profile 临时初始化后 smoke | `Smoke passed` / `Windows browser regression smoke passed` | full 与 browser profile 可叠加 |
+| 业务项目 `bash .agents/scripts/verify-workflow-smoke.sh` | `Smoke passed` | 业务项目 workflow 未被破坏 |
+| 业务项目 `sh .agents/scripts/run-workflow-evals.sh` | `Workflow evals passed` | 业务项目 eval 未被破坏 |
+| Windows Chrome 9337 start / cdp-check / stop | stop 后 CDP 不可访问 | 真实 WSL -> Windows Chrome 链路可用 |
+| `git diff --check` | exit 0 | 方案仓库本轮 diff 无空白错误 |
+| 业务前端 `git diff --check -- .gitignore` | exit 0 | 本轮触及 `.gitignore` 无空白错误 |
+| 业务前端全量 `git diff --check` | exit 2，既有 `.env` 尾随空白 / BOM | 历史噪声，不属于本轮改动 |
 
 ### 未验证
 - 内容：尚未完成第二阶段提交和推送

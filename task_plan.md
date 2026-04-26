@@ -141,3 +141,45 @@
 | time | action | result | next different attempt |
 |---|---|---|---|
 | 2026-04-25 | 重试推送第一阶段提交 | `Could not resolve hostname github.com` | 保留临时提交，继续本地第二阶段 |
+
+## Compatibility Fix Addendum
+- 时间：2026-04-25
+- 触发：用户要求完整修复 WSL/Windows 兼容性。
+- Risk Tier：high
+- 需求来源：用户直接要求；本轮不是业务 PRD。
+- 修复范围：
+  - full profile `hook-dispatch.sh` Stop hook 自动 smoke 路径
+  - Windows Chrome stop 的 WSL -> PowerShell 参数传递
+  - browser regression runner 的独立 Playwright 目录解析
+  - starter apply 脚本过滤 `__pycache__` / `*.pyc`
+  - starter 与业务项目对应脚本同步
+- 验收标准：
+  - full profile smoke 能捕获并通过真实 hook Stop 路径
+  - Windows Chrome start/check/stop 在独立端口可运行，且 stop 后端口不可访问
+  - browser smoke 覆盖 stop 参数内联和 `--playwright-dir`
+  - starter contract 覆盖 pycache 过滤
+  - 业务项目 smoke/eval/browser-smoke 通过
+
+## Browser Flow Optimization Addendum
+- 时间：2026-04-26
+- 触发：用户确认不集成 `chrome-devtools-mcp`，要求优化现有浏览器处理流程并做回归。
+- Risk Tier：high
+- 需求来源：用户直接要求；本轮不是业务 PRD。
+- 设计决策：
+  - 继续以 Windows Chrome CDP + Playwright runner 作为主流程，不引入 `chrome-devtools-mcp`
+  - runner 默认只输出诊断摘要，不默认写截图、trace、视频或 report
+  - console error、request failure、HTTP 5xx 只在显式 strict flags 下阻断，避免流程税过高
+  - `explorer.exe "<url>"` 只作为人工查看入口，自动回归必须用 `windows-chrome-start.sh`
+  - 提供浏览器产物 `.gitignore` 片段模板，不自动覆盖项目现有 `.gitignore`
+- 修复范围：
+  - browser regression runner 诊断输出与 strict flags
+  - browser regression reference / README / eval / smoke
+  - browser regression gitignore snippet
+  - 业务项目同步文件与前端子仓库 `.gitignore`
+- 验收标准：
+  - browser smoke 红灯能捕获诊断、边界和产物忽略缺口
+  - starter / 业务项目 browser smoke 通过
+  - fake CDP + fake Playwright 能验证诊断输出、URL 脱敏、截图和 strict failure
+  - starter base smoke、eval、contract 通过
+  - full + browser profile 临时初始化后 smoke 通过
+  - 真实 Windows Chrome start / cdp-check / stop 通过
