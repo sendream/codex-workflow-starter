@@ -7,6 +7,8 @@
 - 当前负责事项：待填写
 - Graphify：disabled / missing / enabled-fresh / enabled-stale / used / refresh-proposed / refreshed / skipped
 - 三文件状态：active / archived / needs-sync / stale
+- Next Action：待填写
+- Blocked By：none / 待填写
 
 ## Summary
 一句话说明当前进展。
@@ -23,9 +25,13 @@
 |---|---|---|
 | Superpowers | not-used / used | 待填写 |
 | brainstorming | not-needed / light / full | 待填写 |
+| risk_tier | low / standard / high / release | 待填写 |
 | project-context | not-needed / used | 待填写 |
 | requirements-to-plan | not-needed / used | 待填写 |
 | planning-with-files | hook / manual / unavailable | 待填写 |
+| tooling-map | not-needed / read / missing / unavailable | 待填写 |
+| tooling-router | not-needed / planned / run / validate-only | 待填写 |
+| verification_matrix | not-needed / drafted / checked | 待填写 |
 | Graphify | disabled / missing / fresh / stale / refreshed | 待填写 |
 | ship-check | not-needed / used | 待填写 |
 | code_review | not-needed / local-checklist / superpowers-review | 待填写 |

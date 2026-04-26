@@ -14,6 +14,10 @@ case-06-graphify-refresh.md
 case-11-planning-file-hygiene.md
 case-13-brainstorming-design-gate.md
 case-14-code-review-gate.md
+case-15-risk-tier-and-verification-matrix.md
+case-16-tooling-map.md
+case-17-stop-hook-soft-gate.md
+case-18-tooling-router.md
 "
 
 pass() {

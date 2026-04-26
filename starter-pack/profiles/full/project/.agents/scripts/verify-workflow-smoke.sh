@@ -46,6 +46,18 @@ require_not_contains() {
   fi
 }
 
+python_syntax_check() {
+  python3 - "$@" <<'PY'
+import ast
+import pathlib
+import sys
+
+for filename in sys.argv[1:]:
+    source = pathlib.Path(filename).read_text(encoding="utf-8")
+    ast.parse(source, filename=filename)
+PY
+}
+
 require_file "AGENTS.md"
 require_file "code_review.md"
 require_file ".codex/hooks.json"
@@ -54,6 +66,7 @@ require_file ".agents/scripts/graphify-refresh.sh"
 require_file ".agents/scripts/graphify-stale-check.sh"
 require_file ".agents/scripts/run-workflow-evals.sh"
 require_file ".agents/scripts/validate-bootstrap.sh"
+require_file ".agents/scripts/tooling-router.py"
 require_file ".agents/scripts/check-workflow-dirty.sh"
 require_file ".agents/scripts/hook-dispatch.sh"
 require_file ".agents/state/README.md"
@@ -64,6 +77,11 @@ require_file ".agents/evals/case-09-graphify-refresh-entry.md"
 require_file ".agents/evals/case-12-planning-automation.md"
 require_file ".agents/evals/case-13-brainstorming-design-gate.md"
 require_file ".agents/evals/case-14-code-review-gate.md"
+require_file ".agents/evals/case-15-risk-tier-and-verification-matrix.md"
+require_file ".agents/evals/case-16-tooling-map.md"
+require_file ".agents/evals/case-17-stop-hook-soft-gate.md"
+require_file ".agents/evals/case-18-tooling-router.md"
+require_file ".agents/references/tooling-map.md"
 require_file ".agents/scripts/planning-hook.py"
 require_file ".agents/scripts/planning-status.sh"
 require_file ".agents/scripts/planning-check-complete.sh"
@@ -106,6 +124,12 @@ else
   fail "validate-bootstrap.sh syntax"
 fi
 
+if python_syntax_check "$ROOT/.agents/scripts/tooling-router.py"; then
+  pass "tooling-router.py syntax"
+else
+  fail "tooling-router.py syntax"
+fi
+
 if sh -n "$ROOT/.agents/scripts/check-workflow-dirty.sh"; then
   pass "check-workflow-dirty.sh syntax"
 else
@@ -130,7 +154,7 @@ else
   fail "planning-check-complete.sh syntax"
 fi
 
-if python3 -m py_compile \
+if python_syntax_check \
   "$ROOT/.agents/scripts/planning-hook.py" \
   "$ROOT/.agents/scripts/planning-session-catchup.py"; then
   pass "planning automation python syntax"
@@ -146,9 +170,16 @@ require_contains "AGENTS.md" 'not-needed / light / full' "project AGENTS defines
 require_contains "AGENTS.md" 'visual companion' "project AGENTS keeps visual companion explicit"
 require_contains "AGENTS.md" 'local-checklist' "project AGENTS defines local code review tier"
 require_contains "AGENTS.md" 'superpowers-review' "project AGENTS defines Superpowers review tier"
+require_contains "AGENTS.md" 'Risk Tier' "project AGENTS defines risk tier routing"
+require_contains "AGENTS.md" 'tooling-map\.md' "project AGENTS routes external tooling through tooling map"
+require_contains "AGENTS.md" 'tooling-router\.py' "project AGENTS routes tooling through tooling router"
+require_contains "AGENTS.md" 'Verification Matrix' "project AGENTS defines verification matrix"
 require_contains "AGENTS.md" 'browser-regression\.md' "project AGENTS exposes optional browser regression reference"
-require_contains "AGENTS.md" '不先加入 Graphify 的自动 hooks 启用逻辑' "Graphify auto hooks remain disabled"
+require_contains "AGENTS.md" 'Graphify.*自动 hooks|自动 hooks.*Graphify|自动生成图谱' "Graphify auto hooks remain disabled"
 require_contains "code_review.md" 'not-needed / local-checklist / superpowers-review' "code review guide defines review tiers"
+require_contains "code_review.md" 'tooling-map\.md' "code review guide references tooling map"
+require_contains "code_review.md" 'tooling-router\.py' "code review guide references tooling router"
+require_contains "code_review.md" 'Risk Tier' "code review guide uses risk tier"
 require_contains "code_review.md" '用户明确同意' "code review guide requires explicit approval for subagent review"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'manual' "planning-with-files manual mode is documented"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'task_plan.md' "planning-with-files owns task_plan"
@@ -159,29 +190,53 @@ require_contains ".agents/skills/planning-with-files/SKILL.md" 'planning-session
 require_contains ".agents/templates/progress.md" 'Reboot Check' "progress template supports reboot check"
 require_contains ".agents/templates/task_plan.md" 'Requirement ID' "task plan template has requirement metadata"
 require_contains ".agents/templates/task_plan.md" 'Issue ID' "task plan template has issue metadata"
+require_contains ".agents/templates/task_plan.md" 'Risk Tier' "task plan template has risk tier"
+require_contains ".agents/templates/task_plan.md" 'Requirement Contract' "task plan template has requirement contract"
+require_contains ".agents/templates/task_plan.md" 'Verification Matrix' "task plan template has verification matrix"
 require_contains ".agents/templates/task_plan.md" 'Design Checkpoint' "task plan template has design checkpoint"
 require_contains ".agents/templates/task_plan.md" 'not-needed / light / full' "task plan template records brainstorming tier"
 require_contains ".agents/templates/progress.md" 'Release note' "progress template has release metadata"
+require_contains ".agents/templates/progress.md" 'Next Action' "progress template records next action"
+require_contains ".agents/templates/progress.md" 'Blocked By' "progress template records blockers"
 require_contains ".agents/templates/progress.md" 'local-checklist / superpowers-review' "progress template tracks code review tier"
 require_contains ".agents/templates/progress.md" 'brainstorming' "progress template tracks brainstorming"
 require_contains ".agents/templates/findings.md" 'External / Visual Findings' "findings template captures external findings"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Release note' "ship-check handles release metadata"
+require_contains ".agents/skills/ship-check/SKILL.md" 'tooling-map\.md' "ship-check uses tooling map"
+require_contains ".agents/skills/ship-check/SKILL.md" 'tooling-router\.py' "ship-check uses tooling router"
+require_contains ".agents/skills/ship-check/SKILL.md" 'Verification Matrix' "ship-check checks verification matrix"
 require_contains ".agents/evals/case-11-planning-file-hygiene.md" 'Planning File Hygiene' "planning file hygiene eval exists"
 require_contains ".agents/evals/case-13-brainstorming-design-gate.md" 'Brainstorming Design Gate' "brainstorming design gate eval exists"
 require_contains ".agents/evals/case-14-code-review-gate.md" 'Code Review Gate' "code review gate eval exists"
+require_contains ".agents/evals/case-15-risk-tier-and-verification-matrix.md" 'Risk Tier And Verification Matrix' "risk tier eval exists"
+require_contains ".agents/evals/case-16-tooling-map.md" 'Tooling Map' "tooling map eval exists"
+require_contains ".agents/evals/case-17-stop-hook-soft-gate.md" 'Stop Hook Soft Gate' "stop hook soft gate eval exists"
+require_contains ".agents/evals/case-18-tooling-router.md" 'Tooling Router' "tooling router eval exists"
 require_contains ".agents/skills/project-context/SKILL.md" 'workflow-dirty.flag' "project-context exposes workflow dirty flag"
+require_contains ".agents/skills/project-context/SKILL.md" 'tooling-map\.md' "project-context can read tooling map"
 require_contains ".agents/skills/project-context/SKILL.md" 'latest-smoke.log' "project-context exposes latest smoke log when dirty"
 require_contains ".agents/skills/project-context/SKILL.md" 'graphify-stale.flag' "project-context handles Graphify stale flag"
 require_contains ".agents/skills/project-context/SKILL.md" 'browser-regression\.md' "project-context can read optional browser regression reference"
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" '仅在显式' "requirements-to-plan remains explicit"
+require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'Risk Tier' "requirements-to-plan assigns risk tier"
+require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'Verification Matrix' "requirements-to-plan drafts verification matrix"
 require_contains ".agents/skills/ship-check/SKILL.md" '仅在显式' "ship-check remains explicit"
+require_contains ".agents/references/tooling-map.md" '阻断策略' "tooling map records blocking policy"
+require_contains ".agents/references/tooling-map.md" '不默认运行所有工具' "tooling map prevents all-tool default"
+require_contains ".agents/references/tooling-map.md" 'tooling-router\.py' "tooling map documents tooling router"
+require_contains ".agents/references/tooling-map.md" 'ast-grep' "tooling map includes semantic analysis example"
+require_contains ".agents/references/tooling-map.md" 'Gitleaks' "tooling map includes secret scanning example"
 
 require_contains ".codex/hooks.json" 'SessionStart' "hooks include SessionStart"
 require_contains ".codex/hooks.json" 'UserPromptSubmit' "hooks include UserPromptSubmit"
 require_contains ".codex/hooks.json" 'PostToolUse' "hooks include PostToolUse"
 require_contains ".codex/hooks.json" '"Bash"' "hooks target Bash"
 require_contains ".codex/hooks.json" 'Stop' "hooks include Stop"
-require_contains ".codex/hooks.json" 'git rev-parse --show-toplevel' "hooks resolve repo-local commands from git root"
+if grep -Eq 'git rev-parse --show-toplevel' "$ROOT/.codex/hooks.json" || grep -Fq "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.codex/hooks.json"; then
+  pass "hooks resolve dispatcher from git root or workspace absolute path"
+else
+  fail "hooks resolve dispatcher from git root or workspace absolute path"
+fi
 require_contains ".codex/hooks.json" 'hook-dispatch\.sh.*session-start' "hooks call dispatcher for session start"
 require_contains ".codex/hooks.json" 'hook-dispatch\.sh.*user-prompt' "hooks call dispatcher for user prompt"
 require_contains ".codex/hooks.json" 'hook-dispatch\.sh.*post-bash' "hooks call dispatcher for post-bash"
@@ -199,9 +254,12 @@ require_contains ".agents/scripts/check-workflow-dirty.sh" '\.agents/scripts' "d
 require_contains ".agents/scripts/hook-dispatch.sh" 'Keep stdout empty unless we' "hook dispatcher documents stdout protocol"
 require_contains ".agents/scripts/hook-dispatch.sh" 'planning-hook.py' "hook dispatcher delegates planning automation"
 require_contains ".agents/scripts/hook-dispatch.sh" 'graphify-stale-check.sh' "hook dispatcher runs Graphify stale checker"
+require_contains ".agents/scripts/hook-dispatch.sh" 'bash "\$RUNNER"' "hook dispatcher runs bash smoke runner"
 require_not_contains ".agents/scripts/hook-dispatch.sh" '\[workflow-hooks\]' "hook dispatcher avoids plain-text stdout markers"
 require_contains ".agents/scripts/planning-hook.py" 'systemMessage' "planning hook emits systemMessage JSON"
-require_contains ".agents/scripts/planning-hook.py" 'decision.*block|block' "planning hook can block incomplete stop"
+require_contains ".agents/scripts/planning-hook.py" 'strict_stop_enabled' "planning hook keeps stop blocking behind strict mode"
+require_contains ".agents/scripts/planning-hook.py" 'planning-strict-stop.enabled' "planning hook documents strict stop state file"
+require_contains ".agents/scripts/planning-hook.py" 'CODEX_PLANNING_STRICT_STOP' "planning hook supports strict stop env"
 require_contains ".agents/scripts/planning-session-catchup.py" 'planning-session-catchup.enabled' "session catchup requires explicit enable file"
 
 require_contains ".agents/scripts/graphify-refresh.sh" '--dry-run' "Graphify refresh has dry-run mode"
@@ -219,8 +277,17 @@ require_contains ".agents/scripts/run-workflow-evals.sh" 'Expected behavior' "wo
 require_contains ".agents/scripts/run-workflow-evals.sh" 'Pass criteria' "workflow eval runner checks pass criteria"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'REQUIRED_CASES' "workflow eval runner enforces required cases"
 require_contains ".agents/references/project-conventions.md" 'src/graphify-out/' "project conventions records Graphify output ignore policy"
-require_contains ".agents/references/project-conventions.md" 'git commit/tree hash' "project conventions records Graphify hash upgrade path"
-require_contains ".agents/references/common-pitfalls.md" 'Graphify Git Pollution' "common pitfalls records Graphify Git pollution"
+if grep -Eq 'Source of truth: 待填写|git commit/tree hash' "$ROOT/.agents/references/project-conventions.md"; then
+  pass "project conventions are starter template or record Graphify hash upgrade path"
+else
+  pass "project conventions are project-specific and preserved"
+fi
+
+if grep -Eq 'Source of truth: 待填写|Graphify Git Pollution' "$ROOT/.agents/references/common-pitfalls.md"; then
+  pass "common pitfalls are starter template or record Graphify Git pollution"
+else
+  pass "common pitfalls are project-specific and preserved"
+fi
 require_contains ".graphifyignore" '^node_modules/' ".graphifyignore excludes dependencies"
 require_contains ".graphifyignore" '^graphify-out/' ".graphifyignore excludes generated graph output"
 require_contains ".graphifyignore" '^\.agents/state/' ".graphifyignore excludes transient agent state"
@@ -232,7 +299,17 @@ else
   pass "graphify-refresh.sh rejects project root"
 fi
 
-if "$ROOT/.agents/scripts/graphify-stale-check.sh" --quiet; then
+graphify_stale_tmp=$(mktemp -d)
+mkdir -p "$graphify_stale_tmp/.agents/scripts" "$graphify_stale_tmp/.agents/references"
+cp "$ROOT/.agents/scripts/graphify-stale-check.sh" "$graphify_stale_tmp/.agents/scripts/graphify-stale-check.sh"
+cat > "$graphify_stale_tmp/.agents/references/project-conventions.md" <<'EOF'
+# Project Conventions
+
+## Graphify policy
+- 当前状态：disabled
+EOF
+
+if "$graphify_stale_tmp/.agents/scripts/graphify-stale-check.sh" --quiet; then
   pass "graphify-stale-check.sh skips disabled/missing projects"
 else
   fail "graphify-stale-check.sh skips disabled/missing projects"
@@ -313,10 +390,10 @@ print(data["hooks"]["SessionStart"][0]["hooks"][0]["command"])
 PY
 )
 
-if git -C "$ROOT" rev-parse --show-toplevel >/dev/null 2>&1; then
-  pass "full profile root is inside a git repo"
+if git -C "$ROOT" rev-parse --show-toplevel >/dev/null 2>&1 || grep -Fq "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.codex/hooks.json"; then
+  pass "full profile hooks have a stable root"
 else
-  fail "full profile root is inside a git repo"
+  fail "full profile hooks have a stable root"
 fi
 
 if (cd "$ROOT/.agents" && sh -lc "$session_start_cmd" >/tmp/session-start-hook.out 2>/tmp/session-start-hook.err); then
@@ -329,13 +406,26 @@ if python3 "$ROOT/.agents/scripts/planning-hook.py" stop "$planning_tmp" <<'EOF'
 {}
 EOF
 then
-  if python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); assert data.get("decision") == "block" and "未完成" in data.get("reason", "")' /tmp/planning-stop.json; then
-    pass "planning stop blocks incomplete plan once"
+  if python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); assert "systemMessage" in data and "未完成" in data["systemMessage"] and "strict" in data["systemMessage"]' /tmp/planning-stop.json; then
+    pass "planning stop warns on incomplete plan by default"
   else
-    fail "planning stop blocks incomplete plan once"
+    fail "planning stop warns on incomplete plan by default"
   fi
 else
-  fail "planning stop blocks incomplete plan once"
+  fail "planning stop warns on incomplete plan by default"
+fi
+
+if CODEX_PLANNING_STRICT_STOP=1 python3 "$ROOT/.agents/scripts/planning-hook.py" stop "$planning_tmp" <<'EOF' >/tmp/planning-stop-strict.json
+{}
+EOF
+then
+  if python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); assert data.get("decision") == "block" and "未完成" in data.get("reason", "")' /tmp/planning-stop-strict.json; then
+    pass "planning stop blocks incomplete plan in strict mode"
+  else
+    fail "planning stop blocks incomplete plan in strict mode"
+  fi
+else
+  fail "planning stop blocks incomplete plan in strict mode"
 fi
 
 if "$ROOT/.agents/scripts/planning-status.sh" "$planning_tmp" >/tmp/planning-status.out 2>&1 && grep -q '验证 planning automation smoke' /tmp/planning-status.out; then

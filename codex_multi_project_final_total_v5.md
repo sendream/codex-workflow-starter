@@ -1,8 +1,8 @@
-# Codex 多项目方案 V4（治理增强版）
+# Codex 多项目方案 V5（低流程税工具接入层）
 
 ## 一句话定稿
 
-这版是在 V3 基础上补齐 6 个治理缺口后的稳定版：
+这版是在 V4 治理增强版基础上，补齐“长期项目质量工具如何接入但不抬高默认流程税”的版本：
 
 1. **复杂任务定义只有一个权威来源**
 2. **需求索引 / 功能索引强制带 owner 和更新时间**
@@ -10,6 +10,10 @@
 4. **Graphify 只在试点项目启用，并补生命周期管理**
 5. **每个项目只允许一个权威 hooks 集成策略**
 6. **每个项目保留一组固定 smoke cases 验证流程没有变差**
+7. **复杂任务按 Risk Tier 决定流程强度，不按步骤数量一刀切**
+8. **外部确定性工具统一登记到 tooling-map，不默认运行所有工具**
+9. **Verification Matrix 把改动类型映射到最小必要验证**
+10. **Stop hook 默认 warning，strict mode 才 block**
 
 目标：
 - 多项目可长期维护
@@ -18,6 +22,7 @@
 - 图谱不失控
 - hooks 不互相覆盖
 - 流程升级后能回归验证
+- 长期项目能持续推进，不因工具和 hooks 变重而卡住
 
 ---
 
@@ -59,6 +64,26 @@
 修正：
 - 每个项目都保留固定 smoke cases
 - 每次更新流程 / skill 后至少跑一轮检查
+
+### 7. 长期项目工具接入容易失控
+修正：
+- 新增 `.agents/references/tooling-map.md`
+- 工具只登记状态、触发条件、命令和阻断策略
+- ast-grep、Gitleaks、Semgrep、CodeQL、OpenRewrite、Repomix 等只作为候选确定性工具，不进入默认主流程
+- 只有项目 owner 标记为 `block` 的工具失败时才阻断交付
+
+### 8. 验证强度依赖临场判断
+修正：
+- 复杂任务必须判断 `Risk Tier`：`low / standard / high / release`
+- `task_plan.md` 增加 `Requirement Contract`
+- `task_plan.md` 增加 `Verification Matrix`
+- `ship-check` 和 `code_review.md` 按风险和 tooling map 收口，而不是默认全量工具扫描
+
+### 9. Stop hook 阻断过重
+修正：
+- full profile 的 Stop hook 默认只返回 warning
+- 只有 `.agents/state/planning-strict-stop.enabled` 或 `CODEX_PLANNING_STRICT_STOP=1` 启用时才 block
+- 目标是提醒长期推进，不把每轮开发退出都变成流程税
 
 ---
 
@@ -123,6 +148,25 @@
 
 ---
 
+## 5. 质量工具接入层
+只负责把确定性工具纳入项目质量体系，不接管 Codex 主流程：
+
+- `.agents/references/tooling-map.md`
+- `.agents/scripts/tooling-router.py`
+- `Risk Tier`
+- `Requirement Contract`
+- `Verification Matrix`
+
+### 原则
+- 不默认运行所有工具
+- 不把工具命令写进全局规则
+- 不把工具自动运行写入 hooks
+- 自动按需启用统一通过 `tooling-router.py --mode plan/run/validate`
+- 只有项目 owner 标记为 `block` 的工具失败才阻断交付
+- 工具输出只作为事实证据，不替代 planning、review、ship-check
+
+---
+
 ## 多项目最终目录
 
 ## 一、全局目录
@@ -164,7 +208,8 @@ project-x/
 │  │  ├─ architecture-notes.md
 │  │  ├─ common-pitfalls.md
 │  │  ├─ requirements-index.md
-│  │  └─ feature-index.md
+│  │  ├─ feature-index.md
+│  │  └─ tooling-map.md
 │  ├─ skills/
 │  │  ├─ project-context/
 │  │  │  └─ SKILL.md
@@ -183,7 +228,10 @@ project-x/
 │     ├─ case-02-cross-module-bug.md
 │     ├─ case-03-ship-check.md
 │     ├─ case-04-unknown-module-read.md
-│     └─ case-05-handoff-continuation.md
+│     ├─ case-05-handoff-continuation.md
+│     ├─ case-15-risk-tier-and-verification-matrix.md
+│     ├─ case-16-tooling-map.md
+│     └─ case-17-stop-hook-soft-gate.md
 ├─ graphify-out/             # 按需启用
 ├─ .graphifyignore           # 按需启用
 └─ .codex/
@@ -279,15 +327,32 @@ project-x/
 ### Complex-task path
 复杂任务必须按以下顺序执行：
 1. 先走 `project-context`
-2. 如涉及需求或功能清单，显式走 `requirements-to-plan`
-3. 启用 `planning-with-files`
-4. 维护：
+2. 判断 Superpowers `brainstorming` Design Gate 档位
+3. 判断并记录 `Risk Tier`
+4. 如涉及需求或功能清单，显式走 `requirements-to-plan`
+5. 启用 `planning-with-files`
+6. 维护：
    - `task_plan.md`
    - `findings.md`
    - `progress.md`
-5. 阶段切换时写 `handoff`
-6. 接近完成时显式走 `ship-check`
-7. 最后参考 `code_review.md` 做收口
+7. 开始执行前填好 `Requirement Contract`、`Verification Matrix` 和 `Execution Table`
+8. 如需要外部工具，读取 `.agents/references/tooling-map.md`，只按当前风险选择必要工具
+9. 阶段切换时写 `handoff`
+10. 接近完成时显式走 `ship-check`
+11. 最后按 `Code Review Gate` 做收口
+
+## Risk Tier
+- `low`：最小验证，不强制完整三文件。
+- `standard`：普通代码改动，focused 验证 + local checklist。
+- `high`：跨模块、高风险或标准化改造，必须填写 `Requirement Contract` 和 `Verification Matrix`。
+- `release`：发布、部署或关键交付收口，必须补发布前置项、回退点、人工 QA 和 release note。
+
+## Tooling Integration Layer
+- `.agents/references/tooling-map.md` 是外部工具唯一登记入口。
+- `.agents/scripts/tooling-router.py` 是自动按需选择和运行工具的唯一入口。
+- 不默认运行所有工具。
+- 未安装、未登记或非 `block` 的工具不能阻断交付。
+- Graphify 和 Repomix 这类重上下文工具保持显式触发。
 
 ### Fast path
 如果不满足复杂任务条件，则走 fast path：
@@ -327,10 +392,13 @@ project-x/
   - `.agents/references/common-pitfalls.md`
   - `.agents/references/requirements-index.md`
   - `.agents/references/feature-index.md`
+  - `.agents/references/tooling-map.md`
 
 ## Review / validation
 - 项目级 review 优先参考根目录 `code_review.md`。
 - 行为变化、缺陷修复、关键实现替换后，优先补齐或更新最小必要测试。
+- 复杂任务按 `Verification Matrix` 验证。
+- 如需外部工具，按 `.agents/references/tooling-map.md` 的状态和阻断策略执行。
 
 ## Graphify governance
 - Graphify 只在试点项目按需启用，不全局默认开启。
@@ -921,6 +989,9 @@ Graphify 只在满足以下条件的项目试点：
 - `case-03-ship-check.md`
 - `case-04-unknown-module-read.md`
 - `case-05-handoff-continuation.md`
+- `case-15-risk-tier-and-verification-matrix.md`
+- `case-16-tooling-map.md`
+- `case-17-stop-hook-soft-gate.md`
 
 ## 规则
 - 每次修改 `project-context` / `requirements-to-plan` / `ship-check` / 模板后
@@ -1005,6 +1076,9 @@ V4 的核心不是“再加流程”，而是：
 - **阶段性 skills 默认显式触发**
 - **Graphify 受治理，不乱扩**
 - **hooks 只有一个权威策略**
+- **工具接入只走 tooling-map，不默认全量运行**
+- **复杂任务按 Risk Tier 和 Verification Matrix 控制验证强度**
+- **Stop hook 默认提醒，strict 才阻断**
 - **流程改完必须有回归检查**
 
 
@@ -1019,6 +1093,9 @@ V4 的核心不是“再加流程”，而是：
 - `case-03-ship-check.md`
 - `case-04-unknown-module-read.md`
 - `case-05-handoff-continuation.md`
+- `case-15-risk-tier-and-verification-matrix.md`
+- `case-16-tooling-map.md`
+- `case-17-stop-hook-soft-gate.md`
 
 ### 规则
 - 每次修改 `project-context`、`requirements-to-plan`、`ship-check`、模板或 Graphify 使用规则后
@@ -1036,6 +1113,9 @@ V4 的核心不是“再加流程”，而是：
 - **索引文件强制带 owner、更新时间、来源和刷新条件**
 - **阶段性 skills 默认显式触发**
 - **Graphify 只作为复杂项目的知识图谱加速层**
+- **外部确定性工具只通过 tooling-map 接入**
+- **Risk Tier 和 Verification Matrix 保证低流程税与高质量之间可调节**
+- **Stop hook 默认 soft gate，必要时 strict**
 - **规则尽量缓存友好**
 - **复杂任务只吃最小必要上下文**
 - **长日志先净化再进入上下文**

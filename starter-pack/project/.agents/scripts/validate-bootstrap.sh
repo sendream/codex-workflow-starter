@@ -83,6 +83,7 @@ check_file ".agents/references/project-conventions.md"
 check_file ".agents/references/architecture-notes.md"
 check_file ".agents/references/requirements-index.md"
 check_file ".agents/references/feature-index.md"
+check_file ".agents/references/tooling-map.md"
 
 check_required_line ".agents/references/project-conventions.md" '^Owner: .+' "Owner"
 check_required_line ".agents/references/project-conventions.md" '^Source of truth: .+' "Source of truth"
@@ -91,6 +92,10 @@ check_required_line ".agents/references/project-conventions.md" 'Main build comm
 check_required_line ".agents/references/project-conventions.md" 'Main test command: .+' "Main test command"
 check_required_line ".agents/references/requirements-index.md" 'Requirement ID' "Requirement map"
 check_required_line ".agents/references/feature-index.md" 'Feature ID' "Feature map"
+check_required_line ".agents/references/tooling-map.md" '^Owner: .+' "Owner"
+check_required_line ".agents/references/tooling-map.md" '^Source of truth: .+' "Source of truth"
+check_required_line ".agents/references/tooling-map.md" '^Refresh when: .+' "Refresh when"
+check_required_line ".agents/references/tooling-map.md" '阻断策略' "Blocking policy"
 
 if [ "$WARNINGS" -eq 0 ]; then
   printf 'bootstrap validation passed\n'

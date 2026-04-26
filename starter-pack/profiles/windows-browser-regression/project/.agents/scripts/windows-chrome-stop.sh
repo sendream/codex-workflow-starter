@@ -44,14 +44,27 @@ if ! command -v powershell.exe >/dev/null 2>&1; then
   exit 127
 fi
 
-export CHROME_REMOTE_PORT="$PORT"
-export CHROME_PROFILE_PREFIX="$PROFILE_PREFIX"
+ps_escape() {
+  printf "%s" "$1" | sed "s/'/''/g"
+}
+
+PS_CHROME_REMOTE_PORT="$(ps_escape "$PORT")"
+PS_CHROME_PROFILE_PREFIX="$(ps_escape "$PROFILE_PREFIX")"
 
 powershell.exe -NoProfile -Command '
+  $remotePort = '"'"$PS_CHROME_REMOTE_PORT"'"'
+  $profilePrefix = '"'"$PS_CHROME_PROFILE_PREFIX"'"'
+
+  if ([string]::IsNullOrWhiteSpace($remotePort) -or [string]::IsNullOrWhiteSpace($profilePrefix)) {
+    Write-Error "remote port and profile prefix are required"
+    exit 2
+  }
+
   $procs = Get-CimInstance Win32_Process | Where-Object {
+    $cmd = [string]$_.CommandLine
     $_.Name -eq "chrome.exe" -and
-    $_.CommandLine -like "*--remote-debugging-port=$env:CHROME_REMOTE_PORT*" -and
-    $_.CommandLine -like "*$env:CHROME_PROFILE_PREFIX*"
+    $cmd.Contains("--remote-debugging-port=$remotePort") -and
+    $cmd.Contains($profilePrefix)
   }
 
   if (-not $procs) {
@@ -59,6 +72,7 @@ powershell.exe -NoProfile -Command '
     exit 0
   }
 
-  $procs | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-  Write-Output ("Stopped {0} Chrome process(es)." -f $procs.Count)
+  $matched = @($procs)
+  $matched | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+  Write-Output ("Stopped {0} Chrome process(es)." -f $matched.Count)
 ' | tr -d '\r'

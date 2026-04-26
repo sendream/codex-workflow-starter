@@ -49,7 +49,7 @@ case "$EVENT" in
     fi
 
     if [ -f "$DIRTY_FLAG" ] || sh "$DIRTY_CHECKER" --quiet >/dev/null 2>&1; then
-      if sh "$RUNNER" >"$LOG_FILE" 2>&1; then
+      if bash "$RUNNER" >"$LOG_FILE" 2>&1; then
         date -Iseconds > "$LAST_FILE"
         rm -f "$DIRTY_FLAG"
       else

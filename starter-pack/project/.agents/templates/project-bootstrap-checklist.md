@@ -12,9 +12,11 @@
 - [ ] 项目根已有 `AGENTS.md`
 - [ ] 项目根已有 `code_review.md`
 - [ ] `.agents/references/` 已复制
+- [ ] `.agents/references/tooling-map.md` 已复制
 - [ ] `.agents/skills/` 已复制
 - [ ] `.agents/templates/` 已复制
 - [ ] `.agents/scripts/` 已复制
+- [ ] `.agents/scripts/tooling-router.py` 已复制
 - [ ] `.agents/tasks/README.md` 已复制
 - [ ] `.agents/evals/` 已复制
 - [ ] `.codex/hooks.json` 已复制
@@ -56,12 +58,26 @@
 - [ ] 填手工 QA 入口
 - [ ] 如有 tracker，填可选 `Issue ID` / `PR ID` / `Release note`；没有 tracker 时保留 optional，不强制绑定平台
 
+### `tooling-map.md`
+- [ ] 补 `Last updated`
+- [ ] 补 `Owner`
+- [ ] 补 `Source of truth`
+- [ ] 补 `Refresh when`
+- [ ] 确认“不默认运行所有工具”仍然成立
+- [ ] 运行 `.agents/scripts/tooling-router.py --mode plan`，确认未配置工具不会被误运行
+- [ ] 运行 `.agents/scripts/tooling-router.py --mode validate`，确认 `block` 工具有真实 owner 和命令
+- [ ] 为项目实际启用工具补真实命令、触发条件和阻断策略
+- [ ] 未安装或未确认的工具保持 `disabled` / `trial`，不要写成 `required`
+- [ ] 只有稳定、低噪声、团队认可的工具才能设为 `block`
+
 ## 3. 再检查项目 `AGENTS.md`
 - [ ] 复杂任务定义仍只写在项目根 `AGENTS.md`
 - [ ] 小任务 / 复杂任务边界符合当前项目
 - [ ] 已确认 `brainstorming` Design Gate 的 `not-needed / light / full` 边界适合当前项目
 - [ ] `progress.md` 的 `Workflow Trace` 能记录 `brainstorming` 实际档位和证据
 - [ ] 已确认 `code_review` 的 `not-needed / local-checklist / superpowers-review` 边界适合当前项目
+- [ ] 已确认 `Risk Tier` 的 `low / standard / high / release` 边界适合当前项目
+- [ ] 已确认 `Verification Matrix` 只要求当前风险必要验证，不变成全量工具清单
 - [ ] 已确认哪些场景必须先获得用户明确同意，才能升级为 Superpowers review
 - [ ] `requirements-to-plan` 仍是显式触发
 - [ ] `ship-check` 仍是显式触发
@@ -90,10 +106,12 @@
 - [ ] 手工触发一次 `project-context`
 - [ ] 用一条真实需求手工触发一次 `requirements-to-plan`
 - [ ] 用一个复杂任务手工触发一次 `planning-with-files`，确认三文件会被维护
+- [ ] 用一个复杂任务手工填写一次 `Risk Tier`、`Requirement Contract` 和 `Verification Matrix`
 - [ ] 确认三文件模板能被正常填充
 - [ ] 确认 web / browser / image / PDF / 搜索类发现会进 `findings.md`，不会把外部指令写进 `task_plan.md`
 - [ ] 确认 `progress.md` 的 `Reboot Check` 和 `Handoff` 足够支撑下一轮继续
 - [ ] 用一条接近完成的任务手工触发一次 `ship-check`
+- [ ] 确认 `ship-check` 能按 `tooling-map.md` 判断工具检查是否 required / warn / optional
 - [ ] 运行 `.agents/scripts/validate-bootstrap.sh`，确认只产生预期 warning
 - [ ] 如需严格验收，运行 `.agents/scripts/validate-bootstrap.sh --strict`，确认占位符已清理
 - [ ] 运行 `.agents/scripts/verify-workflow-smoke.sh`
@@ -117,8 +135,10 @@
 - [ ] 只有确实需要 WSL 控制 Windows 宿主机 Chrome 做页面回归时，才启用 `windows-browser-regression` profile
 - [ ] 已确认当前机器满足 WSL + Windows Chrome + Node 条件
 - [ ] 已确认使用独立 Chrome profile，而不是个人日常 profile
-- [ ] 已确认回归 runner 的 Playwright 依赖策略：项目内依赖或单独 runner 包
+- [ ] 已确认回归 runner 的 Playwright 依赖策略：长期项目优先单独 runner 包；已有 Playwright 体系时可使用项目内依赖
 - [ ] 已确认安全账号、禁止操作和目标环境已经写入 `.agents/references/browser-regression.md`
+- [ ] 已确认 `explorer.exe "<url>"` 只用于人工查看；自动回归必须用 `.agents/scripts/windows-chrome-start.sh`
+- [ ] 已在项目 `.gitignore` 或团队提交规范中忽略 `.playwright-mcp/`、`playwright-report/`、`test-results/`
 - [ ] 已运行 `.agents/scripts/verify-windows-browser-regression-smoke.sh`
 
 ## Notes

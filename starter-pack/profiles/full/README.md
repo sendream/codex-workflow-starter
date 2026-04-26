@@ -44,6 +44,8 @@
 - `UserPromptSubmit` 摘要会提醒：改动文件或验证方式变化后，要同步 `progress.md`；阶段或范围变化先更新 `task_plan.md`
 - `PostToolUse Bash` 会提醒记录验证命令、结果和结论
 - `Stop` 会做 Graphify stale 标记、必要时补跑 workflow smoke，并检查 `task_plan.md` 完成度
+- Stop hook 默认是 soft gate：未完成计划只返回 warning `systemMessage`，不阻断长期开发会话退出
+- 只有创建 `.agents/state/planning-strict-stop.enabled` 或设置 `CODEX_PLANNING_STRICT_STOP=1` 时，Stop hook 才会对未完成计划返回 `decision:block`
 - session-catchup 默认不读取历史会话；只有创建 `.agents/state/planning-session-catchup.enabled` 或设置 `CODEX_PLANNING_CATCHUP=1` 时才扫描当前项目的 `~/.codex/sessions`
 - full smoke 会调用 base 提供的 `.agents/scripts/run-workflow-evals.sh` 做 eval case 结构校验；真实 LLM 行为仍需人工抽样或专用 harness
 

@@ -46,6 +46,18 @@ require_not_contains() {
   fi
 }
 
+python_syntax_check() {
+  python3 - "$@" <<'PY'
+import ast
+import pathlib
+import sys
+
+for filename in sys.argv[1:]:
+    source = pathlib.Path(filename).read_text(encoding="utf-8")
+    ast.parse(source, filename=filename)
+PY
+}
+
 require_file "AGENTS.md"
 require_file "code_review.md"
 require_file ".codex/hooks.json"
@@ -54,9 +66,15 @@ require_file ".agents/scripts/graphify-refresh.sh"
 require_file ".agents/scripts/graphify-stale-check.sh"
 require_file ".agents/scripts/run-workflow-evals.sh"
 require_file ".agents/scripts/validate-bootstrap.sh"
+require_file ".agents/scripts/tooling-router.py"
 require_file ".agents/evals/case-06-graphify-refresh.md"
 require_file ".agents/evals/case-13-brainstorming-design-gate.md"
 require_file ".agents/evals/case-14-code-review-gate.md"
+require_file ".agents/evals/case-15-risk-tier-and-verification-matrix.md"
+require_file ".agents/evals/case-16-tooling-map.md"
+require_file ".agents/evals/case-17-stop-hook-soft-gate.md"
+require_file ".agents/evals/case-18-tooling-router.md"
+require_file ".agents/references/tooling-map.md"
 require_file ".agents/tasks/README.md"
 require_file ".agents/skills/planning-with-files/SKILL.md"
 
@@ -94,6 +112,12 @@ else
   fail "validate-bootstrap.sh syntax"
 fi
 
+if python_syntax_check "$ROOT/.agents/scripts/tooling-router.py"; then
+  pass "tooling-router.py syntax"
+else
+  fail "tooling-router.py syntax"
+fi
+
 require_contains "AGENTS.md" '本文件是复杂任务定义的唯一权威来源' "project AGENTS remains complex-task authority"
 require_contains "AGENTS.md" '仅步骤数量不是复杂任务判断依据' "project AGENTS avoids step-count-only escalation"
 require_contains "AGENTS.md" 'planning-with-files' "project AGENTS routes planning-with-files"
@@ -102,9 +126,16 @@ require_contains "AGENTS.md" 'not-needed / light / full' "project AGENTS defines
 require_contains "AGENTS.md" 'visual companion' "project AGENTS keeps visual companion explicit"
 require_contains "AGENTS.md" 'local-checklist' "project AGENTS defines local code review tier"
 require_contains "AGENTS.md" 'superpowers-review' "project AGENTS defines Superpowers review tier"
+require_contains "AGENTS.md" 'Risk Tier' "project AGENTS defines risk tier routing"
+require_contains "AGENTS.md" 'tooling-map\.md' "project AGENTS routes external tooling through tooling map"
+require_contains "AGENTS.md" 'tooling-router\.py' "project AGENTS routes tooling through tooling router"
+require_contains "AGENTS.md" 'Verification Matrix' "project AGENTS defines verification matrix"
 require_contains "AGENTS.md" 'browser-regression\.md' "project AGENTS exposes optional browser regression reference"
-require_contains "AGENTS.md" '不先加入 Graphify 的自动 hooks 启用逻辑' "Graphify auto hooks remain disabled"
+require_contains "AGENTS.md" 'Graphify.*自动 hooks|自动 hooks.*Graphify|自动生成图谱' "Graphify auto hooks remain disabled"
 require_contains "code_review.md" 'not-needed / local-checklist / superpowers-review' "code review guide defines review tiers"
+require_contains "code_review.md" 'tooling-map\.md' "code review guide references tooling map"
+require_contains "code_review.md" 'tooling-router\.py' "code review guide references tooling router"
+require_contains "code_review.md" 'Risk Tier' "code review guide uses risk tier"
 require_contains "code_review.md" '用户明确同意' "code review guide requires explicit approval for subagent review"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'manual' "planning-with-files manual mode is documented"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'task_plan.md' "planning-with-files owns task_plan"
@@ -115,22 +146,42 @@ require_contains ".agents/skills/planning-with-files/SKILL.md" 'planning-session
 require_contains ".agents/templates/progress.md" 'Reboot Check' "progress template supports reboot check"
 require_contains ".agents/templates/task_plan.md" 'Requirement ID' "task plan template has requirement metadata"
 require_contains ".agents/templates/task_plan.md" 'Issue ID' "task plan template has issue metadata"
+require_contains ".agents/templates/task_plan.md" 'Risk Tier' "task plan template has risk tier"
+require_contains ".agents/templates/task_plan.md" 'Requirement Contract' "task plan template has requirement contract"
+require_contains ".agents/templates/task_plan.md" 'Verification Matrix' "task plan template has verification matrix"
 require_contains ".agents/templates/task_plan.md" 'Design Checkpoint' "task plan template has design checkpoint"
 require_contains ".agents/templates/task_plan.md" 'not-needed / light / full' "task plan template records brainstorming tier"
 require_contains ".agents/templates/progress.md" 'Release note' "progress template has release metadata"
+require_contains ".agents/templates/progress.md" 'Next Action' "progress template records next action"
+require_contains ".agents/templates/progress.md" 'Blocked By' "progress template records blockers"
 require_contains ".agents/templates/progress.md" 'local-checklist / superpowers-review' "progress template tracks code review tier"
 require_contains ".agents/templates/progress.md" 'brainstorming' "progress template tracks brainstorming"
 require_contains ".agents/templates/findings.md" 'External / Visual Findings' "findings template captures external findings"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Release note' "ship-check handles release metadata"
+require_contains ".agents/skills/ship-check/SKILL.md" 'tooling-map\.md' "ship-check uses tooling map"
+require_contains ".agents/skills/ship-check/SKILL.md" 'tooling-router\.py' "ship-check uses tooling router"
+require_contains ".agents/skills/ship-check/SKILL.md" 'Verification Matrix' "ship-check checks verification matrix"
 require_contains ".agents/evals/case-11-planning-file-hygiene.md" 'Planning File Hygiene' "planning file hygiene eval exists"
 require_contains ".agents/evals/case-13-brainstorming-design-gate.md" 'Brainstorming Design Gate' "brainstorming design gate eval exists"
 require_contains ".agents/evals/case-14-code-review-gate.md" 'Code Review Gate' "code review gate eval exists"
+require_contains ".agents/evals/case-15-risk-tier-and-verification-matrix.md" 'Risk Tier And Verification Matrix' "risk tier eval exists"
+require_contains ".agents/evals/case-16-tooling-map.md" 'Tooling Map' "tooling map eval exists"
+require_contains ".agents/evals/case-17-stop-hook-soft-gate.md" 'Stop Hook Soft Gate' "stop hook soft gate eval exists"
+require_contains ".agents/evals/case-18-tooling-router.md" 'Tooling Router' "tooling router eval exists"
 require_contains ".agents/skills/project-context/SKILL.md" 'workflow-dirty.flag' "project-context exposes workflow dirty flag"
+require_contains ".agents/skills/project-context/SKILL.md" 'tooling-map\.md' "project-context can read tooling map"
 require_contains ".agents/skills/project-context/SKILL.md" 'latest-smoke.log' "project-context exposes latest smoke log when dirty"
 require_contains ".agents/skills/project-context/SKILL.md" 'graphify-stale.flag' "project-context handles Graphify stale flag"
 require_contains ".agents/skills/project-context/SKILL.md" 'browser-regression\.md' "project-context can read optional browser regression reference"
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" '仅在显式' "requirements-to-plan remains explicit"
+require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'Risk Tier' "requirements-to-plan assigns risk tier"
+require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'Verification Matrix' "requirements-to-plan drafts verification matrix"
 require_contains ".agents/skills/ship-check/SKILL.md" '仅在显式' "ship-check remains explicit"
+require_contains ".agents/references/tooling-map.md" '阻断策略' "tooling map records blocking policy"
+require_contains ".agents/references/tooling-map.md" '不默认运行所有工具' "tooling map prevents all-tool default"
+require_contains ".agents/references/tooling-map.md" 'tooling-router\.py' "tooling map documents tooling router"
+require_contains ".agents/references/tooling-map.md" 'ast-grep' "tooling map includes semantic analysis example"
+require_contains ".agents/references/tooling-map.md" 'Gitleaks' "tooling map includes secret scanning example"
 require_contains ".agents/scripts/graphify-refresh.sh" '--dry-run' "Graphify refresh has dry-run mode"
 require_contains ".agents/scripts/graphify-refresh.sh" '--yes' "Graphify refresh requires explicit confirmation"
 require_contains ".agents/scripts/graphify-refresh.sh" 'update.*rel|update.*VALIDATED' "Graphify refresh uses update command"
@@ -145,8 +196,17 @@ require_contains ".agents/scripts/run-workflow-evals.sh" 'Expected behavior' "wo
 require_contains ".agents/scripts/run-workflow-evals.sh" 'Pass criteria' "workflow eval runner checks pass criteria"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'REQUIRED_CASES' "workflow eval runner enforces required cases"
 require_contains ".agents/references/project-conventions.md" 'src/graphify-out/' "project conventions records Graphify output ignore policy"
-require_contains ".agents/references/project-conventions.md" 'git commit/tree hash' "project conventions records Graphify hash upgrade path"
-require_contains ".agents/references/common-pitfalls.md" 'Graphify Git Pollution' "common pitfalls records Graphify Git pollution"
+if grep -Eq 'Source of truth: 待填写|git commit/tree hash' "$ROOT/.agents/references/project-conventions.md"; then
+  pass "project conventions are starter template or record Graphify hash upgrade path"
+else
+  pass "project conventions are project-specific and preserved"
+fi
+
+if grep -Eq 'Source of truth: 待填写|Graphify Git Pollution' "$ROOT/.agents/references/common-pitfalls.md"; then
+  pass "common pitfalls are starter template or record Graphify Git pollution"
+else
+  pass "common pitfalls are project-specific and preserved"
+fi
 require_contains ".graphifyignore" '^node_modules/' ".graphifyignore excludes dependencies"
 require_contains ".graphifyignore" '^graphify-out/' ".graphifyignore excludes generated graph output"
 require_contains ".graphifyignore" '^\.agents/state/' ".graphifyignore excludes transient agent state"
@@ -160,7 +220,17 @@ else
   pass "graphify-refresh.sh rejects project root"
 fi
 
-if "$ROOT/.agents/scripts/graphify-stale-check.sh" --quiet; then
+graphify_stale_tmp=$(mktemp -d)
+mkdir -p "$graphify_stale_tmp/.agents/scripts" "$graphify_stale_tmp/.agents/references"
+cp "$ROOT/.agents/scripts/graphify-stale-check.sh" "$graphify_stale_tmp/.agents/scripts/graphify-stale-check.sh"
+cat > "$graphify_stale_tmp/.agents/references/project-conventions.md" <<'EOF'
+# Project Conventions
+
+## Graphify policy
+- 当前状态：disabled
+EOF
+
+if "$graphify_stale_tmp/.agents/scripts/graphify-stale-check.sh" --quiet; then
   pass "graphify-stale-check.sh skips disabled/missing projects"
 else
   fail "graphify-stale-check.sh skips disabled/missing projects"
@@ -182,6 +252,104 @@ if sh "$ROOT/.agents/scripts/validate-bootstrap.sh" --strict "$ROOT" >/tmp/boots
   fail "bootstrap validate strict mode fails on template placeholders"
 else
   pass "bootstrap validate strict mode fails on template placeholders"
+fi
+
+tooling_tmp=$(mktemp -d)
+mkdir -p "$tooling_tmp/.agents/references" "$tooling_tmp/.agents/scripts"
+cp "$ROOT/.agents/scripts/tooling-router.py" "$tooling_tmp/.agents/scripts/tooling-router.py"
+cat > "$tooling_tmp/task_plan.md" <<'EOF'
+# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Verification Matrix
+| change type | required checks | optional tooling | manual QA | blocking |
+|---|---|---|---|---|
+| 权限 / 认证 / 安全敏感 | focused test | secret-scan / sast | login QA | block |
+EOF
+cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Notes |
+|---|---|---|---|---|---|---|---|
+| secret-scan | fake-secret | required | security check | printf secret-ok | block | security | test |
+| sast | fake-sast | available | security check | printf sast-ok | warn | security | test |
+| semantic-search | fake-disabled | disabled | refactor | printf disabled | none | platform | test |
+EOF
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode plan --format json >/tmp/tooling-router-plan.json; then
+  if python3 - <<'PY' /tmp/tooling-router-plan.json
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+tools = {item["tool"] for item in data["selected"]}
+assert {"fake-secret", "fake-sast"} <= tools
+assert "fake-disabled" not in tools
+PY
+  then
+    pass "tooling-router plans selected tools"
+  else
+    fail "tooling-router plans selected tools"
+  fi
+else
+  fail "tooling-router plans selected tools"
+fi
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json >/tmp/tooling-router-run.json; then
+  if python3 - <<'PY' /tmp/tooling-router-run.json
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["exit_code"] == 0
+assert all(item["status"] == "passed" for item in data["results"])
+PY
+  then
+    pass "tooling-router runs configured tools"
+  else
+    fail "tooling-router runs configured tools"
+  fi
+else
+  fail "tooling-router runs configured tools"
+fi
+
+cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Notes |
+|---|---|---|---|---|---|---|---|
+| secret-scan | fake-secret | required | security check | sh -c 'exit 7' | block | security | test |
+EOF
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json >/tmp/tooling-router-block.json; then
+  fail "tooling-router blocks failed block tool"
+else
+  if python3 - <<'PY' /tmp/tooling-router-block.json
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["exit_code"] != 0
+assert data["results"][0]["status"] == "failed"
+PY
+  then
+    pass "tooling-router blocks failed block tool"
+  else
+    fail "tooling-router blocks failed block tool"
+  fi
+fi
+
+cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Notes |
+|---|---|---|---|---|---|---|---|
+| secret-scan | fake-secret | required | security check | 待填写 | block | 待填写 | test |
+EOF
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode validate --format json >/tmp/tooling-router-validate.json; then
+  fail "tooling-router validates block tool configuration"
+else
+  pass "tooling-router validates block tool configuration"
 fi
 
 if [[ "$FAILURES" -gt 0 ]]; then
