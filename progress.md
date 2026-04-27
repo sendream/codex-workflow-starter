@@ -56,8 +56,8 @@
 | workflow evals | pass | `sh .agents/scripts/run-workflow-evals.sh` 通过 |
 | starter contract | pass | `bash starter-pack/scripts/verify-starter-pack-contract.sh` 通过 |
 | full profile smoke | pass | `apply-starter-pack --profile full --merge-hooks` 到临时 Git 仓库后 smoke 通过 |
-| push main | pass | `ef7c895..44117d1 main -> main` |
-| remote head | pass | `refs/heads/main` 指向 `44117d1900c70c512c13b25ea0ffdda7864936c3` |
+| push main | pass | 正常 fast-forward 推送成功 |
+| remote head | pass | 已用 `git ls-remote --heads origin main` 验证；最终 head 以远端当前值为准 |
 
 ## Verification Waivers
 - 无。
@@ -73,4 +73,4 @@
 - 无。
 
 ## Handoff
-- 当前任务已完成；远端 `main` 已验证为 `44117d1900c70c512c13b25ea0ffdda7864936c3`。
+- 当前任务已完成；远端 `main` 已通过 `git ls-remote --heads origin main` 验证。
