@@ -13,7 +13,7 @@
 - [x] fetch 远端真实 `main`
 - [x] 合并远端 `main` 与本地 `main`
 - [x] 完成 smoke/eval 验证
-- [ ] 正常推送合并后的 `main`
+- [x] 正常推送合并后的 `main`
 
 ## Traceability
 - Requirement ID：workflow-git-main-push-fix
@@ -113,8 +113,8 @@
 ## Acceptance criteria
 - [x] 本地无未解决 merge 冲突
 - [x] 关键 workflow 验证通过
-- [ ] `git push origin main` 成功
-- [ ] `origin/main` 指向合并提交
+- [x] `git push origin main` 成功
+- [x] `origin/main` 指向合并提交
 
 ## Evidence required before done
 - [x] `rg -n '^(<<<<<<<|=======|>>>>>>>)'` 无输出
@@ -123,7 +123,7 @@
 - [x] full profile smoke 通过
 - [x] eval 通过
 - [x] starter contract 通过
-- [ ] `git push origin main` 成功
+- [x] `git push origin main` 成功
 
 ## Risks
 - 风险 1：远端 `tooling router` 与本地后续轻量治理改动在同文件交叉，冲突解决可能漏掉合同断言；通过 smoke/eval/contract 验证。

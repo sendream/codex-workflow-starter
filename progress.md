@@ -1,9 +1,9 @@
 # Progress
 
 ## Status
-- 当前阶段：提交中
+- 当前阶段：已完成
 - 更新时间：2026-04-27
-- 结论：已定位并修复 fetch 入口，merge 冲突验证已通过，尚未声明 main 推送完成。
+- 结论：已定位并修复 fetch 入口，merge 冲突验证已通过，`main` 已正常推送。
 
 ## Workflow Trace
 | item | status | notes |
@@ -32,7 +32,7 @@
 - 更新根三文件为当前任务状态。
 
 ## In Progress
-- 完成 merge commit 并推送 `main`。
+- 无。
 
 ## Blocked By
 - 无。
@@ -56,7 +56,8 @@
 | workflow evals | pass | `sh .agents/scripts/run-workflow-evals.sh` 通过 |
 | starter contract | pass | `bash starter-pack/scripts/verify-starter-pack-contract.sh` 通过 |
 | full profile smoke | pass | `apply-starter-pack --profile full --merge-hooks` 到临时 Git 仓库后 smoke 通过 |
-| push main | pending | 待执行 |
+| push main | pass | `ef7c895..44117d1 main -> main` |
+| remote head | pass | `refs/heads/main` 指向 `44117d1900c70c512c13b25ea0ffdda7864936c3` |
 
 ## Verification Waivers
 - 无。
@@ -66,12 +67,10 @@
 
 ## Delivery Metadata
 - Release note：not-needed
-- Rollback：如验证失败，先停止推送并继续修正 merge 冲突；不使用 destructive reset。
+- Rollback：如后续发现 merge 语义问题，用普通 revert 提交回退；不使用 destructive reset。
 
 ## Next Action
-1. `git add` 标记冲突已解决。
-2. 提交 merge commit。
-3. `git push origin main` 并验证远端 head。
+- 无。
 
 ## Handoff
-- 当前任务未完成；不要声明已推送到 `main`，直到 `git push origin main` 和远端 head 验证通过。
+- 当前任务已完成；远端 `main` 已验证为 `44117d1900c70c512c13b25ea0ffdda7864936c3`。
