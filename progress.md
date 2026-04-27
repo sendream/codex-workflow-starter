@@ -1,9 +1,9 @@
 # Progress
 
 ## Status
-- 当前阶段：提交中
+- 当前阶段：已完成
 - 更新时间：2026-04-27
-- 结论：已完成核心改造并通过验证，待提交和推送。
+- 结论：已完成核心改造、通过验证并推送到 `main`。
 
 ## Workflow Trace
 | item | status | notes |
@@ -28,7 +28,7 @@
 - 更新 base/full smoke 和 eval required cases。
 
 ## In Progress
-- 提交并推送。
+- 无。
 
 ## Blocked By
 - 无。
@@ -51,7 +51,7 @@
 | eval | pass | `sh .agents/scripts/run-workflow-evals.sh` 通过 |
 | full profile smoke | pass | 临时 Git 仓库 apply full profile 后 smoke 通过 |
 | diff check | pass | `git diff --check` 通过 |
-| push | pending | 待执行 |
+| push | pass | `main -> main` 推送成功 |
 
 ## Verification Waivers
 - 无。
@@ -64,7 +64,7 @@
 - Rollback：如验证失败，回退本次新增 validator 和 case-21 相关改动。
 
 ## Next Action
-1. 提交并推送。
+- 无。
 
 ## Handoff
-- 当前任务已验证，尚未推送；不要声明远端完成，直到 push 通过。
+- 当前任务已完成；后续新增或大改 repo-local skill 时，按 `$skill-creator` + `validate-local-skills.py` 流程执行。

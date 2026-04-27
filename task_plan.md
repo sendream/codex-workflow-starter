@@ -13,7 +13,7 @@
 - [x] 新增 `.agents/scripts/validate-local-skills.py`
 - [x] 增加 skill authoring eval case
 - [x] 更新 base/full smoke 并验证
-- [ ] 提交并推送
+- [x] 提交并推送
 
 ## Traceability
 - Requirement ID：workflow-skill-creator-authoring
@@ -117,7 +117,7 @@
 - [x] repo-local skill 不被要求安装到 Codex Home
 - [x] validator 能校验 name、description 和目录名一致
 - [x] smoke/eval 覆盖 skill authoring
-- [ ] 验证通过并推送
+- [x] 验证通过并推送
 
 ## Evidence required before done
 - [x] `python3 -m py_compile .agents/scripts/validate-local-skills.py`
@@ -127,7 +127,7 @@
 - [x] eval 通过
 - [x] full profile smoke 通过
 - [x] `git diff --check` 通过
-- [ ] push 成功
+- [x] push 成功
 
 ## Risks
 - 风险 1：把 `$skill-creator` 写成硬依赖会降低可移植性；通过本地 validator 避免。
