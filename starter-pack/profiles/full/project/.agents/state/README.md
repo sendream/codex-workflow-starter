@@ -2,6 +2,8 @@
 
 这个目录只保存本地自动化临时状态。
 
+除 `README.md` 和 `.gitignore` 外，本目录内容默认不提交。
+
 允许文件：
 - `workflow-smoke.last`：最近一次成功 smoke 的时间戳
 - `latest-smoke.log`：最近一次 smoke 输出
