@@ -21,8 +21,11 @@
 
 ## Risk Tier
 - Tier：low / standard / high / release
+- Impact Scope：visible / file-linked / cross-package / external-system
 - 理由：待填写
 - 流程强度：fast path / focused verification / full complex path / release gate
+
+> `Impact Scope` 只辅助判断，不替代 `Risk Tier`。
 
 ## Requirement Contract
 - 需求来源：待填写
@@ -99,11 +102,12 @@
 > `high` / `release` 任务至少运行 `.agents/scripts/tooling-router.py --mode plan`，或在 `progress.md` 记录无法运行的原因。
 
 ## Execution Table
-| files | action | verify | done |
-|---|---|---|---|
-| `待填写` | 待填写 | 待填写 | 待填写 |
+| files | action | input | output | acceptance | verify | done |
+|---|---|---|---|---|---|---|
+| `待填写` | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 |
 
 > Drift rule：如果实际文件集合、动作或验证方式与表格不一致，先更新本表，再继续执行。
+> Micro-Spec rule：每一行都是一个可独立验证的 slice；优先机器验证，不可机器验证时写明人工 QA 或 waiver。
 
 ## Acceptance criteria
 - [ ] 验收项 1
@@ -112,9 +116,11 @@
 ## Evidence required before done
 - [ ] 每个验收项都有对应验证记录
 - [ ] 每个 `Execution Table` 行都有 `verify` 结果
+- [ ] 写代码或扩大范围前已完成 Read-Before-Decide
 - [ ] 未验证内容已写入 `progress.md` 的未验证部分
 - [ ] `high` / `release`：`tooling-router` 的 plan/run/skip reason 已写入 `progress.md`
 - [ ] `high` / `release`：`Changed Files Manifest` 已写入 `progress.md`
+- [ ] `high` / `release`：Red-team checklist 结论已写入 `progress.md`
 - [ ] 必需验证失败、超时或被替代时：`Verification Waivers` 已写入 `progress.md`
 - [ ] `release` 级 UI / 浏览器改动：`Browser / UI Evidence` 已写入 `progress.md`，或已写明跳过原因
 - [ ] `Architecture Impact: yes`：已更新 `architecture-notes.md`，或已写明不更新理由

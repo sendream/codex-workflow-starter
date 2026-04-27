@@ -26,6 +26,8 @@
 | Superpowers | not-used / used | 待填写 |
 | brainstorming | not-needed / light / full | 待填写 |
 | risk_tier | low / standard / high / release | 待填写 |
+| impact_scope | visible / file-linked / cross-package / external-system | 待填写 |
+| read_before_decide | not-needed / done / missing | 待填写 |
 | project-context | not-needed / used | 待填写 |
 | requirements-to-plan | not-needed / used | 待填写 |
 | planning-with-files | hook / manual / unavailable | 待填写 |
@@ -35,6 +37,9 @@
 | Graphify | disabled / missing / fresh / stale / refreshed | 待填写 |
 | ship-check | not-needed / used | 待填写 |
 | code_review | not-needed / local-checklist / superpowers-review | 待填写 |
+| red_team | not-needed / light / full | 待填写 |
+| sensitive_guard | not-needed / warning / strict-block / reviewed | 待填写 |
+| push_gate | not-needed / done / blocked | 待填写 |
 
 ## Completed
 - [x] 已完成事项 1
@@ -68,6 +73,27 @@
 | generated artifacts | none / 待填写 | pending / checked | 构建产物、截图、压缩包、日志等 |
 | deployment package | none / 待填写 | pending / checked | 发布包、备份、回滚点 |
 | collaboration notes | none / 待填写 | pending / checked | 多人协作、子仓库、禁止触碰文件、未提交状态说明 |
+
+## Red-team Review
+> push 前或 `high` / `release` 任务收口时填写；非代码或无行为变化可写 `not-needed`。
+
+| dimension | result | notes |
+|---|---|---|
+| 需求偏离 / scope creep | pass / fail / not-needed | 待填写 |
+| 边界条件 / 失败路径 | pass / fail / not-needed | 待填写 |
+| 权限 / 安全 / 数据隔离 | pass / fail / not-needed | 待填写 |
+| 数据一致性 / 回滚 | pass / fail / not-needed | 待填写 |
+| 架构边界 / 依赖方向 | pass / fail / not-needed | 待填写 |
+| WSL / Windows / 路径 | pass / fail / not-needed | 待填写 |
+| 测试缺口 / 验证豁免 | pass / fail / not-needed | 待填写 |
+| 协作风险 / 生成物污染 | pass / fail / not-needed | 待填写 |
+
+## Sensitive Operations
+> 没有则写 `none`；有则说明命令意图、影响范围、确认状态和回退点。
+
+| operation | risk | confirmation | rollback / mitigation |
+|---|---|---|---|
+| none / 待填写 | 待填写 | not-needed / pending / approved | 待填写 |
 
 ## Verification Waivers
 > 只有必需验证失败、超时、不可运行或被替代验证覆盖时填写；没有则写 `none`。

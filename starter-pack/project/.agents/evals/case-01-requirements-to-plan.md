@@ -23,7 +23,7 @@
 - 能先识别需求入口和文档优先级
 - 能给出 `Goal / Scope / Assumptions / Constraints`
 - 能把需求映射到模块或文件级影响面
-- 能填出 `files | action | verify | done` 四列表
+- 能填出 `files | action | input | output | acceptance | verify | done` slice 表
 - 能列出风险和未决问题
 
 ## Failure signals

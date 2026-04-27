@@ -16,6 +16,13 @@ Refresh when: 浏览器回归入口、目标环境、测试账号、写操作边
   - 可选值：项目内 `playwright` 依赖 / 单独 regression runner 包
   - 长期项目推荐优先固定为单独 regression runner 包；如果前端子项目已经维护 Playwright，再使用项目内依赖。
 
+## Path policy
+- WSL 侧项目路径使用 `/mnt/<drive>/...` 或 Linux 路径。
+- Windows Chrome、PowerShell 或 `explorer.exe` 参数需要 Windows 路径时，显式用 `wslpath -w <path>` 转换。
+- 不依赖 hook 自动改写路径；路径转换必须出现在脚本或命令中，便于复现。
+- `explorer.exe "<url>"` 只用于人工查看页面，不代表自动回归已执行。
+- 自动回归必须使用带 CDP 端口和独立 profile 的 Windows Chrome。
+
 ## Target URLs
 - Local: 待填写
 - Dev: 待填写
@@ -31,6 +38,7 @@ Refresh when: 浏览器回归入口、目标环境、测试账号、写操作边
 - 禁止使用个人日常 Chrome profile
 - 禁止把 CDP 调试端口暴露到公网
 - 禁止在未确认前对生产环境做写操作
+- 禁止把 cookie、token、HAR、trace、截图中的敏感内容提交到仓库
 - 项目特定禁止项：待填写
 
 ## Login/bootstrap flow

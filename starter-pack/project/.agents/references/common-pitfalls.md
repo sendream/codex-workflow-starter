@@ -70,3 +70,24 @@ Refresh when: 同类误判、常见故障模式或检查路径发生变化时更
 - Wrong shortcut to avoid: “改了代码就一律最重 review” 或 “跑过测试就不用 review”
 - Correct check: 按 `AGENTS.md` 判断 `code_review` 档位：无行为变化为 `not-needed`，普通代码改动为 `local-checklist`，大功能 / 跨模块 / 权限 / 认证 / 数据库 / 计费 / 部署高风险改动或合并前关键收口为 `superpowers-review`；若需要子代理，先拿到用户明确同意
 - Related files/modules: `AGENTS.md`, `code_review.md`, `.agents/templates/progress.md`, `.agents/evals/case-14-code-review-gate.md`
+
+## Pitfall: WSL Windows Path Confusion
+- Symptom: 脚本报 `No such file or directory`、Windows error 267、浏览器回归找不到文件，或命令在 WSL / Windows 两侧表现不同
+- Real cause: 把 Windows 路径 `C:\...` 写进 WSL shell，或把 `/mnt/c/...` 传给只接受 Windows 路径的程序
+- Wrong shortcut to avoid: 依赖 hook 自动改写路径，或在脚本里同时混用两套路径语义
+- Correct check: 先确认命令运行侧；WSL shell 使用 `/mnt/<drive>/...`，Windows 程序参数使用 Windows 路径；需要转换时显式调用 `wslpath`
+- Related files/modules: `AGENTS.md`, `.agents/references/project-conventions.md`, `.agents/references/browser-regression.md`
+
+## Pitfall: Sensitive Guard As Quality Gate
+- Symptom: full hooks 提醒 `.env`、sudo、部署或删除风险后，被误认为测试、审查或安全扫描已经通过
+- Real cause: sensitive guard 只检查命令风险，不理解业务正确性、权限模型或交付质量
+- Wrong shortcut to avoid: 用 sensitive guard 代替 `Verification Matrix`、`ship-check`、`code_review` 或 `tooling-router`
+- Correct check: sensitive guard 只做 warning-first；真实质量和安全验证仍按 `Verification Matrix`、`tooling-map.md`、`ship-check` 和 `code_review.md`
+- Related files/modules: `.agents/scripts/sensitive-command-guard.py`, `.agents/scripts/hook-dispatch.sh`, `progress.md`
+
+## Pitfall: Red-team Checklist As A New Gate
+- Symptom: 每个小改动都被迫走完整红队流程，fast path 被拖慢
+- Real cause: 把 Red-team 当成独立流程，而不是 `Code Review Gate` 的子清单
+- Wrong shortcut to avoid: “每次改代码都必须完整红队 + 子代理 review”
+- Correct check: 普通任务 push 前轻量 Red-team；`high` / `release` 或关键路径任务才完整记录；需要 Superpowers reviewer 时先获得用户明确同意
+- Related files/modules: `code_review.md`, `AGENTS.md`, `progress.md`

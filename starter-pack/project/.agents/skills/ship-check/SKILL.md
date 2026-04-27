@@ -15,6 +15,7 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 - 相关 `Requirement ID` / `Feature ID`
 - 可选 `Issue ID` / `PR ID` / `Release note`
 - `task_plan.md` 的 `Risk Tier`、`Requirement Contract` 和 `Verification Matrix`
+- `task_plan.md` 的 `Impact Scope` 和 `Execution Table` slice 验证状态
 - `task_plan.md` 的 `Architecture Impact`
 - `.agents/references/tooling-map.md`，仅当 `Verification Matrix` 或当前风险要求工具检查时读取
 - 改动文件列表或 diff 摘要
@@ -55,10 +56,12 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 12. 检查 `Issue ID`、`PR ID`、`Release note` 是否需要同步；没有 tracker 时标记为 optional，不强制阻塞。
 13. 检查是否有遗漏的文档更新、配置更新、迁移步骤或发布前置动作。
 14. 如果 `Architecture Impact` 是 `yes`，检查是否已更新 `architecture-notes.md`，或是否有明确不更新理由。
-15. 检查 `findings.md` 的 `Knowledge Promotion`：重复错误、环境坑、架构决策、项目入口和功能状态是否需要沉淀到 `README.md` 或 `.agents/references/`；不需要时写明原因。
-16. 检查 `Handoff` 的归档建议和归档状态，不得沿用上一任务的归档路径。
-17. 给出明确交付建议，并写清条件和风险。
-18. 把结论同步到 `progress.md` 的 `Validation`、`Changed Files Manifest`、`Verification Waivers`、`Browser / UI Evidence`、`Delivery Metadata`、`Next Action`、`Blocked By` 和 `Handoff`。
+15. 检查 `Execution Table` 的每个 slice 是否有输入、输出、验收和验证结果；缺失时不得给出无条件 `yes`。
+16. 如果任务准备 commit / push，检查 `progress.md` 是否有 Push Gate、Red-team Review 和敏感操作记录；普通任务可标记为轻量通过，`high` / `release` 必须写明结论。
+17. 检查 `findings.md` 的 `Knowledge Promotion`：重复错误、环境坑、架构决策、项目入口和功能状态是否需要沉淀到 `README.md` 或 `.agents/references/`；不需要时写明原因。
+18. 检查 `Handoff` 的归档建议和归档状态，不得沿用上一任务的归档路径。
+19. 给出明确交付建议，并写清条件和风险。
+20. 把结论同步到 `progress.md` 的 `Validation`、`Changed Files Manifest`、`Verification Waivers`、`Browser / UI Evidence`、`Red-team Review`、`Sensitive Operations`、`Delivery Metadata`、`Next Action`、`Blocked By` 和 `Handoff`。
 
 ## Guardrails
 - 不把“代码已经写完”当成可交付。

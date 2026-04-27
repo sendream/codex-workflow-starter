@@ -62,6 +62,30 @@
 - 需要更新的 README、references、ADR 或配置说明是否已更新，或在 `Knowledge Promotion` 写明不更新理由？
 - 下一阶段起点和最大风险是否写清楚？
 
+### 7. Red-team checklist
+Red-team 是本文件的高风险子清单，不是独立 gate。
+
+- 需求攻击：是否满足 `Requirement Contract`，是否实现了用户未授权范围？
+- 边界条件：空值、异常输入、重复提交、并发、超时和失败路径是否处理？
+- 权限 / 安全：是否绕过认证、授权、租户隔离、敏感数据保护或审计？
+- 数据一致性：数据库、缓存、状态、事务和回滚是否一致？
+- 架构边界：是否破坏既有分层、依赖方向、模块职责或公共接口契约？
+- 跨平台风险：WSL / Windows 路径、换行、编码、shell、浏览器回归入口是否有风险？
+- 测试缺口：`Verification Matrix` 是否覆盖真实风险，是否只是跑了构建？
+- 发布风险：是否有回退点、变更清单、浏览器 / UI 证据和未验证项？
+- 协作风险：是否覆盖了别人改动，是否混入无关文件、生成物、密钥或大文件？
+- 长期维护：是否引入临时分支逻辑、重复实现、不必要抽象或不可验证隐式行为？
+
+`high` / `release` 任务和 push 前收口必须记录 Red-team 结论；普通任务可用轻量结论。
+
+## Push review
+当用户要求 commit / push 时，push 前必须完成：
+- 查看 `git status --short` 和 staged diff，确认只包含本任务应提交内容。
+- 确认阻断验证通过；失败、超时或跳过已记录 `Verification Waivers`。
+- 执行 Red-team checklist；`high` / `release` 写入 `progress.md`。
+- 检查 `.env`、`.ssh`、私钥、token、部署包、截图、HAR、日志和大文件是否误入提交。
+- 如果存在 blocking 风险或未解释的敏感操作，不得 push，除非用户明确接受风险。
+
 ## Output style
 - 先列问题，再给结论。
 - 问题按严重程度排序，并给出文件或位置。

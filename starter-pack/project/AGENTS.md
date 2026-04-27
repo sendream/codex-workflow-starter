@@ -48,6 +48,14 @@
 
 风险分级不是按步骤数量判断；如果风险不清，先按更高一档计划，确认后再降级。
 
+同时记录 `Impact Scope` 作为辅助判断，不新增第二套风险分级：
+- `visible`：只影响用户可见文案、样式、展示或文档。
+- `file-linked`：影响少量相关文件或同一模块内联动。
+- `cross-package`：跨包、跨模块、跨前后端或跨仓库。
+- `external-system`：涉及数据库、认证、权限、部署、生产配置、第三方服务或外部状态。
+
+如果 `Impact Scope` 与 `Risk Tier` 明显不匹配，先更新计划并写明理由。
+
 ## Complex-task path
 复杂任务必须按以下顺序执行：
 1. 先走 `project-context`
@@ -59,14 +67,15 @@
    - `task_plan.md`
    - `findings.md`
    - `progress.md`
-7. 开始执行前，先在 `task_plan.md` 填好 `Requirement Contract`、`Verification Matrix` 和 `files | action | verify | done` 四列表
-8. 如本次验证、review、安全或语义搜索需要外部工具，读取 `.agents/references/tooling-map.md`，只按当前 `Risk Tier` 选择必要工具
-9. 如果 `Risk Tier` 是 `high` 或 `release`，至少运行 `.agents/scripts/tooling-router.py --mode plan`，并把 plan/run/skip reason 写入 `progress.md`
-10. 每 2 次 web / browser / image / PDF / 搜索类读取后，把稳定事实摘要进 `findings.md`
-11. 阶段切换、上下文过脏或需要 handoff 时更新 `progress.md` 的 `Reboot Check`、`Next Action`、`Blocked By` 和 `Handoff`
-12. 实际执行偏离 `Execution Table` 或 `Verification Matrix` 时，先更新计划，再继续
-13. 接近完成时显式走 `ship-check`
-14. 最后按 `Code Review Gate` 选择 `not-needed / local-checklist / superpowers-review` 收口
+7. 开始执行前，先在 `task_plan.md` 填好 `Requirement Contract`、`Verification Matrix` 和 `files | action | input | output | acceptance | verify | done` 执行表；这是本项目的 Micro-Spec / slice 入口，不另建强制 `/specs` 体系
+8. 写代码或扩大改动范围前，执行 Read-Before-Decide：重读 `task_plan.md` 的 `Goal`、`Requirement Contract`、`Risk Tier / Impact Scope`、`Verification Matrix` 和当前 `Execution Table` 行
+9. 如本次验证、review、安全或语义搜索需要外部工具，读取 `.agents/references/tooling-map.md`，只按当前 `Risk Tier` 选择必要工具
+10. 如果 `Risk Tier` 是 `high` 或 `release`，至少运行 `.agents/scripts/tooling-router.py --mode plan`，并把 plan/run/skip reason 写入 `progress.md`
+11. 每 2 次 web / browser / image / PDF / 搜索类读取后，把稳定事实摘要进 `findings.md`
+12. 阶段切换、上下文过脏或需要 handoff 时更新 `progress.md` 的 `Reboot Check`、`Next Action`、`Blocked By` 和 `Handoff`
+13. 实际执行偏离 `Execution Table` 或 `Verification Matrix` 时，先更新计划，再继续
+14. 接近完成时显式走 `ship-check`
+15. 最后按 `Code Review Gate` 选择 `not-needed / local-checklist / superpowers-review` 收口
 
 ## Verification Matrix
 复杂任务的验证必须写成矩阵，而不是一句“已测试”。
@@ -121,6 +130,7 @@
 - `risk_tier`：`low / standard / high / release`，并记录依据。
 - `project-context`、`requirements-to-plan`、`planning-with-files`、`Graphify`、`ship-check`：按实际使用状态记录，不为追求完整而虚填。
 - `tooling-map`、`tooling-router`、`verification_matrix`：按实际使用状态记录，不把未运行工具写成已通过。
+- `read_before_decide`、`impact_scope`、`sensitive_guard`：按实际状态记录，不把提醒写成阻断。
 - `code_review`：`not-needed / local-checklist / superpowers-review`，并记录依据、结论和是否需要用户授权。
 
 ## Code Review Gate
@@ -135,6 +145,25 @@
 - `superpowers-review` 如果需要调度 Superpowers reviewer 子代理，必须先获得用户明确同意；未获同意时，先做 `local-checklist`，并在 `progress.md` 记录缺口。
 - `code_review` 不替代 `ship-check`、测试、lint、类型检查或人工验证。
 - 目标是把 review 强度和风险匹配，而不是让所有改动都走最重流程。
+
+### Red-team checklist
+Red-team 是 `Code Review Gate` 的子清单，不是独立流程。
+
+- 普通代码改动：push 前做轻量自检，重点检查需求偏离、边界条件、验证缺口和协作风险。
+- `high` / `release`：必须做完整 Red-team checklist，并把结论写入 `progress.md`。
+- 权限、认证、数据库、部署、生产配置、外部系统：默认按完整 Red-team checklist 收口。
+- 需要 Superpowers reviewer 或子代理时，仍必须先得到用户明确同意。
+
+检查维度：需求攻击、异常输入、失败路径、权限绕过、数据一致性、架构边界、跨平台路径、测试缺口、发布回滚、脏工作区和生成物污染。
+
+## Git Push Gate
+当 Codex 被要求 commit / push 时，必须在 `git push` 前完成一次 Push Gate：
+- 确认 `git status --short`，区分本任务改动、既有脏文件和生成物。
+- 确认阻断验证已通过，或 `Verification Waivers` 写明原因、替代证据、owner 和是否允许交付。
+- 执行本地 Red-team checklist；`high` / `release` 任务必须把结论写入 `progress.md`。
+- 检查是否涉及 `.env`、`.ssh`、私钥、sudo、数据库、部署、强制 push、删除或权限变更等敏感操作。
+- 如果存在 blocking 验证失败、未解释的敏感风险或无关文件混入，不得 push，除非用户明确接受风险。
+- 不安装默认全局 pre-push hook；需要强制阻断时由项目 owner 另行启用 strict 策略。
 
 ## Fast path
 如果不满足复杂任务条件，则走 fast path：
@@ -152,6 +181,18 @@
 - 项目长期知识优先写入 `.agents/references/`，不要塞回本文件。
 - `README.md` 只作为新会话 / 新人接手的导航入口，不替代本文件或 `.agents/references/` 的权威规则；starter 只提供 `.agents/templates/project-readme.md`，不自动覆盖真实项目 README。
 - 只有接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时，才在 `task_plan.md` 标记 `Architecture Impact: yes`。
+
+## Environment and path policy
+- 在 WSL 中执行 shell 时，项目路径使用 `/mnt/<drive>/...` 或 Linux 路径。
+- 只有调用 Windows 程序、浏览器或 PowerShell 参数时才使用 Windows 路径。
+- 不在 shell 脚本中硬编码 `C:\...`；必须转换时显式使用 `wslpath`，不要依赖 hook 自动改写。
+- `explorer.exe "<url>"` 只表示人工打开浏览器，不等于自动化浏览器回归。
+- Windows Chrome 自动回归只通过可选 `browser-regression.md` 和对应脚本执行。
+
+## Sensitive operation policy
+- 涉及 `.env`、`.ssh`、私钥、证书、token、sudo、数据库、部署、删除、权限变更、强制 push 或生产配置时，先说明命令意图、影响范围、验证方式和回退点。
+- full profile 的 sensitive guard 只做 warning-first 提醒；只有 `.agents/state/sensitive-guard-strict.enabled` 或 `CODEX_SENSITIVE_GUARD_STRICT=1` 启用时才允许阻断。
+- sensitive guard 不替代 `tooling-map.md`、`tooling-router.py`、测试、ship-check 或 code review。
 
 ## Minimal context set
 - 复杂任务开始前，先确定当前阶段的最小相关文件集合。
@@ -189,6 +230,7 @@
 - 工具执行优先通过 `.agents/scripts/tooling-router.py --mode plan` 预览，再在验证或收口阶段使用 `--mode run` 执行匹配工具。
 - `high` / `release` 任务必须在 `progress.md` 记录 `Changed Files Manifest`，区分本任务改动、既有脏文件、生成物和部署包；多人协作、多子仓库或已有脏文件时，补充 `repo / branch / base` 和 `collaboration notes`。
 - 重复出现的环境坑、构建坑、WSL / Windows / 浏览器回归坑，不能只留在 `findings.md`；确认稳定后通过 `Knowledge Promotion` 判断是否沉淀到 `README.md` 或 `.agents/references/`。
+- `findings.md` 明显膨胀、上下文过脏或进入新阶段时，先摘要关键事实并归档到 `.agents/tasks/` 或项目约定位置；不要直接清空主文件，不丢审计链。
 
 ## Graphify governance
 - Graphify 只在项目按需启用，不全局默认开启。

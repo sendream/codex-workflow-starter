@@ -9,6 +9,7 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 统一登记项目可用的确定性工具，供 `requirements-to-plan`、`ship-check` 和 `code_review.md` 按风险选择验证方式。
 
 本文件不是第二套流程权威，不重新定义复杂任务边界；复杂任务定义仍以项目根 `AGENTS.md` 为准。
+敏感命令提醒由 `.agents/scripts/sensitive-command-guard.py` 处理，不在本文件重复登记；本文件只登记质量、安全扫描、语义搜索、发布检查等确定性工具。
 
 ## Defaults
 - 不默认运行所有工具。

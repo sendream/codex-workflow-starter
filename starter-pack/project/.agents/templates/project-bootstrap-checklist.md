@@ -78,7 +78,10 @@
 - [ ] `progress.md` 的 `Workflow Trace` 能记录 `brainstorming` 实际档位和证据
 - [ ] 已确认 `code_review` 的 `not-needed / local-checklist / superpowers-review` 边界适合当前项目
 - [ ] 已确认 `Risk Tier` 的 `low / standard / high / release` 边界适合当前项目
+- [ ] 已确认 `Impact Scope` 的 `visible / file-linked / cross-package / external-system` 边界适合当前项目
 - [ ] 已确认 `Verification Matrix` 只要求当前风险必要验证，不变成全量工具清单
+- [ ] 已确认 Red-team checklist 只作为 code review 子清单，不新增独立 gate
+- [ ] 已确认 Codex push 前执行 Push Gate，但不默认安装全局 pre-push hook
 - [ ] 已确认哪些场景必须先获得用户明确同意，才能升级为 Superpowers review
 - [ ] `requirements-to-plan` 仍是显式触发
 - [ ] `ship-check` 仍是显式触发
@@ -95,6 +98,7 @@
 - [ ] 未确认前，不接入 Graphify 自动 hooks
 - [ ] 未确认前，不把临时实验命令写入 hooks
 - [ ] 如果启用 full profile，确认 `SessionStart` / `UserPromptSubmit` / `PostToolUse` / `Stop` 的 planning automation 可以接受
+- [ ] 如果启用 full profile，确认 sensitive guard 默认只 warning；如需阻断，显式启用 `.agents/state/sensitive-guard-strict.enabled` 或 `CODEX_SENSITIVE_GUARD_STRICT=1`
 - [ ] 如需 session-catchup，确认项目 owner 已接受读取当前项目 `~/.codex/sessions` 摘要的隐私和污染风险，再创建 `.agents/state/planning-session-catchup.enabled`
 
 ## 4.5 Graphify 受控入口
@@ -111,6 +115,8 @@
 - [ ] 用一条真实需求手工触发一次 `requirements-to-plan`
 - [ ] 用一个复杂任务手工触发一次 `planning-with-files`，确认三文件会被维护
 - [ ] 用一个复杂任务手工填写一次 `Risk Tier`、`Requirement Contract` 和 `Verification Matrix`
+- [ ] 用一个复杂任务手工填写一次 `Impact Scope` 和带输入 / 输出 / 验收的 `Execution Table`
+- [ ] 用一个准备 push 的任务手工执行一次 Push Gate 和 Red-team checklist
 - [ ] 确认三文件模板能被正常填充
 - [ ] 确认 `Architecture Impact: none` 不会拖慢简单任务，`yes` 时能推动架构说明或写明不更新理由
 - [ ] 确认 `findings.md` 的 `Knowledge Promotion` 能说明 README / references 是否需要更新
@@ -145,6 +151,7 @@
 - [ ] 已确认回归 runner 的 Playwright 依赖策略：长期项目优先单独 runner 包；已有 Playwright 体系时可使用项目内依赖
 - [ ] 已确认安全账号、禁止操作和目标环境已经写入 `.agents/references/browser-regression.md`
 - [ ] 已确认 `explorer.exe "<url>"` 只用于人工查看；自动回归必须用 `.agents/scripts/windows-chrome-start.sh`
+- [ ] 已确认 WSL shell 路径和 Windows 程序路径边界；需要转换时显式使用 `wslpath`
 - [ ] 已在项目 `.gitignore` 或团队提交规范中忽略 `.playwright-mcp/`、`playwright-report/`、`test-results/`
 - [ ] 已运行 `.agents/scripts/verify-windows-browser-regression-smoke.sh`
 

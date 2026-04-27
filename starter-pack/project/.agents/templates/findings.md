@@ -34,7 +34,18 @@
 - 现象：待填写
 - 原因判断：待填写
 - 结论：待填写
+- 尝试次数：1 / 2 / 3
+- 下一次必须改变的内容：假设 / 命令 / 输入 / 路径 / 验证方式
 - 后续避免方式：待填写
+
+> 3-Strike rule：同一问题连续 3 次仍未解决时，停止扩大改动，记录已尝试内容、最新错误和建议下一步，请用户决策。
+
+## Archive / Compaction
+> 当 `findings.md` 明显膨胀、上下文过脏或进入新阶段时，先摘要关键事实并归档；不要直接清空主文件。
+
+- 当前状态：active / needs-summary / archived
+- 摘要位置：not-needed / `.agents/tasks/YYYYMMDD-short-slug/findings-summary.md` / 待填写
+- 原始归档：not-needed / `.agents/tasks/YYYYMMDD-short-slug/findings.md` / 待填写
 
 ## Decisions
 

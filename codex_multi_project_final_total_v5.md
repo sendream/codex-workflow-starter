@@ -16,6 +16,11 @@
 10. **Stop hook 默认 warning，strict mode 才 block**
 11. **release 任务必须记录变更清单、验证豁免和 UI / 浏览器证据**
 12. **repo-local skill 新增和修改优先按 `$skill-creator` 规范制作，并用本地 validator 验证**
+13. **WSL / Windows 路径策略显式化，不使用 PreToolUse 自动路径改写**
+14. **敏感操作 guard 默认 warning-first，strict mode 才 block**
+15. **Red-team checklist 融入 Code Review Gate，push 前必须本地自检**
+16. **Impact Scope 辅助 Risk Tier，不新增第二套风险分级**
+17. **Execution Table 承载 Micro-Spec / slice，不强制全任务 SDD**
 
 目标：
 - 多项目可长期维护
@@ -25,10 +30,11 @@
 - hooks 不互相覆盖
 - 流程升级后能回归验证
 - 长期项目能持续推进，不因工具和 hooks 变重而卡住
+- WSL / Windows、敏感操作、push 前收口有明确边界
 
 ---
 
-## 这版修掉的 6 个缺陷
+## 这版修掉的 15 个缺陷
 
 ### 1. 唯一真相来源不清
 修正：
@@ -103,6 +109,31 @@
 - `progress.md` 的 `Changed Files Manifest` 扩展 `repo / branch / base` 和 `collaboration notes`
 - `task_plan.md` 增加条件式 `Architecture Impact`，默认 `none`
 - 不新增独立 SCM / Knowledge 文件，不把这些能力接入自动 hooks
+
+### 12. WSL / Windows 路径语义断裂
+修正：
+- 全局和项目规则显式区分 WSL shell 路径与 Windows 程序路径
+- 必须转换时显式使用 `wslpath`
+- 不使用 PreToolUse 自动改写命令参数
+
+### 13. 敏感操作缺少动作级提醒
+修正：
+- 新增 sensitive guard
+- 默认 warning-first
+- 只有 strict flag 或环境变量启用时才 block
+- 该 guard 不替代测试、tooling-router、ship-check 或 code review
+
+### 14. 影响面判断只靠 Risk Tier
+修正：
+- 增加 `Impact Scope`：`visible / file-linked / cross-package / external-system`
+- 只作为 Risk Tier 辅助维度
+- 不新增 Type1/Type2/Type3 第二套主分级
+
+### 15. Push 前缺少稳定收口
+修正：
+- Codex 被要求 commit / push 时必须执行 Push Gate
+- push 前检查验证结果、Red-team checklist、敏感操作、脏文件、生成物和未验证风险
+- 不默认安装全局 pre-push hook
 
 ---
 
@@ -351,24 +382,34 @@ project-x/
 1. 先走 `project-context`
 2. 判断 Superpowers `brainstorming` Design Gate 档位
 3. 判断并记录 `Risk Tier`
+   - 同时记录 `Impact Scope`
 4. 如涉及需求或功能清单，显式走 `requirements-to-plan`
 5. 启用 `planning-with-files`
 6. 维护：
    - `task_plan.md`
    - `findings.md`
    - `progress.md`
-7. 开始执行前填好 `Requirement Contract`、`Verification Matrix` 和 `Execution Table`
-8. 如需要外部工具，读取 `.agents/references/tooling-map.md`，只按当前风险选择必要工具
-9. 如果 `Risk Tier` 是 `high` 或 `release`，至少运行 `tooling-router.py --mode plan` 并记录 plan/run/skip reason
-10. 阶段切换时写 `handoff`
-11. 接近完成时显式走 `ship-check`
-12. 最后按 `Code Review Gate` 做收口
+7. 开始执行前填好 `Requirement Contract`、`Verification Matrix` 和带输入 / 输出 / 验收 / 验证的 `Execution Table`
+8. 写代码或扩大范围前执行 Read-Before-Decide
+9. 如需要外部工具，读取 `.agents/references/tooling-map.md`，只按当前风险选择必要工具
+10. 如果 `Risk Tier` 是 `high` 或 `release`，至少运行 `tooling-router.py --mode plan` 并记录 plan/run/skip reason
+11. 阶段切换时写 `handoff`
+12. 接近完成时显式走 `ship-check`
+13. 最后按 `Code Review Gate` 做收口；如要 push，先执行 Push Gate
 
 ## Risk Tier
 - `low`：最小验证，不强制完整三文件。
 - `standard`：普通代码改动，focused 验证 + local checklist。
 - `high`：跨模块、高风险或标准化改造，必须填写 `Requirement Contract` 和 `Verification Matrix`。
 - `release`：发布、部署或关键交付收口，必须补发布前置项、回退点、人工 QA、release note、变更清单和 UI / 浏览器证据。
+
+## Impact Scope
+- `visible`：只影响文案、样式、展示或文档。
+- `file-linked`：少量相关文件或同一模块联动。
+- `cross-package`：跨包、跨模块、跨前后端或跨仓库。
+- `external-system`：涉及数据库、认证、权限、部署、生产配置、第三方服务或外部状态。
+
+`Impact Scope` 只辅助 `Risk Tier`，不替代风险分级。
 
 ## Tooling Integration Layer
 - `.agents/references/tooling-map.md` 是外部工具唯一登记入口。
@@ -441,6 +482,15 @@ project-x/
 - 复杂任务按 `Verification Matrix` 验证。
 - 如需外部工具，按 `.agents/references/tooling-map.md` 的状态和阻断策略执行。
 - `high` / `release` 任务通过 `Changed Files Manifest` 记录本任务改动、既有脏文件、生成物、部署包；多人协作场景补 `repo / branch / base` 和 `collaboration notes`。
+- Red-team checklist 是 `Code Review Gate` 的子清单；普通任务 push 前轻量检查，`high` / `release` 完整记录。
+- Codex 被要求 push 前必须检查验证结果、敏感操作、脏文件、生成物和未验证风险。
+
+## Environment / sensitive operation
+- WSL shell 使用 `/mnt/<drive>/...` 或 Linux 路径。
+- Windows 程序参数才使用 Windows 路径。
+- 必须转换时显式使用 `wslpath`。
+- 不使用 PreToolUse 自动路径改写。
+- sensitive guard 默认 warning；strict flag 或环境变量启用时才 block。
 
 ## Graphify governance
 - Graphify 只在试点项目按需启用，不全局默认开启。
@@ -878,9 +928,9 @@ Produce:
 - Current owner:
 
 ## Execution Table
-| files | action | verify | done |
-|---|---|---|---|
-| `path/to/file_a` | 要做什么改动 | 用什么命令/测试/人工检查验证 | 什么状态算完成 |
+| files | action | input | output | acceptance | verify | done |
+|---|---|---|---|---|---|---|
+| `path/to/file_a` | 要做什么改动 | 输入或前置条件 | 预期产物或行为 | 什么状态算验收 | 用什么命令/测试/人工检查验证 | 什么状态算完成 |
 ```
 
 ## `findings.md`

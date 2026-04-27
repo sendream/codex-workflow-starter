@@ -68,6 +68,7 @@ require_file ".agents/scripts/run-workflow-evals.sh"
 require_file ".agents/scripts/validate-bootstrap.sh"
 require_file ".agents/scripts/tooling-router.py"
 require_file ".agents/scripts/validate-local-skills.py"
+require_file ".agents/scripts/sensitive-command-guard.py"
 require_file ".agents/scripts/check-workflow-dirty.sh"
 require_file ".agents/scripts/hook-dispatch.sh"
 require_file ".agents/state/README.md"
@@ -85,6 +86,7 @@ require_file ".agents/evals/case-18-tooling-router.md"
 require_file ".agents/evals/case-19-release-hygiene.md"
 require_file ".agents/evals/case-20-lightweight-handoff-collaboration.md"
 require_file ".agents/evals/case-21-skill-authoring.md"
+require_file ".agents/evals/case-22-path-sensitive-push-gate.md"
 require_file ".agents/references/tooling-map.md"
 require_file ".agents/scripts/planning-hook.py"
 require_file ".agents/scripts/planning-status.sh"
@@ -141,6 +143,12 @@ else
   fail "validate-local-skills.py syntax"
 fi
 
+if python_syntax_check "$ROOT/.agents/scripts/sensitive-command-guard.py"; then
+  pass "sensitive-command-guard.py syntax"
+else
+  fail "sensitive-command-guard.py syntax"
+fi
+
 if sh -n "$ROOT/.agents/scripts/check-workflow-dirty.sh"; then
   pass "check-workflow-dirty.sh syntax"
 else
@@ -182,6 +190,10 @@ require_contains "AGENTS.md" 'visual companion' "project AGENTS keeps visual com
 require_contains "AGENTS.md" 'local-checklist' "project AGENTS defines local code review tier"
 require_contains "AGENTS.md" 'superpowers-review' "project AGENTS defines Superpowers review tier"
 require_contains "AGENTS.md" 'Risk Tier' "project AGENTS defines risk tier routing"
+require_contains "AGENTS.md" 'Impact Scope' "project AGENTS defines impact scope"
+require_contains "AGENTS.md" 'Read-Before-Decide' "project AGENTS exposes read-before-decide"
+require_contains "AGENTS.md" 'Git Push Gate' "project AGENTS defines git push gate"
+require_contains "AGENTS.md" 'Sensitive operation policy' "project AGENTS defines sensitive operation policy"
 require_contains "AGENTS.md" 'tooling-map\.md' "project AGENTS routes external tooling through tooling map"
 require_contains "AGENTS.md" 'tooling-router\.py' "project AGENTS routes tooling through tooling router"
 require_contains "AGENTS.md" 'Verification Matrix' "project AGENTS defines verification matrix"
@@ -199,11 +211,15 @@ require_contains "code_review.md" 'Risk Tier' "code review guide uses risk tier"
 require_contains "code_review.md" '用户明确同意' "code review guide requires explicit approval for subagent review"
 require_contains "code_review.md" 'Architecture Impact' "code review checks architecture impact when needed"
 require_contains "code_review.md" 'Knowledge Promotion' "code review checks knowledge promotion"
+require_contains "code_review.md" 'Red-team checklist' "code review includes red-team checklist"
+require_contains "code_review.md" 'Push review' "code review includes push review"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'manual' "planning-with-files manual mode is documented"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'task_plan.md' "planning-with-files owns task_plan"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'brainstorming' "planning-with-files tracks brainstorming"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Two external-view rule' "planning-with-files captures external findings"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Drift rule' "planning-with-files handles plan drift"
+require_contains ".agents/skills/planning-with-files/SKILL.md" 'Micro-Spec rule' "planning-with-files defines micro-spec slices"
+require_contains ".agents/skills/planning-with-files/SKILL.md" 'Code before read' "planning-with-files reinforces read-before-code"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'planning-session-catchup.enabled' "planning-with-files keeps session catchup explicit"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Architecture Impact' "planning-with-files tracks architecture impact"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Knowledge Promotion' "planning-with-files tracks knowledge promotion"
@@ -211,15 +227,20 @@ require_contains ".agents/templates/progress.md" 'Reboot Check' "progress templa
 require_contains ".agents/templates/task_plan.md" 'Requirement ID' "task plan template has requirement metadata"
 require_contains ".agents/templates/task_plan.md" 'Issue ID' "task plan template has issue metadata"
 require_contains ".agents/templates/task_plan.md" 'Risk Tier' "task plan template has risk tier"
+require_contains ".agents/templates/task_plan.md" 'Impact Scope' "task plan template has impact scope"
 require_contains ".agents/templates/task_plan.md" 'Requirement Contract' "task plan template has requirement contract"
 require_contains ".agents/templates/task_plan.md" 'Verification Matrix' "task plan template has verification matrix"
 require_contains ".agents/templates/task_plan.md" 'Design Checkpoint' "task plan template has design checkpoint"
 require_contains ".agents/templates/task_plan.md" 'not-needed / light / full' "task plan template records brainstorming tier"
 require_contains ".agents/templates/task_plan.md" 'Architecture Impact' "task plan template records architecture impact"
+require_contains ".agents/templates/task_plan.md" 'input \| output \| acceptance' "task plan template has micro-spec execution columns"
 require_contains ".agents/templates/progress.md" 'Release note' "progress template has release metadata"
 require_contains ".agents/templates/progress.md" 'Next Action' "progress template records next action"
 require_contains ".agents/templates/progress.md" 'Blocked By' "progress template records blockers"
 require_contains ".agents/templates/progress.md" 'local-checklist / superpowers-review' "progress template tracks code review tier"
+require_contains ".agents/templates/progress.md" 'Red-team Review' "progress template tracks red-team review"
+require_contains ".agents/templates/progress.md" 'Sensitive Operations' "progress template tracks sensitive operations"
+require_contains ".agents/templates/progress.md" 'push_gate' "progress template tracks push gate"
 require_contains ".agents/templates/progress.md" 'brainstorming' "progress template tracks brainstorming"
 require_contains ".agents/templates/progress.md" 'Changed Files Manifest' "progress template tracks changed file manifest"
 require_contains ".agents/templates/progress.md" 'repo / branch / base' "progress template tracks repo branch base"
@@ -228,12 +249,16 @@ require_contains ".agents/templates/progress.md" 'Verification Waivers' "progres
 require_contains ".agents/templates/progress.md" 'Browser / UI Evidence' "progress template tracks browser UI evidence"
 require_contains ".agents/templates/findings.md" 'External / Visual Findings' "findings template captures external findings"
 require_contains ".agents/templates/findings.md" 'Knowledge Promotion' "findings template tracks knowledge promotion"
+require_contains ".agents/templates/findings.md" '3-Strike rule' "findings template records 3-strike protocol"
+require_contains ".agents/templates/findings.md" 'Archive / Compaction' "findings template supports compaction"
 require_contains ".agents/templates/project-readme.md" '不要直接覆盖已有 README' "project README template is merge-only"
 require_contains ".agents/templates/project-readme.md" 'AGENTS\.md' "project README template points to AGENTS"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Release note' "ship-check handles release metadata"
 require_contains ".agents/skills/ship-check/SKILL.md" 'tooling-map\.md' "ship-check uses tooling map"
 require_contains ".agents/skills/ship-check/SKILL.md" 'tooling-router\.py' "ship-check uses tooling router"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Verification Matrix' "ship-check checks verification matrix"
+require_contains ".agents/skills/ship-check/SKILL.md" 'Impact Scope' "ship-check checks impact scope"
+require_contains ".agents/skills/ship-check/SKILL.md" 'Push Gate' "ship-check checks push gate"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Changed Files Manifest' "ship-check requires changed file manifest when needed"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Verification Waivers' "ship-check handles verification waivers"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Browser / UI Evidence' "ship-check handles browser UI evidence"
@@ -248,6 +273,7 @@ require_contains ".agents/evals/case-17-stop-hook-soft-gate.md" 'Stop Hook Soft 
 require_contains ".agents/evals/case-18-tooling-router.md" 'Tooling Router' "tooling router eval exists"
 require_contains ".agents/evals/case-19-release-hygiene.md" 'Release Hygiene' "release hygiene eval exists"
 require_contains ".agents/evals/case-21-skill-authoring.md" 'Skill Authoring' "skill authoring eval exists"
+require_contains ".agents/evals/case-22-path-sensitive-push-gate.md" 'Path Sensitive Push Gate' "path sensitive push gate eval exists"
 require_contains ".agents/skills/project-context/SKILL.md" 'workflow-dirty.flag' "project-context exposes workflow dirty flag"
 require_contains ".agents/skills/project-context/SKILL.md" 'tooling-map\.md' "project-context can read tooling map"
 require_contains ".agents/skills/project-context/SKILL.md" 'latest-smoke.log' "project-context exposes latest smoke log when dirty"
@@ -255,6 +281,7 @@ require_contains ".agents/skills/project-context/SKILL.md" 'graphify-stale.flag'
 require_contains ".agents/skills/project-context/SKILL.md" 'browser-regression\.md' "project-context can read optional browser regression reference"
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" '仅在显式' "requirements-to-plan remains explicit"
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'Risk Tier' "requirements-to-plan assigns risk tier"
+require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'Impact Scope' "requirements-to-plan assigns impact scope"
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'Verification Matrix' "requirements-to-plan drafts verification matrix"
 require_contains ".agents/skills/ship-check/SKILL.md" '仅在显式' "ship-check remains explicit"
 require_contains ".agents/references/tooling-map.md" '阻断策略' "tooling map records blocking policy"
@@ -262,6 +289,7 @@ require_contains ".agents/references/tooling-map.md" '不默认运行所有工�
 require_contains ".agents/references/tooling-map.md" 'tooling-router\.py' "tooling map documents tooling router"
 require_contains ".agents/references/tooling-map.md" 'ast-grep' "tooling map includes semantic analysis example"
 require_contains ".agents/references/tooling-map.md" 'Gitleaks' "tooling map includes secret scanning example"
+require_contains ".agents/references/tooling-map.md" 'sensitive-command-guard\.py' "tooling map excludes sensitive guard from quality tools"
 require_not_contains ".agents/references/tooling-map.md" 'disabled / trial / available / required' "tooling map uses concrete status defaults"
 require_not_contains ".agents/references/tooling-map.md" 'none / warn / block' "tooling map uses concrete blocking defaults"
 
@@ -291,6 +319,7 @@ require_contains ".agents/scripts/check-workflow-dirty.sh" '\.agents/evals' "dir
 require_contains ".agents/scripts/check-workflow-dirty.sh" '\.agents/scripts' "dirty checker watches scripts"
 require_contains ".agents/scripts/hook-dispatch.sh" 'Keep stdout empty unless we' "hook dispatcher documents stdout protocol"
 require_contains ".agents/scripts/hook-dispatch.sh" 'planning-hook.py' "hook dispatcher delegates planning automation"
+require_contains ".agents/scripts/hook-dispatch.sh" 'sensitive-command-guard.py' "hook dispatcher delegates sensitive guard"
 require_contains ".agents/scripts/hook-dispatch.sh" 'graphify-stale-check.sh' "hook dispatcher runs Graphify stale checker"
 require_contains ".agents/scripts/hook-dispatch.sh" 'bash "\$RUNNER"' "hook dispatcher runs bash smoke runner"
 require_not_contains ".agents/scripts/hook-dispatch.sh" '\[workflow-hooks\]' "hook dispatcher avoids plain-text stdout markers"
@@ -298,6 +327,7 @@ require_contains ".agents/scripts/planning-hook.py" 'systemMessage' "planning ho
 require_contains ".agents/scripts/planning-hook.py" 'strict_stop_enabled' "planning hook keeps stop blocking behind strict mode"
 require_contains ".agents/scripts/planning-hook.py" 'planning-strict-stop.enabled' "planning hook documents strict stop state file"
 require_contains ".agents/scripts/planning-hook.py" 'CODEX_PLANNING_STRICT_STOP' "planning hook supports strict stop env"
+require_contains ".agents/scripts/planning-hook.py" 'CODEX_FINDINGS_COMPACTION_CHARS' "planning hook supports findings compaction threshold"
 require_contains ".agents/scripts/planning-session-catchup.py" 'planning-session-catchup.enabled' "session catchup requires explicit enable file"
 
 require_contains ".agents/scripts/graphify-refresh.sh" '--dry-run' "Graphify refresh has dry-run mode"
@@ -320,6 +350,12 @@ require_contains ".agents/scripts/validate-local-skills.py" 'auxiliary docs do n
 require_contains ".agents/evals/case-20-lightweight-handoff-collaboration.md" 'Lightweight Handoff And Collaboration' "lightweight handoff collaboration eval exists"
 require_contains ".agents/evals/case-20-lightweight-handoff-collaboration.md" '不创建独立 `SCM Manifest`' "eval prevents parallel SCM manifest"
 require_contains ".agents/evals/case-20-lightweight-handoff-collaboration.md" '条件触发' "eval keeps new governance conditional"
+require_contains ".agents/evals/case-22-path-sensitive-push-gate.md" 'Push Gate' "path sensitive push gate eval covers push gate"
+require_contains ".agents/references/project-conventions.md" 'Environment / path policy' "project conventions include path policy"
+require_contains ".agents/references/project-conventions.md" 'Sensitive operation policy' "project conventions include sensitive policy"
+require_contains ".agents/references/common-pitfalls.md" 'WSL Windows Path Confusion' "common pitfalls include path confusion"
+require_contains ".agents/references/common-pitfalls.md" 'Sensitive Guard As Quality Gate' "common pitfalls include sensitive guard misuse"
+require_contains ".agents/references/common-pitfalls.md" 'Red-team Checklist As A New Gate' "common pitfalls include red-team misuse"
 require_contains ".agents/references/project-conventions.md" 'src/graphify-out/' "project conventions records Graphify output ignore policy"
 if grep -Eq 'Source of truth: 待填写|git commit/tree hash' "$ROOT/.agents/references/project-conventions.md"; then
   pass "project conventions are starter template or record Graphify hash upgrade path"
@@ -336,6 +372,41 @@ require_contains ".graphifyignore" '^node_modules/' ".graphifyignore excludes de
 require_contains ".graphifyignore" '^graphify-out/' ".graphifyignore excludes generated graph output"
 require_contains ".graphifyignore" '^\.agents/state/' ".graphifyignore excludes transient agent state"
 require_contains ".graphifyignore" '^\.env' ".graphifyignore excludes environment files"
+
+sensitive_tmp=$(mktemp -d)
+mkdir -p "$sensitive_tmp/.agents/state"
+if printf '{"tool_input":{"command":"sudo cat .env && git push --force"}}' | python3 "$ROOT/.agents/scripts/sensitive-command-guard.py" "$sensitive_tmp" >/tmp/sensitive-guard-warning.json; then
+  if python3 - <<'PY' /tmp/sensitive-guard-warning.json
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert "systemMessage" in data
+assert "sensitive-guard" in data["systemMessage"]
+PY
+  then
+    pass "sensitive guard warns by default"
+  else
+    fail "sensitive guard warns by default"
+  fi
+else
+  fail "sensitive guard warns by default"
+fi
+
+touch "$sensitive_tmp/.agents/state/sensitive-guard-strict.enabled"
+if printf '{"tool_input":{"command":"sudo cat .env && git push --force"}}' | python3 "$ROOT/.agents/scripts/sensitive-command-guard.py" "$sensitive_tmp" >/tmp/sensitive-guard-strict.json; then
+  if python3 - <<'PY' /tmp/sensitive-guard-strict.json
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["decision"] == "block"
+assert "sensitive-guard" in data["reason"]
+PY
+  then
+    pass "sensitive guard blocks in strict mode"
+  else
+    fail "sensitive guard blocks in strict mode"
+  fi
+else
+  fail "sensitive guard blocks in strict mode"
+fi
 
 if "$ROOT/.agents/scripts/graphify-refresh.sh" --dry-run . >/tmp/graphify-refresh-root.out 2>&1; then
   fail "graphify-refresh.sh must reject project root"
@@ -369,6 +440,35 @@ if python3 "$ROOT/.agents/scripts/validate-local-skills.py" "$ROOT" >/tmp/valida
   pass "repo-local skill contract validates"
 else
   fail "repo-local skill contract validates"
+fi
+
+hook_tmp=$(mktemp -d)
+mkdir -p "$hook_tmp/.agents/scripts"
+cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$hook_tmp/.agents/scripts/hook-dispatch.sh"
+cp "$ROOT/.agents/scripts/planning-hook.py" "$hook_tmp/.agents/scripts/planning-hook.py"
+cp "$ROOT/.agents/scripts/sensitive-command-guard.py" "$hook_tmp/.agents/scripts/sensitive-command-guard.py"
+cat > "$hook_tmp/task_plan.md" <<'EOF'
+# Task Plan
+
+## Task
+hook dispatcher combined JSON smoke
+EOF
+
+if printf '{"tool_input":{"command":"sudo cat .env && git push --force"}}' | (cd "$hook_tmp" && sh .agents/scripts/hook-dispatch.sh post-bash) >/tmp/hook-dispatch-post-bash.json; then
+  if python3 - <<'PY' /tmp/hook-dispatch-post-bash.json
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+message = data["systemMessage"]
+assert "sensitive-guard" in message
+assert "Bash 已执行" in message
+PY
+  then
+    pass "hook dispatcher combines sensitive and planning JSON"
+  else
+    fail "hook dispatcher combines sensitive and planning JSON"
+  fi
+else
+  fail "hook dispatcher combines sensitive and planning JSON"
 fi
 
 if sh "$ROOT/.agents/scripts/validate-bootstrap.sh" "$ROOT" >/tmp/bootstrap-validate-warning.out 2>&1; then

@@ -38,17 +38,20 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 
 ## Persistence Rules
 - Read before decide：做关键方案判断、扩大文件范围、切阶段或收口前，先重读当前三文件的相关部分。
+- Code before read：复杂任务写代码前，至少重读 `task_plan.md` 的 `Goal`、`Requirement Contract`、`Risk Tier / Impact Scope`、`Verification Matrix` 和当前 `Execution Table` 行。
 - Two external-view rule：每 2 次 web / browser / image / PDF / 搜索类读取后，立刻把稳定事实摘要写入 `findings.md`。
 - Reboot check：handoff、上下文过脏或恢复会话时，必须能从三文件回答“当前阶段、目标、已学到什么、已完成什么、下一步是什么”。
 - Evidence rule：验证记录必须包含命令或检查入口、结果、结论；不能只写“已验证”。
 - Drift rule：实际执行与 `Execution Table` 不一致时，先更新计划，再继续执行或验证。
+- Micro-Spec rule：`Execution Table` 的每一行都是一个可独立验证的 slice，至少包含文件、动作、输入、输出、验收、验证和完成状态。
 - Release hygiene rule：发布级任务必须记录变更清单、部署包/回滚点和验证豁免；不能只在最终回复里口头说明。
 - Architecture impact rule：只有接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时才填写 `Architecture Impact: yes`，并更新长期架构说明或写明不更新理由。
+- Findings compaction rule：`findings.md` 明显膨胀、上下文过脏或进入新阶段时，先摘要关键事实并归档，保留索引和原始归档，不直接清空审计链。
 
 ## Error Protocol
 - 每个错误都记录现象、操作、原因判断、结论和后续避免方式。
 - 不重复执行完全相同的失败动作；下一次尝试必须改变假设、命令、输入、路径或验证方式。
-- 同一问题连续 3 次仍未解决时，停止扩大改动，汇报已尝试内容、最新错误和建议的下一步。
+- 同一问题连续 3 次仍未解决时，停止扩大改动，汇报已尝试内容、最新错误和建议的下一步；不得继续做同类盲目重试。
 
 ## Guardrails
 - 不把长期项目知识只留在三文件；稳定结论要通过 `findings.md` 的 `Knowledge Promotion` 提炼到 `README.md` 或 `.agents/references/`。

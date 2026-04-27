@@ -68,6 +68,9 @@ starter-pack/
 - full profile hooks 只检查 workflow 资产，不运行业务构建、不自动生成 Graphify 图谱。
 - Graphify stale checker 只标记风险，不替代显式刷新。
 - browser regression 只在显式 profile 中提供，不进入默认 base/full。
+- `Impact Scope` 只辅助 `Risk Tier` 判断，不新增第二套风险分级。
+- Red-team checklist 只作为 `Code Review Gate` 的子清单，不把所有任务升级成重审查。
+- sensitive guard 默认只提醒；strict flag 或环境变量启用后才阻断。
 
 ## Brainstorming Design Gate
 
@@ -87,6 +90,11 @@ starter pack 的 code review 也是分级 gate，不是每次代码改动都默�
 
 如果 `superpowers-review` 需要子代理，必须先得到用户明确同意；未获同意时，先做 `local-checklist`，并在 `progress.md` 记录原因和风险。
 
+Red-team checklist 融入 `code_review.md`，不是独立 gate：
+- 普通代码改动：push 前轻量检查需求偏离、边界条件、验证缺口和协作风险。
+- `high` / `release`：完整检查需求攻击、权限安全、数据一致性、架构边界、跨平台路径、发布回滚和生成物污染，并写入 `progress.md`。
+- 需要 Superpowers reviewer 或子代理时，仍需用户明确同意。
+
 ## Risk Tier / Verification Matrix / Tooling Map
 
 starter pack 使用风险分级控制流程税：
@@ -94,6 +102,14 @@ starter pack 使用风险分级控制流程税：
 - `standard`：普通代码改动，focused 验证 + local checklist。
 - `high`：跨模块、高风险或标准化改造，必须填写 `Requirement Contract` 和 `Verification Matrix`。
 - `release`：发布、部署或关键交付收口，必须补发布前置项、回退点、人工 QA、release note、变更清单和浏览器/回归证据。
+
+`Impact Scope` 是辅助字段，不替代 `Risk Tier`：
+- `visible`：只影响文案、样式、展示或文档。
+- `file-linked`：少量相关文件或同一模块联动。
+- `cross-package`：跨包、跨模块、跨前后端或跨仓库。
+- `external-system`：涉及数据库、认证、权限、部署、生产配置、第三方服务或外部状态。
+
+`Execution Table` 承载 Micro-Spec / slice，不新增强制 `/specs` 体系；每行都应有输入、输出、验收和验证方式。
 
 外部工具统一登记在 `.agents/references/tooling-map.md`：
 - 不默认运行所有工具。
@@ -110,6 +126,23 @@ starter pack 使用风险分级控制流程税：
 ```
 
 router 只运行已登记、已配置、状态为 `available` / `required` 且匹配当前 `Verification Matrix` 的工具；不自动安装工具，不默认运行所有工具，不写入 hooks。`high` / `release` 任务至少记录一次 router plan 结果，即使结论是没有可运行工具。
+
+敏感命令提醒不放入 tooling map。`.agents/scripts/sensitive-command-guard.py` 只检查 `.env`、`.ssh`、私钥、sudo、数据库、部署、删除、force push 等命令风险；它不替代测试、安全扫描、ship-check 或 code review。
+
+## Path / Sensitive / Push Gate
+
+WSL / Windows 混合环境必须先确认命令运行侧：
+- WSL shell 使用 `/mnt/<drive>/...` 或 Linux 路径。
+- Windows 程序参数才使用 Windows 路径。
+- 必须转换时显式使用 `wslpath`，不依赖 hook 自动改写。
+- `explorer.exe "<url>"` 只用于人工查看页面，不代表自动浏览器回归。
+
+Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
+- 查看 `git status --short` 和 staged diff。
+- 确认阻断验证通过或 `Verification Waivers` 写明风险。
+- 执行本地 Red-team checklist。
+- 检查敏感文件、生成物、截图、HAR、日志和大文件是否误入提交。
+- 存在 blocking 风险或未解释的敏感操作时不得 push，除非用户明确接受风险。
 
 ## Release Hygiene
 
@@ -151,7 +184,9 @@ full profile 会启用较重的 planning automation，适合长期开发：
 - repo-local hook 命令从 git root 解析，避免从子目录启动 Codex 时失效
 - `UserPromptSubmit` 摘要提醒同步 `progress.md` / `task_plan.md`
 - `PostToolUse Bash` 提醒记录验证命令、结果和结论
+- `PostToolUse Bash` 通过 sensitive guard 做敏感命令提醒；默认 warning，只有 `.agents/state/sensitive-guard-strict.enabled` 或 `CODEX_SENSITIVE_GUARD_STRICT=1` 启用时才 block
 - `Stop` 检查 planning 完成度，并保留 workflow smoke / Graphify stale 自动化；默认只 warning，不阻断，只有 `.agents/state/planning-strict-stop.enabled` 或 `CODEX_PLANNING_STRICT_STOP=1` 启用后才 block
+- `Stop` 会在 `findings.md` 明显膨胀时提示摘要归档；不直接清空审计链
 - 受限 session-catchup 默认关闭，只能通过 `.agents/state/planning-session-catchup.enabled` 或 `CODEX_PLANNING_CATCHUP=1` 显式启用
 
 默认 `--profile full` 仍会复制 profile 内的 `.codex/hooks.json`，兼容旧接入方式。如果目标项目已有 hooks，推荐改用显式 merge，避免覆盖未知 hooks：

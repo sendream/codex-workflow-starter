@@ -32,8 +32,9 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 8. 风险
 9. 未决问题
 10. Risk Tier
-11. Requirement Contract
-12. Verification Matrix
+11. Impact Scope
+12. Requirement Contract
+13. Verification Matrix
 
 ## Workflow
 1. 读取 `requirements-index.md`，先确认需求入口和文档优先级。
@@ -47,16 +48,17 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 9. 把当前必须依赖但尚未完全确认的内容写成 `Assumptions`，不要把假设写成事实。
 10. 把冲突、缺失或模糊的需求明确列出来。
 11. 判断 `Risk Tier`：`low / standard / high / release`，并写明依据。
-12. 创建 `Requirement Contract`：需求来源、目标、非目标、验收标准、变更边界。
-13. 创建 `Verification Matrix`：改动类型、验证命令、人工 QA、工具检查、是否阻断；`optional tooling` 优先写工具类，例如 `secret-scan`、`sast`、`semantic-search`、`dependency-scan`、`modernization`、`context-pack`。
-14. 如果当前 `Risk Tier` 是 `high` 或 `release`，必须读取 `.agents/references/tooling-map.md`，并用 `.agents/scripts/tooling-router.py --mode plan` 预览匹配工具；即使没有可运行工具，也要把 plan 结果或不可用原因写入 `progress.md` 的 `Workflow Trace`。
-15. 如果普通任务也需要工具辅助验证或 review，同样使用 `.agents/scripts/tooling-router.py --mode plan`，不要手工复制工具选择逻辑。
-16. 创建或更新 `task_plan.md`。
-17. 如果已有 `Design Checkpoint`，保留其 `Decision`、`Trade-offs` 和 `User approval`；如果需求变化导致设计取舍变化，先更新该区块。
-18. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Assumptions`、`Constraints`、`Risk Tier`、`Requirement Contract`、`Verification Matrix` 和 `Execution Table`。
-19. `Execution Table` 必须包含 `files | action | verify | done` 四列。
-20. 把关键发现和冲突同步写入 `findings.md`。
-21. 把当前阶段状态同步写入 `progress.md`。
+12. 判断 `Impact Scope`：`visible / file-linked / cross-package / external-system`，只作为风险辅助维度，不替代 `Risk Tier`。
+13. 创建 `Requirement Contract`：需求来源、目标、非目标、验收标准、变更边界。
+14. 创建 `Verification Matrix`：改动类型、验证命令、人工 QA、工具检查、是否阻断；`optional tooling` 优先写工具类，例如 `secret-scan`、`sast`、`semantic-search`、`dependency-scan`、`modernization`、`context-pack`。
+15. 如果当前 `Risk Tier` 是 `high` 或 `release`，必须读取 `.agents/references/tooling-map.md`，并用 `.agents/scripts/tooling-router.py --mode plan` 预览匹配工具；即使没有可运行工具，也要把 plan 结果或不可用原因写入 `progress.md` 的 `Workflow Trace`。
+16. 如果普通任务也需要工具辅助验证或 review，同样使用 `.agents/scripts/tooling-router.py --mode plan`，不要手工复制工具选择逻辑。
+17. 创建或更新 `task_plan.md`。
+18. 如果已有 `Design Checkpoint`，保留其 `Decision`、`Trade-offs` 和 `User approval`；如果需求变化导致设计取舍变化，先更新该区块。
+19. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Assumptions`、`Constraints`、`Risk Tier`、`Impact Scope`、`Requirement Contract`、`Verification Matrix` 和 `Execution Table`。
+20. `Execution Table` 必须包含 `files | action | input | output | acceptance | verify | done` 字段；这是 Micro-Spec / slice 入口，不另建强制 `/specs` 体系。
+21. 把关键发现和冲突同步写入 `findings.md`。
+22. 把当前阶段状态同步写入 `progress.md`。
 
 ## Guardrails
 - 需求没映射清楚前，不直接开始 coding。

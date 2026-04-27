@@ -21,6 +21,7 @@ case-18-tooling-router.md
 case-19-release-hygiene.md
 case-20-lightweight-handoff-collaboration.md
 case-21-skill-authoring.md
+case-22-path-sensitive-push-gate.md
 "
 
 pass() {

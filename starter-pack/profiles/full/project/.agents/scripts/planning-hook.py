@@ -13,6 +13,7 @@ from typing import Any
 PLANNING_FILES = ("task_plan.md", "progress.md", "findings.md")
 MAX_MESSAGE_LINES = 45
 MAX_CATCHUP_LINES = 35
+DEFAULT_FINDINGS_COMPACTION_CHARS = 12000
 
 
 def load_payload() -> dict[str, Any]:
@@ -215,6 +216,27 @@ def completion_status(root: Path) -> tuple[bool, str]:
     )
 
 
+def findings_compaction_message(root: Path) -> str:
+    findings = root / "findings.md"
+    if not findings.exists():
+        return ""
+    try:
+        size = findings.stat().st_size
+    except OSError:
+        return ""
+    threshold_raw = os.getenv("CODEX_FINDINGS_COMPACTION_CHARS", str(DEFAULT_FINDINGS_COMPACTION_CHARS))
+    try:
+        threshold = int(threshold_raw)
+    except ValueError:
+        threshold = DEFAULT_FINDINGS_COMPACTION_CHARS
+    if threshold <= 0 or size <= threshold:
+        return ""
+    return (
+        f"[planning-with-files] findings.md 当前约 {size} bytes，超过 {threshold} bytes。"
+        "如果上下文已经变脏或阶段即将切换，请先摘要关键事实并归档，不要直接清空审计链。"
+    )
+
+
 def soft_stop_message(message: str) -> str:
     return (
         f"{message} 默认 Stop hook 仅提醒不阻断；如需强制阻断，请创建 "
@@ -264,6 +286,9 @@ def main() -> int:
     payload = load_payload()
     if event == "stop":
         complete, message = completion_status(root)
+        compaction = findings_compaction_message(root)
+        if compaction:
+            message = f"{message}\n\n{compaction}"
         if complete:
             emit_json({"systemMessage": message})
         elif bool(payload.get("stop_hook_active")):

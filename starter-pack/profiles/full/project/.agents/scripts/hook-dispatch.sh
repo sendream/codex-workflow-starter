@@ -12,6 +12,7 @@ RUNNER="$ROOT/.agents/scripts/verify-workflow-smoke.sh"
 DIRTY_CHECKER="$ROOT/.agents/scripts/check-workflow-dirty.sh"
 STALE_CHECKER="$ROOT/.agents/scripts/graphify-stale-check.sh"
 PLANNING_HOOK="$ROOT/.agents/scripts/planning-hook.py"
+SENSITIVE_GUARD="$ROOT/.agents/scripts/sensitive-command-guard.py"
 EVENT="${1:-}"
 
 mkdir -p "$STATE_DIR"
@@ -32,15 +33,65 @@ cleanup() {
 
 trap cleanup EXIT INT TERM
 
-emit_planning_json() {
-  if command -v python3 >/dev/null 2>&1 && [ -f "$PLANNING_HOOK" ]; then
-    python3 "$PLANNING_HOOK" "$EVENT" "$ROOT" < "$PAYLOAD_FILE" || true
+emit_hook_json() {
+  guard_json=""
+  planning_json=""
+
+  if [ "$EVENT" = "post-bash" ] && command -v python3 >/dev/null 2>&1 && [ -f "$SENSITIVE_GUARD" ]; then
+    guard_json=$(python3 "$SENSITIVE_GUARD" "$ROOT" < "$PAYLOAD_FILE" 2>/dev/null || true)
   fi
+
+  if command -v python3 >/dev/null 2>&1 && [ -f "$PLANNING_HOOK" ]; then
+    planning_json=$(python3 "$PLANNING_HOOK" "$EVENT" "$ROOT" < "$PAYLOAD_FILE" 2>/dev/null || true)
+  fi
+
+  if [ -z "$guard_json$planning_json" ]; then
+    return 0
+  fi
+
+  GUARD_JSON=$guard_json PLANNING_JSON=$planning_json python3 - <<'PY'
+import json
+import os
+import sys
+
+objects = []
+for raw in (os.environ.get("GUARD_JSON", ""), os.environ.get("PLANNING_JSON", "")):
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict):
+            objects.append(obj)
+
+if not objects:
+    sys.exit(0)
+
+blocks = [obj for obj in objects if obj.get("decision") == "block"]
+messages = []
+for obj in objects:
+    msg = obj.get("systemMessage") or obj.get("reason")
+    if msg:
+        messages.append(str(msg))
+
+if blocks:
+    out = dict(blocks[0])
+    if messages:
+        out["reason"] = "\n\n".join(messages)
+else:
+    out = {"systemMessage": "\n\n".join(messages)}
+
+json.dump(out, sys.stdout, ensure_ascii=False)
+sys.stdout.write("\n")
+PY
 }
 
 case "$EVENT" in
   session-start|user-prompt|post-bash)
-    emit_planning_json
+    emit_hook_json
     exit 0
     ;;
   stop)
@@ -56,7 +107,7 @@ case "$EVENT" in
         printf '%s stop smoke failed\n' "$(date -Iseconds)" > "$DIRTY_FLAG"
       fi
     fi
-    emit_planning_json
+    emit_hook_json
     exit 0
     ;;
   *)

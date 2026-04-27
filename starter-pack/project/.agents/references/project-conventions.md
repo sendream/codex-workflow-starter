@@ -33,6 +33,15 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - Tooling router: `.agents/scripts/tooling-router.py`
 - Verification Matrix: 复杂任务在 `task_plan.md` 按 `Risk Tier` 填写，不默认运行所有工具
 
+## Environment / path policy
+- Primary execution environment: WSL / Linux / Windows / 待填写
+- WSL project path: 待填写
+- Windows project path: 待填写
+- Path conversion: 需要跨 WSL / Windows 时显式使用 `wslpath` 或项目约定脚本；不要依赖 hook 自动改写
+- Shell scripts: 在 WSL shell 中使用 `/mnt/<drive>/...` 或 Linux 路径，禁止硬编码 `C:\...`
+- Windows program calls: 只有调用 `explorer.exe`、PowerShell、Windows Chrome 或 Windows 原生命令参数时才使用 Windows 路径
+- Browser regression: 如果启用，固定到 `.agents/references/browser-regression.md`
+
 ## Architecture conventions
 - Layering: 待填写
 - Dependency direction: 待填写
@@ -46,6 +55,13 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - When API changes: 待填写
 - When schema changes: 待填写
 - When config changes: 待填写
+
+## Sensitive operation policy
+- Strict guard: disabled / enabled
+- Strict flag: `.agents/state/sensitive-guard-strict.enabled` 或 `CODEX_SENSITIVE_GUARD_STRICT=1`
+- Requires explicit confirmation: `.env`、`.ssh`、私钥、证书、token、sudo、数据库写入、生产部署、批量删除、权限变更、force push
+- Required preflight: 命令意图、影响范围、验证方式、回退点
+- Required record: `progress.md` 的 `Sensitive Operations`
 
 ## Delivery rules
 - 是否允许直接改主分支：待填写
@@ -73,6 +89,7 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - Required docs updates: 待填写
 - Required tests updates: 待填写
 - Tool-assisted checks: 以 `.agents/references/tooling-map.md` 为准；只有标记为 `block` 的工具失败才阻断交付
+- Push Gate: Codex 被要求 push 前必须完成本地 Red-team checklist 和敏感操作检查；是否启用 git pre-push hook 由项目 owner 单独决定
 
 ## Forbidden shortcuts
 - Shortcut 1: 待填写
