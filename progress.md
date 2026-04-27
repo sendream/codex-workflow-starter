@@ -7,11 +7,11 @@
 - 当前负责事项：轻量优化 starter-pack 长期项目交接、协作和架构影响治理
 - Graphify：disabled
 - 三文件状态：active
-- Next Action：提交并推送方案仓库
-- Blocked By：none
+- Next Action：远端 main 可 fetch 后再安全合并分支 `codex/lightweight-handoff-collaboration-20260427`
+- Blocked By：远端 `main` 为本地未知提交 `ef7c895`；fetch 对象传输超时，不能安全快进 main
 
 ## Summary
-已完成轻量优化并同步业务项目；Codex Home 全局模板已确认一致，无需覆盖。
+已完成轻量优化并同步业务项目；Codex Home 全局模板已确认一致；本轮提交已推送到远端分支 `codex/lightweight-handoff-collaboration-20260427`，`main` 因远端未知提交暂未更新。
 
 ## Delivery Metadata
 - Requirement ID：workflow-handoff-collaboration-lightweight
@@ -50,12 +50,14 @@
 - [x] 更新 base/full smoke 合同
 - [x] 同步业务项目 workflow 资产，保留项目特化规则
 - [x] 确认 Codex Home 全局 `AGENTS.md` 与 starter 全局模板一致
+- [x] 提交 `ac95d21 feat: add lightweight handoff collaboration workflow`
+- [x] 推送远端分支 `codex/lightweight-handoff-collaboration-20260427`
 
 ## In Progress
 - [ ] 无
 
 ## Next
-- [ ] 提交并推送方案仓库
+- [ ] 网络/远端对象 fetch 正常后，将分支安全合并或快进到 `main`
 
 ## Validation
 
@@ -73,11 +75,15 @@
 | 业务项目 `bash .agents/scripts/verify-workflow-smoke.sh` | `Smoke passed` | 业务项目 full/browser 叠加 workflow 同步后通过 |
 | 业务项目 `sh .agents/scripts/run-workflow-evals.sh` | `Workflow evals passed` | 业务项目 eval 同步后通过，包含 case-20 |
 | `cmp starter-pack/global/AGENTS.md /mnt/d/WSL/codex-home/AGENTS.md` | exit 0 | Codex Home 全局 AGENTS 已同步，无需写入 |
+| `git commit -m "feat: add lightweight handoff collaboration workflow"` | `ac95d21` | 本轮主提交已创建 |
+| `git push origin HEAD:refs/heads/codex/lightweight-handoff-collaboration-20260427` | exit 0 | 本轮提交已推送到远端分支 |
+| `git push origin main` | rejected `fetch first` | 远端 main 有本地没有的提交，未强推 |
+| `git fetch --depth=1 --filter=blob:none origin main` | timeout 60s | 当前网络无法取回远端 main 对象，暂不能安全合并 |
 
 ### 未验证
-- 内容：尚未推送到 GitHub
-- 原因：等待本轮提交和 push
-- 风险：远端 main 暂未包含本轮最新同步记录
+- 内容：远端 `main` 尚未更新
+- 原因：远端 `main` 当前指向本地未知提交 `ef7c895`，fetch 该对象超时；不能安全 merge/rebase，也不会强推
+- 风险：GitHub 默认 `main` 暂时没有本轮最新提交；远端分支已可用于 PR 或后续合并
 
 ## Changed Files Manifest
 > `high` / `release` 任务必须填写；fast path 可标记为 `not-needed`。
@@ -108,18 +114,18 @@
 ## Reboot Check
 | question | answer |
 |---|---|
-| 当前在哪个阶段？ | 已完成 |
+| 当前在哪个阶段？ | 已完成，等待 main 安全集成 |
 | 当前目标是什么？ | 轻量增强 starter-pack 长期项目交接、协作和架构影响治理 |
 | 已经学到什么？ | 必须复用现有三文件和 ship-check，避免新增平行流程 |
 | 已经完成什么？ | 模板、skills、AGENTS、README、总方案文档、smoke/eval 已更新并验证 |
-| 下一步是什么？ | 提交并推送方案仓库 |
+| 下一步是什么？ | 远端 main 可 fetch 后，把分支 `codex/lightweight-handoff-collaboration-20260427` 安全集成到 main |
 
 ## Handoff
-- 当前阶段：已完成
-- 已完成：旧任务归档、本轮轻量优化落地并验证通过
-- 正在做：提交并推送方案仓库
-- 下一步：提交后推送到 `origin/main`
+- 当前阶段：已完成，远端分支已推送
+- 已完成：旧任务归档、本轮轻量优化落地并验证通过，业务项目同步通过，远端分支已推送
+- 正在做：等待远端 main 可安全 fetch
+- 下一步：网络/远端对象 fetch 正常后，将分支安全合并或快进到 `main`
 - 必须先读的文件：`task_plan.md`、`findings.md`、`progress.md`、`starter-pack/project/AGENTS.md`
 - 归档建议：完成后复制三文件到 `.agents/tasks/20260427-lightweight-handoff-collaboration/`
 - 归档状态：not-archived
-- 当前最大风险：GitHub 推送可能受网络影响
+- 当前最大风险：远端 main 未更新；本轮变更在远端分支 `codex/lightweight-handoff-collaboration-20260427`

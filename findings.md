@@ -89,11 +89,12 @@
 - ship-check：yes；新增能力均为条件触发，未新增独立 SCM / Knowledge 文件，README 模板不覆盖真实项目。
 - code_review：local-checklist；未发现流程职责冲突，Architecture Impact、Knowledge Promotion 和 collaboration notes 都挂在既有三文件和收口检查上。
 - sync：业务项目已同步通用 workflow 资产，并保留业务项目 `AGENTS.md` 的工作区边界、Graphify 和 browser profile 特化规则；Codex Home 全局 `AGENTS.md` 与 starter 全局模板一致，无需覆盖。
-- 剩余风险：业务项目不是单一 Git 仓库根，同步文件依赖本地备份和 smoke/eval 追溯；备份路径为 `.agents/state/sync-backup-20260427-104637/`。
+- git：主提交 `ac95d21` 已推送到远端分支 `codex/lightweight-handoff-collaboration-20260427`；`origin/main` 推送被拒绝为 `fetch first`，因为远端 main 是本地未知提交 `ef7c895`。
+- 剩余风险：业务项目不是单一 Git 仓库根，同步文件依赖本地备份和 smoke/eval 追溯；备份路径为 `.agents/state/sync-backup-20260427-104637/`。远端 main 需要 fetch 成功后再安全集成。
 
 ## Reboot facts
 - 当前阶段：已完成
 - 目标：把长期项目交接与协作缺口轻量融入现有 workflow
 - 已学到的关键事实：现有能力已有基础，不能新增平行流程
 - 已完成的事项：归档旧三文件，更新 starter-pack 模板、skills、smoke/eval、README 和总方案文档
-- 下一步：提交并推送方案仓库
+- 下一步：远端 main 可 fetch 后，把分支安全集成到 main
