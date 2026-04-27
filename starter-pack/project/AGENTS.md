@@ -93,6 +93,13 @@
 - 新工具优先通过可选 profile、项目 CI 或手工命令接入，不自动扩张 `.codex/hooks.json`。
 - Graphify 和 Repomix 这类重上下文工具保持显式触发，不自动生成。
 
+## Repo-local Skill Authoring
+- `.agents/skills/` 只放本项目 workflow skill，不复制 Codex Home 或 Superpowers plugin 的外部 skill。
+- 新增或大改 `.agents/skills/**/SKILL.md` 时，优先使用 Codex 内置 `$skill-creator` 做 skill 设计、结构取舍和 frontmatter 编写。
+- repo-local skill 仍随项目版本走，不升级为全局 Codex skill；只有跨项目、跨仓库都稳定复用的能力才考虑安装到 Codex Home。
+- skill body 保持短小；长说明进入 `.agents/references/`，确定性重复动作进入 `.agents/scripts/`，不要在 skill 目录内新增 README、安装指南或变更日志。
+- 修改 `.agents/skills/` 后，必须运行 `.agents/scripts/validate-local-skills.py`，再运行 workflow smoke。
+
 ## Brainstorming Design Gate
 `brainstorming` 采用分级 Design Gate，不是所有任务都走完整 spec。
 

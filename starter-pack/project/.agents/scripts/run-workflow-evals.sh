@@ -20,6 +20,7 @@ case-17-stop-hook-soft-gate.md
 case-18-tooling-router.md
 case-19-release-hygiene.md
 case-20-lightweight-handoff-collaboration.md
+case-21-skill-authoring.md
 "
 
 pass() {

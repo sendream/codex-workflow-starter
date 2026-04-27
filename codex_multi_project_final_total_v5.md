@@ -15,6 +15,7 @@
 9. **Verification Matrix 把改动类型映射到最小必要验证**
 10. **Stop hook 默认 warning，strict mode 才 block**
 11. **release 任务必须记录变更清单、验证豁免和 UI / 浏览器证据**
+12. **repo-local skill 新增和修改优先按 `$skill-creator` 规范制作，并用本地 validator 验证**
 
 目标：
 - 多项目可长期维护
@@ -135,6 +136,7 @@
 - 只放这个项目自己的规则和知识
 - 不依赖全局记忆理解项目
 - 不跨项目共享需求索引、功能索引、架构说明、坑点
+- `.agents/skills/` 只放项目本地 workflow skill；新增或大改时优先使用 Codex 内置 `$skill-creator`，提交前运行 `.agents/scripts/validate-local-skills.py`
 
 ---
 

@@ -336,3 +336,14 @@ starter pack 已提供 `.agents/skills/planning-with-files/SKILL.md`。该 skill
 - 不启用 broad `PreToolUse` 自动注入，避免把 `task_plan.md` 中的历史或外部内容反复放大
 - 不默认读取 `~/.codex/sessions`；session-catchup 只在 full profile 中显式启用
 - 不复制上游 Claude/Cursor/Gemini 等多 IDE 适配层，本 starter 只维护 Codex 多项目场景
+
+## repo-local skill 制作
+
+`.agents/skills/` 中的 workflow skill 是项目本地资产，不是 Codex Home 全局 skill。新增或大改这些 skill 时，优先使用 Codex 内置 `$skill-creator` 做结构设计和 frontmatter 编写；提交前运行：
+
+```bash
+.agents/scripts/validate-local-skills.py
+.agents/scripts/verify-workflow-smoke.sh
+```
+
+这条规则只约束 repo-local workflow skill 的制作质量，不会把项目知识写入全局 Codex Home。

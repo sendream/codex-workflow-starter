@@ -67,6 +67,7 @@ require_file ".agents/scripts/graphify-stale-check.sh"
 require_file ".agents/scripts/run-workflow-evals.sh"
 require_file ".agents/scripts/validate-bootstrap.sh"
 require_file ".agents/scripts/tooling-router.py"
+require_file ".agents/scripts/validate-local-skills.py"
 require_file ".agents/scripts/check-workflow-dirty.sh"
 require_file ".agents/scripts/hook-dispatch.sh"
 require_file ".agents/state/README.md"
@@ -83,6 +84,7 @@ require_file ".agents/evals/case-17-stop-hook-soft-gate.md"
 require_file ".agents/evals/case-18-tooling-router.md"
 require_file ".agents/evals/case-19-release-hygiene.md"
 require_file ".agents/evals/case-20-lightweight-handoff-collaboration.md"
+require_file ".agents/evals/case-21-skill-authoring.md"
 require_file ".agents/references/tooling-map.md"
 require_file ".agents/scripts/planning-hook.py"
 require_file ".agents/scripts/planning-status.sh"
@@ -133,6 +135,12 @@ else
   fail "tooling-router.py syntax"
 fi
 
+if python_syntax_check "$ROOT/.agents/scripts/validate-local-skills.py"; then
+  pass "validate-local-skills.py syntax"
+else
+  fail "validate-local-skills.py syntax"
+fi
+
 if sh -n "$ROOT/.agents/scripts/check-workflow-dirty.sh"; then
   pass "check-workflow-dirty.sh syntax"
 else
@@ -181,6 +189,8 @@ require_contains "AGENTS.md" 'browser-regression\.md' "project AGENTS exposes op
 require_contains "AGENTS.md" 'README\.md.*导航入口' "project AGENTS keeps README as onboarding only"
 require_contains "AGENTS.md" 'Architecture Impact' "project AGENTS defines conditional architecture impact"
 require_contains "AGENTS.md" 'repo / branch / base' "project AGENTS tracks collaboration metadata when needed"
+require_contains "AGENTS.md" 'skill-creator' "project AGENTS routes skill authoring through skill-creator"
+require_contains "AGENTS.md" 'validate-local-skills\.py' "project AGENTS requires local skill validation"
 require_contains "AGENTS.md" 'Graphify.*自动 hooks|自动 hooks.*Graphify|自动生成图谱' "Graphify auto hooks remain disabled"
 require_contains "code_review.md" 'not-needed / local-checklist / superpowers-review' "code review guide defines review tiers"
 require_contains "code_review.md" 'tooling-map\.md' "code review guide references tooling map"
@@ -237,6 +247,7 @@ require_contains ".agents/evals/case-16-tooling-map.md" 'Tooling Map' "tooling m
 require_contains ".agents/evals/case-17-stop-hook-soft-gate.md" 'Stop Hook Soft Gate' "stop hook soft gate eval exists"
 require_contains ".agents/evals/case-18-tooling-router.md" 'Tooling Router' "tooling router eval exists"
 require_contains ".agents/evals/case-19-release-hygiene.md" 'Release Hygiene' "release hygiene eval exists"
+require_contains ".agents/evals/case-21-skill-authoring.md" 'Skill Authoring' "skill authoring eval exists"
 require_contains ".agents/skills/project-context/SKILL.md" 'workflow-dirty.flag' "project-context exposes workflow dirty flag"
 require_contains ".agents/skills/project-context/SKILL.md" 'tooling-map\.md' "project-context can read tooling map"
 require_contains ".agents/skills/project-context/SKILL.md" 'latest-smoke.log' "project-context exposes latest smoke log when dirty"
@@ -303,6 +314,9 @@ require_contains ".agents/scripts/graphify-stale-check.sh" 'enabled-fresh' "Grap
 require_contains ".agents/scripts/run-workflow-evals.sh" 'Expected behavior' "workflow eval runner checks expected behavior"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'Pass criteria' "workflow eval runner checks pass criteria"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'REQUIRED_CASES' "workflow eval runner enforces required cases"
+require_contains ".agents/scripts/validate-local-skills.py" 'name.*must match folder' "local skill validator checks folder/name match"
+require_contains ".agents/scripts/validate-local-skills.py" 'description is longer' "local skill validator checks description length"
+require_contains ".agents/scripts/validate-local-skills.py" 'auxiliary docs do not belong' "local skill validator rejects auxiliary docs"
 require_contains ".agents/evals/case-20-lightweight-handoff-collaboration.md" 'Lightweight Handoff And Collaboration' "lightweight handoff collaboration eval exists"
 require_contains ".agents/evals/case-20-lightweight-handoff-collaboration.md" '不创建独立 `SCM Manifest`' "eval prevents parallel SCM manifest"
 require_contains ".agents/evals/case-20-lightweight-handoff-collaboration.md" '条件触发' "eval keeps new governance conditional"
@@ -349,6 +363,12 @@ if sh "$ROOT/.agents/scripts/run-workflow-evals.sh" >/tmp/workflow-evals.out 2>&
   pass "workflow eval runner passes"
 else
   fail "workflow eval runner passes"
+fi
+
+if python3 "$ROOT/.agents/scripts/validate-local-skills.py" "$ROOT" >/tmp/validate-local-skills.out 2>&1; then
+  pass "repo-local skill contract validates"
+else
+  fail "repo-local skill contract validates"
 fi
 
 if sh "$ROOT/.agents/scripts/validate-bootstrap.sh" "$ROOT" >/tmp/bootstrap-validate-warning.out 2>&1; then

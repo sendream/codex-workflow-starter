@@ -1,38 +1,34 @@
 # Progress
 
 ## Status
-- 当前阶段：已完成
+- 当前阶段：提交中
 - 更新时间：2026-04-27
-- 结论：已定位并修复 fetch 入口，merge 冲突验证已通过，`main` 已正常推送。
+- 结论：已完成核心改造并通过验证，待提交和推送。
 
 ## Workflow Trace
 | item | status | notes |
 |---|---|---|
-| Superpowers | used | `using-superpowers`、`systematic-debugging` |
-| brainstorming | not-needed | Git 同步修复，无产品或架构设计取舍 |
-| risk_tier | high | 涉及远端 main 合并和 starter-pack 冲突 |
-| project-context | active | 遵守本仓库 AGENTS 与三文件要求 |
-| requirements-to-plan | not-needed | 无需求文档映射 |
-| planning-with-files | manual | 手动维护根三文件 |
-| Graphify | not-needed | 不涉及代码结构图谱 |
-| tooling-map | not-needed | 不涉及项目质量工具选择 |
-| tooling-router | not-needed | 不涉及 starter-pack 内任务验证矩阵工具运行 |
-| ship-check | pending | 验证完成后收口 |
-| code_review | local-checklist | 合并冲突按本地检查和 smoke/eval 验证 |
+| Superpowers | used | `using-superpowers`、`writing-skills` |
+| skill-creator | used | 用于确定 skill authoring 标准和 repo-local 边界 |
+| brainstorming | not-needed | 已有明确优化方向 |
+| risk_tier | standard | workflow 合同增强，不涉及发布或业务代码 |
+| planning-with-files | manual | 根三文件已同步 |
+| Graphify | not-needed | 不涉及图谱 |
+| tooling-map | not-needed | 不涉及外部质量工具选择 |
+| ship-check | pending | 验证后收口 |
+| code_review | local-checklist | 规则和脚本改动需本地检查 |
 
 ## Completed
-- 确认 SSH key 认证成功。
-- 确认远端 `main` 为 `ef7c89526dc993380b69296aa18a18b78e61fb9b`，本地缓存过期。
-- 确认默认 fetch/clone 在 pack 阶段不稳定。
-- 验证 `127.0.0.1:7897` SOCKS5 代理可访问 GitHub。
-- 设置仓库级 `core.sshCommand` 使用 SOCKS5 ProxyCommand。
-- 成功 fetch 远端 `main`。
-- 移除 `.git/config` 中临时 URL fetch 留下的无效 remote section。
-- 开始合并 `origin/main` 并清理冲突标记。
-- 更新根三文件为当前任务状态。
+- 读取 `$skill-creator` 和 Superpowers `writing-skills` 规则。
+- 确认现有 workflow skill 位于 `starter-pack/project/.agents/skills/`。
+- 新增 `validate-local-skills.py`。
+- 在项目 `AGENTS.md` 增加 repo-local skill authoring policy。
+- 在 README 和方案文档中记录 `$skill-creator` 集成方式。
+- 新增 `case-21-skill-authoring.md`。
+- 更新 base/full smoke 和 eval required cases。
 
 ## In Progress
-- 无。
+- 提交并推送。
 
 ## Blocked By
 - 无。
@@ -40,24 +36,22 @@
 ## Changed Files Manifest
 | repo | branch | base | path | type | notes |
 |---|---|---|---|---|---|
-| codex-workflow | main | local `cd47ba6` + remote `ef7c895` | `.git/config` | local config | 仓库级 Git SSH 入口修复，不提交 |
-| codex-workflow | main | merge | starter-pack workflow files | merge resolution | 保留双方非冲突改动，冲突块采用本地后续治理增强 |
-| codex-workflow | main | merge | `task_plan.md` / `findings.md` / `progress.md` | task state | 切换到当前 main 推送修复任务 |
+| codex-workflow | main | `df9e3bd` | `starter-pack/project/AGENTS.md` | workflow rule | 新增 repo-local skill authoring policy |
+| codex-workflow | main | `df9e3bd` | `starter-pack/project/.agents/scripts/validate-local-skills.py` | script | 新增 skill 合同验证 |
+| codex-workflow | main | `df9e3bd` | smoke/eval | test | 增加 case-21 和 validator 断言 |
+| codex-workflow | main | `df9e3bd` | README / 方案文档 / 三文件 | docs | 记录设计与状态 |
 
 ## Verification
 | check | result | evidence |
 |---|---|---|
-| SSH auth | pass | `Hi sendream! You've successfully authenticated` |
-| SOCKS5 Git ls-remote | pass | `main -> ef7c895...` |
-| Git fetch via SOCKS5 | pass | `53be3e7..ef7c895 main -> origin/main` |
-| conflict markers | pass | `rg -n '^(<<<<<<<|=======|>>>>>>>)'` 无输出 |
-| script syntax | pass | `bash -n` / `sh -n` / `python3 -m py_compile` 通过 |
+| script syntax | pass | `python3 -m py_compile`、`bash -n`、`sh -n` 通过 |
+| local skill validation | pass | `validate-local-skills.py starter-pack/project` 通过 |
+| skill-creator quick_validate | pass | 4 个 repo-local skill 均 `Skill is valid!` |
 | base smoke | pass | `bash .agents/scripts/verify-workflow-smoke.sh` 通过 |
-| workflow evals | pass | `sh .agents/scripts/run-workflow-evals.sh` 通过 |
-| starter contract | pass | `bash starter-pack/scripts/verify-starter-pack-contract.sh` 通过 |
-| full profile smoke | pass | `apply-starter-pack --profile full --merge-hooks` 到临时 Git 仓库后 smoke 通过 |
-| push main | pass | 正常 fast-forward 推送成功 |
-| remote head | pass | 已用 `git ls-remote --heads origin main` 验证；最终 head 以远端当前值为准 |
+| eval | pass | `sh .agents/scripts/run-workflow-evals.sh` 通过 |
+| full profile smoke | pass | 临时 Git 仓库 apply full profile 后 smoke 通过 |
+| diff check | pass | `git diff --check` 通过 |
+| push | pending | 待执行 |
 
 ## Verification Waivers
 - 无。
@@ -66,11 +60,11 @@
 - not-needed。
 
 ## Delivery Metadata
-- Release note：not-needed
-- Rollback：如后续发现 merge 语义问题，用普通 revert 提交回退；不使用 destructive reset。
+- Release note：建议记录“repo-local skill 制作对齐 Codex `$skill-creator`”
+- Rollback：如验证失败，回退本次新增 validator 和 case-21 相关改动。
 
 ## Next Action
-- 无。
+1. 提交并推送。
 
 ## Handoff
-- 当前任务已完成；远端 `main` 已通过 `git ls-remote --heads origin main` 验证。
+- 当前任务已验证，尚未推送；不要声明远端完成，直到 push 通过。

@@ -1,83 +1,85 @@
 # Task Plan
 
 ## Task
-修复本仓库无法推送到远端 `main` 的问题，并安全合并本地与远端已分叉提交。
+把 Codex 内置 `$skill-creator` 融入 starter-pack 的 repo-local skill 制作流程。
 
 ## Current phase
-- 阶段：验证中
+- 阶段：执行中
 - 最近计划同步时间：2026-04-27
 
 ## Goal
-- [x] 确认 `git push origin main` 被拒绝的真实原因
-- [x] 修复当前仓库到 GitHub 的不稳定传输入口
-- [x] fetch 远端真实 `main`
-- [x] 合并远端 `main` 与本地 `main`
-- [x] 完成 smoke/eval 验证
-- [x] 正常推送合并后的 `main`
+- [x] 明确 repo-local workflow skill 与 Codex Home 全局 skill 的边界
+- [x] 在项目 `AGENTS.md` 加入 `$skill-creator` 制作规则
+- [x] 新增 `.agents/scripts/validate-local-skills.py`
+- [x] 增加 skill authoring eval case
+- [x] 更新 base/full smoke 并验证
+- [ ] 提交并推送
 
 ## Traceability
-- Requirement ID：workflow-git-main-push-fix
-- Feature ID：workflow-repository-maintenance
+- Requirement ID：workflow-skill-creator-authoring
+- Feature ID：starter-pack-repo-local-skill-governance
 - Issue ID：optional
 - PR ID：optional
-- Release note：not-needed
+- Release note：建议：repo-local skill 制作对齐 Codex `$skill-creator`
 
 ## Risk Tier
-- Tier：high
-- 理由：涉及远端 `main` 分叉合并和 starter-pack 主流程文件冲突，不能覆盖远端未知提交。
-- 流程强度：full complex path
+- Tier：standard
+- 理由：修改 starter-pack workflow 规则、脚本和 smoke/eval，但不改变业务项目代码和默认运行路径。
+- 流程强度：focused verification + local checklist
 
 ## Requirement Contract
-- 需求来源：用户要求“查一下为什么推送不到main，并修复这个问题”。
-- 目标：在不 force push、不破坏远端历史的前提下，让本地 `main` 与远端 `main` 合并并可正常推送。
-- 非目标：不重写远端历史；不改全局 SSH 配置；不改业务项目或 Codex Home。
-- 验收标准：fetch/push 走稳定入口；merge 冲突解决；关键 smoke/eval 通过；`origin/main` 指向合并后的提交。
-- 变更边界：本仓库 Git 本地配置、merge commit、根三文件。
+- 需求来源：用户要求开始优化“能否调用 Codex 本身自带 `$skill-creator`”。
+- 目标：让新增/修改 `.agents/skills/**/SKILL.md` 时优先按 `$skill-creator` 规范制作，同时保持项目本地 skill 不污染全局 Codex Home。
+- 非目标：不把现有 repo-local skill 迁移到 Codex Home；不复制 Superpowers plugin skill；不新增重型自动 hooks。
+- 验收标准：base smoke、eval、full profile smoke、脚本语法、diff check 通过。
+- 变更边界：starter-pack project/full profile smoke、README、方案文档、根三文件。
 
 ## Design Checkpoint
 - Brainstorming：not-needed
 - Options：
-  1. force push：最快但会覆盖远端未知提交，拒绝采用。
-  2. fetch 远端后合并再推送：保留双方历史，采用。
-  3. 只推 feature branch：不能修复 `main` 分叉问题，不采用。
-- Decision：使用稳定 SOCKS5 SSH 入口 fetch 远端 `main`，合并冲突后正常 push。
-- Trade-offs：需要处理冲突，但保留远端历史，风险最低。
-- User approval：inherited
+  1. 把 workflow skill 全部迁移到 Codex Home：自动发现更强，但项目版本耦合和污染风险高。
+  2. 只写文档建议使用 `$skill-creator`：改动小，但缺少可验证合同。
+  3. 保持 repo-local skill，新增 `$skill-creator` authoring 规则和本地 validator：采用。
+- Decision：采用方案 3。
+- Trade-offs：增加一个轻量校验脚本，但不增加日常 fast path 流程税。
+- User approval：explicit
 
 ## Scope
 本次会改：
-- 本仓库 `.git/config` 的 `core.sshCommand`
-- merge 冲突文件
-- 根目录 `task_plan.md`、`findings.md`、`progress.md`
+- `starter-pack/project/AGENTS.md`
+- `starter-pack/project/.agents/scripts/validate-local-skills.py`
+- `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
+- `starter-pack/project/.agents/scripts/run-workflow-evals.sh`
+- `starter-pack/project/.agents/evals/case-21-skill-authoring.md`
+- `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
+- `starter-pack/README.md`
+- `codex_multi_project_final_total_v5.md`
+- 根三文件
 
 本次不改：
-- 不改全局 `~/.ssh/config`
-- 不改业务项目
 - 不改 Codex Home
-- 不使用 force push
+- 不改业务项目
+- 不新增全局 skill
 
 ## Architecture Impact
 - Impact：none
-- 影响边界：Git 同步与工作流文档合并，不改变 starter-pack 架构决策。
+- 影响边界：只增加 workflow skill 制作合同，不改变 starter-pack 分层。
 - 决策：not-needed
 - 是否更新 `architecture-notes.md`：not-needed
 
 ## Minimal file set
 当前阶段最小相关文件集合：
-- `.git/config`
 - `starter-pack/project/AGENTS.md`
-- `starter-pack/project/.agents/scripts/tooling-router.py`
+- `starter-pack/project/.agents/scripts/validate-local-skills.py`
 - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
 - `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
-- `starter-pack/project/.agents/skills/*/SKILL.md`
-- `starter-pack/project/.agents/templates/task_plan.md`
-- `starter-pack/project/code_review.md`
-- `starter-pack/project/.agents/references/tooling-map.md`
-- 根目录三文件
+- `starter-pack/project/.agents/scripts/run-workflow-evals.sh`
+- `starter-pack/project/.agents/evals/`
+- `starter-pack/README.md`
 
 ## Workflow routing
 - Task type：complex-task path
-- Required skills：using-superpowers、systematic-debugging、verification-before-completion
+- Required skills：using-superpowers、skill-creator、writing-skills、verification-before-completion
 - planning-with-files mode：manual
 - Graphify status：disabled
 - Graphify action：不使用
@@ -85,49 +87,51 @@
 - Tooling router：not-needed
 
 ## Assumptions
-- 远端 `main` 的提交必须保留。
-- `127.0.0.1:7897` 当前是可用 SOCKS5 代理入口。
-- 本次冲突以“保留双方非冲突改动，冲突块保留本地后续轻量治理增强”为原则。
+- Codex 内置 `$skill-creator` 可作为制作规范，但项目模板不能依赖固定本机 Codex Home 路径。
+- repo-local skill 应随项目版本控制，不能自动复制全局外部 skill。
+- 本地 validator 只校验可移植硬合同；复杂设计质量仍由 `$skill-creator` 和 review 判断。
 
 ## Constraints
-- 不 force push。
-- 不覆盖远端历史。
-- 不扩大到业务项目或 Codex Home。
+- 不新增第三方依赖。
+- 不把项目知识写入全局 skill。
+- 不扩大 hooks 自动化。
 - 保持 UTF-8（无 BOM）。
 
 ## Verification Matrix
 | change type | required checks | optional tooling | manual QA | blocking |
 |---|---|---|---|---|
-| Git 入口修复 | `git ls-remote`、`git fetch`、`git push` | none | 检查 remote head | block |
-| merge 冲突解决 | `rg` 确认无冲突标记、脚本语法、base/full smoke、eval、contract | none | diff review | block |
-| 根三文件 | 内容一致性检查 | none | 状态与实际进度一致 | warn |
+| Python script | `python3 -m py_compile`、validator 自测 | none | none | block |
+| workflow smoke/eval | base smoke、eval、full profile smoke | none | none | block |
+| docs/rules | `git diff --check`、内容复核 | none | 低流程税检查 | warn |
 
 ## Execution Table
 | files | action | verify | done |
 |---|---|---|---|
-| `.git/config` | 设置仓库级 SSH SOCKS5 ProxyCommand，清理临时 remote section | `git ls-remote` 成功 | done |
-| merge 冲突文件 | 保留远端非冲突改动，冲突块保留本地后续治理增强 | smoke/eval/contract passed | done |
-| 根三文件 | 更新为当前 main 推送修复任务 | 人工检查 | done |
-| `main` | 合并后正常 push | 待执行 | pending |
+| `AGENTS.md` / README / 方案文档 | 增加 repo-local skill authoring 规则 | smoke + diff review passed | done |
+| `validate-local-skills.py` | 新增 skill contract validator | py_compile + smoke passed | done |
+| smoke/eval | 增加 case-21 和 validator 断言 | base/full/eval passed | done |
+| 根三文件 | 同步当前任务状态 | 人工检查 | done |
 
 ## Acceptance criteria
-- [x] 本地无未解决 merge 冲突
-- [x] 关键 workflow 验证通过
-- [x] `git push origin main` 成功
-- [x] `origin/main` 指向合并提交
+- [x] 修改 skill 时的规则明确使用 `$skill-creator`
+- [x] repo-local skill 不被要求安装到 Codex Home
+- [x] validator 能校验 name、description 和目录名一致
+- [x] smoke/eval 覆盖 skill authoring
+- [ ] 验证通过并推送
 
 ## Evidence required before done
-- [x] `rg -n '^(<<<<<<<|=======|>>>>>>>)'` 无输出
-- [x] `bash -n` / `sh -n` / Python syntax 通过
+- [x] `python3 -m py_compile .agents/scripts/validate-local-skills.py`
+- [x] `validate-local-skills.py` 通过
+- [x] `$skill-creator` quick_validate 通过
 - [x] base smoke 通过
-- [x] full profile smoke 通过
 - [x] eval 通过
-- [x] starter contract 通过
-- [x] `git push origin main` 成功
+- [x] full profile smoke 通过
+- [x] `git diff --check` 通过
+- [ ] push 成功
 
 ## Risks
-- 风险 1：远端 `tooling router` 与本地后续轻量治理改动在同文件交叉，冲突解决可能漏掉合同断言；通过 smoke/eval/contract 验证。
-- 风险 2：当前 SOCKS5 代理入口依赖本机环境；本次只写入仓库级 Git 配置，不扩大到全局。
+- 风险 1：把 `$skill-creator` 写成硬依赖会降低可移植性；通过本地 validator 避免。
+- 风险 2：validator 过严阻碍项目试点；当前只校验硬合同，不检查风格细节。
 
 ## Open questions
 - 无。
@@ -135,5 +139,4 @@
 ## Failed attempts
 | time | action | result | next different attempt |
 |---|---|---|---|
-| 2026-04-27 | 直接 `git push origin main` | rejected: fetch first | 先 fetch/merge 远端 main |
-| 2026-04-27 | 默认 SSH / 443 fetch | pack 阶段超时或断开 | 改用 SOCKS5 ProxyCommand |
+| none | none | none | none |
