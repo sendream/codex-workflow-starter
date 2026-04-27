@@ -14,8 +14,8 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 
 ## Files
 - `task_plan.md`：目标、范围、假设、约束、执行表和验收标准
-- `findings.md`：关键事实、错误尝试、决策和可沉淀规则
-- `progress.md`：当前阶段、Workflow Trace、验证、变更清单、验证豁免、浏览器证据、Ship Check 和 Handoff
+- `findings.md`：关键事实、错误尝试、决策和 Knowledge Promotion
+- `progress.md`：当前阶段、Workflow Trace、验证、变更清单、协作备注、验证豁免、浏览器证据、Ship Check 和 Handoff
 
 ## Modes
 - `hook`：hooks 可做 active plan 摘要、写后提醒、验证提醒、stop 完成度检查和 smoke；不直接生成长内容。
@@ -27,11 +27,11 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 2. 如果根目录已有三文件，先读取 `progress.md` 的 `Handoff`，再读取 `task_plan.md` 和 `findings.md`。
 3. 如果三文件描述的是已完成旧任务、不同任务或明显过期任务，先按 `.agents/tasks/README.md` 归档；不要在旧任务文件里混写新任务。
 4. 如果三文件不存在，从 `.agents/templates/` 创建初版。
-5. 在 `task_plan.md` 填写 `Workflow routing`、`Goal`、`Current phase`、`Scope`、`Minimal file set`、`Assumptions`、`Constraints`、`Execution Table`。
+5. 在 `task_plan.md` 填写 `Workflow routing`、`Goal`、`Current phase`、`Scope`、`Architecture Impact`、`Minimal file set`、`Assumptions`、`Constraints`、`Execution Table`。
 6. 执行前确认计划仍然匹配当前用户请求；如果实际文件、验证方式或范围已经偏离，先更新 `task_plan.md`，再继续。
 7. 把关键事实、外部资料摘要、失败尝试和决策写入 `findings.md`。
 8. 在 `progress.md` 写明 `Workflow Trace`，特别是 Superpowers、brainstorming、project-context、requirements-to-plan、planning-with-files、tooling-router、Graphify、ship-check、code_review 的实际状态。
-9. `high` / `release` 任务收口前，补齐 `Changed Files Manifest`；必需验证失败或被替代时，补齐 `Verification Waivers`。
+9. `high` / `release` 任务收口前，补齐 `Changed Files Manifest`；涉及多人协作、多子仓库或已有脏文件时，必须记录 `repo / branch / base` 和 `collaboration notes`；必需验证失败或被替代时，补齐 `Verification Waivers`。
 10. `release` 级 UI / 浏览器改动收口前，补齐 `Browser / UI Evidence` 或跳过原因。
 11. 每次阶段切换、验证完成、遇到风险、失败重试或准备 handoff 时同步 `progress.md`。
 12. 任务完成或切换复杂任务前，把三文件归档到 `.agents/tasks/YYYYMMDD-short-slug/`，并确认 `Handoff` 没有沿用上一任务的归档路径。
@@ -43,6 +43,7 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 - Evidence rule：验证记录必须包含命令或检查入口、结果、结论；不能只写“已验证”。
 - Drift rule：实际执行与 `Execution Table` 不一致时，先更新计划，再继续执行或验证。
 - Release hygiene rule：发布级任务必须记录变更清单、部署包/回滚点和验证豁免；不能只在最终回复里口头说明。
+- Architecture impact rule：只有接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时才填写 `Architecture Impact: yes`，并更新长期架构说明或写明不更新理由。
 
 ## Error Protocol
 - 每个错误都记录现象、操作、原因判断、结论和后续避免方式。
@@ -50,7 +51,7 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 - 同一问题连续 3 次仍未解决时，停止扩大改动，汇报已尝试内容、最新错误和建议的下一步。
 
 ## Guardrails
-- 不把长期项目知识只留在三文件；稳定结论要提炼到 `.agents/references/`。
+- 不把长期项目知识只留在三文件；稳定结论要通过 `findings.md` 的 `Knowledge Promotion` 提炼到 `README.md` 或 `.agents/references/`。
 - 不把构建产物、截图、密钥、数据库导出、长日志放进三文件或归档目录。
 - 不把 hooks 是否运行等同于三文件已同步；以文件内容实际更新为准。
 - 不用三文件覆盖用户明确指令或项目根 `AGENTS.md`。

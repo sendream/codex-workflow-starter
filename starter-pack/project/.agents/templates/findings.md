@@ -43,13 +43,17 @@
 - 原因：待填写
 - 备选方案为什么不用：待填写
 
-## Rule candidates
-- [ ] 是否沉淀为 `project-conventions.md`
-- [ ] 是否沉淀为 `architecture-notes.md`
-- [ ] 是否沉淀为 `common-pitfalls.md`
-- [ ] 是否暴露了 references / templates / skills 的缺口
-- [ ] 是否是重复出现的 WSL / Windows / 浏览器 / 构建 / 部署坑，需要沉淀为长期项目知识
-- [ ] 如果不沉淀，原因：一次性问题 / 证据不足 / 已有 references 覆盖 / 待确认
+## Knowledge Promotion
+> 复杂任务收口时填写；简单任务可标记为 `not-needed`。目标是决定哪些稳定结论需要从三文件提升到长期知识，不要求每次都更新所有文件。
+
+| target | update needed | action | reason |
+|---|---|---|---|
+| `README.md` | yes / no / not-needed | updated / deferred / not-needed | 待填写 |
+| `project-conventions.md` | yes / no / not-needed | updated / deferred / not-needed | 待填写 |
+| `architecture-notes.md` | yes / no / not-needed | updated / deferred / not-needed | 待填写 |
+| `common-pitfalls.md` | yes / no / not-needed | updated / deferred / not-needed | 待填写 |
+| `requirements-index.md` | yes / no / not-needed | updated / deferred / not-needed | 待填写 |
+| `feature-index.md` | yes / no / not-needed | updated / deferred / not-needed | 待填写 |
 
 ## Reboot facts
 - 当前阶段：待填写

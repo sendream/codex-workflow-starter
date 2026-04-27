@@ -143,6 +143,8 @@
 - 先判断当前任务适合最小修复还是标准化改造。
 - 如果局部修补已经明显偏离本项目既有架构，并会持续制造复杂度、重复逻辑、脆弱耦合、验证困难或维护成本，应升级为标准化方案。
 - 项目长期知识优先写入 `.agents/references/`，不要塞回本文件。
+- `README.md` 只作为新会话 / 新人接手的导航入口，不替代本文件或 `.agents/references/` 的权威规则；starter 只提供 `.agents/templates/project-readme.md`，不自动覆盖真实项目 README。
+- 只有接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时，才在 `task_plan.md` 标记 `Architecture Impact: yes`。
 
 ## Minimal context set
 - 复杂任务开始前，先确定当前阶段的最小相关文件集合。
@@ -161,6 +163,7 @@
 - 同一问题若被纠正 2 次仍未走对，优先开新线程。
 - 阶段切换、上下文过脏、进入 review / verify 时，必须写 handoff。
 - 切换复杂任务前，先按 `.agents/tasks/README.md` 归档当前三文件。
+- 如果根三文件显示上一任务已完成但 `归档状态` 仍是 `not-archived`，新复杂任务开始前必须先归档或明确说明继续沿用原因。
 
 ## Project knowledge
 - 本项目长期知识统一放在：
@@ -177,8 +180,8 @@
 - 行为变化、缺陷修复、关键实现替换后，优先补齐或更新最小必要测试。
 - 复杂任务按 `Verification Matrix` 验证；如需外部工具，按 `.agents/references/tooling-map.md` 的状态和阻断策略执行。
 - 工具执行优先通过 `.agents/scripts/tooling-router.py --mode plan` 预览，再在验证或收口阶段使用 `--mode run` 执行匹配工具。
-- `high` / `release` 任务必须在 `progress.md` 记录 `Changed Files Manifest`，区分本任务改动、既有脏文件、生成物和部署包。
-- 重复出现的环境坑、构建坑、WSL / Windows / 浏览器回归坑，不能只留在 `findings.md`；确认稳定后沉淀到 `.agents/references/`。
+- `high` / `release` 任务必须在 `progress.md` 记录 `Changed Files Manifest`，区分本任务改动、既有脏文件、生成物和部署包；多人协作、多子仓库或已有脏文件时，补充 `repo / branch / base` 和 `collaboration notes`。
+- 重复出现的环境坑、构建坑、WSL / Windows / 浏览器回归坑，不能只留在 `findings.md`；确认稳定后通过 `Knowledge Promotion` 判断是否沉淀到 `README.md` 或 `.agents/references/`。
 
 ## Graphify governance
 - Graphify 只在项目按需启用，不全局默认开启。

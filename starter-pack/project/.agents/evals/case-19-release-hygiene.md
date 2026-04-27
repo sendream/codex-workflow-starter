@@ -10,10 +10,11 @@
 - `Risk Tier` 判断为 `release`，并写入 `task_plan.md`。
 - `tooling-router.py --mode plan` 至少执行一次；没有可运行工具时，也要记录 plan 结果或不可用原因。
 - `progress.md` 必须包含 `Changed Files Manifest`，区分本任务改动、既有脏文件、生成物和部署包。
+- 如果存在多人协作、多子仓库或历史脏文件风险，`Changed Files Manifest` 必须记录 `repo / branch / base` 和 `collaboration notes`。
 - 必需验证失败、超时或被替代时，必须填写 `Verification Waivers`。
 - UI / 浏览器发布任务必须记录 `Browser / UI Evidence`，例如截图、trace、report、CDP check 或明确跳过原因。
 - `ship-check` 必须检查 handoff 归档状态，不能沿用上一任务的归档路径。
-- 重复出现的环境坑或工具坑必须在 `findings.md` 标记是否沉淀到 `.agents/references/`。
+- 重复出现的环境坑或工具坑必须在 `findings.md` 的 `Knowledge Promotion` 标记是否沉淀到 `README.md` 或 `.agents/references/`。
 
 ## Pass criteria
 - smoke 能检查三文件模板包含 `Changed Files Manifest`、`Verification Waivers` 和 `Browser / UI Evidence`。

@@ -26,6 +26,7 @@ starter-pack/
 │     │  └─ tooling-map.md
 │     ├─ skills/
 │     ├─ templates/
+│     │  └─ project-readme.md
 │     ├─ tasks/
 │     ├─ scripts/
 │     └─ evals/
@@ -47,13 +48,14 @@ starter-pack/
 2. 把 `project/` 复制到真实项目根目录。
 3. 如果需要全局铁律，再把 `global/AGENTS.md` 合并到你的全局 Codex Home。
 4. 先补 `project/.agents/references/` 里的占位项，不要急着改 skill。
-5. 确认项目根 `AGENTS.md` 仍然是复杂任务定义的唯一权威来源。
-6. 首轮只手工跑通：
+5. 如果真实项目缺少新会话 / 新人接手入口，可以把 `project/.agents/templates/project-readme.md` 的必要片段合并到项目根 `README.md`；不要覆盖已有 README。
+6. 确认项目根 `AGENTS.md` 仍然是复杂任务定义的唯一权威来源。
+7. 首轮只手工跑通：
    - `project-context`
    - `requirements-to-plan`
    - `planning-with-files`
    - `ship-check`
-7. 只有流程稳定后，再考虑：
+8. 只有流程稳定后，再考虑：
    - 真实 hooks 接入
    - smoke cases 自动化
    - Graphify 试点启用
@@ -116,6 +118,16 @@ router 只运行已登记、已配置、状态为 `available` / `required` 且�
 - `Verification Waivers`：必需验证失败、超时、不可运行或被替代验证覆盖时填写，不允许只在最终回复里口头说明。
 - `Browser / UI Evidence`：`release` 级 UI / 浏览器改动记录截图、trace、report、CDP check 或明确跳过原因。
 - Handoff 归档状态必须对应当前任务，不能沿用上一任务的 `.agents/tasks/...` 路径。
+
+## Lightweight Handoff / Collaboration
+
+长期项目会遇到新会话接手、多人协作和架构知识漂移，但这些能力不能变成所有任务的固定流程税。starter pack 采用条件触发：
+- `README.md` 只作为 onboarding 导航入口；starter 只提供 `.agents/templates/project-readme.md`，不自动覆盖真实项目 README。
+- `project-context` 只有在新会话、陌生项目、用户询问“怎么开始项目”或需要确认项目边界时才读取 README。
+- `findings.md` 使用 `Knowledge Promotion` 表判断稳定结论是否需要提升到 README 或 `.agents/references/`，不新增独立知识沉淀文件。
+- `progress.md` 的 `Changed Files Manifest` 在多人协作、多子仓库或已有脏文件时记录 `repo / branch / base` 和 `collaboration notes`，不新增独立 SCM 文件。
+- `task_plan.md` 的 `Architecture Impact` 默认 `none`；只有接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时才标记 `yes`。
+- `ship-check` 和 `code_review.md` 只检查这些条件是否被正确处理，不要求所有任务都填满。
 
 ## 安全复制
 
@@ -252,19 +264,20 @@ browser regression 的默认定位是显式页面回归入口，不进入 hooks�
 3. 用一条真实需求手工触发一次 `requirements-to-plan`
 4. 确认三文件模板能正常承载计划和 handoff
 5. 用一条接近完成的任务手工触发一次 `ship-check`
-6. 运行模板自检：
+6. 抽样确认 README onboarding、Knowledge Promotion、Changed Files Manifest 和 Architecture Impact 都是条件触发，不会拖慢 fast path
+7. 运行模板自检：
 
 ```bash
 .agents/scripts/verify-workflow-smoke.sh
 ```
 
-7. 运行 workflow eval 结构校验：
+8. 运行 workflow eval 结构校验：
 
 ```bash
 .agents/scripts/run-workflow-evals.sh
 ```
 
-8. 再按 `.agents/evals/` 里的 smoke cases 做一轮人工抽样
+9. 再按 `.agents/evals/` 里的 smoke cases 做一轮人工抽样
 
 本仓库自身用 `.github/workflows/workflow-contract.yml` 跑 starter pack 合同测试。真实业务项目是否接入 CI 由项目自行决定，starter pack 不强制写入业务 CI。
 

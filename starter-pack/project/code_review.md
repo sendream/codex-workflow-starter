@@ -36,6 +36,7 @@
 - 是否符合仓库既有分层、目录结构和依赖方向？
 - 是否复用了仓库里已有的成熟模式？
 - 是否引入了新的不一致实现？
+- 如果 `task_plan.md` 的 `Architecture Impact` 是 `yes`，架构说明或不更新理由是否充分？
 
 ### 3. Simplicity
 - 是否有更简单的实现？
@@ -57,8 +58,8 @@
 
 ### 6. Handoff quality
 - `task_plan.md`、`findings.md`、`progress.md` 是否同步更新？
-- `Changed Files Manifest` 是否区分了本任务改动、既有脏文件、生成物和部署包？
-- 需要更新的 references、ADR 或配置说明是否已更新？
+- `Changed Files Manifest` 是否区分了本任务改动、既有脏文件、生成物和部署包；多人协作或多子仓库场景是否记录了 `repo / branch / base` 和 `collaboration notes`？
+- 需要更新的 README、references、ADR 或配置说明是否已更新，或在 `Knowledge Promotion` 写明不更新理由？
 - 下一阶段起点和最大风险是否写清楚？
 
 ## Output style

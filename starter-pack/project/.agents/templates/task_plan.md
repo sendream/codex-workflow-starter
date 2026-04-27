@@ -57,6 +57,14 @@
 
 > 如果文件集合明显扩张，先更新计划并拆阶段。
 
+## Architecture Impact
+- Impact：none / yes
+- 影响边界：not-needed / 待填写
+- 决策：not-needed / 待填写
+- 是否更新 `architecture-notes.md`：not-needed / updated / deferred-with-reason
+
+> 只有接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时填写 `yes`；普通文案、样式、小 bug 默认 `none`。
+
 ## Workflow routing
 - Task type：fast path / complex-task path
 - Required skills：待填写
@@ -109,6 +117,7 @@
 - [ ] `high` / `release`：`Changed Files Manifest` 已写入 `progress.md`
 - [ ] 必需验证失败、超时或被替代时：`Verification Waivers` 已写入 `progress.md`
 - [ ] `release` 级 UI / 浏览器改动：`Browser / UI Evidence` 已写入 `progress.md`，或已写明跳过原因
+- [ ] `Architecture Impact: yes`：已更新 `architecture-notes.md`，或已写明不更新理由
 
 ## Risks
 - 风险 1：待填写

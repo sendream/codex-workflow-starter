@@ -62,10 +62,12 @@
 
 | category | files / source | status | notes |
 |---|---|---|---|
+| repo / branch / base | not-needed / 待填写 | pending / checked | 真实 Git 边界、分支、基线；非 git 项目写明事实 |
 | task-owned changes | 待填写 | pending / checked | 本任务实际修改的文件 |
 | pre-existing dirty files | none / 待填写 | pending / checked | 执行前已存在或与本任务无关的脏文件 |
 | generated artifacts | none / 待填写 | pending / checked | 构建产物、截图、压缩包、日志等 |
 | deployment package | none / 待填写 | pending / checked | 发布包、备份、回滚点 |
+| collaboration notes | none / 待填写 | pending / checked | 多人协作、子仓库、禁止触碰文件、未提交状态说明 |
 
 ## Verification Waivers
 > 只有必需验证失败、超时、不可运行或被替代验证覆盖时填写；没有则写 `none`。

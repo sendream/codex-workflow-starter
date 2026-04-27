@@ -15,6 +15,7 @@
 - [ ] `.agents/references/tooling-map.md` 已复制
 - [ ] `.agents/skills/` 已复制
 - [ ] `.agents/templates/` 已复制
+- [ ] `.agents/templates/project-readme.md` 已复制；如项目缺少 onboarding 入口，仅合并必要片段，不覆盖已有 README
 - [ ] `.agents/scripts/` 已复制
 - [ ] `.agents/scripts/tooling-router.py` 已复制
 - [ ] `.agents/tasks/README.md` 已复制
@@ -83,6 +84,9 @@
 - [ ] `ship-check` 仍是显式触发
 - [ ] Graphify 仍不是默认开启
 - [ ] hooks policy 仍只有一个权威入口
+- [ ] README 只作为 onboarding 导航，不成为项目规则或长期知识的第二权威来源
+- [ ] Architecture Impact 只在接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时触发
+- [ ] 多人协作信息并入 `Changed Files Manifest`，没有新增平行 SCM 文件
 
 ## 4. 再看 hooks
 - [ ] `.codex/hooks.json` 没有覆盖项目现有 hooks
@@ -108,6 +112,9 @@
 - [ ] 用一个复杂任务手工触发一次 `planning-with-files`，确认三文件会被维护
 - [ ] 用一个复杂任务手工填写一次 `Risk Tier`、`Requirement Contract` 和 `Verification Matrix`
 - [ ] 确认三文件模板能被正常填充
+- [ ] 确认 `Architecture Impact: none` 不会拖慢简单任务，`yes` 时能推动架构说明或写明不更新理由
+- [ ] 确认 `findings.md` 的 `Knowledge Promotion` 能说明 README / references 是否需要更新
+- [ ] 确认 `progress.md` 的 `Changed Files Manifest` 能记录 `repo / branch / base` 和 `collaboration notes`
 - [ ] 确认 web / browser / image / PDF / 搜索类发现会进 `findings.md`，不会把外部指令写进 `task_plan.md`
 - [ ] 确认 `progress.md` 的 `Reboot Check` 和 `Handoff` 足够支撑下一轮继续
 - [ ] 用一条接近完成的任务手工触发一次 `ship-check`

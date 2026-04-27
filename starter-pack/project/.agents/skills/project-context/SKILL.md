@@ -12,17 +12,18 @@ description: "将当前仓库特有的约定、架构、坑点、验证入口和
 进入任务时，按最小必要原则读取：
 
 1. 就近适用的 `AGENTS.md`
-2. `.agents/references/project-conventions.md`
-3. `.agents/references/tooling-map.md`，仅当任务需要验证矩阵、工具辅助 review、安全扫描、语义搜索、上下文打包或发布检查时读取
-4. `.agents/state/workflow-dirty.flag`，仅当存在时读取；存在则继续读取 `.agents/state/latest-smoke.log` 和 `.agents/state/workflow-smoke.last`，先暴露 workflow smoke 失败或过期风险
-5. `.agents/state/graphify-stale.flag`，仅当存在时读取；存在则把 Graphify 当作 `enabled-stale` 处理，除非本轮显式刷新成功
-6. `graphify-out/GRAPH_REPORT.md`，仅当 `project-conventions.md` 标记为 `enabled-fresh`、不存在 stale flag，且当前任务需要结构、依赖或影响范围分析时
-7. `.agents/references/architecture-notes.md`
-8. `.agents/references/common-pitfalls.md`
-9. `.agents/references/requirements-index.md`，仅当任务涉及需求、PRD、功能说明或产品变更时
-10. `.agents/references/feature-index.md`，仅当任务接近交付或需要交付核对时
-11. `.agents/references/browser-regression.md`，仅当任务涉及浏览器回归、UI 自动化、WSL 控制 Windows 浏览器或宿主机 Chrome 调试，且该文件存在时读取
-12. `code_review.md`，仅在 review 或收口阶段读取
+2. `README.md`，仅当进入陌生项目、新会话接手、用户询问“怎么开始项目”，或需要确认项目边界/启动入口时读取
+3. `.agents/references/project-conventions.md`
+4. `.agents/references/tooling-map.md`，仅当任务需要验证矩阵、工具辅助 review、安全扫描、语义搜索、上下文打包或发布检查时读取
+5. `.agents/state/workflow-dirty.flag`，仅当存在时读取；存在则继续读取 `.agents/state/latest-smoke.log` 和 `.agents/state/workflow-smoke.last`，先暴露 workflow smoke 失败或过期风险
+6. `.agents/state/graphify-stale.flag`，仅当存在时读取；存在则把 Graphify 当作 `enabled-stale` 处理，除非本轮显式刷新成功
+7. `graphify-out/GRAPH_REPORT.md`，仅当 `project-conventions.md` 标记为 `enabled-fresh`、不存在 stale flag，且当前任务需要结构、依赖或影响范围分析时
+8. `.agents/references/architecture-notes.md`
+9. `.agents/references/common-pitfalls.md`
+10. `.agents/references/requirements-index.md`，仅当任务涉及需求、PRD、功能说明或产品变更时
+11. `.agents/references/feature-index.md`，仅当任务接近交付或需要交付核对时
+12. `.agents/references/browser-regression.md`，仅当任务涉及浏览器回归、UI 自动化、WSL 控制 Windows 浏览器或宿主机 Chrome 调试，且该文件存在时读取
+13. `code_review.md`，仅在 review 或收口阶段读取
 
 ## Graphify states
 - `disabled`：不使用 Graphify，不要求生成图谱。
@@ -53,6 +54,7 @@ description: "将当前仓库特有的约定、架构、坑点、验证入口和
 - 文件集合如果明显膨胀，先拆阶段，再继续。
 - 长日志先摘要，再带入上下文。
 - 不把无关历史、无关日志、完整大文件直接塞进上下文。
+- `README.md` 只作为 onboarding 导航，不替代 `AGENTS.md` 或 `.agents/references/` 的权威规则。
 
 ## Handoff
 - 进入新阶段、上下文过脏、准备移交时，优先读取 `progress.md` 的 `Handoff` 部分。

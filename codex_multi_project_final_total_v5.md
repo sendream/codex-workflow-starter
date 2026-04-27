@@ -94,6 +94,15 @@
 - `ship-check` 检查归档路径，避免沿用上一任务的 `.agents/tasks/...`
 - 重复出现的 WSL / Windows / 浏览器 / 构建坑必须判断是否沉淀到 `.agents/references/`
 
+### 11. 长期项目新会话和多人协作容易丢上下文或污染工作区
+修正：
+- 提供 `.agents/templates/project-readme.md` 作为可合并 onboarding 片段，不自动覆盖真实项目 README
+- `project-context` 只在新会话、陌生项目、用户询问“怎么开始项目”或需要确认项目边界时读取 README
+- `findings.md` 使用 `Knowledge Promotion` 表判断稳定结论是否提升到 README 或 `.agents/references/`
+- `progress.md` 的 `Changed Files Manifest` 扩展 `repo / branch / base` 和 `collaboration notes`
+- `task_plan.md` 增加条件式 `Architecture Impact`，默认 `none`
+- 不新增独立 SCM / Knowledge 文件，不把这些能力接入自动 hooks
+
 ---
 
 ## 最终分层
@@ -373,6 +382,14 @@ project-x/
 - `Browser / UI Evidence` 记录 release 级 UI / 浏览器改动的截图、trace、report、CDP check 或跳过原因。
 - Handoff 的归档路径必须对应当前任务，不能沿用上一任务。
 
+## Lightweight Handoff / Collaboration
+- `README.md` 只作为 onboarding 导航，不替代 `AGENTS.md` 或 `.agents/references/`。
+- starter 只提供 `.agents/templates/project-readme.md`，真实项目按需合并，不自动覆盖。
+- `Knowledge Promotion` 写在 `findings.md`，用于决定 README / references 是否需要更新。
+- 多人协作、多子仓库或已有脏文件时，`Changed Files Manifest` 必须记录 `repo / branch / base` 和 `collaboration notes`。
+- `Architecture Impact` 写在 `task_plan.md`，只有接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时才标记 `yes`。
+- 这些能力是条件触发，不进入 fast path，不新增自动 hook。
+
 ### Fast path
 如果不满足复杂任务条件，则走 fast path：
 - 直接实施最小合理改动
@@ -387,6 +404,8 @@ project-x/
 - 先判断当前任务适合最小修复还是标准化改造。
 - 如果局部修补已经明显偏离本项目既有架构，并会持续制造复杂度、重复逻辑、脆弱耦合、验证困难或维护成本，应升级为标准化方案。
 - 项目长期知识优先写入 `.agents/references/`，不要塞回本文件。
+- `README.md` 只作为新会话 / 新人接手的导航入口，不作为项目规则权威来源。
+- 只有接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时，才在 `task_plan.md` 标记 `Architecture Impact: yes`。
 
 ## Minimal context set
 - 复杂任务开始前，先确定当前阶段的最小相关文件集合。
@@ -403,6 +422,7 @@ project-x/
 - 一个线程只处理一个清晰阶段，不把整个项目塞进一个线程。
 - 同一问题若被纠正 2 次仍未走对，优先开新线程。
 - 阶段切换、上下文过脏、进入 review / verify 时，必须写 `handoff`。
+- 切换复杂任务前，先归档当前三文件；如果上一任务已完成但未归档，先归档或明确继续沿用原因。
 
 ## Project knowledge
 - 本项目长期知识统一放在：
@@ -418,6 +438,7 @@ project-x/
 - 行为变化、缺陷修复、关键实现替换后，优先补齐或更新最小必要测试。
 - 复杂任务按 `Verification Matrix` 验证。
 - 如需外部工具，按 `.agents/references/tooling-map.md` 的状态和阻断策略执行。
+- `high` / `release` 任务通过 `Changed Files Manifest` 记录本任务改动、既有脏文件、生成物、部署包；多人协作场景补 `repo / branch / base` 和 `collaboration notes`。
 
 ## Graphify governance
 - Graphify 只在试点项目按需启用，不全局默认开启。
@@ -824,6 +845,14 @@ Produce:
 
 > 如果文件集合明显扩张，先更新计划并拆阶段。
 
+## Architecture Impact
+- Impact：none / yes
+- 影响边界：not-needed / 待填写
+- 决策：not-needed / 待填写
+- 是否更新 `architecture-notes.md`：not-needed / updated / deferred-with-reason
+
+> 只有接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时填写 `yes`。
+
 ## Assumptions
 当前计划成立依赖的默认前提：
 - 假设 1：
@@ -886,9 +915,15 @@ Produce:
 - 原因：
 - 备选方案为什么不用：
 
-## Rule candidates
-- [ ] 是否形成了可复用项目规则？
-- [ ] 是否暴露了 references / templates / skill 的缺口？
+## Knowledge Promotion
+| target | update needed | action | reason |
+|---|---|---|---|
+| `README.md` | yes / no / not-needed | updated / deferred / not-needed |  |
+| `project-conventions.md` | yes / no / not-needed | updated / deferred / not-needed |  |
+| `architecture-notes.md` | yes / no / not-needed | updated / deferred / not-needed |  |
+| `common-pitfalls.md` | yes / no / not-needed | updated / deferred / not-needed |  |
+| `requirements-index.md` | yes / no / not-needed | updated / deferred / not-needed |  |
+| `feature-index.md` | yes / no / not-needed | updated / deferred / not-needed |  |
 ```
 
 ## `progress.md`
@@ -928,10 +963,12 @@ Produce:
 ## Changed Files Manifest
 | category | files / source | status | notes |
 |---|---|---|---|
+| repo / branch / base | not-needed /  | pending / checked | 真实 Git 边界、分支、基线 |
 | task-owned changes |  | pending / checked | 本任务实际修改的文件 |
 | pre-existing dirty files | none /  | pending / checked | 执行前已存在或与本任务无关的脏文件 |
 | generated artifacts | none /  | pending / checked | 构建产物、截图、压缩包、日志等 |
 | deployment package | none /  | pending / checked | 发布包、备份、回滚点 |
+| collaboration notes | none /  | pending / checked | 多人协作、子仓库、禁止触碰文件、未提交状态说明 |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
@@ -1035,6 +1072,7 @@ Graphify 只在满足以下条件的项目试点：
 - `case-17-stop-hook-soft-gate.md`
 - `case-18-tooling-router.md`
 - `case-19-release-hygiene.md`
+- `case-20-lightweight-handoff-collaboration.md`
 
 ## 规则
 - 每次修改 `project-context` / `requirements-to-plan` / `ship-check` / 模板后
