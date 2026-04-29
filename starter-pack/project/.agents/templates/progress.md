@@ -14,6 +14,9 @@
 一句话说明当前进展。
 
 ## Delivery Metadata
+- Task ID：optional / 待填写
+- Run ID：optional / 待填写
+- Trace ID：optional / 待填写
 - Requirement ID：optional / 待填写
 - Feature ID：optional / 待填写
 - Issue ID：optional / 待填写
@@ -41,6 +44,13 @@
 | sensitive_guard | not-needed / warning / strict-block / reviewed | 待填写 |
 | push_gate | not-needed / done / blocked | 待填写 |
 
+## Run Evidence
+> 记录本轮关键工具运行证据；日志和 JSON 摘要优先放在 `.agents/runs/<run_id>/`，不要把长日志直接粘贴到本文。
+
+| run_id | trace_id | tool / command | status | artifact | notes |
+|---|---|---|---|---|---|
+| optional / 待填写 | optional / 待填写 | 待填写 | pass / fail / skipped / approval-required | `.agents/runs/<run_id>/...` / none | 待填写 |
+
 ## Completed
 - [x] 已完成事项 1
 
@@ -53,9 +63,9 @@
 ## Validation
 
 ### 已验证
-| command / check | result | conclusion |
-|---|---|---|
-| 待填写 | 待填写 | 待填写 |
+| command / check | result | evidence | conclusion |
+|---|---|---|---|
+| 待填写 | 待填写 | command / artifact / manual note | 待填写 |
 
 ### 未验证
 - 内容：待填写

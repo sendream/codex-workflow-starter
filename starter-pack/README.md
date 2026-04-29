@@ -111,9 +111,13 @@ starter pack 使用风险分级控制流程税：
 
 `Execution Table` 承载 Micro-Spec / slice，不新增强制 `/specs` 体系；每行都应有输入、输出、验收和验证方式。
 
+复杂任务可以使用 `Task ID`、`Run ID`、`Trace ID` 串联计划、工具运行和收口证据；fast path 不强制填写。
+
 外部工具统一登记在 `.agents/references/tooling-map.md`：
 - 不默认运行所有工具。
 - 未安装或未被项目 owner 标记为 `block` 的工具不能阻断交付。
+- 需要人工确认的工具在 `Approval` 写 `required`，未获确认时 router 只返回 `approval-required`，不执行命令。
+- `Sandbox`、`Write scope`、`Network` 只记录运行边界，不自动创建沙箱、不替代用户确认。
 - ast-grep、Gitleaks、Semgrep、CodeQL、OpenRewrite、Repomix、pre-commit、Lefthook、Renovate 等只作为候选工具入口，不进入默认主流程。
 - `ship-check` 和 `code_review.md` 只按当前 `Risk Tier` 和 tooling map 的阻断策略选择必要项。
 
@@ -126,6 +130,8 @@ starter pack 使用风险分级控制流程税：
 ```
 
 router 只运行已登记、已配置、状态为 `available` / `required` 且匹配当前 `Verification Matrix` 的工具；不自动安装工具，不默认运行所有工具，不写入 hooks。`high` / `release` 任务至少记录一次 router plan 结果，即使结论是没有可运行工具。
+
+`tooling-router.py --mode run` 默认把运行摘要和 stdout/stderr 写到 `.agents/runs/<run_id>/`。该目录默认 gitignore，`progress.md` 只记录关键 artifact 路径和结论，不粘贴长日志。
 
 敏感命令提醒不放入 tooling map。`.agents/scripts/sensitive-command-guard.py` 只检查 `.env`、`.ssh`、私钥、sudo、数据库、部署、删除、force push 等命令风险；它不替代测试、安全扫描、ship-check 或 code review。
 
@@ -148,6 +154,7 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 
 发布级任务需要额外防止长期项目里的状态污染：
 - `Changed Files Manifest`：写入 `progress.md`，区分本任务改动、既有脏文件、生成物和部署包。
+- `Run Evidence`：写入关键命令、状态和 `.agents/runs/<run_id>/...` artifact，不把长日志写进 `progress.md`。
 - `Verification Waivers`：必需验证失败、超时、不可运行或被替代验证覆盖时填写，不允许只在最终回复里口头说明。
 - `Browser / UI Evidence`：`release` 级 UI / 浏览器改动记录截图、trace、report、CDP check 或明确跳过原因。
 - Handoff 归档状态必须对应当前任务，不能沿用上一任务的 `.agents/tasks/...` 路径。

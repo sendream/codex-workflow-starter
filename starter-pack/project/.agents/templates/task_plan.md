@@ -13,6 +13,9 @@
 - [ ] 目标 3
 
 ## Traceability
+- Task ID：optional / 待填写
+- Run ID：optional / 待填写
+- Trace ID：optional / 待填写
 - Requirement ID：optional / 待填写
 - Feature ID：optional / 待填写
 - Issue ID：optional / 待填写
@@ -93,13 +96,14 @@
 - 优先最小改动，必要时升级为标准化改造
 
 ## Verification Matrix
-| change type | required checks | optional tooling | manual QA | blocking |
-|---|---|---|---|---|
-| 待填写 | 待填写 | none / 待填写 | none / 待填写 | none / warn / block |
+| change type | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|
+| 待填写 | 待填写 | none / 待填写 | none / 待填写 | none / warn / block | command / artifact / manual note |
 
 > 按 `Risk Tier` 选择最小必要验证；不默认运行 `.agents/references/tooling-map.md` 里的所有工具。
 > `optional tooling` 优先写工具类：`secret-scan`、`sast`、`semantic-search`、`dependency-scan`、`modernization`、`context-pack`。
 > `high` / `release` 任务至少运行 `.agents/scripts/tooling-router.py --mode plan`，或在 `progress.md` 记录无法运行的原因。
+> 证据可以是命令、exit code、`.agents/runs/<run_id>/...` artifact、截图路径或人工 QA 记录；没有证据的必需验证不能标记为完成。
 
 ## Execution Table
 | files | action | input | output | acceptance | verify | done |
@@ -116,6 +120,7 @@
 ## Evidence required before done
 - [ ] 每个验收项都有对应验证记录
 - [ ] 每个 `Execution Table` 行都有 `verify` 结果
+- [ ] 每个必需验证都有 `evidence`
 - [ ] 写代码或扩大范围前已完成 Read-Before-Decide
 - [ ] 未验证内容已写入 `progress.md` 的未验证部分
 - [ ] `high` / `release`：`tooling-router` 的 plan/run/skip reason 已写入 `progress.md`

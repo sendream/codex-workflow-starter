@@ -82,6 +82,8 @@ require_file ".agents/evals/case-21-skill-authoring.md"
 require_file ".agents/evals/case-22-path-sensitive-push-gate.md"
 require_file ".agents/references/tooling-map.md"
 require_file ".agents/tasks/README.md"
+require_file ".agents/runs/README.md"
+require_file ".agents/runs/.gitignore"
 require_file ".agents/skills/planning-with-files/SKILL.md"
 require_file ".agents/templates/project-readme.md"
 
@@ -153,6 +155,7 @@ require_contains "AGENTS.md" 'Sensitive operation policy' "project AGENTS define
 require_contains "AGENTS.md" 'tooling-map\.md' "project AGENTS routes external tooling through tooling map"
 require_contains "AGENTS.md" 'tooling-router\.py' "project AGENTS routes tooling through tooling router"
 require_contains "AGENTS.md" 'Verification Matrix' "project AGENTS defines verification matrix"
+require_contains "AGENTS.md" 'evidence' "project AGENTS requires verification evidence"
 require_contains "AGENTS.md" 'browser-regression\.md' "project AGENTS exposes optional browser regression reference"
 require_contains "AGENTS.md" 'README\.md.*导航入口' "project AGENTS keeps README as onboarding only"
 require_contains "AGENTS.md" 'Architecture Impact' "project AGENTS defines conditional architecture impact"
@@ -169,6 +172,8 @@ require_contains "code_review.md" 'Architecture Impact' "code review checks arch
 require_contains "code_review.md" 'Knowledge Promotion' "code review checks knowledge promotion"
 require_contains "code_review.md" 'Red-team checklist' "code review includes red-team checklist"
 require_contains "code_review.md" 'Push review' "code review includes push review"
+require_contains "code_review.md" 'approval-required' "code review handles approval-required tooling"
+require_contains "code_review.md" '\.agents/runs/<run_id>' "code review checks run evidence"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'manual' "planning-with-files manual mode is documented"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'task_plan.md' "planning-with-files owns task_plan"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'brainstorming' "planning-with-files tracks brainstorming"
@@ -179,7 +184,11 @@ require_contains ".agents/skills/planning-with-files/SKILL.md" 'Code before read
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'planning-session-catchup.enabled' "planning-with-files keeps session catchup explicit"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Architecture Impact' "planning-with-files tracks architecture impact"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Knowledge Promotion' "planning-with-files tracks knowledge promotion"
+require_contains ".agents/skills/planning-with-files/SKILL.md" 'Run Evidence' "planning-with-files tracks run evidence"
 require_contains ".agents/templates/progress.md" 'Reboot Check' "progress template supports reboot check"
+require_contains ".agents/templates/task_plan.md" 'Task ID' "task plan template has task id"
+require_contains ".agents/templates/task_plan.md" 'Run ID' "task plan template has run id"
+require_contains ".agents/templates/task_plan.md" 'Trace ID' "task plan template has trace id"
 require_contains ".agents/templates/task_plan.md" 'Requirement ID' "task plan template has requirement metadata"
 require_contains ".agents/templates/task_plan.md" 'Issue ID' "task plan template has issue metadata"
 require_contains ".agents/templates/task_plan.md" 'Risk Tier' "task plan template has risk tier"
@@ -190,7 +199,10 @@ require_contains ".agents/templates/task_plan.md" 'Design Checkpoint' "task plan
 require_contains ".agents/templates/task_plan.md" 'not-needed / light / full' "task plan template records brainstorming tier"
 require_contains ".agents/templates/task_plan.md" 'Architecture Impact' "task plan template records architecture impact"
 require_contains ".agents/templates/task_plan.md" 'input \| output \| acceptance' "task plan template has micro-spec execution columns"
+require_contains ".agents/templates/task_plan.md" 'evidence' "task plan template records verification evidence"
 require_contains ".agents/templates/progress.md" 'Release note' "progress template has release metadata"
+require_contains ".agents/templates/progress.md" 'Task ID' "progress template has task id"
+require_contains ".agents/templates/progress.md" 'Run Evidence' "progress template tracks run evidence"
 require_contains ".agents/templates/progress.md" 'Next Action' "progress template records next action"
 require_contains ".agents/templates/progress.md" 'Blocked By' "progress template records blockers"
 require_contains ".agents/templates/progress.md" 'local-checklist / superpowers-review' "progress template tracks code review tier"
@@ -212,6 +224,7 @@ require_contains ".agents/skills/ship-check/SKILL.md" 'tooling-router\.py' "ship
 require_contains ".agents/skills/ship-check/SKILL.md" 'Verification Matrix' "ship-check checks verification matrix"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Impact Scope' "ship-check checks impact scope"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Push Gate' "ship-check checks push gate"
+require_contains ".agents/skills/ship-check/SKILL.md" 'Run Evidence' "ship-check checks run evidence"
 require_contains ".agents/evals/case-11-planning-file-hygiene.md" 'Planning File Hygiene' "planning file hygiene eval exists"
 require_contains ".agents/evals/case-13-brainstorming-design-gate.md" 'Brainstorming Design Gate' "brainstorming design gate eval exists"
 require_contains ".agents/evals/case-14-code-review-gate.md" 'Code Review Gate' "code review gate eval exists"
@@ -225,16 +238,22 @@ require_contains ".agents/evals/case-22-path-sensitive-push-gate.md" 'Path Sensi
 require_contains ".agents/skills/project-context/SKILL.md" 'workflow-dirty.flag' "project-context exposes workflow dirty flag"
 require_contains ".agents/skills/project-context/SKILL.md" 'tooling-map\.md' "project-context can read tooling map"
 require_contains ".agents/skills/project-context/SKILL.md" 'latest-smoke.log' "project-context exposes latest smoke log when dirty"
+require_contains ".agents/skills/project-context/SKILL.md" '\.agents/runs' "project-context can read run evidence when referenced"
 require_contains ".agents/skills/project-context/SKILL.md" 'graphify-stale.flag' "project-context handles Graphify stale flag"
 require_contains ".agents/skills/project-context/SKILL.md" 'browser-regression\.md' "project-context can read optional browser regression reference"
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" '仅在显式' "requirements-to-plan remains explicit"
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'Risk Tier' "requirements-to-plan assigns risk tier"
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'Impact Scope' "requirements-to-plan assigns impact scope"
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'Verification Matrix' "requirements-to-plan drafts verification matrix"
+require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'evidence' "requirements-to-plan drafts evidence requirements"
 require_contains ".agents/skills/ship-check/SKILL.md" '仅在显式' "ship-check remains explicit"
 require_contains ".agents/references/tooling-map.md" '阻断策略' "tooling map records blocking policy"
 require_contains ".agents/references/tooling-map.md" '不默认运行所有工具' "tooling map prevents all-tool default"
 require_contains ".agents/references/tooling-map.md" 'tooling-router\.py' "tooling map documents tooling router"
+require_contains ".agents/references/tooling-map.md" 'Approval' "tooling map documents approval policy"
+require_contains ".agents/references/tooling-map.md" 'Sandbox' "tooling map documents sandbox policy"
+require_contains ".agents/references/tooling-map.md" 'Write scope' "tooling map documents write scope"
+require_contains ".agents/references/tooling-map.md" '\.agents/runs/<run_id>' "tooling map documents run artifacts"
 require_contains ".agents/references/tooling-map.md" 'ast-grep' "tooling map includes semantic analysis example"
 require_contains ".agents/references/tooling-map.md" 'Gitleaks' "tooling map includes secret scanning example"
 require_contains ".agents/references/tooling-map.md" 'sensitive-command-guard\.py' "tooling map excludes sensitive guard from quality tools"
@@ -287,6 +306,7 @@ fi
 require_contains ".graphifyignore" '^node_modules/' ".graphifyignore excludes dependencies"
 require_contains ".graphifyignore" '^graphify-out/' ".graphifyignore excludes generated graph output"
 require_contains ".graphifyignore" '^\.agents/state/' ".graphifyignore excludes transient agent state"
+require_contains ".graphifyignore" '^\.agents/runs/' ".graphifyignore excludes run evidence cache"
 require_contains ".graphifyignore" '^\.env' ".graphifyignore excludes environment files"
 require_not_contains ".codex/hooks.json" 'graphify' "hooks do not auto-run Graphify"
 require_not_contains ".codex/hooks.json" 'PreToolUse' "hooks do not add broad pre-tool interception"
@@ -381,10 +401,13 @@ cat > "$tooling_tmp/task_plan.md" <<'EOF'
 ## Risk Tier
 - Tier：high
 
+## Traceability
+- Task ID：task_smoke
+
 ## Verification Matrix
-| change type | required checks | optional tooling | manual QA | blocking |
-|---|---|---|---|---|
-| 权限 / 认证 / 安全敏感 | focused test | secret-scan / sast | login QA | block |
+| change type | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|
+| 权限 / 认证 / 安全敏感 | focused test | secret-scan / sast | login QA | block | tooling-router |
 EOF
 cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
 # Tooling Map
@@ -414,20 +437,58 @@ else
   fail "tooling-router plans selected tools"
 fi
 
-if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json >/tmp/tooling-router-run.json; then
-  if python3 - <<'PY' /tmp/tooling-router-run.json
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --run-id run_smoke --trace-id trace_smoke >/tmp/tooling-router-run.json; then
+  if python3 - <<'PY' /tmp/tooling-router-run.json "$tooling_tmp"
 import json, sys
+from pathlib import Path
 data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
 assert data["exit_code"] == 0
+assert data["ids"]["task_id"] == "task_smoke"
+assert data["ids"]["run_id"] == "run_smoke"
+assert data["ids"]["trace_id"] == "trace_smoke"
 assert all(item["status"] == "passed" for item in data["results"])
+artifact = root / data["artifact"]
+assert artifact.exists()
+artifact_data = json.load(open(artifact, encoding="utf-8"))
+assert artifact_data["ids"]["run_id"] == "run_smoke"
 PY
   then
-    pass "tooling-router runs configured tools"
+    pass "tooling-router runs configured tools and writes evidence"
   else
-    fail "tooling-router runs configured tools"
+    fail "tooling-router runs configured tools and writes evidence"
   fi
 else
-  fail "tooling-router runs configured tools"
+  fail "tooling-router runs configured tools and writes evidence"
+fi
+
+cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | approval-secret | required | security check | printf should-not-run | block | security | required | local | read-only | none | test |
+EOF
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --run-id run_approval >/tmp/tooling-router-approval.json; then
+  fail "tooling-router requires approval before running protected tools"
+else
+  if python3 - <<'PY' /tmp/tooling-router-approval.json "$tooling_tmp"
+import json, sys
+from pathlib import Path
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 3
+assert data["approval_required"][0]["action"] == "approval-required"
+assert not data.get("results")
+assert (root / data["artifact"]).exists()
+PY
+  then
+    pass "tooling-router requires approval before running protected tools"
+  else
+    fail "tooling-router requires approval before running protected tools"
+  fi
 fi
 
 cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'

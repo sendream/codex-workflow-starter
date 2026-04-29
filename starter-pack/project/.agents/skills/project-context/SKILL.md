@@ -16,14 +16,15 @@ description: "将当前仓库特有的约定、架构、坑点、验证入口和
 3. `.agents/references/project-conventions.md`
 4. `.agents/references/tooling-map.md`，仅当任务需要验证矩阵、工具辅助 review、安全扫描、语义搜索、上下文打包或发布检查时读取
 5. `.agents/state/workflow-dirty.flag`，仅当存在时读取；存在则继续读取 `.agents/state/latest-smoke.log` 和 `.agents/state/workflow-smoke.last`，先暴露 workflow smoke 失败或过期风险
-6. `.agents/state/graphify-stale.flag`，仅当存在时读取；存在则把 Graphify 当作 `enabled-stale` 处理，除非本轮显式刷新成功
-7. `graphify-out/GRAPH_REPORT.md`，仅当 `project-conventions.md` 标记为 `enabled-fresh`、不存在 stale flag，且当前任务需要结构、依赖或影响范围分析时
-8. `.agents/references/architecture-notes.md`
-9. `.agents/references/common-pitfalls.md`
-10. `.agents/references/requirements-index.md`，仅当任务涉及需求、PRD、功能说明或产品变更时
-11. `.agents/references/feature-index.md`，仅当任务接近交付或需要交付核对时
-12. `.agents/references/browser-regression.md`，仅当任务涉及浏览器回归、UI 自动化、WSL 控制 Windows 浏览器或宿主机 Chrome 调试，且该文件存在时读取
-13. `code_review.md`，仅在 review 或收口阶段读取
+6. `.agents/runs/<run_id>/tooling-router-result.json`，仅当 `progress.md` 的 `Run Evidence` 指向该 artifact，且当前处于验证、review 或收口阶段时读取
+7. `.agents/state/graphify-stale.flag`，仅当存在时读取；存在则把 Graphify 当作 `enabled-stale` 处理，除非本轮显式刷新成功
+8. `graphify-out/GRAPH_REPORT.md`，仅当 `project-conventions.md` 标记为 `enabled-fresh`、不存在 stale flag，且当前任务需要结构、依赖或影响范围分析时
+9. `.agents/references/architecture-notes.md`
+10. `.agents/references/common-pitfalls.md`
+11. `.agents/references/requirements-index.md`，仅当任务涉及需求、PRD、功能说明或产品变更时
+12. `.agents/references/feature-index.md`，仅当任务接近交付或需要交付核对时
+13. `.agents/references/browser-regression.md`，仅当任务涉及浏览器回归、UI 自动化、WSL 控制 Windows 浏览器或宿主机 Chrome 调试，且该文件存在时读取
+14. `code_review.md`，仅在 review 或收口阶段读取
 
 ## Graphify states
 - `disabled`：不使用 Graphify，不要求生成图谱。
@@ -42,6 +43,7 @@ description: "将当前仓库特有的约定、架构、坑点、验证入口和
 - 只在当前任务需要工具辅助验证、review、语义搜索、安全扫描、上下文打包或发布检查时读取。
 - 不默认运行所有工具；只按 `Risk Tier`、改动类型和 tooling map 的阻断策略选择必要项。
 - 需要自动选择或执行工具时，统一使用 `.agents/scripts/tooling-router.py --mode plan/run/validate`。
+- router run 产物默认写入 `.agents/runs/<run_id>/`；只在验证或收口需要 evidence 时读取对应 artifact，不全量读取日志目录。
 - 未登记或未标记为 `block` 的工具不能阻断交付，只能记录为建议或风险。
 
 ## Workflow state

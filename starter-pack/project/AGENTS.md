@@ -86,6 +86,7 @@
 - release：必须额外记录发布前置项、环境确认、回归范围、release note、变更清单和回退点。
 
 如果项目启用了 `.agents/references/tooling-map.md` 中的 `block` 工具，对应验证失败时不得声明可交付。
+必需验证必须有 evidence：命令、exit code、`.agents/runs/<run_id>/...` artifact、截图路径或人工 QA 记录；没有证据的验证项不得标记为完成。
 必需验证失败、超时、不可运行或被替代验证覆盖时，必须在 `progress.md` 的 `Verification Waivers` 中写明原因、替代证据、owner 和后续动作。
 `release` 级 UI / 浏览器改动必须在 `progress.md` 的 `Browser / UI Evidence` 记录截图、trace、report、CDP check 或明确跳过原因。
 
@@ -98,6 +99,8 @@
 - 不默认运行所有工具；只按当前 `Risk Tier`、改动类型和项目 owner 标记选择必要工具。
 - 自动按需启用的边界是：读取 `Verification Matrix` 和 `tooling-map.md`，运行已配置且状态为 `available` / `required` 的匹配工具。
 - router 不自动安装工具，不运行未配置命令的候选工具，不把 `trial` 工具纳入默认执行。
+- router 可以把运行证据写入 `.agents/runs/<run_id>/`；该目录是本地证据缓存，不作为长期知识源提交。
+- tooling map 中 `Approval: required` 的工具未获批准时，router 只能返回 `approval-required`，不得直接执行。
 - `high` / `release` 任务即使没有可运行工具，也必须记录 router plan 结果或不可用原因，避免交付收口只靠人工临场判断。
 - 新工具优先通过可选 profile、项目 CI 或手工命令接入，不自动扩张 `.codex/hooks.json`。
 - Graphify 和 Repomix 这类重上下文工具保持显式触发，不自动生成。

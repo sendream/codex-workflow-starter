@@ -12,10 +12,12 @@
 - 自动选择匹配的工具类，例如 `secret-scan` 和 `sast`。
 - 只运行 `available` / `required` 且命令已配置的工具。
 - `block` 工具失败时阻断，`warn` 工具失败时只记录风险。
+- `Approval: required` 的工具在未显式批准时返回 `approval-required`，不执行命令。
+- `run` 模式写入 `.agents/runs/<run_id>/tooling-router-result.json` 和 stdout/stderr artifact，供 `progress.md` 引用。
 - 不自动安装工具，不运行未登记或未配置的候选工具，不修改 `.codex/hooks.json`。
 
 ## Pass criteria
-- smoke 能验证 router 的 `plan`、`run`、`validate` 三种模式。
+- smoke 能验证 router 的 `plan`、`run`、`validate`、artifact 输出和 approval-required 场景。
 - 缺少 case-18 时 eval runner 失败。
 - `ship-check` 和 `code_review.md` 都引用 `tooling-router.py`，不各自实现工具选择逻辑。
 

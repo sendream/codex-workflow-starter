@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import re
 import subprocess
@@ -69,6 +70,10 @@ class ToolEntry:
     command: str
     blocking_policy: str
     owner: str
+    approval: str
+    sandbox: str
+    write_scope: str
+    network: str
     notes: str
 
 
@@ -81,6 +86,11 @@ class SelectedTool:
     command: str
     action: str
     reason: str
+    approval: str
+    sandbox: str
+    write_scope: str
+    network: str
+    owner: str
 
 
 @dataclass
@@ -89,9 +99,13 @@ class RunResult:
     tool: str
     blocking_policy: str
     status: str
+    command: str
     returncode: int
     stdout: str
     stderr: str
+    started_at: str
+    ended_at: str
+    artifacts: list[str]
 
 
 def read_text(path: Path) -> str:
@@ -139,6 +153,26 @@ def normalize_policy(value: str) -> str:
     if "warn" in token:
         return "warn"
     return "none"
+
+
+def normalize_approval(value: str) -> str:
+    token = normalize_token(value)
+    if not token or has_placeholder(token):
+        return "none"
+    if token in {"none", "not-needed", "not needed", "no", "false"}:
+        return "none"
+    if token in {"required", "approval-required", "manual", "yes", "true"}:
+        return "required"
+    if "approval" in token or "required" in token:
+        return "required"
+    return token
+
+
+def defaulted(value: str, fallback: str) -> str:
+    token = value.strip()
+    if not token or has_placeholder(token):
+        return fallback
+    return token
 
 
 def parse_markdown_tables(text: str) -> list[tuple[list[str], list[list[str]]]]:
@@ -206,10 +240,14 @@ def parse_tool_registry(tooling_map: str) -> list[ToolEntry]:
         if "tool class" not in keys or "tool" not in keys:
             continue
 
-        def cell(row: list[str], name: str) -> str:
-            if name not in keys:
+        def cell(row: list[str], *names: str) -> str:
+            idx = -1
+            for name in names:
+                if name in keys:
+                    idx = keys.index(name)
+                    break
+            if idx < 0:
                 return ""
-            idx = keys.index(name)
             return row[idx] if idx < len(row) else ""
 
         for row in rows:
@@ -224,6 +262,10 @@ def parse_tool_registry(tooling_map: str) -> list[ToolEntry]:
                     command=cell(row, "command").strip(),
                     blocking_policy=normalize_policy(cell(row, "blocking policy")),
                     owner=cell(row, "owner").strip(),
+                    approval=normalize_approval(cell(row, "approval")),
+                    sandbox=defaulted(cell(row, "sandbox"), "local"),
+                    write_scope=defaulted(cell(row, "write scope", "write_scope"), "unspecified"),
+                    network=defaulted(cell(row, "network"), "project-default"),
                     notes=cell(row, "notes").strip(),
                 )
             )
@@ -272,25 +314,40 @@ def command_ready(command: str) -> bool:
     return not has_placeholder(command)
 
 
-def select_tools(entries: list[ToolEntry], needed_classes: set[str], include_trial: bool) -> list[SelectedTool]:
+def approval_needed(entry: ToolEntry, approved: bool) -> bool:
+    return entry.approval == "required" and not approved
+
+
+def select_tools(
+    entries: list[ToolEntry],
+    needed_classes: set[str],
+    include_trial: bool,
+    approved: bool,
+) -> list[SelectedTool]:
     selected: list[SelectedTool] = []
     for entry in entries:
         if entry.tool_class not in needed_classes:
             continue
         if entry.status in RUNNABLE_STATUS:
-            if command_ready(entry.command):
+            if not command_ready(entry.command):
+                action = "configure"
+                reason = "command-not-configured"
+            elif approval_needed(entry, approved):
+                action = "approval-required"
+                reason = "approval-required"
+            else:
                 action = "run"
                 reason = "matched-required-class"
-            else:
+        elif entry.status in TRIAL_STATUS and include_trial:
+            if not command_ready(entry.command):
                 action = "configure"
                 reason = "command-not-configured"
-        elif entry.status in TRIAL_STATUS and include_trial:
-            if command_ready(entry.command):
+            elif approval_needed(entry, approved):
+                action = "approval-required"
+                reason = "approval-required"
+            else:
                 action = "run"
                 reason = "matched-trial-class"
-            else:
-                action = "configure"
-                reason = "command-not-configured"
         elif entry.status in TRIAL_STATUS:
             action = "skip"
             reason = "trial-not-included"
@@ -306,6 +363,11 @@ def select_tools(entries: list[ToolEntry], needed_classes: set[str], include_tri
                 command=entry.command,
                 action=action,
                 reason=reason,
+                approval=entry.approval,
+                sandbox=entry.sandbox,
+                write_scope=entry.write_scope,
+                network=entry.network,
+                owner=entry.owner,
             )
         )
     return selected
@@ -324,15 +386,49 @@ def validate_entries(entries: list[ToolEntry]) -> list[str]:
             issues.append(f"{label}: command is required for required/block tools")
         if entry.blocking_policy == "block" and entry.status not in RUNNABLE_STATUS:
             issues.append(f"{label}: block tools must be available or required")
+        if entry.approval == "required" and has_placeholder(entry.owner):
+            issues.append(f"{label}: approval-required tools must have an owner")
     return issues
 
 
-def run_selected(root: Path, selected: list[SelectedTool], timeout: int) -> tuple[list[RunResult], int]:
+def utc_now() -> str:
+    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def generated_id(prefix: str) -> str:
+    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return f"{prefix}_{stamp}"
+
+
+def safe_slug(value: str) -> str:
+    slug = re.sub(r"[^A-Za-z0-9_.-]+", "-", value.strip()).strip("-")
+    return slug or "unnamed"
+
+
+def relative_to_root(root: Path, path: Path) -> str:
+    try:
+        return str(path.relative_to(root))
+    except ValueError:
+        return str(path)
+
+
+def write_artifact(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+
+def run_selected(
+    root: Path,
+    selected: list[SelectedTool],
+    timeout: int,
+    artifact_dir: Path | None,
+) -> tuple[list[RunResult], int]:
     results: list[RunResult] = []
     exit_code = 0
     for item in selected:
         if item.action != "run":
             continue
+        started_at = utc_now()
         try:
             completed = subprocess.run(
                 item.command,
@@ -350,37 +446,67 @@ def run_selected(root: Path, selected: list[SelectedTool], timeout: int) -> tupl
             stdout = (exc.stdout or "").strip() if isinstance(exc.stdout, str) else ""
             stderr = (exc.stderr or "").strip() if isinstance(exc.stderr, str) else ""
             returncode = 124
+        ended_at = utc_now()
 
         status = "passed" if returncode == 0 else "failed"
         if returncode != 0 and item.blocking_policy == "block":
             exit_code = 2
+        artifacts: list[str] = []
+        if artifact_dir is not None:
+            prefix = safe_slug(f"{item.tool_class}-{item.tool}")
+            stdout_path = artifact_dir / f"{prefix}.stdout.log"
+            stderr_path = artifact_dir / f"{prefix}.stderr.log"
+            write_artifact(stdout_path, stdout)
+            write_artifact(stderr_path, stderr)
+            artifacts.extend([relative_to_root(root, stdout_path), relative_to_root(root, stderr_path)])
         results.append(
             RunResult(
                 tool_class=item.tool_class,
                 tool=item.tool,
                 blocking_policy=item.blocking_policy,
                 status=status,
+                command=item.command,
                 returncode=returncode,
                 stdout=stdout[:4000],
                 stderr=stderr[:4000],
+                started_at=started_at,
+                ended_at=ended_at,
+                artifacts=artifacts,
             )
         )
     return results, exit_code
 
 
-def build_payload(root: Path, include_trial: bool) -> dict[str, Any]:
+def extract_ids(task_plan: str, run_id_arg: str | None, trace_id_arg: str | None) -> dict[str, str]:
+    def value(label: str) -> str:
+        pattern = re.compile(rf"(?mi)^\s*[-*]?\s*{re.escape(label)}\s*[:：]\s*(.+?)\s*$")
+        match = pattern.search(task_plan)
+        if not match:
+            return ""
+        raw = match.group(1).strip()
+        return "" if has_placeholder(raw) or raw.lower() in {"optional", "none"} else raw
+
+    task_id = value("Task ID") or value("task_id") or generated_id("task")
+    run_id = run_id_arg or value("Run ID") or value("run_id") or generated_id("run")
+    trace_id = trace_id_arg or value("Trace ID") or value("trace_id") or generated_id("trace")
+    return {"task_id": task_id, "run_id": run_id, "trace_id": trace_id}
+
+
+def build_payload(root: Path, include_trial: bool, approved: bool, run_id: str | None, trace_id: str | None) -> dict[str, Any]:
     task_plan = read_text(root / "task_plan.md")
     tooling_map = read_text(root / ".agents" / "references" / "tooling-map.md")
     risk_tier = parse_risk_tier(task_plan)
     matrix_rows = parse_verification_matrix(task_plan)
     needed_classes = required_tool_classes(matrix_rows, risk_tier)
     entries = parse_tool_registry(tooling_map)
-    selected = select_tools(entries, needed_classes, include_trial)
+    selected = select_tools(entries, needed_classes, include_trial, approved)
     validation_issues = validate_entries(entries)
     return {
+        "ids": extract_ids(task_plan, run_id, trace_id),
         "risk_tier": risk_tier,
         "needed_classes": sorted(needed_classes),
         "selected": [asdict(item) for item in selected],
+        "approval_required": [asdict(item) for item in selected if item.action == "approval-required"],
         "validation_issues": validation_issues,
     }
 
@@ -404,10 +530,16 @@ def emit(payload: dict[str, Any], output_format: str) -> None:
                 f"- {item['tool_class']} / {item['tool']}: "
                 f"{item['action']} ({item['blocking_policy']}, {item['reason']})"
             )
+    if payload.get("approval_required"):
+        print("Approval required:")
+        for item in payload["approval_required"]:
+            print(f"- {item['tool_class']} / {item['tool']}: owner={item.get('owner', 'unknown')}")
     if payload.get("results"):
         print("Run results:")
         for item in payload["results"]:
             print(f"- {item['tool']}: {item['status']} ({item['returncode']})")
+    if payload.get("artifact"):
+        print(f"Artifact: {payload['artifact']}")
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -416,6 +548,14 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--mode", choices=("plan", "run", "validate"), default="plan")
     parser.add_argument("--format", choices=("text", "json"), default="text")
     parser.add_argument("--include-trial", action="store_true", help="Allow trial tools to run when selected.")
+    parser.add_argument("--approved", action="store_true", help="Allow tools whose registry row requires explicit approval.")
+    parser.add_argument("--run-id", help="Override run_id for artifact paths and payload metadata.")
+    parser.add_argument("--trace-id", help="Override trace_id for payload metadata.")
+    parser.add_argument(
+        "--no-artifacts",
+        action="store_true",
+        help="Do not write .agents/runs/<run_id>/tooling-router-result.json in run mode.",
+    )
     parser.add_argument("--timeout", type=int, default=120, help="Per-tool timeout in seconds.")
     return parser.parse_args(argv)
 
@@ -423,7 +563,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 def main(argv: list[str]) -> int:
     args = parse_args(argv)
     root = Path(args.root).resolve()
-    payload = build_payload(root, include_trial=args.include_trial)
+    payload = build_payload(
+        root,
+        include_trial=args.include_trial,
+        approved=args.approved,
+        run_id=args.run_id,
+        trace_id=args.trace_id,
+    )
 
     if args.mode == "validate":
         payload["exit_code"] = 2 if payload["validation_issues"] else 0
@@ -431,6 +577,20 @@ def main(argv: list[str]) -> int:
         return int(payload["exit_code"])
 
     if args.mode == "run":
+        artifact_dir = None
+        if not args.no_artifacts:
+            artifact_dir = root / ".agents" / "runs" / safe_slug(payload["ids"]["run_id"])
+            artifact_dir.mkdir(parents=True, exist_ok=True)
+
+        if payload["approval_required"]:
+            payload["exit_code"] = 3
+            if artifact_dir is not None:
+                artifact = artifact_dir / "tooling-router-result.json"
+                payload["artifact"] = relative_to_root(root, artifact)
+                write_artifact(artifact, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+            emit(payload, args.format)
+            return 3
+
         selected = [
             SelectedTool(
                 tool_class=item["tool_class"],
@@ -440,12 +600,21 @@ def main(argv: list[str]) -> int:
                 command=item["command"],
                 action=item["action"],
                 reason=item["reason"],
+                approval=item["approval"],
+                sandbox=item["sandbox"],
+                write_scope=item["write_scope"],
+                network=item["network"],
+                owner=item["owner"],
             )
             for item in payload["selected"]
         ]
-        results, exit_code = run_selected(root, selected, args.timeout)
+        results, exit_code = run_selected(root, selected, args.timeout, artifact_dir)
         payload["results"] = [asdict(item) for item in results]
         payload["exit_code"] = exit_code
+        if artifact_dir is not None:
+            artifact = artifact_dir / "tooling-router-result.json"
+            payload["artifact"] = relative_to_root(root, artifact)
+            write_artifact(artifact, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
         emit(payload, args.format)
         return exit_code
 

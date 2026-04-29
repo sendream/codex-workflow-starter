@@ -3,6 +3,7 @@
 
 .git/
 .agents/state/
+.agents/runs/
 .agents/tasks/
 .codex/
 node_modules/

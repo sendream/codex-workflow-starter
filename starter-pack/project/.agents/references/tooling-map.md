@@ -36,6 +36,8 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 - `trial` 工具默认不运行；需要试点时显式传 `--include-trial`。
 - `block` 工具失败时 router 返回非零退出码；`warn` 工具失败只记录风险。
 - router 不自动安装工具，不自动生成 Graphify / Repomix 产物，不修改 `.codex/hooks.json`。
+- 需要审批的工具必须在 `Approval` 标记为 `required`；未传 `--approved` 时 router 只返回 `approval-required`，不执行命令。
+- run 模式默认把 JSON 摘要和 stdout/stderr 写入 `.agents/runs/<run_id>/`，`progress.md` 只记录 artifact 路径和结论。
 
 ## Risk Tier Usage
 | Risk Tier | Tooling expectation |
@@ -51,18 +53,26 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 - `warn`：缺失或失败时必须记录风险，但不自动阻断。
 - `block`：项目 owner 已确认是交付门禁；失败时不得声明可交付。
 
+## Tool Policy Fields
+- `Approval`：`none` / `required`。需要人工确认或高权限工具时写 `required`。
+- `Sandbox`：`local` / `docker` / `ci` / `remote` / 项目自定义。只记录运行边界，不自动创建沙箱。
+- `Write scope`：`read-only` / `repo-write` / `external-write` / `unspecified`。用于暴露工具是否可能修改文件或外部系统。
+- `Network`：`none` / `loopback` / `internet` / `internal` / `project-default`。用于暴露工具是否需要网络。
+
+这些字段是轻量工具网关，不是第二套流程。真正是否执行仍由 `Risk Tier`、`Verification Matrix`、本文件状态和用户确认共同决定。
+
 ## Tool Registry
-| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Notes |
-|---|---|---|---|---|---|---|---|
-| semantic-search | ast-grep | disabled | 跨模块重构、批量替换、影响面确认 | 待填写 | none | optional | 候选工具；未启用前不阻断 |
-| secret-scan | Gitleaks | disabled | 涉及配置、部署、密钥、CI 或发布前检查 | 待填写 | none | optional | 候选工具；建议优先评估 |
-| sast | Semgrep | disabled | 权限、认证、输入校验、命令执行、文件上传、SQL 等安全敏感改动 | 待填写 | none | optional | 候选工具；可与 CI 结合 |
-| sast | CodeQL | disabled | GitHub code scanning 或关键路径安全分析 | 待填写 | none | optional | 候选工具；通常放 CI |
-| dependency-scan | OWASP Dependency-Check / ecosystem scanner | disabled | 依赖升级、发布前、后端服务安全检查 | 待填写 | none | optional | 按技术栈替换为实际工具 |
-| modernization | OpenRewrite | disabled | Java / Spring 升级、框架迁移、批量规范化重构 | 待填写 | none | optional | 仅技术栈适用时启用 |
-| context-pack | Repomix | disabled | 大范围理解、handoff、跨模块方案评估 | 待填写 | none | optional | 显式触发；不自动生成上下文包 |
-| git-hooks | pre-commit / Lefthook | disabled | 项目级 git hooks 管理 | 待填写 | none | optional | 不替代 `.codex/hooks.json` |
-| dependency-update | Renovate | disabled | 长期依赖治理 | 待填写 | none | optional | 通常作为 CI / bot，不进 Codex 主循环 |
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| semantic-search | ast-grep | disabled | 跨模块重构、批量替换、影响面确认 | 待填写 | none | optional | none | local | read-only | none | 候选工具；未启用前不阻断 |
+| secret-scan | Gitleaks | disabled | 涉及配置、部署、密钥、CI 或发布前检查 | 待填写 | none | optional | none | local | read-only | none | 候选工具；建议优先评估 |
+| sast | Semgrep | disabled | 权限、认证、输入校验、命令执行、文件上传、SQL 等安全敏感改动 | 待填写 | none | optional | none | local / ci | read-only | project-default | 候选工具；可与 CI 结合 |
+| sast | CodeQL | disabled | GitHub code scanning 或关键路径安全分析 | 待填写 | none | optional | none | ci | read-only | project-default | 候选工具；通常放 CI |
+| dependency-scan | OWASP Dependency-Check / ecosystem scanner | disabled | 依赖升级、发布前、后端服务安全检查 | 待填写 | none | optional | none | local / ci | read-only | project-default | 按技术栈替换为实际工具 |
+| modernization | OpenRewrite | disabled | Java / Spring 升级、框架迁移、批量规范化重构 | 待填写 | none | optional | required | local | repo-write | project-default | 仅技术栈适用时启用；写文件前需确认 |
+| context-pack | Repomix | disabled | 大范围理解、handoff、跨模块方案评估 | 待填写 | none | optional | none | local | read-only | none | 显式触发；不自动生成上下文包 |
+| git-hooks | pre-commit / Lefthook | disabled | 项目级 git hooks 管理 | 待填写 | none | optional | required | local | repo-write | none | 不替代 `.codex/hooks.json` |
+| dependency-update | Renovate | disabled | 长期依赖治理 | 待填写 | none | optional | required | ci / bot | repo-write | internet | 通常作为 CI / bot，不进 Codex 主循环 |
 
 ## Verification Mapping
 | Change type | Minimum checks | Optional tooling | Manual QA | Blocking notes |
@@ -77,5 +87,7 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 ## Update Rules
 - 工具从 `disabled` 升级到 `available` 或 `required` 前，必须补真实命令、owner 和阻断策略。
 - `block` 工具必须有稳定的本地或 CI 入口；否则只能标记为 `warn`。
+- `Approval: required` 的工具必须有 owner；Codex 需要实际执行时先得到用户确认，或显式传入 router 的 `--approved`。
+- 任何 `repo-write`、`external-write`、`internet` 或 `remote` 工具都应优先从 `trial` 开始，不要直接放入默认主流程。
 - 如果工具输出噪声过高，先降为 `warn`，再修规则，不要让长期开发被误阻断。
 - 新工具优先通过可选 profile 或项目 CI 接入，不进入 starter-pack 默认执行路径。

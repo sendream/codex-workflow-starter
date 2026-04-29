@@ -213,6 +213,8 @@
 - 不把工具命令写进全局规则
 - 不把工具自动运行写入 hooks
 - 自动按需启用统一通过 `tooling-router.py --mode plan/run/validate`
+- 需要人工确认的工具通过 `Approval: required` 标记；未获确认时 router 只返回 `approval-required`
+- `tooling-router.py --mode run` 默认把运行证据写入 `.agents/runs/<run_id>/`
 - 只有项目 owner 标记为 `block` 的工具失败才阻断交付
 - 工具输出只作为事实证据，不替代 planning、review、ship-check
 
@@ -416,11 +418,14 @@ project-x/
 - `.agents/scripts/tooling-router.py` 是自动按需选择和运行工具的唯一入口。
 - 不默认运行所有工具。
 - 未安装、未登记或非 `block` 的工具不能阻断交付。
+- 必需验证必须有 evidence：命令、exit code、`.agents/runs/<run_id>/...`、截图路径或人工 QA 记录。
+- `Approval`、`Sandbox`、`Write scope`、`Network` 是轻量工具策略字段，不新增第二套 policy 文件。
 - `high` / `release` 任务即使没有可运行工具，也必须记录 router plan 结果或不可用原因。
 - Graphify 和 Repomix 这类重上下文工具保持显式触发。
 
 ## Release Hygiene
 - `Changed Files Manifest` 区分本任务改动、既有脏文件、生成物和部署包。
+- `Run Evidence` 记录关键工具运行、状态和 artifact 路径，不把长日志写进 `progress.md`。
 - `Verification Waivers` 记录必需验证失败、超时、不可运行或被替代验证覆盖的原因、替代证据和 owner。
 - `Browser / UI Evidence` 记录 release 级 UI / 浏览器改动的截图、trace、report、CDP check 或跳过原因。
 - Handoff 的归档路径必须对应当前任务，不能沿用上一任务。

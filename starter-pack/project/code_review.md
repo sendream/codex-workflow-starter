@@ -52,6 +52,7 @@
 - 是否跑了最小必要验证？
 - 测试、lint、类型检查或人工验证是否与改动相匹配？
 - `Verification Matrix` 是否覆盖本次改动类型？
+- 必需验证是否有 evidence：命令、exit code、`.agents/runs/<run_id>/...` artifact、截图路径或人工 QA 记录？
 - `.agents/references/tooling-map.md` 中与当前风险匹配的 `block` 工具是否已通过，或已明确说明未运行原因？
 - 必需验证失败、超时或被替代时，`Verification Waivers` 是否说明了原因、替代证据、owner 和后续动作？
 - 未验证部分是否说清楚原因和风险？
@@ -96,6 +97,7 @@ Red-team 是本文件的高风险子清单，不是独立 gate。
 
 - 先运行 `.agents/scripts/tooling-router.py --mode plan` 查看当前 `Risk Tier` 和 `Verification Matrix` 会选择哪些工具。
 - 如果进入高风险或发布级收口，并且 tooling map 中存在 `available` / `required` 的匹配工具，运行 `.agents/scripts/tooling-router.py --mode run`。
+- 如果 router 返回 `approval-required`，必须先取得用户确认，或把缺口写入 `Verification Waivers`。
 - 结构化搜索 / 批量影响面：按 `tooling-map.md` 查看是否启用 ast-grep 或等效工具。
 - 密钥和配置风险：按 `tooling-map.md` 查看是否启用 Gitleaks 或等效工具。
 - 安全敏感代码：按 `tooling-map.md` 查看是否启用 Semgrep、CodeQL 或等效工具。
