@@ -215,6 +215,7 @@
 - 自动按需启用统一通过 `tooling-router.py --mode plan/run/validate`
 - 需要人工确认的工具通过 `Approval: required` 标记；未获确认时 router 只返回 `approval-required`
 - `tooling-router.py --mode run` 默认把运行证据写入 `.agents/runs/<run_id>/`
+- MarkItDown 归入 `document-convert`，只通过可选 `document-ingestion` profile 显式触发，不默认启用 MCP 或 URL 输入
 - 只有项目 owner 标记为 `block` 的工具失败才阻断交付
 - 工具输出只作为事实证据，不替代 planning、review、ship-check
 
@@ -420,6 +421,7 @@ project-x/
 - 未安装、未登记或非 `block` 的工具不能阻断交付。
 - 必需验证必须有 evidence：命令、exit code、`.agents/runs/<run_id>/...`、截图路径或人工 QA 记录。
 - `Approval`、`Sandbox`、`Write scope`、`Network` 是轻量工具策略字段，不新增第二套 policy 文件。
+- 外部资料摄取使用 MarkItDown 时，转换结果只作为 artifact；稳定事实摘要进 `findings.md`，全文不进入三文件。
 - `high` / `release` 任务即使没有可运行工具，也必须记录 router plan 结果或不可用原因。
 - Graphify 和 Repomix 这类重上下文工具保持显式触发。
 

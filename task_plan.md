@@ -1,134 +1,132 @@
 # Task Plan
 
 ## Task
-审计现有 Codex 多项目工作流后，低流程税融入“任务/运行 ID、证据化验证、轻量工具策略网关”增强。
+将 Microsoft MarkItDown 以低流程税方式融入多项目 Codex 工作流。
 
 ## Current phase
-- 阶段：已完成
-- 最近计划同步时间：2026-04-28
+- 阶段：完成待用户确认
+- 最近计划同步时间：2026-04-29
 
 ## Goal
-- [x] 审计现有三文件、tooling-router、hooks、Graphify 和 starter-pack 边界，确认不重复建设。
-- [x] 在模板中加入复杂任务可用的 `task_id / run_id / trace_id` 与 evidence 字段。
-- [x] 让 tooling-router 支持轻量策略字段、审批判断和本地 run artifact。
-- [x] 增加 `.agents/runs/` 本地证据目录约束，避免污染 git。
-- [x] 更新 README、eval 和 smoke，保证新合同可回归。
-- [x] 完成 base/full/browser profile 验证和 diff check。
+- [x] 归档上一轮工作流证据策略任务三文件。
+- [x] 新增可选 `document-ingestion` profile，不进入 base 默认主流程。
+- [x] 新增 MarkItDown 本地转换 wrapper，限制默认只处理本地文件并写入 `.agents/runs/<run_id>/`。
+- [x] 在 tooling map / router / skills / README 中登记 `document-convert`，保持显式触发。
+- [x] 增加 eval 和 smoke 覆盖，不接 hooks、不默认启用 MCP server。
+- [x] 完成 base/full/document-ingestion 验证和 diff check。
 
 ## Traceability
-- Task ID：task_20260428_workflow_evidence_policy
-- Run ID：run_20260428_current
-- Trace ID：trace_workflow_evidence_policy
-- Requirement ID：workflow-evidence-policy
-- Feature ID：starter-pack-long-project-quality
+- Task ID：task_20260429_markitdown_document_ingestion
+- Run ID：run_20260429_markitdown
+- Trace ID：trace_markitdown_document_ingestion
+- Requirement ID：workflow-markitdown-ingestion
+- Feature ID：starter-pack-document-ingestion
 - Issue ID：optional
 - PR ID：optional
-- Release note：建议记录“新增任务/运行 ID、证据化验证和 tooling-router 轻量策略网关”
+- Release note：建议记录“新增 MarkItDown 可选文档摄取 profile”
 
 ## Risk Tier
 - Tier：standard
 - Impact Scope：file-linked
-- 理由：修改 starter-pack 模板、脚本、文档和回归合同；不改业务项目，不引入外部运行时。
+- 理由：修改 starter-pack 可选 profile、脚本、工具登记和回归合同；不改业务代码，不安装依赖，不改 hooks。
 - 流程强度：complex-task path + focused verification + local checklist
 
 ## Requirement Contract
-- 需求来源：用户同意低流程税优化方案，并要求优化前先审核已有工作流再决定融入方式。
-- 目标：保留当前 `AGENTS.md + 三文件 + tooling-router + hooks` 主干，只补强可追踪 ID、验证证据和工具策略边界。
-- 非目标：不新增 `.agents/state/workflow.yaml` 作为状态源；不接 LangGraph、CrewAI、OpenHands、OPA；不让 hooks 启动重型 agent；不让 `progress.md` 完全生成化。
-- 验收标准：starter-pack smoke/eval/contract/full profile/browser profile 验证通过；新字段不破坏旧项目缺省 tooling-map；run artifacts 默认 gitignored。
+- 需求来源：用户同意将 MarkItDown 按评估方案融入工作流。
+- 目标：把 MarkItDown 定位为显式触发的外部资料转 Markdown 工具，用于需求文档、验收材料、客户反馈和历史资料摄取。
+- 非目标：不默认安装 `markitdown[all]`；不默认启用 MarkItDown MCP；不接入 hooks 自动扫描；不把转换结果直接当执行指令。
+- 验收标准：starter-pack smoke/eval/contract 通过；可选 profile 临时初始化后验证通过；wrapper 有安全边界和 dry-run；base fast path 不受影响。
 - 变更边界：本方案仓库 starter-pack、根三文件和方案文档；不自动同步 Codex Home 或业务项目。
 
 ## Design Checkpoint
 - Brainstorming：light
 - Options：
-  1. 平台化重构：新增 workflow.yaml、runtime 和 policy engine；能力强但流程税高，暂不采用。
-  2. 只写文档规则：风险低但不可验证，暂不采用。
-  3. 在现有三文件和 tooling-router 上做低成本增强：采用。
+  1. 默认集成 MarkItDown MCP：能力强但安全面过大，暂不采用。
+  2. 只在 README 里写建议：流程税低但不可回归，暂不采用。
+  3. 新增可选 profile + wrapper + tooling-map 登记：采用。
 - Decision：采用方案 3。
-- Trade-offs：需要扩展 tooling-router 和 smoke，但不改变 fast path，不引入第三方依赖。
+- Trade-offs：多一个可选 profile 和脚本，但不污染默认主流程；真实项目需要显式安装 MarkItDown 后才能运行。
 - User approval：explicit
 
 ## Scope
 本次会改：
-- `starter-pack/project/.agents/scripts/tooling-router.py`
 - `starter-pack/project/.agents/references/tooling-map.md`
-- `starter-pack/project/.agents/templates/task_plan.md`
-- `starter-pack/project/.agents/templates/progress.md`
-- `starter-pack/project/.agents/skills/ship-check/SKILL.md`
-- `starter-pack/project/.agents/skills/project-context/SKILL.md`
-- `starter-pack/project/.agents/evals/case-18-tooling-router.md`
+- `starter-pack/project/.agents/scripts/tooling-router.py`
 - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
 - `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
-- `starter-pack/project/.agents/runs/README.md`
-- `starter-pack/project/.agents/runs/.gitignore`
+- `starter-pack/project/.agents/evals/case-16-tooling-map.md`
+- `starter-pack/project/.agents/skills/project-context/SKILL.md`
+- `starter-pack/project/.agents/skills/requirements-to-plan/SKILL.md`
+- `starter-pack/project/.agents/skills/planning-with-files/SKILL.md`
 - `starter-pack/README.md`
+- `starter-pack/profiles/document-ingestion/**`
+- `codex_multi_project_final_total_v5.md`
 - 根三文件
 
 本次不改：
 - 不改 Codex Home。
 - 不改业务项目。
-- 不新增外部 agent runtime。
-- 不修改 `.codex/hooks.json` 自动启动重型工具。
-- 不改变 Graphify 默认显式触发策略。
+- 不安装 MarkItDown。
+- 不修改 `.codex/hooks.json` 自动启动 MarkItDown。
+- 不默认启用 MarkItDown MCP server。
 
 ## Minimal file set
-当前阶段最小相关文件集合：
-- `starter-pack/project/.agents/scripts/tooling-router.py`
 - `starter-pack/project/.agents/references/tooling-map.md`
-- `starter-pack/project/.agents/templates/task_plan.md`
-- `starter-pack/project/.agents/templates/progress.md`
+- `starter-pack/project/.agents/scripts/tooling-router.py`
 - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
 - `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
+- `starter-pack/profiles/document-ingestion/`
 - `starter-pack/README.md`
 
 ## Architecture Impact
 - Impact：none
-- 影响边界：增强工作流合同和验证证据，不改变 starter-pack 分层。
+- 影响边界：新增可选工具 profile，不改变 starter-pack 主干分层。
 - 决策：not-needed
 - 是否更新 `architecture-notes.md`：not-needed
 
 ## Workflow routing
 - Task type：complex-task path
-- Required skills：using-superpowers、brainstorming(light)、planning-with-files(manual)、verification-before-completion
+- Required skills：using-superpowers、brainstorming(light-approved)、verification-before-completion
 - planning-with-files mode：manual
 - Graphify status：disabled
 - Graphify action：不使用
-- Tooling map：read
-- Tooling router：done
+- Tooling map：read/update
+- Tooling router：update mapping
 
 ## Assumptions
-- 当前三文件继续作为人类和 Codex 的权威状态源。
-- `.agents/runs/` 只保存本地运行证据和日志，默认不提交。
-- 轻量策略字段可以通过 tooling-map 表格扩展完成，不需要单独 OPA/Rego。
+- MarkItDown 用于资料摄取，不用于代码生成和执行。
+- 转换产物默认进入 `.agents/runs/<run_id>/markitdown/`，长期结论再人工沉淀进 `.agents/references/` 或 `.agents/tasks/`。
+- 真实项目是否安装 `markitdown` 由项目 owner 决定。
 
 ## Constraints
-- 不引入第三方依赖。
-- 新字段必须兼容旧 tooling-map 表头。
-- 默认不要求 fast path 填写 task/run/trace ID。
-- 只有工具表明确要求 approval 时，router 才阻止直接执行。
+- 不引入仓库依赖。
+- wrapper 默认拒绝 URL，避免网络和本机任意读取风险扩大。
+- profile 只能可选启用，不进入 base。
+- smoke 不能依赖已安装 MarkItDown。
 
 ## Verification Matrix
 | change type | required checks | optional tooling | manual QA | blocking | evidence |
 |---|---|---|---|---|---|
-| starter-pack 模板和脚本 | `git diff --check`、base smoke、eval、full profile smoke、browser smoke、contract | none | diff review | block | 命令输出和临时 full profile smoke |
-| tooling-router 行为 | smoke 中覆盖 plan/run/validate/artifacts/approval-required | none | JSON payload review | block | `/tmp/tooling-router-*.json` 与 `.agents/runs/<run_id>/tooling-router-result.json` |
+| starter-pack 脚本和模板 | `git diff --check`、base smoke、eval、contract、full profile smoke、document-ingestion profile smoke | none | diff review | block | 命令输出 |
+| MarkItDown wrapper | `bash -n`、dry-run、安全拒绝场景、profile smoke | none | wrapper 参数 review | block | smoke 输出 |
+| tooling-router 映射 | base/full smoke 覆盖 `document-convert` 映射 | none | JSON payload review | block | smoke 输出 |
 
 ## Execution Table
 | files | action | input | output | acceptance | verify | done |
 |---|---|---|---|---|---|---|
-| `starter-pack/project/.agents/scripts/tooling-router.py` | 扩展 | 现有 router | policy 字段、approval、run artifact | 旧表头兼容；新表头可阻止未批准工具 | smoke + py syntax + legacy schema check | done |
-| `starter-pack/project/.agents/templates/*.md` | 更新 | 现有模板 | IDs/evidence 字段 | 复杂任务可记录 task/run/trace 和证据路径 | smoke grep | done |
-| `starter-pack/project/.agents/references/tooling-map.md` | 更新 | 现有 registry | 轻量策略字段 | 不新增第二套 policy 文件 | smoke grep | done |
-| `starter-pack/project/.agents/runs/*` | 新增 | 运行证据需求 | README + gitignore | 运行产物不污染 git | smoke + graphifyignore check | done |
-| smoke/eval/README | 更新 | 新合同 | 回归覆盖 | base/full/browser 验证通过 | commands | done |
+| `.agents/tasks/20260428-workflow-evidence-policy/*` | 新增归档 | 上一任务三文件 | 历史任务归档 | 当前三文件可切换新任务 | `find` | done |
+| `starter-pack/profiles/document-ingestion/**` | 新增 | MarkItDown 方案 | 可选 profile、wrapper、reference、eval/smoke | 不安装依赖也能 smoke；显式触发 | profile smoke pass | done |
+| `tooling-map.md` / `tooling-router.py` | 更新 | document-convert 工具类 | 工具登记与名称映射 | MarkItDown 可被 router 识别但默认 disabled | base/full smoke pass | done |
+| skills / README / 方案文档 | 更新 | 使用边界 | 资料摄取触发规则和安全边界 | 不把转换结果当执行指令 | grep + diff review pass | done |
+| smoke/eval/contract | 更新 | 新合同 | 回归覆盖 | base/full/profile 验证通过 | commands pass | done |
 
 ## Acceptance criteria
-- [x] `tooling-router.py` 兼容旧 `Tool Registry` 表头。
-- [x] `tooling-router.py --mode run` 默认写入 `.agents/runs/<run_id>/` 证据。
-- [x] approval-required 工具未传 `--approved` 不会执行。
-- [x] 模板包含 `Task ID`、`Run ID`、`Trace ID` 和 evidence。
-- [x] `.agents/runs/` 默认只提交 README 和 `.gitignore`。
-- [x] 不新增默认 LangGraph / CrewAI / OpenHands / OPA / workflow.yaml。
+- [x] base starter 不包含 MarkItDown wrapper，只有工具登记和触发规则。
+- [x] `document-ingestion` profile 初始化后包含 wrapper、reference、eval 和 smoke。
+- [x] wrapper 默认只处理本地文件，拒绝 URL 和路径不存在。
+- [x] wrapper dry-run 不要求安装 MarkItDown。
+- [x] tooling-router 能识别 `markitdown` / `document-convert`。
+- [x] 不新增 hooks 自动运行 MarkItDown，不默认启用 MCP。
 
 ## Evidence required before done
 - [x] 每个验收项都有对应验证记录。
@@ -138,11 +136,12 @@
 - [x] Red-team checklist 结论已写入 `progress.md`。
 
 ## Risks
-- 风险 1：tooling-router 扩展过度，导致旧项目表格解析失败。处理：已补旧表头兼容验证。
-- 风险 2：run artifact 默认生成可能产生本地文件噪声。处理：新增 `.agents/runs/.gitignore` 并加入 `.graphifyignore`。
+- 风险 1：MarkItDown 可读本机文件和网络资源，若默认启用 MCP 会扩大权限面。
+- 风险 2：转换结果较长，容易污染上下文和三文件。
+- 风险 3：`markitdown[all]` 依赖较重，不适合默认安装。
 
 ## Open questions
-- 无阻塞问题；按低成本方案执行。
+- 无阻塞问题；按显式可选 profile 实施。
 
 ## Failed attempts
 | time | action | result | next different attempt |

@@ -34,6 +34,15 @@ jobs:
           git -C "$tmp/repo" init
           bash "$tmp/repo/.agents/scripts/verify-workflow-smoke.sh"
 
+      - name: Document ingestion profile smoke after apply
+        run: |
+          tmp=$(mktemp -d)
+          mkdir -p "$tmp/repo"
+          ./starter-pack/scripts/apply-starter-pack.sh \
+            --project-dir "$tmp/repo" \
+            --profile document-ingestion
+          bash "$tmp/repo/.agents/scripts/verify-document-ingestion-smoke.sh"
+
       - name: Negative eval case fails
         run: |
           tmp=$(mktemp -d)

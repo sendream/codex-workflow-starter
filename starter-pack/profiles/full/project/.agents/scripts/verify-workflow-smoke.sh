@@ -283,6 +283,7 @@ require_contains ".agents/evals/case-13-brainstorming-design-gate.md" 'Brainstor
 require_contains ".agents/evals/case-14-code-review-gate.md" 'Code Review Gate' "code review gate eval exists"
 require_contains ".agents/evals/case-15-risk-tier-and-verification-matrix.md" 'Risk Tier And Verification Matrix' "risk tier eval exists"
 require_contains ".agents/evals/case-16-tooling-map.md" 'Tooling Map' "tooling map eval exists"
+require_contains ".agents/evals/case-16-tooling-map.md" 'MarkItDown' "tooling map eval includes document conversion"
 require_contains ".agents/evals/case-17-stop-hook-soft-gate.md" 'Stop Hook Soft Gate' "stop hook soft gate eval exists"
 require_contains ".agents/evals/case-18-tooling-router.md" 'Tooling Router' "tooling router eval exists"
 require_contains ".agents/evals/case-19-release-hygiene.md" 'Release Hygiene' "release hygiene eval exists"
@@ -294,11 +295,13 @@ require_contains ".agents/skills/project-context/SKILL.md" 'latest-smoke.log' "p
 require_contains ".agents/skills/project-context/SKILL.md" '\.agents/runs' "project-context can read run evidence when referenced"
 require_contains ".agents/skills/project-context/SKILL.md" 'graphify-stale.flag' "project-context handles Graphify stale flag"
 require_contains ".agents/skills/project-context/SKILL.md" 'browser-regression\.md' "project-context can read optional browser regression reference"
+require_contains ".agents/skills/project-context/SKILL.md" 'document-ingestion\.md' "project-context can read optional document ingestion reference"
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" '仅在显式' "requirements-to-plan remains explicit"
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'Risk Tier' "requirements-to-plan assigns risk tier"
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'Impact Scope' "requirements-to-plan assigns impact scope"
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'Verification Matrix' "requirements-to-plan drafts verification matrix"
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'evidence' "requirements-to-plan drafts evidence requirements"
+require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'document-convert' "requirements-to-plan can route document conversion"
 require_contains ".agents/skills/ship-check/SKILL.md" '仅在显式' "ship-check remains explicit"
 require_contains ".agents/references/tooling-map.md" '阻断策略' "tooling map records blocking policy"
 require_contains ".agents/references/tooling-map.md" '不默认运行所有工具' "tooling map prevents all-tool default"
@@ -309,6 +312,9 @@ require_contains ".agents/references/tooling-map.md" 'Write scope' "tooling map 
 require_contains ".agents/references/tooling-map.md" '\.agents/runs/<run_id>' "tooling map documents run artifacts"
 require_contains ".agents/references/tooling-map.md" 'ast-grep' "tooling map includes semantic analysis example"
 require_contains ".agents/references/tooling-map.md" 'Gitleaks' "tooling map includes secret scanning example"
+require_contains ".agents/references/tooling-map.md" 'document-convert' "tooling map includes document conversion tool class"
+require_contains ".agents/references/tooling-map.md" 'MarkItDown' "tooling map includes MarkItDown candidate"
+require_contains ".agents/references/tooling-map.md" '不默认启用 MCP' "tooling map keeps MarkItDown MCP disabled by default"
 require_contains ".agents/references/tooling-map.md" 'sensitive-command-guard\.py' "tooling map excludes sensitive guard from quality tools"
 require_not_contains ".agents/references/tooling-map.md" 'disabled / trial / available / required' "tooling map uses concrete status defaults"
 require_not_contains ".agents/references/tooling-map.md" 'none / warn / block' "tooling map uses concrete blocking defaults"
@@ -329,6 +335,7 @@ require_contains ".codex/hooks.json" 'hook-dispatch\.sh.*post-bash' "hooks call 
 require_contains ".codex/hooks.json" 'hook-dispatch\.sh.*stop' "hooks call dispatcher for stop"
 require_not_contains ".codex/hooks.json" 'graphify' "hooks do not auto-run Graphify"
 require_not_contains ".codex/hooks.json" 'PreToolUse' "hooks do not add broad pre-tool interception"
+require_not_contains ".codex/hooks.json" 'markitdown|document-ingestion' "hooks do not auto-run document ingestion"
 require_not_contains ".codex/hooks.json" 'Write\|Edit' "hooks do not target unsupported Write|Edit"
 require_not_contains ".codex/hooks.json" '"command": "sh \.agents/scripts/' "hooks do not use cwd-relative hook paths"
 
@@ -520,6 +527,7 @@ cat > "$tooling_tmp/task_plan.md" <<'EOF'
 | change type | required checks | optional tooling | manual QA | blocking | evidence |
 |---|---|---|---|---|---|
 | 权限 / 认证 / 安全敏感 | focused test | secret-scan / sast | login QA | block | tooling-router |
+| 外部资料摄取 | artifact review | markitdown | fact check | warn | tooling-router |
 EOF
 cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
 # Tooling Map
@@ -529,6 +537,7 @@ cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
 |---|---|---|---|---|---|---|---|
 | secret-scan | fake-secret | required | security check | printf secret-ok | block | security | test |
 | sast | fake-sast | available | security check | printf sast-ok | warn | security | test |
+| document-convert | fake-doc-convert | available | document conversion | printf doc-ok | warn | docs | test |
 | semantic-search | fake-disabled | disabled | refactor | printf disabled | none | platform | test |
 EOF
 
@@ -537,7 +546,7 @@ if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp
 import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 tools = {item["tool"] for item in data["selected"]}
-assert {"fake-secret", "fake-sast"} <= tools
+assert {"fake-secret", "fake-sast", "fake-doc-convert"} <= tools
 assert "fake-disabled" not in tools
 PY
   then

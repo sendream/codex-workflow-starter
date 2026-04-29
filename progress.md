@@ -1,39 +1,39 @@
 # Progress
 
 ## Status
-- 当前阶段：已完成
-- 更新时间：2026-04-28
-- 结论：已完成现有工作流审计和低成本增强；只落地 IDs、evidence、`.agents/runs` 和 tooling-router 轻量策略网关，未引入重型运行时。
+- 当前阶段：完成待用户确认
+- 更新时间：2026-04-29
+- 结论：已实现 MarkItDown 可选 `document-ingestion` profile；默认不安装、不启用 MCP、不接 hooks，base 主流程只保留显式工具登记。
 
 ## Workflow Trace
 | item | status | notes |
 |---|---|---|
-| Superpowers | used | `using-superpowers`、`brainstorming` 已读取；按项目规则轻量适配 |
-| brainstorming | light | 用户已同意优化方向；本轮先审计再实现 |
-| risk_tier | standard | starter-pack 工作流合同和脚本增强 |
-| impact_scope | file-linked | 模板、router、smoke、README 联动 |
-| read_before_decide | done | 修改前已读取当前 `task_plan.md`、核心模板、router、hooks |
-| project-context | used | 已读取仓库 `AGENTS.md` 和 starter-pack 边界 |
-| requirements-to-plan | not-needed | 不是业务需求转换 |
+| Superpowers | used | `using-superpowers` 已读取 |
+| brainstorming | light-approved | 上轮已给出方案，用户明确同意实施 |
+| risk_tier | standard | starter-pack 可选 profile 和脚本增强 |
+| impact_scope | file-linked | profile、tooling-map、router、skills、smoke 联动 |
+| read_before_decide | done | 已读取三文件、tooling-map、router、smoke/eval |
+| project-context | used | 按本仓库 AGENTS 约束执行 |
+| requirements-to-plan | not-needed | 非业务需求转换 |
 | planning-with-files | manual | 根三文件已切换到本任务 |
-| tooling-map | read | 确认为轻量 policy 扩展点 |
-| tooling-router | done | 已支持 approval-required、run artifact、ID payload 和旧表头兼容 |
-| verification_matrix | drafted | 已写入 `task_plan.md` |
+| tooling-map | done | 已新增 document-convert，默认 disabled |
+| tooling-router | done | 已新增 markitdown/document-convert 映射 |
+| verification_matrix | done | 已写入并完成验证 |
 | Graphify | disabled | 不涉及刷新 |
-| ship-check | done | 本地收口检查通过；无未验证阻断项 |
-| code_review | done | local checklist + diff review 通过 |
-| red_team | done | 未发现重型 runtime、hooks 自动扩张、Graphify 自动启用或状态双写 |
+| ship-check | done | 已完成本地收口验证 |
+| code_review | done | 已完成 diff 和合同自检 |
+| red_team | done | 已检查 MCP/hooks/URL 权限边界 |
 | sensitive_guard | not-needed | 本轮不执行敏感操作 |
-| push_gate | not-needed | 用户本轮未要求 push |
+| push_gate | done | 用户已要求提交并推送；提交前执行本地交付自检 |
 
 ## Completed
-- [x] 审计当前三文件状态。
-- [x] 审计 `tooling-router.py`。
-- [x] 审计 full profile hooks。
-- [x] 审计 Graphify 刷新和 stale 策略。
-- [x] 确认不新增 workflow.yaml、LangGraph、CrewAI、OpenHands、OPA。
-- [x] 更新 starter-pack 模板、router、runs 目录、README、方案文档和 smoke/eval。
-- [x] 完成 base/full/browser/contract/eval/diff check 验证。
+- [x] 归档上一任务三文件到 `.agents/tasks/20260428-workflow-evidence-policy/`。
+- [x] 初始化本次任务三文件。
+- [x] 确认 MarkItDown 不进入 base 默认主流程。
+- [x] 新增 `starter-pack/profiles/document-ingestion/`，包含 README、reference、wrapper、profile smoke 和 eval。
+- [x] 在 tooling-map、tooling-router、skills、README、方案文档中登记 `document-convert`。
+- [x] 更新 base/full smoke、workflow eval case 和 starter-pack contract。
+- [x] 完成 base/full/document-ingestion/windows 组合回归和 diff check。
 
 ## In Progress
 - none。
@@ -44,57 +44,55 @@
 ## Changed Files Manifest
 | repo | branch | base | path | type | notes |
 |---|---|---|---|---|---|
-| codex-workflow | main | 30b7795 | `task_plan.md` / `findings.md` / `progress.md` | workflow state | 本次任务状态、证据和收口结论 |
-| codex-workflow | main | 30b7795 | `starter-pack/project/.agents/scripts/tooling-router.py` | script | 增加 approval/evidence/run artifact/ID payload，保持旧表头兼容 |
-| codex-workflow | main | 30b7795 | `starter-pack/project/.agents/templates/task_plan.md` / `progress.md` | templates | 增加 IDs/evidence 和 Run Evidence |
-| codex-workflow | main | 30b7795 | `starter-pack/project/.agents/references/tooling-map.md` | reference | 增加 Approval/Sandbox/Write scope/Network 轻量策略字段 |
-| codex-workflow | main | 30b7795 | `starter-pack/project/.agents/runs/*` / `.graphifyignore` | local evidence contract | 新增 gitignored run evidence 目录并避免 Graphify 扫描 |
-| codex-workflow | main | 30b7795 | `starter-pack/project/AGENTS.md` / `code_review.md` / skills | governance | 将 evidence、approval-required、Run Evidence 收口写入现有流程 |
-| codex-workflow | main | 30b7795 | smoke/eval/README/方案文档 | docs/tests | 更新回归合同和使用说明 |
+| codex-workflow | main | 42a4047 | `task_plan.md` / `findings.md` / `progress.md` | workflow state | 切换到 MarkItDown 融入任务 |
+| codex-workflow | main | 42a4047 | `.agents/tasks/20260428-workflow-evidence-policy/*` | archive | 归档上一任务三文件 |
+| codex-workflow | main | 42a4047 | `starter-pack/profiles/document-ingestion/**` | profile | 新增 MarkItDown 可选 profile |
+| codex-workflow | main | 42a4047 | `starter-pack/project/.agents/references/tooling-map.md` / `tooling-router.py` | tooling | 新增 document-convert |
+| codex-workflow | main | 42a4047 | skills / README / smoke / eval / contract / CI | docs/tests | 更新触发规则和回归合同 |
 
 ## Validation
 | check | result | evidence |
 |---|---|---|
-| initial audit | pass | 已读取 `AGENTS.md`、三文件、router、hooks、Graphify、smoke/eval |
-| shell syntax | pass | `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh starter-pack/project/.agents/scripts/run-workflow-evals.sh starter-pack/scripts/apply-starter-pack.sh starter-pack/scripts/verify-starter-pack-contract.sh` |
+| initial audit | pass | 已读取三文件、tooling-map、tooling-router、smoke/eval |
+| shell syntax | pass | `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh starter-pack/profiles/document-ingestion/project/.agents/scripts/markitdown-convert.sh starter-pack/profiles/document-ingestion/project/.agents/scripts/verify-document-ingestion-smoke.sh starter-pack/scripts/verify-starter-pack-contract.sh starter-pack/scripts/apply-starter-pack.sh` |
 | python syntax | pass | `python3 -m py_compile starter-pack/project/.agents/scripts/tooling-router.py starter-pack/project/.agents/scripts/validate-local-skills.py starter-pack/project/.agents/scripts/sensitive-command-guard.py` |
-| base smoke | pass | `bash .agents/scripts/verify-workflow-smoke.sh` in `starter-pack/project` |
-| workflow evals | pass | `sh .agents/scripts/run-workflow-evals.sh` in `starter-pack/project` |
-| full profile smoke | pass | 临时 git repo 执行 `apply-starter-pack.sh --profile full --profile windows-browser-regression --merge-hooks --hook-root-strategy workspace-absolute` 后运行 `.agents/scripts/verify-workflow-smoke.sh` |
-| windows browser regression smoke | pass | 同一临时 repo 运行 `.agents/scripts/verify-windows-browser-regression-smoke.sh` |
+| base smoke | pass | `(cd starter-pack/project && bash .agents/scripts/verify-workflow-smoke.sh)` |
+| base eval | pass | `(cd starter-pack/project && bash .agents/scripts/run-workflow-evals.sh)`，17 个 base case 通过 |
+| document-ingestion profile | pass | 临时 git repo 应用 `--profile document-ingestion` 后，`verify-document-ingestion-smoke.sh` 和 `run-workflow-evals.sh` 通过，18 个 case 通过 |
+| full + document + windows profile | pass | 临时 git repo 应用 `--profile full --profile document-ingestion --profile windows-browser-regression --merge-hooks --hook-root-strategy workspace-absolute` 后，full smoke、document smoke、windows smoke 通过 |
 | starter-pack contract | pass | `bash starter-pack/scripts/verify-starter-pack-contract.sh` |
 | diff whitespace | pass | `git diff --check` |
-| legacy tooling-map compatibility | pass | 临时旧表头 `Tool Registry` 运行 `tooling-router.py --mode run`，验证默认 approval/sandbox、执行结果和 artifact |
 
 ## Run Evidence
 | run_id | trace_id | tool / command | status | artifact | notes |
 |---|---|---|---|---|---|
-| run_smoke | trace_smoke | `tooling-router.py --mode run` smoke | pass | temp `.agents/runs/run_smoke/tooling-router-result.json` | base/full smoke 均覆盖 |
-| run_approval | generated | `tooling-router.py --mode run` approval-required smoke | approval-required | temp `.agents/runs/run_approval/tooling-router-result.json` | 未传 `--approved` 时不执行命令，退出码 3 |
-| run_legacy | trace_legacy | 旧 tooling-map 表头兼容验证 | pass | temp `.agents/runs/run_legacy/tooling-router-result.json` | 确认旧表头不崩、不误判审批 |
+| run_20260429_markitdown | trace_markitdown_document_ingestion | base smoke/eval | passed | terminal output | base 不包含 wrapper，只登记显式工具 |
+| run_20260429_markitdown | trace_markitdown_document_ingestion | document-ingestion profile smoke/eval | passed | temporary repo | dry-run 不依赖 MarkItDown 安装，拒绝 URI 和越界路径 |
+| run_20260429_markitdown | trace_markitdown_document_ingestion | full+document+windows combined smoke | passed | temporary repo | profile 组合不破坏 full/windows 流程 |
+| run_20260429_markitdown | trace_markitdown_document_ingestion | starter-pack contract + diff check | passed | terminal output | CI/contract 覆盖 profile |
 
 ## Verification Waivers
-- none。
+- 未安装并运行真实 `markitdown` 转换；原因是 starter-pack 不能引入默认依赖。本轮已验证 wrapper dry-run、安全拒绝、profile 初始化和工作流合同。真实项目启用该 profile 后，应由项目 owner 显式安装 `markitdown` 并用样本文档做一次实转验证。
 
 ## Browser / UI Evidence
 - not-needed。
 
 ## Delivery Metadata
-- Task ID：task_20260428_workflow_evidence_policy
-- Run ID：run_20260428_current
-- Trace ID：trace_workflow_evidence_policy
-- Release note：建议记录“新增任务/运行 ID、证据化验证和 tooling-router 轻量策略网关”。
-- Rollback：如验证失败，回退本次 starter-pack 模板、router、runs 目录和 smoke/eval 改动。
+- Task ID：task_20260429_markitdown_document_ingestion
+- Run ID：run_20260429_markitdown
+- Trace ID：trace_markitdown_document_ingestion
+- Release note：建议记录“新增 MarkItDown 可选文档摄取 profile”。
+- Rollback：如验证失败，回退 `document-ingestion` profile、tooling-map/router/skills/smoke/eval/README 改动。
 
 ## Next Action
-- 等用户确认是否需要提交、推送或同步到 Codex Home / 业务项目。
+- 提交并推送当前方案仓库改动。
 
 ## Handoff
-- 当前阶段：已完成。
-- 已完成：现有工作流审计、模板/脚本/文档/smoke/eval 更新和完整本地验证。
-- 正在做：none。
-- 下一步：等用户确认提交、推送或同步。
-- 必须先读的文件：`task_plan.md`、`findings.md`、`starter-pack/project/.agents/scripts/tooling-router.py`、`starter-pack/project/.agents/references/tooling-map.md`。
-- 归档建议：完成后复制三文件到 `.agents/tasks/20260428-workflow-evidence-policy/`。
+- 当前阶段：完成待用户确认。
+- 已完成：评估、归档、profile/wrapper/tooling/skills/docs/smoke/eval/contract/CI 更新和本地验证。
+- 正在做：提交并推送。
+- 下一步：推送完成后，如需要落地到 Codex Home 或业务项目，再显式同步 starter-pack。
+- 必须先读的文件：`task_plan.md`、`starter-pack/project/.agents/references/tooling-map.md`、`starter-pack/project/.agents/scripts/tooling-router.py`。
+- 归档建议：完成后复制三文件到 `.agents/tasks/20260429-markitdown-document-ingestion/`。
 - 归档状态：not-archived
-- 当前最大风险：未同步 Codex Home 和业务项目；这是有意等待用户确认，避免自动污染其他环境。
+- 当前最大风险：不要把 MarkItDown MCP 或 URL 输入默认打开；真实项目启用前需要显式安装和实转验证。

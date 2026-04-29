@@ -42,6 +42,7 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 - Two external-view rule：每 2 次 web / browser / image / PDF / 搜索类读取后，立刻把稳定事实摘要写入 `findings.md`。
 - Reboot check：handoff、上下文过脏或恢复会话时，必须能从三文件回答“当前阶段、目标、已学到什么、已完成什么、下一步是什么”。
 - Evidence rule：验证记录必须包含命令或检查入口、结果、结论和证据路径；工具运行日志优先引用 `.agents/runs/<run_id>/...`，不能只写“已验证”。
+- Document ingestion rule：PDF、DOCX、PPTX、XLSX、HTML、图片、音频、ZIP、EPub 等外部资料若通过工具转换，转换产物只作为 artifact；稳定事实进 `findings.md`，全文不进三文件。
 - Drift rule：实际执行与 `Execution Table` 不一致时，先更新计划，再继续执行或验证。
 - Micro-Spec rule：`Execution Table` 的每一行都是一个可独立验证的 slice，至少包含文件、动作、输入、输出、验收、验证和完成状态。
 - Release hygiene rule：发布级任务必须记录变更清单、部署包/回滚点和验证豁免；不能只在最终回复里口头说明。

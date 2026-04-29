@@ -2,82 +2,68 @@
 
 ## Context
 - 项目/模块：codex-workflow starter-pack
-- 任务：审计后融入证据化验证和轻量策略网关
-- 开始时间：2026-04-28
-- 外部资料处理规则：第三方建议只作为设计参考；执行依据以用户要求、本仓库 `AGENTS.md` 和 starter-pack 现状为准。
+- 任务：MarkItDown document ingestion profile
+- 开始时间：2026-04-29
+- 外部资料处理规则：MarkItDown 官方资料仅作为工具能力和安全边界依据；执行依据以用户要求、本仓库 `AGENTS.md` 和 starter-pack 现状为准。
 
 ## Key Findings
 
 ### Finding 1
-- 时间：2026-04-28
-- 来源：`starter-pack/project/AGENTS.md`、`starter-pack/project/.agents/templates/*.md`
-- 结论：现有工作流已经有 `Risk Tier`、`Impact Scope`、`Verification Matrix`、`Execution Table`、`Changed Files Manifest`、`Verification Waivers`。
-- 影响：不需要新增 `.agents/state/workflow.yaml` 或新的主状态层；应在现有三文件上补字段。
+- 时间：2026-04-29
+- 来源：Microsoft MarkItDown README
+- 结论：MarkItDown 适合把 PDF、Word、PowerPoint、Excel、HTML、CSV/JSON/XML、图片、音频、ZIP、YouTube、EPub 等资料转成 Markdown，面向 LLM/text analysis pipeline。
+- 影响：适合作为需求文档/外部资料摄取工具，不适合作为高保真文档转换或默认代码工作流工具。
 - 是否需要调整计划：是
 
 ### Finding 2
-- 时间：2026-04-28
-- 来源：`starter-pack/project/.agents/scripts/tooling-router.py`
-- 结论：router 已能按 `Risk Tier + Verification Matrix + tooling-map` 选择和运行工具，但没有审批字段、沙箱/写权限元数据，也不会持久化 evidence artifact。
-- 影响：这是本轮最值得补强的实现点。
+- 时间：2026-04-29
+- 来源：MarkItDown README Security Considerations
+- 结论：MarkItDown 以当前进程权限执行 I/O；`convert()` 可处理本地文件、远程 URI 和 byte stream，官方建议不可信输入要限制路径、URI scheme 和网络目标，并优先用更窄 API。
+- 影响：starter 只能给显式 wrapper 和安全边界，不默认启用 URL/MCP。
 - 是否需要调整计划：是
 
 ### Finding 3
-- 时间：2026-04-28
-- 来源：`starter-pack/profiles/full/project/.agents/scripts/hook-dispatch.sh`
-- 结论：hooks 当前只做 planning 提醒、sensitive guard、workflow smoke 和 Graphify stale 标记，没有启动重型 runtime。
-- 影响：维持现状，不把 LangGraph/CrewAI/OpenHands 接入 hooks。
+- 时间：2026-04-29
+- 来源：MarkItDown-MCP README
+- 结论：MarkItDown-MCP 提供 `convert_to_markdown(uri)`，支持 `http/https/file/data` URI；服务无认证，按运行用户权限读本机和网络，官方建议只在本地可信 agent 使用，不要绑定非 localhost。
+- 影响：MCP 不进入默认 profile；如未来接入，必须单独 profile + sandbox + approval。
 - 是否需要调整计划：是
 
-### Finding 4
-- 时间：2026-04-28
-- 来源：`starter-pack/project/.agents/scripts/graphify-refresh.sh`、`graphify-stale-check.sh`
-- 结论：Graphify 已是显式刷新、stale 标记、元数据记录模式；本轮不需要改成事实层。
-- 影响：仅保持“索引层，不替代源码事实”的现有规则。
-- 是否需要调整计划：否
-
-### Finding 5
-- 时间：2026-04-28
-- 来源：完整回归验证
-- 结论：低成本增强通过 base smoke、workflow eval、full profile smoke、Windows browser profile smoke、starter-pack contract、diff check 和旧 tooling-map 表头兼容验证。
-- 影响：可以作为当前 starter-pack 合同的一部分保留；不需要升级为独立状态机或运行时。
-- 是否需要调整计划：否
-
 ## External / Visual Findings
-- 本轮没有新增 web/browser/image/PDF 搜索事实；前一轮已核对第三方建议涉及的官方概念。
+- 本轮无浏览器 UI / 图片分析。
+- MarkItDown 来源：`https://github.com/microsoft/markitdown`
 
 ## Errors / Failed Attempts
-- none。
+- 第一次 wrapper 设计中，`--dry-run` 仍会创建输出目录；已修正为 dry-run 只打印计划，不创建 artifact 目录，避免“预演也改文件”的副作用。
 
 ## Decisions
 
 ### Decision 1
-- 决策内容：不新增 `.agents/state/workflow.yaml`。
-- 原因：`.agents/state` 已被定义为本地临时状态并默认 gitignored；把权威状态放进去会和现有三文件职责冲突。
-- 备选方案为什么不用：声明式状态文件会增加双写和漂移风险。
+- 决策内容：新增 `document-ingestion` 可选 profile，而不是 base 默认能力。
+- 原因：资料摄取不是每个项目都需要；MarkItDown 依赖和权限面不适合默认打开。
+- 备选方案为什么不用：默认安装会增加依赖和安全风险。
 
 ### Decision 2
-- 决策内容：扩展 tooling-map 表格作为轻量 policy，不新增 OPA/Rego。
-- 原因：当前 tooling-router 已是唯一工具入口；在同一入口扩展审批和权限元数据成本最低。
-- 备选方案为什么不用：引入 OPA 会增加依赖、策略语言和调试成本。
+- 决策内容：默认只提供 CLI wrapper，不启用 MarkItDown MCP。
+- 原因：MCP 支持 URI 且无认证，长期运行会扩大本机文件和网络访问面。
+- 备选方案为什么不用：MCP 更方便但不符合当前“工具显式、权限最小”的工作流原则。
 
 ### Decision 3
-- 决策内容：新增 `.agents/runs/` 保存本地运行证据，默认不提交。
-- 原因：满足 evidence 闭环，同时避免 `progress.md` 膨胀成日志仓库。
-- 备选方案为什么不用：完全生成 `progress.md` 会丢失人工 handoff 和风险解释。
+- 决策内容：转换结果只作为外部资料 artifact，稳定事实再摘要进 `findings.md`。
+- 原因：避免长文档污染三文件和上下文。
+- 备选方案为什么不用：把转换全文直接写入 `findings.md` 会增加流程税和上下文膨胀。
 
 ## Knowledge Promotion
 | target | update needed | action | reason |
 |---|---|---|---|
-| `README.md` | yes | done | 已说明 run evidence 和 tooling policy |
-| `project-conventions.md` | no | not-needed | 不改变项目长期约定模板 |
-| `architecture-notes.md` | no | not-needed | 不改变架构分层 |
-| `common-pitfalls.md` | no | not-needed | 暂无新增稳定坑点 |
-| `tooling-map.md` | yes | done | 已扩展轻量策略字段 |
+| `README.md` | yes | done | 说明 document-ingestion profile |
+| `tooling-map.md` | yes | done | 登记 document-convert |
+| `project-conventions.md` | no | not-needed | 不改变通用项目约定 |
+| `common-pitfalls.md` | no | not-needed | 可选 profile 内单独记录安全边界 |
 
 ## Reboot facts
-- 当前阶段：已完成
-- 目标：在不增加重型 runtime 的前提下补强可追踪、可审计、可验证能力。
-- 已学到的关键事实：已有工作流主干足够，不应平台化重构。
-- 已完成的事项：审计核心文件、实现低成本增强并通过完整本地验证。
-- 下一步：等待用户确认是否提交、推送或同步。
+- 当前阶段：完成待用户确认
+- 目标：把 MarkItDown 作为显式可选资料摄取工具融入 starter-pack。
+- 已学到的关键事实：MarkItDown 有价值，但 MCP 和 URL 输入不适合默认启用。
+- 已完成的事项：新增 `document-ingestion` profile、wrapper、reference、eval/smoke；更新 tooling-map、tooling-router、skills、README、方案文档、CI contract 和 starter-pack contract。
+- 下一步：等用户确认是否提交、推送或同步到 Codex Home / 业务项目。

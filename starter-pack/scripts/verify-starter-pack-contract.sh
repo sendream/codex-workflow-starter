@@ -38,12 +38,19 @@ require_file "starter-pack/workflow.manifest.yaml"
 require_file "starter-pack/scripts/render-hooks.py"
 require_file "starter-pack/scripts/merge-hooks.py"
 require_file ".github/workflows/workflow-contract.yml"
+require_file "starter-pack/profiles/document-ingestion/project/.agents/scripts/markitdown-convert.sh"
+require_file "starter-pack/profiles/document-ingestion/project/.agents/scripts/verify-document-ingestion-smoke.sh"
+require_file "starter-pack/profiles/document-ingestion/project/.agents/references/document-ingestion.md"
 
 require_contains "starter-pack/workflow.manifest.yaml" '"rootStrategy": "git-root"' "manifest records git-root strategy"
 require_contains "starter-pack/workflow.manifest.yaml" '"workspace-absolute"' "manifest documents workspace-absolute strategy"
 require_contains "starter-pack/scripts/apply-starter-pack.sh" '--merge-hooks' "apply supports explicit hook merge"
 require_contains "starter-pack/scripts/apply-starter-pack.sh" '--hook-root-strategy' "apply supports hook root strategy override"
 require_contains "starter-pack/scripts/apply-starter-pack.sh" '__pycache__|\\.pyc' "apply skips Python cache artifacts"
+require_contains "starter-pack/README.md" 'document-ingestion' "README documents document ingestion profile"
+require_contains "starter-pack/profiles/document-ingestion/project/.agents/scripts/markitdown-convert.sh" 'Refusing URI input' "MarkItDown wrapper rejects URI input"
+require_contains "starter-pack/profiles/document-ingestion/project/.agents/references/document-ingestion.md" '不默认启用 MarkItDown MCP' "document ingestion reference keeps MCP disabled"
+require_contains ".github/workflows/workflow-contract.yml" 'Document ingestion profile smoke' "CI runs document ingestion profile smoke"
 
 if python3 "$ROOT/starter-pack/scripts/render-hooks.py" \
   --manifest "$ROOT/starter-pack/workflow.manifest.yaml" \
