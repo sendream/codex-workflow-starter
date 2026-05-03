@@ -5,6 +5,8 @@
 - 最后更新时间：待填写
 - 当前 owner：待填写
 - 当前负责事项：待填写
+- Template scale：compact / normal / full
+- Current focus：待填写
 - Graphify：disabled / missing / enabled-fresh / enabled-stale / used / refresh-proposed / refreshed / skipped
 - 三文件状态：active / archived / needs-sync / stale
 - Next Action：待填写
@@ -37,6 +39,8 @@
 | tooling-map | not-needed / read / missing / unavailable | 待填写 |
 | tooling-router | not-needed / planned / run / validate-only | 待填写 |
 | verification_matrix | not-needed / drafted / checked | 待填写 |
+| test_strategy | not-needed / drafted / checked | 待填写 |
+| defect_management | not-needed / drafted / triaged / verified / waived | 待填写 |
 | Graphify | disabled / missing / fresh / stale / refreshed | 待填写 |
 | ship-check | not-needed / used | 待填写 |
 | code_review | not-needed / local-checklist / superpowers-review | 待填写 |
@@ -50,6 +54,13 @@
 | run_id | trace_id | tool / command | status | artifact | notes |
 |---|---|---|---|---|---|
 | optional / 待填写 | optional / 待填写 | 待填写 | pass / fail / skipped / approval-required | `.agents/runs/<run_id>/...` / none | 待填写 |
+
+## Acceptance Evidence
+> 每个验收项至少对应一个证据；证据可以是命令、artifact、截图、trace、API 响应摘要或人工 QA 记录。
+
+| acceptance item | evidence method | evidence location | result |
+|---|---|---|---|
+| 待填写 | command / artifact / screenshot / trace / API response / manual note | 待填写 | pass / fail / waived / pending |
 
 ## Completed
 - [x] 已完成事项 1
@@ -84,6 +95,15 @@
 | deployment package | none / 待填写 | pending / checked | 发布包、备份、回滚点 |
 | collaboration notes | none / 待填写 | pending / checked | 多人协作、子仓库、禁止触碰文件、未提交状态说明 |
 
+## Diff-to-Plan
+> 收口或 review 时填写；检查实际 diff 是否越过 `task_plan.md` 的 Scope、Negative Constraints 和 Execution Table。
+
+| check | result | notes |
+|---|---|---|
+| changed files within planned scope | pass / fail / not-needed | 待填写 |
+| negative constraints respected | pass / fail / not-needed | 待填写 |
+| unexpected files explained | pass / fail / not-needed | 待填写 |
+
 ## Red-team Review
 > push 前或 `high` / `release` 任务收口时填写；非代码或无行为变化可写 `not-needed`。
 
@@ -111,6 +131,30 @@
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
 |---|---|---|---|---|
 | none / 待填写 | 待填写 | 待填写 | yes / no / conditional | 待填写 |
+
+## Defect Status
+> 仅在 bugfix、回归、测试失败、生产问题或用户可复现异常时填写；非缺陷任务可写 `not-needed`。
+
+| defect_id | current status | closure evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| not-needed / DEF-YYYYMMDD-01 | open / triaged / fixing / fixed / verified / closed / waived | command / artifact / manual note / pending | yes / no / conditional | 待填写 |
+
+## Failure Loop Guard
+> 同一错误连续失败 3 次必须停止盲目重试；第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。
+
+| issue | strikes | last evidence | next action |
+|---|---|---|---|
+| none / 待填写 | 0 / 1 / 2 / 3 | 待填写 | continue / change-approach / blocked |
+
+## Context Compaction
+> 长任务、release 任务或出现 compact / 上下文失败时填写；普通短任务可写 `not-needed`。
+
+| trigger | status | action |
+|---|---|---|
+| findings/progress 膨胀 | not-needed / needed / done | 待填写 |
+| 阶段切换 / handoff | not-needed / needed / done | 待填写 |
+| remote compact failure / context overflow | not-seen / seen | 待填写 |
+| archived summary path | none / 待填写 | 待填写 |
 
 ## Browser / UI Evidence
 > `release` 级 UI / 浏览器改动必须填写；非 UI 任务可标记为 `not-needed`。

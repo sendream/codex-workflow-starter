@@ -22,6 +22,8 @@ case-19-release-hygiene.md
 case-20-lightweight-handoff-collaboration.md
 case-21-skill-authoring.md
 case-22-path-sensitive-push-gate.md
+case-23-defect-management.md
+case-24-evidence-and-diff-guard.md
 "
 
 pass() {

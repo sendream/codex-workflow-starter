@@ -74,6 +74,8 @@ starter-pack/
 - `Impact Scope` 只辅助 `Risk Tier` 判断，不新增第二套风险分级。
 - Red-team checklist 只作为 `Code Review Gate` 的子清单，不把所有任务升级成重审查。
 - sensitive guard 默认只提醒；strict flag 或环境变量启用后才阻断。
+- 三文件支持 compact / normal / full 伸缩：复杂任务保留同一心智模型，但 low / standard 只填必要字段。
+- 不用文件数或行数硬限制控制 AI；用 `Negative Constraints`、Diff-to-Plan 和证据闭环防止越界改动。
 
 ## Brainstorming Design Gate
 
@@ -84,6 +86,8 @@ Superpowers `brainstorming` 在 starter pack 中采用分级 Design Gate，不�
 
 visual companion 只在 UI 视觉问题确实需要展示时显式询问，不因普通 UI 任务自动启用。
 
+`not-needed` 不是永久结论：如果纯验证、部署确认或问题定位后来演变成修改代码、改变产品行为、改变数据流、生产修复或跨模块改动，必须在写代码前重判 Design Gate，并同步 `Risk Tier`、`Architecture Impact` 和 `Verification Matrix`。
+
 ## Code Review Gate
 
 starter pack 的 code review 也是分级 gate，不是每次代码改动都默认使用 Superpowers reviewer：
@@ -92,6 +96,8 @@ starter pack 的 code review 也是分级 gate，不是每次代码改动都默�
 - `superpowers-review`：大功能、跨模块、标准化改造、权限 / 认证 / 数据库 / 计费 / 部署高风险改动、合并前关键收口，或用户明确要求更强 review。
 
 如果 `superpowers-review` 需要子代理，必须先得到用户明确同意；未获同意时，先做 `local-checklist`，并在 `progress.md` 记录原因和风险。
+
+`local-checklist` 采用混合审查：先确认 focused test、lint、typecheck、build、API smoke、browser check 或 tooling-router 证据，再做短语义审查，重点看需求偏离、架构边界、数据一致性和不必要抽象。
 
 Red-team checklist 融入 `code_review.md`，不是独立 gate：
 - 普通代码改动：push 前轻量检查需求偏离、边界条件、验证缺口和协作风险。
@@ -113,6 +119,25 @@ starter pack 使用风险分级控制流程税：
 - `external-system`：涉及数据库、认证、权限、部署、生产配置、第三方服务或外部状态。
 
 `Execution Table` 承载 Micro-Spec / slice，不新增强制 `/specs` 体系；每行都应有输入、输出、验收和验证方式。
+
+`Negative Constraints` 记录本次不碰的模块、文件、接口、数据流、配置、部署项或行为；收口时通过 Diff-to-Plan 检查实际 diff 是否越界。
+
+`Verification Matrix` 必须先按 Test Strategy Ladder 选择最小充分验证层级，再把每个验收项映射到证据。证据不强制全是 shell，可以是 command、artifact、截图、trace、API 响应摘要或人工 QA 记录：
+- 文档 / 规则 / 模板：diff review + workflow smoke / contract。
+- 纯前端展示 / UI：静态检查或构建 + 浏览器回归证据。
+- API / 服务逻辑：focused unit/service test + 目标 API smoke。
+- 数据库 / 迁移 / 数据修复：dry-run / schema check + 备份回退 + 数据核对。
+- 认证 / 权限 / 租户隔离：正向和反向权限验证。
+- 跨前后端 / 多端联调：后端 focused、前端 build/UI、API 或浏览器 E2E 组合。
+- 部署 / 生产回归：artifact、backup/rollback、health、目标业务链路。
+
+缺陷管理采用轻量闭环，不新增独立系统：
+- bugfix、回归、测试失败、生产问题或用户可复现异常才填写 `Defect Records`、`Defect Closure Criteria` 和 `Defect Status`。
+- 缺陷事实进入 `findings.md`，关闭条件进入 `task_plan.md`，当前状态和交付条件进入 `progress.md`。
+- 非缺陷任务写 `not-needed`；没有修复前复现证据、期望/实际、环境或修复后回归证据时，不得标记 `closed`。
+- `Issue ID` / `PR ID` 仍是可选元数据，不强制绑定 Jira、GitHub Issues 或其他 tracker。
+
+失败循环有硬止损：同一错误连续失败 3 次必须停止盲目重试，第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。
 
 复杂任务可以使用 `Task ID`、`Run ID`、`Trace ID` 串联计划、工具运行和收口证据；fast path 不强制填写。
 
@@ -195,6 +220,7 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 - `findings.md` 使用 `Knowledge Promotion` 表判断稳定结论是否需要提升到 README 或 `.agents/references/`，不新增独立知识沉淀文件。
 - `progress.md` 的 `Changed Files Manifest` 在多人协作、多子仓库或已有脏文件时记录 `repo / branch / base` 和 `collaboration notes`，不新增独立 SCM 文件。
 - `task_plan.md` 的 `Architecture Impact` 默认 `none`；只有接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时才标记 `yes`。
+- 长会话接近上下文上限、`findings.md` / `progress.md` 明显膨胀，或出现 remote compact 失败时，优先归档三文件并开启新会话；新会话只读取 `AGENTS.md`、当前三文件和必要 references，不继续依赖旧长上下文。
 - `ship-check` 和 `code_review.md` 只检查这些条件是否被正确处理，不要求所有任务都填满。
 
 ## 安全复制

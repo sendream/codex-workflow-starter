@@ -7,6 +7,11 @@
 - 阶段：理解中 / 规划中 / 执行中 / 验证中 / 收口中 / 已完成
 - 最近计划同步时间：待填写
 
+## Template scale
+- Scale：compact / normal / full
+- 适用理由：low / standard 可用 compact；high / release 默认 full
+- 精简原则：只省略不相关字段，不省略风险、范围、负向约束、必需验证和证据
+
 ## Goal
 - [ ] 目标 1
 - [ ] 目标 2
@@ -45,6 +50,8 @@
   3. 待填写
 - Decision：待填写
 - Trade-offs：待填写
+- Minimal viable change：待填写
+- Overengineering check：pass / fail / not-needed
 - User approval：explicit / inherited / pending / not-needed
 
 ## Scope
@@ -56,6 +63,14 @@
 - 不做未确认的大规模重构
 - 不新增非必要抽象
 - 不擅自扩大范围
+
+## Negative Constraints
+> 明确本次不碰的模块、文件、接口、数据流、配置、部署项或行为。收口时用它做 Diff-to-Plan 检查。
+
+- Do not touch：`待填写`
+- Do not change behavior：待填写
+- Do not introduce：新依赖 / 新抽象 / fallback / mock / 待填写
+- Scope expansion rule：超出以上边界前，先更新计划并说明原因
 
 ## Minimal file set
 当前阶段最小相关文件集合：
@@ -96,19 +111,47 @@
 - 优先最小改动，必要时升级为标准化改造
 
 ## Verification Matrix
-| change type | required checks | optional tooling | manual QA | blocking | evidence |
-|---|---|---|---|---|---|
-| 待填写 | 待填写 | none / 待填写 | none / 待填写 | none / warn / block | command / artifact / manual note |
+| acceptance / risk | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|
+| 待填写 | command / artifact / screenshot / trace / API response / manual note | 待填写 | none / 待填写 | none / 待填写 | none / warn / block | `.agents/runs/<run_id>/...` / 待填写 |
 
 > 按 `Risk Tier` 选择最小必要验证；不默认运行 `.agents/references/tooling-map.md` 里的所有工具。
+> 先按 Test Strategy Ladder 选验证层级：文档/规则、前端 UI、API/服务逻辑、数据库/迁移、认证/权限、跨前后端联调、部署/生产回归。
 > `optional tooling` 优先写工具类：`secret-scan`、`sast`、`semantic-search`、`dependency-scan`、`modernization`、`context-pack`。
 > `high` / `release` 任务至少运行 `.agents/scripts/tooling-router.py --mode plan`，或在 `progress.md` 记录无法运行的原因。
-> 证据可以是命令、exit code、`.agents/runs/<run_id>/...` artifact、截图路径或人工 QA 记录；没有证据的必需验证不能标记为完成。
+> 证据可以是命令、exit code、`.agents/runs/<run_id>/...` artifact、截图路径、trace/report、接口响应摘要或人工 QA 记录；没有证据的必需验证不能标记为完成。
+> `optional` 或明确 `not-needed` 的检查不需要长篇 waiver；必需验证失败、超时、不可运行或被替代时，必须写入 `progress.md` 的 `Verification Waivers`。
+
+## Acceptance Evidence Map
+| acceptance item | evidence method | evidence location | status |
+|---|---|---|---|
+| 验收项 1 | command / artifact / screenshot / trace / API response / manual note | 待填写 | pending / pass / fail / waived |
+
+## Test Strategy
+| layer | required? | command / evidence | result / waiver |
+|---|---|---|---|
+| focused unit / service test | yes / no | 待填写 | pending |
+| build / typecheck / lint | yes / no | 待填写 | pending |
+| API smoke / integration check | yes / no | 待填写 | pending |
+| browser / UI regression | yes / no | 待填写 | pending |
+| data / migration verification | yes / no | 待填写 | pending |
+| deployment / rollback check | yes / no | 待填写 | pending |
+
+> 不要求每层都跑；只要求解释为什么需要或不需要。必需层不可运行时，必须同步到 `progress.md` 的 `Verification Waivers`。
+
+## Defect Closure Criteria
+> 仅在 bugfix、回归、测试失败、生产问题或用户可复现异常时填写；非缺陷任务可写 `not-needed`。
+
+| defect_id | reproduce evidence before fix | close condition | regression check | owner | status |
+|---|---|---|---|---|---|
+| not-needed / DEF-YYYYMMDD-01 | failing command / UI steps / API response / screenshot / no-repro waiver | 待填写 | command / artifact / manual note | 待填写 | pending / verified / waived |
+
+> 修复缺陷时，必须能从 `findings.md` 的 `Defect Records` 追溯到这里的关闭条件；没有修复前复现证据或修复后回归证据时，只能写 `waived`，不能写 `verified`。
 
 ## Execution Table
-| files | action | input | output | acceptance | verify | done |
-|---|---|---|---|---|---|---|
-| `待填写` | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 |
+| files | action | input | output | acceptance | verify | evidence | done |
+|---|---|---|---|---|---|---|---|
+| `待填写` | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 |
 
 > Drift rule：如果实际文件集合、动作或验证方式与表格不一致，先更新本表，再继续执行。
 > Micro-Spec rule：每一行都是一个可独立验证的 slice；优先机器验证，不可机器验证时写明人工 QA 或 waiver。
@@ -119,9 +162,13 @@
 
 ## Evidence required before done
 - [ ] 每个验收项都有对应验证记录
+- [ ] 每个验收项都有 `Acceptance Evidence Map` 证据
 - [ ] 每个 `Execution Table` 行都有 `verify` 结果
 - [ ] 每个必需验证都有 `evidence`
+- [ ] 实际 diff 没有违反 `Negative Constraints`；如有偏离，已更新计划并说明原因
+- [ ] bugfix / 回归 / 生产问题：修复前复现证据和修复后回归证据已对应 `findings.md` 的 `Defect Records`
 - [ ] 写代码或扩大范围前已完成 Read-Before-Decide
+- [ ] 如果任务从只读 / 验收 / 排障转为代码修复，已重判 Design Gate、Risk Tier、Architecture Impact 和 Test Strategy
 - [ ] 未验证内容已写入 `progress.md` 的未验证部分
 - [ ] `high` / `release`：`tooling-router` 的 plan/run/skip reason 已写入 `progress.md`
 - [ ] `high` / `release`：`Changed Files Manifest` 已写入 `progress.md`
@@ -142,3 +189,5 @@
 | time | action | result | next different attempt |
 |---|---|---|---|
 | 待填写 | 待填写 | 待填写 | 待填写 |
+
+> Failure Loop Guard：同一错误连续失败 3 次必须停止盲目重试，记录 blocker、最新证据和下一种不同方案；第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。

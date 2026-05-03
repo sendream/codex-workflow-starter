@@ -67,15 +67,50 @@
    - `task_plan.md`
    - `findings.md`
    - `progress.md`
-7. 开始执行前，先在 `task_plan.md` 填好 `Requirement Contract`、`Verification Matrix` 和 `files | action | input | output | acceptance | verify | done` 执行表；这是本项目的 Micro-Spec / slice 入口，不另建强制 `/specs` 体系
-8. 写代码或扩大改动范围前，执行 Read-Before-Decide：重读 `task_plan.md` 的 `Goal`、`Requirement Contract`、`Risk Tier / Impact Scope`、`Verification Matrix` 和当前 `Execution Table` 行
+7. 开始执行前，先在 `task_plan.md` 填好 `Requirement Contract`、`Negative Constraints`、`Verification Matrix` 和 `files | action | input | output | acceptance | verify | evidence | done` 执行表；这是本项目的 Micro-Spec / slice 入口，不另建强制 `/specs` 体系
+8. 写代码或扩大改动范围前，执行 Read-Before-Decide：重读 `task_plan.md` 的 `Goal`、`Requirement Contract`、`Risk Tier / Impact Scope`、`Negative Constraints`、`Verification Matrix` 和当前 `Execution Table` 行
 9. 如本次验证、review、安全或语义搜索需要外部工具，读取 `.agents/references/tooling-map.md`，只按当前 `Risk Tier` 选择必要工具
 10. 如果 `Risk Tier` 是 `high` 或 `release`，至少运行 `.agents/scripts/tooling-router.py --mode plan`，并把 plan/run/skip reason 写入 `progress.md`
 11. 每 2 次 web / browser / image / PDF / 搜索类读取后，把稳定事实摘要进 `findings.md`
 12. 阶段切换、上下文过脏或需要 handoff 时更新 `progress.md` 的 `Reboot Check`、`Next Action`、`Blocked By` 和 `Handoff`
-13. 实际执行偏离 `Execution Table` 或 `Verification Matrix` 时，先更新计划，再继续
-14. 接近完成时显式走 `ship-check`
-15. 最后按 `Code Review Gate` 选择 `not-needed / local-checklist / superpowers-review` 收口
+13. 实际执行偏离 `Execution Table`、`Negative Constraints` 或 `Verification Matrix` 时，先更新计划，再继续
+14. 如果任务从“只读理解 / 验收测试 / 问题定位”转为“修改代码 / 改产品行为 / 改数据流 / 部署修复”，必须先重判 `brainstorming` Design Gate、`Risk Tier`、`Architecture Impact` 和 `Verification Matrix`，再写代码
+15. 接近完成时显式走 `ship-check`
+16. 最后按 `Code Review Gate` 选择 `not-needed / local-checklist / superpowers-review` 收口
+
+## Template Scaling
+三文件是复杂任务心智模型，不是所有字段都必须写满。
+
+- `low` 或边界清晰的 `standard` 任务：只填写目标、风险、范围、负向约束、最小验证、当前状态和必要证据；无关字段写 `not-needed`，不要长篇解释。
+- `high` / `release` 任务：必须保留 Requirement Contract、Negative Constraints、Verification Matrix、Execution Table、Changed Files Manifest、waiver、handoff 和 review 证据。
+- fast path 仍不强制启用三文件；任务中途风险扩大时，再升级为复杂任务并补齐最小必要字段。
+
+## Minimal Viable Design
+设计阶段默认追求最小可行改动，而不是最完整抽象。
+
+- 先回答“满足当前需求的最小稳定改动是什么”，再考虑标准化改造。
+- 不新增当前需求用不到的抽象、配置、兼容层、fallback 或 just-in-case 逻辑。
+- 如果必须升级为标准化改造，必须写明局部修补为什么会持续制造重复逻辑、脆弱耦合、验证困难或维护成本。
+- 每个被修改文件都应能追溯到 `Requirement Contract`、`Execution Table` 或明确的修复清理；无关顺手优化只记录建议，不直接改。
+
+## Defect Management
+缺陷管理是三文件内的轻量闭环，不是新的独立流程或强制外部 tracker。
+
+触发条件：
+- 修复 bug、回归、测试失败、生产问题或用户可复现异常。
+- `Verification Matrix` 中有必需验证失败、超时、flaky 或被 waiver 替代。
+- 同一问题进入 3-Strike protocol，或需要跨会话继续定位。
+
+记录位置：
+- `findings.md` 的 `Defect Records` 记录缺陷事实：复现步骤、期望/实际、环境、严重度、优先级、影响范围、根因、修复策略、回归证据和状态。
+- `task_plan.md` 的 `Defect Closure Criteria` 记录本次修复必须满足的关闭条件。
+- `progress.md` 的 `Defect Status` 记录当前缺陷状态、owner、验证证据和是否允许交付。
+
+修复前必须先有复现证据：失败测试、失败命令、接口返回、浏览器步骤、截图/trace 或人工可复现记录。无法复现时必须写明 `no-repro`、替代验证和 owner；不得把“猜测修复”标记为 `verified`。
+修复后必须有回归证据，且能对应修复前的复现路径；只跑构建或只看页面不等于缺陷闭环。
+状态流转保持简单：`open -> triaged -> fixing -> fixed -> verified -> closed`；不适用时写 `not-needed`。
+严重度表示影响程度，优先级表示处理顺序；不要把二者混成一个字段。
+缺陷关闭必须至少有一种证据：复现路径已验证、回归测试通过、目标 API/UI/data check 通过，或明确的 waiver 和 owner。
 
 ## Verification Matrix
 复杂任务的验证必须写成矩阵，而不是一句“已测试”。
@@ -86,9 +121,33 @@
 - release：必须额外记录发布前置项、环境确认、回归范围、release note、变更清单和回退点。
 
 如果项目启用了 `.agents/references/tooling-map.md` 中的 `block` 工具，对应验证失败时不得声明可交付。
-必需验证必须有 evidence：命令、exit code、`.agents/runs/<run_id>/...` artifact、截图路径或人工 QA 记录；没有证据的验证项不得标记为完成。
-必需验证失败、超时、不可运行或被替代验证覆盖时，必须在 `progress.md` 的 `Verification Waivers` 中写明原因、替代证据、owner 和后续动作。
+必需验证必须有 evidence：命令、exit code、`.agents/runs/<run_id>/...` artifact、截图路径、trace/report、接口响应摘要或人工 QA 记录；没有证据的验证项不得标记为完成。
+每个验收项必须映射到至少一种 evidence method；可以是 executable evidence，也可以是 manual/browser/environment evidence，但不能只写“已测试”。
+`optional` 或明确 `not-needed` 的检查不需要长篇 waiver；必需验证失败、超时、不可运行或被替代验证覆盖时，必须在 `progress.md` 的 `Verification Waivers` 中写明原因、替代证据、owner 和后续动作。
 `release` 级 UI / 浏览器改动必须在 `progress.md` 的 `Browser / UI Evidence` 记录截图、trace、report、CDP check 或明确跳过原因。
+
+### Test Strategy Ladder
+复杂任务的 `Verification Matrix` 应按改动类型选择最小必要测试阶梯，而不是临场随意写“已测试”。
+
+| change type | 最小测试阶梯 |
+|---|---|
+| 文档 / 规则 / 模板 | diff review + smoke / contract |
+| 纯前端展示 / UI | 静态检查或构建 + 目标页面浏览器回归；release 级记录 `Browser / UI Evidence` |
+| API / 服务逻辑 | focused unit / service test + 目标接口 smoke |
+| 数据库 / 迁移 / 数据修复 | dry-run / schema check + 目标表备份或回退点 + focused data verification |
+| 认证 / 权限 / 租户隔离 | 正向 + 反向权限验证；不得只跑 happy path |
+| 跨前后端 / 三端联调 | 后端 focused test + 前端构建/页面回归 + API/浏览器端到端证据 |
+| 部署 / 生产回归 | 构建产物校验 + 备份/回退点 + 健康检查 + 目标业务链路复验 |
+
+如果某一层不可运行，必须写入 `Verification Waivers`，包含原因、替代证据、owner 和后续动作。不要把不可运行的 lint、typecheck、浏览器回归静默跳过。
+
+## Failure Loop Guard
+失败循环必须止损，不允许无限尝试。
+
+- 同一编译、测试、登录、部署、浏览器或数据检查错误连续失败 3 次，必须停止盲目重试。
+- 停止后把已尝试路径、最新错误、当前假设和下一种不同方案写入 `findings.md` 的 `Errors / Failed Attempts`，并更新 `progress.md` 的 `Blocked By` 或 `Next Action`。
+- 第 2 次失败后，下一次尝试必须改变假设、命令、输入、路径、验证方式或技术路线。
+- 涉及生产、数据库、权限、认证或部署时，不等到第 3 次；一旦可能扩大损害，先停下说明风险和回退点。
 
 ## Tooling Integration Layer
 `.agents/references/tooling-map.md` 是外部确定性工具的唯一登记入口。
@@ -123,6 +182,7 @@
 - `light` 必须在 `task_plan.md` 的 `Design Checkpoint` 记录 `Options`、`Decision`、`Trade-offs`、`User approval`。
 - `full` 可写入 `docs/superpowers/specs/YYYY-MM-DD-topic-design.md`，但不作为所有复杂任务默认要求。
 - 如果选择 `not-needed`，必须在 `progress.md` 的 `brainstorming` 行写明跳过原因。
+- `not-needed` 不是永久豁免；只读验收、部署状态确认或排障任务一旦转入代码行为变更、数据流变更、生产修复或跨模块改动，必须重新判定为 `light` 或 `full`，并在 `task_plan.md` 记录新的 Design Checkpoint 或明确保留 `not-needed` 的理由。
 - visual companion 只在 UI 视觉问题确实需要展示时显式询问；默认不启用，不因普通 UI 任务自动打开。
 - Design Gate 不替代 `requirements-to-plan`、TDD、ship-check、code review 或验证。
 
@@ -213,6 +273,7 @@ Red-team 是 `Code Review Gate` 的子清单，不是独立流程。
 - 一个线程只处理一个清晰阶段，不把整个项目塞进一个线程。
 - 同一问题若被纠正 2 次仍未走对，优先开新线程。
 - 阶段切换、上下文过脏、进入 review / verify 时，必须写 handoff。
+- 如果 `findings.md` 或 `progress.md` 已明显膨胀、远程 compact 失败、会话接近上下文上限，先归档压缩三文件并开新会话；新会话只读取 `AGENTS.md`、当前三文件和必要 references，不 resume 旧长会话。
 - 切换复杂任务前，先按 `.agents/tasks/README.md` 归档当前三文件。
 - 如果根三文件显示上一任务已完成但 `归档状态` 仍是 `not-archived`，新复杂任务开始前必须先归档或明确说明继续沿用原因。
 

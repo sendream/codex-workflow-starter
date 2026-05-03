@@ -392,13 +392,14 @@ project-x/
    - `task_plan.md`
    - `findings.md`
    - `progress.md`
-7. 开始执行前填好 `Requirement Contract`、`Verification Matrix` 和带输入 / 输出 / 验收 / 验证的 `Execution Table`
-8. 写代码或扩大范围前执行 Read-Before-Decide
-9. 如需要外部工具，读取 `.agents/references/tooling-map.md`，只按当前风险选择必要工具
-10. 如果 `Risk Tier` 是 `high` 或 `release`，至少运行 `tooling-router.py --mode plan` 并记录 plan/run/skip reason
-11. 阶段切换时写 `handoff`
-12. 接近完成时显式走 `ship-check`
-13. 最后按 `Code Review Gate` 做收口；如要 push，先执行 Push Gate
+7. 开始执行前填好 `Requirement Contract`、`Negative Constraints`、`Verification Matrix` 和带输入 / 输出 / 验收 / 验证 / 证据的 `Execution Table`
+8. 如果任务从纯验证、部署确认或问题定位演变成修改代码、改变产品行为、改变数据流、生产修复或跨模块改动，写代码前重判 `brainstorming` Design Gate、`Risk Tier`、`Architecture Impact` 和 `Verification Matrix`
+9. 写代码或扩大范围前执行 Read-Before-Decide
+10. 如需要外部工具，读取 `.agents/references/tooling-map.md`，只按当前风险选择必要工具
+11. 如果 `Risk Tier` 是 `high` 或 `release`，至少运行 `tooling-router.py --mode plan` 并记录 plan/run/skip reason
+12. 阶段切换时写 `handoff`
+13. 接近完成时显式走 `ship-check`
+14. 最后按 `Code Review Gate` 做收口；如要 push，先执行 Push Gate
 
 ## Risk Tier
 - `low`：最小验证，不强制完整三文件。
@@ -419,7 +420,9 @@ project-x/
 - `.agents/scripts/tooling-router.py` 是自动按需选择和运行工具的唯一入口。
 - 不默认运行所有工具。
 - 未安装、未登记或非 `block` 的工具不能阻断交付。
-- 必需验证必须有 evidence：命令、exit code、`.agents/runs/<run_id>/...`、截图路径或人工 QA 记录。
+- 必需验证必须有 evidence：命令、exit code、`.agents/runs/<run_id>/...`、截图路径、trace/report、API 响应摘要或人工 QA 记录。
+- 每个验收项必须映射到至少一种 evidence method；optional / not-needed 不写长篇 waiver，required 失败、超时或替代验证才必须写 waiver。
+- `Negative Constraints` 记录本次不碰的模块、文件、接口、数据流、配置或行为；收口时用 Diff-to-Plan 检查实际 diff 是否越界。
 - `Approval`、`Sandbox`、`Write scope`、`Network` 是轻量工具策略字段，不新增第二套 policy 文件。
 - 外部资料摄取使用 MarkItDown 时，转换结果只作为 artifact；稳定事实摘要进 `findings.md`，全文不进入三文件。
 - `high` / `release` 任务即使没有可运行工具，也必须记录 router plan 结果或不可用原因。
@@ -487,10 +490,15 @@ project-x/
 - 项目级 review 优先参考根目录 `code_review.md`。
 - 行为变化、缺陷修复、关键实现替换后，优先补齐或更新最小必要测试。
 - 复杂任务按 `Verification Matrix` 验证。
+- `Verification Matrix` 先按 Test Strategy Ladder 选择最小充分验证层级，再落到具体命令、浏览器 / API / 数据证据和 waiver。
+- bugfix、回归、测试失败、生产问题或用户可复现异常才启用轻量缺陷闭环：`findings.md` 记录 `Defect Records`，`task_plan.md` 记录 `Defect Closure Criteria`，`progress.md` 记录 `Defect Status`；非缺陷任务写 `not-needed`。缺陷关闭必须有修复前复现证据和修复后回归证据，无法复现时只能写 no-repro waiver。
+- 同一错误连续失败 3 次必须停止盲目重试；第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。
+- `local-checklist` 是混合审查：先确认机器验证，再做短语义审查；不能用 linter 替代需求、架构、数据和权限审查。
 - 如需外部工具，按 `.agents/references/tooling-map.md` 的状态和阻断策略执行。
 - `high` / `release` 任务通过 `Changed Files Manifest` 记录本任务改动、既有脏文件、生成物、部署包；多人协作场景补 `repo / branch / base` 和 `collaboration notes`。
 - Red-team checklist 是 `Code Review Gate` 的子清单；普通任务 push 前轻量检查，`high` / `release` 完整记录。
 - Codex 被要求 push 前必须检查验证结果、敏感操作、脏文件、生成物和未验证风险。
+- 长会话接近上下文上限、三文件明显膨胀或 remote compact 失败时，优先归档当前三文件并开启新会话；不要把旧长上下文当作唯一事实源。
 
 ## Environment / sensitive operation
 - WSL shell 使用 `/mnt/<drive>/...` 或 Linux 路径。

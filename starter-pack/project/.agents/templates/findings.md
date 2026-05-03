@@ -38,7 +38,18 @@
 - 下一次必须改变的内容：假设 / 命令 / 输入 / 路径 / 验证方式
 - 后续避免方式：待填写
 
-> 3-Strike rule：同一问题连续 3 次仍未解决时，停止扩大改动，记录已尝试内容、最新错误和建议下一步，请用户决策。
+> 3-Strike rule：同一问题连续 3 次仍未解决时，停止扩大改动，记录已尝试内容、最新错误、已排除假设和建议下一步，请用户决策。第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。
+> 超长日志、trace、构建输出放入 `.agents/runs/<run_id>/`；这里只保留与决策相关的关键事实和 artifact 路径。
+
+## Defect Records
+> 仅在修复 bug、回归、测试失败、生产问题或用户可复现异常时填写；普通非缺陷任务可写 `not-needed`。缺陷关闭条件必须能回到 `task_plan.md` 和 `progress.md` 验证。
+
+| defect_id | status | severity | priority | source / issue | reproduce | expected | actual | environment | root cause | fix strategy | regression evidence | owner / follow-up |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| not-needed / DEF-YYYYMMDD-01 | open / triaged / fixing / fixed / verified / closed | low / medium / high / critical | low / medium / high / urgent | user / test / prod / Issue ID | 待填写 | 待填写 | 待填写 | 待填写 | unknown / 待填写 | 待填写 | pending / command / artifact / manual note | 待填写 |
+
+> `severity` 表示影响程度，`priority` 表示处理顺序；缺少修复前复现证据、期望/实际、环境或修复后回归证据时，不得标记为 `closed`。
+> 无法稳定复现时，`reproduce` 写 `no-repro`，并在 `regression evidence` 写替代验证和 owner；不得把猜测修复写成 `verified`。
 
 ## Archive / Compaction
 > 当 `findings.md` 明显膨胀、上下文过脏或进入新阶段时，先摘要关键事实并归档；不要直接清空主文件。

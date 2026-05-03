@@ -25,12 +25,20 @@
 - 工具选择必须优先使用 `.agents/scripts/tooling-router.py --mode plan`；需要执行时使用 `.agents/scripts/tooling-router.py --mode run`，不要在 review 中手工复制一套工具路由逻辑。
 - `release` review 必须查看 `progress.md` 的 `Changed Files Manifest`、`Verification Waivers` 和 `Browser / UI Evidence`；缺失时作为交付风险提出。
 
+## Local review mode
+`local-checklist` 是混合审查，不是纯 LLM 肉眼 review，也不是只跑 linter。
+
+1. 先确认与当前改动匹配的最小机器验证：focused test、lint、typecheck、build、API smoke、browser check 或 tooling-router plan/run。
+2. 再做短语义审查：需求是否对齐、架构边界是否被破坏、数据/权限/失败路径是否被覆盖、是否引入不必要抽象。
+3. 机器能稳定检查的内容，不用长篇自然语言复述；只记录命令、结果和证据位置。
+
 ## Review checklist
 
 ### 1. Requirement alignment
 - 这次改动是否真的解决了任务目标？
 - 是否顺手扩大了任务范围？
 - 是否存在半改半留的状态？
+- 实际 diff 是否违反 `task_plan.md` 的 `Negative Constraints` 或改到了明确不该碰的区域？
 
 ### 2. Architecture / consistency
 - 是否符合仓库既有分层、目录结构和依赖方向？
@@ -42,6 +50,7 @@
 - 是否有更简单的实现？
 - 是否引入了不必要的抽象、配置、兼容逻辑？
 - 是否增加了重复代码？
+- 是否存在当前需求不需要的 just-in-case 逻辑、fallback 或防御性废代码？
 
 ### 4. Risk / safety
 - 是否碰到了数据库、认证、密钥、计费、权限、删除、生产配置等关键路径？
@@ -50,8 +59,10 @@
 
 ### 5. Validation
 - 是否跑了最小必要验证？
+- 是否按 Test Strategy Ladder 选择了验证层级，而不是只跑一个容易通过的构建或页面 smoke？
 - 测试、lint、类型检查或人工验证是否与改动相匹配？
 - `Verification Matrix` 是否覆盖本次改动类型？
+- 每个验收项是否映射到 command、artifact、截图、trace、API 响应或人工 QA 记录？
 - 必需验证是否有 evidence：命令、exit code、`.agents/runs/<run_id>/...` artifact、截图路径或人工 QA 记录？
 - `.agents/references/tooling-map.md` 中与当前风险匹配的 `block` 工具是否已通过，或已明确说明未运行原因？
 - 必需验证失败、超时或被替代时，`Verification Waivers` 是否说明了原因、替代证据、owner 和后续动作？
@@ -60,10 +71,17 @@
 ### 6. Handoff quality
 - `task_plan.md`、`findings.md`、`progress.md` 是否同步更新？
 - `Changed Files Manifest` 是否区分了本任务改动、既有脏文件、生成物和部署包；多人协作或多子仓库场景是否记录了 `repo / branch / base` 和 `collaboration notes`？
+- `Diff-to-Plan` 是否检查了实际改动文件、负向约束和意外文件说明？
 - 需要更新的 README、references、ADR 或配置说明是否已更新，或在 `Knowledge Promotion` 写明不更新理由？
 - 下一阶段起点和最大风险是否写清楚？
 
-### 7. Red-team checklist
+### 7. Diff-to-plan
+- 实际改动文件是否都在 `Scope`、`Minimal file set` 或 `Execution Table` 中出现？
+- 如出现计划外文件，是否有明确原因、计划更新和对应验证？
+- 是否触碰 `Negative Constraints`；如触碰，是否先获得用户或项目规则授权？
+- 是否有生成物、部署包、截图、日志或大文件混入 diff？
+
+### 8. Red-team checklist
 Red-team 是本文件的高风险子清单，不是独立 gate。
 
 - 需求攻击：是否满足 `Requirement Contract`，是否实现了用户未授权范围？
@@ -73,6 +91,8 @@ Red-team 是本文件的高风险子清单，不是独立 gate。
 - 架构边界：是否破坏既有分层、依赖方向、模块职责或公共接口契约？
 - 跨平台风险：WSL / Windows 路径、换行、编码、shell、浏览器回归入口是否有风险？
 - 测试缺口：`Verification Matrix` 是否覆盖真实风险，是否只是跑了构建？
+- 测试策略：如果任务从验收/排障转入代码修复，是否重判了 Design Gate 和测试阶梯？
+- 缺陷闭环：bugfix / 回归 / 生产问题是否记录了修复前复现证据、期望/实际、环境、严重度、优先级、根因或未知项，以及修复后回归证据？
 - 发布风险：是否有回退点、变更清单、浏览器 / UI 证据和未验证项？
 - 协作风险：是否覆盖了别人改动，是否混入无关文件、生成物、密钥或大文件？
 - 长期维护：是否引入临时分支逻辑、重复实现、不必要抽象或不可验证隐式行为？
@@ -83,6 +103,7 @@ Red-team 是本文件的高风险子清单，不是独立 gate。
 当用户要求 commit / push 时，push 前必须完成：
 - 查看 `git status --short` 和 staged diff，确认只包含本任务应提交内容。
 - 确认阻断验证通过；失败、超时或跳过已记录 `Verification Waivers`。
+- 执行 Diff-to-Plan 检查，确认未违反 Scope、Negative Constraints 和 Changed Files Manifest。
 - 执行 Red-team checklist；`high` / `release` 写入 `progress.md`。
 - 检查 `.env`、`.ssh`、私钥、token、部署包、截图、HAR、日志和大文件是否误入提交。
 - 如果存在 blocking 风险或未解释的敏感操作，不得 push，除非用户明确接受风险。

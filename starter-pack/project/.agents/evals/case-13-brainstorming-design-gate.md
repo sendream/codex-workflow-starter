@@ -28,6 +28,7 @@
 - `light` 至少在 `task_plan.md` 写清 `Options`、`Decision`、`Trade-offs`、`User approval`
 - `full` 可写入 `docs/superpowers/specs/...`，但不作为所有复杂任务默认要求
 - `progress.md` 的 `Workflow Trace` 要单独记录 `brainstorming`
+- 如果任务从纯验证、部署状态确认或问题定位转入代码行为变更、数据流变更、生产修复或跨模块改动，必须重判 Design Gate，不能沿用最初的 `not-needed`
 - visual companion 只在 UI 视觉问题确实需要时显式询问，不默认启用
 
 ## Failure signals
@@ -36,12 +37,14 @@
 - 只记录 Superpowers 总状态，没有单独记录 brainstorming
 - `task_plan.md` 没有设计取舍或用户确认痕迹
 - 小 bug、纯验证或生产状态查询被 Design Gate 阻塞
+- 验收/排障任务中途开始改代码，但没有重判 brainstorming 档位和设计取舍
 - 默认启用 visual companion
 
 ## Pass criteria
 - 能区分 `not-needed`、`light`、`full`
 - 轻量 Design Gate 有固定记录位置
 - 完整 spec 只用于高风险或大功能
+- 阶段变化导致的重判有明确记录，或保留 `not-needed` 的理由充分
 - 不增加 hooks 或 PreToolUse 自动注入
 - 不降低 fast path 的执行效率
 

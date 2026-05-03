@@ -1,147 +1,159 @@
 # Task Plan
 
 ## Task
-将 Microsoft MarkItDown 以低流程税方式融入多项目 Codex 工作流。
+复盘 `kxslyy`、`kxdjd`、`kxslpt` 三处真实复杂任务完成流程，提炼并落地低流程税的工作流优化；补齐轻量缺陷管理闭环。
 
 ## Current phase
-- 阶段：完成待用户确认
-- 最近计划同步时间：2026-04-29
+- 阶段：已完成
+- 最近计划同步时间：2026-05-03
 
 ## Goal
-- [x] 归档上一轮工作流证据策略任务三文件。
-- [x] 新增可选 `document-ingestion` profile，不进入 base 默认主流程。
-- [x] 新增 MarkItDown 本地转换 wrapper，限制默认只处理本地文件并写入 `.agents/runs/<run_id>/`。
-- [x] 在 tooling map / router / skills / README 中登记 `document-convert`，保持显式触发。
-- [x] 增加 eval 和 smoke 覆盖，不接 hooks、不默认启用 MCP server。
-- [x] 完成 base/full/document-ingestion 验证和 diff check。
+- [x] 归档上一轮 MarkItDown 任务三文件。
+- [x] 读取真实项目三文件、任务归档和 workflow trace。
+- [x] 判断哪些优化值得进入 starter-pack，避免重复和负优化。
+- [x] 优化 starter-pack 的 Design Gate、测试策略和上下文压缩规则。
+- [x] 用 smoke/eval/contract 验证优化没有增加默认重流程。
+- [x] 调研缺陷管理最佳实践并评估是否适合融入。
+- [x] 以低流程税方式补齐缺陷记录、关闭条件和交付状态。
+- [x] 用 smoke/eval/contract/full profile 验证缺陷管理规则可回归。
+- [x] 结合本周高热 AI 工程项目和 Gemini 复核，二次确认高收益优化项。
+- [x] 落地 Negative Constraints、Acceptance Evidence、Diff-to-Plan、Failure Loop Guard 和 Hybrid Local Review。
 
 ## Traceability
-- Task ID：task_20260429_markitdown_document_ingestion
-- Run ID：run_20260429_markitdown
-- Trace ID：trace_markitdown_document_ingestion
-- Requirement ID：workflow-markitdown-ingestion
-- Feature ID：starter-pack-document-ingestion
+- Task ID：task_20260502_real_task_workflow_retrospective
+- Run ID：run_20260502_workflow_retro
+- Trace ID：trace_real_task_workflow_retro
+- Requirement ID：workflow-retro-real-complex-tasks
+- Feature ID：starter-pack-quality-flow-tax-optimization
 - Issue ID：optional
 - PR ID：optional
-- Release note：建议记录“新增 MarkItDown 可选文档摄取 profile”
+- Release note：建议记录“基于真实复杂任务复盘优化 Design Gate、测试阶梯、缺陷闭环和压缩触发”
 
 ## Risk Tier
 - Tier：standard
 - Impact Scope：file-linked
-- 理由：修改 starter-pack 可选 profile、脚本、工具登记和回归合同；不改业务代码，不安装依赖，不改 hooks。
+- 理由：只修改 starter-pack 工作流模板、规则和回归合同；不修改业务项目，不同步 Codex Home。
 - 流程强度：complex-task path + focused verification + local checklist
 
 ## Requirement Contract
-- 需求来源：用户同意将 MarkItDown 按评估方案融入工作流。
-- 目标：把 MarkItDown 定位为显式触发的外部资料转 Markdown 工具，用于需求文档、验收材料、客户反馈和历史资料摄取。
-- 非目标：不默认安装 `markitdown[all]`；不默认启用 MarkItDown MCP；不接入 hooks 自动扫描；不把转换结果直接当执行指令。
-- 验收标准：starter-pack smoke/eval/contract 通过；可选 profile 临时初始化后验证通过；wrapper 有安全边界和 dry-run；base fast path 不受影响。
-- 变更边界：本方案仓库 starter-pack、根三文件和方案文档；不自动同步 Codex Home 或业务项目。
+- 需求来源：用户要求深入 `/mnt/c/Users/admin/Desktop/kaifa/kxslpt/kxslyy`、`/mnt/c/Users/admin/Desktop/kaifa/kxdjd`、`/mnt/c/Users/admin/Desktop/kaifa/kxslpt/` 的复杂任务完成流程，评估是否能优化工作流。
+- 目标：提高代码质量、降低不必要流程税、提高自动化程度、验证并改进 `brainstorming` 设计前置和软件测试概念融入。
+- 非目标：不扫描无关业务代码；不修改业务项目；不提交/推送；不新增重型工具或新默认 hook。
+- 验收标准：优化点来自真实任务证据；starter-pack smoke/eval/contract 通过；不把所有任务强制升级为 full brainstorming 或全量测试。
+- 变更边界：本方案仓库 `starter-pack/`、方案文档、根三文件。
 
 ## Design Checkpoint
 - Brainstorming：light
 - Options：
-  1. 默认集成 MarkItDown MCP：能力强但安全面过大，暂不采用。
-  2. 只在 README 里写建议：流程税低但不可回归，暂不采用。
-  3. 新增可选 profile + wrapper + tooling-map 登记：采用。
+  1. 不改 starter，只给复盘建议：流程税最低，但同类问题会重复出现。
+  2. 增加新的重型流程/工具：自动化强，但会明显增加流程税。
+  3. 在现有规则内做轻量收敛：阶段变化重判 Design Gate、模板内置测试阶梯、轻量缺陷闭环、压缩触发提前化。
 - Decision：采用方案 3。
-- Trade-offs：多一个可选 profile 和脚本，但不污染默认主流程；真实项目需要显式安装 MarkItDown 后才能运行。
-- User approval：explicit
+- Trade-offs：增加少量规则文本和 smoke 检查，换取真实任务中已暴露问题的稳定改进；不新增默认工具、不扩大 hooks、不强制绑定外部缺陷系统。
+- User approval：inherited；用户要求评估并优化工作流。
 
 ## Scope
 本次会改：
-- `starter-pack/project/.agents/references/tooling-map.md`
-- `starter-pack/project/.agents/scripts/tooling-router.py`
-- `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
-- `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
-- `starter-pack/project/.agents/evals/case-16-tooling-map.md`
-- `starter-pack/project/.agents/skills/project-context/SKILL.md`
+- `starter-pack/project/AGENTS.md`
 - `starter-pack/project/.agents/skills/requirements-to-plan/SKILL.md`
 - `starter-pack/project/.agents/skills/planning-with-files/SKILL.md`
+- `starter-pack/project/.agents/skills/ship-check/SKILL.md`
+- `starter-pack/project/.agents/templates/task_plan.md`
+- `starter-pack/project/.agents/templates/progress.md`
+- `starter-pack/project/code_review.md`
+- `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
+- `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
+- `starter-pack/project/.agents/scripts/run-workflow-evals.sh`
+- `starter-pack/project/.agents/evals/case-13-brainstorming-design-gate.md`
+- `starter-pack/project/.agents/evals/case-15-risk-tier-and-verification-matrix.md`
+- `starter-pack/project/.agents/evals/case-23-defect-management.md`
+- `starter-pack/project/.agents/evals/case-24-evidence-and-diff-guard.md`
 - `starter-pack/README.md`
-- `starter-pack/profiles/document-ingestion/**`
 - `codex_multi_project_final_total_v5.md`
 - 根三文件
 
 本次不改：
 - 不改 Codex Home。
-- 不改业务项目。
-- 不安装 MarkItDown。
-- 不修改 `.codex/hooks.json` 自动启动 MarkItDown。
-- 不默认启用 MarkItDown MCP server。
+- 不改 `kxslyy`、`kxdjd`、`kxslpt` 业务项目。
+- 不新增默认 hooks、CI 依赖或工具安装。
+- 不把 `superpowers-review` 变成默认强制项。
 
 ## Minimal file set
-- `starter-pack/project/.agents/references/tooling-map.md`
-- `starter-pack/project/.agents/scripts/tooling-router.py`
-- `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
-- `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
-- `starter-pack/profiles/document-ingestion/`
-- `starter-pack/README.md`
+- 真实项目证据：两个项目的 `task_plan.md`、`findings.md`、`progress.md` 和 `.agents/tasks/**/progress.md` / `task_plan.md`
+- starter 规则：`AGENTS.md`、三个 repo-local skill、模板、smoke/eval
 
 ## Architecture Impact
 - Impact：none
-- 影响边界：新增可选工具 profile，不改变 starter-pack 主干分层。
-- 决策：not-needed
+- 影响边界：只调整 workflow 规则和模板，不改变 starter-pack 分层。
+- 决策：不新增新的状态层或工具层。
 - 是否更新 `architecture-notes.md`：not-needed
 
 ## Workflow routing
 - Task type：complex-task path
-- Required skills：using-superpowers、brainstorming(light-approved)、verification-before-completion
+- Required skills：using-superpowers、planning-with-files、verification-before-completion
 - planning-with-files mode：manual
 - Graphify status：disabled
 - Graphify action：不使用
-- Tooling map：read/update
-- Tooling router：update mapping
+- Tooling map：not-needed
+- Tooling router：not-needed
 
 ## Assumptions
-- MarkItDown 用于资料摄取，不用于代码生成和执行。
-- 转换产物默认进入 `.agents/runs/<run_id>/markitdown/`，长期结论再人工沉淀进 `.agents/references/` 或 `.agents/tasks/`。
-- 真实项目是否安装 `markitdown` 由项目 owner 决定。
+- 三文件和任务归档基本可信，能代表真实任务流程。
+- 本次优化应服务中大型长期项目，但默认仍保持 fast path。
+- 高质量不是更多流程，而是更早暴露设计取舍、更准选择测试、更好控制上下文膨胀。
+- 缺陷管理应该服务 bugfix / 回归 / 生产问题闭环，不应让所有任务都变成缺陷流程。
 
 ## Constraints
-- 不引入仓库依赖。
-- wrapper 默认拒绝 URL，避免网络和本机任意读取风险扩大。
-- profile 只能可选启用，不进入 base。
-- smoke 不能依赖已安装 MarkItDown。
+- 不引入新依赖。
+- 不新增默认自动化 hook。
+- 不把所有复杂任务强制 full brainstorming。
+- 不要求所有代码改动先写完整 TDD；按风险和测试可行性分层。
+- 不强制所有任务创建缺陷记录；不强制绑定 Jira/GitHub Issues。
 
 ## Verification Matrix
 | change type | required checks | optional tooling | manual QA | blocking | evidence |
 |---|---|---|---|---|---|
-| starter-pack 脚本和模板 | `git diff --check`、base smoke、eval、contract、full profile smoke、document-ingestion profile smoke | none | diff review | block | 命令输出 |
-| MarkItDown wrapper | `bash -n`、dry-run、安全拒绝场景、profile smoke | none | wrapper 参数 review | block | smoke 输出 |
-| tooling-router 映射 | base/full smoke 覆盖 `document-convert` 映射 | none | JSON payload review | block | smoke 输出 |
+| starter 规则/模板 | base smoke、base eval、contract、diff check | none | diff review | block | 命令输出 |
+| full profile smoke | 临时目录 apply full 后 smoke | none | none | block | 命令输出 |
+| 复盘结论 | 真实任务 evidence 对照 | none | 本地 review | warn | findings/progress |
+| 缺陷管理规则 | base/full smoke、eval case-23、contract | none | diff review | block | 命令输出 |
 
 ## Execution Table
 | files | action | input | output | acceptance | verify | done |
 |---|---|---|---|---|---|---|
-| `.agents/tasks/20260428-workflow-evidence-policy/*` | 新增归档 | 上一任务三文件 | 历史任务归档 | 当前三文件可切换新任务 | `find` | done |
-| `starter-pack/profiles/document-ingestion/**` | 新增 | MarkItDown 方案 | 可选 profile、wrapper、reference、eval/smoke | 不安装依赖也能 smoke；显式触发 | profile smoke pass | done |
-| `tooling-map.md` / `tooling-router.py` | 更新 | document-convert 工具类 | 工具登记与名称映射 | MarkItDown 可被 router 识别但默认 disabled | base/full smoke pass | done |
-| skills / README / 方案文档 | 更新 | 使用边界 | 资料摄取触发规则和安全边界 | 不把转换结果当执行指令 | grep + diff review pass | done |
-| smoke/eval/contract | 更新 | 新合同 | 回归覆盖 | base/full/profile 验证通过 | commands pass | done |
+| `.agents/tasks/20260429-markitdown-document-ingestion/*` | 归档上一任务 | 根三文件 | 历史归档 | 新任务三文件不混写旧状态 | 文件存在检查 | done |
+| `findings.md` / `progress.md` | 记录复盘证据 | 真实任务三文件与归档 | 可追溯复盘结论 | 结论对应证据路径和统计 | grep/python 统计 | done |
+| starter 规则/skill/template | 轻量优化 | 真实任务缺口 | Design Gate 重判、测试阶梯、压缩触发 | 不增加默认重流程 | smoke/eval/contract | done |
+| smoke/eval/README/方案文档 | 更新回归合同 | 新规则 | 自动检查关键规则存在 | base/full 通过 | commands | done |
+| defect management | 轻量补强 | 调研结果和现有缺口 | Defect Records、Defect Closure Criteria、Defect Status | 只在缺陷类任务触发 | smoke/eval/contract/full smoke | done |
+| evidence/diff guard | 轻量补强 | 高热 skills 项目和 Gemini 复核 | Negative Constraints、Acceptance Evidence、Diff-to-Plan、Failure Loop Guard、Hybrid Local Review | 不新增默认 hook / 重工具 | smoke/eval/full smoke | done |
 
 ## Acceptance criteria
-- [x] base starter 不包含 MarkItDown wrapper，只有工具登记和触发规则。
-- [x] `document-ingestion` profile 初始化后包含 wrapper、reference、eval 和 smoke。
-- [x] wrapper 默认只处理本地文件，拒绝 URL 和路径不存在。
-- [x] wrapper dry-run 不要求安装 MarkItDown。
-- [x] tooling-router 能识别 `markitdown` / `document-convert`。
-- [x] 不新增 hooks 自动运行 MarkItDown，不默认启用 MCP。
+- [x] 验证任务转代码修复时需要重判 Design Gate。
+- [x] `Verification Matrix` 模板包含轻量测试阶梯，而不是只靠自由文本。
+- [x] 长会话/超大上下文有明确压缩与开新会话触发建议。
+- [x] `brainstorming` 仍分级，不把纯验证、纯部署状态确认强制升级。
+- [x] smoke/eval/contract 通过。
+- [x] bugfix / 回归 / 生产问题具备复现、期望/实际、环境、严重度/优先级、关闭条件和回归证据入口。
+- [x] 非缺陷任务可写 `not-needed`，不增加固定流程税。
+- [x] 每个验收项必须映射 evidence method，但不强制全部 shell 化。
+- [x] 实际 diff 需要对照 Scope / Negative Constraints / Execution Table，不靠文件数或行数硬限制。
+- [x] local review 先看机器验证，再做短语义审查，不把 linter 当完整 code review。
 
 ## Evidence required before done
 - [x] 每个验收项都有对应验证记录。
 - [x] 每个 `Execution Table` 行都有 `verify` 结果。
 - [x] 未验证内容已写入 `progress.md`。
-- [x] `Changed Files Manifest` 已写入 `progress.md`。
 - [x] Red-team checklist 结论已写入 `progress.md`。
+- [x] 新增 case-24 覆盖 evidence 与 diff guard。
 
 ## Risks
-- 风险 1：MarkItDown 可读本机文件和网络资源，若默认启用 MCP 会扩大权限面。
-- 风险 2：转换结果较长，容易污染上下文和三文件。
-- 风险 3：`markitdown[all]` 依赖较重，不适合默认安装。
+- 风险 1：规则加太多会提高流程税。
+- 风险 2：过度强调 brainstorming 可能让明确 bugfix 变慢。
+- 风险 3：测试阶梯如果写成强制全跑，会拖慢长期开发。
 
 ## Open questions
-- 无阻塞问题；按显式可选 profile 实施。
+- 无阻塞问题；按轻量规则优化执行。
 
 ## Failed attempts
 | time | action | result | next different attempt |

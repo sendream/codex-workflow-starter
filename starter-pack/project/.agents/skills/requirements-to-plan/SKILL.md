@@ -36,6 +36,7 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 11. Impact Scope
 12. Requirement Contract
 13. Verification Matrix
+14. Defect Closure Criteria（仅 bugfix / 回归 / 生产问题需要）
 
 ## Workflow
 1. 读取 `requirements-index.md`，先确认需求入口和文档优先级。
@@ -51,15 +52,17 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 11. 判断 `Risk Tier`：`low / standard / high / release`，并写明依据。
 12. 判断 `Impact Scope`：`visible / file-linked / cross-package / external-system`，只作为风险辅助维度，不替代 `Risk Tier`。
 13. 创建 `Requirement Contract`：需求来源、目标、非目标、验收标准、变更边界。
-14. 创建 `Verification Matrix`：改动类型、验证命令、人工 QA、工具检查、是否阻断和 evidence；`optional tooling` 优先写工具类，例如 `secret-scan`、`sast`、`semantic-search`、`dependency-scan`、`modernization`、`context-pack`、`document-convert`。
-15. 如果当前 `Risk Tier` 是 `high` 或 `release`，必须读取 `.agents/references/tooling-map.md`，并用 `.agents/scripts/tooling-router.py --mode plan` 预览匹配工具；即使没有可运行工具，也要把 plan 结果或不可用原因写入 `progress.md` 的 `Workflow Trace`。
-16. 如果普通任务也需要工具辅助验证或 review，同样使用 `.agents/scripts/tooling-router.py --mode plan`，不要手工复制工具选择逻辑。
-17. 创建或更新 `task_plan.md`。
-18. 如果已有 `Design Checkpoint`，保留其 `Decision`、`Trade-offs` 和 `User approval`；如果需求变化导致设计取舍变化，先更新该区块。
-19. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Assumptions`、`Constraints`、`Risk Tier`、`Impact Scope`、`Requirement Contract`、`Verification Matrix` 和 `Execution Table`。
-20. `Execution Table` 必须包含 `files | action | input | output | acceptance | verify | done` 字段；这是 Micro-Spec / slice 入口，不另建强制 `/specs` 体系。
-21. 把关键发现和冲突同步写入 `findings.md`。
-22. 把当前阶段状态同步写入 `progress.md`。
+14. 创建 `Negative Constraints`：明确不碰的模块、文件、接口、数据流、配置、部署项或行为，用于后续 Diff-to-Plan 检查。
+15. 创建 `Verification Matrix`：验收项或风险、evidence method、验证命令、人工 QA、工具检查、是否阻断和 evidence；先按项目 `AGENTS.md` 的 Test Strategy Ladder 选择最小必要测试阶梯，再补项目实际命令；`optional tooling` 优先写工具类，例如 `secret-scan`、`sast`、`semantic-search`、`dependency-scan`、`modernization`、`context-pack`、`document-convert`。
+16. 如果当前任务是 bugfix、回归、测试失败、生产问题或用户可复现异常，创建 `Defect Closure Criteria`：缺陷 ID、修复前复现证据、关闭条件、回归检查、owner 和状态；同时把复现、期望/实际、环境、严重度、优先级、根因或未知项写入 `findings.md` 的 `Defect Records`。
+17. 如果当前 `Risk Tier` 是 `high` 或 `release`，必须读取 `.agents/references/tooling-map.md`，并用 `.agents/scripts/tooling-router.py --mode plan` 预览匹配工具；即使没有可运行工具，也要把 plan 结果或不可用原因写入 `progress.md` 的 `Workflow Trace`。
+18. 如果普通任务也需要工具辅助验证或 review，同样使用 `.agents/scripts/tooling-router.py --mode plan`，不要手工复制工具选择逻辑。
+19. 创建或更新 `task_plan.md`。
+20. 如果已有 `Design Checkpoint`，保留其 `Decision`、`Trade-offs` 和 `User approval`；如果需求变化导致设计取舍变化，先更新该区块。
+21. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Negative Constraints`、`Assumptions`、`Constraints`、`Risk Tier`、`Impact Scope`、`Requirement Contract`、`Verification Matrix` 和 `Execution Table`。
+22. `Execution Table` 必须包含 `files | action | input | output | acceptance | verify | evidence | done` 字段；这是 Micro-Spec / slice 入口，不另建强制 `/specs` 体系。
+23. 把关键发现、缺陷事实和冲突同步写入 `findings.md`。
+24. 把当前阶段状态同步写入 `progress.md`。
 
 ## Guardrails
 - 需求没映射清楚前，不直接开始 coding。
@@ -67,7 +70,9 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 - 计划保持最小，但必须覆盖验收和风险。
 - 关键假设如果无法确认，必须显式暴露，不要悄悄吞掉。
 - `Verification Matrix` 不等于全量验证清单；按 `Risk Tier` 选择最小必要验证。
-- 必需验证必须能落到 evidence：命令、exit code、`.agents/runs/<run_id>/...` artifact、截图路径或人工 QA 记录。
+- 测试策略必须匹配改动类型：代码行为变更至少要有 focused test 或可解释的替代验证；跨前后端 / release 级改动必须把自动化验证、浏览器 / API 证据和 waiver 分开记录。
+- 缺陷修复必须能追溯：修复前复现证据、期望/实际、环境、严重度、优先级、关闭条件和修复后回归证据；缺少证据时只能写 waiver，不能写 verified/closed。
+- 必需验证必须能落到 evidence：命令、exit code、`.agents/runs/<run_id>/...` artifact、截图路径、trace/report、接口响应摘要或人工 QA 记录。
 - tooling map 中未安装、未登记或非 `block` 的工具不能被写成硬阻断。
 - `tooling-router.py` 不安装工具；只有 tooling map 中状态和命令已配置的工具才会被执行。
 - `high` / `release` 任务不得省略 `tooling-router` 的 plan 记录；没有工具可运行也是有效结论，但必须可追溯。
