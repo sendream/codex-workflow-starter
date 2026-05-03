@@ -90,7 +90,9 @@ require_file ".agents/evals/case-21-skill-authoring.md"
 require_file ".agents/evals/case-22-path-sensitive-push-gate.md"
 require_file ".agents/evals/case-23-defect-management.md"
 require_file ".agents/evals/case-24-evidence-and-diff-guard.md"
+require_file ".agents/evals/case-25-thin-root-routing.md"
 require_file ".agents/references/tooling-map.md"
+require_file ".agents/references/workflow-details.md"
 require_file ".agents/scripts/planning-hook.py"
 require_file ".agents/scripts/planning-status.sh"
 require_file ".agents/scripts/planning-check-complete.sh"
@@ -101,6 +103,13 @@ require_file ".agents/runs/README.md"
 require_file ".agents/runs/.gitignore"
 require_file ".agents/skills/planning-with-files/SKILL.md"
 require_file ".agents/templates/project-readme.md"
+
+agents_lines=$(wc -l < "$ROOT/AGENTS.md" | tr -d ' ')
+if [[ "$agents_lines" -le 250 ]]; then
+  pass "project AGENTS stays within thin-root line budget: $agents_lines"
+else
+  fail "project AGENTS exceeds thin-root line budget: $agents_lines"
+fi
 
 if command -v python3 >/dev/null 2>&1; then
   if python3 -m json.tool "$ROOT/.codex/hooks.json" >/dev/null; then
@@ -187,36 +196,36 @@ else
 fi
 
 require_contains "AGENTS.md" '本文件是复杂任务定义的唯一权威来源' "project AGENTS remains complex-task authority"
-require_contains "AGENTS.md" '仅步骤数量不是复杂任务判断依据' "project AGENTS avoids step-count-only escalation"
+require_contains "AGENTS.md" '仅步骤多不等于复杂任务' "project AGENTS avoids step-count-only escalation"
 require_contains "AGENTS.md" 'planning-with-files' "project AGENTS routes planning-with-files"
 require_contains "AGENTS.md" 'Design Gate' "project AGENTS defines Design Gate"
 require_contains "AGENTS.md" 'not-needed / light / full' "project AGENTS defines brainstorming tiers"
-require_contains "AGENTS.md" 'visual companion' "project AGENTS keeps visual companion explicit"
+require_contains ".agents/references/workflow-details.md" 'visual companion' "workflow details keeps visual companion explicit"
 require_contains "AGENTS.md" 'local-checklist' "project AGENTS defines local code review tier"
-require_contains "AGENTS.md" 'superpowers-review' "project AGENTS defines Superpowers review tier"
+require_contains "AGENTS.md" 'enhanced-review' "project AGENTS defines enhanced review tier"
 require_contains "AGENTS.md" 'Risk Tier' "project AGENTS defines risk tier routing"
 require_contains "AGENTS.md" 'Impact Scope' "project AGENTS defines impact scope"
 require_contains "AGENTS.md" 'Read-Before-Decide' "project AGENTS exposes read-before-decide"
-require_contains "AGENTS.md" 'Git Push Gate' "project AGENTS defines git push gate"
-require_contains "AGENTS.md" 'Sensitive operation policy' "project AGENTS defines sensitive operation policy"
+require_contains "AGENTS.md" 'Push Gate' "project AGENTS defines git push gate"
+require_contains "AGENTS.md" 'Sensitive Operations' "project AGENTS defines sensitive operation policy"
 require_contains "AGENTS.md" 'tooling-map\.md' "project AGENTS routes external tooling through tooling map"
 require_contains "AGENTS.md" 'tooling-router\.py' "project AGENTS routes tooling through tooling router"
 require_contains "AGENTS.md" 'Verification Matrix' "project AGENTS defines verification matrix"
-require_contains "AGENTS.md" 'Test Strategy Ladder' "project AGENTS defines test strategy ladder"
-require_contains "AGENTS.md" 'Defect Management' "project AGENTS defines defect management"
+require_contains ".agents/references/workflow-details.md" 'Test Strategy Ladder' "workflow details defines test strategy ladder"
+require_contains ".agents/references/workflow-details.md" 'Defect Management' "workflow details defines defect management"
 require_contains "AGENTS.md" 'Negative Constraints' "project AGENTS defines negative constraints"
-require_contains "AGENTS.md" 'Failure Loop Guard' "project AGENTS defines failure loop guard"
-require_contains "AGENTS.md" '每个验收项.*evidence method' "project AGENTS requires acceptance evidence mapping"
+require_contains ".agents/references/workflow-details.md" 'Failure Loop Guard' "workflow details defines failure loop guard"
+require_contains ".agents/references/workflow-details.md" '每个验收项.*evidence method' "workflow details requires acceptance evidence mapping"
 require_contains "AGENTS.md" '重判.*Design Gate' "project AGENTS requires design re-gate on phase change"
 require_contains "AGENTS.md" 'evidence' "project AGENTS requires verification evidence"
 require_contains "AGENTS.md" 'browser-regression\.md' "project AGENTS exposes optional browser regression reference"
-require_contains "AGENTS.md" 'README\.md.*导航入口' "project AGENTS keeps README as onboarding only"
+require_contains ".agents/references/workflow-details.md" 'README' "workflow details keeps README/reference promotion guidance"
 require_contains "AGENTS.md" 'Architecture Impact' "project AGENTS defines conditional architecture impact"
-require_contains "AGENTS.md" 'repo / branch / base' "project AGENTS tracks collaboration metadata when needed"
+require_contains ".agents/skills/ship-check/SKILL.md" 'repo / branch / base' "ship-check tracks collaboration metadata when needed"
 require_contains "AGENTS.md" 'skill-creator' "project AGENTS routes skill authoring through skill-creator"
 require_contains "AGENTS.md" 'validate-local-skills\.py' "project AGENTS requires local skill validation"
 require_contains "AGENTS.md" 'Graphify.*自动 hooks|自动 hooks.*Graphify|自动生成图谱' "Graphify auto hooks remain disabled"
-require_contains "code_review.md" 'not-needed / local-checklist / superpowers-review' "code review guide defines review tiers"
+require_contains "code_review.md" 'not-needed / local-checklist / enhanced-review' "code review guide defines review tiers"
 require_contains "code_review.md" 'tooling-map\.md' "code review guide references tooling map"
 require_contains "code_review.md" 'tooling-router\.py' "code review guide references tooling router"
 require_contains "code_review.md" 'Risk Tier' "code review guide uses risk tier"
@@ -274,7 +283,7 @@ require_contains ".agents/templates/progress.md" 'Diff-to-Plan' "progress templa
 require_contains ".agents/templates/progress.md" 'Failure Loop Guard' "progress template tracks failure loop guard"
 require_contains ".agents/templates/progress.md" 'Next Action' "progress template records next action"
 require_contains ".agents/templates/progress.md" 'Blocked By' "progress template records blockers"
-require_contains ".agents/templates/progress.md" 'local-checklist / superpowers-review' "progress template tracks code review tier"
+require_contains ".agents/templates/progress.md" 'local-checklist / enhanced-review' "progress template tracks code review tier"
 require_contains ".agents/templates/progress.md" 'Red-team Review' "progress template tracks red-team review"
 require_contains ".agents/templates/progress.md" 'Sensitive Operations' "progress template tracks sensitive operations"
 require_contains ".agents/templates/progress.md" 'push_gate' "progress template tracks push gate"
@@ -326,6 +335,7 @@ require_contains ".agents/evals/case-21-skill-authoring.md" 'Skill Authoring' "s
 require_contains ".agents/evals/case-22-path-sensitive-push-gate.md" 'Path Sensitive Push Gate' "path sensitive push gate eval exists"
 require_contains ".agents/evals/case-23-defect-management.md" 'Defect Management' "defect management eval exists"
 require_contains ".agents/evals/case-24-evidence-and-diff-guard.md" 'Evidence And Diff Guard' "evidence and diff guard eval exists"
+require_contains ".agents/evals/case-25-thin-root-routing.md" 'Thin Root Routing' "thin root routing eval exists"
 require_contains ".agents/skills/project-context/SKILL.md" 'workflow-dirty.flag' "project-context exposes workflow dirty flag"
 require_contains ".agents/skills/project-context/SKILL.md" 'tooling-map\.md' "project-context can read tooling map"
 require_contains ".agents/skills/project-context/SKILL.md" 'latest-smoke.log' "project-context exposes latest smoke log when dirty"
@@ -360,6 +370,7 @@ require_not_contains ".agents/references/tooling-map.md" 'none / warn / block' "
 
 require_contains ".codex/hooks.json" 'SessionStart' "hooks include SessionStart"
 require_contains ".codex/hooks.json" 'UserPromptSubmit' "hooks include UserPromptSubmit"
+require_contains ".codex/hooks.json" 'PreToolUse' "hooks include PreToolUse"
 require_contains ".codex/hooks.json" 'PostToolUse' "hooks include PostToolUse"
 require_contains ".codex/hooks.json" '"Bash"' "hooks target Bash"
 require_contains ".codex/hooks.json" 'Stop' "hooks include Stop"
@@ -370,10 +381,28 @@ else
 fi
 require_contains ".codex/hooks.json" 'hook-dispatch\.sh.*session-start' "hooks call dispatcher for session start"
 require_contains ".codex/hooks.json" 'hook-dispatch\.sh.*user-prompt' "hooks call dispatcher for user prompt"
+require_contains ".codex/hooks.json" 'hook-dispatch\.sh.*pre-bash' "hooks call dispatcher for pre-bash"
 require_contains ".codex/hooks.json" 'hook-dispatch\.sh.*post-bash' "hooks call dispatcher for post-bash"
 require_contains ".codex/hooks.json" 'hook-dispatch\.sh.*stop' "hooks call dispatcher for stop"
 require_not_contains ".codex/hooks.json" 'graphify' "hooks do not auto-run Graphify"
-require_not_contains ".codex/hooks.json" 'PreToolUse' "hooks do not add broad pre-tool interception"
+if python3 - <<'PY' "$ROOT/.codex/hooks.json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+entries = data.get("hooks", {}).get("PreToolUse", [])
+assert entries, "missing PreToolUse entries"
+for entry in entries:
+    assert entry.get("matcher") == "Bash", entry
+    for hook in entry.get("hooks", []):
+        command = hook.get("command", "")
+        assert "hook-dispatch.sh" in command and "pre-bash" in command, command
+PY
+then
+  pass "hooks include narrow PreToolUse Bash sensitive guard"
+else
+  fail "hooks include narrow PreToolUse Bash sensitive guard"
+fi
 require_not_contains ".codex/hooks.json" 'markitdown|document-ingestion' "hooks do not auto-run document ingestion"
 require_not_contains ".codex/hooks.json" 'Write\|Edit' "hooks do not target unsupported Write|Edit"
 require_not_contains ".codex/hooks.json" '"command": "sh \.agents/scripts/' "hooks do not use cwd-relative hook paths"
@@ -510,7 +539,7 @@ else
 fi
 
 hook_tmp=$(mktemp -d)
-mkdir -p "$hook_tmp/.agents/scripts"
+mkdir -p "$hook_tmp/.agents/scripts" "$hook_tmp/.agents/state"
 cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$hook_tmp/.agents/scripts/hook-dispatch.sh"
 cp "$ROOT/.agents/scripts/planning-hook.py" "$hook_tmp/.agents/scripts/planning-hook.py"
 cp "$ROOT/.agents/scripts/sensitive-command-guard.py" "$hook_tmp/.agents/scripts/sensitive-command-guard.py"
@@ -521,21 +550,38 @@ cat > "$hook_tmp/task_plan.md" <<'EOF'
 hook dispatcher combined JSON smoke
 EOF
 
-if printf '{"tool_input":{"command":"sudo cat .env && git push --force"}}' | (cd "$hook_tmp" && sh .agents/scripts/hook-dispatch.sh post-bash) >/tmp/hook-dispatch-post-bash.json; then
+touch "$hook_tmp/.agents/state/sensitive-guard-strict.enabled"
+if printf '{"tool_input":{"command":"sudo cat .env && git push --force"}}' | (cd "$hook_tmp" && sh .agents/scripts/hook-dispatch.sh pre-bash) >/tmp/hook-dispatch-pre-bash.json; then
+  if python3 - <<'PY' /tmp/hook-dispatch-pre-bash.json
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["decision"] == "block"
+assert "sensitive-guard" in data["reason"]
+PY
+  then
+    pass "hook dispatcher blocks sensitive Bash before execution in strict mode"
+  else
+    fail "hook dispatcher blocks sensitive Bash before execution in strict mode"
+  fi
+else
+  fail "hook dispatcher blocks sensitive Bash before execution in strict mode"
+fi
+
+rm -f "$hook_tmp/.agents/state/sensitive-guard-strict.enabled"
+if printf '{"tool_input":{"command":"echo ok"}}' | (cd "$hook_tmp" && sh .agents/scripts/hook-dispatch.sh post-bash) >/tmp/hook-dispatch-post-bash.json; then
   if python3 - <<'PY' /tmp/hook-dispatch-post-bash.json
 import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 message = data["systemMessage"]
-assert "sensitive-guard" in message
 assert "Bash 已执行" in message
 PY
   then
-    pass "hook dispatcher combines sensitive and planning JSON"
+    pass "hook dispatcher emits post-bash planning reminder"
   else
-    fail "hook dispatcher combines sensitive and planning JSON"
+    fail "hook dispatcher emits post-bash planning reminder"
   fi
 else
-  fail "hook dispatcher combines sensitive and planning JSON"
+  fail "hook dispatcher emits post-bash planning reminder"
 fi
 
 if sh "$ROOT/.agents/scripts/validate-bootstrap.sh" "$ROOT" >/tmp/bootstrap-validate-warning.out 2>&1; then

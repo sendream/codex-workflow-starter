@@ -46,7 +46,7 @@
 
 | defect_id | status | severity | priority | source / issue | reproduce | expected | actual | environment | root cause | fix strategy | regression evidence | owner / follow-up |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| not-needed / DEF-YYYYMMDD-01 | open / triaged / fixing / fixed / verified / closed | low / medium / high / critical | low / medium / high / urgent | user / test / prod / Issue ID | 待填写 | 待填写 | 待填写 | 待填写 | unknown / 待填写 | 待填写 | pending / command / artifact / manual note | 待填写 |
+| not-needed / DEF-YYYYMMDD-01 | open / triaged / fixing / fixed / verified / no-repro / waived / closed | low / medium / high / critical | low / medium / high / urgent | user / test / prod / Issue ID | 待填写 | 待填写 | 待填写 | 待填写 | unknown / 待填写 | 待填写 | pending / command / artifact / manual note | 待填写 |
 
 > `severity` 表示影响程度，`priority` 表示处理顺序；缺少修复前复现证据、期望/实际、环境或修复后回归证据时，不得标记为 `closed`。
 > 无法稳定复现时，`reproduce` 写 `no-repro`，并在 `regression evidence` 写替代验证和 owner；不得把猜测修复写成 `verified`。

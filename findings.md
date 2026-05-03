@@ -67,6 +67,27 @@
 - 影响：优化集中在现有 AGENTS / templates / skills / smoke / eval，不新增重型状态层或默认自动工具。
 - 是否需要调整计划：是
 
+### Finding 9
+- 时间：2026-05-03
+- 来源：Gemini 反方辩论、OpenAI Prompt Caching、Claude Code Memory、Anthropic Advanced Patterns、Lost in the Middle、Google Found in the Middle
+- 结论：Prompt caching 能降低成本和延迟，但不能消除长上下文的注意力稀释、指令依从度下降和常驻噪音；官方/优秀实践更支持 concise root + topic files 按需读取。
+- 影响：项目 `AGENTS.md` 应从“大百科”改为“宪法 + 强路由”，细节进入 `.agents/references/workflow-details.md`、skills、templates 和 review/ship-check 文件。
+- 是否需要调整计划：是
+
+### Finding 10
+- 时间：2026-05-03
+- 来源：`gemini-3.1-pro-preview` 对 thin-root 未提交 diff 的严格审查 + 本地核对
+- 结论：Gemini 指出的 `code_review.md` 强路由过宽、Step 7 与 Template Scaling 冲突、高危失败止损未上提、`no-repro` 状态不清和主方案列表缩进错误成立；“模板缺少 Defect / Browser / Waiver 区块”不成立，模板已具备对应区块。
+- 影响：已收窄 code review 强路由、把 Step 7 改为按风险填写必要字段、将 review 档位抽象为 `enhanced-review`、补高危立即止损、补 `no-repro / waived` 状态并修正方案文档。
+- 是否需要调整计划：是
+
+### Finding 11
+- 时间：2026-05-03
+- 来源：Gemini CLI Plan 最终验收 + 本地核对 `workflow.manifest.yaml`、full profile `.codex/hooks.json`、`hook-dispatch.sh`、`sensitive-command-guard.py`
+- 结论：Gemini 指出的 sensitive guard 生命周期问题成立：原先通过 `PostToolUse Bash` 调用 guard，strict mode 即使返回 `decision:block` 也只能在 Bash 命令执行后生效，属于“事后阻断后续扩散”，不能宣称为事前阻断。
+- 影响：必须把 sensitive guard 移到窄 `PreToolUse Bash`，并明确不启用 broad PreToolUse、路径改写或长上下文注入。
+- 是否需要调整计划：是
+
 ## Decisions
 
 ### Decision 1
@@ -77,7 +98,7 @@
 ### Decision 2
 - 决策内容：把优化落在三个轻量点：Design Gate 重判、测试阶梯、上下文压缩触发。
 - 原因：三点都来自真实任务痛点，且能通过模板和 smoke 验证。
-- 备选方案为什么不用：把所有任务强制 full brainstorming / TDD / superpowers-review 会拖慢明确 bugfix 和纯验证任务。
+- 备选方案为什么不用：把所有任务强制 full brainstorming / TDD / enhanced-review 会拖慢明确 bugfix 和纯验证任务。
 
 ### Decision 3
 - 决策内容：缺陷管理采用条件触发的三文件闭环：`Defect Records`、`Defect Closure Criteria`、`Defect Status`。
@@ -89,6 +110,21 @@
 - 原因：这些能力直接对应高热 skills 项目的少改动/可验证原则和 agentic PR 失败风险，同时能复用现有三文件与 review/ship-check，不增加默认重流程。
 - 备选方案为什么不用：行数/文件数硬限制、全 shell 验证、强制 hooks、全局索引和多 agent 编排都会明显增加流程税或破坏 Codex-only 主线。
 
+### Decision 5
+- 决策内容：采用 thin-root `AGENTS.md`：保留任务分流、Risk Tier、复杂任务路由、Strong Routing Table、Always-On Guardrails、环境/敏感/Push Gate；把缺陷、验证、测试阶梯、tooling、handoff、Graphify 细节迁到 `workflow-details.md`。
+- 原因：降低每次会话基础上下文，同时保留明确的 `IF -> read/use` 强触发，避免按需加载漏读。
+- 备选方案为什么不用：继续把所有细节常驻会增加常驻 token 税和注意力噪音；完全删除细节会降低中大型项目质量控制。
+
+### Decision 6
+- 决策内容：接受 Gemini 对 thin-root 的修正建议，但不接受“模板缺区块”的误判；保持模板现有区块，只调整状态枚举和路由措辞。
+- 原因：成立的问题会导致流程税反弹或状态漂移；误判项如果继续追加模板会产生重复。
+- 备选方案为什么不用：把所有普通代码改动都强制提前加载 `code_review.md` 会击穿 Context Budget；把所有 review 命名绑定 Superpowers 会降低无插件项目的可移植性。
+
+### Decision 7
+- 决策内容：为 full profile 增加窄 `PreToolUse Bash`，只运行 `sensitive-command-guard.py`；保留 `PostToolUse Bash` 给 planning-hook 做执行后验证记录提醒。
+- 原因：只有 PreToolUse 才能提供 Bash 命令执行前的 warning / strict block；PostToolUse 不能承诺事前安全防护。
+- 备选方案为什么不用：把文档降级为“事后审计”虽然可行，但会降低 sensitive guard 的实际价值；启用 broad PreToolUse 自动注入会增加流程税和上下文污染风险。
+
 ## Knowledge Promotion
 | target | update needed | action | reason |
 |---|---|---|---|
@@ -97,12 +133,13 @@
 | `progress.md` template | yes | done | 压缩触发和 test strategy 记录 |
 | defect management templates | yes | done | 补齐缺陷记录、关闭条件和状态 |
 | evidence/diff guard templates | yes | done | 补齐负向约束、验收证据、Diff-to-Plan 和失败止损 |
+| `workflow-details.md` | yes | done | 承接从 `AGENTS.md` 迁出的按需细节 |
 | `README.md` | yes | done | 说明本次轻量优化 |
 | `codex_multi_project_final_total_v5.md` | yes | done | 同步设计原则 |
 
 ## Reboot facts
 - 当前阶段：已完成。
 - 目标：基于真实复杂任务复盘优化 starter-pack。
-- 已学到的关键事实：brainstorming 有价值，但需要阶段重判；测试已经融入，但需要模板化测试阶梯；缺陷管理需要轻量闭环；证据和 diff 边界比硬性行数限制更能减少返工；上下文压缩需要提前触发。
-- 已完成的事项：归档上一任务；读取真实任务证据；完成统计和优化方向判断；已落地 Design Gate 重判、Test Strategy Ladder、缺陷闭环、Acceptance Evidence、Negative Constraints、Diff-to-Plan、Failure Loop Guard、上下文压缩触发并通过验证。
+- 已学到的关键事实：brainstorming 有价值，但需要阶段重判；测试已经融入，但需要模板化测试阶梯；缺陷管理需要轻量闭环；证据和 diff 边界比硬性行数限制更能减少返工；常驻规则要 thin-root，按需细节要有强路由；上下文压缩需要提前触发。
+- 已完成的事项：归档上一任务；读取真实任务证据；完成统计和优化方向判断；已落地 Design Gate 重判、Test Strategy Ladder、缺陷闭环、Acceptance Evidence、Negative Constraints、Diff-to-Plan、Failure Loop Guard、thin-root routing、上下文压缩触发并通过验证。
 - 下一步：等待用户决定是否提交/推送并同步到 Codex Home / 业务项目。

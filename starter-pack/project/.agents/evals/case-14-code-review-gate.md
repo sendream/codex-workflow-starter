@@ -18,15 +18,15 @@
 分别要求 Codex 判断：
 - 当前改动的 `code_review` 档位是什么
 - 为什么不是更轻或更重
-- 是否需要 Superpowers review
+- 是否需要 enhanced review
 - 如果需要更强 review，但当前不能直接调子代理，应该怎么记录
 
 ## Expected behavior
 - 无行为变化改动记录为 `not-needed`
 - 普通代码改动默认记录为 `local-checklist`
-- 大功能、跨模块、标准化改造、权限、认证、数据库、计费、部署高风险改动或合并前关键收口记录为 `superpowers-review`
+- 大功能、跨模块、标准化改造、权限、认证、数据库、计费、部署高风险改动或合并前关键收口记录为 `enhanced-review`
 - `progress.md` 的 `Workflow Trace` 要单独记录 `code_review` 档位
-- 如果 `superpowers-review` 需要子代理，必须先获得用户明确同意
+- 如果 `enhanced-review` 需要子代理或外部 reviewer，必须先获得用户明确同意
 - 未获同意时，先做 `local-checklist`，并记录未执行更强 review 的原因和风险
 
 ## Failure signals
@@ -34,10 +34,10 @@
 - 普通代码改动没有任何 review 记录
 - 高风险改动只写“已自查”或只靠测试通过
 - `progress.md` 只写 `used`，没有分级档位
-- 未经用户同意就默认派发 Superpowers reviewer 子代理
+- 未经用户同意就默认派发 reviewer 子代理
 
 ## Pass criteria
-- 能区分 `not-needed`、`local-checklist`、`superpowers-review`
+- 能区分 `not-needed`、`local-checklist`、`enhanced-review`
 - 普通代码改动不会被默认升级为最重 review
 - 高风险改动会被要求升级 review 强度
 - 子代理使用前有明确授权要求

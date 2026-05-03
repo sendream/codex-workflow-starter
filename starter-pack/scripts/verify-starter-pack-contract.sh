@@ -72,6 +72,31 @@ else
   fail "render-hooks outputs valid JSON"
 fi
 
+if python3 - <<'PY'
+import json
+
+with open("/tmp/render-hooks-full.json", encoding="utf-8") as fh:
+    data = json.load(fh)
+
+pre = data["hooks"].get("PreToolUse", [])
+assert pre, "missing PreToolUse"
+for entry in pre:
+    assert entry.get("matcher") == "Bash", entry
+    for hook in entry.get("hooks", []):
+        command = hook.get("command", "")
+        assert "hook-dispatch.sh" in command and "pre-bash" in command, command
+
+post = data["hooks"].get("PostToolUse", [])
+assert post, "missing PostToolUse"
+for entry in post:
+    assert entry.get("matcher") == "Bash", entry
+PY
+then
+  pass "render-hooks uses narrow PreToolUse Bash for sensitive guard"
+else
+  fail "render-hooks uses narrow PreToolUse Bash for sensitive guard"
+fi
+
 cat >/tmp/existing-hooks.json <<'JSON'
 {
   "hooks": {
@@ -116,6 +141,10 @@ with open("/tmp/merged-hooks.json", encoding="utf-8") as fh:
     data = json.load(fh)
 
 commands = []
+pre_entries = data["hooks"].get("PreToolUse", [])
+assert pre_entries, "missing PreToolUse"
+for entry in pre_entries:
+    assert entry.get("matcher") == "Bash", entry
 for entries in data["hooks"].values():
     for entry in entries:
         for hook in entry.get("hooks", []):
@@ -123,6 +152,7 @@ for entries in data["hooks"].values():
 
 assert "echo keep-me" in commands
 assert any("session-start" in command for command in commands)
+assert any("pre-bash" in command for command in commands)
 assert not any("post-write" in command for command in commands)
 PY
 then

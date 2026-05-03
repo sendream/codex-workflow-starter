@@ -30,6 +30,12 @@
             "event": "user-prompt"
           }
         ],
+        "PreToolUse": [
+          {
+            "matcher": "Bash",
+            "event": "pre-bash"
+          }
+        ],
         "PostToolUse": [
           {
             "matcher": "Bash",

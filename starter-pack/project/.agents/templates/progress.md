@@ -43,7 +43,7 @@
 | defect_management | not-needed / drafted / triaged / verified / waived | 待填写 |
 | Graphify | disabled / missing / fresh / stale / refreshed | 待填写 |
 | ship-check | not-needed / used | 待填写 |
-| code_review | not-needed / local-checklist / superpowers-review | 待填写 |
+| code_review | not-needed / local-checklist / enhanced-review | 待填写 |
 | red_team | not-needed / light / full | 待填写 |
 | sensitive_guard | not-needed / warning / strict-block / reviewed | 待填写 |
 | push_gate | not-needed / done / blocked | 待填写 |
@@ -137,7 +137,7 @@
 
 | defect_id | current status | closure evidence | allowed to ship | owner / follow-up |
 |---|---|---|---|---|
-| not-needed / DEF-YYYYMMDD-01 | open / triaged / fixing / fixed / verified / closed / waived | command / artifact / manual note / pending | yes / no / conditional | 待填写 |
+| not-needed / DEF-YYYYMMDD-01 | open / triaged / fixing / fixed / verified / no-repro / waived / closed | command / artifact / manual note / pending | yes / no / conditional | 待填写 |
 
 ## Failure Loop Guard
 > 同一错误连续失败 3 次必须停止盲目重试；第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。

@@ -38,7 +38,7 @@
 
 ### 1. 唯一真相来源不清
 修正：
-- **复杂任务定义只允许写在项目根 `AGENTS.md`**
+- **复杂任务定义和强路由只允许写在项目根 `AGENTS.md`**
 - 其他 skill、模板、参考文件只能引用，不能重新定义
 
 ### 2. `requirements-index.md` / `feature-index.md` 易过期
@@ -120,7 +120,8 @@
 修正：
 - 新增 sensitive guard
 - 默认 warning-first
-- 只有 strict flag 或环境变量启用时才 block
+- full profile 只挂窄 `PreToolUse Bash`，只检查 Bash 命令文本，不做路径改写或长上下文注入
+- 只有 strict flag 或环境变量启用时才事前 block
 - 该 guard 不替代测试、tooling-router、ship-check 或 code review
 
 ### 14. 影响面判断只靠 Risk Tier
@@ -370,8 +371,7 @@ project-x/
 - 已明确知道改哪里、怎么验证的小补丁
 
 ### 复杂任务
-满足任意一项，就按复杂任务处理：
-- 需要 3 步及以上才能完成
+满足任意一项，就按复杂任务处理；仅步骤数量不是复杂任务判断依据：
 - 涉及多个模块、多个目录或跨层改动
 - 当前影响范围不清，需要先分析再动手
 - 需要先读需求文档、功能清单、架构资料或历史决策
@@ -383,7 +383,7 @@ project-x/
 ### Complex-task path
 复杂任务必须按以下顺序执行：
 1. 先走 `project-context`
-2. 判断 Superpowers `brainstorming` Design Gate 档位
+2. 判断 Design Gate 档位；Superpowers 可用时优先用 `brainstorming` skill 辅助
 3. 判断并记录 `Risk Tier`
    - 同时记录 `Impact Scope`
 4. 如涉及需求或功能清单，显式走 `requirements-to-plan`
@@ -392,7 +392,7 @@ project-x/
    - `task_plan.md`
    - `findings.md`
    - `progress.md`
-7. 开始执行前填好 `Requirement Contract`、`Negative Constraints`、`Verification Matrix` 和带输入 / 输出 / 验收 / 验证 / 证据的 `Execution Table`
+7. 开始执行前按 `Risk Tier` 和模板伸缩规则填写必要的 `Requirement Contract`、`Negative Constraints`、`Verification Matrix`、`Execution Table` 等字段
 8. 如果任务从纯验证、部署确认或问题定位演变成修改代码、改变产品行为、改变数据流、生产修复或跨模块改动，写代码前重判 `brainstorming` Design Gate、`Risk Tier`、`Architecture Impact` 和 `Verification Matrix`
 9. 写代码或扩大范围前执行 Read-Before-Decide
 10. 如需要外部工具，读取 `.agents/references/tooling-map.md`，只按当前风险选择必要工具
@@ -492,11 +492,11 @@ project-x/
 - 复杂任务按 `Verification Matrix` 验证。
 - `Verification Matrix` 先按 Test Strategy Ladder 选择最小充分验证层级，再落到具体命令、浏览器 / API / 数据证据和 waiver。
 - bugfix、回归、测试失败、生产问题或用户可复现异常才启用轻量缺陷闭环：`findings.md` 记录 `Defect Records`，`task_plan.md` 记录 `Defect Closure Criteria`，`progress.md` 记录 `Defect Status`；非缺陷任务写 `not-needed`。缺陷关闭必须有修复前复现证据和修复后回归证据，无法复现时只能写 no-repro waiver。
-- 同一错误连续失败 3 次必须停止盲目重试；第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。
+- 同一错误连续失败 3 次必须停止盲目重试；第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。涉及生产、数据库、权限、认证、部署或可能扩大损害的操作时，不等到第 3 次，先停下说明风险、当前证据和回退点。
 - `local-checklist` 是混合审查：先确认机器验证，再做短语义审查；不能用 linter 替代需求、架构、数据和权限审查。
 - 如需外部工具，按 `.agents/references/tooling-map.md` 的状态和阻断策略执行。
 - `high` / `release` 任务通过 `Changed Files Manifest` 记录本任务改动、既有脏文件、生成物、部署包；多人协作场景补 `repo / branch / base` 和 `collaboration notes`。
-- Red-team checklist 是 `Code Review Gate` 的子清单；普通任务 push 前轻量检查，`high` / `release` 完整记录。
+- Red-team checklist 是 `Code Review Gate` 的子清单；普通任务 push 前轻量检查，`standard` 记录轻量结论，`high` / `release` 完整记录。
 - Codex 被要求 push 前必须检查验证结果、敏感操作、脏文件、生成物和未验证风险。
 - 长会话接近上下文上限、三文件明显膨胀或 remote compact 失败时，优先归档当前三文件并开启新会话；不要把旧长上下文当作唯一事实源。
 
@@ -505,7 +505,7 @@ project-x/
 - Windows 程序参数才使用 Windows 路径。
 - 必须转换时显式使用 `wslpath`。
 - 不使用 PreToolUse 自动路径改写。
-- sensitive guard 默认 warning；strict flag 或环境变量启用时才 block。
+- sensitive guard 只挂窄 `PreToolUse Bash`，默认 warning；strict flag 或环境变量启用时才事前 block。
 
 ## Graphify governance
 - Graphify 只在试点项目按需启用，不全局默认开启。
@@ -1172,7 +1172,7 @@ Graphify 只在满足以下条件的项目试点：
 切换到新项目时：
 1. 不带旧项目的 `task_plan / findings / progress`
 2. 重新读取新项目的：
-   - `AGENTS.md`
+   - `AGENTS.md` 使用 thin-root：只保留任务分流、Risk Tier、强路由、否决规则和 Push Gate；细节迁到 `.agents/references/workflow-details.md`、skills、templates、`code_review.md` 和 `ship-check`。
    - `.agents/references/`
    - repo-local skills
 3. 只保留全局通用习惯和 superpowers

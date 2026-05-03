@@ -37,7 +37,7 @@ emit_hook_json() {
   guard_json=""
   planning_json=""
 
-  if [ "$EVENT" = "post-bash" ] && command -v python3 >/dev/null 2>&1 && [ -f "$SENSITIVE_GUARD" ]; then
+  if [ "$EVENT" = "pre-bash" ] && command -v python3 >/dev/null 2>&1 && [ -f "$SENSITIVE_GUARD" ]; then
     guard_json=$(python3 "$SENSITIVE_GUARD" "$ROOT" < "$PAYLOAD_FILE" 2>/dev/null || true)
   fi
 
@@ -90,7 +90,7 @@ PY
 }
 
 case "$EVENT" in
-  session-start|user-prompt|post-bash)
+  session-start|user-prompt|pre-bash|post-bash)
     emit_hook_json
     exit 0
     ;;

@@ -18,6 +18,10 @@
 - [x] 用 smoke/eval/contract/full profile 验证缺陷管理规则可回归。
 - [x] 结合本周高热 AI 工程项目和 Gemini 复核，二次确认高收益优化项。
 - [x] 落地 Negative Constraints、Acceptance Evidence、Diff-to-Plan、Failure Loop Guard 和 Hybrid Local Review。
+- [x] 基于 Gemini 反方辩论和外部证据，完成项目 `AGENTS.md` thin-root 常驻上下文瘦身。
+- [x] 新增 `.agents/references/workflow-details.md` 承接按需细节，并用 smoke/eval 固化不降级。
+- [x] 让 Gemini 对 thin-root 变动做严格挑刺，并修复认可的流程税反弹、状态漂移和验证缺口。
+- [x] 根据 Gemini 最终验收修复 sensitive guard 的 `PostToolUse` 伪阻断问题，改为窄 `PreToolUse Bash` 事前检查。
 
 ## Traceability
 - Task ID：task_20260502_real_task_workflow_retrospective
@@ -55,6 +59,7 @@
 ## Scope
 本次会改：
 - `starter-pack/project/AGENTS.md`
+- `starter-pack/project/.agents/references/workflow-details.md`
 - `starter-pack/project/.agents/skills/requirements-to-plan/SKILL.md`
 - `starter-pack/project/.agents/skills/planning-with-files/SKILL.md`
 - `starter-pack/project/.agents/skills/ship-check/SKILL.md`
@@ -63,11 +68,18 @@
 - `starter-pack/project/code_review.md`
 - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
 - `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
+- `starter-pack/profiles/full/project/.agents/scripts/hook-dispatch.sh`
+- `starter-pack/profiles/full/project/.codex/hooks.json`
+- `starter-pack/scripts/merge-hooks.py`
+- `starter-pack/scripts/verify-starter-pack-contract.sh`
+- `starter-pack/workflow.manifest.yaml`
+- `starter-pack/profiles/full/README.md`
 - `starter-pack/project/.agents/scripts/run-workflow-evals.sh`
 - `starter-pack/project/.agents/evals/case-13-brainstorming-design-gate.md`
 - `starter-pack/project/.agents/evals/case-15-risk-tier-and-verification-matrix.md`
 - `starter-pack/project/.agents/evals/case-23-defect-management.md`
 - `starter-pack/project/.agents/evals/case-24-evidence-and-diff-guard.md`
+- `starter-pack/project/.agents/evals/case-25-thin-root-routing.md`
 - `starter-pack/README.md`
 - `codex_multi_project_final_total_v5.md`
 - 根三文件
@@ -76,7 +88,7 @@
 - 不改 Codex Home。
 - 不改 `kxslyy`、`kxdjd`、`kxslpt` 业务项目。
 - 不新增默认 hooks、CI 依赖或工具安装。
-- 不把 `superpowers-review` 变成默认强制项。
+- 不把 `enhanced-review` 变成默认强制项。
 
 ## Minimal file set
 - 真实项目证据：两个项目的 `task_plan.md`、`findings.md`、`progress.md` 和 `.agents/tasks/**/progress.md` / `task_plan.md`
@@ -127,6 +139,9 @@
 | smoke/eval/README/方案文档 | 更新回归合同 | 新规则 | 自动检查关键规则存在 | base/full 通过 | commands | done |
 | defect management | 轻量补强 | 调研结果和现有缺口 | Defect Records、Defect Closure Criteria、Defect Status | 只在缺陷类任务触发 | smoke/eval/contract/full smoke | done |
 | evidence/diff guard | 轻量补强 | 高热 skills 项目和 Gemini 复核 | Negative Constraints、Acceptance Evidence、Diff-to-Plan、Failure Loop Guard、Hybrid Local Review | 不新增默认 hook / 重工具 | smoke/eval/full smoke | done |
+| thin-root routing | 常驻上下文瘦身 | Gemini 反方辩论 + OpenAI/Claude/long-context 证据 | `AGENTS.md` 降到 108 行，细节迁入 `workflow-details.md` | 保留强路由和否决规则 | smoke/eval/full smoke | done |
+| gemini strict review | 挑刺后修复 | `gemini-3.1-pro-preview` 评审 | 收窄 code review 强路由、Step 7 服从模板伸缩、补高危止损、补 no-repro/waived 状态、修复方案文档列表缩进 | 不恢复大百科式 AGENTS | smoke/eval/contract/full smoke | done |
+| sensitive guard lifecycle | 必修修复 | Gemini 最终验收 Critical | 增加窄 `PreToolUse Bash` 运行 sensitive guard；`PostToolUse Bash` 只保留执行后记录提醒；文档和 smoke 同步 | 不启用 broad PreToolUse，不做路径改写或长上下文注入 | smoke/eval/contract/full smoke + Gemini 定向复审 | done |
 
 ## Acceptance criteria
 - [x] 验证任务转代码修复时需要重判 Design Gate。
@@ -139,6 +154,9 @@
 - [x] 每个验收项必须映射 evidence method，但不强制全部 shell 化。
 - [x] 实际 diff 需要对照 Scope / Negative Constraints / Execution Table，不靠文件数或行数硬限制。
 - [x] local review 先看机器验证，再做短语义审查，不把 linter 当完整 code review。
+- [x] `AGENTS.md` 行数不超过 250 行，且复杂能力仍能通过按需路由找到。
+- [x] thin-root 修复后没有重新引入小任务默认加载 code review 细则或强填表税。
+- [x] sensitive guard 的 strict block 运行在 Bash 命令执行前，不再依赖 `PostToolUse` 事后伪阻断。
 
 ## Evidence required before done
 - [x] 每个验收项都有对应验证记录。
@@ -146,6 +164,7 @@
 - [x] 未验证内容已写入 `progress.md`。
 - [x] Red-team checklist 结论已写入 `progress.md`。
 - [x] 新增 case-24 覆盖 evidence 与 diff guard。
+- [x] 新增 case-25 覆盖 thin-root routing。
 
 ## Risks
 - 风险 1：规则加太多会提高流程税。

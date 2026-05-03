@@ -5,22 +5,22 @@
 - `code_review` 只回答：代码质量、变更风险和可维护性是否达标。
 
 ## Review tiers
-- `not-needed / local-checklist / superpowers-review`
+- `not-needed / local-checklist / enhanced-review`
 - `not-needed`：纯文档、纯注释、纯格式化、纯文案或其他无行为变化改动。
 - `local-checklist`：默认档位。普通 bugfix、小功能、低风险重构、影响范围清晰的代码改动，直接按本文件清单检查。
-- `superpowers-review`：大功能、跨模块、标准化改造、权限 / 认证 / 数据库 / 计费 / 部署高风险改动、合并前关键收口，或用户明确要求更强 review。
+- `enhanced-review`：大功能、跨模块、标准化改造、权限 / 认证 / 数据库 / 计费 / 部署高风险改动、合并前关键收口，或用户明确要求更强 review；Superpowers 可用时可用 `requesting-code-review` / reviewer 子代理实现。
 
 ## Risk Tier
 开始 review 前先确认 `task_plan.md` 的 `Risk Tier`：
 - `low`：通常 `not-needed` 或最小 local checklist。
 - `standard`：默认 `local-checklist`。
-- `high`：至少 `local-checklist`，并检查是否需要工具辅助 review 或升级 `superpowers-review`。
+- `high`：至少 `local-checklist`，并检查是否需要工具辅助 review 或升级 `enhanced-review`。
 - `release`：必须结合 `ship-check`、发布前置项、回退点和未验证风险收口。
 
 ## Escalation rule
 - 只要有代码行为变化，默认至少走 `local-checklist`，不能直接记为 `not-needed`。
-- 需要调用 Superpowers `requesting-code-review` / reviewer 子代理时，必须先得到用户明确同意。
-- 如果当前会话没有子代理权限、用户未授权或运行时不支持，就先完成 `local-checklist`，并明确记录没有执行 `superpowers-review` 的原因和风险。
+- 需要调用 Superpowers `requesting-code-review`、reviewer 子代理或其他外部 reviewer 时，必须先得到用户明确同意。
+- 如果当前会话没有子代理权限、用户未授权或运行时不支持，就先完成 `local-checklist`，并明确记录没有执行 `enhanced-review` 的原因和风险。
 - 如果当前 `Risk Tier` 是 `high` 或 `release`，先查看 `.agents/references/tooling-map.md` 是否有相关 `warn` 或 `block` 工具；只运行与本次改动匹配的工具，不默认跑全量工具。
 - 工具选择必须优先使用 `.agents/scripts/tooling-router.py --mode plan`；需要执行时使用 `.agents/scripts/tooling-router.py --mode run`，不要在 review 中手工复制一套工具路由逻辑。
 - `release` review 必须查看 `progress.md` 的 `Changed Files Manifest`、`Verification Waivers` 和 `Browser / UI Evidence`；缺失时作为交付风险提出。
@@ -128,6 +128,6 @@ Red-team 是本文件的高风险子清单，不是独立 gate。
 如果工具未登记、未安装或阻断策略不是 `block`，不得把未运行工具写成交付阻断；只能记录为建议或风险。
 
 ## Recording requirement
-- 在 `progress.md` 的 `Workflow Trace` 里记录 `code_review` 实际档位：`not-needed / local-checklist / superpowers-review`。
+- 在 `progress.md` 的 `Workflow Trace` 里记录 `code_review` 实际档位：`not-needed / local-checklist / enhanced-review`。
 - 如果选择 `not-needed`，写明“为什么是无行为变化”。
-- 如果选择 `superpowers-review` 但没有真正执行，写明阻塞原因，例如“未获用户明确同意”或“当前运行时不支持子代理”。
+- 如果选择 `enhanced-review` 但没有真正执行，写明阻塞原因，例如“未获用户明确同意”或“当前运行时不支持子代理”。

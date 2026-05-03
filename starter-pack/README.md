@@ -3,7 +3,7 @@
 这是一套面向多项目的 Codex 工作流骨架。
 
 目标只有三个：
-- 把复杂任务定义收敛到项目根 `AGENTS.md`
+- 把复杂任务定义和强路由收敛到项目根 `AGENTS.md`
 - 把项目长期知识收敛到 `.agents/references/`
 - 把复杂任务状态收敛到三文件和显式触发的 repo-local skills
 
@@ -23,6 +23,12 @@ starter-pack/
 │  ├─ .graphifyignore
 │  └─ .agents/
 │     ├─ references/
+│     │  ├─ workflow-details.md
+│     │  ├─ project-conventions.md
+│     │  ├─ architecture-notes.md
+│     │  ├─ common-pitfalls.md
+│     │  ├─ requirements-index.md
+│     │  ├─ feature-index.md
 │     │  └─ tooling-map.md
 │     ├─ skills/
 │     ├─ templates/
@@ -64,6 +70,8 @@ starter-pack/
 
 ## 开发过程减重原则
 
+- 项目 `AGENTS.md` 采用 thin-root：只保留任务分流、Risk Tier、强路由、否决规则和 Push Gate；细节迁到 `.agents/references/workflow-details.md`、skills、templates、`code_review.md` 和 `ship-check`。
+- 目标是降低每次会话的常驻上下文，不牺牲复杂任务能力；触发条件满足时必须按 `AGENTS.md` 的 Strong Routing Table 读取对应文件。
 - 小任务走 fast path：最小合理改动、最小必要验证、简洁汇报。
 - 复杂任务才走三文件：跨模块、需求不清、风险较高、需要 handoff 或需要交付核对时才升级。
 - 仅步骤数量不是复杂任务判断依据；步骤较多但影响清晰、风险低、无需 handoff 时，仍优先 fast path。
@@ -73,7 +81,7 @@ starter-pack/
 - browser regression 只在显式 profile 中提供，不进入默认 base/full。
 - `Impact Scope` 只辅助 `Risk Tier` 判断，不新增第二套风险分级。
 - Red-team checklist 只作为 `Code Review Gate` 的子清单，不把所有任务升级成重审查。
-- sensitive guard 默认只提醒；strict flag 或环境变量启用后才阻断。
+- sensitive guard 只挂窄 `PreToolUse Bash`：默认提醒，strict flag 或环境变量启用后才事前阻断。
 - 三文件支持 compact / normal / full 伸缩：复杂任务保留同一心智模型，但 low / standard 只填必要字段。
 - 不用文件数或行数硬限制控制 AI；用 `Negative Constraints`、Diff-to-Plan 和证据闭环防止越界改动。
 
@@ -90,12 +98,12 @@ visual companion 只在 UI 视觉问题确实需要展示时显式询问，不�
 
 ## Code Review Gate
 
-starter pack 的 code review 也是分级 gate，不是每次代码改动都默认使用 Superpowers reviewer：
+starter pack 的 code review 也是分级 gate，不是每次代码改动都默认使用外部 reviewer：
 - `not-needed`：纯文档、纯注释、纯格式化、纯文案或其他无行为变化改动。
 - `local-checklist`：默认档位。普通 bugfix、小功能、低风险重构、影响范围清晰的代码改动，使用项目根 `code_review.md` 收口。
-- `superpowers-review`：大功能、跨模块、标准化改造、权限 / 认证 / 数据库 / 计费 / 部署高风险改动、合并前关键收口，或用户明确要求更强 review。
+- `enhanced-review`：大功能、跨模块、标准化改造、权限 / 认证 / 数据库 / 计费 / 部署高风险改动、合并前关键收口，或用户明确要求更强 review；Superpowers 可用时可用 `requesting-code-review` / reviewer 子代理实现。
 
-如果 `superpowers-review` 需要子代理，必须先得到用户明确同意；未获同意时，先做 `local-checklist`，并在 `progress.md` 记录原因和风险。
+如果 `enhanced-review` 需要子代理或外部 reviewer，必须先得到用户明确同意；未获同意时，先做 `local-checklist`，并在 `progress.md` 记录原因和风险。
 
 `local-checklist` 采用混合审查：先确认 focused test、lint、typecheck、build、API smoke、browser check 或 tooling-router 证据，再做短语义审查，重点看需求偏离、架构边界、数据一致性和不必要抽象。
 
@@ -162,7 +170,7 @@ router 只运行已登记、已配置、状态为 `available` / `required` 且�
 
 `tooling-router.py --mode run` 默认把运行摘要和 stdout/stderr 写到 `.agents/runs/<run_id>/`。该目录默认 gitignore，`progress.md` 只记录关键 artifact 路径和结论，不粘贴长日志。
 
-敏感命令提醒不放入 tooling map。`.agents/scripts/sensitive-command-guard.py` 只检查 `.env`、`.ssh`、私钥、sudo、数据库、部署、删除、force push 等命令风险；它不替代测试、安全扫描、ship-check 或 code review。
+敏感命令提醒不放入 tooling map。`.agents/scripts/sensitive-command-guard.py` 只检查 Bash 命令里的 `.env`、`.ssh`、私钥、sudo、数据库、部署、删除、force push 等风险；full profile 将它挂在窄 `PreToolUse Bash` 上做执行前提醒 / strict 阻断。它不替代测试、安全扫描、ship-check 或 code review。
 
 ## Path / Sensitive / Push Gate
 
@@ -244,8 +252,8 @@ full profile 会启用较重的 planning automation，适合长期开发：
 - `SessionStart` / `UserPromptSubmit` 注入 active plan 摘要
 - repo-local hook 命令从 git root 解析，避免从子目录启动 Codex 时失效
 - `UserPromptSubmit` 摘要提醒同步 `progress.md` / `task_plan.md`
+- 窄 `PreToolUse Bash` 通过 sensitive guard 做 Bash 命令事前提醒；默认 warning，只有 `.agents/state/sensitive-guard-strict.enabled` 或 `CODEX_SENSITIVE_GUARD_STRICT=1` 启用时才 block
 - `PostToolUse Bash` 提醒记录验证命令、结果和结论
-- `PostToolUse Bash` 通过 sensitive guard 做敏感命令提醒；默认 warning，只有 `.agents/state/sensitive-guard-strict.enabled` 或 `CODEX_SENSITIVE_GUARD_STRICT=1` 启用时才 block
 - `Stop` 检查 planning 完成度，并保留 workflow smoke / Graphify stale 自动化；默认只 warning，不阻断，只有 `.agents/state/planning-strict-stop.enabled` 或 `CODEX_PLANNING_STRICT_STOP=1` 启用后才 block
 - `Stop` 会在 `findings.md` 明显膨胀时提示摘要归档；不直接清空审计链
 - 受限 session-catchup 默认关闭，只能通过 `.agents/state/planning-session-catchup.enabled` 或 `CODEX_PLANNING_CATCHUP=1` 显式启用
@@ -275,7 +283,7 @@ full profile 会启用较重的 planning automation，适合长期开发：
   --hook-root-strategy workspace-absolute
 ```
 
-hook manifest 只覆盖 full profile 的 `SessionStart` / `UserPromptSubmit` / `PostToolUse Bash` / `Stop` 四类可靠入口。`merge-hooks.py` 会移除 starter pack 自己管理的旧 dispatcher hooks，保留未知 hooks，并对 `Write|Edit` 这类当前不可靠 matcher 给 warning。
+hook manifest 只覆盖 full profile 的 `SessionStart` / `UserPromptSubmit` / 窄 `PreToolUse Bash` / `PostToolUse Bash` / `Stop` 五类入口。窄 `PreToolUse Bash` 只运行 sensitive guard，不做路径改写、长上下文注入或业务工具执行。`merge-hooks.py` 会移除 starter pack 自己管理的旧 dispatcher hooks，保留未知 hooks，并对 `Write|Edit` 这类当前不可靠 matcher 给 warning。
 
 如果需要 WSL 控制 Windows 宿主机 Chrome 做页面回归，启用可选 browser regression profile：
 
@@ -429,7 +437,7 @@ starter pack 已提供 `.agents/skills/planning-with-files/SKILL.md`。该 skill
 - 完成复杂任务后，把三文件归档到 `.agents/tasks/YYYYMMDD-short-slug/`
 
 暂不吸收的上游能力：
-- 不启用 broad `PreToolUse` 自动注入，避免把 `task_plan.md` 中的历史或外部内容反复放大
+- 不启用 broad `PreToolUse` 自动注入，避免把 `task_plan.md` 中的历史或外部内容反复放大；full profile 只允许窄 `PreToolUse Bash` 做 sensitive guard 事前检查
 - 不默认读取 `~/.codex/sessions`；session-catchup 只在 full profile 中显式启用
 - 不复制上游 Claude/Cursor/Gemini 等多 IDE 适配层，本 starter 只维护 Codex 多项目场景
 

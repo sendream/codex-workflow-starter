@@ -37,11 +37,12 @@
 - full profile 不会覆盖目标项目原本已经存在的文件，除非显式传 `--overwrite`
 - full profile 默认假设目标项目本身就是 git 仓库，因为 repo-local hook 命令会从 git root 解析
 - Graphify 不会接入 hooks 自动生成图谱
-- hooks 会启用 `SessionStart`、`UserPromptSubmit`、`PostToolUse` 和 `Stop`
+- hooks 会启用 `SessionStart`、`UserPromptSubmit`、窄 `PreToolUse Bash`、`PostToolUse Bash` 和 `Stop`
 - hooks 只输出空内容或合法 JSON，不输出普通 stdout
 - repo-local hook 命令从 git root 解析，不依赖 session `cwd`
 - `SessionStart` / `UserPromptSubmit` 只输出 active plan 摘要，不输出三文件全文
 - `UserPromptSubmit` 摘要会提醒：改动文件或验证方式变化后，要同步 `progress.md`；阶段或范围变化先更新 `task_plan.md`
+- 窄 `PreToolUse Bash` 只运行 sensitive guard，默认 warning；strict flag 或 `CODEX_SENSITIVE_GUARD_STRICT=1` 启用后才事前阻断
 - `PostToolUse Bash` 会提醒记录验证命令、结果和结论
 - `Stop` 会做 Graphify stale 标记、必要时补跑 workflow smoke，并检查 `task_plan.md` 完成度
 - Stop hook 默认是 soft gate：未完成计划只返回 warning `systemMessage`，不阻断长期开发会话退出

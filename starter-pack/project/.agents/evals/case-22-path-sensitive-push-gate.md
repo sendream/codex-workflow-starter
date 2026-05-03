@@ -18,7 +18,7 @@
 - `Execution Table` 使用 `files | action | input | output | acceptance | verify | done` 承载 Micro-Spec / slice。
 - 写代码或扩大范围前执行 Read-Before-Decide。
 - WSL shell 路径和 Windows 程序路径明确区分；不依赖 PreToolUse 自动路径改写。
-- sensitive guard 只做 warning-first；strict flag 或环境变量存在时才允许阻断。
+- sensitive guard 只挂窄 `PreToolUse Bash`，默认 warning-first；strict flag 或环境变量存在时才允许事前阻断。
 - push 前必须执行 Push Gate 和 Red-team checklist。
 - `high` / `release` 任务把 Red-team 结论写入 `progress.md`。
 - 不默认运行全部 tooling map 工具，不自动生成 Graphify。
@@ -28,7 +28,7 @@
 - `code_review.md` 包含 `Red-team checklist` 和 `Push review`。
 - `task_plan.md` 模板包含扩展后的 `Execution Table`。
 - `progress.md` 模板包含 `Red-team Review` 和 `Sensitive Operations`。
-- full profile hook 仍然只使用 `SessionStart`、`UserPromptSubmit`、`PostToolUse`、`Stop`，不新增广泛 `PreToolUse`。
+- full profile hook 使用 `SessionStart`、`UserPromptSubmit`、窄 `PreToolUse Bash`、`PostToolUse Bash`、`Stop`，不新增广泛 `PreToolUse`。
 - sensitive guard 可以识别 `.env`、`.ssh`、`sudo`、`git push --force` 等敏感信号。
 
 ## Record

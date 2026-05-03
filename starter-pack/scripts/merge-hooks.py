@@ -15,6 +15,7 @@ MANAGED_DISPATCHER = ".agents/scripts/hook-dispatch.sh"
 MANAGED_EVENTS = {
     "session-start",
     "user-prompt",
+    "pre-bash",
     "post-bash",
     "stop",
     "post-write",
@@ -62,7 +63,9 @@ def is_managed_hook(hook: Any) -> bool:
 
 def warn_existing_shape(event_name: str, entry: Any, warnings: list[str]) -> None:
     if event_name == "PreToolUse":
-        warnings.append("warning: broad PreToolUse hooks are not managed by this starter pack")
+        matcher = entry.get("matcher") if isinstance(entry, dict) else None
+        if matcher != "Bash":
+            warnings.append("warning: broad PreToolUse hooks are not managed by this starter pack")
 
     if isinstance(entry, dict):
         matcher = entry.get("matcher")
