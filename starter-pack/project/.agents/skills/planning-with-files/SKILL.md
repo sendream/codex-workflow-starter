@@ -15,7 +15,7 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 ## Files
 - `task_plan.md`：目标、范围、假设、约束、执行表和验收标准
 - `findings.md`：关键事实、错误尝试、缺陷记录、决策和 Knowledge Promotion
-- `progress.md`：当前阶段、Workflow Trace、Run Evidence、Dirty Worktree Summary、验证、变更清单、协作备注、验证豁免、工具缺口、缺陷状态、浏览器证据、Ship Check 和 Handoff
+- `progress.md`：当前阶段、Workflow Trace、Run Evidence、Grill Check、Test Evidence Gate、Dirty Worktree Summary、验证、变更清单、协作备注、验证豁免、工具缺口、External Skill Intake、缺陷状态、浏览器证据、Ship Check 和 Handoff
 
 ## Modes
 - `hook`：hooks 可做 active plan 摘要、写后提醒、验证提醒、stop 完成度检查和 smoke；不直接生成长内容。
@@ -47,6 +47,8 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 - Evidence rule：验证记录必须包含命令或检查入口、结果、结论和证据路径；工具运行日志优先引用 `.agents/runs/<run_id>/...`，不能只写“已验证”。
 - Run manifest rule：工具产生多个日志、JSON、截图或 trace 时，优先建立或引用 `.agents/runs/<run_id>/manifest.json`，`progress.md` 只写摘要和 manifest 路径。
 - Test ladder rule：`Verification Matrix` 先按改动类型选择最小测试阶梯，再为每个验收项写 evidence method；不可运行的必需检查必须进入 `Verification Waivers`。
+- Grill check rule：`high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时，先记录轻量 Grill Check；不强制完整外部 grill skill。
+- Test evidence gate rule：`high` / `release` 行为变化、bugfix、核心逻辑或跨层改动，必须记录复现 / 行为测试 / API smoke / 浏览器回归证据或 waiver。
 - Defect lifecycle rule：缺陷状态只用 `open / triaged / fixing / fixed / verified / closed / waived`；缺少修复前复现证据、期望/实际、环境或修复后回归证据时，不得标记为 `closed`。
 - Document ingestion rule：PDF、DOCX、PPTX、XLSX、HTML、图片、音频、ZIP、EPub 等外部资料若通过工具转换，转换产物只作为 artifact；稳定事实进 `findings.md`，全文不进三文件。
 - Failure loop rule：同一错误连续失败 3 次必须停止盲目重试；第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。
@@ -55,6 +57,7 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 - Release hygiene rule：发布级任务必须记录变更清单、部署包/回滚点和验证豁免；不能只在最终回复里口头说明。
 - Dirty worktree rule：commit / push 前用 `.agents/scripts/classify-worktree-dirty.py --format json` 或等效方式分类脏工作区；敏感文件、生成物、大文件、部署包和无关文件必须明确排除或记录授权。
 - Tooling gap rule：`release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped / approval-required 时，必须写入 `Tooling Gaps` 或 `Verification Waivers`。
+- External skill intake rule：外部 skill catalog 只作为候选；接入前检查重复、状态源、权限、验证、项目规则和回退。repo-local skill 优先，确定性 CLI / CI / 日志抓取走 tooling-router。
 - Architecture impact rule：只有接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时才填写 `Architecture Impact: yes`，并更新长期架构说明或写明不更新理由。
 - Findings compaction rule：`findings.md` 明显膨胀、上下文过脏、进入新阶段、远程 compact 失败或准备 handoff 时，先摘要关键事实并归档，保留索引和原始归档，不直接清空审计链。
 

@@ -1,11 +1,11 @@
 # Task Plan
 
 ## Task
-复盘 `kxslyy`、`kxdjd`、`kxslpt` 三处真实复杂任务完成流程，提炼并落地低流程税的工作流优化；补齐轻量缺陷管理闭环。
+复盘真实复杂任务完成流程，提炼并落地低流程税的工作流优化；本轮补充外部 skill catalog 接入边界、高风险 Grill Check 和 Test Evidence Gate。
 
 ## Current phase
 - 阶段：已完成
-- 最近计划同步时间：2026-05-03
+- 最近计划同步时间：2026-05-04
 
 ## Goal
 - [x] 归档上一轮 MarkItDown 任务三文件。
@@ -23,6 +23,7 @@
 - [x] 让 Gemini 对 thin-root 变动做严格挑刺，并修复认可的流程税反弹、状态漂移和验证缺口。
 - [x] 根据 Gemini 最终验收修复 sensitive guard 的 `PostToolUse` 伪阻断问题，改为窄 `PreToolUse Bash` 事前检查。
 - [x] 基于 `kxslyy` release 任务复盘，落地 evidence manifest、dirty classifier、Tooling Gaps、Phase Change Gate 和 Knowledge Promotion Decision。
+- [x] 按用户确认的最终方案，落地 External Skill Intake、Grill Check 和 Test Evidence Gate，避免默认安装外部 skill 或增加 fast path 流程税。
 
 ## Traceability
 - Task ID：task_20260502_real_task_workflow_retrospective
@@ -44,7 +45,7 @@
 - 需求来源：用户要求深入 `/mnt/c/Users/admin/Desktop/kaifa/kxslpt/kxslyy`、`/mnt/c/Users/admin/Desktop/kaifa/kxdjd`、`/mnt/c/Users/admin/Desktop/kaifa/kxslpt/` 的复杂任务完成流程，评估是否能优化工作流。
 - 目标：提高代码质量、降低不必要流程税、提高自动化程度、验证并改进 `brainstorming` 设计前置和软件测试概念融入。
 - 非目标：不扫描无关业务代码；不修改业务项目；不提交/推送；不新增重型工具或新默认 hook。
-- 验收标准：优化点来自真实任务证据；starter-pack smoke/eval/contract 通过；不把所有任务强制升级为 full brainstorming 或全量测试。
+- 验收标准：优化点来自真实任务证据；starter-pack smoke/eval/contract 通过；不把所有任务强制升级为 full brainstorming、完整 TDD 或默认外部 skill。
 - 变更边界：本方案仓库 `starter-pack/`、方案文档、根三文件。
 
 ## Design Checkpoint
@@ -81,6 +82,7 @@
 - `starter-pack/project/.agents/evals/case-23-defect-management.md`
 - `starter-pack/project/.agents/evals/case-24-evidence-and-diff-guard.md`
 - `starter-pack/project/.agents/evals/case-25-thin-root-routing.md`
+- `starter-pack/project/.agents/evals/case-27-external-skill-intake.md`
 - `starter-pack/README.md`
 - `codex_multi_project_final_total_v5.md`
 - 根三文件
@@ -90,6 +92,8 @@
 - 不改 `kxslyy`、`kxdjd`、`kxslpt` 业务项目。
 - 不新增默认 hooks、CI 依赖或工具安装。
 - 不把 `enhanced-review` 变成默认强制项。
+- 不安装 `awesome-codex-skills` 或任何外部 skill。
+- 不强制所有任务 Grill / TDD，只对高风险条件触发轻量 gate。
 
 ## Minimal file set
 - 真实项目证据：两个项目的 `task_plan.md`、`findings.md`、`progress.md` 和 `.agents/tasks/**/progress.md` / `task_plan.md`
@@ -109,6 +113,7 @@
 - Graphify action：不使用
 - Tooling map：not-needed
 - Tooling router：not-needed
+- External skill intake：catalog-only / not-installed
 
 ## Assumptions
 - 三文件和任务归档基本可信，能代表真实任务流程。
@@ -122,6 +127,7 @@
 - 不把所有复杂任务强制 full brainstorming。
 - 不要求所有代码改动先写完整 TDD；按风险和测试可行性分层。
 - 不强制所有任务创建缺陷记录；不强制绑定 Jira/GitHub Issues。
+- 外部 skill catalog 只能作为候选来源；接入前必须检查重复、状态源、权限、验证、项目规则和回退。
 
 ## Verification Matrix
 | change type | required checks | optional tooling | manual QA | blocking | evidence |
@@ -144,6 +150,7 @@
 | gemini strict review | 挑刺后修复 | `gemini-3.1-pro-preview` 评审 | 收窄 code review 强路由、Step 7 服从模板伸缩、补高危止损、补 no-repro/waived 状态、修复方案文档列表缩进 | 不恢复大百科式 AGENTS | smoke/eval/contract/full smoke | done |
 | sensitive guard lifecycle | 必修修复 | Gemini 最终验收 Critical | 增加窄 `PreToolUse Bash` 运行 sensitive guard；`PostToolUse Bash` 只保留执行后记录提醒；文档和 smoke 同步 | 不启用 broad PreToolUse，不做路径改写或长上下文注入 | smoke/eval/contract/full smoke + Gemini 定向复审 | done |
 | release evidence hygiene | 轻量补强 | `kxslyy` release 任务复盘 + Gemini CLI 只读评审 | 新增 dirty classifier、run manifest、Tooling Gaps、Phase Change Gate 和 Knowledge Promotion Decision | 不把 tooling-router 放进 hook，不新增动态模板引擎 | smoke/eval/contract/full smoke | done |
+| external skill intake gates | 轻量补强 | 用户确认 + Gemini 负收益复核 | External Skill Intake、Grill Check、Test Evidence Gate、CI/Sentry/Web 候选工具边界 | 不安装外部 skill，不新增默认 hook，不强制所有任务 TDD | smoke/eval/contract/full smoke | done |
 
 ## Acceptance criteria
 - [x] 验证任务转代码修复时需要重判 Design Gate。
@@ -160,6 +167,8 @@
 - [x] thin-root 修复后没有重新引入小任务默认加载 code review 细则或强填表税。
 - [x] sensitive guard 的 strict block 运行在 Bash 命令执行前，不再依赖 `PostToolUse` 事后伪阻断。
 - [x] release 级任务有结构化 dirty 分类、run manifest 和工具缺口记录入口。
+- [x] 外部 skill catalog 明确为候选来源，不作为默认依赖或全局安装项。
+- [x] high / release 风险任务有轻量 Grill Check 与 Test Evidence Gate 入口，并允许 waiver。
 
 ## Evidence required before done
 - [x] 每个验收项都有对应验证记录。

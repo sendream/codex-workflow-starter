@@ -10,12 +10,14 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 
 本文件不是第二套流程权威，不重新定义复杂任务边界；复杂任务定义仍以项目根 `AGENTS.md` 为准。
 敏感命令提醒由 `.agents/scripts/sensitive-command-guard.py` 处理，不在本文件重复登记；本文件只登记质量、安全扫描、语义搜索、发布检查等确定性工具。
+外部 skill catalog 只作为候选来源；确定性 CLI、扫描、CI 日志抓取、Sentry / Web 测试探针优先登记到本文件，不包装成第二套 LLM 流程。
 
 ## Defaults
 - 不默认运行所有工具。
 - 未标记为 `block` 的工具不能阻断交付。
 - 未安装、未配置或未被项目 owner 确认的工具只能作为建议，不写成必须通过。
 - 新增工具先登记触发条件和阻断策略，再考虑接入 CI、profile 或 hooks。
+- 外部工具或 skill 先从 `disabled` / `trial` 开始；稳定后才升 `available`，项目 owner 确认后才可 `required`。
 - 不把工具自动运行写进 `.codex/hooks.json`，除非项目 owner 明确批准且已通过 merge 方式接入。
 
 ## Automation Router
@@ -61,6 +63,13 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 
 这些字段是轻量工具网关，不是第二套流程。真正是否执行仍由 `Risk Tier`、`Verification Matrix`、本文件状态和用户确认共同决定。
 
+## External Tool / Skill Boundary
+- repo-local skill 适合承载需要 LLM 判断的项目 SOP；确定性命令适合登记为工具。
+- `gh-fix-ci`、CI 日志抓取、Sentry 事件读取、Playwright / Web 测试脚本等若接入，默认作为 `trial` / `disabled` 工具，先只读或本地验证。
+- `repo-write`、`external-write`、`internet`、`remote` 或需要账号 token 的工具必须 `Approval: required`，未获确认不得执行。
+- 自动 PR 评论、自动 push、自动部署、关闭 issue、更新 Sentry / Linear / Jira 等外部写操作不得默认启用；只能在用户明确授权后运行。
+- 外部规划 / triage 类 skill 不登记为工具，也不作为默认 workflow；项目确需使用时必须说明为什么不与三文件主线重复。
+
 ## Tool Registry
 | Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -74,6 +83,9 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 | document-convert | MarkItDown | disabled | 需求文档、验收材料、客户反馈、历史资料需要转 Markdown 后摘要 | 待填写 | none | optional | required | local | repo-write | none | 可选 `document-ingestion` profile；显式本地文件转换，不默认启用 MCP |
 | git-hooks | pre-commit / Lefthook | disabled | 项目级 git hooks 管理 | 待填写 | none | optional | required | local | repo-write | none | 不替代 `.codex/hooks.json` |
 | dependency-update | Renovate | disabled | 长期依赖治理 | 待填写 | none | optional | required | ci / bot | repo-write | internet | 通常作为 CI / bot，不进 Codex 主循环 |
+| ci-diagnostics | GitHub Actions log fetcher / gh-fix-ci equivalent | disabled | CI 失败、PR checks 红灯、需要读取失败日志 | 待填写 | none | optional | required | local / ci | read-only | internet | 候选工具；只拉取日志和摘要，不自动修复、评论或 push |
+| prod-error-triage | Sentry issue/event fetcher | disabled | 生产错误、Sentry 告警、需要 stack 映射源码 | 待填写 | none | optional | required | local | read-only | internet | 候选工具；只读事件和 stack，不自动更新 Sentry 状态 |
+| web-regression | Playwright / browser test helper | disabled | Web UI 回归、目标页面 smoke、浏览器证据 | 待填写 | none | optional | none | local | read-only | loopback / internet | 候选工具；不替代项目 browser-regression profile |
 
 ## Verification Mapping
 | Change type | Minimum checks | Optional tooling | Manual QA | Blocking notes |
@@ -91,6 +103,7 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 - `block` 工具必须有稳定的本地或 CI 入口；否则只能标记为 `warn`。
 - `Approval: required` 的工具必须有 owner；Codex 需要实际执行时先得到用户确认，或显式传入 router 的 `--approved`。
 - 任何 `repo-write`、`external-write`、`internet` 或 `remote` 工具都应优先从 `trial` 开始，不要直接放入默认主流程。
+- 外部 skill catalog 中复制来的工具脚本同样遵守本文件字段；不得因为来自 skill 就绕过 approval、sandbox、write scope 和 network 标记。
 - MarkItDown / `document-convert` 只能在显式资料摄取任务中使用；不默认启用 MCP，不自动扫描目录，不处理 URL / URI 输入，转换结果只作为 artifact。
 - 如果工具输出噪声过高，先降为 `warn`，再修规则，不要让长期开发被误阻断。
 - 新工具优先通过可选 profile 或项目 CI 接入，不进入 starter-pack 默认执行路径。

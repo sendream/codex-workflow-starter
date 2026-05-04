@@ -30,6 +30,7 @@
 |---|---|---|
 | Superpowers | not-used / used | 待填写 |
 | brainstorming | not-needed / light / full | 待填写 |
+| grill_check | not-needed / required / done / waived | 待填写 |
 | risk_tier | low / standard / high / release | 待填写 |
 | impact_scope | visible / file-linked / cross-package / external-system | 待填写 |
 | read_before_decide | not-needed / done / missing | 待填写 |
@@ -40,6 +41,7 @@
 | tooling-router | not-needed / planned / run / validate-only | 待填写 |
 | verification_matrix | not-needed / drafted / checked | 待填写 |
 | test_strategy | not-needed / drafted / checked | 待填写 |
+| test_evidence_gate | not-needed / required / done / waived | 待填写 |
 | defect_management | not-needed / drafted / triaged / verified / waived | 待填写 |
 | Graphify | disabled / missing / fresh / stale / refreshed | 待填写 |
 | ship-check | not-needed / used | 待填写 |
@@ -47,6 +49,7 @@
 | red_team | not-needed / light / full | 待填写 |
 | sensitive_guard | not-needed / warning / strict-block / reviewed | 待填写 |
 | push_gate | not-needed / done / blocked | 待填写 |
+| external_skill_intake | not-needed / catalog-only / repo-local / tooling-router / rejected / trial | 待填写 |
 
 ## Run Evidence
 > 记录本轮关键工具运行证据；日志和 JSON 摘要优先放在 `.agents/runs/<run_id>/`，不要把长日志直接粘贴到本文。
@@ -62,6 +65,25 @@
 | acceptance item | evidence method | evidence location | result |
 |---|---|---|---|
 | 待填写 | command / artifact / screenshot / trace / API response / manual note | 待填写 | pass / fail / waived / pending |
+
+## Grill Check
+> 仅 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时填写；否则写 `not-needed`。
+
+| check | result | notes |
+|---|---|---|
+| ambiguity clarified | pass / fail / not-needed / waived | 待填写 |
+| domain / ADR conflict checked | pass / fail / not-needed / waived | 待填写 |
+| negative constraints confirmed | pass / fail / not-needed / waived | 待填写 |
+| user confirmation | approved / pending / not-needed / waived | 待填写 |
+
+## Test Evidence Gate
+> bugfix、核心逻辑、跨层行为变化、`high` / `release` 任务填写；不能验证时写 waiver，不写“已测试”。
+
+| requirement | evidence | result | waiver / notes |
+|---|---|---|---|
+| pre-fix reproduction | failing test / command / API / browser / manual / not-needed | pass / fail / waived / pending | 待填写 |
+| behavior / public-interface test | command / artifact / not-needed | pass / fail / waived / pending | 待填写 |
+| end-to-end path evidence | API smoke / browser regression / integration / manual / not-needed | pass / fail / waived / pending | 待填写 |
 
 ## Completed
 - [x] 已完成事项 1
@@ -150,6 +172,13 @@
 | tool class | status | reason | substitute evidence | owner / follow-up |
 |---|---|---|---|---|
 | none / secret-scan / dependency-scan / sast / semantic-search | disabled / missing / skipped / approval-required / not-needed | 待填写 | 待填写 | 待填写 |
+
+## External Skill Intake
+> 外部 skill catalog 只作为候选来源；没有引入时写 `not-needed`。
+
+| candidate | decision | reason | boundary / owner |
+|---|---|---|---|
+| none / 待填写 | catalog-only / repo-local / tooling-router / rejected / trial | 重复 / 权限 / 验证 / 项目需要 / 待填写 | not-needed / 待填写 |
 
 ## Defect Status
 > 仅在 bugfix、回归、测试失败、生产问题或用户可复现异常时填写；非缺陷任务可写 `not-needed`。

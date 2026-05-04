@@ -397,9 +397,11 @@ project-x/
 9. 写代码或扩大范围前执行 Read-Before-Decide
 10. 如需要外部工具，读取 `.agents/references/tooling-map.md`，只按当前风险选择必要工具
 11. 如果 `Risk Tier` 是 `high` 或 `release`，至少运行 `tooling-router.py --mode plan` 并记录 plan/run/skip reason
-12. 阶段切换时写 `handoff`
-13. 接近完成时显式走 `ship-check`
-14. 最后按 `Code Review Gate` 做收口；如要 push，先执行 Push Gate
+12. 如果 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清，完成轻量 `Grill Check`
+13. 如果 `high` / `release` 行为变化、bugfix、核心逻辑或跨层改动，完成 `Test Evidence Gate`
+14. 阶段切换时写 `handoff`
+15. 接近完成时显式走 `ship-check`
+16. 最后按 `Code Review Gate` 做收口；如要 push，先执行 Push Gate
 
 ## Risk Tier
 - `low`：最小验证，不强制完整三文件。
@@ -418,12 +420,16 @@ project-x/
 ## Tooling Integration Layer
 - `.agents/references/tooling-map.md` 是外部工具唯一登记入口。
 - `.agents/scripts/tooling-router.py` 是自动按需选择和运行工具的唯一入口。
+- 外部 skill 仓库只作为 catalog / marketplace，不是默认依赖；不批量安装到 Codex Home 或 starter-pack。
+- 外部 skill 接入前必须做 intake：重复、状态源、权限、验证、项目规则和回退；repo-local skill 优先，确定性 CLI / CI / 日志抓取优先走 tooling-router。
+- 规划 / 流转类外部 skill（如 `create-plan`、`to-prd`、`to-issues`、`issue-triage`）默认不引入，避免破坏三文件主线。
 - 不默认运行所有工具。
 - 未安装、未登记或非 `block` 的工具不能阻断交付。
 - 必需验证必须有 evidence：命令、exit code、`.agents/runs/<run_id>/...`、截图路径、trace/report、API 响应摘要或人工 QA 记录。
 - 每个验收项必须映射到至少一种 evidence method；optional / not-needed 不写长篇 waiver，required 失败、超时或替代验证才必须写 waiver。
 - `Negative Constraints` 记录本次不碰的模块、文件、接口、数据流、配置或行为；收口时用 Diff-to-Plan 检查实际 diff 是否越界。
 - `Approval`、`Sandbox`、`Write scope`、`Network` 是轻量工具策略字段，不新增第二套 policy 文件。
+- 外部工具或 skill 先从 `disabled` / `trial` 开始；自动 PR 评论、push、部署、关闭 issue、更新 Sentry / Linear / Jira 等外部写操作必须显式授权。
 - 外部资料摄取使用 MarkItDown 时，转换结果只作为 artifact；稳定事实摘要进 `findings.md`，全文不进入三文件。
 - `high` / `release` 任务即使没有可运行工具，也必须记录 router plan 结果或不可用原因。
 - Graphify 和 Repomix 这类重上下文工具保持显式触发。
@@ -493,6 +499,8 @@ project-x/
 - 行为变化、缺陷修复、关键实现替换后，优先补齐或更新最小必要测试。
 - 复杂任务按 `Verification Matrix` 验证。
 - `Verification Matrix` 先按 Test Strategy Ladder 选择最小充分验证层级，再落到具体命令、浏览器 / API / 数据证据和 waiver。
+- `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时，必须做轻量 `Grill Check`：关键歧义、领域 / ADR 冲突、负向约束、推荐方案和用户确认状态；不强制完整外部 grill skill。
+- `high` / `release` 行为变化、bugfix、核心逻辑或跨层改动必须做 `Test Evidence Gate`：优先修复前复现、行为 / 公共接口测试、API smoke、浏览器回归或人工 QA；项目无测试基础时写 waiver，不强行制造脆弱测试。
 - bugfix、回归、测试失败、生产问题或用户可复现异常才启用轻量缺陷闭环：`findings.md` 记录 `Defect Records`，`task_plan.md` 记录 `Defect Closure Criteria`，`progress.md` 记录 `Defect Status`；非缺陷任务写 `not-needed`。缺陷关闭必须有修复前复现证据和修复后回归证据，无法复现时只能写 no-repro waiver。
 - 同一错误连续失败 3 次必须停止盲目重试；第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。涉及生产、数据库、权限、认证、部署或可能扩大损害的操作时，不等到第 3 次，先停下说明风险、当前证据和回退点。
 - `local-checklist` 是混合审查：先确认机器验证，再做短语义审查；不能用 linter 替代需求、架构、数据和权限审查。

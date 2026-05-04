@@ -2,8 +2,8 @@
 
 ## Status
 - 当前阶段：已完成
-- 更新时间：2026-05-03
-- 结论：已基于真实复杂任务、Gemini 复核和高热 AI 工程项目调研，轻量补强 Design Gate 阶段重判、Test Strategy Ladder、缺陷闭环、证据矩阵、Diff-to-Plan、Failure Loop Guard、Hybrid Local Review，并完成 `AGENTS.md` thin-root 常驻上下文瘦身；Gemini 对 thin-root 的二次挑刺已完成，成立问题已修复。
+- 更新时间：2026-05-04
+- 结论：已基于真实复杂任务、Gemini 复核和高热 AI 工程项目调研，完成多轮轻量优化；本轮已落地 External Skill Intake、Grill Check 和 Test Evidence Gate，保持外部 skill 不默认安装、不污染 fast path。
 
 ## Workflow Trace
 | item | status | notes |
@@ -30,6 +30,9 @@
 | red_team | done | 已检查流程税、重复 defect 流程和默认 hook 扩张 |
 | sensitive_guard | done | full profile 已改为窄 `PreToolUse Bash` 事前检查；strict 才 block |
 | release_evidence_hygiene | done | 已落地 run manifest、dirty classifier、Tooling Gaps、Phase Change Gate 和 Knowledge Promotion Decision |
+| external_skill_intake | done | 外部 skill catalog 仅作为候选；repo-local 优先，CLI/CI/Sentry/Web 探针走 tooling-router |
+| grill_check | done | high / release 且需求或边界不清时轻量触发，不强制完整外部 grill skill |
+| test_evidence_gate | done | high / release 行为变化、bugfix、核心逻辑或跨层改动要求证据或 waiver，不强制全局 TDD |
 | push_gate | not-needed | 用户未要求提交/推送 |
 
 ## Evidence Summary
@@ -46,6 +49,7 @@
 | long-context evidence | OpenAI/Claude 官方文档和 long-context 研究支持 concise root + on-demand topic files | 对项目 AGENTS 做 thin-root，不删除能力，只迁移细节 |
 | Gemini strict review | 挑出 code review 路由过宽、Step 7 与模板伸缩冲突、状态枚举不清等问题 | 接受成立项并修复；模板区块缺失判断不成立 |
 | Gemini final acceptance | 挑出 sensitive guard 挂在 PostToolUse 造成伪阻断 | 已改为窄 PreToolUse Bash，只运行 sensitive guard，不做路径改写或长上下文注入 |
+| Gemini negative-ROI review | 大多数外部 skill 优化为正收益，`grill` / `TDD` 全局强制会负收益 | 只做高风险轻量 gate，不默认安装外部 skill |
 
 ## Completed
 - [x] 归档上一任务三文件到 `.agents/tasks/20260429-markitdown-document-ingestion/`。
@@ -59,6 +63,7 @@
 - [x] 根据 Gemini 二次挑刺修复 thin-root 路由和 review 档位命名，并重跑回归。
 - [x] 根据 Gemini 最终验收修复 sensitive guard 生命周期，新增窄 `PreToolUse Bash` 和回归断言。
 - [x] 读取 `kxslyy` release 任务三文件、git 状态、run artifacts，并让 Gemini CLI 只读评审。
+- [x] 与 Gemini 复核 `awesome-codex-skills` 作为 catalog 的可行性、重复风险和负收益边界。
 
 ## In Progress
 - none。
@@ -76,6 +81,7 @@
 | codex-workflow | main | 301dc21 | defect management 相关模板 / skills / eval / smoke | workflow rules | 条件触发缺陷闭环，不强制 tracker |
 | codex-workflow | main | 301dc21 | `case-24-evidence-and-diff-guard.md` / smoke / templates / review / ship-check | workflow rules | 证据映射、负向约束、Diff-to-Plan、失败止损和混合本地审查 |
 | codex-workflow | main | 9763dec | `starter-pack/project/AGENTS.md` / `workflow-details.md` / smoke / eval | workflow structure | thin-root 常驻规则瘦身，细节按需加载 |
+| codex-workflow | main | ecdb1ac | external skill intake / grill / test evidence 相关 starter 文件 | workflow rules | 外部 skill 只作为 catalog；高风险轻量 gate；不安装外部 skill |
 
 ## Validation
 | check | result | evidence |
@@ -93,6 +99,7 @@
 | Gemini strict review follow-up | pass | `gemini-3.1-pro-preview` 挑刺后修复；`bash .agents/scripts/verify-workflow-smoke.sh`、`sh .agents/scripts/run-workflow-evals.sh`、`bash starter-pack/scripts/verify-starter-pack-contract.sh`、full profile apply+smoke 均通过 |
 | sensitive guard lifecycle | pass | base smoke、eval、contract、full profile apply+smoke 通过；Gemini 定向复审结论为 Critical 已关闭 |
 | release evidence hygiene | pass | `python3 -m py_compile ...classify-worktree-dirty.py ...tooling-router.py`、base smoke、eval、contract、full profile apply+smoke、`git diff --check` 均通过 |
+| external skill intake gates | pass | `bash -n`、base smoke、workflow eval、contract、full profile apply+smoke、`git diff --check` 均通过 |
 
 ## Verification Waivers
 - none。
@@ -101,13 +108,13 @@
 - not-needed。
 
 ## Next Action
-- 等待用户决定是否提交/推送，或同步到 Codex Home / 业务项目。
+- 等待用户决定是否提交/推送并同步到 Codex Home / 业务项目。
 
 ## Handoff
 - 当前阶段：已完成。
-- 已完成：真实任务复盘、优化方向选择、Design Gate / 测试阶梯 / 缺陷闭环 / 证据矩阵 / Diff-to-Plan / 失败止损 / thin-root 常驻上下文瘦身 / 上下文压缩补强和验证。
+- 已完成：真实任务复盘、优化方向选择、Design Gate / 测试阶梯 / 缺陷闭环 / 证据矩阵 / Diff-to-Plan / 失败止损 / thin-root 常驻上下文瘦身 / 上下文压缩补强和验证；外部 skill catalog 可行性和负收益评估。
 - 正在做：none。
-- 下一步：如用户要求，执行提交/推送和同步。
+- 下一步：如用户要求，提交/推送并同步。
 - 必须先读的文件：`task_plan.md`、`starter-pack/project/AGENTS.md`、`starter-pack/project/.agents/templates/task_plan.md`。
 - 归档建议：完成后复制三文件到 `.agents/tasks/20260502-real-task-workflow-retrospective/`。
 - 归档状态：not-archived

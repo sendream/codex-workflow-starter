@@ -20,6 +20,25 @@ Refresh when: 复杂任务路由、验证、缺陷闭环、handoff 或交付规�
 - 每个被修改文件都应能追溯到 `Requirement Contract`、`Execution Table` 或明确的修复清理。
 - 无关顺手优化只记录建议，不直接改。
 
+## External Skill Intake
+外部 skill 仓库（例如公开 skill catalog / marketplace）只作为候选来源，不是 starter-pack 默认依赖。
+
+接入前先做 intake checklist：
+- 是否与 `requirements-to-plan`、`planning-with-files`、`ship-check`、`code_review.md` 或三文件状态源重复。
+- 是否会创建第二套 plan、issue、triage、progress、handoff 或 release 状态。
+- 是否需要 repo-write、external-write、internet、remote、账号 token 或高权限操作。
+- 是否能被项目根 `AGENTS.md`、Risk Tier、Verification Matrix、Push Gate 和 Code Review Gate 约束。
+- 是否有明确验证入口、回退方式和 owner。
+- 是否应作为 repo-local skill、可选 profile、tooling-router 工具，或只吸收思想。
+
+接入边界：
+- 默认不批量安装外部 skills 到 Codex Home 或 starter-pack。
+- 项目需要时优先做 repo-local skill，并通过 `.agents/scripts/validate-local-skills.py` 验证。
+- 确定性 CLI、扫描、CI 日志抓取、Sentry / Web 测试探针优先登记到 `tooling-map.md`，由 `tooling-router.py` 调用。
+- 外部 skill / tool 默认从 `disabled` 或 `trial` 开始；稳定后才升为 `available`，项目 owner 确认后才可 `required`。
+- `create-plan`、`to-prd`、`to-issues`、`issue-triage` 等规划 / 流转类 skill 默认不引入，避免破坏三文件主线。
+- 自动外部写操作（PR 评论、push、部署、关闭 issue、更新 Sentry / Linear / Jira 等）必须显式授权；未授权只能作为建议或 evidence。
+
 ## Brainstorming Design Gate
 `brainstorming` 采用分级 Design Gate，不是所有任务都走完整 spec。
 
@@ -34,6 +53,23 @@ Refresh when: 复杂任务路由、验证、缺陷闭环、handoff 或交付规�
 - `full` 可写入 `docs/superpowers/specs/YYYY-MM-DD-topic-design.md`，但不是默认流程。
 - `not-needed` 不是永久豁免；只读、验收、部署确认或排障一旦转为代码行为变更、数据流变更、生产修复或跨模块改动，必须重判。
 - visual companion 只在 UI 视觉问题确实需要展示时显式询问。
+
+## High-Risk Grill Check
+Grill Check 是高风险任务的轻量需求拷问，不等于完整外部 `grill-with-docs` 流程。
+
+触发条件：
+- `Risk Tier` 为 `high` / `release`，且需求、领域词汇、历史决策、权限、数据流、架构边界或验收标准不清。
+- 跨模块、跨前后端、跨仓库、权限 / 认证 / 数据库 / 生产发布相关任务。
+- 用户要求“按你的建议实现”，但方案存在多个合理取舍。
+
+执行要求：在 `task_plan.md` 的 `Design Checkpoint` 或 `Grill Check` 中用 5 行以内记录：
+- 最容易误解的需求点。
+- 领域词汇或历史决策冲突。
+- 明确不做的负向约束。
+- 推荐方案和主要 trade-off。
+- 是否需要用户确认。
+
+`light` 任务只记录必要澄清；不把 fast path 拖入长轮次讨论。
 
 ## Phase Change Gate
 阶段切换是防返工的轻量闸门，不等于 full spec。
@@ -66,6 +102,21 @@ Evidence rule：
 - 必需验证失败、超时、不可运行或被替代验证覆盖时，写入 `progress.md` 的 `Verification Waivers`。
 - `release` 级 UI / 浏览器改动必须在 `progress.md` 的 `Browser / UI Evidence` 记录截图、trace、report、CDP check 或跳过原因。
 
+## Test Evidence Gate
+Test Evidence Gate 是高风险行为变更的证据闸门，不等于强制所有任务完整 TDD。
+
+触发条件：
+- bugfix、回归、测试失败、生产问题或用户可复现异常。
+- `high` / `release` 的核心业务逻辑、权限、数据流、跨层行为或公共接口变化。
+- 跨前后端 / 三端联调、部署 / 生产回归或关键交付。
+
+执行要求：
+- bugfix 优先先有失败复现：失败测试、失败命令、API 响应、浏览器步骤、截图 / trace 或人工可复现记录。
+- 核心逻辑优先行为测试或公共接口测试；项目已有测试基础时优先 red-green 证据。
+- 跨层改动至少有端到端路径证据：API smoke、浏览器回归、集成测试或人工 QA 记录。
+- 无法测试时必须写入 `Verification Waivers`：原因、替代证据、owner、后续动作和允许交付条件。
+- 不为了满足形式写脆弱 mock 或实现细节测试；测试应验证外部可观察行为。
+
 ## Test Strategy Ladder
 按改动类型选择最小必要测试阶梯，不默认全量测试。
 
@@ -78,6 +129,8 @@ Evidence rule：
 | 认证 / 权限 / 租户隔离 | 正向 + 反向权限验证；不得只跑 happy path |
 | 跨前后端 / 三端联调 | 后端 focused test + 前端构建/页面回归 + API/浏览器端到端证据 |
 | 部署 / 生产回归 | 构建产物校验 + 备份/回退点 + 健康检查 + 目标业务链路复验 |
+
+`high` / `release` 行为变更应优先满足 Test Evidence Gate；没有测试基础时记录 waiver，不强行搭建无关测试体系。
 
 ## Defect Management
 缺陷管理是三文件内的轻量闭环，不是独立 tracker。
@@ -94,6 +147,7 @@ Evidence rule：
 
 规则：
 - 修复前必须先有复现证据：失败测试、失败命令、接口返回、浏览器步骤、截图/trace 或人工可复现记录。
+- 先建立最小可复现反馈环，再提出假设、修复和回归；没有反馈环时不得把猜测修复写成 verified。
 - 无法复现时写明 `no-repro`、替代验证和 owner；不得把猜测修复标记为 `verified`。
 - 修复后必须有回归证据，且能对应修复前的复现路径。
 - 状态只用：`open -> triaged -> fixing -> fixed -> verified -> closed`；无法稳定复现写 `no-repro`，验证豁免写 `waived`，不适用写 `not-needed`。
@@ -114,6 +168,7 @@ Evidence rule：
 ## Tooling Integration
 - `.agents/references/tooling-map.md` 是外部确定性工具的唯一登记入口。
 - `.agents/scripts/tooling-router.py` 是按需选择和运行工具的唯一入口。
+- 外部 skill catalog 只提供候选能力；确定性 CLI、扫描、CI 日志抓取、Sentry / Web 测试探针优先登记为工具，不包装成第二套 LLM workflow。
 - 不默认运行所有工具；只按 `Risk Tier`、改动类型和项目 owner 标记选择必要工具。
 - router 不自动安装工具，不运行未配置命令的候选工具，不把 `trial` 工具纳入默认执行。
 - `Approval: required` 的工具未获批准时，router 只能返回 `approval-required`。

@@ -24,6 +24,8 @@
 - 如果当前 `Risk Tier` 是 `high` 或 `release`，先查看 `.agents/references/tooling-map.md` 是否有相关 `warn` 或 `block` 工具；只运行与本次改动匹配的工具，不默认跑全量工具。
 - 工具选择必须优先使用 `.agents/scripts/tooling-router.py --mode plan`；需要执行时使用 `.agents/scripts/tooling-router.py --mode run`，不要在 review 中手工复制一套工具路由逻辑。
 - `release` review 必须查看 `progress.md` 的 `Changed Files Manifest`、`Dirty Worktree Summary`、`Verification Waivers`、`Tooling Gaps` 和 `Browser / UI Evidence`；缺失时作为交付风险提出。
+- `high` / `release` review 必须检查轻量 Grill Check 和 Test Evidence Gate；未触发时写明 `not-needed`，触发但缺失时作为交付风险提出。
+- 外部 skill / tool 只按 External Skill Intake 和 tooling-router 边界处理；不得让外部 skill 绕过三文件、Push Gate 或审批。
 
 ## Local review mode
 `local-checklist` 是混合审查，不是纯 LLM 肉眼 review，也不是只跑 linter。
@@ -62,6 +64,7 @@
 - 是否按 Test Strategy Ladder 选择了验证层级，而不是只跑一个容易通过的构建或页面 smoke？
 - 测试、lint、类型检查或人工验证是否与改动相匹配？
 - `Verification Matrix` 是否覆盖本次改动类型？
+- `high` / `release` 的行为变化、bugfix、核心逻辑或跨层改动是否完成 Test Evidence Gate，或有明确 waiver？
 - 每个验收项是否映射到 command、artifact、截图、trace、API 响应或人工 QA 记录？
 - 必需验证是否有 evidence：命令、exit code、`.agents/runs/<run_id>/...` artifact、截图路径或人工 QA 记录？
 - `.agents/references/tooling-map.md` 中与当前风险匹配的 `block` 工具是否已通过，或已明确说明未运行原因？
@@ -74,6 +77,7 @@
 - `Changed Files Manifest` 是否区分了本任务改动、既有脏文件、生成物和部署包；多人协作或多子仓库场景是否记录了 `repo / branch / base` 和 `collaboration notes`？
 - `Dirty Worktree Summary` 是否解释了敏感文件、生成物、大文件、部署包和无关文件如何排除或授权？
 - `Diff-to-Plan` 是否检查了实际改动文件、负向约束和意外文件说明？
+- 如果引入外部 skill / tool，`External Skill Intake` 是否说明了 catalog-only、repo-local、tooling-router、rejected 或 trial 决策，以及权限边界？
 - 需要更新的 README、references、ADR 或配置说明是否已更新，或在 `Knowledge Promotion` 写明不更新理由？
 - 下一阶段起点和最大风险是否写清楚？
 
@@ -94,6 +98,8 @@ Red-team 是本文件的高风险子清单，不是独立 gate。
 - 跨平台风险：WSL / Windows 路径、换行、编码、shell、浏览器回归入口是否有风险？
 - 测试缺口：`Verification Matrix` 是否覆盖真实风险，是否只是跑了构建？
 - 测试策略：如果任务从验收/排障转入代码修复，是否重判了 Design Gate 和测试阶梯？
+- 高风险澄清：如果需求、领域词汇、历史决策、权限、数据流或架构边界不清，是否完成 Grill Check？
+- 测试证据：是否优先使用修复前复现、行为测试、API smoke、浏览器回归或可解释 waiver，而不是只跑容易通过的构建？
 - 缺陷闭环：bugfix / 回归 / 生产问题是否记录了修复前复现证据、期望/实际、环境、严重度、优先级、根因或未知项，以及修复后回归证据？
 - 发布风险：是否有回退点、变更清单、浏览器 / UI 证据和未验证项？
 - 协作风险：是否覆盖了别人改动，是否混入无关文件、生成物、密钥或大文件？
@@ -127,6 +133,7 @@ Red-team 是本文件的高风险子清单，不是独立 gate。
 - 安全敏感代码：按 `tooling-map.md` 查看是否启用 Semgrep、CodeQL 或等效工具。
 - Java / Spring 迁移：按 `tooling-map.md` 查看是否启用 OpenRewrite 或等效工具。
 - 大范围上下文打包：按 `tooling-map.md` 查看是否显式使用 Repomix 或等效工具。
+- CI 日志抓取、Sentry 事件读取、Web 测试探针等来自外部 skill catalog 的候选能力，若是确定性命令，优先登记到 `tooling-map.md`，不要当作第二套 LLM workflow。
 
 如果工具未登记、未安装或阻断策略不是 `block`，不得把未运行工具写成交付阻断；只能记录为建议或风险。
 

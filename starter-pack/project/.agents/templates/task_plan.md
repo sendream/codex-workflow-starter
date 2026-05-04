@@ -45,12 +45,15 @@
 ## Design Checkpoint
 - Brainstorming：not-needed / light / full
 - Phase Change Gate：not-needed / triggered / done
+- Grill Check：not-needed / required / done / waived
 - Options：
   1. 待填写
   2. 待填写
   3. 待填写
 - Decision：待填写
 - Trade-offs：待填写
+- Ambiguity / domain conflict：not-needed / 待填写
+- User confirmation needed：no / yes / pending
 - Minimal viable change：待填写
 - Overengineering check：pass / fail / not-needed
 - User approval：explicit / inherited / pending / not-needed
@@ -104,6 +107,7 @@
 - Graphify action：不使用 / 读取现有图谱 / 提出刷新决策 / 已刷新
 - Tooling map：not-needed / read / missing / unavailable
 - Tooling router：not-needed / planned / run / validate-only / skipped-with-reason
+- External skill intake：not-needed / catalog-only / repo-local / tooling-router / rejected / trial
 
 ## Assumptions
 当前计划成立依赖的默认前提：
@@ -132,6 +136,7 @@
 > `release` 任务若 `secret-scan`、`dependency-scan` 或匹配 `block` 工具 disabled / missing / skipped，必须写入 `progress.md` 的 `Verification Waivers` 或 Tooling gaps。
 > 证据可以是命令、exit code、`.agents/runs/<run_id>/...` artifact、截图路径、trace/report、接口响应摘要或人工 QA 记录；没有证据的必需验证不能标记为完成。
 > `optional` 或明确 `not-needed` 的检查不需要长篇 waiver；必需验证失败、超时、不可运行或被替代时，必须写入 `progress.md` 的 `Verification Waivers`。
+> `high` / `release` 的代码行为变化、bugfix、核心逻辑或跨层改动必须完成 Test Evidence Gate；项目无测试基础时写 waiver，不强行制造脆弱测试。
 
 ## Acceptance Evidence Map
 | acceptance item | evidence method | evidence location | status |
@@ -141,6 +146,7 @@
 ## Test Strategy
 | layer | required? | command / evidence | result / waiver |
 |---|---|---|---|
+| Test Evidence Gate | yes / no | reproduce / behavior test / API smoke / browser evidence / waiver | pending |
 | focused unit / service test | yes / no | 待填写 | pending |
 | build / typecheck / lint | yes / no | 待填写 | pending |
 | API smoke / integration check | yes / no | 待填写 | pending |
@@ -149,6 +155,7 @@
 | deployment / rollback check | yes / no | 待填写 | pending |
 
 > 不要求每层都跑；只要求解释为什么需要或不需要。必需层不可运行时，必须同步到 `progress.md` 的 `Verification Waivers`。
+> bugfix 优先先有修复前复现证据；核心逻辑优先行为测试或公共接口测试；跨层改动至少有端到端路径证据。
 
 ## Defect Closure Criteria
 > 仅在 bugfix、回归、测试失败、生产问题或用户可复现异常时填写；非缺陷任务可写 `not-needed`。
@@ -181,6 +188,8 @@
 - [ ] 写代码或扩大范围前已完成 Read-Before-Decide
 - [ ] 如果任务从只读 / 验收 / 排障转为代码修复，已重判 Design Gate、Risk Tier、Architecture Impact 和 Test Strategy
 - [ ] 如果触发 Phase Change Gate，已记录 Options、Decision、Trade-offs、验证变化和是否需要用户确认
+- [ ] 如果触发高风险 Grill Check，已记录关键歧义、领域词汇 / 历史决策冲突、负向约束和用户确认状态
+- [ ] 如果触发 Test Evidence Gate，已记录修复前复现、行为测试、API smoke、浏览器回归或 waiver
 - [ ] 未验证内容已写入 `progress.md` 的未验证部分
 - [ ] `high` / `release`：`tooling-router` 的 plan/run/skip reason 已写入 `progress.md`
 - [ ] `high` / `release`：dirty classifier 或等效分类结果已写入 `progress.md`

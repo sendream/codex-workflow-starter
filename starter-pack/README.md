@@ -112,6 +112,26 @@ Red-team checklist 融入 `code_review.md`，不是独立 gate：
 - `high` / `release`：完整检查需求攻击、权限安全、数据一致性、架构边界、跨平台路径、发布回滚和生成物污染，并写入 `progress.md`。
 - 需要 Superpowers reviewer 或子代理时，仍需用户明确同意。
 
+## External Skills / Catalog
+
+公开 skill 仓库（例如 `awesome-codex-skills`）只作为外部 catalog / marketplace，不是 starter-pack 默认依赖：
+- 不批量安装到 Codex Home。
+- 不复制进默认 starter-pack。
+- 不把外部 skill 自动塞进 hooks。
+- 项目需要时优先做 repo-local skill，让项目根 `AGENTS.md`、三文件、Risk Tier 和验证矩阵约束它。
+
+接入外部 skill 前先做 External Skill Intake：
+- 是否与 `requirements-to-plan`、`planning-with-files`、`ship-check`、`code_review.md` 或三文件重复。
+- 是否会创建第二套 plan、issue、triage、progress、handoff 或 release 状态。
+- 是否需要 `repo-write`、`external-write`、网络、远端系统、账号 token 或高权限操作。
+- 是否能被项目 `AGENTS.md`、Push Gate、Code Review Gate 和 `Verification Matrix` 约束。
+- 是否有明确验证入口、回退方式和 owner。
+- 是否应该作为 repo-local skill、可选 profile、tooling-router 工具，或只吸收思想。
+
+默认不引入规划 / 流转类外部 skill，例如 `create-plan`、`to-prd`、`to-issues`、`issue-triage`。这些能力容易和三文件主线重复。
+
+确定性 CLI、扫描、CI 日志抓取、Sentry 事件读取、Web 测试探针等不应包装成第二套 LLM workflow；优先登记到 `.agents/references/tooling-map.md`，通过 `.agents/scripts/tooling-router.py` 显式运行。自动 PR 评论、push、部署、关闭 issue、更新 Sentry / Linear / Jira 等外部写操作必须先获得用户明确授权。
+
 ## Risk Tier / Verification Matrix / Tooling Map
 
 starter pack 使用风险分级控制流程税：
@@ -138,6 +158,10 @@ starter pack 使用风险分级控制流程税：
 - 认证 / 权限 / 租户隔离：正向和反向权限验证。
 - 跨前后端 / 多端联调：后端 focused、前端 build/UI、API 或浏览器 E2E 组合。
 - 部署 / 生产回归：artifact、backup/rollback、health、目标业务链路。
+
+高风险任务增加两个轻量闸门：
+- `Grill Check`：仅 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时触发；记录关键歧义、领域 / ADR 冲突、负向约束、推荐方案和用户确认状态。不强制完整外部 grill skill，不污染 fast path。
+- `Test Evidence Gate`：仅 bugfix、核心逻辑、跨层行为变化、`high` / `release` 任务触发；优先修复前复现、行为 / 公共接口测试、API smoke、浏览器回归或人工 QA 证据。项目没有测试基础时写 waiver，不强行制造脆弱测试。
 
 缺陷管理采用轻量闭环，不新增独立系统：
 - bugfix、回归、测试失败、生产问题或用户可复现异常才填写 `Defect Records`、`Defect Closure Criteria` 和 `Defect Status`。

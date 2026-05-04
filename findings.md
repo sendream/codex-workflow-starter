@@ -95,6 +95,20 @@
 - 影响：starter-pack 应补结构化 run manifest、dirty classifier、Tooling Gaps、Phase Change Gate 和 Knowledge Promotion Decision；不应把 tooling-router 放入 hook 或新增动态模板引擎。
 - 是否需要调整计划：是
 
+### Finding 13
+- 时间：2026-05-04
+- 来源：`mattpocock/skills`、`ComposioHQ/awesome-codex-skills` 本地克隆抽样、Gemini CLI 两轮评估
+- 结论：外部 skill 仓库适合作为 catalog / marketplace，不适合作为 starter-pack 默认依赖。`create-plan`、`to-prd`、`to-issues`、`issue-triage` 等规划 / 流转类能力与三文件和 `requirements-to-plan` 重复；`gh-fix-ci`、`sentry-triage`、`webapp-testing` 等更适合作为按需工具或 repo-local skill。
+- 影响：需要补 External Skill Intake，但不安装外部 skill，不批量复制到 Codex Home 或 starter-pack。
+- 是否需要调整计划：是
+
+### Finding 14
+- 时间：2026-05-04
+- 来源：Gemini negative-ROI 评估 + 本地复核
+- 结论：`grill` 和 `TDD` 如果全局强制会产生负收益：小任务被拖慢、遗留项目测试基建不足时陷入假测试、普通需求进入长轮次讨论。但在 `high` / `release` 且需求/边界不清或核心行为变化时，轻量 Grill Check 和 Test Evidence Gate 有助于减少需求偏差和后期返工。
+- 影响：只做高风险轻量 gate，并允许 waiver；不强制完整外部 skill 流程。
+- 是否需要调整计划：是
+
 ## Decisions
 
 ### Decision 1
@@ -137,6 +151,16 @@
 - 原因：run manifest、dirty classifier 和 Tooling Gaps 能直接降低长期项目的提交污染和证据散落；hook 重工具化和动态模板引擎会增加默认流程税和维护成本。
 - 备选方案为什么不用：只靠提示词要求“检查 git status”不够稳定；把所有检查自动化到 hooks 会让普通命令变慢且难以调试。
 
+### Decision 9
+- 决策内容：把 `awesome-codex-skills` 等外部 skill 仓库定位为 catalog，不作为默认依赖；项目需要时优先 repo-local skill，确定性 CLI / CI / Sentry / Web 探针走 tooling-router。
+- 原因：保留按需扩展能力，同时避免默认触发面扩大、状态源分裂和权限边界变宽。
+- 备选方案为什么不用：批量安装外部 skill 会污染 fast path；完全禁止外部 skill 会损失专项自动化和项目自选能力。
+
+### Decision 10
+- 决策内容：高风险任务增加轻量 Grill Check 和 Test Evidence Gate；不强制所有任务完整 grill / TDD。
+- 原因：高风险时提前澄清需求和拿到行为证据能降低返工；全局强制会增加流程税和假测试风险。
+- 备选方案为什么不用：完整外部 grill / TDD 流程太重；完全不吸收会错过减少需求偏差和回归的高收益点。
+
 ## Knowledge Promotion
 | target | update needed | action | reason |
 |---|---|---|---|
@@ -147,6 +171,8 @@
 | evidence/diff guard templates | yes | done | 补齐负向约束、验收证据、Diff-to-Plan 和失败止损 |
 | `workflow-details.md` | yes | done | 承接从 `AGENTS.md` 迁出的按需细节 |
 | release evidence hygiene | yes | done | 补 run manifest、dirty classifier、Tooling Gaps 和 Knowledge Promotion Decision |
+| external skill intake | yes | done | 补 catalog 定位、准入 checklist、repo-local/tooling-router 分流和外部写授权边界 |
+| grill / test evidence gates | yes | done | 仅 high / release 条件触发，避免 fast path 负收益 |
 | `README.md` | yes | done | 说明本次轻量优化 |
 | `codex_multi_project_final_total_v5.md` | yes | done | 同步设计原则 |
 
@@ -154,5 +180,5 @@
 - 当前阶段：已完成。
 - 目标：基于真实复杂任务复盘优化 starter-pack。
 - 已学到的关键事实：brainstorming 有价值，但需要阶段重判；测试已经融入，但需要模板化测试阶梯；缺陷管理需要轻量闭环；证据和 diff 边界比硬性行数限制更能减少返工；常驻规则要 thin-root，按需细节要有强路由；上下文压缩需要提前触发。
-- 已完成的事项：归档上一任务；读取真实任务证据；完成统计和优化方向判断；已落地 Design Gate 重判、Test Strategy Ladder、缺陷闭环、Acceptance Evidence、Negative Constraints、Diff-to-Plan、Failure Loop Guard、thin-root routing、上下文压缩触发、release evidence hygiene 并通过验证。
-- 下一步：等待用户决定是否提交/推送并同步到 Codex Home / 业务项目。
+- 已完成的事项：归档上一任务；读取真实任务证据；完成统计和优化方向判断；已落地 Design Gate 重判、Test Strategy Ladder、缺陷闭环、Acceptance Evidence、Negative Constraints、Diff-to-Plan、Failure Loop Guard、thin-root routing、上下文压缩触发、release evidence hygiene 并通过验证；已确认外部 skill catalog 的可行边界。
+- 下一步：等待用户决定是否提交/推送并同步。
