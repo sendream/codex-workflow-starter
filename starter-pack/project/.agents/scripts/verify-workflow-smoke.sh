@@ -67,6 +67,7 @@ require_file ".agents/scripts/graphify-stale-check.sh"
 require_file ".agents/scripts/run-workflow-evals.sh"
 require_file ".agents/scripts/validate-bootstrap.sh"
 require_file ".agents/scripts/tooling-router.py"
+require_file ".agents/scripts/classify-worktree-dirty.py"
 require_file ".agents/scripts/validate-local-skills.py"
 require_file ".agents/scripts/sensitive-command-guard.py"
 require_file ".agents/evals/case-06-graphify-refresh.md"
@@ -83,6 +84,7 @@ require_file ".agents/evals/case-22-path-sensitive-push-gate.md"
 require_file ".agents/evals/case-23-defect-management.md"
 require_file ".agents/evals/case-24-evidence-and-diff-guard.md"
 require_file ".agents/evals/case-25-thin-root-routing.md"
+require_file ".agents/evals/case-26-release-evidence-manifest.md"
 require_file ".agents/references/tooling-map.md"
 require_file ".agents/references/workflow-details.md"
 require_file ".agents/tasks/README.md"
@@ -138,6 +140,12 @@ else
   fail "tooling-router.py syntax"
 fi
 
+if python_syntax_check "$ROOT/.agents/scripts/classify-worktree-dirty.py"; then
+  pass "classify-worktree-dirty.py syntax"
+else
+  fail "classify-worktree-dirty.py syntax"
+fi
+
 if python_syntax_check "$ROOT/.agents/scripts/validate-local-skills.py"; then
   pass "validate-local-skills.py syntax"
 else
@@ -148,6 +156,16 @@ if python_syntax_check "$ROOT/.agents/scripts/sensitive-command-guard.py"; then
   pass "sensitive-command-guard.py syntax"
 else
   fail "sensitive-command-guard.py syntax"
+fi
+
+if python3 "$ROOT/.agents/scripts/classify-worktree-dirty.py" --root "$ROOT" --format json >/tmp/classify-worktree-dirty.json; then
+  if python3 -m json.tool /tmp/classify-worktree-dirty.json >/dev/null 2>&1; then
+    pass "dirty classifier emits valid JSON"
+  else
+    fail "dirty classifier emits valid JSON"
+  fi
+else
+  fail "dirty classifier runs"
 fi
 
 require_contains "AGENTS.md" '本文件是复杂任务定义的唯一权威来源' "project AGENTS remains complex-task authority"
@@ -167,14 +185,20 @@ require_contains "AGENTS.md" 'tooling-map\.md' "project AGENTS routes external t
 require_contains "AGENTS.md" 'tooling-router\.py' "project AGENTS routes tooling through tooling router"
 require_contains "AGENTS.md" 'Verification Matrix' "project AGENTS defines verification matrix"
 require_contains ".agents/references/workflow-details.md" 'Test Strategy Ladder' "workflow details defines test strategy ladder"
+require_contains ".agents/references/workflow-details.md" 'Phase Change Gate' "workflow details defines phase change gate"
 require_contains ".agents/references/workflow-details.md" 'Defect Management' "workflow details defines defect management"
 require_contains "AGENTS.md" 'Negative Constraints' "project AGENTS defines negative constraints"
 require_contains ".agents/references/workflow-details.md" 'Failure Loop Guard' "workflow details defines failure loop guard"
 require_contains ".agents/references/workflow-details.md" '每个验收项.*evidence method' "workflow details requires acceptance evidence mapping"
 require_contains "AGENTS.md" '重判.*Design Gate' "project AGENTS requires design re-gate on phase change"
+require_contains "AGENTS.md" 'Phase Change Gate' "project AGENTS defines phase change gate"
 require_contains "AGENTS.md" 'evidence' "project AGENTS requires verification evidence"
+require_contains "AGENTS.md" 'classify-worktree-dirty\.py' "project AGENTS routes dirty classifier in push gate"
+require_contains "AGENTS.md" 'secret-scan.*dependency-scan|dependency-scan.*secret-scan' "project AGENTS requires release tooling gap handling"
 require_contains "AGENTS.md" 'browser-regression\.md' "project AGENTS exposes optional browser regression reference"
 require_contains ".agents/references/workflow-details.md" 'README' "workflow details keeps README/reference promotion guidance"
+require_contains ".agents/references/workflow-details.md" 'promote.*defer.*none|defer.*promote.*none' "workflow details defines knowledge promotion decision"
+require_contains ".agents/references/workflow-details.md" 'Dirty Worktree Classifier' "workflow details defines dirty worktree classifier"
 require_contains "AGENTS.md" 'Architecture Impact' "project AGENTS defines conditional architecture impact"
 require_contains ".agents/skills/ship-check/SKILL.md" 'repo / branch / base' "ship-check tracks collaboration metadata when needed"
 require_contains "AGENTS.md" 'skill-creator' "project AGENTS routes skill authoring through skill-creator"
@@ -191,6 +215,8 @@ require_contains "code_review.md" 'Red-team checklist' "code review includes red
 require_contains "code_review.md" 'Push review' "code review includes push review"
 require_contains "code_review.md" 'approval-required' "code review handles approval-required tooling"
 require_contains "code_review.md" '\.agents/runs/<run_id>' "code review checks run evidence"
+require_contains "code_review.md" 'Dirty Worktree Summary' "code review checks dirty worktree summary"
+require_contains "code_review.md" 'Tooling Gaps' "code review checks tooling gaps"
 require_contains "code_review.md" 'Test Strategy Ladder' "code review checks test strategy ladder"
 require_contains "code_review.md" '缺陷闭环' "code review checks defect closure"
 require_contains "code_review.md" 'Diff-to-plan' "code review checks diff-to-plan"
@@ -207,7 +233,9 @@ require_contains ".agents/skills/planning-with-files/SKILL.md" 'planning-session
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Architecture Impact' "planning-with-files tracks architecture impact"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Knowledge Promotion' "planning-with-files tracks knowledge promotion"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Run Evidence' "planning-with-files tracks run evidence"
-require_contains ".agents/skills/planning-with-files/SKILL.md" 'Re-gate before code' "planning-with-files requires re-gate before code after phase change"
+require_contains ".agents/skills/planning-with-files/SKILL.md" 'Phase Change Gate' "planning-with-files requires phase change gate"
+require_contains ".agents/skills/planning-with-files/SKILL.md" 'Dirty worktree rule' "planning-with-files requires dirty worktree rule"
+require_contains ".agents/skills/planning-with-files/SKILL.md" 'Run manifest rule' "planning-with-files records run manifest rule"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Test ladder rule' "planning-with-files requires test ladder"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Defect lifecycle rule' "planning-with-files requires defect lifecycle"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Failure loop rule' "planning-with-files requires failure loop guard"
@@ -224,6 +252,7 @@ require_contains ".agents/templates/task_plan.md" 'Verification Matrix' "task pl
 require_contains ".agents/templates/task_plan.md" 'Negative Constraints' "task plan template has negative constraints"
 require_contains ".agents/templates/task_plan.md" 'Acceptance Evidence Map' "task plan template has acceptance evidence map"
 require_contains ".agents/templates/task_plan.md" 'Design Checkpoint' "task plan template has design checkpoint"
+require_contains ".agents/templates/task_plan.md" 'Phase Change Notes' "task plan template tracks phase change notes"
 require_contains ".agents/templates/task_plan.md" 'not-needed / light / full' "task plan template records brainstorming tier"
 require_contains ".agents/templates/task_plan.md" 'Architecture Impact' "task plan template records architecture impact"
 require_contains ".agents/templates/task_plan.md" 'input \| output \| acceptance' "task plan template has micro-spec execution columns"
@@ -233,6 +262,7 @@ require_contains ".agents/templates/task_plan.md" 'Defect Closure Criteria' "tas
 require_contains ".agents/templates/progress.md" 'Release note' "progress template has release metadata"
 require_contains ".agents/templates/progress.md" 'Task ID' "progress template has task id"
 require_contains ".agents/templates/progress.md" 'Run Evidence' "progress template tracks run evidence"
+require_contains ".agents/templates/progress.md" 'manifest\.json' "progress template references run manifest"
 require_contains ".agents/templates/progress.md" 'Acceptance Evidence' "progress template tracks acceptance evidence"
 require_contains ".agents/templates/progress.md" 'Diff-to-Plan' "progress template tracks diff-to-plan"
 require_contains ".agents/templates/progress.md" 'Failure Loop Guard' "progress template tracks failure loop guard"
@@ -245,10 +275,13 @@ require_contains ".agents/templates/progress.md" 'push_gate' "progress template 
 require_contains ".agents/templates/progress.md" 'brainstorming' "progress template tracks brainstorming"
 require_contains ".agents/templates/progress.md" 'repo / branch / base' "progress template tracks repo branch base"
 require_contains ".agents/templates/progress.md" 'collaboration notes' "progress template tracks collaboration notes"
+require_contains ".agents/templates/progress.md" 'Dirty Worktree Summary' "progress template tracks dirty worktree summary"
+require_contains ".agents/templates/progress.md" 'Tooling Gaps' "progress template tracks tooling gaps"
 require_contains ".agents/templates/progress.md" 'Context Compaction' "progress template tracks context compaction"
 require_contains ".agents/templates/progress.md" 'Defect Status' "progress template tracks defect status"
 require_contains ".agents/templates/findings.md" 'External / Visual Findings' "findings template captures external findings"
 require_contains ".agents/templates/findings.md" 'Knowledge Promotion' "findings template tracks knowledge promotion"
+require_contains ".agents/templates/findings.md" 'promote / defer / none' "findings template records knowledge promotion decision"
 require_contains ".agents/templates/findings.md" '3-Strike rule' "findings template records 3-strike protocol"
 require_contains ".agents/templates/findings.md" 'Defect Records' "findings template records defects"
 require_contains ".agents/templates/findings.md" '\.agents/runs/<run_id>' "findings template keeps long logs in run artifacts"
@@ -264,6 +297,8 @@ require_contains ".agents/skills/ship-check/SKILL.md" 'Defect Records' "ship-che
 require_contains ".agents/skills/ship-check/SKILL.md" 'Impact Scope' "ship-check checks impact scope"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Push Gate' "ship-check checks push gate"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Run Evidence' "ship-check checks run evidence"
+require_contains ".agents/skills/ship-check/SKILL.md" 'Dirty Worktree Summary' "ship-check checks dirty worktree summary"
+require_contains ".agents/skills/ship-check/SKILL.md" 'Tooling Gaps' "ship-check checks tooling gaps"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Acceptance Evidence' "ship-check checks acceptance evidence"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Diff-to-Plan' "ship-check checks diff-to-plan"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Negative Constraints' "ship-check checks negative constraints"
@@ -283,6 +318,7 @@ require_contains ".agents/evals/case-22-path-sensitive-push-gate.md" 'Path Sensi
 require_contains ".agents/evals/case-23-defect-management.md" 'Defect Management' "defect management eval exists"
 require_contains ".agents/evals/case-24-evidence-and-diff-guard.md" 'Evidence And Diff Guard' "evidence and diff guard eval exists"
 require_contains ".agents/evals/case-25-thin-root-routing.md" 'Thin Root Routing' "thin root routing eval exists"
+require_contains ".agents/evals/case-26-release-evidence-manifest.md" 'Release Evidence Manifest' "release evidence manifest eval exists"
 require_contains ".agents/skills/project-context/SKILL.md" 'workflow-dirty.flag' "project-context exposes workflow dirty flag"
 require_contains ".agents/skills/project-context/SKILL.md" 'tooling-map\.md' "project-context can read tooling map"
 require_contains ".agents/skills/project-context/SKILL.md" 'latest-smoke.log' "project-context exposes latest smoke log when dirty"
@@ -315,7 +351,9 @@ require_contains ".agents/references/tooling-map.md" 'sensitive-command-guard\.p
 require_not_contains ".agents/references/tooling-map.md" 'disabled / trial / available / required' "tooling map uses concrete status defaults"
 require_not_contains ".agents/references/tooling-map.md" 'none / warn / block' "tooling map uses concrete blocking defaults"
 require_contains ".agents/templates/progress.md" 'Changed Files Manifest' "progress template tracks changed file manifest"
+require_contains ".agents/templates/progress.md" 'Dirty Worktree Summary' "progress template tracks dirty worktree summary"
 require_contains ".agents/templates/progress.md" 'Verification Waivers' "progress template tracks verification waivers"
+require_contains ".agents/templates/progress.md" 'Tooling Gaps' "progress template tracks tooling gaps"
 require_contains ".agents/templates/progress.md" 'Browser / UI Evidence' "progress template tracks browser UI evidence"
 require_contains ".agents/references/project-conventions.md" 'Environment / path policy' "project conventions include path policy"
 require_contains ".agents/references/project-conventions.md" 'Sensitive operation policy' "project conventions include sensitive policy"
@@ -323,7 +361,9 @@ require_contains ".agents/references/common-pitfalls.md" 'WSL Windows Path Confu
 require_contains ".agents/references/common-pitfalls.md" 'Sensitive Guard As Quality Gate' "common pitfalls include sensitive guard misuse"
 require_contains ".agents/references/common-pitfalls.md" 'Red-team Checklist As A New Gate' "common pitfalls include red-team misuse"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Changed Files Manifest' "ship-check requires changed file manifest when needed"
+require_contains ".agents/skills/ship-check/SKILL.md" 'Dirty Worktree Summary' "ship-check requires dirty worktree summary when needed"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Verification Waivers' "ship-check handles verification waivers"
+require_contains ".agents/skills/ship-check/SKILL.md" 'Tooling Gaps' "ship-check handles tooling gaps"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Browser / UI Evidence' "ship-check handles browser UI evidence"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Architecture Impact' "ship-check checks architecture impact"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Knowledge Promotion' "ship-check checks knowledge promotion"
@@ -343,6 +383,9 @@ require_contains ".agents/scripts/run-workflow-evals.sh" 'REQUIRED_CASES' "workf
 require_contains ".agents/scripts/validate-local-skills.py" 'name.*must match folder' "local skill validator checks folder/name match"
 require_contains ".agents/scripts/validate-local-skills.py" 'description is longer' "local skill validator checks description length"
 require_contains ".agents/scripts/validate-local-skills.py" 'auxiliary docs do not belong' "local skill validator rejects auxiliary docs"
+require_contains ".agents/scripts/tooling-router.py" 'manifest\.json' "tooling-router writes run manifest"
+require_contains ".agents/scripts/classify-worktree-dirty.py" 'SENSITIVE_MARKERS' "dirty classifier detects sensitive paths"
+require_contains ".agents/scripts/classify-worktree-dirty.py" 'GENERATED_MARKERS' "dirty classifier detects generated artifacts"
 require_contains ".agents/evals/case-20-lightweight-handoff-collaboration.md" 'Lightweight Handoff And Collaboration' "lightweight handoff collaboration eval exists"
 require_contains ".agents/evals/case-20-lightweight-handoff-collaboration.md" '不创建独立 `SCM Manifest`' "eval prevents parallel SCM manifest"
 require_contains ".agents/evals/case-20-lightweight-handoff-collaboration.md" '条件触发' "eval keeps new governance conditional"
@@ -507,6 +550,11 @@ assert data["ids"]["trace_id"] == "trace_smoke"
 assert all(item["status"] == "passed" for item in data["results"])
 artifact = root / data["artifact"]
 assert artifact.exists()
+manifest = root / data["run_manifest"]
+assert manifest.exists()
+manifest_data = json.load(open(manifest, encoding="utf-8"))
+assert manifest_data["ids"]["run_id"] == "run_smoke"
+assert data["artifact"] in manifest_data["artifacts"]
 artifact_data = json.load(open(artifact, encoding="utf-8"))
 assert artifact_data["ids"]["run_id"] == "run_smoke"
 PY
@@ -540,6 +588,7 @@ assert data["exit_code"] == 3
 assert data["approval_required"][0]["action"] == "approval-required"
 assert not data.get("results")
 assert (root / data["artifact"]).exists()
+assert (root / data["run_manifest"]).exists()
 PY
   then
     pass "tooling-router requires approval before running protected tools"

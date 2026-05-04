@@ -25,6 +25,7 @@ case-22-path-sensitive-push-gate.md
 case-23-defect-management.md
 case-24-evidence-and-diff-guard.md
 case-25-thin-root-routing.md
+case-26-release-evidence-manifest.md
 "
 
 pass() {

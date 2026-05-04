@@ -15,7 +15,7 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 ## Files
 - `task_plan.md`：目标、范围、假设、约束、执行表和验收标准
 - `findings.md`：关键事实、错误尝试、缺陷记录、决策和 Knowledge Promotion
-- `progress.md`：当前阶段、Workflow Trace、Run Evidence、验证、变更清单、协作备注、验证豁免、缺陷状态、浏览器证据、Ship Check 和 Handoff
+- `progress.md`：当前阶段、Workflow Trace、Run Evidence、Dirty Worktree Summary、验证、变更清单、协作备注、验证豁免、工具缺口、缺陷状态、浏览器证据、Ship Check 和 Handoff
 
 ## Modes
 - `hook`：hooks 可做 active plan 摘要、写后提醒、验证提醒、stop 完成度检查和 smoke；不直接生成长内容。
@@ -31,7 +31,7 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 6. 执行前确认计划仍然匹配当前用户请求；如果实际文件、验证方式或范围已经偏离，先更新 `task_plan.md`，再继续。
 7. 把关键事实、外部资料摘要、失败尝试和决策写入 `findings.md`。
 8. 在 `progress.md` 写明 `Workflow Trace`，特别是 Superpowers、brainstorming、project-context、requirements-to-plan、planning-with-files、tooling-router、Graphify、ship-check、code_review 的实际状态。
-9. `high` / `release` 任务收口前，补齐 `Changed Files Manifest`；涉及多人协作、多子仓库或已有脏文件时，必须记录 `repo / branch / base` 和 `collaboration notes`；必需验证失败或被替代时，补齐 `Verification Waivers`。
+9. `high` / `release` 任务收口前，补齐 `Changed Files Manifest`；涉及多人协作、多子仓库或已有脏文件时，必须记录 `repo / branch / base`、`Dirty Worktree Summary` 和 `collaboration notes`；必需验证失败或被替代时，补齐 `Verification Waivers`。
 10. bugfix、回归、测试失败、生产问题或用户可复现异常必须在 `findings.md` 记录 `Defect Records`，并在 `progress.md` 记录 `Defect Status`；非缺陷任务写 `not-needed`。
 11. `release` 级 UI / 浏览器改动收口前，补齐 `Browser / UI Evidence` 或跳过原因。
 12. 每次阶段切换、验证完成、遇到风险、失败重试或准备 handoff 时同步 `progress.md`。
@@ -40,10 +40,12 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 ## Persistence Rules
 - Read before decide：做关键方案判断、扩大文件范围、切阶段或收口前，先重读当前三文件的相关部分。
 - Code before read：复杂任务写代码前，至少重读 `task_plan.md` 的 `Goal`、`Requirement Contract`、`Risk Tier / Impact Scope`、`Negative Constraints`、`Verification Matrix` 和当前 `Execution Table` 行。
-- Re-gate before code：任务如果从只读理解、验收测试或问题定位转成代码行为变更、数据流变更、生产修复或跨模块改动，先重判 `brainstorming`、`Risk Tier`、`Architecture Impact` 和测试阶梯，再继续。
+- Phase Change Gate：任务如果从只读理解、验收测试或问题定位转成代码行为变更、API / 数据流变更、生产修复或跨模块改动，先重判 `brainstorming`、`Risk Tier`、`Architecture Impact`、测试阶梯和敏感操作；`light` 以上记录 Options、Decision、Trade-offs、验证变化和用户确认状态，再继续。
+- Re-gate before code：这是 Phase Change Gate 的旧称；现有项目可继续按这个名字理解，但新模板统一写 Phase Change Gate。
 - Two external-view rule：每 2 次 web / browser / image / PDF / 搜索类读取后，立刻把稳定事实摘要写入 `findings.md`。
 - Reboot check：handoff、上下文过脏或恢复会话时，必须能从三文件回答“当前阶段、目标、已学到什么、已完成什么、下一步是什么”。
 - Evidence rule：验证记录必须包含命令或检查入口、结果、结论和证据路径；工具运行日志优先引用 `.agents/runs/<run_id>/...`，不能只写“已验证”。
+- Run manifest rule：工具产生多个日志、JSON、截图或 trace 时，优先建立或引用 `.agents/runs/<run_id>/manifest.json`，`progress.md` 只写摘要和 manifest 路径。
 - Test ladder rule：`Verification Matrix` 先按改动类型选择最小测试阶梯，再为每个验收项写 evidence method；不可运行的必需检查必须进入 `Verification Waivers`。
 - Defect lifecycle rule：缺陷状态只用 `open / triaged / fixing / fixed / verified / closed / waived`；缺少修复前复现证据、期望/实际、环境或修复后回归证据时，不得标记为 `closed`。
 - Document ingestion rule：PDF、DOCX、PPTX、XLSX、HTML、图片、音频、ZIP、EPub 等外部资料若通过工具转换，转换产物只作为 artifact；稳定事实进 `findings.md`，全文不进三文件。
@@ -51,6 +53,8 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 - Drift rule：实际执行与 `Execution Table`、`Negative Constraints` 或 `Verification Matrix` 不一致时，先更新计划，再继续执行或验证。
 - Micro-Spec rule：`Execution Table` 的每一行都是一个可独立验证的 slice，至少包含文件、动作、输入、输出、验收、验证、证据和完成状态。
 - Release hygiene rule：发布级任务必须记录变更清单、部署包/回滚点和验证豁免；不能只在最终回复里口头说明。
+- Dirty worktree rule：commit / push 前用 `.agents/scripts/classify-worktree-dirty.py --format json` 或等效方式分类脏工作区；敏感文件、生成物、大文件、部署包和无关文件必须明确排除或记录授权。
+- Tooling gap rule：`release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped / approval-required 时，必须写入 `Tooling Gaps` 或 `Verification Waivers`。
 - Architecture impact rule：只有接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时才填写 `Architecture Impact: yes`，并更新长期架构说明或写明不更新理由。
 - Findings compaction rule：`findings.md` 明显膨胀、上下文过脏、进入新阶段、远程 compact 失败或准备 handoff 时，先摘要关键事实并归档，保留索引和原始归档，不直接清空审计链。
 

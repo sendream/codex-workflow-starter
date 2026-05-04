@@ -393,7 +393,7 @@ project-x/
    - `findings.md`
    - `progress.md`
 7. 开始执行前按 `Risk Tier` 和模板伸缩规则填写必要的 `Requirement Contract`、`Negative Constraints`、`Verification Matrix`、`Execution Table` 等字段
-8. 如果任务从纯验证、部署确认或问题定位演变成修改代码、改变产品行为、改变数据流、生产修复或跨模块改动，写代码前重判 `brainstorming` Design Gate、`Risk Tier`、`Architecture Impact` 和 `Verification Matrix`
+8. 如果任务从纯验证、部署确认或问题定位演变成修改代码、改变产品行为、改变数据流、生产修复或跨模块改动，触发 Phase Change Gate：写代码前重判 `brainstorming` Design Gate、`Risk Tier`、`Architecture Impact`、`Test Strategy` 和 `Verification Matrix`
 9. 写代码或扩大范围前执行 Read-Before-Decide
 10. 如需要外部工具，读取 `.agents/references/tooling-map.md`，只按当前风险选择必要工具
 11. 如果 `Risk Tier` 是 `high` 或 `release`，至少运行 `tooling-router.py --mode plan` 并记录 plan/run/skip reason
@@ -430,7 +430,9 @@ project-x/
 
 ## Release Hygiene
 - `Changed Files Manifest` 区分本任务改动、既有脏文件、生成物和部署包。
-- `Run Evidence` 记录关键工具运行、状态和 artifact 路径，不把长日志写进 `progress.md`。
+- `Dirty Worktree Summary` 通过 `.agents/scripts/classify-worktree-dirty.py --format json` 或等效方式区分 sensitive、generated、workflow-state、source-or-doc 和 large。
+- `Run Evidence` 记录关键工具运行、状态和 `.agents/runs/<run_id>/manifest.json` / artifact 路径，不把长日志写进 `progress.md`。
+- `Tooling Gaps` 记录 `release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 的原因、替代证据和 owner。
 - `Verification Waivers` 记录必需验证失败、超时、不可运行或被替代验证覆盖的原因、替代证据和 owner。
 - `Browser / UI Evidence` 记录 release 级 UI / 浏览器改动的截图、trace、report、CDP check 或跳过原因。
 - Handoff 的归档路径必须对应当前任务，不能沿用上一任务。
@@ -495,7 +497,7 @@ project-x/
 - 同一错误连续失败 3 次必须停止盲目重试；第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。涉及生产、数据库、权限、认证、部署或可能扩大损害的操作时，不等到第 3 次，先停下说明风险、当前证据和回退点。
 - `local-checklist` 是混合审查：先确认机器验证，再做短语义审查；不能用 linter 替代需求、架构、数据和权限审查。
 - 如需外部工具，按 `.agents/references/tooling-map.md` 的状态和阻断策略执行。
-- `high` / `release` 任务通过 `Changed Files Manifest` 记录本任务改动、既有脏文件、生成物、部署包；多人协作场景补 `repo / branch / base` 和 `collaboration notes`。
+- `high` / `release` 任务通过 `Changed Files Manifest` 和 `Dirty Worktree Summary` 记录本任务改动、既有脏文件、敏感文件、生成物、大文件、部署包；多人协作场景补 `repo / branch / base` 和 `collaboration notes`。
 - Red-team checklist 是 `Code Review Gate` 的子清单；普通任务 push 前轻量检查，`standard` 记录轻量结论，`high` / `release` 完整记录。
 - Codex 被要求 push 前必须检查验证结果、敏感操作、脏文件、生成物和未验证风险。
 - 长会话接近上下文上限、三文件明显膨胀或 remote compact 失败时，优先归档当前三文件并开启新会话；不要把旧长上下文当作唯一事实源。

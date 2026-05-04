@@ -88,6 +88,13 @@
 - 影响：必须把 sensitive guard 移到窄 `PreToolUse Bash`，并明确不启用 broad PreToolUse、路径改写或长上下文注入。
 - 是否需要调整计划：是
 
+### Finding 12
+- 时间：2026-05-03
+- 来源：`kxslyy` release 任务三文件、`git status`、`.agents/runs/*`、Gemini CLI Plan 只读评审
+- 结论：三文件和证据矩阵有效，但 release 任务中证据仍散在 `progress.md`、`findings.md` 和 `.codex-tmp`；工作区存在大量既有脏文件、生成物和敏感路径风险；tooling-router 能识别 secret/dependency scan，但 disabled 时容易被写成“非阻断”而不是显式 waiver。
+- 影响：starter-pack 应补结构化 run manifest、dirty classifier、Tooling Gaps、Phase Change Gate 和 Knowledge Promotion Decision；不应把 tooling-router 放入 hook 或新增动态模板引擎。
+- 是否需要调整计划：是
+
 ## Decisions
 
 ### Decision 1
@@ -125,6 +132,11 @@
 - 原因：只有 PreToolUse 才能提供 Bash 命令执行前的 warning / strict block；PostToolUse 不能承诺事前安全防护。
 - 备选方案为什么不用：把文档降级为“事后审计”虽然可行，但会降低 sensitive guard 的实际价值；启用 broad PreToolUse 自动注入会增加流程税和上下文污染风险。
 
+### Decision 8
+- 决策内容：接受 `kxslyy` release 复盘中的结构化证据和脏工作区优化，但拒绝把 tooling-router 自动放入 hooks、拒绝动态模板注入。
+- 原因：run manifest、dirty classifier 和 Tooling Gaps 能直接降低长期项目的提交污染和证据散落；hook 重工具化和动态模板引擎会增加默认流程税和维护成本。
+- 备选方案为什么不用：只靠提示词要求“检查 git status”不够稳定；把所有检查自动化到 hooks 会让普通命令变慢且难以调试。
+
 ## Knowledge Promotion
 | target | update needed | action | reason |
 |---|---|---|---|
@@ -134,6 +146,7 @@
 | defect management templates | yes | done | 补齐缺陷记录、关闭条件和状态 |
 | evidence/diff guard templates | yes | done | 补齐负向约束、验收证据、Diff-to-Plan 和失败止损 |
 | `workflow-details.md` | yes | done | 承接从 `AGENTS.md` 迁出的按需细节 |
+| release evidence hygiene | yes | done | 补 run manifest、dirty classifier、Tooling Gaps 和 Knowledge Promotion Decision |
 | `README.md` | yes | done | 说明本次轻量优化 |
 | `codex_multi_project_final_total_v5.md` | yes | done | 同步设计原则 |
 
@@ -141,5 +154,5 @@
 - 当前阶段：已完成。
 - 目标：基于真实复杂任务复盘优化 starter-pack。
 - 已学到的关键事实：brainstorming 有价值，但需要阶段重判；测试已经融入，但需要模板化测试阶梯；缺陷管理需要轻量闭环；证据和 diff 边界比硬性行数限制更能减少返工；常驻规则要 thin-root，按需细节要有强路由；上下文压缩需要提前触发。
-- 已完成的事项：归档上一任务；读取真实任务证据；完成统计和优化方向判断；已落地 Design Gate 重判、Test Strategy Ladder、缺陷闭环、Acceptance Evidence、Negative Constraints、Diff-to-Plan、Failure Loop Guard、thin-root routing、上下文压缩触发并通过验证。
+- 已完成的事项：归档上一任务；读取真实任务证据；完成统计和优化方向判断；已落地 Design Gate 重判、Test Strategy Ladder、缺陷闭环、Acceptance Evidence、Negative Constraints、Diff-to-Plan、Failure Loop Guard、thin-root routing、上下文压缩触发、release evidence hygiene 并通过验证。
 - 下一步：等待用户决定是否提交/推送并同步到 Codex Home / 业务项目。

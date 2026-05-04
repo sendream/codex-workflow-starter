@@ -23,7 +23,7 @@
 - 如果当前会话没有子代理权限、用户未授权或运行时不支持，就先完成 `local-checklist`，并明确记录没有执行 `enhanced-review` 的原因和风险。
 - 如果当前 `Risk Tier` 是 `high` 或 `release`，先查看 `.agents/references/tooling-map.md` 是否有相关 `warn` 或 `block` 工具；只运行与本次改动匹配的工具，不默认跑全量工具。
 - 工具选择必须优先使用 `.agents/scripts/tooling-router.py --mode plan`；需要执行时使用 `.agents/scripts/tooling-router.py --mode run`，不要在 review 中手工复制一套工具路由逻辑。
-- `release` review 必须查看 `progress.md` 的 `Changed Files Manifest`、`Verification Waivers` 和 `Browser / UI Evidence`；缺失时作为交付风险提出。
+- `release` review 必须查看 `progress.md` 的 `Changed Files Manifest`、`Dirty Worktree Summary`、`Verification Waivers`、`Tooling Gaps` 和 `Browser / UI Evidence`；缺失时作为交付风险提出。
 
 ## Local review mode
 `local-checklist` 是混合审查，不是纯 LLM 肉眼 review，也不是只跑 linter。
@@ -65,12 +65,14 @@
 - 每个验收项是否映射到 command、artifact、截图、trace、API 响应或人工 QA 记录？
 - 必需验证是否有 evidence：命令、exit code、`.agents/runs/<run_id>/...` artifact、截图路径或人工 QA 记录？
 - `.agents/references/tooling-map.md` 中与当前风险匹配的 `block` 工具是否已通过，或已明确说明未运行原因？
+- `release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，是否写入 `Tooling Gaps` 或 `Verification Waivers`？
 - 必需验证失败、超时或被替代时，`Verification Waivers` 是否说明了原因、替代证据、owner 和后续动作？
 - 未验证部分是否说清楚原因和风险？
 
 ### 6. Handoff quality
 - `task_plan.md`、`findings.md`、`progress.md` 是否同步更新？
 - `Changed Files Manifest` 是否区分了本任务改动、既有脏文件、生成物和部署包；多人协作或多子仓库场景是否记录了 `repo / branch / base` 和 `collaboration notes`？
+- `Dirty Worktree Summary` 是否解释了敏感文件、生成物、大文件、部署包和无关文件如何排除或授权？
 - `Diff-to-Plan` 是否检查了实际改动文件、负向约束和意外文件说明？
 - 需要更新的 README、references、ADR 或配置说明是否已更新，或在 `Knowledge Promotion` 写明不更新理由？
 - 下一阶段起点和最大风险是否写清楚？
@@ -103,6 +105,7 @@ Red-team 是本文件的高风险子清单，不是独立 gate。
 当用户要求 commit / push 时，push 前必须完成：
 - 查看 `git status --short` 和 staged diff，确认只包含本任务应提交内容。
 - 确认阻断验证通过；失败、超时或跳过已记录 `Verification Waivers`。
+- 运行或等效执行 `.agents/scripts/classify-worktree-dirty.py --format json`，确认敏感文件、生成物、大文件和无关文件未混入 staged diff。
 - 执行 Diff-to-Plan 检查，确认未违反 Scope、Negative Constraints 和 Changed Files Manifest。
 - 执行 Red-team checklist；`high` / `release` 写入 `progress.md`。
 - 检查 `.env`、`.ssh`、私钥、token、部署包、截图、HAR、日志和大文件是否误入提交。

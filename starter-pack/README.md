@@ -94,7 +94,7 @@ Superpowers `brainstorming` 在 starter pack 中采用分级 Design Gate，不�
 
 visual companion 只在 UI 视觉问题确实需要展示时显式询问，不因普通 UI 任务自动启用。
 
-`not-needed` 不是永久结论：如果纯验证、部署确认或问题定位后来演变成修改代码、改变产品行为、改变数据流、生产修复或跨模块改动，必须在写代码前重判 Design Gate，并同步 `Risk Tier`、`Architecture Impact` 和 `Verification Matrix`。
+`not-needed` 不是永久结论：如果纯验证、部署确认或问题定位后来演变成修改代码、改变产品行为、改变数据流、生产修复或跨模块改动，必须触发 Phase Change Gate，在写代码前重判 Design Gate，并同步 `Risk Tier`、`Architecture Impact`、`Test Strategy` 和 `Verification Matrix`。`light` 以上只要求记录 Options、Decision、Trade-offs、验证变化和用户确认状态，不强制完整 spec。
 
 ## Code Review Gate
 
@@ -215,7 +215,9 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 
 发布级任务需要额外防止长期项目里的状态污染：
 - `Changed Files Manifest`：写入 `progress.md`，区分本任务改动、既有脏文件、生成物和部署包。
-- `Run Evidence`：写入关键命令、状态和 `.agents/runs/<run_id>/...` artifact，不把长日志写进 `progress.md`。
+- `Dirty Worktree Summary`：commit / push 前用 `.agents/scripts/classify-worktree-dirty.py --format json` 或等效检查，区分 sensitive、generated、workflow-state、source-or-doc 和 large。
+- `Run Evidence`：写入关键命令、状态和 `.agents/runs/<run_id>/manifest.json` / artifact，不把长日志写进 `progress.md`。
+- `Tooling Gaps`：`release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，必须记录 waiver、替代证据或 owner。
 - `Verification Waivers`：必需验证失败、超时、不可运行或被替代验证覆盖时填写，不允许只在最终回复里口头说明。
 - `Browser / UI Evidence`：`release` 级 UI / 浏览器改动记录截图、trace、report、CDP check 或明确跳过原因。
 - Handoff 归档状态必须对应当前任务，不能沿用上一任务的 `.agents/tasks/...` 路径。
@@ -225,7 +227,7 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 长期项目会遇到新会话接手、多人协作和架构知识漂移，但这些能力不能变成所有任务的固定流程税。starter pack 采用条件触发：
 - `README.md` 只作为 onboarding 导航入口；starter 只提供 `.agents/templates/project-readme.md`，不自动覆盖真实项目 README。
 - `project-context` 只有在新会话、陌生项目、用户询问“怎么开始项目”或需要确认项目边界时才读取 README。
-- `findings.md` 使用 `Knowledge Promotion` 表判断稳定结论是否需要提升到 README 或 `.agents/references/`，不新增独立知识沉淀文件。
+- `findings.md` 使用 `Knowledge Promotion` 表判断稳定结论是否需要提升到 README 或 `.agents/references/`，决策只用 `promote / defer / none`，不新增独立知识沉淀文件。
 - `progress.md` 的 `Changed Files Manifest` 在多人协作、多子仓库或已有脏文件时记录 `repo / branch / base` 和 `collaboration notes`，不新增独立 SCM 文件。
 - `task_plan.md` 的 `Architecture Impact` 默认 `none`；只有接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时才标记 `yes`。
 - 长会话接近上下文上限、`findings.md` / `progress.md` 明显膨胀，或出现 remote compact 失败时，优先归档三文件并开启新会话；新会话只读取 `AGENTS.md`、当前三文件和必要 references，不继续依赖旧长上下文。

@@ -50,10 +50,11 @@
 
 ## Run Evidence
 > 记录本轮关键工具运行证据；日志和 JSON 摘要优先放在 `.agents/runs/<run_id>/`，不要把长日志直接粘贴到本文。
+> 如存在 `.agents/runs/<run_id>/manifest.json`，优先引用 manifest；本文只保留摘要和链接。
 
-| run_id | trace_id | tool / command | status | artifact | notes |
+| run_id | trace_id | tool / command | status | manifest / artifact | notes |
 |---|---|---|---|---|---|
-| optional / 待填写 | optional / 待填写 | 待填写 | pass / fail / skipped / approval-required | `.agents/runs/<run_id>/...` / none | 待填写 |
+| optional / 待填写 | optional / 待填写 | 待填写 | pass / fail / skipped / approval-required | `.agents/runs/<run_id>/manifest.json` / `.agents/runs/<run_id>/...` / none | 待填写 |
 
 ## Acceptance Evidence
 > 每个验收项至少对应一个证据；证据可以是命令、artifact、截图、trace、API 响应摘要或人工 QA 记录。
@@ -95,6 +96,17 @@
 | deployment package | none / 待填写 | pending / checked | 发布包、备份、回滚点 |
 | collaboration notes | none / 待填写 | pending / checked | 多人协作、子仓库、禁止触碰文件、未提交状态说明 |
 
+## Dirty Worktree Summary
+> commit / push 前填写；推荐用 `.agents/scripts/classify-worktree-dirty.py --format json` 或等效检查。无 git 仓库时写明事实。
+
+| category | count | action | notes |
+|---|---:|---|---|
+| sensitive | 0 | excluded / reviewed / blocked / not-needed | `.env`、密钥、token、私钥等 |
+| generated | 0 | excluded / reviewed / blocked / not-needed | 构建产物、日志、缓存、graphify-out、数据库文件等 |
+| workflow-state | 0 | included / excluded / reviewed / not-needed | `.agents`、`.codex`、三文件等 |
+| source-or-doc | 0 | included / excluded / reviewed / not-needed | 本任务源代码或文档 |
+| large | 0 | excluded / reviewed / blocked / not-needed | 大文件或部署包 |
+
 ## Diff-to-Plan
 > 收口或 review 时填写；检查实际 diff 是否越过 `task_plan.md` 的 Scope、Negative Constraints 和 Execution Table。
 
@@ -131,6 +143,13 @@
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
 |---|---|---|---|---|
 | none / 待填写 | 待填写 | 待填写 | yes / no / conditional | 待填写 |
+
+## Tooling Gaps
+> `high` / `release` 任务中，匹配工具 disabled / missing / skipped / approval-required 时填写；没有则写 `none`。
+
+| tool class | status | reason | substitute evidence | owner / follow-up |
+|---|---|---|---|---|
+| none / secret-scan / dependency-scan / sast / semantic-search | disabled / missing / skipped / approval-required / not-needed | 待填写 | 待填写 | 待填写 |
 
 ## Defect Status
 > 仅在 bugfix、回归、测试失败、生产问题或用户可复现异常时填写；非缺陷任务可写 `not-needed`。

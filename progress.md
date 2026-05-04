@@ -29,6 +29,7 @@
 | code_review | local-checklist | 已检查缺陷管理没有引入独立 tracker 或默认重流程 |
 | red_team | done | 已检查流程税、重复 defect 流程和默认 hook 扩张 |
 | sensitive_guard | done | full profile 已改为窄 `PreToolUse Bash` 事前检查；strict 才 block |
+| release_evidence_hygiene | done | 已落地 run manifest、dirty classifier、Tooling Gaps、Phase Change Gate 和 Knowledge Promotion Decision |
 | push_gate | not-needed | 用户未要求提交/推送 |
 
 ## Evidence Summary
@@ -57,6 +58,7 @@
 - [x] 落地 case-25 与 smoke 行数预算，覆盖 thin-root routing。
 - [x] 根据 Gemini 二次挑刺修复 thin-root 路由和 review 档位命名，并重跑回归。
 - [x] 根据 Gemini 最终验收修复 sensitive guard 生命周期，新增窄 `PreToolUse Bash` 和回归断言。
+- [x] 读取 `kxslyy` release 任务三文件、git 状态、run artifacts，并让 Gemini CLI 只读评审。
 
 ## In Progress
 - none。
@@ -90,6 +92,7 @@
 | thin-root routing regression | pass | case-25 纳入 workflow eval；base/full smoke 检查 `AGENTS.md` 109 行、`workflow-details.md` 存在和关键能力未丢失 |
 | Gemini strict review follow-up | pass | `gemini-3.1-pro-preview` 挑刺后修复；`bash .agents/scripts/verify-workflow-smoke.sh`、`sh .agents/scripts/run-workflow-evals.sh`、`bash starter-pack/scripts/verify-starter-pack-contract.sh`、full profile apply+smoke 均通过 |
 | sensitive guard lifecycle | pass | base smoke、eval、contract、full profile apply+smoke 通过；Gemini 定向复审结论为 Critical 已关闭 |
+| release evidence hygiene | pass | `python3 -m py_compile ...classify-worktree-dirty.py ...tooling-router.py`、base smoke、eval、contract、full profile apply+smoke、`git diff --check` 均通过 |
 
 ## Verification Waivers
 - none。
@@ -98,7 +101,7 @@
 - not-needed。
 
 ## Next Action
-- 等待用户决定是否提交/推送，或是否同步到 Codex Home / 业务项目。
+- 等待用户决定是否提交/推送，或同步到 Codex Home / 业务项目。
 
 ## Handoff
 - 当前阶段：已完成。
@@ -108,4 +111,4 @@
 - 必须先读的文件：`task_plan.md`、`starter-pack/project/AGENTS.md`、`starter-pack/project/.agents/templates/task_plan.md`。
 - 归档建议：完成后复制三文件到 `.agents/tasks/20260502-real-task-workflow-retrospective/`。
 - 归档状态：not-archived
-- 当前最大风险：尚未提交/推送；业务项目和 Codex Home 尚未同步本轮改动。
+- 当前最大风险：尚未提交/推送；Codex Home 和业务项目尚未同步本轮改动。

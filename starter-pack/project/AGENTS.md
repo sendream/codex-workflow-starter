@@ -49,7 +49,7 @@ Complex-task path 触发任一条件即启用：
 7. 写代码前按 `Risk Tier` 和模板伸缩规则填写必要的 `Requirement Contract`、`Negative Constraints`、`Verification Matrix`、`Execution Table` 等字段。
 8. 写代码或扩大范围前执行 Read-Before-Decide：重读目标、合同、风险、负向约束、验证矩阵和当前 slice。
 9. 实际执行偏离计划、负向约束或验证矩阵时，先更新计划，再继续。
-10. 从只读理解、验收测试或问题定位转为改代码、改行为、改数据流或部署修复时，必须重判 Design Gate、Risk Tier、Architecture Impact 和 Test Strategy。
+10. 从只读理解、验收测试或问题定位转为改代码、改行为、改数据流或部署修复时，必须执行 Phase Change Gate：重判 Design Gate、Risk Tier、Architecture Impact 和 Test Strategy；`light` 以上至少记录 Options、Decision、Trade-offs 和验证变化。
 11. 接近完成时显式走 `ship-check`。
 12. 最后按 Code Review Gate：`not-needed / local-checklist / enhanced-review` 收口；`enhanced-review` 只有在工具可用且已获授权时执行。
 
@@ -96,7 +96,9 @@ Complex-task path 触发任一条件即启用：
 ## Push Gate
 当用户要求 commit / push 时，push 前必须：
 - 确认 `git status --short`，区分本任务改动、既有脏文件、生成物和部署包。
+- 运行或等效执行 `.agents/scripts/classify-worktree-dirty.py --format json`；`high` / `release` 任务把分类结果摘要写入 `progress.md`。
 - 确认阻断验证已通过；失败、超时或替代验证必须写入 waiver。
+- `release` 任务如 `secret-scan`、`dependency-scan` 或匹配的 `block` 工具 disabled / missing / skipped，必须写入 `Verification Waivers` 或 Tooling gaps，不能只写“非阻断”。
 - 执行本地 Red-team checklist；`standard` 记录轻量结论，`high` / `release` 写入 `progress.md`。
 - 检查敏感文件、密钥、日志、截图、HAR、大文件、无关生成物是否混入。
 - 存在 blocking 验证失败、未解释敏感风险或无关文件混入时，不得 push，除非用户明确接受风险。

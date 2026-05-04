@@ -35,6 +35,20 @@ Refresh when: 复杂任务路由、验证、缺陷闭环、handoff 或交付规�
 - `not-needed` 不是永久豁免；只读、验收、部署确认或排障一旦转为代码行为变更、数据流变更、生产修复或跨模块改动，必须重判。
 - visual companion 只在 UI 视觉问题确实需要展示时显式询问。
 
+## Phase Change Gate
+阶段切换是防返工的轻量闸门，不等于 full spec。
+
+触发条件：
+- 从只读理解、验收测试、问题定位转为代码行为变更、API / 数据流变更、部署修复或生产操作。
+- 实际影响范围从 `visible / file-linked` 扩大到 `cross-package / external-system`。
+- 验证矩阵新增必须项、原必需验证失败并需要替代方案，或缺陷从 `no-repro` 转为可复现。
+
+执行要求：
+- 重读 `task_plan.md` 的 Goal、Requirement Contract、Negative Constraints、Verification Matrix 和当前 Execution Table 行。
+- 重判 Design Gate、Risk Tier、Architecture Impact、Test Strategy 和 Sensitive Operations。
+- `light` 以上在 `Design Checkpoint` 或 `progress.md` 中写 5 行以内：Options、Decision、Trade-offs、验证变化、是否需要用户确认。
+- 不要求为明确小修复写完整 spec；目标是阻止“验收中顺手改代码”绕过设计和验证。
+
 ## Verification / Evidence
 复杂任务的验证必须写成矩阵，而不是一句“已测试”。
 
@@ -45,6 +59,8 @@ Refresh when: 复杂任务路由、验证、缺陷闭环、handoff 或交付规�
 
 Evidence rule：
 - 必需验证必须有 evidence：命令、exit code、`.agents/runs/<run_id>/...` artifact、截图路径、trace/report、接口响应摘要或人工 QA 记录。
+- 工具运行的详细 stdout / stderr / JSON 优先写入 `.agents/runs/<run_id>/`；`progress.md` 只写摘要、结果和 artifact 路径。
+- `.agents/runs/<run_id>/manifest.json` 是可选但推荐的 run 索引，用来列出本轮 run 的工具、状态、exit code 和 artifact 清单。
 - 每个验收项必须映射到至少一种 evidence method。
 - `optional` 或明确 `not-needed` 的检查不需要长篇 waiver。
 - 必需验证失败、超时、不可运行或被替代验证覆盖时，写入 `progress.md` 的 `Verification Waivers`。
@@ -101,7 +117,17 @@ Evidence rule：
 - 不默认运行所有工具；只按 `Risk Tier`、改动类型和项目 owner 标记选择必要工具。
 - router 不自动安装工具，不运行未配置命令的候选工具，不把 `trial` 工具纳入默认执行。
 - `Approval: required` 的工具未获批准时，router 只能返回 `approval-required`。
+- `release` 任务中，`secret-scan`、`dependency-scan` 或匹配的 `block` 工具若 disabled / missing / skipped，必须在 `Verification Waivers` 或 Tooling gaps 写明原因、替代检查、owner 和后续动作。
 - Graphify、Repomix、MarkItDown 等重上下文工具保持显式触发，不写入默认自动 hooks。
+
+## Dirty Worktree Classifier
+push 前的脏工作区判断优先用结构化分类，避免只看 `git status` 长列表。
+
+- 推荐入口：`.agents/scripts/classify-worktree-dirty.py --format json`。
+- 分类至少区分：`sensitive`、`generated`、`workflow-state`、`source-or-doc`、`large`。
+- `high` / `release` 任务要把摘要写入 `progress.md` 的 `Changed Files Manifest` 或 Push Gate Evidence。
+- 出现 `.env`、私钥、token、数据库文件、缓存、部署包、日志、大文件或无关生成物时，默认不 push；除非已从 staged diff 排除并记录原因。
+- 脚本只是辅助证据；最终仍以 staged diff、用户授权和项目规则为准。
 
 ## Handoff / Compaction
 - 一个线程只处理一个清晰阶段，不把整个项目塞进一个线程。
@@ -121,6 +147,12 @@ Evidence rule：
 - `.agents/references/browser-regression.md`，仅在项目启用浏览器回归 profile 时使用。
 
 重复出现的环境坑、构建坑、WSL / Windows / 浏览器回归坑，不能只留在 `findings.md`；确认稳定后通过 `Knowledge Promotion` 判断是否沉淀到 README 或 references。
+
+复杂任务收口时必须给出 Knowledge Promotion Decision：
+- Decision values：`promote / defer / none`。
+- `promote`：已更新 README、architecture-notes、project-conventions、common-pitfalls、requirements-index 或 feature-index。
+- `defer`：结论可能稳定但本轮不更新，写明 owner / follow-up。
+- `none`：没有可沉淀的长期知识，写明原因。
 
 ## Graphify
 - Graphify 只在项目按需启用，不全局默认开启。

@@ -421,6 +421,28 @@ def write_artifact(path: Path, content: str) -> None:
     path.write_text(content, encoding="utf-8")
 
 
+def write_run_manifest(
+    root: Path,
+    artifact_dir: Path,
+    payload: dict[str, Any],
+    artifacts: list[str],
+) -> str:
+    manifest = {
+        "ids": payload.get("ids", {}),
+        "risk_tier": payload.get("risk_tier", "unknown"),
+        "tool": "tooling-router",
+        "status": "passed" if payload.get("exit_code") == 0 else "failed",
+        "exit_code": payload.get("exit_code"),
+        "needed_classes": payload.get("needed_classes", []),
+        "approval_required": payload.get("approval_required", []),
+        "validation_issues": payload.get("validation_issues", []),
+        "artifacts": artifacts,
+    }
+    manifest_path = artifact_dir / "manifest.json"
+    write_artifact(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+    return relative_to_root(root, manifest_path)
+
+
 def run_selected(
     root: Path,
     selected: list[SelectedTool],
@@ -592,6 +614,12 @@ def main(argv: list[str]) -> int:
                 artifact = artifact_dir / "tooling-router-result.json"
                 payload["artifact"] = relative_to_root(root, artifact)
                 write_artifact(artifact, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+                payload["run_manifest"] = write_run_manifest(
+                    root,
+                    artifact_dir,
+                    payload,
+                    [payload["artifact"]],
+                )
             emit(payload, args.format)
             return 3
 
@@ -619,6 +647,10 @@ def main(argv: list[str]) -> int:
             artifact = artifact_dir / "tooling-router-result.json"
             payload["artifact"] = relative_to_root(root, artifact)
             write_artifact(artifact, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+            artifacts = [payload["artifact"]]
+            for result in results:
+                artifacts.extend(result.artifacts)
+            payload["run_manifest"] = write_run_manifest(root, artifact_dir, payload, artifacts)
         emit(payload, args.format)
         return exit_code
 

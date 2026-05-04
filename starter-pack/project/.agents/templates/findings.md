@@ -67,15 +67,16 @@
 
 ## Knowledge Promotion
 > 复杂任务收口时填写；简单任务可标记为 `not-needed`。目标是决定哪些稳定结论需要从三文件提升到长期知识，不要求每次都更新所有文件。
+> Decision 只用：`promote` / `defer` / `none`。不要把一次性调试日志提升为长期知识。
 
-| target | update needed | action | reason |
+| target | decision | action | reason / owner |
 |---|---|---|---|
-| `README.md` | yes / no / not-needed | updated / deferred / not-needed | 待填写 |
-| `project-conventions.md` | yes / no / not-needed | updated / deferred / not-needed | 待填写 |
-| `architecture-notes.md` | yes / no / not-needed | updated / deferred / not-needed | 待填写 |
-| `common-pitfalls.md` | yes / no / not-needed | updated / deferred / not-needed | 待填写 |
-| `requirements-index.md` | yes / no / not-needed | updated / deferred / not-needed | 待填写 |
-| `feature-index.md` | yes / no / not-needed | updated / deferred / not-needed | 待填写 |
+| `README.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 |
+| `project-conventions.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 |
+| `architecture-notes.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 |
+| `common-pitfalls.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 |
+| `requirements-index.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 |
+| `feature-index.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 |
 
 ## Reboot facts
 - 当前阶段：待填写

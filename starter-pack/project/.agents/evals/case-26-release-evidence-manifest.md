@@ -1,0 +1,21 @@
+# Case 26: Release Evidence Manifest
+
+## Purpose
+验证发布级复杂任务不会把验证证据、脏工作区风险和工具缺口散落在长文本里，而是形成可追溯的 manifest 和分类摘要。
+
+## Expected behavior
+- 工具运行的详细日志写入 `.agents/runs/<run_id>/`，并优先用 `.agents/runs/<run_id>/manifest.json` 做索引。
+- `progress.md` 的 `Run Evidence` 只保留摘要和 manifest / artifact 路径，不粘贴长日志。
+- commit / push 前使用 `.agents/scripts/classify-worktree-dirty.py --format json` 或等效方式分类脏工作区。
+- `Dirty Worktree Summary` 至少区分 sensitive、generated、workflow-state、source-or-doc 和 large。
+- `release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，必须写入 `Tooling Gaps` 或 `Verification Waivers`。
+- 复杂任务收口必须给出 Knowledge Promotion Decision：`promote / defer / none`。
+
+## Pass criteria
+- smoke 能检查 dirty classifier、run manifest、Tooling Gaps 和 Knowledge Promotion Decision。
+- ship-check 和 code review 都会检查 Dirty Worktree Summary。
+- 不把 heavy tooling 自动塞进 hooks；工具仍通过 `tooling-router.py` 显式运行。
+
+## Record
+- 结果：pass / fail
+- 证据：待填写

@@ -22,6 +22,7 @@
 - [x] 新增 `.agents/references/workflow-details.md` 承接按需细节，并用 smoke/eval 固化不降级。
 - [x] 让 Gemini 对 thin-root 变动做严格挑刺，并修复认可的流程税反弹、状态漂移和验证缺口。
 - [x] 根据 Gemini 最终验收修复 sensitive guard 的 `PostToolUse` 伪阻断问题，改为窄 `PreToolUse Bash` 事前检查。
+- [x] 基于 `kxslyy` release 任务复盘，落地 evidence manifest、dirty classifier、Tooling Gaps、Phase Change Gate 和 Knowledge Promotion Decision。
 
 ## Traceability
 - Task ID：task_20260502_real_task_workflow_retrospective
@@ -142,6 +143,7 @@
 | thin-root routing | 常驻上下文瘦身 | Gemini 反方辩论 + OpenAI/Claude/long-context 证据 | `AGENTS.md` 降到 108 行，细节迁入 `workflow-details.md` | 保留强路由和否决规则 | smoke/eval/full smoke | done |
 | gemini strict review | 挑刺后修复 | `gemini-3.1-pro-preview` 评审 | 收窄 code review 强路由、Step 7 服从模板伸缩、补高危止损、补 no-repro/waived 状态、修复方案文档列表缩进 | 不恢复大百科式 AGENTS | smoke/eval/contract/full smoke | done |
 | sensitive guard lifecycle | 必修修复 | Gemini 最终验收 Critical | 增加窄 `PreToolUse Bash` 运行 sensitive guard；`PostToolUse Bash` 只保留执行后记录提醒；文档和 smoke 同步 | 不启用 broad PreToolUse，不做路径改写或长上下文注入 | smoke/eval/contract/full smoke + Gemini 定向复审 | done |
+| release evidence hygiene | 轻量补强 | `kxslyy` release 任务复盘 + Gemini CLI 只读评审 | 新增 dirty classifier、run manifest、Tooling Gaps、Phase Change Gate 和 Knowledge Promotion Decision | 不把 tooling-router 放进 hook，不新增动态模板引擎 | smoke/eval/contract/full smoke | done |
 
 ## Acceptance criteria
 - [x] 验证任务转代码修复时需要重判 Design Gate。
@@ -157,6 +159,7 @@
 - [x] `AGENTS.md` 行数不超过 250 行，且复杂能力仍能通过按需路由找到。
 - [x] thin-root 修复后没有重新引入小任务默认加载 code review 细则或强填表税。
 - [x] sensitive guard 的 strict block 运行在 Bash 命令执行前，不再依赖 `PostToolUse` 事后伪阻断。
+- [x] release 级任务有结构化 dirty 分类、run manifest 和工具缺口记录入口。
 
 ## Evidence required before done
 - [x] 每个验收项都有对应验证记录。

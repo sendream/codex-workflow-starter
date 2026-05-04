@@ -44,6 +44,7 @@
 
 ## Design Checkpoint
 - Brainstorming：not-needed / light / full
+- Phase Change Gate：not-needed / triggered / done
 - Options：
   1. 待填写
   2. 待填写
@@ -53,6 +54,15 @@
 - Minimal viable change：待填写
 - Overengineering check：pass / fail / not-needed
 - User approval：explicit / inherited / pending / not-needed
+
+## Phase Change Notes
+> 从验收 / 排障 / 只读理解转为代码行为、API / 数据流、部署或生产修复时填写；否则写 `not-needed`。
+
+- Trigger：not-needed / 待填写
+- Re-read：Goal / Requirement Contract / Negative Constraints / Verification Matrix / current slice
+- Re-gated：Design Gate / Risk Tier / Architecture Impact / Test Strategy / Sensitive Operations
+- Verification changes：none / 待填写
+- User confirmation：not-needed / pending / approved
 
 ## Scope
 本次会改：
@@ -119,6 +129,7 @@
 > 先按 Test Strategy Ladder 选验证层级：文档/规则、前端 UI、API/服务逻辑、数据库/迁移、认证/权限、跨前后端联调、部署/生产回归。
 > `optional tooling` 优先写工具类：`secret-scan`、`sast`、`semantic-search`、`dependency-scan`、`modernization`、`context-pack`。
 > `high` / `release` 任务至少运行 `.agents/scripts/tooling-router.py --mode plan`，或在 `progress.md` 记录无法运行的原因。
+> `release` 任务若 `secret-scan`、`dependency-scan` 或匹配 `block` 工具 disabled / missing / skipped，必须写入 `progress.md` 的 `Verification Waivers` 或 Tooling gaps。
 > 证据可以是命令、exit code、`.agents/runs/<run_id>/...` artifact、截图路径、trace/report、接口响应摘要或人工 QA 记录；没有证据的必需验证不能标记为完成。
 > `optional` 或明确 `not-needed` 的检查不需要长篇 waiver；必需验证失败、超时、不可运行或被替代时，必须写入 `progress.md` 的 `Verification Waivers`。
 
@@ -169,8 +180,10 @@
 - [ ] bugfix / 回归 / 生产问题：修复前复现证据和修复后回归证据已对应 `findings.md` 的 `Defect Records`
 - [ ] 写代码或扩大范围前已完成 Read-Before-Decide
 - [ ] 如果任务从只读 / 验收 / 排障转为代码修复，已重判 Design Gate、Risk Tier、Architecture Impact 和 Test Strategy
+- [ ] 如果触发 Phase Change Gate，已记录 Options、Decision、Trade-offs、验证变化和是否需要用户确认
 - [ ] 未验证内容已写入 `progress.md` 的未验证部分
 - [ ] `high` / `release`：`tooling-router` 的 plan/run/skip reason 已写入 `progress.md`
+- [ ] `high` / `release`：dirty classifier 或等效分类结果已写入 `progress.md`
 - [ ] `high` / `release`：`Changed Files Manifest` 已写入 `progress.md`
 - [ ] `high` / `release`：Red-team checklist 结论已写入 `progress.md`
 - [ ] 必需验证失败、超时或被替代时：`Verification Waivers` 已写入 `progress.md`
