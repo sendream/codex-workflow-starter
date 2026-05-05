@@ -175,6 +175,35 @@ else
   fail "verify-hooks-runtime.sh syntax"
 fi
 
+hooks_runtime_tmp=$(mktemp -d)
+mkdir -p "$hooks_runtime_tmp"
+cat > "$hooks_runtime_tmp/config.toml" <<EOF
+[features]
+codex_hooks = true
+
+[projects."$ROOT"]
+trust_level = "trusted"
+EOF
+
+if CODEX_HOME="$hooks_runtime_tmp" "$ROOT/.agents/scripts/verify-hooks-runtime.sh" --format json "$ROOT" >/tmp/hooks-runtime-smoke.json; then
+  if python3 - <<'PY' /tmp/hooks-runtime-smoke.json
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["status"] == "healthy", data
+assert data["checks"]["project_trust"] == "trusted", data
+assert data["checks"]["codex_hooks_feature_flag"] == "enabled", data
+PY
+  then
+    pass "hooks runtime self-check recognizes trusted project"
+  else
+    fail "hooks runtime self-check recognizes trusted project"
+  fi
+else
+  fail "hooks runtime self-check recognizes trusted project"
+fi
+
 if sh -n "$ROOT/.agents/scripts/check-workflow-dirty.sh"; then
   pass "check-workflow-dirty.sh syntax"
 else

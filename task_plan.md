@@ -19,6 +19,7 @@
 - [x] Docs Freshness 只在 API / SDK / 云服务 / 依赖 / 部署 / 鉴权 / 浏览器自动化 / 新工具接入时触发。
 - [x] 更新 README、方案文档和根三文件。
 - [x] 跑通 base smoke、full profile smoke、document ingestion smoke、starter-pack contract。
+- [x] 用户授权后修复 `verify-hooks-runtime.sh` trust 误报 degraded，并同步回业务项目。
 
 ## Traceability
 - Task ID：task_20260505_final_workflow_hardening
@@ -85,6 +86,7 @@
 |---|---|---|---|---|---|---|
 | `.agent-state/` | 新增运行态目录模板 | final review | README + gitignore | 说明 flags/runs/tasks fallback | base/full smoke | yes |
 | scripts | 迁移写入路径和 self-check | 旧 `.agents/state/runs` | `.agent-state/flags` / `.agent-state/runs` | 工具 evidence 不写保护目录 | smoke/eval | yes |
+| hooks trust parsing | 修复误报 | Codex `config.toml` | trusted project 输出 healthy | 兼容 WSL / Windows 路径 | base/full smoke + business check | yes |
 | eval/smoke | 补 behavior eval | final review | case-28/29 + deterministic runner | 能证明 router 写路径和 approval gate | base/full smoke | yes |
 | templates/docs | 固化合同和证据规则 | final review | Requirement Contract / evidence / S0-S3 / Docs Freshness | 不新增重状态层 | contract + diff review | yes |
 | document profile | 输出路径同步 | `.agents/runs` 旧路径 | `.agent-state/runs` | document smoke 通过 | document smoke | yes |
@@ -111,3 +113,4 @@
 | time | action | result | next different attempt |
 |---|---|---|---|
 | 2026-05-05 | 直接在 full overlay 目录运行 smoke | 失败，overlay 本身不是完整项目 | 改用临时 git repo 先 apply full 再 smoke |
+| 2026-05-05 | 业务项目 `verify-hooks-runtime.sh` 输出 degraded | 脚本未解析 `config.toml` 的 project trust，实际项目已 trusted | 解析 `[projects] trust_level` 并补 trusted 回归 |

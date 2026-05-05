@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import tomllib
 from pathlib import Path
 
 root = Path(sys.argv[1])
@@ -54,6 +55,48 @@ def feature_flag_status() -> str:
     if "codex_hooks" not in text:
         return "unknown"
     return "enabled" if "codex_hooks = true" in text else "disabled-or-unknown"
+
+
+def wsl_to_windows(path: Path) -> list[str]:
+    text = str(path)
+    parts = text.split("/")
+    if len(parts) >= 4 and parts[1] == "mnt" and len(parts[2]) == 1:
+        drive = parts[2].upper()
+        rest = "\\".join(parts[3:])
+        win = f"{drive}:\\{rest}" if rest else f"{drive}:\\"
+        return [win, f"\\\\?\\{win}"]
+    return []
+
+
+def project_path_candidates(path: Path) -> set[str]:
+    candidates = {str(path), str(path.resolve())}
+    candidates.update(wsl_to_windows(path))
+    return candidates
+
+
+def project_trust_status() -> str:
+    if not config_file.exists():
+        return "unknown-no-config"
+
+    try:
+        data = tomllib.loads(read_text(config_file))
+    except Exception:
+        return "unknown-config-unreadable"
+
+    projects = data.get("projects")
+    if not isinstance(projects, dict):
+        return "unknown-no-projects"
+
+    candidates = project_path_candidates(root)
+    for project_path, project_data in projects.items():
+        if project_path not in candidates:
+            continue
+        if isinstance(project_data, dict):
+            trust_level = str(project_data.get("trust_level", "unknown"))
+            return trust_level
+        return "unknown-invalid-project-entry"
+
+    return "unknown-not-listed"
 
 
 def writable(path: Path) -> bool:
@@ -105,7 +148,7 @@ checks = {
     "codex_hooks_feature_flag": feature_flag_status(),
     "project_hooks_file": hooks_file.exists(),
     "hooks_json_valid": hooks_valid,
-    "project_trust": "unknown-check-codex-status",
+    "project_trust": project_trust_status(),
     "hook_root": "git-root" if (root / ".git").exists() else "workspace-root-or-non-git",
     "python3_available": True,
     "state_dir": str(state_dir.relative_to(root)) if state_dir.is_relative_to(root) else str(state_dir),
@@ -120,7 +163,7 @@ checks = {
 status = "healthy"
 if not checks["state_dir_writable"] or not hooks_valid:
     status = "broken"
-elif checks["codex_hooks_feature_flag"] != "enabled" or checks["project_trust"].startswith("unknown"):
+elif checks["codex_hooks_feature_flag"] != "enabled" or checks["project_trust"] != "trusted":
     status = "degraded"
 
 payload = {

@@ -49,6 +49,12 @@
 - 影响：工作流保留高自动化，同时在风险动作前阻断确认。
 - 是否需要调整计划：是
 
+### Finding 8
+- 来源：用户授权后复查两个业务项目的 `verify-hooks-runtime.sh --format json` 与 Codex Home `config.toml`
+- 结论：两个业务项目已在 Codex config 中标记 `trust_level = "trusted"`；`degraded` 是脚本未解析 `projects` trust 配置导致的误报。
+- 影响：需要让 `verify-hooks-runtime.sh` 读取 `config.toml` 的 WSL / Windows 路径 trust 配置，并在 smoke 中加入 trusted project 回归。
+- 是否需要调整计划：是
+
 ## Decisions
 
 ### Decision 1
@@ -71,6 +77,11 @@
 - 原因：保持自动化和低流程税，同时守住不可逆/外部影响边界。
 - 备选方案为什么不用：所有代码编辑都确认会拖慢开发；完全不确认会放大 push、删除、生产、密钥风险。
 
+### Decision 5
+- 决策内容：`verify-hooks-runtime.sh` 直接解析 Codex `config.toml` 的 `[projects] trust_level`，并兼容 WSL `/mnt/<drive>/...` 与 Windows `C:\...` / `\\?\C:\...` 路径。
+- 原因：project trust 是本地配置事实，脚本只提示“unknown”会制造误报。
+- 备选方案为什么不用：要求用户每次人工解释 `degraded` 会降低 self-check 的价值。
+
 ## Knowledge Promotion
 | target | update needed | action | reason |
 |---|---|---|---|
@@ -83,5 +94,5 @@
 ## Reboot facts
 - 当前阶段：已完成。
 - 已完成：`.agent-state`、behavior eval、hooks runtime self-check、review severity、docs freshness、external skill trigger eval、document profile 路径同步。
-- 已验证：base smoke、full profile apply+smoke、document ingestion apply+smoke、starter contract 均通过。
+- 已验证：base smoke、full profile apply+smoke、document ingestion apply+smoke、starter contract 均通过；已补 trust 识别回归。
 - 下一步：等待用户决定是否提交/推送/同步。

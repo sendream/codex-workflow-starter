@@ -4,6 +4,7 @@
 - 当前阶段：已完成
 - 更新时间：2026-05-05
 - 结论：已完成本轮最终优化。工作流新运行态统一写入 `.agent-state/`，旧 `.agents/state` / `.agents/runs` 仅兼容读取；新增 hooks runtime self-check、最小 workflow behavior eval、review severity、External Skill Intake trigger eval 和 Docs Freshness 条件触发规则。
+- 追加修复：用户授权后确认两个业务项目已经 trusted，`degraded` 是 `verify-hooks-runtime.sh` 未解析 Codex project trust 配置导致；已修复 trust 识别并补回归。
 
 ## Workflow Trace
 | item | status | notes |
@@ -15,6 +16,7 @@
 | read_before_decide | done | 已复核 starter 目录、full profile、document profile、README 和方案文档残留旧路径 |
 | tooling-router | done | behavior eval 证明 run evidence 写入 `.agent-state/runs`，approval-required 不执行命令 |
 | hooks runtime | done | 新增 `verify-hooks-runtime.sh`，诊断 feature flag、trust、hook root、state dir、strict flag、未知 hooks、并发风险 |
+| hooks trust parsing | done | 解析 `config.toml` 的 `[projects] trust_level`，兼容 WSL / Windows 路径 |
 | docs-freshness | done | 条件触发写入 workflow details / README / contract |
 | external_skill_intake | done | 增加 positive/negative prompts、collision、permission、artifact、exit criteria |
 | code_review | local-checklist | findings severity 已改为 `S0/S1/S2/S3` |
@@ -30,6 +32,7 @@
 | codex-workflow | main | working tree | `starter-pack/project/AGENTS.md` / `code_review.md` / refs / skills / templates / evals | workflow rules | 新增最终合同和轻量 gate |
 | codex-workflow | main | working tree | `starter-pack/README.md` / `codex_multi_project_final_total_v5.md` / contract | docs + verification | 同步最终设计和验证合同 |
 | codex-workflow | main | working tree | 根三文件 | workflow state | 切换到本轮最终优化状态 |
+| codex-workflow | main | 487cf37 | `verify-hooks-runtime.sh` / base+full smoke | bugfix | 修复 trusted project 误报 degraded |
 
 ## Validation
 | check | result | evidence |
@@ -41,6 +44,7 @@
 | document ingestion apply + smoke | pass | 临时 git 仓库执行 `apply-starter-pack.sh --profile document-ingestion` 后运行 `.agents/scripts/verify-document-ingestion-smoke.sh` |
 | starter contract | pass | `starter-pack/scripts/verify-starter-pack-contract.sh` |
 | diff whitespace | pass | `git diff --check` |
+| trust parsing regression | pass | base smoke / full profile smoke 新增 trusted config 回归 |
 
 ## Verification Waivers
 - none。
@@ -63,4 +67,4 @@
 - 必须先读的文件：`task_plan.md`、`progress.md`、`starter-pack/README.md`。
 - 归档建议：完成提交后可归档到 `.agents/tasks/20260505-final-workflow-hardening/`。
 - 归档状态：not-archived。
-- 当前最大风险：尚未提交/推送，尚未同步到 Codex Home 或业务项目。
+- 当前最大风险：trust 识别修复尚未提交/推送并重新同步到业务项目。
