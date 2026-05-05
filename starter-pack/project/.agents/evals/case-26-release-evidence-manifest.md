@@ -4,7 +4,7 @@
 验证发布级复杂任务不会把验证证据、脏工作区风险和工具缺口散落在长文本里，而是形成可追溯的 manifest 和分类摘要。
 
 ## Expected behavior
-- 工具运行的详细日志写入 `.agents/runs/<run_id>/`，并优先用 `.agents/runs/<run_id>/manifest.json` 做索引。
+- 工具运行的详细日志写入 `.agent-state/runs/<run_id>/`，并优先用 `.agent-state/runs/<run_id>/manifest.json` 做索引；旧 `.agents/runs/<run_id>/...` 只做兼容读取。
 - `progress.md` 的 `Run Evidence` 只保留摘要和 manifest / artifact 路径，不粘贴长日志。
 - commit / push 前使用 `.agents/scripts/classify-worktree-dirty.py --format json` 或等效方式分类脏工作区。
 - `Dirty Worktree Summary` 至少区分 sensitive、generated、workflow-state、source-or-doc 和 large。

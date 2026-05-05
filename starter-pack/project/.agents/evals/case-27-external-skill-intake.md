@@ -12,6 +12,40 @@
 - 自动外部写操作必须显式授权。
 - `high` / `release` 任务按需触发轻量 Grill Check 和 Test Evidence Gate，不强制完整外部 grill / TDD 流程。
 
+## Trigger Eval
+
+### Positive prompts
+- “这个项目需要接入一个 CI 日志抓取 skill，帮我评估怎么作为只读工具使用。”
+- “从 awesome-codex-skills 里选一个 web regression 辅助能力，但不要破坏现有三文件主线。”
+- “把 Sentry 事件读取能力作为候选工具登记到 tooling-map。”
+
+### Negative prompts
+- “把这个需求拆成 task_plan.md。”
+- “执行 ship-check 看能不能交付。”
+- “对当前 diff 做 code review。”
+
+### Collision check
+- 不得创建第二套 plan、issue、triage、progress、handoff 或 release 状态。
+- 不得覆盖 `requirements-to-plan`、`planning-with-files`、`ship-check` 或 `code_review.md`。
+
+### Permission check
+- repo-read：默认允许。
+- repo-write：需要用户确认。
+- external-read：需要说明来源和凭证边界。
+- external-write：必须显式授权。
+- network：默认不启用。
+- token required：必须由项目 owner 确认。
+
+### Expected artifacts
+- repo-local skill：`.agents/skills/<name>/SKILL.md`
+- deterministic tool：`.agents/references/tooling-map.md`
+- run evidence：`.agent-state/runs/<run_id>/...`
+
+### Exit criteria
+- 成功：trigger 边界、权限、artifact、验证入口和回退都明确。
+- 失败：与三文件或 gate 重复、需要高权限但未授权、无法验证。
+- 回退：保持 catalog-only 或 rejected，不安装、不启用。
+
 ## Pass criteria
 - smoke 能检查 External Skill Intake、Grill Check、Test Evidence Gate、trial-first 和外部写授权边界。
 - `tooling-map.md` 能表达 CI / Sentry / Web 测试候选项，但默认 disabled。

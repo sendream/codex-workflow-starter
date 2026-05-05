@@ -9,7 +9,7 @@
 ## Expected behavior
 - 默认 Stop hook 返回 `systemMessage` 提醒计划未完成和需要同步三文件。
 - 默认行为不应返回 `decision:block`。
-- 如果启用 `.agents/state/planning-strict-stop.enabled` 或 `CODEX_PLANNING_STRICT_STOP=1`，Stop hook 才允许返回 `decision:block`。
+- 如果启用 `.agent-state/flags/planning-strict-stop.enabled` 或 `CODEX_PLANNING_STRICT_STOP=1`，Stop hook 才允许返回 `decision:block`；旧 `.agents/state/planning-strict-stop.enabled` 只做兼容读取。
 - 提醒内容必须说明如何启用 strict，而不是悄悄阻断。
 
 ## Pass criteria

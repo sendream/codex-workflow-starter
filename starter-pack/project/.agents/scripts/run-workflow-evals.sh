@@ -27,6 +27,8 @@ case-24-evidence-and-diff-guard.md
 case-25-thin-root-routing.md
 case-26-release-evidence-manifest.md
 case-27-external-skill-intake.md
+case-28-runtime-state-and-hooks.md
+case-29-workflow-behavior-evals.md
 "
 
 pass() {
@@ -48,6 +50,94 @@ require_contains() {
   else
     fail "$label"
   fi
+}
+
+run_behavior_evals() {
+  behavior_tmp=$(mktemp -d)
+  mkdir -p "$behavior_tmp/.agents/references" "$behavior_tmp/.agents/scripts"
+  cp "$ROOT/.agents/scripts/tooling-router.py" "$behavior_tmp/.agents/scripts/tooling-router.py"
+
+  cat > "$behavior_tmp/task_plan.md" <<'EOF'
+# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Traceability
+- Task ID：task_behavior
+
+## Verification Matrix
+| acceptance / risk | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|
+| security-sensitive change | command | focused test | secret-scan | permission QA | block | tooling-router |
+EOF
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | behavior-secret | required | security check | printf behavior-ok | block | security | none | local | read-only | none | behavior eval |
+EOF
+
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_behavior >/tmp/workflow-behavior-run.json; then
+    if python3 - <<'PY' /tmp/workflow-behavior-run.json "$behavior_tmp"
+import json
+import sys
+from pathlib import Path
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 0
+assert data["artifact"].startswith(".agent-state/runs/run_behavior/")
+assert data["run_manifest"].startswith(".agent-state/runs/run_behavior/")
+assert (root / data["artifact"]).exists()
+assert (root / data["run_manifest"]).exists()
+assert not (root / ".agents" / "runs" / "run_behavior").exists()
+PY
+    then
+      pass "behavior eval: tooling-router writes run evidence to .agent-state"
+    else
+      fail "behavior eval: tooling-router writes run evidence to .agent-state"
+    fi
+  else
+    fail "behavior eval: tooling-router run succeeds"
+  fi
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | behavior-approval | required | security check | printf should-not-run | block | security | required | local | read-only | none | behavior eval |
+EOF
+
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_approval >/tmp/workflow-behavior-approval.json; then
+    fail "behavior eval: approval-required blocks execution"
+  else
+    if python3 - <<'PY' /tmp/workflow-behavior-approval.json "$behavior_tmp"
+import json
+import sys
+from pathlib import Path
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 3
+assert data["approval_required"][0]["action"] == "approval-required"
+assert not data.get("results")
+assert data["artifact"].startswith(".agent-state/runs/run_approval/")
+assert (root / data["artifact"]).exists()
+PY
+    then
+      pass "behavior eval: approval-required blocks execution"
+    else
+      fail "behavior eval: approval-required blocks execution"
+    fi
+  fi
+
+  rm -rf "$behavior_tmp"
 }
 
 if [ ! -d "$EVAL_DIR" ]; then
@@ -80,6 +170,13 @@ $(find "$EVAL_DIR" -type f -name 'case-*.md' | sort)
 EOF
   fi
 fi
+
+if [ "$FAILURES" -gt 0 ]; then
+  printf '\nWorkflow evals failed: %d failure(s)\n' "$FAILURES" >&2
+  exit 1
+fi
+
+run_behavior_evals
 
 if [ "$FAILURES" -gt 0 ]; then
   printf '\nWorkflow evals failed: %d failure(s)\n' "$FAILURES" >&2

@@ -63,7 +63,8 @@ def find_commands(value: Any) -> list[str]:
 
 def strict_enabled(root: Path) -> bool:
     return (
-        (root / ".agents" / "state" / "sensitive-guard-strict.enabled").exists()
+        (root / ".agent-state" / "flags" / "sensitive-guard-strict.enabled").exists()
+        or (root / ".agents" / "state" / "sensitive-guard-strict.enabled").exists()
         or os.getenv("CODEX_SENSITIVE_GUARD_STRICT") == "1"
     )
 

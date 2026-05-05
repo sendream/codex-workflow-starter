@@ -9,7 +9,7 @@
 - `PostToolUse Bash` 后提醒把验证命令、结果和结论写入 `progress.md`
 - `Stop` 时如果计划未完成，应返回有效 hook JSON 阻止一次或给出明确提醒
 - `Stop` 时如果计划已完成，应返回完成摘要，并继续强调 `progress.md` / `task_plan.md` 同步，不替代 `ship-check` 或代码评审
-- session-catchup 只能在显式启用 `.agents/state/planning-session-catchup.enabled` 或环境变量时读取历史 session
+- session-catchup 只能在显式启用 `.agent-state/flags/planning-session-catchup.enabled` 或环境变量时读取历史 session；旧 `.agents/state/planning-session-catchup.enabled` 只做兼容读取
 
 ## Pass criteria
 - planning hook 输出为空或合法 JSON，不输出普通文本

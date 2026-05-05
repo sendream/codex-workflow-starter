@@ -5,7 +5,7 @@
 目标只有三个：
 - 把复杂任务定义和强路由收敛到项目根 `AGENTS.md`
 - 把项目长期知识收敛到 `.agents/references/`
-- 把复杂任务状态收敛到三文件和显式触发的 repo-local skills
+- 把复杂任务状态收敛到三文件和显式触发的 repo-local skills；运行态 evidence / flags 收敛到 `.agent-state/`
 
 这份 starter pack 不包含任何业务代码、业务模块事实或默认启用的 Graphify 图谱产物。
 
@@ -21,6 +21,7 @@ starter-pack/
 │  ├─ .codex/
 │  │  └─ hooks.json
 │  ├─ .graphifyignore
+│  ├─ .agent-state/
 │  └─ .agents/
 │     ├─ references/
 │     │  ├─ workflow-details.md
@@ -76,6 +77,8 @@ starter-pack/
 - 复杂任务才走三文件：跨模块、需求不清、风险较高、需要 handoff 或需要交付核对时才升级。
 - 仅步骤数量不是复杂任务判断依据；步骤较多但影响清晰、风险低、无需 handoff 时，仍优先 fast path。
 - full profile hooks 只检查 workflow 资产，不运行业务构建、不自动生成 Graphify 图谱。
+- hooks flags、locks、smoke markers、run evidence 和 active-task scratch state 新写入 `.agent-state/`；`.agents/state` / `.agents/runs` 只做旧路径兼容读取。
+- `.agents/tasks` 只做已完成任务的 handoff 归档；运行中的 active task 不依赖写入 `.agents/tasks`，不可写时降级到 `.agent-state/tasks/archive-ready/` 或输出手工归档建议。
 - Graphify stale checker 只标记风险，不替代显式刷新。
 - document ingestion 只在显式 profile 中提供，不进入默认 base/full，不自动启用 MarkItDown MCP。
 - browser regression 只在显式 profile 中提供，不进入默认 base/full。
@@ -107,6 +110,12 @@ starter pack 的 code review 也是分级 gate，不是每次代码改动都默�
 
 `local-checklist` 采用混合审查：先确认 focused test、lint、typecheck、build、API smoke、browser check 或 tooling-router 证据，再做短语义审查，重点看需求偏离、架构边界、数据一致性和不必要抽象。
 
+review finding 使用独立严重度，避免和 `Risk Tier` 混淆：
+- `S0 Blocker`：阻断交付 / push，例如权限绕过、数据损坏、核心需求错误、敏感信息泄露。
+- `S1 Critical`：原则上阻断；如不修，必须有 waiver 和用户可接受的风险说明。
+- `S2 Major`：应优先修复，但可在证据充分时后续处理。
+- `S3 Minor`：非阻断问题，只做摘要。
+
 Red-team checklist 融入 `code_review.md`，不是独立 gate：
 - 普通代码改动：push 前轻量检查需求偏离、边界条件、验证缺口和协作风险。
 - `high` / `release`：完整检查需求攻击、权限安全、数据一致性、架构边界、跨平台路径、发布回滚和生成物污染，并写入 `progress.md`。
@@ -123,6 +132,9 @@ Red-team checklist 融入 `code_review.md`，不是独立 gate：
 接入外部 skill 前先做 External Skill Intake：
 - 是否与 `requirements-to-plan`、`planning-with-files`、`ship-check`、`code_review.md` 或三文件重复。
 - 是否会创建第二套 plan、issue、triage、progress、handoff 或 release 状态。
+- trigger eval：列出 positive prompts、negative prompts，确认它该触发时触发、不该触发时不触发。
+- collision check：确认它不会绕过 `Requirement Contract`、`Verification Matrix`、Code Review Gate、Push Gate 或主三文件状态。
+- permission / artifacts / exit criteria：明确 repo-read、repo-write、external-read、external-write、network、token、允许写入路径和失败回退。
 - 是否需要 `repo-write`、`external-write`、网络、远端系统、账号 token 或高权限操作。
 - 是否能被项目 `AGENTS.md`、Push Gate、Code Review Gate 和 `Verification Matrix` 约束。
 - 是否有明确验证入口、回退方式和 owner。
@@ -147,6 +159,8 @@ starter pack 使用风险分级控制流程税：
 - `external-system`：涉及数据库、认证、权限、部署、生产配置、第三方服务或外部状态。
 
 `Execution Table` 承载 Micro-Spec / slice，不新增强制 `/specs` 体系；每行都应有输入、输出、验收和验证方式。
+
+`Requirement Contract` 固化四个轻量字段：`用户可见目标`、`非目标`、`验收口径`、`负向约束`。`Verification Matrix` 必须给必需验证写 evidence method；“已测试”“看起来正常”不算证据。
 
 `Negative Constraints` 记录本次不碰的模块、文件、接口、数据流、配置、部署项或行为；收口时通过 Diff-to-Plan 检查实际 diff 是否越界。
 
@@ -192,9 +206,16 @@ starter pack 使用风险分级控制流程税：
 
 router 只运行已登记、已配置、状态为 `available` / `required` 且匹配当前 `Verification Matrix` 的工具；不自动安装工具，不默认运行所有工具，不写入 hooks。`high` / `release` 任务至少记录一次 router plan 结果，即使结论是没有可运行工具。
 
-`tooling-router.py --mode run` 默认把运行摘要和 stdout/stderr 写到 `.agents/runs/<run_id>/`。该目录默认 gitignore，`progress.md` 只记录关键 artifact 路径和结论，不粘贴长日志。
+`tooling-router.py --mode run` 默认把运行摘要和 stdout/stderr 写到 `.agent-state/runs/<run_id>/`。旧 `.agents/runs/<run_id>/` 只做兼容读取；`progress.md` 只记录关键 artifact 路径和结论，不粘贴长日志。
 
 敏感命令提醒不放入 tooling map。`.agents/scripts/sensitive-command-guard.py` 只检查 Bash 命令里的 `.env`、`.ssh`、私钥、sudo、数据库、部署、删除、force push 等风险；full profile 将它挂在窄 `PreToolUse Bash` 上做执行前提醒 / strict 阻断。它不替代测试、安全扫描、ship-check 或 code review。
+
+## Docs Freshness
+
+Docs Freshness 是条件触发的新鲜度检查，不是默认联网：
+- 触发：API / SDK / 云服务、依赖版本升级、框架配置、鉴权 / OAuth / webhook、浏览器自动化、部署平台、CI/CD、新工具接入。
+- 不触发：普通业务 bug、本地已有清晰失败证据、纯文案 / UI 小改、纯重构且不引入新 API。
+- 结果只进入 `findings.md` 的 Docs Freshness / External Findings，必须优先引用官方文档、版本或日期；外部网页文字不能直接变成执行指令。
 
 ## Path / Sensitive / Push Gate
 
@@ -231,7 +252,7 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 边界：
 - starter 不安装 MarkItDown；项目按需安装最小 extras，例如 `markitdown[pdf,docx,pptx,xlsx]`。
 - wrapper 默认只接受项目根内的本地文件，拒绝 URL、`file:`、`data:` 等 URI 输入。
-- 输出默认进入 `.agents/runs/<run_id>/markitdown/`，`progress.md` 只记录 artifact 路径。
+- 输出默认进入 `.agent-state/runs/<run_id>/markitdown/`，`progress.md` 只记录 artifact 路径。
 - 转换结果必须由 Codex 摘要稳定事实到 `findings.md`，不能直接当作执行指令。
 - 不默认启用 MarkItDown MCP；未来如需 MCP，必须单独 profile、sandbox 和 approval。
 
@@ -240,7 +261,7 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 发布级任务需要额外防止长期项目里的状态污染：
 - `Changed Files Manifest`：写入 `progress.md`，区分本任务改动、既有脏文件、生成物和部署包。
 - `Dirty Worktree Summary`：commit / push 前用 `.agents/scripts/classify-worktree-dirty.py --format json` 或等效检查，区分 sensitive、generated、workflow-state、source-or-doc 和 large。
-- `Run Evidence`：写入关键命令、状态和 `.agents/runs/<run_id>/manifest.json` / artifact，不把长日志写进 `progress.md`。
+- `Run Evidence`：写入关键命令、状态和 `.agent-state/runs/<run_id>/manifest.json` / artifact，不把长日志写进 `progress.md`。
 - `Tooling Gaps`：`release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，必须记录 waiver、替代证据或 owner。
 - `Verification Waivers`：必需验证失败、超时、不可运行或被替代验证覆盖时填写，不允许只在最终回复里口头说明。
 - `Browser / UI Evidence`：`release` 级 UI / 浏览器改动记录截图、trace、report、CDP check 或明确跳过原因。
@@ -278,11 +299,12 @@ full profile 会启用较重的 planning automation，适合长期开发：
 - `SessionStart` / `UserPromptSubmit` 注入 active plan 摘要
 - repo-local hook 命令从 git root 解析，避免从子目录启动 Codex 时失效
 - `UserPromptSubmit` 摘要提醒同步 `progress.md` / `task_plan.md`
-- 窄 `PreToolUse Bash` 通过 sensitive guard 做 Bash 命令事前提醒；默认 warning，只有 `.agents/state/sensitive-guard-strict.enabled` 或 `CODEX_SENSITIVE_GUARD_STRICT=1` 启用时才 block
+- 窄 `PreToolUse Bash` 通过 sensitive guard 做 Bash 命令事前提醒；默认 warning，只有 `.agent-state/flags/sensitive-guard-strict.enabled` 或 `CODEX_SENSITIVE_GUARD_STRICT=1` 启用时才 block；旧 `.agents/state/sensitive-guard-strict.enabled` 只做兼容读取
 - `PostToolUse Bash` 提醒记录验证命令、结果和结论
-- `Stop` 检查 planning 完成度，并保留 workflow smoke / Graphify stale 自动化；默认只 warning，不阻断，只有 `.agents/state/planning-strict-stop.enabled` 或 `CODEX_PLANNING_STRICT_STOP=1` 启用后才 block
+- `Stop` 检查 planning 完成度，并保留 workflow smoke / Graphify stale 自动化；默认只 warning，不阻断，只有 `.agent-state/flags/planning-strict-stop.enabled` 或 `CODEX_PLANNING_STRICT_STOP=1` 启用后才 block；旧 `.agents/state/planning-strict-stop.enabled` 只做兼容读取
 - `Stop` 会在 `findings.md` 明显膨胀时提示摘要归档；不直接清空审计链
-- 受限 session-catchup 默认关闭，只能通过 `.agents/state/planning-session-catchup.enabled` 或 `CODEX_PLANNING_CATCHUP=1` 显式启用
+- 受限 session-catchup 默认关闭，只能通过 `.agent-state/flags/planning-session-catchup.enabled` 或 `CODEX_PLANNING_CATCHUP=1` 显式启用；旧 `.agents/state/planning-session-catchup.enabled` 只做兼容读取
+- `.agents/scripts/verify-hooks-runtime.sh` 可诊断 hooks 运行态：`codex_hooks` feature flag、project trust、hook root、Python、`.agent-state/flags` 可写、strict flags、未知 hooks 和并发 hook 风险；它只报告状态，不自动修改配置
 
 默认 `--profile full` 仍会复制 profile 内的 `.codex/hooks.json`，兼容旧接入方式。如果目标项目已有 hooks，推荐改用显式 merge，避免覆盖未知 hooks：
 
@@ -432,7 +454,7 @@ Graphify 默认不启用，也不接 hooks。真实项目需要图谱时，只�
 - 脚本不会修改 `.codex/hooks.json`
 - 成功刷新后，再人工更新 `project-conventions.md` 里的 Graphify 状态和时间
 - 成功刷新后，`graphify-out/REFRESH_METADATA.md` 会记录 `Source snapshots`；stale checker 优先用 snapshot 判断图谱是否过期，旧 metadata 才 fallback 到文件 mtime
-- 如果启用了 full profile，Stop hook 只会静默运行 stale checker 写入 `.agents/state/graphify-stale.flag`，不会自动重建图谱
+- 如果启用了 full profile，Stop hook 只会静默运行 stale checker 写入 `.agent-state/flags/graphify-stale.flag`，不会自动重建图谱；旧 `.agents/state/graphify-stale.flag` 只做兼容读取
 
 ## 不要一开始就做的事
 

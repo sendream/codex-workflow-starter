@@ -3,7 +3,7 @@ set -eu
 
 SCRIPT_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd)
 ROOT=$(CDPATH= cd "$SCRIPT_DIR/../.." && pwd)
-STATE_DIR="$ROOT/.agents/state"
+STATE_DIR="$ROOT/.agent-state/flags"
 FLAG_FILE="$STATE_DIR/graphify-stale.flag"
 LAST_FILE="$STATE_DIR/graphify-stale.last"
 CONVENTIONS="$ROOT/.agents/references/project-conventions.md"
@@ -18,7 +18,7 @@ Usage:
 
 Options:
   --quiet   不输出普通文本，只通过退出码表达状态。
-  --mark    把 stale/fresh 检查结果写入 .agents/state/。
+  --mark    把 stale/fresh 检查结果写入 .agent-state/flags/。
 
 Rules:
   - 只检查 Graphify 是否可能过期，不生成图谱。

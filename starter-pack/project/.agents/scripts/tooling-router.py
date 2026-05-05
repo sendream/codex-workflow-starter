@@ -421,6 +421,10 @@ def write_artifact(path: Path, content: str) -> None:
     path.write_text(content, encoding="utf-8")
 
 
+def run_state_root(root: Path) -> Path:
+    return root / ".agent-state" / "runs"
+
+
 def write_run_manifest(
     root: Path,
     artifact_dir: Path,
@@ -580,7 +584,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--no-artifacts",
         action="store_true",
-        help="Do not write .agents/runs/<run_id>/tooling-router-result.json in run mode.",
+        help="Do not write .agent-state/runs/<run_id>/tooling-router-result.json in run mode.",
     )
     parser.add_argument("--timeout", type=int, default=120, help="Per-tool timeout in seconds.")
     return parser.parse_args(argv)
@@ -605,7 +609,7 @@ def main(argv: list[str]) -> int:
     if args.mode == "run":
         artifact_dir = None
         if not args.no_artifacts:
-            artifact_dir = root / ".agents" / "runs" / safe_slug(payload["ids"]["run_id"])
+            artifact_dir = run_state_root(root) / safe_slug(payload["ids"]["run_id"])
             artifact_dir.mkdir(parents=True, exist_ok=True)
 
         if payload["approval_required"]:

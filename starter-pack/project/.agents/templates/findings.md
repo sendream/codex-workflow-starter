@@ -39,7 +39,7 @@
 - 后续避免方式：待填写
 
 > 3-Strike rule：同一问题连续 3 次仍未解决时，停止扩大改动，记录已尝试内容、最新错误、已排除假设和建议下一步，请用户决策。第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。
-> 超长日志、trace、构建输出放入 `.agents/runs/<run_id>/`；这里只保留与决策相关的关键事实和 artifact 路径。
+> 超长日志、trace、构建输出放入 `.agent-state/runs/<run_id>/`；旧 `.agents/runs/<run_id>/` 只做兼容读取。这里只保留与决策相关的关键事实和 artifact 路径。
 
 ## Defect Records
 > 仅在修复 bug、回归、测试失败、生产问题或用户可复现异常时填写；普通非缺陷任务可写 `not-needed`。缺陷关闭条件必须能回到 `task_plan.md` 和 `progress.md` 验证。
@@ -68,15 +68,16 @@
 ## Knowledge Promotion
 > 复杂任务收口时填写；简单任务可标记为 `not-needed`。目标是决定哪些稳定结论需要从三文件提升到长期知识，不要求每次都更新所有文件。
 > Decision 只用：`promote` / `defer` / `none`。不要把一次性调试日志提升为长期知识。
+> Source / Trust Level / Refresh When：`promote` 或 `defer` 时必须写来源、可信度和刷新条件；不做定时刷新任务。
 
-| target | decision | action | reason / owner |
-|---|---|---|---|
-| `README.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 |
-| `project-conventions.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 |
-| `architecture-notes.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 |
-| `common-pitfalls.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 |
-| `requirements-index.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 |
-| `feature-index.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 |
+| target | decision | action | source | trust level | refresh when | reason / owner |
+|---|---|---|---|---|---|---|
+| `README.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | 待填写 |
+| `project-conventions.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | 待填写 |
+| `architecture-notes.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | 待填写 |
+| `common-pitfalls.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | 待填写 |
+| `requirements-index.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | 待填写 |
+| `feature-index.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | 待填写 |
 
 ## Reboot facts
 - 当前阶段：待填写

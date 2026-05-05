@@ -50,7 +50,7 @@ require_contains ".agents/references/document-ingestion.md" '默认拒绝带 URI
 require_contains ".agents/evals/case-23-document-ingestion.md" 'document-ingestion' "document ingestion eval exists"
 require_contains ".agents/evals/case-23-document-ingestion.md" '不启用 MarkItDown MCP' "document ingestion eval checks MCP boundary"
 
-tmp_input="$ROOT/.agents/runs/document-ingestion-smoke-input.txt"
+tmp_input="$ROOT/.agent-state/runs/document-ingestion-smoke-input.txt"
 mkdir -p "$(dirname "$tmp_input")"
 printf 'hello markitdown smoke\n' > "$tmp_input"
 

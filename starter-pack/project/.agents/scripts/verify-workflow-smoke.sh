@@ -70,6 +70,8 @@ require_file ".agents/scripts/tooling-router.py"
 require_file ".agents/scripts/classify-worktree-dirty.py"
 require_file ".agents/scripts/validate-local-skills.py"
 require_file ".agents/scripts/sensitive-command-guard.py"
+require_file ".agents/scripts/verify-hooks-runtime.sh"
+require_file ".agent-state/README.md"
 require_file ".agents/evals/case-06-graphify-refresh.md"
 require_file ".agents/evals/case-13-brainstorming-design-gate.md"
 require_file ".agents/evals/case-14-code-review-gate.md"
@@ -86,6 +88,8 @@ require_file ".agents/evals/case-24-evidence-and-diff-guard.md"
 require_file ".agents/evals/case-25-thin-root-routing.md"
 require_file ".agents/evals/case-26-release-evidence-manifest.md"
 require_file ".agents/evals/case-27-external-skill-intake.md"
+require_file ".agents/evals/case-28-runtime-state-and-hooks.md"
+require_file ".agents/evals/case-29-workflow-behavior-evals.md"
 require_file ".agents/references/tooling-map.md"
 require_file ".agents/references/workflow-details.md"
 require_file ".agents/tasks/README.md"
@@ -159,6 +163,12 @@ else
   fail "sensitive-command-guard.py syntax"
 fi
 
+if sh -n "$ROOT/.agents/scripts/verify-hooks-runtime.sh"; then
+  pass "verify-hooks-runtime.sh syntax"
+else
+  fail "verify-hooks-runtime.sh syntax"
+fi
+
 if python3 "$ROOT/.agents/scripts/classify-worktree-dirty.py" --root "$ROOT" --format json >/tmp/classify-worktree-dirty.json; then
   if python3 -m json.tool /tmp/classify-worktree-dirty.json >/dev/null 2>&1; then
     pass "dirty classifier emits valid JSON"
@@ -194,6 +204,8 @@ require_contains ".agents/references/workflow-details.md" 'Phase Change Gate' "w
 require_contains ".agents/references/workflow-details.md" 'External Skill Intake' "workflow details defines external skill intake"
 require_contains ".agents/references/workflow-details.md" 'High-Risk Grill Check' "workflow details defines high-risk grill check"
 require_contains ".agents/references/workflow-details.md" 'Test Evidence Gate' "workflow details defines test evidence gate"
+require_contains ".agents/references/workflow-details.md" 'Docs Freshness' "workflow details defines conditional docs freshness"
+require_contains ".agents/references/workflow-details.md" 'Trigger Eval' "workflow details defines external skill trigger eval"
 require_contains ".agents/references/workflow-details.md" 'Defect Management' "workflow details defines defect management"
 require_contains "AGENTS.md" 'Negative Constraints' "project AGENTS defines negative constraints"
 require_contains ".agents/references/workflow-details.md" 'Failure Loop Guard' "workflow details defines failure loop guard"
@@ -223,9 +235,15 @@ require_contains "code_review.md" 'Red-team checklist' "code review includes red
 require_contains "code_review.md" 'Push review' "code review includes push review"
 require_contains "code_review.md" 'approval-required' "code review handles approval-required tooling"
 require_contains "code_review.md" '\.agents/runs/<run_id>' "code review checks run evidence"
+require_contains "code_review.md" '\.agent-state/runs/<run_id>' "code review checks agent-state run evidence"
 require_contains "code_review.md" 'Dirty Worktree Summary' "code review checks dirty worktree summary"
 require_contains "code_review.md" 'Tooling Gaps' "code review checks tooling gaps"
 require_contains "code_review.md" 'External Skill Intake' "code review checks external skill intake"
+require_contains "code_review.md" 'S0 Blocker' "code review defines S0 blocker severity"
+require_contains "code_review.md" 'S1 Critical' "code review defines S1 critical severity"
+require_contains "code_review.md" 'S2 Major' "code review defines S2 major severity"
+require_contains "code_review.md" 'S3 Minor' "code review defines S3 minor severity"
+require_contains "code_review.md" 'Blocking Findings' "code review separates blocking findings"
 require_contains "code_review.md" 'Grill Check' "code review checks grill check"
 require_contains "code_review.md" 'Test Evidence Gate' "code review checks test evidence gate"
 require_contains "code_review.md" 'Test Strategy Ladder' "code review checks test strategy ladder"
@@ -241,6 +259,7 @@ require_contains ".agents/skills/planning-with-files/SKILL.md" 'Drift rule' "pla
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Micro-Spec rule' "planning-with-files defines micro-spec slices"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Code before read' "planning-with-files reinforces read-before-code"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'planning-session-catchup.enabled' "planning-with-files keeps session catchup explicit"
+require_contains ".agents/skills/planning-with-files/SKILL.md" '\.agent-state/flags' "planning-with-files uses agent-state flags"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Architecture Impact' "planning-with-files tracks architecture impact"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Knowledge Promotion' "planning-with-files tracks knowledge promotion"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Run Evidence' "planning-with-files tracks run evidence"
@@ -263,6 +282,7 @@ require_contains ".agents/templates/task_plan.md" 'Risk Tier' "task plan templat
 require_contains ".agents/templates/task_plan.md" 'Impact Scope' "task plan template has impact scope"
 require_contains ".agents/templates/task_plan.md" 'Requirement Contract' "task plan template has requirement contract"
 require_contains ".agents/templates/task_plan.md" 'Verification Matrix' "task plan template has verification matrix"
+require_contains ".agents/templates/task_plan.md" '已测试.*不算证据|看起来正常.*不算证据' "task plan template rejects evidence-free validation"
 require_contains ".agents/templates/task_plan.md" 'Negative Constraints' "task plan template has negative constraints"
 require_contains ".agents/templates/task_plan.md" 'Acceptance Evidence Map' "task plan template has acceptance evidence map"
 require_contains ".agents/templates/task_plan.md" 'Design Checkpoint' "task plan template has design checkpoint"
@@ -279,6 +299,7 @@ require_contains ".agents/templates/task_plan.md" 'Defect Closure Criteria' "tas
 require_contains ".agents/templates/progress.md" 'Release note' "progress template has release metadata"
 require_contains ".agents/templates/progress.md" 'Task ID' "progress template has task id"
 require_contains ".agents/templates/progress.md" 'Run Evidence' "progress template tracks run evidence"
+require_contains ".agents/templates/progress.md" '\.agent-state/runs/<run_id>' "progress template references agent-state run evidence"
 require_contains ".agents/templates/progress.md" 'manifest\.json' "progress template references run manifest"
 require_contains ".agents/templates/progress.md" 'Acceptance Evidence' "progress template tracks acceptance evidence"
 require_contains ".agents/templates/progress.md" 'Diff-to-Plan' "progress template tracks diff-to-plan"
@@ -301,6 +322,7 @@ require_contains ".agents/templates/progress.md" 'Context Compaction' "progress 
 require_contains ".agents/templates/progress.md" 'Defect Status' "progress template tracks defect status"
 require_contains ".agents/templates/findings.md" 'External / Visual Findings' "findings template captures external findings"
 require_contains ".agents/templates/findings.md" 'Knowledge Promotion' "findings template tracks knowledge promotion"
+require_contains ".agents/templates/findings.md" 'Source / Trust Level / Refresh When' "findings template tracks knowledge source and refresh"
 require_contains ".agents/templates/findings.md" 'promote / defer / none' "findings template records knowledge promotion decision"
 require_contains ".agents/templates/findings.md" '3-Strike rule' "findings template records 3-strike protocol"
 require_contains ".agents/templates/findings.md" 'Defect Records' "findings template records defects"
@@ -343,7 +365,12 @@ require_contains ".agents/evals/case-24-evidence-and-diff-guard.md" 'Evidence An
 require_contains ".agents/evals/case-25-thin-root-routing.md" 'Thin Root Routing' "thin root routing eval exists"
 require_contains ".agents/evals/case-26-release-evidence-manifest.md" 'Release Evidence Manifest' "release evidence manifest eval exists"
 require_contains ".agents/evals/case-27-external-skill-intake.md" 'External Skill Intake' "external skill intake eval exists"
+require_contains ".agents/evals/case-27-external-skill-intake.md" 'Positive prompts' "external skill intake eval has positive prompts"
+require_contains ".agents/evals/case-27-external-skill-intake.md" 'Negative prompts' "external skill intake eval has negative prompts"
+require_contains ".agents/evals/case-28-runtime-state-and-hooks.md" 'Runtime State And Hooks' "runtime state hooks eval exists"
+require_contains ".agents/evals/case-29-workflow-behavior-evals.md" 'Workflow Behavior Evals' "workflow behavior eval exists"
 require_contains ".agents/skills/project-context/SKILL.md" 'workflow-dirty.flag' "project-context exposes workflow dirty flag"
+require_contains ".agents/skills/project-context/SKILL.md" '\.agent-state/flags' "project-context exposes agent-state flags"
 require_contains ".agents/skills/project-context/SKILL.md" 'tooling-map\.md' "project-context can read tooling map"
 require_contains ".agents/skills/project-context/SKILL.md" 'latest-smoke.log' "project-context exposes latest smoke log when dirty"
 require_contains ".agents/skills/project-context/SKILL.md" '\.agents/runs' "project-context can read run evidence when referenced"
@@ -368,6 +395,7 @@ require_contains ".agents/references/tooling-map.md" 'Approval' "tooling map doc
 require_contains ".agents/references/tooling-map.md" 'Sandbox' "tooling map documents sandbox policy"
 require_contains ".agents/references/tooling-map.md" 'Write scope' "tooling map documents write scope"
 require_contains ".agents/references/tooling-map.md" '\.agents/runs/<run_id>' "tooling map documents run artifacts"
+require_contains ".agents/references/tooling-map.md" '\.agent-state/runs/<run_id>' "tooling map documents agent-state run artifacts"
 require_contains ".agents/references/tooling-map.md" 'ast-grep' "tooling map includes semantic analysis example"
 require_contains ".agents/references/tooling-map.md" 'Gitleaks' "tooling map includes secret scanning example"
 require_contains ".agents/references/tooling-map.md" 'document-convert' "tooling map includes document conversion tool class"
@@ -405,10 +433,12 @@ require_contains ".agents/scripts/graphify-refresh.sh" 'refusing workspace root'
 require_contains ".agents/scripts/graphify-refresh.sh" 'REFRESH_METADATA.md' "Graphify refresh writes metadata after actual run"
 require_contains ".agents/scripts/graphify-refresh.sh" 'Source snapshots' "Graphify refresh records source snapshots"
 require_contains ".agents/scripts/graphify-stale-check.sh" 'graphify-stale.flag' "Graphify stale checker writes stale flag"
+require_contains ".agents/scripts/graphify-stale-check.sh" '\.agent-state/flags' "Graphify stale checker writes agent-state flags"
 require_contains ".agents/scripts/graphify-stale-check.sh" '-newer' "Graphify stale checker compares source mtime"
 require_contains ".agents/scripts/graphify-stale-check.sh" 'snapshot_epoch' "Graphify stale checker reads source snapshots"
 require_contains ".agents/scripts/graphify-stale-check.sh" 'enabled-fresh' "Graphify stale checker only checks enabled-fresh projects"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'Expected behavior' "workflow eval runner checks expected behavior"
+require_contains ".agents/scripts/run-workflow-evals.sh" 'run_behavior_evals' "workflow eval runner includes deterministic behavior evals"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'Pass criteria' "workflow eval runner checks pass criteria"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'REQUIRED_CASES' "workflow eval runner enforces required cases"
 require_contains ".agents/scripts/validate-local-skills.py" 'name.*must match folder' "local skill validator checks folder/name match"
@@ -434,6 +464,7 @@ else
 fi
 require_contains ".graphifyignore" '^node_modules/' ".graphifyignore excludes dependencies"
 require_contains ".graphifyignore" '^graphify-out/' ".graphifyignore excludes generated graph output"
+require_contains ".graphifyignore" '^\.agent-state/' ".graphifyignore excludes agent-state runtime files"
 require_contains ".graphifyignore" '^\.agents/state/' ".graphifyignore excludes transient agent state"
 require_contains ".graphifyignore" '^\.agents/runs/' ".graphifyignore excludes run evidence cache"
 require_contains ".graphifyignore" '^\.env' ".graphifyignore excludes environment files"
@@ -441,7 +472,7 @@ require_not_contains ".codex/hooks.json" 'graphify' "hooks do not auto-run Graph
 require_not_contains ".codex/hooks.json" 'markitdown|document-ingestion' "hooks do not auto-run document ingestion"
 
 sensitive_tmp=$(mktemp -d)
-mkdir -p "$sensitive_tmp/.agents/state"
+mkdir -p "$sensitive_tmp/.agent-state/flags"
 if printf '{"tool_input":{"command":"sudo cat .env && git push --force"}}' | python3 "$ROOT/.agents/scripts/sensitive-command-guard.py" "$sensitive_tmp" >/tmp/sensitive-guard-warning.json; then
   if python3 - <<'PY' /tmp/sensitive-guard-warning.json
 import json, sys
@@ -458,7 +489,7 @@ else
   fail "sensitive guard warns by default"
 fi
 
-touch "$sensitive_tmp/.agents/state/sensitive-guard-strict.enabled"
+touch "$sensitive_tmp/.agent-state/flags/sensitive-guard-strict.enabled"
 if printf '{"tool_input":{"command":"sudo cat .env && git push --force"}}' | python3 "$ROOT/.agents/scripts/sensitive-command-guard.py" "$sensitive_tmp" >/tmp/sensitive-guard-strict.json; then
   if python3 - <<'PY' /tmp/sensitive-guard-strict.json
 import json, sys
@@ -581,8 +612,10 @@ assert data["ids"]["trace_id"] == "trace_smoke"
 assert all(item["status"] == "passed" for item in data["results"])
 artifact = root / data["artifact"]
 assert artifact.exists()
+assert data["artifact"].startswith(".agent-state/runs/run_smoke/")
 manifest = root / data["run_manifest"]
 assert manifest.exists()
+assert data["run_manifest"].startswith(".agent-state/runs/run_smoke/")
 manifest_data = json.load(open(manifest, encoding="utf-8"))
 assert manifest_data["ids"]["run_id"] == "run_smoke"
 assert data["artifact"] in manifest_data["artifacts"]
@@ -618,6 +651,7 @@ root = Path(sys.argv[2])
 assert data["exit_code"] == 3
 assert data["approval_required"][0]["action"] == "approval-required"
 assert not data.get("results")
+assert data["artifact"].startswith(".agent-state/runs/run_approval/")
 assert (root / data["artifact"]).exists()
 assert (root / data["run_manifest"]).exists()
 PY

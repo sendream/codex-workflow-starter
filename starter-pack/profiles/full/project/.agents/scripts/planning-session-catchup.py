@@ -32,8 +32,9 @@ def normalize(path: str) -> str:
 def enabled(root: Path) -> bool:
     # Explicit opt-in only. This avoids reading ~/.codex/sessions in projects
     # that did not choose session recovery.
-    enabled_file = root / ".agents" / "state" / "planning-session-catchup.enabled"
-    return enabled_file.exists() or os.getenv("CODEX_PLANNING_CATCHUP") == "1"
+    enabled_file = root / ".agent-state" / "flags" / "planning-session-catchup.enabled"
+    legacy_file = root / ".agents" / "state" / "planning-session-catchup.enabled"
+    return enabled_file.exists() or legacy_file.exists() or os.getenv("CODEX_PLANNING_CATCHUP") == "1"
 
 
 def read_meta(session: Path) -> dict[str, Any] | None:

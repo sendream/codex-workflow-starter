@@ -3,8 +3,11 @@
 ## Purpose
 归档已完成复杂任务的三文件，避免长期项目里 `task_plan.md`、`findings.md`、`progress.md` 无限膨胀。
 
+`.agents/tasks/` 是归档 / handoff 资产，不是运行中的 active task 状态目录。
+运行中的临时状态、日志、锁、flag 和 run evidence 一律写入 `.agent-state/`。
+
 ## Archive rule
-复杂任务完成后，把项目根三文件复制到：
+复杂任务完成、验收通过并完成必要 commit / push 检查后，最后把项目根三文件复制到：
 
 ```text
 .agents/tasks/YYYYMMDD-short-slug/
@@ -13,9 +16,17 @@
 └─ progress.md
 ```
 
+如果当前 Codex sandbox 或文件权限导致 `.agents/tasks/` 不可写，不要阻断交付。
+改为输出归档建议，或把待归档文件复制到：
+
+```text
+.agent-state/tasks/archive-ready/YYYYMMDD-short-slug/
+```
+
 ## Keep current root clean
 - 项目根三文件只表示当前任务或当前阶段。
 - 已完成任务进入 `.agents/tasks/`。
+- 规划、执行和验证阶段不得依赖写入 `.agents/tasks/`。
 - 不把运行日志、大文件、构建产物、截图和临时调试文件放进 `.agents/tasks/`。
 - 如果任务需要长期沉淀，把稳定结论提炼到 `.agents/references/`，不要只留在归档里。
 

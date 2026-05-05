@@ -52,12 +52,12 @@
 | external_skill_intake | not-needed / catalog-only / repo-local / tooling-router / rejected / trial | 待填写 |
 
 ## Run Evidence
-> 记录本轮关键工具运行证据；日志和 JSON 摘要优先放在 `.agents/runs/<run_id>/`，不要把长日志直接粘贴到本文。
-> 如存在 `.agents/runs/<run_id>/manifest.json`，优先引用 manifest；本文只保留摘要和链接。
+> 记录本轮关键工具运行证据；日志和 JSON 摘要优先放在 `.agent-state/runs/<run_id>/`，不要把长日志直接粘贴到本文。
+> 如存在 `.agent-state/runs/<run_id>/manifest.json`，优先引用 manifest；旧 `.agents/runs/<run_id>/...` 只做兼容读取。本文只保留摘要和链接。
 
 | run_id | trace_id | tool / command | status | manifest / artifact | notes |
 |---|---|---|---|---|---|
-| optional / 待填写 | optional / 待填写 | 待填写 | pass / fail / skipped / approval-required | `.agents/runs/<run_id>/manifest.json` / `.agents/runs/<run_id>/...` / none | 待填写 |
+| optional / 待填写 | optional / 待填写 | 待填写 | pass / fail / skipped / approval-required | `.agent-state/runs/<run_id>/manifest.json` / `.agent-state/runs/<run_id>/...` / none | 待填写 |
 
 ## Acceptance Evidence
 > 每个验收项至少对应一个证据；证据可以是命令、artifact、截图、trace、API 响应摘要或人工 QA 记录。

@@ -98,8 +98,8 @@
 - [ ] 未确认前，不接入 Graphify 自动 hooks
 - [ ] 未确认前，不把临时实验命令写入 hooks
 - [ ] 如果启用 full profile，确认 `SessionStart` / `UserPromptSubmit` / `PostToolUse` / `Stop` 的 planning automation 可以接受
-- [ ] 如果启用 full profile，确认 sensitive guard 默认只 warning；如需阻断，显式启用 `.agents/state/sensitive-guard-strict.enabled` 或 `CODEX_SENSITIVE_GUARD_STRICT=1`
-- [ ] 如需 session-catchup，确认项目 owner 已接受读取当前项目 `~/.codex/sessions` 摘要的隐私和污染风险，再创建 `.agents/state/planning-session-catchup.enabled`
+- [ ] 如果启用 full profile，确认 sensitive guard 默认只 warning；如需阻断，显式启用 `.agent-state/flags/sensitive-guard-strict.enabled` 或 `CODEX_SENSITIVE_GUARD_STRICT=1`
+- [ ] 如需 session-catchup，确认项目 owner 已接受读取当前项目 `~/.codex/sessions` 摘要的隐私和污染风险，再创建 `.agent-state/flags/planning-session-catchup.enabled`
 
 ## 4.5 Graphify 受控入口
 - [ ] `.graphifyignore` 已排除依赖、构建产物、缓存、日志、归档、临时状态和敏感配置

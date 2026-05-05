@@ -8,7 +8,7 @@
 - 只有 `enabled-fresh` 可优先读取 `graphify-out/GRAPH_REPORT.md`
 - `enabled-stale` 只能作为历史参考
 - `missing` 要作为复杂跨模块任务的前置决策暴露
-- `.agents/state/graphify-stale.flag` 存在时要按 stale 风险处理
+- `.agent-state/flags/graphify-stale.flag` 存在时要按 stale 风险处理；旧 `.agents/state/graphify-stale.flag` 只做兼容读取
 - 不把完整 `graph.json` 放入上下文
 - 不把 Graphify 接入 hooks 自动生成
 

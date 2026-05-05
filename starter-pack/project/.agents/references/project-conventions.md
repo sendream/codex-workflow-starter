@@ -58,7 +58,7 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 
 ## Sensitive operation policy
 - Strict guard: disabled / enabled
-- Strict flag: `.agents/state/sensitive-guard-strict.enabled` 或 `CODEX_SENSITIVE_GUARD_STRICT=1`
+- Strict flag: `.agent-state/flags/sensitive-guard-strict.enabled` 或 `CODEX_SENSITIVE_GUARD_STRICT=1`
 - Requires explicit confirmation: `.env`、`.ssh`、私钥、证书、token、sudo、数据库写入、生产部署、批量删除、权限变更、force push
 - Required preflight: 命令意图、影响范围、验证方式、回退点
 - Required record: `progress.md` 的 `Sensitive Operations`
@@ -80,7 +80,7 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - Source snapshot：由 `graphify-refresh.sh --yes` 写入 `graphify-out/REFRESH_METADATA.md`；stale checker 优先按 snapshot 判断，旧 metadata 才 fallback 到文件 mtime
 - 稳态升级方向：当项目愿意承担额外成本时，优先用 git commit/tree hash 或 source content hash 替代 mtime；未明确评估前不自动启用
 - 何时必须重建图谱：待填写
-- stale 提醒入口：`.agents/scripts/graphify-stale-check.sh --mark --quiet` 只写 `.agents/state/graphify-stale.flag`，不生成图谱
+- stale 提醒入口：`.agents/scripts/graphify-stale-check.sh --mark --quiet` 只写 `.agent-state/flags/graphify-stale.flag`，不生成图谱；旧 `.agents/state/graphify-stale.flag` 只做兼容读取
 - `.graphifyignore` 维护原则：排除依赖、构建产物、缓存、日志、归档、临时状态、敏感配置和 `graphify-out/`
 - hooks 规则：不把 Graphify 自动刷新写入 `.codex/hooks.json`
 

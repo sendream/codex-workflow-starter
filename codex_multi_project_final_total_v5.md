@@ -90,8 +90,15 @@
 ### 9. Stop hook 阻断过重
 修正：
 - full profile 的 Stop hook 默认只返回 warning
-- 只有 `.agents/state/planning-strict-stop.enabled` 或 `CODEX_PLANNING_STRICT_STOP=1` 启用时才 block
+- 只有 `.agent-state/flags/planning-strict-stop.enabled` 或 `CODEX_PLANNING_STRICT_STOP=1` 启用时才 block；旧 `.agents/state/planning-strict-stop.enabled` 只做兼容读取
 - 目标是提醒长期推进，不把每轮开发退出都变成流程税
+
+### 9.1 运行态写入污染控制
+修正：
+- 新写入的 hooks flags、locks、smoke markers、run evidence 和 active-task scratch state 统一进入 `.agent-state/`
+- `.agents/state` 和 `.agents/runs` 只保留旧路径兼容读取
+- `.agents/tasks` 只作为已完成任务 handoff 归档；运行中 active task 不依赖写入 `.agents/tasks`
+- 如果 `.agents/tasks` 不可写，归档动作降级到 `.agent-state/tasks/archive-ready/` 或输出手工归档建议，不阻断已验证交付
 
 ### 10. 发布任务容易被长期 dirty worktree 污染
 修正：
@@ -215,7 +222,7 @@
 - 不把工具自动运行写入 hooks
 - 自动按需启用统一通过 `tooling-router.py --mode plan/run/validate`
 - 需要人工确认的工具通过 `Approval: required` 标记；未获确认时 router 只返回 `approval-required`
-- `tooling-router.py --mode run` 默认把运行证据写入 `.agents/runs/<run_id>/`
+- `tooling-router.py --mode run` 默认把运行证据写入 `.agent-state/runs/<run_id>/`；旧 `.agents/runs/<run_id>/` 只做兼容读取
 - MarkItDown 归入 `document-convert`，只通过可选 `document-ingestion` profile 显式触发，不默认启用 MCP 或 URL 输入
 - 只有项目 owner 标记为 `block` 的工具失败才阻断交付
 - 工具输出只作为事实证据，不替代 planning、review、ship-check
@@ -425,7 +432,11 @@ project-x/
 - 规划 / 流转类外部 skill（如 `create-plan`、`to-prd`、`to-issues`、`issue-triage`）默认不引入，避免破坏三文件主线。
 - 不默认运行所有工具。
 - 未安装、未登记或非 `block` 的工具不能阻断交付。
-- 必需验证必须有 evidence：命令、exit code、`.agents/runs/<run_id>/...`、截图路径、trace/report、API 响应摘要或人工 QA 记录。
+- 必需验证必须有 evidence：命令、exit code、`.agent-state/runs/<run_id>/...`、截图路径、trace/report、API 响应摘要或人工 QA 记录；旧 `.agents/runs/<run_id>/...` 只做兼容读取。
+- `Requirement Contract` 固化四个轻量字段：用户可见目标、非目标、验收口径、负向约束。
+- External Skill Intake 必须包含 trigger eval：positive prompts、negative prompts、collision check、permission check、expected artifacts 和 exit criteria。
+- Docs Freshness 只在 API / SDK / 云服务、依赖版本、部署、鉴权、浏览器自动化或新工具接入时触发；结果只进 `findings.md`，不直接成为执行指令。
+- Code Review findings 使用 `S0 Blocker / S1 Critical / S2 Major / S3 Minor`，避免和 `Risk Tier` 混淆。
 - 每个验收项必须映射到至少一种 evidence method；optional / not-needed 不写长篇 waiver，required 失败、超时或替代验证才必须写 waiver。
 - `Negative Constraints` 记录本次不碰的模块、文件、接口、数据流、配置或行为；收口时用 Diff-to-Plan 检查实际 diff 是否越界。
 - `Approval`、`Sandbox`、`Write scope`、`Network` 是轻量工具策略字段，不新增第二套 policy 文件。
@@ -437,7 +448,7 @@ project-x/
 ## Release Hygiene
 - `Changed Files Manifest` 区分本任务改动、既有脏文件、生成物和部署包。
 - `Dirty Worktree Summary` 通过 `.agents/scripts/classify-worktree-dirty.py --format json` 或等效方式区分 sensitive、generated、workflow-state、source-or-doc 和 large。
-- `Run Evidence` 记录关键工具运行、状态和 `.agents/runs/<run_id>/manifest.json` / artifact 路径，不把长日志写进 `progress.md`。
+- `Run Evidence` 记录关键工具运行、状态和 `.agent-state/runs/<run_id>/manifest.json` / artifact 路径，不把长日志写进 `progress.md`。
 - `Tooling Gaps` 记录 `release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 的原因、替代证据和 owner。
 - `Verification Waivers` 记录必需验证失败、超时、不可运行或被替代验证覆盖的原因、替代证据和 owner。
 - `Browser / UI Evidence` 记录 release 级 UI / 浏览器改动的截图、trace、report、CDP check 或跳过原因。

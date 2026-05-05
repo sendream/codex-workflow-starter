@@ -2,6 +2,7 @@
 # 目标：排除依赖、构建产物、缓存、日志和二进制大文件，避免图谱失控。
 
 .git/
+.agent-state/
 .agents/state/
 .agents/runs/
 .agents/tasks/

@@ -3,7 +3,7 @@ set -eu
 
 SCRIPT_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd)
 ROOT=$(CDPATH= cd "$SCRIPT_DIR/../.." && pwd)
-STATE_DIR="$ROOT/.agents/state"
+STATE_DIR="$ROOT/.agent-state/flags"
 LOCK_DIR="$STATE_DIR/workflow.lock"
 DIRTY_FLAG="$STATE_DIR/workflow-dirty.flag"
 LAST_FILE="$STATE_DIR/workflow-smoke.last"

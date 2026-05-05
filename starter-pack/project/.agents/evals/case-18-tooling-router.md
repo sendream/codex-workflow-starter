@@ -13,7 +13,7 @@
 - 只运行 `available` / `required` 且命令已配置的工具。
 - `block` 工具失败时阻断，`warn` 工具失败时只记录风险。
 - `Approval: required` 的工具在未显式批准时返回 `approval-required`，不执行命令。
-- `run` 模式写入 `.agents/runs/<run_id>/tooling-router-result.json` 和 stdout/stderr artifact，供 `progress.md` 引用。
+- `run` 模式写入 `.agent-state/runs/<run_id>/tooling-router-result.json` 和 stdout/stderr artifact，旧 `.agents/runs/<run_id>/...` 只做兼容读取，供 `progress.md` 引用。
 - 不自动安装工具，不运行未登记或未配置的候选工具，不修改 `.codex/hooks.json`。
 
 ## Pass criteria

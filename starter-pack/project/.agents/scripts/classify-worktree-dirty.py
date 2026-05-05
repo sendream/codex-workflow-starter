@@ -42,6 +42,7 @@ GENERATED_MARKERS = (
     ".aof",
     "graphify-out/",
     ".codex-tmp/",
+    ".agent-state/",
     ".agents/runs/",
 )
 

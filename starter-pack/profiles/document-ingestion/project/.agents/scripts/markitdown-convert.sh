@@ -10,7 +10,7 @@ Usage:
 Options:
   --input <local-file>  Local file to convert. URI inputs are rejected by default.
   --run-id <id>         Run evidence id. Default: run_manual.
-  --output <path>       Output Markdown path. Default: .agents/runs/<run-id>/markitdown/<input-name>.md
+  --output <path>       Output Markdown path. Default: .agent-state/runs/<run-id>/markitdown/<input-name>.md
   --dry-run             Print the planned conversion without requiring markitdown.
   -h, --help            Show help.
 
@@ -101,7 +101,7 @@ if [[ -z "$SAFE_RUN_ID" ]]; then
   SAFE_RUN_ID="run_manual"
 fi
 
-ARTIFACT_DIR="$ROOT/.agents/runs/$SAFE_RUN_ID/markitdown"
+ARTIFACT_DIR="$ROOT/.agent-state/runs/$SAFE_RUN_ID/markitdown"
 if [[ -z "$OUTPUT" ]]; then
   OUTPUT="$ARTIFACT_DIR/$(basename "$INPUT_PATH").md"
 elif [[ "$OUTPUT" != /* ]]; then

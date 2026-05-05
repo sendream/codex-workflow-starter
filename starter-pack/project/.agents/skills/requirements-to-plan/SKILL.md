@@ -78,7 +78,7 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 - 高风险 Grill Check 只在 `high` / `release` 且需求或边界不清时触发；不要把 fast path 拖入长设计讨论。
 - Test Evidence Gate 不是全局 TDD；项目已有测试基础且是核心行为变化时优先 red-green / 行为测试，无法测试时写 waiver。
 - 缺陷修复必须能追溯：修复前复现证据、期望/实际、环境、严重度、优先级、关闭条件和修复后回归证据；缺少证据时只能写 waiver，不能写 verified/closed。
-- 必需验证必须能落到 evidence：命令、exit code、`.agents/runs/<run_id>/...` artifact、截图路径、trace/report、接口响应摘要或人工 QA 记录。
+- 必需验证必须能落到 evidence：命令、exit code、`.agent-state/runs/<run_id>/...` artifact、截图路径、trace/report、接口响应摘要或人工 QA 记录；旧 `.agents/runs/<run_id>/...` 只做兼容读取。
 - tooling map 中未安装、未登记或非 `block` 的工具不能被写成硬阻断。
 - `tooling-router.py` 不安装工具；只有 tooling map 中状态和命令已配置的工具才会被执行。
 - `high` / `release` 任务不得省略 `tooling-router` 的 plan 记录；没有工具可运行也是有效结论，但必须可追溯。

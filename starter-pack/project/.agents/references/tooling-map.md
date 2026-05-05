@@ -39,7 +39,7 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 - `block` 工具失败时 router 返回非零退出码；`warn` 工具失败只记录风险。
 - router 不自动安装工具，不自动生成 Graphify / Repomix 产物，不修改 `.codex/hooks.json`。
 - 需要审批的工具必须在 `Approval` 标记为 `required`；未传 `--approved` 时 router 只返回 `approval-required`，不执行命令。
-- run 模式默认把 JSON 摘要和 stdout/stderr 写入 `.agents/runs/<run_id>/`，`progress.md` 只记录 artifact 路径和结论。
+- run 模式默认把 JSON 摘要和 stdout/stderr 写入 `.agent-state/runs/<run_id>/`，旧 `.agents/runs/<run_id>/` 只做兼容读取；`progress.md` 只记录 artifact 路径和结论。
 
 ## Risk Tier Usage
 | Risk Tier | Tooling expectation |

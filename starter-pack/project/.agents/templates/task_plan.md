@@ -127,14 +127,15 @@
 ## Verification Matrix
 | acceptance / risk | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
 |---|---|---|---|---|---|---|
-| 待填写 | command / artifact / screenshot / trace / API response / manual note | 待填写 | none / 待填写 | none / 待填写 | none / warn / block | `.agents/runs/<run_id>/...` / 待填写 |
+| 待填写 | command / artifact / screenshot / trace / API response / manual note | 待填写 | none / 待填写 | none / 待填写 | none / warn / block | `.agent-state/runs/<run_id>/...` / 待填写 |
 
 > 按 `Risk Tier` 选择最小必要验证；不默认运行 `.agents/references/tooling-map.md` 里的所有工具。
 > 先按 Test Strategy Ladder 选验证层级：文档/规则、前端 UI、API/服务逻辑、数据库/迁移、认证/权限、跨前后端联调、部署/生产回归。
 > `optional tooling` 优先写工具类：`secret-scan`、`sast`、`semantic-search`、`dependency-scan`、`modernization`、`context-pack`。
 > `high` / `release` 任务至少运行 `.agents/scripts/tooling-router.py --mode plan`，或在 `progress.md` 记录无法运行的原因。
 > `release` 任务若 `secret-scan`、`dependency-scan` 或匹配 `block` 工具 disabled / missing / skipped，必须写入 `progress.md` 的 `Verification Waivers` 或 Tooling gaps。
-> 证据可以是命令、exit code、`.agents/runs/<run_id>/...` artifact、截图路径、trace/report、接口响应摘要或人工 QA 记录；没有证据的必需验证不能标记为完成。
+> 证据可以是命令、exit code、`.agent-state/runs/<run_id>/...` artifact、截图路径、trace/report、接口响应摘要或人工 QA 记录；旧 `.agents/runs/<run_id>/...` 只做兼容读取。
+> “已测试”“看起来正常”等没有命令、artifact、截图、trace、API 响应或人工 QA 记录的表达不算证据；没有证据的必需验证不能标记为完成。
 > `optional` 或明确 `not-needed` 的检查不需要长篇 waiver；必需验证失败、超时、不可运行或被替代时，必须写入 `progress.md` 的 `Verification Waivers`。
 > `high` / `release` 的代码行为变化、bugfix、核心逻辑或跨层改动必须完成 Test Evidence Gate；项目无测试基础时写 waiver，不强行制造脆弱测试。
 

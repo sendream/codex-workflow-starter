@@ -17,6 +17,21 @@
 - `high`：至少 `local-checklist`，并检查是否需要工具辅助 review 或升级 `enhanced-review`。
 - `release`：必须结合 `ship-check`、发布前置项、回退点和未验证风险收口。
 
+## Finding severity
+Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 的任务整体风险混用。
+
+| Severity | Meaning | Ship impact |
+|---|---|---|
+| S0 Blocker | 必须阻断交付 / push。例：权限绕过、数据损坏、生产不可用、需求核心错误、敏感信息泄露。 | 不修不得交付 |
+| S1 Critical | 原则上阻断；不修必须有明确 waiver 和 owner。例：核心逻辑 bug、关键测试缺失、跨模块契约破坏、回滚缺失。 | 修复或 waiver |
+| S2 Major | 应优先修，但可由 owner 决定是否本轮阻断。例：边界条件不足、错误处理不完整、局部性能隐患。 | 通常非阻断 |
+| S3 Minor | 非阻断。例：命名、注释、轻微重复、局部可读性问题。 | 非阻断 |
+
+输出时分开写：
+- `Blocking Findings`：只放 S0 / S1。
+- `Non-blocking Findings`：只放 S2 / S3，能合并摘要就不要制造 review 噪音。
+- `Evidence Checked`：列出测试、lint/typecheck/build、API/browser smoke、diff-to-plan、negative constraints 等实际证据。
+
 ## Escalation rule
 - 只要有代码行为变化，默认至少走 `local-checklist`，不能直接记为 `not-needed`。
 - 需要调用 Superpowers `requesting-code-review`、reviewer 子代理或其他外部 reviewer 时，必须先得到用户明确同意。
@@ -66,7 +81,8 @@
 - `Verification Matrix` 是否覆盖本次改动类型？
 - `high` / `release` 的行为变化、bugfix、核心逻辑或跨层改动是否完成 Test Evidence Gate，或有明确 waiver？
 - 每个验收项是否映射到 command、artifact、截图、trace、API 响应或人工 QA 记录？
-- 必需验证是否有 evidence：命令、exit code、`.agents/runs/<run_id>/...` artifact、截图路径或人工 QA 记录？
+- 必需验证是否有 evidence：命令、exit code、`.agent-state/runs/<run_id>/...` artifact、截图路径或人工 QA 记录？旧 `.agents/runs/<run_id>/...` 只做兼容读取。
+- 是否存在“已测试”“看起来正常”等无证据表达；如果有，按 S1 或 S2 提出，取决于该验证是否阻断交付。
 - `.agents/references/tooling-map.md` 中与当前风险匹配的 `block` 工具是否已通过，或已明确说明未运行原因？
 - `release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，是否写入 `Tooling Gaps` 或 `Verification Waivers`？
 - 必需验证失败、超时或被替代时，`Verification Waivers` 是否说明了原因、替代证据、owner 和后续动作？

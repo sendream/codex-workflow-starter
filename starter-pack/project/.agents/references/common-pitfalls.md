@@ -40,15 +40,15 @@ Refresh when: 同类误判、常见故障模式或检查路径发生变化时更
 - Symptom: 启用 full profile 后，Codex hooks 报协议错误、重复普通文本，或停止流程异常
 - Real cause: hook 脚本向 stdout 输出了非 JSON 普通文本；Codex hook stdout 是协议输出通道
 - Wrong shortcut to avoid: 在 hook dispatcher 里直接 `echo` 调试信息或长日志
-- Correct check: hook 默认 stdout 为空；需要提醒时只输出合法 JSON，例如 `systemMessage` 或 `decision=block`；调试日志写入 `.agents/state/latest-smoke.log` 等状态文件
+- Correct check: hook 默认 stdout 为空；需要提醒时只输出合法 JSON，例如 `systemMessage` 或 `decision=block`；调试日志写入 `.agent-state/flags/latest-smoke.log` 等运行态文件；旧 `.agents/state/` 只做兼容读取
 - Related files/modules: `.codex/hooks.json`, `.agents/scripts/hook-dispatch.sh`, `.agents/scripts/planning-hook.py`
 
 ## Pitfall: Stale Graphify
 - Symptom: 有 `graphify-out/GRAPH_REPORT.md` 后，跨模块任务仍然判断错影响范围
 - Real cause: 图谱已经过期，或生成时没有覆盖当前任务涉及的真实 source roots
 - Wrong shortcut to avoid: 只要看到 `GRAPH_REPORT.md` 存在，就把它当成当前结构事实来源
-- Correct check: 先看 `.agents/state/graphify-stale.flag` 和 `project-conventions.md` 的 Graphify 状态、`Last generated`、`Source roots`、`Source snapshot`；只有没有 stale flag 且状态为 `enabled-fresh`，才能优先作为结构理解入口。mtime snapshot 是轻量提醒，不是绝对一致性证明；需要更强保证时升级为 git commit/tree hash 或 source content hash。
-- Related files/modules: `.agents/state/graphify-stale.flag`, `.agents/references/project-conventions.md`, `graphify-out/REFRESH_METADATA.md`, `graphify-out/GRAPH_REPORT.md`, `.graphifyignore`, `task_plan.md`
+- Correct check: 先看 `.agent-state/flags/graphify-stale.flag` 和 `project-conventions.md` 的 Graphify 状态、`Last generated`、`Source roots`、`Source snapshot`；旧 `.agents/state/graphify-stale.flag` 只做兼容读取。只有没有 stale flag 且状态为 `enabled-fresh`，才能优先作为结构理解入口。mtime snapshot 是轻量提醒，不是绝对一致性证明；需要更强保证时升级为 git commit/tree hash 或 source content hash。
+- Related files/modules: `.agent-state/flags/graphify-stale.flag`, `.agents/references/project-conventions.md`, `graphify-out/REFRESH_METADATA.md`, `graphify-out/GRAPH_REPORT.md`, `.graphifyignore`, `task_plan.md`
 
 ## Pitfall: Graphify Git Pollution
 - Symptom: 运行 Graphify 后，业务子仓库出现大量未跟踪 `graphify-out/`、`graph.json` 或 `graph.html`

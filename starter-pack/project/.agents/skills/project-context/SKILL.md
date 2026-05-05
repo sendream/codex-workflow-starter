@@ -15,9 +15,9 @@ description: "将当前仓库特有的约定、架构、坑点、验证入口和
 2. `README.md`，仅当进入陌生项目、新会话接手、用户询问“怎么开始项目”，或需要确认项目边界/启动入口时读取
 3. `.agents/references/project-conventions.md`
 4. `.agents/references/tooling-map.md`，仅当任务需要验证矩阵、工具辅助 review、安全扫描、语义搜索、上下文打包或发布检查时读取
-5. `.agents/state/workflow-dirty.flag`，仅当存在时读取；存在则继续读取 `.agents/state/latest-smoke.log` 和 `.agents/state/workflow-smoke.last`，先暴露 workflow smoke 失败或过期风险
-6. `.agents/runs/<run_id>/tooling-router-result.json`，仅当 `progress.md` 的 `Run Evidence` 指向该 artifact，且当前处于验证、review 或收口阶段时读取
-7. `.agents/state/graphify-stale.flag`，仅当存在时读取；存在则把 Graphify 当作 `enabled-stale` 处理，除非本轮显式刷新成功
+5. `.agent-state/flags/workflow-dirty.flag`，仅当存在时读取；兼容读取旧 `.agents/state/workflow-dirty.flag`。存在则继续读取 `latest-smoke.log` 和 `workflow-smoke.last`，先暴露 workflow smoke 失败或过期风险
+6. `.agent-state/runs/<run_id>/tooling-router-result.json`，仅当 `progress.md` 的 `Run Evidence` 指向该 artifact，且当前处于验证、review 或收口阶段时读取；兼容读取旧 `.agents/runs/<run_id>/...`
+7. `.agent-state/flags/graphify-stale.flag`，仅当存在时读取；兼容读取旧 `.agents/state/graphify-stale.flag`。存在则把 Graphify 当作 `enabled-stale` 处理，除非本轮显式刷新成功
 8. `graphify-out/GRAPH_REPORT.md`，仅当 `project-conventions.md` 标记为 `enabled-fresh`、不存在 stale flag，且当前任务需要结构、依赖或影响范围分析时
 9. `.agents/references/architecture-notes.md`
 10. `.agents/references/common-pitfalls.md`
@@ -32,7 +32,7 @@ description: "将当前仓库特有的约定、架构、坑点、验证入口和
 - `missing`：适合中大型项目但尚未生成图谱；遇到跨模块结构分析时，把“是否生成图谱”写入计划前置决策。
 - `enabled-fresh`：可读取 `graphify-out/GRAPH_REPORT.md` 作为结构理解入口。
 - `enabled-stale`：只能作为历史参考，不能替代源码和当前架构说明。
-- `.agents/state/graphify-stale.flag` 存在时，即使 `project-conventions.md` 仍写 `enabled-fresh`，也必须先暴露 stale 风险。
+- `.agent-state/flags/graphify-stale.flag` 或旧 `.agents/state/graphify-stale.flag` 存在时，即使 `project-conventions.md` 仍写 `enabled-fresh`，也必须先暴露 stale 风险。
 
 ## Task classification
 - 先依据项目根 `AGENTS.md` 判断是 fast path 还是 complex-task path。
@@ -44,13 +44,14 @@ description: "将当前仓库特有的约定、架构、坑点、验证入口和
 - 只在当前任务需要工具辅助验证、review、语义搜索、安全扫描、上下文打包或发布检查时读取。
 - 不默认运行所有工具；只按 `Risk Tier`、改动类型和 tooling map 的阻断策略选择必要项。
 - 需要自动选择或执行工具时，统一使用 `.agents/scripts/tooling-router.py --mode plan/run/validate`。
-- router run 产物默认写入 `.agents/runs/<run_id>/`；只在验证或收口需要 evidence 时读取对应 artifact，不全量读取日志目录。
+- router run 产物默认写入 `.agent-state/runs/<run_id>/`；旧 `.agents/runs/<run_id>/` 只做兼容读取。只在验证或收口需要 evidence 时读取对应 artifact，不全量读取日志目录。
 - 未登记或未标记为 `block` 的工具不能阻断交付，只能记录为建议或风险。
 
 ## Workflow state
-- `.agents/state/workflow-dirty.flag` 存在时，说明 workflow 资产变更后还没有成功 smoke，或 Stop hook 自动 smoke 失败。
-- `.agents/state/latest-smoke.log` 只在 dirty flag 存在或用户要求排查 workflow smoke 时读取，不常驻塞入上下文。
-- `.agents/state/workflow-smoke.last` 只用于判断最近一次成功 smoke 时间，不替代实际验证。
+- `.agent-state/flags/workflow-dirty.flag` 存在时，说明 workflow 资产变更后还没有成功 smoke，或 Stop hook 自动 smoke 失败。
+- `.agent-state/flags/latest-smoke.log` 只在 dirty flag 存在或用户要求排查 workflow smoke 时读取，不常驻塞入上下文。
+- `.agent-state/flags/workflow-smoke.last` 只用于判断最近一次成功 smoke 时间，不替代实际验证。
+- `.agents/state/*` 是旧路径，只读兼容；新写入必须进入 `.agent-state/flags/`。
 
 ## Context limits
 - 只读取当前阶段直接相关的最小文件集合。

@@ -24,7 +24,7 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 - 手工 QA 记录，若有
 - 需要同步的文档或配置项，若有
 - `progress.md` 的 `Changed Files Manifest`、`Dirty Worktree Summary`、`Verification Waivers`、`Tooling Gaps` 和 `Browser / UI Evidence`
-- `progress.md` 的 `Run Evidence`，以及 `.agents/runs/<run_id>/manifest.json` 和关键 artifact（如存在）
+- `progress.md` 的 `Run Evidence`，以及 `.agent-state/runs/<run_id>/manifest.json` 和关键 artifact（如存在）；旧 `.agents/runs/<run_id>/...` 只做兼容读取
 - `progress.md` 的 `Acceptance Evidence`、`Diff-to-Plan` 和 `Failure Loop Guard`
 - `progress.md` 的 `Grill Check`、`Test Evidence Gate` 和 `External Skill Intake`
 - `progress.md` 的 `Defect Status`，仅当本次是 bugfix、回归、测试失败、生产问题或用户可复现异常
@@ -57,7 +57,7 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 6. 如果 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清，检查 `Grill Check` 是否完成或有 waiver；缺失时不得给出无条件 `yes`。
 7. 如果是 `high` / `release` 行为变化、bugfix、核心逻辑或跨层改动，检查 `Test Evidence Gate` 是否有复现、行为测试、API smoke、浏览器回归或 waiver；缺失时不得给出无条件 `yes`。
 8. 如果当前 `Risk Tier` 是 `high` 或 `release`，先运行 `.agents/scripts/tooling-router.py --mode plan` 查看本次匹配工具；如果 `progress.md` 没有 `tooling-router` 记录，先补记录。
-9. 如果 router 选择了状态为 `available` / `required` 的工具，运行 `.agents/scripts/tooling-router.py --mode run`，并把 `.agents/runs/<run_id>/tooling-router-result.json` 或替代证据写入 `progress.md` 的 `Run Evidence`。
+9. 如果 router 选择了状态为 `available` / `required` 的工具，运行 `.agents/scripts/tooling-router.py --mode run`，并把 `.agent-state/runs/<run_id>/tooling-router-result.json` 或替代证据写入 `progress.md` 的 `Run Evidence`。
 10. 如果 router 返回 `approval-required`，不得把对应工具写成已通过；先取得用户确认后再用 `--approved` 执行，或在 `Verification Waivers` 写明跳过原因。
 11. 如果 tooling map 中存在匹配的 `block` 工具，必须有通过记录或明确标记为不可交付；`release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，必须写入 `Tooling Gaps` 或 `Verification Waivers`。
 12. 对照 `git status --short`、`.agents/scripts/classify-worktree-dirty.py --format json` 输出、diff 摘要或交付清单，补齐 `Changed Files Manifest` 和 `Dirty Worktree Summary`；`release` 任务必须区分本任务改动、既有脏文件、敏感文件、生成物、大文件和部署包；多人协作、多子仓库或已有脏文件时，必须记录 `repo / branch / base` 和 `collaboration notes`。

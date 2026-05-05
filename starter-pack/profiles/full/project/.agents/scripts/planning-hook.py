@@ -115,13 +115,15 @@ def next_from_handoff(progress: str) -> str:
 
 
 def catchup_enabled(root: Path) -> bool:
-    enabled_file = root / ".agents" / "state" / "planning-session-catchup.enabled"
-    return enabled_file.exists() or os.getenv("CODEX_PLANNING_CATCHUP") == "1"
+    enabled_file = root / ".agent-state" / "flags" / "planning-session-catchup.enabled"
+    legacy_file = root / ".agents" / "state" / "planning-session-catchup.enabled"
+    return enabled_file.exists() or legacy_file.exists() or os.getenv("CODEX_PLANNING_CATCHUP") == "1"
 
 
 def strict_stop_enabled(root: Path) -> bool:
-    enabled_file = root / ".agents" / "state" / "planning-strict-stop.enabled"
-    return enabled_file.exists() or os.getenv("CODEX_PLANNING_STRICT_STOP") == "1"
+    enabled_file = root / ".agent-state" / "flags" / "planning-strict-stop.enabled"
+    legacy_file = root / ".agents" / "state" / "planning-strict-stop.enabled"
+    return enabled_file.exists() or legacy_file.exists() or os.getenv("CODEX_PLANNING_STRICT_STOP") == "1"
 
 
 def run_catchup(root: Path) -> str:
@@ -240,7 +242,7 @@ def findings_compaction_message(root: Path) -> str:
 def soft_stop_message(message: str) -> str:
     return (
         f"{message} 默认 Stop hook 仅提醒不阻断；如需强制阻断，请创建 "
-        ".agents/state/planning-strict-stop.enabled 或设置 CODEX_PLANNING_STRICT_STOP=1。"
+        ".agent-state/flags/planning-strict-stop.enabled 或设置 CODEX_PLANNING_STRICT_STOP=1。"
     )
 
 

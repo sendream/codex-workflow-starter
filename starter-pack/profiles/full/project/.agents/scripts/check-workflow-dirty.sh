@@ -3,9 +3,12 @@ set -eu
 
 SCRIPT_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd)
 ROOT=$(CDPATH= cd "$SCRIPT_DIR/../.." && pwd)
-STATE_DIR="$ROOT/.agents/state"
+STATE_DIR="$ROOT/.agent-state/flags"
+LEGACY_STATE_DIR="$ROOT/.agents/state"
 LAST_FILE="$STATE_DIR/workflow-smoke.last"
+LEGACY_LAST_FILE="$LEGACY_STATE_DIR/workflow-smoke.last"
 DIRTY_FLAG="$STATE_DIR/workflow-dirty.flag"
+LEGACY_DIRTY_FLAG="$LEGACY_STATE_DIR/workflow-dirty.flag"
 MODE="${1:-report}"
 
 mkdir -p "$STATE_DIR"
@@ -48,14 +51,21 @@ else
   newest_epoch=$(printf '%s\n' "$newest_entry" | cut -f1)
   newest_path=$(printf '%s\n' "$newest_entry" | cut -f2-)
 
-  if [ -f "$DIRTY_FLAG" ]; then
+  if [ -f "$DIRTY_FLAG" ] || [ -f "$LEGACY_DIRTY_FLAG" ]; then
     reason="workflow dirty flag exists"
     dirty=1
-  elif [ ! -f "$LAST_FILE" ]; then
+  elif [ -f "$LAST_FILE" ]; then
+    last_file="$LAST_FILE"
+  elif [ -f "$LEGACY_LAST_FILE" ]; then
+    last_file="$LEGACY_LAST_FILE"
+  else
     reason="no successful workflow smoke marker"
     dirty=1
-  else
-    last_epoch=$(stat -c '%Y' "$LAST_FILE")
+    last_file=""
+  fi
+
+  if [ "${last_file:-}" ]; then
+    last_epoch=$(stat -c '%Y' "$last_file")
     if [ "$newest_epoch" -gt "$last_epoch" ]; then
       reason="$newest_path is newer than the last workflow smoke"
       dirty=1
@@ -72,6 +82,7 @@ fi
 
 if [ "$dirty" -eq 0 ] && [ "$MODE" = "--mark" ]; then
   rm -f "$DIRTY_FLAG"
+  rm -f "$LEGACY_DIRTY_FLAG" 2>/dev/null || true
 fi
 
 if [ "$MODE" != "--quiet" ]; then
