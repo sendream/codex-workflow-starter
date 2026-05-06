@@ -7,7 +7,8 @@
 - 当前负责事项：待填写
 - Template scale：compact / normal / full
 - Current focus：待填写
-- Graphify：disabled / missing / enabled-fresh / enabled-stale / used / refresh-proposed / refreshed / skipped
+- Graphify Decision：none / query-existing / refresh-dry-run / refresh-and-query
+- Graphify freshness：fresh / stale / missing / unknown / not-needed
 - 三文件状态：active / archived / needs-sync / stale
 - Next Action：待填写
 - Blocked By：none / 待填写
@@ -43,7 +44,7 @@
 | test_strategy | not-needed / drafted / checked | 待填写 |
 | test_evidence_gate | not-needed / required / done / waived | 待填写 |
 | defect_management | not-needed / drafted / triaged / verified / waived | 待填写 |
-| Graphify | disabled / missing / fresh / stale / refreshed | 待填写 |
+| Graphify | none / query-existing / refresh-dry-run / refresh-and-query | freshness: fresh / stale / missing / unknown；reason: 待填写 |
 | ship-check | not-needed / used | 待填写 |
 | code_review | not-needed / local-checklist / enhanced-review | 待填写 |
 | red_team | not-needed / light / full | 待填写 |
@@ -59,12 +60,26 @@
 |---|---|---|---|---|---|
 | optional / 待填写 | optional / 待填写 | 待填写 | pass / fail / skipped / approval-required | `.agent-state/runs/<run_id>/manifest.json` / `.agent-state/runs/<run_id>/...` / none | 待填写 |
 
+## Verification Script Capture
+> 临时脚本如果作为交付证据，必须复制到 `.agent-state/runs/<run_id>/scripts/`，并记录 command、sha256、输入和输出 artifact。
+
+| script | captured path | sha256 | command | output artifact | status |
+|---|---|---|---|---|---|
+| not-needed / 待填写 | `.agent-state/runs/<run_id>/scripts/...` / none | 待填写 | 待填写 | 待填写 | captured / missing / not-needed |
+
 ## Acceptance Evidence
 > 每个验收项至少对应一个证据；证据可以是命令、artifact、截图、trace、API 响应摘要或人工 QA 记录。
 
 | acceptance item | evidence method | evidence location | result |
 |---|---|---|---|
 | 待填写 | command / artifact / screenshot / trace / API response / manual note | 待填写 | pass / fail / waived / pending |
+
+## Final Evidence Ledger
+> 复杂任务 / release 收口时填写；把 Verification Matrix、补充脚本、人工 QA 和 waiver 合成唯一验收口径。
+
+| acceptance id | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|
+| not-needed / A1 | PASS / MANUAL_RECHECK / MISSING / 待填写 | command / artifact / manual / waiver / none | PASS / MANUAL / WAIVED / FAILED / BLOCKED / NOT_APPLICABLE | `.agent-state/runs/<run_id>/...` / 待填写 | 待填写 |
 
 ## Grill Check
 > 仅 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时填写；否则写 `not-needed`。
@@ -152,6 +167,18 @@
 | 测试缺口 / 验证豁免 | pass / fail / not-needed | 待填写 |
 | 协作风险 / 生成物污染 | pass / fail / not-needed | 待填写 |
 
+## Release S0/S1 Red-team
+> `release` / `external-system` 必填；不强制外部 reviewer，但必须完成本地 S0/S1 检查。
+
+| check | result | notes |
+|---|---|---|
+| 权限 / 认证反向验证 | pass / fail / not-needed / waived | 待填写 |
+| 生产配置误改 | pass / fail / not-needed / waived | 待填写 |
+| 数据库 / 缓存 / 队列回退点 | pass / fail / not-needed / waived | 待填写 |
+| tracked `.env` / runtime data | pass / fail / not-needed / waived | 待填写 |
+| release artifact 可复现 | pass / fail / not-needed / waived | 待填写 |
+| blocking verification / rollback point | pass / fail / not-needed / waived | 待填写 |
+
 ## Sensitive Operations
 > 没有则写 `none`；有则说明命令意图、影响范围、确认状态和回退点。
 
@@ -172,6 +199,13 @@
 | tool class | status | reason | substitute evidence | owner / follow-up |
 |---|---|---|---|---|
 | none / secret-scan / dependency-scan / sast / semantic-search | disabled / missing / skipped / approval-required / not-needed | 待填写 | 待填写 | 待填写 |
+
+## Tooling Gap Debt
+> `high` / `release` 或同类 waiver 重复出现时填写；普通任务可写 `none`。
+
+| tool class | gap | first seen | repeat count | owner | alternative evidence | due / refresh when | status |
+|---|---|---:|---:|---|---|---|---|
+| none / secret-scan / dependency-scan / block-tool | 待填写 | 待填写 | 0 | 待填写 | 待填写 | 待填写 | open / deferred / closed |
 
 ## External Skill Intake
 > 外部 skill catalog 只作为候选来源；没有引入时写 `not-needed`。

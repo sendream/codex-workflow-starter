@@ -29,6 +29,9 @@ case-26-release-evidence-manifest.md
 case-27-external-skill-intake.md
 case-28-runtime-state-and-hooks.md
 case-29-workflow-behavior-evals.md
+case-30-execution-hardening.md
+case-31-graphify-decision.md
+case-32-legacy-runs-hygiene.md
 "
 
 pass() {

@@ -40,6 +40,7 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 - router 不自动安装工具，不自动生成 Graphify / Repomix 产物，不修改 `.codex/hooks.json`。
 - 需要审批的工具必须在 `Approval` 标记为 `required`；未传 `--approved` 时 router 只返回 `approval-required`，不执行命令。
 - run 模式默认把 JSON 摘要和 stdout/stderr 写入 `.agent-state/runs/<run_id>/`，旧 `.agents/runs/<run_id>/` 只做兼容读取；`progress.md` 只记录 artifact 路径和结论。
+- Graphify 只能通过 router 的 `plan` / `validate` 作为候选和 freshness / decision 检查；`run` 不得自动执行 Graphify refresh。`refresh-and-query` 必须走显式 `.agents/scripts/graphify-refresh.sh` 命令和用户授权。
 
 ## Risk Tier Usage
 | Risk Tier | Tooling expectation |
@@ -80,6 +81,7 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 | dependency-scan | OWASP Dependency-Check / ecosystem scanner | disabled | 依赖升级、发布前、后端服务安全检查 | 待填写 | none | optional | none | local / ci | read-only | project-default | 按技术栈替换为实际工具 |
 | modernization | OpenRewrite | disabled | Java / Spring 升级、框架迁移、批量规范化重构 | 待填写 | none | optional | required | local | repo-write | project-default | 仅技术栈适用时启用；写文件前需确认 |
 | context-pack | Repomix | disabled | 大范围理解、handoff、跨模块方案评估 | 待填写 | none | optional | none | local | read-only | none | 显式触发；不自动生成上下文包 |
+| graph-code-map | Graphify | disabled | 跨模块、陌生模块、Architecture Impact、权限 / 认证、数据流、重复定位失败 | validate freshness only | none | optional | required | local | read-only / repo-write-if-refresh | none | plan/validate only；router run 不自动刷新，refresh-and-query 需显式授权 |
 | document-convert | MarkItDown | disabled | 需求文档、验收材料、客户反馈、历史资料需要转 Markdown 后摘要 | 待填写 | none | optional | required | local | repo-write | none | 可选 `document-ingestion` profile；显式本地文件转换，不默认启用 MCP |
 | git-hooks | pre-commit / Lefthook | disabled | 项目级 git hooks 管理 | 待填写 | none | optional | required | local | repo-write | none | 不替代 `.codex/hooks.json` |
 | dependency-update | Renovate | disabled | 长期依赖治理 | 待填写 | none | optional | required | ci / bot | repo-write | internet | 通常作为 CI / bot，不进 Codex 主循环 |
@@ -105,5 +107,6 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 - 任何 `repo-write`、`external-write`、`internet` 或 `remote` 工具都应优先从 `trial` 开始，不要直接放入默认主流程。
 - 外部 skill catalog 中复制来的工具脚本同样遵守本文件字段；不得因为来自 skill 就绕过 approval、sandbox、write scope 和 network 标记。
 - MarkItDown / `document-convert` 只能在显式资料摄取任务中使用；不默认启用 MCP，不自动扫描目录，不处理 URL / URI 输入，转换结果只作为 artifact。
+- Graphify / `graph-code-map` 只能提示 `none / query-existing / refresh-dry-run / refresh-and-query` 决策；validate 只检查决策和已有 metadata 的 fresh/stale/missing，不刷新图谱。
 - 如果工具输出噪声过高，先降为 `warn`，再修规则，不要让长期开发被误阻断。
 - 新工具优先通过可选 profile 或项目 CI 接入，不进入 starter-pack 默认执行路径。

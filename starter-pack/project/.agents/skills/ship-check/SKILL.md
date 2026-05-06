@@ -47,6 +47,8 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 12. Architecture impact：none / updated / deferred-with-reason / missing
 13. Knowledge promotion：not-needed / updated / deferred-with-reason / missing
 14. Defect closure：not-needed / verified / waived / blocked
+15. Final evidence ledger：complete / missing / inconsistent
+16. Script capture：not-needed / captured / missing
 
 ## Workflow
 1. 读取 `feature-index.md`，确认当前功能范围、状态、测试入口和手工 QA 入口。
@@ -61,24 +63,28 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 10. 如果 router 返回 `approval-required`，不得把对应工具写成已通过；先取得用户确认后再用 `--approved` 执行，或在 `Verification Waivers` 写明跳过原因。
 11. 如果 tooling map 中存在匹配的 `block` 工具，必须有通过记录或明确标记为不可交付；`release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，必须写入 `Tooling Gaps` 或 `Verification Waivers`。
 12. 对照 `git status --short`、`.agents/scripts/classify-worktree-dirty.py --format json` 输出、diff 摘要或交付清单，补齐 `Changed Files Manifest` 和 `Dirty Worktree Summary`；`release` 任务必须区分本任务改动、既有脏文件、敏感文件、生成物、大文件和部署包；多人协作、多子仓库或已有脏文件时，必须记录 `repo / branch / base` 和 `collaboration notes`。
-13. 做 Diff-to-Plan 检查：实际 diff 不得违反 `Scope`、`Negative Constraints` 和 `Execution Table`；计划外文件必须有原因、计划更新和对应验证。
-14. 对失败、超时、不可运行或被替代验证覆盖的必需检查，补齐 `Verification Waivers`；没有 owner、后续动作或替代证据时，不得给出无条件 `yes`。
-15. 检查每个验收项是否有 `Acceptance Evidence`：命令、artifact、截图、trace、API 响应摘要或人工 QA 记录；缺失时不得给出无条件 `yes`。
-16. 如果是 `release` 级 UI / 浏览器改动，补齐 `Browser / UI Evidence`，至少记录截图、trace、report、CDP check 或明确跳过原因。
-17. 如果本次是 bugfix、回归、测试失败、生产问题或用户可复现异常，检查 `Defect Records`、`Defect Closure Criteria` 和 `Defect Status` 是否闭环；缺少修复前复现证据、期望/实际、环境或修复后回归证据时，不得给出无条件 `yes`。
-18. 如果 `Failure Loop Guard` 显示同一错误已 3 次失败，除非已有新方案和明确证据，否则不得建议继续原路径交付。
-19. 如果引入外部 skill / tool，检查 `External Skill Intake` 是否说明 catalog-only、repo-local、tooling-router、rejected 或 trial 决策，以及权限边界。
-20. 如果需要手工验证，整理成可执行 checklist。
-21. 检查 `Issue ID`、`PR ID`、`Release note` 是否需要同步；没有 tracker 时标记为 optional，不强制阻塞。
-22. 检查是否有遗漏的文档更新、配置更新、迁移步骤或发布前置动作。
-23. 如果 `Architecture Impact` 是 `yes`，检查是否已更新 `architecture-notes.md`，或是否有明确不更新理由。
-24. 检查 `Execution Table` 的每个 slice 是否有输入、输出、验收、验证结果和证据；缺失时不得给出无条件 `yes`。
-25. 如果任务准备 commit / push，检查 `progress.md` 是否有 Push Gate、Red-team Review、Diff-to-Plan 和敏感操作记录；普通任务可标记为轻量通过，`high` / `release` 必须写明结论。
-26. 检查 `findings.md` 的 `Knowledge Promotion`：重复错误、环境坑、架构决策、项目入口和功能状态是否需要沉淀到 `README.md` 或 `.agents/references/`；必须给出 `promote / defer / none` 决策，不需要时写明原因。
-27. 检查 `Handoff` 的归档建议和归档状态，不得沿用上一任务的归档路径。
-28. 如果上下文已经很大、出现 compact 失败或阶段已完成，建议先归档压缩三文件并开新会话，不要求继续 resume 旧长会话。
-29. 给出明确交付建议，并写清条件和风险。
-30. 把结论同步到 `progress.md` 的 `Validation`、`Run Evidence`、`Acceptance Evidence`、`Grill Check`、`Test Evidence Gate`、`Changed Files Manifest`、`Dirty Worktree Summary`、`Diff-to-Plan`、`Verification Waivers`、`Tooling Gaps`、`External Skill Intake`、`Defect Status`、`Failure Loop Guard`、`Browser / UI Evidence`、`Red-team Review`、`Sensitive Operations`、`Delivery Metadata`、`Next Action`、`Blocked By` 和 `Handoff`。
+13. 如果任务准备 commit / push，优先补 `.agents/scripts/classify-worktree-dirty.py --staged-only --format json`；staged diff 中未解释的 `.env*`、runtime data、dump、HAR、trace 或大文件视为 S0 blocker。
+14. 做 Diff-to-Plan 检查：实际 diff 不得违反 `Scope`、`Negative Constraints` 和 `Execution Table`；计划外文件必须有原因、计划更新和对应验证。
+15. 对失败、超时、不可运行或被替代验证覆盖的必需检查，补齐 `Verification Waivers`；没有 owner、后续动作或替代证据时，不得给出无条件 `yes`。
+16. 检查每个验收项是否有 `Acceptance Evidence`：命令、artifact、截图、trace、API 响应摘要或人工 QA 记录；缺失时不得给出无条件 `yes`。
+17. 将 `Verification Matrix`、补充脚本、人工 QA 和 waiver 合成 `Final Evidence Ledger`；复杂任务 / release 缺少最终口径时不得给出无条件 `yes`。
+18. 如果临时脚本作为交付证据，检查 `Verification Script Capture` 是否记录 captured path、sha256、command 和 output artifact；缺失时不得把脚本结果当作最终证据。
+19. 如果是 `release` 级 UI / 浏览器改动，补齐 `Browser / UI Evidence`，至少记录截图、trace、report、CDP check 或明确跳过原因。
+20. 如果是 `release` / `external-system`，检查 `Release S0/S1 Red-team` 是否覆盖权限认证、生产配置、数据回退、tracked `.env` / runtime data、artifact 可复现和 rollback point。
+21. 如果本次是 bugfix、回归、测试失败、生产问题或用户可复现异常，检查 `Defect Records`、`Defect Closure Criteria` 和 `Defect Status` 是否闭环；缺少修复前复现证据、期望/实际、环境或修复后回归证据时，不得给出无条件 `yes`。
+22. 如果 `Failure Loop Guard` 显示同一错误已 3 次失败，除非已有新方案和明确证据，否则不得建议继续原路径交付。
+23. 如果引入外部 skill / tool，检查 `External Skill Intake` 是否说明 catalog-only、repo-local、tooling-router、rejected 或 trial 决策，以及权限边界。
+24. 如果需要手工验证，整理成可执行 checklist。
+25. 检查 `Issue ID`、`PR ID`、`Release note` 是否需要同步；没有 tracker 时标记为 optional，不强制阻塞。
+26. 检查是否有遗漏的文档更新、配置更新、迁移步骤或发布前置动作。
+27. 如果 `Architecture Impact` 是 `yes`，检查是否已更新 `architecture-notes.md`，或是否有明确不更新理由。
+28. 检查 `Execution Table` 的每个 slice 是否有输入、输出、验收、验证结果和证据；缺失时不得给出无条件 `yes`。
+29. 如果任务准备 commit / push，检查 `progress.md` 是否有 Push Gate、Red-team Review、Diff-to-Plan 和敏感操作记录；普通任务可标记为轻量通过，`high` / `release` 必须写明结论。
+30. 检查 `findings.md` 的 `Knowledge Promotion`：重复错误、环境坑、架构决策、项目入口和功能状态是否需要沉淀到 `README.md` 或 `.agents/references/`；必须给出 `promote / defer / none` 决策，不需要时写明原因。
+31. 检查 `Handoff` 的归档建议和归档状态，不得沿用上一任务的归档路径。
+32. 如果上下文已经很大、出现 compact 失败或阶段已完成，建议先归档压缩三文件并开新会话，不要求继续 resume 旧长会话。
+33. 给出明确交付建议，并写清条件和风险。
+34. 把结论同步到 `progress.md` 的 `Validation`、`Run Evidence`、`Verification Script Capture`、`Acceptance Evidence`、`Final Evidence Ledger`、`Grill Check`、`Test Evidence Gate`、`Changed Files Manifest`、`Dirty Worktree Summary`、`Diff-to-Plan`、`Verification Waivers`、`Tooling Gaps`、`Tooling Gap Debt`、`External Skill Intake`、`Defect Status`、`Failure Loop Guard`、`Browser / UI Evidence`、`Release S0/S1 Red-team`、`Red-team Review`、`Sensitive Operations`、`Delivery Metadata`、`Next Action`、`Blocked By` 和 `Handoff`。
 
 ## Guardrails
 - 不把“代码已经写完”当成可交付。
@@ -95,6 +101,10 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 - 实际 diff 违反 `Negative Constraints` 且没有计划更新或用户确认时，不得给出无条件 `yes`。
 - `release` 任务没有 `Changed Files Manifest` 时，不得给出无条件 `yes`。
 - `release` 任务没有 `Dirty Worktree Summary`，或敏感 / 生成物 / 大文件风险未解释时，不得给出无条件 `yes`。
+- `release` / `external-system` 没有 S0/S1 Red-team 结论时，不得给出无条件 `yes`。
+- staged diff 中未解释的 `.env*`、runtime data、dump、HAR、trace 或大文件不得交付。
+- 复杂任务 / release 缺少 `Final Evidence Ledger`，或 ledger 与 Matrix / waiver 互相矛盾时，不得给出无条件 `yes`。
+- 临时脚本作为最终证据但未捕获到 `.agent-state/runs/<run_id>/scripts/` 时，不得把该脚本结论写成已验证。
 - `release` 任务中匹配的安全或依赖扫描 disabled / skipped 且没有 waiver / tooling gap 时，不得给出无条件 `yes`。
 - stale archive path、未解释的验证豁免、未隔离的部署产物都必须写成条件或阻断项。
 - 不要求所有任务更新 README 或 references；只要求复杂任务收口时明确是否需要沉淀。

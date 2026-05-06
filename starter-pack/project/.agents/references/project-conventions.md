@@ -76,6 +76,7 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - 图谱 owner：待填写
 - Source roots：待填写；必须是真实业务源码目录，禁止使用项目根目录 `.`
 - 生成入口：`.agents/scripts/graphify-refresh.sh --dry-run <source-root> [...]`，确认后再运行 `.agents/scripts/graphify-refresh.sh --yes <source-root> [...]`
+- Decision modes：`none / query-existing / refresh-dry-run / refresh-and-query`；默认 `none`，优先 `query-existing`，刷新必须显式授权
 - Last generated：无 / 待填写
 - Source snapshot：由 `graphify-refresh.sh --yes` 写入 `graphify-out/REFRESH_METADATA.md`；stale checker 优先按 snapshot 判断，旧 metadata 才 fallback 到文件 mtime
 - 稳态升级方向：当项目愿意承担额外成本时，优先用 git commit/tree hash 或 source content hash 替代 mtime；未明确评估前不自动启用

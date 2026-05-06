@@ -71,6 +71,8 @@ require_file ".agents/scripts/classify-worktree-dirty.py"
 require_file ".agents/scripts/validate-local-skills.py"
 require_file ".agents/scripts/sensitive-command-guard.py"
 require_file ".agents/scripts/verify-hooks-runtime.sh"
+require_file ".agents/scripts/capture-run-script.sh"
+require_file ".agents/scripts/archive-legacy-runs.sh"
 require_file ".agent-state/README.md"
 require_file ".agents/evals/case-06-graphify-refresh.md"
 require_file ".agents/evals/case-13-brainstorming-design-gate.md"
@@ -90,6 +92,9 @@ require_file ".agents/evals/case-26-release-evidence-manifest.md"
 require_file ".agents/evals/case-27-external-skill-intake.md"
 require_file ".agents/evals/case-28-runtime-state-and-hooks.md"
 require_file ".agents/evals/case-29-workflow-behavior-evals.md"
+require_file ".agents/evals/case-30-execution-hardening.md"
+require_file ".agents/evals/case-31-graphify-decision.md"
+require_file ".agents/evals/case-32-legacy-runs-hygiene.md"
 require_file ".agents/references/tooling-map.md"
 require_file ".agents/references/workflow-details.md"
 require_file ".agents/tasks/README.md"
@@ -169,6 +174,18 @@ else
   fail "verify-hooks-runtime.sh syntax"
 fi
 
+if sh -n "$ROOT/.agents/scripts/capture-run-script.sh"; then
+  pass "capture-run-script.sh syntax"
+else
+  fail "capture-run-script.sh syntax"
+fi
+
+if sh -n "$ROOT/.agents/scripts/archive-legacy-runs.sh"; then
+  pass "archive-legacy-runs.sh syntax"
+else
+  fail "archive-legacy-runs.sh syntax"
+fi
+
 hooks_runtime_tmp=$(mktemp -d)
 mkdir -p "$hooks_runtime_tmp"
 cat > "$hooks_runtime_tmp/config.toml" <<EOF
@@ -208,6 +225,23 @@ else
   fail "dirty classifier runs"
 fi
 
+if python3 "$ROOT/.agents/scripts/classify-worktree-dirty.py" --root "$ROOT" --staged-only --format json >/tmp/classify-worktree-dirty-staged.json; then
+  if python3 - <<'PY' /tmp/classify-worktree-dirty-staged.json
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["mode"] == "staged", data
+PY
+  then
+    pass "dirty classifier supports staged-only mode"
+  else
+    fail "dirty classifier supports staged-only mode"
+  fi
+else
+  fail "dirty classifier staged-only runs"
+fi
+
 require_contains "AGENTS.md" '本文件是复杂任务定义的唯一权威来源' "project AGENTS remains complex-task authority"
 require_contains "AGENTS.md" '仅步骤多不等于复杂任务' "project AGENTS avoids step-count-only escalation"
 require_contains "AGENTS.md" 'planning-with-files' "project AGENTS routes planning-with-files"
@@ -241,8 +275,10 @@ require_contains ".agents/references/workflow-details.md" 'Failure Loop Guard' "
 require_contains ".agents/references/workflow-details.md" '每个验收项.*evidence method' "workflow details requires acceptance evidence mapping"
 require_contains "AGENTS.md" '重判.*Design Gate' "project AGENTS requires design re-gate on phase change"
 require_contains "AGENTS.md" 'Phase Change Gate' "project AGENTS defines phase change gate"
+require_contains "AGENTS.md" 'Design Re-gate' "project AGENTS defines design re-gate"
 require_contains "AGENTS.md" 'evidence' "project AGENTS requires verification evidence"
 require_contains "AGENTS.md" 'classify-worktree-dirty\.py' "project AGENTS routes dirty classifier in push gate"
+require_contains "AGENTS.md" 'staged/tracked diff.*runtime data|runtime data.*staged/tracked diff' "project AGENTS blocks staged runtime data"
 require_contains "AGENTS.md" 'secret-scan.*dependency-scan|dependency-scan.*secret-scan' "project AGENTS requires release tooling gap handling"
 require_contains "AGENTS.md" 'browser-regression\.md' "project AGENTS exposes optional browser regression reference"
 require_contains ".agents/references/workflow-details.md" 'README' "workflow details keeps README/reference promotion guidance"
@@ -398,6 +434,9 @@ require_contains ".agents/evals/case-27-external-skill-intake.md" 'Positive prom
 require_contains ".agents/evals/case-27-external-skill-intake.md" 'Negative prompts' "external skill intake eval has negative prompts"
 require_contains ".agents/evals/case-28-runtime-state-and-hooks.md" 'Runtime State And Hooks' "runtime state hooks eval exists"
 require_contains ".agents/evals/case-29-workflow-behavior-evals.md" 'Workflow Behavior Evals' "workflow behavior eval exists"
+require_contains ".agents/evals/case-30-execution-hardening.md" 'Execution Hardening' "execution hardening eval exists"
+require_contains ".agents/evals/case-31-graphify-decision.md" 'Graphify Decision' "graphify decision eval exists"
+require_contains ".agents/evals/case-32-legacy-runs-hygiene.md" 'Legacy Runs Hygiene' "legacy runs hygiene eval exists"
 require_contains ".agents/skills/project-context/SKILL.md" 'workflow-dirty.flag' "project-context exposes workflow dirty flag"
 require_contains ".agents/skills/project-context/SKILL.md" '\.agent-state/flags' "project-context exposes agent-state flags"
 require_contains ".agents/skills/project-context/SKILL.md" 'tooling-map\.md' "project-context can read tooling map"
@@ -442,6 +481,10 @@ require_contains ".agents/templates/progress.md" 'Changed Files Manifest' "progr
 require_contains ".agents/templates/progress.md" 'Dirty Worktree Summary' "progress template tracks dirty worktree summary"
 require_contains ".agents/templates/progress.md" 'Verification Waivers' "progress template tracks verification waivers"
 require_contains ".agents/templates/progress.md" 'Tooling Gaps' "progress template tracks tooling gaps"
+require_contains ".agents/templates/progress.md" 'Tooling Gap Debt' "progress template tracks tooling gap debt"
+require_contains ".agents/templates/progress.md" 'Final Evidence Ledger' "progress template tracks final evidence ledger"
+require_contains ".agents/templates/progress.md" 'Verification Script Capture' "progress template tracks verification script capture"
+require_contains ".agents/templates/progress.md" 'Release S0/S1 Red-team' "progress template tracks release S0/S1 red-team"
 require_contains ".agents/templates/progress.md" 'Browser / UI Evidence' "progress template tracks browser UI evidence"
 require_contains ".agents/references/project-conventions.md" 'Environment / path policy' "project conventions include path policy"
 require_contains ".agents/references/project-conventions.md" 'Sensitive operation policy' "project conventions include sensitive policy"
@@ -466,6 +509,11 @@ require_contains ".agents/scripts/graphify-stale-check.sh" '\.agent-state/flags'
 require_contains ".agents/scripts/graphify-stale-check.sh" '-newer' "Graphify stale checker compares source mtime"
 require_contains ".agents/scripts/graphify-stale-check.sh" 'snapshot_epoch' "Graphify stale checker reads source snapshots"
 require_contains ".agents/scripts/graphify-stale-check.sh" 'enabled-fresh' "Graphify stale checker only checks enabled-fresh projects"
+require_contains ".agents/references/workflow-details.md" 'Graphify Decision modes' "workflow details defines Graphify decision modes"
+require_contains ".agents/references/workflow-details.md" 'query-existing' "workflow details defines query-existing mode"
+require_contains ".agents/references/tooling-map.md" 'plan/validate only|plan / validate' "tooling map keeps Graphify plan/validate only"
+require_contains ".agents/templates/task_plan.md" 'Graphify Decision' "task plan template tracks Graphify decision"
+require_contains ".agents/templates/progress.md" 'Graphify Decision' "progress template tracks Graphify decision"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'Expected behavior' "workflow eval runner checks expected behavior"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'run_behavior_evals' "workflow eval runner includes deterministic behavior evals"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'Pass criteria' "workflow eval runner checks pass criteria"
@@ -476,6 +524,11 @@ require_contains ".agents/scripts/validate-local-skills.py" 'auxiliary docs do n
 require_contains ".agents/scripts/tooling-router.py" 'manifest\.json' "tooling-router writes run manifest"
 require_contains ".agents/scripts/classify-worktree-dirty.py" 'SENSITIVE_MARKERS' "dirty classifier detects sensitive paths"
 require_contains ".agents/scripts/classify-worktree-dirty.py" 'GENERATED_MARKERS' "dirty classifier detects generated artifacts"
+require_contains ".agents/scripts/classify-worktree-dirty.py" 'staged-only' "dirty classifier supports staged-only push view"
+require_contains ".agents/scripts/capture-run-script.sh" 'sha256' "capture-run-script records sha256"
+require_contains ".agents/scripts/archive-legacy-runs.sh" '--dry-run' "archive-legacy-runs supports dry-run"
+require_contains ".agents/scripts/archive-legacy-runs.sh" '--manifest-only' "archive-legacy-runs supports manifest-only"
+require_contains ".agents/scripts/archive-legacy-runs.sh" '--archive' "archive-legacy-runs supports archive mode"
 require_contains ".agents/evals/case-20-lightweight-handoff-collaboration.md" 'Lightweight Handoff And Collaboration' "lightweight handoff collaboration eval exists"
 require_contains ".agents/evals/case-20-lightweight-handoff-collaboration.md" '不创建独立 `SCM Manifest`' "eval prevents parallel SCM manifest"
 require_contains ".agents/evals/case-20-lightweight-handoff-collaboration.md" '条件触发' "eval keeps new governance conditional"

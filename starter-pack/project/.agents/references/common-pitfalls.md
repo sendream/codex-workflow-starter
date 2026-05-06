@@ -57,6 +57,20 @@ Refresh when: 同类误判、常见故障模式或检查路径发生变化时更
 - Correct check: 业务子仓库默认忽略 `src/graphify-out/`；需要提交报告时，只按团队策略单独处理轻量 `GRAPH_REPORT.md`
 - Related files/modules: `.gitignore`, `graphify-out/GRAPH_REPORT.md`, `.agents/scripts/graphify-stale-check.sh`
 
+## Pitfall: Graphify As Default Flow Tax
+- Symptom: 普通 bugfix 或 fast path 任务也开始读取 / 刷新图谱，任务启动成本明显变高
+- Real cause: 把 Graphify 当成默认项目理解入口，而不是复杂关系定位工具
+- Wrong shortcut to avoid: 所有 standard 任务都强制写完整 Graphify 段，或让 tooling-router run 自动刷新图谱
+- Correct check: fast path / low 默认 `none`；standard 只有跨模块、陌生模块、影响范围不清或重复定位失败才记录 Graphify Decision；`refresh-and-query` 必须用户显式授权
+- Related files/modules: `.agents/references/workflow-details.md`, `.agents/references/tooling-map.md`, `task_plan.md`, `progress.md`
+
+## Pitfall: Runtime Data In Push
+- Symptom: `.env*`、Redis / DB / Weaviate 数据、HAR、trace、dump 或大文件出现在 staged diff
+- Real cause: 真实项目运行、部署或浏览器回归把运行态产物留在业务仓库里
+- Wrong shortcut to avoid: 只看 `git status` 总数，或者把 runtime data 当作普通 generated 文件放行
+- Correct check: push 前运行 staged 视角 dirty classifier；未解释 runtime data 默认 S0 blocker，只有 fixture / migration / `.env.example` 且有 waiver 时才允许继续
+- Related files/modules: `.agents/scripts/classify-worktree-dirty.py`, `AGENTS.md`, `code_review.md`, `progress.md`
+
 ## Pitfall: Brainstorming Design Gate Misuse
 - Symptom: 产品行为、UI / API 或数据模型变化直接进入实现，完成后才发现方案边界或验收口径不一致
 - Real cause: 没有把 Superpowers `brainstorming` 转成项目内可执行的分级 Design Gate；或者把它用成所有任务都要完整写 spec 的重流程

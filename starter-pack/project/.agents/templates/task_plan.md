@@ -104,7 +104,9 @@
 - Required skills：待填写
 - planning-with-files mode：hook / manual / unavailable
 - Graphify status：disabled / missing / enabled-fresh / enabled-stale
-- Graphify action：不使用 / 读取现有图谱 / 提出刷新决策 / 已刷新
+- Graphify Decision：none / query-existing / refresh-dry-run / refresh-and-query
+- Graphify freshness：fresh / stale / missing / unknown / not-needed
+- Graphify reason：not-needed / 跨模块 / 陌生模块 / 架构影响 / 权限认证 / 数据流 / 重复定位失败 / 待填写
 - Tooling map：not-needed / read / missing / unavailable
 - Tooling router：not-needed / planned / run / validate-only / skipped-with-reason
 - External skill intake：not-needed / catalog-only / repo-local / tooling-router / rejected / trial
@@ -138,6 +140,7 @@
 > “已测试”“看起来正常”等没有命令、artifact、截图、trace、API 响应或人工 QA 记录的表达不算证据；没有证据的必需验证不能标记为完成。
 > `optional` 或明确 `not-needed` 的检查不需要长篇 waiver；必需验证失败、超时、不可运行或被替代时，必须写入 `progress.md` 的 `Verification Waivers`。
 > `high` / `release` 的代码行为变化、bugfix、核心逻辑或跨层改动必须完成 Test Evidence Gate；项目无测试基础时写 waiver，不强行制造脆弱测试。
+> Graphify 只作为派生结构证据；`query-existing` 可读取已有 fresh `GRAPH_REPORT.md`，`refresh-and-query` 必须用户显式授权，不得由 tooling-router run 或 hooks 自动触发。
 
 ## Acceptance Evidence Map
 | acceptance item | evidence method | evidence location | status |
@@ -182,8 +185,10 @@
 ## Evidence required before done
 - [ ] 每个验收项都有对应验证记录
 - [ ] 每个验收项都有 `Acceptance Evidence Map` 证据
+- [ ] 复杂任务 / release：`progress.md` 的 `Final Evidence Ledger` 已把 Matrix、补充脚本、人工 QA 和 waiver 合成最终验收口径
 - [ ] 每个 `Execution Table` 行都有 `verify` 结果
 - [ ] 每个必需验证都有 `evidence`
+- [ ] 用于交付证据的临时脚本已复制到 `.agent-state/runs/<run_id>/scripts/`，并记录 command、sha256 和输出 artifact；不适用时写 `not-needed`
 - [ ] 实际 diff 没有违反 `Negative Constraints`；如有偏离，已更新计划并说明原因
 - [ ] bugfix / 回归 / 生产问题：修复前复现证据和修复后回归证据已对应 `findings.md` 的 `Defect Records`
 - [ ] 写代码或扩大范围前已完成 Read-Before-Decide
@@ -196,6 +201,8 @@
 - [ ] `high` / `release`：dirty classifier 或等效分类结果已写入 `progress.md`
 - [ ] `high` / `release`：`Changed Files Manifest` 已写入 `progress.md`
 - [ ] `high` / `release`：Red-team checklist 结论已写入 `progress.md`
+- [ ] `release / external-system`：本地 S0/S1 Release Red-team 已完成，或有明确 waiver
+- [ ] commit / push：staged/tracked diff 中无未解释 `.env*`、runtime data、dump、HAR、trace 或大文件
 - [ ] 必需验证失败、超时或被替代时：`Verification Waivers` 已写入 `progress.md`
 - [ ] `release` 级 UI / 浏览器改动：`Browser / UI Evidence` 已写入 `progress.md`，或已写明跳过原因
 - [ ] `Architecture Impact: yes`：已更新 `architecture-notes.md`，或已写明不更新理由

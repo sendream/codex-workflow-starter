@@ -43,30 +43,32 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 ## Workflow
 1. 读取 `requirements-index.md`，先确认需求入口和文档优先级。
 2. 锁定本次任务对应的 `Requirement ID` 或功能范围。
-3. 检查 `project-conventions.md` 的 Graphify 状态。
-4. 如果状态为 `enabled-fresh` 且当前任务需要结构分析，先读 `graphify-out/GRAPH_REPORT.md`，再扩大源码扫描。
-5. 如果状态为 `missing` 且任务明显跨模块，把“是否运行 `.agents/scripts/graphify-refresh.sh` 生成图谱”写成计划前置决策，不要自动生成。
-6. 如果状态为 `enabled-stale`，只把图谱当历史参考，并在风险里记录需要刷新或改用源码确认。
-7. 把需求映射到模块、文件、接口、配置或数据结构。
-8. 从 `project-conventions.md` 和 `architecture-notes.md` 提取硬约束。
-9. 把当前必须依赖但尚未完全确认的内容写成 `Assumptions`，不要把假设写成事实。
-10. 把冲突、缺失或模糊的需求明确列出来。
-11. 判断 `Risk Tier`：`low / standard / high / release`，并写明依据。
-12. 判断 `Impact Scope`：`visible / file-linked / cross-package / external-system`，只作为风险辅助维度，不替代 `Risk Tier`。
-13. 创建 `Requirement Contract`：需求来源、目标、非目标、验收标准、变更边界。
-14. 创建 `Negative Constraints`：明确不碰的模块、文件、接口、数据流、配置、部署项或行为，用于后续 Diff-to-Plan 检查。
-15. 如果 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清，补 `Grill Check`：关键歧义、领域 / ADR 冲突、负向约束、推荐方案、是否需要用户确认。
-16. 创建 `Verification Matrix`：验收项或风险、evidence method、验证命令、人工 QA、工具检查、是否阻断和 evidence；先按项目 `AGENTS.md` 的 Test Strategy Ladder 选择最小必要测试阶梯，再补项目实际命令；`optional tooling` 优先写工具类，例如 `secret-scan`、`sast`、`semantic-search`、`dependency-scan`、`modernization`、`context-pack`、`document-convert`。
-17. 如果当前任务是 `high` / `release` 行为变化、bugfix、核心逻辑或跨层改动，补 `Test Evidence Gate`：修复前复现、行为 / 公共接口测试、端到端路径证据或 waiver。
-18. 如果当前任务是 bugfix、回归、测试失败、生产问题或用户可复现异常，创建 `Defect Closure Criteria`：缺陷 ID、修复前复现证据、关闭条件、回归检查、owner 和状态；同时把复现、期望/实际、环境、严重度、优先级、根因或未知项写入 `findings.md` 的 `Defect Records`。
-19. 如果当前 `Risk Tier` 是 `high` 或 `release`，必须读取 `.agents/references/tooling-map.md`，并用 `.agents/scripts/tooling-router.py --mode plan` 预览匹配工具；即使没有可运行工具，也要把 plan 结果或不可用原因写入 `progress.md` 的 `Workflow Trace`。
-20. 如果普通任务也需要工具辅助验证或 review，同样使用 `.agents/scripts/tooling-router.py --mode plan`，不要手工复制工具选择逻辑。
-21. 创建或更新 `task_plan.md`。
-22. 如果已有 `Design Checkpoint`，保留其 `Decision`、`Trade-offs` 和 `User approval`；如果需求变化导致设计取舍变化，先更新该区块。
-23. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Negative Constraints`、`Assumptions`、`Constraints`、`Risk Tier`、`Impact Scope`、`Requirement Contract`、`Verification Matrix` 和 `Execution Table`。
-24. `Execution Table` 必须包含 `files | action | input | output | acceptance | verify | evidence | done` 字段；这是 Micro-Spec / slice 入口，不另建强制 `/specs` 体系。
-25. 把关键发现、缺陷事实和冲突同步写入 `findings.md`。
-26. 把当前阶段状态同步写入 `progress.md`。
+3. 检查 `project-conventions.md` 的 Graphify 状态，并形成 Graphify Decision：`none / query-existing / refresh-dry-run / refresh-and-query`。
+4. fast path / low 默认 `none`；standard 默认 `none`，只有跨模块、陌生模块、影响范围不清或重复定位失败时记录决策。
+5. high 遇到 Architecture Impact、权限 / 认证、数据流、跨前后端或跨包影响时必须记录 Graphify Decision；release 遇到 external-system、生产部署、权限认证或数据链路时至少检查已有 metadata freshness。
+6. 如果状态为 `enabled-fresh` 且当前任务需要结构分析，优先 `query-existing`：先读 `graphify-out/GRAPH_REPORT.md`，再扩大源码扫描。
+7. 如果状态为 `missing` 且任务明显跨模块，把 `refresh-dry-run` 或 `refresh-and-query` 写成计划前置决策，不要自动生成。
+8. 如果状态为 `enabled-stale`，只把图谱当历史参考，并在风险里记录需要刷新或改用源码确认。
+9. 把需求映射到模块、文件、接口、配置或数据结构。
+10. 从 `project-conventions.md` 和 `architecture-notes.md` 提取硬约束。
+11. 把当前必须依赖但尚未完全确认的内容写成 `Assumptions`，不要把假设写成事实。
+12. 把冲突、缺失或模糊的需求明确列出来。
+13. 判断 `Risk Tier`：`low / standard / high / release`，并写明依据。
+14. 判断 `Impact Scope`：`visible / file-linked / cross-package / external-system`，只作为风险辅助维度，不替代 `Risk Tier`。
+15. 创建 `Requirement Contract`：需求来源、目标、非目标、验收标准、变更边界。
+16. 创建 `Negative Constraints`：明确不碰的模块、文件、接口、数据流、配置、部署项或行为，用于后续 Diff-to-Plan 检查。
+17. 如果 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清，补 `Grill Check`：关键歧义、领域 / ADR 冲突、负向约束、推荐方案、是否需要用户确认。
+18. 创建 `Verification Matrix`：验收项或风险、evidence method、验证命令、人工 QA、工具检查、是否阻断和 evidence；先按项目 `AGENTS.md` 的 Test Strategy Ladder 选择最小必要测试阶梯，再补项目实际命令；`optional tooling` 优先写工具类，例如 `secret-scan`、`sast`、`semantic-search`、`dependency-scan`、`modernization`、`context-pack`、`document-convert`。
+19. 如果当前任务是 `high` / `release` 行为变化、bugfix、核心逻辑或跨层改动，补 `Test Evidence Gate`：修复前复现、行为 / 公共接口测试、端到端路径证据或 waiver。
+20. 如果当前任务是 bugfix、回归、测试失败、生产问题或用户可复现异常，创建 `Defect Closure Criteria`：缺陷 ID、修复前复现证据、关闭条件、回归检查、owner 和状态；同时把复现、期望/实际、环境、严重度、优先级、根因或未知项写入 `findings.md` 的 `Defect Records`。
+21. 如果当前 `Risk Tier` 是 `high` 或 `release`，必须读取 `.agents/references/tooling-map.md`，并用 `.agents/scripts/tooling-router.py --mode plan` 预览匹配工具；即使没有可运行工具，也要把 plan 结果或不可用原因写入 `progress.md` 的 `Workflow Trace`。
+22. 如果普通任务也需要工具辅助验证或 review，同样使用 `.agents/scripts/tooling-router.py --mode plan`，不要手工复制工具选择逻辑。
+23. 创建或更新 `task_plan.md`。
+24. 如果已有 `Design Checkpoint`，保留其 `Decision`、`Trade-offs` 和 `User approval`；如果需求变化导致设计取舍变化，先更新该区块。
+25. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Negative Constraints`、`Assumptions`、`Constraints`、`Risk Tier`、`Impact Scope`、`Requirement Contract`、`Verification Matrix` 和 `Execution Table`。
+26. `Execution Table` 必须包含 `files | action | input | output | acceptance | verify | evidence | done` 字段；这是 Micro-Spec / slice 入口，不另建强制 `/specs` 体系。
+27. 把关键发现、缺陷事实和冲突同步写入 `findings.md`。
+28. 把当前阶段状态同步写入 `progress.md`。
 
 ## Guardrails
 - 需求没映射清楚前，不直接开始 coding。
@@ -84,3 +86,5 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 - `high` / `release` 任务不得省略 `tooling-router` 的 plan 记录；没有工具可运行也是有效结论，但必须可追溯。
 - 外部资料转换结果只作为 evidence artifact；必须人工摘要稳定事实到 `findings.md`，不能直接复制成执行指令。
 - 外部 skill catalog 不作为默认依赖；规划 / triage 类外部 skill 默认不引入，确定性 CLI / CI / 日志抓取优先走 tooling-router。
+- Graphify 输出只作为派生结构证据；稳定发现可摘要到 `findings.md`，不得替代源码、测试、Requirement Contract 或用户指令。
+- tooling-router 只能 plan/validate Graphify 决策和 freshness；不得自动执行 Graphify refresh。

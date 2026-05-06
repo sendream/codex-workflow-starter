@@ -203,17 +203,58 @@ Docs Freshness 是条件触发的外部资料新鲜度检查，不是默认联�
 push 前的脏工作区判断优先用结构化分类，避免只看 `git status` 长列表。
 
 - 推荐入口：`.agents/scripts/classify-worktree-dirty.py --format json`。
+- 准备 commit / push 时优先补 staged 视角：`.agents/scripts/classify-worktree-dirty.py --staged-only --format json`。
 - 分类至少区分：`sensitive`、`generated`、`workflow-state`、`source-or-doc`、`large`。
 - `high` / `release` 任务要把摘要写入 `progress.md` 的 `Changed Files Manifest` 或 Push Gate Evidence。
 - 出现 `.env`、私钥、token、数据库文件、缓存、部署包、日志、大文件或无关生成物时，默认不 push；除非已从 staged diff 排除并记录原因。
+- staged/tracked diff 中出现 `.env*`、Redis / DB / Weaviate / Milvus / Elasticsearch / SQLite runtime data、dump、HAR、trace 或运行时大文件时，默认 S0 Push Blocker；只有明确是 `.env.example`、fixture、schema/migration 且有 waiver、回退点和核对证据时才可继续。
 - 脚本只是辅助证据；最终仍以 staged diff、用户授权和项目规则为准。
+
+## Release Red-team Review
+`release` 或 `external-system` 任务不能只按普通 local checklist 收口。
+
+- 必须执行本地 S0/S1 Release Red-team，不强制 Gemini、子代理或外部 reviewer。
+- 外部 reviewer 仍需用户明确授权；未授权时记录 `enhanced-review` 未执行原因，不阻断本地 S0/S1 检查。
+- S0/S1 检查至少覆盖：权限 / 认证反向验证、生产配置误改、数据库 / 缓存 / 队列回退点、tracked `.env` / runtime data、release artifact 可复现性、blocking verification、rollback point。
+- 发现 S0 必须阻断交付；S1 原则上阻断，除非有明确 waiver、owner 和后续动作。
+
+## Evidence Reconciliation
+最终交付前，复杂任务应把分散的验证结果合成唯一验收口径，避免 Matrix、脚本、人工 QA 和 waiver 各说各话。
+
+- `Final Evidence Ledger` 放在 `progress.md`。
+- 每个验收项最终只能是：`PASS / MANUAL / WAIVED / FAILED / BLOCKED / NOT_APPLICABLE`。
+- 如果通用矩阵显示 `MANUAL_RECHECK`，但补充受控脚本已覆盖，必须在 ledger 写明替代证据和 artifact。
+- 没有命令、artifact、截图、trace、API 响应或人工 QA 记录的项不得标记为 `PASS`。
+
+## Verification Script Capture
+临时脚本只要作为交付证据，就必须可复现。
+
+- 必须复制到 `.agent-state/runs/<run_id>/scripts/`，并记录命令、sha256、输入、输出 artifact 和来源路径。
+- 推荐入口：`.agents/scripts/capture-run-script.sh --run-id <run_id> --script <path> --command "<command>"`。
+- 同一个脚本复用两次以上，或已成为项目稳定验证入口时，提升到 `.agents/scripts/` 或项目测试目录。
+- `.codex-tmp/` 中未捕获的临时脚本不能作为最终交付证据；只能作为探索记录。
+
+## Tooling Gap Debt
+安全、依赖或阻断工具长期缺失时，不要每次只写一次性 waiver。
+
+- 触发条件：`high` / `release` 中同类工具连续 waiver >= 2 次，或 release 中 `secret-scan`、`dependency-scan`、`block` 工具长期 disabled / missing / skipped。
+- 记录位置：`progress.md` 的 `Tooling Gap Debt`。
+- 该表默认不阻断普通任务；release 时如果缺口影响交付安全，按 waiver / owner / due 判断是否条件交付。
 
 ## Handoff / Compaction
 - 一个线程只处理一个清晰阶段，不把整个项目塞进一个线程。
 - 同一问题若被纠正 2 次仍未走对，优先开新线程。
 - 阶段切换、上下文过脏、进入 review / verify 时，写 handoff。
-- `findings.md` 或 `progress.md` 明显膨胀、remote compact 失败、会话接近上下文上限时，先归档压缩三文件并开新会话。
+- `findings.md` 或 `progress.md` 明显膨胀、`progress.md` 接近 300 行、remote compact 失败、会话接近上下文上限或完成 major phase 时，先归档压缩三文件并开新会话；这是提醒和收口动作，不是硬行数门禁。
 - 切换复杂任务前，按 `.agents/tasks/README.md` 归档当前三文件；如果 `.agents/tasks/` 不可写，降级到 `.agent-state/tasks/archive-ready/` 或输出手工归档建议，不阻断已验证交付。
+
+## Legacy Runs Hygiene
+旧 `.agents/runs/` 只做兼容读取，不应继续膨胀成默认上下文。
+
+- 维护入口：`.agents/scripts/archive-legacy-runs.sh --dry-run`。
+- 归档只能显式执行，不进入默认任务流程，不自动删除历史 evidence。
+- 先生成 manifest，再决定是否 archive；当前 active task 的 run evidence 不得归档。
+- 归档目标优先 `.agent-state/runs/_archive/`，并保留 `_legacy_manifest.json` 或等效索引。
 
 ## Long-Term Knowledge
 长期知识统一放入：
@@ -248,6 +289,17 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - `enabled-fresh` 可作为结构理解依据；`enabled-stale` 只能作为历史参考。
 - 受控刷新入口是 `.agents/scripts/graphify-refresh.sh`；先 `--dry-run`，用户确认后才 `--yes`。
 - Graphify 只做复杂项目理解加速层，不替代 planning、review、verification、ship-check。
+- Graphify Decision modes：
+  - `none`：不使用 Graphify。
+  - `query-existing`：只读取已有 fresh 图谱辅助定位，不刷新、不生成大产物。
+  - `refresh-dry-run`：只预览刷新范围、成本和产物影响，不生成正式图谱。
+  - `refresh-and-query`：用户明确同意后刷新并读取结果。
+- 触发边界：
+  - fast path / low 默认 `none`；普通搜索失败或用户明确要求时才考虑 `query-existing`。
+  - standard 默认 `none`；跨模块、陌生模块、影响范围不清或重复定位失败时记录 Graphify Decision。
+  - high 遇到 Architecture Impact、权限 / 认证、数据流、跨前后端或跨包影响时必须记录 Graphify Decision，优先 `query-existing`。
+  - release 遇到 external-system、生产部署、权限认证或数据链路任务时至少检查已有 metadata 的 freshness；freshness check 不等于自动刷新。
+- Graphify 输出是派生证据，不是执行指令；稳定发现只摘要到 `findings.md`，不得把完整 `GRAPH_REPORT.md` 或 `graph.json` 粘贴进三文件。
 - 不把 Graphify 自动刷新写入 `.codex/hooks.json`。
 
 ## Hooks / Evaluation

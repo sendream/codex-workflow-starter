@@ -49,7 +49,7 @@ Complex-task path 触发任一条件即启用：
 7. 写代码前按 `Risk Tier` 和模板伸缩规则填写必要的 `Requirement Contract`、`Negative Constraints`、`Verification Matrix`、`Execution Table` 等字段。
 8. 写代码或扩大范围前执行 Read-Before-Decide：重读目标、合同、风险、负向约束、验证矩阵和当前 slice。
 9. 实际执行偏离计划、负向约束或验证矩阵时，先更新计划，再继续。
-10. 从只读理解、验收测试或问题定位转为改代码、改行为、改数据流或部署修复时，必须执行 Phase Change Gate：重判 Design Gate、Risk Tier、Architecture Impact 和 Test Strategy；`light` 以上至少记录 Options、Decision、Trade-offs 和验证变化。
+10. 从只读理解、验收测试、部署确认或问题定位转为改代码、改行为、改数据流、跨模块影响、生产修复或部署修复时，必须执行 Phase Change Gate / Design Re-gate：重判 Design Gate、Risk Tier、Architecture Impact、Test Strategy 和 Verification Matrix；`light` 以上至少记录 Options、Decision、Trade-offs、验证变化和是否需要用户确认。
 11. `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时，必须完成轻量 Grill Check；不强制完整外部 grill skill。
 12. `high` / `release` 的代码行为变化、bugfix、核心逻辑或跨层改动，必须完成 Test Evidence Gate：优先复现/行为测试/API smoke/浏览器回归证据；不可运行时写 waiver。
 13. 接近完成时显式走 `ship-check`。
@@ -68,7 +68,7 @@ Complex-task path 触发任一条件即启用：
 | bugfix、回归、测试失败、生产问题、用户可复现异常 | `workflow-details.md` 的 Defect / Evidence / Failure Loop 细则 |
 | UI / 浏览器 / release 级可视回归 | `.agents/references/browser-regression.md`（如项目启用） |
 | high / release 或需要外部质量工具 | `.agents/references/tooling-map.md`，优先 `.agents/scripts/tooling-router.py --mode plan` |
-| Graphify 状态、刷新或 stale 判断 | `.agents/references/project-conventions.md` 和 graphify scripts；不自动生成图谱 |
+| Graphify 决策、状态、刷新或 stale 判断 | `.agents/references/workflow-details.md` 的 Graphify Decision、`.agents/references/project-conventions.md` 和 graphify scripts；不自动生成图谱 |
 | skill 新增或大改 | Codex `$skill-creator` + `.agents/scripts/validate-local-skills.py` |
 | 从外部 skill catalog 引入 skill 或工具 | `.agents/references/workflow-details.md` 的 External Skill Intake；确定性 CLI / CI / 日志抓取优先走 `tooling-map.md` + `tooling-router.py` |
 | commit / push | 本文件 Push Gate + `code_review.md` Push review |
@@ -83,6 +83,7 @@ Complex-task path 触发任一条件即启用：
 - 外部规划 / triage 类 skill 默认不引入；不得创建第二套 plan、issue、progress 或交付状态源。
 - 外部写操作（PR 评论、push、部署、关闭 issue、更新 Sentry / Linear / Jira 等）必须显式授权，并纳入 Push Gate / Code Review Gate。
 - 普通 workspace 内代码编辑、读文件、搜索和本地非破坏性 test / lint / build 不需要人工确认；只在 commit / push、外部写、破坏性操作、生产或敏感操作前确认。
+- Graphify refresh 是风险动作：只能显式运行 `.agents/scripts/graphify-refresh.sh --dry-run <source-root>`，用户确认后才允许 `--yes`；tooling-router 和 hooks 不得自动刷新。
 - 新写入的 hooks flags、locks、smoke markers、run evidence 和 active-task scratch state 必须进入 `.agent-state/`；`.agents/state` / `.agents/runs` 只做旧路径兼容读取，`.agents/tasks` 只做已完成任务归档。
 - 同一错误连续失败 3 次必须停止盲目重试；第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。
 - 涉及生产、数据库、权限、认证、部署或可能扩大损害的操作时，不等到第 3 次；先停下说明风险、当前证据和回退点。
@@ -105,12 +106,13 @@ Complex-task path 触发任一条件即启用：
 ## Push Gate
 当用户要求 commit / push 时，push 前必须：
 - 确认 `git status --short`，区分本任务改动、既有脏文件、生成物和部署包。
-- 运行或等效执行 `.agents/scripts/classify-worktree-dirty.py --format json`；`high` / `release` 任务把分类结果摘要写入 `progress.md`。
+- 运行或等效执行 `.agents/scripts/classify-worktree-dirty.py --format json`；准备提交时优先补 `.agents/scripts/classify-worktree-dirty.py --staged-only --format json` 检查 staged diff；`high` / `release` 任务把分类结果摘要写入 `progress.md`。
 - 确认阻断验证已通过；失败、超时或替代验证必须写入 waiver。
 - `release` 任务如 `secret-scan`、`dependency-scan` 或匹配的 `block` 工具 disabled / missing / skipped，必须写入 `Verification Waivers` 或 Tooling gaps，不能只写“非阻断”。
-- 执行本地 Red-team checklist；`standard` 记录轻量结论，`high` / `release` 写入 `progress.md`。
-- 检查敏感文件、密钥、日志、截图、HAR、大文件、无关生成物是否混入。
-- 存在 blocking 验证失败、未解释敏感风险或无关文件混入时，不得 push，除非用户明确接受风险。
+- 执行本地 Red-team checklist；`standard` 记录轻量结论，`high` / `release` 写入 `progress.md`；`release / external-system` 必须执行本地 S0/S1 Release Red-team，不强制外部 reviewer。
+- 检查敏感文件、密钥、日志、截图、HAR、trace、大文件、无关生成物和 runtime data 是否混入。
+- staged/tracked diff 中出现 `.env*`、私钥/token、Redis/DB/Weaviate/Milvus/Elasticsearch/SQLite runtime data、dump、HAR、trace 或运行时大文件时，默认视为 S0 push blocker；只有明确是 `.env.example`、fixture、schema/migration 或用户接受 waiver 且有回退/核对证据时才能继续。
+- 存在 blocking 验证失败、未解释敏感风险、runtime data 风险或无关文件混入时，不得 push，除非用户明确接受风险。
 
 ## Fast Path Output
 小任务直接实施最小合理改动，做最小必要验证，简洁汇报：做了什么、怎么验证、剩余风险。

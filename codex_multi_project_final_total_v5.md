@@ -141,7 +141,16 @@
 修正：
 - Codex 被要求 commit / push 时必须执行 Push Gate
 - push 前检查验证结果、Red-team checklist、敏感操作、脏文件、生成物和未验证风险
+- staged/tracked diff 中 `.env*`、runtime data、dump、HAR、trace 或运行时大文件默认 S0 blocker
 - 不默认安装全局 pre-push hook
+
+### 16. 复杂任务证据口径分散
+修正：
+- 增加 Final Evidence Ledger，把 Verification Matrix、补充脚本、人工 QA 和 waiver 合成唯一验收口径
+- 临时验证脚本作为交付证据时，必须捕获到 `.agent-state/runs/<run_id>/scripts/` 并记录 sha256、command 和 output artifact
+- `release / external-system` 必须执行本地 S0/S1 Release Red-team，不强制外部 reviewer
+- Tooling Gap Debt 和 Progress Compaction 只做轻量治理，不阻断普通任务
+- Legacy Runs Hygiene 只作为显式维护 lane，不默认执行、不自动删除 evidence
 
 ---
 
@@ -447,9 +456,13 @@ project-x/
 
 ## Release Hygiene
 - `Changed Files Manifest` 区分本任务改动、既有脏文件、生成物和部署包。
-- `Dirty Worktree Summary` 通过 `.agents/scripts/classify-worktree-dirty.py --format json` 或等效方式区分 sensitive、generated、workflow-state、source-or-doc 和 large。
+- `Dirty Worktree Summary` 通过 `.agents/scripts/classify-worktree-dirty.py --format json` 或等效方式区分 sensitive、generated、workflow-state、source-or-doc 和 large；commit / push 前优先补 `--staged-only` 视角。
 - `Run Evidence` 记录关键工具运行、状态和 `.agent-state/runs/<run_id>/manifest.json` / artifact 路径，不把长日志写进 `progress.md`。
+- `Verification Script Capture` 记录临时验证脚本的 captured path、sha256、command 和 output artifact。
+- `Final Evidence Ledger` 统一每个验收项最终状态：`PASS / MANUAL / WAIVED / FAILED / BLOCKED / NOT_APPLICABLE`。
+- `Release S0/S1 Red-team` 覆盖权限认证、生产配置、数据回退、tracked `.env` / runtime data、artifact 可复现和 rollback point。
 - `Tooling Gaps` 记录 `release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 的原因、替代证据和 owner。
+- `Tooling Gap Debt` 记录 high / release 或重复 waiver 的长期缺口，不阻断普通任务。
 - `Verification Waivers` 记录必需验证失败、超时、不可运行或被替代验证覆盖的原因、替代证据和 owner。
 - `Browser / UI Evidence` 记录 release 级 UI / 浏览器改动的截图、trace、report、CDP check 或跳过原因。
 - Handoff 的归档路径必须对应当前任务，不能沿用上一任务。
@@ -1138,11 +1151,15 @@ Graphify 只在满足以下条件的项目试点：
 - `.graphifyignore` 维护原则
 
 ## Graphify 触发规则
-- 小任务：不用
-- 中任务：按需读现有 `GRAPH_REPORT.md`
-- 复杂任务：优先用现有图谱，必要时重建
+- 小任务 / low：默认 `none`
+- standard：默认 `none`；跨模块、陌生模块、影响范围不清或重复定位失败时记录 Graphify Decision
+- high：架构影响、权限 / 认证、数据流、跨前后端或跨包影响时必须记录 Graphify Decision，优先 `query-existing`
+- release：external-system、生产部署、权限认证或数据链路任务至少检查已有 metadata freshness
+- Decision modes：`none / query-existing / refresh-dry-run / refresh-and-query`
 - 不允许所有项目默认 always-on
 - 不允许每个任务都重建图谱
+- tooling-router 只能 plan / validate Graphify 决策和 freshness；run 不自动 refresh
+- Graphify 输出是派生证据，只摘要稳定发现到 `findings.md`，不替代源码、测试、Requirement Contract 或用户指令
 
 ---
 

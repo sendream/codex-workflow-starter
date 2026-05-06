@@ -36,10 +36,22 @@ GENERATED_MARKERS = (
     ".tgz",
     ".tar",
     ".tar.gz",
+    ".dump",
+    ".bak",
+    ".har",
+    ".trace",
     ".db",
     ".sqlite",
     ".rdb",
     ".aof",
+    "dump.rdb",
+    "appendonly.aof",
+    "weaviate/",
+    "milvus/",
+    "elasticsearch/",
+    "redis/",
+    "postgres-data/",
+    "mysql-data/",
     "graphify-out/",
     ".codex-tmp/",
     ".agent-state/",
@@ -86,6 +98,18 @@ def parse_status(output: str) -> list[dict[str, str]]:
     return entries
 
 
+def parse_name_status(output: str) -> list[dict[str, str]]:
+    entries: list[dict[str, str]] = []
+    for line in output.splitlines():
+        if not line:
+            continue
+        parts = line.split("\t")
+        status = parts[0]
+        path = parts[-1] if len(parts) > 1 else ""
+        entries.append({"status": status, "path": path})
+    return entries
+
+
 def has_marker(path: str, markers: tuple[str, ...]) -> bool:
     normalized = path.replace("\\", "/").lower()
     return any(marker.lower() in normalized for marker in markers)
@@ -111,13 +135,14 @@ def file_size(root: Path, path: str) -> int | None:
     return None
 
 
-def build_payload(root: Path, large_threshold: int) -> dict[str, Any]:
+def build_payload(root: Path, large_threshold: int, staged_only: bool) -> dict[str, Any]:
     resolved_root = root.resolve()
     top = git_root(resolved_root)
     payload: dict[str, Any] = {
         "root": str(resolved_root),
         "git_root": str(top) if top else None,
         "is_git_root": top == resolved_root if top else False,
+        "mode": "staged" if staged_only else "worktree",
         "categories": {
             "sensitive": [],
             "generated": [],
@@ -135,13 +160,17 @@ def build_payload(root: Path, large_threshold: int) -> dict[str, Any]:
     if top != resolved_root:
         payload["warnings"].append("root-is-inside-another-git-worktree")
 
-    status = run_git(resolved_root, ["status", "--porcelain=v1"])
+    if staged_only:
+        status = run_git(resolved_root, ["diff", "--cached", "--name-status"])
+    else:
+        status = run_git(resolved_root, ["status", "--porcelain=v1"])
     if status.returncode != 0:
-        payload["warnings"].append("git-status-failed")
+        payload["warnings"].append("git-status-failed" if not staged_only else "git-staged-diff-failed")
         payload["stderr"] = status.stderr.strip()
         return payload
 
-    for entry in parse_status(status.stdout):
+    entries = parse_name_status(status.stdout) if staged_only else parse_status(status.stdout)
+    for entry in entries:
         path = entry["path"]
         category = classify(path)
         size = file_size(top, path)
@@ -183,6 +212,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--format", choices=("text", "json"), default="text")
     parser.add_argument("--large-threshold-bytes", type=int, default=5 * 1024 * 1024)
     parser.add_argument(
+        "--staged-only",
+        action="store_true",
+        help="Classify only staged changes using git diff --cached --name-status.",
+    )
+    parser.add_argument(
         "--fail-on-risk",
         action="store_true",
         help="Exit 2 when sensitive, generated, or large dirty entries are present.",
@@ -192,7 +226,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 def main(argv: list[str]) -> int:
     args = parse_args(argv)
-    payload = build_payload(Path(args.root), args.large_threshold_bytes)
+    payload = build_payload(Path(args.root), args.large_threshold_bytes, args.staged_only)
     if args.format == "json":
         json.dump(payload, sys.stdout, ensure_ascii=False, indent=2)
         sys.stdout.write("\n")

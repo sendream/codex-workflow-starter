@@ -2,69 +2,69 @@
 
 ## Status
 - 当前阶段：已完成
-- 更新时间：2026-05-05
-- 结论：已完成本轮最终优化。工作流新运行态统一写入 `.agent-state/`，旧 `.agents/state` / `.agents/runs` 仅兼容读取；新增 hooks runtime self-check、最小 workflow behavior eval、review severity、External Skill Intake trigger eval 和 Docs Freshness 条件触发规则。
-- 追加修复：用户授权后确认两个业务项目已经 trusted，`degraded` 是 `verify-hooks-runtime.sh` 未解析 Codex project trust 配置导致；已修复 trust 识别并补回归。
+- 更新时间：2026-05-06
+- 结论：已完成执行硬化 + Graphify Decision 优化，base smoke、workflow eval、starter contract、full profile smoke、diff check 均通过。
 
 ## Workflow Trace
 | item | status | notes |
 |---|---|---|
-| Superpowers | used | 读取了 executing-plans / TDD 精神；按项目规则未创建 worktree |
-| brainstorming | light | 本轮为既定方案收口，不展开 full spec |
-| risk_tier | standard | 修改 workflow starter 文件，不改业务项目 |
-| impact_scope | file-linked | 影响 scripts / templates / docs / smoke / eval |
-| read_before_decide | done | 已复核 starter 目录、full profile、document profile、README 和方案文档残留旧路径 |
-| tooling-router | done | behavior eval 证明 run evidence 写入 `.agent-state/runs`，approval-required 不执行命令 |
-| hooks runtime | done | 新增 `verify-hooks-runtime.sh`，诊断 feature flag、trust、hook root、state dir、strict flag、未知 hooks、并发风险 |
-| hooks trust parsing | done | 解析 `config.toml` 的 `[projects] trust_level`，兼容 WSL / Windows 路径 |
-| docs-freshness | done | 条件触发写入 workflow details / README / contract |
-| external_skill_intake | done | 增加 positive/negative prompts、collision、permission、artifact、exit criteria |
-| code_review | local-checklist | findings severity 已改为 `S0/S1/S2/S3` |
-| push_gate | not-needed | 用户未要求提交/推送 |
+| Superpowers | used | 读取 using-superpowers、brainstorming、receiving-code-review；按用户已确认设计执行，不额外创建 spec |
+| brainstorming | light | 终版意见已由用户确认 |
+| risk_tier | standard | 修改 starter-pack 工作流，不改业务项目 |
+| impact_scope | file-linked | 影响规则、模板、脚本、eval、README 和方案文档 |
+| read_before_decide | done | 已复核现有 Graphify、tooling-router、Push Gate、Red-team、模板和 smoke |
+| tooling-router | not-needed | 本轮修改 tooling-map 边界，不运行外部工具 |
+| Graphify | decision-rules-updated | 默认 none；query-existing 优先；refresh 需显式授权 |
+| code_review | local-checklist | 本轮按本地规则检查，不请求外部 reviewer |
+| push_gate | not-needed | 用户未要求 commit / push |
 
 ## Changed Files Manifest
-| repo | branch | base | path | type | notes |
-|---|---|---|---|---|---|
-| codex-workflow | main | working tree | `starter-pack/project/.agent-state/*` | runtime template | 新增运行态目录说明和 ignore |
-| codex-workflow | main | working tree | `starter-pack/project/.agents/scripts/*` | scripts | 路径迁移、behavior eval、hooks runtime self-check |
-| codex-workflow | main | working tree | `starter-pack/profiles/full/project/.agents/scripts/*` | scripts | full hooks 状态路径迁移和 smoke 同步 |
-| codex-workflow | main | working tree | `starter-pack/profiles/document-ingestion/*` | profile | MarkItDown artifact 路径改为 `.agent-state/runs` |
-| codex-workflow | main | working tree | `starter-pack/project/AGENTS.md` / `code_review.md` / refs / skills / templates / evals | workflow rules | 新增最终合同和轻量 gate |
-| codex-workflow | main | working tree | `starter-pack/README.md` / `codex_multi_project_final_total_v5.md` / contract | docs + verification | 同步最终设计和验证合同 |
-| codex-workflow | main | working tree | 根三文件 | workflow state | 切换到本轮最终优化状态 |
-| codex-workflow | main | 487cf37 | `verify-hooks-runtime.sh` / base+full smoke | bugfix | 修复 trusted project 误报 degraded |
+| category | files / source | status | notes |
+|---|---|---|---|
+| task-owned changes | starter-pack rules/templates/skills/scripts/evals/docs | pending / checked | 本轮工作流优化 |
+| generated artifacts | none | pending | 未运行构建产物 |
+| workflow-state | `task_plan.md` / `progress.md` / `findings.md` | checked | 根三文件同步 |
+| business projects | none | checked | 本轮不改业务项目 |
 
 ## Validation
-| check | result | evidence |
-|---|---|---|
-| base smoke | pass | `cd starter-pack/project && bash .agents/scripts/verify-workflow-smoke.sh` |
-| workflow eval | pass | `cd starter-pack/project && sh .agents/scripts/run-workflow-evals.sh` |
-| hooks runtime self-check | pass | `starter-pack/project/.agents/scripts/verify-hooks-runtime.sh --format json` 输出合法 JSON，状态为 `degraded` 因 project trust 需人工确认 |
-| full profile apply + smoke | pass | 临时 git 仓库执行 `apply-starter-pack.sh --profile full` 后运行 `.agents/scripts/verify-workflow-smoke.sh` |
-| document ingestion apply + smoke | pass | 临时 git 仓库执行 `apply-starter-pack.sh --profile document-ingestion` 后运行 `.agents/scripts/verify-document-ingestion-smoke.sh` |
-| starter contract | pass | `starter-pack/scripts/verify-starter-pack-contract.sh` |
-| diff whitespace | pass | `git diff --check` |
-| trust parsing regression | pass | base smoke / full profile smoke 新增 trusted config 回归 |
+| check | result | evidence | conclusion |
+|---|---|---|---|
+| base smoke | pass | `cd starter-pack/project && bash .agents/scripts/verify-workflow-smoke.sh` | 通过 |
+| workflow eval | pass | `cd starter-pack/project && sh .agents/scripts/run-workflow-evals.sh` | 通过，含 case-30/31/32 |
+| starter contract | pass | `bash starter-pack/scripts/verify-starter-pack-contract.sh` | 通过 |
+| full profile smoke | pass | 临时 git repo apply full 后运行 smoke | 通过 |
+| diff whitespace | pass | `git diff --check` | 通过 |
+| capture-run-script smoke | pass | 临时脚本捕获到 `.agent-state/runs/run_smoke/scripts/`，生成 metadata | 通过 |
+| archive-legacy-runs dry-run | pass | 临时 legacy runs 输出 entries/bytes，未改文件 | 通过 |
+| staged dirty classifier | pass | staged `.env` 被归类为 sensitive | 通过 |
 
-## Verification Waivers
-- none。
+## Final Evidence Ledger
+| acceptance id | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|
+| A1 base smoke | PASS | command | PASS | local command | 通过 |
+| A2 workflow eval | PASS | command | PASS | local command | 通过 |
+| A3 starter contract | PASS | command | PASS | local command | 通过 |
+| A4 full profile smoke | PASS | command | PASS | temp repo smoke | 通过 |
 
-## Browser / UI Evidence
-- not-needed。
+## Verification Script Capture
+| script | captured path | sha256 | command | output artifact | status |
+|---|---|---|---|---|---|
+| not-needed | none | not-needed | not-needed | not-needed | not-needed |
+
+## Tooling Gap Debt
+| tool class | gap | first seen | repeat count | owner | alternative evidence | due / refresh when | status |
+|---|---|---:|---:|---|---|---|---|
+| none | none | not-needed | 0 | not-needed | not-needed | not-needed | closed |
 
 ## Red-team Review
-- 结论：未发现阻断项。
-- 已检查：没有默认启用 Graphify；没有新增重型运行层；没有把外部 skill 批量安装；普通 workspace 编辑不要求确认；风险确认只在提交/推送/外部写/破坏性/生产或敏感操作前触发。
+- 当前结论：未发现设计层阻断项。
+- 已守住边界：Graphify 不自动刷新；普通代码编辑不加确认；Legacy Runs 不自动删除；外部 reviewer 不强制。
 
 ## Next Action
-- 如用户要求，再执行提交/推送并同步 Codex Home / 业务项目。
+- 等待用户决定是否提交、推送和同步到 Codex Home / 业务项目。
 
 ## Handoff
 - 当前阶段：已完成。
-- 已完成：最终优化、文档同步、base/full/document/contract 验证。
-- 正在做：none。
-- 下一步：等待用户决定是否提交/推送/同步。
-- 必须先读的文件：`task_plan.md`、`progress.md`、`starter-pack/README.md`。
-- 归档建议：完成提交后可归档到 `.agents/tasks/20260505-final-workflow-hardening/`。
-- 归档状态：not-archived。
-- 当前最大风险：trust 识别修复尚未提交/推送并重新同步到业务项目。
+- 已完成：主体文件改动、三文件同步、验证。
+- 下一步：等待提交/推送/同步指令。
+- 当前最大风险：尚未提交，业务项目和 Codex Home 尚未同步本轮优化。

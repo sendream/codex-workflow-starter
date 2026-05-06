@@ -448,13 +448,33 @@ Graphify 默认不启用，也不接 hooks。真实项目需要图谱时，只�
 .agents/scripts/graphify-refresh.sh --yes <source-root> [...]
 ```
 
+Graphify Decision 只用四种模式：
+
+- `none`：不使用 Graphify。
+- `query-existing`：只读取已有 fresh 图谱辅助定位，不刷新、不生成大产物。
+- `refresh-dry-run`：只预览刷新范围、成本和产物影响，不生成正式图谱。
+- `refresh-and-query`：用户明确同意后刷新并读取结果。
+
 约束：
 - `<source-root>` 必须是真实业务源码目录，不能是项目根目录 `.`
 - 未安装 `graphify` 时，脚本不会生成图谱，只会提示安装缺口
 - 脚本不会修改 `.codex/hooks.json`
+- tooling-router 只能 plan / validate Graphify 决策和 freshness，不能在 run 模式自动刷新
 - 成功刷新后，再人工更新 `project-conventions.md` 里的 Graphify 状态和时间
 - 成功刷新后，`graphify-out/REFRESH_METADATA.md` 会记录 `Source snapshots`；stale checker 优先用 snapshot 判断图谱是否过期，旧 metadata 才 fallback 到文件 mtime
 - 如果启用了 full profile，Stop hook 只会静默运行 stale checker 写入 `.agent-state/flags/graphify-stale.flag`，不会自动重建图谱；旧 `.agents/state/graphify-stale.flag` 只做兼容读取
+
+## 复杂任务执行硬化
+
+复杂任务和 release 收口只在风险点增强，不增加普通代码编辑确认：
+
+- Design Re-gate：任务从验收 / 部署 / 排障转为改代码、改行为、改数据流或生产修复时重判。
+- Release S0/S1 Red-team：`release` / `external-system` 必须本地检查权限认证、生产配置、数据回退、runtime data、artifact 可复现和 rollback point。
+- Tracked Runtime/Data Guard：push 前 staged diff 中的 `.env*`、runtime data、dump、HAR、trace 或大文件默认阻断。
+- Final Evidence Ledger：把 Matrix、补充脚本、人工 QA 和 waiver 合成唯一验收口径。
+- Verification Script Capture：临时脚本作为交付证据时，复制到 `.agent-state/runs/<run_id>/scripts/` 并记录 sha256、command 和 output artifact。
+- Tooling Gap Debt 和 Progress Compaction 只做轻量治理，不阻断普通任务。
+- Legacy Runs Hygiene 是显式维护 lane，不默认执行，不自动删除历史 evidence。
 
 ## 不要一开始就做的事
 

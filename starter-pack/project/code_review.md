@@ -39,6 +39,9 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - 如果当前 `Risk Tier` 是 `high` 或 `release`，先查看 `.agents/references/tooling-map.md` 是否有相关 `warn` 或 `block` 工具；只运行与本次改动匹配的工具，不默认跑全量工具。
 - 工具选择必须优先使用 `.agents/scripts/tooling-router.py --mode plan`；需要执行时使用 `.agents/scripts/tooling-router.py --mode run`，不要在 review 中手工复制一套工具路由逻辑。
 - `release` review 必须查看 `progress.md` 的 `Changed Files Manifest`、`Dirty Worktree Summary`、`Verification Waivers`、`Tooling Gaps` 和 `Browser / UI Evidence`；缺失时作为交付风险提出。
+- `release / external-system` review 必须查看 `Release S0/S1 Red-team`；缺失时至少按 S1 提出，发现权限绕过、生产配置误改、runtime data 混入或不可回滚发布时按 S0 提出。
+- `high` / `release` review 必须查看 `Final Evidence Ledger`；Matrix、补充脚本、人工 QA 和 waiver 口径不一致时按 S1 / S2 提出。
+- 如果临时脚本作为交付证据，必须查看 `Verification Script Capture`；未捕获 command / sha256 / artifact 时不得把脚本结果当作最终证据。
 - `high` / `release` review 必须检查轻量 Grill Check 和 Test Evidence Gate；未触发时写明 `not-needed`，触发但缺失时作为交付风险提出。
 - 外部 skill / tool 只按 External Skill Intake 和 tooling-router 边界处理；不得让外部 skill 绕过三文件、Push Gate 或审批。
 
@@ -83,6 +86,8 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - 每个验收项是否映射到 command、artifact、截图、trace、API 响应或人工 QA 记录？
 - 必需验证是否有 evidence：命令、exit code、`.agent-state/runs/<run_id>/...` artifact、截图路径或人工 QA 记录？旧 `.agents/runs/<run_id>/...` 只做兼容读取。
 - 是否存在“已测试”“看起来正常”等无证据表达；如果有，按 S1 或 S2 提出，取决于该验证是否阻断交付。
+- `Final Evidence Ledger` 是否把 `MANUAL_RECHECK`、补充受控脚本、人工 QA 和 waiver 合并为一个最终状态？
+- 用于最终交付的临时脚本是否已捕获到 `.agent-state/runs/<run_id>/scripts/` 并记录 sha256、命令和输出 artifact？
 - `.agents/references/tooling-map.md` 中与当前风险匹配的 `block` 工具是否已通过，或已明确说明未运行原因？
 - `release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，是否写入 `Tooling Gaps` 或 `Verification Waivers`？
 - 必需验证失败、超时或被替代时，`Verification Waivers` 是否说明了原因、替代证据、owner 和后续动作？
@@ -119,6 +124,7 @@ Red-team 是本文件的高风险子清单，不是独立 gate。
 - 缺陷闭环：bugfix / 回归 / 生产问题是否记录了修复前复现证据、期望/实际、环境、严重度、优先级、根因或未知项，以及修复后回归证据？
 - 发布风险：是否有回退点、变更清单、浏览器 / UI 证据和未验证项？
 - 协作风险：是否覆盖了别人改动，是否混入无关文件、生成物、密钥或大文件？
+- Push S0：staged/tracked diff 是否混入 `.env*`、私钥/token、Redis / DB / Weaviate / Milvus / Elasticsearch / SQLite runtime data、dump、HAR、trace 或运行时大文件？
 - 长期维护：是否引入临时分支逻辑、重复实现、不必要抽象或不可验证隐式行为？
 
 `high` / `release` 任务和 push 前收口必须记录 Red-team 结论；普通任务可用轻量结论。
@@ -128,9 +134,10 @@ Red-team 是本文件的高风险子清单，不是独立 gate。
 - 查看 `git status --short` 和 staged diff，确认只包含本任务应提交内容。
 - 确认阻断验证通过；失败、超时或跳过已记录 `Verification Waivers`。
 - 运行或等效执行 `.agents/scripts/classify-worktree-dirty.py --format json`，确认敏感文件、生成物、大文件和无关文件未混入 staged diff。
+- 准备提交时优先补 `.agents/scripts/classify-worktree-dirty.py --staged-only --format json`，确认 staged diff 没有 runtime data、dump、HAR、trace 或 `.env*`。
 - 执行 Diff-to-Plan 检查，确认未违反 Scope、Negative Constraints 和 Changed Files Manifest。
 - 执行 Red-team checklist；`high` / `release` 写入 `progress.md`。
-- 检查 `.env`、`.ssh`、私钥、token、部署包、截图、HAR、日志和大文件是否误入提交。
+- 检查 `.env`、`.ssh`、私钥、token、部署包、截图、HAR、trace、日志、runtime data 和大文件是否误入提交。
 - 如果存在 blocking 风险或未解释的敏感操作，不得 push，除非用户明确接受风险。
 
 ## Output style
