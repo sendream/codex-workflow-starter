@@ -90,5 +90,8 @@
 ## Reboot facts
 - 当前阶段：已完成。
 - 已完成：主体改动、状态文件同步、base smoke、workflow eval、starter contract、full profile smoke、diff check。
-- 未完成：提交/推送/同步，需用户明确要求。
-- 下一步：等待用户决定。
+- 已提交：`a30018d chore: harden workflow gates and graphify decisions`，已推送到 `origin/main`。
+- 已同步：Codex Home、`/mnt/c/Users/admin/Desktop/kaifa/kxdjd`、`/mnt/c/Users/admin/Desktop/kaifa/kxslpt/kxslyy`。
+- 同步验证：两个业务项目 workflow smoke 通过，hooks runtime 均为 `healthy`。
+- 未完成：业务项目内 workflow 文件是否提交到各自业务仓库；需在业务项目单独决策。
+- 下一步：none。
