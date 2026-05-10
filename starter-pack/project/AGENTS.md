@@ -62,6 +62,7 @@ Complex-task path 触发任一条件即启用：
 |---|---|
 | 需要复杂任务细则、模板伸缩、缺陷闭环、验证矩阵、失败止损、handoff | `.agents/references/workflow-details.md` |
 | 需要需求转计划 | `.agents/skills/requirements-to-plan/SKILL.md` |
+| 接收长篇项目背景、需求文档或初始化资料 | `.agents/references/workflow-details.md` 的 Cold-start Knowledge Ingestion；不要把原文塞进 `task_plan.md` |
 | 需要维护三文件 | `.agents/skills/planning-with-files/SKILL.md` 和 `.agents/templates/` |
 | 准备代码 review、commit / push，或 `high` / `release` 的代码行为变化 | `code_review.md` |
 | 准备交付、发布或用户点名 ship-check | `.agents/skills/ship-check/SKILL.md` |

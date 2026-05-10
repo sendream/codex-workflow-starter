@@ -57,6 +57,7 @@ starter-pack/
 2. 把 `project/` 复制到真实项目根目录。
 3. 如果需要全局铁律，再把 `global/AGENTS.md` 合并到你的全局 Codex Home。
 4. 先补 `project/.agents/references/` 里的占位项，不要急着改 skill。
+   - 新项目冷启动时，把已有需求、架构、技术约束和资产信息按项目层 / 技术层 / 资产层补进 `.agents/references/`；不要把长篇资料原文塞进三文件。
 5. 如果真实项目缺少新会话 / 新人接手入口，可以把 `project/.agents/templates/project-readme.md` 的必要片段合并到项目根 `README.md`；不要覆盖已有 README。
 6. 确认项目根 `AGENTS.md` 仍然是复杂任务定义的唯一权威来源。
 7. 首轮只手工跑通：
@@ -68,6 +69,20 @@ starter-pack/
    - 真实 hooks 接入
    - smoke cases 自动化
    - Graphify 试点启用
+
+## 冷启动知识摄入
+
+全新项目、空上下文 Codex / Gemini 或长篇需求资料进入项目时，先按三层提炼长期知识，再写入现有 `.agents/references/` 文件：
+
+- 项目层：业务边界、架构、功能、验证和部署；写入 `project-conventions.md`、`architecture-notes.md`、`requirements-index.md` 或 `feature-index.md`。
+- 技术层：技术栈、工具链、环境、常见坑和验证工具；写入 `common-pitfalls.md`、`tooling-map.md`，必要时项目自建 `tech-*.md`。
+- 资产层：模型、数据集、benchmark、日志、trace 和部署包索引；短期证据进入 `.agent-state/runs/`，重资产项目才按需新增 `.agents/references/assets.md`。
+
+边界：
+- 不把长篇资料原文塞进 `task_plan.md`。
+- 不把 `.agents/references/` 改成三层目录。
+- 不默认创建 `assets.md`、`memory.md` 或新的事实源。
+- Memory 不作为项目事实源；稳定项目事实必须写入 repo 内可审计文件。
 
 ## 开发过程减重原则
 

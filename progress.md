@@ -1,57 +1,48 @@
 # Progress
 
 ## Status
-- 当前阶段：已完成
-- 更新时间：2026-05-06
-- 结论：已完成执行硬化 + Graphify Decision 优化，已提交并推送到 `origin/main`，并同步到 Codex Home、`kxdjd`、`kxslyy`。
+- 当前阶段：completed
+- 更新时间：2026-05-10
+- 结论：冷启动三层知识摄入优化已完成并通过验证。
 
 ## Workflow Trace
 | item | status | notes |
 |---|---|---|
-| Superpowers | used | 读取 using-superpowers、brainstorming、receiving-code-review；按用户已确认设计执行，不额外创建 spec |
-| brainstorming | light | 终版意见已由用户确认 |
-| risk_tier | standard | 修改 starter-pack 工作流，不改业务项目 |
-| impact_scope | file-linked | 影响规则、模板、脚本、eval、README 和方案文档 |
-| read_before_decide | done | 已复核现有 Graphify、tooling-router、Push Gate、Red-team、模板和 smoke |
-| tooling-router | not-needed | 本轮修改 tooling-map 边界，不运行外部工具 |
-| Graphify | decision-rules-updated | 默认 none；query-existing 优先；refresh 需显式授权 |
+| Superpowers | used | 读取 using-superpowers、brainstorming、executing-plans；worktree 要求与项目规则冲突，未创建分支或 worktree |
+| brainstorming | light | 用户已确认最终优化方案 |
+| risk_tier | standard | 修改 starter-pack 工作流说明和 eval，不改业务项目 |
+| impact_scope | file-linked | 影响 README、项目 AGENTS、workflow-details、eval 和 eval runner |
+| read_before_decide | done | 已复核现有 references、eval 格式和三文件状态 |
+| Memory | excluded | 不作为方案部分，不作为事实源 |
+| assets.md | optional-only | starter 默认不新增，重资产项目按需新增长期资产索引 |
 | code_review | local-checklist | 本轮按本地规则检查，不请求外部 reviewer |
 | push_gate | not-needed | 用户未要求 commit / push |
-| commit_push | done | commit `a30018d` 已推送到 `origin/main` |
-| sync_codex_home | done | 全局 `AGENTS.md` 与 starter 模板无差异，已执行同步 |
-| sync_business_projects | done | `kxdjd` 使用 `workspace-absolute` hooks；`kxslyy` 使用 `git-root` hooks |
 
 ## Changed Files Manifest
 | category | files / source | status | notes |
 |---|---|---|---|
-| task-owned changes | starter-pack rules/templates/skills/scripts/evals/docs | pending / checked | 本轮工作流优化 |
-| generated artifacts | none | pending | 未运行构建产物 |
-| workflow-state | `task_plan.md` / `progress.md` / `findings.md` | checked | 根三文件同步 |
+| task-owned changes | `codex_multi_project_final_total_v5.md`, `starter-pack/README.md`, `starter-pack/project/AGENTS.md`, `workflow-details.md`, `run-workflow-evals.sh`, `verify-workflow-smoke.sh`, case-33 | modified | 冷启动知识摄入优化 |
+| workflow-state | `task_plan.md`, `findings.md`, `progress.md` | modified | 根三文件同步 |
+| generated artifacts | none | checked | 未生成构建产物 |
 | business projects | none | checked | 本轮不改业务项目 |
 
 ## Validation
 | check | result | evidence | conclusion |
 |---|---|---|---|
-| base smoke | pass | `cd starter-pack/project && bash .agents/scripts/verify-workflow-smoke.sh` | 通过 |
-| workflow eval | pass | `cd starter-pack/project && sh .agents/scripts/run-workflow-evals.sh` | 通过，含 case-30/31/32 |
-| starter contract | pass | `bash starter-pack/scripts/verify-starter-pack-contract.sh` | 通过 |
-| full profile smoke | pass | 临时 git repo apply full 后运行 smoke | 通过 |
+| base smoke | pass | `cd starter-pack/project && bash .agents/scripts/verify-workflow-smoke.sh` | 通过，含 case-33 smoke 断言 |
+| workflow eval | pass | `cd starter-pack/project && sh .agents/scripts/run-workflow-evals.sh` | 通过，含 case-33 |
+| workflow eval negative | pass | 临时目录删除 case-33 后运行 eval | 失败符合预期：报告 missing required eval case |
+| shell syntax | pass | `sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh && bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 通过 |
 | diff whitespace | pass | `git diff --check` | 通过 |
-| capture-run-script smoke | pass | 临时脚本捕获到 `.agent-state/runs/run_smoke/scripts/`，生成 metadata | 通过 |
-| archive-legacy-runs dry-run | pass | 临时 legacy runs 输出 entries/bytes，未改文件 | 通过 |
-| staged dirty classifier | pass | staged `.env` 被归类为 sensitive | 通过 |
-| kxdjd workflow smoke | pass | `/mnt/c/Users/admin/Desktop/kaifa/kxdjd/.agents/scripts/verify-workflow-smoke.sh` | 通过 |
-| kxdjd hooks runtime | pass | `status=healthy`, `project_trust=trusted`, `hook_root=workspace-root-or-non-git` | 通过 |
-| kxslyy workflow smoke | pass | `/mnt/c/Users/admin/Desktop/kaifa/kxslpt/kxslyy/.agents/scripts/verify-workflow-smoke.sh` | 通过 |
-| kxslyy hooks runtime | pass | `status=healthy`, `project_trust=trusted`, `hook_root=git-root` | 通过 |
 
 ## Final Evidence Ledger
 | acceptance id | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|
-| A1 base smoke | PASS | command | PASS | local command | 通过 |
-| A2 workflow eval | PASS | command | PASS | local command | 通过 |
-| A3 starter contract | PASS | command | PASS | local command | 通过 |
-| A4 full profile smoke | PASS | command | PASS | temp repo smoke | 通过 |
+| A1 AGENTS route | PASS | file diff | PASS | `starter-pack/project/AGENTS.md` | Strong Routing Table 已增加冷启动路由 |
+| A2 workflow details | PASS | file diff | PASS | `workflow-details.md` | 已定义三层映射和边界 |
+| A3 README onboarding | PASS | file diff | PASS | `starter-pack/README.md` | 已增加冷启动接入提示 |
+| A4 eval case | PASS | file diff | PASS | case-33 + eval runner | 已新增并登记 |
+| A5 project intro | PASS | file diff | PASS | `codex_multi_project_final_total_v5.md` | 已同步方案级说明 |
 
 ## Verification Script Capture
 | script | captured path | sha256 | command | output artifact | status |
@@ -65,13 +56,13 @@
 
 ## Red-team Review
 - 当前结论：未发现设计层阻断项。
-- 已守住边界：Graphify 不自动刷新；普通代码编辑不加确认；Legacy Runs 不自动删除；外部 reviewer 不强制。
+- 已守住边界：不引入 Memory；不改 `.agents/references/` 目录结构；不默认新增 `assets.md`；三层模型不替代三文件。
 
 ## Next Action
-- 无待办；后续如需把业务项目 workflow 文件纳入业务仓库提交，需要在业务项目内单独执行 Push Gate。
+- 等待用户决定是否 commit / push，或是否同步到 Codex Home / 真实项目。
 
 ## Handoff
-- 当前阶段：已完成。
-- 已完成：主体文件改动、三文件同步、验证、提交、推送、同步。
-- 下一步：none。
-- 当前最大风险：`kxslyy` 业务仓库原本存在大量业务脏文件，本轮只同步 workflow 文件，未处理业务改动。
+- 当前阶段：completed。
+- 已完成：文件修改、三文件同步和验证；项目介绍文档和 README 已同步。
+- 下一步：可选 commit / push 或同步。
+- 当前最大风险：新增说明如果写得过重，可能被误解为新流程税；当前版本已通过“短路由 + 按需细则”降低该风险。

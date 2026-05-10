@@ -21,6 +21,7 @@
 15. **Red-team checklist 融入 Code Review Gate，push 前必须本地自检**
 16. **Impact Scope 辅助 Risk Tier，不新增第二套风险分级**
 17. **Execution Table 承载 Micro-Spec / slice，不强制全任务 SDD**
+18. **新项目冷启动按项目层 / 技术层 / 资产层摄入长期知识，不引入 Memory**
 
 目标：
 - 多项目可长期维护
@@ -31,10 +32,11 @@
 - 流程升级后能回归验证
 - 长期项目能持续推进，不因工具和 hooks 变重而卡住
 - WSL / Windows、敏感操作、push 前收口有明确边界
+- 空项目和无上下文 agent 初始化时，知道需求、技术坑、模型 / 数据 / 证据应该沉淀到哪里
 
 ---
 
-## 这版修掉的 15 个缺陷
+## 这版修掉的 17 个缺陷
 
 ### 1. 唯一真相来源不清
 修正：
@@ -152,6 +154,18 @@
 - Tooling Gap Debt 和 Progress Compaction 只做轻量治理，不阻断普通任务
 - Legacy Runs Hygiene 只作为显式维护 lane，不默认执行、不自动删除 evidence
 
+### 17. 空项目冷启动知识容易散落
+修正：
+- 接收长篇项目背景、需求文档或初始化资料时，触发 `Cold-start Knowledge Ingestion`
+- 不把原文塞进 `task_plan.md`，只提炼稳定事实到长期知识
+- 用项目层 / 技术层 / 资产层作为知识治理分类法：
+  - 项目层：业务边界、架构、功能、验证和部署
+  - 技术层：技术栈、工具链、环境、常见坑和验证工具
+  - 资产层：模型、数据集、benchmark、日志、trace 和部署包索引
+- 物理文件仍复用 `.agents/references/` 的具象命名，不改成三层目录
+- 不引入 Codex Memory；项目事实必须写入 repo 内可审计文件
+- starter 默认不创建 `assets.md`，重资产项目才按需新增 `.agents/references/assets.md`，且只放长期资产索引
+
 ---
 
 ## 最终分层
@@ -185,6 +199,8 @@
 - 不依赖全局记忆理解项目
 - 不跨项目共享需求索引、功能索引、架构说明、坑点
 - `.agents/skills/` 只放项目本地 workflow skill；新增或大改时优先使用 Codex 内置 `$skill-creator`，提交前运行 `.agents/scripts/validate-local-skills.py`
+- 新项目冷启动时，先按项目层 / 技术层 / 资产层提炼长期知识，再写入现有 `.agents/references/` 文件；不要把长篇资料原文写进三文件
+- Memory 不作为项目事实源；默认偏好、常用入口可由会话记住，但架构、验证命令、模型 / 数据 / 证据索引必须落到 repo 文件
 
 ---
 
@@ -280,7 +296,8 @@ project-x/
 │  │  ├─ common-pitfalls.md
 │  │  ├─ requirements-index.md
 │  │  ├─ feature-index.md
-│  │  └─ tooling-map.md
+│  │  ├─ tooling-map.md
+│  │  └─ assets.md              # 可选：重资产项目的长期资产索引，starter 默认不创建
 │  ├─ skills/
 │  │  ├─ project-context/
 │  │  │  └─ SKILL.md
@@ -304,7 +321,8 @@ project-x/
 │     ├─ case-16-tooling-map.md
 │     ├─ case-17-stop-hook-soft-gate.md
 │     ├─ case-18-tooling-router.md
-│     └─ case-19-release-hygiene.md
+│     ├─ case-19-release-hygiene.md
+│     └─ case-33-cold-start-knowledge-ingestion.md
 ├─ graphify-out/             # 按需启用
 ├─ .graphifyignore           # 按需启用
 └─ .codex/

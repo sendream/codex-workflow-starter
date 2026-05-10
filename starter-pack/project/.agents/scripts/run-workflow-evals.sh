@@ -32,6 +32,7 @@ case-29-workflow-behavior-evals.md
 case-30-execution-hardening.md
 case-31-graphify-decision.md
 case-32-legacy-runs-hygiene.md
+case-33-cold-start-knowledge-ingestion.md
 "
 
 pass() {
