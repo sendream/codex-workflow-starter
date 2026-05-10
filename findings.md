@@ -37,6 +37,12 @@
 - 影响：在现有 workflow 中追加 hooks strict regression step。
 - 是否需要调整计划：是
 
+### Finding 6
+- 来源：业务项目同步后验证。
+- 结论：3 个业务项目 workflow smoke 均通过；`kxdjd`、`kxslyy` hooks runtime healthy；`fish_asr` hooks runtime 仍为 degraded，原因是当前 Codex config 未把 `/home/lsy/fish_asr` 标记为 trusted。
+- 影响：workflow 文件已同步；如需 `fish_asr` hooks runtime healthy，需要单独处理 Codex project trust，不应在本轮自动改 Codex Home。
+- 是否需要调整计划：否
+
 ## Decisions
 
 ### Decision 1
@@ -71,7 +77,7 @@
 
 ## Reboot Facts
 - 当前阶段：completed。
-- 已完成：脚本实现、behavior eval、base/full smoke、starter contract、CI contract 更新和文档同步。
-- 验证：base eval、base smoke、starter contract、full profile smoke、hooks strict direct regression、diff check 和 dirty classifier 已通过。
-- 未完成：未 commit / push，未同步业务项目。
-- 下一步：等待用户决定是否提交 / 推送或同步。
+- 已完成：脚本实现、behavior eval、base/full smoke、starter contract、CI contract 更新、文档同步、提交推送和业务项目同步。
+- 验证：base eval、base smoke、starter contract、full profile smoke、hooks strict direct regression、diff check、dirty classifier、3 个业务项目 smoke/hooks 诊断已完成。
+- 未完成：`fish_asr` hooks runtime 仍为 degraded，需单独信任项目后才会 healthy。
+- 下一步：按用户决定是否处理 `fish_asr` project trust。

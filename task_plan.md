@@ -46,8 +46,12 @@
 - `codex_multi_project_final_total_v5.md`
 - 根三文件
 
+本次同步到：
+- `/home/lsy/fish_asr`
+- `/mnt/c/Users/admin/Desktop/kaifa/kxdjd`
+- `/mnt/c/Users/admin/Desktop/kaifa/kxslpt/kxslyy`
+
 本次不改：
-- 业务项目 workflow 文件
 - Codex Home / trust config
 - `.agents/references/` 目录结构
 - 默认 Graphify 启用策略
@@ -69,6 +73,8 @@
 | smoke / full smoke | 增加合同断言 | 新行为 | base/full smoke 覆盖新增边界 | overlay 不回退 | smoke | pass | yes |
 | CI workflow | 扩展现有合同 | hooks strict | 新增 Hooks runtime strict regression step | duplicate hooks 在 CI 里失败 | direct snippet + contract | pass | yes |
 | README / workflow-details / eval docs / 总方案 | 同步说明 | 行为硬化 | 记录 strict 参数和 behavior eval 覆盖面 | 文档与脚本一致 | smoke/diff | pass | yes |
+| 提交推送 | commit + push | 用户要求 | `71fb8b4 test: harden workflow behavior regressions` | 远端 main 已更新 | git push | pass | yes |
+| 业务项目同步 | apply starter-pack full | 用户要求 | 3 个业务项目更新 workflow 文件 | smoke 通过，hooks runtime 已诊断 | project smoke/hooks | pass/degraded noted | yes |
 | 根三文件 | 同步状态 | 本轮任务 | 当前计划/发现/进度一致 | handoff 可读 | review | pass | yes |
 
 ## Verification Matrix
@@ -82,6 +88,10 @@
 | full profile smoke | command | apply full profile to temp repo then run `verify-workflow-smoke.sh` | none | none | block | pass |
 | hooks strict direct regression | command | duplicate Stop command hooks + `--fail-on-duplicate-command-event` | none | none | block | failed as expected with duplicate event evidence |
 | diff hygiene | command | `git diff --check` | none | none | warn | pass |
+| workflow repo push | command | `git commit` + `git push` | none | none | block | `71fb8b4` pushed to `origin/main` |
+| fish_asr sync smoke/hooks | command | `cd /home/lsy/fish_asr && bash .agents/scripts/verify-workflow-smoke.sh && sh .agents/scripts/verify-hooks-runtime.sh --format json` | none | none | warn | smoke pass; hooks degraded: trust unknown |
+| kxdjd sync smoke/hooks | command | `cd /mnt/c/Users/admin/Desktop/kaifa/kxdjd && bash .agents/scripts/verify-workflow-smoke.sh && sh .agents/scripts/verify-hooks-runtime.sh --format json` | none | none | block | smoke pass; hooks healthy |
+| kxslyy sync smoke/hooks | command | `cd /mnt/c/Users/admin/Desktop/kaifa/kxslpt/kxslyy && bash .agents/scripts/verify-workflow-smoke.sh && sh .agents/scripts/verify-hooks-runtime.sh --format json` | none | none | block | smoke pass; hooks healthy |
 
 ## Acceptance Criteria
 - [x] hooks runtime strict 参数已实现。
@@ -91,6 +101,8 @@
 - [x] 现有 CI workflow 增加 hooks strict regression。
 - [x] README、workflow-details、eval case、总方案文档已同步。
 - [x] 最终 diff hygiene / dirty classifier 完成。
+- [x] workflow 仓库已提交并推送。
+- [x] 3 个业务项目已同步并验证。
 
 ## Risks
 - 风险：`--fail-on-degraded` 在未 trusted 项目里会阻断。
