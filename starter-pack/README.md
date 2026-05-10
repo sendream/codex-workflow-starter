@@ -76,13 +76,13 @@ starter-pack/
 
 - 项目层：业务边界、架构、功能、验证和部署；写入 `project-conventions.md`、`architecture-notes.md`、`requirements-index.md` 或 `feature-index.md`。
 - 技术层：技术栈、工具链、环境、常见坑和验证工具；写入 `common-pitfalls.md`、`tooling-map.md`，必要时项目自建 `tech-*.md`。
-- 资产层：模型、数据集、benchmark、日志、trace 和部署包索引；短期证据进入 `.agent-state/runs/`，重资产项目才按需新增 `.agents/references/assets.md`。
+- 资产层：模型、数据集、benchmark、部署包，以及日志 / trace 的长期索引或代表性证据索引；原始短期证据进入 `.agent-state/runs/`，重资产项目才按需新增 `.agents/references/assets.md`。
 
 边界：
 - 不把长篇资料原文塞进 `task_plan.md`。
 - 不把 `.agents/references/` 改成三层目录。
 - 不默认创建 `assets.md`、`memory.md` 或新的事实源。
-- Memory 不作为项目事实源；稳定项目事实必须写入 repo 内可审计文件。
+- Memory 不保存项目协作事实；项目入口、路径、验证命令、架构和资产索引必须写入 repo 内可审计文件。Memory 只允许保存非项目事实的个人偏好。
 
 ## 开发过程减重原则
 

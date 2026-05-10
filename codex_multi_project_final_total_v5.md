@@ -161,7 +161,7 @@
 - 用项目层 / 技术层 / 资产层作为知识治理分类法：
   - 项目层：业务边界、架构、功能、验证和部署
   - 技术层：技术栈、工具链、环境、常见坑和验证工具
-  - 资产层：模型、数据集、benchmark、日志、trace 和部署包索引
+  - 资产层：模型、数据集、benchmark、部署包，以及日志 / trace 的长期索引或代表性证据索引
 - 物理文件仍复用 `.agents/references/` 的具象命名，不改成三层目录
 - 不引入 Codex Memory；项目事实必须写入 repo 内可审计文件
 - starter 默认不创建 `assets.md`，重资产项目才按需新增 `.agents/references/assets.md`，且只放长期资产索引
@@ -200,7 +200,7 @@
 - 不跨项目共享需求索引、功能索引、架构说明、坑点
 - `.agents/skills/` 只放项目本地 workflow skill；新增或大改时优先使用 Codex 内置 `$skill-creator`，提交前运行 `.agents/scripts/validate-local-skills.py`
 - 新项目冷启动时，先按项目层 / 技术层 / 资产层提炼长期知识，再写入现有 `.agents/references/` 文件；不要把长篇资料原文写进三文件
-- Memory 不作为项目事实源；默认偏好、常用入口可由会话记住，但架构、验证命令、模型 / 数据 / 证据索引必须落到 repo 文件
+- Memory 不保存项目协作事实；项目入口、路径、验证命令、架构、模型 / 数据 / 证据索引必须落到 repo 文件。Memory 只允许保存非项目事实的个人偏好
 
 ---
 

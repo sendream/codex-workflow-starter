@@ -1,7 +1,7 @@
 # Task Plan
 
 ## Task
-按用户确认的优化方案，把“项目层 / 技术层 / 资产层”作为新项目冷启动知识摄入模型纳入 starter-pack；不引入 Memory，不改目录结构，不默认新增 `assets.md`。
+按用户确认的优化方案，把“项目层 / 技术层 / 资产层”作为新项目冷启动知识摄入模型纳入 starter-pack；并根据 Gemini 评审收紧资产层和 Memory 边界。不引入 Memory，不改目录结构，不默认新增 `assets.md`。
 
 ## Current phase
 - 阶段：completed
@@ -17,7 +17,7 @@
 - 需求来源：用户同意最终优化方案。
 - 目标：提升全新会话、空项目、无上下文 Codex / Gemini 初始化项目时的长期知识沉淀质量。
 - 非目标：不引入 Codex Memory；不把 `.agents/references/` 改成三层目录；不默认创建 `.agents/references/assets.md`；不新增强制复杂流程。
-- 验收标准：`AGENTS.md` 只增加轻量路由；`workflow-details.md` 定义 Cold-start Knowledge Ingestion；README 和项目介绍文档有冷启动提示；新增 case-33 并纳入 workflow eval。
+- 验收标准：`AGENTS.md` 只增加轻量路由；`workflow-details.md` 定义 Cold-start Knowledge Ingestion；README 和项目介绍文档有冷启动提示；新增 case-33 并纳入 workflow eval；资产层和 Memory 表述避免误导。
 - 变更边界：只改 starter-pack 和根三文件。
 
 ## Design Checkpoint
@@ -59,6 +59,7 @@
 | `README.md` | 加初始化提示 | 冷启动方案 | 接入顺序说明三层补 references | 用户冷启动可理解 | smoke/eval | pass | yes |
 | eval / script | 新增 case-33 并登记 | 行为合同 | workflow eval 覆盖冷启动摄入 | 防止后续退化 | eval/smoke | pass | yes |
 | 项目介绍文档 / README | 同步方案说明 | 用户追加要求 | `codex_multi_project_final_total_v5.md` 和 README 都说明冷启动三层摄入 | 用户入口一致 | diff/check | pass | yes |
+| 资产层 / Memory 措辞 | 收紧边界 | Gemini 评审 + 用户确认 | 日志/trace 只作为长期索引或代表性证据索引；Memory 不保存项目协作事实 | 避免 assets 垃圾桶和隐式事实源 | smoke/eval/diff | pass | yes |
 | 根三文件 | 同步状态 | 本轮改动 | 当前计划/发现/进度一致 | handoff 可读 | review | pass | yes |
 
 ## Verification Matrix
@@ -75,6 +76,7 @@
 - [x] `workflow-details.md` 定义项目层 / 技术层 / 资产层映射。
 - [x] README 接入顺序提示新项目冷启动按三层补长期知识。
 - [x] 项目介绍文档同步冷启动三层知识摄入方案。
+- [x] 资产层和 Memory 表述已收紧。
 - [x] 新增 case-33 并纳入 `REQUIRED_CASES`。
 - [x] 必需验证通过。
 

@@ -271,7 +271,7 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 
 - 项目层：业务边界、架构、功能、验证和部署；写入 `project-conventions.md`、`architecture-notes.md`、`requirements-index.md` 或 `feature-index.md`。
 - 技术层：技术栈、工具链、环境、常见坑和验证工具；写入 `common-pitfalls.md`、`tooling-map.md`，必要时项目自建 `tech-*.md`。
-- 资产层：模型、数据集、benchmark、日志、trace 和部署包索引；短期证据进 `.agent-state/runs/`，重资产项目才按需新增 `.agents/references/assets.md`，且只放长期资产索引。
+- 资产层：模型、数据集、benchmark、部署包，以及日志 / trace 的长期索引或代表性证据索引；原始短期证据进 `.agent-state/runs/`，重资产项目才按需新增 `.agents/references/assets.md`，且只放长期资产索引。
 - 本轮任务目标、步骤和进度仍归三文件，不和长期知识混用。
 
 重复出现的环境坑、构建坑、WSL / Windows / 浏览器回归坑，不能只留在 `findings.md`；确认稳定后通过 `Knowledge Promotion` 判断是否沉淀到 README 或 references。

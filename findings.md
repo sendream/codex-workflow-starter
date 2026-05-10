@@ -31,6 +31,12 @@
 - 影响：更新 `codex_multi_project_final_total_v5.md`，保持 README 与总方案一致。
 - 是否需要调整计划：是
 
+### Finding 5
+- 来源：Gemini 对 commit `44da8df` 的只读评审。
+- 结论：当前结构无 blocker，但“日志 / trace 属于资产层”和“常用入口可由 Memory 记住”的措辞可能被误读。
+- 影响：收紧为“日志 / trace 只做长期索引或代表性证据索引；原始短期证据仍进 `.agent-state/runs/`；Memory 不保存项目协作事实”。
+- 是否需要调整计划：是
+
 ## Decisions
 
 ### Decision 1
@@ -56,13 +62,14 @@
 | `starter-pack/project/AGENTS.md` | promote | updated | 用户确认方案 | high | 强路由变化 | 长篇初始化资料路由入口 |
 | `workflow-details.md` | promote | updated | 用户确认方案 + Gemini 评审 | high | 长期知识治理规则变化 | 承载 Cold-start Knowledge Ingestion 细则 |
 | `case-33-cold-start-knowledge-ingestion.md` | promote | added | 行为合同 | high | 冷启动摄入规则变化 | 防止后续退化 |
+| 资产层 / Memory 措辞 | promote | updated | Gemini 评审 | medium | 相关边界被误读时 | 降低垃圾桶和隐式事实源风险 |
 
 ## Errors / Failed Attempts
 - 无。
 
 ## Reboot facts
 - 当前阶段：completed。
-- 已完成：项目介绍文档、README、`AGENTS.md`、`workflow-details.md`、case-33、`run-workflow-evals.sh`、`verify-workflow-smoke.sh` 和根三文件同步。
+- 已完成：项目介绍文档、README、`AGENTS.md`、`workflow-details.md`、case-33、`run-workflow-evals.sh`、`verify-workflow-smoke.sh`、资产层 / Memory 措辞硬化和根三文件同步。
 - 验证：base smoke、workflow eval、shell syntax、diff check 均通过。
 - 未完成：未 commit / push，用户未要求。
 - 下一步：等待用户决定是否提交或同步到 Codex Home / 真实项目。

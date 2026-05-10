@@ -4,6 +4,7 @@
 - 当前阶段：completed
 - 更新时间：2026-05-10
 - 结论：冷启动三层知识摄入优化已完成并通过验证。
+  - 后续根据 Gemini 评审收紧了资产层和 Memory 边界，并已重新验证通过。
 
 ## Workflow Trace
 | item | status | notes |
@@ -16,6 +17,7 @@
 | Memory | excluded | 不作为方案部分，不作为事实源 |
 | assets.md | optional-only | starter 默认不新增，重资产项目按需新增长期资产索引 |
 | code_review | local-checklist | 本轮按本地规则检查，不请求外部 reviewer |
+| external_review | evaluated | Gemini 挑刺后采纳两处措辞硬化，不做结构调整 |
 | push_gate | not-needed | 用户未要求 commit / push |
 
 ## Changed Files Manifest
@@ -34,6 +36,7 @@
 | workflow eval negative | pass | 临时目录删除 case-33 后运行 eval | 失败符合预期：报告 missing required eval case |
 | shell syntax | pass | `sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh && bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 通过 |
 | diff whitespace | pass | `git diff --check` | 通过 |
+| wording grep | pass | `rg -n "日志 / trace|原始短期证据|Memory 不保存项目协作事实"` | 关键边界已更新 |
 
 ## Final Evidence Ledger
 | acceptance id | matrix status | supplemental evidence | final status | artifact | notes |
@@ -43,6 +46,7 @@
 | A3 README onboarding | PASS | file diff | PASS | `starter-pack/README.md` | 已增加冷启动接入提示 |
 | A4 eval case | PASS | file diff | PASS | case-33 + eval runner | 已新增并登记 |
 | A5 project intro | PASS | file diff | PASS | `codex_multi_project_final_total_v5.md` | 已同步方案级说明 |
+| A6 wording hardening | PASS | file diff | PASS | docs + case-33 | 日志/trace 和 Memory 边界已收紧 |
 
 ## Verification Script Capture
 | script | captured path | sha256 | command | output artifact | status |
@@ -56,7 +60,7 @@
 
 ## Red-team Review
 - 当前结论：未发现设计层阻断项。
-- 已守住边界：不引入 Memory；不改 `.agents/references/` 目录结构；不默认新增 `assets.md`；三层模型不替代三文件。
+- 已守住边界：不引入 Memory；Memory 不保存项目协作事实；不改 `.agents/references/` 目录结构；不默认新增 `assets.md`；原始日志/trace 等短期证据仍进 `.agent-state/runs/`；三层模型不替代三文件。
 
 ## Next Action
 - 等待用户决定是否 commit / push，或是否同步到 Codex Home / 真实项目。
