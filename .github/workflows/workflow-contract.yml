@@ -23,6 +23,43 @@ jobs:
       - name: Base evals
         run: sh starter-pack/project/.agents/scripts/run-workflow-evals.sh
 
+      - name: Hooks runtime strict regression
+        run: |
+          tmp=$(mktemp -d)
+          mkdir -p "$tmp/repo/.codex" "$tmp/codex-home"
+          cp -a starter-pack/project/. "$tmp/repo"
+          cat > "$tmp/repo/.codex/hooks.json" <<'JSON'
+          {
+            "hooks": {
+              "Stop": [
+                {
+                  "hooks": [
+                    {
+                      "type": "command",
+                      "command": "printf one"
+                    },
+                    {
+                      "type": "command",
+                      "command": "printf two"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+          JSON
+          cat > "$tmp/codex-home/config.toml" <<EOF
+          [features]
+          codex_hooks = true
+
+          [projects."$tmp/repo"]
+          trust_level = "trusted"
+          EOF
+          if CODEX_HOME="$tmp/codex-home" sh "$tmp/repo/.agents/scripts/verify-hooks-runtime.sh" --format json "$tmp/repo" --fail-on-duplicate-command-event; then
+            echo "duplicate command hooks unexpectedly passed strict mode" >&2
+            exit 1
+          fi
+
       - name: Full profile smoke after apply
         run: |
           tmp=$(mktemp -d)

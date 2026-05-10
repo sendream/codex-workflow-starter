@@ -314,6 +314,6 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - 每个项目只允许一个权威 `.codex/hooks.json` 入口；新增 hook 必须 merge，不覆盖。
 - hooks 不做核心执行，只做提醒、检查、阻断。
 - 不加入 Graphify 自动生成图谱逻辑。
-- `verify-hooks-runtime.sh` 用来诊断 codex_hooks、project trust、hook root、Python、`.agent-state/flags` 可写、strict flags、未知 hooks 和并发 hook 风险；它只报告状态，不自动修改配置。
-- `run-workflow-evals.sh` 必须包含低成本 deterministic behavior eval；不要在默认 eval 中调用大模型或用正则判断自然语言思路。
+- `verify-hooks-runtime.sh` 用来诊断 codex_hooks、project trust、hook root、Python、`.agent-state/flags` 可写、strict flags、未知 hooks 和并发 hook 风险；默认只报告状态，不自动修改配置；需要门禁时显式使用 `--fail-on-broken`、`--fail-on-degraded` 或 `--fail-on-duplicate-command-event`。
+- `run-workflow-evals.sh` 必须包含低成本 deterministic behavior eval；覆盖 tooling-router evidence、approval-required、Graphify no-auto-refresh、staged sensitive/runtime blocker 和 hooks duplicate strict mode；不要在默认 eval 中调用大模型或用正则判断自然语言思路。
 - 修改 project-context、requirements-to-plan、ship-check、模板、Graphify 或本文件后，至少运行 workflow smoke。

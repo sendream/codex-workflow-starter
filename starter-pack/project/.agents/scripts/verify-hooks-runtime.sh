@@ -2,22 +2,64 @@
 set -eu
 
 SCRIPT_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd)
-ROOT=${1:-$(CDPATH= cd "$SCRIPT_DIR/../.." && pwd)}
+ROOT=$(CDPATH= cd "$SCRIPT_DIR/../.." && pwd)
 FORMAT=text
+FAIL_ON_BROKEN=0
+FAIL_ON_DEGRADED=0
+FAIL_ON_DUPLICATE=0
 
-if [ "${1:-}" = "--format" ]; then
-  FORMAT=${2:-text}
-  ROOT=${3:-$(CDPATH= cd "$SCRIPT_DIR/../.." && pwd)}
-elif [ "${2:-}" = "--format" ]; then
-  FORMAT=${3:-text}
-fi
+usage() {
+  cat <<'EOF'
+Usage:
+  verify-hooks-runtime.sh [--format text|json] [project-root] [strict options]
+
+Strict options:
+  --fail-on-broken                   Exit 2 when hooks runtime is broken.
+  --fail-on-degraded                 Exit 3 when hooks runtime is not healthy.
+  --fail-on-duplicate-command-event  Exit 4 when one event has multiple command hooks.
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --format)
+      FORMAT=${2:-text}
+      shift 2
+      ;;
+    --fail-on-broken)
+      FAIL_ON_BROKEN=1
+      shift
+      ;;
+    --fail-on-degraded)
+      FAIL_ON_DEGRADED=1
+      shift
+      ;;
+    --fail-on-duplicate-command-event)
+      FAIL_ON_DUPLICATE=1
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --*)
+      printf 'verify-hooks-runtime: unknown option: %s\n' "$1" >&2
+      usage >&2
+      exit 2
+      ;;
+    *)
+      ROOT=$1
+      shift
+      ;;
+  esac
+done
 
 HOOKS_FILE="$ROOT/.codex/hooks.json"
 STATE_DIR="$ROOT/.agent-state/flags"
 LEGACY_STATE_DIR="$ROOT/.agents/state"
 CONFIG_HOME=${CODEX_HOME:-$HOME/.codex}
 
-python3 - "$ROOT" "$HOOKS_FILE" "$STATE_DIR" "$LEGACY_STATE_DIR" "$CONFIG_HOME/config.toml" "$FORMAT" <<'PY'
+python3 - "$ROOT" "$HOOKS_FILE" "$STATE_DIR" "$LEGACY_STATE_DIR" "$CONFIG_HOME/config.toml" "$FORMAT" "$FAIL_ON_BROKEN" "$FAIL_ON_DEGRADED" "$FAIL_ON_DUPLICATE" <<'PY'
 from __future__ import annotations
 
 import json
@@ -32,6 +74,9 @@ state_dir = Path(sys.argv[3])
 legacy_state_dir = Path(sys.argv[4])
 config_file = Path(sys.argv[5])
 output_format = sys.argv[6]
+fail_on_broken = sys.argv[7] == "1"
+fail_on_degraded = sys.argv[8] == "1"
+fail_on_duplicate = sys.argv[9] == "1"
 
 known_events = {
     "SessionStart",
@@ -181,4 +226,14 @@ else:
     print(f"HOOKS RUNTIME STATUS: {status}")
     for key, value in checks.items():
         print(f"- {key}: {value}")
+
+exit_code = 0
+if fail_on_broken and status == "broken":
+    exit_code = max(exit_code, 2)
+if fail_on_degraded and status != "healthy":
+    exit_code = max(exit_code, 3)
+if fail_on_duplicate and concurrent_events:
+    exit_code = max(exit_code, 4)
+
+raise SystemExit(exit_code)
 PY

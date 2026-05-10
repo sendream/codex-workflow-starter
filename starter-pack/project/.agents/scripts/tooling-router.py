@@ -16,6 +16,7 @@ PLACEHOLDERS = ("待填写", "TODO", "TBD", "optional /", "disabled / trial / av
 RISK_TIERS = ("low", "standard", "high", "release")
 RUNNABLE_STATUS = {"available", "required"}
 TRIAL_STATUS = {"trial"}
+RUN_DISABLED_TOOL_CLASSES = {"graphify"}
 
 TOOL_NAME_TO_CLASS = {
     "ast-grep": "semantic-search",
@@ -32,6 +33,7 @@ TOOL_NAME_TO_CLASS = {
     "markitdown-convert": "document-convert",
     "document-convert": "document-convert",
     "document-ingestion": "document-convert",
+    "graphify": "graphify",
     "pre-commit": "git-hooks",
     "lefthook": "git-hooks",
     "renovate": "dependency-update",
@@ -507,6 +509,15 @@ def run_selected(
     return results, exit_code
 
 
+def disable_run_only_tools(selected: list[dict[str, Any]]) -> None:
+    for item in selected:
+        if item.get("action") != "run":
+            continue
+        if item.get("tool_class") in RUN_DISABLED_TOOL_CLASSES:
+            item["action"] = "skip"
+            item["reason"] = f"{item['tool_class']}-run-disabled"
+
+
 def extract_ids(task_plan: str, run_id_arg: str | None, trace_id_arg: str | None) -> dict[str, str]:
     def value(label: str) -> str:
         pattern = re.compile(rf"(?mi)^\s*[-*]?\s*{re.escape(label)}\s*[:：]\s*(.+?)\s*$")
@@ -607,6 +618,8 @@ def main(argv: list[str]) -> int:
         return int(payload["exit_code"])
 
     if args.mode == "run":
+        disable_run_only_tools(payload["selected"])
+
         artifact_dir = None
         if not args.no_artifacts:
             artifact_dir = run_state_root(root) / safe_slug(payload["ids"]["run_id"])

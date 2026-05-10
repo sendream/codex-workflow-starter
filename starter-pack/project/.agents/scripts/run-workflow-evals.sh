@@ -141,6 +141,132 @@ PY
     fi
   fi
 
+  cat > "$behavior_tmp/task_plan.md" <<'EOF'
+# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Verification Matrix
+| acceptance / risk | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|
+| graphify refresh stays explicit | command | focused test | graphify | none | block | tooling-router |
+EOF
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| graphify | behavior-graphify-refresh | required | graphify refresh | touch graphify-auto-refresh-ran | block | workflow | none | local | writes-graph | none | behavior eval |
+EOF
+
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_graphify >/tmp/workflow-behavior-graphify.json; then
+    if python3 - <<'PY' /tmp/workflow-behavior-graphify.json "$behavior_tmp"
+import json
+import sys
+from pathlib import Path
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 0
+assert data["selected"][0]["action"] == "skip"
+assert data["selected"][0]["reason"] == "graphify-run-disabled"
+assert not (root / "graphify-auto-refresh-ran").exists()
+PY
+    then
+      pass "behavior eval: tooling-router does not auto-refresh Graphify"
+    else
+      fail "behavior eval: tooling-router does not auto-refresh Graphify"
+    fi
+  else
+    fail "behavior eval: tooling-router does not auto-refresh Graphify"
+  fi
+
+  cp "$ROOT/.agents/scripts/classify-worktree-dirty.py" "$behavior_tmp/.agents/scripts/classify-worktree-dirty.py"
+  staged_tmp=$(mktemp -d)
+  (
+    cd "$staged_tmp"
+    git init -q
+    git config user.email workflow-eval@example.invalid
+    git config user.name "Workflow Eval"
+    printf 'safe\n' > README.md
+    git add README.md
+    git commit -q -m initial
+    printf 'TOKEN=do-not-commit\n' > .env
+    git add .env
+  )
+  if python3 "$behavior_tmp/.agents/scripts/classify-worktree-dirty.py" --root "$staged_tmp" --staged-only --fail-on-risk --format json >/tmp/workflow-behavior-dirty.json; then
+    fail "behavior eval: staged sensitive/runtime data blocks push gate"
+  else
+    if python3 - <<'PY' /tmp/workflow-behavior-dirty.json
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["summary"]["sensitive"] == 1
+assert data["categories"]["sensitive"][0]["path"] == ".env"
+PY
+    then
+      pass "behavior eval: staged sensitive/runtime data blocks push gate"
+    else
+      fail "behavior eval: staged sensitive/runtime data blocks push gate"
+    fi
+  fi
+  rm -rf "$staged_tmp"
+
+  cp "$ROOT/.agents/scripts/verify-hooks-runtime.sh" "$behavior_tmp/.agents/scripts/verify-hooks-runtime.sh"
+  mkdir -p "$behavior_tmp/.codex"
+  cat > "$behavior_tmp/.codex/hooks.json" <<'EOF'
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf one"
+          },
+          {
+            "type": "command",
+            "command": "printf two"
+          }
+        ]
+      }
+    ]
+  }
+}
+EOF
+
+  hooks_home=$(mktemp -d)
+  cat > "$hooks_home/config.toml" <<EOF
+[features]
+codex_hooks = true
+
+[projects."$behavior_tmp"]
+trust_level = "trusted"
+EOF
+
+  if CODEX_HOME="$hooks_home" sh "$behavior_tmp/.agents/scripts/verify-hooks-runtime.sh" --format json "$behavior_tmp" --fail-on-duplicate-command-event >/tmp/workflow-behavior-hooks.json; then
+    fail "behavior eval: hooks strict mode fails on duplicate command event"
+  else
+    if python3 - <<'PY' /tmp/workflow-behavior-hooks.json
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["status"] == "healthy"
+assert data["checks"]["concurrent_command_hook_events"] == ["Stop"]
+PY
+    then
+      pass "behavior eval: hooks strict mode fails on duplicate command event"
+    else
+      fail "behavior eval: hooks strict mode fails on duplicate command event"
+    fi
+  fi
+  rm -rf "$hooks_home"
+
   rm -rf "$behavior_tmp"
 }
 

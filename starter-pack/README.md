@@ -319,7 +319,7 @@ full profile 会启用较重的 planning automation，适合长期开发：
 - `Stop` 检查 planning 完成度，并保留 workflow smoke / Graphify stale 自动化；默认只 warning，不阻断，只有 `.agent-state/flags/planning-strict-stop.enabled` 或 `CODEX_PLANNING_STRICT_STOP=1` 启用后才 block；旧 `.agents/state/planning-strict-stop.enabled` 只做兼容读取
 - `Stop` 会在 `findings.md` 明显膨胀时提示摘要归档；不直接清空审计链
 - 受限 session-catchup 默认关闭，只能通过 `.agent-state/flags/planning-session-catchup.enabled` 或 `CODEX_PLANNING_CATCHUP=1` 显式启用；旧 `.agents/state/planning-session-catchup.enabled` 只做兼容读取
-- `.agents/scripts/verify-hooks-runtime.sh` 可诊断 hooks 运行态：`codex_hooks` feature flag、project trust、hook root、Python、`.agent-state/flags` 可写、strict flags、未知 hooks 和并发 hook 风险；它只报告状态，不自动修改配置
+- `.agents/scripts/verify-hooks-runtime.sh` 可诊断 hooks 运行态：`codex_hooks` feature flag、project trust、hook root、Python、`.agent-state/flags` 可写、strict flags、未知 hooks 和并发 hook 风险；默认只报告状态、不自动修改配置；需要门禁时显式加 `--fail-on-broken`、`--fail-on-degraded` 或 `--fail-on-duplicate-command-event`
 
 默认 `--profile full` 仍会复制 profile 内的 `.codex/hooks.json`，兼容旧接入方式。如果目标项目已有 hooks，推荐改用显式 merge，避免覆盖未知 hooks：
 
@@ -443,6 +443,8 @@ browser regression 的默认定位是显式页面回归入口，不进入 hooks�
 ```bash
 .agents/scripts/run-workflow-evals.sh
 ```
+
+`run-workflow-evals.sh` 会执行低成本 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、Graphify no-auto-refresh、staged sensitive/runtime blocker 和 hooks duplicate strict mode。
 
 9. 再按 `.agents/evals/` 里的 smoke cases 做一轮人工抽样
 

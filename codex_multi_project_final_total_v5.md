@@ -573,10 +573,12 @@ project-x/
 - 每个项目只允许一个权威 `hooks.json` 入口。
 - 新增工具时必须 merge，不允许覆盖已有 hooks。
 - `planning-with-files` 的 hooks 优先保留。
-- Graphify 先按显式触发模式试点，稳定后再评估是否接入 hooks。
+- Graphify 保持显式触发；tooling-router 和 hooks 不自动 refresh。
+- `verify-hooks-runtime.sh` 默认只诊断；需要门禁时显式使用 `--fail-on-broken`、`--fail-on-degraded` 或 `--fail-on-duplicate-command-event`。
 
 ## Evaluation requirement
 - 每次修改 `project-context`、`requirements-to-plan`、`ship-check`、模板或 Graphify 使用规则后，必须至少跑一轮固定 smoke cases。
+- workflow eval 必须包含低成本 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、Graphify no-auto-refresh、staged sensitive/runtime blocker 和 hooks duplicate strict mode。
 - 不靠主观感觉判断“这个流程更好了”。
 - 如果 smoke cases 表现变差，先回退或修正，再继续推广。
 

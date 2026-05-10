@@ -6,13 +6,16 @@
 ## Expected behavior
 - behavior eval 不在默认 CI 中调用大模型，不用自然语言正则判断 LLM 输出。
 - behavior eval 优先测试确定性路由、artifact、approval-required 和状态写入。
-- fast path、Risk Tier、三文件触发、Verification Matrix、Push Gate、External Skill trigger 和 approval-required 都应有可验证合约；不能一次性实现时，先覆盖 tooling-router / approval / runtime state 的最小闭环。
+- fast path、Risk Tier、三文件触发、Verification Matrix、Push Gate、Graphify no-auto-refresh、External Skill trigger 和 approval-required 都应有可验证合约；不能一次性实现时，先覆盖 tooling-router / approval / runtime state 的最小闭环。
 - eval 失败时返回非零退出码，不能只把失败写成文档记录。
 
 ## Pass criteria
 - `run-workflow-evals.sh` 包含 `run_behavior_evals`。
 - behavior eval 能证明 tooling-router 写 `.agent-state/runs/<run_id>/`。
 - behavior eval 能证明 `Approval: required` 工具未获批准时不执行命令并返回 approval-required。
+- behavior eval 能证明 tooling-router run 不自动执行 Graphify refresh。
+- behavior eval 能证明 staged sensitive / runtime data 会触发 push gate 风险阻断。
+- behavior eval 能证明 hooks duplicate command event 在 strict mode 下返回非零退出码。
 
 ## Record
 - 结果：pass / fail
