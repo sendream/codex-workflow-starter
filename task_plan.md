@@ -10,7 +10,7 @@
 ## Risk Tier
 - Tier：standard
 - Impact Scope：file-linked
-- 理由：修改 starter-pack 工作流说明、项目根路由、workflow details 和 eval case；不改业务项目、不改 Codex Home。
+- 理由：修改 starter-pack 工作流说明、项目根路由、workflow details 和 eval case；并按用户要求同步到 3 个业务项目，不改 Codex Home。
 - 流程强度：complex-task path + focused verification + local checklist
 
 ## Requirement Contract
@@ -18,7 +18,7 @@
 - 目标：提升全新会话、空项目、无上下文 Codex / Gemini 初始化项目时的长期知识沉淀质量。
 - 非目标：不引入 Codex Memory；不把 `.agents/references/` 改成三层目录；不默认创建 `.agents/references/assets.md`；不新增强制复杂流程。
 - 验收标准：`AGENTS.md` 只增加轻量路由；`workflow-details.md` 定义 Cold-start Knowledge Ingestion；README 和项目介绍文档有冷启动提示；新增 case-33 并纳入 workflow eval；资产层和 Memory 表述避免误导。
-- 变更边界：只改 starter-pack 和根三文件。
+- 变更边界：改 starter-pack、根三文件，并同步 workflow 文件到业务项目。
 
 ## Design Checkpoint
 - Brainstorming：light
@@ -37,9 +37,13 @@
 - `codex_multi_project_final_total_v5.md`
 - 根三文件
 
+本次同步到：
+- `/home/lsy/fish_asr`
+- `/mnt/c/Users/admin/Desktop/kaifa/kxdjd`
+- `/mnt/c/Users/admin/Desktop/kaifa/kxslpt/kxslyy`
+
 本次不改：
 - Codex Home
-- 业务项目
 - `.agents/references/` 目录结构
 - 默认 `assets.md`
 - Memory / 外部状态源
@@ -60,6 +64,7 @@
 | eval / script | 新增 case-33 并登记 | 行为合同 | workflow eval 覆盖冷启动摄入 | 防止后续退化 | eval/smoke | pass | yes |
 | 项目介绍文档 / README | 同步方案说明 | 用户追加要求 | `codex_multi_project_final_total_v5.md` 和 README 都说明冷启动三层摄入 | 用户入口一致 | diff/check | pass | yes |
 | 资产层 / Memory 措辞 | 收紧边界 | Gemini 评审 + 用户确认 | 日志/trace 只作为长期索引或代表性证据索引；Memory 不保存项目协作事实 | 避免 assets 垃圾桶和隐式事实源 | smoke/eval/diff | pass | yes |
+| 业务项目同步 | apply starter-pack full | 用户要求 | `fish_asr`、`kxdjd`、`kxslyy` 更新 workflow 文件 | smoke 通过，hooks runtime 已诊断 | project smoke/hooks | pass/degraded noted | yes |
 | 根三文件 | 同步状态 | 本轮改动 | 当前计划/发现/进度一致 | handoff 可读 | review | pass | yes |
 
 ## Verification Matrix
@@ -69,6 +74,9 @@
 | workflow eval | command | `cd starter-pack/project && sh .agents/scripts/run-workflow-evals.sh` | none | none | block | pass |
 | shell syntax | command | `sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh && bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | none | none | block | pass |
 | eval negative case | command | 临时删除 case-33 后运行 `run-workflow-evals.sh` | none | none | block | pass |
+| fish_asr sync smoke | command | `cd /home/lsy/fish_asr && bash .agents/scripts/verify-workflow-smoke.sh` | hooks runtime | none | warn | smoke pass; hooks degraded: project trust unknown |
+| kxdjd sync smoke/hooks | command | `cd /mnt/c/Users/admin/Desktop/kaifa/kxdjd && bash .agents/scripts/verify-workflow-smoke.sh && sh .agents/scripts/verify-hooks-runtime.sh --format json` | none | none | block | pass; hooks healthy |
+| kxslyy sync smoke/hooks | command | `cd /mnt/c/Users/admin/Desktop/kaifa/kxslpt/kxslyy && bash .agents/scripts/verify-workflow-smoke.sh && sh .agents/scripts/verify-hooks-runtime.sh --format json` | none | none | block | pass; hooks healthy |
 | diff hygiene | command | `git diff --check` | none | none | warn | pass |
 
 ## Acceptance criteria

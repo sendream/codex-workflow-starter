@@ -37,6 +37,12 @@
 - 影响：收紧为“日志 / trace 只做长期索引或代表性证据索引；原始短期证据仍进 `.agent-state/runs/`；Memory 不保存项目协作事实”。
 - 是否需要调整计划：是
 
+### Finding 6
+- 来源：业务项目同步后验证。
+- 结论：`fish_asr` workflow smoke 通过，但 hooks runtime 为 degraded；原因是当前 Codex config 未把 `/home/lsy/fish_asr` 标记为 trusted。`kxdjd` 和 `kxslyy` hooks runtime healthy。
+- 影响：同步结果可用；如需 hook runtime healthy，需要单独处理 Codex project trust，不应在本轮自动改 Codex Home。
+- 是否需要调整计划：否
+
 ## Decisions
 
 ### Decision 1
@@ -69,7 +75,7 @@
 
 ## Reboot facts
 - 当前阶段：completed。
-- 已完成：项目介绍文档、README、`AGENTS.md`、`workflow-details.md`、case-33、`run-workflow-evals.sh`、`verify-workflow-smoke.sh`、资产层 / Memory 措辞硬化和根三文件同步。
-- 验证：base smoke、workflow eval、shell syntax、diff check 均通过。
-- 未完成：未 commit / push，用户未要求。
-- 下一步：等待用户决定是否提交或同步到 Codex Home / 真实项目。
+- 已完成：项目介绍文档、README、`AGENTS.md`、`workflow-details.md`、case-33、`run-workflow-evals.sh`、`verify-workflow-smoke.sh`、资产层 / Memory 措辞硬化、根三文件同步、提交推送和业务项目同步。
+- 验证：base smoke、workflow eval、shell syntax、diff check 均通过；3 个业务项目 workflow smoke 均通过。
+- 未完成：`fish_asr` hooks runtime 仍为 degraded，需单独信任项目后才会 healthy。
+- 下一步：按用户决定是否处理 `fish_asr` project trust。
