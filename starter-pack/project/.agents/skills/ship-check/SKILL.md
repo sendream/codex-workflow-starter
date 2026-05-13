@@ -19,6 +19,7 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 - `task_plan.md` 的 `Negative Constraints` 和 `Acceptance Evidence Map`
 - `task_plan.md` 的 `Architecture Impact`
 - `.agents/references/tooling-map.md`，仅当 `Verification Matrix` 或当前风险要求工具检查时读取
+- `.agents/references/project-conventions.md` 和 `.agents/references/common-pitfalls.md`，仅当任务涉及环境、构建、测试、部署、SSH、浏览器、外部命令或失败路径沉淀时读取
 - 改动文件列表或 diff 摘要
 - 测试结果
 - 手工 QA 记录，若有
@@ -26,6 +27,7 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 - `progress.md` 的 `Changed Files Manifest`、`Dirty Worktree Summary`、`Verification Waivers`、`Tooling Gaps` 和 `Browser / UI Evidence`
 - `progress.md` 的 `Run Evidence`，以及 `.agent-state/runs/<run_id>/manifest.json` 和关键 artifact（如存在）；旧 `.agents/runs/<run_id>/...` 只做兼容读取
 - `progress.md` 的 `Acceptance Evidence`、`Diff-to-Plan` 和 `Failure Loop Guard`
+- `progress.md` 的 `Environment Debt Status`，仅当已知坏环境、稳定替代方案或环境修复边界影响交付
 - `progress.md` 的 `Grill Check`、`Test Evidence Gate` 和 `External Skill Intake`
 - `progress.md` 的 `Defect Status`，仅当本次是 bugfix、回归、测试失败、生产问题或用户可复现异常
 - `findings.md` 的 `Defect Records`
@@ -49,6 +51,8 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 14. Defect closure：not-needed / verified / waived / blocked
 15. Final evidence ledger：complete / missing / inconsistent
 16. Script capture：not-needed / captured / missing
+17. Known-bad path guard：not-needed / respected / deferred-with-reason / missing
+18. Environment debt：not-needed / recorded / missing / blocker
 
 ## Workflow
 1. 读取 `feature-index.md`，确认当前功能范围、状态、测试入口和手工 QA 入口。
@@ -73,18 +77,20 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 20. 如果是 `release` / `external-system`，检查 `Release S0/S1 Red-team` 是否覆盖权限认证、生产配置、数据回退、tracked `.env` / runtime data、artifact 可复现和 rollback point。
 21. 如果本次是 bugfix、回归、测试失败、生产问题或用户可复现异常，检查 `Defect Records`、`Defect Closure Criteria` 和 `Defect Status` 是否闭环；缺少修复前复现证据、期望/实际、环境或修复后回归证据时，不得给出无条件 `yes`。
 22. 如果 `Failure Loop Guard` 显示同一错误已 3 次失败，除非已有新方案和明确证据，否则不得建议继续原路径交付。
-23. 如果引入外部 skill / tool，检查 `External Skill Intake` 是否说明 catalog-only、repo-local、tooling-router、rejected 或 trial 决策，以及权限边界。
-24. 如果需要手工验证，整理成可执行 checklist。
-25. 检查 `Issue ID`、`PR ID`、`Release note` 是否需要同步；没有 tracker 时标记为 optional，不强制阻塞。
-26. 检查是否有遗漏的文档更新、配置更新、迁移步骤或发布前置动作。
-27. 如果 `Architecture Impact` 是 `yes`，检查是否已更新 `architecture-notes.md`，或是否有明确不更新理由。
-28. 检查 `Execution Table` 的每个 slice 是否有输入、输出、验收、验证结果和证据；缺失时不得给出无条件 `yes`。
-29. 如果任务准备 commit / push，检查 `progress.md` 是否有 Push Gate、Red-team Review、Diff-to-Plan 和敏感操作记录；普通任务可标记为轻量通过，`high` / `release` 必须写明结论。
-30. 检查 `findings.md` 的 `Knowledge Promotion`：重复错误、环境坑、架构决策、项目入口和功能状态是否需要沉淀到 `README.md` 或 `.agents/references/`；必须给出 `promote / defer / none` 决策，不需要时写明原因。
-31. 检查 `Handoff` 的归档建议和归档状态，不得沿用上一任务的归档路径。
-32. 如果上下文已经很大、出现 compact 失败或阶段已完成，建议先归档压缩三文件并开新会话，不要求继续 resume 旧长会话。
-33. 给出明确交付建议，并写清条件和风险。
-34. 把结论同步到 `progress.md` 的 `Validation`、`Run Evidence`、`Verification Script Capture`、`Acceptance Evidence`、`Final Evidence Ledger`、`Grill Check`、`Test Evidence Gate`、`Changed Files Manifest`、`Dirty Worktree Summary`、`Diff-to-Plan`、`Verification Waivers`、`Tooling Gaps`、`Tooling Gap Debt`、`External Skill Intake`、`Defect Status`、`Failure Loop Guard`、`Browser / UI Evidence`、`Release S0/S1 Red-team`、`Red-team Review`、`Sensitive Operations`、`Delivery Metadata`、`Next Action`、`Blocked By` 和 `Handoff`。
+23. 如果已知坏环境已有稳定替代方案，检查 `Environment Debt Status` 是否记录坏环境、稳定替代方案、生产阶段策略、修复触发条件和 owner；如果交付中默认重试 / 修复坏环境且没有用户授权或环境修复目标，不得给出无条件 `yes`。
+24. 如果已知坏环境没有稳定替代方案，检查是否已作为当前 blocker 处理；不得把环境 blocker 包装成可交付。
+25. 如果引入外部 skill / tool，检查 `External Skill Intake` 是否说明 catalog-only、repo-local、tooling-router、rejected 或 trial 决策，以及权限边界。
+26. 如果需要手工验证，整理成可执行 checklist。
+27. 检查 `Issue ID`、`PR ID`、`Release note` 是否需要同步；没有 tracker 时标记为 optional，不强制阻塞。
+28. 检查是否有遗漏的文档更新、配置更新、迁移步骤或发布前置动作。
+29. 如果 `Architecture Impact` 是 `yes`，检查是否已更新 `architecture-notes.md`，或是否有明确不更新理由。
+30. 检查 `Execution Table` 的每个 slice 是否有输入、输出、验收、验证结果和证据；缺失时不得给出无条件 `yes`。
+31. 如果任务准备 commit / push，检查 `progress.md` 是否有 Push Gate、Red-team Review、Diff-to-Plan 和敏感操作记录；普通任务可标记为轻量通过，`high` / `release` 必须写明结论。
+32. 检查 `findings.md` 的 `Knowledge Promotion`：重复错误、环境坑、架构决策、项目入口和功能状态是否需要沉淀到 `README.md` 或 `.agents/references/`；必须给出 `promote / defer / none` 决策，不需要时写明原因。若 `Errors / Failed Attempts` 或 `Failure Loop Guard` 记录了稳定坏路径和替代路径，必须单独检查是否已更新 `project-conventions.md` / `common-pitfalls.md`，或写明 defer owner。
+33. 检查 `Handoff` 的归档建议和归档状态，不得沿用上一任务的归档路径。
+34. 如果上下文已经很大、出现 compact 失败或阶段已完成，建议先归档压缩三文件并开新会话，不要求继续 resume 旧长会话。
+35. 给出明确交付建议，并写清条件和风险。
+36. 把结论同步到 `progress.md` 的 `Validation`、`Run Evidence`、`Verification Script Capture`、`Acceptance Evidence`、`Final Evidence Ledger`、`Grill Check`、`Test Evidence Gate`、`Changed Files Manifest`、`Dirty Worktree Summary`、`Diff-to-Plan`、`Verification Waivers`、`Tooling Gaps`、`Tooling Gap Debt`、`External Skill Intake`、`Defect Status`、`Failure Loop Guard`、`Environment Debt Status`、`Browser / UI Evidence`、`Release S0/S1 Red-team`、`Red-team Review`、`Sensitive Operations`、`Delivery Metadata`、`Next Action`、`Blocked By` 和 `Handoff`。
 
 ## Guardrails
 - 不把“代码已经写完”当成可交付。
@@ -108,3 +114,5 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 - `release` 任务中匹配的安全或依赖扫描 disabled / skipped 且没有 waiver / tooling gap 时，不得给出无条件 `yes`。
 - stale archive path、未解释的验证豁免、未隔离的部署产物都必须写成条件或阻断项。
 - 不要求所有任务更新 README 或 references；只要求复杂任务收口时明确是否需要沉淀。
+- 已知坏路径已经在 `project-conventions.md` 或 `common-pitfalls.md` 中记录时，不能把重试该坏路径后的失败写成“新发现”；必须说明为什么重试、是否仍 defer，以及下次默认稳定路径是什么。
+- 已知坏环境已有稳定替代方案时，不能把生产开发 / 发布交付中的环境修复尝试写成正常交付路径；必须记录 Environment Debt，或说明本轮获得了用户授权且目标就是环境修复。

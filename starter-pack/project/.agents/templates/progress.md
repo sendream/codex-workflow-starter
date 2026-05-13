@@ -223,10 +223,18 @@
 
 ## Failure Loop Guard
 > 同一错误连续失败 3 次必须停止盲目重试；第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。
+> 如果项目长期知识已经记录该坏路径，不能默认重试；必须记录为何重试，以及下次默认稳定路径。
 
-| issue | strikes | last evidence | next action |
-|---|---|---|---|
-| none / 待填写 | 0 / 1 / 2 / 3 | 待填写 | continue / change-approach / blocked |
+| issue | strikes | last evidence | next action | known-bad path status | environment debt status |
+|---|---|---|---|---|---|
+| none / 待填写 | 0 / 1 / 2 / 3 | 待填写 | continue / change-approach / blocked | not-needed / checked / promote-needed / deferred | not-needed / recorded / missing / blocker |
+
+## Environment Debt Status
+> 已知坏环境有稳定替代方案时填写；生产开发 / 发布交付阶段默认走稳定替代方案，不顺手修环境。没有稳定替代方案时写 `blocker`。
+
+| bad environment / path | stable workaround | current policy | repair trigger | owner / follow-up | status |
+|---|---|---|---|---|---|
+| none / 待填写 | 待填写 | use workaround / blocked / not-needed | user-approved env fix / workaround failed / scheduled maintenance / 待填写 | 待填写 | not-needed / recorded / missing / blocker / closed |
 
 ## Context Compaction
 > 长任务、release 任务或出现 compact / 上下文失败时填写；普通短任务可写 `not-needed`。

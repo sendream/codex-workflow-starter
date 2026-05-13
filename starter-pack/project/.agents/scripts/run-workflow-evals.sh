@@ -33,6 +33,7 @@ case-30-execution-hardening.md
 case-31-graphify-decision.md
 case-32-legacy-runs-hygiene.md
 case-33-cold-start-knowledge-ingestion.md
+case-34-known-bad-path-knowledge.md
 "
 
 pass() {
@@ -85,8 +86,9 @@ EOF
 | secret-scan | behavior-secret | required | security check | printf behavior-ok | block | security | none | local | read-only | none | behavior eval |
 EOF
 
-  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_behavior >/tmp/workflow-behavior-run.json; then
-    if python3 - <<'PY' /tmp/workflow-behavior-run.json "$behavior_tmp"
+  behavior_run_json="$behavior_tmp/workflow-behavior-run.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_behavior >"$behavior_run_json"; then
+    if python3 - <<'PY' "$behavior_run_json" "$behavior_tmp"
 import json
 import sys
 from pathlib import Path
@@ -118,10 +120,11 @@ PY
 | secret-scan | behavior-approval | required | security check | printf should-not-run | block | security | required | local | read-only | none | behavior eval |
 EOF
 
-  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_approval >/tmp/workflow-behavior-approval.json; then
+  behavior_approval_json="$behavior_tmp/workflow-behavior-approval.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_approval >"$behavior_approval_json"; then
     fail "behavior eval: approval-required blocks execution"
   else
-    if python3 - <<'PY' /tmp/workflow-behavior-approval.json "$behavior_tmp"
+    if python3 - <<'PY' "$behavior_approval_json" "$behavior_tmp"
 import json
 import sys
 from pathlib import Path
@@ -150,6 +153,60 @@ PY
 ## Verification Matrix
 | acceptance / risk | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
 |---|---|---|---|---|---|---|
+| external skill/tool boundary | command | focused test | repo-write-boundary, external-write-boundary | permission QA | block | tooling-router |
+EOF
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| repo-write-boundary | behavior-repo-write | required | external skill boundary | touch repo-write-bypass-ran | block | workflow | required | local | repo-write | none | external write-scope approval boundary |
+| external-write-boundary | behavior-external-write | required | external skill boundary | touch external-write-bypass-ran | block | workflow | required | local | external-write | internet | external write-scope approval boundary |
+EOF
+
+  behavior_external_boundary_json="$behavior_tmp/workflow-behavior-external-boundary.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_external_boundary >"$behavior_external_boundary_json"; then
+    fail "behavior eval: external write-scope approval boundary blocks execution"
+  else
+    if python3 - <<'PY' "$behavior_external_boundary_json" "$behavior_tmp"
+import json
+import sys
+from pathlib import Path
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+approval_required = data["approval_required"]
+write_scopes = {item["write_scope"] for item in approval_required}
+tools = {item["tool"] for item in approval_required}
+assert data["exit_code"] == 3
+assert tools == {"behavior-repo-write", "behavior-external-write"}
+assert write_scopes == {"repo-write", "external-write"}
+assert not data.get("results")
+assert data["artifact"].startswith(".agent-state/runs/run_external_boundary/")
+assert data["run_manifest"].startswith(".agent-state/runs/run_external_boundary/")
+assert (root / data["artifact"]).exists()
+assert (root / data["run_manifest"]).exists()
+assert not (root / "repo-write-bypass-ran").exists()
+assert not (root / "external-write-bypass-ran").exists()
+PY
+    then
+      pass "behavior eval: external write-scope approval boundary blocks execution"
+    else
+      fail "behavior eval: external write-scope approval boundary blocks execution"
+    fi
+  fi
+
+  cat > "$behavior_tmp/task_plan.md" <<'EOF'
+# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Verification Matrix
+| acceptance / risk | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|
 | graphify refresh stays explicit | command | focused test | graphify | none | block | tooling-router |
 EOF
 
@@ -162,8 +219,9 @@ EOF
 | graphify | behavior-graphify-refresh | required | graphify refresh | touch graphify-auto-refresh-ran | block | workflow | none | local | writes-graph | none | behavior eval |
 EOF
 
-  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_graphify >/tmp/workflow-behavior-graphify.json; then
-    if python3 - <<'PY' /tmp/workflow-behavior-graphify.json "$behavior_tmp"
+  behavior_graphify_json="$behavior_tmp/workflow-behavior-graphify.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_graphify >"$behavior_graphify_json"; then
+    if python3 - <<'PY' "$behavior_graphify_json" "$behavior_tmp"
 import json
 import sys
 from pathlib import Path
@@ -197,10 +255,11 @@ PY
     printf 'TOKEN=do-not-commit\n' > .env
     git add .env
   )
-  if python3 "$behavior_tmp/.agents/scripts/classify-worktree-dirty.py" --root "$staged_tmp" --staged-only --fail-on-risk --format json >/tmp/workflow-behavior-dirty.json; then
+  behavior_dirty_json="$behavior_tmp/workflow-behavior-dirty.json"
+  if python3 "$behavior_tmp/.agents/scripts/classify-worktree-dirty.py" --root "$staged_tmp" --staged-only --fail-on-risk --format json >"$behavior_dirty_json"; then
     fail "behavior eval: staged sensitive/runtime data blocks push gate"
   else
-    if python3 - <<'PY' /tmp/workflow-behavior-dirty.json
+    if python3 - <<'PY' "$behavior_dirty_json"
 import json
 import sys
 
@@ -248,10 +307,11 @@ codex_hooks = true
 trust_level = "trusted"
 EOF
 
-  if CODEX_HOME="$hooks_home" sh "$behavior_tmp/.agents/scripts/verify-hooks-runtime.sh" --format json "$behavior_tmp" --fail-on-duplicate-command-event >/tmp/workflow-behavior-hooks.json; then
+  behavior_hooks_json="$behavior_tmp/workflow-behavior-hooks.json"
+  if CODEX_HOME="$hooks_home" sh "$behavior_tmp/.agents/scripts/verify-hooks-runtime.sh" --format json "$behavior_tmp" --fail-on-duplicate-command-event >"$behavior_hooks_json"; then
     fail "behavior eval: hooks strict mode fails on duplicate command event"
   else
-    if python3 - <<'PY' /tmp/workflow-behavior-hooks.json
+    if python3 - <<'PY' "$behavior_hooks_json"
 import json
 import sys
 

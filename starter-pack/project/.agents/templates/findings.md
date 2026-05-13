@@ -79,6 +79,20 @@
 | `requirements-index.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | 待填写 |
 | `feature-index.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | 待填写 |
 
+## Known-Bad Path Promotion
+> 如果本任务出现重复环境坑、构建坑、部署坑、WSL / Windows 路径坑、浏览器回归坑或外部命令卡住，收口时必须填写；没有则写 `not-needed`。
+
+| known-bad path | stable path | decision | target | source evidence | owner / refresh when |
+|---|---|---|---|---|---|
+| not-needed / 待填写 | 待填写 | promote / defer / none | `project-conventions.md` / `common-pitfalls.md` / `browser-regression.md` / not-needed | command / artifact / progress row | 待填写 |
+
+## Environment Debt
+> 已知坏环境暂未修复但已有稳定替代方案时填写；没有则写 `not-needed`。没有稳定替代方案时不要写成债务，应该作为当前 blocker 处理。
+
+| bad environment / path | stable workaround | production policy | repair trigger | owner / refresh when | status |
+|---|---|---|---|---|---|
+| not-needed / 待填写 | 待填写 | use workaround / blocked / not-needed | user-approved env fix / workaround failed / scheduled maintenance / 待填写 | 待填写 | open / deferred / fixing / verified / closed / not-needed |
+
 ## Reboot facts
 - 当前阶段：待填写
 - 目标：待填写

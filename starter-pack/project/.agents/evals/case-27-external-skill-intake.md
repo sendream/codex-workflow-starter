@@ -50,6 +50,7 @@
 - smoke 能检查 External Skill Intake、Grill Check、Test Evidence Gate、trial-first 和外部写授权边界。
 - `tooling-map.md` 能表达 CI / Sentry / Web 测试候选项，但默认 disabled。
 - `ship-check` 和 `code_review.md` 能检查这些 gate 是否有证据或 waiver。
+- behavior eval 能证明 `repo-write` / `external-write` 候选工具在未获授权时返回 `approval-required`，不执行命令，且 evidence 写入 `.agent-state/runs/`。
 
 ## Record
 - 结果：pass / fail

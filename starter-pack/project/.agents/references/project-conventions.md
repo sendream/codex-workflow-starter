@@ -41,6 +41,8 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - Shell scripts: 在 WSL shell 中使用 `/mnt/<drive>/...` 或 Linux 路径，禁止硬编码 `C:\...`
 - Windows program calls: 只有调用 `explorer.exe`、PowerShell、Windows Chrome 或 Windows 原生命令参数时才使用 Windows 路径
 - Browser regression: 如果启用，固定到 `.agents/references/browser-regression.md`
+- Known-bad path guard: 登记已验证失败的环境、构建、测试、部署、SSH、浏览器或远端命令路径；写明稳定替代方案、何时允许重新验证坏路径
+- Environment debt gate: 登记已知坏环境和稳定 workaround；生产开发 / 发布交付阶段默认走稳定路径，只有环境修复任务、稳定路径失效或用户明确要求时才重试坏环境
 
 ## Architecture conventions
 - Layering: 待填写
@@ -90,9 +92,13 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - Required docs updates: 待填写
 - Required tests updates: 待填写
 - Tool-assisted checks: 以 `.agents/references/tooling-map.md` 为准；只有标记为 `block` 的工具失败才阻断交付
+- Pattern escalation: 同构模块或同一缺陷家族出现第 2 个时，按 `workflow-details.md` 记录 sibling audit 结论
+- Dependency/browser patches: 第三方 UI / DOM / 浏览器自动化 workaround 需按 `workflow-details.md` 先完成最小复现、官方 / 版本 / 配置确认和 wrapper / adapter 评估
 - Push Gate: Codex 被要求 push 前必须完成本地 Red-team checklist 和敏感操作检查；是否启用 git pre-push hook 由项目 owner 单独决定
 
 ## Forbidden shortcuts
 - Shortcut 1: 待填写
 - Shortcut 2: 待填写
 - Shortcut 3: 待填写
+- Shortcut 4: 待填写；建议登记“已知坏路径 + 稳定替代方案存在时，仍在交付任务中默认重试坏路径”
+- Shortcut 5: 待填写；建议登记“未确认根因就直接 patch 第三方 UI / DOM / 浏览器自动化依赖”

@@ -2,82 +2,125 @@
 
 ## Status
 - 当前阶段：completed
-- 更新时间：2026-05-10
-- 结论：确定性回归硬化已实现，验证已通过。
+- 更新时间：2026-05-11 09:20 CST
+- 结论：Known-Bad Path Guard + Environment Debt Gate 已落地，项目知识、starter-pack、README、总方案和 kxslyy workflow 已更新；验证通过。
 
 ## Workflow Trace
 | item | status | notes |
 |---|---|---|
-| Superpowers | used | 读取 TDD 与 verification-before-completion；未创建分支或 worktree |
-| brainstorming | light | 基于前序 Gemini/Codex 评审后的用户确认方案执行 |
-| risk_tier | standard | 修改 workflow 核心脚本、eval、smoke 和 CI contract |
-| impact_scope | file-linked | 不改业务项目、不改 Codex Home |
-| read_before_decide | done | 已复核 eval runner、hooks runtime、tooling-router、full profile smoke 和 CI workflow |
-| TDD red | done | 新增 eval 后先跑失败：Graphify no-auto-refresh、hooks strict 未实现 |
-| Graphify | hardened | `tooling-router.py --mode run` 跳过 `graphify` 工具类 |
-| hooks_runtime | hardened | 新增 `--fail-on-broken`、`--fail-on-degraded`、`--fail-on-duplicate-command-event` |
-| push_gate | not-requested | 本轮用户未要求提交/推送 |
-| business_sync | done | 已按用户要求同步 `fish_asr`、`kxdjd`、`kxslyy` |
-| push_gate | done | `71fb8b4 test: harden workflow behavior regressions` 已推送到 `origin/main` |
+| Superpowers | used | 读取 `writing-skills`、`test-driven-development`、`verification-before-completion` |
+| brainstorming | light | 已先完成 Codex/Gemini 独立评审和最终方案 |
+| risk_tier | standard | 修改 workflow 模板、skills、eval 和真实项目 references |
+| impact_scope | cross-package | workflow repo + `kxslyy` references；不改业务源码 |
+| read_before_decide | done | 已读取 `kxslyy` 三文件、references、starter-pack routing、skills、smoke、eval |
+| project_context | done | 真实项目知识缺口确认：占位 references 未吸收三文件经验 |
+| push_gate | not-requested | 本轮用户未要求 commit / push |
 
 ## Changed Files Manifest
 | category | files / source | status | notes |
 |---|---|---|---|
-| workflow scripts | `run-workflow-evals.sh`, `verify-hooks-runtime.sh`, `tooling-router.py`, base/full `verify-workflow-smoke.sh` | modified | 新增 deterministic negative regressions 和 strict mode |
-| CI | `.github/workflows/workflow-contract.yml` | modified | 扩展现有 workflow contract，增加 hooks strict regression |
-| docs / eval docs | `starter-pack/README.md`, `workflow-details.md`, `case-28`, `case-29`, `codex_multi_project_final_total_v5.md` | modified | 同步新边界和验证覆盖 |
-| workflow-state | `task_plan.md`, `findings.md`, `progress.md` | modified | 根三文件同步 |
-| generated artifacts | none | checked | `__pycache__` 已删除 |
-| business projects | `fish_asr`, `kxdjd`, `kxslyy` | synced | 已同步 full profile workflow 文件，未做业务仓库提交 |
+| kxslyy references | `project-conventions.md`, `common-pitfalls.md`, `browser-regression.md` | modified | 只改项目知识，不改业务源码 |
+| kxslyy workflow files | `AGENTS.md`, `code_review.md`, `.agents/skills/*`, `.agents/templates/*`, `.agents/evals/case-34...`, `.agents/scripts/run-workflow-evals.sh`, `.agents/scripts/verify-workflow-smoke.sh` | modified | 同步强路由、Environment Debt Gate 和 WSL OpenSSH 环境债务 |
+| workflow routing / skills | `AGENTS.md`, `project-context`, `ship-check`, `workflow-details`, `code_review.md` | modified | 增加 Known-Bad Path Guard + Environment Debt Gate |
+| templates / eval | `findings.md`, `progress.md`, `case-34`, `run-workflow-evals.sh`, `verify-workflow-smoke.sh` | modified | 增加 known-bad path / environment debt 记录和回归覆盖；eval 临时输出改为 mktemp |
+| docs | `starter-pack/README.md`, `codex_multi_project_final_total_v5.md` | modified | 同步接入说明和总方案 |
+| workflow-state | `task_plan.md`, `findings.md`, `progress.md` | modified | 当前任务状态同步 |
 
 ## Validation
 | check | result | evidence | conclusion |
 |---|---|---|---|
-| TDD red | pass | 新增 eval 后运行 `cd starter-pack/project && sh .agents/scripts/run-workflow-evals.sh` | 失败符合预期：Graphify no-auto-refresh 与 hooks strict 未实现 |
-| shell / python syntax | pass | `sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh && sh -n starter-pack/project/.agents/scripts/verify-hooks-runtime.sh && python3 -m py_compile starter-pack/project/.agents/scripts/tooling-router.py` | 通过 |
-| base workflow eval | pass | `cd starter-pack/project && sh .agents/scripts/run-workflow-evals.sh` | 通过，含 5 个 behavior eval |
-| base smoke | pass | `cd starter-pack/project && bash .agents/scripts/verify-workflow-smoke.sh` | 通过 |
+| shell syntax | pass | `sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh && bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && bash -n starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`; `sh -n .agents/scripts/run-workflow-evals.sh && bash -n .agents/scripts/verify-workflow-smoke.sh` in kxslyy | 通过 |
+| local skill validation | pass | `python3 starter-pack/project/.agents/scripts/validate-local-skills.py starter-pack/project` | 4 个 repo-local skills 通过 |
+| base smoke | pass | `cd starter-pack/project && bash .agents/scripts/verify-workflow-smoke.sh` | 通过，含 Known-Bad Path Guard 断言 |
+| workflow eval | pass | `cd starter-pack/project && sh .agents/scripts/run-workflow-evals.sh` | 29 个 eval case 通过，含 case-34 |
+| eval negative | pass | 临时移除 `case-34-known-bad-path-knowledge.md` 后运行 eval | 预期失败：missing required eval case |
 | starter contract | pass | `bash starter-pack/scripts/verify-starter-pack-contract.sh` | 通过 |
-| full profile smoke | pass | temp repo apply `--profile full --merge-hooks` 后运行 smoke | 通过 |
-| hooks strict direct regression | pass | duplicate Stop command hooks + `--fail-on-duplicate-command-event` | strict mode 返回非零，JSON 显示 duplicate event |
+| full profile smoke | pass | git 临时目录 apply full profile 后运行 smoke | 通过 |
+| kxslyy workflow smoke | pass | `cd /mnt/c/Users/admin/Desktop/kaifa/kxslpt/kxslyy && bash .agents/scripts/verify-workflow-smoke.sh` | 通过；已包含 WSL OpenSSH 环境债务断言 |
+| kxslyy workflow eval | pass | `cd /mnt/c/Users/admin/Desktop/kaifa/kxslpt/kxslyy && sh .agents/scripts/run-workflow-evals.sh` | 34 个 eval case 通过，含 case-34 |
 | diff whitespace | pass | `git diff --check` | 通过 |
-| dirty classifier | pass | `classify-worktree-dirty.py --format json` | sensitive=0, generated=0, large=0 |
-| workflow repo commit/push | pass | `71fb8b4 test: harden workflow behavior regressions` | 已推送到 `origin/main` |
-| fish_asr workflow smoke | pass | `cd /home/lsy/fish_asr && bash .agents/scripts/verify-workflow-smoke.sh` | 通过 |
-| fish_asr hooks runtime | degraded | `sh .agents/scripts/verify-hooks-runtime.sh --format json` | `project_trust=unknown-not-listed`, `hook_root=workspace-root-or-non-git` |
-| kxdjd workflow smoke | pass | `cd /mnt/c/Users/admin/Desktop/kaifa/kxdjd && bash .agents/scripts/verify-workflow-smoke.sh` | 通过 |
-| kxdjd hooks runtime | pass | `status=healthy`, `project_trust=trusted`, `hook_root=workspace-root-or-non-git` | 通过 |
-| kxslyy workflow smoke | pass | `cd /mnt/c/Users/admin/Desktop/kaifa/kxslpt/kxslyy && bash .agents/scripts/verify-workflow-smoke.sh` | 通过 |
-| kxslyy hooks runtime | pass | `status=healthy`, `project_trust=trusted`, `hook_root=git-root` | 通过 |
+| kxslyy diff whitespace | pass | `git diff --check -- <workflow files>` | 通过 |
 
 ## Final Evidence Ledger
-| acceptance id | matrix status | supplemental evidence | final status | artifact | notes |
-|---|---|---|---|---|---|
-| A1 hooks strict | PASS | workflow eval + direct regression | PASS | `verify-hooks-runtime.sh` | 默认诊断，显式 strict 才阻断 |
-| A2 Graphify no-auto-refresh | PASS | workflow eval | PASS | `tooling-router.py` | `graphify` 工具类 run 模式跳过 |
-| A3 staged risk blocker | PASS | workflow eval | PASS | `classify-worktree-dirty.py` | staged `.env` 触发 `--fail-on-risk` |
-| A4 CI contract | PASS | contract script + direct snippet | PASS | `.github/workflows/workflow-contract.yml` | 现有 CI 增加 hooks strict regression |
-| A5 docs consistency | PASS | smoke + diff review | PASS | README / workflow-details / case-28 / case-29 / 总方案 | 脚本与文档一致 |
+| acceptance id | matrix status | supplemental evidence | final status | notes |
+|---|---|---|---|---|
+| A1 kxslyy knowledge | PASS | references diff + kxslyy smoke | PASS | 已补环境、构建、SSH、HTTP、浏览器、DB 坑 |
+| A2 starter guard | PASS | base smoke + full smoke | PASS | AGENTS/project-context/workflow-details/ship-check 已覆盖 Known-Bad Path 和 Environment Debt |
+| A3 eval coverage | PASS | workflow eval + negative eval | PASS | case-34 被 runner 强制要求 |
+| A4 docs consistency | PASS | README / 总方案 diff + smoke | PASS | 接入说明同步 |
+| A5 kxslyy sync | PASS | kxslyy smoke/eval | PASS | WSL OpenSSH 环境债务与 Windows OpenSSH 稳定路径已进入强路由和项目知识 |
 
-## Verification Script Capture
-| script | captured path | sha256 | command | output artifact | status |
-|---|---|---|---|---|---|
-| not-needed | none | not-needed | not-needed | not-needed | not-needed |
+## Failure Loop Guard
+| issue | strikes | last evidence | next action | known-bad path status | environment debt status |
+|---|---:|---|---|---|---|
+| fixed `/tmp` eval JSON 并发覆盖 | 1 | kxslyy smoke/eval 并行时 JSONDecodeError | fixed | promote-needed | not-needed |
 
-## Tooling Gap Debt
-| tool class | gap | first seen | repeat count | owner | alternative evidence | due / refresh when | status |
-|---|---|---:|---:|---|---|---|---|
-| none | none | not-needed | 0 | not-needed | not-needed | not-needed | closed |
+## Environment Debt Status
+| bad environment / path | stable workaround | current policy | repair trigger | owner / follow-up | status |
+|---|---|---|---|---|---|
+| `kxslyy` WSL OpenSSH 卡住 | Windows OpenSSH / PowerShell 参数数组 | 交付阶段默认走 Windows 侧 | 用户要求环境修复 / Windows OpenSSH 失效 / 验证 WSL OpenSSH 已修复 | project owner | recorded |
+
+## Knowledge Promotion
+| target | status | notes |
+|---|---|---|
+| `kxslyy/.agents/references/*` | updated | 已沉淀稳定路径和项目坑 |
+| starter-pack | updated | 已增加 guard、模板、eval，并完成验证 |
+| README / 总方案 | updated | 已同步说明并完成验证 |
+| eval runner temp output | updated | 固定 `/tmp` 改为 `mktemp` 目录，避免并发污染 |
 
 ## Red-Team Review
 - 当前结论：未发现阻断项。
-- 已守住边界：不引入外置 runner；不默认启用 Graphify；不改业务项目；不改 Codex Home；不新增依赖；不把 external skill 伪装成 router 自动化测试。
+- 已守住边界：未改 hooks 自动行为；未新增依赖；未改业务源码；未提交运行态产物。
+- 注意：`kxslyy` 的 workflow 文件在该业务仓库中目前是未跟踪文件状态，属于 workflow 未提交状态的一部分；本轮未做业务仓库 commit。
 
 ## Next Action
-- 可选处理 `/home/lsy/fish_asr` Codex project trust，使 hooks runtime 从 degraded 变为 healthy。
+- 等待用户决定是否 commit / push workflow 仓库和业务项目 workflow 文件。
 
 ## Handoff
 - 当前阶段：completed。
-- 已完成：实现、文档、CI、base/full 验证、提交推送和 3 个业务项目同步。
-- 下一步：可选处理 `fish_asr` Codex project trust。
-- 背景备注：`/home/lsy/fish_asr` hooks runtime 仍因 project trust unknown 处于 degraded，本轮未处理全局 trust。
+- 下一步：如需交付到远端，执行 Push Gate 后 commit / push。
+
+## Follow-up Progress: Patch-Risk Gates
+- 时间：2026-05-13
+- 状态：completed
+- 用户选择：只改模板，不同步业务项目。
+- 已完成：
+  - `starter-pack/project/AGENTS.md` 增加 Pattern Escalation Gate、Dependency / Browser Patch Gate 路由和 guardrail。
+  - `starter-pack/project/.agents/references/workflow-details.md` 增加 Pattern Escalation、Dependency / Browser Patch 细则，并细化 Known-Bad Path / Environment Debt。
+  - `starter-pack/project/.agents/references/common-pitfalls.md` 增加同构局部补洞和过早依赖补丁两个通用坑位。
+  - `starter-pack/project/.agents/references/project-conventions.md` 增加 known-bad path、environment debt、pattern escalation、dependency/browser patch 的项目占位要求。
+  - base / full profile smoke 增加关键短语断言。
+- 未做：
+  - 未修改业务项目。
+  - 未新增 Memory、外部工具或 hook 自动拦截。
+- 下一步：
+  - 等待用户决定是否 commit / push。
+- 验证：
+  - `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && bash -n starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh` 通过。
+  - `git diff --check` 通过。
+  - `cd starter-pack/project && bash .agents/scripts/verify-workflow-smoke.sh` 通过。
+  - 临时 git 目录执行 `apply-starter-pack.sh --project-dir <tmp> --profile full --merge-hooks` 后运行 full smoke 通过。
+- Failed attempt:
+  - `apply-starter-pack.sh --profile full --target <tmp> --merge-hooks` 失败；脚本当前参数名是 `--project-dir`，已按 usage 重跑通过。
+
+## Follow-up Progress: External Tool Boundary P1
+- 时间：2026-05-13
+- 状态：completed
+- 已完成：
+  - `starter-pack/project/.agents/scripts/run-workflow-evals.sh` 增加 `external write-scope approval boundary` 行为用例。
+  - `case-27-external-skill-intake.md` 和 `case-29-workflow-behavior-evals.md` 增加 repo-write / external-write 未授权不执行的 pass criteria。
+  - `workflow-details.md`、`starter-pack/README.md`、`codex_multi_project_final_total_v5.md` 同步 behavior eval 覆盖范围。
+  - base / full profile smoke 增加关键短语断言。
+- 验证：
+  - `grep -q 'external write-scope approval boundary' starter-pack/project/.agents/scripts/run-workflow-evals.sh` 修改前返回 1，作为红灯确认。
+  - `sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh && bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && bash -n starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh` 通过。
+  - `cd starter-pack/project && sh .agents/scripts/run-workflow-evals.sh` 通过，并包含 `behavior eval: external write-scope approval boundary blocks execution`。
+  - `cd starter-pack/project && bash .agents/scripts/verify-workflow-smoke.sh` 通过。
+  - 临时移除 `case-27-external-skill-intake.md` 后运行 eval，按预期失败 `Workflow evals failed: 1 failure(s)`。
+  - 临时目录执行 `apply-starter-pack.sh --project-dir <tmp> --profile full --merge-hooks` 后运行 smoke 通过。
+  - `bash starter-pack/scripts/verify-starter-pack-contract.sh` 通过。
+  - `git diff --check` 通过。
+- 未做：
+  - 未同步业务项目。
+  - 未把 behavior eval 重构为 YAML/Python runner。
+  - 未新增外部工具或 live LLM eval。

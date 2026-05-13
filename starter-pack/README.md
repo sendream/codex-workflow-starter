@@ -77,6 +77,8 @@ starter-pack/
 - 项目层：业务边界、架构、功能、验证和部署；写入 `project-conventions.md`、`architecture-notes.md`、`requirements-index.md` 或 `feature-index.md`。
 - 技术层：技术栈、工具链、环境、常见坑和验证工具；写入 `common-pitfalls.md`、`tooling-map.md`，必要时项目自建 `tech-*.md`。
 - 资产层：模型、数据集、benchmark、部署包，以及日志 / trace 的长期索引或代表性证据索引；原始短期证据进入 `.agent-state/runs/`，重资产项目才按需新增 `.agents/references/assets.md`。
+- 已验证坏路径：WSL / Windows、构建、部署、浏览器、SSH 或外部命令的稳定失败路径，要写入 `common-pitfalls.md` / `project-conventions.md` / `browser-regression.md`，不要只留在 `progress.md` 或归档里。
+- 环境债务：已知坏环境如果已有稳定替代方案，生产开发 / 发布交付阶段默认走稳定替代方案，不顺手修环境；写入 `Environment Debt` / `Environment Debt Status`，没有稳定替代方案时升级为 blocker。
 
 边界：
 - 不把长篇资料原文塞进 `task_plan.md`。
@@ -288,6 +290,8 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 - `README.md` 只作为 onboarding 导航入口；starter 只提供 `.agents/templates/project-readme.md`，不自动覆盖真实项目 README。
 - `project-context` 只有在新会话、陌生项目、用户询问“怎么开始项目”或需要确认项目边界时才读取 README。
 - `findings.md` 使用 `Knowledge Promotion` 表判断稳定结论是否需要提升到 README 或 `.agents/references/`，决策只用 `promote / defer / none`，不新增独立知识沉淀文件。
+- Known-Bad Path Guard：构建、测试、部署、SSH、浏览器、跨 WSL / Windows 或外部命令任务，要先查 `project-conventions.md` 和 `common-pitfalls.md`；已记录坏路径不作为默认首选，除非本轮目标就是验证它已修复。
+- Environment Debt Gate：已知坏环境有稳定替代方案时，当前交付走稳定路径并记录环境债务；没有稳定替代方案时才把环境修复作为当前 blocker。
 - `progress.md` 的 `Changed Files Manifest` 在多人协作、多子仓库或已有脏文件时记录 `repo / branch / base` 和 `collaboration notes`，不新增独立 SCM 文件。
 - `task_plan.md` 的 `Architecture Impact` 默认 `none`；只有接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时才标记 `yes`。
 - 长会话接近上下文上限、`findings.md` / `progress.md` 明显膨胀，或出现 remote compact 失败时，优先归档三文件并开启新会话；新会话只读取 `AGENTS.md`、当前三文件和必要 references，不继续依赖旧长上下文。
@@ -409,6 +413,7 @@ browser regression 的默认定位是显式页面回归入口，不进入 hooks�
 - `Refresh when`
 - 真实命令入口
 - 真实模块映射
+- 已知坏路径和对应稳定路径，尤其是 WSL / Windows、构建、测试、部署、SSH、浏览器和外部命令
 
 可以先用 warning-only 模式前移占位符风险：
 
@@ -431,7 +436,7 @@ browser regression 的默认定位是显式页面回归入口，不进入 hooks�
 3. 用一条真实需求手工触发一次 `requirements-to-plan`
 4. 确认三文件模板能正常承载计划和 handoff
 5. 用一条接近完成的任务手工触发一次 `ship-check`
-6. 抽样确认 README onboarding、Knowledge Promotion、Changed Files Manifest 和 Architecture Impact 都是条件触发，不会拖慢 fast path
+6. 抽样确认 README onboarding、Knowledge Promotion、Known-Bad Path Guard、Changed Files Manifest 和 Architecture Impact 都是条件触发，不会拖慢 fast path
 7. 运行模板自检：
 
 ```bash
@@ -444,7 +449,7 @@ browser regression 的默认定位是显式页面回归入口，不进入 hooks�
 .agents/scripts/run-workflow-evals.sh
 ```
 
-`run-workflow-evals.sh` 会执行低成本 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、Graphify no-auto-refresh、staged sensitive/runtime blocker 和 hooks duplicate strict mode。
+`run-workflow-evals.sh` 会执行低成本 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、staged sensitive/runtime blocker 和 hooks duplicate strict mode。
 
 9. 再按 `.agents/evals/` 里的 smoke cases 做一轮人工抽样
 
@@ -498,6 +503,7 @@ Graphify Decision 只用四种模式：
 - 不要默认启用 Graphify
 - 不要把 `requirements-to-plan` 和 `ship-check` 改成隐式触发
 - 不要让 hooks 自动接入多个来源
+- 不要用 hooks 自动改写 WSL / Windows 路径；稳定路径应写进 references 并由 agent 显式选择
 - 不要直接覆盖已有 `.codex/hooks.json`；需要 full hooks 时优先使用 `--merge-hooks`
 - 不要先写假的 `GRAPH_REPORT.md`
 - 不要在还没补 references 之前就依赖这套骨架做复杂任务

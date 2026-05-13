@@ -115,6 +115,8 @@
 - 提供 `.agents/templates/project-readme.md` 作为可合并 onboarding 片段，不自动覆盖真实项目 README
 - `project-context` 只在新会话、陌生项目、用户询问“怎么开始项目”或需要确认项目边界时读取 README
 - `findings.md` 使用 `Knowledge Promotion` 表判断稳定结论是否提升到 README 或 `.agents/references/`
+- 增加 Known-Bad Path Guard：构建、测试、部署、SSH、浏览器、跨 WSL / Windows 或外部命令任务先查 `project-conventions.md` 和 `common-pitfalls.md`，已记录坏路径不作为默认首选
+- 增加 Environment Debt Gate：已知坏环境有稳定替代方案时，生产开发 / 发布交付走稳定路径并记录环境债务；没有稳定替代方案时升级为当前 blocker
 - `progress.md` 的 `Changed Files Manifest` 扩展 `repo / branch / base` 和 `collaboration notes`
 - `task_plan.md` 增加条件式 `Architecture Impact`，默认 `none`
 - 不新增独立 SCM / Knowledge 文件，不把这些能力接入自动 hooks
@@ -489,6 +491,8 @@ project-x/
 - `README.md` 只作为 onboarding 导航，不替代 `AGENTS.md` 或 `.agents/references/`。
 - starter 只提供 `.agents/templates/project-readme.md`，真实项目按需合并，不自动覆盖。
 - `Knowledge Promotion` 写在 `findings.md`，用于决定 README / references 是否需要更新。
+- Known-Bad Path Guard 写在 `project-context`、`workflow-details` 和 `ship-check`：已验证失败路径必须从三文件提升到 `common-pitfalls.md` / `project-conventions.md`，或明确 defer owner。
+- Environment Debt Gate 写在 `AGENTS.md`、`project-context`、`workflow-details` 和 `ship-check`：已知坏环境有稳定替代方案时不在交付中顺手修环境；记录 bad environment、stable workaround、production policy、repair trigger、owner / refresh when。
 - 多人协作、多子仓库或已有脏文件时，`Changed Files Manifest` 必须记录 `repo / branch / base` 和 `collaboration notes`。
 - `Architecture Impact` 写在 `task_plan.md`，只有接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时才标记 `yes`。
 - 这些能力是条件触发，不进入 fast path，不新增自动 hook。
@@ -578,7 +582,7 @@ project-x/
 
 ## Evaluation requirement
 - 每次修改 `project-context`、`requirements-to-plan`、`ship-check`、模板或 Graphify 使用规则后，必须至少跑一轮固定 smoke cases。
-- workflow eval 必须包含低成本 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、Graphify no-auto-refresh、staged sensitive/runtime blocker 和 hooks duplicate strict mode。
+- workflow eval 必须包含低成本 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、staged sensitive/runtime blocker 和 hooks duplicate strict mode。
 - 不靠主观感觉判断“这个流程更好了”。
 - 如果 smoke cases 表现变差，先回退或修正，再继续推广。
 
@@ -729,6 +733,13 @@ Refresh when:
 - Wrong shortcut to avoid:
 - Correct check:
 - Related files/modules:
+
+## Pitfall: Known-Bad Environment Repair During Delivery
+- Symptom: 已知坏环境已有稳定替代方案，但交付任务仍先尝试修环境
+- Real cause: 环境债务和当前交付路径混在一起
+- Wrong shortcut to avoid: 在稳定替代方案可用时默认重试或修复坏环境
+- Correct check: 走稳定替代方案；把坏环境写入 Environment Debt；只有用户授权、环境修复任务、替代方案失效或验证坏路径已修复时才重试
+- Related files/modules: `project-conventions.md`, `common-pitfalls.md`, `findings.md`, `progress.md`
 ```
 
 ## `requirements-index.md`
@@ -1047,6 +1058,16 @@ Produce:
 | `feature-index.md` | yes / no / not-needed | updated / deferred / not-needed |  |
 ```
 
+## Known-Bad Path Promotion
+| known-bad path | stable path | decision | target | source evidence | owner / refresh when |
+|---|---|---|---|---|---|
+| not-needed / 待填写 | 待填写 | promote / defer / none | `project-conventions.md` / `common-pitfalls.md` / `browser-regression.md` / not-needed | command / artifact / progress row | 待填写 |
+
+## Environment Debt
+| bad environment / path | stable workaround | production policy | repair trigger | owner / refresh when | status |
+|---|---|---|---|---|---|
+| not-needed / 待填写 | 待填写 | use workaround / blocked / not-needed | user-approved env fix / workaround failed / scheduled maintenance / 待填写 | 待填写 | open / deferred / fixing / verified / closed / not-needed |
+
 ## `progress.md`
 
 ```md
@@ -1100,6 +1121,11 @@ Produce:
 | evidence | path / command | result | notes |
 |---|---|---|---|
 | not-needed / screenshot / trace / report / CDP check |  | pass / fail / skipped |  |
+
+## Environment Debt Status
+| bad environment / path | stable workaround | current policy | repair trigger | owner / follow-up | status |
+|---|---|---|---|---|---|
+| none / 待填写 | 待填写 | use workaround / blocked / not-needed | user-approved env fix / workaround failed / scheduled maintenance / 待填写 | 待填写 | not-needed / recorded / missing / blocker / closed |
 
 ## Handoff
 - 当前阶段：
@@ -1198,6 +1224,7 @@ Graphify 只在满足以下条件的项目试点：
 - `case-18-tooling-router.md`
 - `case-19-release-hygiene.md`
 - `case-20-lightweight-handoff-collaboration.md`
+- `case-34-known-bad-path-knowledge.md`
 
 ## 规则
 - 每次修改 `project-context` / `requirements-to-plan` / `ship-check` / 模板后

@@ -14,13 +14,13 @@ description: "将当前仓库特有的约定、架构、坑点、验证入口和
 1. 就近适用的 `AGENTS.md`
 2. `README.md`，仅当进入陌生项目、新会话接手、用户询问“怎么开始项目”，或需要确认项目边界/启动入口时读取
 3. `.agents/references/project-conventions.md`
-4. `.agents/references/tooling-map.md`，仅当任务需要验证矩阵、工具辅助 review、安全扫描、语义搜索、上下文打包或发布检查时读取
-5. `.agent-state/flags/workflow-dirty.flag`，仅当存在时读取；兼容读取旧 `.agents/state/workflow-dirty.flag`。存在则继续读取 `latest-smoke.log` 和 `workflow-smoke.last`，先暴露 workflow smoke 失败或过期风险
-6. `.agent-state/runs/<run_id>/tooling-router-result.json`，仅当 `progress.md` 的 `Run Evidence` 指向该 artifact，且当前处于验证、review 或收口阶段时读取；兼容读取旧 `.agents/runs/<run_id>/...`
-7. `.agent-state/flags/graphify-stale.flag`，仅当存在时读取；兼容读取旧 `.agents/state/graphify-stale.flag`。存在则把 Graphify 当作 `enabled-stale` 处理，除非本轮显式刷新成功
-8. `graphify-out/GRAPH_REPORT.md`，仅当 `project-conventions.md` 标记为 `enabled-fresh`、不存在 stale flag，且当前任务需要结构、依赖或影响范围分析时
-9. `.agents/references/architecture-notes.md`
-10. `.agents/references/common-pitfalls.md`
+4. `.agents/references/common-pitfalls.md`，仅当任务涉及 WSL / Windows、构建、测试、部署、SSH、浏览器、外部命令、重复失败或陌生模块时读取；命中已知坏路径时优先使用记录的稳定路径
+5. `.agents/references/tooling-map.md`，仅当任务需要验证矩阵、工具辅助 review、安全扫描、语义搜索、上下文打包或发布检查时读取
+6. `.agent-state/flags/workflow-dirty.flag`，仅当存在时读取；兼容读取旧 `.agents/state/workflow-dirty.flag`。存在则继续读取 `latest-smoke.log` 和 `workflow-smoke.last`，先暴露 workflow smoke 失败或过期风险
+7. `.agent-state/runs/<run_id>/tooling-router-result.json`，仅当 `progress.md` 的 `Run Evidence` 指向该 artifact，且当前处于验证、review 或收口阶段时读取；兼容读取旧 `.agents/runs/<run_id>/...`
+8. `.agent-state/flags/graphify-stale.flag`，仅当存在时读取；兼容读取旧 `.agents/state/graphify-stale.flag`。存在则把 Graphify 当作 `enabled-stale` 处理，除非本轮显式刷新成功
+9. `graphify-out/GRAPH_REPORT.md`，仅当 `project-conventions.md` 标记为 `enabled-fresh`、不存在 stale flag，且当前任务需要结构、依赖或影响范围分析时
+10. `.agents/references/architecture-notes.md`
 11. `.agents/references/requirements-index.md`，仅当任务涉及需求、PRD、功能说明或产品变更时
 12. `.agents/references/feature-index.md`，仅当任务接近交付或需要交付核对时
 13. `.agents/references/browser-regression.md`，仅当任务涉及浏览器回归、UI 自动化、WSL 控制 Windows 浏览器或宿主机 Chrome 调试，且该文件存在时读取
@@ -38,6 +38,17 @@ description: "将当前仓库特有的约定、架构、坑点、验证入口和
 - 先依据项目根 `AGENTS.md` 判断是 fast path 还是 complex-task path。
 - 如果是复杂任务，严格按项目根 `AGENTS.md` 的顺序执行，不在本 skill 里重写规则。
 - 复杂任务需要记录 `Risk Tier`；如果风险不清，先按更高一档规划，再通过事实确认降级。
+
+## Known-bad path guard
+- 对构建、测试、部署、SSH、浏览器、跨 WSL / Windows 或外部命令任务，先检查 `project-conventions.md` 和 `common-pitfalls.md` 是否已有失败路径和稳定路径。
+- 如果已知坏路径与当前动作匹配，不把它作为默认首选；直接使用记录的稳定路径，或先说明本轮为什么要重新验证该坏路径。
+- 发现新的重复失败路径时，先记录到 `findings.md` 的 `Errors / Failed Attempts`，收口时通过 `Knowledge Promotion` 决定是否提升到 `.agents/references/`。
+
+## Environment Debt Gate
+- 已知坏环境已有稳定替代方案时，生产开发 / 发布交付阶段默认走稳定替代方案；不把修环境混入当前交付。
+- 这种情况记录为环境债务：坏环境 / 路径、稳定替代方案、生产阶段策略、修复触发条件、owner / refresh when。
+- 已知坏环境没有稳定替代方案时，环境问题升级为当前 blocker，允许进入排障或修复环境流程。
+- 用户明确要求修环境、当前任务就是环境修复，或需要验证坏路径已修复时，可以重试坏路径，但必须先写明原因和验证边界。
 
 ## Tooling map
 - `.agents/references/tooling-map.md` 是外部工具登记入口，不是执行清单。

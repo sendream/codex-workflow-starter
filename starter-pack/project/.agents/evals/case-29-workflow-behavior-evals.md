@@ -16,6 +16,7 @@
 - behavior eval 能证明 tooling-router run 不自动执行 Graphify refresh。
 - behavior eval 能证明 staged sensitive / runtime data 会触发 push gate 风险阻断。
 - behavior eval 能证明 hooks duplicate command event 在 strict mode 下返回非零退出码。
+- behavior eval 能证明 `repo-write` / `external-write` 候选工具未获授权时不会绕过 `approval-required` 执行，并且证据写入 `.agent-state/runs/`。
 
 ## Record
 - 结果：pass / fail

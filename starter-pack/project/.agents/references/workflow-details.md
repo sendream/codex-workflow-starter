@@ -167,6 +167,72 @@ Test Evidence Gate 是高风险行为变更的证据闸门，不等于强制所�
 - 第 2 次失败后，下一次尝试必须改变假设、命令、输入、路径、验证方式或技术路线。
 - 涉及生产、数据库、权限、认证或部署时，不等到第 3 次；一旦可能扩大损害，先停下说明风险和回退点。
 
+## Pattern Escalation Gate
+Pattern Escalation 是 Failure Loop 的横向补充，用来防止同构模块或同类字段逐点补洞。
+
+触发条件：
+- 同一缺陷家族出现第 2 个，例如相同字段缺失、相同时间过滤、相同展示元信息、相同权限口径或相同 API 映射问题。
+- 任务本身是验收清单、功能矩阵、批量页面审查、同构模块修复或跨多个相似实体的缺陷收口。
+- 同一浏览器、接口、SQL 或表单问题已经做过两个局部修补，但结果仍不稳定或暴露相邻模块同类问题。
+
+执行要求：
+- 暂停继续逐点修补，做一次限时 sibling audit；目标是识别同族影响面，不是展开无限重构。
+- 优先用搜索、现有 schema / route / test pattern、同类页面或同类 service 对比判断影响范围。
+- 在 `findings.md` 记录 Pattern、已检查的 siblings、结论：`local-fix / pattern-fix / waive / defer`。
+- 如果升级为 pattern-fix，先更新 `task_plan.md` 的范围和验证矩阵，再改代码。
+- 如果保持 local-fix，写明为什么不扫同族，例如 fast path、单点数据异常、影响面已由搜索排除。
+
+非目标：
+- 不让 typo、明确单点小 bug 或边界清晰 fast path 默认进入横向审计。
+- 不要求固定耗时；“限时”只表示改变排查范围，避免沉没成本。
+
+## Dependency / Browser Patch Gate
+Dependency / Browser Patch Gate 用来约束浏览器自动化、第三方 UI / DOM 库和 workaround，避免为了让工具绿灯而污染业务代码或依赖补丁。
+
+触发条件：
+- 涉及 Playwright / CDP / 浏览器 strict 回归、浮层 / 下拉 / 对齐 / focus / portal 类交互问题。
+- 错误栈来自第三方 UI / DOM / build 库，或计划修改 `node_modules`、`patch-package`、依赖 patch、组件 adapter、CSS / DOM workaround。
+- 业务 API、静态 chunk、首屏 DOM 通过，但严格交互回归仍失败，需要判断是否为测试工具债务。
+
+处理顺序：
+1. 最小复现：确认是业务代码、测试脚本、浏览器环境还是第三方库问题。
+2. 官方 / 版本 / 配置确认：检查项目锁定版本、已登记资料、官方文档 / changelog 或已知 workaround；只在该类信息可能改变判断时执行。
+3. Wrapper / adapter：优先在项目已有适配层或组件封装处隔离问题。
+4. `patch-package` / 依赖补丁：最后手段；必须记录精确版本、补丁理由、回滚方式、最小复现、strict 或替代验证证据。
+
+执行要求：
+- 不得把第三方库补丁当作默认修复路径。
+- 如果判断为测试工具债务，写入 `Verification Waivers` 或 Browser / UI Evidence，说明业务证据覆盖范围和未覆盖风险。
+- release 级 UI / 浏览器问题不得用 API smoke、静态 grep 或首屏 DOM 命中冒充 strict 交互通过。
+- 若第三方补丁进入提交范围，Code Review Gate 至少执行 local-checklist；高风险依赖补丁按 enhanced-review 候选处理。
+
+## Known-Bad Path Guard
+已验证的失败路径不能只在本轮起作用。环境、构建、测试、部署、SSH、浏览器或外部命令任务开始前，必须先检查 `.agents/references/project-conventions.md` 和 `.agents/references/common-pitfalls.md` 是否已有相同场景的坏路径和稳定路径。
+
+规则：
+- 如果匹配到已知坏路径，默认从记录的稳定路径开始。
+- 如果本轮必须重试坏路径，先写明 Intent Declaration：例如验证环境已修复、排除新变量、用户明确要求，或本轮目标就是修环境。
+- release / deploy / 生产交付语境命中已知坏路径且已有稳定替代方案时，默认 hard block；除非用户明确要求验证或修复该坏路径，或稳定替代方案失效。
+- 如果坏路径再次失败，不继续累计盲试；把 evidence 写入 `findings.md` 的 `Errors / Failed Attempts`。
+- 收口时通过 `Knowledge Promotion` 明确 `promote / defer / none`，避免稳定经验只留在三文件或归档里。
+
+## Environment Debt Gate
+环境债务是已知坏环境暂未统一修复，但已有稳定替代方案可支撑生产开发或发布交付的状态。
+
+规则：
+- 已知坏环境 + 稳定替代方案存在：当前交付必须默认走稳定替代方案；不要在生产开发 / 发布交付阶段顺手尝试修环境或默认重试坏路径。
+- 已知坏环境 + 没有稳定替代方案：环境问题升级为当前 blocker，可以进入排障 / 修复环境流程。
+- 未知失败：先诊断到可命名的失败模式，再决定提升为 Known-Bad Path、记录环境债务、修复根因或作为当前 blocker。
+- 只有用户明确要求修环境、本轮目标就是环境修复、需要验证坏路径已修复，或稳定替代方案失效时，才重新尝试坏路径；尝试前写明 Intent Declaration、边界和回退点。
+
+记录字段：
+- Bad environment / path：具体坏环境、命令入口或路径。
+- Stable workaround：当前已验证稳定替代方案。
+- Production policy：生产开发 / 发布交付阶段默认怎么走。
+- Repair trigger：何时才允许修复或重新验证坏环境。
+- Owner / refresh when：谁后续处理，什么环境变化时复查。
+- Status：open / deferred / fixing / verified / closed。
+
 ## Workflow Trace
 复杂任务必须在 `progress.md` 中记录实际流程轨迹：
 - Superpowers、brainstorming、risk_tier、impact_scope、read_before_decide。
@@ -274,7 +340,7 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - 资产层：模型、数据集、benchmark、部署包，以及日志 / trace 的长期索引或代表性证据索引；原始短期证据进 `.agent-state/runs/`，重资产项目才按需新增 `.agents/references/assets.md`，且只放长期资产索引。
 - 本轮任务目标、步骤和进度仍归三文件，不和长期知识混用。
 
-重复出现的环境坑、构建坑、WSL / Windows / 浏览器回归坑，不能只留在 `findings.md`；确认稳定后通过 `Knowledge Promotion` 判断是否沉淀到 README 或 references。
+重复出现的环境坑、构建坑、WSL / Windows / 浏览器回归坑，不能只留在 `findings.md`；确认稳定后通过 `Knowledge Promotion` 判断是否沉淀到 README 或 references。Known-Bad Path Guard 命中的失败路径必须在收口时单独给出 `promote / defer / none`。
 
 复杂任务收口时必须给出 Knowledge Promotion Decision：
 - Decision values：`promote / defer / none`。
@@ -315,5 +381,5 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - hooks 不做核心执行，只做提醒、检查、阻断。
 - 不加入 Graphify 自动生成图谱逻辑。
 - `verify-hooks-runtime.sh` 用来诊断 codex_hooks、project trust、hook root、Python、`.agent-state/flags` 可写、strict flags、未知 hooks 和并发 hook 风险；默认只报告状态，不自动修改配置；需要门禁时显式使用 `--fail-on-broken`、`--fail-on-degraded` 或 `--fail-on-duplicate-command-event`。
-- `run-workflow-evals.sh` 必须包含低成本 deterministic behavior eval；覆盖 tooling-router evidence、approval-required、Graphify no-auto-refresh、staged sensitive/runtime blocker 和 hooks duplicate strict mode；不要在默认 eval 中调用大模型或用正则判断自然语言思路。
+- `run-workflow-evals.sh` 必须包含低成本 deterministic behavior eval；覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、staged sensitive/runtime blocker 和 hooks duplicate strict mode；不要在默认 eval 中调用大模型或用正则判断自然语言思路。
 - 修改 project-context、requirements-to-plan、ship-check、模板、Graphify 或本文件后，至少运行 workflow smoke。

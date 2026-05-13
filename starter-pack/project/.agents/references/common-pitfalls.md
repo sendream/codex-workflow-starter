@@ -71,6 +71,20 @@ Refresh when: 同类误判、常见故障模式或检查路径发生变化时更
 - Correct check: push 前运行 staged 视角 dirty classifier；未解释 runtime data 默认 S0 blocker，只有 fixture / migration / `.env.example` 且有 waiver 时才允许继续
 - Related files/modules: `.agents/scripts/classify-worktree-dirty.py`, `AGENTS.md`, `code_review.md`, `progress.md`
 
+## Pitfall: Local Patch Instead Of Pattern Fix
+- Symptom: 同一类字段、查询条件、详情元信息、权限口径、状态判断或 API 映射在多个相似模块里连续报错，每次只修当前页面 / 当前接口
+- Real cause: 把“最小合理改动”误解为“永远只改当前失败点”，没有在第 2 个同族缺陷出现时做 sibling audit
+- Wrong shortcut to avoid: 验收清单或同构模块任务中逐项补洞，直到多个相邻模块都暴露同类问题才回头统一
+- Correct check: 触发 Pattern Escalation Gate 后，限时搜索 siblings，记录 `local-fix / pattern-fix / waive / defer`；如果升级为 pattern-fix，先更新计划和验证矩阵
+- Related files/modules: `.agents/references/workflow-details.md`, `findings.md`, `progress.md`, `task_plan.md`
+
+## Pitfall: Dependency Patch Before Root Cause
+- Symptom: 浏览器自动化、下拉 / 浮层 / 对齐、第三方 UI / DOM 库或 build 工具报错后，直接修改 `node_modules`、引入 `patch-package`、写 CSS / DOM workaround 或业务 fallback
+- Real cause: 没有先区分业务缺陷、测试脚本缺陷、浏览器环境债务和第三方库缺陷；为了 strict 回归绿灯过早污染依赖或业务代码
+- Wrong shortcut to avoid: 未做最小复现、官方 / 版本 / 配置确认和 wrapper / adapter 评估，就提交第三方库补丁
+- Correct check: 按 Dependency / Browser Patch Gate 顺序处理；如果是测试工具债务，写 waiver 和业务证据覆盖范围；第三方补丁必须记录精确版本、回滚方式和 strict / 替代验证
+- Related files/modules: `.agents/references/workflow-details.md`, `.agents/references/browser-regression.md`, `code_review.md`, `progress.md`
+
 ## Pitfall: Brainstorming Design Gate Misuse
 - Symptom: 产品行为、UI / API 或数据模型变化直接进入实现，完成后才发现方案边界或验收口径不一致
 - Real cause: 没有把 Superpowers `brainstorming` 转成项目内可执行的分级 Design Gate；或者把它用成所有任务都要完整写 spec 的重流程
@@ -91,6 +105,20 @@ Refresh when: 同类误判、常见故障模式或检查路径发生变化时更
 - Wrong shortcut to avoid: 依赖 hook 自动改写路径，或在脚本里同时混用两套路径语义
 - Correct check: 先确认命令运行侧；WSL shell 使用 `/mnt/<drive>/...`，Windows 程序参数使用 Windows 路径；需要转换时显式调用 `wslpath`
 - Related files/modules: `AGENTS.md`, `.agents/references/project-conventions.md`, `.agents/references/browser-regression.md`
+
+## Pitfall: Known-Bad Path Not Promoted
+- Symptom: 上个任务已经证明某条环境、构建、部署、浏览器或外部命令路径会失败，但新会话又先重复尝试同一路径
+- Real cause: 稳定经验只留在 `progress.md`、`findings.md` 或归档里，没有提升到 `.agents/references/`
+- Wrong shortcut to avoid: 把“已换路径成功”只写进当前任务进度，收口时不更新长期知识也不写 defer owner
+- Correct check: 复杂任务收口时填写 `Known-Bad Path Promotion`；稳定坏路径写入 `common-pitfalls.md`，稳定执行入口写入 `project-conventions.md` 或 `browser-regression.md`
+- Related files/modules: `findings.md`, `progress.md`, `.agents/references/project-conventions.md`, `.agents/references/common-pitfalls.md`
+
+## Pitfall: Known-Bad Environment Repair During Delivery
+- Symptom: 已知某个本地 / WSL / Windows / SSH / 浏览器环境路径会卡住或失败，且已有稳定替代路径，但新任务在生产开发或发布交付中仍先尝试修这个坏环境
+- Real cause: 把“环境债务”和“当前交付路径”混在一起；没有区分有稳定替代方案时的生产策略和专门环境修复任务
+- Wrong shortcut to avoid: 在稳定替代方案可用时，顺手重试或修复已知坏环境，并把失败当成当前任务的新问题
+- Correct check: 先走 `project-conventions.md` 记录的稳定替代方案；把坏环境写入 `findings.md` 的 `Environment Debt` 和 `progress.md` 的 `Environment Debt Status`；只有用户明确要求、本轮就是环境修复、稳定替代方案失效，或需要验证坏路径已修复时才重试
+- Related files/modules: `.agents/references/project-conventions.md`, `.agents/references/common-pitfalls.md`, `findings.md`, `progress.md`
 
 ## Pitfall: Sensitive Guard As Quality Gate
 - Symptom: full hooks 提醒 `.env`、sudo、部署或删除风险后，被误认为测试、审查或安全扫描已经通过

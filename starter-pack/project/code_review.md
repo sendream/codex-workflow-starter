@@ -100,6 +100,9 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - `Diff-to-Plan` 是否检查了实际改动文件、负向约束和意外文件说明？
 - 如果引入外部 skill / tool，`External Skill Intake` 是否说明了 catalog-only、repo-local、tooling-router、rejected 或 trial 决策，以及权限边界？
 - 需要更新的 README、references、ADR 或配置说明是否已更新，或在 `Knowledge Promotion` 写明不更新理由？
+- 重复失败或已知坏路径是否更新到 `project-conventions.md` / `common-pitfalls.md`，或在 `Known-Bad Path Promotion` 写明 defer owner？
+- 已知坏环境有稳定替代方案时，`Environment Debt` / `Environment Debt Status` 是否记录了坏环境、稳定替代方案、生产阶段策略、修复触发条件和 owner？
+- 生产开发 / 发布交付中是否默认重试或修复了已知坏环境；如有，是否属于用户授权、环境修复任务、稳定替代方案失效或验证坏路径已修复？
 - 下一阶段起点和最大风险是否写清楚？
 
 ### 7. Diff-to-plan
