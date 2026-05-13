@@ -36,6 +36,13 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - 只要有代码行为变化，默认至少走 `local-checklist`，不能直接记为 `not-needed`。
 - 需要调用 Superpowers `requesting-code-review`、reviewer 子代理或其他外部 reviewer 时，必须先得到用户明确同意。
 - 如果当前会话没有子代理权限、用户未授权或运行时不支持，就先完成 `local-checklist`，并明确记录没有执行 `enhanced-review` 的原因和风险。
+- `high` / `release` 任务必须评估是否需要 isolated reviewer；必须评估不等于必须启动，只有命中触发条件且工具可用 / 已授权时才启动。
+- `release + external-system` 且涉及认证、权限、租户隔离、数据库、部署、回滚、容器替换、多个 waiver / tooling gap、长会话或复杂跨平台证据时，优先把 isolated reviewer 作为 `enhanced-review` 候选。
+- 文档、注释、文案、格式化、单文件小 bug、低风险重构、已知模块 focused test 修复，不默认触发 isolated reviewer。
+- isolated reviewer 必须只读、有范围和时间 / token / 文件预算；默认只读当前 diff、三文件和 evidence，不全仓扫描、不读取完整聊天历史、不生成新计划。
+- 启动前必须准备 `.agent-state/runs/<run_id>/isolated-review/` review packet；不得把原始 `.env`、私钥、token、生产凭据、未脱敏 HAR / trace 或数据库 dump 放入 packet。
+- reviewer 发现必须标注 Evidence Level：`direct / indirect / unverified`；只有 `direct` 可支撑 S0 / S1 blocking，`indirect` 只能要求 `needs-more-evidence`，`unverified` 不能阻断。
+- reviewer 不可用时，不阻断交付；执行本地 S0/S1 Red-team，记录 `reviewer-unavailable` waiver、替代证据和未执行原因，不得静默跳过。
 - 如果当前 `Risk Tier` 是 `high` 或 `release`，先查看 `.agents/references/tooling-map.md` 是否有相关 `warn` 或 `block` 工具；只运行与本次改动匹配的工具，不默认跑全量工具。
 - 工具选择必须优先使用 `.agents/scripts/tooling-router.py --mode plan`；需要执行时使用 `.agents/scripts/tooling-router.py --mode run`，不要在 review 中手工复制一套工具路由逻辑。
 - `release` review 必须查看 `progress.md` 的 `Changed Files Manifest`、`Dirty Worktree Summary`、`Verification Waivers`、`Tooling Gaps` 和 `Browser / UI Evidence`；缺失时作为交付风险提出。
@@ -44,6 +51,33 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - 如果临时脚本作为交付证据，必须查看 `Verification Script Capture`；未捕获 command / sha256 / artifact 时不得把脚本结果当作最终证据。
 - `high` / `release` review 必须检查轻量 Grill Check 和 Test Evidence Gate；未触发时写明 `not-needed`，触发但缺失时作为交付风险提出。
 - 外部 skill / tool 只按 External Skill Intake 和 tooling-router 边界处理；不得让外部 skill 绕过三文件、Push Gate 或审批。
+
+## Isolated Reviewer
+`isolated reviewer` 是 `enhanced-review` 的条件增强项，不是默认 gate、主流程或第二事实源。
+
+启动前必须评估：
+- Risk Tier、Impact Scope、是否涉及 auth / permission / tenant isolation / DB / deploy / rollback。
+- 是否存在多个 verification waiver、tooling gap、长会话、膨胀的 `progress.md`、混合脏工作区或复杂 WSL / Windows / SSH / Docker 证据。
+- 是否已有用户授权和可用只读 reviewer；没有则走 fallback。
+
+review packet 最小内容：
+- `.agent-state/runs/<run_id>/isolated-review/review-packet.md`
+- `diff.patch`
+- `changed-files.txt`
+- `evidence-ledger.md`
+- `waivers.md`
+- `dirty-worktree-summary.json`
+
+reviewer 禁止：
+- Write / Edit、commit / push、部署、数据库写入、读取 secrets、创建新计划或新状态源。
+- 读取原始 `.env` / `.env.*`、私钥、token、生产凭据、未脱敏 HAR / trace、数据库 dump。
+- 将 `indirect` 或 `unverified` 判断升级为 blocking finding。
+
+主 Codex 必须逐条裁决 reviewer finding：
+- `accepted`
+- `rejected`
+- `needs-more-evidence`
+- `deferred`
 
 ## Local review mode
 `local-checklist` 是混合审查，不是纯 LLM 肉眼 review，也不是只跑 linter。
@@ -167,3 +201,4 @@ Red-team 是本文件的高风险子清单，不是独立 gate。
 - 在 `progress.md` 的 `Workflow Trace` 里记录 `code_review` 实际档位：`not-needed / local-checklist / enhanced-review`。
 - 如果选择 `not-needed`，写明“为什么是无行为变化”。
 - 如果选择 `enhanced-review` 但没有真正执行，写明阻塞原因，例如“未获用户明确同意”或“当前运行时不支持子代理”。
+- 如果 isolated reviewer 被评估为 preferred 但不可用，写明 `reviewer-unavailable`、fallback 的本地 S0/S1 Red-team 结果和替代证据。

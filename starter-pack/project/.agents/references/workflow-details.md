@@ -47,6 +47,44 @@ Trigger Eval：
 - Expected artifacts：明确最多允许写入的路径；默认不得写 `.codex/`、全局 Codex Home 或外部系统。
 - Exit criteria：说明成功、失败和回退条件。不要写自动 collision 判定脚本；这只是准入 checklist 和 review 证据。
 
+## External / Isolated Agent Review
+Isolated reviewer 是 `enhanced-review` 的条件增强项，不是默认 gate、主流程或第二事实源。
+
+Required assessment：
+- `high` / `release` 任务必须评估是否需要 isolated reviewer；必须评估不等于必须启动。
+- 只有命中触发条件、工具可用且已获用户授权时才启动 reviewer。
+- `release + external-system` 且涉及 auth / permission / tenant isolation、DB / migration / data repair、deploy / rollback / container replacement、多个 waiver / tooling gap、长会话、混合脏工作区或复杂 WSL / Windows / SSH / Docker 证据时，优先 isolated reviewer。
+- docs / copy / comments、formatting、小 bug、低风险重构、已知模块 focused test fix 不默认触发。
+
+Review packet：
+- 启动前由主 Codex 在 `.agent-state/runs/<run_id>/isolated-review/` 准备受控 packet。
+- 最小文件：`review-packet.md`、`diff.patch`、`changed-files.txt`、`evidence-ledger.md`、`waivers.md`、`dirty-worktree-summary.json`。
+- `review-packet.md` 至少包含 Task、Risk Tier、Impact Scope、Goal、Negative Constraints、Files to review、Evidence、Reviewer task。
+- packet 只放 task contract、当前 diff、Changed Files Manifest、Final Evidence Ledger、waiver、dirty summary、rollback / deploy evidence 摘要。
+- 不放完整聊天历史、无关长日志、原始 `.env` / `.env.*`、私钥、token、production credentials、未脱敏 HAR / trace、数据库 dump。
+- 如果 reviewer 需要判断 secret 是否误提交，只给文件路径、git status、dirty classifier 结果或已脱敏摘要。
+
+Reviewer boundary：
+- 只读：Read、rg / grep、git diff / status、三文件、evidence artifact 摘要。
+- 禁止：Write / Edit、commit / push、deploy、docker compose up/down、数据库写入、访问 secrets、创建新计划或新状态源、自动改写主计划。
+- 默认预算：只读当前 diff + 三文件 + evidence，不做全仓扫描，不追溯完整聊天历史，不生成新计划。
+- 超过时间 / token / 文件范围时，标记 `review-incomplete`，不自动阻断。
+
+Reviewer findings：
+- 每条 finding 必须标注 Evidence Level：`direct / indirect / unverified`。
+- 只有 `direct` evidence 可支持 S0 / S1 blocking finding。
+- `indirect` 最多进入 `needs-more-evidence`。
+- `unverified` 不能阻断，只能作为提示或丢弃。
+
+Fallback：
+- 如果 isolated reviewer preferred 但不可用，执行本地 S0/S1 Red-team。
+- 在 `progress.md` 记录 `reviewer-unavailable` waiver、不可用原因、替代证据和是否允许交付。
+- 不得静默跳过，也不得把 reviewer 不可用当作默认 blocker。
+
+Disposition：
+- 主 Codex 必须逐条裁决 reviewer finding：`accepted / rejected / needs-more-evidence / deferred`。
+- 外部 / 子 agent 输出只是审查意见，不能覆盖 `AGENTS.md`、三文件、Verification Matrix、Push Gate 或用户要求。
+
 ## Brainstorming Design Gate
 `brainstorming` 采用分级 Design Gate，不是所有任务都走完整 spec。
 
@@ -237,7 +275,7 @@ Dependency / Browser Patch Gate 用来约束浏览器自动化、第三方 UI / 
 复杂任务必须在 `progress.md` 中记录实际流程轨迹：
 - Superpowers、brainstorming、risk_tier、impact_scope、read_before_decide。
 - project-context、requirements-to-plan、planning-with-files、tooling-map、tooling-router、verification_matrix、test_strategy。
-- Graphify、ship-check、code_review、red_team、sensitive_guard、push_gate。
+- Graphify、ship-check、code_review、isolated_reviewer、red_team、sensitive_guard、push_gate。
 - 按实际使用状态记录，不把未运行工具写成已通过。
 
 ## Tooling Integration

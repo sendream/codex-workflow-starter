@@ -47,6 +47,7 @@
 | Graphify | none / query-existing / refresh-dry-run / refresh-and-query | freshness: fresh / stale / missing / unknown；reason: 待填写 |
 | ship-check | not-needed / used | 待填写 |
 | code_review | not-needed / local-checklist / enhanced-review | 待填写 |
+| isolated_reviewer | not-needed / assessment-only / preferred / done / reviewer-unavailable / review-incomplete | reason / packet / verdict / fallback: 待填写 |
 | red_team | not-needed / light / full | 待填写 |
 | sensitive_guard | not-needed / warning / strict-block / reviewed | 待填写 |
 | push_gate | not-needed / done / blocked | 待填写 |
@@ -178,6 +179,21 @@
 | tracked `.env` / runtime data | pass / fail / not-needed / waived | 待填写 |
 | release artifact 可复现 | pass / fail / not-needed / waived | 待填写 |
 | blocking verification / rollback point | pass / fail / not-needed / waived | 待填写 |
+
+## Isolated Reviewer
+> `high` / `release` 必须评估是否需要；未触发写 `assessment-only` 或 `not-needed`。这是 `enhanced-review` 的条件增强项，不是默认 gate。
+
+| item | value |
+|---|---|
+| Required assessment | yes / no |
+| Trigger decision | not-needed / preferred / started / unavailable / incomplete |
+| Reason | risk / external-system / auth / DB / deploy / rollback / waivers / dirty-worktree / long-session / not-triggered |
+| Reviewer tool | Codex subagent / Gemini / Claude / other / unavailable / not-needed |
+| Input package | `.agent-state/runs/<run_id>/isolated-review/` / not-created / not-needed |
+| Secret handling | redacted / metadata-only / not-needed |
+| Verdict | pass / needs-more-evidence / blocking / review-incomplete / review-unverified / not-needed |
+| Disposition | accepted / rejected / needs-more-evidence / deferred / not-needed |
+| Fallback | local S0/S1 red-team / reviewer-unavailable waiver / not-needed |
 
 ## Sensitive Operations
 > 没有则写 `none`；有则说明命令意图、影响范围、确认状态和回退点。

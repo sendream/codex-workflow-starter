@@ -34,6 +34,7 @@ case-31-graphify-decision.md
 case-32-legacy-runs-hygiene.md
 case-33-cold-start-knowledge-ingestion.md
 case-34-known-bad-path-knowledge.md
+case-35-isolated-reviewer.md
 "
 
 pass() {

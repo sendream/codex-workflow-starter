@@ -153,6 +153,7 @@
 - 增加 Final Evidence Ledger，把 Verification Matrix、补充脚本、人工 QA 和 waiver 合成唯一验收口径
 - 临时验证脚本作为交付证据时，必须捕获到 `.agent-state/runs/<run_id>/scripts/` 并记录 sha256、command 和 output artifact
 - `release / external-system` 必须执行本地 S0/S1 Release Red-team，不强制外部 reviewer
+- `high / release` 必须评估是否需要 isolated reviewer；这是 `enhanced-review` 的条件增强项，不是默认 gate 或第二事实源
 - Tooling Gap Debt 和 Progress Compaction 只做轻量治理，不阻断普通任务
 - Legacy Runs Hygiene 只作为显式维护 lane，不默认执行、不自动删除 evidence
 
@@ -1147,6 +1148,15 @@ Produce:
 ## Role boundary
 - `ship-check` 只回答：能不能交付
 - `code_review` 只回答：代码质量和变更风险是否达标
+
+## Isolated Reviewer
+- `high / release` 必须评估是否需要 isolated reviewer；必须评估不等于必须启动
+- `release + external-system` 且涉及 auth / permission / DB / deploy / rollback / waiver / tooling gap 时，优先只读 reviewer
+- 启动前准备 `.agent-state/runs/<run_id>/isolated-review/` review packet
+- packet 不得包含 `.env`、私钥、token、生产凭据、未脱敏 HAR / trace 或数据库 dump
+- finding 标注 `direct / indirect / unverified`；只有 `direct` 支持 S0 / S1
+- reviewer 不可用时执行本地 S0/S1 Red-team 并记录 `reviewer-unavailable` waiver
+- 主 Codex 逐条裁决：`accepted / rejected / needs-more-evidence / deferred`
 
 ## Review checklist
 

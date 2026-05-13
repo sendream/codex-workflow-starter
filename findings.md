@@ -97,3 +97,19 @@
 - 决策：新增 behavior eval，模拟 `repo-write` 和 `external-write` 两个 required 工具，均标记 `Approval: required`；未传 `--approved` 时 router 必须返回 `approval-required`、不执行 marker 命令，并写入 `.agent-state/runs/`。
 - 不采用：本轮不把 behavior eval 改成 YAML/Python runner；当前 case 数量仍可接受，先避免增加解析器和文件结构复杂度。
 - Knowledge Promotion：同步 `README`、`workflow-details.md`、case-27、case-29 和总方案文档，说明 behavior eval 覆盖 repo-write / external-write 未授权不执行。
+
+## Follow-up Findings: Isolated Reviewer Enhanced Review
+- 时间：2026-05-13
+- 来源：第三方专家意见、Gemini 3.1 Pro 复评、Codex 本地规则复核。
+- 结论：采纳 isolated reviewer 机制，但只作为 `enhanced-review` 的条件增强项；它不是默认 gate、主流程或第二事实源。
+- 关键边界：
+  - `high / release` 必须评估是否需要 reviewer，但不等于必须启动。
+  - 启动前必须生成 `.agent-state/runs/<run_id>/isolated-review/` packet。
+  - reviewer 只读，禁止写文件、部署、push、DB 写、访问 secrets 或创建新状态源。
+  - finding 使用 `direct / indirect / unverified` evidence level；只有 `direct` 可支撑 S0 / S1。
+  - reviewer 不可用时执行本地 S0/S1 Red-team，并记录 `reviewer-unavailable` waiver 和替代证据。
+- 不采用：
+  - 不让所有代码改动默认 reviewer。
+  - 不把 reviewer 不可用作为默认 blocker。
+  - 不让 reviewer 自动修改计划、代码或外部系统。
+- Knowledge Promotion：更新 `code_review.md`、`workflow-details.md`、`progress.md` 模板、case-35、README 和总方案文档。

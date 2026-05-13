@@ -125,6 +125,13 @@ starter pack 的 code review 也是分级 gate，不是每次代码改动都默�
 
 如果 `enhanced-review` 需要子代理或外部 reviewer，必须先得到用户明确同意；未获同意时，先做 `local-checklist`，并在 `progress.md` 记录原因和风险。
 
+`isolated reviewer` 是 `enhanced-review` 的条件增强项，不是默认 gate：
+- `high` / `release` 必须评估是否需要 isolated reviewer，但不等于必须启动。
+- `release + external-system` 且涉及 auth / permission / DB / deploy / rollback / waiver / tooling gap / 长会话 / 混合脏工作区时，优先启动只读 reviewer。
+- 启动前准备 `.agent-state/runs/<run_id>/isolated-review/` review packet；不得放入 `.env`、私钥、token、生产凭据、未脱敏 trace / HAR 或数据库 dump。
+- reviewer finding 标注 `direct / indirect / unverified`；只有 `direct` 可支持 S0 / S1，主 Codex 必须逐条裁决。
+- reviewer 不可用时执行本地 S0/S1 Red-team，记录 `reviewer-unavailable` waiver 和替代证据，不能静默跳过。
+
 `local-checklist` 采用混合审查：先确认 focused test、lint、typecheck、build、API smoke、browser check 或 tooling-router 证据，再做短语义审查，重点看需求偏离、架构边界、数据一致性和不必要抽象。
 
 review finding 使用独立严重度，避免和 `Risk Tier` 混淆：

@@ -132,3 +132,19 @@
   - `run-workflow-evals.sh` 正向通过，并能看到 external write-scope approval boundary 行为用例。
   - 临时破坏 required eval case 后负向失败。
   - base smoke 和 full profile 临时安装后 smoke 通过。
+
+## Follow-up Plan: Isolated Reviewer Enhanced Review
+- 时间：2026-05-13
+- 需求来源：用户同意第三方专家和 Gemini 复评结论，要求开始设计优化方案并实施。
+- 范围：修改 `codex-workflow` starter、模板、eval、README、总方案，并同步到 `kxslyy` workflow 文件；不改业务源码、不引入 live LLM CI、不新增默认外部 reviewer。
+- 目标：
+  - 把 isolated reviewer 固化为 `enhanced-review` 的条件增强项。
+  - 明确 `high / release` 必须评估，不等于必须启动。
+  - 增加 review packet、脱敏、只读权限、evidence level、预算和 fallback 规则。
+  - 增加确定性 eval，防止规则滑坡成所有代码改动默认 reviewer。
+- 验收：
+  - starter base smoke 通过。
+  - workflow eval 通过并强制包含 case-35。
+  - full profile 临时应用后 smoke 通过。
+  - kxslyy 同步后 smoke/eval 通过。
+  - `git diff --check` 通过。

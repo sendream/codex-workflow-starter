@@ -124,3 +124,30 @@
   - 未同步业务项目。
   - 未把 behavior eval 重构为 YAML/Python runner。
   - 未新增外部工具或 live LLM eval。
+
+## Follow-up Progress: Isolated Reviewer Enhanced Review
+- 时间：2026-05-13
+- 状态：completed
+- 已完成：
+  - `starter-pack/project/code_review.md` 增加 isolated reviewer 条件增强规则。
+  - `starter-pack/project/.agents/references/workflow-details.md` 增加 External / Isolated Agent Review 细则。
+  - `starter-pack/project/.agents/templates/progress.md` 增加 `isolated_reviewer` trace 和 `Isolated Reviewer` 记录块。
+  - 新增 `case-35-isolated-reviewer.md`，并加入 eval required cases。
+  - `verify-workflow-smoke.sh` 增加 isolated reviewer 关键短语断言。
+  - `starter-pack/README.md` 和 `codex_multi_project_final_total_v5.md` 已同步说明。
+- 同步：
+  - 已增量同步到 `/mnt/c/Users/admin/Desktop/kaifa/kxslpt/kxslyy` 的 workflow 文件。
+  - 未覆盖业务源码；`kxslyy` workflow 文件在该业务仓库内仍是未跟踪文件状态。
+- 验证：
+  - `sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh && bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` 通过。
+  - `cd starter-pack/project && bash .agents/scripts/verify-workflow-smoke.sh` 通过。
+  - `cd starter-pack/project && sh .agents/scripts/run-workflow-evals.sh` 通过。
+  - 临时移除 `case-35-isolated-reviewer.md` 后运行 eval，按预期失败 `missing required eval case`。
+  - 临时目录执行 `apply-starter-pack.sh --project-dir <tmp> --profile full --merge-hooks` 后运行 smoke 通过。
+  - `bash starter-pack/scripts/verify-starter-pack-contract.sh` 通过。
+  - `git diff --check` 通过。
+  - `kxslyy`: `sh -n .agents/scripts/run-workflow-evals.sh && bash -n .agents/scripts/verify-workflow-smoke.sh` 通过。
+  - `kxslyy`: `bash .agents/scripts/verify-workflow-smoke.sh` 通过。
+  - `kxslyy`: `sh .agents/scripts/run-workflow-evals.sh` 通过。
+- 剩余风险：
+  - `kxslyy` 当前存在大量既有业务修改和 runtime data tracked dirty，本轮只同步 workflow，不处理这些业务改动。
