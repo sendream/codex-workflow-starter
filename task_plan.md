@@ -148,3 +148,21 @@
   - full profile 临时应用后 smoke 通过。
   - kxslyy 同步后 smoke/eval 通过。
   - `git diff --check` 通过。
+
+## Follow-up Plan: Local Skill Promotion Gate
+- 时间：2026-05-13
+- 需求来源：用户同意第三方专家补充建议，要求按方案实施“本地 skill 沉淀是评估门，不是自动创建机制”。
+- 范围：修改 `codex-workflow` starter 模板、eval、smoke、README、总方案，并同步到 `kxslyy` workflow 文件；不创建新的业务 skill、不安装全局 skill、不改业务源码。
+- 目标：
+  - 明确 `recommend-create` / `recommend-promote` 只是建议，不是授权。
+  - 增加 Local Skill Candidate Log 和 progress 收口评估。
+  - 规定项目事实先更新 `.agents/references/`，再更新 skill 引用或 SOP。
+  - 增加 De-projectization Check，防止项目专属 skill 直接晋升 starter-pack / global。
+  - 增加确定性 eval 和 smoke 断言，防止规则滑坡成自动创建 / 自动升级。
+- 验收：
+  - starter base smoke 通过。
+  - workflow eval 通过并强制包含 case-36。
+  - 临时移除 case-36 后 eval 预期失败。
+  - full profile 临时应用后 smoke 通过。
+  - kxslyy 同步后 smoke/eval 通过。
+  - `git diff --check` 通过。

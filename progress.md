@@ -151,3 +151,43 @@
   - `kxslyy`: `sh .agents/scripts/run-workflow-evals.sh` 通过。
 - 剩余风险：
   - `kxslyy` 当前存在大量既有业务修改和 runtime data tracked dirty，本轮只同步 workflow，不处理这些业务改动。
+
+## Follow-up Progress: Local Skill Promotion Gate
+- 时间：2026-05-13
+- 状态：completed
+- 已完成：
+  - `starter-pack/project/.agents/references/workflow-details.md` 增加 Local Skill Promotion / Update Assessment。
+  - `starter-pack/project/.agents/templates/findings.md` 增加 `Local Skill Candidate Log`。
+  - `starter-pack/project/.agents/templates/progress.md` 增加本地 skill 收口评估块。
+  - `case-21-skill-authoring.md` 补“不得自动创建 / 自动更新 / 自动全局化”边界。
+  - 新增 `case-36-local-skill-promotion.md`，并加入 eval required cases。
+  - `verify-workflow-smoke.sh` 增加 case-36、recommend-create 非授权、references 事实源、De-projectization Check、候选日志非 tracker 等断言。
+  - full profile smoke 同步增加 case-36 和本地 skill promotion 关键断言，避免 full 覆盖 base 检查。
+  - `starter-pack/README.md` 和 `codex_multi_project_final_total_v5.md` 已同步说明。
+- 验证：
+  - `sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh` 通过。
+  - `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` 通过。
+  - `bash -n starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh` 通过。
+  - `cd starter-pack/project && bash .agents/scripts/verify-workflow-smoke.sh` 通过。
+  - `cd starter-pack/project && sh .agents/scripts/run-workflow-evals.sh` 通过，31 个 eval case，含 case-36。
+  - `python3 starter-pack/project/.agents/scripts/validate-local-skills.py starter-pack/project` 通过。
+  - `bash starter-pack/scripts/verify-starter-pack-contract.sh` 通过。
+  - 临时移除 `case-36-local-skill-promotion.md` 后运行 eval，按预期失败 `Workflow evals failed: 1 failure(s)`。
+  - 临时目录执行 `apply-starter-pack.sh --project-dir <tmp> --profile full --merge-hooks` 后运行 smoke 通过。
+  - `git diff --check` 通过。
+  - `kxslyy`: `sh -n .agents/scripts/run-workflow-evals.sh && bash -n .agents/scripts/verify-workflow-smoke.sh` 通过。
+  - `kxslyy`: `python3 .agents/scripts/validate-local-skills.py .` 通过。
+  - `kxslyy`: `bash .agents/scripts/verify-workflow-smoke.sh` 通过。
+  - `kxslyy`: `sh .agents/scripts/run-workflow-evals.sh` 通过，36 个 eval case，含 case-36。
+  - `kxslyy`: workflow 文件 trailing whitespace 检查通过（这些文件在业务仓库内多为 untracked，未用 `git diff --check` 代表完整检查）。
+- 同步：
+  - 已增量同步到 `/mnt/c/Users/admin/Desktop/kaifa/kxslpt/kxslyy` 的 workflow 文件。
+  - 未覆盖业务源码；`kxslyy` workflow 文件在该业务仓库内仍是未跟踪文件状态。
+- Local Skill Promotion / Update Assessment：
+  - Decision：none。
+  - Skill：not-needed。
+  - Reason：本轮改的是 workflow gate 和模板，不创建项目专项 skill。
+  - Evidence：base smoke / eval / negative eval / full smoke。
+  - Next action：等待用户决定是否 commit / push。
+- 剩余风险：
+  - `kxslyy` 当前存在大量既有业务修改和 runtime data tracked dirty，本轮只同步 workflow，不处理这些业务改动。

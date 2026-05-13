@@ -230,6 +230,17 @@
 |---|---|---|---|
 | none / 待填写 | catalog-only / repo-local / tooling-router / rejected / trial | 重复 / 权限 / 验证 / 项目需要 / 待填写 | not-needed / 待填写 |
 
+## Local Skill Promotion / Update Assessment
+> 只做评估，不自动创建 / 更新 / 推广 skill。`recommend-create` / `recommend-promote` 不是授权。
+
+| item | value |
+|---|---|
+| Decision | none / candidate / update-needed / recommend-create / recommend-promote / defer |
+| Skill | not-needed / `.agents/skills/<name>/SKILL.md` / 待填写 |
+| Reason | repeated SOP / release-deploy / review gap / known-bad path / facts changed / not-needed / 待填写 |
+| Evidence | `.agent-state/runs/<run_id>/...` / findings / progress / none |
+| Next action | no action / ask user authorization / update references first / run skill-creator / validate-local-skills / de-projectization check / defer |
+
 ## Defect Status
 > 仅在 bugfix、回归、测试失败、生产问题或用户可复现异常时填写；非缺陷任务可写 `not-needed`。
 

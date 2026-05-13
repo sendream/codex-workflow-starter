@@ -113,3 +113,23 @@
   - 不把 reviewer 不可用作为默认 blocker。
   - 不让 reviewer 自动修改计划、代码或外部系统。
 - Knowledge Promotion：更新 `code_review.md`、`workflow-details.md`、`progress.md` 模板、case-35、README 和总方案文档。
+
+## Follow-up Findings: Local Skill Promotion Gate
+- 时间：2026-05-13
+- 来源：第三方专家补充建议、用户授权实施、Codex 本地规则复核。
+- 结论：采纳“自动评估，显式创建；项目内闭环，稳定后再抽象”的本地 skill 沉淀规则。
+- 关键边界：
+  - `recommend-create` / `recommend-promote` 不是授权；没有用户明确要求时不得创建、更新、推广或安装 skill。
+  - 项目事实变更必须先更新 `.agents/references/`，再更新 skill 引用或 SOP；references 是事实源，skill 是可执行 SOP。
+  - `Local Skill Candidate Log` 只记录候选，不记录负责人、截止日期或状态流转，不能成为第二套 tracker。
+  - 项目 skill 默认项目专属；进入 starter-pack / global 前必须做 `De-projectization Check`。
+- 不采用：
+  - 不让 workflow 自动创建 / 自动更新 skill。
+  - 不把所有项目知识都转成 skill。
+  - 不安装新的外部 skill 或全局 skill。
+- Knowledge Promotion：更新 `workflow-details.md`、`findings.md` / `progress.md` 模板、case-21、case-36、README 和总方案文档。
+
+## Local Skill Candidate Log
+| item | type | trigger | evidence | decision | notes |
+|---|---|---|---|---|---|
+| Local Skill Promotion Gate | none | 本轮就是 workflow 规则增强，不是项目 SOP skill 创建任务 | starter smoke/eval | none | 未创建新 skill；仅补评估门和回归用例 |

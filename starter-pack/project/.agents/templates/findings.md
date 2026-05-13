@@ -79,6 +79,14 @@
 | `requirements-index.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | 待填写 |
 | `feature-index.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | 待填写 |
 
+## Local Skill Candidate Log
+> 只记录“是否值得未来创建 / 更新 repo-local skill”。不要记录负责人、截止日期或状态流转；this log is not a tracker。
+> Decision 只用：`none / candidate / update-needed / recommend-create / recommend-promote / defer`。`recommend-create` / `recommend-promote` 不是授权。
+
+| item | type | trigger | evidence | decision | notes |
+|---|---|---|---|---|---|
+| not-needed / 待填写 | new-skill-candidate / skill-update-candidate / starter-pack-promotion-candidate / global-skill-candidate / none | repeated SOP / release / review / known-bad path / 待填写 | `.agent-state/runs/<run_id>/...` / findings / progress / none | none / candidate / update-needed / recommend-create / recommend-promote / defer | facts before skill；references are source of truth |
+
 ## Known-Bad Path Promotion
 > 如果本任务出现重复环境坑、构建坑、部署坑、WSL / Windows 路径坑、浏览器回归坑或外部命令卡住，收口时必须填写；没有则写 `not-needed`。
 

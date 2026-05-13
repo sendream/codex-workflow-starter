@@ -387,6 +387,46 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - `defer`：结论可能稳定但本轮不更新，写明 owner / follow-up。
 - `none`：没有可沉淀的长期知识，写明原因。
 
+## Local Skill Promotion / Update Assessment
+Local skill creation and update are assessment-gated, not automatic. The workflow may recommend local skill creation, update, or promotion; it must not create, update, promote, or install a skill automatically.
+
+触发条件：
+- `high` / `release` 任务使用了 repo-local skill。
+- 重复 SOP、重复坑、稳定发布 / 部署流程或高风险 review 流程出现至少 2 次。
+- 本轮修改 workflow、references、skills，或 ship-check / code_review 发现 skill 缺口。
+
+决策值只用：
+- `none`：没有 skill 沉淀价值。
+- `candidate`：记录候选，继续观察。
+- `update-needed`：现有 repo-local skill 需要更新，但不自动修改。
+- `recommend-create`：建议新建 repo-local skill；这只是建议，不是执行许可。
+- `recommend-promote`：建议从项目 skill 抽象到 starter-pack；这只是建议，不是执行许可。
+- `defer`：有价值但证据不足、时机不合适或用户未授权。
+
+禁止使用：`create-now`、`auto-create`、`auto-promote`、`self-update`。
+
+边界：
+- `recommend-create` / `recommend-promote` 不是授权；只有用户明确要求“创建 / 更新 / 推广这个 skill”，或任务本身明确要求“沉淀成 skill”，才可执行。
+- Skill 不能自动修改自己；执行中发现缺口时，先写入 `findings.md` / `progress.md`，收口再评估。
+- 项目事实变更时先更新 `.agents/references/`，再更新 skill 的引用或 SOP；references are source of truth, skills are SOP.
+- `Local Skill Candidate Log` 只记录候选，不记录负责人、截止日期或状态流转；它不是 issue tracker 或第二套任务系统。
+- 创建或更新 skill 必须走 `$skill-creator`、`.agents/scripts/validate-local-skills.py`、workflow smoke / eval。
+
+适合 skill 化：
+- 高频重复出现，有明确触发词、稳定输入输出、固定步骤、验证标准和 forbidden actions。
+- 能减少主会话重复解释，且不会创建第二套 plan / progress / handoff。
+- 项目事实能通过 `.agents/references/` 引用，而不是复制进 skill。
+
+不适合 skill 化：
+- 单纯事实说明、当前状态、一次性事故复盘、尚未稳定的 workaround。
+- 项目配置细节本身；这些应进入 `.agents/references/`。
+- 会替代 `requirements-to-plan`、`planning-with-files`、`ship-check` 或 `code_review.md` 的第二流程。
+
+De-projectization Check：
+- 从项目 skill 晋升到 starter-pack / global 前，必须移除项目名、路径、host、部署目标、账号环境和 kxslyy-only 假设。
+- 项目事实改为参数或 references；保留正向和负向触发 case。
+- 确认不默认 external-write、不读取 secrets、不创建第二状态源、不重复已有 starter-pack skill。
+
 ## Runtime State
 - `.agent-state/flags/` 保存 hook flags、smoke markers、latest-smoke.log、Graphify stale 标记和 lock。
 - `.agent-state/runs/<run_id>/` 保存运行证据、stdout/stderr、JSON、截图、trace 和 manifest。

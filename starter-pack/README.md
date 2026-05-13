@@ -168,6 +168,18 @@ Red-team checklist 融入 `code_review.md`，不是独立 gate：
 
 确定性 CLI、扫描、CI 日志抓取、Sentry 事件读取、Web 测试探针等不应包装成第二套 LLM workflow；优先登记到 `.agents/references/tooling-map.md`，通过 `.agents/scripts/tooling-router.py` 显式运行。自动 PR 评论、push、部署、关闭 issue、更新 Sentry / Linear / Jira 等外部写操作必须先获得用户明确授权。
 
+## Local Skill Promotion Gate
+
+repo-local skill 的创建和更新是评估门，不是自动创建机制：
+- workflow 可以在执行中记录 `new-skill-candidate`、`skill-update-candidate` 或 `recommend-create`，但这些只是建议，不是执行许可。
+- 只有用户明确要求创建 / 更新 / 推广 skill，或任务本身明确要求“沉淀成 skill”时，才可以动手。
+- 项目事实变化必须先更新 `.agents/references/`，再更新 skill 的引用或 SOP；references 是事实源，skill 是可执行 playbook。
+- `findings.md` 的 `Local Skill Candidate Log` 只记录候选，不记录负责人、截止日期或状态流转，不能变成第二套 issue / tracker。
+- 新增或大改本地 skill 时，优先使用 `$skill-creator`，并运行 `.agents/scripts/validate-local-skills.py`、workflow smoke 和相关 eval。
+- 项目 skill 默认项目专属；稳定使用 3-5 次且通过去项目化审查后，才评估是否抽象进 starter-pack。全局推广是例外，不是默认路径。
+
+适合沉淀为本地 skill 的经验必须同时具备：高频重复、触发条件清晰、输入输出稳定、执行路径有边界、验证证据明确、禁止动作清楚，并且不会创建第二套 plan / progress / handoff 系统。
+
 ## Risk Tier / Verification Matrix / Tooling Map
 
 starter pack 使用风险分级控制流程税：
@@ -548,4 +560,4 @@ starter pack 已提供 `.agents/skills/planning-with-files/SKILL.md`。该 skill
 .agents/scripts/verify-workflow-smoke.sh
 ```
 
-这条规则只约束 repo-local workflow skill 的制作质量，不会把项目知识写入全局 Codex Home。
+这条规则只约束 repo-local workflow skill 的制作质量，不会把项目知识写入全局 Codex Home。普通任务发现重复 SOP 时，只能先写入 `findings.md` 的 `Local Skill Candidate Log` 和 `progress.md` 的收口评估；`recommend-create` / `recommend-promote` 不是授权，不能自动创建、自动更新或自动全局化。

@@ -15,7 +15,7 @@
 9. **Verification Matrix 把改动类型映射到最小必要验证**
 10. **Stop hook 默认 warning，strict mode 才 block**
 11. **release 任务必须记录变更清单、验证豁免和 UI / 浏览器证据**
-12. **repo-local skill 新增和修改优先按 `$skill-creator` 规范制作，并用本地 validator 验证**
+12. **repo-local skill 新增和修改是评估门，不自动创建；授权后才按 `$skill-creator` 规范制作，并用本地 validator 验证**
 13. **WSL / Windows 路径策略显式化，不使用 PreToolUse 自动路径改写**
 14. **敏感操作 guard 默认 warning-first，strict mode 才 block**
 15. **Red-team checklist 融入 Code Review Gate，push 前必须本地自检**
@@ -27,6 +27,7 @@
 - 多项目可长期维护
 - 规则不漂移
 - skill 不乱触发
+- skill 不自我膨胀
 - 图谱不失控
 - hooks 不互相覆盖
 - 流程升级后能回归验证
@@ -465,6 +466,9 @@ project-x/
 - 必需验证必须有 evidence：命令、exit code、`.agent-state/runs/<run_id>/...`、截图路径、trace/report、API 响应摘要或人工 QA 记录；旧 `.agents/runs/<run_id>/...` 只做兼容读取。
 - `Requirement Contract` 固化四个轻量字段：用户可见目标、非目标、验收口径、负向约束。
 - External Skill Intake 必须包含 trigger eval：positive prompts、negative prompts、collision check、permission check、expected artifacts 和 exit criteria。
+- Local Skill Promotion / Update Assessment 是评估门，不是自动创建机制；`recommend-create` / `recommend-promote` 只是建议，不是授权。
+- 项目事实变化必须先更新 `.agents/references/`，再更新 skill 的引用或 SOP；references 是事实源，skill 是可执行 playbook。
+- `Local Skill Candidate Log` 只记录候选，不记录负责人、截止日期或状态流转，不能变成第二套 tracker。
 - Docs Freshness 只在 API / SDK / 云服务、依赖版本、部署、鉴权、浏览器自动化或新工具接入时触发；结果只进 `findings.md`，不直接成为执行指令。
 - Code Review findings 使用 `S0 Blocker / S1 Critical / S2 Major / S3 Minor`，避免和 `Risk Tier` 混淆。
 - 每个验收项必须映射到至少一种 evidence method；optional / not-needed 不写长篇 waiver，required 失败、超时或替代验证才必须写 waiver。
@@ -799,6 +803,16 @@ Refresh when:
 
 ## repo-local skills（治理增强版）
 
+`.agents/skills/` 中的 workflow skill 默认是项目专属资产，不是 Codex Home 全局 skill，也不是 starter-pack 自动成长出来的全局能力。
+
+本地 skill 沉淀规则：
+- 执行中发现重复 SOP / 重复坑，只能先记录到 `findings.md` 的 `Local Skill Candidate Log` 和 `progress.md` 的收口评估。
+- 决策值只允许 `none / candidate / update-needed / recommend-create / recommend-promote / defer`。
+- `recommend-create` / `recommend-promote` 不是授权；只有用户明确要求创建、更新或推广 skill 时才动手。
+- skill 不得自动修改自己，不得自动安装到全局，不得创建第二套 plan / progress / handoff。
+- 项目事实先进入 `.agents/references/`，skill 只引用事实源并描述可执行 SOP。
+- 项目 skill 稳定使用 3-5 次，且覆盖不同场景、失败恢复、验证证据和负向触发后，才进入 starter-pack 抽象评估；含项目路径、主机、部署事实的 skill 必须先做 `De-projectization Check`。
+
 ## 1. `project-context/SKILL.md`
 
 ```md
@@ -1058,6 +1072,13 @@ Produce:
 | `requirements-index.md` | yes / no / not-needed | updated / deferred / not-needed |  |
 | `feature-index.md` | yes / no / not-needed | updated / deferred / not-needed |  |
 ```
+
+## Local Skill Candidate Log
+只记录某条经验是否值得未来创建 / 更新成本地 skill；recommend-create / recommend-promote 不是授权。本表不记录负责人、截止日期或状态流转，this log is not a tracker。
+
+| item | type | trigger | evidence | decision | notes |
+|---|---|---|---|---|---|
+| not-needed / 待填写 | new-skill-candidate / skill-update-candidate / starter-pack-promotion-candidate / global-skill-candidate / none | repeated SOP / repeated pitfall / release review / not-needed | command / artifact / findings row / progress row | none / candidate / update-needed / recommend-create / recommend-promote / defer | 待填写 |
 
 ## Known-Bad Path Promotion
 | known-bad path | stable path | decision | target | source evidence | owner / refresh when |
