@@ -45,8 +45,9 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - reviewer 不可用时，不阻断交付；执行本地 S0/S1 Red-team，记录 `reviewer-unavailable` waiver、替代证据和未执行原因，不得静默跳过。
 - 如果当前 `Risk Tier` 是 `high` 或 `release`，先查看 `.agents/references/tooling-map.md` 是否有相关 `warn` 或 `block` 工具；只运行与本次改动匹配的工具，不默认跑全量工具。
 - 工具选择必须优先使用 `.agents/scripts/tooling-router.py --mode plan`；需要执行时使用 `.agents/scripts/tooling-router.py --mode run`，不要在 review 中手工复制一套工具路由逻辑。
-- `release` review 必须查看 `progress.md` 的 `Changed Files Manifest`、`Dirty Worktree Summary`、`Verification Waivers`、`Tooling Gaps` 和 `Browser / UI Evidence`；缺失时作为交付风险提出。
+- `release` review 必须查看 `progress.md` 的 `Changed Files Manifest`、`Dirty Worktree Summary`、`Release Artifact Source Gate`、`Verification Waivers`、`Tooling Gaps` 和 `Browser / UI Evidence`；缺失时作为交付风险提出。
 - `release / external-system` review 必须查看 `Release S0/S1 Red-team`；缺失时至少按 S1 提出，发现权限绕过、生产配置误改、runtime data 混入或不可回滚发布时按 S0 提出。
+- `release / external-system` 如果构建 jar / dist / container / 部署包，必须检查产物来源是否为 `clean-source-build / source-manifest-build / allowed-diff-build` 之一；dirty source 未解释且没有用户 explicit user risk acceptance 时按 S1，可能混入 secrets、runtime data 或无关生产行为时按 S0。
 - `high` / `release` review 必须查看 `Final Evidence Ledger`；Matrix、补充脚本、人工 QA 和 waiver 口径不一致时按 S1 / S2 提出。
 - 如果临时脚本作为交付证据，必须查看 `Verification Script Capture`；未捕获 command / sha256 / artifact 时不得把脚本结果当作最终证据。
 - `high` / `release` review 必须检查轻量 Grill Check 和 Test Evidence Gate；未触发时写明 `not-needed`，触发但缺失时作为交付风险提出。
@@ -131,6 +132,7 @@ reviewer 禁止：
 - `task_plan.md`、`findings.md`、`progress.md` 是否同步更新？
 - `Changed Files Manifest` 是否区分了本任务改动、既有脏文件、生成物和部署包；多人协作或多子仓库场景是否记录了 `repo / branch / base` 和 `collaboration notes`？
 - `Dirty Worktree Summary` 是否解释了敏感文件、生成物、大文件、部署包和无关文件如何排除或授权？
+- `Release Artifact Source Gate` 是否记录 `.agent-state/runs/<run_id>/release-source/`、artifact sha256、allowed source scope 和无关 dirty source 处理结论？
 - `Diff-to-Plan` 是否检查了实际改动文件、负向约束和意外文件说明？
 - 如果引入外部 skill / tool，`External Skill Intake` 是否说明了 catalog-only、repo-local、tooling-router、rejected 或 trial 决策，以及权限边界？
 - 需要更新的 README、references、ADR 或配置说明是否已更新，或在 `Knowledge Promotion` 写明不更新理由？

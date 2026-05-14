@@ -202,6 +202,7 @@
 - [ ] `high` / `release`：`Changed Files Manifest` 已写入 `progress.md`
 - [ ] `high` / `release`：Red-team checklist 结论已写入 `progress.md`
 - [ ] `release / external-system`：本地 S0/S1 Release Red-team 已完成，或有明确 waiver
+- [ ] `release / external-system` 且构建 jar / dist / container / 部署包：`Release Artifact Source Gate` 已记录 `clean-source-build / source-manifest-build / allowed-diff-build`，或有用户显式风险接受
 - [ ] commit / push：staged/tracked diff 中无未解释 `.env*`、runtime data、dump、HAR、trace 或大文件
 - [ ] 必需验证失败、超时或被替代时：`Verification Waivers` 已写入 `progress.md`
 - [ ] `release` 级 UI / 浏览器改动：`Browser / UI Evidence` 已写入 `progress.md`，或已写明跳过原因

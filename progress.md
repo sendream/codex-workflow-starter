@@ -191,3 +191,33 @@
   - Next action：等待用户决定是否 commit / push。
 - 剩余风险：
   - `kxslyy` 当前存在大量既有业务修改和 runtime data tracked dirty，本轮只同步 workflow，不处理这些业务改动。
+
+## Follow-up Progress: Release Artifact Source Gate P0/P1
+- 时间：2026-05-14
+- 状态：completed
+- 已完成：
+  - `workflow-details.md` 增加 Release Artifact Source Gate，并补 Design Gate 字段契约、Pattern Escalation full regression 漂移规则。
+  - `progress.md` 模板增加 `release_artifact_source_gate` trace、`Release Artifact Source Gate` 记录块和 `Pattern Escalation` 记录块。
+  - `task_plan.md` 模板增加 release artifact source 验收检查项。
+  - `ship-check` 和 `code_review.md` 增加 release artifact source 检查。
+  - `project-conventions.md` / `common-pitfalls.md` 增加 field contract / nullability 与 empty business value vs DB `NOT NULL` 模板知识。
+  - 新增 `case-37-release-artifact-source-gate.md`，并加入 eval runner 和 base/full smoke 断言。
+  - `starter-pack/README.md` 和 `codex_multi_project_final_total_v5.md` 已同步说明。
+- 验证：
+  - `sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh` 通过。
+  - `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` 通过。
+  - `bash -n starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh` 通过。
+  - `cd starter-pack/project && bash .agents/scripts/verify-workflow-smoke.sh` 通过。
+  - `cd starter-pack/project && sh .agents/scripts/run-workflow-evals.sh` 通过，32 个 eval case，含 case-37。
+  - `python3 starter-pack/project/.agents/scripts/validate-local-skills.py starter-pack/project` 通过。
+  - `bash starter-pack/scripts/verify-starter-pack-contract.sh` 通过。
+  - 临时移除 `case-37-release-artifact-source-gate.md` 后运行 eval，按预期失败 `Workflow evals failed: 1 failure(s)`。
+  - 临时移除 progress 模板中的 release-source packet 路径后运行 smoke，按预期失败 `progress template records release-source packet`。
+  - 临时目录执行 `apply-starter-pack.sh --project-dir <tmp> --profile full --merge-hooks` 后运行 full smoke 通过。
+  - `git diff --check` 通过。
+- Local Skill Promotion / Update Assessment：
+  - Decision：none。
+  - Skill：not-needed。
+  - Reason：本轮改的是 workflow gate 和模板，不创建项目专项 skill。
+  - Evidence：base smoke / eval / negative eval / full smoke / starter contract。
+  - Next action：如用户要求，提交并推送；业务项目同步需单独授权。

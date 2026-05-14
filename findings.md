@@ -133,3 +133,21 @@
 | item | type | trigger | evidence | decision | notes |
 |---|---|---|---|---|---|
 | Local Skill Promotion Gate | none | 本轮就是 workflow 规则增强，不是项目 SOP skill 创建任务 | starter smoke/eval | none | 未创建新 skill；仅补评估门和回归用例 |
+
+## Follow-up Findings: Release Artifact Source Gate P0/P1
+- 时间：2026-05-14
+- 来源：第三方专家意见、Gemini 3.1 Pro 复评、Codex 本地规则复核。
+- 结论：采纳 P0 `Release Artifact Source Gate`。当前最大缺口不是流程没执行，而是高频 release + dirty worktree + 长会话场景下 jar / dist / container 的源码来源证据不够硬。
+- 关键决策：
+  - 不强制 stash / reset / 清空工作区，避免破坏并行开发状态。
+  - 使用 `clean-source-build / source-manifest-build / allowed-diff-build` 三选一。
+  - dirty worktree 构建发布产物时，证据写入 `.agent-state/runs/<run_id>/release-source/`，`progress.md` 只保留索引和摘要。
+  - 三种模式都不满足时默认阻断部署；只有用户 explicit user risk acceptance 后才可条件继续。
+  - isolated reviewer assessment 保持 P1：release/external-system 必须显式记录评估，但不等于必须启动 reviewer。
+  - 跨前后端字段契约、空值语义、多入口校验默认 Design Gate `light`。
+  - full Maven / full regression 暴露既有漂移时，必须分类为 blocking / waiver / follow-up，不得静默扩大 release scope。
+- Knowledge Promotion：
+  - `workflow-details.md` / `progress.md` / `task_plan.md` / `ship-check` / `code_review.md`：promote，固化 Release Artifact Source Gate。
+  - `project-conventions.md` / `common-pitfalls.md`：promote，补字段契约 / nullability 和 empty business value vs DB `NOT NULL` 样例。
+  - `case-37-release-artifact-source-gate.md`：promote，新增确定性回归。
+  - README / 总方案：promote，说明该 gate 是 release/external-system 条件触发，不进入普通 fast path。

@@ -131,6 +131,7 @@ starter pack 的 code review 也是分级 gate，不是每次代码改动都默�
 - 启动前准备 `.agent-state/runs/<run_id>/isolated-review/` review packet；不得放入 `.env`、私钥、token、生产凭据、未脱敏 trace / HAR 或数据库 dump。
 - reviewer finding 标注 `direct / indirect / unverified`；只有 `direct` 可支持 S0 / S1，主 Codex 必须逐条裁决。
 - reviewer 不可用时执行本地 S0/S1 Red-team，记录 `reviewer-unavailable` waiver 和替代证据，不能静默跳过。
+- release / external-system 即使不启动 reviewer，也必须记录 assessment；dirty worktree、deploy、rollback、waiver 或长会话是 preferred reviewer 的强信号。
 
 `local-checklist` 采用混合审查：先确认 focused test、lint、typecheck、build、API smoke、browser check 或 tooling-router 证据，再做短语义审查，重点看需求偏离、架构边界、数据一致性和不必要抽象。
 
@@ -297,6 +298,7 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 发布级任务需要额外防止长期项目里的状态污染：
 - `Changed Files Manifest`：写入 `progress.md`，区分本任务改动、既有脏文件、生成物和部署包。
 - `Dirty Worktree Summary`：commit / push 前用 `.agents/scripts/classify-worktree-dirty.py --format json` 或等效检查，区分 sensitive、generated、workflow-state、source-or-doc 和 large。
+- `Release Artifact Source Gate`：`release / external-system` 构建 jar / dist / container / 部署包时，记录 `clean-source-build / source-manifest-build / allowed-diff-build` 和 `.agent-state/runs/<run_id>/release-source/`；三种模式都不满足时默认阻断，除非用户显式接受风险。
 - `Run Evidence`：写入关键命令、状态和 `.agent-state/runs/<run_id>/manifest.json` / artifact，不把长日志写进 `progress.md`。
 - `Tooling Gaps`：`release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，必须记录 waiver、替代证据或 owner。
 - `Verification Waivers`：必需验证失败、超时、不可运行或被替代验证覆盖时填写，不允许只在最终回复里口头说明。
@@ -510,7 +512,9 @@ Graphify Decision 只用四种模式：
 复杂任务和 release 收口只在风险点增强，不增加普通代码编辑确认：
 
 - Design Re-gate：任务从验收 / 部署 / 排障转为改代码、改行为、改数据流或生产修复时重判。
-- Release S0/S1 Red-team：`release` / `external-system` 必须本地检查权限认证、生产配置、数据回退、runtime data、artifact 可复现和 rollback point。
+- Release S0/S1 Red-team：`release` / `external-system` 必须本地检查权限认证、生产配置、数据回退、runtime data、Release Artifact Source Gate 和 rollback point。
+- Cross-layer Field Contract：跨前后端字段契约、空值语义、导入导出或多入口校验默认 Design Gate `light`，记录字段契约、空值策略、影响入口、兼容性和验证证据。
+- Release Pattern Escalation：full Maven / full regression 暴露既有测试漂移时，不得静默扩大当前 release scope；必须分类为 blocking、waiver with alternative evidence 或 follow-up。
 - Tracked Runtime/Data Guard：push 前 staged diff 中的 `.env*`、runtime data、dump、HAR、trace 或大文件默认阻断。
 - Final Evidence Ledger：把 Matrix、补充脚本、人工 QA 和 waiver 合成唯一验收口径。
 - Verification Script Capture：临时脚本作为交付证据时，复制到 `.agent-state/runs/<run_id>/scripts/` 并记录 sha256、command 和 output artifact。

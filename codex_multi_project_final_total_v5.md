@@ -14,7 +14,7 @@
 8. **外部确定性工具统一登记到 tooling-map，不默认运行所有工具**
 9. **Verification Matrix 把改动类型映射到最小必要验证**
 10. **Stop hook 默认 warning，strict mode 才 block**
-11. **release 任务必须记录变更清单、验证豁免和 UI / 浏览器证据**
+11. **release 任务必须记录变更清单、artifact source、验证豁免和 UI / 浏览器证据**
 12. **repo-local skill 新增和修改是评估门，不自动创建；授权后才按 `$skill-creator` 规范制作，并用本地 validator 验证**
 13. **WSL / Windows 路径策略显式化，不使用 PreToolUse 自动路径改写**
 14. **敏感操作 guard 默认 warning-first，strict mode 才 block**
@@ -22,6 +22,7 @@
 16. **Impact Scope 辅助 Risk Tier，不新增第二套风险分级**
 17. **Execution Table 承载 Micro-Spec / slice，不强制全任务 SDD**
 18. **新项目冷启动按项目层 / 技术层 / 资产层摄入长期知识，不引入 Memory**
+19. **Release Artifact Source Gate 用三选一来源证据约束 dirty worktree 构建产物，不强制 stash**
 
 目标：
 - 多项目可长期维护
@@ -326,6 +327,7 @@ project-x/
 │     ├─ case-17-stop-hook-soft-gate.md
 │     ├─ case-18-tooling-router.md
 │     ├─ case-19-release-hygiene.md
+│     ├─ case-37-release-artifact-source-gate.md
 │     └─ case-33-cold-start-knowledge-ingestion.md
 ├─ graphify-out/             # 按需启用
 ├─ .graphifyignore           # 按需启用
@@ -432,6 +434,7 @@ project-x/
    - `progress.md`
 7. 开始执行前按 `Risk Tier` 和模板伸缩规则填写必要的 `Requirement Contract`、`Negative Constraints`、`Verification Matrix`、`Execution Table` 等字段
 8. 如果任务从纯验证、部署确认或问题定位演变成修改代码、改变产品行为、改变数据流、生产修复或跨模块改动，触发 Phase Change Gate：写代码前重判 `brainstorming` Design Gate、`Risk Tier`、`Architecture Impact`、`Test Strategy` 和 `Verification Matrix`
+   - 跨前后端字段契约、空值语义、导入导出或多入口校验默认 Design Gate `light`，记录字段契约、空值策略、影响入口、兼容性和验证证据。
 9. 写代码或扩大范围前执行 Read-Before-Decide
 10. 如需要外部工具，读取 `.agents/references/tooling-map.md`，只按当前风险选择必要工具
 11. 如果 `Risk Tier` 是 `high` 或 `release`，至少运行 `tooling-router.py --mode plan` 并记录 plan/run/skip reason
@@ -485,7 +488,8 @@ project-x/
 - `Run Evidence` 记录关键工具运行、状态和 `.agent-state/runs/<run_id>/manifest.json` / artifact 路径，不把长日志写进 `progress.md`。
 - `Verification Script Capture` 记录临时验证脚本的 captured path、sha256、command 和 output artifact。
 - `Final Evidence Ledger` 统一每个验收项最终状态：`PASS / MANUAL / WAIVED / FAILED / BLOCKED / NOT_APPLICABLE`。
-- `Release S0/S1 Red-team` 覆盖权限认证、生产配置、数据回退、tracked `.env` / runtime data、artifact 可复现和 rollback point。
+- `Release S0/S1 Red-team` 覆盖权限认证、生产配置、数据回退、tracked `.env` / runtime data、Release Artifact Source Gate 和 rollback point。
+- `Release Artifact Source Gate` 要求 `release / external-system` 构建产物记录来源模式、source manifest / allowed diff、artifact sha256 和无关 dirty source 处理结论；不强制 `git stash` / `git reset`，`git worktree` 只作为可选强审计路径。
 - `Tooling Gaps` 记录 `release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 的原因、替代证据和 owner。
 - `Tooling Gap Debt` 记录 high / release 或重复 waiver 的长期缺口，不阻断普通任务。
 - `Verification Waivers` 记录必需验证失败、超时、不可运行或被替代验证覆盖的原因、替代证据和 owner。
@@ -557,6 +561,7 @@ project-x/
 - `local-checklist` 是混合审查：先确认机器验证，再做短语义审查；不能用 linter 替代需求、架构、数据和权限审查。
 - 如需外部工具，按 `.agents/references/tooling-map.md` 的状态和阻断策略执行。
 - `high` / `release` 任务通过 `Changed Files Manifest` 和 `Dirty Worktree Summary` 记录本任务改动、既有脏文件、敏感文件、生成物、大文件、部署包；多人协作场景补 `repo / branch / base` 和 `collaboration notes`。
+- `release` / `external-system` 构建 jar / dist / container / 部署包时必须执行 Release Artifact Source Gate；dirty worktree 构建必须记录 `clean-source-build / source-manifest-build / allowed-diff-build` 之一和 `.agent-state/runs/<run_id>/release-source/`，否则默认阻断，除非用户显式接受风险。
 - Red-team checklist 是 `Code Review Gate` 的子清单；普通任务 push 前轻量检查，`standard` 记录轻量结论，`high` / `release` 完整记录。
 - Codex 被要求 push 前必须检查验证结果、敏感操作、脏文件、生成物和未验证风险。
 - 长会话接近上下文上限、三文件明显膨胀或 remote compact 失败时，优先归档当前三文件并开启新会话；不要把旧长上下文当作唯一事实源。
@@ -1178,6 +1183,7 @@ Produce:
 - finding 标注 `direct / indirect / unverified`；只有 `direct` 支持 S0 / S1
 - reviewer 不可用时执行本地 S0/S1 Red-team 并记录 `reviewer-unavailable` waiver
 - 主 Codex 逐条裁决：`accepted / rejected / needs-more-evidence / deferred`
+- release / external-system 即使不启动 reviewer，也必须记录 assessment；dirty-worktree / deploy / rollback 是 preferred reviewer 的强信号
 
 ## Review checklist
 
@@ -1256,6 +1262,7 @@ Graphify 只在满足以下条件的项目试点：
 - `case-19-release-hygiene.md`
 - `case-20-lightweight-handoff-collaboration.md`
 - `case-34-known-bad-path-knowledge.md`
+- `case-37-release-artifact-source-gate.md`
 
 ## 规则
 - 每次修改 `project-context` / `requirements-to-plan` / `ship-check` / 模板后

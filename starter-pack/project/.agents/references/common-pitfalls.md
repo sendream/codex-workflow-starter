@@ -71,6 +71,13 @@ Refresh when: 同类误判、常见故障模式或检查路径发生变化时更
 - Correct check: push 前运行 staged 视角 dirty classifier；未解释 runtime data 默认 S0 blocker，只有 fixture / migration / `.env.example` 且有 waiver 时才允许继续
 - Related files/modules: `.agents/scripts/classify-worktree-dirty.py`, `AGENTS.md`, `code_review.md`, `progress.md`
 
+## Pitfall: Empty Business Value vs NOT NULL Database Column
+- Symptom: 业务允许字段为空，但生产 insert / update 因数据库 `NOT NULL` 失败
+- Real cause: 前端、后端、导入导出或多入口对空值语义不一致，且未在 `project-conventions.md` 记录字段契约
+- Wrong shortcut to avoid: 只修当前入口，或假设前端校验足够，未检查注册、重置、保存、CSV / Excel import 等 sibling entry points
+- Correct check: 触发 Design Gate `light`，明确 empty value strategy；若项目约定使用空字符串、默认值或省略字段，后端必须统一归一化并验证所有受影响入口
+- Related files/modules: `.agents/references/project-conventions.md`, `task_plan.md`, `progress.md`, `findings.md`
+
 ## Pitfall: Local Patch Instead Of Pattern Fix
 - Symptom: 同一类字段、查询条件、详情元信息、权限口径、状态判断或 API 映射在多个相似模块里连续报错，每次只修当前页面 / 当前接口
 - Real cause: 把“最小合理改动”误解为“永远只改当前失败点”，没有在第 2 个同族缺陷出现时做 sibling audit

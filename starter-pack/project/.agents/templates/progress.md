@@ -48,6 +48,7 @@
 | ship-check | not-needed / used | 待填写 |
 | code_review | not-needed / local-checklist / enhanced-review | 待填写 |
 | isolated_reviewer | not-needed / assessment-only / preferred / done / reviewer-unavailable / review-incomplete | reason / packet / verdict / fallback: 待填写 |
+| release_artifact_source_gate | not-needed / clean-source-build / source-manifest-build / allowed-diff-build / blocked | release-source packet / artifact sha256 / risk acceptance: 待填写 |
 | red_team | not-needed / light / full | 待填写 |
 | sensitive_guard | not-needed / warning / strict-block / reviewed | 待填写 |
 | push_gate | not-needed / done / blocked | 待填写 |
@@ -180,6 +181,23 @@
 | release artifact 可复现 | pass / fail / not-needed / waived | 待填写 |
 | blocking verification / rollback point | pass / fail / not-needed / waived | 待填写 |
 
+## Release Artifact Source Gate
+> `release` 或 `external-system` 构建 jar / dist / container / 部署包时填写。工作区不干净时，部署前必须有 source evidence；不适用写 `not-needed`。
+
+| item | value |
+|---|---|
+| Required | yes / no |
+| Source mode | clean-source-build / source-manifest-build / allowed-diff-build / blocked / not-needed |
+| Release-source packet | `.agent-state/runs/<run_id>/release-source/` / not-created / not-needed |
+| Base commit / branch | 待填写 |
+| Artifact | jar / dist / container / package / not-needed / 待填写 |
+| Artifact sha256 | `.agent-state/runs/<run_id>/release-source/artifact-sha256.txt` / 待填写 |
+| Dirty source count | 0 / 待填写 |
+| Allowed source scope | `.agent-state/runs/<run_id>/release-source/allowed-source-scope.txt` / not-needed / 待填写 |
+| Unrelated dirty source disposition | excluded / reviewed / blocked / not-needed / 待填写 |
+| Ship-check / reviewer confirmation | pass / fail / waived / not-needed / 待填写 |
+| Explicit user risk acceptance | none / required / accepted |
+
 ## Isolated Reviewer
 > `high` / `release` 必须评估是否需要；未触发写 `assessment-only` 或 `not-needed`。这是 `enhanced-review` 的条件增强项，不是默认 gate。
 
@@ -255,6 +273,13 @@
 | issue | strikes | last evidence | next action | known-bad path status | environment debt status |
 |---|---|---|---|---|---|
 | none / 待填写 | 0 / 1 / 2 / 3 | 待填写 | continue / change-approach / blocked | not-needed / checked / promote-needed / deferred | not-needed / recorded / missing / blocker |
+
+## Pattern Escalation
+> 同一缺陷家族出现第 2 个、同构模块逐点补洞，或 release 的 full regression 暴露既有漂移时填写。
+
+| trigger | classification | why not in current scope | alternative evidence | follow-up |
+|---|---|---|---|---|
+| none / full regression drift / sibling defects / repeated patch | blocking / waiver / follow-up / not-needed | 待填写 | command / artifact / manual / not-needed | none / 待填写 |
 
 ## Environment Debt Status
 > 已知坏环境有稳定替代方案时填写；生产开发 / 发布交付阶段默认走稳定替代方案，不顺手修环境。没有稳定替代方案时写 `blocker`。

@@ -58,6 +58,13 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - When schema changes: 待填写
 - When config changes: 待填写
 
+## Field contract / nullability policy
+- Cross-layer field contract owner: 待填写
+- Empty value strategy: 待填写，例如业务允许空值但数据库 `NOT NULL` 时，后端必须统一归一化为项目约定值
+- Applies to entry points: registration / reset / save / import-export / 待填写
+- Backward compatibility: 待填写
+- Refresh when: 字段校验、数据库 nullability、导入导出格式或入口列表变化时更新
+
 ## Sensitive operation policy
 - Strict guard: disabled / enabled
 - Strict flag: `.agent-state/flags/sensitive-guard-strict.enabled` 或 `CODEX_SENSITIVE_GUARD_STRICT=1`

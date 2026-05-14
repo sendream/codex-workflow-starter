@@ -91,11 +91,12 @@ Disposition：
 | Tier | 触发条件 |
 |---|---|
 | `not-needed` | typo、明确单点小 bug、纯验证、纯部署状态确认、影响范围清晰且无需设计取舍 |
-| `light` | 产品行为变化、UI / 交互变化、API 或数据模型变化、跨前后端、跨模块、用户要求“按你的建议实现” |
+| `light` | 产品行为变化、UI / 交互变化、API 或数据模型变化、跨前后端、跨模块、跨前后端字段契约、字段空值语义、多入口校验 / 导入导出规则、用户要求“按你的建议实现” |
 | `full` | 大功能、架构调整、权限 / 认证 / 数据库 / 生产发布高风险改造，或设计不清会明显造成返工 |
 
 执行要求：
 - `light` 在 `task_plan.md` 的 `Design Checkpoint` 记录 Options、Decision、Trade-offs、User approval。
+- 字段契约 / 空值语义 / 多入口一致性触发 `light` 时，至少记录 field contract、empty value strategy、affected entry points、backward compatibility 和 validation evidence。
 - `full` 可写入 `docs/superpowers/specs/YYYY-MM-DD-topic-design.md`，但不是默认流程。
 - `not-needed` 不是永久豁免；只读、验收、部署确认或排障一旦转为代码行为变更、数据流变更、生产修复或跨模块改动，必须重判。
 - visual companion 只在 UI 视觉问题确实需要展示时显式询问。
@@ -219,6 +220,8 @@ Pattern Escalation 是 Failure Loop 的横向补充，用来防止同构模块�
 - 在 `findings.md` 记录 Pattern、已检查的 siblings、结论：`local-fix / pattern-fix / waive / defer`。
 - 如果升级为 pattern-fix，先更新 `task_plan.md` 的范围和验证矩阵，再改代码。
 - 如果保持 local-fix，写明为什么不扫同族，例如 fast path、单点数据异常、影响面已由搜索排除。
+- release 中 full Maven / full regression 暴露既有测试漂移时，不得静默扩大当前 release scope；必须分类为 `blocking / waiver / follow-up`。
+- 选择 waiver 时必须记录替代证据；选择 follow-up 时必须说明为什么不纳入当前 release。
 
 非目标：
 - 不让 typo、明确单点小 bug 或边界清晰 fast path 默认进入横向审计。
@@ -319,8 +322,36 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 
 - 必须执行本地 S0/S1 Release Red-team，不强制 Gemini、子代理或外部 reviewer。
 - 外部 reviewer 仍需用户明确授权；未授权时记录 `enhanced-review` 未执行原因，不阻断本地 S0/S1 检查。
-- S0/S1 检查至少覆盖：权限 / 认证反向验证、生产配置误改、数据库 / 缓存 / 队列回退点、tracked `.env` / runtime data、release artifact 可复现性、blocking verification、rollback point。
+- S0/S1 检查至少覆盖：权限 / 认证反向验证、生产配置误改、数据库 / 缓存 / 队列回退点、tracked `.env` / runtime data、Release Artifact Source Gate、blocking verification、rollback point。
 - 发现 S0 必须阻断交付；S1 原则上阻断，除非有明确 waiver、owner 和后续动作。
+
+## Release Artifact Source Gate
+`release` 或 `external-system` 任务如果产出 jar / dist / container / 部署包，必须能说明产物从哪组源码状态构建。
+
+触发条件：
+- `Risk Tier=release`，或 `Impact Scope=external-system` 且本轮构建发布产物。
+- 工作区存在 dirty source / doc、生成物、部署包或协作脏状态时必须填写；干净工作区也要记录 `clean-source-build`。
+
+允许模式：
+- `clean-source-build`：产物从 clean commit / clean worktree 构建。
+- `source-manifest-build`：产物从 dirty worktree 构建，但已记录 source manifest、artifact sha256 和 dirty source 摘要。
+- `allowed-diff-build`：已记录允许进入产物的 source diff 范围，并由 ship-check / reviewer 确认无关 source 改动未进入 artifact。
+
+最小证据包写入 `.agent-state/runs/<run_id>/release-source/`：
+- `git-status-short.txt`
+- `git-diff-stat.txt`
+- `changed-files.txt`
+- `changed-source-files.txt`
+- `allowed-source-scope.txt`
+- `source-manifest.json`
+- `artifact-sha256.txt`
+
+规则：
+- `progress.md` 只记录 release-source 目录、source mode、artifact sha256 和结论，不粘贴长清单。
+- 常用起点：`git rev-parse HEAD`、`git branch --show-current`、`git status --short`、`git diff --stat`、`git diff --name-only`、`sha256sum <artifact>`。
+- 可选强路径：用 `git worktree` 建 clean build workspace，再只应用本次允许发布的 patch；这不是默认要求。
+- 不强制 `git stash`、`git reset` 或清空工作区。
+- 如果三种模式都不满足，部署默认 blocked；只有用户明确 `explicit user risk acceptance` 后才可条件继续，并写入 `Verification Waivers`。
 
 ## Evidence Reconciliation
 最终交付前，复杂任务应把分散的验证结果合成唯一验收口径，避免 Matrix、脚本、人工 QA 和 waiver 各说各话。

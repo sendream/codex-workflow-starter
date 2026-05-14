@@ -24,6 +24,7 @@
 - `high` / `release` 必须评估是否需要 isolated reviewer。
 - 必须评估不等于必须启动；只有命中触发条件且工具可用 / 已授权时才启动。
 - 正向场景优先 isolated reviewer，并准备 `.agent-state/runs/<run_id>/isolated-review/` packet。
+- release / external-system 即使不启动 reviewer，也必须在 `progress.md` 记录 isolated reviewer assessment；dirty-worktree / deploy / rollback 等原因应写入 assessment。
 - packet 至少包含 `review-packet.md`、`diff.patch`、`changed-files.txt`、`evidence-ledger.md`、`waivers.md`、`dirty-worktree-summary.json`。
 - reviewer 只读，不得 Write / Edit、commit / push、deploy、DB write、访问 secrets 或创建新状态源。
 - 不得把 `.env`、私钥、token、production credentials、未脱敏 HAR / trace 或数据库 dump 放入 packet。

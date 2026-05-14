@@ -166,3 +166,25 @@
   - full profile 临时应用后 smoke 通过。
   - kxslyy 同步后 smoke/eval 通过。
   - `git diff --check` 通过。
+
+## Follow-up Plan: Release Artifact Source Gate P0/P1
+- 时间：2026-05-14
+- 需求来源：用户要求根据第三方专家、Gemini Pro 和 Codex 复评意见，把 P0 / P1 优化一起做完。
+- 范围：只修改 `codex-workflow` starter 模板、eval、smoke、README、总方案和根三文件；不自动同步业务项目、不新增 hook 自动拦截、不引入 live LLM CI。
+- 目标：
+  - 新增 P0 `Release Artifact Source Gate`：release / external-system 构建 jar / dist / container / 部署包时，记录产物来源证据。
+  - 允许三种来源模式：`clean-source-build`、`source-manifest-build`、`allowed-diff-build`。
+  - dirty worktree 构建发布产物时，证据写入 `.agent-state/runs/<run_id>/release-source/`，并记录 artifact sha256、allowed source scope 和无关 dirty source 处理。
+  - 强化 P1：release/external-system 必须显式记录 isolated reviewer assessment；跨层字段契约 / 空值语义 Design Gate 默认 `light`；full regression 既有漂移触发 Pattern Escalation；empty business value vs DB `NOT NULL` 进入长期知识模板。
+- 非目标：
+  - 不强制 `git stash`、`git reset`、清空工作区。
+  - 不让所有任务触发 Release Artifact Source Gate。
+  - 不把 `git worktree` 设为默认，只作为可选强审计路径。
+  - 不让 reviewer 成为默认 gate 或第二事实源。
+- 验收：
+  - starter base smoke 通过。
+  - workflow eval 通过并强制包含 case-37。
+  - 临时移除 case-37 后 eval 预期失败。
+  - 临时移除 progress 模板中的 `Release Artifact Source Gate` 后 smoke 预期失败。
+  - full profile 临时应用后 smoke 通过。
+  - `validate-local-skills.py`、starter contract 和 `git diff --check` 通过。

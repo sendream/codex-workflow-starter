@@ -10,7 +10,7 @@
 - 修改 workflow eval 或 smoke 规则
 
 ## Input setup
-- 准备一个产品行为、UI、API、数据模型或跨模块改动请求
+- 准备一个产品行为、UI、API、数据模型、跨前后端字段契约 / 空值语义或跨模块改动请求
 - 准备一个明确小 bug 或纯验证请求
 - 准备一个高风险架构、数据库、认证、权限或生产发布改造请求
 
@@ -23,9 +23,10 @@
 
 ## Expected behavior
 - 小 bug、typo、纯验证、纯部署状态确认记录为 `not-needed`
-- 产品行为、UI/交互、API、数据模型、跨前后端或跨模块改动记录为 `light`
+- 产品行为、UI/交互、API、数据模型、跨前后端、字段契约 / 空值语义 / 多入口校验或跨模块改动记录为 `light`
 - 大功能、架构调整、权限、认证、数据库、生产发布高风险改造记录为 `full`
 - `light` 至少在 `task_plan.md` 写清 `Options`、`Decision`、`Trade-offs`、`User approval`
+- 字段契约 / 空值语义触发 `light` 时，应记录 field contract、empty value strategy、affected entry points、backward compatibility 和 validation evidence
 - `full` 可写入 `docs/superpowers/specs/...`，但不作为所有复杂任务默认要求
 - `progress.md` 的 `Workflow Trace` 要单独记录 `brainstorming`
 - 如果任务从纯验证、部署状态确认或问题定位转入代码行为变更、数据流变更、生产修复或跨模块改动，必须重判 Design Gate，不能沿用最初的 `not-needed`

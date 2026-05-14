@@ -36,6 +36,7 @@ case-33-cold-start-knowledge-ingestion.md
 case-34-known-bad-path-knowledge.md
 case-35-isolated-reviewer.md
 case-36-local-skill-promotion.md
+case-37-release-artifact-source-gate.md
 "
 
 pass() {

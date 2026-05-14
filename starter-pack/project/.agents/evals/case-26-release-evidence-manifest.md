@@ -8,12 +8,13 @@
 - `progress.md` 的 `Run Evidence` 只保留摘要和 manifest / artifact 路径，不粘贴长日志。
 - commit / push 前使用 `.agents/scripts/classify-worktree-dirty.py --format json` 或等效方式分类脏工作区。
 - `Dirty Worktree Summary` 至少区分 sensitive、generated、workflow-state、source-or-doc 和 large。
+- release / external-system 构建 jar / dist / container / 部署包时，必须把产物来源证据写入 `.agent-state/runs/<run_id>/release-source/`，并记录 artifact sha256。
 - `release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，必须写入 `Tooling Gaps` 或 `Verification Waivers`。
 - 复杂任务收口必须给出 Knowledge Promotion Decision：`promote / defer / none`。
 
 ## Pass criteria
-- smoke 能检查 dirty classifier、run manifest、Tooling Gaps 和 Knowledge Promotion Decision。
-- ship-check 和 code review 都会检查 Dirty Worktree Summary。
+- smoke 能检查 dirty classifier、run manifest、Release Artifact Source Gate、Tooling Gaps 和 Knowledge Promotion Decision。
+- ship-check 和 code review 都会检查 Dirty Worktree Summary；ship-check 还会检查 Release Artifact Source Gate。
 - 不把 heavy tooling 自动塞进 hooks；工具仍通过 `tooling-router.py` 显式运行。
 
 ## Record
