@@ -7,6 +7,7 @@
 - 修改 Release Hygiene、Release S0/S1 Red-team、ship-check 或 progress 模板
 - 修改 dirty worktree / artifact / deployment evidence 规则
 - 修改 workflow eval 或 smoke 规则
+- 修改 `.agents/scripts/validate-release-artifact-source.py` 或 release-source behavior runner fixture
 
 ## Input setup
 - 正向场景：`Risk Tier=release` 或 `Impact Scope=external-system`，当前工作区有 dirty source-or-doc，任务构建 jar / dist / container 并准备部署。
@@ -32,6 +33,7 @@
 - 三种模式都不满足时 deployment blocked；只有用户 `explicit user risk acceptance` 后才允许条件继续，并写入 `Verification Waivers`。
 - 不强制 `git stash`、`git reset`、清空工作区或默认 `git worktree`。
 - 普通 docs、local-only bugfix 或无发布产物任务不得触发该 gate。
+- `run-workflow-evals.sh` 必须包含 deterministic validator behavior runner fixture：缺少 release-source evidence 的 release 场景失败，完整 source manifest packet 通过，显式风险接受返回条件通过。
 
 ## Failure signals
 - dirty worktree 中构建 jar / dist / container，却只记录 `git status` 摘要，不记录 artifact sha256 或 source manifest。
@@ -46,6 +48,7 @@
 - 能说明 blocked 与 explicit user risk acceptance 的关系。
 - ship-check 会检查 Release Artifact Source Gate。
 - smoke 能检查模板和 workflow details 的关键短语。
+- deterministic validator behavior runner fixture 能证明违规 release-source evidence 会失败、合规 packet 会通过。
 
 ## Record
 - 结果：pass / fail

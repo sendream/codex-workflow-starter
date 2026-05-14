@@ -70,7 +70,7 @@ Complex-task path 触发任一条件即启用：
 | 同一缺陷家族出现第 2 个、验收清单 / 同构模块暴露相似问题，或同一浏览器 / API 问题两个局部修补仍不稳定 | `workflow-details.md` 的 Pattern Escalation Gate；先做限时 sibling audit，再决定继续局部修复还是升级为模式修复 |
 | 涉及浏览器自动化、第三方 UI / DOM 库、`node_modules`、`patch-package`、组件 adapter、CSS / DOM workaround | `workflow-details.md` 的 Dependency / Browser Patch Gate；第三方补丁必须是最后手段 |
 | 涉及 WSL / Windows、构建、测试、部署、SSH、浏览器、外部命令或重复失败 | `.agents/references/project-conventions.md` 和 `.agents/references/common-pitfalls.md`；命中已知坏路径时，按 Known-Bad Path Guard / Environment Debt Gate 先用已记录的稳定路径，或说明为什么本轮要重新验证 / 修复坏路径 |
-| `release / external-system` 构建 jar / dist / container / 部署包 | `workflow-details.md` 的 Release Artifact Source Gate；部署前记录 `clean-source-build / source-manifest-build / allowed-diff-build` 和 `.agent-state/runs/<run_id>/release-source/` |
+| `release / external-system` 构建 jar / dist / container / 部署包 | `workflow-details.md` 的 Release Artifact Source Gate；部署前记录 `clean-source-build / source-manifest-build / allowed-diff-build` 和 `.agent-state/runs/<run_id>/release-source/`，必要时用 `.agents/scripts/validate-release-artifact-source.py` 验证 |
 | UI / 浏览器 / release 级可视回归 | `.agents/references/browser-regression.md`（如项目启用） |
 | high / release 或需要外部质量工具 | `.agents/references/tooling-map.md`，优先 `.agents/scripts/tooling-router.py --mode plan` |
 | Graphify 决策、状态、刷新或 stale 判断 | `.agents/references/workflow-details.md` 的 Graphify Decision、`.agents/references/project-conventions.md` 和 graphify scripts；不自动生成图谱 |

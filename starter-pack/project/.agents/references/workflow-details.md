@@ -352,6 +352,7 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - 可选强路径：用 `git worktree` 建 clean build workspace，再只应用本次允许发布的 patch；这不是默认要求。
 - 不强制 `git stash`、`git reset` 或清空工作区。
 - 如果三种模式都不满足，部署默认 blocked；只有用户明确 `explicit user risk acceptance` 后才可条件继续，并写入 `Verification Waivers`。
+- 机器级回归入口：`.agents/scripts/validate-release-artifact-source.py --root <project> --progress progress.md`，用于验证 `Release Artifact Source Gate` 和 release-source packet 的一致性；它只检查证据，不生成证据或执行部署。
 
 ## Evidence Reconciliation
 最终交付前，复杂任务应把分散的验证结果合成唯一验收口径，避免 Matrix、脚本、人工 QA 和 waiver 各说各话。

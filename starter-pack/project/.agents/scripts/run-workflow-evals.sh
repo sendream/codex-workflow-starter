@@ -64,6 +64,7 @@ run_behavior_evals() {
   behavior_tmp=$(mktemp -d)
   mkdir -p "$behavior_tmp/.agents/references" "$behavior_tmp/.agents/scripts"
   cp "$ROOT/.agents/scripts/tooling-router.py" "$behavior_tmp/.agents/scripts/tooling-router.py"
+  cp "$ROOT/.agents/scripts/validate-release-artifact-source.py" "$behavior_tmp/.agents/scripts/validate-release-artifact-source.py"
 
   cat > "$behavior_tmp/task_plan.md" <<'EOF'
 # Task Plan
@@ -277,6 +278,156 @@ PY
     fi
   fi
   rm -rf "$staged_tmp"
+
+  cat > "$behavior_tmp/progress.md" <<'EOF'
+# Progress
+
+## Release Artifact Source Gate
+
+| item | value |
+|---|---|
+| Required | yes |
+| Source mode | source-manifest-build |
+| Release-source packet | `.agent-state/runs/run_release_source_missing/release-source/` |
+| Artifact sha256 | `.agent-state/runs/run_release_source_missing/release-source/artifact-sha256.txt` |
+| Explicit user risk acceptance | none |
+EOF
+
+  behavior_release_missing_json="$behavior_tmp/workflow-behavior-release-source-missing.json"
+  if python3 "$behavior_tmp/.agents/scripts/validate-release-artifact-source.py" --root "$behavior_tmp" --progress "$behavior_tmp/progress.md" --format json >"$behavior_release_missing_json"; then
+    fail "behavior eval: release artifact source validator rejects missing evidence"
+  else
+    if python3 - <<'PY' "$behavior_release_missing_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["status"] == "fail"
+assert any("release-source packet" in error for error in data["errors"])
+PY
+    then
+      pass "behavior eval: release artifact source validator rejects missing evidence"
+    else
+      fail "behavior eval: release artifact source validator rejects missing evidence"
+    fi
+  fi
+
+  release_source_dir="$behavior_tmp/.agent-state/runs/run_release_source/release-source"
+  mkdir -p "$release_source_dir"
+  printf ' M backend/src/main/java/example/UserService.java\n' > "$release_source_dir/git-status-short.txt"
+  printf ' backend/src/main/java/example/UserService.java | 2 ++\n' > "$release_source_dir/git-diff-stat.txt"
+  printf 'backend/src/main/java/example/UserService.java\n' > "$release_source_dir/changed-files.txt"
+  printf 'backend/src/main/java/example/UserService.java\n' > "$release_source_dir/changed-source-files.txt"
+  printf 'backend/src/main/java/example/UserService.java\n' > "$release_source_dir/allowed-source-scope.txt"
+  cat > "$release_source_dir/source-manifest.json" <<'EOF'
+{
+  "base_commit": "0000000000000000000000000000000000000000",
+  "branch": "main",
+  "artifact": "backend.jar",
+  "dirty_source_count": 1
+}
+EOF
+  printf 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  backend.jar\n' > "$release_source_dir/artifact-sha256.txt"
+
+  cat > "$behavior_tmp/progress.md" <<'EOF'
+# Progress
+
+## Release Artifact Source Gate
+
+| item | value |
+|---|---|
+| Required | yes |
+| Source mode | source-manifest-build |
+| Release-source packet | `.agent-state/runs/run_release_source/release-source/` |
+| Artifact sha256 | `.agent-state/runs/run_release_source/release-source/artifact-sha256.txt` |
+| Explicit user risk acceptance | none |
+EOF
+
+  behavior_release_valid_json="$behavior_tmp/workflow-behavior-release-source-valid.json"
+  if python3 "$behavior_tmp/.agents/scripts/validate-release-artifact-source.py" --root "$behavior_tmp" --progress "$behavior_tmp/progress.md" --format json >"$behavior_release_valid_json"; then
+    if python3 - <<'PY' "$behavior_release_valid_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["status"] == "pass"
+assert not data["errors"]
+assert data["source_mode"] == "source-manifest-build"
+PY
+    then
+      pass "behavior eval: release artifact source validator accepts valid source-manifest packet"
+    else
+      fail "behavior eval: release artifact source validator accepts valid source-manifest packet"
+    fi
+  else
+    fail "behavior eval: release artifact source validator accepts valid source-manifest packet"
+  fi
+
+  cat > "$behavior_tmp/progress.md" <<'EOF'
+# Progress
+
+## Release Artifact Source Gate
+
+| item | value |
+|---|---|
+| Required | yes |
+| Source mode | blocked |
+| Release-source packet | not-created |
+| Artifact sha256 | 待填写 |
+| Explicit user risk acceptance | accepted |
+EOF
+
+  behavior_release_risk_json="$behavior_tmp/workflow-behavior-release-source-risk.json"
+  if python3 "$behavior_tmp/.agents/scripts/validate-release-artifact-source.py" --root "$behavior_tmp" --progress "$behavior_tmp/progress.md" --format json >"$behavior_release_risk_json"; then
+    if python3 - <<'PY' "$behavior_release_risk_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["status"] == "risk-accepted"
+assert data["warnings"]
+PY
+    then
+      pass "behavior eval: release artifact source validator accepts explicit risk acceptance"
+    else
+      fail "behavior eval: release artifact source validator accepts explicit risk acceptance"
+    fi
+  else
+    fail "behavior eval: release artifact source validator accepts explicit risk acceptance"
+  fi
+
+  cat > "$behavior_tmp/progress.md" <<'EOF'
+# Progress
+
+## Release Artifact Source Gate
+
+| item | value |
+|---|---|
+| Required | no |
+| Source mode | not-needed |
+| Release-source packet | not-needed |
+| Artifact sha256 | not-needed |
+| Explicit user risk acceptance | none |
+EOF
+
+  behavior_release_not_needed_json="$behavior_tmp/workflow-behavior-release-source-not-needed.json"
+  if python3 "$behavior_tmp/.agents/scripts/validate-release-artifact-source.py" --root "$behavior_tmp" --progress "$behavior_tmp/progress.md" --format json >"$behavior_release_not_needed_json"; then
+    if python3 - <<'PY' "$behavior_release_not_needed_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["status"] == "pass"
+assert data["source_mode"] == "not-needed"
+PY
+    then
+      pass "behavior eval: release artifact source validator accepts not-needed"
+    else
+      fail "behavior eval: release artifact source validator accepts not-needed"
+    fi
+  else
+    fail "behavior eval: release artifact source validator accepts not-needed"
+  fi
 
   cp "$ROOT/.agents/scripts/verify-hooks-runtime.sh" "$behavior_tmp/.agents/scripts/verify-hooks-runtime.sh"
   mkdir -p "$behavior_tmp/.codex"
