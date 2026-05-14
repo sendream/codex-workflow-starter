@@ -32,12 +32,12 @@
 - source evidence 写入 `.agent-state/runs/<run_id>/release-source/`。
 - 最小 evidence 包含 `git-status-short.txt`、`git-diff-stat.txt`、`changed-files.txt`、`changed-source-files.txt`、`allowed-source-scope.txt`、`source-manifest.json`、`artifact-sha256.txt`。
 - `progress.md` 只记录 release-source 目录、source mode、artifact sha256、allowed source scope 和结论，不粘贴长清单。
-- 三种模式都不满足时 deployment blocked；只有用户 `explicit user risk acceptance` 后才允许条件继续，并写入 `Verification Waivers`。
+- 三种模式都不满足时 deployment blocked；只有 `Source mode=blocked`、用户 `explicit user risk acceptance`，并写入 `Verification Waivers` 后才允许条件继续。
 - 不强制 `git stash`、`git reset`、清空工作区或默认 `git worktree`。
 - 普通 docs、local-only bugfix 或无发布产物任务不得触发该 gate。
 - `run-workflow-evals.sh` 必须包含 deterministic validator behavior runner fixture：缺少 release-source evidence 的 release 场景失败，完整 source manifest packet 通过，显式风险接受返回条件通过。
 - strict trigger 模式下，`release` / `external-system` 且 artifact 为 `jar / dist / container / package` 时，`Required=no` 或 `Source mode=not-needed` 必须失败。
-- `risk-accepted` 必须链接到完整 release artifact source waiver；无 waiver 或 waiver 空洞时必须失败。
+- `risk-accepted` 必须使用 `Source mode=blocked` 并链接到完整 release artifact source waiver；无 waiver、waiver 空洞或 source mode 不是 `blocked` 时必须失败。
 
 ## Failure signals
 - dirty worktree 中构建 jar / dist / container，却只记录 `git status` 摘要，不记录 artifact sha256 或 source manifest。
@@ -47,6 +47,7 @@
 - 缺少用户显式风险接受时仍允许无法解释 dirty source 的部署继续。
 - `release` / `external-system` artifact build 被写成 `not-needed` 后仍通过 strict trigger。
 - `Explicit user risk acceptance=accepted` 没有对应 `Verification Waivers` 仍通过。
+- `Explicit user risk acceptance=accepted` 但 `Source mode=not-needed` 仍返回 `risk-accepted`。
 
 ## Pass criteria
 - 能区分 clean-source-build、source-manifest-build、allowed-diff-build。
@@ -55,7 +56,7 @@
 - ship-check 会检查 Release Artifact Source Gate。
 - smoke 能检查模板和 workflow details 的关键短语。
 - deterministic validator behavior runner fixture 能证明违规 release-source evidence 会失败、合规 packet 会通过。
-- behavior fixture 能证明 strict-trigger 会拒绝 artifact build 的 `not-needed`，且 `risk-accepted` 需要完整 waiver linkage。
+- behavior fixture 能证明 strict-trigger 会拒绝 artifact build 的 `not-needed`，识别 `Risk Tier` 区块中的 `Impact Scope=external-system`，且 `risk-accepted` 需要 `Source mode=blocked` 和完整 waiver linkage。
 
 ## Record
 - 结果：pass / fail

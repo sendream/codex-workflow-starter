@@ -196,7 +196,7 @@
 | Allowed source scope | `.agent-state/runs/<run_id>/release-source/allowed-source-scope.txt` / not-needed / 待填写 |
 | Unrelated dirty source disposition | excluded / reviewed / blocked / not-needed / 待填写 |
 | Ship-check / reviewer confirmation | pass / fail / waived / not-needed / 待填写 |
-| Explicit user risk acceptance | none / required / accepted |
+| Explicit user risk acceptance | none / required / accepted only when Source mode=blocked |
 
 ## Isolated Reviewer
 > `high` / `release` 必须评估是否需要；未触发写 `assessment-only` 或 `not-needed`。这是 `enhanced-review` 的条件增强项，不是默认 gate。

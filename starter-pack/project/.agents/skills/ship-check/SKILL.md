@@ -76,7 +76,7 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 18. 如果临时脚本作为交付证据，检查 `Verification Script Capture` 是否记录 captured path、sha256、command 和 output artifact；缺失时不得把脚本结果当作最终证据。
 19. 如果是 `release` 级 UI / 浏览器改动，补齐 `Browser / UI Evidence`，至少记录截图、trace、report、CDP check 或明确跳过原因。
 20. 如果是 `release` / `external-system`，检查 `Release S0/S1 Red-team` 是否覆盖权限认证、生产配置、数据回退、tracked `.env` / runtime data、Release Artifact Source Gate 和 rollback point。
-21. 如果 `release` / `external-system` 产出 jar / dist / container / 部署包，检查 `Release Artifact Source Gate` 是否记录 `clean-source-build / source-manifest-build / allowed-diff-build`、`.agent-state/runs/<run_id>/release-source/`、artifact sha256、allowed source scope 和 unrelated dirty source disposition；三种模式都不满足且没有用户 explicit user risk acceptance 时，不得给出无条件 `yes`。
+21. 如果 `release` / `external-system` 产出 jar / dist / container / 部署包，检查 `Release Artifact Source Gate` 是否记录 `clean-source-build / source-manifest-build / allowed-diff-build`、`.agent-state/runs/<run_id>/release-source/`、artifact sha256、allowed source scope 和 unrelated dirty source disposition；三种模式都不满足时，只有 `Source mode=blocked`、用户 explicit user risk acceptance 和完整 waiver 同时存在，才允许条件继续。
 22. 如果本次是 bugfix、回归、测试失败、生产问题或用户可复现异常，检查 `Defect Records`、`Defect Closure Criteria` 和 `Defect Status` 是否闭环；缺少修复前复现证据、期望/实际、环境或修复后回归证据时，不得给出无条件 `yes`。
 23. 如果 `Failure Loop Guard` 显示同一错误已 3 次失败，除非已有新方案和明确证据，否则不得建议继续原路径交付。
 24. 如果已知坏环境已有稳定替代方案，检查 `Environment Debt Status` 是否记录坏环境、稳定替代方案、生产阶段策略、修复触发条件和 owner；如果交付中默认重试 / 修复坏环境且没有用户授权或环境修复目标，不得给出无条件 `yes`。
@@ -109,7 +109,7 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 - 实际 diff 违反 `Negative Constraints` 且没有计划更新或用户确认时，不得给出无条件 `yes`。
 - `release` 任务没有 `Changed Files Manifest` 时，不得给出无条件 `yes`。
 - `release` 任务没有 `Dirty Worktree Summary`，或敏感 / 生成物 / 大文件风险未解释时，不得给出无条件 `yes`。
-- `release` / `external-system` 构建产物缺少 `Release Artifact Source Gate`，或 dirty source 未解释且没有用户 explicit user risk acceptance 时，不得给出无条件 `yes`。
+- `release` / `external-system` 构建产物缺少 `Release Artifact Source Gate`，或 dirty source 未解释且没有 `Source mode=blocked`、用户 explicit user risk acceptance 和完整 waiver 时，不得给出无条件 `yes`。
 - `release` / `external-system` 没有 S0/S1 Red-team 结论时，不得给出无条件 `yes`。
 - staged diff 中未解释的 `.env*`、runtime data、dump、HAR、trace 或大文件不得交付。
 - 复杂任务 / release 缺少 `Final Evidence Ledger`，或 ledger 与 Matrix / waiver 互相矛盾时，不得给出无条件 `yes`。

@@ -101,27 +101,74 @@ def waiver_complete(row: dict[str, str]) -> tuple[bool, list[str]]:
     return not errors, errors
 
 
-def find_matching_waiver(waivers: list[dict[str, str]], acceptance_id: str) -> dict[str, str] | None:
+def extract_named_section_value(markdown_text: str, heading: str) -> str:
+    return "\n".join(extract_section(markdown_text, heading)).lower()
+
+
+def strict_trigger_required(task_plan_text: str | None) -> bool:
+    if task_plan_text is None:
+        return False
+    risk_section = extract_named_section_value(task_plan_text, "## Risk Tier")
+    return "high" in risk_section or "release" in risk_section
+
+
+def find_matching_waiver(
+    waivers: list[dict[str, str]],
+    acceptance_id: str,
+    allow_single_waiver_fallback: bool = False,
+) -> dict[str, str] | None:
     normalized_acceptance = clean_cell(acceptance_id).lower()
     for waiver in waivers:
         check = clean_cell(waiver.get("check", "")).lower()
         if check == normalized_acceptance or normalized_acceptance in check:
             return waiver
-    if len(waivers) == 1:
+    if allow_single_waiver_fallback and len(waivers) == 1:
         return waivers[0]
     return None
 
 
-def validate(progress_path: Path) -> dict[str, Any]:
+def validate(
+    progress_path: Path,
+    task_plan_path: Path | None = None,
+    strict_trigger: bool = False,
+    allow_single_waiver_fallback: bool = False,
+) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
 
     if not progress_path.is_file():
-        return {"status": "fail", "errors": [f"progress file not found: {progress_path}"], "warnings": []}
+        return {
+            "status": "fail",
+            "errors": [f"progress file not found: {progress_path}"],
+            "warnings": [],
+            "ledger_rows": 0,
+            "waiver_rows": 0,
+            "strict_trigger_required": False,
+            "single_waiver_fallback_allowed": allow_single_waiver_fallback,
+        }
 
     text = progress_path.read_text(encoding="utf-8")
+
+    task_plan_text: str | None = None
+    if task_plan_path is not None:
+        if not task_plan_path.is_file():
+            return {
+                "status": "fail",
+                "errors": [f"task plan file not found: {task_plan_path}"],
+                "warnings": [],
+                "ledger_rows": 0,
+                "waiver_rows": 0,
+                "strict_trigger_required": False,
+                "single_waiver_fallback_allowed": allow_single_waiver_fallback,
+            }
+        task_plan_text = task_plan_path.read_text(encoding="utf-8")
+
+    strict_required = strict_trigger and strict_trigger_required(task_plan_text)
     ledger_rows = real_rows(extract_table(text, "## Final Evidence Ledger"), "acceptance_id")
     waiver_rows = real_rows(extract_table(text, "## Verification Waivers"), "check")
+
+    if strict_required and not ledger_rows:
+        errors.append("strict trigger requires Final Evidence Ledger rows for high/release tasks")
 
     valid_waivers: list[dict[str, str]] = []
     for waiver in waiver_rows:
@@ -144,7 +191,11 @@ def validate(progress_path: Path) -> dict[str, Any]:
             errors.append(f"ledger {acceptance_id}: PASS requires supplemental evidence or artifact")
 
         if final_status == "WAIVED":
-            waiver = find_matching_waiver(valid_waivers, acceptance_id)
+            waiver = find_matching_waiver(
+                valid_waivers,
+                acceptance_id,
+                allow_single_waiver_fallback=allow_single_waiver_fallback and not strict_required,
+            )
             if waiver is None:
                 errors.append(f"ledger {acceptance_id}: WAIVED requires matching complete Verification Waivers row")
 
@@ -159,6 +210,8 @@ def validate(progress_path: Path) -> dict[str, Any]:
         "warnings": warnings,
         "ledger_rows": len(ledger_rows),
         "waiver_rows": len(waiver_rows),
+        "strict_trigger_required": strict_required,
+        "single_waiver_fallback_allowed": allow_single_waiver_fallback and not strict_required,
     }
 
 
@@ -166,6 +219,7 @@ def emit_text(payload: dict[str, Any]) -> None:
     print(f"status: {payload['status']}")
     print(f"ledger_rows: {payload.get('ledger_rows', 0)}")
     print(f"waiver_rows: {payload.get('waiver_rows', 0)}")
+    print(f"strict_trigger_required: {str(payload.get('strict_trigger_required', False)).lower()}")
     if payload["warnings"]:
         print("warnings:")
         for warning in payload["warnings"]:
@@ -180,6 +234,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Validate Final Evidence Ledger and Verification Waivers structure.")
     parser.add_argument("--root", default=".", help="Project root. Defaults to current directory.")
     parser.add_argument("--progress", default="progress.md", help="Progress markdown file to inspect.")
+    parser.add_argument("--task-plan", help="Optional task_plan.md path used with --strict-trigger.")
+    parser.add_argument("--strict-trigger", action="store_true", help="Fail if high/release tasks omit Final Evidence Ledger rows.")
+    parser.add_argument(
+        "--allow-single-waiver-fallback",
+        action="store_true",
+        help="Compat mode: allow one complete waiver to match one or more WAIVED ledger rows outside strict mode.",
+    )
     parser.add_argument("--format", choices=("text", "json"), default="text")
     return parser.parse_args(argv)
 
@@ -190,8 +251,16 @@ def main(argv: list[str]) -> int:
     progress_path = Path(args.progress)
     if not progress_path.is_absolute():
         progress_path = root / progress_path
+    task_plan_path = Path(args.task_plan) if args.task_plan else None
+    if task_plan_path is not None and not task_plan_path.is_absolute():
+        task_plan_path = root / task_plan_path
 
-    payload = validate(progress_path)
+    payload = validate(
+        progress_path,
+        task_plan_path=task_plan_path,
+        strict_trigger=args.strict_trigger,
+        allow_single_waiver_fallback=args.allow_single_waiver_fallback,
+    )
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:

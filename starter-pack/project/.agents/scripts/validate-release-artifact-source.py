@@ -149,7 +149,11 @@ def strict_trigger_required(task_plan_text: str | None, release_fields: dict[str
 
     risk_section = extract_named_section_value(task_plan_text, "## Risk Tier")
     impact_section = extract_named_section_value(task_plan_text, "## Impact Scope")
-    risk_or_impact = "release" in risk_section or "external-system" in impact_section
+    risk_or_impact = (
+        "release" in risk_section
+        or "external-system" in risk_section
+        or "external-system" in impact_section
+    )
 
     artifact = clean_cell(release_fields.get("Artifact", "")).lower()
     artifact_required = artifact in ARTIFACT_KINDS
@@ -347,6 +351,18 @@ def validate(root: Path, progress_path: Path, task_plan_path: Path | None = None
             errors.append(error)
 
     if errors and accepted_risk(risk_acceptance):
+        if source_mode != "blocked":
+            errors.append("risk-accepted requires Source mode=blocked")
+            return {
+                "status": "fail",
+                "errors": errors,
+                "warnings": warnings,
+                "waiver_errors": ["risk-accepted requires Source mode=blocked"],
+                "source_mode": source_mode,
+                "release_source_packet": clean_cell(packet_value),
+                "strict_trigger_required": strict_required,
+                "waiver_linked": False,
+            }
         waiver_linked, waiver_errors = find_release_waiver(progress_text)
         if not waiver_linked:
             errors.extend(waiver_errors)

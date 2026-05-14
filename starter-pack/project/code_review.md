@@ -47,7 +47,7 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - 工具选择必须优先使用 `.agents/scripts/tooling-router.py --mode plan`；需要执行时使用 `.agents/scripts/tooling-router.py --mode run`，不要在 review 中手工复制一套工具路由逻辑。
 - `release` review 必须查看 `progress.md` 的 `Changed Files Manifest`、`Dirty Worktree Summary`、`Release Artifact Source Gate`、`Verification Waivers`、`Tooling Gaps` 和 `Browser / UI Evidence`；缺失时作为交付风险提出。
 - `release / external-system` review 必须查看 `Release S0/S1 Red-team`；缺失时至少按 S1 提出，发现权限绕过、生产配置误改、runtime data 混入或不可回滚发布时按 S0 提出。
-- `release / external-system` 如果构建 jar / dist / container / 部署包，必须检查产物来源是否为 `clean-source-build / source-manifest-build / allowed-diff-build` 之一；dirty source 未解释且没有用户 explicit user risk acceptance 时按 S1，可能混入 secrets、runtime data 或无关生产行为时按 S0。
+- `release / external-system` 如果构建 jar / dist / container / 部署包，必须检查产物来源是否为 `clean-source-build / source-manifest-build / allowed-diff-build` 之一；dirty source 未解释且没有 `Source mode=blocked`、用户 explicit user risk acceptance 和完整 waiver 时按 S1，可能混入 secrets、runtime data 或无关生产行为时按 S0。
 - `high` / `release` review 必须查看 `Final Evidence Ledger`；Matrix、补充脚本、人工 QA 和 waiver 口径不一致时按 S1 / S2 提出。
 - 如果临时脚本作为交付证据，必须查看 `Verification Script Capture`；未捕获 command / sha256 / artifact 时不得把脚本结果当作最终证据。
 - `high` / `release` review 必须检查轻量 Grill Check 和 Test Evidence Gate；未触发时写明 `not-needed`，触发但缺失时作为交付风险提出。

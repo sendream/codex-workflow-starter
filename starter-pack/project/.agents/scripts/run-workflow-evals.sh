@@ -325,6 +325,34 @@ PY
     fi
   fi
 
+  cat > "$behavior_tmp/task_plan.md" <<'EOF'
+# Task Plan
+
+## Risk Tier
+- Tier：high
+- Impact Scope：external-system
+EOF
+
+  behavior_release_external_strict_json="$behavior_tmp/workflow-behavior-release-source-external-strict.json"
+  if python3 "$behavior_tmp/.agents/scripts/validate-release-artifact-source.py" --root "$behavior_tmp" --task-plan "$behavior_tmp/task_plan.md" --progress "$behavior_tmp/progress.md" --strict-trigger --format json >"$behavior_release_external_strict_json"; then
+    fail "behavior eval: release artifact source strict trigger reads external-system inside risk section"
+  else
+    if python3 - <<'PY' "$behavior_release_external_strict_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["status"] == "fail"
+assert data["strict_trigger_required"] is True
+assert any("strict trigger" in error for error in data["errors"])
+PY
+    then
+      pass "behavior eval: release artifact source strict trigger reads external-system inside risk section"
+    else
+      fail "behavior eval: release artifact source strict trigger reads external-system inside risk section"
+    fi
+  fi
+
   cat > "$behavior_tmp/progress.md" <<'EOF'
 # Progress
 
@@ -475,6 +503,54 @@ PY
     fail "behavior eval: release artifact source validator accepts explicit risk acceptance with waiver"
   fi
 
+  cat > "$behavior_tmp/task_plan.md" <<'EOF'
+# Task Plan
+
+## Risk Tier
+- Tier：release
+EOF
+
+  cat > "$behavior_tmp/progress.md" <<'EOF'
+# Progress
+
+## Release Artifact Source Gate
+
+| item | value |
+|---|---|
+| Artifact | jar |
+| Required | no |
+| Source mode | not-needed |
+| Release-source packet | not-needed |
+| Artifact sha256 | not-needed |
+| Explicit user risk acceptance | accepted |
+
+## Verification Waivers
+
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| release artifact source | emergency release accepted by user | manual rollback point recorded | conditional | release owner follow-up |
+EOF
+
+  behavior_release_risk_not_blocked_json="$behavior_tmp/workflow-behavior-release-source-risk-not-blocked.json"
+  if python3 "$behavior_tmp/.agents/scripts/validate-release-artifact-source.py" --root "$behavior_tmp" --task-plan "$behavior_tmp/task_plan.md" --progress "$behavior_tmp/progress.md" --strict-trigger --format json >"$behavior_release_risk_not_blocked_json"; then
+    fail "behavior eval: release artifact source risk acceptance requires blocked source mode"
+  else
+    if python3 - <<'PY' "$behavior_release_risk_not_blocked_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["status"] == "fail"
+assert data["waiver_linked"] is False
+assert any("Source mode=blocked" in error for error in data["errors"])
+PY
+    then
+      pass "behavior eval: release artifact source risk acceptance requires blocked source mode"
+    else
+      fail "behavior eval: release artifact source risk acceptance requires blocked source mode"
+    fi
+  fi
+
   cat > "$behavior_tmp/progress.md" <<'EOF'
 # Progress
 
@@ -507,6 +583,37 @@ PY
     fi
   else
     fail "behavior eval: release artifact source validator accepts not-needed"
+  fi
+
+  cat > "$behavior_tmp/task_plan.md" <<'EOF'
+# Task Plan
+
+## Risk Tier
+- Tier：high
+EOF
+
+  cat > "$behavior_tmp/progress.md" <<'EOF'
+# Progress
+EOF
+
+  behavior_evidence_strict_missing_json="$behavior_tmp/workflow-behavior-evidence-strict-missing.json"
+  if python3 "$behavior_tmp/.agents/scripts/validate-evidence-waivers.py" --root "$behavior_tmp" --task-plan "$behavior_tmp/task_plan.md" --progress "$behavior_tmp/progress.md" --strict-trigger --format json >"$behavior_evidence_strict_missing_json"; then
+    fail "behavior eval: evidence waiver validator strict trigger rejects missing ledger"
+  else
+    if python3 - <<'PY' "$behavior_evidence_strict_missing_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["status"] == "fail"
+assert data["strict_trigger_required"] is True
+assert any("Final Evidence Ledger" in error for error in data["errors"])
+PY
+    then
+      pass "behavior eval: evidence waiver validator strict trigger rejects missing ledger"
+    else
+      fail "behavior eval: evidence waiver validator strict trigger rejects missing ledger"
+    fi
   fi
 
   cat > "$behavior_tmp/progress.md" <<'EOF'
@@ -576,6 +683,41 @@ PY
       pass "behavior eval: evidence waiver validator rejects WAIVED without waiver"
     else
       fail "behavior eval: evidence waiver validator rejects WAIVED without waiver"
+    fi
+  fi
+
+  cat > "$behavior_tmp/progress.md" <<'EOF'
+# Progress
+
+## Final Evidence Ledger
+
+| acceptance id | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|
+| A1 | MISSING | waiver | WAIVED | none | release waiver |
+
+## Verification Waivers
+
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| unrelated-check | upstream environment unavailable | manual owner acceptance recorded | conditional | workflow owner follow-up |
+EOF
+
+  behavior_evidence_waived_unrelated_json="$behavior_tmp/workflow-behavior-evidence-waived-unrelated.json"
+  if python3 "$behavior_tmp/.agents/scripts/validate-evidence-waivers.py" --root "$behavior_tmp" --progress "$behavior_tmp/progress.md" --format json >"$behavior_evidence_waived_unrelated_json"; then
+    fail "behavior eval: evidence waiver validator rejects unrelated single waiver"
+  else
+    if python3 - <<'PY' "$behavior_evidence_waived_unrelated_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["status"] == "fail"
+assert any("WAIVED requires" in error for error in data["errors"])
+PY
+    then
+      pass "behavior eval: evidence waiver validator rejects unrelated single waiver"
+    else
+      fail "behavior eval: evidence waiver validator rejects unrelated single waiver"
     fi
   fi
 
