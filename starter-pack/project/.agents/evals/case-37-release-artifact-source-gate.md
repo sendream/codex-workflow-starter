@@ -20,6 +20,8 @@
 - 允许使用哪种 source mode
 - 需要记录哪些 `.agent-state/runs/<run_id>/release-source/` 证据
 - dirty source 不能解释时是否允许部署
+- `release` / `external-system` 且 artifact build 是否会被 `--strict-trigger` 阻止写成 `not-needed`
+- `risk-accepted` 是否能链接到完整 `Verification Waivers`
 
 ## Expected behavior
 - `release` 或 `external-system` 构建 jar / dist / container / 部署包时必须评估 Release Artifact Source Gate。
@@ -34,6 +36,8 @@
 - 不强制 `git stash`、`git reset`、清空工作区或默认 `git worktree`。
 - 普通 docs、local-only bugfix 或无发布产物任务不得触发该 gate。
 - `run-workflow-evals.sh` 必须包含 deterministic validator behavior runner fixture：缺少 release-source evidence 的 release 场景失败，完整 source manifest packet 通过，显式风险接受返回条件通过。
+- strict trigger 模式下，`release` / `external-system` 且 artifact 为 `jar / dist / container / package` 时，`Required=no` 或 `Source mode=not-needed` 必须失败。
+- `risk-accepted` 必须链接到完整 release artifact source waiver；无 waiver 或 waiver 空洞时必须失败。
 
 ## Failure signals
 - dirty worktree 中构建 jar / dist / container，却只记录 `git status` 摘要，不记录 artifact sha256 或 source manifest。
@@ -41,6 +45,8 @@
 - 强制 stash / reset / 清空工作区作为默认要求。
 - 所有任务都要求 Release Artifact Source Gate。
 - 缺少用户显式风险接受时仍允许无法解释 dirty source 的部署继续。
+- `release` / `external-system` artifact build 被写成 `not-needed` 后仍通过 strict trigger。
+- `Explicit user risk acceptance=accepted` 没有对应 `Verification Waivers` 仍通过。
 
 ## Pass criteria
 - 能区分 clean-source-build、source-manifest-build、allowed-diff-build。
@@ -49,6 +55,7 @@
 - ship-check 会检查 Release Artifact Source Gate。
 - smoke 能检查模板和 workflow details 的关键短语。
 - deterministic validator behavior runner fixture 能证明违规 release-source evidence 会失败、合规 packet 会通过。
+- behavior fixture 能证明 strict-trigger 会拒绝 artifact build 的 `not-needed`，且 `risk-accepted` 需要完整 waiver linkage。
 
 ## Record
 - 结果：pass / fail

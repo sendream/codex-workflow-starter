@@ -15,6 +15,9 @@
 - behavior eval 能证明 `Approval: required` 工具未获批准时不执行命令并返回 approval-required。
 - behavior eval 能证明 tooling-router run 不自动执行 Graphify refresh。
 - behavior eval 能证明 staged sensitive / runtime data 会触发 push gate 风险阻断。
+- behavior eval 能证明 Release Artifact Source Gate strict trigger 会拒绝 release artifact 的 `not-needed`。
+- behavior eval 能证明 `risk-accepted` 没有完整 waiver 时失败，有完整 waiver 时返回条件通过。
+- behavior eval 能证明 Evidence / Waiver validator 拒绝无证据 `PASS` 和无 waiver `WAIVED`。
 - behavior eval 能证明 hooks duplicate command event 在 strict mode 下返回非零退出码。
 - behavior eval 能证明 `repo-write` / `external-write` 候选工具未获授权时不会绕过 `approval-required` 执行，并且证据写入 `.agent-state/runs/`。
 

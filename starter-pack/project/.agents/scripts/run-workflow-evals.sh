@@ -65,6 +65,7 @@ run_behavior_evals() {
   mkdir -p "$behavior_tmp/.agents/references" "$behavior_tmp/.agents/scripts"
   cp "$ROOT/.agents/scripts/tooling-router.py" "$behavior_tmp/.agents/scripts/tooling-router.py"
   cp "$ROOT/.agents/scripts/validate-release-artifact-source.py" "$behavior_tmp/.agents/scripts/validate-release-artifact-source.py"
+  cp "$ROOT/.agents/scripts/validate-evidence-waivers.py" "$behavior_tmp/.agents/scripts/validate-evidence-waivers.py"
 
   cat > "$behavior_tmp/task_plan.md" <<'EOF'
 # Task Plan
@@ -279,6 +280,16 @@ PY
   fi
   rm -rf "$staged_tmp"
 
+  cat > "$behavior_tmp/task_plan.md" <<'EOF'
+# Task Plan
+
+## Risk Tier
+- Tier：release
+
+## Impact Scope
+- external-system
+EOF
+
   cat > "$behavior_tmp/progress.md" <<'EOF'
 # Progress
 
@@ -286,6 +297,42 @@ PY
 
 | item | value |
 |---|---|
+| Artifact | jar |
+| Required | no |
+| Source mode | not-needed |
+| Release-source packet | not-needed |
+| Artifact sha256 | not-needed |
+| Explicit user risk acceptance | none |
+EOF
+
+  behavior_release_strict_json="$behavior_tmp/workflow-behavior-release-source-strict.json"
+  if python3 "$behavior_tmp/.agents/scripts/validate-release-artifact-source.py" --root "$behavior_tmp" --task-plan "$behavior_tmp/task_plan.md" --progress "$behavior_tmp/progress.md" --strict-trigger --format json >"$behavior_release_strict_json"; then
+    fail "behavior eval: release artifact source strict trigger rejects not-needed"
+  else
+    if python3 - <<'PY' "$behavior_release_strict_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["status"] == "fail"
+assert data["strict_trigger_required"] is True
+assert any("strict trigger" in error for error in data["errors"])
+PY
+    then
+      pass "behavior eval: release artifact source strict trigger rejects not-needed"
+    else
+      fail "behavior eval: release artifact source strict trigger rejects not-needed"
+    fi
+  fi
+
+  cat > "$behavior_tmp/progress.md" <<'EOF'
+# Progress
+
+## Release Artifact Source Gate
+
+| item | value |
+|---|---|
+| Artifact | jar |
 | Required | yes |
 | Source mode | source-manifest-build |
 | Release-source packet | `.agent-state/runs/run_release_source_missing/release-source/` |
@@ -336,6 +383,7 @@ EOF
 
 | item | value |
 |---|---|
+| Artifact | jar |
 | Required | yes |
 | Source mode | source-manifest-build |
 | Release-source packet | `.agent-state/runs/run_release_source/release-source/` |
@@ -370,11 +418,41 @@ PY
 
 | item | value |
 |---|---|
+| Artifact | jar |
 | Required | yes |
 | Source mode | blocked |
 | Release-source packet | not-created |
 | Artifact sha256 | 待填写 |
 | Explicit user risk acceptance | accepted |
+EOF
+
+  behavior_release_risk_missing_json="$behavior_tmp/workflow-behavior-release-source-risk-missing.json"
+  if python3 "$behavior_tmp/.agents/scripts/validate-release-artifact-source.py" --root "$behavior_tmp" --progress "$behavior_tmp/progress.md" --format json >"$behavior_release_risk_missing_json"; then
+    fail "behavior eval: release artifact source risk acceptance requires waiver"
+  else
+    if python3 - <<'PY' "$behavior_release_risk_missing_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["status"] == "fail"
+assert data["waiver_linked"] is False
+assert data["waiver_errors"]
+PY
+    then
+      pass "behavior eval: release artifact source risk acceptance requires waiver"
+    else
+      fail "behavior eval: release artifact source risk acceptance requires waiver"
+    fi
+  fi
+
+  cat >> "$behavior_tmp/progress.md" <<'EOF'
+
+## Verification Waivers
+
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| release artifact source | emergency release accepted by user | manual rollback point recorded | conditional | release owner follow-up |
 EOF
 
   behavior_release_risk_json="$behavior_tmp/workflow-behavior-release-source-risk.json"
@@ -386,14 +464,15 @@ import sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 assert data["status"] == "risk-accepted"
 assert data["warnings"]
+assert data["waiver_linked"] is True
 PY
     then
-      pass "behavior eval: release artifact source validator accepts explicit risk acceptance"
+      pass "behavior eval: release artifact source validator accepts explicit risk acceptance with waiver"
     else
-      fail "behavior eval: release artifact source validator accepts explicit risk acceptance"
+      fail "behavior eval: release artifact source validator accepts explicit risk acceptance with waiver"
     fi
   else
-    fail "behavior eval: release artifact source validator accepts explicit risk acceptance"
+    fail "behavior eval: release artifact source validator accepts explicit risk acceptance with waiver"
   fi
 
   cat > "$behavior_tmp/progress.md" <<'EOF'
@@ -403,6 +482,7 @@ PY
 
 | item | value |
 |---|---|
+| Artifact | not-needed |
 | Required | no |
 | Source mode | not-needed |
 | Release-source packet | not-needed |
@@ -427,6 +507,113 @@ PY
     fi
   else
     fail "behavior eval: release artifact source validator accepts not-needed"
+  fi
+
+  cat > "$behavior_tmp/progress.md" <<'EOF'
+# Progress
+
+## Final Evidence Ledger
+
+| acceptance id | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|
+| A1 | PASS | none | PASS | none | no evidence |
+
+## Verification Waivers
+
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | no | not-needed |
+EOF
+
+  behavior_evidence_pass_missing_json="$behavior_tmp/workflow-behavior-evidence-pass-missing.json"
+  if python3 "$behavior_tmp/.agents/scripts/validate-evidence-waivers.py" --root "$behavior_tmp" --progress "$behavior_tmp/progress.md" --format json >"$behavior_evidence_pass_missing_json"; then
+    fail "behavior eval: evidence waiver validator rejects PASS without evidence"
+  else
+    if python3 - <<'PY' "$behavior_evidence_pass_missing_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["status"] == "fail"
+assert any("PASS requires" in error for error in data["errors"])
+PY
+    then
+      pass "behavior eval: evidence waiver validator rejects PASS without evidence"
+    else
+      fail "behavior eval: evidence waiver validator rejects PASS without evidence"
+    fi
+  fi
+
+  cat > "$behavior_tmp/progress.md" <<'EOF'
+# Progress
+
+## Final Evidence Ledger
+
+| acceptance id | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|
+| A1 | MISSING | waiver | WAIVED | none | release waiver |
+
+## Verification Waivers
+
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | no | not-needed |
+EOF
+
+  behavior_evidence_waived_missing_json="$behavior_tmp/workflow-behavior-evidence-waived-missing.json"
+  if python3 "$behavior_tmp/.agents/scripts/validate-evidence-waivers.py" --root "$behavior_tmp" --progress "$behavior_tmp/progress.md" --format json >"$behavior_evidence_waived_missing_json"; then
+    fail "behavior eval: evidence waiver validator rejects WAIVED without waiver"
+  else
+    if python3 - <<'PY' "$behavior_evidence_waived_missing_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["status"] == "fail"
+assert any("WAIVED requires" in error for error in data["errors"])
+PY
+    then
+      pass "behavior eval: evidence waiver validator rejects WAIVED without waiver"
+    else
+      fail "behavior eval: evidence waiver validator rejects WAIVED without waiver"
+    fi
+  fi
+
+  cat > "$behavior_tmp/progress.md" <<'EOF'
+# Progress
+
+## Final Evidence Ledger
+
+| acceptance id | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|
+| A1 | PASS | command | PASS | `.agent-state/runs/run_evidence/output.txt` | command passed |
+| A2 | MISSING | waiver | WAIVED | none | waiver accepted |
+
+## Verification Waivers
+
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| A2 | upstream environment unavailable | manual owner acceptance recorded | conditional | workflow owner follow-up |
+EOF
+
+  behavior_evidence_valid_json="$behavior_tmp/workflow-behavior-evidence-valid.json"
+  if python3 "$behavior_tmp/.agents/scripts/validate-evidence-waivers.py" --root "$behavior_tmp" --progress "$behavior_tmp/progress.md" --format json >"$behavior_evidence_valid_json"; then
+    if python3 - <<'PY' "$behavior_evidence_valid_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["status"] == "pass"
+assert data["ledger_rows"] == 2
+assert data["waiver_rows"] == 1
+PY
+    then
+      pass "behavior eval: evidence waiver validator accepts complete ledger and waiver"
+    else
+      fail "behavior eval: evidence waiver validator accepts complete ledger and waiver"
+    fi
+  else
+    fail "behavior eval: evidence waiver validator accepts complete ledger and waiver"
   fi
 
   cp "$ROOT/.agents/scripts/verify-hooks-runtime.sh" "$behavior_tmp/.agents/scripts/verify-hooks-runtime.sh"

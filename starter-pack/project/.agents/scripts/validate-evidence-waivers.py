@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+
+FINAL_STATUSES = {"PASS", "MANUAL", "WAIVED", "FAILED", "BLOCKED", "NOT_APPLICABLE"}
+WAIVER_ALLOWED_TO_SHIP = {"yes", "no", "conditional"}
+
+
+def clean_cell(value: str) -> str:
+    value = value.strip()
+    if value.startswith("`") and value.endswith("`") and len(value) >= 2:
+        value = value[1:-1]
+    return value.strip()
+
+
+def normalize_key(value: str) -> str:
+    return clean_cell(value).lower().replace(" ", "_").replace("/", "_")
+
+
+def is_placeholder(value: str) -> bool:
+    normalized = clean_cell(value).lower()
+    return (
+        not normalized
+        or normalized in {"待填写", "none", "not-needed", "missing", "pending", "required"}
+        or "<run_id>" in normalized
+    )
+
+
+def split_markdown_row(line: str) -> list[str]:
+    return [clean_cell(cell) for cell in line.strip().strip("|").split("|")]
+
+
+def is_separator_row(cells: list[str]) -> bool:
+    return bool(cells) and all(set(cell) <= {"-", ":", " "} for cell in cells)
+
+
+def extract_section(markdown_text: str, heading: str) -> list[str]:
+    lines = markdown_text.splitlines()
+    in_section = False
+    section: list[str] = []
+
+    for line in lines:
+        if line.strip() == heading:
+            in_section = True
+            continue
+        if in_section and line.startswith("## "):
+            break
+        if in_section:
+            section.append(line)
+    return section
+
+
+def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
+    section = extract_section(markdown_text, heading)
+    header: list[str] | None = None
+    rows: list[dict[str, str]] = []
+
+    for line in section:
+        if not line.strip().startswith("|"):
+            continue
+        cells = split_markdown_row(line)
+        if not cells:
+            continue
+        if header is None:
+            header = [normalize_key(cell) for cell in cells]
+            continue
+        if is_separator_row(cells):
+            continue
+        if len(cells) != len(header):
+            continue
+        rows.append(dict(zip(header, cells)))
+    return rows
+
+
+def real_rows(rows: list[dict[str, str]], key: str) -> list[dict[str, str]]:
+    return [row for row in rows if not is_placeholder(row.get(key, ""))]
+
+
+def waiver_complete(row: dict[str, str]) -> tuple[bool, list[str]]:
+    errors: list[str] = []
+    reason = row.get("reason", "")
+    substitute = row.get("substitute_evidence", "")
+    allowed = clean_cell(row.get("allowed_to_ship", "")).lower()
+    owner = row.get("owner___follow-up", "") or row.get("owner_follow-up", "")
+
+    check = row.get("check", "<unknown waiver>")
+    if is_placeholder(reason):
+        errors.append(f"waiver {check}: reason is missing")
+    if is_placeholder(substitute):
+        errors.append(f"waiver {check}: substitute evidence is missing")
+    if allowed not in WAIVER_ALLOWED_TO_SHIP:
+        errors.append(f"waiver {check}: allowed to ship must be yes, no, or conditional")
+    if is_placeholder(owner):
+        errors.append(f"waiver {check}: owner / follow-up is missing")
+    return not errors, errors
+
+
+def find_matching_waiver(waivers: list[dict[str, str]], acceptance_id: str) -> dict[str, str] | None:
+    normalized_acceptance = clean_cell(acceptance_id).lower()
+    for waiver in waivers:
+        check = clean_cell(waiver.get("check", "")).lower()
+        if check == normalized_acceptance or normalized_acceptance in check:
+            return waiver
+    if len(waivers) == 1:
+        return waivers[0]
+    return None
+
+
+def validate(progress_path: Path) -> dict[str, Any]:
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    if not progress_path.is_file():
+        return {"status": "fail", "errors": [f"progress file not found: {progress_path}"], "warnings": []}
+
+    text = progress_path.read_text(encoding="utf-8")
+    ledger_rows = real_rows(extract_table(text, "## Final Evidence Ledger"), "acceptance_id")
+    waiver_rows = real_rows(extract_table(text, "## Verification Waivers"), "check")
+
+    valid_waivers: list[dict[str, str]] = []
+    for waiver in waiver_rows:
+        complete, waiver_errors = waiver_complete(waiver)
+        if complete:
+            valid_waivers.append(waiver)
+        errors.extend(waiver_errors)
+
+    for row in ledger_rows:
+        acceptance_id = row.get("acceptance_id", "")
+        final_status = clean_cell(row.get("final_status", "")).upper()
+        supplemental = row.get("supplemental_evidence", "")
+        artifact = row.get("artifact", "")
+
+        if final_status not in FINAL_STATUSES:
+            errors.append(f"ledger {acceptance_id}: invalid final status {final_status or '<empty>'}")
+            continue
+
+        if final_status == "PASS" and is_placeholder(supplemental) and is_placeholder(artifact):
+            errors.append(f"ledger {acceptance_id}: PASS requires supplemental evidence or artifact")
+
+        if final_status == "WAIVED":
+            waiver = find_matching_waiver(valid_waivers, acceptance_id)
+            if waiver is None:
+                errors.append(f"ledger {acceptance_id}: WAIVED requires matching complete Verification Waivers row")
+
+        if final_status in {"FAILED", "BLOCKED"}:
+            notes = row.get("notes", "")
+            if is_placeholder(notes):
+                warnings.append(f"ledger {acceptance_id}: {final_status} should include notes for closure")
+
+    return {
+        "status": "pass" if not errors else "fail",
+        "errors": errors,
+        "warnings": warnings,
+        "ledger_rows": len(ledger_rows),
+        "waiver_rows": len(waiver_rows),
+    }
+
+
+def emit_text(payload: dict[str, Any]) -> None:
+    print(f"status: {payload['status']}")
+    print(f"ledger_rows: {payload.get('ledger_rows', 0)}")
+    print(f"waiver_rows: {payload.get('waiver_rows', 0)}")
+    if payload["warnings"]:
+        print("warnings:")
+        for warning in payload["warnings"]:
+            print(f"- {warning}")
+    if payload["errors"]:
+        print("errors:")
+        for error in payload["errors"]:
+            print(f"- {error}")
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Validate Final Evidence Ledger and Verification Waivers structure.")
+    parser.add_argument("--root", default=".", help="Project root. Defaults to current directory.")
+    parser.add_argument("--progress", default="progress.md", help="Progress markdown file to inspect.")
+    parser.add_argument("--format", choices=("text", "json"), default="text")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str]) -> int:
+    args = parse_args(argv)
+    root = Path(args.root).resolve()
+    progress_path = Path(args.progress)
+    if not progress_path.is_absolute():
+        progress_path = root / progress_path
+
+    payload = validate(progress_path)
+    if args.format == "json":
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        emit_text(payload)
+    return 0 if payload["status"] == "pass" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

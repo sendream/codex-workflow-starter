@@ -68,6 +68,7 @@ require_file ".agents/scripts/run-workflow-evals.sh"
 require_file ".agents/scripts/validate-bootstrap.sh"
 require_file ".agents/scripts/tooling-router.py"
 require_file ".agents/scripts/validate-release-artifact-source.py"
+require_file ".agents/scripts/validate-evidence-waivers.py"
 require_file ".agents/scripts/validate-local-skills.py"
 require_file ".agents/scripts/sensitive-command-guard.py"
 require_file ".agents/scripts/verify-hooks-runtime.sh"
@@ -167,6 +168,12 @@ if python_syntax_check "$ROOT/.agents/scripts/validate-release-artifact-source.p
   pass "validate-release-artifact-source.py syntax"
 else
   fail "validate-release-artifact-source.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/validate-evidence-waivers.py"; then
+  pass "validate-evidence-waivers.py syntax"
+else
+  fail "validate-evidence-waivers.py syntax"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/validate-local-skills.py"; then
@@ -480,6 +487,13 @@ require_contains ".agents/evals/case-37-release-artifact-source-gate.md" 'behavi
 require_contains ".agents/scripts/validate-release-artifact-source.py" 'source-manifest-build' "release artifact source validator checks source-manifest-build"
 require_contains ".agents/scripts/validate-release-artifact-source.py" 'allowed-diff-build' "release artifact source validator checks allowed-diff-build"
 require_contains ".agents/scripts/validate-release-artifact-source.py" 'risk-accepted' "release artifact source validator supports explicit risk acceptance"
+require_contains ".agents/scripts/validate-release-artifact-source.py" 'strict-trigger' "release artifact source validator supports strict trigger"
+require_contains ".agents/scripts/validate-release-artifact-source.py" 'waiver_linked' "release artifact source validator requires waiver linkage"
+require_contains ".agents/scripts/validate-evidence-waivers.py" 'Final Evidence Ledger' "evidence waiver validator checks final evidence ledger"
+require_contains ".agents/scripts/validate-evidence-waivers.py" 'Verification Waivers' "evidence waiver validator checks verification waivers"
+require_contains ".agents/scripts/run-workflow-evals.sh" 'strict trigger rejects not-needed' "workflow evals exercise release strict trigger"
+require_contains ".agents/scripts/run-workflow-evals.sh" 'risk acceptance requires waiver' "workflow evals exercise release risk waiver linkage"
+require_contains ".agents/scripts/run-workflow-evals.sh" 'evidence waiver validator rejects PASS without evidence' "workflow evals exercise evidence validator PASS failure"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'release artifact source validator rejects missing evidence' "workflow evals exercise release source missing evidence"
 require_contains ".agents/skills/project-context/SKILL.md" 'workflow-dirty.flag' "project-context exposes workflow dirty flag"
 require_contains ".agents/skills/project-context/SKILL.md" '\.agent-state/flags' "project-context exposes agent-state flags"

@@ -70,7 +70,7 @@ starter-pack/
    - smoke cases 自动化
    - Graphify 试点启用
 
-Release / external-system 任务如果构建 jar、dist、container 或部署包，使用 `project/.agents/scripts/validate-release-artifact-source.py` 对 `progress.md` 中的 Release Artifact Source Gate 和 `.agent-state/runs/<run_id>/release-source/` 证据包做机器级一致性检查；该脚本只验证证据，不生成发布产物或执行部署。
+Release / external-system 任务如果构建 jar、dist、container 或部署包，使用 `project/.agents/scripts/validate-release-artifact-source.py --task-plan task_plan.md --progress progress.md --strict-trigger` 对 Release Artifact Source Gate 和 `.agent-state/runs/<run_id>/release-source/` 证据包做机器级一致性检查；该脚本只验证证据，不生成发布产物或执行部署。`risk-accepted` 必须能追溯到完整 `Verification Waivers`。
 
 ## 冷启动知识摄入
 
@@ -472,7 +472,7 @@ browser regression 的默认定位是显式页面回归入口，不进入 hooks�
 .agents/scripts/run-workflow-evals.sh
 ```
 
-`run-workflow-evals.sh` 会执行低成本 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、staged sensitive/runtime blocker、Release Artifact Source Gate validator 和 hooks duplicate strict mode。
+`run-workflow-evals.sh` 会执行低成本 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、staged sensitive/runtime blocker、Release Artifact Source Gate strict validator、Evidence / Waiver validator 和 hooks duplicate strict mode。
 
 9. 再按 `.agents/evals/` 里的 smoke cases 做一轮人工抽样
 

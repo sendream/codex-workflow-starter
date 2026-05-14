@@ -351,8 +351,10 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - 常用起点：`git rev-parse HEAD`、`git branch --show-current`、`git status --short`、`git diff --stat`、`git diff --name-only`、`sha256sum <artifact>`。
 - 可选强路径：用 `git worktree` 建 clean build workspace，再只应用本次允许发布的 patch；这不是默认要求。
 - 不强制 `git stash`、`git reset` 或清空工作区。
-- 如果三种模式都不满足，部署默认 blocked；只有用户明确 `explicit user risk acceptance` 后才可条件继续，并写入 `Verification Waivers`。
-- 机器级回归入口：`.agents/scripts/validate-release-artifact-source.py --root <project> --progress progress.md`，用于验证 `Release Artifact Source Gate` 和 release-source packet 的一致性；它只检查证据，不生成证据或执行部署。
+- 如果三种模式都不满足，部署默认 blocked；只有用户明确 `explicit user risk acceptance` 后才可条件继续，并写入完整 `Verification Waivers`。
+- 机器级回归入口：`.agents/scripts/validate-release-artifact-source.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger`，用于验证 `Release Artifact Source Gate` 和 release-source packet 的一致性；它只检查证据，不生成证据或执行部署。
+- `--strict-trigger` 下，`release` / `external-system` 且 artifact 为 `jar / dist / container / package` 时，不得把 gate 写成 `Required=no` 或 `Source mode=not-needed`。
+- `risk-accepted` 必须能链接到 `Verification Waivers` 中完整的 release artifact source waiver；只有一个 `accepted` 字段不构成放行证据。
 
 ## Evidence Reconciliation
 最终交付前，复杂任务应把分散的验证结果合成唯一验收口径，避免 Matrix、脚本、人工 QA 和 waiver 各说各话。
@@ -361,6 +363,7 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - 每个验收项最终只能是：`PASS / MANUAL / WAIVED / FAILED / BLOCKED / NOT_APPLICABLE`。
 - 如果通用矩阵显示 `MANUAL_RECHECK`，但补充受控脚本已覆盖，必须在 ledger 写明替代证据和 artifact。
 - 没有命令、artifact、截图、trace、API 响应或人工 QA 记录的项不得标记为 `PASS`。
+- 机器级结构检查入口：`.agents/scripts/validate-evidence-waivers.py --root <project> --progress progress.md`。它只检查 `Final Evidence Ledger` 和 `Verification Waivers` 的状态枚举、证据占位和 waiver 完整性，不判断业务正确性。
 
 ## Verification Script Capture
 临时脚本只要作为交付证据，就必须可复现。
