@@ -1,0 +1,55 @@
+# Role Review Packet
+
+## Task
+- Risk Tier:
+- Impact Scope:
+- Goal:
+- Negative Constraints:
+
+## Review Scope
+- Role: requirements / qa / security / release / docs-api / mixed
+- Review focus: quality / security / test-coverage / release-risk / mixed
+- Files to review:
+- Explicitly out of scope:
+
+## Reviewer Execution Metadata
+| field | value |
+|---|---|
+| reviewer_tool | Codex subagent / Gemini / Claude / other / unavailable |
+| agent_type | explorer / not-needed |
+| model_policy | inherit-main-model / external-reviewer / not-needed |
+| model | inherited / external tool model / not-needed |
+| reasoning_effort | xhigh / inherited / not-needed |
+| budget | file scope + time/token limit / 待填写 |
+| timeout_policy | review-incomplete / reviewer-timeout; do not rely on interrupt context recovery |
+| prompt_policy | short self-contained prompt with review questions, scope, output contract, and budget |
+
+## Inputs
+- Diff: `diff.patch`
+- Changed files: `changed-files.txt`
+- Evidence ledger: `evidence-ledger.md`
+- Waivers: `waivers.md`
+- Dirty worktree summary: `dirty-worktree-summary.json`
+- Release-source summary: not-needed / path
+- Scenario snapshot: not-needed / `role-review-scenario-packet.md`
+
+## Review Evidence Index
+Every high / release review packet should link reviewer claims to raw, replayable evidence rather than pass summaries.
+
+| check_id | command | exit_code | status | artifact_path | stdout_stderr_summary_path | run_id | timestamp | waiver_id |
+|---|---|---|---|---|---|---|---|---|
+| C1 | command / not-run | 0 / nonzero / not-run | PASS / FAILED / WAIVED / BLOCKED / NOT_APPLICABLE | `.agent-state/runs/<run_id>/...` / not-needed | `.agent-state/runs/<run_id>/...` / manual-note / not-needed | `<run_id>` | ISO-8601 / 待填写 | WAIVER-... / not-needed |
+
+## Reviewer Task
+Only review. Do not modify files, deploy, push, access secrets, create a new plan, or create a second progress system. If the review cannot complete within budget, return `review-incomplete` with evidence checked and missing evidence; do not wait for an interrupt to reconstruct the task.
+
+## Output Contract
+Each finding must include:
+- finding_id
+- severity: S0 / S1 / S2 / S3
+- evidence_level: direct / indirect / unverified
+- linked_acceptance_id
+- linked_scenario_id
+- claim
+- evidence
+- recommended_disposition

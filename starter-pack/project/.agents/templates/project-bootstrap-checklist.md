@@ -76,7 +76,7 @@
 - [ ] 小任务 / 复杂任务边界符合当前项目
 - [ ] 已确认 `brainstorming` Design Gate 的 `not-needed / light / full` 边界适合当前项目
 - [ ] `progress.md` 的 `Workflow Trace` 能记录 `brainstorming` 实际档位和证据
-- [ ] 已确认 `code_review` 的 `not-needed / local-checklist / superpowers-review` 边界适合当前项目
+- [ ] 已确认 `code_review` 的 `not-needed / micro-local-check / local-checklist / enhanced-review` 边界适合当前项目
 - [ ] 已确认 `Risk Tier` 的 `low / standard / high / release` 边界适合当前项目
 - [ ] 已确认 `Impact Scope` 的 `visible / file-linked / cross-package / external-system` 边界适合当前项目
 - [ ] 已确认 `Verification Matrix` 只要求当前风险必要验证，不变成全量工具清单

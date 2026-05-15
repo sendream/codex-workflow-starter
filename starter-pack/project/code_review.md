@@ -5,14 +5,15 @@
 - `code_review` 只回答：代码质量、变更风险和可维护性是否达标。
 
 ## Review tiers
-- `not-needed / local-checklist / enhanced-review`
+- `not-needed / micro-local-check / local-checklist / enhanced-review`
 - `not-needed`：纯文档、纯注释、纯格式化、纯文案或其他无行为变化改动。
-- `local-checklist`：默认档位。普通 bugfix、小功能、低风险重构、影响范围清晰的代码改动，直接按本文件清单检查。
+- `micro-local-check`：fast path / `low` 的小型行为变化。只检查需求对齐、范围未扩大、最小验证、无敏感 / 生成物污染，可在最终回复中简短记录。
+- `local-checklist`：`standard` 默认档位。普通 bugfix、小功能、低风险重构、影响范围清晰但需要正式收口的代码改动，按本文件清单检查。
 - `enhanced-review`：大功能、跨模块、标准化改造、权限 / 认证 / 数据库 / 计费 / 部署高风险改动、合并前关键收口，或用户明确要求更强 review；Superpowers 可用时可用 `requesting-code-review` / reviewer 子代理实现。
 
 ## Risk Tier
 开始 review 前先确认 `task_plan.md` 的 `Risk Tier`：
-- `low`：通常 `not-needed` 或最小 local checklist。
+- `low`：无行为变化可 `not-needed`；小型行为变化用 `micro-local-check`。
 - `standard`：默认 `local-checklist`。
 - `high`：至少 `local-checklist`，并检查是否需要工具辅助 review 或升级 `enhanced-review`。
 - `release`：必须结合 `ship-check`、发布前置项、回退点和未验证风险收口。
@@ -33,13 +34,16 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - `Evidence Checked`：列出测试、lint/typecheck/build、API/browser smoke、diff-to-plan、negative constraints 等实际证据。
 
 ## Escalation rule
-- 只要有代码行为变化，默认至少走 `local-checklist`，不能直接记为 `not-needed`。
+- 有代码行为变化不得完全跳过 review，但 review 强度按风险伸缩；fast path / `low` 的小型行为变化走 `micro-local-check`，`standard` 以上走 `local-checklist` 或更高档。
 - 需要调用 Superpowers `requesting-code-review`、reviewer 子代理或其他外部 reviewer 时，必须先得到用户明确同意。
-- 如果当前会话没有子代理权限、用户未授权或运行时不支持，就先完成 `local-checklist`，并明确记录没有执行 `enhanced-review` 的原因和风险。
+- 如果当前会话没有子代理权限、用户未授权或运行时不支持，就先完成适用的本地 review 档位，并明确记录没有执行 `enhanced-review` 的原因和风险。
 - `high` / `release` 任务必须评估是否需要 isolated reviewer；必须评估不等于必须启动，只有命中触发条件且工具可用 / 已授权时才启动。
 - `release + external-system` 且涉及认证、权限、租户隔离、数据库、部署、回滚、容器替换、多个 waiver / tooling gap、长会话或复杂跨平台证据时，优先把 isolated reviewer 作为 `enhanced-review` 候选。
 - 文档、注释、文案、格式化、单文件小 bug、低风险重构、已知模块 focused test 修复，不默认触发 isolated reviewer。
 - isolated reviewer 必须只读、有范围和时间 / token / 文件预算；默认只读当前 diff、三文件和 evidence，不全仓扫描、不读取完整聊天历史、不生成新计划。
+- reviewer prompt 必须短且自包含，明确列出审查问题、文件范围、输出格式和超时预算；不要依赖中途 `interrupt` 后恢复上下文。
+- 如果 reviewer 超出预算或超时，直接记录 `review-incomplete` / `reviewer-timeout`，执行 fallback；不得把 interrupt 后的残缺输出当作完整 review。
+- Codex 子 agent reviewer 默认不指定 `model`，继承主 Codex 的同一模型版本；`high` / `release` / `external-system` 且已授权启动时，默认将 `reasoning_effort` 提升为 `xhigh`。这只改变审查推理预算，不是新的触发条件。
 - 启动前必须准备 `.agent-state/runs/<run_id>/isolated-review/` review packet；不得把原始 `.env`、私钥、token、生产凭据、未脱敏 HAR / trace 或数据库 dump 放入 packet。
 - reviewer 发现必须标注 Evidence Level：`direct / indirect / unverified`；只有 `direct` 可支撑 S0 / S1 blocking，`indirect` 只能要求 `needs-more-evidence`，`unverified` 不能阻断。
 - reviewer 不可用时，不阻断交付；执行本地 S0/S1 Red-team，记录 `reviewer-unavailable` waiver、替代证据和未执行原因，不得静默跳过。
@@ -49,6 +53,7 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - `release / external-system` review 必须查看 `Release S0/S1 Red-team`；缺失时至少按 S1 提出，发现权限绕过、生产配置误改、runtime data 混入或不可回滚发布时按 S0 提出。
 - `release / external-system` 如果构建 jar / dist / container / 部署包，必须检查产物来源是否为 `clean-source-build / source-manifest-build / allowed-diff-build` 之一；dirty source 未解释且没有 `Source mode=blocked`、用户 explicit user risk acceptance 和完整 waiver 时按 S1，可能混入 secrets、runtime data 或无关生产行为时按 S0。
 - `high` / `release` review 必须查看 `Final Evidence Ledger`；Matrix、补充脚本、人工 QA 和 waiver 口径不一致时按 S1 / S2 提出。
+- 行为变化、字段契约、权限 / 认证、导入导出、bugfix、`high` / `release` review 必须查看 `Behavior Scenarios` 和 `scenario_id` 链路；实现与场景不一致时标记 `Scenario drift`，跨接口 / 字段 / 权限语义变化但没有 `Interface / Domain Contract Delta` 时标记 `Contract drift`。
 - 如果临时脚本作为交付证据，必须查看 `Verification Script Capture`；未捕获 command / sha256 / artifact 时不得把脚本结果当作最终证据。
 - `high` / `release` review 必须检查轻量 Grill Check 和 Test Evidence Gate；未触发时写明 `not-needed`，触发但缺失时作为交付风险提出。
 - 外部 skill / tool 只按 External Skill Intake 和 tooling-router 边界处理；不得让外部 skill 绕过三文件、Push Gate 或审批。
@@ -60,6 +65,14 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - Risk Tier、Impact Scope、是否涉及 auth / permission / tenant isolation / DB / deploy / rollback。
 - 是否存在多个 verification waiver、tooling gap、长会话、膨胀的 `progress.md`、混合脏工作区或复杂 WSL / Windows / SSH / Docker 证据。
 - 是否已有用户授权和可用只读 reviewer；没有则走 fallback。
+
+Codex 子 agent policy：
+- `model`：默认不指定，继承主 Codex 模型版本。
+- `reasoning_effort`：`high` / `release` / `external-system` isolated reviewer 默认 `xhigh`；普通 local review 不提升。
+- `agent_type`：优先 `explorer` 只读审查；不得用 worker 执行 reviewer 改代码。
+- Gemini / Claude / 其他外部 reviewer 走外部 reviewer 记录，不属于 Codex `spawn_agent` 子 agent policy。
+- Prompt 必须自包含：不能依赖后续 interrupt 消息补全任务、四个问题或输出格式。
+- 超过预算时标记 `review-incomplete`，主 Codex 只可把已返回内容作为 `unverified` / `needs-more-evidence` 输入，不能视作完整 review。
 
 review packet 最小内容：
 - `.agent-state/runs/<run_id>/isolated-review/review-packet.md`
@@ -81,6 +94,12 @@ reviewer 禁止：
 - `deferred`
 
 ## Local review mode
+`micro-local-check` 是 fast path / `low` 小型行为变化的轻量收口，只确认：
+- 需求对齐，没有半改半留。
+- 影响范围没有扩大到计划外文件或行为。
+- 最小必要验证已完成，或未验证风险已说明。
+- 没有敏感文件、runtime data、无关生成物或大文件污染。
+
 `local-checklist` 是混合审查，不是纯 LLM 肉眼 review，也不是只跑 linter。
 
 1. 先确认与当前改动匹配的最小机器验证：focused test、lint、typecheck、build、API smoke、browser check 或 tooling-router plan/run。
@@ -94,6 +113,9 @@ reviewer 禁止：
 - 是否顺手扩大了任务范围？
 - 是否存在半改半留的状态？
 - 实际 diff 是否违反 `task_plan.md` 的 `Negative Constraints` 或改到了明确不该碰的区域？
+- 如果存在 `Behavior Scenarios`，实现是否满足对应 `then / observable outcome`？
+- 是否存在 `Scenario drift`：diff 行为与 `scenario_id` 的期望结果不一致？
+- 是否存在 `Contract drift`：接口、字段、权限或跨前后端语义变化，但没有记录 contract delta 或验证证据？
 
 ### 2. Architecture / consistency
 - 是否符合仓库既有分层、目录结构和依赖方向？
@@ -117,6 +139,7 @@ reviewer 禁止：
 - 是否按 Test Strategy Ladder 选择了验证层级，而不是只跑一个容易通过的构建或页面 smoke？
 - 测试、lint、类型检查或人工验证是否与改动相匹配？
 - `Verification Matrix` 是否覆盖本次改动类型？
+- `Verification Matrix`、`Acceptance Evidence Map` 和 `Final Evidence Ledger` 是否通过 `scenario_id` 连接到行为场景，或明确 `not-needed`？
 - `high` / `release` 的行为变化、bugfix、核心逻辑或跨层改动是否完成 Test Evidence Gate，或有明确 waiver？
 - 每个验收项是否映射到 command、artifact、截图、trace、API 响应或人工 QA 记录？
 - 必需验证是否有 evidence：命令、exit code、`.agent-state/runs/<run_id>/...` artifact、截图路径或人工 QA 记录？旧 `.agents/runs/<run_id>/...` 只做兼容读取。
@@ -200,7 +223,7 @@ Red-team 是本文件的高风险子清单，不是独立 gate。
 如果工具未登记、未安装或阻断策略不是 `block`，不得把未运行工具写成交付阻断；只能记录为建议或风险。
 
 ## Recording requirement
-- 在 `progress.md` 的 `Workflow Trace` 里记录 `code_review` 实际档位：`not-needed / local-checklist / enhanced-review`。
+- 在 `progress.md` 的 `Workflow Trace` 里记录 `code_review` 实际档位：`not-needed / micro-local-check / local-checklist / enhanced-review`。
 - 如果选择 `not-needed`，写明“为什么是无行为变化”。
 - 如果选择 `enhanced-review` 但没有真正执行，写明阻塞原因，例如“未获用户明确同意”或“当前运行时不支持子代理”。
 - 如果 isolated reviewer 被评估为 preferred 但不可用，写明 `reviewer-unavailable`、fallback 的本地 S0/S1 Red-team 结果和替代证据。

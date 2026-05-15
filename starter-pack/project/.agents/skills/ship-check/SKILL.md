@@ -15,6 +15,7 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 - 相关 `Requirement ID` / `Feature ID`
 - 可选 `Issue ID` / `PR ID` / `Release note`
 - `task_plan.md` 的 `Risk Tier`、`Requirement Contract` 和 `Verification Matrix`
+- `task_plan.md` 的 `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta`，仅当本次涉及行为变化、字段契约、权限、导入导出、bugfix、high / release
 - `task_plan.md` 的 `Impact Scope` 和 `Execution Table` slice 验证状态
 - `task_plan.md` 的 `Negative Constraints` 和 `Acceptance Evidence Map`
 - `task_plan.md` 的 `Architecture Impact`
@@ -60,10 +61,12 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 2. 对照本次改动，列出已覆盖的功能点。
 3. 明确列出未覆盖、部分覆盖或条件覆盖的功能点。
 4. 对照 `Verification Matrix` 汇总自动化验证结果，并标出缺失验证。
-5. 检查 `Verification Matrix` 是否按项目 Test Strategy Ladder 覆盖了当前改动类型；如果只写了泛泛的“已测试”或只跑构建而未覆盖真实风险，不得给出无条件 `yes`。
-6. 如果 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清，检查 `Grill Check` 是否完成或有 waiver；缺失时不得给出无条件 `yes`。
-7. 如果是 `high` / `release` 行为变化、bugfix、核心逻辑或跨层改动，检查 `Test Evidence Gate` 是否有复现、行为测试、API smoke、浏览器回归或 waiver；缺失时不得给出无条件 `yes`。
-8. 如果当前 `Risk Tier` 是 `high` 或 `release`，先运行 `.agents/scripts/tooling-router.py --mode plan` 查看本次匹配工具；如果 `progress.md` 没有 `tooling-router` 记录，先补记录。
+5. 如果本次是行为变化、字段契约、权限 / 认证、导入导出、bugfix、`high` / `release`，检查 `Behavior Scenarios` 是否存在 linked `scenario_id`，或明确 `not-needed`；缺失时不得给出无条件 `yes`。
+6. 如果 API、数据模型、字段语义、权限或外部系统契约变化，检查 `Interface / Domain Contract Delta` 是否说明 old/new behavior、null / empty semantics、compatibility 和 negative cases。
+7. 检查 `Verification Matrix` 是否按项目 Test Strategy Ladder 覆盖了当前改动类型，并通过 `scenario_id` 或明确 `not-needed` 链接行为场景；如果只写了泛泛的“已测试”或只跑构建而未覆盖真实风险，不得给出无条件 `yes`。
+8. 如果 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清，检查 `Grill Check` 是否完成或有 waiver；缺失时不得给出无条件 `yes`。
+9. 如果是 `high` / `release` 行为变化、bugfix、核心逻辑或跨层改动，检查 `Test Evidence Gate` 是否有复现、行为测试、API smoke、浏览器回归或 waiver；缺失时不得给出无条件 `yes`。
+10. 如果当前 `Risk Tier` 是 `high` 或 `release`，先运行 `.agents/scripts/tooling-router.py --mode plan` 查看本次匹配工具；如果 `progress.md` 没有 `tooling-router` 记录，先补记录。
 9. 如果 router 选择了状态为 `available` / `required` 的工具，运行 `.agents/scripts/tooling-router.py --mode run`，并把 `.agent-state/runs/<run_id>/tooling-router-result.json` 或替代证据写入 `progress.md` 的 `Run Evidence`。
 10. 如果 router 返回 `approval-required`，不得把对应工具写成已通过；先取得用户确认后再用 `--approved` 执行，或在 `Verification Waivers` 写明跳过原因。
 11. 如果 tooling map 中存在匹配的 `block` 工具，必须有通过记录或明确标记为不可交付；`release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，必须写入 `Tooling Gaps` 或 `Verification Waivers`。

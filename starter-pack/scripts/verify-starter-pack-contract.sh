@@ -34,6 +34,18 @@ require_contains() {
   fi
 }
 
+require_not_contains() {
+  local file="$1"
+  local pattern="$2"
+  local label="$3"
+
+  if grep -Eiq -- "$pattern" "$ROOT/$file"; then
+    fail "$label"
+  else
+    pass "$label"
+  fi
+}
+
 require_file "starter-pack/workflow.manifest.yaml"
 require_file "starter-pack/scripts/render-hooks.py"
 require_file "starter-pack/scripts/merge-hooks.py"
@@ -67,6 +79,11 @@ require_contains "starter-pack/README.md" 'Requirement Contract.*四个轻量字
 require_contains "starter-pack/README.md" 'Grill Check' "README documents grill check"
 require_contains "starter-pack/README.md" 'Test Evidence Gate' "README documents test evidence gate"
 require_contains "starter-pack/README.md" 'remote compact' "README documents compact failure handoff"
+require_contains "codex_multi_project_final_total_v5.md" 'Canonical templates|canonical templates' "total document points to canonical templates"
+require_contains "codex_multi_project_final_total_v5.md" '不再内嵌整份模板' "total document avoids embedded templates"
+require_contains "codex_multi_project_final_total_v5.md" 'role-review-scenario-packet.md' "total document documents scenario packet snapshot"
+require_not_contains "codex_multi_project_final_total_v5.md" '## Role split' "total document does not contain stale task_plan template"
+require_not_contains "codex_multi_project_final_total_v5.md" 'target[[:space:]]*\|[[:space:]]*update needed' "total document does not contain stale knowledge promotion template"
 require_contains "starter-pack/profiles/document-ingestion/project/.agents/scripts/markitdown-convert.sh" 'Refusing URI input' "MarkItDown wrapper rejects URI input"
 require_contains "starter-pack/profiles/document-ingestion/project/.agents/references/document-ingestion.md" '不默认启用 MarkItDown MCP' "document ingestion reference keeps MCP disabled"
 require_contains ".github/workflows/workflow-contract.yml" 'Document ingestion profile smoke' "CI runs document ingestion profile smoke"

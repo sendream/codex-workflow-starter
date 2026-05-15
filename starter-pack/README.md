@@ -72,6 +72,8 @@ starter-pack/
 
 Release / external-system 任务如果构建 jar、dist、container 或部署包，使用 `project/.agents/scripts/validate-release-artifact-source.py --task-plan task_plan.md --progress progress.md --strict-trigger` 对 Release Artifact Source Gate 和 `.agent-state/runs/<run_id>/release-source/` 证据包做机器级一致性检查；该脚本只验证证据，不生成发布产物或执行部署。`risk-accepted` 必须使用 `Source mode=blocked`，并能追溯到完整 `Verification Waivers`。
 High / release 任务收口时，使用 `project/.agents/scripts/validate-evidence-waivers.py --task-plan task_plan.md --progress progress.md --strict-trigger` 检查 `Final Evidence Ledger` 与 `Verification Waivers` 的结构完整性；`WAIVED` 必须按 acceptance id 匹配 waiver，不能复用无关的单条 waiver。
+行为变化、跨前后端字段契约、权限 / 认证、导入导出、complex-task bugfix、high / release 任务可使用 `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta` 作为轻量行为契约；它们只写入 `task_plan.md`，不默认生成 Cucumber、Gherkin、Spec Kit 或第二套状态源。需要结构校验时运行 `project/.agents/scripts/validate-traceability.py --task-plan task_plan.md --progress progress.md --strict-trigger`；原始 `.agents/templates/` 默认跳过，只有显式 `--check-template` 才检查模板占位。
+高风险只读审查仍是条件增强项；启动 reviewer 前用 `project/.agents/templates/role-review-packet.md` 准备受控 packet。若需要给 reviewer behavior 摘要，只能从 `task_plan.md` 派生 `role-review-scenario-packet.md` 只读快照；它不是项目状态源。可用 `project/.agents/scripts/validate-role-review-packet.py --packet <dir>` 检查必需文件和脱敏边界。
 
 ## 冷启动知识摄入
 
@@ -123,10 +125,11 @@ visual companion 只在 UI 视觉问题确实需要展示时显式询问，不�
 
 starter pack 的 code review 也是分级 gate，不是每次代码改动都默认使用外部 reviewer：
 - `not-needed`：纯文档、纯注释、纯格式化、纯文案或其他无行为变化改动。
-- `local-checklist`：默认档位。普通 bugfix、小功能、低风险重构、影响范围清晰的代码改动，使用项目根 `code_review.md` 收口。
+- `micro-local-check`：fast path / `low` 小型行为变化的轻量收口，只检查需求对齐、范围、最小验证和敏感 / 生成物污染。
+- `local-checklist`：`standard` 默认档位。普通 bugfix、小功能、低风险重构、影响范围清晰但需要正式收口的代码改动，使用项目根 `code_review.md` 收口。
 - `enhanced-review`：大功能、跨模块、标准化改造、权限 / 认证 / 数据库 / 计费 / 部署高风险改动、合并前关键收口，或用户明确要求更强 review；Superpowers 可用时可用 `requesting-code-review` / reviewer 子代理实现。
 
-如果 `enhanced-review` 需要子代理或外部 reviewer，必须先得到用户明确同意；未获同意时，先做 `local-checklist`，并在 `progress.md` 记录原因和风险。
+如果 `enhanced-review` 需要子代理或外部 reviewer，必须先得到用户明确同意；未获同意时，先做适用的本地 review 档位，并在 `progress.md` 记录原因和风险。
 
 `isolated reviewer` 是 `enhanced-review` 的条件增强项，不是默认 gate：
 - `high` / `release` 必须评估是否需要 isolated reviewer，但不等于必须启动。
@@ -136,7 +139,7 @@ starter pack 的 code review 也是分级 gate，不是每次代码改动都默�
 - reviewer 不可用时执行本地 S0/S1 Red-team，记录 `reviewer-unavailable` waiver 和替代证据，不能静默跳过。
 - release / external-system 即使不启动 reviewer，也必须记录 assessment；dirty worktree、deploy、rollback、waiver 或长会话是 preferred reviewer 的强信号。
 
-`local-checklist` 采用混合审查：先确认 focused test、lint、typecheck、build、API smoke、browser check 或 tooling-router 证据，再做短语义审查，重点看需求偏离、架构边界、数据一致性和不必要抽象。
+`micro-local-check` 只用于小型低风险行为变化；`local-checklist` 采用混合审查：先确认 focused test、lint、typecheck、build、API smoke、browser check 或 tooling-router 证据，再做短语义审查，重点看需求偏离、架构边界、数据一致性和不必要抽象。
 
 review finding 使用独立严重度，避免和 `Risk Tier` 混淆：
 - `S0 Blocker`：阻断交付 / push，例如权限绕过、数据损坏、核心需求错误、敏感信息泄露。
@@ -314,6 +317,7 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 - `README.md` 只作为 onboarding 导航入口；starter 只提供 `.agents/templates/project-readme.md`，不自动覆盖真实项目 README。
 - `project-context` 只有在新会话、陌生项目、用户询问“怎么开始项目”或需要确认项目边界时才读取 README。
 - `findings.md` 使用 `Knowledge Promotion` 表判断稳定结论是否需要提升到 README 或 `.agents/references/`，决策只用 `promote / defer / none`，不新增独立知识沉淀文件。
+- `promote / defer` 需要 source、trust level 和 refresh when；可用 `.agents/scripts/validate-knowledge-promotion.py` 做结构检查，但不自动判断知识是否值得沉淀。原始 `.agents/templates/` 默认跳过，只有显式 `--check-template` 才检查模板占位。
 - Known-Bad Path Guard：构建、测试、部署、SSH、浏览器、跨 WSL / Windows 或外部命令任务，要先查 `project-conventions.md` 和 `common-pitfalls.md`；已记录坏路径不作为默认首选，除非本轮目标就是验证它已修复。
 - Environment Debt Gate：已知坏环境有稳定替代方案时，当前交付走稳定路径并记录环境债务；没有稳定替代方案时才把环境修复作为当前 blocker。
 - `progress.md` 的 `Changed Files Manifest` 在多人协作、多子仓库或已有脏文件时记录 `repo / branch / base` 和 `collaboration notes`，不新增独立 SCM 文件。
@@ -473,7 +477,7 @@ browser regression 的默认定位是显式页面回归入口，不进入 hooks�
 .agents/scripts/run-workflow-evals.sh
 ```
 
-`run-workflow-evals.sh` 会执行低成本 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、staged sensitive/runtime blocker、Release Artifact Source Gate strict validator、Evidence / Waiver validator 和 hooks duplicate strict mode。
+`run-workflow-evals.sh` 会执行低成本 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、staged sensitive/runtime blocker、Release Artifact Source Gate strict validator、Evidence / Waiver validator、traceability validator、role review packet validator、knowledge promotion validator 和 hooks duplicate strict mode；复杂 fixture 逐步放入 `.agents/evals/behavior/run_behavior_evals.py`，shell 仍是总入口。
 
 9. 再按 `.agents/evals/` 里的 smoke cases 做一轮人工抽样
 

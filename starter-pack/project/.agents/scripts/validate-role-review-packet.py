@@ -1,0 +1,314 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+
+REQUIRED_FILES = (
+    "review-packet.md",
+    "diff.patch",
+    "changed-files.txt",
+    "evidence-ledger.md",
+    "waivers.md",
+    "dirty-worktree-summary.json",
+)
+
+EVIDENCE_LEVELS = {"direct", "indirect", "unverified"}
+SEVERITIES = {"S0", "S1", "S2", "S3"}
+REVIEW_EVIDENCE_FIELDS = (
+    "check_id",
+    "command",
+    "exit_code",
+    "status",
+    "artifact_path",
+    "stdout_stderr_summary_path",
+    "run_id",
+    "timestamp",
+    "waiver_id",
+)
+SCENARIO_METADATA_FIELDS = (
+    "generated_at",
+    "source_file",
+    "source_section",
+    "source_commit_or_worktree_state",
+    "source_sha256",
+    "generated_by",
+    "readonly_snapshot",
+    "authoritative_source",
+)
+PLACEHOLDER_MARKERS = (
+    "待填写",
+    "<run_id>",
+    "iso-8601",
+    "commit sha /",
+    "sha256 of",
+    "main codex / tooling",
+)
+
+SECRET_PATTERNS = (
+    re.compile(r"(?im)^\s*authorization\s*:\s*(bearer|basic)\s+\S+"),
+    re.compile(r"(?im)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{16,}"),
+    re.compile(r"(?im)^\s*(api[_-]?key|secret|token|password|private[_-]?key)\s*=\s*\S+"),
+    re.compile(r"-----BEGIN (?:RSA |OPENSSH |EC |DSA )?PRIVATE KEY-----"),
+)
+
+
+def is_forbidden_name(path: Path) -> bool:
+    name = path.name.lower()
+    return name == ".env" or name.startswith(".env.") or name.endswith(".har") or name.endswith(".trace")
+
+
+def scan_text(path: Path) -> list[str]:
+    errors: list[str] = []
+    try:
+        text = path.read_text(encoding="utf-8", errors="ignore")
+    except OSError as exc:
+        return [f"{path.name}: cannot read file: {exc}"]
+
+    for pattern in SECRET_PATTERNS:
+        if pattern.search(text):
+            errors.append(f"{path.name}: contains unredacted secret-like content")
+            break
+    return errors
+
+
+def clean_cell(value: str) -> str:
+    value = value.strip()
+    if value.startswith("`") and value.endswith("`") and len(value) >= 2:
+        value = value[1:-1]
+    return value.strip()
+
+
+def normalize_key(value: str) -> str:
+    return clean_cell(value).lower().replace(" ", "_").replace("-", "_").replace("/", "_")
+
+
+def is_placeholder_value(value: str, allow_not_needed: bool = False) -> bool:
+    normalized = clean_cell(value).lower()
+    if not normalized:
+        return True
+    if allow_not_needed and normalized == "not-needed":
+        return False
+    if normalized in {"pending", "missing", "required"}:
+        return True
+    return any(marker in normalized for marker in PLACEHOLDER_MARKERS)
+
+
+def split_markdown_row(line: str) -> list[str]:
+    return [clean_cell(cell) for cell in line.strip().strip("|").split("|")]
+
+
+def is_separator_row(cells: list[str]) -> bool:
+    return bool(cells) and all(set(cell) <= {"-", ":", " "} for cell in cells)
+
+
+def extract_section(markdown_text: str, heading: str) -> list[str]:
+    lines = markdown_text.splitlines()
+    in_section = False
+    section: list[str] = []
+    for line in lines:
+        if line.strip() == heading:
+            in_section = True
+            continue
+        if in_section and line.startswith("## "):
+            break
+        if in_section:
+            section.append(line)
+    return section
+
+
+def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
+    section = extract_section(markdown_text, heading)
+    header: list[str] | None = None
+    rows: list[dict[str, str]] = []
+    for line in section:
+        if not line.strip().startswith("|"):
+            continue
+        cells = split_markdown_row(line)
+        if not cells:
+            continue
+        if header is None:
+            header = [normalize_key(cell) for cell in cells]
+            continue
+        if is_separator_row(cells):
+            continue
+        if len(cells) != len(header):
+            continue
+        rows.append(dict(zip(header, cells)))
+    return rows
+
+
+def validate_review_evidence_index(packet: Path) -> list[str]:
+    errors: list[str] = []
+    candidates = (packet / "review-packet.md", packet / "evidence-ledger.md")
+    rows: list[dict[str, str]] = []
+    source_name = ""
+    for candidate in candidates:
+        if not candidate.is_file():
+            continue
+        text = candidate.read_text(encoding="utf-8", errors="ignore")
+        candidate_rows = extract_table(text, "## Review Evidence Index")
+        if candidate_rows:
+            rows = candidate_rows
+            source_name = candidate.name
+            break
+
+    if not rows:
+        return ["review evidence index: missing ## Review Evidence Index table with raw command evidence fields"]
+
+    first_row = rows[0]
+    missing_fields = [field for field in REVIEW_EVIDENCE_FIELDS if field not in first_row]
+    if missing_fields:
+        errors.append(f"review evidence index: missing required fields: {', '.join(missing_fields)}")
+        return errors
+
+    real_rows = [row for row in rows if not is_placeholder_value(row.get("check_id", ""))]
+    if not real_rows:
+        errors.append(f"{source_name}: Review Evidence Index has no real check rows")
+        return errors
+
+    for row in real_rows:
+        check_id = clean_cell(row.get("check_id", "unknown"))
+        for field in REVIEW_EVIDENCE_FIELDS:
+            allow_not_needed = field == "waiver_id"
+            if is_placeholder_value(row.get(field, ""), allow_not_needed=allow_not_needed):
+                errors.append(f"{source_name}: Review Evidence Index {check_id}: {field} is missing")
+    return errors
+
+
+def validate_scenario_snapshot_metadata(packet: Path) -> list[str]:
+    snapshot = packet / "role-review-scenario-packet.md"
+    if not snapshot.exists():
+        return []
+    text = snapshot.read_text(encoding="utf-8", errors="ignore")
+    rows = extract_table(text, "## Snapshot Metadata")
+    if not rows:
+        return ["role-review-scenario-packet.md: missing Snapshot Metadata table"]
+
+    metadata = {normalize_key(row.get("field", "")): row.get("value", "") for row in rows}
+    errors: list[str] = []
+    for field in SCENARIO_METADATA_FIELDS:
+        if field not in metadata:
+            errors.append(f"role-review-scenario-packet.md: Snapshot Metadata missing {field}")
+            continue
+        if is_placeholder_value(metadata[field]):
+            errors.append(f"role-review-scenario-packet.md: Snapshot Metadata {field} is missing")
+
+    if clean_cell(metadata.get("readonly_snapshot", "")).lower() != "true":
+        errors.append("role-review-scenario-packet.md: readonly_snapshot must be true")
+    if clean_cell(metadata.get("authoritative_source", "")).lower() != "task_plan.md":
+        errors.append("role-review-scenario-packet.md: authoritative_source must be task_plan.md")
+    return errors
+
+
+def validate_findings(packet: Path) -> list[str]:
+    findings = packet / "findings.json"
+    if not findings.exists():
+        return []
+    try:
+        payload = json.loads(findings.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"findings.json: invalid JSON: {exc.msg}"]
+
+    rows = payload.get("findings", payload if isinstance(payload, list) else [])
+    if not isinstance(rows, list):
+        return ["findings.json: expected a list or an object with findings list"]
+
+    errors: list[str] = []
+    for index, row in enumerate(rows, start=1):
+        if not isinstance(row, dict):
+            errors.append(f"findings.json[{index}]: finding must be an object")
+            continue
+        finding_id = row.get("finding_id") or f"#{index}"
+        severity = str(row.get("severity", "")).upper()
+        evidence_level = str(row.get("evidence_level", "")).lower()
+        evidence = str(row.get("evidence", "")).strip()
+        if severity and severity not in SEVERITIES:
+            errors.append(f"finding {finding_id}: severity must be S0/S1/S2/S3")
+        if evidence_level not in EVIDENCE_LEVELS:
+            errors.append(f"finding {finding_id}: evidence_level must be direct/indirect/unverified")
+        if not evidence:
+            errors.append(f"finding {finding_id}: evidence is missing")
+        if severity in {"S0", "S1"} and evidence_level != "direct":
+            errors.append(f"finding {finding_id}: S0/S1 findings require direct evidence")
+    return errors
+
+
+def validate(packet: Path) -> dict[str, Any]:
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    if not packet.is_dir():
+        return {"status": "fail", "errors": [f"packet directory not found: {packet}"], "warnings": []}
+
+    for filename in REQUIRED_FILES:
+        path = packet / filename
+        if not path.is_file():
+            errors.append(f"missing required packet file: {filename}")
+        elif path.stat().st_size == 0:
+            errors.append(f"packet file is empty: {filename}")
+
+    dirty_summary = packet / "dirty-worktree-summary.json"
+    if dirty_summary.is_file():
+        try:
+            json.loads(dirty_summary.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"dirty-worktree-summary.json: invalid JSON: {exc.msg}")
+
+    for path in packet.rglob("*"):
+        if path.is_dir():
+            continue
+        rel = path.relative_to(packet)
+        if is_forbidden_name(path):
+            errors.append(f"forbidden raw sensitive artifact in packet: {rel}")
+        if path.stat().st_size > 512 * 1024:
+            warnings.append(f"large packet file should be summarized: {rel}")
+            continue
+        errors.extend(scan_text(path))
+
+    errors.extend(validate_findings(packet))
+    errors.extend(validate_review_evidence_index(packet))
+    errors.extend(validate_scenario_snapshot_metadata(packet))
+
+    return {
+        "status": "pass" if not errors else "fail",
+        "errors": errors,
+        "warnings": warnings,
+        "required_files": list(REQUIRED_FILES),
+    }
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Validate isolated / role review packet structure and redaction.")
+    parser.add_argument("--root", default=".", help="Project root. Defaults to current directory.")
+    parser.add_argument("--packet", required=True, help="Review packet directory.")
+    parser.add_argument("--format", choices=("text", "json"), default="text")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str]) -> int:
+    args = parse_args(argv)
+    root = Path(args.root).resolve()
+    packet = Path(args.packet)
+    if not packet.is_absolute():
+        packet = root / packet
+
+    payload = validate(packet)
+    if args.format == "json":
+        print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+    else:
+        print(f"status: {payload['status']}")
+        for warning in payload["warnings"]:
+            print(f"warning: {warning}")
+        for error in payload["errors"]:
+            print(f"error: {error}")
+    return 0 if payload["status"] == "pass" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

@@ -46,7 +46,7 @@
 | defect_management | not-needed / drafted / triaged / verified / waived | 待填写 |
 | Graphify | none / query-existing / refresh-dry-run / refresh-and-query | freshness: fresh / stale / missing / unknown；reason: 待填写 |
 | ship-check | not-needed / used | 待填写 |
-| code_review | not-needed / local-checklist / enhanced-review | 待填写 |
+| code_review | not-needed / micro-local-check / local-checklist / enhanced-review | 待填写 |
 | isolated_reviewer | not-needed / assessment-only / preferred / done / reviewer-unavailable / review-incomplete | reason / packet / verdict / fallback: 待填写 |
 | release_artifact_source_gate | not-needed / clean-source-build / source-manifest-build / allowed-diff-build / blocked | release-source packet / artifact sha256 / risk acceptance: 待填写 |
 | red_team | not-needed / light / full | 待填写 |
@@ -72,16 +72,16 @@
 ## Acceptance Evidence
 > 每个验收项至少对应一个证据；证据可以是命令、artifact、截图、trace、API 响应摘要或人工 QA 记录。
 
-| acceptance item | evidence method | evidence location | result |
-|---|---|---|---|
-| 待填写 | command / artifact / screenshot / trace / API response / manual note | 待填写 | pass / fail / waived / pending |
+| acceptance item | scenario_id | evidence method | evidence location | result |
+|---|---|---|---|---|
+| 待填写 | not-needed / S1 / 待填写 | command / artifact / screenshot / trace / API response / manual note | 待填写 | pass / fail / waived / pending |
 
 ## Final Evidence Ledger
 > 复杂任务 / release 收口时填写；把 Verification Matrix、补充脚本、人工 QA 和 waiver 合成唯一验收口径。
 
-| acceptance id | matrix status | supplemental evidence | final status | artifact | notes |
-|---|---|---|---|---|---|
-| not-needed / A1 | PASS / MANUAL_RECHECK / MISSING / 待填写 | command / artifact / manual / waiver / none | PASS / MANUAL / WAIVED / FAILED / BLOCKED / NOT_APPLICABLE | `.agent-state/runs/<run_id>/...` / 待填写 | 待填写 |
+| acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|
+| not-needed / A1 | not-needed / S1 / 待填写 | PASS / MANUAL_RECHECK / MISSING / 待填写 | command / artifact / manual / waiver / none | PASS / MANUAL / WAIVED / FAILED / BLOCKED / NOT_APPLICABLE | `.agent-state/runs/<run_id>/...` / 待填写 | 待填写 |
 
 ## Grill Check
 > 仅 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时填写；否则写 `not-needed`。
@@ -207,11 +207,22 @@
 | Trigger decision | not-needed / preferred / started / unavailable / incomplete |
 | Reason | risk / external-system / auth / DB / deploy / rollback / waivers / dirty-worktree / long-session / not-triggered |
 | Reviewer tool | Codex subagent / Gemini / Claude / other / unavailable / not-needed |
+| Model policy | inherit-main-model / external-reviewer / not-needed |
+| Reasoning effort | xhigh / inherited / not-needed |
+| Timeout policy | review-incomplete / reviewer-timeout / not-needed |
 | Input package | `.agent-state/runs/<run_id>/isolated-review/` / not-created / not-needed |
+| Review focus | quality / security / test-coverage / release-risk / mixed / not-needed |
 | Secret handling | redacted / metadata-only / not-needed |
 | Verdict | pass / needs-more-evidence / blocking / review-incomplete / review-unverified / not-needed |
 | Disposition | accepted / rejected / needs-more-evidence / deferred / not-needed |
 | Fallback | local S0/S1 red-team / reviewer-unavailable waiver / not-needed |
+
+## Role Review Summary
+> 仅在启动 isolated reviewer 或其他只读风险 reviewer 后填写；不创建第二套 plan / progress / handoff。
+
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| not-needed / requirements / qa / security / release / docs-api | 待填写 | `.agent-state/runs/<run_id>/isolated-review/` / `.agent-state/runs/<run_id>/role-review/<role>/` / not-needed | quality / security / test-coverage / release-risk / mixed | pass / needs-more-evidence / blocking / incomplete / not-needed | accepted / rejected / needs-more-evidence / deferred / not-needed | none / 待填写 |
 
 ## Sensitive Operations
 > 没有则写 `none`；有则说明命令意图、影响范围、确认状态和回退点。

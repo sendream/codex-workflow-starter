@@ -20,6 +20,25 @@ Refresh when: 复杂任务路由、验证、缺陷闭环、handoff 或交付规�
 - 每个被修改文件都应能追溯到 `Requirement Contract`、`Execution Table` 或明确的修复清理。
 - 无关顺手优化只记录建议，不直接改。
 
+## Behavior / Example Contract
+Behavior / Example Contract 是需求到验证之间的轻量行为锚点，不是默认 BDD 框架。
+
+触发条件：
+- 用户可见行为、权限 / 认证、跨前后端字段契约、导入导出、bugfix、核心逻辑、`high` / `release` 或需求容易误解。
+- API、数据模型、字段语义、外部系统契约变化时，额外补 `Interface / Domain Contract Delta`。
+
+不触发：
+- 文档 typo、纯格式化、纯注释、无行为变化的低风险重构、明确单文件小修。
+
+执行边界：
+- 默认只在 `task_plan.md` 写 Markdown 表，不生成 Cucumber / Gherkin `.feature` 文件。
+- 不引入 GitHub Spec Kit `.specify`、第二套 specs/tasks、第二套 progress 或第二套 evidence ledger。
+- `then / observable outcome` 必须是外部可观察结果：API response、UI state、permission denial、error code、artifact、audit log 或人工可复验现象。
+- 规则密集或字段空值类需求用 `Example Table`；跨接口 / 字段 / 权限 / 外部系统变化用 `Interface / Domain Contract Delta`。
+- `Verification Matrix`、`Acceptance Evidence Map` 和 `Final Evidence Ledger` 通过 `scenario_id` 引用行为场景；不要新增独立 `Scenario Evidence Ledger`。
+- high / release 的行为变化至少要有一个 linked scenario，或明确说明 `not-needed` 的原因。
+- 结构校验入口：`.agents/scripts/validate-traceability.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger`。它只检查 acceptance / scenario / evidence / waiver 链路，不判断业务语义；原始 `.agents/templates/` 默认跳过，只有显式 `--check-template` 才检查模板占位。
+
 ## External Skill Intake
 外部 skill 仓库（例如公开 skill catalog / marketplace）只作为候选来源，不是 starter-pack 默认依赖。
 
@@ -61,14 +80,24 @@ Review packet：
 - 最小文件：`review-packet.md`、`diff.patch`、`changed-files.txt`、`evidence-ledger.md`、`waivers.md`、`dirty-worktree-summary.json`。
 - `review-packet.md` 至少包含 Task、Risk Tier、Impact Scope、Goal、Negative Constraints、Files to review、Evidence、Reviewer task。
 - packet 只放 task contract、当前 diff、Changed Files Manifest、Final Evidence Ledger、waiver、dirty summary、rollback / deploy evidence 摘要。
+- 需要 behavior 摘要时，只能从 `task_plan.md` 派生 `role-review-scenario-packet.md` 只读快照；唯一权威源仍是 `task_plan.md`，快照不得成为第二套 behavior contract。
 - 不放完整聊天历史、无关长日志、原始 `.env` / `.env.*`、私钥、token、production credentials、未脱敏 HAR / trace、数据库 dump。
 - 如果 reviewer 需要判断 secret 是否误提交，只给文件路径、git status、dirty classifier 结果或已脱敏摘要。
+- packet 结构校验入口：`.agents/scripts/validate-role-review-packet.py --root <project> --packet .agent-state/runs/<run_id>/isolated-review --format json`。它只检查必需文件、脱敏边界和 finding 结构，不启动 reviewer。
 
 Reviewer boundary：
 - 只读：Read、rg / grep、git diff / status、三文件、evidence artifact 摘要。
 - 禁止：Write / Edit、commit / push、deploy、docker compose up/down、数据库写入、访问 secrets、创建新计划或新状态源、自动改写主计划。
 - 默认预算：只读当前 diff + 三文件 + evidence，不做全仓扫描，不追溯完整聊天历史，不生成新计划。
 - 超过时间 / token / 文件范围时，标记 `review-incomplete`，不自动阻断。
+- reviewer prompt 必须短且自包含，写清审查问题、文件范围、输出格式和预算；不要依赖中途 `interrupt` 后恢复上下文。
+- 如果 xhigh reviewer 超时或被打断后丢失上下文，按 `review-incomplete` / `reviewer-timeout` 处理，执行 fallback，而不是把残缺输出升级为 pass。
+
+Codex subagent model policy：
+- 默认不指定 `model`，让子 agent 继承主 Codex 的同一模型版本。
+- 对 `high` / `release` / `external-system` 且已授权启动的 isolated reviewer，默认设置 `reasoning_effort: xhigh`。
+- `reasoning_effort: xhigh` 只是高风险审查预算，不让 high / release 自动启动 reviewer。
+- Gemini / Claude / 其他外部 reviewer 单独记录为 reviewer tool，不适用 Codex `spawn_agent` 的 model inheritance policy。
 
 Reviewer findings：
 - 每条 finding 必须标注 Evidence Level：`direct / indirect / unverified`。
@@ -84,6 +113,7 @@ Fallback：
 Disposition：
 - 主 Codex 必须逐条裁决 reviewer finding：`accepted / rejected / needs-more-evidence / deferred`。
 - 外部 / 子 agent 输出只是审查意见，不能覆盖 `AGENTS.md`、三文件、Verification Matrix、Push Gate 或用户要求。
+- `progress.md` 可记录 `Role Review Summary`，但只做 disposition 摘要，不成为第二套计划、进度或事实源。
 
 ## Brainstorming Design Gate
 `brainstorming` 采用分级 Design Gate，不是所有任务都走完整 spec。
@@ -422,6 +452,7 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - `promote`：已更新 README、architecture-notes、project-conventions、common-pitfalls、requirements-index 或 feature-index。
 - `defer`：结论可能稳定但本轮不更新，写明 owner / follow-up。
 - `none`：没有可沉淀的长期知识，写明原因。
+- 结构校验入口：`.agents/scripts/validate-knowledge-promotion.py --root <project> --findings findings.md --format json`。它只检查 metadata 完整性，不判断知识是否值得沉淀，不创建第二套 tracker；原始 `.agents/templates/` 默认跳过，只有显式 `--check-template` 才检查模板占位。
 
 ## Local Skill Promotion / Update Assessment
 Local skill creation and update are assessment-gated, not automatic. The workflow may recommend local skill creation, update, or promotion; it must not create, update, promote, or install a skill automatically.

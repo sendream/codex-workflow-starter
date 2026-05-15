@@ -42,6 +42,27 @@
 - 验收标准：待填写
 - 变更边界：待填写
 
+## Behavior Scenarios
+> 仅在用户可见行为、跨前后端字段契约、权限 / 认证、导入导出、bugfix、`high` / `release` 或需求容易误解时填写；否则写 `not-needed`。这是行为锚点，不要求生成 Cucumber / Gherkin 文件。
+
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|
+| not-needed / S1 | 待填写 | 待填写 | 待填写 | API response / UI state / permission denial / artifact / audit log / 待填写 | none / 待填写 | A1 / 待填写 | unit / service / API / browser / manual / release-smoke | command / artifact / screenshot / trace / API response / manual note | pending / pass / fail / waived |
+
+## Example Table
+> 仅在规则密集、字段空值、权限边界、导入导出、兼容性或异常输入会影响实现时填写；否则写 `not-needed`。
+
+| rule_id | example_id | input / state | expected result | invalid / edge case | source | linked scenario |
+|---|---|---|---|---|---|---|
+| not-needed / R1 | E1 | 待填写 | 待填写 | none / 待填写 | user / PRD / existing behavior / code / docs | S1 / 待填写 |
+
+## Interface / Domain Contract Delta
+> 仅 API、数据模型、字段语义、权限、跨前后端或外部系统契约变化时填写；否则写 `not-needed`。
+
+| contract_id | surface | field / operation | old behavior | new behavior | null / empty semantics | compatibility | negative cases | linked scenario |
+|---|---|---|---|---|---|---|---|---|
+| not-needed / C1 | API / UI / DB / import-export / permission / external | 待填写 | 待填写 | 待填写 | not-needed / null / empty-string / omitted / 待填写 | compatible / breaking / migration-needed / not-needed | none / 待填写 | S1 / 待填写 |
+
 ## Design Checkpoint
 - Brainstorming：not-needed / light / full
 - Phase Change Gate：not-needed / triggered / done
@@ -127,9 +148,9 @@
 - 优先最小改动，必要时升级为标准化改造
 
 ## Verification Matrix
-| acceptance / risk | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
-|---|---|---|---|---|---|---|
-| 待填写 | command / artifact / screenshot / trace / API response / manual note | 待填写 | none / 待填写 | none / 待填写 | none / warn / block | `.agent-state/runs/<run_id>/...` / 待填写 |
+| acceptance / risk | scenario_id | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|
+| 待填写 | not-needed / S1 / 待填写 | command / artifact / screenshot / trace / API response / manual note | 待填写 | none / 待填写 | none / 待填写 | none / warn / block | `.agent-state/runs/<run_id>/...` / 待填写 |
 
 > 按 `Risk Tier` 选择最小必要验证；不默认运行 `.agents/references/tooling-map.md` 里的所有工具。
 > 先按 Test Strategy Ladder 选验证层级：文档/规则、前端 UI、API/服务逻辑、数据库/迁移、认证/权限、跨前后端联调、部署/生产回归。
@@ -143,9 +164,9 @@
 > Graphify 只作为派生结构证据；`query-existing` 可读取已有 fresh `GRAPH_REPORT.md`，`refresh-and-query` 必须用户显式授权，不得由 tooling-router run 或 hooks 自动触发。
 
 ## Acceptance Evidence Map
-| acceptance item | evidence method | evidence location | status |
-|---|---|---|---|
-| 验收项 1 | command / artifact / screenshot / trace / API response / manual note | 待填写 | pending / pass / fail / waived |
+| acceptance item | scenario_id | evidence method | evidence location | status |
+|---|---|---|---|---|
+| 验收项 1 | not-needed / S1 / 待填写 | command / artifact / screenshot / trace / API response / manual note | 待填写 | pending / pass / fail / waived |
 
 ## Test Strategy
 | layer | required? | command / evidence | result / waiver |
@@ -185,6 +206,7 @@
 ## Evidence required before done
 - [ ] 每个验收项都有对应验证记录
 - [ ] 每个验收项都有 `Acceptance Evidence Map` 证据
+- [ ] 行为变化 / high / release：验收项已映射到 `Behavior Scenarios` 的 `scenario_id`，或明确 `not-needed`
 - [ ] 复杂任务 / release：`progress.md` 的 `Final Evidence Ledger` 已把 Matrix、补充脚本、人工 QA 和 waiver 合成最终验收口径
 - [ ] 每个 `Execution Table` 行都有 `verify` 结果
 - [ ] 每个必需验证都有 `evidence`

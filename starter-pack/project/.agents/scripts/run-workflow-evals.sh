@@ -37,6 +37,10 @@ case-34-known-bad-path-knowledge.md
 case-35-isolated-reviewer.md
 case-36-local-skill-promotion.md
 case-37-release-artifact-source-gate.md
+case-38-behavior-scenario-contract.md
+case-39-role-review-packet.md
+case-40-traceability-validator.md
+case-41-knowledge-promotion-validator.md
 "
 
 pass() {
@@ -66,6 +70,9 @@ run_behavior_evals() {
   cp "$ROOT/.agents/scripts/tooling-router.py" "$behavior_tmp/.agents/scripts/tooling-router.py"
   cp "$ROOT/.agents/scripts/validate-release-artifact-source.py" "$behavior_tmp/.agents/scripts/validate-release-artifact-source.py"
   cp "$ROOT/.agents/scripts/validate-evidence-waivers.py" "$behavior_tmp/.agents/scripts/validate-evidence-waivers.py"
+  cp "$ROOT/.agents/scripts/validate-traceability.py" "$behavior_tmp/.agents/scripts/validate-traceability.py"
+  cp "$ROOT/.agents/scripts/validate-role-review-packet.py" "$behavior_tmp/.agents/scripts/validate-role-review-packet.py"
+  cp "$ROOT/.agents/scripts/validate-knowledge-promotion.py" "$behavior_tmp/.agents/scripts/validate-knowledge-promotion.py"
 
   cat > "$behavior_tmp/task_plan.md" <<'EOF'
 # Task Plan
@@ -813,6 +820,14 @@ PY
   rm -rf "$behavior_tmp"
 }
 
+run_python_behavior_evals() {
+  if python3 "$ROOT/.agents/evals/behavior/run_behavior_evals.py"; then
+    pass "behavior eval: python fixture runner passes"
+  else
+    fail "behavior eval: python fixture runner passes"
+  fi
+}
+
 if [ ! -d "$EVAL_DIR" ]; then
   fail "missing eval directory: .agents/evals"
 else
@@ -850,6 +865,7 @@ if [ "$FAILURES" -gt 0 ]; then
 fi
 
 run_behavior_evals
+run_python_behavior_evals
 
 if [ "$FAILURES" -gt 0 ]; then
   printf '\nWorkflow evals failed: %d failure(s)\n' "$FAILURES" >&2

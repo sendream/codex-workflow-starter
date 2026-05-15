@@ -23,6 +23,8 @@
 17. **Execution Table 承载 Micro-Spec / slice，不强制全任务 SDD**
 18. **新项目冷启动按项目层 / 技术层 / 资产层摄入长期知识，不引入 Memory**
 19. **Release Artifact Source Gate 用三选一来源证据约束 dirty worktree 构建产物，不强制 stash**
+20. **Behavior Scenarios / Example Table 补齐需求到证据之间的轻量行为契约，不默认 Cucumber / Spec Kit**
+21. **Traceability / Role Review Packet / Knowledge Promotion validator 只做结构检查，不创建第二套状态源**
 
 目标：
 - 多项目可长期维护
@@ -468,6 +470,8 @@ project-x/
 - 未安装、未登记或非 `block` 的工具不能阻断交付。
 - 必需验证必须有 evidence：命令、exit code、`.agent-state/runs/<run_id>/...`、截图路径、trace/report、API 响应摘要或人工 QA 记录；旧 `.agents/runs/<run_id>/...` 只做兼容读取。
 - `Requirement Contract` 固化四个轻量字段：用户可见目标、非目标、验收口径、负向约束。
+- `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta` 只在用户可见行为变化、字段契约、权限、导入导出、complex-task bugfix、high / release 或需求容易误解时触发；它们是 Markdown 行为锚点，不默认生成 Cucumber / Gherkin / Spec Kit。
+- `scenario_id` 连接 Verification Matrix、Acceptance Evidence Map 和 Final Evidence Ledger；不新增独立 Scenario Evidence Ledger。
 - External Skill Intake 必须包含 trigger eval：positive prompts、negative prompts、collision check、permission check、expected artifacts 和 exit criteria。
 - Local Skill Promotion / Update Assessment 是评估门，不是自动创建机制；`recommend-create` / `recommend-promote` 只是建议，不是授权。
 - 项目事实变化必须先更新 `.agents/references/`，再更新 skill 的引用或 SOP；references 是事实源，skill 是可执行 playbook。
@@ -488,6 +492,9 @@ project-x/
 - `Run Evidence` 记录关键工具运行、状态和 `.agent-state/runs/<run_id>/manifest.json` / artifact 路径，不把长日志写进 `progress.md`。
 - `Verification Script Capture` 记录临时验证脚本的 captured path、sha256、command 和 output artifact。
 - `Final Evidence Ledger` 统一每个验收项最终状态：`PASS / MANUAL / WAIVED / FAILED / BLOCKED / NOT_APPLICABLE`。
+- `validate-traceability.py` 只检查 acceptance / scenario / evidence / waiver 链路，不判断业务语义；fast path 不被强制拖入行为契约。
+- `validate-role-review-packet.py` 检查只读 review packet 的必需文件、finding evidence level 和脱敏边界。
+- `validate-knowledge-promotion.py` 检查 promote / defer 是否有 source、trust level 和 refresh when，不判断知识是否值得沉淀。
 - `Release S0/S1 Red-team` 覆盖权限认证、生产配置、数据回退、tracked `.env` / runtime data、Release Artifact Source Gate 和 rollback point。
 - `Release Artifact Source Gate` 要求 `release / external-system` 构建产物记录来源模式、source manifest / allowed diff、artifact sha256 和无关 dirty source 处理结论；不强制 `git stash` / `git reset`，`git worktree` 只作为可选强审计路径。
 - `Tooling Gaps` 记录 `release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 的原因、替代证据和 owner。
@@ -965,204 +972,20 @@ Produce:
 
 ## 模板层（唯一 handoff 结构）
 
-## `task_plan.md`
+完整权威模板只维护在 `starter-pack/project/.agents/templates/` 下；本总方案只解释结构和设计意图，不再内嵌整份模板，避免和 starter-pack 漂移。
 
-```md
-# Task Plan
+当前 canonical templates：
+- `task_plan.md`：复杂任务的唯一计划、行为契约和验证矩阵入口。
+- `findings.md`：事实、错误、决策、Knowledge Promotion 和 Local Skill Candidate Log。
+- `progress.md`：当前状态、证据、waiver、release source、review disposition 和 handoff。
+- `role-review-packet.md`：isolated / role reviewer 的只读审查包骨架。
+- `role-review-scenario-packet.md`：从 `task_plan.md` 派生的只读 scenario snapshot；不是项目状态源。
 
-## Task
-一句话说明这次任务要解决什么问题。
-
-## Goal
-完成后必须达到的结果：
-- [ ] 目标 1
-- [ ] 目标 2
-- [ ] 目标 3
-
-## Scope
-本次会改：
-- `path/to/file_a`
-- `path/to/file_b`
-
-本次不改：
-- 不改无关模块
-- 不做未确认的大规模重构
-- 不新增非必要抽象
-- 不擅自扩大范围
-
-## Minimal file set
-当前阶段最小相关文件集合：
-- `path/to/file_a`
-- `path/to/file_b`
-
-> 如果文件集合明显扩张，先更新计划并拆阶段。
-
-## Architecture Impact
-- Impact：none / yes
-- 影响边界：not-needed / 待填写
-- 决策：not-needed / 待填写
-- 是否更新 `architecture-notes.md`：not-needed / updated / deferred-with-reason
-
-> 只有接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时填写 `yes`。
-
-## Assumptions
-当前计划成立依赖的默认前提：
-- 假设 1：
-- 假设 2：
-- 假设 3：
-
-> 如果任何一个假设不成立，先更新计划，再继续执行。
-
-## Constraints
-已知约束：
-- 保持现有行为兼容
-- 不引入 fallback / 降级 / 补丁式兜底
-- 生产代码禁止 Mock
-- 保持 UTF-8（无 BOM）
-- 优先最小改动，必要时升级为标准化改造
-
-## Role split
-- Planner:
-- Executor:
-- Reviewer:
-- Current owner:
-
-## Execution Table
-| files | action | input | output | acceptance | verify | done |
-|---|---|---|---|---|---|---|
-| `path/to/file_a` | 要做什么改动 | 输入或前置条件 | 预期产物或行为 | 什么状态算验收 | 用什么命令/测试/人工检查验证 | 什么状态算完成 |
-```
-
-## `findings.md`
-
-```md
-# Findings
-
-## Context
-- 项目/模块：
-- 任务：
-- 开始时间：
-
-## Key Findings
-### Finding 1
-- 时间：
-- 来源：
-- 位置：
-- 结论：
-- 影响：
-- 是否需要调整计划：是 / 否
-
-## Errors / Failed Attempts
-### Error 1
-- 时间：
-- 操作：
-- 现象：
-- 原因判断：
-- 结论：
-- 后续避免方式：
-
-## Decisions
-### Decision 1
-- 决策内容：
-- 原因：
-- 备选方案为什么不用：
-
-## Knowledge Promotion
-| target | update needed | action | reason |
-|---|---|---|---|
-| `README.md` | yes / no / not-needed | updated / deferred / not-needed |  |
-| `project-conventions.md` | yes / no / not-needed | updated / deferred / not-needed |  |
-| `architecture-notes.md` | yes / no / not-needed | updated / deferred / not-needed |  |
-| `common-pitfalls.md` | yes / no / not-needed | updated / deferred / not-needed |  |
-| `requirements-index.md` | yes / no / not-needed | updated / deferred / not-needed |  |
-| `feature-index.md` | yes / no / not-needed | updated / deferred / not-needed |  |
-```
-
-## Local Skill Candidate Log
-只记录某条经验是否值得未来创建 / 更新成本地 skill；recommend-create / recommend-promote 不是授权。本表不记录负责人、截止日期或状态流转，this log is not a tracker。
-
-| item | type | trigger | evidence | decision | notes |
-|---|---|---|---|---|---|
-| not-needed / 待填写 | new-skill-candidate / skill-update-candidate / starter-pack-promotion-candidate / global-skill-candidate / none | repeated SOP / repeated pitfall / release review / not-needed | command / artifact / findings row / progress row | none / candidate / update-needed / recommend-create / recommend-promote / defer | 待填写 |
-
-## Known-Bad Path Promotion
-| known-bad path | stable path | decision | target | source evidence | owner / refresh when |
-|---|---|---|---|---|---|
-| not-needed / 待填写 | 待填写 | promote / defer / none | `project-conventions.md` / `common-pitfalls.md` / `browser-regression.md` / not-needed | command / artifact / progress row | 待填写 |
-
-## Environment Debt
-| bad environment / path | stable workaround | production policy | repair trigger | owner / refresh when | status |
-|---|---|---|---|---|---|
-| not-needed / 待填写 | 待填写 | use workaround / blocked / not-needed | user-approved env fix / workaround failed / scheduled maintenance / 待填写 | 待填写 | open / deferred / fixing / verified / closed / not-needed |
-
-## `progress.md`
-
-```md
-# Progress
-
-## Current Status
-- 当前阶段：未开始 / 理解中 / 执行中 / 验证中 / 已完成
-- 最后更新时间：
-- 当前负责事项：
-- 当前 owner：
-
-## Summary
-一句话说明当前进展。
-
-## Completed
-- [x] 已完成事项 1
-
-## In Progress
-- [ ] 进行中事项 1
-
-## Next
-- [ ] 下一步 1
-
-## Validation
-### 已验证
-- 命令 / 测试：
-- 结果：
-- 结论：
-
-### 未验证
-- 内容：
-- 原因：
-- 风险：
-
-## Changed Files Manifest
-| category | files / source | status | notes |
-|---|---|---|---|
-| repo / branch / base | not-needed /  | pending / checked | 真实 Git 边界、分支、基线 |
-| task-owned changes |  | pending / checked | 本任务实际修改的文件 |
-| pre-existing dirty files | none /  | pending / checked | 执行前已存在或与本任务无关的脏文件 |
-| generated artifacts | none /  | pending / checked | 构建产物、截图、压缩包、日志等 |
-| deployment package | none /  | pending / checked | 发布包、备份、回滚点 |
-| collaboration notes | none /  | pending / checked | 多人协作、子仓库、禁止触碰文件、未提交状态说明 |
-
-## Verification Waivers
-| check | reason | substitute evidence | allowed to ship | owner / follow-up |
-|---|---|---|---|---|
-| none /  |  |  | yes / no / conditional |  |
-
-## Browser / UI Evidence
-| evidence | path / command | result | notes |
-|---|---|---|---|
-| not-needed / screenshot / trace / report / CDP check |  | pass / fail / skipped |  |
-
-## Environment Debt Status
-| bad environment / path | stable workaround | current policy | repair trigger | owner / follow-up | status |
-|---|---|---|---|---|---|
-| none / 待填写 | 待填写 | use workaround / blocked / not-needed | user-approved env fix / workaround failed / scheduled maintenance / 待填写 | 待填写 | not-needed / recorded / missing / blocker / closed |
-
-## Handoff
-- 当前阶段：
-- 已完成：
-- 正在做：
-- 下一个线程应从哪里开始：
-- 必须先读的文件：
-- 归档状态：not-archived / archived-at `.agents/tasks/YYYYMMDD-short-slug/`
-- 当前最大风险：
-```
+规则：
+- 不在总方案手工复制 `task_plan.md / findings.md / progress.md` 长模板。
+- 行为契约的唯一可维护源是 `task_plan.md` 的 `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta`。
+- reviewer packet 只能是 `.agent-state/runs/<run_id>/role-review/<role>/` 下的只读快照，不能成为第二套 plan / progress / spec。
+- 如未来确实需要离线 appendix，只能从 canonical templates 生成，并标注 source 和 generated time。
 
 ---
 
@@ -1174,6 +997,12 @@ Produce:
 ## Role boundary
 - `ship-check` 只回答：能不能交付
 - `code_review` 只回答：代码质量和变更风险是否达标
+
+## Review tiers
+- `not-needed`：无行为变化。
+- `micro-local-check`：fast path / low 小型行为变化，只看需求对齐、范围、最小验证和污染风险。
+- `local-checklist`：standard 默认档位。
+- `enhanced-review`：high / release 或明确高风险场景。
 
 ## Isolated Reviewer
 - `high / release` 必须评估是否需要 isolated reviewer；必须评估不等于必须启动

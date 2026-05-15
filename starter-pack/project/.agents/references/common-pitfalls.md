@@ -103,7 +103,7 @@ Refresh when: 同类误判、常见故障模式或检查路径发生变化时更
 - Symptom: 小改动也被要求走最重 review，或者高风险改动只做了口头自检
 - Real cause: 没有把 `code_review` 做成分级 gate；要么把所有代码改动都升级成 Superpowers review，要么完全跳过高风险升级
 - Wrong shortcut to avoid: “改了代码就一律最重 review” 或 “跑过测试就不用 review”
-- Correct check: 按 `AGENTS.md` 判断 `code_review` 档位：无行为变化为 `not-needed`，普通代码改动为 `local-checklist`，大功能 / 跨模块 / 权限 / 认证 / 数据库 / 计费 / 部署高风险改动或合并前关键收口为 `superpowers-review`；若需要子代理，先拿到用户明确同意
+- Correct check: 按 `AGENTS.md` 判断 `code_review` 档位：无行为变化为 `not-needed`，fast path / `low` 小型行为变化为 `micro-local-check`，`standard` 代码改动为 `local-checklist`，大功能 / 跨模块 / 权限 / 认证 / 数据库 / 计费 / 部署高风险改动或合并前关键收口为 `enhanced-review`；若需要子代理，先拿到用户明确同意
 - Related files/modules: `AGENTS.md`, `code_review.md`, `.agents/templates/progress.md`, `.agents/evals/case-14-code-review-gate.md`
 
 ## Pitfall: WSL Windows Path Confusion

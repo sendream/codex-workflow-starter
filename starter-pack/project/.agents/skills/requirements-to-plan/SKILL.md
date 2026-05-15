@@ -35,10 +35,12 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 10. Risk Tier
 11. Impact Scope
 12. Requirement Contract
-13. Verification Matrix
-14. Defect Closure Criteria（仅 bugfix / 回归 / 生产问题需要）
-15. Grill Check（仅 high / release 且需求或边界不清需要）
-16. Test Evidence Gate（仅 high / release 行为变化、bugfix、核心逻辑或跨层改动需要）
+13. Behavior Scenarios / Example Table（仅行为变化、字段契约、bugfix、high / release 或需求容易误解时需要）
+14. Interface / Domain Contract Delta（仅 API、字段语义、权限、跨前后端或外部系统契约变化时需要）
+15. Verification Matrix
+16. Defect Closure Criteria（仅 bugfix / 回归 / 生产问题需要）
+17. Grill Check（仅 high / release 且需求或边界不清需要）
+18. Test Evidence Gate（仅 high / release 行为变化、bugfix、核心逻辑或跨层改动需要）
 
 ## Workflow
 1. 读取 `requirements-index.md`，先确认需求入口和文档优先级。
@@ -56,22 +58,28 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 13. 判断 `Risk Tier`：`low / standard / high / release`，并写明依据。
 14. 判断 `Impact Scope`：`visible / file-linked / cross-package / external-system`，只作为风险辅助维度，不替代 `Risk Tier`。
 15. 创建 `Requirement Contract`：需求来源、目标、非目标、验收标准、变更边界。
-16. 创建 `Negative Constraints`：明确不碰的模块、文件、接口、数据流、配置、部署项或行为，用于后续 Diff-to-Plan 检查。
-17. 如果 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清，补 `Grill Check`：关键歧义、领域 / ADR 冲突、负向约束、推荐方案、是否需要用户确认。
-18. 创建 `Verification Matrix`：验收项或风险、evidence method、验证命令、人工 QA、工具检查、是否阻断和 evidence；先按项目 `AGENTS.md` 的 Test Strategy Ladder 选择最小必要测试阶梯，再补项目实际命令；`optional tooling` 优先写工具类，例如 `secret-scan`、`sast`、`semantic-search`、`dependency-scan`、`modernization`、`context-pack`、`document-convert`。
-19. 如果当前任务是 `high` / `release` 行为变化、bugfix、核心逻辑或跨层改动，补 `Test Evidence Gate`：修复前复现、行为 / 公共接口测试、端到端路径证据或 waiver。
-20. 如果当前任务是 bugfix、回归、测试失败、生产问题或用户可复现异常，创建 `Defect Closure Criteria`：缺陷 ID、修复前复现证据、关闭条件、回归检查、owner 和状态；同时把复现、期望/实际、环境、严重度、优先级、根因或未知项写入 `findings.md` 的 `Defect Records`。
-21. 如果当前 `Risk Tier` 是 `high` 或 `release`，必须读取 `.agents/references/tooling-map.md`，并用 `.agents/scripts/tooling-router.py --mode plan` 预览匹配工具；即使没有可运行工具，也要把 plan 结果或不可用原因写入 `progress.md` 的 `Workflow Trace`。
-22. 如果普通任务也需要工具辅助验证或 review，同样使用 `.agents/scripts/tooling-router.py --mode plan`，不要手工复制工具选择逻辑。
-23. 创建或更新 `task_plan.md`。
-24. 如果已有 `Design Checkpoint`，保留其 `Decision`、`Trade-offs` 和 `User approval`；如果需求变化导致设计取舍变化，先更新该区块。
-25. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Negative Constraints`、`Assumptions`、`Constraints`、`Risk Tier`、`Impact Scope`、`Requirement Contract`、`Verification Matrix` 和 `Execution Table`。
-26. `Execution Table` 必须包含 `files | action | input | output | acceptance | verify | evidence | done` 字段；这是 Micro-Spec / slice 入口，不另建强制 `/specs` 体系。
-27. 把关键发现、缺陷事实和冲突同步写入 `findings.md`。
-28. 把当前阶段状态同步写入 `progress.md`。
+16. 执行 Scenario Extraction Pass：当任务涉及用户可见行为、跨前后端字段契约、权限 / 认证、导入导出、bugfix、`high` / `release` 或需求容易误解时，提取 actor/context、given/state、when/action、then/observable outcome、negative/boundary case，并生成 `scenario_id`；不触发时写 `not-needed`，不要补形式化场景。
+17. 执行 Example Mapping Pass：当规则密集、字段空值、权限边界、导入导出、兼容性或异常输入影响实现时，提取 rule/example/input/expected/edge/source；不触发时写 `not-needed`。
+18. 如果 API、数据模型、字段语义、权限、跨前后端或外部系统契约变化，补 `Interface / Domain Contract Delta`：surface、field / operation、old/new behavior、null / empty semantics、compatibility、negative cases 和 linked scenario。
+19. 创建 `Negative Constraints`：明确不碰的模块、文件、接口、数据流、配置、部署项或行为，用于后续 Diff-to-Plan 检查。
+20. 如果 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清，补 `Grill Check`：关键歧义、领域 / ADR 冲突、负向约束、推荐方案、是否需要用户确认。
+21. 创建 `Verification Matrix`：验收项或风险、`scenario_id`、evidence method、验证命令、人工 QA、工具检查、是否阻断和 evidence；先按项目 `AGENTS.md` 的 Test Strategy Ladder 选择最小必要测试阶梯，再补项目实际命令；`optional tooling` 优先写工具类，例如 `secret-scan`、`sast`、`semantic-search`、`dependency-scan`、`modernization`、`context-pack`、`document-convert`。
+22. 如果当前任务是 `high` / `release` 行为变化、bugfix、核心逻辑或跨层改动，补 `Test Evidence Gate`：修复前复现、行为 / 公共接口测试、端到端路径证据或 waiver。
+23. 如果当前任务是 bugfix、回归、测试失败、生产问题或用户可复现异常，创建 `Defect Closure Criteria`：缺陷 ID、修复前复现证据、关闭条件、回归检查、owner 和状态；同时把复现、期望/实际、环境、严重度、优先级、根因或未知项写入 `findings.md` 的 `Defect Records`。
+24. 如果当前 `Risk Tier` 是 `high` 或 `release`，必须读取 `.agents/references/tooling-map.md`，并用 `.agents/scripts/tooling-router.py --mode plan` 预览匹配工具；即使没有可运行工具，也要把 plan 结果或不可用原因写入 `progress.md` 的 `Workflow Trace`。
+25. 如果普通任务也需要工具辅助验证或 review，同样使用 `.agents/scripts/tooling-router.py --mode plan`，不要手工复制工具选择逻辑。
+26. 创建或更新 `task_plan.md`。
+27. 如果已有 `Design Checkpoint`，保留其 `Decision`、`Trade-offs` 和 `User approval`；如果需求变化导致设计取舍变化，先更新该区块。
+28. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Negative Constraints`、`Assumptions`、`Constraints`、`Risk Tier`、`Impact Scope`、`Requirement Contract`、`Verification Matrix` 和 `Execution Table`；行为变化 / high / release 还必须补 `Behavior Scenarios` 或明确 `not-needed`。
+29. `Execution Table` 必须包含 `files | action | input | output | acceptance | verify | evidence | done` 字段；这是 Micro-Spec / slice 入口，不另建强制 `/specs` 体系。
+30. 把关键发现、缺陷事实和冲突同步写入 `findings.md`。
+31. 把当前阶段状态同步写入 `progress.md`。
 
 ## Guardrails
 - 需求没映射清楚前，不直接开始 coding。
+- Behavior Scenarios 是行为锚点，不是默认 Cucumber / Gherkin / `.feature` 文件；不要引入第二套 spec / tasks 状态源。
+- `then / observable outcome` 必须是外部可观察结果：API response、UI state、permission denial、error code、artifact、audit log 或人工可复验现象，不写成内部实现愿望。
+- 每个 high / release 行为变化至少有一个 linked scenario 或明确不适用原因；每个 blocking acceptance 应映射到 `scenario_id` 或写明不是行为类验收。
 - 文档冲突时，先写明冲突点和当前采用的优先级。
 - 计划保持最小，但必须覆盖验收和风险。
 - 关键假设如果无法确认，必须显式暴露，不要悄悄吞掉。

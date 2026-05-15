@@ -53,7 +53,7 @@ Complex-task path 触发任一条件即启用：
 11. `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时，必须完成轻量 Grill Check；不强制完整外部 grill skill。
 12. `high` / `release` 的代码行为变化、bugfix、核心逻辑或跨层改动，必须完成 Test Evidence Gate：优先复现/行为测试/API smoke/浏览器回归证据；不可运行时写 waiver。
 13. 接近完成时显式走 `ship-check`。
-14. 最后按 Code Review Gate：`not-needed / local-checklist / enhanced-review` 收口；`enhanced-review` 只有在工具可用且已获授权时执行。
+14. 最后按 Code Review Gate：`not-needed / micro-local-check / local-checklist / enhanced-review` 收口；`enhanced-review` 只有在工具可用且已获授权时执行。
 
 ## Strong Routing Table
 满足条件时必须读取对应文件；未读取前不得执行对应动作。
@@ -63,14 +63,16 @@ Complex-task path 触发任一条件即启用：
 | 需要复杂任务细则、模板伸缩、缺陷闭环、验证矩阵、失败止损、handoff | `.agents/references/workflow-details.md` |
 | 需要需求转计划 | `.agents/skills/requirements-to-plan/SKILL.md` |
 | 接收长篇项目背景、需求文档或初始化资料 | `.agents/references/workflow-details.md` 的 Cold-start Knowledge Ingestion；不要把原文塞进 `task_plan.md` |
+| `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high / release` | `workflow-details.md` 的 Behavior / Example Contract；在 `task_plan.md` 记录 Behavior Scenarios / Example Table / Interface Contract Delta，并用 `scenario_id` 连接验证证据 |
 | 需要维护三文件 | `.agents/skills/planning-with-files/SKILL.md` 和 `.agents/templates/` |
-| 准备代码 review、commit / push，或 `high` / `release` 的代码行为变化 | `code_review.md` |
+| 准备代码 review、commit / push，或 `standard` 以上代码行为变化 | `code_review.md` |
 | 准备交付、发布或用户点名 ship-check | `.agents/skills/ship-check/SKILL.md` |
-| bugfix、回归、测试失败、生产问题、用户可复现异常 | `workflow-details.md` 的 Defect / Evidence / Failure Loop 细则 |
+| complex-task path 的 bugfix、回归、测试失败、生产问题、用户可复现异常；或缺少明确复现 / 回归证据；或同一缺陷重复出现；或验证失败 / 超时 / waiver 影响交付 | `workflow-details.md` 的 Defect / Evidence / Failure Loop 细则 |
 | 同一缺陷家族出现第 2 个、验收清单 / 同构模块暴露相似问题，或同一浏览器 / API 问题两个局部修补仍不稳定 | `workflow-details.md` 的 Pattern Escalation Gate；先做限时 sibling audit，再决定继续局部修复还是升级为模式修复 |
 | 涉及浏览器自动化、第三方 UI / DOM 库、`node_modules`、`patch-package`、组件 adapter、CSS / DOM workaround | `workflow-details.md` 的 Dependency / Browser Patch Gate；第三方补丁必须是最后手段 |
-| 涉及 WSL / Windows、构建、测试、部署、SSH、浏览器、外部命令或重复失败 | `.agents/references/project-conventions.md` 和 `.agents/references/common-pitfalls.md`；命中已知坏路径时，按 Known-Bad Path Guard / Environment Debt Gate 先用已记录的稳定路径，或说明为什么本轮要重新验证 / 修复坏路径 |
+| 任务目标涉及环境修复、构建 / 测试基础设施、部署、SSH、浏览器自动化、外部命令失败、重复失败、known-bad path 命中，或 `release / external-system` 风险 | `.agents/references/project-conventions.md` 和 `.agents/references/common-pitfalls.md`；命中已知坏路径时，按 Known-Bad Path Guard / Environment Debt Gate 先用已记录的稳定路径，或说明为什么本轮要重新验证 / 修复坏路径 |
 | `release / external-system` 构建 jar / dist / container / 部署包 | `workflow-details.md` 的 Release Artifact Source Gate；部署前记录 `clean-source-build / source-manifest-build / allowed-diff-build` 和 `.agent-state/runs/<run_id>/release-source/`，必要时用 `.agents/scripts/validate-release-artifact-source.py --strict-trigger` 验证；风险接受只能走 `Source mode=blocked` + 完整 waiver |
+| high / release 需要只读 reviewer | `workflow-details.md` 的 External / Isolated Agent Review；启动前准备受控 packet，必要时用 `.agents/scripts/validate-role-review-packet.py` 验证脱敏和必需文件 |
 | UI / 浏览器 / release 级可视回归 | `.agents/references/browser-regression.md`（如项目启用） |
 | high / release 或需要外部质量工具 | `.agents/references/tooling-map.md`，优先 `.agents/scripts/tooling-router.py --mode plan` |
 | Graphify 决策、状态、刷新或 stale 判断 | `.agents/references/workflow-details.md` 的 Graphify Decision、`.agents/references/project-conventions.md` 和 graphify scripts；不自动生成图谱 |
@@ -83,6 +85,8 @@ Complex-task path 触发任一条件即启用：
 - 不新增当前需求用不到的抽象、fallback、配置层、兼容层或 just-in-case 逻辑。
 - 生产代码禁止 Mock；Mock 仅限本地调试并与提交隔离。
 - 行为变化、缺陷修复、关键实现替换后，优先补齐或更新最小必要测试。
+- Behavior / Example Contract 只在 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清或 `high / release` 时触发；`fast path / low` 小型行为变化默认用 `micro-local-check`，不默认生成 Cucumber / Gherkin / Spec Kit，不创建第二套状态源。
+- 普通 fast path 中只是运行一次 lint / test / build 作为验证，不因验证命令本身触发长上下文读取；失败、重复失败或命中已知坏路径时再升级。
 - 必需验证必须有 evidence；只写“已测试”不算完成。
 - 外部 skill 仓库只作为候选 catalog，不是默认依赖；不批量安装到全局或 starter-pack。
 - 外部规划 / triage 类 skill 默认不引入；不得创建第二套 plan、issue、progress 或交付状态源。
