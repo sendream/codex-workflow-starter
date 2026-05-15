@@ -2,91 +2,76 @@
 
 ## Context
 - 项目/模块：`codex-workflow` starter-pack
-- 任务：isolated reviewer packet hardening
+- 任务：workflow trigger convergence remediation
 - 开始时间：2026-05-15
 
 ## Key Findings
 
-### Finding 1: root handoff drift after subagent review
-- 来源：Codex 子 agent 审查、Gemini Pro 复评、第三方复评。
-- 结论：`task_plan.md` / `progress.md` 已写 completed，但 `findings.md` Reboot Facts 仍写执行中。
-- 影响：新会话恢复会读到冲突状态。
-- 决策：S1 accepted；根三文件统一为当前 completed 任务。
+### Finding 1: Behavior Contract trigger drift
+- 来源：第三方审查、Gemini Pro 复评、本地 grep。
+- 结论：`AGENTS.md` 已收窄 Behavior / Example Contract 触发口径，但 `workflow-details.md`、`requirements-to-plan` 和 `task_plan.md` 模板仍保留“用户可见行为 / bugfix / 核心逻辑”等宽触发词。
+- 影响：fast path / low 小改可能被完整 Behavior Contract 吞掉。
+- 决策：S1 accepted；统一为 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high / release`。
 
-### Finding 2: review packet evidence too thin
-- 来源：Codex 子 agent 审查、Gemini Pro 复评、第三方复评。
-- 结论：packet 的 evidence ledger 只有 pass 摘要，缺 command、exit code、artifact path、stdout/stderr summary path。
-- 影响：只读 reviewer 只能给 `needs-more-evidence`，不能独立复核验证。
-- 决策：S2 accepted；新增 Review Evidence Index，并让 validator 检查。
+### Finding 2: total guide contains stale skill sketches
+- 来源：第三方审查、本地文件检查。
+- 结论：`codex_multi_project_final_total_v5.md` 已声明 canonical templates，但仍内嵌旧版 `requirements-to-plan` / `ship-check` 长片段。
+- 影响：冷启动或新会话可能读取旧 skill 行为。
+- 决策：S1 accepted；删除旧长片段，改为 canonical 文件索引和职责摘要。
 
-### Finding 3: scenario snapshot provenance gap
-- 来源：Codex 子 agent 审查、第三方复评。
-- 结论：`role-review-scenario-packet.md` 已声明非状态源，但缺 generated_at/source/source hash 等元数据。
-- 影响：长期可能再次漂移成第二行为契约状态源。
-- 决策：S2 partially accepted；新增 Snapshot Metadata，权威源仍是 `task_plan.md`。
+### Finding 3: Known-Bad Guard conflicts with fast path
+- 来源：第三方审查、本地文件检查。
+- 结论：`AGENTS.md` 已说明普通 fast path 单次 lint / test / build 不触发长上下文，但 Known-Bad Path Guard 又写“构建、测试前先查项目约定和常见坑”。
+- 影响：Strong Routing 的收窄被 Always-On 旧句子抵消。
+- 决策：S2 accepted；Known-Bad Guard 改为环境修复、构建 / 测试基础设施、部署、SSH、浏览器自动化、外部命令失败、重复失败、known-bad 命中或 release/external-system 风险才触发。
 
-### Finding 4: Behavior Contract trigger still too broad
-- 来源：Codex 子 agent 审查、主 Codex 复核。
-- 结论：`用户可见行为` 单独触发完整 Behavior Contract 会增加 fast path 成本。
-- 影响：低风险小改可能被拖入长上下文。
-- 决策：S2 accepted；收窄为 complex-task、standard 以上、字段契约、权限/认证、导入导出、需求易误解、负向/边界不清或 high/release。
+### Finding 4: role packet validator has no risk-tier scale
+- 来源：第三方审查、本地脚本检查。
+- 结论：`validate-role-review-packet.py` 对所有 packet 强制 Review Evidence Index，缺少 light/high 区分。
+- 影响：未来 requirements / docs-api / light QA reviewer 复用时流程税过高。
+- 决策：S2 accepted；新增 `--strict` / `--risk-tier high|release` 才强制 evidence index，默认只做基础校验。
 
-### Finding 5: full profile smoke lagged behind base
-- 来源：Codex 子 agent 审查。
-- 结论：full profile smoke 没有覆盖 base smoke 的新增核心断言。
-- 影响：full profile 可能在新规则回退时仍通过。
-- 决策：S2 accepted；同步关键断言。
+### Finding 5: scenario snapshot hash is format-only missing
+- 来源：第三方审查、本地脚本检查。
+- 结论：`source_sha256` 只检查非占位，不检查是否为 sha256 格式。
+- 影响：snapshot provenance 可被非 hash 字符串绕过。
+- 决策：S2 accepted；本轮先要求 64 位 hex；source excerpt hash 复算留作后续增强。
 
-### Finding 6: traceability WAIVED fixture missing
-- 来源：Codex 子 agent 审查。
-- 结论：traceability validator 缺 WAIVED 正反回归 fixture。
-- 影响：waiver 链路覆盖不完整。
-- 决策：S3 accepted；新增 WAIVED matching waiver / missing waiver fixtures。
-
-### Finding 7: high-risk subagent effort policy missing
-- 来源：用户追问与主 Codex 复核。
-- 结论：Codex 子 agent 默认继承主模型版本，但 workflow 未写明 high-risk reviewer 可把推理强度提升到 `xhigh`。
-- 影响：高风险 isolated reviewer 的模型/推理策略不够可复现。
-- 决策：S3 accepted；记录 `model` 继承主 Codex，`high` / `release` / `external-system` 已授权启动时默认 `reasoning_effort: xhigh`，且不作为新触发条件。
-
-### Finding 8: xhigh reviewer interrupt is not reliable fallback
-- 来源：用户要求测试 xhigh 子 agent、主 Codex 复核。
-- 结论：xhigh 子 agent 可以启动，但超时后用 interrupt 收口可能丢失原始任务细节。
-- 影响：不能依赖 interrupt 后补救式恢复上下文来产出完整 review。
-- 决策：S2 accepted；reviewer prompt 必须短且自包含，超过预算直接标记 `review-incomplete` / `reviewer-timeout` 并执行 fallback。
+### Finding 6: behavior eval shell/Python dual source
+- 来源：第三方审查、本地脚本检查。
+- 结论：behavior fixture 分布在 shell 和 Python runner。
+- 影响：长期维护可能漂移。
+- 决策：S2 accepted but deferred；本轮只补边界注释，新 fixture 进入 Python runner，暂不做全量迁移。
 
 ## Decisions
-
 | decision | result | reason |
 |---|---|---|
-| 保留条件式只读 reviewer | accepted | 流程可用，但只适合 high/release/external-system/长会话/多 waiver/脏工作区 |
-| 不默认多 agent 编队 | accepted | 外部 agent workflow 经验显示复杂度应按收益触发 |
-| 不引入正式 SLSA/GitHub attestation | accepted | 当前只需要本地轻量 provenance metadata |
-| 不创建独立 scenario-contract 状态源 | accepted | `task_plan.md` 是唯一行为契约权威源 |
-| 不同步业务项目 | accepted | 用户本轮只要求修 workflow 项目 |
+| 保留当前 workflow 架构 | accepted | 问题是新旧口径漂移，不是架构错误 |
+| 优先修 S1 + 小 S2 | accepted | 低风险高收益，避免引入新机制 |
+| 不做 shell eval 全量迁移 | deferred | 维护性债务，不阻断本轮 |
+| 不实现 source excerpt hash 复算 | deferred | 当前先保证 sha256 字符串质量 |
+| 不同步业务项目 | accepted | 用户只要求实现本仓库修复 |
 
 ## Knowledge Promotion
 | target | decision | action | source | trust level | refresh when | reason / owner |
 |---|---|---|---|---|---|---|
-| `starter-pack/project/AGENTS.md` | promote | updated | subagent review + external review | high | routing policy changes | 收窄 Behavior Contract 触发 |
-| `starter-pack/project/.agents/templates/role-review-packet.md` | promote | updated | subagent review + external review | high | packet evidence requirements change | 增加 Review Evidence Index |
-| `starter-pack/project/.agents/templates/role-review-scenario-packet.md` | promote | updated | subagent review + external review | high | scenario packet changes | 增加 Snapshot Metadata |
-| `starter-pack/project/.agents/scripts/validate-role-review-packet.py` | promote | updated | local validation | high | packet validator behavior changes | 检查 evidence index / snapshot metadata |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | promote | updated | local validation | high | traceability validator changes | 增加 WAIVED 正反 fixture |
-| `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh` | promote | updated | local validation | high | full profile smoke changes | 同步核心断言 |
-| `starter-pack/project/code_review.md` | promote | updated | user clarification | high | reviewer model policy changes | 记录同模型继承 + `xhigh` 推理策略 |
-| `starter-pack/project/.agents/references/workflow-details.md` | promote | updated | user clarification | high | isolated reviewer policy changes | 记录 Codex subagent model policy |
-| `starter-pack/project/.agents/templates/role-review-packet.md` | promote | updated | xhigh subagent test | high | reviewer timeout policy changes | 记录 prompt 自包含和 timeout policy |
+| `starter-pack/project/AGENTS.md` | promote | updated | third-party review + local inspection | high | routing policy changes | 收窄 Known-Bad Guard 与 reviewer validator command |
+| `starter-pack/project/.agents/references/workflow-details.md` | promote | updated | third-party review + local inspection | high | behavior contract trigger changes | 统一 Behavior / Example Contract 触发口径 |
+| `starter-pack/project/.agents/skills/requirements-to-plan/SKILL.md` | promote | updated | third-party review + local inspection | high | requirements planning trigger changes | 统一 Scenario Extraction Pass 触发口径 |
+| `starter-pack/project/.agents/templates/task_plan.md` | promote | updated | third-party review + local inspection | high | task plan template changes | 统一 Behavior Scenarios 填写条件 |
+| `codex_multi_project_final_total_v5.md` | promote | updated | third-party review + local inspection | high | canonical guide changes | 移除旧 skill 长片段 |
+| `starter-pack/project/.agents/scripts/validate-role-review-packet.py` | promote | updated | third-party review + behavior eval | high | packet validator behavior changes | 增加 strict/risk-tier 和 sha256 格式校验 |
+| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | promote | updated | local behavior eval | high | packet validator behavior changes | 新增 light/strict/hash 正反例 |
 
 ## Local Skill Candidate Log
 | item | type | trigger | evidence | decision | notes |
 |---|---|---|---|---|---|
-| isolated reviewer packet hardening | none | workflow rule cleanup | smoke/eval passed | none | 不是项目 SOP skill 创建任务 |
+| workflow trigger convergence remediation | none | review finding remediation | validation pending | none | 规则修复，不是 repo-local skill 创建任务 |
 
 ## Known-Bad Path Promotion
 | known-bad path | stable path | decision | target | source evidence | owner / refresh when |
 |---|---|---|---|---|---|
-| non-git temp dir for full profile smoke | temp git dir | promote | local validation practice | full smoke failed outside git, passed in temp git dir | refresh if hook root strategy changes |
+| ordinary fast path test/build triggering known-bad context load | only escalate on failure/repeat/known-bad/environment risk | promote | `AGENTS.md` | third-party review + local grep | refresh when routing policy changes |
 
 ## Environment Debt
 | bad environment / path | stable workaround | production policy | repair trigger | owner / refresh when | status |
@@ -94,7 +79,9 @@
 | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed |
 
 ## Reboot Facts
-- 当前 active task：isolated reviewer packet hardening。
+- 当前 active task：workflow trigger convergence remediation。
 - 当前阶段：completed。
-- 已验证：syntax、behavior runner、base smoke、workflow eval、starter contract、full profile temp git smoke、`git diff --check`。
+- 已修改：触发口径、总方案文档、Known-Bad Guard、role packet validator、behavior eval、smoke、README、根三文件。
+- 已验证：syntax、python compile、behavior runner、base smoke、workflow eval、starter contract、full profile temp git smoke、`git diff --check`。
+- 证据目录：`.agent-state/runs/20260515-trigger-convergence/`。
 - 不做：业务项目同步、commit、push。

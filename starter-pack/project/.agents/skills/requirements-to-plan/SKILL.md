@@ -35,7 +35,7 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 10. Risk Tier
 11. Impact Scope
 12. Requirement Contract
-13. Behavior Scenarios / Example Table（仅行为变化、字段契约、bugfix、high / release 或需求容易误解时需要）
+13. Behavior Scenarios / Example Table（仅 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时需要）
 14. Interface / Domain Contract Delta（仅 API、字段语义、权限、跨前后端或外部系统契约变化时需要）
 15. Verification Matrix
 16. Defect Closure Criteria（仅 bugfix / 回归 / 生产问题需要）
@@ -58,7 +58,7 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 13. 判断 `Risk Tier`：`low / standard / high / release`，并写明依据。
 14. 判断 `Impact Scope`：`visible / file-linked / cross-package / external-system`，只作为风险辅助维度，不替代 `Risk Tier`。
 15. 创建 `Requirement Contract`：需求来源、目标、非目标、验收标准、变更边界。
-16. 执行 Scenario Extraction Pass：当任务涉及用户可见行为、跨前后端字段契约、权限 / 认证、导入导出、bugfix、`high` / `release` 或需求容易误解时，提取 actor/context、given/state、when/action、then/observable outcome、negative/boundary case，并生成 `scenario_id`；不触发时写 `not-needed`，不要补形式化场景。
+16. 执行 Scenario Extraction Pass：当任务命中 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时，提取 actor/context、given/state、when/action、then/observable outcome、negative/boundary case，并生成 `scenario_id`；不触发时写 `not-needed`，不要补形式化场景。
 17. 执行 Example Mapping Pass：当规则密集、字段空值、权限边界、导入导出、兼容性或异常输入影响实现时，提取 rule/example/input/expected/edge/source；不触发时写 `not-needed`。
 18. 如果 API、数据模型、字段语义、权限、跨前后端或外部系统契约变化，补 `Interface / Domain Contract Delta`：surface、field / operation、old/new behavior、null / empty semantics、compatibility、negative cases 和 linked scenario。
 19. 创建 `Negative Constraints`：明确不碰的模块、文件、接口、数据流、配置、部署项或行为，用于后续 Diff-to-Plan 检查。
@@ -70,7 +70,7 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 25. 如果普通任务也需要工具辅助验证或 review，同样使用 `.agents/scripts/tooling-router.py --mode plan`，不要手工复制工具选择逻辑。
 26. 创建或更新 `task_plan.md`。
 27. 如果已有 `Design Checkpoint`，保留其 `Decision`、`Trade-offs` 和 `User approval`；如果需求变化导致设计取舍变化，先更新该区块。
-28. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Negative Constraints`、`Assumptions`、`Constraints`、`Risk Tier`、`Impact Scope`、`Requirement Contract`、`Verification Matrix` 和 `Execution Table`；行为变化 / high / release 还必须补 `Behavior Scenarios` 或明确 `not-needed`。
+28. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Negative Constraints`、`Assumptions`、`Constraints`、`Risk Tier`、`Impact Scope`、`Requirement Contract`、`Verification Matrix` 和 `Execution Table`；触发 Behavior / Example Contract 或 high / release 时还必须补 `Behavior Scenarios` 或明确 `not-needed`。
 29. `Execution Table` 必须包含 `files | action | input | output | acceptance | verify | evidence | done` 字段；这是 Micro-Spec / slice 入口，不另建强制 `/specs` 体系。
 30. 把关键发现、缺陷事实和冲突同步写入 `findings.md`。
 31. 把当前阶段状态同步写入 `progress.md`。

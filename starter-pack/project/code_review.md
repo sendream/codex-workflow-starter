@@ -53,7 +53,7 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - `release / external-system` review 必须查看 `Release S0/S1 Red-team`；缺失时至少按 S1 提出，发现权限绕过、生产配置误改、runtime data 混入或不可回滚发布时按 S0 提出。
 - `release / external-system` 如果构建 jar / dist / container / 部署包，必须检查产物来源是否为 `clean-source-build / source-manifest-build / allowed-diff-build` 之一；dirty source 未解释且没有 `Source mode=blocked`、用户 explicit user risk acceptance 和完整 waiver 时按 S1，可能混入 secrets、runtime data 或无关生产行为时按 S0。
 - `high` / `release` review 必须查看 `Final Evidence Ledger`；Matrix、补充脚本、人工 QA 和 waiver 口径不一致时按 S1 / S2 提出。
-- 行为变化、字段契约、权限 / 认证、导入导出、bugfix、`high` / `release` review 必须查看 `Behavior Scenarios` 和 `scenario_id` 链路；实现与场景不一致时标记 `Scenario drift`，跨接口 / 字段 / 权限语义变化但没有 `Interface / Domain Contract Delta` 时标记 `Contract drift`。
+- 已触发 Behavior / Example Contract 的 review，或 `task_plan.md` 已记录 `Behavior Scenarios` 时，必须查看 `scenario_id` 链路；实现与场景不一致时标记 `Scenario drift`，跨接口 / 字段 / 权限语义变化但没有 `Interface / Domain Contract Delta` 时标记 `Contract drift`。
 - 如果临时脚本作为交付证据，必须查看 `Verification Script Capture`；未捕获 command / sha256 / artifact 时不得把脚本结果当作最终证据。
 - `high` / `release` review 必须检查轻量 Grill Check 和 Test Evidence Gate；未触发时写明 `not-needed`，触发但缺失时作为交付风险提出。
 - 外部 skill / tool 只按 External Skill Intake 和 tooling-router 边界处理；不得让外部 skill 绕过三文件、Push Gate 或审批。

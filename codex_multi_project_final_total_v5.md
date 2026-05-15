@@ -470,7 +470,7 @@ project-x/
 - 未安装、未登记或非 `block` 的工具不能阻断交付。
 - 必需验证必须有 evidence：命令、exit code、`.agent-state/runs/<run_id>/...`、截图路径、trace/report、API 响应摘要或人工 QA 记录；旧 `.agents/runs/<run_id>/...` 只做兼容读取。
 - `Requirement Contract` 固化四个轻量字段：用户可见目标、非目标、验收口径、负向约束。
-- `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta` 只在用户可见行为变化、字段契约、权限、导入导出、complex-task bugfix、high / release 或需求容易误解时触发；它们是 Markdown 行为锚点，不默认生成 Cucumber / Gherkin / Spec Kit。
+- `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta` 只在 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high / release` 时触发；它们是 Markdown 行为锚点，不默认生成 Cucumber / Gherkin / Spec Kit。
 - `scenario_id` 连接 Verification Matrix、Acceptance Evidence Map 和 Final Evidence Ledger；不新增独立 Scenario Evidence Ledger。
 - External Skill Intake 必须包含 trigger eval：positive prompts、negative prompts、collision check、permission check、expected artifacts 和 exit criteria。
 - Local Skill Promotion / Update Assessment 是评估门，不是自动创建机制；`recommend-create` / `recommend-promote` 只是建议，不是授权。
@@ -873,100 +873,19 @@ When logs or traces are long:
 
 ## 2. `requirements-to-plan/SKILL.md`
 
-```md
----
-name: requirements-to-plan
-description: Use when you explicitly need to convert requirements, PRD, feature list, or product change requests into an implementation plan, impact map, acceptance checklist, and risk list.
-allow_implicit_invocation: false
----
+权威内容只维护在 `starter-pack/project/.agents/skills/requirements-to-plan/SKILL.md`。
 
-# Requirements to Plan
+该 skill 的职责是把需求、PRD、功能清单或产品变更转换为 `task_plan.md` 中的 Requirement Contract、Negative Constraints、Behavior Scenarios / Example Table、Interface / Domain Contract Delta、Verification Matrix 和 Execution Table。
 
-## When to use
-Use when:
-- the task has been classified as a complex task, and
-- you have requirements docs, PRD, feature list, or product change requests that must be converted into an implementation plan
-
-## Inputs
-- `requirements-index.md`
-- relevant PRD / requirement docs
-- relevant architecture notes
-- `graphify-out/GRAPH_REPORT.md` if available
-- current repository structure
-
-## Output
-Produce:
-1. Goal
-2. Scope
-3. Assumptions
-4. Constraints
-5. Impacted files/modules
-6. Execution steps
-7. Acceptance criteria
-8. Risks
-9. Open questions
-
-## Workflow
-1. Read `requirements-index.md`
-2. Identify the requirement ID or feature range
-3. If `graphify-out/GRAPH_REPORT.md` exists, read it before scanning source files
-4. Map requirements to modules/files
-5. Extract hard constraints from docs, architecture, delivery rules, and project conventions
-6. List assumptions that are currently necessary to proceed but not fully guaranteed
-7. Identify unclear or conflicting requirements
-8. Create or update `task_plan.md`
-9. Fill:
-   - Goal
-   - Scope
-   - Assumptions
-   - Constraints
-   - Execution table
-10. Add risks and unanswered questions
-
-## Guardrails
-- Do not jump directly into coding before requirements are mapped.
-- If requirements conflict, state the conflict explicitly.
-- If requirement coverage is incomplete, list the missing parts.
-- Prefer the minimum plan that still covers acceptance and risk.
-- If assumptions are critical and unverified, do not silently treat them as facts; surface them explicitly.
-```
+本总方案不再内嵌完整 skill 正文；如未来需要离线 appendix，只能从 canonical skill 文件生成，并标注 source、commit 和 generated time。
 
 ## 3. `ship-check/SKILL.md`
 
-```md
----
-name: ship-check
-description: Use when implementation is near completion and you explicitly need delivery readiness checks against feature list, acceptance criteria, tests, or manual QA items.
-allow_implicit_invocation: false
----
+权威内容只维护在 `starter-pack/project/.agents/skills/ship-check/SKILL.md`。
 
-# Ship Check
+该 skill 的职责是按风险分级检查交付状态，包括 acceptance / scenario / evidence 链路、Final Evidence Ledger、Verification Waivers、Dirty Worktree Summary、Release Artifact Source Gate、Role Review disposition 和 Push Gate 风险。
 
-## When to use
-Use when:
-- implementation is near completion, and
-- the task requires delivery readiness checks against feature list, acceptance criteria, tests, or manual QA items
-
-## Inputs
-- `feature-index.md`
-- relevant requirement IDs / feature IDs
-- changed files or diff summary
-- test results
-- manual QA notes if available
-- `progress.md` 的 `Changed Files Manifest`、`Verification Waivers` 和 `Browser / UI Evidence`
-
-## Output
-Produce:
-1. Implemented items
-2. Missing items
-3. Test coverage status
-4. Manual verification checklist
-5. Documentation/config/update gaps
-6. Remaining risks
-7. Ship recommendation: yes / no / yes with conditions
-8. Dirty / artifact risk
-9. Verification waiver status
-```
+本总方案不再内嵌完整 skill 正文；如未来需要离线 appendix，只能从 canonical skill 文件生成，并标注 source、commit 和 generated time。
 
 ---
 

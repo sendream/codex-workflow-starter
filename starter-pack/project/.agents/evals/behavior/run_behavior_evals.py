@@ -196,6 +196,53 @@ def invalid_role_packet_fixture(packet: Path) -> None:
     write(packet / "review-packet.md", "Authorization: Bearer secret-token-value\n")
 
 
+def light_role_packet_fixture(packet: Path) -> None:
+    write(packet / "review-packet.md", "# Packet\nTask: light review only\n")
+    write(packet / "diff.patch", "diff --git a/a b/a\n")
+    write(packet / "changed-files.txt", "docs/a.md\n")
+    write(packet / "evidence-ledger.md", "# Evidence\nnot-needed for light review\n")
+    write(packet / "waivers.md", "none\n")
+    write(packet / "dirty-worktree-summary.json", json.dumps({"source-or-doc": 1}))
+    write(
+        packet / "role-review-scenario-packet.md",
+        """# Role Review Scenario Packet
+
+## Snapshot Metadata
+| field | value |
+|---|---|
+| generated_at | 2026-05-15T00:00:00Z |
+| source_file | task_plan.md |
+| source_section | Behavior Scenarios |
+| source_commit_or_worktree_state | clean |
+| source_sha256 | 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef |
+| generated_by | main Codex |
+| readonly_snapshot | true |
+| authoritative_source | task_plan.md |
+""",
+    )
+
+
+def invalid_hash_role_packet_fixture(packet: Path) -> None:
+    light_role_packet_fixture(packet)
+    write(
+        packet / "role-review-scenario-packet.md",
+        """# Role Review Scenario Packet
+
+## Snapshot Metadata
+| field | value |
+|---|---|
+| generated_at | 2026-05-15T00:00:00Z |
+| source_file | task_plan.md |
+| source_section | Behavior Scenarios |
+| source_commit_or_worktree_state | clean |
+| source_sha256 | not-a-sha |
+| generated_by | main Codex |
+| readonly_snapshot | true |
+| authoritative_source | task_plan.md |
+""",
+    )
+
+
 def knowledge_fixture(root: Path, valid: bool) -> None:
     row = (
         "| `README.md` | promote | updated | findings.md | high | feature changes | done |\n"
@@ -334,6 +381,64 @@ def main() -> int:
             tmp_root,
         )
         failures += expect("role review packet validator accepts redacted packet", result.returncode == 0, result.stdout, result.stderr)
+
+        light_role_packet_fixture(tmp_root / "packet-light")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                "packet-light",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect("role review packet validator accepts light packet without strict evidence index", result.returncode == 0, result.stdout, result.stderr)
+
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                "packet-light",
+                "--strict",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "role review packet validator rejects missing evidence index in strict mode",
+            result.returncode != 0 and "review evidence index" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        invalid_hash_role_packet_fixture(tmp_root / "packet-invalid-hash")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                "packet-invalid-hash",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "role review packet validator rejects invalid source hash",
+            result.returncode != 0 and "source_sha256" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
 
         invalid_role_packet_fixture(tmp_root / "packet-invalid")
         result = run(

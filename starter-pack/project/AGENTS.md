@@ -72,7 +72,7 @@ Complex-task path 触发任一条件即启用：
 | 涉及浏览器自动化、第三方 UI / DOM 库、`node_modules`、`patch-package`、组件 adapter、CSS / DOM workaround | `workflow-details.md` 的 Dependency / Browser Patch Gate；第三方补丁必须是最后手段 |
 | 任务目标涉及环境修复、构建 / 测试基础设施、部署、SSH、浏览器自动化、外部命令失败、重复失败、known-bad path 命中，或 `release / external-system` 风险 | `.agents/references/project-conventions.md` 和 `.agents/references/common-pitfalls.md`；命中已知坏路径时，按 Known-Bad Path Guard / Environment Debt Gate 先用已记录的稳定路径，或说明为什么本轮要重新验证 / 修复坏路径 |
 | `release / external-system` 构建 jar / dist / container / 部署包 | `workflow-details.md` 的 Release Artifact Source Gate；部署前记录 `clean-source-build / source-manifest-build / allowed-diff-build` 和 `.agent-state/runs/<run_id>/release-source/`，必要时用 `.agents/scripts/validate-release-artifact-source.py --strict-trigger` 验证；风险接受只能走 `Source mode=blocked` + 完整 waiver |
-| high / release 需要只读 reviewer | `workflow-details.md` 的 External / Isolated Agent Review；启动前准备受控 packet，必要时用 `.agents/scripts/validate-role-review-packet.py` 验证脱敏和必需文件 |
+| high / release 需要只读 reviewer | `workflow-details.md` 的 External / Isolated Agent Review；启动前准备受控 packet，必要时用 `.agents/scripts/validate-role-review-packet.py --risk-tier high|release` 验证脱敏、必需文件和高风险证据索引 |
 | UI / 浏览器 / release 级可视回归 | `.agents/references/browser-regression.md`（如项目启用） |
 | high / release 或需要外部质量工具 | `.agents/references/tooling-map.md`，优先 `.agents/scripts/tooling-router.py --mode plan` |
 | Graphify 决策、状态、刷新或 stale 判断 | `.agents/references/workflow-details.md` 的 Graphify Decision、`.agents/references/project-conventions.md` 和 graphify scripts；不自动生成图谱 |
@@ -96,7 +96,7 @@ Complex-task path 触发任一条件即启用：
 - 新写入的 hooks flags、locks、smoke markers、run evidence 和 active-task scratch state 必须进入 `.agent-state/`；`.agents/state` / `.agents/runs` 只做旧路径兼容读取，`.agents/tasks` 只做已完成任务归档。
 - Pattern Escalation Gate：同一缺陷家族出现第 2 个，或验收清单 / 同构模块任务暴露相似问题时，不继续逐点补洞；先做短时 sibling audit，再决定局部修复、批量修复或记录 waiver。
 - Dependency / Browser Patch Gate：涉及第三方 UI / DOM 库、浏览器自动化或 `patch-package` 时，先做最小复现和官方 / 版本 / 配置确认；优先 wrapper / adapter，第三方补丁只能作为最后手段并记录回滚和回归证据。
-- Known-Bad Path Guard：执行环境、构建、测试、部署、浏览器或远端命令前，先查项目约定和常见坑；已记录的坏路径不得作为默认首选，除非目标是验证该坏路径已修复。
+- Known-Bad Path Guard：任务目标涉及环境修复、构建 / 测试基础设施、部署、SSH、浏览器自动化、外部命令失败、重复失败、known-bad path 命中，或 `release / external-system` 风险时，先查项目约定和常见坑；普通 fast path 中只是运行一次 lint / test / build 不触发长上下文读取。已记录的坏路径不得作为默认首选，除非目标是验证该坏路径已修复。
 - Environment Debt Gate：生产开发 / 发布交付阶段，已知坏环境有稳定替代方案时，禁止顺手尝试修环境或默认重试坏路径；记录环境债务并走稳定路径。release / deploy 命中已知坏路径默认阻断；没有稳定替代方案时，环境问题升级为当前 blocker，允许排障 / 修复。
 - Release Artifact Source Gate：`release / external-system` 构建 jar、dist、container 或部署包时，必须说明产物来源；dirty worktree 构建必须记录 source manifest / allowed diff / clean source 三选一，否则部署默认阻断，除非用户显式接受风险。
 - 同一错误连续失败 3 次必须停止盲目重试；第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。

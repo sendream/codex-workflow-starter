@@ -1,5 +1,7 @@
 # Role Review Packet
 
+> Generated copies are bounded read-only review packets under `.agent-state/runs/<run_id>/role-review/<role>/` or `.agent-state/runs/<run_id>/isolated-review/`. They are not project state sources. Use `.agents/scripts/validate-role-review-packet.py --strict` or `--risk-tier high|release` for high-risk review packets.
+
 ## Task
 - Risk Tier:
 - Impact Scope:
@@ -34,7 +36,7 @@
 - Scenario snapshot: not-needed / `role-review-scenario-packet.md`
 
 ## Review Evidence Index
-Every high / release review packet should link reviewer claims to raw, replayable evidence rather than pass summaries.
+Every high / release review packet should link reviewer claims to raw, replayable evidence rather than pass summaries. Light reviewer packets may omit this table unless `--strict` / `--risk-tier high|release` is used.
 
 | check_id | command | exit_code | status | artifact_path | stdout_stderr_summary_path | run_id | timestamp | waiver_id |
 |---|---|---|---|---|---|---|---|---|

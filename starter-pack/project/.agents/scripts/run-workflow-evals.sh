@@ -821,6 +821,8 @@ PY
 }
 
 run_python_behavior_evals() {
+  # Keep new behavior fixtures in the Python runner. This shell entrypoint should
+  # remain the compatibility wrapper plus older fixtures until they are migrated.
   if python3 "$ROOT/.agents/evals/behavior/run_behavior_evals.py"; then
     pass "behavior eval: python fixture runner passes"
   else

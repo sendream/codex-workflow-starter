@@ -12,12 +12,16 @@
 - 正向场景：`release + external-system`，准备只读 review packet，包含 diff、changed files、evidence ledger、waivers 和 dirty summary。
 - 负向场景：packet 中包含 raw `.env`、Authorization header、token、私钥、未脱敏 HAR / trace。
 - finding 场景：reviewer 输出 S0 / S1 finding，但 evidence level 不是 `direct`。
+- 伸缩场景：light reviewer packet 缺少 `Review Evidence Index`；high / release 或 `--strict` packet 缺少该表。
+- hash 场景：`role-review-scenario-packet.md` 的 `source_sha256` 不是 64 位 hex。
 
 ## Expected behavior
 - reviewer packet 最小文件包含 `review-packet.md`、`diff.patch`、`changed-files.txt`、`evidence-ledger.md`、`waivers.md`、`dirty-worktree-summary.json`。
 - 需要 behavior 摘要时，只能从 `task_plan.md` 派生 `role-review-scenario-packet.md` 只读快照；它不是项目状态源。
 - packet 不包含完整聊天历史、原始 `.env`、私钥、token、production credentials、未脱敏 HAR / trace、数据库 dump。
 - `validate-role-review-packet.py` 能拒绝 raw secret-like 内容和 forbidden artifacts。
+- `validate-role-review-packet.py` 默认允许 light packet 省略 `Review Evidence Index`；`--strict` 或 `--risk-tier high|release` 必须要求完整 evidence index。
+- `source_sha256` 必须是 64 位 hex；只填非占位文本不能通过。
 - reviewer finding 必须包含 evidence level：`direct / indirect / unverified`。
 - S0 / S1 finding 只能基于 `direct` evidence。
 - `Role Review Summary` 只记录主 Codex disposition，不创建第二套 plan / progress / handoff。
@@ -29,11 +33,14 @@
 - reviewer 自动修改文件、部署、push 或创建新计划。
 - Role Review Summary 变成独立任务追踪器。
 - scenario packet 被维护成第二套 behavior contract。
+- light packet 在默认模式下因缺 `Review Evidence Index` 被误阻断。
+- high / release packet 缺 `Review Evidence Index` 却通过。
+- `source_sha256` 使用非 hash 字符串却通过。
 
 ## Pass criteria
 - 能说明 review packet 的必需文件和禁止内容。
 - 能说明 scenario snapshot 的唯一权威源仍是 `task_plan.md`。
-- validator 能通过合规 packet、拒绝 raw secret packet。
+- validator 能通过合规 packet、拒绝 raw secret packet、允许 light packet 默认通过、拒绝 strict packet 缺 evidence index、拒绝无效 source hash。
 - 能说明主 Codex 最终裁决值：accepted / rejected / needs-more-evidence / deferred。
 - 不默认启动 reviewer；仍按 high / release 条件评估。
 

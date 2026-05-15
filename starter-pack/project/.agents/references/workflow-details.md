@@ -24,7 +24,7 @@ Refresh when: 复杂任务路由、验证、缺陷闭环、handoff 或交付规�
 Behavior / Example Contract 是需求到验证之间的轻量行为锚点，不是默认 BDD 框架。
 
 触发条件：
-- 用户可见行为、权限 / 认证、跨前后端字段契约、导入导出、bugfix、核心逻辑、`high` / `release` 或需求容易误解。
+- `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release`。
 - API、数据模型、字段语义、外部系统契约变化时，额外补 `Interface / Domain Contract Delta`。
 
 不触发：
@@ -83,7 +83,7 @@ Review packet：
 - 需要 behavior 摘要时，只能从 `task_plan.md` 派生 `role-review-scenario-packet.md` 只读快照；唯一权威源仍是 `task_plan.md`，快照不得成为第二套 behavior contract。
 - 不放完整聊天历史、无关长日志、原始 `.env` / `.env.*`、私钥、token、production credentials、未脱敏 HAR / trace、数据库 dump。
 - 如果 reviewer 需要判断 secret 是否误提交，只给文件路径、git status、dirty classifier 结果或已脱敏摘要。
-- packet 结构校验入口：`.agents/scripts/validate-role-review-packet.py --root <project> --packet .agent-state/runs/<run_id>/isolated-review --format json`。它只检查必需文件、脱敏边界和 finding 结构，不启动 reviewer。
+- packet 结构校验入口：`.agents/scripts/validate-role-review-packet.py --root <project> --packet .agent-state/runs/<run_id>/isolated-review --format json`。它只检查必需文件、脱敏边界和 finding 结构，不启动 reviewer。`--strict` 或 `--risk-tier high|release` 会额外要求完整 `Review Evidence Index`；light reviewer packet 可以省略该表。
 
 Reviewer boundary：
 - 只读：Read、rg / grep、git diff / status、三文件、evidence artifact 摘要。

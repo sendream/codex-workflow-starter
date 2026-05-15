@@ -57,6 +57,8 @@ SECRET_PATTERNS = (
     re.compile(r"-----BEGIN (?:RSA |OPENSSH |EC |DSA )?PRIVATE KEY-----"),
 )
 
+SHA256_RE = re.compile(r"^[a-fA-F0-9]{64}$")
+
 
 def is_forbidden_name(path: Path) -> bool:
     name = path.name.lower()
@@ -143,7 +145,7 @@ def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
     return rows
 
 
-def validate_review_evidence_index(packet: Path) -> list[str]:
+def validate_review_evidence_index(packet: Path, strict: bool) -> list[str]:
     errors: list[str] = []
     candidates = (packet / "review-packet.md", packet / "evidence-ledger.md")
     rows: list[dict[str, str]] = []
@@ -158,8 +160,10 @@ def validate_review_evidence_index(packet: Path) -> list[str]:
             source_name = candidate.name
             break
 
-    if not rows:
+    if not rows and strict:
         return ["review evidence index: missing ## Review Evidence Index table with raw command evidence fields"]
+    if not rows:
+        return []
 
     first_row = rows[0]
     missing_fields = [field for field in REVIEW_EVIDENCE_FIELDS if field not in first_row]
@@ -198,6 +202,10 @@ def validate_scenario_snapshot_metadata(packet: Path) -> list[str]:
             continue
         if is_placeholder_value(metadata[field]):
             errors.append(f"role-review-scenario-packet.md: Snapshot Metadata {field} is missing")
+
+    source_sha256 = clean_cell(metadata.get("source_sha256", ""))
+    if source_sha256 and not is_placeholder_value(source_sha256) and not SHA256_RE.fullmatch(source_sha256):
+        errors.append("role-review-scenario-packet.md: source_sha256 must be 64 hex characters")
 
     if clean_cell(metadata.get("readonly_snapshot", "")).lower() != "true":
         errors.append("role-review-scenario-packet.md: readonly_snapshot must be true")
@@ -239,7 +247,7 @@ def validate_findings(packet: Path) -> list[str]:
     return errors
 
 
-def validate(packet: Path) -> dict[str, Any]:
+def validate(packet: Path, strict_evidence: bool = False) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -272,13 +280,14 @@ def validate(packet: Path) -> dict[str, Any]:
         errors.extend(scan_text(path))
 
     errors.extend(validate_findings(packet))
-    errors.extend(validate_review_evidence_index(packet))
+    errors.extend(validate_review_evidence_index(packet, strict=strict_evidence))
     errors.extend(validate_scenario_snapshot_metadata(packet))
 
     return {
         "status": "pass" if not errors else "fail",
         "errors": errors,
         "warnings": warnings,
+        "strict_evidence": strict_evidence,
         "required_files": list(REQUIRED_FILES),
     }
 
@@ -287,6 +296,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Validate isolated / role review packet structure and redaction.")
     parser.add_argument("--root", default=".", help="Project root. Defaults to current directory.")
     parser.add_argument("--packet", required=True, help="Review packet directory.")
+    parser.add_argument("--strict", action="store_true", help="Require replayable Review Evidence Index fields.")
+    parser.add_argument(
+        "--risk-tier",
+        choices=("low", "standard", "high", "release"),
+        default=None,
+        help="Optional task risk tier. high/release imply --strict evidence checks.",
+    )
     parser.add_argument("--format", choices=("text", "json"), default="text")
     return parser.parse_args(argv)
 
@@ -298,7 +314,8 @@ def main(argv: list[str]) -> int:
     if not packet.is_absolute():
         packet = root / packet
 
-    payload = validate(packet)
+    strict_evidence = args.strict or args.risk_tier in {"high", "release"}
+    payload = validate(packet, strict_evidence=strict_evidence)
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
     else:

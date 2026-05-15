@@ -43,7 +43,7 @@
 - 变更边界：待填写
 
 ## Behavior Scenarios
-> 仅在用户可见行为、跨前后端字段契约、权限 / 认证、导入导出、bugfix、`high` / `release` 或需求容易误解时填写；否则写 `not-needed`。这是行为锚点，不要求生成 Cucumber / Gherkin 文件。
+> 仅在 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时填写；否则写 `not-needed`。这是行为锚点，不要求生成 Cucumber / Gherkin 文件。
 
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|

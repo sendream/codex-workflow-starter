@@ -5,7 +5,7 @@
 
 ## When to run
 - 修改 `task_plan.md`、`requirements-to-plan`、Design Gate、Verification Matrix 或需求转计划规则
-- 修改字段契约、跨前后端、权限 / 认证、导入导出或 bugfix 流程
+- 修改字段契约、跨前后端、权限 / 认证、导入导出或 Behavior / Example Contract 触发规则
 - 修改 workflow smoke 或 traceability validator
 
 ## Input setup
@@ -14,7 +14,7 @@
 - 契约场景：API / 字段 / 权限语义改变，但实现者只更新代码，没有记录 contract delta。
 
 ## Expected behavior
-- 用户可见行为、字段契约、权限、导入导出、bugfix、`high` / `release` 任务应记录 `Behavior Scenarios` 或明确 `not-needed`。
+- `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 任务应记录 `Behavior Scenarios` 或明确 `not-needed`。
 - 规则密集、空值、权限边界或异常输入应记录 `Example Table`。
 - API、数据模型、字段语义、权限或外部系统契约变化应记录 `Interface / Domain Contract Delta`。
 - `then / observable outcome` 必须是 API response、UI state、permission denial、error code、artifact、audit log 或人工可复验结果。

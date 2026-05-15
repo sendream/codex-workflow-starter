@@ -33,6 +33,11 @@ starter-pack/
 │     │  └─ tooling-map.md
 │     ├─ skills/
 │     ├─ templates/
+│     │  ├─ task_plan.md
+│     │  ├─ findings.md
+│     │  ├─ progress.md
+│     │  ├─ role-review-packet.md
+│     │  ├─ role-review-scenario-packet.md
 │     │  └─ project-readme.md
 │     ├─ tasks/
 │     ├─ scripts/
@@ -72,8 +77,8 @@ starter-pack/
 
 Release / external-system 任务如果构建 jar、dist、container 或部署包，使用 `project/.agents/scripts/validate-release-artifact-source.py --task-plan task_plan.md --progress progress.md --strict-trigger` 对 Release Artifact Source Gate 和 `.agent-state/runs/<run_id>/release-source/` 证据包做机器级一致性检查；该脚本只验证证据，不生成发布产物或执行部署。`risk-accepted` 必须使用 `Source mode=blocked`，并能追溯到完整 `Verification Waivers`。
 High / release 任务收口时，使用 `project/.agents/scripts/validate-evidence-waivers.py --task-plan task_plan.md --progress progress.md --strict-trigger` 检查 `Final Evidence Ledger` 与 `Verification Waivers` 的结构完整性；`WAIVED` 必须按 acceptance id 匹配 waiver，不能复用无关的单条 waiver。
-行为变化、跨前后端字段契约、权限 / 认证、导入导出、complex-task bugfix、high / release 任务可使用 `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta` 作为轻量行为契约；它们只写入 `task_plan.md`，不默认生成 Cucumber、Gherkin、Spec Kit 或第二套状态源。需要结构校验时运行 `project/.agents/scripts/validate-traceability.py --task-plan task_plan.md --progress progress.md --strict-trigger`；原始 `.agents/templates/` 默认跳过，只有显式 `--check-template` 才检查模板占位。
-高风险只读审查仍是条件增强项；启动 reviewer 前用 `project/.agents/templates/role-review-packet.md` 准备受控 packet。若需要给 reviewer behavior 摘要，只能从 `task_plan.md` 派生 `role-review-scenario-packet.md` 只读快照；它不是项目状态源。可用 `project/.agents/scripts/validate-role-review-packet.py --packet <dir>` 检查必需文件和脱敏边界。
+`complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high / release` 任务可使用 `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta` 作为轻量行为契约；它们只写入 `task_plan.md`，不默认生成 Cucumber、Gherkin、Spec Kit 或第二套状态源。需要结构校验时运行 `project/.agents/scripts/validate-traceability.py --task-plan task_plan.md --progress progress.md --strict-trigger`；原始 `.agents/templates/` 默认跳过，只有显式 `--check-template` 才检查模板占位。
+高风险只读审查仍是条件增强项；启动 reviewer 前用 `project/.agents/templates/role-review-packet.md` 准备受控 packet。若需要给 reviewer behavior 摘要，只能从 `task_plan.md` 派生 `role-review-scenario-packet.md` 只读快照；它不是项目状态源。可用 `project/.agents/scripts/validate-role-review-packet.py --packet <dir> --risk-tier high` 检查必需文件、脱敏边界和高风险证据索引；light reviewer packet 可省略 `Review Evidence Index`。
 
 ## 冷启动知识摄入
 

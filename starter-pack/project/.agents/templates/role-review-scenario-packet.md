@@ -11,7 +11,7 @@
 | source_file | `task_plan.md` |
 | source_section | Behavior Scenarios / Example Table / Interface / Domain Contract Delta |
 | source_commit_or_worktree_state | commit SHA / dirty worktree summary path / 待填写 |
-| source_sha256 | sha256 of source excerpt / 待填写 |
+| source_sha256 | 64-hex sha256 of source excerpt / 待填写 |
 | generated_by | main Codex / tooling / 待填写 |
 | readonly_snapshot | true |
 | authoritative_source | `task_plan.md` |
