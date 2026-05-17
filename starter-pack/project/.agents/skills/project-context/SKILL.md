@@ -27,6 +27,11 @@ description: "将当前仓库特有的约定、架构、坑点、验证入口和
 14. `.agents/references/document-ingestion.md`，仅当任务涉及 PDF、DOCX、PPTX、XLSX、HTML、图片、音频、ZIP、EPub 等外部资料摄取，且该文件存在时读取
 15. `code_review.md`，仅在 review 或收口阶段读取
 
+## Default search hygiene
+- 默认搜索、上下文打包和外部 reviewer packet 应尊重 `.rgignore`、`.geminiignore`、`.repomixignore`、`.aiderignore`。
+- `.agent-state/`、`.agents/tasks/`、`graphify-out/`、pem、env 和 runtime data 不作为默认搜索入口；需要证据时通过 `progress.md` 指向的 manifest / artifact 精确读取。
+- 大脏工作区先用 `.agents/scripts/classify-worktree-dirty.py --summary` 得到低噪声分组，再决定是否读取完整 status。
+
 ## Graphify states
 - `disabled`：不使用 Graphify，不要求生成图谱。
 - `missing`：适合中大型项目但尚未生成图谱；遇到跨模块结构分析时，把“是否生成图谱”写入计划前置决策。
@@ -69,6 +74,7 @@ description: "将当前仓库特有的约定、架构、坑点、验证入口和
 - 文件集合如果明显膨胀，先拆阶段，再继续。
 - 长日志先摘要，再带入上下文。
 - 不把无关历史、无关日志、完整大文件直接塞进上下文。
+- 历史任务归档先读 `.agents/tasks/README.md`、归档目录 summary / index；没有 summary 时只读取当前问题相关片段，不直接加载 `progress.before*` 或 `findings.full*`。
 - 外部资料需要先转成 artifact，再摘要稳定事实；不要把转换全文直接塞进上下文。
 - `README.md` 只作为 onboarding 导航，不替代 `AGENTS.md` 或 `.agents/references/` 的权威规则。
 

@@ -10,12 +10,14 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 
 这个 skill 只回答“当前改动能不能交付”，不替代代码评审。
 
+默认先执行 `core ship-check`。只有 `high / release`、`external-system`、构建 jar / dist / container / 部署包、多个 waiver / tooling gap、脏工作区影响交付、用户明确要求完整发布核对时，才展开 `release extension`。不要把 standard 任务拖入完整 release 检查。
+
 ## Inputs
 - `.agents/references/feature-index.md`
 - 相关 `Requirement ID` / `Feature ID`
 - 可选 `Issue ID` / `PR ID` / `Release note`
 - `task_plan.md` 的 `Risk Tier`、`Requirement Contract` 和 `Verification Matrix`
-- `task_plan.md` 的 `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta`，仅当本次涉及行为变化、字段契约、权限、导入导出、bugfix、high / release
+- `task_plan.md` 的 `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta`，仅当本次触发 Behavior / Example Contract、字段契约、权限、导入导出、需求易误解、负向 / 边界不清、high / release；普通单点 bugfix 不默认读取
 - `task_plan.md` 的 `Impact Scope` 和 `Execution Table` slice 验证状态
 - `task_plan.md` 的 `Negative Constraints` 和 `Acceptance Evidence Map`
 - `task_plan.md` 的 `Architecture Impact`
@@ -35,7 +37,7 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 - `findings.md` 的 `Knowledge Promotion`
 
 ## Output
-产出：
+`core ship-check` 产出：
 1. 已实现项
 2. 未完成项
 3. 测试覆盖状态
@@ -44,24 +46,20 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 6. 剩余风险
 7. Release note 建议：无需 / 建议内容 / 待补
 8. 交付建议：yes / no / yes with conditions
-9. Tooling gaps：无 / 已满足 / 未运行但非阻断 / 阻断项失败
-10. Dirty / artifact risk：无 / 已隔离 / 待清理 / 阻断
-11. Verification waiver：无 / 条件接受 / 不可接受
-12. Architecture impact：none / updated / deferred-with-reason / missing
-13. Knowledge promotion：not-needed / updated / deferred-with-reason / missing
-14. Defect closure：not-needed / verified / waived / blocked
-15. Final evidence ledger：complete / missing / inconsistent
-16. Script capture：not-needed / captured / missing
-17. Known-bad path guard：not-needed / respected / deferred-with-reason / missing
-18. Environment debt：not-needed / recorded / missing / blocker
-19. Release artifact source：not-needed / clean-source-build / source-manifest-build / allowed-diff-build / blocked
+9. Dirty / sensitive risk：无 / 已隔离 / 待清理 / 阻断
+10. Verification waiver：无 / 条件接受 / 不可接受
+11. Handoff：complete / missing / stale
+
+`release extension` 额外产出：
+- Tooling gaps、Final Evidence Ledger、Script capture、Known-bad path guard、Environment debt、Release artifact source、Rollback / deploy / red-team readiness。
 
 ## Workflow
+0. 先判断档位：`core ship-check` 用于 standard / focused 收口；`release extension` 只在 Purpose 中列出的高风险条件触发。未触发 release extension 时，不读取 release-only evidence，也不要求同步所有 `progress.md` 字段。
 1. 读取 `feature-index.md`，确认当前功能范围、状态、测试入口和手工 QA 入口。
 2. 对照本次改动，列出已覆盖的功能点。
 3. 明确列出未覆盖、部分覆盖或条件覆盖的功能点。
 4. 对照 `Verification Matrix` 汇总自动化验证结果，并标出缺失验证。
-5. 如果本次是行为变化、字段契约、权限 / 认证、导入导出、bugfix、`high` / `release`，检查 `Behavior Scenarios` 是否存在 linked `scenario_id`，或明确 `not-needed`；缺失时不得给出无条件 `yes`。
+5. 如果本次触发 Behavior / Example Contract，检查 `Behavior Scenarios` 是否存在 linked `scenario_id`，或明确 `not-needed`；普通单点 bugfix 不因 bugfix 身份默认要求 Behavior Scenarios；缺失时不得给出无条件 `yes`。
 6. 如果 API、数据模型、字段语义、权限或外部系统契约变化，检查 `Interface / Domain Contract Delta` 是否说明 old/new behavior、null / empty semantics、compatibility 和 negative cases。
 7. 检查 `Verification Matrix` 是否按项目 Test Strategy Ladder 覆盖了当前改动类型，并通过 `scenario_id` 或明确 `not-needed` 链接行为场景；如果只写了泛泛的“已测试”或只跑构建而未覆盖真实风险，不得给出无条件 `yes`。
 8. 如果 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清，检查 `Grill Check` 是否完成或有 waiver；缺失时不得给出无条件 `yes`。
@@ -78,7 +76,7 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 17. 将 `Verification Matrix`、补充脚本、人工 QA 和 waiver 合成 `Final Evidence Ledger`；复杂任务 / release 缺少最终口径时不得给出无条件 `yes`。
 18. 如果临时脚本作为交付证据，检查 `Verification Script Capture` 是否记录 captured path、sha256、command 和 output artifact；缺失时不得把脚本结果当作最终证据。
 19. 如果是 `release` 级 UI / 浏览器改动，补齐 `Browser / UI Evidence`，至少记录截图、trace、report、CDP check 或明确跳过原因。
-20. 如果是 `release` / `external-system`，检查 `Release S0/S1 Red-team` 是否覆盖权限认证、生产配置、数据回退、tracked `.env` / runtime data、Release Artifact Source Gate 和 rollback point。
+20. 从这里开始属于 `release extension`；若当前任务未触发 release extension，跳到步骤 27 并只保留 core 结论。如果是 `release` / `external-system`，检查 `Release S0/S1 Red-team` 是否覆盖权限认证、生产配置、数据回退、tracked `.env` / runtime data、Release Artifact Source Gate 和 rollback point。
 21. 如果 `release` / `external-system` 产出 jar / dist / container / 部署包，检查 `Release Artifact Source Gate` 是否记录 `clean-source-build / source-manifest-build / allowed-diff-build`、`.agent-state/runs/<run_id>/release-source/`、artifact sha256、allowed source scope 和 unrelated dirty source disposition；三种模式都不满足时，只有 `Source mode=blocked`、用户 explicit user risk acceptance 和完整 waiver 同时存在，才允许条件继续。
 22. 如果本次是 bugfix、回归、测试失败、生产问题或用户可复现异常，检查 `Defect Records`、`Defect Closure Criteria` 和 `Defect Status` 是否闭环；缺少修复前复现证据、期望/实际、环境或修复后回归证据时，不得给出无条件 `yes`。
 23. 如果 `Failure Loop Guard` 显示同一错误已 3 次失败，除非已有新方案和明确证据，否则不得建议继续原路径交付。
@@ -95,7 +93,7 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 34. 检查 `Handoff` 的归档建议和归档状态，不得沿用上一任务的归档路径。
 35. 如果上下文已经很大、出现 compact 失败或阶段已完成，建议先归档压缩三文件并开新会话，不要求继续 resume 旧长会话。
 36. 给出明确交付建议，并写清条件和风险。
-37. 把结论同步到 `progress.md` 的 `Validation`、`Run Evidence`、`Verification Script Capture`、`Acceptance Evidence`、`Final Evidence Ledger`、`Grill Check`、`Test Evidence Gate`、`Changed Files Manifest`、`Dirty Worktree Summary`、`Release Artifact Source Gate`、`Diff-to-Plan`、`Verification Waivers`、`Tooling Gaps`、`Tooling Gap Debt`、`External Skill Intake`、`Defect Status`、`Failure Loop Guard`、`Environment Debt Status`、`Browser / UI Evidence`、`Release S0/S1 Red-team`、`Red-team Review`、`Sensitive Operations`、`Delivery Metadata`、`Next Action`、`Blocked By` 和 `Handoff`。
+37. 把结论同步到 `progress.md`，但只写当前档位相关字段：core 至少同步 `Validation`、`Acceptance Evidence` 或 `Final Evidence Ledger` 摘要、`Diff-to-Plan`、`Verification Waivers`、`Changed Files Manifest`、`Dirty Worktree Summary`、`Next Action`、`Blocked By` 和 `Handoff`；release extension 才同步 Release Artifact Source Gate、Tooling Gaps、Environment Debt、Browser / UI Evidence、Release S0/S1 Red-team、Delivery Metadata 等完整发布字段。
 
 ## Guardrails
 - 不把“代码已经写完”当成可交付。

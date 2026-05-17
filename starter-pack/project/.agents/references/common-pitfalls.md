@@ -106,6 +106,20 @@ Refresh when: 同类误判、常见故障模式或检查路径发生变化时更
 - Correct check: 按 `AGENTS.md` 判断 `code_review` 档位：无行为变化为 `not-needed`，fast path / `low` 小型行为变化为 `micro-local-check`，`standard` 代码改动为 `local-checklist`，大功能 / 跨模块 / 权限 / 认证 / 数据库 / 计费 / 部署高风险改动或合并前关键收口为 `enhanced-review`；若需要子代理，先拿到用户明确同意
 - Related files/modules: `AGENTS.md`, `code_review.md`, `.agents/templates/progress.md`, `.agents/evals/case-14-code-review-gate.md`
 
+## Pitfall: Retrying Known-Bad WSL Toolchain Paths
+- Symptom: 构建、测试、浏览器回归、SSH 上传或远端 smoke 在 WSL 侧先失败一轮，随后切到 Windows / Linux 稳定入口才成功；新会话又重复先试 WSL。
+- Real cause: 项目没有把跨 WSL / Windows / Linux 的稳定执行入口写入 `project-conventions.md` 的 Stable execution matrix，导致 agent 只按当前 shell 位置猜测运行侧。
+- Wrong shortcut to avoid: 直接在 WSL shell 运行 `.cmd`、复用另一侧 `node_modules`、无 timeout 等待 SSH / HTTP / grep，或在已有稳定替代入口时先修 / 重试坏 WSL 路径。
+- Correct check: 构建、测试、部署、SSH、浏览器或公网 smoke 前先读 `project-conventions.md` 的 Stable execution matrix；命中已知坏路径时直接走稳定入口，除非本轮目标是环境修复、稳定入口失效或用户明确要求验证坏路径已修复。
+- Related files/modules: `.agents/references/project-conventions.md`, `.agents/references/workflow-details.md`, `progress.md`, `findings.md`
+
+## Pitfall: Repairing WSL OpenSSH During Delivery
+- Symptom: 发布或部署任务中，WSL OpenSSH 曾经卡住或 scp/ssh 行为不稳定；环境修复后，新会话仍把它当成永久坏路径，或复发时又在交付任务里顺手排障。
+- Real cause: WSL OpenSSH 稳定性是本机环境状态，不是业务交付事实；修复可能依赖 `~/.ssh/config`、代理、IPv4、GSSAPI、MTU 等本机配置，后续仍可能因网络 / 代理 / Windows 接口变化复发。
+- Wrong shortcut to avoid: 把“历史坏路径”永久当成默认坏路径；或在生产开发 / 发布交付中遇到复发后继续修 WSL OpenSSH、默认重试 WSL OpenSSH、把它当成当前业务任务的新 blocker。
+- Correct check: 若 `project-conventions.md` 的 Stable execution matrix 记录 WSL OpenSSH 已验证稳定，则可作为稳定入口使用；若再次出现卡住、超时或上传不稳定，交付阶段立即切到记录的 fallback（例如 Windows OpenSSH + PowerShell 参数数组或 Linux 侧 OpenSSH），并把复发写入 Environment Debt。只有用户明确要求、本轮就是环境修复、稳定入口失效，或需要验证修复仍有效时才重新排障 WSL OpenSSH。
+- Related files/modules: `.agents/references/project-conventions.md`, `.agents/references/workflow-details.md`, `findings.md`, `progress.md`
+
 ## Pitfall: WSL Windows Path Confusion
 - Symptom: 脚本报 `No such file or directory`、Windows error 267、浏览器回归找不到文件，或命令在 WSL / Windows 两侧表现不同
 - Real cause: 把 Windows 路径 `C:\...` 写进 WSL shell，或把 `/mnt/c/...` 传给只接受 Windows 路径的程序

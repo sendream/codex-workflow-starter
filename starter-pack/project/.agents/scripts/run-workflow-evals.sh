@@ -287,6 +287,33 @@ PY
   fi
   rm -rf "$staged_tmp"
 
+  summary_tmp=$(mktemp -d)
+  (
+    cd "$summary_tmp"
+    git init -q
+    git config user.email workflow-eval@example.invalid
+    git config user.name "Workflow Eval"
+    mkdir -p .agent-state/runs/r1 graphify-out src
+    printf 'safe\n' > src/app.txt
+    git add src/app.txt
+    git commit -q -m initial
+    printf 'new\n' >> src/app.txt
+    printf 'secret\n' > local.pem
+    printf 'graph\n' > graphify-out/GRAPH_REPORT.md
+    printf 'log\n' > .agent-state/runs/r1/output.log
+  )
+  behavior_dirty_summary="$behavior_tmp/workflow-behavior-dirty-summary.txt"
+  if python3 "$behavior_tmp/.agents/scripts/classify-worktree-dirty.py" --root "$summary_tmp" --summary >"$behavior_dirty_summary"; then
+    if grep -Eq 'context summary:|runtime-or-sensitive|generated-or-graphify|agent-state-or-archive|source:' "$behavior_dirty_summary"; then
+      pass "behavior eval: dirty classifier emits low-noise context summary"
+    else
+      fail "behavior eval: dirty classifier emits low-noise context summary"
+    fi
+  else
+    fail "behavior eval: dirty classifier emits low-noise context summary"
+  fi
+  rm -rf "$summary_tmp"
+
   cat > "$behavior_tmp/task_plan.md" <<'EOF'
 # Task Plan
 

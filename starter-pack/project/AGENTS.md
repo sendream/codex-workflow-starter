@@ -9,6 +9,7 @@
 - 本文件只保留跨任务硬规则、任务分流和按需路由。
 - 细节按需读取：`.agents/references/workflow-details.md`、`code_review.md`、`.agents/skills/*/SKILL.md`、`.agents/templates/*`。
 - 不为小任务加载三文件、模板、Graphify、tooling map、ship-check 或 code review 细则。
+- 默认搜索 / 上下文打包应尊重 `.rgignore`、`.geminiignore`、`.repomixignore`、`.aiderignore`；`.agent-state/`、`.agents/tasks/` 和 `graphify-out/` 只通过显式 artifact / manifest / Graphify Decision 读取。
 
 ## Task Classification
 先判断任务是 fast path 还是 complex-task path。仅步骤多不等于复杂任务。
@@ -121,6 +122,7 @@ Complex-task path 触发任一条件即启用：
 当用户要求 commit / push 时，push 前必须：
 - 确认 `git status --short`，区分本任务改动、既有脏文件、生成物和部署包。
 - 运行或等效执行 `.agents/scripts/classify-worktree-dirty.py --format json`；准备提交时优先补 `.agents/scripts/classify-worktree-dirty.py --staged-only --format json` 检查 staged diff；`high` / `release` 任务把分类结果摘要写入 `progress.md`。
+- 大脏工作区默认先用 `.agents/scripts/classify-worktree-dirty.py --summary` 或 JSON summary 作为低噪声视图；完整 `git status --short` 只作为 artifact 或排障输入，不直接塞进上下文。
 - 确认阻断验证已通过；失败、超时或替代验证必须写入 waiver。
 - `release` 任务如 `secret-scan`、`dependency-scan` 或匹配的 `block` 工具 disabled / missing / skipped，必须写入 `Verification Waivers` 或 Tooling gaps，不能只写“非阻断”。
 - 执行本地 Red-team checklist；`standard` 记录轻量结论，`high` / `release` 写入 `progress.md`；`release / external-system` 必须执行本地 S0/S1 Release Red-team，不强制外部 reviewer。

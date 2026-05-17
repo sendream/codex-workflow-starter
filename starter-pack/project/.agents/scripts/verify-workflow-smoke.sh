@@ -70,6 +70,10 @@ require_file "AGENTS.md"
 require_file "code_review.md"
 require_file ".codex/hooks.json"
 require_file ".graphifyignore"
+require_file ".rgignore"
+require_file ".geminiignore"
+require_file ".repomixignore"
+require_file ".aiderignore"
 require_file ".agents/scripts/graphify-refresh.sh"
 require_file ".agents/scripts/graphify-stale-check.sh"
 require_file ".agents/scripts/run-workflow-evals.sh"
@@ -253,6 +257,16 @@ else
   fail "dirty classifier runs"
 fi
 
+if python3 "$ROOT/.agents/scripts/classify-worktree-dirty.py" --root "$ROOT" --summary >/tmp/classify-worktree-dirty-summary.txt; then
+  if grep -Eq 'context summary:|runtime-or-sensitive|generated-or-graphify|agent-state-or-archive' /tmp/classify-worktree-dirty-summary.txt; then
+    pass "dirty classifier emits low-noise summary"
+  else
+    fail "dirty classifier emits low-noise summary"
+  fi
+else
+  fail "dirty classifier summary mode"
+fi
+
 if python3 "$ROOT/.agents/scripts/classify-worktree-dirty.py" --root "$ROOT" --staged-only --format json >/tmp/classify-worktree-dirty-staged.json; then
   if python3 - <<'PY' /tmp/classify-worktree-dirty-staged.json
 import json
@@ -404,6 +418,8 @@ require_contains ".agents/skills/planning-with-files/SKILL.md" 'Test evidence ga
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'External skill intake rule' "planning-with-files records external skill intake rule"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Defect lifecycle rule' "planning-with-files requires defect lifecycle"
 require_contains ".agents/skills/planning-with-files/SKILL.md" 'Failure loop rule' "planning-with-files requires failure loop guard"
+require_contains ".agents/skills/planning-with-files/SKILL.md" '普通单点 bugfix 不默认触发 Behavior Scenarios' "planning-with-files keeps ordinary bugfix out of behavior contract"
+require_contains ".agents/skills/planning-with-files/SKILL.md" '生产问题、回归、用户可复现或跨层行为 bugfix' "planning-with-files still covers high-risk bugfix behavior"
 require_contains ".agents/templates/progress.md" 'Reboot Check' "progress template supports reboot check"
 require_contains ".agents/templates/task_plan.md" 'Task ID' "task plan template has task id"
 require_contains ".agents/templates/task_plan.md" 'Run ID' "task plan template has run id"
@@ -617,6 +633,9 @@ require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'Test Evidence G
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'evidence' "requirements-to-plan drafts evidence requirements"
 require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'document-convert' "requirements-to-plan can route document conversion"
 require_contains ".agents/skills/ship-check/SKILL.md" '仅在显式' "ship-check remains explicit"
+require_contains ".agents/skills/ship-check/SKILL.md" 'core ship-check' "ship-check defines core profile"
+require_contains ".agents/skills/ship-check/SKILL.md" 'release extension' "ship-check defines release extension"
+require_contains ".agents/skills/ship-check/SKILL.md" 'standard 任务拖入完整 release 检查' "ship-check prevents release flow tax on standard tasks"
 require_contains ".agents/references/tooling-map.md" '阻断策略' "tooling map records blocking policy"
 require_contains ".agents/references/tooling-map.md" '不默认运行所有工具' "tooling map prevents all-tool default"
 require_contains ".agents/references/tooling-map.md" 'tooling-router\.py' "tooling map documents tooling router"
@@ -651,8 +670,13 @@ require_contains ".agents/templates/progress.md" '\.agent-state/runs/<run_id>/re
 require_contains ".agents/templates/progress.md" 'clean-source-build.*source-manifest-build.*allowed-diff-build' "progress template records release source modes"
 require_contains ".agents/templates/progress.md" 'Browser / UI Evidence' "progress template tracks browser UI evidence"
 require_contains ".agents/references/project-conventions.md" 'Environment / path policy' "project conventions include path policy"
+require_contains ".agents/references/project-conventions.md" 'Stable execution matrix' "project conventions include stable execution matrix"
 require_contains ".agents/references/project-conventions.md" 'Field contract / nullability policy' "project conventions include field contract nullability policy"
 require_contains ".agents/references/project-conventions.md" 'Sensitive operation policy' "project conventions include sensitive policy"
+require_contains ".agents/references/common-pitfalls.md" 'Retrying Known-Bad WSL Toolchain Paths' "common pitfalls include WSL toolchain retry pitfall"
+require_contains ".agents/references/common-pitfalls.md" 'Repairing WSL OpenSSH During Delivery' "common pitfalls include WSL OpenSSH delivery pitfall"
+require_contains ".agents/references/common-pitfalls.md" '已验证稳定' "WSL OpenSSH pitfall allows verified fixed state"
+require_contains ".agents/references/common-pitfalls.md" 'fallback' "WSL OpenSSH pitfall preserves fallback on recurrence"
 require_contains ".agents/references/common-pitfalls.md" 'WSL Windows Path Confusion' "common pitfalls include path confusion"
 require_contains ".agents/references/common-pitfalls.md" 'Known-Bad Path Not Promoted' "common pitfalls include known-bad path promotion"
 require_contains ".agents/references/common-pitfalls.md" 'Known-Bad Environment Repair During Delivery' "common pitfalls include environment debt repair risk"
@@ -712,6 +736,8 @@ require_contains ".agents/scripts/verify-hooks-runtime.sh" '--fail-on-broken' "h
 require_contains ".agents/scripts/classify-worktree-dirty.py" 'SENSITIVE_MARKERS' "dirty classifier detects sensitive paths"
 require_contains ".agents/scripts/classify-worktree-dirty.py" 'GENERATED_MARKERS' "dirty classifier detects generated artifacts"
 require_contains ".agents/scripts/classify-worktree-dirty.py" 'staged-only' "dirty classifier supports staged-only push view"
+require_contains ".agents/scripts/classify-worktree-dirty.py" 'context_summary' "dirty classifier provides context summary"
+require_contains ".agents/scripts/classify-worktree-dirty.py" 'agent-state-or-archive' "dirty classifier separates archive state"
 require_contains ".agents/scripts/capture-run-script.sh" 'sha256' "capture-run-script records sha256"
 require_contains ".agents/scripts/archive-legacy-runs.sh" '--dry-run' "archive-legacy-runs supports dry-run"
 require_contains ".agents/scripts/archive-legacy-runs.sh" '--manifest-only' "archive-legacy-runs supports manifest-only"
@@ -737,6 +763,14 @@ require_contains ".graphifyignore" '^\.agent-state/' ".graphifyignore excludes a
 require_contains ".graphifyignore" '^\.agents/state/' ".graphifyignore excludes transient agent state"
 require_contains ".graphifyignore" '^\.agents/runs/' ".graphifyignore excludes run evidence cache"
 require_contains ".graphifyignore" '^\.env' ".graphifyignore excludes environment files"
+require_contains ".rgignore" '^\*\*/graphify-out/\*\*' ".rgignore excludes graphify output"
+require_contains ".rgignore" '^\.agent-state/\*\*' ".rgignore excludes agent-state"
+require_contains ".rgignore" '^\.agents/tasks/\*\*' ".rgignore excludes cold task archives"
+require_contains ".rgignore" '^\*\.pem' ".rgignore excludes pem files"
+require_contains ".geminiignore" '^\*\*/graphify-out/\*\*' ".geminiignore excludes graphify output"
+require_contains ".geminiignore" '^\.agent-state/\*\*' ".geminiignore excludes agent-state"
+require_contains ".repomixignore" '^\*\*/graphify-out/\*\*' ".repomixignore excludes graphify output"
+require_contains ".aiderignore" '^\*\*/graphify-out/\*\*' ".aiderignore excludes graphify output"
 require_not_contains ".codex/hooks.json" 'graphify' "hooks do not auto-run Graphify"
 require_not_contains ".codex/hooks.json" 'markitdown|document-ingestion' "hooks do not auto-run document ingestion"
 

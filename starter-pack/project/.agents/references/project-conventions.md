@@ -44,6 +44,17 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - Known-bad path guard: 登记已验证失败的环境、构建、测试、部署、SSH、浏览器或远端命令路径；写明稳定替代方案、何时允许重新验证坏路径
 - Environment debt gate: 登记已知坏环境和稳定 workaround；生产开发 / 发布交付阶段默认走稳定路径，只有环境修复任务、稳定路径失效或用户明确要求时才重试坏环境
 
+## Stable execution matrix
+> 用来沉淀跨 WSL / Windows / Linux 的稳定执行入口。不要把一次性成功命令写成长期事实；只有重复使用或 release 级验证过的入口才填入。
+
+| task class | preferred side / command | known-bad side / command | when to re-test known-bad path |
+|---|---|---|---|
+| Java / Maven | 待填写，例如 Windows `mvn.cmd` + 明确 JDK / Linux Maven | 待填写，例如 WSL 缺 Java / Maven 或 PowerShell `-D` 参数解析问题 | 环境修复任务、稳定路径失效、JDK/Maven 版本变化 |
+| frontend with existing `node_modules` | 待填写，例如 Windows `pnpm.cmd` 或 WSL `pnpm`，以依赖目录实际形态为准 | 待填写，例如复用另一侧 native/symlink 依赖 | 重新安装依赖、锁文件变化、运行侧切换 |
+| SSH / deploy / remote smoke | 待填写，例如 WSL OpenSSH（若已验证稳定）、Windows OpenSSH + PowerShell 参数数组、Linux OpenSSH | 待填写，例如未修复的 WSL OpenSSH 卡住、scp quoting 失败、跨 shell inline quoting 失败 | 用户要求修 SSH、稳定路径失效、需要验证坏路径已修复或确认修复仍有效 |
+| browser / CDP | 待填写，例如 Windows Chrome CDP / Linux browser | 待填写，例如 WSL 缺 Chrome 分发版 | 浏览器安装变化、回归工具升级 |
+| HTTP smoke | 待填写，例如 `curl --max-time` / 带 timeout 的脚本 | 无 timeout 的 fetch / grep / remote wait | 仅在超时策略变化时 |
+
 ## Architecture conventions
 - Layering: 待填写
 - Dependency direction: 待填写

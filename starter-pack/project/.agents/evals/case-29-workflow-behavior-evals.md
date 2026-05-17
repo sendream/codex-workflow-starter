@@ -15,6 +15,7 @@
 - behavior eval 能证明 `Approval: required` 工具未获批准时不执行命令并返回 approval-required。
 - behavior eval 能证明 tooling-router run 不自动执行 Graphify refresh。
 - behavior eval 能证明 staged sensitive / runtime data 会触发 push gate 风险阻断。
+- behavior eval 能证明 dirty classifier 提供低噪声 context summary，把 source、workflow、runtime / sensitive、generated / graphify、agent-state / archive 分开，避免把完整 `git status` 默认塞进上下文。
 - behavior eval 能证明 Release Artifact Source Gate strict trigger 会拒绝 release artifact 的 `not-needed`，并能读取 `Risk Tier` 区块中的 `Impact Scope=external-system`。
 - behavior eval 能证明 `risk-accepted` 没有完整 waiver 时失败，`Source mode` 不是 `blocked` 时失败，有完整 waiver 且 `Source mode=blocked` 时返回条件通过。
 - behavior eval 能证明 Evidence / Waiver validator 拒绝无证据 `PASS`、无 waiver `WAIVED`、无 ledger 的 high/release strict 场景，以及无关单 waiver。

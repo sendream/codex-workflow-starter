@@ -11,6 +11,7 @@
 
 ```text
 .agents/tasks/YYYYMMDD-short-slug/
+├─ summary.md
 ├─ task_plan.md
 ├─ findings.md
 └─ progress.md
@@ -27,6 +28,8 @@
 - 项目根三文件只表示当前任务或当前阶段。
 - 已完成任务进入 `.agents/tasks/`。
 - 规划、执行和验证阶段不得依赖写入 `.agents/tasks/`。
+- 新会话、review 或恢复历史时先读归档目录的 `summary.md`；只有需要审计具体证据或恢复旧任务细节时，才读取完整 `task_plan.md`、`findings.md`、`progress.md`。
+- 旧归档如果没有 `summary.md`，先补一个短摘要；不要默认读取 `progress.before*`、`findings.full*`、长日志或完整历史流水。
 - 不把运行日志、大文件、构建产物、截图和临时调试文件放进 `.agents/tasks/`。
 - 如果任务需要长期沉淀，把稳定结论提炼到 `.agents/references/`，不要只留在归档里。
 

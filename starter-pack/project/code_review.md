@@ -50,6 +50,7 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - 如果当前 `Risk Tier` 是 `high` 或 `release`，先查看 `.agents/references/tooling-map.md` 是否有相关 `warn` 或 `block` 工具；只运行与本次改动匹配的工具，不默认跑全量工具。
 - 工具选择必须优先使用 `.agents/scripts/tooling-router.py --mode plan`；需要执行时使用 `.agents/scripts/tooling-router.py --mode run`，不要在 review 中手工复制一套工具路由逻辑。
 - `release` review 必须查看 `progress.md` 的 `Changed Files Manifest`、`Dirty Worktree Summary`、`Release Artifact Source Gate`、`Verification Waivers`、`Tooling Gaps` 和 `Browser / UI Evidence`；缺失时作为交付风险提出。
+- 大脏工作区先查看 `.agents/scripts/classify-worktree-dirty.py --summary` 或等效分类摘要；完整 `git status --short` 只在需要定位具体文件时读取，不把无关 generated / archive / runtime 路径塞进 review packet。
 - `release / external-system` review 必须查看 `Release S0/S1 Red-team`；缺失时至少按 S1 提出，发现权限绕过、生产配置误改、runtime data 混入或不可回滚发布时按 S0 提出。
 - `release / external-system` 如果构建 jar / dist / container / 部署包，必须检查产物来源是否为 `clean-source-build / source-manifest-build / allowed-diff-build` 之一；dirty source 未解释且没有 `Source mode=blocked`、用户 explicit user risk acceptance 和完整 waiver 时按 S1，可能混入 secrets、runtime data 或无关生产行为时按 S0。
 - `high` / `release` review 必须查看 `Final Evidence Ledger`；Matrix、补充脚本、人工 QA 和 waiver 口径不一致时按 S1 / S2 提出。

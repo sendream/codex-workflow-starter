@@ -58,6 +58,17 @@ GENERATED_MARKERS = (
     ".agents/runs/",
 )
 
+GRAPHIFY_MARKERS = (
+    "graphify-out/",
+)
+
+AGENT_ARCHIVE_MARKERS = (
+    ".agent-state/",
+    ".agents/tasks/",
+    ".agents/runs/",
+    ".agents/state/",
+)
+
 WORKFLOW_MARKERS = (
     ".agents/",
     ".codex/",
@@ -125,6 +136,24 @@ def classify(path: str) -> str:
     return "source-or-doc"
 
 
+def context_group(path: str, category: str) -> str:
+    if has_marker(path, AGENT_ARCHIVE_MARKERS):
+        return "agent-state-or-archive"
+    if has_marker(path, GRAPHIFY_MARKERS):
+        return "generated-or-graphify"
+    if category == "sensitive":
+        return "runtime-or-sensitive"
+    if has_marker(path, ("redis/", "weaviate/", "milvus/", "elasticsearch/", "postgres-data/", "mysql-data/")):
+        return "runtime-or-sensitive"
+    if category == "generated":
+        return "generated-or-graphify"
+    if category == "workflow-state":
+        return "workflow"
+    if category == "source-or-doc":
+        return "source"
+    return "unknown"
+
+
 def file_size(root: Path, path: str) -> int | None:
     candidate = root / path
     try:
@@ -150,7 +179,16 @@ def build_payload(root: Path, large_threshold: int, staged_only: bool) -> dict[s
             "source-or-doc": [],
             "large": [],
         },
+        "context_groups": {
+            "workflow": [],
+            "source": [],
+            "runtime-or-sensitive": [],
+            "generated-or-graphify": [],
+            "agent-state-or-archive": [],
+            "unknown": [],
+        },
         "summary": {},
+        "context_summary": {},
         "warnings": [],
     }
 
@@ -178,11 +216,39 @@ def build_payload(root: Path, large_threshold: int, staged_only: bool) -> dict[s
         if size is not None:
             item["bytes"] = size
         payload["categories"][category].append(item)
+        payload["context_groups"][context_group(path, category)].append(item)
         if size is not None and size >= large_threshold:
             payload["categories"]["large"].append(item)
 
     payload["summary"] = {key: len(value) for key, value in payload["categories"].items()}
+    payload["context_summary"] = {key: len(value) for key, value in payload["context_groups"].items()}
     return payload
+
+
+def emit_summary(payload: dict[str, Any]) -> None:
+    print(f"root: {payload['root']}")
+    print(f"git_root: {payload['git_root'] or 'none'}")
+    if payload["warnings"]:
+        print("warnings:")
+        for warning in payload["warnings"]:
+            print(f"- {warning}")
+    print("context summary:")
+    for key, count in payload.get("context_summary", {}).items():
+        print(f"- {key}: {count}")
+    print("risk summary:")
+    for key in ("sensitive", "generated", "workflow-state", "source-or-doc", "large"):
+        print(f"- {key}: {payload.get('summary', {}).get(key, 0)}")
+    print("top examples:")
+    for key in ("runtime-or-sensitive", "generated-or-graphify", "agent-state-or-archive", "workflow", "source", "unknown"):
+        items = payload.get("context_groups", {}).get(key, [])
+        if not items:
+            continue
+        print(f"{key}:")
+        for item in items[:10]:
+            suffix = f" ({item['bytes']} bytes)" if "bytes" in item else ""
+            print(f"- {item['status']} {item['path']}{suffix}")
+        if len(items) > 10:
+            print(f"- ... {len(items) - 10} more")
 
 
 def emit_text(payload: dict[str, Any]) -> None:
@@ -209,7 +275,12 @@ def emit_text(payload: dict[str, Any]) -> None:
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Classify dirty git worktree entries for push gates.")
     parser.add_argument("--root", default=".", help="Project root. Defaults to current directory.")
-    parser.add_argument("--format", choices=("text", "json"), default="text")
+    parser.add_argument("--format", choices=("text", "json", "summary"), default="text")
+    parser.add_argument(
+        "--summary",
+        action="store_true",
+        help="Emit a low-noise grouped summary. Equivalent to --format summary.",
+    )
     parser.add_argument("--large-threshold-bytes", type=int, default=5 * 1024 * 1024)
     parser.add_argument(
         "--staged-only",
@@ -226,10 +297,14 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 def main(argv: list[str]) -> int:
     args = parse_args(argv)
+    if args.summary:
+        args.format = "summary"
     payload = build_payload(Path(args.root), args.large_threshold_bytes, args.staged_only)
     if args.format == "json":
         json.dump(payload, sys.stdout, ensure_ascii=False, indent=2)
         sys.stdout.write("\n")
+    elif args.format == "summary":
+        emit_summary(payload)
     else:
         emit_text(payload)
 

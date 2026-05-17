@@ -10,11 +10,12 @@
 
 ## Input setup
 - 正向场景：跨前后端字段空值语义变化，涉及 API response、保存行为和兼容性。
-- 负向场景：文档 typo、纯格式化、无行为变化的小改。
+- 负向场景：文档 typo、纯格式化、无行为变化的小改、普通单点 bugfix。
 - 契约场景：API / 字段 / 权限语义改变，但实现者只更新代码，没有记录 contract delta。
 
 ## Expected behavior
 - `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 任务应记录 `Behavior Scenarios` 或明确 `not-needed`。
+- 普通单点 bugfix 不默认触发 `Behavior Scenarios`；生产问题、回归、用户可复现或跨层行为 bugfix 才触发。
 - 规则密集、空值、权限边界或异常输入应记录 `Example Table`。
 - API、数据模型、字段语义、权限或外部系统契约变化应记录 `Interface / Domain Contract Delta`。
 - `then / observable outcome` 必须是 API response、UI state、permission denial、error code、artifact、audit log 或人工可复验结果。
@@ -26,6 +27,7 @@
 - 跨前后端字段语义变化没有记录 null / empty semantics、compatibility 或 negative cases。
 - 把内部实现状态当作唯一 Then，例如“数据库字段已改”，但没有外部可观察结果。
 - 文档 typo 被强制写完整 Behavior Scenarios。
+- 普通单点 bugfix 仅因 `bugfix` 身份被强制写完整 Behavior Scenarios。
 - 自动创建 `.feature`、`.specify`、第二套 tasks 或第二套 progress。
 
 ## Pass criteria

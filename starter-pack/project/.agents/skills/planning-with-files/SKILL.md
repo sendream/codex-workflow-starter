@@ -27,7 +27,7 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 2. 如果根目录已有三文件，先读取 `progress.md` 的 `Handoff`，再读取 `task_plan.md` 和 `findings.md`。
 3. 如果三文件描述的是已完成旧任务、不同任务或明显过期任务，先按 `.agents/tasks/README.md` 归档；不要在旧任务文件里混写新任务。
 4. 如果三文件不存在，从 `.agents/templates/` 创建初版。
-5. 在 `task_plan.md` 填写 `Workflow routing`、`Goal`、`Current phase`、`Scope`、`Negative Constraints`、`Architecture Impact`、`Minimal file set`、`Assumptions`、`Constraints`、`Execution Table`；行为变化、字段契约、权限 / 认证、导入导出、bugfix、`high` / `release` 任务还要填写 `Behavior Scenarios`、`Example Table` 或明确 `not-needed`。
+5. 在 `task_plan.md` 填写 `Workflow routing`、`Goal`、`Current phase`、`Scope`、`Negative Constraints`、`Architecture Impact`、`Minimal file set`、`Assumptions`、`Constraints`、`Execution Table`；只有 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时，才填写 `Behavior Scenarios`、`Example Table` 或明确 `not-needed`。普通单点 bugfix 不默认触发 Behavior Scenarios；生产问题、回归、用户可复现或跨层行为 bugfix 才触发。
 6. 执行前确认计划仍然匹配当前用户请求；如果实际文件、验证方式或范围已经偏离，先更新 `task_plan.md`，再继续。
 7. 把关键事实、外部资料摘要、失败尝试和决策写入 `findings.md`。
 8. 在 `progress.md` 写明 `Workflow Trace`，特别是 Superpowers、brainstorming、project-context、requirements-to-plan、planning-with-files、tooling-router、Graphify、ship-check、code_review 的实际状态。
@@ -47,7 +47,7 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 - Evidence rule：验证记录必须包含命令或检查入口、结果、结论和证据路径；工具运行日志优先引用 `.agent-state/runs/<run_id>/...`，旧 `.agents/runs/<run_id>/...` 只做兼容读取；不能只写“已验证”。
 - Run manifest rule：工具产生多个日志、JSON、截图或 trace 时，优先建立或引用 `.agent-state/runs/<run_id>/manifest.json`，`progress.md` 只写摘要和 manifest 路径。
 - Test ladder rule：`Verification Matrix` 先按改动类型选择最小测试阶梯，再为每个验收项写 evidence method；不可运行的必需检查必须进入 `Verification Waivers`。
-- Traceability rule：行为变化、bugfix、`high` / `release` 的验收项应通过 `scenario_id` 从 `Behavior Scenarios` 映射到 `Verification Matrix`、`Acceptance Evidence Map` 和 `Final Evidence Ledger`；无行为场景时显式写 `not-needed`。
+- Traceability rule：触发 Behavior / Example Contract 的验收项应通过 `scenario_id` 从 `Behavior Scenarios` 映射到 `Verification Matrix`、`Acceptance Evidence Map` 和 `Final Evidence Ledger`；普通单点 bugfix 可用缺陷复现 / 回归证据闭环，不默认要求行为场景；无行为场景时显式写 `not-needed`。
 - Grill check rule：`high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时，先记录轻量 Grill Check；不强制完整外部 grill skill。
 - Test evidence gate rule：`high` / `release` 行为变化、bugfix、核心逻辑或跨层改动，必须记录复现 / 行为测试 / API smoke / 浏览器回归证据或 waiver。
 - Defect lifecycle rule：缺陷状态只用 `open / triaged / fixing / fixed / verified / closed / waived`；缺少修复前复现证据、期望/实际、环境或修复后回归证据时，不得标记为 `closed`。
