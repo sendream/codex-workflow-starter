@@ -434,17 +434,18 @@ project-x/
    - `task_plan.md`
    - `findings.md`
    - `progress.md`
-7. 开始执行前按 `Risk Tier` 和模板伸缩规则填写必要的 `Requirement Contract`、`Negative Constraints`、`Verification Matrix`、`Execution Table` 等字段
-8. 如果任务从纯验证、部署确认或问题定位演变成修改代码、改变产品行为、改变数据流、生产修复或跨模块改动，触发 Phase Change Gate：写代码前重判 `brainstorming` Design Gate、`Risk Tier`、`Architecture Impact`、`Test Strategy` 和 `Verification Matrix`
+7. 如果刚把新版 starter-pack / workflow 同步进业务项目，且项目根仍有 active complex/high/release 三文件，先执行 Active Task Migration Check，确认三文件已迁移到当前 gate
+8. 开始执行前按 `Risk Tier` 和模板伸缩规则填写必要的 `Requirement Contract`、`Negative Constraints`、`Verification Matrix`、`Execution Table` 等字段
+9. 如果任务从纯验证、部署确认或问题定位演变成修改代码、改变产品行为、改变数据流、生产修复或跨模块改动，触发 Phase Change Gate：写代码前重判 `brainstorming` Design Gate、`Risk Tier`、`Architecture Impact`、`Test Strategy` 和 `Verification Matrix`
    - 跨前后端字段契约、空值语义、导入导出或多入口校验默认 Design Gate `light`，记录字段契约、空值策略、影响入口、兼容性和验证证据。
-9. 写代码或扩大范围前执行 Read-Before-Decide
-10. 如需要外部工具，读取 `.agents/references/tooling-map.md`，只按当前风险选择必要工具
-11. 如果 `Risk Tier` 是 `high` 或 `release`，至少运行 `tooling-router.py --mode plan` 并记录 plan/run/skip reason
-12. 如果 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清，完成轻量 `Grill Check`
-13. 如果 `high` / `release` 行为变化、bugfix、核心逻辑或跨层改动，完成 `Test Evidence Gate`
-14. 阶段切换时写 `handoff`
-15. 接近完成时显式走 `ship-check`
-16. 最后按 `Code Review Gate` 做收口；如要 push，先执行 Push Gate
+10. 写代码或扩大范围前执行 Read-Before-Decide
+11. 如需要外部工具，读取 `.agents/references/tooling-map.md`，只按当前风险选择必要工具
+12. 如果 `Risk Tier` 是 `high` 或 `release`，至少运行 `tooling-router.py --mode plan` 并记录 plan/run/skip reason
+13. 如果 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清，完成轻量 `Grill Check`
+14. 如果 `high` / `release` 行为变化、bugfix、核心逻辑或跨层改动，完成 `Test Evidence Gate`
+15. 阶段切换时写 `handoff`
+16. 接近完成时显式走 `ship-check`
+17. 最后按 `Code Review Gate` 做收口；如要 push，先执行 Push Gate
 
 ## Risk Tier
 - `low`：最小验证，不强制完整三文件。
@@ -472,6 +473,7 @@ project-x/
 - `Requirement Contract` 固化四个轻量字段：用户可见目标、非目标、验收口径、负向约束。
 - `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta` 只在 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high / release` 时触发；它们是 Markdown 行为锚点，不默认生成 Cucumber / Gherkin / Spec Kit。
 - `scenario_id` 连接 Verification Matrix、Acceptance Evidence Map 和 Final Evidence Ledger；不新增独立 Scenario Evidence Ledger。
+- `validate-active-task-migration.py` 用于 workflow 同步 / 升级后的当前 active 三文件迁移检查，聚合 traceability、Final Evidence Ledger、Isolated Reviewer assessment 和 phase drift；只检查当前三文件，不迁移旧 `.agents/tasks` 归档。
 - External Skill Intake 必须包含 trigger eval：positive prompts、negative prompts、collision check、permission check、expected artifacts 和 exit criteria。
 - Local Skill Promotion / Update Assessment 是评估门，不是自动创建机制；`recommend-create` / `recommend-promote` 只是建议，不是授权。
 - 项目事实变化必须先更新 `.agents/references/`，再更新 skill 的引用或 SOP；references 是事实源，skill 是可执行 playbook。
@@ -487,6 +489,8 @@ project-x/
 - Graphify 和 Repomix 这类重上下文工具保持显式触发。
 
 ## Release Hygiene
+- `Local Workflow Overlay Boundary` 把 `AGENTS.md`、`.agents/`、`.agent-state/`、三文件、`code_review.md` 和 ignore 文件定义为本地 agent overlay；业务交付清理只能取消跟踪 / 排除 staging / 排除 package，不得删除本地 overlay。
+- `validate-workflow-overlay-boundary.py` 检查 workflow overlay 是否存在、是否被 staged、是否 staged deletion，以及本地 exclude 是否覆盖；失败时不得继续 commit / push / delivery cleanup。
 - `Changed Files Manifest` 区分本任务改动、既有脏文件、生成物和部署包。
 - `Dirty Worktree Summary` 通过 `.agents/scripts/classify-worktree-dirty.py --format json` 或等效方式区分 sensitive、generated、workflow-state、source-or-doc 和 large；commit / push 前优先补 `--staged-only` 视角。
 - `Run Evidence` 记录关键工具运行、状态和 `.agent-state/runs/<run_id>/manifest.json` / artifact 路径，不把长日志写进 `progress.md`。
@@ -496,7 +500,7 @@ project-x/
 - `validate-role-review-packet.py` 检查只读 review packet 的必需文件、finding evidence level 和脱敏边界。
 - `validate-knowledge-promotion.py` 检查 promote / defer 是否有 source、trust level 和 refresh when，不判断知识是否值得沉淀。
 - `Release S0/S1 Red-team` 覆盖权限认证、生产配置、数据回退、tracked `.env` / runtime data、Release Artifact Source Gate 和 rollback point。
-- `Release Artifact Source Gate` 要求 `release / external-system` 构建产物记录来源模式、source manifest / allowed diff、artifact sha256 和无关 dirty source 处理结论；不强制 `git stash` / `git reset`，`git worktree` 只作为可选强审计路径。
+- `Release Artifact Source Gate` 要求 `release / external-system` 构建产物记录来源模式、`intended-source-files.json` per-file sha、source manifest、artifact sha256 和无关 dirty source 处理结论；`allowed_source_files` / allowed diff 只作为旧包兼容，不强制 `git stash` / `git reset`，`git worktree` 只作为可选强审计路径。
 - `Tooling Gaps` 记录 `release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 的原因、替代证据和 owner。
 - `Tooling Gap Debt` 记录 high / release 或重复 waiver 的长期缺口，不阻断普通任务。
 - `Verification Waivers` 记录必需验证失败、超时、不可运行或被替代验证覆盖的原因、替代证据和 owner。
@@ -926,6 +930,8 @@ When logs or traces are long:
 ## Isolated Reviewer
 - `high / release` 必须评估是否需要 isolated reviewer；必须评估不等于必须启动
 - `release + external-system` 且涉及 auth / permission / DB / deploy / rollback / waiver / tooling gap 时，优先只读 reviewer
+- `preferred` reviewer 已获任务级 / 会话级授权且工具可用时必须启动；未启动只能记录工具不可用、超时 / incomplete 或明确未授权
+- 会话级授权只对当前会话 / 任务系列有效，必须记录在 `progress.md`，不是永久全局授权
 - 启动前准备 `.agent-state/runs/<run_id>/isolated-review/` review packet
 - packet 不得包含 `.env`、私钥、token、生产凭据、未脱敏 HAR / trace 或数据库 dump
 - finding 标注 `direct / indirect / unverified`；只有 `direct` 支持 S0 / S1

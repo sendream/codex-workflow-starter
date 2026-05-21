@@ -1,4 +1,5 @@
 /.codex
+/.agent-state/
 /.agents/state/
 /graphify-out/
 *.log

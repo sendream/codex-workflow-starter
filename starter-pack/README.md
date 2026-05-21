@@ -79,6 +79,7 @@ Release / external-system 任务如果构建 jar、dist、container 或部署包
 High / release 任务收口时，使用 `project/.agents/scripts/validate-evidence-waivers.py --task-plan task_plan.md --progress progress.md --strict-trigger` 检查 `Final Evidence Ledger` 与 `Verification Waivers` 的结构完整性；`WAIVED` 必须按 acceptance id 匹配 waiver，不能复用无关的单条 waiver。
 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high / release` 任务可使用 `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta` 作为轻量行为契约；它们只写入 `task_plan.md`，不默认生成 Cucumber、Gherkin、Spec Kit 或第二套状态源。需要结构校验时运行 `project/.agents/scripts/validate-traceability.py --task-plan task_plan.md --progress progress.md --strict-trigger`；原始 `.agents/templates/` 默认跳过，只有显式 `--check-template` 才检查模板占位。
 高风险只读审查仍是条件增强项；启动 reviewer 前用 `project/.agents/templates/role-review-packet.md` 准备受控 packet。若需要给 reviewer behavior 摘要，只能从 `task_plan.md` 派生 `role-review-scenario-packet.md` 只读快照；它不是项目状态源。可用 `project/.agents/scripts/validate-role-review-packet.py --packet <dir> --risk-tier high` 检查必需文件、脱敏边界和高风险证据索引；light reviewer packet 可省略 `Review Evidence Index`。
+如果把新版 starter-pack / workflow 同步进已有业务项目，而项目根仍有 active complex/high/release 三文件，先运行 `project/.agents/scripts/validate-active-task-migration.py --task-plan task_plan.md --progress progress.md`。该检查聚合 traceability、Final Evidence Ledger、reviewer assessment 和 phase drift，防止新 gate 已同步但旧任务文件未回填。
 
 ## 冷启动知识摄入
 
@@ -307,6 +308,8 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 ## Release Hygiene
 
 发布级任务需要额外防止长期项目里的状态污染：
+- `Local Workflow Overlay Boundary`：`AGENTS.md`、`.agents/`、`.agent-state/`、三文件、`code_review.md` 和 ignore 文件默认是本地 agent overlay，不属于业务源码交付物；交付清理只能取消跟踪 / 排除 staging / 排除 package，不能删除本地 overlay。
+- `Workflow Overlay Validator`：commit / push / delivery cleanup 前可运行 `.agents/scripts/validate-workflow-overlay-boundary.py --staged-only --require-local-exclude`；workflow overlay staged 或 staged deletion 默认阻断。
 - `Changed Files Manifest`：写入 `progress.md`，区分本任务改动、既有脏文件、生成物和部署包。
 - `Dirty Worktree Summary`：commit / push 前用 `.agents/scripts/classify-worktree-dirty.py --format json` 或等效检查，区分 sensitive、generated、workflow-state、source-or-doc 和 large。
 - `Release Artifact Source Gate`：`release / external-system` 构建 jar / dist / container / 部署包时，记录 `clean-source-build / source-manifest-build / allowed-diff-build` 和 `.agent-state/runs/<run_id>/release-source/`；三种模式都不满足时默认阻断，除非用户显式接受风险。
@@ -482,7 +485,7 @@ browser regression 的默认定位是显式页面回归入口，不进入 hooks�
 .agents/scripts/run-workflow-evals.sh
 ```
 
-`run-workflow-evals.sh` 会执行低成本 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、staged sensitive/runtime blocker、Release Artifact Source Gate strict validator、Evidence / Waiver validator、traceability validator、role review packet validator、knowledge promotion validator 和 hooks duplicate strict mode；复杂 fixture 逐步放入 `.agents/evals/behavior/run_behavior_evals.py`，shell 仍是总入口。
+`run-workflow-evals.sh` 会执行低成本 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、staged sensitive/runtime blocker、Release Artifact Source Gate strict validator、Evidence / Waiver validator、traceability validator、role review packet validator、knowledge promotion validator、workflow overlay boundary validator 和 hooks duplicate strict mode；复杂 fixture 逐步放入 `.agents/evals/behavior/run_behavior_evals.py`，shell 仍是总入口。
 
 9. 再按 `.agents/evals/` 里的 smoke cases 做一轮人工抽样
 

@@ -82,6 +82,9 @@ require_file ".agents/scripts/tooling-router.py"
 require_file ".agents/scripts/classify-worktree-dirty.py"
 require_file ".agents/scripts/validate-release-artifact-source.py"
 require_file ".agents/scripts/validate-evidence-waivers.py"
+require_file ".agents/scripts/validate-reviewer-assessment.py"
+require_file ".agents/scripts/validate-active-task-migration.py"
+require_file ".agents/scripts/validate-workflow-overlay-boundary.py"
 require_file ".agents/scripts/validate-local-skills.py"
 require_file ".agents/scripts/sensitive-command-guard.py"
 require_file ".agents/scripts/verify-hooks-runtime.sh"
@@ -113,6 +116,8 @@ require_file ".agents/evals/case-33-cold-start-knowledge-ingestion.md"
 require_file ".agents/evals/case-35-isolated-reviewer.md"
 require_file ".agents/evals/case-36-local-skill-promotion.md"
 require_file ".agents/evals/case-37-release-artifact-source-gate.md"
+require_file ".agents/evals/case-42-active-task-migration.md"
+require_file ".agents/evals/case-43-workflow-overlay-boundary.md"
 require_file ".agents/references/common-pitfalls.md"
 require_file ".agents/references/project-conventions.md"
 require_file ".agents/references/tooling-map.md"
@@ -186,6 +191,24 @@ if python_syntax_check "$ROOT/.agents/scripts/validate-evidence-waivers.py"; the
   pass "validate-evidence-waivers.py syntax"
 else
   fail "validate-evidence-waivers.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/validate-reviewer-assessment.py"; then
+  pass "validate-reviewer-assessment.py syntax"
+else
+  fail "validate-reviewer-assessment.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/validate-active-task-migration.py"; then
+  pass "validate-active-task-migration.py syntax"
+else
+  fail "validate-active-task-migration.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/validate-workflow-overlay-boundary.py"; then
+  pass "validate-workflow-overlay-boundary.py syntax"
+else
+  fail "validate-workflow-overlay-boundary.py syntax"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/validate-local-skills.py"; then
@@ -285,6 +308,9 @@ else
 fi
 
 require_contains "AGENTS.md" '本文件是复杂任务定义的唯一权威来源' "project AGENTS remains complex-task authority"
+require_contains "AGENTS.md" 'Local Workflow Overlay Boundary' "project AGENTS documents local workflow overlay boundary"
+require_contains "AGENTS.md" 'git rm --cached' "project AGENTS keeps delivery cleanup from deleting local overlay"
+require_contains "AGENTS.md" 'validate-workflow-overlay-boundary\.py' "project AGENTS routes workflow overlay validator"
 require_contains "AGENTS.md" '仅步骤多不等于复杂任务' "project AGENTS avoids step-count-only escalation"
 require_contains "AGENTS.md" 'planning-with-files' "project AGENTS routes planning-with-files"
 require_contains "AGENTS.md" 'Design Gate' "project AGENTS defines Design Gate"
@@ -365,7 +391,10 @@ require_contains "code_review.md" 'tooling-router\.py' "code review guide refere
 require_contains "code_review.md" 'Risk Tier' "code review guide uses risk tier"
 require_contains "code_review.md" '用户明确同意' "code review guide requires explicit approval for subagent review"
 require_contains "code_review.md" '必须评估不等于必须启动' "code review distinguishes isolated reviewer assessment from start"
+require_contains "code_review.md" 'validate-reviewer-assessment\.py' "code review documents reviewer assessment validator"
 require_contains "code_review.md" 'isolated reviewer' "code review defines isolated reviewer"
+require_contains "code_review.md" 'Authorization scope' "code review records reviewer authorization scope"
+require_contains "code_review.md" 'Start required' "code review records reviewer start requirement"
 require_contains "code_review.md" '继承主 Codex.*模型版本' "code review documents Codex subagent model inheritance"
 require_contains "code_review.md" 'reasoning_effort.*xhigh' "code review documents xhigh high-risk reviewer effort"
 require_contains "code_review.md" '不是新的触发条件' "code review prevents xhigh from becoming a trigger"
@@ -464,6 +493,9 @@ require_contains ".agents/templates/progress.md" 'Blocked By' "progress template
 require_contains ".agents/templates/progress.md" 'micro-local-check / local-checklist / enhanced-review' "progress template tracks code review tier"
 require_contains ".agents/templates/progress.md" 'isolated_reviewer' "progress template tracks isolated reviewer trace"
 require_contains ".agents/templates/progress.md" 'Isolated Reviewer' "progress template has isolated reviewer section"
+require_contains ".agents/templates/progress.md" 'assessment-only' "progress template supports assessment-only reviewer decision"
+require_contains ".agents/templates/progress.md" 'Authorization scope' "progress template records reviewer authorization scope"
+require_contains ".agents/templates/progress.md" 'Start required' "progress template records reviewer start requirement"
 require_contains ".agents/templates/progress.md" 'Review focus' "progress template records review focus"
 require_contains ".agents/templates/progress.md" 'Role Review Summary' "progress template has role review summary"
 require_contains ".agents/templates/progress.md" 'reviewer-unavailable waiver' "progress template records isolated reviewer fallback"
@@ -527,6 +559,8 @@ require_contains ".agents/skills/ship-check/SKILL.md" 'Tooling Gaps' "ship-check
 require_contains ".agents/skills/ship-check/SKILL.md" 'Grill Check' "ship-check checks grill check"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Test Evidence Gate' "ship-check checks test evidence gate"
 require_contains ".agents/skills/ship-check/SKILL.md" 'External Skill Intake' "ship-check checks external skill intake"
+require_contains ".agents/skills/ship-check/SKILL.md" 'validate-reviewer-assessment\.py' "ship-check checks isolated reviewer assessment"
+require_contains ".agents/skills/ship-check/SKILL.md" 'validate-workflow-overlay-boundary\.py' "ship-check checks workflow overlay boundary"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Acceptance Evidence' "ship-check checks acceptance evidence"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Diff-to-Plan' "ship-check checks diff-to-plan"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Negative Constraints' "ship-check checks negative constraints"
@@ -559,6 +593,7 @@ require_contains ".agents/evals/case-33-cold-start-knowledge-ingestion.md" 'Cold
 require_contains ".agents/evals/case-34-known-bad-path-knowledge.md" 'Known-Bad Path Knowledge' "known-bad path knowledge eval exists"
 require_contains ".agents/evals/case-35-isolated-reviewer.md" 'Isolated Reviewer' "isolated reviewer eval exists"
 require_contains ".agents/evals/case-35-isolated-reviewer.md" '必须评估不等于必须启动' "isolated reviewer eval prevents mandatory start"
+require_contains ".agents/evals/case-35-isolated-reviewer.md" '会话级授权' "isolated reviewer eval covers session authorization"
 require_contains ".agents/evals/case-35-isolated-reviewer.md" 'direct / indirect / unverified' "isolated reviewer eval checks evidence levels"
 require_contains ".agents/evals/case-36-local-skill-promotion.md" 'Local Skill Promotion' "local skill promotion eval exists"
 require_contains ".agents/evals/case-36-local-skill-promotion.md" 'recommend-create.*不是执行许可|不是执行许可.*recommend-create' "local skill promotion eval prevents recommendation as permission"
@@ -568,6 +603,8 @@ require_contains ".agents/evals/case-38-behavior-scenario-contract.md" 'Behavior
 require_contains ".agents/evals/case-39-role-review-packet.md" 'Role Review Packet' "role review packet eval exists"
 require_contains ".agents/evals/case-40-traceability-validator.md" 'Traceability Validator' "traceability validator eval exists"
 require_contains ".agents/evals/case-41-knowledge-promotion-validator.md" 'Knowledge Promotion Validator' "knowledge promotion validator eval exists"
+require_contains ".agents/evals/case-42-active-task-migration.md" 'Active Task Migration' "active task migration eval exists"
+require_contains ".agents/evals/case-43-workflow-overlay-boundary.md" 'Workflow Overlay Boundary' "workflow overlay boundary eval exists"
 require_contains ".agents/evals/case-37-release-artifact-source-gate.md" 'clean-source-build' "release artifact source eval covers clean-source-build"
 require_contains ".agents/evals/case-37-release-artifact-source-gate.md" 'source-manifest-build' "release artifact source eval covers source-manifest-build"
 require_contains ".agents/evals/case-37-release-artifact-source-gate.md" 'allowed-diff-build' "release artifact source eval covers allowed-diff-build"
@@ -579,6 +616,8 @@ require_contains ".agents/scripts/validate-release-artifact-source.py" 'risk-acc
 require_contains ".agents/scripts/validate-release-artifact-source.py" 'strict-trigger' "release artifact source validator supports strict trigger"
 require_contains ".agents/scripts/validate-release-artifact-source.py" 'waiver_linked' "release artifact source validator requires waiver linkage"
 require_contains ".agents/scripts/validate-release-artifact-source.py" 'external-system.*risk_section|risk_section.*external-system' "release artifact source validator reads external-system from risk section"
+require_contains ".agents/scripts/validate-release-artifact-source.py" 'intended-source-files.json' "release artifact source validator requires intended source files"
+require_contains ".agents/scripts/validate-release-artifact-source.py" 'per-file sha256' "release artifact source validator documents per-file sha"
 require_contains ".agents/scripts/validate-release-artifact-source.py" 'Source mode=blocked' "release artifact source risk acceptance requires blocked source mode"
 require_contains ".agents/scripts/validate-evidence-waivers.py" 'Final Evidence Ledger' "evidence waiver validator checks final evidence ledger"
 require_contains ".agents/scripts/validate-evidence-waivers.py" 'Verification Waivers' "evidence waiver validator checks verification waivers"
@@ -589,6 +628,17 @@ require_contains ".agents/scripts/validate-role-review-packet.py" 'Review Eviden
 require_contains ".agents/scripts/validate-role-review-packet.py" 'risk-tier' "role review packet validator supports risk-tier strictness"
 require_contains ".agents/scripts/validate-role-review-packet.py" 'SHA256_RE' "role review packet validator validates source hash format"
 require_contains ".agents/scripts/validate-role-review-packet.py" 'Snapshot Metadata' "role review packet validator checks scenario snapshot metadata"
+require_contains ".agents/scripts/validate-reviewer-assessment.py" 'Required assessment' "reviewer assessment validator checks required assessment"
+require_contains ".agents/scripts/validate-reviewer-assessment.py" 'preferred_required' "reviewer assessment validator checks preferred trigger signals"
+require_contains ".agents/scripts/validate-reviewer-assessment.py" 'AUTHORIZED_SCOPES' "reviewer assessment validator checks authorization semantics"
+require_contains ".agents/scripts/validate-reviewer-assessment.py" 'check-template' "reviewer assessment validator is template aware"
+require_contains ".agents/scripts/validate-active-task-migration.py" 'validate-traceability.py' "active task migration validator checks traceability"
+require_contains ".agents/scripts/validate-active-task-migration.py" 'validate-evidence-waivers.py' "active task migration validator checks evidence waiver ledger"
+require_contains ".agents/scripts/validate-active-task-migration.py" 'validate-reviewer-assessment.py' "active task migration validator checks reviewer assessment"
+require_contains ".agents/scripts/validate-active-task-migration.py" 'phase drift' "active task migration validator checks phase drift"
+require_contains ".agents/scripts/validate-active-task-migration.py" 'active task id mismatch' "active task migration validator checks active task id consistency"
+require_contains ".agents/scripts/validate-workflow-overlay-boundary.py" 'workflow overlay files are staged' "workflow overlay validator blocks staged overlay files"
+require_contains ".agents/scripts/validate-workflow-overlay-boundary.py" 'workflow overlay deletions are staged' "workflow overlay validator blocks staged overlay deletions"
 require_contains ".agents/scripts/validate-knowledge-promotion.py" 'Knowledge Promotion' "knowledge promotion validator checks promotion rows"
 require_contains ".agents/scripts/validate-knowledge-promotion.py" 'check-template' "knowledge promotion validator is template aware"
 require_contains ".agents/evals/behavior/run_behavior_evals.py" 'traceability validator' "python behavior eval runner covers traceability"
@@ -598,6 +648,8 @@ require_contains ".agents/evals/behavior/run_behavior_evals.py" 'skips raw templ
 require_contains ".agents/evals/behavior/run_behavior_evals.py" 'accepts light packet without strict evidence index' "python behavior eval runner covers light role packet"
 require_contains ".agents/evals/behavior/run_behavior_evals.py" 'rejects missing evidence index in strict mode' "python behavior eval runner covers strict role packet"
 require_contains ".agents/evals/behavior/run_behavior_evals.py" 'rejects invalid source hash' "python behavior eval runner covers scenario source hash"
+require_contains ".agents/evals/behavior/run_behavior_evals.py" 'reviewer assessment validator' "python behavior eval runner covers reviewer assessment validator"
+require_contains ".agents/evals/behavior/run_behavior_evals.py" 'active task migration validator' "python behavior eval runner covers active task migration validator"
 require_contains ".agents/scripts/validate-evidence-waivers.py" 'strict-trigger' "evidence waiver validator supports strict trigger"
 require_contains ".agents/scripts/validate-evidence-waivers.py" 'allow-single-waiver-fallback' "evidence waiver validator keeps explicit compat fallback"
 require_contains ".agents/scripts/validate-evidence-waivers.py" 'PASS requires' "evidence waiver validator rejects evidence-free PASS"

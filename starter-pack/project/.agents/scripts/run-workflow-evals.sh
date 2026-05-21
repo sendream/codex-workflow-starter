@@ -41,6 +41,8 @@ case-38-behavior-scenario-contract.md
 case-39-role-review-packet.md
 case-40-traceability-validator.md
 case-41-knowledge-promotion-validator.md
+case-42-active-task-migration.md
+case-43-workflow-overlay-boundary.md
 "
 
 pass() {
@@ -72,6 +74,7 @@ run_behavior_evals() {
   cp "$ROOT/.agents/scripts/validate-evidence-waivers.py" "$behavior_tmp/.agents/scripts/validate-evidence-waivers.py"
   cp "$ROOT/.agents/scripts/validate-traceability.py" "$behavior_tmp/.agents/scripts/validate-traceability.py"
   cp "$ROOT/.agents/scripts/validate-role-review-packet.py" "$behavior_tmp/.agents/scripts/validate-role-review-packet.py"
+  cp "$ROOT/.agents/scripts/validate-reviewer-assessment.py" "$behavior_tmp/.agents/scripts/validate-reviewer-assessment.py"
   cp "$ROOT/.agents/scripts/validate-knowledge-promotion.py" "$behavior_tmp/.agents/scripts/validate-knowledge-promotion.py"
 
   cat > "$behavior_tmp/task_plan.md" <<'EOF'
@@ -423,11 +426,29 @@ PY
 
   release_source_dir="$behavior_tmp/.agent-state/runs/run_release_source/release-source"
   mkdir -p "$release_source_dir"
+  mkdir -p "$behavior_tmp/backend/src/main/java/example"
+  printf 'class UserService {}\n' > "$behavior_tmp/backend/src/main/java/example/UserService.java"
+  release_source_file_sha=$(sha256sum "$behavior_tmp/backend/src/main/java/example/UserService.java" | awk '{print $1}')
   printf ' M backend/src/main/java/example/UserService.java\n' > "$release_source_dir/git-status-short.txt"
   printf ' backend/src/main/java/example/UserService.java | 2 ++\n' > "$release_source_dir/git-diff-stat.txt"
   printf 'backend/src/main/java/example/UserService.java\n' > "$release_source_dir/changed-files.txt"
   printf 'backend/src/main/java/example/UserService.java\n' > "$release_source_dir/changed-source-files.txt"
   printf 'backend/src/main/java/example/UserService.java\n' > "$release_source_dir/allowed-source-scope.txt"
+  cat > "$release_source_dir/intended-source-files.json" <<EOF
+{
+  "schema_version": "release-source-intended-files-v1",
+  "generated_at": "2026-05-19T00:00:00Z",
+  "base_commit": "0000000000000000000000000000000000000000",
+  "source_mode": "source-manifest-build",
+  "files": [
+    {
+      "path": "backend/src/main/java/example/UserService.java",
+      "sha256": "$release_source_file_sha",
+      "reason": "fixture source file for backend jar"
+    }
+  ]
+}
+EOF
   cat > "$release_source_dir/source-manifest.json" <<'EOF'
 {
   "base_commit": "0000000000000000000000000000000000000000",

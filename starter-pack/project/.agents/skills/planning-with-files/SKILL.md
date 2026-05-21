@@ -26,16 +26,17 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 1. 先读取项目根 `AGENTS.md`，确认当前任务是否属于复杂任务。
 2. 如果根目录已有三文件，先读取 `progress.md` 的 `Handoff`，再读取 `task_plan.md` 和 `findings.md`。
 3. 如果三文件描述的是已完成旧任务、不同任务或明显过期任务，先按 `.agents/tasks/README.md` 归档；不要在旧任务文件里混写新任务。
-4. 如果三文件不存在，从 `.agents/templates/` 创建初版。
-5. 在 `task_plan.md` 填写 `Workflow routing`、`Goal`、`Current phase`、`Scope`、`Negative Constraints`、`Architecture Impact`、`Minimal file set`、`Assumptions`、`Constraints`、`Execution Table`；只有 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时，才填写 `Behavior Scenarios`、`Example Table` 或明确 `not-needed`。普通单点 bugfix 不默认触发 Behavior Scenarios；生产问题、回归、用户可复现或跨层行为 bugfix 才触发。
-6. 执行前确认计划仍然匹配当前用户请求；如果实际文件、验证方式或范围已经偏离，先更新 `task_plan.md`，再继续。
-7. 把关键事实、外部资料摘要、失败尝试和决策写入 `findings.md`。
-8. 在 `progress.md` 写明 `Workflow Trace`，特别是 Superpowers、brainstorming、project-context、requirements-to-plan、planning-with-files、tooling-router、Graphify、ship-check、code_review 的实际状态。
-9. `high` / `release` 任务收口前，补齐 `Changed Files Manifest`；涉及多人协作、多子仓库或已有脏文件时，必须记录 `repo / branch / base`、`Dirty Worktree Summary` 和 `collaboration notes`；必需验证失败或被替代时，补齐 `Verification Waivers`。
-10. bugfix、回归、测试失败、生产问题或用户可复现异常必须在 `findings.md` 记录 `Defect Records`，并在 `progress.md` 记录 `Defect Status`；非缺陷任务写 `not-needed`。
-11. `release` 级 UI / 浏览器改动收口前，补齐 `Browser / UI Evidence` 或跳过原因。
-12. 每次阶段切换、验证完成、遇到风险、失败重试或准备 handoff 时同步 `progress.md`。
-13. 任务完成或切换复杂任务前，把三文件归档到 `.agents/tasks/YYYYMMDD-short-slug/`，并确认 `Handoff` 没有沿用上一任务的归档路径；如果 `.agents/tasks/` 因 sandbox 或权限不可写，降级写入 `.agent-state/tasks/archive-ready/YYYYMMDD-short-slug/` 或输出手工归档建议，不阻断已验证交付。
+4. 如果刚同步 / 升级 workflow 资产，且三文件仍是 active complex/high/release 任务，先执行 Active Task Migration Check：运行 `.agents/scripts/validate-active-task-migration.py --task-plan task_plan.md --progress progress.md` 或手工检查同等内容；失败时先迁移三文件或记录 waiver，再继续。
+5. 如果三文件不存在，从 `.agents/templates/` 创建初版。
+6. 在 `task_plan.md` 填写 `Workflow routing`、`Goal`、`Current phase`、`Scope`、`Negative Constraints`、`Architecture Impact`、`Minimal file set`、`Assumptions`、`Constraints`、`Execution Table`；只有 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时，才填写 `Behavior Scenarios`、`Example Table` 或明确 `not-needed`。普通单点 bugfix 不默认触发 Behavior Scenarios；生产问题、回归、用户可复现或跨层行为 bugfix 才触发。
+7. 执行前确认计划仍然匹配当前用户请求；如果实际文件、验证方式或范围已经偏离，先更新 `task_plan.md`，再继续。
+8. 把关键事实、外部资料摘要、失败尝试和决策写入 `findings.md`。
+9. 在 `progress.md` 写明 `Workflow Trace`，特别是 Superpowers、brainstorming、project-context、requirements-to-plan、planning-with-files、tooling-router、Graphify、ship-check、code_review 的实际状态。
+10. `high` / `release` 任务收口前，补齐 `Changed Files Manifest`；涉及多人协作、多子仓库或已有脏文件时，必须记录 `repo / branch / base`、`Dirty Worktree Summary` 和 `collaboration notes`；必需验证失败或被替代时，补齐 `Verification Waivers`。
+11. bugfix、回归、测试失败、生产问题或用户可复现异常必须在 `findings.md` 记录 `Defect Records`，并在 `progress.md` 记录 `Defect Status`；非缺陷任务写 `not-needed`。
+12. `release` 级 UI / 浏览器改动收口前，补齐 `Browser / UI Evidence` 或跳过原因。
+13. 每次阶段切换、验证完成、遇到风险、失败重试或准备 handoff 时同步 `progress.md`。
+14. 任务完成或切换复杂任务前，把三文件归档到 `.agents/tasks/YYYYMMDD-short-slug/`，并确认 `Handoff` 没有沿用上一任务的归档路径；如果 `.agents/tasks/` 因 sandbox 或权限不可写，降级写入 `.agent-state/tasks/archive-ready/YYYYMMDD-short-slug/` 或输出手工归档建议，不阻断已验证交付。
 
 ## Persistence Rules
 - Read before decide：做关键方案判断、扩大文件范围、切阶段或收口前，先重读当前三文件的相关部分。
@@ -48,6 +49,7 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 - Run manifest rule：工具产生多个日志、JSON、截图或 trace 时，优先建立或引用 `.agent-state/runs/<run_id>/manifest.json`，`progress.md` 只写摘要和 manifest 路径。
 - Test ladder rule：`Verification Matrix` 先按改动类型选择最小测试阶梯，再为每个验收项写 evidence method；不可运行的必需检查必须进入 `Verification Waivers`。
 - Traceability rule：触发 Behavior / Example Contract 的验收项应通过 `scenario_id` 从 `Behavior Scenarios` 映射到 `Verification Matrix`、`Acceptance Evidence Map` 和 `Final Evidence Ledger`；普通单点 bugfix 可用缺陷复现 / 回归证据闭环，不默认要求行为场景；无行为场景时显式写 `not-needed`。
+- Active migration rule：同步 / 升级 workflow 后继续 active high/release 任务时，必须确认当前三文件通过 `.agents/scripts/validate-active-task-migration.py` 或有明确迁移 waiver；该规则只管当前三文件，不追责旧归档。
 - Grill check rule：`high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时，先记录轻量 Grill Check；不强制完整外部 grill skill。
 - Test evidence gate rule：`high` / `release` 行为变化、bugfix、核心逻辑或跨层改动，必须记录复现 / 行为测试 / API smoke / 浏览器回归证据或 waiver。
 - Defect lifecycle rule：缺陷状态只用 `open / triaged / fixing / fixed / verified / closed / waived`；缺少修复前复现证据、期望/实际、环境或修复后回归证据时，不得标记为 `closed`。

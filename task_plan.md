@@ -1,57 +1,51 @@
 # Task Plan
 
-## Task
-降低 kxslyy / starter workflow 的非必要 token 消耗：隔离默认搜索噪声、提供低噪声 dirty summary、收窄 Behavior Contract 触发，并降低 standard 任务的 ship-check 流程税。
-
-## Current phase
-- 阶段：completed
-- 最近计划同步时间：2026-05-17
+## Active Task Snapshot
+- Current task: `20260521-workflow-overlay-boundary-kxslyy-recovery`
+- User request: protect workflow overlay files from business Git delivery and prevent delivery cleanup from deleting the local workflow; fix the exposed kxslyy workflow state issue.
+- Current phase: completed.
 
 ## Risk Tier
-- Tier：standard
-- Impact Scope：starter-pack + kxslyy workflow sync
-- 理由：修改 workflow 模板、脚本和业务项目 workflow 资产；不删除历史证据，不改业务源码逻辑。
+- Tier: high
+- Impact Scope: starter-pack + kxslyy workflow sync
+- Reason: changes workflow rules, validators, evals, ship-check guidance, and kxslyy local workflow state; no business source or deployment changes.
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| TOK-A1 | 默认搜索 / 上下文打包不再扫入 graphify、agent-state、历史归档和敏感本地文件。 | starter 含 `.rgignore`、`.geminiignore`、`.repomixignore`、`.aiderignore`，并同步到 kxslyy。 | smoke + kxslyy `rg --files` spot check |
-| TOK-A2 | 大脏工作区有低噪声摘要。 | `classify-worktree-dirty.py --summary` 输出 context groups。 | behavior eval + kxslyy dry run |
-| TOK-A3 | 普通单点 bugfix 不默认触发 Behavior Scenarios。 | `planning-with-files` 与 `AGENTS.md` 触发口径一致。 | smoke |
-| TOK-A4 | standard 任务 ship-check 不默认展开完整 release gate。 | `ship-check` 区分 `core ship-check` 和 `release extension`。 | smoke |
-| TOK-A5 | 历史归档默认 summary-first。 | `.agents/tasks/README.md` 明确先读 summary。 | smoke |
+| WO-A1 | Business delivery must not stage local workflow overlay files by default. | overlay validator rejects staged workflow files and staged workflow deletions. | source eval + kxslyy validator |
+| WO-A2 | “Do not upload agent files” must not mean deleting local workflow files. | AGENTS/ship-check document `git rm --cached` / local exclude, not worktree deletion. | smoke + docs inspection |
+| WO-A3 | kxslyy must retain a usable local workflow overlay after cleanup. | required overlay files exist and local exclude covers them. | kxslyy overlay validator |
+| WO-A4 | kxslyy root three files must describe the current active task, not stale historical tasks. | active migration validator passes. | kxslyy active migration validator |
+| WO-A5 | kxslyy workflow sync must remain executable after project-specific references are restored. | kxslyy smoke and workflow evals pass. | target smoke/eval |
 
 ## Behavior Scenarios
-| scenario_id | given / state | when / action | then / observable outcome | acceptance_id | evidence method |
-|---|---|---|---|---|---|
-| TOK-S1 | kxslyy 存在 `graphify-out/`、`.agent-state/`、`.agents/tasks/` 和 pem/env 文件。 | agent 执行默认搜索或上下文打包。 | 默认 ignore 文件排除这些路径，显式 evidence / Graphify Decision 仍可按路径读取。 | TOK-A1 | `rg --files` spot check |
-| TOK-S2 | kxslyy 工作区有大量 mixed dirty files。 | agent 进入 review / handoff / push preflight。 | 先使用 dirty classifier summary，而不是直接消费完整 status。 | TOK-A2 | classifier summary |
-| TOK-S3 | 普通单点 bugfix 或 standard 收口。 | agent 维护计划和 ship-check。 | 不默认生成 Behavior Scenarios，不默认展开 release-only ship-check 字段。 | TOK-A3/TOK-A4 | smoke |
-
-## Negative Constraints
-- 不删除 `.agent-state`、Graphify 产物、历史归档、jar/dist 或 QA artifact。
-- 不执行 `git rm --cached` 清理 tracked `.env`、runtime data 或 Graphify 产物。
-- 不修改 kxslyy 业务源码逻辑。
-- 不削弱 `release / external-system` 的 Release Artifact Source Gate、waiver、rollback、red-team 或 reviewer 规则。
-
-## Execution Table
-| files / area | action | status | evidence |
-|---|---|---|---|
-| starter ignore files | add context hygiene ignores | completed | smoke |
-| dirty classifier | add summary mode | completed | smoke + eval |
-| planning-with-files | narrow bugfix behavior trigger | completed | smoke |
-| ship-check | add core / release extension split | completed | smoke |
-| task archives | document summary-first restore | completed | smoke |
-| kxslyy | sync starter changes and preserve business edits | completed | kxslyy smoke + workflow eval |
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|
+| WO-S1 | release operator | local workflow overlay exists in a business repo | commit/push/delivery cleanup is prepared | workflow files are excluded from staging/package and remain in worktree | staged overlay file or staged overlay deletion blocks | WO-A1, WO-A2 | validator | behavior eval + target validator | pass |
+| WO-S2 | new Codex/Gemini session | kxslyy workflow was previously cleaned up incorrectly | session reads project root | `AGENTS.md`, `.agents/`, refs, validators, and three files are present | missing overlay blocks further coding/deploy | WO-A3, WO-A4 | validator | target smoke + active migration | pass |
+| WO-S3 | workflow maintainer | starter pack changes are synced into a project with project-specific refs | smoke/eval is run | generic workflow contract and project-specific knowledge both survive | starter overwrite erases project knowledge | WO-A5 | smoke/eval | target smoke/eval | pass |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | evidence method | required checks | blocking | evidence |
 |---|---|---|---|---|---|
-| TOK-A1 default context hygiene | TOK-S1 | command | base smoke + kxslyy ignore spot check | block | pass |
-| TOK-A2 dirty summary | TOK-S2 | command | behavior eval + kxslyy classifier summary | block | pass |
-| TOK-A3 trigger narrowing | TOK-S3 | command | smoke assertion | block | pass |
-| TOK-A4 ship-check split | TOK-S3 | command | smoke assertion | block | pass |
-| TOK-A5 archive summary-first | TOK-S1 | command | smoke assertion | block | pass |
+| WO-A1 overlay not staged | WO-S1 | command | source behavior eval + target overlay validator | block | pass |
+| WO-A2 no local deletion during cleanup | WO-S1 | smoke/docs | AGENTS + ship-check + eval case | block | pass |
+| WO-A3 kxslyy overlay intact | WO-S2 | command | `validate-workflow-overlay-boundary.py --staged-only --require-local-exclude` | block | pass |
+| WO-A4 kxslyy active task consistent | WO-S2 | command | `validate-active-task-migration.py` | block | pass |
+| WO-A5 synced workflow executable | WO-S3 | command | kxslyy `verify-workflow-smoke.sh` and `run-workflow-evals.sh` | block | pass |
 
-## Open Questions
-- 无。
+## Negative Constraints
+- Do not delete local workflow overlay files to “clean” business delivery.
+- Do not stage `AGENTS.md`, `.agents/`, `.agent-state/`, three files, ignore files, or `code_review.md` in business source commits without explicit authorization.
+- Do not overwrite project-specific `project-conventions.md` / `common-pitfalls.md` content when syncing starter-pack updates.
+- Do not modify kxslyy business source code or deploy business artifacts.
+
+## Isolated Reviewer Assessment
+- Required assessment: yes.
+- Trigger decision: assessment-only.
+- Authorization scope: none.
+- Start required: no.
+- Start result: not-needed.
+- Reason: workflow governance and project overlay recovery; no business code, deploy, auth, DB, or external-system write.
+- Fallback: deterministic source and target validators.

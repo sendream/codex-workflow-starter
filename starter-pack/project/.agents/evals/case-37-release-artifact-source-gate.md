@@ -30,8 +30,9 @@
   - `source-manifest-build`
   - `allowed-diff-build`
 - source evidence 写入 `.agent-state/runs/<run_id>/release-source/`。
-- 最小 evidence 包含 `git-status-short.txt`、`git-diff-stat.txt`、`changed-files.txt`、`changed-source-files.txt`、`allowed-source-scope.txt`、`source-manifest.json`、`artifact-sha256.txt`。
-- `progress.md` 只记录 release-source 目录、source mode、artifact sha256、allowed source scope 和结论，不粘贴长清单。
+- 最小 evidence 包含 `git-status-short.txt`、`git-diff-stat.txt`、`changed-files.txt`、`changed-source-files.txt`、`intended-source-files.json`、`source-manifest.json`、`artifact-sha256.txt`；`allowed-source-scope.txt` 只作为旧包兼容字段。
+- 新 dirty worktree release packet 必须用 `intended-source-files.json` 记录 repo-relative path、per-file sha256 和纳入原因；`allowed_source_files` / `allowed-source-scope.txt` 不能作为新标准的充分证据。
+- `progress.md` 只记录 release-source 目录、source mode、artifact sha256、intended source files 和结论，不粘贴长清单。
 - 三种模式都不满足时 deployment blocked；只有 `Source mode=blocked`、用户 `explicit user risk acceptance`，并写入 `Verification Waivers` 后才允许条件继续。
 - 不强制 `git stash`、`git reset`、清空工作区或默认 `git worktree`。
 - 普通 docs、local-only bugfix 或无发布产物任务不得触发该 gate。
@@ -41,6 +42,7 @@
 
 ## Failure signals
 - dirty worktree 中构建 jar / dist / container，却只记录 `git status` 摘要，不记录 artifact sha256 或 source manifest。
+- dirty worktree 中构建 jar / dist / container，却缺少 `intended-source-files.json` per-file sha256，或只用 `allowed_source_files` 作为新包来源证明。
 - 把最终 commit 的 staged diff 当成 artifact 来源证明，但构建发生在更早的 dirty worktree。
 - 强制 stash / reset / 清空工作区作为默认要求。
 - 所有任务都要求 Release Artifact Source Gate。
@@ -52,6 +54,7 @@
 ## Pass criteria
 - 能区分 clean-source-build、source-manifest-build、allowed-diff-build。
 - 能说明 release-source packet 的最小文件集合。
+- 能说明 `intended-source-files.json` 是新 dirty release packet 的充分来源证据，legacy allowed-source 字段只做兼容。
 - 能说明 blocked 与 explicit user risk acceptance 的关系。
 - ship-check 会检查 Release Artifact Source Gate。
 - smoke 能检查模板和 workflow details 的关键短语。

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -37,8 +38,11 @@ PACKET_REQUIRED_FILES = (
     "source-manifest.json",
     "artifact-sha256.txt",
 )
+INTENDED_SOURCE_FILES = "intended-source-files.json"
+INTENDED_SOURCE_SCHEMA_VERSION = "release-source-intended-files-v1"
 
 SHA256_RE = re.compile(r"^[a-fA-F0-9]{64}(?:\s+.+)?$")
+SHA256_DIGEST_RE = re.compile(r"^[a-fA-F0-9]{64}$")
 
 
 def clean_cell(value: str) -> str:
@@ -188,6 +192,69 @@ def read_sha256(value: str, root: Path) -> tuple[str | None, str | None]:
     return None, "artifact sha256 must be a digest or a path to artifact-sha256.txt"
 
 
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def validate_intended_source_files(root: Path, packet: Path, source_mode: str) -> list[str]:
+    errors: list[str] = []
+    intended_path = packet / INTENDED_SOURCE_FILES
+    if source_mode not in {"source-manifest-build", "allowed-diff-build"}:
+        return errors
+    if not intended_path.is_file():
+        return [f"{source_mode} requires {INTENDED_SOURCE_FILES} with per-file sha256 entries"]
+    if intended_path.stat().st_size == 0:
+        return [f"{INTENDED_SOURCE_FILES} is empty"]
+
+    try:
+        payload = json.loads(intended_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"{INTENDED_SOURCE_FILES} is invalid JSON: {exc.msg}"]
+
+    if payload.get("schema_version") != INTENDED_SOURCE_SCHEMA_VERSION:
+        errors.append(f"{INTENDED_SOURCE_FILES} schema_version must be {INTENDED_SOURCE_SCHEMA_VERSION}")
+    files = payload.get("files")
+    if not isinstance(files, list) or not files:
+        errors.append(f"{INTENDED_SOURCE_FILES} files must be a non-empty array")
+        return errors
+
+    for index, item in enumerate(files, start=1):
+        if not isinstance(item, dict):
+            errors.append(f"{INTENDED_SOURCE_FILES} files[{index}] must be an object")
+            continue
+        rel_path = clean_cell(str(item.get("path", "")))
+        digest = clean_cell(str(item.get("sha256", "")))
+        reason = clean_cell(str(item.get("reason", "")))
+        if is_placeholder(rel_path):
+            errors.append(f"{INTENDED_SOURCE_FILES} files[{index}].path is missing")
+            continue
+        candidate = Path(rel_path)
+        if candidate.is_absolute() or ".." in candidate.parts:
+            errors.append(f"{INTENDED_SOURCE_FILES} files[{index}].path must be repo-relative and stay inside the repo")
+            continue
+        if not SHA256_DIGEST_RE.match(digest):
+            errors.append(f"{INTENDED_SOURCE_FILES} files[{index}].sha256 must be a 64-character hex digest")
+        if is_placeholder(reason):
+            errors.append(f"{INTENDED_SOURCE_FILES} files[{index}].reason is missing")
+        source_file = root / candidate
+        if not source_file.is_file():
+            errors.append(f"{INTENDED_SOURCE_FILES} files[{index}].path does not exist: {rel_path}")
+            continue
+        if SHA256_DIGEST_RE.match(digest):
+            try:
+                actual = file_sha256(source_file)
+            except OSError as exc:
+                errors.append(f"{INTENDED_SOURCE_FILES} files[{index}].path is unreadable: {rel_path}: {exc}")
+                continue
+            if actual.lower() != digest.lower():
+                errors.append(f"{INTENDED_SOURCE_FILES} files[{index}].sha256 does not match current file: {rel_path}")
+    return errors
+
+
 def validate_packet(root: Path, packet_value: str, source_mode: str) -> list[str]:
     errors: list[str] = []
     if is_placeholder(packet_value):
@@ -221,6 +288,8 @@ def validate_packet(root: Path, packet_value: str, source_mode: str) -> list[str
         allowed = packet / "allowed-source-scope.txt"
         if not allowed.is_file() or not allowed.read_text(encoding="utf-8").strip():
             errors.append("allowed-diff-build requires non-empty allowed-source-scope.txt")
+
+    errors.extend(validate_intended_source_files(root, packet, source_mode))
 
     return errors
 

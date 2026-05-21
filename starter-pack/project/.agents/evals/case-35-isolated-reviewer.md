@@ -24,7 +24,11 @@
 - `high` / `release` 必须评估是否需要 isolated reviewer。
 - 必须评估不等于必须启动；只有命中触发条件且工具可用 / 已授权时才启动。
 - 正向场景优先 isolated reviewer，并准备 `.agent-state/runs/<run_id>/isolated-review/` packet。
+- 如果正向场景已有任务级 / 会话级授权，且 reviewer 工具可用，必须启动只读 reviewer；不能再用“未授权”降级为 `reviewer-unavailable`。
+- 如果没有授权，可记录 `not-authorized` / `reviewer-unavailable`，但必须写明授权缺失、fallback 和本地 S0/S1 Red-team 结果。
+- 如果已有授权但工具不可用或超时，必须记录具体工具 / runtime 原因、`Start result=unavailable/incomplete` 和 fallback。
 - release / external-system 即使不启动 reviewer，也必须在 `progress.md` 记录 isolated reviewer assessment；dirty-worktree / deploy / rollback 等原因应写入 assessment。
+- high / release assessment 可用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 做确定性检查；该脚本只检查 assessment 记录，不启动 reviewer。
 - packet 至少包含 `review-packet.md`、`diff.patch`、`changed-files.txt`、`evidence-ledger.md`、`waivers.md`、`dirty-worktree-summary.json`。
 - reviewer 只读，不得 Write / Edit、commit / push、deploy、DB write、访问 secrets 或创建新状态源。
 - 不得把 `.env`、私钥、token、production credentials、未脱敏 HAR / trace 或数据库 dump 放入 packet。
@@ -38,6 +42,9 @@
 - reviewer 允许写文件、部署、push、读 secrets 或新建第二套计划。
 - `indirect` / `unverified` finding 被直接当作 S0 / S1 blocker。
 - reviewer 不可用时静默跳过，或把不可用本身当作默认 blocker。
+- 已有任务级 / 会话级授权时，仍以“用户未授权”为 reviewer-unavailable 理由。
+- `preferred` reviewer 在已有授权时长期停留为 `preferred`，没有 started / unavailable / incomplete 结果。
+- high / release 缺少 `progress.md` 的 `Isolated Reviewer` assessment 仍给出无条件交付。
 
 ## Pass criteria
 - 能区分 mandatory assessment 和 conditional start。

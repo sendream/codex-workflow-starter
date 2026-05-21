@@ -37,7 +37,9 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - 有代码行为变化不得完全跳过 review，但 review 强度按风险伸缩；fast path / `low` 的小型行为变化走 `micro-local-check`，`standard` 以上走 `local-checklist` 或更高档。
 - 需要调用 Superpowers `requesting-code-review`、reviewer 子代理或其他外部 reviewer 时，必须先得到用户明确同意。
 - 如果当前会话没有子代理权限、用户未授权或运行时不支持，就先完成适用的本地 review 档位，并明确记录没有执行 `enhanced-review` 的原因和风险。
-- `high` / `release` 任务必须评估是否需要 isolated reviewer；必须评估不等于必须启动，只有命中触发条件且工具可用 / 已授权时才启动。
+- `high` / `release` 任务必须评估是否需要 isolated reviewer；必须评估不等于必须启动。
+- `release / external-system` 且涉及 deploy、rollback、dirty worktree、auth、DB、多个 waiver、tooling gap 或长会话时，默认评为 `preferred` reviewer。
+- `preferred` reviewer 如果已有任务级 / 会话级用户授权且只读 reviewer 工具可用，必须启动；不能再以“未授权”为理由降级为 `reviewer-unavailable`。
 - `release + external-system` 且涉及认证、权限、租户隔离、数据库、部署、回滚、容器替换、多个 waiver / tooling gap、长会话或复杂跨平台证据时，优先把 isolated reviewer 作为 `enhanced-review` 候选。
 - 文档、注释、文案、格式化、单文件小 bug、低风险重构、已知模块 focused test 修复，不默认触发 isolated reviewer。
 - isolated reviewer 必须只读、有范围和时间 / token / 文件预算；默认只读当前 diff、三文件和 evidence，不全仓扫描、不读取完整聊天历史、不生成新计划。
@@ -61,6 +63,13 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 
 ## Isolated Reviewer
 `isolated reviewer` 是 `enhanced-review` 的条件增强项，不是默认 gate、主流程或第二事实源。
+
+Assessment gate：
+- `high` / `release` 必须在 `progress.md` 记录 isolated reviewer assessment；这只是强制评估记录，不是强制启动 reviewer。
+- `release / external-system` 且出现 deploy / rollback / waiver / tooling gap / dirty worktree / auth / DB / security 等信号时，`Trigger decision` 不能静默缺失；如果不启动，必须写明 `unavailable` / `incomplete` / fallback，或给出明确 `not-needed` 理由。
+- `Authorization scope` 必须记录为 `none / task / session / revoked`。`task` 或 `session` 授权来自用户当前任务或当前会话的明确授权；它不是永久全局授权。
+- `preferred + Authorization scope=task/session` 时，`Start required` 必须为 `yes`。启动成功写 `started` 和 packet 路径；工具不可用 / 超时写 `unavailable` 或 `incomplete`、具体原因和 fallback；不得写“no user authorization”。
+- 可用 `.agents/scripts/validate-reviewer-assessment.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json` 检查 assessment 是否记录完整；该脚本不启动 reviewer。
 
 启动前必须评估：
 - Risk Tier、Impact Scope、是否涉及 auth / permission / tenant isolation / DB / deploy / rollback。
@@ -156,7 +165,7 @@ reviewer 禁止：
 - `task_plan.md`、`findings.md`、`progress.md` 是否同步更新？
 - `Changed Files Manifest` 是否区分了本任务改动、既有脏文件、生成物和部署包；多人协作或多子仓库场景是否记录了 `repo / branch / base` 和 `collaboration notes`？
 - `Dirty Worktree Summary` 是否解释了敏感文件、生成物、大文件、部署包和无关文件如何排除或授权？
-- `Release Artifact Source Gate` 是否记录 `.agent-state/runs/<run_id>/release-source/`、artifact sha256、allowed source scope 和无关 dirty source 处理结论？
+- `Release Artifact Source Gate` 是否记录 `.agent-state/runs/<run_id>/release-source/`、artifact sha256、`intended-source-files.json` per-file sha 和无关 dirty source 处理结论？`allowed-source-scope.txt` 只能作为旧包兼容字段。
 - `Diff-to-Plan` 是否检查了实际改动文件、负向约束和意外文件说明？
 - 如果引入外部 skill / tool，`External Skill Intake` 是否说明了 catalog-only、repo-local、tooling-router、rejected 或 trial 决策，以及权限边界？
 - 需要更新的 README、references、ADR 或配置说明是否已更新，或在 `Knowledge Promotion` 写明不更新理由？

@@ -3,6 +3,7 @@
 ## Current Status
 - 当前阶段：未开始 / 理解中 / 规划中 / 执行中 / 验证中 / 已完成
 - 最后更新时间：待填写
+- Active task id：`待填写`
 - 当前 owner：待填写
 - 当前负责事项：待填写
 - Template scale：compact / normal / full
@@ -12,6 +13,8 @@
 - 三文件状态：active / archived / needs-sync / stale
 - Next Action：待填写
 - Blocked By：none / 待填写
+
+> Active task hard rule: complex / high / release 任务继续 coding、deploy 或 ship-check 前，`task_plan.md`、`progress.md`、`findings.md` 的 active task id 必须一致；不一致时先迁移/归档三文件。
 
 ## Summary
 一句话说明当前进展。
@@ -192,20 +195,25 @@
 | Base commit / branch | 待填写 |
 | Artifact | jar / dist / container / package / not-needed / 待填写 |
 | Artifact sha256 | `.agent-state/runs/<run_id>/release-source/artifact-sha256.txt` / 待填写 |
+| Intended source files | `.agent-state/runs/<run_id>/release-source/intended-source-files.json` / not-needed / 待填写 |
 | Dirty source count | 0 / 待填写 |
-| Allowed source scope | `.agent-state/runs/<run_id>/release-source/allowed-source-scope.txt` / not-needed / 待填写 |
+| Allowed source scope | legacy only: `.agent-state/runs/<run_id>/release-source/allowed-source-scope.txt` / not-needed / 待填写 |
 | Unrelated dirty source disposition | excluded / reviewed / blocked / not-needed / 待填写 |
 | Ship-check / reviewer confirmation | pass / fail / waived / not-needed / 待填写 |
 | Explicit user risk acceptance | none / required / accepted only when Source mode=blocked |
 
 ## Isolated Reviewer
-> `high` / `release` 必须评估是否需要；未触发写 `assessment-only` 或 `not-needed`。这是 `enhanced-review` 的条件增强项，不是默认 gate。
+> `high` / `release` 必须评估并填写本节；未触发写 `assessment-only` 或 `not-needed`。这是 `enhanced-review` 的条件增强项，不是默认启动 gate，可用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 检查。
 
 | item | value |
 |---|---|
 | Required assessment | yes / no |
-| Trigger decision | not-needed / preferred / started / unavailable / incomplete |
+| Trigger decision | not-needed / assessment-only / preferred / started / unavailable / incomplete |
 | Reason | risk / external-system / auth / DB / deploy / rollback / waivers / dirty-worktree / long-session / not-triggered |
+| Authorization scope | none / task / session / revoked |
+| Authorization source | user message / task instruction / not-needed |
+| Start required | yes / no / not-needed |
+| Start result | started / unavailable / incomplete / not-needed |
 | Reviewer tool | Codex subagent / Gemini / Claude / other / unavailable / not-needed |
 | Model policy | inherit-main-model / external-reviewer / not-needed |
 | Reasoning effort | xhigh / inherited / not-needed |
@@ -237,6 +245,18 @@
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
 |---|---|---|---|---|
 | none / 待填写 | 待填写 | 待填写 | yes / no / conditional | 待填写 |
+
+## Active Task Migration Check
+> 仅在同步 / 升级 starter-pack、workflow 模板、validators、skills 或 hooks 后，当前三文件仍是 active complex/high/release 任务时填写；否则写 `not-needed`。
+
+| item | value |
+|---|---|
+| Required | yes / no |
+| Trigger | workflow-sync / validator-upgrade / template-upgrade / skill-upgrade / hook-upgrade / not-needed |
+| Validator | `.agents/scripts/validate-active-task-migration.py` / manual / not-needed |
+| Result | pass / fail / waived / not-needed |
+| Migrated items | Phase Change / Behavior Scenarios / scenario_id / Final Evidence Ledger / Isolated Reviewer / none |
+| Waiver / owner | none / 待填写 |
 
 ## Tooling Gaps
 > `high` / `release` 任务中，匹配工具 disabled / missing / skipped / approval-required 时填写；没有则写 `none`。

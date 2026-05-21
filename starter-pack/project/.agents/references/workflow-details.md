@@ -20,6 +20,32 @@ Refresh when: 复杂任务路由、验证、缺陷闭环、handoff 或交付规�
 - 每个被修改文件都应能追溯到 `Requirement Contract`、`Execution Table` 或明确的修复清理。
 - 无关顺手优化只记录建议，不直接改。
 
+## Active Task Migration Check
+Active Task Migration Check 用来处理“业务项目已经同步了新版 workflow，但当前 active 三文件仍是旧 gate 结构”的场景。它不是新状态源，也不是所有任务的默认步骤。
+
+触发条件：
+- 刚同步 / 升级 starter-pack、项目 `AGENTS.md`、workflow references、templates、validators、skills、hooks 或 code review / ship-check 规则。
+- 项目根已有 active `task_plan.md`、`findings.md`、`progress.md`，且任务仍在继续。
+- 当前任务是 `complex-task`，尤其是 `high` / `release`，或任务已经从只读分析推进到实现 / 验证 / 收口。
+
+检查内容：
+- `task_plan.md` 的当前阶段、Non-goals、Negative Constraints、Phase Change 记录是否仍匹配实际执行阶段。
+- `high` / `release` 是否已补 `Behavior Scenarios` 或明确 `not-needed`，并把 `Verification Matrix`、`Acceptance Evidence Map`、`Final Evidence Ledger` 用 `scenario_id` 串起来。
+- `progress.md` 是否已有 `Final Evidence Ledger`，而不是只散落在 `Run Evidence`。
+- `progress.md` 是否用规范值记录 `Isolated Reviewer` assessment：`not-needed / assessment-only / preferred / started / unavailable / incomplete`。
+- 旧 read-only / no-code / health-check scaffold 约束是否仍残留在 active plan 中；如果实际已进入实现或测试，必须执行 Phase Change 回填。
+- `task_plan.md`、`progress.md`、`findings.md` 的 active task id 是否一致；不一致时不得继续 coding、deploy 或 ship-check。
+
+执行方式：
+- 首选运行：`.agents/scripts/validate-active-task-migration.py --root <project> --task-plan task_plan.md --progress progress.md --findings findings.md --format json`。
+- 该脚本聚合 traceability、evidence/waiver、reviewer assessment 三类 strict validator，并额外检查 read-only/no-code 约束与实现进度的 phase drift。
+- 它只检查当前 active 三文件；不扫描 `.agents/tasks/` 冷归档，也不要求修复历史任务。
+
+收口规则：
+- 检查失败时，不继续把 high/release 任务写成 `completed` 或无条件 ship；先迁移三文件或记录明确 waiver。
+- 迁移不是重写历史流水账；只补当前阶段需要的最小证据链、Phase Change、Final Evidence Ledger 和 assessment。
+- 如果只是同步 workflow 且无 active high/release 任务，记录 `not-needed` 即可，不增加 fast path 成本。
+
 ## Behavior / Example Contract
 Behavior / Example Contract 是需求到验证之间的轻量行为锚点，不是默认 BDD 框架。
 
@@ -71,8 +97,13 @@ Isolated reviewer 是 `enhanced-review` 的条件增强项，不是默认 gate�
 
 Required assessment：
 - `high` / `release` 任务必须评估是否需要 isolated reviewer；必须评估不等于必须启动。
-- 只有命中触发条件、工具可用且已获用户授权时才启动 reviewer。
+- `high` / `release` 任务必须在 `progress.md` 记录 `## Isolated Reviewer` assessment；这是可检查的 assessment gate，不是自动启动 gate。
 - `release + external-system` 且涉及 auth / permission / tenant isolation、DB / migration / data repair、deploy / rollback / container replacement、多个 waiver / tooling gap、长会话、混合脏工作区或复杂 WSL / Windows / SSH / Docker 证据时，优先 isolated reviewer。
+- 只有命中触发条件、工具可用且已获用户授权时才启动 reviewer；但一旦优先 isolated reviewer 已有任务级 / 会话级授权，工具可用时必须启动。
+- `Authorization scope` 固定为 `none / task / session / revoked`。`task` / `session` 必须来自用户明确授权，并写入 `Authorization source`；这不是永久全局授权。
+- `preferred + Authorization scope=task/session` 时，`Start required=yes`；若未启动，只能是工具 / runtime 不可用、超时或中断，并记录 `Start result`、具体原因和 fallback。不得再用“未授权”作为 unavailable 理由。
+- 如果优先 isolated reviewer 但未启动，必须记录 `unavailable` / `incomplete` / fallback，或给出明确 `not-needed` 理由；不得静默跳过。
+- assessment 结构校验入口：`.agents/scripts/validate-reviewer-assessment.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger --format json`。它只验证 high / release 是否记录 assessment，不启动 reviewer。
 - docs / copy / comments、formatting、小 bug、低风险重构、已知模块 focused test fix 不默认触发。
 
 Review packet：
@@ -372,13 +403,16 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - `git-diff-stat.txt`
 - `changed-files.txt`
 - `changed-source-files.txt`
-- `allowed-source-scope.txt`
+- `intended-source-files.json`
+- `allowed-source-scope.txt`（legacy compatibility；新包不能只依赖它）
 - `source-manifest.json`
 - `artifact-sha256.txt`
 
 规则：
 - `progress.md` 只记录 release-source 目录、source mode、artifact sha256 和结论，不粘贴长清单。
 - 常用起点：`git rev-parse HEAD`、`git branch --show-current`、`git status --short`、`git diff --stat`、`git diff --name-only`、`sha256sum <artifact>`。
+- dirty worktree 下的新 `source-manifest-build` / `allowed-diff-build` 必须包含 `intended-source-files.json`，用 repo-relative path、per-file sha256 和 reason 说明哪些源文件被有意纳入产物。
+- `allowed_source_files`、`allowed_source_scope` 或 `allowed-source-scope.txt` 只作为旧包兼容字段；新 release packet 的充分证据是 `intended-source-files.json`。
 - 可选强路径：用 `git worktree` 建 clean build workspace，再只应用本次允许发布的 patch；这不是默认要求。
 - 不强制 `git stash`、`git reset` 或清空工作区。
 - 如果三种模式都不满足，部署默认 blocked；只有 `Source mode=blocked`、用户明确 `explicit user risk acceptance`，并写入完整 `Verification Waivers` 后才可条件继续。

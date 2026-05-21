@@ -11,6 +11,12 @@
 - 不为小任务加载三文件、模板、Graphify、tooling map、ship-check 或 code review 细则。
 - 默认搜索 / 上下文打包应尊重 `.rgignore`、`.geminiignore`、`.repomixignore`、`.aiderignore`；`.agent-state/`、`.agents/tasks/` 和 `graphify-out/` 只通过显式 artifact / manifest / Graphify Decision 读取。
 
+## Local Workflow Overlay Boundary
+- `AGENTS.md`、`code_review.md`、`task_plan.md`、`progress.md`、`findings.md`、`.agents/`、`.agent-state/`、`.rgignore`、`.geminiignore`、`.repomixignore` 和 `.aiderignore` 默认是本地 agent workflow overlay，不属于业务源码交付物。
+- 交付清理只能把 workflow overlay 从 Git tracking、staging 或 delivery package 中排除；不得删除本地 overlay 文件本身。
+- 需要从业务 Git 中移除已跟踪 workflow 文件时，默认使用 `git rm --cached` 或本地 exclude 方案，保留工作树文件；本地物理删除必须有用户明确授权。
+- commit / push / delivery cleanup 前可运行 `.agents/scripts/validate-workflow-overlay-boundary.py --staged-only --require-local-exclude`；失败时不得继续交付，除非用户明确授权提交 / 删除 workflow overlay。
+
 ## Task Classification
 先判断任务是 fast path 还是 complex-task path。仅步骤多不等于复杂任务。
 
@@ -47,14 +53,15 @@ Complex-task path 触发任一条件即启用：
 4. 涉及需求、PRD、功能清单或产品变更时，显式走 `requirements-to-plan`。
 5. 启用 `planning-with-files`；无 hooks 自动维护时使用 manual 模式。
 6. 维护 `task_plan.md`、`findings.md`、`progress.md`。
-7. 写代码前按 `Risk Tier` 和模板伸缩规则填写必要的 `Requirement Contract`、`Negative Constraints`、`Verification Matrix`、`Execution Table` 等字段。
-8. 写代码或扩大范围前执行 Read-Before-Decide：重读目标、合同、风险、负向约束、验证矩阵和当前 slice。
-9. 实际执行偏离计划、负向约束或验证矩阵时，先更新计划，再继续。
-10. 从只读理解、验收测试、部署确认或问题定位转为改代码、改行为、改数据流、跨模块影响、生产修复或部署修复时，必须执行 Phase Change Gate / Design Re-gate：重判 Design Gate、Risk Tier、Architecture Impact、Test Strategy 和 Verification Matrix；`light` 以上至少记录 Options、Decision、Trade-offs、验证变化和是否需要用户确认。
-11. `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时，必须完成轻量 Grill Check；不强制完整外部 grill skill。
-12. `high` / `release` 的代码行为变化、bugfix、核心逻辑或跨层改动，必须完成 Test Evidence Gate：优先复现/行为测试/API smoke/浏览器回归证据；不可运行时写 waiver。
-13. 接近完成时显式走 `ship-check`。
-14. 最后按 Code Review Gate：`not-needed / micro-local-check / local-checklist / enhanced-review` 收口；`enhanced-review` 只有在工具可用且已获授权时执行。
+7. 如果刚同步 / 升级 starter-pack、workflow 模板、validators、skills 或 hooks，且当前已有 active complex/high/release 任务，先执行 Active Task Migration Check，确认三文件已按当前 gate 回填；`task_plan.md`、`progress.md`、`findings.md` 的 active task id 不一致时，不得继续 coding、deploy 或 ship-check。
+8. 写代码前按 `Risk Tier` 和模板伸缩规则填写必要的 `Requirement Contract`、`Negative Constraints`、`Verification Matrix`、`Execution Table` 等字段。
+9. 写代码或扩大范围前执行 Read-Before-Decide：重读目标、合同、风险、负向约束、验证矩阵和当前 slice。
+10. 实际执行偏离计划、负向约束或验证矩阵时，先更新计划，再继续。
+11. 从只读理解、验收测试、部署确认或问题定位转为改代码、改行为、改数据流、跨模块影响、生产修复或部署修复时，必须执行 Phase Change Gate / Design Re-gate：重判 Design Gate、Risk Tier、Architecture Impact、Test Strategy 和 Verification Matrix；`light` 以上至少记录 Options、Decision、Trade-offs、验证变化和是否需要用户确认。
+12. `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时，必须完成轻量 Grill Check；不强制完整外部 grill skill。
+13. `high` / `release` 的代码行为变化、bugfix、核心逻辑或跨层改动，必须完成 Test Evidence Gate：优先复现/行为测试/API smoke/浏览器回归证据；不可运行时写 waiver。
+14. 接近完成时显式走 `ship-check`。
+15. 最后按 Code Review Gate：`not-needed / micro-local-check / local-checklist / enhanced-review` 收口；`enhanced-review` 只有在工具可用且已获授权时执行。
 
 ## Strong Routing Table
 满足条件时必须读取对应文件；未读取前不得执行对应动作。
@@ -64,16 +71,18 @@ Complex-task path 触发任一条件即启用：
 | 需要复杂任务细则、模板伸缩、缺陷闭环、验证矩阵、失败止损、handoff | `.agents/references/workflow-details.md` |
 | 需要需求转计划 | `.agents/skills/requirements-to-plan/SKILL.md` |
 | 接收长篇项目背景、需求文档或初始化资料 | `.agents/references/workflow-details.md` 的 Cold-start Knowledge Ingestion；不要把原文塞进 `task_plan.md` |
+| 刚同步 / 升级 starter-pack、workflow 模板、validators、skills 或 hooks，且当前存在 active complex/high/release 三文件 | `workflow-details.md` 的 Active Task Migration Check；必要时运行 `.agents/scripts/validate-active-task-migration.py --task-plan task_plan.md --progress progress.md --findings findings.md`，先迁移当前三文件并确认 active task id 一致，再继续实现或收口 |
 | `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high / release` | `workflow-details.md` 的 Behavior / Example Contract；在 `task_plan.md` 记录 Behavior Scenarios / Example Table / Interface Contract Delta，并用 `scenario_id` 连接验证证据 |
 | 需要维护三文件 | `.agents/skills/planning-with-files/SKILL.md` 和 `.agents/templates/` |
 | 准备代码 review、commit / push，或 `standard` 以上代码行为变化 | `code_review.md` |
 | 准备交付、发布或用户点名 ship-check | `.agents/skills/ship-check/SKILL.md` |
+| 准备清理交付物、移除内部 agent 文件、commit / push 或源码打包 | 本文件 Local Workflow Overlay Boundary；必要时运行 `.agents/scripts/validate-workflow-overlay-boundary.py --staged-only --require-local-exclude`，只能取消跟踪 / 排除交付，不得删除本地 overlay |
 | complex-task path 的 bugfix、回归、测试失败、生产问题、用户可复现异常；或缺少明确复现 / 回归证据；或同一缺陷重复出现；或验证失败 / 超时 / waiver 影响交付 | `workflow-details.md` 的 Defect / Evidence / Failure Loop 细则 |
 | 同一缺陷家族出现第 2 个、验收清单 / 同构模块暴露相似问题，或同一浏览器 / API 问题两个局部修补仍不稳定 | `workflow-details.md` 的 Pattern Escalation Gate；先做限时 sibling audit，再决定继续局部修复还是升级为模式修复 |
 | 涉及浏览器自动化、第三方 UI / DOM 库、`node_modules`、`patch-package`、组件 adapter、CSS / DOM workaround | `workflow-details.md` 的 Dependency / Browser Patch Gate；第三方补丁必须是最后手段 |
 | 任务目标涉及环境修复、构建 / 测试基础设施、部署、SSH、浏览器自动化、外部命令失败、重复失败、known-bad path 命中，或 `release / external-system` 风险 | `.agents/references/project-conventions.md` 和 `.agents/references/common-pitfalls.md`；命中已知坏路径时，按 Known-Bad Path Guard / Environment Debt Gate 先用已记录的稳定路径，或说明为什么本轮要重新验证 / 修复坏路径 |
-| `release / external-system` 构建 jar / dist / container / 部署包 | `workflow-details.md` 的 Release Artifact Source Gate；部署前记录 `clean-source-build / source-manifest-build / allowed-diff-build` 和 `.agent-state/runs/<run_id>/release-source/`，必要时用 `.agents/scripts/validate-release-artifact-source.py --strict-trigger` 验证；风险接受只能走 `Source mode=blocked` + 完整 waiver |
-| high / release 需要只读 reviewer | `workflow-details.md` 的 External / Isolated Agent Review；启动前准备受控 packet，必要时用 `.agents/scripts/validate-role-review-packet.py --risk-tier high|release` 验证脱敏、必需文件和高风险证据索引 |
+| `release / external-system` 构建 jar / dist / container / 部署包 | `workflow-details.md` 的 Release Artifact Source Gate；部署前记录 `clean-source-build / source-manifest-build / allowed-diff-build` 和 `.agent-state/runs/<run_id>/release-source/`；dirty worktree 新包必须包含 `intended-source-files.json` per-file sha256，必要时用 `.agents/scripts/validate-release-artifact-source.py --strict-trigger` 验证；风险接受只能走 `Source mode=blocked` + 完整 waiver |
+| high / release 需要评估只读 reviewer | `workflow-details.md` 的 External / Isolated Agent Review；必须在 `progress.md` 记录 assessment。若 `preferred` reviewer 已获任务级 / 会话级授权且工具可用，必须启动；否则写明未授权、工具不可用或 review-incomplete。必要时用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 验证 assessment，用 `.agents/scripts/validate-role-review-packet.py --risk-tier high|release` 验证已创建 packet |
 | UI / 浏览器 / release 级可视回归 | `.agents/references/browser-regression.md`（如项目启用） |
 | high / release 或需要外部质量工具 | `.agents/references/tooling-map.md`，优先 `.agents/scripts/tooling-router.py --mode plan` |
 | Graphify 决策、状态、刷新或 stale 判断 | `.agents/references/workflow-details.md` 的 Graphify Decision、`.agents/references/project-conventions.md` 和 graphify scripts；不自动生成图谱 |
@@ -89,10 +98,12 @@ Complex-task path 触发任一条件即启用：
 - Behavior / Example Contract 只在 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清或 `high / release` 时触发；`fast path / low` 小型行为变化默认用 `micro-local-check`，不默认生成 Cucumber / Gherkin / Spec Kit，不创建第二套状态源。
 - 普通 fast path 中只是运行一次 lint / test / build 作为验证，不因验证命令本身触发长上下文读取；失败、重复失败或命中已知坏路径时再升级。
 - 必需验证必须有 evidence；只写“已测试”不算完成。
+- Workflow 同步 / 升级不是任务完成证据；同步后若仍有 active high/release 任务，必须确认三文件迁移到当前 gate，尤其是 Phase Change、Behavior Scenarios / `scenario_id`、Final Evidence Ledger 和 Isolated Reviewer assessment。
 - 外部 skill 仓库只作为候选 catalog，不是默认依赖；不批量安装到全局或 starter-pack。
 - 外部规划 / triage 类 skill 默认不引入；不得创建第二套 plan、issue、progress 或交付状态源。
 - 外部写操作（PR 评论、push、部署、关闭 issue、更新 Sentry / Linear / Jira 等）必须显式授权，并纳入 Push Gate / Code Review Gate。
 - 普通 workspace 内代码编辑、读文件、搜索和本地非破坏性 test / lint / build 不需要人工确认；只在 commit / push、外部写、破坏性操作、生产或敏感操作前确认。
+- delivery cleanup 不是删除本地 workflow overlay 的授权；“不要上传 / 不要提交 agent 文件”只表示从 staging、Git tracking 或交付包排除，不表示 `rm -rf .agents`、删除 `AGENTS.md` 或清空三文件。
 - Graphify refresh 是风险动作：只能显式运行 `.agents/scripts/graphify-refresh.sh --dry-run <source-root>`，用户确认后才允许 `--yes`；tooling-router 和 hooks 不得自动刷新。
 - 新写入的 hooks flags、locks、smoke markers、run evidence 和 active-task scratch state 必须进入 `.agent-state/`；`.agents/state` / `.agents/runs` 只做旧路径兼容读取，`.agents/tasks` 只做已完成任务归档。
 - Pattern Escalation Gate：同一缺陷家族出现第 2 个，或验收清单 / 同构模块任务暴露相似问题时，不继续逐点补洞；先做短时 sibling audit，再决定局部修复、批量修复或记录 waiver。
@@ -120,6 +131,8 @@ Complex-task path 触发任一条件即启用：
 
 ## Push Gate
 当用户要求 commit / push 时，push 前必须：
+- 先确认 Local Workflow Overlay Boundary：workflow overlay 默认不得 staged；若需要从业务 Git 中移除已跟踪 workflow 文件，必须保留本地文件并用 `git rm --cached` / local exclude 处理。
+- 运行或等效执行 `.agents/scripts/validate-workflow-overlay-boundary.py --staged-only --require-local-exclude`；workflow overlay staged 或 staged deletion 默认阻断 push。
 - 确认 `git status --short`，区分本任务改动、既有脏文件、生成物和部署包。
 - 运行或等效执行 `.agents/scripts/classify-worktree-dirty.py --format json`；准备提交时优先补 `.agents/scripts/classify-worktree-dirty.py --staged-only --format json` 检查 staged diff；`high` / `release` 任务把分类结果摘要写入 `progress.md`。
 - 大脏工作区默认先用 `.agents/scripts/classify-worktree-dirty.py --summary` 或 JSON summary 作为低噪声视图；完整 `git status --short` 只作为 artifact 或排障输入，不直接塞进上下文。
@@ -136,4 +149,5 @@ Complex-task path 触发任一条件即启用：
 ## Done Means
 - 改动和需求对齐，没有半改半留。
 - 复杂任务三文件已同步；必要细节已按路由读取。
+- 同步 / 升级 workflow 后仍继续 active high/release 任务时，Active Task Migration Check 已通过或记录了明确迁移 waiver。
 - 最小必要验证已完成，或未验证部分已说明原因、风险和 owner。
