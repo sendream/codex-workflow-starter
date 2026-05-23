@@ -128,6 +128,8 @@ Complex-task path 触发任一条件即启用：
 - 未获明确要求时不主动执行。
 - full profile sensitive guard 运行在 `PreToolUse Bash`：默认 warning；只有 strict flag 或 `CODEX_SENSITIVE_GUARD_STRICT=1` 才允许事前阻断。
 - strict flag 新路径是 `.agent-state/flags/sensitive-guard-strict.enabled`；旧 `.agents/state/sensitive-guard-strict.enabled` 只做兼容读取。
+- hardline block 不受 strict flag 影响，始终阻断根目录删除、fork bomb、格式化磁盘、原始磁盘覆盖和系统级 pipe-to-shell 等不可恢复命令。
+- sensitive guard 是 defense-in-depth，不是安全边界；不能替代 sandbox、权限控制、人工确认、secret hygiene、ship-check 或 code review。
 
 ## Push Gate
 当用户要求 commit / push 时，push 前必须：

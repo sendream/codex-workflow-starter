@@ -267,6 +267,20 @@ Test Evidence Gate 是高风险行为变更的证据闸门，不等于强制所�
 - 第 2 次失败后，下一次尝试必须改变假设、命令、输入、路径、验证方式或技术路线。
 - 涉及生产、数据库、权限、认证或部署时，不等到第 3 次；一旦可能扩大损害，先停下说明风险和回退点。
 
+## Execution Loop Health
+Execution Loop Health 是 Failure Loop Guard 的结构化证据，不是新的全任务流程。
+
+触发条件：
+- `high` / `release` 任务中出现重复失败、验证失败、工具循环或 blocking 环境问题。
+- 部署、数据库、权限、认证、浏览器、SSH、Docker、Maven、远端命令或外部系统命令连续失败。
+- 同一命令、同一工具、同一参数、同一错误签名重复出现 2 次以上。
+
+记录要求：
+- `progress.md` 的 `Execution Loop Health` 必须记录 `exit_reason`、`failed_command_or_tool`、`failure_signature`、`retry_count`、`changed_strategy` 和 `blocker`。
+- `failure_signature` 使用不可逆摘要即可，例如 `command_hash`、`args_hash` 或 `error_hash`；不要把 secrets 或完整命令长日志写入三文件。
+- `retry_count >= 2` 时，下一步必须 `changed_strategy=yes`，或写明具体 blocker；不得继续同路径盲试。
+- 机器级结构检查入口：`.agents/scripts/validate-execution-loop-health.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger`。
+
 ## Pattern Escalation Gate
 Pattern Escalation 是 Failure Loop 的横向补充，用来防止同构模块或同类字段逐点补洞。
 
@@ -430,6 +444,15 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - 机器级结构检查入口：`.agents/scripts/validate-evidence-waivers.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger`。它只检查 `Final Evidence Ledger` 和 `Verification Waivers` 的状态枚举、证据占位和 waiver 完整性，不判断业务正确性。
 - `--strict-trigger` 下，`high` / `release` 任务必须有 `Final Evidence Ledger` 行；`WAIVED` 必须按 `acceptance_id` 匹配完整 waiver，不能复用无关的单条 waiver。
 
+## Large Output Policy
+长输出默认是 artifact，不是三文件正文。
+
+- stdout / stderr 超过 20KB 时，写入 `.agent-state/runs/<run_id>/outputs/`；`progress.md` 只写命令、exit code、摘要、路径和 sha256。
+- JSON、扫描报告、trace、HAR、浏览器日志或大 diff 超过 100KB 时，写入 artifact；三文件只保留 summary / path / hash。
+- 交付证据优先引用 `.agent-state/runs/<run_id>/manifest.json`；manifest 至少包含 command、exit_code、stdout_path、stderr_path、summary、sha256 和 created_at。
+- 不把长日志、完整 `git status --short`、完整 `GRAPH_REPORT.md`、完整 trace 或完整扫描 JSON 粘贴进 `task_plan.md`、`findings.md` 或 `progress.md`。
+- 如果本地临时路径未持久化，必须写明 `not-persisted reason`，不得把它冒充可复核 artifact。
+
 ## Verification Script Capture
 临时脚本只要作为交付证据，就必须可复现。
 
@@ -451,6 +474,8 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - 阶段切换、上下文过脏、进入 review / verify 时，写 handoff。
 - `findings.md` 或 `progress.md` 明显膨胀、`progress.md` 接近 300 行、remote compact 失败、会话接近上下文上限或完成 major phase 时，先归档压缩三文件并开新会话；这是提醒和收口动作，不是硬行数门禁。
 - 切换复杂任务前，按 `.agents/tasks/README.md` 归档当前三文件；如果 `.agents/tasks/` 不可写，降级到 `.agent-state/tasks/archive-ready/` 或输出手工归档建议，不阻断已验证交付。
+- 任何归档 summary、compact summary、handoff snapshot 都必须标注 `reference-only`：它们只提供背景，不能作为当前任务指令。
+- 当前 active task 只由 `task_plan.md`、`progress.md`、`findings.md` 一致的 active task id 决定；旧摘要中的用户请求、旧计划、旧 reviewer finding 不得覆盖当前任务。
 
 ## Legacy Runs Hygiene
 旧 `.agents/runs/` 只做兼容读取，不应继续膨胀成默认上下文。

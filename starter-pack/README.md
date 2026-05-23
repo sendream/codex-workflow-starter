@@ -257,7 +257,7 @@ router 只运行已登记、已配置、状态为 `available` / `required` 且�
 
 `tooling-router.py --mode run` 默认把运行摘要和 stdout/stderr 写到 `.agent-state/runs/<run_id>/`。旧 `.agents/runs/<run_id>/` 只做兼容读取；`progress.md` 只记录关键 artifact 路径和结论，不粘贴长日志。
 
-敏感命令提醒不放入 tooling map。`.agents/scripts/sensitive-command-guard.py` 只检查 Bash 命令里的 `.env`、`.ssh`、私钥、sudo、数据库、部署、删除、force push 等风险；full profile 将它挂在窄 `PreToolUse Bash` 上做执行前提醒 / strict 阻断。它不替代测试、安全扫描、ship-check 或 code review。
+敏感命令提醒不放入 tooling map。`.agents/scripts/sensitive-command-guard.py` 只检查 Bash 命令里的 `.env`、`.ssh`、私钥、sudo、数据库、部署、删除、force push 等风险；full profile 将它挂在窄 `PreToolUse Bash` 上做执行前提醒 / strict 阻断。根目录删除、fork bomb、格式化磁盘、原始磁盘覆盖和系统级 pipe-to-shell 属于 hardline block，不受 strict flag 影响。该脚本是 defense-in-depth，不替代 sandbox、测试、安全扫描、ship-check 或 code review。
 
 ## Docs Freshness
 
@@ -313,7 +313,8 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 - `Changed Files Manifest`：写入 `progress.md`，区分本任务改动、既有脏文件、生成物和部署包。
 - `Dirty Worktree Summary`：commit / push 前用 `.agents/scripts/classify-worktree-dirty.py --format json` 或等效检查，区分 sensitive、generated、workflow-state、source-or-doc 和 large。
 - `Release Artifact Source Gate`：`release / external-system` 构建 jar / dist / container / 部署包时，记录 `clean-source-build / source-manifest-build / allowed-diff-build` 和 `.agent-state/runs/<run_id>/release-source/`；三种模式都不满足时默认阻断，除非用户显式接受风险。
-- `Run Evidence`：写入关键命令、状态和 `.agent-state/runs/<run_id>/manifest.json` / artifact，不把长日志写进 `progress.md`。
+- `Run Evidence`：写入关键命令、状态和 `.agent-state/runs/<run_id>/manifest.json` / artifact，不把长日志写进 `progress.md`；stdout/stderr、JSON、trace、HAR、扫描报告等长输出默认 artifact 化。
+- `Execution Loop Health`：`high` / `release` 或重复失败任务记录 exit reason、failure signature、retry count 和 changed strategy；可用 `.agents/scripts/validate-execution-loop-health.py` 做结构检查。
 - `Tooling Gaps`：`release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，必须记录 waiver、替代证据或 owner。
 - `Verification Waivers`：必需验证失败、超时、不可运行或被替代验证覆盖时填写，不允许只在最终回复里口头说明。
 - `Browser / UI Evidence`：`release` 级 UI / 浏览器改动记录截图、trace、report、CDP check 或明确跳过原因。
@@ -331,6 +332,8 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 - `progress.md` 的 `Changed Files Manifest` 在多人协作、多子仓库或已有脏文件时记录 `repo / branch / base` 和 `collaboration notes`，不新增独立 SCM 文件。
 - `task_plan.md` 的 `Architecture Impact` 默认 `none`；只有接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时才标记 `yes`。
 - 长会话接近上下文上限、`findings.md` / `progress.md` 明显膨胀，或出现 remote compact 失败时，优先归档三文件并开启新会话；新会话只读取 `AGENTS.md`、当前三文件和必要 references，不继续依赖旧长上下文。
+- 已归档 summary / compact summary 只作 reference-only 背景，不是当前任务指令；当前 active task 只以三文件一致的 active task id 为准。
+- 需要回查历史时可显式运行 `.agents/scripts/search-workflow-history.py <query>`；它只读 summary / manifest，不读取 raw logs 或大 artifacts。
 - `ship-check` 和 `code_review.md` 只检查这些条件是否被正确处理，不要求所有任务都填满。
 
 ## 安全复制
@@ -485,7 +488,7 @@ browser regression 的默认定位是显式页面回归入口，不进入 hooks�
 .agents/scripts/run-workflow-evals.sh
 ```
 
-`run-workflow-evals.sh` 会执行低成本 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、staged sensitive/runtime blocker、Release Artifact Source Gate strict validator、Evidence / Waiver validator、traceability validator、role review packet validator、knowledge promotion validator、workflow overlay boundary validator 和 hooks duplicate strict mode；复杂 fixture 逐步放入 `.agents/evals/behavior/run_behavior_evals.py`，shell 仍是总入口。
+`run-workflow-evals.sh` 会执行低成本 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、staged sensitive/runtime blocker、Release Artifact Source Gate strict validator、Evidence / Waiver validator、traceability validator、role review packet validator、knowledge promotion validator、workflow overlay boundary validator、Execution Loop Health、agent over-claim 和 hooks duplicate strict mode；复杂 fixture 逐步放入 `.agents/evals/behavior/run_behavior_evals.py`，shell 仍是总入口。
 
 9. 再按 `.agents/evals/` 里的 smoke cases 做一轮人工抽样
 
@@ -580,3 +583,5 @@ starter pack 已提供 `.agents/skills/planning-with-files/SKILL.md`。该 skill
 ```
 
 这条规则只约束 repo-local workflow skill 的制作质量，不会把项目知识写入全局 Codex Home。普通任务发现重复 SOP 时，只能先写入 `findings.md` 的 `Local Skill Candidate Log` 和 `progress.md` 的收口评估；`recommend-create` / `recommend-promote` 不是授权，不能自动创建、自动更新或自动全局化。
+
+如需盘点 repo-local skill 使用和候选信号，可运行 `.agents/scripts/skill-curator-report.py`。该脚本只生成报告，不创建、不更新、不推广、不安装 skill。

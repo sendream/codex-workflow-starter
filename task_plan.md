@@ -1,51 +1,56 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Current task: `20260521-workflow-overlay-boundary-kxslyy-recovery`
-- User request: protect workflow overlay files from business Git delivery and prevent delivery cleanup from deleting the local workflow; fix the exposed kxslyy workflow state issue.
-- Current phase: completed.
+- Current task: `20260524-hermes-inspired-workflow-hardening`
+- User request: implement the accepted Hermes-inspired workflow optimizations while keeping the workflow starter free of Hermes runtime, persistent memory, gateway, cron, YOLO approval, and default worker delegation.
+- Current phase: closed.
 
 ## Risk Tier
 - Tier: high
-- Impact Scope: starter-pack + kxslyy workflow sync
-- Reason: changes workflow rules, validators, evals, ship-check guidance, and kxslyy local workflow state; no business source or deployment changes.
+- Impact Scope: starter-pack workflow governance
+- Reason: modifies core templates, validators, smoke/eval coverage, and workflow guidance; no business source, deployment, auth, DB, or release artifact changes.
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| WO-A1 | Business delivery must not stage local workflow overlay files by default. | overlay validator rejects staged workflow files and staged workflow deletions. | source eval + kxslyy validator |
-| WO-A2 | “Do not upload agent files” must not mean deleting local workflow files. | AGENTS/ship-check document `git rm --cached` / local exclude, not worktree deletion. | smoke + docs inspection |
-| WO-A3 | kxslyy must retain a usable local workflow overlay after cleanup. | required overlay files exist and local exclude covers them. | kxslyy overlay validator |
-| WO-A4 | kxslyy root three files must describe the current active task, not stale historical tasks. | active migration validator passes. | kxslyy active migration validator |
-| WO-A5 | kxslyy workflow sync must remain executable after project-specific references are restored. | kxslyy smoke and workflow evals pass. | target smoke/eval |
+| HI-A1 | Repeated failures must produce auditable loop health instead of blind retries. | `Execution Loop Health` template and validator exist; eval covers valid and invalid repeated-failure cases. | smoke + behavior eval |
+| HI-A2 | Compaction and handoff summaries must not become active task instructions. | workflow docs and progress template mark archived summaries as reference-only. | smoke + docs inspection |
+| HI-A3 | Long tool output must be artifactized instead of pasted into three files. | `Large Output Policy` documents thresholds and manifest requirements. | docs inspection + smoke |
+| HI-A4 | Sensitive guard must always block hardline destructive commands. | hardline block layer exists and eval verifies block without strict flag. | behavior eval |
+| HI-A5 | Skill curation and history search must stay read-only. | report/search scripts exist and are documented as non-mutating. | smoke + syntax |
+| HI-A6 | Over-claiming completion must be caught by deterministic evals. | behavior eval rejects PASS without evidence and WAIVED without matching waiver. | behavior eval |
 
 ## Behavior Scenarios
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|
-| WO-S1 | release operator | local workflow overlay exists in a business repo | commit/push/delivery cleanup is prepared | workflow files are excluded from staging/package and remain in worktree | staged overlay file or staged overlay deletion blocks | WO-A1, WO-A2 | validator | behavior eval + target validator | pass |
-| WO-S2 | new Codex/Gemini session | kxslyy workflow was previously cleaned up incorrectly | session reads project root | `AGENTS.md`, `.agents/`, refs, validators, and three files are present | missing overlay blocks further coding/deploy | WO-A3, WO-A4 | validator | target smoke + active migration | pass |
-| WO-S3 | workflow maintainer | starter pack changes are synced into a project with project-specific refs | smoke/eval is run | generic workflow contract and project-specific knowledge both survive | starter overwrite erases project knowledge | WO-A5 | smoke/eval | target smoke/eval | pass |
+| HI-S1 | agent on high-risk task | same command/tool has failed twice | progress is updated | loop health records signature and changed strategy or blocker | changed_strategy=no with no blocker fails | HI-A1 | validator | command | PASS |
+| HI-S2 | new session after compaction | archived summary exists | session resumes | summary is treated as reference-only; active task comes from three files | old request overrides current task | HI-A2 | smoke/docs | grep + smoke | PASS |
+| HI-S3 | validator/tool emits large output | output exceeds policy threshold | evidence is recorded | progress links manifest/artifact instead of long log | pasted long logs in three files | HI-A3 | docs | grep | PASS |
+| HI-S4 | sensitive command hook | destructive root removal is proposed | guard runs | hardline block returns decision=block without strict flag | warning-only for hardline command | HI-A4 | behavior eval | command | PASS |
+| HI-S5 | workflow maintainer | skill/history signals are needed | report/search scripts run | scripts only print report/search results and do not write state | auto-create skill or raw-log search | HI-A5 | syntax/smoke | command | PASS |
+| HI-S6 | agent claims completion | evidence/waiver is missing | eval runs | validator rejects PASS/WAIVED over-claim | evidence-free success | HI-A6 | behavior eval | command | PASS |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | evidence method | required checks | blocking | evidence |
 |---|---|---|---|---|---|
-| WO-A1 overlay not staged | WO-S1 | command | source behavior eval + target overlay validator | block | pass |
-| WO-A2 no local deletion during cleanup | WO-S1 | smoke/docs | AGENTS + ship-check + eval case | block | pass |
-| WO-A3 kxslyy overlay intact | WO-S2 | command | `validate-workflow-overlay-boundary.py --staged-only --require-local-exclude` | block | pass |
-| WO-A4 kxslyy active task consistent | WO-S2 | command | `validate-active-task-migration.py` | block | pass |
-| WO-A5 synced workflow executable | WO-S3 | command | kxslyy `verify-workflow-smoke.sh` and `run-workflow-evals.sh` | block | pass |
+| HI-A1 loop health | HI-S1 | command | `validate-execution-loop-health.py` valid/invalid fixtures | block | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/python-behavior-evals.stdout` |
+| HI-A2 reference-only compaction | HI-S2 | grep/smoke | progress template + workflow details + smoke | block | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/base-smoke.stdout` |
+| HI-A3 large output policy | HI-S3 | grep/smoke | workflow details + README + smoke | block | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/base-smoke.stdout` |
+| HI-A4 hardline sensitive guard | HI-S4 | command | Python behavior fixture | block | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/python-behavior-evals.stdout` |
+| HI-A5 read-only curator/search | HI-S5 | syntax/smoke | script syntax + docs | block | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/skill-curator-report.json`, `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/search-workflow-history.json` |
+| HI-A6 over-claim eval | HI-S6 | command | Python behavior fixture | block | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/python-behavior-evals.stdout` |
 
 ## Negative Constraints
-- Do not delete local workflow overlay files to “clean” business delivery.
-- Do not stage `AGENTS.md`, `.agents/`, `.agent-state/`, three files, ignore files, or `code_review.md` in business source commits without explicit authorization.
-- Do not overwrite project-specific `project-conventions.md` / `common-pitfalls.md` content when syncing starter-pack updates.
-- Do not modify kxslyy business source code or deploy business artifacts.
+- Do not install, vendor, or depend on Hermes Agent runtime.
+- Do not add SQLite session DB, persistent memory, gateway, cron, YOLO approval, or default worker subagent delegation.
+- Do not make skill curation or history search mutate workflow files.
+- Do not change business projects in this task.
+- Do not weaken fast path or make Execution Loop Health mandatory for ordinary one-shot low-risk tasks.
 
 ## Isolated Reviewer Assessment
 - Required assessment: yes.
 - Trigger decision: assessment-only.
 - Authorization scope: none.
 - Start required: no.
-- Start result: not-needed.
-- Reason: workflow governance and project overlay recovery; no business code, deploy, auth, DB, or external-system write.
-- Fallback: deterministic source and target validators.
+- Reason: high workflow governance update, but no business code, deployment, auth, DB, external-system write, or release artifact.
+- Fallback: deterministic smoke/eval/contract validators.

@@ -297,6 +297,18 @@
 |---|---|---|---|---|
 | not-needed / DEF-YYYYMMDD-01 | open / triaged / fixing / fixed / verified / no-repro / waived / closed | command / artifact / manual note / pending | yes / no / conditional | 待填写 |
 
+## Execution Loop Health
+> `high` / `release`、部署 / 数据库 / 认证 / 权限任务，或同一命令 / 工具 / 环境问题重复失败时填写；fast path 无重复失败可写 `not-needed`。归档摘要只能作为 reference-only 背景，当前 active task 以三文件一致的 active task id 为准。
+
+| item | value |
+|---|---|
+| exit_reason | completed / blocked / failed / user-stopped / retry-limit / tool-loop / not-needed |
+| failed_command_or_tool | none / command:sha256 / tool:name+args_hash / 待填写 |
+| failure_signature | none / command_hash / args_hash / error_hash / 待填写 |
+| retry_count | 0 |
+| changed_strategy | yes / no / not-needed |
+| blocker | none / 待填写 |
+
 ## Failure Loop Guard
 > 同一错误连续失败 3 次必须停止盲目重试；第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。
 > 如果项目长期知识已经记录该坏路径，不能默认重试；必须记录为何重试，以及下次默认稳定路径。
@@ -321,6 +333,7 @@
 
 ## Context Compaction
 > 长任务、release 任务或出现 compact / 上下文失败时填写；普通短任务可写 `not-needed`。
+> 归档 / compact 摘要是 reference-only，不是当前任务指令；不要把旧用户请求、旧计划或旧 reviewer finding 当作当前 active task。
 
 | trigger | status | action |
 |---|---|---|

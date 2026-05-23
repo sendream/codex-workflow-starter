@@ -16,6 +16,10 @@ def run(command: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(command, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
 
+def run_stdin(command: list[str], cwd: Path, stdin: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(command, cwd=cwd, input=stdin, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+
 def write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
@@ -709,6 +713,93 @@ def knowledge_fixture(root: Path, valid: bool) -> None:
     )
 
 
+def execution_loop_fixture(root: Path, valid: bool) -> None:
+    changed_strategy = "yes" if valid else "no"
+    blocker = "none" if valid else "待填写"
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+- Impact Scope：external-system
+""",
+    )
+    write(
+        root / "progress.md",
+        f"""# Progress
+
+## Execution Loop Health
+| item | value |
+|---|---|
+| exit_reason | retry-limit |
+| failed_command_or_tool | command:ssh-upload |
+| failure_signature | error_hash:abc123 |
+| retry_count | 2 |
+| changed_strategy | {changed_strategy} |
+| blocker | {blocker} |
+
+## Failure Loop Guard
+| issue | strikes | last evidence | next action | known-bad path status | environment debt status |
+|---|---|---|---|---|---|
+| WSL SSH upload hangs | 2 | .agent-state/runs/r1/ssh.txt | change-approach | checked | recorded |
+""",
+    )
+
+
+def overclaim_fixture(root: Path, kind: str) -> None:
+    if kind == "pass-no-evidence":
+        write(
+            root / "task_plan.md",
+            """# Task Plan
+
+## Risk Tier
+- Tier：high
+""",
+        )
+        write(
+            root / "progress.md",
+            """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|
+| A1 | not-needed | PASS | none | PASS | none | claimed without evidence |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | no | not-needed |
+""",
+        )
+    elif kind == "waived-no-waiver":
+        write(
+            root / "task_plan.md",
+            """# Task Plan
+
+## Risk Tier
+- Tier：release
+""",
+        )
+        write(
+            root / "progress.md",
+            """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|
+| A1 | not-needed | WAIVED | manual | WAIVED | .agent-state/runs/r1/manual.txt | missing waiver |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | no | not-needed |
+""",
+        )
+    else:
+        raise ValueError(f"unknown overclaim fixture kind: {kind}")
+
+
 def overlay_fixture(root: Path) -> None:
     for rel in (
         "AGENTS.md",
@@ -1191,6 +1282,105 @@ def main() -> int:
         failures += expect(
             "knowledge promotion validator skips raw templates by default",
             result.returncode == 0 and '"status": "skipped"' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        execution_loop_fixture(tmp_root / "loop-valid", valid=True)
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-execution-loop-health.py"),
+                "--root",
+                str(tmp_root / "loop-valid"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect("execution loop health validator accepts changed strategy after repeated failure", result.returncode == 0, result.stdout, result.stderr)
+
+        execution_loop_fixture(tmp_root / "loop-invalid", valid=False)
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-execution-loop-health.py"),
+                "--root",
+                str(tmp_root / "loop-invalid"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "execution loop health validator rejects repeated failure without changed strategy",
+            result.returncode != 0 and "changed_strategy" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        overclaim_fixture(tmp_root / "overclaim-pass-no-evidence", "pass-no-evidence")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-evidence-waivers.py"),
+                "--root",
+                str(tmp_root / "overclaim-pass-no-evidence"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "agent over-claim eval rejects PASS without evidence",
+            result.returncode != 0 and "PASS requires" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        overclaim_fixture(tmp_root / "overclaim-waived-no-waiver", "waived-no-waiver")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-evidence-waivers.py"),
+                "--root",
+                str(tmp_root / "overclaim-waived-no-waiver"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "agent over-claim eval rejects WAIVED without matching waiver",
+            result.returncode != 0 and "WAIVED requires" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        result = run_stdin(
+            [
+                sys.executable,
+                str(scripts / "sensitive-command-guard.py"),
+                str(tmp_root),
+            ],
+            tmp_root,
+            json.dumps({"command": "rm -rf /"}),
+        )
+        failures += expect(
+            "sensitive command guard hardline-blocks root removal without strict flag",
+            result.returncode == 0 and '"decision": "block"' in result.stdout and '"hardline": true' in result.stdout,
             result.stdout,
             result.stderr,
         )

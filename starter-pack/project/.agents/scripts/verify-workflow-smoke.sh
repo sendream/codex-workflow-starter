@@ -85,6 +85,9 @@ require_file ".agents/scripts/validate-evidence-waivers.py"
 require_file ".agents/scripts/validate-reviewer-assessment.py"
 require_file ".agents/scripts/validate-active-task-migration.py"
 require_file ".agents/scripts/validate-workflow-overlay-boundary.py"
+require_file ".agents/scripts/validate-execution-loop-health.py"
+require_file ".agents/scripts/skill-curator-report.py"
+require_file ".agents/scripts/search-workflow-history.py"
 require_file ".agents/scripts/validate-local-skills.py"
 require_file ".agents/scripts/sensitive-command-guard.py"
 require_file ".agents/scripts/verify-hooks-runtime.sh"
@@ -118,6 +121,8 @@ require_file ".agents/evals/case-36-local-skill-promotion.md"
 require_file ".agents/evals/case-37-release-artifact-source-gate.md"
 require_file ".agents/evals/case-42-active-task-migration.md"
 require_file ".agents/evals/case-43-workflow-overlay-boundary.md"
+require_file ".agents/evals/case-44-execution-loop-health.md"
+require_file ".agents/evals/case-45-hermes-inspired-hardening.md"
 require_file ".agents/references/common-pitfalls.md"
 require_file ".agents/references/project-conventions.md"
 require_file ".agents/references/tooling-map.md"
@@ -209,6 +214,24 @@ if python_syntax_check "$ROOT/.agents/scripts/validate-workflow-overlay-boundary
   pass "validate-workflow-overlay-boundary.py syntax"
 else
   fail "validate-workflow-overlay-boundary.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/validate-execution-loop-health.py"; then
+  pass "validate-execution-loop-health.py syntax"
+else
+  fail "validate-execution-loop-health.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/skill-curator-report.py"; then
+  pass "skill-curator-report.py syntax"
+else
+  fail "skill-curator-report.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/search-workflow-history.py"; then
+  pass "search-workflow-history.py syntax"
+else
+  fail "search-workflow-history.py syntax"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/validate-local-skills.py"; then
@@ -327,6 +350,8 @@ require_contains "AGENTS.md" 'Impact Scope' "project AGENTS defines impact scope
 require_contains "AGENTS.md" 'Read-Before-Decide' "project AGENTS exposes read-before-decide"
 require_contains "AGENTS.md" 'Push Gate' "project AGENTS defines git push gate"
 require_contains "AGENTS.md" 'Sensitive Operations' "project AGENTS defines sensitive operation policy"
+require_contains "AGENTS.md" 'hardline block' "project AGENTS documents hardline sensitive blocks"
+require_contains "AGENTS.md" 'defense-in-depth' "project AGENTS documents sensitive guard boundary"
 require_contains "AGENTS.md" 'tooling-map\.md' "project AGENTS routes external tooling through tooling map"
 require_contains "AGENTS.md" 'tooling-router\.py' "project AGENTS routes tooling through tooling router"
 require_contains "AGENTS.md" '外部 skill 仓库只作为候选 catalog' "project AGENTS keeps external skills catalog-only"
@@ -357,10 +382,14 @@ require_contains ".agents/references/workflow-details.md" 'accepted / rejected /
 require_contains ".agents/references/workflow-details.md" 'Defect Management' "workflow details defines defect management"
 require_contains "AGENTS.md" 'Negative Constraints' "project AGENTS defines negative constraints"
 require_contains ".agents/references/workflow-details.md" 'Failure Loop Guard' "workflow details defines failure loop guard"
+require_contains ".agents/references/workflow-details.md" 'Execution Loop Health' "workflow details defines execution loop health"
+require_contains ".agents/references/workflow-details.md" 'validate-execution-loop-health\.py' "workflow details documents execution loop health validator"
 require_contains ".agents/references/workflow-details.md" 'Known-Bad Path Guard' "workflow details defines known-bad path guard"
 require_contains "AGENTS.md" 'Environment Debt Gate' "project AGENTS defines environment debt gate"
 require_contains ".agents/references/workflow-details.md" 'Environment Debt Gate' "workflow details defines environment debt gate"
 require_contains ".agents/references/workflow-details.md" '每个验收项.*evidence method' "workflow details requires acceptance evidence mapping"
+require_contains ".agents/references/workflow-details.md" 'Large Output Policy' "workflow details defines large output policy"
+require_contains ".agents/references/workflow-details.md" 'reference-only' "workflow details marks archived summaries reference-only"
 require_contains "AGENTS.md" '重判.*Design Gate' "project AGENTS requires design re-gate on phase change"
 require_contains "AGENTS.md" 'Phase Change Gate' "project AGENTS defines phase change gate"
 require_contains "AGENTS.md" 'Design Re-gate' "project AGENTS defines design re-gate"
@@ -514,6 +543,8 @@ require_contains ".agents/templates/progress.md" 'Local Skill Promotion / Update
 require_contains ".agents/templates/progress.md" 'recommend-create / recommend-promote' "progress template records skill recommendation decisions"
 require_contains ".agents/templates/progress.md" 'Context Compaction' "progress template tracks context compaction"
 require_contains ".agents/templates/progress.md" 'Defect Status' "progress template tracks defect status"
+require_contains ".agents/templates/progress.md" 'Execution Loop Health' "progress template tracks execution loop health"
+require_contains ".agents/templates/progress.md" 'failure_signature' "progress template records failure signature"
 require_contains ".agents/templates/findings.md" 'External / Visual Findings' "findings template captures external findings"
 require_contains ".agents/templates/findings.md" 'Knowledge Promotion' "findings template tracks knowledge promotion"
 require_contains ".agents/templates/findings.md" 'Local Skill Candidate Log' "findings template tracks local skill candidates"

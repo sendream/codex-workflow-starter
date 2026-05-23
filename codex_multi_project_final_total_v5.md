@@ -494,11 +494,15 @@ project-x/
 - `Changed Files Manifest` 区分本任务改动、既有脏文件、生成物和部署包。
 - `Dirty Worktree Summary` 通过 `.agents/scripts/classify-worktree-dirty.py --format json` 或等效方式区分 sensitive、generated、workflow-state、source-or-doc 和 large；commit / push 前优先补 `--staged-only` 视角。
 - `Run Evidence` 记录关键工具运行、状态和 `.agent-state/runs/<run_id>/manifest.json` / artifact 路径，不把长日志写进 `progress.md`。
+- `Large Output Policy` 要求长 stdout/stderr、JSON、trace、HAR、扫描报告和大日志默认 artifact 化；三文件只保留 summary / path / exit code / hash。
+- `Execution Loop Health` 记录重复失败任务的 exit reason、failure signature、retry count、changed strategy 和 blocker；用 `validate-execution-loop-health.py` 做结构检查。
 - `Verification Script Capture` 记录临时验证脚本的 captured path、sha256、command 和 output artifact。
 - `Final Evidence Ledger` 统一每个验收项最终状态：`PASS / MANUAL / WAIVED / FAILED / BLOCKED / NOT_APPLICABLE`。
 - `validate-traceability.py` 只检查 acceptance / scenario / evidence / waiver 链路，不判断业务语义；fast path 不被强制拖入行为契约。
 - `validate-role-review-packet.py` 检查只读 review packet 的必需文件、finding evidence level 和脱敏边界。
 - `validate-knowledge-promotion.py` 检查 promote / defer 是否有 source、trust level 和 refresh when，不判断知识是否值得沉淀。
+- `skill-curator-report.py` 只输出 repo-local skill 使用和候选信号，不自动创建、更新或推广 skill。
+- `search-workflow-history.py` 只读搜索 summary / manifest，不读取 raw logs 或大 artifacts。
 - `Release S0/S1 Red-team` 覆盖权限认证、生产配置、数据回退、tracked `.env` / runtime data、Release Artifact Source Gate 和 rollback point。
 - `Release Artifact Source Gate` 要求 `release / external-system` 构建产物记录来源模式、`intended-source-files.json` per-file sha、source manifest、artifact sha256 和无关 dirty source 处理结论；`allowed_source_files` / allowed diff 只作为旧包兼容，不强制 `git stash` / `git reset`，`git worktree` 只作为可选强审计路径。
 - `Tooling Gaps` 记录 `release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 的原因、替代证据和 owner。
@@ -1017,6 +1021,8 @@ Graphify 只在满足以下条件的项目试点：
 - `case-20-lightweight-handoff-collaboration.md`
 - `case-34-known-bad-path-knowledge.md`
 - `case-37-release-artifact-source-gate.md`
+- `case-44-execution-loop-health.md`
+- `case-45-hermes-inspired-hardening.md`
 
 ## 规则
 - 每次修改 `project-context` / `requirements-to-plan` / `ship-check` / 模板后

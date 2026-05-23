@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -111,9 +112,20 @@ def extract_named_section_value(markdown_text: str, heading: str) -> str:
     return "\n".join(extract_section(markdown_text, heading)).lower()
 
 
+def extract_risk_tier(markdown_text: str) -> str | None:
+    risk_section = extract_named_section_value(markdown_text, "## Risk Tier")
+    match = re.search(r"(?:^|\n)\s*-\s*tier\s*[:：]\s*`?([a-z-]+)`?", risk_section)
+    if match and match.group(1) in {"low", "standard", "high", "release"}:
+        return match.group(1)
+    return None
+
+
 def strict_trigger_required(task_plan_text: str | None) -> bool:
     if task_plan_text is None:
         return False
+    tier = extract_risk_tier(task_plan_text)
+    if tier is not None:
+        return tier in {"high", "release"}
     risk_section = extract_named_section_value(task_plan_text, "## Risk Tier")
     if "low / standard / high / release" in risk_section:
         return False

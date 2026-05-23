@@ -25,6 +25,15 @@ PATTERNS: tuple[tuple[str, str], ...] = (
     ("disk/filesystem operation", r"\b(dd|mkfs|mount|umount|truncate)\b"),
 )
 
+HARDLINE_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("root filesystem removal", r"\brm\s+(-[^\s]*[rf][^\s]*|-r|-f)\s+(--no-preserve-root\s+)?/(\s|$)"),
+    ("home/mount destructive wildcard", r"\brm\s+(-[^\s]*[rf][^\s]*|-r|-f)\s+(~|\$HOME|/mnt/[a-z]/?|\*)\s*$"),
+    ("fork bomb", r":\s*\(\s*\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:"),
+    ("filesystem format", r"\bmkfs(\.[a-z0-9]+)?\b[^\n]*(/dev/[a-z]+|/dev/nvme|/dev/mapper)"),
+    ("raw disk overwrite", r"\bdd\b[^\n]*(of=/dev/(sd[a-z]|vd[a-z]|xvd[a-z]|nvme\d+n\d+|mapper/)[^\s]*)"),
+    ("system pipe to shell", r"\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(sh|bash)\b"),
+)
+
 
 def load_payload() -> Any:
     raw = sys.stdin.read()
@@ -76,11 +85,25 @@ def main() -> int:
     if not commands:
         return 0
 
+    hardline_hits: list[str] = []
     hits: list[str] = []
     for command in commands:
+        for label, pattern in HARDLINE_PATTERNS:
+            if re.search(pattern, command, flags=re.IGNORECASE):
+                hardline_hits.append(label)
         for label, pattern in PATTERNS:
             if re.search(pattern, command, flags=re.IGNORECASE):
                 hits.append(label)
+
+    if hardline_hits:
+        message = (
+            "[sensitive-guard] hardline block：检测到不可覆盖的高危命令信号："
+            + "、".join(sorted(set(hardline_hits)))
+            + "。该类操作不能用普通确认、strict flag 关闭或交付压力绕过；请改用受控脚本、备份、dry-run 或人工维护窗口。"
+        )
+        json.dump({"decision": "block", "reason": message, "hardline": True}, sys.stdout, ensure_ascii=False)
+        sys.stdout.write("\n")
+        return 0
 
     if not hits:
         return 0

@@ -147,14 +147,23 @@ def extract_named_section_value(markdown_text: str, heading: str) -> str:
     return "\n".join(extract_section(markdown_text, heading)).lower()
 
 
+def extract_risk_tier(markdown_text: str) -> str | None:
+    risk_section = extract_named_section_value(markdown_text, "## Risk Tier")
+    match = re.search(r"(?:^|\n)\s*-\s*tier\s*[:：]\s*`?([a-z-]+)`?", risk_section)
+    if match and match.group(1) in {"low", "standard", "high", "release"}:
+        return match.group(1)
+    return None
+
+
 def strict_trigger_required(task_plan_text: str | None, release_fields: dict[str, str]) -> bool:
     if task_plan_text is None:
         return False
 
     risk_section = extract_named_section_value(task_plan_text, "## Risk Tier")
     impact_section = extract_named_section_value(task_plan_text, "## Impact Scope")
+    tier = extract_risk_tier(task_plan_text)
     risk_or_impact = (
-        "release" in risk_section
+        (tier == "release" if tier is not None else "release" in risk_section)
         or "external-system" in risk_section
         or "external-system" in impact_section
     )

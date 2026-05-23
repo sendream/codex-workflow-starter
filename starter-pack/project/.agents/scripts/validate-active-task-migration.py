@@ -13,11 +13,14 @@ from typing import Any
 STALE_PLAN_PATTERNS = [
     r"\bdo not start coding\b",
     r"\bdo not implement\b",
-    r"\bread-only\b",
+    r"\bread-only\s*/\s*no-code\b",
+    r"\bread-only\s+task\b",
+    r"\bno-code\s+task\b",
     r"\bhealth-check scaffold\b",
     r"不开始编码",
     r"不启动编码",
-    r"只读",
+    r"只读任务",
+    r"不改代码",
     r"健康检查",
 ]
 
@@ -73,6 +76,11 @@ def section_text(markdown_text: str, heading: str) -> str:
 
 def risk_tier(task_plan_text: str) -> str:
     risk_section = section_text(task_plan_text, "## Risk Tier").lower()
+    tier_match = re.search(r"(?:^|\n)\s*-\s*tier\s*[:：]\s*`?([a-z-]+)`?", risk_section)
+    if tier_match:
+        tier = tier_match.group(1)
+        if tier in {"low", "standard", "high", "release"}:
+            return tier
     if "release" in risk_section:
         return "release"
     if "high" in risk_section:

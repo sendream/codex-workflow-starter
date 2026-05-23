@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -145,6 +146,14 @@ def extract_named_section_value(markdown_text: str, heading: str) -> str:
     return "\n".join(extract_section(markdown_text, heading)).lower()
 
 
+def extract_risk_tier(markdown_text: str) -> str | None:
+    risk_section = extract_named_section_value(markdown_text, "## Risk Tier")
+    match = re.search(r"(?:^|\n)\s*-\s*tier\s*[:：]\s*`?([a-z-]+)`?", risk_section)
+    if match and match.group(1) in {"low", "standard", "high", "release"}:
+        return match.group(1)
+    return None
+
+
 def reviewer_assessment(rows: list[dict[str, str]]) -> dict[str, str]:
     assessment: dict[str, str] = {}
     for row in rows:
@@ -160,8 +169,9 @@ def risk_context(task_plan_text: str, progress_text: str) -> dict[str, Any]:
     impact_section = extract_named_section_value(task_plan_text, "## Impact Scope")
     combined = f"{task_plan_text}\n{progress_text}".lower()
 
-    high_or_release = any(tier in risk_section for tier in HIGH_RISK_TIERS)
-    release = "release" in risk_section
+    tier = extract_risk_tier(task_plan_text)
+    high_or_release = tier in HIGH_RISK_TIERS if tier is not None else any(tier in risk_section for tier in HIGH_RISK_TIERS)
+    release = tier == "release" if tier is not None else "release" in risk_section
     external_system = "external-system" in risk_section or "external-system" in impact_section
     preferred_signals = [signal for signal in PREFERRED_SIGNALS if signal in combined]
     preferred_required = external_system and (release or "release" in combined) and bool(preferred_signals)
