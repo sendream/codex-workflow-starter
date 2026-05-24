@@ -36,13 +36,24 @@ VALID_DECISIONS = {
     "not-authorized",
     "reviewer-unavailable",
     "review-incomplete",
+    "packet-invalid",
+    "brief-invalid",
 }
-PREFERRED_DECISIONS = {"preferred", "started", "unavailable", "incomplete", "reviewer-unavailable", "review-incomplete"}
+PREFERRED_DECISIONS = {
+    "preferred",
+    "started",
+    "unavailable",
+    "incomplete",
+    "reviewer-unavailable",
+    "review-incomplete",
+    "packet-invalid",
+    "brief-invalid",
+}
 NO_START_DECISIONS = {"not-needed", "assessment-only"}
 AUTHORIZED_SCOPES = {"policy-auto", "task", "session"}
 VALID_AUTH_SCOPES = {"none", "policy-auto", "task", "session", "revoked", "not-needed"}
 VALID_START_REQUIRED = {"yes", "no", "not-needed"}
-VALID_START_RESULTS = {"started", "unavailable", "incomplete", "not-needed", "not-authorized"}
+VALID_START_RESULTS = {"started", "unavailable", "incomplete", "not-needed", "not-authorized", "packet-invalid", "brief-invalid"}
 NO_AUTH_TERMS = (
     "no authorization",
     "not authorized",
@@ -319,7 +330,7 @@ def validate(
             errors.append(f"Isolated Reviewer Trigger decision is invalid: {trigger_decision}")
         if trigger_decision in NO_START_DECISIONS and is_placeholder(reason):
             errors.append("Isolated Reviewer assessment-only/not-needed requires a concrete Reason")
-        if trigger_decision in {"unavailable", "incomplete", "reviewer-unavailable", "review-incomplete"} and is_placeholder(fallback):
+        if trigger_decision in {"unavailable", "incomplete", "reviewer-unavailable", "review-incomplete", "packet-invalid", "brief-invalid"} and is_placeholder(fallback):
             errors.append("Isolated Reviewer unavailable/incomplete requires a concrete Fallback")
 
     if strict_trigger and context["preferred_required"]:
@@ -330,7 +341,7 @@ def validate(
             errors.append(f"release/external-system preferred reviewer signals require preferred/start/unavailable decision, got {trigger_decision}: {signals}")
         elif authorized and trigger_decision in {"not-authorized", "reviewer-unavailable", "unavailable"} and any(term in reason_and_tool for term in NO_AUTH_TERMS):
             errors.append("preferred reviewer has policy-auto/task/session authorization; unavailable/not-authorized cannot be justified by missing user authorization")
-        elif trigger_decision in PREFERRED_DECISIONS and trigger_decision in {"unavailable", "incomplete", "reviewer-unavailable", "review-incomplete"} and is_placeholder(fallback):
+        elif trigger_decision in PREFERRED_DECISIONS and trigger_decision in {"unavailable", "incomplete", "reviewer-unavailable", "review-incomplete", "packet-invalid", "brief-invalid"} and is_placeholder(fallback):
             errors.append("preferred reviewer unavailable/incomplete path requires fallback evidence")
         if assessment_present and authorized:
             if start_required != "yes":
@@ -340,6 +351,13 @@ def validate(
                     errors.append("started reviewer requires Start result = started")
                 if is_placeholder(input_package):
                     errors.append("started reviewer requires concrete Input package")
+            elif trigger_decision in {"packet-invalid", "brief-invalid"}:
+                if start_result != trigger_decision:
+                    errors.append(f"{trigger_decision} reviewer path requires Start result = {trigger_decision}")
+                if is_placeholder(input_package):
+                    errors.append(f"{trigger_decision} reviewer path requires concrete Input package")
+                if is_placeholder(fallback):
+                    errors.append(f"{trigger_decision} reviewer path requires fallback evidence")
             elif trigger_decision in {"preferred", "unavailable", "incomplete", "reviewer-unavailable", "review-incomplete"}:
                 if start_result not in {"unavailable", "incomplete"} and trigger_decision != "preferred":
                     errors.append("authorized preferred reviewer not started requires Start result unavailable/incomplete")

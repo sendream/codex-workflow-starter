@@ -149,6 +149,7 @@ Required assessment：
 - 命中触发条件、内部只读 reviewer 工具可用且 packet 合规时，`policy-auto` 可直接启动，不再逐次询问用户；外部模型 reviewer、写入、deploy、DB、push、secrets 或超过数量上限仍需用户明确授权。
 - `Authorization scope` 固定为 `none / policy-auto / task / session / revoked`。`policy-auto` 来源是 `AGENTS.md Policy-Auto Reviewer`；`task` / `session` 来自用户明确授权，并写入 `Authorization source`。这些授权都不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
 - `preferred + Authorization scope=policy-auto/task/session` 时，`Start required=yes`；若未启动，只能是工具 / runtime 不可用、packet invalid、超时或中断，并记录 `Start result`、具体原因和 fallback。不得再用“未授权”作为 unavailable 理由。
+- `policy-auto` 启动前必须有 valid Agent Brief、valid Reviewer Policy 和 valid packet。Agent Brief 约束“本次 reviewer 要回答什么、属于什么 task class、何时停止、是否拥有状态”；Reviewer Policy 约束“能做什么”。Agent Brief 缺失、stop condition 空泛、ownership 越权或 task class 为 `scoped-implementation` 时，不得启动，只能记录 `brief-invalid` / `packet-invalid` 并走 fallback。
 - 如果优先 isolated reviewer 但未启动，必须记录 `unavailable` / `incomplete` / fallback，或给出明确 `not-needed` 理由；不得静默跳过。
 - assessment 结构校验入口：`.agents/scripts/validate-reviewer-assessment.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger --format json`。它只验证 high / release 是否记录 assessment，不启动 reviewer。
 - docs / copy / comments、formatting、小 bug、低风险重构、已知模块 focused test fix 不默认触发。
@@ -157,11 +158,14 @@ Review packet：
 - 启动前由主 Codex 在 `.agent-state/runs/<run_id>/isolated-review/` 准备受控 packet。
 - 最小文件：`review-packet.md`、`diff.patch`、`changed-files.txt`、`evidence-ledger.md`、`waivers.md`、`dirty-worktree-summary.json`。
 - `review-packet.md` 至少包含 Task、Risk Tier、Impact Scope、Goal、Negative Constraints、Files to review、Evidence、Reviewer task。
+- `review-packet.md` 的 `Agent Brief` 是 reviewer 启动合同：`role`、`task_class`、`goal`、`context`、`ownership`、`output_format`、`stop_condition`。`task_class` 仅允许 `exploration / review / verification / handoff / scoped-implementation`；第一版 `scoped-implementation` 默认无效，必须用户显式授权后才能另行设计。
+- `Agent Brief` 的 `ownership` 在只读 / policy-auto 下只能是 `finding-only` 或 `no-state-ownership`；子 agent 不拥有计划、进度、完成判断、三文件或代码写入权。
+- `Agent Brief` 的 `stop_condition` 必须包含明确刹车条件，例如 `max files`、`max time`、`max findings`、`packet insufficient` 或 `secret suspicion`；“finish review” 这类空泛停机条件无效。
 - packet 只放 task contract、当前 diff、Changed Files Manifest、Final Evidence Ledger、waiver、dirty summary、rollback / deploy evidence 摘要。
 - 需要 behavior 摘要时，只能从 `task_plan.md` 派生 `role-review-scenario-packet.md` 只读快照；唯一权威源仍是 `task_plan.md`，快照不得成为第二套 behavior contract。
 - 不放完整聊天历史、无关长日志、原始 `.env` / `.env.*`、私钥、token、production credentials、未脱敏 HAR / trace、数据库 dump。
 - 如果 reviewer 需要判断 secret 是否误提交，只给文件路径、git status、dirty classifier 结果或已脱敏摘要。
-- packet 结构校验入口：`.agents/scripts/validate-role-review-packet.py --root <project> --packet .agent-state/runs/<run_id>/isolated-review --format json`。它只检查必需文件、脱敏边界和 finding 结构，不启动 reviewer。`--strict` 或 `--risk-tier high|release` 会额外要求完整 `Review Evidence Index`；light reviewer packet 可以省略该表。
+- packet 结构校验入口：`.agents/scripts/validate-role-review-packet.py --root <project> --packet .agent-state/runs/<run_id>/isolated-review --format json`。它只检查必需文件、脱敏边界、Agent Brief、Reviewer Policy 和 finding 结构，不启动 reviewer。`--strict` 或 `--risk-tier high|release` 会额外要求完整 `Agent Brief` 与 `Review Evidence Index`；light reviewer packet 可以省略这些 strict 表。
 
 Reviewer boundary：
 - 只读：Read、rg / grep、git diff / status、三文件、evidence artifact 摘要。

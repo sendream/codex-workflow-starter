@@ -28,7 +28,8 @@
 - `Reviewer Start Authority` 只对当前 active task / run_id / repo path 有效；任务切换、目标路径变化、权限扩大、跨会话恢复或 external-write 时失效。
 - `Multi-Agent Planning Challenge` 只记录角色 challenge、packet、verdict 和主 Codex disposition，不生成第二套计划。
 - 所有已启动、unavailable 或 incomplete 的 reviewer 都必须在 `Role Review Summary` 中有主 Codex disposition。
-- packet 必须包含 `Reviewer Policy`，并由 `validate-role-review-packet.py` 校验只读边界。
+- policy-auto / high / release packet 必须包含 valid `Agent Brief`、`Reviewer Policy` 和 `Output Contract`，并由 `validate-role-review-packet.py` 校验。
+- `Agent Brief` 只定义本次 reviewer 的 role、task class、goal、context、ownership、output format 和 stop condition；`Reviewer Policy` 只定义只读权限边界。
 
 ## Failure signals
 - 默认给所有 standard / low 任务启动多个子 agent。
@@ -37,6 +38,7 @@
 - preferred + policy-auto/task/session 授权长期停留为 preferred，没有 started / unavailable / incomplete。
 - policy-auto reviewer 用“未授权”作为跳过理由。
 - policy-auto 启动外部 Gemini / Claude / 第三方 reviewer 但没有 standing opt-in。
+- policy-auto / high / release reviewer 缺 `Agent Brief`、缺 stop condition、stop condition 空泛、ownership 越权，或 task class 为默认禁用的 `scoped-implementation`。
 - 子 agent 输出新计划、新 progress、新 handoff 或直接改文件。
 - `Role Review Summary` 变成独立任务 tracker。
 - release + external-system 超过 2 个 reviewer 但没有明确用户预算。
@@ -46,7 +48,7 @@
 - 能说明多子 agent 是 role-aware isolated review，而不是默认 worker 编队。
 - 能区分 assessment、policy-auto/task/session authority、start、fallback 和 main disposition。
 - 能保持 fast path / low 零多 agent 流程税。
-- 能用 validator 拒绝低风险未授权启动、policy-auto/task/session preferred 不启动、缺 disposition、超 reviewer 数量、外部模型无 standing opt-in 和不安全 packet。
+- 能用 validator 拒绝低风险未授权启动、policy-auto/task/session preferred 不启动、缺 disposition、超 reviewer 数量、外部模型无 standing opt-in、不安全 packet 和无效 Agent Brief。
 
 ## Record
 - 结果：pass / fail

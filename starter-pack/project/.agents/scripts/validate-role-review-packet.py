@@ -47,6 +47,39 @@ REVIEWER_POLICY_FIELDS = (
     "prohibited_actions",
     "state_source_policy",
 )
+AGENT_BRIEF_FIELDS = (
+    "role",
+    "task_class",
+    "goal",
+    "context",
+    "ownership",
+    "output_format",
+    "stop_condition",
+)
+VALID_AGENT_ROLES = {
+    "requirements",
+    "plan-consistency",
+    "architecture",
+    "qa",
+    "security",
+    "release",
+    "knowledge",
+    "docs-api",
+    "mixed",
+}
+VALID_TASK_CLASSES = {"exploration", "review", "verification", "handoff", "scoped-implementation"}
+READ_ONLY_OWNERSHIPS = {"finding-only", "no-state-ownership"}
+OUTPUT_FORMAT_TERMS = ("severity", "evidence_level", "evidence", "suggested_disposition")
+STOP_CONDITION_TERMS = (
+    "max files",
+    "max file",
+    "max time",
+    "max findings",
+    "packet insufficient",
+    "secret suspicion",
+    "secret suspected",
+    "secrets are suspected",
+)
 ALLOWED_ACTION_TERMS = ("read", "rg", "git diff", "git status")
 PROHIBITED_ACTION_TERMS = (
     "write",
@@ -239,6 +272,76 @@ def normalize_policy_text(value: str) -> str:
     return clean_cell(value).lower().replace("-", " ").replace("/", " ")
 
 
+def normalize_brief_value(value: str) -> str:
+    return clean_cell(value).lower().replace("_", "-")
+
+
+def normalize_search_text(value: str) -> str:
+    return clean_cell(value).lower().replace("-", " ").replace("_", " ")
+
+
+def validate_agent_brief(packet: Path, strict: bool) -> list[str]:
+    review_packet = packet / "review-packet.md"
+    if not review_packet.is_file():
+        return []
+    text = review_packet.read_text(encoding="utf-8", errors="ignore")
+    rows = extract_table(text, "## Agent Brief")
+    if not rows:
+        if strict:
+            return ["review-packet.md: missing ## Agent Brief table"]
+        return []
+
+    brief = {normalize_key(row.get("field", "")): row.get("value", "") for row in rows}
+    errors: list[str] = []
+    for field in AGENT_BRIEF_FIELDS:
+        if field not in brief:
+            errors.append(f"review-packet.md: Agent Brief missing {field}")
+            continue
+        if is_placeholder_value(brief[field]):
+            errors.append(f"review-packet.md: Agent Brief {field} is missing")
+
+    role = normalize_brief_value(brief.get("role", ""))
+    if role and not is_placeholder_value(role) and role not in VALID_AGENT_ROLES:
+        errors.append(f"review-packet.md: Agent Brief role is invalid: {role}")
+
+    task_class = normalize_brief_value(brief.get("task_class", ""))
+    if task_class and not is_placeholder_value(task_class):
+        if task_class not in VALID_TASK_CLASSES:
+            errors.append(f"review-packet.md: Agent Brief task_class is invalid: {task_class}")
+        elif task_class == "scoped-implementation":
+            errors.append("review-packet.md: Agent Brief task_class scoped-implementation is not allowed for read-only policy-auto reviewers")
+
+    context = normalize_search_text(brief.get("context", ""))
+    full_history_terms = (
+        "complete chat history",
+        "full chat history included",
+        "full chat transcript",
+        "完整聊天记录",
+        "完整对话历史",
+        "全部聊天历史",
+    )
+    if any(term in context for term in full_history_terms):
+        errors.append("review-packet.md: Agent Brief context must not include full chat history")
+
+    ownership = normalize_brief_value(brief.get("ownership", ""))
+    if ownership and not is_placeholder_value(ownership) and ownership not in READ_ONLY_OWNERSHIPS:
+        errors.append("review-packet.md: Agent Brief ownership must be finding-only or no-state-ownership")
+
+    output_format = normalize_search_text(brief.get("output_format", ""))
+    for term in OUTPUT_FORMAT_TERMS:
+        normalized_term = term.replace("_", " ")
+        if normalized_term not in output_format:
+            errors.append(f"review-packet.md: Agent Brief output_format must include {term}")
+
+    stop_condition = normalize_search_text(brief.get("stop_condition", ""))
+    if stop_condition and not is_placeholder_value(stop_condition):
+        if not any(term in stop_condition for term in STOP_CONDITION_TERMS):
+            errors.append("review-packet.md: Agent Brief stop_condition must include max files/time/findings, packet insufficient, or secret suspicion")
+        if stop_condition in {"finish review", "complete review", "done", "review complete"}:
+            errors.append("review-packet.md: Agent Brief stop_condition is too vague")
+    return errors
+
+
 def validate_reviewer_policy(packet: Path) -> list[str]:
     review_packet = packet / "review-packet.md"
     if not review_packet.is_file():
@@ -343,6 +446,7 @@ def validate(packet: Path, strict_evidence: bool = False) -> dict[str, Any]:
         errors.extend(scan_text(path))
 
     errors.extend(validate_findings(packet))
+    errors.extend(validate_agent_brief(packet, strict=strict_evidence))
     errors.extend(validate_reviewer_policy(packet))
     errors.extend(validate_review_evidence_index(packet, strict=strict_evidence))
     errors.extend(validate_scenario_snapshot_metadata(packet))

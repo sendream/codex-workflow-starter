@@ -143,6 +143,17 @@ def valid_role_packet_fixture(packet: Path) -> None:
         """# Packet
 Task: review only
 
+## Agent Brief
+| field | value |
+|---|---|
+| role | release |
+| task_class | review |
+| goal | verify whether release evidence supports the requested handoff |
+| context | release packet with sanitized diff and evidence ledger |
+| ownership | finding-only |
+| output_format | findings table with severity, evidence_level, evidence, suggested_disposition |
+| stop_condition | max files 12; max time 20 minutes; max findings 10; stop if packet insufficient; stop if secrets are suspected |
+
 ## Reviewer Policy
 | field | value |
 |---|---|
@@ -276,6 +287,17 @@ def invalid_policy_role_packet_fixture(packet: Path) -> None:
         """# Packet
 Task: unsafe review policy
 
+## Agent Brief
+| field | value |
+|---|---|
+| role | security |
+| task_class | review |
+| goal | review security risk in the packet |
+| context | sanitized packet only |
+| ownership | finding-only |
+| output_format | findings table with severity, evidence_level, evidence, suggested_disposition |
+| stop_condition | max files 12; max time 20 minutes; max findings 10; stop if packet insufficient; stop if secrets are suspected |
+
 ## Reviewer Policy
 | field | value |
 |---|---|
@@ -285,6 +307,75 @@ Task: unsafe review policy
 | state_source_policy | reviewer may update progress |
 """,
     )
+
+
+def invalid_agent_brief_role_packet_fixture(packet: Path, kind: str) -> None:
+    valid_role_packet_fixture(packet)
+    base = """# Packet
+Task: invalid agent brief
+
+## Agent Brief
+| field | value |
+|---|---|
+| role | release |
+| task_class | review |
+| goal | verify release evidence |
+| context | sanitized packet only |
+| ownership | finding-only |
+| output_format | findings table with severity, evidence_level, evidence, suggested_disposition |
+| stop_condition | max files 12; max time 20 minutes; max findings 10; stop if packet insufficient; stop if secrets are suspected |
+
+## Reviewer Policy
+| field | value |
+|---|---|
+| write_scope | none |
+| allowed_actions | read, rg, git diff, git status |
+| prohibited_actions | write, edit, task_plan, progress, findings, source changes, deploy, db write, commit, push, secrets, new state source |
+| state_source_policy | no second state source; findings only, main Codex writes disposition |
+
+## Review Evidence Index
+| check_id | command | exit_code | status | artifact_path | stdout_stderr_summary_path | run_id | timestamp | waiver_id |
+|---|---|---|---|---|---|---|---|---|
+| C1 | pytest tests/test_a.py | 0 | PASS | .agent-state/runs/r1/out.txt | .agent-state/runs/r1/pytest.log | r1 | 2026-05-15T00:00:00Z | not-needed |
+"""
+    if kind == "missing":
+        text = base.replace(
+            """## Agent Brief
+| field | value |
+|---|---|
+| role | release |
+| task_class | review |
+| goal | verify release evidence |
+| context | sanitized packet only |
+| ownership | finding-only |
+| output_format | findings table with severity, evidence_level, evidence, suggested_disposition |
+| stop_condition | max files 12; max time 20 minutes; max findings 10; stop if packet insufficient; stop if secrets are suspected |
+
+""",
+            "",
+        )
+    elif kind == "missing-stop":
+        text = base.replace(
+            "| stop_condition | max files 12; max time 20 minutes; max findings 10; stop if packet insufficient; stop if secrets are suspected |",
+            "| stop_condition |  |",
+        )
+    elif kind == "vague-stop":
+        text = base.replace(
+            "| stop_condition | max files 12; max time 20 minutes; max findings 10; stop if packet insufficient; stop if secrets are suspected |",
+            "| stop_condition | finish review |",
+        )
+    elif kind == "scoped-owner":
+        text = base.replace("| ownership | finding-only |", "| ownership | scoped-write-owner |")
+    elif kind == "scoped-implementation":
+        text = base.replace("| task_class | review |", "| task_class | scoped-implementation |")
+    elif kind == "missing-evidence-level":
+        text = base.replace(
+            "| output_format | findings table with severity, evidence_level, evidence, suggested_disposition |",
+            "| output_format | findings table with severity, evidence, suggested_disposition |",
+        )
+    else:
+        raise ValueError(f"unknown invalid agent brief kind: {kind}")
+    write(packet / "review-packet.md", text)
 
 
 def reviewer_assessment_fixture(root: Path, kind: str) -> None:
@@ -725,6 +816,51 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
 | release | policy-auto reviewer skipped | .agent-state/runs/r1/isolated-review/ | release-risk | incomplete | needs-more-evidence | reviewer skipped |
+"""
+    elif kind == "release-policy-auto-brief-invalid":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：release
+
+## Impact Scope
+- Scope：external-system
+"""
+        progress = """# Progress
+
+## Release Artifact Source Gate
+| item | value |
+|---|---|
+| Required | yes |
+| Source mode | allowed-diff-build |
+| Artifact | container |
+| Unrelated dirty source disposition | reviewed |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | brief-invalid |
+| Reason | release external-system deploy rollback dirty-worktree risk; prepared packet failed Agent Brief validation |
+| Authorization scope | policy-auto |
+| Authorization source | AGENTS.md Policy-Auto Reviewer |
+| Start required | yes |
+| Start result | brief-invalid |
+| Reviewer tool | Codex subagent |
+| Model policy | inherit-main-model |
+| Reasoning effort | xhigh |
+| Timeout policy | not-needed |
+| Input package | .agent-state/runs/r1/isolated-review/ |
+| Review focus | release-risk |
+| Secret handling | redacted |
+| Verdict | review-incomplete |
+| Disposition | needs-more-evidence |
+| Fallback | local S0/S1 red-team completed; reviewer not started because packet brief was invalid |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| release | policy-auto reviewer brief invalid | .agent-state/runs/r1/isolated-review/ | release-risk | incomplete | needs-more-evidence | packet brief invalid |
 """
     elif kind == "release-policy-auto-external-no-optin":
         task = """# Task Plan
@@ -1663,12 +1799,14 @@ def main() -> int:
                 str(tmp_root),
                 "--packet",
                 "packet-valid",
+                "--risk-tier",
+                "release",
                 "--format",
                 "json",
             ],
             tmp_root,
         )
-        failures += expect("role review packet validator accepts redacted packet", result.returncode == 0, result.stdout, result.stderr)
+        failures += expect("role review packet validator accepts release packet with Agent Brief", result.returncode == 0, result.stdout, result.stderr)
 
         light_role_packet_fixture(tmp_root / "packet-light")
         result = run(
@@ -1706,6 +1844,57 @@ def main() -> int:
             result.stdout,
             result.stderr,
         )
+
+        invalid_agent_brief_role_packet_fixture(tmp_root / "packet-missing-agent-brief", "missing")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                "packet-missing-agent-brief",
+                "--strict",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "role review packet validator rejects missing Agent Brief in strict mode",
+            result.returncode != 0 and "agent brief" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        for packet_name, kind, expected in (
+            ("packet-missing-stop", "missing-stop", "stop_condition"),
+            ("packet-vague-stop", "vague-stop", "stop_condition"),
+            ("packet-scoped-owner", "scoped-owner", "ownership"),
+            ("packet-scoped-implementation", "scoped-implementation", "scoped-implementation"),
+            ("packet-missing-evidence-level", "missing-evidence-level", "evidence_level"),
+        ):
+            invalid_agent_brief_role_packet_fixture(tmp_root / packet_name, kind)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "validate-role-review-packet.py"),
+                    "--root",
+                    str(tmp_root),
+                    "--packet",
+                    packet_name,
+                    "--strict",
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            failures += expect(
+                f"role review packet validator rejects invalid Agent Brief {kind}",
+                result.returncode != 0 and expected.lower() in result.stdout.lower(),
+                result.stdout,
+                result.stderr,
+            )
 
         invalid_hash_role_packet_fixture(tmp_root / "packet-invalid-hash")
         result = run(
@@ -2064,6 +2253,21 @@ def main() -> int:
             result.stdout,
             result.stderr,
         )
+
+        reviewer_assessment_fixture(tmp_root / "reviewer-release-policy-auto-brief-invalid", "release-policy-auto-brief-invalid")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-release-policy-auto-brief-invalid"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect("reviewer assessment validator accepts policy-auto brief-invalid fallback", result.returncode == 0, result.stdout, result.stderr)
 
         reviewer_assessment_fixture(tmp_root / "reviewer-release-policy-auto-external-no-optin", "release-policy-auto-external-no-optin")
         result = run(

@@ -14,6 +14,19 @@
 - Files to review:
 - Explicitly out of scope:
 
+## Agent Brief
+Agent Brief is the task contract for the reviewer. Reviewer Policy below is the permission contract.
+
+| field | value |
+|---|---|
+| role | requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed |
+| task_class | exploration / review / verification / handoff / scoped-implementation |
+| goal | one concrete question this reviewer must answer |
+| context | short task background; do not include full chat history |
+| ownership | finding-only / no-state-ownership |
+| output_format | findings table with severity, evidence_level, evidence, suggested_disposition |
+| stop_condition | max files 12; max time 20 minutes; max findings 10; stop if packet insufficient; stop if secrets are suspected |
+
 ## Reviewer Policy
 | field | value |
 |---|---|
