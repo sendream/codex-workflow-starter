@@ -12,6 +12,7 @@
 | Reviewer packet quality and read-only policy must be machine-checkable before handing context to child reviewers. | packet validator behavior evals | accepted |
 | Session reviewer authorization must expire with active task/run/repo and permission changes. | authorization model review | accepted |
 | `validate-review-authorization.py` was too broad when it scanned normal workflow assessment sections; fish_asr active migration exposed a false positive. | fish_asr sync active migration failure | accepted as workflow validator bug |
+| `validate-review-authorization.py` also treated stale historical `## Task` / `## Goal` sections as current review/audit intent. | fish_asr task_plan contains old archived task sections | accepted as stale-history false positive |
 
 ## Decisions
 | decision | result | reason |
@@ -23,6 +24,7 @@
 | Require `Reviewer Policy` in review packets | accepted | makes read-only / no-second-state-source boundary checkable |
 | Add default implementation worker support | rejected | would create competing writers and more handoff cost |
 | Narrow review/audit intent detection to user-intent sections and remove generic `assessment` trigger | accepted | prevents normal implementation gates from requiring Review / Audit Boundary |
+| Stop reading generic `## Task` / `## Goal` sections for review/audit authorization trigger | accepted | current active intent should come from `Active Task Snapshot` / contract, not historical baggage |
 
 ## Knowledge Promotion
 | target | decision | action | source | trust level | refresh when | reason / owner |

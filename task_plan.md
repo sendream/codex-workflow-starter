@@ -19,6 +19,7 @@
 | MA-A4 | Low/fast path and ordinary high tasks must not spawn excessive reviewers. | Validator rejects low unauthorized reviewer, authorized preferred limbo, missing disposition, and reviewer count over policy. | behavior eval |
 | MA-A5 | Review packets must declare read-only reviewer policy. | Packet template and validator require `write_scope=none`, allowed read actions, prohibited write/deploy/push/secret actions, and no second state source. | behavior eval |
 | MA-A6 | Review/audit authorization guard must not confuse normal implementation gates with review-only tasks. | Normal release implementation tasks containing `Isolated Reviewer Assessment` do not require `Review / Audit Boundary` unless user intent requests review/audit. | behavior eval |
+| MA-A7 | Review/audit authorization guard must ignore stale historical task headings. | Current implementation task is not blocked by old archived `## Task` / `## Goal` sections that contain review/audit language. | behavior eval |
 
 ## Behavior Scenarios
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
@@ -29,6 +30,7 @@
 | MA-S4 | low task without authorization | reviewer is marked started | validator runs | validation fails | fast path gets hidden flow tax | MA-A4 | behavior eval | command | PASS |
 | MA-S5 | unsafe reviewer packet | packet allows writes or progress edits | packet validator runs | validation fails | reviewer writes code or state | MA-A5 | behavior eval | command | PASS |
 | MA-S6 | release implementation task | progress includes implementation evidence and isolated reviewer assessment | review authorization validator runs | validator does not treat the workflow assessment as review/audit intent | normal implementation blocked by review-only guard | MA-A6 | behavior eval | command | PASS |
+| MA-S7 | current implementation task with stale history | old archived task sections mention review/audit | review authorization validator runs | validator ignores stale historical `## Task` / `## Goal` sections | stale history blocks current task migration | MA-A7 | behavior eval | command | PASS |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | evidence method | required checks | blocking | evidence |
@@ -39,6 +41,7 @@
 | MA-A4 reviewer trigger limits | MA-S4 | behavior eval | reviewer assessment negative fixtures | block | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/python-behavior-evals.stdout` |
 | MA-A5 reviewer packet policy | MA-S5 | behavior eval | packet policy negative fixture | block | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/python-behavior-evals.stdout` |
 | MA-A6 review auth false positive | MA-S6 | behavior eval | implementation task with isolated reviewer assessment fixture | block | `.agent-state/runs/20260524-review-auth-false-positive/outputs/workflow-evals.stdout` |
+| MA-A7 stale history false positive | MA-S7 | behavior eval | implementation task with stale historical review headings fixture | block | `.agent-state/runs/20260524-review-auth-false-positive/outputs/workflow-evals.stdout` |
 
 ## Negative Constraints
 - Do not introduce a default multi-agent worker system.

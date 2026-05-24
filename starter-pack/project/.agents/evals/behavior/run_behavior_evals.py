@@ -999,6 +999,51 @@ def review_authorization_fixture(root: Path, kind: str) -> None:
         )
         return
 
+    if kind == "implementation-with-stale-historical-review-task":
+        write(
+            root / "task_plan.md",
+            """# Task Plan
+
+## Active Task Snapshot
+- Current task: `current-implementation-fixture`
+- User request: implement recording collection UI.
+
+## Risk Tier
+- Tier：release
+- Impact Scope：external-system
+
+## Requirement Contract
+- Goal: implement the current recording collection feature.
+- Non-goals: do not expand beyond the approved release feature.
+
+## Verification Matrix
+| acceptance / risk | scenario_id | evidence method | required checks | blocking | evidence |
+|---|---|---|---|---|---|
+| A1 | S1 | pytest | backend checks | yes | .agent-state/runs/r1/pytest.log |
+
+## Task
+Historical archived task: evaluate whether a prior business project followed workflow rules.
+
+## Goal
+Historical archived goal: audit old evidence without modifying code.
+""",
+        )
+        write(
+            root / "progress.md",
+            """# Progress
+
+## Current Status
+- Task: `current-implementation-fixture`
+- Current phase: validation
+
+## Run Evidence
+| run_id | trace_id | tool / command | status | manifest / artifact | notes |
+|---|---|---|---|---|---|
+| r1 | t1 | pytest backend/tests -q | pass | .agent-state/runs/r1/pytest.log | backend implementation validated |
+""",
+        )
+        return
+
     write(
         root / "task_plan.md",
         """# Task Plan
@@ -1815,6 +1860,26 @@ def main() -> int:
         )
         failures += expect(
             "review authorization validator ignores isolated reviewer assessment on implementation task",
+            result.returncode == 0 and '"review_trigger_detected": false' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        review_authorization_fixture(tmp_root / "review-auth-implementation-with-stale-history", "implementation-with-stale-historical-review-task")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-review-authorization.py"),
+                "--root",
+                str(tmp_root / "review-auth-implementation-with-stale-history"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "review authorization validator ignores stale historical review headings on implementation task",
             result.returncode == 0 and '"review_trigger_detected": false' in result.stdout,
             result.stdout,
             result.stderr,

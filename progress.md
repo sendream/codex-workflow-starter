@@ -36,7 +36,7 @@
 | templates | `task_plan.md`, `progress.md`, `role-review-packet.md` | implemented | planning challenge, session reviewer authorization, reviewer policy |
 | validators | `validate-reviewer-assessment.py`, `validate-role-review-packet.py` | implemented | role count, disposition, low/no-auth, preferred limbo, packet policy checks |
 | eval / smoke | `case-47`, `run_behavior_evals.py`, `run-workflow-evals.sh`, base/full `verify-workflow-smoke.sh` | implemented | new case and deterministic negative fixtures |
-| review authorization guard | `validate-review-authorization.py`, `run_behavior_evals.py`, base `verify-workflow-smoke.sh` | fixed | normal implementation task with `Isolated Reviewer Assessment` no longer requires `Review / Audit Boundary` |
+| review authorization guard | `validate-review-authorization.py`, `run_behavior_evals.py`, base `verify-workflow-smoke.sh` | fixed | normal implementation task with `Isolated Reviewer Assessment` or stale historical review headings no longer requires `Review / Audit Boundary` |
 | root three files | `task_plan.md`, `findings.md`, `progress.md` | updated | current active task |
 
 ## Execution Loop Health
@@ -71,6 +71,7 @@
 | MA-A4 reviewer trigger limits | MA-S4 | PASS | negative fixtures | PASS | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/python-behavior-evals.stdout` | rejects low/no-auth, preferred limbo, missing disposition, reviewer over-count |
 | MA-A5 reviewer packet policy | MA-S5 | PASS | negative fixture | PASS | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/python-behavior-evals.stdout` | unsafe packet policy rejected |
 | MA-A6 review auth false positive | MA-S6 | PASS | normal release implementation fixture | PASS | `.agent-state/runs/20260524-review-auth-false-positive/outputs/workflow-evals.stdout` | `Isolated Reviewer Assessment` is no longer mistaken for review/audit task intent |
+| MA-A7 stale history false positive | MA-S7 | PASS | normal implementation fixture with stale historical review headings | PASS | `.agent-state/runs/20260524-review-auth-false-positive/outputs/workflow-evals.stdout` | archived `## Task` / `## Goal` headings are no longer treated as current review/audit intent |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |

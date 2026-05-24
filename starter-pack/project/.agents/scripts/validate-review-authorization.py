@@ -128,11 +128,10 @@ def selected_progress_evidence_text(markdown_text: str) -> str:
 
 def selected_task_review_intent_text(markdown_text: str) -> str:
     # Keep review/audit intent detection out of workflow mechanics sections such as
-    # Isolated Reviewer Assessment; those sections are normal implementation gates.
+    # Isolated Reviewer Assessment and stale archived ## Task/## Goal sections; those
+    # sections are normal implementation gates or historical task baggage.
     headings = [
         "## Active Task Snapshot",
-        "## Task",
-        "## Goal",
         "## Requirement Contract",
         "## Scope",
         "## Negative Constraints",
