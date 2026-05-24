@@ -17,7 +17,7 @@ PLACEHOLDERS = {
     "required",
     "yes / no",
     "not-needed / preferred / started / unavailable / incomplete",
-    "none / task / session / revoked",
+    "none / policy-auto / task / session / revoked",
     "yes / no / not-needed",
     "started / unavailable / incomplete / not-needed",
     "not-created",
@@ -39,8 +39,8 @@ VALID_DECISIONS = {
 }
 PREFERRED_DECISIONS = {"preferred", "started", "unavailable", "incomplete", "reviewer-unavailable", "review-incomplete"}
 NO_START_DECISIONS = {"not-needed", "assessment-only"}
-AUTHORIZED_SCOPES = {"task", "session"}
-VALID_AUTH_SCOPES = {"none", "task", "session", "revoked", "not-needed"}
+AUTHORIZED_SCOPES = {"policy-auto", "task", "session"}
+VALID_AUTH_SCOPES = {"none", "policy-auto", "task", "session", "revoked", "not-needed"}
 VALID_START_REQUIRED = {"yes", "no", "not-needed"}
 VALID_START_RESULTS = {"started", "unavailable", "incomplete", "not-needed", "not-authorized"}
 NO_AUTH_TERMS = (
@@ -52,6 +52,14 @@ NO_AUTH_TERMS = (
     "user did not authorize",
     "未授权",
     "没有授权",
+)
+EXTERNAL_REVIEWER_TERMS = (
+    "gemini",
+    "claude",
+    "external",
+    "third-party",
+    "第三方",
+    "外部",
 )
 PREFERRED_SIGNALS = (
     "auth",
@@ -270,8 +278,11 @@ def validate(
     start_result = clean_cell(assessment.get("start_result", "")).lower()
     input_package = assessment.get("input_package", "")
     reviewer_tool = assessment.get("reviewer_tool", "")
+    input_package_normalized = clean_cell(input_package).lower()
     reason_and_tool = f"{reason}\n{reviewer_tool}".lower()
     authorized = authorization_scope in AUTHORIZED_SCOPES
+    policy_auto = authorization_scope == "policy-auto"
+    external_reviewer = any(term in clean_cell(reviewer_tool).lower() for term in EXTERNAL_REVIEWER_TERMS)
     has_role_review_disposition = role_review_summary_has_disposition(progress_text)
     role_rows = role_review_summary_rows(progress_text)
     role_count = len(role_rows)
@@ -285,8 +296,15 @@ def validate(
             errors.append("high/release tasks require Isolated Reviewer Authorization scope")
         elif authorization_scope not in VALID_AUTH_SCOPES:
             errors.append(f"Isolated Reviewer Authorization scope is invalid: {authorization_scope}")
-        if authorization_scope in AUTHORIZED_SCOPES and is_placeholder(authorization_source):
+        if authorization_scope in {"task", "session"} and is_placeholder(authorization_source):
             errors.append("task/session reviewer authorization requires Authorization source")
+        if policy_auto:
+            if not context["high_or_release"] and not context["external_system"]:
+                errors.append("policy-auto reviewer authorization is only valid for high/release/external-system tasks")
+            if "agents.md" not in authorization_source.lower() and "policy-auto" not in authorization_source.lower():
+                errors.append("policy-auto reviewer authorization requires Authorization source = AGENTS.md Policy-Auto Reviewer")
+            if external_reviewer and "standing opt-in" not in progress_text.lower() and "external model allowed | yes" not in progress_text.lower():
+                errors.append("policy-auto external model reviewer requires standing opt-in; internal Codex subagent reviewers only are policy-auto by default")
         if is_placeholder(start_required, allow_not_needed=True):
             errors.append("high/release tasks require Isolated Reviewer Start required")
         elif start_required not in VALID_START_REQUIRED:
@@ -311,12 +329,12 @@ def validate(
             signals = ", ".join(context["preferred_signals"])
             errors.append(f"release/external-system preferred reviewer signals require preferred/start/unavailable decision, got {trigger_decision}: {signals}")
         elif authorized and trigger_decision in {"not-authorized", "reviewer-unavailable", "unavailable"} and any(term in reason_and_tool for term in NO_AUTH_TERMS):
-            errors.append("preferred reviewer has task/session authorization; unavailable/not-authorized cannot be justified by missing user authorization")
+            errors.append("preferred reviewer has policy-auto/task/session authorization; unavailable/not-authorized cannot be justified by missing user authorization")
         elif trigger_decision in PREFERRED_DECISIONS and trigger_decision in {"unavailable", "incomplete", "reviewer-unavailable", "review-incomplete"} and is_placeholder(fallback):
             errors.append("preferred reviewer unavailable/incomplete path requires fallback evidence")
         if assessment_present and authorized:
             if start_required != "yes":
-                errors.append("preferred reviewer with task/session authorization requires Start required = yes")
+                errors.append("preferred reviewer with policy-auto/task/session authorization requires Start required = yes")
             if trigger_decision == "started":
                 if start_result != "started":
                     errors.append("started reviewer requires Start result = started")
@@ -327,6 +345,11 @@ def validate(
                     errors.append("authorized preferred reviewer not started requires Start result unavailable/incomplete")
                 if trigger_decision == "preferred":
                     errors.append("authorized preferred reviewer cannot remain only preferred; it must start or record unavailable/incomplete")
+            if policy_auto and trigger_decision in {"started", "unavailable", "incomplete", "reviewer-unavailable", "review-incomplete"}:
+                if is_placeholder(input_package):
+                    errors.append("policy-auto preferred reviewer requires concrete review packet path before start/unavailable/incomplete disposition")
+                if input_package_normalized != "not-created" and not input_package_normalized.startswith(".agent-state/runs/"):
+                    errors.append("policy-auto reviewer packet must live under .agent-state/runs/<run_id>/")
         if assessment_present and not authorized and trigger_decision == "not-authorized":
             if not any(term in reason_and_tool for term in NO_AUTH_TERMS):
                 errors.append("not-authorized reviewer decision requires explicit authorization reason")
@@ -338,7 +361,7 @@ def validate(
         if role_count > 2 and not explicit_extra_reviewer_budget(progress_text):
             errors.append("more than two role reviewers requires explicit user request plus scope/time/token budget")
         if context["tier"] == "low" and trigger_decision in {"preferred", "started"} and not authorized:
-            errors.append("low/fast-path tasks cannot start or prefer isolated reviewer without explicit task/session authorization")
+            errors.append("low/fast-path tasks cannot start or prefer isolated reviewer without explicit user authorization")
         if authorized and trigger_decision == "preferred":
             errors.append("authorized preferred reviewer cannot remain preferred; it must start or record unavailable/incomplete")
         if trigger_decision in {"started", "unavailable", "incomplete", "reviewer-unavailable", "review-incomplete"} or not is_placeholder(input_package, allow_not_needed=True):

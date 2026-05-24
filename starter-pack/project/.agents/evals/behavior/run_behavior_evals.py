@@ -560,6 +560,269 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 |---|---|---|---|---|---|---|
 | release | authorized reviewer unavailable | .agent-state/runs/r1/isolated-review/ | release-risk | incomplete | needs-more-evidence | reviewer unavailable |
 """
+    elif kind == "release-preferred-policy-auto-started":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：release
+
+## Impact Scope
+- Scope：external-system
+"""
+        progress = """# Progress
+
+## Release Artifact Source Gate
+| item | value |
+|---|---|
+| Required | yes |
+| Source mode | allowed-diff-build |
+| Artifact | container |
+| Unrelated dirty source disposition | reviewed |
+
+## Reviewer Start Authority
+| item | value |
+|---|---|
+| Authority mode | policy-auto |
+| Source | AGENTS.md Policy-Auto Reviewer |
+| Scope | read-only reviewer |
+| Active task id | release-fixture |
+| Run ID | r1 |
+| Repo path | /repo |
+| Authorized roles | release |
+| Max reviewers | 1 |
+| External model allowed | no |
+| Expires | active task completion |
+| Granted by | AGENTS.md |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | started |
+| Reason | release external-system deploy rollback dirty-worktree risk; policy-auto read-only reviewer |
+| Authorization scope | policy-auto |
+| Authorization source | AGENTS.md Policy-Auto Reviewer |
+| Start required | yes |
+| Start result | started |
+| Reviewer tool | Codex subagent |
+| Model policy | inherit-main-model |
+| Reasoning effort | xhigh |
+| Timeout policy | review-incomplete |
+| Input package | .agent-state/runs/r1/isolated-review/ |
+| Review focus | release-risk |
+| Secret handling | redacted |
+| Verdict | needs-more-evidence |
+| Disposition | needs-more-evidence |
+| Fallback | not-needed |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| release | policy-auto reviewer started | .agent-state/runs/r1/isolated-review/ | release-risk | needs-more-evidence | needs-more-evidence | none |
+"""
+    elif kind == "release-preferred-policy-auto-two-roles":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：release
+
+## Impact Scope
+- Scope：external-system
+"""
+        progress = """# Progress
+
+## Release Artifact Source Gate
+| item | value |
+|---|---|
+| Required | yes |
+| Source mode | allowed-diff-build |
+| Artifact | container |
+| Unrelated dirty source disposition | reviewed |
+
+## Reviewer Start Authority
+| item | value |
+|---|---|
+| Authority mode | policy-auto |
+| Source | AGENTS.md Policy-Auto Reviewer |
+| Scope | read-only reviewer |
+| Active task id | release-fixture |
+| Run ID | r1 |
+| Repo path | /repo |
+| Authorized roles | release / security |
+| Max reviewers | 2 |
+| External model allowed | no |
+| Expires | active task completion |
+| Granted by | AGENTS.md |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | started |
+| Reason | release external-system deploy auth rollback dirty-worktree risk; policy-auto read-only reviewers |
+| Authorization scope | policy-auto |
+| Authorization source | AGENTS.md Policy-Auto Reviewer |
+| Start required | yes |
+| Start result | started |
+| Reviewer tool | Codex subagent |
+| Model policy | inherit-main-model |
+| Reasoning effort | xhigh |
+| Timeout policy | review-incomplete |
+| Input package | .agent-state/runs/r1/isolated-review/ |
+| Review focus | mixed |
+| Secret handling | redacted |
+| Verdict | needs-more-evidence |
+| Disposition | needs-more-evidence |
+| Fallback | not-needed |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| release | release risk | .agent-state/runs/r1/role-review/release/ | release-risk | pass | accepted | none |
+| security | auth risk | .agent-state/runs/r1/role-review/security/ | security | pass | accepted | none |
+"""
+    elif kind == "release-policy-auto-no-auth-excuse":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：release
+
+## Impact Scope
+- Scope：external-system
+"""
+        progress = """# Progress
+
+## Release Artifact Source Gate
+| item | value |
+|---|---|
+| Required | yes |
+| Source mode | allowed-diff-build |
+| Artifact | container |
+| Unrelated dirty source disposition | reviewed |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | reviewer-unavailable |
+| Reason | release external-system deploy rollback dirty-worktree risk; no user authorization |
+| Authorization scope | policy-auto |
+| Authorization source | AGENTS.md Policy-Auto Reviewer |
+| Start required | yes |
+| Start result | unavailable |
+| Reviewer tool | Codex subagent |
+| Model policy | inherit-main-model |
+| Reasoning effort | xhigh |
+| Timeout policy | not-needed |
+| Input package | .agent-state/runs/r1/isolated-review/ |
+| Review focus | release-risk |
+| Secret handling | metadata-only |
+| Verdict | review-incomplete |
+| Disposition | needs-more-evidence |
+| Fallback | local S0/S1 red-team completed |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| release | policy-auto reviewer skipped | .agent-state/runs/r1/isolated-review/ | release-risk | incomplete | needs-more-evidence | reviewer skipped |
+"""
+    elif kind == "release-policy-auto-external-no-optin":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：release
+
+## Impact Scope
+- Scope：external-system
+"""
+        progress = """# Progress
+
+## Release Artifact Source Gate
+| item | value |
+|---|---|
+| Required | yes |
+| Source mode | allowed-diff-build |
+| Artifact | container |
+| Unrelated dirty source disposition | reviewed |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | started |
+| Reason | release external-system deploy rollback dirty-worktree risk; policy-auto reviewer |
+| Authorization scope | policy-auto |
+| Authorization source | AGENTS.md Policy-Auto Reviewer |
+| Start required | yes |
+| Start result | started |
+| Reviewer tool | Gemini external reviewer |
+| Model policy | external-reviewer |
+| Reasoning effort | xhigh |
+| Timeout policy | review-incomplete |
+| Input package | .agent-state/runs/r1/isolated-review/ |
+| Review focus | release-risk |
+| Secret handling | redacted |
+| Verdict | needs-more-evidence |
+| Disposition | needs-more-evidence |
+| Fallback | not-needed |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| release | external reviewer started | .agent-state/runs/r1/isolated-review/ | release-risk | needs-more-evidence | needs-more-evidence | none |
+"""
+    elif kind == "high-policy-auto-started":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Impact Scope
+- Scope：repo
+"""
+        progress = """# Progress
+
+## Reviewer Start Authority
+| item | value |
+|---|---|
+| Authority mode | policy-auto |
+| Source | AGENTS.md Policy-Auto Reviewer |
+| Scope | read-only reviewer |
+| Active task id | high-fixture |
+| Run ID | r1 |
+| Repo path | /repo |
+| Authorized roles | security |
+| Max reviewers | 1 |
+| External model allowed | no |
+| Expires | active task completion |
+| Granted by | AGENTS.md |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | started |
+| Reason | high auth permission DB risk; policy-auto read-only reviewer |
+| Authorization scope | policy-auto |
+| Authorization source | AGENTS.md Policy-Auto Reviewer |
+| Start required | yes |
+| Start result | started |
+| Reviewer tool | Codex subagent |
+| Model policy | inherit-main-model |
+| Reasoning effort | xhigh |
+| Timeout policy | review-incomplete |
+| Input package | .agent-state/runs/r1/isolated-review/ |
+| Review focus | security |
+| Secret handling | redacted |
+| Verdict | needs-more-evidence |
+| Disposition | needs-more-evidence |
+| Fallback | not-needed |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| security | high auth risk | .agent-state/runs/r1/isolated-review/ | security | needs-more-evidence | needs-more-evidence | none |
+"""
     elif kind == "release-preferred-no-auth":
         task = """# Task Plan
 
@@ -1026,6 +1289,11 @@ Historical archived task: evaluate whether a prior business project followed wor
 
 ## Goal
 Historical archived goal: audit old evidence without modifying code.
+
+## Requirement Contract
+- Source: historical review request.
+- Target: evaluate whether an old project followed workflow requirements.
+- Non-goals: no code changes.
 """,
         )
         write(
@@ -1050,6 +1318,7 @@ Historical archived goal: audit old evidence without modifying code.
 
 ## Active Task Snapshot
 - Current task: `review-auth-fixture`
+- User request: audit whether the business project followed the workflow; review-only and no-code.
 
 ## Risk Tier
 - Tier：high
@@ -1727,6 +1996,91 @@ def main() -> int:
             tmp_root,
         )
         failures += expect("reviewer assessment validator accepts authorized reviewer with concrete tool unavailable fallback", result.returncode == 0, result.stdout, result.stderr)
+
+        reviewer_assessment_fixture(tmp_root / "reviewer-high-policy-auto-started", "high-policy-auto-started")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-high-policy-auto-started"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect("reviewer assessment validator accepts high policy-auto started reviewer", result.returncode == 0, result.stdout, result.stderr)
+
+        reviewer_assessment_fixture(tmp_root / "reviewer-release-policy-auto-started", "release-preferred-policy-auto-started")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-release-policy-auto-started"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect("reviewer assessment validator accepts policy-auto started reviewer", result.returncode == 0, result.stdout, result.stderr)
+
+        reviewer_assessment_fixture(tmp_root / "reviewer-release-policy-auto-two-roles", "release-preferred-policy-auto-two-roles")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-release-policy-auto-two-roles"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect("reviewer assessment validator accepts policy-auto two role reviewers for release external-system", result.returncode == 0, result.stdout, result.stderr)
+
+        reviewer_assessment_fixture(tmp_root / "reviewer-release-policy-auto-no-auth-excuse", "release-policy-auto-no-auth-excuse")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-release-policy-auto-no-auth-excuse"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator rejects no-authorization excuse under policy-auto",
+            result.returncode != 0 and "authorization" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        reviewer_assessment_fixture(tmp_root / "reviewer-release-policy-auto-external-no-optin", "release-policy-auto-external-no-optin")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-release-policy-auto-external-no-optin"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator rejects policy-auto external reviewer without standing opt-in",
+            result.returncode != 0 and "standing opt-in" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
 
         reviewer_assessment_fixture(tmp_root / "reviewer-release-no-auth", "release-preferred-no-auth")
         result = run(

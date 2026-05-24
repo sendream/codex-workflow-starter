@@ -1,8 +1,8 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260524-multi-agent-role-assessment`
-- Task: harden multi-subagent workflow into role-aware, read-only conditional challenge; follow-up fixed review authorization false positive found during fish_asr sync.
+- Active task id: `20260524-policy-auto-reviewer`
+- Task: add Policy-Auto Read-Only Reviewer authority for high/release/external-system internal reviewers while preserving read-only, packet, external-model, and reviewer-count boundaries.
 - Status: completed.
 - Current phase: validation complete.
 - Last updated: 2026-05-24.
@@ -36,7 +36,8 @@
 | templates | `task_plan.md`, `progress.md`, `role-review-packet.md` | implemented | planning challenge, session reviewer authorization, reviewer policy |
 | validators | `validate-reviewer-assessment.py`, `validate-role-review-packet.py` | implemented | role count, disposition, low/no-auth, preferred limbo, packet policy checks |
 | eval / smoke | `case-47`, `run_behavior_evals.py`, `run-workflow-evals.sh`, base/full `verify-workflow-smoke.sh` | implemented | new case and deterministic negative fixtures |
-| review authorization guard | `validate-review-authorization.py`, `run_behavior_evals.py`, base `verify-workflow-smoke.sh` | fixed | normal implementation task with `Isolated Reviewer Assessment` or stale historical review headings no longer requires `Review / Audit Boundary` |
+| review authorization guard | `validate-review-authorization.py`, `run_behavior_evals.py`, base `verify-workflow-smoke.sh` | fixed | normal implementation task with `Isolated Reviewer Assessment` or stale historical review/contract headings no longer requires `Review / Audit Boundary` |
+| policy-auto reviewer | `AGENTS.md`, `workflow-details.md`, `code_review.md`, progress template, `validate-reviewer-assessment.py`, behavior evals | implemented | internal read-only reviewers can start under policy-auto; external/write boundaries remain explicit |
 | root three files | `task_plan.md`, `findings.md`, `progress.md` | updated | current active task |
 
 ## Execution Loop Health
@@ -60,6 +61,7 @@
 | full profile smoke | PASS | `apply-starter-pack.sh --profile full --merge-hooks --hook-root-strategy workspace-absolute`; then temp-project smoke | 0 | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/full-apply.stdout`, `full-smoke.stdout` |
 | active task migration | PASS | `validate-active-task-migration.py --root starter-pack/project ...` | 0 | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/active-task-migration.json` |
 | review authorization false-positive regression | PASS | `py_compile`, base smoke, workflow evals, full profile apply+smoke, `git diff --check` | 0 | `.agent-state/runs/20260524-review-auth-false-positive/outputs/` |
+| policy-auto reviewer regression | PASS | `py_compile`, behavior evals, base smoke, workflow evals, full profile apply+smoke, root active migration, `git diff --check` | 0 | `.agent-state/runs/20260524-policy-auto-reviewer/outputs/` |
 | diff whitespace | PASS | `git diff --check` | 0 | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/git-diff-check.stdout` |
 
 ## Final Evidence Ledger
@@ -71,7 +73,9 @@
 | MA-A4 reviewer trigger limits | MA-S4 | PASS | negative fixtures | PASS | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/python-behavior-evals.stdout` | rejects low/no-auth, preferred limbo, missing disposition, reviewer over-count |
 | MA-A5 reviewer packet policy | MA-S5 | PASS | negative fixture | PASS | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/python-behavior-evals.stdout` | unsafe packet policy rejected |
 | MA-A6 review auth false positive | MA-S6 | PASS | normal release implementation fixture | PASS | `.agent-state/runs/20260524-review-auth-false-positive/outputs/workflow-evals.stdout` | `Isolated Reviewer Assessment` is no longer mistaken for review/audit task intent |
-| MA-A7 stale history false positive | MA-S7 | PASS | normal implementation fixture with stale historical review headings | PASS | `.agent-state/runs/20260524-review-auth-false-positive/outputs/workflow-evals.stdout` | archived `## Task` / `## Goal` headings are no longer treated as current review/audit intent |
+| MA-A7 stale history false positive | MA-S7 | PASS | normal implementation fixture with stale historical review/contract headings | PASS | `.agent-state/runs/20260524-policy-auto-reviewer/outputs/workflow-evals.stdout` | archived `## Task` / `## Goal` / `## Requirement Contract` headings are no longer treated as current review/audit intent |
+| MA-A8 policy-auto reviewer pass | MA-S8 | PASS | policy-auto started and release two-role fixtures | PASS | `.agent-state/runs/20260524-policy-auto-reviewer/outputs/python-behavior-evals.stdout` | internal read-only policy-auto reviewer accepted within limits |
+| MA-A9 policy-auto boundary failures | MA-S9 | PASS | no-authorization excuse and external reviewer without opt-in fixtures | PASS | `.agent-state/runs/20260524-policy-auto-reviewer/outputs/python-behavior-evals.stdout` | policy-auto cannot bypass external model opt-in or missing-reviewer excuses |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
@@ -83,7 +87,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | high workflow governance update; no business code, deployment, auth, DB, or release artifact write |
+| Reason | high workflow governance update; no business code, deployment, auth, DB, or release artifact write; deterministic validator/eval coverage is the primary evidence |
 | Authorization scope | none |
 | Authorization source | not-needed |
 | Start required | no |
@@ -106,8 +110,8 @@
 
 ## Handoff
 - 当前阶段：completed.
-- 已完成：role-aware multi-agent assessment, session reviewer authorization template, reviewer policy packet checks, validator/eval/smoke hardening, fish_asr sync false-positive fix for review authorization.
+- 已完成：role-aware multi-agent assessment, policy-auto reviewer authority, reviewer policy packet checks, validator/eval/smoke hardening, fish_asr sync false-positive fix for review authorization.
 - 正在做：none.
 - 下一步：commit/push only if requested.
 - 必须先读的文件：`task_plan.md`, `findings.md`, `progress.md`.
-- 当前最大风险：multi-agent remains deliberately conditional; ordinary tasks still will not use subagents unless triggers justify the cost.
+- 当前最大风险：policy-auto applies only to internal read-only reviewers; external model reviewers still require standing opt-in and should not be silently treated as internal subagents.

@@ -123,6 +123,12 @@ Role-aware policy：
 - 默认最多启动 1 个 reviewer；只有 `release + external-system` 且风险面明显不同，才允许 2 个不同角色 reviewer；超过 2 个必须用户明确点名并给出范围 / 时间 / token 预算。
 - reviewer 只输出 finding；不得输出新计划、新进度、新 owner / due date 列表，且不得维护第二套状态源。
 
+Policy-Auto Read-Only Reviewer：
+- `Policy-Auto Reviewer` 是由本 `AGENTS.md` / workflow 预授权的内部只读 reviewer；适用于 `high / release / external-system` 且主 Codex 判断独立审查能降低风险时。
+- `policy-auto` 只适用于内部 Codex 只读 reviewer：repo-read、diff / evidence / waiver / release-source review；不得写文件、修改三文件、部署、push、访问 secrets 或创建第二状态源。
+- 外部模型 reviewer（Gemini / Claude / 第三方 CLI/API）不自动等同于 `policy-auto`；必须有项目级 standing opt-in，且只能读取脱敏 packet。
+- implementation worker、写代码、deploy / DB write / push / external-write、secrets 访问、超过 reviewer 数量上限，仍需用户明确授权。
+
 Role Trigger Matrix：
 
 | 场景 | 策略 |
@@ -132,7 +138,7 @@ Role Trigger Matrix：
 | high | 必须记录 assessment；默认 0-1 个最相关 reviewer |
 | high + auth / DB / data flow / core behavior | 倾向评估 `security` / `architecture` / `qa` 其中 1 个 |
 | release | 必须 assessment；默认本地 S0/S1 red-team，必要时 `release` reviewer |
-| release + external-system + deploy/auth/DB/dirty/waiver/长会话 | preferred；已有任务级 / 会话级授权且工具可用时启动 1-2 个不同视角 reviewer |
+| release + external-system + deploy/auth/DB/dirty/waiver/长会话 | preferred；内部只读 reviewer 走 `policy-auto`，packet 合规且工具可用时启动 1-2 个不同视角 reviewer |
 | 批量独立文件 / package / incident 审计 | 可用只读 batch reviewer；写入 worker 默认禁用 |
 | implementation worker | 默认禁用；只有用户明确授权且写入范围完全隔离时试点 |
 
@@ -140,9 +146,9 @@ Required assessment：
 - `high` / `release` 任务必须评估是否需要 isolated reviewer；必须评估不等于必须启动。
 - `high` / `release` 任务必须在 `progress.md` 记录 `## Isolated Reviewer` assessment；这是可检查的 assessment gate，不是自动启动 gate。
 - `release + external-system` 且涉及 auth / permission / tenant isolation、DB / migration / data repair、deploy / rollback / container replacement、多个 waiver / tooling gap、长会话、混合脏工作区或复杂 WSL / Windows / SSH / Docker 证据时，优先 isolated reviewer。
-- 只有命中触发条件、工具可用且已获用户授权时才启动 reviewer；但一旦优先 isolated reviewer 已有任务级 / 会话级授权，工具可用时必须启动。
-- `Authorization scope` 固定为 `none / task / session / revoked`。`task` / `session` 必须来自用户明确授权，并写入 `Authorization source`；这不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
-- `preferred + Authorization scope=task/session` 时，`Start required=yes`；若未启动，只能是工具 / runtime 不可用、超时或中断，并记录 `Start result`、具体原因和 fallback。不得再用“未授权”作为 unavailable 理由。
+- 命中触发条件、内部只读 reviewer 工具可用且 packet 合规时，`policy-auto` 可直接启动，不再逐次询问用户；外部模型 reviewer、写入、deploy、DB、push、secrets 或超过数量上限仍需用户明确授权。
+- `Authorization scope` 固定为 `none / policy-auto / task / session / revoked`。`policy-auto` 来源是 `AGENTS.md Policy-Auto Reviewer`；`task` / `session` 来自用户明确授权，并写入 `Authorization source`。这些授权都不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
+- `preferred + Authorization scope=policy-auto/task/session` 时，`Start required=yes`；若未启动，只能是工具 / runtime 不可用、packet invalid、超时或中断，并记录 `Start result`、具体原因和 fallback。不得再用“未授权”作为 unavailable 理由。
 - 如果优先 isolated reviewer 但未启动，必须记录 `unavailable` / `incomplete` / fallback，或给出明确 `not-needed` 理由；不得静默跳过。
 - assessment 结构校验入口：`.agents/scripts/validate-reviewer-assessment.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger --format json`。它只验证 high / release 是否记录 assessment，不启动 reviewer。
 - docs / copy / comments、formatting、小 bug、低风险重构、已知模块 focused test fix 不默认触发。

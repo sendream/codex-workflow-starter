@@ -223,8 +223,8 @@
 | Required assessment | yes / no |
 | Trigger decision | not-needed / assessment-only / preferred / started / unavailable / incomplete |
 | Reason | risk / external-system / auth / DB / deploy / rollback / waivers / dirty-worktree / long-session / not-triggered |
-| Authorization scope | none / task / session / revoked |
-| Authorization source | user message / task instruction / not-needed |
+| Authorization scope | none / policy-auto / task / session / revoked |
+| Authorization source | AGENTS.md Policy-Auto Reviewer / user message / task instruction / not-needed |
 | Start required | yes / no / not-needed |
 | Start result | started / unavailable / incomplete / not-needed |
 | Reviewer tool | Codex subagent / Gemini / Claude / other / unavailable / not-needed |
@@ -238,16 +238,20 @@
 | Disposition | accepted / rejected / needs-more-evidence / deferred / not-needed |
 | Fallback | local S0/S1 red-team / reviewer-unavailable waiver / not-needed |
 
-## Session Reviewer Authorization
-> 仅在用户明确给出当前任务 / 会话的只读 reviewer 授权时填写；否则写 `not-needed`。授权只对当前 active task / run_id / repo path 有效，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
+## Reviewer Start Authority
+> `policy-auto` 表示 AGENTS.md 对 high / release / external-system 的内部只读 reviewer 预授权；不需要逐次询问用户。外部模型 reviewer、写入型 worker、deploy / DB write / push / external-write、secrets 访问、超过 reviewer 数量上限，仍必须用户明确授权。授权只对当前 active task / run_id / repo path 有效，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
 
 | item | value |
 |---|---|
+| Authority mode | policy-auto / task-authorized / session-authorized / explicit-user / not-needed |
+| Source | AGENTS.md Policy-Auto Reviewer / user message / task instruction / not-needed |
+| Scope | read-only reviewer / implementation-worker / external-write / not-needed |
 | Active task id | `<task_id>` / not-needed |
 | Run ID | `<run_id>` / not-needed |
 | Repo path | 待填写 / not-needed |
 | Authorized roles | requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed / not-needed |
-| Scope | read-only / not-needed |
+| Max reviewers | 0 / 1 / 2 / explicit-budget / not-needed |
+| External model allowed | no / yes-with-standing-opt-in / not-needed |
 | Expires | active task completion / target path change / permission expansion / cross-session recovery / external-write / not-needed |
 | Granted by | user / task instruction / not-needed |
 

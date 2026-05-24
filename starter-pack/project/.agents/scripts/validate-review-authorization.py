@@ -128,13 +128,11 @@ def selected_progress_evidence_text(markdown_text: str) -> str:
 
 def selected_task_review_intent_text(markdown_text: str) -> str:
     # Keep review/audit intent detection out of workflow mechanics sections such as
-    # Isolated Reviewer Assessment and stale archived ## Task/## Goal sections; those
-    # sections are normal implementation gates or historical task baggage.
+    # Isolated Reviewer Assessment and stale archived task/contract sections; those
+    # sections are normal implementation gates or historical task baggage. Current
+    # review/audit intent must be visible in the active snapshot or explicit boundary.
     headings = [
         "## Active Task Snapshot",
-        "## Requirement Contract",
-        "## Scope",
-        "## Negative Constraints",
         "## Review / Audit Boundary",
     ]
     return "\n\n".join(extract_section(markdown_text, heading) for heading in headings)
