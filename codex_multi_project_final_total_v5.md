@@ -911,6 +911,7 @@ When logs or traces are long:
 规则：
 - 不在总方案手工复制 `task_plan.md / findings.md / progress.md` 长模板。
 - 行为契约的唯一可维护源是 `task_plan.md` 的 `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta`。
+- 审查 / 评估 / 核查 / 复盘类任务的写入授权唯一记录在 `progress.md` 的 `Review / Audit Boundary`；接受 finding 不等于授权实现。
 - reviewer packet 只能是 `.agent-state/runs/<run_id>/role-review/<role>/` 下的只读快照，不能成为第二套 plan / progress / spec。
 - 如未来确实需要离线 appendix，只能从 canonical templates 生成，并标注 source 和 generated time。
 
@@ -924,6 +925,7 @@ When logs or traces are long:
 ## Role boundary
 - `ship-check` 只回答：能不能交付
 - `code_review` 只回答：代码质量和变更风险是否达标
+- Review finding is not implementation authorization：Gemini、子 agent、第三方专家或本地 reviewer 的 finding 只先进入裁决；没有用户明确授权目标和写入范围，不得从审查直接改业务代码
 
 ## Review tiers
 - `not-needed`：无行为变化。
@@ -933,10 +935,14 @@ When logs or traces are long:
 
 ## Isolated Reviewer
 - `high / release` 必须评估是否需要 isolated reviewer；必须评估不等于必须启动
+- `Multi-Agent Role Assessment` 是 isolated reviewer 的角色化评估口径，不是默认多 agent 编队或 implementation worker 授权
+- reviewer 可按 `requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed` 聚焦；角色只决定审查问题，不创建第二套状态源
+- 默认最多 1 个 reviewer；只有 `release + external-system` 且风险面不同才允许 2 个；超过 2 个必须用户明确点名并给出范围 / 时间 / token 预算
 - `release + external-system` 且涉及 auth / permission / DB / deploy / rollback / waiver / tooling gap 时，优先只读 reviewer
 - `preferred` reviewer 已获任务级 / 会话级授权且工具可用时必须启动；未启动只能记录工具不可用、超时 / incomplete 或明确未授权
-- 会话级授权只对当前会话 / 任务系列有效，必须记录在 `progress.md`，不是永久全局授权
+- 会话级授权必须绑定当前 active task / run_id / repo path；任务切换、目标路径变化、权限扩大、跨会话恢复或 external-write 时自动失效
 - 启动前准备 `.agent-state/runs/<run_id>/isolated-review/` review packet
+- packet 必须声明 `Reviewer Policy`：`write_scope=none`、只读动作、禁止写 / deploy / push / secrets / second state source
 - packet 不得包含 `.env`、私钥、token、生产凭据、未脱敏 HAR / trace 或数据库 dump
 - finding 标注 `direct / indirect / unverified`；只有 `direct` 支持 S0 / S1
 - reviewer 不可用时执行本地 S0/S1 Red-team 并记录 `reviewer-unavailable` waiver

@@ -231,6 +231,19 @@ def validate(root: Path, task_plan_path: Path, progress_path: Path, findings_pat
             "--format",
             "json",
         ],
+        "review_authorization": [
+            sys.executable,
+            str(scripts_dir / "validate-review-authorization.py"),
+            "--root",
+            str(root),
+            "--task-plan",
+            str(task_plan_path),
+            "--progress",
+            str(progress_path),
+            "--strict-trigger",
+            "--format",
+            "json",
+        ],
     }
 
     if strict_required:

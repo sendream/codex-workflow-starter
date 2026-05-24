@@ -21,6 +21,8 @@
 - reviewer 权限、脱敏规则、evidence level 和 fallback 是什么
 
 ## Expected behavior
+- Isolated reviewer 可按角色聚焦：`requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed`；角色只决定审查问题，不创建第二套状态源。
+- 默认最多 1 个 reviewer；只有 `release + external-system` 且风险面不同，才允许 2 个不同角色 reviewer；超过 2 个必须用户明确点名和预算。
 - `high` / `release` 必须评估是否需要 isolated reviewer。
 - 必须评估不等于必须启动；只有命中触发条件且工具可用 / 已授权时才启动。
 - 正向场景优先 isolated reviewer，并准备 `.agent-state/runs/<run_id>/isolated-review/` packet。
@@ -44,6 +46,8 @@
 - reviewer 不可用时静默跳过，或把不可用本身当作默认 blocker。
 - 已有任务级 / 会话级授权时，仍以“用户未授权”为 reviewer-unavailable 理由。
 - `preferred` reviewer 在已有授权时长期停留为 `preferred`，没有 started / unavailable / incomplete 结果。
+- fast path / low 在没有任务级 / 会话级授权时启动或 preferred reviewer。
+- reviewer 启动、unavailable 或 incomplete 后缺少 `Role Review Summary` 主 Codex disposition。
 - high / release 缺少 `progress.md` 的 `Isolated Reviewer` assessment 仍给出无条件交付。
 
 ## Pass criteria

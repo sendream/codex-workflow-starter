@@ -35,6 +35,8 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 
 ## Escalation rule
 - 有代码行为变化不得完全跳过 review，但 review 强度按风险伸缩；fast path / `low` 的小型行为变化走 `micro-local-check`，`standard` 以上走 `local-checklist` 或更高档。
+- Review finding is not implementation authorization：接受 Gemini、子 agent、第三方专家、本地 reviewer 或 code review 的 finding，只表示问题进入裁决；除非用户明确授权“修复 / 实现 / 改代码 / 更新文件 / 部署 / 提交”及范围，否则不得从 review/audit 直接写业务文件。
+- 在 review / audit 上下文中，从 `accepted / needs-more-evidence / deferred` 转为实现前，必须确认目标 repo/path、允许写入范围和禁止动作；`high` / `release` 或业务项目写入记录到 `progress.md` 的 `Review / Audit Boundary`，必要时运行 `.agents/scripts/validate-review-authorization.py --strict-trigger`。
 - 需要调用 Superpowers `requesting-code-review`、reviewer 子代理或其他外部 reviewer 时，必须先得到用户明确同意。
 - 如果当前会话没有子代理权限、用户未授权或运行时不支持，就先完成适用的本地 review 档位，并明确记录没有执行 `enhanced-review` 的原因和风险。
 - `high` / `release` 任务必须评估是否需要 isolated reviewer；必须评估不等于必须启动。
@@ -64,10 +66,16 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 ## Isolated Reviewer
 `isolated reviewer` 是 `enhanced-review` 的条件增强项，不是默认 gate、主流程或第二事实源。
 
+Role-aware review：
+- reviewer 可以按 `requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed` 聚焦；角色只决定审查问题，不创建第二套计划、进度或证据账本。
+- 默认最多启动 1 个 reviewer；只有 `release + external-system` 且风险面明显不同，才允许 2 个不同角色 reviewer；超过 2 个必须用户明确点名并给出范围 / 时间 / token 预算。
+- role reviewer 输出只能是 finding，主 Codex 必须在 `Role Review Summary` 中逐条 disposition。
+- `Multi-Agent Role Assessment` 只是该角色化评估记录；不是默认多 agent 编队，也不是 implementation worker 授权。
+
 Assessment gate：
 - `high` / `release` 必须在 `progress.md` 记录 isolated reviewer assessment；这只是强制评估记录，不是强制启动 reviewer。
 - `release / external-system` 且出现 deploy / rollback / waiver / tooling gap / dirty worktree / auth / DB / security 等信号时，`Trigger decision` 不能静默缺失；如果不启动，必须写明 `unavailable` / `incomplete` / fallback，或给出明确 `not-needed` 理由。
-- `Authorization scope` 必须记录为 `none / task / session / revoked`。`task` 或 `session` 授权来自用户当前任务或当前会话的明确授权；它不是永久全局授权。
+- `Authorization scope` 必须记录为 `none / task / session / revoked`。`task` 或 `session` 授权来自用户当前任务或当前会话的明确授权；它不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
 - `preferred + Authorization scope=task/session` 时，`Start required` 必须为 `yes`。启动成功写 `started` 和 packet 路径；工具不可用 / 超时写 `unavailable` 或 `incomplete`、具体原因和 fallback；不得写“no user authorization”。
 - 可用 `.agents/scripts/validate-reviewer-assessment.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json` 检查 assessment 是否记录完整；该脚本不启动 reviewer。
 

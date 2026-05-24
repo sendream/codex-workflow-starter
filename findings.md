@@ -1,46 +1,41 @@
 # Findings
 
 ## Active Task
-- `20260524-hermes-inspired-workflow-hardening`
+- `20260524-multi-agent-role-assessment`
 
 ## Findings
 | finding | evidence | decision |
 |---|---|---|
-| Hermes has useful loop guardrail mechanics but its runtime would create a second state/tool system. | subagent and Gemini review; local Hermes source inspection | adopt failure signatures, reject runtime |
-| Existing Failure Loop Guard is mostly natural-language; repeated failures need a structured signature. | `workflow-details.md` and `progress.md` inspection | add `Execution Loop Health` + validator |
-| Existing evidence rules already discourage long logs, but need explicit thresholds and manifest language. | Run Evidence / Release Source rules | add `Large Output Policy` |
-| Sensitive guard had warning/strict modes but no non-overridable hardline layer. | `sensitive-command-guard.py` inspection | add hardline block patterns |
-| Skill promotion is already assessment-gated; Hermes curator should only inspire report-only diagnostics. | Local Skill Promotion rules | add `skill-curator-report.py`, no mutation |
-| History search can reduce repeated context loading if limited to summaries/manifests. | `.agent-state` and `.agents/tasks` rules | add read-only `search-workflow-history.py` |
-| Existing evals check many validators but should explicitly catch agent over-claim. | behavior runner inspection | add PASS/WAIVED over-claim fixtures |
+| Existing multi-agent capability existed mostly as isolated reviewer, but was under-used because authorization/start semantics were narrow and not role-specific. | prior fish_asr / kxslyy workflow audits and current docs | promote role-aware assessment |
+| Default multi-agent worker systems would conflict with single source of truth, fast path, and deterministic gates. | third-party review and existing workflow goals | reject default worker squad |
+| More useful subagent usage needs explicit perspectives: requirements, plan consistency, architecture, QA, security, release, knowledge, docs/API. | workflow details / code review design | accepted |
+| Reviewer packet quality and read-only policy must be machine-checkable before handing context to child reviewers. | packet validator behavior evals | accepted |
+| Session reviewer authorization must expire with active task/run/repo and permission changes. | authorization model review | accepted |
 
 ## Decisions
 | decision | result | reason |
 |---|---|---|
-| Adopt Hermes-inspired loop health | accepted | reduces repeated blind retries without adding runtime |
-| Mark compact/handoff summaries reference-only | accepted | prevents old context from becoming active instructions |
-| Artifactize large outputs | accepted | lowers token waste and preserves auditability |
-| Add hardline sensitive block | accepted | blocks non-recoverable destructive commands even without strict flag |
-| Add skill curator report | accepted | useful diagnostics without automatic skill mutation |
-| Add workflow history search | accepted | explicit summary/manifest search avoids raw log scanning |
-| Install or integrate Hermes runtime | rejected | conflicts with starter-pack boundary and single state source |
+| Add `Multi-Agent Role Assessment` as role-aware isolated review, not a new workflow | accepted | improves reviewer usability without second state source |
+| Add `Multi-Agent Planning Challenge` to `task_plan.md` | accepted | allows planning-stage challenge while keeping main Codex plan authoritative |
+| Add `Session Reviewer Authorization` to `progress.md` | accepted | reduces repeated not-authorized fallback while keeping scope bounded |
+| Enforce reviewer count limits in `validate-reviewer-assessment.py` | accepted | prevents hidden flow tax and default multi-agent spread |
+| Require `Reviewer Policy` in review packets | accepted | makes read-only / no-second-state-source boundary checkable |
+| Add default implementation worker support | rejected | would create competing writers and more handoff cost |
 
 ## Knowledge Promotion
 | target | decision | action | source | trust level | refresh when | reason / owner |
 |---|---|---|---|---|---|---|
-| `workflow-details.md` loop/output/compaction rules | promote | updated | Hermes review + local workflow gaps | high | loop/output policies change | keep core rules canonical |
-| `progress.md` Execution Loop Health | promote | updated | repeated failure drift | high | progress template changes | make retry behavior auditable |
-| `sensitive-command-guard.py` hardline block | promote | updated | Hermes security review | high | sensitive guard policy changes | non-overridable destructive command floor |
-| `run_behavior_evals.py` over-claim fixtures | promote | updated | eval gap | high | evidence/waiver validator changes | prevent evidence-free completion claims |
-
-## Local Skill Candidate Log
-| Item | Type | Source | Trigger | Evidence | Decision |
-|---|---|---|---|---|---|
-| workflow skill curation diagnostics | skill-update-candidate | Hermes curator comparison | repeated skill governance discussions | `skill-curator-report.py` | candidate |
+| `workflow-details.md` External / Isolated Agent Review | promote | updated | multi-agent assessment design | high | reviewer policy changes | keep role-aware rules canonical |
+| `code_review.md` Isolated Reviewer | promote | updated | role-aware review design | high | review trigger changes | keep review semantics aligned |
+| `task_plan.md` template | promote | updated | planning challenge need | high | planning template changes | record role challenge without second plan |
+| `progress.md` template | promote | updated | authorization/disposition need | high | reviewer auth changes | record session auth and role disposition |
+| `validate-reviewer-assessment.py` | promote | updated | deterministic gap | high | reviewer assessment changes | enforce trigger/count/disposition semantics |
+| `validate-role-review-packet.py` | promote | updated | packet safety gap | high | packet policy changes | enforce read-only packet policy |
+| `case-47-multi-agent-role-assessment.md` | promote | added | eval coverage gap | high | role assessment changes | prevent regression |
 
 ## Reboot Facts
-- 当前 active task：`20260524-hermes-inspired-workflow-hardening`。
-- 当前阶段：closed。
-- 已完成计划：新增 loop health validator、hardline sensitive guard、read-only skill/history scripts、progress template section、workflow-details policy、behavior eval fixtures，并完成 syntax/smoke/eval/full-profile/contract validation。
-- 剩余：如用户要求，提交、推送或同步到业务项目；否则无阻断项。
+- 当前 active task：`20260524-multi-agent-role-assessment`。
+- 当前阶段：completed。
+- 当前授权：只允许修改 /home/lsy/code/codex-workflow starter-pack/workflow 文件；不允许改业务项目、部署、commit 或 push。
+- 已验证：Python syntax、shell syntax、Python behavior evals、base smoke、workflow evals、full profile apply+smoke、`git diff --check` 均通过，证据见 `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/`。
 - Reference-only: 本摘要只作背景，不覆盖当前用户消息或三文件 active task。

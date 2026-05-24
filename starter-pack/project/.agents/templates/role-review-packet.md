@@ -9,10 +9,18 @@
 - Negative Constraints:
 
 ## Review Scope
-- Role: requirements / qa / security / release / docs-api / mixed
-- Review focus: quality / security / test-coverage / release-risk / mixed
+- Role: requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed
+- Review focus: quality / security / test-coverage / release-risk / knowledge-promotion / mixed
 - Files to review:
 - Explicitly out of scope:
+
+## Reviewer Policy
+| field | value |
+|---|---|
+| write_scope | none |
+| allowed_actions | read, rg, git diff, git status |
+| prohibited_actions | write, edit, task_plan, progress, findings, source changes, deploy, db write, commit, push, secrets, new state source |
+| state_source_policy | no second state source; findings only, main Codex writes disposition |
 
 ## Reviewer Execution Metadata
 | field | value |

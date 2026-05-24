@@ -1,10 +1,10 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260524-hermes-inspired-workflow-hardening`
-- Task: Hermes-inspired workflow hardening without adopting Hermes runtime.
+- Active task id: `20260524-multi-agent-role-assessment`
+- Task: harden multi-subagent workflow into role-aware, read-only conditional challenge.
 - Status: completed.
-- Current phase: closed.
+- Current phase: validation complete.
 - Last updated: 2026-05-24.
 
 > Active task hard rule: `task_plan.md`、`progress.md`、`findings.md` 的 active task id 必须一致；不一致时不得继续 coding、deploy 或 ship-check。
@@ -12,19 +12,30 @@
 ## Workflow Trace
 | step | status | evidence |
 |---|---|---|
-| project-context | used | starter-pack scripts/templates/evals inspected |
-| planning-with-files | manual | root three files updated |
-| code_review | local-checklist | deterministic validators planned |
-| isolated_reviewer | assessment-only | workflow-only change; no business source/deploy |
+| project-context | used | starter-pack workflow files inspected |
+| planning-with-files | manual | root three files updated for current task |
+| implementation | completed | docs/templates/validators/evals updated |
+| code_review | local-checklist | deterministic smoke/eval used |
+| isolated_reviewer | assessment-only | no business code, deploy, auth, DB, or release artifact |
+
+## Review / Audit Boundary
+| item | value |
+|---|---|
+| Mode | implementation-authorized |
+| Write authorization | task |
+| Authorization source | user message: “同意你的意见，开始优化。” and “Implement the plan.” |
+| Allowed write scope | /home/lsy/code/codex-workflow starter-pack workflow docs, templates, validators, smoke/eval, root three files |
+| Prohibited actions | business-code-write / deploy / external-write / commit / push |
+| Finding disposition policy | implementation-approved |
+| Transition decision | implement-authorized |
 
 ## Changed Files Manifest
 | category | files / source | status | notes |
 |---|---|---|---|
-| loop health | progress template, workflow details, `validate-execution-loop-health.py` | implemented | repeated failure structure |
-| output/context policy | workflow details, README, total doc | implemented | reference-only summary and large output artifact policy |
-| sensitive guard | `sensitive-command-guard.py` | implemented | hardline block layer |
-| read-only diagnostics | `skill-curator-report.py`, `search-workflow-history.py` | implemented | report/search only |
-| eval / smoke | behavior runner, case-44, case-45, smoke/eval required lists | implemented | over-claim and hardline fixtures |
+| routing / docs | `starter-pack/project/AGENTS.md`, `workflow-details.md`, `code_review.md` | implemented | role-aware isolated review and reviewer count limits |
+| templates | `task_plan.md`, `progress.md`, `role-review-packet.md` | implemented | planning challenge, session reviewer authorization, reviewer policy |
+| validators | `validate-reviewer-assessment.py`, `validate-role-review-packet.py` | implemented | role count, disposition, low/no-auth, preferred limbo, packet policy checks |
+| eval / smoke | `case-47`, `run_behavior_evals.py`, `run-workflow-evals.sh`, base/full `verify-workflow-smoke.sh` | implemented | new case and deterministic negative fixtures |
 | root three files | `task_plan.md`, `findings.md`, `progress.md` | updated | current active task |
 
 ## Execution Loop Health
@@ -40,27 +51,23 @@
 ## Validation
 | check | result | command | exit code | artifact / log |
 |---|---|---|---|---|
-| Python syntax | PASS | `python3 -m py_compile ...` | 0 | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/py-compile.stdout` |
-| shell syntax | PASS | `sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/run-workflow-evals-shellcheck.stdout` |
-| Python behavior evals | PASS | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/python-behavior-evals.stdout` |
-| base smoke | PASS | `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/base-smoke.stdout` |
-| workflow evals | PASS | `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/workflow-evals.stdout` |
-| starter-pack contract | PASS | `bash starter-pack/scripts/verify-starter-pack-contract.sh` | 0 | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/starter-pack-contract.stdout` |
-| full profile smoke/evals | PASS | `apply-starter-pack.sh --profile full` into git-initialized temp project, then smoke/evals | 0 | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/full-profile-smoke.stdout`, `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/full-profile-evals.stdout` |
-| active task migration | PASS | `validate-active-task-migration.py --root starter-pack/project --task-plan /home/lsy/code/codex-workflow/task_plan.md --progress /home/lsy/code/codex-workflow/progress.md --findings /home/lsy/code/codex-workflow/findings.md` | 0 | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/active-task-migration.json` |
-| root evidence / loop validators | PASS | `validate-evidence-waivers.py --strict-trigger`; `validate-execution-loop-health.py --strict-trigger` | 0 | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/root-evidence-waivers.json`, `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/root-execution-loop-health.json` |
-| diff whitespace | PASS | `git diff --check` | 0 | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/git-diff-check.stdout` |
-| read-only diagnostics | PASS | `skill-curator-report.py`, `search-workflow-history.py` | 0 | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/skill-curator-report.json`, `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/search-workflow-history.json` |
+| Python syntax | PASS | `python3 -m py_compile ...` | 0 | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/py-compile.stdout` |
+| shell syntax | PASS | `bash -n verify-workflow-smoke.sh`; `sh -n run-workflow-evals.sh` | 0 | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/shell-syntax.stdout` |
+| Python behavior evals | PASS | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/python-behavior-evals.stdout` |
+| base smoke | PASS | `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/base-smoke.stdout` |
+| workflow evals | PASS | `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/workflow-evals.stdout` |
+| full profile smoke | PASS | `apply-starter-pack.sh --profile full --merge-hooks --hook-root-strategy workspace-absolute`; then temp-project smoke | 0 | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/full-apply.stdout`, `full-smoke.stdout` |
+| active task migration | PASS | `validate-active-task-migration.py --root starter-pack/project ...` | 0 | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/active-task-migration.json` |
+| diff whitespace | PASS | `git diff --check` | 0 | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/git-diff-check.stdout` |
 
 ## Final Evidence Ledger
 | acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|
-| HI-A1 loop health | HI-S1 | PASS | validator accepts changed strategy and rejects repeated failure without strategy | PASS | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/python-behavior-evals.stdout` | behavior fixture covers both positive and negative path |
-| HI-A2 reference-only compaction | HI-S2 | PASS | smoke confirms reference-only wording and active-task rules | PASS | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/base-smoke.stdout` | archived summaries remain non-authoritative |
-| HI-A3 large output policy | HI-S3 | PASS | workflow details and smoke cover output artifactization policy | PASS | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/base-smoke.stdout` | large outputs must be manifest/artifact referenced |
-| HI-A4 hardline sensitive guard | HI-S4 | PASS | hardline root removal blocks without strict flag | PASS | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/python-behavior-evals.stdout` | hardline layer is non-overridable defense-in-depth |
-| HI-A5 read-only curator/search | HI-S5 | PASS | scripts compile, smoke detects them, commands return report/search results only | PASS | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/skill-curator-report.json`, `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/search-workflow-history.json` | no auto skill mutation or raw log search |
-| HI-A6 over-claim eval | HI-S6 | PASS | behavior eval rejects PASS without evidence and WAIVED without matching waiver | PASS | `.agent-state/runs/20260524-hermes-inspired-workflow-hardening/outputs/python-behavior-evals.stdout` | prevents evidence-free completion claims |
+| MA-A1 single-main-line | MA-S1 | PASS | smoke assertions | PASS | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/base-smoke.stdout` | docs keep main Codex owner and role-aware review |
+| MA-A2 role challenge only | MA-S2 | PASS | smoke assertions | PASS | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/base-smoke.stdout` | task plan challenge is not a second plan |
+| MA-A3 scoped authorization | MA-S3 | PASS | smoke assertions | PASS | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/base-smoke.stdout` | session auth binds active task/run/repo |
+| MA-A4 reviewer trigger limits | MA-S4 | PASS | negative fixtures | PASS | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/python-behavior-evals.stdout` | rejects low/no-auth, preferred limbo, missing disposition, reviewer over-count |
+| MA-A5 reviewer packet policy | MA-S5 | PASS | negative fixture | PASS | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/python-behavior-evals.stdout` | unsafe packet policy rejected |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
@@ -86,19 +93,17 @@
 | Secret handling | not-needed |
 | Verdict | not-needed |
 | Disposition | not-needed |
-| Fallback | deterministic source validators |
+| Fallback | deterministic smoke/eval validators |
 
-## Context Compaction
-| trigger | status | action |
-|---|---|---|
-| archived summary path | not-needed | Reference-only summaries are background only, not current task instructions |
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| not-needed | assessment-only | not-created | not-needed | not-needed | not-needed | none |
 
 ## Handoff
-- 当前阶段：closed
-- 已完成：implementation edits for Hermes-inspired hardening.
+- 当前阶段：completed.
+- 已完成：role-aware multi-agent assessment, session reviewer authorization template, reviewer policy packet checks, validator/eval/smoke hardening.
 - 正在做：none.
-- 下一步：optional commit/push/sync if requested.
-- 必须先读的文件：`task_plan.md`, `findings.md`, `progress.md`
-- 归档建议：完成后复制三文件到 `.agents/tasks/20260524-hermes-inspired-workflow-hardening/`
-- 归档状态：not-archived
-- 当前最大风险：none blocking; future risk is behavior eval runner growth, already tracked as maintenance debt.
+- 下一步：commit/push only if requested.
+- 必须先读的文件：`task_plan.md`, `findings.md`, `progress.md`.
+- 当前最大风险：multi-agent remains deliberately conditional; ordinary tasks still will not use subagents unless triggers justify the cost.

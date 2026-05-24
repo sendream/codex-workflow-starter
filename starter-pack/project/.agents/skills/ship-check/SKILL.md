@@ -32,6 +32,7 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 - `progress.md` 的 `Acceptance Evidence`、`Diff-to-Plan` 和 `Failure Loop Guard`
 - `progress.md` 的 `Environment Debt Status`，仅当已知坏环境、稳定替代方案或环境修复边界影响交付
 - `progress.md` 的 `Grill Check`、`Test Evidence Gate` 和 `External Skill Intake`
+- `progress.md` 的 `Review / Audit Boundary`，仅当本次任务来自审查 / 评估 / 核查 / 复盘，或从 reviewer finding 转入实现。
 - `progress.md` 的 `Isolated Reviewer` assessment，`high / release` 必须记录；这不等于必须启动 reviewer
 - `progress.md` 的 `Active Task Migration Check`，仅当最近同步 / 升级过 workflow 资产且当前三文件仍为 active complex/high/release 任务
 - `progress.md` 的 `Defect Status`，仅当本次是 bugfix、回归、测试失败、生产问题或用户可复现异常
@@ -80,6 +81,7 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 17. 将 `Verification Matrix`、补充脚本、人工 QA 和 waiver 合成 `Final Evidence Ledger`；复杂任务 / release 缺少最终口径时不得给出无条件 `yes`。
 18. 如果临时脚本作为交付证据，检查 `Verification Script Capture` 是否记录 captured path、sha256、command 和 output artifact；缺失时不得把脚本结果当作最终证据。
 19. 如果是 `release` 级 UI / 浏览器改动，补齐 `Browser / UI Evidence`，至少记录截图、trace、report、CDP check 或明确跳过原因。
+19a. 如果当前任务来自 review / audit / 评估 / 核查 / 复盘，或从 reviewer / Gemini / 第三方 finding 转入实现，检查 `Review / Audit Boundary` 是否记录 `Mode`、`Write authorization`、`Authorization source`、`Allowed write scope` 和 `Transition decision`；`Mode=review-only / plan-only` 却出现实现证据时不得给出无条件 `yes`，可用 `.agents/scripts/validate-review-authorization.py --strict-trigger` 检查。
 20. 如果当前任务是 `high` / `release`，检查 `progress.md` 的 `Isolated Reviewer` 是否记录 assessment；缺失时不得给出无条件 `yes`。这一步默认只要求评估记录；但当 reviewer 已被评为 `preferred` 且存在任务级 / 会话级授权时，必须看到 `Start required=yes` 和 `started / unavailable / incomplete` 的具体结果，不能用“未授权”作为 fallback。可用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 做结构检查。
 20a. 如果最近同步 / 升级过 workflow 资产，且当前任务仍是 active complex/high/release，检查 Active Task Migration Check 是否通过；可用 `.agents/scripts/validate-active-task-migration.py --task-plan task_plan.md --progress progress.md`。失败时不得给出无条件 `yes`，除非有明确迁移 waiver 和后续 owner。
 21. 从这里开始属于 `release extension`；若当前任务未触发 release extension，跳到步骤 28 并只保留 core 结论。如果是 `release` / `external-system`，检查 `Release S0/S1 Red-team` 是否覆盖权限认证、生产配置、数据回退、tracked `.env` / runtime data、Release Artifact Source Gate 和 rollback point。

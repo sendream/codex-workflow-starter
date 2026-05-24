@@ -17,6 +17,13 @@
 - 需要从业务 Git 中移除已跟踪 workflow 文件时，默认使用 `git rm --cached` 或本地 exclude 方案，保留工作树文件；本地物理删除必须有用户明确授权。
 - commit / push / delivery cleanup 前可运行 `.agents/scripts/validate-workflow-overlay-boundary.py --staged-only --require-local-exclude`；失败时不得继续交付，除非用户明确授权提交 / 删除 workflow overlay。
 
+## Review / Audit Read-Only Boundary
+- 用户要求 review、audit、评估、核查、审查、复盘、还原执行过程、判断是否符合 workflow，默认只授权 repo-read 和报告，不授权改业务代码、改数据、部署、commit 或 push。
+- 用户在审查请求里给出业务项目路径，只表示允许读取该项目进行核查；不等于允许写入该项目。
+- Gemini、子 agent、第三方专家或本地 reviewer 的 finding 只能先作为 `accepted / rejected / needs-more-evidence / deferred` 裁决输入；“接受 finding”不是“授权实现修复”。
+- 在 review / audit 上下文中，含糊的“继续推进 / 开始优化 / 按你的建议”默认理解为继续收敛方案或准备修复计划；转入写文件必须有明确的“修复 / 实现 / 改代码 / 更新文件 / 部署 / 提交”等授权。
+- 从只读审查转入实现前，必须确认目标 repo/path、允许写入范围和禁止动作；`high` / `release` 或业务项目写入应在 `progress.md` 的 `Review / Audit Boundary` 记录授权来源和范围。
+
 ## Task Classification
 先判断任务是 fast path 还是 complex-task path。仅步骤多不等于复杂任务。
 
@@ -74,6 +81,7 @@ Complex-task path 触发任一条件即启用：
 | 刚同步 / 升级 starter-pack、workflow 模板、validators、skills 或 hooks，且当前存在 active complex/high/release 三文件 | `workflow-details.md` 的 Active Task Migration Check；必要时运行 `.agents/scripts/validate-active-task-migration.py --task-plan task_plan.md --progress progress.md --findings findings.md`，先迁移当前三文件并确认 active task id 一致，再继续实现或收口 |
 | `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high / release` | `workflow-details.md` 的 Behavior / Example Contract；在 `task_plan.md` 记录 Behavior Scenarios / Example Table / Interface Contract Delta，并用 `scenario_id` 连接验证证据 |
 | 需要维护三文件 | `.agents/skills/planning-with-files/SKILL.md` 和 `.agents/templates/` |
+| review / audit / 评估 / 核查 / 审查 / 复盘 / 是否符合 workflow / 还原执行过程，或准备从审查 finding 转为实现 | 本文件 Review / Audit Read-Only Boundary；需要细则时读 `workflow-details.md` 的 Review-to-Implementation Authorization Gate；必要时运行 `.agents/scripts/validate-review-authorization.py --strict-trigger` |
 | 准备代码 review、commit / push，或 `standard` 以上代码行为变化 | `code_review.md` |
 | 准备交付、发布或用户点名 ship-check | `.agents/skills/ship-check/SKILL.md` |
 | 准备清理交付物、移除内部 agent 文件、commit / push 或源码打包 | 本文件 Local Workflow Overlay Boundary；必要时运行 `.agents/scripts/validate-workflow-overlay-boundary.py --staged-only --require-local-exclude`，只能取消跟踪 / 排除交付，不得删除本地 overlay |
@@ -82,7 +90,7 @@ Complex-task path 触发任一条件即启用：
 | 涉及浏览器自动化、第三方 UI / DOM 库、`node_modules`、`patch-package`、组件 adapter、CSS / DOM workaround | `workflow-details.md` 的 Dependency / Browser Patch Gate；第三方补丁必须是最后手段 |
 | 任务目标涉及环境修复、构建 / 测试基础设施、部署、SSH、浏览器自动化、外部命令失败、重复失败、known-bad path 命中，或 `release / external-system` 风险 | `.agents/references/project-conventions.md` 和 `.agents/references/common-pitfalls.md`；命中已知坏路径时，按 Known-Bad Path Guard / Environment Debt Gate 先用已记录的稳定路径，或说明为什么本轮要重新验证 / 修复坏路径 |
 | `release / external-system` 构建 jar / dist / container / 部署包 | `workflow-details.md` 的 Release Artifact Source Gate；部署前记录 `clean-source-build / source-manifest-build / allowed-diff-build` 和 `.agent-state/runs/<run_id>/release-source/`；dirty worktree 新包必须包含 `intended-source-files.json` per-file sha256，必要时用 `.agents/scripts/validate-release-artifact-source.py --strict-trigger` 验证；风险接受只能走 `Source mode=blocked` + 完整 waiver |
-| high / release 需要评估只读 reviewer | `workflow-details.md` 的 External / Isolated Agent Review；必须在 `progress.md` 记录 assessment。若 `preferred` reviewer 已获任务级 / 会话级授权且工具可用，必须启动；否则写明未授权、工具不可用或 review-incomplete。必要时用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 验证 assessment，用 `.agents/scripts/validate-role-review-packet.py --risk-tier high|release` 验证已创建 packet |
+| high / release 需要评估只读 reviewer 或多视角 challenge | `workflow-details.md` 的 External / Isolated Agent Review / Multi-Agent Role Assessment；必须在 `progress.md` 记录 assessment。若 `preferred` reviewer 已获任务级 / 会话级授权且工具可用，必须启动；否则写明未授权、工具不可用或 review-incomplete。默认最多 1 个 reviewer，`release + external-system` 且风险面不同才允许 2 个；必要时用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 验证 assessment，用 `.agents/scripts/validate-role-review-packet.py --risk-tier high|release` 验证已创建 packet |
 | UI / 浏览器 / release 级可视回归 | `.agents/references/browser-regression.md`（如项目启用） |
 | high / release 或需要外部质量工具 | `.agents/references/tooling-map.md`，优先 `.agents/scripts/tooling-router.py --mode plan` |
 | Graphify 决策、状态、刷新或 stale 判断 | `.agents/references/workflow-details.md` 的 Graphify Decision、`.agents/references/project-conventions.md` 和 graphify scripts；不自动生成图谱 |
@@ -102,6 +110,7 @@ Complex-task path 触发任一条件即启用：
 - 外部 skill 仓库只作为候选 catalog，不是默认依赖；不批量安装到全局或 starter-pack。
 - 外部规划 / triage 类 skill 默认不引入；不得创建第二套 plan、issue、progress 或交付状态源。
 - 外部写操作（PR 评论、push、部署、关闭 issue、更新 Sentry / Linear / Jira 等）必须显式授权，并纳入 Push Gate / Code Review Gate。
+- 审查 / 评估 / 核查 / 复盘类请求默认只读；finding、建议、Conditional Pass 或用户认可审查结论，都不是实现授权。转入写文件必须重新确认写入范围。
 - 普通 workspace 内代码编辑、读文件、搜索和本地非破坏性 test / lint / build 不需要人工确认；只在 commit / push、外部写、破坏性操作、生产或敏感操作前确认。
 - delivery cleanup 不是删除本地 workflow overlay 的授权；“不要上传 / 不要提交 agent 文件”只表示从 staging、Git tracking 或交付包排除，不表示 `rm -rf .agents`、删除 `AGENTS.md` 或清空三文件。
 - Graphify refresh 是风险动作：只能显式运行 `.agents/scripts/graphify-refresh.sh --dry-run <source-root>`，用户确认后才允许 `--yes`；tooling-router 和 hooks 不得自动刷新。

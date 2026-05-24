@@ -20,9 +20,12 @@ PLACEHOLDERS = {
     "none / task / session / revoked",
     "yes / no / not-needed",
     "started / unavailable / incomplete / not-needed",
+    "not-created",
 }
 TEMPLATE_MARKERS = ("待填写", "<run_id>")
 HIGH_RISK_TIERS = {"high", "release"}
+RESOLVED_DISPOSITIONS = {"accepted", "rejected", "needs-more-evidence", "deferred"}
+ROLE_REVIEW_PLACEHOLDERS = {"", "not-needed", "待填写"}
 VALID_DECISIONS = {
     "not-needed",
     "assessment-only",
@@ -177,6 +180,7 @@ def risk_context(task_plan_text: str, progress_text: str) -> dict[str, Any]:
     preferred_required = external_system and (release or "release" in combined) and bool(preferred_signals)
 
     return {
+        "tier": tier,
         "risk_section": risk_section.strip(),
         "impact_section": impact_section.strip(),
         "high_or_release": high_or_release,
@@ -185,6 +189,42 @@ def risk_context(task_plan_text: str, progress_text: str) -> dict[str, Any]:
         "preferred_signals": preferred_signals,
         "preferred_required": preferred_required,
     }
+
+
+def role_review_summary_has_disposition(progress_text: str) -> bool:
+    rows = extract_table(progress_text, "## Role Review Summary")
+    for row in rows:
+        disposition = clean_cell(row.get("disposition", "")).lower()
+        if disposition in RESOLVED_DISPOSITIONS:
+            return True
+    return False
+
+
+def role_review_summary_rows(progress_text: str) -> list[dict[str, str]]:
+    real_rows: list[dict[str, str]] = []
+    for row in extract_table(progress_text, "## Role Review Summary"):
+        role = clean_cell(row.get("role", "")).lower()
+        if role in ROLE_REVIEW_PLACEHOLDERS:
+            continue
+        real_rows.append(row)
+    return real_rows
+
+
+def role_review_summary_disposition_errors(rows: list[dict[str, str]]) -> list[str]:
+    errors: list[str] = []
+    for row in rows:
+        role = clean_cell(row.get("role", "unknown"))
+        disposition = clean_cell(row.get("disposition", "")).lower()
+        if disposition not in RESOLVED_DISPOSITIONS:
+            errors.append(f"Role Review Summary row for {role} requires main Codex disposition")
+    return errors
+
+
+def explicit_extra_reviewer_budget(progress_text: str) -> bool:
+    text = progress_text.lower()
+    return ("explicit user" in text or "用户明确" in text or "user request" in text) and (
+        "budget" in text or "预算" in text or "time" in text or "token" in text
+    )
 
 
 def validate(
@@ -232,6 +272,9 @@ def validate(
     reviewer_tool = assessment.get("reviewer_tool", "")
     reason_and_tool = f"{reason}\n{reviewer_tool}".lower()
     authorized = authorization_scope in AUTHORIZED_SCOPES
+    has_role_review_disposition = role_review_summary_has_disposition(progress_text)
+    role_rows = role_review_summary_rows(progress_text)
+    role_count = len(role_rows)
 
     if strict_required and not assessment_present:
         errors.append("high/release tasks require an Isolated Reviewer assessment record in progress.md")
@@ -288,6 +331,20 @@ def validate(
             if not any(term in reason_and_tool for term in NO_AUTH_TERMS):
                 errors.append("not-authorized reviewer decision requires explicit authorization reason")
 
+    if strict_trigger and assessment_present:
+        errors.extend(role_review_summary_disposition_errors(role_rows))
+        if role_count > 1 and not (context["release"] and context["external_system"]):
+            errors.append("multiple role reviewers are only allowed for release + external-system or explicit user-scoped budget")
+        if role_count > 2 and not explicit_extra_reviewer_budget(progress_text):
+            errors.append("more than two role reviewers requires explicit user request plus scope/time/token budget")
+        if context["tier"] == "low" and trigger_decision in {"preferred", "started"} and not authorized:
+            errors.append("low/fast-path tasks cannot start or prefer isolated reviewer without explicit task/session authorization")
+        if authorized and trigger_decision == "preferred":
+            errors.append("authorized preferred reviewer cannot remain preferred; it must start or record unavailable/incomplete")
+        if trigger_decision in {"started", "unavailable", "incomplete", "reviewer-unavailable", "review-incomplete"} or not is_placeholder(input_package, allow_not_needed=True):
+            if not has_role_review_disposition:
+                errors.append("started/unavailable/incomplete reviewer paths require Role Review Summary with main Codex disposition")
+
     if assessment_present and not strict_required and trigger_decision and trigger_decision not in VALID_DECISIONS and not is_placeholder(trigger_decision):
         warnings.append(f"Isolated Reviewer Trigger decision is not recognized: {trigger_decision}")
 
@@ -307,6 +364,8 @@ def validate(
         "high_or_release": context["high_or_release"],
         "release": context["release"],
         "external_system": context["external_system"],
+        "role_review_disposition_present": has_role_review_disposition,
+        "role_review_count": role_count,
     }
 
 

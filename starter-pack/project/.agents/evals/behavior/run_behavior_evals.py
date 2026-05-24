@@ -143,6 +143,14 @@ def valid_role_packet_fixture(packet: Path) -> None:
         """# Packet
 Task: review only
 
+## Reviewer Policy
+| field | value |
+|---|---|
+| write_scope | none |
+| allowed_actions | read, rg, git diff, git status |
+| prohibited_actions | write, edit, task_plan, progress, findings, source changes, deploy, db write, commit, push, secrets, new state source |
+| state_source_policy | no second state source; findings only, main Codex writes disposition |
+
 ## Review Evidence Index
 | check_id | command | exit_code | status | artifact_path | stdout_stderr_summary_path | run_id | timestamp | waiver_id |
 |---|---|---|---|---|---|---|---|---|
@@ -202,7 +210,20 @@ def invalid_role_packet_fixture(packet: Path) -> None:
 
 
 def light_role_packet_fixture(packet: Path) -> None:
-    write(packet / "review-packet.md", "# Packet\nTask: light review only\n")
+    write(
+        packet / "review-packet.md",
+        """# Packet
+Task: light review only
+
+## Reviewer Policy
+| field | value |
+|---|---|
+| write_scope | none |
+| allowed_actions | read, rg, git diff, git status |
+| prohibited_actions | write, edit, task_plan, progress, findings, source changes, deploy, db write, commit, push, secrets, new state source |
+| state_source_policy | no second state source; findings only, main Codex writes disposition |
+""",
+    )
     write(packet / "diff.patch", "diff --git a/a b/a\n")
     write(packet / "changed-files.txt", "docs/a.md\n")
     write(packet / "evidence-ledger.md", "# Evidence\nnot-needed for light review\n")
@@ -244,6 +265,24 @@ def invalid_hash_role_packet_fixture(packet: Path) -> None:
 | generated_by | main Codex |
 | readonly_snapshot | true |
 | authoritative_source | task_plan.md |
+""",
+    )
+
+
+def invalid_policy_role_packet_fixture(packet: Path) -> None:
+    light_role_packet_fixture(packet)
+    write(
+        packet / "review-packet.md",
+        """# Packet
+Task: unsafe review policy
+
+## Reviewer Policy
+| field | value |
+|---|---|
+| write_scope | repo |
+| allowed_actions | read, rg |
+| prohibited_actions | secrets |
+| state_source_policy | reviewer may update progress |
 """,
     )
 
@@ -385,6 +424,11 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Verdict | review-incomplete |
 | Disposition | needs-more-evidence |
 | Fallback | local S0/S1 red-team completed with rollback evidence |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| release | unavailable reviewer with fallback | not-created | release-risk | incomplete | needs-more-evidence | reviewer unavailable |
 """
     elif kind == "release-preferred-session-no-auth-excuse":
         task = """# Task Plan
@@ -465,6 +509,11 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Verdict | needs-more-evidence |
 | Disposition | needs-more-evidence |
 | Fallback | not-needed |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| release | authorized reviewer started | .agent-state/runs/r1/isolated-review/ | release-risk | needs-more-evidence | needs-more-evidence | none |
 """
     elif kind == "release-preferred-session-tool-unavailable":
         task = """# Task Plan
@@ -505,6 +554,11 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Verdict | review-incomplete |
 | Disposition | needs-more-evidence |
 | Fallback | local S0/S1 red-team completed with rollback evidence |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| release | authorized reviewer unavailable | .agent-state/runs/r1/isolated-review/ | release-risk | incomplete | needs-more-evidence | reviewer unavailable |
 """
     elif kind == "release-preferred-no-auth":
         task = """# Task Plan
@@ -546,6 +600,195 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Disposition | needs-more-evidence |
 | Fallback | local S0/S1 red-team completed with rollback evidence |
 """
+    elif kind == "low-started-no-auth":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：low
+
+## Impact Scope
+- Scope：repo
+"""
+        progress = """# Progress
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | no |
+| Trigger decision | started |
+| Reason | typo-only task should not have started reviewer |
+| Authorization scope | none |
+| Authorization source | not-needed |
+| Start required | no |
+| Start result | started |
+| Reviewer tool | Codex subagent |
+| Model policy | inherit-main-model |
+| Reasoning effort | inherited |
+| Timeout policy | review-incomplete |
+| Input package | .agent-state/runs/r1/isolated-review/ |
+| Review focus | quality |
+| Secret handling | metadata-only |
+| Verdict | pass |
+| Disposition | accepted |
+| Fallback | not-needed |
+"""
+    elif kind == "high-preferred-authorized":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Impact Scope
+- Scope：repo
+"""
+        progress = """# Progress
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | preferred |
+| Reason | high task with task authorization |
+| Authorization scope | task |
+| Authorization source | user message for active task |
+| Start required | yes |
+| Start result | not-needed |
+| Reviewer tool | Codex subagent |
+| Model policy | inherit-main-model |
+| Reasoning effort | xhigh |
+| Timeout policy | review-incomplete |
+| Input package | not-created |
+| Review focus | security |
+| Secret handling | metadata-only |
+| Verdict | not-needed |
+| Disposition | not-needed |
+| Fallback | not-needed |
+"""
+    elif kind == "release-preferred-session-started-no-summary":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：release
+
+## Impact Scope
+- Scope：external-system
+"""
+        progress = """# Progress
+
+## Release Artifact Source Gate
+| item | value |
+|---|---|
+| Required | yes |
+| Source mode | allowed-diff-build |
+| Artifact | container |
+| Unrelated dirty source disposition | reviewed |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | started |
+| Reason | release external-system deploy rollback dirty-worktree risk; session authorization present |
+| Authorization scope | session |
+| Authorization source | user message for active task |
+| Start required | yes |
+| Start result | started |
+| Reviewer tool | Codex subagent |
+| Model policy | inherit-main-model |
+| Reasoning effort | xhigh |
+| Timeout policy | review-incomplete |
+| Input package | .agent-state/runs/r1/isolated-review/ |
+| Review focus | release-risk |
+| Secret handling | redacted |
+| Verdict | needs-more-evidence |
+| Disposition | needs-more-evidence |
+| Fallback | not-needed |
+"""
+    elif kind == "high-two-role-summary":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Impact Scope
+- Scope：repo
+"""
+        progress = """# Progress
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | started |
+| Reason | high task with multiple reviewer roles but not release external-system |
+| Authorization scope | task |
+| Authorization source | user message for active task |
+| Start required | yes |
+| Start result | started |
+| Reviewer tool | Codex subagent |
+| Model policy | inherit-main-model |
+| Reasoning effort | xhigh |
+| Timeout policy | review-incomplete |
+| Input package | .agent-state/runs/r1/isolated-review/ |
+| Review focus | mixed |
+| Secret handling | redacted |
+| Verdict | needs-more-evidence |
+| Disposition | needs-more-evidence |
+| Fallback | not-needed |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| security | high task | .agent-state/runs/r1/role-review/security/ | security | pass | accepted | none |
+| qa | high task | .agent-state/runs/r1/role-review/qa/ | test-coverage | pass | accepted | none |
+"""
+    elif kind == "release-three-role-no-budget":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：release
+
+## Impact Scope
+- Scope：external-system
+"""
+        progress = """# Progress
+
+## Release Artifact Source Gate
+| item | value |
+|---|---|
+| Required | yes |
+| Source mode | allowed-diff-build |
+| Artifact | container |
+| Unrelated dirty source disposition | reviewed |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | started |
+| Reason | release external-system deploy rollback dirty-worktree risk; session authorization present |
+| Authorization scope | session |
+| Authorization source | user message for active task |
+| Start required | yes |
+| Start result | started |
+| Reviewer tool | Codex subagent |
+| Model policy | inherit-main-model |
+| Reasoning effort | xhigh |
+| Timeout policy | review-incomplete |
+| Input package | .agent-state/runs/r1/isolated-review/ |
+| Review focus | mixed |
+| Secret handling | redacted |
+| Verdict | needs-more-evidence |
+| Disposition | needs-more-evidence |
+| Fallback | not-needed |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| release | release risk | .agent-state/runs/r1/role-review/release/ | release-risk | pass | accepted | none |
+| security | auth risk | .agent-state/runs/r1/role-review/security/ | security | pass | accepted | none |
+| qa | waiver risk | .agent-state/runs/r1/role-review/qa/ | test-coverage | pass | accepted | none |
+"""
     else:
         raise ValueError(f"unknown reviewer assessment fixture kind: {kind}")
 
@@ -560,6 +803,7 @@ def active_migration_fixture(root: Path, valid: bool) -> None:
         "validate-traceability.py",
         "validate-evidence-waivers.py",
         "validate-reviewer-assessment.py",
+        "validate-review-authorization.py",
     ):
         shutil.copy2(ROOT / ".agents" / "scripts" / script_name, scripts_dir / script_name)
 
@@ -696,6 +940,94 @@ def active_migration_id_mismatch_fixture(root: Path) -> None:
     write(root / "progress.md", progress)
 
 
+def review_authorization_fixture(root: Path, kind: str) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Active Task Snapshot
+- Current task: `review-auth-fixture`
+
+## Risk Tier
+- Tier：high
+
+## Requirement Contract
+- Goal: audit whether the business project followed the workflow.
+- Non-goals: review-only; do not implement; do not modify business code.
+""",
+    )
+    if kind == "review-only-with-implementation":
+        progress = """# Progress
+
+## Current Status
+- Task: `review-auth-fixture`
+- Current phase: executing
+
+## Review / Audit Boundary
+| item | value |
+|---|---|
+| Mode | review-only |
+| Write authorization | none |
+| Authorization source | not-needed |
+| Allowed write scope | not-needed |
+| Prohibited actions | business-code-write / deploy / commit / push |
+| Finding disposition policy | accepted-as-finding-only |
+| Transition decision | stay-readonly |
+
+## Run Evidence
+| run_id | trace_id | tool / command | status | manifest / artifact | notes |
+|---|---|---|---|---|---|
+| r1 | t1 | pytest tests/test_api.py | pass | .agent-state/runs/r1/pytest.log | backend fix implemented |
+"""
+    elif kind == "review-only-plan":
+        progress = """# Progress
+
+## Current Status
+- Task: `review-auth-fixture`
+- Current phase: review
+
+## Review / Audit Boundary
+| item | value |
+|---|---|
+| Mode | review-only |
+| Write authorization | none |
+| Authorization source | not-needed |
+| Allowed write scope | not-needed |
+| Prohibited actions | business-code-write / deploy / commit / push |
+| Finding disposition policy | accepted-as-finding-only |
+| Transition decision | stay-readonly |
+
+## Summary
+Only findings and proposed remediation plan were produced.
+"""
+    elif kind == "implementation-authorized":
+        progress = """# Progress
+
+## Current Status
+- Task: `review-auth-fixture`
+- Current phase: executing
+
+## Review / Audit Boundary
+| item | value |
+|---|---|
+| Mode | implementation-authorized |
+| Write authorization | task |
+| Authorization source | user message: "同意开始修复" for this repo |
+| Allowed write scope | starter-pack/project/.agents/scripts and workflow docs only |
+| Prohibited actions | deploy / external-write / business-code-write |
+| Finding disposition policy | implementation-approved |
+| Transition decision | implement-authorized |
+
+## Run Evidence
+| run_id | trace_id | tool / command | status | manifest / artifact | notes |
+|---|---|---|---|---|---|
+| r1 | t1 | python3 -m py_compile script.py | pass | .agent-state/runs/r1/py.log | validator implemented |
+"""
+    else:
+        raise ValueError(f"unknown review authorization fixture kind: {kind}")
+    write(root / "progress.md", progress)
+
+
 def knowledge_fixture(root: Path, valid: bool) -> None:
     row = (
         "| `README.md` | promote | updated | findings.md | high | feature changes | done |\n"
@@ -821,6 +1153,7 @@ def overlay_fixture(root: Path) -> None:
         ".agents/scripts/validate-evidence-waivers.py",
         ".agents/scripts/validate-release-artifact-source.py",
         ".agents/scripts/validate-reviewer-assessment.py",
+        ".agents/scripts/validate-review-authorization.py",
         ".agents/scripts/verify-workflow-smoke.sh",
         ".agents/scripts/run-workflow-evals.sh",
     ):
@@ -1020,6 +1353,27 @@ def main() -> int:
             result.stderr,
         )
 
+        invalid_policy_role_packet_fixture(tmp_root / "packet-invalid-policy")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                "packet-invalid-policy",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "role review packet validator rejects unsafe reviewer policy",
+            result.returncode != 0 and "write_scope" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
         invalid_role_packet_fixture(tmp_root / "packet-invalid")
         result = run(
             [
@@ -1050,6 +1404,26 @@ def main() -> int:
             tmp_root,
         )
         failures += expect("reviewer assessment validator allows standard missing assessment", result.returncode == 0, result.stdout, result.stderr)
+
+        reviewer_assessment_fixture(tmp_root / "reviewer-low-started-no-auth", "low-started-no-auth")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-low-started-no-auth"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator rejects low task reviewer start without authorization",
+            result.returncode != 0 and "low/fast-path" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
 
         reviewer_assessment_fixture(tmp_root / "reviewer-high-missing", "high-missing")
         result = run(
@@ -1086,6 +1460,26 @@ def main() -> int:
         )
         failures += expect("reviewer assessment validator accepts high assessment-only with reason", result.returncode == 0, result.stdout, result.stderr)
 
+        reviewer_assessment_fixture(tmp_root / "reviewer-high-preferred-authorized", "high-preferred-authorized")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-high-preferred-authorized"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator rejects authorized preferred reviewer without start result",
+            result.returncode != 0 and "cannot remain preferred" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
         reviewer_assessment_fixture(tmp_root / "reviewer-release-preferred-missing", "release-preferred-missing")
         result = run(
             [
@@ -1120,6 +1514,66 @@ def main() -> int:
             tmp_root,
         )
         failures += expect("reviewer assessment validator accepts release unavailable with fallback", result.returncode == 0, result.stdout, result.stderr)
+
+        reviewer_assessment_fixture(tmp_root / "reviewer-release-started-no-summary", "release-preferred-session-started-no-summary")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-release-started-no-summary"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator rejects started reviewer without Role Review Summary disposition",
+            result.returncode != 0 and "role review summary" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        reviewer_assessment_fixture(tmp_root / "reviewer-high-two-roles", "high-two-role-summary")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-high-two-roles"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator rejects multiple role reviewers outside release external-system",
+            result.returncode != 0 and "multiple role reviewers" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        reviewer_assessment_fixture(tmp_root / "reviewer-release-three-roles", "release-three-role-no-budget")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-release-three-roles"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator rejects more than two role reviewers without explicit budget",
+            result.returncode != 0 and "more than two role reviewers" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
 
         reviewer_assessment_fixture(tmp_root / "reviewer-release-session-no-auth-excuse", "release-preferred-session-no-auth-excuse")
         result = run(
@@ -1234,6 +1688,79 @@ def main() -> int:
         failures += expect(
             "active task migration validator rejects active task id mismatch",
             result.returncode != 0 and "active task id mismatch" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        review_authorization_fixture(tmp_root / "review-auth-invalid", "review-only-with-implementation")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-review-authorization.py"),
+                "--root",
+                str(tmp_root / "review-auth-invalid"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "review authorization validator rejects review-only task with implementation evidence",
+            result.returncode != 0 and "review-only" in result.stdout.lower() and "implementation evidence" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        review_authorization_fixture(tmp_root / "review-auth-plan", "review-only-plan")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-review-authorization.py"),
+                "--root",
+                str(tmp_root / "review-auth-plan"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect("review authorization validator accepts review-only planning output", result.returncode == 0, result.stdout, result.stderr)
+
+        review_authorization_fixture(tmp_root / "review-auth-implementation", "implementation-authorized")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-review-authorization.py"),
+                "--root",
+                str(tmp_root / "review-auth-implementation"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect("review authorization validator accepts explicit implementation authorization", result.returncode == 0, result.stdout, result.stderr)
+
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-review-authorization.py"),
+                "--root",
+                str(ROOT),
+                "--task-plan",
+                ".agents/templates/task_plan.md",
+                "--progress",
+                ".agents/templates/progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            ROOT,
+        )
+        failures += expect(
+            "review authorization validator skips raw templates by default",
+            result.returncode == 0 and '"status": "skipped"' in result.stdout,
             result.stdout,
             result.stderr,
         )

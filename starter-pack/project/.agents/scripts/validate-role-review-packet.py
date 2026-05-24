@@ -41,6 +41,27 @@ SCENARIO_METADATA_FIELDS = (
     "readonly_snapshot",
     "authoritative_source",
 )
+REVIEWER_POLICY_FIELDS = (
+    "write_scope",
+    "allowed_actions",
+    "prohibited_actions",
+    "state_source_policy",
+)
+ALLOWED_ACTION_TERMS = ("read", "rg", "git diff", "git status")
+PROHIBITED_ACTION_TERMS = (
+    "write",
+    "edit",
+    "task_plan",
+    "progress",
+    "findings",
+    "source",
+    "deploy",
+    "db write",
+    "commit",
+    "push",
+    "secrets",
+    "new state source",
+)
 PLACEHOLDER_MARKERS = (
     "待填写",
     "<run_id>",
@@ -214,6 +235,48 @@ def validate_scenario_snapshot_metadata(packet: Path) -> list[str]:
     return errors
 
 
+def normalize_policy_text(value: str) -> str:
+    return clean_cell(value).lower().replace("-", " ").replace("/", " ")
+
+
+def validate_reviewer_policy(packet: Path) -> list[str]:
+    review_packet = packet / "review-packet.md"
+    if not review_packet.is_file():
+        return []
+    text = review_packet.read_text(encoding="utf-8", errors="ignore")
+    rows = extract_table(text, "## Reviewer Policy")
+    if not rows:
+        return ["review-packet.md: missing ## Reviewer Policy table"]
+
+    policy = {normalize_key(row.get("field", "")): row.get("value", "") for row in rows}
+    errors: list[str] = []
+    for field in REVIEWER_POLICY_FIELDS:
+        if field not in policy:
+            errors.append(f"review-packet.md: Reviewer Policy missing {field}")
+            continue
+        if is_placeholder_value(policy[field]):
+            errors.append(f"review-packet.md: Reviewer Policy {field} is missing")
+
+    write_scope = normalize_policy_text(policy.get("write_scope", ""))
+    if write_scope and write_scope != "none":
+        errors.append("review-packet.md: Reviewer Policy write_scope must be none")
+
+    allowed_actions = normalize_policy_text(policy.get("allowed_actions", ""))
+    for term in ALLOWED_ACTION_TERMS:
+        if term not in allowed_actions:
+            errors.append(f"review-packet.md: Reviewer Policy allowed_actions must include {term}")
+
+    prohibited_actions = normalize_policy_text(policy.get("prohibited_actions", ""))
+    for term in PROHIBITED_ACTION_TERMS:
+        if term not in prohibited_actions:
+            errors.append(f"review-packet.md: Reviewer Policy prohibited_actions must include {term}")
+
+    state_source_policy = normalize_policy_text(policy.get("state_source_policy", ""))
+    if state_source_policy and "second" not in state_source_policy:
+        errors.append("review-packet.md: Reviewer Policy state_source_policy must forbid second state sources")
+    return errors
+
+
 def validate_findings(packet: Path) -> list[str]:
     findings = packet / "findings.json"
     if not findings.exists():
@@ -280,6 +343,7 @@ def validate(packet: Path, strict_evidence: bool = False) -> dict[str, Any]:
         errors.extend(scan_text(path))
 
     errors.extend(validate_findings(packet))
+    errors.extend(validate_reviewer_policy(packet))
     errors.extend(validate_review_evidence_index(packet, strict=strict_evidence))
     errors.extend(validate_scenario_snapshot_metadata(packet))
 

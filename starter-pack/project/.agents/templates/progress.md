@@ -57,6 +57,19 @@
 | push_gate | not-needed / done / blocked | 待填写 |
 | external_skill_intake | not-needed / catalog-only / repo-local / tooling-router / rejected / trial | 待填写 |
 
+## Review / Audit Boundary
+> 审查、评估、核查、复盘、还原执行过程或“是否符合 workflow”类任务填写；默认只读。接受 finding 不等于授权实现。可用 `.agents/scripts/validate-review-authorization.py --strict-trigger` 检查。
+
+| item | value |
+|---|---|
+| Mode | review-only / plan-only / implementation-authorized / not-needed |
+| Write authorization | none / task / session / revoked / not-needed |
+| Authorization source | user message / task instruction with active task / run_id / repo path / not-needed |
+| Allowed write scope | repo/path/files / not-needed |
+| Prohibited actions | deploy / commit / push / external-write / business-code-write / none |
+| Finding disposition policy | accepted-as-finding-only / implementation-approved / not-needed |
+| Transition decision | stay-readonly / ask-user / implement-authorized / not-needed |
+
 ## Run Evidence
 > 记录本轮关键工具运行证据；日志和 JSON 摘要优先放在 `.agent-state/runs/<run_id>/`，不要把长日志直接粘贴到本文。
 > 如存在 `.agent-state/runs/<run_id>/manifest.json`，优先引用 manifest；旧 `.agents/runs/<run_id>/...` 只做兼容读取。本文只保留摘要和链接。
@@ -225,12 +238,25 @@
 | Disposition | accepted / rejected / needs-more-evidence / deferred / not-needed |
 | Fallback | local S0/S1 red-team / reviewer-unavailable waiver / not-needed |
 
+## Session Reviewer Authorization
+> 仅在用户明确给出当前任务 / 会话的只读 reviewer 授权时填写；否则写 `not-needed`。授权只对当前 active task / run_id / repo path 有效，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
+
+| item | value |
+|---|---|
+| Active task id | `<task_id>` / not-needed |
+| Run ID | `<run_id>` / not-needed |
+| Repo path | 待填写 / not-needed |
+| Authorized roles | requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed / not-needed |
+| Scope | read-only / not-needed |
+| Expires | active task completion / target path change / permission expansion / cross-session recovery / external-write / not-needed |
+| Granted by | user / task instruction / not-needed |
+
 ## Role Review Summary
-> 仅在启动 isolated reviewer 或其他只读风险 reviewer 后填写；不创建第二套 plan / progress / handoff。
+> 仅在启动 isolated reviewer 或其他只读风险 reviewer 后填写；一行一个 reviewer role，只记录已启动或明确 assessment 的角色；不创建第二套 plan / progress / handoff。
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| not-needed / requirements / qa / security / release / docs-api | 待填写 | `.agent-state/runs/<run_id>/isolated-review/` / `.agent-state/runs/<run_id>/role-review/<role>/` / not-needed | quality / security / test-coverage / release-risk / mixed | pass / needs-more-evidence / blocking / incomplete / not-needed | accepted / rejected / needs-more-evidence / deferred / not-needed | none / 待填写 |
+| not-needed / requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed | 待填写 | `.agent-state/runs/<run_id>/isolated-review/` / `.agent-state/runs/<run_id>/role-review/<role>/` / not-needed | quality / security / test-coverage / release-risk / knowledge-promotion / mixed | pass / needs-more-evidence / blocking / incomplete / not-needed | accepted / rejected / needs-more-evidence / deferred / not-needed | none / 待填写 |
 
 ## Sensitive Operations
 > 没有则写 `none`；有则说明命令意图、影响范围、确认状态和回退点。

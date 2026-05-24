@@ -92,15 +92,56 @@ Trigger Eval：
 - Expected artifacts：明确最多允许写入的路径；默认不得写 `.codex/`、全局 Codex Home 或外部系统。
 - Exit criteria：说明成功、失败和回退条件。不要写自动 collision 判定脚本；这只是准入 checklist 和 review 证据。
 
+## Review-to-Implementation Authorization Gate
+Review / audit / 评估 / 核查 / 审查 / 复盘类任务默认是只读任务。该 gate 用来防止“审查发现问题”被误读成“可以直接修代码”。
+
+触发条件：
+- 用户目标是审查、评估、核查、复盘、还原执行过程、判断是否符合 workflow，或只要求总结 / 提方案。
+- Gemini、子 agent、第三方专家、本地 reviewer、ship-check 或 code review 输出 finding 后，准备从 finding 裁决转入修改文件。
+- 用户在 review 上下文中说“继续推进 / 开始优化 / 按你的建议”，但没有明确说“实现 / 修复 / 改代码 / 更新文件 / 部署 / 提交”。
+
+规则：
+- 业务项目路径只授权读取核查，不授权写入该项目。
+- `accepted` finding 只表示主 Codex 认可该问题存在；它不是 implementation authorization。
+- S0 / S1 只提高修复紧迫性，不绕过用户授权、写入范围、Push Gate 或 Sensitive Operations。
+- 转入实现前必须明确：目标 repo/path、允许写入范围、禁止动作、是否允许测试 / 构建 / 部署、是否允许 commit / push。
+- `high` / `release`、业务项目写入、生产 / 外部系统、多个 reviewer finding 或长会话时，在 `progress.md` 记录 `Review / Audit Boundary`。
+
+记录口径：
+- `Mode=review-only / plan-only` 时，只能读、分析、写报告、写计划；不得写业务源码或执行交付动作。
+- `Mode=implementation-authorized` 时，必须同时记录 `Write authorization=task/session`、`Authorization source`、`Allowed write scope`、`Finding disposition policy=implementation-approved` 和 `Transition decision=implement-authorized`。
+- 可用 `.agents/scripts/validate-review-authorization.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger --format json` 检查 review/audit 任务是否在无授权情况下出现实现证据。
+
 ## External / Isolated Agent Review
 Isolated reviewer 是 `enhanced-review` 的条件增强项，不是默认 gate、主流程或第二事实源。
+
+`Multi-Agent Role Assessment` 是 isolated reviewer 的角色化评估口径，不是新的 workflow、编队机制或实现授权。主 Codex 仍负责上下文、计划、实现、证据维护和最终裁决；子 agent / 外部 reviewer 只做只读 challenge。
+
+Role-aware policy：
+- `isolated reviewer` 可以按角色聚焦，不新增 Multi-Agent 状态源；角色只决定 reviewer 问什么，主状态仍是 `task_plan.md` / `findings.md` / `progress.md`。
+- 可选角色：`requirements`、`plan-consistency`、`architecture`、`qa`、`security`、`release`、`knowledge`、`docs-api`、`mixed`。
+- 默认最多启动 1 个 reviewer；只有 `release + external-system` 且风险面明显不同，才允许 2 个不同角色 reviewer；超过 2 个必须用户明确点名并给出范围 / 时间 / token 预算。
+- reviewer 只输出 finding；不得输出新计划、新进度、新 owner / due date 列表，且不得维护第二套状态源。
+
+Role Trigger Matrix：
+
+| 场景 | 策略 |
+|---|---|
+| fast path / low | 不启动子 agent；只允许 `micro-local-check`，除非用户明确要求只读 reviewer |
+| standard 普通改动 | 默认不启动；需求易误解、字段契约、跨层行为时可评估 1 个 `requirements` 或 `qa` reviewer |
+| high | 必须记录 assessment；默认 0-1 个最相关 reviewer |
+| high + auth / DB / data flow / core behavior | 倾向评估 `security` / `architecture` / `qa` 其中 1 个 |
+| release | 必须 assessment；默认本地 S0/S1 red-team，必要时 `release` reviewer |
+| release + external-system + deploy/auth/DB/dirty/waiver/长会话 | preferred；已有任务级 / 会话级授权且工具可用时启动 1-2 个不同视角 reviewer |
+| 批量独立文件 / package / incident 审计 | 可用只读 batch reviewer；写入 worker 默认禁用 |
+| implementation worker | 默认禁用；只有用户明确授权且写入范围完全隔离时试点 |
 
 Required assessment：
 - `high` / `release` 任务必须评估是否需要 isolated reviewer；必须评估不等于必须启动。
 - `high` / `release` 任务必须在 `progress.md` 记录 `## Isolated Reviewer` assessment；这是可检查的 assessment gate，不是自动启动 gate。
 - `release + external-system` 且涉及 auth / permission / tenant isolation、DB / migration / data repair、deploy / rollback / container replacement、多个 waiver / tooling gap、长会话、混合脏工作区或复杂 WSL / Windows / SSH / Docker 证据时，优先 isolated reviewer。
 - 只有命中触发条件、工具可用且已获用户授权时才启动 reviewer；但一旦优先 isolated reviewer 已有任务级 / 会话级授权，工具可用时必须启动。
-- `Authorization scope` 固定为 `none / task / session / revoked`。`task` / `session` 必须来自用户明确授权，并写入 `Authorization source`；这不是永久全局授权。
+- `Authorization scope` 固定为 `none / task / session / revoked`。`task` / `session` 必须来自用户明确授权，并写入 `Authorization source`；这不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
 - `preferred + Authorization scope=task/session` 时，`Start required=yes`；若未启动，只能是工具 / runtime 不可用、超时或中断，并记录 `Start result`、具体原因和 fallback。不得再用“未授权”作为 unavailable 理由。
 - 如果优先 isolated reviewer 但未启动，必须记录 `unavailable` / `incomplete` / fallback，或给出明确 `not-needed` 理由；不得静默跳过。
 - assessment 结构校验入口：`.agents/scripts/validate-reviewer-assessment.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger --format json`。它只验证 high / release 是否记录 assessment，不启动 reviewer。
@@ -119,6 +160,7 @@ Review packet：
 Reviewer boundary：
 - 只读：Read、rg / grep、git diff / status、三文件、evidence artifact 摘要。
 - 禁止：Write / Edit、commit / push、deploy、docker compose up/down、数据库写入、访问 secrets、创建新计划或新状态源、自动改写主计划。
+- packet 必须声明机器可读 `Reviewer Policy`：`write_scope=none`、允许动作、禁止动作和 no-second-state-source；可用 `validate-role-review-packet.py` 校验。
 - 默认预算：只读当前 diff + 三文件 + evidence，不做全仓扫描，不追溯完整聊天历史，不生成新计划。
 - 超过时间 / token / 文件范围时，标记 `review-incomplete`，不自动阻断。
 - reviewer prompt 必须短且自包含，写清审查问题、文件范围、输出格式和预算；不要依赖中途 `interrupt` 后恢复上下文。
