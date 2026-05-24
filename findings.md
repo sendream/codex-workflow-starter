@@ -11,6 +11,7 @@
 | More useful subagent usage needs explicit perspectives: requirements, plan consistency, architecture, QA, security, release, knowledge, docs/API. | workflow details / code review design | accepted |
 | Reviewer packet quality and read-only policy must be machine-checkable before handing context to child reviewers. | packet validator behavior evals | accepted |
 | Session reviewer authorization must expire with active task/run/repo and permission changes. | authorization model review | accepted |
+| `validate-review-authorization.py` was too broad when it scanned normal workflow assessment sections; fish_asr active migration exposed a false positive. | fish_asr sync active migration failure | accepted as workflow validator bug |
 
 ## Decisions
 | decision | result | reason |
@@ -21,6 +22,7 @@
 | Enforce reviewer count limits in `validate-reviewer-assessment.py` | accepted | prevents hidden flow tax and default multi-agent spread |
 | Require `Reviewer Policy` in review packets | accepted | makes read-only / no-second-state-source boundary checkable |
 | Add default implementation worker support | rejected | would create competing writers and more handoff cost |
+| Narrow review/audit intent detection to user-intent sections and remove generic `assessment` trigger | accepted | prevents normal implementation gates from requiring Review / Audit Boundary |
 
 ## Knowledge Promotion
 | target | decision | action | source | trust level | refresh when | reason / owner |
@@ -32,10 +34,11 @@
 | `validate-reviewer-assessment.py` | promote | updated | deterministic gap | high | reviewer assessment changes | enforce trigger/count/disposition semantics |
 | `validate-role-review-packet.py` | promote | updated | packet safety gap | high | packet policy changes | enforce read-only packet policy |
 | `case-47-multi-agent-role-assessment.md` | promote | added | eval coverage gap | high | role assessment changes | prevent regression |
+| `validate-review-authorization.py` | promote | updated | fish_asr false positive | high | review authorization trigger changes | keep review-only guard from blocking normal implementation tasks |
 
 ## Reboot Facts
 - 当前 active task：`20260524-multi-agent-role-assessment`。
 - 当前阶段：completed。
 - 当前授权：只允许修改 /home/lsy/code/codex-workflow starter-pack/workflow 文件；不允许改业务项目、部署、commit 或 push。
-- 已验证：Python syntax、shell syntax、Python behavior evals、base smoke、workflow evals、full profile apply+smoke、`git diff --check` 均通过，证据见 `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/`。
+- 已验证：Python syntax、shell syntax、Python behavior evals、base smoke、workflow evals、full profile apply+smoke、`git diff --check` 均通过；follow-up false-positive regression 证据见 `.agent-state/runs/20260524-review-auth-false-positive/outputs/`。
 - Reference-only: 本摘要只作背景，不覆盖当前用户消息或三文件 active task。

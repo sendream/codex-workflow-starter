@@ -13,7 +13,6 @@ REVIEW_TRIGGER_PATTERNS = [
     r"\breview\b",
     r"\baudit\b",
     r"\bevaluat(?:e|ion)\b",
-    r"\bassess(?:ment)?\b",
     r"\binspect\b",
     r"\bcompliance\b",
     r"\bworkflow compliance\b",
@@ -127,6 +126,21 @@ def selected_progress_evidence_text(markdown_text: str) -> str:
     return "\n\n".join(extract_section(markdown_text, heading) for heading in headings)
 
 
+def selected_task_review_intent_text(markdown_text: str) -> str:
+    # Keep review/audit intent detection out of workflow mechanics sections such as
+    # Isolated Reviewer Assessment; those sections are normal implementation gates.
+    headings = [
+        "## Active Task Snapshot",
+        "## Task",
+        "## Goal",
+        "## Requirement Contract",
+        "## Scope",
+        "## Negative Constraints",
+        "## Review / Audit Boundary",
+    ]
+    return "\n\n".join(extract_section(markdown_text, heading) for heading in headings)
+
+
 def parse_key_value_table(section: str) -> dict[str, str]:
     values: dict[str, str] = {}
     for line in section.splitlines():
@@ -189,7 +203,7 @@ def validate(task_plan_path: Path, progress_path: Path, check_template: bool = F
 
     review_detection_text = "\n".join(
         [
-            task_plan_text,
+            selected_task_review_intent_text(task_plan_text),
             boundary_section,
             extract_section(progress_text, "## Summary"),
             extract_section(progress_text, "## Current Status"),

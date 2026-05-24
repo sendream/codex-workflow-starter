@@ -2,7 +2,7 @@
 
 ## Current Status
 - Active task id: `20260524-multi-agent-role-assessment`
-- Task: harden multi-subagent workflow into role-aware, read-only conditional challenge.
+- Task: harden multi-subagent workflow into role-aware, read-only conditional challenge; follow-up fixed review authorization false positive found during fish_asr sync.
 - Status: completed.
 - Current phase: validation complete.
 - Last updated: 2026-05-24.
@@ -36,6 +36,7 @@
 | templates | `task_plan.md`, `progress.md`, `role-review-packet.md` | implemented | planning challenge, session reviewer authorization, reviewer policy |
 | validators | `validate-reviewer-assessment.py`, `validate-role-review-packet.py` | implemented | role count, disposition, low/no-auth, preferred limbo, packet policy checks |
 | eval / smoke | `case-47`, `run_behavior_evals.py`, `run-workflow-evals.sh`, base/full `verify-workflow-smoke.sh` | implemented | new case and deterministic negative fixtures |
+| review authorization guard | `validate-review-authorization.py`, `run_behavior_evals.py`, base `verify-workflow-smoke.sh` | fixed | normal implementation task with `Isolated Reviewer Assessment` no longer requires `Review / Audit Boundary` |
 | root three files | `task_plan.md`, `findings.md`, `progress.md` | updated | current active task |
 
 ## Execution Loop Health
@@ -58,6 +59,7 @@
 | workflow evals | PASS | `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/workflow-evals.stdout` |
 | full profile smoke | PASS | `apply-starter-pack.sh --profile full --merge-hooks --hook-root-strategy workspace-absolute`; then temp-project smoke | 0 | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/full-apply.stdout`, `full-smoke.stdout` |
 | active task migration | PASS | `validate-active-task-migration.py --root starter-pack/project ...` | 0 | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/active-task-migration.json` |
+| review authorization false-positive regression | PASS | `py_compile`, base smoke, workflow evals, full profile apply+smoke, `git diff --check` | 0 | `.agent-state/runs/20260524-review-auth-false-positive/outputs/` |
 | diff whitespace | PASS | `git diff --check` | 0 | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/git-diff-check.stdout` |
 
 ## Final Evidence Ledger
@@ -68,6 +70,7 @@
 | MA-A3 scoped authorization | MA-S3 | PASS | smoke assertions | PASS | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/base-smoke.stdout` | session auth binds active task/run/repo |
 | MA-A4 reviewer trigger limits | MA-S4 | PASS | negative fixtures | PASS | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/python-behavior-evals.stdout` | rejects low/no-auth, preferred limbo, missing disposition, reviewer over-count |
 | MA-A5 reviewer packet policy | MA-S5 | PASS | negative fixture | PASS | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/python-behavior-evals.stdout` | unsafe packet policy rejected |
+| MA-A6 review auth false positive | MA-S6 | PASS | normal release implementation fixture | PASS | `.agent-state/runs/20260524-review-auth-false-positive/outputs/workflow-evals.stdout` | `Isolated Reviewer Assessment` is no longer mistaken for review/audit task intent |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
@@ -102,7 +105,7 @@
 
 ## Handoff
 - 当前阶段：completed.
-- 已完成：role-aware multi-agent assessment, session reviewer authorization template, reviewer policy packet checks, validator/eval/smoke hardening.
+- 已完成：role-aware multi-agent assessment, session reviewer authorization template, reviewer policy packet checks, validator/eval/smoke hardening, fish_asr sync false-positive fix for review authorization.
 - 正在做：none.
 - 下一步：commit/push only if requested.
 - 必须先读的文件：`task_plan.md`, `findings.md`, `progress.md`.

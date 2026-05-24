@@ -727,6 +727,7 @@ require_contains ".agents/evals/behavior/run_behavior_evals.py" 'rejects unsafe 
 require_contains ".agents/evals/behavior/run_behavior_evals.py" 'active task migration validator' "python behavior eval runner covers active task migration validator"
 require_contains ".agents/evals/behavior/run_behavior_evals.py" 'review authorization validator rejects review-only task with implementation evidence' "python behavior eval runner covers review authorization failure"
 require_contains ".agents/evals/behavior/run_behavior_evals.py" 'review authorization validator accepts explicit implementation authorization' "python behavior eval runner covers review authorization pass"
+require_contains ".agents/evals/behavior/run_behavior_evals.py" 'ignores isolated reviewer assessment on implementation task' "python behavior eval runner covers review authorization false positive"
 require_contains ".agents/scripts/validate-evidence-waivers.py" 'strict-trigger' "evidence waiver validator supports strict trigger"
 require_contains ".agents/scripts/validate-evidence-waivers.py" 'allow-single-waiver-fallback' "evidence waiver validator keeps explicit compat fallback"
 require_contains ".agents/scripts/validate-evidence-waivers.py" 'PASS requires' "evidence waiver validator rejects evidence-free PASS"

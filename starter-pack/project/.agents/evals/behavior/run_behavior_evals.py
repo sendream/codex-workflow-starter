@@ -941,6 +941,64 @@ def active_migration_id_mismatch_fixture(root: Path) -> None:
 
 
 def review_authorization_fixture(root: Path, kind: str) -> None:
+    if kind == "implementation-with-isolated-reviewer-assessment":
+        write(
+            root / "task_plan.md",
+            """# Task Plan
+
+## Active Task Snapshot
+- Current task: `release-feature-fixture`
+
+## Risk Tier
+- Tier：release
+- Impact Scope：external-system
+
+## Requirement Contract
+- Goal: implement release feature.
+- Non-goals: no scope beyond the release feature.
+
+## Isolated Reviewer Assessment
+- Required assessment: yes.
+- Trigger decision: not-authorized.
+""",
+        )
+        write(
+            root / "progress.md",
+            """# Progress
+
+## Current Status
+- Task: `release-feature-fixture`
+- Current phase: validation
+
+## Run Evidence
+| run_id | trace_id | tool / command | status | manifest / artifact | notes |
+|---|---|---|---|---|---|
+| r1 | t1 | pytest backend/tests -q | pass | .agent-state/runs/r1/pytest.log | backend and frontend implementation validated |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | not-authorized |
+| Reason | release external-system with no reviewer authorization |
+| Authorization scope | none |
+| Authorization source | not-needed |
+| Start required | no |
+| Start result | not-authorized |
+| Reviewer tool | not-needed |
+| Model policy | not-needed |
+| Reasoning effort | not-needed |
+| Timeout policy | not-needed |
+| Input package | not-created |
+| Review focus | release-risk |
+| Secret handling | metadata-only |
+| Verdict | review-incomplete |
+| Disposition | needs-more-evidence |
+| Fallback | local S0/S1 red-team |
+""",
+        )
+        return
+
     write(
         root / "task_plan.md",
         """# Task Plan
@@ -1741,6 +1799,26 @@ def main() -> int:
             tmp_root,
         )
         failures += expect("review authorization validator accepts explicit implementation authorization", result.returncode == 0, result.stdout, result.stderr)
+
+        review_authorization_fixture(tmp_root / "review-auth-implementation-with-reviewer-assessment", "implementation-with-isolated-reviewer-assessment")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-review-authorization.py"),
+                "--root",
+                str(tmp_root / "review-auth-implementation-with-reviewer-assessment"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "review authorization validator ignores isolated reviewer assessment on implementation task",
+            result.returncode == 0 and '"review_trigger_detected": false' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
 
         result = run(
             [
