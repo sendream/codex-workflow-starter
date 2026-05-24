@@ -202,7 +202,6 @@ def validate(task_plan_path: Path, progress_path: Path, check_template: bool = F
         [
             selected_task_review_intent_text(task_plan_text),
             boundary_section,
-            extract_section(progress_text, "## Summary"),
             extract_section(progress_text, "## Current Status"),
         ]
     )

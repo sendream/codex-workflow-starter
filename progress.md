@@ -36,7 +36,7 @@
 | templates | `task_plan.md`, `progress.md`, `role-review-packet.md` | implemented | planning challenge, session reviewer authorization, reviewer policy |
 | validators | `validate-reviewer-assessment.py`, `validate-role-review-packet.py` | implemented | role count, disposition, low/no-auth, preferred limbo, packet policy checks |
 | eval / smoke | `case-47`, `run_behavior_evals.py`, `run-workflow-evals.sh`, base/full `verify-workflow-smoke.sh` | implemented | new case and deterministic negative fixtures |
-| review authorization guard | `validate-review-authorization.py`, `run_behavior_evals.py`, base `verify-workflow-smoke.sh` | fixed | normal implementation task with `Isolated Reviewer Assessment` or stale historical review/contract headings no longer requires `Review / Audit Boundary` |
+| review authorization guard | `validate-review-authorization.py`, `run_behavior_evals.py`, base `verify-workflow-smoke.sh` | fixed | normal implementation task with `Isolated Reviewer Assessment`, stale historical review/contract headings, or stale progress summary no longer requires `Review / Audit Boundary` |
 | policy-auto reviewer | `AGENTS.md`, `workflow-details.md`, `code_review.md`, progress template, `validate-reviewer-assessment.py`, behavior evals | implemented | internal read-only reviewers can start under policy-auto; external/write boundaries remain explicit |
 | root three files | `task_plan.md`, `findings.md`, `progress.md` | updated | current active task |
 
@@ -73,7 +73,7 @@
 | MA-A4 reviewer trigger limits | MA-S4 | PASS | negative fixtures | PASS | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/python-behavior-evals.stdout` | rejects low/no-auth, preferred limbo, missing disposition, reviewer over-count |
 | MA-A5 reviewer packet policy | MA-S5 | PASS | negative fixture | PASS | `.agent-state/runs/20260524-multi-agent-role-assessment/outputs/python-behavior-evals.stdout` | unsafe packet policy rejected |
 | MA-A6 review auth false positive | MA-S6 | PASS | normal release implementation fixture | PASS | `.agent-state/runs/20260524-review-auth-false-positive/outputs/workflow-evals.stdout` | `Isolated Reviewer Assessment` is no longer mistaken for review/audit task intent |
-| MA-A7 stale history false positive | MA-S7 | PASS | normal implementation fixture with stale historical review/contract headings | PASS | `.agent-state/runs/20260524-policy-auto-reviewer/outputs/workflow-evals.stdout` | archived `## Task` / `## Goal` / `## Requirement Contract` headings are no longer treated as current review/audit intent |
+| MA-A7 stale history false positive | MA-S7 | PASS | normal implementation fixture with stale historical review/contract headings and stale summary | PASS | `.agent-state/runs/20260524-policy-auto-reviewer/outputs/workflow-evals.stdout` | archived `## Task` / `## Goal` / `## Requirement Contract` headings and stale Summary are no longer treated as current review/audit intent |
 | MA-A8 policy-auto reviewer pass | MA-S8 | PASS | policy-auto started and release two-role fixtures | PASS | `.agent-state/runs/20260524-policy-auto-reviewer/outputs/python-behavior-evals.stdout` | internal read-only policy-auto reviewer accepted within limits |
 | MA-A9 policy-auto boundary failures | MA-S9 | PASS | no-authorization excuse and external reviewer without opt-in fixtures | PASS | `.agent-state/runs/20260524-policy-auto-reviewer/outputs/python-behavior-evals.stdout` | policy-auto cannot bypass external model opt-in or missing-reviewer excuses |
 

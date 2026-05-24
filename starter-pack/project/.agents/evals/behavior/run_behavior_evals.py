@@ -1300,6 +1300,9 @@ Historical archived goal: audit old evidence without modifying code.
             root / "progress.md",
             """# Progress
 
+## Summary
+Historical summary: previous task evaluated workflow compliance and audited evidence. This is reference-only stale history.
+
 ## Current Status
 - Task: `current-implementation-fixture`
 - Current phase: validation
