@@ -39,9 +39,9 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - 在 review / audit 上下文中，从 `accepted / needs-more-evidence / deferred` 转为实现前，必须确认目标 repo/path、允许写入范围和禁止动作；`high` / `release` 或业务项目写入记录到 `progress.md` 的 `Review / Audit Boundary`，必要时运行 `.agents/scripts/validate-review-authorization.py --strict-trigger`。
 - 内部 Codex 只读 reviewer 对 `high / release / external-system` 采用 Policy-Auto 预授权；主 Codex 判断需要且 packet 合规、工具可用时可以启动，不再逐次询问用户。外部模型 reviewer、写入型 agent、deploy / DB write / push / external-write、secrets 访问、超过 reviewer 数量上限仍需用户明确授权。
 - Policy-Auto reviewer 启动前必须有 valid Agent Brief 和 valid Reviewer Policy：Agent Brief 写清 role、task class、goal、context、ownership、output format 和 stop condition；Reviewer Policy 保持 `write_scope=none`。缺 Agent Brief、stop condition 空泛、ownership 越权或 `scoped-implementation` task class 时，不得启动 reviewer。
-- 如果当前会话没有子代理权限、用户未授权或运行时不支持，就先完成适用的本地 review 档位，并明确记录没有执行 `enhanced-review` 的原因和风险。
+- 如果当前会话没有可用子代理权限、缺少有效 start authority（`policy-auto / task / session / explicit-user`）或运行时不支持，就先完成适用的本地 review 档位，并明确记录没有执行 `enhanced-review` 的原因和风险。
 - `high` / `release` 任务必须评估是否需要 isolated reviewer；必须评估不等于必须启动。
-- `release / external-system` 且涉及 deploy、rollback、dirty worktree、auth、DB、多个 waiver、tooling gap 或长会话时，默认评为 `preferred` reviewer。
+- `release + external-system` 且涉及 deploy、rollback、dirty worktree、auth、DB、多个 waiver、tooling gap 或长会话时，默认评为 `preferred` reviewer；单独 `release` 或单独 `external-system` 仍必须 assessment，但不自动升级为 preferred，除非其他高风险信号足以说明独立审查收益。
 - `preferred` reviewer 如果 `Authorization scope=policy-auto/task/session` 且只读 reviewer 工具可用，必须启动；不能再以“未授权”为理由降级为 `reviewer-unavailable`。
 - `release + external-system` 且涉及认证、权限、租户隔离、数据库、部署、回滚、容器替换、多个 waiver / tooling gap、长会话或复杂跨平台证据时，优先把 isolated reviewer 作为 `enhanced-review` 候选。
 - 文档、注释、文案、格式化、单文件小 bug、低风险重构、已知模块 focused test 修复，不默认触发 isolated reviewer。
@@ -49,7 +49,7 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - reviewer prompt 必须短且自包含，明确列出审查问题、文件范围、输出格式和超时预算；不要依赖中途 `interrupt` 后恢复上下文。
 - 如果 reviewer 超出预算或超时，直接记录 `review-incomplete` / `reviewer-timeout`，执行 fallback；不得把 interrupt 后的残缺输出当作完整 review。
 - Codex 子 agent reviewer 默认不指定 `model`，继承主 Codex 的同一模型版本；`high` / `release` / `external-system` 且已授权启动时，默认将 `reasoning_effort` 提升为 `xhigh`。这只改变审查推理预算，不是新的触发条件。
-- 启动前必须准备 `.agent-state/runs/<run_id>/isolated-review/` review packet；不得把原始 `.env`、私钥、token、生产凭据、未脱敏 HAR / trace 或数据库 dump 放入 packet。
+- 启动前必须准备 `.agent-state/runs/<run_id>/role-review/<role>/` review packet；旧 `.agent-state/runs/<run_id>/isolated-review/` 只作为兼容路径读取。不得把原始 `.env`、私钥、token、生产凭据、未脱敏 HAR / trace 或数据库 dump 放入 packet。
 - review packet 必须把 `Agent Brief`、`Reviewer Policy`、`Review Evidence Index` 和 `Output Contract` 分清：Agent Brief 定义“问什么、何时停、谁拥有”，Reviewer Policy 定义“只读权限”，Output Contract 定义“怎么写 finding”。不得把子 agent brief 写成第二份计划。
 - reviewer 发现必须标注 Evidence Level：`direct / indirect / unverified`；只有 `direct` 可支撑 S0 / S1 blocking，`indirect` 只能要求 `needs-more-evidence`，`unverified` 不能阻断。
 - reviewer 不可用时，不阻断交付；执行本地 S0/S1 Red-team，记录 `reviewer-unavailable` waiver、替代证据和未执行原因，不得静默跳过。
@@ -76,7 +76,7 @@ Role-aware review：
 
 Assessment gate：
 - `high` / `release` 必须在 `progress.md` 记录 isolated reviewer assessment；这只是强制评估记录，不是强制启动 reviewer。
-- `release / external-system` 且出现 deploy / rollback / waiver / tooling gap / dirty worktree / auth / DB / security 等信号时，`Trigger decision` 不能静默缺失；如果不启动，必须写明 `unavailable` / `incomplete` / fallback，或给出明确 `not-needed` 理由。
+- `release + external-system` 且出现 deploy / rollback / waiver / tooling gap / dirty worktree / auth / DB / security 等信号时，`Trigger decision` 不能静默缺失；如果不启动，必须写明 `unavailable` / `incomplete` / fallback，或给出明确 `not-needed` 理由。单独 `release` 或单独 `external-system` 仍按 `high / release` assessment gate 记录判断。
 - `Authorization scope` 必须记录为 `none / policy-auto / task / session / revoked`。`policy-auto` 来源是 `AGENTS.md Policy-Auto Reviewer`，仅适用于内部只读 reviewer；`task` 或 `session` 授权来自用户当前任务或当前会话的明确授权。授权不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
 - `preferred + Authorization scope=policy-auto/task/session` 时，`Start required` 必须为 `yes`。启动成功写 `started` 和 packet 路径；工具不可用 / 超时写 `unavailable` 或 `incomplete`、具体原因和 fallback；不得写“no user authorization”。
 - 可用 `.agents/scripts/validate-reviewer-assessment.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json` 检查 assessment 是否记录完整；该脚本不启动 reviewer。
@@ -84,7 +84,7 @@ Assessment gate：
 启动前必须评估：
 - Risk Tier、Impact Scope、是否涉及 auth / permission / tenant isolation / DB / deploy / rollback。
 - 是否存在多个 verification waiver、tooling gap、长会话、膨胀的 `progress.md`、混合脏工作区或复杂 WSL / Windows / SSH / Docker 证据。
-- 是否已有用户授权和可用只读 reviewer；没有则走 fallback。
+- 是否已有 start authority（`policy-auto / task / session / explicit-user`）和可用只读 reviewer；没有则走 fallback。
 
 Codex 子 agent policy：
 - `model`：默认不指定，继承主 Codex 模型版本。
@@ -95,7 +95,7 @@ Codex 子 agent policy：
 - 超过预算时标记 `review-incomplete`，主 Codex 只可把已返回内容作为 `unverified` / `needs-more-evidence` 输入，不能视作完整 review。
 
 review packet 最小内容：
-- `.agent-state/runs/<run_id>/isolated-review/review-packet.md`
+- `.agent-state/runs/<run_id>/role-review/<role>/review-packet.md`（旧 `.agent-state/runs/<run_id>/isolated-review/` 仅兼容读取）
 - `diff.patch`
 - `changed-files.txt`
 - `evidence-ledger.md`

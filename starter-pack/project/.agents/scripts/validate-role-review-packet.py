@@ -56,6 +56,16 @@ AGENT_BRIEF_FIELDS = (
     "output_format",
     "stop_condition",
 )
+OUTPUT_CONTRACT_FIELDS = (
+    "finding_id",
+    "severity",
+    "evidence_level",
+    "linked_acceptance_id",
+    "linked_scenario_id",
+    "claim",
+    "evidence",
+    "recommended_disposition",
+)
 VALID_AGENT_ROLES = {
     "requirements",
     "plan-consistency",
@@ -380,6 +390,27 @@ def validate_reviewer_policy(packet: Path) -> list[str]:
     return errors
 
 
+def validate_output_contract(packet: Path, strict: bool) -> list[str]:
+    review_packet = packet / "review-packet.md"
+    if not review_packet.is_file():
+        return []
+
+    text = review_packet.read_text(encoding="utf-8", errors="ignore")
+    section = extract_section(text, "## Output Contract")
+    if not section:
+        if strict:
+            return ["review-packet.md: missing ## Output Contract section"]
+        return []
+
+    normalized_section = normalize_search_text("\n".join(section))
+    errors: list[str] = []
+    for field in OUTPUT_CONTRACT_FIELDS:
+        normalized_field = field.replace("_", " ")
+        if normalized_field not in normalized_section:
+            errors.append(f"review-packet.md: Output Contract missing {field}")
+    return errors
+
+
 def validate_findings(packet: Path) -> list[str]:
     findings = packet / "findings.json"
     if not findings.exists():
@@ -448,6 +479,7 @@ def validate(packet: Path, strict_evidence: bool = False) -> dict[str, Any]:
     errors.extend(validate_findings(packet))
     errors.extend(validate_agent_brief(packet, strict=strict_evidence))
     errors.extend(validate_reviewer_policy(packet))
+    errors.extend(validate_output_contract(packet, strict=strict_evidence))
     errors.extend(validate_review_evidence_index(packet, strict=strict_evidence))
     errors.extend(validate_scenario_snapshot_metadata(packet))
 

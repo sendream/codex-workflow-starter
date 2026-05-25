@@ -128,6 +128,7 @@ Policy-Auto Read-Only Reviewer：
 - `policy-auto` 只适用于内部 Codex 只读 reviewer：repo-read、diff / evidence / waiver / release-source review；不得写文件、修改三文件、部署、push、访问 secrets 或创建第二状态源。
 - 外部模型 reviewer（Gemini / Claude / 第三方 CLI/API）不自动等同于 `policy-auto`；必须有项目级 standing opt-in，且只能读取脱敏 packet。
 - implementation worker、写代码、deploy / DB write / push / external-write、secrets 访问、超过 reviewer 数量上限，仍需用户明确授权。
+- 术语收敛：`Role Reviewer` 是实际只读子 agent；`Multi-Agent Role Assessment` 是是否需要 Role Reviewer 的评估记录；`Policy-Auto` 是内部只读 Role Reviewer 的 start authority；`enhanced-review` 是 code review 风险档位；`Review / Audit Boundary` 是从审查转实现的写入授权门。
 
 Role Trigger Matrix：
 
@@ -155,17 +156,17 @@ Required assessment：
 - docs / copy / comments、formatting、小 bug、低风险重构、已知模块 focused test fix 不默认触发。
 
 Review packet：
-- 启动前由主 Codex 在 `.agent-state/runs/<run_id>/isolated-review/` 准备受控 packet。
+- 启动前由主 Codex 在 `.agent-state/runs/<run_id>/role-review/<role>/` 准备受控 packet；旧 `.agent-state/runs/<run_id>/isolated-review/` 只作为兼容路径读取。角色以 `Agent Brief.role` 为准，不再从目录名或 `Review Scope` 派生。
 - 最小文件：`review-packet.md`、`diff.patch`、`changed-files.txt`、`evidence-ledger.md`、`waivers.md`、`dirty-worktree-summary.json`。
 - `review-packet.md` 至少包含 Task、Risk Tier、Impact Scope、Goal、Negative Constraints、Files to review、Evidence、Reviewer task。
-- `review-packet.md` 的 `Agent Brief` 是 reviewer 启动合同：`role`、`task_class`、`goal`、`context`、`ownership`、`output_format`、`stop_condition`。`task_class` 仅允许 `exploration / review / verification / handoff / scoped-implementation`；第一版 `scoped-implementation` 默认无效，必须用户显式授权后才能另行设计。
+- `review-packet.md` 的 `Agent Brief` 是 reviewer 启动合同，也是唯一角色来源：`role`、`task_class`、`goal`、`context`、`ownership`、`output_format`、`stop_condition`。只读 packet 的 `task_class` 仅允许 `exploration / review / verification / handoff`；`scoped-implementation` 不属于只读 Role Reviewer packet，未来若支持写入 worker 必须另建 packet 和显式授权规则。
 - `Agent Brief` 的 `ownership` 在只读 / policy-auto 下只能是 `finding-only` 或 `no-state-ownership`；子 agent 不拥有计划、进度、完成判断、三文件或代码写入权。
 - `Agent Brief` 的 `stop_condition` 必须包含明确刹车条件，例如 `max files`、`max time`、`max findings`、`packet insufficient` 或 `secret suspicion`；“finish review” 这类空泛停机条件无效。
 - packet 只放 task contract、当前 diff、Changed Files Manifest、Final Evidence Ledger、waiver、dirty summary、rollback / deploy evidence 摘要。
 - 需要 behavior 摘要时，只能从 `task_plan.md` 派生 `role-review-scenario-packet.md` 只读快照；唯一权威源仍是 `task_plan.md`，快照不得成为第二套 behavior contract。
 - 不放完整聊天历史、无关长日志、原始 `.env` / `.env.*`、私钥、token、production credentials、未脱敏 HAR / trace、数据库 dump。
 - 如果 reviewer 需要判断 secret 是否误提交，只给文件路径、git status、dirty classifier 结果或已脱敏摘要。
-- packet 结构校验入口：`.agents/scripts/validate-role-review-packet.py --root <project> --packet .agent-state/runs/<run_id>/isolated-review --format json`。它只检查必需文件、脱敏边界、Agent Brief、Reviewer Policy 和 finding 结构，不启动 reviewer。`--strict` 或 `--risk-tier high|release` 会额外要求完整 `Agent Brief` 与 `Review Evidence Index`；light reviewer packet 可以省略这些 strict 表。
+- packet 结构校验入口：`.agents/scripts/validate-role-review-packet.py --root <project> --packet .agent-state/runs/<run_id>/role-review/<role> --format json`。旧 `.agent-state/runs/<run_id>/isolated-review` 只作为兼容路径读取。它只检查必需文件、脱敏边界、Agent Brief、Reviewer Policy、Output Contract 和 finding 结构，不启动 reviewer。`--strict` 或 `--risk-tier high|release` 会额外要求完整 `Agent Brief`、`Output Contract` 与 `Review Evidence Index`；light reviewer packet 可以省略这些 strict 表。
 
 Reviewer boundary：
 - 只读：Read、rg / grep、git diff / status、三文件、evidence artifact 摘要。
@@ -411,6 +412,7 @@ Dependency / Browser Patch Gate 用来约束浏览器自动化、第三方 UI / 
 ## Tooling Integration
 - `.agents/references/tooling-map.md` 是外部确定性工具的唯一登记入口。
 - `.agents/scripts/tooling-router.py` 是按需选择和运行工具的唯一入口。
+- `.agents/references/validator-map.md` 是 workflow validators 的轻量索引；它只帮助选择 validator，不新增 gate，也不要求 fast path 运行全量 validators。
 - 外部 skill catalog 只提供候选能力；确定性 CLI、扫描、CI 日志抓取、Sentry / Web 测试探针优先登记为工具，不包装成第二套 LLM workflow。
 - 不默认运行所有工具；只按 `Risk Tier`、改动类型和项目 owner 标记选择必要工具。
 - router 不自动安装工具，不运行未配置命令的候选工具，不把 `trial` 工具纳入默认执行。

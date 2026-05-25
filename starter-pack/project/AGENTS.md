@@ -24,6 +24,10 @@
 - 在 review / audit 上下文中，含糊的“继续推进 / 开始优化 / 按你的建议”默认理解为继续收敛方案或准备修复计划；转入写文件必须有明确的“修复 / 实现 / 改代码 / 更新文件 / 部署 / 提交”等授权。
 - 从只读审查转入实现前，必须确认目标 repo/path、允许写入范围和禁止动作；`high` / `release` 或业务项目写入应在 `progress.md` 的 `Review / Audit Boundary` 记录授权来源和范围。
 
+## Policy-Auto Reviewer
+- `Policy-Auto Reviewer` 是本文件对内部 Codex 只读 Role Reviewer 的预授权来源；它只授予 `repo-read` / diff / evidence / waiver / release-source review，不授予写文件、改三文件、部署、push、数据库写入、external-write、secrets 访问或实现 worker 权限。
+- `policy-auto` 只在 `high / release / external-system` 且主 Codex 判断只读审查能降低风险、Agent Brief / Reviewer Policy / packet 合规、工具可用时提供 reviewer start authority；外部模型 reviewer、写入型 agent、超过 reviewer 数量上限或任何外部写仍需用户明确授权。
+
 ## Task Classification
 先判断任务是 fast path 还是 complex-task path。仅步骤多不等于复杂任务。
 
@@ -68,7 +72,7 @@ Complex-task path 触发任一条件即启用：
 12. `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时，必须完成轻量 Grill Check；不强制完整外部 grill skill。
 13. `high` / `release` 的代码行为变化、bugfix、核心逻辑或跨层改动，必须完成 Test Evidence Gate：优先复现/行为测试/API smoke/浏览器回归证据；不可运行时写 waiver。
 14. 接近完成时显式走 `ship-check`。
-15. 最后按 Code Review Gate：`not-needed / micro-local-check / local-checklist / enhanced-review` 收口；`enhanced-review` 只有在工具可用且已获授权时执行。
+15. 最后按 Code Review Gate：`not-needed / micro-local-check / local-checklist / enhanced-review` 收口；`enhanced-review` 只有在工具可用且具备 reviewer start authority 时执行。有效 start authority 包括 `policy-auto`、任务授权、会话授权或用户显式授权；外部模型 reviewer、写入、deploy、DB、push、external-write 和 secrets 访问仍需用户明确授权。
 
 ## Strong Routing Table
 满足条件时必须读取对应文件；未读取前不得执行对应动作。
@@ -93,6 +97,7 @@ Complex-task path 触发任一条件即启用：
 | high / release 需要评估只读 reviewer 或多视角 challenge | `workflow-details.md` 的 External / Isolated Agent Review / Multi-Agent Role Assessment；必须在 `progress.md` 记录 assessment。内部只读 reviewer 对 `high / release / external-system` 走 Policy-Auto 预授权：`preferred` 且 Agent Brief / Reviewer Policy / packet 合规、工具可用时启动，不再逐次询问；工具不可用或超时写 `unavailable / incomplete`。默认最多 1 个 reviewer，`release + external-system` 且风险面不同才允许 2 个；必要时用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 验证 assessment，用 `.agents/scripts/validate-role-review-packet.py --risk-tier high|release` 验证已创建 packet |
 | UI / 浏览器 / release 级可视回归 | `.agents/references/browser-regression.md`（如项目启用） |
 | high / release 或需要外部质量工具 | `.agents/references/tooling-map.md`，优先 `.agents/scripts/tooling-router.py --mode plan` |
+| 不确定当前场景该运行哪个 workflow validator，或修改了 validators / gates / templates 后需要选择回归入口 | `.agents/references/validator-map.md`；它只是索引，不是新 gate，不要求 fast path 运行全量 validators |
 | Graphify 决策、状态、刷新或 stale 判断 | `.agents/references/workflow-details.md` 的 Graphify Decision、`.agents/references/project-conventions.md` 和 graphify scripts；不自动生成图谱 |
 | skill 新增或大改 | Codex `$skill-creator` + `.agents/scripts/validate-local-skills.py` |
 | 从外部 skill catalog 引入 skill 或工具 | `.agents/references/workflow-details.md` 的 External Skill Intake；确定性 CLI / CI / 日志抓取优先走 `tooling-map.md` + `tooling-router.py` |

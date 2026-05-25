@@ -166,6 +166,17 @@ Task: review only
 | check_id | command | exit_code | status | artifact_path | stdout_stderr_summary_path | run_id | timestamp | waiver_id |
 |---|---|---|---|---|---|---|---|---|
 | C1 | pytest tests/test_a.py | 0 | PASS | .agent-state/runs/r1/out.txt | .agent-state/runs/r1/pytest.log | r1 | 2026-05-15T00:00:00Z | not-needed |
+
+## Output Contract
+Each finding must include:
+- finding_id
+- severity
+- evidence_level
+- linked_acceptance_id
+- linked_scenario_id
+- claim
+- evidence
+- recommended_disposition
 """,
     )
     write(packet / "diff.patch", "diff --git a/a b/a\n")
@@ -337,6 +348,17 @@ Task: invalid agent brief
 | check_id | command | exit_code | status | artifact_path | stdout_stderr_summary_path | run_id | timestamp | waiver_id |
 |---|---|---|---|---|---|---|---|---|
 | C1 | pytest tests/test_a.py | 0 | PASS | .agent-state/runs/r1/out.txt | .agent-state/runs/r1/pytest.log | r1 | 2026-05-15T00:00:00Z | not-needed |
+
+## Output Contract
+Each finding must include:
+- finding_id
+- severity
+- evidence_level
+- linked_acceptance_id
+- linked_scenario_id
+- claim
+- evidence
+- recommended_disposition
 """
     if kind == "missing":
         text = base.replace(
@@ -373,6 +395,24 @@ Task: invalid agent brief
             "| output_format | findings table with severity, evidence_level, evidence, suggested_disposition |",
             "| output_format | findings table with severity, evidence, suggested_disposition |",
         )
+    elif kind == "missing-output-contract":
+        text = base.replace(
+            """
+## Output Contract
+Each finding must include:
+- finding_id
+- severity
+- evidence_level
+- linked_acceptance_id
+- linked_scenario_id
+- claim
+- evidence
+- recommended_disposition
+""",
+            "",
+        )
+    elif kind == "missing-output-evidence-level":
+        text = base.replace("- evidence_level\n", "")
     else:
         raise ValueError(f"unknown invalid agent brief kind: {kind}")
     write(packet / "review-packet.md", text)
@@ -1873,6 +1913,8 @@ def main() -> int:
             ("packet-scoped-owner", "scoped-owner", "ownership"),
             ("packet-scoped-implementation", "scoped-implementation", "scoped-implementation"),
             ("packet-missing-evidence-level", "missing-evidence-level", "evidence_level"),
+            ("packet-missing-output-contract", "missing-output-contract", "output contract"),
+            ("packet-missing-output-evidence-level", "missing-output-evidence-level", "evidence_level"),
         ):
             invalid_agent_brief_role_packet_fixture(tmp_root / packet_name, kind)
             result = run(
