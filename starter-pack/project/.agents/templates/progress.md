@@ -92,6 +92,13 @@
 |---|---|---|---|---|
 | 待填写 | not-needed / S1 / 待填写 | command / artifact / screenshot / trace / API response / manual note | 待填写 | pass / fail / waived / pending |
 
+## Manual Validation Checklist
+> UI、浏览器、扩展、人工 QA 或无法稳定自动化的行为验证使用本表。它是 evidence artifact，不替代自动化测试；不需要时写 `not-needed`。
+
+| manual_check_id | step | status | evidence | notes |
+|---|---|---|---|---|
+| not-needed / M1 | 待填写 | pass / fail / skipped / pending / not-needed | screenshot / trace / report / manual note / not-needed | 待填写 |
+
 ## Final Evidence Ledger
 > 复杂任务 / release 收口时填写；把 Verification Matrix、补充脚本、人工 QA 和 waiver 合成唯一验收口径。
 
@@ -261,6 +268,13 @@
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
 | not-needed / requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed | 待填写 | `.agent-state/runs/<run_id>/isolated-review/` / `.agent-state/runs/<run_id>/role-review/<role>/` / not-needed | quality / security / test-coverage / release-risk / knowledge-promotion / mixed | pass / needs-more-evidence / blocking / incomplete / not-needed | accepted / rejected / needs-more-evidence / deferred / not-needed | none / 待填写 |
+
+## Review Finding Closure Map
+> review、Gemini、子 agent、第三方专家或本地 red-team finding 被接受后，用本表追踪到修复证据。没有 review finding 时写 `not-needed`。
+
+| finding_id | source | disposition | fix evidence / commit | verification evidence | status |
+|---|---|---|---|---|---|
+| not-needed / F1 | code_review / role-review / Gemini / third-party / local-red-team | accepted / rejected / needs-more-evidence / deferred / not-needed | commit:<sha> / changed-files / not-needed | command / artifact / manual note / not-needed | open / fixed / verified / waived / not-needed |
 
 ## Sensitive Operations
 > 没有则写 `none`；有则说明命令意图、影响范围、确认状态和回退点。

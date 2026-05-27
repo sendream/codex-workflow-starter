@@ -52,6 +52,7 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - 启动前必须准备 `.agent-state/runs/<run_id>/role-review/<role>/` review packet；旧 `.agent-state/runs/<run_id>/isolated-review/` 只作为兼容路径读取。不得把原始 `.env`、私钥、token、生产凭据、未脱敏 HAR / trace 或数据库 dump 放入 packet。
 - review packet 必须把 `Agent Brief`、`Reviewer Policy`、`Review Evidence Index` 和 `Output Contract` 分清：Agent Brief 定义“问什么、何时停、谁拥有”，Reviewer Policy 定义“只读权限”，Output Contract 定义“怎么写 finding”。不得把子 agent brief 写成第二份计划。
 - reviewer 发现必须标注 Evidence Level：`direct / indirect / unverified`；只有 `direct` 可支撑 S0 / S1 blocking，`indirect` 只能要求 `needs-more-evidence`，`unverified` 不能阻断。
+- 被主 Codex 接受并进入修复的 finding 必须能追溯到修复证据；`high` / `release` 或多 reviewer 任务在 `progress.md` 的 `Review Finding Closure Map` 记录 finding id、disposition、修复 commit / changed-files 和验证证据。
 - reviewer 不可用时，不阻断交付；执行本地 S0/S1 Red-team，记录 `reviewer-unavailable` waiver、替代证据和未执行原因，不得静默跳过。
 - 如果当前 `Risk Tier` 是 `high` 或 `release`，先查看 `.agents/references/tooling-map.md` 是否有相关 `warn` 或 `block` 工具；只运行与本次改动匹配的工具，不默认跑全量工具。
 - 工具选择必须优先使用 `.agents/scripts/tooling-router.py --mode plan`；需要执行时使用 `.agents/scripts/tooling-router.py --mode run`，不要在 review 中手工复制一套工具路由逻辑。

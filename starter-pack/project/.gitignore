@@ -1,0 +1,31 @@
+# Codex workflow local state and generated artifacts.
+# Existing project .gitignore files are not overwritten by apply-starter-pack unless --overwrite is used.
+
+.agent-state/*
+!.agent-state/README.md
+
+.agents/runs/*
+!.agents/runs/README.md
+.agents/state/
+.agents/tasks/*
+!.agents/tasks/README.md
+
+**/graphify-out/
+
+# Common dependency, build, test, and runtime outputs.
+node_modules/
+dist/
+build/
+target/
+coverage/
+playwright-report/
+test-results/
+*.log
+
+# Sensitive local material. Keep examples trackable.
+.env
+.env.*
+!.env.example
+!.env.template
+*.pem
+*.key

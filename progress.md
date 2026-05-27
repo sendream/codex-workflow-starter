@@ -1,29 +1,30 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260525-validator-map`
-- Task: add a lightweight validator map reference and protect it with smoke checks.
+- Active task id: `20260527-clarification-slice-hygiene`
+- Task: add clarification-first, long-plan hygiene, manual validation, review closure mapping, Graphify ignore, and ship-check numbering cleanup.
 - Status: completed.
-- Current phase: validation complete.
-- Last updated: 2026-05-25.
+- Current phase: validated.
+- Last updated: 2026-05-27.
 
 > Active task hard rule: `task_plan.md`、`progress.md`、`findings.md` 的 active task id 必须一致；不一致时不得继续 coding、deploy 或 ship-check。
 
 ## Workflow Trace
 | step | status | evidence |
 |---|---|---|
-| planning-with-files | updated | root three files now track `20260525-validator-map` |
-| implementation | completed | validator-map, AGENTS route, workflow-details pointer, base/full smoke checks |
-| code_review | local-checklist | deterministic smoke/eval passed |
-| isolated_reviewer | assessment-only | deterministic smoke/eval coverage is primary evidence |
+| Graphify | used | generated script graphs for duplicate/structure check; nested graphify outputs are ignored and not copied by starter apply |
+| planning-with-files | updated | root three files switched to current task |
+| implementation | completed | templates, skills, workflow details, code review, ship-check, ignore, smoke, apply script |
+| code_review | completed | local checklist via smoke/eval/diff validation |
+| isolated_reviewer | assessment-only | deterministic smoke/eval planned as primary evidence |
 
 ## Review / Audit Boundary
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user message approving validator-map optimization |
-| Allowed write scope | `/home/lsy/code/codex-workflow` starter-pack workflow docs, smoke scripts, root three files |
+| Authorization source | user message approving the optimization |
+| Allowed write scope | `/home/lsy/code/codex-workflow` workflow/starter-pack files and root three files |
 | Prohibited actions | business-code-write / deploy / external-write / commit / push |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
@@ -31,51 +32,40 @@
 ## Changed Files Manifest
 | category | files / source | status | notes |
 |---|---|---|---|
-| reference | `starter-pack/project/.agents/references/validator-map.md` | added | validator selection index |
-| routing docs | `starter-pack/project/AGENTS.md`, `workflow-details.md` | updated | point to map without adding gate |
-| smoke | base/full `verify-workflow-smoke.sh` | updated | require map and key entries |
+| templates | `starter-pack/project/.agents/templates/task_plan.md`, `progress.md` | updated | clarification, plan hygiene, manual checklist, review closure |
+| skills / references | `requirements-to-plan`, `planning-with-files`, `ship-check`, `workflow-details.md`, `code_review.md` | updated | rules only; no new gate |
+| ignore / context hygiene | `.gitignore`, `starter-pack/project/.gitignore` | updated | nested graphify output ignored |
+| starter apply | `starter-pack/scripts/apply-starter-pack.sh` | updated | skips generated graphify output during copy |
+| smoke | `verify-workflow-smoke.sh` | updated | protects new fields |
 | root three files | `task_plan.md`, `findings.md`, `progress.md` | updated | current active task |
-
-## Execution Loop Health
-| item | value |
-|---|---|
-| exit_reason | completed |
-| failed_command_or_tool | none |
-| failure_signature | none |
-| retry_count | 0 |
-| changed_strategy | not-needed |
-| blocker | none |
 
 ## Validation
 | check | result | command | exit code | artifact / log |
 |---|---|---|---|---|
-| shell syntax | PASS | `bash -n verify-workflow-smoke.sh`; full profile smoke syntax | 0 | `.agent-state/runs/20260525-validator-map/outputs/shell-syntax.stdout` |
-| base smoke | PASS | `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | `.agent-state/runs/20260525-validator-map/outputs/base-smoke.stdout` |
-| workflow evals | PASS | `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | `.agent-state/runs/20260525-validator-map/outputs/workflow-evals.stdout` |
-| full profile smoke | PASS | `apply-starter-pack.sh --profile full ...`; then temp-project smoke | 0 | `.agent-state/runs/20260525-validator-map/outputs/full-apply.stdout`, `full-smoke.stdout` |
-| active task migration | PASS | `validate-active-task-migration.py --root starter-pack/project ...` | 0 | `.agent-state/runs/20260525-validator-map/outputs/active-task-migration.json` |
-| diff whitespace | PASS | `git diff --check` | 0 | `.agent-state/runs/20260525-validator-map/outputs/git-diff-check.stdout` |
+| shell / Python syntax | PASS | `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh && python3 -m py_compile starter-pack/project/.agents/evals/behavior/run_behavior_evals.py starter-pack/project/.agents/scripts/*.py` | 0 | no persistent artifact; syntax check output empty |
+| starter apply script syntax | PASS | `bash -n starter-pack/scripts/apply-starter-pack.sh` | 0 | no persistent artifact; syntax check output empty |
+| base smoke | PASS | `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | terminal smoke summary: `Smoke passed` |
+| workflow evals | PASS | `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | terminal eval summary: `Workflow evals passed` |
+| full profile apply + smoke | PASS | `tmp=$(mktemp -d); mkdir -p "$tmp/project"; git -C "$tmp/project" init -q; bash starter-pack/scripts/apply-starter-pack.sh --project-dir "$tmp/project" --profile full --merge-hooks; if find "$tmp/project" -path '*/graphify-out/*' -print -quit | grep -q .; then exit 1; fi; bash "$tmp/project/.agents/scripts/verify-workflow-smoke.sh"` | 0 | terminal smoke summary: `Smoke passed`; graphify output copy guard passed |
+| diff whitespace | PASS | `git diff --check` | 0 | no output |
+| active migration check | NOT_APPLICABLE | `validate-active-task-migration.py --root .` | 1 | this workflow repository root is not a copied project root and has no `.agents/scripts`; root three active task ids manually verified consistent |
 
 ## Final Evidence Ledger
 | acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|
-| VM-A1 map exists and is index-only | VM-S1 | PASS | smoke | PASS | `.agent-state/runs/20260525-validator-map/outputs/base-smoke.stdout` | map is protected as index-only |
-| VM-A2 validator coverage | VM-S2 | PASS | smoke | PASS | `.agent-state/runs/20260525-validator-map/outputs/base-smoke.stdout` | representative validators covered |
-| VM-A3 routed without fast-path tax | VM-S3 | PASS | smoke / grep | PASS | `.agent-state/runs/20260525-validator-map/outputs/base-smoke.stdout` | AGENTS states map is not all-validator gate |
-| VM-A4 workflow details link | VM-S1 | PASS | smoke | PASS | `.agent-state/runs/20260525-validator-map/outputs/base-smoke.stdout` | workflow-details points to validator map |
-| VM-A5 full profile protection | VM-S2 | PASS | full smoke | PASS | `.agent-state/runs/20260525-validator-map/outputs/full-smoke.stdout` | full profile smoke protects the map |
-
-## Verification Waivers
-| check | reason | substitute evidence | allowed to ship | owner / follow-up |
-|---|---|---|---|---|
-| none | not-needed | not-needed | no | not-needed |
+| CSH-A1 clarification rules | CSH-S1 | PASS | smoke | PASS | `verify-workflow-smoke.sh` | optionized clarification covered |
+| CSH-A2 long plan / checkbox hygiene | CSH-S2 | PASS | smoke | PASS | `verify-workflow-smoke.sh` | reference-only scaffold covered |
+| CSH-A3 manual validation artifact | CSH-S3 | PASS | smoke | PASS | `verify-workflow-smoke.sh` | manual validation checklist covered |
+| CSH-A4 review closure mapping | CSH-S4 | PASS | smoke | PASS | `verify-workflow-smoke.sh` | finding to fix evidence covered |
+| CSH-A5 graphify ignore | CSH-S2 | PASS | smoke / full apply guard | PASS | `.gitignore`, `starter-pack/project/.gitignore`, `apply-starter-pack.sh` | nested graphify output ignored and not copied |
+| CSH-A6 ship-check numbering | CSH-S3 | PASS | smoke | PASS | `verify-workflow-smoke.sh` | core/release sections covered |
 
 ## Isolated Reviewer
 | item | value |
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | high workflow reference/index change; deterministic smoke/eval coverage is primary evidence |
+| Reason | high workflow governance edit; deterministic smoke/eval coverage is primary evidence |
 | Authorization scope | none |
 | Authorization source | not-needed |
 | Start required | no |
@@ -91,15 +81,10 @@
 | Disposition | not-needed |
 | Fallback | deterministic smoke/eval validators |
 
-## Role Review Summary
-| role | trigger | packet | focus | verdict | disposition | unresolved risk |
-|---|---|---|---|---|---|---|
-| not-needed | assessment-only | not-created | not-needed | not-needed | not-needed | none |
-
 ## Handoff
 - 当前阶段：completed.
-- 已完成：validator-map implementation; durable validation capture; Final Evidence Ledger.
+- 已完成：edits and validation.
 - 正在做：none.
-- 下一步：commit/push only if requested.
+- 下一步：user review / optional commit if requested.
 - 必须先读的文件：`task_plan.md`, `findings.md`, `progress.md`.
-- 当前最大风险：large structural cleanup remains deferred by design.
+- 当前最大风险：active migration validator is not directly runnable against the workflow repository root because this repo is not a copied starter project root; project-template smoke/evals covered the copied workflow assets.

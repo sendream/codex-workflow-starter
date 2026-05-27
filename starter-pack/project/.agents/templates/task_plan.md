@@ -42,6 +42,23 @@
 - 验收标准：待填写
 - 变更边界：待填写
 
+## Clarification Check
+> 需求不清时先问 1-3 个会改变实现方向的阻断性问题。每个问题必须给 2-4 个互斥选项，推荐项放第一并标注推荐；非阻断问题可记录为假设继续推进。
+
+| item | value |
+|---|---|
+| Requirement clarity | clear / partial / unclear |
+| Blocking questions asked | yes / no / not-needed |
+| Options provided | yes / no / not-needed |
+| Recommended defaults marked | yes / no / not-needed |
+| User answers captured | yes / no / not-needed |
+| Assumptions accepted | yes / no / not-needed |
+| Impact on scope / acceptance | not-needed / 待填写 |
+
+| question_id | question | options / recommended first | selected / default | impact if selected | status |
+|---|---|---|---|---|---|
+| not-needed / Q1 | 待填写 | A. 推荐：待填写；B. 待填写；C. 待填写 | user-selected / assumed / pending | scope / UX / validation / risk / 待填写 | answered / assumed / pending / not-needed |
+
 ## Behavior Scenarios
 > 仅在 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时填写；否则写 `not-needed`。这是行为锚点，不要求生成 Cucumber / Gherkin 文件。
 
@@ -205,6 +222,17 @@
 
 > Drift rule：如果实际文件集合、动作或验证方式与表格不一致，先更新本表，再继续执行。
 > Micro-Spec rule：每一行都是一个可独立验证的 slice；优先机器验证，不可机器验证时写明人工 QA 或 waiver。
+
+## Plan / Checklist Hygiene
+> 长计划、代码块密集计划或 checkbox 计划必须说明它是 active state 还是 reference-only scaffold。未维护的 checkbox 不能作为完成状态依据。
+
+| item | value |
+|---|---|
+| Plan length / shape | compact / normal / long-code-heavy / not-needed |
+| Checkbox tracking | active-maintained / scaffold-reference-only / not-used |
+| Reference-only marker needed | yes / no / not-needed |
+| Current active state source | task_plan / progress / git-slice-ledger / not-needed |
+| Notes | 待填写 |
 
 ## Acceptance criteria
 - [ ] 验收项 1

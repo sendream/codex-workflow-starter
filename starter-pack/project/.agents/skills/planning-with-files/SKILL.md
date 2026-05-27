@@ -28,7 +28,7 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 3. 如果三文件描述的是已完成旧任务、不同任务或明显过期任务，先按 `.agents/tasks/README.md` 归档；不要在旧任务文件里混写新任务。
 4. 如果刚同步 / 升级 workflow 资产，且三文件仍是 active complex/high/release 任务，先执行 Active Task Migration Check：运行 `.agents/scripts/validate-active-task-migration.py --task-plan task_plan.md --progress progress.md` 或手工检查同等内容；失败时先迁移三文件或记录 waiver，再继续。
 5. 如果三文件不存在，从 `.agents/templates/` 创建初版。
-6. 在 `task_plan.md` 填写 `Workflow routing`、`Goal`、`Current phase`、`Scope`、`Negative Constraints`、`Architecture Impact`、`Minimal file set`、`Assumptions`、`Constraints`、`Execution Table`；只有 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时，才填写 `Behavior Scenarios`、`Example Table` 或明确 `not-needed`。普通单点 bugfix 不默认触发 Behavior Scenarios；生产问题、回归、用户可复现或跨层行为 bugfix 才触发。
+6. 在 `task_plan.md` 填写 `Workflow routing`、`Goal`、`Current phase`、`Scope`、`Negative Constraints`、`Architecture Impact`、`Minimal file set`、`Assumptions`、`Constraints`、`Execution Table`；需求不清时补 `Clarification Check`，且阻断问题必须带 2 到 4 个选项和推荐默认项；只有 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时，才填写 `Behavior Scenarios`、`Example Table` 或明确 `not-needed`。普通单点 bugfix 不默认触发 Behavior Scenarios；生产问题、回归、用户可复现或跨层行为 bugfix 才触发。
 7. 执行前确认计划仍然匹配当前用户请求；如果实际文件、验证方式或范围已经偏离，先更新 `task_plan.md`，再继续。
 8. 把关键事实、外部资料摘要、失败尝试和决策写入 `findings.md`。
 9. 在 `progress.md` 写明 `Workflow Trace`，特别是 Superpowers、brainstorming、project-context、requirements-to-plan、planning-with-files、tooling-router、Graphify、ship-check、code_review 的实际状态。
@@ -57,6 +57,9 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 - Failure loop rule：同一错误连续失败 3 次必须停止盲目重试；第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。
 - Drift rule：实际执行与 `Execution Table`、`Negative Constraints` 或 `Verification Matrix` 不一致时，先更新计划，再继续执行或验证。
 - Micro-Spec rule：`Execution Table` 的每一行都是一个可独立验证的 slice，至少包含文件、动作、输入、输出、验收、验证、证据和完成状态。
+- Micro-TDD slice rule：适合用测试驱动的小切片可记录 `new/failing test -> implementation -> passing verification -> evidence`；这是 `Execution Table` 的轻量写法，不要求所有任务强制 TDD。
+- Plan hygiene rule：超过约 500 行、包含大量代码块、或来自生成式 implementation plan 的长计划，执行后必须标注为 `reference-only`，并把当前状态迁移到三文件摘要 / Evidence Ledger；不要把旧长计划当 active task 指令。
+- Checkbox hygiene rule：如果计划使用 checkbox，要么随执行维护，要么明确标注 `scaffold-reference-only`；未维护的 checkbox 不能作为任务未完成或已完成的依据。
 - Release hygiene rule：发布级任务必须记录变更清单、部署包/回滚点和验证豁免；不能只在最终回复里口头说明。
 - Dirty worktree rule：commit / push 前用 `.agents/scripts/classify-worktree-dirty.py --format json` 或等效方式分类脏工作区；敏感文件、生成物、大文件、部署包和无关文件必须明确排除或记录授权。
 - Tooling gap rule：`release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped / approval-required 时，必须写入 `Tooling Gaps` 或 `Verification Waivers`。

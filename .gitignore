@@ -2,6 +2,7 @@
 /.agent-state/
 /.agents/state/
 /graphify-out/
+**/graphify-out/
 *.log
 *.tmp
 .DS_Store

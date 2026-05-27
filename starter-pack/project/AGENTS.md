@@ -62,17 +62,18 @@ Complex-task path 触发任一条件即启用：
 2. 判断 Design Gate：`not-needed / light / full`；Superpowers 可用时优先用 `brainstorming` skill 辅助。
 3. 判断 `Risk Tier` 和 `Impact Scope`。
 4. 涉及需求、PRD、功能清单或产品变更时，显式走 `requirements-to-plan`。
-5. 启用 `planning-with-files`；无 hooks 自动维护时使用 manual 模式。
-6. 维护 `task_plan.md`、`findings.md`、`progress.md`。
-7. 如果刚同步 / 升级 starter-pack、workflow 模板、validators、skills 或 hooks，且当前已有 active complex/high/release 任务，先执行 Active Task Migration Check，确认三文件已按当前 gate 回填；`task_plan.md`、`progress.md`、`findings.md` 的 active task id 不一致时，不得继续 coding、deploy 或 ship-check。
-8. 写代码前按 `Risk Tier` 和模板伸缩规则填写必要的 `Requirement Contract`、`Negative Constraints`、`Verification Matrix`、`Execution Table` 等字段。
-9. 写代码或扩大范围前执行 Read-Before-Decide：重读目标、合同、风险、负向约束、验证矩阵和当前 slice。
-10. 实际执行偏离计划、负向约束或验证矩阵时，先更新计划，再继续。
-11. 从只读理解、验收测试、部署确认或问题定位转为改代码、改行为、改数据流、跨模块影响、生产修复或部署修复时，必须执行 Phase Change Gate / Design Re-gate：重判 Design Gate、Risk Tier、Architecture Impact、Test Strategy 和 Verification Matrix；`light` 以上至少记录 Options、Decision、Trade-offs、验证变化和是否需要用户确认。
-12. `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时，必须完成轻量 Grill Check；不强制完整外部 grill skill。
-13. `high` / `release` 的代码行为变化、bugfix、核心逻辑或跨层改动，必须完成 Test Evidence Gate：优先复现/行为测试/API smoke/浏览器回归证据；不可运行时写 waiver。
-14. 接近完成时显式走 `ship-check`。
-15. 最后按 Code Review Gate：`not-needed / micro-local-check / local-checklist / enhanced-review` 收口；`enhanced-review` 只有在工具可用且具备 reviewer start authority 时执行。有效 start authority 包括 `policy-auto`、任务授权、会话授权或用户显式授权；外部模型 reviewer、写入、deploy、DB、push、external-write 和 secrets 访问仍需用户明确授权。
+5. 需求不清、输出形态不明确或选项会改变实现方向时，先执行 Clarification Check：问 1-3 个阻断性问题，每个问题给 2-4 个互斥选项，推荐项放第一并说明取舍。
+6. 启用 `planning-with-files`；无 hooks 自动维护时使用 manual 模式。
+7. 维护 `task_plan.md`、`findings.md`、`progress.md`。
+8. 如果刚同步 / 升级 starter-pack、workflow 模板、validators、skills 或 hooks，且当前已有 active complex/high/release 任务，先执行 Active Task Migration Check，确认三文件已按当前 gate 回填；`task_plan.md`、`progress.md`、`findings.md` 的 active task id 不一致时，不得继续 coding、deploy 或 ship-check。
+9. 写代码前按 `Risk Tier` 和模板伸缩规则填写必要的 `Requirement Contract`、`Negative Constraints`、`Verification Matrix`、`Execution Table` 等字段。
+10. 写代码或扩大范围前执行 Read-Before-Decide：重读目标、合同、风险、负向约束、验证矩阵和当前 slice。
+11. 实际执行偏离计划、负向约束或验证矩阵时，先更新计划，再继续。
+12. 从只读理解、验收测试、部署确认或问题定位转为改代码、改行为、改数据流、跨模块影响、生产修复或部署修复时，必须执行 Phase Change Gate / Design Re-gate：重判 Design Gate、Risk Tier、Architecture Impact、Test Strategy 和 Verification Matrix；`light` 以上至少记录 Options、Decision、Trade-offs、验证变化和是否需要用户确认。
+13. `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时，必须完成轻量 Grill Check；不强制完整外部 grill skill。
+14. `high` / `release` 的代码行为变化、bugfix、核心逻辑或跨层改动，必须完成 Test Evidence Gate：优先复现/行为测试/API smoke/浏览器回归证据；不可运行时写 waiver。
+15. 接近完成时显式走 `ship-check`。
+16. 最后按 Code Review Gate：`not-needed / micro-local-check / local-checklist / enhanced-review` 收口；`enhanced-review` 只有在工具可用且具备 reviewer start authority 时执行。有效 start authority 包括 `policy-auto`、任务授权、会话授权或用户显式授权；外部模型 reviewer、写入、deploy、DB、push、external-write 和 secrets 访问仍需用户明确授权。
 
 ## Strong Routing Table
 满足条件时必须读取对应文件；未读取前不得执行对应动作。
@@ -81,6 +82,7 @@ Complex-task path 触发任一条件即启用：
 |---|---|
 | 需要复杂任务细则、模板伸缩、缺陷闭环、验证矩阵、失败止损、handoff | `.agents/references/workflow-details.md` |
 | 需要需求转计划 | `.agents/skills/requirements-to-plan/SKILL.md` |
+| 需求不清、输出形态不明确、验收标准不清，或需要用户在多个实现方向中选择 | `workflow-details.md` 的 Clarification First；阻断问题必须给选项和推荐默认项 |
 | 接收长篇项目背景、需求文档或初始化资料 | `.agents/references/workflow-details.md` 的 Cold-start Knowledge Ingestion；不要把原文塞进 `task_plan.md` |
 | 刚同步 / 升级 starter-pack、workflow 模板、validators、skills 或 hooks，且当前存在 active complex/high/release 三文件 | `workflow-details.md` 的 Active Task Migration Check；必要时运行 `.agents/scripts/validate-active-task-migration.py --task-plan task_plan.md --progress progress.md --findings findings.md`，先迁移当前三文件并确认 active task id 一致，再继续实现或收口 |
 | `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high / release` | `workflow-details.md` 的 Behavior / Example Contract；在 `task_plan.md` 记录 Behavior Scenarios / Example Table / Interface Contract Delta，并用 `scenario_id` 连接验证证据 |

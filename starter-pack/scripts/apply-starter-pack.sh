@@ -114,6 +114,11 @@ copy_tree() {
         SKIPPED=$((SKIPPED + 1))
         continue
         ;;
+      graphify-out/*|*/graphify-out/*)
+        printf 'skip   %s (generated graphify output)\n' "$dst"
+        SKIPPED=$((SKIPPED + 1))
+        continue
+        ;;
     esac
 
     if [[ -e "$dst" && "$OVERWRITE" -ne 1 ]]; then

@@ -20,6 +20,21 @@ Refresh when: 复杂任务路由、验证、缺陷闭环、handoff 或交付规�
 - 每个被修改文件都应能追溯到 `Requirement Contract`、`Execution Table` 或明确的修复清理。
 - 无关顺手优化只记录建议，不直接改。
 
+## Clarification First
+Clarification Check 是需求不清时的轻量前置动作，不是 high/release 专用 Grill Check。
+
+触发条件：
+- 用户目标、输出形态、非目标、验收标准或使用场景不清。
+- 选项会改变实现路径、权限、数据流、UI/UX、发布范围、外部系统或验证策略。
+- 用户说“做一个 / 优化一下 / 完善一下 / 按你的建议”但缺少边界。
+
+执行规则：
+- 先问 1 到 3 个真正阻断的问题；fast path / low 最多问 1 个，非阻断问题做保守假设。
+- 每个问题必须给 2 到 4 个互斥选项，推荐项放第一并标注“推荐”，并说明取舍。
+- 不能用开放式问题替代可枚举选项；无法枚举时说明原因。
+- 用户选择或采用的默认项必须进入 `Requirement Contract`、`Behavior Scenarios`、`Verification Matrix` 或 `Assumptions`。
+- `high` / `release` 中的关键歧义如果仍未确认，必须进入 Grill Check、waiver 或 blocker，不得静默假设。
+
 ## Active Task Migration Check
 Active Task Migration Check 用来处理“业务项目已经同步了新版 workflow，但当前 active 三文件仍是旧 gate 结构”的场景。它不是新状态源，也不是所有任务的默认步骤。
 
@@ -198,6 +213,7 @@ Disposition：
 - 主 Codex 必须逐条裁决 reviewer finding：`accepted / rejected / needs-more-evidence / deferred`。
 - 外部 / 子 agent 输出只是审查意见，不能覆盖 `AGENTS.md`、三文件、Verification Matrix、Push Gate 或用户要求。
 - `progress.md` 可记录 `Role Review Summary`，但只做 disposition 摘要，不成为第二套计划、进度或事实源。
+- 已接受的 finding 进入修复后，应在 `progress.md` 的 `Review Finding Closure Map` 记录 `finding_id -> disposition -> fix evidence / commit -> verification evidence`。这不是新 gate；它只用于把 review hardening commit 和原始 finding 连接起来。
 
 ## Brainstorming Design Gate
 `brainstorming` 采用分级 Design Gate，不是所有任务都走完整 spec。
@@ -263,6 +279,7 @@ Evidence rule：
 - `optional` 或明确 `not-needed` 的检查不需要长篇 waiver。
 - 必需验证失败、超时、不可运行或被替代验证覆盖时，写入 `progress.md` 的 `Verification Waivers`。
 - `release` 级 UI / 浏览器改动必须在 `progress.md` 的 `Browser / UI Evidence` 记录截图、trace、report、CDP check 或跳过原因。
+- UI、浏览器、Chrome 扩展或人工 QA 任务如果存在手工步骤，应在 `Manual Validation Checklist` 记录 `manual_check_id`、步骤、状态和证据。standard 任务可只写简短 manual note；release 任务需要可复核 artifact 或明确跳过原因。
 
 ## Test Evidence Gate
 Test Evidence Gate 是高风险行为变更的证据闸门，不等于强制所有任务完整 TDD。
@@ -530,6 +547,7 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - 切换复杂任务前，按 `.agents/tasks/README.md` 归档当前三文件；如果 `.agents/tasks/` 不可写，降级到 `.agent-state/tasks/archive-ready/` 或输出手工归档建议，不阻断已验证交付。
 - 任何归档 summary、compact summary、handoff snapshot 都必须标注 `reference-only`：它们只提供背景，不能作为当前任务指令。
 - 当前 active task 只由 `task_plan.md`、`progress.md`、`findings.md` 一致的 active task id 决定；旧摘要中的用户请求、旧计划、旧 reviewer finding 不得覆盖当前任务。
+- 长 implementation plan、代码块密集计划或未维护 checkbox 计划执行后必须降级为 `reference-only` scaffold；当前任务状态以三文件、Evidence Ledger、Git slice ledger 或用户最新指令为准。
 
 ## Legacy Runs Hygiene
 旧 `.agents/runs/` 只做兼容读取，不应继续膨胀成默认上下文。
