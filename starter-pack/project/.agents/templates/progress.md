@@ -50,7 +50,7 @@
 | Graphify | none / query-existing / refresh-dry-run / refresh-and-query | freshness: fresh / stale / missing / unknown；reason: 待填写 |
 | ship-check | not-needed / used | 待填写 |
 | code_review | not-needed / micro-local-check / local-checklist / enhanced-review | 待填写 |
-| isolated_reviewer | not-needed / assessment-only / preferred / done / reviewer-unavailable / review-incomplete | reason / packet / verdict / fallback: 待填写 |
+| isolated_reviewer | not-needed / assessment-only / preferred / policy-auto-started / task-authorized-started / session-authorized-started / external-opt-in-started / tool-unavailable / packet-invalid / brief-invalid / review-incomplete / explicit-denied | reason / packet / validator artifact / verdict / fallback: 待填写 |
 | release_artifact_source_gate | not-needed / clean-source-build / source-manifest-build / allowed-diff-build / blocked | release-source packet / artifact sha256 / risk acceptance: 待填写 |
 | red_team | not-needed / light / full | 待填写 |
 | sensitive_guard | not-needed / warning / strict-block / reviewed | 待填写 |
@@ -228,17 +228,21 @@
 | item | value |
 |---|---|
 | Required assessment | yes / no |
-| Trigger decision | not-needed / assessment-only / preferred / started / unavailable / incomplete |
+| Trigger decision | not-needed / assessment-only / preferred / started / unavailable / incomplete / packet-invalid / brief-invalid |
 | Reason | risk / external-system / auth / DB / deploy / rollback / waivers / dirty-worktree / long-session / not-triggered |
-| Authorization scope | none / policy-auto / task / session / revoked |
-| Authorization source | AGENTS.md Policy-Auto Reviewer / user message / task instruction / not-needed |
+| Authorization scope | none / policy-auto / task / session / external-standing-opt-in / revoked |
+| Authorization source | AGENTS.md Policy-Auto Reviewer / user message / task instruction / external standing opt-in / not-needed |
 | Start required | yes / no / not-needed |
-| Start result | started / unavailable / incomplete / not-needed |
+| Start result | not-needed / policy-auto-started / task-authorized-started / session-authorized-started / external-opt-in-started / tool-unavailable / packet-invalid / brief-invalid / review-incomplete / explicit-denied |
 | Reviewer tool | Codex subagent / Gemini / Claude / other / unavailable / not-needed |
 | Model policy | inherit-main-model / external-reviewer / not-needed |
 | Reasoning effort | xhigh / inherited / not-needed |
 | Timeout policy | review-incomplete / reviewer-timeout / not-needed |
 | Input package | `.agent-state/runs/<run_id>/isolated-review/` / not-created / not-needed |
+| Packet validator status | pass / fail / not-run / not-needed |
+| Packet validator command | `.agents/scripts/validate-role-review-packet.py --root . --packet ... --risk-tier high --format json` / not-needed |
+| Packet validator exit code | 0 / nonzero / not-needed |
+| Packet validator artifact | `.agent-state/runs/<run_id>/role-review/<role>/packet-validator.json` / not-needed |
 | Review focus | quality / security / test-coverage / release-risk / mixed / not-needed |
 | Secret handling | redacted / metadata-only / not-needed |
 | Verdict | pass / needs-more-evidence / blocking / review-incomplete / review-unverified / not-needed |
@@ -250,8 +254,8 @@
 
 | item | value |
 |---|---|
-| Authority mode | policy-auto / task-authorized / session-authorized / explicit-user / not-needed |
-| Source | AGENTS.md Policy-Auto Reviewer / user message / task instruction / not-needed |
+| Authority mode | policy-auto / task-authorized / session-authorized / external-standing-opt-in / explicit-user / not-needed |
+| Source | AGENTS.md Policy-Auto Reviewer / user message / task instruction / external standing opt-in / not-needed |
 | Scope | read-only reviewer / implementation-worker / external-write / not-needed |
 | Active task id | `<task_id>` / not-needed |
 | Run ID | `<run_id>` / not-needed |
@@ -398,9 +402,11 @@
 |---|---|
 | 当前在哪个阶段？ | 待填写 |
 | 当前目标是什么？ | 待填写 |
+| 当前范围 / 禁止项是什么？ | 待填写 |
 | 已经学到什么？ | 待填写 |
 | 已经完成什么？ | 待填写 |
 | 下一步是什么？ | 待填写 |
+| 下一步验证是什么？ | 待填写 |
 
 ## Handoff
 - 当前阶段：待填写
@@ -408,6 +414,7 @@
 - 正在做：待填写
 - 下一步：待填写
 - 必须先读的文件：待填写
+- 继续前重述：active task id / 目标 / 范围 / 禁止项 / 下一步验证 / 未解决风险
 - 归档建议：完成后复制三文件到 `.agents/tasks/YYYYMMDD-short-slug/`
 - 归档状态：not-archived / archived-at `.agents/tasks/YYYYMMDD-short-slug/`
 - 当前最大风险：待填写

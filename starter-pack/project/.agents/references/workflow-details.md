@@ -35,6 +35,25 @@ Clarification Check 是需求不清时的轻量前置动作，不是 high/releas
 - 用户选择或采用的默认项必须进入 `Requirement Contract`、`Behavior Scenarios`、`Verification Matrix` 或 `Assumptions`。
 - `high` / `release` 中的关键歧义如果仍未确认，必须进入 Grill Check、waiver 或 blocker，不得静默假设。
 
+## Scope Soft Brake
+Scope Soft Brake 是范围扩张时的暂停确认点，不是硬性的文件数量 gate。
+
+触发条件：
+- 预计或实际修改超过 10 个源码文件。
+- 预计或实际跨 3 个以上业务模块、服务、package 或 UI route。
+- 实际 diff 超出 `Minimal file set`、`Scope`、`Negative Constraints` 或当前 slice。
+
+不触发或可轻量豁免：
+- 明确的机械模板同步、批量 rename、格式化、生成物清理或 workflow overlay 同步。
+- 只改 docs / tests / fixtures 且不改变业务行为。
+- release packaging 产生的清单 / manifest / evidence artifact，但仍要进 Dirty Worktree Summary。
+
+执行规则：
+- 先写清 `modifiable files / protected files / expected file count / module count / pause trigger`。
+- 如果继续一轮完成，说明原因、拆分为何更差、验证如何覆盖。
+- 如果拆分，先把剩余 slice 留在 `Execution Table` 或 `Next Action`，不要顺手扩大实现。
+- 用户已明确授权大范围标准化或同步时，可标记 `user-approved-wide-scope`，但仍需 Diff-to-Plan 和 evidence。
+
 ## Active Task Migration Check
 Active Task Migration Check 用来处理“业务项目已经同步了新版 workflow，但当前 active 三文件仍是旧 gate 结构”的场景。它不是新状态源，也不是所有任务的默认步骤。
 
@@ -65,7 +84,8 @@ Active Task Migration Check 用来处理“业务项目已经同步了新版 wor
 Behavior / Example Contract 是需求到验证之间的轻量行为锚点，不是默认 BDD 框架。
 
 触发条件：
-- `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release`。
+- `complex-task`、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release`。
+- `standard` 任务只有用户可见、跨层、接口 / 字段契约、兼容性或负向 / 边界不清的行为变化才触发；普通小功能、小 bugfix 用验收项 + focused verification，不默认写场景表。
 - API、数据模型、字段语义、外部系统契约变化时，额外补 `Interface / Domain Contract Delta`。
 
 不触发：
@@ -141,7 +161,7 @@ Role-aware policy：
 Policy-Auto Read-Only Reviewer：
 - `Policy-Auto Reviewer` 是由本 `AGENTS.md` / workflow 预授权的内部只读 reviewer；适用于 `high / release / external-system` 且主 Codex 判断独立审查能降低风险时。
 - `policy-auto` 只适用于内部 Codex 只读 reviewer：repo-read、diff / evidence / waiver / release-source review；不得写文件、修改三文件、部署、push、访问 secrets 或创建第二状态源。
-- 外部模型 reviewer（Gemini / Claude / 第三方 CLI/API）不自动等同于 `policy-auto`；必须有项目级 standing opt-in，且只能读取脱敏 packet。
+- 外部模型 reviewer（Gemini / Claude / 第三方 CLI/API）不自动等同于 `policy-auto`；必须使用 `external-standing-opt-in`、任务授权或会话授权，且只能读取脱敏 packet。
 - implementation worker、写代码、deploy / DB write / push / external-write、secrets 访问、超过 reviewer 数量上限，仍需用户明确授权。
 - 术语收敛：`Role Reviewer` 是实际只读子 agent；`Multi-Agent Role Assessment` 是是否需要 Role Reviewer 的评估记录；`Policy-Auto` 是内部只读 Role Reviewer 的 start authority；`enhanced-review` 是 code review 风险档位；`Review / Audit Boundary` 是从审查转实现的写入授权门。
 
@@ -163,8 +183,8 @@ Required assessment：
 - `high` / `release` 任务必须在 `progress.md` 记录 `## Isolated Reviewer` assessment；这是可检查的 assessment gate，不是自动启动 gate。
 - `release + external-system` 且涉及 auth / permission / tenant isolation、DB / migration / data repair、deploy / rollback / container replacement、多个 waiver / tooling gap、长会话、混合脏工作区或复杂 WSL / Windows / SSH / Docker 证据时，优先 isolated reviewer。
 - 命中触发条件、内部只读 reviewer 工具可用且 packet 合规时，`policy-auto` 可直接启动，不再逐次询问用户；外部模型 reviewer、写入、deploy、DB、push、secrets 或超过数量上限仍需用户明确授权。
-- `Authorization scope` 固定为 `none / policy-auto / task / session / revoked`。`policy-auto` 来源是 `AGENTS.md Policy-Auto Reviewer`；`task` / `session` 来自用户明确授权，并写入 `Authorization source`。这些授权都不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
-- `preferred + Authorization scope=policy-auto/task/session` 时，`Start required=yes`；若未启动，只能是工具 / runtime 不可用、packet invalid、超时或中断，并记录 `Start result`、具体原因和 fallback。不得再用“未授权”作为 unavailable 理由。
+- `Authorization scope` 固定为 `none / policy-auto / task / session / external-standing-opt-in / revoked`。`policy-auto` 来源是 `AGENTS.md Policy-Auto Reviewer`，仅用于内部 Codex 只读 reviewer；`task` / `session` 来自用户明确授权；`external-standing-opt-in` 来自项目级外部模型 opt-in，并写入 `Authorization source`。这些授权都不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
+- `preferred + Authorization scope=policy-auto/task/session/external-standing-opt-in` 时，`Start required=yes`；若未启动，只能是工具 / runtime 不可用、packet invalid、超时或中断，并记录 `Start result`、packet validator 证据、具体原因和 fallback。不得再用“未授权”作为 unavailable 理由。
 - `policy-auto` 启动前必须有 valid Agent Brief、valid Reviewer Policy 和 valid packet。Agent Brief 约束“本次 reviewer 要回答什么、属于什么 task class、何时停止、是否拥有状态”；Reviewer Policy 约束“能做什么”。Agent Brief 缺失、stop condition 空泛、ownership 越权或 task class 为 `scoped-implementation` 时，不得启动，只能记录 `brief-invalid` / `packet-invalid` 并走 fallback。
 - 如果优先 isolated reviewer 但未启动，必须记录 `unavailable` / `incomplete` / fallback，或给出明确 `not-needed` 理由；不得静默跳过。
 - assessment 结构校验入口：`.agents/scripts/validate-reviewer-assessment.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger --format json`。它只验证 high / release 是否记录 assessment，不启动 reviewer。
@@ -542,6 +562,7 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 ## Handoff / Compaction
 - 一个线程只处理一个清晰阶段，不把整个项目塞进一个线程。
 - 同一问题若被纠正 2 次仍未走对，优先开新线程。
+- 每次从 compact、长暂停或用户说“继续”恢复 complex/high/release 任务时，先重述当前 active task id、目标、范围、禁止项、下一步验证和未解决风险；不需要把完整历史重新塞回上下文。
 - 阶段切换、上下文过脏、进入 review / verify 时，写 handoff。
 - `findings.md` 或 `progress.md` 明显膨胀、`progress.md` 接近 300 行、remote compact 失败、会话接近上下文上限或完成 major phase 时，先归档压缩三文件并开新会话；这是提醒和收口动作，不是硬行数门禁。
 - 切换复杂任务前，按 `.agents/tasks/README.md` 归档当前三文件；如果 `.agents/tasks/` 不可写，降级到 `.agent-state/tasks/archive-ready/` 或输出手工归档建议，不阻断已验证交付。

@@ -18,8 +18,10 @@ PLACEHOLDERS = {
     "yes / no",
     "not-needed / preferred / started / unavailable / incomplete",
     "none / policy-auto / task / session / revoked",
+    "none / policy-auto / task / session / external-standing-opt-in / revoked",
     "yes / no / not-needed",
     "started / unavailable / incomplete / not-needed",
+    "not-needed / policy-auto-started / task-authorized-started / session-authorized-started / external-opt-in-started / tool-unavailable / packet-invalid / brief-invalid / review-incomplete / explicit-denied",
     "not-created",
 }
 TEMPLATE_MARKERS = ("待填写", "<run_id>")
@@ -50,10 +52,32 @@ PREFERRED_DECISIONS = {
     "brief-invalid",
 }
 NO_START_DECISIONS = {"not-needed", "assessment-only"}
-AUTHORIZED_SCOPES = {"policy-auto", "task", "session"}
-VALID_AUTH_SCOPES = {"none", "policy-auto", "task", "session", "revoked", "not-needed"}
+AUTHORIZED_SCOPES = {"policy-auto", "task", "session", "external-standing-opt-in"}
+VALID_AUTH_SCOPES = {"none", "policy-auto", "task", "session", "external-standing-opt-in", "revoked", "not-needed"}
 VALID_START_REQUIRED = {"yes", "no", "not-needed"}
-VALID_START_RESULTS = {"started", "unavailable", "incomplete", "not-needed", "not-authorized", "packet-invalid", "brief-invalid"}
+VALID_START_RESULTS = {
+    "started",
+    "unavailable",
+    "incomplete",
+    "not-needed",
+    "not-authorized",
+    "packet-invalid",
+    "brief-invalid",
+    "policy-auto-started",
+    "task-authorized-started",
+    "session-authorized-started",
+    "external-opt-in-started",
+    "tool-unavailable",
+    "review-incomplete",
+    "explicit-denied",
+}
+STARTED_RESULTS = {"started", "policy-auto-started", "task-authorized-started", "session-authorized-started", "external-opt-in-started"}
+UNAVAILABLE_RESULTS = {"unavailable", "tool-unavailable"}
+INCOMPLETE_RESULTS = {"incomplete", "review-incomplete"}
+DENIED_RESULTS = {"not-authorized", "explicit-denied"}
+INVALID_PACKET_RESULTS = {"packet-invalid", "brief-invalid"}
+AUTHORITY_MODES = {"policy-auto", "task-authorized", "session-authorized", "explicit-user", "external-standing-opt-in", "not-needed"}
+PACKET_VALIDATOR_STATUSES = {"pass", "fail", "not-run", "not-needed"}
 NO_AUTH_TERMS = (
     "no authorization",
     "not authorized",
@@ -186,6 +210,45 @@ def reviewer_assessment(rows: list[dict[str, str]]) -> dict[str, str]:
     return assessment
 
 
+def key_value_table(markdown_text: str, heading: str) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for row in extract_table(markdown_text, heading):
+        item = normalize_key(row.get("item", ""))
+        value = row.get("value", "")
+        if item:
+            values[item] = value
+    return values
+
+
+def parse_intish(value: str) -> int | None:
+    normalized = clean_cell(value).lower()
+    match = re.search(r"\d+", normalized)
+    if not match:
+        return None
+    return int(match.group(0))
+
+
+def start_result_is_started(value: str) -> bool:
+    return clean_cell(value).lower() in STARTED_RESULTS
+
+
+def start_result_is_unavailable(value: str) -> bool:
+    return clean_cell(value).lower() in UNAVAILABLE_RESULTS
+
+
+def start_result_is_incomplete(value: str) -> bool:
+    return clean_cell(value).lower() in INCOMPLETE_RESULTS
+
+
+def start_result_is_invalid_packet(value: str) -> bool:
+    return clean_cell(value).lower() in INVALID_PACKET_RESULTS
+
+
+def concrete_packet_path(value: str) -> bool:
+    normalized = clean_cell(value).lower()
+    return bool(normalized) and normalized not in {"not-created", "not-needed"} and not is_placeholder(normalized)
+
+
 def risk_context(task_plan_text: str, progress_text: str) -> dict[str, Any]:
     risk_section = extract_named_section_value(task_plan_text, "## Risk Tier")
     impact_section = extract_named_section_value(task_plan_text, "## Impact Scope")
@@ -289,14 +352,30 @@ def validate(
     start_result = clean_cell(assessment.get("start_result", "")).lower()
     input_package = assessment.get("input_package", "")
     reviewer_tool = assessment.get("reviewer_tool", "")
+    packet_validator_status = clean_cell(assessment.get("packet_validator_status", "")).lower()
+    packet_validator_command = assessment.get("packet_validator_command", "")
+    packet_validator_exit_code = clean_cell(assessment.get("packet_validator_exit_code", "")).lower()
+    packet_validator_artifact = assessment.get("packet_validator_artifact", "")
+    authority = key_value_table(progress_text, "## Reviewer Start Authority")
+    authority_mode = clean_cell(authority.get("authority_mode", "")).lower()
+    authority_scope = clean_cell(authority.get("scope", "")).lower()
+    authority_run_id = clean_cell(authority.get("run_id", ""))
+    authority_repo_path = clean_cell(authority.get("repo_path", ""))
+    authority_max_reviewers = clean_cell(authority.get("max_reviewers", ""))
+    authority_external_allowed = clean_cell(authority.get("external_model_allowed", "")).lower()
+    authority_expires = clean_cell(authority.get("expires", "")).lower()
     input_package_normalized = clean_cell(input_package).lower()
     reason_and_tool = f"{reason}\n{reviewer_tool}".lower()
     authorized = authorization_scope in AUTHORIZED_SCOPES
     policy_auto = authorization_scope == "policy-auto"
+    external_standing = authorization_scope == "external-standing-opt-in"
     external_reviewer = any(term in clean_cell(reviewer_tool).lower() for term in EXTERNAL_REVIEWER_TERMS)
     has_role_review_disposition = role_review_summary_has_disposition(progress_text)
     role_rows = role_review_summary_rows(progress_text)
     role_count = len(role_rows)
+    started_result = start_result_is_started(start_result)
+    invalid_packet_result = start_result_is_invalid_packet(start_result)
+    start_attempted = started_result or start_result_is_unavailable(start_result) or start_result_is_incomplete(start_result) or invalid_packet_result
 
     if strict_required and not assessment_present:
         errors.append("high/release tasks require an Isolated Reviewer assessment record in progress.md")
@@ -309,13 +388,20 @@ def validate(
             errors.append(f"Isolated Reviewer Authorization scope is invalid: {authorization_scope}")
         if authorization_scope in {"task", "session"} and is_placeholder(authorization_source):
             errors.append("task/session reviewer authorization requires Authorization source")
+        if external_standing and is_placeholder(authorization_source):
+            errors.append("external-standing-opt-in reviewer authorization requires Authorization source")
         if policy_auto:
             if not context["high_or_release"] and not context["external_system"]:
                 errors.append("policy-auto reviewer authorization is only valid for high/release/external-system tasks")
             if "agents.md" not in authorization_source.lower() and "policy-auto" not in authorization_source.lower():
                 errors.append("policy-auto reviewer authorization requires Authorization source = AGENTS.md Policy-Auto Reviewer")
-            if external_reviewer and "standing opt-in" not in progress_text.lower() and "external model allowed | yes" not in progress_text.lower():
-                errors.append("policy-auto external model reviewer requires standing opt-in; internal Codex subagent reviewers only are policy-auto by default")
+            if external_reviewer:
+                errors.append("external model reviewer cannot use policy-auto; use external-standing-opt-in/task/session with standing opt-in")
+        if external_reviewer and not policy_auto:
+            if authorization_scope not in {"external-standing-opt-in", "task", "session"}:
+                errors.append("external model reviewer requires external-standing-opt-in, task, or session authorization")
+            if "standing opt-in" not in progress_text.lower() and "external model allowed | yes-with-standing-opt-in" not in progress_text.lower():
+                errors.append("external model reviewer requires standing opt-in and redacted packet scope")
         if is_placeholder(start_required, allow_not_needed=True):
             errors.append("high/release tasks require Isolated Reviewer Start required")
         elif start_required not in VALID_START_REQUIRED:
@@ -333,6 +419,56 @@ def validate(
         if trigger_decision in {"unavailable", "incomplete", "reviewer-unavailable", "review-incomplete", "packet-invalid", "brief-invalid"} and is_placeholder(fallback):
             errors.append("Isolated Reviewer unavailable/incomplete requires a concrete Fallback")
 
+        if authorized and start_attempted:
+            if not authority:
+                errors.append("Reviewer Start Authority table is required for authorized reviewer start/unavailable/incomplete paths")
+            else:
+                if authority_mode not in AUTHORITY_MODES:
+                    errors.append(f"Reviewer Start Authority mode is invalid: {authority_mode}")
+                if policy_auto and authority_mode != "policy-auto":
+                    errors.append("policy-auto reviewer requires Reviewer Start Authority mode = policy-auto")
+                if authorization_scope == "task" and authority_mode not in {"task-authorized", "explicit-user"}:
+                    errors.append("task-authorized reviewer requires Reviewer Start Authority mode = task-authorized or explicit-user")
+                if authorization_scope == "session" and authority_mode not in {"session-authorized", "explicit-user"}:
+                    errors.append("session-authorized reviewer requires Reviewer Start Authority mode = session-authorized or explicit-user")
+                if external_standing and authority_mode != "external-standing-opt-in":
+                    errors.append("external-standing-opt-in reviewer requires Reviewer Start Authority mode = external-standing-opt-in")
+                if authority_scope != "read-only reviewer":
+                    errors.append("Reviewer Start Authority scope must be read-only reviewer for role reviewers")
+                if is_placeholder(authority_run_id, allow_not_needed=True):
+                    errors.append("Reviewer Start Authority requires Run ID for reviewer start paths")
+                if is_placeholder(authority_repo_path, allow_not_needed=True):
+                    errors.append("Reviewer Start Authority requires Repo path for reviewer start paths")
+                if is_placeholder(authority_expires, allow_not_needed=True):
+                    errors.append("Reviewer Start Authority requires Expires for reviewer start paths")
+                if external_reviewer and authority_external_allowed != "yes-with-standing-opt-in":
+                    errors.append("external model reviewer requires External model allowed = yes-with-standing-opt-in")
+                max_reviewers = parse_intish(authority_max_reviewers)
+                if role_count and max_reviewers is not None and role_count > max_reviewers:
+                    errors.append("Role Review Summary reviewer count exceeds Reviewer Start Authority Max reviewers")
+
+        if started_result or invalid_packet_result:
+            if is_placeholder(packet_validator_status, allow_not_needed=True):
+                errors.append("reviewer start/packet-invalid paths require Packet validator status")
+            elif packet_validator_status not in PACKET_VALIDATOR_STATUSES:
+                errors.append(f"Packet validator status is invalid: {packet_validator_status}")
+            if is_placeholder(packet_validator_command, allow_not_needed=True):
+                errors.append("reviewer start/packet-invalid paths require Packet validator command")
+            if is_placeholder(packet_validator_exit_code, allow_not_needed=True):
+                errors.append("reviewer start/packet-invalid paths require Packet validator exit code")
+            if is_placeholder(packet_validator_artifact, allow_not_needed=True):
+                errors.append("reviewer start/packet-invalid paths require Packet validator artifact")
+            elif not clean_cell(packet_validator_artifact).startswith(".agent-state/runs/"):
+                errors.append("Packet validator artifact must live under .agent-state/runs/<run_id>/")
+            if started_result:
+                if packet_validator_status and packet_validator_status != "pass":
+                    errors.append("started reviewer requires Packet validator status = pass")
+                if packet_validator_exit_code and packet_validator_exit_code != "0":
+                    errors.append("started reviewer requires Packet validator exit code = 0")
+            if invalid_packet_result:
+                if packet_validator_status and packet_validator_status != "fail":
+                    errors.append("packet-invalid/brief-invalid reviewer requires Packet validator status = fail")
+
     if strict_trigger and context["preferred_required"]:
         if not assessment_present:
             errors.append("release/external-system preferred reviewer trigger requires assessment record")
@@ -347,8 +483,8 @@ def validate(
             if start_required != "yes":
                 errors.append("preferred reviewer with policy-auto/task/session authorization requires Start required = yes")
             if trigger_decision == "started":
-                if start_result != "started":
-                    errors.append("started reviewer requires Start result = started")
+                if not started_result:
+                    errors.append("started reviewer requires a started Start result")
                 if is_placeholder(input_package):
                     errors.append("started reviewer requires concrete Input package")
             elif trigger_decision in {"packet-invalid", "brief-invalid"}:
@@ -359,7 +495,7 @@ def validate(
                 if is_placeholder(fallback):
                     errors.append(f"{trigger_decision} reviewer path requires fallback evidence")
             elif trigger_decision in {"preferred", "unavailable", "incomplete", "reviewer-unavailable", "review-incomplete"}:
-                if start_result not in {"unavailable", "incomplete"} and trigger_decision != "preferred":
+                if not (start_result_is_unavailable(start_result) or start_result_is_incomplete(start_result)) and trigger_decision != "preferred":
                     errors.append("authorized preferred reviewer not started requires Start result unavailable/incomplete")
                 if trigger_decision == "preferred":
                     errors.append("authorized preferred reviewer cannot remain only preferred; it must start or record unavailable/incomplete")

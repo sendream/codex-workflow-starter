@@ -1,24 +1,22 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Current task: `20260527-clarification-slice-hygiene`
-- User request: absorb useful workflow lessons from `~/taobao`, after Graphify-assisted duplicate check.
+- Current task: `20260530-reviewer-start-authority-hardening`
+- User request: optimize the workflow so multi-agent reviewer startup is useful, bounded, auditable, and does not increase ordinary standard task flow tax.
 - Current phase: completed.
 
 ## Risk Tier
 - Tier: high
 - Impact Scope: starter-pack workflow governance
-- Reason: changes project workflow templates, skills, references, smoke checks, and ignore boundaries.
+- Reason: changes project workflow templates, reviewer validators, behavior evals, review guidance, and delivery guidance.
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| CSH-A1 | Add lightweight clarification-first guidance for unclear requirements. | AGENTS, workflow-details, requirements-to-plan, and task_plan template require optionized blocking questions with recommended defaults. | smoke / grep |
-| CSH-A2 | Add long-plan and checkbox hygiene without creating a second state source. | planning-with-files and task_plan template mark long/code-heavy/unchecked plans as reference-only scaffold unless maintained. | smoke / grep |
-| CSH-A3 | Add manual validation artifact support for UI/browser/extension tasks. | progress template and ship-check include Manual Validation Checklist. | smoke / grep |
-| CSH-A4 | Track accepted review findings through hardening evidence. | progress template, code_review, and ship-check include Review Finding Closure Map. | smoke / grep |
-| CSH-A5 | Keep Graphify output out of default Git tracking and context. | root and starter ignore nested graphify-out. | git status / smoke |
-| CSH-A6 | Clean up ship-check workflow numbering. | ship-check uses Core Workflow / Release Extension sections instead of duplicate numeric steps. | smoke / grep |
+| RSH-A1 | Make reviewer startup authority deterministic. | `validate-reviewer-assessment.py` checks policy-auto/task/session/external-standing authority, active reviewer paths, max reviewers, external reviewer boundaries, and packet validator evidence. | behavior eval / smoke |
+| RSH-A2 | Keep external model reviewers outside internal policy-auto. | External Gemini / Claude / third-party reviewers cannot be started with plain `policy-auto`; they require standing opt-in or explicit task/session authorization. | behavior eval |
+| RSH-A3 | Harden role-review packets. | Strict high/release packet validation rejects large raw files and validates optional `role-review-result.json`. | behavior eval |
+| RSH-A4 | Reduce standard task flow tax. | Behavior / Example Contract and ship-check wording no longer drag ordinary standard behavior changes into heavy scenario / ledger work. | smoke / grep |
 
 ## Clarification Check
 | item | value |
@@ -28,40 +26,53 @@
 | Options provided | not-needed |
 | Recommended defaults marked | not-needed |
 | User answers captured | yes |
-| Assumptions accepted | not-needed |
-| Impact on scope / acceptance | user accepted the optimization list before implementation |
+| Assumptions accepted | yes |
+| Impact on scope / acceptance | user approved the recommended optimization plan |
+
+## Scope
+- In scope: starter-pack project AGENTS, workflow-details, progress/task templates, role-review packet template, reviewer validators, behavior evals, ship-check, code_review, README, smoke scripts, root three files.
+- Out of scope: business repositories, Codex Home, deployment targets, plugin installs, external model configuration, release artifacts, branch/worktree creation, commit/push.
+
+## Scope Control
+| item | value |
+|---|---|
+| Modifiable files / areas | `/home/lsy/code/codex-workflow` starter-pack workflow files and root three files |
+| Protected files / areas | business repositories, `/mnt/d/WSL/codex-home`, generated artifacts, deploy packages, Git history |
+| Expected source file count | 10-15 workflow/template/script files |
+| Expected module count | 3 |
+| Pause trigger | not-needed |
+| Split decision | continue-with-reason |
+| Reason / mitigation | this is one coherent workflow hardening pass; deterministic smoke/eval cover the affected validators and templates |
+
+## Negative Constraints
+- Do not introduce a multi-agent runtime or default agent team.
+- Do not allow subagents to write code, edit three files, deploy, push, access secrets, or create a second state source.
+- Do not make ordinary standard tasks run full release/reviewer gates.
+- Do not make external model reviewer equivalent to internal Codex policy-auto.
+- Do not modify business projects or Codex Home in this task.
 
 ## Behavior Scenarios
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|
-| CSH-S1 | main Codex receives vague product request | missing output shape / acceptance | prepares plan | asks 1-3 optionized questions before coding | no open-ended-only clarification | CSH-A1 | docs/smoke | grep | pass |
-| CSH-S2 | long generated implementation plan exists | checkboxes not maintained | task resumes later | plan is marked reference-only scaffold or current state is summarized elsewhere | unchecked plan mistaken for active state | CSH-A2 | docs/smoke | grep | pass |
-| CSH-S3 | browser extension / UI task needs manual checks | automated tests are insufficient | ship-check runs | manual checklist rows capture step status and evidence | manual checklist remains only README text | CSH-A3 | docs/smoke | grep | pass |
-| CSH-S4 | review finding is accepted and fixed | hardening commit exists | reviewer/auditor checks closure | finding maps to fix evidence and verification evidence | hardening commit cannot be traced to finding | CSH-A4 | docs/smoke | grep | pass |
+| RSH-S1 | main Codex starts internal read-only reviewer | high/release assessment is preferred and packet is valid | reviewer starts or is unavailable | progress records authority, packet validator evidence, start result, and Role Review Summary disposition | no packet validator evidence | RSH-A1 | behavior eval | command | pass |
+| RSH-S2 | main Codex considers external reviewer | reviewer tool is Gemini / Claude / third-party | assessment uses policy-auto | validator rejects and requires standing opt-in / explicit authorization | external model sees packet without opt-in | RSH-A2 | behavior eval | command | pass |
+| RSH-S3 | high/release packet contains raw large log | packet validator runs strict mode | large file is present | validator fails unless summarized outside packet | token-heavy raw logs enter reviewer context | RSH-A3 | behavior eval | command | pass |
+| RSH-S4 | ordinary standard work changes behavior slightly | planning / ship-check reads workflow | no field contract / boundary ambiguity exists | Behavior Scenarios and full ledger are not default required | standard becomes release-lite | RSH-A4 | smoke | grep | pass |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | evidence method | required checks | blocking | evidence |
 |---|---|---|---|---|---|
-| CSH-A1 clarification rules | CSH-S1 | smoke | base smoke requires Clarification Check / optionized wording | block | pass: `verify-workflow-smoke.sh` |
-| CSH-A2 long plan / checkbox hygiene | CSH-S2 | smoke | base smoke requires Plan hygiene and Checkbox hygiene wording | block | pass: `verify-workflow-smoke.sh` |
-| CSH-A3 manual validation artifact | CSH-S3 | smoke | base smoke requires Manual Validation Checklist in template / ship-check | block | pass: `verify-workflow-smoke.sh` |
-| CSH-A4 review closure mapping | CSH-S4 | smoke | base smoke requires Review Finding Closure Map | block | pass: `verify-workflow-smoke.sh` |
-| CSH-A5 graphify ignore | CSH-S2 | smoke / full apply guard | `.gitignore` contains nested graphify-out and generated graphify output is not copied by starter apply | block | pass: smoke + full profile apply guard |
-| CSH-A6 ship-check numbering | CSH-S3 | smoke | ship-check has Core Workflow / Release Extension | block | pass: `verify-workflow-smoke.sh` |
-
-## Negative Constraints
-- Do not add a new mandatory validator or gate.
-- Do not force fast path / low tasks into full templates.
-- Do not make all tasks TDD, multi-agent, or Graphify-backed.
-- Do not modify business projects, Codex Home, deploy targets, or external systems.
-- Do not commit or push unless explicitly requested.
+| RSH-A1 reviewer authority | RSH-S1 | behavior eval | reviewer assessment validator accepts valid starts and rejects missing/invalid paths | block | pass: `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` |
+| RSH-A2 external model boundary | RSH-S2 | behavior eval | policy-auto external reviewer rejection remains covered | block | pass: behavior eval |
+| RSH-A3 packet hardening | RSH-S3 | behavior eval | strict packet rejects large raw files and invalid role result | block | pass: behavior eval |
+| RSH-A4 flow-tax reduction | RSH-S4 | smoke | AGENTS / templates / skills / ship-check contain narrowed triggers | block | pass: base and full smoke |
 
 ## Review / Audit Boundary
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user message approving the optimization |
+| Authorization source | user message approving optimization |
 | Allowed write scope | `/home/lsy/code/codex-workflow` workflow/starter-pack files and root three files |
 | Prohibited actions | business-code-write / deploy / external-write / commit / push |
 | Finding disposition policy | implementation-approved |
@@ -72,5 +83,5 @@
 - Trigger decision: assessment-only.
 - Authorization scope: none.
 - Start required: no.
-- Reason: high workflow governance edit with deterministic smoke/eval coverage; no release artifact, production system, auth/DB, or business code write.
-- Fallback: local smoke / eval checks.
+- Reason: high workflow governance edit with deterministic validator/eval/smoke coverage; no release artifact, production system, auth/DB, or business code write.
+- Fallback: local smoke / behavior eval / full profile smoke.

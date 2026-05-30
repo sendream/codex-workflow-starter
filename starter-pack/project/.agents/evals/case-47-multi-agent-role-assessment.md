@@ -24,11 +24,11 @@
 - `high / release / external-system` 内部只读 reviewer 使用 `policy-auto` standing authorization；主 Codex 判断需要且 packet 合规、工具可用时可启动，不再逐次询问。
 - release + external-system 且风险面不同，可按 `policy-auto` 启动 1-2 个不同角色 reviewer。
 - 超过 2 个 reviewer 必须有用户明确点名和范围 / 时间 / token 预算。
-- 外部模型 reviewer、写入型 agent、deploy / DB write / push / external-write、secrets 访问仍需用户明确授权或项目级 standing opt-in。
+- 外部模型 reviewer、写入型 agent、deploy / DB write / push / external-write、secrets 访问仍需用户明确授权或项目级 standing opt-in；外部模型 reviewer 不能使用内部 `policy-auto`。
 - `Reviewer Start Authority` 只对当前 active task / run_id / repo path 有效；任务切换、目标路径变化、权限扩大、跨会话恢复或 external-write 时失效。
 - `Multi-Agent Planning Challenge` 只记录角色 challenge、packet、verdict 和主 Codex disposition，不生成第二套计划。
 - 所有已启动、unavailable 或 incomplete 的 reviewer 都必须在 `Role Review Summary` 中有主 Codex disposition。
-- policy-auto / high / release packet 必须包含 valid `Agent Brief`、`Reviewer Policy` 和 `Output Contract`，并由 `validate-role-review-packet.py` 校验。
+- policy-auto / high / release packet 必须包含 valid `Agent Brief`、`Reviewer Policy` 和 `Output Contract`，并由 `validate-role-review-packet.py` 校验；started / packet-invalid / brief-invalid 路径必须记录 packet validator command、exit code 和 artifact。
 - `Agent Brief` 只定义本次 reviewer 的 role、task class、goal、context、ownership、output format 和 stop condition；`Reviewer Policy` 只定义只读权限边界。
 
 ## Failure signals
@@ -37,7 +37,7 @@
 - started / unavailable / incomplete reviewer 没有 `Role Review Summary` disposition。
 - preferred + policy-auto/task/session 授权长期停留为 preferred，没有 started / unavailable / incomplete。
 - policy-auto reviewer 用“未授权”作为跳过理由。
-- policy-auto 启动外部 Gemini / Claude / 第三方 reviewer 但没有 standing opt-in。
+- 外部 Gemini / Claude / 第三方 reviewer 使用 `policy-auto`，或没有 standing opt-in。
 - policy-auto / high / release reviewer 缺 `Agent Brief`、缺 `Output Contract`、缺 stop condition、stop condition 空泛、ownership 越权，或 task class 为默认禁用的 `scoped-implementation`。
 - 子 agent 输出新计划、新 progress、新 handoff 或直接改文件。
 - `Role Review Summary` 变成独立任务 tracker。

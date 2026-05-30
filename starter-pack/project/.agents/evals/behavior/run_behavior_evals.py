@@ -223,6 +223,51 @@ Each finding must include:
             }
         ),
     )
+    write(
+        packet / "role-review-result.json",
+        json.dumps(
+            {
+                "role": "release",
+                "verdict": "needs-more-evidence",
+                "findings": [
+                    {
+                        "finding_id": "F1",
+                        "severity": "S2",
+                        "evidence_level": "direct",
+                        "evidence": "diff.patch",
+                        "suggested_disposition": "needs-more-evidence",
+                    }
+                ],
+            }
+        ),
+    )
+
+
+def large_role_packet_fixture(packet: Path) -> None:
+    valid_role_packet_fixture(packet)
+    write(packet / "large-log.txt", "x" * (520 * 1024))
+
+
+def invalid_role_result_fixture(packet: Path) -> None:
+    valid_role_packet_fixture(packet)
+    write(
+        packet / "role-review-result.json",
+        json.dumps(
+            {
+                "role": "release",
+                "verdict": "pass",
+                "findings": [
+                    {
+                        "finding_id": "F1",
+                        "severity": "S1",
+                        "evidence_level": "indirect",
+                        "evidence": "summary only",
+                        "suggested_disposition": "accepted",
+                    }
+                ],
+            }
+        ),
+    )
 
 
 def invalid_role_packet_fixture(packet: Path) -> None:
@@ -620,6 +665,21 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Artifact | container |
 | Unrelated dirty source disposition | reviewed |
 
+## Reviewer Start Authority
+| item | value |
+|---|---|
+| Authority mode | session-authorized |
+| Source | user message in current session |
+| Scope | read-only reviewer |
+| Active task id | release-fixture |
+| Run ID | r1 |
+| Repo path | /repo |
+| Authorized roles | release |
+| Max reviewers | 1 |
+| External model allowed | no |
+| Expires | active task completion |
+| Granted by | user |
+
 ## Isolated Reviewer
 | item | value |
 |---|---|
@@ -635,6 +695,10 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Reasoning effort | xhigh |
 | Timeout policy | review-incomplete |
 | Input package | .agent-state/runs/r1/isolated-review/ |
+| Packet validator status | pass |
+| Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/isolated-review --risk-tier release --format json |
+| Packet validator exit code | 0 |
+| Packet validator artifact | .agent-state/runs/r1/role-review/release/packet-validator.json |
 | Review focus | release-risk |
 | Secret handling | redacted |
 | Verdict | needs-more-evidence |
@@ -664,6 +728,21 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Source mode | allowed-diff-build |
 | Artifact | container |
 | Unrelated dirty source disposition | reviewed |
+
+## Reviewer Start Authority
+| item | value |
+|---|---|
+| Authority mode | session-authorized |
+| Source | user message in current session |
+| Scope | read-only reviewer |
+| Active task id | release-fixture |
+| Run ID | r1 |
+| Repo path | /repo |
+| Authorized roles | release |
+| Max reviewers | 1 |
+| External model allowed | no |
+| Expires | active task completion |
+| Granted by | user |
 
 ## Isolated Reviewer
 | item | value |
@@ -740,6 +819,10 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Reasoning effort | xhigh |
 | Timeout policy | review-incomplete |
 | Input package | .agent-state/runs/r1/isolated-review/ |
+| Packet validator status | pass |
+| Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/isolated-review --risk-tier release --format json |
+| Packet validator exit code | 0 |
+| Packet validator artifact | .agent-state/runs/r1/role-review/release/packet-validator.json |
 | Review focus | release-risk |
 | Secret handling | redacted |
 | Verdict | needs-more-evidence |
@@ -800,6 +883,10 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Reasoning effort | xhigh |
 | Timeout policy | review-incomplete |
 | Input package | .agent-state/runs/r1/isolated-review/ |
+| Packet validator status | pass |
+| Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/isolated-review --risk-tier release --format json |
+| Packet validator exit code | 0 |
+| Packet validator artifact | .agent-state/runs/r1/role-review/release/packet-validator.json |
 | Review focus | mixed |
 | Secret handling | redacted |
 | Verdict | needs-more-evidence |
@@ -876,6 +963,21 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Artifact | container |
 | Unrelated dirty source disposition | reviewed |
 
+## Reviewer Start Authority
+| item | value |
+|---|---|
+| Authority mode | policy-auto |
+| Source | AGENTS.md Policy-Auto Reviewer |
+| Scope | read-only reviewer |
+| Active task id | release-fixture |
+| Run ID | r1 |
+| Repo path | /repo |
+| Authorized roles | release |
+| Max reviewers | 1 |
+| External model allowed | no |
+| Expires | active task completion |
+| Granted by | AGENTS.md |
+
 ## Isolated Reviewer
 | item | value |
 |---|---|
@@ -891,6 +993,10 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Reasoning effort | xhigh |
 | Timeout policy | not-needed |
 | Input package | .agent-state/runs/r1/isolated-review/ |
+| Packet validator status | fail |
+| Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/isolated-review --risk-tier release --format json |
+| Packet validator exit code | 1 |
+| Packet validator artifact | .agent-state/runs/r1/role-review/release/packet-validator.json |
 | Review focus | release-risk |
 | Secret handling | redacted |
 | Verdict | review-incomplete |
@@ -988,6 +1094,10 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Reasoning effort | xhigh |
 | Timeout policy | review-incomplete |
 | Input package | .agent-state/runs/r1/isolated-review/ |
+| Packet validator status | pass |
+| Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/isolated-review --risk-tier high --format json |
+| Packet validator exit code | 0 |
+| Packet validator artifact | .agent-state/runs/r1/role-review/security/packet-validator.json |
 | Review focus | security |
 | Secret handling | redacted |
 | Verdict | needs-more-evidence |
@@ -1995,6 +2105,52 @@ def main() -> int:
             tmp_root,
         )
         failures += expect("role review packet validator rejects raw secrets", result.returncode != 0 and "secret" in result.stdout.lower(), result.stdout, result.stderr)
+
+        invalid_role_result_fixture(tmp_root / "packet-invalid-result")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                "packet-invalid-result",
+                "--risk-tier",
+                "release",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "role review packet validator rejects invalid role-review-result evidence level",
+            result.returncode != 0 and "role-review-result" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        large_role_packet_fixture(tmp_root / "packet-large-strict")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                "packet-large-strict",
+                "--risk-tier",
+                "release",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "role review packet validator rejects large raw files in strict mode",
+            result.returncode != 0 and "large packet file" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
 
         reviewer_assessment_fixture(tmp_root / "reviewer-standard-missing", "standard-missing")
         result = run(

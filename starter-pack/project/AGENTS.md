@@ -83,9 +83,10 @@ Complex-task path 触发任一条件即启用：
 | 需要复杂任务细则、模板伸缩、缺陷闭环、验证矩阵、失败止损、handoff | `.agents/references/workflow-details.md` |
 | 需要需求转计划 | `.agents/skills/requirements-to-plan/SKILL.md` |
 | 需求不清、输出形态不明确、验收标准不清，或需要用户在多个实现方向中选择 | `workflow-details.md` 的 Clarification First；阻断问题必须给选项和推荐默认项 |
+| 预计修改超过 10 个源码文件、跨 3 个以上业务模块，或实际 diff 远超 `Minimal file set` | `workflow-details.md` 的 Scope Soft Brake；先说明拆分、allowlist / denylist、继续理由或用户确认状态，机械模板同步 / 批量生成物清理可标记为 not-needed |
 | 接收长篇项目背景、需求文档或初始化资料 | `.agents/references/workflow-details.md` 的 Cold-start Knowledge Ingestion；不要把原文塞进 `task_plan.md` |
 | 刚同步 / 升级 starter-pack、workflow 模板、validators、skills 或 hooks，且当前存在 active complex/high/release 三文件 | `workflow-details.md` 的 Active Task Migration Check；必要时运行 `.agents/scripts/validate-active-task-migration.py --task-plan task_plan.md --progress progress.md --findings findings.md`，先迁移当前三文件并确认 active task id 一致，再继续实现或收口 |
-| `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high / release` | `workflow-details.md` 的 Behavior / Example Contract；在 `task_plan.md` 记录 Behavior Scenarios / Example Table / Interface Contract Delta，并用 `scenario_id` 连接验证证据 |
+| `complex-task`、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high / release`；`standard` 仅在用户可见 / 跨层 / 契约 / 边界不清的行为变化时触发 | `workflow-details.md` 的 Behavior / Example Contract；在 `task_plan.md` 记录 Behavior Scenarios / Example Table / Interface Contract Delta，并用 `scenario_id` 连接验证证据 |
 | 需要维护三文件 | `.agents/skills/planning-with-files/SKILL.md` 和 `.agents/templates/` |
 | review / audit / 评估 / 核查 / 审查 / 复盘 / 是否符合 workflow / 还原执行过程，或准备从审查 finding 转为实现 | 本文件 Review / Audit Read-Only Boundary；需要细则时读 `workflow-details.md` 的 Review-to-Implementation Authorization Gate；必要时运行 `.agents/scripts/validate-review-authorization.py --strict-trigger` |
 | 准备代码 review、commit / push，或 `standard` 以上代码行为变化 | `code_review.md` |
@@ -96,7 +97,7 @@ Complex-task path 触发任一条件即启用：
 | 涉及浏览器自动化、第三方 UI / DOM 库、`node_modules`、`patch-package`、组件 adapter、CSS / DOM workaround | `workflow-details.md` 的 Dependency / Browser Patch Gate；第三方补丁必须是最后手段 |
 | 任务目标涉及环境修复、构建 / 测试基础设施、部署、SSH、浏览器自动化、外部命令失败、重复失败、known-bad path 命中，或 `release / external-system` 风险 | `.agents/references/project-conventions.md` 和 `.agents/references/common-pitfalls.md`；命中已知坏路径时，按 Known-Bad Path Guard / Environment Debt Gate 先用已记录的稳定路径，或说明为什么本轮要重新验证 / 修复坏路径 |
 | `release / external-system` 构建 jar / dist / container / 部署包 | `workflow-details.md` 的 Release Artifact Source Gate；部署前记录 `clean-source-build / source-manifest-build / allowed-diff-build` 和 `.agent-state/runs/<run_id>/release-source/`；dirty worktree 新包必须包含 `intended-source-files.json` per-file sha256，必要时用 `.agents/scripts/validate-release-artifact-source.py --strict-trigger` 验证；风险接受只能走 `Source mode=blocked` + 完整 waiver |
-| high / release 需要评估只读 reviewer 或多视角 challenge | `workflow-details.md` 的 External / Isolated Agent Review / Multi-Agent Role Assessment；必须在 `progress.md` 记录 assessment。内部只读 reviewer 对 `high / release / external-system` 走 Policy-Auto 预授权：`preferred` 且 Agent Brief / Reviewer Policy / packet 合规、工具可用时启动，不再逐次询问；工具不可用或超时写 `unavailable / incomplete`。默认最多 1 个 reviewer，`release + external-system` 且风险面不同才允许 2 个；必要时用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 验证 assessment，用 `.agents/scripts/validate-role-review-packet.py --risk-tier high|release` 验证已创建 packet |
+| high / release 需要评估只读 reviewer 或多视角 challenge | `workflow-details.md` 的 External / Isolated Agent Review / Multi-Agent Role Assessment；必须在 `progress.md` 记录 assessment。内部只读 reviewer 对 `high / release / external-system` 走 Policy-Auto 预授权：`preferred` 且 Agent Brief / Reviewer Policy / packet 合规、packet validator 通过、工具可用时启动，不再逐次询问；工具不可用或超时写 `tool-unavailable / review-incomplete`。默认最多 1 个 reviewer，`release + external-system` 且风险面不同才允许 2 个；必要时用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 验证 assessment，用 `.agents/scripts/validate-role-review-packet.py --risk-tier high|release` 验证已创建 packet |
 | UI / 浏览器 / release 级可视回归 | `.agents/references/browser-regression.md`（如项目启用） |
 | high / release 或需要外部质量工具 | `.agents/references/tooling-map.md`，优先 `.agents/scripts/tooling-router.py --mode plan` |
 | 不确定当前场景该运行哪个 workflow validator，或修改了 validators / gates / templates 后需要选择回归入口 | `.agents/references/validator-map.md`；它只是索引，不是新 gate，不要求 fast path 运行全量 validators |
@@ -110,7 +111,8 @@ Complex-task path 触发任一条件即启用：
 - 不新增当前需求用不到的抽象、fallback、配置层、兼容层或 just-in-case 逻辑。
 - 生产代码禁止 Mock；Mock 仅限本地调试并与提交隔离。
 - 行为变化、缺陷修复、关键实现替换后，优先补齐或更新最小必要测试。
-- Behavior / Example Contract 只在 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清或 `high / release` 时触发；`fast path / low` 小型行为变化默认用 `micro-local-check`，不默认生成 Cucumber / Gherkin / Spec Kit，不创建第二套状态源。
+- 范围软刹车：预计修改超过 10 个源码文件或跨 3 个以上业务模块时，先拆分或说明为什么必须一轮完成；明确机械同步、模板同步、批量重命名或生成物清理可豁免，但要记录原因。
+- Behavior / Example Contract 只在 `complex-task`、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清或 `high / release` 时触发；`standard` 仅在用户可见 / 跨层 / 契约 / 边界不清的行为变化时触发；`fast path / low` 小型行为变化默认用 `micro-local-check`，不默认生成 Cucumber / Gherkin / Spec Kit，不创建第二套状态源。
 - 普通 fast path 中只是运行一次 lint / test / build 作为验证，不因验证命令本身触发长上下文读取；失败、重复失败或命中已知坏路径时再升级。
 - 必需验证必须有 evidence；只写“已测试”不算完成。
 - Workflow 同步 / 升级不是任务完成证据；同步后若仍有 active high/release 任务，必须确认三文件迁移到当前 gate，尤其是 Phase Change、Behavior Scenarios / `scenario_id`、Final Evidence Ledger 和 Isolated Reviewer assessment。
@@ -152,6 +154,7 @@ Complex-task path 触发任一条件即启用：
 - 先确认 Local Workflow Overlay Boundary：workflow overlay 默认不得 staged；若需要从业务 Git 中移除已跟踪 workflow 文件，必须保留本地文件并用 `git rm --cached` / local exclude 处理。
 - 运行或等效执行 `.agents/scripts/validate-workflow-overlay-boundary.py --staged-only --require-local-exclude`；workflow overlay staged 或 staged deletion 默认阻断 push。
 - 确认 `git status --short`，区分本任务改动、既有脏文件、生成物和部署包。
+- 提交粒度：一个 commit 默认只对应一个任务目标；业务代码、workflow overlay、生成物 / 证据 / 文档应分开提交，除非它们是同一验收项的不可分割证据，并在提交前说明原因。
 - 运行或等效执行 `.agents/scripts/classify-worktree-dirty.py --format json`；准备提交时优先补 `.agents/scripts/classify-worktree-dirty.py --staged-only --format json` 检查 staged diff；`high` / `release` 任务把分类结果摘要写入 `progress.md`。
 - 大脏工作区默认先用 `.agents/scripts/classify-worktree-dirty.py --summary` 或 JSON summary 作为低噪声视图；完整 `git status --short` 只作为 artifact 或排障输入，不直接塞进上下文。
 - 确认阻断验证已通过；失败、超时或替代验证必须写入 waiver。

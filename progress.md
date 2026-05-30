@@ -1,64 +1,63 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260527-clarification-slice-hygiene`
-- Task: add clarification-first, long-plan hygiene, manual validation, review closure mapping, Graphify ignore, and ship-check numbering cleanup.
+- Active task id: `20260530-reviewer-start-authority-hardening`
+- Task: harden multi-agent reviewer startup authority, packet evidence, external model boundaries, and standard-task flow tax.
 - Status: completed.
 - Current phase: validated.
-- Last updated: 2026-05-27.
+- Last updated: 2026-05-30.
 
 > Active task hard rule: `task_plan.md`、`progress.md`、`findings.md` 的 active task id 必须一致；不一致时不得继续 coding、deploy 或 ship-check。
+
+## Reboot Check
+| item | answer |
+|---|---|
+| 当前在哪个阶段？ | validation complete |
+| 当前目标是什么？ | make role reviewer startup auditable and bounded without making standard tasks heavier |
+| 当前范围 / 禁止项是什么？ | only codex-workflow starter/root files; no business repo, Codex Home, deploy, commit, push |
+| 已经学到什么？ | existing multi-agent mechanism is strong enough; missing pieces were authority consistency, packet validator evidence, external reviewer boundary, and standard flow-tax wording |
+| 已经完成什么？ | validators/templates/docs/evals/smoke updated |
+| 下一步是什么？ | user review / optional commit if requested |
+| 下一步验证是什么？ | not-needed unless more edits are requested |
 
 ## Workflow Trace
 | step | status | evidence |
 |---|---|---|
-| Graphify | used | generated script graphs for duplicate/structure check; nested graphify outputs are ignored and not copied by starter apply |
-| planning-with-files | updated | root three files switched to current task |
-| implementation | completed | templates, skills, workflow details, code review, ship-check, ignore, smoke, apply script |
-| code_review | completed | local checklist via smoke/eval/diff validation |
-| isolated_reviewer | assessment-only | deterministic smoke/eval planned as primary evidence |
-
-## Review / Audit Boundary
-| item | value |
-|---|---|
-| Mode | implementation-authorized |
-| Write authorization | task |
-| Authorization source | user message approving the optimization |
-| Allowed write scope | `/home/lsy/code/codex-workflow` workflow/starter-pack files and root three files |
-| Prohibited actions | business-code-write / deploy / external-write / commit / push |
-| Finding disposition policy | implementation-approved |
-| Transition decision | implement-authorized |
+| duplicate / negative-value check | completed | confirmed existing Agent Brief / Reviewer Policy / Role Review Summary / validator-map already cover most multi-agent controls |
+| implementation | completed | reviewer assessment validator, packet validator, templates, docs, evals, smoke updated |
+| flow-tax reduction | completed | Behavior / Example Contract trigger narrowed; ship-check core wording relaxed for ordinary standard |
+| validation | completed | syntax, behavior eval, base smoke, workflow evals, full profile smoke passed |
+| isolated reviewer | assessment-only | deterministic validators/evals are the primary evidence for this bounded workflow edit |
 
 ## Changed Files Manifest
 | category | files / source | status | notes |
 |---|---|---|---|
-| templates | `starter-pack/project/.agents/templates/task_plan.md`, `progress.md` | updated | clarification, plan hygiene, manual checklist, review closure |
-| skills / references | `requirements-to-plan`, `planning-with-files`, `ship-check`, `workflow-details.md`, `code_review.md` | updated | rules only; no new gate |
-| ignore / context hygiene | `.gitignore`, `starter-pack/project/.gitignore` | updated | nested graphify output ignored |
-| starter apply | `starter-pack/scripts/apply-starter-pack.sh` | updated | skips generated graphify output during copy |
-| smoke | `verify-workflow-smoke.sh` | updated | protects new fields |
-| root three files | `task_plan.md`, `findings.md`, `progress.md` | updated | current active task |
+| reviewer validators | `validate-reviewer-assessment.py`, `validate-role-review-packet.py` | updated | authority table checks, external model boundary, packet validator evidence, large file strict failure, optional result JSON |
+| templates | `progress.md`, `task_plan.md`, `role-review-packet.md` | updated | canonical reviewer status fields, packet validator rows, result artifact guidance, narrower behavior trigger |
+| references / docs | `AGENTS.md`, `workflow-details.md`, `code_review.md`, `starter-pack/README.md` | updated | Policy-Auto vs external model boundary; standard trigger narrowing |
+| skills | `planning-with-files`, `requirements-to-plan`, `ship-check` | updated | narrowed Behavior Contract trigger and lighter standard ship-check wording |
+| eval / smoke | `run_behavior_evals.py`, `case-47`, base/full `verify-workflow-smoke.sh` | updated | new packet/result/large-file behavior coverage and updated trigger assertion |
+| root three files | `task_plan.md`, `findings.md`, `progress.md` | updated | active task switched to current hardening |
 
 ## Validation
 | check | result | command | exit code | artifact / log |
 |---|---|---|---|---|
-| shell / Python syntax | PASS | `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh && python3 -m py_compile starter-pack/project/.agents/evals/behavior/run_behavior_evals.py starter-pack/project/.agents/scripts/*.py` | 0 | no persistent artifact; syntax check output empty |
-| starter apply script syntax | PASS | `bash -n starter-pack/scripts/apply-starter-pack.sh` | 0 | no persistent artifact; syntax check output empty |
-| base smoke | PASS | `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | terminal smoke summary: `Smoke passed` |
-| workflow evals | PASS | `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | terminal eval summary: `Workflow evals passed` |
-| full profile apply + smoke | PASS | `tmp=$(mktemp -d); mkdir -p "$tmp/project"; git -C "$tmp/project" init -q; bash starter-pack/scripts/apply-starter-pack.sh --project-dir "$tmp/project" --profile full --merge-hooks; if find "$tmp/project" -path '*/graphify-out/*' -print -quit | grep -q .; then exit 1; fi; bash "$tmp/project/.agents/scripts/verify-workflow-smoke.sh"` | 0 | terminal smoke summary: `Smoke passed`; graphify output copy guard passed |
-| diff whitespace | PASS | `git diff --check` | 0 | no output |
-| active migration check | NOT_APPLICABLE | `validate-active-task-migration.py --root .` | 1 | this workflow repository root is not a copied project root and has no `.agents/scripts`; root three active task ids manually verified consistent |
+| python syntax | PASS | `python3 -m py_compile starter-pack/project/.agents/scripts/validate-reviewer-assessment.py starter-pack/project/.agents/scripts/validate-role-review-packet.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | no persistent artifact; py_compile output empty |
+| behavior eval | PASS | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | terminal summary: all behavior eval checks passed |
+| base smoke | PASS | `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | terminal summary: `Smoke passed` |
+| workflow evals | PASS | `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | terminal summary: `Workflow evals passed` |
+| full profile smoke | PASS | `apply-starter-pack.sh --profile full --merge-hooks` into temp git repo, then `verify-workflow-smoke.sh` | 0 | terminal summary: `Smoke passed` |
+| root reviewer assessment | PASS | `python3 starter-pack/project/.agents/scripts/validate-reviewer-assessment.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json` | 0 | status pass |
+| root evidence / waiver | PASS | `python3 starter-pack/project/.agents/scripts/validate-evidence-waivers.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json` | 0 | status pass |
+| root traceability | PASS | `python3 starter-pack/project/.agents/scripts/validate-traceability.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json` | 0 | status pass |
 
 ## Final Evidence Ledger
 | acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|
-| CSH-A1 clarification rules | CSH-S1 | PASS | smoke | PASS | `verify-workflow-smoke.sh` | optionized clarification covered |
-| CSH-A2 long plan / checkbox hygiene | CSH-S2 | PASS | smoke | PASS | `verify-workflow-smoke.sh` | reference-only scaffold covered |
-| CSH-A3 manual validation artifact | CSH-S3 | PASS | smoke | PASS | `verify-workflow-smoke.sh` | manual validation checklist covered |
-| CSH-A4 review closure mapping | CSH-S4 | PASS | smoke | PASS | `verify-workflow-smoke.sh` | finding to fix evidence covered |
-| CSH-A5 graphify ignore | CSH-S2 | PASS | smoke / full apply guard | PASS | `.gitignore`, `starter-pack/project/.gitignore`, `apply-starter-pack.sh` | nested graphify output ignored and not copied |
-| CSH-A6 ship-check numbering | CSH-S3 | PASS | smoke | PASS | `verify-workflow-smoke.sh` | core/release sections covered |
+| RSH-A1 reviewer authority | RSH-S1 | PASS | behavior eval | PASS | terminal output | reviewer authority and packet validator evidence covered |
+| RSH-A2 external boundary | RSH-S2 | PASS | behavior eval | PASS | terminal output | policy-auto external reviewer rejection covered |
+| RSH-A3 packet hardening | RSH-S3 | PASS | behavior eval | PASS | terminal output | large raw strict packet and invalid result JSON rejected |
+| RSH-A4 standard flow tax | RSH-S4 | PASS | smoke | PASS | base/full smoke | narrowed behavior trigger and ship-check wording covered |
 
 ## Isolated Reviewer
 | item | value |
@@ -75,6 +74,10 @@
 | Reasoning effort | not-needed |
 | Timeout policy | not-needed |
 | Input package | not-created |
+| Packet validator status | not-needed |
+| Packet validator command | not-needed |
+| Packet validator exit code | not-needed |
+| Packet validator artifact | not-needed |
 | Review focus | not-needed |
 | Secret handling | not-needed |
 | Verdict | not-needed |
@@ -83,8 +86,9 @@
 
 ## Handoff
 - 当前阶段：completed.
-- 已完成：edits and validation.
+- 已完成：reviewer startup hardening, packet validator hardening, flow-tax reduction wording, eval/smoke updates.
 - 正在做：none.
 - 下一步：user review / optional commit if requested.
 - 必须先读的文件：`task_plan.md`, `findings.md`, `progress.md`.
-- 当前最大风险：active migration validator is not directly runnable against the workflow repository root because this repo is not a copied starter project root; project-template smoke/evals covered the copied workflow assets.
+- 继续前重述：active task id `20260530-reviewer-start-authority-hardening`; goal is reviewer startup and packet hardening without standard flow-tax increase; scope is starter workflow files only; forbidden items are business repos, Codex Home, deploy, commit, push; next validation is not-needed unless more edits are requested.
+- 当前最大风险：none blocking; this remains a governance hardening pass, not a runtime multi-agent framework.

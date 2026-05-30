@@ -60,7 +60,7 @@
 | not-needed / Q1 | 待填写 | A. 推荐：待填写；B. 待填写；C. 待填写 | user-selected / assumed / pending | scope / UX / validation / risk / 待填写 | answered / assumed / pending / not-needed |
 
 ## Behavior Scenarios
-> 仅在 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时填写；否则写 `not-needed`。这是行为锚点，不要求生成 Cucumber / Gherkin 文件。
+> 仅在 `complex-task`、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时填写；`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发。否则写 `not-needed`。这是行为锚点，不要求生成 Cucumber / Gherkin 文件。
 
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|
@@ -114,6 +114,19 @@
 - 不做未确认的大规模重构
 - 不新增非必要抽象
 - 不擅自扩大范围
+
+## Scope Control
+> 范围软刹车：预计或实际超过 10 个源码文件、跨 3 个以上业务模块，或超出 Minimal file set 时，先拆分或说明继续理由。机械同步 / 模板同步 / 批量重命名 / 生成物清理可标记为 `not-needed`，但仍需说明原因。
+
+| item | value |
+|---|---|
+| Modifiable files / areas | 待填写 |
+| Protected files / areas | 待填写 |
+| Expected source file count | 0-10 / >10 / not-needed |
+| Expected module count | 1 / 2 / 3 / >3 / not-needed |
+| Pause trigger | not-needed / >10-source-files / >3-modules / out-of-minimal-file-set / user-approved-wide-scope |
+| Split decision | not-needed / split-before-coding / continue-with-reason / user-approved |
+| Reason / mitigation | 待填写 |
 
 ## Negative Constraints
 > 明确本次不碰的模块、文件、接口、数据流、配置、部署项或行为。收口时用它做 Diff-to-Plan 检查。
@@ -241,7 +254,7 @@
 ## Evidence required before done
 - [ ] 每个验收项都有对应验证记录
 - [ ] 每个验收项都有 `Acceptance Evidence Map` 证据
-- [ ] 行为变化 / high / release：验收项已映射到 `Behavior Scenarios` 的 `scenario_id`，或明确 `not-needed`
+- [ ] 触发 Behavior / Example Contract / high / release：验收项已映射到 `Behavior Scenarios` 的 `scenario_id`，或明确 `not-needed`
 - [ ] 复杂任务 / release：`progress.md` 的 `Final Evidence Ledger` 已把 Matrix、补充脚本、人工 QA 和 waiver 合成最终验收口径
 - [ ] 每个 `Execution Table` 行都有 `verify` 结果
 - [ ] 每个必需验证都有 `evidence`

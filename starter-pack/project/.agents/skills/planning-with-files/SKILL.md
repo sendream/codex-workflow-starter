@@ -28,7 +28,7 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 3. 如果三文件描述的是已完成旧任务、不同任务或明显过期任务，先按 `.agents/tasks/README.md` 归档；不要在旧任务文件里混写新任务。
 4. 如果刚同步 / 升级 workflow 资产，且三文件仍是 active complex/high/release 任务，先执行 Active Task Migration Check：运行 `.agents/scripts/validate-active-task-migration.py --task-plan task_plan.md --progress progress.md` 或手工检查同等内容；失败时先迁移三文件或记录 waiver，再继续。
 5. 如果三文件不存在，从 `.agents/templates/` 创建初版。
-6. 在 `task_plan.md` 填写 `Workflow routing`、`Goal`、`Current phase`、`Scope`、`Negative Constraints`、`Architecture Impact`、`Minimal file set`、`Assumptions`、`Constraints`、`Execution Table`；需求不清时补 `Clarification Check`，且阻断问题必须带 2 到 4 个选项和推荐默认项；只有 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时，才填写 `Behavior Scenarios`、`Example Table` 或明确 `not-needed`。普通单点 bugfix 不默认触发 Behavior Scenarios；生产问题、回归、用户可复现或跨层行为 bugfix 才触发。
+6. 在 `task_plan.md` 填写 `Workflow routing`、`Goal`、`Current phase`、`Scope`、`Scope Control`、`Negative Constraints`、`Architecture Impact`、`Minimal file set`、`Assumptions`、`Constraints`、`Execution Table`；需求不清时补 `Clarification Check`，且阻断问题必须带 2 到 4 个选项和推荐默认项；只有 `complex-task`、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时，才填写 `Behavior Scenarios`、`Example Table` 或明确 `not-needed`。`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发；普通单点 bugfix 不默认触发 Behavior Scenarios；生产问题、回归、用户可复现或跨层行为 bugfix 才触发。
 7. 执行前确认计划仍然匹配当前用户请求；如果实际文件、验证方式或范围已经偏离，先更新 `task_plan.md`，再继续。
 8. 把关键事实、外部资料摘要、失败尝试和决策写入 `findings.md`。
 9. 在 `progress.md` 写明 `Workflow Trace`，特别是 Superpowers、brainstorming、project-context、requirements-to-plan、planning-with-files、tooling-router、Graphify、ship-check、code_review 的实际状态。
@@ -57,6 +57,7 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 - Failure loop rule：同一错误连续失败 3 次必须停止盲目重试；第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。
 - Drift rule：实际执行与 `Execution Table`、`Negative Constraints` 或 `Verification Matrix` 不一致时，先更新计划，再继续执行或验证。
 - Micro-Spec rule：`Execution Table` 的每一行都是一个可独立验证的 slice，至少包含文件、动作、输入、输出、验收、验证、证据和完成状态。
+- Scope soft brake rule：预计或实际超过 10 个源码文件、跨 3 个以上业务模块，或明显超出 `Minimal file set` 时，先拆分或记录继续理由；机械模板同步 / 批量 rename / workflow overlay 同步可标记为 `not-needed`。
 - Micro-TDD slice rule：适合用测试驱动的小切片可记录 `new/failing test -> implementation -> passing verification -> evidence`；这是 `Execution Table` 的轻量写法，不要求所有任务强制 TDD。
 - Plan hygiene rule：超过约 500 行、包含大量代码块、或来自生成式 implementation plan 的长计划，执行后必须标注为 `reference-only`，并把当前状态迁移到三文件摘要 / Evidence Ledger；不要把旧长计划当 active task 指令。
 - Checkbox hygiene rule：如果计划使用 checkbox，要么随执行维护，要么明确标注 `scaffold-reference-only`；未维护的 checkbox 不能作为任务未完成或已完成的依据。
@@ -72,6 +73,7 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 - 如果错误对应真实产品缺陷、回归、测试失败或生产问题，同时升级为 `Defect Records`；普通命令失败仍只留在 `Errors / Failed Attempts`。
 - 不重复执行完全相同的失败动作；下一次尝试必须改变假设、命令、输入、路径或验证方式。
 - 同一问题连续 3 次仍未解决时，停止扩大改动，汇报已尝试内容、最新错误和建议的下一步；不得继续做同类盲目重试。
+- 长会话恢复或用户说“继续”时，先用 `progress.md` 的 Reboot Check / Handoff 重述 active task id、当前目标、范围、禁止项、下一步验证和未解决风险，再继续实现。
 
 ## Guardrails
 - 不把长期项目知识只留在三文件；稳定结论要通过 `findings.md` 的 `Knowledge Promotion` 提炼到 `README.md` 或 `.agents/references/`。

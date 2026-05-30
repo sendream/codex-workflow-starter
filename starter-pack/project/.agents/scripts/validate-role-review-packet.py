@@ -20,6 +20,8 @@ REQUIRED_FILES = (
 
 EVIDENCE_LEVELS = {"direct", "indirect", "unverified"}
 SEVERITIES = {"S0", "S1", "S2", "S3"}
+VERDICTS = {"pass", "needs-more-evidence", "blocking", "review-incomplete", "review-unverified"}
+DISPOSITIONS = {"accepted", "rejected", "needs-more-evidence", "deferred"}
 REVIEW_EVIDENCE_FIELDS = (
     "check_id",
     "command",
@@ -444,6 +446,52 @@ def validate_findings(packet: Path) -> list[str]:
     return errors
 
 
+def validate_role_review_result(packet: Path) -> list[str]:
+    result_path = packet / "role-review-result.json"
+    if not result_path.exists():
+        return []
+    try:
+        payload = json.loads(result_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"role-review-result.json: invalid JSON: {exc.msg}"]
+    if not isinstance(payload, dict):
+        return ["role-review-result.json: expected an object"]
+
+    errors: list[str] = []
+    role = normalize_brief_value(str(payload.get("role", "")))
+    verdict = normalize_brief_value(str(payload.get("verdict", "")))
+    if role not in VALID_AGENT_ROLES:
+        errors.append("role-review-result.json: role must match a valid Agent Brief role")
+    if verdict not in VERDICTS:
+        errors.append("role-review-result.json: verdict must be pass/needs-more-evidence/blocking/review-incomplete/review-unverified")
+
+    findings = payload.get("findings", [])
+    if not isinstance(findings, list):
+        errors.append("role-review-result.json: findings must be a list")
+        return errors
+
+    for index, finding in enumerate(findings, start=1):
+        if not isinstance(finding, dict):
+            errors.append(f"role-review-result.json[{index}]: finding must be an object")
+            continue
+        finding_id = str(finding.get("finding_id", f"#{index}"))
+        severity = str(finding.get("severity", "")).upper()
+        evidence_level = str(finding.get("evidence_level", "")).lower()
+        evidence = str(finding.get("evidence", "")).strip()
+        disposition = normalize_brief_value(str(finding.get("suggested_disposition", "")))
+        if severity not in SEVERITIES:
+            errors.append(f"role-review-result.json finding {finding_id}: severity must be S0/S1/S2/S3")
+        if evidence_level not in EVIDENCE_LEVELS:
+            errors.append(f"role-review-result.json finding {finding_id}: evidence_level must be direct/indirect/unverified")
+        if not evidence:
+            errors.append(f"role-review-result.json finding {finding_id}: evidence is missing")
+        if severity in {"S0", "S1"} and evidence_level != "direct":
+            errors.append(f"role-review-result.json finding {finding_id}: S0/S1 findings require direct evidence")
+        if disposition and disposition not in DISPOSITIONS:
+            errors.append(f"role-review-result.json finding {finding_id}: suggested_disposition is invalid")
+    return errors
+
+
 def validate(packet: Path, strict_evidence: bool = False) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -472,11 +520,16 @@ def validate(packet: Path, strict_evidence: bool = False) -> dict[str, Any]:
         if is_forbidden_name(path):
             errors.append(f"forbidden raw sensitive artifact in packet: {rel}")
         if path.stat().st_size > 512 * 1024:
-            warnings.append(f"large packet file should be summarized: {rel}")
+            message = f"large packet file must be summarized before review: {rel}"
+            if strict_evidence:
+                errors.append(message)
+            else:
+                warnings.append(message)
             continue
         errors.extend(scan_text(path))
 
     errors.extend(validate_findings(packet))
+    errors.extend(validate_role_review_result(packet))
     errors.extend(validate_agent_brief(packet, strict=strict_evidence))
     errors.extend(validate_reviewer_policy(packet))
     errors.extend(validate_output_contract(packet, strict=strict_evidence))

@@ -37,7 +37,7 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - 有代码行为变化不得完全跳过 review，但 review 强度按风险伸缩；fast path / `low` 的小型行为变化走 `micro-local-check`，`standard` 以上走 `local-checklist` 或更高档。
 - Review finding is not implementation authorization：接受 Gemini、子 agent、第三方专家、本地 reviewer 或 code review 的 finding，只表示问题进入裁决；除非用户明确授权“修复 / 实现 / 改代码 / 更新文件 / 部署 / 提交”及范围，否则不得从 review/audit 直接写业务文件。
 - 在 review / audit 上下文中，从 `accepted / needs-more-evidence / deferred` 转为实现前，必须确认目标 repo/path、允许写入范围和禁止动作；`high` / `release` 或业务项目写入记录到 `progress.md` 的 `Review / Audit Boundary`，必要时运行 `.agents/scripts/validate-review-authorization.py --strict-trigger`。
-- 内部 Codex 只读 reviewer 对 `high / release / external-system` 采用 Policy-Auto 预授权；主 Codex 判断需要且 packet 合规、工具可用时可以启动，不再逐次询问用户。外部模型 reviewer、写入型 agent、deploy / DB write / push / external-write、secrets 访问、超过 reviewer 数量上限仍需用户明确授权。
+- 内部 Codex 只读 reviewer 对 `high / release / external-system` 采用 Policy-Auto 预授权；主 Codex 判断需要且 packet 合规、packet validator 通过、工具可用时可以启动，不再逐次询问用户。外部模型 reviewer 必须使用 `external-standing-opt-in`、任务授权或会话授权；写入型 agent、deploy / DB write / push / external-write、secrets 访问、超过 reviewer 数量上限仍需用户明确授权。
 - Policy-Auto reviewer 启动前必须有 valid Agent Brief 和 valid Reviewer Policy：Agent Brief 写清 role、task class、goal、context、ownership、output format 和 stop condition；Reviewer Policy 保持 `write_scope=none`。缺 Agent Brief、stop condition 空泛、ownership 越权或 `scoped-implementation` task class 时，不得启动 reviewer。
 - 如果当前会话没有可用子代理权限、缺少有效 start authority（`policy-auto / task / session / explicit-user`）或运行时不支持，就先完成适用的本地 review 档位，并明确记录没有执行 `enhanced-review` 的原因和风险。
 - `high` / `release` 任务必须评估是否需要 isolated reviewer；必须评估不等于必须启动。
@@ -78,7 +78,7 @@ Role-aware review：
 Assessment gate：
 - `high` / `release` 必须在 `progress.md` 记录 isolated reviewer assessment；这只是强制评估记录，不是强制启动 reviewer。
 - `release + external-system` 且出现 deploy / rollback / waiver / tooling gap / dirty worktree / auth / DB / security 等信号时，`Trigger decision` 不能静默缺失；如果不启动，必须写明 `unavailable` / `incomplete` / fallback，或给出明确 `not-needed` 理由。单独 `release` 或单独 `external-system` 仍按 `high / release` assessment gate 记录判断。
-- `Authorization scope` 必须记录为 `none / policy-auto / task / session / revoked`。`policy-auto` 来源是 `AGENTS.md Policy-Auto Reviewer`，仅适用于内部只读 reviewer；`task` 或 `session` 授权来自用户当前任务或当前会话的明确授权。授权不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
+- `Authorization scope` 必须记录为 `none / policy-auto / task / session / external-standing-opt-in / revoked`。`policy-auto` 来源是 `AGENTS.md Policy-Auto Reviewer`，仅适用于内部只读 reviewer；`task` 或 `session` 授权来自用户当前任务或当前会话的明确授权；`external-standing-opt-in` 用于外部模型 reviewer 的项目级 opt-in。授权不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
 - `preferred + Authorization scope=policy-auto/task/session` 时，`Start required` 必须为 `yes`。启动成功写 `started` 和 packet 路径；工具不可用 / 超时写 `unavailable` 或 `incomplete`、具体原因和 fallback；不得写“no user authorization”。
 - 可用 `.agents/scripts/validate-reviewer-assessment.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json` 检查 assessment 是否记录完整；该脚本不启动 reviewer。
 
@@ -219,6 +219,7 @@ Red-team 是本文件的高风险子清单，不是独立 gate。
 - 运行或等效执行 `.agents/scripts/classify-worktree-dirty.py --format json`，确认敏感文件、生成物、大文件和无关文件未混入 staged diff。
 - 准备提交时优先补 `.agents/scripts/classify-worktree-dirty.py --staged-only --format json`，确认 staged diff 没有 runtime data、dump、HAR、trace 或 `.env*`。
 - 执行 Diff-to-Plan 检查，确认未违反 Scope、Negative Constraints 和 Changed Files Manifest。
+- 检查 commit granularity：一个 commit 默认只对应一个任务目标；业务代码、workflow overlay、生成物 / 证据 / 文档默认分开提交，合并时必须说明它们属于同一验收项且不可分割。
 - 执行 Red-team checklist；`high` / `release` 写入 `progress.md`。
 - 检查 `.env`、`.ssh`、私钥、token、部署包、截图、HAR、trace、日志、runtime data 和大文件是否误入提交。
 - 如果存在 blocking 风险或未解释的敏感操作，不得 push，除非用户明确接受风险。

@@ -67,6 +67,8 @@ Every high / release review packet should link reviewer claims to raw, replayabl
 Only review. Do not modify files, deploy, push, access secrets, create a new plan, or create a second progress system. If the review cannot complete within budget, return `review-incomplete` with evidence checked and missing evidence; do not wait for an interrupt to reconstruct the task.
 
 ## Output Contract
+Write the machine-readable result to `role-review-result.json` when the runner supports artifacts; otherwise return the same fields in Markdown and let main Codex transcribe disposition into `progress.md`.
+
 Each finding must include:
 - finding_id
 - severity: S0 / S1 / S2 / S3

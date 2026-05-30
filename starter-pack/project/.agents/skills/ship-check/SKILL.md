@@ -74,10 +74,10 @@ C10. 如果 tooling map 中存在匹配的 `block` 工具，必须有通过记�
 C11. 对照 `git status --short`、`.agents/scripts/classify-worktree-dirty.py --format json` 输出、diff 摘要或交付清单，补齐 `Changed Files Manifest` 和 `Dirty Worktree Summary`；多人协作、多子仓库或已有脏文件时，必须记录 `repo / branch / base` 和 `collaboration notes`。
 C12. 如果任务准备交付清理、源码打包、commit / push，先执行 Local Workflow Overlay Boundary：workflow overlay 默认不得 staged；清理交付物只能 `git rm --cached` / local exclude / package exclude，不能删除本地 `AGENTS.md`、三文件、`.agents/` 或 `.agent-state/`。可用 `.agents/scripts/validate-workflow-overlay-boundary.py --staged-only --require-local-exclude` 做结构检查。
 C13. 如果任务准备 commit / push，优先补 `.agents/scripts/classify-worktree-dirty.py --staged-only --format json`；staged diff 中未解释的 `.env*`、runtime data、dump、HAR、trace 或大文件视为 S0 blocker。
-C14. 做 Diff-to-Plan 检查：实际 diff 不得违反 `Scope`、`Negative Constraints` 和 `Execution Table`；计划外文件必须有原因、计划更新和对应验证。
+C14. 做 Diff-to-Plan 检查：实际 diff 不得违反 `Scope`、`Scope Control`、`Negative Constraints` 和 `Execution Table`；计划外文件必须有原因、计划更新和对应验证。若源码文件数超过 10 或跨 3 个以上业务模块，必须有 split / continue reason / user-approved-wide-scope。
 C15. 对失败、超时、不可运行或被替代验证覆盖的必需检查，补齐 `Verification Waivers`；没有 owner、后续动作或替代证据时，不得给出无条件 `yes`。
 C16. 检查每个验收项是否有 `Acceptance Evidence`：命令、artifact、截图、trace、API 响应摘要或人工 QA 记录；缺失时不得给出无条件 `yes`。
-C17. 将 `Verification Matrix`、补充脚本、人工 QA 和 waiver 合成 `Final Evidence Ledger`；复杂任务 / release 缺少最终口径时不得给出无条件 `yes`。
+C17. 将 `Verification Matrix`、补充脚本、人工 QA 和 waiver 合成交付口径；`high` / `release` / 多 waiver / 已触发 strict validator 的复杂任务必须写完整 `Final Evidence Ledger`。普通 `standard` 可记录 focused evidence 摘要，不因未展开完整 ledger 默认阻断。
 C18. 如果临时脚本作为交付证据，检查 `Verification Script Capture` 是否记录 captured path、sha256、command 和 output artifact；缺失时不得把脚本结果当作最终证据。
 C19. 如果需要手工验证，整理成可执行 checklist；UI、浏览器、扩展或人工 QA 任务优先写入 `Manual Validation Checklist`，release 级 UI / 浏览器改动还要补 `Browser / UI Evidence`。
 C20. 如果当前任务来自 review / audit / 评估 / 核查 / 复盘，或从 reviewer / Gemini / 第三方 finding 转入实现，检查 `Review / Audit Boundary` 是否记录授权边界；被接受并修复的 finding 应能在 `Review Finding Closure Map` 追溯到修复证据和验证证据。
@@ -91,10 +91,11 @@ C27. 检查 `Issue ID`、`PR ID`、`Release note`、遗漏的文档更新、配�
 C28. 如果 `Architecture Impact` 是 `yes`，检查是否已更新 `architecture-notes.md`，或是否有明确不更新理由。
 C29. 检查 `Execution Table` 的每个 slice 是否有输入、输出、验收、验证结果和证据；缺失时不得给出无条件 `yes`。
 C30. 如果任务准备 commit / push，检查 `progress.md` 是否有 Push Gate、Red-team Review、Diff-to-Plan 和敏感操作记录；普通任务可标记为轻量通过，`high` / `release` 必须写明结论。
+C30a. 如果任务准备 commit，检查 commit granularity：一个 commit 默认只对应一个任务目标；业务代码、workflow overlay、生成物 / 证据 / 文档默认分开提交，合并时必须说明原因。
 C31. 检查 `findings.md` 的 `Knowledge Promotion`：重复错误、环境坑、架构决策、项目入口和功能状态是否需要沉淀到 `README.md` 或 `.agents/references/`；必须给出 `promote / defer / none` 决策，不需要时写明原因。
 C32. 检查 `Handoff` 的归档建议和归档状态，不得沿用上一任务的归档路径。上下文很大、compact 失败或阶段完成时，建议先归档压缩三文件并开新会话。
 C33. 给出明确交付建议，并写清条件和风险。
-C34. 把结论同步到 `progress.md`，但只写当前档位相关字段：core 至少同步 `Validation`、`Acceptance Evidence` 或 `Final Evidence Ledger` 摘要、`Diff-to-Plan`、`Verification Waivers`、`Changed Files Manifest`、`Dirty Worktree Summary`、`Isolated Reviewer` assessment（high/release）、`Next Action`、`Blocked By` 和 `Handoff`。
+C34. 把结论同步到 `progress.md`，但只写当前档位相关字段：core 至少同步 `Validation`、`Acceptance Evidence` 或 focused evidence 摘要、`Diff-to-Plan`、必要 waiver、必要 dirty summary、`Isolated Reviewer` assessment（high/release）、`Next Action`、`Blocked By` 和 `Handoff`。不要为普通 `standard` 强行填满 release-only 字段。
 
 ### Release Extension
 R1. 如果当前任务未触发 release extension，跳过本段；如果是 `release` / `external-system`，检查 `Release S0/S1 Red-team` 是否覆盖权限认证、生产配置、数据回退、tracked `.env` / runtime data、Release Artifact Source Gate 和 rollback point。

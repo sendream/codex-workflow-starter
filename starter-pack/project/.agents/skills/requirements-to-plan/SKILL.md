@@ -36,7 +36,7 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 11. Impact Scope
 12. Requirement Contract
 13. Clarification Check（仅需求不清、输出形态不明确、边界可能改变实现时需要）
-14. Behavior Scenarios / Example Table（仅 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时需要）
+14. Behavior Scenarios / Example Table（仅 `complex-task`、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时需要；`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发）
 15. Interface / Domain Contract Delta（仅 API、字段语义、权限、跨前后端或外部系统契约变化时需要）
 16. Verification Matrix
 17. Defect Closure Criteria（仅 bugfix / 回归 / 生产问题需要）
@@ -61,7 +61,7 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 15. 判断 `Risk Tier`：`low / standard / high / release`，并写明依据。
 16. 判断 `Impact Scope`：`visible / file-linked / cross-package / external-system`，只作为风险辅助维度，不替代 `Risk Tier`。
 17. 创建 `Requirement Contract`：需求来源、目标、非目标、验收标准、变更边界；把已回答的澄清选项或采用的默认项写入合同。
-18. 执行 Scenario Extraction Pass：当任务命中 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时，提取 actor/context、given/state、when/action、then/observable outcome、negative/boundary case，并生成 `scenario_id`；不触发时写 `not-needed`，不要补形式化场景。
+18. 执行 Scenario Extraction Pass：当任务命中 `complex-task`、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时，提取 actor/context、given/state、when/action、then/observable outcome、negative/boundary case，并生成 `scenario_id`；`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发；不触发时写 `not-needed`，不要补形式化场景。
 19. 执行 Example Mapping Pass：当规则密集、字段空值、权限边界、导入导出、兼容性或异常输入影响实现时，提取 rule/example/input/expected/edge/source；不触发时写 `not-needed`。
 20. 如果 API、数据模型、字段语义、权限、跨前后端或外部系统契约变化，补 `Interface / Domain Contract Delta`：surface、field / operation、old/new behavior、null / empty semantics、compatibility、negative cases 和 linked scenario。
 21. 创建 `Negative Constraints`：明确不碰的模块、文件、接口、数据流、配置、部署项或行为，用于后续 Diff-to-Plan 检查。
@@ -73,7 +73,7 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 27. 如果普通任务也需要工具辅助验证或 review，同样使用 `.agents/scripts/tooling-router.py --mode plan`，不要手工复制工具选择逻辑。
 28. 创建或更新 `task_plan.md`。
 29. 如果已有 `Design Checkpoint`，保留其 `Decision`、`Trade-offs` 和 `User approval`；如果需求变化导致设计取舍变化，先更新该区块。
-30. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Negative Constraints`、`Assumptions`、`Constraints`、`Risk Tier`、`Impact Scope`、`Requirement Contract`、`Verification Matrix` 和 `Execution Table`；触发 Clarification、Behavior / Example Contract 或 high / release 时还必须补对应区块或明确 `not-needed`。
+30. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Scope Control`、`Negative Constraints`、`Assumptions`、`Constraints`、`Risk Tier`、`Impact Scope`、`Requirement Contract`、`Verification Matrix` 和 `Execution Table`；触发 Clarification、Behavior / Example Contract 或 high / release 时还必须补对应区块或明确 `not-needed`。
 31. `Execution Table` 必须包含 `files | action | input | output | acceptance | verify | evidence | done` 字段；这是 Micro-Spec / slice 入口，不另建强制 `/specs` 体系。
 32. 把关键发现、缺陷事实和冲突同步写入 `findings.md`。
 33. 把当前阶段状态同步写入 `progress.md`。
@@ -87,6 +87,7 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 - 文档冲突时，先写明冲突点和当前采用的优先级。
 - 计划保持最小，但必须覆盖验收和风险。
 - 关键假设如果无法确认，必须显式暴露，不要悄悄吞掉。
+- 如果需求预计超过 10 个源码文件或跨 3 个以上业务模块，先在 `Scope Control` 写拆分方案、continue reason 或 user-approved-wide-scope；不要把范围软刹车升级成所有任务的硬阻断。
 - `Verification Matrix` 不等于全量验证清单；按 `Risk Tier` 选择最小必要验证。
 - 测试策略必须匹配改动类型：代码行为变更至少要有 focused test 或可解释的替代验证；跨前后端 / release 级改动必须把自动化验证、浏览器 / API 证据和 waiver 分开记录。
 - 高风险 Grill Check 只在 `high` / `release` 且需求或边界不清时触发；不要把 fast path 拖入长设计讨论。
