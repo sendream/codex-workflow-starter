@@ -9,7 +9,18 @@
 
 # Sensitive local material should only be inspected by explicit path.
 *.pem
+*.key
+*.p12
+*.pfx
+*.token
+*.secret
 pem/**
+secrets.*
+secret.*
+credentials.*
+credential.*
+**/secrets/**
+**/credentials/**
 **/.env
 **/.env.*
 !**/.env.example

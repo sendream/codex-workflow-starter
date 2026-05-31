@@ -28,7 +28,7 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 3. 如果三文件描述的是已完成旧任务、不同任务或明显过期任务，先按 `.agents/tasks/README.md` 归档；不要在旧任务文件里混写新任务。
 4. 如果刚同步 / 升级 workflow 资产，且三文件仍是 active complex/high/release 任务，先执行 Active Task Migration Check：运行 `.agents/scripts/validate-active-task-migration.py --task-plan task_plan.md --progress progress.md` 或手工检查同等内容；失败时先迁移三文件或记录 waiver，再继续。
 5. 如果三文件不存在，从 `.agents/templates/` 创建初版。
-6. 在 `task_plan.md` 填写 `Workflow routing`、`Goal`、`Current phase`、`Scope`、`Scope Control`、`Negative Constraints`、`Architecture Impact`、`Minimal file set`、`Assumptions`、`Constraints`、`Execution Table`；需求不清时补 `Clarification Check`，且阻断问题必须带 2 到 4 个选项和推荐默认项；只有 `complex-task`、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时，才填写 `Behavior Scenarios`、`Example Table` 或明确 `not-needed`。`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发；普通单点 bugfix 不默认触发 Behavior Scenarios；生产问题、回归、用户可复现或跨层行为 bugfix 才触发。
+6. 在 `task_plan.md` 填写 `Workflow routing`、`Goal`、`Current phase`、`Scope`、`Scope Control`、`Negative Constraints`、`Architecture Impact`、`Minimal file set`、`Assumptions`、`Constraints`、`Execution Table`；需求不清时补 `Clarification Check`，且阻断问题必须带 2 到 4 个选项和推荐默认项；只有复杂任务中存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时，才填写 `Behavior Scenarios`、`Example Table` 或明确 `not-needed`。`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发；普通单点 bugfix 不默认触发 Behavior Scenarios；生产问题、回归、用户可复现或跨层行为 bugfix 才触发。
 7. 执行前确认计划仍然匹配当前用户请求；如果实际文件、验证方式或范围已经偏离，先更新 `task_plan.md`，再继续。
 8. 把关键事实、外部资料摘要、失败尝试和决策写入 `findings.md`。
 9. 在 `progress.md` 写明 `Workflow Trace`，特别是 Superpowers、brainstorming、project-context、requirements-to-plan、planning-with-files、tooling-router、Graphify、ship-check、code_review 的实际状态。

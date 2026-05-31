@@ -19,6 +19,15 @@ VALID_SOURCE_MODES = {
 }
 
 ARTIFACT_KINDS = {"jar", "dist", "container", "package"}
+ARTIFACT_SIGNAL_RE = re.compile(
+    r"(\b(jar|dist|container)\b"
+    r"|\b(docker|container)\s+image\b"
+    r"|\b(deploy|deployment|release|build)\s+(package|bundle)\b"
+    r"|\.jar\b"
+    r"|\b(?:dist|release|deploy|deployment|build)[\w./-]*\.(?:zip|tar\.gz)\b"
+    r"|部署包|发布包|构建产物|镜像)",
+    re.IGNORECASE,
+)
 WAIVER_ALLOWED_TO_SHIP = {"yes", "no", "conditional"}
 WAIVER_KEYWORDS = (
     "release artifact",
@@ -97,6 +106,22 @@ def extract_section(markdown_text: str, heading: str) -> list[str]:
     return section
 
 
+def remove_section(markdown_text: str, heading: str) -> str:
+    lines = markdown_text.splitlines()
+    output: list[str] = []
+    in_section = False
+
+    for line in lines:
+        if line.strip() == heading:
+            in_section = True
+            continue
+        if in_section and line.startswith("## "):
+            in_section = False
+        if not in_section:
+            output.append(line)
+    return "\n".join(output)
+
+
 def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
     section = extract_section(markdown_text, heading)
     header: list[str] | None = None
@@ -155,7 +180,11 @@ def extract_risk_tier(markdown_text: str) -> str | None:
     return None
 
 
-def strict_trigger_required(task_plan_text: str | None, release_fields: dict[str, str]) -> bool:
+def strict_trigger_required(
+    task_plan_text: str | None,
+    release_fields: dict[str, str],
+    progress_text: str | None = None,
+) -> bool:
     if task_plan_text is None:
         return False
 
@@ -170,6 +199,12 @@ def strict_trigger_required(task_plan_text: str | None, release_fields: dict[str
 
     artifact = clean_cell(release_fields.get("Artifact", "")).lower()
     artifact_required = artifact in ARTIFACT_KINDS
+    if not artifact_required:
+        progress_without_gate = remove_section(progress_text or "", "## Release Artifact Source Gate")
+        artifact_required = bool(
+            ARTIFACT_SIGNAL_RE.search(task_plan_text)
+            or (progress_without_gate and ARTIFACT_SIGNAL_RE.search(progress_without_gate))
+        )
     return risk_or_impact and artifact_required
 
 
@@ -396,7 +431,7 @@ def validate(root: Path, progress_path: Path, task_plan_path: Path | None = None
     packet_value = fields.get("Release-source packet", "")
     artifact_sha_value = fields.get("Artifact sha256", "")
     risk_acceptance = fields.get("Explicit user risk acceptance", "")
-    strict_required = strict_trigger and strict_trigger_required(task_plan_text, fields)
+    strict_required = strict_trigger and strict_trigger_required(task_plan_text, fields, progress_text)
 
     if strict_required and (not truthy_required(required) or source_mode == "not-needed"):
         errors.append("strict trigger requires Release Artifact Source Gate to be required")

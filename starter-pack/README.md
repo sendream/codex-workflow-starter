@@ -77,7 +77,7 @@ starter-pack/
 
 Release / external-system 任务如果构建 jar、dist、container 或部署包，使用 `project/.agents/scripts/validate-release-artifact-source.py --task-plan task_plan.md --progress progress.md --strict-trigger` 对 Release Artifact Source Gate 和 `.agent-state/runs/<run_id>/release-source/` 证据包做机器级一致性检查；该脚本只验证证据，不生成发布产物或执行部署。`risk-accepted` 必须使用 `Source mode=blocked`，并能追溯到完整 `Verification Waivers`。
 High / release 任务收口时，使用 `project/.agents/scripts/validate-evidence-waivers.py --task-plan task_plan.md --progress progress.md --strict-trigger` 检查 `Final Evidence Ledger` 与 `Verification Waivers` 的结构完整性；`WAIVED` 必须按 acceptance id 匹配 waiver，不能复用无关的单条 waiver。
-`complex-task`、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high / release` 任务可使用 `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta` 作为轻量行为契约；`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发。它们只写入 `task_plan.md`，不默认生成 Cucumber、Gherkin、Spec Kit 或第二套状态源。需要结构校验时运行 `project/.agents/scripts/validate-traceability.py --task-plan task_plan.md --progress progress.md --strict-trigger`；原始 `.agents/templates/` 默认跳过，只有显式 `--check-template` 才检查模板占位。
+复杂任务中存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high / release` 时，可使用 `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta` 作为轻量行为契约；`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发。单纯命中 `complex-task` 不自动触发行为空间。它们只写入 `task_plan.md`，不默认生成 Cucumber、Gherkin、Spec Kit 或第二套状态源。需要结构校验时运行 `project/.agents/scripts/validate-traceability.py --task-plan task_plan.md --progress progress.md --strict-trigger`；原始 `.agents/templates/` 默认跳过，只有显式 `--check-template` 才检查模板占位。
 高风险只读审查仍是条件增强项；启动 reviewer 前用 `project/.agents/templates/role-review-packet.md` 准备受控 packet。若需要给 reviewer behavior 摘要，只能从 `task_plan.md` 派生 `role-review-scenario-packet.md` 只读快照；它不是项目状态源。可用 `project/.agents/scripts/validate-role-review-packet.py --packet <dir> --risk-tier high` 检查必需文件、脱敏边界和高风险证据索引；light reviewer packet 可省略 `Review Evidence Index`。
 如果把新版 starter-pack / workflow 同步进已有业务项目，而项目根仍有 active complex/high/release 三文件，先运行 `project/.agents/scripts/validate-active-task-migration.py --task-plan task_plan.md --progress progress.md`。该检查聚合 traceability、Final Evidence Ledger、reviewer assessment 和 phase drift，防止新 gate 已同步但旧任务文件未回填。
 
@@ -140,7 +140,7 @@ starter pack 的 code review 也是分级 gate，不是每次代码改动都默�
 `isolated reviewer` 是 `enhanced-review` 的条件增强项，不是默认 gate：
 - `high` / `release` 必须评估是否需要 isolated reviewer，但不等于必须启动。
 - `release + external-system` 且涉及 auth / permission / DB / deploy / rollback / waiver / tooling gap / 长会话 / 混合脏工作区时，优先启动内部只读 reviewer；外部模型 reviewer 仍需 standing opt-in。
-- 启动前准备 `.agent-state/runs/<run_id>/isolated-review/` review packet；不得放入 `.env`、私钥、token、生产凭据、未脱敏 trace / HAR 或数据库 dump。
+- 启动前准备 `.agent-state/runs/<run_id>/role-review/<role>/` review packet；旧 `.agent-state/runs/<run_id>/isolated-review/` 只作为 legacy compatibility 读取。不得放入 `.env`、私钥、token、生产凭据、未脱敏 trace / HAR 或数据库 dump。
 - reviewer finding 标注 `direct / indirect / unverified`；只有 `direct` 可支持 S0 / S1，主 Codex 必须逐条裁决。
 - reviewer 不可用时执行本地 S0/S1 Red-team，记录 `reviewer-unavailable` waiver 和替代证据，不能静默跳过。
 - release / external-system 即使不启动 reviewer，也必须记录 assessment；dirty worktree、deploy、rollback、waiver 或长会话是 preferred reviewer 的强信号。
@@ -234,7 +234,7 @@ starter pack 使用风险分级控制流程税：
 
 失败循环有硬止损：同一错误连续失败 3 次必须停止盲目重试，第 2 次失败后的下一次尝试必须改变假设、命令、输入、路径或验证方式。
 
-复杂任务可以使用 `Task ID`、`Run ID`、`Trace ID` 串联计划、工具运行和收口证据；fast path 不强制填写。
+复杂任务可以使用 `Active task id`、`Run ID`、`Trace ID` 串联计划、工具运行和收口证据；`Task ID` 可保留给业务 tracker / issue id；fast path 不强制填写。
 
 外部工具统一登记在 `.agents/references/tooling-map.md`：
 - 不默认运行所有工具。

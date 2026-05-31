@@ -84,7 +84,7 @@ Active Task Migration Check 用来处理“业务项目已经同步了新版 wor
 Behavior / Example Contract 是需求到验证之间的轻量行为锚点，不是默认 BDD 框架。
 
 触发条件：
-- `complex-task`、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release`。
+- 复杂任务中存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或任务为 `high` / `release`。
 - `standard` 任务只有用户可见、跨层、接口 / 字段契约、兼容性或负向 / 边界不清的行为变化才触发；普通小功能、小 bugfix 用验收项 + focused verification，不默认写场景表。
 - API、数据模型、字段语义、外部系统契约变化时，额外补 `Interface / Domain Contract Delta`。
 

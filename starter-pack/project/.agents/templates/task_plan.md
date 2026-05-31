@@ -18,6 +18,7 @@
 - [ ] 目标 3
 
 ## Traceability
+- Active task id：optional / 待填写
 - Task ID：optional / 待填写
 - Run ID：optional / 待填写
 - Trace ID：optional / 待填写
@@ -60,7 +61,7 @@
 | not-needed / Q1 | 待填写 | A. 推荐：待填写；B. 待填写；C. 待填写 | user-selected / assumed / pending | scope / UX / validation / risk / 待填写 | answered / assumed / pending / not-needed |
 
 ## Behavior Scenarios
-> 仅在 `complex-task`、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时填写；`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发。否则写 `not-needed`。这是行为锚点，不要求生成 Cucumber / Gherkin 文件。
+> 仅在复杂任务中存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或任务为 `high` / `release` 时填写；`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发。否则写 `not-needed`。这是行为锚点，不要求生成 Cucumber / Gherkin 文件。
 
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|

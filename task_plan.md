@@ -1,22 +1,25 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Current task: `20260530-reviewer-start-authority-hardening`
-- User request: optimize the workflow so multi-agent reviewer startup is useful, bounded, auditable, and does not increase ordinary standard task flow tax.
-- Current phase: completed.
+- Active task id: `20260531-agent-harness-etclovg-hardening`
+- Current task: `20260531-agent-harness-etclovg-hardening`
+- User request: 按论文式 Agent Harness 审查结论修复当前 workflow 的工具权限、证据、release-source、active task、overlay 和上下文污染边界。
+- Current phase: validation complete.
 
 ## Risk Tier
 - Tier: high
 - Impact Scope: starter-pack workflow governance
-- Reason: changes project workflow templates, reviewer validators, behavior evals, review guidance, and delivery guidance.
+- Reason: 修改 starter-pack 脚本、模板、hook、eval/smoke 和根三文件；影响后续项目工作流执行边界。
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| RSH-A1 | Make reviewer startup authority deterministic. | `validate-reviewer-assessment.py` checks policy-auto/task/session/external-standing authority, active reviewer paths, max reviewers, external reviewer boundaries, and packet validator evidence. | behavior eval / smoke |
-| RSH-A2 | Keep external model reviewers outside internal policy-auto. | External Gemini / Claude / third-party reviewers cannot be started with plain `policy-auto`; they require standing opt-in or explicit task/session authorization. | behavior eval |
-| RSH-A3 | Harden role-review packets. | Strict high/release packet validation rejects large raw files and validates optional `role-review-result.json`. | behavior eval |
-| RSH-A4 | Reduce standard task flow tax. | Behavior / Example Contract and ship-check wording no longer drag ordinary standard behavior changes into heavy scenario / ledger work. | smoke / grep |
+| AHE-A1 | tooling-router 不得只信 registry 的 `Approval` 字段。 | `repo-write`、`external-write`、`internet`、`remote`、`ci` 等高权限工具即使漏写 `Approval: required`，也必须进入 approval-required，不执行命令。 | workflow eval |
+| AHE-A2 | sensitive-command-guard 必须能在 hook 和手工 validator-map 两种路径中工作。 | 支持 `--strict -- <command>` 和 `--root <path> --strict -- <command>` CLI，同时 full profile `pre-bash` 不再被 hook lock 跳过。 | syntax / smoke / manual CLI check |
+| AHE-A3 | release-source strict trigger 不能只依赖 gate 自述字段，也不能被普通 evidence `artifact` 误触发。 | 明确 `dist/jar/container/deploy package` 构建信号会触发 strict failure；普通 `artifact` 证据措辞不会触发 release artifact gate。 | Python behavior eval / workflow eval |
+| AHE-A4 | PASS 证据不能只是弱口头字段。 | Final Evidence Ledger 的 PASS 需要可复核 artifact/manifest/API/screenshot/trace 路径、sha256 或明确 manual note；`artifact=pytest passed locally` 不能通过。 | Python behavior eval / workflow eval |
+| AHE-A5 | workflow overlay 和默认搜索边界更完整。 | overlay validator 要求核心 ignore/validator files；`.rgignore` 排除更多敏感本地材料。 | behavior eval / smoke |
+| AHE-A6 | active task id 作为三文件 canonical，不再让 `Task ID` 混淆业务 tracker。 | active migration validator 和模板优先读取 `Active task id`。 | behavior eval / root validator |
 
 ## Clarification Check
 | item | value |
@@ -27,45 +30,39 @@
 | Recommended defaults marked | not-needed |
 | User answers captured | yes |
 | Assumptions accepted | yes |
-| Impact on scope / acceptance | user approved the recommended optimization plan |
+| Impact on scope / acceptance | user approved the optimization direction |
 
 ## Scope
-- In scope: starter-pack project AGENTS, workflow-details, progress/task templates, role-review packet template, reviewer validators, behavior evals, ship-check, code_review, README, smoke scripts, root three files.
-- Out of scope: business repositories, Codex Home, deployment targets, plugin installs, external model configuration, release artifacts, branch/worktree creation, commit/push.
-
-## Scope Control
-| item | value |
-|---|---|
-| Modifiable files / areas | `/home/lsy/code/codex-workflow` starter-pack workflow files and root three files |
-| Protected files / areas | business repositories, `/mnt/d/WSL/codex-home`, generated artifacts, deploy packages, Git history |
-| Expected source file count | 10-15 workflow/template/script files |
-| Expected module count | 3 |
-| Pause trigger | not-needed |
-| Split decision | continue-with-reason |
-| Reason / mitigation | this is one coherent workflow hardening pass; deterministic smoke/eval cover the affected validators and templates |
+- In scope: `/home/lsy/code/codex-workflow` starter-pack scripts, templates, references, evals, smoke, and root three files.
+- Out of scope: business repositories, Codex Home, deployment targets, external model setup, plugin installation, branch/worktree creation.
 
 ## Negative Constraints
-- Do not introduce a multi-agent runtime or default agent team.
-- Do not allow subagents to write code, edit three files, deploy, push, access secrets, or create a second state source.
-- Do not make ordinary standard tasks run full release/reviewer gates.
-- Do not make external model reviewer equivalent to internal Codex policy-auto.
-- Do not modify business projects or Codex Home in this task.
+- Do not add a new agent runtime, persistent memory DB, or default multi-agent worker system.
+- Do not loosen approval for write/deploy/push/DB/external-write/secrets.
+- Do not make fast path / standard tasks run all validators by default.
+- Do not modify business projects in this task.
 
 ## Behavior Scenarios
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|
-| RSH-S1 | main Codex starts internal read-only reviewer | high/release assessment is preferred and packet is valid | reviewer starts or is unavailable | progress records authority, packet validator evidence, start result, and Role Review Summary disposition | no packet validator evidence | RSH-A1 | behavior eval | command | pass |
-| RSH-S2 | main Codex considers external reviewer | reviewer tool is Gemini / Claude / third-party | assessment uses policy-auto | validator rejects and requires standing opt-in / explicit authorization | external model sees packet without opt-in | RSH-A2 | behavior eval | command | pass |
-| RSH-S3 | high/release packet contains raw large log | packet validator runs strict mode | large file is present | validator fails unless summarized outside packet | token-heavy raw logs enter reviewer context | RSH-A3 | behavior eval | command | pass |
-| RSH-S4 | ordinary standard work changes behavior slightly | planning / ship-check reads workflow | no field contract / boundary ambiguity exists | Behavior Scenarios and full ledger are not default required | standard becomes release-lite | RSH-A4 | smoke | grep | pass |
+| AHE-S1 | high-permission tool registry row | `Write scope=repo-write` but `Approval=none` | router run is requested | router returns approval-required and does not execute | registry omission silently runs writer | AHE-A1 | behavior eval | command | pass |
+| AHE-S2 | full hook pre-bash sensitive command | hook dispatch receives Bash command | sensitive guard evaluates it before lock contention can skip it | hardline command is blocked / warning emitted | pre-bash skipped by duplicate lock | AHE-A2 | smoke | command | pass |
+| AHE-S3 | release task masks artifact gate | task plan says build dist deployment package | progress says not-needed | strict release-source validator fails | self-reported not-needed bypasses gate | AHE-A3 | behavior eval | command | pass |
+| AHE-S6 | release task has generic evidence wording | task plan only says evidence method `artifact` | release-source validator runs in strict mode | validator does not require release artifact source gate | generic evidence wording creates release flow tax | AHE-A3 | Python behavior eval | command | pass |
+| AHE-S4 | evidence ledger says PASS with only `command` | evidence validator runs | no replayable artifact/manual note exists | validator fails | weak command claim becomes evidence | AHE-A4 | behavior eval | command | pass |
+| AHE-S5 | workflow overlay copied into business repo | overlay validator runs | required ignore/validator files are missing or local excludes incomplete | validator reports failure/warn | local workflow overlay leaks or gets deleted | AHE-A5 | behavior eval | command | pass |
+| AHE-S7 | active task identity in three files | root task files contain active task fields | active migration validator runs | `Active task id` is required and `Task ID` alone is rejected | business tracker ID becomes task-state source | AHE-A6 | behavior eval + root validator | command | pass |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | evidence method | required checks | blocking | evidence |
 |---|---|---|---|---|---|
-| RSH-A1 reviewer authority | RSH-S1 | behavior eval | reviewer assessment validator accepts valid starts and rejects missing/invalid paths | block | pass: `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` |
-| RSH-A2 external model boundary | RSH-S2 | behavior eval | policy-auto external reviewer rejection remains covered | block | pass: behavior eval |
-| RSH-A3 packet hardening | RSH-S3 | behavior eval | strict packet rejects large raw files and invalid role result | block | pass: behavior eval |
-| RSH-A4 flow-tax reduction | RSH-S4 | smoke | AGENTS / templates / skills / ship-check contain narrowed triggers | block | pass: base and full smoke |
+| AHE-A1 tooling approval boundary | AHE-S1 | behavior eval | run-workflow-evals policy-approval fixture | block | `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` |
+| AHE-A2 sensitive guard paths | AHE-S2 | smoke + manual CLI | py_compile, shell syntax, strict command fixture, full smoke | block | `verify-workflow-smoke.sh`; manual CLI output |
+| AHE-A3 release-source strict trigger | AHE-S3 | behavior eval | explicit dist package fixture fails strict trigger | block | Python behavior runner / `run-workflow-evals.sh` |
+| AHE-A3 generic artifact false-positive guard | AHE-S6 | behavior eval | generic artifact wording and ordinary evidence zip pass as not-triggered | block | Python behavior runner / `run-workflow-evals.sh` |
+| AHE-A4 evidence strength | AHE-S4 | behavior eval | weak PASS fixture rejected, including weak artifact column value | block | Python behavior runner / `run-workflow-evals.sh` |
+| AHE-A5 overlay/search boundary | AHE-S5 | behavior eval + smoke | overlay fixture and ignore checks | block | Python behavior runner / smoke |
+| AHE-A6 active id consistency | AHE-S7 | behavior eval + root validator | active migration fixture and root active task validator | block | Python behavior runner / root validation |
 
 ## Review / Audit Boundary
 | item | value |
@@ -78,10 +75,15 @@
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
+## Multi-Agent Role Assessment
+| role | trigger | packet | verdict | main disposition |
+|---|---|---|---|---|
+| code-review / harness perspectives | prior review phase | chat/subagent review summaries | accepted with scoping | implemented deterministic fixes only |
+
 ## Isolated Reviewer Assessment
 - Required assessment: yes.
 - Trigger decision: assessment-only.
 - Authorization scope: none.
 - Start required: no.
-- Reason: high workflow governance edit with deterministic validator/eval/smoke coverage; no release artifact, production system, auth/DB, or business code write.
-- Fallback: local smoke / behavior eval / full profile smoke.
+- Reason: high workflow governance edit already had independent multi-perspective review; this implementation pass is bounded and verified by deterministic scripts.
+- Fallback: local smoke / behavior eval / full profile smoke / root validators.

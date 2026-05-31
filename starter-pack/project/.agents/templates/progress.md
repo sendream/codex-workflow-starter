@@ -238,7 +238,7 @@
 | Model policy | inherit-main-model / external-reviewer / not-needed |
 | Reasoning effort | xhigh / inherited / not-needed |
 | Timeout policy | review-incomplete / reviewer-timeout / not-needed |
-| Input package | `.agent-state/runs/<run_id>/isolated-review/` / not-created / not-needed |
+| Input package | `.agent-state/runs/<run_id>/role-review/<role>/` / legacy `.agent-state/runs/<run_id>/isolated-review/` / not-created / not-needed |
 | Packet validator status | pass / fail / not-run / not-needed |
 | Packet validator command | `.agents/scripts/validate-role-review-packet.py --root . --packet ... --risk-tier high --format json` / not-needed |
 | Packet validator exit code | 0 / nonzero / not-needed |
@@ -271,7 +271,7 @@
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| not-needed / requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed | 待填写 | `.agent-state/runs/<run_id>/isolated-review/` / `.agent-state/runs/<run_id>/role-review/<role>/` / not-needed | quality / security / test-coverage / release-risk / knowledge-promotion / mixed | pass / needs-more-evidence / blocking / incomplete / not-needed | accepted / rejected / needs-more-evidence / deferred / not-needed | none / 待填写 |
+| not-needed / requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed | 待填写 | `.agent-state/runs/<run_id>/role-review/<role>/` / legacy `.agent-state/runs/<run_id>/isolated-review/` / not-needed | quality / security / test-coverage / release-risk / knowledge-promotion / mixed | pass / needs-more-evidence / blocking / incomplete / not-needed | accepted / rejected / needs-more-evidence / deferred / not-needed | none / 待填写 |
 
 ## Review Finding Closure Map
 > review、Gemini、子 agent、第三方专家或本地 red-team finding 被接受后，用本表追踪到修复证据。没有 review finding 时写 `not-needed`。

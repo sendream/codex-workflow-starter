@@ -11,6 +11,43 @@ from typing import Any
 
 FINAL_STATUSES = {"PASS", "MANUAL", "WAIVED", "FAILED", "BLOCKED", "NOT_APPLICABLE"}
 WAIVER_ALLOWED_TO_SHIP = {"yes", "no", "conditional"}
+WEAK_EVIDENCE_VALUES = {
+    "command",
+    "test",
+    "tests",
+    "passed",
+    "pass",
+    "ok",
+    "yes",
+    "done",
+    "terminal output",
+    "not-persisted terminal output",
+    "已测试",
+    "看起来正常",
+}
+REPLAYABLE_EVIDENCE_MARKERS = (
+    ".agent-state/",
+    ".agents/runs/",
+    "artifact:",
+    "manifest:",
+    "screenshot:",
+    "trace:",
+    "stdout:",
+    "stderr:",
+    "api response:",
+    "api-response:",
+    "manual note:",
+    "manual:",
+    "report:",
+    "log:",
+    "sha256:",
+)
+EVIDENCE_PATH_RE = re.compile(
+    r"(^|[\s:])(\./|/|\.agent-state/|\.agents/|[A-Za-z0-9_.-]+/)[^\s|]+"
+    r"|[^\s|]+\.(txt|log|json|xml|html|md|png|jpg|jpeg|webp|har|trace|zip|tar\.gz)$",
+    re.IGNORECASE,
+)
+SHA256_RE = re.compile(r"^[a-fA-F0-9]{64}(?:\s+.+)?$")
 
 
 def clean_cell(value: str) -> str:
@@ -31,6 +68,22 @@ def is_placeholder(value: str) -> bool:
         or normalized in {"待填写", "none", "not-needed", "missing", "pending", "required"}
         or "<run_id>" in normalized
     )
+
+
+def has_replayable_pass_evidence(supplemental: str, artifact: str) -> bool:
+    def evidence_like(value: str) -> bool:
+        normalized = clean_cell(value).lower()
+        if is_placeholder(normalized) or normalized in WEAK_EVIDENCE_VALUES:
+            return False
+        return (
+            any(marker in normalized for marker in REPLAYABLE_EVIDENCE_MARKERS)
+            or bool(EVIDENCE_PATH_RE.search(clean_cell(value)))
+            or bool(SHA256_RE.match(clean_cell(value)))
+        )
+
+    if evidence_like(artifact):
+        return True
+    return evidence_like(supplemental)
 
 
 def split_markdown_row(line: str) -> list[str]:
@@ -199,8 +252,10 @@ def validate(
             errors.append(f"ledger {acceptance_id}: invalid final status {final_status or '<empty>'}")
             continue
 
-        if final_status == "PASS" and is_placeholder(supplemental) and is_placeholder(artifact):
-            errors.append(f"ledger {acceptance_id}: PASS requires supplemental evidence or artifact")
+        if final_status == "PASS" and not has_replayable_pass_evidence(supplemental, artifact):
+            errors.append(
+                f"ledger {acceptance_id}: PASS requires replayable artifact/manifest/API/screenshot/trace path or explicit manual note"
+            )
 
         if final_status == "WAIVED":
             waiver = find_matching_waiver(

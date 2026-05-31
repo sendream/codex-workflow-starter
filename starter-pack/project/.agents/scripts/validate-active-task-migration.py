@@ -40,10 +40,12 @@ IMPLEMENTATION_PROGRESS_PATTERNS = [
     r"迁移",
 ]
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+
 
 ACTIVE_TASK_PATTERNS = [
-    re.compile(r"(?:Current task|Task|Task ID)\s*[:：]\s*`([^`]+)`", re.IGNORECASE),
-    re.compile(r"(?:当前 active task|当前任务|任务)\s*[:：]\s*`([^`]+)`", re.IGNORECASE),
+    re.compile(r"(?:Active task id|Current task|Current active task)\s*[:：]\s*`?([^`\n]+?)`?\s*$", re.IGNORECASE | re.MULTILINE),
+    re.compile(r"(?:当前 active task|当前任务)\s*[:：]\s*`?([^`\n]+?)`?\s*$", re.IGNORECASE | re.MULTILINE),
 ]
 
 
@@ -121,7 +123,8 @@ def extract_active_task_id(markdown_text: str, source_name: str) -> str | None:
         match = pattern.search(markdown_text)
         if match:
             value = match.group(1).strip()
-            if value and value.lower() not in {"optional", "待填写", "none", "not-needed"}:
+            lowered = value.lower()
+            if value and lowered not in {"optional", "待填写", "none", "not-needed"} and "待填写" not in lowered and "optional /" not in lowered:
                 return value
 
     active_section = section_text(markdown_text, "## Active Task")
@@ -191,6 +194,11 @@ def validate(root: Path, task_plan_path: Path, progress_path: Path, findings_pat
     strict_required = tier in {"high", "release"}
 
     scripts_dir = root / ".agents" / "scripts"
+    # Normal project runs use root/.agents/scripts. Starter-pack maintenance can
+    # invoke this script against root-level task files before those scripts exist
+    # at the repository root, so fall back to the script's own directory.
+    if not (scripts_dir / "validate-traceability.py").is_file() and (SCRIPT_DIR / "validate-traceability.py").is_file():
+        scripts_dir = SCRIPT_DIR
     validators = {
         "traceability": [
             sys.executable,

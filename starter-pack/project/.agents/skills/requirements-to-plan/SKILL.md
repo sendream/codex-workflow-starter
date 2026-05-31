@@ -36,7 +36,7 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 11. Impact Scope
 12. Requirement Contract
 13. Clarification Check（仅需求不清、输出形态不明确、边界可能改变实现时需要）
-14. Behavior Scenarios / Example Table（仅 `complex-task`、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时需要；`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发）
+14. Behavior Scenarios / Example Table（仅复杂任务中存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时需要；`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发）
 15. Interface / Domain Contract Delta（仅 API、字段语义、权限、跨前后端或外部系统契约变化时需要）
 16. Verification Matrix
 17. Defect Closure Criteria（仅 bugfix / 回归 / 生产问题需要）
@@ -61,7 +61,7 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 15. 判断 `Risk Tier`：`low / standard / high / release`，并写明依据。
 16. 判断 `Impact Scope`：`visible / file-linked / cross-package / external-system`，只作为风险辅助维度，不替代 `Risk Tier`。
 17. 创建 `Requirement Contract`：需求来源、目标、非目标、验收标准、变更边界；把已回答的澄清选项或采用的默认项写入合同。
-18. 执行 Scenario Extraction Pass：当任务命中 `complex-task`、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时，提取 actor/context、given/state、when/action、then/observable outcome、negative/boundary case，并生成 `scenario_id`；`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发；不触发时写 `not-needed`，不要补形式化场景。
+18. 执行 Scenario Extraction Pass：仅在复杂任务中存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时，提取 actor/context、given/state、when/action、then/observable outcome、negative/boundary case，并生成 `scenario_id`；单纯命中 `complex-task` 或普通单点 bugfix 不自动触发；`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发；不触发时写 `not-needed`，不要补形式化场景。
 19. 执行 Example Mapping Pass：当规则密集、字段空值、权限边界、导入导出、兼容性或异常输入影响实现时，提取 rule/example/input/expected/edge/source；不触发时写 `not-needed`。
 20. 如果 API、数据模型、字段语义、权限、跨前后端或外部系统契约变化，补 `Interface / Domain Contract Delta`：surface、field / operation、old/new behavior、null / empty semantics、compatibility、negative cases 和 linked scenario。
 21. 创建 `Negative Constraints`：明确不碰的模块、文件、接口、数据流、配置、部署项或行为，用于后续 Diff-to-Plan 检查。

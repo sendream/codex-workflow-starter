@@ -21,14 +21,13 @@ mkdir -p "$STATE_DIR"
 # intentionally return valid hook JSON.
 PAYLOAD_FILE=$(mktemp)
 cat > "$PAYLOAD_FILE" || true
-
-if ! mkdir "$LOCK_DIR" 2>/dev/null; then
-  exit 0
-fi
+LOCK_ACQUIRED=0
 
 cleanup() {
   rm -f "$PAYLOAD_FILE"
-  rmdir "$LOCK_DIR" 2>/dev/null || true
+  if [ "$LOCK_ACQUIRED" -eq 1 ]; then
+    rmdir "$LOCK_DIR" 2>/dev/null || true
+  fi
 }
 
 trap cleanup EXIT INT TERM
@@ -89,8 +88,18 @@ sys.stdout.write("\n")
 PY
 }
 
+if [ "$EVENT" = "pre-bash" ]; then
+  emit_hook_json
+  exit 0
+fi
+
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+  exit 0
+fi
+LOCK_ACQUIRED=1
+
 case "$EVENT" in
-  session-start|user-prompt|pre-bash|post-bash)
+  session-start|user-prompt|post-bash)
     emit_hook_json
     exit 0
     ;;

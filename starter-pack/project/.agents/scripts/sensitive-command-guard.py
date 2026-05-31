@@ -35,8 +35,9 @@ HARDLINE_PATTERNS: tuple[tuple[str, str], ...] = (
 )
 
 
-def load_payload() -> Any:
-    raw = sys.stdin.read()
+def load_payload(raw: str | None = None) -> Any:
+    if raw is None:
+        raw = sys.stdin.read()
     if not raw.strip():
         return {}
     try:
@@ -70,7 +71,9 @@ def find_commands(value: Any) -> list[str]:
     return commands
 
 
-def strict_enabled(root: Path) -> bool:
+def strict_enabled(root: Path, override: bool = False) -> bool:
+    if override:
+        return True
     return (
         (root / ".agent-state" / "flags" / "sensitive-guard-strict.enabled").exists()
         or (root / ".agents" / "state" / "sensitive-guard-strict.enabled").exists()
@@ -78,9 +81,48 @@ def strict_enabled(root: Path) -> bool:
     )
 
 
-def main() -> int:
-    root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path.cwd()
-    payload = load_payload()
+def parse_invocation(argv: list[str]) -> tuple[Path, bool, Any | None]:
+    root = Path.cwd()
+    strict_override = False
+    args = list(argv)
+    command_args: list[str] | None = None
+
+    parsed_root = False
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg == "--":
+            command_args = args[index + 1 :]
+            break
+        if arg == "--strict":
+            strict_override = True
+            index += 1
+            continue
+        if arg == "--root":
+            if index + 1 >= len(args):
+                raise SystemExit("--root requires a path")
+            root = Path(args[index + 1]).resolve()
+            parsed_root = True
+            index += 2
+            continue
+        if not parsed_root:
+            # Backward-compatible hook mode: first positional argument is project root.
+            root = Path(arg).resolve()
+            parsed_root = True
+            index += 1
+            continue
+        index += 1
+
+    if command_args is not None:
+        command = " ".join(command_args).strip()
+        return root, strict_override, {"command": command} if command else {}
+
+    return root, strict_override, None
+
+
+def main(argv: list[str] | None = None) -> int:
+    root, strict_override, explicit_payload = parse_invocation(sys.argv[1:] if argv is None else argv)
+    payload = explicit_payload if explicit_payload is not None else load_payload()
     commands = find_commands(payload)
     if not commands:
         return 0
@@ -115,7 +157,7 @@ def main() -> int:
         + "。执行前请确认命令意图、影响范围、验证方式和回退点；如涉及交付，写入 progress.md 的 Sensitive Operations。"
     )
 
-    if strict_enabled(root):
+    if strict_enabled(root, strict_override):
         json.dump({"decision": "block", "reason": message}, sys.stdout, ensure_ascii=False)
     else:
         json.dump({"systemMessage": message}, sys.stdout, ensure_ascii=False)

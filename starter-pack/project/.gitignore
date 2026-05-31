@@ -13,6 +13,9 @@
 **/graphify-out/
 
 # Common dependency, build, test, and runtime outputs.
+__pycache__/
+**/__pycache__/
+*.py[cod]
 node_modules/
 dist/
 build/

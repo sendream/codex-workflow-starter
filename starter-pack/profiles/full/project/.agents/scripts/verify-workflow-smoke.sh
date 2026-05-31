@@ -4,6 +4,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 FAILURES=0
+SMOKE_TMP="$(mktemp -d)"
+trap 'rm -rf "$SMOKE_TMP"' EXIT
 
 pass() {
   printf 'pass: %s\n' "$1"
@@ -228,8 +230,8 @@ codex_hooks = true
 trust_level = "trusted"
 EOF
 
-if CODEX_HOME="$hooks_runtime_tmp" "$ROOT/.agents/scripts/verify-hooks-runtime.sh" --format json "$ROOT" >/tmp/hooks-runtime-smoke.json; then
-  if python3 - <<'PY' /tmp/hooks-runtime-smoke.json
+if CODEX_HOME="$hooks_runtime_tmp" "$ROOT/.agents/scripts/verify-hooks-runtime.sh" --format json "$ROOT" >$SMOKE_TMP/hooks-runtime-smoke.json; then
+  if python3 - <<'PY' $SMOKE_TMP/hooks-runtime-smoke.json
 import json
 import sys
 
@@ -770,8 +772,8 @@ require_contains ".graphifyignore" '^\.env' ".graphifyignore excludes environmen
 
 sensitive_tmp=$(mktemp -d)
 mkdir -p "$sensitive_tmp/.agent-state/flags"
-if printf '{"tool_input":{"command":"sudo cat .env && git push --force"}}' | python3 "$ROOT/.agents/scripts/sensitive-command-guard.py" "$sensitive_tmp" >/tmp/sensitive-guard-warning.json; then
-  if python3 - <<'PY' /tmp/sensitive-guard-warning.json
+if printf '{"tool_input":{"command":"sudo cat .env && git push --force"}}' | python3 "$ROOT/.agents/scripts/sensitive-command-guard.py" "$sensitive_tmp" >$SMOKE_TMP/sensitive-guard-warning.json; then
+  if python3 - <<'PY' $SMOKE_TMP/sensitive-guard-warning.json
 import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 assert "systemMessage" in data
@@ -787,8 +789,8 @@ else
 fi
 
 touch "$sensitive_tmp/.agent-state/flags/sensitive-guard-strict.enabled"
-if printf '{"tool_input":{"command":"sudo cat .env && git push --force"}}' | python3 "$ROOT/.agents/scripts/sensitive-command-guard.py" "$sensitive_tmp" >/tmp/sensitive-guard-strict.json; then
-  if python3 - <<'PY' /tmp/sensitive-guard-strict.json
+if printf '{"tool_input":{"command":"sudo cat .env && git push --force"}}' | python3 "$ROOT/.agents/scripts/sensitive-command-guard.py" "$sensitive_tmp" >$SMOKE_TMP/sensitive-guard-strict.json; then
+  if python3 - <<'PY' $SMOKE_TMP/sensitive-guard-strict.json
 import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 assert data["decision"] == "block"
@@ -803,7 +805,7 @@ else
   fail "sensitive guard blocks in strict mode"
 fi
 
-if "$ROOT/.agents/scripts/graphify-refresh.sh" --dry-run . >/tmp/graphify-refresh-root.out 2>&1; then
+if "$ROOT/.agents/scripts/graphify-refresh.sh" --dry-run . >$SMOKE_TMP/graphify-refresh-root.out 2>&1; then
   fail "graphify-refresh.sh must reject project root"
 else
   pass "graphify-refresh.sh rejects project root"
@@ -825,13 +827,13 @@ else
   fail "graphify-stale-check.sh skips disabled/missing projects"
 fi
 
-if sh "$ROOT/.agents/scripts/run-workflow-evals.sh" >/tmp/workflow-evals.out 2>&1; then
+if sh "$ROOT/.agents/scripts/run-workflow-evals.sh" >$SMOKE_TMP/workflow-evals.out 2>&1; then
   pass "workflow eval runner passes"
 else
   fail "workflow eval runner passes"
 fi
 
-if python3 "$ROOT/.agents/scripts/validate-local-skills.py" "$ROOT" >/tmp/validate-local-skills.out 2>&1; then
+if python3 "$ROOT/.agents/scripts/validate-local-skills.py" "$ROOT" >$SMOKE_TMP/validate-local-skills.out 2>&1; then
   pass "repo-local skill contract validates"
 else
   fail "repo-local skill contract validates"
@@ -850,8 +852,8 @@ hook dispatcher combined JSON smoke
 EOF
 
 touch "$hook_tmp/.agent-state/flags/sensitive-guard-strict.enabled"
-if printf '{"tool_input":{"command":"sudo cat .env && git push --force"}}' | (cd "$hook_tmp" && sh .agents/scripts/hook-dispatch.sh pre-bash) >/tmp/hook-dispatch-pre-bash.json; then
-  if python3 - <<'PY' /tmp/hook-dispatch-pre-bash.json
+if printf '{"tool_input":{"command":"sudo cat .env && git push --force"}}' | (cd "$hook_tmp" && sh .agents/scripts/hook-dispatch.sh pre-bash) >$SMOKE_TMP/hook-dispatch-pre-bash.json; then
+  if python3 - <<'PY' $SMOKE_TMP/hook-dispatch-pre-bash.json
 import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 assert data["decision"] == "block"
@@ -867,8 +869,8 @@ else
 fi
 
 rm -f "$hook_tmp/.agent-state/flags/sensitive-guard-strict.enabled"
-if printf '{"tool_input":{"command":"echo ok"}}' | (cd "$hook_tmp" && sh .agents/scripts/hook-dispatch.sh post-bash) >/tmp/hook-dispatch-post-bash.json; then
-  if python3 - <<'PY' /tmp/hook-dispatch-post-bash.json
+if printf '{"tool_input":{"command":"echo ok"}}' | (cd "$hook_tmp" && sh .agents/scripts/hook-dispatch.sh post-bash) >$SMOKE_TMP/hook-dispatch-post-bash.json; then
+  if python3 - <<'PY' $SMOKE_TMP/hook-dispatch-post-bash.json
 import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 message = data["systemMessage"]
@@ -883,13 +885,13 @@ else
   fail "hook dispatcher emits post-bash planning reminder"
 fi
 
-if sh "$ROOT/.agents/scripts/validate-bootstrap.sh" "$ROOT" >/tmp/bootstrap-validate-warning.out 2>&1; then
+if sh "$ROOT/.agents/scripts/validate-bootstrap.sh" "$ROOT" >$SMOKE_TMP/bootstrap-validate-warning.out 2>&1; then
   pass "bootstrap validate warning mode returns success"
 else
   fail "bootstrap validate warning mode returns success"
 fi
 
-if sh "$ROOT/.agents/scripts/validate-bootstrap.sh" --strict "$ROOT" >/tmp/bootstrap-validate-strict.out 2>&1; then
+if sh "$ROOT/.agents/scripts/validate-bootstrap.sh" --strict "$ROOT" >$SMOKE_TMP/bootstrap-validate-strict.out 2>&1; then
   fail "bootstrap validate strict mode fails on template placeholders"
 else
   pass "bootstrap validate strict mode fails on template placeholders"
@@ -925,8 +927,8 @@ cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
 | semantic-search | fake-disabled | disabled | refactor | printf disabled | none | platform | test |
 EOF
 
-if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode plan --format json >/tmp/tooling-router-plan.json; then
-  if python3 - <<'PY' /tmp/tooling-router-plan.json
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode plan --format json >$SMOKE_TMP/tooling-router-plan.json; then
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-plan.json
 import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 tools = {item["tool"] for item in data["selected"]}
@@ -942,8 +944,8 @@ else
   fail "tooling-router plans selected tools"
 fi
 
-if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --run-id run_smoke --trace-id trace_smoke >/tmp/tooling-router-run.json; then
-  if python3 - <<'PY' /tmp/tooling-router-run.json "$tooling_tmp"
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --run-id run_smoke --trace-id trace_smoke >$SMOKE_TMP/tooling-router-run.json; then
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-run.json "$tooling_tmp"
 import json, sys
 from pathlib import Path
 data = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -980,10 +982,10 @@ cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
 | secret-scan | approval-secret | required | security check | printf should-not-run | block | security | required | local | read-only | none | test |
 EOF
 
-if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --run-id run_approval >/tmp/tooling-router-approval.json; then
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --run-id run_approval >$SMOKE_TMP/tooling-router-approval.json; then
   fail "tooling-router requires approval before running protected tools"
 else
-  if python3 - <<'PY' /tmp/tooling-router-approval.json "$tooling_tmp"
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-approval.json "$tooling_tmp"
 import json, sys
 from pathlib import Path
 data = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -1012,10 +1014,10 @@ cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
 | secret-scan | fake-secret | required | security check | sh -c 'exit 7' | block | security | test |
 EOF
 
-if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json >/tmp/tooling-router-block.json; then
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json >$SMOKE_TMP/tooling-router-block.json; then
   fail "tooling-router blocks failed block tool"
 else
-  if python3 - <<'PY' /tmp/tooling-router-block.json
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-block.json
 import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 assert data["exit_code"] != 0
@@ -1037,7 +1039,7 @@ cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
 | secret-scan | fake-secret | required | security check | 待填写 | block | 待填写 | test |
 EOF
 
-if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode validate --format json >/tmp/tooling-router-validate.json; then
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode validate --format json >$SMOKE_TMP/tooling-router-validate.json; then
   fail "tooling-router validates block tool configuration"
 else
   pass "tooling-router validates block tool configuration"
@@ -1052,8 +1054,8 @@ cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
 | secret-scan | legacy-secret | disabled / trial / available / required | security check | 待填写 | none / warn / block | 待填写 | legacy placeholder |
 EOF
 
-if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode plan --format json >/tmp/tooling-router-legacy-placeholder.json; then
-  if python3 - <<'PY' /tmp/tooling-router-legacy-placeholder.json
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode plan --format json >$SMOKE_TMP/tooling-router-legacy-placeholder.json; then
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-legacy-placeholder.json
 import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 assert data["validation_issues"] == []
@@ -1104,11 +1106,11 @@ cat > "$planning_tmp/findings.md" <<'EOF'
 - 当前阶段：执行中
 EOF
 
-if python3 "$ROOT/.agents/scripts/planning-hook.py" user-prompt "$planning_tmp" <<'EOF' >/tmp/planning-user-prompt.json
+if python3 "$ROOT/.agents/scripts/planning-hook.py" user-prompt "$planning_tmp" <<'EOF' >$SMOKE_TMP/planning-user-prompt.json
 {}
 EOF
 then
-  if python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); assert "systemMessage" in data and "验证 planning automation smoke" in data["systemMessage"]' /tmp/planning-user-prompt.json; then
+  if python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); assert "systemMessage" in data and "验证 planning automation smoke" in data["systemMessage"]' $SMOKE_TMP/planning-user-prompt.json; then
     pass "planning user-prompt hook emits active plan JSON"
   else
     fail "planning user-prompt hook emits active plan JSON"
@@ -1134,17 +1136,17 @@ else
   fail "full profile hooks have a stable root"
 fi
 
-if (cd "$ROOT/.agents" && sh -lc "$session_start_cmd" >/tmp/session-start-hook.out 2>/tmp/session-start-hook.err); then
+if (cd "$ROOT/.agents" && sh -lc "$session_start_cmd" >$SMOKE_TMP/session-start-hook.out 2>$SMOKE_TMP/session-start-hook.err); then
   pass "session-start hook command resolves from subdir inside git repo"
 else
   fail "session-start hook command resolves from subdir inside git repo"
 fi
 
-if python3 "$ROOT/.agents/scripts/planning-hook.py" stop "$planning_tmp" <<'EOF' >/tmp/planning-stop.json
+if python3 "$ROOT/.agents/scripts/planning-hook.py" stop "$planning_tmp" <<'EOF' >$SMOKE_TMP/planning-stop.json
 {}
 EOF
 then
-  if python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); assert "systemMessage" in data and "未完成" in data["systemMessage"] and "strict" in data["systemMessage"]' /tmp/planning-stop.json; then
+  if python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); assert "systemMessage" in data and "未完成" in data["systemMessage"] and "strict" in data["systemMessage"]' $SMOKE_TMP/planning-stop.json; then
     pass "planning stop warns on incomplete plan by default"
   else
     fail "planning stop warns on incomplete plan by default"
@@ -1153,11 +1155,11 @@ else
   fail "planning stop warns on incomplete plan by default"
 fi
 
-if CODEX_PLANNING_STRICT_STOP=1 python3 "$ROOT/.agents/scripts/planning-hook.py" stop "$planning_tmp" <<'EOF' >/tmp/planning-stop-strict.json
+if CODEX_PLANNING_STRICT_STOP=1 python3 "$ROOT/.agents/scripts/planning-hook.py" stop "$planning_tmp" <<'EOF' >$SMOKE_TMP/planning-stop-strict.json
 {}
 EOF
 then
-  if python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); assert data.get("decision") == "block" and "未完成" in data.get("reason", "")' /tmp/planning-stop-strict.json; then
+  if python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); assert data.get("decision") == "block" and "未完成" in data.get("reason", "")' $SMOKE_TMP/planning-stop-strict.json; then
     pass "planning stop blocks incomplete plan in strict mode"
   else
     fail "planning stop blocks incomplete plan in strict mode"
@@ -1166,13 +1168,13 @@ else
   fail "planning stop blocks incomplete plan in strict mode"
 fi
 
-if "$ROOT/.agents/scripts/planning-status.sh" "$planning_tmp" >/tmp/planning-status.out 2>&1 && grep -q '验证 planning automation smoke' /tmp/planning-status.out; then
+if "$ROOT/.agents/scripts/planning-status.sh" "$planning_tmp" >$SMOKE_TMP/planning-status.out 2>&1 && grep -q '验证 planning automation smoke' $SMOKE_TMP/planning-status.out; then
   pass "planning-status.sh reports active plan"
 else
   fail "planning-status.sh reports active plan"
 fi
 
-if "$ROOT/.agents/scripts/planning-check-complete.sh" "$planning_tmp" >/tmp/planning-complete.out 2>&1 && grep -q 'incomplete' /tmp/planning-complete.out; then
+if "$ROOT/.agents/scripts/planning-check-complete.sh" "$planning_tmp" >$SMOKE_TMP/planning-complete.out 2>&1 && grep -q 'incomplete' $SMOKE_TMP/planning-complete.out; then
   pass "planning-check-complete.sh detects incomplete plan"
 else
   fail "planning-check-complete.sh detects incomplete plan"

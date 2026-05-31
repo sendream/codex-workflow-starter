@@ -1383,6 +1383,7 @@ def active_migration_fixture(root: Path, valid: bool) -> None:
             """# Progress
 
 ## Current Status
+- Active task id: `active-migration-fixture`
 - Task: `active-migration-fixture`
 - Current phase: validation
 
@@ -1454,6 +1455,7 @@ def active_migration_fixture(root: Path, valid: bool) -> None:
             """# Progress
 
 ## Current Status
+- Active task id: `active-migration-fixture`
 - Task: `active-migration-fixture`
 - Stage: backend implemented
 
@@ -1483,8 +1485,8 @@ def active_migration_fixture(root: Path, valid: bool) -> None:
 def active_migration_id_mismatch_fixture(root: Path) -> None:
     active_migration_fixture(root, valid=True)
     progress = (root / "progress.md").read_text(encoding="utf-8").replace(
-        "Task: `active-migration-fixture`",
-        "Task: `different-active-task`",
+        "Active task id: `active-migration-fixture`",
+        "Active task id: `different-active-task`",
     )
     write(root / "progress.md", progress)
 
@@ -1793,16 +1795,193 @@ def overclaim_fixture(root: Path, kind: str) -> None:
         raise ValueError(f"unknown overclaim fixture kind: {kind}")
 
 
+def weak_pass_evidence_fixture(root: Path) -> None:
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|
+| A1 | not-needed | PASS | command | PASS | pytest passed locally | command claimed without replayable artifact |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | no | not-needed |
+""",
+    )
+
+
+def release_artifact_signal_fixture(root: Path, kind: str) -> None:
+    if kind == "generic-artifact":
+        task_body = """## Risk Tier
+- Tier：release
+
+## Behavior Scenarios
+| scenario_id | evidence method |
+|---|---|
+| S1 | artifact |
+"""
+        progress_body = """## Release Artifact Source Gate
+| item | value |
+|---|---|
+| Artifact | not-needed |
+| Required | no |
+| Source mode | not-needed |
+| Release-source packet | not-needed |
+| Artifact sha256 | not-needed |
+| Explicit user risk acceptance | none |
+"""
+    elif kind == "evidence-zip":
+        task_body = """## Risk Tier
+- Tier：release
+
+## Verification Matrix
+| acceptance / risk | evidence method | required checks | blocking | evidence |
+|---|---|---|---|---|
+| A1 | command | smoke | block | .agent-state/runs/r1/evidence.zip |
+"""
+        progress_body = """## Release Artifact Source Gate
+| item | value |
+|---|---|
+| Artifact | not-needed |
+| Required | no |
+| Source mode | not-needed |
+| Release-source packet | not-needed |
+| Artifact sha256 | not-needed |
+| Explicit user risk acceptance | none |
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|
+| A1 | not-needed | PASS | manual note: smoke evidence archived | PASS | .agent-state/runs/r1/evidence.zip | evidence bundle, not release artifact |
+"""
+    elif kind == "dist-package":
+        task_body = """## Risk Tier
+- Tier：release
+
+## Requirement Contract
+- Goal: build a dist deployment package for external release.
+"""
+        progress_body = """## Release Artifact Source Gate
+| item | value |
+|---|---|
+| Artifact | not-needed |
+| Required | no |
+| Source mode | not-needed |
+| Release-source packet | not-needed |
+| Artifact sha256 | not-needed |
+| Explicit user risk acceptance | none |
+"""
+    else:
+        raise ValueError(f"unknown release artifact signal fixture kind: {kind}")
+
+    write(root / "task_plan.md", "# Task Plan\n\n" + task_body)
+    write(root / "progress.md", "# Progress\n\n" + progress_body)
+
+
+def tooling_policy_approval_fixture(root: Path, policy_kind: str) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：standard
+
+## Verification Matrix
+| acceptance / risk | evidence method | required checks | optional tooling | blocking | evidence |
+|---|---|---|---|---|---|
+| A1 | command | secret scan | secret-scan | block | .agent-state/runs/r1/secret-scan.txt |
+""",
+    )
+    write_scope = "repo-read"
+    network = "none"
+    sandbox = "local"
+    if policy_kind in {"repo-write", "external-write"}:
+        write_scope = policy_kind
+    elif policy_kind in {"internet", "remote"}:
+        network = policy_kind
+    elif policy_kind == "ci":
+        sandbox = "ci"
+    else:
+        raise ValueError(f"unknown policy kind: {policy_kind}")
+
+    write(
+        root / ".agents/references/tooling-map.md",
+        f"""# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | behavior-policy-approval | required | security check | printf should-not-run | block | security | none | {sandbox} | {write_scope} | {network} | behavior eval |
+""",
+    )
+
+
+def active_migration_task_id_only_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Task Metadata
+- Task ID：`business-issue-123`
+
+## Risk Tier
+- Tier：high
+
+## Behavior Scenarios
+not-needed
+
+## Verification Matrix
+| acceptance / risk | scenario_id | evidence method | required checks | blocking | evidence |
+|---|---|---|---|---|---|
+| A1 | not-needed | command | smoke | block | .agent-state/runs/r1/out.txt |
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Current Status
+- Task ID：`business-issue-123`
+- Current phase: validation
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|
+| A1 | not-needed | PASS | .agent-state/runs/r1/out.txt | PASS | .agent-state/runs/r1/out.txt | ok |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | no | not-needed |
+""",
+    )
+    write(
+        root / "findings.md",
+        """# Findings
+
+## Reboot Facts
+- Task ID：`business-issue-123`
+""",
+    )
+
+
 def overlay_fixture(root: Path) -> None:
     for rel in (
         "AGENTS.md",
         "code_review.md",
         ".rgignore",
         ".geminiignore",
+        ".repomixignore",
+        ".aiderignore",
+        ".agent-state/README.md",
         ".agents/references/workflow-details.md",
         ".agents/references/project-conventions.md",
         ".agents/references/common-pitfalls.md",
         ".agents/references/tooling-map.md",
+        ".agents/references/validator-map.md",
         ".agents/skills/planning-with-files/SKILL.md",
         ".agents/skills/requirements-to-plan/SKILL.md",
         ".agents/skills/ship-check/SKILL.md",
@@ -1812,9 +1991,17 @@ def overlay_fixture(root: Path) -> None:
         ".agents/scripts/classify-worktree-dirty.py",
         ".agents/scripts/validate-active-task-migration.py",
         ".agents/scripts/validate-evidence-waivers.py",
-        ".agents/scripts/validate-release-artifact-source.py",
-        ".agents/scripts/validate-reviewer-assessment.py",
+        ".agents/scripts/validate-execution-loop-health.py",
         ".agents/scripts/validate-review-authorization.py",
+        ".agents/scripts/validate-release-artifact-source.py",
+        ".agents/scripts/validate-role-review-packet.py",
+        ".agents/scripts/validate-reviewer-assessment.py",
+        ".agents/scripts/validate-workflow-overlay-boundary.py",
+        ".agents/scripts/sensitive-command-guard.py",
+        ".agents/scripts/capture-run-script.sh",
+        ".agents/scripts/archive-legacy-runs.sh",
+        ".agents/scripts/search-workflow-history.py",
+        ".agents/scripts/skill-curator-report.py",
         ".agents/scripts/verify-workflow-smoke.sh",
         ".agents/scripts/run-workflow-evals.sh",
     ):
@@ -1830,6 +2017,9 @@ def overlay_fixture(root: Path) -> None:
 /.agent-state/
 /.rgignore
 /.geminiignore
+/.repomixignore
+/.aiderignore
+/.codex/
 """,
     )
 
@@ -1916,6 +2106,125 @@ def main() -> int:
             result.stdout,
             result.stderr,
         )
+
+        weak_pass_evidence_fixture(tmp_root / "evidence-weak-pass")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-evidence-waivers.py"),
+                "--root",
+                str(tmp_root / "evidence-weak-pass"),
+                "--progress",
+                "progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "evidence waiver validator rejects weak PASS evidence without replayable artifact",
+            result.returncode != 0 and "replayable" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        release_artifact_signal_fixture(tmp_root / "release-generic-artifact", "generic-artifact")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-release-artifact-source.py"),
+                "--root",
+                str(tmp_root / "release-generic-artifact"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "release source validator ignores generic artifact evidence wording",
+            result.returncode == 0 and '"strict_trigger_required": false' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        release_artifact_signal_fixture(tmp_root / "release-evidence-zip", "evidence-zip")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-release-artifact-source.py"),
+                "--root",
+                str(tmp_root / "release-evidence-zip"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "release source validator ignores ordinary evidence zip artifact",
+            result.returncode == 0 and '"strict_trigger_required": false' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        release_artifact_signal_fixture(tmp_root / "release-dist-package", "dist-package")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-release-artifact-source.py"),
+                "--root",
+                str(tmp_root / "release-dist-package"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "release source validator detects explicit dist deployment package signal",
+            result.returncode != 0 and '"strict_trigger_required": true' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        for tool_class in ("repo-write", "external-write", "internet", "remote", "ci"):
+            tooling_policy_approval_fixture(tmp_root / f"tooling-policy-{tool_class}", tool_class)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "tooling-router.py"),
+                    "--root",
+                    str(tmp_root / f"tooling-policy-{tool_class}"),
+                    "--mode",
+                    "run",
+                    "--format",
+                    "json",
+                    "--run-id",
+                    f"policy-{tool_class}",
+                ],
+                tmp_root,
+            )
+            failures += expect(
+                f"tooling-router blocks high-permission {tool_class} tool without Approval required",
+                result.returncode != 0
+                and '"reason": "policy-approval-required"' in result.stdout
+                and '"approval_required": [' in result.stdout,
+                result.stdout,
+                result.stderr,
+            )
 
         result = run(
             [
@@ -2554,6 +2863,27 @@ def main() -> int:
             result.stderr,
         )
 
+        active_migration_task_id_only_fixture(tmp_root / "active-migration-task-id-only")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-active-task-migration.py"),
+                "--root",
+                str(tmp_root / "active-migration-task-id-only"),
+                "--findings",
+                str(tmp_root / "active-migration-task-id-only" / "findings.md"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "active task migration validator rejects Task ID as canonical active id",
+            result.returncode != 0 and "active task id is missing" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
         review_authorization_fixture(tmp_root / "review-auth-invalid", "review-only-with-implementation")
         result = run(
             [
@@ -2810,6 +3140,27 @@ def main() -> int:
         failures += expect(
             "sensitive command guard hardline-blocks root removal without strict flag",
             result.returncode == 0 and '"decision": "block"' in result.stdout and '"hardline": true' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "sensitive-command-guard.py"),
+                "--root",
+                str(tmp_root),
+                "--strict",
+                "--",
+                "sudo",
+                "cat",
+                ".env",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "sensitive command guard accepts --root before --strict CLI order",
+            result.returncode == 0 and '"decision": "block"' in result.stdout,
             result.stdout,
             result.stderr,
         )

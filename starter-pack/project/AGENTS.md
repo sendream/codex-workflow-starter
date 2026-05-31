@@ -86,7 +86,7 @@ Complex-task path 触发任一条件即启用：
 | 预计修改超过 10 个源码文件、跨 3 个以上业务模块，或实际 diff 远超 `Minimal file set` | `workflow-details.md` 的 Scope Soft Brake；先说明拆分、allowlist / denylist、继续理由或用户确认状态，机械模板同步 / 批量生成物清理可标记为 not-needed |
 | 接收长篇项目背景、需求文档或初始化资料 | `.agents/references/workflow-details.md` 的 Cold-start Knowledge Ingestion；不要把原文塞进 `task_plan.md` |
 | 刚同步 / 升级 starter-pack、workflow 模板、validators、skills 或 hooks，且当前存在 active complex/high/release 三文件 | `workflow-details.md` 的 Active Task Migration Check；必要时运行 `.agents/scripts/validate-active-task-migration.py --task-plan task_plan.md --progress progress.md --findings findings.md`，先迁移当前三文件并确认 active task id 一致，再继续实现或收口 |
-| `complex-task`、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high / release`；`standard` 仅在用户可见 / 跨层 / 契约 / 边界不清的行为变化时触发 | `workflow-details.md` 的 Behavior / Example Contract；在 `task_plan.md` 记录 Behavior Scenarios / Example Table / Interface Contract Delta，并用 `scenario_id` 连接验证证据 |
+| complex-task 中存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high / release`；`standard` 仅在用户可见 / 跨层 / 契约 / 边界不清的行为变化时触发 | `workflow-details.md` 的 Behavior / Example Contract；在 `task_plan.md` 记录 Behavior Scenarios / Example Table / Interface Contract Delta，并用 `scenario_id` 连接验证证据 |
 | 需要维护三文件 | `.agents/skills/planning-with-files/SKILL.md` 和 `.agents/templates/` |
 | review / audit / 评估 / 核查 / 审查 / 复盘 / 是否符合 workflow / 还原执行过程，或准备从审查 finding 转为实现 | 本文件 Review / Audit Read-Only Boundary；需要细则时读 `workflow-details.md` 的 Review-to-Implementation Authorization Gate；必要时运行 `.agents/scripts/validate-review-authorization.py --strict-trigger` |
 | 准备代码 review、commit / push，或 `standard` 以上代码行为变化 | `code_review.md` |
@@ -112,7 +112,7 @@ Complex-task path 触发任一条件即启用：
 - 生产代码禁止 Mock；Mock 仅限本地调试并与提交隔离。
 - 行为变化、缺陷修复、关键实现替换后，优先补齐或更新最小必要测试。
 - 范围软刹车：预计修改超过 10 个源码文件或跨 3 个以上业务模块时，先拆分或说明为什么必须一轮完成；明确机械同步、模板同步、批量重命名或生成物清理可豁免，但要记录原因。
-- Behavior / Example Contract 只在 `complex-task`、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清或 `high / release` 时触发；`standard` 仅在用户可见 / 跨层 / 契约 / 边界不清的行为变化时触发；`fast path / low` 小型行为变化默认用 `micro-local-check`，不默认生成 Cucumber / Gherkin / Spec Kit，不创建第二套状态源。
+- Behavior / Example Contract 只在复杂任务存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清或 `high / release` 时触发；`standard` 仅在用户可见 / 跨层 / 契约 / 边界不清的行为变化时触发；`fast path / low` 小型行为变化默认用 `micro-local-check`，不默认生成 Cucumber / Gherkin / Spec Kit，不创建第二套状态源。
 - 普通 fast path 中只是运行一次 lint / test / build 作为验证，不因验证命令本身触发长上下文读取；失败、重复失败或命中已知坏路径时再升级。
 - 必需验证必须有 evidence；只写“已测试”不算完成。
 - Workflow 同步 / 升级不是任务完成证据；同步后若仍有 active high/release 任务，必须确认三文件迁移到当前 gate，尤其是 Phase Change、Behavior Scenarios / `scenario_id`、Final Evidence Ledger 和 Isolated Reviewer assessment。

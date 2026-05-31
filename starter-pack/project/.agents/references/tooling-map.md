@@ -39,6 +39,7 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 - `block` 工具失败时 router 返回非零退出码；`warn` 工具失败只记录风险。
 - router 不自动安装工具，不自动生成 Graphify / Repomix 产物，不修改 `.codex/hooks.json`。
 - 需要审批的工具必须在 `Approval` 标记为 `required`；未传 `--approved` 时 router 只返回 `approval-required`，不执行命令。
+- router 会根据 `Write scope`、`Network`、`Sandbox` 自动识别高权限工具；即使 registry 漏写 `Approval: required`，`repo-write`、`external-write`、`internet`、`remote`、`ci` 这类工具也会被按审批需求处理并在 validate 模式报配置问题。
 - run 模式默认把 JSON 摘要和 stdout/stderr 写入 `.agent-state/runs/<run_id>/`，旧 `.agents/runs/<run_id>/` 只做兼容读取；`progress.md` 只记录 artifact 路径和结论。
 - Graphify 只能通过 router 的 `plan` / `validate` 作为候选和 freshness / decision 检查；`run` 不得自动执行 Graphify refresh。`refresh-and-query` 必须走显式 `.agents/scripts/graphify-refresh.sh` 命令和用户授权。
 
@@ -58,7 +59,7 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 
 ## Tool Policy Fields
 - `Approval`：`none` / `required`。需要人工确认或高权限工具时写 `required`。
-- `Sandbox`：`local` / `docker` / `ci` / `remote` / 项目自定义。只记录运行边界，不自动创建沙箱。
+- `Sandbox`：`local` / `docker` / `ci` / `remote` / 项目自定义。只记录运行边界，不自动创建沙箱；`ci` / `remote` 默认属于需审批执行边界。
 - `Write scope`：`read-only` / `repo-write` / `external-write` / `unspecified`。用于暴露工具是否可能修改文件或外部系统。
 - `Network`：`none` / `loopback` / `internet` / `internal` / `project-default`。用于暴露工具是否需要网络。
 
@@ -81,7 +82,7 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 | dependency-scan | OWASP Dependency-Check / ecosystem scanner | disabled | 依赖升级、发布前、后端服务安全检查 | 待填写 | none | optional | none | local / ci | read-only | project-default | 按技术栈替换为实际工具 |
 | modernization | OpenRewrite | disabled | Java / Spring 升级、框架迁移、批量规范化重构 | 待填写 | none | optional | required | local | repo-write | project-default | 仅技术栈适用时启用；写文件前需确认 |
 | context-pack | Repomix | disabled | 大范围理解、handoff、跨模块方案评估 | 待填写 | none | optional | none | local | read-only | none | 显式触发；不自动生成上下文包 |
-| graph-code-map | Graphify | disabled | 跨模块、陌生模块、Architecture Impact、权限 / 认证、数据流、重复定位失败 | validate freshness only | none | optional | required | local | read-only / repo-write-if-refresh | none | plan/validate only；router run 不自动刷新，refresh-and-query 需显式授权 |
+| graph-code-map | Graphify | disabled | 跨模块、陌生模块、Architecture Impact、权限 / 认证、数据流、重复定位失败 | validate freshness only | none | optional | required | local | read-only / repo-write-if-refresh | none | plan/validate only；router 将 graph-code-map 视为 Graphify 等价禁跑类，run 不自动刷新，refresh-and-query 需显式授权 |
 | document-convert | MarkItDown | disabled | 需求文档、验收材料、客户反馈、历史资料需要转 Markdown 后摘要 | 待填写 | none | optional | required | local | repo-write | none | 可选 `document-ingestion` profile；显式本地文件转换，不默认启用 MCP |
 | git-hooks | pre-commit / Lefthook | disabled | 项目级 git hooks 管理 | 待填写 | none | optional | required | local | repo-write | none | 不替代 `.codex/hooks.json` |
 | dependency-update | Renovate | disabled | 长期依赖治理 | 待填写 | none | optional | required | ci / bot | repo-write | internet | 通常作为 CI / bot，不进 Codex 主循环 |

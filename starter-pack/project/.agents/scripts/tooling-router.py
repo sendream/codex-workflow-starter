@@ -16,7 +16,10 @@ PLACEHOLDERS = ("待填写", "TODO", "TBD", "optional /", "disabled / trial / av
 RISK_TIERS = ("low", "standard", "high", "release")
 RUNNABLE_STATUS = {"available", "required"}
 TRIAL_STATUS = {"trial"}
-RUN_DISABLED_TOOL_CLASSES = {"graphify"}
+RUN_DISABLED_TOOL_CLASSES = {"graphify", "graph-code-map"}
+APPROVAL_WRITE_SCOPES = {"repo-write", "external-write"}
+APPROVAL_NETWORKS = {"internet", "remote"}
+APPROVAL_SANDBOXES = {"ci", "remote"}
 
 TOOL_NAME_TO_CLASS = {
     "ast-grep": "semantic-search",
@@ -34,6 +37,7 @@ TOOL_NAME_TO_CLASS = {
     "document-convert": "document-convert",
     "document-ingestion": "document-convert",
     "graphify": "graphify",
+    "graph-code-map": "graph-code-map",
     "pre-commit": "git-hooks",
     "lefthook": "git-hooks",
     "renovate": "dependency-update",
@@ -321,7 +325,27 @@ def command_ready(command: str) -> bool:
 
 
 def approval_needed(entry: ToolEntry, approved: bool) -> bool:
-    return entry.approval == "required" and not approved
+    return entry_requires_approval(entry) and not approved
+
+
+def cell_has_any(value: str, expected: set[str]) -> bool:
+    normalized = normalize_token(value)
+    tokens = {token.strip() for token in re.split(r"[/,，、;；\s]+", normalized) if token.strip()}
+    return bool(tokens & expected)
+
+
+def entry_requires_approval(entry: ToolEntry) -> bool:
+    if entry.approval == "required":
+        return True
+    return (
+        cell_has_any(entry.write_scope, APPROVAL_WRITE_SCOPES)
+        or cell_has_any(entry.network, APPROVAL_NETWORKS)
+        or cell_has_any(entry.sandbox, APPROVAL_SANDBOXES)
+    )
+
+
+def approval_misconfigured(entry: ToolEntry) -> bool:
+    return entry.status in (RUNNABLE_STATUS | TRIAL_STATUS) and entry_requires_approval(entry) and entry.approval != "required"
 
 
 def select_tools(
@@ -340,7 +364,7 @@ def select_tools(
                 reason = "command-not-configured"
             elif approval_needed(entry, approved):
                 action = "approval-required"
-                reason = "approval-required"
+                reason = "approval-required" if entry.approval == "required" else "policy-approval-required"
             else:
                 action = "run"
                 reason = "matched-required-class"
@@ -350,7 +374,7 @@ def select_tools(
                 reason = "command-not-configured"
             elif approval_needed(entry, approved):
                 action = "approval-required"
-                reason = "approval-required"
+                reason = "approval-required" if entry.approval == "required" else "policy-approval-required"
             else:
                 action = "run"
                 reason = "matched-trial-class"
@@ -382,10 +406,14 @@ def select_tools(
 def validate_entries(entries: list[ToolEntry]) -> list[str]:
     issues: list[str] = []
     for entry in entries:
+        label = f"{entry.tool_class}/{entry.tool}"
+        if approval_misconfigured(entry):
+            issues.append(
+                f"{label}: Approval must be required for repo-write, external-write, internet, remote, or ci tools"
+            )
         must_be_ready = entry.status == "required" or entry.blocking_policy == "block"
         if not must_be_ready:
             continue
-        label = f"{entry.tool_class}/{entry.tool}"
         if has_placeholder(entry.owner):
             issues.append(f"{label}: owner is required for required/block tools")
         if not command_ready(entry.command):
@@ -433,12 +461,48 @@ def write_run_manifest(
     payload: dict[str, Any],
     artifacts: list[str],
 ) -> str:
+    results = payload.get("results") or []
+    stdout_paths: list[str] = []
+    stderr_paths: list[str] = []
+    commands: list[str] = []
+    if isinstance(results, list):
+        for result in results:
+            if not isinstance(result, dict):
+                continue
+            command = result.get("command")
+            if isinstance(command, str) and command:
+                commands.append(command)
+            result_artifacts = result.get("artifacts")
+            if isinstance(result_artifacts, list):
+                for artifact in result_artifacts:
+                    if not isinstance(artifact, str):
+                        continue
+                    if artifact.endswith(".stdout.log"):
+                        stdout_paths.append(artifact)
+                    if artifact.endswith(".stderr.log"):
+                        stderr_paths.append(artifact)
+
+    payload_artifact = payload.get("artifact")
+    artifact_sha256 = "not-needed"
+    if isinstance(payload_artifact, str) and payload_artifact:
+        artifact_path = root / payload_artifact
+        if artifact_path.is_file():
+            artifact_sha256 = file_sha256(artifact_path)
+
     manifest = {
         "ids": payload.get("ids", {}),
         "risk_tier": payload.get("risk_tier", "unknown"),
         "tool": "tooling-router",
+        "command": " && ".join(commands) if commands else "tooling-router",
         "status": "passed" if payload.get("exit_code") == 0 else "failed",
         "exit_code": payload.get("exit_code"),
+        "stdout_path": stdout_paths[0] if stdout_paths else "not-needed",
+        "stderr_path": stderr_paths[0] if stderr_paths else "not-needed",
+        "stdout_paths": stdout_paths,
+        "stderr_paths": stderr_paths,
+        "summary": f"tooling-router selected {len(payload.get('selected', []))} tool(s); ran {len(results)} tool(s)",
+        "sha256": artifact_sha256,
+        "created_at": utc_now(),
         "needed_classes": payload.get("needed_classes", []),
         "approval_required": payload.get("approval_required", []),
         "validation_issues": payload.get("validation_issues", []),
@@ -507,6 +571,16 @@ def run_selected(
             )
         )
     return results, exit_code
+
+
+def file_sha256(path: Path) -> str:
+    import hashlib
+
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def disable_run_only_tools(selected: list[dict[str, Any]]) -> None:
