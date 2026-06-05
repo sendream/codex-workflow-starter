@@ -30,6 +30,9 @@
 - Release note：optional / 待填写
 
 ## Workflow Trace
+> Workflow Trace 只回答“本任务是否走了该走的 workflow step”。它不是第二状态源，不替代 `Final Evidence Ledger`、`Verification Waivers`、`Release Artifact Source Gate` 或 reviewer finding disposition。
+> 如生成 JSON trace，只能作为派生 artifact 放在 `.agent-state/runs/<run_id>/workflow-trace.json`，并引用三文件 / validator artifact；不要在项目根创建 `workflow_trace.json`、`workflow-plan.json` 或 `workflow-run.json`。
+
 | step | status | evidence |
 |---|---|---|
 | Superpowers | not-used / used | 待填写 |

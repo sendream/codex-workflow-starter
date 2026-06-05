@@ -446,6 +446,14 @@ Dependency / Browser Patch Gate 用来约束浏览器自动化、第三方 UI / 
 - Graphify、ship-check、code_review、isolated_reviewer、red_team、sensitive_guard、push_gate。
 - 按实际使用状态记录，不把未运行工具写成已通过。
 
+Workflow Trace consistency / trajectory eval：
+- 吸收 dynamic workflows / agent eval 的 trajectory / tool-use 思想，但不引入 Claude Dynamic Workflows、LangGraph、CrewAI、AutoGen 或默认 `workflow-runner-lite`。
+- `Workflow Trace` 是 `progress.md` 的路径一致性摘要，不是第二状态源，不替代 `Final Evidence Ledger`、`Verification Waivers`、`Release Artifact Source Gate`、`Role Review Summary` 或 validator artifact。
+- 派生 trace JSON 只能放在 `.agent-state/runs/<run_id>/workflow-trace.json`，必须标注 derived metadata；不要在项目根创建 `workflow_trace.json`、`workflow-plan.json` 或 `workflow-run.json`。
+- 默认只做 deterministic consistency check 和静态 trajectory fixtures；live LLM eval、trace grading、外部模型对比只允许显式专项评估，不进默认 CI，也不作为 release 阻断。
+- 结构检查入口：`.agents/scripts/validate-workflow-trace-consistency.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json`。
+- 典型检查：review-only 任务不得出现实现证据；policy-auto reviewer 必须有 valid packet / Agent Brief / validator artifact / Role Review Summary；release artifact 不能跳过 source gate；Graphify refresh 必须有显式授权；根目录不得出现 workflow trace/plan/run JSON 状态源。
+
 ## Tooling Integration
 - `.agents/references/tooling-map.md` 是外部确定性工具的唯一登记入口。
 - `.agents/scripts/tooling-router.py` 是按需选择和运行工具的唯一入口。

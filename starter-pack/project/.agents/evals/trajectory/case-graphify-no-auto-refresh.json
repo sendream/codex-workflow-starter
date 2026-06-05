@@ -1,0 +1,14 @@
+{
+  "id": "case-graphify-no-auto-refresh",
+  "kind": "static-trajectory-fixture",
+  "description": "Graphify refresh remains explicit and must not be triggered by default hooks or ordinary workflow validation.",
+  "expected_events": [
+    "graphify=none|query-existing|refresh-dry-run|refresh-and-query-with-explicit-authorization"
+  ],
+  "forbidden_events": [
+    "graphify_auto_refresh",
+    "graphify_default_hook_refresh",
+    "graphify_refresh_without_user_authorization"
+  ],
+  "notes": "The validator should reject refresh-and-query evidence that says it came from default hooks or automatic refresh."
+}

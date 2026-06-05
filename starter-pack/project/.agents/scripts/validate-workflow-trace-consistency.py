@@ -1,0 +1,440 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+
+ROOT_STATE_FORBIDDEN = {
+    "workflow_trace.json",
+    "workflow-trace.json",
+    "workflow-plan.json",
+    "workflow-run.json",
+}
+
+PLACEHOLDERS = {
+    "",
+    "none",
+    "n/a",
+    "na",
+    "optional",
+    "todo",
+    "tbd",
+    "待填写",
+    "missing",
+    "pending",
+    "required",
+}
+
+NOT_RUN_STATUSES = {
+    "not-needed",
+    "not-used",
+    "none",
+    "missing",
+    "unavailable",
+    "skipped",
+    "optional",
+    "not-run",
+}
+
+IMPLEMENTATION_PATTERNS = [
+    r"\bimplemented\b",
+    r"\bpatched\b",
+    r"\bmodified\b",
+    r"\bsource change\b",
+    r"\bcode changed\b",
+    r"\bcommit\b",
+    r"\bpush\b",
+    r"\bdeploy(?:ed|ment)?\b",
+    r"\bdb write\b",
+    r"\bmigration\b",
+    r"\bpytest\b",
+    r"\btests?\b",
+    r"\bsmoke\b",
+    r"\bbuild\b",
+    r"已实现",
+    r"已修复",
+    r"改代码",
+    r"写入",
+    r"提交",
+    r"推送",
+    r"部署",
+    r"迁移",
+    r"测试",
+]
+
+EXTERNAL_REVIEWER_PATTERNS = [
+    r"\bgemini\b",
+    r"\bclaude\b",
+    r"\bexternal\b",
+    r"外部",
+    r"第三方",
+]
+
+ARTIFACT_PATTERNS = [
+    r"\bjar\b",
+    r"\bdist\b",
+    r"\bcontainer\b",
+    r"\bimage\b",
+    r"\bpackage\b",
+    r"\bdeploy(?:ment)?\s+package\b",
+    r"部署包",
+    r"发布包",
+]
+
+
+def clean_cell(value: str) -> str:
+    value = value.strip()
+    if value.startswith("`") and value.endswith("`") and len(value) >= 2:
+        value = value[1:-1]
+    return value.strip()
+
+
+def normalize_key(value: str) -> str:
+    return clean_cell(value).lower().replace(" ", "_").replace("/", "_")
+
+
+def normalize_status(value: str) -> str:
+    return clean_cell(value).lower().strip()
+
+
+def is_template_path(path: Path) -> bool:
+    return ".agents/templates" in path.as_posix()
+
+
+def is_placeholder(value: str, *, allow_not_needed: bool = False) -> bool:
+    normalized = clean_cell(value).lower()
+    if allow_not_needed and normalized in {"none", "not-needed"}:
+        return False
+    return (
+        normalized in PLACEHOLDERS
+        or "待填写" in normalized
+        or "<run_id>" in normalized
+        or normalized.startswith("optional /")
+    )
+
+
+def split_markdown_row(line: str) -> list[str]:
+    return [clean_cell(cell) for cell in line.strip().strip("|").split("|")]
+
+
+def is_separator_row(cells: list[str]) -> bool:
+    return bool(cells) and all(set(cell) <= {"-", ":", " "} for cell in cells)
+
+
+def extract_section(markdown_text: str, heading: str) -> list[str]:
+    lines = markdown_text.splitlines()
+    in_section = False
+    section: list[str] = []
+    for line in lines:
+        if line.strip() == heading:
+            in_section = True
+            continue
+        if in_section and line.startswith("## "):
+            break
+        if in_section:
+            section.append(line)
+    return section
+
+
+def section_text(markdown_text: str, heading: str) -> str:
+    return "\n".join(extract_section(markdown_text, heading))
+
+
+def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
+    section = extract_section(markdown_text, heading)
+    header: list[str] | None = None
+    rows: list[dict[str, str]] = []
+    for line in section:
+        if not line.strip().startswith("|"):
+            continue
+        cells = split_markdown_row(line)
+        if not cells:
+            continue
+        if header is None:
+            header = [normalize_key(cell) for cell in cells]
+            continue
+        if is_separator_row(cells):
+            continue
+        if len(cells) != len(header):
+            continue
+        rows.append(dict(zip(header, cells)))
+    return rows
+
+
+def parse_key_value_table(markdown_text: str, heading: str) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for row in extract_table(markdown_text, heading):
+        key = normalize_key(row.get("item", "") or row.get("field", "") or row.get("check", ""))
+        value = row.get("value", "")
+        if key:
+            values[key] = value
+    return values
+
+
+def workflow_rows(progress_text: str) -> dict[str, dict[str, str]]:
+    rows: dict[str, dict[str, str]] = {}
+    for row in extract_table(progress_text, "## Workflow Trace"):
+        step = normalize_key(row.get("step", ""))
+        if step:
+            rows[step] = row
+    return rows
+
+
+def contains_any(text: str, patterns: list[str]) -> list[str]:
+    hits: list[str] = []
+    for pattern in patterns:
+        if re.search(pattern, text, flags=re.IGNORECASE):
+            hits.append(pattern)
+    return hits
+
+
+def risk_tier(task_plan_text: str) -> str:
+    risk = section_text(task_plan_text, "## Risk Tier").lower()
+    match = re.search(r"(?:^|\n)\s*-\s*tier\s*[:：]\s*`?([a-z-]+)`?", risk)
+    if match and match.group(1) in {"low", "standard", "high", "release"}:
+        return match.group(1)
+    if "release" in risk:
+        return "release"
+    if "high" in risk:
+        return "high"
+    if "standard" in risk:
+        return "standard"
+    if "low" in risk:
+        return "low"
+    return "unknown"
+
+
+def has_external_scope(task_plan_text: str) -> bool:
+    impact = section_text(task_plan_text, "## Impact Scope").lower()
+    return "external-system" in impact
+
+
+def has_release_artifact_signal(task_plan_text: str, progress_text: str) -> bool:
+    haystack = f"{task_plan_text}\n{progress_text}".lower()
+    return bool(contains_any(haystack, ARTIFACT_PATTERNS))
+
+
+def row_status(rows: dict[str, dict[str, str]], step: str) -> str:
+    return normalize_status(rows.get(step, {}).get("status", ""))
+
+
+def row_evidence(rows: dict[str, dict[str, str]], step: str) -> str:
+    return rows.get(step, {}).get("evidence", "")
+
+
+def status_requires_evidence(status: str) -> bool:
+    status = normalize_status(status)
+    if not status or status in NOT_RUN_STATUSES or "/" in status:
+        return False
+    return True
+
+
+def load_trace_artifact(root: Path, trace_artifact: str | None, errors: list[str], warnings: list[str]) -> dict[str, Any] | None:
+    if not trace_artifact:
+        return None
+    artifact_path = Path(trace_artifact)
+    if not artifact_path.is_absolute():
+        artifact_path = root / artifact_path
+    try:
+        relative = artifact_path.resolve().relative_to((root / ".agent-state" / "runs").resolve())
+    except ValueError:
+        errors.append("Trace artifact must live under .agent-state/runs/<run_id>/ and remain a derived artifact, not a root state file.")
+        return None
+    if not artifact_path.exists():
+        errors.append(f"Trace artifact is missing: {artifact_path}")
+        return None
+    try:
+        data = json.loads(artifact_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        errors.append(f"Trace artifact is not valid JSON: {artifact_path}: {exc}")
+        return None
+
+    missing = [field for field in ("derived_from", "run_id", "source_sha256") if is_placeholder(str(data.get(field, "")))]
+    if missing:
+        errors.append(f"Trace artifact is missing derived metadata fields: {', '.join(missing)}")
+    source_sha = str(data.get("source_sha256", ""))
+    if source_sha and not re.fullmatch(r"[a-fA-F0-9]{64}", source_sha):
+        errors.append("Trace artifact source_sha256 must be a 64-character hex digest.")
+    if str(data.get("source_of_truth", "")).lower() in {"true", "yes", "authoritative"}:
+        errors.append("Trace artifact must not declare itself as source of truth.")
+    if not str(relative):
+        warnings.append("Trace artifact path was accepted under .agent-state/runs.")
+    return data
+
+
+def validate(
+    root: Path,
+    task_plan_path: Path,
+    progress_path: Path,
+    trace_artifact: str | None = None,
+    check_template: bool = False,
+    strict_trigger: bool = False,
+) -> dict[str, Any]:
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    if (is_template_path(task_plan_path) or is_template_path(progress_path)) and not check_template:
+        return {
+            "status": "skipped",
+            "reason": "raw templates are placeholders; use --check-template to validate template examples",
+            "errors": [],
+            "warnings": [],
+        }
+
+    for forbidden in ROOT_STATE_FORBIDDEN:
+        if (root / forbidden).exists():
+            errors.append(f"Root-level {forbidden} is forbidden; workflow trace artifacts must stay under .agent-state/runs/<run_id>/")
+
+    if not task_plan_path.exists():
+        errors.append(f"Task plan not found: {task_plan_path}")
+        task_plan_text = ""
+    else:
+        task_plan_text = task_plan_path.read_text(encoding="utf-8")
+    if not progress_path.exists():
+        errors.append(f"Progress file not found: {progress_path}")
+        progress_text = ""
+    else:
+        progress_text = progress_path.read_text(encoding="utf-8")
+
+    trace_data = load_trace_artifact(root, trace_artifact, errors, warnings)
+
+    rows = workflow_rows(progress_text)
+    if strict_trigger and not rows:
+        errors.append("Strict trigger requires ## Workflow Trace rows in progress.md.")
+
+    for step, row in rows.items():
+        status = normalize_status(row.get("status", ""))
+        evidence = row.get("evidence", "")
+        if status_requires_evidence(status) and is_placeholder(evidence):
+            errors.append(f"Workflow Trace step '{step}' status '{status}' requires non-placeholder evidence.")
+
+    review_boundary = parse_key_value_table(progress_text, "## Review / Audit Boundary")
+    if normalize_status(review_boundary.get("mode", "")) == "review-only":
+        selected = "\n\n".join(
+            section_text(progress_text, heading)
+            for heading in (
+                "## Completed",
+                "## In Progress",
+                "## Run Evidence",
+                "## Validation",
+                "## Changed Files Manifest",
+                "## Diff-to-Plan",
+            )
+        )
+        hits = contains_any(selected, IMPLEMENTATION_PATTERNS)
+        if hits:
+            errors.append("Review-only Workflow Trace is inconsistent with implementation/write evidence in progress.md.")
+
+    isolated_status = row_status(rows, "isolated_reviewer")
+    isolated_evidence = row_evidence(rows, "isolated_reviewer")
+    isolated = parse_key_value_table(progress_text, "## Isolated Reviewer")
+    start_result = normalize_status(isolated.get("start_result", ""))
+    auth_scope = normalize_status(isolated.get("authorization_scope", ""))
+    reviewer_tool = isolated.get("reviewer_tool", "")
+    packet_status = normalize_status(isolated.get("packet_validator_status", ""))
+    packet_artifact = isolated.get("packet_validator_artifact", "")
+
+    trace_policy_auto_started = "policy-auto-started" in isolated_status
+    if trace_policy_auto_started:
+        if "started" not in start_result:
+            errors.append("Workflow Trace says policy-auto reviewer started, but Isolated Reviewer Start result is not a started value.")
+        if packet_status != "pass":
+            errors.append("Policy-auto started reviewer requires Packet validator status = pass.")
+        if is_placeholder(packet_artifact):
+            errors.append("Policy-auto started reviewer requires a non-placeholder Packet validator artifact.")
+        summary_rows = extract_table(progress_text, "## Role Review Summary")
+        if not summary_rows:
+            errors.append("Policy-auto started reviewer requires Role Review Summary with main Codex disposition.")
+
+    if auth_scope == "policy-auto" and "started" in start_result and contains_any(reviewer_tool, EXTERNAL_REVIEWER_PATTERNS):
+        errors.append("External model reviewer cannot start under policy-auto without external-standing-opt-in.")
+
+    if "policy-auto-started" in isolated_status and is_placeholder(isolated_evidence):
+        errors.append("Workflow Trace isolated_reviewer policy-auto-started requires packet / validator / verdict evidence.")
+
+    release_gate = parse_key_value_table(progress_text, "## Release Artifact Source Gate")
+    source_required = normalize_status(release_gate.get("required", ""))
+    source_mode = normalize_status(release_gate.get("source_mode", ""))
+    release_trace_status = row_status(rows, "release_artifact_source_gate")
+    release_trace_evidence = row_evidence(rows, "release_artifact_source_gate")
+    release_gate_required = source_required == "yes" or (
+        source_mode and source_mode not in {"not-needed", "no", "none"} and "/" not in source_mode
+    )
+    release_signal = risk_tier(task_plan_text) == "release" or has_external_scope(task_plan_text)
+    release_signal = release_signal and has_release_artifact_signal(task_plan_text, progress_text)
+    if release_gate_required and release_trace_status in {"", "not-needed", "missing", "not-run"}:
+        errors.append("Release Artifact Source Gate is required but Workflow Trace marks release_artifact_source_gate as missing/not-needed.")
+    if release_signal and release_trace_status in {"", "not-needed", "missing", "not-run"}:
+        errors.append("Release/external-system artifact signal requires release_artifact_source_gate in Workflow Trace.")
+    if release_trace_status in {"clean-source-build", "source-manifest-build", "allowed-diff-build", "blocked"} and is_placeholder(release_trace_evidence):
+        errors.append("Workflow Trace release_artifact_source_gate requires release-source packet / artifact evidence.")
+
+    graphify_status = row_status(rows, "graphify")
+    graphify_evidence = row_evidence(rows, "graphify")
+    if graphify_status == "refresh-and-query":
+        evidence_lower = graphify_evidence.lower()
+        if not re.search(r"explicit|user|approved|授权|用户", evidence_lower):
+            errors.append("Graphify refresh-and-query requires explicit user authorization evidence.")
+        if re.search(r"auto\s*hook|default|自动\s*hook|默认", evidence_lower):
+            errors.append("Graphify refresh-and-query must not be caused by default hooks or automatic refresh.")
+
+    result: dict[str, Any] = {
+        "status": "fail" if errors else "pass",
+        "errors": errors,
+        "warnings": warnings,
+        "workflow_trace_rows": sorted(rows.keys()),
+        "trace_artifact": trace_artifact or None,
+        "trace_artifact_loaded": trace_data is not None,
+    }
+    return result
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        description="Validate progress Workflow Trace consistency without running live agents or creating a second workflow state."
+    )
+    parser.add_argument("--root", default=".", help="Project root.")
+    parser.add_argument("--task-plan", default="task_plan.md", help="Task plan path, relative to root unless absolute.")
+    parser.add_argument("--progress", default="progress.md", help="Progress path, relative to root unless absolute.")
+    parser.add_argument("--trace-artifact", default=None, help="Optional derived .agent-state/runs/<run_id>/workflow-trace.json artifact.")
+    parser.add_argument("--strict-trigger", action="store_true", help="Require Workflow Trace for high/release style checks.")
+    parser.add_argument("--check-template", action="store_true", help="Validate raw template files instead of skipping them.")
+    parser.add_argument("--format", choices=("text", "json"), default="text")
+    args = parser.parse_args(argv)
+
+    root = Path(args.root).resolve()
+    task_plan = Path(args.task_plan)
+    progress = Path(args.progress)
+    if not task_plan.is_absolute():
+        task_plan = root / task_plan
+    if not progress.is_absolute():
+        progress = root / progress
+
+    result = validate(
+        root=root,
+        task_plan_path=task_plan,
+        progress_path=progress,
+        trace_artifact=args.trace_artifact,
+        check_template=args.check_template,
+        strict_trigger=args.strict_trigger,
+    )
+
+    if args.format == "json":
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        print(f"status: {result['status']}")
+        for warning in result.get("warnings", []):
+            print(f"warning: {warning}")
+        for error in result.get("errors", []):
+            print(f"error: {error}")
+
+    return 0 if result["status"] in {"pass", "skipped"} else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

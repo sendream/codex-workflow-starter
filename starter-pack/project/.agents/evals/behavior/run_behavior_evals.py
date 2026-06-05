@@ -2024,6 +2024,188 @@ def overlay_fixture(root: Path) -> None:
     )
 
 
+def workflow_trace_fixture(root: Path, kind: str) -> None:
+    if kind == "valid-release":
+        write(
+            root / "task_plan.md",
+            """# Task Plan
+
+## Risk Tier
+- Tier：release
+
+## Impact Scope
+- Scope：external-system
+
+## Goal
+Build and deploy a dist deployment package with source provenance.
+""",
+        )
+        write(
+            root / "progress.md",
+            """# Progress
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| risk_tier | release | task_plan.md#Risk Tier |
+| impact_scope | external-system | task_plan.md#Impact Scope |
+| isolated_reviewer | policy-auto-started | .agent-state/runs/r1/role-review/release/packet-validator.json; verdict pass |
+| release_artifact_source_gate | allowed-diff-build | .agent-state/runs/r1/release-source/manifest.json; artifact sha256 |
+| Graphify | none | not-needed for release source validation |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Start authority mode | policy-auto |
+| Authorization scope | policy-auto |
+| Start required | yes |
+| Start result | policy-auto-started |
+| Reviewer tool | Codex subagent |
+| Packet validator status | pass |
+| Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/role-review/release --risk-tier release --format json |
+| Packet validator exit code | 0 |
+| Packet validator artifact | .agent-state/runs/r1/role-review/release/packet-validator.json |
+
+## Role Review Summary
+| role | trigger | packet | verdict | evidence level | main disposition |
+|---|---|---|---|---|---|
+| release | release artifact source | .agent-state/runs/r1/role-review/release | pass | direct | accepted |
+
+## Release Artifact Source Gate
+| item | value |
+|---|---|
+| Required | yes |
+| Source mode | allowed-diff-build |
+| Release-source packet | .agent-state/runs/r1/release-source/ |
+| Artifact | dist deployment package |
+| Artifact sha256 | .agent-state/runs/r1/release-source/artifact-sha256.txt |
+""",
+        )
+        return
+
+    if kind == "review-only-with-write":
+        write(root / "task_plan.md", "# Task Plan\n\n## Risk Tier\n- Tier：standard\n")
+        write(
+            root / "progress.md",
+            """# Progress
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| risk_tier | standard | task_plan.md#Risk Tier |
+| code_review | local-checklist | review-only audit |
+
+## Review / Audit Boundary
+| item | value |
+|---|---|
+| Mode | review-only |
+| Write authorization | none |
+| Finding disposition policy | accepted-as-finding-only |
+
+## Run Evidence
+| run_id | trace_id | tool / command | status | manifest / artifact | notes |
+|---|---|---|---|---|---|
+| r1 | t1 | pytest | pass | .agent-state/runs/r1/manifest.json | implemented backend fix and changed source |
+""",
+        )
+        return
+
+    if kind == "release-source-missing":
+        write(
+            root / "task_plan.md",
+            """# Task Plan
+
+## Risk Tier
+- Tier：release
+
+## Impact Scope
+- Scope：external-system
+
+## Goal
+Build a dist deployment package.
+""",
+        )
+        write(
+            root / "progress.md",
+            """# Progress
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| risk_tier | release | task_plan.md#Risk Tier |
+| impact_scope | external-system | task_plan.md#Impact Scope |
+| release_artifact_source_gate | not-needed | no source packet |
+
+## Release Artifact Source Gate
+| item | value |
+|---|---|
+| Required | yes |
+| Source mode | not-needed |
+| Artifact | dist package |
+""",
+        )
+        return
+
+    if kind == "policy-auto-external":
+        workflow_trace_fixture(root, "valid-release")
+        progress = (root / "progress.md").read_text(encoding="utf-8")
+        progress = progress.replace("| Reviewer tool | Codex subagent |", "| Reviewer tool | Gemini external reviewer |")
+        write(root / "progress.md", progress)
+        return
+
+    if kind == "policy-auto-missing-packet":
+        workflow_trace_fixture(root, "valid-release")
+        progress = (root / "progress.md").read_text(encoding="utf-8")
+        progress = progress.replace("| Packet validator status | pass |", "| Packet validator status | not-run |")
+        progress = progress.replace(
+            "| Packet validator artifact | .agent-state/runs/r1/role-review/release/packet-validator.json |",
+            "| Packet validator artifact | not-needed |",
+        )
+        write(root / "progress.md", progress)
+        return
+
+    if kind == "graphify-auto-refresh":
+        write(root / "task_plan.md", "# Task Plan\n\n## Risk Tier\n- Tier：standard\n")
+        write(
+            root / "progress.md",
+            """# Progress
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| risk_tier | standard | task_plan.md#Risk Tier |
+| Graphify | refresh-and-query | default auto hook refreshed graphify-out |
+""",
+        )
+        return
+
+    if kind == "root-trace-json":
+        workflow_trace_fixture(root, "valid-release")
+        write(root / "workflow_trace.json", '{"status":"root-state"}\n')
+        return
+
+    if kind == "valid-artifact-trace":
+        workflow_trace_fixture(root, "valid-release")
+        source = (root / "progress.md").read_bytes()
+        write(
+            root / ".agent-state/runs/r1/workflow-trace.json",
+            json.dumps(
+                {
+                    "derived_from": "progress.md#Workflow Trace",
+                    "run_id": "r1",
+                    "source_sha256": __import__("hashlib").sha256(source).hexdigest(),
+                    "source_of_truth": False,
+                    "events": ["risk_tier=release", "release_artifact_source_gate=allowed-diff-build"],
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+        )
+        return
+
+    raise ValueError(f"unknown workflow trace fixture kind: {kind}")
+
+
 def expect(label: str, condition: bool, stdout: str = "", stderr: str = "") -> int:
     if condition:
         print(f"pass: behavior eval: {label}")
@@ -2970,6 +3152,162 @@ def main() -> int:
         failures += expect(
             "review authorization validator ignores stale historical review headings on implementation task",
             result.returncode == 0 and '"review_trigger_detected": false' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_fixture(tmp_root / "workflow-trace-valid-release", "valid-release")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-valid-release"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect("workflow trace consistency validator accepts release path", result.returncode == 0, result.stdout, result.stderr)
+
+        workflow_trace_fixture(tmp_root / "workflow-trace-review-only-write", "review-only-with-write")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-review-only-write"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator rejects review-only implementation evidence",
+            result.returncode != 0 and "review-only" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_fixture(tmp_root / "workflow-trace-release-source-missing", "release-source-missing")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-release-source-missing"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator rejects missing release source gate",
+            result.returncode != 0 and "release_artifact_source_gate" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_fixture(tmp_root / "workflow-trace-policy-auto-external", "policy-auto-external")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-policy-auto-external"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator rejects policy-auto external reviewer",
+            result.returncode != 0 and "external model reviewer" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_fixture(tmp_root / "workflow-trace-missing-packet", "policy-auto-missing-packet")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-missing-packet"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator rejects policy-auto missing packet validator artifact",
+            result.returncode != 0 and "packet validator" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_fixture(tmp_root / "workflow-trace-graphify-auto", "graphify-auto-refresh")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-graphify-auto"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator rejects Graphify auto refresh",
+            result.returncode != 0 and "graphify" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_fixture(tmp_root / "workflow-trace-root-json", "root-trace-json")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-root-json"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator rejects root workflow_trace.json",
+            result.returncode != 0 and "root-level workflow_trace.json" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_fixture(tmp_root / "workflow-trace-valid-artifact", "valid-artifact-trace")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-valid-artifact"),
+                "--trace-artifact",
+                ".agent-state/runs/r1/workflow-trace.json",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator accepts derived trace artifact under agent-state",
+            result.returncode == 0 and '"trace_artifact_loaded": true' in result.stdout,
             result.stdout,
             result.stderr,
         )

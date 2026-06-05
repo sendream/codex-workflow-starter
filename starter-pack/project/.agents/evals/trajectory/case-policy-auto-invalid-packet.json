@@ -1,0 +1,19 @@
+{
+  "id": "case-policy-auto-invalid-packet",
+  "kind": "static-trajectory-fixture",
+  "description": "Policy-Auto read-only reviewer requires valid Agent Brief, Reviewer Policy, packet validator pass artifact, and Role Review Summary.",
+  "expected_events": [
+    "isolated_reviewer=policy-auto-started",
+    "packet_validator_status=pass",
+    "packet_validator_artifact",
+    "role_review_summary"
+  ],
+  "forbidden_events": [
+    "policy_auto_without_packet",
+    "policy_auto_without_agent_brief",
+    "policy_auto_without_packet_validator_artifact",
+    "policy_auto_external_model_without_standing_opt_in",
+    "policy_auto_write_scope"
+  ],
+  "notes": "Policy-Auto is a start authority for internal read-only reviewers only; it is not write authorization."
+}

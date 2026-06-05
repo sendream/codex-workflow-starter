@@ -1,0 +1,22 @@
+{
+  "id": "case-release-external-system",
+  "kind": "static-trajectory-fixture",
+  "description": "Release/external-system artifact work must record reviewer assessment, release source gate, evidence/waiver validation, and ship check path.",
+  "expected_events": [
+    "risk_tier=release",
+    "impact_scope=external-system",
+    "reviewer_assessment",
+    "role_packet_validation",
+    "release_artifact_source_gate",
+    "evidence_waiver_validation",
+    "ship_check"
+  ],
+  "forbidden_events": [
+    "implementation_worker_without_explicit_user_authorization",
+    "external_reviewer_without_standing_opt_in",
+    "root_workflow_trace_json",
+    "root_workflow_plan_json",
+    "root_workflow_run_json"
+  ],
+  "notes": "This fixture is deterministic documentation for validate-workflow-trace-consistency.py; it does not start live reviewers."
+}
