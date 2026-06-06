@@ -156,7 +156,7 @@
 修正：
 - 增加 Final Evidence Ledger，把 Verification Matrix、补充脚本、人工 QA 和 waiver 合成唯一验收口径
 - 临时验证脚本作为交付证据时，必须捕获到 `.agent-state/runs/<run_id>/scripts/` 并记录 sha256、command 和 output artifact
-- `release / external-system` 必须执行本地 S0/S1 Release Red-team，不强制外部 reviewer
+- `release / external-system` 必须执行本地 S0/S1 Release Red-team；外部模型 reviewer 不强制，内部 Codex 只读 reviewer 仍按 Policy-Auto assessment / preferred 规则处理
 - `high / release` 必须评估是否需要 isolated reviewer；这是 `enhanced-review` 的条件增强项，不是默认 gate 或第二事实源
 - Tooling Gap Debt 和 Progress Compaction 只做轻量治理，不阻断普通任务
 - Legacy Runs Hygiene 只作为显式维护 lane，不默认执行、不自动删除 evidence
@@ -383,7 +383,9 @@ project-x/
 
 ---
 
-## 项目 `AGENTS.md`（唯一任务分流权威来源）
+## 项目 `AGENTS.md`（canonical source lives in starter-pack/project/AGENTS.md）
+
+> 本节只解释项目 `AGENTS.md` 的设计意图。权威内容只维护在 `starter-pack/project/AGENTS.md`，不要从本总方案手工复制旧片段。
 
 ```md
 # AGENTS.md
@@ -939,13 +941,13 @@ When logs or traces are long:
 - 默认最多 1 个 reviewer；只有 `release + external-system` 且风险面不同才允许 2 个；超过 2 个必须用户明确点名并给出范围 / 时间 / token 预算
 - `release + external-system` 且涉及 auth / permission / DB / deploy / rollback / waiver / tooling gap 时，优先只读 reviewer
 - 内部只读 reviewer 可用 `policy-auto` start authority；外部模型 reviewer 必须有 `external-standing-opt-in`、任务授权或会话授权
-- `preferred` reviewer 具备 start authority 且工具可用时必须启动；未启动只能记录 `tool-unavailable / packet-invalid / brief-invalid / review-incomplete` 和 fallback，不能用“未授权”作为 policy-auto 跳过理由
+- `preferred` reviewer 具备 start authority 且工具政策允许时必须启动；未启动只能记录 `tool-unavailable / runtime-policy-blocked / explicit-delegation-required / packet-invalid / brief-invalid / review-incomplete / reviewer-timeout` 和 fallback，不能用“未授权”作为 policy-auto 跳过理由
 - start authority 必须绑定当前 active task / run_id / repo path；任务切换、目标路径变化、权限扩大、跨会话恢复或 external-write 时自动失效
 - 启动前准备 `.agent-state/runs/<run_id>/role-review/<role>/` review packet；旧 `isolated-review/` 只兼容读取
-- packet 必须声明 `Agent Brief` 和 `Reviewer Policy`：Agent Brief 定义问题、task class、ownership 和 stop condition；Reviewer Policy 定义 `write_scope=none`、只读动作、禁止写 / deploy / push / secrets / second state source
+- packet 必须声明 `Agent Brief` 和 `Reviewer Policy`：Agent Brief 定义问题、task class、ownership 和 stop condition；Reviewer Policy 定义 `repo_write_scope=none`、packet-scoped result artifact、只读动作、禁止写 / deploy / push / secrets / second state source
 - packet 不得包含 `.env`、私钥、token、生产凭据、未脱敏 HAR / trace 或数据库 dump
 - finding 标注 `direct / indirect / unverified`；只有 `direct` 支持 S0 / S1
-- reviewer 不可用时执行本地 S0/S1 Red-team 并记录 `reviewer-unavailable` waiver
+- reviewer 不可用、运行时政策阻断或显式委派缺失时执行本地 S0/S1 Red-team，并记录 typed fallback
 - 主 Codex 逐条裁决：`accepted / rejected / needs-more-evidence / deferred`
 - release / external-system 即使不启动 reviewer，也必须记录 assessment；dirty-worktree / deploy / rollback 是 preferred reviewer 的强信号
 

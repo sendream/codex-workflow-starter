@@ -1,63 +1,59 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260606-workflow-audit-hardening`
-- Current task: `20260606-workflow-audit-hardening`
-- User request: 全部修复优化最新多视角工作流审计发现，重点消除规则漂移、证据弱校验、references 覆盖风险和上下文污染。
+- Active task id: `20260606-policy-auto-reviewer-runtime-policy-hardening`
+- Current task: `20260606-policy-auto-reviewer-runtime-policy-hardening`
+- User request: 全部修复多子 agent / Policy-Auto reviewer 规则中“用户明确要求子代理才可启动”的旧口径漂移。
 - Current phase: validation complete.
 
 ## Risk Tier
 - Tier: high
 - Impact Scope: starter-pack workflow governance
-- Reason: 修改 starter-pack validators、templates、references、eval/smoke 和同步脚本，会影响多个业务项目后续工作流执行。
+- Reason: 修改多 agent 启动语义、reviewer assessment validator、role packet template、workflow details、code review 和 eval/smoke，会影响所有业务项目后续高风险、发布和外部影响任务的审查行为。
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| WAH-A1 | 收紧 release artifact source gate。 | risk-accepted 不能用 `allowed to ship=no` 放行；source manifest 有 schema；clean-source-build 有 clean evidence。 | workflow eval / smoke |
-| WAH-A2 | 收紧 evidence / waiver / traceability。 | WAIVED 精确匹配 acceptance id；可显式检查 PASS 本地 artifact 存在；A1 不误匹配 A10。 | behavior eval |
-| WAH-A3 | 收紧 reviewer / workflow trace。 | external-system 进入 reviewer assessment strict；trace artifact hash 可比对 `progress.md#Workflow Trace`。 | behavior eval / smoke |
-| WAH-A4 | 收紧知识沉淀和历史检索。 | Knowledge Promotion 支持 strict trigger；历史检索报告缺 summary 的冷归档。 | behavior eval / py_compile |
-| WAH-A5 | 保护项目长期知识和上下文边界。 | apply 同步默认不覆盖 `.agents/references/*`；根 repo 和 starter ignore 排除冷数据、Graphify、HAR/trace/browser artifact。 | shell syntax / smoke / contract |
-| WAH-A6 | 同步文档和 eval。 | case-14、case-37、workflow-details、validator-map、总方案文档与当前规则一致。 | smoke / contract |
+| PAR-A1 | 统一 Policy-Auto reviewer 语义。 | high / release / external-system 的内部只读 reviewer 不再因“缺少逐次用户授权”被跳过；项目级 policy-auto 是有效 start authority。 | behavior eval / smoke |
+| PAR-A2 | 明确运行时工具政策阻断。 | 如果 system/developer/tool policy 不允许本轮调用 subagent，记录 `runtime-policy-blocked` 或 `explicit-delegation-required`，不得写成 `tool-unavailable` 或 no-auth skip。 | behavior eval |
+| PAR-A3 | 强化 reviewer assessment validator。 | strict 模式拒绝 release/external-system preferred reviewer 的 no-authorization fallback；runtime-policy typed non-start 必须有 fallback 和 Role Review Summary。 | behavior eval |
+| PAR-A4 | 收敛 reviewer packet 权限边界。 | packet 使用 `repo_write_scope=none` 和 packet-scoped result artifact，避免把 reviewer result artifact 误读成 repo 写权限。 | role packet validator / smoke |
+| PAR-A5 | 清理旧术语和误导性测试标签。 | starter 文档、case-47、smoke 不再把内部 Policy-Auto reviewer 描述成必须逐次显式用户授权。 | rg / smoke |
 
 ## Scope
-- In scope: `/home/lsy/code/codex-workflow` starter-pack base files, root ignore files, root three files.
-- Out of scope: business repos, Codex Home, commit/push, deployment, live LLM eval, new workflow runtime.
+- In scope: `/home/lsy/code/codex-workflow` root workflow files and `starter-pack/project` base workflow files.
+- Out of scope: business repos, Codex Home, deploy, commit, push, live external reviewer execution.
 
 ## Negative Constraints
-- Do not introduce a dynamic workflow runner or second state source.
-- Do not make live LLM eval part of default CI.
-- Do not overwrite business project references by default.
-- Do not make artifact existence checks retroactively fail old archives unless explicitly requested.
-- Do not broaden fast path / standard workflow tax.
+- Do not make low / fast path use policy-auto reviewer.
+- Do not allow external model reviewer under internal policy-auto.
+- Do not allow implementation worker, write, deploy, DB write, push, external-write, or secrets access without explicit user authorization.
+- Do not introduce a new workflow runner or second state source.
 
 ## Behavior Scenarios
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|
-| WAH-S1 | release owner | release source is blocked and waiver says allowed to ship=no | release-source validator runs | validator fails | risk acceptance becomes fake pass | WAH-A1 | behavior eval | command | pass |
-| WAH-S2 | evidence validator | ledger row A1 is WAIVED but waiver row is A10 | validator runs | validator fails | substring acceptance id match | WAH-A2 | behavior eval | command | pass |
-| WAH-S3 | evidence validator | PASS artifact path is missing and strict artifact check is requested | validator runs | validator fails | pass summary hides missing artifact | WAH-A2 | behavior eval | command | pass |
-| WAH-S4 | reviewer gate | external-system task has reviewer signals | reviewer assessment validator runs | strict assessment is required | external-system standard task skips review assessment | WAH-A3 | behavior eval / smoke | command | pass |
-| WAH-S5 | trace artifact | derived trace hash differs from `progress.md#Workflow Trace` | trace consistency validator runs | validator fails | stale artifact claims provenance | WAH-A3 | py_compile / behavior coverage | command | pass |
-| WAH-S6 | project sync | target has existing `.agents/references/*` and sync uses `--overwrite` only | apply script runs | reference file is skipped unless `--overwrite-references` is set | workflow sync overwrites long-term knowledge | WAH-A5 | shell syntax / contract | command | pass |
+| PAR-S1 | release owner | release/external-system has preferred reviewer signals | assessment validator runs | no-authorization fallback fails | old "no user authorization" skip | PAR-A1, PAR-A3 | behavior eval | command | pass |
+| PAR-S2 | main Codex | internal reviewer is policy-auto but runtime tool policy blocks subagent call | progress records assessment | result is `explicit-delegation-required` or `runtime-policy-blocked` with local fallback | mislabel as `tool-unavailable` | PAR-A2 | behavior eval | command | pass |
+| PAR-S3 | reviewer packet validator | reviewer packet declares result artifact but no repo writes | packet validator runs | `repo_write_scope=none` is accepted | old `write_scope` ambiguity | PAR-A4 | smoke / behavior eval | command | pass |
+| PAR-S4 | low-risk task | fast path task has no reviewer authorization | reviewer assessment validator runs | policy-auto reviewer start is rejected | multi-agent flow tax on low tasks | PAR-A1 | behavior eval | command | pass |
+| PAR-S5 | maintainer | docs / eval / smoke are searched for old terms | residual scan runs | obsolete `explicit-user`, `Granted by`, old no-auth phrases are absent except allowed task/session authorization wording | cold-start learns old rule | PAR-A5 | rg / smoke | command | pass |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | evidence method | required checks | blocking | evidence |
 |---|---|---|---|---|---|
-| WAH-A1 release source hardening | WAH-S1 | command | run workflow eval release-source scenarios | block | `cd starter-pack/project && .agents/scripts/run-workflow-evals.sh` |
-| WAH-A2 waiver / evidence hardening | WAH-S2, WAH-S3 | command | behavior eval exact waiver + artifact existence scenarios | block | `cd starter-pack/project && .agents/scripts/run-workflow-evals.sh` |
-| WAH-A3 reviewer / trace hardening | WAH-S4, WAH-S5 | command | py_compile, behavior eval, smoke keywords | block | commands listed in `progress.md` |
-| WAH-A4 knowledge / history hardening | WAH-S5 | command | py_compile + knowledge strict behavior eval | block | commands listed in `progress.md` |
-| WAH-A5 context / sync boundary | WAH-S6 | command | shell syntax, starter contract, smoke ignore checks | block | commands listed in `progress.md` |
-| WAH-A6 docs/eval sync | WAH-S1, WAH-S2, WAH-S3, WAH-S4, WAH-S5, WAH-S6 | command | base smoke + starter contract | block | commands listed in `progress.md` |
+| PAR-A1 Policy-Auto start authority | PAR-S1, PAR-S4 | command | reviewer assessment behavior eval | block | `cd starter-pack/project && .agents/evals/behavior/run_behavior_evals.py` |
+| PAR-A2 runtime policy typed fallback | PAR-S2 | command | behavior eval runtime-policy blocked fixture | block | `cd starter-pack/project && .agents/evals/behavior/run_behavior_evals.py` |
+| PAR-A3 validator strictness | PAR-S1, PAR-S2 | command | py_compile + workflow evals | block | commands in `progress.md` |
+| PAR-A4 packet scope split | PAR-S3 | command | role packet validator + smoke | block | commands in `progress.md` |
+| PAR-A5 terminology cleanup | PAR-S5 | command | rg residual scan + smoke | block | commands in `progress.md` |
 
 ## Review / Audit Boundary
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user message "全部修复优化" |
+| Authorization source | user message "全部修复" |
 | Allowed write scope | `/home/lsy/code/codex-workflow` workflow/starter-pack/root files |
 | Prohibited actions | business-code-write / deploy / external-write / commit / push |
 | Finding disposition policy | implementation-approved |
@@ -68,5 +64,5 @@
 - Trigger decision: assessment-only.
 - Authorization scope: none.
 - Start required: no.
-- Reason: current implementation follows completed multi-perspective audit findings; verification is deterministic and bounded.
-- Fallback: py_compile, shell syntax, workflow eval, base smoke, starter contract.
+- Reason: the user requested full remediation after a multi-agent audit; this implementation is deterministic workflow hardening and is verified by validators/evals/smoke.
+- Fallback: py_compile, shell syntax, behavior eval, workflow eval, base smoke, starter contract, residual term scan.

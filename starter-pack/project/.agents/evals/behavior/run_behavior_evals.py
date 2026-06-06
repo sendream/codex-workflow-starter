@@ -621,17 +621,32 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Artifact | container |
 | Unrelated dirty source disposition | reviewed |
 
+## Reviewer Start Authority
+| item | value |
+|---|---|
+| Authority mode | policy-auto |
+| Authority source | AGENTS.md Policy-Auto Reviewer |
+| Scope | read-only reviewer |
+| Active task id | release-fixture |
+| Run ID | r1 |
+| Repo path | /repo |
+| Authorized roles | release |
+| Max reviewers | 1 |
+| External model allowed | no |
+| Expires | active task completion |
+
 ## Isolated Reviewer
 | item | value |
 |---|---|
 | Required assessment | yes |
-| Trigger decision | unavailable |
-| Reason | release external-system deploy rollback dirty-worktree risk; reviewer unavailable in current environment |
-| Authorization scope | none |
-| Authorization source | not-needed |
-| Start required | no |
-| Start result | unavailable |
-| Reviewer tool | unavailable |
+| Trigger decision | runtime-policy-blocked |
+| Reason | release external-system deploy rollback dirty-worktree risk; current runtime requires explicit user delegation for subagents |
+| Authorization scope | policy-auto |
+| Authorization source | AGENTS.md Policy-Auto Reviewer |
+| Start required | yes |
+| Runtime policy status | explicit-delegation-required |
+| Start result | explicit-delegation-required |
+| Reviewer tool | Codex subagent |
 | Model policy | not-needed |
 | Reasoning effort | not-needed |
 | Timeout policy | reviewer-timeout |
@@ -645,7 +660,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 ## Role Review Summary
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| release | unavailable reviewer with fallback | not-created | release-risk | incomplete | needs-more-evidence | reviewer unavailable |
+| release | runtime policy blocked with fallback | not-created | release-risk | incomplete | needs-more-evidence | explicit delegation required |
 """
     elif kind == "release-preferred-session-no-auth-excuse":
         task = """# Task Plan
@@ -719,7 +734,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Max reviewers | 1 |
 | External model allowed | no |
 | Expires | active task completion |
-| Granted by | user |
+| Authority source | user message |
 
 ## Isolated Reviewer
 | item | value |
@@ -730,7 +745,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Authorization scope | session |
 | Authorization source | user message in current session |
 | Start required | yes |
-| Start result | started |
+| Start result | session-authorized-started |
 | Reviewer tool | Codex subagent |
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
@@ -783,18 +798,18 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Max reviewers | 1 |
 | External model allowed | no |
 | Expires | active task completion |
-| Granted by | user |
+| Authority source | user message |
 
 ## Isolated Reviewer
 | item | value |
 |---|---|
 | Required assessment | yes |
 | Trigger decision | unavailable |
-| Reason | release external-system deploy rollback dirty-worktree risk; Codex subagent runtime unavailable |
+| Reason | release external-system deploy rollback dirty-worktree risk; Codex subagent tool unavailable |
 | Authorization scope | session |
 | Authorization source | user message in current session |
 | Start required | yes |
-| Start result | unavailable |
+| Start result | tool-unavailable |
 | Reviewer tool | unavailable |
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
@@ -843,7 +858,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Max reviewers | 1 |
 | External model allowed | no |
 | Expires | active task completion |
-| Granted by | AGENTS.md |
+| Authority source | AGENTS.md Policy-Auto Reviewer |
 
 ## Isolated Reviewer
 | item | value |
@@ -854,7 +869,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Authorization scope | policy-auto |
 | Authorization source | AGENTS.md Policy-Auto Reviewer |
 | Start required | yes |
-| Start result | started |
+| Start result | policy-auto-started |
 | Reviewer tool | Codex subagent |
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
@@ -907,7 +922,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Max reviewers | 2 |
 | External model allowed | no |
 | Expires | active task completion |
-| Granted by | AGENTS.md |
+| Authority source | AGENTS.md Policy-Auto Reviewer |
 
 ## Isolated Reviewer
 | item | value |
@@ -918,7 +933,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Authorization scope | policy-auto |
 | Authorization source | AGENTS.md Policy-Auto Reviewer |
 | Start required | yes |
-| Start result | started |
+| Start result | policy-auto-started |
 | Reviewer tool | Codex subagent |
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
@@ -1017,7 +1032,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Max reviewers | 1 |
 | External model allowed | no |
 | Expires | active task completion |
-| Granted by | AGENTS.md |
+| Authority source | AGENTS.md Policy-Auto Reviewer |
 
 ## Isolated Reviewer
 | item | value |
@@ -1118,7 +1133,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Max reviewers | 1 |
 | External model allowed | no |
 | Expires | active task completion |
-| Granted by | AGENTS.md |
+| Authority source | AGENTS.md Policy-Auto Reviewer |
 
 ## Isolated Reviewer
 | item | value |
@@ -1129,7 +1144,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Authorization scope | policy-auto |
 | Authorization source | AGENTS.md Policy-Auto Reviewer |
 | Start required | yes |
-| Start result | started |
+| Start result | policy-auto-started |
 | Reviewer tool | Codex subagent |
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
@@ -1282,7 +1297,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Authorization scope | session |
 | Authorization source | user message for active task |
 | Start required | yes |
-| Start result | started |
+| Start result | session-authorized-started |
 | Reviewer tool | Codex subagent |
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
@@ -1314,7 +1329,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Authorization scope | task |
 | Authorization source | user message for active task |
 | Start required | yes |
-| Start result | started |
+| Start result | task-authorized-started |
 | Reviewer tool | Codex subagent |
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
@@ -1360,7 +1375,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Authorization scope | session |
 | Authorization source | user message for active task |
 | Start required | yes |
-| Start result | started |
+| Start result | session-authorized-started |
 | Reviewer tool | Codex subagent |
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
@@ -2253,6 +2268,20 @@ Build a dist deployment package.
         write(root / "progress.md", progress)
         return
 
+    if kind == "policy-auto-no-auth-trace":
+        workflow_trace_fixture(root, "valid-release")
+        progress = (root / "progress.md").read_text(encoding="utf-8")
+        progress = progress.replace(
+            "| isolated_reviewer | policy-auto-started | .agent-state/runs/r1/role-review/release/packet-validator.json; verdict pass |",
+            "| isolated_reviewer | not-authorized | no user authorization for reviewer |",
+        )
+        progress = progress.replace("| Authorization scope | policy-auto |", "| Authorization scope | none |")
+        progress = progress.replace("| Start required | yes |", "| Start required | no |")
+        progress = progress.replace("| Start result | policy-auto-started |", "| Start result | not-authorized |")
+        progress = progress.replace("| Reviewer tool | Codex subagent |", "| Reviewer tool | not-needed |")
+        write(root / "progress.md", progress)
+        return
+
     if kind == "graphify-auto-refresh":
         write(root / "task_plan.md", "# Task Plan\n\n## Risk Tier\n- Tier：standard\n")
         write(
@@ -2905,7 +2934,12 @@ def main() -> int:
             ],
             tmp_root,
         )
-        failures += expect("reviewer assessment validator accepts release unavailable with fallback", result.returncode == 0, result.stdout, result.stderr)
+        failures += expect(
+            "reviewer assessment validator accepts policy-auto runtime-policy blocked fallback",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
 
         reviewer_assessment_fixture(tmp_root / "reviewer-release-started-no-summary", "release-preferred-session-started-no-summary")
         result = run(
@@ -3130,7 +3164,12 @@ def main() -> int:
             ],
             tmp_root,
         )
-        failures += expect("reviewer assessment validator accepts explicit no-authorization fallback", result.returncode == 0, result.stdout, result.stderr)
+        failures += expect(
+            "reviewer assessment validator rejects release preferred no-authorization fallback",
+            result.returncode != 0 and ("no-authorization" in result.stdout.lower() or "start authority" in result.stdout.lower()),
+            result.stdout,
+            result.stderr,
+        )
 
         active_migration_fixture(tmp_root / "active-migration-valid", valid=True)
         result = run(
@@ -3386,6 +3425,26 @@ def main() -> int:
         failures += expect(
             "workflow trace consistency validator rejects policy-auto missing packet validator artifact",
             result.returncode != 0 and "packet validator" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_fixture(tmp_root / "workflow-trace-policy-auto-no-auth", "policy-auto-no-auth-trace")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-policy-auto-no-auth"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator rejects policy-auto no-authorization skip",
+            result.returncode != 0 and "no user authorization" in result.stdout.lower(),
             result.stdout,
             result.stderr,
         )

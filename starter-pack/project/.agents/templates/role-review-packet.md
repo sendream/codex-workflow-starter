@@ -30,15 +30,17 @@ Agent Brief is the task contract for the reviewer. Reviewer Policy below is the 
 ## Reviewer Policy
 | field | value |
 |---|---|
-| write_scope | none |
+| repo_write_scope | none |
+| artifact_write_scope | none / runner-managed-result-only-under-packet |
 | allowed_actions | read, rg, git diff, git status |
 | prohibited_actions | write, edit, task_plan, progress, findings, source changes, deploy, db write, commit, push, secrets, new state source |
-| state_source_policy | no second state source; findings only, main Codex writes disposition |
+| state_source_policy | packet-and-result-are-artifacts-not-project-state; findings only, main Codex writes disposition |
 
 ## Reviewer Execution Metadata
 | field | value |
 |---|---|
-| reviewer_tool | Codex subagent / Gemini / Claude / other / unavailable |
+| reviewer_tool | Codex subagent / Gemini / Claude / other / unavailable / runtime-policy-blocked |
+| runtime_policy_status | not-checked / allowed / runtime-policy-blocked / explicit-delegation-required / explicit-denied / revoked / not-needed |
 | agent_type | explorer / not-needed |
 | model_policy | inherit-main-model / external-reviewer / not-needed |
 | model | inherited / external tool model / not-needed |

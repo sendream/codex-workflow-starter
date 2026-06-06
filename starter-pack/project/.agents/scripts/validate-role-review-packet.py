@@ -44,11 +44,11 @@ SCENARIO_METADATA_FIELDS = (
     "authoritative_source",
 )
 REVIEWER_POLICY_FIELDS = (
-    "write_scope",
     "allowed_actions",
     "prohibited_actions",
     "state_source_policy",
 )
+REVIEWER_REPO_WRITE_FIELDS = ("repo_write_scope", "write_scope")
 AGENT_BRIEF_FIELDS = (
     "role",
     "task_class",
@@ -372,9 +372,21 @@ def validate_reviewer_policy(packet: Path) -> list[str]:
         if is_placeholder_value(policy[field]):
             errors.append(f"review-packet.md: Reviewer Policy {field} is missing")
 
-    write_scope = normalize_policy_text(policy.get("write_scope", ""))
-    if write_scope and write_scope != "none":
-        errors.append("review-packet.md: Reviewer Policy write_scope must be none")
+    repo_write_scope = ""
+    if "repo_write_scope" in policy:
+        repo_write_scope = normalize_policy_text(policy.get("repo_write_scope", ""))
+    elif "write_scope" in policy:
+        repo_write_scope = normalize_policy_text(policy.get("write_scope", ""))
+    else:
+        errors.append("review-packet.md: Reviewer Policy missing repo_write_scope")
+    if repo_write_scope and repo_write_scope != "none":
+        errors.append("review-packet.md: Reviewer Policy repo_write_scope/write_scope must be none")
+
+    artifact_write_scope = normalize_policy_text(policy.get("artifact_write_scope", ""))
+    if artifact_write_scope and not any(
+        allowed in artifact_write_scope for allowed in ("none", "runner-managed-result-only-under-packet", "result-artifact-only-under-packet")
+    ):
+        errors.append("review-packet.md: Reviewer Policy artifact_write_scope must be none or packet-scoped runner-managed result only")
 
     allowed_actions = normalize_policy_text(policy.get("allowed_actions", ""))
     for term in ALLOWED_ACTION_TERMS:

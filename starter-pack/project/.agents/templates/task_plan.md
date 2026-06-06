@@ -166,9 +166,9 @@
 ## Multi-Agent Planning Challenge
 > 仅在 high / release、需求易误解、字段契约、跨层行为、权限 / 认证、架构 / 数据流风险，或用户明确要求多视角审查时填写；否则写 `not-needed`。这是只读 challenge 记录，不是第二套计划。
 
-| role | trigger | packet | challenge question | verdict | main disposition |
-|---|---|---|---|---|---|
-| not-needed / requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed | not-needed / high / release / field-contract / auth / data-flow / user-request | `.agent-state/runs/<run_id>/role-review/<role>/` / not-created / not-needed | 待填写 | pass / needs-more-evidence / blocking / incomplete / not-needed | accepted / rejected / needs-more-evidence / deferred / not-needed |
+| role | trigger | review_mode | start_intent | handoff_status | packet | challenge question | verdict | main disposition |
+|---|---|---|---|---|---|---|---|---|
+| not-needed / requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed | not-needed / high / release / field-contract / auth / data-flow / user-request | not-needed / assessment-only / policy-auto-readonly / explicit-delegation-required / external-opt-in | not-needed / preferred / required-if-policy-allowed / blocked | not-needed / to-progress / not-created / deferred / blocked | `.agent-state/runs/<run_id>/role-review/<role>/` / not-created / not-needed | 待填写 | pass / needs-more-evidence / blocking / incomplete / not-needed | accepted / rejected / needs-more-evidence / deferred / not-needed |
 
 ## Assumptions
 当前计划成立依赖的默认前提：

@@ -66,7 +66,7 @@ Active Task Migration Check 用来处理“业务项目已经同步了新版 wor
 - `task_plan.md` 的当前阶段、Non-goals、Negative Constraints、Phase Change 记录是否仍匹配实际执行阶段。
 - `high` / `release` 是否已补 `Behavior Scenarios` 或明确 `not-needed`，并把 `Verification Matrix`、`Acceptance Evidence Map`、`Final Evidence Ledger` 用 `scenario_id` 串起来。
 - `progress.md` 是否已有 `Final Evidence Ledger`，而不是只散落在 `Run Evidence`。
-- `progress.md` 是否用规范值记录 `Isolated Reviewer` assessment：`not-needed / assessment-only / preferred / started / unavailable / incomplete`。
+- `progress.md` 是否用规范值记录 `Isolated Reviewer` assessment：`not-needed / assessment-only / preferred / started / runtime-policy-blocked / explicit-delegation-required / tool-unavailable / packet-invalid / brief-invalid / review-incomplete`。
 - 旧 read-only / no-code / health-check scaffold 约束是否仍残留在 active plan 中；如果实际已进入实现或测试，必须执行 Phase Change 回填。
 - `task_plan.md`、`progress.md`、`findings.md` 的 active task id 是否一致；不一致时不得继续 coding、deploy 或 ship-check。
 
@@ -161,6 +161,7 @@ Role-aware policy：
 Policy-Auto Read-Only Reviewer：
 - `Policy-Auto Reviewer` 是由本 `AGENTS.md` / workflow 预授权的内部只读 reviewer；适用于 `high / release / external-system` 且主 Codex 判断独立审查能降低风险时。
 - `policy-auto` 只适用于内部 Codex 只读 reviewer：repo-read、diff / evidence / waiver / release-source review；不得写文件、修改三文件、部署、push、访问 secrets 或创建第二状态源。
+- `policy-auto` 是项目级预授权，不能覆盖 system / developer / tool policy，也不能把项目预授权等同为用户显式委派。实际启动内部 Codex subagent 前必须同时满足项目 start authority 和当前运行时工具调用政策。
 - 外部模型 reviewer（Gemini / Claude / 第三方 CLI/API）不自动等同于 `policy-auto`；必须使用 `external-standing-opt-in`、任务授权或会话授权，且只能读取脱敏 packet。
 - implementation worker、写代码、deploy / DB write / push / external-write、secrets 访问、超过 reviewer 数量上限，仍需用户明确授权。
 - 术语收敛：`Role Reviewer` 是实际只读子 agent；`Multi-Agent Role Assessment` 是是否需要 Role Reviewer 的评估记录；`Policy-Auto` 是内部只读 Role Reviewer 的 start authority；`enhanced-review` 是 code review 风险档位；`Review / Audit Boundary` 是从审查转实现的写入授权门。
@@ -182,11 +183,12 @@ Required assessment：
 - `high` / `release` / `external-system` 任务必须评估是否需要 isolated reviewer；必须评估不等于必须启动。
 - `high` / `release` / `external-system` 任务必须在 `progress.md` 记录 `## Isolated Reviewer` assessment；这是可检查的 assessment gate，不是自动启动 gate。
 - `release + external-system` 且涉及 auth / permission / tenant isolation、DB / migration / data repair、deploy / rollback / container replacement、多个 waiver / tooling gap、长会话、混合脏工作区或复杂 WSL / Windows / SSH / Docker 证据时，优先 isolated reviewer。
-- 命中触发条件、内部只读 reviewer 工具可用且 packet 合规时，`policy-auto` 可直接启动，不再逐次询问用户；外部模型 reviewer、写入、deploy、DB、push、secrets 或超过数量上限仍需用户明确授权。
+- 命中触发条件、内部只读 reviewer 工具政策允许且 packet 合规时，`policy-auto` 可直接启动，不再逐次询问用户；外部模型 reviewer、写入、deploy、DB、push、secrets 或超过数量上限仍需用户明确授权。
 - `Authorization scope` 固定为 `none / policy-auto / task / session / external-standing-opt-in / revoked`。`policy-auto` 来源是 `AGENTS.md Policy-Auto Reviewer`，仅用于内部 Codex 只读 reviewer；`task` / `session` 来自用户明确授权；`external-standing-opt-in` 来自项目级外部模型 opt-in，并写入 `Authorization source`。这些授权都不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
-- `preferred + Authorization scope=policy-auto/task/session/external-standing-opt-in` 时，`Start required=yes`；若未启动，只能是工具 / runtime 不可用、packet invalid、brief invalid、超时或中断，并记录 typed `Start result`（`tool-unavailable / packet-invalid / brief-invalid / review-incomplete` 等）、packet validator 证据、具体原因和 fallback。不得再用“未授权”作为 unavailable 理由。旧 `started / unavailable / incomplete` 只作为兼容读取，新记录使用 typed start result。
+- `preferred + Authorization scope=policy-auto/task/session/external-standing-opt-in` 时，`Start required=yes`；若未启动，只能是工具不可用、runtime/tool policy blocked、explicit delegation required、packet invalid、brief invalid、超时或中断，并记录 typed `Start result`（`tool-unavailable / runtime-policy-blocked / explicit-delegation-required / packet-invalid / brief-invalid / review-incomplete / reviewer-timeout` 等）、packet validator 证据、具体原因和 fallback。不得再用“未授权”作为 unavailable 理由。旧 `started / unavailable / incomplete / not-authorized` 只作为兼容读取，新记录使用 typed start result。
 - `policy-auto` 启动前必须有 valid Agent Brief、valid Reviewer Policy 和 valid packet。Agent Brief 约束“本次 reviewer 要回答什么、属于什么 task class、何时停止、是否拥有状态”；Reviewer Policy 约束“能做什么”。Agent Brief 缺失、stop condition 空泛、ownership 越权或 task class 为 `scoped-implementation` 时，不得启动，只能记录 `brief-invalid` / `packet-invalid` 并走 fallback。
-- 如果优先 isolated reviewer 但未启动，必须记录 `unavailable` / `incomplete` / fallback，或给出明确 `not-needed` 理由；不得静默跳过。
+- 如果优先 isolated reviewer 但未启动，必须记录 typed non-start result / fallback，或给出明确 `not-needed` 理由；不得静默跳过。
+- 如果当前运行时工具政策限制未满足，主 Codex 不得调用 subagent；记录 `Authorization scope=policy-auto`、`Runtime policy status=explicit-delegation-required` 或 `runtime-policy-blocked`、`Start result=explicit-delegation-required` 或 `runtime-policy-blocked`、本地 S0/S1 fallback。不得记录为 `tool-unavailable`，也不得写成“policy-auto 未授权”。
 - assessment 结构校验入口：`.agents/scripts/validate-reviewer-assessment.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger --format json`。它只验证 high / release 是否记录 assessment，不启动 reviewer。
 - docs / copy / comments、formatting、小 bug、低风险重构、已知模块 focused test fix 不默认触发。
 
@@ -206,7 +208,7 @@ Review packet：
 Reviewer boundary：
 - 只读：Read、rg / grep、git diff / status、三文件、evidence artifact 摘要。
 - 禁止：Write / Edit、commit / push、deploy、docker compose up/down、数据库写入、访问 secrets、创建新计划或新状态源、自动改写主计划。
-- packet 必须声明机器可读 `Reviewer Policy`：`write_scope=none`、允许动作、禁止动作和 no-second-state-source；可用 `validate-role-review-packet.py` 校验。
+- packet 必须声明机器可读 `Reviewer Policy`：`repo_write_scope=none`、packet result artifact 边界、允许动作、禁止动作和 no-second-state-source；可用 `validate-role-review-packet.py` 校验。
 - 默认预算：只读当前 diff + 三文件 + evidence，不做全仓扫描，不追溯完整聊天历史，不生成新计划。
 - 超过时间 / token / 文件范围时，标记 `review-incomplete`，不自动阻断。
 - reviewer prompt 必须短且自包含，写清审查问题、文件范围、输出格式和预算；不要依赖中途 `interrupt` 后恢复上下文。
@@ -226,7 +228,7 @@ Reviewer findings：
 
 Fallback：
 - 如果 isolated reviewer preferred 但不可用，执行本地 S0/S1 Red-team。
-- 在 `progress.md` 记录 `reviewer-unavailable` waiver、不可用原因、替代证据和是否允许交付。
+- 在 `progress.md` 记录 `tool-unavailable / runtime-policy-blocked / explicit-delegation-required / review-incomplete`、不可用原因、替代证据和是否允许交付。
 - 不得静默跳过，也不得把 reviewer 不可用当作默认 blocker。
 
 Disposition：
@@ -494,8 +496,9 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 ## Release Red-team Review
 `release` 或 `external-system` 任务不能只按普通 local checklist 收口。
 
-- 必须执行本地 S0/S1 Release Red-team，不强制 Gemini、子代理或外部 reviewer。
-- 外部 reviewer 仍需用户明确授权；未授权时记录 `enhanced-review` 未执行原因，不阻断本地 S0/S1 检查。
+- 必须执行本地 S0/S1 Release Red-team；这不替代 Policy-Auto reviewer assessment。
+- 内部 Codex 只读 reviewer 若 assessment=`preferred`、`Authorization scope=policy-auto`、Agent Brief / Reviewer Policy / packet 合规且工具政策允许，必须启动；未启动只能记录 `tool-unavailable / runtime-policy-blocked / explicit-delegation-required / packet-invalid / brief-invalid / review-incomplete` 和 fallback。
+- 外部模型 reviewer（Gemini / Claude / 第三方 CLI/API）不强制，且必须有 `external-standing-opt-in`、任务授权或会话授权；写入型 agent、deploy / DB write / push / external-write、secrets 访问仍需用户明确授权。
 - S0/S1 检查至少覆盖：权限 / 认证反向验证、生产配置误改、数据库 / 缓存 / 队列回退点、tracked `.env` / runtime data、Release Artifact Source Gate、blocking verification、rollback point。
 - 发现 S0 必须阻断交付；S1 原则上阻断，除非有明确 waiver、owner 和后续动作。
 

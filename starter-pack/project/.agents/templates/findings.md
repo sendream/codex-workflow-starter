@@ -15,6 +15,8 @@
 - 位置：待填写
 - 结论：待填写
 - 影响：待填写
+- finding_type：code / workflow / reviewer-policy / runtime-policy / verification / release-risk / knowledge / docs
+- policy_event：none / runtime-policy-blocked / explicit-delegation-required / tool-unavailable / review-incomplete / explicit-denied / not-needed
 - 是否需要调整计划：是 / 否
 
 ## External / Visual Findings

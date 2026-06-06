@@ -42,6 +42,13 @@ NOT_RUN_STATUSES = {
     "not-run",
 }
 
+POLICY_AUTO_SKIP_STATUSES = {
+    "not-authorized",
+    "no-authorization",
+    "no-user-authorization",
+    "user-not-authorized",
+}
+
 IMPLEMENTATION_PATTERNS = [
     r"\bimplemented\b",
     r"\bpatched\b",
@@ -353,6 +360,8 @@ def validate(
     reviewer_tool = isolated.get("reviewer_tool", "")
     packet_status = normalize_status(isolated.get("packet_validator_status", ""))
     packet_artifact = isolated.get("packet_validator_artifact", "")
+    isolated_reason = isolated.get("reason", "")
+    isolated_combined = f"{isolated_status}\n{isolated_evidence}\n{start_result}\n{isolated_reason}".lower()
 
     trace_policy_auto_started = "policy-auto-started" in isolated_status
     if trace_policy_auto_started:
@@ -371,6 +380,13 @@ def validate(
 
     if "policy-auto-started" in isolated_status and is_placeholder(isolated_evidence):
         errors.append("Workflow Trace isolated_reviewer policy-auto-started requires packet / validator / verdict evidence.")
+
+    release_like_task = risk_tier(task_plan_text) == "release" or has_external_scope(task_plan_text)
+    if release_like_task and auth_scope == "policy-auto":
+        if any(status in isolated_combined for status in POLICY_AUTO_SKIP_STATUSES):
+            errors.append("Policy-auto reviewer cannot be skipped as not-authorized/no user authorization in Workflow Trace.")
+    if release_like_task and any(status in isolated_combined for status in POLICY_AUTO_SKIP_STATUSES):
+        errors.append("Release/external-system Workflow Trace cannot use not-authorized/no user authorization to skip internal policy-auto reviewer assessment.")
 
     release_gate = parse_key_value_table(progress_text, "## Release Artifact Source Gate")
     source_required = normalize_status(release_gate.get("required", ""))

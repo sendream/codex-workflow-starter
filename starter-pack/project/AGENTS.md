@@ -27,6 +27,7 @@
 ## Policy-Auto Reviewer
 - `Policy-Auto Reviewer` 是本文件对内部 Codex 只读 Role Reviewer 的预授权来源；它只授予 `repo-read` / diff / evidence / waiver / release-source review，不授予写文件、改三文件、部署、push、数据库写入、external-write、secrets 访问或实现 worker 权限。
 - `policy-auto` 只在 `high / release / external-system` 且主 Codex 判断只读审查能降低风险、Agent Brief / Reviewer Policy / packet 合规、工具可用时提供 reviewer start authority；外部模型 reviewer、写入型 agent、超过 reviewer 数量上限或任何外部写仍需用户明确授权。
+- `policy-auto` 是项目级预授权，不能覆盖 system / developer / tool policy。若当前子代理工具要求用户显式委派且本轮没有该要求，记录 `runtime-policy-blocked` / `explicit-delegation-required` 和本地 S0/S1 fallback，不得写成 `tool-unavailable` 或“未授权”。
 
 ## Task Classification
 先判断任务是 fast path 还是 complex-task path。仅步骤多不等于复杂任务。
@@ -97,7 +98,7 @@ Complex-task path 触发任一条件即启用：
 | 涉及浏览器自动化、第三方 UI / DOM 库、`node_modules`、`patch-package`、组件 adapter、CSS / DOM workaround | `workflow-details.md` 的 Dependency / Browser Patch Gate；第三方补丁必须是最后手段 |
 | 任务目标涉及环境修复、构建 / 测试基础设施、部署、SSH、浏览器自动化、外部命令失败、重复失败、known-bad path 命中，或 `release / external-system` 风险 | `.agents/references/project-conventions.md` 和 `.agents/references/common-pitfalls.md`；命中已知坏路径时，按 Known-Bad Path Guard / Environment Debt Gate 先用已记录的稳定路径，或说明为什么本轮要重新验证 / 修复坏路径 |
 | `release / external-system` 构建 jar / dist / container / 部署包 | `workflow-details.md` 的 Release Artifact Source Gate；部署前记录 `clean-source-build / source-manifest-build / allowed-diff-build` 和 `.agent-state/runs/<run_id>/release-source/`；`clean-source-build` 必须有 clean source / git status evidence；dirty worktree 新包必须包含 `intended-source-files.json` per-file sha256 和带 `build_command / created_at / artifact_sha256 / changed_source_files` 的 `source-manifest.json`，必要时用 `.agents/scripts/validate-release-artifact-source.py --strict-trigger` 验证；风险接受只能走 `Source mode=blocked` + `allowed to ship=yes/conditional` 的完整 waiver |
-| high / release / external-system 需要评估只读 reviewer 或多视角 challenge | `workflow-details.md` 的 External / Isolated Agent Review / Multi-Agent Role Assessment；必须在 `progress.md` 记录 assessment。内部只读 reviewer 对 `high / release / external-system` 走 Policy-Auto 预授权：`preferred` 且 Agent Brief / Reviewer Policy / packet 合规、packet validator 通过、工具可用时启动，不再逐次询问；工具不可用或超时写 `tool-unavailable / review-incomplete`。默认最多 1 个 reviewer，`release + external-system` 且风险面不同才允许 2 个；必要时用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 验证 assessment，用 `.agents/scripts/validate-role-review-packet.py --risk-tier high|release` 验证已创建 packet |
+| high / release / external-system 需要评估只读 reviewer 或多视角 challenge | `workflow-details.md` 的 External / Isolated Agent Review / Multi-Agent Role Assessment；必须在 `progress.md` 记录 assessment。内部只读 reviewer 对 `high / release / external-system` 走 Policy-Auto 预授权：`preferred` 且 Agent Brief / Reviewer Policy / packet 合规、packet validator 通过、工具政策允许时启动，不再逐次询问；工具不可用写 `tool-unavailable`，运行时政策阻断写 `runtime-policy-blocked / explicit-delegation-required`，超时写 `review-incomplete / reviewer-timeout`。默认最多 1 个 reviewer，`release + external-system` 且风险面不同才允许 2 个；必要时用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 验证 assessment，用 `.agents/scripts/validate-role-review-packet.py --risk-tier high|release` 验证已创建 packet |
 | UI / 浏览器 / release 级可视回归 | `.agents/references/browser-regression.md`（如项目启用） |
 | high / release 或需要外部质量工具 | `.agents/references/tooling-map.md`，优先 `.agents/scripts/tooling-router.py --mode plan` |
 | 不确定当前场景该运行哪个 workflow validator，或修改了 validators / gates / templates 后需要选择回归入口 | `.agents/references/validator-map.md`；它只是索引，不是新 gate，不要求 fast path 运行全量 validators |
@@ -159,7 +160,7 @@ Complex-task path 触发任一条件即启用：
 - 大脏工作区默认先用 `.agents/scripts/classify-worktree-dirty.py --summary` 或 JSON summary 作为低噪声视图；完整 `git status --short` 只作为 artifact 或排障输入，不直接塞进上下文。
 - 确认阻断验证已通过；失败、超时或替代验证必须写入 waiver。
 - `release` 任务如 `secret-scan`、`dependency-scan` 或匹配的 `block` 工具 disabled / missing / skipped，必须写入 `Verification Waivers` 或 Tooling gaps，不能只写“非阻断”。
-- 执行本地 Red-team checklist；`standard` 记录轻量结论，`high` / `release` 写入 `progress.md`；`release / external-system` 必须执行本地 S0/S1 Release Red-team，不强制外部 reviewer。
+- 执行本地 Red-team checklist；`standard` 记录轻量结论，`high` / `release` 写入 `progress.md`；`release / external-system` 必须执行本地 S0/S1 Release Red-team，不强制外部模型 reviewer（Gemini / Claude / 第三方 CLI/API），内部 Codex 只读 reviewer 仍按 Policy-Auto assessment / preferred 规则处理。
 - 检查敏感文件、密钥、日志、截图、HAR、trace、大文件、无关生成物和 runtime data 是否混入。
 - staged/tracked diff 中出现 `.env*`、私钥/token、Redis/DB/Weaviate/Milvus/Elasticsearch/SQLite runtime data、dump、HAR、trace 或运行时大文件时，默认视为 S0 push blocker；只有明确是 `.env.example`、fixture、schema/migration 或用户接受 waiver 且有回退/核对证据时才能继续。
 - 存在 blocking 验证失败、未解释敏感风险、runtime data 风险或无关文件混入时，不得 push，除非用户明确接受风险。
