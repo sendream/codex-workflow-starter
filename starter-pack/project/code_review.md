@@ -42,7 +42,7 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - 如果当前会话没有可用子代理权限、缺少有效 start authority（`policy-auto / task / session / explicit-user`）或运行时不支持，就先完成适用的本地 review 档位，并明确记录没有执行 `enhanced-review` 的原因和风险。
 - `high` / `release` 任务必须评估是否需要 isolated reviewer；必须评估不等于必须启动。
 - `release + external-system` 且涉及 deploy、rollback、dirty worktree、auth、DB、多个 waiver、tooling gap 或长会话时，默认评为 `preferred` reviewer；单独 `release` 或单独 `external-system` 仍必须 assessment，但不自动升级为 preferred，除非其他高风险信号足以说明独立审查收益。
-- `preferred` reviewer 如果 `Authorization scope=policy-auto/task/session` 且只读 reviewer 工具可用，必须启动；不能再以“未授权”为理由降级为 `reviewer-unavailable`。
+- `preferred` reviewer 如果 `Authorization scope=policy-auto/task/session/external-standing-opt-in` 且只读 reviewer 工具可用，必须启动；不能再以“未授权”为理由降级为 `reviewer-unavailable`。新记录使用 typed `Start result`（例如 `policy-auto-started / task-authorized-started / session-authorized-started / external-opt-in-started / tool-unavailable / review-incomplete`）；旧 `started / unavailable / incomplete` 仅作兼容读取。
 - `release + external-system` 且涉及认证、权限、租户隔离、数据库、部署、回滚、容器替换、多个 waiver / tooling gap、长会话或复杂跨平台证据时，优先把 isolated reviewer 作为 `enhanced-review` 候选。
 - 文档、注释、文案、格式化、单文件小 bug、低风险重构、已知模块 focused test 修复，不默认触发 isolated reviewer。
 - isolated reviewer 必须只读、有范围和时间 / token / 文件预算；默认只读当前 diff、三文件和 evidence，不全仓扫描、不读取完整聊天历史、不生成新计划。
@@ -79,7 +79,7 @@ Assessment gate：
 - `high` / `release` 必须在 `progress.md` 记录 isolated reviewer assessment；这只是强制评估记录，不是强制启动 reviewer。
 - `release + external-system` 且出现 deploy / rollback / waiver / tooling gap / dirty worktree / auth / DB / security 等信号时，`Trigger decision` 不能静默缺失；如果不启动，必须写明 `unavailable` / `incomplete` / fallback，或给出明确 `not-needed` 理由。单独 `release` 或单独 `external-system` 仍按 `high / release` assessment gate 记录判断。
 - `Authorization scope` 必须记录为 `none / policy-auto / task / session / external-standing-opt-in / revoked`。`policy-auto` 来源是 `AGENTS.md Policy-Auto Reviewer`，仅适用于内部只读 reviewer；`task` 或 `session` 授权来自用户当前任务或当前会话的明确授权；`external-standing-opt-in` 用于外部模型 reviewer 的项目级 opt-in。授权不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
-- `preferred + Authorization scope=policy-auto/task/session` 时，`Start required` 必须为 `yes`。启动成功写 `started` 和 packet 路径；工具不可用 / 超时写 `unavailable` 或 `incomplete`、具体原因和 fallback；不得写“no user authorization”。
+- `preferred + Authorization scope=policy-auto/task/session/external-standing-opt-in` 时，`Start required` 必须为 `yes`。启动成功写对应 typed started result 和 packet 路径；工具不可用 / 超时写 `tool-unavailable` 或 `review-incomplete`、具体原因和 fallback；不得写“no user authorization”。
 - 可用 `.agents/scripts/validate-reviewer-assessment.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json` 检查 assessment 是否记录完整；该脚本不启动 reviewer。
 
 启动前必须评估：
@@ -176,7 +176,7 @@ reviewer 禁止：
 - `task_plan.md`、`findings.md`、`progress.md` 是否同步更新？
 - `Changed Files Manifest` 是否区分了本任务改动、既有脏文件、生成物和部署包；多人协作或多子仓库场景是否记录了 `repo / branch / base` 和 `collaboration notes`？
 - `Dirty Worktree Summary` 是否解释了敏感文件、生成物、大文件、部署包和无关文件如何排除或授权？
-- `Release Artifact Source Gate` 是否记录 `.agent-state/runs/<run_id>/release-source/`、artifact sha256、`intended-source-files.json` per-file sha 和无关 dirty source 处理结论？`allowed-source-scope.txt` 只能作为旧包兼容字段。
+- `Release Artifact Source Gate` 是否记录 `.agent-state/runs/<run_id>/release-source/`、artifact sha256、clean source evidence、`intended-source-files.json` per-file sha、`source-manifest.json` schema 和无关 dirty source 处理结论？`allowed-source-scope.txt` 只能作为旧包兼容字段。
 - `Diff-to-Plan` 是否检查了实际改动文件、负向约束和意外文件说明？
 - 如果引入外部 skill / tool，`External Skill Intake` 是否说明了 catalog-only、repo-local、tooling-router、rejected 或 trial 决策，以及权限边界？
 - 需要更新的 README、references、ADR 或配置说明是否已更新，或在 `Knowledge Promotion` 写明不更新理由？

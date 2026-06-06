@@ -29,6 +29,7 @@ ARTIFACT_SIGNAL_RE = re.compile(
     re.IGNORECASE,
 )
 WAIVER_ALLOWED_TO_SHIP = {"yes", "no", "conditional"}
+WAIVER_ALLOWED_TO_CONTINUE = {"yes", "conditional"}
 WAIVER_KEYWORDS = (
     "release artifact",
     "artifact source",
@@ -46,6 +47,12 @@ PACKET_REQUIRED_FILES = (
     "changed-source-files.txt",
     "source-manifest.json",
     "artifact-sha256.txt",
+)
+SOURCE_MANIFEST_REQUIRED_FIELDS = (
+    "build_command",
+    "created_at",
+    "artifact_sha256",
+    "changed_source_files",
 )
 INTENDED_SOURCE_FILES = "intended-source-files.json"
 INTENDED_SOURCE_SCHEMA_VERSION = "release-source-intended-files-v1"
@@ -318,9 +325,28 @@ def validate_packet(root: Path, packet_value: str, source_mode: str) -> list[str
     manifest = packet / "source-manifest.json"
     if manifest.is_file():
         try:
-            json.loads(manifest.read_text(encoding="utf-8"))
+            manifest_payload = json.loads(manifest.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             errors.append(f"source-manifest.json is invalid JSON: {exc.msg}")
+        else:
+            if not isinstance(manifest_payload, dict):
+                errors.append("source-manifest.json must be a JSON object")
+            else:
+                for field in SOURCE_MANIFEST_REQUIRED_FIELDS:
+                    if field not in manifest_payload:
+                        errors.append(f"source-manifest.json missing required field: {field}")
+                build_command = clean_cell(str(manifest_payload.get("build_command", "")))
+                created_at = clean_cell(str(manifest_payload.get("created_at", "")))
+                artifact_sha = clean_cell(str(manifest_payload.get("artifact_sha256", "")))
+                changed_files = manifest_payload.get("changed_source_files")
+                if not build_command:
+                    errors.append("source-manifest.json build_command is missing")
+                if not created_at:
+                    errors.append("source-manifest.json created_at is missing")
+                if artifact_sha and not SHA256_DIGEST_RE.match(artifact_sha):
+                    errors.append("source-manifest.json artifact_sha256 must be a 64-character hex digest")
+                if not isinstance(changed_files, list) or not changed_files:
+                    errors.append("source-manifest.json changed_source_files must be a non-empty array")
 
     sha_file = packet / "artifact-sha256.txt"
     if sha_file.is_file():
@@ -351,6 +377,8 @@ def waiver_complete(row: dict[str, str]) -> tuple[bool, list[str]]:
         errors.append("waiver substitute evidence is missing")
     if allowed not in WAIVER_ALLOWED_TO_SHIP:
         errors.append("waiver allowed to ship must be yes, no, or conditional")
+    elif allowed not in WAIVER_ALLOWED_TO_CONTINUE:
+        errors.append("risk-accepted release source waiver cannot have allowed to ship=no")
     if is_placeholder(owner):
         errors.append("waiver owner / follow-up is missing")
     return not errors, errors
@@ -457,6 +485,13 @@ def validate(root: Path, progress_path: Path, task_plan_path: Path | None = None
         _, error = read_sha256(artifact_sha_value, root)
         if error:
             errors.append(error)
+        clean_evidence = (
+            fields.get("Clean source evidence", "")
+            or fields.get("Git status evidence", "")
+            or fields.get("Source tree evidence", "")
+        )
+        if is_placeholder(clean_evidence):
+            errors.append("clean-source-build requires Clean source evidence or Git status evidence")
     elif source_mode in {"source-manifest-build", "allowed-diff-build"}:
         errors.extend(validate_packet(root, packet_value, source_mode))
         _, error = read_sha256(artifact_sha_value, root)

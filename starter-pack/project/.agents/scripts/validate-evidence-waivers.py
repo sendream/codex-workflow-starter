@@ -48,6 +48,11 @@ EVIDENCE_PATH_RE = re.compile(
     re.IGNORECASE,
 )
 SHA256_RE = re.compile(r"^[a-fA-F0-9]{64}(?:\s+.+)?$")
+LOCAL_EVIDENCE_PATH_RE = re.compile(
+    r"(?P<path>(?:\.agent-state/|\.agents/runs/|\.agents/|\./|\.\./|/)[^\s|]+"
+    r"|[A-Za-z0-9_.-]+/[^\s|]+\.(?:txt|log|json|xml|html|md|png|jpg|jpeg|webp|har|trace|zip|tar\.gz))",
+    re.IGNORECASE,
+)
 
 
 def clean_cell(value: str) -> str:
@@ -70,6 +75,35 @@ def is_placeholder(value: str) -> bool:
     )
 
 
+def local_evidence_paths(value: str) -> list[str]:
+    paths: list[str] = []
+    for match in LOCAL_EVIDENCE_PATH_RE.finditer(clean_cell(value)):
+        path = match.group("path").rstrip(".,;)\"'")
+        if path:
+            paths.append(path)
+    return paths
+
+
+def evidence_path_errors(root: Path, value: str, field_name: str) -> list[str]:
+    errors: list[str] = []
+    normalized = clean_cell(value).lower()
+    if normalized.startswith("manual note:") or normalized.startswith("manual:"):
+        return errors
+    for path_value in local_evidence_paths(value):
+        candidate = Path(path_value)
+        if not candidate.is_absolute():
+            candidate = root / candidate
+        try:
+            candidate.resolve().relative_to(root.resolve())
+        except ValueError:
+            # Absolute paths outside the repo are allowed as external evidence
+            # references, but cannot be replay-checked by this validator.
+            continue
+        if not candidate.exists():
+            errors.append(f"{field_name}: local evidence path does not exist: {path_value}")
+    return errors
+
+
 def has_replayable_pass_evidence(supplemental: str, artifact: str) -> bool:
     def evidence_like(value: str) -> bool:
         normalized = clean_cell(value).lower()
@@ -84,6 +118,14 @@ def has_replayable_pass_evidence(supplemental: str, artifact: str) -> bool:
     if evidence_like(artifact):
         return True
     return evidence_like(supplemental)
+
+
+def token_set(value: str) -> set[str]:
+    return {
+        token.lower()
+        for token in re.split(r"[^A-Za-z0-9_.:-]+", clean_cell(value))
+        if token
+    }
 
 
 def split_markdown_row(line: str) -> list[str]:
@@ -185,7 +227,7 @@ def find_matching_waiver(
     normalized_acceptance = clean_cell(acceptance_id).lower()
     for waiver in waivers:
         check = clean_cell(waiver.get("check", "")).lower()
-        if check == normalized_acceptance or normalized_acceptance in check:
+        if check == normalized_acceptance or normalized_acceptance in token_set(check):
             return waiver
     if allow_single_waiver_fallback and len(waivers) == 1:
         return waivers[0]
@@ -197,6 +239,7 @@ def validate(
     task_plan_path: Path | None = None,
     strict_trigger: bool = False,
     allow_single_waiver_fallback: bool = False,
+    require_existing_artifacts: bool = False,
 ) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -256,6 +299,9 @@ def validate(
             errors.append(
                 f"ledger {acceptance_id}: PASS requires replayable artifact/manifest/API/screenshot/trace path or explicit manual note"
             )
+        if final_status == "PASS" and require_existing_artifacts:
+            errors.extend(evidence_path_errors(progress_path.parent, artifact, f"ledger {acceptance_id} artifact"))
+            errors.extend(evidence_path_errors(progress_path.parent, supplemental, f"ledger {acceptance_id} supplemental evidence"))
 
         if final_status == "WAIVED":
             waiver = find_matching_waiver(
@@ -279,6 +325,7 @@ def validate(
         "waiver_rows": len(waiver_rows),
         "strict_trigger_required": strict_required,
         "single_waiver_fallback_allowed": allow_single_waiver_fallback and not strict_required,
+        "require_existing_artifacts": require_existing_artifacts,
     }
 
 
@@ -308,6 +355,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         action="store_true",
         help="Compat mode: allow one complete waiver to match one or more WAIVED ledger rows outside strict mode.",
     )
+    parser.add_argument(
+        "--require-existing-artifacts",
+        action="store_true",
+        help="Fail PASS rows when repo-local evidence paths do not exist. Use for current high/release runs, not raw legacy archives.",
+    )
     parser.add_argument("--format", choices=("text", "json"), default="text")
     return parser.parse_args(argv)
 
@@ -327,6 +379,7 @@ def main(argv: list[str]) -> int:
         task_plan_path=task_plan_path,
         strict_trigger=args.strict_trigger,
         allow_single_waiver_fallback=args.allow_single_waiver_fallback,
+        require_existing_artifacts=args.require_existing_artifacts,
     )
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=False, indent=2))

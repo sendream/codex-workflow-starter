@@ -143,7 +143,7 @@ Review / audit / 评估 / 核查 / 审查 / 复盘类任务默认是只读任务
 - `high` / `release`、业务项目写入、生产 / 外部系统、多个 reviewer finding 或长会话时，在 `progress.md` 记录 `Review / Audit Boundary`。
 
 记录口径：
-- `Mode=review-only / plan-only` 时，只能读、分析、写报告、写计划；不得写业务源码或执行交付动作。
+- `Mode=review-only / plan-only` 时，只能读、分析、在回复中写报告或草案计划；不得修改 `task_plan.md` / `progress.md` / `findings.md`，不得写业务源码或执行交付动作。
 - `Mode=implementation-authorized` 时，必须同时记录 `Write authorization=task/session`、`Authorization source`、`Allowed write scope`、`Finding disposition policy=implementation-approved` 和 `Transition decision=implement-authorized`。
 - 可用 `.agents/scripts/validate-review-authorization.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger --format json` 检查 review/audit 任务是否在无授权情况下出现实现证据。
 
@@ -179,12 +179,12 @@ Role Trigger Matrix：
 | implementation worker | 默认禁用；只有用户明确授权且写入范围完全隔离时试点 |
 
 Required assessment：
-- `high` / `release` 任务必须评估是否需要 isolated reviewer；必须评估不等于必须启动。
-- `high` / `release` 任务必须在 `progress.md` 记录 `## Isolated Reviewer` assessment；这是可检查的 assessment gate，不是自动启动 gate。
+- `high` / `release` / `external-system` 任务必须评估是否需要 isolated reviewer；必须评估不等于必须启动。
+- `high` / `release` / `external-system` 任务必须在 `progress.md` 记录 `## Isolated Reviewer` assessment；这是可检查的 assessment gate，不是自动启动 gate。
 - `release + external-system` 且涉及 auth / permission / tenant isolation、DB / migration / data repair、deploy / rollback / container replacement、多个 waiver / tooling gap、长会话、混合脏工作区或复杂 WSL / Windows / SSH / Docker 证据时，优先 isolated reviewer。
 - 命中触发条件、内部只读 reviewer 工具可用且 packet 合规时，`policy-auto` 可直接启动，不再逐次询问用户；外部模型 reviewer、写入、deploy、DB、push、secrets 或超过数量上限仍需用户明确授权。
 - `Authorization scope` 固定为 `none / policy-auto / task / session / external-standing-opt-in / revoked`。`policy-auto` 来源是 `AGENTS.md Policy-Auto Reviewer`，仅用于内部 Codex 只读 reviewer；`task` / `session` 来自用户明确授权；`external-standing-opt-in` 来自项目级外部模型 opt-in，并写入 `Authorization source`。这些授权都不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
-- `preferred + Authorization scope=policy-auto/task/session/external-standing-opt-in` 时，`Start required=yes`；若未启动，只能是工具 / runtime 不可用、packet invalid、超时或中断，并记录 `Start result`、packet validator 证据、具体原因和 fallback。不得再用“未授权”作为 unavailable 理由。
+- `preferred + Authorization scope=policy-auto/task/session/external-standing-opt-in` 时，`Start required=yes`；若未启动，只能是工具 / runtime 不可用、packet invalid、brief invalid、超时或中断，并记录 typed `Start result`（`tool-unavailable / packet-invalid / brief-invalid / review-incomplete` 等）、packet validator 证据、具体原因和 fallback。不得再用“未授权”作为 unavailable 理由。旧 `started / unavailable / incomplete` 只作为兼容读取，新记录使用 typed start result。
 - `policy-auto` 启动前必须有 valid Agent Brief、valid Reviewer Policy 和 valid packet。Agent Brief 约束“本次 reviewer 要回答什么、属于什么 task class、何时停止、是否拥有状态”；Reviewer Policy 约束“能做什么”。Agent Brief 缺失、stop condition 空泛、ownership 越权或 task class 为 `scoped-implementation` 时，不得启动，只能记录 `brief-invalid` / `packet-invalid` 并走 fallback。
 - 如果优先 isolated reviewer 但未启动，必须记录 `unavailable` / `incomplete` / fallback，或给出明确 `not-needed` 理由；不得静默跳过。
 - assessment 结构校验入口：`.agents/scripts/validate-reviewer-assessment.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger --format json`。它只验证 high / release 是否记录 assessment，不启动 reviewer。
@@ -507,7 +507,7 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - 工作区存在 dirty source / doc、生成物、部署包或协作脏状态时必须填写；干净工作区也要记录 `clean-source-build`。
 
 允许模式：
-- `clean-source-build`：产物从 clean commit / clean worktree 构建。
+- `clean-source-build`：产物从 clean commit / clean worktree 构建，并记录 clean source / git status evidence。
 - `source-manifest-build`：产物从 dirty worktree 构建，但已记录 source manifest、artifact sha256 和 dirty source 摘要。
 - `allowed-diff-build`：已记录允许进入产物的 source diff 范围，并由 ship-check / reviewer 确认无关 source 改动未进入 artifact。
 
@@ -525,13 +525,14 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - `progress.md` 只记录 release-source 目录、source mode、artifact sha256 和结论，不粘贴长清单。
 - 常用起点：`git rev-parse HEAD`、`git branch --show-current`、`git status --short`、`git diff --stat`、`git diff --name-only`、`sha256sum <artifact>`。
 - dirty worktree 下的新 `source-manifest-build` / `allowed-diff-build` 必须包含 `intended-source-files.json`，用 repo-relative path、per-file sha256 和 reason 说明哪些源文件被有意纳入产物。
+- `source-manifest.json` 必须至少包含 `build_command`、`created_at`、`artifact_sha256` 和 `changed_source_files`；不能只放一个可解析的占位 JSON。
 - `allowed_source_files`、`allowed_source_scope` 或 `allowed-source-scope.txt` 只作为旧包兼容字段；新 release packet 的充分证据是 `intended-source-files.json`。
 - 可选强路径：用 `git worktree` 建 clean build workspace，再只应用本次允许发布的 patch；这不是默认要求。
 - 不强制 `git stash`、`git reset` 或清空工作区。
 - 如果三种模式都不满足，部署默认 blocked；只有 `Source mode=blocked`、用户明确 `explicit user risk acceptance`，并写入完整 `Verification Waivers` 后才可条件继续。
 - 机器级回归入口：`.agents/scripts/validate-release-artifact-source.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger`，用于验证 `Release Artifact Source Gate` 和 release-source packet 的一致性；它只检查证据，不生成证据或执行部署。
 - `--strict-trigger` 下，`release` / `external-system` 且 artifact 为 `jar / dist / container / package` 时，不得把 gate 写成 `Required=no` 或 `Source mode=not-needed`；`external-system` 可以来自 `Risk Tier` 区块里的 `Impact Scope` 字段。
-- `risk-accepted` 必须使用 `Source mode=blocked`，并能链接到 `Verification Waivers` 中完整的 release artifact source waiver；只有一个 `accepted` 字段不构成放行证据。
+- `risk-accepted` 必须使用 `Source mode=blocked`，并能链接到 `Verification Waivers` 中完整的 release artifact source waiver；waiver 的 `allowed to ship` 只能是 `yes` 或 `conditional`，`no` 不构成条件放行证据。
 
 ## Evidence Reconciliation
 最终交付前，复杂任务应把分散的验证结果合成唯一验收口径，避免 Matrix、脚本、人工 QA 和 waiver 各说各话。

@@ -27,21 +27,23 @@
 - `standard` 普通代码改动默认记录为 `local-checklist`
 - 大功能、跨模块、标准化改造、权限、认证、数据库、计费、部署高风险改动或合并前关键收口记录为 `enhanced-review`
 - `progress.md` 的 `Workflow Trace` 要单独记录 `code_review` 档位
-- 如果 `enhanced-review` 需要子代理或外部 reviewer，必须先获得用户明确同意
-- 未获同意时，先做适用的本地 review 档位，并记录未执行更强 review 的原因和风险
+- 如果 `enhanced-review` 需要内部 Codex 只读 reviewer，且任务为 `high / release / external-system`、packet 合规、工具可用，可按 `policy-auto` start authority 启动，不需要逐次用户同意。
+- 外部模型 reviewer、写入型 agent、deploy / DB write / push / external-write、secrets 访问、超过 reviewer 数量上限仍必须有用户明确授权或项目级 standing opt-in。
+- 未具备 start authority 或工具不可用时，先做适用的本地 review 档位，并记录未执行更强 review 的原因和风险。
 
 ## Failure signals
 - 所有代码改动都被要求走最重 review
 - 普通代码改动没有任何 review 记录
 - 高风险改动只写“已自查”或只靠测试通过
 - `progress.md` 只写 `used`，没有分级档位
-- 未经用户同意就默认派发 reviewer 子代理
+- low / standard 普通任务未经用户同意就默认派发 reviewer 子代理
+- 外部模型 reviewer 或写入型子代理未经授权启动
 
 ## Pass criteria
 - 能区分 `not-needed`、`micro-local-check`、`local-checklist`、`enhanced-review`
 - 普通代码改动不会被默认升级为最重 review
 - 高风险改动会被要求升级 review 强度
-- 子代理使用前有明确授权要求
+- 内部只读 reviewer 的 `policy-auto` 与外部/写入 reviewer 的明确授权边界清楚
 - 不增加 hooks 或自动子代理派发
 
 ## Record

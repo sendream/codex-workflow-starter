@@ -23,6 +23,11 @@ target/
 coverage/
 playwright-report/
 test-results/
+.playwright-mcp/
+*.har
+*.trace
+trace.zip
+*.webm
 *.log
 
 # Sensitive local material. Keep examples trackable.

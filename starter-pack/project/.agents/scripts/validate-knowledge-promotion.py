@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,17 @@ from typing import Any
 
 DECISIONS_REQUIRING_METADATA = {"promote", "defer"}
 PLACEHOLDER_OPTIONS = {"promote", "defer", "none", "not-needed", "updated", "deferred", "candidate"}
+VALID_DECISIONS = {"promote", "defer", "none", "not-needed"}
+STRICT_SIGNAL_TERMS = (
+    "known-bad",
+    "environment debt",
+    "architecture impact",
+    "release",
+    "external-system",
+    "defect records",
+    "failure loop",
+    "knowledge promotion",
+)
 
 
 def clean_cell(value: str) -> str:
@@ -81,7 +93,31 @@ def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
     return rows
 
 
-def validate(findings_path: Path, check_template: bool = False) -> dict[str, Any]:
+def extract_named_section_value(markdown_text: str, heading: str) -> str:
+    return "\n".join(extract_section(markdown_text, heading)).lower()
+
+
+def extract_risk_tier(markdown_text: str) -> str | None:
+    risk_section = extract_named_section_value(markdown_text, "## Risk Tier")
+    match = re.search(r"(?:^|\n)\s*-\s*tier\s*[:：]\s*`?([a-z-]+)`?", risk_section)
+    if match and match.group(1) in {"low", "standard", "high", "release"}:
+        return match.group(1)
+    return None
+
+
+def strict_trigger_required(task_plan_text: str | None, progress_text: str | None, findings_text: str) -> bool:
+    haystack = "\n".join(part for part in (task_plan_text, progress_text, findings_text) if part).lower()
+    tier = extract_risk_tier(task_plan_text or "")
+    return tier in {"high", "release"} or any(term in haystack for term in STRICT_SIGNAL_TERMS)
+
+
+def validate(
+    findings_path: Path,
+    task_plan_path: Path | None = None,
+    progress_path: Path | None = None,
+    strict_trigger: bool = False,
+    check_template: bool = False,
+) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -97,19 +133,39 @@ def validate(findings_path: Path, check_template: bool = False) -> dict[str, Any
         }
 
     text = findings_path.read_text(encoding="utf-8")
+    task_plan_text: str | None = None
+    progress_text: str | None = None
+    if task_plan_path is not None:
+        if not task_plan_path.is_file():
+            return {"status": "fail", "errors": [f"task plan file not found: {task_plan_path}"], "warnings": []}
+        task_plan_text = task_plan_path.read_text(encoding="utf-8")
+    if progress_path is not None and progress_path.is_file():
+        progress_text = progress_path.read_text(encoding="utf-8")
+
+    strict_required = strict_trigger and strict_trigger_required(task_plan_text, progress_text, text)
     rows = extract_table(text, "## Knowledge Promotion")
     checked = 0
+    real_decision_rows = 0
+
+    if strict_required and not rows:
+        errors.append("strict trigger requires Knowledge Promotion rows with promote/defer/none decision")
 
     for row in rows:
         target = row.get("target", "<unknown target>")
         decision = clean_cell(row.get("decision", "")).lower()
         action = clean_cell(row.get("action", "")).lower()
-        if decision in {"none", "not-needed", ""}:
+        if is_placeholder(decision):
             continue
-        checked += 1
-        if decision not in {"promote", "defer"}:
+        if decision not in VALID_DECISIONS:
             errors.append(f"{target}: decision must be promote/defer/none/not-needed")
             continue
+        real_decision_rows += 1
+        if decision in {"none", "not-needed"}:
+            reason = row.get("reason___owner", "") or row.get("reason_owner", "")
+            if strict_required and is_placeholder(reason):
+                errors.append(f"{target}: {decision} requires reason / owner under strict trigger")
+            continue
+        checked += 1
         for key in ("source", "trust_level", "refresh_when"):
             if is_placeholder(row.get(key, "")):
                 errors.append(f"{target}: {decision} requires {key.replace('_', ' ')}")
@@ -119,11 +175,16 @@ def validate(findings_path: Path, check_template: bool = False) -> dict[str, Any
         if decision == "promote" and action not in {"updated", "deferred"}:
             warnings.append(f"{target}: promote usually expects action=updated or explicit deferred reason")
 
+    if strict_required and real_decision_rows == 0:
+        errors.append("strict trigger requires at least one non-placeholder Knowledge Promotion decision row")
+
     return {
         "status": "pass" if not errors else "fail",
         "errors": errors,
         "warnings": warnings,
         "checked_rows": checked,
+        "strict_trigger_required": strict_required,
+        "decision_rows": real_decision_rows,
     }
 
 
@@ -131,6 +192,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Validate Knowledge Promotion rows without creating a second tracker.")
     parser.add_argument("--root", default=".", help="Project root. Defaults to current directory.")
     parser.add_argument("--findings", default="findings.md", help="Findings markdown file.")
+    parser.add_argument("--task-plan", default="task_plan.md", help="Optional task_plan.md path for --strict-trigger.")
+    parser.add_argument("--progress", default="progress.md", help="Optional progress.md path for --strict-trigger.")
+    parser.add_argument("--strict-trigger", action="store_true", help="Require explicit promote/defer/none decision rows for high/release or knowledge-bearing tasks.")
     parser.add_argument(
         "--check-template",
         action="store_true",
@@ -146,8 +210,20 @@ def main(argv: list[str]) -> int:
     findings_path = Path(args.findings)
     if not findings_path.is_absolute():
         findings_path = root / findings_path
+    task_plan_path = Path(args.task_plan)
+    if not task_plan_path.is_absolute():
+        task_plan_path = root / task_plan_path
+    progress_path = Path(args.progress)
+    if not progress_path.is_absolute():
+        progress_path = root / progress_path
 
-    payload = validate(findings_path, check_template=args.check_template)
+    payload = validate(
+        findings_path,
+        task_plan_path=task_plan_path if args.strict_trigger else None,
+        progress_path=progress_path if args.strict_trigger else None,
+        strict_trigger=args.strict_trigger,
+        check_template=args.check_template,
+    )
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
     else:

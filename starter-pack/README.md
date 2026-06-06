@@ -345,6 +345,8 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 ./starter-pack/scripts/apply-starter-pack.sh --project-dir /path/to/your-repo
 ```
 
+已有项目长期知识默认受保护：即使使用 `--overwrite` 更新 workflow overlay，也不会覆盖目标项目已有 `.agents/references/*`。只有在你明确要用 starter 模板替换项目 references 时，才加 `--overwrite-references`；业务项目同步通常不应使用该选项。
+
 如果目标是中大型项目，推荐使用 full profile：
 
 ```bash

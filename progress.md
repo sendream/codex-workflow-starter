@@ -1,55 +1,55 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260605-workflow-trace-consistency`
-- Task: implement deterministic Workflow Trace consistency / trajectory fixture optimization.
+- Active task id: `20260606-workflow-audit-hardening`
+- Task: implement all accepted workflow audit hardening fixes.
 - Status: completed.
 - Current phase: validated.
-- Last updated: 2026-06-05.
+- Last updated: 2026-06-06.
 
 ## Workflow Trace
 | step | status | evidence |
 |---|---|---|
 | risk_tier | high | `task_plan.md#Risk Tier` |
-| implementation | completed | added validator, fixtures, docs, smoke/eval integration |
-| live_llm_eval | not-needed | explicitly out of default scope |
-| dynamic_workflow_runner | not-needed | explicitly rejected; no runner added |
-| validation | completed | py_compile, shell syntax, workflow eval, base smoke, direct negative fixture |
+| review_boundary | implementation-authorized | user request "全部修复优化" |
+| release_source_gate | hardened | `validate-release-artifact-source.py`; behavior eval passed |
+| evidence_waiver_gate | hardened | `validate-evidence-waivers.py`; behavior eval passed |
+| reviewer_assessment | hardened | `validate-reviewer-assessment.py`; smoke/eval passed |
+| workflow_trace_consistency | hardened | `validate-workflow-trace-consistency.py`; py_compile/eval passed |
+| knowledge_promotion | hardened | `validate-knowledge-promotion.py`; behavior eval passed |
+| starter_sync_boundary | hardened | `apply-starter-pack.sh`; starter contract passed |
+| context_hygiene | hardened | root and starter ignore files; smoke/contract passed |
+| validation | completed | py_compile, shell syntax, workflow eval, base smoke, starter contract |
 
 ## Changed Files Manifest
 | category | files / source | status | notes |
 |---|---|---|---|
-| validator | `starter-pack/project/.agents/scripts/validate-workflow-trace-consistency.py` | updated | deterministic consistency checker; no LLM/tool execution |
-| templates / references | `progress.md` template, `workflow-details.md`, `validator-map.md` | updated | clarified trace is not second state source |
-| evals | case-48, trajectory fixtures, Python behavior runner, shell eval | updated | positive and negative path coverage |
-| smoke | `verify-workflow-smoke.sh` | updated | checks validator, fixtures, docs, and behavior coverage |
-| root three files | `task_plan.md`, `progress.md`, `findings.md` | updated | active task switched to current optimization |
+| validators | `validate-release-artifact-source.py`, `validate-evidence-waivers.py`, `validate-traceability.py`, `validate-reviewer-assessment.py`, `validate-workflow-trace-consistency.py`, `validate-knowledge-promotion.py` | checked | stricter deterministic gate behavior |
+| history/search | `search-workflow-history.py` | checked | reports missing archive summaries |
+| sync scripts | `starter-pack/scripts/apply-starter-pack.sh`, `verify-starter-pack-contract.sh` | checked | references protected by default |
+| eval/smoke | `run_behavior_evals.py`, `run-workflow-evals.sh`, `verify-workflow-smoke.sh`, case-14, case-37 | checked | positive and negative coverage updated |
+| docs/templates | `AGENTS.md`, `code_review.md`, `workflow-details.md`, `validator-map.md`, `progress.md` template, `starter-pack/README.md`, total doc | checked | wording aligned with current gates |
+| context hygiene | root `.rgignore`, `.geminiignore`, `.repomixignore`, `.aiderignore`; starter ignore files | checked | cold data and generated artifacts excluded |
+| root three files | `task_plan.md`, `findings.md`, `progress.md` | checked | active task updated to current remediation |
 
 ## Validation
 | check | result | command | exit code | evidence |
 |---|---|---|---|---|
-| python syntax | PASS | `python3 -m py_compile starter-pack/project/.agents/scripts/validate-workflow-trace-consistency.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | terminal output empty |
-| shell syntax | PASS | `sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh && bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | terminal output empty |
-| workflow evals | PASS | `bash starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | `Workflow evals passed` |
-| base smoke | PASS | `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | `Smoke passed` |
-| direct negative fixture | PASS | temp project with root `workflow_trace.json`; run `validate-workflow-trace-consistency.py --strict-trigger --format json` | 1 expected | validator returned `Root-level workflow_trace.json is forbidden` |
-
-## Direct Negative Scenario
-| check | expected | result | evidence |
-|---|---|---|---|
-| workflow trace root state file | validator rejects root `workflow_trace.json` | PASS | direct temp fixture returned nonzero with `Root-level workflow_trace.json is forbidden`; behavior eval also covers this |
+| python syntax | PASS | `python3 -m py_compile starter-pack/project/.agents/scripts/validate-release-artifact-source.py starter-pack/project/.agents/scripts/validate-evidence-waivers.py starter-pack/project/.agents/scripts/validate-traceability.py starter-pack/project/.agents/scripts/validate-reviewer-assessment.py starter-pack/project/.agents/scripts/validate-workflow-trace-consistency.py starter-pack/project/.agents/scripts/validate-knowledge-promotion.py starter-pack/project/.agents/scripts/search-workflow-history.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | terminal output empty |
+| shell syntax | PASS | `bash -n starter-pack/scripts/apply-starter-pack.sh && bash -n starter-pack/project/.agents/scripts/run-workflow-evals.sh && bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && bash -n starter-pack/scripts/verify-starter-pack-contract.sh` | 0 | terminal output empty |
+| workflow evals | PASS | `cd starter-pack/project && .agents/scripts/run-workflow-evals.sh` | 0 | `Workflow evals passed` |
+| base smoke | PASS | `cd starter-pack/project && .agents/scripts/verify-workflow-smoke.sh` | 0 | `Smoke passed` |
+| starter contract | PASS | `starter-pack/scripts/verify-starter-pack-contract.sh` | 0 | `Starter pack contract passed` |
 
 ## Final Evidence Ledger
 | acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|
-| WTC-A1-S1 | WTC-S1 | PASS | manual note: workflow eval valid release trace fixture passed | PASS | manual note: terminal output not persisted; command and exit code recorded above | positive trace path |
-| WTC-A1-S2 | WTC-S2 | PASS | manual note: workflow eval review-only implementation negative fixture failed as expected | PASS | manual note: terminal output not persisted; command and exit code recorded above | review-only boundary |
-| WTC-A1-S3 | WTC-S3 | PASS | manual note: workflow eval release-source missing negative fixture failed as expected | PASS | manual note: terminal output not persisted; command and exit code recorded above | release artifact provenance |
-| WTC-A1-S4 | WTC-S4 | PASS | manual note: workflow eval policy-auto external reviewer negative fixture failed as expected | PASS | manual note: terminal output not persisted; command and exit code recorded above | external reviewer boundary |
-| WTC-A1-S5 | WTC-S5 | PASS | manual note: workflow eval Graphify auto refresh negative fixture failed as expected | PASS | manual note: terminal output not persisted; command and exit code recorded above | Graphify explicit refresh |
-| WTC-A2 | WTC-S6 | PASS | manual note: root trace JSON rejected directly; `.agent-state/runs` trace artifact accepted by behavior eval | PASS | manual note: terminal output not persisted; command and exit code recorded above | no second state source |
-| WTC-A3 | WTC-S6 | PASS | manual note: smoke verified trajectory fixture files and case-48 | PASS | manual note: terminal output not persisted; command and exit code recorded above | trajectory fixtures present |
-| WTC-A4 | WTC-S1 | PASS | manual note: py_compile, shell syntax, base smoke and workflow eval passed | PASS | manual note: terminal output not persisted; command and exit code recorded above | base starter validation complete |
+| WAH-A1 | WAH-S1 | PASS | workflow eval release-source scenarios passed | PASS | manual note: command output recorded above | release source hardening |
+| WAH-A2 | WAH-S2, WAH-S3 | PASS | behavior eval exact waiver and artifact existence scenarios passed | PASS | manual note: command output recorded above | evidence/waiver hardening |
+| WAH-A3 | WAH-S4, WAH-S5 | PASS | py_compile, behavior eval and smoke passed | PASS | manual note: command output recorded above | reviewer/trace hardening |
+| WAH-A4 | WAH-S5 | PASS | knowledge strict behavior eval and py_compile passed | PASS | manual note: command output recorded above | knowledge/history hardening |
+| WAH-A5 | WAH-S6 | PASS | shell syntax, contract and smoke passed | PASS | manual note: command output recorded above | context/sync boundary |
+| WAH-A6 | WAH-S1, WAH-S2, WAH-S3, WAH-S4, WAH-S5, WAH-S6 | PASS | base smoke and starter contract passed | PASS | manual note: command output recorded above | docs/eval synchronized |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
@@ -61,19 +61,19 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | high workflow governance edit; bounded deterministic implementation with prior multi-perspective plan review |
+| Reason | high workflow governance edit; prior multi-agent audit already supplied independent perspectives; implementation verified with deterministic validators |
 | Authorization scope | none |
 | Start required | no |
 | Start result | not-needed |
 | Reviewer tool | not-needed |
 | Packet validator status | not-needed |
-| Review focus | workflow-trace / trajectory-eval |
-| Fallback | deterministic smoke/eval validators |
+| Review focus | workflow-governance / validator-hardening |
+| Fallback | py_compile, shell syntax, workflow eval, base smoke, starter contract |
 
 ## Handoff
 - 当前阶段：completed.
-- 已完成：Workflow Trace consistency validator、static trajectory fixtures、case-48、behavior eval、validator-map、progress template 和 workflow-details 集成。
+- 已完成：release-source、evidence/waiver、traceability、reviewer assessment、workflow trace、knowledge promotion、sync references protection、history search diagnostics、ignore/context hygiene、docs/eval/smoke alignment。
 - 正在做：none.
-- 下一步：user review / optional commit if requested.
-- 继续前重述：active task id `20260605-workflow-trace-consistency`; scope is codex-workflow starter-pack/root files only; forbidden items are business repos, Codex Home, deploy, commit, push.
-- 当前剩余风险：validation logs are terminal-only and not persisted under `.agent-state`; acceptable for this non-release workflow governance update.
+- 下一步：user review / optional commit and business-project sync if requested.
+- 继续前重述：active task id `20260606-workflow-audit-hardening`; scope is codex-workflow starter-pack/root files only; forbidden items are business repos, Codex Home, deploy, commit, push.
+- 当前剩余风险：没有执行 full profile apply smoke；本轮未修改 full profile 资产。validation logs 未持久化到 `.agent-state`，对非 release 工作流仓库维护任务可接受。

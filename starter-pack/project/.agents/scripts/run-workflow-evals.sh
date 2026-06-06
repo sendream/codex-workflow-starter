@@ -540,7 +540,13 @@ EOF
   "base_commit": "0000000000000000000000000000000000000000",
   "branch": "main",
   "artifact": "backend.jar",
-  "dirty_source_count": 1
+  "dirty_source_count": 1,
+  "build_command": "mvn -pl backend package",
+  "created_at": "2026-05-19T00:00:00Z",
+  "artifact_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "changed_source_files": [
+    "backend/src/main/java/example/UserService.java"
+  ]
 }
 EOF
   printf 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  backend.jar\n' > "$release_source_dir/artifact-sha256.txt"
@@ -642,6 +648,27 @@ PY
     fi
   else
     fail "behavior eval: release artifact source validator accepts explicit risk acceptance with waiver"
+  fi
+
+  sed 's/| release artifact source | emergency release accepted by user | manual rollback point recorded | conditional | release owner follow-up |/| release artifact source | emergency release accepted by user | manual rollback point recorded | no | release owner follow-up |/' \
+    "$behavior_tmp/progress.md" > "$behavior_tmp/progress-risk-no.md"
+  behavior_release_risk_no_json="$behavior_tmp/workflow-behavior-release-source-risk-no.json"
+  if python3 "$behavior_tmp/.agents/scripts/validate-release-artifact-source.py" --root "$behavior_tmp" --progress "$behavior_tmp/progress-risk-no.md" --format json >"$behavior_release_risk_no_json"; then
+    fail "behavior eval: release artifact source risk acceptance rejects allowed-to-ship-no waiver"
+  else
+    if python3 - <<'PY' "$behavior_release_risk_no_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["status"] == "fail"
+assert any("allowed to ship=no" in error for error in data["errors"])
+PY
+    then
+      pass "behavior eval: release artifact source risk acceptance rejects allowed-to-ship-no waiver"
+    else
+      fail "behavior eval: release artifact source risk acceptance rejects allowed-to-ship-no waiver"
+    fi
   fi
 
   cat > "$behavior_tmp/task_plan.md" <<'EOF'

@@ -5,7 +5,7 @@ set -euo pipefail
 usage() {
   cat <<'EOF'
 Usage:
-  apply-starter-pack.sh --project-dir <path> [--global-dir <path>] [--profile <name>]... [--merge-hooks] [--hook-root-strategy <name>] [--dry-run] [--overwrite]
+  apply-starter-pack.sh --project-dir <path> [--global-dir <path>] [--profile <name>]... [--merge-hooks] [--hook-root-strategy <name>] [--dry-run] [--overwrite] [--overwrite-references]
 
 Options:
   --project-dir <path>   目标项目根目录。必填。
@@ -15,6 +15,7 @@ Options:
   --hook-root-strategy   可选。覆盖 full hooks 路径策略：git-root 或 workspace-absolute。
   --dry-run              只输出将要复制或跳过的文件，不实际写入。
   --overwrite            允许覆盖已存在文件。默认不覆盖。
+  --overwrite-references 允许覆盖目标项目已有 .agents/references/* 长期知识。默认即使 --overwrite 也保护这些文件。
   -h, --help             显示帮助。
 
 Behavior:
@@ -22,6 +23,7 @@ Behavior:
   - 每个 --profile 会在 base 后按顺序叠加 starter-pack/profiles/<name>/project/
   - 如果提供 --global-dir，则把 starter-pack/global/ 下的文件复制到目标目录
   - 默认不覆盖已有文件
+  - 默认保护目标项目已有 .agents/references/*；更新 workflow 时不要覆盖业务项目长期知识，除非显式 --overwrite-references
   - 默认不改写目标 .codex/hooks.json；只有显式 --merge-hooks 才做 hooks merge
 EOF
 }
@@ -31,6 +33,7 @@ GLOBAL_DIR=""
 PROFILE_ARGS=()
 DRY_RUN=0
 OVERWRITE=0
+OVERWRITE_REFERENCES=0
 MERGE_HOOKS=0
 HOOK_ROOT_STRATEGY=""
 
@@ -62,6 +65,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --overwrite)
       OVERWRITE=1
+      shift
+      ;;
+    --overwrite-references)
+      OVERWRITE_REFERENCES=1
       shift
       ;;
     -h|--help)
@@ -120,6 +127,20 @@ copy_tree() {
         continue
         ;;
     esac
+
+    if [[ -e "$dst" && "$OVERWRITE_REFERENCES" -ne 1 ]]; then
+      case "$rel" in
+        .agents/references/*)
+          if [[ "$allow_created_overwrite" -eq 1 ]] && grep -Fxq "$dst" "$CREATED_TMP"; then
+            :
+          else
+            printf 'skip   %s (existing project reference; use --overwrite-references to replace)\n' "$dst"
+            SKIPPED=$((SKIPPED + 1))
+            continue
+          fi
+          ;;
+      esac
+    fi
 
     if [[ -e "$dst" && "$OVERWRITE" -ne 1 ]]; then
       if [[ "$allow_created_overwrite" -eq 1 ]] && grep -Fxq "$dst" "$CREATED_TMP"; then
@@ -269,5 +290,5 @@ else
   PROFILE_SUMMARY="base-only"
 fi
 
-printf '\nSummary: copied=%d skipped=%d dry_run=%d overwrite=%d profiles=%s\n' \
-  "$COPIED" "$SKIPPED" "$DRY_RUN" "$OVERWRITE" "$PROFILE_SUMMARY"
+printf '\nSummary: copied=%d skipped=%d dry_run=%d overwrite=%d overwrite_references=%d profiles=%s\n' \
+  "$COPIED" "$SKIPPED" "$DRY_RUN" "$OVERWRITE" "$OVERWRITE_REFERENCES" "$PROFILE_SUMMARY"

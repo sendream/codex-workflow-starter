@@ -218,6 +218,7 @@
 | Base commit / branch | 待填写 |
 | Artifact | jar / dist / container / package / not-needed / 待填写 |
 | Artifact sha256 | `.agent-state/runs/<run_id>/release-source/artifact-sha256.txt` / 待填写 |
+| Clean source evidence | `git status --short` clean transcript / `.agent-state/runs/<run_id>/release-source/git-status-clean.txt` / not-needed / 待填写 |
 | Intended source files | `.agent-state/runs/<run_id>/release-source/intended-source-files.json` / not-needed / 待填写 |
 | Dirty source count | 0 / 待填写 |
 | Allowed source scope | legacy only: `.agent-state/runs/<run_id>/release-source/allowed-source-scope.txt` / not-needed / 待填写 |

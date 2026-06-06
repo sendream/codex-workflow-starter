@@ -25,6 +25,21 @@ def write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+def extract_section(markdown_text: str, heading: str) -> list[str]:
+    lines = markdown_text.splitlines()
+    in_section = False
+    section: list[str] = []
+    for line in lines:
+        if line.strip() == heading:
+            in_section = True
+            continue
+        if in_section and line.startswith("## "):
+            break
+        if in_section:
+            section.append(line)
+    return section
+
+
 def valid_traceability_fixture(root: Path) -> None:
     write(
         root / "task_plan.md",
@@ -88,6 +103,32 @@ def invalid_traceability_fixture(root: Path) -> None:
 | acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|
 | A1 | S404 | PASS | none | PASS | none | ok |
+""",
+    )
+
+
+def waiver_prefix_collision_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：release
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|
+| A1 | not-needed | WAIVED | manual transcript | WAIVED | .agent-state/runs/r1/manual.txt | should not match A10 waiver |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| A10 | unrelated check | manual transcript at .agent-state/runs/r1/manual.txt | conditional | owner |
 """,
     )
 
@@ -1708,6 +1749,28 @@ def knowledge_fixture(root: Path, valid: bool) -> None:
     )
 
 
+def knowledge_strict_missing_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+""",
+    )
+    write(root / "progress.md", "# Progress\n\n## Validation\nnot-needed\n")
+    write(
+        root / "findings.md",
+        """# Findings
+
+## Knowledge Promotion
+| target | decision | action | source | trust level | refresh when | reason / owner |
+|---|---|---|---|---|---|---|
+| 待填写 | promote / defer / none | updated / deferred | 待填写 | high / medium / low | 待填写 | 待填写 |
+""",
+    )
+
+
 def execution_loop_fixture(root: Path, valid: bool) -> None:
     changed_strategy = "yes" if valid else "no"
     blocker = "none" if valid else "待填写"
@@ -1804,6 +1867,32 @@ def weak_pass_evidence_fixture(root: Path) -> None:
 | acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|
 | A1 | not-needed | PASS | command | PASS | pytest passed locally | command claimed without replayable artifact |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | no | not-needed |
+""",
+    )
+
+
+def pass_missing_artifact_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|
+| A1 | not-needed | PASS | command transcript | PASS | .agent-state/runs/r1/missing.txt | local artifact path missing |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
@@ -2186,7 +2275,8 @@ Build a dist deployment package.
 
     if kind == "valid-artifact-trace":
         workflow_trace_fixture(root, "valid-release")
-        source = (root / "progress.md").read_bytes()
+        progress_text = (root / "progress.md").read_text(encoding="utf-8")
+        source = "\n".join(extract_section(progress_text, "## Workflow Trace")).encode("utf-8")
         write(
             root / ".agent-state/runs/r1/workflow-trace.json",
             json.dumps(
@@ -2289,6 +2379,30 @@ def main() -> int:
             result.stderr,
         )
 
+        waiver_prefix_collision_fixture(tmp_root / "waiver-prefix-collision")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-evidence-waivers.py"),
+                "--root",
+                str(tmp_root / "waiver-prefix-collision"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "evidence waiver validator rejects A1 matching A10 waiver prefix",
+            result.returncode != 0 and "matching complete" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
         weak_pass_evidence_fixture(tmp_root / "evidence-weak-pass")
         result = run(
             [
@@ -2306,6 +2420,31 @@ def main() -> int:
         failures += expect(
             "evidence waiver validator rejects weak PASS evidence without replayable artifact",
             result.returncode != 0 and "replayable" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        pass_missing_artifact_fixture(tmp_root / "evidence-missing-artifact")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-evidence-waivers.py"),
+                "--root",
+                str(tmp_root / "evidence-missing-artifact"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "evidence waiver validator rejects missing local PASS artifact when requested",
+            result.returncode != 0 and "does not exist" in result.stdout.lower(),
             result.stdout,
             result.stderr,
         )
@@ -3362,6 +3501,32 @@ def main() -> int:
             tmp_root,
         )
         failures += expect("knowledge promotion validator rejects missing source metadata", result.returncode != 0 and "source" in result.stdout.lower(), result.stdout, result.stderr)
+
+        knowledge_strict_missing_fixture(tmp_root / "knowledge-strict-missing")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "knowledge-strict-missing"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects strict high task without concrete decision row",
+            result.returncode != 0 and "decision" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
 
         result = run(
             [

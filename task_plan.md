@@ -1,63 +1,64 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260605-workflow-trace-consistency`
-- Current task: `20260605-workflow-trace-consistency`
-- User request: 按收敛后的 Dynamic Workflow / Agent Eval 方案实施优化：吸收 trajectory / tool-use eval，不引入默认 runner、第二状态源或 live LLM CI。
+- Active task id: `20260606-workflow-audit-hardening`
+- Current task: `20260606-workflow-audit-hardening`
+- User request: 全部修复优化最新多视角工作流审计发现，重点消除规则漂移、证据弱校验、references 覆盖风险和上下文污染。
 - Current phase: validation complete.
 
 ## Risk Tier
 - Tier: high
 - Impact Scope: starter-pack workflow governance
-- Reason: 修改 starter-pack validator、模板、reference、eval/smoke；影响后续 high/release workflow path 校验。
+- Reason: 修改 starter-pack validators、templates、references、eval/smoke 和同步脚本，会影响多个业务项目后续工作流执行。
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| WTC-A1 | 新增 deterministic Workflow Trace consistency validator。 | 能检查 `progress.md` Workflow Trace 与 reviewer、release-source、review-only、Graphify 等现有 section/artifact 的一致性。 | behavior eval / smoke |
-| WTC-A2 | 不引入默认 dynamic workflow runner 或第二状态源。 | 文档和模板明确 root `workflow_trace.json` / `workflow-plan.json` / `workflow-run.json` 禁止；派生 trace 只能在 `.agent-state/runs/<run_id>/`。 | validator / eval |
-| WTC-A3 | 增加静态 trajectory fixtures。 | `.agents/evals/trajectory/` 记录 expected / forbidden events，不启动 live LLM。 | smoke / eval |
-| WTC-A4 | 接入现有 validator map、smoke 和 workflow eval。 | `verify-workflow-smoke.sh` 与 `run-workflow-evals.sh` 通过，且至少包含反向失败场景。 | command |
+| WAH-A1 | 收紧 release artifact source gate。 | risk-accepted 不能用 `allowed to ship=no` 放行；source manifest 有 schema；clean-source-build 有 clean evidence。 | workflow eval / smoke |
+| WAH-A2 | 收紧 evidence / waiver / traceability。 | WAIVED 精确匹配 acceptance id；可显式检查 PASS 本地 artifact 存在；A1 不误匹配 A10。 | behavior eval |
+| WAH-A3 | 收紧 reviewer / workflow trace。 | external-system 进入 reviewer assessment strict；trace artifact hash 可比对 `progress.md#Workflow Trace`。 | behavior eval / smoke |
+| WAH-A4 | 收紧知识沉淀和历史检索。 | Knowledge Promotion 支持 strict trigger；历史检索报告缺 summary 的冷归档。 | behavior eval / py_compile |
+| WAH-A5 | 保护项目长期知识和上下文边界。 | apply 同步默认不覆盖 `.agents/references/*`；根 repo 和 starter ignore 排除冷数据、Graphify、HAR/trace/browser artifact。 | shell syntax / smoke / contract |
+| WAH-A6 | 同步文档和 eval。 | case-14、case-37、workflow-details、validator-map、总方案文档与当前规则一致。 | smoke / contract |
 
 ## Scope
-- In scope: `/home/lsy/code/codex-workflow/starter-pack/project` scripts, templates, references, eval cases, behavior runner, smoke/eval shell; root three files.
-- Out of scope: business repos, Codex Home, commits/pushes, external model setup, live LLM eval, new workflow runtime/runner.
+- In scope: `/home/lsy/code/codex-workflow` starter-pack base files, root ignore files, root three files.
+- Out of scope: business repos, Codex Home, commit/push, deployment, live LLM eval, new workflow runtime.
 
 ## Negative Constraints
-- Do not add Claude Dynamic Workflows / LangGraph / CrewAI / AutoGen runtime.
-- Do not create root workflow trace / plan / run JSON state files.
+- Do not introduce a dynamic workflow runner or second state source.
 - Do not make live LLM eval part of default CI.
-- Do not let trace artifacts replace Final Evidence Ledger, Verification Waivers, Release Artifact Source Gate, or Role Review Summary.
+- Do not overwrite business project references by default.
+- Do not make artifact existence checks retroactively fail old archives unless explicitly requested.
+- Do not broaden fast path / standard workflow tax.
 
 ## Behavior Scenarios
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|
-| WTC-S1 | release task | policy-auto reviewer and release-source gate are recorded | trace consistency validator runs | validator passes with packet artifact and Role Review Summary | trace says started but packet evidence missing | WTC-A1 | behavior eval | command | pass |
-| WTC-S2 | review-only task | progress contains implementation evidence | trace consistency validator runs | validator fails | accepted finding becomes write authorization | WTC-A1 | behavior eval | command | pass |
-| WTC-S3 | release artifact task | release-source gate is required but trace says not-needed | validator runs | validator fails | release artifact provenance skipped | WTC-A1 | behavior eval | command | pass |
-| WTC-S4 | policy-auto reviewer | reviewer tool is external Gemini/Claude without standing opt-in | validator runs | validator fails | internal policy-auto leaks to external model | WTC-A1 | behavior eval | command | pass |
-| WTC-S5 | Graphify | refresh-and-query evidence says default auto hook | validator runs | validator fails | Graphify auto-refresh returns | WTC-A1 | behavior eval | command | pass |
-| WTC-S6 | derived trace artifact | trace JSON lives under `.agent-state/runs/<run_id>/` with metadata | validator runs with `--trace-artifact` | validator passes | root trace JSON becomes state source | WTC-A2 | behavior eval | command | pass |
+| WAH-S1 | release owner | release source is blocked and waiver says allowed to ship=no | release-source validator runs | validator fails | risk acceptance becomes fake pass | WAH-A1 | behavior eval | command | pass |
+| WAH-S2 | evidence validator | ledger row A1 is WAIVED but waiver row is A10 | validator runs | validator fails | substring acceptance id match | WAH-A2 | behavior eval | command | pass |
+| WAH-S3 | evidence validator | PASS artifact path is missing and strict artifact check is requested | validator runs | validator fails | pass summary hides missing artifact | WAH-A2 | behavior eval | command | pass |
+| WAH-S4 | reviewer gate | external-system task has reviewer signals | reviewer assessment validator runs | strict assessment is required | external-system standard task skips review assessment | WAH-A3 | behavior eval / smoke | command | pass |
+| WAH-S5 | trace artifact | derived trace hash differs from `progress.md#Workflow Trace` | trace consistency validator runs | validator fails | stale artifact claims provenance | WAH-A3 | py_compile / behavior coverage | command | pass |
+| WAH-S6 | project sync | target has existing `.agents/references/*` and sync uses `--overwrite` only | apply script runs | reference file is skipped unless `--overwrite-references` is set | workflow sync overwrites long-term knowledge | WAH-A5 | shell syntax / contract | command | pass |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | evidence method | required checks | blocking | evidence |
 |---|---|---|---|---|---|
-| WTC-A1 release positive path | WTC-S1 | behavior eval | valid release trace fixture passes | block | `bash starter-pack/project/.agents/scripts/run-workflow-evals.sh` |
-| WTC-A1 review-only write rejection | WTC-S2 | behavior eval | review-only implementation evidence fixture fails | block | `bash starter-pack/project/.agents/scripts/run-workflow-evals.sh` |
-| WTC-A1 release source missing rejection | WTC-S3 | behavior eval | release source missing fixture fails | block | `bash starter-pack/project/.agents/scripts/run-workflow-evals.sh` |
-| WTC-A1 policy-auto external rejection | WTC-S4 | behavior eval | policy-auto external reviewer fixture fails | block | `bash starter-pack/project/.agents/scripts/run-workflow-evals.sh` |
-| WTC-A1 Graphify auto refresh rejection | WTC-S5 | behavior eval | Graphify auto refresh fixture fails | block | `bash starter-pack/project/.agents/scripts/run-workflow-evals.sh` |
-| WTC-A2 no second state source | WTC-S6 | behavior eval + docs smoke | root JSON negative fixture; template/reference wording | block | workflow eval / smoke |
-| WTC-A3 trajectory fixtures | WTC-S6 | file/smoke | static JSON fixture files exist and are referenced | block | `verify-workflow-smoke.sh` |
-| WTC-A4 integration | WTC-S1 | command | py_compile, shell syntax, base smoke, workflow eval | block | commands listed in progress |
+| WAH-A1 release source hardening | WAH-S1 | command | run workflow eval release-source scenarios | block | `cd starter-pack/project && .agents/scripts/run-workflow-evals.sh` |
+| WAH-A2 waiver / evidence hardening | WAH-S2, WAH-S3 | command | behavior eval exact waiver + artifact existence scenarios | block | `cd starter-pack/project && .agents/scripts/run-workflow-evals.sh` |
+| WAH-A3 reviewer / trace hardening | WAH-S4, WAH-S5 | command | py_compile, behavior eval, smoke keywords | block | commands listed in `progress.md` |
+| WAH-A4 knowledge / history hardening | WAH-S5 | command | py_compile + knowledge strict behavior eval | block | commands listed in `progress.md` |
+| WAH-A5 context / sync boundary | WAH-S6 | command | shell syntax, starter contract, smoke ignore checks | block | commands listed in `progress.md` |
+| WAH-A6 docs/eval sync | WAH-S1, WAH-S2, WAH-S3, WAH-S4, WAH-S5, WAH-S6 | command | base smoke + starter contract | block | commands listed in `progress.md` |
 
 ## Review / Audit Boundary
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user message "开始实施优化" |
-| Allowed write scope | `/home/lsy/code/codex-workflow` starter-pack workflow files and root three files |
+| Authorization source | user message "全部修复优化" |
+| Allowed write scope | `/home/lsy/code/codex-workflow` workflow/starter-pack/root files |
 | Prohibited actions | business-code-write / deploy / external-write / commit / push |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
@@ -67,5 +68,5 @@
 - Trigger decision: assessment-only.
 - Authorization scope: none.
 - Start required: no.
-- Reason: implementation is bounded to deterministic validator/eval integration; prior multi-perspective review already converged on the plan.
-- Fallback: py_compile, shell syntax, base smoke, workflow eval, and direct negative validator scenario.
+- Reason: current implementation follows completed multi-perspective audit findings; verification is deterministic and bounded.
+- Fallback: py_compile, shell syntax, workflow eval, base smoke, starter contract.

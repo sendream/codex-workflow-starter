@@ -230,7 +230,7 @@
 只在复杂项目里按需启用：
 
 - `graphify`
-- `graphify-out/GRAPH_REPORT.md`
+- 显式 `Graphify Decision=query-existing / refresh-dry-run / refresh-and-query` 后读取 `graphify-out/GRAPH_REPORT.md`
 
 ### 原则
 - 不全局默认开启
@@ -504,7 +504,7 @@ project-x/
 - `skill-curator-report.py` 只输出 repo-local skill 使用和候选信号，不自动创建、更新或推广 skill。
 - `search-workflow-history.py` 只读搜索 summary / manifest，不读取 raw logs 或大 artifacts。
 - `Release S0/S1 Red-team` 覆盖权限认证、生产配置、数据回退、tracked `.env` / runtime data、Release Artifact Source Gate 和 rollback point。
-- `Release Artifact Source Gate` 要求 `release / external-system` 构建产物记录来源模式、`intended-source-files.json` per-file sha、source manifest、artifact sha256 和无关 dirty source 处理结论；`allowed_source_files` / allowed diff 只作为旧包兼容，不强制 `git stash` / `git reset`，`git worktree` 只作为可选强审计路径。
+- `Release Artifact Source Gate` 要求 `release / external-system` 构建产物记录来源模式、clean source evidence、`intended-source-files.json` per-file sha、带 `build_command / created_at / artifact_sha256 / changed_source_files` 的 source manifest、artifact sha256 和无关 dirty source 处理结论；`allowed_source_files` / allowed diff 只作为旧包兼容，不强制 `git stash` / `git reset`，`git worktree` 只作为可选强审计路径。
 - `Tooling Gaps` 记录 `release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 的原因、替代证据和 owner。
 - `Tooling Gap Debt` 记录 high / release 或重复 waiver 的长期缺口，不阻断普通任务。
 - `Verification Waivers` 记录必需验证失败、超时、不可运行或被替代验证覆盖的原因、替代证据和 owner。
@@ -594,8 +594,8 @@ project-x/
 - Graphify 只做复杂项目理解加速层，不替代 planning、review、verification、ship-check。
 
 ## Graphify priority
-- 如果项目启用了 Graphify，结构理解、依赖关系分析、影响范围判断优先读取 `graphify-out/GRAPH_REPORT.md`。
-- 先看图谱报告，再看架构笔记，再扩大源码扫描范围。
+- 如果项目启用了 Graphify，结构理解、依赖关系分析、影响范围判断可以在显式 `Graphify Decision=query-existing` 后读取 `graphify-out/GRAPH_REPORT.md`；不要默认读取。
+- 优先读取已有摘要和架构笔记；只有 Graphify 决策触发时再看图谱报告，然后再扩大源码扫描范围。
 - 不直接把完整 `graph.json` 放进上下文。
 
 ## Hooks integration policy
@@ -861,13 +861,12 @@ Before acting, determine whether the task is a fast-path task or a complex task 
 If it is a complex task, follow the complex-task path defined there.
 
 ## First reads
-When entering a task, read in this order:
+When entering a task, follow nearest applicable `AGENTS.md` routing first. Do not read Graphify output, cold archives, or full references by default. Read only the context selected by risk tier and strong routing:
 1. nearest applicable `AGENTS.md`
-2. `graphify-out/GRAPH_REPORT.md` if it exists
-3. `.agents/references/project-conventions.md`
-4. `.agents/references/architecture-notes.md`
-5. `.agents/references/common-pitfalls.md`
-6. `code_review.md` if the task is entering review or near completion
+2. current task summary / three files only when the task is complex or already active
+3. specific `.agents/references/*` files only when the routing table triggers them
+4. Graphify only through an explicit `Graphify Decision`; never default-read `graphify-out/`
+5. `code_review.md` only when entering review or near completion
 
 ## Large logs
 When logs or traces are long:
@@ -934,15 +933,16 @@ When logs or traces are long:
 - `enhanced-review`：high / release 或明确高风险场景。
 
 ## Isolated Reviewer
-- `high / release` 必须评估是否需要 isolated reviewer；必须评估不等于必须启动
+- `high / release / external-system` 必须评估是否需要 isolated reviewer；必须评估不等于必须启动
 - `Multi-Agent Role Assessment` 是 isolated reviewer 的角色化评估口径，不是默认多 agent 编队或 implementation worker 授权
 - reviewer 可按 `requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed` 聚焦；角色只决定审查问题，不创建第二套状态源
 - 默认最多 1 个 reviewer；只有 `release + external-system` 且风险面不同才允许 2 个；超过 2 个必须用户明确点名并给出范围 / 时间 / token 预算
 - `release + external-system` 且涉及 auth / permission / DB / deploy / rollback / waiver / tooling gap 时，优先只读 reviewer
-- `preferred` reviewer 已获任务级 / 会话级授权且工具可用时必须启动；未启动只能记录工具不可用、超时 / incomplete 或明确未授权
-- 会话级授权必须绑定当前 active task / run_id / repo path；任务切换、目标路径变化、权限扩大、跨会话恢复或 external-write 时自动失效
-- 启动前准备 `.agent-state/runs/<run_id>/isolated-review/` review packet
-- packet 必须声明 `Reviewer Policy`：`write_scope=none`、只读动作、禁止写 / deploy / push / secrets / second state source
+- 内部只读 reviewer 可用 `policy-auto` start authority；外部模型 reviewer 必须有 `external-standing-opt-in`、任务授权或会话授权
+- `preferred` reviewer 具备 start authority 且工具可用时必须启动；未启动只能记录 `tool-unavailable / packet-invalid / brief-invalid / review-incomplete` 和 fallback，不能用“未授权”作为 policy-auto 跳过理由
+- start authority 必须绑定当前 active task / run_id / repo path；任务切换、目标路径变化、权限扩大、跨会话恢复或 external-write 时自动失效
+- 启动前准备 `.agent-state/runs/<run_id>/role-review/<role>/` review packet；旧 `isolated-review/` 只兼容读取
+- packet 必须声明 `Agent Brief` 和 `Reviewer Policy`：Agent Brief 定义问题、task class、ownership 和 stop condition；Reviewer Policy 定义 `write_scope=none`、只读动作、禁止写 / deploy / push / secrets / second state source
 - packet 不得包含 `.env`、私钥、token、生产凭据、未脱敏 HAR / trace 或数据库 dump
 - finding 标注 `direct / indirect / unverified`；只有 `direct` 支持 S0 / S1
 - reviewer 不可用时执行本地 S0/S1 Red-team 并记录 `reviewer-unavailable` waiver

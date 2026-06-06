@@ -139,11 +139,19 @@ def linked_scenario_ids(value: str) -> list[str]:
     return [part.strip() for part in value.replace("，", ",").split(",") if part.strip()]
 
 
+def token_set(value: str) -> set[str]:
+    return {
+        token.lower()
+        for token in re.split(r"[^A-Za-z0-9_.:-]+", clean_cell(value))
+        if token
+    }
+
+
 def find_matching_waiver(waivers: list[dict[str, str]], acceptance_id: str) -> dict[str, str] | None:
     normalized = clean_cell(acceptance_id).lower()
     for waiver in waivers:
         check = clean_cell(waiver.get("check", "")).lower()
-        if check == normalized or normalized in check:
+        if check == normalized or normalized in token_set(check):
             return waiver
     return None
 

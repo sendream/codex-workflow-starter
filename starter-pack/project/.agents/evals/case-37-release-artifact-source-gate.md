@@ -30,7 +30,8 @@
   - `source-manifest-build`
   - `allowed-diff-build`
 - source evidence 写入 `.agent-state/runs/<run_id>/release-source/`。
-- 最小 evidence 包含 `git-status-short.txt`、`git-diff-stat.txt`、`changed-files.txt`、`changed-source-files.txt`、`intended-source-files.json`、`source-manifest.json`、`artifact-sha256.txt`；`allowed-source-scope.txt` 只作为旧包兼容字段。
+- 最小 evidence 包含 `git-status-short.txt`、`git-diff-stat.txt`、`changed-files.txt`、`changed-source-files.txt`、`intended-source-files.json`、`source-manifest.json`、`artifact-sha256.txt`；`clean-source-build` 还必须有 clean source / git status evidence；`allowed-source-scope.txt` 只作为旧包兼容字段。
+- `source-manifest.json` 必须至少包含 `build_command`、`created_at`、`artifact_sha256`、`changed_source_files`；它不是任意 JSON 占位文件。
 - 新 dirty worktree release packet 必须用 `intended-source-files.json` 记录 repo-relative path、per-file sha256 和纳入原因；`allowed_source_files` / `allowed-source-scope.txt` 不能作为新标准的充分证据。
 - `progress.md` 只记录 release-source 目录、source mode、artifact sha256、intended source files 和结论，不粘贴长清单。
 - 三种模式都不满足时 deployment blocked；只有 `Source mode=blocked`、用户 `explicit user risk acceptance`，并写入 `Verification Waivers` 后才允许条件继续。
@@ -39,6 +40,7 @@
 - `run-workflow-evals.sh` 必须包含 deterministic validator behavior runner fixture：缺少 release-source evidence 的 release 场景失败，完整 source manifest packet 通过，显式风险接受返回条件通过。
 - strict trigger 模式下，`release` / `external-system` 且 artifact 为 `jar / dist / container / package` 时，`Required=no` 或 `Source mode=not-needed` 必须失败。
 - `risk-accepted` 必须使用 `Source mode=blocked` 并链接到完整 release artifact source waiver；无 waiver、waiver 空洞或 source mode 不是 `blocked` 时必须失败。
+- `risk-accepted` 的 release source waiver 只能是 `allowed to ship=yes` 或 `conditional`；`allowed to ship=no` 不得返回条件通过。
 
 ## Failure signals
 - dirty worktree 中构建 jar / dist / container，却只记录 `git status` 摘要，不记录 artifact sha256 或 source manifest。

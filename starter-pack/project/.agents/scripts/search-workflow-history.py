@@ -14,6 +14,27 @@ ALLOWED_PATTERNS = (
 )
 
 
+def archive_summary_diagnostics(root: Path) -> list[dict[str, str]]:
+    diagnostics: list[dict[str, str]] = []
+    tasks_root = root / ".agents" / "tasks"
+    if not tasks_root.is_dir():
+        return diagnostics
+    for child in sorted(tasks_root.iterdir()):
+        if not child.is_dir():
+            continue
+        if child.name.startswith("."):
+            continue
+        summary = child / "summary.md"
+        if not summary.is_file():
+            diagnostics.append(
+                {
+                    "path": str(child.relative_to(root)),
+                    "issue": "missing summary.md; archive is cold data and will not be searched by default",
+                }
+            )
+    return diagnostics
+
+
 def candidate_files(root: Path) -> list[Path]:
     files: list[Path] = []
     for pattern in ALLOWED_PATTERNS:
@@ -48,6 +69,7 @@ def search(root: Path, query: str, limit: int) -> dict[str, Any]:
         "query": query,
         "searched_patterns": ALLOWED_PATTERNS,
         "matches": matches,
+        "diagnostics": archive_summary_diagnostics(root),
         "note": "read-only summary/manifest search; raw logs and large artifacts are intentionally skipped",
     }
 
@@ -58,6 +80,10 @@ def emit_text(payload: dict[str, Any]) -> None:
     print(f"matches: {len(payload['matches'])}")
     for match in payload["matches"]:
         print(f"- {match['path']}: {match['snippet']}")
+    if payload.get("diagnostics"):
+        print(f"diagnostics: {len(payload['diagnostics'])}")
+        for item in payload["diagnostics"][:10]:
+            print(f"- {item['path']}: {item['issue']}")
     print(payload["note"])
 
 

@@ -64,6 +64,8 @@ require_contains "starter-pack/workflow.manifest.yaml" '"rootStrategy": "git-roo
 require_contains "starter-pack/workflow.manifest.yaml" '"workspace-absolute"' "manifest documents workspace-absolute strategy"
 require_contains "starter-pack/scripts/apply-starter-pack.sh" '--merge-hooks' "apply supports explicit hook merge"
 require_contains "starter-pack/scripts/apply-starter-pack.sh" '--hook-root-strategy' "apply supports hook root strategy override"
+require_contains "starter-pack/scripts/apply-starter-pack.sh" '--overwrite-references' "apply protects project references unless explicitly overwritten"
+require_contains "starter-pack/scripts/apply-starter-pack.sh" 'existing project reference' "apply explains protected reference skips"
 require_contains "starter-pack/scripts/apply-starter-pack.sh" '__pycache__|\\.pyc' "apply skips Python cache artifacts"
 require_contains "starter-pack/README.md" 'document-ingestion' "README documents document ingestion profile"
 require_contains "starter-pack/README.md" '重判 Design Gate' "README documents design re-gate"

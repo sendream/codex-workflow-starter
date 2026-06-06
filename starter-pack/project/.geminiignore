@@ -28,3 +28,8 @@ pem/**
 **/coverage/**
 **/playwright-report/**
 **/test-results/**
+**/.playwright-mcp/**
+**/*.har
+**/*.trace
+**/trace.zip
+**/*.webm

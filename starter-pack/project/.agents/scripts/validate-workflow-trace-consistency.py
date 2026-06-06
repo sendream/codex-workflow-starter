@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -234,7 +235,13 @@ def status_requires_evidence(status: str) -> bool:
     return True
 
 
-def load_trace_artifact(root: Path, trace_artifact: str | None, errors: list[str], warnings: list[str]) -> dict[str, Any] | None:
+def load_trace_artifact(
+    root: Path,
+    trace_artifact: str | None,
+    progress_text: str,
+    errors: list[str],
+    warnings: list[str],
+) -> dict[str, Any] | None:
     if not trace_artifact:
         return None
     artifact_path = Path(trace_artifact)
@@ -260,6 +267,14 @@ def load_trace_artifact(root: Path, trace_artifact: str | None, errors: list[str
     source_sha = str(data.get("source_sha256", ""))
     if source_sha and not re.fullmatch(r"[a-fA-F0-9]{64}", source_sha):
         errors.append("Trace artifact source_sha256 must be a 64-character hex digest.")
+    derived_from = str(data.get("derived_from", ""))
+    if derived_from == "progress.md#Workflow Trace" and re.fullmatch(r"[a-fA-F0-9]{64}", source_sha):
+        workflow_trace_text = section_text(progress_text, "## Workflow Trace").encode("utf-8")
+        actual_sha = hashlib.sha256(workflow_trace_text).hexdigest()
+        if actual_sha.lower() != source_sha.lower():
+            errors.append("Trace artifact source_sha256 does not match progress.md#Workflow Trace.")
+    elif derived_from and "workflow trace" not in derived_from.lower():
+        errors.append("Trace artifact derived_from must point to progress.md#Workflow Trace or an equivalent Workflow Trace section.")
     if str(data.get("source_of_truth", "")).lower() in {"true", "yes", "authoritative"}:
         errors.append("Trace artifact must not declare itself as source of truth.")
     if not str(relative):
@@ -301,7 +316,7 @@ def validate(
     else:
         progress_text = progress_path.read_text(encoding="utf-8")
 
-    trace_data = load_trace_artifact(root, trace_artifact, errors, warnings)
+    trace_data = load_trace_artifact(root, trace_artifact, progress_text, errors, warnings)
 
     rows = workflow_rows(progress_text)
     if strict_trigger and not rows:

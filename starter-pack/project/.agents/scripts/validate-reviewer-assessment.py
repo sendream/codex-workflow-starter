@@ -259,7 +259,7 @@ def risk_context(task_plan_text: str, progress_text: str) -> dict[str, Any]:
     release = tier == "release" if tier is not None else "release" in risk_section
     external_system = "external-system" in risk_section or "external-system" in impact_section
     preferred_signals = [signal for signal in PREFERRED_SIGNALS if signal in combined]
-    preferred_required = external_system and (release or "release" in combined) and bool(preferred_signals)
+    preferred_required = external_system and bool(preferred_signals)
 
     return {
         "tier": tier,
@@ -337,7 +337,7 @@ def validate(
     task_text = task_plan_path.read_text(encoding="utf-8")
     progress_text = progress_path.read_text(encoding="utf-8")
     context = risk_context(task_text, progress_text)
-    strict_required = strict_trigger and context["high_or_release"]
+    strict_required = strict_trigger and (context["high_or_release"] or context["external_system"])
 
     rows = extract_table(progress_text, "## Isolated Reviewer")
     assessment = reviewer_assessment(rows)
@@ -378,12 +378,12 @@ def validate(
     start_attempted = started_result or start_result_is_unavailable(start_result) or start_result_is_incomplete(start_result) or invalid_packet_result
 
     if strict_required and not assessment_present:
-        errors.append("high/release tasks require an Isolated Reviewer assessment record in progress.md")
+        errors.append("high/release/external-system tasks require an Isolated Reviewer assessment record in progress.md")
     if strict_required and assessment_present:
         if required_assessment != "yes":
-            errors.append("high/release tasks require Isolated Reviewer Required assessment = yes")
+            errors.append("high/release/external-system tasks require Isolated Reviewer Required assessment = yes")
         if is_placeholder(authorization_scope, allow_not_needed=True):
-            errors.append("high/release tasks require Isolated Reviewer Authorization scope")
+            errors.append("high/release/external-system tasks require Isolated Reviewer Authorization scope")
         elif authorization_scope not in VALID_AUTH_SCOPES:
             errors.append(f"Isolated Reviewer Authorization scope is invalid: {authorization_scope}")
         if authorization_scope in {"task", "session"} and is_placeholder(authorization_source):
@@ -403,11 +403,11 @@ def validate(
             if "standing opt-in" not in progress_text.lower() and "external model allowed | yes-with-standing-opt-in" not in progress_text.lower():
                 errors.append("external model reviewer requires standing opt-in and redacted packet scope")
         if is_placeholder(start_required, allow_not_needed=True):
-            errors.append("high/release tasks require Isolated Reviewer Start required")
+            errors.append("high/release/external-system tasks require Isolated Reviewer Start required")
         elif start_required not in VALID_START_REQUIRED:
             errors.append(f"Isolated Reviewer Start required is invalid: {start_required}")
         if is_placeholder(start_result, allow_not_needed=True):
-            errors.append("high/release tasks require Isolated Reviewer Start result")
+            errors.append("high/release/external-system tasks require Isolated Reviewer Start result")
         elif start_result not in VALID_START_RESULTS:
             errors.append(f"Isolated Reviewer Start result is invalid: {start_result}")
         if is_placeholder(trigger_decision):
