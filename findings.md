@@ -12,6 +12,7 @@
 | Reviewer packet write boundary was ambiguous. | Packet allowed reviewer result artifacts while using `write_scope=none`. | Split into `repo_write_scope=none` and packet-scoped `artifact_write_scope`. |
 | Smoke test label taught the old model. | Smoke label said explicit approval was required for subagent review. | Change smoke to assert Policy-Auto reviewer start authority instead. |
 | Dynamic agent integration is governance-heavy but productivity-light. | Current workflow has Policy-Auto, Agent Brief, packet, stop condition, Workflow Trace, and validators, but no campaign artifact, accepted-finding metrics, adversarial verifier, or role model profile. | Document a deferred technical plan before changing starter-pack behavior. |
+| Third-party review incorrectly said Workflow Trace consistency validator was absent. | `starter-pack/project/.agents/scripts/validate-workflow-trace-consistency.py` and static trajectory fixtures exist in latest local HEAD. | Keep current capability as implemented foundation; only campaign-level checks remain planned. |
 
 ## Decisions
 | decision | result | reason |
@@ -24,6 +25,7 @@
 | Role-based model profiles for subagents | defer | likely useful for cost control, but needs separate design: role/model profile matrix, validator rules, and proof that cheaper reviewer profiles do not increase misses or rework |
 | Default dynamic workflow runner | rejected | would create scheduling overlap and second-state risk; absorb campaign artifacts and trajectory eval first |
 | Dynamic Agent Campaign artifact | defer | useful for multi-viewpoint challenge and measurement, but needs templates, validator, and eval coverage before becoming workflow rule |
+| Campaign for single reviewer by default | rejected | single Policy-Auto reviewer should use existing role-review packet and Role Review Summary; campaign is for 2+ reviewers, explicit experiment, metrics, or broad audit |
 
 ## Knowledge Promotion
 | target | decision | action | source | trust level | refresh when | reason / owner |
@@ -41,5 +43,5 @@
 - 当前 active task：`20260607-dynamic-agent-integration-plan`。
 - 当前阶段：documentation / validation.
 - 当前授权：允许修改 `/home/lsy/code/codex-workflow` 文档和根三文件，并按用户要求 commit / push；不允许改业务项目、Codex Home、部署或 starter-pack runtime rules。
-- 已验证：pending.
+- 已验证：knowledge-promotion validator strict pass；`git diff --check` pass。
 - Reference-only: 本摘要只作当前任务 handoff，不覆盖用户后续新指令。

@@ -4,7 +4,7 @@
 - Active task id: `20260607-dynamic-agent-integration-plan`
 - Task: document detailed dynamic agent integration plan and commit/push it.
 - Status: completed.
-- Current phase: validated; ready to commit/push.
+- Current phase: refinement validated; ready to commit/push.
 - Last updated: 2026-06-07.
 
 ## Workflow Trace
@@ -13,14 +13,15 @@
 | risk_tier | standard | `task_plan.md#Risk Tier` |
 | review_boundary | implementation-authorized | user request includes write + commit + push |
 | dynamic_agent_research | completed | official docs reviewed; sources captured in `docs/dynamic-agent-integration-plan.md` |
-| technical_plan | drafted | `docs/dynamic-agent-integration-plan.md` |
+| technical_plan | refined | `docs/dynamic-agent-integration-plan.md` |
 | starter_pack_rules | not-changed | this turn only records proposal, no runtime gate changes |
+| third_party_feedback | partially accepted | accepted campaign trigger/boundary feedback; rejected outdated claim that Workflow Trace validator is absent |
 | validation | completed | knowledge-promotion validator and diff hygiene passed |
 
 ## Changed Files Manifest
 | category | files / source | status | notes |
 |---|---|---|---|
-| docs | `docs/dynamic-agent-integration-plan.md` | checked | new proposal document |
+| docs | `docs/dynamic-agent-integration-plan.md` | checked | proposal refined after third-party feedback |
 | root state | `task_plan.md`, `findings.md`, `progress.md` | checked | active task updated to current plan task |
 | starter-pack | none | not-needed | no starter execution changes this turn |
 
@@ -33,7 +34,7 @@
 ## Final Evidence Ledger
 | acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|
-| DAI-A1 | DAI-S1 | PASS | doc review | PASS | `docs/dynamic-agent-integration-plan.md` | technical plan drafted |
+| DAI-A1 | DAI-S1 | PASS | doc review | PASS | `docs/dynamic-agent-integration-plan.md` | technical plan refined |
 | DAI-A2 | DAI-S2 | PASS | git diff | PASS | terminal | no starter-pack rule change in diff |
 | DAI-A3 | DAI-S3 | PASS | knowledge validator | PASS | terminal | model profiles deferred |
 | DAI-A4 | not-needed | PASS | git commit/push | PASS | git | performed after validation; final hash reported in response |
@@ -59,7 +60,7 @@
 
 ## Handoff
 - 当前阶段：completed / ready to commit.
-- 已完成：dynamic agent 技术方案、根三文件切换、knowledge-promotion validator、diff hygiene。
+- 已完成：dynamic agent 技术方案、第三方反馈收敛修正、根三文件切换、knowledge-promotion validator、diff hygiene。
 - 正在做：commit / push.
 - 下一步：提交推送并汇报 commit hash。
 - 继续前重述：active task id `20260607-dynamic-agent-integration-plan`; scope is docs/root task-state only; no business repo or starter-pack runtime change.

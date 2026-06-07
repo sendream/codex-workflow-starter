@@ -5,6 +5,7 @@ Status: proposal / deferred implementation
 Owner: Codex workflow maintainers
 
 > This document is a technical plan for the workflow repository. It is not a project runtime rule, not a second state source, and not a default dynamic workflow runner.
+> This document is not loaded by default for task execution. Read it only when explicitly evaluating dynamic-agent campaign experiments or planning future multi-agent workflow changes.
 
 ## Executive Decision
 
@@ -62,7 +63,7 @@ Reference links:
 | Context isolation | role-review packet | Strong for review; weak for broader multi-agent planning campaigns. |
 | Stop conditions | Agent Brief stop condition | Strong; keep validating. |
 | Main Codex accountability | Role Review Summary and disposition | Strong; avoids second decision authority. |
-| Deterministic path checks | Workflow Trace consistency validator and trajectory fixtures | Good foundation. |
+| Deterministic path checks | Workflow Trace consistency validator and static trajectory fixtures | Implemented foundation; campaign-level consistency checks are planned. |
 | No second runtime | No workflow runner by default | Correct for this starter-pack. |
 
 ### Gaps
@@ -131,6 +132,7 @@ Rules:
 - Campaign artifacts are referenced from `progress.md` Workflow Trace and Role Review Summary.
 - No campaign file may grant write permission.
 - No campaign file may replace Final Evidence Ledger, Verification Waivers, or Release Artifact Source Gate.
+- Do not create a campaign for a single reviewer unless explicitly collecting campaign metrics or running a dynamic-agent experiment. A single Policy-Auto reviewer should use the existing `role-review/<role>/` packet and `progress.md` Role Review Summary.
 
 ## Trigger Model
 
@@ -153,7 +155,9 @@ Rules:
 | repeated failure in same issue | qa or plan-consistency |
 | high-risk plan before implementation | requirements / architecture / security depending on risk |
 
-### Prefer Campaign
+### Consider Campaign
+
+Create a campaign only when two or more reviewers are selected, when dynamic-agent experimentation is explicit, when campaign metrics are being collected, or when a broad audit needs multiple independent slices. These scenarios are candidates, not default campaign requirements.
 
 | scenario | roles |
 |---|---|
@@ -173,6 +177,8 @@ Rules:
 - External model reviewers require standing opt-in or explicit user authorization.
 
 ## Campaign Flow
+
+The phases below describe evidence organization only. They are not a runner, not an authorization model, and not a task-state machine. A campaign artifact does not authorize starting reviewers, running tools, editing files, or changing task state. Reviewer startup still follows the existing Policy-Auto / task authorization rules, valid Agent Brief, valid Reviewer Policy, packet validation, current runtime tool policy, and main Codex disposition.
 
 ### Phase 1: Main Codex Draft
 
