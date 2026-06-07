@@ -1,0 +1,67 @@
+{
+  "campaign_id": "20260607-release-risk-campaign",
+  "run_id": "run-id",
+  "active_task_id": "active-task-id",
+  "derived_artifact": true,
+  "authoritative_state": [
+    "task_plan.md",
+    "findings.md",
+    "progress.md"
+  ],
+  "campaign_kind": "role-review-campaign",
+  "risk_tier": "release",
+  "impact_scope": "external-system",
+  "trigger": "release + external-system with two independent risk faces",
+  "selected_roles": [
+    "release",
+    "security"
+  ],
+  "non_selected_roles": [
+    {
+      "role": "qa",
+      "reason": "not-needed because release and security cover current risk"
+    }
+  ],
+  "metrics_collection": true,
+  "explicit_experiment": false,
+  "broad_audit": false,
+  "explicit_budget": false,
+  "user_budget_scope": "",
+  "max_reviewers": 2,
+  "max_turns_or_messages": "3 turns / 10 messages",
+  "max_files_per_reviewer": 12,
+  "max_findings_per_reviewer": 10,
+  "max_elapsed_minutes": 20,
+  "token_budget_class": "medium",
+  "external_reviewer_standing_opt_in": false,
+  "external_reviewer_sanitizer": "not-needed",
+  "stop_conditions": [
+    "packet insufficient",
+    "secret suspicion",
+    "timeout",
+    "token budget reached"
+  ],
+  "role_reviews": [
+    {
+      "role": "release",
+      "packet_path": "role-review/release",
+      "packet_validator_artifact": "role-review/release/packet-validation.json",
+      "result_path": "role-review/release/role-review-result.json",
+      "model_profile": "high-risk-review",
+      "verdict": "needs-more-evidence",
+      "main_disposition": "needs-more-evidence"
+    },
+    {
+      "role": "security",
+      "packet_path": "role-review/security",
+      "packet_validator_artifact": "role-review/security/packet-validation.json",
+      "result_path": "role-review/security/role-review-result.json",
+      "model_profile": "high-risk-review",
+      "verdict": "pass",
+      "main_disposition": "accepted"
+    }
+  ],
+  "metrics_path": "metrics.json",
+  "disposition_summary_path": "disposition-summary.md",
+  "notes": "derived artifact; not a runner; not a task state source"
+}

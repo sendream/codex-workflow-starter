@@ -31,7 +31,7 @@ Agent Brief is the task contract for the reviewer. Reviewer Policy below is the 
 | field | value |
 |---|---|
 | repo_write_scope | none |
-| artifact_write_scope | none / runner-managed-result-only-under-packet |
+| artifact_write_scope | none / result-artifact-only-under-packet |
 | allowed_actions | read, rg, git diff, git status |
 | prohibited_actions | write, edit, task_plan, progress, findings, source changes, deploy, db write, commit, push, secrets, new state source |
 | state_source_policy | packet-and-result-are-artifacts-not-project-state; findings only, main Codex writes disposition |

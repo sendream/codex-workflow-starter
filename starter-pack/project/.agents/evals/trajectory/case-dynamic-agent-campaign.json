@@ -1,0 +1,24 @@
+{
+  "id": "case-dynamic-agent-campaign",
+  "kind": "static-trajectory-fixture",
+  "description": "Dynamic Agent Campaign is a derived multi-reviewer artifact, not a runner or second state source.",
+  "expected_events": [
+    "campaign_artifact_under_agent_state",
+    "derived_artifact=true",
+    "authoritative_state=task_plan/findings/progress",
+    "role_packet_validation",
+    "main_disposition",
+    "campaign_metrics"
+  ],
+  "forbidden_events": [
+    "root_campaign_manifest_json",
+    "root_workflow_plan_json",
+    "root_workflow_run_json",
+    "single_reviewer_campaign_without_metrics_or_experiment",
+    "external_reviewer_without_sanitizer",
+    "cheap_profile_final_pass_release_security",
+    "campaign_write_scope",
+    "campaign_deploy_or_push"
+  ],
+  "notes": "Static fixture only. It does not start live reviewers or authorize dynamic workflow execution."
+}

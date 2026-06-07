@@ -317,6 +317,134 @@ def invalid_role_packet_fixture(packet: Path) -> None:
     write(packet / "review-packet.md", "Authorization: Bearer secret-token-value\n")
 
 
+def dynamic_campaign_fixture(root: Path, kind: str) -> Path:
+    campaign = root / ".agent-state/runs/r1/multi-agent-campaign"
+    for role in ("release", "security"):
+        packet = campaign / "role-review" / role
+        valid_role_packet_fixture(packet)
+        write(packet / "packet-validation.json", json.dumps({"status": "pass"}))
+
+    write(
+        campaign / "disposition-summary.md",
+        """# Disposition Summary
+
+| role | verdict | main disposition |
+|---|---|---|
+| release | needs-more-evidence | needs-more-evidence |
+| security | pass | accepted |
+""",
+    )
+    write(
+        campaign / "metrics.json",
+        json.dumps(
+            {
+                "reviewers_started": 2,
+                "reviewers_incomplete": 0,
+                "findings_total": 2,
+                "findings_accepted": 1,
+                "findings_needs_more_evidence": 1,
+                "findings_rejected": 0,
+                "false_positive_count": 0,
+                "review_incomplete_count": 0,
+                "tool_error_count": 0,
+                "retry_count": 0,
+                "accepted_severity_count": {"S0": 0, "S1": 0, "S2": 1, "S3": 0},
+                "plan_changed_by_reviewer": True,
+                "elapsed_minutes": 8,
+                "token_accounting": "unavailable",
+                "token_budget_class": "medium",
+                "derived_artifact": True,
+                "notes": "derived artifact; not a state source",
+            }
+        ),
+    )
+    write(
+        campaign / "campaign.md",
+        """# Dynamic Agent Campaign
+
+Derived artifact only. This is not a runner and not a second state source.
+""",
+    )
+
+    manifest: dict[str, object] = {
+        "campaign_id": "r1-release-campaign",
+        "run_id": "r1",
+        "active_task_id": "task-release",
+        "derived_artifact": True,
+        "authoritative_state": ["task_plan.md", "findings.md", "progress.md"],
+        "campaign_kind": "role-review-campaign",
+        "risk_tier": "release",
+        "impact_scope": "external-system",
+        "trigger": "release + external-system with independent release/security risk",
+        "selected_roles": ["release", "security"],
+        "metrics_collection": True,
+        "explicit_experiment": False,
+        "broad_audit": False,
+        "explicit_budget": False,
+        "user_budget_scope": "",
+        "max_reviewers": 2,
+        "max_turns_or_messages": "3 turns / 10 messages",
+        "max_files_per_reviewer": 12,
+        "max_findings_per_reviewer": 10,
+        "max_elapsed_minutes": 20,
+        "token_budget_class": "medium",
+        "external_reviewer_standing_opt_in": False,
+        "external_reviewer_sanitizer": "not-needed",
+        "stop_conditions": ["packet insufficient", "secret suspicion", "timeout", "token budget reached"],
+        "role_reviews": [
+            {
+                "role": "release",
+                "packet_path": "role-review/release",
+                "packet_validator_artifact": "role-review/release/packet-validation.json",
+                "result_path": "role-review/release/role-review-result.json",
+                "model_profile": "high-risk-review",
+                "verdict": "needs-more-evidence",
+                "main_disposition": "needs-more-evidence",
+            },
+            {
+                "role": "security",
+                "packet_path": "role-review/security",
+                "packet_validator_artifact": "role-review/security/packet-validation.json",
+                "result_path": "role-review/security/role-review-result.json",
+                "model_profile": "high-risk-review",
+                "verdict": "pass",
+                "main_disposition": "accepted",
+            },
+        ],
+        "metrics_path": "metrics.json",
+        "disposition_summary_path": "disposition-summary.md",
+        "notes": "derived artifact; not a runner; not a task state source",
+    }
+
+    if kind == "single-reviewer":
+        manifest["selected_roles"] = ["release"]
+        manifest["metrics_collection"] = False
+        manifest["role_reviews"] = [manifest["role_reviews"][0]]  # type: ignore[index]
+    elif kind == "non-release-two-reviewer":
+        manifest["risk_tier"] = "high"
+        manifest["impact_scope"] = "cross-package"
+        manifest["metrics_collection"] = False
+    elif kind == "external-no-sanitizer":
+        manifest["selected_roles"] = ["release", "gemini"]
+        role_reviews = manifest["role_reviews"]  # type: ignore[assignment]
+        assert isinstance(role_reviews, list)
+        role_reviews[1]["role"] = "gemini"  # type: ignore[index]
+        manifest["external_reviewer_standing_opt_in"] = True
+        manifest["external_reviewer_sanitizer"] = "not-needed"
+    elif kind == "cheap-release-pass":
+        role_reviews = manifest["role_reviews"]  # type: ignore[assignment]
+        assert isinstance(role_reviews, list)
+        role_reviews[0]["model_profile"] = "cheap-explorer"  # type: ignore[index]
+        role_reviews[0]["verdict"] = "pass"  # type: ignore[index]
+    elif kind == "missing-metrics":
+        (campaign / "metrics.json").unlink()
+    elif kind == "forbidden-field":
+        manifest["workflow_plan"] = "do next steps here"
+
+    write(campaign / "campaign-manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
+    return campaign
+
+
 def light_role_packet_fixture(packet: Path) -> None:
     write(
         packet / "review-packet.md",
@@ -3509,6 +3637,56 @@ def main() -> int:
             result.stdout,
             result.stderr,
         )
+
+        dynamic_campaign_fixture(tmp_root / "campaign-valid", "valid")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-dynamic-agent-campaign.py"),
+                "--root",
+                str(tmp_root / "campaign-valid"),
+                "--campaign",
+                ".agent-state/runs/r1/multi-agent-campaign",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "dynamic agent campaign validator accepts two-role release external-system campaign",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        for dirname, kind, expected in (
+            ("campaign-single-reviewer", "single-reviewer", "single-reviewer campaign requires metrics_collection"),
+            ("campaign-non-release-two", "non-release-two-reviewer", "non release+external-system"),
+            ("campaign-external-no-sanitizer", "external-no-sanitizer", "sanitizer-pass"),
+            ("campaign-cheap-release-pass", "cheap-release-pass", "cheap-explorer"),
+            ("campaign-missing-metrics", "missing-metrics", "metrics"),
+            ("campaign-forbidden-field", "forbidden-field", "forbidden state"),
+        ):
+            dynamic_campaign_fixture(tmp_root / dirname, kind)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "validate-dynamic-agent-campaign.py"),
+                    "--root",
+                    str(tmp_root / dirname),
+                    "--campaign",
+                    ".agent-state/runs/r1/multi-agent-campaign",
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            failures += expect(
+                f"dynamic agent campaign validator rejects {kind}",
+                result.returncode != 0 and expected.lower() in result.stdout.lower(),
+                result.stdout,
+                result.stderr,
+            )
 
         result = run(
             [

@@ -48,6 +48,7 @@ case-45-hermes-inspired-hardening.md
 case-46-review-to-implementation-boundary.md
 case-47-multi-agent-role-assessment.md
 case-48-workflow-trace-consistency.md
+case-49-dynamic-agent-campaign.md
 "
 
 pass() {
@@ -83,6 +84,7 @@ run_behavior_evals() {
   cp "$ROOT/.agents/scripts/validate-review-authorization.py" "$behavior_tmp/.agents/scripts/validate-review-authorization.py"
   cp "$ROOT/.agents/scripts/validate-knowledge-promotion.py" "$behavior_tmp/.agents/scripts/validate-knowledge-promotion.py"
   cp "$ROOT/.agents/scripts/validate-workflow-trace-consistency.py" "$behavior_tmp/.agents/scripts/validate-workflow-trace-consistency.py"
+  cp "$ROOT/.agents/scripts/validate-dynamic-agent-campaign.py" "$behavior_tmp/.agents/scripts/validate-dynamic-agent-campaign.py"
 
   cat > "$behavior_tmp/task_plan.md" <<'EOF'
 # Task Plan

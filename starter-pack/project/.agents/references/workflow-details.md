@@ -456,6 +456,12 @@ Workflow Trace consistency / trajectory eval：
 - 结构检查入口：`.agents/scripts/validate-workflow-trace-consistency.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json`。
 - 典型检查：review-only 任务不得出现实现证据；policy-auto reviewer 必须有 valid packet / Agent Brief / validator artifact / Role Review Summary；release artifact 不能跳过 source gate；Graphify refresh 必须有显式授权；根目录不得出现 workflow trace/plan/run JSON 状态源。
 
+Dynamic Agent Campaign：
+- Campaign 只是 `.agent-state/runs/<run_id>/multi-agent-campaign/` 下的派生 artifact，用来记录 2+ role reviewers、显式 dynamic-agent 实验、campaign metrics 收集或 broad audit slices；不是 runner、不是授权模型、不是第二状态源。
+- 单个 Policy-Auto reviewer 默认继续使用 `.agent-state/runs/<run_id>/role-review/<role>/` 和 `progress.md#Role Review Summary`，不创建 campaign，除非明确收集 campaign metrics 或运行实验。
+- Campaign 必须包含 hard budgets、role packet validator artifacts、main Codex disposition、metrics；external reviewer campaign 必须先有 standing/explicit opt-in 和 sanitizer-pass evidence。
+- 结构检查入口：`.agents/scripts/validate-dynamic-agent-campaign.py --root . --campaign .agent-state/runs/<run_id>/multi-agent-campaign --format json`。
+
 ## Tooling Integration
 - `.agents/references/tooling-map.md` 是外部确定性工具的唯一登记入口。
 - `.agents/scripts/tooling-router.py` 是按需选择和运行工具的唯一入口。

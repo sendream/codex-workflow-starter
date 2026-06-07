@@ -386,7 +386,7 @@ def validate_reviewer_policy(packet: Path) -> list[str]:
     if artifact_write_scope and not any(
         allowed in artifact_write_scope for allowed in ("none", "runner-managed-result-only-under-packet", "result-artifact-only-under-packet")
     ):
-        errors.append("review-packet.md: Reviewer Policy artifact_write_scope must be none or packet-scoped runner-managed result only")
+        errors.append("review-packet.md: Reviewer Policy artifact_write_scope must be none or packet-scoped result artifact only")
 
     allowed_actions = normalize_policy_text(policy.get("allowed_actions", ""))
     for term in ALLOWED_ACTION_TERMS:

@@ -1,43 +1,54 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260607-dynamic-agent-integration-plan`
-- Task: document detailed dynamic agent integration plan and commit/push it.
+- Active task id: `20260607-dynamic-agent-campaign-p1`
+- Task: implement P1 dynamic agent campaign artifact / validator / eval.
 - Status: completed.
-- Current phase: refinement validated; ready to commit/push.
+- Current phase: validated.
 - Last updated: 2026-06-07.
 
 ## Workflow Trace
 | step | status | evidence |
 |---|---|---|
-| risk_tier | standard | `task_plan.md#Risk Tier` |
-| review_boundary | implementation-authorized | user request includes write + commit + push |
-| dynamic_agent_research | completed | official docs reviewed; sources captured in `docs/dynamic-agent-integration-plan.md` |
-| technical_plan | refined | `docs/dynamic-agent-integration-plan.md` |
-| starter_pack_rules | not-changed | this turn only records proposal, no runtime gate changes |
-| third_party_feedback | partially accepted | accepted campaign trigger/boundary feedback; rejected outdated claim that Workflow Trace validator is absent |
-| validation | completed | knowledge-promotion validator and diff hygiene passed |
+| risk_tier | high | `task_plan.md#Risk Tier` |
+| review_boundary | implementation-authorized | user request "继续优化" |
+| campaign_design | implemented | campaign templates + validator + eval fixtures |
+| starter_pack_template | updated | `multi-agent-campaign.md`, `campaign-manifest.json` |
+| validator | updated | `validate-dynamic-agent-campaign.py` |
+| eval | updated | case-49, trajectory fixture, behavior fixtures, smoke, run-workflow-evals |
+| validation | completed | py_compile, shell syntax, behavior eval, base smoke, workflow eval, root strict validators |
 
 ## Changed Files Manifest
 | category | files / source | status | notes |
 |---|---|---|---|
-| docs | `docs/dynamic-agent-integration-plan.md` | checked | proposal refined after third-party feedback |
-| root state | `task_plan.md`, `findings.md`, `progress.md` | checked | active task updated to current plan task |
-| starter-pack | none | not-needed | no starter execution changes this turn |
+| docs | `docs/dynamic-agent-integration-plan.md`, `workflow-details.md`, `validator-map.md` | checked | campaign boundary, validator entry, and P1 constraints |
+| templates | `multi-agent-campaign.md`, `campaign-manifest.json`, `role-review-packet.md` | checked | new campaign templates plus prior result-artifact wording |
+| validators | `validate-dynamic-agent-campaign.py`, `validate-role-review-packet.py` | checked | new campaign validator plus prior wording alignment |
+| eval/smoke | case-49, trajectory fixture, behavior runner, smoke, workflow eval runner | checked | positive/negative campaign fixtures included |
+| root state | `task_plan.md`, `findings.md`, `progress.md` | checked | active task id updated to current P1 task |
+| business repos | none | not-needed | no business project changes in this turn |
 
 ## Validation
 | check | result | command | exit code | evidence |
 |---|---|---|---|---|
-| knowledge promotion | PASS | `starter-pack/project/.agents/scripts/validate-knowledge-promotion.py --findings findings.md --task-plan task_plan.md --progress progress.md --strict-trigger --format json` | 0 | `status=pass`, `checked_rows=8` |
-| diff hygiene | PASS | `git diff --check` | 0 | no output |
+| python syntax | PASS | `python3 -m py_compile starter-pack/project/.agents/scripts/validate-dynamic-agent-campaign.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | no output |
+| shell syntax | PASS | `sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh && bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | no output |
+| behavior evals | PASS | `cd starter-pack/project && .agents/evals/behavior/run_behavior_evals.py` | 0 | campaign positive/negative fixtures pass |
+| base smoke | PASS | `cd starter-pack/project && .agents/scripts/verify-workflow-smoke.sh` | 0 | `Smoke passed` |
+| workflow evals | PASS | `cd starter-pack/project && .agents/scripts/run-workflow-evals.sh` | 0 | `Workflow evals passed` |
+| traceability | PASS | `python3 starter-pack/project/.agents/scripts/validate-traceability.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json` | 0 | `status=pass`, `scenario_rows=5`, `verification_rows=5`, `ledger_rows=5` |
+| evidence waivers | PASS | `python3 starter-pack/project/.agents/scripts/validate-evidence-waivers.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json` | 0 | `status=pass`, `ledger_rows=5` |
+| reviewer assessment | PASS | `python3 starter-pack/project/.agents/scripts/validate-reviewer-assessment.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json` | 0 | `status=pass`, `trigger_decision=assessment-only` |
+| knowledge promotion | PASS | `python3 starter-pack/project/.agents/scripts/validate-knowledge-promotion.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --strict-trigger --format json` | 0 | `status=pass`, `checked_rows=5` |
 
 ## Final Evidence Ledger
 | acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|
-| DAI-A1 | DAI-S1 | PASS | doc review | PASS | `docs/dynamic-agent-integration-plan.md` | technical plan refined |
-| DAI-A2 | DAI-S2 | PASS | git diff | PASS | terminal | no starter-pack rule change in diff |
-| DAI-A3 | DAI-S3 | PASS | knowledge validator | PASS | terminal | model profiles deferred |
-| DAI-A4 | not-needed | PASS | git commit/push | PASS | git | performed after validation; final hash reported in response |
+| DACP1-A1 | DACP1-S1 | PASS | smoke / review | PASS | manual note: smoke requires `multi-agent-campaign.md` | campaign template is derived artifact only |
+| DACP1-A2 | DACP1-S2 | PASS | smoke / review | PASS | manual note: smoke requires `campaign-manifest.json` | manifest has hard budget / sanitizer / metrics fields |
+| DACP1-A3 | DACP1-S1, DACP1-S2, DACP1-S3, DACP1-S4 | PASS | behavior eval | PASS | manual note: behavior runner records campaign validator positive/negative fixtures | validator rejects unsafe campaign shapes |
+| DACP1-A4 | DACP1-S5 | PASS | smoke / workflow eval | PASS | manual note: `case-49` and trajectory fixture included | starter-pack integration covered |
+| DACP1-A5 | DACP1-S5 | PASS | diff review | PASS | manual note: no runner/live eval/business repo change | non-goals preserved |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
@@ -47,21 +58,21 @@
 ## Isolated Reviewer
 | item | value |
 |---|---|
-| Required assessment | no |
-| Trigger decision | not-needed |
-| Reason | documentation-only plan task; no high/release rule implementation |
+| Required assessment | yes |
+| Trigger decision | assessment-only |
+| Reason | implementation follows the just-completed multi-agent consensus; new validator/eval evidence is more useful than another duplicate reviewer |
 | Authorization scope | none |
 | Start required | no |
 | Start result | not-needed |
 | Reviewer tool | not-needed |
 | Packet validator status | not-needed |
-| Review focus | not-needed |
-| Fallback | doc review, git diff, knowledge-promotion validator |
+| Review focus | architecture / eval-metrics / landing-risk from prior review |
+| Fallback | deterministic behavior eval, smoke, workflow eval, and strict root validators |
 
 ## Handoff
-- 当前阶段：completed / ready to commit.
-- 已完成：dynamic agent 技术方案、第三方反馈收敛修正、根三文件切换、knowledge-promotion validator、diff hygiene。
-- 正在做：commit / push.
-- 下一步：提交推送并汇报 commit hash。
-- 继续前重述：active task id `20260607-dynamic-agent-integration-plan`; scope is docs/root task-state only; no business repo or starter-pack runtime change.
-- 当前剩余风险：方案尚未落成 starter-pack 规则，需要后续 P1 单独实施；本轮没有验证业务项目效果。
+- 当前阶段：completed / validated.
+- 已完成：dynamic campaign template、campaign manifest template、structural validator、case-49、trajectory fixture、behavior fixtures、smoke/eval/validator-map/workflow-details integration.
+- 正在做：none.
+- 下一步：user review; commit / push if requested.
+- 继续前重述：active task id `20260607-dynamic-agent-campaign-p1`; scope is workflow repo starter-pack campaign artifact / validator / eval only.
+- 当前剩余风险：campaign 仍是可选派生 artifact；未在真实业务项目中收集 campaign metrics；未实现 role model profile。

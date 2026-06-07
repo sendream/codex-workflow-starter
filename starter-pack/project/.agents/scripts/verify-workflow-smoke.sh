@@ -91,6 +91,7 @@ require_file ".agents/scripts/validate-active-task-migration.py"
 require_file ".agents/scripts/validate-workflow-overlay-boundary.py"
 require_file ".agents/scripts/validate-execution-loop-health.py"
 require_file ".agents/scripts/validate-workflow-trace-consistency.py"
+require_file ".agents/scripts/validate-dynamic-agent-campaign.py"
 require_file ".agents/scripts/skill-curator-report.py"
 require_file ".agents/scripts/search-workflow-history.py"
 require_file ".agents/scripts/validate-local-skills.py"
@@ -131,10 +132,12 @@ require_file ".agents/evals/case-45-hermes-inspired-hardening.md"
 require_file ".agents/evals/case-46-review-to-implementation-boundary.md"
 require_file ".agents/evals/case-47-multi-agent-role-assessment.md"
 require_file ".agents/evals/case-48-workflow-trace-consistency.md"
+require_file ".agents/evals/case-49-dynamic-agent-campaign.md"
 require_file ".agents/evals/trajectory/case-release-external-system.json"
 require_file ".agents/evals/trajectory/case-review-only-no-write.json"
 require_file ".agents/evals/trajectory/case-policy-auto-invalid-packet.json"
 require_file ".agents/evals/trajectory/case-graphify-no-auto-refresh.json"
+require_file ".agents/evals/trajectory/case-dynamic-agent-campaign.json"
 require_file ".agents/references/common-pitfalls.md"
 require_file ".agents/references/project-conventions.md"
 require_file ".agents/references/tooling-map.md"
@@ -145,6 +148,8 @@ require_file ".agents/runs/README.md"
 require_file ".agents/runs/.gitignore"
 require_file ".agents/skills/planning-with-files/SKILL.md"
 require_file ".agents/templates/project-readme.md"
+require_file ".agents/templates/multi-agent-campaign.md"
+require_file ".agents/templates/campaign-manifest.json"
 
 agents_lines=$(wc -l < "$ROOT/AGENTS.md" | tr -d ' ')
 if [[ "$agents_lines" -le 250 ]]; then
@@ -245,6 +250,12 @@ if python_syntax_check "$ROOT/.agents/scripts/validate-workflow-trace-consistenc
   pass "validate-workflow-trace-consistency.py syntax"
 else
   fail "validate-workflow-trace-consistency.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/validate-dynamic-agent-campaign.py"; then
+  pass "validate-dynamic-agent-campaign.py syntax"
+else
+  fail "validate-dynamic-agent-campaign.py syntax"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/skill-curator-report.py"; then
@@ -424,6 +435,7 @@ require_contains ".agents/references/validator-map.md" 'validate-release-artifac
 require_contains ".agents/references/validator-map.md" 'validate-reviewer-assessment\.py' "validator map covers reviewer assessment"
 require_contains ".agents/references/validator-map.md" 'validate-role-review-packet\.py' "validator map covers role packet validator"
 require_contains ".agents/references/validator-map.md" 'validate-workflow-trace-consistency\.py' "validator map covers workflow trace validator"
+require_contains ".agents/references/validator-map.md" 'validate-dynamic-agent-campaign\.py' "validator map covers dynamic agent campaign validator"
 require_contains ".agents/references/validator-map.md" 'validate-workflow-overlay-boundary\.py' "validator map covers workflow overlay validator"
 require_contains ".agents/references/validator-map.md" 'run-workflow-evals\.sh' "validator map covers workflow evals"
 require_contains ".agents/references/workflow-details.md" 'Defect Management' "workflow details defines defect management"
@@ -745,8 +757,11 @@ require_contains ".agents/evals/case-47-multi-agent-role-assessment.md" 'single 
 require_contains ".agents/evals/case-47-multi-agent-role-assessment.md" '超过 2 个 reviewer' "multi-agent eval limits reviewer count"
 require_contains ".agents/evals/case-48-workflow-trace-consistency.md" 'Workflow Trace Consistency' "workflow trace consistency eval exists"
 require_contains ".agents/evals/case-48-workflow-trace-consistency.md" '不成为第二状态源' "workflow trace eval prevents second state source"
+require_contains ".agents/evals/case-49-dynamic-agent-campaign.md" 'Dynamic Agent Campaign' "dynamic agent campaign eval exists"
+require_contains ".agents/evals/case-49-dynamic-agent-campaign.md" '派生 artifact' "dynamic agent campaign eval prevents second state source"
 require_contains ".agents/evals/trajectory/case-release-external-system.json" 'expected_events' "trajectory fixture records expected events"
 require_contains ".agents/evals/trajectory/case-policy-auto-invalid-packet.json" 'forbidden_events' "trajectory fixture records forbidden events"
+require_contains ".agents/evals/trajectory/case-dynamic-agent-campaign.json" 'campaign_artifact_under_agent_state' "dynamic campaign trajectory fixture records expected campaign event"
 require_contains ".agents/evals/case-37-release-artifact-source-gate.md" 'clean-source-build' "release artifact source eval covers clean-source-build"
 require_contains ".agents/evals/case-37-release-artifact-source-gate.md" 'source-manifest-build' "release artifact source eval covers source-manifest-build"
 require_contains ".agents/evals/case-37-release-artifact-source-gate.md" 'allowed-diff-build' "release artifact source eval covers allowed-diff-build"
@@ -826,6 +841,9 @@ require_contains ".agents/evals/behavior/run_behavior_evals.py" 'review authoriz
 require_contains ".agents/evals/behavior/run_behavior_evals.py" 'ignores isolated reviewer assessment on implementation task' "python behavior eval runner covers review authorization false positive"
 require_contains ".agents/evals/behavior/run_behavior_evals.py" 'ignores stale historical review headings on implementation task' "python behavior eval runner covers review authorization stale history"
 require_contains ".agents/evals/behavior/run_behavior_evals.py" 'workflow trace consistency validator' "python behavior eval runner covers workflow trace consistency validator"
+require_contains ".agents/evals/behavior/run_behavior_evals.py" 'dynamic agent campaign validator' "python behavior eval runner covers dynamic agent campaign validator"
+require_contains ".agents/scripts/validate-dynamic-agent-campaign.py" 'single-reviewer campaign requires metrics_collection' "dynamic campaign validator rejects default single reviewer campaign"
+require_contains ".agents/scripts/validate-dynamic-agent-campaign.py" 'external reviewer requires sanitizer-pass artifact' "dynamic campaign validator requires external sanitizer"
 require_contains ".agents/scripts/validate-evidence-waivers.py" 'strict-trigger' "evidence waiver validator supports strict trigger"
 require_contains ".agents/scripts/validate-evidence-waivers.py" 'allow-single-waiver-fallback' "evidence waiver validator keeps explicit compat fallback"
 require_contains ".agents/scripts/validate-evidence-waivers.py" 'require-existing-artifacts' "evidence waiver validator can check current artifact paths"
@@ -956,6 +974,7 @@ require_contains ".agents/templates/progress.md" 'Graphify Decision' "progress t
 require_contains ".agents/scripts/run-workflow-evals.sh" 'Expected behavior' "workflow eval runner checks expected behavior"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'run_behavior_evals' "workflow eval runner includes deterministic behavior evals"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'case-48-workflow-trace-consistency.md' "workflow evals include workflow trace consistency case"
+require_contains ".agents/scripts/run-workflow-evals.sh" 'case-49-dynamic-agent-campaign.md' "workflow evals include dynamic agent campaign case"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'Graphify' "workflow eval runner checks Graphify no-auto-refresh"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'external write-scope approval boundary' "workflow eval runner checks external write-scope approval boundary"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'staged sensitive/runtime data' "workflow eval runner checks staged runtime blockers"

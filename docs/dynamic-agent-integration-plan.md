@@ -133,6 +133,7 @@ Rules:
 - No campaign file may grant write permission.
 - No campaign file may replace Final Evidence Ledger, Verification Waivers, or Release Artifact Source Gate.
 - Do not create a campaign for a single reviewer unless explicitly collecting campaign metrics or running a dynamic-agent experiment. A single Policy-Auto reviewer should use the existing `role-review/<role>/` packet and `progress.md` Role Review Summary.
+- External reviewer campaign packets require sanitized packet validation before anything is sent to Gemini, Claude, or another third-party model. Standing opt-in is necessary but not sufficient without sanitizer evidence.
 
 ## Trigger Model
 
@@ -149,7 +150,7 @@ Rules:
 
 | scenario | likely role |
 |---|---|
-| standard behavior change with ambiguous acceptance | requirements or qa |
+| standard behavior change where ambiguity changes implementation path, interface contract, permissions, data flow, or verification strategy | requirements or qa |
 | cross-layer field contract | requirements or qa |
 | DB / data-flow change without release | architecture or qa |
 | repeated failure in same issue | qa or plan-consistency |
@@ -159,18 +160,21 @@ Rules:
 
 Create a campaign only when two or more reviewers are selected, when dynamic-agent experimentation is explicit, when campaign metrics are being collected, or when a broad audit needs multiple independent slices. These scenarios are candidates, not default campaign requirements.
 
-| scenario | roles |
+Except for `release + external-system`, selecting two reviewers requires an explicit experiment / budget note or a broad-audit justification. Otherwise keep the campaign at one role reviewer and use the existing role-review packet.
+
+| scenario | role options | campaign rule |
 |---|---|
-| release + external-system | release + security or qa |
-| release artifact with dirty worktree | release + qa |
-| auth / permission / tenant isolation | security + qa |
-| broad codebase audit | architecture / security / qa, selected by risk |
-| long session with context-loss symptoms | plan-consistency + qa |
-| multiple waivers / tooling gaps | qa + release |
+| release + external-system | release + security or qa | two reviewers allowed when risk faces differ |
+| release artifact with dirty worktree | release, qa | two reviewers only with explicit experiment / budget unless also external-system |
+| auth / permission / tenant isolation | security, qa | default one reviewer; two only with explicit experiment / budget |
+| broad codebase audit | architecture / security / qa, selected by risk | two or more slices only with broad-audit justification and budget |
+| long session with context-loss symptoms | plan-consistency, qa | default one reviewer; two only with explicit experiment / budget |
+| multiple waivers / tooling gaps | qa, release | default one reviewer; two only with explicit experiment / budget |
 
 ### Hard Limits
 
-- Default campaign size: 1 reviewer.
+- Default role-review size: 1 reviewer.
+- Default campaign state: not-created unless campaign criteria are met.
 - `release + external-system` maximum without explicit user budget: 2 reviewers.
 - More than 2 reviewers requires explicit user scope, time, and token budget.
 - Implementation worker remains disabled by default.
@@ -211,9 +215,13 @@ Required fields:
 | selected_roles | release, qa |
 | non-selected_roles | security not-needed because no auth / secret / tenant change |
 | max_reviewers | 2 |
+| max_turns_or_messages | 3 turns / 10 messages / not-available |
 | max_files_per_reviewer | 12 |
 | max_findings_per_reviewer | 10 |
-| stop_conditions | packet insufficient, secret suspicion, timeout |
+| max_elapsed_minutes | 20 |
+| token_budget_class | low / medium / high / exact-if-available |
+| external_reviewer_sanitizer | not-needed / sanitizer-pass artifact |
+| stop_conditions | packet insufficient, secret suspicion, timeout, token budget reached |
 
 ### Phase 3: Packet Generation
 
@@ -278,7 +286,20 @@ Campaign metrics should be written as derived artifact:
   "findings_accepted": 3,
   "findings_needs_more_evidence": 2,
   "findings_rejected": 1,
+  "false_positive_count": 1,
+  "review_incomplete_count": 0,
+  "tool_error_count": 0,
+  "retry_count": 0,
+  "accepted_severity_count": {
+    "S0": 0,
+    "S1": 1,
+    "S2": 2,
+    "S3": 0
+  },
+  "plan_changed_by_reviewer": true,
   "elapsed_minutes": 18,
+  "token_accounting": "unavailable",
+  "token_budget_class": "medium",
   "model_profiles": {
     "release": "high-risk-review",
     "qa": "balanced-review"
@@ -306,7 +327,7 @@ Rules:
 - Cheap profiles cannot produce final security / release pass.
 - Cheap profiles cannot access secrets or write files.
 - High-risk reviewers default to inherited main model + xhigh reasoning until metrics prove a cheaper option is safe.
-- Model profile must be recorded in Agent Brief or Reviewer Execution Metadata.
+- Model profile belongs in Reviewer Execution Metadata, not Agent Brief. Agent Brief describes the task contract; model profile is runtime configuration.
 
 ## Adversarial Verification Pattern
 
@@ -342,6 +363,8 @@ Potential future checks:
 | campaign says 3 reviewers without explicit budget | fail |
 | campaign has reviewer result but no main disposition | fail |
 | campaign has external reviewer without standing opt-in | fail |
+| campaign has external reviewer without sanitized packet validation | fail |
+| campaign manifest misses hard budget fields | fail |
 | campaign metrics missing accepted/rejected counts | warning |
 | cheap profile used for release final pass | fail |
 
@@ -380,6 +403,19 @@ starter-pack/project/.agents/references/reviewers.md or workflow-details.md sect
 ```
 
 Keep the feature disabled until validator coverage exists.
+
+P1 implementation requires hard budget fields in every campaign manifest:
+
+```text
+max_reviewers
+max_turns_or_messages
+max_files_per_reviewer
+max_findings_per_reviewer
+max_elapsed_minutes
+token_budget_class or exact token accounting when available
+```
+
+External reviewer campaigns also require sanitizer-pass evidence before any external model receives a packet.
 
 ### P1: Validator and Eval
 
