@@ -17,7 +17,7 @@
 | role_packet_validator | hardened | `validate-role-review-packet.py` |
 | trajectory_eval | consumed | `run_behavior_evals.py` validates trajectory fixture schema |
 | docs_templates_cases | aligned | case-49, dynamic-agent plan, role/campaign templates, smoke |
-| validation | completed | py_compile, shell syntax, behavior eval, base smoke, workflow eval, strict root validators, diff check |
+| validation | completed | py_compile, shell syntax, behavior eval, base smoke, full profile smoke, workflow eval, strict root validators, diff check |
 
 ## Review / Audit Boundary
 | item | value |
@@ -35,6 +35,7 @@
 |---|---|---|---|
 | validators | `validate-dynamic-agent-campaign.py`, `validate-role-review-packet.py` | checked | pass artifact, result/disposition, selected role, token budget, output contract, state-source semantics hardened |
 | eval/smoke | `run_behavior_evals.py`, `case-49-dynamic-agent-campaign.md`, `verify-workflow-smoke.sh` | checked | new negative fixtures and trajectory schema consumption |
+| full profile smoke | `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh` | checked | stale explicit-approval reviewer assertion replaced with Policy-Auto start authority assertion |
 | templates | `role-review-packet.md`, `multi-agent-campaign.md`, `campaign-manifest.json` | checked | packet/campaign path, write-scope wording, progress disposition link, metrics default/model profile default aligned |
 | docs | `docs/dynamic-agent-integration-plan.md` | checked | P1 implemented / runtime deferred wording corrected |
 | root state | `task_plan.md`, `findings.md`, `progress.md` | checked | active task id updated to current hardening task |
@@ -45,8 +46,10 @@
 |---|---|---|---|---|
 | python syntax | PASS | `python3 -m py_compile starter-pack/project/.agents/scripts/validate-dynamic-agent-campaign.py starter-pack/project/.agents/scripts/validate-role-review-packet.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | no output |
 | shell syntax | PASS | `sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh && bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | no output |
+| full profile shell syntax | PASS | `bash -n starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | no output |
 | behavior evals | PASS | `cd starter-pack/project && .agents/evals/behavior/run_behavior_evals.py` | 0 | includes trajectory fixture schema and new campaign/packet negative fixtures |
 | base smoke | PASS | `cd starter-pack/project && .agents/scripts/verify-workflow-smoke.sh` | 0 | `Smoke passed` |
+| full profile smoke | PASS | `tmp=$(mktemp -d); starter-pack/scripts/apply-starter-pack.sh --project-dir "$tmp/project" --overwrite --profile full --merge-hooks --hook-root-strategy workspace-absolute; cd "$tmp/project" && .agents/scripts/verify-workflow-smoke.sh` | 0 | `Smoke passed` |
 | workflow evals | PASS | `cd starter-pack/project && .agents/scripts/run-workflow-evals.sh` | 0 | `Workflow evals passed` |
 | workflow trace consistency | PASS | `python3 starter-pack/project/.agents/scripts/validate-workflow-trace-consistency.py --root . --strict-trigger --format json` | 0 | `status=pass`, `workflow_trace_rows=8` |
 | review authorization | PASS | `python3 starter-pack/project/.agents/scripts/validate-review-authorization.py --root . --strict-trigger --format json` | 0 | `status=pass`, `mode=implementation-authorized` |
@@ -64,7 +67,7 @@
 | DACH-A2 | DACH-S2, DACH-S3 | PASS | behavior eval | PASS | manual note: command output shows behavior eval pass | role alignment, disposition, budget, tracker guard covered |
 | DACH-A3 | DACH-S4 | PASS | behavior eval | PASS | manual note: command output shows behavior eval pass | role result contract and state-source policy semantics covered |
 | DACH-A4 | DACH-S5 | PASS | behavior eval | PASS | manual note: command output includes `trajectory fixtures expose consumed static schema` | trajectory fixtures are consumed by deterministic eval |
-| DACH-A5 | DACH-S6 | PASS | smoke / workflow eval / syntax | PASS | command outputs: smoke/eval pass | docs/templates/smoke/eval aligned; no runner/live eval/business write |
+| DACH-A5 | DACH-S6 | PASS | smoke / workflow eval / syntax | PASS | command outputs: base/full smoke and workflow eval pass | docs/templates/smoke/eval aligned; no runner/live eval/business write |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |

@@ -30,6 +30,7 @@
   - `starter-pack/project/.agents/templates/multi-agent-campaign.md`
   - `starter-pack/project/.agents/templates/campaign-manifest.json`
   - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
+  - `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
   - `docs/dynamic-agent-integration-plan.md`
   - root `task_plan.md` / `progress.md` / `findings.md`
 - Out of scope:
@@ -65,7 +66,7 @@
 | DACH-A2 campaign role, disposition, and budget consistency | DACH-S2, DACH-S3 | command | behavior eval missing-result / missing-disposition / selected-role-missing / three-no-budget / disposition-tracker fixtures | block | PASS |
 | DACH-A3 role packet output and state-source semantics | DACH-S4 | command | behavior eval invalid result contract and reversed state_source_policy fixtures | block | PASS |
 | DACH-A4 trajectory fixtures are consumed | DACH-S5 | command | behavior runner schema check over `.agents/evals/trajectory/*.json` | block | PASS |
-| DACH-A5 docs/templates/smoke/eval aligned | DACH-S6 | command | py_compile, shell syntax, base smoke, workflow eval, root strict validators | block | PASS |
+| DACH-A5 docs/templates/smoke/eval aligned | DACH-S6 | command | py_compile, shell syntax, base smoke, full profile smoke, workflow eval, root strict validators | block | PASS |
 
 ## Review / Audit Boundary
 | item | value |
@@ -84,4 +85,4 @@
 - Authorization scope: not-needed.
 - Start required: no.
 - Reason: this implementation directly remediates the immediately preceding multi-agent review findings; no new independent factual scope appeared after the fixes.
-- Fallback: deterministic behavior eval, base smoke, workflow eval, root strict validators, and `git diff --check`.
+- Fallback: deterministic behavior eval, base/full smoke, workflow eval, root strict validators, and `git diff --check`.

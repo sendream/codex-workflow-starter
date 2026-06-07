@@ -364,7 +364,7 @@ require_contains "code_review.md" 'fast path / `low`.*micro-local-check|micro-lo
 require_contains "code_review.md" 'tooling-map\.md' "code review guide references tooling map"
 require_contains "code_review.md" 'tooling-router\.py' "code review guide references tooling router"
 require_contains "code_review.md" 'Risk Tier' "code review guide uses risk tier"
-require_contains "code_review.md" '用户明确同意' "code review guide requires explicit approval for subagent review"
+require_contains "code_review.md" 'Policy-Auto|start authority|Start Authority' "code review guide defines policy-auto reviewer start authority"
 require_contains "code_review.md" '继承主 Codex.*模型版本' "code review documents Codex subagent model inheritance"
 require_contains "code_review.md" 'reasoning_effort.*xhigh' "code review documents xhigh high-risk reviewer effort"
 require_contains "code_review.md" '不是新的触发条件' "code review prevents xhigh from becoming a trigger"
