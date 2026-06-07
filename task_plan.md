@@ -1,68 +1,65 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260606-policy-auto-reviewer-runtime-policy-hardening`
-- Current task: `20260606-policy-auto-reviewer-runtime-policy-hardening`
-- User request: 全部修复多子 agent / Policy-Auto reviewer 规则中“用户明确要求子代理才可启动”的旧口径漂移。
-- Current phase: validation complete.
+- Active task id: `20260607-dynamic-agent-integration-plan`
+- Current task: `20260607-dynamic-agent-integration-plan`
+- User request: 把 dynamic agent 深度融合调研后的技术方案详细写下来，并提交推送。
+- Current phase: documentation / validation.
 
 ## Risk Tier
-- Tier: high
-- Impact Scope: starter-pack workflow governance
-- Reason: 修改多 agent 启动语义、reviewer assessment validator、role packet template、workflow details、code review 和 eval/smoke，会影响所有业务项目后续高风险、发布和外部影响任务的审查行为。
+- Tier: standard
+- Impact Scope: file-linked
+- Reason: 本轮只新增仓库级方案文档，并同步根三文件；不修改 starter-pack 执行规则、validator、模板或业务项目。
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| PAR-A1 | 统一 Policy-Auto reviewer 语义。 | high / release / external-system 的内部只读 reviewer 不再因“缺少逐次用户授权”被跳过；项目级 policy-auto 是有效 start authority。 | behavior eval / smoke |
-| PAR-A2 | 明确运行时工具政策阻断。 | 如果 system/developer/tool policy 不允许本轮调用 subagent，记录 `runtime-policy-blocked` 或 `explicit-delegation-required`，不得写成 `tool-unavailable` 或 no-auth skip。 | behavior eval |
-| PAR-A3 | 强化 reviewer assessment validator。 | strict 模式拒绝 release/external-system preferred reviewer 的 no-authorization fallback；runtime-policy typed non-start 必须有 fallback 和 Role Review Summary。 | behavior eval |
-| PAR-A4 | 收敛 reviewer packet 权限边界。 | packet 使用 `repo_write_scope=none` 和 packet-scoped result artifact，避免把 reviewer result artifact 误读成 repo 写权限。 | role packet validator / smoke |
-| PAR-A5 | 清理旧术语和误导性测试标签。 | starter 文档、case-47、smoke 不再把内部 Policy-Auto reviewer 描述成必须逐次显式用户授权。 | rg / smoke |
+| DAI-A1 | 写入 dynamic agent 深度融合技术方案。 | 文档说明外部经验、当前吸收程度、缺口、目标架构、触发策略、campaign artifact、model profile、eval 和路线图。 | doc review / grep |
+| DAI-A2 | 避免把方案误写成当前执行 gate。 | 文档明确 proposal / deferred implementation，不改 starter-pack 规则，不创建 runner 或第二状态源。 | doc review / git diff |
+| DAI-A3 | 记录 role-based model profile 后续优化。 | `findings.md` 保留 deferred backlog，并在本方案中给出 profile 设计。 | knowledge validator |
+| DAI-A4 | 提交并推送方案。 | commit 包含方案文档和根三文件更新，push 到远端。 | git status / git push |
 
 ## Scope
-- In scope: `/home/lsy/code/codex-workflow` root workflow files and `starter-pack/project` base workflow files.
-- Out of scope: business repos, Codex Home, deploy, commit, push, live external reviewer execution.
+- In scope: `/home/lsy/code/codex-workflow/docs/dynamic-agent-integration-plan.md`、根 `task_plan.md`、`findings.md`、`progress.md`。
+- Out of scope: starter-pack 执行规则、business repos、Codex Home、deploy、live reviewer、dynamic workflow runner。
 
 ## Negative Constraints
-- Do not make low / fast path use policy-auto reviewer.
-- Do not allow external model reviewer under internal policy-auto.
-- Do not allow implementation worker, write, deploy, DB write, push, external-write, or secrets access without explicit user authorization.
-- Do not introduce a new workflow runner or second state source.
+- 不把技术方案写进 starter-pack 变成当前执行规则。
+- 不引入 default dynamic runner、LangGraph / CrewAI / AutoGen runtime 或第二状态源。
+- 不修改业务项目。
+- 不运行 live LLM eval 或外部 reviewer。
+- 不提交未说明的历史脏文件；保留本轮相关变更。
 
 ## Behavior Scenarios
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|
-| PAR-S1 | release owner | release/external-system has preferred reviewer signals | assessment validator runs | no-authorization fallback fails | old "no user authorization" skip | PAR-A1, PAR-A3 | behavior eval | command | pass |
-| PAR-S2 | main Codex | internal reviewer is policy-auto but runtime tool policy blocks subagent call | progress records assessment | result is `explicit-delegation-required` or `runtime-policy-blocked` with local fallback | mislabel as `tool-unavailable` | PAR-A2 | behavior eval | command | pass |
-| PAR-S3 | reviewer packet validator | reviewer packet declares result artifact but no repo writes | packet validator runs | `repo_write_scope=none` is accepted | old `write_scope` ambiguity | PAR-A4 | smoke / behavior eval | command | pass |
-| PAR-S4 | low-risk task | fast path task has no reviewer authorization | reviewer assessment validator runs | policy-auto reviewer start is rejected | multi-agent flow tax on low tasks | PAR-A1 | behavior eval | command | pass |
-| PAR-S5 | maintainer | docs / eval / smoke are searched for old terms | residual scan runs | obsolete `explicit-user`, `Granted by`, old no-auth phrases are absent except allowed task/session authorization wording | cold-start learns old rule | PAR-A5 | rg / smoke | command | pass |
+| DAI-S1 | workflow maintainer | current workflow has policy-auto reviewer governance | dynamic-agent plan is documented | plan distinguishes governance already done from productivity gaps | overclaim that current integration is complete | DAI-A1 | doc review | manual / grep | pending |
+| DAI-S2 | future implementer | reads the plan before changing starter-pack | plan provides phased rollout and non-goals | implementation can start from P1 campaign templates/validator, not runtime | accidental runner or second state source | DAI-A2 | doc review | manual / grep | pending |
+| DAI-S3 | cost optimizer | wants cheaper subagent models | plan defines model profiles and safety constraints | cheap profiles cannot final-pass release/security without metrics | unsafe model downgrade | DAI-A3 | knowledge validator | command | pending |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | evidence method | required checks | blocking | evidence |
 |---|---|---|---|---|---|
-| PAR-A1 Policy-Auto start authority | PAR-S1, PAR-S4 | command | reviewer assessment behavior eval | block | `cd starter-pack/project && .agents/evals/behavior/run_behavior_evals.py` |
-| PAR-A2 runtime policy typed fallback | PAR-S2 | command | behavior eval runtime-policy blocked fixture | block | `cd starter-pack/project && .agents/evals/behavior/run_behavior_evals.py` |
-| PAR-A3 validator strictness | PAR-S1, PAR-S2 | command | py_compile + workflow evals | block | commands in `progress.md` |
-| PAR-A4 packet scope split | PAR-S3 | command | role packet validator + smoke | block | commands in `progress.md` |
-| PAR-A5 terminology cleanup | PAR-S5 | command | rg residual scan + smoke | block | commands in `progress.md` |
+| DAI-A1 technical plan exists | DAI-S1 | file check | `docs/dynamic-agent-integration-plan.md` exists and covers key sections | block | pending |
+| DAI-A2 no starter execution change | DAI-S2 | git diff | only docs/root three-file state changed | block | pending |
+| DAI-A3 deferred model profiles recorded | DAI-S3 | command | `validate-knowledge-promotion.py` strict pass | block | pending |
+| DAI-A4 git delivery | not-needed | command | commit and push complete | block | pending |
 
 ## Review / Audit Boundary
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user message "全部修复" |
-| Allowed write scope | `/home/lsy/code/codex-workflow` workflow/starter-pack/root files |
-| Prohibited actions | business-code-write / deploy / external-write / commit / push |
+| Authorization source | user message "把技术方案详细写下来，然后提交并推送" |
+| Allowed write scope | `/home/lsy/code/codex-workflow` docs and root task state files |
+| Prohibited actions | business-code-write / deploy / external-write / starter-pack rule changes |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
 ## Isolated Reviewer Assessment
-- Required assessment: yes.
-- Trigger decision: assessment-only.
+- Required assessment: no.
+- Trigger decision: not-needed.
 - Authorization scope: none.
 - Start required: no.
-- Reason: the user requested full remediation after a multi-agent audit; this implementation is deterministic workflow hardening and is verified by validators/evals/smoke.
-- Fallback: py_compile, shell syntax, behavior eval, workflow eval, base smoke, starter contract, residual term scan.
+- Reason: documentation-only plan task; no high/release rule implementation in this turn.
+- Fallback: local document review, git diff, knowledge-promotion validator.
