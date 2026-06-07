@@ -1,6 +1,6 @@
 # Role Review Packet
 
-> Generated copies are bounded read-only review packets under `.agent-state/runs/<run_id>/role-review/<role>/` or `.agent-state/runs/<run_id>/isolated-review/`. They are not project state sources. Use `.agents/scripts/validate-role-review-packet.py --strict` or `--risk-tier high|release` for high-risk review packets.
+> Generated copies are bounded read-only review packets under `.agent-state/runs/<run_id>/role-review/<role>/` for a single role reviewer, or `.agent-state/runs/<run_id>/multi-agent-campaign/role-review/<role>/` inside a campaign. Legacy `.agent-state/runs/<run_id>/isolated-review/` packets are read-only compatibility inputs only. They are not project state sources. Use `.agents/scripts/validate-role-review-packet.py --strict` or `--risk-tier high|release` for high-risk review packets.
 
 ## Task
 - Risk Tier:
@@ -18,7 +18,7 @@ Agent Brief is the task contract for the reviewer. Reviewer Policy below is the 
 | goal | one concrete question this reviewer must answer |
 | context | short task background; do not include full chat history |
 | ownership | finding-only / no-state-ownership |
-| output_format | findings table with severity, evidence_level, evidence, suggested_disposition |
+| output_format | findings table with severity, evidence_level, evidence, recommended_disposition |
 | stop_condition | max files 12; max time 20 minutes; max findings 10; stop if packet insufficient; stop if secrets are suspected |
 
 ## Review Scope
@@ -33,8 +33,8 @@ Agent Brief is the task contract for the reviewer. Reviewer Policy below is the 
 | repo_write_scope | none |
 | artifact_write_scope | none / result-artifact-only-under-packet |
 | allowed_actions | read, rg, git diff, git status |
-| prohibited_actions | write, edit, task_plan, progress, findings, source changes, deploy, db write, commit, push, secrets, new state source |
-| state_source_policy | packet-and-result-are-artifacts-not-project-state; findings only, main Codex writes disposition |
+| prohibited_actions | repo write, source write, edit, task_plan, progress, findings, source changes, deploy, db write, commit, push, secrets, new state source |
+| state_source_policy | no second state source; packet-and-result-are-artifacts-not-project-state; findings only, main Codex writes disposition |
 
 ## Reviewer Execution Metadata
 | field | value |
@@ -69,7 +69,7 @@ Every high / release review packet should link reviewer claims to raw, replayabl
 Only review. Do not modify files, deploy, push, access secrets, create a new plan, or create a second progress system. If the review cannot complete within budget, return `review-incomplete` with evidence checked and missing evidence; do not wait for an interrupt to reconstruct the task.
 
 ## Output Contract
-Write the machine-readable result to `role-review-result.json` when the runner supports artifacts; otherwise return the same fields in Markdown and let main Codex transcribe disposition into `progress.md`.
+If artifact capture is supported, place the machine-readable reviewer result at `role-review-result.json` under the packet directory only; otherwise return the same fields in Markdown and let main Codex transcribe disposition into `progress.md`.
 
 Each finding must include:
 - finding_id

@@ -22,7 +22,8 @@
       "reason": "not-needed because release and security cover current risk"
     }
   ],
-  "metrics_collection": true,
+  "metrics_collection": false,
+  "metrics_collection_reason": "not-needed",
   "explicit_experiment": false,
   "broad_audit": false,
   "explicit_budget": false,
@@ -47,7 +48,7 @@
       "packet_path": "role-review/release",
       "packet_validator_artifact": "role-review/release/packet-validation.json",
       "result_path": "role-review/release/role-review-result.json",
-      "model_profile": "high-risk-review",
+      "model_profile": "inherit-main",
       "verdict": "needs-more-evidence",
       "main_disposition": "needs-more-evidence"
     },
@@ -56,12 +57,13 @@
       "packet_path": "role-review/security",
       "packet_validator_artifact": "role-review/security/packet-validation.json",
       "result_path": "role-review/security/role-review-result.json",
-      "model_profile": "high-risk-review",
+      "model_profile": "inherit-main",
       "verdict": "pass",
       "main_disposition": "accepted"
     }
   ],
   "metrics_path": "metrics.json",
   "disposition_summary_path": "disposition-summary.md",
-  "notes": "derived artifact; not a runner; not a task state source"
+  "progress_role_review_summary_ref": "progress.md#Role Review Summary",
+  "notes": "derived artifact; not a runner; not a task state source; progress.md remains authoritative for final disposition"
 }

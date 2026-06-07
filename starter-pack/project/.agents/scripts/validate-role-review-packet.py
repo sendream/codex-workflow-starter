@@ -81,7 +81,7 @@ VALID_AGENT_ROLES = {
 }
 VALID_TASK_CLASSES = {"exploration", "review", "verification", "handoff", "scoped-implementation"}
 READ_ONLY_OWNERSHIPS = {"finding-only", "no-state-ownership"}
-OUTPUT_FORMAT_TERMS = ("severity", "evidence_level", "evidence", "suggested_disposition")
+OUTPUT_FORMAT_TERMS = ("severity", "evidence_level", "evidence", "recommended_disposition")
 STOP_CONDITION_TERMS = (
     "max files",
     "max file",
@@ -399,8 +399,13 @@ def validate_reviewer_policy(packet: Path) -> list[str]:
             errors.append(f"review-packet.md: Reviewer Policy prohibited_actions must include {term}")
 
     state_source_policy = normalize_policy_text(policy.get("state_source_policy", ""))
-    if state_source_policy and "second" not in state_source_policy:
-        errors.append("review-packet.md: Reviewer Policy state_source_policy must forbid second state sources")
+    state_terms = ("second state source", "new state source", "second", "new")
+    denial_terms = ("no", "forbid", "forbidden", "must not", "do not", "not ", "禁止", "不得", "不能")
+    if state_source_policy:
+        has_state_term = any(term in state_source_policy for term in state_terms)
+        has_denial = any(term in state_source_policy for term in denial_terms)
+        if not (has_state_term and has_denial):
+            errors.append("review-packet.md: Reviewer Policy state_source_policy must explicitly forbid second/new state sources")
     return errors
 
 
@@ -472,6 +477,13 @@ def validate_role_review_result(packet: Path) -> list[str]:
     errors: list[str] = []
     role = normalize_brief_value(str(payload.get("role", "")))
     verdict = normalize_brief_value(str(payload.get("verdict", "")))
+    review_packet = packet / "review-packet.md"
+    if review_packet.is_file():
+        brief_rows = extract_table(review_packet.read_text(encoding="utf-8", errors="ignore"), "## Agent Brief")
+        brief = {normalize_key(row.get("field", "")): row.get("value", "") for row in brief_rows}
+        brief_role = normalize_brief_value(brief.get("role", ""))
+        if brief_role and role != brief_role:
+            errors.append("role-review-result.json: role must match Agent Brief role")
     if role not in VALID_AGENT_ROLES:
         errors.append("role-review-result.json: role must match a valid Agent Brief role")
     if verdict not in VERDICTS:
@@ -489,8 +501,20 @@ def validate_role_review_result(packet: Path) -> list[str]:
         finding_id = str(finding.get("finding_id", f"#{index}"))
         severity = str(finding.get("severity", "")).upper()
         evidence_level = str(finding.get("evidence_level", "")).lower()
+        linked_acceptance_id = str(finding.get("linked_acceptance_id", "")).strip()
+        linked_scenario_id = str(finding.get("linked_scenario_id", "")).strip()
+        claim = str(finding.get("claim", "")).strip()
         evidence = str(finding.get("evidence", "")).strip()
-        disposition = normalize_brief_value(str(finding.get("suggested_disposition", "")))
+        disposition_value = finding.get("recommended_disposition", finding.get("suggested_disposition", ""))
+        disposition = normalize_brief_value(str(disposition_value))
+        if "recommended_disposition" not in finding and "suggested_disposition" not in finding:
+            errors.append(f"role-review-result.json finding {finding_id}: recommended_disposition is missing")
+        if not linked_acceptance_id:
+            errors.append(f"role-review-result.json finding {finding_id}: linked_acceptance_id is missing")
+        if not linked_scenario_id:
+            errors.append(f"role-review-result.json finding {finding_id}: linked_scenario_id is missing")
+        if not claim:
+            errors.append(f"role-review-result.json finding {finding_id}: claim is missing")
         if severity not in SEVERITIES:
             errors.append(f"role-review-result.json finding {finding_id}: severity must be S0/S1/S2/S3")
         if evidence_level not in EVIDENCE_LEVELS:
@@ -500,7 +524,7 @@ def validate_role_review_result(packet: Path) -> list[str]:
         if severity in {"S0", "S1"} and evidence_level != "direct":
             errors.append(f"role-review-result.json finding {finding_id}: S0/S1 findings require direct evidence")
         if disposition and disposition not in DISPOSITIONS:
-            errors.append(f"role-review-result.json finding {finding_id}: suggested_disposition is invalid")
+            errors.append(f"role-review-result.json finding {finding_id}: recommended_disposition is invalid")
     return errors
 
 

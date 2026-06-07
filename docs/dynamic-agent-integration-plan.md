@@ -1,7 +1,7 @@
 # Dynamic Agent Integration Plan
 
 Last updated: 2026-06-07
-Status: proposal / deferred implementation
+Status: P1 artifact / validator landed; runtime and model profiles deferred
 Owner: Codex workflow maintainers
 
 > This document is a technical plan for the workflow repository. It is not a project runtime rule, not a second state source, and not a default dynamic workflow runner.
@@ -63,20 +63,20 @@ Reference links:
 | Context isolation | role-review packet | Strong for review; weak for broader multi-agent planning campaigns. |
 | Stop conditions | Agent Brief stop condition | Strong; keep validating. |
 | Main Codex accountability | Role Review Summary and disposition | Strong; avoids second decision authority. |
-| Deterministic path checks | Workflow Trace consistency validator and static trajectory fixtures | Implemented foundation; campaign-level consistency checks are planned. |
+| Deterministic path checks | Workflow Trace consistency validator, static trajectory fixtures, and campaign structural validator | Implemented foundation; live agent trajectory grading remains deferred. |
 | No second runtime | No workflow runner by default | Correct for this starter-pack. |
 
 ### Gaps
 
 | gap | impact |
 |---|---|
-| No standard multi-agent campaign artifact | Multi-reviewer runs are hard to compare, replay, or measure. |
+| Campaign artifact is not yet proven in business tasks | Multi-reviewer runs can now be recorded, but quality / cost value is not yet measured from real projects. |
 | Planning-stage challenge is under-specified | Main Codex may still self-confirm requirements, plan, or design in high-risk tasks. |
-| No accepted-finding metrics | We cannot prove whether multi-agent review reduced defects or only added flow tax. |
+| No accepted-finding metrics from real tasks | We cannot prove whether multi-agent review reduced defects or only added flow tax. |
 | No role-based model profile | All internal reviewers inherit the main model; this is safe but not cost-optimal. |
 | No small-slice trial rule for broad dynamic campaigns | Large audits may overrun tokens before proving value. |
 | No adversarial verification pattern | Reviewer findings may still be direct hallucinations unless independently checked. |
-| No campaign-level cost / time ledger | Dynamic agent value cannot be evaluated against cost. |
+| No real-project campaign cost / time ledger yet | Dynamic agent value cannot be evaluated against cost until business-project campaigns produce metrics. |
 
 ## Target Architecture
 
@@ -352,7 +352,7 @@ Do not use this for fast path or ordinary standard work.
 
 ## Workflow Trace / Eval Extensions
 
-The existing Workflow Trace consistency validator should remain deterministic. It should eventually check campaign-level records, but without starting live agents.
+The existing Workflow Trace consistency validator should remain deterministic. Campaign-level records are checked by the campaign structural validator and static trajectory fixture schema checks, without starting live agents.
 
 Potential future checks:
 
@@ -381,7 +381,7 @@ case-52-campaign-metrics
 
 ### P0: Documentation and Backlog
 
-Status: this document.
+Status: complete.
 
 - Record role-based model profiles as deferred work.
 - Record dynamic campaign as a future enhancement.
@@ -402,7 +402,7 @@ Add docs:
 starter-pack/project/.agents/references/reviewers.md or workflow-details.md section
 ```
 
-Keep the feature disabled until validator coverage exists.
+Status: implemented as derived artifact templates plus structural validator and static eval fixtures. The feature remains optional and is not a runtime.
 
 P1 implementation requires hard budget fields in every campaign manifest:
 
@@ -428,6 +428,7 @@ trajectory fixtures for campaign constraints
 ```
 
 Validation is structural only. It must not start live reviewers.
+Status: implemented for campaign artifact structure, hard budgets, external reviewer sanitizer evidence, role result closure, metrics, and state-source boundaries.
 
 ### P2: Controlled Trial in Business Projects
 

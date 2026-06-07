@@ -40,12 +40,16 @@
 | release | role-review/release/ | role-review/release/packet-validation.json | role-review/release/role-review-result.json | accepted / rejected / needs-more-evidence / deferred |
 
 ## Disposition Summary
-| finding / role | severity | evidence level | main disposition | follow-up |
+| finding / role | severity | evidence level | main disposition | disposition_target |
 |---|---|---|---|---|
-| 待填写 | S0 / S1 / S2 / S3 | direct / indirect / unverified | accepted / rejected / needs-more-evidence / deferred | task_plan / evidence / waiver / defer |
+| 待填写 | S0 / S1 / S2 / S3 | direct / indirect / unverified | accepted / rejected / needs-more-evidence / deferred | progress.md#Role Review Summary / task_plan acceptance id / waiver id / evidence id |
 
 ## Metrics
 Write machine-readable metrics to `metrics.json`. Do not hand-maintain metrics as task state.
+
+## State Link
+- Progress reference: `progress.md#Role Review Summary`
+- Campaign disposition rows are derived copies / links only; final closure remains in the current task state.
 
 ## Validation
 Run:

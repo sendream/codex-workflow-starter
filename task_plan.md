@@ -1,42 +1,42 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260607-dynamic-agent-campaign-p1`
-- Current task: `20260607-dynamic-agent-campaign-p1`
-- User request: 继续优化 dynamic agent integration，将 campaign artifact / validator / eval 从方案落到 starter pack。
+- Active task id: `20260607-dynamic-agent-campaign-hardening`
+- Current task: `20260607-dynamic-agent-campaign-hardening`
+- User request: 根据多 agent 审查发现，全面修复 dynamic agent campaign 方案和实现中的 validator / eval / 文档一致性问题。
 - Current phase: validation complete.
 
 ## Risk Tier
 - Tier: high
 - Impact Scope: starter-pack workflow governance
-- Reason: 新增 dynamic-agent campaign 模板、validator 和 eval，会影响 future multi-reviewer campaign 的结构边界、外部 reviewer 安全前置和工作流回归入口。
+- Reason: 这次修改加硬 multi-agent campaign、role packet、trajectory fixture 和 smoke/eval 规则，影响后续高风险 reviewer campaign 的边界和回归判断。
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| DACP1-A1 | 增加 dynamic agent campaign 派生 artifact 模板。 | 模板明确只位于 `.agent-state/runs/<run_id>/multi-agent-campaign/`，不是 runner、不是状态源、不是授权模型。 | smoke / file review |
-| DACP1-A2 | 增加 campaign manifest 模板。 | manifest 包含 hard budgets、selected roles、external sanitizer、metrics path、disposition summary、role packet validator artifact。 | smoke / file review |
-| DACP1-A3 | 增加 campaign 结构 validator。 | validator 能接受 release+external 双 reviewer 正例，拒绝单 reviewer 默认 campaign、非 release 双 reviewer 无预算、external reviewer 无 sanitizer、cheap release pass、缺 metrics、禁止字段。 | behavior eval |
-| DACP1-A4 | 把 campaign validator 纳入 validator-map、smoke 和 workflow eval。 | `validator-map.md` 有入口，`verify-workflow-smoke.sh` 和 `run-workflow-evals.sh` 覆盖 case-49 / 新脚本 / 新 fixture。 | smoke / workflow eval |
-| DACP1-A5 | 保持非目标边界。 | 不引入 default runner、不创建根 workflow state、不启动 live reviewer、不修改业务项目。 | diff review |
+| DACH-A1 | campaign validator 必须验证外部 reviewer sanitizer 与 packet validator artifact 不是形式字段。 | 外部 sanitizer / packet validator artifact 必须存在、位于 `.agent-state/runs/...`，并报告 pass。 | behavior eval / smoke |
+| DACH-A2 | campaign validator 必须约束 role review 输出、selected roles、disposition 和预算字段。 | `selected_roles` 与 `role_reviews` 对齐；每个 role 有 result 和 main disposition；disposition summary 不可变成 tracker；token budget 不接受 `unavailable`。 | behavior eval |
+| DACH-A3 | role review packet validator 必须检查 role-review-result 输出契约和状态源语义。 | result role 与 Agent Brief 对齐；finding 包含 linked ids / claim / disposition；state_source_policy 必须表达禁止第二状态源。 | behavior eval |
+| DACH-A4 | trajectory fixture 必须被 deterministic eval 消费。 | behavior runner 校验 `.agents/evals/trajectory/*.json` schema 和 dynamic campaign 关键 expected / forbidden events。 | behavior eval |
+| DACH-A5 | 文档、模板、case、smoke 与当前实现一致。 | case-49 / dynamic-agent plan / role packet / campaign templates / smoke 字符串与硬化规则一致。 | smoke / workflow eval / diff review |
 
 ## Scope
 - In scope:
+  - `starter-pack/project/.agents/scripts/validate-dynamic-agent-campaign.py`
+  - `starter-pack/project/.agents/scripts/validate-role-review-packet.py`
+  - `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py`
+  - `starter-pack/project/.agents/evals/case-49-dynamic-agent-campaign.md`
+  - `starter-pack/project/.agents/templates/role-review-packet.md`
   - `starter-pack/project/.agents/templates/multi-agent-campaign.md`
   - `starter-pack/project/.agents/templates/campaign-manifest.json`
-  - `starter-pack/project/.agents/scripts/validate-dynamic-agent-campaign.py`
-  - `starter-pack/project/.agents/evals/case-49-dynamic-agent-campaign.md`
-  - `starter-pack/project/.agents/evals/trajectory/case-dynamic-agent-campaign.json`
-  - `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py`
   - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
-  - `starter-pack/project/.agents/scripts/run-workflow-evals.sh`
-  - `starter-pack/project/.agents/references/validator-map.md`
-  - `starter-pack/project/.agents/references/workflow-details.md`
+  - `docs/dynamic-agent-integration-plan.md`
   - root `task_plan.md` / `progress.md` / `findings.md`
 - Out of scope:
   - Default dynamic workflow runner.
   - Live LLM eval.
-  - Business repos / Codex Home sync.
+  - Business repo sync.
+  - Codex Home changes.
   - Real reviewer spawning.
   - Role model profile implementation.
 
@@ -44,43 +44,44 @@
 - Do not create root `workflow-plan.json`, `workflow-run.json`, `workflow_trace.json`, or root `campaign-manifest.json`.
 - Do not make campaign artifacts authoritative task state.
 - Do not let campaign artifacts grant write, deploy, push, DB write, external-write, or secrets access.
-- Do not require campaign for a single reviewer unless metrics / experiment / broad audit explicitly applies.
-- Do not weaken external reviewer opt-in or sanitizer-pass requirements.
-- Do not change fast path / low behavior.
+- Do not weaken external reviewer standing opt-in, sanitizer-pass artifact, packet validator artifact, or main disposition requirements.
+- Do not make campaign required for single reviewer or ordinary high tasks.
+- Do not modify business repositories in this task.
 
 ## Behavior Scenarios
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|
-| DACP1-S1 | main Codex | one policy-auto reviewer selected | records reviewer output | existing `role-review/<role>/` packet is used; no campaign is required | single reviewer campaign flow tax | DACP1-A1, DACP1-A3 | behavior eval | command | pass |
-| DACP1-S2 | release owner | release + external-system has release/security risk faces | creates campaign artifact | two-role campaign passes with hard budgets, role packet validation, metrics, and disposition | >2 reviewers without budget | DACP1-A2, DACP1-A3 | behavior eval | command | pass |
-| DACP1-S3 | high task owner | non-release task wants two reviewers | validates campaign | validator requires explicit experiment / budget or broad audit | silent reviewer broadening | DACP1-A3 | behavior eval | command | pass |
-| DACP1-S4 | external reviewer path | Gemini / Claude / third-party reviewer is selected | validates campaign | standing/explicit opt-in and sanitizer-pass evidence are required | standing opt-in alone | DACP1-A3 | behavior eval | command | pass |
-| DACP1-S5 | future maintainer | campaign machinery is present | runs smoke/eval | campaign files are required by smoke and deterministic eval, not by a runtime | hidden runner introduction | DACP1-A4, DACP1-A5 | smoke / workflow eval | command | pass |
+| DACH-S1 | external reviewer path | campaign selects Gemini / Claude / third-party reviewer | validates campaign | opt-in plus sanitizer artifact must exist and report pass | opt-in alone / sanitizer fail | DACH-A1 | behavior eval | command | pass |
+| DACH-S2 | multi-reviewer campaign | release + external-system campaign selects release/security reviewers | validates campaign | selected roles match role reviews; each packet validator artifact and result exist; each has main disposition | selected role mismatch / missing result / missing disposition | DACH-A2 | behavior eval | command | pass |
+| DACH-S3 | future cost optimization | campaign records token budget | validates campaign | token budget is low/medium/high/exact or numeric, not unavailable | unavailable as fake budget | DACH-A2 | behavior eval | command | pass |
+| DACH-S4 | role reviewer output | reviewer returns result JSON | validates packet | role and required finding fields match Agent Brief / Output Contract | missing linked ids / claim / disposition | DACH-A3 | behavior eval | command | pass |
+| DACH-S5 | trajectory fixture maintainer | trajectory JSON files exist | runs behavior eval | static fixture schema and dynamic campaign expected/forbidden events are consumed | fixture file exists but no eval consumes it | DACH-A4 | behavior eval | command | pass |
+| DACH-S6 | workflow maintainer | reads docs/templates/case/smoke | runs smoke/eval | wording matches current implementation; no hidden runner or second state source | stale case / smoke drift | DACH-A5 | smoke / workflow eval | command | pass |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | evidence method | required checks | blocking | evidence |
 |---|---|---|---|---|---|
-| DACP1-A1 campaign template boundary | DACP1-S1 | smoke / review | template exists and states not runner / not state source | block | PASS |
-| DACP1-A2 manifest template completeness | DACP1-S2 | smoke / review | template exists with hard budget / sanitizer / metrics / disposition fields | block | PASS |
-| DACP1-A3 structural validator behavior | DACP1-S1, DACP1-S2, DACP1-S3, DACP1-S4 | command | py_compile + behavior eval positive/negative fixtures | block | PASS |
-| DACP1-A4 starter-pack integration | DACP1-S5 | command | smoke + run-workflow-evals | block | PASS |
-| DACP1-A5 non-goals preserved | DACP1-S5 | diff review | no runner, no business repo, no live eval | block | PASS |
+| DACH-A1 sanitizer and packet artifacts are real pass artifacts | DACH-S1 | command | behavior eval external-no-sanitizer / no-opt-in / sanitizer-fail / packet-validator-fail fixtures | block | PASS |
+| DACH-A2 campaign role, disposition, and budget consistency | DACH-S2, DACH-S3 | command | behavior eval missing-result / missing-disposition / selected-role-missing / three-no-budget / disposition-tracker fixtures | block | PASS |
+| DACH-A3 role packet output and state-source semantics | DACH-S4 | command | behavior eval invalid result contract and reversed state_source_policy fixtures | block | PASS |
+| DACH-A4 trajectory fixtures are consumed | DACH-S5 | command | behavior runner schema check over `.agents/evals/trajectory/*.json` | block | PASS |
+| DACH-A5 docs/templates/smoke/eval aligned | DACH-S6 | command | py_compile, shell syntax, base smoke, workflow eval, root strict validators | block | PASS |
 
 ## Review / Audit Boundary
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user message "继续优化" after prior dynamic-agent campaign plan approval |
-| Allowed write scope | `/home/lsy/code/codex-workflow` starter-pack campaign templates/scripts/evals/docs and root three files |
-| Prohibited actions | business-code-write / deploy / external-write / live-reviewer / default-runner |
+| Authorization source | user message `全部开始修复` after multi-agent review findings |
+| Allowed write scope | `/home/lsy/code/codex-workflow` starter-pack campaign validators/evals/templates/docs and root three files |
+| Prohibited actions | business-code-write / deploy / external-write / live-reviewer / default-runner / Codex Home write |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
 ## Isolated Reviewer Assessment
 - Required assessment: yes.
 - Trigger decision: assessment-only.
-- Authorization scope: none.
+- Authorization scope: not-needed.
 - Start required: no.
-- Reason: this is implementation of the immediately preceding multi-agent review consensus; deterministic behavior eval and smoke provide stronger regression coverage than another duplicate reviewer.
-- Fallback: behavior eval positive/negative fixtures, base smoke, workflow eval, strict root validators.
+- Reason: this implementation directly remediates the immediately preceding multi-agent review findings; no new independent factual scope appeared after the fixes.
+- Fallback: deterministic behavior eval, base smoke, workflow eval, root strict validators, and `git diff --check`.

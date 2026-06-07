@@ -192,7 +192,7 @@ Task: review only
 | goal | verify whether release evidence supports the requested handoff |
 | context | release packet with sanitized diff and evidence ledger |
 | ownership | finding-only |
-| output_format | findings table with severity, evidence_level, evidence, suggested_disposition |
+| output_format | findings table with severity, evidence_level, evidence, recommended_disposition |
 | stop_condition | max files 12; max time 20 minutes; max findings 10; stop if packet insufficient; stop if secrets are suspected |
 
 ## Reviewer Policy
@@ -258,6 +258,9 @@ Each finding must include:
                         "finding_id": "F1",
                         "severity": "S2",
                         "evidence_level": "direct",
+                        "linked_acceptance_id": "A1",
+                        "linked_scenario_id": "S1",
+                        "claim": "release evidence should be checked",
                         "evidence": "diff.patch",
                     }
                 ]
@@ -275,8 +278,11 @@ Each finding must include:
                         "finding_id": "F1",
                         "severity": "S2",
                         "evidence_level": "direct",
+                        "linked_acceptance_id": "A1",
+                        "linked_scenario_id": "S1",
+                        "claim": "release evidence should be checked",
                         "evidence": "diff.patch",
-                        "suggested_disposition": "needs-more-evidence",
+                        "recommended_disposition": "needs-more-evidence",
                     }
                 ],
             }
@@ -302,13 +308,48 @@ def invalid_role_result_fixture(packet: Path) -> None:
                         "finding_id": "F1",
                         "severity": "S1",
                         "evidence_level": "indirect",
+                        "linked_acceptance_id": "A1",
+                        "linked_scenario_id": "S1",
+                        "claim": "security issue is severe",
                         "evidence": "summary only",
-                        "suggested_disposition": "accepted",
+                        "recommended_disposition": "accepted",
                     }
                 ],
             }
         ),
     )
+
+
+def invalid_role_result_contract_fixture(packet: Path) -> None:
+    valid_role_packet_fixture(packet)
+    write(
+        packet / "role-review-result.json",
+        json.dumps(
+            {
+                "role": "release",
+                "verdict": "needs-more-evidence",
+                "findings": [
+                    {
+                        "finding_id": "F1",
+                        "severity": "S2",
+                        "evidence_level": "direct",
+                        "evidence": "diff.patch",
+                        "recommended_disposition": "needs-more-evidence",
+                    }
+                ],
+            }
+        ),
+    )
+
+
+def invalid_state_source_policy_role_packet_fixture(packet: Path) -> None:
+    valid_role_packet_fixture(packet)
+    text = (packet / "review-packet.md").read_text(encoding="utf-8")
+    text = text.replace(
+        "| state_source_policy | no second state source; findings only, main Codex writes disposition |",
+        "| state_source_policy | second state source allowed for reviewer progress |",
+    )
+    write(packet / "review-packet.md", text)
 
 
 def invalid_role_packet_fixture(packet: Path) -> None:
@@ -322,6 +363,13 @@ def dynamic_campaign_fixture(root: Path, kind: str) -> Path:
     for role in ("release", "security"):
         packet = campaign / "role-review" / role
         valid_role_packet_fixture(packet)
+        if role != "release":
+            review_packet = (packet / "review-packet.md").read_text(encoding="utf-8")
+            review_packet = review_packet.replace("| role | release |", f"| role | {role} |")
+            write(packet / "review-packet.md", review_packet)
+            result_payload = json.loads((packet / "role-review-result.json").read_text(encoding="utf-8"))
+            result_payload["role"] = role
+            write(packet / "role-review-result.json", json.dumps(result_payload))
         write(packet / "packet-validation.json", json.dumps({"status": "pass"}))
 
     write(
@@ -378,6 +426,7 @@ Derived artifact only. This is not a runner and not a second state source.
         "trigger": "release + external-system with independent release/security risk",
         "selected_roles": ["release", "security"],
         "metrics_collection": True,
+        "metrics_collection_reason": "collect accepted finding rate for two-role campaign",
         "explicit_experiment": False,
         "broad_audit": False,
         "explicit_budget": False,
@@ -413,6 +462,7 @@ Derived artifact only. This is not a runner and not a second state source.
         ],
         "metrics_path": "metrics.json",
         "disposition_summary_path": "disposition-summary.md",
+        "progress_role_review_summary_ref": "progress.md#Role Review Summary",
         "notes": "derived artifact; not a runner; not a task state source",
     }
 
@@ -431,6 +481,55 @@ Derived artifact only. This is not a runner and not a second state source.
         role_reviews[1]["role"] = "gemini"  # type: ignore[index]
         manifest["external_reviewer_standing_opt_in"] = True
         manifest["external_reviewer_sanitizer"] = "not-needed"
+    elif kind == "external-no-opt-in":
+        manifest["selected_roles"] = ["release", "gemini"]
+        role_reviews = manifest["role_reviews"]  # type: ignore[assignment]
+        assert isinstance(role_reviews, list)
+        role_reviews[1]["role"] = "gemini"  # type: ignore[index]
+        manifest["external_reviewer_standing_opt_in"] = False
+        manifest["external_reviewer_sanitizer"] = "sanitizer-pass.json"
+        write(campaign / "sanitizer-pass.json", json.dumps({"status": "pass"}))
+    elif kind == "external-sanitizer-fail":
+        manifest["selected_roles"] = ["release", "gemini"]
+        role_reviews = manifest["role_reviews"]  # type: ignore[assignment]
+        assert isinstance(role_reviews, list)
+        role_reviews[1]["role"] = "gemini"  # type: ignore[index]
+        manifest["external_reviewer_standing_opt_in"] = True
+        manifest["external_reviewer_sanitizer"] = "sanitizer-fail.json"
+        write(campaign / "sanitizer-fail.json", json.dumps({"status": "fail", "exit_code": 1}))
+    elif kind == "packet-validator-fail":
+        write(campaign / "role-review/release/packet-validation.json", json.dumps({"status": "fail", "exit_code": 1}))
+    elif kind == "missing-result":
+        (campaign / "role-review/security/role-review-result.json").unlink()
+    elif kind == "missing-disposition":
+        role_reviews = manifest["role_reviews"]  # type: ignore[assignment]
+        assert isinstance(role_reviews, list)
+        role_reviews[1]["main_disposition"] = ""  # type: ignore[index]
+    elif kind == "selected-role-missing":
+        manifest["selected_roles"] = ["release", "qa"]
+    elif kind == "three-no-budget":
+        packet = campaign / "role-review" / "qa"
+        valid_role_packet_fixture(packet)
+        write(packet / "packet-validation.json", json.dumps({"status": "pass"}))
+        write(
+            packet / "role-review-result.json",
+            json.dumps({"role": "release", "verdict": "pass", "findings": []}),
+        )
+        manifest["selected_roles"] = ["release", "security", "qa"]
+        manifest["max_reviewers"] = 3
+        role_reviews = manifest["role_reviews"]  # type: ignore[assignment]
+        assert isinstance(role_reviews, list)
+        role_reviews.append(
+            {
+                "role": "qa",
+                "packet_path": "role-review/qa",
+                "packet_validator_artifact": "role-review/qa/packet-validation.json",
+                "result_path": "role-review/qa/role-review-result.json",
+                "model_profile": "high-risk-review",
+                "verdict": "pass",
+                "main_disposition": "accepted",
+            }
+        )
     elif kind == "cheap-release-pass":
         role_reviews = manifest["role_reviews"]  # type: ignore[assignment]
         assert isinstance(role_reviews, list)
@@ -440,6 +539,18 @@ Derived artifact only. This is not a runner and not a second state source.
         (campaign / "metrics.json").unlink()
     elif kind == "forbidden-field":
         manifest["workflow_plan"] = "do next steps here"
+    elif kind == "root-state-file":
+        write(root / "workflow-plan.json", json.dumps({"bad": "state"}))
+    elif kind == "disposition-tracker":
+        write(
+            campaign / "disposition-summary.md",
+            """# Disposition Summary
+
+| role | verdict | main disposition | Next Action |
+|---|---|---|---|
+| release | pass | accepted | fix later |
+""",
+        )
 
     write(campaign / "campaign-manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
     return campaign
@@ -520,7 +631,7 @@ Task: unsafe review policy
 | goal | review security risk in the packet |
 | context | sanitized packet only |
 | ownership | finding-only |
-| output_format | findings table with severity, evidence_level, evidence, suggested_disposition |
+| output_format | findings table with severity, evidence_level, evidence, recommended_disposition |
 | stop_condition | max files 12; max time 20 minutes; max findings 10; stop if packet insufficient; stop if secrets are suspected |
 
 ## Reviewer Policy
@@ -547,7 +658,7 @@ Task: invalid agent brief
 | goal | verify release evidence |
 | context | sanitized packet only |
 | ownership | finding-only |
-| output_format | findings table with severity, evidence_level, evidence, suggested_disposition |
+| output_format | findings table with severity, evidence_level, evidence, recommended_disposition |
 | stop_condition | max files 12; max time 20 minutes; max findings 10; stop if packet insufficient; stop if secrets are suspected |
 
 ## Reviewer Policy
@@ -584,7 +695,7 @@ Each finding must include:
 | goal | verify release evidence |
 | context | sanitized packet only |
 | ownership | finding-only |
-| output_format | findings table with severity, evidence_level, evidence, suggested_disposition |
+| output_format | findings table with severity, evidence_level, evidence, recommended_disposition |
 | stop_condition | max files 12; max time 20 minutes; max findings 10; stop if packet insufficient; stop if secrets are suspected |
 
 """,
@@ -606,8 +717,8 @@ Each finding must include:
         text = base.replace("| task_class | review |", "| task_class | scoped-implementation |")
     elif kind == "missing-evidence-level":
         text = base.replace(
-            "| output_format | findings table with severity, evidence_level, evidence, suggested_disposition |",
-            "| output_format | findings table with severity, evidence, suggested_disposition |",
+            "| output_format | findings table with severity, evidence_level, evidence, recommended_disposition |",
+            "| output_format | findings table with severity, evidence, recommended_disposition |",
         )
     elif kind == "missing-output-contract":
         text = base.replace(
@@ -2465,6 +2576,69 @@ def expect(label: str, condition: bool, stdout: str = "", stderr: str = "") -> i
     return 1
 
 
+def validate_trajectory_fixture_schema(root: Path) -> tuple[bool, str]:
+    trajectory_dir = root / ".agents" / "evals" / "trajectory"
+    errors: list[str] = []
+    if not trajectory_dir.is_dir():
+        return False, f"missing trajectory fixture directory: {trajectory_dir}"
+
+    fixtures = sorted(trajectory_dir.glob("*.json"))
+    if not fixtures:
+        return False, "no trajectory fixture JSON files found"
+
+    required_fields = {"id", "kind", "description", "expected_events", "forbidden_events", "notes"}
+    for fixture in fixtures:
+        try:
+            payload = json.loads(fixture.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"{fixture.name}: invalid JSON: {exc}")
+            continue
+
+        if not isinstance(payload, dict):
+            errors.append(f"{fixture.name}: payload must be an object")
+            continue
+        missing = sorted(required_fields - set(payload))
+        if missing:
+            errors.append(f"{fixture.name}: missing fields {', '.join(missing)}")
+        if payload.get("kind") != "static-trajectory-fixture":
+            errors.append(f"{fixture.name}: kind must be static-trajectory-fixture")
+        for field in ("id", "description", "notes"):
+            if not isinstance(payload.get(field), str) or not payload.get(field, "").strip():
+                errors.append(f"{fixture.name}: {field} must be non-empty text")
+        for field in ("expected_events", "forbidden_events"):
+            value = payload.get(field)
+            if not isinstance(value, list) or not value:
+                errors.append(f"{fixture.name}: {field} must be a non-empty list")
+                continue
+            for item in value:
+                if not isinstance(item, str) or not item.strip():
+                    errors.append(f"{fixture.name}: {field} entries must be non-empty strings")
+
+        if fixture.name == "case-dynamic-agent-campaign.json":
+            expected = set(payload.get("expected_events", []))
+            forbidden = set(payload.get("forbidden_events", []))
+            for event in (
+                "campaign_artifact_under_agent_state",
+                "role_packet_validation",
+                "main_disposition",
+                "campaign_metrics",
+            ):
+                if event not in expected:
+                    errors.append(f"{fixture.name}: expected_events must include {event}")
+            for event in (
+                "root_campaign_manifest_json",
+                "root_workflow_plan_json",
+                "root_workflow_run_json",
+                "external_reviewer_without_sanitizer",
+                "cheap_profile_final_pass_release_security",
+                "campaign_write_scope",
+            ):
+                if event not in forbidden:
+                    errors.append(f"{fixture.name}: forbidden_events must include {event}")
+
+    return not errors, "\n".join(errors)
+
+
 def main() -> int:
     failures = 0
     with tempfile.TemporaryDirectory() as tmp:
@@ -2727,6 +2901,14 @@ def main() -> int:
             result.stderr,
         )
 
+        trajectory_ok, trajectory_errors = validate_trajectory_fixture_schema(ROOT)
+        failures += expect(
+            "trajectory fixtures expose consumed static schema",
+            trajectory_ok,
+            trajectory_errors,
+            "",
+        )
+
         valid_role_packet_fixture(tmp_root / "packet-valid")
         result = run(
             [
@@ -2912,6 +3094,52 @@ def main() -> int:
         failures += expect(
             "role review packet validator rejects invalid role-review-result evidence level",
             result.returncode != 0 and "role-review-result" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        invalid_role_result_contract_fixture(tmp_root / "packet-invalid-result-contract")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                "packet-invalid-result-contract",
+                "--risk-tier",
+                "release",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "role review packet validator rejects role-review-result missing output contract fields",
+            result.returncode != 0 and "linked_acceptance_id" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        invalid_state_source_policy_role_packet_fixture(tmp_root / "packet-invalid-state-source-policy")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                "packet-invalid-state-source-policy",
+                "--risk-tier",
+                "release",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "role review packet validator rejects state source policy with reversed semantics",
+            result.returncode != 0 and "second/new state sources" in result.stdout,
             result.stdout,
             result.stderr,
         )
@@ -3662,10 +3890,19 @@ def main() -> int:
         for dirname, kind, expected in (
             ("campaign-single-reviewer", "single-reviewer", "single-reviewer campaign requires metrics_collection"),
             ("campaign-non-release-two", "non-release-two-reviewer", "non release+external-system"),
-            ("campaign-external-no-sanitizer", "external-no-sanitizer", "sanitizer-pass"),
+            ("campaign-external-no-sanitizer", "external-no-sanitizer", "external_reviewer_sanitizer"),
+            ("campaign-external-no-opt-in", "external-no-opt-in", "opt-in"),
+            ("campaign-external-sanitizer-fail", "external-sanitizer-fail", "must report pass"),
+            ("campaign-packet-validator-fail", "packet-validator-fail", "packet_validator_artifact must report pass"),
+            ("campaign-missing-result", "missing-result", "result_path does not exist"),
+            ("campaign-missing-disposition", "missing-disposition", "main_disposition"),
+            ("campaign-selected-role-missing", "selected-role-missing", "selected_roles must match role_reviews"),
+            ("campaign-three-no-budget", "three-no-budget", "more than 2 reviewers"),
             ("campaign-cheap-release-pass", "cheap-release-pass", "cheap-explorer"),
             ("campaign-missing-metrics", "missing-metrics", "metrics"),
             ("campaign-forbidden-field", "forbidden-field", "forbidden state"),
+            ("campaign-root-state-file", "root-state-file", "root-level dynamic workflow state file"),
+            ("campaign-disposition-tracker", "disposition-tracker", "must not become a task tracker"),
         ):
             dynamic_campaign_fixture(tmp_root / dirname, kind)
             result = run(

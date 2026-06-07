@@ -30,6 +30,7 @@ REQUIRED_MANIFEST_FIELDS = (
     "role_reviews",
     "metrics_path",
     "disposition_summary_path",
+    "progress_role_review_summary_ref",
 )
 
 REQUIRED_METRICS_FIELDS = (
@@ -102,7 +103,8 @@ INTERNAL_ROLES = {
 }
 
 EXTERNAL_REVIEWER_TERMS = ("external", "gemini", "claude", "third-party", "第三方", "外部")
-VALID_TOKEN_BUDGET_CLASSES = {"low", "medium", "high", "exact", "unavailable"}
+VALID_TOKEN_BUDGET_CLASSES = {"low", "medium", "high", "exact"}
+VALID_MAIN_DISPOSITIONS = {"accepted", "rejected", "needs-more-evidence", "deferred"}
 
 
 def clean(value: Any) -> str:
@@ -157,6 +159,15 @@ def relative_path(base: Path, value: str) -> Path:
     return base / path
 
 
+def artifact_path(campaign: Path, root: Path, value: str) -> Path:
+    path = Path(clean(value))
+    if path.is_absolute():
+        return path
+    if path.as_posix().startswith(".agent-state/"):
+        return root / path
+    return campaign / path
+
+
 def role_name(row: dict[str, Any]) -> str:
     return clean(row.get("role") or row.get("name") or row.get("reviewer_role")).lower()
 
@@ -195,7 +206,34 @@ def has_true(payload: dict[str, Any], key: str) -> bool:
     return payload.get(key) is True or clean(payload.get(key)).lower() in {"yes", "true", "enabled", "explicit", "provided"}
 
 
-def validate_manifest(campaign: Path, manifest: dict[str, Any]) -> list[str]:
+def artifact_reports_pass(path: Path) -> tuple[bool, str]:
+    payload, errors = load_json(path)
+    if payload is None:
+        return False, "; ".join(errors)
+    status = clean(payload.get("status")).lower()
+    exit_code = payload.get("exit_code")
+    if status in {"pass", "passed", "ok", "success"}:
+        return True, ""
+    if exit_code == 0 or clean(exit_code) == "0":
+        return True, ""
+    return False, f"{path.name}: expected status=pass or exit_code=0"
+
+
+def validate_pass_artifact(campaign: Path, root: Path, value: str, label: str) -> list[str]:
+    if is_placeholder(value):
+        return [f"{label} is missing"]
+    path = artifact_path(campaign, root, value)
+    if not path.is_file():
+        return [f"{label} does not exist: {value}"]
+    if ".agent-state/runs" not in path.as_posix():
+        return [f"{label} must live under .agent-state/runs: {value}"]
+    passed, message = artifact_reports_pass(path)
+    if not passed:
+        return [f"{label} must report pass: {message}"]
+    return []
+
+
+def validate_manifest(campaign: Path, root: Path, manifest: dict[str, Any]) -> list[str]:
     errors: list[str] = []
 
     for field in REQUIRED_MANIFEST_FIELDS:
@@ -206,6 +244,10 @@ def validate_manifest(campaign: Path, manifest: dict[str, Any]) -> list[str]:
 
     if manifest.get("derived_artifact") is not True:
         errors.append("campaign-manifest.json: derived_artifact must be true")
+
+    progress_ref = clean(manifest.get("progress_role_review_summary_ref"))
+    if progress_ref and "progress.md" not in progress_ref:
+        errors.append("campaign-manifest.json: progress_role_review_summary_ref must point to progress.md Role Review Summary")
 
     authoritative = manifest.get("authoritative_state")
     if not isinstance(authoritative, list) or {"task_plan.md", "findings.md", "progress.md"} - set(map(clean, authoritative)):
@@ -224,6 +266,8 @@ def validate_manifest(campaign: Path, manifest: dict[str, Any]) -> list[str]:
     if not isinstance(role_reviews, list):
         errors.append("campaign-manifest.json: role_reviews must be a list")
         role_reviews = []
+    if not role_reviews:
+        errors.append("campaign-manifest.json: role_reviews must contain one row per selected role")
 
     role_count = max(len(real_roles), len(role_reviews))
     max_reviewers = manifest.get("max_reviewers")
@@ -246,6 +290,8 @@ def validate_manifest(campaign: Path, manifest: dict[str, Any]) -> list[str]:
 
     if role_count <= 1 and not (metrics_collection or explicit_experiment or broad_audit):
         errors.append("campaign-manifest.json: single-reviewer campaign requires metrics_collection, explicit_experiment, or broad_audit; otherwise use role-review/<role>/ only")
+    if role_count <= 1 and metrics_collection and not clean(manifest.get("metrics_collection_reason")) and not (explicit_experiment or broad_audit):
+        errors.append("campaign-manifest.json: single-reviewer metrics_collection requires metrics_collection_reason, explicit_experiment, or broad_audit")
 
     if role_count >= 2 and not release_external and not (explicit_experiment or explicit_budget or broad_audit):
         errors.append("campaign-manifest.json: non release+external-system campaign with 2+ reviewers requires explicit experiment/budget or broad-audit justification")
@@ -265,7 +311,7 @@ def validate_manifest(campaign: Path, manifest: dict[str, Any]) -> list[str]:
 
     token_budget = clean(manifest.get("token_budget_class")).lower()
     if token_budget not in VALID_TOKEN_BUDGET_CLASSES and not re.search(r"\d+", token_budget):
-        errors.append("campaign-manifest.json: token_budget_class must be low/medium/high/exact/unavailable or a numeric budget")
+        errors.append("campaign-manifest.json: token_budget_class must be low/medium/high/exact or a numeric budget; unavailable is not a budget")
 
     stop_conditions = manifest.get("stop_conditions")
     if isinstance(stop_conditions, list):
@@ -277,18 +323,21 @@ def validate_manifest(campaign: Path, manifest: dict[str, Any]) -> list[str]:
             errors.append(f"campaign-manifest.json: stop_conditions must include {term}")
 
     if uses_external_reviewer(manifest):
-        sanitizer = clean(manifest.get("external_reviewer_sanitizer")).lower()
+        sanitizer = clean(manifest.get("external_reviewer_sanitizer"))
         opt_in = has_true(manifest, "external_reviewer_standing_opt_in") or has_true(manifest, "external_reviewer_explicit_opt_in")
         if not opt_in:
             errors.append("campaign-manifest.json: external reviewer requires standing or explicit opt-in")
-        if "pass" not in sanitizer and not sanitizer.startswith(".agent-state/runs/"):
-            errors.append("campaign-manifest.json: external reviewer requires sanitizer-pass artifact before sending packets")
+        errors.extend(validate_pass_artifact(campaign, root, sanitizer, "external_reviewer_sanitizer"))
+
+    role_names: list[str] = []
 
     for index, row in enumerate(role_reviews, start=1):
         if not isinstance(row, dict):
             errors.append(f"role_reviews[{index}]: expected object")
             continue
         role = role_name(row)
+        if role:
+            role_names.append(role)
         if role and role not in INTERNAL_ROLES and not any(term in role for term in EXTERNAL_REVIEWER_TERMS):
             errors.append(f"role_reviews[{index}]: invalid role {role}")
         packet_path = clean(row.get("packet_path"))
@@ -302,23 +351,28 @@ def validate_manifest(campaign: Path, manifest: dict[str, Any]) -> list[str]:
         if is_placeholder(packet_validator):
             errors.append(f"role_reviews[{index}]: packet_validator_artifact is missing")
         else:
-            artifact = relative_path(campaign, packet_validator)
-            if not artifact.exists():
-                errors.append(f"role_reviews[{index}]: packet_validator_artifact does not exist: {packet_validator}")
+            errors.extend(validate_pass_artifact(campaign, root, packet_validator, f"role_reviews[{index}]: packet_validator_artifact"))
 
         result_path = clean(row.get("result_path"))
         disposition = clean(row.get("main_disposition")).lower()
-        if not is_placeholder(result_path):
+        if is_placeholder(result_path):
+            errors.append(f"role_reviews[{index}]: result_path is missing")
+        else:
             result_file = relative_path(campaign, result_path)
             if not result_file.exists():
                 errors.append(f"role_reviews[{index}]: result_path does not exist: {result_path}")
-            if disposition not in {"accepted", "rejected", "needs-more-evidence", "deferred", "not-needed"}:
-                errors.append(f"role_reviews[{index}]: result_path requires valid main_disposition")
+        if disposition not in VALID_MAIN_DISPOSITIONS:
+            errors.append(f"role_reviews[{index}]: main_disposition must be accepted/rejected/needs-more-evidence/deferred")
 
         profile = role_profile(row)
         verdict = role_verdict(row)
         if profile == "cheap-explorer" and risk_tier in {"high", "release"} and role in {"security", "release"} and verdict == "pass":
             errors.append("campaign-manifest.json: cheap-explorer cannot produce final pass for security/release high-risk review")
+
+    selected_set = set(real_roles)
+    role_set = set(role_names)
+    if selected_set != role_set:
+        errors.append("campaign-manifest.json: selected_roles must match role_reviews roles")
 
     forbidden_keys = sorted(FORBIDDEN_CAMPAIGN_FIELDS & {normalize(key) for key in manifest.keys()})
     if forbidden_keys:
@@ -346,6 +400,10 @@ def validate_metrics(campaign: Path, manifest: dict[str, Any]) -> list[str]:
     if not isinstance(severity, dict) or not {"S0", "S1", "S2", "S3"}.issubset(severity.keys()):
         errors.append(f"{metrics_file.name}: accepted_severity_count must include S0/S1/S2/S3")
 
+    token_budget = clean(metrics.get("token_budget_class")).lower()
+    if token_budget not in VALID_TOKEN_BUDGET_CLASSES and not re.search(r"\d+", token_budget):
+        errors.append(f"{metrics_file.name}: token_budget_class must be low/medium/high/exact or numeric; unavailable is not a budget")
+
     notes = clean(metrics.get("notes")).lower()
     if "derived artifact" not in notes and metrics.get("derived_artifact") is not True:
         errors.append(f"{metrics_file.name}: must mark metrics as derived artifact")
@@ -363,6 +421,10 @@ def validate_disposition(campaign: Path, manifest: dict[str, Any]) -> list[str]:
     text = path.read_text(encoding="utf-8", errors="ignore").lower()
     if "accepted" not in text and "rejected" not in text and "needs-more-evidence" not in text and "deferred" not in text:
         return ["disposition summary must include main Codex disposition terms"]
+    forbidden = ("next action", "next step", "owner", "task status", "current status", "blocked by")
+    for term in forbidden:
+        if term in text:
+            return ["disposition summary must not become a task tracker; link dispositions back to progress/task_plan/findings"]
     return []
 
 
@@ -383,7 +445,7 @@ def validate(campaign: Path, root: Path) -> dict[str, Any]:
     manifest, manifest_errors = load_json(campaign / "campaign-manifest.json")
     errors.extend(manifest_errors)
     if manifest is not None:
-        errors.extend(validate_manifest(campaign, manifest))
+        errors.extend(validate_manifest(campaign, root, manifest))
         errors.extend(validate_metrics(campaign, manifest))
         errors.extend(validate_disposition(campaign, manifest))
 
