@@ -180,6 +180,8 @@ Policy:
 
 - New archives fail in strict mode.
 - Legacy archives warn unless explicitly checked with strict migration mode.
+- `next_task_or_follow_up` and `status=deferred/blocked` are reference-only archive metadata; they must not become backlog, issue tracker, or active task state.
+- CLI note: `--archive <task-id>` is strict by default for new archives. When inspecting old project history, pass `--legacy-warn`; use `--all-archives --legacy-warn` for migration reports.
 
 ### 2. Add `validate-run-manifest.py`
 
@@ -206,9 +208,25 @@ Checks:
 
 Non-goal: release artifact source validation stays in `validate-release-artifact-source.py`.
 
+CLI policy:
+
+```text
+--strict-current
+--legacy-warn
+--require-existing-artifacts
+--no-require-existing-artifacts
+```
+
+Legacy policy:
+
+- Current high/release or artifact-bearing runs may be strict.
+- Old run directories without top-level `manifest.json` are warning-only unless explicitly checked with `--strict-current`.
+- Existing `tooling-router.py` manifests with `ids.run_id` are accepted; new manifests should prefer top-level `run_id` while keeping compatibility.
+- Local artifact existence checks apply only when explicitly requested for current evidence.
+
 ### 3. Strengthen Task Archive Template
 
-Update `.agents/templates/task_archive.md` to include the mandatory `summary.md` schema.
+Add / update `.agents/templates/task_archive.md` to include the mandatory `summary.md` schema. The base profile must include this template; the full profile must stay in sync.
 
 Suggested summary structure:
 
@@ -221,7 +239,8 @@ Suggested summary structure:
 |---|---|
 | task_id | ... |
 | status | completed / deferred / blocked |
-| risk_tier | fast / low / standard / high / release |
+| task_path | fast path / complex-task path / focused verification / full complex path / release gate |
+| risk_tier | low / standard / high / release |
 | impact_scope | ... |
 | completed_at | ... |
 | commit_or_push | ... |
@@ -229,7 +248,7 @@ Suggested summary structure:
 | acceptance_or_scenario_ids | ... |
 | evidence_manifests | ... |
 | waivers | none / ... |
-| knowledge_promotion | promote / defer / none |
+| knowledge_promotion | promote / defer / none / already-promoted |
 | next_task_or_follow_up | ... |
 
 ## Summary
@@ -412,4 +431,3 @@ cd <tmp-project> && .agents/scripts/verify-workflow-smoke.sh
 Implement this as a base starter-pack workflow refactor. Do not modify business repositories in the same commit unless the user explicitly requests sync or migration.
 
 After base implementation lands, use `~/quant` as the first observation project because it already exposes missing summaries, uneven manifests, and knowledge promotion drift.
-

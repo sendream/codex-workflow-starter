@@ -92,6 +92,8 @@ require_file ".agents/scripts/validate-workflow-overlay-boundary.py"
 require_file ".agents/scripts/validate-execution-loop-health.py"
 require_file ".agents/scripts/validate-workflow-trace-consistency.py"
 require_file ".agents/scripts/validate-dynamic-agent-campaign.py"
+require_file ".agents/scripts/validate-task-archive-hygiene.py"
+require_file ".agents/scripts/validate-run-manifest.py"
 require_file ".agents/scripts/skill-curator-report.py"
 require_file ".agents/scripts/search-workflow-history.py"
 require_file ".agents/scripts/validate-local-skills.py"
@@ -133,6 +135,7 @@ require_file ".agents/evals/case-46-review-to-implementation-boundary.md"
 require_file ".agents/evals/case-47-multi-agent-role-assessment.md"
 require_file ".agents/evals/case-48-workflow-trace-consistency.md"
 require_file ".agents/evals/case-49-dynamic-agent-campaign.md"
+require_file ".agents/evals/case-50-archive-memory-layer.md"
 require_file ".agents/evals/trajectory/case-release-external-system.json"
 require_file ".agents/evals/trajectory/case-review-only-no-write.json"
 require_file ".agents/evals/trajectory/case-policy-auto-invalid-packet.json"
@@ -150,6 +153,12 @@ require_file ".agents/skills/planning-with-files/SKILL.md"
 require_file ".agents/templates/project-readme.md"
 require_file ".agents/templates/multi-agent-campaign.md"
 require_file ".agents/templates/campaign-manifest.json"
+require_file ".agents/templates/task_archive.md"
+require_absent_file "memory.md"
+require_absent_file "workflow-plan.json"
+require_absent_file "workflow-run.json"
+require_absent_file "workflow_trace.json"
+require_absent_file "archive-index.json"
 
 agents_lines=$(wc -l < "$ROOT/AGENTS.md" | tr -d ' ')
 if [[ "$agents_lines" -le 250 ]]; then
@@ -256,6 +265,18 @@ if python_syntax_check "$ROOT/.agents/scripts/validate-dynamic-agent-campaign.py
   pass "validate-dynamic-agent-campaign.py syntax"
 else
   fail "validate-dynamic-agent-campaign.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/validate-task-archive-hygiene.py"; then
+  pass "validate-task-archive-hygiene.py syntax"
+else
+  fail "validate-task-archive-hygiene.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/validate-run-manifest.py"; then
+  pass "validate-run-manifest.py syntax"
+else
+  fail "validate-run-manifest.py syntax"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/skill-curator-report.py"; then
@@ -436,6 +457,9 @@ require_contains ".agents/references/validator-map.md" 'validate-reviewer-assess
 require_contains ".agents/references/validator-map.md" 'validate-role-review-packet\.py' "validator map covers role packet validator"
 require_contains ".agents/references/validator-map.md" 'validate-workflow-trace-consistency\.py' "validator map covers workflow trace validator"
 require_contains ".agents/references/validator-map.md" 'validate-dynamic-agent-campaign\.py' "validator map covers dynamic agent campaign validator"
+require_contains ".agents/references/validator-map.md" 'validate-task-archive-hygiene\.py' "validator map covers archive hygiene validator"
+require_contains ".agents/references/validator-map.md" 'validate-run-manifest\.py' "validator map covers run manifest validator"
+require_contains ".agents/references/validator-map.md" 'search-workflow-history\.py' "validator map covers history search boundary"
 require_contains ".agents/references/validator-map.md" 'validate-workflow-overlay-boundary\.py' "validator map covers workflow overlay validator"
 require_contains ".agents/references/validator-map.md" 'run-workflow-evals\.sh' "validator map covers workflow evals"
 require_contains ".agents/references/workflow-details.md" 'Defect Management' "workflow details defines defect management"

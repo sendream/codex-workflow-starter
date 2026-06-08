@@ -33,6 +33,13 @@
 - 不把运行日志、大文件、构建产物、截图和临时调试文件放进 `.agents/tasks/`。
 - 如果任务需要长期沉淀，把稳定结论提炼到 `.agents/references/`，不要只留在归档里。
 
+## Summary schema
+- 新归档的 `summary.md` 使用 `.agents/templates/task_archive.md`。
+- `task_path` 和 `risk_tier` 分开记录：`fast path` 不是 Risk Tier。
+- `summary.md` 必须标注 `reference-only`。
+- `next_task_or_follow_up` 只作为历史提示，不是 backlog、issue tracker 或当前任务指令。
+- 新归档可用 `.agents/scripts/validate-task-archive-hygiene.py --archive .agents/tasks/<task-id> --strict-new` 检查。
+
 ## Naming
 - 日期使用本地日期：`YYYYMMDD`
 - `short-slug` 用 2 到 5 个英文单词或拼音短词

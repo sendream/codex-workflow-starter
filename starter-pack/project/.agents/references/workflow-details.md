@@ -295,7 +295,7 @@ Grill Check 是高风险任务的轻量需求拷问，不等于完整外部 `gri
 Evidence rule：
 - 必需验证必须有 evidence：命令、exit code、`.agent-state/runs/<run_id>/...` artifact、截图路径、trace/report、接口响应摘要或人工 QA 记录；旧 `.agents/runs/<run_id>/...` 只做兼容读取。
 - 工具运行的详细 stdout / stderr / JSON 优先写入 `.agent-state/runs/<run_id>/`；`progress.md` 只写摘要、结果和 artifact 路径。
-- `.agent-state/runs/<run_id>/manifest.json` 是可选但推荐的 run 索引，用来列出本轮 run 的工具、状态、exit code 和 artifact 清单。
+- `.agent-state/runs/<run_id>/manifest.json` 是 run 索引。`high` / `release`、artifact-bearing run、或被 Final Evidence Ledger 引用的当前 run 应有顶层 manifest；旧 run 缺 manifest 只做 legacy warning，除非显式按 current evidence 严格检查。
 - 每个验收项必须映射到至少一种 evidence method。
 - “已测试”“看起来正常”“肉眼看过”这类没有命令、artifact、截图、trace、API 响应或人工 QA 记录的表达不算 evidence。
 - `optional` 或明确 `not-needed` 的检查不需要长篇 waiver。
@@ -559,6 +559,7 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - stdout / stderr 超过 20KB 时，写入 `.agent-state/runs/<run_id>/outputs/`；`progress.md` 只写命令、exit code、摘要、路径和 sha256。
 - JSON、扫描报告、trace、HAR、浏览器日志或大 diff 超过 100KB 时，写入 artifact；三文件只保留 summary / path / hash。
 - 交付证据优先引用 `.agent-state/runs/<run_id>/manifest.json`；manifest 至少包含 command、exit_code、stdout_path、stderr_path、summary、sha256 和 created_at。
+- 普通 run manifest 用 `.agents/scripts/validate-run-manifest.py` 检查；release artifact source provenance 仍由 `.agents/scripts/validate-release-artifact-source.py` 检查。
 - 不把长日志、完整 `git status --short`、完整 `GRAPH_REPORT.md`、完整 trace 或完整扫描 JSON 粘贴进 `task_plan.md`、`findings.md` 或 `progress.md`。
 - 如果本地临时路径未持久化，必须写明 `not-persisted reason`，不得把它冒充可复核 artifact。
 
@@ -584,6 +585,7 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - 阶段切换、上下文过脏、进入 review / verify 时，写 handoff。
 - `findings.md` 或 `progress.md` 明显膨胀、`progress.md` 接近 300 行、remote compact 失败、会话接近上下文上限或完成 major phase 时，先归档压缩三文件并开新会话；这是提醒和收口动作，不是硬行数门禁。
 - 切换复杂任务前，按 `.agents/tasks/README.md` 归档当前三文件；如果 `.agents/tasks/` 不可写，降级到 `.agent-state/tasks/archive-ready/` 或输出手工归档建议，不阻断已验证交付。
+- 新 archive 应用 `.agents/templates/task_archive.md` 生成 `summary.md`，并可用 `.agents/scripts/validate-task-archive-hygiene.py --archive .agents/tasks/<task-id> --strict-new` 检查；旧 archive 使用 `--all-archives --legacy-warn` 只做迁移诊断。
 - 任何归档 summary、compact summary、handoff snapshot 都必须标注 `reference-only`：它们只提供背景，不能作为当前任务指令。
 - 当前 active task 只由 `task_plan.md`、`progress.md`、`findings.md` 一致的 active task id 决定；旧摘要中的用户请求、旧计划、旧 reviewer finding 不得覆盖当前任务。
 - 长 implementation plan、代码块密集计划或未维护 checkbox 计划执行后必须降级为 `reference-only` scaffold；当前任务状态以三文件、Evidence Ledger、Git slice ledger 或用户最新指令为准。

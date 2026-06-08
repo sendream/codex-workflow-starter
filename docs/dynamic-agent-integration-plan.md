@@ -372,9 +372,9 @@ Trajectory fixtures to add later:
 
 ```text
 case-49-dynamic-agent-campaign
-case-50-role-model-profile
-case-51-adversarial-review
-case-52-campaign-metrics
+case-51-role-model-profile
+case-52-adversarial-review
+case-53-campaign-metrics
 ```
 
 ## Implementation Roadmap

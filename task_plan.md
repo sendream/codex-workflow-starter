@@ -1,75 +1,93 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260608-archive-memory-layer-plan`
-- Current task: `20260608-archive-memory-layer-plan`
-- User request: 将 archive / memory layer 的最终详细优化方案定稿为 Markdown 文档，并提交推送。
-- Current phase: implementation.
+- Active task id: `20260608-archive-memory-layer-p0`
+- Current task: `20260608-archive-memory-layer-p0`
+- User request: 按多 agent 收敛建议实施 archive / memory layer P0 优化。
+- Current phase: completed.
 
 ## Risk Tier
 - Tier: high
 - Impact Scope: starter-pack workflow governance
-- Reason: 该方案决定 completed task archive、run evidence manifest、history search、knowledge promotion 的后续结构性重构方向，影响多项目长期上下文恢复和证据可审计性。
+- Reason: 新增 completed task archive 和 run evidence manifest validators，调整 history search、knowledge promotion、reviewer heuristic 和 smoke/eval，影响后续多项目工作流治理。
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| AML-A1 | 固化最终裁决：局部结构性重构，不引入 memory runtime 或第二状态源。 | 文档明确 target model、non-goals、source-of-truth 边界。 | doc review |
-| AML-A2 | 详细定义 P0/P1/P2 实施方案。 | 文档覆盖 archive hygiene、run manifest、history search、knowledge promotion、migration、validation。 | doc review |
-| AML-A3 | 记录多 agent 分歧后的收敛判断。 | 文档解释 patch 不足、full memory rewrite 过重，以及最终 refactor 边界。 | doc review |
-| AML-A4 | 根三文件切到当前任务，避免继续停留在上一轮 completed 任务。 | `task_plan.md`、`findings.md`、`progress.md` active task id 一致。 | active migration validator |
-| AML-A5 | 提交并推送。 | git commit 存在且 `origin/main` 更新。 | git status / push |
+| AMLP0-A1 | 修正 archive plan / template schema，分离 `task_path` 与 `risk_tier`。 | 文档和模板不再把 `fast path` 当 Risk Tier。 | doc / smoke |
+| AMLP0-A2 | 新增 task archive hygiene validator。 | 新归档 strict 检查 summary-first、reference-only、必需三文件、禁放 raw logs/artifacts；legacy 可 warning。 | behavior eval |
+| AMLP0-A3 | 新增 run manifest validator。 | 当前 run strict 检查 manifest schema、path boundary、sensitive reference；旧 run legacy warning。 | behavior eval |
+| AMLP0-A4 | 增强 history search 与 knowledge promotion 边界。 | history 只搜 summary/manifest，snippet 标 reference-only；Knowledge Promotion 支持 `already-promoted` 且拒绝 tracker。 | behavior eval |
+| AMLP0-A5 | 修 reviewer assessment preferred-signal heuristic。 | 不再从 Negative Constraints 全文误判 external-system reviewer preferred signals。 | behavior eval / active migration |
+| AMLP0-A6 | 更新 validator-map、smoke、eval case。 | 新 scripts/templates/case 被 smoke/eval 覆盖。 | smoke / workflow eval |
 
 ## Scope
 - In scope:
   - `docs/archive-memory-layer-refactor-plan.md`
-  - root `task_plan.md`
-  - root `findings.md`
-  - root `progress.md`
+  - `starter-pack/project/.agents/scripts/validate-task-archive-hygiene.py`
+  - `starter-pack/project/.agents/scripts/validate-run-manifest.py`
+  - `starter-pack/project/.agents/scripts/search-workflow-history.py`
+  - `starter-pack/project/.agents/scripts/validate-knowledge-promotion.py`
+  - `starter-pack/project/.agents/scripts/validate-reviewer-assessment.py`
+  - `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py`
+  - `starter-pack/project/.agents/evals/case-50-archive-memory-layer.md`
+  - `starter-pack/project/.agents/references/validator-map.md`
+  - `starter-pack/project/.agents/references/workflow-details.md`
+  - `starter-pack/project/.agents/tasks/README.md`
+  - `starter-pack/project/.agents/templates/task_archive.md`
+  - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
+  - `starter-pack/profiles/full/project/.agents/templates/task_archive.md`
+  - `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
+  - root three files
 - Out of scope:
-  - 立即实现 validators / templates / scripts。
-  - 修改业务项目。
-  - Codex Home changes。
-  - 新 memory runtime、vector DB、remote memory、default runner。
-  - 迁移 `~/quant` 历史数据。
+  - Business repository migration.
+  - Remote/vector memory.
+  - Default runner or session-start historical memory injection.
+  - Automatic knowledge promotion.
+  - Codex Home changes.
 
 ## Negative Constraints
 - Do not create root `memory.md`, `workflow-plan.json`, `workflow-run.json`, or authoritative archive index.
 - Do not make derived indexes authoritative.
-- Do not auto-inject historical memory at session start.
+- Do not retroactively fail legacy archives or old runs during ordinary validation.
+- Do not replace release artifact source provenance validator with run manifest validator.
 - Do not modify business repositories in this task.
-- Do not claim validators are implemented when this task only writes the approved plan.
 
 ## Behavior Scenarios
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|
-| AML-S1 | workflow maintainer | multi-agent review disagreed on patch vs refactor | reads plan | plan chooses a bounded archive/evidence/knowledge refactor, not a memory runtime | vague patch / full memory platform | AML-A1, AML-A3 | doc review | file inspection | pass |
-| AML-S2 | future implementer | needs implementation order | reads plan | sees P0/P1/P2 with scripts, schema, evals, migration policy | no rollout path | AML-A2 | doc review | file inspection | pass |
-| AML-S3 | future session | root three files are loaded | checks active task | three files point to `20260608-archive-memory-layer-plan` | stale completed task id | AML-A4 | validator | command | pending |
+| AMLP0-S1 | workflow maintainer | archive summary schema exists | runs smoke/eval | schema has `task_path` and `risk_tier=low/standard/high/release` | `fast` in risk_tier | AMLP0-A1 | smoke | command | pass |
+| AMLP0-S2 | archive maintainer | new archive is created | validates archive | valid archive passes; missing summary, active progress, raw log fail | legacy archive migration warning only | AMLP0-A2 | behavior eval | command | pass |
+| AMLP0-S3 | evidence maintainer | run evidence exists | validates manifest | current valid manifest passes; missing field/path escape fail; legacy missing manifest warns | old run blocked by default | AMLP0-A3 | behavior eval | command | pass |
+| AMLP0-S4 | history search user | query exists only in raw archive file | searches workflow history | raw-only content is not returned; summary snippets are reference-only | raw logs loaded into context | AMLP0-A4 | behavior eval | command | pass |
+| AMLP0-S5 | knowledge maintainer | `already-promoted` or tracker-like KP row exists | validates findings | already-promoted passes with metadata; tracker row fails | KP becomes issue tracker | AMLP0-A4 | behavior eval | command | pass |
+| AMLP0-S6 | release reviewer gate | Negative Constraints mention deploy/db/ssh only as prohibited actions | validates reviewer assessment | preferred signals come from structured sections, not arbitrary negative text | false external-system reviewer requirement | AMLP0-A5 | validator | command | pass |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | evidence method | required checks | blocking | evidence |
 |---|---|---|---|---|---|
-| Plan captures bounded refactor and non-goals | AML-S1 | file inspection | doc contains target model, why refactor, non-goals | block | PASS |
-| Plan gives detailed implementation path | AML-S2 | file inspection | doc contains P0/P1/P2, validators, schemas, migration, validation | block | PASS |
-| Three files aligned | AML-S3 | command | active task migration validator | block | pending |
-| Commit and push | not-needed | command | git status and git push | block | pending |
+| AMLP0-A1 schema correction | AMLP0-S1 | command | smoke/template/doc grep | block | base/full smoke passed |
+| AMLP0-A2 archive validator | AMLP0-S2 | command | behavior eval archive valid/missing-summary/active-progress/raw-log | block | behavior eval passed |
+| AMLP0-A3 run manifest validator | AMLP0-S3 | command | behavior eval manifest valid/missing-field/path-escape/legacy-warn | block | behavior eval passed |
+| AMLP0-A4 history/KP boundary | AMLP0-S4, AMLP0-S5 | command | behavior eval raw-only search, reference-only snippets, already-promoted, tracker rejection | block | behavior eval passed |
+| AMLP0-A5 reviewer heuristic | AMLP0-S6 | command | reviewer assessment fixtures and root validator | block | behavior eval and root reviewer assessment validator passed |
+| AMLP0-A6 smoke/eval map | not-needed | command | py_compile, shell syntax, base smoke, full smoke, workflow eval | block | syntax/base/full/workflow eval passed |
 
 ## Review / Audit Boundary
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user request `把详细方案定下来，并写个md文档提交并推送` |
-| Allowed write scope | `/home/lsy/code/codex-workflow` docs and root three files |
-| Prohibited actions | business-code-write / Codex Home write / validator implementation / project sync |
+| Authorization source | user message `同意你的建议` after multi-agent review |
+| Allowed write scope | `/home/lsy/code/codex-workflow` starter-pack archive/memory validators, templates, docs, evals, smoke, and root three files |
+| Prohibited actions | business-code-write / Codex Home write / remote memory / default runner / project migration |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
 ## Isolated Reviewer Assessment
 - Required assessment: yes.
 - Trigger decision: assessment-only.
-- Authorization scope: policy-auto-equivalent by explicit user request for multi-agent review in preceding step.
-- Start required: no for this documentation-only follow-up.
-- Reason: the implementation materializes the immediately preceding four-agent review synthesis into a document; no new code or external-system behavior is introduced.
-- Fallback: file inspection, active migration validator, `git diff --check`.
+- Authorization scope: not-needed.
+- Start required: no.
+- Reason: this implementation directly follows the immediately preceding multi-agent review and is covered by deterministic validators/evals.
+- Fallback: behavior eval, smoke, workflow eval, root strict validators, `git diff --check`.

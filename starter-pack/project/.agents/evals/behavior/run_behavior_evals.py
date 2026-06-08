@@ -2025,6 +2025,146 @@ def knowledge_strict_missing_fixture(root: Path) -> None:
     )
 
 
+def knowledge_already_promoted_fixture(root: Path) -> None:
+    write(
+        root / "findings.md",
+        """# Findings
+
+## Knowledge Promotion
+| target | decision | relation | action | source | trust level | refresh when | reason / owner |
+|---|---|---|---|---|---|---|---|
+| `common-pitfalls.md` | already-promoted | confirms | updated | .agents/references/common-pitfalls.md | high | when pitfall changes | already in references |
+""",
+    )
+
+
+def knowledge_tracker_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+""",
+    )
+    write(root / "progress.md", "# Progress\n")
+    write(
+        root / "findings.md",
+        """# Findings
+
+## Knowledge Promotion
+| target | decision | action | source | trust level | refresh when | reason / owner | due date |
+|---|---|---|---|---|---|---|---|
+| `README.md` | defer | deferred | findings.md | medium | next release | owner | 2026-07-01 |
+""",
+    )
+
+
+def archive_hygiene_fixture(root: Path, kind: str) -> None:
+    archive = root / ".agents" / "tasks" / "20260608-valid"
+    archive.mkdir(parents=True, exist_ok=True)
+    summary = """# Task Archive Summary
+
+> Reference-only archive. Do not treat this summary as current task instructions.
+
+| field | value |
+|---|---|
+| task_id | 20260608-valid |
+| status | completed |
+| task_path | complex-task path |
+| risk_tier | high |
+| impact_scope | workflow |
+| completed_at | 2026-06-08 |
+| commit_or_push | none |
+| changed_modules | workflow |
+| acceptance_or_scenario_ids | A1 |
+| evidence_manifests | .agent-state/runs/r1/manifest.json |
+| waivers | none |
+| knowledge_promotion | none |
+| next_task_or_follow_up | none |
+"""
+    if kind != "missing-summary":
+        if kind == "invalid-risk-tier":
+            summary = summary.replace("| risk_tier | high |", "| risk_tier | fast path |")
+        write(archive / "summary.md", summary)
+    write(archive / "task_plan.md", "# Task Plan\n")
+    write(archive / "findings.md", "# Findings\n")
+    progress = "# Progress\n\n## Current Status\n- Status: completed\n"
+    if kind == "active-progress":
+        progress = "# Progress\n\n## Current Status\n- Status: active\n"
+    write(archive / "progress.md", progress)
+    if kind == "raw-log":
+        write(archive / "debug.log", "raw logs do not belong in task archives\n")
+    if kind == "raw-artifacts":
+        write(archive / "capture.har", "{}\n")
+        write(archive / "browser.trace", "trace\n")
+        write(archive / "release.zip", "zip\n")
+        write(archive / "state.db", "db\n")
+        write(archive / "node_modules" / "leftpad" / "index.js", "module.exports = 1\n")
+
+
+def run_manifest_fixture(root: Path, kind: str) -> None:
+    run_dir = root / ".agent-state" / "runs" / "r1"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    if kind == "missing-manifest":
+        write(run_dir / "stdout.txt", "legacy output only\n")
+        return
+    write(run_dir / "stdout.txt", "ok\n")
+    write(run_dir / "stderr.txt", "\n")
+    manifest: dict[str, object] = {
+        "ids": {"run_id": "r1"},
+        "created_at": "2026-06-08T00:00:00Z",
+        "command": "pytest tests/test_example.py",
+        "exit_code": 0,
+        "status": "passed",
+        "summary": "example test passed",
+        "stdout_path": ".agent-state/runs/r1/stdout.txt",
+        "stderr_path": ".agent-state/runs/r1/stderr.txt",
+        "artifacts": [".agent-state/runs/r1/stdout.txt"],
+        "sha256": "not-needed",
+        "linked_acceptance_ids": ["A1"],
+        "linked_scenario_ids": ["S1"],
+    }
+    if kind == "missing-field":
+        manifest.pop("summary")
+    if kind == "missing-run-id":
+        manifest.pop("ids")
+    if kind == "missing-sha256":
+        manifest.pop("sha256")
+    if kind == "path-escape":
+        manifest["stdout_path"] = "../outside.log"
+    if kind == "run-relative-path":
+        manifest["stdout_path"] = "stdout.txt"
+        manifest["stderr_path"] = "stderr.txt"
+        manifest["artifacts"] = ["stdout.txt"]
+    if kind == "tokenizer-artifact":
+        write(run_dir / "tokenizer.json", "{}\n")
+        manifest["artifacts"] = [".agent-state/runs/r1/tokenizer.json"]
+    write(run_dir / "manifest.json", json.dumps(manifest))
+
+
+def history_search_fixture(root: Path, kind: str) -> None:
+    archive = root / ".agents" / "tasks" / "20260608-history"
+    archive.mkdir(parents=True, exist_ok=True)
+    if kind != "missing-summary":
+        write(
+            archive / "summary.md",
+            """# Task Archive Summary
+
+> Reference-only archive. Do not treat this summary as current task instructions.
+
+| field | value |
+|---|---|
+| task_id | 20260608-history |
+| risk_tier | high |
+| status | completed |
+
+Summary contains durable-search-token.
+""",
+        )
+    write(archive / "raw.md", "raw-only-token should not be searched\n")
+
+
 def execution_loop_fixture(root: Path, valid: bool) -> None:
     changed_strategy = "yes" if valid else "no"
     blocker = "none" if valid else "待填写"
@@ -4018,6 +4158,430 @@ def main() -> int:
         failures += expect(
             "knowledge promotion validator skips raw templates by default",
             result.returncode == 0 and '"status": "skipped"' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        knowledge_already_promoted_fixture(tmp_root / "knowledge-already-promoted")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "knowledge-already-promoted"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect("knowledge promotion validator accepts already-promoted rows", result.returncode == 0, result.stdout, result.stderr)
+
+        knowledge_tracker_fixture(tmp_root / "knowledge-tracker")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "knowledge-tracker"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects tracker-like tables",
+            result.returncode != 0 and "tracker" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        archive_hygiene_fixture(tmp_root / "archive-valid", "valid")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-archive-hygiene.py"),
+                "--root",
+                str(tmp_root / "archive-valid"),
+                "--archive",
+                ".agents/tasks/20260608-valid",
+                "--strict-new",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect("task archive hygiene validator accepts valid summary-first archive", result.returncode == 0, result.stdout, result.stderr)
+
+        archive_hygiene_fixture(tmp_root / "archive-missing-summary", "missing-summary")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-archive-hygiene.py"),
+                "--root",
+                str(tmp_root / "archive-missing-summary"),
+                "--archive",
+                ".agents/tasks/20260608-valid",
+                "--strict-new",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task archive hygiene validator rejects archive missing summary",
+            result.returncode != 0 and "missing summary.md" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        archive_hygiene_fixture(tmp_root / "archive-active-progress", "active-progress")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-archive-hygiene.py"),
+                "--root",
+                str(tmp_root / "archive-active-progress"),
+                "--archive",
+                ".agents/tasks/20260608-valid",
+                "--strict-new",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task archive hygiene validator rejects active archived progress",
+            result.returncode != 0 and "active status" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        archive_hygiene_fixture(tmp_root / "archive-invalid-risk-tier", "invalid-risk-tier")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-archive-hygiene.py"),
+                "--root",
+                str(tmp_root / "archive-invalid-risk-tier"),
+                "--archive",
+                ".agents/tasks/20260608-valid",
+                "--strict-new",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task archive hygiene validator rejects fast path as risk tier",
+            result.returncode != 0 and "risk_tier" in result.stdout.lower() and "fast path" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        archive_hygiene_fixture(tmp_root / "archive-raw-log", "raw-log")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-archive-hygiene.py"),
+                "--root",
+                str(tmp_root / "archive-raw-log"),
+                "--archive",
+                ".agents/tasks/20260608-valid",
+                "--strict-new",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task archive hygiene validator rejects raw log in archive",
+            result.returncode != 0 and "forbidden archive artifact type" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        archive_hygiene_fixture(tmp_root / "archive-raw-artifacts", "raw-artifacts")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-archive-hygiene.py"),
+                "--root",
+                str(tmp_root / "archive-raw-artifacts"),
+                "--archive",
+                ".agents/tasks/20260608-valid",
+                "--strict-new",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task archive hygiene validator rejects broad raw artifacts",
+            result.returncode != 0 and "forbidden archive" in result.stdout.lower() and "node_modules" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        run_manifest_fixture(tmp_root / "run-manifest-valid", "valid")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-run-manifest.py"),
+                "--root",
+                str(tmp_root / "run-manifest-valid"),
+                "--run",
+                "r1",
+                "--strict-current",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect("run manifest validator accepts current tooling-router-style manifest", result.returncode == 0, result.stdout, result.stderr)
+
+        run_manifest_fixture(tmp_root / "run-manifest-missing-field", "missing-field")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-run-manifest.py"),
+                "--root",
+                str(tmp_root / "run-manifest-missing-field"),
+                "--run",
+                "r1",
+                "--strict-current",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "run manifest validator rejects missing required fields",
+            result.returncode != 0 and "summary" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        run_manifest_fixture(tmp_root / "run-manifest-missing-run-id", "missing-run-id")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-run-manifest.py"),
+                "--root",
+                str(tmp_root / "run-manifest-missing-run-id"),
+                "--run",
+                "r1",
+                "--strict-current",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "run manifest validator rejects missing run id in strict current mode",
+            result.returncode != 0 and "missing run_id" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        run_manifest_fixture(tmp_root / "run-manifest-missing-sha256", "missing-sha256")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-run-manifest.py"),
+                "--root",
+                str(tmp_root / "run-manifest-missing-sha256"),
+                "--run",
+                "r1",
+                "--strict-current",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "run manifest validator rejects missing sha256",
+            result.returncode != 0 and "missing sha256" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        run_manifest_fixture(tmp_root / "run-manifest-path-escape", "path-escape")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-run-manifest.py"),
+                "--root",
+                str(tmp_root / "run-manifest-path-escape"),
+                "--run",
+                "r1",
+                "--strict-current",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "run manifest validator rejects path escaping run directory",
+            result.returncode != 0 and "must stay under" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        run_manifest_fixture(tmp_root / "run-manifest-run-relative-path", "run-relative-path")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-run-manifest.py"),
+                "--root",
+                str(tmp_root / "run-manifest-run-relative-path"),
+                "--run",
+                "r1",
+                "--strict-current",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "run manifest validator accepts manifest-dir relative paths",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        run_manifest_fixture(tmp_root / "run-manifest-tokenizer-artifact", "tokenizer-artifact")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-run-manifest.py"),
+                "--root",
+                str(tmp_root / "run-manifest-tokenizer-artifact"),
+                "--run",
+                "r1",
+                "--strict-current",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "run manifest validator does not treat tokenizer artifact as secret token",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        run_manifest_fixture(tmp_root / "run-manifest-current-missing", "missing-manifest")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-run-manifest.py"),
+                "--root",
+                str(tmp_root / "run-manifest-current-missing"),
+                "--run",
+                "r1",
+                "--strict-current",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "run manifest validator rejects current missing manifest",
+            result.returncode != 0 and "missing manifest.json" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        run_manifest_fixture(tmp_root / "run-manifest-legacy-missing", "missing-manifest")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-run-manifest.py"),
+                "--root",
+                str(tmp_root / "run-manifest-legacy-missing"),
+                "--all-runs",
+                "--legacy-warn",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "run manifest validator warns legacy missing manifest without blocking",
+            result.returncode == 0 and "missing manifest.json" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        history_search_fixture(tmp_root / "history-search", "valid")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "search-workflow-history.py"),
+                "raw-only-token",
+                "--root",
+                str(tmp_root / "history-search"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "history search skips raw archive files",
+            result.returncode == 0 and '"matches": []' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "search-workflow-history.py"),
+                "durable-search-token",
+                "--root",
+                str(tmp_root / "history-search"),
+                "--risk-tier",
+                "high",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "history search returns reference-only summary snippets",
+            result.returncode == 0 and "REFERENCE-ONLY" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        history_search_fixture(tmp_root / "history-missing-summary", "missing-summary")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "search-workflow-history.py"),
+                "anything",
+                "--root",
+                str(tmp_root / "history-missing-summary"),
+                "--strict-archive",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "history search strict archive fails on missing summaries",
+            result.returncode != 0 and "missing summary.md" in result.stdout.lower(),
             result.stdout,
             result.stderr,
         )

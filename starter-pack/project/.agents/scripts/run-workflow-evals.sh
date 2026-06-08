@@ -49,6 +49,7 @@ case-46-review-to-implementation-boundary.md
 case-47-multi-agent-role-assessment.md
 case-48-workflow-trace-consistency.md
 case-49-dynamic-agent-campaign.md
+case-50-archive-memory-layer.md
 "
 
 pass() {
@@ -85,6 +86,9 @@ run_behavior_evals() {
   cp "$ROOT/.agents/scripts/validate-knowledge-promotion.py" "$behavior_tmp/.agents/scripts/validate-knowledge-promotion.py"
   cp "$ROOT/.agents/scripts/validate-workflow-trace-consistency.py" "$behavior_tmp/.agents/scripts/validate-workflow-trace-consistency.py"
   cp "$ROOT/.agents/scripts/validate-dynamic-agent-campaign.py" "$behavior_tmp/.agents/scripts/validate-dynamic-agent-campaign.py"
+  cp "$ROOT/.agents/scripts/validate-task-archive-hygiene.py" "$behavior_tmp/.agents/scripts/validate-task-archive-hygiene.py"
+  cp "$ROOT/.agents/scripts/validate-run-manifest.py" "$behavior_tmp/.agents/scripts/validate-run-manifest.py"
+  cp "$ROOT/.agents/scripts/search-workflow-history.py" "$behavior_tmp/.agents/scripts/search-workflow-history.py"
 
   cat > "$behavior_tmp/task_plan.md" <<'EOF'
 # Task Plan

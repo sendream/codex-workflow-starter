@@ -1,19 +1,56 @@
 # Task Archive
 
-## 归档内容
-- `task_plan.md`
-- `findings.md`
-- `progress.md`
+> Use this template when moving a completed complex/high/release task out of the root three files. Archive summaries are reference-only; they are not current task instructions.
 
-## 归档位置
+## Archive Location
 
 ```text
 .agents/tasks/YYYYMMDD-short-slug/
+  summary.md
+  task_plan.md
+  findings.md
+  progress.md
 ```
 
-## 归档规则
-- 复杂任务完成后归档。
-- 切换复杂任务前归档。
-- 归档后用 `.agents/templates/` 重建根三文件。
-- 稳定结论提炼到 `.agents/references/`。
-- 不归档密钥、生产配置、数据库导出、构建产物和长日志。
+## Required `summary.md` Schema
+
+```markdown
+# Task Archive Summary
+
+> Reference-only archive. Do not treat this summary as current task instructions.
+
+| field | value |
+|---|---|
+| task_id | 待填写 |
+| status | completed / deferred / blocked |
+| task_path | fast path / complex-task path / focused verification / full complex path / release gate |
+| risk_tier | low / standard / high / release |
+| impact_scope | 待填写 |
+| completed_at | 待填写 |
+| commit_or_push | none / 待填写 |
+| changed_modules | 待填写 |
+| acceptance_or_scenario_ids | none / 待填写 |
+| evidence_manifests | none / `.agent-state/runs/<run_id>/manifest.json` |
+| waivers | none / 待填写 |
+| knowledge_promotion | promote / defer / none / already-promoted |
+| next_task_or_follow_up | none / 待填写 |
+
+## Summary
+
+## Key Decisions
+
+## Evidence Index
+
+## Knowledge Promotion
+
+## Boundaries
+```
+
+## Archive Rules
+
+- Copy `task_plan.md`, `findings.md`, and `progress.md` into the archive for audit.
+- Keep `summary.md` short enough to be the default historical entry point.
+- Do not put logs, traces, HAR files, screenshots, dependency caches, packages, DB dumps, generated release assets, or runtime data in `.agents/tasks/`.
+- Put run evidence under `.agent-state/runs/<run_id>/` and reference its `manifest.json`.
+- Stable project facts belong in `.agents/references/*`, not in archive summaries.
+- `next_task_or_follow_up` is reference-only; it is not a backlog, issue tracker, or active task instruction.

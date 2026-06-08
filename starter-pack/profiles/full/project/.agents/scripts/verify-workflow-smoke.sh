@@ -81,6 +81,9 @@ require_file ".agents/scripts/validate-release-artifact-source.py"
 require_file ".agents/scripts/validate-evidence-waivers.py"
 require_file ".agents/scripts/validate-reviewer-assessment.py"
 require_file ".agents/scripts/validate-role-review-packet.py"
+require_file ".agents/scripts/validate-task-archive-hygiene.py"
+require_file ".agents/scripts/validate-run-manifest.py"
+require_file ".agents/scripts/search-workflow-history.py"
 require_file ".agents/scripts/validate-local-skills.py"
 require_file ".agents/scripts/sensitive-command-guard.py"
 require_file ".agents/scripts/verify-hooks-runtime.sh"
@@ -115,6 +118,7 @@ require_file ".agents/evals/case-34-known-bad-path-knowledge.md"
 require_file ".agents/evals/case-36-local-skill-promotion.md"
 require_file ".agents/evals/case-37-release-artifact-source-gate.md"
 require_file ".agents/evals/case-47-multi-agent-role-assessment.md"
+require_file ".agents/evals/case-50-archive-memory-layer.md"
 require_file ".agents/references/common-pitfalls.md"
 require_file ".agents/references/project-conventions.md"
 require_file ".agents/references/tooling-map.md"
@@ -130,6 +134,14 @@ require_file ".agents/runs/README.md"
 require_file ".agents/runs/.gitignore"
 require_file ".agents/skills/planning-with-files/SKILL.md"
 require_file ".agents/templates/project-readme.md"
+require_absent_file "memory.md"
+require_absent_file "workflow-plan.json"
+require_absent_file "workflow-run.json"
+require_absent_file "workflow_trace.json"
+require_absent_file "archive-index.json"
+require_contains ".agents/templates/task_archive.md" 'reference-only' "task archive template marks summary reference-only"
+require_contains ".agents/templates/task_archive.md" 'task_path' "task archive template records task_path"
+require_contains ".agents/templates/task_archive.md" 'risk_tier.*low / standard / high / release|low / standard / high / release.*risk_tier' "task archive template keeps fast path out of risk_tier"
 
 agents_lines=$(wc -l < "$ROOT/AGENTS.md" | tr -d ' ')
 if [[ "$agents_lines" -le 250 ]]; then
@@ -200,6 +212,24 @@ if python_syntax_check "$ROOT/.agents/scripts/validate-role-review-packet.py"; t
   pass "validate-role-review-packet.py syntax"
 else
   fail "validate-role-review-packet.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/validate-task-archive-hygiene.py"; then
+  pass "validate-task-archive-hygiene.py syntax"
+else
+  fail "validate-task-archive-hygiene.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/validate-run-manifest.py"; then
+  pass "validate-run-manifest.py syntax"
+else
+  fail "validate-run-manifest.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/search-workflow-history.py"; then
+  pass "search-workflow-history.py syntax"
+else
+  fail "search-workflow-history.py syntax"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/validate-local-skills.py"; then

@@ -9,9 +9,24 @@ from pathlib import Path
 from typing import Any
 
 
-DECISIONS_REQUIRING_METADATA = {"promote", "defer"}
-PLACEHOLDER_OPTIONS = {"promote", "defer", "none", "not-needed", "updated", "deferred", "candidate"}
-VALID_DECISIONS = {"promote", "defer", "none", "not-needed"}
+DECISIONS_REQUIRING_METADATA = {"promote", "defer", "already-promoted"}
+PLACEHOLDER_OPTIONS = {"promote", "defer", "none", "not-needed", "already-promoted", "updated", "deferred", "candidate"}
+VALID_DECISIONS = {"promote", "defer", "none", "not-needed", "already-promoted"}
+VALID_RELATIONS = {"", "not-needed", "new", "confirms", "updates", "supersedes", "invalidates"}
+TRACKER_TERMS = (
+    "due date",
+    "deadline",
+    "status flow",
+    "issue owner",
+    "backlog",
+    "todo owner",
+    "kanban",
+    "sprint",
+    "到期",
+    "负责人",
+    "状态流",
+    "待办",
+)
 STRICT_SIGNAL_TERMS = (
     "known-bad",
     "environment debt",
@@ -150,6 +165,13 @@ def validate(
     if strict_required and not rows:
         errors.append("strict trigger requires Knowledge Promotion rows with promote/defer/none decision")
 
+    if strict_required:
+        lower_text = "\n".join(extract_section(text, "## Knowledge Promotion")).lower()
+        for term in TRACKER_TERMS:
+            if term in lower_text:
+                errors.append("Knowledge Promotion must not become a tracker/backlog table")
+                break
+
     for row in rows:
         target = row.get("target", "<unknown target>")
         decision = clean_cell(row.get("decision", "")).lower()
@@ -157,8 +179,11 @@ def validate(
         if is_placeholder(decision):
             continue
         if decision not in VALID_DECISIONS:
-            errors.append(f"{target}: decision must be promote/defer/none/not-needed")
+            errors.append(f"{target}: decision must be promote/defer/none/not-needed/already-promoted")
             continue
+        relation = clean_cell(row.get("relation", "")).lower()
+        if relation and relation not in VALID_RELATIONS and not is_placeholder(relation):
+            errors.append(f"{target}: relation must be new/confirms/updates/supersedes/invalidates/not-needed")
         real_decision_rows += 1
         if decision in {"none", "not-needed"}:
             reason = row.get("reason___owner", "") or row.get("reason_owner", "")
@@ -172,6 +197,8 @@ def validate(
         reason = row.get("reason___owner", "") or row.get("reason_owner", "")
         if decision == "defer" and is_placeholder(reason):
             errors.append(f"{target}: defer requires reason / owner")
+        if decision == "already-promoted" and is_placeholder(reason):
+            errors.append(f"{target}: already-promoted requires reason / owner with reference target")
         if decision == "promote" and action not in {"updated", "deferred"}:
             warnings.append(f"{target}: promote usually expects action=updated or explicit deferred reason")
 

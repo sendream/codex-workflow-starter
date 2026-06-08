@@ -266,13 +266,23 @@ def concrete_packet_path(value: str) -> bool:
 def risk_context(task_plan_text: str, progress_text: str) -> dict[str, Any]:
     risk_section = extract_named_section_value(task_plan_text, "## Risk Tier")
     impact_section = extract_named_section_value(task_plan_text, "## Impact Scope")
-    combined = f"{task_plan_text}\n{progress_text}".lower()
+    structured_review_text = "\n".join(
+        [
+            risk_section,
+            impact_section,
+            extract_named_section_value(task_plan_text, "## Isolated Reviewer Assessment"),
+            extract_named_section_value(progress_text, "## Isolated Reviewer"),
+            extract_named_section_value(progress_text, "## Reviewer Start Authority"),
+            extract_named_section_value(progress_text, "## Release Artifact Source Gate"),
+            extract_named_section_value(progress_text, "## Verification Waivers"),
+        ]
+    ).lower()
 
     tier = extract_risk_tier(task_plan_text)
     high_or_release = tier in HIGH_RISK_TIERS if tier is not None else any(tier in risk_section for tier in HIGH_RISK_TIERS)
     release = tier == "release" if tier is not None else "release" in risk_section
     external_system = "external-system" in risk_section or "external-system" in impact_section
-    preferred_signals = [signal for signal in PREFERRED_SIGNALS if signal in combined]
+    preferred_signals = [signal for signal in PREFERRED_SIGNALS if signal in structured_review_text]
     preferred_required = external_system and bool(preferred_signals)
 
     return {
