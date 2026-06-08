@@ -1,88 +1,75 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260607-dynamic-agent-campaign-hardening`
-- Current task: `20260607-dynamic-agent-campaign-hardening`
-- User request: 根据多 agent 审查发现，全面修复 dynamic agent campaign 方案和实现中的 validator / eval / 文档一致性问题。
-- Current phase: validation complete.
+- Active task id: `20260608-archive-memory-layer-plan`
+- Current task: `20260608-archive-memory-layer-plan`
+- User request: 将 archive / memory layer 的最终详细优化方案定稿为 Markdown 文档，并提交推送。
+- Current phase: implementation.
 
 ## Risk Tier
 - Tier: high
 - Impact Scope: starter-pack workflow governance
-- Reason: 这次修改加硬 multi-agent campaign、role packet、trajectory fixture 和 smoke/eval 规则，影响后续高风险 reviewer campaign 的边界和回归判断。
+- Reason: 该方案决定 completed task archive、run evidence manifest、history search、knowledge promotion 的后续结构性重构方向，影响多项目长期上下文恢复和证据可审计性。
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| DACH-A1 | campaign validator 必须验证外部 reviewer sanitizer 与 packet validator artifact 不是形式字段。 | 外部 sanitizer / packet validator artifact 必须存在、位于 `.agent-state/runs/...`，并报告 pass。 | behavior eval / smoke |
-| DACH-A2 | campaign validator 必须约束 role review 输出、selected roles、disposition 和预算字段。 | `selected_roles` 与 `role_reviews` 对齐；每个 role 有 result 和 main disposition；disposition summary 不可变成 tracker；token budget 不接受 `unavailable`。 | behavior eval |
-| DACH-A3 | role review packet validator 必须检查 role-review-result 输出契约和状态源语义。 | result role 与 Agent Brief 对齐；finding 包含 linked ids / claim / disposition；state_source_policy 必须表达禁止第二状态源。 | behavior eval |
-| DACH-A4 | trajectory fixture 必须被 deterministic eval 消费。 | behavior runner 校验 `.agents/evals/trajectory/*.json` schema 和 dynamic campaign 关键 expected / forbidden events。 | behavior eval |
-| DACH-A5 | 文档、模板、case、smoke 与当前实现一致。 | case-49 / dynamic-agent plan / role packet / campaign templates / smoke 字符串与硬化规则一致。 | smoke / workflow eval / diff review |
+| AML-A1 | 固化最终裁决：局部结构性重构，不引入 memory runtime 或第二状态源。 | 文档明确 target model、non-goals、source-of-truth 边界。 | doc review |
+| AML-A2 | 详细定义 P0/P1/P2 实施方案。 | 文档覆盖 archive hygiene、run manifest、history search、knowledge promotion、migration、validation。 | doc review |
+| AML-A3 | 记录多 agent 分歧后的收敛判断。 | 文档解释 patch 不足、full memory rewrite 过重，以及最终 refactor 边界。 | doc review |
+| AML-A4 | 根三文件切到当前任务，避免继续停留在上一轮 completed 任务。 | `task_plan.md`、`findings.md`、`progress.md` active task id 一致。 | active migration validator |
+| AML-A5 | 提交并推送。 | git commit 存在且 `origin/main` 更新。 | git status / push |
 
 ## Scope
 - In scope:
-  - `starter-pack/project/.agents/scripts/validate-dynamic-agent-campaign.py`
-  - `starter-pack/project/.agents/scripts/validate-role-review-packet.py`
-  - `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py`
-  - `starter-pack/project/.agents/evals/case-49-dynamic-agent-campaign.md`
-  - `starter-pack/project/.agents/templates/role-review-packet.md`
-  - `starter-pack/project/.agents/templates/multi-agent-campaign.md`
-  - `starter-pack/project/.agents/templates/campaign-manifest.json`
-  - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
-  - `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
-  - `docs/dynamic-agent-integration-plan.md`
-  - root `task_plan.md` / `progress.md` / `findings.md`
+  - `docs/archive-memory-layer-refactor-plan.md`
+  - root `task_plan.md`
+  - root `findings.md`
+  - root `progress.md`
 - Out of scope:
-  - Default dynamic workflow runner.
-  - Live LLM eval.
-  - Business repo sync.
-  - Codex Home changes.
-  - Real reviewer spawning.
-  - Role model profile implementation.
+  - 立即实现 validators / templates / scripts。
+  - 修改业务项目。
+  - Codex Home changes。
+  - 新 memory runtime、vector DB、remote memory、default runner。
+  - 迁移 `~/quant` 历史数据。
 
 ## Negative Constraints
-- Do not create root `workflow-plan.json`, `workflow-run.json`, `workflow_trace.json`, or root `campaign-manifest.json`.
-- Do not make campaign artifacts authoritative task state.
-- Do not let campaign artifacts grant write, deploy, push, DB write, external-write, or secrets access.
-- Do not weaken external reviewer standing opt-in, sanitizer-pass artifact, packet validator artifact, or main disposition requirements.
-- Do not make campaign required for single reviewer or ordinary high tasks.
+- Do not create root `memory.md`, `workflow-plan.json`, `workflow-run.json`, or authoritative archive index.
+- Do not make derived indexes authoritative.
+- Do not auto-inject historical memory at session start.
 - Do not modify business repositories in this task.
+- Do not claim validators are implemented when this task only writes the approved plan.
 
 ## Behavior Scenarios
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|
-| DACH-S1 | external reviewer path | campaign selects Gemini / Claude / third-party reviewer | validates campaign | opt-in plus sanitizer artifact must exist and report pass | opt-in alone / sanitizer fail | DACH-A1 | behavior eval | command | pass |
-| DACH-S2 | multi-reviewer campaign | release + external-system campaign selects release/security reviewers | validates campaign | selected roles match role reviews; each packet validator artifact and result exist; each has main disposition | selected role mismatch / missing result / missing disposition | DACH-A2 | behavior eval | command | pass |
-| DACH-S3 | future cost optimization | campaign records token budget | validates campaign | token budget is low/medium/high/exact or numeric, not unavailable | unavailable as fake budget | DACH-A2 | behavior eval | command | pass |
-| DACH-S4 | role reviewer output | reviewer returns result JSON | validates packet | role and required finding fields match Agent Brief / Output Contract | missing linked ids / claim / disposition | DACH-A3 | behavior eval | command | pass |
-| DACH-S5 | trajectory fixture maintainer | trajectory JSON files exist | runs behavior eval | static fixture schema and dynamic campaign expected/forbidden events are consumed | fixture file exists but no eval consumes it | DACH-A4 | behavior eval | command | pass |
-| DACH-S6 | workflow maintainer | reads docs/templates/case/smoke | runs smoke/eval | wording matches current implementation; no hidden runner or second state source | stale case / smoke drift | DACH-A5 | smoke / workflow eval | command | pass |
+| AML-S1 | workflow maintainer | multi-agent review disagreed on patch vs refactor | reads plan | plan chooses a bounded archive/evidence/knowledge refactor, not a memory runtime | vague patch / full memory platform | AML-A1, AML-A3 | doc review | file inspection | pass |
+| AML-S2 | future implementer | needs implementation order | reads plan | sees P0/P1/P2 with scripts, schema, evals, migration policy | no rollout path | AML-A2 | doc review | file inspection | pass |
+| AML-S3 | future session | root three files are loaded | checks active task | three files point to `20260608-archive-memory-layer-plan` | stale completed task id | AML-A4 | validator | command | pending |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | evidence method | required checks | blocking | evidence |
 |---|---|---|---|---|---|
-| DACH-A1 sanitizer and packet artifacts are real pass artifacts | DACH-S1 | command | behavior eval external-no-sanitizer / no-opt-in / sanitizer-fail / packet-validator-fail fixtures | block | PASS |
-| DACH-A2 campaign role, disposition, and budget consistency | DACH-S2, DACH-S3 | command | behavior eval missing-result / missing-disposition / selected-role-missing / three-no-budget / disposition-tracker fixtures | block | PASS |
-| DACH-A3 role packet output and state-source semantics | DACH-S4 | command | behavior eval invalid result contract and reversed state_source_policy fixtures | block | PASS |
-| DACH-A4 trajectory fixtures are consumed | DACH-S5 | command | behavior runner schema check over `.agents/evals/trajectory/*.json` | block | PASS |
-| DACH-A5 docs/templates/smoke/eval aligned | DACH-S6 | command | py_compile, shell syntax, base smoke, full profile smoke, workflow eval, root strict validators | block | PASS |
+| Plan captures bounded refactor and non-goals | AML-S1 | file inspection | doc contains target model, why refactor, non-goals | block | PASS |
+| Plan gives detailed implementation path | AML-S2 | file inspection | doc contains P0/P1/P2, validators, schemas, migration, validation | block | PASS |
+| Three files aligned | AML-S3 | command | active task migration validator | block | pending |
+| Commit and push | not-needed | command | git status and git push | block | pending |
 
 ## Review / Audit Boundary
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user message `全部开始修复` after multi-agent review findings |
-| Allowed write scope | `/home/lsy/code/codex-workflow` starter-pack campaign validators/evals/templates/docs and root three files |
-| Prohibited actions | business-code-write / deploy / external-write / live-reviewer / default-runner / Codex Home write |
+| Authorization source | user request `把详细方案定下来，并写个md文档提交并推送` |
+| Allowed write scope | `/home/lsy/code/codex-workflow` docs and root three files |
+| Prohibited actions | business-code-write / Codex Home write / validator implementation / project sync |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
 ## Isolated Reviewer Assessment
 - Required assessment: yes.
 - Trigger decision: assessment-only.
-- Authorization scope: not-needed.
-- Start required: no.
-- Reason: this implementation directly remediates the immediately preceding multi-agent review findings; no new independent factual scope appeared after the fixes.
-- Fallback: deterministic behavior eval, base/full smoke, workflow eval, root strict validators, and `git diff --check`.
+- Authorization scope: policy-auto-equivalent by explicit user request for multi-agent review in preceding step.
+- Start required: no for this documentation-only follow-up.
+- Reason: the implementation materializes the immediately preceding four-agent review synthesis into a document; no new code or external-system behavior is introduced.
+- Fallback: file inspection, active migration validator, `git diff --check`.
