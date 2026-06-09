@@ -29,6 +29,19 @@ PLACEHOLDER_OPTIONS = {
     "s3",
 }
 FINAL_STATUSES = {"PASS", "MANUAL", "WAIVED", "FAILED", "BLOCKED", "NOT_APPLICABLE"}
+CASE_CLASSES = {
+    "positive",
+    "negative",
+    "boundary",
+    "regression",
+    "compatibility",
+    "permission-deny",
+    "failure-path",
+    "property",
+    "contract",
+    "not-needed",
+}
+RISK_CASE_CLASSES = CASE_CLASSES - {"positive", "not-needed"}
 
 
 def clean_cell(value: str) -> str:
@@ -58,6 +71,13 @@ def is_template_path(path: Path) -> bool:
 
 def is_not_needed(value: str) -> bool:
     return clean_cell(value).lower() == "not-needed"
+
+
+def get_first(row: dict[str, str], *keys: str) -> str:
+    for key in keys:
+        if key in row:
+            return row.get(key, "")
+    return ""
 
 
 def split_markdown_row(line: str) -> list[str]:
@@ -139,6 +159,13 @@ def linked_scenario_ids(value: str) -> list[str]:
     return [part.strip() for part in value.replace("，", ",").split(",") if part.strip()]
 
 
+def linked_ids(value: str) -> list[str]:
+    value = clean_cell(value)
+    if is_placeholder(value) or is_not_needed(value):
+        return []
+    return [part.strip() for part in value.replace("，", ",").split(",") if part.strip()]
+
+
 def token_set(value: str) -> set[str]:
     return {
         token.lower()
@@ -154,6 +181,55 @@ def find_matching_waiver(waivers: list[dict[str, str]], acceptance_id: str) -> d
         if check == normalized or normalized in token_set(check):
             return waiver
     return None
+
+
+def normalize_case_class(value: str) -> str:
+    return clean_cell(value).lower().replace("_", "-")
+
+
+def normalize_case_classes(value: str) -> set[str]:
+    value = clean_cell(value)
+    if is_placeholder(value) or is_not_needed(value):
+        return set()
+    classes: set[str] = set()
+    for part in re.split(r"[,，;/]+", value):
+        normalized = normalize_case_class(part)
+        if normalized and not is_placeholder(normalized) and not is_not_needed(normalized):
+            classes.add(normalized)
+    return classes
+
+
+def must_verify(value: str) -> bool:
+    normalized = clean_cell(value).lower().replace("_", "-")
+    return normalized in {"yes", "required", "must", "block", "blocking", "true"}
+
+
+def matching_verification_rows(verification_rows: list[dict[str, str]], verification_id: str) -> list[dict[str, str]]:
+    normalized = clean_cell(verification_id).lower()
+    matches: list[dict[str, str]] = []
+    for row in verification_rows:
+        item_id = clean_cell(row.get("acceptance___risk", "")).lower()
+        if item_id == normalized or normalized in token_set(item_id):
+            matches.append(row)
+    return matches
+
+
+def verification_id_defined(verification_rows: list[dict[str, str]], verification_id: str) -> bool:
+    return bool(matching_verification_rows(verification_rows, verification_id))
+
+
+def matching_ledger_rows(ledger_rows: list[dict[str, str]], acceptance_id: str) -> list[dict[str, str]]:
+    normalized = clean_cell(acceptance_id).lower()
+    matches: list[dict[str, str]] = []
+    for row in ledger_rows:
+        item_id = clean_cell(row.get("acceptance_id", "")).lower()
+        if item_id == normalized or normalized in token_set(item_id):
+            matches.append(row)
+    return matches
+
+
+def final_status_verified(row: dict[str, str]) -> bool:
+    return clean_cell(row.get("final_status", "")).upper() in {"PASS", "MANUAL", "WAIVED"}
 
 
 def validate(
@@ -175,6 +251,7 @@ def validate(
             "warnings": ["template path detected; pass --check-template to validate template placeholders intentionally"],
             "strict_trigger_required": False,
             "scenario_rows": 0,
+            "example_rows": 0,
             "verification_rows": 0,
             "ledger_rows": 0,
         }
@@ -185,6 +262,7 @@ def validate(
 
     scenario_rows = real_rows(extract_table(task_text, "## Behavior Scenarios"), "scenario_id")
     scenarios = {clean_cell(row.get("scenario_id", "")) for row in scenario_rows if not is_not_needed(row.get("scenario_id", ""))}
+    example_rows = real_rows(extract_table(task_text, "## Example Table"), "example_id")
 
     verification_rows = real_rows(extract_table(task_text, "## Verification Matrix"), "acceptance___risk")
     acceptance_rows = real_rows(extract_table(task_text, "## Acceptance Evidence Map"), "acceptance_item")
@@ -197,6 +275,19 @@ def validate(
     if strict_required and verification_rows and not scenario_rows:
         errors.append("strict trigger requires Behavior Scenarios rows or explicit not-needed row for high/release traceability")
 
+    if strict_required and progress_text and not ledger_rows:
+        errors.append("strict trigger requires Final Evidence Ledger rows when progress.md is provided")
+
+    referenced_scenarios: set[str] = set()
+    for rows in (verification_rows, acceptance_rows, ledger_rows):
+        for row in rows:
+            for scenario_id in linked_scenario_ids(row.get("scenario_id", "")):
+                referenced_scenarios.add(scenario_id)
+
+    planned_case_classes: set[str] = set()
+    evidence_case_classes: set[str] = set()
+    scenario_case_classes: dict[str, set[str]] = {}
+
     for row in scenario_rows:
         scenario_id = clean_cell(row.get("scenario_id", ""))
         if is_not_needed(scenario_id):
@@ -204,12 +295,98 @@ def validate(
         acceptance_id = row.get("acceptance_id", "")
         outcome = row.get("then___observable_outcome", "") or row.get("then_observable_outcome", "")
         evidence_method = row.get("evidence_method", "")
+        case_class = normalize_case_class(row.get("case_class", ""))
+        case_classes = normalize_case_classes(row.get("case_class", ""))
         if strict_required and is_placeholder(acceptance_id):
             errors.append(f"scenario {scenario_id}: acceptance_id is missing")
         if strict_required and is_placeholder(outcome):
             errors.append(f"scenario {scenario_id}: observable outcome is missing")
         if strict_required and is_placeholder(evidence_method):
             errors.append(f"scenario {scenario_id}: evidence method is missing")
+        if strict_required and is_placeholder(case_class):
+            errors.append(f"scenario {scenario_id}: case_class is missing")
+        invalid_case_classes = sorted(case_classes - CASE_CLASSES)
+        for invalid_case_class in invalid_case_classes:
+            errors.append(f"scenario {scenario_id}: invalid case_class {invalid_case_class}")
+        if case_classes:
+            planned_case_classes.update(case_classes)
+            scenario_case_classes[scenario_id] = case_classes
+        if strict_required and scenario_id not in referenced_scenarios:
+            errors.append(f"scenario {scenario_id}: missing Verification Matrix / Evidence reference")
+
+    for row in example_rows:
+        example_id = clean_cell(row.get("example_id", ""))
+        if is_not_needed(example_id):
+            continue
+        case_type = normalize_case_class(get_first(row, "case_type", "case_class"))
+        case_types = normalize_case_classes(get_first(row, "case_type", "case_class"))
+        oracle = get_first(
+            row,
+            "oracle____expected_observable",
+            "oracle___expected_observable",
+            "oracle_expected_observable",
+            "expected_result",
+        )
+        linked_scenario_value = get_first(row, "linked_scenario", "scenario_id")
+        linked_example_scenarios = linked_scenario_ids(linked_scenario_value)
+        covered_by = get_first(
+            row,
+            "covered_by_acceptance_risk_id",
+            "covered_by_acceptance___risk_id",
+            "covered_by_verification_id",
+            "verification_id",
+            "linked_verification_id",
+        )
+        must_value = get_first(row, "must_verify")
+        if strict_required and is_placeholder(must_value):
+            errors.append(f"example {example_id}: must_verify is missing")
+        invalid_case_types = sorted(case_types - CASE_CLASSES)
+        for invalid_case_type in invalid_case_types:
+            errors.append(f"example {example_id}: invalid case_type {invalid_case_type}")
+        if case_types:
+            planned_case_classes.update(case_types)
+        if must_verify(must_value):
+            if is_placeholder(case_type):
+                errors.append(f"example {example_id}: must_verify requires case_type")
+            if is_placeholder(oracle):
+                errors.append(f"example {example_id}: must_verify requires oracle / expected observable")
+            if is_placeholder(covered_by):
+                errors.append(f"example {example_id}: must_verify requires covered_by acceptance/risk id")
+            if not linked_example_scenarios:
+                errors.append(f"example {example_id}: must_verify requires linked scenario")
+            for scenario_id in linked_example_scenarios:
+                if scenario_id not in scenarios:
+                    errors.append(f"example {example_id}: linked scenario {scenario_id} is not defined in Behavior Scenarios")
+                scenario_case = scenario_case_classes.get(scenario_id, set())
+                if case_types and scenario_case and not (case_types & scenario_case):
+                    errors.append(f"example {example_id}: case_type does not match linked scenario {scenario_id} case_class")
+            for verification_id in linked_ids(covered_by):
+                verification_matches = matching_verification_rows(verification_rows, verification_id)
+                if not verification_matches:
+                    errors.append(f"example {example_id}: covered_by acceptance/risk id {verification_id} is not defined in Verification Matrix")
+                    continue
+                matched_matrix_case = False
+                matched_matrix_scenario = False
+                for verification_row in verification_matches:
+                    matrix_case_classes = normalize_case_classes(verification_row.get("case_class", ""))
+                    matrix_scenarios = set(linked_scenario_ids(verification_row.get("scenario_id", "")))
+                    if not case_types or not matrix_case_classes or case_types & matrix_case_classes:
+                        matched_matrix_case = True
+                    if not linked_example_scenarios or not matrix_scenarios or matrix_scenarios & set(linked_example_scenarios):
+                        matched_matrix_scenario = True
+                if not matched_matrix_case:
+                    errors.append(f"example {example_id}: case_type does not match covered Verification Matrix case_class")
+                if not matched_matrix_scenario:
+                    errors.append(f"example {example_id}: linked scenario is not covered by covered Verification Matrix row")
+                verified_ledger_rows = [ledger for ledger in matching_ledger_rows(ledger_rows, verification_id) if final_status_verified(ledger)]
+                if not verified_ledger_rows:
+                    errors.append(f"example {example_id}: covered acceptance/risk id {verification_id} has no PASS/MANUAL/WAIVED Final Evidence Ledger row")
+                elif case_types:
+                    verified_cases = set()
+                    for ledger in verified_ledger_rows:
+                        verified_cases.update(normalize_case_classes(ledger.get("case_class", "")))
+                    if verified_cases and not (case_types & verified_cases):
+                        errors.append(f"example {example_id}: case_type does not match Final Evidence Ledger case_class")
 
     for source, rows, id_key in (
         ("Verification Matrix", verification_rows, "acceptance___risk"),
@@ -219,15 +396,28 @@ def validate(
         for row in rows:
             item_id = clean_cell(row.get(id_key, ""))
             scenario_value = row.get("scenario_id", "")
+            case_class = normalize_case_class(row.get("case_class", ""))
+            case_classes = normalize_case_classes(row.get("case_class", ""))
             if is_placeholder(scenario_value):
                 if strict_required:
                     errors.append(f"{source} {item_id}: scenario_id is missing; use a scenario id or explicit not-needed")
                 continue
             if is_not_needed(scenario_value):
                 continue
+            if strict_required and is_placeholder(case_class):
+                errors.append(f"{source} {item_id}: case_class is missing")
+            invalid_case_classes = sorted(case_classes - CASE_CLASSES)
+            for invalid_case_class in invalid_case_classes:
+                errors.append(f"{source} {item_id}: invalid case_class {invalid_case_class}")
+            if case_classes:
+                planned_case_classes.update(case_classes)
             for scenario_id in linked_scenario_ids(scenario_value):
                 if scenario_id not in scenarios:
                     errors.append(f"{source} {item_id}: scenario_id {scenario_id} is not defined in Behavior Scenarios")
+                    continue
+                scenario_case = scenario_case_classes.get(scenario_id, set())
+                if len(linked_scenario_ids(scenario_value)) == 1 and case_classes and scenario_case and not (case_classes & scenario_case):
+                    errors.append(f"{source} {item_id}: case_class does not match scenario {scenario_id} case_class")
 
             final_status = clean_cell(row.get("final_status", "")).upper()
             if source == "Final Evidence Ledger" and final_status == "WAIVED":
@@ -235,6 +425,11 @@ def validate(
                     errors.append(f"Final Evidence Ledger {item_id}: WAIVED scenario requires matching Verification Waivers row")
             if source == "Final Evidence Ledger" and final_status and final_status not in FINAL_STATUSES:
                 errors.append(f"Final Evidence Ledger {item_id}: invalid final status {final_status}")
+            if source == "Final Evidence Ledger" and final_status_verified(row):
+                evidence_case_classes.update(case_classes)
+
+    if strict_required and ledger_rows and "positive" in evidence_case_classes and not (evidence_case_classes & RISK_CASE_CLASSES):
+        errors.append("strict trigger with positive Final Evidence Ledger requires at least one non-positive PASS/MANUAL/WAIVED case_class")
 
     if not progress_text and strict_required:
         warnings.append("progress file missing or not provided; Final Evidence Ledger traceability was not checked")
@@ -245,6 +440,10 @@ def validate(
         "warnings": warnings,
         "strict_trigger_required": strict_required,
         "scenario_rows": len(scenario_rows),
+        "example_rows": len(example_rows),
+        "case_classes": sorted(planned_case_classes | evidence_case_classes),
+        "planned_case_classes": sorted(planned_case_classes),
+        "evidence_case_classes": sorted(evidence_case_classes),
         "verification_rows": len(verification_rows),
         "ledger_rows": len(ledger_rows),
     }

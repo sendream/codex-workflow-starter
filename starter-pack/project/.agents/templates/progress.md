@@ -91,9 +91,9 @@
 ## Acceptance Evidence
 > 每个验收项至少对应一个证据；证据可以是命令、artifact、截图、trace、API 响应摘要或人工 QA 记录。
 
-| acceptance item | scenario_id | evidence method | evidence location | result |
-|---|---|---|---|---|
-| 待填写 | not-needed / S1 / 待填写 | command / artifact / screenshot / trace / API response / manual note | 待填写 | pass / fail / waived / pending |
+| acceptance item | scenario_id | case_class | evidence method | evidence location | result |
+|---|---|---|---|---|---|
+| 待填写 | not-needed / S1 / 待填写 | positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract / not-needed | command / artifact / screenshot / trace / API response / manual note | 待填写 | pass / fail / waived / pending |
 
 ## Manual Validation Checklist
 > UI、浏览器、扩展、人工 QA 或无法稳定自动化的行为验证使用本表。它是 evidence artifact，不替代自动化测试；不需要时写 `not-needed`。
@@ -105,9 +105,9 @@
 ## Final Evidence Ledger
 > 复杂任务 / release 收口时填写；把 Verification Matrix、补充脚本、人工 QA 和 waiver 合成唯一验收口径。
 
-| acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
-|---|---|---|---|---|---|---|
-| not-needed / A1 | not-needed / S1 / 待填写 | PASS / MANUAL_RECHECK / MISSING / 待填写 | command / artifact / manual / waiver / none | PASS / MANUAL / WAIVED / FAILED / BLOCKED / NOT_APPLICABLE | `.agent-state/runs/<run_id>/...` / 待填写 | 待填写 |
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| not-needed / A1 | not-needed / S1 / 待填写 | positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract / not-needed | PASS / MANUAL_RECHECK / MISSING / 待填写 | command / artifact / manual / waiver / none | PASS / MANUAL / WAIVED / FAILED / BLOCKED / NOT_APPLICABLE | `.agent-state/runs/<run_id>/...` / 待填写 | 待填写 |
 
 ## Grill Check
 > 仅 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时填写；否则写 `not-needed`。
@@ -120,13 +120,14 @@
 | user confirmation | approved / pending / not-needed / waived | 待填写 |
 
 ## Test Evidence Gate
-> bugfix、核心逻辑、跨层行为变化、`high` / `release` 任务填写；不能验证时写 waiver，不写“已测试”。
+> 普通 focused bugfix 可只记录“修复前复现 -> 修复后回归证据”的紧凑闭环；`high` / `release`、核心逻辑、跨层行为、权限 / 认证、字段契约、数据迁移或回归问题填写完整表。不能验证时写 waiver，不写“已测试”。
 
-| requirement | evidence | result | waiver / notes |
-|---|---|---|---|
-| pre-fix reproduction | failing test / command / API / browser / manual / not-needed | pass / fail / waived / pending | 待填写 |
-| behavior / public-interface test | command / artifact / not-needed | pass / fail / waived / pending | 待填写 |
-| end-to-end path evidence | API smoke / browser regression / integration / manual / not-needed | pass / fail / waived / pending | 待填写 |
+| requirement | coverage_type | evidence | result | waiver / notes |
+|---|---|---|---|---|
+| pre-fix reproduction | regression / failure-path / not-needed | failing test / command / API / browser / manual / not-needed | pass / fail / waived / pending | 待填写 |
+| behavior / public-interface test | positive / boundary / negative / permission-deny / contract / not-needed | command / artifact / not-needed | pass / fail / waived / pending | 待填写 |
+| end-to-end path evidence | compatibility / failure-path / release smoke / not-needed | API smoke / browser regression / integration / manual / not-needed | pass / fail / waived / pending | 待填写 |
+| anti-overfit coverage | positive-plus-risk-case / parameterized examples / property-or-invariant / contract verification / golden-reviewed / waiver / not-needed | command / artifact / reviewer note / waiver | pass / fail / waived / pending | 待填写 |
 
 ## Completed
 - [x] 已完成事项 1

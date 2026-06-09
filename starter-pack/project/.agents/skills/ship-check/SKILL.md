@@ -66,9 +66,10 @@ C2. 对照本次改动，列出已覆盖、未覆盖、部分覆盖或条件覆�
 C3. 对照 `Verification Matrix` 汇总自动化验证结果，并标出缺失验证。
 C4. 如果本次触发 Behavior / Example Contract，检查 `Behavior Scenarios` 是否存在 linked `scenario_id`，或明确 `not-needed`；普通单点 bugfix 不因 bugfix 身份默认要求 Behavior Scenarios；缺失时不得给出无条件 `yes`。
 C5. 如果 API、数据模型、字段语义、权限或外部系统契约变化，检查 `Interface / Domain Contract Delta` 是否说明 old/new behavior、null / empty semantics、compatibility 和 negative cases。
-C6. 检查 `Verification Matrix` 是否按项目 Test Strategy Ladder 覆盖当前改动类型，并通过 `scenario_id` 或明确 `not-needed` 链接行为场景；如果只写了泛泛的“已测试”或只跑构建而未覆盖真实风险，不得给出无条件 `yes`。
+C6. 检查 `Verification Matrix` 是否按项目 Test Strategy Ladder 覆盖当前改动类型，并通过 `scenario_id` / `case_class` 或明确 `not-needed` 链接行为场景；如果只写了泛泛的“已测试”、只跑构建、或只覆盖 happy path 而未覆盖真实风险，不得给出无条件 `yes`。
+C6a. 如果本次是 `high` / `release`、核心行为、权限 / 认证、字段契约、数据迁移或回归，检查 `case_class` 是否至少覆盖正常路径和一个主要风险类别（负向、边界、权限拒绝、兼容性、失败路径、property 或 contract），或有明确 waiver / not-needed reason。
 C7. 如果 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清，检查 `Grill Check` 是否完成或有 waiver；缺失时不得给出无条件 `yes`。
-C8. 如果是 `high` / `release` 行为变化、bugfix、核心逻辑或跨层改动，检查 `Test Evidence Gate` 是否有复现、行为测试、API smoke、浏览器回归或 waiver；缺失时不得给出无条件 `yes`。
+C8. 如果是 `high` / `release` 行为变化、核心逻辑、跨层改动、权限 / 认证、字段契约、数据迁移或回归问题，检查 `Test Evidence Gate` 是否有 `Test-first decision`、复现、行为测试、API smoke、浏览器回归或 waiver；普通 focused bugfix 可只检查修复前复现和修复后回归证据。缺失时不得给出无条件 `yes`。
 C9. 如果当前 `Risk Tier` 是 `high` 或 `release`，先运行 `.agents/scripts/tooling-router.py --mode plan` 查看本次匹配工具；如果 `progress.md` 没有 `tooling-router` 记录，先补记录。匹配工具要运行时用 `.agents/scripts/tooling-router.py --mode run`；`approval-required` 不得写成已通过。
 C10. 如果 tooling map 中存在匹配的 `block` 工具，必须有通过记录或明确标记为不可交付；`release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，必须写入 `Tooling Gaps` 或 `Verification Waivers`。
 C11. 对照 `git status --short`、`.agents/scripts/classify-worktree-dirty.py --format json` 输出、diff 摘要或交付清单，补齐 `Changed Files Manifest` 和 `Dirty Worktree Summary`；多人协作、多子仓库或已有脏文件时，必须记录 `repo / branch / base` 和 `collaboration notes`。
@@ -114,6 +115,7 @@ R4. release extension 才同步 Release Artifact Source Gate、Tooling Gaps、En
 - 没有 evidence 的必需验证不能被写成已通过；只允许写成未验证或 waiver。
 - 没有 evidence 的验收项不能被写成已满足；只允许写成未验证或 waiver。
 - 高风险 Grill Check 缺失或 Test Evidence Gate 缺少证据时，不能给出无条件 `yes`；只能写条件交付或 waiver。
+- 核心行为、权限 / 认证、字段契约、数据迁移、release 或回归只覆盖正向样例且没有 waiver / not-needed reason 时，不能给出无条件 `yes`。
 - `high` / `release` 缺少 Isolated Reviewer assessment 记录时，不能给出无条件 `yes`；preferred reviewer 已获任务级 / 会话级授权时，不能用“未授权”降级，只能记录 started、工具不可用或 review-incomplete。
 - 缺陷没有修复前复现证据、期望/实际、环境和修复后回归证据时，不能写成已关闭；最多写成 `waived` 或 `yes with conditions`。
 - 实际 diff 违反 `Negative Constraints` 且没有计划更新或用户确认时，不得给出无条件 `yes`。

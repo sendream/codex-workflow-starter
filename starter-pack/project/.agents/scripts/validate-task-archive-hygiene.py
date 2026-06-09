@@ -214,6 +214,14 @@ def validate_archive(root: Path, archive: Path, strict: bool) -> dict[str, Any]:
         task_path = clean(fields.get("task_path", "")).lower()
         if task_path and not is_placeholder(task_path) and task_path not in VALID_TASK_PATHS:
             warnings.append(f"{archive.name}: task_path is non-standard: {task_path}")
+        evidence_manifests = clean(fields.get("evidence_manifests", "")).lower()
+        if "/tmp/" in evidence_manifests and not any(marker in evidence_manifests for marker in ("local-only", "not persisted", "not-persisted")):
+            severity_append(
+                errors,
+                warnings,
+                strict,
+                f"{archive.name}: evidence_manifests references /tmp without local-only / not persisted marker",
+            )
 
     progress_path = archive / "progress.md"
     if progress_path.is_file():

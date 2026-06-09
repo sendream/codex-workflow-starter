@@ -213,7 +213,7 @@ starter pack 使用风险分级控制流程税：
 
 `Negative Constraints` 记录本次不碰的模块、文件、接口、数据流、配置、部署项或行为；收口时通过 Diff-to-Plan 检查实际 diff 是否越界。
 
-`Verification Matrix` 必须先按 Test Strategy Ladder 选择最小充分验证层级，再把每个验收项映射到证据。证据不强制全是 shell，可以是 command、artifact、截图、trace、API 响应摘要或人工 QA 记录：
+`Verification Matrix` 必须先按 Test Strategy Ladder 选择最小充分验证层级，再把每个验收项映射到证据和 `case_class`。证据不强制全是 shell，可以是 command、artifact、截图、trace、API 响应摘要或人工 QA 记录：
 - 文档 / 规则 / 模板：diff review + workflow smoke / contract。
 - 纯前端展示 / UI：静态检查或构建 + 浏览器回归证据。
 - API / 服务逻辑：focused unit/service test + 目标 API smoke。
@@ -224,7 +224,7 @@ starter pack 使用风险分级控制流程税：
 
 高风险任务增加两个轻量闸门：
 - `Grill Check`：仅 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时触发；记录关键歧义、领域 / ADR 冲突、负向约束、推荐方案和用户确认状态。不强制完整外部 grill skill，不污染 fast path。
-- `Test Evidence Gate`：仅 bugfix、核心逻辑、跨层行为变化、`high` / `release` 任务触发；优先修复前复现、行为 / 公共接口测试、API smoke、浏览器回归或人工 QA 证据。项目没有测试基础时写 waiver，不强行制造脆弱测试。
+- `Test Evidence Gate`：普通 focused bugfix 可只记录修复前复现和修复后回归证据；核心逻辑、跨层行为、权限 / 认证、字段契约、数据迁移、回归问题以及 `high` / `release` 任务触发完整 gate。项目没有测试基础时写 waiver，不强行制造脆弱测试。先写测试时不要只写一组 happy path；核心行为、权限 / 认证、字段契约、数据迁移、release 或回归至少覆盖正常路径和一个主要风险类别，或写明 waiver / not-needed reason。
 
 缺陷管理采用轻量闭环，不新增独立系统：
 - bugfix、回归、测试失败、生产问题或用户可复现异常才填写 `Defect Records`、`Defect Closure Criteria` 和 `Defect Status`。
@@ -345,7 +345,7 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 ./starter-pack/scripts/apply-starter-pack.sh --project-dir /path/to/your-repo
 ```
 
-已有项目长期知识默认受保护：即使使用 `--overwrite` 更新 workflow overlay，也不会覆盖目标项目已有 `.agents/references/*`。只有在你明确要用 starter 模板替换项目 references 时，才加 `--overwrite-references`；业务项目同步通常不应使用该选项。
+已有项目长期知识和项目 `.gitignore` 默认受保护：即使使用 `--overwrite` 更新 workflow overlay，也不会覆盖目标项目已有 `.agents/references/*` 或 `.gitignore`。workflow overlay 的本地排除规则会写入 `.git/info/exclude`；只有在你明确要用 starter 模板替换项目 references 或 `.gitignore` 时，才分别加 `--overwrite-references` / `--overwrite-gitignore`。业务项目同步通常不应使用这两个选项。
 
 如果目标是中大型项目，推荐使用 full profile：
 

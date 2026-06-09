@@ -49,19 +49,27 @@ def valid_traceability_fixture(root: Path) -> None:
 - Tier：high
 
 ## Behavior Scenarios
-| scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
-|---|---|---|---|---|---|---|---|---|---|
-| S1 | user | empty email | save subject | API response stores empty string | null rejected | A1 | API | command | pending |
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S1 | user | valid subject | save subject | API response stores subject | positive | none | A1 | API | command | pending |
+| S2 | user | empty email | save subject | API response stores empty string | boundary | null rejected | A2 | API | command | pending |
+
+## Example Table
+| rule_id | example_id | case_type | input / state | oracle / expected observable | expected result | invalid / edge case | source | linked scenario | covered_by acceptance/risk id | must_verify |
+|---|---|---|---|---|---|---|---|---|---|---|
+| R1 | E1 | boundary | empty email | API response stores empty string | empty string persisted | null rejected | existing behavior | S2 | A2 | yes |
 
 ## Verification Matrix
-| acceptance / risk | scenario_id | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
-|---|---|---|---|---|---|---|---|
-| A1 | S1 | command | API smoke | none | none | block | .agent-state/runs/r1/api.txt |
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | command | API smoke | none | none | block | .agent-state/runs/r1/api.txt |
+| A2 | S2 | boundary | command | API boundary smoke | none | none | block | .agent-state/runs/r1/api-boundary.txt |
 
 ## Acceptance Evidence Map
-| acceptance item | scenario_id | evidence method | evidence location | status |
-|---|---|---|---|---|
-| A1 | S1 | command | .agent-state/runs/r1/api.txt | pass |
+| acceptance item | scenario_id | case_class | evidence method | evidence location | status |
+|---|---|---|---|---|---|
+| A1 | S1 | positive | command | .agent-state/runs/r1/api.txt | pass |
+| A2 | S2 | boundary | command | .agent-state/runs/r1/api-boundary.txt | pass |
 """,
     )
     write(
@@ -69,9 +77,10 @@ def valid_traceability_fixture(root: Path) -> None:
         """# Progress
 
 ## Final Evidence Ledger
-| acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
-|---|---|---|---|---|---|---|
-| A1 | S1 | PASS | command | PASS | .agent-state/runs/r1/api.txt | ok |
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | PASS | command | PASS | .agent-state/runs/r1/api.txt | ok |
+| A2 | S2 | boundary | PASS | command | PASS | .agent-state/runs/r1/api-boundary.txt | ok |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
@@ -155,14 +164,14 @@ def waived_traceability_fixture(root: Path, valid: bool) -> None:
 - Tier：high
 
 ## Behavior Scenarios
-| scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
-|---|---|---|---|---|---|---|---|---|---|
-| S1 | user | external dependency down | run smoke | manual transcript confirms expected fallback | dependency unavailable | A1 | manual | artifact | pending |
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S1 | user | external dependency down | run smoke | manual transcript confirms expected fallback | failure-path | dependency unavailable | A1 | manual | artifact | pending |
 
 ## Verification Matrix
-| acceptance / risk | scenario_id | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
-|---|---|---|---|---|---|---|---|
-| A1 | S1 | artifact | external smoke | none | transcript | block | .agent-state/runs/r1/manual.txt |
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|
+| A1 | S1 | failure-path | artifact | external smoke | none | transcript | block | .agent-state/runs/r1/manual.txt |
 """,
     )
     write(
@@ -170,9 +179,9 @@ def waived_traceability_fixture(root: Path, valid: bool) -> None:
         f"""# Progress
 
 ## Final Evidence Ledger
-| acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
-|---|---|---|---|---|---|---|
-| A1 | S1 | WAIVED | manual transcript | WAIVED | .agent-state/runs/r1/manual.txt | external dependency unavailable |
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | failure-path | WAIVED | manual transcript | WAIVED | .agent-state/runs/r1/manual.txt | external dependency unavailable |
 
 {waiver_block}""",
     )
@@ -1663,14 +1672,14 @@ def active_migration_fixture(root: Path, valid: bool) -> None:
 - Tier：high
 
 ## Behavior Scenarios
-| scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
-|---|---|---|---|---|---|---|---|---|---|
-| S1 | user | active workflow task | run validation | validator exits pass | none | A1 | command | command | pass |
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S1 | user | active workflow task | run validation | validator exits pass | boundary | active migration after workflow sync | A1 | command | command | pass |
 
 ## Verification Matrix
-| acceptance / risk | scenario_id | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
-|---|---|---|---|---|---|---|---|
-| A1 | S1 | command | migration validator | none | none | block | .agent-state/runs/r1/migration.txt |
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|
+| A1 | S1 | boundary | command | migration validator | none | none | block | .agent-state/runs/r1/migration.txt |
 """,
         )
         write(
@@ -1683,9 +1692,9 @@ def active_migration_fixture(root: Path, valid: bool) -> None:
 - Current phase: validation
 
 ## Final Evidence Ledger
-| acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
-|---|---|---|---|---|---|---|
-| A1 | S1 | PASS | command | PASS | .agent-state/runs/r1/migration.txt | migrated |
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | boundary | PASS | command | PASS | .agent-state/runs/r1/migration.txt | migrated |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
@@ -2086,6 +2095,8 @@ def archive_hygiene_fixture(root: Path, kind: str) -> None:
     if kind != "missing-summary":
         if kind == "invalid-risk-tier":
             summary = summary.replace("| risk_tier | high |", "| risk_tier | fast path |")
+        if kind == "tmp-evidence":
+            summary = summary.replace("| evidence_manifests | .agent-state/runs/r1/manifest.json |", "| evidence_manifests | /tmp/archive-evidence.log |")
         write(archive / "summary.md", summary)
     write(archive / "task_plan.md", "# Task Plan\n")
     write(archive / "findings.md", "# Findings\n")
@@ -2296,6 +2307,266 @@ def pass_missing_artifact_fixture(root: Path) -> None:
     )
 
 
+def happy_path_only_traceability_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Behavior Scenarios
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S1 | user | valid input | save form | API response confirms success | positive | none | A1 | API | command | pending |
+
+## Verification Matrix
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | command | happy-path smoke | none | none | block | .agent-state/runs/r1/happy.txt |
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | PASS | command | PASS | .agent-state/runs/r1/happy.txt | only happy path |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | no | not-needed |
+""",
+    )
+
+
+def must_verify_example_gap_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：release
+
+## Behavior Scenarios
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S1 | user | valid input | save form | API response confirms success | positive | none | A1 | API | command | pending |
+| S2 | user | missing permission | save form | API response denies request | permission-deny | auth denied | A2 | API | command | pending |
+
+## Example Table
+| rule_id | example_id | case_type | input / state | oracle / expected observable | expected result | invalid / edge case | source | linked scenario | covered_by acceptance/risk id | must_verify |
+|---|---|---|---|---|---|---|---|---|---|---|
+| R1 | E1 | permission-deny | missing role | 待填写 | denied | auth denied | PRD | S2 | 待填写 | yes |
+
+## Verification Matrix
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | command | positive smoke | none | none | block | .agent-state/runs/r1/positive.txt |
+| A2 | S2 | permission-deny | command | permission smoke | none | none | block | .agent-state/runs/r1/deny.txt |
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | PASS | command | PASS | .agent-state/runs/r1/positive.txt | ok |
+| A2 | S2 | permission-deny | PASS | command | PASS | .agent-state/runs/r1/deny.txt | ok |
+""",
+    )
+
+
+def unverified_risk_case_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Behavior Scenarios
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S1 | user | valid input | save form | API response confirms success | positive | none | A1 | API | command | pending |
+| S2 | user | invalid input | save form | API response rejects request | boundary | invalid input | A2 | API | command | pending |
+
+## Verification Matrix
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | command | positive smoke | none | none | block | .agent-state/runs/r1/positive.txt |
+| A2 | S2 | boundary | command | boundary smoke | none | none | block | .agent-state/runs/r1/boundary.txt |
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | PASS | command | PASS | .agent-state/runs/r1/positive.txt | risk case planned but not verified |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | no | not-needed |
+""",
+    )
+
+
+def optional_example_bypass_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Behavior Scenarios
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S1 | user | valid input | save form | API response confirms success | positive | none | A1 | API | command | pending |
+
+## Example Table
+| rule_id | example_id | case_type | input / state | oracle / expected observable | expected result | invalid / edge case | source | linked scenario | covered_by acceptance/risk id | must_verify |
+|---|---|---|---|---|---|---|---|---|---|---|
+| R1 | E1 | boundary | invalid input | API rejects invalid input | reject | invalid input | PRD | S404 | not-needed | no |
+
+## Verification Matrix
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | command | happy-path smoke | none | none | block | .agent-state/runs/r1/happy.txt |
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | PASS | command | PASS | .agent-state/runs/r1/happy.txt | optional example must not count as risk evidence |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | no | not-needed |
+""",
+    )
+
+
+def missing_linked_scenario_example_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：release
+
+## Behavior Scenarios
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S1 | user | valid input | save form | API response confirms success | positive | none | A1 | API | command | pending |
+| S2 | user | invalid input | save form | API response rejects request | boundary | invalid input | A2 | API | command | pending |
+
+## Example Table
+| rule_id | example_id | case_type | input / state | oracle / expected observable | expected result | invalid / edge case | source | linked scenario | covered_by acceptance/risk id | must_verify |
+|---|---|---|---|---|---|---|---|---|---|---|
+| R1 | E1 | boundary | invalid input | API rejects invalid input | reject | invalid input | PRD | S404 | A2 | yes |
+
+## Verification Matrix
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | command | positive smoke | none | none | block | .agent-state/runs/r1/positive.txt |
+| A2 | S2 | boundary | command | boundary smoke | none | none | block | .agent-state/runs/r1/boundary.txt |
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | PASS | command | PASS | .agent-state/runs/r1/positive.txt | ok |
+| A2 | S2 | boundary | PASS | command | PASS | .agent-state/runs/r1/boundary.txt | ok |
+""",
+    )
+
+
+def case_class_drift_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Behavior Scenarios
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S1 | user | invalid input | save form | API response rejects request | boundary | invalid input | A1 | API | command | pending |
+
+## Verification Matrix
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | command | mislabeled smoke | none | none | block | .agent-state/runs/r1/out.txt |
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | PASS | command | PASS | .agent-state/runs/r1/out.txt | mislabeled case class |
+""",
+    )
+
+
+def missing_final_ledger_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Behavior Scenarios
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S1 | user | valid input | save form | API response confirms success | positive | none | A1 | API | command | pending |
+| S2 | user | invalid input | save form | API response rejects request | boundary | invalid input | A2 | API | command | pending |
+
+## Verification Matrix
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | command | positive smoke | none | none | block | .agent-state/runs/r1/positive.txt |
+| A2 | S2 | boundary | command | boundary smoke | none | none | block | .agent-state/runs/r1/boundary.txt |
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Current Status
+- Current phase: validation
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | no | not-needed |
+""",
+    )
+
+
 def release_artifact_signal_fixture(root: Path, kind: str) -> None:
     if kind == "generic-artifact":
         task_body = """## Risk Tier
@@ -2459,6 +2730,7 @@ def overlay_fixture(root: Path) -> None:
         ".geminiignore",
         ".repomixignore",
         ".aiderignore",
+        ".graphifyignore",
         ".agent-state/README.md",
         ".agents/references/workflow-details.md",
         ".agents/references/project-conventions.md",
@@ -2502,6 +2774,7 @@ def overlay_fixture(root: Path) -> None:
 /.geminiignore
 /.repomixignore
 /.aiderignore
+/.graphifyignore
 /.codex/
 """,
     )
@@ -2846,6 +3119,148 @@ def main() -> int:
         failures += expect(
             "traceability validator rejects WAIVED scenario without matching waiver",
             result.returncode != 0 and "waived" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        happy_path_only_traceability_fixture(tmp_root / "trace-happy-only")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(tmp_root / "trace-happy-only"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator rejects high-risk happy-path-only case coverage",
+            result.returncode != 0 and "positive final evidence ledger" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        must_verify_example_gap_fixture(tmp_root / "trace-must-verify-gap")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(tmp_root / "trace-must-verify-gap"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator rejects must-verify example without oracle and coverage",
+            result.returncode != 0
+            and "must_verify requires oracle" in result.stdout
+            and "must_verify requires covered_by" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        unverified_risk_case_fixture(tmp_root / "trace-unverified-risk")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(tmp_root / "trace-unverified-risk"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator rejects planned risk case without final evidence",
+            result.returncode != 0 and "final evidence ledger" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        optional_example_bypass_fixture(tmp_root / "trace-optional-example-bypass")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(tmp_root / "trace-optional-example-bypass"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator rejects optional example risk bypass",
+            result.returncode != 0 and "final evidence ledger" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        missing_linked_scenario_example_fixture(tmp_root / "trace-missing-linked-scenario")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(tmp_root / "trace-missing-linked-scenario"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator rejects must-verify example with undefined linked scenario",
+            result.returncode != 0 and "linked scenario S404 is not defined" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        case_class_drift_fixture(tmp_root / "trace-case-class-drift")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(tmp_root / "trace-case-class-drift"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator rejects case_class drift across scenario and evidence",
+            result.returncode != 0 and "case_class does not match scenario" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        missing_final_ledger_fixture(tmp_root / "trace-missing-final-ledger")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(tmp_root / "trace-missing-final-ledger"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator rejects strict task without Final Evidence Ledger",
+            result.returncode != 0 and "requires final evidence ledger" in result.stdout.lower(),
             result.stdout,
             result.stderr,
         )
@@ -4325,6 +4740,28 @@ def main() -> int:
         failures += expect(
             "task archive hygiene validator rejects broad raw artifacts",
             result.returncode != 0 and "forbidden archive" in result.stdout.lower() and "node_modules" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        archive_hygiene_fixture(tmp_root / "archive-tmp-evidence", "tmp-evidence")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-archive-hygiene.py"),
+                "--root",
+                str(tmp_root / "archive-tmp-evidence"),
+                "--archive",
+                ".agents/tasks/20260608-valid",
+                "--strict",
+                "--format",
+                "json",
+            ],
+            tmp_root / "archive-tmp-evidence",
+        )
+        failures += expect(
+            "task archive hygiene validator rejects unmarked tmp evidence manifests",
+            result.returncode != 0 and "references /tmp" in result.stdout.lower(),
             result.stdout,
             result.stderr,
         )

@@ -63,16 +63,16 @@
 ## Behavior Scenarios
 > 仅在复杂任务中存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或任务为 `high` / `release` 时填写；`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发。否则写 `not-needed`。这是行为锚点，不要求生成 Cucumber / Gherkin 文件。
 
-| scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
-|---|---|---|---|---|---|---|---|---|---|
-| not-needed / S1 | 待填写 | 待填写 | 待填写 | API response / UI state / permission denial / artifact / audit log / 待填写 | none / 待填写 | A1 / 待填写 | unit / service / API / browser / manual / release-smoke | command / artifact / screenshot / trace / API response / manual note | pending / pass / fail / waived |
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| not-needed / S1 | 待填写 | 待填写 | 待填写 | API response / UI state / permission denial / artifact / audit log / 待填写 | positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract | none / 待填写 | A1 / 待填写 | unit / service / API / browser / manual / release-smoke | command / artifact / screenshot / trace / API response / manual note | pending / pass / fail / waived |
 
 ## Example Table
 > 仅在规则密集、字段空值、权限边界、导入导出、兼容性或异常输入会影响实现时填写；否则写 `not-needed`。
 
-| rule_id | example_id | input / state | expected result | invalid / edge case | source | linked scenario |
-|---|---|---|---|---|---|---|
-| not-needed / R1 | E1 | 待填写 | 待填写 | none / 待填写 | user / PRD / existing behavior / code / docs | S1 / 待填写 |
+| rule_id | example_id | case_type | input / state | oracle / expected observable | expected result | invalid / edge case | source | linked scenario | covered_by acceptance/risk id | must_verify |
+|---|---|---|---|---|---|---|---|---|---|---|
+| not-needed / R1 | E1 | positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract | 待填写 | API response / UI state / permission denial / artifact / audit log / independent oracle / 待填写 | 待填写 | none / 待填写 | user / PRD / existing behavior / code / docs | S1 / 待填写 | A1 / 待填写 | yes / no / not-needed |
 
 ## Interface / Domain Contract Delta
 > 仅 API、数据模型、字段语义、权限、跨前后端或外部系统契约变化时填写；否则写 `not-needed`。
@@ -186,10 +186,11 @@
 - 优先最小改动，必要时升级为标准化改造
 
 ## Verification Matrix
-| acceptance / risk | scenario_id | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
-|---|---|---|---|---|---|---|---|
-| 待填写 | not-needed / S1 / 待填写 | command / artifact / screenshot / trace / API response / manual note | 待填写 | none / 待填写 | none / 待填写 | none / warn / block | `.agent-state/runs/<run_id>/...` / 待填写 |
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|
+| 待填写 | not-needed / S1 / 待填写 | positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract / not-needed | command / artifact / screenshot / trace / API response / manual note | 待填写 | none / 待填写 | none / 待填写 | none / warn / block | `.agent-state/runs/<run_id>/...` / 待填写 |
 
+> 第一列必须以稳定验收 / 风险 ID 开头，例如 `A1 empty-email behavior`；`Example Table` 的 `covered_by acceptance/risk id` 应引用这个稳定 ID，而不是整段自然语言。
 > 按 `Risk Tier` 选择最小必要验证；不默认运行 `.agents/references/tooling-map.md` 里的所有工具。
 > 先按 Test Strategy Ladder 选验证层级：文档/规则、前端 UI、API/服务逻辑、数据库/迁移、认证/权限、跨前后端联调、部署/生产回归。
 > `optional tooling` 优先写工具类：`secret-scan`、`sast`、`semantic-search`、`dependency-scan`、`modernization`、`context-pack`。
@@ -198,15 +199,25 @@
 > 证据可以是命令、exit code、`.agent-state/runs/<run_id>/...` artifact、截图路径、trace/report、接口响应摘要或人工 QA 记录；旧 `.agents/runs/<run_id>/...` 只做兼容读取。
 > “已测试”“看起来正常”等没有命令、artifact、截图、trace、API 响应或人工 QA 记录的表达不算证据；没有证据的必需验证不能标记为完成。
 > `optional` 或明确 `not-needed` 的检查不需要长篇 waiver；必需验证失败、超时、不可运行或被替代时，必须写入 `progress.md` 的 `Verification Waivers`。
-> `high` / `release` 的代码行为变化、bugfix、核心逻辑或跨层改动必须完成 Test Evidence Gate；项目无测试基础时写 waiver，不强行制造脆弱测试。
+> `high` / `release` 的代码行为变化，或核心逻辑、跨层、权限 / 认证、字段契约、数据迁移、回归问题必须完成完整 Test Evidence Gate；普通 focused bugfix 可只记录修复前复现和修复后回归证据。项目无测试基础时写 waiver，不强行制造脆弱测试。
+> 先写测试时不要只写一组 happy path；按风险选择 `case_class`。核心行为、权限 / 认证、字段契约、数据迁移、release 或回归任务至少覆盖正常路径和一个主要风险类别（负向、边界、权限拒绝、兼容性、失败路径、property 或 contract），否则写 waiver / not-needed reason。
 > Graphify 只作为派生结构证据；`query-existing` 可读取已有 fresh `GRAPH_REPORT.md`，`refresh-and-query` 必须用户显式授权，不得由 tooling-router run 或 hooks 自动触发。
 
 ## Acceptance Evidence Map
-| acceptance item | scenario_id | evidence method | evidence location | status |
-|---|---|---|---|---|
-| 验收项 1 | not-needed / S1 / 待填写 | command / artifact / screenshot / trace / API response / manual note | 待填写 | pending / pass / fail / waived |
+| acceptance item | scenario_id | case_class | evidence method | evidence location | status |
+|---|---|---|---|---|---|
+| 验收项 1 | not-needed / S1 / 待填写 | positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract / not-needed | command / artifact / screenshot / trace / API response / manual note | 待填写 | pending / pass / fail / waived |
 
 ## Test Strategy
+### Test-first decision
+| item | value |
+|---|---|
+| Decision | red-green / characterization-before-code / pre-fix-reproduction / post-change-only-with-waiver / not-testable / not-needed |
+| Applies to | new feature / bugfix / regression / core logic / permission / data migration / UI / docs / 待填写 |
+| Reason | 待填写 |
+| Pre-code evidence | failing test / characterization test / reproduction command / not-needed / waiver |
+| Anti-overfit guard | positive-plus-risk-case / parameterized examples / property-or-invariant / contract verification / golden-reviewed / waiver / not-needed |
+
 | layer | required? | command / evidence | result / waiver |
 |---|---|---|---|
 | Test Evidence Gate | yes / no | reproduce / behavior test / API smoke / browser evidence / waiver | pending |
@@ -219,6 +230,7 @@
 
 > 不要求每层都跑；只要求解释为什么需要或不需要。必需层不可运行时，必须同步到 `progress.md` 的 `Verification Waivers`。
 > bugfix 优先先有修复前复现证据；核心逻辑优先行为测试或公共接口测试；跨层改动至少有端到端路径证据。
+> TDD 是可选策略，不是全局 gate；但如果选择 test-first，red 阶段必须说明失败原因是目标行为缺失，而不是 fixture / 编译 / mock 配置错误。高风险逻辑可考虑 property / invariant、契约测试或参数化样例；mutation testing 只作为核心模块抽检，不默认阻断。
 
 ## Defect Closure Criteria
 > 仅在 bugfix、回归、测试失败、生产问题或用户可复现异常时填写；非缺陷任务可写 `not-needed`。
@@ -267,6 +279,7 @@
 - [ ] 如果触发 Phase Change Gate，已记录 Options、Decision、Trade-offs、验证变化和是否需要用户确认
 - [ ] 如果触发高风险 Grill Check，已记录关键歧义、领域词汇 / 历史决策冲突、负向约束和用户确认状态
 - [ ] 如果触发 Test Evidence Gate，已记录修复前复现、行为测试、API smoke、浏览器回归或 waiver
+- [ ] `high` / `release`、核心行为、权限 / 认证、字段契约、数据迁移或回归：关键 `case_class` 已覆盖正常路径和至少一个主要风险类别，或有明确 waiver / not-needed reason
 - [ ] 未验证内容已写入 `progress.md` 的未验证部分
 - [ ] `high` / `release`：`tooling-router` 的 plan/run/skip reason 已写入 `progress.md`
 - [ ] `high` / `release`：dirty classifier 或等效分类结果已写入 `progress.md`

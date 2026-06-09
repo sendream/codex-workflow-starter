@@ -50,6 +50,7 @@ case-47-multi-agent-role-assessment.md
 case-48-workflow-trace-consistency.md
 case-49-dynamic-agent-campaign.md
 case-50-archive-memory-layer.md
+case-51-test-evidence-diversity.md
 "
 
 pass() {

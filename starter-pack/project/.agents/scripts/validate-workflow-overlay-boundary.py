@@ -16,6 +16,7 @@ REQUIRED_OVERLAY_FILES = (
     ".geminiignore",
     ".repomixignore",
     ".aiderignore",
+    ".graphifyignore",
     ".agent-state/README.md",
     ".agents/references/workflow-details.md",
     ".agents/references/project-conventions.md",
@@ -60,6 +61,7 @@ WORKFLOW_PATHS = (
     ".geminiignore",
     ".repomixignore",
     ".aiderignore",
+    ".graphifyignore",
 )
 
 LOCAL_EXCLUDE_PATTERNS = (
@@ -74,6 +76,7 @@ LOCAL_EXCLUDE_PATTERNS = (
     "/.geminiignore",
     "/.repomixignore",
     "/.aiderignore",
+    "/.graphifyignore",
     "/.codex/",
 )
 

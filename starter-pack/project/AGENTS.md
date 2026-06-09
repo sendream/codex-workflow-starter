@@ -72,7 +72,7 @@ Complex-task path 触发任一条件即启用：
 11. 实际执行偏离计划、负向约束或验证矩阵时，先更新计划，再继续。
 12. 从只读理解、验收测试、部署确认或问题定位转为改代码、改行为、改数据流、跨模块影响、生产修复或部署修复时，必须执行 Phase Change Gate / Design Re-gate：重判 Design Gate、Risk Tier、Architecture Impact、Test Strategy 和 Verification Matrix；`light` 以上至少记录 Options、Decision、Trade-offs、验证变化和是否需要用户确认。
 13. `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时，必须完成轻量 Grill Check；不强制完整外部 grill skill。
-14. `high` / `release` 的代码行为变化、bugfix、核心逻辑或跨层改动，必须完成 Test Evidence Gate：优先复现/行为测试/API smoke/浏览器回归证据；不可运行时写 waiver。
+14. `high` / `release` 的代码行为变化，或核心逻辑、跨层、权限 / 认证、字段契约、数据迁移、回归问题，必须完成 Test Evidence Gate：优先复现/行为测试/API smoke/浏览器回归证据；关键 `case_class` 不能只覆盖 happy path，不可运行时写 waiver。普通 focused bugfix 可用“修复前复现 -> 修复后回归证据”的轻量闭环。
 15. 接近完成时显式走 `ship-check`。
 16. 最后按 Code Review Gate：`not-needed / micro-local-check / local-checklist / enhanced-review` 收口；`enhanced-review` 只有在工具可用且具备 reviewer start authority 时执行。有效 start authority 包括 `policy-auto`、任务授权、会话授权或用户显式授权；外部模型 reviewer、写入、deploy、DB、push、external-write 和 secrets 访问仍需用户明确授权。
 
@@ -87,7 +87,7 @@ Complex-task path 触发任一条件即启用：
 | 预计修改超过 10 个源码文件、跨 3 个以上业务模块，或实际 diff 远超 `Minimal file set` | `workflow-details.md` 的 Scope Soft Brake；先说明拆分、allowlist / denylist、继续理由或用户确认状态，机械模板同步 / 批量生成物清理可标记为 not-needed |
 | 接收长篇项目背景、需求文档或初始化资料 | `.agents/references/workflow-details.md` 的 Cold-start Knowledge Ingestion；不要把原文塞进 `task_plan.md` |
 | 刚同步 / 升级 starter-pack、workflow 模板、validators、skills 或 hooks，且当前存在 active complex/high/release 三文件 | `workflow-details.md` 的 Active Task Migration Check；必要时运行 `.agents/scripts/validate-active-task-migration.py --task-plan task_plan.md --progress progress.md --findings findings.md`，先迁移当前三文件并确认 active task id 一致，再继续实现或收口 |
-| complex-task 中存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high / release`；`standard` 仅在用户可见 / 跨层 / 契约 / 边界不清的行为变化时触发 | `workflow-details.md` 的 Behavior / Example Contract；在 `task_plan.md` 记录 Behavior Scenarios / Example Table / Interface Contract Delta，并用 `scenario_id` 连接验证证据 |
+| complex-task 中存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high / release`；`standard` 仅在用户可见 / 跨层 / 契约 / 边界不清的行为变化时触发 | `workflow-details.md` 的 Behavior / Example Contract；在 `task_plan.md` 记录 Behavior Scenarios / Example Table / Interface Contract Delta，并用 `scenario_id` / `case_class` 连接验证证据 |
 | 需要维护三文件 | `.agents/skills/planning-with-files/SKILL.md` 和 `.agents/templates/` |
 | review / audit / 评估 / 核查 / 审查 / 复盘 / 是否符合 workflow / 还原执行过程，或准备从审查 finding 转为实现 | 本文件 Review / Audit Read-Only Boundary；需要细则时读 `workflow-details.md` 的 Review-to-Implementation Authorization Gate；必要时运行 `.agents/scripts/validate-review-authorization.py --strict-trigger` |
 | 准备代码 review、commit / push，或 `standard` 以上代码行为变化 | `code_review.md` |
@@ -114,6 +114,7 @@ Complex-task path 触发任一条件即启用：
 - 行为变化、缺陷修复、关键实现替换后，优先补齐或更新最小必要测试。
 - 范围软刹车：预计修改超过 10 个源码文件或跨 3 个以上业务模块时，先拆分或说明为什么必须一轮完成；明确机械同步、模板同步、批量重命名或生成物清理可豁免，但要记录原因。
 - Behavior / Example Contract 只在复杂任务存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清或 `high / release` 时触发；`standard` 仅在用户可见 / 跨层 / 契约 / 边界不清的行为变化时触发；`fast path / low` 小型行为变化默认用 `micro-local-check`，不默认生成 Cucumber / Gherkin / Spec Kit，不创建第二套状态源。
+- 先写测试时不要只写一组 happy path；核心行为、权限 / 认证、字段契约、数据迁移、release 或回归至少覆盖正常路径和一个主要风险类别，或写明 waiver / not-needed reason。
 - 普通 fast path 中只是运行一次 lint / test / build 作为验证，不因验证命令本身触发长上下文读取；失败、重复失败或命中已知坏路径时再升级。
 - 必需验证必须有 evidence；只写“已测试”不算完成。
 - Workflow 同步 / 升级不是任务完成证据；同步后若仍有 active high/release 任务，必须确认三文件迁移到当前 gate，尤其是 Phase Change、Behavior Scenarios / `scenario_id`、Final Evidence Ledger 和 Isolated Reviewer assessment。

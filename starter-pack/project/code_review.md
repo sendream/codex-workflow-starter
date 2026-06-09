@@ -161,8 +161,13 @@ reviewer 禁止：
 - 是否按 Test Strategy Ladder 选择了验证层级，而不是只跑一个容易通过的构建或页面 smoke？
 - 测试、lint、类型检查或人工验证是否与改动相匹配？
 - `Verification Matrix` 是否覆盖本次改动类型？
-- `Verification Matrix`、`Acceptance Evidence Map` 和 `Final Evidence Ledger` 是否通过 `scenario_id` 连接到行为场景，或明确 `not-needed`？
-- `high` / `release` 的行为变化、bugfix、核心逻辑或跨层改动是否完成 Test Evidence Gate，或有明确 waiver？
+- `Verification Matrix`、`Acceptance Evidence Map` 和 `Final Evidence Ledger` 是否通过 `scenario_id` / `case_class` 连接到行为场景，或明确 `not-needed`？
+- 对核心行为、权限 / 认证、字段契约、数据迁移、release 或回归任务，是否至少覆盖正常路径和一个主要风险类别（负向、边界、权限拒绝、兼容性、失败路径、property 或 contract），或有明确 waiver / not-needed reason？
+- 是否存在测试过拟合：只测 happy path、只用默认值 / 巧合值、断言私有实现细节、用被测实现同构计算期望值、无断言或只为覆盖率补空测试？
+- `Test-first decision` 是否合理；如果声称 red-green，red 失败是否确实来自目标行为缺失，而不是 fixture / 编译 / mock 配置错误？
+- 参数化 / 表驱动样例是否每个 case 有清晰语义名称和独立期望；是否把不同业务结果藏进一张难审的巨表？
+- snapshot / golden 证据是否经过人工审阅且固定动态字段；是否把“批准当前输出”误当成行为 oracle？
+- `high` / `release` 的行为变化，或核心逻辑、跨层、权限 / 认证、字段契约、数据迁移、回归问题是否完成 Test Evidence Gate，或有明确 waiver？普通 focused bugfix 是否至少有修复前复现和修复后回归证据？
 - 每个验收项是否映射到 command、artifact、截图、trace、API 响应或人工 QA 记录？
 - 必需验证是否有 evidence：命令、exit code、`.agent-state/runs/<run_id>/...` artifact、截图路径或人工 QA 记录？旧 `.agents/runs/<run_id>/...` 只做兼容读取。
 - 是否存在“已测试”“看起来正常”等无证据表达；如果有，按 S1 或 S2 提出，取决于该验证是否阻断交付。
@@ -202,6 +207,7 @@ Red-team 是本文件的高风险子清单，不是独立 gate。
 - 架构边界：是否破坏既有分层、依赖方向、模块职责或公共接口契约？
 - 跨平台风险：WSL / Windows 路径、换行、编码、shell、浏览器回归入口是否有风险？
 - 测试缺口：`Verification Matrix` 是否覆盖真实风险，是否只是跑了构建？
+- 测试过拟合：测试是否只适配当前实现或一组样例，而没有负向、边界、权限拒绝、兼容性、失败路径、property 或 contract 类风险证据？
 - 测试策略：如果任务从验收/排障转入代码修复，是否重判了 Design Gate 和测试阶梯？
 - 高风险澄清：如果需求、领域词汇、历史决策、权限、数据流或架构边界不清，是否完成 Grill Check？
 - 测试证据：是否优先使用修复前复现、行为测试、API smoke、浏览器回归或可解释 waiver，而不是只跑容易通过的构建？

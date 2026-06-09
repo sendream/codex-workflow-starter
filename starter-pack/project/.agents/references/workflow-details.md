@@ -96,7 +96,9 @@ Behavior / Example Contract 是需求到验证之间的轻量行为锚点，不�
 - 不引入 GitHub Spec Kit `.specify`、第二套 specs/tasks、第二套 progress 或第二套 evidence ledger。
 - `then / observable outcome` 必须是外部可观察结果：API response、UI state、permission denial、error code、artifact、audit log 或人工可复验现象。
 - 规则密集或字段空值类需求用 `Example Table`；跨接口 / 字段 / 权限 / 外部系统变化用 `Interface / Domain Contract Delta`。
-- `Verification Matrix`、`Acceptance Evidence Map` 和 `Final Evidence Ledger` 通过 `scenario_id` 引用行为场景；不要新增独立 `Scenario Evidence Ledger`。
+- `Behavior Scenarios`、`Example Table`、`Verification Matrix`、`Acceptance Evidence Map` 和 `Final Evidence Ledger` 通过 `scenario_id` 与 `case_class` 串起来；不要新增独立 `Scenario Evidence Ledger` 或 `test_matrix.md`。
+- `case_class / case_type` 只表达当前例子或证据覆盖的风险类别：`positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract`。`not-needed` 是适用性哨兵值，不是风险类别；仅用于非行为类验收或明确不适用行。它不是测试任务列表。
+- 先写测试时不要只写一组 happy path；核心行为、权限 / 认证、字段契约、数据迁移、release 或回归任务至少覆盖正常路径和一个主要风险类别，或写明 waiver / not-needed reason。
 - high / release 的行为变化至少要有一个 linked scenario，或明确说明 `not-needed` 的原因。
 - 结构校验入口：`.agents/scripts/validate-traceability.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger`。它只检查 acceptance / scenario / evidence / waiver 链路，不判断业务语义；原始 `.agents/templates/` 默认跳过，只有显式 `--check-template` 才检查模板占位。
 
@@ -307,14 +309,17 @@ Evidence rule：
 Test Evidence Gate 是高风险行为变更的证据闸门，不等于强制所有任务完整 TDD。
 
 触发条件：
-- bugfix、回归、测试失败、生产问题或用户可复现异常。
-- `high` / `release` 的核心业务逻辑、权限、数据流、跨层行为或公共接口变化。
+- 普通 focused bugfix 只需记录修复前复现和修复后回归证据；不自动触发完整 Test Evidence Gate。
+- 回归、测试失败、生产问题、用户可复现高风险缺陷，或缺少明确复现 / 回归证据的缺陷。
+- `high` / `release` 的核心业务逻辑、权限、字段契约、数据迁移、数据流、跨层行为或公共接口变化。
 - 跨前后端 / 三端联调、部署 / 生产回归或关键交付。
 
 执行要求：
 - bugfix 优先先有失败复现：失败测试、失败命令、API 响应、浏览器步骤、截图 / trace 或人工可复现记录。
 - 核心逻辑优先行为测试或公共接口测试；项目已有测试基础时优先 red-green 证据。
 - 跨层改动至少有端到端路径证据：API smoke、浏览器回归、集成测试或人工 QA 记录。
+- 记录 `Test-first decision`：`red-green / characterization-before-code / pre-fix-reproduction / post-change-only-with-waiver / not-testable / not-needed`。这不是全局 TDD 授权；只是说明为什么先写、先复现、先刻画或无法先测。
+- 防测试过拟合：不要只用默认值 / 巧合值或一组 happy path；优先用参数化样例、边界 / 负向 / 权限拒绝、契约验证、property / invariant 或人工审阅 golden 作为反向信号。
 - 无法测试时必须写入 `Verification Waivers`：原因、替代证据、owner、后续动作和允许交付条件。
 - 不为了满足形式写脆弱 mock 或实现细节测试；测试应验证外部可观察行为。
 

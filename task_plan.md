@@ -1,93 +1,109 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260608-archive-memory-layer-p0`
-- Current task: `20260608-archive-memory-layer-p0`
-- User request: 按多 agent 收敛建议实施 archive / memory layer P0 优化。
+- Active task id: `20260609-test-evidence-diversity-hardening`
+- Current task: `20260609-test-evidence-diversity-hardening`
+- User request: 根据多 agent 和外部官方实践调研，优化 workflow 的先写测试、用例类别和防测试过拟合机制。
 - Current phase: completed.
 
 ## Risk Tier
 - Tier: high
-- Impact Scope: starter-pack workflow governance
-- Reason: 新增 completed task archive 和 run evidence manifest validators，调整 history search、knowledge promotion、reviewer heuristic 和 smoke/eval，影响后续多项目工作流治理。
+- Impact Scope: workflow-starter-pack
+- Reason: 修改 starter-pack 模板、skills、validator、eval 和 smoke，影响所有后续业务项目任务的验证与收口行为。
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| AMLP0-A1 | 修正 archive plan / template schema，分离 `task_path` 与 `risk_tier`。 | 文档和模板不再把 `fast path` 当 Risk Tier。 | doc / smoke |
-| AMLP0-A2 | 新增 task archive hygiene validator。 | 新归档 strict 检查 summary-first、reference-only、必需三文件、禁放 raw logs/artifacts；legacy 可 warning。 | behavior eval |
-| AMLP0-A3 | 新增 run manifest validator。 | 当前 run strict 检查 manifest schema、path boundary、sensitive reference；旧 run legacy warning。 | behavior eval |
-| AMLP0-A4 | 增强 history search 与 knowledge promotion 边界。 | history 只搜 summary/manifest，snippet 标 reference-only；Knowledge Promotion 支持 `already-promoted` 且拒绝 tracker。 | behavior eval |
-| AMLP0-A5 | 修 reviewer assessment preferred-signal heuristic。 | 不再从 Negative Constraints 全文误判 external-system reviewer preferred signals。 | behavior eval / active migration |
-| AMLP0-A6 | 更新 validator-map、smoke、eval case。 | 新 scripts/templates/case 被 smoke/eval 覆盖。 | smoke / workflow eval |
+| TED-A1 | 不把工作流改成所有任务强制 TDD。 | 文档明确 TDD 是可选策略，Test Evidence Gate 按风险触发。 | docs / skill diff |
+| TED-A2 | 防止只写一组 happy path 测试造成过拟合。 | Behavior / Example / Verification / Evidence 链路支持 `case_class`，strict validator 能拒绝 high/release happy-path-only。 | behavior eval |
+| TED-A3 | 不新增第二套测试矩阵状态源。 | 所有字段落在现有 `Behavior Scenarios`、`Example Table`、`Verification Matrix`、`Acceptance Evidence`、`Final Evidence Ledger`。 | template diff / smoke |
+| TED-A4 | review 和 ship-check 能识别测试过拟合。 | `code_review.md` 和 `ship-check` 增加 anti-overfit / positive-plus-risk-case 检查。 | smoke / text checks |
+| TED-A5 | 回归用例覆盖正反场景。 | 新增 case-51；behavior eval 覆盖正向、happy-path-only 反向和 must_verify 示例缺口反向。 | run-workflow-evals |
 
 ## Scope
 - In scope:
-  - `docs/archive-memory-layer-refactor-plan.md`
-  - `starter-pack/project/.agents/scripts/validate-task-archive-hygiene.py`
-  - `starter-pack/project/.agents/scripts/validate-run-manifest.py`
-  - `starter-pack/project/.agents/scripts/search-workflow-history.py`
-  - `starter-pack/project/.agents/scripts/validate-knowledge-promotion.py`
-  - `starter-pack/project/.agents/scripts/validate-reviewer-assessment.py`
-  - `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py`
-  - `starter-pack/project/.agents/evals/case-50-archive-memory-layer.md`
-  - `starter-pack/project/.agents/references/validator-map.md`
+  - `starter-pack/project/AGENTS.md`
+  - `starter-pack/README.md`
+  - `starter-pack/project/.agents/templates/task_plan.md`
+  - `starter-pack/project/.agents/templates/progress.md`
+  - `starter-pack/project/.agents/skills/requirements-to-plan/SKILL.md`
+  - `starter-pack/project/.agents/skills/planning-with-files/SKILL.md`
+  - `starter-pack/project/.agents/skills/ship-check/SKILL.md`
   - `starter-pack/project/.agents/references/workflow-details.md`
-  - `starter-pack/project/.agents/tasks/README.md`
-  - `starter-pack/project/.agents/templates/task_archive.md`
+  - `starter-pack/project/.agents/references/validator-map.md`
+  - `starter-pack/project/code_review.md`
+  - `starter-pack/project/.agents/scripts/validate-traceability.py`
   - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
-  - `starter-pack/profiles/full/project/.agents/templates/task_archive.md`
   - `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke.sh`
-  - root three files
+  - `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py`
+  - `starter-pack/project/.agents/evals/case-51-test-evidence-diversity.md`
+  - root three files and archive summary for previous completed task
 - Out of scope:
-  - Business repository migration.
-  - Remote/vector memory.
-  - Default runner or session-start historical memory injection.
-  - Automatic knowledge promotion.
-  - Codex Home changes.
+  - Business project sync.
+  - Business project code/test changes.
+  - New test runtime, TDD framework, Cucumber/Gherkin generation, mutation/property default gate.
+  - New `test_matrix.md` or second evidence ledger.
 
 ## Negative Constraints
-- Do not create root `memory.md`, `workflow-plan.json`, `workflow-run.json`, or authoritative archive index.
-- Do not make derived indexes authoritative.
-- Do not retroactively fail legacy archives or old runs during ordinary validation.
-- Do not replace release artifact source provenance validator with run manifest validator.
+- Do not force TDD globally.
+- Do not add a second task/test state source.
+- Do not make property-based testing, mutation testing, contract testing, browser E2E, or coverage score a default hard gate.
+- Do not increase fast path / low task flow tax.
 - Do not modify business repositories in this task.
 
 ## Behavior Scenarios
-| scenario_id | actor / context | given / state | when / action | then / observable outcome | negative / boundary | acceptance_id | test layer | evidence method | status |
-|---|---|---|---|---|---|---|---|---|---|
-| AMLP0-S1 | workflow maintainer | archive summary schema exists | runs smoke/eval | schema has `task_path` and `risk_tier=low/standard/high/release` | `fast` in risk_tier | AMLP0-A1 | smoke | command | pass |
-| AMLP0-S2 | archive maintainer | new archive is created | validates archive | valid archive passes; missing summary, active progress, raw log fail | legacy archive migration warning only | AMLP0-A2 | behavior eval | command | pass |
-| AMLP0-S3 | evidence maintainer | run evidence exists | validates manifest | current valid manifest passes; missing field/path escape fail; legacy missing manifest warns | old run blocked by default | AMLP0-A3 | behavior eval | command | pass |
-| AMLP0-S4 | history search user | query exists only in raw archive file | searches workflow history | raw-only content is not returned; summary snippets are reference-only | raw logs loaded into context | AMLP0-A4 | behavior eval | command | pass |
-| AMLP0-S5 | knowledge maintainer | `already-promoted` or tracker-like KP row exists | validates findings | already-promoted passes with metadata; tracker row fails | KP becomes issue tracker | AMLP0-A4 | behavior eval | command | pass |
-| AMLP0-S6 | release reviewer gate | Negative Constraints mention deploy/db/ssh only as prohibited actions | validates reviewer assessment | preferred signals come from structured sections, not arbitrary negative text | false external-system reviewer requirement | AMLP0-A5 | validator | command | pass |
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| TED-S1 | workflow user | high/release task with behavior evidence | planner fills scenarios and matrix | `case_class` links behavior, matrix and ledger | positive | normal path recorded | TED-A2 | validator | command | pass |
+| TED-S2 | workflow user | high/release task has only positive scenario | strict traceability validator runs | validator rejects happy-path-only coverage | boundary | no risk-class evidence | TED-A2 | behavior eval | command | pass |
+| TED-S3 | workflow user | Example Table has `must_verify=yes` | strict traceability validator runs | missing oracle or covered_by verification id fails | negative | incomplete test oracle | TED-A2, TED-A5 | behavior eval | command | pass |
+| TED-S4 | reviewer / ship-check | code changes include tests | review or ship-check runs | overfit tests are flagged as risk, not accepted as sufficient evidence | regression | tests mirror implementation | TED-A4 | smoke / review text | command | pass |
+
+## Example Table
+| rule_id | example_id | case_type | input / state | oracle / expected observable | expected result | invalid / edge case | source | linked scenario | covered_by acceptance/risk id | must_verify |
+|---|---|---|---|---|---|---|---|---|---|---|
+| TED-R1 | TED-E1 | boundary | high/release only has positive case | validator error text | happy-path-only rejected | missing risk class | external research / subagent review | TED-S2 | TED-A2 | yes |
+| TED-R2 | TED-E2 | negative | must_verify lacks oracle | validator error text | oracle/coverage rejected | missing oracle | external research / subagent review | TED-S3 | TED-A5 | yes |
 
 ## Verification Matrix
-| acceptance / risk | scenario_id | evidence method | required checks | blocking | evidence |
-|---|---|---|---|---|---|
-| AMLP0-A1 schema correction | AMLP0-S1 | command | smoke/template/doc grep | block | base/full smoke passed |
-| AMLP0-A2 archive validator | AMLP0-S2 | command | behavior eval archive valid/missing-summary/active-progress/raw-log | block | behavior eval passed |
-| AMLP0-A3 run manifest validator | AMLP0-S3 | command | behavior eval manifest valid/missing-field/path-escape/legacy-warn | block | behavior eval passed |
-| AMLP0-A4 history/KP boundary | AMLP0-S4, AMLP0-S5 | command | behavior eval raw-only search, reference-only snippets, already-promoted, tracker rejection | block | behavior eval passed |
-| AMLP0-A5 reviewer heuristic | AMLP0-S6 | command | reviewer assessment fixtures and root validator | block | behavior eval and root reviewer assessment validator passed |
-| AMLP0-A6 smoke/eval map | not-needed | command | py_compile, shell syntax, base smoke, full smoke, workflow eval | block | syntax/base/full/workflow eval passed |
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | blocking | evidence |
+|---|---|---|---|---|---|---|
+| TED-A1 no global TDD | not-needed | not-needed | diff / smoke | docs and skills state TDD is risk-scaled | block | `.agent-state/runs/20260609-test-evidence-diversity-hardening/manifest.json` |
+| TED-A2 case class strict validator | TED-S1, TED-S2 | positive, boundary | command | behavior eval positive + happy-path-only / unverified-risk negative fixtures | block | `.agent-state/runs/20260609-test-evidence-diversity-hardening/manifest.json` |
+| TED-A3 no second test matrix | not-needed | not-needed | diff / smoke | no new `test_matrix.md`; fields in existing tables | block | `.agent-state/runs/20260609-test-evidence-diversity-hardening/manifest.json` |
+| TED-A4 review/ship anti-overfit | TED-S4 | regression | command | smoke checks text in code_review / ship-check | block | `.agent-state/runs/20260609-test-evidence-diversity-hardening/manifest.json` |
+| TED-A5 behavior eval case | TED-S2, TED-S3 | negative | command | run-workflow-evals positive and expanded negative fixtures | block | `.agent-state/runs/20260609-test-evidence-diversity-hardening/manifest.json` |
 
-## Review / Audit Boundary
+## Test Strategy
+### Test-first decision
 | item | value |
 |---|---|
-| Mode | implementation-authorized |
-| Write authorization | task |
-| Authorization source | user message `同意你的建议` after multi-agent review |
-| Allowed write scope | `/home/lsy/code/codex-workflow` starter-pack archive/memory validators, templates, docs, evals, smoke, and root three files |
-| Prohibited actions | business-code-write / Codex Home write / remote memory / default runner / project migration |
-| Finding disposition policy | implementation-approved |
-| Transition decision | implement-authorized |
+| Decision | characterization-before-code |
+| Applies to | workflow rule / validator change |
+| Reason | 当前是 workflow 机制加硬；先用外部调研和子 agent findings 刻画期望，再补 deterministic behavior eval。 |
+| Pre-code evidence | subagent research + official docs summary |
+| Anti-overfit guard | positive-plus-risk-case backed by Final Evidence Ledger / behavior eval negative fixtures |
 
-## Isolated Reviewer Assessment
-- Required assessment: yes.
-- Trigger decision: assessment-only.
-- Authorization scope: not-needed.
-- Start required: no.
-- Reason: this implementation directly follows the immediately preceding multi-agent review and is covered by deterministic validators/evals.
-- Fallback: behavior eval, smoke, workflow eval, root strict validators, `git diff --check`.
+## Execution Table
+| files | action | input | output | acceptance | verify | evidence | done |
+|---|---|---|---|---|---|---|---|
+| templates/docs/skills | add case_class and test-first decision language | external research + subagent findings | updated workflow guidance | TED-A1..TED-A4 | smoke / grep | `.agent-state/runs/20260609-test-evidence-diversity-hardening/manifest.json` | yes |
+| validate-traceability.py | enforce ledger-backed case coverage | current validator | strict case_class / must_verify / Final Evidence Ledger checks | TED-A2, TED-A5 | behavior eval | `.agent-state/runs/20260609-test-evidence-diversity-hardening/manifest.json` | yes |
+| run_behavior_evals.py + case-51 | add positive and expanded negative fixtures | validator changes | regression coverage | TED-A5 | run-workflow-evals | `.agent-state/runs/20260609-test-evidence-diversity-hardening/manifest.json` | yes |
+| root three files | switch active task and archive old task | completed previous task | active task consistency | TED-A3 | root validators | `.agent-state/runs/20260609-test-evidence-diversity-hardening/manifest.json` | yes |
+
+## Evidence required before done
+- [x] Python/shell syntax checks pass.
+- [x] Base behavior eval passes and includes new negative fixtures.
+- [x] `run-workflow-evals.sh` passes with case-51.
+- [x] Base workflow smoke passes.
+- [x] Full profile apply + smoke passes.
+- [x] Root validators pass or have explicit, scoped waiver.
+- [x] `git diff --check` passes.
+
+## Risks
+- Validator may be too strict for legacy high/release plans without `case_class`; mitigate by template skip and strict use only for current high/release / behavior-contract tasks.
+- More fields can increase standard task flow tax; mitigate by not triggering Behavior / Example Contract for fast path / low and ordinary single-point bugfix.
+
+## Open questions
+- None for implementation; future project rollout may need business-project sync after this repo change is committed.

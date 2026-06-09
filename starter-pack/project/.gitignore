@@ -1,5 +1,5 @@
 # Codex workflow local state and generated artifacts.
-# Existing project .gitignore files are not overwritten by apply-starter-pack unless --overwrite is used.
+# Existing project .gitignore files are not overwritten by apply-starter-pack unless --overwrite-gitignore is used.
 
 .agent-state/*
 !.agent-state/README.md

@@ -5,7 +5,7 @@ set -euo pipefail
 usage() {
   cat <<'EOF'
 Usage:
-  apply-starter-pack.sh --project-dir <path> [--global-dir <path>] [--profile <name>]... [--merge-hooks] [--hook-root-strategy <name>] [--dry-run] [--overwrite] [--overwrite-references]
+  apply-starter-pack.sh --project-dir <path> [--global-dir <path>] [--profile <name>]... [--merge-hooks] [--hook-root-strategy <name>] [--dry-run] [--overwrite] [--overwrite-references] [--overwrite-gitignore]
 
 Options:
   --project-dir <path>   目标项目根目录。必填。
@@ -16,6 +16,7 @@ Options:
   --dry-run              只输出将要复制或跳过的文件，不实际写入。
   --overwrite            允许覆盖已存在文件。默认不覆盖。
   --overwrite-references 允许覆盖目标项目已有 .agents/references/* 长期知识。默认即使 --overwrite 也保护这些文件。
+  --overwrite-gitignore  允许覆盖目标项目已有 .gitignore。默认即使 --overwrite 也保护项目 .gitignore，并写入 .git/info/exclude。
   -h, --help             显示帮助。
 
 Behavior:
@@ -24,6 +25,7 @@ Behavior:
   - 如果提供 --global-dir，则把 starter-pack/global/ 下的文件复制到目标目录
   - 默认不覆盖已有文件
   - 默认保护目标项目已有 .agents/references/*；更新 workflow 时不要覆盖业务项目长期知识，除非显式 --overwrite-references
+  - 默认保护目标项目已有 .gitignore；workflow overlay 排除规则写入本地 .git/info/exclude，避免污染项目 ignore 规则
   - 默认不改写目标 .codex/hooks.json；只有显式 --merge-hooks 才做 hooks merge
 EOF
 }
@@ -34,6 +36,7 @@ PROFILE_ARGS=()
 DRY_RUN=0
 OVERWRITE=0
 OVERWRITE_REFERENCES=0
+OVERWRITE_GITIGNORE=0
 MERGE_HOOKS=0
 HOOK_ROOT_STRATEGY=""
 
@@ -69,6 +72,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --overwrite-references)
       OVERWRITE_REFERENCES=1
+      shift
+      ;;
+    --overwrite-gitignore)
+      OVERWRITE_GITIGNORE=1
       shift
       ;;
     -h|--help)
@@ -142,6 +149,16 @@ copy_tree() {
       esac
     fi
 
+    if [[ "$rel" = ".gitignore" && -e "$dst" && "$OVERWRITE_GITIGNORE" -ne 1 ]]; then
+      if [[ "$allow_created_overwrite" -eq 1 ]] && grep -Fxq "$dst" "$CREATED_TMP"; then
+        :
+      else
+        printf 'skip   %s (existing project .gitignore; workflow excludes go to .git/info/exclude, use --overwrite-gitignore to replace)\n' "$dst"
+        SKIPPED=$((SKIPPED + 1))
+        continue
+      fi
+    fi
+
     if [[ -e "$dst" && "$OVERWRITE" -ne 1 ]]; then
       if [[ "$allow_created_overwrite" -eq 1 ]] && grep -Fxq "$dst" "$CREATED_TMP"; then
         :
@@ -169,6 +186,59 @@ copy_tree() {
     COPIED=$((COPIED + 1))
     printf '%s\n' "$dst" >> "$CREATED_TMP"
   done < <(find "$src_root" -type f -print0 | sort -z)
+}
+
+ensure_local_workflow_exclude() {
+  local root="$1"
+  local exclude_path
+  local pattern
+  local patterns=(
+    "/AGENTS.md"
+    "/GEMINI.md"
+    "/code_review.md"
+    "/task_plan.md"
+    "/progress.md"
+    "/findings.md"
+    "/.agents/"
+    "/.agent-state/"
+    "/.rgignore"
+    "/.geminiignore"
+    "/.repomixignore"
+    "/.aiderignore"
+    "/.graphifyignore"
+    "/.codex/"
+    "/docs/superpowers/"
+  )
+
+  if ! git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    return
+  fi
+
+  exclude_path="$(git -C "$root" rev-parse --git-path info/exclude)"
+  case "$exclude_path" in
+    /*) ;;
+    *) exclude_path="$root/$exclude_path" ;;
+  esac
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    printf 'ensure %s (workflow overlay local excludes)\n' "$exclude_path"
+    return
+  fi
+
+  mkdir -p "$(dirname "$exclude_path")"
+  touch "$exclude_path"
+  if ! grep -Fq "# Codex workflow local overlay" "$exclude_path"; then
+    {
+      printf '\n# Codex workflow local overlay (managed by apply-starter-pack.sh)\n'
+    } >> "$exclude_path"
+  fi
+
+  for pattern in "${patterns[@]}"; do
+    if ! grep -Fxq "$pattern" "$exclude_path"; then
+      printf '%s\n' "$pattern" >> "$exclude_path"
+    fi
+  done
+  printf 'updated %s (workflow overlay local excludes)\n' "$exclude_path"
 }
 
 profile_enabled() {
@@ -284,11 +354,13 @@ if [[ "$MERGE_HOOKS" -eq 1 ]]; then
   merge_full_hooks
 fi
 
+ensure_local_workflow_exclude "$PROJECT_DIR"
+
 if [[ "${#PROFILE_NAMES[@]}" -gt 0 ]]; then
   PROFILE_SUMMARY=$(IFS=,; printf '%s' "${PROFILE_NAMES[*]}")
 else
   PROFILE_SUMMARY="base-only"
 fi
 
-printf '\nSummary: copied=%d skipped=%d dry_run=%d overwrite=%d overwrite_references=%d profiles=%s\n' \
-  "$COPIED" "$SKIPPED" "$DRY_RUN" "$OVERWRITE" "$OVERWRITE_REFERENCES" "$PROFILE_SUMMARY"
+printf '\nSummary: copied=%d skipped=%d dry_run=%d overwrite=%d overwrite_references=%d overwrite_gitignore=%d profiles=%s\n' \
+  "$COPIED" "$SKIPPED" "$DRY_RUN" "$OVERWRITE" "$OVERWRITE_REFERENCES" "$OVERWRITE_GITIGNORE" "$PROFILE_SUMMARY"

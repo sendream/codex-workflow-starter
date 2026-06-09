@@ -47,8 +47,10 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 - Reboot check：handoff、上下文过脏或恢复会话时，必须能从三文件回答“当前阶段、目标、已学到什么、已完成什么、下一步是什么”。
 - Evidence rule：验证记录必须包含命令或检查入口、结果、结论和证据路径；工具运行日志优先引用 `.agent-state/runs/<run_id>/...`，旧 `.agents/runs/<run_id>/...` 只做兼容读取；不能只写“已验证”。
 - Run manifest rule：工具产生多个日志、JSON、截图或 trace 时，优先建立或引用 `.agent-state/runs/<run_id>/manifest.json`，`progress.md` 只写摘要和 manifest 路径。
-- Test ladder rule：`Verification Matrix` 先按改动类型选择最小测试阶梯，再为每个验收项写 evidence method；不可运行的必需检查必须进入 `Verification Waivers`。
-- Traceability rule：触发 Behavior / Example Contract 的验收项应通过 `scenario_id` 从 `Behavior Scenarios` 映射到 `Verification Matrix`、`Acceptance Evidence Map` 和 `Final Evidence Ledger`；普通单点 bugfix 可用缺陷复现 / 回归证据闭环，不默认要求行为场景；无行为场景时显式写 `not-needed`。
+- Test ladder rule：`Verification Matrix` 先按改动类型选择最小测试阶梯，再为每个验收项写 evidence method 和 `case_class`；不可运行的必需检查必须进入 `Verification Waivers`。
+- Test-first decision rule：TDD 不是全局 gate；`high` / `release`、核心逻辑、权限 / 认证、字段契约、数据迁移或回归任务必须记录 `red-green / characterization-before-code / pre-fix-reproduction / post-change-only-with-waiver / not-testable / not-needed` 中的选择。
+- Anti-overfit rule：先写测试时不要只保留一组 happy path。核心行为、权限 / 认证、字段契约、数据迁移、release 或回归任务至少覆盖正常路径和一个主要风险类别（负向、边界、权限拒绝、兼容性、失败路径、property 或 contract），否则写 waiver / not-needed reason。
+- Traceability rule：触发 Behavior / Example Contract 的验收项应通过 `scenario_id` 和 `case_class` 从 `Behavior Scenarios` 映射到 `Verification Matrix`、`Acceptance Evidence Map` 和 `Final Evidence Ledger`；普通单点 bugfix 可用缺陷复现 / 回归证据闭环，不默认要求行为场景；无行为场景时显式写 `not-needed`。
 - Active migration rule：同步 / 升级 workflow 后继续 active high/release 任务时，必须确认当前三文件通过 `.agents/scripts/validate-active-task-migration.py` 或有明确迁移 waiver；该规则只管当前三文件，不追责旧归档。
 - Grill check rule：`high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时，先记录轻量 Grill Check；不强制完整外部 grill skill。
 - Test evidence gate rule：`high` / `release` 行为变化、bugfix、核心逻辑或跨层改动，必须记录复现 / 行为测试 / API smoke / 浏览器回归证据或 waiver。
@@ -58,7 +60,7 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 - Drift rule：实际执行与 `Execution Table`、`Negative Constraints` 或 `Verification Matrix` 不一致时，先更新计划，再继续执行或验证。
 - Micro-Spec rule：`Execution Table` 的每一行都是一个可独立验证的 slice，至少包含文件、动作、输入、输出、验收、验证、证据和完成状态。
 - Scope soft brake rule：预计或实际超过 10 个源码文件、跨 3 个以上业务模块，或明显超出 `Minimal file set` 时，先拆分或记录继续理由；机械模板同步 / 批量 rename / workflow overlay 同步可标记为 `not-needed`。
-- Micro-TDD slice rule：适合用测试驱动的小切片可记录 `new/failing test -> implementation -> passing verification -> evidence`；这是 `Execution Table` 的轻量写法，不要求所有任务强制 TDD。
+- Micro-TDD slice rule：适合用测试驱动的小切片可记录 `new/failing test -> implementation -> passing verification -> evidence`；这是 `Execution Table` 的轻量写法，不要求所有任务强制 TDD。red 阶段必须说明失败来自目标行为缺失，而不是 fixture、编译或 mock 配置错误。
 - Plan hygiene rule：超过约 500 行、包含大量代码块、或来自生成式 implementation plan 的长计划，执行后必须标注为 `reference-only`，并把当前状态迁移到三文件摘要 / Evidence Ledger；不要把旧长计划当 active task 指令。
 - Checkbox hygiene rule：如果计划使用 checkbox，要么随执行维护，要么明确标注 `scaffold-reference-only`；未维护的 checkbox 不能作为任务未完成或已完成的依据。
 - Release hygiene rule：发布级任务必须记录变更清单、部署包/回滚点和验证豁免；不能只在最终回复里口头说明。
