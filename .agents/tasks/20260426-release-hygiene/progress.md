@@ -6,7 +6,8 @@
 - 当前 owner：Codex
 - 当前负责事项：从业务复杂任务复盘结果反向优化 starter-pack
 - Graphify：skipped
-- 三文件状态：active
+- 三文件状态：archived
+- Archive note：reference-only historical progress; do not treat as current task state.
 - Next Action：远端 `main` 需要先集成未知提交 `ef7c895`，当前已推送到分支 `codex/release-hygiene-20260426`
 - Blocked By：GitHub SSH pack fetch/push main 不稳定；main 非 fast-forward，不能安全直接推送
 

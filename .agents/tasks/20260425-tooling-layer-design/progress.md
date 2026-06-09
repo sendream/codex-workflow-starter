@@ -6,7 +6,8 @@
 - 当前 owner：Codex
 - 当前负责事项：优化 code review 分级并同步到 starter-pack
 - Graphify：skipped
-- 三文件状态：active
+- 三文件状态：archived
+- Archive note：reference-only historical progress; do not treat as current task state.
 
 ## Summary
 已把 code review 分级固化到 starter-pack，普通代码改动走本地 checklist，高风险或合并前改动才升级 Superpowers review。

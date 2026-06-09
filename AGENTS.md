@@ -40,6 +40,8 @@
 - 修改 eval cases 或相关 smoke 后，必须验证 `run-workflow-evals.sh` 的正向通过和至少一个反向失败场景。
 - 修改 shell 脚本后，必须运行 `bash -n` 或 `sh -n`，按脚本 shebang 选择。
 - 不能把“模板看起来合理”当成验证通过。
+- 源仓库自检使用 `starter-pack/scripts/verify-workflow-self-check.sh`；它只是显式 wrapper，不代表把业务项目 full overlay 部署到本仓库根目录。
+- 不要为本仓库启用 full profile hooks，不要把 `starter-pack/project/AGENTS.md`、`.agents/scripts/`、`.agents/templates/` 或 `.agents/references/` 复制到根目录作为第二套 overlay。
 
 ## Output
 - 汇报只保留：改了什么、为什么、怎么验证、剩余风险。

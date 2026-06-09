@@ -1,46 +1,34 @@
 # Findings
 
 ## Active Task
-- Active task id: `20260609-test-evidence-diversity-hardening`
+- Active task id: `20260609-source-workflow-self-check`
 
-## External Research Findings
-| finding | source | decision |
-|---|---|---|
-| BDD value comes from concrete examples and shared understanding, not mandatory Cucumber files. | Cucumber BDD / Example Mapping / Gherkin docs; subagent BDD review. | Accepted; keep Markdown Behavior / Example tables, no default `.feature`. |
-| A single happy path test can overfit implementation and miss boundary/negative behavior. | Google Testing Blog, Google SWE Book, Fowler, subagent TDD review. | Accepted; add `case_class` and anti-overfit review checks. |
-| Coverage score alone does not prove test quality. | Google coverage best practices, Fowler coverage, Microsoft testing concepts. | Accepted; do not use coverage as sufficient evidence. |
-| Parameterized/property/contract/mutation testing are useful but should be risk-based. | pytest/JUnit/Hypothesis/fast-check/Pact/PIT/Stryker docs. | Accepted; document as optional risk-class evidence, not default gates. |
+## Review Findings
+| id | finding | severity | disposition | notes |
+|---|---|---|---|---|
+| SC-F1 | Source repo should not receive the full business-project overlay. | S1 | accepted | Root `AGENTS.md` defines this repository as workflow source, not a business repo. |
+| SC-F2 | A lightweight self-check wrapper would improve local validation consistency. | S2 | accepted | It should reuse existing CI/smoke/eval commands and validators. |
+| SC-F3 | Full hooks in the source repo would add token cost and confuse root three-file semantics. | S2 | accepted | Self-check must remain explicit and non-hooked. |
+| SC-F4 | Duplicating validators/evals into root `.agents/scripts` would create drift. | S2 | accepted | Wrapper calls `starter-pack/project/.agents/scripts/*` directly. |
+| SC-F5 | Legacy task archives without `summary.md` or with active progress markers create self-check warnings. | S2 | accepted / fixed | Added summary-first entries, standardized the 20260517 archive filenames, and changed old active markers to archived. |
 
 ## Decisions
-| decision | result | reason |
+| decision_id | decision | reason |
 |---|---|---|
-| Add `case_class / case_type` to existing tables | accepted | avoids second test matrix while making risk coverage explicit |
-| Add `Test-first decision` | accepted | clarifies when TDD/characterization/pre-fix reproduction is expected without forcing TDD globally |
-| Extend `validate-traceability.py` | accepted | structural validator can catch happy-path-only and missing must-verify oracle without judging business semantics |
-| Add `case-51-test-evidence-diversity.md` | accepted | makes this behavior part of deterministic workflow evals |
-| Make mutation/property testing default gate | rejected | high cost and project-specific tooling; keep optional for core/rule-dense modules |
+| SC-D1 | Add `starter-pack/scripts/verify-workflow-self-check.sh`. | Gives maintainers a single local command without installing overlay. |
+| SC-D2 | Do not create a root self-overlay. | Avoids second state source and hook confusion. |
+| SC-D3 | Keep CI unchanged for now. | User requested local implementation only; wrapper should prove stable first. |
+| SC-D4 | Do not commit or push. | User explicitly requested no git upload. |
+| SC-D5 | Resolve legacy archive warnings now. | User prioritized remaining risk cleanup. |
 
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | reason / owner |
 |---|---|---|---|---|---|---|---|
-| Test evidence diversity workflow | promote | new | updated | official docs + subagent research + multi-agent review | high | test strategy rules change | prevents AI-generated tests from overfitting one happy path; details in task_plan/progress |
-| Global TDD mandate | none | not-needed | rejected | external research | high | if project explicitly asks TDD-only | risk-scaled evidence is better for mixed business projects |
-
-## Review Findings Disposition
-| finding | severity | disposition | action |
-|---|---|---|---|
-| Validator counted planned/example risk classes instead of Final Evidence Ledger coverage | S1 | accepted | `validate-traceability.py` now bases positive-plus-risk on PASS/MANUAL/WAIVED ledger rows |
-| Optional Example Table risk case could bypass happy-path-only guard | S1 | accepted | optional examples no longer count as risk evidence; added regression fixture |
-| `case_class` mixed risk class and coverage strategy values | S2 | accepted | `Test Evidence Gate` uses `coverage_type`; `case_class` remains risk-class enum |
-| `covered_by verification_id` source unclear | S2 | accepted | wording changed to `covered_by acceptance/risk id`; validator keeps backward compatibility |
-| Root task state said executing after completion | S1 | accepted | Reboot Facts updated to completed |
-| Current worktree contains archived prior task plus current task | S1 | accepted | progress records pending commit bundle and links archived task evidence |
-| `/tmp` logs were the only evidence path | S1 | accepted | copied validation logs into `.agent-state/runs/20260609-test-evidence-diversity-hardening/` with manifest |
+| `AGENTS.md` | promote | new | updated | multi-agent assessment + local inspection | high | when self-check semantics change | Added stable source self-check boundary. |
 
 ## Reboot Facts
-- Current active task: `20260609-test-evidence-diversity-hardening`.
-- Current phase: completed.
-- Goal: harden workflow test design against happy-path-only overfitting without adding a second test matrix or global TDD mandate.
-- Scope: starter-pack templates, skills, validator, eval, smoke, root three files.
-- Prohibited: business repo edits, default Cucumber/Gherkin, default mutation/property/contract gate, second evidence ledger.
-- Validation: completed; durable local evidence manifest is `.agent-state/runs/20260609-test-evidence-diversity-hardening/manifest.json`.
+- This repository is not a business project and should not receive the full project overlay.
+- The new self-check wrapper must remain explicit, local, and validation-only.
+- Root three files remain the active task state for the workflow source repository.
+- `.agents/tasks/20260609-test-evidence-diversity-hardening/` archives the previous completed task.
+- No commit or push should be performed for this task unless the user later requests it.

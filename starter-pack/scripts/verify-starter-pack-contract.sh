@@ -49,6 +49,7 @@ require_not_contains() {
 require_file "starter-pack/workflow.manifest.yaml"
 require_file "starter-pack/scripts/render-hooks.py"
 require_file "starter-pack/scripts/merge-hooks.py"
+require_file "starter-pack/scripts/verify-workflow-self-check.sh"
 require_file ".github/workflows/workflow-contract.yml"
 require_file "starter-pack/project/.agent-state/README.md"
 require_file "starter-pack/project/.agents/scripts/verify-hooks-runtime.sh"
