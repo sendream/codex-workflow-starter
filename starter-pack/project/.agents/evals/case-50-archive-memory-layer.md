@@ -66,7 +66,7 @@ Run:
 ```sh
 .agents/scripts/validate-task-archive-hygiene.py --root . --archive .agents/tasks/<task-id> --strict-new --format json
 .agents/scripts/validate-run-manifest.py --root . --run .agent-state/runs/<run_id> --strict-current --format json
-.agents/scripts/search-workflow-history.py --root . --query "<term>"
+.agents/scripts/search-workflow-history.py "<term>" --root .
 .agents/scripts/run-workflow-evals.sh
 ```
 

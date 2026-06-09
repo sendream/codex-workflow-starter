@@ -1,34 +1,40 @@
 # Findings
 
 ## Active Task
-- Active task id: `20260609-source-workflow-self-check`
+- Active task id: `20260609-quant-feedback-loop-hardening`
 
 ## Review Findings
 | id | finding | severity | disposition | notes |
 |---|---|---|---|---|
-| SC-F1 | Source repo should not receive the full business-project overlay. | S1 | accepted | Root `AGENTS.md` defines this repository as workflow source, not a business repo. |
-| SC-F2 | A lightweight self-check wrapper would improve local validation consistency. | S2 | accepted | It should reuse existing CI/smoke/eval commands and validators. |
-| SC-F3 | Full hooks in the source repo would add token cost and confuse root three-file semantics. | S2 | accepted | Self-check must remain explicit and non-hooked. |
-| SC-F4 | Duplicating validators/evals into root `.agents/scripts` would create drift. | S2 | accepted | Wrapper calls `starter-pack/project/.agents/scripts/*` directly. |
-| SC-F5 | Legacy task archives without `summary.md` or with active progress markers create self-check warnings. | S2 | accepted / fixed | Added summary-first entries, standardized the 20260517 archive filenames, and changed old active markers to archived. |
+| QF-F1 | Quant showed run manifest validation can false-positive on redacted `secret-scan-*` report artifacts. | S1 | accepted | Fix validator narrowly; reports must be run-local and explicit scan reports. |
+| QF-F2 | Archive hygiene needs strict schema for new archives but legacy archive warnings must not block unrelated work. | S1 | accepted | Add required `acceptance_or_scenario_ids`, status enum, knowledge promotion enum, and behavior tests. |
+| QF-F3 | `search-workflow-history.py` had executable / CLI usability drift risk. | S2 | accepted | Keep positional query as sole main API and add executable smoke/eval. |
+| QF-F4 | Real task feedback is useful but can become a second backlog or auto-generation queue. | S1 | accepted | Add candidate-only section and validator anti-tracker checks. |
+| QF-F5 | Previous root active task was completed and should not remain current. | S1 | accepted | Archived under `.agents/tasks/20260609-source-workflow-self-check/` and reset root three files. |
 
 ## Decisions
 | decision_id | decision | reason |
 |---|---|---|
-| SC-D1 | Add `starter-pack/scripts/verify-workflow-self-check.sh`. | Gives maintainers a single local command without installing overlay. |
-| SC-D2 | Do not create a root self-overlay. | Avoids second state source and hook confusion. |
-| SC-D3 | Keep CI unchanged for now. | User requested local implementation only; wrapper should prove stable first. |
-| SC-D4 | Do not commit or push. | User explicitly requested no git upload. |
-| SC-D5 | Resolve legacy archive warnings now. | User prioritized remaining risk cleanup. |
+| QF-D1 | Fix `validate-run-manifest.py`, not tooling-router or scan command naming. | The bug is manifest validation semantics, not the scan artifact producer. |
+| QF-D2 | Do not support `search-workflow-history.py --query`. | A second CLI shape increases maintenance drift; docs/evals use positional query. |
+| QF-D3 | Extend `validate-knowledge-promotion.py` instead of adding a new feedback validator. | Keeps feedback loop in findings and avoids a new state/gate surface. |
+| QF-D4 | Do not auto-create eval/reference/skill from Real Task Feedback. | Candidate signals need explicit future workflow maintenance. |
 
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | reason / owner |
 |---|---|---|---|---|---|---|---|
-| `AGENTS.md` | promote | new | updated | multi-agent assessment + local inspection | high | when self-check semantics change | Added stable source self-check boundary. |
+| `.agents/references/workflow-details.md` | promote | updates | updated | quant validation + multi-agent review | high | when feedback loop or archive/run manifest policy changes | Added general rules for scan report artifacts, archive staging, and Real Task Feedback Loop. |
+| `.agents/templates/findings.md` | promote | updates | updated | quant validation + feedback reviewer | high | when findings template changes | Added candidate-only Real Task Feedback Loop. |
+
+## Real Task Feedback Loop
+| signal | decision | target | source evidence | candidate artifact | notes |
+|---|---|---|---|---|---|
+| validator false-positive | validator-candidate | validator | quant run manifest false positive on `secret-scan-*` report paths | not-needed | implemented in this task |
+| workflow miss | eval-candidate | behavior eval | quant archive/history gaps and multi-agent review | not-needed | implemented in this task |
+| knowledge drift | knowledge-candidate | reference | quant evidence showed feedback loop was implicit, not validated | not-needed | implemented in this task |
 
 ## Reboot Facts
-- This repository is not a business project and should not receive the full project overlay.
-- The new self-check wrapper must remain explicit, local, and validation-only.
-- Root three files remain the active task state for the workflow source repository.
-- `.agents/tasks/20260609-test-evidence-diversity-hardening/` archives the previous completed task.
-- No commit or push should be performed for this task unless the user later requests it.
+- Current active task is `20260609-quant-feedback-loop-hardening`.
+- Previous task `20260609-source-workflow-self-check` is archived under `.agents/tasks/20260609-source-workflow-self-check/`.
+- No business projects should be modified for this task.
+- Do not commit or push unless the user later requests it.

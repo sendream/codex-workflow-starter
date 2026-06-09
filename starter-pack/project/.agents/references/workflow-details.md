@@ -565,6 +565,7 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - JSON、扫描报告、trace、HAR、浏览器日志或大 diff 超过 100KB 时，写入 artifact；三文件只保留 summary / path / hash。
 - 交付证据优先引用 `.agent-state/runs/<run_id>/manifest.json`；manifest 至少包含 command、exit_code、stdout_path、stderr_path、summary、sha256 和 created_at。
 - 普通 run manifest 用 `.agents/scripts/validate-run-manifest.py` 检查；release artifact source provenance 仍由 `.agents/scripts/validate-release-artifact-source.py` 检查。
+- secret / sensitive / dependency scan 的脱敏报告可以作为 run artifact，但必须留在当前 run 目录下，并通过文件名或 manifest `artifact_type=secret-scan-report / sensitive-scan-report / dependency-scan-report / redacted-scan-report` 标明是扫描报告；不得用该例外引用 `.env`、pem、dump、HAR、token 文件或原始 secret。
 - 不把长日志、完整 `git status --short`、完整 `GRAPH_REPORT.md`、完整 trace 或完整扫描 JSON 粘贴进 `task_plan.md`、`findings.md` 或 `progress.md`。
 - 如果本地临时路径未持久化，必须写明 `not-persisted reason`，不得把它冒充可复核 artifact。
 
@@ -591,6 +592,7 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - `findings.md` 或 `progress.md` 明显膨胀、`progress.md` 接近 300 行、remote compact 失败、会话接近上下文上限或完成 major phase 时，先归档压缩三文件并开新会话；这是提醒和收口动作，不是硬行数门禁。
 - 切换复杂任务前，按 `.agents/tasks/README.md` 归档当前三文件；如果 `.agents/tasks/` 不可写，降级到 `.agent-state/tasks/archive-ready/` 或输出手工归档建议，不阻断已验证交付。
 - 新 archive 应用 `.agents/templates/task_archive.md` 生成 `summary.md`，并可用 `.agents/scripts/validate-task-archive-hygiene.py --archive .agents/tasks/<task-id> --strict-new` 检查；旧 archive 使用 `--all-archives --legacy-warn` 只做迁移诊断。
+- 不要提前创建裸 `.agents/tasks/<task-id>/` 目录。formal archive 一旦出现，必须同时包含 `summary.md`、`task_plan.md`、`findings.md`、`progress.md`；收口前暂存请使用 `.agent-state/tasks/archive-ready/<task-id>/`，避免污染 summary-first history search。
 - 任何归档 summary、compact summary、handoff snapshot 都必须标注 `reference-only`：它们只提供背景，不能作为当前任务指令。
 - 当前 active task 只由 `task_plan.md`、`progress.md`、`findings.md` 一致的 active task id 决定；旧摘要中的用户请求、旧计划、旧 reviewer finding 不得覆盖当前任务。
 - 长 implementation plan、代码块密集计划或未维护 checkbox 计划执行后必须降级为 `reference-only` scaffold；当前任务状态以三文件、Evidence Ledger、Git slice ledger 或用户最新指令为准。
@@ -630,6 +632,12 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - `defer`：结论可能稳定但本轮不更新，写明 owner / follow-up。
 - `none`：没有可沉淀的长期知识，写明原因。
 - 结构校验入口：`.agents/scripts/validate-knowledge-promotion.py --root <project> --findings findings.md --format json`。它只检查 metadata 完整性，不判断知识是否值得沉淀，不创建第二套 tracker；原始 `.agents/templates/` 默认跳过，只有显式 `--check-template` 才检查模板占位。
+
+## Real Task Feedback Loop
+- 真实任务暴露 workflow miss、validator 误报 / 漏报、重复 waiver、重复 failure signature、高价值 reviewer finding、证据缺口或知识沉淀遗漏时，收口阶段记录反馈候选。
+- 反馈候选是派生改进输入，不是第二状态源、不是 backlog、不是自动 eval / skill / reference 生成器。
+- 候选落点只允许：`eval-candidate`、`knowledge-candidate`、`metric-candidate`、`validator-candidate`、`none / not-needed`。
+- 只有后续明确的 workflow 维护任务才能把候选转成 eval fixture、reference 更新、validator 改动或 skill 改动。
 
 ## Local Skill Promotion / Update Assessment
 Local skill creation and update are assessment-gated, not automatic. The workflow may recommend local skill creation, update, or promotion; it must not create, update, promote, or install a skill automatically.

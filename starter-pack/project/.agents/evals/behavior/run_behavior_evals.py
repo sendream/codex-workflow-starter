@@ -546,6 +546,11 @@ Derived artifact only. This is not a runner and not a second state source.
         role_reviews[0]["verdict"] = "pass"  # type: ignore[index]
     elif kind == "missing-metrics":
         (campaign / "metrics.json").unlink()
+    elif kind == "metrics-tracker":
+        metrics = json.loads((campaign / "metrics.json").read_text(encoding="utf-8"))
+        metrics["next_action"] = "auto-generate eval by owner"
+        metrics["owner"] = "workflow-bot"
+        write(campaign / "metrics.json", json.dumps(metrics))
     elif kind == "forbidden-field":
         manifest["workflow_plan"] = "do next steps here"
     elif kind == "root-state-file":
@@ -2069,6 +2074,40 @@ def knowledge_tracker_fixture(root: Path) -> None:
     )
 
 
+def real_task_feedback_fixture(root: Path, kind: str) -> None:
+    if kind == "valid":
+        feedback = """## Real Task Feedback Loop
+| signal | decision | target | source evidence | candidate artifact | notes |
+|---|---|---|---|---|---|
+| validator false-positive | eval-candidate | behavior eval | `.agent-state/runs/r1/manifest.json` | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
+"""
+    elif kind == "missing-evidence":
+        feedback = """## Real Task Feedback Loop
+| signal | decision | target | source evidence | candidate artifact | notes |
+|---|---|---|---|---|---|
+| evidence gap | validator-candidate | validator | 待填写 | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
+"""
+    elif kind == "tracker":
+        feedback = """## Real Task Feedback Loop
+| signal | decision | target | source evidence | candidate artifact | notes |
+|---|---|---|---|---|---|
+| workflow miss | eval-candidate | static-eval | `.agent-state/runs/r1/manifest.json` | `.agent-state/runs/r1/feedback-loop-report.json` | owner must auto-generate eval by due date |
+"""
+    else:
+        raise ValueError(f"unknown feedback fixture kind: {kind}")
+    write(
+        root / "findings.md",
+        f"""# Findings
+
+## Knowledge Promotion
+| target | decision | action | source | trust level | refresh when | reason / owner |
+|---|---|---|---|---|---|---|
+| `README.md` | none | not-needed | not-needed | not-needed | not-needed | no durable project knowledge |
+
+{feedback}""",
+    )
+
+
 def archive_hygiene_fixture(root: Path, kind: str) -> None:
     archive = root / ".agents" / "tasks" / "20260608-valid"
     archive.mkdir(parents=True, exist_ok=True)
@@ -2093,8 +2132,14 @@ def archive_hygiene_fixture(root: Path, kind: str) -> None:
 | next_task_or_follow_up | none |
 """
     if kind != "missing-summary":
+        if kind == "invalid-status":
+            summary = summary.replace("| status | completed |", "| status | active |")
         if kind == "invalid-risk-tier":
             summary = summary.replace("| risk_tier | high |", "| risk_tier | fast path |")
+        if kind == "missing-acceptance":
+            summary = summary.replace("| acceptance_or_scenario_ids | A1 |\n", "")
+        if kind == "invalid-knowledge-promotion":
+            summary = summary.replace("| knowledge_promotion | none |", "| knowledge_promotion | candidate |")
         if kind == "tmp-evidence":
             summary = summary.replace("| evidence_manifests | .agent-state/runs/r1/manifest.json |", "| evidence_manifests | /tmp/archive-evidence.log |")
         write(archive / "summary.md", summary)
@@ -2151,6 +2196,20 @@ def run_manifest_fixture(root: Path, kind: str) -> None:
     if kind == "tokenizer-artifact":
         write(run_dir / "tokenizer.json", "{}\n")
         manifest["artifacts"] = [".agent-state/runs/r1/tokenizer.json"]
+    if kind == "scan-report-artifact":
+        write(run_dir / "secret-scan-Local-Sensitive-Literal-Scan.stdout.log", "{}\n")
+        write(run_dir / "secret-scan-Local-Sensitive-Literal-Scan.stderr.log", "\n")
+        manifest["stdout_path"] = ".agent-state/runs/r1/secret-scan-Local-Sensitive-Literal-Scan.stdout.log"
+        manifest["stderr_path"] = ".agent-state/runs/r1/secret-scan-Local-Sensitive-Literal-Scan.stderr.log"
+        manifest["stdout_paths"] = [".agent-state/runs/r1/secret-scan-Local-Sensitive-Literal-Scan.stdout.log"]
+        manifest["stderr_paths"] = [".agent-state/runs/r1/secret-scan-Local-Sensitive-Literal-Scan.stderr.log"]
+        manifest["artifacts"] = [
+            ".agent-state/runs/r1/secret-scan-Local-Sensitive-Literal-Scan.stdout.log",
+            ".agent-state/runs/r1/secret-scan-Local-Sensitive-Literal-Scan.stderr.log",
+        ]
+    if kind == "raw-secret-artifact":
+        write(run_dir / "secrets.txt", "raw secret-like path must not pass\n")
+        manifest["artifacts"] = [".agent-state/runs/r1/secrets.txt"]
     write(run_dir / "manifest.json", json.dumps(manifest))
 
 
@@ -4455,6 +4514,7 @@ def main() -> int:
             ("campaign-three-no-budget", "three-no-budget", "more than 2 reviewers"),
             ("campaign-cheap-release-pass", "cheap-release-pass", "cheap-explorer"),
             ("campaign-missing-metrics", "missing-metrics", "metrics"),
+            ("campaign-metrics-tracker", "metrics-tracker", "metrics must not become a tracker"),
             ("campaign-forbidden-field", "forbidden-field", "forbidden state"),
             ("campaign-root-state-file", "root-state-file", "root-level dynamic workflow state file"),
             ("campaign-disposition-tracker", "disposition-tracker", "must not become a task tracker"),
@@ -4617,6 +4677,69 @@ def main() -> int:
             result.stderr,
         )
 
+        real_task_feedback_fixture(tmp_root / "feedback-valid", "valid")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "feedback-valid"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator accepts real task feedback candidates with evidence",
+            result.returncode == 0 and "checked_feedback_rows" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        real_task_feedback_fixture(tmp_root / "feedback-missing-evidence", "missing-evidence")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "feedback-missing-evidence"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects real task feedback candidates without evidence",
+            result.returncode != 0 and "source evidence" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        real_task_feedback_fixture(tmp_root / "feedback-tracker", "tracker")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "feedback-tracker"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects feedback auto-generation or tracker language",
+            result.returncode != 0 and "tracker" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
         archive_hygiene_fixture(tmp_root / "archive-valid", "valid")
         result = run(
             [
@@ -4700,6 +4823,72 @@ def main() -> int:
             result.stderr,
         )
 
+        archive_hygiene_fixture(tmp_root / "archive-invalid-status", "invalid-status")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-archive-hygiene.py"),
+                "--root",
+                str(tmp_root / "archive-invalid-status"),
+                "--archive",
+                ".agents/tasks/20260608-valid",
+                "--strict-new",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task archive hygiene validator rejects invalid archive status",
+            result.returncode != 0 and "status must be" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        archive_hygiene_fixture(tmp_root / "archive-missing-acceptance", "missing-acceptance")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-archive-hygiene.py"),
+                "--root",
+                str(tmp_root / "archive-missing-acceptance"),
+                "--archive",
+                ".agents/tasks/20260608-valid",
+                "--strict-new",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task archive hygiene validator rejects missing acceptance or scenario ids",
+            result.returncode != 0 and "acceptance_or_scenario_ids" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        archive_hygiene_fixture(tmp_root / "archive-invalid-knowledge-promotion", "invalid-knowledge-promotion")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-archive-hygiene.py"),
+                "--root",
+                str(tmp_root / "archive-invalid-knowledge-promotion"),
+                "--archive",
+                ".agents/tasks/20260608-valid",
+                "--strict-new",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task archive hygiene validator rejects invalid knowledge promotion decision",
+            result.returncode != 0 and "knowledge_promotion" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
         archive_hygiene_fixture(tmp_root / "archive-raw-log", "raw-log")
         result = run(
             [
@@ -4753,7 +4942,7 @@ def main() -> int:
                 str(tmp_root / "archive-tmp-evidence"),
                 "--archive",
                 ".agents/tasks/20260608-valid",
-                "--strict",
+                "--strict-new",
                 "--format",
                 "json",
             ],
@@ -4918,6 +5107,52 @@ def main() -> int:
             result.stderr,
         )
 
+        run_manifest_fixture(tmp_root / "run-manifest-scan-report-artifact", "scan-report-artifact")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-run-manifest.py"),
+                "--root",
+                str(tmp_root / "run-manifest-scan-report-artifact"),
+                "--run",
+                "r1",
+                "--strict-current",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "run manifest validator accepts explicit scan report artifacts without raw secret false-positive",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        run_manifest_fixture(tmp_root / "run-manifest-raw-secret-artifact", "raw-secret-artifact")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-run-manifest.py"),
+                "--root",
+                str(tmp_root / "run-manifest-raw-secret-artifact"),
+                "--run",
+                "r1",
+                "--strict-current",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "run manifest validator still rejects raw secret artifacts",
+            result.returncode != 0 and "sensitive/raw path" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
         run_manifest_fixture(tmp_root / "run-manifest-current-missing", "missing-manifest")
         result = run(
             [
@@ -4997,6 +5232,24 @@ def main() -> int:
         )
         failures += expect(
             "history search returns reference-only summary snippets",
+            result.returncode == 0 and "REFERENCE-ONLY" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        result = run(
+            [
+                str(scripts / "search-workflow-history.py"),
+                "durable-search-token",
+                "--root",
+                str(tmp_root / "history-search"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "history search script is directly executable with positional query",
             result.returncode == 0 and "REFERENCE-ONLY" in result.stdout,
             result.stdout,
             result.stderr,

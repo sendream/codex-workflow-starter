@@ -82,6 +82,13 @@
 | `requirements-index.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | 待填写 |
 | `feature-index.md` | promote / defer / none / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | 待填写 |
 
+## Real Task Feedback Loop
+> 记录真实任务暴露的 workflow 改进候选。This is not a tracker，不自动创建 eval / skill / reference，不替代 Knowledge Promotion。
+
+| signal | decision | target | source evidence | candidate artifact | notes |
+|---|---|---|---|---|---|
+| not-needed / workflow miss / validator false-positive / validator false-negative / repeated waiver / repeated failure signature / high-value reviewer finding / evidence gap / knowledge drift | none / eval-candidate / knowledge-candidate / metric-candidate / validator-candidate / defer | not-needed / behavior eval / trajectory eval / validator / reference / reviewer metrics | `.agent-state/runs/<run_id>/...` / findings / progress / none | not-needed / `.agent-state/runs/<run_id>/feedback-loop-report.json` | no tracker fields |
+
 ## Local Skill Candidate Log
 > 只记录“是否值得未来创建 / 更新 repo-local skill”。不要记录负责人、截止日期或状态流转；this log is not a tracker。
 > Decision 只用：`none / candidate / update-needed / recommend-create / recommend-promote / defer`。`recommend-create` / `recommend-promote` 不是授权。

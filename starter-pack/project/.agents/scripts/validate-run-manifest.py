@@ -23,6 +23,27 @@ SENSITIVE_PATTERNS = (
     re.compile(r"(^|[/._-])api[-_]?key($|[/._-])", re.IGNORECASE),
     re.compile(r"(^|[/._-])(access|refresh|auth)?[-_]?token($|[/._-])", re.IGNORECASE),
 )
+NEVER_SAFE_REPORT_PATTERNS = (
+    re.compile(r"(^|/)\.env(\.|$)"),
+    re.compile(r"(^|/)id_rsa($|\.)"),
+    re.compile(r"\.pem$"),
+    re.compile(r"\.key$"),
+    re.compile(r"\.dump$"),
+    re.compile(r"\.har$"),
+    re.compile(r"(^|[/._-])(access|refresh|auth)?[-_]?token($|[/._-])", re.IGNORECASE),
+)
+SAFE_SCAN_REPORT_TYPES = {
+    "redacted-scan-report",
+    "secret-scan-report",
+    "sensitive-scan-report",
+    "dependency-scan-report",
+    "sca-scan-report",
+}
+SAFE_SCAN_REPORT_SUFFIXES = {".json", ".txt", ".log"}
+SAFE_SCAN_REPORT_NAME_RE = re.compile(
+    r"(^|[-_.])((secret|sensitive|dependency|sca|policy)[-_.]?scan|scan[-_.]?(secret|sensitive|dependency|sca|policy))($|[-_.])",
+    re.IGNORECASE,
+)
 
 
 def clean(value: Any) -> str:
@@ -90,6 +111,30 @@ def artifact_path_text(value: Any) -> str:
     if isinstance(value, dict):
         return clean(value.get("path") or value.get("location") or value.get("uri"))
     return clean(value)
+
+
+def artifact_type(value: Any) -> str:
+    if not isinstance(value, dict):
+        return ""
+    return clean(value.get("artifact_type") or value.get("type") or value.get("classification")).lower()
+
+
+def safe_scan_report_path(path_text: str) -> bool:
+    path = Path(path_text)
+    lower_name = path.name.lower()
+    if path.suffix.lower() not in SAFE_SCAN_REPORT_SUFFIXES:
+        return False
+    return bool(SAFE_SCAN_REPORT_NAME_RE.search(lower_name))
+
+
+def safe_sensitive_report(value: Any, path_text: str) -> bool:
+    lower = path_text.lower()
+    if any(pattern.search(lower) for pattern in NEVER_SAFE_REPORT_PATTERNS):
+        return False
+    declared_type = artifact_type(value)
+    if declared_type in SAFE_SCAN_REPORT_TYPES:
+        return True
+    return safe_scan_report_path(path_text)
 
 
 def sensitive_path(path_text: str) -> bool:
@@ -184,7 +229,7 @@ def validate_manifest(
         path_text = artifact_path_text(raw_value)
         if is_placeholder(path_text) or path_text == "not-needed":
             continue
-        if sensitive_path(path_text):
+        if sensitive_path(path_text) and not safe_sensitive_report(raw_value, path_text):
             severity_append(errors, warnings, strict, f"{run_id}: {key} references sensitive/raw path {path_text}")
             continue
         candidate = resolve_artifact_path(root, run_dir, path_text)

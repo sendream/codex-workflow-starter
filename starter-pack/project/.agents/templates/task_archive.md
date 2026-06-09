@@ -49,6 +49,7 @@
 ## Archive Rules
 
 - Copy `task_plan.md`, `findings.md`, and `progress.md` into the archive for audit.
+- Do not create a formal `.agents/tasks/<task-id>/` directory until `summary.md`, `task_plan.md`, `findings.md`, and `progress.md` are ready together. Use `.agent-state/tasks/archive-ready/<task-id>/` for staging.
 - Keep `summary.md` short enough to be the default historical entry point.
 - Do not put logs, traces, HAR files, screenshots, dependency caches, packages, DB dumps, generated release assets, or runtime data in `.agents/tasks/`.
 - Put run evidence under `.agent-state/runs/<run_id>/` and reference its `manifest.json`.

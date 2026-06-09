@@ -67,6 +67,29 @@ FORBIDDEN_CAMPAIGN_FIELDS = {
     "workflow_plan",
     "workflow_run",
 }
+FORBIDDEN_METRICS_FIELDS = {
+    "task_status",
+    "current_status",
+    "next_action",
+    "next_steps",
+    "owner",
+    "due_date",
+    "deadline",
+    "backlog",
+    "auto_generate_eval",
+    "generate_eval",
+}
+FORBIDDEN_METRICS_TERMS = (
+    "next action",
+    "next step",
+    "owner",
+    "due date",
+    "deadline",
+    "backlog",
+    "auto-generate eval",
+    "auto generate eval",
+    "generate eval",
+)
 
 FORBIDDEN_ROOT_STATE_FILES = {
     "workflow_trace.json",
@@ -390,6 +413,10 @@ def validate_metrics(campaign: Path, manifest: dict[str, Any]) -> list[str]:
     if metrics is None:
         return errors
 
+    forbidden_keys = sorted(FORBIDDEN_METRICS_FIELDS & {normalize(key) for key in metrics.keys()})
+    if forbidden_keys:
+        errors.append(f"{metrics_file.name}: forbidden tracker / auto-generation fields present: {', '.join(forbidden_keys)}")
+
     for field in REQUIRED_METRICS_FIELDS:
         if field not in metrics:
             errors.append(f"{metrics_file.name}: missing required field {field}")
@@ -407,6 +434,11 @@ def validate_metrics(campaign: Path, manifest: dict[str, Any]) -> list[str]:
     notes = clean(metrics.get("notes")).lower()
     if "derived artifact" not in notes and metrics.get("derived_artifact") is not True:
         errors.append(f"{metrics_file.name}: must mark metrics as derived artifact")
+    metrics_text = json.dumps(metrics, ensure_ascii=False).lower()
+    for term in FORBIDDEN_METRICS_TERMS:
+        if term in metrics_text:
+            errors.append(f"{metrics_file.name}: metrics must not become a tracker or auto-eval queue")
+            break
 
     return errors
 

@@ -27,6 +27,59 @@ TRACKER_TERMS = (
     "状态流",
     "待办",
 )
+FORBIDDEN_FEEDBACK_TERMS = (
+    "auto-generate",
+    "auto generate",
+    "generate eval",
+    "create-now",
+    "eval backlog",
+    "next action",
+    "owner",
+    "due date",
+    "deadline",
+    "负责人",
+    "截止",
+)
+FEEDBACK_HEADINGS = ("## Real Task Feedback Loop", "## Real Task Feedback Signals")
+VALID_FEEDBACK_SIGNALS = {
+    "not-needed",
+    "workflow miss",
+    "validator false-positive",
+    "validator false-negative",
+    "repeated waiver",
+    "repeated failure signature",
+    "high-value reviewer finding",
+    "evidence gap",
+    "knowledge drift",
+    "accepted-reviewer-finding",
+    "repeated-defect",
+    "verification-gap",
+    "stale-knowledge",
+    "workflow-friction",
+    "tool-cost",
+}
+VALID_FEEDBACK_DECISIONS = {
+    "none",
+    "eval-candidate",
+    "knowledge-candidate",
+    "metric-candidate",
+    "validator-candidate",
+    "candidate",
+    "already-covered",
+    "defer",
+}
+VALID_FEEDBACK_TARGETS = {
+    "not-needed",
+    "behavior eval",
+    "trajectory eval",
+    "static-eval",
+    "validator",
+    "reference",
+    "reviewer metrics",
+    "knowledge-promotion",
+    "local-skill",
+    "template",
+}
 STRICT_SIGNAL_TERMS = (
     "known-bad",
     "environment debt",
@@ -108,6 +161,14 @@ def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
     return rows
 
 
+def extract_first_table(markdown_text: str, headings: tuple[str, ...]) -> tuple[str, list[dict[str, str]]]:
+    for heading in headings:
+        rows = extract_table(markdown_text, heading)
+        if rows:
+            return heading, rows
+    return "", []
+
+
 def extract_named_section_value(markdown_text: str, heading: str) -> str:
     return "\n".join(extract_section(markdown_text, heading)).lower()
 
@@ -159,6 +220,7 @@ def validate(
 
     strict_required = strict_trigger and strict_trigger_required(task_plan_text, progress_text, text)
     rows = extract_table(text, "## Knowledge Promotion")
+    feedback_heading, feedback_rows = extract_first_table(text, FEEDBACK_HEADINGS)
     checked = 0
     real_decision_rows = 0
 
@@ -170,6 +232,13 @@ def validate(
         for term in TRACKER_TERMS:
             if term in lower_text:
                 errors.append("Knowledge Promotion must not become a tracker/backlog table")
+                break
+
+    if feedback_heading:
+        lower_feedback = "\n".join(extract_section(text, feedback_heading)).lower()
+        for term in (*TRACKER_TERMS, *FORBIDDEN_FEEDBACK_TERMS):
+            if term in lower_feedback:
+                errors.append("Real Task Feedback must not become a tracker/backlog or auto-generation queue")
                 break
 
     for row in rows:
@@ -205,11 +274,30 @@ def validate(
     if strict_required and real_decision_rows == 0:
         errors.append("strict trigger requires at least one non-placeholder Knowledge Promotion decision row")
 
+    checked_feedback = 0
+    for row in feedback_rows:
+        signal = clean_cell(row.get("signal", "")).lower()
+        decision = clean_cell(row.get("decision", "") or row.get("disposition", "")).lower()
+        target = clean_cell(row.get("target", "") or row.get("candidate_target", "")).lower()
+        evidence = clean_cell(row.get("source_evidence", "") or row.get("evidence", ""))
+        if is_placeholder(signal) and is_placeholder(decision) and is_placeholder(target):
+            continue
+        checked_feedback += 1
+        if signal and not is_placeholder(signal) and signal not in VALID_FEEDBACK_SIGNALS:
+            errors.append(f"Real Task Feedback signal must be one of the documented enum values, not {signal}")
+        if decision and not is_placeholder(decision) and decision not in VALID_FEEDBACK_DECISIONS:
+            errors.append(f"Real Task Feedback decision/disposition must be none/candidate/defer/already-covered, not {decision}")
+        if target and not is_placeholder(target) and target not in VALID_FEEDBACK_TARGETS:
+            errors.append(f"Real Task Feedback target must be a documented candidate target, not {target}")
+        if decision not in {"", "none", "not-needed"} and is_placeholder(evidence):
+            errors.append("Real Task Feedback candidate rows require source evidence")
+
     return {
         "status": "pass" if not errors else "fail",
         "errors": errors,
         "warnings": warnings,
         "checked_rows": checked,
+        "checked_feedback_rows": checked_feedback,
         "strict_trigger_required": strict_required,
         "decision_rows": real_decision_rows,
     }

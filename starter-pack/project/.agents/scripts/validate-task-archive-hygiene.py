@@ -18,11 +18,13 @@ REQUIRED_SUMMARY_FIELDS = {
     "impact_scope",
     "completed_at",
     "changed_modules",
+    "acceptance_or_scenario_ids",
     "evidence_manifests",
     "waivers",
     "knowledge_promotion",
     "next_task_or_follow_up",
 }
+VALID_ARCHIVE_STATUSES = {"completed", "deferred", "blocked"}
 VALID_RISK_TIERS = {"low", "standard", "high", "release"}
 VALID_TASK_PATHS = {
     "fast path",
@@ -208,6 +210,9 @@ def validate_archive(root: Path, archive: Path, strict: bool) -> dict[str, Any]:
         missing_fields = sorted(field for field in REQUIRED_SUMMARY_FIELDS if is_placeholder(fields.get(field, "")))
         for field in missing_fields:
             severity_append(errors, warnings, strict, f"{archive.name}: summary.md missing required field {field}")
+        archive_status = clean(fields.get("status", "")).lower()
+        if archive_status and not is_placeholder(archive_status) and archive_status not in VALID_ARCHIVE_STATUSES:
+            severity_append(errors, warnings, strict, f"{archive.name}: status must be completed/deferred/blocked, not {archive_status}")
         risk_tier = clean(fields.get("risk_tier", "")).lower()
         if risk_tier and not is_placeholder(risk_tier) and risk_tier not in VALID_RISK_TIERS:
             severity_append(errors, warnings, strict, f"{archive.name}: risk_tier must be low/standard/high/release, not {risk_tier}")
@@ -221,6 +226,14 @@ def validate_archive(root: Path, archive: Path, strict: bool) -> dict[str, Any]:
                 warnings,
                 strict,
                 f"{archive.name}: evidence_manifests references /tmp without local-only / not persisted marker",
+            )
+        knowledge_promotion = clean(fields.get("knowledge_promotion", "")).lower()
+        if knowledge_promotion and not is_placeholder(knowledge_promotion) and knowledge_promotion not in {"promote", "defer", "none", "already-promoted"}:
+            severity_append(
+                errors,
+                warnings,
+                strict,
+                f"{archive.name}: knowledge_promotion must be promote/defer/none/already-promoted, not {knowledge_promotion}",
             )
 
     progress_path = archive / "progress.md"
