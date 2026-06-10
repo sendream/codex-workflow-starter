@@ -34,6 +34,7 @@
   "max_findings_per_reviewer": 10,
   "max_elapsed_minutes": 20,
   "token_budget_class": "medium",
+  "runtime_enforced_budget": "hard-timeout + hard-file-limit",
   "external_reviewer_standing_opt_in": false,
   "external_reviewer_sanitizer": "not-needed",
   "stop_conditions": [

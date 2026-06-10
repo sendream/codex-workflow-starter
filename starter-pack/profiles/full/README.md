@@ -33,8 +33,9 @@
 
 规则：
 - full profile 会覆盖同一次 base 复制刚创建的 `.codex/hooks.json`
-- full profile 会覆盖同一次 base 复制刚创建的 `.agents/scripts/verify-workflow-smoke.sh`，加入 hooks/dirty 检查
+- full profile 不覆盖 base 的 `.agents/scripts/verify-workflow-smoke.sh`；只新增 `.agents/scripts/verify-workflow-smoke-full.sh` 作为 full-only 附加检查
 - full profile 不会覆盖目标项目原本已经存在的文件，除非显式传 `--overwrite`
+- 已有旧 full profile 项目如果保留 fork 版 `.agents/scripts/verify-workflow-smoke.sh`，普通 re-apply 可能因目标文件已存在而跳过 base smoke 覆盖；同步时使用 `--overwrite` 或先移除旧 fork。`verify-workflow-smoke-full.sh` 会检查 base smoke 是否包含 `base-authoritative-smoke-20260611` 标记，避免静默沿用旧 fork。
 - full profile 默认假设目标项目本身就是 git 仓库，因为 repo-local hook 命令会从 git root 解析
 - Graphify 不会接入 hooks 自动生成图谱
 - hooks 会启用 `SessionStart`、`UserPromptSubmit`、窄 `PreToolUse Bash`、`PostToolUse Bash` 和 `Stop`
@@ -48,7 +49,7 @@
 - Stop hook 默认是 soft gate：未完成计划只返回 warning `systemMessage`，不阻断长期开发会话退出
 - 只有创建 `.agent-state/flags/planning-strict-stop.enabled` 或设置 `CODEX_PLANNING_STRICT_STOP=1` 时，Stop hook 才会对未完成计划返回 `decision:block`；旧 `.agents/state/planning-strict-stop.enabled` 只做兼容读取
 - session-catchup 默认不读取历史会话；只有创建 `.agent-state/flags/planning-session-catchup.enabled` 或设置 `CODEX_PLANNING_CATCHUP=1` 时才扫描当前项目的 `~/.codex/sessions`；旧 `.agents/state/planning-session-catchup.enabled` 只做兼容读取
-- full smoke 会调用 base 提供的 `.agents/scripts/run-workflow-evals.sh` 做 eval case 结构校验和最小 behavior eval；真实 LLM 行为仍需人工抽样或专用 harness
+- full-only smoke 会先调用 base `.agents/scripts/verify-workflow-smoke.sh`，再检查 hooks、planning 自动化和 full profile 保留的 workflow 规则；真实 LLM 行为仍需人工抽样或专用 harness
 
 常用命令：
 

@@ -212,6 +212,11 @@ Task: review only
 | prohibited_actions | write, edit, task_plan, progress, findings, source changes, deploy, db write, commit, push, secrets, new state source |
 | state_source_policy | no second state source; findings only, main Codex writes disposition |
 
+## Reviewer Execution Metadata
+| field | value |
+|---|---|
+| runtime_enforced_budget | hard-timeout + hard-file-limit |
+
 ## Review Evidence Index
 | check_id | command | exit_code | status | artifact_path | stdout_stderr_summary_path | run_id | timestamp | waiver_id |
 |---|---|---|---|---|---|---|---|---|
@@ -446,6 +451,7 @@ Derived artifact only. This is not a runner and not a second state source.
         "max_findings_per_reviewer": 10,
         "max_elapsed_minutes": 20,
         "token_budget_class": "medium",
+        "runtime_enforced_budget": "hard-timeout + hard-file-limit",
         "external_reviewer_standing_opt_in": False,
         "external_reviewer_sanitizer": "not-needed",
         "stop_conditions": ["packet insufficient", "secret suspicion", "timeout", "token budget reached"],
@@ -483,6 +489,16 @@ Derived artifact only. This is not a runner and not a second state source.
         manifest["risk_tier"] = "high"
         manifest["impact_scope"] = "cross-package"
         manifest["metrics_collection"] = False
+    elif kind == "non-release-two-explicit-no-budget":
+        manifest["risk_tier"] = "high"
+        manifest["impact_scope"] = "cross-package"
+        manifest["metrics_collection"] = False
+        manifest["explicit_experiment"] = True
+        manifest["broad_audit"] = True
+        manifest["explicit_budget"] = False
+        manifest["user_budget_scope"] = "no budget provided"
+    elif kind == "runtime-budget-negated":
+        manifest["runtime_enforced_budget"] = "no hard-timeout configured"
     elif kind == "external-no-sanitizer":
         manifest["selected_roles"] = ["release", "gemini"]
         role_reviews = manifest["role_reviews"]  # type: ignore[assignment]
@@ -497,7 +513,20 @@ Derived artifact only. This is not a runner and not a second state source.
         role_reviews[1]["role"] = "gemini"  # type: ignore[index]
         manifest["external_reviewer_standing_opt_in"] = False
         manifest["external_reviewer_sanitizer"] = "sanitizer-pass.json"
-        write(campaign / "sanitizer-pass.json", json.dumps({"status": "pass"}))
+        write(
+            campaign / "sanitizer-pass.json",
+            json.dumps(
+                {
+                    "status": "pass",
+                    "schema_version": 1,
+                    "sanitizer": "packet-redactor",
+                    "input_packet_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    "output_packet_sha256": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+                    "redaction_policy": "remove secrets, tokens, credentials, env values, and private keys",
+                    "external_reviewer": "gemini",
+                }
+            ),
+        )
     elif kind == "external-sanitizer-fail":
         manifest["selected_roles"] = ["release", "gemini"]
         role_reviews = manifest["role_reviews"]  # type: ignore[assignment]
@@ -551,8 +580,22 @@ Derived artifact only. This is not a runner and not a second state source.
         metrics["next_action"] = "auto-generate eval by owner"
         metrics["owner"] = "workflow-bot"
         write(campaign / "metrics.json", json.dumps(metrics))
+    elif kind == "metrics-nested-tracker":
+        metrics = json.loads((campaign / "metrics.json").read_text(encoding="utf-8"))
+        metrics["nested"] = {"owner": "workflow-bot", "next_action": "turn this into task state"}
+        write(campaign / "metrics.json", json.dumps(metrics))
     elif kind == "forbidden-field":
         manifest["workflow_plan"] = "do next steps here"
+    elif kind == "forbidden-nested-field":
+        manifest["nested"] = {"workflow_plan": "do next steps here", "write_scope": "repo"}
+    elif kind == "external-sanitizer-shallow-pass":
+        manifest["selected_roles"] = ["release", "gemini"]
+        role_reviews = manifest["role_reviews"]  # type: ignore[assignment]
+        assert isinstance(role_reviews, list)
+        role_reviews[1]["role"] = "gemini"  # type: ignore[index]
+        manifest["external_reviewer_standing_opt_in"] = True
+        manifest["external_reviewer_sanitizer"] = "sanitizer-pass.json"
+        write(campaign / "sanitizer-pass.json", json.dumps({"status": "pass"}))
     elif kind == "root-state-file":
         write(root / "workflow-plan.json", json.dumps({"bad": "state"}))
     elif kind == "disposition-tracker":
@@ -659,6 +702,16 @@ Task: unsafe review policy
     )
 
 
+def invalid_allowed_actions_role_packet_fixture(packet: Path) -> None:
+    light_role_packet_fixture(packet)
+    text = (packet / "review-packet.md").read_text(encoding="utf-8")
+    text = text.replace(
+        "| allowed_actions | read, rg, git diff, git status |",
+        "| allowed_actions | read, rg, git diff, git status, write, push, secrets |",
+    )
+    write(packet / "review-packet.md", text)
+
+
 def invalid_agent_brief_role_packet_fixture(packet: Path, kind: str) -> None:
     valid_role_packet_fixture(packet)
     base = """# Packet
@@ -682,6 +735,11 @@ Task: invalid agent brief
 | allowed_actions | read, rg, git diff, git status |
 | prohibited_actions | write, edit, task_plan, progress, findings, source changes, deploy, db write, commit, push, secrets, new state source |
 | state_source_policy | no second state source; findings only, main Codex writes disposition |
+
+## Reviewer Execution Metadata
+| field | value |
+|---|---|
+| runtime_enforced_budget | hard-timeout + hard-file-limit |
 
 ## Review Evidence Index
 | check_id | command | exit_code | status | artifact_path | stdout_stderr_summary_path | run_id | timestamp | waiver_id |
@@ -803,6 +861,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Model policy | not-needed |
 | Reasoning effort | not-needed |
 | Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
 | Input package | not-created |
 | Review focus | not-needed |
 | Secret handling | not-needed |
@@ -848,6 +907,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Model policy | not-needed |
 | Reasoning effort | not-needed |
 | Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
 | Input package | not-created |
 | Review focus | not-needed |
 | Secret handling | not-needed |
@@ -903,6 +963,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Model policy | not-needed |
 | Reasoning effort | not-needed |
 | Timeout policy | reviewer-timeout |
+| Runtime-enforced budget | hard-timeout + hard-file-limit |
 | Input package | not-created |
 | Review focus | release-risk |
 | Secret handling | metadata-only |
@@ -948,6 +1009,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
 | Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
 | Input package | not-created |
 | Review focus | release-risk |
 | Secret handling | metadata-only |
@@ -1003,6 +1065,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
 | Timeout policy | review-incomplete |
+| Runtime-enforced budget | hard-timeout + hard-file-limit |
 | Input package | .agent-state/runs/r1/isolated-review/ |
 | Packet validator status | pass |
 | Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/isolated-review --risk-tier release --format json |
@@ -1067,6 +1130,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
 | Timeout policy | reviewer-timeout |
+| Runtime-enforced budget | hard-timeout + hard-file-limit |
 | Input package | .agent-state/runs/r1/isolated-review/ |
 | Review focus | release-risk |
 | Secret handling | redacted |
@@ -1127,6 +1191,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
 | Timeout policy | review-incomplete |
+| Runtime-enforced budget | hard-timeout + hard-file-limit |
 | Input package | .agent-state/runs/r1/isolated-review/ |
 | Packet validator status | pass |
 | Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/isolated-review --risk-tier release --format json |
@@ -1191,6 +1256,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
 | Timeout policy | review-incomplete |
+| Runtime-enforced budget | hard-timeout + hard-file-limit |
 | Input package | .agent-state/runs/r1/isolated-review/ |
 | Packet validator status | pass |
 | Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/isolated-review --risk-tier release --format json |
@@ -1241,6 +1307,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
 | Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
 | Input package | .agent-state/runs/r1/isolated-review/ |
 | Review focus | release-risk |
 | Secret handling | metadata-only |
@@ -1301,6 +1368,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
 | Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
 | Input package | .agent-state/runs/r1/isolated-review/ |
 | Packet validator status | fail |
 | Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/isolated-review --risk-tier release --format json |
@@ -1350,6 +1418,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Model policy | external-reviewer |
 | Reasoning effort | xhigh |
 | Timeout policy | review-incomplete |
+| Runtime-enforced budget | hard-timeout + hard-file-limit |
 | Input package | .agent-state/runs/r1/isolated-review/ |
 | Review focus | release-risk |
 | Secret handling | redacted |
@@ -1402,6 +1471,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
 | Timeout policy | review-incomplete |
+| Runtime-enforced budget | hard-timeout + hard-file-limit |
 | Input package | .agent-state/runs/r1/isolated-review/ |
 | Packet validator status | pass |
 | Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/isolated-review --risk-tier high --format json |
@@ -1451,6 +1521,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Model policy | not-needed |
 | Reasoning effort | not-needed |
 | Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
 | Input package | not-created |
 | Review focus | release-risk |
 | Secret handling | metadata-only |
@@ -1483,6 +1554,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Model policy | inherit-main-model |
 | Reasoning effort | inherited |
 | Timeout policy | review-incomplete |
+| Runtime-enforced budget | hard-timeout + hard-file-limit |
 | Input package | .agent-state/runs/r1/isolated-review/ |
 | Review focus | quality |
 | Secret handling | metadata-only |
@@ -1515,6 +1587,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
 | Timeout policy | review-incomplete |
+| Runtime-enforced budget | hard-timeout + hard-file-limit |
 | Input package | not-created |
 | Review focus | security |
 | Secret handling | metadata-only |
@@ -1555,6 +1628,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
 | Timeout policy | review-incomplete |
+| Runtime-enforced budget | hard-timeout + hard-file-limit |
 | Input package | .agent-state/runs/r1/isolated-review/ |
 | Review focus | release-risk |
 | Secret handling | redacted |
@@ -1587,6 +1661,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
 | Timeout policy | review-incomplete |
+| Runtime-enforced budget | hard-timeout + hard-file-limit |
 | Input package | .agent-state/runs/r1/isolated-review/ |
 | Review focus | mixed |
 | Secret handling | redacted |
@@ -1599,6 +1674,122 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 |---|---|---|---|---|---|---|
 | security | high task | .agent-state/runs/r1/role-review/security/ | security | pass | accepted | none |
 | qa | high task | .agent-state/runs/r1/role-review/qa/ | test-coverage | pass | accepted | none |
+"""
+    elif kind == "high-two-role-explicit-experiment":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Impact Scope
+- Scope：repo
+"""
+        progress = """# Progress
+
+## Reviewer Start Authority
+| item | value |
+|---|---|
+| Authority mode | task-authorized |
+| Authority source | explicit experiment requested by user |
+| Scope | read-only reviewer |
+| Active task id | high-fixture |
+| Run ID | r1 |
+| Repo path | /repo |
+| Authorized roles | security / qa |
+| Max reviewers | 2 |
+| External model allowed | no |
+| Expires | active task completion |
+| Budget note | explicit experiment with scope-limited 2 reviewers, max time 20 minutes, token budget medium |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | started |
+| Reason | high task; explicit experiment and scope-limited budget for two independent read-only reviewers |
+| Authorization scope | task |
+| Authorization source | explicit user request with scope/time/token budget |
+| Start required | yes |
+| Start result | task-authorized-started |
+| Reviewer tool | Codex subagent |
+| Model policy | inherit-main-model |
+| Reasoning effort | xhigh |
+| Timeout policy | review-incomplete |
+| Runtime-enforced budget | hard-timeout + hard-file-limit |
+| Input package | .agent-state/runs/r1/isolated-review/ |
+| Packet validator status | pass |
+| Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/isolated-review --risk-tier high --format json |
+| Packet validator exit code | 0 |
+| Packet validator artifact | .agent-state/runs/r1/role-review/packet-validator.json |
+| Review focus | mixed |
+| Secret handling | redacted |
+| Verdict | needs-more-evidence |
+| Disposition | needs-more-evidence |
+| Fallback | not-needed |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| security | explicit experiment high task | .agent-state/runs/r1/role-review/security/ | security | pass | accepted | none |
+| qa | explicit experiment high task | .agent-state/runs/r1/role-review/qa/ | test-coverage | pass | accepted | none |
+"""
+    elif kind == "high-two-role-explicit-user-no-budget":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Impact Scope
+- Scope：repo
+"""
+        progress = """# Progress
+
+## Reviewer Start Authority
+| item | value |
+|---|---|
+| Authority mode | task-authorized |
+| Authority source | explicit user request for two reviewers |
+| Scope | read-only reviewer |
+| Active task id | high-fixture |
+| Run ID | r1 |
+| Repo path | /repo |
+| Authorized roles | security / qa |
+| Max reviewers | 2 |
+| External model allowed | no |
+| Expires | active task completion |
+| Budget note | no budget provided |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | started |
+| Reason | high task; explicit user request for two independent read-only reviewers without bounded cost limits |
+| Authorization scope | task |
+| Authorization source | explicit user request |
+| Start required | yes |
+| Start result | task-authorized-started |
+| Reviewer tool | Codex subagent |
+| Model policy | inherit-main-model |
+| Reasoning effort | xhigh |
+| Timeout policy | review-incomplete |
+| Runtime-enforced budget | hard-timeout + hard-file-limit |
+| Input package | .agent-state/runs/r1/isolated-review/ |
+| Packet validator status | pass |
+| Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/isolated-review --risk-tier high --format json |
+| Packet validator exit code | 0 |
+| Packet validator artifact | .agent-state/runs/r1/role-review/packet-validator.json |
+| Review focus | mixed |
+| Secret handling | redacted |
+| Verdict | needs-more-evidence |
+| Disposition | needs-more-evidence |
+| Fallback | not-needed |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| security | explicit user high task | .agent-state/runs/r1/role-review/security/ | security | pass | accepted | none |
+| qa | explicit user high task | .agent-state/runs/r1/role-review/qa/ | test-coverage | pass | accepted | none |
 """
     elif kind == "release-three-role-no-budget":
         task = """# Task Plan
@@ -1633,6 +1824,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
 | Timeout policy | review-incomplete |
+| Runtime-enforced budget | hard-timeout + hard-file-limit |
 | Input package | .agent-state/runs/r1/isolated-review/ |
 | Review focus | mixed |
 | Secret handling | redacted |
@@ -1720,6 +1912,7 @@ def active_migration_fixture(root: Path, valid: bool) -> None:
 | Model policy | not-needed |
 | Reasoning effort | not-needed |
 | Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
 | Input package | not-created |
 | Review focus | not-needed |
 | Secret handling | not-needed |
@@ -1849,6 +2042,7 @@ def review_authorization_fixture(root: Path, kind: str) -> None:
 | Model policy | not-needed |
 | Reasoning effort | not-needed |
 | Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
 | Input package | not-created |
 | Review focus | release-risk |
 | Secret handling | metadata-only |
@@ -1971,6 +2165,27 @@ Historical summary: previous task evaluated workflow compliance and audited evid
 
 ## Summary
 Only findings and proposed remediation plan were produced.
+"""
+    elif kind == "report-write-only":
+        progress = """# Progress
+
+## Current Status
+- Task: `review-auth-fixture`
+- Current phase: review
+
+## Review / Audit Boundary
+| item | value |
+|---|---|
+| Mode | report-write-only |
+| Write authorization | report-only |
+| Authorization source | user message: write review report to .agent-state/runs/r1/review-report.md |
+| Allowed write scope | .agent-state/runs/r1/review-report.md |
+| Prohibited actions | business-code-write / deploy / commit / push / task_plan.md / progress.md / findings.md |
+| Finding disposition policy | accepted-as-finding-only |
+| Transition decision | report-write-only |
+
+## Summary
+Only a review report artifact was written; no implementation or三文件 writes.
 """
     elif kind == "implementation-authorized":
         progress = """# Progress
@@ -2336,6 +2551,64 @@ def weak_pass_evidence_fixture(root: Path) -> None:
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
 |---|---|---|---|---|
 | none | not-needed | not-needed | no | not-needed |
+""",
+    )
+
+
+def command_path_not_evidence_fixture(root: Path) -> None:
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|
+| A1 | not-needed | PASS | pytest tests/test_api.py -q | PASS | command output only | command path is not durable evidence |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | no | not-needed |
+""",
+    )
+
+
+def embedded_artifact_path_evidence_fixture(root: Path) -> None:
+    write(root / "artifacts/result.json", json.dumps({"status": "pass"}))
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|
+| A1 | not-needed | PASS | command summary; see artifacts/result.json | PASS | see artifacts/result.json | embedded artifact path is durable evidence |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | no | not-needed |
+""",
+    )
+
+
+def evidence_template_fixture(root: Path) -> None:
+    write(
+        root / ".agents/templates/progress.md",
+        """# Progress Template
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|
+| 待填写 | 待填写 | PASS | 待填写 | PASS | 待填写 | template |
 """,
     )
 
@@ -3324,6 +3597,42 @@ def main() -> int:
             result.stderr,
         )
 
+        external_missing_ledger = tmp_root / "evidence-external-system-missing-ledger"
+        write(
+            external_missing_ledger / "task_plan.md",
+            """# Task Plan
+
+## Risk Tier
+- Tier：standard
+
+## Impact Scope
+- Scope：external-system
+""",
+        )
+        write(external_missing_ledger / "progress.md", "# Progress\n\nNo final ledger yet.\n")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-evidence-waivers.py"),
+                "--root",
+                str(external_missing_ledger),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "evidence waiver validator requires ledger for standard external-system task",
+            result.returncode != 0 and "final evidence ledger" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
         waiver_prefix_collision_fixture(tmp_root / "waiver-prefix-collision")
         result = run(
             [
@@ -3365,6 +3674,93 @@ def main() -> int:
         failures += expect(
             "evidence waiver validator rejects weak PASS evidence without replayable artifact",
             result.returncode != 0 and "replayable" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        command_path_not_evidence_fixture(tmp_root / "evidence-command-path-only")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-evidence-waivers.py"),
+                "--root",
+                str(tmp_root / "evidence-command-path-only"),
+                "--progress",
+                "progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "evidence waiver validator rejects command text path without durable artifact",
+            result.returncode != 0 and "replayable" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        embedded_artifact_path_evidence_fixture(tmp_root / "evidence-embedded-artifact-path")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-evidence-waivers.py"),
+                "--root",
+                str(tmp_root / "evidence-embedded-artifact-path"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "evidence waiver validator accepts embedded local artifact path",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        evidence_template_fixture(tmp_root / "evidence-template-skip")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-evidence-waivers.py"),
+                "--root",
+                str(tmp_root / "evidence-template-skip"),
+                "--progress",
+                ".agents/templates/progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "evidence waiver validator skips raw templates by default",
+            result.returncode == 0 and "skipped" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-evidence-waivers.py"),
+                "--root",
+                str(tmp_root / "evidence-template-skip"),
+                "--progress",
+                ".agents/templates/missing-progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "evidence waiver validator rejects missing template path",
+            result.returncode != 0 and "not found" in result.stdout.lower(),
             result.stdout,
             result.stderr,
         )
@@ -3541,6 +3937,63 @@ def main() -> int:
         )
         failures += expect("role review packet validator accepts release packet with Agent Brief", result.returncode == 0, result.stdout, result.stderr)
 
+        valid_role_packet_fixture(tmp_root / "packet-valid-hard-timeout-only")
+        timeout_only_packet = tmp_root / "packet-valid-hard-timeout-only" / "review-packet.md"
+        timeout_only_packet.write_text(
+            timeout_only_packet.read_text(encoding="utf-8").replace(
+                "| runtime_enforced_budget | hard-timeout + hard-file-limit |",
+                "| runtime_enforced_budget | hard-timeout |",
+            ),
+            encoding="utf-8",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                "packet-valid-hard-timeout-only",
+                "--risk-tier",
+                "release",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect("role review packet validator accepts single hard-timeout budget", result.returncode == 0, result.stdout, result.stderr)
+
+        valid_role_packet_fixture(tmp_root / "packet-invalid-negated-runtime-budget")
+        negated_budget_packet = tmp_root / "packet-invalid-negated-runtime-budget" / "review-packet.md"
+        negated_budget_packet.write_text(
+            negated_budget_packet.read_text(encoding="utf-8").replace(
+                "| runtime_enforced_budget | hard-timeout + hard-file-limit |",
+                "| runtime_enforced_budget | no hard-timeout configured |",
+            ),
+            encoding="utf-8",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                "packet-invalid-negated-runtime-budget",
+                "--risk-tier",
+                "release",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "role review packet validator rejects negated runtime budget",
+            result.returncode != 0 and "runtime" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
         light_role_packet_fixture(tmp_root / "packet-light")
         result = run(
             [
@@ -3669,6 +4122,27 @@ def main() -> int:
         failures += expect(
             "role review packet validator rejects unsafe reviewer policy",
             result.returncode != 0 and "write_scope" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        invalid_allowed_actions_role_packet_fixture(tmp_root / "packet-invalid-allowed-actions")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                "packet-invalid-allowed-actions",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "role review packet validator rejects prohibited terms in allowed_actions",
+            result.returncode != 0 and "allowed_actions must not include" in result.stdout,
             result.stdout,
             result.stderr,
         )
@@ -3946,6 +4420,46 @@ def main() -> int:
         )
         failures += expect(
             "reviewer assessment validator rejects multiple role reviewers outside release external-system",
+            result.returncode != 0 and "multiple role reviewers" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        reviewer_assessment_fixture(tmp_root / "reviewer-high-two-roles-explicit", "high-two-role-explicit-experiment")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-high-two-roles-explicit"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator allows high two reviewers with explicit experiment budget",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        reviewer_assessment_fixture(tmp_root / "reviewer-high-two-roles-explicit-user-no-budget", "high-two-role-explicit-user-no-budget")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-high-two-roles-explicit-user-no-budget"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator rejects explicit user multi-reviewer request without budget",
             result.returncode != 0 and "multiple role reviewers" in result.stdout.lower(),
             result.stdout,
             result.stderr,
@@ -4249,6 +4763,49 @@ def main() -> int:
         )
         failures += expect("review authorization validator accepts review-only planning output", result.returncode == 0, result.stdout, result.stderr)
 
+        review_authorization_fixture(tmp_root / "review-auth-report-write-only", "report-write-only")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-review-authorization.py"),
+                "--root",
+                str(tmp_root / "review-auth-report-write-only"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect("review authorization validator accepts report-write-only artifact scope", result.returncode == 0, result.stdout, result.stderr)
+
+        review_authorization_fixture(tmp_root / "review-auth-report-wide-scope", "report-write-only")
+        wide_progress = tmp_root / "review-auth-report-wide-scope" / "progress.md"
+        wide_progress.write_text(
+            wide_progress.read_text(encoding="utf-8").replace(
+                "| Allowed write scope | .agent-state/runs/r1/review-report.md |",
+                "| Allowed write scope | repo |",
+            ),
+            encoding="utf-8",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-review-authorization.py"),
+                "--root",
+                str(tmp_root / "review-auth-report-wide-scope"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "review authorization validator rejects report-write-only wide scope",
+            result.returncode != 0 and "report artifact" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
         review_authorization_fixture(tmp_root / "review-auth-implementation", "implementation-authorized")
         result = run(
             [
@@ -4504,6 +5061,8 @@ def main() -> int:
         for dirname, kind, expected in (
             ("campaign-single-reviewer", "single-reviewer", "single-reviewer campaign requires metrics_collection"),
             ("campaign-non-release-two", "non-release-two-reviewer", "non release+external-system"),
+            ("campaign-non-release-two-explicit-no-budget", "non-release-two-explicit-no-budget", "explicit_budget"),
+            ("campaign-runtime-budget-negated", "runtime-budget-negated", "runtime_enforced_budget"),
             ("campaign-external-no-sanitizer", "external-no-sanitizer", "external_reviewer_sanitizer"),
             ("campaign-external-no-opt-in", "external-no-opt-in", "opt-in"),
             ("campaign-external-sanitizer-fail", "external-sanitizer-fail", "must report pass"),
@@ -4515,7 +5074,10 @@ def main() -> int:
             ("campaign-cheap-release-pass", "cheap-release-pass", "cheap-explorer"),
             ("campaign-missing-metrics", "missing-metrics", "metrics"),
             ("campaign-metrics-tracker", "metrics-tracker", "metrics must not become a tracker"),
+            ("campaign-metrics-nested-tracker", "metrics-nested-tracker", "forbidden tracker"),
             ("campaign-forbidden-field", "forbidden-field", "forbidden state"),
+            ("campaign-forbidden-nested-field", "forbidden-nested-field", "forbidden state"),
+            ("campaign-external-sanitizer-shallow-pass", "external-sanitizer-shallow-pass", "input_packet_sha256"),
             ("campaign-root-state-file", "root-state-file", "root-level dynamic workflow state file"),
             ("campaign-disposition-tracker", "disposition-tracker", "must not become a task tracker"),
         ):

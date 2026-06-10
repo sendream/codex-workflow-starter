@@ -15,6 +15,7 @@
 - Blocked By：none / 待填写
 
 > Active task hard rule: complex / high / release 任务继续 coding、deploy 或 ship-check 前，`task_plan.md`、`progress.md`、`findings.md` 的 active task id 必须一致；不一致时先迁移/归档三文件。
+> Compact rule: compact / normal 任务只需保留当前风险档位触发的章节；未触发的 release、campaign、reviewer 长表可以省略而不是逐段填满 `not-needed`。Compaction line budget 按已填写有效内容计算，不按原始模板占位行计算。
 
 ## Summary
 一句话说明当前进展。
@@ -65,13 +66,13 @@
 
 | item | value |
 |---|---|
-| Mode | review-only / plan-only / implementation-authorized / not-needed |
-| Write authorization | none / task / session / revoked / not-needed |
+| Mode | review-only / plan-only / report-write-only / implementation-authorized / not-needed |
+| Write authorization | none / report-only / task / session / revoked / not-needed |
 | Authorization source | user message / task instruction with active task / run_id / repo path / not-needed |
 | Allowed write scope | repo/path/files / not-needed |
 | Prohibited actions | deploy / commit / push / external-write / business-code-write / none |
 | Finding disposition policy | accepted-as-finding-only / implementation-approved / not-needed |
-| Transition decision | stay-readonly / ask-user / implement-authorized / not-needed |
+| Transition decision | stay-readonly / report-write-only / ask-user / implement-authorized / not-needed |
 
 ## Run Evidence
 > 记录本轮关键工具运行证据；日志和 JSON 摘要优先放在 `.agent-state/runs/<run_id>/`，不要把长日志直接粘贴到本文。
@@ -228,7 +229,7 @@
 | Explicit user risk acceptance | none / required / accepted only when Source mode=blocked |
 
 ## Isolated Reviewer
-> `high` / `release` 必须评估并填写本节；未触发写 `assessment-only` 或 `not-needed`。这是 `enhanced-review` 的条件增强项，不是默认启动 gate，可用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 检查。
+> `Risk Tier=high/release` 或 `Impact Scope=external-system` 必须评估并填写本节；未触发写 `assessment-only` 或 `not-needed`。这是 `enhanced-review` 的条件增强项，不是默认启动 gate，可用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 检查。
 
 | item | value |
 |---|---|
@@ -244,6 +245,7 @@
 | Model policy | inherit-main-model / external-reviewer / not-needed |
 | Reasoning effort | xhigh / inherited / not-needed |
 | Timeout policy | review-incomplete / reviewer-timeout / not-needed |
+| Runtime-enforced budget | hard-timeout / hard-turn-limit / hard-file-limit / prompt-soft-limit / manual-fallback / not-needed |
 | Input package | `.agent-state/runs/<run_id>/role-review/<role>/` / legacy `.agent-state/runs/<run_id>/isolated-review/` / not-created / not-needed |
 | Packet validator status | pass / fail / not-run / not-needed |
 | Packet validator command | `.agents/scripts/validate-role-review-packet.py --root . --packet ... --risk-tier high --format json` / not-needed |
@@ -271,6 +273,7 @@
 | External model allowed | no / yes-with-standing-opt-in / not-needed |
 | Expires | active task completion / target path change / permission expansion / cross-session recovery / external-write / not-needed |
 | Runtime policy status | not-checked / allowed / runtime-policy-blocked / explicit-delegation-required / explicit-denied / revoked / not-needed |
+| Runtime-enforced budget | hard-timeout / hard-turn-limit / hard-file-limit / prompt-soft-limit / manual-fallback / not-needed |
 
 ## Role Review Summary
 > 仅在启动 isolated reviewer 或其他只读风险 reviewer 后填写；一行一个 reviewer role，只记录已启动或明确 assessment 的角色；不创建第二套 plan / progress / handoff。

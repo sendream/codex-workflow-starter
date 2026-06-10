@@ -29,12 +29,12 @@
 - Release note：optional / 待填写
 
 ## Risk Tier
-- Tier：low / standard / high / release
-- Impact Scope：visible / file-linked / cross-package / external-system
+- Tier：待填写
+- Impact Scope：待填写
 - 理由：待填写
 - 流程强度：fast path / focused verification / full complex path / release gate
 
-> `Impact Scope` 只辅助判断，不替代 `Risk Tier`。
+> `Risk Tier` 枚举：`low / standard / high / release`。`Impact Scope` 枚举：`visible / file-linked / cross-package / external-system`。`Impact Scope` 只辅助判断，不替代 `Risk Tier`。
 
 ## Requirement Contract
 - 需求来源：待填写

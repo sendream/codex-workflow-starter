@@ -70,6 +70,19 @@ jobs:
             --merge-hooks
           git -C "$tmp/repo" init
           bash "$tmp/repo/.agents/scripts/verify-workflow-smoke.sh"
+          bash "$tmp/repo/.agents/scripts/verify-workflow-smoke-full.sh"
+          cp -a "$tmp/repo" "$tmp/stale-repo"
+          cat > "$tmp/stale-repo/.agents/scripts/verify-workflow-smoke.sh" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          # stale full-profile fork fixture: contains old generic marker but not the base-authoritative marker.
+          echo "validate-run-manifest.py"
+          EOF
+          chmod +x "$tmp/stale-repo/.agents/scripts/verify-workflow-smoke.sh"
+          if bash "$tmp/stale-repo/.agents/scripts/verify-workflow-smoke-full.sh"; then
+            echo "stale full-profile smoke fork unexpectedly passed" >&2
+            exit 1
+          fi
 
       - name: Document ingestion profile smoke after apply
         run: |

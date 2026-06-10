@@ -49,6 +49,7 @@ REVIEWER_POLICY_FIELDS = (
     "state_source_policy",
 )
 REVIEWER_REPO_WRITE_FIELDS = ("repo_write_scope", "write_scope")
+EXECUTION_METADATA_FIELDS = ("runtime_enforced_budget",)
 AGENT_BRIEF_FIELDS = (
     "role",
     "task_class",
@@ -92,6 +93,27 @@ STOP_CONDITION_TERMS = (
     "secret suspected",
     "secrets are suspected",
 )
+VALID_RUNTIME_BUDGET_TERMS = (
+    "hard-timeout",
+    "hard timeout",
+    "hard turn",
+    "hard-turn",
+    "hard turn limit",
+    "hard file",
+    "hard-file",
+    "hard file limit",
+    "prompt-soft-limit",
+    "prompt soft limit",
+    "prompt soft",
+    "manual-fallback",
+    "manual fallback",
+    "not-needed",
+)
+BUDGET_NEGATION_PATTERNS = (
+    r"\b(?:no|not|without|missing|absent|lack|lacks|lacking|unavailable)\b.{0,48}\b(?:budget|timeout|turn|file|limit|manual fallback|hard timeout|hard turn|hard file|prompt soft)\b",
+    r"\b(?:budget|timeout|turn|file|limit|manual fallback|hard timeout|hard turn|hard file|prompt soft)\b.{0,48}\b(?:not configured|missing|absent|unavailable|required but missing)\b",
+    r"(?:无|没有|未设置|缺少).{0,24}(?:预算|超时|轮次|文件|限制)",
+)
 ALLOWED_ACTION_TERMS = ("read", "rg", "git diff", "git status")
 PROHIBITED_ACTION_TERMS = (
     "write",
@@ -104,6 +126,22 @@ PROHIBITED_ACTION_TERMS = (
     "db write",
     "commit",
     "push",
+    "secrets",
+    "new state source",
+)
+FORBIDDEN_ALLOWED_ACTION_TERMS = (
+    "write",
+    "edit",
+    "task_plan",
+    "progress",
+    "findings",
+    "source changes",
+    "deploy",
+    "db write",
+    "database write",
+    "commit",
+    "push",
+    "secret",
     "secrets",
     "new state source",
 )
@@ -292,6 +330,18 @@ def normalize_search_text(value: str) -> str:
     return clean_cell(value).lower().replace("-", " ").replace("_", " ")
 
 
+def has_budget_negation(value: str) -> bool:
+    normalized = normalize_search_text(value)
+    return any(re.search(pattern, normalized) for pattern in BUDGET_NEGATION_PATTERNS)
+
+
+def has_runtime_budget(value: str) -> bool:
+    normalized = normalize_search_text(value)
+    if has_budget_negation(normalized):
+        return False
+    return any(term in normalized or term.replace("-", " ") in normalized for term in VALID_RUNTIME_BUDGET_TERMS)
+
+
 def validate_agent_brief(packet: Path, strict: bool) -> list[str]:
     review_packet = packet / "review-packet.md"
     if not review_packet.is_file():
@@ -392,6 +442,12 @@ def validate_reviewer_policy(packet: Path) -> list[str]:
     for term in ALLOWED_ACTION_TERMS:
         if term not in allowed_actions:
             errors.append(f"review-packet.md: Reviewer Policy allowed_actions must include {term}")
+    forbidden_allowed = [term for term in FORBIDDEN_ALLOWED_ACTION_TERMS if term in allowed_actions]
+    if forbidden_allowed:
+        errors.append(
+            "review-packet.md: Reviewer Policy allowed_actions must not include prohibited actions: "
+            + ", ".join(sorted(set(forbidden_allowed)))
+        )
 
     prohibited_actions = normalize_policy_text(policy.get("prohibited_actions", ""))
     for term in PROHIBITED_ACTION_TERMS:
@@ -406,6 +462,33 @@ def validate_reviewer_policy(packet: Path) -> list[str]:
         has_denial = any(term in state_source_policy for term in denial_terms)
         if not (has_state_term and has_denial):
             errors.append("review-packet.md: Reviewer Policy state_source_policy must explicitly forbid second/new state sources")
+    return errors
+
+
+def validate_reviewer_execution_metadata(packet: Path, strict: bool) -> list[str]:
+    review_packet = packet / "review-packet.md"
+    if not review_packet.is_file():
+        return []
+    text = review_packet.read_text(encoding="utf-8", errors="ignore")
+    rows = extract_table(text, "## Reviewer Execution Metadata")
+    if not rows:
+        if strict:
+            return ["review-packet.md: missing ## Reviewer Execution Metadata table"]
+        return []
+
+    metadata = {normalize_key(row.get("field", "")): row.get("value", "") for row in rows}
+    errors: list[str] = []
+    for field in EXECUTION_METADATA_FIELDS:
+        if field not in metadata:
+            errors.append(f"review-packet.md: Reviewer Execution Metadata missing {field}")
+            continue
+        value = normalize_search_text(metadata[field])
+        if is_placeholder_value(value):
+            errors.append(f"review-packet.md: Reviewer Execution Metadata {field} is missing")
+        elif strict and value == "not-needed":
+            errors.append(f"review-packet.md: Reviewer Execution Metadata {field} cannot be not-needed in strict/high/release mode")
+        elif not has_runtime_budget(value):
+            errors.append(f"review-packet.md: Reviewer Execution Metadata {field} must identify hard timeout/turn/file limits, prompt-soft-limit, manual-fallback, or not-needed")
     return errors
 
 
@@ -568,6 +651,7 @@ def validate(packet: Path, strict_evidence: bool = False) -> dict[str, Any]:
     errors.extend(validate_role_review_result(packet))
     errors.extend(validate_agent_brief(packet, strict=strict_evidence))
     errors.extend(validate_reviewer_policy(packet))
+    errors.extend(validate_reviewer_execution_metadata(packet, strict=strict_evidence))
     errors.extend(validate_output_contract(packet, strict=strict_evidence))
     errors.extend(validate_review_evidence_index(packet, strict=strict_evidence))
     errors.extend(validate_scenario_snapshot_metadata(packet))

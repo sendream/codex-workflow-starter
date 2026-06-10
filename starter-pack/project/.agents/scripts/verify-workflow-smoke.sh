@@ -2,6 +2,7 @@
 
 set -euo pipefail
 
+BASE_WORKFLOW_SMOKE_MARKER="base-authoritative-smoke-20260611"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 FAILURES=0
 SMOKE_TMP="$(mktemp -d)"
@@ -714,6 +715,7 @@ require_contains ".agents/templates/role-review-packet.md" 'Scenario snapshot' "
 require_contains ".agents/templates/role-review-packet.md" 'Reviewer Execution Metadata' "role review packet records execution metadata"
 require_contains ".agents/templates/role-review-packet.md" 'model_policy.*inherit-main-model|inherit-main-model.*model_policy' "role review packet records model inheritance policy"
 require_contains ".agents/templates/role-review-packet.md" 'reasoning_effort.*xhigh|xhigh.*reasoning_effort' "role review packet records reviewer reasoning effort"
+require_contains ".agents/templates/role-review-packet.md" 'runtime_enforced_budget.*hard-timeout|hard-timeout.*runtime_enforced_budget' "role review packet records runtime-enforced budget"
 require_contains ".agents/templates/role-review-packet.md" 'timeout_policy.*review-incomplete|review-incomplete.*timeout_policy' "role review packet records timeout policy"
 require_contains ".agents/templates/role-review-packet.md" 'prompt_policy.*self-contained|self-contained.*prompt_policy' "role review packet requires self-contained prompts"
 require_contains ".agents/templates/role-review-packet.md" 'Review Evidence Index' "role review packet requires raw evidence index"
@@ -723,6 +725,7 @@ require_contains ".agents/templates/role-review-packet.md" 'finding_id' "role re
 require_contains ".agents/templates/role-review-packet.md" 'evidence_level' "role review packet output contract requires evidence level"
 require_contains ".agents/templates/role-review-packet.md" 'recommended_disposition' "role review packet output contract requires disposition"
 require_absent_file ".agents/templates/scenario-contract.md"
+require_contains ".agents/templates/multi-agent-campaign.md" 'runtime_enforced_budget.*hard-timeout|hard-timeout.*runtime_enforced_budget' "dynamic campaign records runtime-enforced budget"
 require_contains ".agents/templates/role-review-scenario-packet.md" 'Role Review Scenario Packet' "role review scenario packet exists"
 require_contains ".agents/templates/role-review-scenario-packet.md" 'not a project state source' "scenario packet is not a state source"
 require_contains ".agents/templates/role-review-scenario-packet.md" 'Authoritative source: `task_plan.md`' "scenario packet points to task plan as authority"

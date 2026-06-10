@@ -88,6 +88,27 @@ INVALID_PACKET_RESULTS = {"packet-invalid", "brief-invalid", "validator-failed"}
 LEGACY_STRICT_START_RESULTS = {"started", "unavailable", "incomplete", "not-authorized"}
 AUTHORITY_MODES = {"policy-auto", "task-authorized", "session-authorized", "external-standing-opt-in", "not-needed"}
 PACKET_VALIDATOR_STATUSES = {"pass", "fail", "not-run", "not-needed"}
+VALID_RUNTIME_BUDGET_TERMS = (
+    "hard-timeout",
+    "hard timeout",
+    "hard-turn",
+    "hard turn",
+    "hard-turn-limit",
+    "hard turn limit",
+    "hard-file",
+    "hard file",
+    "hard-file-limit",
+    "hard file limit",
+    "prompt-soft-limit",
+    "prompt soft limit",
+    "manual-fallback",
+    "manual fallback",
+)
+BUDGET_NEGATION_PATTERNS = (
+    r"\b(?:no|not|without|missing|absent|lack|lacks|lacking|unavailable)\b.{0,48}\b(?:budget|timeout|turn|file|limit|manual fallback|hard timeout|hard turn|hard file|prompt soft)\b",
+    r"\b(?:budget|timeout|turn|file|limit|manual fallback|hard timeout|hard turn|hard file|prompt soft)\b.{0,48}\b(?:not configured|missing|absent|unavailable|required but missing)\b",
+    r"(?:无|没有|未设置|缺少).{0,24}(?:预算|超时|轮次|文件|限制)",
+)
 NO_AUTH_TERMS = (
     "no authorization",
     "not authorized",
@@ -135,6 +156,36 @@ def clean_cell(value: str) -> str:
     if value.startswith("`") and value.endswith("`") and len(value) >= 2:
         value = value[1:-1]
     return value.strip()
+
+
+def normalize_budget(value: str) -> str:
+    return clean_cell(value).lower().replace("_", " ")
+
+
+def has_runtime_budget(value: str) -> bool:
+    normalized = normalize_budget(value)
+    if is_placeholder(normalized, allow_not_needed=True) or normalized == "not-needed":
+        return False
+    if has_budget_negation(normalized):
+        return False
+    return any(term in normalized or term.replace("-", " ") in normalized for term in VALID_RUNTIME_BUDGET_TERMS)
+
+
+def has_budget_negation(value: str) -> bool:
+    normalized = normalize_budget(value)
+    return any(re.search(pattern, normalized) for pattern in BUDGET_NEGATION_PATTERNS)
+
+
+def has_multi_reviewer_budget_signal(value: str) -> bool:
+    normalized = normalize_budget(value)
+    if has_budget_negation(normalized):
+        return False
+    return bool(
+        re.search(
+            r"(?:\b(?:budget|time budget|token budget|max time|max elapsed|minutes?|mins?|tokens?|scope-limited)\b|\d+\s*(?:m|min|mins|minutes|分钟|tokens?|k)|预算|限额|最大时长|分钟|令牌)",
+            normalized,
+        )
+    )
 
 
 def normalize_key(value: str) -> str:
@@ -333,6 +384,27 @@ def explicit_extra_reviewer_budget(progress_text: str) -> bool:
     )
 
 
+def explicit_multi_reviewer_context(progress_text: str) -> bool:
+    authority = key_value_table(progress_text, "## Reviewer Start Authority")
+    assessment = reviewer_assessment(extract_table(progress_text, "## Isolated Reviewer"))
+    role_rows = role_review_summary_rows(progress_text)
+    values: list[str] = []
+    for key in ("authority_source", "budget_note", "authorized_roles", "expires"):
+        values.append(authority.get(key, ""))
+    for key in ("reason", "authorization_source", "fallback"):
+        values.append(assessment.get(key, ""))
+    for row in role_rows:
+        values.extend(row.values())
+    text = "\n".join(values).lower()
+    explicit_experiment_or_audit = any(
+        term in text
+        for term in ("explicit experiment", "broad audit", "broad-audit", "campaign metrics", "显式实验", "宽范围审计", "多视角审计")
+    )
+    explicit_user = any(term in text for term in ("explicit user", "user request", "用户明确"))
+    scoped_budget = has_multi_reviewer_budget_signal(text)
+    return (explicit_experiment_or_audit or explicit_user) and scoped_budget
+
+
 def validate(
     task_plan_path: Path,
     progress_path: Path,
@@ -381,6 +453,7 @@ def validate(
     packet_validator_exit_code = clean_cell(assessment.get("packet_validator_exit_code", "")).lower()
     packet_validator_artifact = assessment.get("packet_validator_artifact", "")
     runtime_policy_status = clean_cell(assessment.get("runtime_policy_status", "")).lower()
+    runtime_enforced_budget = assessment.get("runtime_enforced_budget", "")
     authority = key_value_table(progress_text, "## Reviewer Start Authority")
     authority_mode = clean_cell(authority.get("authority_mode", "")).lower()
     authority_source = authority.get("authority_source", authority.get("source", ""))
@@ -444,6 +517,14 @@ def validate(
                 errors.append("runtime policy blocked reviewer path requires Runtime policy status = runtime-policy-blocked or explicit-delegation-required")
             if is_placeholder(fallback):
                 errors.append("runtime policy blocked reviewer path requires local fallback evidence")
+        needs_runtime_budget = authorized and (
+            started_result
+            or start_result_is_unavailable(start_result)
+            or start_result_is_incomplete(start_result)
+            or trigger_decision == "preferred"
+        )
+        if needs_runtime_budget and not has_runtime_budget(runtime_enforced_budget):
+            errors.append("authorized reviewer start/non-start paths require Runtime-enforced budget with hard timeout/turn/file limit, prompt-soft-limit, or manual-fallback")
         if is_placeholder(trigger_decision):
             errors.append("Isolated Reviewer Trigger decision is missing")
         elif trigger_decision not in VALID_DECISIONS:
@@ -566,8 +647,8 @@ def validate(
 
     if strict_trigger and assessment_present:
         errors.extend(role_review_summary_disposition_errors(role_rows))
-        if role_count > 1 and not (context["release"] and context["external_system"]):
-            errors.append("multiple role reviewers are only allowed for release + external-system or explicit user-scoped budget")
+        if role_count > 1 and not (context["release"] and context["external_system"]) and not explicit_multi_reviewer_context(progress_text):
+            errors.append("multiple role reviewers are only allowed for release + external-system, explicit experiment/broad audit, or explicit user-scoped budget")
         if role_count > 2 and not explicit_extra_reviewer_budget(progress_text):
             errors.append("more than two role reviewers requires explicit user request plus scope/time/token budget")
         if context["tier"] == "low" and trigger_decision in {"preferred", "started"} and not authorized:

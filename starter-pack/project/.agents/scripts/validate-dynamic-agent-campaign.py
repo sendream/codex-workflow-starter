@@ -25,6 +25,7 @@ REQUIRED_MANIFEST_FIELDS = (
     "max_findings_per_reviewer",
     "max_elapsed_minutes",
     "token_budget_class",
+    "runtime_enforced_budget",
     "external_reviewer_sanitizer",
     "stop_conditions",
     "role_reviews",
@@ -128,6 +129,12 @@ INTERNAL_ROLES = {
 EXTERNAL_REVIEWER_TERMS = ("external", "gemini", "claude", "third-party", "第三方", "外部")
 VALID_TOKEN_BUDGET_CLASSES = {"low", "medium", "high", "exact"}
 VALID_MAIN_DISPOSITIONS = {"accepted", "rejected", "needs-more-evidence", "deferred"}
+SHA256_RE = re.compile(r"^[a-fA-F0-9]{64}$")
+BUDGET_NEGATION_PATTERNS = (
+    r"\b(?:no|not|without|missing|absent|lack|lacks|lacking|unavailable)\b.{0,48}\b(?:budget|timeout|turn|file|limit|manual fallback|hard timeout|hard turn|hard file|prompt soft)\b",
+    r"\b(?:budget|timeout|turn|file|limit|manual fallback|hard timeout|hard turn|hard file|prompt soft)\b.{0,48}\b(?:not configured|missing|absent|unavailable|required but missing)\b",
+    r"(?:无|没有|未设置|缺少).{0,24}(?:预算|超时|轮次|文件|限制)",
+)
 
 
 def clean(value: Any) -> str:
@@ -141,6 +148,25 @@ def clean(value: Any) -> str:
 
 def normalize(value: Any) -> str:
     return clean(value).lower().replace(" ", "_").replace("-", "_").replace("/", "_")
+
+
+def normalize_budget_text(value: Any) -> str:
+    return clean(value).lower().replace("_", " ").replace("-", " ")
+
+
+def has_budget_negation(value: Any) -> bool:
+    normalized = normalize_budget_text(value)
+    return any(re.search(pattern, normalized) for pattern in BUDGET_NEGATION_PATTERNS)
+
+
+def has_runtime_budget(value: Any) -> bool:
+    normalized = normalize_budget_text(value)
+    if has_budget_negation(normalized):
+        return False
+    return any(
+        term in normalized
+        for term in ("hard timeout", "hard turn", "hard file", "prompt soft limit", "manual fallback")
+    )
 
 
 def is_placeholder(value: Any, *, allow_not_needed: bool = False) -> bool:
@@ -242,6 +268,21 @@ def artifact_reports_pass(path: Path) -> tuple[bool, str]:
     return False, f"{path.name}: expected status=pass or exit_code=0"
 
 
+def forbidden_key_paths(payload: Any, forbidden: set[str], prefix: str = "") -> list[str]:
+    paths: list[str] = []
+    if isinstance(payload, dict):
+        for key, value in payload.items():
+            normalized_key = normalize(key)
+            current = f"{prefix}.{key}" if prefix else str(key)
+            if normalized_key in forbidden:
+                paths.append(current)
+            paths.extend(forbidden_key_paths(value, forbidden, current))
+    elif isinstance(payload, list):
+        for index, item in enumerate(payload):
+            paths.extend(forbidden_key_paths(item, forbidden, f"{prefix}[{index}]"))
+    return paths
+
+
 def validate_pass_artifact(campaign: Path, root: Path, value: str, label: str) -> list[str]:
     if is_placeholder(value):
         return [f"{label} is missing"]
@@ -254,6 +295,40 @@ def validate_pass_artifact(campaign: Path, root: Path, value: str, label: str) -
     if not passed:
         return [f"{label} must report pass: {message}"]
     return []
+
+
+def validate_external_sanitizer_artifact(campaign: Path, root: Path, value: str) -> list[str]:
+    errors = validate_pass_artifact(campaign, root, value, "external_reviewer_sanitizer")
+    if errors:
+        return errors
+
+    path = artifact_path(campaign, root, value)
+    payload, load_errors = load_json(path)
+    if payload is None:
+        return [f"external_reviewer_sanitizer: {error}" for error in load_errors]
+
+    required_fields = (
+        "schema_version",
+        "sanitizer",
+        "input_packet_sha256",
+        "output_packet_sha256",
+        "redaction_policy",
+        "external_reviewer",
+    )
+    for field in required_fields:
+        if field not in payload or is_placeholder(payload.get(field)):
+            errors.append(f"external_reviewer_sanitizer: missing required field {field}")
+
+    for field in ("input_packet_sha256", "output_packet_sha256"):
+        value_text = clean(payload.get(field))
+        if value_text and not is_placeholder(value_text) and not SHA256_RE.fullmatch(value_text):
+            errors.append(f"external_reviewer_sanitizer: {field} must be 64 hex characters")
+
+    redaction_policy = clean(payload.get("redaction_policy")).lower()
+    if redaction_policy and not any(term in redaction_policy for term in ("secret", "token", "credential", "env", "key", "脱敏")):
+        errors.append("external_reviewer_sanitizer: redaction_policy must mention secret/token/credential/env/key redaction")
+
+    return errors
 
 
 def validate_manifest(campaign: Path, root: Path, manifest: dict[str, Any]) -> list[str]:
@@ -316,8 +391,8 @@ def validate_manifest(campaign: Path, root: Path, manifest: dict[str, Any]) -> l
     if role_count <= 1 and metrics_collection and not clean(manifest.get("metrics_collection_reason")) and not (explicit_experiment or broad_audit):
         errors.append("campaign-manifest.json: single-reviewer metrics_collection requires metrics_collection_reason, explicit_experiment, or broad_audit")
 
-    if role_count >= 2 and not release_external and not (explicit_experiment or explicit_budget or broad_audit):
-        errors.append("campaign-manifest.json: non release+external-system campaign with 2+ reviewers requires explicit experiment/budget or broad-audit justification")
+    if role_count >= 2 and not release_external and not ((explicit_experiment or broad_audit or explicit_budget) and explicit_budget):
+        errors.append("campaign-manifest.json: non release+external-system campaign with 2+ reviewers requires explicit experiment/broad-audit plus explicit_budget")
 
     if role_count > 2 and not (explicit_budget and clean(manifest.get("user_budget_scope"))):
         errors.append("campaign-manifest.json: more than 2 reviewers requires explicit_budget and user_budget_scope")
@@ -336,6 +411,12 @@ def validate_manifest(campaign: Path, root: Path, manifest: dict[str, Any]) -> l
     if token_budget not in VALID_TOKEN_BUDGET_CLASSES and not re.search(r"\d+", token_budget):
         errors.append("campaign-manifest.json: token_budget_class must be low/medium/high/exact or a numeric budget; unavailable is not a budget")
 
+    runtime_budget = clean(manifest.get("runtime_enforced_budget")).lower().replace("_", "-")
+    if not runtime_budget or is_placeholder(runtime_budget):
+        errors.append("campaign-manifest.json: runtime_enforced_budget is missing")
+    elif not has_runtime_budget(runtime_budget):
+        errors.append("campaign-manifest.json: runtime_enforced_budget must identify hard-timeout, hard-turn-limit, hard-file-limit, prompt-soft-limit, or manual-fallback")
+
     stop_conditions = manifest.get("stop_conditions")
     if isinstance(stop_conditions, list):
         stop_text = " ".join(clean(item).lower() for item in stop_conditions)
@@ -350,7 +431,7 @@ def validate_manifest(campaign: Path, root: Path, manifest: dict[str, Any]) -> l
         opt_in = has_true(manifest, "external_reviewer_standing_opt_in") or has_true(manifest, "external_reviewer_explicit_opt_in")
         if not opt_in:
             errors.append("campaign-manifest.json: external reviewer requires standing or explicit opt-in")
-        errors.extend(validate_pass_artifact(campaign, root, sanitizer, "external_reviewer_sanitizer"))
+        errors.extend(validate_external_sanitizer_artifact(campaign, root, sanitizer))
 
     role_names: list[str] = []
 
@@ -397,9 +478,9 @@ def validate_manifest(campaign: Path, root: Path, manifest: dict[str, Any]) -> l
     if selected_set != role_set:
         errors.append("campaign-manifest.json: selected_roles must match role_reviews roles")
 
-    forbidden_keys = sorted(FORBIDDEN_CAMPAIGN_FIELDS & {normalize(key) for key in manifest.keys()})
-    if forbidden_keys:
-        errors.append(f"campaign-manifest.json: forbidden state / write fields present: {', '.join(forbidden_keys)}")
+    forbidden_paths = forbidden_key_paths(manifest, FORBIDDEN_CAMPAIGN_FIELDS)
+    if forbidden_paths:
+        errors.append(f"campaign-manifest.json: forbidden state / write fields present: {', '.join(sorted(forbidden_paths))}")
 
     return errors
 
@@ -413,9 +494,9 @@ def validate_metrics(campaign: Path, manifest: dict[str, Any]) -> list[str]:
     if metrics is None:
         return errors
 
-    forbidden_keys = sorted(FORBIDDEN_METRICS_FIELDS & {normalize(key) for key in metrics.keys()})
-    if forbidden_keys:
-        errors.append(f"{metrics_file.name}: forbidden tracker / auto-generation fields present: {', '.join(forbidden_keys)}")
+    forbidden_paths = forbidden_key_paths(metrics, FORBIDDEN_METRICS_FIELDS)
+    if forbidden_paths:
+        errors.append(f"{metrics_file.name}: forbidden tracker / auto-generation fields present: {', '.join(sorted(forbidden_paths))}")
 
     for field in REQUIRED_METRICS_FIELDS:
         if field not in metrics:

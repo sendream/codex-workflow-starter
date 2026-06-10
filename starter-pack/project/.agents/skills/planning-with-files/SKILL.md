@@ -23,6 +23,7 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 - `unavailable`：如果三文件不存在且不能创建，必须在回复中说明原因和风险。
 
 ## Workflow
+0. Review-only / plan-only override：如果用户目标是 review、audit、评估、核查、审查、复盘、还原执行过程、判断是否符合 workflow，且没有明确“修复 / 实现 / 改代码 / 更新业务文件”的授权，本 skill 只读执行；不得创建、归档或更新 `task_plan.md`、`findings.md`、`progress.md`。用户明确要求“写入报告到指定路径”只允许 `report-write-only`，只能写指定报告 artifact，不授权三文件或业务实现。Two external-view rule 在该模式下只要求把稳定事实写入最终回复或指定报告，不写入 `findings.md`。
 1. 先读取项目根 `AGENTS.md`，确认当前任务是否属于复杂任务。
 2. 如果根目录已有三文件，先读取 `progress.md` 的 `Handoff`，再读取 `task_plan.md` 和 `findings.md`。
 3. 如果三文件描述的是已完成旧任务、不同任务或明显过期任务，先按 `.agents/tasks/README.md` 归档；不要在旧任务文件里混写新任务。

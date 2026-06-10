@@ -33,6 +33,7 @@
 | max_elapsed_minutes | 20 |
 | token_budget_class | low / medium / high / exact-if-available |
 | stop_conditions | packet insufficient; secret suspicion; timeout; token budget reached |
+| runtime_enforced_budget | hard-timeout / hard-turn-limit / hard-file-limit / prompt-soft-limit / manual-fallback |
 
 ## Role Reviews
 | role | packet | packet validator artifact | result | main disposition |

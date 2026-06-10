@@ -126,7 +126,7 @@ run_negative_eval() {
 }
 
 run_full_profile_smoke() {
-  local tmp repo
+  local tmp repo stale_repo stale_output
   tmp="$(new_tmp)"
   repo="$tmp/repo"
   mkdir -p "$repo"
@@ -136,6 +136,24 @@ run_full_profile_smoke() {
     --merge-hooks
   run git -C "$repo" init
   run bash "$repo/.agents/scripts/verify-workflow-smoke.sh"
+  run bash "$repo/.agents/scripts/verify-workflow-smoke-full.sh"
+
+  stale_repo="$tmp/stale-repo"
+  stale_output="$tmp/stale-full-smoke.out"
+  cp -a "$repo" "$stale_repo"
+  cat > "$stale_repo/.agents/scripts/verify-workflow-smoke.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+# stale full-profile fork fixture: contains an old generic marker but not the base-authoritative marker.
+echo "validate-run-manifest.py"
+EOF
+  chmod +x "$stale_repo/.agents/scripts/verify-workflow-smoke.sh"
+  if bash "$stale_repo/.agents/scripts/verify-workflow-smoke-full.sh" >"$stale_output" 2>&1; then
+    printf 'stale full-profile smoke fork unexpectedly passed\n' >&2
+    cat "$stale_output" >&2
+    return 1
+  fi
+  printf 'pass: full-only smoke rejects stale forked base smoke\n'
 }
 
 run_root_state_checks() {

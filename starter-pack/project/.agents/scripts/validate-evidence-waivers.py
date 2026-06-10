@@ -42,15 +42,19 @@ REPLAYABLE_EVIDENCE_MARKERS = (
     "log:",
     "sha256:",
 )
-EVIDENCE_PATH_RE = re.compile(
-    r"(^|[\s:])(\./|/|\.agent-state/|\.agents/|[A-Za-z0-9_.-]+/)[^\s|]+"
-    r"|[^\s|]+\.(txt|log|json|xml|html|md|png|jpg|jpeg|webp|har|trace|zip|tar\.gz)$",
+EVIDENCE_FILE_RE = re.compile(
+    r"^(?:\.agent-state/|\.agents/runs/|\.agents/|\./|\.\./|/|[A-Za-z0-9_.-]+/)[^\s|]+"
+    r"\.(?:txt|log|json|xml|html|md|png|jpg|jpeg|webp|har|trace|zip|tar\.gz)$",
     re.IGNORECASE,
 )
 SHA256_RE = re.compile(r"^[a-fA-F0-9]{64}(?:\s+.+)?$")
 LOCAL_EVIDENCE_PATH_RE = re.compile(
     r"(?P<path>(?:\.agent-state/|\.agents/runs/|\.agents/|\./|\.\./|/)[^\s|]+"
     r"|[A-Za-z0-9_.-]+/[^\s|]+\.(?:txt|log|json|xml|html|md|png|jpg|jpeg|webp|har|trace|zip|tar\.gz))",
+    re.IGNORECASE,
+)
+COMMAND_PREFIX_RE = re.compile(
+    r"^\s*(?:pytest|python|python3|bash|sh|npm|pnpm|yarn|node|go\s+test|mvn|gradle|cargo|curl|git)\b",
     re.IGNORECASE,
 )
 
@@ -75,7 +79,17 @@ def is_placeholder(value: str) -> bool:
     )
 
 
+def is_template_path(path: Path) -> bool:
+    return ".agents/templates" in path.as_posix()
+
+
+def looks_like_command(value: str) -> bool:
+    return bool(COMMAND_PREFIX_RE.search(clean_cell(value)))
+
+
 def local_evidence_paths(value: str) -> list[str]:
+    if looks_like_command(value) and not any(marker in clean_cell(value).lower() for marker in REPLAYABLE_EVIDENCE_MARKERS):
+        return []
     paths: list[str] = []
     for match in LOCAL_EVIDENCE_PATH_RE.finditer(clean_cell(value)):
         path = match.group("path").rstrip(".,;)\"'")
@@ -109,9 +123,12 @@ def has_replayable_pass_evidence(supplemental: str, artifact: str) -> bool:
         normalized = clean_cell(value).lower()
         if is_placeholder(normalized) or normalized in WEAK_EVIDENCE_VALUES:
             return False
+        if looks_like_command(value) and not any(marker in normalized for marker in REPLAYABLE_EVIDENCE_MARKERS):
+            return False
         return (
             any(marker in normalized for marker in REPLAYABLE_EVIDENCE_MARKERS)
-            or bool(EVIDENCE_PATH_RE.search(clean_cell(value)))
+            or bool(local_evidence_paths(value))
+            or bool(EVIDENCE_FILE_RE.fullmatch(clean_cell(value)))
             or bool(SHA256_RE.match(clean_cell(value)))
         )
 
@@ -213,10 +230,12 @@ def strict_trigger_required(task_plan_text: str | None) -> bool:
     if task_plan_text is None:
         return False
     tier = extract_risk_tier(task_plan_text)
-    if tier is not None:
-        return tier in {"high", "release"}
     risk_section = extract_named_section_value(task_plan_text, "## Risk Tier")
-    return "high" in risk_section or "release" in risk_section
+    impact_section = extract_named_section_value(task_plan_text, "## Impact Scope")
+    external_system = "external-system" in risk_section or "external-system" in impact_section
+    if tier is not None:
+        return tier in {"high", "release"} or external_system
+    return "high" in risk_section or "release" in risk_section or external_system
 
 
 def find_matching_waiver(
@@ -240,9 +259,37 @@ def validate(
     strict_trigger: bool = False,
     allow_single_waiver_fallback: bool = False,
     require_existing_artifacts: bool = False,
+    check_template: bool = False,
 ) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
+
+    if is_template_path(progress_path) and not check_template:
+        if not progress_path.is_file():
+            return {"status": "fail", "errors": [f"progress file not found: {progress_path}"], "warnings": []}
+        return {
+            "status": "skipped",
+            "errors": [],
+            "warnings": ["template path detected; pass --check-template to validate template placeholders intentionally"],
+            "ledger_rows": 0,
+            "waiver_rows": 0,
+            "strict_trigger_required": False,
+            "single_waiver_fallback_allowed": allow_single_waiver_fallback,
+            "require_existing_artifacts": require_existing_artifacts,
+        }
+    if task_plan_path is not None and is_template_path(task_plan_path) and not check_template:
+        if not task_plan_path.is_file():
+            return {"status": "fail", "errors": [f"task plan file not found: {task_plan_path}"], "warnings": []}
+        return {
+            "status": "skipped",
+            "errors": [],
+            "warnings": ["template path detected; pass --check-template to validate template placeholders intentionally"],
+            "ledger_rows": 0,
+            "waiver_rows": 0,
+            "strict_trigger_required": False,
+            "single_waiver_fallback_allowed": allow_single_waiver_fallback,
+            "require_existing_artifacts": require_existing_artifacts,
+        }
 
     if not progress_path.is_file():
         return {
@@ -276,7 +323,7 @@ def validate(
     waiver_rows = real_rows(extract_table(text, "## Verification Waivers"), "check")
 
     if strict_required and not ledger_rows:
-        errors.append("strict trigger requires Final Evidence Ledger rows for high/release tasks")
+        errors.append("strict trigger requires Final Evidence Ledger rows for high/release/external-system tasks")
 
     valid_waivers: list[dict[str, str]] = []
     for waiver in waiver_rows:
@@ -349,7 +396,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--root", default=".", help="Project root. Defaults to current directory.")
     parser.add_argument("--progress", default="progress.md", help="Progress markdown file to inspect.")
     parser.add_argument("--task-plan", help="Optional task_plan.md path used with --strict-trigger.")
-    parser.add_argument("--strict-trigger", action="store_true", help="Fail if high/release tasks omit Final Evidence Ledger rows.")
+    parser.add_argument("--strict-trigger", action="store_true", help="Fail if high/release/external-system tasks omit Final Evidence Ledger rows.")
     parser.add_argument(
         "--allow-single-waiver-fallback",
         action="store_true",
@@ -359,6 +406,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "--require-existing-artifacts",
         action="store_true",
         help="Fail PASS rows when repo-local evidence paths do not exist. Use for current high/release runs, not raw legacy archives.",
+    )
+    parser.add_argument(
+        "--check-template",
+        action="store_true",
+        help="Validate raw templates intentionally. By default, .agents/templates files are skipped.",
     )
     parser.add_argument("--format", choices=("text", "json"), default="text")
     return parser.parse_args(argv)
@@ -380,12 +432,13 @@ def main(argv: list[str]) -> int:
         strict_trigger=args.strict_trigger,
         allow_single_waiver_fallback=args.allow_single_waiver_fallback,
         require_existing_artifacts=args.require_existing_artifacts,
+        check_template=args.check_template,
     )
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         emit_text(payload)
-    return 0 if payload["status"] == "pass" else 1
+    return 0 if payload["status"] in {"pass", "skipped"} else 1
 
 
 if __name__ == "__main__":

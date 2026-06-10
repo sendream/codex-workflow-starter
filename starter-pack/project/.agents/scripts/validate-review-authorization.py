@@ -55,10 +55,12 @@ IMPLEMENTATION_PROGRESS_PATTERNS = [
     r"修复",
 ]
 
-VALID_MODES = {"review-only", "plan-only", "implementation-authorized", "not-needed"}
-VALID_WRITE_AUTH = {"none", "task", "session", "revoked", "not-needed"}
+VALID_MODES = {"review-only", "plan-only", "report-write-only", "implementation-authorized", "not-needed"}
+VALID_WRITE_AUTH = {"none", "report-only", "task", "session", "revoked", "not-needed"}
 VALID_DISPOSITION = {"accepted-as-finding-only", "implementation-approved", "not-needed"}
-VALID_TRANSITION = {"stay-readonly", "ask-user", "implement-authorized", "not-needed"}
+VALID_TRANSITION = {"stay-readonly", "report-write-only", "ask-user", "implement-authorized", "not-needed"}
+REPORT_ARTIFACT_EXTENSIONS = {".md", ".txt", ".json", ".html", ".pdf"}
+REPORT_ARTIFACT_TERMS = ("report", "review", "audit", "assessment", "findings", "summary", "报告", "审查", "审核", "评估", "核查")
 
 PLACEHOLDERS = {
     "",
@@ -174,6 +176,37 @@ def normalize(value: str | None) -> str:
     return (value or "").strip().strip("`").lower()
 
 
+def extract_path_tokens(value: str) -> list[str]:
+    stripped = value.strip()
+    backtick_tokens = re.findall(r"`([^`]+)`", stripped)
+    if backtick_tokens:
+        return [token.strip() for token in backtick_tokens if token.strip()]
+    return [token.strip() for token in re.split(r"\s*(?:,|;|\band\b|和|、)\s*", stripped) if token.strip()]
+
+
+def is_report_artifact_scope(value: str) -> bool:
+    tokens = extract_path_tokens(value)
+    if len(tokens) != 1:
+        return False
+    token = tokens[0].strip().strip("'\"")
+    normalized = token.lower()
+    if normalized in {".", "./", "repo", "repository", "root", "project", "all", "*"}:
+        return False
+    if any(ch in normalized for ch in "*?[]{}"):
+        return False
+    if normalized.endswith("/") or normalized.endswith("\\"):
+        return False
+    path = Path(token)
+    if path.is_absolute():
+        return False
+    if path.suffix.lower() not in REPORT_ARTIFACT_EXTENSIONS:
+        return False
+    if any(part in {".git", ".codex", ".ssh"} for part in path.parts):
+        return False
+    semantic = normalized.replace("\\", "/")
+    return any(term in semantic for term in REPORT_ARTIFACT_TERMS)
+
+
 def validate(task_plan_path: Path, progress_path: Path, check_template: bool = False, strict_trigger: bool = False) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -253,6 +286,24 @@ def validate(task_plan_path: Path, progress_path: Path, check_template: bool = F
             errors.append("review-only / plan-only mode cannot transition to implement-authorized")
         if implementation_evidence_detected:
             errors.append("review-only / plan-only mode has implementation evidence; explicit implementation authorization is required")
+
+    if mode == "report-write-only":
+        if write_authorization != "report-only":
+            errors.append("report-write-only mode requires Write authorization=report-only")
+        if placeholder(authorization_source):
+            errors.append("report-write-only mode requires a concrete Authorization source")
+        if placeholder(allowed_write_scope):
+            errors.append("report-write-only mode requires a concrete Allowed write scope for the report artifact")
+        elif any(term in allowed_write_scope.lower() for term in ("task_plan.md", "progress.md", "findings.md", "src/", "app/", "backend/", "frontend/")):
+            errors.append("report-write-only Allowed write scope must be limited to a report artifact, not三文件 or business/source paths")
+        elif not is_report_artifact_scope(allowed_write_scope):
+            errors.append("report-write-only Allowed write scope must name exactly one report artifact path")
+        if finding_policy == "implementation-approved":
+            errors.append("report-write-only mode cannot mark findings as implementation-approved")
+        if transition_decision != "report-write-only":
+            errors.append("report-write-only mode requires Transition decision=report-write-only")
+        if implementation_evidence_detected:
+            errors.append("report-write-only mode has implementation evidence; explicit implementation authorization is required")
 
     if mode == "implementation-authorized":
         if write_authorization not in {"task", "session"}:

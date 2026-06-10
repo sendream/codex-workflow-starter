@@ -113,6 +113,17 @@ def is_placeholder(value: str) -> bool:
     return False
 
 
+def is_decision_placeholder(value: str) -> bool:
+    normalized = clean_cell(value).lower()
+    if normalized in {"none", "not-needed"}:
+        return False
+    return is_placeholder(value)
+
+
+def row_reason(row: dict[str, str]) -> str:
+    return row.get("reason___owner", "") or row.get("reason_owner", "") or row.get("reason", "")
+
+
 def is_template_path(path: Path) -> bool:
     return ".agents/templates" in path.as_posix()
 
@@ -245,7 +256,7 @@ def validate(
         target = row.get("target", "<unknown target>")
         decision = clean_cell(row.get("decision", "")).lower()
         action = clean_cell(row.get("action", "")).lower()
-        if is_placeholder(decision):
+        if is_decision_placeholder(decision):
             continue
         if decision not in VALID_DECISIONS:
             errors.append(f"{target}: decision must be promote/defer/none/not-needed/already-promoted")
@@ -255,7 +266,7 @@ def validate(
             errors.append(f"{target}: relation must be new/confirms/updates/supersedes/invalidates/not-needed")
         real_decision_rows += 1
         if decision in {"none", "not-needed"}:
-            reason = row.get("reason___owner", "") or row.get("reason_owner", "")
+            reason = row_reason(row)
             if strict_required and is_placeholder(reason):
                 errors.append(f"{target}: {decision} requires reason / owner under strict trigger")
             continue
@@ -263,7 +274,7 @@ def validate(
         for key in ("source", "trust_level", "refresh_when"):
             if is_placeholder(row.get(key, "")):
                 errors.append(f"{target}: {decision} requires {key.replace('_', ' ')}")
-        reason = row.get("reason___owner", "") or row.get("reason_owner", "")
+        reason = row_reason(row)
         if decision == "defer" and is_placeholder(reason):
             errors.append(f"{target}: defer requires reason / owner")
         if decision == "already-promoted" and is_placeholder(reason):

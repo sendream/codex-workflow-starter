@@ -46,6 +46,7 @@ Agent Brief is the task contract for the reviewer. Reviewer Policy below is the 
 | model | inherited / external tool model / not-needed |
 | reasoning_effort | xhigh / inherited / not-needed |
 | budget | file scope + time/token limit / 待填写 |
+| runtime_enforced_budget | hard-timeout / hard-turn-limit / hard-file-limit / prompt-soft-limit / manual-fallback / not-needed |
 | timeout_policy | review-incomplete / reviewer-timeout; do not rely on interrupt context recovery |
 | prompt_policy | short self-contained prompt with review questions, scope, output contract, and budget |
 
