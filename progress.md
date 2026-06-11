@@ -1,78 +1,68 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260611-task-closeout-gate-hardening`
+- Active task id: `20260611-reviewer-closeout-hardening`
 
 | item | value |
 |---|---|
-| active_task_id | `20260611-task-closeout-gate-hardening` |
+| active_task_id | `20260611-reviewer-closeout-hardening` |
 | phase | completed |
 | status | completed |
 | last_updated | 2026-06-11 |
-| summary | Added and verified a fail-closed task closeout validator bundle for high / release / external-system tasks, then fixed multi-agent review findings around manifest-first enforcement, release artifact signal precision, low-risk flow tax, and `task_closeout` waiver ambiguity. |
+| summary | Reviewer assessment semantics were split into canonical `Trigger decision` and typed `Start result`; task closeout now validates referenced role-review packets; behavior eval coverage was expanded for low policy-auto misuse and missing reviewer packet artifacts. |
 
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
 | risk_tier | high | task_plan.md#Risk Tier | workflow source repo change |
-| read_before_decide | done | local file review | existing validators/templates inspected before adding a new entry |
-| implementation | done | git diff | added closeout validator and docs/eval wiring |
-| behavior_eval | done | docs/evidence/20260611-task-closeout-gate-hardening.md | Python behavior eval passed |
-| smoke | done | docs/evidence/20260611-task-closeout-gate-hardening.md | base smoke passed |
-| workflow_eval | done | docs/evidence/20260611-task-closeout-gate-hardening.md | run-workflow-evals passed |
-| task_closeout | strict-pass | docs/evidence/20260611-task-closeout-gate-hardening.md | root closeout validator pending final run after this sync |
-| isolated_reviewer | assessment-only | docs/evidence/20260611-task-closeout-gate-hardening.md | three read-only subagents reviewed; formal packet start was not required for this user-triggered audit |
+| read_before_decide | done | local file review | existing reviewer / closeout validators and fixtures inspected |
+| implementation | done | git diff | docs/templates/validators/eval fixtures updated |
+| behavior_eval | done | command output | `run_behavior_evals.py` passed |
+| smoke | done | command output | `verify-workflow-smoke.sh` passed |
+| workflow_eval | done | command output | `run-workflow-evals.sh` passed |
+| isolated_reviewer | assessment-only | local runtime policy | subagent tool exists but current tool policy requires explicit user subagent/delegation request; deterministic validators used as fallback |
+| task_closeout | strict-pass | root validators | `validate-task-closeout.py` passed after three-file sync |
 
 ## Changed Files Manifest
 | path | type | reason |
 |---|---|---|
-| `starter-pack/project/.agents/scripts/validate-task-closeout.py` | added | high/release/external-system fail-closed closeout bundle |
-| `starter-pack/project/.agents/scripts/validate-run-manifest.py` | modified | strict-current `sha256` format enforcement |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | closeout positive / negative fixtures and reviewer finding regressions |
-| `starter-pack/project/.agents/evals/case-52-task-closeout-gate.md` | added | static eval case for closeout gate |
-| `starter-pack/project/.agents/references/validator-map.md` | modified | closeout validator routing |
-| `starter-pack/project/.agents/references/workflow-details.md` | modified | Task Closeout Gate rules |
-| `starter-pack/project/.agents/skills/ship-check/SKILL.md` | modified | high-risk addendum uses closeout validator |
-| `starter-pack/project/.agents/templates/progress.md` | modified | `task_closeout` workflow trace row without separate waiver authority |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | smoke assertions for closeout gate |
-| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | modified | case-52 required |
-| `docs/evidence/20260611-task-closeout-gate-hardening.md` | added | durable evidence summary |
-| `task_plan.md`, `findings.md`, `progress.md` | modified | root handoff sync for this workflow source task |
+| `starter-pack/project/AGENTS.md` | modified | narrows code review routing to formal review to reduce fast path flow tax |
+| `starter-pack/project/code_review.md` | modified | records canonical typed non-start / invalid packet reviewer outcomes |
+| `starter-pack/project/.agents/templates/progress.md` | modified | `Trigger decision` now only allows assessment values; Workflow Trace enum includes validator/budget outcomes |
+| `starter-pack/project/.agents/references/workflow-details.md` | modified | documents split reviewer semantics and fast/low reviewer boundary |
+| `starter-pack/project/.agents/scripts/validate-reviewer-assessment.py` | modified | rejects legacy runtime values in trigger decision under strict checks; rejects low policy-auto |
+| `starter-pack/project/.agents/scripts/validate-task-closeout.py` | modified | validates referenced role-review packet directories during closeout |
+| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | updates reviewer fixtures and adds low policy-auto / missing packet regressions |
+| `docs/evidence/20260611-reviewer-closeout-hardening.md` | added | durable evidence summary for this task |
+| `task_plan.md`, `progress.md`, `findings.md` | modified | root handoff for current active task |
 
 ## Validation
 | command | exit_code | result | artifact |
 |---|---:|---|---|
-| `python3 -m py_compile starter-pack/project/.agents/scripts/validate-task-closeout.py starter-pack/project/.agents/scripts/validate-run-manifest.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | docs/evidence/20260611-task-closeout-gate-hardening.md |
-| `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | docs/evidence/20260611-task-closeout-gate-hardening.md |
-| `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | docs/evidence/20260611-task-closeout-gate-hardening.md |
-| `(cd starter-pack/project && bash .agents/scripts/verify-workflow-smoke.sh)` | 0 | pass | docs/evidence/20260611-task-closeout-gate-hardening.md |
-| `(cd starter-pack/project && sh .agents/scripts/run-workflow-evals.sh)` | 0 | pass | docs/evidence/20260611-task-closeout-gate-hardening.md |
-| `python3 starter-pack/project/.agents/scripts/validate-evidence-waivers.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --require-existing-artifacts --format json` | 0 | pass | docs/evidence/20260611-task-closeout-gate-hardening.md |
-| `python3 starter-pack/project/.agents/scripts/validate-reviewer-assessment.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json` | 0 | pass | docs/evidence/20260611-task-closeout-gate-hardening.md |
-| `python3 starter-pack/project/.agents/scripts/validate-workflow-trace-consistency.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json` | 0 | pass | docs/evidence/20260611-task-closeout-gate-hardening.md |
-| `python3 starter-pack/project/.agents/scripts/validate-knowledge-promotion.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --strict-trigger --format json` | 0 | pass | docs/evidence/20260611-task-closeout-gate-hardening.md |
-| `python3 starter-pack/project/.agents/scripts/validate-task-closeout.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --require-existing-artifacts --format json` | 0 | pass | docs/evidence/20260611-task-closeout-gate-hardening.md |
-| `git diff --check` | 0 | pass | docs/evidence/20260611-task-closeout-gate-hardening.md |
+| `python3 -m py_compile starter-pack/project/.agents/scripts/validate-reviewer-assessment.py starter-pack/project/.agents/scripts/validate-task-closeout.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | docs/evidence/20260611-reviewer-closeout-hardening.md |
+| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | docs/evidence/20260611-reviewer-closeout-hardening.md |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | docs/evidence/20260611-reviewer-closeout-hardening.md |
+| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | docs/evidence/20260611-reviewer-closeout-hardening.md |
+| `git diff --check` | 0 | pass | docs/evidence/20260611-reviewer-closeout-hardening.md |
+| root strict validators: evidence-waivers / reviewer-assessment / workflow-trace / knowledge-promotion / task-closeout | 0 | pass | docs/evidence/20260611-reviewer-closeout-hardening.md |
 
 ## Acceptance Evidence
 | acceptance_id | scenario_id | case_class | evidence | status |
 |---|---|---|---|---|
-| TC-A1 | TC-S1 | positive | docs/evidence/20260611-task-closeout-gate-hardening.md | pass |
-| TC-A2 | TC-S1, TC-S3 | positive / negative | docs/evidence/20260611-task-closeout-gate-hardening.md | pass |
-| TC-A3 | TC-S2 | negative | docs/evidence/20260611-task-closeout-gate-hardening.md | pass |
-| TC-A4 | TC-S4 | boundary | docs/evidence/20260611-task-closeout-gate-hardening.md | pass |
-| TC-A5 | TC-S4 | boundary | docs/evidence/20260611-task-closeout-gate-hardening.md | pass |
-| TC-A6 | not-needed | regression | docs/evidence/20260611-task-closeout-gate-hardening.md | pass |
+| RC-A1 | RC-S1, RC-S2 | negative / positive | behavior eval / smoke | pass |
+| RC-A2 | RC-S2 | positive | behavior eval / smoke | pass |
+| RC-A3 | RC-S3 | negative | behavior eval | pass |
+| RC-A4 | RC-S4 | negative | behavior eval | pass |
+| RC-A5 | RC-S5 | boundary | smoke / diff review | pass |
 
 ## Final Evidence Ledger
 | acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
-| TC-A1 | TC-S1 | positive | PASS | docs/evidence/20260611-task-closeout-gate-hardening.md | PASS | docs/evidence/20260611-task-closeout-gate-hardening.md | closeout total gate implemented and wired |
-| TC-A2 | TC-S1, TC-S3 | positive / negative | PASS | docs/evidence/20260611-task-closeout-gate-hardening.md | PASS | docs/evidence/20260611-task-closeout-gate-hardening.md | all run evidence paths now require manifest validation |
-| TC-A3 | TC-S2 | negative | PASS | docs/evidence/20260611-task-closeout-gate-hardening.md | PASS | docs/evidence/20260611-task-closeout-gate-hardening.md | missing ledger and unresolved ledger rows fail |
-| TC-A4 | TC-S4 | boundary | PASS | docs/evidence/20260611-task-closeout-gate-hardening.md | PASS | docs/evidence/20260611-task-closeout-gate-hardening.md | archive strictness remains explicit |
-| TC-A5 | TC-S4 | boundary | PASS | docs/evidence/20260611-task-closeout-gate-hardening.md | PASS | docs/evidence/20260611-task-closeout-gate-hardening.md | low-risk fixture confirms no full closeout bundle |
-| TC-A6 | not-needed | regression | PASS | docs/evidence/20260611-task-closeout-gate-hardening.md | PASS | docs/evidence/20260611-task-closeout-gate-hardening.md | root handoff and evidence summary synced |
+| RC-A1 | RC-S1, RC-S2 | negative / positive | PASS | behavior eval / smoke | PASS | docs/evidence/20260611-reviewer-closeout-hardening.md | trigger decision now canonical |
+| RC-A2 | RC-S2 | positive | PASS | behavior eval / smoke | PASS | docs/evidence/20260611-reviewer-closeout-hardening.md | typed start result enum and strict validation updated |
+| RC-A3 | RC-S3 | negative | PASS | behavior eval | PASS | docs/evidence/20260611-reviewer-closeout-hardening.md | low policy-auto fixture fails |
+| RC-A4 | RC-S4 | negative | PASS | behavior eval | PASS | docs/evidence/20260611-reviewer-closeout-hardening.md | closeout rejects missing referenced packet |
+| RC-A5 | RC-S5 | boundary | PASS | smoke / diff review | PASS | docs/evidence/20260611-reviewer-closeout-hardening.md | formal review routing narrowed |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
@@ -84,9 +74,9 @@
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user request: “开始优化实施，改完后用多agent复查一遍是不是按照这个规则改的。” |
-| Allowed write scope | workflow source repo starter-pack validators/templates/docs/smoke/evals and root three files |
-| Prohibited actions | business-project-write / deploy / push |
+| Authorization source | user request: “开始高质量实施和优化。” |
+| Allowed write scope | workflow source repo starter-pack validators/templates/docs/evals and root three files |
+| Prohibited actions | business-project-write / deploy / push / global Codex Home modification |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
@@ -95,50 +85,48 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | high workflow-source task; user explicitly requested multi-agent review; review was performed as bounded read-only audit and all findings were dispositioned |
+| Reason | high workflow-source task; subagent tool exists but current runtime tool contract requires explicit user request for subagents/delegation. This turn requested high-quality implementation, not subagent delegation; deterministic strict validators and evals were used as fallback. |
 | Authorization scope | not-needed |
-| Authorization source | user-triggered audit; no autonomous reviewer start authority needed |
+| Authorization source | runtime tool policy; no autonomous reviewer start |
 | Start required | no |
-| Runtime policy status | not-needed |
+| Runtime policy status | explicit-delegation-required |
 | Start result | not-needed |
-| Reviewer tool | Codex subagent |
+| Reviewer tool | Codex subagent available but not started |
 | Model policy | inherit-main-model |
-| Reasoning effort | inherited |
-| Timeout policy | review-incomplete |
-| Runtime-enforced budget | hard-timeout + hard-file-limit |
-| Input package | chat-scoped read-only prompts |
+| Reasoning effort | not-needed |
+| Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
+| Input package | not-created |
 | Packet validator status | not-needed |
 | Packet validator command | not-needed |
 | Packet validator exit code | not-needed |
 | Packet validator artifact | not-needed |
-| Review focus | workflow closeout gate hardening |
+| Review focus | reviewer assessment / closeout gate hardening |
 | Secret handling | not-needed |
-| Verdict | pass-after-fixes |
+| Verdict | not-needed |
 | Disposition | accepted |
-| Fallback | local deterministic smoke/eval |
+| Fallback | py_compile + behavior eval + smoke + workflow eval + root validators |
 
 ## Reviewer Start Authority
 | item | value |
 |---|---|
 | Authority mode | not-needed |
-| Authority source | user-triggered bounded audit, not policy-auto startup |
+| Authority source | no explicit subagent/delegation request in current turn |
 | Scope | read-only reviewer |
-| Active task id | `20260611-task-closeout-gate-hardening` |
+| Active task id | `20260611-reviewer-closeout-hardening` |
 | Run ID | not-needed |
 | Repo path | `/home/lsy/code/codex-workflow` |
-| Max reviewers | 3 |
-| Budget note | explicit user request; max 3 reviewers; read-only scope; time budget 20 minutes; token budget bounded; hard-timeout + hard-file-limit |
+| Authorized roles | not-needed |
+| Max reviewers | 0 |
 | External model allowed | no |
 | Expires | active task completion |
 
 ## Role Review Summary
 | role | trigger | packet | verdict | evidence level | disposition |
 |---|---|---|---|---|---|
-| validator-eval | post-implementation multi-agent review | chat-scoped read-only prompt | blocking manifest bypass found | direct | accepted |
-| archive-manifest | post-implementation multi-agent review | chat-scoped read-only prompt | manifest bypass plus hash / signal issues found | direct | accepted |
-| workflow-architecture | post-implementation multi-agent review | chat-scoped read-only prompt | process-tax / signal boundary issues found | direct | accepted |
+| not-needed | runtime policy / no explicit subagent request | not-created | not-needed | direct | accepted |
 
 ## Handoff
-- Completed.
-- No business project synchronization was requested or performed in this task.
-- Remaining action: none.
+- Current phase: completed.
+- Root strict validators passed after three-file sync.
+- Business project synchronization was not requested for this turn and has not been performed.

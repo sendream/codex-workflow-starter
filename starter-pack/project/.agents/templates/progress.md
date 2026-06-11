@@ -55,7 +55,7 @@
 | ship-check | not-needed / used | 待填写 |
 | code_review | not-needed / micro-local-check / local-checklist / enhanced-review | 待填写 |
 | task_closeout | not-needed / focused / strict-pass / strict-fail | validator / artifact / reason: 待填写 |
-| isolated_reviewer | not-needed / assessment-only / preferred / policy-auto-started / task-authorized-started / session-authorized-started / external-opt-in-started / runtime-policy-blocked / explicit-delegation-required / tool-unavailable / packet-invalid / brief-invalid / review-incomplete / reviewer-timeout / explicit-denied | reason / packet / validator artifact / verdict / fallback: 待填写 |
+| isolated_reviewer | not-needed / assessment-only / preferred / policy-auto-started / task-authorized-started / session-authorized-started / external-opt-in-started / runtime-policy-blocked / explicit-delegation-required / tool-unavailable / packet-invalid / brief-invalid / validator-failed / review-incomplete / reviewer-timeout / budget-exceeded / explicit-denied | reason / packet / validator artifact / verdict / fallback: 待填写 |
 | release_artifact_source_gate | not-needed / clean-source-build / source-manifest-build / allowed-diff-build / blocked | release-source packet / artifact sha256 / risk acceptance: 待填写 |
 | red_team | not-needed / light / full | 待填写 |
 | sensitive_guard | not-needed / warning / strict-block / reviewed | 待填写 |
@@ -235,7 +235,7 @@
 | item | value |
 |---|---|
 | Required assessment | yes / no |
-| Trigger decision | not-needed / assessment-only / preferred / started / unavailable / incomplete / runtime-policy-blocked / explicit-delegation-required / packet-invalid / brief-invalid |
+| Trigger decision | not-needed / assessment-only / preferred |
 | Reason | risk / external-system / auth / DB / deploy / rollback / waivers / dirty-worktree / long-session / not-triggered |
 | Authorization scope | none / policy-auto / task / session / external-standing-opt-in / revoked |
 | Authorization source | AGENTS.md Policy-Auto Reviewer / user message / task instruction / external standing opt-in / not-needed |

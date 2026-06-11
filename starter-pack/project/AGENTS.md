@@ -93,7 +93,7 @@ Complex-task path 触发任一条件即启用：
 | complex-task 中存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high / release`；`standard` 仅在用户可见 / 跨层 / 契约 / 边界不清的行为变化时触发 | `workflow-details.md` 的 Behavior / Example Contract；在 `task_plan.md` 记录 Behavior Scenarios / Example Table / Interface Contract Delta，并用 `scenario_id` / `case_class` 连接验证证据 |
 | 需要维护三文件 | `.agents/skills/planning-with-files/SKILL.md` 和 `.agents/templates/` |
 | review / audit / 评估 / 核查 / 审查 / 复盘 / 是否符合 workflow / 还原执行过程，或准备从审查 finding 转为实现 | 本文件 Review / Audit Read-Only Boundary；需要细则时读 `workflow-details.md` 的 Review-to-Implementation Authorization Gate；必要时运行 `.agents/scripts/validate-review-authorization.py --strict-trigger` |
-| 准备代码 review、commit / push，或 `standard` 以上代码行为变化 | `code_review.md` |
+| 准备正式代码 review、commit / push，或 `standard` 以上代码行为变化 | `code_review.md` |
 | 准备交付、发布或用户点名 ship-check | `.agents/skills/ship-check/SKILL.md` |
 | 准备清理交付物、移除内部 agent 文件、commit / push 或源码打包 | 本文件 Local Workflow Overlay Boundary；必要时运行 `.agents/scripts/validate-workflow-overlay-boundary.py --staged-only --require-local-exclude`，只能取消跟踪 / 排除交付，不得删除本地 overlay |
 | complex-task path 的 bugfix、回归、测试失败、生产问题、用户可复现异常；或缺少明确复现 / 回归证据；或同一缺陷重复出现；或验证失败 / 超时 / waiver 影响交付 | `workflow-details.md` 的 Defect / Evidence / Failure Loop 细则 |

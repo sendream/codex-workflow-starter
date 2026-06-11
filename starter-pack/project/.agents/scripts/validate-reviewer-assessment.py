@@ -32,6 +32,8 @@ VALID_DECISIONS = {
     "not-needed",
     "assessment-only",
     "preferred",
+}
+LEGACY_TRIGGER_DECISIONS = {
     "started",
     "unavailable",
     "incomplete",
@@ -43,18 +45,7 @@ VALID_DECISIONS = {
     "packet-invalid",
     "brief-invalid",
 }
-PREFERRED_DECISIONS = {
-    "preferred",
-    "started",
-    "unavailable",
-    "incomplete",
-    "reviewer-unavailable",
-    "review-incomplete",
-    "runtime-policy-blocked",
-    "explicit-delegation-required",
-    "packet-invalid",
-    "brief-invalid",
-}
+PREFERRED_DECISIONS = {"preferred"}
 NO_START_DECISIONS = {"not-needed", "assessment-only"}
 AUTHORIZED_SCOPES = {"policy-auto", "task", "session", "external-standing-opt-in"}
 VALID_AUTH_SCOPES = {"none", "policy-auto", "task", "session", "external-standing-opt-in", "revoked", "not-needed"}
@@ -477,6 +468,17 @@ def validate(
     runtime_policy_blocked_result = start_result_is_runtime_policy_blocked(start_result)
     start_attempted = started_result or start_result_is_unavailable(start_result) or start_result_is_incomplete(start_result) or invalid_packet_result
 
+    if assessment_present and trigger_decision in LEGACY_TRIGGER_DECISIONS:
+        message = "Isolated Reviewer Trigger decision must be not-needed/assessment-only/preferred; start and non-start outcomes belong in Start result"
+        if strict_trigger or context["high_or_release"] or context["external_system"]:
+            errors.append(message)
+        else:
+            warnings.append(message)
+    if assessment_present and policy_auto and not (context["high_or_release"] or context["external_system"]):
+        errors.append("policy-auto reviewer authorization is only valid for high/release/external-system tasks")
+    if assessment_present and external_reviewer and policy_auto:
+        errors.append("external model reviewer cannot use policy-auto; use external-standing-opt-in/task/session with standing opt-in")
+
     if strict_required and not assessment_present:
         errors.append("high/release/external-system tasks require an Isolated Reviewer assessment record in progress.md")
     if strict_required and assessment_present:
@@ -527,23 +529,16 @@ def validate(
             errors.append("authorized reviewer start/non-start paths require Runtime-enforced budget with hard timeout/turn/file limit, prompt-soft-limit, or manual-fallback")
         if is_placeholder(trigger_decision):
             errors.append("Isolated Reviewer Trigger decision is missing")
+        elif trigger_decision in LEGACY_TRIGGER_DECISIONS:
+            errors.append("Isolated Reviewer Trigger decision must not contain runtime start/non-start outcomes")
         elif trigger_decision not in VALID_DECISIONS:
             errors.append(f"Isolated Reviewer Trigger decision is invalid: {trigger_decision}")
         if trigger_decision in NO_START_DECISIONS and is_placeholder(reason):
             errors.append("Isolated Reviewer assessment-only/not-needed requires a concrete Reason")
-        if trigger_decision in {
-            "unavailable",
-            "incomplete",
-            "reviewer-unavailable",
-            "review-incomplete",
-            "runtime-policy-blocked",
-            "explicit-delegation-required",
-            "packet-invalid",
-            "brief-invalid",
-        } and is_placeholder(fallback):
-            errors.append("Isolated Reviewer unavailable/incomplete requires a concrete Fallback")
+        if (start_result_is_unavailable(start_result) or start_result_is_incomplete(start_result) or invalid_packet_result) and is_placeholder(fallback):
+            errors.append("Isolated Reviewer non-start/invalid-packet paths require a concrete Fallback")
 
-        if authorized and start_attempted:
+        if authorized and (start_attempted or trigger_decision == "preferred"):
             if not authority:
                 errors.append("Reviewer Start Authority table is required for authorized reviewer start/unavailable/incomplete paths")
             else:
@@ -580,6 +575,8 @@ def validate(
                 errors.append(f"Packet validator status is invalid: {packet_validator_status}")
             if is_placeholder(packet_validator_command, allow_not_needed=True):
                 errors.append("reviewer start/packet-invalid paths require Packet validator command")
+            elif "validate-role-review-packet.py" not in packet_validator_command:
+                errors.append("Packet validator command must run validate-role-review-packet.py")
             if is_placeholder(packet_validator_exit_code, allow_not_needed=True):
                 errors.append("reviewer start/packet-invalid paths require Packet validator exit code")
             if is_placeholder(packet_validator_artifact, allow_not_needed=True):
@@ -594,6 +591,10 @@ def validate(
             if invalid_packet_result:
                 if packet_validator_status and packet_validator_status != "fail":
                     errors.append("packet-invalid/brief-invalid reviewer requires Packet validator status = fail")
+            if is_placeholder(input_package):
+                errors.append("reviewer start/packet-invalid paths require concrete Input package")
+            elif not input_package_normalized.startswith(".agent-state/runs/"):
+                errors.append("reviewer packet must live under .agent-state/runs/<run_id>/")
 
     if strict_trigger and context["preferred_required"]:
         if not assessment_present:
@@ -603,44 +604,21 @@ def validate(
             errors.append(f"release/external-system preferred reviewer signals require preferred/start/unavailable decision, got {trigger_decision}: {signals}")
         elif authorization_scope in {"none", "not-needed", "revoked"}:
             errors.append("release/external-system preferred internal reviewer signals require policy-auto/task/session/external-standing-opt-in start authority; no-authorization cannot skip reviewer assessment")
-        elif authorized and trigger_decision in {"not-authorized", "reviewer-unavailable", "unavailable"} and any(term in reason_and_tool for term in NO_AUTH_TERMS):
+        elif authorized and any(term in reason_and_tool for term in NO_AUTH_TERMS):
             errors.append("preferred reviewer has policy-auto/task/session authorization; unavailable/not-authorized cannot be justified by missing user authorization")
-        elif trigger_decision in PREFERRED_DECISIONS and trigger_decision in {
-            "unavailable",
-            "incomplete",
-            "reviewer-unavailable",
-            "review-incomplete",
-            "runtime-policy-blocked",
-            "explicit-delegation-required",
-            "packet-invalid",
-            "brief-invalid",
-        } and is_placeholder(fallback):
+        elif trigger_decision in PREFERRED_DECISIONS and (
+            start_result_is_unavailable(start_result) or start_result_is_incomplete(start_result) or invalid_packet_result
+        ) and is_placeholder(fallback):
             errors.append("preferred reviewer unavailable/incomplete path requires fallback evidence")
         if assessment_present and authorized:
             if start_required != "yes":
                 errors.append("preferred reviewer with policy-auto/task/session authorization requires Start required = yes")
-            if trigger_decision == "started":
-                if not started_result:
-                    errors.append("started reviewer requires a started Start result")
-                if is_placeholder(input_package):
-                    errors.append("started reviewer requires concrete Input package")
-            elif trigger_decision in {"packet-invalid", "brief-invalid"}:
-                if start_result != trigger_decision:
-                    errors.append(f"{trigger_decision} reviewer path requires Start result = {trigger_decision}")
-                if is_placeholder(input_package):
-                    errors.append(f"{trigger_decision} reviewer path requires concrete Input package")
-                if is_placeholder(fallback):
-                    errors.append(f"{trigger_decision} reviewer path requires fallback evidence")
-            elif trigger_decision in {"preferred", "unavailable", "incomplete", "reviewer-unavailable", "review-incomplete", "runtime-policy-blocked", "explicit-delegation-required"}:
-                if not (start_result_is_unavailable(start_result) or start_result_is_incomplete(start_result)) and trigger_decision != "preferred":
-                    errors.append("authorized preferred reviewer not started requires typed non-start Start result")
-                if trigger_decision == "preferred":
-                    errors.append("authorized preferred reviewer cannot remain only preferred; it must start or record a typed non-start result")
-            if policy_auto and trigger_decision in {"started", "unavailable", "incomplete", "reviewer-unavailable", "review-incomplete"}:
-                if is_placeholder(input_package):
-                    errors.append("policy-auto preferred reviewer requires concrete review packet path before start/unavailable/incomplete disposition")
-                if input_package_normalized != "not-created" and not input_package_normalized.startswith(".agent-state/runs/"):
-                    errors.append("policy-auto reviewer packet must live under .agent-state/runs/<run_id>/")
+            if trigger_decision == "preferred" and not start_attempted:
+                errors.append("authorized preferred reviewer cannot remain only preferred; it must start or record a typed non-start result")
+            if (started_result or invalid_packet_result) and is_placeholder(input_package):
+                errors.append("authorized reviewer start/invalid-packet path requires concrete Input package")
+            if policy_auto and input_package_normalized not in {"not-created", "not-needed", ""} and not input_package_normalized.startswith(".agent-state/runs/"):
+                errors.append("policy-auto reviewer packet must live under .agent-state/runs/<run_id>/")
         if assessment_present and not authorized and trigger_decision == "not-authorized":
             if not any(term in reason_and_tool for term in NO_AUTH_TERMS):
                 errors.append("not-authorized reviewer decision requires explicit authorization reason")
@@ -653,13 +631,13 @@ def validate(
             errors.append("more than two role reviewers requires explicit user request plus scope/time/token budget")
         if context["tier"] == "low" and trigger_decision in {"preferred", "started"} and not authorized:
             errors.append("low/fast-path tasks cannot start or prefer isolated reviewer without explicit user authorization")
-        if authorized and trigger_decision == "preferred":
+        if authorized and trigger_decision == "preferred" and not start_attempted:
             errors.append("authorized preferred reviewer cannot remain preferred; it must start or record a typed non-start result")
-        if trigger_decision in {"started", "unavailable", "incomplete", "reviewer-unavailable", "review-incomplete", "runtime-policy-blocked", "explicit-delegation-required"} or not is_placeholder(input_package, allow_not_needed=True):
+        if start_attempted or not is_placeholder(input_package, allow_not_needed=True):
             if not has_role_review_disposition:
                 errors.append("started/non-start reviewer paths require Role Review Summary with main Codex disposition")
 
-    if assessment_present and not strict_required and trigger_decision and trigger_decision not in VALID_DECISIONS and not is_placeholder(trigger_decision):
+    if assessment_present and not strict_required and trigger_decision and trigger_decision not in VALID_DECISIONS and trigger_decision not in LEGACY_TRIGGER_DECISIONS and not is_placeholder(trigger_decision):
         warnings.append(f"Isolated Reviewer Trigger decision is not recognized: {trigger_decision}")
 
     return {

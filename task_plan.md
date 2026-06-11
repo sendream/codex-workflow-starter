@@ -1,86 +1,84 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260611-task-closeout-gate-hardening`
-- Current task: `20260611-task-closeout-gate-hardening`
-- User request: 基于多视角调研结论实施优化：让 high / release / external-system 收口 fail-closed，强化 manifest-first、summary-first、多 agent 可审计和真实失败回归候选。
+- Active task id: `20260611-reviewer-closeout-hardening`
+- Current task: `20260611-reviewer-closeout-hardening`
+- User request: 开始高质量实施和优化；收敛多 agent reviewer 触发语义，避免 high / release / external-system 下 reviewer 启动记录漂移，并让 closeout 能复核 reviewer packet。
 - Current phase: completed.
 
 ## Risk Tier
 - Tier: high
 - Impact Scope: workflow-source-repo
-- Reason: 修改 starter-pack base validators、templates、ship-check、eval fixtures 和根三文件，影响所有业务项目复制后的工作流行为。
+- Reason: 修改 starter-pack base `AGENTS.md`、reviewer/closeout validators、progress template、workflow reference、code review guide 和 behavior eval，影响所有业务项目复制后的工作流行为。
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| TC-A1 | high / release / external-system 收口必须有一个 fail-closed 总闸，避免 agent 选择性漏跑 validator。 | 新增 `validate-task-closeout.py`，只编排现有 validators，不新增 runner / 状态源。 | behavior eval / smoke |
-| TC-A2 | 被 `progress.md` 引用的 `.agent-state/runs/<run_id>/manifest.json` 必须在当前 strict closeout 中被验证。 | closeout validator 提取 manifest run id 并运行 `validate-run-manifest.py --strict-current`。 | behavior eval |
-| TC-A3 | 缺 `Final Evidence Ledger` 的 high task 不能 closeout pass。 | behavior eval 反例失败。 | behavior eval |
-| TC-A4 | Completed archive hygiene 只在显式 archive closeout 时执行，旧历史不默认阻断。 | closeout 支持 `--archive` / `--require-archive`，默认不扫旧 archive。 | script review / smoke |
-| TC-A5 | 新入口必须挂到现有工作流而不增加流程税。 | validator-map、workflow-details、ship-check、progress template、case-52 和 smoke 均引用 closeout gate；fast/low 不默认触发。 | smoke / run-workflow-evals |
-| TC-A6 | 根三文件和 tracked evidence summary 记录本轮实施与验证。 | 三文件 active id 一致，Final Evidence Ledger 指向 tracked evidence summary。 | root validators |
+| RC-A1 | `Trigger decision` 只能表示 assessment 结果，不承载 runtime start / non-start 结果。 | template/docs/eval/validator 都只允许 `not-needed / assessment-only / preferred`，旧 runtime 值在 strict 模式失败。 | behavior eval / smoke |
+| RC-A2 | `Start result` 承载启动、阻断、packet invalid、validator failed、timeout、budget exceeded 等结果。 | docs/template 枚举补齐；validator 用 typed start result 判断 fallback、budget、packet validator。 | behavior eval / smoke |
+| RC-A3 | Policy-Auto 只适用于 `high / release / external-system` 内部只读 reviewer。 | low-risk policy-auto 启动 fixture 必须失败。 | behavior eval |
+| RC-A4 | closeout 收口必须验证已引用的 role-review packet，不能只相信 progress 文字。 | `validate-task-closeout.py` 提取 `.agent-state/runs/<run_id>/role-review/<role>` / legacy isolated-review 引用并运行 packet validator；缺 packet 反例失败。 | behavior eval |
+| RC-A5 | 根路由和 code review 文档减少 fast path 流程税。 | `AGENTS.md` 仅在“正式代码 review”时路由 code_review，fast/low reviewer 仍需用户明确要求和 start authority。 | diff review / smoke |
 
 ## Scope
 - In scope:
+  - `starter-pack/project/AGENTS.md`
+  - `starter-pack/project/code_review.md`
+  - `starter-pack/project/.agents/templates/progress.md`
+  - `starter-pack/project/.agents/references/workflow-details.md`
+  - `starter-pack/project/.agents/scripts/validate-reviewer-assessment.py`
   - `starter-pack/project/.agents/scripts/validate-task-closeout.py`
   - `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py`
-  - `starter-pack/project/.agents/evals/case-52-task-closeout-gate.md`
-  - `starter-pack/project/.agents/references/validator-map.md`
-  - `starter-pack/project/.agents/references/workflow-details.md`
-  - `starter-pack/project/.agents/skills/ship-check/SKILL.md`
-  - `starter-pack/project/.agents/templates/progress.md`
-  - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
-  - `starter-pack/project/.agents/scripts/run-workflow-evals.sh`
-  - root `task_plan.md` / `findings.md` / `progress.md`
+  - root `task_plan.md` / `progress.md` / `findings.md`
   - tracked evidence summary under `docs/evidence/`
 - Out of scope:
   - Business project synchronization.
-  - Dynamic workflow runner, live LLM eval, vector memory, or new runtime.
-  - Changing full profile unless base smoke requires it.
+  - Creating a dynamic workflow runner or new state source.
+  - Starting subagents unless the current runtime policy and user wording explicitly allow it.
+  - Changing global Codex Home or plugin/skill inventory.
 
 ## Negative Constraints
-- Do not create a second state source.
-- Do not start reviewers from `validate-task-closeout.py`.
-- Do not make closeout mandatory for fast path / low.
-- Do not retroactively fail legacy archives or old run directories by default.
-- Do not replace semantic review or ship-check judgment with the closeout validator.
+- Do not let `Trigger decision` become a mixed status field again.
+- Do not make policy-auto valid for fast path / low or ordinary standard tasks.
+- Do not make closeout start reviewers; it only validates referenced artifacts.
+- Do not require full closeout for fast path / low.
+- Do not use external reviewers without standing opt-in.
 
 ## Behavior Scenarios
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|---|
-| TC-S1 | high task closeout | valid ledger, reviewer assessment, knowledge promotion, and run manifest | run closeout validator | exits 0 | positive | none | TC-A1, TC-A2 | behavior eval | Python fixture | pass |
-| TC-S2 | high task closeout | missing `Final Evidence Ledger` | run closeout validator | exits nonzero | negative | evidence-free closeout blocked | TC-A3 | behavior eval | Python fixture | pass |
-| TC-S3 | high task closeout | progress references run evidence but manifest missing | run closeout validator | exits nonzero | negative | manifest-first enforced | TC-A2 | behavior eval | Python fixture | pass |
-| TC-S4 | low / fast path | no high/release/external trigger | run closeout validator | focused validation is enough; no full bundle required | boundary | flow tax controlled | TC-A5 | behavior eval | validator behavior | pass |
+| RC-S1 | high/release reviewer assessment | trigger decision contains a runtime result such as `started` | run reviewer assessment validator strict | exits nonzero | negative | mixed-state field blocked | RC-A1 | behavior eval | fixture | pass |
+| RC-S2 | release/external reviewer assessment | `Trigger decision=preferred`, `Start result=policy-auto-started` | run reviewer assessment validator strict | exits zero when packet validator evidence and disposition exist | positive | typed start result path | RC-A1, RC-A2 | behavior eval | fixture | pass |
+| RC-S3 | low task | policy-auto reviewer is recorded as started | run reviewer assessment validator | exits nonzero | negative | fast path/low protected | RC-A3 | behavior eval | fixture | pass |
+| RC-S4 | high closeout | progress references a role-review packet that is missing | run task closeout validator with existing artifacts required | exits nonzero | negative | packet provenance enforced | RC-A4 | behavior eval | fixture | pass |
+| RC-S5 | workflow routing | task is ordinary verification, not formal review | read root routing | code_review is not over-routed by generic “review” wording | boundary | flow tax reduced | RC-A5 | smoke / diff review | static check | pass |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | case_class | evidence method | required checks | blocking | evidence |
 |---|---|---|---|---|---|---|
-| TC-A1 closeout total gate | TC-S1 | positive | smoke / behavior eval | syntax, smoke, validator-map, workflow-details, ship-check | block | docs/evidence/20260611-task-closeout-gate-hardening.md |
-| TC-A2 manifest-first closeout | TC-S1, TC-S3 | positive / negative | behavior eval | referenced run evidence manifest pass/fail | block | docs/evidence/20260611-task-closeout-gate-hardening.md |
-| TC-A3 evidence-free closeout blocked | TC-S2 | negative | behavior eval | missing ledger fails | block | docs/evidence/20260611-task-closeout-gate-hardening.md |
-| TC-A4 archive optional strictness | TC-S4 | boundary | script review / smoke | archive only explicit | block | docs/evidence/20260611-task-closeout-gate-hardening.md |
-| TC-A5 no default runner / low flow tax | TC-S4 | boundary | smoke / diff review | no runner, no fast path default | block | docs/evidence/20260611-task-closeout-gate-hardening.md |
-| TC-A6 root evidence | not-needed | regression | root validators | active id and evidence summary | block | docs/evidence/20260611-task-closeout-gate-hardening.md |
+| RC-A1 trigger decision canonical | RC-S1, RC-S2 | negative / positive | py_compile / behavior eval / smoke | reviewer validator and template assertions | block | docs/evidence/20260611-reviewer-closeout-hardening.md |
+| RC-A2 typed start result complete | RC-S2 | positive | behavior eval / smoke | typed start result enum, budget, fallback, packet validator checks | block | docs/evidence/20260611-reviewer-closeout-hardening.md |
+| RC-A3 policy-auto low rejection | RC-S3 | negative | behavior eval | low policy-auto fixture fails | block | docs/evidence/20260611-reviewer-closeout-hardening.md |
+| RC-A4 closeout packet validation | RC-S4 | negative | behavior eval / closeout validator | missing packet fixture fails | block | docs/evidence/20260611-reviewer-closeout-hardening.md |
+| RC-A5 flow-tax control | RC-S5 | boundary | smoke / diff review | formal review routing and fast/low wording | block | docs/evidence/20260611-reviewer-closeout-hardening.md |
 
 ## Execution Table
 | files | action | input | output | acceptance | verify | evidence | done |
 |---|---|---|---|---|---|---|---|
-| closeout validator | add fail-closed bundle | research findings | deterministic orchestration script | TC-A1, TC-A2, TC-A3 | py_compile / behavior eval | docs/evidence/20260611-task-closeout-gate-hardening.md | done |
-| behavior eval / case docs | add positive/negative fixtures | closeout scenarios | case-52 and Python fixtures | TC-A1-TC-A3 | run_behavior_evals / run-workflow-evals | docs/evidence/20260611-task-closeout-gate-hardening.md | done |
-| workflow docs/templates | expose entry | closeout validator | validator-map, workflow-details, ship-check, progress row | TC-A4, TC-A5 | smoke | docs/evidence/20260611-task-closeout-gate-hardening.md | done |
-| root three files/evidence | sync active task | current changes | durable task ledger | TC-A6 | root validators | docs/evidence/20260611-task-closeout-gate-hardening.md | done |
+| reviewer docs/templates | update enum semantics | third-party + local findings | canonical trigger/start wording | RC-A1, RC-A2, RC-A5 | smoke | docs/evidence/20260611-reviewer-closeout-hardening.md | done |
+| reviewer assessment validator | harden strict checks | mixed status problem | legacy trigger values fail; low policy-auto fails | RC-A1-RC-A3 | behavior eval | docs/evidence/20260611-reviewer-closeout-hardening.md | done |
+| task closeout validator | add packet validation | closeout packet gap | referenced packet paths validated | RC-A4 | behavior eval | docs/evidence/20260611-reviewer-closeout-hardening.md | done |
+| behavior eval | add / update fixtures | new failure modes | low policy-auto and missing packet regressions | RC-A1-RC-A4 | run_behavior_evals | docs/evidence/20260611-reviewer-closeout-hardening.md | done |
+| root three files/evidence | sync active task | current changes | durable handoff | all | root validators | docs/evidence/20260611-reviewer-closeout-hardening.md | done |
 
-## Evidence required before done
-- [x] Python syntax compile for new/modified Python files.
-- [x] Base smoke from `starter-pack/project`.
+## Evidence Required Before Done
+- [x] Python syntax compile for modified scripts / behavior eval.
 - [x] Python behavior eval runner.
+- [x] Base smoke.
 - [x] `run-workflow-evals.sh`.
 - [x] `git diff --check`.
-- [x] Root closeout/evidence validators after three-file sync.
-- [x] Multi-agent review after implementation.
+- [x] Root evidence / reviewer / workflow trace / closeout validators after three-file sync.
 
 ## Risks
-- closeout bundle could become too heavy for standard tasks; mitigated by only strict-triggering high/release/external-system.
-- closeout could duplicate active-task migration validator; mitigated by clearer purpose: delivery closeout, not workflow migration.
+- closeout packet path extraction could over-match validator artifact paths; mitigated by canonical role-review directory matching and behavior eval.
+- strict trigger rejection may break legacy active tasks; mitigated by only failing strict high/release/external paths while legacy wording is still compatibility-readable.

@@ -27,6 +27,9 @@ ARTIFACT_SIGNAL_RE = re.compile(
 )
 MANIFEST_RE = re.compile(r"\.agent-state/runs/([A-Za-z0-9._-]+)/manifest\.json")
 RUN_ARTIFACT_RE = re.compile(r"\.agent-state/runs/([A-Za-z0-9._-]+)(?:/|$)")
+ROLE_PACKET_RE = re.compile(
+    r"\.agent-state/runs/[A-Za-z0-9._-]+/(?:role-review/[A-Za-z0-9._-]+|isolated-review)/?"
+)
 CLOSEOUT_ALLOWED_FINAL_STATUSES = {"PASS", "MANUAL", "WAIVED", "NOT_APPLICABLE"}
 
 
@@ -192,6 +195,26 @@ def referenced_run_ids(*markdown_texts: str) -> list[str]:
     )
 
 
+def referenced_role_review_packets(progress_text: str) -> list[str]:
+    paths: set[str] = set()
+    for match in ROLE_PACKET_RE.findall(progress_text):
+        candidate = clean(match).rstrip("/")
+        if candidate and "<" not in candidate and ">" not in candidate:
+            paths.add(candidate)
+
+    for row in extract_table(progress_text, "## Isolated Reviewer"):
+        value = clean(row.get("value", ""))
+        if ROLE_PACKET_RE.fullmatch(value.rstrip("/") + "/"):
+            paths.add(value.rstrip("/"))
+
+    for row in extract_table(progress_text, "## Role Review Summary"):
+        packet = clean(row.get("packet", "")).rstrip("/")
+        if ROLE_PACKET_RE.fullmatch(packet + "/"):
+            paths.add(packet)
+
+    return sorted(paths)
+
+
 def final_ledger_status_check(progress_text: str) -> dict[str, Any]:
     errors: list[str] = []
     rows = extract_table(progress_text, "## Final Evidence Ledger")
@@ -330,6 +353,36 @@ def validate(
         }
         if result["returncode"] != 0:
             errors.append(f"{name} validator failed")
+
+    packet_paths = referenced_role_review_packets(progress_text)
+    checks["referenced_role_review_packets"] = {"paths": packet_paths, "status": "pass"}
+    for packet_path in packet_paths:
+        packet_rel = packet_path.rstrip("/")
+        if require_existing_artifacts and not (root / packet_rel).is_dir():
+            checks["referenced_role_review_packets"]["status"] = "fail"
+            errors.append(f"referenced role review packet is missing: {packet_rel}")
+            continue
+        command = [
+            sys.executable,
+            str(scripts / "validate-role-review-packet.py"),
+            "--root",
+            str(root),
+            "--packet",
+            packet_rel,
+            "--format",
+            "json",
+        ]
+        if tier in {"high", "release"}:
+            command.extend(["--risk-tier", tier])
+        result = run_validator(f"role_review_packet:{packet_rel}", command, root)
+        checks[f"role_review_packet:{packet_rel}"] = {
+            "status": result["status"],
+            "returncode": result["returncode"],
+            "details": result["json"] if result["json"] is not None else result["stdout"],
+        }
+        if result["returncode"] != 0:
+            checks["referenced_role_review_packets"]["status"] = "fail"
+            errors.append(f"role review packet validator failed: {packet_rel}")
 
     run_ids = referenced_run_ids(task_plan_text, progress_text)
     checks["referenced_run_manifests"] = {"run_ids": run_ids, "status": "pass"}

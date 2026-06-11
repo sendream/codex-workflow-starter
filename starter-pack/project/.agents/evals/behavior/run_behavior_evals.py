@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -953,7 +954,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | item | value |
 |---|---|
 | Required assessment | yes |
-| Trigger decision | runtime-policy-blocked |
+| Trigger decision | preferred |
 | Reason | release external-system deploy rollback dirty-worktree risk; current runtime requires explicit user delegation for subagents |
 | Authorization scope | policy-auto |
 | Authorization source | AGENTS.md Policy-Auto Reviewer |
@@ -1056,7 +1057,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | item | value |
 |---|---|
 | Required assessment | yes |
-| Trigger decision | started |
+| Trigger decision | preferred |
 | Reason | release external-system deploy rollback dirty-worktree risk; session authorization present |
 | Authorization scope | session |
 | Authorization source | user message in current session |
@@ -1121,7 +1122,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | item | value |
 |---|---|
 | Required assessment | yes |
-| Trigger decision | unavailable |
+| Trigger decision | preferred |
 | Reason | release external-system deploy rollback dirty-worktree risk; Codex subagent tool unavailable |
 | Authorization scope | session |
 | Authorization source | user message in current session |
@@ -1182,7 +1183,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | item | value |
 |---|---|
 | Required assessment | yes |
-| Trigger decision | started |
+| Trigger decision | preferred |
 | Reason | release external-system deploy rollback dirty-worktree risk; policy-auto read-only reviewer |
 | Authorization scope | policy-auto |
 | Authorization source | AGENTS.md Policy-Auto Reviewer |
@@ -1247,7 +1248,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | item | value |
 |---|---|
 | Required assessment | yes |
-| Trigger decision | started |
+| Trigger decision | preferred |
 | Reason | release external-system deploy auth rollback dirty-worktree risk; policy-auto read-only reviewers |
 | Authorization scope | policy-auto |
 | Authorization source | AGENTS.md Policy-Auto Reviewer |
@@ -1359,7 +1360,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | item | value |
 |---|---|
 | Required assessment | yes |
-| Trigger decision | brief-invalid |
+| Trigger decision | preferred |
 | Reason | release external-system deploy rollback dirty-worktree risk; prepared packet failed Agent Brief validation |
 | Authorization scope | policy-auto |
 | Authorization source | AGENTS.md Policy-Auto Reviewer |
@@ -1368,8 +1369,8 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Reviewer tool | Codex subagent |
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
-| Timeout policy | not-needed |
-| Runtime-enforced budget | not-needed |
+| Timeout policy | reviewer-timeout |
+| Runtime-enforced budget | hard-timeout + manual-fallback |
 | Input package | .agent-state/runs/r1/isolated-review/ |
 | Packet validator status | fail |
 | Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/isolated-review --risk-tier release --format json |
@@ -1409,7 +1410,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | item | value |
 |---|---|
 | Required assessment | yes |
-| Trigger decision | started |
+| Trigger decision | preferred |
 | Reason | release external-system deploy rollback dirty-worktree risk; policy-auto reviewer |
 | Authorization scope | policy-auto |
 | Authorization source | AGENTS.md Policy-Auto Reviewer |
@@ -1462,7 +1463,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | item | value |
 |---|---|
 | Required assessment | yes |
-| Trigger decision | started |
+| Trigger decision | preferred |
 | Reason | high auth permission DB risk; policy-auto read-only reviewer |
 | Authorization scope | policy-auto |
 | Authorization source | AGENTS.md Policy-Auto Reviewer |
@@ -1545,7 +1546,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | item | value |
 |---|---|
 | Required assessment | no |
-| Trigger decision | started |
+| Trigger decision | preferred |
 | Reason | typo-only task should not have started reviewer |
 | Authorization scope | none |
 | Authorization source | not-needed |
@@ -1562,6 +1563,63 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Verdict | pass |
 | Disposition | accepted |
 | Fallback | not-needed |
+"""
+    elif kind == "low-policy-auto-started":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：low
+
+## Impact Scope
+- Scope：repo
+"""
+        progress = """# Progress
+
+## Reviewer Start Authority
+| item | value |
+|---|---|
+| Authority mode | policy-auto |
+| Source | AGENTS.md Policy-Auto Reviewer |
+| Scope | read-only reviewer |
+| Active task id | low-fixture |
+| Run ID | r1 |
+| Repo path | /repo |
+| Authorized roles | qa |
+| Max reviewers | 1 |
+| External model allowed | no |
+| Expires | active task completion |
+| Authority source | AGENTS.md Policy-Auto Reviewer |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | no |
+| Trigger decision | preferred |
+| Reason | low task should not use policy-auto reviewer |
+| Authorization scope | policy-auto |
+| Authorization source | AGENTS.md Policy-Auto Reviewer |
+| Start required | yes |
+| Start result | policy-auto-started |
+| Reviewer tool | Codex subagent |
+| Model policy | inherit-main-model |
+| Reasoning effort | inherited |
+| Timeout policy | review-incomplete |
+| Runtime-enforced budget | hard-timeout + hard-file-limit |
+| Input package | .agent-state/runs/r1/role-review/qa/ |
+| Packet validator status | pass |
+| Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/role-review/qa --format json |
+| Packet validator exit code | 0 |
+| Packet validator artifact | .agent-state/runs/r1/role-review/qa/packet-validator.json |
+| Review focus | qa |
+| Secret handling | redacted |
+| Verdict | pass |
+| Disposition | accepted |
+| Fallback | not-needed |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| qa | low task | .agent-state/runs/r1/role-review/qa/ | qa | pass | accepted | none |
 """
     elif kind == "high-preferred-authorized":
         task = """# Task Plan
@@ -1619,7 +1677,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | item | value |
 |---|---|
 | Required assessment | yes |
-| Trigger decision | started |
+| Trigger decision | preferred |
 | Reason | release external-system deploy rollback dirty-worktree risk; session authorization present |
 | Authorization scope | session |
 | Authorization source | user message for active task |
@@ -1652,7 +1710,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | item | value |
 |---|---|
 | Required assessment | yes |
-| Trigger decision | started |
+| Trigger decision | preferred |
 | Reason | high task with multiple reviewer roles but not release external-system |
 | Authorization scope | task |
 | Authorization source | user message for active task |
@@ -1706,7 +1764,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | item | value |
 |---|---|
 | Required assessment | yes |
-| Trigger decision | started |
+| Trigger decision | preferred |
 | Reason | high task; explicit experiment and scope-limited budget for two independent read-only reviewers |
 | Authorization scope | task |
 | Authorization source | explicit user request with scope/time/token budget |
@@ -1764,7 +1822,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | item | value |
 |---|---|
 | Required assessment | yes |
-| Trigger decision | started |
+| Trigger decision | preferred |
 | Reason | high task; explicit user request for two independent read-only reviewers without bounded cost limits |
 | Authorization scope | task |
 | Authorization source | explicit user request |
@@ -1815,7 +1873,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | item | value |
 |---|---|
 | Required assessment | yes |
-| Trigger decision | started |
+| Trigger decision | preferred |
 | Reason | release external-system deploy rollback dirty-worktree risk; session authorization present |
 | Authorization scope | session |
 | Authorization source | user message for active task |
@@ -2589,6 +2647,54 @@ def closeout_fixture(root: Path, kind: str) -> None:
 | not-needed | assessment-only | not-created | not-needed | direct | accepted |
 """,
     )
+    if kind == "missing-role-packet":
+        progress_text = (root / "progress.md").read_text(encoding="utf-8")
+        progress_text = progress_text.replace(
+            "| isolated_reviewer | assessment-only | progress.md#Isolated Reviewer |",
+            "| isolated_reviewer | policy-auto-started | progress.md#Isolated Reviewer |",
+        )
+        progress_text = re.sub(
+            r"(?ms)^## Isolated Reviewer\n.*?(?=^## Role Review Summary)",
+            """## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | preferred |
+| Reason | high auth risk; policy-auto read-only reviewer started |
+| Authorization scope | policy-auto |
+| Authorization source | AGENTS.md Policy-Auto Reviewer |
+| Start required | yes |
+| Runtime policy status | allowed |
+| Start result | policy-auto-started |
+| Reviewer tool | Codex subagent |
+| Model policy | inherit-main-model |
+| Reasoning effort | xhigh |
+| Timeout policy | review-incomplete |
+| Runtime-enforced budget | hard-timeout + hard-file-limit |
+| Input package | .agent-state/runs/r1/role-review/security/ |
+| Packet validator status | pass |
+| Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/role-review/security --risk-tier high --format json |
+| Packet validator exit code | 0 |
+| Packet validator artifact | .agent-state/runs/r1/role-review/security/packet-validator.json |
+| Review focus | security |
+| Secret handling | redacted |
+| Verdict | needs-more-evidence |
+| Disposition | accepted |
+| Fallback | not-needed |
+
+""",
+            progress_text,
+        )
+        progress_text = re.sub(
+            r"(?ms)^## Role Review Summary\n.*?\Z",
+            """## Role Review Summary
+| role | trigger | packet | verdict | evidence level | disposition |
+|---|---|---|---|---|---|
+| security | high auth risk | .agent-state/runs/r1/role-review/security/ | needs-more-evidence | direct | accepted |
+""",
+            progress_text,
+        )
+        write(root / "progress.md", progress_text)
     write(
         root / "findings.md",
         """# Findings
@@ -4515,6 +4621,26 @@ def main() -> int:
             result.stderr,
         )
 
+        reviewer_assessment_fixture(tmp_root / "reviewer-low-policy-auto-started", "low-policy-auto-started")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-low-policy-auto-started"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator rejects policy-auto reviewer on low-risk tasks",
+            result.returncode != 0 and "policy-auto reviewer authorization is only valid" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
         reviewer_assessment_fixture(tmp_root / "reviewer-high-missing", "high-missing")
         result = run(
             [
@@ -6011,6 +6137,32 @@ def main() -> int:
         failures += expect(
             "task closeout validator does not treat ordinary evidence artifacts as release artifacts",
             result.returncode == 0 and '"release_artifact_signal": false' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-missing-role-packet", "missing-role-packet")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-missing-role-packet"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects referenced role review packet without packet artifact",
+            result.returncode != 0 and "referenced role review packet is missing" in result.stdout.lower(),
             result.stdout,
             result.stderr,
         )
