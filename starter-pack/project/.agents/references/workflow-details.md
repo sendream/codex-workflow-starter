@@ -561,6 +561,17 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - 机器级结构检查入口：`.agents/scripts/validate-evidence-waivers.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger`。它只检查 `Final Evidence Ledger` 和 `Verification Waivers` 的状态枚举、证据占位和 waiver 完整性，不判断业务正确性。
 - `--strict-trigger` 下，`high` / `release` 任务必须有 `Final Evidence Ledger` 行；`WAIVED` 必须按 `acceptance_id` 匹配完整 waiver，不能复用无关的单条 waiver。
 
+## Task Closeout Gate
+`high` / `release` / `Impact Scope=external-system` 收口时使用 fail-closed 总闸，防止 agent 选择性漏跑证据、reviewer 或 manifest 检查。
+
+- 入口：`.agents/scripts/validate-task-closeout.py --root <project> --task-plan task_plan.md --progress progress.md --findings findings.md --require-existing-artifacts --format json`。
+- 它只编排现有 deterministic validators，不创建 runner、不启动 reviewer、不写三文件、不新增第二状态源。
+- 默认检查 active task id 一致性、traceability、Workflow Trace consistency、Final Evidence Ledger / waiver、reviewer assessment、review authorization、Knowledge Promotion。
+- 如果三文件引用了 `.agent-state/runs/<run_id>/...` 任一路径，必须用 `validate-run-manifest.py --strict-current` 检查对应 run manifest。
+- 如果 `release` / `external-system` 同时存在 jar / dist / container / deploy package / release bundle 等发布产物信号，必须把 Release Artifact Source Gate 纳入 closeout；普通 evidence artifact 不算发布产物。
+- Completed task archive hygiene 只在显式 `--archive` 或 `--require-archive` 时检查；旧 archive 用 legacy warn，不让历史包袱阻断当前 active task。
+- `fast path / low` 不默认使用 closeout bundle；focused verification 足够时不加载 full gate。
+
 ## Large Output Policy
 长输出默认是 artifact，不是三文件正文。
 

@@ -1,0 +1,460 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+
+ACTIVE_TASK_PATTERNS = (
+    re.compile(r"(?:Active task id|Current task|Current active task)\s*[:：]\s*`?([^`\n]+?)`?\s*$", re.IGNORECASE | re.MULTILINE),
+    re.compile(r"(?:当前 active task|当前任务)\s*[:：]\s*`?([^`\n]+?)`?\s*$", re.IGNORECASE | re.MULTILINE),
+)
+ARTIFACT_SIGNAL_RE = re.compile(
+    r"(\b(jar|dist|container)\b"
+    r"|\b(docker|container)\s+image\b"
+    r"|\b(deploy|deployment|release|build)\s+(package|bundle)\b"
+    r"|\.jar\b"
+    r"|\b(?:dist|release|deploy|deployment|build)[\w./-]*\.(?:zip|tar\.gz)\b"
+    r"|部署包|发布包|构建产物|镜像)",
+    re.IGNORECASE,
+)
+MANIFEST_RE = re.compile(r"\.agent-state/runs/([A-Za-z0-9._-]+)/manifest\.json")
+RUN_ARTIFACT_RE = re.compile(r"\.agent-state/runs/([A-Za-z0-9._-]+)(?:/|$)")
+CLOSEOUT_ALLOWED_FINAL_STATUSES = {"PASS", "MANUAL", "WAIVED", "NOT_APPLICABLE"}
+
+
+def read_text(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def clean(value: str) -> str:
+    value = value.strip()
+    if value.startswith("`") and value.endswith("`") and len(value) >= 2:
+        value = value[1:-1]
+    return value.strip()
+
+
+def is_template_path(path: Path) -> bool:
+    return ".agents/templates" in path.as_posix()
+
+
+def extract_section(markdown_text: str, heading: str) -> list[str]:
+    lines = markdown_text.splitlines()
+    in_section = False
+    section: list[str] = []
+    for line in lines:
+        if line.strip() == heading:
+            in_section = True
+            continue
+        if in_section and line.startswith("## "):
+            break
+        if in_section:
+            section.append(line)
+    return section
+
+
+def section_text(markdown_text: str, heading: str) -> str:
+    return "\n".join(extract_section(markdown_text, heading))
+
+
+def normalize_key(value: str) -> str:
+    return clean(value).lower().replace(" ", "_").replace("/", "_")
+
+
+def split_markdown_row(line: str) -> list[str]:
+    return [clean(cell) for cell in line.strip().strip("|").split("|")]
+
+
+def is_separator_row(cells: list[str]) -> bool:
+    return bool(cells) and all(set(cell) <= {"-", ":", " "} for cell in cells)
+
+
+def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
+    header: list[str] | None = None
+    rows: list[dict[str, str]] = []
+    for line in extract_section(markdown_text, heading):
+        if not line.strip().startswith("|"):
+            continue
+        cells = split_markdown_row(line)
+        if header is None:
+            header = [normalize_key(cell) for cell in cells]
+            continue
+        if is_separator_row(cells):
+            continue
+        if len(cells) != len(header):
+            continue
+        rows.append(dict(zip(header, cells)))
+    return rows
+
+
+def risk_tier(task_plan_text: str) -> str:
+    risk = section_text(task_plan_text, "## Risk Tier").lower()
+    match = re.search(r"(?:^|\n)\s*-\s*tier\s*[:：]\s*`?([a-z-]+)`?", risk)
+    if match and match.group(1) in {"low", "standard", "high", "release"}:
+        return match.group(1)
+    for tier in ("release", "high", "standard", "low"):
+        if tier in risk:
+            return tier
+    return "unknown"
+
+
+def has_external_scope(task_plan_text: str) -> bool:
+    impact = section_text(task_plan_text, "## Impact Scope").lower()
+    risk = section_text(task_plan_text, "## Risk Tier").lower()
+    return "external-system" in impact or "external-system" in risk
+
+
+def has_release_artifact_signal(task_plan_text: str, progress_text: str) -> bool:
+    release_gate_removed = re.sub(
+        r"(?ms)^## Release Artifact Source Gate\n.*?(?=^## |\Z)",
+        "",
+        progress_text,
+    )
+    return bool(ARTIFACT_SIGNAL_RE.search(task_plan_text) or ARTIFACT_SIGNAL_RE.search(release_gate_removed))
+
+
+def extract_active_task_id(markdown_text: str, source_name: str) -> str | None:
+    for pattern in ACTIVE_TASK_PATTERNS:
+        match = pattern.search(markdown_text)
+        if match:
+            value = clean(match.group(1))
+            lowered = value.lower()
+            if value and lowered not in {"optional", "待填写", "none", "not-needed"} and "待填写" not in lowered:
+                return value
+
+    if source_name == "findings":
+        active_section = section_text(markdown_text, "## Active Task")
+        match = re.search(r"^\s*-\s*Active task id\s*[:：]\s*`?([^`\n]+)`?", active_section, flags=re.IGNORECASE | re.MULTILINE)
+        if match:
+            return clean(match.group(1))
+    return None
+
+
+def validate_active_ids(task_plan_text: str, progress_text: str, findings_text: str | None, strict: bool) -> dict[str, Any]:
+    ids = {
+        "task_plan": extract_active_task_id(task_plan_text, "task_plan"),
+        "progress": extract_active_task_id(progress_text, "progress"),
+    }
+    if findings_text is not None:
+        ids["findings"] = extract_active_task_id(findings_text, "findings")
+    present = {name: value for name, value in ids.items() if value}
+    missing = [name for name, value in ids.items() if not value]
+    unique = sorted(set(present.values()))
+    errors: list[str] = []
+    if strict and missing:
+        errors.append("active task id is missing from: " + ", ".join(missing))
+    if len(unique) > 1:
+        errors.append("active task id mismatch across task_plan/progress/findings: " + ", ".join(f"{name}={value}" for name, value in present.items()))
+    return {"status": "pass" if not errors else "fail", "ids": ids, "errors": errors}
+
+
+def scripts_dir(root: Path) -> Path:
+    candidate = root / ".agents" / "scripts"
+    if (candidate / "validate-evidence-waivers.py").is_file():
+        return candidate
+    return SCRIPT_DIR
+
+
+def run_validator(name: str, command: list[str], cwd: Path) -> dict[str, Any]:
+    result = subprocess.run(command, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    parsed: Any = None
+    try:
+        parsed = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        parsed = None
+    return {
+        "name": name,
+        "command": command,
+        "returncode": result.returncode,
+        "status": "pass" if result.returncode == 0 else "fail",
+        "json": parsed,
+        "stdout": result.stdout.strip(),
+        "stderr": result.stderr.strip(),
+    }
+
+
+def referenced_run_ids(*markdown_texts: str) -> list[str]:
+    run_ids: set[str] = set()
+    for markdown_text in markdown_texts:
+        run_ids.update(MANIFEST_RE.findall(markdown_text))
+        run_ids.update(RUN_ARTIFACT_RE.findall(markdown_text))
+    return sorted(
+        run_id
+        for run_id in run_ids
+        if run_id and "<" not in run_id and ">" not in run_id and run_id.lower() not in {"run_id", "待填写"}
+    )
+
+
+def final_ledger_status_check(progress_text: str) -> dict[str, Any]:
+    errors: list[str] = []
+    rows = extract_table(progress_text, "## Final Evidence Ledger")
+    real_rows = [
+        row
+        for row in rows
+        if clean(row.get("acceptance_id", "")).lower() not in {"", "not-needed", "待填写"}
+    ]
+    for row in real_rows:
+        acceptance_id = clean(row.get("acceptance_id", "<unknown>"))
+        final_status = clean(row.get("final_status", "")).upper()
+        if final_status not in CLOSEOUT_ALLOWED_FINAL_STATUSES:
+            errors.append(
+                f"ledger {acceptance_id}: closeout requires final status PASS/MANUAL/WAIVED/NOT_APPLICABLE, not {final_status or '<empty>'}"
+            )
+    return {"status": "pass" if not errors else "fail", "checked_rows": len(real_rows), "errors": errors}
+
+
+def validate(
+    root: Path,
+    task_plan_path: Path,
+    progress_path: Path,
+    findings_path: Path | None,
+    strict_trigger: bool,
+    require_existing_artifacts: bool,
+    archives: list[Path],
+    require_archive: bool,
+    check_template: bool,
+) -> dict[str, Any]:
+    errors: list[str] = []
+    warnings: list[str] = []
+    checks: dict[str, Any] = {}
+
+    if (is_template_path(task_plan_path) or is_template_path(progress_path)) and not check_template:
+        return {
+            "status": "skipped",
+            "reason": "raw templates are placeholders; use --check-template to validate template examples",
+            "errors": [],
+            "warnings": [],
+            "checks": {},
+        }
+
+    if not task_plan_path.is_file():
+        return {"status": "fail", "errors": [f"task plan not found: {task_plan_path}"], "warnings": [], "checks": {}}
+    if not progress_path.is_file():
+        return {"status": "fail", "errors": [f"progress not found: {progress_path}"], "warnings": [], "checks": {}}
+
+    task_plan_text = read_text(task_plan_path)
+    progress_text = read_text(progress_path)
+    findings_text = read_text(findings_path) if findings_path and findings_path.is_file() else None
+    tier = risk_tier(task_plan_text)
+    external_scope = has_external_scope(task_plan_text)
+    release_artifact_signal = has_release_artifact_signal(task_plan_text, progress_text)
+    strict_required = strict_trigger or tier in {"high", "release"} or external_scope
+
+    if not strict_required:
+        warnings.append("risk tier / impact scope do not require fail-closed closeout; focused validation is enough")
+        return {
+            "status": "pass",
+            "errors": [],
+            "warnings": warnings,
+            "risk_tier": tier,
+            "external_scope": external_scope,
+            "release_artifact_signal": release_artifact_signal,
+            "strict_required": False,
+            "checks": {},
+        }
+
+    active_ids = validate_active_ids(task_plan_text, progress_text, findings_text, strict=True)
+    checks["active_task_id"] = active_ids
+    errors.extend(active_ids["errors"])
+
+    ledger_status = final_ledger_status_check(progress_text)
+    checks["final_ledger_closeout_status"] = ledger_status
+    errors.extend(ledger_status["errors"])
+
+    scripts = scripts_dir(root)
+    base = [sys.executable]
+    common = ["--root", str(root), "--task-plan", str(task_plan_path), "--progress", str(progress_path), "--strict-trigger", "--format", "json"]
+    validators: list[tuple[str, list[str]]] = [
+        ("traceability", base + [str(scripts / "validate-traceability.py"), *common]),
+        ("workflow_trace", base + [str(scripts / "validate-workflow-trace-consistency.py"), *common]),
+        (
+            "evidence_waivers",
+            base
+            + [
+                str(scripts / "validate-evidence-waivers.py"),
+                "--root",
+                str(root),
+                "--task-plan",
+                str(task_plan_path),
+                "--progress",
+                str(progress_path),
+                "--strict-trigger",
+                "--format",
+                "json",
+                *(["--require-existing-artifacts"] if require_existing_artifacts else []),
+            ],
+        ),
+        ("reviewer_assessment", base + [str(scripts / "validate-reviewer-assessment.py"), *common]),
+        ("review_authorization", base + [str(scripts / "validate-review-authorization.py"), *common]),
+        (
+            "knowledge_promotion",
+            base
+            + [
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(root),
+                "--task-plan",
+                str(task_plan_path),
+                "--progress",
+                str(progress_path),
+                "--findings",
+                str(findings_path) if findings_path else "findings.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+        ),
+    ]
+
+    if (tier == "release" or external_scope) and release_artifact_signal:
+        validators.append(
+            ("release_artifact_source", base + [str(scripts / "validate-release-artifact-source.py"), *common])
+        )
+
+    for name, command in validators:
+        if not Path(command[1]).is_file():
+            errors.append(f"{name} validator is missing: {command[1]}")
+            continue
+        result = run_validator(name, command, root)
+        checks[name] = {
+            "status": result["status"],
+            "returncode": result["returncode"],
+            "details": result["json"] if result["json"] is not None else result["stdout"],
+        }
+        if result["returncode"] != 0:
+            errors.append(f"{name} validator failed")
+
+    run_ids = referenced_run_ids(task_plan_text, progress_text)
+    checks["referenced_run_manifests"] = {"run_ids": run_ids, "status": "pass"}
+    for run_id in run_ids:
+        command = [
+            sys.executable,
+            str(scripts / "validate-run-manifest.py"),
+            "--root",
+            str(root),
+            "--run",
+            run_id,
+            "--strict-current",
+            "--format",
+            "json",
+            *(["--require-existing-artifacts"] if require_existing_artifacts else []),
+        ]
+        result = run_validator(f"run_manifest:{run_id}", command, root)
+        checks[f"run_manifest:{run_id}"] = {
+            "status": result["status"],
+            "returncode": result["returncode"],
+            "details": result["json"] if result["json"] is not None else result["stdout"],
+        }
+        if result["returncode"] != 0:
+            checks["referenced_run_manifests"]["status"] = "fail"
+            errors.append(f"referenced run manifest failed: {run_id}")
+
+    archive_paths = archives
+    if require_archive and not archive_paths:
+        errors.append("--require-archive requires at least one --archive path")
+    for archive in archive_paths:
+        command = [
+            sys.executable,
+            str(scripts / "validate-task-archive-hygiene.py"),
+            "--root",
+            str(root),
+            "--archive",
+            str(archive),
+            "--strict-new",
+            "--format",
+            "json",
+        ]
+        result = run_validator(f"archive:{archive}", command, root)
+        checks[f"archive:{archive}"] = {
+            "status": result["status"],
+            "returncode": result["returncode"],
+            "details": result["json"] if result["json"] is not None else result["stdout"],
+        }
+        if result["returncode"] != 0:
+            errors.append(f"archive hygiene failed: {archive}")
+
+    return {
+        "status": "pass" if not errors else "fail",
+        "errors": errors,
+        "warnings": warnings,
+        "risk_tier": tier,
+        "external_scope": external_scope,
+        "release_artifact_signal": release_artifact_signal,
+        "strict_required": strict_required,
+        "require_existing_artifacts": require_existing_artifacts,
+        "checks": checks,
+    }
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Fail-closed closeout validator for high/release/external-system active tasks; orchestrates existing validators without creating a runner or second state source."
+    )
+    parser.add_argument("--root", default=".", help="Project root. Defaults to current directory.")
+    parser.add_argument("--task-plan", default="task_plan.md", help="Task plan markdown file.")
+    parser.add_argument("--progress", default="progress.md", help="Progress markdown file.")
+    parser.add_argument("--findings", default="findings.md", help="Findings markdown file.")
+    parser.add_argument("--strict-trigger", action="store_true", help="Force fail-closed closeout checks even outside high/release/external-system.")
+    parser.add_argument("--require-existing-artifacts", action="store_true", help="Require repo-local evidence paths in ledger and referenced run manifests to exist.")
+    parser.add_argument("--archive", action="append", default=[], help="Completed task archive to validate. May be repeated.")
+    parser.add_argument("--require-archive", action="store_true", help="Require at least one --archive and validate it strictly.")
+    parser.add_argument("--check-template", action="store_true", help="Validate raw templates intentionally.")
+    parser.add_argument("--format", choices=("text", "json"), default="text")
+    return parser.parse_args(argv)
+
+
+def emit_text(payload: dict[str, Any]) -> None:
+    print(f"status: {payload['status']}")
+    print(f"risk_tier: {payload.get('risk_tier', 'unknown')}")
+    print(f"external_scope: {str(payload.get('external_scope', False)).lower()}")
+    print(f"strict_required: {str(payload.get('strict_required', False)).lower()}")
+    for warning in payload.get("warnings", []):
+        print(f"warning: {warning}")
+    for error in payload.get("errors", []):
+        print(f"error: {error}")
+    for name, check in (payload.get("checks") or {}).items():
+        if isinstance(check, dict) and "status" in check:
+            print(f"check: {name}: {check['status']}")
+
+
+def main(argv: list[str]) -> int:
+    args = parse_args(argv)
+    root = Path(args.root).resolve()
+    task_plan = Path(args.task_plan)
+    progress = Path(args.progress)
+    findings = Path(args.findings) if args.findings else None
+    if not task_plan.is_absolute():
+        task_plan = root / task_plan
+    if not progress.is_absolute():
+        progress = root / progress
+    if findings is not None and not findings.is_absolute():
+        findings = root / findings
+    archives = [Path(item) for item in args.archive]
+
+    payload = validate(
+        root=root,
+        task_plan_path=task_plan,
+        progress_path=progress,
+        findings_path=findings,
+        strict_trigger=args.strict_trigger,
+        require_existing_artifacts=args.require_existing_artifacts,
+        archives=archives,
+        require_archive=args.require_archive,
+        check_template=args.check_template,
+    )
+    if args.format == "json":
+        print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+    else:
+        emit_text(payload)
+    return 0 if payload["status"] in {"pass", "skipped"} else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

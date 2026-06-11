@@ -100,6 +100,7 @@ H9. 如果已知坏环境已有稳定替代方案，检查 `Environment Debt Sta
 H10. 如果引入外部 skill / tool，检查 `External Skill Intake` 是否说明 catalog-only、repo-local、tooling-router、rejected 或 trial 决策，以及权限边界。
 H11. 检查 `findings.md` 的 `Knowledge Promotion`：重复错误、环境坑、架构决策、项目入口和功能状态是否需要沉淀到 `README.md` 或 `.agents/references/`；必须给出 `promote / defer / none / not-needed / already-promoted` 决策，不需要时写明原因。
 H12. 检查 `Handoff` 的归档建议和归档状态，不得沿用上一任务的归档路径。上下文很大、compact 失败或阶段完成时，建议先归档压缩三文件并开新会话。
+H13. `high` / `release` 或 `Impact Scope=external-system` 收口时，优先运行 `.agents/scripts/validate-task-closeout.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --require-existing-artifacts --format json` 作为 fail-closed 总闸；它只编排现有 validators，不启动 reviewer、不创建 runner、不替代本 skill 的交付判断。失败时不得给出无条件 `yes`，除非 owning gate 明确允许 waiver 且 waiver 完整。
 
 ### Release Extension
 R1. 如果当前任务未触发 release extension，跳过本段；如果是 `Risk Tier=release` 或 `Impact Scope=external-system`，检查 `Release S0/S1 Red-team` 是否覆盖权限认证、生产配置、数据回退、tracked `.env` / runtime data、Release Artifact Source Gate 和 rollback point。

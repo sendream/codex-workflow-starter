@@ -10,6 +10,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[3]
+FIXTURE_SHA256 = "0" * 64
 
 
 def run(command: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
@@ -2392,7 +2393,7 @@ def run_manifest_fixture(root: Path, kind: str) -> None:
         "stdout_path": ".agent-state/runs/r1/stdout.txt",
         "stderr_path": ".agent-state/runs/r1/stderr.txt",
         "artifacts": [".agent-state/runs/r1/stdout.txt"],
-        "sha256": "not-needed",
+        "sha256": FIXTURE_SHA256,
         "linked_acceptance_ids": ["A1"],
         "linked_scenario_ids": ["S1"],
     }
@@ -2426,6 +2427,230 @@ def run_manifest_fixture(root: Path, kind: str) -> None:
         write(run_dir / "secrets.txt", "raw secret-like path must not pass\n")
         manifest["artifacts"] = [".agent-state/runs/r1/secrets.txt"]
     write(run_dir / "manifest.json", json.dumps(manifest))
+
+
+def closeout_fixture(root: Path, kind: str) -> None:
+    run_dir = root / ".agent-state" / "runs" / "r1"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    write(run_dir / "api.txt", "api ok\n")
+    write(run_dir / "api-boundary.txt", "boundary ok\n")
+    write(run_dir / "stdout.txt", "pytest ok\n")
+    write(run_dir / "stderr.txt", "\n")
+    if kind not in {"missing-manifest", "artifact-only-missing-manifest"}:
+        write(
+            run_dir / "manifest.json",
+            json.dumps(
+                {
+                    "ids": {"run_id": "r1"},
+                    "created_at": "2026-06-11T00:00:00Z",
+                    "command": "pytest tests/test_api.py",
+                    "exit_code": 0,
+                    "status": "passed",
+                    "summary": "API behavior and boundary checks passed",
+                    "stdout_path": ".agent-state/runs/r1/stdout.txt",
+                    "stderr_path": ".agent-state/runs/r1/stderr.txt",
+                    "artifacts": [
+                        ".agent-state/runs/r1/api.txt",
+                        ".agent-state/runs/r1/api-boundary.txt",
+                    ],
+                    "sha256": FIXTURE_SHA256,
+                    "linked_acceptance_ids": ["A1", "A2"],
+                    "linked_scenario_ids": ["S1", "S2"],
+                },
+                ensure_ascii=False,
+            ),
+        )
+
+    impact_scope = "cross-package"
+    write(
+        root / "task_plan.md",
+        f"""# Task Plan
+
+## Active Task Snapshot
+- Active task id: `20260611-closeout`
+
+## Risk Tier
+- Tier: high
+- Impact Scope: {impact_scope}
+
+## Behavior Scenarios
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S1 | user | valid input | call API | response returns saved value | positive | none | A1 | API | artifact | pending |
+| S2 | user | empty optional field | call API | response preserves empty string | boundary | null rejected | A2 | API | artifact | pending |
+
+## Example Table
+| rule_id | example_id | case_type | input / state | oracle / expected observable | expected result | invalid / edge case | source | linked scenario | covered_by acceptance/risk id | must_verify |
+|---|---|---|---|---|---|---|---|---|---|---|
+| R1 | E1 | boundary | empty optional field | response preserves empty string | empty string | null rejected | requirement | S2 | A2 | yes |
+
+## Verification Matrix
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | artifact | API smoke | none | none | block | .agent-state/runs/r1/api.txt |
+| A2 | S2 | boundary | artifact | boundary smoke | none | none | block | .agent-state/runs/r1/api-boundary.txt |
+
+## Acceptance Evidence Map
+| acceptance item | scenario_id | case_class | evidence method | evidence location | status |
+|---|---|---|---|---|---|
+| A1 | S1 | positive | artifact | .agent-state/runs/r1/api.txt | pass |
+| A2 | S2 | boundary | artifact | .agent-state/runs/r1/api-boundary.txt | pass |
+""",
+    )
+    ledger = """## Final Evidence Ledger
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | PASS | manifest: .agent-state/runs/r1/manifest.json | PASS | .agent-state/runs/r1/api.txt | ok |
+| A2 | S2 | boundary | PASS | manifest: .agent-state/runs/r1/manifest.json | PASS | .agent-state/runs/r1/api-boundary.txt | ok |
+"""
+    if kind == "artifact-only-missing-manifest":
+        ledger = """## Final Evidence Ledger
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | PASS | artifact: .agent-state/runs/r1/api.txt | PASS | .agent-state/runs/r1/api.txt | ok |
+| A2 | S2 | boundary | PASS | artifact: .agent-state/runs/r1/api-boundary.txt | PASS | .agent-state/runs/r1/api-boundary.txt | ok |
+"""
+    if kind == "missing-ledger":
+        ledger = ""
+    if kind == "blocked-ledger":
+        ledger = """## Final Evidence Ledger
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | BLOCKED | manifest: .agent-state/runs/r1/manifest.json | BLOCKED | .agent-state/runs/r1/api.txt | validator still failing |
+| A2 | S2 | boundary | PASS | manifest: .agent-state/runs/r1/manifest.json | PASS | .agent-state/runs/r1/api-boundary.txt | ok |
+"""
+    write(
+        root / "progress.md",
+        f"""# Progress
+
+## Current Status
+- Active task id: `20260611-closeout`
+- phase: validating
+- status: active
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| risk_tier | high | task_plan.md#Risk Tier |
+| impact_scope | cross-package | task_plan.md#Risk Tier |
+| verification_matrix | checked | task_plan.md#Verification Matrix |
+| test_evidence_gate | done | .agent-state/runs/r1/manifest.json |
+| isolated_reviewer | assessment-only | progress.md#Isolated Reviewer |
+| code_review | enhanced-review | progress.md#Role Review Summary |
+
+{ledger}
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | yes | not-needed |
+
+## Review / Audit Boundary
+| item | value |
+|---|---|
+| Mode | implementation-authorized |
+| Write authorization | task |
+| Authorization source | user message |
+| Allowed write scope | source and tests |
+| Prohibited actions | deploy / commit / push |
+| Finding disposition policy | implementation-approved |
+| Transition decision | implement-authorized |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | assessment-only |
+| Reason | high risk but no auth/db/deploy/waiver/dirty-worktree preferred signal |
+| Authorization scope | not-needed |
+| Authorization source | not-needed |
+| Start required | no |
+| Runtime policy status | not-needed |
+| Start result | not-needed |
+| Reviewer tool | not-needed |
+| Model policy | not-needed |
+| Reasoning effort | not-needed |
+| Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
+| Input package | not-created |
+| Packet validator status | not-needed |
+| Packet validator command | not-needed |
+| Packet validator exit code | not-needed |
+| Packet validator artifact | not-needed |
+| Review focus | test-coverage |
+| Secret handling | not-needed |
+| Verdict | not-needed |
+| Disposition | accepted |
+| Fallback | deterministic smoke/eval coverage |
+
+## Role Review Summary
+| role | trigger | packet | verdict | evidence level | disposition |
+|---|---|---|---|---|---|
+| not-needed | assessment-only | not-created | not-needed | direct | accepted |
+""",
+    )
+    write(
+        root / "findings.md",
+        """# Findings
+
+## Active Task
+- Active task id: `20260611-closeout`
+
+## Knowledge Promotion
+| target | decision | relation | action | source | trust level | refresh when | reason / owner |
+|---|---|---|---|---|---|---|---|
+| `README.md` | none | not-needed | not-needed | not-needed | not-needed | not-needed | no durable knowledge |
+
+## Real Task Feedback Loop
+| signal | decision | target | source evidence | candidate artifact | notes |
+|---|---|---|---|---|---|
+| not-needed | none | not-needed | none | not-needed | no workflow miss |
+""",
+    )
+
+
+def low_closeout_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Active Task Snapshot
+- Active task id: `20260611-closeout-low`
+
+## Risk Tier
+- Tier: low
+- Impact Scope: file-linked
+
+## Verification Matrix
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|
+| A1 | not-needed | regression | artifact | focused smoke | none | none | block | artifact summary in progress |
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Current Status
+- Active task id: `20260611-closeout-low`
+- phase: validating
+- status: active
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| risk_tier | low | task_plan.md#Risk Tier |
+| test_evidence_gate | done | local artifact summary |
+""",
+    )
+    write(
+        root / "findings.md",
+        """# Findings
+
+## Active Task
+- Active task id: `20260611-closeout-low`
+""",
+    )
 
 
 def history_search_fixture(root: Path, kind: str) -> None:
@@ -5754,6 +5979,166 @@ def main() -> int:
         failures += expect(
             "run manifest validator warns legacy missing manifest without blocking",
             result.returncode == 0 and "missing manifest.json" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-valid", "valid")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-valid"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator accepts valid high-risk closeout with manifest evidence",
+            result.returncode == 0 and '"strict_required": true' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+        failures += expect(
+            "task closeout validator does not treat ordinary evidence artifacts as release artifacts",
+            result.returncode == 0 and '"release_artifact_signal": false' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        low_closeout_fixture(tmp_root / "closeout-low")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-low"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator does not force full closeout on low-risk tasks",
+            result.returncode == 0 and '"strict_required": false' in result.stdout and '"checks": {}' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-missing-ledger", "missing-ledger")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-missing-ledger"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects high-risk closeout missing Final Evidence Ledger",
+            result.returncode != 0 and "evidence_waivers validator failed" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-blocked-ledger", "blocked-ledger")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-blocked-ledger"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects unresolved BLOCKED Final Evidence Ledger rows",
+            result.returncode != 0 and "closeout requires final status" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-missing-manifest", "missing-manifest")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-missing-manifest"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects referenced run evidence without manifest",
+            result.returncode != 0 and "referenced run manifest failed" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-artifact-only-missing-manifest", "artifact-only-missing-manifest")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-artifact-only-missing-manifest"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects artifact-only run evidence without manifest",
+            result.returncode != 0 and "referenced run manifest failed" in result.stdout.lower(),
             result.stdout,
             result.stderr,
         )

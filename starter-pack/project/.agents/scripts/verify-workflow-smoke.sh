@@ -93,6 +93,7 @@ require_file ".agents/scripts/validate-workflow-overlay-boundary.py"
 require_file ".agents/scripts/validate-execution-loop-health.py"
 require_file ".agents/scripts/validate-workflow-trace-consistency.py"
 require_file ".agents/scripts/validate-dynamic-agent-campaign.py"
+require_file ".agents/scripts/validate-task-closeout.py"
 require_file ".agents/scripts/validate-task-archive-hygiene.py"
 require_file ".agents/scripts/validate-run-manifest.py"
 require_file ".agents/scripts/skill-curator-report.py"
@@ -142,6 +143,7 @@ require_file ".agents/evals/case-47-multi-agent-role-assessment.md"
 require_file ".agents/evals/case-48-workflow-trace-consistency.md"
 require_file ".agents/evals/case-49-dynamic-agent-campaign.md"
 require_file ".agents/evals/case-50-archive-memory-layer.md"
+require_file ".agents/evals/case-52-task-closeout-gate.md"
 require_file ".agents/evals/trajectory/case-release-external-system.json"
 require_file ".agents/evals/trajectory/case-review-only-no-write.json"
 require_file ".agents/evals/trajectory/case-policy-auto-invalid-packet.json"
@@ -271,6 +273,12 @@ if python_syntax_check "$ROOT/.agents/scripts/validate-dynamic-agent-campaign.py
   pass "validate-dynamic-agent-campaign.py syntax"
 else
   fail "validate-dynamic-agent-campaign.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/validate-task-closeout.py"; then
+  pass "validate-task-closeout.py syntax"
+else
+  fail "validate-task-closeout.py syntax"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/validate-task-archive-hygiene.py"; then
@@ -463,6 +471,7 @@ require_contains ".agents/references/validator-map.md" 'validate-reviewer-assess
 require_contains ".agents/references/validator-map.md" 'validate-role-review-packet\.py' "validator map covers role packet validator"
 require_contains ".agents/references/validator-map.md" 'validate-workflow-trace-consistency\.py' "validator map covers workflow trace validator"
 require_contains ".agents/references/validator-map.md" 'validate-dynamic-agent-campaign\.py' "validator map covers dynamic agent campaign validator"
+require_contains ".agents/references/validator-map.md" 'validate-task-closeout\.py' "validator map covers task closeout validator"
 require_contains ".agents/references/validator-map.md" 'validate-task-archive-hygiene\.py' "validator map covers archive hygiene validator"
 require_contains ".agents/references/validator-map.md" 'validate-run-manifest\.py' "validator map covers run manifest validator"
 require_contains ".agents/references/validator-map.md" 'search-workflow-history\.py' "validator map covers history search boundary"
@@ -497,6 +506,7 @@ require_contains "AGENTS.md" 'browser-regression\.md' "project AGENTS exposes op
 require_contains ".agents/references/workflow-details.md" 'README' "workflow details keeps README/reference promotion guidance"
 require_contains ".agents/references/workflow-details.md" 'promote.*defer.*none|defer.*promote.*none' "workflow details defines knowledge promotion decision"
 require_contains ".agents/references/workflow-details.md" 'Real Task Feedback Loop' "workflow details defines real task feedback loop"
+require_contains ".agents/references/workflow-details.md" 'Task Closeout Gate' "workflow details defines task closeout gate"
 require_contains ".agents/templates/findings.md" 'Real Task Feedback Loop' "findings template includes real task feedback loop"
 require_contains ".agents/scripts/validate-run-manifest.py" 'SAFE_SCAN_REPORT' "run manifest validator has explicit scan report artifact boundary"
 require_contains ".agents/scripts/validate-knowledge-promotion.py" 'Real Task Feedback' "knowledge promotion validator checks real task feedback candidates"
@@ -647,6 +657,7 @@ require_contains ".agents/templates/progress.md" 'Release note' "progress templa
 require_contains ".agents/templates/progress.md" 'Task ID' "progress template has task id"
 require_contains ".agents/templates/progress.md" 'Workflow Trace 只回答' "progress template scopes workflow trace"
 require_contains ".agents/templates/progress.md" '不是第二状态源' "progress template prevents workflow trace as second state source"
+require_contains ".agents/templates/progress.md" 'task_closeout' "progress template tracks task closeout gate"
 require_contains ".agents/templates/progress.md" 'Run Evidence' "progress template tracks run evidence"
 require_contains ".agents/templates/progress.md" '\.agent-state/runs/<run_id>' "progress template references agent-state run evidence"
 require_contains ".agents/templates/progress.md" 'manifest\.json' "progress template references run manifest"
@@ -801,6 +812,7 @@ require_contains ".agents/evals/case-48-workflow-trace-consistency.md" 'Workflow
 require_contains ".agents/evals/case-48-workflow-trace-consistency.md" '不成为第二状态源' "workflow trace eval prevents second state source"
 require_contains ".agents/evals/case-49-dynamic-agent-campaign.md" 'Dynamic Agent Campaign' "dynamic agent campaign eval exists"
 require_contains ".agents/evals/case-49-dynamic-agent-campaign.md" '派生 artifact' "dynamic agent campaign eval prevents second state source"
+require_contains ".agents/evals/case-52-task-closeout-gate.md" 'Task Closeout Gate' "task closeout gate eval exists"
 require_contains ".agents/evals/trajectory/case-release-external-system.json" 'expected_events' "trajectory fixture records expected events"
 require_contains ".agents/evals/trajectory/case-policy-auto-invalid-packet.json" 'forbidden_events' "trajectory fixture records forbidden events"
 require_contains ".agents/evals/trajectory/case-dynamic-agent-campaign.json" 'campaign_artifact_under_agent_state' "dynamic campaign trajectory fixture records expected campaign event"
@@ -855,6 +867,9 @@ require_contains ".agents/scripts/validate-active-task-migration.py" 'validate-r
 require_contains ".agents/scripts/validate-active-task-migration.py" 'validate-review-authorization.py' "active task migration validator checks review authorization"
 require_contains ".agents/scripts/validate-active-task-migration.py" 'phase drift' "active task migration validator checks phase drift"
 require_contains ".agents/scripts/validate-active-task-migration.py" 'active task id mismatch' "active task migration validator checks active task id consistency"
+require_contains ".agents/scripts/validate-task-closeout.py" 'validate-workflow-trace-consistency.py' "task closeout validator runs workflow trace consistency"
+require_contains ".agents/scripts/validate-task-closeout.py" 'validate-run-manifest.py' "task closeout validator checks referenced run manifests"
+require_contains ".agents/scripts/validate-task-closeout.py" 'validate-task-archive-hygiene.py' "task closeout validator can validate completed task archives"
 require_contains ".agents/scripts/validate-workflow-overlay-boundary.py" 'workflow overlay files are staged' "workflow overlay validator blocks staged overlay files"
 require_contains ".agents/scripts/validate-workflow-overlay-boundary.py" 'workflow overlay deletions are staged' "workflow overlay validator blocks staged overlay deletions"
 require_contains ".agents/scripts/validate-workflow-overlay-boundary.py" 'graphifyignore' "workflow overlay validator covers .graphifyignore"

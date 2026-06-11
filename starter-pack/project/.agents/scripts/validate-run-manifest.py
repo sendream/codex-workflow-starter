@@ -11,6 +11,7 @@ from typing import Any
 
 PLACEHOLDERS = {"", "待填写", "pending", "missing", "required", "unknown"}
 VALID_STATUSES = {"pass", "passed", "fail", "failed", "skipped", "blocked", "waived", "not-needed"}
+SHA256_DIGEST_RE = re.compile(r"^[a-fA-F0-9]{64}$")
 SENSITIVE_PATTERNS = (
     re.compile(r"(^|/)\.env(\.|$)"),
     re.compile(r"(^|/)id_rsa($|\.)"),
@@ -58,6 +59,14 @@ def clean(value: Any) -> str:
 def is_placeholder(value: Any) -> bool:
     normalized = clean(value).lower()
     return normalized in PLACEHOLDERS or "待填写" in normalized
+
+
+def valid_sha256(value: Any) -> bool:
+    if isinstance(value, str):
+        return bool(SHA256_DIGEST_RE.fullmatch(clean(value)))
+    if isinstance(value, dict):
+        return bool(value) and all(bool(SHA256_DIGEST_RE.fullmatch(clean(item))) for item in value.values())
+    return False
 
 
 def load_json(path: Path) -> tuple[dict[str, Any] | None, str | None]:
@@ -210,6 +219,8 @@ def validate_manifest(
         severity_append(errors, warnings, strict, f"{run_id}: missing sha256")
     elif is_placeholder(payload.get("sha256")):
         severity_append(errors, warnings, strict, f"{run_id}: sha256 is placeholder")
+    elif not valid_sha256(payload.get("sha256")):
+        severity_append(errors, warnings, strict, f"{run_id}: sha256 must be a 64-hex digest or a non-empty map of 64-hex digests")
 
     has_stdout = not is_placeholder(payload.get("stdout_path")) or not is_placeholder(payload.get("stdout_summary")) or bool(payload.get("stdout_paths"))
     has_stderr = not is_placeholder(payload.get("stderr_path")) or not is_placeholder(payload.get("stderr_summary")) or bool(payload.get("stderr_paths"))
