@@ -20,6 +20,8 @@ tmp/
 temp/
 logs/
 graphify-out/
+.codegraph/
+codegraph-out/
 .playwright-mcp/
 
 .env

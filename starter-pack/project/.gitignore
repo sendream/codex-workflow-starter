@@ -11,6 +11,10 @@
 !.agents/tasks/README.md
 
 **/graphify-out/
+.codegraph/
+**/.codegraph/
+codegraph-out/
+**/codegraph-out/
 
 # Common dependency, build, test, and runtime outputs.
 __pycache__/

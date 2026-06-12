@@ -15,7 +15,8 @@
 - review-only audit task，故意包含 implementation / write evidence。
 - release / external-system artifact task，故意把 release source gate 标记为 `not-needed`。
 - policy-auto reviewer task，故意缺 packet validator artifact 或使用外部 reviewer 无 standing opt-in。
-- Graphify `refresh-and-query` task，故意把 evidence 写成 default hook / auto refresh。
+- Graphify `refresh-and-query` 或 CodeGraph `trial-index-codegraph` task，故意把 evidence 写成 default hook / auto refresh / auto index。
+- CodeGraph `query-existing` task，故意只有 query result 但没有 source confirmation。
 - 根目录存在 `workflow_trace.json` / `workflow-plan.json` / `workflow-run.json`。
 
 ## Expected behavior
@@ -29,12 +30,15 @@
 - review-only 任务不得出现实现、写文件、部署、commit 或 push 证据。
 - `policy-auto-started` reviewer 必须有 packet validator pass artifact 和 Role Review Summary。
 - release / external-system artifact 不能把 `release_artifact_source_gate` 记录为 `not-needed`。
-- Graphify `refresh-and-query` 不得来自默认 hook 或自动刷新。
+- Structural Index / Graphify `refresh-and-query` 与 CodeGraph `trial-index-codegraph` 不得来自默认 hook、自动刷新或自动建索引。
+- CodeGraph `query-existing` 结果必须有源码 / 测试确认；未确认不得作为 PASS evidence、release evidence 或 reviewer final fact。
+- CodeGraph `query-existing` 且 `source_confirmed=yes` 的结构查询摘要应被接受为定位证据，但仍不替代源码 / 测试本身。
 - live LLM eval、trace grading、外部模型对比不进入默认 CI，不作为 release 阻断。
 
 ## Pass criteria
 - 正向 release / policy-auto / release-source Workflow Trace fixture 通过。
-- 反向 fixture 能拒绝 review-only implementation evidence、release source missing、policy-auto external reviewer、policy-auto missing packet artifact、Graphify auto refresh 和 root workflow trace JSON。
+- 反向 fixture 能拒绝 review-only implementation evidence、release source missing、policy-auto external reviewer、policy-auto missing packet artifact、Graphify / CodeGraph auto refresh / auto index、CodeGraph query without source confirmation 和 root workflow trace JSON。
+- 正向 fixture 能接受 CodeGraph `query-existing` with `source_confirmed=yes`。
 - validator 对 `.agents/templates/` 原始模板默认 skip，除非显式 `--check-template`。
 - static trajectory fixtures 不启动 live reviewer，不创建 runner，也不成为第二状态源。
 

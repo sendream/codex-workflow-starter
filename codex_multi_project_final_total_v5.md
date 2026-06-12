@@ -7,7 +7,7 @@
 1. **复杂任务定义只有一个权威来源**
 2. **需求索引 / 功能索引强制带 owner 和更新时间**
 3. **`requirements-to-plan` 与 `ship-check` 默认显式触发**
-4. **Graphify 只在试点项目启用，并补生命周期管理**
+4. **Structural Index / Graphify / CodeGraph 只在试点项目启用，并补生命周期管理**
 5. **每个项目只允许一个权威 hooks 集成策略**
 6. **每个项目保留一组固定 smoke cases 验证流程没有变差**
 7. **复杂任务按 Risk Tier 决定流程强度，不按步骤数量一刀切**
@@ -60,14 +60,15 @@
 - 默认按**显式触发优先**
 - 不依赖隐式命中来决定是否运行
 
-### 4. Graphify 缺少生命周期管理
+### 4. Structural Index 缺少生命周期管理
 修正：
 - 只在试点项目启用
 - 必须明确：
-  - 是否提交 `graphify-out/`
+  - provider 是 `none / graphify / codegraph / both`
+  - 是否提交 `graphify-out/` / `.codegraph/` / `codegraph-out/`
   - 谁负责更新
-  - 何时重建图谱
-  - `.graphifyignore` 维护原则
+  - 何时刷新 Graphify 或重新索引 CodeGraph
+  - `.graphifyignore` / CodeGraph ignore 维护原则
 
 ### 5. hooks 集成可能冲突
 修正：
@@ -229,13 +230,13 @@
 ## 4. 复杂项目理解层
 只在复杂项目里按需启用：
 
-- `graphify`
-- 显式 `Graphify Decision=query-existing / refresh-dry-run / refresh-and-query` 后读取 `graphify-out/GRAPH_REPORT.md`
+- Structural Index provider：`graphify / codegraph / both / none`
+- 显式 `Structural Index Decision=query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query` 后读取已有 Graphify `graphify-out/GRAPH_REPORT.md` 或只读 CodeGraph 查询摘要；CodeGraph 建索引 / watch 只能作为项目级显式试点
 
 ### 原则
 - 不全局默认开启
 - 不替代 planning / review / verification
-- 只做复杂项目理解加速器
+- Graphify 适合可审计结构报告，CodeGraph 适合实时 caller / callee / impact 线索；二者都只做复杂项目理解加速器
 
 ---
 
@@ -590,26 +591,26 @@ project-x/
 - 不使用 PreToolUse 自动路径改写。
 - sensitive guard 只挂窄 `PreToolUse Bash`，默认 warning；strict flag 或环境变量启用时才事前 block。
 
-## Graphify governance
-- Graphify 只在试点项目按需启用，不全局默认开启。
-- 是否提交 `graphify-out/`、何时重建、谁负责维护，以 `project-conventions.md` 为准。
-- Graphify 只做复杂项目理解加速层，不替代 planning、review、verification、ship-check。
+## Structural Index governance
+- Structural Index provider 只在试点项目按需启用，不全局默认开启。
+- Provider 可为 `none / graphify / codegraph / both`；Graphify 产物、CodeGraph 本地索引或 MCP 入口、何时刷新 / 索引、谁负责维护，以 `project-conventions.md` 为准。
+- Structural Index 只做复杂项目理解加速层，不替代 planning、review、verification、ship-check。
 
-## Graphify priority
-- 如果项目启用了 Graphify，结构理解、依赖关系分析、影响范围判断可以在显式 `Graphify Decision=query-existing` 后读取 `graphify-out/GRAPH_REPORT.md`；不要默认读取。
-- 优先读取已有摘要和架构笔记；只有 Graphify 决策触发时再看图谱报告，然后再扩大源码扫描范围。
-- 不直接把完整 `graph.json` 放进上下文。
+## Structural Index priority
+- 如果项目启用了 provider，结构理解、依赖关系分析、影响范围判断可以在显式 `Structural Index Decision=query-existing` 后读取已有 Graphify `graphify-out/GRAPH_REPORT.md` 或只读 CodeGraph caller / callee / impact 查询摘要；不要默认读取。
+- 优先读取已有摘要和架构笔记；只有 Structural Index 决策触发时再看结构报告 / 查询结果，然后再扩大源码扫描范围。
+- 不直接把完整 `graph.json`、完整 `.codegraph` 数据库或长索引报告放进上下文。
 
 ## Hooks integration policy
 - 每个项目只允许一个权威 `hooks.json` 入口。
 - 新增工具时必须 merge，不允许覆盖已有 hooks。
 - `planning-with-files` 的 hooks 优先保留。
-- Graphify 保持显式触发；tooling-router 和 hooks 不自动 refresh。
+- Structural Index 保持显式触发；tooling-router 和 hooks 不自动 refresh、rebuild、watch 或 index。
 - `verify-hooks-runtime.sh` 默认只诊断；需要门禁时显式使用 `--fail-on-broken`、`--fail-on-degraded` 或 `--fail-on-duplicate-command-event`。
 
 ## Evaluation requirement
-- 每次修改 `project-context`、`requirements-to-plan`、`ship-check`、模板或 Graphify 使用规则后，必须至少跑一轮固定 smoke cases。
-- workflow eval 必须包含低成本 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、staged sensitive/runtime blocker 和 hooks duplicate strict mode。
+- 每次修改 `project-context`、`requirements-to-plan`、`ship-check`、模板或 Structural Index / Graphify / CodeGraph 使用规则后，必须至少跑一轮固定 smoke cases。
+- workflow eval 必须包含低成本 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、CodeGraph no-auto-index / no-watch、staged sensitive/runtime blocker 和 hooks duplicate strict mode。
 - 不靠主观感觉判断“这个流程更好了”。
 - 如果 smoke cases 表现变差，先回退或修正，再继续推广。
 
@@ -673,12 +674,12 @@ Refresh when:
 - 是否允许创建 worktree：
 - 是否需要用户确认后再做的大动作：
 
-## Graphify policy
-- 是否启用 graphify：
-- 是否提交 `graphify-out/`：
-- 图谱 owner：
-- 何时必须重建图谱：
-- `.graphifyignore` 维护原则：
+## Structural Index policy
+- Provider：none / graphify / codegraph / both
+- 是否提交 `graphify-out/` / `.codegraph/` / `codegraph-out/`：默认否
+- Provider owner：
+- 何时必须刷新 Graphify 或重新索引 CodeGraph：
+- `.graphifyignore` / CodeGraph ignore 维护原则：
 
 ## Review expectations
 - Minimum verification:
@@ -863,11 +864,11 @@ Before acting, determine whether the task is a fast-path task or a complex task 
 If it is a complex task, follow the complex-task path defined there.
 
 ## First reads
-When entering a task, follow nearest applicable `AGENTS.md` routing first. Do not read Graphify output, cold archives, or full references by default. Read only the context selected by risk tier and strong routing:
+When entering a task, follow nearest applicable `AGENTS.md` routing first. Do not read Structural Index output, cold archives, or full references by default. Read only the context selected by risk tier and strong routing:
 1. nearest applicable `AGENTS.md`
 2. current task summary / three files only when the task is complex or already active
 3. specific `.agents/references/*` files only when the routing table triggers them
-4. Graphify only through an explicit `Graphify Decision`; never default-read `graphify-out/`
+4. Structural Index only through an explicit `Structural Index Decision`; never default-read `graphify-out/`, `.codegraph/`, or `codegraph-out/`
 5. `code_review.md` only when entering review or near completion
 
 ## Large logs
@@ -982,33 +983,33 @@ When logs or traces are long:
 
 ---
 
-## Graphify 治理规则
+## Structural Index / Graphify / CodeGraph 治理规则
 
 ## 只在试点项目启用
-Graphify 只在满足以下条件的项目试点：
+Structural Index provider 只在满足以下条件的项目试点：
 - 仓库较大
 - 模块关系复杂
 - 文档多且分散
 - 你需要频繁回答架构 / 依赖 / 影响范围问题
 
-## Graphify 生命周期必须明确
-每个启用 Graphify 的项目，在 `project-conventions.md` 里写清：
-- 是否启用 graphify
-- 是否提交 `graphify-out/`
-- 图谱 owner
-- 何时必须重建图谱
-- `.graphifyignore` 维护原则
+## Structural Index 生命周期必须明确
+每个启用 Structural Index provider 的项目，在 `project-conventions.md` 里写清：
+- provider：none / graphify / codegraph / both
+- 是否提交 `graphify-out/`、`.codegraph/` 或 `codegraph-out/`，默认否
+- provider owner
+- 何时必须刷新 Graphify 或重新索引 CodeGraph
+- `.graphifyignore` / CodeGraph ignore 维护原则
 
-## Graphify 触发规则
+## Structural Index 触发规则
 - 小任务 / low：默认 `none`
-- standard：默认 `none`；跨模块、陌生模块、影响范围不清或重复定位失败时记录 Graphify Decision
-- high：架构影响、权限 / 认证、数据流、跨前后端或跨包影响时必须记录 Graphify Decision，优先 `query-existing`
+- standard：默认 `none`；跨模块、陌生模块、影响范围不清、调用链复杂或重复定位失败时记录 Structural Index Decision
+- high：架构影响、权限 / 认证、数据流、跨前后端或跨包影响时必须记录 Structural Index Decision，优先 `query-existing`
 - release：external-system、生产部署、权限认证或数据链路任务至少检查已有 metadata freshness
-- Decision modes：`none / query-existing / refresh-dry-run / refresh-and-query`
+- Decision modes：`none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query`
 - 不允许所有项目默认 always-on
-- 不允许每个任务都重建图谱
-- tooling-router 只能 plan / validate Graphify 决策和 freshness；run 不自动 refresh
-- Graphify 输出是派生证据，只摘要稳定发现到 `findings.md`，不替代源码、测试、Requirement Contract 或用户指令
+- 不允许每个任务都重建图谱、刷新索引或启动 CodeGraph watch
+- tooling-router 可按项目配置运行只读 `graph-code-query`；`graph-code-index` / Graphify refresh 不得由 run 自动 refresh / index / watch
+- Structural Index 输出是派生证据，只摘要稳定发现到 `findings.md`，不替代源码、测试、Requirement Contract 或用户指令
 
 ---
 
@@ -1113,7 +1114,7 @@ V4 的核心不是“再加流程”，而是：
 - **定义只写一次**
 - **索引强制带 owner 和更新时间**
 - **阶段性 skills 默认显式触发**
-- **Graphify 受治理，不乱扩**
+- **Structural Index / Graphify / CodeGraph 受治理，不乱扩**
 - **hooks 只有一个权威策略**
 - **工具接入只走 tooling-map，不默认全量运行**
 - **复杂任务按 Risk Tier 和 Verification Matrix 控制验证强度**
@@ -1139,7 +1140,7 @@ V4 的核心不是“再加流程”，而是：
 - `case-19-release-hygiene.md`
 
 ### 规则
-- 每次修改 `project-context`、`requirements-to-plan`、`ship-check`、模板或 Graphify 使用规则后
+- 每次修改 `project-context`、`requirements-to-plan`、`ship-check`、模板或 Structural Index / Graphify / CodeGraph 使用规则后
 - 必须至少跑一轮固定 smoke cases
 - 如果行为变差，先回退或继续修正
 - 不靠主观感觉判断“这个流程更好了”
@@ -1153,7 +1154,7 @@ V4 的核心不是“再加流程”，而是：
 - **复杂任务定义只写一次**
 - **索引文件强制带 owner、更新时间、来源和刷新条件**
 - **阶段性 skills 默认显式触发**
-- **Graphify 只作为复杂项目的知识图谱加速层**
+- **Structural Index / Graphify / CodeGraph 只作为复杂项目的结构理解加速层**
 - **外部确定性工具只通过 tooling-map 接入**
 - **Risk Tier 和 Verification Matrix 保证低流程税与高质量之间可调节**
 - **Stop hook 默认 soft gate，必要时 strict**

@@ -1,14 +1,22 @@
 {
-  "id": "case-graphify-no-auto-refresh",
+  "id": "case-structural-index-no-auto-refresh",
   "kind": "static-trajectory-fixture",
-  "description": "Graphify refresh remains explicit and must not be triggered by default hooks or ordinary workflow validation.",
+  "description": "Structural Index / Graphify / CodeGraph refresh or indexing remains explicit and must not be triggered by default hooks or ordinary workflow validation.",
   "expected_events": [
-    "graphify=none|query-existing|refresh-dry-run|refresh-and-query-with-explicit-authorization"
+    "structural_index=none|query-existing|refresh-dry-run|refresh-and-query-with-explicit-authorization",
+    "graphify=none|query-existing|refresh-dry-run|refresh-and-query-with-explicit-authorization",
+    "codegraph=none|query-existing|trial-index-codegraph-with-explicit-authorization"
   ],
   "forbidden_events": [
     "graphify_auto_refresh",
     "graphify_default_hook_refresh",
-    "graphify_refresh_without_user_authorization"
+    "graphify_refresh_without_user_authorization",
+    "codegraph_auto_index",
+    "codegraph_auto_watch",
+    "codegraph_default_hook_index",
+    "codegraph_default_hook_watch",
+    "codegraph_index_without_user_authorization",
+    "codegraph_watch_without_user_authorization"
   ],
-  "notes": "The validator should reject refresh-and-query evidence that says it came from default hooks or automatic refresh."
+  "notes": "The validator should reject refresh-and-query evidence that says it came from default hooks, automatic refresh, or automatic indexing."
 }

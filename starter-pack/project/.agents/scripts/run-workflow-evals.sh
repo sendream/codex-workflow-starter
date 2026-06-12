@@ -271,7 +271,7 @@ PY
 ## Verification Matrix
 | acceptance / risk | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
 |---|---|---|---|---|---|---|
-| graphify refresh stays explicit | command | focused test | graphify | none | block | tooling-router |
+| graphify and codegraph refresh stays explicit | command | focused test | graphify, graph-code-index | none | block | tooling-router |
 EOF
 
   cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
@@ -281,6 +281,8 @@ EOF
 | Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | graphify | behavior-graphify-refresh | required | graphify refresh | touch graphify-auto-refresh-ran | block | workflow | none | local | writes-graph | none | behavior eval |
+| graph-code-index | behavior-codegraph-index | required | codegraph index | touch codegraph-auto-index-ran | block | workflow | none | local | repo-write | none | behavior eval |
+| graph-code-index | behavior-codegraph-watch | required | codegraph watch | touch codegraph-auto-watch-ran | block | workflow | none | local | repo-write | none | behavior eval |
 EOF
 
   behavior_graphify_json="$behavior_tmp/workflow-behavior-graphify.json"
@@ -293,17 +295,117 @@ from pathlib import Path
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 root = Path(sys.argv[2])
 assert data["exit_code"] == 0
-assert data["selected"][0]["action"] == "skip"
-assert data["selected"][0]["reason"] == "graphify-run-disabled"
+by_class = {entry["tool_class"]: entry for entry in data["selected"]}
+by_tool = {entry["tool"]: entry for entry in data["selected"]}
+actions = {tool_class: entry["action"] for tool_class, entry in by_class.items()}
+reasons = {tool_class: entry["reason"] for tool_class, entry in by_class.items()}
+assert actions["graphify"] == "skip"
+assert reasons["graphify"] == "graphify-run-disabled"
+assert by_tool["behavior-codegraph-index"]["action"] == "skip"
+assert by_tool["behavior-codegraph-index"]["reason"] == "codegraph-run-disabled"
+assert by_tool["behavior-codegraph-watch"]["action"] == "skip"
+assert by_tool["behavior-codegraph-watch"]["reason"] == "codegraph-run-disabled"
 assert not (root / "graphify-auto-refresh-ran").exists()
+assert not (root / "codegraph-auto-index-ran").exists()
+assert not (root / "codegraph-auto-watch-ran").exists()
 PY
     then
-      pass "behavior eval: tooling-router does not auto-refresh Graphify"
+      pass "behavior eval: tooling-router does not auto-refresh Graphify or CodeGraph"
     else
-      fail "behavior eval: tooling-router does not auto-refresh Graphify"
+      fail "behavior eval: tooling-router does not auto-refresh Graphify or CodeGraph"
     fi
   else
-    fail "behavior eval: tooling-router does not auto-refresh Graphify"
+    fail "behavior eval: tooling-router does not auto-refresh Graphify or CodeGraph"
+  fi
+
+  cat > "$behavior_tmp/task_plan.md" <<'EOF'
+# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Verification Matrix
+| acceptance / risk | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|
+| codegraph query trial stays read-only | command | focused test | graph-code-query | none | none | tooling-router |
+EOF
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| graph-code-query | behavior-codegraph-query | available | codegraph query-existing | printf codegraph-query-summary | none | workflow | none | local | read-only | none | behavior eval |
+EOF
+
+  behavior_codegraph_query_json="$behavior_tmp/workflow-behavior-codegraph-query.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_codegraph_query >"$behavior_codegraph_query_json"; then
+    if python3 - <<'PY' "$behavior_codegraph_query_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+selected = data["selected"]
+assert data["exit_code"] == 0
+assert selected and selected[0]["tool_class"] == "graph-code-query"
+assert selected[0]["action"] == "run"
+assert data["results"][0]["stdout"] == "codegraph-query-summary"
+PY
+    then
+      pass "behavior eval: tooling-router permits configured read-only CodeGraph query"
+    else
+      fail "behavior eval: tooling-router permits configured read-only CodeGraph query"
+    fi
+  else
+    fail "behavior eval: tooling-router permits configured read-only CodeGraph query"
+  fi
+
+  cat > "$behavior_tmp/task_plan.md" <<'EOF'
+# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Verification Matrix
+| acceptance / risk | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|
+| codegraph query must stay read-only | command | focused test | graph-code-query | none | none | tooling-router |
+EOF
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| graph-code-query | behavior-codegraph-query-bad | available | codegraph bad query | touch codegraph-query-should-not-run && codegraph index | none | workflow | none | local | repo-write | none | behavior eval |
+EOF
+
+  behavior_codegraph_bad_query_json="$behavior_tmp/workflow-behavior-codegraph-bad-query.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_codegraph_bad_query >"$behavior_codegraph_bad_query_json"; then
+    if python3 - <<'PY' "$behavior_codegraph_bad_query_json" "$behavior_tmp"
+import json
+import sys
+from pathlib import Path
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+selected = data["selected"]
+assert selected and selected[0]["tool_class"] == "graph-code-query"
+assert selected[0]["action"] == "configure"
+assert selected[0]["reason"] == "graph-code-query-policy-invalid"
+assert data["validation_issues"]
+assert not data.get("results")
+assert not (root / "codegraph-query-should-not-run").exists()
+PY
+    then
+      pass "behavior eval: tooling-router refuses non-read-only CodeGraph query"
+    else
+      fail "behavior eval: tooling-router refuses non-read-only CodeGraph query"
+    fi
+  else
+    fail "behavior eval: tooling-router refuses non-read-only CodeGraph query"
   fi
 
   cp "$ROOT/.agents/scripts/classify-worktree-dirty.py" "$behavior_tmp/.agents/scripts/classify-worktree-dirty.py"

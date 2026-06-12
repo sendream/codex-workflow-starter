@@ -32,7 +32,7 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 6. 在 `task_plan.md` 填写 `Workflow routing`、`Goal`、`Current phase`、`Scope`、`Scope Control`、`Negative Constraints`、`Architecture Impact`、`Minimal file set`、`Assumptions`、`Constraints`、`Execution Table`；需求不清时补 `Clarification Check`，且阻断问题必须带 2 到 4 个选项和推荐默认项；只有复杂任务中存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时，才填写 `Behavior Scenarios`、`Example Table` 或明确 `not-needed`。`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发；普通单点 bugfix 不默认触发 Behavior Scenarios；生产问题、回归、用户可复现或跨层行为 bugfix 才触发。
 7. 执行前确认计划仍然匹配当前用户请求；如果实际文件、验证方式或范围已经偏离，先更新 `task_plan.md`，再继续。
 8. 把关键事实、外部资料摘要、失败尝试和决策写入 `findings.md`。
-9. 在 `progress.md` 写明 `Workflow Trace`，特别是 Superpowers、brainstorming、project-context、requirements-to-plan、planning-with-files、tooling-router、Graphify、ship-check、code_review 的实际状态。
+9. 在 `progress.md` 写明 `Workflow Trace`，特别是 Superpowers、brainstorming、project-context、requirements-to-plan、planning-with-files、tooling-router、Structural Index / Graphify / CodeGraph、ship-check、code_review 的实际状态。
 10. `high` / `release` 任务收口前，补齐 `Changed Files Manifest`；涉及多人协作、多子仓库或已有脏文件时，必须记录 `repo / branch / base`、`Dirty Worktree Summary` 和 `collaboration notes`；必需验证失败或被替代时，补齐 `Verification Waivers`。
 11. bugfix、回归、测试失败、生产问题或用户可复现异常必须在 `findings.md` 记录 `Defect Records`，并在 `progress.md` 记录 `Defect Status`；非缺陷任务写 `not-needed`。
 12. `release` 级 UI / 浏览器改动收口前，补齐 `Browser / UI Evidence` 或跳过原因。

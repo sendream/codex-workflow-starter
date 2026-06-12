@@ -128,8 +128,8 @@ copy_tree() {
         SKIPPED=$((SKIPPED + 1))
         continue
         ;;
-      graphify-out/*|*/graphify-out/*)
-        printf 'skip   %s (generated graphify output)\n' "$dst"
+      graphify-out/*|*/graphify-out/*|.codegraph/*|*/.codegraph/*|codegraph-out/*|*/codegraph-out/*)
+        printf 'skip   %s (generated structural index output)\n' "$dst"
         SKIPPED=$((SKIPPED + 1))
         continue
         ;;
@@ -206,6 +206,10 @@ ensure_local_workflow_exclude() {
     "/.repomixignore"
     "/.aiderignore"
     "/.graphifyignore"
+    "/.codegraph/"
+    "**/.codegraph/"
+    "/codegraph-out/"
+    "**/codegraph-out/"
     "/.codex/"
     "/docs/superpowers/"
   )

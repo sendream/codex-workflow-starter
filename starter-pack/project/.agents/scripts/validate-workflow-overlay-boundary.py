@@ -62,6 +62,8 @@ WORKFLOW_PATHS = (
     ".repomixignore",
     ".aiderignore",
     ".graphifyignore",
+    ".codegraph/",
+    "codegraph-out/",
 )
 
 LOCAL_EXCLUDE_PATTERNS = (
@@ -77,6 +79,10 @@ LOCAL_EXCLUDE_PATTERNS = (
     "/.repomixignore",
     "/.aiderignore",
     "/.graphifyignore",
+    "/.codegraph/",
+    "**/.codegraph/",
+    "/codegraph-out/",
+    "**/codegraph-out/",
     "/.codex/",
 )
 
@@ -96,12 +102,22 @@ def is_git_worktree(root: Path) -> bool:
 
 
 def normalized(path: str) -> str:
-    return path.replace("\\", "/").lstrip("./")
+    rel = path.replace("\\", "/")
+    while rel.startswith("./"):
+        rel = rel[2:]
+    return rel
 
 
 def is_workflow_path(path: str) -> bool:
     rel = normalized(path)
-    return any(rel == marker.rstrip("/") or rel.startswith(marker) for marker in WORKFLOW_PATHS)
+    parts = set(rel.split("/"))
+    for marker in WORKFLOW_PATHS:
+        marker_rel = marker.strip("/")
+        if rel == marker_rel or rel.startswith(marker):
+            return True
+        if marker.endswith("/") and marker_rel in parts:
+            return True
+    return False
 
 
 def parse_name_status(output: str) -> list[dict[str, str]]:

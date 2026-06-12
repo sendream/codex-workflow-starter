@@ -235,6 +235,25 @@ def row_evidence(rows: dict[str, dict[str, str]], step: str) -> str:
     return rows.get(step, {}).get("evidence", "")
 
 
+def provider_includes_codegraph(provider: str) -> bool:
+    normalized = normalize_status(provider)
+    return "codegraph" in normalized or normalized == "both"
+
+
+def source_confirmed_yes(value: str) -> bool:
+    normalized = normalize_status(value)
+    return normalized in {"yes", "true", "source-confirmed", "confirmed", "已确认"}
+
+
+def evidence_has_source_confirmed_yes(value: str) -> bool:
+    normalized = value.lower()
+    return bool(
+        re.search(r"source_confirmed\s*=\s*(yes|true)", normalized)
+        or re.search(r"source confirmed\s*[:=]\s*(yes|true)", normalized)
+        or re.search(r"源码确认\s*[:：]?\s*(yes|true|已确认)", normalized)
+    )
+
+
 def status_requires_evidence(status: str) -> bool:
     status = normalize_status(status)
     if not status or status in NOT_RUN_STATUSES or "/" in status:
@@ -405,14 +424,40 @@ def validate(
     if release_trace_status in {"clean-source-build", "source-manifest-build", "allowed-diff-build", "blocked"} and is_placeholder(release_trace_evidence):
         errors.append("Workflow Trace release_artifact_source_gate requires release-source packet / artifact evidence.")
 
-    graphify_status = row_status(rows, "graphify")
-    graphify_evidence = row_evidence(rows, "graphify")
-    if graphify_status == "refresh-and-query":
-        evidence_lower = graphify_evidence.lower()
-        if not re.search(r"explicit|user|approved|授权|用户", evidence_lower):
-            errors.append("Graphify refresh-and-query requires explicit user authorization evidence.")
-        if re.search(r"auto\s*hook|default|自动\s*hook|默认", evidence_lower):
-            errors.append("Graphify refresh-and-query must not be caused by default hooks or automatic refresh.")
+    structural_index_steps = ("graphify", "codegraph", "structural_index")
+    for structural_step in structural_index_steps:
+        structural_status = row_status(rows, structural_step)
+        structural_evidence = row_evidence(rows, structural_step)
+        evidence_lower = structural_evidence.lower()
+        if structural_status == "refresh-and-query":
+            display = "Structural Index" if structural_step == "structural_index" else structural_step
+            if not re.search(r"explicit|user|approved|授权|用户", evidence_lower):
+                errors.append(f"{display} refresh-and-query requires explicit user authorization evidence.")
+            if re.search(r"auto\s*hook|default|自动\s*hook|默认", evidence_lower):
+                errors.append(f"{display} refresh-and-query must not be caused by default hooks or automatic refresh/indexing.")
+            if structural_step == "codegraph":
+                errors.append("CodeGraph must use trial-index-codegraph for explicit indexing; refresh-and-query is Graphify-only.")
+            if structural_step == "structural_index" and re.search(r"\bcodegraph\b|\.codegraph", evidence_lower):
+                errors.append("CodeGraph structural index indexing must not be caused by default hooks or automatic refresh/indexing.")
+        if structural_status == "trial-index-codegraph":
+            if not re.search(r"explicit|user|approved|授权|用户", evidence_lower):
+                errors.append("CodeGraph trial-index-codegraph requires explicit user authorization evidence.")
+            if re.search(r"auto\s*hook|auto\s*index|automatic\s*index|default|自动\s*hook|自动\s*建?索引|默认|watch", evidence_lower):
+                errors.append("CodeGraph trial-index-codegraph must not be caused by default hooks, automatic indexing, or watch.")
+        if structural_status == "query-existing" and re.search(r"\bcodegraph\b|provider\s*[:=]\s*both", evidence_lower):
+            if not evidence_has_source_confirmed_yes(structural_evidence):
+                errors.append("CodeGraph query-existing requires source_confirmed=yes before it can be used as workflow evidence.")
+
+    for row in extract_table(progress_text, "## Structural Index Query Evidence"):
+        provider = normalize_status(row.get("provider", ""))
+        decision = normalize_status(row.get("decision", ""))
+        source_confirmed = normalize_status(row.get("source_confirmed", ""))
+        if provider_includes_codegraph(provider) and decision == "query-existing" and not source_confirmed_yes(source_confirmed):
+            errors.append("CodeGraph query-existing row requires source_confirmed=yes; confirm against source/tests before using it as evidence.")
+        if provider_includes_codegraph(provider) and decision == "trial-index-codegraph":
+            notes = row.get("notes", "").lower()
+            if re.search(r"auto\s*hook|auto\s*index|automatic\s*index|default|自动\s*hook|自动\s*建?索引|默认|watch", notes):
+                errors.append("CodeGraph trial-index-codegraph notes indicate default auto hook/watch, which is forbidden.")
 
     result: dict[str, Any] = {
         "status": "fail" if errors else "pass",

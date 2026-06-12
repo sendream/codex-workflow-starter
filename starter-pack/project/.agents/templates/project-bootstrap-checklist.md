@@ -32,9 +32,10 @@
 - [ ] 补 `Refresh when`
 - [ ] 补 package manager、build、test、lint、typecheck 命令
 - [ ] 补 delivery rules
-- [ ] 明确 Graphify policy
-- [ ] 如果 Graphify 状态是 `missing`、`enabled-fresh` 或 `enabled-stale`，补 source roots 和 owner
-- [ ] 如果 Graphify 状态是 `enabled-fresh`，确认 source root 所在 Git 仓库已忽略 `graphify-out/` 原始产物
+- [ ] 明确 Structural Index policy：provider 为 `none / graphify / codegraph / both`；`trial` 只能作为 status
+- [ ] 如果 Structural Index 状态是 `missing`、`enabled-fresh`、`enabled-stale` 或 `trial`，补 source roots、provider、owner 和 refresh 条件
+- [ ] 如果启用 Graphify，确认 source root 所在 Git 仓库已忽略 `graphify-out/` 原始产物
+- [ ] 如果试点 CodeGraph，确认 `.codegraph/`、`codegraph-out/` 和本地索引缓存已被 `.gitignore` / `.rgignore` / 外部 reviewer ignore 排除
 
 ### `architecture-notes.md`
 - [ ] 补系统目标和主要边界
@@ -85,7 +86,7 @@
 - [ ] 已确认哪些场景必须先获得用户明确同意，才能升级为 Superpowers review
 - [ ] `requirements-to-plan` 仍是显式触发
 - [ ] `ship-check` 仍是显式触发
-- [ ] Graphify 仍不是默认开启
+- [ ] Structural Index / Graphify / CodeGraph 仍不是默认开启
 - [ ] hooks policy 仍只有一个权威入口
 - [ ] README 只作为 onboarding 导航，不成为项目规则或长期知识的第二权威来源
 - [ ] Architecture Impact 只在接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化时触发
@@ -95,20 +96,21 @@
 - [ ] `.codex/hooks.json` 没有覆盖项目现有 hooks
 - [ ] 如果项目已有 hooks，先 merge，再落盘
 - [ ] 如果项目不是 git 仓库，full hooks 使用 `--hook-root-strategy workspace-absolute`
-- [ ] 未确认前，不接入 Graphify 自动 hooks
+- [ ] 未确认前，不接入 Structural Index 自动 hooks、Graphify 自动刷新或 CodeGraph watch / index
 - [ ] 未确认前，不把临时实验命令写入 hooks
 - [ ] 如果启用 full profile，确认 `SessionStart` / `UserPromptSubmit` / `PostToolUse` / `Stop` 的 planning automation 可以接受
 - [ ] 如果启用 full profile，确认 sensitive guard 默认只 warning；如需阻断，显式启用 `.agent-state/flags/sensitive-guard-strict.enabled` 或 `CODEX_SENSITIVE_GUARD_STRICT=1`
 - [ ] 如需 session-catchup，确认项目 owner 已接受读取当前项目 `~/.codex/sessions` 摘要的隐私和污染风险，再创建 `.agent-state/flags/planning-session-catchup.enabled`
 
-## 4.5 Graphify 受控入口
+## 4.5 Structural Index / Graphify / CodeGraph 受控入口
 - [ ] `.graphifyignore` 已排除依赖、构建产物、缓存、日志、归档、临时状态和敏感配置
 - [ ] `.agents/scripts/graphify-refresh.sh --dry-run .` 会拒绝扫描项目根
 - [ ] `.agents/scripts/graphify-stale-check.sh --quiet` 可运行；没有启用 Graphify 时应跳过且返回成功
 - [ ] 已确认真实业务源码目录，且不是项目根目录 `.`
 - [ ] 只有用户明确同意后，才运行 `.agents/scripts/graphify-refresh.sh --yes <source-root> [...]`
 - [ ] 实际刷新后，`graphify-out/REFRESH_METADATA.md` 包含 `Source snapshots`
-- [ ] 不把 Graphify 自动生成写入 `.codex/hooks.json`；只允许 stale checker 做轻量提醒
+- [ ] CodeGraph 只作为项目显式试点或只读 MCP / CLI 查询，不默认全局安装、不默认 watch、不默认写索引
+- [ ] 不把 Structural Index 自动生成写入 `.codex/hooks.json`；Graphify stale checker 只做轻量提醒，CodeGraph 不默认 watch / index
 
 ## 5. 首轮手工验证
 - [ ] 手工触发一次 `project-context`
@@ -136,12 +138,12 @@
 - [ ] Codex 不会把复杂任务定义从 skill 或 references 里“重新发明”
 - [ ] 三文件能稳定承载计划、发现和 handoff
 - [ ] `requirements-to-plan` 和 `ship-check` 没有隐式乱触发
-- [ ] Graphify 没有被误当成 always-on
+- [ ] Structural Index / Graphify / CodeGraph 没有被误当成 always-on
 - [ ] 复杂任务完成后，三文件能归档到 `.agents/tasks/YYYYMMDD-short-slug/`
 
 ## 7. 通过后再做的事
 - [ ] 评估是否需要把 smoke cases 串到项目 CI 或本地命令
-- [ ] 评估是否需要试点启用 Graphify
+- [ ] 评估是否需要试点启用 Structural Index provider：Graphify、CodeGraph 或两者互补
 - [ ] 评估是否需要补真实 hooks 命令
 
 ## 7.5 可选 browser regression profile

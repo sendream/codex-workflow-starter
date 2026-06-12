@@ -53,13 +53,17 @@ GENERATED_MARKERS = (
     "postgres-data/",
     "mysql-data/",
     "graphify-out/",
+    ".codegraph/",
+    "codegraph-out/",
     ".codex-tmp/",
     ".agent-state/",
     ".agents/runs/",
 )
 
-GRAPHIFY_MARKERS = (
+STRUCTURAL_INDEX_MARKERS = (
     "graphify-out/",
+    ".codegraph/",
+    "codegraph-out/",
 )
 
 AGENT_ARCHIVE_MARKERS = (
@@ -139,14 +143,14 @@ def classify(path: str) -> str:
 def context_group(path: str, category: str) -> str:
     if has_marker(path, AGENT_ARCHIVE_MARKERS):
         return "agent-state-or-archive"
-    if has_marker(path, GRAPHIFY_MARKERS):
-        return "generated-or-graphify"
+    if has_marker(path, STRUCTURAL_INDEX_MARKERS):
+        return "generated-or-structural-index"
     if category == "sensitive":
         return "runtime-or-sensitive"
     if has_marker(path, ("redis/", "weaviate/", "milvus/", "elasticsearch/", "postgres-data/", "mysql-data/")):
         return "runtime-or-sensitive"
     if category == "generated":
-        return "generated-or-graphify"
+        return "generated-or-structural-index"
     if category == "workflow-state":
         return "workflow"
     if category == "source-or-doc":
@@ -183,6 +187,7 @@ def build_payload(root: Path, large_threshold: int, staged_only: bool) -> dict[s
             "workflow": [],
             "source": [],
             "runtime-or-sensitive": [],
+            "generated-or-structural-index": [],
             "generated-or-graphify": [],
             "agent-state-or-archive": [],
             "unknown": [],
@@ -216,7 +221,10 @@ def build_payload(root: Path, large_threshold: int, staged_only: bool) -> dict[s
         if size is not None:
             item["bytes"] = size
         payload["categories"][category].append(item)
-        payload["context_groups"][context_group(path, category)].append(item)
+        group = context_group(path, category)
+        payload["context_groups"].setdefault(group, []).append(item)
+        if group == "generated-or-structural-index":
+            payload["context_groups"].setdefault("generated-or-graphify", []).append(item)
         if size is not None and size >= large_threshold:
             payload["categories"]["large"].append(item)
 
@@ -239,7 +247,7 @@ def emit_summary(payload: dict[str, Any]) -> None:
     for key in ("sensitive", "generated", "workflow-state", "source-or-doc", "large"):
         print(f"- {key}: {payload.get('summary', {}).get(key, 0)}")
     print("top examples:")
-    for key in ("runtime-or-sensitive", "generated-or-graphify", "agent-state-or-archive", "workflow", "source", "unknown"):
+    for key in ("runtime-or-sensitive", "generated-or-structural-index", "generated-or-graphify", "agent-state-or-archive", "workflow", "source", "unknown"):
         items = payload.get("context_groups", {}).get(key, [])
         if not items:
             continue

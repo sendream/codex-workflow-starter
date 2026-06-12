@@ -5,6 +5,8 @@
 .agents/runs/**
 .agents/state/**
 **/graphify-out/**
+**/.codegraph/**
+**/codegraph-out/**
 
 *.pem
 pem/**

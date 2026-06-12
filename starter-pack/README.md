@@ -7,7 +7,7 @@
 - 把项目长期知识收敛到 `.agents/references/`
 - 把复杂任务状态收敛到三文件和显式触发的 repo-local skills；运行态 evidence / flags 收敛到 `.agent-state/`
 
-这份 starter pack 不包含任何业务代码、业务模块事实或默认启用的 Graphify 图谱产物。
+这份 starter pack 不包含任何业务代码、业务模块事实或默认启用的 Structural Index / Graphify / CodeGraph 图谱或索引产物。
 
 ## 目录说明
 
@@ -73,7 +73,7 @@ starter-pack/
 8. 只有流程稳定后，再考虑：
    - 真实 hooks 接入
    - smoke cases 自动化
-   - Graphify 试点启用
+   - Structural Index / Graphify / CodeGraph 试点启用
 
 Release / external-system 任务如果构建 jar、dist、container 或部署包，使用 `project/.agents/scripts/validate-release-artifact-source.py --task-plan task_plan.md --progress progress.md --strict-trigger` 对 Release Artifact Source Gate 和 `.agent-state/runs/<run_id>/release-source/` 证据包做机器级一致性检查；该脚本只验证证据，不生成发布产物或执行部署。`risk-accepted` 必须使用 `Source mode=blocked`，并能追溯到完整 `Verification Waivers`。
 High / release 任务收口时，使用 `project/.agents/scripts/validate-evidence-waivers.py --task-plan task_plan.md --progress progress.md --strict-trigger` 检查 `Final Evidence Ledger` 与 `Verification Waivers` 的结构完整性；`WAIVED` 必须按 acceptance id 匹配 waiver，不能复用无关的单条 waiver。
@@ -104,10 +104,10 @@ High / release 任务收口时，使用 `project/.agents/scripts/validate-eviden
 - 小任务走 fast path：最小合理改动、最小必要验证、简洁汇报。
 - 复杂任务才走三文件：跨模块、需求不清、风险较高、需要 handoff 或需要交付核对时才升级。
 - 仅步骤数量不是复杂任务判断依据；步骤较多但影响清晰、风险低、无需 handoff 时，仍优先 fast path。
-- full profile hooks 只检查 workflow 资产，不运行业务构建、不自动生成 Graphify 图谱。
+- full profile hooks 只检查 workflow 资产，不运行业务构建、不自动生成 Structural Index / Graphify 图谱或 CodeGraph 索引。
 - hooks flags、locks、smoke markers、run evidence 和 active-task scratch state 新写入 `.agent-state/`；`.agents/state` / `.agents/runs` 只做旧路径兼容读取。
 - `.agents/tasks` 只做已完成任务的 handoff 归档；运行中的 active task 不依赖写入 `.agents/tasks`，不可写时降级到 `.agent-state/tasks/archive-ready/` 或输出手工归档建议。
-- Graphify stale checker 只标记风险，不替代显式刷新。
+- Graphify stale checker 只标记风险，不替代显式刷新；CodeGraph freshness / trial status 必须来自显式查询或试点 metadata，不由默认 hook 推断。
 - document ingestion 只在显式 profile 中提供，不进入默认 base/full，不自动启用 MarkItDown MCP。
 - browser regression 只在显式 profile 中提供，不进入默认 base/full。
 - `Impact Scope` 只辅助 `Risk Tier` 判断，不新增第二套风险分级。
@@ -490,7 +490,7 @@ browser regression 的默认定位是显式页面回归入口，不进入 hooks�
 .agents/scripts/run-workflow-evals.sh
 ```
 
-`run-workflow-evals.sh` 会执行低成本 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、staged sensitive/runtime blocker、Release Artifact Source Gate strict validator、Evidence / Waiver validator、traceability validator、role review packet validator、knowledge promotion validator、workflow overlay boundary validator、Execution Loop Health、agent over-claim 和 hooks duplicate strict mode；复杂 fixture 逐步放入 `.agents/evals/behavior/run_behavior_evals.py`，shell 仍是总入口。
+`run-workflow-evals.sh` 会执行低成本 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、CodeGraph no-auto-index / no-watch、staged sensitive/runtime blocker、Release Artifact Source Gate strict validator、Evidence / Waiver validator、traceability validator、role review packet validator、knowledge promotion validator、workflow overlay boundary validator、Execution Loop Health、agent over-claim 和 hooks duplicate strict mode；复杂 fixture 逐步放入 `.agents/evals/behavior/run_behavior_evals.py`，shell 仍是总入口。
 
 9. 再按 `.agents/evals/` 里的 smoke cases 做一轮人工抽样
 
@@ -502,30 +502,33 @@ browser regression 的默认定位是显式页面回归入口，不进入 hooks�
 .agents/scripts/verify-windows-browser-regression-smoke.sh
 ```
 
-## Graphify 受控刷新
+## Structural Index / Graphify / CodeGraph 受控刷新
 
-Graphify 默认不启用，也不接 hooks。真实项目需要图谱时，只能显式运行：
+Structural Index 默认不启用，也不接 hooks。当前内置受控刷新脚本面向 Graphify；真实项目需要图谱时，只能显式运行：
 
 ```bash
 .agents/scripts/graphify-refresh.sh --dry-run <source-root> [...]
 .agents/scripts/graphify-refresh.sh --yes <source-root> [...]
 ```
 
-Graphify Decision 只用四种模式：
+Structural Index Decision 使用以下模式：
 
-- `none`：不使用 Graphify。
-- `query-existing`：只读取已有 fresh 图谱辅助定位，不刷新、不生成大产物。
-- `refresh-dry-run`：只预览刷新范围、成本和产物影响，不生成正式图谱。
-- `refresh-and-query`：用户明确同意后刷新并读取结果。
+- `none`：不使用结构索引。
+- `query-existing`：只读取已有 fresh 图谱 / 索引辅助定位，不刷新、不生成大产物。
+- `refresh-dry-run`：Graphify 只预览刷新范围、成本和产物影响，不生成正式图谱；CodeGraph 不使用通用 dry-run，除非项目显式定义试点命令。
+- `trial-index-codegraph`：CodeGraph 项目级显式试点建索引 / 同步模式；必须记录授权、scope、cache / ignore 边界、owner、version、dirty state 和清理方式。
+- `refresh-and-query`：Graphify 在用户明确同意后刷新并读取结果；不得用来表示 CodeGraph 自动建索引 / watch。
 
 约束：
 - `<source-root>` 必须是真实业务源码目录，不能是项目根目录 `.`
 - 未安装 `graphify` 时，脚本不会生成图谱，只会提示安装缺口
+- CodeGraph 可作为项目级显式试点或已配置 MCP 只读工具，用于调用链 / impact / symbol search；只读 query 必须回到源码 / 测试确认，不得默认全局安装、自动 watch、自动 index 或自动改 hooks
 - 脚本不会修改 `.codex/hooks.json`
-- tooling-router 只能 plan / validate Graphify 决策和 freshness，不能在 run 模式自动刷新
+- tooling-router 可运行项目显式配置的只读 `graph-code-query`；不能在 run 模式自动刷新 Graphify、索引 CodeGraph 或启动 CodeGraph watch
 - 成功刷新后，再人工更新 `project-conventions.md` 里的 Graphify 状态和时间
 - 成功刷新后，`graphify-out/REFRESH_METADATA.md` 会记录 `Source snapshots`；stale checker 优先用 snapshot 判断图谱是否过期，旧 metadata 才 fallback 到文件 mtime
 - 如果启用了 full profile，Stop hook 只会静默运行 stale checker 写入 `.agent-state/flags/graphify-stale.flag`，不会自动重建图谱；旧 `.agents/state/graphify-stale.flag` 只做兼容读取
+- `.codegraph/` 和 `codegraph-out/` 是本地派生索引 / 缓存，必须像 `graphify-out/` 一样排除默认搜索、context pack 和业务 Git。
 
 ## 复杂任务执行硬化
 
@@ -543,7 +546,7 @@ Graphify Decision 只用四种模式：
 
 ## 不要一开始就做的事
 
-- 不要默认启用 Graphify
+- 不要默认启用 Structural Index / Graphify / CodeGraph
 - 不要把 `requirements-to-plan` 和 `ship-check` 改成隐式触发
 - 不要让 hooks 自动接入多个来源
 - 不要用 hooks 自动改写 WSL / Windows 路径；稳定路径应写进 references 并由 agent 显式选择

@@ -80,7 +80,7 @@ refuse_source() {
     ""|"."|"/")
       fail "refusing workspace root; pass one or more business source directories" 2
       ;;
-    .agents|.agents/*|.codex|.codex/*|.git|.git/*|graphify-out|graphify-out/*)
+    .agents|.agents/*|.codex|.codex/*|.git|.git/*|graphify-out|graphify-out/*|.codegraph|.codegraph/*|codegraph-out|codegraph-out/*)
       fail "refusing workflow or generated directory: $rel" 2
       ;;
     node_modules|node_modules/*|dist|dist/*|build|build/*|coverage|coverage/*|target|target/*)
@@ -90,7 +90,7 @@ refuse_source() {
 }
 
 has_supported_code() {
-  find "$1" -type f \
+  find "$1" -type f ! -path '*/graphify-out/*' ! -path '*/.codegraph/*' ! -path '*/codegraph-out/*' \
     \( -name '*.java' -o -name '*.kt' -o -name '*.scala' -o \
        -name '*.js' -o -name '*.jsx' -o -name '*.ts' -o -name '*.tsx' -o -name '*.vue' -o \
        -name '*.py' -o -name '*.go' -o -name '*.rs' -o -name '*.php' -o \
@@ -102,7 +102,7 @@ latest_source_mtime() {
   local latest
 
   latest=$(
-    find "$1" -type f ! -path '*/graphify-out/*' \
+    find "$1" -type f ! -path '*/graphify-out/*' ! -path '*/.codegraph/*' ! -path '*/codegraph-out/*' \
       \( -name '*.java' -o -name '*.kt' -o -name '*.scala' -o \
          -name '*.js' -o -name '*.jsx' -o -name '*.ts' -o -name '*.tsx' -o -name '*.vue' -o \
          -name '*.py' -o -name '*.go' -o -name '*.rs' -o -name '*.php' -o \

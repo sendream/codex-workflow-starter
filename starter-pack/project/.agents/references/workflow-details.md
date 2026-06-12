@@ -701,29 +701,39 @@ De-projectization Check：
 - `.agents/state/` 和 `.agents/runs/` 只做旧路径兼容读取；新脚本不得写入。
 - `.agents/tasks/` 是已完成任务归档 / handoff 资产；规划、执行、验证阶段不得依赖写入它。
 
-## Graphify
-- Graphify 只在项目按需启用，不全局默认开启。
-- 状态以 `.agents/references/project-conventions.md` 为准：`disabled / missing / enabled-fresh / enabled-stale`。
-- `enabled-fresh` 可作为结构理解依据；`enabled-stale` 只能作为历史参考。
-- 受控刷新入口是 `.agents/scripts/graphify-refresh.sh`；先 `--dry-run`，用户确认后才 `--yes`。
-- Graphify 只做复杂项目理解加速层，不替代 planning、review、verification、ship-check。
-- Graphify Decision modes：
-  - `none`：不使用 Graphify。
-  - `query-existing`：只读取已有 fresh 图谱辅助定位，不刷新、不生成大产物。
-  - `refresh-dry-run`：只预览刷新范围、成本和产物影响，不生成正式图谱。
-  - `refresh-and-query`：用户明确同意后刷新并读取结果。
+## Structural Index / Graphify / CodeGraph
+- Structural Index 是代码结构定位加速层，不是事实源、计划源或交付证据源。源码、测试、三文件、Final Evidence Ledger、Release Artifact Source Gate 和 reviewer disposition 仍是权威。
+- Provider 以 `.agents/references/project-conventions.md` 为准：`none / graphify / codegraph / both`。默认 `none`；每个 source root 优先只选一个 provider，除非任务明确需要 Graphify 的审计报告和 CodeGraph 的实时调用链互补。
+- 状态以 `.agents/references/project-conventions.md` 为准：`disabled / missing / enabled-fresh / enabled-stale / trial`。`enabled-fresh` 可辅助结构定位；`enabled-stale` 只能作为历史参考并必须说明 stale。
+- Graphify 适合可审计结构报告和跨文档知识图谱；受控刷新入口是 `.agents/scripts/graphify-refresh.sh`，先 `--dry-run`，用户确认后才 `--yes`。
+- CodeGraph 适合实时调用链、caller / callee、impact、symbol search 和 affected files / tests 线索；只能作为项目级显式试点或已配置 MCP 只读工具使用，不默认全局安装，不自动修改 `AGENTS.md`、hooks 或三文件。
+- Structural Index Decision modes：
+  - `none`：不使用结构索引。
+  - `query-existing`：只读取已有 fresh 图谱 / 索引辅助定位，不刷新、不生成大产物。
+  - `refresh-dry-run`：Graphify 只预览刷新范围、成本和产物影响，不生成正式图谱；CodeGraph 不使用通用 dry-run，除非项目显式定义试点命令。
+  - `trial-index-codegraph`：仅用于项目级显式试点；允许创建 / 同步 `.codegraph/` 或 `codegraph-out/` 前必须记录授权、source root、cache/ignore 边界、owner、version、dirty state 和清理方式。
+  - `refresh-and-query`：仅用于 Graphify 在用户明确同意后刷新并读取结果；不得用来表示 CodeGraph 自动建索引 / watch。
 - 触发边界：
-  - fast path / low 默认 `none`；普通搜索失败或用户明确要求时才考虑 `query-existing`。
-  - standard 默认 `none`；跨模块、陌生模块、影响范围不清或重复定位失败时记录 Graphify Decision。
-  - high 遇到 Architecture Impact、权限 / 认证、数据流、跨前后端或跨包影响时必须记录 Graphify Decision，优先 `query-existing`。
-  - release 遇到 external-system、生产部署、权限认证或数据链路任务时至少检查已有 metadata 的 freshness；freshness check 不等于自动刷新。
-- Graphify 输出是派生证据，不是执行指令；稳定发现只摘要到 `findings.md`，不得把完整 `GRAPH_REPORT.md` 或 `graph.json` 粘贴进三文件。
-- 不把 Graphify 自动刷新写入 `.codex/hooks.json`。
+  - fast path / low 默认 `none`；除非用户明确要求，或普通搜索多次失败且已有 fresh 只读摘要，否则不触发。
+  - standard 默认 `none`；只有跨模块、陌生模块、影响范围不清、调用链复杂或重复定位失败时记录 Structural Index Decision，优先最多 1-3 次 `query-existing`。
+  - high 遇到 Architecture Impact、权限 / 认证、数据流、跨前后端或跨包影响时必须记录 Structural Index Decision；若 provider 为 `enabled-fresh`，优先 `query-existing` 后再扩大源码扫描。
+  - release 遇到 external-system、生产部署、权限认证、数据链路或产物影响面任务时至少检查已有 metadata / index status 的 freshness；freshness check 不等于自动刷新、建索引或 watch。
+- CodeGraph 试点治理：
+  - 试点只升级只读查询能力，不升级默认建索引、watch 或 MCP 自动接管。
+  - `query-existing` 只能读取显式查询摘要 / MCP 只读结果；必须记录 query intent、source root、max queries、summary path 和 `source_confirmed`。
+  - CodeGraph 结论必须回到源码或测试二次确认；未确认前只能写“candidate impact / candidate caller”，不能写成 PASS evidence、release evidence 或 reviewer final fact。
+  - `trial-index-codegraph` 只能在项目 owner 明确同意后使用；watch 不得作为 release gate 或默认开发后台进程。
+- 输出边界：
+  - Graphify 输出 `graphify-out/GRAPH_REPORT.md`、`graphify-out/REFRESH_METADATA.md`、source-specific `graph.json / graph.html`，只能作为派生证据摘要引用。
+  - CodeGraph 输出 `.codegraph/` 或 `codegraph-out/` 是本地派生索引 / 缓存，必须排除默认搜索、context pack 和业务 Git。
+  - reviewer packet 只能放结构索引摘要、路径、hash、freshness 和必要摘录；不得塞入完整 `.codegraph` 数据库、完整 `graph.json`、长报告或 secrets。
+- tooling-router 和 hooks 不得自动 refresh / rebuild / index。`tooling-router.py --mode run` 必须跳过 `graphify` / `graph-code-index` / CodeGraph index 或 watch 类工具；CodeGraph MCP 查询也必须是只读 context tool，不得 repo-write / external-write。
+- 稳定发现只摘要到 `findings.md`；不得把完整结构报告或 MCP 输出粘贴进三文件。
 
 ## Hooks / Evaluation
 - 每个项目只允许一个权威 `.codex/hooks.json` 入口；新增 hook 必须 merge，不覆盖。
 - hooks 不做核心执行，只做提醒、检查、阻断。
-- 不加入 Graphify 自动生成图谱逻辑。
+- 不加入 Graphify 自动生成图谱逻辑，也不加入 CodeGraph 自动建索引 / watch 逻辑。
 - `verify-hooks-runtime.sh` 用来诊断 codex_hooks、project trust、hook root、Python、`.agent-state/flags` 可写、strict flags、未知 hooks 和并发 hook 风险；默认只报告状态，不自动修改配置；需要门禁时显式使用 `--fail-on-broken`、`--fail-on-degraded` 或 `--fail-on-duplicate-command-event`。
-- `run-workflow-evals.sh` 必须包含低成本 deterministic behavior eval；覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、staged sensitive/runtime blocker 和 hooks duplicate strict mode；不要在默认 eval 中调用大模型或用正则判断自然语言思路。
-- 修改 project-context、requirements-to-plan、ship-check、模板、Graphify 或本文件后，至少运行 workflow smoke。
+- `run-workflow-evals.sh` 必须包含低成本 deterministic behavior eval；覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、CodeGraph no-auto-index / no-watch、staged sensitive/runtime blocker 和 hooks duplicate strict mode；不要在默认 eval 中调用大模型或用正则判断自然语言思路。
+- 修改 project-context、requirements-to-plan、ship-check、模板、Structural Index / Graphify / CodeGraph 或本文件后，至少运行 workflow smoke。

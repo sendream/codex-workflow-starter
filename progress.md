@@ -1,68 +1,66 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260611-reviewer-closeout-hardening`
+- Active task id: `20260612-structural-index-codegraph-integration`
 
 | item | value |
 |---|---|
-| active_task_id | `20260611-reviewer-closeout-hardening` |
+| active_task_id | `20260612-structural-index-codegraph-integration` |
 | phase | completed |
 | status | completed |
-| last_updated | 2026-06-11 |
-| summary | Reviewer assessment semantics were split into canonical `Trigger decision` and typed `Start result`; task closeout now validates referenced role-review packets; behavior eval coverage was expanded for low policy-auto misuse and missing reviewer packet artifacts. |
+| last_updated | 2026-06-12 |
+| summary | Structural Index is being tightened into a trial-ready model: CodeGraph read-only query is split from CodeGraph index/watch, query evidence must be source-confirmed, and automatic indexing remains blocked. |
 
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
 | risk_tier | high | task_plan.md#Risk Tier | workflow source repo change |
-| read_before_decide | done | local file review | existing reviewer / closeout validators and fixtures inspected |
-| implementation | done | git diff | docs/templates/validators/eval fixtures updated |
-| behavior_eval | done | command output | `run_behavior_evals.py` passed |
-| smoke | done | command output | `verify-workflow-smoke.sh` passed |
-| workflow_eval | done | command output | `run-workflow-evals.sh` passed |
-| isolated_reviewer | assessment-only | local runtime policy | subagent tool exists but current tool policy requires explicit user subagent/delegation request; deterministic validators used as fallback |
-| task_closeout | strict-pass | root validators | `validate-task-closeout.py` passed after three-file sync |
+| read_before_decide | done | local file review + prior research | existing Graphify docs/scripts/evals inspected |
+| requirements_to_plan | used | task_plan.md | user approved implementation |
+| test_first | used | behavior eval fixture | CodeGraph auto index/watch, staged `.codegraph`, raw structural packet and apply-local-exclude failures added before implementation |
+| structural_index | query-existing / trial-index-codegraph split | templates / workflow-details / tooling-map / validator | read-only `graph-code-query` is separate from run-disabled `graph-code-index`; CodeGraph query evidence requires source confirmation |
+| implementation | done | git diff | docs/templates/scripts/ignore/evals updated |
+| behavior_eval | pass | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | includes CodeGraph no-auto-index/watch, overlay pollution, raw packet artifacts, apply local exclude |
+| smoke | pass | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | includes Structural Index, Graphify compatibility and CodeGraph no-auto-index checks |
+| workflow_eval | pass | `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | includes deterministic behavior runner |
+| isolated_reviewer | completed | three read-only subagents | structural semantics, safety-overlay, fast-path/token-tax findings dispositioned |
+| task_closeout | completed | final validators | no waivers |
 
 ## Changed Files Manifest
 | path | type | reason |
 |---|---|---|
-| `starter-pack/project/AGENTS.md` | modified | narrows code review routing to formal review to reduce fast path flow tax |
-| `starter-pack/project/code_review.md` | modified | records canonical typed non-start / invalid packet reviewer outcomes |
-| `starter-pack/project/.agents/templates/progress.md` | modified | `Trigger decision` now only allows assessment values; Workflow Trace enum includes validator/budget outcomes |
-| `starter-pack/project/.agents/references/workflow-details.md` | modified | documents split reviewer semantics and fast/low reviewer boundary |
-| `starter-pack/project/.agents/scripts/validate-reviewer-assessment.py` | modified | rejects legacy runtime values in trigger decision under strict checks; rejects low policy-auto |
-| `starter-pack/project/.agents/scripts/validate-task-closeout.py` | modified | validates referenced role-review packet directories during closeout |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | updates reviewer fixtures and adds low policy-auto / missing packet regressions |
-| `docs/evidence/20260611-reviewer-closeout-hardening.md` | added | durable evidence summary for this task |
-| `task_plan.md`, `progress.md`, `findings.md` | modified | root handoff for current active task |
+| `starter-pack/project/AGENTS.md` | modified | Structural Index / CodeGraph strong routing and context budget boundaries |
+| `starter-pack/project/.agents/references/workflow-details.md` | modified | Structural Index provider model and no-auto-index rules |
+| `starter-pack/project/.agents/references/project-conventions.md` | modified | provider/status/cache policy |
+| `starter-pack/project/.agents/references/tooling-map.md` | modified | split `graph-code-query` from `graph-code-index` |
+| `starter-pack/project/.agents/templates/*.md` | modified | Structural Index fields and bootstrap checks |
+| `starter-pack/project/.agents/skills/*/SKILL.md` | modified | project-context and requirements-to-plan use provider model |
+| `starter-pack/project/.agents/scripts/*.py`, `*.sh` | modified | CodeGraph no-auto-index, read-only query, source confirmation validation and smoke coverage |
+| ignore files and `apply-starter-pack.sh` | modified | exclude `.codegraph/` and `codegraph-out/` |
+| eval fixtures | modified | CodeGraph auto index/watch and overlay pollution regressions |
+| `codex_multi_project_final_total_v5.md` | modified | canonical total plan aligned with Structural Index provider model |
+| `task_plan.md`, `progress.md`, `findings.md` | modified | root active task sync |
 
 ## Validation
 | command | exit_code | result | artifact |
 |---|---:|---|---|
-| `python3 -m py_compile starter-pack/project/.agents/scripts/validate-reviewer-assessment.py starter-pack/project/.agents/scripts/validate-task-closeout.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | docs/evidence/20260611-reviewer-closeout-hardening.md |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | docs/evidence/20260611-reviewer-closeout-hardening.md |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | docs/evidence/20260611-reviewer-closeout-hardening.md |
-| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | docs/evidence/20260611-reviewer-closeout-hardening.md |
-| `git diff --check` | 0 | pass | docs/evidence/20260611-reviewer-closeout-hardening.md |
-| root strict validators: evidence-waivers / reviewer-assessment / workflow-trace / knowledge-promotion / task-closeout | 0 | pass | docs/evidence/20260611-reviewer-closeout-hardening.md |
+| `python3 -m py_compile starter-pack/project/.agents/scripts/tooling-router.py starter-pack/project/.agents/scripts/classify-worktree-dirty.py starter-pack/project/.agents/scripts/validate-workflow-overlay-boundary.py starter-pack/project/.agents/scripts/validate-workflow-trace-consistency.py starter-pack/project/.agents/scripts/validate-role-review-packet.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal output |
+| `bash -n starter-pack/scripts/apply-starter-pack.sh starter-pack/project/.agents/scripts/verify-workflow-smoke.sh starter-pack/project/.agents/scripts/graphify-refresh.sh && sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | terminal output |
+| `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal output |
+| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | terminal output |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | terminal output |
+| `tmpdir=$(mktemp -d); starter-pack/scripts/apply-starter-pack.sh --project-dir "$tmpdir/project" --profile full --merge-hooks; "$tmpdir/project/.agents/scripts/verify-workflow-smoke.sh"` | 0 | pass | temporary full-profile smoke |
+| `git diff --check` | 0 | pass | terminal output |
 
-## Acceptance Evidence
-| acceptance_id | scenario_id | case_class | evidence | status |
-|---|---|---|---|---|
-| RC-A1 | RC-S1, RC-S2 | negative / positive | behavior eval / smoke | pass |
-| RC-A2 | RC-S2 | positive | behavior eval / smoke | pass |
-| RC-A3 | RC-S3 | negative | behavior eval | pass |
-| RC-A4 | RC-S4 | negative | behavior eval | pass |
-| RC-A5 | RC-S5 | boundary | smoke / diff review | pass |
-
-## Final Evidence Ledger
-| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
-|---|---|---|---|---|---|---|---|
-| RC-A1 | RC-S1, RC-S2 | negative / positive | PASS | behavior eval / smoke | PASS | docs/evidence/20260611-reviewer-closeout-hardening.md | trigger decision now canonical |
-| RC-A2 | RC-S2 | positive | PASS | behavior eval / smoke | PASS | docs/evidence/20260611-reviewer-closeout-hardening.md | typed start result enum and strict validation updated |
-| RC-A3 | RC-S3 | negative | PASS | behavior eval | PASS | docs/evidence/20260611-reviewer-closeout-hardening.md | low policy-auto fixture fails |
-| RC-A4 | RC-S4 | negative | PASS | behavior eval | PASS | docs/evidence/20260611-reviewer-closeout-hardening.md | closeout rejects missing referenced packet |
-| RC-A5 | RC-S5 | boundary | PASS | smoke / diff review | PASS | docs/evidence/20260611-reviewer-closeout-hardening.md | formal review routing narrowed |
+## Role Review Summary
+| role | trigger | packet | verdict | evidence level | disposition |
+|---|---|---|---|---|---|
+| structural-semantics | user-requested final multiagent review | subagent `019eb7f9-a402-7881-b72e-9e4043507219` | blocking S1 found then fixed | direct | accepted; fixed provider/status `trial` drift, CodeGraph metadata fields, README mode wording, Graphify-only residual terms |
+| safety-overlay | user-requested final multiagent review | subagent `019eb7f9-c8cf-7261-88b7-7b95ccea60eb` | non-blocking S2/S3 found then fixed | direct | accepted; fixed nested local exclude, Graphify refresh CodeGraph cache exclusion, table-driven raw structural packet eval |
+| fast-path-token-tax | user-requested final multiagent review | subagent `019eb7f9-e306-7233-aa79-13cf9e932666` | non-blocking S2/S3 found then fixed | direct | accepted; fixed CodeGraph no-watch eval, provider/status drift, total-plan residual wording |
+| rule-consistency | user-requested pre-commit review | subagent `019eb960-30fd-78b2-a67e-67c0f830445c` | major findings found then fixed; final minor addressed | direct | accepted; fixed source_confirmed required semantics, trajectory CodeGraph mode, AGENTS wording, graph-code-map legacy comment |
+| script-eval | user-requested pre-commit review | subagent `019eb960-a10b-7223-b563-a3468a530e50` | blocking findings found then fixed; final minor addressed | direct | accepted; fixed trial-index auto-index detection, provider=both confirmation, graph-code-query read-only policy, positive confirmed query fixture |
+| quant-sync-risk | user-requested pre-sync review | subagent `019eb960-c2c4-7b02-929c-7b6cb3d54f03` | sync constraints identified | direct | accepted; sync must avoid --overwrite, --overwrite-references, --overwrite-gitignore; quant dirty worktree noted |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
@@ -74,59 +72,13 @@
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user request: “开始高质量实施和优化。” |
-| Allowed write scope | workflow source repo starter-pack validators/templates/docs/evals and root three files |
+| Authorization source | user request: “开始高质量落地实施，完成后用多agent深度审核一次” |
+| Allowed write scope | workflow source repo starter-pack/docs/evals/scripts/templates and root three files |
 | Prohibited actions | business-project-write / deploy / push / global Codex Home modification |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
-## Isolated Reviewer
-| item | value |
-|---|---|
-| Required assessment | yes |
-| Trigger decision | assessment-only |
-| Reason | high workflow-source task; subagent tool exists but current runtime tool contract requires explicit user request for subagents/delegation. This turn requested high-quality implementation, not subagent delegation; deterministic strict validators and evals were used as fallback. |
-| Authorization scope | not-needed |
-| Authorization source | runtime tool policy; no autonomous reviewer start |
-| Start required | no |
-| Runtime policy status | explicit-delegation-required |
-| Start result | not-needed |
-| Reviewer tool | Codex subagent available but not started |
-| Model policy | inherit-main-model |
-| Reasoning effort | not-needed |
-| Timeout policy | not-needed |
-| Runtime-enforced budget | not-needed |
-| Input package | not-created |
-| Packet validator status | not-needed |
-| Packet validator command | not-needed |
-| Packet validator exit code | not-needed |
-| Packet validator artifact | not-needed |
-| Review focus | reviewer assessment / closeout gate hardening |
-| Secret handling | not-needed |
-| Verdict | not-needed |
-| Disposition | accepted |
-| Fallback | py_compile + behavior eval + smoke + workflow eval + root validators |
-
-## Reviewer Start Authority
-| item | value |
-|---|---|
-| Authority mode | not-needed |
-| Authority source | no explicit subagent/delegation request in current turn |
-| Scope | read-only reviewer |
-| Active task id | `20260611-reviewer-closeout-hardening` |
-| Run ID | not-needed |
-| Repo path | `/home/lsy/code/codex-workflow` |
-| Authorized roles | not-needed |
-| Max reviewers | 0 |
-| External model allowed | no |
-| Expires | active task completion |
-
-## Role Review Summary
-| role | trigger | packet | verdict | evidence level | disposition |
-|---|---|---|---|---|---|
-| not-needed | runtime policy / no explicit subagent request | not-created | not-needed | direct | accepted |
-
 ## Handoff
 - Current phase: completed.
-- Root strict validators passed after three-file sync.
-- Business project synchronization was not requested for this turn and has not been performed.
+- No business projects have been modified before commit; quant sync is authorized as the next step.
+- Fresh validation passed and reviewer findings have been dispositioned.

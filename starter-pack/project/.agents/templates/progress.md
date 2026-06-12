@@ -8,8 +8,9 @@
 - 当前负责事项：待填写
 - Template scale：compact / normal / full
 - Current focus：待填写
-- Graphify Decision：none / query-existing / refresh-dry-run / refresh-and-query
-- Graphify freshness：fresh / stale / missing / unknown / not-needed
+- Structural Index provider：none / graphify / codegraph / both
+- Structural Index Decision：none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query
+- Structural Index freshness：fresh / stale / missing / unknown / not-needed
 - 三文件状态：active / archived / needs-sync / stale
 - Next Action：待填写
 - Blocked By：none / 待填写
@@ -51,7 +52,7 @@
 | test_strategy | not-needed / drafted / checked | 待填写 |
 | test_evidence_gate | not-needed / required / done / waived | 待填写 |
 | defect_management | not-needed / drafted / triaged / verified / waived | 待填写 |
-| Graphify | none / query-existing / refresh-dry-run / refresh-and-query | freshness: fresh / stale / missing / unknown；reason: 待填写 |
+| structural_index | none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query | provider: none / graphify / codegraph / both；status: disabled / missing / enabled-fresh / enabled-stale / trial；freshness: fresh / stale / missing / unknown；reason: 待填写 |
 | ship-check | not-needed / used | 待填写 |
 | code_review | not-needed / micro-local-check / local-checklist / enhanced-review | 待填写 |
 | task_closeout | not-needed / focused / strict-pass / strict-fail | validator / artifact / reason: 待填写 |
@@ -61,6 +62,13 @@
 | sensitive_guard | not-needed / warning / strict-block / reviewed | 待填写 |
 | push_gate | not-needed / done / blocked | 待填写 |
 | external_skill_intake | not-needed / catalog-only / repo-local / tooling-router / rejected / trial | 待填写 |
+
+## Structural Index Query Evidence
+> 仅记录本轮结构索引查询摘要。CodeGraph / Graphify 输出不是事实源；`source_confirmed=no` 的结果只能作为候选影响面，不能作为 PASS evidence、release evidence 或 reviewer final fact。
+
+| provider | status | decision | query_intent | source_root | query_count | summary_path | source_confirmed | notes |
+|---|---|---|---|---|---|---|---|---|
+| none / graphify / codegraph / both | disabled / missing / enabled-fresh / enabled-stale / trial | none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query | impact / callers / callees / affected-tests / symbol-search / not-needed | `待填写` / not-needed | 0 / 1 / 3 / explicit | `.agent-state/runs/<run_id>/structural-index/...` / not-needed | yes / no / not-needed | 待填写 |
 
 ## Review / Audit Boundary
 > 审查、评估、核查、复盘、还原执行过程或“是否符合 workflow”类任务填写；默认只读。接受 finding 不等于授权实现。可用 `.agents/scripts/validate-review-authorization.py --strict-trigger` 检查。
@@ -170,7 +178,7 @@
 | category | count | action | notes |
 |---|---:|---|---|
 | sensitive | 0 | excluded / reviewed / blocked / not-needed | `.env`、密钥、token、私钥等 |
-| generated | 0 | excluded / reviewed / blocked / not-needed | 构建产物、日志、缓存、graphify-out、数据库文件等 |
+| generated | 0 | excluded / reviewed / blocked / not-needed | 构建产物、日志、缓存、graphify-out、.codegraph、codegraph-out、数据库文件等 |
 | workflow-state | 0 | included / excluded / reviewed / not-needed | `.agents`、`.codex`、三文件等 |
 | source-or-doc | 0 | included / excluded / reviewed / not-needed | 本任务源代码或文档 |
 | large | 0 | excluded / reviewed / blocked / not-needed | 大文件或部署包 |

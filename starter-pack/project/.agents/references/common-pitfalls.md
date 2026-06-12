@@ -57,11 +57,11 @@ Refresh when: 同类误判、常见故障模式或检查路径发生变化时更
 - Correct check: 业务子仓库默认忽略 `src/graphify-out/`；需要提交报告时，只按团队策略单独处理轻量 `GRAPH_REPORT.md`
 - Related files/modules: `.gitignore`, `graphify-out/GRAPH_REPORT.md`, `.agents/scripts/graphify-stale-check.sh`
 
-## Pitfall: Graphify As Default Flow Tax
-- Symptom: 普通 bugfix 或 fast path 任务也开始读取 / 刷新图谱，任务启动成本明显变高
-- Real cause: 把 Graphify 当成默认项目理解入口，而不是复杂关系定位工具
-- Wrong shortcut to avoid: 所有 standard 任务都强制写完整 Graphify 段，或让 tooling-router run 自动刷新图谱
-- Correct check: fast path / low 默认 `none`；standard 只有跨模块、陌生模块、影响范围不清或重复定位失败才记录 Graphify Decision；`refresh-and-query` 必须用户显式授权
+## Pitfall: Structural Index As Default Flow Tax
+- Symptom: 普通 bugfix 或 fast path 任务也开始读取 / 刷新图谱、启动 CodeGraph 索引或查询结构缓存，任务启动成本明显变高
+- Real cause: 把 Structural Index / Graphify / CodeGraph 当成默认项目理解入口，而不是复杂关系定位工具
+- Wrong shortcut to avoid: 所有 standard 任务都强制写完整 Structural Index 段，或让 tooling-router run 自动刷新 Graphify / 自动启动 CodeGraph watch 或 index
+- Correct check: fast path / low 默认 `none`；standard 只有跨模块、陌生模块、影响范围不清或重复定位失败才记录 Structural Index Decision；Graphify `refresh-and-query` 必须用户显式授权，CodeGraph index/watch 只能作为显式试点
 - Related files/modules: `.agents/references/workflow-details.md`, `.agents/references/tooling-map.md`, `task_plan.md`, `progress.md`
 
 ## Pitfall: Runtime Data In Push

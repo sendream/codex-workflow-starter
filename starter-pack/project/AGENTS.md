@@ -8,8 +8,8 @@
 ## Context Budget
 - 本文件只保留跨任务硬规则、任务分流和按需路由。
 - 细节按需读取：`.agents/references/workflow-details.md`、`code_review.md`、`.agents/skills/*/SKILL.md`、`.agents/templates/*`。
-- 不为小任务加载三文件、模板、Graphify、tooling map、ship-check 或 code review 细则。
-- 默认搜索 / 上下文打包应尊重 `.rgignore`、`.geminiignore`、`.repomixignore`、`.aiderignore`；`.agent-state/`、`.agents/tasks/` 和 `graphify-out/` 只通过显式 artifact / manifest / Graphify Decision 读取。
+- 不为小任务加载三文件、模板、Structural Index / Graphify / CodeGraph、tooling map、ship-check 或 code review 细则。
+- 默认搜索 / 上下文打包应尊重 `.rgignore`、`.geminiignore`、`.repomixignore`、`.aiderignore`；`.agent-state/`、`.agents/tasks/`、`graphify-out/`、`.codegraph/` 和 `codegraph-out/` 只通过显式 artifact / manifest / Structural Index Decision 读取。
 
 ## Local Workflow Overlay Boundary
 - `AGENTS.md`、`code_review.md`、`task_plan.md`、`progress.md`、`findings.md`、`.agents/`、`.agent-state/`、`.rgignore`、`.geminiignore`、`.repomixignore` 和 `.aiderignore` 默认是本地 agent workflow overlay，不属于业务源码交付物。
@@ -105,7 +105,7 @@ Complex-task path 触发任一条件即启用：
 | UI / 浏览器 / release 级可视回归 | `.agents/references/browser-regression.md`（如项目启用） |
 | high / release 或需要外部质量工具 | `.agents/references/tooling-map.md`，优先 `.agents/scripts/tooling-router.py --mode plan` |
 | 不确定当前场景该运行哪个 workflow validator，或修改了 validators / gates / templates 后需要选择回归入口 | `.agents/references/validator-map.md`；它只是索引，不是新 gate，不要求 fast path 运行全量 validators |
-| Graphify 决策、状态、刷新或 stale 判断 | `.agents/references/workflow-details.md` 的 Graphify Decision、`.agents/references/project-conventions.md` 和 graphify scripts；不自动生成图谱 |
+| Structural Index / Graphify / CodeGraph 决策、状态、刷新、索引或 stale 判断 | `.agents/references/workflow-details.md` 的 Structural Index Decision、`.agents/references/project-conventions.md`、`graph-code-query` / `graph-code-index` 工具边界和 graph scripts；不自动生成图谱或代码索引 |
 | skill 新增或大改 | Codex `$skill-creator` + `.agents/scripts/validate-local-skills.py` |
 | 从外部 skill catalog 引入 skill 或工具 | `.agents/references/workflow-details.md` 的 External Skill Intake；确定性 CLI / CI / 日志抓取优先走 `tooling-map.md` + `tooling-router.py` |
 | commit / push | 本文件 Push Gate + `code_review.md` Push review |
@@ -127,7 +127,7 @@ Complex-task path 触发任一条件即启用：
 - 审查 / 评估 / 核查 / 复盘类请求默认只读；finding、建议、Conditional Pass 或用户认可审查结论，都不是实现授权。转入写文件必须重新确认写入范围。
 - 普通 workspace 内代码编辑、读文件、搜索和本地非破坏性 test / lint / build 不需要人工确认；只在 commit / push、外部写、破坏性操作、生产或敏感操作前确认。
 - delivery cleanup 不是删除本地 workflow overlay 的授权；“不要上传 / 不要提交 agent 文件”只表示从 staging、Git tracking 或交付包排除，不表示 `rm -rf .agents`、删除 `AGENTS.md` 或清空三文件。
-- Graphify refresh 是风险动作：只能显式运行 `.agents/scripts/graphify-refresh.sh --dry-run <source-root>`，用户确认后才允许 `--yes`；tooling-router 和 hooks 不得自动刷新。
+- Structural Index refresh / indexing 是风险动作：Graphify 只能显式运行 `.agents/scripts/graphify-refresh.sh --dry-run <source-root>`，用户确认后才允许 `--yes`；CodeGraph / MCP 索引也必须显式启用和授权；tooling-router 和 hooks 不得自动刷新图谱或代码索引。
 - 新写入的 hooks flags、locks、smoke markers、run evidence 和 active-task scratch state 必须进入 `.agent-state/`；`.agents/state` / `.agents/runs` 只做旧路径兼容读取，`.agents/tasks` 只做已完成任务归档。
 - Pattern Escalation Gate：同一缺陷家族出现第 2 个，或验收清单 / 同构模块任务暴露相似问题时，不继续逐点补洞；先做短时 sibling audit，再决定局部修复、批量修复或记录 waiver。
 - Dependency / Browser Patch Gate：涉及第三方 UI / DOM 库、浏览器自动化或 `patch-package` 时，先做最小复现和官方 / 版本 / 配置确认；优先 wrapper / adapter，第三方补丁只能作为最后手段并记录回滚和回归证据。

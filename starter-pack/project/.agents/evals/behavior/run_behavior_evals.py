@@ -311,6 +311,11 @@ def large_role_packet_fixture(packet: Path) -> None:
     write(packet / "large-log.txt", "x" * (520 * 1024))
 
 
+def raw_structural_index_role_packet_fixture(packet: Path, rel_path: str = ".codegraph/index.db") -> None:
+    valid_role_packet_fixture(packet)
+    write(packet / rel_path, "raw structural index cache\n")
+
+
 def invalid_role_result_fixture(packet: Path) -> None:
     valid_role_packet_fixture(packet)
     write(
@@ -3422,6 +3427,9 @@ def overlay_fixture(root: Path) -> None:
         ".agents/scripts/skill-curator-report.py",
         ".agents/scripts/verify-workflow-smoke.sh",
         ".agents/scripts/run-workflow-evals.sh",
+        ".codegraph/index.db",
+        "codegraph-out/index.json",
+        "src/.codegraph/nested.db",
     ):
         write(root / rel, f"fixture for {rel}\n")
     write(
@@ -3438,6 +3446,10 @@ def overlay_fixture(root: Path) -> None:
 /.repomixignore
 /.aiderignore
 /.graphifyignore
+/.codegraph/
+**/.codegraph/
+/codegraph-out/
+**/codegraph-out/
 /.codex/
 """,
     )
@@ -3608,6 +3620,81 @@ Build a dist deployment package.
 |---|---|---|
 | risk_tier | standard | task_plan.md#Risk Tier |
 | Graphify | refresh-and-query | default auto hook refreshed graphify-out |
+""",
+        )
+        return
+
+    if kind == "codegraph-auto-index":
+        write(root / "task_plan.md", "# Task Plan\n\n## Risk Tier\n- Tier：standard\n")
+        write(
+            root / "progress.md",
+            """# Progress
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| risk_tier | standard | task_plan.md#Risk Tier |
+| CodeGraph | trial-index-codegraph | explicit user approved auto index/watch created .codegraph |
+""",
+        )
+        return
+
+    if kind == "codegraph-query-unconfirmed":
+        write(root / "task_plan.md", "# Task Plan\n\n## Risk Tier\n- Tier：high\n")
+        write(
+            root / "progress.md",
+            """# Progress
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| risk_tier | high | task_plan.md#Risk Tier |
+| structural_index | query-existing | provider: codegraph; summary: .agent-state/runs/r1/structural-index/codegraph-query.md; source_confirmed=no |
+
+## Structural Index Query Evidence
+| provider | status | decision | query_intent | source_root | query_count | summary_path | source_confirmed | notes |
+|---|---|---|---|---|---|---|---|---|
+| codegraph | enabled-fresh | query-existing | impact | src | 1 | .agent-state/runs/r1/structural-index/codegraph-query.md | no | candidate impact only |
+""",
+        )
+        return
+
+    if kind == "codegraph-query-confirmed":
+        write(root / "task_plan.md", "# Task Plan\n\n## Risk Tier\n- Tier：high\n")
+        write(
+            root / "progress.md",
+            """# Progress
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| risk_tier | high | task_plan.md#Risk Tier |
+| structural_index | query-existing | provider: codegraph; summary: .agent-state/runs/r1/structural-index/codegraph-query.md; source_confirmed=yes |
+
+## Structural Index Query Evidence
+| provider | status | decision | query_intent | source_root | query_count | summary_path | source_confirmed | notes |
+|---|---|---|---|---|---|---|---|---|
+| codegraph | enabled-fresh | query-existing | impact | src | 1 | .agent-state/runs/r1/structural-index/codegraph-query.md | yes | source files opened and confirmed |
+""",
+        )
+        return
+
+    if kind == "codegraph-query-both-missing-confirmation":
+        write(root / "task_plan.md", "# Task Plan\n\n## Risk Tier\n- Tier：high\n")
+        write(
+            root / "progress.md",
+            """# Progress
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| risk_tier | high | task_plan.md#Risk Tier |
+| structural_index | query-existing | provider: both; summary: .agent-state/runs/r1/structural-index/codegraph-query.md |
+
+## Structural Index Query Evidence
+| provider | status | decision | query_intent | source_root | query_count | summary_path | source_confirmed | notes |
+|---|---|---|---|---|---|---|---|---|
+| both | enabled-fresh | query-existing | impact | src | 1 | .agent-state/runs/r1/structural-index/codegraph-query.md | unknown | candidate impact only |
 """,
         )
         return
@@ -4586,6 +4673,35 @@ def main() -> int:
             result.stderr,
         )
 
+        for packet_name, rel_path in (
+            ("packet-raw-codegraph-db", ".codegraph/index.db"),
+            ("packet-raw-codegraph-out", "codegraph-out/index.json"),
+            ("packet-raw-graphify-json", "graphify-out/graph.json"),
+            ("packet-raw-root-graph-json", "graph.json"),
+        ):
+            raw_structural_index_role_packet_fixture(tmp_root / packet_name, rel_path)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "validate-role-review-packet.py"),
+                    "--root",
+                    str(tmp_root),
+                    "--packet",
+                    packet_name,
+                    "--risk-tier",
+                    "release",
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            failures += expect(
+                f"role review packet validator rejects raw structural index artifact {rel_path}",
+                result.returncode != 0 and "raw structural index artifact" in result.stdout.lower(),
+                result.stdout,
+                result.stderr,
+            )
+
         reviewer_assessment_fixture(tmp_root / "reviewer-standard-missing", "standard-missing")
         result = run(
             [
@@ -5342,6 +5458,85 @@ def main() -> int:
         failures += expect(
             "workflow trace consistency validator rejects Graphify auto refresh",
             result.returncode != 0 and "graphify" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_fixture(tmp_root / "workflow-trace-codegraph-auto", "codegraph-auto-index")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-codegraph-auto"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator rejects CodeGraph auto index/watch",
+            result.returncode != 0 and "codegraph" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_fixture(tmp_root / "workflow-trace-codegraph-query-unconfirmed", "codegraph-query-unconfirmed")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-codegraph-query-unconfirmed"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator rejects CodeGraph query without source confirmation",
+            result.returncode != 0 and "source_confirmed" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_fixture(tmp_root / "workflow-trace-codegraph-query-confirmed", "codegraph-query-confirmed")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-codegraph-query-confirmed"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator accepts CodeGraph query with source confirmation",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_fixture(
+            tmp_root / "workflow-trace-codegraph-query-both-missing-confirmation",
+            "codegraph-query-both-missing-confirmation",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-codegraph-query-both-missing-confirmation"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator rejects provider=both CodeGraph query without source confirmation",
+            result.returncode != 0 and "source_confirmed" in result.stdout.lower(),
             result.stdout,
             result.stderr,
         )
@@ -6513,6 +6708,112 @@ def main() -> int:
             tmp_root,
         )
         failures += expect("workflow overlay validator accepts local untracked overlay with excludes", result.returncode == 0, result.stdout, result.stderr)
+
+        result = run(["git", "add", "-f", ".codegraph/index.db"], overlay_valid)
+        failures += expect("overlay fixture force-stages .codegraph", result.returncode == 0, result.stdout, result.stderr)
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-overlay-boundary.py"),
+                "--root",
+                str(overlay_valid),
+                "--staged-only",
+                "--require-local-exclude",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow overlay validator rejects staged CodeGraph local index",
+            result.returncode != 0 and ".codegraph" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        overlay_codegraph_out = tmp_root / "overlay-codegraph-out"
+        overlay_fixture(overlay_codegraph_out)
+        result = run(["git", "init"], overlay_codegraph_out)
+        failures += expect("overlay codegraph-out fixture git init", result.returncode == 0, result.stdout, result.stderr)
+        result = run(["git", "add", "-f", "codegraph-out/index.json"], overlay_codegraph_out)
+        failures += expect("overlay fixture force-stages codegraph-out", result.returncode == 0, result.stdout, result.stderr)
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-overlay-boundary.py"),
+                "--root",
+                str(overlay_codegraph_out),
+                "--staged-only",
+                "--require-local-exclude",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow overlay validator rejects staged CodeGraph output",
+            result.returncode != 0 and "codegraph-out" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        overlay_nested_codegraph = tmp_root / "overlay-nested-codegraph"
+        overlay_fixture(overlay_nested_codegraph)
+        result = run(["git", "init"], overlay_nested_codegraph)
+        failures += expect("overlay nested codegraph fixture git init", result.returncode == 0, result.stdout, result.stderr)
+        result = run(["git", "add", "-f", "src/.codegraph/nested.db"], overlay_nested_codegraph)
+        failures += expect("overlay fixture force-stages nested .codegraph", result.returncode == 0, result.stdout, result.stderr)
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-overlay-boundary.py"),
+                "--root",
+                str(overlay_nested_codegraph),
+                "--staged-only",
+                "--require-local-exclude",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow overlay validator rejects staged nested CodeGraph local index",
+            result.returncode != 0 and ".codegraph" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        apply_existing_gitignore = tmp_root / "apply-existing-gitignore"
+        apply_existing_gitignore.mkdir(parents=True, exist_ok=True)
+        write(apply_existing_gitignore / ".gitignore", "# existing project ignore\nnode_modules/\n")
+        result = run(["git", "init"], apply_existing_gitignore)
+        failures += expect("apply existing gitignore fixture git init", result.returncode == 0, result.stdout, result.stderr)
+        apply_script = ROOT.parent / "scripts" / "apply-starter-pack.sh"
+        if apply_script.exists():
+            result = run([str(apply_script), "--project-dir", str(apply_existing_gitignore)], ROOT.parent)
+            failures += expect("apply starter pack writes local excludes for existing gitignore", result.returncode == 0, result.stdout, result.stderr)
+            write(apply_existing_gitignore / "src/.codegraph/nested.db", "nested codegraph cache\n")
+            write(apply_existing_gitignore / "packages/x/codegraph-out/index.json", "{}\n")
+            result = run(
+                [
+                    "git",
+                    "status",
+                    "--porcelain",
+                    "--untracked-files=all",
+                    "--",
+                    "src/.codegraph/nested.db",
+                    "packages/x/codegraph-out/index.json",
+                ],
+                apply_existing_gitignore,
+            )
+            failures += expect(
+                "apply local exclude hides nested CodeGraph caches with protected gitignore",
+                result.returncode == 0 and result.stdout.strip() == "",
+                result.stdout,
+                result.stderr,
+            )
+        else:
+            print("pass: behavior eval: apply local exclude fixture skipped outside starter-pack source tree")
 
         overlay_staged = tmp_root / "overlay-staged"
         overlay_fixture(overlay_staged)

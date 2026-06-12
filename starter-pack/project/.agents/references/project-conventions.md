@@ -88,22 +88,29 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - 是否允许创建 worktree：待填写
 - 是否需要用户确认后再做的大动作：待填写
 
-## Graphify policy
-- 状态：disabled / missing / enabled-fresh / enabled-stale
+## Structural Index policy
+- Provider: none / graphify / codegraph / both
+- Provider rule: 默认 `none`；每个 source root 优先只选一个 provider。`both` 只在任务同时需要 Graphify 可审计报告和 CodeGraph 实时调用链 / impact 查询时使用。
+- 状态：disabled / missing / enabled-fresh / enabled-stale / trial
+- Status rule: `trial` 是状态，不是 provider；CodeGraph 试点必须同时记录 provider、scope、metadata、cache / ignore 边界和授权来源。
 - 当前状态：disabled
-- 是否提交 `graphify-out/`：待填写
-- 是否提交原始图数据：默认否；业务子仓库应忽略 `src/graphify-out/` 或等效 Graphify 输出目录
-- 图谱 owner：待填写
+- 是否提交 `graphify-out/` / `.codegraph/` / `codegraph-out/`：默认否；这些是本地派生物或缓存，不进入业务 Git / 交付包
+- 是否提交原始图数据：默认否；业务子仓库应忽略 `src/graphify-out/`、`.codegraph/`、`codegraph-out/` 或等效结构索引输出目录
+- Structural index owner：待填写
 - Source roots：待填写；必须是真实业务源码目录，禁止使用项目根目录 `.`
-- 生成入口：`.agents/scripts/graphify-refresh.sh --dry-run <source-root> [...]`，确认后再运行 `.agents/scripts/graphify-refresh.sh --yes <source-root> [...]`
-- Decision modes：`none / query-existing / refresh-dry-run / refresh-and-query`；默认 `none`，优先 `query-existing`，刷新必须显式授权
+- Graphify 生成入口：`.agents/scripts/graphify-refresh.sh --dry-run <source-root> [...]`，确认后再运行 `.agents/scripts/graphify-refresh.sh --yes <source-root> [...]`
+- CodeGraph 入口：待填写；只能作为项目级显式试点或已配置 MCP 只读工具使用，禁止默认全局安装、自动 watch 或自动修改 hooks / 三文件
+- CodeGraph trial metadata path：not-needed / 待填写；必须位于 `.agent-state/runs/<run_id>/...` 或项目显式允许的本地派生 cache，不得成为状态源
+- CodeGraph last query / index status：not-needed / unknown / fresh / stale / trial；写明来源、时间、scope/source roots 和 owner
+- CodeGraph freshness rule：not-needed / 待填写；默认只信显式查询或试点 metadata，不从默认 hook 推断 freshness
+- Decision modes：`none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query`；默认 `none`，优先 `query-existing`；Graphify 刷新用 `refresh-and-query`，CodeGraph 建索引用 `trial-index-codegraph`，二者都必须显式授权
 - Last generated：无 / 待填写
 - Source snapshot：由 `graphify-refresh.sh --yes` 写入 `graphify-out/REFRESH_METADATA.md`；stale checker 优先按 snapshot 判断，旧 metadata 才 fallback 到文件 mtime
 - 稳态升级方向：当项目愿意承担额外成本时，优先用 git commit/tree hash 或 source content hash 替代 mtime；未明确评估前不自动启用
-- 何时必须重建图谱：待填写
+- 何时必须重建图谱 / 索引：待填写
 - stale 提醒入口：`.agents/scripts/graphify-stale-check.sh --mark --quiet` 只写 `.agent-state/flags/graphify-stale.flag`，不生成图谱；旧 `.agents/state/graphify-stale.flag` 只做兼容读取
-- `.graphifyignore` 维护原则：排除依赖、构建产物、缓存、日志、归档、临时状态、敏感配置和 `graphify-out/`
-- hooks 规则：不把 Graphify 自动刷新写入 `.codex/hooks.json`
+- `.graphifyignore` / CodeGraph ignore 维护原则：排除依赖、构建产物、缓存、日志、归档、临时状态、敏感配置、`graphify-out/`、`.codegraph/` 和 `codegraph-out/`
+- hooks 规则：不把 Graphify 自动刷新或 CodeGraph 自动建索引 / watch 写入 `.codex/hooks.json`
 
 ## Review expectations
 - Minimum verification: 待填写

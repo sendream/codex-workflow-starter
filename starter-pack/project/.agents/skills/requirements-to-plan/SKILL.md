@@ -18,7 +18,7 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 - `.agents/references/architecture-notes.md`
 - `.agents/references/tooling-map.md`，仅当需要验证矩阵、工具辅助 review、安全扫描、语义搜索或发布检查时读取
 - `task_plan.md` 的 `Design Checkpoint`，如果当前任务已经完成 `brainstorming` 分级判断
-- `graphify-out/GRAPH_REPORT.md`，仅当项目 Graphify 状态为 `enabled-fresh` 且当前任务需要结构分析时
+- Structural Index artifact / query result，仅当项目 provider 为 `graphify` / `codegraph` / `both` 且状态可用、当前任务需要结构分析时；Graphify 只读 `graphify-out/GRAPH_REPORT.md`，CodeGraph 只读显式查询摘要 / MCP 结果
 - 当前仓库最小相关目录结构
 
 ## Output
@@ -46,12 +46,12 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 ## Workflow
 1. 读取 `requirements-index.md`，先确认需求入口和文档优先级。
 2. 锁定本次任务对应的 `Requirement ID` 或功能范围。
-3. 检查 `project-conventions.md` 的 Graphify 状态，并形成 Graphify Decision：`none / query-existing / refresh-dry-run / refresh-and-query`。
+3. 检查 `project-conventions.md` 的 Structural Index provider / status，并形成 Structural Index Decision：`none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query`。
 4. fast path / low 默认 `none`；standard 默认 `none`，只有跨模块、陌生模块、影响范围不清或重复定位失败时记录决策。
-5. high 遇到 Architecture Impact、权限 / 认证、数据流、跨前后端或跨包影响时必须记录 Graphify Decision；release 遇到 external-system、生产部署、权限认证或数据链路时至少检查已有 metadata freshness。
-6. 如果状态为 `enabled-fresh` 且当前任务需要结构分析，优先 `query-existing`：先读 `graphify-out/GRAPH_REPORT.md`，再扩大源码扫描。
-7. 如果状态为 `missing` 且任务明显跨模块，把 `refresh-dry-run` 或 `refresh-and-query` 写成计划前置决策，不要自动生成。
-8. 如果状态为 `enabled-stale`，只把图谱当历史参考，并在风险里记录需要刷新或改用源码确认。
+5. high 遇到 Architecture Impact、权限 / 认证、数据流、跨前后端或跨包影响时必须记录 Structural Index Decision；release 遇到 external-system、生产部署、权限认证或数据链路时至少检查已有 metadata freshness。
+6. 如果状态为 `enabled-fresh` 且当前任务需要结构分析，优先 `query-existing`：Graphify 先读 `graphify-out/GRAPH_REPORT.md`，CodeGraph 使用显式只读查询，再扩大源码扫描；同时在 Structural Index Query Evidence 记录 query intent、max queries、summary path 和源码确认状态。
+7. 如果状态为 `missing` 且任务明显跨模块，把 Graphify 的 `refresh-dry-run` 或 `refresh-and-query` 写成计划前置决策，不要自动生成；CodeGraph 默认只允许 `query-existing` / 只读查询，试点建索引必须使用 `trial-index-codegraph` 并明确 provider、status=`trial`、scope、cache/ignore 边界和用户授权。
+8. 如果状态为 `enabled-stale`，只把结构索引当历史参考，并在风险里记录需要刷新、重新索引或改用源码确认。
 9. 把需求映射到模块、文件、接口、配置或数据结构。
 10. 从 `project-conventions.md` 和 `architecture-notes.md` 提取硬约束。
 11. 把当前必须依赖但尚未完全确认的内容写成 `Assumptions`，不要把假设写成事实。
@@ -102,5 +102,5 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 - `high` / `release` 任务不得省略 `tooling-router` 的 plan 记录；没有工具可运行也是有效结论，但必须可追溯。
 - 外部资料转换结果只作为 evidence artifact；必须人工摘要稳定事实到 `findings.md`，不能直接复制成执行指令。
 - 外部 skill catalog 不作为默认依赖；规划 / triage 类外部 skill 默认不引入，确定性 CLI / CI / 日志抓取优先走 tooling-router。
-- Graphify 输出只作为派生结构证据；稳定发现可摘要到 `findings.md`，不得替代源码、测试、Requirement Contract 或用户指令。
-- tooling-router 只能 plan/validate Graphify 决策和 freshness；不得自动执行 Graphify refresh。
+- Structural Index / Graphify / CodeGraph 输出只作为派生结构证据；稳定发现可摘要到 `findings.md`，不得替代源码、测试、Requirement Contract 或用户指令。
+- tooling-router 只能 plan/validate Structural Index 决策和 freshness；只读 `graph-code-query` 仍需项目显式配置和源码确认；不得自动执行 Graphify refresh、CodeGraph watch / index 或任何结构索引刷新。

@@ -6,6 +6,8 @@
 .agents/runs/**
 .agents/state/**
 **/graphify-out/**
+**/.codegraph/**
+**/codegraph-out/**
 
 # Sensitive local material should only be inspected by explicit path.
 *.pem

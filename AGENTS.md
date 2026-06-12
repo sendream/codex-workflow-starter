@@ -27,12 +27,12 @@
 
 ## Starter pack boundaries
 - 全局模板只放跨项目稳定铁律。
-- 项目模板只定义复杂任务分流、项目知识入口、三文件、hooks、Graphify 治理边界。
+- 项目模板只定义复杂任务分流、项目知识入口、三文件、hooks、Structural Index / Graphify / CodeGraph 治理边界。
 - `.agents/references/` 只放长期项目知识模板，不放执行状态。
 - `.agents/skills/` 只放 repo-local workflow skill，不复制外部 Superpowers 内容。
 - `.agents/templates/` 只放可复制的输出骨架。
 - `.codex/hooks.json` 必须保持单一权威入口；新增 hook 只能 merge，不能覆盖。
-- Graphify 不默认启用，不加入自动 rebuild hooks；只保留显式 refresh 和 stale 标记能力。
+- Structural Index 不默认启用，不加入自动 rebuild / watch / index hooks；Graphify 只保留显式 refresh 和 stale 标记能力，CodeGraph 只允许项目级显式试点或只读查询。
 
 ## Validation
 - 修改 base project 后，至少运行 `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`。

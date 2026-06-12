@@ -37,11 +37,11 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 - router 只运行状态为 `available` / `required`、命令已配置、且匹配当前任务的工具。
 - `trial` 工具默认不运行；需要试点时显式传 `--include-trial`。
 - `block` 工具失败时 router 返回非零退出码；`warn` 工具失败只记录风险。
-- router 不自动安装工具，不自动生成 Graphify / Repomix 产物，不修改 `.codex/hooks.json`。
+- router 不自动安装工具，不自动生成 Structural Index / Graphify / CodeGraph / Repomix 产物，不修改 `.codex/hooks.json`。
 - 需要审批的工具必须在 `Approval` 标记为 `required`；未传 `--approved` 时 router 只返回 `approval-required`，不执行命令。
 - router 会根据 `Write scope`、`Network`、`Sandbox` 自动识别高权限工具；即使 registry 漏写 `Approval: required`，`repo-write`、`external-write`、`internet`、`remote`、`ci` 这类工具也会被按审批需求处理并在 validate 模式报配置问题。
 - run 模式默认把 JSON 摘要和 stdout/stderr 写入 `.agent-state/runs/<run_id>/`，旧 `.agents/runs/<run_id>/` 只做兼容读取；`progress.md` 只记录 artifact 路径和结论。
-- Graphify 只能通过 router 的 `plan` / `validate` 作为候选和 freshness / decision 检查；`run` 不得自动执行 Graphify refresh。`refresh-and-query` 必须走显式 `.agents/scripts/graphify-refresh.sh` 命令和用户授权。
+- Structural Index / Graphify / CodeGraph 拆成只读查询和写索引两类：`graph-code-query` 可在项目已配置且 fresh 时登记为只读查询；`graph-code-index` / Graphify refresh 属于写缓存 / 生成产物风险动作，router `run` 不得自动执行。建索引、watch、refresh 必须走显式命令和用户授权。
 
 ## Risk Tier Usage
 | Risk Tier | Tooling expectation |
@@ -82,7 +82,8 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 | dependency-scan | OWASP Dependency-Check / ecosystem scanner | disabled | 依赖升级、发布前、后端服务安全检查 | 待填写 | none | optional | none | local / ci | read-only | project-default | 按技术栈替换为实际工具 |
 | modernization | OpenRewrite | disabled | Java / Spring 升级、框架迁移、批量规范化重构 | 待填写 | none | optional | required | local | repo-write | project-default | 仅技术栈适用时启用；写文件前需确认 |
 | context-pack | Repomix | disabled | 大范围理解、handoff、跨模块方案评估 | 待填写 | none | optional | none | local | read-only | none | 显式触发；不自动生成上下文包 |
-| graph-code-map | Graphify | disabled | 跨模块、陌生模块、Architecture Impact、权限 / 认证、数据流、重复定位失败 | validate freshness only | none | optional | required | local | read-only / repo-write-if-refresh | none | plan/validate only；router 将 graph-code-map 视为 Graphify 等价禁跑类，run 不自动刷新，refresh-and-query 需显式授权 |
+| graph-code-query | Graphify report / CodeGraph read-only query | disabled | 跨模块、陌生模块、Architecture Impact、权限 / 认证、数据流、调用链复杂、重复定位失败 | 待填写 | none | optional | none | local / MCP | read-only | none / loopback | Structural Index 只读 provider；读取已有 fresh `GRAPH_REPORT.md`、显式 CodeGraph query summary 或 MCP 只读结果；结果必须源码二次确认，不能作为交付证据 |
+| graph-code-index | Graphify refresh / CodeGraph index or watch | disabled | 显式结构索引试点、需要刷新图谱、需要创建或同步 `.codegraph/` 缓存 | 待填写 | none | optional | required | local / MCP | repo-write | none / loopback | 写缓存 / 生成产物风险动作；router 将此类视为禁跑类，run 不自动刷新 Graphify、不索引 CodeGraph、不启动 watch；必须显式授权和记录 cache / ignore 边界 |
 | document-convert | MarkItDown | disabled | 需求文档、验收材料、客户反馈、历史资料需要转 Markdown 后摘要 | 待填写 | none | optional | required | local | repo-write | none | 可选 `document-ingestion` profile；显式本地文件转换，不默认启用 MCP |
 | git-hooks | pre-commit / Lefthook | disabled | 项目级 git hooks 管理 | 待填写 | none | optional | required | local | repo-write | none | 不替代 `.codex/hooks.json` |
 | dependency-update | Renovate | disabled | 长期依赖治理 | 待填写 | none | optional | required | ci / bot | repo-write | internet | 通常作为 CI / bot，不进 Codex 主循环 |
@@ -98,7 +99,7 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 | 普通代码改动 | focused test / lint / typecheck | ast-grep 按需 | 按功能需要 | 以项目既有质量门禁为准 |
 | 权限 / 认证 / 安全敏感 | focused test + security review | Gitleaks / Semgrep / CodeQL | 必须记录关键路径 QA | 只有 `block` 工具失败才阻断 |
 | 数据库 / 迁移 | migration test / rollback check | dependency scanner 按需 | 必须记录回退点 | 未验证回退风险必须暴露 |
-| 跨模块重构 | focused test + integration check | ast-grep / Repomix / Graphify 按需 | 按影响面确认 | 工具不替代源码确认 |
+| 跨模块重构 | focused test + integration check | ast-grep / Repomix / Structural Index 按需 | 按影响面确认 | `graph-code-query` 只能辅助定位，工具不替代源码确认 |
 | 发布 / 部署 | build / smoke / rollback check | Gitleaks / dependency scan / E2E | 必须记录发布前置项 | release 级门禁按项目约定执行 |
 
 ## Update Rules
@@ -108,6 +109,6 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 - 任何 `repo-write`、`external-write`、`internet` 或 `remote` 工具都应优先从 `trial` 开始，不要直接放入默认主流程。
 - 外部 skill catalog 中复制来的工具脚本同样遵守本文件字段；不得因为来自 skill 就绕过 approval、sandbox、write scope 和 network 标记。
 - MarkItDown / `document-convert` 只能在显式资料摄取任务中使用；不默认启用 MCP，不自动扫描目录，不处理 URL / URI 输入，转换结果只作为 artifact。
-- Graphify / `graph-code-map` 只能提示 `none / query-existing / refresh-dry-run / refresh-and-query` 决策；validate 只检查决策和已有 metadata 的 fresh/stale/missing，不刷新图谱。
+- Structural Index 查询使用 `graph-code-query`；建索引/刷新使用 `graph-code-index`。决策只允许 `none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query`；validate 只检查决策和已有 metadata / index status 的 fresh/stale/missing，不刷新图谱、不启动 CodeGraph watch、不写 `.codegraph/`。
 - 如果工具输出噪声过高，先降为 `warn`，再修规则，不要让长期开发被误阻断。
 - 新工具优先通过可选 profile 或项目 CI 接入，不进入 starter-pack 默认执行路径。

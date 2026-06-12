@@ -162,11 +162,26 @@ SECRET_PATTERNS = (
 )
 
 SHA256_RE = re.compile(r"^[a-fA-F0-9]{64}$")
+STRUCTURAL_INDEX_RAW_MARKERS = (
+    ".codegraph/",
+    "codegraph-out/",
+    "graphify-out/graph.json",
+    "graphify-out/graph.html",
+    "graph.json",
+    "graph.html",
+    "/graph.json",
+    "/graph.html",
+)
 
 
 def is_forbidden_name(path: Path) -> bool:
     name = path.name.lower()
     return name == ".env" or name.startswith(".env.") or name.endswith(".har") or name.endswith(".trace")
+
+
+def is_forbidden_structural_index_artifact(rel: Path) -> bool:
+    normalized = rel.as_posix().lower()
+    return any(marker in normalized for marker in STRUCTURAL_INDEX_RAW_MARKERS)
 
 
 def scan_text(path: Path) -> list[str]:
@@ -638,6 +653,8 @@ def validate(packet: Path, strict_evidence: bool = False) -> dict[str, Any]:
         rel = path.relative_to(packet)
         if is_forbidden_name(path):
             errors.append(f"forbidden raw sensitive artifact in packet: {rel}")
+        if is_forbidden_structural_index_artifact(rel):
+            errors.append(f"forbidden raw structural index artifact in packet: {rel}")
         if path.stat().st_size > 512 * 1024:
             message = f"large packet file must be summarized before review: {rel}"
             if strict_evidence:

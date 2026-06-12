@@ -16,7 +16,7 @@ PLACEHOLDERS = ("待填写", "TODO", "TBD", "optional /", "disabled / trial / av
 RISK_TIERS = ("low", "standard", "high", "release")
 RUNNABLE_STATUS = {"available", "required"}
 TRIAL_STATUS = {"trial"}
-RUN_DISABLED_TOOL_CLASSES = {"graphify", "graph-code-map"}
+RUN_DISABLED_TOOL_CLASSES = {"graphify", "graph-code-index", "codegraph-index"}
 APPROVAL_WRITE_SCOPES = {"repo-write", "external-write"}
 APPROVAL_NETWORKS = {"internet", "remote"}
 APPROVAL_SANDBOXES = {"ci", "remote"}
@@ -37,7 +37,18 @@ TOOL_NAME_TO_CLASS = {
     "document-convert": "document-convert",
     "document-ingestion": "document-convert",
     "graphify": "graphify",
-    "graph-code-map": "graph-code-map",
+    # Legacy registry name retained for migrated projects. New tooling-map rows
+    # must use graph-code-query for read-only lookup or graph-code-index for
+    # refresh/index/watch actions.
+    "graph-code-map": "graph-code-query",
+    "graph-code-query": "graph-code-query",
+    "structural-index": "graph-code-query",
+    "structural index": "graph-code-query",
+    "codegraph": "graph-code-query",
+    "codegraph-query": "graph-code-query",
+    "graph-code-index": "graph-code-index",
+    "codegraph-index": "graph-code-index",
+    "codegraph-watch": "graph-code-index",
     "pre-commit": "git-hooks",
     "lefthook": "git-hooks",
     "renovate": "dependency-update",
@@ -344,6 +355,19 @@ def entry_requires_approval(entry: ToolEntry) -> bool:
     )
 
 
+def graph_code_query_policy_issue(entry: ToolEntry) -> str | None:
+    if entry.tool_class != "graph-code-query":
+        return None
+    if not cell_has_any(entry.write_scope, {"read-only"}):
+        return "graph-code-query must have Write scope=read-only"
+    if cell_has_any(entry.network, {"internet", "remote"}):
+        return "graph-code-query must not use internet or remote network"
+    command_lower = normalize_token(entry.command)
+    if re.search(r"(\binit\s+-i\b|\bindex\b|\bwatch\b|\bsync\b|\.codegraph|codegraph-out)", command_lower):
+        return "graph-code-query command must not index, watch, sync, or write CodeGraph cache paths"
+    return None
+
+
 def approval_misconfigured(entry: ToolEntry) -> bool:
     return entry.status in (RUNNABLE_STATUS | TRIAL_STATUS) and entry_requires_approval(entry) and entry.approval != "required"
 
@@ -358,7 +382,18 @@ def select_tools(
     for entry in entries:
         if entry.tool_class not in needed_classes:
             continue
-        if entry.status in RUNNABLE_STATUS:
+        query_policy_issue = graph_code_query_policy_issue(entry) if entry.status in (RUNNABLE_STATUS | TRIAL_STATUS) else None
+        if query_policy_issue:
+            action = "configure"
+            reason = "graph-code-query-policy-invalid"
+        elif entry.tool_class in RUN_DISABLED_TOOL_CLASSES:
+            action = "skip"
+            tool_name = str(entry.tool).lower()
+            if "codegraph" in tool_name or entry.tool_class in {"graph-code-index", "codegraph-index"}:
+                reason = "codegraph-run-disabled"
+            else:
+                reason = f"{entry.tool_class}-run-disabled"
+        elif entry.status in RUNNABLE_STATUS:
             if not command_ready(entry.command):
                 action = "configure"
                 reason = "command-not-configured"
@@ -411,6 +446,9 @@ def validate_entries(entries: list[ToolEntry]) -> list[str]:
             issues.append(
                 f"{label}: Approval must be required for repo-write, external-write, internet, remote, or ci tools"
             )
+        query_policy_issue = graph_code_query_policy_issue(entry) if entry.status in (RUNNABLE_STATUS | TRIAL_STATUS) else None
+        if query_policy_issue:
+            issues.append(f"{label}: {query_policy_issue}")
         must_be_ready = entry.status == "required" or entry.blocking_policy == "block"
         if not must_be_ready:
             continue
@@ -589,7 +627,11 @@ def disable_run_only_tools(selected: list[dict[str, Any]]) -> None:
             continue
         if item.get("tool_class") in RUN_DISABLED_TOOL_CLASSES:
             item["action"] = "skip"
-            item["reason"] = f"{item['tool_class']}-run-disabled"
+            tool_name = str(item.get("tool", "")).lower()
+            if "codegraph" in tool_name or item.get("tool_class") in {"graph-code-index", "codegraph-index"}:
+                item["reason"] = "codegraph-run-disabled"
+            else:
+                item["reason"] = f"{item['tool_class']}-run-disabled"
 
 
 def extract_ids(task_plan: str, run_id_arg: str | None, trace_id_arg: str | None) -> dict[str, str]:
