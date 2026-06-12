@@ -35,13 +35,13 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 10. Risk Tier
 11. Impact Scope
 12. Requirement Contract
-13. Clarification Check（仅需求不清、输出形态不明确、边界可能改变实现时需要）
+13. Clarification Check（仅需求不清、输出形态不明确、边界可能改变实现时需要；记录 Clarification Coverage 和 Answer landing）
 14. Behavior Scenarios / Example Table（仅复杂任务中存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时需要；`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发；触发后必须标注 `case_class / case_type`）
 15. Interface / Domain Contract Delta（仅 API、字段语义、权限、跨前后端或外部系统契约变化时需要）
 16. Verification Matrix
 17. Defect Closure Criteria（仅 bugfix / 回归 / 生产问题需要）
 18. Grill Check（仅 high / release 且需求或边界不清需要）
-19. Test-first decision / Test Evidence Gate（普通 focused bugfix 可只记录复现/回归证据；仅 high / release 行为变化、核心逻辑、跨层改动、权限 / 认证、字段契约、数据迁移或回归问题需要完整表；不等同全局 TDD）
+19. Test-first decision / Test Evidence Gate（普通 focused bugfix 可只记录复现/回归证据；仅 high / release 行为变化、核心逻辑、跨层改动、权限 / 认证、字段契约、数据迁移或回归问题需要完整表；记录 red-green anti-overfit fields，不等同全局 TDD）
 
 ## Workflow
 1. 读取 `requirements-index.md`，先确认需求入口和文档优先级。
@@ -56,7 +56,7 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 10. 从 `project-conventions.md` 和 `architecture-notes.md` 提取硬约束。
 11. 把当前必须依赖但尚未完全确认的内容写成 `Assumptions`，不要把假设写成事实。
 12. 把冲突、缺失或模糊的需求明确列出来。
-13. 如果需求不清、输出形态不明确、非目标缺失、验收标准不明确或选项会改变实现方向，先执行 Clarification Pass：问 1 到 3 个阻断性问题；每个问题必须提供 2 到 4 个互斥选项，推荐选项放第一并标注“推荐”，每个选项说明范围、风险或验证取舍。无法合理枚举时才使用开放式问题，并说明原因。
+13. 如果需求不清、输出形态不明确、非目标缺失、验收标准不明确或选项会改变实现方向，先执行 Clarification Pass：问 1 到 3 个阻断性问题；每个问题必须提供 2 到 4 个互斥选项，推荐选项放第一并标注“推荐”，每个选项说明范围、风险或验证取舍。无法合理枚举时才使用开放式问题，并说明原因。Clarification Coverage 至少检查 `goal / output / non-goals / acceptance / data-permission / validation / scope`；用户答案或默认项必须落到 `requirement-contract / assumptions / scope-control / negative-constraints / behavior-scenarios / verification-matrix / not-needed`。
 14. 对非阻断问题可以记录保守假设并继续；对会改变数据、权限、发布、外部系统或核心 UX 的阻断问题，不要静默假设。
 15. 判断 `Risk Tier`：`low / standard / high / release`，并写明依据。
 16. 判断 `Impact Scope`：`visible / file-linked / cross-package / external-system`，只作为风险辅助维度，不替代 `Risk Tier`。
@@ -64,23 +64,24 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 18. 执行 Scenario Extraction Pass：仅在复杂任务中存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high` / `release` 时，提取 actor/context、given/state、when/action、then/observable outcome、`case_class`、negative/boundary case，并生成 `scenario_id`；单纯命中 `complex-task` 或普通单点 bugfix 不自动触发；`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发；不触发时写 `not-needed`，不要补形式化场景。
 19. 执行 Example Mapping Pass：当规则密集、字段空值、权限边界、导入导出、兼容性或异常输入影响实现时，提取 rule/example、`case_type`、input、oracle / expected observable、edge、source、linked scenario、covered_by acceptance/risk id 和 must_verify；不触发时写 `not-needed`。
 20. 如果 API、数据模型、字段语义、权限、跨前后端或外部系统契约变化，补 `Interface / Domain Contract Delta`：surface、field / operation、old/new behavior、null / empty semantics、compatibility、negative cases 和 linked scenario。
-21. 创建 `Negative Constraints`：明确不碰的模块、文件、接口、数据流、配置、部署项或行为，用于后续 Diff-to-Plan 检查。
+21. 创建 `Negative Constraints`：明确不碰的模块、文件、接口、数据流、配置、部署项或行为，用于后续 Diff-to-Plan 检查。范围可能扩大时在 `Scope Control` 补 Scope Hammer：`must-have / nice-to-have / out-of-bounds`、是否可延期、是否需要用户确认。
 22. 如果 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清，补 `Grill Check`：关键歧义、领域 / ADR 冲突、负向约束、推荐方案、是否需要用户确认。
 23. 创建 `Verification Matrix`：验收项或风险、`scenario_id`、`case_class`、evidence method、验证命令、人工 QA、工具检查、是否阻断和 evidence；先按项目 `AGENTS.md` 的 Test Strategy Ladder 选择最小必要测试阶梯，再补项目实际命令；`optional tooling` 优先写工具类，例如 `secret-scan`、`sast`、`semantic-search`、`dependency-scan`、`modernization`、`context-pack`、`document-convert`。
-24. 如果当前任务是 `high` / `release` 行为变化、核心逻辑、跨层改动、权限 / 认证、字段契约、数据迁移或回归问题，补完整 `Test-first decision` 和 `Test Evidence Gate`：说明 red-green / characterization-before-code / pre-fix-reproduction / post-change-only-with-waiver / not-testable 选择，记录修复前复现、行为 / 公共接口测试、端到端路径证据或 waiver。普通 focused bugfix 可只记录修复前复现和修复后回归证据。
+24. 如果当前任务是 `high` / `release` 行为变化、核心逻辑、跨层改动、权限 / 认证、字段契约、数据迁移或回归问题，补完整 `Test-first decision` 和 `Test Evidence Gate`：说明 red-green / characterization-before-code / pre-fix-reproduction / post-change-only-with-waiver / not-testable 选择，记录修复前复现、行为 / 公共接口测试、端到端路径证据或 waiver。选择 red-green、回归闭环、高风险缺陷、核心 / 跨层 / 权限 / 字段 / 迁移改动，或普通 focused bugfix 缺少明确 pre/post evidence 时，补 `pre-fix command`、`expected failing assertion`、`post-fix command`、`same scenario_id` 和主要风险 case；普通 focused bugfix 可只记录修复前复现和修复后回归证据。
 25. 如果当前任务是 bugfix、回归、测试失败、生产问题或用户可复现异常，创建 `Defect Closure Criteria`：缺陷 ID、修复前复现证据、关闭条件、回归检查、owner 和状态；同时把复现、期望/实际、环境、严重度、优先级、根因或未知项写入 `findings.md` 的 `Defect Records`。
 26. 如果当前 `Risk Tier` 是 `high` 或 `release`，必须读取 `.agents/references/tooling-map.md`，并用 `.agents/scripts/tooling-router.py --mode plan` 预览匹配工具；即使没有可运行工具，也要把 plan 结果或不可用原因写入 `progress.md` 的 `Workflow Trace`。
 27. 如果普通任务也需要工具辅助验证或 review，同样使用 `.agents/scripts/tooling-router.py --mode plan`，不要手工复制工具选择逻辑。
 28. 创建或更新 `task_plan.md`。
 29. 如果已有 `Design Checkpoint`，保留其 `Decision`、`Trade-offs` 和 `User approval`；如果需求变化导致设计取舍变化，先更新该区块。
 30. 在 `task_plan.md` 中至少补齐 `Goal`、`Scope`、`Scope Control`、`Negative Constraints`、`Assumptions`、`Constraints`、`Risk Tier`、`Impact Scope`、`Requirement Contract`、`Verification Matrix` 和 `Execution Table`；触发 Clarification、Behavior / Example Contract 或 high / release 时还必须补对应区块或明确 `not-needed`。
-31. `Execution Table` 必须包含 `files | action | input | output | acceptance | verify | evidence | done` 字段；这是 Micro-Spec / slice 入口，不另建强制 `/specs` 体系。
+31. `Execution Table` 必须包含 `slice_id | slice_type | files | action | input | output | acceptance | verify | evidence | independent_checkpoint | parallel_safe | done` 字段；这是 Micro-Spec / slice 入口，不另建强制 `/specs` 体系。`slice_type` 只用 `story / risk / technical / release / docs / not-needed`，避免变成第二套任务系统。
 32. 把关键发现、缺陷事实和冲突同步写入 `findings.md`。
 33. 把当前阶段状态同步写入 `progress.md`。
 
 ## Guardrails
 - 需求没映射清楚前，不直接开始 coding。
 - 需求不清时，先问能改变实现方向的问题；问题必须带选项和推荐默认项，不能只问开放式“你想怎么做？”。
+- Clarification 的答案必须有落点；没有进入 `requirement-contract / assumptions / scope-control / negative-constraints / behavior-scenarios / verification-matrix / not-needed` 的答案，不算被计划吸收。
 - Behavior Scenarios 是行为锚点，不是默认 Cucumber / Gherkin / `.feature` 文件；不要引入第二套 spec / tasks 状态源。
 - `then / observable outcome` 必须是外部可观察结果：API response、UI state、permission denial、error code、artifact、audit log 或人工可复验现象，不写成内部实现愿望。
 - `case_class / case_type` 只能表示本条证据覆盖的风险类别：`positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract`。不要把它扩展成第二套测试计划。
@@ -91,10 +92,12 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 - 计划保持最小，但必须覆盖验收和风险。
 - 关键假设如果无法确认，必须显式暴露，不要悄悄吞掉。
 - 如果需求预计超过 10 个源码文件或跨 3 个以上业务模块，先在 `Scope Control` 写拆分方案、continue reason 或 user-approved-wide-scope；不要把范围软刹车升级成所有任务的硬阻断。
+- Scope Hammer 只用于压缩范围，不是新流程：先区分 must-have、nice-to-have、out-of-bounds，再决定本轮最小 slice。
 - `Verification Matrix` 不等于全量验证清单；按 `Risk Tier` 选择最小必要验证。
 - 测试策略必须匹配改动类型：代码行为变更至少要有 focused test 或可解释的替代验证；跨前后端 / release 级改动必须把自动化验证、浏览器 / API 证据和 waiver 分开记录。
 - 高风险 Grill Check 只在 `high` / `release` 且需求或边界不清时触发；不要把 fast path 拖入长设计讨论。
 - Test Evidence Gate 不是全局 TDD；项目已有测试基础且是核心行为变化时优先 red-green / 行为测试，无法测试时写 waiver。探索性或设计未知任务可先 spike，但确定行为进入实现前应补 characterization / reproduction / example evidence。
+- red-green 证据不能过拟合一组 happy path；red 阶段必须失败于目标行为缺失，green 阶段要复用同一 scenario 或说明 waiver。
 - 缺陷修复必须能追溯：修复前复现证据、期望/实际、环境、严重度、优先级、关闭条件和修复后回归证据；缺少证据时只能写 waiver，不能写 verified/closed。
 - 必需验证必须能落到 evidence：命令、exit code、`.agent-state/runs/<run_id>/...` artifact、截图路径、trace/report、接口响应摘要或人工 QA 记录；旧 `.agents/runs/<run_id>/...` 只做兼容读取。
 - tooling map 中未安装、未登记或非 `block` 的工具不能被写成硬阻断。

@@ -53,12 +53,14 @@
 | Options provided | yes / no / not-needed |
 | Recommended defaults marked | yes / no / not-needed |
 | User answers captured | yes / no / not-needed |
+| Clarification Coverage | goal / output / non-goals / acceptance / data-permission / validation / scope / not-needed |
+| Answer landing | requirement-contract / assumptions / scope-control / negative-constraints / behavior-scenarios / verification-matrix / not-needed |
 | Assumptions accepted | yes / no / not-needed |
 | Impact on scope / acceptance | not-needed / 待填写 |
 
-| question_id | question | options / recommended first | selected / default | impact if selected | status |
-|---|---|---|---|---|---|
-| not-needed / Q1 | 待填写 | A. 推荐：待填写；B. 待填写；C. 待填写 | user-selected / assumed / pending | scope / UX / validation / risk / 待填写 | answered / assumed / pending / not-needed |
+| question_id | question | options / recommended first | selected / default | impact if selected | landing section | status |
+|---|---|---|---|---|---|---|
+| not-needed / Q1 | 待填写 | A. 推荐：待填写；B. 待填写；C. 待填写 | user-selected / assumed / pending | scope / UX / validation / risk / 待填写 | requirement-contract / assumptions / scope-control / negative-constraints / behavior-scenarios / verification-matrix / not-needed | answered / assumed / pending / not-needed |
 
 ## Behavior Scenarios
 > 仅在复杂任务中存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或任务为 `high` / `release` 时填写；`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发。否则写 `not-needed`。这是行为锚点，不要求生成 Cucumber / Gherkin 文件。
@@ -126,6 +128,9 @@
 | Expected source file count | 0-10 / >10 / not-needed |
 | Expected module count | 1 / 2 / 3 / >3 / not-needed |
 | Pause trigger | not-needed / >10-source-files / >3-modules / out-of-minimal-file-set / user-approved-wide-scope |
+| Scope hammer | must-have / nice-to-have / out-of-bounds / mixed / not-needed |
+| Can ship without nice-to-have? | yes / no / unknown / not-needed |
+| Out-of-bounds disposition | excluded / deferred / user-confirmed / not-needed |
 | Split decision | not-needed / split-before-coding / continue-with-reason / user-approved |
 | Reason / mitigation | 待填写 |
 
@@ -225,6 +230,12 @@
 | Reason | 待填写 |
 | Pre-code evidence | failing test / characterization test / reproduction command / not-needed / waiver |
 | Anti-overfit guard | positive-plus-risk-case / parameterized examples / property-or-invariant / contract verification / golden-reviewed / waiver / not-needed |
+| Red evidence command | failing test / reproduction command / characterization command / not-needed / waiver |
+| Expected failing assertion | behavior missing / regression reproduced / invariant violated / not-needed / waiver |
+| Post-fix evidence command | same test / focused regression / behavior smoke / not-needed / waiver |
+| Same scenario_id | S1 / not-needed / waiver |
+
+> 完整 red-green 字段只在选择 red-green、回归 / 高风险缺陷、核心 / 跨层 / 权限 / 字段 / 迁移改动，或普通 bugfix 缺少明确 pre/post evidence 时需要。普通 focused bugfix 可用修复前复现 + 修复后回归证据收口，不因 bugfix 身份强制填写完整表。
 
 | layer | required? | command / evidence | result / waiver |
 |---|---|---|---|
@@ -250,12 +261,12 @@
 > 修复缺陷时，必须能从 `findings.md` 的 `Defect Records` 追溯到这里的关闭条件；没有修复前复现证据或修复后回归证据时，只能写 `waived`，不能写 `verified`。
 
 ## Execution Table
-| files | action | input | output | acceptance | verify | evidence | done |
-|---|---|---|---|---|---|---|---|
-| `待填写` | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 |
+| slice_id | slice_type | files | action | input | output | acceptance | verify | evidence | independent_checkpoint | parallel_safe | done |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| SL1 / 待填写 | story / risk / technical / release / docs / not-needed | `待填写` | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | yes / no / not-needed | yes / no / conflict-risk / not-needed | 待填写 |
 
 > Drift rule：如果实际文件集合、动作或验证方式与表格不一致，先更新本表，再继续执行。
-> Micro-Spec rule：每一行都是一个可独立验证的 slice；优先机器验证，不可机器验证时写明人工 QA 或 waiver。
+> Micro-Spec rule：每一行都是一个可独立验证的 slice；优先机器验证，不可机器验证时写明人工 QA 或 waiver。`story` slice 对齐用户价值，`risk` slice 对齐负向 / 安全 / 回归风险，`technical` slice 对齐支撑性重构或工具治理；`parallel_safe=no/conflict-risk` 时不要并行交给多个 agent。
 
 ## Plan / Checklist Hygiene
 > 长计划、代码块密集计划或 checkbox 计划必须说明它是 active state 还是 reference-only scaffold。未维护的 checkbox 不能作为完成状态依据。

@@ -75,6 +75,8 @@ def valid_run_id(value: str) -> bool:
         "none",
         "not-needed",
         "not needed",
+        "not-created",
+        "not created",
         "n/a",
         "na",
         "pending",

@@ -49,6 +49,7 @@ VALID_FEEDBACK_SIGNALS = {
     "repeated waiver",
     "repeated failure signature",
     "high-value reviewer finding",
+    "reviewer calibration gap",
     "evidence gap",
     "knowledge drift",
     "accepted-reviewer-finding",

@@ -2477,6 +2477,7 @@ def real_task_feedback_fixture(root: Path, kind: str) -> None:
 | signal | decision | target | source evidence | candidate artifact | notes |
 |---|---|---|---|---|---|
 | validator false-positive | eval-candidate | behavior eval | `.agent-state/runs/r1/manifest.json` | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
+| reviewer calibration gap | metric-candidate | reviewer metrics | `.agent-state/runs/r1/role-review/security/role-review-result.json` | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
 """
     elif kind == "missing-evidence":
         feedback = """## Real Task Feedback Loop
@@ -3013,6 +3014,7 @@ def placeholder_run_id_closeout_fixture(root: Path) -> None:
 | run_id | trace_id | command | status | notes |
 |---|---|---|---|---|
 | not-needed | trace_id | not-needed | not-needed | header and placeholders only |
+| not-created | not-created | not-needed | not-needed | explicit no-run placeholder must not require a manifest |
 
 ## Review / Audit Boundary""",
     )
@@ -4621,6 +4623,30 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         tmp_root = Path(tmp)
         scripts = ROOT / ".agents" / "scripts"
+        agents_text = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        task_plan_text = (ROOT / ".agents/templates/task_plan.md").read_text(encoding="utf-8")
+        progress_text = (ROOT / ".agents/templates/progress.md").read_text(encoding="utf-8")
+        tooling_text = (ROOT / ".agents/references/tooling-map.md").read_text(encoding="utf-8")
+        workflow_text = (ROOT / ".agents/references/workflow-details.md").read_text(encoding="utf-8")
+
+        failures += expect(
+            "harness quality fields are present across routing, templates, and tooling map",
+            all(
+                marker in text
+                for text, marker in (
+                    (agents_text, "goal / output / non-goals / acceptance / data-permission / validation / scope"),
+                    (workflow_text, "External Content / Tool-call Boundary"),
+                    (workflow_text, "Trace-to-Eval Intake"),
+                    (task_plan_text, "Scope hammer"),
+                    (task_plan_text, "slice_type"),
+                    (task_plan_text, "Expected failing assertion"),
+                    (progress_text, "Reviewer Calibration Summary"),
+                    (progress_text, "Attestation mode"),
+                    (tooling_text, "Tool / Connector Capability Card"),
+                    (tooling_text, "citation_or_provenance"),
+                )
+            ),
+        )
 
         valid_traceability_fixture(tmp_root / "trace-valid")
         result = run(

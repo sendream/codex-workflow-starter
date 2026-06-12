@@ -60,10 +60,18 @@
 | docs_fact_drift | not-needed / checked / stale-found / blocked | validator / scan rows / reason: 待填写 |
 | isolated_reviewer | not-needed / assessment-only / preferred / policy-auto-started / task-authorized-started / session-authorized-started / external-opt-in-started / runtime-policy-blocked / explicit-delegation-required / tool-unavailable / packet-invalid / brief-invalid / validator-failed / review-incomplete / reviewer-timeout / budget-exceeded / explicit-denied | reason / packet / validator artifact / verdict / fallback: 待填写 |
 | release_artifact_source_gate | not-needed / clean-source-build / source-manifest-build / allowed-diff-build / blocked | release-source packet / artifact sha256 / risk acceptance: 待填写 |
+| trace_to_eval_intake | not-needed / candidate / recorded / deferred | source trace / fixture idea / validator gap / not-needed: 待填写 |
 | red_team | not-needed / light / full | 待填写 |
 | sensitive_guard | not-needed / warning / strict-block / reviewed | 待填写 |
 | push_gate | not-needed / done / blocked | 待填写 |
 | external_skill_intake | not-needed / catalog-only / repo-local / tooling-router / rejected / trial | 待填写 |
+
+## Trace-to-Eval Intake
+> 真实任务暴露 workflow miss、漏触发、误触发、over-claim、reviewer 漏审或证据缺口时填写。这里只记录候选，不自动创建 eval、不进入默认 CI、不替代 `findings.md#Real Task Feedback Loop`。
+
+| signal | source trace / artifact | expected behavior | observed behavior | candidate eval type | disposition |
+|---|---|---|---|---|---|
+| not-needed / workflow miss / over-claim / reviewer-miss / validator-gap / evidence-gap | `.agent-state/runs/<run_id>/...` / progress / findings / none | 待填写 | 待填写 | behavior fixture / trajectory fixture / validator fixture / live-eval-experiment / not-needed | none / eval-candidate / deferred / already-covered |
 
 ## Structural Index Query Evidence
 > 仅记录本轮结构索引查询摘要。CodeGraph / Graphify 输出不是事实源；`source_confirmed=no` 的结果只能作为候选影响面，不能作为 PASS evidence、release evidence 或 reviewer final fact。
@@ -141,6 +149,13 @@
 | behavior / public-interface test | positive / boundary / negative / permission-deny / contract / not-needed | command / artifact / not-needed | pass / fail / waived / pending | 待填写 |
 | end-to-end path evidence | compatibility / failure-path / release smoke / not-needed | API smoke / browser regression / integration / manual / not-needed | pass / fail / waived / pending | 待填写 |
 | anti-overfit coverage | positive-plus-risk-case / parameterized examples / property-or-invariant / contract verification / golden-reviewed / waiver / not-needed | command / artifact / reviewer note / waiver | pass / fail / waived / pending | 待填写 |
+
+### Red-Green / Anti-Overfit Evidence
+> 选择 red-green、回归闭环、高风险缺陷、核心 / 跨层 / 权限 / 字段 / 迁移改动，或普通 bugfix 缺少明确修复前复现和修复后回归证据时填写完整表。普通 focused bugfix 已有 pre/post evidence 时可写 `not-needed`，避免把小修复拖进完整 TDD 表。
+
+| scenario_id | pre-fix command | expected failing assertion | post-fix command | same scenario? | risk case covered | result / waiver |
+|---|---|---|---|---|---|---|
+| not-needed / S1 | failing test / reproduction command / not-needed | behavior missing / regression reproduced / invariant violated / not-needed | same test / focused regression / behavior smoke / not-needed | yes / no / not-needed | positive / boundary / negative / permission-deny / failure-path / contract / waiver / not-needed | pass / fail / waived / pending |
 
 ## Docs Fact Drift Check
 > 当本轮实现了之前在 docs / tests / README / planning notes 中写成 future work、not implemented、planned、TODO、missing 或 disabled 的能力时填写。只写受影响的明确短语；不做全仓泛扫。不触发时写 `not-needed`。
@@ -247,6 +262,9 @@
 | Unrelated dirty source disposition | excluded / reviewed / blocked / not-needed / 待填写 |
 | Ship-check / reviewer confirmation | pass / fail / waived / not-needed / 待填写 |
 | Explicit user risk acceptance | none / required / accepted only when Source mode=blocked |
+| Attestation mode | local-only / github-attested / slsa / npm-provenance / not-needed |
+| Attestation verification | not-run / pass / fail / skipped-with-reason / not-needed |
+| Attestation artifact | `.agent-state/runs/<run_id>/release-source/attestation.*` / not-needed / 待填写 |
 
 ## Isolated Reviewer
 > `Risk Tier=high/release` 或 `Impact Scope=external-system` 必须评估并填写本节；未触发写 `assessment-only` 或 `not-needed`。这是 `enhanced-review` 的条件增强项，不是默认启动 gate，可用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 检查。
@@ -301,6 +319,13 @@
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
 | not-needed / requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed | 待填写 | `.agent-state/runs/<run_id>/role-review/<role>/` / legacy `.agent-state/runs/<run_id>/isolated-review/` / not-needed | quality / security / test-coverage / release-risk / knowledge-promotion / mixed | pass / needs-more-evidence / blocking / incomplete / not-needed | accepted / rejected / needs-more-evidence / deferred / not-needed | none / 待填写 |
+
+## Reviewer Calibration Summary
+> 只在启动 reviewer 或做多视角审查实验后填写。用于判断 reviewer 是否真有收益，不是 reviewer 的第二状态源，也不要求 fast path 填写。
+
+| role | started | findings_total | accepted | rejected | needs_more_evidence | evidence_levels | incomplete_or_timeout | plan_changed? | notes |
+|---|---|---:|---:|---:|---:|---|---|---|---|
+| not-needed / requirements / qa / security / release / mixed | yes / no / not-needed | 0 | 0 | 0 | 0 | direct:0 indirect:0 unverified:0 | none / review-incomplete / reviewer-timeout / runtime-policy-blocked / not-needed | yes / no / not-needed | 待填写 |
 
 ## Review Finding Closure Map
 > review、Gemini、子 agent、第三方专家或本地 red-team finding 被接受后，用本表追踪到修复证据。没有 review finding 时写 `not-needed`。

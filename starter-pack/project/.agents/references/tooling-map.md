@@ -58,12 +58,43 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 - `block`：项目 owner 已确认是交付门禁；失败时不得声明可交付。
 
 ## Tool Policy Fields
+- `Purpose`：工具解决什么问题，不写成“万能增强”。
+- `When to use` / `When not to use`：触发和禁止触发条件，特别是 fast path / low 不应误触发的近似场景。
+- `Preferred over`：相对手工搜索、LLM 推断、Graphify / CodeGraph、CI 或其他工具的优先级。
+- `Inputs` / `Outputs`：允许读取的数据、输出 artifact 和摘要位置。
+- `Result evidence`：工具成功/失败时应写入的 evidence、manifest、exit code 或 report path。
+- `Citation / provenance`：外部文档、远端 API 或私有 connector 结果必须记录来源、时间、查询范围和脱敏状态。
 - `Approval`：`none` / `required`。需要人工确认或高权限工具时写 `required`。
 - `Sandbox`：`local` / `docker` / `ci` / `remote` / 项目自定义。只记录运行边界，不自动创建沙箱；`ci` / `remote` 默认属于需审批执行边界。
 - `Write scope`：`read-only` / `repo-write` / `external-write` / `unspecified`。用于暴露工具是否可能修改文件或外部系统。
 - `Network`：`none` / `loopback` / `internet` / `internal` / `project-default`。用于暴露工具是否需要网络。
+- `Read-only` / `Destructive` / `Open-world` / `Idempotent`：用 yes/no/unknown 暴露工具是否只读、是否可能破坏状态、是否访问开放网络或第三方知识、重复运行是否安全。
+- `Private data` / `Side effects`：记录是否读取账号数据、生产数据、客户数据、私有仓库、issue/PR/CI 详情，以及是否会产生外部写入、缓存、索引或费用。
 
 这些字段是轻量工具网关，不是第二套流程。真正是否执行仍由 `Risk Tier`、`Verification Matrix`、本文件状态和用户确认共同决定。
+
+## Tool / Connector Capability Card
+新增或启用工具、MCP、connector、plugin 能力前，优先补一张能力卡。未补能力卡的工具只能作为 `disabled` / `trial` 候选，不得写成 required。
+
+| field | value |
+|---|---|
+| tool_id | 待填写 |
+| purpose | 待填写 |
+| when_to_use | 待填写 |
+| when_not_to_use | fast path / low / no task relevance / private data not authorized / external-write not authorized / 待填写 |
+| preferred_over | manual search / rg / existing tests / graph-code-query / CI logs / not-needed / 待填写 |
+| inputs_allowed | repo files / diff / logs / issue metadata / private connector data / no secrets / 待填写 |
+| outputs_expected | summary / report / manifest / artifact / external action / 待填写 |
+| read_only | yes / no / unknown |
+| destructive | no / possible / yes / unknown |
+| open_world | no / internet / third-party-docs / external-account / unknown |
+| idempotent | yes / no / unknown |
+| side_effects | none / local cache / index files / external write / cost / unknown |
+| private_data | none / repo-private / account-data / customer-data / production-data / unknown |
+| result_evidence | `.agent-state/runs/<run_id>/...` / manifest / transcript / not-needed |
+| citation_or_provenance | URL / API query / account scope / timestamp / not-needed |
+| approval | none / required |
+| status | one of: disabled, trial, available, required |
 
 ## External Tool / Skill Boundary
 - repo-local skill 适合承载需要 LLM 判断的项目 SOP；确定性命令适合登记为工具。

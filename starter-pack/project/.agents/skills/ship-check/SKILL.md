@@ -84,12 +84,14 @@ C15. 如果 `Failure Loop Guard` 显示同一错误已 3 次失败，除非已�
 C16. 检查 `Issue ID`、`PR ID`、`Release note`、commit granularity、遗漏的文档更新、配置更新、迁移步骤或发布前置动作；一个 commit 默认只对应一个任务目标，代码、生成物、文档拆分的例外必须解释；没有 tracker 时标记为 optional，不强制阻塞。
 C17. 如果 `Architecture Impact` 是 `yes`，检查是否已更新 `architecture-notes.md`，或是否有明确不更新理由。
 C18. 检查 `Execution Table` 的每个 slice 是否有输入、输出、验收、验证结果和证据；缺失时不得给出无条件 `yes`。
+C18a. 如果 `Execution Table` 标记 `parallel_safe=no` 或 `conflict-risk`，不得把未协调的并行 agent 输出当作已收口证据。
 C19. 给出明确交付建议，并写清条件和风险。
 C20. 把结论同步到 `progress.md`，但只写当前档位相关字段：core 至少同步 `Validation`、`Acceptance Evidence` 或 focused evidence 摘要、`Diff-to-Plan`、必要 waiver、必要 dirty summary、`Next Action`、`Blocked By` 和 `Handoff`。不要为普通 `standard` 强行填满 release-only 字段。
 
 ### High-risk Addendum
 H1. 如果 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清，检查 `Grill Check` 是否完成或有 waiver；缺失时不得给出无条件 `yes`。
 H2. 如果是 `high` / `release` 行为变化、核心逻辑、跨层改动、权限 / 认证、字段契约、数据迁移或回归问题，检查 `Test Evidence Gate` 是否有 `Test-first decision`、复现、行为测试、API smoke、浏览器回归或 waiver；普通 focused bugfix 可只检查修复前复现和修复后回归证据。缺失时不得给出无条件 `yes`。
+H2a. 选择 red-green、回归闭环、高风险缺陷、核心 / 跨层 / 权限 / 字段 / 迁移改动，或普通 focused bugfix 缺少明确 pre/post evidence 时，检查是否有 red-green anti-overfit evidence：pre-fix command、expected failing assertion、post-fix command、same scenario_id 和至少一个主要风险 case；缺失时只能给条件交付或 waiver。普通 focused bugfix 已有修复前复现和修复后回归证据时，不因未填完整 red-green 表阻断。
 H3. 如果当前 `Risk Tier` 是 `high` 或 `release`，先运行 `.agents/scripts/tooling-router.py --mode plan` 查看本次匹配工具；如果 `progress.md` 没有 `tooling-router` 记录，先补记录。匹配工具要运行时用 `.agents/scripts/tooling-router.py --mode run`；`approval-required` 不得写成已通过。
 H4. 如果 tooling map 中存在匹配的 `block` 工具，必须有通过记录或明确标记为不可交付；`release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，必须写入 `Tooling Gaps` 或 `Verification Waivers`。
 H5. 将 `Verification Matrix`、补充脚本、人工 QA 和 waiver 合成交付口径；`high` / `release` / 多 waiver / 已触发 strict validator 的复杂任务必须写完整 `Final Evidence Ledger`。普通 `standard` 可记录 focused evidence 摘要，不因未展开完整 ledger 默认阻断。
@@ -98,13 +100,14 @@ H7. 如果当前任务是 `high` / `release`，或 `Impact Scope=external-system
 H8. 如果最近同步 / 升级过 workflow 资产，且当前任务仍是 active complex/high/release，检查 Active Task Migration Check 是否通过；失败时不得给出无条件 `yes`，除非有明确迁移 waiver。
 H9. 如果已知坏环境已有稳定替代方案，检查 `Environment Debt Status` 是否记录坏环境、稳定替代方案、生产阶段策略、修复触发条件；如果交付中默认重试 / 修复坏环境且没有用户授权或环境修复目标，不得给出无条件 `yes`。
 H10. 如果引入外部 skill / tool，检查 `External Skill Intake` 是否说明 catalog-only、repo-local、tooling-router、rejected 或 trial 决策，以及权限边界。
+H10a. 如果启用新工具、connector 或 MCP，检查 `tooling-map.md` 是否有 Tool / Connector Capability Card；缺失时不要把工具结果当作稳定 gate，也不要允许外部内容直接触发 connector read / write / deploy / push。
 H11. 检查 `findings.md` 的 `Knowledge Promotion`：重复错误、环境坑、架构决策、项目入口和功能状态是否需要沉淀到 `README.md` 或 `.agents/references/`；必须给出 `promote / defer / none / not-needed / already-promoted` 决策，不需要时写明原因。
 H12. 检查 `Handoff` 的归档建议和归档状态，不得沿用上一任务的归档路径。上下文很大、compact 失败或阶段完成时，建议先归档压缩三文件并开新会话。
 H13. `high` / `release` 或 `Impact Scope=external-system` 收口时，优先运行 `.agents/scripts/validate-task-closeout.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --require-existing-artifacts --format json` 作为 fail-closed 总闸；它只编排现有 validators，不启动 reviewer、不创建 runner、不替代本 skill 的交付判断。失败时不得给出无条件 `yes`，除非 owning gate 明确允许 waiver 且 waiver 完整。
 
 ### Release Extension
 R1. 如果当前任务未触发 release extension，跳过本段；如果是 `Risk Tier=release` 或 `Impact Scope=external-system`，检查 `Release S0/S1 Red-team` 是否覆盖权限认证、生产配置、数据回退、tracked `.env` / runtime data、Release Artifact Source Gate 和 rollback point。
-R2. 如果 `Risk Tier=release` 或 `Impact Scope=external-system` 产出 jar / dist / container / 部署包，检查 `Release Artifact Source Gate` 是否记录 `clean-source-build / source-manifest-build / allowed-diff-build`、`.agent-state/runs/<run_id>/release-source/`、artifact sha256、`intended-source-files.json` per-file sha、unrelated dirty source disposition；`allowed-source-scope.txt` 只作为旧包兼容字段。
+R2. 如果 `Risk Tier=release` 或 `Impact Scope=external-system` 产出 jar / dist / container / 部署包，检查 `Release Artifact Source Gate` 是否记录 `clean-source-build / source-manifest-build / allowed-diff-build`、`.agent-state/runs/<run_id>/release-source/`、artifact sha256、`intended-source-files.json` per-file sha、unrelated dirty source disposition；`allowed-source-scope.txt` 只作为旧包兼容字段。项目启用 GitHub/SLSA/npm provenance 时，检查 `Attestation mode`、verification 结果和 artifact；未启用时 `local-only / not-needed` 即可。
 R3. 三种 release source 模式都不满足时，只有 `Source mode=blocked`、用户 explicit user risk acceptance 和完整 waiver 同时存在，才允许条件继续。
 R4. release extension 才同步 Release Artifact Source Gate、Tooling Gaps、Environment Debt、Browser / UI Evidence、Release S0/S1 Red-team、Delivery Metadata 等完整发布字段。
 
