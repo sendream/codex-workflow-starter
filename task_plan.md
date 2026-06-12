@@ -25,6 +25,7 @@
 | HQ-A8 | Release provenance 预留 attestation mode，但默认 local-only，不把 release 级 gate 下沉到普通任务。 | Release Artifact Source Gate 增加 attestation mode 字段和说明。 | smoke / rg audit |
 | HQ-A9 | Test-first / red-green 证据更能防止测试过拟合。 | Test Evidence Gate 增加 pre-fix command、expected failing assertion、post-fix command、same scenario_id 的轻量字段。 | smoke / rg audit |
 | HQ-A10 | 新增回归覆盖外部内容工具调用边界、AGENTS byte budget 和 template fields。 | workflow eval 覆盖 external write-scope approval boundary；behavior eval / smoke 覆盖 starter-pack marker 和字段结构。 | workflow eval / behavior eval / smoke |
+| HQ-A11 | 业务项目同步时保护项目知识 references，但 workflow-controlled references 必须能随 overlay 更新。 | `apply-starter-pack.sh` 只保护项目知识 references；`workflow-details.md`、`tooling-map.md`、`validator-map.md` 随 `--overwrite` 同步。 | temp fixture / source self-check / business smoke |
 
 ## Scope
 - In scope:
@@ -42,6 +43,9 @@
   - `starter-pack/project/.agents/scripts/validate-knowledge-promotion.py`
   - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
   - `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py`
+  - `starter-pack/scripts/apply-starter-pack.sh`
+  - `starter-pack/scripts/verify-starter-pack-contract.sh`
+  - `starter-pack/README.md`
   - root `task_plan.md` / `progress.md` / `findings.md`
   - `.agents/tasks/20260612-quant-pilot-closeout-hardening/summary.md`
   - `.agents/tasks/20260612-quant-pilot-closeout-hardening/task_plan.md`
@@ -84,6 +88,7 @@
 | HQ-A8 attestation mode | not-needed | boundary | smoke / rg | release source gate includes attestation mode | block | pass: `verify-workflow-smoke.sh` exit 0 |
 | HQ-A9 red-green evidence | not-needed | boundary | smoke / rg | Test Evidence Gate captures red-green anti-overfit evidence | block | pass: `verify-workflow-smoke.sh` exit 0 |
 | HQ-A10 eval coverage | HQ-S4 | negative / boundary | workflow eval / behavior eval / smoke | external write-scope boundary, marker fields, closeout placeholders, enum sync, and byte-budget checks covered | block | pass: `run-workflow-evals.sh` exit 0 |
+| HQ-A11 sync reference policy | not-needed | boundary | temp fixture / source self-check / business smoke | project knowledge reference stays custom while workflow references update | block | pass: temp apply fixture + source self-check exit 0 |
 
 ## Execution Table
 | slice_id | slice_type | files | action | input | output | acceptance | verify | evidence | independent_checkpoint | parallel_safe | done |
@@ -93,6 +98,7 @@
 | HQ-E3 | docs | `task_plan.md`, `progress.md`, `findings.md` templates | add fields | external practices | capture coverage, slices, metrics, provenance | HQ-A1-HQ-A9 | smoke | `verify-workflow-smoke.sh` exit 0 | yes | yes | yes |
 | HQ-E4 | technical | `tooling-map.md` | extend capability card | tool/connector research | private data and side effects visible | HQ-A5 | smoke | `verify-workflow-smoke.sh` exit 0 | yes | yes | yes |
 | HQ-E5 | technical | smoke / behavior eval | add assertions | new risks | deterministic regression coverage | HQ-A6/HQ-A10 | smoke/eval | `run-workflow-evals.sh` exit 0 | yes | no | yes |
+| HQ-E6 | technical | `apply-starter-pack.sh`, `README.md`, starter contract | fix sync reference protection | business sync smoke failure | project knowledge protected; workflow refs updated | HQ-A11 | temp fixture / self-check | source self-check exit 0 | yes | no | yes |
 
 ## Test Strategy
 | item | value |
@@ -110,6 +116,7 @@
 - [x] `starter-pack/project/.agents/scripts/run-workflow-evals.sh`
 - [x] `git diff --check`
 - [x] `starter-pack/scripts/verify-workflow-self-check.sh`
+- [x] temp apply fixture: project knowledge reference skipped while workflow references updated
 - [x] `python3 starter-pack/project/.agents/scripts/validate-task-closeout.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --require-existing-artifacts --format json`
 - [x] `python3 starter-pack/project/.agents/scripts/validate-task-archive-hygiene.py --root . --archive .agents/tasks/20260612-quant-pilot-closeout-hardening --strict-new --format json`
 

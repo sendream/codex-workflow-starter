@@ -15,7 +15,7 @@ Options:
   --hook-root-strategy   可选。覆盖 full hooks 路径策略：git-root 或 workspace-absolute。
   --dry-run              只输出将要复制或跳过的文件，不实际写入。
   --overwrite            允许覆盖已存在文件。默认不覆盖。
-  --overwrite-references 允许覆盖目标项目已有 .agents/references/* 长期知识。默认即使 --overwrite 也保护这些文件。
+  --overwrite-references 允许覆盖目标项目已有 .agents/references/* 项目知识。默认保护项目知识 references；workflow-controlled references 会随 --overwrite 更新。
   --overwrite-gitignore  允许覆盖目标项目已有 .gitignore。默认即使 --overwrite 也保护项目 .gitignore，并写入 .git/info/exclude。
   -h, --help             显示帮助。
 
@@ -24,7 +24,7 @@ Behavior:
   - 每个 --profile 会在 base 后按顺序叠加 starter-pack/profiles/<name>/project/
   - 如果提供 --global-dir，则把 starter-pack/global/ 下的文件复制到目标目录
   - 默认不覆盖已有文件
-  - 默认保护目标项目已有 .agents/references/*；更新 workflow 时不要覆盖业务项目长期知识，除非显式 --overwrite-references
+  - 默认保护目标项目已有项目知识 references；更新 workflow 时允许 workflow-controlled references 随 --overwrite 同步，业务项目长期知识除非显式 --overwrite-references 不覆盖
   - 默认保护目标项目已有 .gitignore；workflow overlay 排除规则写入本地 .git/info/exclude，避免污染项目 ignore 规则
   - 默认不改写目标 .codex/hooks.json；只有显式 --merge-hooks 才做 hooks merge
 EOF
@@ -112,6 +112,22 @@ cleanup() {
 
 trap cleanup EXIT INT TERM
 
+is_project_knowledge_reference() {
+  local rel="$1"
+
+  case "$rel" in
+    .agents/references/architecture-notes.md|\
+    .agents/references/common-pitfalls.md|\
+    .agents/references/feature-index.md|\
+    .agents/references/project-conventions.md|\
+    .agents/references/requirements-index.md)
+      return 0
+      ;;
+  esac
+
+  return 1
+}
+
 copy_tree() {
   local src_root="$1"
   local dst_root="$2"
@@ -135,18 +151,14 @@ copy_tree() {
         ;;
     esac
 
-    if [[ -e "$dst" && "$OVERWRITE_REFERENCES" -ne 1 ]]; then
-      case "$rel" in
-        .agents/references/*)
-          if [[ "$allow_created_overwrite" -eq 1 ]] && grep -Fxq "$dst" "$CREATED_TMP"; then
-            :
-          else
-            printf 'skip   %s (existing project reference; use --overwrite-references to replace)\n' "$dst"
-            SKIPPED=$((SKIPPED + 1))
-            continue
-          fi
-          ;;
-      esac
+    if [[ -e "$dst" && "$OVERWRITE_REFERENCES" -ne 1 && "$rel" == .agents/references/* ]] && is_project_knowledge_reference "$rel"; then
+      if [[ "$allow_created_overwrite" -eq 1 ]] && grep -Fxq "$dst" "$CREATED_TMP"; then
+        :
+      else
+        printf 'skip   %s (existing project knowledge reference; use --overwrite-references to replace)\n' "$dst"
+        SKIPPED=$((SKIPPED + 1))
+        continue
+      fi
     fi
 
     if [[ "$rel" = ".gitignore" && -e "$dst" && "$OVERWRITE_GITIGNORE" -ne 1 ]]; then

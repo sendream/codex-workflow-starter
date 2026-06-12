@@ -27,6 +27,7 @@
 | HQ-F8 | Multi-agent / reviewer value is not yet measured enough. | S2 | accepted | Add reviewer calibration summary and trace-to-eval intake entry points. |
 | HQ-F9 | Local release provenance is strong but needs optional external attestation mode for projects that support it. | S3 | accepted | Default local-only; release/external-system only. |
 | HQ-F10 | Test-first evidence can still overfit a single happy-path test. | S2 | accepted | Add red-green fields and same-scenario linkage. |
+| HQ-F11 | Business-project sync exposed that protecting all `.agents/references/*` keeps stale workflow-controlled references in target projects. | S1 | accepted | Protect only project knowledge references by default; update workflow-controlled references with `--overwrite`. |
 
 ## Decisions
 | decision_id | decision | reason |
@@ -35,6 +36,7 @@
 | HQ-D2 | Keep fast path unchanged. | Reduces process tax; new sections trigger only when relevant. |
 | HQ-D3 | Keep tool capability cards advisory. | Tool annotations are not security boundaries. |
 | HQ-D4 | Keep eval deterministic. | Live LLM judge remains optional and out of default CI. |
+| HQ-D5 | Split reference protection into project knowledge vs workflow-controlled references. | Business knowledge must survive sync, but workflow rules such as `workflow-details.md` and `tooling-map.md` must not drift after starter-pack upgrades. |
 
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | reason / owner |
@@ -51,10 +53,12 @@
 | workflow miss | eval-candidate | behavior eval | security/tooling review | workflow eval + behavior eval | external write-scope boundary covered by workflow eval; marker fields covered by behavior runner |
 | reviewer calibration gap | metric-candidate | reviewer metrics | dynamic-agent review | progress template | reviewer calibration implemented as template entry point; metrics remain explicit, not automatic |
 | evidence gap | eval-candidate | behavior eval | post-review validator/eval review | future fixture | current external-content evidence is rule marker + external write-scope approval boundary; a full untrusted-instruction intake fixture remains a candidate, not current PASS evidence |
+| workflow miss | validator-candidate | validator | business sync smoke | temp apply fixture + contract assertion | reference protection split added; future improvement could add a dedicated apply behavior test file if this grows again |
 
 ## Reboot Facts
 - Current active task is `20260612-harness-quality-optimization`.
 - Scope is workflow source repo only.
 - Starter-pack patching and post-review hardening are complete.
 - Smoke, workflow eval, behavior fixture runner, shell syntax, Python compile, closeout validator, archive hygiene, knowledge promotion validator, `git diff --check`, and source-repo self-check passed in the current session.
+- Business sync smoke exposed stale workflow references in target projects; source script now protects project knowledge references only, while workflow-controlled references update with `--overwrite`.
 - Next step is user review, commit, push, or business-project sync only if explicitly requested.

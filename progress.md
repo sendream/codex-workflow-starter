@@ -9,7 +9,7 @@
 | phase | completed |
 | status | completed |
 | last_updated | 2026-06-12 |
-| summary | Completed high-value workflow harness improvements and post-review hardening: clarification coverage, scope hammer, independently verifiable slices, external content / tool-call boundary, tool/connector capability cards, AGENTS byte budget smoke, trace-to-eval intake, reviewer calibration, attestation mode, red-green evidence fields, closeout placeholder handling, and enum/trigger alignment. |
+| summary | Completed high-value workflow harness improvements and post-review hardening: clarification coverage, scope hammer, independently verifiable slices, external content / tool-call boundary, tool/connector capability cards, AGENTS byte budget smoke, trace-to-eval intake, reviewer calibration, attestation mode, red-green evidence fields, closeout placeholder handling, enum/trigger alignment, and workflow-controlled reference sync policy. |
 
 ## Workflow Trace
 | step | status | evidence | notes |
@@ -23,6 +23,7 @@
 | smoke | pass | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` exit 0 | includes AGENTS byte budget and new field assertions |
 | workflow_eval | pass | `starter-pack/project/.agents/scripts/run-workflow-evals.sh` exit 0 | positive and negative workflow fixtures passed |
 | source_self_check | pass | `starter-pack/scripts/verify-workflow-self-check.sh` exit 0 | includes contract, base/full smoke, root state validators, archive hygiene legacy-warn |
+| sync_reference_policy | pass | temp apply fixture + source self-check | project knowledge references stay protected; workflow-controlled references update with `--overwrite` |
 | code_review | local-checklist | root three files + validator output | deterministic checks passed |
 
 ## Run Evidence
@@ -34,6 +35,7 @@
 | not-needed | not-needed | `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | pass | manual note: workflow eval command exit 0 in current session | includes external write-scope boundary and behavior marker assertions; no durable run artifact |
 | not-needed | not-needed | `git diff --check` | pass | manual note: whitespace check exit 0 in current session | no whitespace errors; no durable run artifact |
 | not-needed | not-needed | `starter-pack/scripts/verify-workflow-self-check.sh` | pass | manual note: source self-check exit 0 in current session | archive hygiene legacy warnings only; no durable run artifact |
+| not-needed | not-needed | temp apply fixture for reference protection | pass | manual note: command output observed in current session | `common-pitfalls.md` preserved, `workflow-details.md` / `tooling-map.md` updated |
 
 ## Changed Files Manifest
 | path | type | reason |
@@ -54,6 +56,9 @@
 | `starter-pack/project/.agents/scripts/validate-knowledge-promotion.py` | modified | sync reviewer calibration feedback enum with template |
 | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | budget and field assertions |
 | `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | harness quality field regression fixture |
+| `starter-pack/scripts/apply-starter-pack.sh` | modified | protect project knowledge references while updating workflow-controlled references |
+| `starter-pack/scripts/verify-starter-pack-contract.sh` | modified | assert reference protection split |
+| `starter-pack/README.md` | modified | document sync reference policy |
 | `.agents/tasks/20260612-quant-pilot-closeout-hardening/summary.md` | modified | archive summary IDs and non-persisted evidence wording |
 
 ## Validation
@@ -69,6 +74,7 @@
 | `python3 starter-pack/project/.agents/scripts/validate-task-archive-hygiene.py --root . --archive .agents/tasks/20260612-quant-pilot-closeout-hardening --strict-new --format json` | 0 | pass | manual note: archive hygiene output observed in current session |
 | `git diff --check` | 0 | pass | manual note: terminal output observed in current session |
 | `starter-pack/scripts/verify-workflow-self-check.sh` | 0 | pass | manual note: terminal output observed in current session |
+| temp apply fixture: project knowledge reference skipped and workflow references overwritten | 0 | pass | manual note: terminal output observed in current session |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
@@ -126,6 +132,7 @@
 | HQ-A8 | not-needed | boundary | PASS | manual note: `verify-workflow-smoke.sh` exit 0 | PASS | manual note: smoke output observed in current session | attestation mode |
 | HQ-A9 | not-needed | boundary | PASS | manual note: `verify-workflow-smoke.sh` exit 0 | PASS | manual note: smoke output observed in current session | red-green evidence |
 | HQ-A10 | HQ-S4 | negative / boundary | PASS | manual note: `run-workflow-evals.sh` exit 0 | PASS | manual note: workflow eval output observed in current session | external write-scope boundary, marker fields, closeout placeholder, enum sync, byte-budget checks |
+| HQ-A11 | not-needed | boundary | PASS | manual note: temp apply fixture + source self-check exit 0 | PASS | manual note: command output observed in current session | project knowledge protected; workflow-controlled references update |
 
 ## Handoff
 - Current phase: completed.
