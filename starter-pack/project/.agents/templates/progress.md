@@ -56,6 +56,8 @@
 | ship-check | not-needed / used | 待填写 |
 | code_review | not-needed / micro-local-check / local-checklist / enhanced-review | 待填写 |
 | task_closeout | not-needed / focused / strict-pass / strict-fail | validator / artifact / reason: 待填写 |
+| post_commit_closeout | not-needed / checked / stale-found / blocked | validator / git fact / reason: 待填写 |
+| docs_fact_drift | not-needed / checked / stale-found / blocked | validator / scan rows / reason: 待填写 |
 | isolated_reviewer | not-needed / assessment-only / preferred / policy-auto-started / task-authorized-started / session-authorized-started / external-opt-in-started / runtime-policy-blocked / explicit-delegation-required / tool-unavailable / packet-invalid / brief-invalid / validator-failed / review-incomplete / reviewer-timeout / budget-exceeded / explicit-denied | reason / packet / validator artifact / verdict / fallback: 待填写 |
 | release_artifact_source_gate | not-needed / clean-source-build / source-manifest-build / allowed-diff-build / blocked | release-source packet / artifact sha256 / risk acceptance: 待填写 |
 | red_team | not-needed / light / full | 待填写 |
@@ -86,6 +88,7 @@
 ## Run Evidence
 > 记录本轮关键工具运行证据；日志和 JSON 摘要优先放在 `.agent-state/runs/<run_id>/`，不要把长日志直接粘贴到本文。
 > 如存在 `.agent-state/runs/<run_id>/manifest.json`，优先引用 manifest；旧 `.agents/runs/<run_id>/...` 只做兼容读取。本文只保留摘要和链接。
+> `Run ID` 只有在填入具体非占位 ID 时才表示顶层 run manifest；`Trace ID`、表头和 `optional / 待填写` 不会被当成 run manifest。
 
 | run_id | trace_id | tool / command | status | manifest / artifact | notes |
 |---|---|---|---|---|---|
@@ -138,6 +141,14 @@
 | behavior / public-interface test | positive / boundary / negative / permission-deny / contract / not-needed | command / artifact / not-needed | pass / fail / waived / pending | 待填写 |
 | end-to-end path evidence | compatibility / failure-path / release smoke / not-needed | API smoke / browser regression / integration / manual / not-needed | pass / fail / waived / pending | 待填写 |
 | anti-overfit coverage | positive-plus-risk-case / parameterized examples / property-or-invariant / contract verification / golden-reviewed / waiver / not-needed | command / artifact / reviewer note / waiver | pass / fail / waived / pending | 待填写 |
+
+## Docs Fact Drift Check
+> 当本轮实现了之前在 docs / tests / README / planning notes 中写成 future work、not implemented、planned、TODO、missing 或 disabled 的能力时填写。只写受影响的明确短语；不做全仓泛扫。不触发时写 `not-needed`。
+> `scan_paths` 必须是项目根内 repo-local 文档/测试路径，不得使用 `..` 跳出项目根，不得使用 `.` / `**/*.md` 这类 repo-wide glob，也不得指向 `.agent-state`、`.agents/tasks`、Graphify / CodeGraph 输出、`node_modules`、`dist`、`build`、`coverage`、`.next`、`target`、缓存、日志或其他生成/运行/归档目录。`accepted-stale` / `deferred` 必须有证据或理由。
+
+| implemented_capability | stale_phrase | scan_paths | disposition | evidence |
+|---|---|---|---|---|
+| not-needed / 待填写 | not-needed / exact phrase | docs/ / tests/ / README.md / not-needed | checked / not-needed / still-future-work / accepted-stale / deferred | command / artifact / commit / reason |
 
 ## Completed
 - [x] 已完成事项 1

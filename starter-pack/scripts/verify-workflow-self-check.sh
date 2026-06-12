@@ -111,6 +111,26 @@ extract_active_task_id() {
     "$ROOT/task_plan.md" | head -n 1
 }
 
+check_changed_text_whitespace() {
+  local file
+  local failed=0
+  while IFS= read -r file; do
+    [[ -n "$file" && -f "$ROOT/$file" ]] || continue
+    case "$file" in
+      *.py|*.sh|*.md|*.json|*.yml|*.yaml|*.toml|*.txt)
+        if grep -n '[[:blank:]]$' "$ROOT/$file"; then
+          printf 'fail: trailing whitespace in changed text file: %s\n' "$file" >&2
+          failed=1
+        fi
+        ;;
+    esac
+  done < <(git -C "$ROOT" ls-files -m -o --exclude-standard)
+  if [[ "$failed" -ne 0 ]]; then
+    exit 1
+  fi
+  printf 'pass: changed text files have no trailing whitespace\n'
+}
+
 run_negative_eval() {
   local tmp repo
   tmp="$(new_tmp)"
@@ -197,6 +217,7 @@ run_root_state_checks() {
   fi
 
   run git -C "$ROOT" diff --check
+  check_changed_text_whitespace
 }
 
 if [[ "$MODE_BASE" -eq 1 ]]; then

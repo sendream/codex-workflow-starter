@@ -113,6 +113,8 @@ require_file ".agents/scripts/validate-execution-loop-health.py"
 require_file ".agents/scripts/validate-workflow-trace-consistency.py"
 require_file ".agents/scripts/validate-dynamic-agent-campaign.py"
 require_file ".agents/scripts/validate-task-closeout.py"
+require_file ".agents/scripts/validate-post-commit-closeout.py"
+require_file ".agents/scripts/validate-doc-fact-drift.py"
 require_file ".agents/scripts/validate-task-archive-hygiene.py"
 require_file ".agents/scripts/validate-run-manifest.py"
 require_file ".agents/scripts/skill-curator-report.py"
@@ -298,6 +300,18 @@ if python_syntax_check "$ROOT/.agents/scripts/validate-task-closeout.py"; then
   pass "validate-task-closeout.py syntax"
 else
   fail "validate-task-closeout.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/validate-post-commit-closeout.py"; then
+  pass "validate-post-commit-closeout.py syntax"
+else
+  fail "validate-post-commit-closeout.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/validate-doc-fact-drift.py"; then
+  pass "validate-doc-fact-drift.py syntax"
+else
+  fail "validate-doc-fact-drift.py syntax"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/validate-task-archive-hygiene.py"; then
@@ -491,6 +505,8 @@ require_contains ".agents/references/validator-map.md" 'validate-role-review-pac
 require_contains ".agents/references/validator-map.md" 'validate-workflow-trace-consistency\.py' "validator map covers workflow trace validator"
 require_contains ".agents/references/validator-map.md" 'validate-dynamic-agent-campaign\.py' "validator map covers dynamic agent campaign validator"
 require_contains ".agents/references/validator-map.md" 'validate-task-closeout\.py' "validator map covers task closeout validator"
+require_contains ".agents/references/validator-map.md" 'validate-post-commit-closeout\.py' "validator map covers post-commit closeout validator"
+require_contains ".agents/references/validator-map.md" 'validate-doc-fact-drift\.py' "validator map covers docs fact drift validator"
 require_contains ".agents/references/validator-map.md" 'validate-task-archive-hygiene\.py' "validator map covers archive hygiene validator"
 require_contains ".agents/references/validator-map.md" 'validate-run-manifest\.py' "validator map covers run manifest validator"
 require_contains ".agents/references/validator-map.md" 'search-workflow-history\.py' "validator map covers history search boundary"
@@ -526,7 +542,11 @@ require_contains ".agents/references/workflow-details.md" 'README' "workflow det
 require_contains ".agents/references/workflow-details.md" 'promote.*defer.*none|defer.*promote.*none' "workflow details defines knowledge promotion decision"
 require_contains ".agents/references/workflow-details.md" 'Real Task Feedback Loop' "workflow details defines real task feedback loop"
 require_contains ".agents/references/workflow-details.md" 'Task Closeout Gate' "workflow details defines task closeout gate"
+require_contains ".agents/references/workflow-details.md" 'validate-post-commit-closeout\.py' "workflow details documents post-commit closeout validator"
+require_contains ".agents/references/workflow-details.md" 'validate-doc-fact-drift\.py' "workflow details documents docs fact drift validator"
 require_contains ".agents/templates/findings.md" 'Real Task Feedback Loop' "findings template includes real task feedback loop"
+require_contains ".agents/templates/progress.md" 'Docs Fact Drift Check' "progress template includes docs fact drift check"
+require_contains ".agents/templates/progress.md" 'post_commit_closeout' "progress template tracks post-commit closeout"
 require_contains ".agents/scripts/validate-run-manifest.py" 'SAFE_SCAN_REPORT' "run manifest validator has explicit scan report artifact boundary"
 require_contains ".agents/scripts/validate-knowledge-promotion.py" 'Real Task Feedback' "knowledge promotion validator checks real task feedback candidates"
 require_contains ".agents/scripts/validate-dynamic-agent-campaign.py" 'FORBIDDEN_METRICS' "dynamic agent campaign metrics stay derived and non-tracker"

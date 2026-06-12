@@ -876,6 +876,39 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Disposition | not-needed |
 | Fallback | not-needed |
 """
+    elif kind == "high-assessment-only-not-needed-input":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Impact Scope
+- Scope：repo
+"""
+        progress = """# Progress
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | assessment-only |
+| Reason | workflow-only high task; no independent reviewer startup benefit |
+| Authorization scope | none |
+| Authorization source | not-needed |
+| Start required | no |
+| Start result | not-needed |
+| Reviewer tool | not-needed |
+| Model policy | not-needed |
+| Reasoning effort | not-needed |
+| Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
+| Input package | not-needed |
+| Review focus | not-needed |
+| Secret handling | not-needed |
+| Verdict | not-needed |
+| Disposition | not-needed |
+| Fallback | not-needed |
+"""
     elif kind == "release-preferred-missing":
         task = """# Task Plan
 
@@ -1903,6 +1936,91 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | security | auth risk | .agent-state/runs/r1/role-review/security/ | security | pass | accepted | none |
 | qa | waiver risk | .agent-state/runs/r1/role-review/qa/ | test-coverage | pass | accepted | none |
 """
+    elif kind == "high-concrete-input-no-summary":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Impact Scope
+- Scope：repo
+"""
+        progress = """# Progress
+
+## Reviewer Start Authority
+| item | value |
+|---|---|
+| Authority mode | policy-auto |
+| Authority source | AGENTS.md Policy-Auto Reviewer |
+| Scope | read-only reviewer |
+| Active task id | reviewer-fixture |
+| Run ID | r1 |
+| Repo path | /repo |
+| Authorized roles | qa |
+| Max reviewers | 1 |
+| External model allowed | no |
+| Expires | active task completion |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | preferred |
+| Reason | high QA risk |
+| Authorization scope | policy-auto |
+| Authorization source | AGENTS.md Policy-Auto Reviewer |
+| Start required | yes |
+| Start result | policy-auto-started |
+| Reviewer tool | Codex subagent |
+| Model policy | inherit-main-model |
+| Reasoning effort | xhigh |
+| Timeout policy | reviewer-timeout |
+| Runtime-enforced budget | hard-timeout + hard-file-limit |
+| Input package | .agent-state/runs/r1/role-review/qa/ |
+| Packet validator status | pass |
+| Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/role-review/qa --risk-tier high --format json |
+| Packet validator exit code | 0 |
+| Packet validator artifact | .agent-state/runs/r1/role-review/qa/packet-validator.json |
+| Review focus | test-coverage |
+| Secret handling | redacted |
+| Verdict | pass |
+| Disposition | accepted |
+| Fallback | not-needed |
+"""
+    elif kind == "high-concrete-input-no-summary-not-started":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Impact Scope
+- Scope：repo
+"""
+        progress = """# Progress
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | assessment-only |
+| Reason | reviewer packet exists from assessment but reviewer was not started |
+| Authorization scope | not-needed |
+| Authorization source | not-needed |
+| Start required | no |
+| Start result | not-needed |
+| Reviewer tool | not-needed |
+| Model policy | not-needed |
+| Reasoning effort | not-needed |
+| Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
+| Input package | .agent-state/runs/r1/role-review/qa/ |
+| Packet validator status | not-needed |
+| Review focus | test-coverage |
+| Secret handling | redacted |
+| Verdict | not-needed |
+| Disposition | not-needed |
+| Fallback | deterministic evidence |
+"""
     else:
         raise ValueError(f"unknown reviewer assessment fixture kind: {kind}")
 
@@ -2720,6 +2838,282 @@ def closeout_fixture(root: Path, kind: str) -> None:
     )
 
 
+def active_run_missing_manifest_closeout_fixture(root: Path) -> None:
+    child_dir = root / ".agent-state" / "runs" / "browser-smoke" / "active-task"
+    child_dir.mkdir(parents=True, exist_ok=True)
+    write(child_dir / "report.json", json.dumps({"passed": True}))
+    write(child_dir / "stdout.txt", "browser smoke ok\n")
+    write(
+        root / ".agent-state" / "runs" / "browser-smoke" / "manifest.json",
+        json.dumps(
+            {
+                "ids": {"run_id": "browser-smoke"},
+                "created_at": "2026-06-12T00:00:00Z",
+                "command": "browser smoke",
+                "exit_code": 0,
+                "status": "passed",
+                "summary": "browser smoke parent manifest",
+                "stdout_path": ".agent-state/runs/browser-smoke/active-task/stdout.txt",
+                "stderr_summary": "empty",
+                "artifacts": [".agent-state/runs/browser-smoke/active-task/report.json"],
+                "sha256": FIXTURE_SHA256,
+                "linked_acceptance_ids": ["A1"],
+                "linked_scenario_ids": ["S1"],
+            }
+        ),
+    )
+    write(
+        child_dir / "manifest.json",
+        json.dumps(
+            {
+                "ids": {"run_id": "active-task"},
+                "created_at": "2026-06-12T00:00:00Z",
+                "command": "browser smoke child",
+                "exit_code": 0,
+                "status": "passed",
+                "summary": "child smoke manifest only",
+                "stdout_path": ".agent-state/runs/browser-smoke/active-task/stdout.txt",
+                "stderr_summary": "empty",
+                "artifacts": [".agent-state/runs/browser-smoke/active-task/report.json"],
+                "sha256": FIXTURE_SHA256,
+                "linked_acceptance_ids": ["A1"],
+                "linked_scenario_ids": ["S1"],
+            }
+        ),
+    )
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Active Task Snapshot
+- Active task id: `active-task`
+- Run ID: `active-task`
+
+## Risk Tier
+- Tier: high
+- Impact Scope: visible
+
+## Behavior Scenarios
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|
+| S1 | user | page exists | smoke route | route renders | contract | A1 | browser | artifact | done |
+
+## Verification Matrix
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | blocking | evidence |
+|---|---|---|---|---|---|---|
+| A1 | S1 | contract | artifact | browser smoke | block | .agent-state/runs/browser-smoke/active-task/report.json |
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Current Status
+- Active task id: `active-task`
+- Run ID: `active-task`
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| risk_tier | high | task_plan.md#Risk Tier |
+| test_evidence_gate | done | .agent-state/runs/browser-smoke/manifest.json |
+
+## Final Evidence Ledger
+| acceptance id | scenario id | case class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | contract | PASS | manifest: .agent-state/runs/browser-smoke/manifest.json | PASS | .agent-state/runs/browser-smoke/active-task/report.json | child manifest exists, active top-level manifest is missing |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | yes | not-needed |
+
+## Review / Audit Boundary
+| item | value |
+|---|---|
+| Mode | implementation-authorized |
+| Write authorization | task |
+| Authorization source | user message |
+| Allowed write scope | source and tests |
+| Prohibited actions | deploy / commit / push |
+| Finding disposition policy | implementation-approved |
+| Transition decision | implement-authorized |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | assessment-only |
+| Reason | high visible only |
+| Authorization scope | not-needed |
+| Authorization source | not-needed |
+| Start required | no |
+| Runtime policy status | not-needed |
+| Start result | not-needed |
+| Reviewer tool | not-needed |
+| Model policy | not-needed |
+| Reasoning effort | not-needed |
+| Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
+| Input package | not-created |
+| Packet validator status | not-needed |
+| Packet validator command | not-needed |
+| Packet validator exit code | not-needed |
+| Packet validator artifact | not-needed |
+| Review focus | not-needed |
+| Secret handling | not-needed |
+| Verdict | not-needed |
+| Disposition | accepted |
+| Fallback | deterministic evidence |
+""",
+    )
+    write(
+        root / "findings.md",
+        """# Findings
+
+## Active Task
+- Active task id: `active-task`
+
+## Knowledge Promotion
+| target | decision | relation | action | source | trust level | refresh when | reason / owner |
+|---|---|---|---|---|---|---|---|
+| `README.md` | none | not-needed | not-needed | not-needed | not-needed | not-needed | no durable knowledge |
+""",
+    )
+
+
+def pre_commit_high_closeout_fixture(root: Path) -> None:
+    closeout_fixture(root, "valid")
+    write(root / "src.txt", "business source\n")
+    run(["git", "init"], root)
+    run(["git", "config", "user.email", "codex@example.invalid"], root)
+    run(["git", "config", "user.name", "Codex"], root)
+    run(["git", "add", "src.txt"], root)
+    run(["git", "commit", "-m", "Seed repo"], root)
+    progress_path = root / "progress.md"
+    progress_text = progress_path.read_text(encoding="utf-8")
+    progress_text = progress_text.replace(
+        "## Final Evidence Ledger",
+        "## Summary\n实现已完成，下一步提交并推送。\n\n## Handoff\n- 下一步：提交并推送。\n\n## Final Evidence Ledger",
+    )
+    write(progress_path, progress_text)
+
+
+def placeholder_run_id_closeout_fixture(root: Path) -> None:
+    closeout_fixture(root, "valid")
+    progress_path = root / "progress.md"
+    progress_text = progress_path.read_text(encoding="utf-8")
+    progress_text = progress_text.replace(
+        "- status: active",
+        "- status: active\n- Run ID: optional / 待填写",
+    )
+    progress_text = progress_text.replace(
+        "## Review / Audit Boundary",
+        """## Run Evidence
+| run_id | trace_id | command | status | notes |
+|---|---|---|---|---|
+| not-needed | trace_id | not-needed | not-needed | header and placeholders only |
+
+## Review / Audit Boundary""",
+    )
+    write(progress_path, progress_text)
+
+
+def run_evidence_table_missing_manifest_closeout_fixture(root: Path) -> None:
+    closeout_fixture(root, "valid")
+    progress_path = root / "progress.md"
+    progress_text = progress_path.read_text(encoding="utf-8")
+    progress_text = progress_text.replace(
+        "## Review / Audit Boundary",
+        """## Run Evidence
+| run_id | trace_id | tool / command | status | manifest / artifact | notes |
+|---|---|---|---|---|---|
+| browser-smoke | browser-smoke | browser smoke | pass | none | concrete run_id with missing top-level manifest |
+
+## Review / Audit Boundary""",
+    )
+    write(progress_path, progress_text)
+
+
+def non_evidence_run_path_closeout_fixture(root: Path) -> None:
+    closeout_fixture(root, "valid")
+    task_plan_path = root / "task_plan.md"
+    task_plan_text = task_plan_path.read_text(encoding="utf-8")
+    task_plan_text = task_plan_text.replace(
+        "## Behavior Scenarios",
+        """## Requirement Contract
+| id | requirement | acceptance | evidence |
+|---|---|---|---|
+| A0 | Negative fixture text may mention `.agent-state/runs/browser-smoke/manifest.json` as an example missing path. | Description-only examples are not current run evidence. | behavior eval |
+
+## Behavior Scenarios""",
+    )
+    write(task_plan_path, task_plan_text)
+
+
+def closeout_run_header_table_fixture(root: Path) -> None:
+    closeout_fixture(root, "valid")
+    progress_path = root / "progress.md"
+    progress_text = progress_path.read_text(encoding="utf-8")
+    progress_text = progress_text.replace(
+        "## Workflow Trace",
+        """| run_id | manifest |
+|---|---|
+
+## Workflow Trace""",
+    )
+    write(progress_path, progress_text)
+
+
+def closeout_required_checks_run_path_fixture(root: Path) -> None:
+    closeout_fixture(root, "valid")
+    task_plan_path = root / "task_plan.md"
+    task_plan_text = task_plan_path.read_text(encoding="utf-8").replace(
+        "| A1 | S1 | positive | artifact | API smoke | none | none | block | .agent-state/runs/r1/api.txt |",
+        "| A1 | S1 | positive | artifact | should later create `.agent-state/runs/planned-run/manifest.json` | none | none | block | .agent-state/runs/r1/api.txt |",
+    )
+    write(task_plan_path, task_plan_text)
+
+
+def closeout_validation_evidence_missing_manifest_fixture(root: Path) -> None:
+    closeout_fixture(root, "valid")
+    progress_path = root / "progress.md"
+    progress_text = progress_path.read_text(encoding="utf-8")
+    progress_text = progress_text.replace(
+        "## Review / Audit Boundary",
+        """## Validation
+| command | exit_code | result | evidence |
+|---|---:|---|---|
+| `pytest` | 0 | pass | `.agent-state/runs/validation-run/manifest.json` |
+
+## Review / Audit Boundary""",
+    )
+    write(progress_path, progress_text)
+
+
+def closeout_post_commit_blocked_fixture(root: Path) -> None:
+    closeout_fixture(root, "valid")
+    progress_path = root / "progress.md"
+    progress_text = progress_path.read_text(encoding="utf-8").replace(
+        "| code_review | enhanced-review | progress.md#Role Review Summary |",
+        "| code_review | enhanced-review | progress.md#Role Review Summary |\n| post_commit_closeout | blocked | stale handoff remains unresolved |",
+    )
+    write(progress_path, progress_text)
+
+
+def closeout_docs_dist_mention_no_release_fixture(root: Path) -> None:
+    closeout_fixture(root, "valid")
+    task_plan_path = root / "task_plan.md"
+    task_plan_text = task_plan_path.read_text(encoding="utf-8").replace(
+        "## Negative Constraints",
+        """## Docs Drift Boundary
+- Docs fact drift examples may mention generated directories such as `dist`, `build`, and `coverage`; these are not release artifacts by themselves.
+
+## Negative Constraints""",
+    )
+    write(task_plan_path, task_plan_text)
+
+
 def low_closeout_fixture(root: Path) -> None:
     write(
         root / "task_plan.md",
@@ -2760,6 +3154,325 @@ def low_closeout_fixture(root: Path) -> None:
 
 ## Active Task
 - Active task id: `20260611-closeout-low`
+""",
+    )
+
+
+def post_commit_closeout_fixture(root: Path, kind: str) -> None:
+    root.mkdir(parents=True, exist_ok=True)
+    write(root / "src.txt", "business source\n")
+    run(["git", "init"], root)
+    run(["git", "config", "user.email", "codex@example.invalid"], root)
+    run(["git", "config", "user.name", "Codex"], root)
+    run(["git", "add", "src.txt"], root)
+    run(["git", "commit", "-m", "Add active task source"], root)
+    if kind in {"valid-upstream", "unsynced-upstream"}:
+        remote = root.parent / f"{root.name}-remote.git"
+        run(["git", "init", "--bare", str(remote)], root.parent)
+        run(["git", "branch", "-M", "main"], root)
+        run(["git", "remote", "add", "origin", str(remote)], root)
+        run(["git", "push", "-u", "origin", "main"], root)
+        if kind == "unsynced-upstream":
+            write(root / "src.txt", "business source changed after push\n")
+            run(["git", "add", "src.txt"], root)
+            run(["git", "commit", "-m", "Local follow-up not pushed"], root)
+    workflow_trace = ""
+    if kind == "stale":
+        status_line = "尚未提交，下一步提交并推送本包。"
+        phase = "实现完成，等待提交确认"
+    elif kind == "not-needed":
+        status_line = "pre-commit phase; no commit/push claim."
+        phase = "validating"
+        workflow_trace = """
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| post_commit_closeout | not-needed | not committed in this turn |
+"""
+    elif kind == "submitted-and-pushed":
+        status_line = "已提交并推送；no uncommitted changes remain."
+        phase = "completed"
+    else:
+        status_line = "已提交：HEAD。"
+        phase = "completed"
+    write(
+        root / "task_plan.md",
+        f"""# Task Plan
+
+## Active Task Snapshot
+- Active task id: `post-commit-task`
+- Current phase: {phase}
+- Run ID: `post-commit-task`
+
+## Risk Tier
+- Tier: high
+- Impact Scope: file-linked
+""",
+    )
+    write(
+        root / "progress.md",
+        f"""# Progress
+
+## Current Status
+- Active task id: `post-commit-task`
+- phase: {phase}
+- status: active
+
+## Summary
+{status_line}
+
+{workflow_trace}
+
+## Handoff
+- 下一步：{status_line}
+""",
+    )
+    write(
+        root / "findings.md",
+        """# Findings
+
+## Active Task
+- Active task id: `post-commit-task`
+""",
+    )
+
+
+def docs_fact_drift_fixture(root: Path, kind: str) -> None:
+    phrase = "Paper Gateway UI remains future work"
+    doc_text = (
+        f"# Design\n\nRemaining gaps:\n- {phrase}.\n"
+        if kind == "stale"
+        else "# Design\n\nImplemented capabilities:\n- Paper Gateway UI is now available as a read-only page.\n"
+    )
+    write(root / "docs" / "architecture.md", doc_text)
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier: high
+- Impact Scope: visible
+""",
+    )
+    disposition = "not-needed" if kind == "not-needed" else "must-be-removed"
+    write(
+        root / "progress.md",
+        f"""# Progress
+
+## Docs Fact Drift Check
+| implemented capability | stale phrase | scan paths | disposition | evidence |
+|---|---|---|---|---|
+| Paper Gateway UI | {phrase} | docs/architecture.md | {disposition} | route exists in source |
+""",
+    )
+
+
+def docs_fact_drift_path_fixture(root: Path, kind: str) -> None:
+    phrase = "Hidden future work"
+    if kind == "outside":
+        write(root.parent / "outside-doc.md", f"# Outside\n\n{phrase}\n")
+        scan_paths = "../outside-doc.md"
+    elif kind == "absolute-outside":
+        outside = root.parent / "absolute-outside-doc.md"
+        write(outside, f"# Outside\n\n{phrase}\n")
+        scan_paths = str(outside)
+    elif kind == "denied-agent-state":
+        write(root / ".agent-state" / "runs" / "r1" / "log.md", f"# Runtime log\n\n{phrase}\n")
+        scan_paths = ".agent-state"
+    elif kind == "denied-agent-tasks":
+        write(root / ".agents" / "tasks" / "old-task" / "summary.md", f"# Archive\n\n{phrase}\n")
+        scan_paths = ".agents/tasks"
+    elif kind == "denied-graphify":
+        write(root / "graphify-out" / "GRAPH_REPORT.md", f"# Graph\n\n{phrase}\n")
+        scan_paths = "graphify-out"
+    elif kind == "denied-codegraph-out":
+        write(root / "codegraph-out" / "report.md", f"# CodeGraph\n\n{phrase}\n")
+        scan_paths = "codegraph-out"
+    elif kind == "denied-dot-codegraph":
+        write(root / ".codegraph" / "index.md", f"# CodeGraph\n\n{phrase}\n")
+        scan_paths = ".codegraph"
+    elif kind == "denied-generated-dist":
+        write(root / "dist" / "report.md", f"# Generated\n\n{phrase}\n")
+        scan_paths = "dist"
+    elif kind == "deferred-no-evidence":
+        write(root / "docs" / "architecture.md", f"# Design\n\n{phrase}\n")
+        scan_paths = "docs/architecture.md"
+    elif kind == "accepted-stale-no-evidence":
+        write(root / "docs" / "architecture.md", f"# Design\n\n{phrase}\n")
+        scan_paths = "docs/architecture.md"
+    elif kind == "deferred-outside-with-evidence":
+        write(root.parent / "outside-doc-with-evidence.md", f"# Outside\n\n{phrase}\n")
+        scan_paths = "../outside-doc-with-evidence.md"
+    elif kind == "broad-glob-denied":
+        write(root / "docs" / "architecture.md", "# Design\n\nCurrent docs only.\n")
+        write(root / ".agent-state" / "runs" / "sensitive-run-name" / "log.md", f"# Runtime\n\n{phrase}\n")
+        scan_paths = "**/*.md"
+    elif kind == "dot-broad-glob-denied":
+        write(root / "docs" / "architecture.md", "# Design\n\nCurrent docs only.\n")
+        scan_paths = "./**/*.md"
+    else:
+        raise ValueError(f"unknown docs fact path fixture kind: {kind}")
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier: high
+""",
+    )
+    disposition = "deferred" if kind in {"deferred-no-evidence", "deferred-outside-with-evidence"} else "must-be-removed"
+    if kind == "accepted-stale-no-evidence":
+        disposition = "accepted-stale"
+    evidence = "待填写" if kind in {"deferred-no-evidence", "accepted-stale-no-evidence"} else "implementation evidence"
+    write(
+        root / "progress.md",
+        f"""# Progress
+
+## Docs Fact Drift Check
+| implemented capability | stale phrase | scan paths | disposition | evidence |
+|---|---|---|---|---|
+| Capability | {phrase} | {scan_paths} | {disposition} | {evidence} |
+""",
+    )
+
+
+def workflow_trace_ship_check_drift_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| risk_tier | high | task_plan.md#Risk Tier |
+| ship-check | planned | after verification |
+
+## Run Evidence
+| run_id | trace_id | command | status | notes |
+|---|---|---|---|---|
+| r1 | ship-check | validate-task-closeout.py | pass | closeout passed |
+
+## Ship Check
+| item | result | notes |
+|---|---|---|
+| delivery recommendation | yes | staged files ready |
+""",
+    )
+
+
+def workflow_trace_ship_check_negative_decision_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| risk_tier | high | task_plan.md#Risk Tier |
+| ship-check | planned | waiting for remediation |
+
+## Ship Check
+| item | result | notes |
+|---|---|---|
+| delivery recommendation | no | 不可交付；validator still failing |
+""",
+    )
+
+
+def workflow_trace_ship_check_english_negative_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| risk_tier | high | task_plan.md#Risk Tier |
+| ship-check | planned | waiting for remediation |
+
+## Ship Check
+| item | result | notes |
+|---|---|---|
+| test suite | pass | no blockers in unit tests |
+| delivery recommendation | no | not ready; release is blocked |
+""",
+    )
+
+
+def workflow_trace_standard_run_evidence_columns_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| risk_tier | high | task_plan.md#Risk Tier |
+| ship-check | planned | after validation |
+
+## Run Evidence
+| run_id | trace_id | tool / command | status | manifest / artifact | notes |
+|---|---|---|---|---|---|
+| r1 | closeout | ship-check | pass | .agent-state/runs/r1/manifest.json | delivery check passed |
+""",
+    )
+
+
+def workflow_trace_legacy_run_evidence_columns_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| risk_tier | high | task_plan.md#Risk Tier |
+| ship-check | planned | after validation |
+
+## Run Evidence
+| run_id | command / check | result | notes |
+|---|---|---|---|
+| r1 | ship-check | pass | delivery check passed |
 """,
     )
 
@@ -3231,6 +3944,107 @@ def missing_final_ledger_fixture(root: Path) -> None:
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
 |---|---|---|---|---|
 | none | not-needed | not-needed | no | not-needed |
+""",
+    )
+
+
+def matrix_ledger_status_drift_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Behavior Scenarios
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S1 | user | UI implemented | run smoke | page renders route | contract | none | A1 | browser | artifact | planned |
+
+## Verification Matrix
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence | status |
+|---|---|---|---|---|---|---|---|---|---|
+| A1 user-facing smoke | S1 | contract | artifact | browser smoke | none | none | block | pending | planned |
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | case class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | contract | PASS | browser smoke artifact | PASS | .agent-state/runs/r1/manifest.json | ok |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | yes | not-needed |
+""",
+    )
+
+
+def matrix_ledger_shared_words_no_match_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：standard
+
+## Verification Matrix
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence | status |
+|---|---|---|---|---|---|---|---|---|---|
+| A1 login smoke | not-needed | regression | command | focused smoke | none | none | block | pending | planned |
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | case class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A2 login smoke | not-needed | regression | PASS | other smoke | PASS | local artifact | different stable acceptance id |
+""",
+    )
+
+
+def matrix_ledger_suffix_mismatch_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Behavior Scenarios
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S1 | agent | stale docs claim exists | run docs drift check | stale claim is rejected | negative | future-work wording | QP-A4-stale | validator | artifact | planned |
+| S2 | agent | docs claim already removed | run docs drift check | clean claim is accepted | positive | none | QP-A4-clean | validator | artifact | planned |
+
+## Verification Matrix
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence | status |
+|---|---|---|---|---|---|---|---|---|---|
+| QP-A4 docs fact drift stale phrase | S1 | negative | behavior eval | docs drift rejects stale phrase | none | none | block | pending | planned |
+| QP-A4 docs fact drift clean / not-needed | S2 | positive | behavior eval | docs drift accepts clean docs | none | none | block | pending | planned |
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | case class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| QP-A4-stale | S1 | negative | PASS | behavior eval | PASS | local artifact | stale phrase rejected |
+| QP-A4-clean | S2 | positive | PASS | behavior eval | PASS | local artifact | clean docs accepted |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | yes | not-needed |
 """,
     )
 
@@ -4015,6 +4829,65 @@ def main() -> int:
             result.stderr,
         )
 
+        matrix_ledger_status_drift_fixture(tmp_root / "trace-matrix-ledger-drift")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(tmp_root / "trace-matrix-ledger-drift"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator rejects Verification Matrix pending/planned drift after PASS ledger",
+            result.returncode != 0 and "verification matrix" in result.stdout.lower() and "final evidence ledger" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        matrix_ledger_shared_words_no_match_fixture(tmp_root / "trace-matrix-ledger-shared-words-no-match")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(tmp_root / "trace-matrix-ledger-shared-words-no-match"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator does not match different acceptance ids by shared description words",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        matrix_ledger_suffix_mismatch_fixture(tmp_root / "trace-matrix-ledger-suffix-mismatch")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(tmp_root / "trace-matrix-ledger-suffix-mismatch"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator rejects blocking Verification Matrix rows without matching ledger ids",
+            result.returncode != 0 and "has no matching final evidence ledger" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
         external_missing_ledger = tmp_root / "evidence-external-system-missing-ledger"
         write(
             external_missing_ledger / "task_plan.md",
@@ -4792,6 +5665,69 @@ def main() -> int:
         )
         failures += expect("reviewer assessment validator accepts high assessment-only with reason", result.returncode == 0, result.stdout, result.stderr)
 
+        reviewer_assessment_fixture(tmp_root / "reviewer-high-assessment-only-not-needed-input", "high-assessment-only-not-needed-input")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-high-assessment-only-not-needed-input"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator accepts assessment-only with not-needed input package",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        reviewer_assessment_fixture(tmp_root / "reviewer-high-concrete-input-no-summary", "high-concrete-input-no-summary")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-high-concrete-input-no-summary"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator rejects concrete input package without Role Review Summary disposition",
+            result.returncode != 0 and "role review summary" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        reviewer_assessment_fixture(
+            tmp_root / "reviewer-high-concrete-input-no-summary-not-started",
+            "high-concrete-input-no-summary-not-started",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-high-concrete-input-no-summary-not-started"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator rejects concrete input package even when reviewer did not start",
+            result.returncode != 0 and "role review summary" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
         reviewer_assessment_fixture(tmp_root / "reviewer-high-preferred-authorized", "high-preferred-authorized")
         result = run(
             [
@@ -5379,6 +6315,106 @@ def main() -> int:
         failures += expect(
             "workflow trace consistency validator rejects missing release source gate",
             result.returncode != 0 and "release_artifact_source_gate" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_ship_check_drift_fixture(tmp_root / "workflow-trace-ship-check-drift")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-ship-check-drift"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator rejects ship-check planned after pass evidence",
+            result.returncode != 0 and "ship-check" in result.stdout.lower() and "run evidence" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_ship_check_negative_decision_fixture(tmp_root / "workflow-trace-ship-check-negative-decision")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-ship-check-negative-decision"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator does not treat negative ship-check wording as delivery pass",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_ship_check_english_negative_fixture(tmp_root / "workflow-trace-ship-check-english-negative")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-ship-check-english-negative"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator does not treat English negative ship-check wording as delivery pass",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_standard_run_evidence_columns_fixture(tmp_root / "workflow-trace-standard-run-evidence-columns")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-standard-run-evidence-columns"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator reads standard Run Evidence command/artifact columns",
+            result.returncode != 0 and "run evidence" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_legacy_run_evidence_columns_fixture(tmp_root / "workflow-trace-legacy-run-evidence-columns")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-legacy-run-evidence-columns"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator reads legacy Run Evidence command/result columns",
+            result.returncode != 0 and "run evidence" in result.stdout.lower(),
             result.stdout,
             result.stderr,
         )
@@ -6486,6 +7522,723 @@ def main() -> int:
         failures += expect(
             "task closeout validator rejects artifact-only run evidence without manifest",
             result.returncode != 0 and "referenced run manifest failed" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        active_run_missing_manifest_closeout_fixture(tmp_root / "closeout-active-run-missing-manifest")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-active-run-missing-manifest"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects missing manifest for declared active Run ID",
+            result.returncode != 0 and "active-task" in result.stdout and "run manifest failed" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        placeholder_run_id_closeout_fixture(tmp_root / "closeout-placeholder-run-id")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-placeholder-run-id"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator ignores placeholder/table-header Run ID values",
+            result.returncode == 0
+            and "optional / 待填写" not in result.stdout
+            and '"trace_id"' not in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        run_evidence_table_missing_manifest_closeout_fixture(tmp_root / "closeout-run-evidence-table-missing-manifest")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-run-evidence-table-missing-manifest"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator checks concrete Run Evidence table run_id manifests",
+            result.returncode != 0 and "browser-smoke" in result.stdout and "run manifest failed" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        non_evidence_run_path_closeout_fixture(tmp_root / "closeout-non-evidence-run-path")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-non-evidence-run-path"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator ignores non-evidence example run paths",
+            result.returncode == 0 and "browser-smoke" not in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_run_header_table_fixture(tmp_root / "closeout-run-header-table")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-run-header-table"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        try:
+            closeout_payload = json.loads(result.stdout)
+            referenced_run_ids = closeout_payload["checks"]["referenced_run_manifests"]["run_ids"]
+        except (json.JSONDecodeError, KeyError, TypeError):
+            referenced_run_ids = ["<unparseable>"]
+        failures += expect(
+            "task closeout validator ignores structured Run ID table headers",
+            result.returncode == 0 and "manifest" not in referenced_run_ids,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_required_checks_run_path_fixture(tmp_root / "closeout-required-checks-run-path")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-required-checks-run-path"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator ignores planned required_checks run paths",
+            result.returncode == 0 and "planned-run" not in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_validation_evidence_missing_manifest_fixture(tmp_root / "closeout-validation-evidence-missing-manifest")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-validation-evidence-missing-manifest"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator checks Validation evidence run manifests",
+            result.returncode != 0 and "validation-run" in result.stdout and "run manifest failed" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_post_commit_blocked_fixture(tmp_root / "closeout-post-commit-blocked")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-post-commit-blocked"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects blocked post-commit closeout trace",
+            result.returncode != 0 and "post_commit_closeout" in result.stdout.lower() and "blocked" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_docs_dist_mention_no_release_fixture(tmp_root / "closeout-docs-dist-mention-no-release")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-docs-dist-mention-no-release"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        try:
+            closeout_payload = json.loads(result.stdout)
+            release_artifact_signal = closeout_payload.get("release_artifact_signal")
+        except json.JSONDecodeError:
+            release_artifact_signal = "<unparseable>"
+        failures += expect(
+            "task closeout validator does not treat docs drift generated-dir examples as release artifacts",
+            result.returncode == 0 and release_artifact_signal is False,
+            result.stdout,
+            result.stderr,
+        )
+
+        pre_commit_high_closeout_fixture(tmp_root / "closeout-pre-commit-high")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-pre-commit-high"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator does not run post-commit stale wording check before post-commit closeout is requested",
+            result.returncode == 0 and "post_commit_closeout" not in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        post_commit_closeout_fixture(tmp_root / "closeout-post-commit-trace-stale", "stale")
+        trace_progress = tmp_root / "closeout-post-commit-trace-stale" / "progress.md"
+        trace_progress_text = trace_progress.read_text(encoding="utf-8")
+        trace_progress_text += """
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| post_commit_closeout | checked | post-commit validator |
+"""
+        write(trace_progress, trace_progress_text)
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-post-commit-trace-stale"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator runs post-commit closeout when Workflow Trace requests it",
+            result.returncode != 0 and "post_commit_closeout" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        post_commit_closeout_fixture(tmp_root / "post-commit-stale", "stale")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-post-commit-closeout.py"),
+                "--root",
+                str(tmp_root / "post-commit-stale"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "post-commit closeout validator rejects stale pre-commit wording after HEAD commit",
+            result.returncode != 0
+            and "stale pre-commit" in result.stdout.lower()
+            and "尚未提交，下一步提交并推送本包" not in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        post_commit_closeout_fixture(tmp_root / "post-commit-not-needed", "not-needed")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-post-commit-closeout.py"),
+                "--root",
+                str(tmp_root / "post-commit-not-needed"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "post-commit closeout validator accepts not-needed trace without commit claim",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        post_commit_closeout_fixture(tmp_root / "post-commit-valid", "valid")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-post-commit-closeout.py"),
+                "--root",
+                str(tmp_root / "post-commit-valid"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "post-commit closeout validator accepts synchronized post-commit wording",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        post_commit_closeout_fixture(tmp_root / "post-commit-valid-upstream", "valid-upstream")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-post-commit-closeout.py"),
+                "--root",
+                str(tmp_root / "post-commit-valid-upstream"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-upstream-synced",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "post-commit closeout validator accepts synchronized upstream when required",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        post_commit_closeout_fixture(tmp_root / "post-commit-unsynced-upstream", "unsynced-upstream")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-post-commit-closeout.py"),
+                "--root",
+                str(tmp_root / "post-commit-unsynced-upstream"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-upstream-synced",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "post-commit closeout validator rejects unsynchronized upstream when required",
+            result.returncode != 0 and "not synchronized" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        post_commit_closeout_fixture(tmp_root / "post-commit-submitted-and-pushed", "submitted-and-pushed")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-post-commit-closeout.py"),
+                "--root",
+                str(tmp_root / "post-commit-submitted-and-pushed"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "post-commit closeout validator accepts positive submitted-and-pushed wording",
+            result.returncode == 0
+            and "已提交并推送" not in result.stdout
+            and "no uncommitted changes remain" not in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        docs_fact_drift_fixture(tmp_root / "docs-fact-drift-stale", "stale")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-doc-fact-drift.py"),
+                "--root",
+                str(tmp_root / "docs-fact-drift-stale"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "docs fact drift validator rejects configured stale future-work phrase",
+            result.returncode != 0 and "future work" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        docs_fact_drift_fixture(tmp_root / "docs-fact-drift-valid", "valid")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-doc-fact-drift.py"),
+                "--root",
+                str(tmp_root / "docs-fact-drift-valid"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect("docs fact drift validator accepts removed stale phrase", result.returncode == 0, result.stdout, result.stderr)
+
+        docs_fact_drift_fixture(tmp_root / "docs-fact-drift-not-needed", "not-needed")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-doc-fact-drift.py"),
+                "--root",
+                str(tmp_root / "docs-fact-drift-not-needed"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect("docs fact drift validator skips not-needed rows", result.returncode == 0, result.stdout, result.stderr)
+
+        docs_fact_drift_path_fixture(tmp_root / "docs-fact-drift-outside", "outside")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-doc-fact-drift.py"),
+                "--root",
+                str(tmp_root / "docs-fact-drift-outside"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "docs fact drift validator rejects parent-directory scan paths",
+            result.returncode != 0 and "parent-directory" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        docs_fact_drift_path_fixture(tmp_root / "docs-fact-drift-agent-state", "denied-agent-state")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-doc-fact-drift.py"),
+                "--root",
+                str(tmp_root / "docs-fact-drift-agent-state"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "docs fact drift validator rejects generated/runtime archive scan paths",
+            result.returncode != 0 and ".agent-state" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        for fixture_kind, expected_text in (
+            ("absolute-outside", "outside project root"),
+            ("denied-agent-tasks", ".agents/tasks"),
+            ("denied-graphify", "graphify-out"),
+            ("denied-codegraph-out", "codegraph-out"),
+            ("denied-dot-codegraph", ".codegraph"),
+            ("denied-generated-dist", "dist"),
+        ):
+            docs_fact_drift_path_fixture(tmp_root / f"docs-fact-drift-{fixture_kind}", fixture_kind)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "validate-doc-fact-drift.py"),
+                    "--root",
+                    str(tmp_root / f"docs-fact-drift-{fixture_kind}"),
+                    "--task-plan",
+                    "task_plan.md",
+                    "--progress",
+                    "progress.md",
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            failures += expect(
+                f"docs fact drift validator rejects denied scan path {fixture_kind}",
+                result.returncode != 0 and expected_text in result.stdout,
+                result.stdout,
+                result.stderr,
+            )
+
+        docs_fact_drift_path_fixture(tmp_root / "docs-fact-drift-deferred-no-evidence", "deferred-no-evidence")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-doc-fact-drift.py"),
+                "--root",
+                str(tmp_root / "docs-fact-drift-deferred-no-evidence"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "docs fact drift validator rejects deferred stale docs without evidence",
+            result.returncode != 0 and "deferred" in result.stdout.lower() and "evidence" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        docs_fact_drift_path_fixture(tmp_root / "docs-fact-drift-accepted-stale-no-evidence", "accepted-stale-no-evidence")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-doc-fact-drift.py"),
+                "--root",
+                str(tmp_root / "docs-fact-drift-accepted-stale-no-evidence"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "docs fact drift validator rejects accepted-stale without evidence",
+            result.returncode != 0 and "accepted-stale" in result.stdout.lower() and "evidence" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        docs_fact_drift_path_fixture(tmp_root / "docs-fact-drift-deferred-outside-with-evidence", "deferred-outside-with-evidence")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-doc-fact-drift.py"),
+                "--root",
+                str(tmp_root / "docs-fact-drift-deferred-outside-with-evidence"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "docs fact drift validator checks scan path policy even for deferred rows with evidence",
+            result.returncode != 0 and "parent-directory" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        docs_fact_drift_path_fixture(tmp_root / "docs-fact-drift-dot-broad-glob-denied", "dot-broad-glob-denied")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-doc-fact-drift.py"),
+                "--root",
+                str(tmp_root / "docs-fact-drift-dot-broad-glob-denied"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "docs fact drift validator rejects dot-prefixed broad repo-wide globs",
+            result.returncode != 0 and "broad repo-wide" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        docs_fact_drift_path_fixture(tmp_root / "docs-fact-drift-broad-glob-denied", "broad-glob-denied")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-doc-fact-drift.py"),
+                "--root",
+                str(tmp_root / "docs-fact-drift-broad-glob-denied"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "docs fact drift validator rejects broad repo-wide globs without leaking denied path names",
+            result.returncode != 0
+            and "broad repo-wide" in result.stdout.lower()
+            and "sensitive-run-name" not in result.stdout
+            and ".agent-state/runs" not in result.stdout,
             result.stdout,
             result.stderr,
         )

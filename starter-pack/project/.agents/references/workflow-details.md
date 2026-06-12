@@ -463,6 +463,8 @@ Workflow Trace consistency / trajectory eval：
 - 默认只做 deterministic consistency check 和静态 trajectory fixtures；live LLM eval、trace grading、外部模型对比只允许显式专项评估，不进默认 CI，也不作为 release 阻断。
 - 结构检查入口：`.agents/scripts/validate-workflow-trace-consistency.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json`。
 - 典型检查：review-only 任务不得出现实现证据；policy-auto reviewer 必须有 valid packet / Agent Brief / validator artifact / Role Review Summary；release artifact 不能跳过 source gate；Graphify refresh 必须有显式授权；根目录不得出现 workflow trace/plan/run JSON 状态源。
+- `Ship Check` 交付结论必须和普通 test/build pass 区分；`delivery recommendation=no/not-ready/blocked` 不能因为同一 section 有 `test pass` 被当作可交付。
+- `Run Evidence` 的当前列名是 `tool / command`、`manifest / artifact`、`status`；legacy `command / check`、`result`、`conclusion`、`exit_code=0` 仍作为兼容输入参与 stale trace 检测。
 
 Dynamic Agent Campaign：
 - Campaign 只是 `.agent-state/runs/<run_id>/multi-agent-campaign/` 下的派生 artifact，用来记录 2+ role reviewers、显式 dynamic-agent 实验、campaign metrics 收集或 broad audit slices；不是 runner、不是授权模型、不是第二状态源。
@@ -560,15 +562,20 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - 没有命令、artifact、截图、trace、API 响应或人工 QA 记录的项不得标记为 `PASS`。
 - 机器级结构检查入口：`.agents/scripts/validate-evidence-waivers.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger`。它只检查 `Final Evidence Ledger` 和 `Verification Waivers` 的状态枚举、证据占位和 waiver 完整性，不判断业务正确性。
 - `--strict-trigger` 下，`high` / `release` 任务必须有 `Final Evidence Ledger` 行；`WAIVED` 必须按 `acceptance_id` 匹配完整 waiver，不能复用无关的单条 waiver。
+- `--strict-trigger` 下，blocking `Verification Matrix` 行必须能按稳定 id 匹配到 `Final Evidence Ledger`；不要用 `A1 foo` / `A1-bar` 这类未同步的后缀或描述差异绕过 ledger。
 
 ## Task Closeout Gate
 `high` / `release` / `Impact Scope=external-system` 收口时使用 fail-closed 总闸，防止 agent 选择性漏跑证据、reviewer 或 manifest 检查。
 
 - 入口：`.agents/scripts/validate-task-closeout.py --root <project> --task-plan task_plan.md --progress progress.md --findings findings.md --require-existing-artifacts --format json`。
 - 它只编排现有 deterministic validators，不创建 runner、不启动 reviewer、不写三文件、不新增第二状态源。
-- 默认检查 active task id 一致性、traceability、Workflow Trace consistency、Final Evidence Ledger / waiver、reviewer assessment、review authorization、Knowledge Promotion。
-- 如果三文件引用了 `.agent-state/runs/<run_id>/...` 任一路径，必须用 `validate-run-manifest.py --strict-current` 检查对应 run manifest。
-- 如果 `release` / `external-system` 同时存在 jar / dist / container / deploy package / release bundle 等发布产物信号，必须把 Release Artifact Source Gate 纳入 closeout；普通 evidence artifact 不算发布产物。
+- 默认检查 active task id 一致性、traceability、Workflow Trace consistency、Final Evidence Ledger / waiver、reviewer assessment、review authorization、Knowledge Promotion 和 docs fact drift。
+- 如果证据字段引用了 `.agent-state/runs/<run_id>/...`，必须用 `validate-run-manifest.py --strict-current` 检查对应 run manifest；证据字段包括 `Verification Matrix.evidence`、`Workflow Trace.evidence`、`Validation.evidence/artifact`、`Run Evidence.run_id/manifest/artifact/notes`、`Final Evidence Ledger.supplemental_evidence/artifact` 和 `Role Review Summary.packet`。`required_checks`、`unresolved_risk`、需求说明、负向样例或测试描述中的示例路径不应被当成真实 run evidence。
+- 如果 `Active Task Snapshot` / `Traceability` / `Current Status` / `Delivery Metadata` 等状态字段声明了当前具体 `Run ID`，或 `progress.md#Run Evidence` 填写了具体 `run_id`，对应顶层 `.agent-state/runs/<run_id>/manifest.json` 必须存在；`optional / 待填写`、表头、`Trace ID` 或子目录 manifest 不能替代 active run 顶层 manifest。
+- 如果任务已经产生 git commit / push 结论，`task_plan.md`、`progress.md`、`findings.md` 不能继续保留“尚未提交 / 等待提交 / 提交并推送”等 pre-commit wording；用 `validate-post-commit-closeout.py` 检查。普通 pre-commit closeout 不默认运行 post-commit wording check，除非传 `--include-post-commit-closeout` 或 `Workflow Trace` 明确标记 `post_commit_closeout` checked / required。
+- `Workflow Trace` 如果记录 `post_commit_closeout=blocked`，最终 closeout 必须 fail；`not-needed` 只能表示没有 commit/push claim，不得伪装成 post-commit pass。
+- 如果本轮实现了 docs / tests / README 中原先写成 future work、not implemented、planned、TODO、missing 或 disabled 的能力，必须在 `progress.md#Docs Fact Drift Check` 记录明确短语、项目根内扫描路径和处置；用 `validate-doc-fact-drift.py` 检查。扫描路径不得使用 `..` 跳出项目根，不得使用 `.` / `**/*.md` 这类 repo-wide glob，也不得指向 `.agent-state`、`.agents/tasks`、Graphify / CodeGraph 输出，或 `node_modules`、`dist`、`build`、`coverage`、`.next`、`target`、缓存、日志等生成/运行/归档目录；`accepted-stale` / `deferred` 必须有证据或理由。
+- 如果 `release` / `external-system` 同时存在 jar / container / deploy package / release bundle / zipped dist artifact 等发布产物信号，必须把 Release Artifact Source Gate 纳入 closeout；普通 evidence artifact 或 docs drift 里的 `dist` / `build` / `coverage` 目录示例不算发布产物。
 - Completed task archive hygiene 只在显式 `--archive` 或 `--require-archive` 时检查；旧 archive 用 legacy warn，不让历史包袱阻断当前 active task。
 - `fast path / low` 不默认使用 closeout bundle；focused verification 足够时不加载 full gate。
 

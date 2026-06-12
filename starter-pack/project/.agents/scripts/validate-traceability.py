@@ -29,6 +29,18 @@ PLACEHOLDER_OPTIONS = {
     "s3",
 }
 FINAL_STATUSES = {"PASS", "MANUAL", "WAIVED", "FAILED", "BLOCKED", "NOT_APPLICABLE"}
+STALE_VERIFICATION_STATUSES = {
+    "pending",
+    "planned",
+    "todo",
+    "not-run",
+    "not run",
+    "missing",
+    "required",
+    "待填写",
+    "未运行",
+    "计划中",
+}
 CASE_CLASSES = {
     "positive",
     "negative",
@@ -174,6 +186,20 @@ def token_set(value: str) -> set[str]:
     }
 
 
+def stable_id_tokens(value: str) -> set[str]:
+    """Return identifier-like tokens, excluding descriptive words.
+
+    Acceptance cells often use "A1 login smoke" while ledgers use "A1".
+    Matching on every shared word is too broad; only tokens containing both
+    letters and digits are treated as stable IDs.
+    """
+    return {
+        token
+        for token in token_set(value)
+        if re.search(r"[a-zA-Z]", token) and re.search(r"\d", token)
+    }
+
+
 def find_matching_waiver(waivers: list[dict[str, str]], acceptance_id: str) -> dict[str, str] | None:
     normalized = clean_cell(acceptance_id).lower()
     for waiver in waivers:
@@ -220,16 +246,32 @@ def verification_id_defined(verification_rows: list[dict[str, str]], verificatio
 
 def matching_ledger_rows(ledger_rows: list[dict[str, str]], acceptance_id: str) -> list[dict[str, str]]:
     normalized = clean_cell(acceptance_id).lower()
+    acceptance_ids = stable_id_tokens(normalized)
     matches: list[dict[str, str]] = []
     for row in ledger_rows:
         item_id = clean_cell(row.get("acceptance_id", "")).lower()
-        if item_id == normalized or normalized in token_set(item_id):
+        item_ids = stable_id_tokens(item_id)
+        if item_id == normalized or (acceptance_ids and item_ids and bool(item_ids & acceptance_ids)):
             matches.append(row)
     return matches
 
 
 def final_status_verified(row: dict[str, str]) -> bool:
     return clean_cell(row.get("final_status", "")).upper() in {"PASS", "MANUAL", "WAIVED"}
+
+
+def stale_verification_value(value: str) -> bool:
+    normalized = clean_cell(value).lower().replace("_", "-")
+    return normalized in STALE_VERIFICATION_STATUSES
+
+
+def stale_verification_fields(row: dict[str, str]) -> list[tuple[str, str]]:
+    fields: list[tuple[str, str]] = []
+    for key in ("status", "matrix_status", "evidence", "result"):
+        value = clean_cell(row.get(key, ""))
+        if stale_verification_value(value):
+            fields.append((key, value))
+    return fields
 
 
 def validate(
@@ -427,6 +469,21 @@ def validate(
                 errors.append(f"Final Evidence Ledger {item_id}: invalid final status {final_status}")
             if source == "Final Evidence Ledger" and final_status_verified(row):
                 evidence_case_classes.update(case_classes)
+
+    for verification_row in verification_rows:
+        item_id = clean_cell(verification_row.get("acceptance___risk", ""))
+        if not item_id:
+            continue
+        if strict_required and must_verify(verification_row.get("blocking", "")) and not matching_ledger_rows(ledger_rows, item_id):
+            errors.append(f"Verification Matrix {item_id}: blocking acceptance/risk has no matching Final Evidence Ledger row")
+            continue
+        verified_ledger_rows = [ledger for ledger in matching_ledger_rows(ledger_rows, item_id) if final_status_verified(ledger)]
+        if not verified_ledger_rows:
+            continue
+        for key, value in stale_verification_fields(verification_row):
+            errors.append(
+                f"Verification Matrix {item_id}: {key} remains {value} while Final Evidence Ledger has PASS/MANUAL/WAIVED; update the plan matrix before closeout"
+            )
 
     if strict_required and ledger_rows and "positive" in evidence_case_classes and not (evidence_case_classes & RISK_CASE_CLASSES):
         errors.append("strict trigger with positive Final Evidence Ledger requires at least one non-positive PASS/MANUAL/WAIVED case_class")

@@ -41,6 +41,8 @@ NOT_RUN_STATUSES = {
     "optional",
     "not-run",
 }
+STALE_TRACE_STATUSES = {"planned", "pending", "todo", "not-run", "not run", "待运行", "计划中"}
+PASS_TRACE_STATUSES = {"pass", "passed", "done", "complete", "completed", "yes"}
 
 POLICY_AUTO_SKIP_STATUSES = {
     "not-authorized",
@@ -227,6 +229,65 @@ def has_release_artifact_signal(task_plan_text: str, progress_text: str) -> bool
     return bool(contains_any(haystack, ARTIFACT_PATTERNS))
 
 
+def status_is_stale(value: str) -> bool:
+    return normalize_status(value).replace("_", "-") in STALE_TRACE_STATUSES
+
+
+def status_is_pass(value: str) -> bool:
+    return normalize_status(value).replace("_", "-") in PASS_TRACE_STATUSES
+
+
+def ship_check_records_delivery_decision(ship_text: str) -> bool:
+    delivery_lines = [
+        line
+        for line in ship_text.splitlines()
+        if re.search(r"\b(delivery|ship|handoff|release)\b", line, flags=re.IGNORECASE)
+        or "交付" in line
+        or "发布" in line
+    ]
+    selected = "\n".join(delivery_lines) if delivery_lines else ship_text
+    normalized = selected.lower()
+    if "不可交付" in selected or "不能交付" in selected or "禁止交付" in selected:
+        return False
+    sanitized = re.sub(r"\bno blockers?\b", "", normalized)
+    sanitized = re.sub(r"\bfail(?:ures)?\s*=\s*0\b", "", sanitized)
+    if re.search(r"\b(no|blocked|fail|failed|not[- ]ready)\b", sanitized):
+        return False
+    if re.search(r"\b(pass|yes|ready)\b", sanitized) or "可以交付" in selected or "可交付" in selected:
+        return True
+    return False
+
+
+def run_evidence_haystack(row: dict[str, str]) -> str:
+    keys = (
+        "run_id",
+        "trace_id",
+        "command",
+        "command___check",
+        "command_check",
+        "tool___command",
+        "tool_command",
+        "result",
+        "conclusion",
+        "exit_code",
+        "manifest___artifact",
+        "manifest_artifact",
+        "artifact",
+        "notes",
+    )
+    return " ".join(row.get(key, "") for key in keys).lower()
+
+
+def run_evidence_status(row: dict[str, str]) -> str:
+    for key in ("status", "result", "conclusion"):
+        value = row.get(key, "")
+        if value:
+            return value
+    if row.get("exit_code", "").strip() == "0":
+        return "pass"
+    return ""
+
+
 def row_status(rows: dict[str, dict[str, str]], step: str) -> str:
     return normalize_status(rows.get(step, {}).get("status", ""))
 
@@ -353,6 +414,24 @@ def validate(
         evidence = row.get("evidence", "")
         if status_requires_evidence(status) and is_placeholder(evidence):
             errors.append(f"Workflow Trace step '{step}' status '{status}' requires non-placeholder evidence.")
+
+    run_evidence_rows = extract_table(progress_text, "## Run Evidence")
+    for step, row in rows.items():
+        status = normalize_status(row.get("status", ""))
+        if not status_is_stale(status):
+            continue
+        for evidence_row in run_evidence_rows:
+            haystack = run_evidence_haystack(evidence_row)
+            evidence_status = run_evidence_status(evidence_row)
+            if step.replace("_", "-").lower() in haystack.replace("_", "-") and status_is_pass(evidence_status):
+                errors.append(
+                    f"Workflow Trace step '{step}' remains {status} while Run Evidence records {evidence_status}; update Workflow Trace before closeout."
+                )
+                break
+        if step == "ship-check" and status_is_stale(status):
+            ship_text = section_text(progress_text, "## Ship Check")
+            if ship_check_records_delivery_decision(ship_text):
+                errors.append("Workflow Trace step 'ship-check' remains planned/pending while Ship Check records a delivery decision.")
 
     review_boundary = parse_key_value_table(progress_text, "## Review / Audit Boundary")
     if normalize_status(review_boundary.get("mode", "")) == "review-only":

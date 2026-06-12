@@ -16,8 +16,12 @@ ACTIVE_TASK_PATTERNS = (
     re.compile(r"(?:Active task id|Current task|Current active task)\s*[:：]\s*`?([^`\n]+?)`?\s*$", re.IGNORECASE | re.MULTILINE),
     re.compile(r"(?:当前 active task|当前任务)\s*[:：]\s*`?([^`\n]+?)`?\s*$", re.IGNORECASE | re.MULTILINE),
 )
+RUN_ID_PATTERNS = (
+    re.compile(r"(?:Run ID|run_id)\s*[:：]\s*`?([^`\n]+?)`?\s*$", re.IGNORECASE | re.MULTILINE),
+)
+RUN_ID_VALUE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 ARTIFACT_SIGNAL_RE = re.compile(
-    r"(\b(jar|dist|container)\b"
+    r"(\b(jar|container)\b"
     r"|\b(docker|container)\s+image\b"
     r"|\b(deploy|deployment|release|build)\s+(package|bundle)\b"
     r"|\.jar\b"
@@ -31,6 +35,18 @@ ROLE_PACKET_RE = re.compile(
     r"\.agent-state/runs/[A-Za-z0-9._-]+/(?:role-review/[A-Za-z0-9._-]+|isolated-review)/?"
 )
 CLOSEOUT_ALLOWED_FINAL_STATUSES = {"PASS", "MANUAL", "WAIVED", "NOT_APPLICABLE"}
+POST_COMMIT_TRACE_STATUSES = {
+    "checked",
+    "required",
+    "stale-found",
+    "stale_found",
+    "post-commit",
+    "post_commit",
+    "post-push",
+    "post_push",
+    "blocked",
+}
+BLOCKED_POST_COMMIT_TRACE_STATUSES = {"blocked", "fail", "failed"}
 
 
 def read_text(path: Path) -> str:
@@ -42,6 +58,34 @@ def clean(value: str) -> str:
     if value.startswith("`") and value.endswith("`") and len(value) >= 2:
         value = value[1:-1]
     return value.strip()
+
+
+def valid_run_id(value: str) -> bool:
+    value = clean(value)
+    lowered = value.lower()
+    if not value:
+        return False
+    if "待填写" in lowered:
+        return False
+    if lowered in {
+        "run_id",
+        "trace_id",
+        "trace id",
+        "optional",
+        "none",
+        "not-needed",
+        "not needed",
+        "n/a",
+        "na",
+        "pending",
+        "missing",
+        "required",
+        "optional / 待填写",
+    }:
+        return False
+    if any(part in value for part in ("/", "\\", "..", " ")):
+        return False
+    return bool(RUN_ID_VALUE_RE.fullmatch(value))
 
 
 def is_template_path(path: Path) -> bool:
@@ -95,6 +139,10 @@ def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
             continue
         rows.append(dict(zip(header, cells)))
     return rows
+
+
+def section_contains_table(section: list[str]) -> bool:
+    return any(line.strip().startswith("|") for line in section)
 
 
 def risk_tier(task_plan_text: str) -> str:
@@ -183,16 +231,113 @@ def run_validator(name: str, command: list[str], cwd: Path) -> dict[str, Any]:
     }
 
 
-def referenced_run_ids(*markdown_texts: str) -> list[str]:
+def run_ids_from_text(value: str) -> set[str]:
     run_ids: set[str] = set()
-    for markdown_text in markdown_texts:
-        run_ids.update(MANIFEST_RE.findall(markdown_text))
-        run_ids.update(RUN_ARTIFACT_RE.findall(markdown_text))
-    return sorted(
-        run_id
-        for run_id in run_ids
-        if run_id and "<" not in run_id and ">" not in run_id and run_id.lower() not in {"run_id", "待填写"}
+    run_ids.update(MANIFEST_RE.findall(value))
+    run_ids.update(RUN_ARTIFACT_RE.findall(value))
+    return {run_id for run_id in run_ids if valid_run_id(run_id)}
+
+
+def structured_run_ids(markdown_text: str) -> list[str]:
+    run_ids: set[str] = set()
+    for heading in (
+        "## Active Task Snapshot",
+        "## Traceability",
+        "## Current Status",
+        "## Delivery Metadata",
+        "## Session Reviewer Authorization",
+        "## Reviewer Start Authority",
+    ):
+        section_lines = extract_section(markdown_text, heading)
+        section = "\n".join(section_lines)
+        if not section:
+            continue
+
+        for pattern in RUN_ID_PATTERNS:
+            for match in pattern.findall(section):
+                value = clean(match)
+                if valid_run_id(value):
+                    run_ids.add(value)
+
+        if section_contains_table(section_lines):
+            header: list[str] | None = None
+            for line in section_lines:
+                if not line.strip().startswith("|"):
+                    continue
+                cells = split_markdown_row(line)
+                if header is None:
+                    header = [normalize_key(cell) for cell in cells]
+                    continue
+                if is_separator_row(cells):
+                    continue
+                if len(cells) != len(header):
+                    continue
+                row = dict(zip(header, cells))
+                for key, value in row.items():
+                    if key in {"run_id", "run"} and valid_run_id(value):
+                        run_ids.add(value)
+                if "item" in row and normalize_key(row["item"]) in {"run_id", "run"} and valid_run_id(row.get("value", "")):
+                    run_ids.add(row["value"])
+    return sorted(run_ids)
+
+
+def evidence_referenced_run_ids(task_plan_text: str, progress_text: str, findings_text: str | None) -> list[str]:
+    run_ids: set[str] = set()
+
+    evidence_tables = (
+        (task_plan_text, "## Verification Matrix", ("evidence",)),
+        (task_plan_text, "## Evidence Required Before Done", ("evidence", "artifact")),
+        (progress_text, "## Workflow Trace", ("evidence",)),
+        (progress_text, "## Run Evidence", ("run_id", "manifest___artifact", "manifest_artifact", "artifact", "notes")),
+        (progress_text, "## Validation", ("artifact", "evidence")),
+        (progress_text, "## Acceptance Evidence", ("evidence_location",)),
+        (progress_text, "## Final Evidence Ledger", ("supplemental_evidence", "artifact")),
+        (progress_text, "## Role Review Summary", ("packet",)),
     )
+    for text, heading, keys in evidence_tables:
+        for row in extract_table(text, heading):
+            for key in keys:
+                value = clean(row.get(key, ""))
+                if key == "run_id" and valid_run_id(value):
+                    run_ids.add(value)
+                run_ids.update(run_ids_from_text(value))
+
+    if findings_text:
+        for row in extract_table(findings_text, "## Real Task Feedback Loop"):
+            for key in ("source_evidence", "candidate_artifact"):
+                run_ids.update(run_ids_from_text(clean(row.get(key, ""))))
+    return sorted(run_ids)
+
+
+def referenced_run_evidence_ids(progress_text: str) -> list[str]:
+    run_ids: set[str] = set()
+    for row in extract_table(progress_text, "## Run Evidence"):
+        value = clean(row.get("run_id", ""))
+        if valid_run_id(value):
+            run_ids.add(value)
+    return sorted(run_ids)
+
+
+def post_commit_closeout_requested(progress_text: str, include_post_commit_closeout: bool) -> bool:
+    if include_post_commit_closeout:
+        return True
+    for row in extract_table(progress_text, "## Workflow Trace"):
+        step = clean(row.get("step", "")).lower().replace(" ", "_")
+        status = clean(row.get("status", "")).lower()
+        if step == "post_commit_closeout" and status in POST_COMMIT_TRACE_STATUSES:
+            return True
+    return False
+
+
+def blocked_post_commit_closeout_steps(progress_text: str) -> list[str]:
+    blocked: list[str] = []
+    for row in extract_table(progress_text, "## Workflow Trace"):
+        step = clean(row.get("step", "")).lower().replace(" ", "_")
+        status = clean(row.get("status", "")).lower().replace(" ", "_").replace("-", "_")
+        if step == "post_commit_closeout" and status in {value.replace("-", "_") for value in BLOCKED_POST_COMMIT_TRACE_STATUSES}:
+            evidence = clean(row.get("evidence", ""))
+            blocked.append(f"post_commit_closeout is {status}" + (f": {evidence}" if evidence else ""))
+    return blocked
 
 
 def referenced_role_review_packets(progress_text: str) -> list[str]:
@@ -243,6 +388,7 @@ def validate(
     archives: list[Path],
     require_archive: bool,
     check_template: bool,
+    include_post_commit_closeout: bool,
 ) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -334,7 +480,32 @@ def validate(
                 "json",
             ],
         ),
+        ("doc_fact_drift", base + [str(scripts / "validate-doc-fact-drift.py"), *common]),
     ]
+
+    for blocked_step in blocked_post_commit_closeout_steps(progress_text):
+        errors.append(f"Workflow Trace {blocked_step}; resolve post-commit closeout before final handoff")
+
+    if post_commit_closeout_requested(progress_text, include_post_commit_closeout):
+        validators.append(
+            (
+                "post_commit_closeout",
+                base
+                + [
+                    str(scripts / "validate-post-commit-closeout.py"),
+                    "--root",
+                    str(root),
+                    "--task-plan",
+                    str(task_plan_path),
+                    "--progress",
+                    str(progress_path),
+                    "--findings",
+                    str(findings_path) if findings_path else "findings.md",
+                    "--format",
+                    "json",
+                ],
+            )
+        )
 
     if (tier == "release" or external_scope) and release_artifact_signal:
         validators.append(
@@ -384,7 +555,12 @@ def validate(
             checks["referenced_role_review_packets"]["status"] = "fail"
             errors.append(f"role review packet validator failed: {packet_rel}")
 
-    run_ids = referenced_run_ids(task_plan_text, progress_text)
+    run_ids = sorted(
+        set(evidence_referenced_run_ids(task_plan_text, progress_text, findings_text))
+        | set(structured_run_ids(task_plan_text))
+        | set(structured_run_ids(progress_text))
+        | set(referenced_run_evidence_ids(progress_text))
+    )
     checks["referenced_run_manifests"] = {"run_ids": run_ids, "status": "pass"}
     for run_id in run_ids:
         command = [
@@ -459,6 +635,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--archive", action="append", default=[], help="Completed task archive to validate. May be repeated.")
     parser.add_argument("--require-archive", action="store_true", help="Require at least one --archive and validate it strictly.")
     parser.add_argument("--check-template", action="store_true", help="Validate raw templates intentionally.")
+    parser.add_argument(
+        "--include-post-commit-closeout",
+        action="store_true",
+        help="Also run validate-post-commit-closeout.py. By default this is only run when Workflow Trace explicitly marks post_commit_closeout as checked/required.",
+    )
     parser.add_argument("--format", choices=("text", "json"), default="text")
     return parser.parse_args(argv)
 
@@ -501,6 +682,7 @@ def main(argv: list[str]) -> int:
         archives=archives,
         require_archive=args.require_archive,
         check_template=args.check_template,
+        include_post_commit_closeout=args.include_post_commit_closeout,
     )
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))

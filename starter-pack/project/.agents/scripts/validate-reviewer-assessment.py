@@ -179,6 +179,13 @@ def has_multi_reviewer_budget_signal(value: str) -> bool:
     )
 
 
+def has_concrete_input_package(value: str) -> bool:
+    normalized = clean_cell(value).lower()
+    if is_placeholder(normalized, allow_not_needed=True):
+        return False
+    return normalized not in {"not-needed", "not-created"}
+
+
 def normalize_key(value: str) -> str:
     return clean_cell(value).lower().replace(" ", "_").replace("-", "_").replace("/", "_")
 
@@ -633,7 +640,7 @@ def validate(
             errors.append("low/fast-path tasks cannot start or prefer isolated reviewer without explicit user authorization")
         if authorized and trigger_decision == "preferred" and not start_attempted:
             errors.append("authorized preferred reviewer cannot remain preferred; it must start or record a typed non-start result")
-        if start_attempted or not is_placeholder(input_package, allow_not_needed=True):
+        if start_attempted or has_concrete_input_package(input_package):
             if not has_role_review_disposition:
                 errors.append("started/non-start reviewer paths require Role Review Summary with main Codex disposition")
 
