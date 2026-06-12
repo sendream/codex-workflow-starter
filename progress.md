@@ -61,6 +61,7 @@
 | rule-consistency | user-requested pre-commit review | subagent `019eb960-30fd-78b2-a67e-67c0f830445c` | major findings found then fixed; final minor addressed | direct | accepted; fixed source_confirmed required semantics, trajectory CodeGraph mode, AGENTS wording, graph-code-map legacy comment |
 | script-eval | user-requested pre-commit review | subagent `019eb960-a10b-7223-b563-a3468a530e50` | blocking findings found then fixed; final minor addressed | direct | accepted; fixed trial-index auto-index detection, provider=both confirmation, graph-code-query read-only policy, positive confirmed query fixture |
 | quant-sync-risk | user-requested pre-sync review | subagent `019eb960-c2c4-7b02-929c-7b6cb3d54f03` | sync constraints identified | direct | accepted; sync must avoid --overwrite, --overwrite-references, --overwrite-gitignore; quant dirty worktree noted |
+| quant-sync-validation | post-sync local validation | quant smoke | S1 false failure found then fixed | direct | accepted; smoke now accepts generated Structural Index excludes from `.git/info/exclude` when project `.gitignore` is protected |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
@@ -80,5 +81,5 @@
 
 ## Handoff
 - Current phase: completed.
-- No business projects have been modified before commit; quant sync is authorized as the next step.
-- Fresh validation passed and reviewer findings have been dispositioned.
+- Source repo is ready for a follow-up commit after quant sync compatibility fix.
+- Quant sync is authorized and should use protected overlay sync; current quant tracked business changes must remain untouched.

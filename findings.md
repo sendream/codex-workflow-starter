@@ -29,6 +29,7 @@
 | SI-REV-12 | script-eval | S2 | `graph-code-query` could run if registry mislabeled a writing/indexing command. | accepted; tooling-router now rejects non-read-only, internet/remote, index/watch/sync/cache-path commands for `graph-code-query`. |
 | SI-REV-13 | rule-consistency | S3 | Legacy `graph-code-map` alias remained unclear. | accepted; retained only as migration alias with inline comment; new docs use `graph-code-query` / `graph-code-index`. |
 | SI-REV-14 | quant-sync-risk | S1 | Syncing quant with `--overwrite` or `--overwrite-references` could wipe hooks or project knowledge. | accepted; quant sync must use default protected copy plus `--profile full --merge-hooks`, never overwrite references/gitignore. |
+| SI-REV-15 | quant-sync validation | S1 | Existing-project sync protects `.gitignore` and writes CodeGraph excludes to `.git/info/exclude`, but smoke only accepted `.gitignore`, causing a false failure. | accepted; `verify-workflow-smoke.sh` now accepts either project `.gitignore` or local exclude for generated Structural Index outputs. |
 
 ## Decisions
 | decision_id | decision | reason |
@@ -58,9 +59,10 @@
 | workflow miss | eval-candidate | behavior eval | SI-REV-7 | `run_behavior_evals.py` | role-review packet must reject raw Structural Index artifacts |
 | workflow miss | eval-candidate | behavior eval | SI-REV-10 / SI-REV-11 | `run_behavior_evals.py` | trial-index auto-index and unconfirmed CodeGraph query must be rejected; confirmed query must pass |
 | workflow miss | eval-candidate | tooling-router eval | SI-REV-12 | `run-workflow-evals.sh` | read-only CodeGraph query must pass; non-read-only / indexing query command must not run |
+| workflow miss | eval-candidate | smoke | SI-REV-15 | `verify-workflow-smoke.sh` | existing projects may satisfy generated Structural Index excludes through `.git/info/exclude` when `.gitignore` is protected |
 
 ## Reboot Facts
 - Current active task is `20260612-structural-index-codegraph-integration`.
 - Scope is workflow source repo first; user authorized sync to quant after commit.
-- Latest validation passed after addressing pre-commit multi-agent findings.
-- Next steps: commit, push, sync to `/home/lsy/quant` without overwriting references / gitignore / business code, then run quant smoke.
+- Latest validation passed after addressing pre-commit multi-agent findings and quant sync smoke compatibility.
+- Next steps: commit, push, re-sync updated smoke to `/home/lsy/quant`, then rerun quant smoke.

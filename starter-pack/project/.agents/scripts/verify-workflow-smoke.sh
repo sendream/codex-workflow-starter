@@ -45,6 +45,25 @@ require_contains() {
   fi
 }
 
+require_git_or_local_exclude_contains() {
+  local pattern="$1"
+  local label="$2"
+  local local_exclude
+
+  local_exclude="$ROOT/.git/info/exclude"
+  if grep -Eq -- "$pattern" "$ROOT/.gitignore"; then
+    pass "$label"
+    return
+  fi
+
+  if [[ -f "$local_exclude" ]] && grep -Eq -- "$pattern" "$local_exclude"; then
+    pass "$label"
+    return
+  fi
+
+  fail "$label"
+}
+
 require_not_contains() {
   local file="$1"
   local pattern="$2"
@@ -636,9 +655,9 @@ require_contains ".agents/skills/ship-check/SKILL.md" 'Scope Control' "ship-chec
 require_contains ".agents/skills/ship-check/SKILL.md" 'commit granularity' "ship-check checks commit granularity"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Manual Validation Checklist' "ship-check checks manual validation checklist"
 require_contains ".agents/skills/ship-check/SKILL.md" 'Review Finding Closure Map' "ship-check checks review finding closure map"
-require_contains ".gitignore" '\*\*/graphify-out/' "project gitignore excludes nested graphify output"
-require_contains ".gitignore" '\.codegraph/' "project gitignore excludes CodeGraph local index"
-require_contains ".gitignore" 'codegraph-out/' "project gitignore excludes CodeGraph output"
+require_git_or_local_exclude_contains '\*\*/graphify-out/' "project ignore rules exclude nested graphify output"
+require_git_or_local_exclude_contains '\.codegraph/' "project ignore rules exclude CodeGraph local index"
+require_git_or_local_exclude_contains 'codegraph-out/' "project ignore rules exclude CodeGraph output"
 require_contains ".agents/templates/task_plan.md" 'Example Table' "task plan template has example table"
 require_contains ".agents/templates/task_plan.md" 'Interface / Domain Contract Delta' "task plan template has interface domain contract delta"
 require_contains ".agents/templates/task_plan.md" 'scenario_id' "task plan template tracks scenario ids"
