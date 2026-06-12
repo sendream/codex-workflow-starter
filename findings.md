@@ -30,6 +30,7 @@
 | QP-F22 | Workflow Trace drift missed legacy Run Evidence columns such as `command / check` and `result`. | S3 | accepted-verified | Run Evidence matching now reads compatibility columns and `exit_code=0`. |
 | QP-F23 | `post_commit_closeout=blocked` could pass closeout, while `not-needed` wording could fail standalone post-commit validation. | S2 | accepted-verified | Closeout now rejects blocked post-commit trace; standalone validator skips not-needed no-claim trace lines. |
 | QP-F24 | Bare `dist` examples in docs drift could be interpreted as release artifact signals. | S2 | accepted-verified | Closeout no longer treats bare `dist` as a release artifact; archive/generated-dir examples stay non-release. |
+| QP-F25 | `apply-starter-pack.sh` wrote CodeGraph local excludes for Git projects but missed Graphify output excludes, which could push projects toward tracked `.gitignore` workflow pollution. | S2 | accepted-verified | Added `/graphify-out/` and `**/graphify-out/` to local exclude management and cleaned the observed quant `.gitignore` drift. |
 
 ## Decisions
 | decision_id | decision | reason |
@@ -45,6 +46,7 @@
 | QP-D9 | Keep task closeout evidence extraction allowlist-based. | Adding broad regexes would recreate false positives from plans, risks, examples, and table headers. |
 | QP-D10 | Require exact/stable ledger ids for blocking Matrix rows. | Suffixed or split ledger rows must be reflected in the Matrix acceptance id, not inferred from prose. |
 | QP-D11 | Treat ship-check delivery recommendation as distinct from test pass evidence. | Test suite pass is evidence, not a ship decision; negative delivery wording must win. |
+| QP-D12 | Keep workflow generated-output ignores in local excludes for Git projects. | Business repositories should not need tracked `.gitignore` changes for workflow overlay / Graphify / CodeGraph generated data. |
 
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | reason / owner |
@@ -56,6 +58,7 @@
 | `starter-pack/project/.agents/scripts/validate-workflow-trace-consistency.py` | promote | updates | updated | QP-F9/QP-F14/QP-F21/QP-F22 | high | workflow trace decision semantics change | Avoid false-positive ship-check drift and stale Run Evidence misses. |
 | `starter-pack/project/.agents/scripts/validate-post-commit-closeout.py` | promote | updates | updated | QP-F13/QP-F18/QP-F23 | high | post-commit closeout semantics change | Avoid stale wording false positives, status leakage, unsynced upstream claims, and not-needed false positives. |
 | `starter-pack/project/.agents/scripts/validate-traceability.py` | promote | updates | updated | QP-F20 | high | matrix/ledger linkage semantics change | Blocking Matrix rows require matching ledger ids. |
+| `starter-pack/scripts/apply-starter-pack.sh` | promote | updates | updated | QP-F25 | high | workflow sync local exclude semantics change | Git projects should receive Graphify / CodeGraph generated-output excludes via `.git/info/exclude`. |
 
 ## Real Task Feedback Loop
 | signal | decision | target | source evidence | candidate artifact | notes |
@@ -78,6 +81,7 @@
 | validator false-positive | eval-candidate | behavior eval | multi-agent review found English ship-check `not ready / blocked` could be misread as pass | `run_behavior_evals.py` | delivery decision parser must prioritize negative delivery wording |
 | validator false-negative | eval-candidate | behavior eval | multi-agent review found legacy Run Evidence result columns ignored | `run_behavior_evals.py` | compatibility Run Evidence columns should trigger stale trace checks |
 | validator false-negative | eval-candidate | behavior eval | multi-agent review found `post_commit_closeout=blocked` did not block closeout | `run_behavior_evals.py` | blocked post-commit trace should fail final closeout |
+| workflow-friction | eval-candidate | behavior eval | business sync audit found Graphify local exclude missing from Git-project sync path | `run_behavior_evals.py` | consider adding a fixture that protected `.gitignore` projects receive Graphify local excludes |
 
 ## Reboot Facts
 - Current active task is `20260612-quant-pilot-closeout-hardening`.

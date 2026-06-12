@@ -35,6 +35,7 @@
 | QP-A19 | blocking Verification Matrix 行必须有匹配的 Final Evidence Ledger id。 | strict traceability 拒绝 matrix `QP-A4 ...` 被 ledger `QP-A4-stale` / `QP-A4-clean` 旁路。 | behavior eval |
 | QP-A20 | ship-check delivery decision 不能被普通 test pass 或英文负向结论误判。 | `delivery recommendation=no/not ready/blocked` 不算交付通过；旧 Run Evidence `command / check`、`result` 仍能检测 stale trace。 | behavior eval |
 | QP-A21 | `post_commit_closeout=blocked` 不能通过 closeout，`not-needed` 不应被 standalone validator 误杀。 | closeout 拒绝 blocked trace；standalone post-commit validator 接受 no commit/push claim。 | behavior eval |
+| QP-A22 | Git 型业务项目同步时 Graphify / CodeGraph 派生输出必须进入本地 exclude，而不是诱导修改 tracked `.gitignore`。 | `apply-starter-pack.sh` 会写入 `/graphify-out/`、`**/graphify-out/`、CodeGraph 规则到 `.git/info/exclude`；业务项目 smoke 通过且 Git 项目无 staged overlay。 | script syntax / business sync audit |
 
 ## Scope
 - In scope:
@@ -86,6 +87,7 @@
 | QP-S20 | workflow trace validator | Ship Check has test pass plus delivery recommendation no/not-ready/blocked | run workflow trace consistency | does not treat ordinary pass as delivery pass | boundary | QP-A20 | behavior eval | fixture | pass |
 | QP-S21 | workflow trace validator | legacy Run Evidence uses `command / check` and `result=pass` | run workflow trace consistency | fails stale planned trace | negative | QP-A20 | behavior eval | fixture | pass |
 | QP-S22 | task closeout / post-commit validator | Workflow Trace says post_commit_closeout blocked, or not-needed with no commit claim | run closeout / standalone post-commit validator | blocked fails; not-needed passes | negative / positive | QP-A21 | behavior eval | fixture | pass |
+| QP-S23 | starter pack sync | Git business project protects tracked `.gitignore` while smoke requires Graphify / CodeGraph excludes | run apply-starter-pack full sync | local `.git/info/exclude` receives Graphify / CodeGraph rules; tracked `.gitignore` remains clean | boundary | QP-A22 | sync audit | command | pass |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | case_class | evidence method | required checks | blocking | evidence |
@@ -112,6 +114,7 @@
 | QP-A19 matrix/ledger id linkage | QP-S19 | negative | behavior eval | traceability rejects blocking matrix row without matching ledger id | block | PASS: behavior eval |
 | QP-A20 ship-check and legacy run evidence | QP-S20, QP-S21 | boundary / negative | behavior eval | workflow trace rejects stale legacy Run Evidence but ignores negative delivery recommendation | block | PASS: behavior eval |
 | QP-A21 post-commit blocked/not-needed | QP-S22 | negative / positive | behavior eval | closeout rejects blocked post_commit trace; standalone validator accepts not-needed no-claim trace | block | PASS: behavior eval |
+| QP-A22 local exclude sync hygiene | QP-S23 | boundary | script syntax / business sync audit | apply script writes graphify/codegraph local excludes and does not require tracked `.gitignore` changes in Git projects | block | PASS: smoke / business sync audit |
 
 ## Execution Table
 | files | action | input | output | acceptance | verify | evidence | done |
@@ -121,6 +124,7 @@
 | validators | implement narrow checks | failing fixtures | passing regressions | QP-A1-QP-A4 | py_compile / eval | pass | yes |
 | templates/docs | expose gates | new validator behavior | future projects can use gates | QP-A5 | smoke / rg | pass | yes |
 | validation | run required commands | completed diff | verified workflow source | all | smoke / eval / diff | pass | yes |
+| starter sync script | add graphify local excludes | business sync audit finding | Git projects no longer need tracked `.gitignore` pollution for Graphify output | QP-A22 | bash -n / smoke / business audit | pass | yes |
 
 ## Evidence Required Before Done
 - [x] `python3 -m py_compile` for modified Python scripts.

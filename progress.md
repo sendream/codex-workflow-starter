@@ -9,7 +9,7 @@
 | phase | completed |
 | status | completed |
 | last_updated | 2026-06-12 |
-| summary | Hardened workflow closeout after quant pilot review and multi-agent recheck: post-commit status consistency, evidence-field Run ID / Run Evidence / Validation evidence manifest checks, strict matrix/ledger ID linkage, repo-local docs fact drift path boundaries, Workflow Trace ship-check / legacy Run Evidence matching, reviewer disposition boundaries, and post-commit blocked/upstream/redaction checks. |
+| summary | Hardened workflow closeout after quant pilot review and multi-agent recheck: post-commit status consistency, evidence-field Run ID / Run Evidence / Validation evidence manifest checks, strict matrix/ledger ID linkage, repo-local docs fact drift path boundaries, Workflow Trace ship-check / legacy Run Evidence matching, reviewer disposition boundaries, post-commit blocked/upstream/redaction checks, and starter-pack local exclude sync hygiene for Graphify / CodeGraph outputs. |
 
 ## Workflow Trace
 | step | status | evidence | notes |
@@ -25,6 +25,7 @@
 | task_closeout | pass | `/tmp/codex-workflow-closeout.log`, `/tmp/codex-workflow-self-check.log` | not-persisted local verification logs; rerun commands in Validation |
 | post_commit_closeout | not-needed | pre-commit phase; no commit/push claim | post-commit validator covered by behavior eval |
 | docs_fact_drift | not-needed | no prior future-work claim implemented in source docs | validator covered by behavior eval |
+| business_sync_audit | pass | `/tmp/codex-workflow-business-sync-audit.txt` | not-persisted local verification log; all known project smoke checks passed after sync |
 
 ## Changed Files Manifest
 | path | type | reason |
@@ -41,6 +42,7 @@
 | `starter-pack/project/.agents/references/workflow-details.md` | modified | document closeout semantics |
 | `starter-pack/project/.agents/templates/progress.md` | modified | optional docs fact drift / closeout trace fields |
 | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | smoke coverage for new scripts and docs |
+| `starter-pack/scripts/apply-starter-pack.sh` | modified | add Graphify output local exclude rules for Git business projects |
 
 ## Validation
 | command | exit_code | result | artifact |
@@ -55,6 +57,8 @@
 | `git diff --check` | 0 | pass | terminal output |
 | `python3 - <<'PY' ... trailing whitespace scan for changed Python scripts ... PY` | 0 | pass | terminal output |
 | `starter-pack/scripts/verify-workflow-self-check.sh` | 0 | pass | `/tmp/codex-workflow-self-check.log` (not-persisted local verification log; rerun command; legacy archive warnings expected) |
+| `bash -n starter-pack/scripts/apply-starter-pack.sh` | 0 | pass | terminal output |
+| business sync audit for 7 known projects | 0 | pass | `/tmp/codex-workflow-business-sync-audit.txt` (not-persisted local verification log; rerun command) |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
@@ -124,6 +128,7 @@
 | QP-A19 | QP-S19 | negative | PASS | behavior eval covers blocking Verification Matrix rows without matching Final Evidence Ledger ids | PASS | `/tmp/codex-workflow-behavior.log` (not-persisted local verification log; rerun command) | closes QP-A4 suffix drift gap |
 | QP-A20 | QP-S20, QP-S21 | boundary / negative | PASS | behavior eval covers English negative ship-check decision and legacy Run Evidence command/result columns | PASS | `/tmp/codex-workflow-behavior.log` (not-persisted local verification log; rerun command) | avoids delivery false positives and stale trace misses |
 | QP-A21 | QP-S22 | negative / positive | PASS | behavior eval covers blocked post_commit trace rejection and not-needed no-claim standalone pass | PASS | `/tmp/codex-workflow-behavior.log` (not-persisted local verification log; rerun command) | avoids blocked closeout leakage and standalone false positive |
+| QP-A22 | QP-S23 | boundary | PASS | `apply-starter-pack.sh` now writes Graphify / CodeGraph local excludes for Git projects; 7 known business projects passed smoke and reference match audit | PASS | `/tmp/codex-workflow-business-sync-audit.txt` (not-persisted local verification log; rerun command) | avoids tracked `.gitignore` pollution during workflow sync |
 
 ## Docs Fact Drift Check
 | implemented_capability | stale_phrase | scan_paths | disposition | evidence |

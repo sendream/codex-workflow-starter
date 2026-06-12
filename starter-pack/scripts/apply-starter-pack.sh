@@ -206,6 +206,8 @@ ensure_local_workflow_exclude() {
     "/.repomixignore"
     "/.aiderignore"
     "/.graphifyignore"
+    "/graphify-out/"
+    "**/graphify-out/"
     "/.codegraph/"
     "**/.codegraph/"
     "/codegraph-out/"
