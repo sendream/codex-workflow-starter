@@ -905,14 +905,15 @@ When logs or traces are long:
 
 当前 canonical templates：
 - `task_plan.md`：复杂任务的唯一计划、行为契约和验证矩阵入口。
-- `findings.md`：事实、错误、决策、Knowledge Promotion 和 Local Skill Candidate Log。
-- `progress.md`：当前状态、证据、waiver、release source、review disposition 和 handoff。
+- `findings.md`：事实、错误、决策、Knowledge Promotion、Real Task Feedback Loop 和 Local Skill Candidate Log。
+- `progress.md`：当前状态、证据、waiver、release source、review disposition、Trace-to-Eval Intake 和 handoff。
 - `role-review-packet.md`：isolated / role reviewer 的只读审查包骨架。
 - `role-review-scenario-packet.md`：从 `task_plan.md` 派生的只读 scenario snapshot；不是项目状态源。
 
 规则：
 - 不在总方案手工复制 `task_plan.md / findings.md / progress.md` 长模板。
 - 行为契约的唯一可维护源是 `task_plan.md` 的 `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta`。
+- `Real Task Feedback Loop` 和 `Trace-to-Eval Intake` 只记录候选反馈，不自动创建 eval、skill、reference 或第二状态源；用于评价 workflow 机制收益 / 负收益的候选必须带 `task_epoch / mechanism_id / introduced_at / applies_from / source_baseline`，避免把 legacy / migration 样本误判为 current 机制证据。
 - 审查 / 评估 / 核查 / 复盘类任务的写入授权唯一记录在 `progress.md` 的 `Review / Audit Boundary`；接受 finding 不等于授权实现。
 - reviewer packet 只能是 `.agent-state/runs/<run_id>/role-review/<role>/` 下的只读快照，不能成为第二套 plan / progress / spec。
 - 如未来确实需要离线 appendix，只能从 canonical templates 生成，并标注 source 和 generated time。

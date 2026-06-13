@@ -78,10 +78,11 @@
 
 ## Trace-to-Eval Intake
 > 真实任务暴露 workflow miss、漏触发、误触发、over-claim、reviewer 漏审或证据缺口时填写。这里只记录候选，不自动创建 eval、不进入默认 CI、不替代 `findings.md#Real Task Feedback Loop`。
+> 需要判断机制效果时，必须标明 `task_epoch`、`mechanism_id`、`introduced_at`、`applies_from` 和 `source_baseline`，避免用旧机制样本评判当前机制。
 
-| signal | source trace / artifact | expected behavior | observed behavior | candidate eval type | disposition |
-|---|---|---|---|---|---|
-| not-needed / workflow miss / over-claim / reviewer-miss / validator-gap / evidence-gap | `.agent-state/runs/<run_id>/...` / progress / findings / none | 待填写 | 待填写 | behavior fixture / trajectory fixture / validator fixture / live-eval-experiment / not-needed | none / eval-candidate / deferred / already-covered |
+| signal | source trace / artifact | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate eval type | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|
+| not-needed / workflow miss / over-claim / reviewer-miss / validator-gap / evidence-gap | `.agent-state/runs/<run_id>/...` / progress / findings / none | 待填写 | 待填写 | legacy / migration / current / not-needed | gate / validator / reviewer policy / not-needed | commit/date/doc / not-needed | task/run cohort / not-needed | current task / migration window / legacy archive / not-needed | behavior fixture / trajectory fixture / validator fixture / live-eval-experiment / not-needed | none / eval-candidate / deferred / already-covered |
 
 ## Structural Index Query Evidence
 > 仅记录本轮结构索引查询摘要。CodeGraph / Graphify 输出不是事实源；`source_confirmed=no` 的结果只能作为候选影响面，不能作为 PASS evidence、release evidence 或 reviewer final fact。

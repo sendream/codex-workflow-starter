@@ -1273,6 +1273,27 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 - Scope：repo
 """
         progress = "# Progress\n\n## Final Evidence Ledger\nnot-needed\n"
+    elif kind == "high-narrative-reviewer-claims":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Impact Scope
+- Scope：repo
+"""
+        progress = """# Progress
+
+## Current Status
+- Active task id: `narrative-reviewer-claims`
+
+## Isolated Reviewer
+- Final architecture/security reviewer passed: `019ec070-b64e-7860-8b72-54c840143dcc`.
+- Final frontend subagent passed: `019ec070-dfe1-7ad1-99ff-6c25b758beb5`.
+
+## Final Evidence Ledger
+not-needed
+"""
     elif kind == "high-assessment-only":
         task = """# Task Plan
 
@@ -3015,22 +3036,40 @@ def knowledge_tracker_fixture(root: Path) -> None:
 def real_task_feedback_fixture(root: Path, kind: str) -> None:
     if kind == "valid":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | source evidence | candidate artifact | notes |
-|---|---|---|---|---|---|
-| validator false-positive | eval-candidate | behavior eval | `.agent-state/runs/r1/manifest.json` | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
-| reviewer calibration gap | metric-candidate | reviewer metrics | `.agent-state/runs/r1/role-review/security/role-review-result.json` | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
+| signal | decision | target | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| validator false-positive | eval-candidate | behavior eval | `.agent-state/runs/r1/manifest.json` | current validator should not fail | validator failed on current task | current | validator-map | commit abc123 | task started after abc123 | current task evidence after abc123 | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
+| reviewer calibration gap | metric-candidate | reviewer metrics | `.agent-state/runs/r1/role-review/security/role-review-result.json` | reviewer should catch S1 risk | reviewer missed S1 risk | current | policy-auto-reviewer | 2026-06-10 | tasks after 2026-06-10 | current task role packet | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
 """
     elif kind == "missing-evidence":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | source evidence | candidate artifact | notes |
-|---|---|---|---|---|---|
-| evidence gap | validator-candidate | validator | 待填写 | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
+| signal | decision | target | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| evidence gap | validator-candidate | validator | 待填写 | current validator should require evidence | PASS without evidence | current | evidence-waiver-validator | 2026-06-10 | current tasks | current task ledger | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
 """
     elif kind == "tracker":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | source evidence | candidate artifact | notes |
-|---|---|---|---|---|---|
-| workflow miss | eval-candidate | static-eval | `.agent-state/runs/r1/manifest.json` | `.agent-state/runs/r1/feedback-loop-report.json` | owner must auto-generate eval by due date |
+| signal | decision | target | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | static-eval | `.agent-state/runs/r1/manifest.json` | current workflow should trigger review | review did not trigger | current | policy-auto-reviewer | 2026-06-10 | current tasks | current task trace | `.agent-state/runs/r1/feedback-loop-report.json` | owner must auto-generate eval by due date |
+"""
+    elif kind == "missing-cohort":
+        feedback = """## Real Task Feedback Loop
+| signal | decision | target | source evidence | expected behavior | observed behavior | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | trajectory eval | `.agent-state/runs/r1/manifest.json` | current policy-auto should start reviewer | old task had no reviewer | `.agent-state/runs/r1/feedback-loop-report.json` | no cohort or baseline |
+"""
+    elif kind == "invalid-epoch":
+        feedback = """## Real Task Feedback Loop
+| signal | decision | target | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | trajectory eval | `.agent-state/runs/r1/manifest.json` | current policy-auto should start reviewer | old task had no reviewer | old | policy-auto-reviewer | 2026-06-10 | tasks after 2026-06-10 | old archive before policy-auto | `.agent-state/runs/r1/feedback-loop-report.json` | invalid epoch enum |
+"""
+    elif kind == "none-no-cohort":
+        feedback = """## Real Task Feedback Loop
+| signal | decision | target | source evidence | expected behavior | observed behavior | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|
+| not-needed | none | not-needed | none | not-needed | not-needed | not-needed | no tracker fields |
 """
     else:
         raise ValueError(f"unknown feedback fixture kind: {kind}")
@@ -3767,6 +3806,21 @@ def post_commit_closeout_fixture(root: Path, kind: str) -> None:
     if kind == "stale":
         status_line = "尚未提交，下一步提交并推送本包。"
         phase = "实现完成，等待提交确认"
+    elif kind == "stale-user-decision":
+        status_line = "等待用户决定是否按业务 allowlist 提交 / 推送；workflow overlay 默认不提交。"
+        phase = "complete-awaiting-commit-decision"
+    elif kind == "stale-user-request":
+        status_line = "如用户要求提交 / 推送，则按 allowlist stage 业务文件。"
+        phase = "complete-awaiting-commit-decision"
+    elif kind == "stale-awaiting-commit-decision":
+        status_line = "current phase: complete-awaiting-commit-decision; next action: commit and push after approval."
+        phase = "complete-awaiting-commit-decision"
+    elif kind == "stale-waiting-for-user-commit-decision":
+        status_line = "waiting for user commit decision before staging workflow-safe files."
+        phase = "complete-awaiting-commit-decision"
+    elif kind == "stale-commit-push-if-user-asks":
+        status_line = "commit/push if user asks; otherwise leave local changes pending."
+        phase = "complete-awaiting-commit-decision"
     elif kind == "not-needed":
         status_line = "pre-commit phase; no commit/push claim."
         phase = "validating"
@@ -3778,6 +3832,12 @@ def post_commit_closeout_fixture(root: Path, kind: str) -> None:
 """
     elif kind == "submitted-and-pushed":
         status_line = "已提交并推送；no uncommitted changes remain."
+        phase = "completed"
+    elif kind == "valid-no-commit-decision":
+        status_line = "no commit decision needed; no uncommitted changes remain."
+        phase = "completed"
+    elif kind == "valid-not-awaiting-commit-decision":
+        status_line = "not awaiting commit decision; HEAD is synchronized and no uncommitted changes remain."
         phase = "completed"
     else:
         status_line = "已提交：HEAD。"
@@ -7277,6 +7337,26 @@ def main() -> int:
             result.stderr,
         )
 
+        reviewer_assessment_fixture(tmp_root / "reviewer-high-narrative-claims", "high-narrative-reviewer-claims")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-high-narrative-claims"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator rejects natural-language reviewer pass claims without structured assessment",
+            result.returncode != 0 and "natural-language reviewer/subagent claims" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
         reviewer_assessment_fixture(tmp_root / "reviewer-high-assessment-only", "high-assessment-only")
         result = run(
             [
@@ -8618,6 +8698,27 @@ def main() -> int:
             result.stderr,
         )
 
+        real_task_feedback_fixture(tmp_root / "feedback-none-no-cohort", "none-no-cohort")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "feedback-none-no-cohort"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator accepts none feedback rows without mechanism cohort/baseline",
+            result.returncode == 0 and "checked_feedback_rows" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
         real_task_feedback_fixture(tmp_root / "feedback-missing-evidence", "missing-evidence")
         result = run(
             [
@@ -8656,6 +8757,48 @@ def main() -> int:
         failures += expect(
             "knowledge promotion validator rejects feedback auto-generation or tracker language",
             result.returncode != 0 and "tracker" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        real_task_feedback_fixture(tmp_root / "feedback-missing-cohort", "missing-cohort")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "feedback-missing-cohort"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects real task feedback without mechanism cohort/baseline",
+            result.returncode != 0 and "task_epoch" in result.stdout and "mechanism" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        real_task_feedback_fixture(tmp_root / "feedback-invalid-epoch", "invalid-epoch")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "feedback-invalid-epoch"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects invalid real task feedback task_epoch",
+            result.returncode != 0 and "task_epoch" in result.stdout and "legacy/migration/current" in result.stdout,
             result.stdout,
             result.stderr,
         )
@@ -9710,6 +9853,141 @@ def main() -> int:
             result.stderr,
         )
 
+        post_commit_closeout_fixture(tmp_root / "post-commit-stale-user-decision", "stale-user-decision")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-post-commit-closeout.py"),
+                "--root",
+                str(tmp_root / "post-commit-stale-user-decision"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "post-commit closeout validator rejects waiting-for-user commit decision after HEAD commit",
+            result.returncode != 0
+            and "stale pre-commit" in result.stdout.lower()
+            and "等待用户决定" not in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        post_commit_closeout_fixture(tmp_root / "post-commit-stale-user-request", "stale-user-request")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-post-commit-closeout.py"),
+                "--root",
+                str(tmp_root / "post-commit-stale-user-request"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "post-commit closeout validator rejects conditional user-request commit wording after HEAD commit",
+            result.returncode != 0
+            and "stale pre-commit" in result.stdout.lower()
+            and "如用户要求提交" not in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        post_commit_closeout_fixture(tmp_root / "post-commit-stale-awaiting-commit-decision", "stale-awaiting-commit-decision")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-post-commit-closeout.py"),
+                "--root",
+                str(tmp_root / "post-commit-stale-awaiting-commit-decision"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "post-commit closeout validator rejects awaiting-commit-decision phase after HEAD commit",
+            result.returncode != 0
+            and "stale pre-commit" in result.stdout.lower()
+            and "complete-awaiting-commit-decision" not in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        post_commit_closeout_fixture(tmp_root / "post-commit-stale-waiting-for-user-commit-decision", "stale-waiting-for-user-commit-decision")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-post-commit-closeout.py"),
+                "--root",
+                str(tmp_root / "post-commit-stale-waiting-for-user-commit-decision"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "post-commit closeout validator rejects English waiting-for-user-commit-decision wording after HEAD commit",
+            result.returncode != 0
+            and "stale pre-commit" in result.stdout.lower()
+            and "waiting for user commit decision" not in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        post_commit_closeout_fixture(tmp_root / "post-commit-stale-commit-push-if-user-asks", "stale-commit-push-if-user-asks")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-post-commit-closeout.py"),
+                "--root",
+                str(tmp_root / "post-commit-stale-commit-push-if-user-asks"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "post-commit closeout validator rejects English commit-push-if-user-asks wording after HEAD commit",
+            result.returncode != 0
+            and "stale pre-commit" in result.stdout.lower()
+            and "commit/push if user asks" not in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
         post_commit_closeout_fixture(tmp_root / "post-commit-not-needed", "not-needed")
         result = run(
             [
@@ -9730,6 +10008,56 @@ def main() -> int:
         )
         failures += expect(
             "post-commit closeout validator accepts not-needed trace without commit claim",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        post_commit_closeout_fixture(tmp_root / "post-commit-valid-no-commit-decision", "valid-no-commit-decision")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-post-commit-closeout.py"),
+                "--root",
+                str(tmp_root / "post-commit-valid-no-commit-decision"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "post-commit closeout validator accepts explicit no-commit-decision closeout",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        post_commit_closeout_fixture(tmp_root / "post-commit-valid-not-awaiting-commit-decision", "valid-not-awaiting-commit-decision")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-post-commit-closeout.py"),
+                "--root",
+                str(tmp_root / "post-commit-valid-not-awaiting-commit-decision"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "post-commit closeout validator accepts explicit not-awaiting-commit-decision wording",
             result.returncode == 0,
             result.stdout,
             result.stderr,

@@ -91,10 +91,11 @@
 
 ## Real Task Feedback Loop
 > 记录真实任务暴露的 workflow 改进候选。This is not a tracker，不自动创建 eval / skill / reference，不替代 Knowledge Promotion。
+> 候选反馈必须标明 `task_epoch` 和机制适用基线，避免把旧任务 / 迁移期样本误判为当前机制缺陷或负收益。
 
-| signal | decision | target | source evidence | expected behavior | observed behavior | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|
-| not-needed / workflow miss / validator false-positive / validator false-negative / repeated waiver / repeated failure signature / high-value reviewer finding / evidence gap / knowledge drift / reviewer calibration gap | none / eval-candidate / knowledge-candidate / metric-candidate / validator-candidate / defer | not-needed / behavior eval / trajectory eval / validator / reference / reviewer metrics | `.agent-state/runs/<run_id>/...` / findings / progress / none | 待填写 | 待填写 | not-needed / `.agent-state/runs/<run_id>/feedback-loop-report.json` | no tracker fields |
+| signal | decision | target | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| not-needed / workflow miss / validator false-positive / validator false-negative / repeated waiver / repeated failure signature / high-value reviewer finding / evidence gap / knowledge drift / reviewer calibration gap | none / eval-candidate / knowledge-candidate / metric-candidate / validator-candidate / defer | not-needed / behavior eval / trajectory eval / validator / reference / reviewer metrics | `.agent-state/runs/<run_id>/...` / findings / progress / none | 待填写 | 待填写 | legacy / migration / current / not-needed | gate / validator / reviewer policy / not-needed | commit/date/doc / not-needed | task/run cohort / not-needed | current task / migration window / legacy archive / not-needed | not-needed / `.agent-state/runs/<run_id>/feedback-loop-report.json` | no tracker fields |
 
 ## Local Skill Candidate Log
 > 只记录“是否值得未来创建 / 更新 repo-local skill”。不要记录负责人、截止日期或状态流转；this log is not a tracker。

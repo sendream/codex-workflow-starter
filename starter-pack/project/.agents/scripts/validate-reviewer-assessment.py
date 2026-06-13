@@ -150,6 +150,24 @@ PREFERRED_SIGNALS = (
     "ssh",
     "docker",
 )
+NARRATIVE_REVIEWER_TERMS = (
+    "reviewer",
+    "subagent",
+    "sub-agent",
+    "子 agent",
+    "子agent",
+    "子代理",
+    "审查者",
+    "复核",
+)
+NARRATIVE_REVIEW_PASS_TERMS = (
+    " pass",
+    "passed",
+    "通过",
+    "无阻断",
+    "no blockers",
+    "no blocking",
+)
 
 
 def clean_cell(value: str) -> str:
@@ -426,6 +444,20 @@ def explicit_multi_reviewer_context(progress_text: str) -> bool:
     return (explicit_experiment_or_audit or explicit_user) and scoped_budget
 
 
+def narrative_reviewer_pass_claims(progress_text: str) -> list[str]:
+    claims: list[str] = []
+    for raw_line in progress_text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("|") or set(line) <= {"-", ":", " "}:
+            continue
+        normalized = line.lower()
+        has_reviewer = any(term in normalized for term in NARRATIVE_REVIEWER_TERMS)
+        has_pass = any(term in normalized for term in NARRATIVE_REVIEW_PASS_TERMS)
+        if has_reviewer and has_pass:
+            claims.append(line)
+    return claims
+
+
 def validate(
     task_plan_path: Path,
     progress_path: Path,
@@ -455,6 +487,7 @@ def validate(
     progress_text = progress_path.read_text(encoding="utf-8")
     context = risk_context(task_text, progress_text)
     strict_required = strict_trigger and (context["high_or_release"] or context["external_system"])
+    narrative_claims = narrative_reviewer_pass_claims(progress_text)
 
     rows = extract_table(progress_text, "## Isolated Reviewer")
     assessment = reviewer_assessment(rows)
@@ -513,6 +546,10 @@ def validate(
 
     if strict_required and not assessment_present:
         errors.append("high/release/external-system tasks require an Isolated Reviewer assessment record in progress.md")
+        if narrative_claims:
+            errors.append(
+                "natural-language reviewer/subagent claims do not satisfy Isolated Reviewer assessment; record Reviewer Start Authority, structured Isolated Reviewer rows, Role Review Summary, and packet/result artifact links"
+            )
     if strict_required and assessment_present:
         if required_assessment != "yes":
             errors.append("high/release/external-system tasks require Isolated Reviewer Required assessment = yes")

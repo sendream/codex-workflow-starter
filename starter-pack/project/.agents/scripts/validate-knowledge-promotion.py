@@ -81,6 +81,8 @@ VALID_FEEDBACK_TARGETS = {
     "local-skill",
     "template",
 }
+VALID_FEEDBACK_EPOCHS = {"legacy", "migration", "current", "not-needed"}
+FEEDBACK_COHORT_FIELDS = ("task_epoch", "mechanism_id", "introduced_at", "applies_from", "source_baseline")
 STRICT_SIGNAL_TERMS = (
     "known-bad",
     "environment debt",
@@ -303,6 +305,15 @@ def validate(
             errors.append(f"Real Task Feedback target must be a documented candidate target, not {target}")
         if decision not in {"", "none", "not-needed"} and is_placeholder(evidence):
             errors.append("Real Task Feedback candidate rows require source evidence")
+        if decision not in {"", "none", "not-needed"}:
+            epoch = clean_cell(row.get("task_epoch", "")).lower()
+            if is_placeholder(epoch):
+                errors.append("Real Task Feedback candidate rows require task_epoch to distinguish legacy/migration/current evidence")
+            elif epoch not in VALID_FEEDBACK_EPOCHS:
+                errors.append("Real Task Feedback task_epoch must be legacy/migration/current/not-needed")
+            for field in FEEDBACK_COHORT_FIELDS[1:]:
+                if is_placeholder(row.get(field, "")):
+                    errors.append(f"Real Task Feedback candidate rows require {field} for mechanism cohort/baseline attribution")
 
     return {
         "status": "pass" if not errors else "fail",

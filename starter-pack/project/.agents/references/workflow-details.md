@@ -754,8 +754,9 @@ Terminology / exact literals：
 - 真实任务暴露 workflow miss、validator 误报 / 漏报、重复 waiver、重复 failure signature、高价值 reviewer finding、证据缺口或知识沉淀遗漏时，收口阶段记录反馈候选。
 - 反馈候选是派生改进输入，不是第二状态源、不是 backlog、不是自动 eval / skill / reference 生成器。
 - 候选落点只允许：`eval-candidate`、`knowledge-candidate`、`metric-candidate`、`validator-candidate`、`none / not-needed`。
+- 候选反馈必须带机制归因字段：`task_epoch`、`mechanism_id`、`introduced_at`、`applies_from`、`source_baseline`。用 `legacy / migration / current` 区分旧任务、迁移期和当前机制样本；不要把机制引入前的历史任务直接当成当前机制负收益证据。
 - 只有后续明确的 workflow 维护任务才能把候选转成 eval fixture、reference 更新、validator 改动或 skill 改动。
-- Trace-to-Eval Intake 只记录 expected behavior、observed behavior、source artifact 和候选 eval 类型；它不自动生成 eval，不进默认 CI，也不替代 `validator-map.md`。
+- Trace-to-Eval Intake 只记录 expected behavior、observed behavior、source artifact、机制适用基线和候选 eval 类型；它不自动生成 eval，不进默认 CI，也不替代 `validator-map.md`。
 - Reviewer Calibration Summary 用来衡量只读 reviewer 的实际收益：记录 started、findings_total、accepted/rejected/needs-more-evidence、evidence_levels、timeout/incomplete 和是否改变主计划；不要用它反向授权更多 reviewer。
 
 ## Local Skill Promotion / Update Assessment
