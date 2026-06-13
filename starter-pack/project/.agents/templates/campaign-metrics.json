@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "derived_artifact": true,
+  "authoritative": false,
+  "reviewers_started": 0,
+  "reviewers_incomplete": 0,
+  "findings_total": 0,
+  "findings_accepted": 0,
+  "findings_needs_more_evidence": 0,
+  "findings_rejected": 0,
+  "false_positive_count": 0,
+  "review_incomplete_count": 0,
+  "tool_error_count": 0,
+  "retry_count": 0,
+  "accepted_severity_count": {
+    "S0": 0,
+    "S1": 0,
+    "S2": 0,
+    "S3": 0
+  },
+  "rework_avoided_count": 0,
+  "post_review_rework_count": 0,
+  "escaped_defect_count": 0,
+  "plan_changed_by_reviewer": false,
+  "elapsed_minutes": 0,
+  "token_accounting": "unavailable",
+  "token_budget_class": "low",
+  "roi_claim_status": "not-claimed",
+  "notes": "derived artifact; not a state source; counts must match role-review-result.json"
+}

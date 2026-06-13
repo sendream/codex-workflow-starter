@@ -287,6 +287,9 @@ Campaign metrics should be written as derived artifact:
   "findings_needs_more_evidence": 2,
   "findings_rejected": 1,
   "false_positive_count": 1,
+  "rework_avoided_count": 0,
+  "post_review_rework_count": 0,
+  "escaped_defect_count": 0,
   "review_incomplete_count": 0,
   "tool_error_count": 0,
   "retry_count": 0,
@@ -300,6 +303,7 @@ Campaign metrics should be written as derived artifact:
   "elapsed_minutes": 18,
   "token_accounting": "unavailable",
   "token_budget_class": "medium",
+  "roi_claim_status": "insufficient-data",
   "model_profiles": {
     "release": "high-risk-review",
     "qa": "balanced-review"
@@ -365,7 +369,7 @@ Potential future checks:
 | campaign has external reviewer without standing opt-in | fail |
 | campaign has external reviewer without sanitized packet validation | fail |
 | campaign manifest misses hard budget fields | fail |
-| campaign metrics missing accepted/rejected counts | warning |
+| campaign metrics missing accepted/rejected counts or drifting from role results | fail |
 | cheap profile used for release final pass | fail |
 
 Trajectory fixtures to add later:

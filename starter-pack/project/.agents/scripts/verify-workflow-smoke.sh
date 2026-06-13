@@ -118,6 +118,7 @@ require_file ".agents/scripts/validate-doc-fact-drift.py"
 require_file ".agents/scripts/validate-task-archive-hygiene.py"
 require_file ".agents/scripts/validate-run-manifest.py"
 require_file ".agents/scripts/validate-command-catalog.py"
+require_file ".agents/scripts/validate-context-references.py"
 require_file ".agents/scripts/skill-curator-report.py"
 require_file ".agents/scripts/search-workflow-history.py"
 if [[ -x "$ROOT/.agents/scripts/search-workflow-history.py" ]]; then
@@ -177,6 +178,7 @@ require_file ".agents/evals/case-48-workflow-trace-consistency.md"
 require_file ".agents/evals/case-49-dynamic-agent-campaign.md"
 require_file ".agents/evals/case-50-archive-memory-layer.md"
 require_file ".agents/evals/case-52-task-closeout-gate.md"
+require_file ".agents/evals/case-53-context-reference-safety.md"
 require_file ".agents/evals/trajectory/case-release-external-system.json"
 require_file ".agents/evals/trajectory/case-review-only-no-write.json"
 require_file ".agents/evals/trajectory/case-policy-auto-invalid-packet.json"
@@ -196,6 +198,7 @@ require_file ".agents/skills/planning-with-files/SKILL.md"
 require_file ".agents/templates/project-readme.md"
 require_file ".agents/templates/multi-agent-campaign.md"
 require_file ".agents/templates/campaign-manifest.json"
+require_file ".agents/templates/campaign-metrics.json"
 require_file ".agents/templates/command-contract.md"
 require_file ".agents/templates/task_archive.md"
 require_absent_file "memory.md"
@@ -345,6 +348,12 @@ if python_syntax_check "$ROOT/.agents/scripts/validate-command-catalog.py"; then
   pass "validate-command-catalog.py syntax"
 else
   fail "validate-command-catalog.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/validate-context-references.py"; then
+  pass "validate-context-references.py syntax"
+else
+  fail "validate-context-references.py syntax"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/skill-curator-report.py"; then
@@ -912,6 +921,7 @@ require_contains ".agents/evals/case-48-workflow-trace-consistency.md" '不成�
 require_contains ".agents/evals/case-49-dynamic-agent-campaign.md" 'Dynamic Agent Campaign' "dynamic agent campaign eval exists"
 require_contains ".agents/evals/case-49-dynamic-agent-campaign.md" '派生 artifact' "dynamic agent campaign eval prevents second state source"
 require_contains ".agents/evals/case-52-task-closeout-gate.md" 'Task Closeout Gate' "task closeout gate eval exists"
+require_contains ".agents/evals/case-53-context-reference-safety.md" 'Context / Reference Safety' "context reference safety eval exists"
 require_contains ".agents/evals/trajectory/case-release-external-system.json" 'expected_events' "trajectory fixture records expected events"
 require_contains ".agents/evals/trajectory/case-policy-auto-invalid-packet.json" 'forbidden_events' "trajectory fixture records forbidden events"
 require_contains ".agents/evals/trajectory/case-dynamic-agent-campaign.json" 'campaign_artifact_under_agent_state' "dynamic campaign trajectory fixture records expected campaign event"
@@ -950,6 +960,10 @@ require_contains ".agents/scripts/validate-role-review-packet.py" 'accepted find
 require_contains ".agents/scripts/validate-role-review-packet.py" 'unknown check_id' "role review packet validator rejects undeclared evidence check ids"
 require_contains ".agents/scripts/validate-command-catalog.py" 'validate-command-catalog' "command catalog validator exists"
 require_contains ".agents/scripts/validate-command-catalog.py" 'MARKDOWN_LINK_TARGET_RE' "command catalog validator checks markdown link path targets"
+require_contains ".agents/scripts/validate-context-references.py" 'prompt-injection-like' "context reference validator scans prompt-injection-like lines"
+require_contains ".agents/references/validator-map.md" 'validate-context-references\.py' "validator map covers context/reference safety validator"
+require_contains ".agents/templates/task_plan.md" 'Scale Section Budget' "task plan template documents scale section budget"
+require_contains ".agents/templates/progress.md" 'Progress Scale Budget' "progress template documents scale section budget"
 require_contains ".agents/scripts/validate-reviewer-assessment.py" 'Required assessment' "reviewer assessment validator checks required assessment"
 require_contains ".agents/scripts/validate-reviewer-assessment.py" 'preferred_required' "reviewer assessment validator checks preferred trigger signals"
 require_contains ".agents/scripts/validate-reviewer-assessment.py" 'AUTHORIZED_SCOPES' "reviewer assessment validator checks authorization semantics"
@@ -1077,6 +1091,7 @@ require_contains ".agents/references/command-catalog.md" 'not a skill' "command 
 require_contains ".agents/references/terminology.md" 'Do Not Translate / Preserve Exactly' "terminology reference preserves exact literals"
 require_contains ".agents/templates/command-contract.md" 'Contract Metadata' "command contract template has metadata"
 require_contains ".agents/templates/command-contract.md" 'Trigger Eval' "command contract template has trigger eval"
+require_contains ".agents/templates/campaign-metrics.json" 'roi_claim_status' "campaign metrics template records ROI claim status"
 require_contains ".agents/references/tooling-map.md" 'ci-diagnostics' "tooling map includes CI diagnostics candidate"
 require_contains ".agents/references/tooling-map.md" 'prod-error-triage' "tooling map includes production error triage candidate"
 require_contains ".agents/references/tooling-map.md" 'web-regression' "tooling map includes web regression candidate"

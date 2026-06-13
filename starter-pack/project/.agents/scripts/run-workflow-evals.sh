@@ -52,6 +52,7 @@ case-49-dynamic-agent-campaign.md
 case-50-archive-memory-layer.md
 case-51-test-evidence-diversity.md
 case-52-task-closeout-gate.md
+case-53-context-reference-safety.md
 "
 
 pass() {
@@ -90,6 +91,7 @@ run_behavior_evals() {
   cp "$ROOT/.agents/scripts/validate-dynamic-agent-campaign.py" "$behavior_tmp/.agents/scripts/validate-dynamic-agent-campaign.py"
   cp "$ROOT/.agents/scripts/validate-task-archive-hygiene.py" "$behavior_tmp/.agents/scripts/validate-task-archive-hygiene.py"
   cp "$ROOT/.agents/scripts/validate-run-manifest.py" "$behavior_tmp/.agents/scripts/validate-run-manifest.py"
+  cp "$ROOT/.agents/scripts/validate-context-references.py" "$behavior_tmp/.agents/scripts/validate-context-references.py"
   cp "$ROOT/.agents/scripts/search-workflow-history.py" "$behavior_tmp/.agents/scripts/search-workflow-history.py"
 
   cat > "$behavior_tmp/task_plan.md" <<'EOF'

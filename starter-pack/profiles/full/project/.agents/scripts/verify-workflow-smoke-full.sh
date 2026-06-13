@@ -105,6 +105,33 @@ else
   fail "planning hook python syntax"
 fi
 
+if (
+  mkdir -p "$SMOKE_TMP/template-inactive"
+  cat > "$SMOKE_TMP/template-inactive/task_plan.md" <<'EOF'
+# Task Plan
+
+## Task
+一句话说明这次任务要解决什么问题。
+
+## Current phase
+- 阶段：理解中 / 规划中 / 执行中 / 验证中 / 收口中 / 已完成
+
+## Traceability
+- Active task id：optional / 待填写
+EOF
+  printf '# Progress\n\n## Review / Audit Boundary\n| item | value |\n|---|---|\n| Mode | review-only |\n' > "$SMOKE_TMP/template-inactive/progress.md"
+  printf '# Findings\n' > "$SMOKE_TMP/template-inactive/findings.md"
+	  status_output="$(python3 "$ROOT/.agents/scripts/planning-hook.py" status "$SMOKE_TMP/template-inactive")"
+	  complete_output="$(python3 "$ROOT/.agents/scripts/planning-hook.py" check-complete "$SMOKE_TMP/template-inactive")"
+	  post_bash_output="$(python3 "$ROOT/.agents/scripts/planning-hook.py" post-bash "$SMOKE_TMP/template-inactive")"
+	  test -z "$post_bash_output" &&
+	    printf '%s\n%s\n' "$status_output" "$complete_output" | grep -Eq 'No active task_plan\.md|template placeholder is inactive|review-only / plan-only'
+	); then
+  pass "planning hook treats raw template/review-only records as inactive"
+else
+  fail "planning hook treats raw template/review-only records as inactive"
+fi
+
 if "$ROOT/.agents/scripts/verify-hooks-runtime.sh" --fail-on-broken "$ROOT"; then
   pass "hooks runtime config is not broken; degraded status may require project trust or Codex hooks feature flag"
 else

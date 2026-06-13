@@ -12,6 +12,15 @@
 - 适用理由：low / standard 可用 compact；high / release 默认 full
 - 精简原则：只省略不相关字段，不省略风险、范围、负向约束、必需验证和证据
 
+## Scale Section Budget
+> 只保留当前风险档位触发的章节；未触发的 full-only 章节可以整体省略，不需要逐段填 `not-needed`。这是防流程税规则，不是删减风险记录的许可。
+
+| scale | keep | optional / triggered only | omit by default |
+|---|---|---|---|
+| compact | Task, Current phase, Goal, Risk Tier, Requirement Contract, Scope, Negative Constraints, Verification Matrix, Test Strategy | Exact Literals, Clarification Check, Behavior Scenarios, Example Table, Interface Delta | reviewer, campaign, release, waiver, structural index long tables |
+| normal | compact + Execution Table, Acceptance Evidence Map, Changed Files Manifest | Behavior / Example Contract for user-visible / cross-layer / contract / boundary changes | release-source, dynamic campaign, full red-team |
+| full | normal + Role Review, Final Evidence Ledger, Waivers, Release / External gates as triggered | Dynamic campaign only for 2+ reviewers / explicit experiment / broad audit | none, but still avoid irrelevant duplicate tables |
+
 ## Goal
 - [ ] 目标 1
 - [ ] 目标 2

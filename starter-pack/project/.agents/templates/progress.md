@@ -19,6 +19,15 @@
 > Compact rule: compact / normal 任务只需保留当前风险档位触发的章节；未触发的 release、campaign、reviewer 长表可以省略而不是逐段填满 `not-needed`。Compaction line budget 按已填写有效内容计算，不按原始模板占位行计算。
 > Next Action rule: high / release handoff 的 `Next Action` 必须是单一、可执行、可验证或带停止条件的下一步；不要写成“继续优化 / 继续推进 / TBD / follow up”这类空泛方向。
 
+## Progress Scale Budget
+> 只记录实际触发的 workflow sections。省略未触发章节不是 validator failure；相反，compact/normal 任务复制 full release/reviewer/campaign 长表会增加上下文噪声。
+
+| scale | keep | optional / triggered only | omit by default |
+|---|---|---|---|
+| compact | Current Status, Summary, Changed Files Manifest, Validation, Handoff | Workflow Trace, Final Evidence Ledger if behavior/evidence risk exists | Role Review, Campaign, Release Artifact Source, Waiver long tables |
+| normal | compact + Workflow Trace, Run Evidence, Review Finding Closure when applicable | Structural Index, Trace-to-Eval, Docs Fact Drift | release-only provenance and dynamic campaign sections |
+| full | normal + Final Evidence Ledger, Waivers, Role Review, Release / External gates as triggered | Campaign only for 2+ reviewers / explicit experiment / broad audit | none, but keep long raw logs in `.agent-state/runs/` |
+
 ## Summary
 一句话说明当前进展。
 

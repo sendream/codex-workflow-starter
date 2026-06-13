@@ -14,6 +14,7 @@ PLANNING_FILES = ("task_plan.md", "progress.md", "findings.md")
 MAX_MESSAGE_LINES = 45
 MAX_CATCHUP_LINES = 35
 DEFAULT_FINDINGS_COMPACTION_CHARS = 12000
+PLACEHOLDER_MARKERS = ("待填写", "optional /", "todo", "tbd", "pending", "missing", "required")
 
 
 def load_payload() -> dict[str, Any]:
@@ -69,6 +70,29 @@ def bullet_value(block: str, prefix: str) -> str:
         if line.startswith(prefix):
             return line[len(prefix):].strip()
     return ""
+
+
+def placeholderish(value: str) -> bool:
+    normalized = value.strip().strip("`").strip().lower()
+    if not normalized:
+        return True
+    return normalized in {"none", "not-needed", "未填写"} or any(marker in normalized for marker in PLACEHOLDER_MARKERS)
+
+
+def active_task_id(task_plan: str) -> str:
+    match = re.search(r"(?im)\bActive task id\s*[:：]\s*`?([^`\n]+?)`?\s*$", task_plan)
+    return match.group(1).strip() if match else ""
+
+
+def review_only_mode(progress: str) -> bool:
+    return bool(re.search(r"(?im)^\|\s*Mode\s*\|\s*(review-only|plan-only)\s*\|", progress))
+
+
+def active_plan_ready(task_plan: str) -> bool:
+    if not task_plan:
+        return False
+    task_id = active_task_id(task_plan)
+    return bool(task_id and not placeholderish(task_id))
 
 
 def truncate_lines(lines: list[str], limit: int = MAX_MESSAGE_LINES) -> str:
@@ -152,7 +176,7 @@ def active_context(root: Path, include_catchup: bool = False) -> str:
     state = load_state(root)
     task_plan = state["task_plan"]
     progress = state["progress"]
-    if not task_plan:
+    if not active_plan_ready(task_plan) or review_only_mode(progress):
         return ""
 
     checked, unchecked = checkbox_counts(task_plan)
@@ -189,9 +213,13 @@ def active_context(root: Path, include_catchup: bool = False) -> str:
 
 
 def completion_status(root: Path) -> tuple[bool, str]:
-    task_plan = read_text(root / "task_plan.md")
-    if not task_plan:
-        return True, "[planning-with-files] No active task_plan.md."
+    state = load_state(root)
+    task_plan = state["task_plan"]
+    progress = state["progress"]
+    if not active_plan_ready(task_plan):
+        return True, "[planning-with-files] No active task_plan.md or template placeholder is inactive."
+    if review_only_mode(progress):
+        return True, "[planning-with-files] review-only / plan-only record is not gated by planning completion."
 
     checked, unchecked = checkbox_counts(task_plan)
     phase = current_phase(task_plan)
@@ -268,7 +296,8 @@ def event_message(event: str, root: Path) -> str:
     if event == "user-prompt":
         return active_context(root)
     if event == "post-bash":
-        if not (root / "task_plan.md").exists():
+        state = load_state(root)
+        if not active_plan_ready(state["task_plan"]) or review_only_mode(state["progress"]):
             return ""
         return (
             "[planning-with-files] Bash 已执行。若这是验证或产生了关键结果，请在 progress.md 的 Validation 中记录 command / result / conclusion。"

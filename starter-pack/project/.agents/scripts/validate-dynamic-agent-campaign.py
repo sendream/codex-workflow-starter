@@ -42,6 +42,9 @@ REQUIRED_METRICS_FIELDS = (
     "findings_needs_more_evidence",
     "findings_rejected",
     "false_positive_count",
+    "rework_avoided_count",
+    "post_review_rework_count",
+    "escaped_defect_count",
     "review_incomplete_count",
     "tool_error_count",
     "retry_count",
@@ -50,6 +53,7 @@ REQUIRED_METRICS_FIELDS = (
     "elapsed_minutes",
     "token_accounting",
     "token_budget_class",
+    "roi_claim_status",
 )
 
 FORBIDDEN_CAMPAIGN_FIELDS = {
@@ -129,6 +133,23 @@ INTERNAL_ROLES = {
 EXTERNAL_REVIEWER_TERMS = ("external", "gemini", "claude", "third-party", "第三方", "外部")
 VALID_TOKEN_BUDGET_CLASSES = {"low", "medium", "high", "exact"}
 VALID_MAIN_DISPOSITIONS = {"accepted", "rejected", "needs-more-evidence", "deferred"}
+VALID_ROI_CLAIM_STATUS = {"not-claimed", "insufficient-data", "measured", "positive", "negative", "inconclusive"}
+INTEGER_METRICS_FIELDS = {
+    "reviewers_started",
+    "reviewers_incomplete",
+    "findings_total",
+    "findings_accepted",
+    "findings_needs_more_evidence",
+    "findings_rejected",
+    "false_positive_count",
+    "rework_avoided_count",
+    "post_review_rework_count",
+    "escaped_defect_count",
+    "review_incomplete_count",
+    "tool_error_count",
+    "retry_count",
+}
+BOOLEAN_METRICS_FIELDS = {"plan_changed_by_reviewer"}
 ROLE_REVIEW_LINK_FIELDS = ("linked_acceptance_ids", "linked_scenario_ids", "linked_slice_ids")
 ROLE_REVIEW_LINK_TO_FINDING_FIELD = {
     "linked_acceptance_ids": "linked_acceptance_id",
@@ -214,6 +235,17 @@ def is_placeholder(value: Any, *, allow_not_needed: bool = False) -> bool:
         or "<run_id>" in text
         or text.startswith("optional /")
     )
+
+
+def metric_int(metrics: dict[str, Any], field: str, errors: list[str], metrics_name: str) -> int | None:
+    value = metrics.get(field)
+    if isinstance(value, bool) or not isinstance(value, int):
+        errors.append(f"{metrics_name}: {field} must be an integer count")
+        return None
+    if value < 0:
+        errors.append(f"{metrics_name}: {field} must be non-negative")
+        return None
+    return value
 
 
 def list_like_missing(value: Any) -> bool:
@@ -739,6 +771,31 @@ def validate_metrics(campaign: Path, manifest: dict[str, Any]) -> list[str]:
     severity = metrics.get("accepted_severity_count")
     if not isinstance(severity, dict) or not {"S0", "S1", "S2", "S3"}.issubset(severity.keys()):
         errors.append(f"{metrics_file.name}: accepted_severity_count must include S0/S1/S2/S3")
+    else:
+        for level in ("S0", "S1", "S2", "S3"):
+            value = severity.get(level)
+            if isinstance(value, bool) or not isinstance(value, int):
+                errors.append(f"{metrics_file.name}: accepted_severity_count.{level} must be an integer count")
+            elif value < 0:
+                errors.append(f"{metrics_file.name}: accepted_severity_count.{level} must be non-negative")
+
+    for field in INTEGER_METRICS_FIELDS:
+        if field in metrics:
+            metric_int(metrics, field, errors, metrics_file.name)
+
+    for field in BOOLEAN_METRICS_FIELDS:
+        if field in metrics and not isinstance(metrics.get(field), bool):
+            errors.append(f"{metrics_file.name}: {field} must be boolean")
+
+    elapsed = metrics.get("elapsed_minutes")
+    if isinstance(elapsed, bool) or not isinstance(elapsed, (int, float)):
+        errors.append(f"{metrics_file.name}: elapsed_minutes must be numeric")
+    elif elapsed < 0:
+        errors.append(f"{metrics_file.name}: elapsed_minutes must be non-negative")
+
+    roi_claim_status = clean(metrics.get("roi_claim_status")).lower()
+    if roi_claim_status not in VALID_ROI_CLAIM_STATUS:
+        errors.append(f"{metrics_file.name}: roi_claim_status must be one of {', '.join(sorted(VALID_ROI_CLAIM_STATUS))}")
 
     token_budget = clean(metrics.get("token_budget_class")).lower()
     if token_budget not in VALID_TOKEN_BUDGET_CLASSES and not re.search(r"\d+", token_budget):
@@ -752,6 +809,61 @@ def validate_metrics(campaign: Path, manifest: dict[str, Any]) -> list[str]:
         if term in metrics_text:
             errors.append(f"{metrics_file.name}: metrics must not become a tracker or auto-eval queue")
             break
+
+    role_reviews = manifest.get("role_reviews", [])
+    if isinstance(role_reviews, list):
+        actual = {
+            "reviewers_started": 0,
+            "findings_total": 0,
+            "findings_accepted": 0,
+            "findings_needs_more_evidence": 0,
+            "findings_rejected": 0,
+            "accepted_severity_count": {"S0": 0, "S1": 0, "S2": 0, "S3": 0},
+        }
+        for row in role_reviews:
+            if not isinstance(row, dict):
+                continue
+            result_path = clean(row.get("result_path"))
+            if is_placeholder(result_path):
+                continue
+            result_file = relative_path(campaign, result_path)
+            result_payload, _ = load_json(result_file)
+            if result_payload is None:
+                continue
+            actual["reviewers_started"] += 1
+            findings = result_payload.get("findings")
+            if not isinstance(findings, list):
+                continue
+            actual["findings_total"] += len(findings)
+            for finding in findings:
+                if not isinstance(finding, dict):
+                    continue
+                disposition = normalize(finding.get("recommended_disposition", finding.get("suggested_disposition", "")))
+                severity_value = clean(finding.get("severity")).upper()
+                if disposition == "accepted":
+                    actual["findings_accepted"] += 1
+                    if severity_value in actual["accepted_severity_count"]:
+                        actual["accepted_severity_count"][severity_value] += 1
+                elif disposition == "needs_more_evidence":
+                    actual["findings_needs_more_evidence"] += 1
+                elif disposition == "rejected":
+                    actual["findings_rejected"] += 1
+
+        for field in ("reviewers_started", "findings_total", "findings_accepted", "findings_needs_more_evidence", "findings_rejected"):
+            recorded = metric_int(metrics, field, errors, metrics_file.name)
+            if recorded is None:
+                continue
+            if recorded != actual[field]:
+                errors.append(f"{metrics_file.name}: {field}={recorded} does not match role-review results ({actual[field]})")
+
+        if isinstance(severity, dict):
+            for level, expected_value in actual["accepted_severity_count"].items():
+                recorded_value = severity.get(level)
+                if isinstance(recorded_value, bool) or not isinstance(recorded_value, int):
+                    continue
+                recorded = recorded_value
+                if recorded != expected_value:
+                    errors.append(f"{metrics_file.name}: accepted_severity_count.{level}={recorded} does not match role-review results ({expected_value})")
 
     return errors
 
