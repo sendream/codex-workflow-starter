@@ -90,6 +90,13 @@
 |---|---|---|---|---|---|---|---|---|
 | none / graphify / codegraph / both | disabled / missing / enabled-fresh / enabled-stale / trial | none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query | impact / callers / callees / affected-tests / symbol-search / not-needed | `待填写` / not-needed | 0 / 1 / 3 / explicit | `.agent-state/runs/<run_id>/structural-index/...` / not-needed | yes / no / not-needed | 待填写 |
 
+## Structural Index Pilot Effect
+> 可选试点效果记录。只在本轮实际使用 Graphify / CodeGraph 辅助定位、显式试点或收集指标时填写；不是 PASS evidence、release evidence、默认 gate 或第二状态源。缺少本表不得阻断 fast path / low / ordinary standard 任务。
+
+| provider | decision | source_root | decision_changed | avoided_wrong_edit | elapsed_or_saved_time | artifact_size_or_cost | source_confirmed | disposition |
+|---|---|---|---|---|---|---|---|---|
+| none / graphify / codegraph / both | none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query | `待填写` / not-needed | yes / no / unknown / not-needed | yes / no / unknown / not-needed | minutes saved / elapsed minutes / unknown / not-needed | low / medium / high / bytes / not-needed | yes / no / not-needed | useful / neutral / costly / defer / not-needed |
+
 ## Review / Audit Boundary
 > 审查、评估、核查、复盘、还原执行过程或“是否符合 workflow”类任务填写；默认只读。接受 finding 不等于授权实现。可用 `.agents/scripts/validate-review-authorization.py --strict-trigger` 检查。
 

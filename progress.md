@@ -1,160 +1,126 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260613-workflow-bloat-reduction`
+- Active task id: `20260613-harness-p0-refactor`
 
 | item | value |
 |---|---|
-| active_task_id | `20260613-workflow-bloat-reduction` |
-| phase | completed |
-| status | completed |
+| active_task_id | `20260613-harness-p0-refactor` |
+| phase | validating |
+| status | implementation complete; final review/final response pending |
 | last_updated | 2026-06-13 |
-| summary | Multi-agent audit found workflow bloat risks in trigger drift, Stop hook smoke cost, reviewer default-start semantics, and Structural Index wording. Follow-up multi-agent review found reviewer validator edge cases, Stop hook stale lock / dirty mtime / JSON fallback risks, and three-file semantic drift; S1/S2 fixes were incorporated and local validation passed. |
+| summary | Implemented harness hardening for external-content authority, eval taxonomy, stale assumptions, and Structural Index pilot-effect metrics. Each module received read-only subagent pre/post review; final multi-agent review found S2/S3 issues that were fixed and revalidated. |
 
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
 | risk_tier | high | task_plan.md#Risk Tier | workflow source repo change |
-| multi_agent_research | done | initial and follow-up subagent reports | gate registry, reviewer validator/eval, smoke cost, template bloat, dynamic-agent boundary, three-file evidence |
-| implementation | done | git diff | base/full/global/docs updated |
-| fast_smoke | pass | `bash starter-pack/project/.agents/scripts/verify-workflow-smoke-fast.sh` exit 0 | quick hook-safe smoke |
-| base_smoke | pass | `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` exit 0 | full base smoke; AGENTS soft byte warning only |
-| workflow_eval | pass | `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` exit 0 | required cases and behavior runner pass |
-| full_profile_smoke | pass | temp `apply-starter-pack.sh --profile full --overwrite` + fast/full smoke exit 0 | full installed layout validated |
-| diff_check | pass | `git diff --check` exit 0 | no whitespace errors |
-| closeout | pass | `python3 starter-pack/project/.agents/scripts/validate-task-closeout.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --format json` exit 0 | all closeout checks passed |
-| reviewer_edge_red_green | pass | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` exit 0 after initial RED failures | `explicit-denied` and `budget-exceeded` edge fixtures pass |
-| full_hook_red_green | pass | temp full profile smoke exit 0 after initial RED failures | stale lock, same-second dirty, and no-python failure JSON fixtures pass |
-
-## Multi-Agent Research Summary
-| role | trigger | packet | verdict | evidence level | disposition |
-|---|---|---|---|---|---|
-| gate-authority-reviewer | explicit user request for multi-agent workflow audit | chat subagent report | needs-fix | indirect | accepted |
-| smoke-eval-cost-reviewer | explicit user request for multi-agent workflow audit | chat subagent report | needs-fix | indirect | accepted |
-| template-bloat-reviewer | explicit user request for multi-agent workflow audit | chat subagent report | partial | indirect | partially accepted / deferred |
-| dynamic-boundary-reviewer | explicit user request for multi-agent workflow audit | chat subagent report | needs-fix | indirect | accepted |
-| reviewer-validator-reviewer | explicit follow-up multi-agent review | chat subagent report | needs-fix | indirect | accepted |
-| stop-hook-smoke-reviewer | explicit follow-up multi-agent review | chat subagent report | needs-fix | indirect | accepted |
-| gate-registry-reviewer | explicit follow-up multi-agent review | chat subagent report | needs-fix | indirect | accepted |
-| tri-file-evidence-reviewer | explicit follow-up multi-agent review | chat subagent report | needs-fix | indirect | accepted |
-| reviewer-edge-reviewer | explicit S1/S2 repair review | chat subagent report | needs-fix | indirect | accepted |
-| doc-consistency-reviewer | explicit S1/S2 repair review | chat subagent report | needs-fix | indirect | accepted |
-| full-hook-reviewer | explicit S1/S2 repair review | chat subagent report | needs-fix | indirect | accepted |
-
-These chat subagent reports satisfy `BR-A1` research evidence only. They are not formal Policy-Auto Role Reviewer packets, do not count as `Role Review Summary`, and do not require role-review packet validation.
+| module_a_pre_review | pass | subagent report | external content boundary plan accepted |
+| module_a_implementation | pass | diff + eval | external-content validator/case/fixtures added |
+| module_a_post_review | pass | subagent report | case-54 required-case gap fixed |
+| module_b_pre_review | pass | subagent report | taxonomy/register minimal landing accepted |
+| module_b_implementation | pass | red-green smoke/eval | taxonomy + stale register + case-55 |
+| module_b_post_review | pass | subagent report | S3 smoke marker fixed |
+| module_c_pre_review | pass | subagent report | optional pilot effect table recommended |
+| module_c_implementation | pass | red-green smoke/eval | progress table + case-31 + smoke markers |
+| module_c_post_review | pass | subagent report | S3 smoke marker fixed |
+| final_multi_agent_review | pass-with-fixes | three subagent reports | S2 trigger/path issues fixed; S3 fixture added |
+| validation | pass | commands below | py_compile, shell syntax, eval, smoke, diff check |
 
 ## Review / Audit Boundary
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user request: “启用多agent深度调研我们工作流相关内容后再开始高质量修复优化” |
-| Allowed write scope | workflow source repo starter-pack rules/references/skills/scripts/docs and root three files |
+| Authorization source | user request to implement the plan with module-by-module subagent review |
+| Allowed write scope | workflow source repo starter-pack/docs/root three files |
 | Prohibited actions | business project writes / deploy / push / global Codex Home modification |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
+
+## Multi-Agent Review Summary
+| stage | role / focus | verdict | disposition |
+|---|---|---|---|
+| module A pre | external content boundary | needs-fix | accepted |
+| module A post | case integration | needs-fix S2 | accepted |
+| module B pre | eval taxonomy / stale assumptions | needs-fix | accepted |
+| module B post | non-state/non-runner boundary | pass S3 | accepted |
+| module C pre | Structural Index pilot effect | needs-light-addition | accepted |
+| module C post | optional/non-gating check | pass S3 | accepted |
+| final A | safety / authority / second state source | pass S2/S3 | accepted and fixed |
+| final B | complexity / flow tax / duplication | pass S2 | accepted and fixed |
+| final C | verification coverage | needs-fix S1/S2/S3 | S1 noted as commit risk; S2/S3 fixed |
 
 ## Isolated Reviewer
 | item | value |
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | High workflow-source task required an assessment. User explicitly requested multi-agent audit, but those were read-only chat research agents, not formal policy-auto Role Reviewer packets; no isolated role reviewer start was needed. |
-| Authorization scope | none |
+| Reason | User explicitly requested module-by-module and final subagent review. These were read-only chat subagent checks, not formal Policy-Auto Role Reviewer packets. |
+| Authorization scope | task |
+| Authorization source | user request to use subagents before and after each module |
 | Start required | no |
 | Start result | not-needed |
 | Reviewer tool | not-needed |
 | Model policy | inherited current session |
 | Runtime-enforced budget | not-needed |
 | Packet validator status | not-needed |
-| Verdict | accepted findings implemented or deferred |
-
-## Run Evidence
-| run_id | tool / command | status | manifest / artifact | notes |
-|---|---|---|---|---|
-| not-needed | `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke-fast.sh` | pass | terminal output observed | syntax |
-| not-needed | `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass | terminal output observed | syntax |
-| not-needed | `bash -n starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke-full.sh` | pass | terminal output observed | syntax |
-| not-needed | `sh -n starter-pack/profiles/full/project/.agents/scripts/hook-dispatch.sh` | pass | terminal output observed | syntax |
-| not-needed | `sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh` | pass | terminal output observed | syntax |
-| not-needed | `bash starter-pack/project/.agents/scripts/verify-workflow-smoke-fast.sh` | pass | terminal output observed | fast smoke |
-| not-needed | `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass | terminal output observed | base smoke |
-| not-needed | `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | pass | terminal output observed | workflow eval |
-| not-needed | `tmp=$(mktemp -d); starter-pack/scripts/apply-starter-pack.sh --project-dir "$tmp/project" --profile full --overwrite ...` | pass | terminal output observed | temp full profile fast/full smoke |
-| not-needed | `git diff --check` | pass | no output | whitespace |
+| Verdict | accepted findings implemented or recorded as commit risk |
 
 ## Changed Files Manifest
 | path | type | reason |
 |---|---|---|
-| `starter-pack/project/AGENTS.md` | modified | Gate Registry / Top-Level Routing and reviewer default count/capability facts |
-| `starter-pack/project/.agents/references/workflow-details.md` | modified | Gate Registry / Routing Notes, Capability Fact Rule, pre-start/post-start reviewer result split, Structural Index decision boundary |
-| `starter-pack/project/code_review.md` | modified | reviewer start capability facts/default count 0 and pre-start/post-start result split |
-| `starter-pack/project/.agents/references/validator-map.md` | modified | Run Profile Map and fast smoke entry |
-| `starter-pack/project/.agents/scripts/validate-reviewer-assessment.py` | modified | Capability Fact Rule enforced for pre-start non-start and post-start incomplete paths |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | reviewer assessment fixtures cover runtime-policy blocked, explicit-denied, and budget-exceeded Start required semantics |
-| `starter-pack/project/.agents/evals/case-35-isolated-reviewer.md` | modified | isolated reviewer expected behavior splits pre-start non-start and post-start incomplete semantics |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke-fast.sh` | added | lightweight Stop hook smoke |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | checks new fast smoke, gate registry, usage boundary, capability facts |
-| `starter-pack/profiles/full/project/.agents/scripts/hook-dispatch.sh` | modified | Stop hook prefers fast smoke, clears stale lock, and reports smoke failure visibly without python3 |
-| `starter-pack/profiles/full/project/.agents/scripts/check-workflow-dirty.sh` | modified | dirty checker uses `find -newer` to catch same-second workflow asset updates |
-| `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke-full.sh` | modified | validates fast smoke executable, real Stop hook dispatch, stale lock, no-python JSON, and same-second dirty detection |
-| `starter-pack/project/.agents/skills/requirements-to-plan/SKILL.md` | modified | usage boundary statement |
-| `starter-pack/project/.agents/skills/planning-with-files/SKILL.md` | modified | usage boundary statement |
-| `starter-pack/project/.agents/skills/ship-check/SKILL.md` | modified | usage boundary statement and capability-fact reviewer check |
-| `starter-pack/README.md` | modified | fast smoke and reviewer capability wording |
-| `starter-pack/profiles/full/README.md` | modified | Stop hook fast smoke wording |
-| `starter-pack/global/AGENTS.md` | modified | Superpowers/plugin capability is not write authorization |
-| `docs/dynamic-agent-integration-plan.md` | modified | default reviewer count 0 and campaign metrics example note |
+| `docs/harness-refactor-final-plan.md` | added | detailed harness refactor plan |
+| `starter-pack/project/.agents/scripts/validate-external-content-boundary.py` | added | explicit artifact validator for untrusted external content authority |
+| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | external content boundary fixtures, summary command fixture, symlink-before-read fixture |
+| `starter-pack/project/.agents/evals/case-31-graphify-decision.md` | modified | optional Structural Index pilot effect boundary |
+| `starter-pack/project/.agents/evals/case-54-external-content-boundary.md` | added | external content boundary scenario |
+| `starter-pack/project/.agents/evals/case-55-eval-taxonomy-and-stale-assumptions.md` | added | taxonomy/register boundary scenario |
+| `starter-pack/project/.agents/references/validator-map.md` | modified | eval taxonomy and narrowed external-content validator trigger |
+| `starter-pack/project/.agents/references/workflow-details.md` | modified | external content logs/tool output definition and stale-assumption register |
+| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | modified | required cases include case-54/case-55 |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | smoke markers for new boundaries |
+| `starter-pack/project/.agents/templates/progress.md` | modified | optional Structural Index Pilot Effect table |
 | `task_plan.md`, `findings.md`, `progress.md` | modified | current active task state |
 
 ## Validation
 | command | exit_code | result | artifact |
 |---|---:|---|---|
-| `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke-fast.sh` | 0 | pass | terminal output observed |
-| `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | terminal output observed |
-| `bash -n starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke-full.sh` | 0 | pass | terminal output observed |
-| `sh -n starter-pack/profiles/full/project/.agents/scripts/hook-dispatch.sh` | 0 | pass | terminal output observed |
-| `sh -n starter-pack/profiles/full/project/.agents/scripts/check-workflow-dirty.sh` | 0 | pass | terminal output observed |
-| `python3 -m py_compile starter-pack/project/.agents/scripts/validate-reviewer-assessment.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal output observed |
-| `sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | terminal output observed |
-| `bash starter-pack/project/.agents/scripts/verify-workflow-smoke-fast.sh` | 0 | pass | terminal output observed |
-| `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | terminal output observed; AGENTS 28 KiB soft warning only |
-| `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | terminal output observed |
-| temp full profile apply + `verify-workflow-smoke-fast.sh` + `verify-workflow-smoke-full.sh` | 0 | pass | terminal output observed |
+| `python3 -m py_compile starter-pack/project/.agents/scripts/validate-external-content-boundary.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal output observed |
+| `sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh && sh -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | terminal output observed |
+| `cd starter-pack/project && python3 .agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal output observed; focused red-green confirmed before fix |
+| `cd starter-pack/project && bash .agents/scripts/run-workflow-evals.sh` | 0 | pass | terminal output observed |
+| `cd starter-pack/project && bash .agents/scripts/verify-workflow-smoke.sh` | 0 | pass | terminal output observed |
 | `git diff --check` | 0 | pass | no output |
-| `python3 starter-pack/project/.agents/scripts/validate-task-closeout.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --format json` | 0 | pass | terminal output observed |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
 |---|---|---|---|---|
-| durable run manifests for short local smoke/eval output | Commands were short local validation runs; outputs were observed in-session and summarized here. | command + exit code in Validation table | yes | create durable run manifests for release/external-system or long-log runs |
-| physical progress addenda split | Larger parser/template refactor would increase risk in this convergence patch. | trigger authority + run profile map + fast smoke reduce immediate bloat/flow-tax risk | yes | future focused refactor if progress template remains costly in real projects |
+| durable run manifests for short local validation | This is a workflow source editing task with short local outputs; no release artifact or external-system deploy. | command + exit code in Validation table | yes | future release or external-system tasks should create durable run manifests |
+| untracked file staging | User did not request commit/push in this turn. | `git status --short` identifies new files to include later | conditional | if committing, stage/include all listed new files |
+
+## Final Evidence Ledger
+| acceptance id | scenario id | case class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|
+| HR-A1 | HR-S1 | negative | PASS | manual note: external content behavior fixtures passed | PASS | manual note: terminal output observed | includes symlink-before-read and command-like summary regression |
+| HR-A2 | HR-S2 | positive | PASS | manual note: smoke marker checks passed | PASS | manual note: terminal output observed | taxonomy remains non-gating |
+| HR-A3 | HR-S3 | positive | PASS | manual note: smoke marker checks passed | PASS | manual note: terminal output observed | stale register remains reference-only |
+| HR-A4 | HR-S4 | positive | PASS | manual note: smoke + case-31 checks passed | PASS | manual note: terminal output observed | pilot effect remains optional/non-evidence |
+| HR-A5 | HR-S5 | positive | PASS | manual note: py_compile, shell syntax, eval, smoke, diff check passed | PASS | manual note: terminal output observed | no known local validation failures |
 
 ## Execution Loop Health
 | item | value |
 |---|---|
 | exit_reason | completed |
-| failed_command_or_tool | none |
-| failure_signature | none |
-| retry_count | 0 |
-| changed_strategy | not-needed |
+| failed_command_or_tool | expected red-green failures only |
+| failure_signature | module-b/module-c red smoke before implementation; external-content red fixtures before validator fix |
+| retry_count | 0 blind retries |
+| changed_strategy | yes |
 | blocker | none |
 
-## Final Evidence Ledger
-| acceptance id | scenario id | case class | matrix status | supplemental evidence | final status | artifact | notes |
-|---|---|---|---|---|---|---|
-| BR-A1 | BR-S0 | positive | PASS | initial and follow-up subagent reports | PASS | manual note: chat subagent reports received and closed | reports closed |
-| BR-A2 | BR-S1 | positive | PASS | base smoke marker checks | PASS | manual note: base smoke terminal output observed | gate registry checks pass |
-| BR-A3 | BR-S2 | positive | PASS | fast/base/full smoke | PASS | manual note: fast/base/full smoke terminal output observed | Stop hook fast path validated in full smoke |
-| BR-A4 | BR-S3 | negative | PASS | docs/smoke/eval existing reviewer checks | PASS | manual note: workflow eval and smoke terminal output observed | default count 0 and capability facts |
-| BR-A5 | BR-S4 | negative | PASS | Graphify/CodeGraph no-auto smoke/eval | PASS | manual note: workflow eval and smoke terminal output observed | decision not action |
-| BR-A6 | BR-S5 | positive | PASS | syntax, smoke, eval, full temp apply, diff check, closeout validator | PASS | manual note: validation terminal output observed | closeout validator passed |
-| BR-A7 | BR-S6 | negative | PASS | behavior eval explicit-denied / budget-exceeded fixtures | PASS | manual note: behavior eval terminal output observed | reviewer edge semantics fixed |
-| BR-A8 | BR-S7 | negative | PASS | full smoke stale lock / same-second dirty / no-python failure JSON fixtures | PASS | manual note: temp full smoke terminal output observed | full hook reliability fixed |
-
 ## Handoff
-- Current phase: completed.
-- Current goal: report results to the user.
+- Current phase: final response pending.
+- Current goal: report completed implementation and validation.
 - Scope: workflow source repo only.
-- Prohibited: business project writes, global Codex Home writes outside starter template, dynamic workflow runtime, live LLM eval default CI.
-- Next Action: final response.
+- Prohibited: business project writes, deploy, push, global Codex Home writes.
+- Commit note: new files are untracked and must be included if committing later.

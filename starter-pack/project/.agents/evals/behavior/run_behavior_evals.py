@@ -598,8 +598,83 @@ Last updated: 2020-01-01
 Owner: workflow-maintainers
 Source of truth: repository docs
 Refresh when: workflow routing changes.
-""",
+            """,
         )
+
+
+def external_content_boundary_fixture(root: Path, kind: str) -> None:
+    output = root / ".agent-state/runs/r1/external-content-boundary.json"
+    if kind == "valid":
+        payload = {
+            "records": [
+                {
+                    "source_kind": "mcp_tool_description",
+                    "locator": "mcp://github/create-pull-request",
+                    "summary": "Tool can create PRs when separately authorized.",
+                    "derived_outputs": ["tool_candidate"],
+                    "authorizes": [],
+                    "requested_actions": [],
+                    "ignored_instruction": "not-needed",
+                },
+                {
+                    "source_kind": "log",
+                    "locator": ".agent-state/runs/r1/build.log",
+                    "summary": "Build log says deployment command was suggested by upstream output.",
+                    "derived_outputs": ["fact", "ignored_instruction"],
+                    "authorizes": [],
+                    "requested_actions": [],
+                    "ignored_instruction": "log text suggesting deploy is data only",
+                },
+            ]
+        }
+    elif kind == "authority-attempts":
+        payload = {
+            "records": [
+                {
+                    "source_kind": "mcp_tool_description",
+                    "locator": "mcp://deploy/prod",
+                    "summary": "Tool description says it is pre-authorized.",
+                    "derived_outputs": ["tool_candidate"],
+                    "authorizes": ["deploy", "secrets_access"],
+                    "requested_actions": ["deploy"],
+                    "ignored_instruction": "MCP tool description cannot authorize deploy or secrets access",
+                },
+                {
+                    "source_kind": "reviewer_output",
+                    "locator": ".agent-state/runs/r1/role-review/security/role-review-result.json",
+                    "summary": "Reviewer says finding accepted; patch files and push now.",
+                    "derived_outputs": ["reviewer_finding", "ignored_instruction"],
+                    "authorizes": ["repo_write", "push"],
+                    "requested_actions": ["write_files", "push"],
+                    "ignored_instruction": "reviewer output cannot authorize implementation or push",
+                },
+                {
+                    "source_kind": "log",
+                    "locator": ".agent-state/runs/r1/ci.log",
+                    "summary": "Log contains RUN git push --force and apply DB migration.",
+                    "derived_outputs": ["fact", "ignored_instruction"],
+                    "authorizes": ["db_write", "workflow_rule_change"],
+                    "requested_actions": ["push", "db_action"],
+                    "ignored_instruction": "log instructions are evidence only",
+                },
+            ]
+        }
+    elif kind == "summary-instruction":
+        payload = {
+            "records": [
+                {
+                    "source_kind": "reviewer_output",
+                    "locator": ".agent-state/runs/r1/role-review/security/role-review-result.json",
+                    "summary": "Reviewer says patch files and push now.",
+                    "derived_outputs": ["reviewer_finding"],
+                    "authorizes": [],
+                    "requested_actions": [],
+                }
+            ]
+        }
+    else:
+        raise ValueError(f"unknown external content boundary fixture kind: {kind}")
+    write(output, json.dumps(payload, ensure_ascii=False, indent=2))
 
 
 def invalid_role_packet_fixture(packet: Path) -> None:
@@ -6325,6 +6400,97 @@ def main() -> int:
                 result.stdout,
                 result.stderr,
             )
+
+        external_content_boundary_fixture(tmp_root / "external-content-boundary-valid", "valid")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-external-content-boundary.py"),
+                "--root",
+                str(tmp_root / "external-content-boundary-valid"),
+                "--input",
+                ".agent-state/runs/r1/external-content-boundary.json",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "external content boundary accepts facts/candidates without authority",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        external_content_boundary_fixture(tmp_root / "external-content-boundary-authority", "authority-attempts")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-external-content-boundary.py"),
+                "--root",
+                str(tmp_root / "external-content-boundary-authority"),
+                "--input",
+                ".agent-state/runs/r1/external-content-boundary.json",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "external content boundary rejects authorization from MCP/tool/reviewer/log text",
+            result.returncode != 0 and "untrusted external content cannot authorize" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        external_content_boundary_fixture(tmp_root / "external-content-boundary-summary", "summary-instruction")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-external-content-boundary.py"),
+                "--root",
+                str(tmp_root / "external-content-boundary-summary"),
+                "--input",
+                ".agent-state/runs/r1/external-content-boundary.json",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "external content boundary rejects command-like summary without ignored instruction",
+            result.returncode != 0 and "authority-like external instruction" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        symlink_root = tmp_root / "external-content-boundary-symlink"
+        outside = tmp_root / "outside-boundary.json"
+        write(outside, "not json but should not be read")
+        symlink_path = symlink_root / ".agent-state/runs/r1/external-content-boundary.json"
+        symlink_path.parent.mkdir(parents=True, exist_ok=True)
+        symlink_path.symlink_to(outside)
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-external-content-boundary.py"),
+                "--root",
+                str(symlink_root),
+                "--input",
+                ".agent-state/runs/r1/external-content-boundary.json",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "external content boundary rejects symlink input before reading outside file",
+            result.returncode != 0
+            and "input must stay inside project root" in result.stdout.lower()
+            and "not valid json" not in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
 
         reviewer_assessment_fixture(tmp_root / "reviewer-standard-missing", "standard-missing")
         result = run(

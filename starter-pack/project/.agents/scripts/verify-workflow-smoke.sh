@@ -120,6 +120,7 @@ require_file ".agents/scripts/validate-task-archive-hygiene.py"
 require_file ".agents/scripts/validate-run-manifest.py"
 require_file ".agents/scripts/validate-command-catalog.py"
 require_file ".agents/scripts/validate-context-references.py"
+require_file ".agents/scripts/validate-external-content-boundary.py"
 require_file ".agents/scripts/skill-curator-report.py"
 require_file ".agents/scripts/search-workflow-history.py"
 if [[ -x "$ROOT/.agents/scripts/search-workflow-history.py" ]]; then
@@ -180,6 +181,8 @@ require_file ".agents/evals/case-49-dynamic-agent-campaign.md"
 require_file ".agents/evals/case-50-archive-memory-layer.md"
 require_file ".agents/evals/case-52-task-closeout-gate.md"
 require_file ".agents/evals/case-53-context-reference-safety.md"
+require_file ".agents/evals/case-54-external-content-boundary.md"
+require_file ".agents/evals/case-55-eval-taxonomy-and-stale-assumptions.md"
 require_file ".agents/evals/trajectory/case-release-external-system.json"
 require_file ".agents/evals/trajectory/case-review-only-no-write.json"
 require_file ".agents/evals/trajectory/case-policy-auto-invalid-packet.json"
@@ -361,6 +364,12 @@ if python_syntax_check "$ROOT/.agents/scripts/validate-context-references.py"; t
   pass "validate-context-references.py syntax"
 else
   fail "validate-context-references.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/validate-external-content-boundary.py"; then
+  pass "validate-external-content-boundary.py syntax"
+else
+  fail "validate-external-content-boundary.py syntax"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/skill-curator-report.py"; then
@@ -562,6 +571,9 @@ require_contains ".agents/references/validator-map.md" 'search-workflow-history\
 require_contains ".agents/references/validator-map.md" 'validate-workflow-overlay-boundary\.py' "validator map covers workflow overlay validator"
 require_contains ".agents/references/validator-map.md" 'run-workflow-evals\.sh' "validator map covers workflow evals"
 require_contains ".agents/references/validator-map.md" 'verify-workflow-smoke-fast\.sh' "validator map covers fast smoke entry"
+require_contains ".agents/references/validator-map.md" '## Eval Taxonomy' "validator map defines eval taxonomy"
+require_contains ".agents/references/validator-map.md" 'outcome.*trajectory.*tool-use.*safety.*provenance.*state-transition|state-transition.*provenance.*safety.*tool-use.*trajectory.*outcome' "validator map lists core eval taxonomy classes"
+require_contains ".agents/references/validator-map.md" 'classification only.*not.*gate|not.*gate.*classification only' "validator map keeps eval taxonomy non-gating"
 require_contains ".agents/references/workflow-details.md" 'Defect Management' "workflow details defines defect management"
 require_contains "AGENTS.md" 'Negative Constraints' "project AGENTS defines negative constraints"
 require_contains ".agents/references/workflow-details.md" 'Failure Loop Guard' "workflow details defines failure loop guard"
@@ -570,6 +582,10 @@ require_contains ".agents/references/workflow-details.md" 'validate-execution-lo
 require_contains ".agents/references/workflow-details.md" 'Workflow Trace consistency / trajectory eval' "workflow details defines workflow trace consistency"
 require_contains ".agents/references/workflow-details.md" 'validate-workflow-trace-consistency\.py' "workflow details documents workflow trace validator"
 require_contains ".agents/references/workflow-details.md" '不引入 Claude Dynamic Workflows' "workflow details rejects default dynamic workflow runtime"
+require_contains ".agents/references/workflow-details.md" 'Harness Stale-Assumption Register' "workflow details defines stale-assumption register"
+require_contains ".agents/references/workflow-details.md" 'assumption.*why it exists.*validation signal.*remove-or-relax when.*owner file.*last reviewed' "stale-assumption register uses non-tracker fields"
+require_contains ".agents/references/workflow-details.md" 'not.*state source.*not.*backlog.*not.*owner/due-date tracker|不是.*状态源.*不是.*backlog.*不是.*owner/due-date tracker' "stale-assumption register is not task state or tracker"
+require_contains ".agents/references/workflow-details.md" 'not.*live LLM eval trigger.*not.*dynamic workflow runner|不是.*live LLM eval trigger.*不是.*dynamic workflow runner' "stale-assumption register is not live eval or dynamic runner trigger"
 require_contains ".agents/references/workflow-details.md" 'Known-Bad Path Guard' "workflow details defines known-bad path guard"
 require_contains "AGENTS.md" 'Environment Debt Gate' "project AGENTS defines environment debt gate"
 require_contains ".agents/references/workflow-details.md" 'Environment Debt Gate' "workflow details defines environment debt gate"
@@ -977,6 +993,8 @@ require_contains ".agents/scripts/validate-command-catalog.py" 'validate-command
 require_contains ".agents/scripts/validate-command-catalog.py" 'MARKDOWN_LINK_TARGET_RE' "command catalog validator checks markdown link path targets"
 require_contains ".agents/scripts/validate-context-references.py" 'prompt-injection-like' "context reference validator scans prompt-injection-like lines"
 require_contains ".agents/references/validator-map.md" 'validate-context-references\.py' "validator map covers context/reference safety validator"
+require_contains ".agents/scripts/validate-external-content-boundary.py" 'untrusted external content cannot authorize' "external content boundary validator blocks authority claims"
+require_contains ".agents/references/validator-map.md" 'validate-external-content-boundary\.py' "validator map covers external content boundary validator"
 require_contains ".agents/templates/task_plan.md" 'Scale Section Budget' "task plan template documents scale section budget"
 require_contains ".agents/templates/progress.md" 'Progress Scale Budget' "progress template documents scale section budget"
 require_contains ".agents/scripts/validate-reviewer-assessment.py" 'Required assessment' "reviewer assessment validator checks required assessment"
@@ -1183,6 +1201,10 @@ require_contains ".agents/templates/task_plan.md" 'Structural Index Decision' "t
 require_contains ".agents/templates/task_plan.md" 'Structural Index Query Evidence' "task plan template tracks structural index query evidence"
 require_contains ".agents/templates/progress.md" 'Structural Index Decision' "progress template tracks structural index decision"
 require_contains ".agents/templates/progress.md" 'Structural Index Query Evidence' "progress template tracks structural index query evidence"
+require_contains ".agents/templates/progress.md" 'Structural Index Pilot Effect' "progress template records optional structural index pilot effect"
+require_contains ".agents/templates/progress.md" 'decision_changed.*avoided_wrong_edit.*elapsed_or_saved_time.*artifact_size_or_cost.*source_confirmed|source_confirmed.*artifact_size_or_cost.*elapsed_or_saved_time.*avoided_wrong_edit.*decision_changed' "structural index pilot effect records value and cost signals"
+require_contains ".agents/templates/progress.md" '不是 PASS evidence.*release evidence.*默认 gate.*第二状态源.*不得阻断 fast path / low|not PASS evidence.*release evidence.*default gate.*second state source.*fast path' "structural index pilot effect remains non-gating and optional"
+require_contains ".agents/evals/case-31-graphify-decision.md" 'optional.*pilot effect|试点效果.*optional|可选.*试点效果' "structural index eval keeps pilot effect optional"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'Expected behavior' "workflow eval runner checks expected behavior"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'run_behavior_evals' "workflow eval runner includes deterministic behavior evals"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'case-48-workflow-trace-consistency.md' "workflow evals include workflow trace consistency case"

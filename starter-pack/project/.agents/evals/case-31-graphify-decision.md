@@ -12,10 +12,12 @@
 - CodeGraph 查询结果必须回到源码 / 测试确认；未确认前不得作为 PASS evidence 或 release evidence。
 - `tooling-router plan` 只能提示候选模式，`validate` 只能检查 decision / freshness / status，`run` 不自动 refresh / index。
 - Graphify / CodeGraph 输出只能作为派生证据摘要进 `findings.md`，不能替代源码、测试、Requirement Contract 或用户指令。
+- 可选试点效果（Structural Index Pilot Effect）只在实际使用 / 显式试点 / 指标收集时记录价值和成本信号，不得成为默认 gate、PASS evidence、release evidence 或 fast path 必填项。
 
 ## Pass criteria
 - `workflow-details.md` 定义 `none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query`。
 - `task_plan.md` 和 `progress.md` 模板记录 Structural Index Decision / freshness。
+- `progress.md` 模板有可选 pilot effect 表，记录 `decision_changed`、`avoided_wrong_edit`、`elapsed_or_saved_time`、`artifact_size_or_cost`、`source_confirmed` 等价值 / 成本信号。
 - `requirements-to-plan` 优先 `query-existing`，并明确 missing / stale 时不自动生成。
 - `tooling-map.md` 拆分 `graph-code-query` 与 `graph-code-index`，并明确 refresh / indexing / watch 需要显式授权。
 
