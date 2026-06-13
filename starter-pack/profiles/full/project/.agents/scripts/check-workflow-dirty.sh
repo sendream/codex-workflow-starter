@@ -14,8 +14,7 @@ MODE="${1:-report}"
 mkdir -p "$STATE_DIR"
 
 files_tmp=$(mktemp)
-stats_tmp=$(mktemp)
-trap 'rm -f "$files_tmp" "$stats_tmp"' EXIT INT TERM
+trap 'rm -f "$files_tmp"' EXIT INT TERM
 
 append_file() {
   path=$1
@@ -43,14 +42,6 @@ if [ ! -s "$files_tmp" ]; then
   reason="no workflow assets found"
   dirty=1
 else
-  while IFS= read -r path; do
-    stat -c '%Y	%n' "$path" >> "$stats_tmp"
-  done < "$files_tmp"
-
-  newest_entry=$(sort -nr "$stats_tmp" | head -n 1)
-  newest_epoch=$(printf '%s\n' "$newest_entry" | cut -f1)
-  newest_path=$(printf '%s\n' "$newest_entry" | cut -f2-)
-
   if [ -f "$DIRTY_FLAG" ] || [ -f "$LEGACY_DIRTY_FLAG" ]; then
     reason="workflow dirty flag exists"
     dirty=1
@@ -65,14 +56,15 @@ else
   fi
 
   if [ "${last_file:-}" ]; then
-    last_epoch=$(stat -c '%Y' "$last_file")
-    if [ "$newest_epoch" -gt "$last_epoch" ]; then
-      reason="$newest_path is newer than the last workflow smoke"
-      dirty=1
-    else
-      reason="workflow assets are clean"
-      dirty=0
-    fi
+    reason="workflow assets are clean"
+    dirty=0
+    while IFS= read -r path; do
+      if [ -f "$path" ] && [ -n "$(find "$path" -prune -newer "$last_file" -print -quit)" ]; then
+        reason="$path is newer than the last workflow smoke"
+        dirty=1
+        break
+      fi
+    done < "$files_tmp"
   fi
 fi
 

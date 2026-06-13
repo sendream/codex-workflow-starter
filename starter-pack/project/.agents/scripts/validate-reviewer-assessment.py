@@ -77,6 +77,16 @@ INCOMPLETE_RESULTS = {"incomplete", "review-incomplete", "reviewer-timeout", "bu
 DENIED_RESULTS = {"not-authorized", "explicit-denied"}
 INVALID_PACKET_RESULTS = {"packet-invalid", "brief-invalid", "validator-failed"}
 LEGACY_STRICT_START_RESULTS = {"started", "unavailable", "incomplete", "not-authorized"}
+PRE_START_NON_START_RESULTS = {
+    "tool-unavailable",
+    "runtime-policy-blocked",
+    "explicit-delegation-required",
+    "packet-invalid",
+    "brief-invalid",
+    "validator-failed",
+    "explicit-denied",
+}
+POST_START_INCOMPLETE_RESULTS = {"review-incomplete", "reviewer-timeout", "budget-exceeded"}
 AUTHORITY_MODES = {"policy-auto", "task-authorized", "session-authorized", "external-standing-opt-in", "not-needed"}
 PACKET_VALIDATOR_STATUSES = {"pass", "fail", "not-run", "not-needed"}
 VALID_RUNTIME_BUDGET_TERMS = (
@@ -307,6 +317,19 @@ def start_result_is_runtime_policy_blocked(value: str) -> bool:
     return clean_cell(value).lower() in {"runtime-policy-blocked", "explicit-delegation-required"}
 
 
+def start_result_is_denied(value: str) -> bool:
+    return clean_cell(value).lower() in DENIED_RESULTS
+
+
+def start_result_is_pre_start_non_start(value: str) -> bool:
+    return clean_cell(value).lower() in PRE_START_NON_START_RESULTS
+
+
+def start_result_requires_start_required_yes(value: str) -> bool:
+    normalized = clean_cell(value).lower()
+    return normalized in STARTED_RESULTS or normalized in POST_START_INCOMPLETE_RESULTS
+
+
 def concrete_packet_path(value: str) -> bool:
     normalized = clean_cell(value).lower()
     return bool(normalized) and normalized not in {"not-created", "not-needed"} and not is_placeholder(normalized)
@@ -332,7 +355,7 @@ def risk_context(task_plan_text: str, progress_text: str) -> dict[str, Any]:
     release = tier == "release" if tier is not None else "release" in risk_section
     external_system = "external-system" in risk_section or "external-system" in impact_section
     preferred_signals = [signal for signal in PREFERRED_SIGNALS if signal in structured_review_text]
-    preferred_required = external_system and bool(preferred_signals)
+    preferred_required = release and external_system and bool(preferred_signals)
 
     return {
         "tier": tier,
@@ -473,7 +496,9 @@ def validate(
     started_result = start_result_is_started(start_result)
     invalid_packet_result = start_result_is_invalid_packet(start_result)
     runtime_policy_blocked_result = start_result_is_runtime_policy_blocked(start_result)
+    explicit_denied_result = start_result == "explicit-denied"
     start_attempted = started_result or start_result_is_unavailable(start_result) or start_result_is_incomplete(start_result) or invalid_packet_result
+    reviewer_path_recorded = start_attempted or explicit_denied_result
 
     if assessment_present and trigger_decision in LEGACY_TRIGGER_DECISIONS:
         message = "Isolated Reviewer Trigger decision must be not-needed/assessment-only/preferred; start and non-start outcomes belong in Start result"
@@ -542,8 +567,16 @@ def validate(
             errors.append(f"Isolated Reviewer Trigger decision is invalid: {trigger_decision}")
         if trigger_decision in NO_START_DECISIONS and is_placeholder(reason):
             errors.append("Isolated Reviewer assessment-only/not-needed requires a concrete Reason")
-        if (start_result_is_unavailable(start_result) or start_result_is_incomplete(start_result) or invalid_packet_result) and is_placeholder(fallback):
+        if (start_result_is_unavailable(start_result) or start_result_is_incomplete(start_result) or invalid_packet_result or explicit_denied_result) and is_placeholder(fallback):
             errors.append("Isolated Reviewer non-start/invalid-packet paths require a concrete Fallback")
+        if explicit_denied_result:
+            if start_required != "no":
+                errors.append("explicit-denied reviewer paths require Start required = no")
+            if authorization_scope != "revoked":
+                errors.append("explicit-denied reviewer path requires Authorization scope = revoked")
+            denied_evidence = f"{reason}\n{authorization_source}".lower()
+            if not any(term in denied_evidence for term in ("declined", "denied", "refused", "revoked", "do not start", "不要启动", "拒绝", "撤销")):
+                errors.append("explicit-denied reviewer path requires direct user denial/revocation evidence in Reason or Authorization source")
 
         if authorized and (start_attempted or trigger_decision == "preferred"):
             if not authority:
@@ -608,18 +641,20 @@ def validate(
             errors.append("release/external-system preferred reviewer trigger requires assessment record")
         elif trigger_decision in NO_START_DECISIONS:
             signals = ", ".join(context["preferred_signals"])
-            errors.append(f"release/external-system preferred reviewer signals require preferred/start/unavailable decision, got {trigger_decision}: {signals}")
-        elif authorization_scope in {"none", "not-needed", "revoked"}:
-            errors.append("release/external-system preferred internal reviewer signals require policy-auto/task/session/external-standing-opt-in start authority; no-authorization cannot skip reviewer assessment")
+            errors.append(f"release + external-system preferred reviewer signals require Trigger decision=preferred plus typed Start result, got {trigger_decision}: {signals}")
+        elif authorization_scope in {"none", "not-needed", "revoked"} and not explicit_denied_result:
+            errors.append("release + external-system preferred internal reviewer signals require policy-auto/task/session/external-standing-opt-in start authority; missing user authorization cannot skip reviewer assessment")
         elif authorized and any(term in reason_and_tool for term in NO_AUTH_TERMS):
-            errors.append("preferred reviewer has policy-auto/task/session authorization; unavailable/not-authorized cannot be justified by missing user authorization")
+            errors.append("preferred reviewer has policy-auto/task/session/external-standing-opt-in authorization; non-start cannot be justified by missing user authorization")
         elif trigger_decision in PREFERRED_DECISIONS and (
-            start_result_is_unavailable(start_result) or start_result_is_incomplete(start_result) or invalid_packet_result
+            start_result_is_unavailable(start_result) or start_result_is_incomplete(start_result) or invalid_packet_result or explicit_denied_result
         ) and is_placeholder(fallback):
             errors.append("preferred reviewer unavailable/incomplete path requires fallback evidence")
         if assessment_present and authorized:
-            if start_required != "yes":
-                errors.append("preferred reviewer with policy-auto/task/session authorization requires Start required = yes")
+            if start_result_requires_start_required_yes(start_result) and start_required != "yes":
+                errors.append("started/review-incomplete reviewer paths require Start required = yes")
+            if start_result_is_pre_start_non_start(start_result) and start_required != "no":
+                errors.append("pre-start non-start reviewer paths require Start required = no")
             if trigger_decision == "preferred" and not start_attempted:
                 errors.append("authorized preferred reviewer cannot remain only preferred; it must start or record a typed non-start result")
             if (started_result or invalid_packet_result) and is_placeholder(input_package):
@@ -640,7 +675,7 @@ def validate(
             errors.append("low/fast-path tasks cannot start or prefer isolated reviewer without explicit user authorization")
         if authorized and trigger_decision == "preferred" and not start_attempted:
             errors.append("authorized preferred reviewer cannot remain preferred; it must start or record a typed non-start result")
-        if start_attempted or has_concrete_input_package(input_package):
+        if reviewer_path_recorded or has_concrete_input_package(input_package):
             if not has_role_review_disposition:
                 errors.append("started/non-start reviewer paths require Role Review Summary with main Codex disposition")
 

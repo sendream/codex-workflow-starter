@@ -1,53 +1,52 @@
 # Findings
 
 ## Active Task
-- Active task id: `20260613-context-reference-flow-tax-campaign-hardening`
+- Active task id: `20260613-workflow-bloat-reduction`
 
 ## Context
-- Source: user requested multi-agent deep research of the workflow before high-quality fixes.
-- Decision: fix durable harness gaps surfaced by subagents: context/reference safety, full-profile flow-tax, template scaling, dynamic campaign metrics, and active-task archive discipline.
-- Boundary: do not introduce runtime/memory systems, do not modify business projects, and do not turn new checks into default fast path gates.
+- Source: user requested multi-agent deep audit of the complete workflow for bloat, conflicts, duplicates, negative ROI, and then high-quality fixes.
+- Boundary: workflow source repo only; no business project sync, no commit/push, no global Codex Home modification.
+- Decision: make a convergence patch, not a new framework or runner.
 
 ## Multi-Agent Findings
 | id | reviewer perspective | finding | severity | disposition | notes |
 |---|---|---|---|---|---|
-| CF-F1 | flow-tax / fast path | Full profile planning hook could treat raw `task_plan.md` templates or review-only records as active coding context. | S1 | accepted | Hook now requires active metadata and bypasses review-only/plan-only records; full smoke covers it. |
-| CF-F2 | context security | Default context/reference Markdown had no prompt-injection-like scan for unnegated “ignore instructions”, secret exfiltration, or approval bypass text. | S1 | accepted | Added curated `validate-context-references.py` with strict mode and behavior fixtures. |
-| CF-F3 | archive / freshness | Long-term references lacked a report-only freshness check; archive/search work existed but did not cover reference metadata hygiene. | S2 | accepted | Context validator also checks required reference metadata and optional max age. |
-| CF-F4 | campaign ROI metrics | Campaign metrics could exist without matching role results; ROI fields were missing. | S2 | accepted | Added `campaign-metrics.json` and consistency checks in campaign validator. |
-| CF-F5 | template flow tax | Full templates did not explicitly budget which sections compact/normal tasks may omit. | S2 | accepted | Added scale budget sections to task/progress templates. |
-| CF-F6 | regression coverage | New safety/flow-tax rules needed deterministic eval/smoke registration. | S1 | accepted | Added case-53 and expanded behavior/base/full/workflow smoke coverage. |
-| CF-F7 | root task state | Previous completed root task had to be archived before replacing active tri-files. | S1 | accepted | Archived previous tri-files and added reference-only summary. |
-| CF-F8 | post-review context validator | Whole-line negation handling let mixed malicious/guardrail lines bypass context safety. | S1 | accepted | Replaced whole-line skip with match-scoped negation and added mixed-negation fixture. |
-| CF-F9 | post-review full profile | `post-bash` still emitted planning reminders for raw template/review-only records. | S1 | accepted | Reused active-plan/review-only checks for `post-bash`; full smoke asserts no output. |
-| CF-F10 | post-review context scan scope | `code_review.md` was named as trigger but not scanned by default. | S2 | accepted | Added `code_review.md` to default context targets and verified direct output includes it. |
-| CF-F11 | post-review campaign metrics | Metrics consistency allowed nonnumeric counts and unbounded ROI claim status. | S2 | accepted | Added integer/boolean/numeric/ROI enum validation and negative fixtures. |
+| BR-F1 | gate authority | Trigger conditions are repeated across `AGENTS.md`, workflow-details, skills, ship-check, and code_review, risking drift. | S1 | accepted | Added Gate Registry / Top-Level Routing and usage-boundary statements; core skills now defer triggers to `AGENTS.md`. |
+| BR-F2 | smoke/eval cost | full profile Stop hook could run complete base smoke when dirty, making routine Stop too heavy. | S1 | accepted | Added `verify-workflow-smoke-fast.sh`; full Stop hook now prefers fast smoke while full smoke remains explicit and validates real Stop dispatch. |
+| BR-F3 | templates | `progress.md` is the largest bloat source; release/reviewer/structural-index/waiver addenda would be cleaner. | S2 | partially accepted / deferred | Did not perform parser/template addenda refactor this turn; recorded as future structural work. |
+| BR-F4 | dynamic agent / CodeGraph boundary | Wording like “default 1 reviewer” and “preferred must start” could make assessment look like default spawn; Structural Index decision could be misread as action authorization. | S1 | accepted | Default reviewer count is now 0; Capability Fact Rule is enforced in docs/validator/eval; Structural Index decision does not authorize query/refresh/index/watch. |
+| BR-F5 | global skill boundary | Superpowers capability wording can be misread as authorizing worktree/parallel agent/write workflows. | S2 | accepted | Added global boundary that skill/plugin capabilities are candidates, not write/deploy/push authorization. |
+| BR-F6 | follow-up reviewer validator audit | Capability Fact Rule was documented but validator/eval fixtures still used old `Start required=yes` semantics for pre-start blocked paths. | S1 | accepted | Updated reviewer validator and behavior fixture to require `Start required=no` for pre-start capability failures. |
+| BR-F7 | follow-up evidence audit | `BR-A1` evidence was mapped to the wrong scenario and Reboot Facts contradicted closeout status. | S1 | accepted | Added `BR-S0`, remapped `BR-A1`, and updated Reboot Facts. |
+| BR-F8 | reviewer edge audit | `explicit-denied` was accepted as a valid Start result but was not enforced; `budget-exceeded` was incorrectly treated as pre-start non-start. | S1 | accepted | `explicit-denied` now requires revoked user-denial evidence and `Start required=no`; `budget-exceeded` is post-start incomplete and requires `Start required=yes`; behavior eval covers both directions. |
+| BR-F9 | full hook audit | Stop hook stale locks could permanently skip smoke, dirty checker missed same-second asset changes, and smoke failure JSON depended on `python3`. | S1 | accepted | Added stale lock breaker, `find -newer` dirty detection, no-python JSON fallback, and full smoke fixtures. |
 
 ## Decisions
 | decision_id | decision | reason |
 |---|---|---|
-| CF-D1 | Add one curated context/reference validator instead of several new validators. | Covers prompt-injection-like and freshness checks while avoiding validator sprawl. |
-| CF-D2 | Keep context/reference freshness report-only by default. | Avoids converting metadata hygiene into fast path process tax. |
-| CF-D3 | Make full profile hook conservative about active task detection. | Prevents raw templates from becoming accidental active gates. |
-| CF-D4 | Add template scale budget rather than splitting physical compact templates now. | Low-risk reduction of flow tax without creating template drift. |
-| CF-D5 | Validate campaign metrics against role result artifacts. | Makes metrics auditable and prevents unsupported ROI claims. |
-| CF-D6 | Keep campaign ROI fields as measurement, not success claims. | Real project benefit still requires longitudinal project data. |
-| CF-D7 | Archive old root task under `.agents/tasks/` before switching root state. | Preserves summary-first history and keeps root tri-files current-task only. |
-| CF-D8 | Treat post-implementation subagent findings as blocking until fixed or explicitly rejected. | The S1 findings exposed real bypasses that smoke-only validation missed. |
+| BR-D1 | Add Gate Registry / Top-Level Routing rather than immediately splitting all files. | Fastest way to stop trigger drift without large-file churn. |
+| BR-D2 | Add fast smoke while preserving full smoke/eval. | Reduces Stop hook process tax without weakening explicit validation. |
+| BR-D3 | Default role reviewer count remains 0. | Prevents “high/release assessment” from becoming automatic multi-agent fan-out. |
+| BR-D4 | Defer physical `progress.md` addenda split. | It needs validator/parser coordination and is better as a focused follow-up. |
+| BR-D5 | Keep CodeGraph/Graphify explicit. | Structural index is valuable, but default refresh/index/watch would create token and artifact cost. |
+| BR-D6 | Treat `budget-exceeded` as post-start incomplete. | The wording means a reviewer actually started and exhausted budget; pre-start budget/policy gaps should use runtime-policy/explicit-delegation style non-start results. |
+| BR-D7 | Keep stale-lock repair inside full profile hooks only. | The issue is full profile Stop hook runtime reliability; base/global rules do not need wider changes. |
 
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | reason / owner |
 |---|---|---|---|---|---|---|---|
-| `validator-map.md` | promote | updates | updated | CF-F2/CF-F3 | high | validator routing changes | Adds context/reference safety and freshness check without fast path default. |
-| `validate-context-references.py` | promote | new | updated | CF-F2/CF-F3/CF-F8/CF-F10 | medium | prompt-injection-like or freshness false positive appears | Curated guardrail for context/reference files. |
-| `task_plan.md` / `progress.md` templates | promote | updates | updated | CF-F1/CF-F5 | high | template scaling changes | Adds scale budget guidance to reduce standard-task flow tax. |
-| `planning-hook.py` full profile | promote | updates | updated | CF-F1 | high | full profile hook behavior changes | Prevents raw template/review-only active-gate drift. |
-| campaign metrics template / validator | promote | updates | updated | CF-F4/CF-F11 | medium | dynamic campaign metrics change | Adds auditable metrics consistency, numeric field validation, and ROI status limits. |
-| eval/smoke fixtures | promote | updates | updated | CF-F6 | high | regression coverage change | Makes new rules repeatable and deterministic. |
+| `starter-pack/project/AGENTS.md` | promote | updates | updated | BR-F1/BR-F4 | high | gate routing changes | Gate Registry / Top-Level Routing becomes the conflict-collapsing entry point. |
+| `workflow-details.md` | promote | updates | updated | BR-F1/BR-F4 | high | workflow detail routing changes | Routing Notes and Capability Fact Rule reduce drift. |
+| `validator-map.md` | promote | updates | updated | BR-F2 | high | validator/smoke routing changes | Run Profile Map clarifies fast/full/eval use. |
+| `verify-workflow-smoke-fast.sh` | promote | new | added | BR-F2 | medium | hook/smoke behavior changes | Lightweight Stop hook smoke. |
+| `code_review.md` | promote | updates | updated | BR-F4 | high | reviewer policy changes | Reviewer startup requires capability facts. |
+| `validate-reviewer-assessment.py` | promote | updates | updated | BR-F6/BR-F8 | high | reviewer policy changes | Pre-start capability failures require Start required=no; `explicit-denied` / `budget-exceeded` edge semantics are fixed. |
+| `hook-dispatch.sh` | promote | updates | updated | BR-F9 | high | full profile hook changes | Stop hook stale locks no longer permanently skip smoke; smoke failure remains visible without python3. |
+| `check-workflow-dirty.sh` | promote | updates | updated | BR-F9 | high | full profile hook changes | Dirty detection uses file precision instead of second-level epoch comparison. |
+| `progress-addenda split` | defer | new | not implemented | BR-F3 | medium | after validator parser design | Useful but larger refactor. |
 
 ## Reboot Facts
-- Current active task is `20260613-context-reference-flow-tax-campaign-hardening`.
-- Previous active task `20260612-mimo-agent-prompt-p0-p1` is archived under `.agents/tasks/20260612-mimo-agent-prompt-p0-p1/`.
-- Implementation, post-review fixes, and local validation are complete.
-- No business projects, global Codex Home, deploy, push, DB, or external-write surfaces are in scope.
-- New context/reference and campaign metrics checks are deterministic validators/eval fixtures, not memory/runtime systems or second state sources.
+- Active task is `20260613-workflow-bloat-reduction`.
+- Initial and follow-up multi-agent reports were read and closed.
+- Implemented convergence patch plus S1/S2 follow-up fixes, not full structural template refactor.
+- Final validation was rerun after the latest reviewer/smoke/three-file fixes and passed.

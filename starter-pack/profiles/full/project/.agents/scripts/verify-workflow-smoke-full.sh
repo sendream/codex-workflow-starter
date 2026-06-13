@@ -59,6 +59,7 @@ else
   fail "base workflow smoke script missing or not executable"
 fi
 
+require_file ".agents/scripts/verify-workflow-smoke-fast.sh"
 require_file ".agents/scripts/hook-dispatch.sh"
 require_file ".agents/scripts/verify-hooks-runtime.sh"
 require_file ".agents/scripts/check-workflow-dirty.sh"
@@ -69,10 +70,158 @@ require_file ".agents/scripts/planning-check-complete.sh"
 require_file ".agents/templates/task_archive.md"
 require_file ".codex/hooks.json"
 
-if bash -n "$ROOT/.agents/scripts/hook-dispatch.sh"; then
+if bash -n "$ROOT/.agents/scripts/verify-workflow-smoke-fast.sh"; then
+  pass "verify-workflow-smoke-fast.sh syntax"
+else
+  fail "verify-workflow-smoke-fast.sh syntax"
+fi
+
+if [[ -x "$ROOT/.agents/scripts/verify-workflow-smoke-fast.sh" ]]; then
+  pass "verify-workflow-smoke-fast.sh executable"
+else
+  fail "verify-workflow-smoke-fast.sh executable"
+fi
+
+if sh -n "$ROOT/.agents/scripts/hook-dispatch.sh"; then
   pass "hook-dispatch.sh syntax"
 else
   fail "hook-dispatch.sh syntax"
+fi
+
+require_contains ".agents/scripts/hook-dispatch.sh" 'verify-workflow-smoke-fast\.sh' "Stop hook uses fast workflow smoke path"
+
+if (
+  fixture="$SMOKE_TMP/stop-fast-fixture"
+  mkdir -p "$fixture/.agents/scripts" "$fixture/.agent-state/flags"
+  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$fixture/.agents/scripts/hook-dispatch.sh"
+  cat > "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'fast-runner-sentinel\n'
+EOF
+  cat > "$fixture/.agents/scripts/verify-workflow-smoke.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'base-runner-sentinel\n'
+EOF
+  chmod +x "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" "$fixture/.agents/scripts/verify-workflow-smoke.sh"
+  printf 'dirty\n' > "$fixture/.agent-state/flags/workflow-dirty.flag"
+  printf '{}\n' | sh "$fixture/.agents/scripts/hook-dispatch.sh" stop > "$fixture/stop-output.json"
+  grep -q 'fast-runner-sentinel' "$fixture/.agent-state/flags/latest-smoke.log" &&
+    test -f "$fixture/.agent-state/flags/workflow-smoke.last" &&
+    test ! -f "$fixture/.agent-state/flags/workflow-dirty.flag" &&
+    test ! -s "$fixture/stop-output.json"
+); then
+  pass "Stop hook dispatches dirty workflow smoke to fast runner"
+else
+  fail "Stop hook dispatches dirty workflow smoke to fast runner"
+fi
+
+if (
+  fixture="$SMOKE_TMP/stop-fallback-fixture"
+  mkdir -p "$fixture/.agents/scripts" "$fixture/.agent-state/flags"
+  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$fixture/.agents/scripts/hook-dispatch.sh"
+  cat > "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'fast-runner-should-not-run\n'
+EOF
+  cat > "$fixture/.agents/scripts/verify-workflow-smoke.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'base-runner-sentinel\n'
+EOF
+  chmod 0644 "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh"
+  chmod +x "$fixture/.agents/scripts/verify-workflow-smoke.sh"
+  printf 'dirty\n' > "$fixture/.agent-state/flags/workflow-dirty.flag"
+  printf '{}\n' | sh "$fixture/.agents/scripts/hook-dispatch.sh" stop > "$fixture/stop-output.json"
+  grep -q 'base-runner-sentinel' "$fixture/.agent-state/flags/latest-smoke.log" &&
+    test -f "$fixture/.agent-state/flags/workflow-smoke.last" &&
+    test ! -f "$fixture/.agent-state/flags/workflow-dirty.flag"
+); then
+  pass "Stop hook falls back to base smoke when fast runner is not executable"
+else
+  fail "Stop hook falls back to base smoke when fast runner is not executable"
+fi
+
+if (
+  fixture="$SMOKE_TMP/stop-failure-fixture"
+  mkdir -p "$fixture/.agents/scripts" "$fixture/.agent-state/flags"
+  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$fixture/.agents/scripts/hook-dispatch.sh"
+  cat > "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'fast-runner-failed\n'
+exit 7
+EOF
+  cat > "$fixture/.agents/scripts/verify-workflow-smoke.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'base-runner-should-not-run\n'
+EOF
+  chmod +x "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" "$fixture/.agents/scripts/verify-workflow-smoke.sh"
+  printf 'dirty\n' > "$fixture/.agent-state/flags/workflow-dirty.flag"
+  printf '{}\n' | sh "$fixture/.agents/scripts/hook-dispatch.sh" stop > "$fixture/stop-output.json"
+  grep -q 'fast-runner-failed' "$fixture/.agent-state/flags/latest-smoke.log" &&
+    test -f "$fixture/.agent-state/flags/workflow-dirty.flag" &&
+    grep -q 'Stop workflow smoke failed' "$fixture/stop-output.json" &&
+    python3 -m json.tool "$fixture/stop-output.json" >/dev/null
+); then
+  pass "Stop hook reports failed smoke with JSON systemMessage and log path"
+else
+  fail "Stop hook reports failed smoke with JSON systemMessage and log path"
+fi
+
+if (
+  fixture="$SMOKE_TMP/stop-stale-lock-fixture"
+  mkdir -p "$fixture/.agents/scripts" "$fixture/.agent-state/flags/workflow.lock"
+  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$fixture/.agents/scripts/hook-dispatch.sh"
+  cat > "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'fast-runner-after-stale-lock\n'
+EOF
+  cat > "$fixture/.agents/scripts/verify-workflow-smoke.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'base-runner-should-not-run\n'
+EOF
+  chmod +x "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" "$fixture/.agents/scripts/verify-workflow-smoke.sh"
+  printf '999999\n' > "$fixture/.agent-state/flags/workflow.lock/pid"
+  touch -d '2025-01-01 00:00:00' "$fixture/.agent-state/flags/workflow.lock"
+  printf 'dirty\n' > "$fixture/.agent-state/flags/workflow-dirty.flag"
+  printf '{}\n' | CODEX_WORKFLOW_LOCK_STALE_SECONDS=1 sh "$fixture/.agents/scripts/hook-dispatch.sh" stop > "$fixture/stop-output.json"
+  grep -q 'fast-runner-after-stale-lock' "$fixture/.agent-state/flags/latest-smoke.log" &&
+    test -f "$fixture/.agent-state/flags/workflow-smoke.last" &&
+    test ! -f "$fixture/.agent-state/flags/workflow-dirty.flag" &&
+    test ! -d "$fixture/.agent-state/flags/workflow.lock"
+); then
+  pass "Stop hook clears stale workflow lock and runs smoke"
+else
+  fail "Stop hook clears stale workflow lock and runs smoke"
+fi
+
+if (
+  fixture="$SMOKE_TMP/stop-failure-no-python-fixture"
+  mkdir -p "$fixture/.agents/scripts" "$fixture/.agent-state/flags" "$fixture/bin"
+  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$fixture/.agents/scripts/hook-dispatch.sh"
+  cat > "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'fast-runner-failed-without-python\n'
+exit 7
+EOF
+  cat > "$fixture/.agents/scripts/verify-workflow-smoke.sh" <<'EOF'
+#!/usr/bin/env bash
+printf 'base-runner-should-not-run\n'
+EOF
+  chmod +x "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" "$fixture/.agents/scripts/verify-workflow-smoke.sh"
+  for cmd in bash cat date dirname mkdir mktemp pwd rm rmdir; do
+    ln -s "$(command -v "$cmd")" "$fixture/bin/$cmd"
+  done
+  printf 'dirty\n' > "$fixture/.agent-state/flags/workflow-dirty.flag"
+  PATH="$fixture/bin" /bin/sh "$fixture/.agents/scripts/hook-dispatch.sh" stop > "$fixture/stop-output.json" <<'EOF'
+{}
+EOF
+  grep -q 'fast-runner-failed-without-python' "$fixture/.agent-state/flags/latest-smoke.log" &&
+    test -f "$fixture/.agent-state/flags/workflow-dirty.flag" &&
+    grep -q 'Stop workflow smoke failed' "$fixture/stop-output.json" &&
+    python3 -m json.tool "$fixture/stop-output.json" >/dev/null
+); then
+  pass "Stop hook emits smoke failure JSON without python3"
+else
+  fail "Stop hook emits smoke failure JSON without python3"
 fi
 
 if sh -n "$ROOT/.agents/scripts/verify-hooks-runtime.sh"; then
@@ -164,17 +313,15 @@ else
 fi
 
 if (
-  touch "$SMOKE_TMP/workflow-smoke.last"
   mkdir -p "$SMOKE_TMP/project/.agents/scripts" "$SMOKE_TMP/project/.agent-state/flags"
   cp "$ROOT/.agents/scripts/check-workflow-dirty.sh" "$SMOKE_TMP/project/.agents/scripts/check-workflow-dirty.sh"
-  date -Iseconds > "$SMOKE_TMP/project/.agent-state/flags/workflow-smoke.last"
-  sleep 1
-  touch "$SMOKE_TMP/project/.agents/scripts/check-workflow-dirty.sh"
+  touch -d '2026-01-01 00:00:00.100000000' "$SMOKE_TMP/project/.agent-state/flags/workflow-smoke.last"
+  touch -d '2026-01-01 00:00:00.900000000' "$SMOKE_TMP/project/.agents/scripts/check-workflow-dirty.sh"
   sh "$SMOKE_TMP/project/.agents/scripts/check-workflow-dirty.sh" --quiet >/dev/null
 ); then
-  pass "workflow dirty checker detects workflow asset changes"
+  pass "workflow dirty checker detects same-second workflow asset changes"
 else
-  fail "workflow dirty checker detects workflow asset changes"
+  fail "workflow dirty checker detects same-second workflow asset changes"
 fi
 
 require_contains ".agents/templates/task_archive.md" 'archive-ready' "full profile preserves archive staging rule"

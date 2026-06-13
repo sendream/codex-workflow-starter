@@ -7,6 +7,20 @@ Refresh when: 复杂任务路由、验证、缺陷闭环、handoff 或交付规�
 
 > 本文件承接项目 `AGENTS.md` 的执行细节。只有触发对应任务类型时才读取；不要把一次性任务状态写入这里。
 
+## Gate Registry / Routing Notes
+项目根 `AGENTS.md` 是 gate ID、顶层路由和冲突裁决来源。本文件只展开已触发 gate 的执行细节和非扩权示例；skills、templates 和 code review guide 只能引用这些 gate，不得放宽、扩大或另建触发条件。
+
+- `G00_REVIEW_AUTH`：Review / Audit Read-Only Boundary。
+- `G01_FAST_PATH`：Fast path / complex-task routing。
+- `G03_CLARIFICATION`：Clarification First。
+- `G04_SCOPE_BRAKE`：Scope Soft Brake。
+- `G06_ACTIVE_MIGRATION`：Active Task Migration Check。
+- `G09_BEHAVIOR_CONTRACT`：Behavior / Example Contract。
+- `G10_TEST_EVIDENCE`：Test Evidence Gate。
+- `G14_STRUCTURAL_INDEX`：Structural Index Decision。
+- `G16_ROLE_REVIEWER`：Multi-Agent Role Assessment / Policy-Auto Role Reviewer。
+- `G17_SHIP_CHECK`、`G18_RELEASE_SOURCE`、`G19_CODE_REVIEW`、`G20_PUSH_OVERLAY`、`G21_TASK_CLOSEOUT`：交付、发布、代码审查、push overlay 和收口 gate。
+
 ## Template Scaling
 三文件是复杂任务心智模型，不是所有字段都必须写满。
 
@@ -69,7 +83,7 @@ Active Task Migration Check 用来处理“业务项目已经同步了新版 wor
 - `task_plan.md` 的当前阶段、Non-goals、Negative Constraints、Phase Change 记录是否仍匹配实际执行阶段。
 - `high` / `release` 是否已补 `Behavior Scenarios` 或明确 `not-needed`，并把 `Verification Matrix`、`Acceptance Evidence Map`、`Final Evidence Ledger` 用 `scenario_id` 串起来。
 - `progress.md` 是否已有 `Final Evidence Ledger`，而不是只散落在 `Run Evidence`。
-- `progress.md` 是否用规范值记录 `Isolated Reviewer` assessment：`Trigger decision = not-needed / assessment-only / preferred`，启动或未启动结果只写入 typed `Start result`（如 `policy-auto-started / tool-unavailable / runtime-policy-blocked / packet-invalid / validator-failed / review-incomplete / budget-exceeded`）。
+- `progress.md` 是否用规范值记录 `Isolated Reviewer` assessment：`Trigger decision = not-needed / assessment-only / preferred`；pre-start 未启动结果写 `Start required=no` + typed non-start `Start result`，启动或启动后未完成结果写 `Start required=yes` + typed started / incomplete `Start result`。
 - 旧 read-only / no-code / health-check scaffold 约束是否仍残留在 active plan 中；如果实际已进入实现或测试，必须执行 Phase Change 回填。
 - `task_plan.md`、`progress.md`、`findings.md` 的 active task id 是否一致；不一致时不得继续 coding、deploy 或 ship-check。
 
@@ -168,10 +182,16 @@ Isolated reviewer 是 `enhanced-review` 的条件增强项，不是默认 gate�
 
 `Multi-Agent Role Assessment` 是 isolated reviewer 的角色化评估口径，不是新的 workflow、编队机制或实现授权。主 Codex 仍负责上下文、计划、实现、证据维护和最终裁决；子 agent / 外部 reviewer 只做只读 challenge。
 
+Capability Fact Rule：
+- `reviewer_count`、`campaign_count` 和 `implementation_worker_count` 的默认值都是 `0`。
+- `assessment required` 只表示必须记录是否需要 reviewer；它不是启动许可，也不等于已启动。
+- `preferred` 只是 trigger decision；只有同时具备 start authority、runtime tool capability、runtime policy permission、valid Agent Brief、valid Reviewer Policy、valid packet validator、预算 / stop condition 和主 Codex 本轮明确裁决时，才可写 `Start required=yes` 并启动。pre-start 能力事实缺失时写 `Start required=no` 和 typed non-start `Start result`；已启动或启动后超时 / incomplete 时写 `Start required=yes`。
+- 任一 pre-start 能力事实缺失时，记录 typed non-start result：`tool-unavailable / runtime-policy-blocked / explicit-delegation-required / packet-invalid / brief-invalid / validator-failed`；用户明确拒绝或撤销 reviewer 启动时记录 `explicit-denied`；并执行本地 fallback。已启动后未完成时记录 `review-incomplete / reviewer-timeout / budget-exceeded` 等 post-start incomplete result。
+
 Role-aware policy：
 - `isolated reviewer` 可以按角色聚焦，不新增 Multi-Agent 状态源；角色只决定 reviewer 问什么，主状态仍是 `task_plan.md` / `findings.md` / `progress.md`。
 - 可选角色：`requirements`、`plan-consistency`、`architecture`、`qa`、`security`、`release`、`knowledge`、`docs-api`、`mixed`。
-- 默认最多启动 1 个 reviewer；只有 `Risk Tier=release + Impact Scope=external-system` 且风险面明显不同，才允许 2 个不同角色 reviewer；超过 2 个必须用户明确点名并给出范围 / 时间 / token 预算。
+- 默认启动数为 0；满足 Capability Fact Rule 后最多启动 1 个 reviewer；只有 `Risk Tier=release + Impact Scope=external-system` 且风险面明显不同，才允许 2 个不同角色 reviewer；超过 2 个必须用户明确点名并给出范围 / 时间 / token 预算。
 - reviewer 只输出 finding；不得输出新计划、新进度、新 owner / due date 列表，且不得维护第二套状态源。
 
 Policy-Auto Read-Only Reviewer：
@@ -199,9 +219,9 @@ Required assessment：
 - `Risk Tier` 为 `high` / `release`，或 `Impact Scope=external-system` 的任务必须评估是否需要 isolated reviewer；必须评估不等于必须启动。
 - `Risk Tier` 为 `high` / `release`，或 `Impact Scope=external-system` 的任务必须记录 `## Isolated Reviewer` assessment；有 active 三文件写权限时记录到 `progress.md`，`review-only / plan-only` 且无三文件写授权时记录到最终回复或指定 `report-write-only` artifact。这是 assessment gate，不是自动启动 gate。
 - `Risk Tier=release + Impact Scope=external-system` 且涉及 auth / permission / tenant isolation、DB / migration / data repair、deploy / rollback / container replacement、多个 waiver / tooling gap、长会话、混合脏工作区或复杂 WSL / Windows / SSH / Docker 证据时，优先 isolated reviewer。
-- 命中触发条件、内部只读 reviewer 工具政策允许且 packet 合规时，`policy-auto` 可直接启动，不再逐次询问用户；外部模型 reviewer、写入、deploy、DB、push、secrets 或超过数量上限仍需用户明确授权。
+- 命中触发条件后，内部只读 reviewer 只有在 Capability Fact Rule 全部满足时才可按 `policy-auto` 启动，不再逐次询问用户；外部模型 reviewer、写入、deploy、DB、push、secrets 或超过数量上限仍需用户明确授权。
 - `Authorization scope` 固定为 `none / policy-auto / task / session / external-standing-opt-in / revoked`。`policy-auto` 来源是 `AGENTS.md Policy-Auto Reviewer`，仅用于内部 Codex 只读 reviewer；`task` / `session` 来自用户明确授权；`external-standing-opt-in` 来自项目级外部模型 opt-in，并写入 `Authorization source`。这些授权都不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
-- `preferred + Authorization scope=policy-auto/task/session/external-standing-opt-in` 时，`Start required=yes`；若未启动，只能是工具不可用、runtime/tool policy blocked、explicit delegation required、packet invalid、brief invalid、validator failed、超时、中断或预算用尽，并记录 typed `Start result`（`tool-unavailable / runtime-policy-blocked / explicit-delegation-required / packet-invalid / brief-invalid / validator-failed / review-incomplete / reviewer-timeout / budget-exceeded` 等）、packet validator 证据、具体原因和 fallback。不得再用“未授权”作为 unavailable 理由。旧 `started / unavailable / incomplete / not-authorized` 只作为兼容读取，新记录使用 typed start result。
+- `preferred + Authorization scope=policy-auto/task/session/external-standing-opt-in` 还不够；只有 Capability Fact Rule 全部满足时，`Start required=yes`。若 pre-start 能力事实缺失，写 `Start required=no` 和 typed `Start result`（`tool-unavailable / runtime-policy-blocked / explicit-delegation-required / packet-invalid / brief-invalid / validator-failed` 等）、具体原因和 fallback；用户明确拒绝或撤销 reviewer 启动时写 `Authorization scope=revoked`、`Start required=no`、`Start result=explicit-denied` 和拒绝证据。`packet-invalid / brief-invalid / validator-failed` 必须有 packet validator 证据，`tool-unavailable / runtime-policy-blocked / explicit-delegation-required` 可在 packet 创建前记录。若已启动但超时 / 中断 / incomplete / 预算耗尽，写 `Start required=yes` 和 `review-incomplete / reviewer-timeout / budget-exceeded` 等 post-start result。不得再用“未授权”作为 unavailable 理由。旧 `started / unavailable / incomplete / not-authorized` 只作为兼容读取，新记录使用 typed start result。
 - `policy-auto` 启动前必须有 valid Agent Brief、valid Reviewer Policy 和 valid packet。Agent Brief 约束“本次 reviewer 要回答什么、属于什么 task class、何时停止、是否拥有状态”；Reviewer Policy 约束“能做什么”。Agent Brief 缺失、stop condition 空泛、ownership 越权或 task class 为 `scoped-implementation` 时，不得启动，只能记录 `brief-invalid` / `packet-invalid` 并走 fallback。
 - reviewer / campaign 必须记录 `runtime_enforced_budget` 或等价说明：区分 hard-timeout / hard-turn-limit / hard-file-limit 与 prompt-soft-limit / manual-fallback，避免把软 stop condition 误当执行层硬限制。
 - 如果优先 isolated reviewer 但未启动，必须记录 typed non-start result / fallback，或给出明确 `not-needed` 理由；不得静默跳过。
@@ -527,7 +547,7 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 `release` 或 `external-system` 任务不能只按普通 local checklist 收口。
 
 - 必须执行本地 S0/S1 Release Red-team；这不替代 Policy-Auto reviewer assessment。
-- 内部 Codex 只读 reviewer 若 assessment=`preferred`、`Authorization scope=policy-auto`、Agent Brief / Reviewer Policy / packet 合规且工具政策允许，必须启动；未启动只能记录 `tool-unavailable / runtime-policy-blocked / explicit-delegation-required / packet-invalid / brief-invalid / validator-failed / review-incomplete / reviewer-timeout / budget-exceeded` 和 fallback。
+- 内部 Codex 只读 reviewer 若 assessment=`preferred`、`Authorization scope=policy-auto` 且 Capability Fact Rule 全部满足，必须启动；pre-start 未启动只能记录 `tool-unavailable / runtime-policy-blocked / explicit-delegation-required / packet-invalid / brief-invalid / validator-failed / explicit-denied` 和 fallback；已启动后未完成记录 `review-incomplete / reviewer-timeout / budget-exceeded` 和 fallback。
 - 外部模型 reviewer（Gemini / Claude / 第三方 CLI/API）不强制，且必须有 `external-standing-opt-in`、任务授权或会话授权；写入型 agent、deploy / DB write / push / external-write、secrets 访问仍需用户明确授权。
 - S0/S1 检查至少覆盖：权限 / 认证反向验证、生产配置误改、数据库 / 缓存 / 队列回退点、tracked `.env` / runtime data、Release Artifact Source Gate、blocking verification、rollback point。
 - 发现 S0 必须阻断交付；S1 原则上阻断，除非有明确 waiver、owner 和后续动作。
@@ -778,6 +798,7 @@ De-projectization Check：
   - `refresh-dry-run`：Graphify 只预览刷新范围、成本和产物影响，不生成正式图谱；CodeGraph 不使用通用 dry-run，除非项目显式定义试点命令。
   - `trial-index-codegraph`：仅用于项目级显式试点；允许创建 / 同步 `.codegraph/` 或 `codegraph-out/` 前必须记录授权、source root、cache/ignore 边界、owner、version、dirty state 和清理方式。
   - `refresh-and-query`：仅用于 Graphify 在用户明确同意后刷新并读取结果；不得用来表示 CodeGraph 自动建索引 / watch。
+- 记录 Structural Index Decision 只说明本轮是否考虑结构索引；不授权自动 query、refresh、index、watch 或读取大产物。除非 mode 明确为 `query-existing`、`refresh-dry-run`、`trial-index-codegraph` 或 `refresh-and-query` 且满足对应授权 / freshness / ignore 边界，否则实际动作仍为 `none`。
 - 触发边界：
   - fast path / low 默认 `none`；除非用户明确要求，或普通搜索多次失败且已有 fresh 只读摘要，否则不触发。
   - standard 默认 `none`；只有跨模块、陌生模块、影响范围不清、调用链复杂或重复定位失败时记录 Structural Index Decision，优先最多 1-3 次 `query-existing`。
@@ -800,5 +821,5 @@ De-projectization Check：
 - hooks 不做核心执行，只做提醒、检查、阻断。
 - 不加入 Graphify 自动生成图谱逻辑，也不加入 CodeGraph 自动建索引 / watch 逻辑。
 - `verify-hooks-runtime.sh` 用来诊断 codex_hooks、project trust、hook root、Python、`.agent-state/flags` 可写、strict flags、未知 hooks 和并发 hook 风险；默认只报告状态，不自动修改配置；需要门禁时显式使用 `--fail-on-broken`、`--fail-on-degraded` 或 `--fail-on-duplicate-command-event`。
-- `run-workflow-evals.sh` 必须包含低成本 deterministic behavior eval；覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、CodeGraph no-auto-index / no-watch、staged sensitive/runtime blocker 和 hooks duplicate strict mode；不要在默认 eval 中调用大模型或用正则判断自然语言思路。
+- `run-workflow-evals.sh` 必须包含 deterministic behavior eval；覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、CodeGraph no-auto-index / no-watch、staged sensitive/runtime blocker 和 hooks duplicate strict mode；不要在默认 eval 中调用大模型或用正则判断自然语言思路。Stop hook 使用 `verify-workflow-smoke-fast.sh`，完整 behavior eval 只在 workflow 规则 / validators / eval 变更时显式运行。
 - 修改 project-context、requirements-to-plan、ship-check、模板、Structural Index / Graphify / CodeGraph 或本文件后，至少运行 workflow smoke。

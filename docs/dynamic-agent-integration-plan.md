@@ -173,7 +173,8 @@ Except for `release + external-system`, selecting two reviewers requires an expl
 
 ### Hard Limits
 
-- Default role-review size: 1 reviewer.
+- Default reviewer count: 0 reviewers.
+- Eligible single-reviewer maximum: 1 reviewer after assessment, start authority, runtime capability, runtime policy, valid packet / brief, and budget facts are all satisfied.
 - Default campaign state: not-created unless campaign criteria are met.
 - `release + external-system` maximum without explicit user budget: 2 reviewers.
 - More than 2 reviewers requires explicit user scope, time, and token budget.
@@ -274,7 +275,7 @@ Each accepted finding must map to:
 
 ### Phase 6: Metrics
 
-Campaign metrics should be written as derived artifact:
+Campaign metrics should be written as derived artifact. The example below is for a two-role campaign; it is not the default for single-reviewer or non-campaign tasks.
 
 ```json
 {

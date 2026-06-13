@@ -10,6 +10,8 @@ description: "按功能清单、验收标准、测试结果和手工 QA 项核�
 
 这个 skill 只回答“当前改动能不能交付”，不替代代码评审。
 
+Usage boundary: project `AGENTS.md` 的 Gate Registry / Top-Level Routing 是触发和冲突裁决入口；本 skill 只展开已触发的 `G17_SHIP_CHECK`、`G18_RELEASE_SOURCE` 和相关 evidence gate，不得把 standard 任务默认升级到完整 release extension。
+
 默认先执行 `core ship-check`。只有 `Risk Tier=high/release`、`Impact Scope=external-system`、构建 jar / dist / container / 部署包、多个 waiver / tooling gap、脏工作区影响交付、用户明确要求完整发布核对时，才展开 `high-risk addendum` 或 `release extension`。不要把 standard 任务拖入完整 release 检查。
 
 ## Inputs
@@ -96,7 +98,7 @@ H3. 如果当前 `Risk Tier` 是 `high` 或 `release`，先运行 `.agents/scrip
 H4. 如果 tooling map 中存在匹配的 `block` 工具，必须有通过记录或明确标记为不可交付；`release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，必须写入 `Tooling Gaps` 或 `Verification Waivers`。
 H5. 将 `Verification Matrix`、补充脚本、人工 QA 和 waiver 合成交付口径；`high` / `release` / 多 waiver / 已触发 strict validator 的复杂任务必须写完整 `Final Evidence Ledger`。普通 `standard` 可记录 focused evidence 摘要，不因未展开完整 ledger 默认阻断。
 H6. 如果临时脚本作为交付证据，检查 `Verification Script Capture` 是否记录 captured path、sha256、command 和 output artifact；缺失时不得把脚本结果当作最终证据。
-H7. 如果当前任务是 `high` / `release`，或 `Impact Scope=external-system`，检查 `Isolated Reviewer` 是否记录 assessment；有 active 三文件写权限时检查 `progress.md`，只读审查无写授权时检查最终回复或指定 `report-write-only` artifact。当 reviewer 已被评为 `preferred` 且具备 start authority 时，必须看到 `Start required=yes` 和 typed `Start result`。可用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 检查 assessment 结构。
+H7. 如果当前任务是 `high` / `release`，或 `Impact Scope=external-system`，检查 `Isolated Reviewer` 是否记录 assessment；有 active 三文件写权限时检查 `progress.md`，只读审查无写授权时检查最终回复或指定 `report-write-only` artifact。当 reviewer 已被评为 `preferred` 且 start authority、runtime capability、runtime policy、valid Agent Brief / Reviewer Policy / packet validator、预算 / stop condition 全部满足时，必须看到 `Start required=yes` 和 typed started result；pre-start 能力事实缺失时应是 `Start required=no`、typed non-start result、具体原因和 fallback。可用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 检查 assessment 结构。
 H8. 如果最近同步 / 升级过 workflow 资产，且当前任务仍是 active complex/high/release，检查 Active Task Migration Check 是否通过；失败时不得给出无条件 `yes`，除非有明确迁移 waiver。
 H9. 如果已知坏环境已有稳定替代方案，检查 `Environment Debt Status` 是否记录坏环境、稳定替代方案、生产阶段策略、修复触发条件；如果交付中默认重试 / 修复坏环境且没有用户授权或环境修复目标，不得给出无条件 `yes`。
 H10. 如果引入外部 skill / tool，检查 `External Skill Intake` 是否说明 catalog-only、repo-local、tooling-router、rejected 或 trial 决策，以及权限边界。
@@ -123,7 +125,7 @@ R4. release extension 才同步 Release Artifact Source Gate、Tooling Gaps、En
 - 没有 evidence 的验收项不能被写成已满足；只允许写成未验证或 waiver。
 - 高风险 Grill Check 缺失或 Test Evidence Gate 缺少证据时，不能给出无条件 `yes`；只能写条件交付或 waiver。
 - 核心行为、权限 / 认证、字段契约、数据迁移、release 或回归只覆盖正向样例且没有 waiver / not-needed reason 时，不能给出无条件 `yes`。
-- `high` / `release` 或 `Impact Scope=external-system` 缺少 Isolated Reviewer assessment 记录时，不能给出无条件 `yes`；有 active 三文件写权限时检查 `progress.md`，只读审查无写授权时检查最终回复或指定 `report-write-only` artifact；preferred reviewer 已获 start authority 时，不能用“未授权”降级，只能记录 started、工具不可用、runtime-policy-blocked 或 review-incomplete。
+- `high` / `release` 或 `Impact Scope=external-system` 缺少 Isolated Reviewer assessment 记录时，不能给出无条件 `yes`；有 active 三文件写权限时检查 `progress.md`，只读审查无写授权时检查最终回复或指定 `report-write-only` artifact；preferred reviewer 已获 start authority 时，不能用“未授权”降级。Capability Fact Rule 全满足时必须记录 `Start required=yes` 和 typed started result；pre-start 能力事实缺失时记录 `Start required=no`、typed non-start result 和 fallback；已启动后超时 / incomplete / 预算耗尽时记录 `Start required=yes`、`review-incomplete / reviewer-timeout / budget-exceeded` 和 fallback。
 - 缺陷没有修复前复现证据、期望/实际、环境和修复后回归证据时，不能写成已关闭；最多写成 `waived` 或 `yes with conditions`。
 - 实际 diff 违反 `Negative Constraints` 且没有计划更新或用户确认时，不得给出无条件 `yes`。
 - `release` 任务没有 `Changed Files Manifest` 时，不得给出无条件 `yes`。

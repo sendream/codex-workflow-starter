@@ -9,6 +9,8 @@
 
 这份 starter pack 不包含任何业务代码、业务模块事实或默认启用的 Structural Index / Graphify / CodeGraph 图谱或索引产物。
 
+本 README 是接入说明和摘要，不是运行时规则源；复制到项目后的项目根 `AGENTS.md` 才是复杂任务分流、gate 顶层路由和冲突裁决入口。
+
 ## 目录说明
 
 ```text
@@ -135,15 +137,15 @@ starter pack 的 code review 也是分级 gate，不是每次代码改动都默�
 - `local-checklist`：`standard` 默认档位。普通 bugfix、小功能、低风险重构、影响范围清晰但需要正式收口的代码改动，使用项目根 `code_review.md` 收口。
 - `enhanced-review`：大功能、跨模块、标准化改造、权限 / 认证 / 数据库 / 计费 / 部署高风险改动、合并前关键收口，或用户明确要求更强 review；Superpowers 可用时可用 `requesting-code-review` / reviewer 子代理实现。
 
-如果 `enhanced-review` 需要内部 Codex 只读 reviewer，`high / release / external-system` 可按项目 `Policy-Auto` 规则启动；如果需要外部模型 reviewer、写入、deploy、DB、push、external-write、secrets 访问或超过 reviewer 数量上限，必须先得到用户明确同意或项目级 external standing opt-in。未获同意时，先做适用的本地 review 档位，并在 `progress.md` 记录原因和风险。
+如果 `enhanced-review` 需要内部 Codex 只读 reviewer，`high / release / external-system` 可按项目 `Policy-Auto` 规则启动，但必须同时满足 start authority、runtime capability、runtime policy、valid Agent Brief / Reviewer Policy / packet validator 和预算 / stop condition。外部模型 reviewer、写入、deploy、DB、push、external-write、secrets 访问或超过 reviewer 数量上限，必须先得到用户明确同意或项目级 external standing opt-in。未满足 pre-start 能力事实时，先做适用的本地 review 档位，并在 `progress.md` 记录 typed non-start 原因和风险；已启动后超时 / incomplete / 预算耗尽时记录 post-start incomplete result 和 fallback。
 
 `isolated reviewer` 是 `enhanced-review` 的条件增强项，不是默认 gate：
 - `high` / `release` 必须评估是否需要 isolated reviewer，但不等于必须启动。
-- `release + external-system` 且涉及 auth / permission / DB / deploy / rollback / waiver / tooling gap / 长会话 / 混合脏工作区时，优先启动内部只读 reviewer；外部模型 reviewer 仍需 standing opt-in。
+- `release + external-system` 且涉及 auth / permission / DB / deploy / rollback / waiver / tooling gap / 长会话 / 混合脏工作区时，优先评估为 `preferred`；只有 Capability Fact Rule 全部满足才启动内部只读 reviewer。外部模型 reviewer 仍需 standing opt-in。
 - 启动前准备 `.agent-state/runs/<run_id>/role-review/<role>/` review packet；旧 `.agent-state/runs/<run_id>/isolated-review/` 只作为 legacy compatibility 读取。不得放入 `.env`、私钥、token、生产凭据、未脱敏 trace / HAR 或数据库 dump。
 - reviewer finding 标注 `direct / indirect / unverified`；只有 `direct` 可支持 S0 / S1，主 Codex 必须逐条裁决。
-- reviewer 不可用时执行本地 S0/S1 Red-team，记录 `reviewer-unavailable` waiver 和替代证据，不能静默跳过。
-- release / external-system 即使不启动 reviewer，也必须记录 assessment；dirty worktree、deploy、rollback、waiver 或长会话是 preferred reviewer 的强信号。
+- reviewer pre-start 未启动时执行本地 S0/S1 Red-team，记录 typed non-start 原因（如 `tool-unavailable / runtime-policy-blocked / explicit-delegation-required / packet-invalid / validator-failed / explicit-denied`）和替代证据；已启动后未完成时记录 `review-incomplete / reviewer-timeout / budget-exceeded` 和 fallback；不能静默跳过。旧 `reviewer-unavailable` 只作为 legacy compatibility 读取。
+- `release + external-system` 即使不启动 reviewer，也必须记录 assessment；dirty worktree、deploy、rollback、waiver 或长会话是 preferred reviewer 的强信号。
 
 `micro-local-check` 只用于小型低风险行为变化；`local-checklist` 采用混合审查：先确认 focused test、lint、typecheck、build、API smoke、browser check 或 tooling-router 证据，再做短语义审查，重点看需求偏离、架构边界、数据一致性和不必要抽象。
 
@@ -361,7 +363,7 @@ full profile 会启用较重的 planning automation，适合长期开发：
 - `UserPromptSubmit` 摘要提醒同步 `progress.md` / `task_plan.md`
 - 窄 `PreToolUse Bash` 通过 sensitive guard 做 Bash 命令事前提醒；默认 warning，只有 `.agent-state/flags/sensitive-guard-strict.enabled` 或 `CODEX_SENSITIVE_GUARD_STRICT=1` 启用时才 block；旧 `.agents/state/sensitive-guard-strict.enabled` 只做兼容读取
 - `PostToolUse Bash` 提醒记录验证命令、结果和结论
-- `Stop` 检查 planning 完成度，并保留 workflow smoke / Graphify stale 自动化；默认只 warning，不阻断，只有 `.agent-state/flags/planning-strict-stop.enabled` 或 `CODEX_PLANNING_STRICT_STOP=1` 启用后才 block；旧 `.agents/state/planning-strict-stop.enabled` 只做兼容读取
+- `Stop` 检查 planning 完成度，并保留 fast smoke 与 Graphify stale marker；默认只 warning，不阻断，只有 `.agent-state/flags/planning-strict-stop.enabled` 或 `CODEX_PLANNING_STRICT_STOP=1` 启用后才 block；旧 `.agents/state/planning-strict-stop.enabled` 只做兼容读取。Graphify stale 只写标记，不自动 refresh；CodeGraph 不自动 index / watch。
 - `Stop` 会在 `findings.md` 明显膨胀时提示摘要归档；不直接清空审计链
 - 受限 session-catchup 默认关闭，只能通过 `.agent-state/flags/planning-session-catchup.enabled` 或 `CODEX_PLANNING_CATCHUP=1` 显式启用；旧 `.agents/state/planning-session-catchup.enabled` 只做兼容读取
 - `.agents/scripts/verify-hooks-runtime.sh` 可诊断 hooks 运行态：`codex_hooks` feature flag、project trust、hook root、Python、`.agent-state/flags` 可写、strict flags、未知 hooks 和并发 hook 风险；默认只报告状态、不自动修改配置；需要门禁时显式加 `--fail-on-broken`、`--fail-on-degraded` 或 `--fail-on-duplicate-command-event`
@@ -490,7 +492,7 @@ browser regression 的默认定位是显式页面回归入口，不进入 hooks�
 .agents/scripts/run-workflow-evals.sh
 ```
 
-`run-workflow-evals.sh` 会执行低成本 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、CodeGraph no-auto-index / no-watch、staged sensitive/runtime blocker、Release Artifact Source Gate strict validator、Evidence / Waiver validator、traceability validator、role review packet validator、knowledge promotion validator、workflow overlay boundary validator、Execution Loop Health、agent over-claim 和 hooks duplicate strict mode；复杂 fixture 逐步放入 `.agents/evals/behavior/run_behavior_evals.py`，shell 仍是总入口。
+`run-workflow-evals.sh` 会执行 deterministic behavior eval，覆盖 tooling-router evidence、approval-required、repo-write / external-write 未授权不执行、Graphify no-auto-refresh、CodeGraph no-auto-index / no-watch、staged sensitive/runtime blocker、Release Artifact Source Gate strict validator、Evidence / Waiver validator、traceability validator、role review packet validator、knowledge promotion validator、workflow overlay boundary validator、Execution Loop Health、agent over-claim 和 hooks duplicate strict mode；复杂 fixture 逐步放入 `.agents/evals/behavior/run_behavior_evals.py`，shell 仍是总入口。Stop hook 默认只跑 `verify-workflow-smoke-fast.sh`，完整 eval 在 workflow 规则、validators、templates、hooks 或 eval 变更时显式运行。
 
 9. 再按 `.agents/evals/` 里的 smoke cases 做一轮人工抽样
 

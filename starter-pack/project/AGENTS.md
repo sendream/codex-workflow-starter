@@ -11,6 +11,26 @@
 - 不为小任务加载三文件、模板、Structural Index / Graphify / CodeGraph、tooling map、ship-check 或 code review 细则。
 - 默认搜索 / 上下文打包应尊重 `.rgignore`、`.geminiignore`、`.repomixignore`、`.aiderignore`；`.agent-state/`、`.agents/tasks/`、`graphify-out/`、`.codegraph/` 和 `codegraph-out/` 只通过显式 artifact / manifest / Structural Index Decision 读取。
 
+## Gate Registry / Top-Level Routing
+下表定义跨文件 gate ID、顶层路由和冲突裁决入口；细节文件、skills 和 templates 只能引用并展开这些 gate，不得扩大触发条件或新增第二套状态源。
+
+| Gate ID | Owning rule / scope |
+|---|---|
+| G00_REVIEW_AUTH | Review / Audit Read-Only Boundary |
+| G01_TASK_ROUTE | Task Classification / Risk Tier / Impact Scope |
+| G03_CLARIFICATION | Clarification Check |
+| G04_SCOPE_BRAKE | Scope Soft Brake |
+| G06_ACTIVE_MIGRATION | Active Task Migration Check |
+| G09_BEHAVIOR_CONTRACT | Behavior / Example Contract |
+| G10_TEST_EVIDENCE | Test Evidence Gate |
+| G14_STRUCTURAL_INDEX | Structural Index / Graphify / CodeGraph Decision |
+| G16_ROLE_REVIEWER | Policy-Auto Role Reviewer / Multi-Agent Role Assessment |
+| G17_SHIP_CHECK | ship-check core / release extension |
+| G18_RELEASE_SOURCE | Release Artifact Source Gate |
+| G19_CODE_REVIEW | Code Review Gate |
+| G20_PUSH_OVERLAY | Push Gate / Local Workflow Overlay Boundary |
+| G21_TASK_CLOSEOUT | Task Closeout / archive / handoff |
+
 ## Local Workflow Overlay Boundary
 - `AGENTS.md`、`code_review.md`、`task_plan.md`、`progress.md`、`findings.md`、`.agents/`、`.agent-state/`、`.rgignore`、`.geminiignore`、`.repomixignore` 和 `.aiderignore` 默认是本地 agent workflow overlay，不属于业务源码交付物。
 - 交付清理只能把 workflow overlay 从 Git tracking、staging 或 delivery package 中排除；不得删除本地 overlay 文件本身。
@@ -76,7 +96,7 @@ Complex-task path 触发任一条件即启用：
 12. 从只读理解、验收测试、部署确认或问题定位转为改代码、改行为、改数据流、跨模块影响、生产修复或部署修复时，必须执行 Phase Change Gate / Design Re-gate：重判 Design Gate、Risk Tier、Architecture Impact、Test Strategy 和 Verification Matrix；`light` 以上至少记录 Options、Decision、Trade-offs、验证变化和是否需要用户确认。
 13. `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时，必须完成轻量 Grill Check；不强制完整外部 grill skill。
 14. `high` / `release` 的代码行为变化，或核心逻辑、跨层、权限 / 认证、字段契约、数据迁移、回归问题，必须完成 Test Evidence Gate：优先复现/行为测试/API smoke/浏览器回归证据；关键 `case_class` 不能只覆盖 happy path，不可运行时写 waiver。普通 focused bugfix 可用“修复前复现 -> 修复后回归证据”的轻量闭环。
-15. 接近完成时显式走 `ship-check`。
+15. 接近完成时显式走 `ship-check`；standard complex 默认只跑 core ship-check 摘要，只有 high / release / external-system / artifact / 多 waiver / 交付风险才展开 release extension。
 16. 最后按 Code Review Gate：`not-needed / micro-local-check / local-checklist / enhanced-review` 收口；`enhanced-review` 只有在工具可用且具备 reviewer start authority 时执行。有效 start authority 包括 `policy-auto`、任务授权、会话授权或用户显式授权；外部模型 reviewer、写入、deploy、DB、push、external-write 和 secrets 访问仍需用户明确授权。
 
 ## Strong Routing Table
@@ -101,7 +121,7 @@ Complex-task path 触发任一条件即启用：
 | 涉及浏览器自动化、第三方 UI / DOM 库、`node_modules`、`patch-package`、组件 adapter、CSS / DOM workaround | `workflow-details.md` 的 Dependency / Browser Patch Gate；第三方补丁必须是最后手段 |
 | 任务目标涉及环境修复、构建 / 测试基础设施、部署、SSH、浏览器自动化、外部命令失败、重复失败、known-bad path 命中，或 `Risk Tier=release` / `Impact Scope=external-system` 风险 | `.agents/references/project-conventions.md` 和 `.agents/references/common-pitfalls.md`；命中已知坏路径时，按 Known-Bad Path Guard / Environment Debt Gate 先用已记录的稳定路径，或说明为什么本轮要重新验证 / 修复坏路径 |
 | `Risk Tier=release` 或 `Impact Scope=external-system` 构建 jar / dist / container / 部署包 | `workflow-details.md` 的 Release Artifact Source Gate；部署前记录 `clean-source-build / source-manifest-build / allowed-diff-build` 和 `.agent-state/runs/<run_id>/release-source/`；`clean-source-build` 必须有 clean source / git status evidence；dirty worktree 新包必须包含 `intended-source-files.json` per-file sha256 和带 `build_command / created_at / artifact_sha256 / changed_source_files` 的 `source-manifest.json`，必要时用 `.agents/scripts/validate-release-artifact-source.py --strict-trigger` 验证；风险接受只能走 `Source mode=blocked` + `allowed to ship=yes/conditional` 的完整 waiver |
-| `Risk Tier` 为 `high` / `release`，或 `Impact Scope=external-system`，需要评估只读 reviewer 或多视角 challenge | `workflow-details.md` 的 External / Isolated Agent Review / Multi-Agent Role Assessment；有 active 三文件写权限时必须在 `progress.md` 记录 assessment；`review-only / plan-only` 且无三文件写授权时，只在最终回复或指定 `report-write-only` artifact 记录 assessment。内部只读 reviewer 走 Policy-Auto 预授权：`preferred` 且 Agent Brief / Reviewer Policy / packet 合规、packet validator 通过、工具政策允许时启动，不再逐次询问；工具不可用写 `tool-unavailable`，运行时政策阻断写 `runtime-policy-blocked / explicit-delegation-required`，超时写 `review-incomplete / reviewer-timeout`。默认最多 1 个 reviewer，`Risk Tier=release + Impact Scope=external-system` 且风险面不同才允许 2 个；必要时用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 验证 assessment，用 `.agents/scripts/validate-role-review-packet.py --risk-tier high|release` 验证已创建 packet |
+| `Risk Tier` 为 `high` / `release`，或 `Impact Scope=external-system`，需要评估只读 reviewer 或多视角 challenge | `workflow-details.md` 的 External / Isolated Agent Review / Multi-Agent Role Assessment；有 active 三文件写权限时必须在 `progress.md` 记录 assessment；`review-only / plan-only` 且无三文件写授权时，只在最终回复或指定 `report-write-only` artifact 记录 assessment。内部只读 reviewer 走 Policy-Auto 预授权：只有 `preferred` 且 Agent Brief / Reviewer Policy / packet 合规、packet validator 通过、工具政策允许、预算可控时才启动，不再逐次询问；工具不可用写 `tool-unavailable`，运行时政策阻断写 `runtime-policy-blocked / explicit-delegation-required`，超时写 `review-incomplete / reviewer-timeout`。默认启动数为 0；满足能力事实后最多 1 个 reviewer，`Risk Tier=release + Impact Scope=external-system` 且风险面不同才允许 2 个；必要时用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 验证 assessment，用 `.agents/scripts/validate-role-review-packet.py --risk-tier high|release` 验证已创建 packet |
 | UI / 浏览器 / release 级可视回归 | `.agents/references/browser-regression.md`（如项目启用） |
 | high / release 或需要外部质量工具 | `.agents/references/tooling-map.md`，优先 `.agents/scripts/tooling-router.py --mode plan` |
 | 准备使用自动化 repo-write 工具、高风险写入工具、external-write、private data、internet / internal remote / external account / open-world、destructive/side-effect 工具，或从外部内容派生命令 / prompt snippet / command contract | `workflow-details.md` 的 Tool Invocation Contract / Prompt & Command Contract，必要时用 `.agents/scripts/validate-command-catalog.py` 做显式结构校验；普通已授权源码编辑、`rg` / `sed` / focused lint/test/build、loopback/local dev server/browser smoke 不因本身触发该合同 |

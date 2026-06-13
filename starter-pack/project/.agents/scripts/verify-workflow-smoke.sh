@@ -99,6 +99,7 @@ require_file ".repomixignore"
 require_file ".aiderignore"
 require_file ".agents/scripts/graphify-refresh.sh"
 require_file ".agents/scripts/graphify-stale-check.sh"
+require_file ".agents/scripts/verify-workflow-smoke-fast.sh"
 require_file ".agents/scripts/run-workflow-evals.sh"
 require_file ".agents/scripts/validate-bootstrap.sh"
 require_file ".agents/scripts/tooling-router.py"
@@ -240,6 +241,12 @@ if sh -n "$ROOT/.agents/scripts/run-workflow-evals.sh"; then
   pass "run-workflow-evals.sh syntax"
 else
   fail "run-workflow-evals.sh syntax"
+fi
+
+if bash -n "$ROOT/.agents/scripts/verify-workflow-smoke-fast.sh"; then
+  pass "verify-workflow-smoke-fast.sh syntax"
+else
+  fail "verify-workflow-smoke-fast.sh syntax"
 fi
 
 if sh -n "$ROOT/.agents/scripts/validate-bootstrap.sh"; then
@@ -465,6 +472,7 @@ else
 fi
 
 require_contains "AGENTS.md" '本文件是复杂任务定义的唯一权威来源' "project AGENTS remains complex-task authority"
+require_contains "AGENTS.md" 'Gate Registry / Top-Level Routing' "project AGENTS declares gate registry table"
 require_contains "AGENTS.md" 'Local Workflow Overlay Boundary' "project AGENTS documents local workflow overlay boundary"
 require_contains "AGENTS.md" 'Review / Audit Read-Only Boundary' "project AGENTS defines review audit read-only boundary"
 require_contains "AGENTS.md" 'Clarification Check' "project AGENTS requires clarification before unclear implementation"
@@ -488,6 +496,7 @@ require_contains "AGENTS.md" '一个 commit 默认只对应一个任务目标' "
 require_contains "AGENTS.md" 'standard.*用户可见.*跨层.*契约.*边界不清' "project AGENTS narrows behavior contract trigger"
 require_contains "AGENTS.md" '任务目标涉及环境修复.*构建 / 测试基础设施.*known-bad path 命中' "project AGENTS narrows environment routing to task target or known-bad path"
 require_contains "AGENTS.md" 'enhanced-review' "project AGENTS defines enhanced review tier"
+require_contains "AGENTS.md" '默认启动数为 0' "project AGENTS keeps role reviewer default count at zero"
 require_contains "AGENTS.md" 'Risk Tier' "project AGENTS defines risk tier routing"
 require_contains "AGENTS.md" 'Impact Scope' "project AGENTS defines impact scope"
 require_contains "AGENTS.md" 'Read-Before-Decide' "project AGENTS exposes read-before-decide"
@@ -519,6 +528,7 @@ require_contains ".agents/references/workflow-details.md" 'Test Evidence Gate' "
 require_contains ".agents/references/workflow-details.md" 'Docs Freshness' "workflow details defines conditional docs freshness"
 require_contains ".agents/references/workflow-details.md" 'Trigger Eval' "workflow details defines external skill trigger eval"
 require_contains ".agents/references/workflow-details.md" 'Review-to-Implementation Authorization Gate' "workflow details defines review-to-implementation authorization gate"
+require_contains ".agents/references/workflow-details.md" 'Gate Registry / Routing Notes' "workflow details defers routing details to project AGENTS"
 require_contains ".agents/references/workflow-details.md" 'Clarification First' "workflow details defines clarification first"
 require_contains ".agents/references/workflow-details.md" 'Clarification Coverage' "workflow details defines clarification coverage"
 require_contains ".agents/references/workflow-details.md" 'Answer landing' "workflow details defines clarification answer landing"
@@ -531,6 +541,7 @@ require_contains ".agents/references/workflow-details.md" 'connector / MCP / 私
 require_contains ".agents/references/workflow-details.md" '继续.*active task id.*范围.*禁止项.*下一步验证|active task id.*目标.*范围.*禁止项.*下一步验证' "workflow details requires continuation restatement"
 require_contains ".agents/references/workflow-details.md" 'validate-review-authorization\.py' "workflow details documents review authorization validator"
 require_contains ".agents/references/workflow-details.md" 'External / Isolated Agent Review' "workflow details defines isolated agent review"
+require_contains ".agents/references/workflow-details.md" 'Capability Fact Rule' "workflow details defines role reviewer capability fact rule"
 require_contains ".agents/references/workflow-details.md" '\.agent-state/runs/<run_id>/role-review/<role>' "workflow details defines role review packet path"
 require_contains ".agents/references/workflow-details.md" 'review-incomplete' "workflow details defines isolated reviewer budget fallback"
 require_contains ".agents/references/workflow-details.md" 'accepted / rejected / needs-more-evidence / deferred' "workflow details defines reviewer finding disposition"
@@ -550,6 +561,7 @@ require_contains ".agents/references/validator-map.md" 'validate-run-manifest\.p
 require_contains ".agents/references/validator-map.md" 'search-workflow-history\.py' "validator map covers history search boundary"
 require_contains ".agents/references/validator-map.md" 'validate-workflow-overlay-boundary\.py' "validator map covers workflow overlay validator"
 require_contains ".agents/references/validator-map.md" 'run-workflow-evals\.sh' "validator map covers workflow evals"
+require_contains ".agents/references/validator-map.md" 'verify-workflow-smoke-fast\.sh' "validator map covers fast smoke entry"
 require_contains ".agents/references/workflow-details.md" 'Defect Management' "workflow details defines defect management"
 require_contains "AGENTS.md" 'Negative Constraints' "project AGENTS defines negative constraints"
 require_contains ".agents/references/workflow-details.md" 'Failure Loop Guard' "workflow details defines failure loop guard"
@@ -630,7 +642,7 @@ require_contains "code_review.md" '不要依赖中途 `interrupt` 后恢复上�
 require_contains "code_review.md" 'review-incomplete.*reviewer-timeout|reviewer-timeout.*review-incomplete' "code review records reviewer timeout fallback"
 require_contains "code_review.md" 'review-packet\.md' "code review requires isolated review packet"
 require_contains "code_review.md" 'Multi-Agent Role Assessment' "code review keeps multi-agent assessment role-aware"
-require_contains "code_review.md" '默认最多启动 1 个 reviewer' "code review limits default reviewer count"
+require_contains "code_review.md" '默认启动数为 0' "code review keeps reviewer startup opt-in by trigger facts"
 require_contains "code_review.md" 'direct / indirect / unverified' "code review defines reviewer evidence levels"
 require_contains "code_review.md" 'runtime-policy-blocked' "code review defines runtime policy blocked reviewer fallback"
 require_contains "code_review.md" 'Architecture Impact' "code review checks architecture impact when needed"
@@ -688,6 +700,9 @@ require_contains ".agents/skills/planning-with-files/SKILL.md" 'Scope soft brake
 require_contains ".agents/skills/planning-with-files/SKILL.md" '长会话恢复.*继续' "planning-with-files requires continuation restatement"
 require_contains ".agents/skills/planning-with-files/SKILL.md" '普通单点 bugfix 不默认触发 Behavior Scenarios' "planning-with-files keeps ordinary bugfix out of behavior contract"
 require_contains ".agents/skills/planning-with-files/SKILL.md" '生产问题、回归、用户可复现或跨层行为 bugfix' "planning-with-files still covers high-risk bugfix behavior"
+require_contains ".agents/skills/planning-with-files/SKILL.md" 'Usage boundary: project `AGENTS.md`' "planning-with-files defers usage boundary to project AGENTS"
+require_contains ".agents/skills/requirements-to-plan/SKILL.md" 'Usage boundary: project `AGENTS.md`' "requirements-to-plan defers usage boundary to project AGENTS"
+require_contains ".agents/skills/ship-check/SKILL.md" 'Usage boundary: project `AGENTS.md`' "ship-check defers usage boundary to project AGENTS"
 require_contains ".agents/templates/progress.md" 'Reboot Check' "progress template supports reboot check"
 require_contains ".agents/templates/progress.md" '当前范围 / 禁止项是什么' "progress template requires reboot scope restatement"
 require_contains ".agents/templates/progress.md" '继续前重述' "progress template requires handoff continuation restatement"

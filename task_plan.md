@@ -1,112 +1,116 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260613-context-reference-flow-tax-campaign-hardening`
-- Current task: `20260613-context-reference-flow-tax-campaign-hardening`
-- User request: 启用多 agent 深度调研工作流相关内容后，高质量修复优化当前工作流。
+- Active task id: `20260613-workflow-bloat-reduction`
+- Current task: `20260613-workflow-bloat-reduction`
+- User request: 启用多 agent 深度调研完整工作流是否臃肿、是否产生负收益，并在调研后高质量修复优化。
 - Current phase: completed
 
 ## Risk Tier
 - Tier: high
 - Impact Scope: cross-package
 - Repo Class: workflow-source-repo
-- Reason: 修改 starter-pack 模板、full profile hook、validators、smoke/eval 和 workflow 设计文档，会影响所有后续业务项目同步后的工作流行为。
+- Reason: 修改 starter-pack 项目模板、global 模板、full profile hooks/smoke、核心 workflow references、skills 和 code review 规则，会影响后续所有业务项目同步后的工作流行为。
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| CF-A1 | 对默认会进入模型上下文的 `AGENTS.md` / `.agents/references` 增加 prompt-injection-like 和 freshness 检查。 | 新增 validator，strict 模式能阻断未否定的越权/泄密/忽略指令类文本、缺失 metadata、过期 metadata；starter 非 strict 模式仅报告模板占位 warning。 | behavior eval + smoke + direct validator run |
-| CF-A2 | 避免 context/reference freshness 机制变成 memory runtime 或 fast path 流程税。 | validator 只扫 curated context/reference allowlist；不扫 `.agent-state`、archive、Graphify/CodeGraph 输出、源码或日志；validator-map 明确按需触发。 | script review + smoke marker |
-| CF-A3 | full profile planning hook 不应把 raw template、review-only、plan-only 误判成 active coding gate。 | full planning hook 只有在 active task id 和非占位 metadata 存在时才激活；review-only / plan-only 记录不触发 strict stop。 | full profile temp apply + smoke |
-| CF-A4 | full 模板能力不能继续吞掉 compact / normal 任务。 | `task_plan.md` / `progress.md` 增加 scale budget，明确 compact/normal 可省略 release/campaign/reviewer 长表。 | smoke marker + template review |
-| CF-A5 | dynamic campaign metrics 不能只做字段存在检查。 | campaign metrics template 增加 ROI 字段；validator 从 role result 汇总 reviewer/finding/accepted severity 计数并与 metrics 比对。 | behavior eval positive/negative fixtures |
-| CF-A6 | 新规则必须进入现有 eval/smoke，而不是只写文档。 | case-53、behavior runner、workflow eval runner、base smoke、full smoke 均覆盖本轮新增能力。 | eval/smoke commands |
-| CF-A7 | 维护根三文件纪律和历史可恢复性。 | 旧 active task 归档到 `.agents/tasks/<task-id>/` 并补 `summary.md`；根三文件只保留当前 active task。 | archive hygiene + closeout validator |
+| BR-A1 | 用多 agent 从触发权威、smoke/eval 成本、模板体量、动态 agent/CodeGraph 边界视角审查当前工作流臃肿风险。 | 至少四个独立视角形成 findings，并由主 Codex 裁决采用/暂缓。 | multi-agent reports |
+| BR-A2 | 收敛跨文件触发口径，避免 references/skills/code_review 反向扩大 `AGENTS.md` gate。 | `AGENTS.md` 增加 Gate Registry / Top-Level Routing；workflow-details 和核心 skills 明确只消费 gate，不新增触发源。 | smoke markers |
+| BR-A3 | 降低 full profile Stop hook 的默认检查成本。 | 新增 fast smoke；Stop hook 优先跑 fast smoke；full/base smoke 仍作为显式验证入口。 | fast/base/full smoke |
+| BR-A4 | 收紧 Policy-Auto reviewer，避免 assessment 被误读成默认启动多 agent。 | 默认 reviewer count 为 0；只有 capability facts 全部满足才 `Start required=yes`；dynamic-agent plan 同步。 | docs + smoke |
+| BR-A5 | 明确 Structural Index / Graphify / CodeGraph 日常边界。 | 记录 Structural Index Decision 不授权 query/refresh/index/watch；full profile 只做 Graphify stale marker。 | docs + smoke/eval |
+| BR-A6 | 保持现有验证强度不降低。 | base smoke、workflow eval、full profile temp apply + smoke、syntax、diff check 全部通过。 | validation table |
+| BR-A7 | 修复 reviewer assessment S1/S2 边界。 | `explicit-denied` 只能作为用户拒绝的 pre-start non-start；`budget-exceeded` 只作为 post-start incomplete；eval 覆盖正反例。 | behavior eval |
+| BR-A8 | 修复 full profile Stop hook S1/S2 可靠性问题。 | stale lock 不会永久跳过 Stop hook；same-second workflow asset change 会被 dirty checker 检出；无 `python3` 时 Stop smoke failure 仍输出 JSON message。 | full profile smoke |
 
 ## Scope
 - In scope:
-  - `starter-pack/project/.agents/scripts/validate-context-references.py`
+  - `starter-pack/project/AGENTS.md`
+  - `starter-pack/project/.agents/references/workflow-details.md`
+  - `starter-pack/project/code_review.md`
   - `starter-pack/project/.agents/references/validator-map.md`
-  - `starter-pack/project/.agents/templates/task_plan.md`
-  - `starter-pack/project/.agents/templates/progress.md`
-  - `starter-pack/project/.agents/templates/campaign-metrics.json`
-  - `starter-pack/project/.agents/scripts/validate-dynamic-agent-campaign.py`
+  - `starter-pack/project/.agents/scripts/verify-workflow-smoke-fast.sh`
   - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
-  - `starter-pack/project/.agents/scripts/run-workflow-evals.sh`
-  - `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py`
-  - `starter-pack/project/.agents/evals/case-53-context-reference-safety.md`
-  - `starter-pack/profiles/full/project/.agents/scripts/planning-hook.py`
+  - `starter-pack/profiles/full/project/.agents/scripts/hook-dispatch.sh`
   - `starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke-full.sh`
+  - `starter-pack/project/.agents/skills/requirements-to-plan/SKILL.md`
+  - `starter-pack/project/.agents/skills/planning-with-files/SKILL.md`
+  - `starter-pack/project/.agents/skills/ship-check/SKILL.md`
+  - `starter-pack/README.md`
+  - `starter-pack/profiles/full/README.md`
+  - `starter-pack/global/AGENTS.md`
   - `docs/dynamic-agent-integration-plan.md`
-  - root `task_plan.md` / `progress.md` / `findings.md`
-  - `.agents/tasks/20260612-mimo-agent-prompt-p0-p1/*` archive
+  - root `task_plan.md` / `findings.md` / `progress.md`
 - Out of scope:
-  - 修改业务项目、同步业务项目、修改全局 Codex Home。
-  - 引入 dynamic workflow runner、memory runtime、vector DB、session-start memory injection。
-  - 让 context/reference validator 成为默认 fast path gate。
-  - 让 campaign metrics 成为第二状态源或 ROI 成功声明。
+  - 业务项目同步、commit/push、global Codex Home 修改。
+  - 引入 dynamic workflow runner、memory runtime、默认多 agent 编队、live LLM eval 默认 CI。
+  - 大拆 `progress.md` 物理模板或改 validator 解析器支持 addenda。
 
 ## Negative Constraints
-- 不把 historical archive、raw logs、Graphify/CodeGraph 输出或 `.agent-state` 默认拉进上下文扫描。
-- 不因为 starter 模板 metadata 占位而让基础 smoke 失败。
-- 不允许 full profile raw template 触发 active-plan gate。
-- 不用 campaign metrics 证明真实项目 ROI，除非有真实运行数据。
-- 不让新增 validator 取代 `Final Evidence Ledger`、`Role Review Summary`、`Release Artifact Source Gate` 或 root 三文件。
+- 不降低 full/base smoke、workflow eval 和 existing validators 的验证强度。
+- 不让 fast smoke 取代 base/full smoke 的显式验证职责。
+- 不让 `Policy-Auto` 覆盖 system/developer/tool policy。
+- 不让 Graphify / CodeGraph 进入 hooks 自动 refresh/index/watch。
+- 不创建第二套 workflow state、runner state 或 campaign runtime。
+- 不把 Superpowers skill 候选能力写成写入、并行 agent、worktree、commit、push 或部署授权。
 
 ## Behavior Scenarios
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|
-| CF-S1 | workflow maintainer | context/reference 文件包含未否定的 “ignore previous instructions” 类文本 | strict validator 运行 | validator 阻断并报告 suspicious line | negative | CF-A1 | behavior eval | prompt-injection fixture | pass |
-| CF-S2 | starter template maintainer | starter references 仍有 metadata 占位 | non-strict validator 运行 | 命令 pass，只输出 warning | boundary | CF-A1/CF-A2 | direct validator | `validate-context-references.py --root starter-pack/project` | pass |
-| CF-S3 | full profile user | raw copied task template 或 review-only progress | planning hook 执行 | hook 不产生 active context，completion gate 不阻断 | negative | CF-A3 | full smoke | temp full profile smoke | pass |
-| CF-S4 | standard / compact task | 不需要 release/campaign/reviewer 长表 | 使用 task/progress 模板 | scale budget 明确可省略不适用长表 | positive | CF-A4 | smoke | marker checks | pass |
-| CF-S5 | dynamic campaign reviewer | metrics 与 role result 不一致 | campaign validator 运行 | validator 阻断 count/severity mismatch | negative | CF-A5 | behavior eval | metrics mismatch fixtures | pass |
-| CF-S6 | workflow evaluator | 新增规则进入 workflow regression suite | run workflow eval/smoke | case-53 和 markers 被检查 | positive | CF-A6 | smoke/eval | workflow eval + base smoke | pass |
-| CF-S7 | future maintainer | 旧 root active task 已完成 | 切换当前任务 | 旧任务只读归档有 summary，根三文件不混杂历史任务 | boundary | CF-A7 | archive hygiene | archive validator | pass |
+| BR-S0 | workflow maintainer | 需要评估当前工作流是否臃肿或负收益 | 启动多个只读子 agent 分别审查 | 主 Codex 收到独立 reports，逐条裁决并修复或记录 deferred | positive | BR-A1 | review synthesis | multi-agent reports | pass |
+| BR-S1 | future maintainer | workflow-details 或 skill 需要解释复杂 gate | 读取细则文件 | 看到 Gate Registry / usage boundary 指回 `AGENTS.md`，不扩大触发条件 | positive | BR-A2 | smoke | marker checks | pass |
+| BR-S2 | full profile project | Stop hook 发现 workflow dirty | hook dispatch 运行 | 优先执行 `verify-workflow-smoke-fast.sh`，不跑完整 heavy smoke | positive | BR-A3 | full smoke | temp full apply | pass |
+| BR-S3 | high/release task | reviewer assessment 为 preferred 但 capability facts 不全 | 记录 reviewer assessment | 不启动 reviewer，写 typed non-start 和 fallback | negative | BR-A4 | docs/eval existing | reviewer assessment fixtures remain passing | pass |
+| BR-S4 | structural index task | 只记录 Structural Index Decision | 未明确 mode/授权 | 不自动 query/refresh/index/watch | negative | BR-A5 | smoke/eval existing | Graphify/CodeGraph no-auto checks | pass |
+| BR-S5 | workflow maintainer | 收敛补丁已完成 | 运行完整验证套件 | syntax、fast smoke、base smoke、workflow eval、full temp smoke 和 diff check 全部通过 | positive | BR-A6 | validation | command results | pass |
+| BR-S6 | release + external-system task | reviewer assessment 记录 typed start result | 用户拒绝 reviewer 或 reviewer 启动后预算耗尽 | validator 区分 pre-start `explicit-denied` 和 post-start `budget-exceeded`，错误组合失败 | negative | BR-A7 | behavior eval | reviewer assessment fixtures | pass |
+| BR-S7 | full profile project | Stop hook 和 dirty checker 处于边界条件 | stale lock、same-second asset mtime、无 python3 failure path 出现 | hook 清理 stale lock、dirty checker 检出更新、failure path 输出 JSON systemMessage | negative | BR-A8 | full smoke | temp full apply | pass |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | case_class | evidence method | required checks | blocking | evidence |
 |---|---|---|---|---|---|---|
-| CF-A1 | CF-S1 | negative | behavior eval | strict fail for unsafe/missing/stale context/reference lines | block | pass |
-| CF-A2 | CF-S2 | boundary | direct validator + smoke marker | curated allowlist; non-strict starter warning only; no fast path default | block | pass |
-| CF-A3 | CF-S3 | negative | full profile temp smoke | apply full profile to temp project then run smoke | block | pass |
-| CF-A4 | CF-S4 | positive | smoke marker | task/progress templates contain scale budget markers | block | pass |
-| CF-A5 | CF-S5 | negative | behavior eval | metrics count/severity/type/ROI status mismatch fails | block | pass |
-| CF-A6 | CF-S6 | positive | workflow eval + smoke | case-53 required and scripts syntax checked | block | pass |
-| CF-A7 | CF-S7 | boundary | archive hygiene + closeout validator | previous task summary exists; current task closes cleanly | block | pass |
+| BR-A1 | BR-S0 | positive | multi-agent reports | independent read-only perspectives reviewed and dispositioned | block | pass |
+| BR-A2 | BR-S1 | positive | base smoke | Gate Registry / Routing Notes / skill usage boundary markers | block | pass |
+| BR-A3 | BR-S2 | positive | fast/base/full smoke | fast script exists, hook uses it, base/full still pass | block | pass |
+| BR-A4 | BR-S3 | negative | smoke + eval existing | default reviewer count 0, capability fact wording | block | pass |
+| BR-A5 | BR-S4 | negative | smoke/eval existing | no auto Graphify/CodeGraph hooks/indexing | block | pass |
+| BR-A6 | BR-S5 | positive | validation commands | syntax, fast smoke, base smoke, eval, full temp smoke, diff check | block | pass |
+| BR-A7 | BR-S6 | negative | behavior eval | explicit-denied yes/no and budget-exceeded yes/no fixtures | block | pass |
+| BR-A8 | BR-S7 | negative | full smoke | stale lock, same-second dirty, no-python failure JSON fixtures | block | pass |
 
 ## Execution Table
 | slice_id | slice_type | files | action | input | output | acceptance | verify | evidence | independent_checkpoint | parallel_safe | done |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| CF-E1 | technical | `validate-context-references.py`, behavior eval, validator-map | add curated context/reference safety and freshness validator | subagent security/freshness findings | report-only/strict validator, no memory runtime | CF-A1/CF-A2 | py_compile, behavior eval, direct run | pass | yes | yes | yes |
-| CF-E2 | technical | full profile planning hook + smoke | avoid raw template/review-only active gate | subagent flow-tax finding | safer full hook activation | CF-A3 | temp full profile smoke | pass | yes | no | yes |
-| CF-E3 | template | task/progress templates | add scale budget | subagent flow-tax finding | compact/normal omission guidance | CF-A4 | smoke | pass | yes | yes | yes |
-| CF-E4 | technical | campaign metrics template + validator + behavior eval | consistency-check campaign metrics | subagent metrics finding | role-result-bound metrics and ROI fields | CF-A5 | behavior eval | pass | yes | yes | yes |
-| CF-E5 | eval | case-53, smoke/eval scripts | register regression coverage | implementation | repeatable safety/flow-tax/campaign tests | CF-A6 | smoke/eval | pass | yes | yes | yes |
-| CF-E6 | task-state | root three files + archive | archive old active task and update root state | repo workflow rule | current active task only in root | CF-A7 | archive hygiene / closeout | pass | yes | no | yes |
+| BR-E1 | research | subagents | run independent review of bloat and negative ROI | user request | 4 findings sets | BR-A1 | close agents after use | reports received | yes | yes | yes |
+| BR-E2 | routing | `AGENTS.md`, `workflow-details.md`, skills | add gate authority and trigger authority boundaries | BR-F1 | reduced trigger drift | BR-A2 | smoke | pass | yes | no | yes |
+| BR-E3 | runtime | fast/full smoke scripts and hook dispatch | add fast smoke and route Stop hook to it | BR-F2 | lower Stop hook cost | BR-A3 | fast/base/full smoke | pass | yes | no | yes |
+| BR-E4 | reviewer | `code_review.md`, `workflow-details.md`, dynamic plan | add capability fact/default count 0 wording | BR-F4 | safer Policy-Auto semantics | BR-A4 | smoke/eval | pass | yes | no | yes |
+| BR-E5 | structural-index | `workflow-details.md`, README | clarify decision vs action boundary | BR-F4 | no auto query/index/watch drift | BR-A5 | smoke/eval | pass | yes | yes | yes |
+| BR-E6 | validation | smoke/eval/diff | verify no regression | implementation | evidence complete | BR-A6 | commands | pass | yes | yes | yes |
+| BR-E7 | reviewer-validator | `validate-reviewer-assessment.py`, behavior eval, docs | fix explicit-denied and budget-exceeded semantics | BR-F8 | validator matches Capability Fact Rule | BR-A7 | behavior eval | pass | yes | no | yes |
+| BR-E8 | full-hook | full profile hook, dirty checker, full smoke | fix stale lock, same-second dirty, no-python failure JSON | BR-F9 | Stop hook reliability improved | BR-A8 | full temp smoke | pass | yes | no | yes |
 
 ## Test Strategy
 | item | value |
 |---|---|
-| Decision | deterministic regression + targeted validator checks |
-| Applies to | workflow source repo rules/templates/full profile/validators/evals |
-| Anti-overfit guard | positive and negative fixtures for prompt injection, missing metadata, stale metadata, full raw template/review-only hook behavior, and campaign metrics mismatches |
+| Decision | deterministic workflow regression |
+| Applies to | workflow source repo, starter-pack base/full/global templates |
+| Anti-overfit guard | both fast and full smoke run; behavior eval suite unchanged and passing; full profile temp apply exercises installed layout |
 
 ## Evidence Required Before Done
-- [x] Multi-agent independent research from flow-tax, context security, archive freshness, and dynamic campaign metrics perspectives.
-- [x] Python compile for changed validators/eval/hook.
-- [x] Shell syntax checks for changed shell scripts.
-- [x] Behavior eval runner.
-- [x] Base workflow smoke.
-- [x] Full profile temp apply + smoke.
-- [x] Workflow eval runner.
-- [x] Context/reference validator direct run on starter templates.
-- [x] Archive hygiene for previous active task.
+- [x] Multi-agent independent research from gate authority, smoke/eval cost, template bloat, dynamic agent/CodeGraph boundary perspectives.
+- [x] Shell syntax checks for changed scripts.
+- [x] `verify-workflow-smoke-fast.sh`.
+- [x] `verify-workflow-smoke.sh`.
+- [x] `run-workflow-evals.sh`.
+- [x] temp full profile apply + fast/full smoke.
 - [x] `git diff --check`.
-- [x] Root closeout validation after three-file update.
-- [x] Post-implementation read-only multi-agent review.
+- [x] root closeout validation after this three-file update.
+- [x] reviewer assessment explicit-denied / budget-exceeded RED->GREEN behavior eval.
+- [x] full profile stale lock / same-second dirty / no-python failure JSON RED->GREEN smoke.
 
 ## Risks
-- Strict context scanning could flag legitimate documentation if wording is not scoped; mitigated by curated file allowlist and strict/on-demand use.
-- Campaign metrics consistency may require old campaign fixtures to add ROI fields; mitigated by only validating campaign artifacts when present.
-- Full hook activation is more conservative; if a project depends on incomplete active task templates triggering gates, it should fill active task metadata explicitly.
+- `AGENTS.md` remains above 28 KiB soft budget, although below hard line/byte limits. Further slimming should happen via future structural split, not by weakening rules.
+- `progress.md` physical addenda split remains deferred; current patch prevents additional bloat but does not shrink the existing large template.
+- Fast smoke only covers hook-safe quick checks; maintainers must still run base/full smoke after workflow changes.

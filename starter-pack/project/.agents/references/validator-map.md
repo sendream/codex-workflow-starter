@@ -2,18 +2,28 @@
 
 Last updated: 待填写
 Owner: 待填写
-Source of truth: project `AGENTS.md` + individual validator scripts
+Source of truth: project `AGENTS.md` for routing; individual validator scripts implement field/schema checks
 Refresh when: validators, gates, templates, ship-check, reviewer policy, or release-source rules change.
 
-> This file is an index, not a new gate. It helps choose the right deterministic validator without loading every workflow detail. Each validator remains authoritative for its own fields and failure conditions.
+> This file is an index, not a new gate. It helps choose the right deterministic validator without loading every workflow detail. Validators implement structural/schema checks for their own fields; they do not define trigger authority, accept waivers, or grant delivery approval.
 
 ## Use Rules
 - Do not run every validator by default.
 - Choose validators from the scenario table below based on `Risk Tier`, `Impact Scope`, changed files, and current phase.
 - For `fast path / low`, prefer direct focused verification; run a validator only when the matching risk is present.
 - For `high / release`, prefer strict modes where listed.
-- If a validator fails, fix the active task evidence / packet / waiver / boundary, or record a specific waiver where the owning gate permits it.
+- If a validator fails, fix the active task evidence / packet / waiver / boundary, or record a specific waiver where the owning gate permits it. A validator failure is blocking only when the owning gate marks it blocking and no complete waiver exists.
 - Raw `.agents/templates/` are placeholders; template-aware validators skip them by default unless `--check-template` is explicitly used.
+
+## Run Profile Map
+| profile | default command | when to use | notes |
+|---|---|---|---|
+| focused task verification | project-specific focused test / lint / build | fast path / low and ordinary standard tasks | Do not invoke the workflow validator set just because a task ran one verification command. |
+| fast workflow smoke | `.agents/scripts/verify-workflow-smoke-fast.sh` | full profile Stop hook, hook smoke markers, quick overlay health checks | Checks required hook/smoke entry points and a few cheap fixtures; it does not replace full workflow smoke after base changes. |
+| base workflow smoke | `.agents/scripts/verify-workflow-smoke.sh` | starter-pack base project changes | Full structural smoke for project overlay files, validators, templates, references, and critical fixture presence. |
+| workflow behavior eval | `.agents/scripts/run-workflow-evals.sh` | eval, validator, routing, release/source, reviewer, Graphify/CodeGraph, or smoke behavior changes | Deterministic positive/negative behavior coverage; no live LLM eval by default. |
+| closeout bundle | `.agents/scripts/validate-task-closeout.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --require-existing-artifacts --format json` | high/release/external-system closeout or explicit closeout gate | Not for fast path / low; it orchestrates existing validators and remains fail-closed only for matching risk. |
+| push / delivery boundary | `.agents/scripts/validate-workflow-overlay-boundary.py --staged-only --require-local-exclude` + `.agents/scripts/classify-worktree-dirty.py --staged-only --format json` | commit / push / delivery cleanup | Prevents workflow overlay, sensitive files, runtime data, and generated noise from entering commits or packages. |
 
 ## Scenario Map
 | scenario | validator / command | strict mode | primary inputs | notes |
@@ -42,7 +52,8 @@ Refresh when: validators, gates, templates, ship-check, reviewer policy, or rele
 | Sensitive / destructive command preflight | `.agents/scripts/sensitive-command-guard.py --strict -- <command...>` | strict for high-risk commands | shell command | Hardline-blocks irreversible patterns and warns/blocks sensitive operations. Defense-in-depth only. |
 | Dirty worktree / staged push risk classification | `.agents/scripts/classify-worktree-dirty.py --staged-only --format json` | staged-only before commit/push | git worktree / index | Separates sensitive, generated, workflow-state, source/doc, and large files. |
 | Tooling map selection / configured external tools | `.agents/scripts/tooling-router.py --mode plan` then `--mode run` when authorized | high/release should at least plan | `task_plan.md`, `progress.md`, `.agents/references/tooling-map.md` | The only default route for deterministic external tools; does not auto-install tools. |
-| Workflow smoke / required files / low-cost consistency | `.agents/scripts/verify-workflow-smoke.sh` | after starter-pack base changes | starter-pack project files | Required after base project changes. |
+| Fast workflow smoke / hook-safe quick check | `.agents/scripts/verify-workflow-smoke-fast.sh` | full profile Stop hook and quick overlay checks | selected hook/smoke entry points | Cheap smoke only; it does not run the full structural workflow smoke or behavior evals. |
+| Workflow smoke / required files / structural consistency | `.agents/scripts/verify-workflow-smoke.sh` | after starter-pack base changes | starter-pack project files | Required after base project changes. |
 | Deterministic behavior evals | `.agents/scripts/run-workflow-evals.sh` | after eval, validator, or smoke changes | eval cases + behavior runner | Covers critical positive/negative workflow behavior; no live LLM eval by default. |
 
 ## Non-Goals

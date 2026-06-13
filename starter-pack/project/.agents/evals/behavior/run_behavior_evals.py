@@ -1334,7 +1334,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Reason | release external-system deploy rollback dirty-worktree risk; current runtime requires explicit user delegation for subagents |
 | Authorization scope | policy-auto |
 | Authorization source | AGENTS.md Policy-Auto Reviewer |
-| Start required | yes |
+| Start required | no |
 | Runtime policy status | explicit-delegation-required |
 | Start result | explicit-delegation-required |
 | Reviewer tool | Codex subagent |
@@ -1502,14 +1502,14 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Reason | release external-system deploy rollback dirty-worktree risk; Codex subagent tool unavailable |
 | Authorization scope | session |
 | Authorization source | user message in current session |
-| Start required | yes |
+| Start required | no |
 | Start result | tool-unavailable |
 | Reviewer tool | unavailable |
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
 | Timeout policy | reviewer-timeout |
 | Runtime-enforced budget | hard-timeout + hard-file-limit |
-| Input package | .agent-state/runs/r1/isolated-review/ |
+| Input package | not-created |
 | Review focus | release-risk |
 | Secret handling | redacted |
 | Verdict | review-incomplete |
@@ -1519,7 +1519,7 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 ## Role Review Summary
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| release | authorized reviewer unavailable | .agent-state/runs/r1/isolated-review/ | release-risk | incomplete | needs-more-evidence | reviewer unavailable |
+| release | authorized reviewer unavailable | not-created | release-risk | incomplete | needs-more-evidence | reviewer unavailable |
 """
     elif kind == "release-preferred-policy-auto-started":
         task = """# Task Plan
@@ -1740,16 +1740,16 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 | Reason | release external-system deploy rollback dirty-worktree risk; prepared packet failed Agent Brief validation |
 | Authorization scope | policy-auto |
 | Authorization source | AGENTS.md Policy-Auto Reviewer |
-| Start required | yes |
+| Start required | no |
 | Start result | brief-invalid |
 | Reviewer tool | Codex subagent |
 | Model policy | inherit-main-model |
 | Reasoning effort | xhigh |
 | Timeout policy | reviewer-timeout |
 | Runtime-enforced budget | hard-timeout + manual-fallback |
-| Input package | .agent-state/runs/r1/isolated-review/ |
+| Input package | .agent-state/runs/r1/role-review/release/ |
 | Packet validator status | fail |
-| Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/isolated-review --risk-tier release --format json |
+| Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/role-review/release --risk-tier release --format json |
 | Packet validator exit code | 1 |
 | Packet validator artifact | .agent-state/runs/r1/role-review/release/packet-validator.json |
 | Review focus | release-risk |
@@ -1761,7 +1761,118 @@ def reviewer_assessment_fixture(root: Path, kind: str) -> None:
 ## Role Review Summary
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| release | policy-auto reviewer brief invalid | .agent-state/runs/r1/isolated-review/ | release-risk | incomplete | needs-more-evidence | packet brief invalid |
+| release | policy-auto reviewer brief invalid | .agent-state/runs/r1/role-review/release/ | release-risk | incomplete | needs-more-evidence | packet brief invalid |
+"""
+    elif kind == "release-preferred-explicit-denied":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：release
+
+## Impact Scope
+- Scope：external-system
+"""
+        progress = """# Progress
+
+## Release Artifact Source Gate
+| item | value |
+|---|---|
+| Required | yes |
+| Source mode | allowed-diff-build |
+| Artifact | container |
+| Unrelated dirty source disposition | reviewed |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | preferred |
+| Reason | release external-system deploy rollback dirty-worktree risk; user explicitly declined reviewer startup for this task |
+| Authorization scope | revoked |
+| Authorization source | user message in current task: do not start reviewer |
+| Start required | no |
+| Start result | explicit-denied |
+| Reviewer tool | Codex subagent |
+| Model policy | not-needed |
+| Reasoning effort | not-needed |
+| Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
+| Input package | not-created |
+| Review focus | release-risk |
+| Secret handling | metadata-only |
+| Verdict | review-incomplete |
+| Disposition | needs-more-evidence |
+| Fallback | local S0/S1 red-team completed with rollback evidence |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| release | explicit user denied reviewer startup | not-created | release-risk | incomplete | needs-more-evidence | explicit user denial |
+"""
+    elif kind == "release-preferred-budget-exceeded":
+        task = """# Task Plan
+
+## Risk Tier
+- Tier：release
+
+## Impact Scope
+- Scope：external-system
+"""
+        progress = """# Progress
+
+## Release Artifact Source Gate
+| item | value |
+|---|---|
+| Required | yes |
+| Source mode | allowed-diff-build |
+| Artifact | container |
+| Unrelated dirty source disposition | reviewed |
+
+## Reviewer Start Authority
+| item | value |
+|---|---|
+| Authority mode | policy-auto |
+| Source | AGENTS.md Policy-Auto Reviewer |
+| Scope | read-only reviewer |
+| Active task id | release-fixture |
+| Run ID | r1 |
+| Repo path | /repo |
+| Authorized roles | release |
+| Max reviewers | 1 |
+| External model allowed | no |
+| Expires | active task completion |
+| Authority source | AGENTS.md Policy-Auto Reviewer |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | preferred |
+| Reason | release external-system deploy rollback dirty-worktree risk; reviewer started but exhausted runtime budget before complete review |
+| Authorization scope | policy-auto |
+| Authorization source | AGENTS.md Policy-Auto Reviewer |
+| Start required | yes |
+| Start result | budget-exceeded |
+| Reviewer tool | Codex subagent |
+| Model policy | inherit-main-model |
+| Reasoning effort | xhigh |
+| Timeout policy | reviewer-timeout |
+| Runtime-enforced budget | hard-timeout + hard-file-limit |
+| Input package | .agent-state/runs/r1/role-review/release/ |
+| Packet validator status | pass |
+| Packet validator command | .agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/r1/role-review/release --risk-tier release --format json |
+| Packet validator exit code | 0 |
+| Packet validator artifact | .agent-state/runs/r1/role-review/release/packet-validator.json |
+| Review focus | release-risk |
+| Secret handling | redacted |
+| Verdict | review-incomplete |
+| Disposition | needs-more-evidence |
+| Fallback | local S0/S1 red-team completed after reviewer budget exhaustion |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| release | reviewer budget exceeded after start | .agent-state/runs/r1/role-review/release/ | release-risk | incomplete | needs-more-evidence | budget exhausted before complete review |
 """
     elif kind == "release-policy-auto-external-no-optin":
         task = """# Task Plan
@@ -6424,6 +6535,121 @@ def main() -> int:
         failures += expect(
             "reviewer assessment validator accepts policy-auto runtime-policy blocked fallback",
             result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        reviewer_assessment_fixture(tmp_root / "reviewer-release-preferred-runtime-policy-start-required-yes", "release-preferred-unavailable")
+        progress_path = tmp_root / "reviewer-release-preferred-runtime-policy-start-required-yes" / "progress.md"
+        progress_path.write_text(
+            progress_path.read_text(encoding="utf-8").replace("| Start required | no |", "| Start required | yes |"),
+            encoding="utf-8",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-release-preferred-runtime-policy-start-required-yes"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator rejects runtime-policy blocked path with Start required yes",
+            result.returncode != 0 and "pre-start non-start reviewer paths require Start required = no" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        reviewer_assessment_fixture(tmp_root / "reviewer-release-explicit-denied", "release-preferred-explicit-denied")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-release-explicit-denied"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator accepts explicit user denial as pre-start non-start",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        reviewer_assessment_fixture(tmp_root / "reviewer-release-explicit-denied-start-required-yes", "release-preferred-explicit-denied")
+        progress_path = tmp_root / "reviewer-release-explicit-denied-start-required-yes" / "progress.md"
+        progress_path.write_text(
+            progress_path.read_text(encoding="utf-8").replace("| Start required | no |", "| Start required | yes |"),
+            encoding="utf-8",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-release-explicit-denied-start-required-yes"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator rejects explicit-denied path with Start required yes",
+            result.returncode != 0 and "explicit-denied reviewer paths require Start required = no" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        reviewer_assessment_fixture(tmp_root / "reviewer-release-budget-exceeded", "release-preferred-budget-exceeded")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-release-budget-exceeded"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator accepts post-start budget-exceeded path with Start required yes",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        reviewer_assessment_fixture(tmp_root / "reviewer-release-budget-exceeded-start-required-no", "release-preferred-budget-exceeded")
+        progress_path = tmp_root / "reviewer-release-budget-exceeded-start-required-no" / "progress.md"
+        progress_path.write_text(
+            progress_path.read_text(encoding="utf-8").replace("| Start required | yes |", "| Start required | no |"),
+            encoding="utf-8",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-release-budget-exceeded-start-required-no"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator rejects post-start budget-exceeded path with Start required no",
+            result.returncode != 0 and "started/review-incomplete reviewer paths require Start required = yes" in result.stdout,
             result.stdout,
             result.stderr,
         )

@@ -10,6 +10,8 @@ description: "在复杂任务中用项目根三文件承载计划、发现、进
 
 本 skill 不替代 `requirements-to-plan`、`ship-check` 或代码评审，只负责三文件状态承载。
 
+Usage boundary: project `AGENTS.md` 的 Gate Registry / Top-Level Routing 是触发和冲突裁决入口；本 skill 只维护已触发复杂任务 gate 的三文件状态，不得扩大 Behavior Contract、reviewer、ship-check 或 release gate 触发条件。
+
 本 skill 是针对 Codex 多项目工作流的轻量适配，吸收 `OthmanAdi/planning-with-files`（MIT，https://github.com/OthmanAdi/planning-with-files）的持久化计划、恢复和错误记录思想；不复制其全生命周期自动 hooks，也不默认读取会话存储。
 
 ## Files

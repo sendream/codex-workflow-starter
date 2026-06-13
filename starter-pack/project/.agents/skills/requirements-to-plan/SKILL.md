@@ -10,6 +10,8 @@ description: "把需求、PRD、功能清单或产品变更请求转成实施计
 
 把需求资料变成可执行的计划，不在需求未映射前直接开始 coding。
 
+Usage boundary: project `AGENTS.md` 的 Gate Registry / Top-Level Routing 是触发和冲突裁决入口；本 skill 只执行 `requirements-to-plan` / `G03_CLARIFICATION` / `G09_BEHAVIOR_CONTRACT` 等已触发 gate 的细节，不得扩大触发条件或创建第二套状态源。
+
 ## Inputs
 - `.agents/references/requirements-index.md`
 - 相关 PRD / 需求文档 / 变更说明

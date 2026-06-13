@@ -49,6 +49,7 @@
 - 全局 `AGENTS.md` 只放跨项目稳定规则，不放项目知识、项目状态、复杂任务触发边界或执行表要求。
 - 如果 Superpowers plugin/文件已安装但当前运行时没有可用的 Skill / activate_skill 工具，不要声称当前会话已经工具级启用；按当前运行时可用方式读取或加载 `using-superpowers` 入口，并在项目状态中记录实际采用的 fallback。
 - Superpowers 以 Codex plugin 版为权威来源；不要依赖 `$CODEX_HOME/superpowers` 这类 standalone clone。
+- Superpowers skill 或插件能力只提供候选流程；不授权创建 worktree、并行 agent、写文件、提交、push、部署、读取 secrets 或覆盖项目 `AGENTS.md` 的 gate。
 
 ## Code changes
 - 优先修根因，不做表面修补。
