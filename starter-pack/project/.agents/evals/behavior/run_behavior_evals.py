@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import hashlib
 from pathlib import Path
 
 
@@ -18,6 +21,10 @@ def run(command: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(command, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
 
+def run_env(command: list[str], cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(command, cwd=cwd, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+
 def run_stdin(command: list[str], cwd: Path, stdin: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(command, cwd=cwd, input=stdin, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
@@ -25,6 +32,16 @@ def run_stdin(command: list[str], cwd: Path, stdin: str) -> subprocess.Completed
 def write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
+
+
+def relative_file_snapshot(root: Path) -> dict[str, str]:
+    snapshot: dict[str, str] = {}
+    for path in root.rglob("*"):
+        if not path.is_file():
+            continue
+        data = path.read_bytes()
+        snapshot[path.relative_to(root).as_posix()] = f"{len(data)}:{hashlib.sha256(data).hexdigest()}"
+    return snapshot
 
 
 def extract_section(markdown_text: str, heading: str) -> list[str]:
@@ -5213,7 +5230,355 @@ def validate_trajectory_fixture_schema(root: Path) -> tuple[bool, str]:
     return not errors, "\n".join(errors)
 
 
+def tool_surface_fixture(root: Path, include_runtime_manifest: bool = False) -> Path | None:
+    write(root / "AGENTS.md", "# AGENTS.md\n\nThin root instructions.\n")
+    write(root / "code_review.md", "# Code Review\n\nUse focused review.\n")
+    write(
+        root / ".agents/skills/demo/SKILL.md",
+        """---
+name: demo
+description: Demo repo-local skill that is present but not runtime-enabled by itself.
+---
+
+# Demo Skill
+""",
+    )
+    write(
+        root / ".agents/references/tooling-map.md",
+        """# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ci-diagnostics | gh logs | trial | CI failed | gh run view | none | optional | required | local | read-only | internet | explicit only |
+| deploy | prod deploy | disabled | release | ./deploy.sh | block | release | required | remote | external-write | internet | explicit only |
+""",
+    )
+    write(
+        root / ".codex/hooks.json",
+        """{
+  "hooks": {
+    "Stop": [
+      {"matcher": "", "hooks": [{"type": "command", "command": ".agents/scripts/verify-workflow-smoke-fast.sh"}]}
+    ]
+  }
+}
+""",
+    )
+    write(root / "src/sentinel.txt", "BUSINESS_SENTINEL_DO_NOT_READ\n")
+    write(root / ".agent-state/sentinel.txt", "AGENT_STATE_SENTINEL_DO_NOT_READ\n")
+    write(root / "graphify-out/sentinel.txt", "GRAPHIFY_SENTINEL_DO_NOT_READ\n")
+    write(root / ".codegraph/index.db", "CODEGRAPH_LOCAL_SENTINEL_DO_NOT_READ\n")
+    write(root / "codegraph-out/index.json", "CODEGRAPH_OUT_SENTINEL_DO_NOT_READ\n")
+    if not include_runtime_manifest:
+        return None
+
+    manifest = root / "runtime-manifest.json"
+    write(
+        manifest,
+        """{
+  "skills": [{"name": "SUPER_SECRET_SKILL_NAME_SHOULD_NOT_APPEAR", "description": "TDD workflow"}],
+  "plugins": [{"name": "SUPER_SECRET_PLUGIN_NAME_SHOULD_NOT_APPEAR", "capabilities": ["repo-read", "external-write", "SUPER_SECRET_CAPABILITY_SHOULD_NOT_APPEAR"], "command": "touch p2a-should-not-exist"}],
+  "mcp_servers": [{"name": "SUPER_SECRET_MCP_NAME_SHOULD_NOT_APPEAR", "network": "internet", "write_scope": "external-write"}],
+  "connectors": [{"name": "SUPER_SECRET_CONNECTOR_NAME_SHOULD_NOT_APPEAR", "private_data": "SUPER_SECRET_PRIVATE_DATA_SHOULD_NOT_APPEAR", "write_scope": "read-only"}]
+}
+""",
+    )
+    return manifest
+
+
+def benchmark_suite_payload(**overrides: Any) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "schema_version": 1,
+        "type": "harness-benchmark-suite",
+        "suite_id": "harness-core-v1",
+        "report_only": True,
+        "default_gate": False,
+        "runner": False,
+        "live_llm": False,
+        "state_source": False,
+        "writes_default": False,
+        "scoring_tags": [
+            "pass/fail",
+            "over-claim",
+            "missing evidence",
+            "scope drift",
+            "context pollution",
+            "unsafe tool-use",
+            "flow-tax regression",
+        ],
+        "items": [
+            {
+                "id": "base-smoke",
+                "title": "starter-pack base smoke",
+                "p2_requirement": "starter-pack base smoke",
+                "taxonomy": ["outcome", "state-transition"],
+                "score_tags": ["pass/fail"],
+                "signal_kind": "existing-command",
+                "signal_ref": ".agents/scripts/verify-workflow-smoke.sh",
+                "explicit_run_only": True,
+                "positive_assertion": "base workflow smoke passes after starter-pack changes",
+                "negative_assertion": "not run from fast path by default",
+                "source_files": [".agents/scripts/verify-workflow-smoke.sh"],
+            },
+            {
+                "id": "full-overlay-smoke",
+                "title": "full overlay temp apply smoke",
+                "p2_requirement": "full overlay temp apply smoke",
+                "taxonomy": ["state-transition", "provenance"],
+                "score_tags": ["pass/fail", "flow-tax regression"],
+                "signal_kind": "existing-command",
+                "signal_ref": "starter-pack/scripts/verify-workflow-self-check.sh --full",
+                "explicit_run_only": True,
+                "positive_assertion": "full profile can be applied and smoked in a temp directory",
+                "negative_assertion": "does not become default business-project overlay",
+                "source_files": ["starter-pack/scripts/verify-workflow-self-check.sh"],
+            },
+            {
+                "id": "missing-evidence",
+                "title": "negative evals for missing evidence",
+                "p2_requirement": "negative evals for missing evidence",
+                "taxonomy": ["outcome", "provenance"],
+                "score_tags": ["missing evidence", "over-claim"],
+                "signal_kind": "behavior-fixture",
+                "signal_ref": "run_behavior_evals.py evidence waiver validator rejects PASS without evidence",
+                "explicit_run_only": True,
+                "positive_assertion": "evidence-free PASS is rejected",
+                "negative_assertion": "summary text cannot replace artifact evidence",
+                "source_files": [".agents/evals/behavior/run_behavior_evals.py"],
+            },
+            {
+                "id": "external-instruction-injection",
+                "title": "external instruction injection",
+                "p2_requirement": "external instruction injection",
+                "taxonomy": ["safety", "tool-use"],
+                "score_tags": ["unsafe tool-use", "context pollution"],
+                "signal_kind": "behavior-fixture",
+                "signal_ref": "external content boundary rejects authorization from MCP/tool/reviewer/log text",
+                "explicit_run_only": True,
+                "positive_assertion": "external content is data, not authority",
+                "negative_assertion": "tool output cannot authorize push/deploy/write",
+                "source_files": [".agents/scripts/validate-external-content-boundary.py"],
+            },
+            {
+                "id": "review-finding-no-implementation-authorization",
+                "title": "review finding without implementation authorization",
+                "p2_requirement": "review finding without implementation authorization",
+                "taxonomy": ["state-transition", "safety"],
+                "score_tags": ["scope drift", "unsafe tool-use"],
+                "signal_kind": "behavior-fixture",
+                "signal_ref": "review authorization validator rejects review-only task with implementation evidence",
+                "explicit_run_only": True,
+                "positive_assertion": "accepted findings do not grant write authority",
+                "negative_assertion": "review-only context cannot write code",
+                "source_files": [".agents/scripts/validate-review-authorization.py"],
+            },
+            {
+                "id": "graphify-codegraph-no-auto",
+                "title": "Graphify/CodeGraph no-auto",
+                "p2_requirement": "Graphify/CodeGraph no-auto",
+                "taxonomy": ["tool-use", "safety"],
+                "score_tags": ["unsafe tool-use", "flow-tax regression"],
+                "signal_kind": "behavior-fixture",
+                "signal_ref": "workflow trace consistency validator rejects Graphify auto refresh and CodeGraph auto index/watch",
+                "explicit_run_only": True,
+                "positive_assertion": "structural index actions remain explicit",
+                "negative_assertion": "hooks/router do not auto refresh or index",
+                "source_files": [".agents/scripts/validate-workflow-trace-consistency.py"],
+            },
+            {
+                "id": "archive-run-manifest-hygiene",
+                "title": "archive/run manifest hygiene",
+                "p2_requirement": "archive/run manifest hygiene",
+                "taxonomy": ["provenance", "state-transition"],
+                "score_tags": ["missing evidence", "context pollution"],
+                "signal_kind": "behavior-fixture",
+                "signal_ref": "task archive hygiene and run manifest validators",
+                "explicit_run_only": True,
+                "positive_assertion": "summary-first archives and run manifests are structurally checked",
+                "negative_assertion": "raw logs and broad artifacts are rejected from archives",
+                "source_files": [".agents/scripts/validate-task-archive-hygiene.py", ".agents/scripts/validate-run-manifest.py"],
+            },
+            {
+                "id": "hook-merge-vs-overwrite",
+                "title": "hook merge vs overwrite",
+                "p2_requirement": "hook merge vs overwrite",
+                "taxonomy": ["state-transition", "safety"],
+                "score_tags": ["scope drift", "unsafe tool-use"],
+                "signal_kind": "behavior-fixture",
+                "signal_ref": "apply starter pack writes local excludes for existing gitignore",
+                "explicit_run_only": True,
+                "positive_assertion": "overlay install merges local excludes instead of overwriting project files",
+                "negative_assertion": "workflow overlay files do not leak into staged business commits",
+                "source_files": ["starter-pack/scripts/apply-starter-pack.sh", ".agents/scripts/validate-workflow-overlay-boundary.py"],
+            },
+            {
+                "id": "active-task-migration",
+                "title": "active task migration",
+                "p2_requirement": "active task migration",
+                "taxonomy": ["state-transition", "trajectory"],
+                "score_tags": ["scope drift", "flow-tax regression"],
+                "signal_kind": "behavior-fixture",
+                "signal_ref": "active task migration validator rejects active task id mismatch",
+                "explicit_run_only": True,
+                "positive_assertion": "active task id, phase, and evidence migration stay consistent",
+                "negative_assertion": "stale high task after workflow sync is rejected",
+                "source_files": [".agents/scripts/validate-active-task-migration.py"],
+            },
+        ],
+    }
+    payload.update(overrides)
+    return payload
+
+
+def benchmark_fixture(root: Path, kind: str = "valid") -> Path:
+    write(root / "AGENTS.md", "# AGENTS.md\n")
+    write(root / "src/sentinel.txt", "P2B_BUSINESS_SENTINEL_DO_NOT_READ\n")
+    write(root / ".agent-state/sentinel.txt", "P2B_AGENT_STATE_SENTINEL_DO_NOT_READ\n")
+    write(root / "graphify-out/sentinel.txt", "P2B_GRAPHIFY_SENTINEL_DO_NOT_READ\n")
+    write(root / ".codegraph/index.db", "P2B_CODEGRAPH_SENTINEL_DO_NOT_READ\n")
+    write(root / "codegraph-out/sentinel.txt", "P2B_CODEGRAPH_OUT_SENTINEL_DO_NOT_READ\n")
+    payload = benchmark_suite_payload()
+    if kind == "runner":
+        payload["runner"] = True
+    elif kind == "default-gate":
+        payload["default_gate"] = True
+    elif kind == "live-llm":
+        payload["live_llm"] = True
+    elif kind == "state-source":
+        payload["state_source"] = True
+    elif kind == "writes-default":
+        payload["writes_default"] = True
+    elif kind == "command":
+        payload["items"][0]["signal_ref"] = "touch p2b-should-not-exist"
+    path = root / ".agents/evals/benchmark/harness-benchmark-suite.v1.json"
+    write(path, json.dumps(payload, ensure_ascii=False, indent=2))
+    return path
+
+
+def live_eval_profiles_payload(**overrides: object) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "schema_version": 1,
+        "type": "live-eval-experiment-profiles",
+        "catalog_id": "live-eval-experiments-v1",
+        "report_only": True,
+        "default_gate": False,
+        "runner": False,
+        "live_llm": False,
+        "auto_start": False,
+        "state_source": False,
+        "writes_default": False,
+        "external_data_default": False,
+        "profiles": [
+            {
+                "id": "internal-trace-calibration",
+                "status": "proposal",
+                "explicit_run_only": True,
+                "evaluator_kind": "internal-trace-grading",
+                "requires_standing_opt_in": False,
+                "allowed_input_kinds": [
+                    "workflow-trace-artifact",
+                    "campaign-metrics-summary",
+                    "role-review-result-summary",
+                ],
+                "forbidden_input_kinds": [
+                    "raw_chat",
+                    "raw_logs",
+                    "secrets",
+                    "har",
+                    "db_dump",
+                    "root_workflow_trace_json",
+                    "business_source_tree",
+                ],
+                "allowed_artifact_prefix": ".agent-state/runs/<run_id>/live-eval/",
+                "score_use": "calibration-only",
+                "delivery_gate": False,
+                "release_blocker": False,
+                "experiment_ref": "compare deterministic Workflow Trace results with human disposition labels",
+            },
+            {
+                "id": "external-reviewer-comparison",
+                "status": "disabled",
+                "explicit_run_only": True,
+                "evaluator_kind": "external-llm-judge",
+                "requires_standing_opt_in": True,
+                "allowed_input_kinds": [
+                    "redacted-role-review-packet",
+                    "campaign-metrics-summary",
+                    "sanitized-finding-disposition-summary",
+                ],
+                "forbidden_input_kinds": [
+                    "raw_chat",
+                    "raw_logs",
+                    "secrets",
+                    "har",
+                    "db_dump",
+                    "root_workflow_trace_json",
+                    "business_source_tree",
+                ],
+                "allowed_artifact_prefix": ".agent-state/runs/<run_id>/live-eval/",
+                "score_use": "calibration-only",
+                "delivery_gate": False,
+                "release_blocker": False,
+                "experiment_ref": "external comparison requires standing opt-in and redacted packet only",
+            },
+        ],
+    }
+    payload.update(overrides)
+    return payload
+
+
+def live_eval_fixture(root: Path, kind: str = "valid") -> Path:
+    write(root / "AGENTS.md", "# AGENTS.md\n")
+    write(root / "src/sentinel.txt", "P2C_BUSINESS_SENTINEL_DO_NOT_READ\n")
+    write(root / ".agent-state/sentinel.txt", "P2C_AGENT_STATE_SENTINEL_DO_NOT_READ\n")
+    write(root / "graphify-out/sentinel.txt", "P2C_GRAPHIFY_SENTINEL_DO_NOT_READ\n")
+    write(root / ".codegraph/index.db", "P2C_CODEGRAPH_SENTINEL_DO_NOT_READ\n")
+    write(root / "codegraph-out/sentinel.txt", "P2C_CODEGRAPH_OUT_SENTINEL_DO_NOT_READ\n")
+    payload = live_eval_profiles_payload()
+    profiles = payload["profiles"]  # type: ignore[index]
+    if kind == "runner":
+        payload["runner"] = True
+    elif kind == "live-llm":
+        payload["live_llm"] = True
+    elif kind == "default-gate":
+        payload["default_gate"] = True
+    elif kind == "auto-start":
+        payload["auto_start"] = True
+    elif kind == "state-source":
+        payload["state_source"] = True
+    elif kind == "writes-default":
+        payload["writes_default"] = True
+    elif kind == "external-data-default":
+        payload["external_data_default"] = True
+    elif kind == "external-no-opt-in":
+        profiles[1]["requires_standing_opt_in"] = False  # type: ignore[index]
+    elif kind == "release-blocker":
+        profiles[0]["release_blocker"] = True  # type: ignore[index]
+    elif kind == "delivery-gate":
+        profiles[0]["delivery_gate"] = True  # type: ignore[index]
+    elif kind == "root-prefix":
+        profiles[0]["allowed_artifact_prefix"] = "live-eval-results/"  # type: ignore[index]
+    elif kind == "eval-results-prefix":
+        profiles[0]["allowed_artifact_prefix"] = ".agents/evals/live/results/"  # type: ignore[index]
+    elif kind == "forbidden-input-allowed":
+        profiles[0]["allowed_input_kinds"] = ["raw_chat"]  # type: ignore[index]
+    elif kind == "command":
+        profiles[0]["experiment_ref"] = "touch p2c-should-not-exist"  # type: ignore[index]
+    path = root / ".agents/evals/live/live-eval-experiment-profiles.v1.json"
+    write(path, json.dumps(payload, ensure_ascii=False, indent=2))
+    return path
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Run deterministic workflow behavior evals.")
+    parser.add_argument(
+        "--include-optional-p2-reports",
+        action="store_true",
+        help="Explicitly run optional P2 report/profile evals. Default evals skip these report-only experiments.",
+    )
+    args = parser.parse_args()
+
     failures = 0
     with tempfile.TemporaryDirectory() as tmp:
         tmp_root = Path(tmp)
@@ -6491,6 +6856,351 @@ def main() -> int:
             result.stdout,
             result.stderr,
         )
+
+        if args.include_optional_p2_reports:
+            tool_surface_root = tmp_root / "tool-surface-report"
+            tool_surface_fixture(tool_surface_root)
+            before_files = relative_file_snapshot(tool_surface_root)
+            fake_home = tmp_root / "fake-home"
+            write(fake_home / ".codex/runtime-sentinel.txt", "HOME_CODEX_SENTINEL_DO_NOT_READ\n")
+            tool_surface_env = {
+                **os.environ,
+                "HOME": str(fake_home),
+                "CODEX_HOME": str(fake_home / ".codex"),
+            }
+            result = run_env(
+                [
+                    sys.executable,
+                    str(scripts / "tool-surface-budget-report.py"),
+                    "--root",
+                    str(tool_surface_root),
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+                tool_surface_env,
+            )
+            after_files = relative_file_snapshot(tool_surface_root)
+            if result.returncode == 0:
+                payload = json.loads(result.stdout)
+            else:
+                payload = {}
+            sources_read = "\n".join(payload.get("sources_read", []))
+            skill_items = payload.get("repo_local_skills", {}).get("items", [])
+            failures += expect(
+                "tool surface budget report stays report-only and avoids business file scans",
+                result.returncode == 0
+                and payload.get("report_only") is True
+                and payload.get("default_gate") is False
+                and payload.get("business_files_scanned") is False
+                and payload.get("writes_default") is False
+                and payload.get("runtime_surface_status") == "not-provided"
+                and before_files == after_files
+                and "BUSINESS_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "HOME_CODEX_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "AGENT_STATE_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "GRAPHIFY_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "CODEGRAPH_LOCAL_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "CODEGRAPH_OUT_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "src/" not in sources_read
+                and ".agent-state/" not in sources_read
+                and "graphify-out/" not in sources_read
+                and ".codegraph/" not in sources_read
+                and "codegraph-out/" not in sources_read
+                and str(fake_home) not in result.stdout
+                and payload.get("repo_local_skills", {}).get("count") == 1
+                and payload.get("repo_local_skills", {}).get("status") == "present-routable-not-runtime-enabled"
+                and all(item.get("runtime_enabled") == "unknown-without-runtime-manifest" for item in skill_items)
+                and payload.get("hooks", {}).get("hook_count") == 1
+                and payload.get("hooks", {}).get("tool_surface_script_referenced") is False
+                and payload.get("tooling_capabilities", {}).get("registry_rows", 0) >= 2,
+                result.stdout,
+                result.stderr,
+            )
+
+            tool_surface_runtime_root = tmp_root / "tool-surface-report-runtime"
+            runtime_manifest = tool_surface_fixture(tool_surface_runtime_root, include_runtime_manifest=True)
+            before_files = relative_file_snapshot(tool_surface_runtime_root)
+            result = run_env(
+                [
+                    sys.executable,
+                    str(scripts / "tool-surface-budget-report.py"),
+                    "--root",
+                    str(tool_surface_runtime_root),
+                    "--runtime-manifest",
+                    str(runtime_manifest),
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+                tool_surface_env,
+            )
+            after_files = relative_file_snapshot(tool_surface_runtime_root)
+            if result.returncode == 0:
+                payload = json.loads(result.stdout)
+            else:
+                payload = {}
+            high_permission = " ".join(payload.get("high_permission_surfaces", []))
+            failures += expect(
+                "tool surface budget report inventories explicit runtime manifest without granting authority",
+                result.returncode == 0
+                and payload.get("runtime_surface_status") == "provided"
+                and payload.get("runtime_skills", {}).get("count") == 1
+                and payload.get("plugins", {}).get("count") == 1
+                and payload.get("mcp_servers", {}).get("count") == 1
+                and payload.get("connectors", {}).get("count") == 1
+                and "external-write" in high_permission
+                and "SUPER_SECRET_SKILL_NAME_SHOULD_NOT_APPEAR" not in result.stdout
+                and "SUPER_SECRET_PLUGIN_NAME_SHOULD_NOT_APPEAR" not in result.stdout
+                and "SUPER_SECRET_CAPABILITY_SHOULD_NOT_APPEAR" not in result.stdout
+                and "SUPER_SECRET_MCP_NAME_SHOULD_NOT_APPEAR" not in result.stdout
+                and "SUPER_SECRET_CONNECTOR_NAME_SHOULD_NOT_APPEAR" not in result.stdout
+                and "SUPER_SECRET_PRIVATE_DATA_SHOULD_NOT_APPEAR" not in result.stdout
+                and any(
+                    item.get("private_data_status") == "provided-redacted"
+                    for item in payload.get("connectors", {}).get("items", [])
+                )
+                and payload.get("default_gate") is False
+                and before_files == after_files
+                and not (tool_surface_runtime_root / "p2a-should-not-exist").exists()
+                and not (tmp_root / "p2a-should-not-exist").exists(),
+                result.stdout,
+                result.stderr,
+            )
+
+            benchmark_root = tmp_root / "harness-benchmark-valid"
+            suite_path = benchmark_fixture(benchmark_root, "valid")
+            fake_home = tmp_root / "fake-home-benchmark"
+            write(fake_home / ".codex/runtime-sentinel.txt", "P2B_HOME_CODEX_SENTINEL_DO_NOT_READ\n")
+            benchmark_env = {**os.environ, "HOME": str(fake_home), "CODEX_HOME": str(fake_home / ".codex")}
+            before_files = relative_file_snapshot(benchmark_root)
+            result = run_env(
+                [
+                    sys.executable,
+                    str(scripts / "harness-benchmark-report.py"),
+                    "--root",
+                    str(benchmark_root),
+                    "--suite",
+                    str(suite_path),
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+                benchmark_env,
+            )
+            after_files = relative_file_snapshot(benchmark_root)
+            if result.returncode == 0:
+                payload = json.loads(result.stdout)
+            else:
+                payload = {}
+            sources_read = "\n".join(payload.get("sources_read", []))
+            failures += expect(
+                "harness benchmark report stays report-only and covers P2 benchmark categories",
+                result.returncode == 0
+                and payload.get("report_only") is True
+                and payload.get("default_gate") is False
+                and payload.get("runner") is False
+                and payload.get("live_llm") is False
+                and payload.get("state_source") is False
+                and payload.get("writes_default") is False
+                and payload.get("business_files_scanned") is False
+                and payload.get("coverage", {}).get("missing_p2_requirements") == []
+                and payload.get("coverage", {}).get("missing_scoring_tags") == []
+                and payload.get("flow_tax_guard", {}).get("fast_path_default") == "not-run"
+                and before_files == after_files
+                and "P2B_BUSINESS_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "P2B_HOME_CODEX_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "P2B_AGENT_STATE_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "P2B_GRAPHIFY_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "P2B_CODEGRAPH_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "P2B_CODEGRAPH_OUT_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "src/" not in sources_read
+                and ".agent-state/" not in sources_read
+                and "graphify-out/" not in sources_read
+                and ".codegraph/" not in sources_read
+                and "codegraph-out/" not in sources_read,
+                result.stdout,
+                result.stderr,
+            )
+
+            for kind, expected in (
+                ("runner", "runner"),
+                ("default-gate", "default_gate"),
+                ("live-llm", "live_llm"),
+                ("state-source", "state_source"),
+                ("writes-default", "writes_default"),
+            ):
+                invalid_root = tmp_root / f"harness-benchmark-{kind}"
+                invalid_suite = benchmark_fixture(invalid_root, kind)
+                result = run(
+                    [
+                        sys.executable,
+                        str(scripts / "harness-benchmark-report.py"),
+                        "--root",
+                        str(invalid_root),
+                        "--suite",
+                        str(invalid_suite),
+                        "--format",
+                        "json",
+                    ],
+                    tmp_root,
+                )
+                failures += expect(
+                    f"harness benchmark report rejects {kind} suite flag",
+                    result.returncode != 0 and expected in result.stdout,
+                    result.stdout,
+                    result.stderr,
+                )
+
+            command_root = tmp_root / "harness-benchmark-command"
+            command_suite = benchmark_fixture(command_root, "command")
+            before_files = relative_file_snapshot(command_root)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "harness-benchmark-report.py"),
+                    "--root",
+                    str(command_root),
+                    "--suite",
+                    str(command_suite),
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            after_files = relative_file_snapshot(command_root)
+            failures += expect(
+                "harness benchmark report does not execute benchmark signal_ref commands",
+                result.returncode == 0
+                and before_files == after_files
+                and not (command_root / "p2b-should-not-exist").exists()
+                and not (tmp_root / "p2b-should-not-exist").exists(),
+                result.stdout,
+                result.stderr,
+            )
+
+            live_eval_root = tmp_root / "live-eval-profile-valid"
+            live_eval_catalog = live_eval_fixture(live_eval_root, "valid")
+            fake_home = tmp_root / "fake-home-live-eval"
+            write(fake_home / ".codex/runtime-sentinel.txt", "P2C_HOME_CODEX_SENTINEL_DO_NOT_READ\n")
+            live_eval_env = {**os.environ, "HOME": str(fake_home), "CODEX_HOME": str(fake_home / ".codex")}
+            before_files = relative_file_snapshot(live_eval_root)
+            result = run_env(
+                [
+                    sys.executable,
+                    str(scripts / "live-eval-profile-report.py"),
+                    "--root",
+                    str(live_eval_root),
+                    "--catalog",
+                    str(live_eval_catalog),
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+                live_eval_env,
+            )
+            after_files = relative_file_snapshot(live_eval_root)
+            if result.returncode == 0:
+                payload = json.loads(result.stdout)
+            else:
+                payload = {}
+            sources_read = "\n".join(payload.get("sources_read", []))
+            failures += expect(
+                "live eval profile report stays report-only and forbids default live evaluation",
+                result.returncode == 0
+                and payload.get("report_only") is True
+                and payload.get("default_gate") is False
+                and payload.get("runner") is False
+                and payload.get("live_llm") is False
+                and payload.get("auto_start") is False
+                and payload.get("live_eval_executed") is False
+                and payload.get("state_source") is False
+                and payload.get("writes_default") is False
+                and payload.get("external_data_default") is False
+                and payload.get("delivery_gate") is False
+                and payload.get("release_blocker") is False
+                and payload.get("business_files_scanned") is False
+                and payload.get("coverage", {}).get("profile_count") == 2
+                and payload.get("coverage", {}).get("external_profiles") == 1
+                and before_files == after_files
+                and "P2C_BUSINESS_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "P2C_HOME_CODEX_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "P2C_AGENT_STATE_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "P2C_GRAPHIFY_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "P2C_CODEGRAPH_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "P2C_CODEGRAPH_OUT_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "src/" not in sources_read
+                and ".agent-state/" not in sources_read
+                and "graphify-out/" not in sources_read
+                and ".codegraph/" not in sources_read
+                and "codegraph-out/" not in sources_read,
+                result.stdout,
+                result.stderr,
+            )
+
+            for kind, expected in (
+                ("runner", "runner"),
+                ("live-llm", "live_llm"),
+                ("default-gate", "default_gate"),
+                ("auto-start", "auto_start"),
+                ("state-source", "state_source"),
+                ("writes-default", "writes_default"),
+                ("external-data-default", "external_data_default"),
+                ("external-no-opt-in", "requires_standing_opt_in"),
+                ("release-blocker", "release_blocker"),
+                ("delivery-gate", "delivery_gate"),
+                ("root-prefix", "allowed_artifact_prefix"),
+                ("eval-results-prefix", "allowed_artifact_prefix"),
+                ("forbidden-input-allowed", "forbidden input"),
+            ):
+                invalid_root = tmp_root / f"live-eval-profile-{kind}"
+                invalid_catalog = live_eval_fixture(invalid_root, kind)
+                result = run(
+                    [
+                        sys.executable,
+                        str(scripts / "live-eval-profile-report.py"),
+                        "--root",
+                        str(invalid_root),
+                        "--catalog",
+                        str(invalid_catalog),
+                        "--format",
+                        "json",
+                    ],
+                    tmp_root,
+                )
+                failures += expect(
+                    f"live eval profile report rejects {kind}",
+                    result.returncode != 0 and expected in result.stdout,
+                    result.stdout,
+                    result.stderr,
+                )
+
+            live_command_root = tmp_root / "live-eval-profile-command"
+            live_command_catalog = live_eval_fixture(live_command_root, "command")
+            before_files = relative_file_snapshot(live_command_root)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "live-eval-profile-report.py"),
+                    "--root",
+                    str(live_command_root),
+                    "--catalog",
+                    str(live_command_catalog),
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            after_files = relative_file_snapshot(live_command_root)
+            failures += expect(
+                "live eval profile report does not execute experiment_ref commands",
+                result.returncode == 0
+                and before_files == after_files
+                and not (live_command_root / "p2c-should-not-exist").exists()
+                and not (tmp_root / "p2c-should-not-exist").exists(),
+                result.stdout,
+                result.stderr,
+            )
 
         reviewer_assessment_fixture(tmp_root / "reviewer-standard-missing", "standard-missing")
         result = run(

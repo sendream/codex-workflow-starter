@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "type": "live-eval-experiment-profiles",
+  "catalog_id": "live-eval-experiments-v1",
+  "report_only": true,
+  "default_gate": false,
+  "runner": false,
+  "live_llm": false,
+  "auto_start": false,
+  "state_source": false,
+  "writes_default": false,
+  "external_data_default": false,
+  "profiles": [
+    {
+      "id": "internal-trace-calibration",
+      "status": "proposal",
+      "explicit_run_only": true,
+      "evaluator_kind": "internal-trace-grading",
+      "requires_standing_opt_in": false,
+      "allowed_input_kinds": [
+        "workflow-trace-artifact",
+        "campaign-metrics-summary",
+        "role-review-result-summary"
+      ],
+      "forbidden_input_kinds": [
+        "raw_chat",
+        "raw_logs",
+        "secrets",
+        "har",
+        "db_dump",
+        "root_workflow_trace_json",
+        "business_source_tree"
+      ],
+      "allowed_artifact_prefix": ".agent-state/runs/<run_id>/live-eval/",
+      "score_use": "calibration-only",
+      "delivery_gate": false,
+      "release_blocker": false,
+      "experiment_ref": "Compare deterministic Workflow Trace and reviewer dispositions against a human-reviewed calibration sample."
+    },
+    {
+      "id": "external-reviewer-comparison",
+      "status": "disabled",
+      "explicit_run_only": true,
+      "evaluator_kind": "external-llm-judge",
+      "requires_standing_opt_in": true,
+      "allowed_input_kinds": [
+        "redacted-role-review-packet",
+        "campaign-metrics-summary",
+        "sanitized-finding-disposition-summary"
+      ],
+      "forbidden_input_kinds": [
+        "raw_chat",
+        "raw_logs",
+        "secrets",
+        "har",
+        "db_dump",
+        "root_workflow_trace_json",
+        "business_source_tree"
+      ],
+      "allowed_artifact_prefix": ".agent-state/runs/<run_id>/live-eval/",
+      "score_use": "calibration-only",
+      "delivery_gate": false,
+      "release_blocker": false,
+      "experiment_ref": "External evaluator comparison requires standing opt-in and sanitized packet inputs only."
+    }
+  ]
+}

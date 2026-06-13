@@ -1,38 +1,38 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260613-harness-p0-refactor`
+- Active task id: `20260613-harness-p2-optional-eval`
 
 | item | value |
 |---|---|
-| active_task_id | `20260613-harness-p0-refactor` |
-| phase | validating |
-| status | implementation complete; final review/final response pending |
+| active_task_id | `20260613-harness-p2-optional-eval` |
+| phase | completed |
+| status | P2-A/P2-B/P2-C complete; final multi-agent review PASS |
 | last_updated | 2026-06-13 |
-| summary | Implemented harness hardening for external-content authority, eval taxonomy, stale assumptions, and Structural Index pilot-effect metrics. Each module received read-only subagent pre/post review; final multi-agent review found S2/S3 issues that were fixed and revalidated. |
+| summary | Added report-only optional tooling surface inventory, static harness benchmark catalog/report, and explicit live-eval experiment profile scaffold. All three are guarded against default runner/gate/live-eval/state/write behavior, excluded from default paths, and runtime manifest output is redacted. |
 
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
 | risk_tier | high | task_plan.md#Risk Tier | workflow source repo change |
-| module_a_pre_review | pass | subagent report | external content boundary plan accepted |
-| module_a_implementation | pass | diff + eval | external-content validator/case/fixtures added |
-| module_a_post_review | pass | subagent report | case-54 required-case gap fixed |
-| module_b_pre_review | pass | subagent report | taxonomy/register minimal landing accepted |
-| module_b_implementation | pass | red-green smoke/eval | taxonomy + stale register + case-55 |
-| module_b_post_review | pass | subagent report | S3 smoke marker fixed |
-| module_c_pre_review | pass | subagent report | optional pilot effect table recommended |
-| module_c_implementation | pass | red-green smoke/eval | progress table + case-31 + smoke markers |
-| module_c_post_review | pass | subagent report | S3 smoke marker fixed |
-| final_multi_agent_review | pass-with-fixes | three subagent reports | S2 trigger/path issues fixed; S3 fixture added |
-| validation | pass | commands below | py_compile, shell syntax, eval, smoke, diff check |
+| p2a_pre_review | pass | subagent report | P2-A report-only plan accepted |
+| p2a_implementation | pass | behavior eval + smoke | tool surface report added |
+| p2a_post_review | pass-with-fixes | subagent report | source/runtime/no-exec coverage strengthened |
+| p2b_pre_review | pass | subagent report | static benchmark catalog/report recommended |
+| p2b_implementation | pass | behavior eval + smoke | harness benchmark suite/report added |
+| p2b_post_review | pass-with-s3 | subagent report | `writes_default` and `codegraph-out` coverage fixed |
+| p2c_pre_review | pass | subagent report | live eval profile-only scaffold recommended |
+| p2c_implementation | pass | behavior eval + smoke | live-eval profile catalog/report added |
+| p2c_post_review | pass-with-s3 | subagent report | `live_llm=false` guard added and confirmed |
+| final_multi_agent_review | pass | subagent reports | flow-tax and integration reviewers found no S0/S1/S2; security S2 redaction issue fixed and rechecked PASS |
+| validation | pass | commands below | py_compile, shell syntax, behavior eval, workflow eval, smoke pass |
 
 ## Review / Audit Boundary
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user request to implement the plan with module-by-module subagent review |
+| Authorization source | user request to implement P2 with module-by-module subagent review |
 | Allowed write scope | workflow source repo starter-pack/docs/root three files |
 | Prohibited actions | business project writes / deploy / push / global Codex Home modification |
 | Finding disposition policy | implementation-approved |
@@ -41,86 +41,92 @@
 ## Multi-Agent Review Summary
 | stage | role / focus | verdict | disposition |
 |---|---|---|---|
-| module A pre | external content boundary | needs-fix | accepted |
-| module A post | case integration | needs-fix S2 | accepted |
-| module B pre | eval taxonomy / stale assumptions | needs-fix | accepted |
-| module B post | non-state/non-runner boundary | pass S3 | accepted |
-| module C pre | Structural Index pilot effect | needs-light-addition | accepted |
-| module C post | optional/non-gating check | pass S3 | accepted |
-| final A | safety / authority / second state source | pass S2/S3 | accepted and fixed |
-| final B | complexity / flow tax / duplication | pass S2 | accepted and fixed |
-| final C | verification coverage | needs-fix S1/S2/S3 | S1 noted as commit risk; S2/S3 fixed |
+| P2-A pre | optional tool surface report | accepted | implemented |
+| P2-A post | report-only/no-scan/no-default-path | pass after fixes | accepted S2/S3 coverage hardening |
+| P2-B pre | static benchmark catalog/report | accepted | implemented |
+| P2-B post | benchmark report-only/no-runner | pass S3 | fixed and confirmed |
+| P2-C pre | live eval experiment profile | accepted | implemented profile-only scaffold |
+| P2-C post | live eval no-runner/no-gate/no-external-default | pass S3 | fixed and confirmed |
+| Final review | default-path / integration / security boundary | pass after fixes | S1/S2 default-path issues closed; runtime manifest redaction S2 fixed and rechecked |
 
 ## Isolated Reviewer
 | item | value |
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | User explicitly requested module-by-module and final subagent review. These were read-only chat subagent checks, not formal Policy-Auto Role Reviewer packets. |
+| Reason | User explicitly requested module-by-module subagent review. These were read-only chat subagent checks, not formal Role Review Packets. |
 | Authorization scope | task |
-| Authorization source | user request to use subagents before and after each module |
+| Authorization source | user request |
 | Start required | no |
 | Start result | not-needed |
 | Reviewer tool | not-needed |
 | Model policy | inherited current session |
 | Runtime-enforced budget | not-needed |
 | Packet validator status | not-needed |
-| Verdict | accepted findings implemented or recorded as commit risk |
+| Verdict | accepted findings implemented; final subagent review PASS |
 
 ## Changed Files Manifest
 | path | type | reason |
 |---|---|---|
-| `docs/harness-refactor-final-plan.md` | added | detailed harness refactor plan |
-| `starter-pack/project/.agents/scripts/validate-external-content-boundary.py` | added | explicit artifact validator for untrusted external content authority |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | external content boundary fixtures, summary command fixture, symlink-before-read fixture |
-| `starter-pack/project/.agents/evals/case-31-graphify-decision.md` | modified | optional Structural Index pilot effect boundary |
-| `starter-pack/project/.agents/evals/case-54-external-content-boundary.md` | added | external content boundary scenario |
-| `starter-pack/project/.agents/evals/case-55-eval-taxonomy-and-stale-assumptions.md` | added | taxonomy/register boundary scenario |
-| `starter-pack/project/.agents/references/validator-map.md` | modified | eval taxonomy and narrowed external-content validator trigger |
-| `starter-pack/project/.agents/references/workflow-details.md` | modified | external content logs/tool output definition and stale-assumption register |
-| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | modified | required cases include case-54/case-55 |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | smoke markers for new boundaries |
-| `starter-pack/project/.agents/templates/progress.md` | modified | optional Structural Index Pilot Effect table |
-| `task_plan.md`, `findings.md`, `progress.md` | modified | current active task state |
+| `docs/dynamic-agent-integration-plan.md` | modified | note P2-C live-eval profile scaffold and runtime deferral |
+| `starter-pack/project/.agents/scripts/tool-surface-budget-report.py` | added | optional report-only skill/plugin/tool surface inventory |
+| `starter-pack/project/.agents/scripts/harness-benchmark-report.py` | added | optional report-only benchmark suite summarizer |
+| `starter-pack/project/.agents/scripts/live-eval-profile-report.py` | added | optional report-only live-eval experiment profile validator |
+| `starter-pack/project/.agents/evals/benchmark/harness-benchmark-suite.v1.json` | added | static harness benchmark catalog |
+| `starter-pack/project/.agents/evals/live/live-eval-experiment-profiles.v1.json` | added | static live-eval experiment profile catalog |
+| `starter-pack/project/.agents/evals/optional/p2-tool-surface-budget-report.md` | added | P2-A optional eval case, excluded from default `case-*.md` scan |
+| `starter-pack/project/.agents/evals/optional/p2-harness-benchmark-suite.md` | added | P2-B optional eval case, excluded from default `case-*.md` scan |
+| `starter-pack/project/.agents/evals/optional/p2-live-eval-experiment-profile.md` | added | P2-C optional eval case, excluded from default `case-*.md` scan |
+| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | P2-A/B/C positive and negative fixtures |
+| `starter-pack/project/.agents/references/validator-map.md` | modified | optional report rows and no-default-gate wording |
+| `starter-pack/project/.agents/references/workflow-details.md` | modified | live-eval experiment profile policy |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | smoke markers and default-path exclusion checks |
+| `task_plan.md`, `findings.md`, `progress.md` | modified | current P2 active task state |
 
 ## Validation
 | command | exit_code | result | artifact |
 |---|---:|---|---|
-| `python3 -m py_compile starter-pack/project/.agents/scripts/validate-external-content-boundary.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal output observed |
-| `sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh && sh -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | terminal output observed |
-| `cd starter-pack/project && python3 .agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal output observed; focused red-green confirmed before fix |
-| `cd starter-pack/project && bash .agents/scripts/run-workflow-evals.sh` | 0 | pass | terminal output observed |
-| `cd starter-pack/project && bash .agents/scripts/verify-workflow-smoke.sh` | 0 | pass | terminal output observed |
-| `git diff --check` | 0 | pass | no output |
+| `python3 -m py_compile starter-pack/project/.agents/scripts/tool-surface-budget-report.py starter-pack/project/.agents/scripts/harness-benchmark-report.py starter-pack/project/.agents/scripts/live-eval-profile-report.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal output observed |
+| `python3 starter-pack/project/.agents/scripts/harness-benchmark-report.py --root starter-pack/project --format json` | 0 | pass | terminal output observed |
+| `python3 starter-pack/project/.agents/scripts/live-eval-profile-report.py --root starter-pack/project --format json` | 0 | pass | terminal output observed |
+| `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal output observed; optional P2 report tests skipped by default |
+| `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py --include-optional-p2-reports` | 0 | pass | terminal output observed; explicit P2 report/profile tests run; fake runtime secrets not emitted |
+| direct runtime manifest redaction smoke for `tool-surface-budget-report.py` | 0 | pass | terminal output observed; `SUPER_SECRET_` absent and `private_data_status=provided-redacted` present |
+| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | terminal output observed |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | terminal output observed |
+| `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | terminal output observed |
+| `git diff --check` | 0 | pass | terminal output observed |
+| `starter-pack/scripts/verify-workflow-self-check.sh` | 0 | pass | terminal output observed; legacy archive hygiene warnings only |
+| `python3 starter-pack/project/.agents/scripts/validate-active-task-migration.py --root /home/lsy/code/codex-workflow --format json` | 0 | pass | terminal output observed |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
 |---|---|---|---|---|
-| durable run manifests for short local validation | This is a workflow source editing task with short local outputs; no release artifact or external-system deploy. | command + exit code in Validation table | yes | future release or external-system tasks should create durable run manifests |
-| untracked file staging | User did not request commit/push in this turn. | `git status --short` identifies new files to include later | conditional | if committing, stage/include all listed new files |
+| durable run manifests for short local validation | Workflow source editing task with short local outputs; no release artifact or external-system deploy. | command + exit code in Validation table | yes | future release/external-system tasks should capture durable run manifests |
+| untracked file staging | User has not requested commit/push in this turn. | `git status --short` identifies new files to include later | conditional | if committing, stage/include all listed P2 files |
 
 ## Final Evidence Ledger
 | acceptance id | scenario id | case class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|
-| HR-A1 | HR-S1 | negative | PASS | manual note: external content behavior fixtures passed | PASS | manual note: terminal output observed | includes symlink-before-read and command-like summary regression |
-| HR-A2 | HR-S2 | positive | PASS | manual note: smoke marker checks passed | PASS | manual note: terminal output observed | taxonomy remains non-gating |
-| HR-A3 | HR-S3 | positive | PASS | manual note: smoke marker checks passed | PASS | manual note: terminal output observed | stale register remains reference-only |
-| HR-A4 | HR-S4 | positive | PASS | manual note: smoke + case-31 checks passed | PASS | manual note: terminal output observed | pilot effect remains optional/non-evidence |
-| HR-A5 | HR-S5 | positive | PASS | manual note: py_compile, shell syntax, eval, smoke, diff check passed | PASS | manual note: terminal output observed | no known local validation failures |
+| P2-A1 | P2-S1 | boundary | PASS | explicit optional P2 behavior eval and direct runtime redaction smoke passed | PASS | manual note: short local validation output observed in current Codex session; command and exit code recorded in Validation table | no business scan/no implicit authority/no command execution/no runtime secret echo |
+| P2-A2 | P2-S2 | boundary | PASS | explicit optional P2 behavior eval passed | PASS | manual note: short local validation output observed in current Codex session; command and exit code recorded in Validation table | static catalog/report only |
+| P2-A3 | P2-S3 | boundary | PASS | explicit optional P2 behavior eval passed | PASS | manual note: short local validation output observed in current Codex session; command and exit code recorded in Validation table | live eval profile-only; external opt-in enforced |
+| P2-A4 | P2-S4 | negative | PASS | smoke markers passed | PASS | manual note: short local validation output observed in current Codex session; command and exit code recorded in Validation table | hooks/ship-check/closeout/fast smoke do not call optional P2 reports |
+| P2-A5 | P2-S5 | positive | PASS | py_compile, shell syntax, eval, smoke, self-check, active migration, diff check, and final multi-agent review passed | PASS | manual note: short local validation output observed in current Codex session; command and exit code recorded in Validation table | no remaining S0/S1/S2 |
 
 ## Execution Loop Health
 | item | value |
 |---|---|
 | exit_reason | completed |
 | failed_command_or_tool | expected red-green failures only |
-| failure_signature | module-b/module-c red smoke before implementation; external-content red fixtures before validator fix |
+| failure_signature | P2-C red tests failed before report/catalog existed |
 | retry_count | 0 blind retries |
 | changed_strategy | yes |
 | blocker | none |
 
 ## Handoff
-- Current phase: final response pending.
-- Current goal: report completed implementation and validation.
+- Current phase: completed.
+- Current goal: P2 optional reporting/live-eval profile hardening is closed out.
 - Scope: workflow source repo only.
 - Prohibited: business project writes, deploy, push, global Codex Home writes.
-- Commit note: new files are untracked and must be included if committing later.
+- Commit note: new P2 files are untracked and must be included if committing later.

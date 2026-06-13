@@ -1278,6 +1278,16 @@ require_contains ".aiderignore" '^\*\*/\.codegraph/\*\*' ".aiderignore excludes 
 require_not_contains ".codex/hooks.json" 'graphify' "hooks do not auto-run Graphify"
 require_not_contains ".codex/hooks.json" 'codegraph|graph-code|\.codegraph|watch' "hooks do not auto-run CodeGraph indexing or watch"
 require_not_contains ".codex/hooks.json" 'markitdown|document-ingestion' "hooks do not auto-run document ingestion"
+require_not_contains ".codex/hooks.json" 'tool-surface-budget-report' "hooks do not auto-run tool surface budget report"
+require_not_contains ".codex/hooks.json" 'harness-benchmark-report' "hooks do not auto-run harness benchmark report"
+require_not_contains ".codex/hooks.json" 'live-eval-profile-report' "hooks do not auto-run live eval profile report"
+require_not_contains ".agents/skills/ship-check/SKILL.md" 'tool-surface-budget-report' "ship-check does not require tool surface budget report"
+require_not_contains ".agents/skills/ship-check/SKILL.md" 'harness-benchmark-report' "ship-check does not require harness benchmark report"
+require_not_contains ".agents/skills/ship-check/SKILL.md" 'live-eval-profile-report' "ship-check does not require live eval profile report"
+require_not_contains ".agents/scripts/validate-task-closeout.py" 'tool-surface-budget-report' "closeout bundle does not require tool surface budget report"
+require_not_contains ".agents/scripts/validate-task-closeout.py" 'harness-benchmark-report' "closeout bundle does not require harness benchmark report"
+require_not_contains ".agents/scripts/validate-task-closeout.py" 'live-eval-profile-report' "closeout bundle does not require live eval profile report"
+require_not_contains ".agents/scripts/verify-workflow-smoke-fast.sh" 'harness-benchmark-report|tool-surface-budget-report|live-eval-profile-report' "fast smoke does not run optional P2 reports"
 
 sensitive_tmp=$(mktemp -d)
 mkdir -p "$sensitive_tmp/.agent-state/flags"

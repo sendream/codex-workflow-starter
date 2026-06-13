@@ -36,7 +36,7 @@ The plan is based on the following external patterns:
 | OpenAI Codex subagents | Specialized subagents are useful for parallel exploration and review, but consume separate model/tool work. | Keep role reviewers narrow, bounded, and evidence-driven. |
 | LangGraph workflows / agents | Separate stable workflows from dynamic agent decision-making; orchestrator-worker and evaluator-optimizer are useful patterns. | Absorb patterns without introducing LangGraph state. |
 | AutoGen termination | Multi-agent runs need explicit termination conditions such as message limits, token limits, timeout, and handoff stops. | Already reflected in Agent Brief stop conditions; keep enforcing. |
-| OpenAI / Google ADK / LangSmith agent eval | Evaluate trajectory, tool use, handoffs, safety policy, and final response; use offline datasets before live evaluation. | Continue deterministic trajectory fixtures; add metrics before live LLM eval. |
+| OpenAI / Google ADK / LangSmith agent eval | Evaluate trajectory, tool use, handoffs, safety policy, and final response; use offline datasets before live evaluation. | Continue deterministic trajectory fixtures; add metrics and explicit experiment profiles before live LLM eval. |
 | CrewAI Flows | Structured state and persistence are useful in full runtimes. | Do not adopt as starter-pack state; it would compete with three-file state. |
 
 Reference links:
@@ -63,7 +63,7 @@ Reference links:
 | Context isolation | role-review packet | Strong for review; weak for broader multi-agent planning campaigns. |
 | Stop conditions | Agent Brief stop condition | Strong; keep validating. |
 | Main Codex accountability | Role Review Summary and disposition | Strong; avoids second decision authority. |
-| Deterministic path checks | Workflow Trace consistency validator, static trajectory fixtures, and campaign structural validator | Implemented foundation; live agent trajectory grading remains deferred. |
+| Deterministic path checks | Workflow Trace consistency validator, static trajectory fixtures, campaign structural validator, and optional live-eval profile report | Implemented foundation; live agent trajectory grading remains deferred. |
 | No second runtime | No workflow runner by default | Correct for this starter-pack. |
 
 ### Gaps
@@ -358,6 +358,8 @@ Do not use this for fast path or ordinary standard work.
 ## Workflow Trace / Eval Extensions
 
 The existing Workflow Trace consistency validator should remain deterministic. Campaign-level records are checked by the campaign structural validator and static trajectory fixture schema checks, without starting live agents.
+
+Optional live-eval experiment profiles are catalog-only. `.agents/evals/live/live-eval-experiment-profiles.v1.json` and `.agents/scripts/live-eval-profile-report.py` define the allowed shape for future explicit experiments, but they do not run live LLM eval, trace grading, external evaluator calls, commands, prompts, or tools. They are not CI gates, release blockers, workflow runners, or task state sources. Any future result must be a calibration-only derived artifact under `.agent-state/runs/<run_id>/live-eval/` with standing/explicit opt-in for external evaluators.
 
 Potential future checks:
 
