@@ -17,6 +17,7 @@
 
 > Active task hard rule: complex / high / release 任务继续 coding、deploy 或 ship-check 前，`task_plan.md`、`progress.md`、`findings.md` 的 active task id 必须一致；不一致时先迁移/归档三文件。
 > Compact rule: compact / normal 任务只需保留当前风险档位触发的章节；未触发的 release、campaign、reviewer 长表可以省略而不是逐段填满 `not-needed`。Compaction line budget 按已填写有效内容计算，不按原始模板占位行计算。
+> Next Action rule: high / release handoff 的 `Next Action` 必须是单一、可执行、可验证或带停止条件的下一步；不要写成“继续优化 / 继续推进 / TBD / follow up”这类空泛方向。
 
 ## Summary
 一句话说明当前进展。
@@ -101,6 +102,13 @@
 | run_id | trace_id | tool / command | status | manifest / artifact | notes |
 |---|---|---|---|---|---|
 | optional / 待填写 | optional / 待填写 | 待填写 | pass / fail / skipped / approval-required | `.agent-state/runs/<run_id>/manifest.json` / `.agent-state/runs/<run_id>/...` / none | 待填写 |
+
+## Tool / Prompt / Command Contract Evidence
+> 只有触发 Tool Invocation Contract / Prompt & Command Contract 时填写；普通只读搜索和 focused lint/test/build 可写 `not-needed`。这里记录结果，不替代 `Run Evidence` 或 `tooling-map.md`。
+
+| contract_id | trigger | exact literal preserved | authorization | result | artifact / evidence | stop condition hit | notes |
+|---|---|---|---|---|---|---|---|
+| not-needed / TIC1 | tool / prompt-snippet / command-contract / external-content-derived-command / high-risk-command | yes / no / not-needed | none / policy-auto-readonly / explicit-user / required | used / skipped / blocked / failed / not-needed | `.agent-state/runs/<run_id>/...` / not-needed | none / secret-suspected / timeout / permission-denied / packet-insufficient / not-needed | 待填写 |
 
 ## Verification Script Capture
 > 临时脚本如果作为交付证据，必须复制到 `.agent-state/runs/<run_id>/scripts/`，并记录 command、sha256、输入和输出 artifact。
@@ -321,18 +329,18 @@
 | not-needed / requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed | 待填写 | `.agent-state/runs/<run_id>/role-review/<role>/` / legacy `.agent-state/runs/<run_id>/isolated-review/` / not-needed | quality / security / test-coverage / release-risk / knowledge-promotion / mixed | pass / needs-more-evidence / blocking / incomplete / not-needed | accepted / rejected / needs-more-evidence / deferred / not-needed | none / 待填写 |
 
 ## Reviewer Calibration Summary
-> 只在启动 reviewer 或做多视角审查实验后填写。用于判断 reviewer 是否真有收益，不是 reviewer 的第二状态源，也不要求 fast path 填写。
+> 只在启动 reviewer 或做多视角审查实验后填写。记录 reviewer 的可观察信号和流程税，不作为质量 PASS、交付 PASS 或真实项目收益声明；真实收益需要 accepted finding rate、返工、漏检、耗时和 token/cost 趋势等后续指标支撑。不要求 fast path 填写。
 
 | role | started | findings_total | accepted | rejected | needs_more_evidence | evidence_levels | incomplete_or_timeout | plan_changed? | notes |
 |---|---|---:|---:|---:|---:|---|---|---|---|
-| not-needed / requirements / qa / security / release / mixed | yes / no / not-needed | 0 | 0 | 0 | 0 | direct:0 indirect:0 unverified:0 | none / review-incomplete / reviewer-timeout / runtime-policy-blocked / not-needed | yes / no / not-needed | 待填写 |
+| not-needed / requirements / qa / security / release / mixed | yes / no / not-needed | 0 | 0 | 0 | 0 | direct:0 indirect:0 unverified:0 | none / review-incomplete / reviewer-timeout / runtime-policy-blocked / not-needed | yes / no / not-needed | signal / cost / changed_plan / false_positive / 待填写 |
 
 ## Review Finding Closure Map
 > review、Gemini、子 agent、第三方专家或本地 red-team finding 被接受后，用本表追踪到修复证据。没有 review finding 时写 `not-needed`。
 
-| finding_id | source | disposition | fix evidence / commit | verification evidence | status |
-|---|---|---|---|---|---|
-| not-needed / F1 | code_review / role-review / Gemini / third-party / local-red-team | accepted / rejected / needs-more-evidence / deferred / not-needed | commit:<sha> / changed-files / not-needed | command / artifact / manual note / not-needed | open / fixed / verified / waived / not-needed |
+| finding_id | source | disposition | linked_acceptance_id | linked_scenario_id | linked_slice_id | case_class | fix evidence / commit | verification evidence | status |
+|---|---|---|---|---|---|---|---|---|---|
+| not-needed / F1 | code_review / role-review / Gemini / third-party / local-red-team | accepted / rejected / needs-more-evidence / deferred / not-needed | A1 / not-needed | S1 / not-needed | slice-1 / not-needed | positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract / not-needed | commit:<sha> / changed-files / not-needed | command / artifact / manual note / not-needed | open / fixed / verified / waived / not-needed |
 
 ## Sensitive Operations
 > 没有则写 `none`；有则说明命令意图、影响范围、确认状态和回退点。

@@ -1,6 +1,8 @@
 # Dynamic Agent Campaign
 
-> Derived artifact only. Generated copies must live under `.agent-state/runs/<run_id>/multi-agent-campaign/`.
+> Template file: `.agents/templates/multi-agent-campaign.md`.
+> Generated campaign file: `.agent-state/runs/<run_id>/multi-agent-campaign/campaign.md`.
+> Derived artifact only. Generated campaign artifacts must live under `.agent-state/runs/<run_id>/multi-agent-campaign/`.
 > This is not a runner, not a second state source, and not authorization to start reviewers, run tools, edit files, deploy, push, or change task state.
 > Authoritative task state remains `task_plan.md`, `findings.md`, and `progress.md`.
 
@@ -36,14 +38,14 @@
 | runtime_enforced_budget | hard-timeout / hard-turn-limit / hard-file-limit / prompt-soft-limit / manual-fallback |
 
 ## Role Reviews
-| role | packet | packet validator artifact | result | main disposition |
-|---|---|---|---|---|
-| release | role-review/release/ | role-review/release/packet-validation.json | role-review/release/role-review-result.json | accepted / rejected / needs-more-evidence / deferred |
+| role | packet | packet validator artifact | result | linked_acceptance_ids | linked_scenario_ids | linked_slice_ids | main disposition |
+|---|---|---|---|---|---|---|---|
+| release | role-review/release/ | role-review/release/packet-validation.json | role-review/release/role-review-result.json | A1 / not-needed | S1 / not-needed | slice-1 / not-needed | accepted / rejected / needs-more-evidence / deferred |
 
 ## Disposition Summary
-| finding / role | severity | evidence level | main disposition | disposition_target |
-|---|---|---|---|---|
-| 待填写 | S0 / S1 / S2 / S3 | direct / indirect / unverified | accepted / rejected / needs-more-evidence / deferred | progress.md#Role Review Summary / task_plan acceptance id / waiver id / evidence id |
+| finding / role | severity | evidence level | linked_acceptance_id | linked_scenario_id | linked_slice_id | case_class | main disposition | disposition_target |
+|---|---|---|---|---|---|---|---|---|
+| 待填写 | S0 / S1 / S2 / S3 | direct / indirect / unverified | A1 / not-needed | S1 / not-needed | slice-1 / not-needed | positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract / not-needed | accepted / rejected / needs-more-evidence / deferred | progress.md#Role Review Summary / task_plan acceptance id / waiver id / evidence id |
 
 ## Metrics
 Write machine-readable metrics to `metrics.json`. Do not hand-maintain metrics as task state.

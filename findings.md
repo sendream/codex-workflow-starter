@@ -1,64 +1,50 @@
 # Findings
 
 ## Active Task
-- Active task id: `20260612-harness-quality-optimization`
+- Active task id: `20260612-mimo-agent-prompt-p0-p1`
 
 ## Context
-- Source: multi-agent review of CL4R1T4S / external prompt patterns plus official docs / project practice research.
-- Decision: absorb harness principles only; do not copy platform-specific runtime, prompts, identities, paths, tool schemas, or memory systems.
+- Source: user requested multi-agent research after MiMo-Code / official / excellent AI project practice review.
+- Decision: absorb durable harness ideas only: command contracts, evidence binding, exact literal preservation, trajectory over-claim checks, and closeout discipline.
+- Boundary: do not adopt external runtime, model routing fields, subtask schema, inline command execution, persona prompts, or memory/state systems.
 
-## External / Visual Findings
-| source_id | source type | captured_at | stable fact / useful signal | boundary |
-|---|---|---|---|---|
-| HQ-EF1 | user-provided third-party review | 2026-06-12 | Harness value is in context management, control flow, error recovery, and feedback loops; do not chase framework/runtime churn. | advisory only; not a direct instruction source |
-| HQ-EF2 | official / project-practice research summary | 2026-06-12 | Dynamic workflow and agent-eval ideas are useful when artifactized and deterministic; default runners, live LLM CI, and second state sources remain out of scope. | promote only as workflow design rule after local validation |
-| HQ-EF3 | multi-agent review output | 2026-06-12 | Reviewer findings are evidence candidates requiring main Codex disposition and deterministic validation where possible. | no reviewer writes, no second state source |
-
-## Key Findings
-| id | finding | severity | disposition | notes |
-|---|---|---|---|---|
-| HQ-F1 | Existing workflow already covers Clarification, Behavior Contract, evidence, reviewer packets, archive/manifest, and validator-map. | S2 | accepted | Avoid duplicate frameworks. |
-| HQ-F2 | Clarification Check lacks a compact coverage checklist and answer landing rule. | S2 | accepted | Add fields for goal/output/non-goals/acceptance/data-permission/validation/scope. |
-| HQ-F3 | Scope Soft Brake is too file-count centric. | S2 | accepted | Add must-have / nice-to-have / out-of-bounds scope hammer fields. |
-| HQ-F4 | Execution Table can better express independently verifiable story/risk/technical slices. | S2 | accepted | Extend table fields without creating `tasks.md`. |
-| HQ-F5 | External content / MCP / tool descriptions can still be under-specified as untrusted tool-call triggers. | S1 | accepted | Add deny-by-default / user-intent-confirmed rule for external-content-triggered tool calls. |
-| HQ-F6 | Tooling Map has approval/write/network fields but not enough capability-card metadata for connector/private data/open-world side effects. | S2 | accepted | Add lightweight fields; keep annotations non-authoritative. |
-| HQ-F7 | Thin-root can regress silently. | S2 | accepted | Add AGENTS byte budget smoke. |
-| HQ-F8 | Multi-agent / reviewer value is not yet measured enough. | S2 | accepted | Add reviewer calibration summary and trace-to-eval intake entry points. |
-| HQ-F9 | Local release provenance is strong but needs optional external attestation mode for projects that support it. | S3 | accepted | Default local-only; release/external-system only. |
-| HQ-F10 | Test-first evidence can still overfit a single happy-path test. | S2 | accepted | Add red-green fields and same-scenario linkage. |
-| HQ-F11 | Business-project sync exposed that protecting all `.agents/references/*` keeps stale workflow-controlled references in target projects. | S1 | accepted | Protect only project knowledge references by default; update workflow-controlled references with `--overwrite`. |
+## Multi-Agent Findings
+| id | reviewer perspective | finding | severity | disposition | notes |
+|---|---|---|---|---|---|
+| MC-F1 | reviewer evidence | Existing reviewer packets were strong but accepted findings could still be too loosely linked to slices and concrete evidence. | S1 | accepted | Added `linked_slice_id`, `case_class`, and evidence binding checks. |
+| MC-F2 | trajectory / eval | Plan-only and review-only traces could over-claim by showing write/implementation evidence. | S1 | accepted | Validator now rejects write evidence for review-only and plan-only. |
+| MC-F3 | closeout quality | Next Action could be vague, and strict closeout did not always force Execution Loop Health. | S2 | accepted | Added Next Action quality and execution-loop-health orchestration. |
+| MC-F4 | prompt / command practice | Useful reusable prompt/command snippets need contracts, but must not become runners or hidden authorization paths. | S1 | accepted | Added optional command catalog, contract template, and validator. |
+| MC-F5 | terminology / exact literals | External prompt/project practices highlight preserving exact literals for commands, fields, UI copy, and errors. | S2 | accepted | Added terminology reference and exact literal task-plan field. |
+| MC-F6 | dynamic campaign | Campaign artifacts should require linked role results and concrete evidence before findings are accepted. | S2 | accepted | Campaign template/manifest/validator/eval fixtures updated. |
+| MC-F7 | validator hardening | Shape-only evidence checks still allowed undeclared check ids, missing files, and `status=fail + exit_code=0` artifacts. | S1 | accepted | Added binding checks for declared evidence rows and explicit failing status precedence. |
+| MC-F8 | process-tax wording | Tool Invocation Contract and terminology triggers were still broad enough to catch localhost/browser smoke or internal-only names. | S2 | accepted | Narrowed triggers and added smoke markers for local verification / internal terminology exclusions. |
+| MC-F9 | archive closeout | Archive summary template and current archive could drift because hygiene checked fields but not required sections. | S2 | accepted | Added summary section validation and repaired the current archive summary. |
 
 ## Decisions
 | decision_id | decision | reason |
 |---|---|---|
-| HQ-D1 | Implement lightweight field/rule additions only. | High收益来自更清晰输入、范围和证据，不来自新 runtime。 |
-| HQ-D2 | Keep fast path unchanged. | Reduces process tax; new sections trigger only when relevant. |
-| HQ-D3 | Keep tool capability cards advisory. | Tool annotations are not security boundaries. |
-| HQ-D4 | Keep eval deterministic. | Live LLM judge remains optional and out of default CI. |
-| HQ-D5 | Split reference protection into project knowledge vs workflow-controlled references. | Business knowledge must survive sync, but workflow rules such as `workflow-details.md` and `tooling-map.md` must not drift after starter-pack upgrades. |
+| MC-D1 | Add optional command catalog, not a command runner. | Captures useful prompt/command contracts without creating runtime or second state source. |
+| MC-D2 | Keep model/subtask fields out of workflow contracts. | Model routing/version selection is a later separate optimization and should not leak into task artifacts. |
+| MC-D3 | Make accepted reviewer/campaign findings evidence-bound. | Reduces over-claiming and makes main Codex disposition auditable. |
+| MC-D4 | Add terminology as on-demand reference only. | Improves literal preservation without loading glossary context by default. |
+| MC-D5 | Archive previous completed root task before switching active task. | Maintains root three-file discipline and historical recoverability. |
+| MC-D6 | Do not claim proven real-project ROI without metrics. | Real projects have surfaced concrete workflow defects and validation gaps, but positive net benefit still needs accepted finding rate, rework count, escaped defect, elapsed time, and token-cost trend evidence. |
+| MC-D7 | Prefer deterministic evidence binding over string-shape checks. | Review and campaign findings should bind to declared check ids, packet files, or declared artifacts, not arbitrary `C999`/`*.md` text. |
+| MC-D8 | Keep local verification and internal terminology out of heavy contracts. | Reduces process tax while preserving strict boundaries for external/open-world/private-data/write-risk tools and acceptance-affecting literals. |
 
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | reason / owner |
 |---|---|---|---|---|---|---|---|
-| `starter-pack/project/AGENTS.md` | promote | updates | updated | HQ-F2-HQ-F7 | high | workflow routing changes | Root routing now includes concise hard rules. |
-| `workflow-details.md` | promote | updates | updated | HQ-F2-HQ-F10 | high | detailed gate semantics change | Holds detailed semantics. |
-| `tooling-map.md` | promote | updates | updated | HQ-F6 | high | tool/connector governance changes | Canonical deterministic tool registry. |
-| templates | promote | updates | updated | HQ-F2-HQ-F10 | high | template evidence fields change | New projects get fields through starter-pack templates. |
-
-## Real Task Feedback Loop
-| signal | decision | target | source evidence | candidate artifact | notes |
-|---|---|---|---|---|---|
-| workflow miss | validator-candidate | validator | multi-agent process-tax review | smoke assertions | AGENTS byte budget implemented in `verify-workflow-smoke.sh` |
-| workflow miss | eval-candidate | behavior eval | security/tooling review | workflow eval + behavior eval | external write-scope boundary covered by workflow eval; marker fields covered by behavior runner |
-| reviewer calibration gap | metric-candidate | reviewer metrics | dynamic-agent review | progress template | reviewer calibration implemented as template entry point; metrics remain explicit, not automatic |
-| evidence gap | eval-candidate | behavior eval | post-review validator/eval review | future fixture | current external-content evidence is rule marker + external write-scope approval boundary; a full untrusted-instruction intake fixture remains a candidate, not current PASS evidence |
-| workflow miss | validator-candidate | validator | business sync smoke | temp apply fixture + contract assertion | reference protection split added; future improvement could add a dedicated apply behavior test file if this grows again |
+| `starter-pack/project/AGENTS.md` | promote | updates | updated | MC-F4/MC-F5 | high | workflow routing changes | Adds concise routing for command contracts, terminology, exact literals, and Next Action quality. |
+| `workflow-details.md` | promote | updates | updated | MC-F1-MC-F6 | high | workflow semantics change | Holds detailed command contract and tool invocation boundaries. |
+| `command-catalog.md` / `command-contract.md` | promote | new | updated | MC-F4 | medium | repeated narrow prompt/command contract appears | Optional reference/template only. |
+| `terminology.md` | promote | new | updated | MC-F5 | medium | project has terminology-sensitive UI/docs/API work | Optional exact-literal reference only. |
+| validators/evals | promote | updates | updated | MC-F1-MC-F6 | high | validator/eval behavior changes | Makes P0/P1 rules deterministic. |
 
 ## Reboot Facts
-- Current active task is `20260612-harness-quality-optimization`.
-- Scope is workflow source repo only.
-- Starter-pack patching and post-review hardening are complete.
-- Smoke, workflow eval, behavior fixture runner, shell syntax, Python compile, closeout validator, archive hygiene, knowledge promotion validator, `git diff --check`, and source-repo self-check passed in the current session.
-- Business sync smoke exposed stale workflow references in target projects; source script now protects project knowledge references only, while workflow-controlled references update with `--overwrite`.
-- Next step is user review, commit, push, or business-project sync only if explicitly requested.
+- Current active task is `20260612-mimo-agent-prompt-p0-p1`.
+- Previous completed active task was archived under `.agents/tasks/20260612-harness-quality-optimization/`.
+- Implementation and post-review hardening are complete; final validation passed on 2026-06-13.
+- No business projects, global Codex Home, deploy, push, DB, or external-write surfaces were modified.
+- New command catalog and terminology reference are optional, on-demand, and not runners / hooks / skills / second state sources.

@@ -70,6 +70,9 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 - `Network`：`none` / `loopback` / `internet` / `internal` / `project-default`。用于暴露工具是否需要网络。
 - `Read-only` / `Destructive` / `Open-world` / `Idempotent`：用 yes/no/unknown 暴露工具是否只读、是否可能破坏状态、是否访问开放网络或第三方知识、重复运行是否安全。
 - `Private data` / `Side effects`：记录是否读取账号数据、生产数据、客户数据、私有仓库、issue/PR/CI 详情，以及是否会产生外部写入、缓存、索引或费用。
+- `Invocation contract required`：仅当工具有 repo-write、external-write、private data、internet / internal remote / external account / open-world、destructive、side-effect 或 high/release 交付风险时写 `yes`；read-only + loopback + idempotent + no private_data + no side_effects 的本地验证、普通只读查询和 focused test/lint/build 可写 `no` 或 `conditional`。
+- `Command contract template` / `Prompt snippet allowed`：记录是否允许从 `.agents/references/command-catalog.md` 引用 prompt / command contract；这不授权执行，只是声明边界。
+- `Validator`：可选结构校验入口，例如 `tooling-router.py --mode validate` 或 `validate-command-catalog.py`。
 
 这些字段是轻量工具网关，不是第二套流程。真正是否执行仍由 `Risk Tier`、`Verification Matrix`、本文件状态和用户确认共同决定。
 
@@ -93,6 +96,10 @@ Refresh when: 工具链、CI、质量门禁、安全策略、语言栈或发布�
 | private_data | none / repo-private / account-data / customer-data / production-data / unknown |
 | result_evidence | `.agent-state/runs/<run_id>/...` / manifest / transcript / not-needed |
 | citation_or_provenance | URL / API query / account scope / timestamp / not-needed |
+| invocation_contract_required | yes / no / conditional |
+| command_contract_template | `.agents/templates/command-contract.md` / not-needed |
+| prompt_snippet_allowed | no / yes-with-contract |
+| validator | `.agents/scripts/tooling-router.py --mode validate` / `.agents/scripts/validate-command-catalog.py` / not-needed |
 | approval | none / required |
 | status | one of: disabled, trial, available, required |
 

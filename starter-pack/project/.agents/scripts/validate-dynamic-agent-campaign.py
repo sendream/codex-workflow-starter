@@ -129,7 +129,42 @@ INTERNAL_ROLES = {
 EXTERNAL_REVIEWER_TERMS = ("external", "gemini", "claude", "third-party", "第三方", "外部")
 VALID_TOKEN_BUDGET_CLASSES = {"low", "medium", "high", "exact"}
 VALID_MAIN_DISPOSITIONS = {"accepted", "rejected", "needs-more-evidence", "deferred"}
+ROLE_REVIEW_LINK_FIELDS = ("linked_acceptance_ids", "linked_scenario_ids", "linked_slice_ids")
+ROLE_REVIEW_LINK_TO_FINDING_FIELD = {
+    "linked_acceptance_ids": "linked_acceptance_id",
+    "linked_scenario_ids": "linked_scenario_id",
+    "linked_slice_ids": "linked_slice_id",
+}
+GENERIC_EVIDENCE_MARKERS = {
+    "summary",
+    "summary only",
+    "pass summary",
+    "see above",
+    "none",
+    "not-needed",
+    "not needed",
+    "n/a",
+    "na",
+    "待填写",
+}
+EVIDENCE_BINDING_TERMS = (
+    ".agent-state/runs/",
+    "review evidence index",
+    "evidence-ledger.md",
+    "diff.patch",
+    "changed-files.txt",
+    "waivers.md",
+    "dirty-worktree-summary.json",
+    "release-source",
+    "artifact",
+    "stdout",
+    "stderr",
+)
 SHA256_RE = re.compile(r"^[a-fA-F0-9]{64}$")
+CHECK_ID_RE = re.compile(r"\bC\d+\b")
+EVIDENCE_PATH_RE = re.compile(
+    r"\b([A-Za-z0-9._/-]+\.(?:md|json|txt|log|patch|diff|html|png|jpg|jpeg|webp|xml|yaml|yml))(?:[:#][A-Za-z0-9_.-]+)?\b"
+)
 BUDGET_NEGATION_PATTERNS = (
     r"\b(?:no|not|without|missing|absent|lack|lacks|lacking|unavailable)\b.{0,48}\b(?:budget|timeout|turn|file|limit|manual fallback|hard timeout|hard turn|hard file|prompt soft)\b",
     r"\b(?:budget|timeout|turn|file|limit|manual fallback|hard timeout|hard turn|hard file|prompt soft)\b.{0,48}\b(?:not configured|missing|absent|unavailable|required but missing)\b",
@@ -181,6 +216,155 @@ def is_placeholder(value: Any, *, allow_not_needed: bool = False) -> bool:
     )
 
 
+def list_like_missing(value: Any) -> bool:
+    if isinstance(value, list):
+        return not value or any(is_placeholder(item) for item in value)
+    return is_placeholder(value)
+
+
+def list_values(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [clean(item) for item in value if not is_placeholder(item)]
+
+
+def split_markdown_row(line: str) -> list[str]:
+    return [clean(cell) for cell in line.strip().strip("|").split("|")]
+
+
+def is_separator_row(cells: list[str]) -> bool:
+    return bool(cells) and all(set(cell) <= {"-", ":", " "} for cell in cells)
+
+
+def extract_section(markdown_text: str, heading: str) -> list[str]:
+    lines = markdown_text.splitlines()
+    in_section = False
+    section: list[str] = []
+    for line in lines:
+        if line.strip() == heading:
+            in_section = True
+            continue
+        if in_section and line.startswith("## "):
+            break
+        if in_section:
+            section.append(line)
+    return section
+
+
+def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
+    section = extract_section(markdown_text, heading)
+    header: list[str] | None = None
+    rows: list[dict[str, str]] = []
+    for line in section:
+        if not line.strip().startswith("|"):
+            continue
+        cells = split_markdown_row(line)
+        if not cells:
+            continue
+        if header is None:
+            header = [normalize(cell) for cell in cells]
+            continue
+        if is_separator_row(cells):
+            continue
+        if len(cells) != len(header):
+            continue
+        rows.append(dict(zip(header, cells)))
+    return rows
+
+
+def declared_evidence_bindings(packet_dir: Path) -> tuple[set[str], set[str]]:
+    check_ids: set[str] = set()
+    paths: set[str] = set()
+    for candidate in (packet_dir / "review-packet.md", packet_dir / "evidence-ledger.md"):
+        if not candidate.is_file():
+            continue
+        for row in extract_table(candidate.read_text(encoding="utf-8", errors="ignore"), "## Review Evidence Index"):
+            check_id = clean(row.get("check_id"))
+            if check_id and not is_placeholder(check_id):
+                check_ids.add(check_id)
+            for field in ("artifact_path", "stdout_stderr_summary_path"):
+                value = clean(row.get(field))
+                if value and not is_placeholder(value):
+                    paths.add(value)
+    return check_ids, paths
+
+
+def accepted_evidence_errors(evidence: str, packet_dir: Path | None) -> list[str]:
+    normalized = clean(evidence).lower()
+    if normalized in GENERIC_EVIDENCE_MARKERS:
+        return ["accepted finding evidence must reference a declared check_id, packet file, or artifact path"]
+    if any(marker in normalized for marker in ("summary only", "pass summary", "see above", "not-needed", "not needed", "待填写")):
+        return ["accepted finding evidence must reference a declared check_id, packet file, or artifact path"]
+
+    check_ids: set[str] = set()
+    declared_paths: set[str] = set()
+    if packet_dir is not None:
+        check_ids, declared_paths = declared_evidence_bindings(packet_dir)
+
+    errors: list[str] = []
+    matched = False
+    for check_id in CHECK_ID_RE.findall(evidence):
+        matched = True
+        if check_ids and check_id not in check_ids:
+            errors.append(f"unknown check_id {check_id}")
+
+    for path_ref in EVIDENCE_PATH_RE.findall(evidence):
+        matched = True
+        if path_ref in declared_paths:
+            continue
+        if packet_dir is not None and (packet_dir / path_ref).is_file():
+            continue
+        errors.append(f"evidence file does not exist or is not declared: {path_ref}")
+
+    if not matched:
+        errors.append("accepted finding evidence must reference a declared check_id, packet file, or artifact path")
+    return errors
+
+
+def validate_accepted_role_result(
+    result_file: Path,
+    context: str,
+    allowed_links: dict[str, set[str]],
+    *,
+    packet_dir: Path | None = None,
+    expected_role: str = "",
+    expected_verdict: str = "",
+) -> list[str]:
+    payload, errors = load_json(result_file)
+    if payload is None:
+        return [f"{context}: {error}" for error in errors]
+    result_role = clean(payload.get("role")).lower()
+    result_verdict = clean(payload.get("verdict")).lower()
+    if expected_role and result_role and result_role != expected_role:
+        errors.append(f"{context}: result role {result_role} does not match campaign-manifest role {expected_role}")
+    if expected_verdict and result_verdict and result_verdict != expected_verdict:
+        errors.append(f"{context}: result verdict {result_verdict} does not match campaign-manifest verdict {expected_verdict}")
+    findings = payload.get("findings")
+    if not isinstance(findings, list):
+        return [f"{context}: role-review-result findings must be a list"]
+    for index, finding in enumerate(findings, start=1):
+        if not isinstance(finding, dict):
+            errors.append(f"{context}: finding[{index}] must be an object")
+            continue
+        disposition = normalize(finding.get("recommended_disposition", finding.get("suggested_disposition", "")))
+        if disposition != "accepted":
+            continue
+        finding_id = clean(finding.get("finding_id")) or f"#{index}"
+        for field in ("linked_acceptance_id", "linked_scenario_id", "linked_slice_id"):
+            value = clean(finding.get(field))
+            if is_placeholder(value):
+                errors.append(f"{context}: accepted finding {finding_id} missing {field}")
+                continue
+            allowed = allowed_links.get(field, set())
+            if allowed and value not in allowed:
+                errors.append(f"{context}: accepted finding {finding_id} {field}={value} is not declared in campaign-manifest")
+        if is_placeholder(finding.get("case_class")):
+            errors.append(f"{context}: accepted finding {finding_id} missing case_class")
+        for evidence_error in accepted_evidence_errors(clean(finding.get("evidence")), packet_dir):
+            errors.append(f"{context}: accepted finding {finding_id} {evidence_error}")
+    return errors
+
+
 def load_json(path: Path) -> tuple[dict[str, Any] | None, list[str]]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
@@ -206,6 +390,21 @@ def relative_path(base: Path, value: str) -> Path:
     if path.is_absolute():
         return path
     return base / path
+
+
+def unsafe_relative_value(value: str) -> bool:
+    normalized = clean(value)
+    if not normalized:
+        return True
+    lowered = normalized.lower()
+    if "://" in lowered or lowered.startswith("file:"):
+        return True
+    if re.match(r"^[a-zA-Z]:[\\/]", normalized) or normalized.startswith("\\\\"):
+        return True
+    path = Path(normalized)
+    if path.is_absolute():
+        return True
+    return ".." in path.parts
 
 
 def artifact_path(campaign: Path, root: Path, value: str) -> Path:
@@ -261,11 +460,13 @@ def artifact_reports_pass(path: Path) -> tuple[bool, str]:
         return False, "; ".join(errors)
     status = clean(payload.get("status")).lower()
     exit_code = payload.get("exit_code")
+    if status in {"fail", "failed", "error", "errored", "blocked"}:
+        return False, f"{path.name}: status={status}"
     if status in {"pass", "passed", "ok", "success"}:
         return True, ""
     if exit_code == 0 or clean(exit_code) == "0":
         return True, ""
-    return False, f"{path.name}: expected status=pass or exit_code=0"
+    return False, f"{path.name}: expected status=pass or exit_code=0 without explicit failing status"
 
 
 def forbidden_key_paths(payload: Any, forbidden: set[str], prefix: str = "") -> list[str]:
@@ -286,9 +487,15 @@ def forbidden_key_paths(payload: Any, forbidden: set[str], prefix: str = "") -> 
 def validate_pass_artifact(campaign: Path, root: Path, value: str, label: str) -> list[str]:
     if is_placeholder(value):
         return [f"{label} is missing"]
+    if unsafe_relative_value(value):
+        return [f"{label} must be a repo-relative .agent-state/runs artifact path without parent traversal, URL, Windows, or absolute paths: {value}"]
     path = artifact_path(campaign, root, value)
     if not path.is_file():
         return [f"{label} does not exist: {value}"]
+    try:
+        path.resolve().relative_to(root.resolve())
+    except ValueError:
+        return [f"{label} escapes project root: {value}"]
     if ".agent-state/runs" not in path.as_posix():
         return [f"{label} must live under .agent-state/runs: {value}"]
     passed, message = artifact_reports_pass(path)
@@ -445,6 +652,7 @@ def validate_manifest(campaign: Path, root: Path, manifest: dict[str, Any]) -> l
         if role and role not in INTERNAL_ROLES and not any(term in role for term in EXTERNAL_REVIEWER_TERMS):
             errors.append(f"role_reviews[{index}]: invalid role {role}")
         packet_path = clean(row.get("packet_path"))
+        packet: Path | None = None
         if is_placeholder(packet_path):
             errors.append(f"role_reviews[{index}]: packet_path is missing")
         else:
@@ -467,6 +675,30 @@ def validate_manifest(campaign: Path, root: Path, manifest: dict[str, Any]) -> l
                 errors.append(f"role_reviews[{index}]: result_path does not exist: {result_path}")
         if disposition not in VALID_MAIN_DISPOSITIONS:
             errors.append(f"role_reviews[{index}]: main_disposition must be accepted/rejected/needs-more-evidence/deferred")
+        allowed_links: dict[str, set[str]] = {}
+        for field in ROLE_REVIEW_LINK_FIELDS:
+            value = row.get(field)
+            if not isinstance(value, list):
+                errors.append(f"role_reviews[{index}]: {field} must be a list")
+                continue
+            if list_like_missing(value):
+                errors.append(f"role_reviews[{index}]: {field} is missing")
+                continue
+            finding_field = ROLE_REVIEW_LINK_TO_FINDING_FIELD[field]
+            allowed_links[finding_field] = set(list_values(value))
+        if disposition == "accepted" and not is_placeholder(result_path):
+            result_file = relative_path(campaign, result_path)
+            if result_file.exists():
+                errors.extend(
+                    validate_accepted_role_result(
+                        result_file,
+                        f"role_reviews[{index}]",
+                        allowed_links,
+                        packet_dir=packet,
+                        expected_role=role,
+                        expected_verdict=role_verdict(row),
+                    )
+                )
 
         profile = role_profile(row)
         verdict = role_verdict(row)

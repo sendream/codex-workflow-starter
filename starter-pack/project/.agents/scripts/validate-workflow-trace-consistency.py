@@ -434,7 +434,8 @@ def validate(
                 errors.append("Workflow Trace step 'ship-check' remains planned/pending while Ship Check records a delivery decision.")
 
     review_boundary = parse_key_value_table(progress_text, "## Review / Audit Boundary")
-    if normalize_status(review_boundary.get("mode", "")) == "review-only":
+    boundary_mode = normalize_status(review_boundary.get("mode", ""))
+    if boundary_mode in {"review-only", "plan-only"}:
         selected = "\n\n".join(
             section_text(progress_text, heading)
             for heading in (
@@ -448,7 +449,7 @@ def validate(
         )
         hits = contains_any(selected, IMPLEMENTATION_PATTERNS)
         if hits:
-            errors.append("Review-only Workflow Trace is inconsistent with implementation/write evidence in progress.md.")
+            errors.append(f"{boundary_mode} Workflow Trace is inconsistent with implementation/write evidence in progress.md.")
 
     isolated_status = row_status(rows, "isolated_reviewer")
     isolated_evidence = row_evidence(rows, "isolated_reviewer")

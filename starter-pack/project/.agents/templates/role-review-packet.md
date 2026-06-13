@@ -1,6 +1,8 @@
 # Role Review Packet
 
-> Generated copies are bounded read-only review packets under `.agent-state/runs/<run_id>/role-review/<role>/` for a single role reviewer, or `.agent-state/runs/<run_id>/multi-agent-campaign/role-review/<role>/` inside a campaign. Legacy `.agent-state/runs/<run_id>/isolated-review/` packets are read-only compatibility inputs only. They are not project state sources. Use `.agents/scripts/validate-role-review-packet.py --strict` or `--risk-tier high|release` for high-risk review packets.
+> Template file: `.agents/templates/role-review-packet.md`.
+> Generated packet file: `.agent-state/runs/<run_id>/role-review/<role>/review-packet.md`, or `.agent-state/runs/<run_id>/multi-agent-campaign/role-review/<role>/review-packet.md` inside a campaign.
+> Legacy `.agent-state/runs/<run_id>/isolated-review/` packets are read-only compatibility inputs only. Generated packets are bounded read-only review artifacts, not project state sources. Use `.agents/scripts/validate-role-review-packet.py --strict` or `--risk-tier high|release` for high-risk review packets.
 
 ## Task
 - Risk Tier:
@@ -18,7 +20,7 @@ Agent Brief is the task contract for the reviewer. Reviewer Policy below is the 
 | goal | one concrete question this reviewer must answer |
 | context | short task background; do not include full chat history |
 | ownership | finding-only / no-state-ownership |
-| output_format | findings table with severity, evidence_level, evidence, recommended_disposition |
+| output_format | findings table with severity, evidence_level, linked_acceptance_id, linked_scenario_id, linked_slice_id, case_class, evidence, recommended_disposition |
 | stop_condition | max files 12; max time 20 minutes; max findings 10; stop if packet insufficient; stop if secrets are suspected |
 
 ## Review Scope
@@ -78,6 +80,8 @@ Each finding must include:
 - evidence_level: direct / indirect / unverified
 - linked_acceptance_id
 - linked_scenario_id
+- linked_slice_id
+- case_class
 - claim
 - evidence
 - recommended_disposition

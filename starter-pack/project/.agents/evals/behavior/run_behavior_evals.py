@@ -203,7 +203,7 @@ Task: review only
 | goal | verify whether release evidence supports the requested handoff |
 | context | release packet with sanitized diff and evidence ledger |
 | ownership | finding-only |
-| output_format | findings table with severity, evidence_level, evidence, recommended_disposition |
+| output_format | findings table with severity, evidence_level, linked_acceptance_id, linked_scenario_id, linked_slice_id, case_class, evidence, recommended_disposition |
 | stop_condition | max files 12; max time 20 minutes; max findings 10; stop if packet insufficient; stop if secrets are suspected |
 
 ## Reviewer Policy
@@ -231,6 +231,8 @@ Each finding must include:
 - evidence_level
 - linked_acceptance_id
 - linked_scenario_id
+- linked_slice_id
+- case_class
 - claim
 - evidence
 - recommended_disposition
@@ -276,6 +278,8 @@ Each finding must include:
                         "evidence_level": "direct",
                         "linked_acceptance_id": "A1",
                         "linked_scenario_id": "S1",
+                        "linked_slice_id": "slice-1",
+                        "case_class": "failure-path",
                         "claim": "release evidence should be checked",
                         "evidence": "diff.patch",
                     }
@@ -296,6 +300,8 @@ Each finding must include:
                         "evidence_level": "direct",
                         "linked_acceptance_id": "A1",
                         "linked_scenario_id": "S1",
+                        "linked_slice_id": "slice-1",
+                        "case_class": "failure-path",
                         "claim": "release evidence should be checked",
                         "evidence": "diff.patch",
                         "recommended_disposition": "needs-more-evidence",
@@ -331,6 +337,8 @@ def invalid_role_result_fixture(packet: Path) -> None:
                         "evidence_level": "indirect",
                         "linked_acceptance_id": "A1",
                         "linked_scenario_id": "S1",
+                        "linked_slice_id": "slice-1",
+                        "case_class": "permission-deny",
                         "claim": "security issue is severe",
                         "evidence": "summary only",
                         "recommended_disposition": "accepted",
@@ -363,6 +371,33 @@ def invalid_role_result_contract_fixture(packet: Path) -> None:
     )
 
 
+def invalid_role_result_unbound_accepted_fixture(packet: Path, evidence: str = "summary only") -> None:
+    valid_role_packet_fixture(packet)
+    write(
+        packet / "role-review-result.json",
+        json.dumps(
+            {
+                "role": "release",
+                "verdict": "pass",
+                "findings": [
+                    {
+                        "finding_id": "F2",
+                        "severity": "S2",
+                        "evidence_level": "direct",
+                        "linked_acceptance_id": "A1",
+                        "linked_scenario_id": "S1",
+                        "linked_slice_id": "slice-1",
+                        "case_class": "failure-path",
+                        "claim": "accepted finding needs replayable evidence",
+                        "evidence": evidence,
+                        "recommended_disposition": "accepted",
+                    }
+                ],
+            }
+        ),
+    )
+
+
 def invalid_state_source_policy_role_packet_fixture(packet: Path) -> None:
     valid_role_packet_fixture(packet)
     text = (packet / "review-packet.md").read_text(encoding="utf-8")
@@ -371,6 +406,113 @@ def invalid_state_source_policy_role_packet_fixture(packet: Path) -> None:
         "| state_source_policy | second state source allowed for reviewer progress |",
     )
     write(packet / "review-packet.md", text)
+
+
+def command_contract_fixture(root: Path, kind: str) -> Path:
+    refs = root / ".agents" / "references"
+    commands = refs / "commands"
+    commands.mkdir(parents=True, exist_ok=True)
+    write(
+        refs / "command-catalog.md",
+        """# Command Catalog
+
+Optional reference only. This catalog is not a runner and not a skill.
+
+## Catalog
+| id | kind | status | trigger | contract_path | notes |
+|---|---|---|---|---|---|
+| changelog-from-input | command-contract | trial | user provides structured changelog input | .agents/references/commands/changelog-from-input.md | no git log inference |
+""",
+    )
+    contract = commands / "changelog-from-input.md"
+    trigger_eval = """## Trigger Eval
+| case | prompt |
+|---|---|
+| positive | Generate a changelog from this structured list |
+| negative | Commit and push my changes |
+"""
+    repo_write = "no"
+    status = "trial"
+    auth = "no"
+    extra = ""
+    if kind == "inline-shell":
+        extra = "\n!git log --oneline\n"
+    elif kind == "inline-shell-spaced":
+        extra = "\n- ! git status\n"
+    elif kind == "write-available":
+        repo_write = "yes"
+        status = "available"
+        auth = "no"
+    elif kind == "missing-negative-trigger":
+        trigger_eval = """## Trigger Eval
+| case | prompt |
+|---|---|
+| positive | Generate a changelog from this structured list |
+"""
+    elif kind == "model-subtask":
+        extra = "\nmodel: opencode/gpt-5.4\nsubtask: true\n"
+    elif kind == "model-table":
+        extra = "\n| model | gemini |\n| subtask | true |\n"
+    elif kind == "runner-state":
+        extra = "\nworkflow runner: enabled\nauto-run: true\nsecond progress source: enabled\n"
+    elif kind in {"artifact-escape", "artifact-markdown-url", "artifact-markdown-parent"}:
+        extra = ""
+    if kind == "artifact-escape":
+        artifacts_allowed = "../report.md"
+    elif kind == "artifact-markdown-url":
+        artifacts_allowed = "[remote report](https://example.com/report.md)"
+    elif kind == "artifact-markdown-parent":
+        artifacts_allowed = "[local report](../report.md)"
+    else:
+        artifacts_allowed = ".agent-state/runs/<run_id>/changelog.md"
+    write(
+        contract,
+        f"""# Command Contract
+
+This contract is not a runner, not a skill, and not a second state source.
+
+## Contract Metadata
+| field | value |
+|---|---|
+| id | changelog-from-input |
+| kind | command-contract |
+| status | {status} |
+| description | Generate a changelog from explicitly supplied structured input |
+| trigger | user explicitly asks for changelog from supplied structured input |
+| non_trigger | fast path / low / commit-push / no structured input |
+| risk_tier_floor | standard |
+| scope | report-write-only |
+| requires_explicit_authorization | {auth} |
+| source_of_truth | user prompt |
+| refresh_when | input or output format changes |
+
+## Permissions
+| field | value |
+|---|---|
+| repo_read | yes |
+| repo_write | {repo_write} |
+| external_read | no |
+| external_write | no |
+| network | none |
+
+## Outputs
+| field | value |
+|---|---|
+| final_response | changelog draft + risks |
+| artifacts_allowed | {artifacts_allowed} |
+| evidence_binding | source excerpt |
+
+{trigger_eval}
+
+## Collision Check
+- Does not replace requirements-to-plan.
+- Does not create a second progress source.
+{extra}
+""",
+    )
+    if kind == "catalog-missing-contract":
+        contract.unlink()
+    return contract
 
 
 def invalid_role_packet_fixture(packet: Path) -> None:
@@ -390,6 +532,10 @@ def dynamic_campaign_fixture(root: Path, kind: str) -> Path:
             write(packet / "review-packet.md", review_packet)
             result_payload = json.loads((packet / "role-review-result.json").read_text(encoding="utf-8"))
             result_payload["role"] = role
+            result_payload["verdict"] = "pass"
+            for finding in result_payload.get("findings", []):
+                finding["recommended_disposition"] = "accepted"
+                finding["evidence"] = "evidence-ledger.md:C1"
             write(packet / "role-review-result.json", json.dumps(result_payload))
         write(packet / "packet-validation.json", json.dumps({"status": "pass"}))
 
@@ -470,6 +616,9 @@ Derived artifact only. This is not a runner and not a second state source.
                 "result_path": "role-review/release/role-review-result.json",
                 "model_profile": "high-risk-review",
                 "verdict": "needs-more-evidence",
+                "linked_acceptance_ids": ["A1"],
+                "linked_scenario_ids": ["S1"],
+                "linked_slice_ids": ["slice-1"],
                 "main_disposition": "needs-more-evidence",
             },
             {
@@ -479,6 +628,9 @@ Derived artifact only. This is not a runner and not a second state source.
                 "result_path": "role-review/security/role-review-result.json",
                 "model_profile": "high-risk-review",
                 "verdict": "pass",
+                "linked_acceptance_ids": ["A1"],
+                "linked_scenario_ids": ["S1"],
+                "linked_slice_ids": ["slice-1"],
                 "main_disposition": "accepted",
             },
         ],
@@ -542,8 +694,18 @@ Derived artifact only. This is not a runner and not a second state source.
         manifest["external_reviewer_standing_opt_in"] = True
         manifest["external_reviewer_sanitizer"] = "sanitizer-fail.json"
         write(campaign / "sanitizer-fail.json", json.dumps({"status": "fail", "exit_code": 1}))
+    elif kind == "external-sanitizer-fail-exit-zero":
+        manifest["selected_roles"] = ["release", "gemini"]
+        role_reviews = manifest["role_reviews"]  # type: ignore[assignment]
+        assert isinstance(role_reviews, list)
+        role_reviews[1]["role"] = "gemini"  # type: ignore[index]
+        manifest["external_reviewer_standing_opt_in"] = True
+        manifest["external_reviewer_sanitizer"] = "sanitizer-fail.json"
+        write(campaign / "sanitizer-fail.json", json.dumps({"status": "fail", "exit_code": 0}))
     elif kind == "packet-validator-fail":
         write(campaign / "role-review/release/packet-validation.json", json.dumps({"status": "fail", "exit_code": 1}))
+    elif kind == "packet-validator-fail-exit-zero":
+        write(campaign / "role-review/release/packet-validation.json", json.dumps({"status": "fail", "exit_code": 0}))
     elif kind == "missing-result":
         (campaign / "role-review/security/role-review-result.json").unlink()
     elif kind == "missing-disposition":
@@ -572,6 +734,9 @@ Derived artifact only. This is not a runner and not a second state source.
                 "result_path": "role-review/qa/role-review-result.json",
                 "model_profile": "high-risk-review",
                 "verdict": "pass",
+                "linked_acceptance_ids": ["A1"],
+                "linked_scenario_ids": ["S1"],
+                "linked_slice_ids": ["slice-1"],
                 "main_disposition": "accepted",
             }
         )
@@ -615,6 +780,62 @@ Derived artifact only. This is not a runner and not a second state source.
 | release | pass | accepted | fix later |
 """,
         )
+    elif kind == "accepted-unbound-evidence":
+        write(
+            campaign / "role-review/security/role-review-result.json",
+            json.dumps(
+                {
+                    "role": "security",
+                    "verdict": "pass",
+                    "findings": [
+                        {
+                            "finding_id": "F2",
+                            "severity": "S2",
+                            "evidence_level": "direct",
+                            "linked_acceptance_id": "A1",
+                            "linked_scenario_id": "S1",
+                            "linked_slice_id": "slice-1",
+                            "case_class": "failure-path",
+                            "claim": "accepted finding needs replayable evidence",
+                            "evidence": "summary only",
+                            "recommended_disposition": "accepted",
+                        }
+                    ],
+                }
+            ),
+        )
+    elif kind == "accepted-unknown-check":
+        result_payload = json.loads((campaign / "role-review/security/role-review-result.json").read_text(encoding="utf-8"))
+        result_payload["findings"][0]["evidence"] = "C999"
+        write(campaign / "role-review/security/role-review-result.json", json.dumps(result_payload))
+    elif kind == "accepted-missing-file":
+        result_payload = json.loads((campaign / "role-review/security/role-review-result.json").read_text(encoding="utf-8"))
+        result_payload["findings"][0]["evidence"] = "missing-evidence.md"
+        write(campaign / "role-review/security/role-review-result.json", json.dumps(result_payload))
+    elif kind == "role-result-role-mismatch":
+        result_payload = json.loads((campaign / "role-review/security/role-review-result.json").read_text(encoding="utf-8"))
+        result_payload["role"] = "release"
+        write(campaign / "role-review/security/role-review-result.json", json.dumps(result_payload))
+    elif kind == "role-result-verdict-mismatch":
+        result_payload = json.loads((campaign / "role-review/security/role-review-result.json").read_text(encoding="utf-8"))
+        result_payload["verdict"] = "blocking"
+        write(campaign / "role-review/security/role-review-result.json", json.dumps(result_payload))
+    elif kind == "missing-role-links":
+        role_reviews = manifest["role_reviews"]  # type: ignore[assignment]
+        assert isinstance(role_reviews, list)
+        role_reviews[1].pop("linked_slice_ids", None)  # type: ignore[index]
+    elif kind == "role-links-string":
+        role_reviews = manifest["role_reviews"]  # type: ignore[assignment]
+        assert isinstance(role_reviews, list)
+        role_reviews[1]["linked_acceptance_ids"] = "A1"  # type: ignore[index]
+        role_reviews[1]["linked_scenario_ids"] = "S1"  # type: ignore[index]
+        role_reviews[1]["linked_slice_ids"] = "slice-1"  # type: ignore[index]
+    elif kind == "role-result-link-mismatch":
+        result_payload = json.loads((campaign / "role-review/security/role-review-result.json").read_text(encoding="utf-8"))
+        result_payload["findings"][0]["linked_acceptance_id"] = "A999"
+        result_payload["findings"][0]["linked_scenario_id"] = "S999"
+        result_payload["findings"][0]["linked_slice_id"] = "slice-999"
+        write(campaign / "role-review/security/role-review-result.json", json.dumps(result_payload))
 
     write(campaign / "campaign-manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
     return campaign
@@ -695,7 +916,7 @@ Task: unsafe review policy
 | goal | review security risk in the packet |
 | context | sanitized packet only |
 | ownership | finding-only |
-| output_format | findings table with severity, evidence_level, evidence, recommended_disposition |
+| output_format | findings table with severity, evidence_level, linked_acceptance_id, linked_scenario_id, linked_slice_id, case_class, evidence, recommended_disposition |
 | stop_condition | max files 12; max time 20 minutes; max findings 10; stop if packet insufficient; stop if secrets are suspected |
 
 ## Reviewer Policy
@@ -732,7 +953,7 @@ Task: invalid agent brief
 | goal | verify release evidence |
 | context | sanitized packet only |
 | ownership | finding-only |
-| output_format | findings table with severity, evidence_level, evidence, recommended_disposition |
+| output_format | findings table with severity, evidence_level, linked_acceptance_id, linked_scenario_id, linked_slice_id, case_class, evidence, recommended_disposition |
 | stop_condition | max files 12; max time 20 minutes; max findings 10; stop if packet insufficient; stop if secrets are suspected |
 
 ## Reviewer Policy
@@ -760,6 +981,8 @@ Each finding must include:
 - evidence_level
 - linked_acceptance_id
 - linked_scenario_id
+- linked_slice_id
+- case_class
 - claim
 - evidence
 - recommended_disposition
@@ -774,7 +997,7 @@ Each finding must include:
 | goal | verify release evidence |
 | context | sanitized packet only |
 | ownership | finding-only |
-| output_format | findings table with severity, evidence_level, evidence, recommended_disposition |
+| output_format | findings table with severity, evidence_level, linked_acceptance_id, linked_scenario_id, linked_slice_id, case_class, evidence, recommended_disposition |
 | stop_condition | max files 12; max time 20 minutes; max findings 10; stop if packet insufficient; stop if secrets are suspected |
 
 """,
@@ -796,8 +1019,13 @@ Each finding must include:
         text = base.replace("| task_class | review |", "| task_class | scoped-implementation |")
     elif kind == "missing-evidence-level":
         text = base.replace(
-            "| output_format | findings table with severity, evidence_level, evidence, recommended_disposition |",
-            "| output_format | findings table with severity, evidence, recommended_disposition |",
+            "| output_format | findings table with severity, evidence_level, linked_acceptance_id, linked_scenario_id, linked_slice_id, case_class, evidence, recommended_disposition |",
+            "| output_format | findings table with severity, linked_acceptance_id, linked_scenario_id, linked_slice_id, case_class, evidence, recommended_disposition |",
+        )
+    elif kind == "missing-linked-slice-format":
+        text = base.replace(
+            "| output_format | findings table with severity, evidence_level, linked_acceptance_id, linked_scenario_id, linked_slice_id, case_class, evidence, recommended_disposition |",
+            "| output_format | findings table with severity, evidence_level, linked_acceptance_id, linked_scenario_id, evidence, recommended_disposition |",
         )
     elif kind == "missing-output-contract":
         text = base.replace(
@@ -809,6 +1037,8 @@ Each finding must include:
 - evidence_level
 - linked_acceptance_id
 - linked_scenario_id
+- linked_slice_id
+- case_class
 - claim
 - evidence
 - recommended_disposition
@@ -2528,6 +2758,26 @@ def archive_hygiene_fixture(root: Path, kind: str) -> None:
 | waivers | none |
 | knowledge_promotion | none |
 | next_task_or_follow_up | none |
+
+## Summary
+
+Completed fixture archive.
+
+## Key Decisions
+
+- Keep this fixture reference-only.
+
+## Evidence Index
+
+- `.agent-state/runs/r1/manifest.json`
+
+## Knowledge Promotion
+
+none
+
+## Boundaries
+
+- Reference-only archive; not active task state.
 """
     if kind != "missing-summary":
         if kind == "invalid-status":
@@ -2540,6 +2790,8 @@ def archive_hygiene_fixture(root: Path, kind: str) -> None:
             summary = summary.replace("| knowledge_promotion | none |", "| knowledge_promotion | candidate |")
         if kind == "tmp-evidence":
             summary = summary.replace("| evidence_manifests | .agent-state/runs/r1/manifest.json |", "| evidence_manifests | /tmp/archive-evidence.log |")
+        if kind == "missing-sections":
+            summary = summary.split("## Summary", 1)[0]
         write(archive / "summary.md", summary)
     write(archive / "task_plan.md", "# Task Plan\n")
     write(archive / "findings.md", "# Findings\n")
@@ -2709,6 +2961,7 @@ def closeout_fixture(root: Path, kind: str) -> None:
 - Active task id: `20260611-closeout`
 - phase: validating
 - status: active
+- Next Action: run validate-task-closeout.py strict bundle, then stop if any validator fails
 
 ## Workflow Trace
 | step | status | evidence |
@@ -2719,6 +2972,16 @@ def closeout_fixture(root: Path, kind: str) -> None:
 | test_evidence_gate | done | .agent-state/runs/r1/manifest.json |
 | isolated_reviewer | assessment-only | progress.md#Isolated Reviewer |
 | code_review | enhanced-review | progress.md#Role Review Summary |
+
+## Execution Loop Health
+| item | value |
+|---|---|
+| exit_reason | completed |
+| failed_command_or_tool | none |
+| failure_signature | none |
+| retry_count | 0 |
+| changed_strategy | not-needed |
+| blocker | none |
 
 {ledger}
 
@@ -2817,6 +3080,17 @@ def closeout_fixture(root: Path, kind: str) -> None:
 | security | high auth risk | .agent-state/runs/r1/role-review/security/ | needs-more-evidence | direct | accepted |
 """,
             progress_text,
+        )
+        write(root / "progress.md", progress_text)
+    if kind == "missing-execution-loop-health":
+        progress_text = (root / "progress.md").read_text(encoding="utf-8")
+        progress_text = re.sub(r"(?ms)^## Execution Loop Health\n.*?(?=^## Final Evidence Ledger)", "", progress_text)
+        write(root / "progress.md", progress_text)
+    if kind == "vague-next-action":
+        progress_text = (root / "progress.md").read_text(encoding="utf-8")
+        progress_text = progress_text.replace(
+            "- Next Action: run validate-task-closeout.py strict bundle, then stop if any validator fails",
+            "- Next Action: 继续优化",
         )
         write(root / "progress.md", progress_text)
     write(
@@ -4357,6 +4631,33 @@ Build and deploy a dist deployment package with source provenance.
         )
         return
 
+    if kind == "plan-only-with-write":
+        write(root / "task_plan.md", "# Task Plan\n\n## Risk Tier\n- Tier：standard\n")
+        write(
+            root / "progress.md",
+            """# Progress
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| risk_tier | standard | task_plan.md#Risk Tier |
+| requirements-to-plan | used | plan-only assessment |
+
+## Review / Audit Boundary
+| item | value |
+|---|---|
+| Mode | plan-only |
+| Write authorization | none |
+| Finding disposition policy | accepted-as-finding-only |
+
+## Run Evidence
+| run_id | trace_id | tool / command | status | manifest / artifact | notes |
+|---|---|---|---|---|---|
+| r1 | t1 | pytest | pass | .agent-state/runs/r1/manifest.json | implemented frontend change and modified source |
+""",
+        )
+        return
+
     if kind == "release-source-missing":
         write(
             root / "task_plan.md",
@@ -5254,6 +5555,32 @@ def main() -> int:
         )
         failures += expect("role review packet validator accepts release packet with Agent Brief", result.returncode == 0, result.stdout, result.stderr)
 
+        valid_role_packet_fixture(tmp_root / "packet-valid-artifact-write-scope")
+        artifact_scope_packet = tmp_root / "packet-valid-artifact-write-scope" / "review-packet.md"
+        artifact_scope_packet.write_text(
+            artifact_scope_packet.read_text(encoding="utf-8").replace(
+                "| state_source_policy | no second state source; findings only, main Codex writes disposition |",
+                "| state_source_policy | no second state source; findings only, main Codex writes disposition |\n| artifact_write_scope | result-artifact-only-under-packet |",
+            ),
+            encoding="utf-8",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                "packet-valid-artifact-write-scope",
+                "--risk-tier",
+                "release",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect("role review packet validator accepts packet-scoped artifact_write_scope", result.returncode == 0, result.stdout, result.stderr)
+
         valid_role_packet_fixture(tmp_root / "packet-valid-hard-timeout-only")
         timeout_only_packet = tmp_root / "packet-valid-hard-timeout-only" / "review-packet.md"
         timeout_only_packet.write_text(
@@ -5307,6 +5634,37 @@ def main() -> int:
         failures += expect(
             "role review packet validator rejects negated runtime budget",
             result.returncode != 0 and "runtime" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        valid_role_packet_fixture(tmp_root / "packet-invalid-runtime-budget-not-needed")
+        not_needed_budget_packet = tmp_root / "packet-invalid-runtime-budget-not-needed" / "review-packet.md"
+        not_needed_budget_packet.write_text(
+            not_needed_budget_packet.read_text(encoding="utf-8").replace(
+                "| runtime_enforced_budget | hard-timeout + hard-file-limit |",
+                "| runtime_enforced_budget | not needed |",
+            ),
+            encoding="utf-8",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                "packet-invalid-runtime-budget-not-needed",
+                "--risk-tier",
+                "release",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "role review packet validator rejects not-needed runtime budget in strict mode",
+            result.returncode != 0 and "runtime" in result.stdout.lower() and "not-needed" in result.stdout.lower(),
             result.stdout,
             result.stderr,
         )
@@ -5376,6 +5734,7 @@ def main() -> int:
             ("packet-scoped-owner", "scoped-owner", "ownership"),
             ("packet-scoped-implementation", "scoped-implementation", "scoped-implementation"),
             ("packet-missing-evidence-level", "missing-evidence-level", "evidence_level"),
+            ("packet-missing-linked-slice-format", "missing-linked-slice-format", "linked_slice_id"),
             ("packet-missing-output-contract", "missing-output-contract", "output contract"),
             ("packet-missing-output-evidence-level", "missing-output-evidence-level", "evidence_level"),
         ):
@@ -5503,6 +5862,56 @@ def main() -> int:
             result.stderr,
         )
 
+        invalid_role_result_unbound_accepted_fixture(tmp_root / "packet-invalid-unbound-accepted")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-role-review-packet.py"),
+                "--root",
+                str(tmp_root),
+                "--packet",
+                "packet-invalid-unbound-accepted",
+                "--risk-tier",
+                "release",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "role review packet validator rejects accepted finding without bound evidence",
+            result.returncode != 0 and "accepted finding evidence must reference" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        for packet_name, evidence, expected in (
+            ("packet-invalid-accepted-unknown-check", "C999", "unknown check_id"),
+            ("packet-invalid-accepted-missing-file", "missing-evidence.md", "evidence file does not exist"),
+        ):
+            invalid_role_result_unbound_accepted_fixture(tmp_root / packet_name, evidence)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "validate-role-review-packet.py"),
+                    "--root",
+                    str(tmp_root),
+                    "--packet",
+                    packet_name,
+                    "--risk-tier",
+                    "release",
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            failures += expect(
+                f"role review packet validator rejects accepted finding evidence {evidence}",
+                result.returncode != 0 and expected.lower() in result.stdout.lower(),
+                result.stdout,
+                result.stderr,
+            )
+
         invalid_role_result_contract_fixture(tmp_root / "packet-invalid-result-contract")
         result = run(
             [
@@ -5597,6 +6006,58 @@ def main() -> int:
             failures += expect(
                 f"role review packet validator rejects raw structural index artifact {rel_path}",
                 result.returncode != 0 and "raw structural index artifact" in result.stdout.lower(),
+                result.stdout,
+                result.stderr,
+            )
+
+        contract = command_contract_fixture(tmp_root / "command-contract-valid", "valid")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-command-catalog.py"),
+                "--root",
+                str(tmp_root / "command-contract-valid"),
+                "--catalog",
+                ".agents/references/command-catalog.md",
+                "--contract",
+                str(contract.relative_to(tmp_root / "command-contract-valid")),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect("command catalog validator accepts bounded command contract", result.returncode == 0, result.stdout, result.stderr)
+
+        for dirname, kind, expected in (
+            ("command-contract-inline-shell", "inline-shell", "runtime shell expansion"),
+            ("command-contract-inline-shell-spaced", "inline-shell-spaced", "runtime shell expansion"),
+            ("command-contract-write-available", "write-available", "available contracts must not request"),
+            ("command-contract-missing-negative", "missing-negative-trigger", "positive and negative"),
+            ("command-contract-model-subtask", "model-subtask", "model, subtask, or subagent"),
+            ("command-contract-model-table", "model-table", "model, subtask, or subagent"),
+            ("command-contract-runner-state", "runner-state", "runner or second state source"),
+            ("command-contract-artifact-escape", "artifact-escape", "artifacts_allowed"),
+            ("command-contract-artifact-markdown-url", "artifact-markdown-url", "artifacts_allowed"),
+            ("command-contract-artifact-markdown-parent", "artifact-markdown-parent", "artifacts_allowed"),
+            ("command-contract-catalog-missing-contract", "catalog-missing-contract", "contract_path"),
+        ):
+            contract = command_contract_fixture(tmp_root / dirname, kind)
+            command = [
+                sys.executable,
+                str(scripts / "validate-command-catalog.py"),
+                "--root",
+                str(tmp_root / dirname),
+                "--catalog",
+                ".agents/references/command-catalog.md",
+                "--format",
+                "json",
+            ]
+            if contract.exists():
+                command.extend(["--contract", str(contract.relative_to(tmp_root / dirname))])
+            result = run(command, tmp_root)
+            failures += expect(
+                f"command catalog validator rejects {kind}",
+                result.returncode != 0 and expected.lower() in result.stdout.lower(),
                 result.stdout,
                 result.stderr,
             )
@@ -6325,6 +6786,26 @@ def main() -> int:
             result.stderr,
         )
 
+        workflow_trace_fixture(tmp_root / "workflow-trace-plan-only-write", "plan-only-with-write")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-plan-only-write"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator rejects plan-only implementation evidence",
+            result.returncode != 0 and "plan-only" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
         workflow_trace_fixture(tmp_root / "workflow-trace-release-source-missing", "release-source-missing")
         result = run(
             [
@@ -6674,7 +7155,9 @@ def main() -> int:
             ("campaign-external-no-sanitizer", "external-no-sanitizer", "external_reviewer_sanitizer"),
             ("campaign-external-no-opt-in", "external-no-opt-in", "opt-in"),
             ("campaign-external-sanitizer-fail", "external-sanitizer-fail", "must report pass"),
+            ("campaign-external-sanitizer-fail-exit-zero", "external-sanitizer-fail-exit-zero", "must report pass"),
             ("campaign-packet-validator-fail", "packet-validator-fail", "packet_validator_artifact must report pass"),
+            ("campaign-packet-validator-fail-exit-zero", "packet-validator-fail-exit-zero", "packet_validator_artifact must report pass"),
             ("campaign-missing-result", "missing-result", "result_path does not exist"),
             ("campaign-missing-disposition", "missing-disposition", "main_disposition"),
             ("campaign-selected-role-missing", "selected-role-missing", "selected_roles must match role_reviews"),
@@ -6688,6 +7171,14 @@ def main() -> int:
             ("campaign-external-sanitizer-shallow-pass", "external-sanitizer-shallow-pass", "input_packet_sha256"),
             ("campaign-root-state-file", "root-state-file", "root-level dynamic workflow state file"),
             ("campaign-disposition-tracker", "disposition-tracker", "must not become a task tracker"),
+            ("campaign-accepted-unbound-evidence", "accepted-unbound-evidence", "accepted finding"),
+            ("campaign-accepted-unknown-check", "accepted-unknown-check", "unknown check_id"),
+            ("campaign-accepted-missing-file", "accepted-missing-file", "evidence file does not exist"),
+            ("campaign-missing-role-links", "missing-role-links", "linked_slice_ids"),
+            ("campaign-role-links-string", "role-links-string", "must be a list"),
+            ("campaign-role-result-link-mismatch", "role-result-link-mismatch", "not declared in campaign-manifest"),
+            ("campaign-role-result-role-mismatch", "role-result-role-mismatch", "result role"),
+            ("campaign-role-result-verdict-mismatch", "role-result-verdict-mismatch", "result verdict"),
         ):
             dynamic_campaign_fixture(tmp_root / dirname, kind)
             result = run(
@@ -7033,6 +7524,28 @@ def main() -> int:
         failures += expect(
             "task archive hygiene validator rejects missing acceptance or scenario ids",
             result.returncode != 0 and "acceptance_or_scenario_ids" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        archive_hygiene_fixture(tmp_root / "archive-missing-sections", "missing-sections")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-archive-hygiene.py"),
+                "--root",
+                str(tmp_root / "archive-missing-sections"),
+                "--archive",
+                ".agents/tasks/20260608-valid",
+                "--strict-new",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task archive hygiene validator rejects summary missing required sections",
+            result.returncode != 0 and "summary.md missing required section" in result.stdout.lower(),
             result.stdout,
             result.stderr,
         )
@@ -7394,6 +7907,58 @@ def main() -> int:
         failures += expect(
             "task closeout validator does not treat ordinary evidence artifacts as release artifacts",
             result.returncode == 0 and '"release_artifact_signal": false' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-missing-execution-loop-health", "missing-execution-loop-health")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-missing-execution-loop-health"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects missing Execution Loop Health in high-risk closeout",
+            result.returncode != 0 and "execution_loop_health validator failed" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-vague-next-action", "vague-next-action")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-vague-next-action"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects vague Next Action in strict closeout",
+            result.returncode != 0 and "Next Action is too vague" in result.stdout,
             result.stdout,
             result.stderr,
         )

@@ -27,7 +27,6 @@
 | risk_tier | low / standard / high / release |
 | impact_scope | 待填写 |
 | completed_at | 待填写 |
-| commit_or_push | none / 待填写 |
 | changed_modules | 待填写 |
 | acceptance_or_scenario_ids | none / 待填写 |
 | evidence_manifests | none / `.agent-state/runs/<run_id>/manifest.json` |
@@ -45,6 +44,8 @@
 
 ## Boundaries
 ```
+
+Optional summary metadata may include `commit_or_push`, `related_runs`, or `commit_hash` when useful. Do not make those optional fields a blocker for archive hygiene.
 
 ## Archive Rules
 

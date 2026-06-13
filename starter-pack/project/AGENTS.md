@@ -104,8 +104,10 @@ Complex-task path 触发任一条件即启用：
 | `Risk Tier` 为 `high` / `release`，或 `Impact Scope=external-system`，需要评估只读 reviewer 或多视角 challenge | `workflow-details.md` 的 External / Isolated Agent Review / Multi-Agent Role Assessment；有 active 三文件写权限时必须在 `progress.md` 记录 assessment；`review-only / plan-only` 且无三文件写授权时，只在最终回复或指定 `report-write-only` artifact 记录 assessment。内部只读 reviewer 走 Policy-Auto 预授权：`preferred` 且 Agent Brief / Reviewer Policy / packet 合规、packet validator 通过、工具政策允许时启动，不再逐次询问；工具不可用写 `tool-unavailable`，运行时政策阻断写 `runtime-policy-blocked / explicit-delegation-required`，超时写 `review-incomplete / reviewer-timeout`。默认最多 1 个 reviewer，`Risk Tier=release + Impact Scope=external-system` 且风险面不同才允许 2 个；必要时用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 验证 assessment，用 `.agents/scripts/validate-role-review-packet.py --risk-tier high|release` 验证已创建 packet |
 | UI / 浏览器 / release 级可视回归 | `.agents/references/browser-regression.md`（如项目启用） |
 | high / release 或需要外部质量工具 | `.agents/references/tooling-map.md`，优先 `.agents/scripts/tooling-router.py --mode plan` |
+| 准备使用自动化 repo-write 工具、高风险写入工具、external-write、private data、internet / internal remote / external account / open-world、destructive/side-effect 工具，或从外部内容派生命令 / prompt snippet / command contract | `workflow-details.md` 的 Tool Invocation Contract / Prompt & Command Contract，必要时用 `.agents/scripts/validate-command-catalog.py` 做显式结构校验；普通已授权源码编辑、`rg` / `sed` / focused lint/test/build、loopback/local dev server/browser smoke 不因本身触发该合同 |
 | 不确定当前场景该运行哪个 workflow validator，或修改了 validators / gates / templates 后需要选择回归入口 | `.agents/references/validator-map.md`；它只是索引，不是新 gate，不要求 fast path 运行全量 validators |
 | Structural Index / Graphify / CodeGraph 决策、状态、刷新、索引或 stale 判断 | `.agents/references/workflow-details.md` 的 Structural Index Decision、`.agents/references/project-conventions.md`、`graph-code-query` / `graph-code-index` 工具边界和 graph scripts；不自动生成图谱或代码索引 |
+| 用户明确要求文案 / 翻译 / 术语，或本轮新增 / 修改会影响验收的稳定用户可见 literal、API field、error code、release note、法律文本、品牌名或外部系统标识 | `.agents/references/terminology.md`（如项目已填写）；只读术语参考，不作为 task state 或自动 glossary memory；内部变量、注释、测试名、临时 debug 文案不因本身触发 |
 | skill 新增或大改 | Codex `$skill-creator` + `.agents/scripts/validate-local-skills.py` |
 | 从外部 skill catalog 引入 skill 或工具 | `.agents/references/workflow-details.md` 的 External Skill Intake；确定性 CLI / CI / 日志抓取优先走 `tooling-map.md` + `tooling-router.py` |
 | commit / push | 本文件 Push Gate + `code_review.md` Push review |
@@ -120,6 +122,8 @@ Complex-task path 触发任一条件即启用：
 - 先写测试时不要只写一组 happy path；核心行为、权限 / 认证、字段契约、数据迁移、release 或回归至少覆盖正常路径和一个主要风险类别，或写明 waiver / not-needed reason。
 - 普通 fast path 中只是运行一次 lint / test / build 作为验证，不因验证命令本身触发长上下文读取；失败、重复失败或命中已知坏路径时再升级。
 - 必需验证必须有 evidence；只写“已测试”不算完成。
+- 命令、路径、环境变量、字段名、错误码、产品名、外部系统标识和用户给出的验收短语必须精确保留；需要改名或归一化时先记录来源和理由。
+- `Next Action` 必须是单一、可执行、可验证或带停止条件的下一步；不要把“继续优化 / 继续推进 / TBD / follow up”当作高风险任务 handoff。
 - Workflow 同步 / 升级不是任务完成证据；同步后若仍有 active high/release 任务，必须确认三文件迁移到当前 gate，尤其是 Phase Change、Behavior Scenarios / `scenario_id`、Final Evidence Ledger 和 Isolated Reviewer assessment。
 - 外部 skill 仓库只作为候选 catalog，不是默认依赖；不批量安装到全局或 starter-pack。
 - 外部规划 / triage 类 skill 默认不引入；不得创建第二套 plan、issue、progress 或交付状态源。

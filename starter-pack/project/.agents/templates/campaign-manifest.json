@@ -51,6 +51,15 @@
       "result_path": "role-review/release/role-review-result.json",
       "model_profile": "inherit-main",
       "verdict": "needs-more-evidence",
+      "linked_acceptance_ids": [
+        "A1"
+      ],
+      "linked_scenario_ids": [
+        "S1"
+      ],
+      "linked_slice_ids": [
+        "slice-1"
+      ],
       "main_disposition": "needs-more-evidence"
     },
     {
@@ -60,6 +69,15 @@
       "result_path": "role-review/security/role-review-result.json",
       "model_profile": "inherit-main",
       "verdict": "pass",
+      "linked_acceptance_ids": [
+        "A1"
+      ],
+      "linked_scenario_ids": [
+        "S1"
+      ],
+      "linked_slice_ids": [
+        "slice-1"
+      ],
       "main_disposition": "accepted"
     }
   ],

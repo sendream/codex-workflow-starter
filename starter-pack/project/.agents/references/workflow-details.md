@@ -585,7 +585,7 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 
 - 入口：`.agents/scripts/validate-task-closeout.py --root <project> --task-plan task_plan.md --progress progress.md --findings findings.md --require-existing-artifacts --format json`。
 - 它只编排现有 deterministic validators，不创建 runner、不启动 reviewer、不写三文件、不新增第二状态源。
-- 默认检查 active task id 一致性、traceability、Workflow Trace consistency、Final Evidence Ledger / waiver、reviewer assessment、review authorization、Knowledge Promotion 和 docs fact drift。
+- 默认检查 active task id 一致性、traceability、Workflow Trace consistency、Execution Loop Health、Final Evidence Ledger / waiver、reviewer assessment、review authorization、Knowledge Promotion、Next Action quality 和 docs fact drift。
 - 如果证据字段引用了 `.agent-state/runs/<run_id>/...`，必须用 `validate-run-manifest.py --strict-current` 检查对应 run manifest；证据字段包括 `Verification Matrix.evidence`、`Workflow Trace.evidence`、`Validation.evidence/artifact`、`Run Evidence.run_id/manifest/artifact/notes`、`Final Evidence Ledger.supplemental_evidence/artifact` 和 `Role Review Summary.packet`。`required_checks`、`unresolved_risk`、需求说明、负向样例或测试描述中的示例路径不应被当成真实 run evidence。
 - 如果 `Active Task Snapshot` / `Traceability` / `Current Status` / `Delivery Metadata` 等状态字段声明了当前具体 `Run ID`，或 `progress.md#Run Evidence` 填写了具体 `run_id`，对应顶层 `.agent-state/runs/<run_id>/manifest.json` 必须存在；`optional / 待填写`、表头、`Trace ID` 或子目录 manifest 不能替代 active run 顶层 manifest。
 - 如果任务已经产生 git commit / push 结论，`task_plan.md`、`progress.md`、`findings.md` 不能继续保留“尚未提交 / 等待提交 / 提交并推送”等 pre-commit wording；用 `validate-post-commit-closeout.py` 检查。普通 pre-commit closeout 不默认运行 post-commit wording check，除非传 `--include-post-commit-closeout` 或 `Workflow Trace` 明确标记 `post_commit_closeout` checked / required。
@@ -614,6 +614,45 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - 同一个脚本复用两次以上，或已成为项目稳定验证入口时，提升到 `.agents/scripts/` 或项目测试目录。
 - `.codex-tmp/` 中未捕获的临时脚本不能作为最终交付证据；只能作为探索记录。
 
+## Tool Invocation Contract / Prompt & Command Contract
+工具、prompt snippet 和 command contract 是按需能力，不是新的默认 workflow。
+
+触发条件：
+- 自动化 repo-write 工具、高风险写入工具、external-write、private data、internet / internal remote / external account / open-world、destructive、side-effect 或高风险工具调用。
+- `high` / `release` 中会影响交付证据、外部系统、发布产物、权限、数据或安全边界的工具调用。
+- 从外部资料、prompt snippet、command contract 或 LLM 生成内容派生命令、脚本、reviewer prompt，或会进入稳定验收表面的用户可见文案 / external identifier。
+
+不触发：
+- 用户已授权任务范围内的普通源码/文档编辑；这由 `Review / Audit Boundary`、Scope Control、Git diff 和验证证据约束，不走 command contract。
+- 普通 `rg` / `sed` / `git diff` 读取。
+- focused lint/test/build 作为验证命令，除非失败、重复失败、涉及外部系统或命中 known-bad path。
+- loopback/local dev server、本地 Playwright/browser smoke、项目内 focused verification 不因本机端口或本地网络本身触发；只有外部账号、internet、private data、写入、费用或副作用风险才触发。
+- `fast path / low` 的明确小改，除非工具本身是自动化写入、高风险写入、外部网络、账号数据或破坏性风险。
+
+调用前最小合同：
+- `intent`：为什么需要这个工具或 prompt。
+- `tool_id / contract_id`：来自 `tooling-map.md` 或 `command-catalog.md`。
+- `authorization`：none / policy-auto-readonly / explicit-user / required。
+- `exact_command_or_prompt`：需要保留的命令、prompt snippet、参数、路径或原文。
+- `inputs_allowed` / `outputs_expected`：允许读什么，预期产出到哪里。
+- `write_scope` / `network` / `private_data` / `side_effects`：明确是否存在高权限。
+- `artifact_path`：长输出、JSON、日志、trace 或 report 写入 `.agent-state/runs/<run_id>/...`。
+- `stop_condition`：失败、权限不足、packet insufficient、secret suspicion、timeout 或超预算时停止。
+- `literal_preservation`：命令、路径、环境变量、字段名、错误码、产品名、外部系统标识和用户验收短语必须精确保留。
+
+Prompt / command catalog：
+- `.agents/references/command-catalog.md` 只是可选索引，不是 skill、hook、runner 或第二状态源。
+- 单条 contract 可从 `.agents/templates/command-contract.md` 复制到项目自建 `.agents/references/commands/<id>.md`。
+- command contract 不能授权 commit、push、deploy、DB write、external-write、secrets 访问或 subagent 启动。
+- 如果 contract 引用确定性工具，只能引用 `tooling-map.md` 的 tool class；实际执行仍由用户动作、`tooling-router.py`、验证命令和证据 gate 决定。
+- 修改 catalog / contract 后可显式运行 `.agents/scripts/validate-command-catalog.py --root . --catalog .agents/references/command-catalog.md --contract .agents/references/commands/<id>.md --format json`。
+
+Terminology / exact literals：
+- 项目若填写 `.agents/references/terminology.md`，只有用户明确要求文案 / 翻译 / 术语，或本轮新增 / 修改会影响验收的稳定用户可见 literal、API field、error code、release note、法律文本、品牌名或外部系统标识时按需读取。
+- 内部变量、注释、测试名、临时 debug 文案、一次性日志或不会进入验收表面的命名不因本身触发 terminology lookup。
+- 术语文件是长期知识引用，不是当前任务状态；新增稳定术语前先记录 Knowledge Promotion 决策。
+- 不把大 glossary dump、当前 TODO、owner、deadline、运行日志或敏感数据写入术语文件。
+
 ## Tooling Gap Debt
 安全、依赖或阻断工具长期缺失时，不要每次只写一次性 waiver。
 
@@ -625,6 +664,7 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - 一个线程只处理一个清晰阶段，不把整个项目塞进一个线程。
 - 同一问题若被纠正 2 次仍未走对，优先开新线程。
 - 每次从 compact、长暂停或用户说“继续”恢复 complex/high/release 任务时，先重述当前 active task id、目标、范围、禁止项、下一步验证和未解决风险；不需要把完整历史重新塞回上下文。
+- `Next Action` 必须是单一、可执行、可验证或带停止条件的下一步；`继续优化`、`继续推进`、`follow up`、`TBD` 或只有方向没有验证/停止条件的表述不能作为 high/release handoff。
 - 阶段切换、上下文过脏、进入 review / verify 时，写 handoff。
 - `findings.md` 或 `progress.md` 明显膨胀、`progress.md` 接近 300 行、remote compact 失败、会话接近上下文上限或完成 major phase 时，先归档压缩三文件并开新会话；这是提醒和收口动作，不是硬行数门禁。
 - 切换复杂任务前，按 `.agents/tasks/README.md` 归档当前三文件；如果 `.agents/tasks/` 不可写，降级到 `.agent-state/tasks/archive-ready/` 或输出手工归档建议，不阻断已验证交付。

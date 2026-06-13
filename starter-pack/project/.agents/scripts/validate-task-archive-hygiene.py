@@ -24,6 +24,13 @@ REQUIRED_SUMMARY_FIELDS = {
     "knowledge_promotion",
     "next_task_or_follow_up",
 }
+REQUIRED_SUMMARY_SECTIONS = (
+    "## Summary",
+    "## Key Decisions",
+    "## Evidence Index",
+    "## Knowledge Promotion",
+    "## Boundaries",
+)
 VALID_ARCHIVE_STATUSES = {"completed", "deferred", "blocked"}
 VALID_RISK_TIERS = {"low", "standard", "high", "release"}
 VALID_TASK_PATHS = {
@@ -127,6 +134,10 @@ def summary_fields(summary_text: str) -> dict[str, str]:
     return fields
 
 
+def has_heading(markdown_text: str, heading: str) -> bool:
+    return any(line.strip() == heading for line in markdown_text.splitlines())
+
+
 def is_formal_archive_path(root: Path, archive: Path) -> bool:
     tasks_root = root / ".agents" / "tasks"
     try:
@@ -206,6 +217,9 @@ def validate_archive(root: Path, archive: Path, strict: bool) -> dict[str, Any]:
     if summary_text:
         if "reference-only" not in summary_text.lower():
             severity_append(errors, warnings, strict, f"{archive.name}: summary.md must include reference-only marker")
+        for heading in REQUIRED_SUMMARY_SECTIONS:
+            if not has_heading(summary_text, heading):
+                severity_append(errors, warnings, strict, f"{archive.name}: summary.md missing required section {heading}")
         fields = summary_fields(summary_text)
         missing_fields = sorted(field for field in REQUIRED_SUMMARY_FIELDS if is_placeholder(fields.get(field, "")))
         for field in missing_fields:

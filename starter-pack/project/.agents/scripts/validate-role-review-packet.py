@@ -65,6 +65,8 @@ OUTPUT_CONTRACT_FIELDS = (
     "evidence_level",
     "linked_acceptance_id",
     "linked_scenario_id",
+    "linked_slice_id",
+    "case_class",
     "claim",
     "evidence",
     "recommended_disposition",
@@ -82,7 +84,16 @@ VALID_AGENT_ROLES = {
 }
 VALID_TASK_CLASSES = {"exploration", "review", "verification", "handoff", "scoped-implementation"}
 READ_ONLY_OWNERSHIPS = {"finding-only", "no-state-ownership"}
-OUTPUT_FORMAT_TERMS = ("severity", "evidence_level", "evidence", "recommended_disposition")
+OUTPUT_FORMAT_TERMS = (
+    "severity",
+    "evidence_level",
+    "linked_acceptance_id",
+    "linked_scenario_id",
+    "linked_slice_id",
+    "case_class",
+    "evidence",
+    "recommended_disposition",
+)
 STOP_CONDITION_TERMS = (
     "max files",
     "max file",
@@ -129,6 +140,45 @@ PROHIBITED_ACTION_TERMS = (
     "secrets",
     "new state source",
 )
+GENERIC_EVIDENCE_MARKERS = {
+    "summary",
+    "summary only",
+    "pass summary",
+    "see above",
+    "none",
+    "not-needed",
+    "not needed",
+    "n/a",
+    "na",
+    "待填写",
+}
+EVIDENCE_BINDING_TERMS = (
+    ".agent-state/runs/",
+    "review evidence index",
+    "evidence-ledger.md",
+    "diff.patch",
+    "changed-files.txt",
+    "waivers.md",
+    "dirty-worktree-summary.json",
+    "release-source",
+    "artifact",
+    "stdout",
+    "stderr",
+)
+LINK_PLACEHOLDER_VALUES = {
+    "",
+    "none",
+    "n/a",
+    "na",
+    "not-needed",
+    "not needed",
+    "not-applicable",
+    "not_applicable",
+    "optional",
+    "pending",
+    "missing",
+    "待填写",
+}
 FORBIDDEN_ALLOWED_ACTION_TERMS = (
     "write",
     "edit",
@@ -171,6 +221,10 @@ STRUCTURAL_INDEX_RAW_MARKERS = (
     "graph.html",
     "/graph.json",
     "/graph.html",
+)
+CHECK_ID_RE = re.compile(r"\bC\d+\b")
+EVIDENCE_PATH_RE = re.compile(
+    r"\b([A-Za-z0-9._/-]+\.(?:md|json|txt|log|patch|diff|html|png|jpg|jpeg|webp|xml|yaml|yml))(?:[:#][A-Za-z0-9_.-]+)?\b"
 )
 
 
@@ -218,6 +272,69 @@ def is_placeholder_value(value: str, allow_not_needed: bool = False) -> bool:
     if normalized in {"pending", "missing", "required"}:
         return True
     return any(marker in normalized for marker in PLACEHOLDER_MARKERS)
+
+
+def is_link_placeholder(value: str) -> bool:
+    normalized = clean_cell(value).lower()
+    return normalized in LINK_PLACEHOLDER_VALUES or any(marker in normalized for marker in PLACEHOLDER_MARKERS)
+
+
+def review_evidence_rows(packet: Path) -> list[dict[str, str]]:
+    rows: list[dict[str, str]] = []
+    for candidate in (packet / "review-packet.md", packet / "evidence-ledger.md"):
+        if candidate.is_file():
+            rows.extend(extract_table(candidate.read_text(encoding="utf-8", errors="ignore"), "## Review Evidence Index"))
+    return rows
+
+
+def declared_evidence_bindings(packet: Path) -> tuple[set[str], set[str]]:
+    check_ids: set[str] = set()
+    paths: set[str] = set()
+    for row in review_evidence_rows(packet):
+        check_id = clean_cell(row.get("check_id", ""))
+        if check_id and not is_placeholder_value(check_id):
+            check_ids.add(check_id)
+        for field in ("artifact_path", "stdout_stderr_summary_path"):
+            value = clean_cell(row.get(field, ""))
+            if value and not is_placeholder_value(value, allow_not_needed=True):
+                paths.add(value)
+    return check_ids, paths
+
+
+def evidence_binding_errors(evidence: str, packet: Path) -> list[str]:
+    normalized = clean_cell(evidence).lower()
+    if normalized in GENERIC_EVIDENCE_MARKERS:
+        return ["accepted finding evidence must reference a declared check_id, packet file, or artifact path"]
+    if any(marker in normalized for marker in ("summary only", "pass summary", "see above", "not-needed", "not needed", "待填写")):
+        return ["accepted finding evidence must reference a declared check_id, packet file, or artifact path"]
+
+    check_ids, declared_paths = declared_evidence_bindings(packet)
+    errors: list[str] = []
+    matched = False
+    for check_id in CHECK_ID_RE.findall(evidence):
+        matched = True
+        if check_id not in check_ids:
+            errors.append(f"unknown check_id {check_id}")
+
+    for path_ref in EVIDENCE_PATH_RE.findall(evidence):
+        matched = True
+        if path_ref in declared_paths:
+            continue
+        if (packet / path_ref).is_file():
+            continue
+        errors.append(f"evidence file does not exist or is not declared: {path_ref}")
+
+    for filename in REQUIRED_FILES + ("role-review-result.json", "role-review-scenario-packet.md"):
+        if filename.lower() in normalized and (packet / filename).exists():
+            matched = True
+
+    if not matched:
+        errors.append("accepted finding evidence must reference a declared check_id, packet file, or artifact path")
+    return errors
+
+
+def evidence_has_binding(evidence: str, packet: Path) -> bool:
+    return not evidence_binding_errors(evidence, packet)
 
 
 def split_markdown_row(line: str) -> list[str]:
@@ -448,9 +565,12 @@ def validate_reviewer_policy(packet: Path) -> list[str]:
         errors.append("review-packet.md: Reviewer Policy repo_write_scope/write_scope must be none")
 
     artifact_write_scope = normalize_policy_text(policy.get("artifact_write_scope", ""))
-    if artifact_write_scope and not any(
-        allowed in artifact_write_scope for allowed in ("none", "runner-managed-result-only-under-packet", "result-artifact-only-under-packet")
-    ):
+    allowed_artifact_write_scopes = (
+        "none",
+        "runner managed result only under packet",
+        "result artifact only under packet",
+    )
+    if artifact_write_scope and not any(allowed == artifact_write_scope or allowed in artifact_write_scope for allowed in allowed_artifact_write_scopes):
         errors.append("review-packet.md: Reviewer Policy artifact_write_scope must be none or packet-scoped result artifact only")
 
     allowed_actions = normalize_policy_text(policy.get("allowed_actions", ""))
@@ -500,7 +620,7 @@ def validate_reviewer_execution_metadata(packet: Path, strict: bool) -> list[str
         value = normalize_search_text(metadata[field])
         if is_placeholder_value(value):
             errors.append(f"review-packet.md: Reviewer Execution Metadata {field} is missing")
-        elif strict and value == "not-needed":
+        elif strict and value in {"not-needed", "not needed"}:
             errors.append(f"review-packet.md: Reviewer Execution Metadata {field} cannot be not-needed in strict/high/release mode")
         elif not has_runtime_budget(value):
             errors.append(f"review-packet.md: Reviewer Execution Metadata {field} must identify hard timeout/turn/file limits, prompt-soft-limit, manual-fallback, or not-needed")
@@ -601,6 +721,8 @@ def validate_role_review_result(packet: Path) -> list[str]:
         evidence_level = str(finding.get("evidence_level", "")).lower()
         linked_acceptance_id = str(finding.get("linked_acceptance_id", "")).strip()
         linked_scenario_id = str(finding.get("linked_scenario_id", "")).strip()
+        linked_slice_id = str(finding.get("linked_slice_id", "")).strip()
+        case_class = str(finding.get("case_class", "")).strip()
         claim = str(finding.get("claim", "")).strip()
         evidence = str(finding.get("evidence", "")).strip()
         disposition_value = finding.get("recommended_disposition", finding.get("suggested_disposition", ""))
@@ -611,6 +733,10 @@ def validate_role_review_result(packet: Path) -> list[str]:
             errors.append(f"role-review-result.json finding {finding_id}: linked_acceptance_id is missing")
         if not linked_scenario_id:
             errors.append(f"role-review-result.json finding {finding_id}: linked_scenario_id is missing")
+        if not linked_slice_id:
+            errors.append(f"role-review-result.json finding {finding_id}: linked_slice_id is missing")
+        if not case_class:
+            errors.append(f"role-review-result.json finding {finding_id}: case_class is missing")
         if not claim:
             errors.append(f"role-review-result.json finding {finding_id}: claim is missing")
         if severity not in SEVERITIES:
@@ -623,6 +749,16 @@ def validate_role_review_result(packet: Path) -> list[str]:
             errors.append(f"role-review-result.json finding {finding_id}: S0/S1 findings require direct evidence")
         if disposition and disposition not in DISPOSITIONS:
             errors.append(f"role-review-result.json finding {finding_id}: recommended_disposition is invalid")
+        if disposition == "accepted":
+            for field_name, linked_value in (
+                ("linked_acceptance_id", linked_acceptance_id),
+                ("linked_scenario_id", linked_scenario_id),
+                ("linked_slice_id", linked_slice_id),
+            ):
+                if is_link_placeholder(linked_value):
+                    errors.append(f"role-review-result.json finding {finding_id}: accepted finding requires {field_name}")
+            for binding_error in evidence_binding_errors(evidence, packet):
+                errors.append(f"role-review-result.json finding {finding_id}: {binding_error}")
     return errors
 
 

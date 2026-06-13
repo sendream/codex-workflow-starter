@@ -43,6 +43,13 @@
 - 验收标准：待填写
 - 变更边界：待填写
 
+## Exact Literals / Terminology To Preserve
+> 仅记录会影响实现、验证、稳定用户可见文本、外部系统、字段契约，或 handoff 中必须稳定复用的命令、路径、验收短语的原文；普通探索命令、内部变量、注释、测试名、临时 debug 文案不记录。不需要时写 `not-needed`。
+
+| literal / term | type | source | preserve / transform rule | linked scenario / acceptance |
+|---|---|---|---|---|
+| not-needed / 待填写 | command / path / env var / field / error code / product name / external-system id / user acceptance phrase / terminology | user / docs / existing UI / API / logs / not-needed | preserve-exactly / may-normalize-with-reason / rename-with-confirmation | not-needed / S1 / A1 |
+
 ## Clarification Check
 > 需求不清时先问 1-3 个会改变实现方向的阻断性问题。每个问题必须给 2-4 个互斥选项，推荐项放第一并标注推荐；非阻断问题可记录为假设继续推进。
 
@@ -169,6 +176,13 @@
 - Tooling router：not-needed / planned / run / validate-only / skipped-with-reason
 - External skill intake：not-needed / catalog-only / repo-local / tooling-router / rejected / trial
 
+## Tool / Prompt / Command Contracts
+> 仅在自动化 repo-write 工具、高风险写入工具、external-write、private data、network/open-world、destructive、side-effect、高风险工具调用，或从外部内容派生命令 / prompt snippet / command contract 时填写；用户已授权任务范围内的普通源码/文档编辑、普通只读 `rg` / `sed` / focused lint/test/build 写 `not-needed`。
+
+| contract_id | trigger | intent | authorization | exact command / prompt literal | inputs_allowed | outputs_expected | write_scope / network / private_data | artifact / evidence | stop_condition | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| not-needed / TIC1 | tool / prompt-snippet / command-contract / external-content-derived-command / high-risk-command | 待填写 | none / policy-auto-readonly / explicit-user / required | preserve exact literal / not-needed | repo files / diff / explicit files / no secrets / 待填写 | summary / report / artifact / no side effect / 待填写 | read-only / repo-write / external-write / none / internet / private-data / 待填写 | `.agent-state/runs/<run_id>/...` / not-needed | fail / permission-denied / secret-suspected / timeout / packet-insufficient / 待填写 | planned / used / skipped / blocked / not-needed |
+
 ## Structural Index Query Evidence
 > 仅在 `Structural Index Decision=query-existing` 或 `trial-index-codegraph` 时填写。CodeGraph / Graphify 只提供结构定位线索，必须回到源码 / 测试二次确认；未确认前不得作为 PASS evidence 或 release evidence。
 
@@ -177,11 +191,11 @@
 | none / graphify / codegraph / both | disabled / missing / enabled-fresh / enabled-stale / trial | none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query | impact / callers / callees / affected-tests / symbol-search / not-needed | `待填写` / not-needed | 0 / 1 / 3 / explicit | `.agent-state/runs/<run_id>/structural-index/...` / not-needed | yes / no / not-needed | 待填写 |
 
 ## Multi-Agent Planning Challenge
-> 仅在 high / release、需求易误解、字段契约、跨层行为、权限 / 认证、架构 / 数据流风险，或用户明确要求多视角审查时填写；否则写 `not-needed`。这是只读 challenge 记录，不是第二套计划。
+> 仅在 high / release、需求易误解、字段契约、跨层行为、权限 / 认证、架构 / 数据流风险，或用户明确要求多视角审查时填写；否则写 `not-needed`。这里只记录是否需要只读 challenge 和要问什么，不是第二套计划，不记录 verdict / disposition；结果和主 Codex 裁决只写入 `progress.md` 的 Isolated Reviewer / Role Review Summary。
 
-| role | trigger | review_mode | start_intent | handoff_status | packet | challenge question | verdict | main disposition |
-|---|---|---|---|---|---|---|---|---|
-| not-needed / requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed | not-needed / high / release / field-contract / auth / data-flow / user-request | not-needed / assessment-only / policy-auto-readonly / explicit-delegation-required / external-opt-in | not-needed / preferred / required-if-policy-allowed / blocked | not-needed / to-progress / not-created / deferred / blocked | `.agent-state/runs/<run_id>/role-review/<role>/` / not-created / not-needed | 待填写 | pass / needs-more-evidence / blocking / incomplete / not-needed | accepted / rejected / needs-more-evidence / deferred / not-needed |
+| role | trigger | review_mode | start_intent | handoff_status | packet_intent | challenge question |
+|---|---|---|---|---|---|---|
+| not-needed / requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed | not-needed / high / release / field-contract / auth / data-flow / user-request | not-needed / assessment-only / policy-auto-readonly / explicit-delegation-required / external-opt-in | not-needed / preferred / required-if-policy-allowed / blocked | not-needed / to-progress / not-created / deferred / blocked | planned-under-progress / not-created / not-needed | 待填写 |
 
 ## Assumptions
 当前计划成立依赖的默认前提：

@@ -47,6 +47,11 @@ POST_COMMIT_TRACE_STATUSES = {
     "blocked",
 }
 BLOCKED_POST_COMMIT_TRACE_STATUSES = {"blocked", "fail", "failed"}
+VAGUE_NEXT_ACTION_PATTERNS = (
+    r"^\s*(?:continue|continue work|follow up|fix later|todo|tbd|next|next step|next action)\s*$",
+    r"^\s*(?:继续|继续推进|继续优化|下一步|后续处理|待处理|待办|稍后修复)\s*$",
+    r"^\s*(?:继续|后续|下一步).{0,12}$",
+)
 
 
 def read_text(path: Path) -> str:
@@ -58,6 +63,22 @@ def clean(value: str) -> str:
     if value.startswith("`") and value.endswith("`") and len(value) >= 2:
         value = value[1:-1]
     return value.strip()
+
+
+def validate_next_action_quality(progress_text: str) -> list[str]:
+    match = re.search(r"(?im)^\s*-\s*Next Action\s*[:：]\s*(.+?)\s*$", progress_text)
+    if not match:
+        return []
+    raw = clean(match.group(1))
+    normalized = raw.lower()
+    if not raw or "待填写" in normalized or normalized in {"missing", "pending", "required"}:
+        return ["Next Action must be concrete or explicitly not-needed before strict closeout"]
+    if normalized in {"not-needed", "not needed", "none", "completed", "done", "已完成"}:
+        return []
+    for pattern in VAGUE_NEXT_ACTION_PATTERNS:
+        if re.search(pattern, raw, re.IGNORECASE):
+            return ["Next Action is too vague for strict closeout; write one executable next step, verification, or stop condition"]
+    return []
 
 
 def valid_run_id(value: str) -> bool:
@@ -439,12 +460,17 @@ def validate(
     checks["final_ledger_closeout_status"] = ledger_status
     errors.extend(ledger_status["errors"])
 
+    next_action_errors = validate_next_action_quality(progress_text)
+    checks["next_action_quality"] = {"status": "pass" if not next_action_errors else "fail", "errors": next_action_errors}
+    errors.extend(next_action_errors)
+
     scripts = scripts_dir(root)
     base = [sys.executable]
     common = ["--root", str(root), "--task-plan", str(task_plan_path), "--progress", str(progress_path), "--strict-trigger", "--format", "json"]
     validators: list[tuple[str, list[str]]] = [
         ("traceability", base + [str(scripts / "validate-traceability.py"), *common]),
         ("workflow_trace", base + [str(scripts / "validate-workflow-trace-consistency.py"), *common]),
+        ("execution_loop_health", base + [str(scripts / "validate-execution-loop-health.py"), *common]),
         (
             "evidence_waivers",
             base
