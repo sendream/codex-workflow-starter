@@ -80,17 +80,18 @@
 
 ## Behavior Scenarios
 > 仅在复杂任务中存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或任务为 `high` / `release` 时填写；`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发。否则写 `not-needed`。这是行为锚点，不要求生成 Cucumber / Gherkin 文件。
+> 明确禁用时，`scenario_id` 必须精确写 `not-needed`；不要保留模板组合占位 `not-needed / S1`，否则 strict validator 会按占位处理。
 
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|---|
-| not-needed / S1 | 待填写 | 待填写 | 待填写 | API response / UI state / permission denial / artifact / audit log / 待填写 | positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract | none / 待填写 | A1 / 待填写 | unit / service / API / browser / manual / release-smoke | command / artifact / screenshot / trace / API response / manual note | pending / pass / fail / waived |
+| not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed |
 
 ## Example Table
 > 仅在规则密集、字段空值、权限边界、导入导出、兼容性或异常输入会影响实现时填写；否则写 `not-needed`。
 
 | rule_id | example_id | case_type | input / state | oracle / expected observable | expected result | invalid / edge case | source | linked scenario | covered_by acceptance/risk id | must_verify |
 |---|---|---|---|---|---|---|---|---|---|---|
-| not-needed / R1 | E1 | positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract | 待填写 | API response / UI state / permission denial / artifact / audit log / independent oracle / 待填写 | 待填写 | none / 待填写 | user / PRD / existing behavior / code / docs | S1 / 待填写 | A1 / 待填写 | yes / no / not-needed |
+| not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed |
 
 ## Interface / Domain Contract Delta
 > 仅 API、数据模型、字段语义、权限、跨前后端或外部系统契约变化时填写；否则写 `not-needed`。

@@ -762,7 +762,7 @@ def validate_role_review_result(packet: Path) -> list[str]:
     return errors
 
 
-def validate(packet: Path, strict_evidence: bool = False) -> dict[str, Any]:
+def validate(packet: Path, strict_evidence: bool = False, require_result: bool = False) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -800,6 +800,9 @@ def validate(packet: Path, strict_evidence: bool = False) -> dict[str, Any]:
             continue
         errors.extend(scan_text(path))
 
+    if require_result and not (packet / "role-review-result.json").is_file():
+        errors.append("missing required reviewer result artifact: role-review-result.json")
+
     errors.extend(validate_findings(packet))
     errors.extend(validate_role_review_result(packet))
     errors.extend(validate_agent_brief(packet, strict=strict_evidence))
@@ -814,6 +817,7 @@ def validate(packet: Path, strict_evidence: bool = False) -> dict[str, Any]:
         "errors": errors,
         "warnings": warnings,
         "strict_evidence": strict_evidence,
+        "require_result": require_result,
         "required_files": list(REQUIRED_FILES),
     }
 
@@ -829,6 +833,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         default=None,
         help="Optional task risk tier. high/release imply --strict evidence checks.",
     )
+    parser.add_argument(
+        "--require-result",
+        action="store_true",
+        help="Require role-review-result.json. Use after a reviewer has actually started; do not use for pre-start packet validation.",
+    )
     parser.add_argument("--format", choices=("text", "json"), default="text")
     return parser.parse_args(argv)
 
@@ -841,7 +850,7 @@ def main(argv: list[str]) -> int:
         packet = root / packet
 
     strict_evidence = args.strict or args.risk_tier in {"high", "release"}
-    payload = validate(packet, strict_evidence=strict_evidence)
+    payload = validate(packet, strict_evidence=strict_evidence, require_result=args.require_result)
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
     else:

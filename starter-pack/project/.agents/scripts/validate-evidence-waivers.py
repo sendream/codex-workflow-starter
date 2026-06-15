@@ -60,6 +60,24 @@ COMMAND_PREFIX_RE = re.compile(
     r"^\s*(?:pytest|python|python3|bash|sh|npm|pnpm|yarn|node|go\s+test|mvn|gradle|cargo|curl|git)\b",
     re.IGNORECASE,
 )
+REPEAT_WAIVER_TERMS = (
+    "repeat",
+    "repeated",
+    "again",
+    "recurring",
+    ">=2",
+    ">= 2",
+    "second time",
+    "third time",
+    "重复",
+    "反复",
+    "再次",
+    "第二次",
+    "第 2 次",
+    "第三次",
+    "第 3 次",
+    "连续",
+)
 
 
 def clean_cell(value: str) -> str:
@@ -84,6 +102,94 @@ def is_placeholder(value: str) -> bool:
 
 def is_template_path(path: Path) -> bool:
     return ".agents/templates" in path.as_posix()
+
+
+def normalize_waiver_class(value: str) -> str:
+    normalized = clean_cell(value).lower()
+    if "testclient" in normalized or "fastapi" in normalized:
+        return "fastapi-testclient"
+    if "browser" in normalized or "playwright" in normalized or "screenshot" in normalized:
+        return "browser-smoke"
+    if "secret" in normalized:
+        return "secret-scan"
+    if "depend" in normalized or "sca" in normalized:
+        return "dependency-scan"
+    if "sast" in normalized or "static analysis" in normalized:
+        return "sast"
+    tokens = [token for token in re.split(r"[^a-z0-9_.-]+", normalized) if token]
+    return " ".join(tokens[:4])
+
+
+def semantic_waiver_class(row: dict[str, str]) -> str:
+    check = clean_cell(row.get("check", ""))
+    combined = "\n".join(
+        clean_cell(row.get(field, ""))
+        for field in ("check", "reason", "substitute_evidence", "owner___follow-up", "owner_follow-up")
+    )
+    combined_key = normalize_waiver_class(combined)
+    check_key = normalize_waiver_class(check)
+    if combined_key and not re.fullmatch(r"[ars]?\d+(?: [ars]?\d+)*", combined_key):
+        return combined_key
+    return check_key
+
+
+def repeated_waiver_classes(waiver_rows: list[dict[str, str]]) -> set[str]:
+    counts: dict[str, int] = {}
+    classes: set[str] = set()
+    for row in waiver_rows:
+        combined = "\n".join(str(value) for value in row.values()).lower()
+        key = semantic_waiver_class(row)
+        if key:
+            counts[key] = counts.get(key, 0) + 1
+        if any(term in combined for term in REPEAT_WAIVER_TERMS):
+            classes.add(key or normalize_waiver_class(combined))
+    for key, count in counts.items():
+        if count >= 2:
+            classes.add(key)
+    return {item for item in classes if item}
+
+
+def repeated_waiver_signals(waiver_rows: list[dict[str, str]]) -> list[str]:
+    counts: dict[str, int] = {}
+    signals: list[str] = []
+    for row in waiver_rows:
+        check = clean_cell(row.get("check", ""))
+        combined = "\n".join(str(value) for value in row.values()).lower()
+        key = semantic_waiver_class(row)
+        if key:
+            counts[key] = counts.get(key, 0) + 1
+        if any(term in combined for term in REPEAT_WAIVER_TERMS):
+            signals.append(check or "<unknown waiver>")
+    for key, count in counts.items():
+        if count >= 2:
+            signals.append(f"{key} x{count}")
+    return sorted(set(signals))
+
+
+def parse_repeat_count(value: str) -> int | None:
+    match = re.search(r"\d+", clean_cell(value))
+    return int(match.group(0)) if match else None
+
+
+def tooling_gap_debt_missing_repeated_classes(rows: list[dict[str, str]], required_classes: set[str]) -> list[str]:
+    covered: set[str] = set()
+    for row in rows:
+        tool_class = clean_cell(row.get("tool_class", "") or row.get("tool", ""))
+        gap = clean_cell(row.get("gap", ""))
+        repeat_count = parse_repeat_count(row.get("repeat_count", "") or row.get("repeat", ""))
+        if is_placeholder(tool_class) and is_placeholder(gap):
+            continue
+        if repeat_count is None or repeat_count < 2:
+            continue
+        row_classes = {
+            normalize_waiver_class(tool_class),
+            normalize_waiver_class(gap),
+            normalize_waiver_class(f"{tool_class}\n{gap}"),
+        }
+        for required in required_classes:
+            if required in row_classes:
+                covered.add(required)
+    return sorted(required_classes - covered)
 
 
 def looks_like_command(value: str) -> bool:
@@ -301,6 +407,7 @@ def validate(
     strict_required = strict_trigger and strict_trigger_required(task_plan_text)
     ledger_rows = real_rows(extract_table(text, "## Final Evidence Ledger"), "acceptance_id")
     waiver_rows = real_rows(extract_table(text, "## Verification Waivers"), "check")
+    tooling_gap_debt_rows = real_rows(extract_table(text, "## Tooling Gap Debt"), "tool_class")
 
     if strict_required and not ledger_rows:
         errors.append("strict trigger requires Final Evidence Ledger rows for high/release/external-system tasks")
@@ -311,6 +418,17 @@ def validate(
         if complete:
             valid_waivers.append(waiver)
         errors.extend(waiver_errors)
+
+    repeated_classes = repeated_waiver_classes(valid_waivers)
+    repeated_signals = repeated_waiver_signals(valid_waivers)
+    missing_repeated_debt = tooling_gap_debt_missing_repeated_classes(tooling_gap_debt_rows, repeated_classes)
+    if strict_required and repeated_signals and missing_repeated_debt:
+        errors.append(
+            "strict trigger repeated waiver signals require Tooling Gap Debt row with repeat count >= 2: "
+            + ", ".join(repeated_signals)
+            + "; missing matching classes: "
+            + ", ".join(missing_repeated_debt)
+        )
 
     for row in ledger_rows:
         acceptance_id = row.get("acceptance_id", "")
@@ -350,6 +468,8 @@ def validate(
         "warnings": warnings,
         "ledger_rows": len(ledger_rows),
         "waiver_rows": len(waiver_rows),
+        "tooling_gap_debt_rows": len(tooling_gap_debt_rows),
+        "repeated_waiver_signals": repeated_signals,
         "strict_trigger_required": strict_required,
         "single_waiver_fallback_allowed": allow_single_waiver_fallback and not strict_required,
         "require_existing_artifacts": require_existing_artifacts,

@@ -24,6 +24,9 @@ PLACEHOLDERS = {
     "none",
     "n/a",
     "na",
+    "not-needed",
+    "not needed",
+    "unknown",
     "optional",
     "todo",
     "tbd",
@@ -89,13 +92,13 @@ EXTERNAL_REVIEWER_PATTERNS = [
 
 ARTIFACT_PATTERNS = [
     r"\bjar\b",
-    r"\bdist\b",
-    r"\bcontainer\b",
-    r"\bimage\b",
-    r"\bpackage\b",
-    r"\bdeploy(?:ment)?\s+package\b",
+    r"\b(?:docker|container)\s+image\b",
+    r"\b(?:dist|release|deploy(?:ment)?|build)\b.{0,32}\b(?:package|bundle|artifact|image)\b",
+    r"\b(?:dist|release|deploy|deployment|build)[\w./-]*\.(?:zip|tar\.gz|jar)\b",
     r"部署包",
     r"发布包",
+    r"构建产物",
+    r"镜像",
 ]
 
 
@@ -304,6 +307,23 @@ def evidence_has_source_confirmed_yes(value: str) -> bool:
     )
 
 
+def codegraph_pilot_effect_present(progress_text: str) -> bool:
+    metric_fields = ("decision_changed", "elapsed_or_saved_time", "artifact_size_or_cost")
+    for row in extract_table(progress_text, "## Structural Index Pilot Effect"):
+        provider = normalize_status(row.get("provider", ""))
+        decision = normalize_status(row.get("decision", ""))
+        if not provider_includes_codegraph(provider) and "codegraph" not in decision:
+            continue
+        if decision != "trial-index-codegraph":
+            continue
+        if not all(not is_placeholder(row.get(field, "")) for field in metric_fields):
+            continue
+        if not source_confirmed_yes(row.get("source_confirmed", "")):
+            continue
+        return True
+    return False
+
+
 def status_requires_evidence(status: str) -> bool:
     status = normalize_status(status)
     if not status or status in NOT_RUN_STATUSES or "/" in status:
@@ -494,6 +514,7 @@ def validate(
         errors.append("Workflow Trace release_artifact_source_gate requires release-source packet / artifact evidence.")
 
     structural_index_steps = ("graphify", "codegraph", "structural_index")
+    codegraph_trial_authorized = False
     for structural_step in structural_index_steps:
         structural_status = row_status(rows, structural_step)
         structural_evidence = row_evidence(rows, structural_step)
@@ -511,8 +532,12 @@ def validate(
         if structural_status == "trial-index-codegraph":
             if not re.search(r"explicit|user|approved|授权|用户", evidence_lower):
                 errors.append("CodeGraph trial-index-codegraph requires explicit user authorization evidence.")
+            else:
+                codegraph_trial_authorized = True
             if re.search(r"auto\s*hook|auto\s*index|automatic\s*index|default|自动\s*hook|自动\s*建?索引|默认|watch", evidence_lower):
                 errors.append("CodeGraph trial-index-codegraph must not be caused by default hooks, automatic indexing, or watch.")
+            if not codegraph_pilot_effect_present(progress_text):
+                errors.append("CodeGraph trial-index-codegraph requires Structural Index Pilot Effect metrics with source_confirmed=yes.")
         if structural_status == "query-existing" and re.search(r"\bcodegraph\b|provider\s*[:=]\s*both", evidence_lower):
             if not evidence_has_source_confirmed_yes(structural_evidence):
                 errors.append("CodeGraph query-existing requires source_confirmed=yes before it can be used as workflow evidence.")
@@ -525,8 +550,15 @@ def validate(
             errors.append("CodeGraph query-existing row requires source_confirmed=yes; confirm against source/tests before using it as evidence.")
         if provider_includes_codegraph(provider) and decision == "trial-index-codegraph":
             notes = row.get("notes", "").lower()
+            row_authorized = codegraph_trial_authorized or bool(re.search(r"explicit|user|approved|授权|用户", notes))
+            if not row_authorized:
+                errors.append("CodeGraph trial-index-codegraph row requires explicit user authorization evidence before trial output can be used as workflow evidence.")
             if re.search(r"auto\s*hook|auto\s*index|automatic\s*index|default|自动\s*hook|自动\s*建?索引|默认|watch", notes):
                 errors.append("CodeGraph trial-index-codegraph notes indicate default auto hook/watch, which is forbidden.")
+            if not source_confirmed_yes(source_confirmed):
+                errors.append("CodeGraph trial-index-codegraph row requires source_confirmed=yes before trial output can be used as workflow evidence.")
+            if not codegraph_pilot_effect_present(progress_text):
+                errors.append("CodeGraph trial-index-codegraph row requires Structural Index Pilot Effect metrics with source_confirmed=yes.")
 
     result: dict[str, Any] = {
         "status": "fail" if errors else "pass",

@@ -34,7 +34,21 @@ ARTIFACT_SIGNAL_RE = re.compile(
 MANIFEST_RE = re.compile(r"\.agent-state/runs/([A-Za-z0-9._-]+)/manifest\.json")
 RUN_ARTIFACT_RE = re.compile(r"\.agent-state/runs/([A-Za-z0-9._-]+)(?:/|$)")
 ROLE_PACKET_RE = re.compile(
-    r"\.agent-state/runs/[A-Za-z0-9._-]+/(?:role-review/[A-Za-z0-9._-]+|isolated-review)/?"
+    r"\.agent-state/runs/[A-Za-z0-9._-]+/"
+    r"(?:role-review/[A-Za-z0-9._-]+|multi-agent-campaign/role-review/[A-Za-z0-9._-]+|isolated-review)/?"
+)
+CAMPAIGN_MANIFEST_RE = re.compile(r"\.agent-state/runs/[A-Za-z0-9._-]+/multi-agent-campaign/campaign-manifest\.json")
+EXTERNAL_BOUNDARY_RE = re.compile(r"\.agent-state/runs/[A-Za-z0-9._-]+/external-content-boundary\.json")
+UI_BROWSER_SIGNAL_RE = re.compile(
+    r"\b(ui|browser|frontend|visual|screenshot|playwright|cypress)\b|界面|页面|浏览器|截图|视觉",
+    re.IGNORECASE,
+)
+UI_RESULT_PASS = {"pass", "passed", "manual", "done", "ok"}
+WAIVER_SHIP_ACCEPTED = {"yes", "conditional"}
+LOCAL_UI_ARTIFACT_RE = re.compile(
+    r"(?P<path>(?:\.agent-state/|\.agents/runs/|\.agents/|\./|\.\./)[^\s|]+"
+    r"|[A-Za-z0-9_.-]+/[^\s|]+\.(?:txt|log|json|html|md|png|jpg|jpeg|webp|har|trace|zip))",
+    re.IGNORECASE,
 )
 CLOSEOUT_ALLOWED_FINAL_STATUSES = wr.CLOSEOUT_ALLOWED_FINAL_STATUSES
 POST_COMMIT_TRACE_STATUSES = {
@@ -65,6 +79,32 @@ def clean(value: str) -> str:
     if value.startswith("`") and value.endswith("`") and len(value) >= 2:
         value = value[1:-1]
     return value.strip()
+
+
+def is_not_needed_like(value: str) -> bool:
+    return clean(value).lower() in {"not-needed", "not needed", "none", "n/a", "na"}
+
+
+def is_placeholder(value: str) -> bool:
+    normalized = clean(value).lower()
+    if not normalized:
+        return True
+    if "待填写" in normalized:
+        return True
+    return normalized in {
+        "pending",
+        "missing",
+        "required",
+        "optional",
+        "unknown",
+        "not-created",
+        "not created",
+        "not-needed",
+        "not needed",
+        "none",
+        "n/a",
+        "na",
+    }
 
 
 def validate_next_action_quality(progress_text: str) -> list[str]:
@@ -334,6 +374,120 @@ def referenced_run_evidence_ids(progress_text: str) -> list[str]:
     return sorted(run_ids)
 
 
+def contract_row_is_used(row: dict[str, str]) -> bool:
+    status = clean(row.get("result", "") or row.get("status", "")).lower()
+    return status == "used"
+
+
+def row_artifact_evidence(row: dict[str, str]) -> str:
+    return clean(
+        row.get("artifact___evidence", "")
+        or row.get("artifact_evidence", "")
+        or row.get("artifact", "")
+        or row.get("evidence", "")
+    )
+
+
+def external_content_boundary_artifacts(task_plan_text: str, progress_text: str) -> tuple[list[str], list[str]]:
+    artifacts: set[str] = set()
+    errors: list[str] = []
+    contract_rows: list[tuple[str, dict[str, str]]] = [
+        ("progress", row) for row in extract_table(progress_text, "## Tool / Prompt / Command Contract Evidence")
+    ]
+    contract_rows.extend(
+        ("task_plan", row) for row in extract_table(task_plan_text, "## Tool / Prompt / Command Contracts")
+    )
+    for source, row in contract_rows:
+        contract_id = clean(row.get("contract_id", ""))
+        trigger = clean(row.get("trigger", "")).lower()
+        if is_placeholder(contract_id) or "external-content-derived-command" not in trigger or not contract_row_is_used(row):
+            continue
+        evidence = row_artifact_evidence(row)
+        matches = EXTERNAL_BOUNDARY_RE.findall(evidence)
+        if not matches:
+            errors.append(
+                f"external-content-derived-command {contract_id} in {source}: strict closeout requires .agent-state/runs/<run_id>/external-content-boundary.json artifact"
+            )
+        artifacts.update(matches)
+    return sorted(artifacts), errors
+
+
+def release_ui_browser_signal(task_plan_text: str, progress_text: str) -> bool:
+    selected = "\n".join(
+        [
+            section_text(task_plan_text, "## Risk Tier"),
+            section_text(task_plan_text, "## Requirement Contract"),
+            section_text(task_plan_text, "## Scope"),
+            section_text(task_plan_text, "## Behavior Scenarios"),
+            section_text(task_plan_text, "## Example Table"),
+            section_text(task_plan_text, "## Verification Matrix"),
+            section_text(task_plan_text, "## Acceptance Evidence Map"),
+            section_text(task_plan_text, "## Test Strategy"),
+            section_text(task_plan_text, "## Test Evidence Gate"),
+            section_text(progress_text, "## Changed Files Manifest"),
+            section_text(progress_text, "## Final Evidence Ledger"),
+            section_text(progress_text, "## Browser / UI Evidence"),
+            section_text(progress_text, "## Test Evidence Gate"),
+        ]
+    )
+    return bool(UI_BROWSER_SIGNAL_RE.search(selected))
+
+
+def local_ui_artifact_paths(value: str) -> list[str]:
+    return [match.group("path").rstrip(".,;)\"'") for match in LOCAL_UI_ARTIFACT_RE.finditer(clean(value))]
+
+
+def valid_ui_artifact(root: Path, value: str, require_existing_artifacts: bool) -> tuple[bool, list[str]]:
+    errors: list[str] = []
+    paths = local_ui_artifact_paths(value)
+    if not paths:
+        return False, errors
+    valid = False
+    for path_value in paths:
+        candidate = Path(path_value)
+        if not candidate.is_absolute():
+            candidate = root / candidate
+        try:
+            candidate.resolve().relative_to(root.resolve())
+        except ValueError:
+            errors.append(f"Browser / UI Evidence local artifact must stay under project root: {path_value}")
+            continue
+        if require_existing_artifacts and not candidate.exists():
+            errors.append(f"Browser / UI Evidence local artifact does not exist: {path_value}")
+            continue
+        valid = True
+    return valid, errors
+
+
+def browser_ui_evidence_present(root: Path, progress_text: str, require_existing_artifacts: bool) -> tuple[bool, list[str]]:
+    errors: list[str] = []
+    for row in extract_table(progress_text, "## Browser / UI Evidence"):
+        evidence = clean(row.get("evidence", ""))
+        result = clean(row.get("result", "")).lower()
+        notes = clean(row.get("notes", ""))
+        path_or_command = clean(row.get("path___command", "") or row.get("path_command", ""))
+        if is_placeholder(evidence) or is_not_needed_like(evidence):
+            continue
+        if result not in UI_RESULT_PASS:
+            continue
+        valid_artifact, artifact_errors = valid_ui_artifact(root, path_or_command, require_existing_artifacts)
+        errors.extend(artifact_errors)
+        if valid_artifact:
+            return True, errors
+    for row in extract_table(progress_text, "## Verification Waivers"):
+        combined = " ".join(row.values()).lower()
+        allowed = clean(row.get("allowed_to_ship", "")).lower()
+        substitute = clean(row.get("substitute_evidence", ""))
+        if (
+            UI_BROWSER_SIGNAL_RE.search(combined)
+            and not is_placeholder(row.get("reason", ""))
+            and allowed in WAIVER_SHIP_ACCEPTED
+            and not is_placeholder(substitute)
+        ):
+            return True, errors
+    return False, errors
+
+
 def post_commit_closeout_requested(progress_text: str, include_post_commit_closeout: bool) -> bool:
     if include_post_commit_closeout:
         return True
@@ -374,6 +528,68 @@ def referenced_role_review_packets(progress_text: str) -> list[str]:
             paths.add(packet)
 
     return sorted(paths)
+
+
+def referenced_dynamic_agent_campaigns(progress_text: str) -> list[str]:
+    campaigns: set[str] = set()
+    for match in CAMPAIGN_MANIFEST_RE.findall(progress_text):
+        campaigns.add(match.removesuffix("/campaign-manifest.json"))
+    return sorted(campaigns)
+
+
+def packets_requiring_role_review_result(progress_text: str, packet_paths: list[str]) -> set[str]:
+    required: set[str] = set()
+    started = started_role_reviewer(progress_text)
+    if not started:
+        return required
+
+    non_started_verdicts = {
+        "",
+        "not-needed",
+        "not-created",
+        "packet-invalid",
+        "brief-invalid",
+        "validator-failed",
+        "tool-unavailable",
+        "runtime-policy-blocked",
+        "explicit-delegation-required",
+        "review-incomplete",
+        "reviewer-timeout",
+        "budget-exceeded",
+        "explicit-denied",
+        "not-authorized",
+    }
+
+    for row in extract_table(progress_text, "## Isolated Reviewer"):
+        item = normalize_key(row.get("item", "") or row.get("field", ""))
+        value = clean(row.get("value", "")).rstrip("/")
+        if item == "input_package" and ROLE_PACKET_RE.fullmatch(value + "/"):
+            required.add(value)
+
+    for row in extract_table(progress_text, "## Role Review Summary"):
+        packet = clean(row.get("packet", "")).rstrip("/")
+        verdict = clean(row.get("verdict", "")).lower()
+        if packet and ROLE_PACKET_RE.fullmatch(packet + "/") and verdict not in non_started_verdicts:
+            required.add(packet)
+
+    if not required:
+        required.update(packet_paths)
+    return required
+
+
+def started_role_reviewer(progress_text: str) -> bool:
+    for row in extract_table(progress_text, "## Isolated Reviewer"):
+        item = normalize_key(row.get("item", "") or row.get("field", ""))
+        if item == "start_result":
+            value = clean(row.get("value", "")).lower()
+            if value in wr.REVIEWER_STARTED_RESULTS:
+                return True
+    for row in extract_table(progress_text, "## Workflow Trace"):
+        step = normalize_key(row.get("step", ""))
+        status = clean(row.get("status", "")).lower()
+        if step == "isolated_reviewer" and status in wr.REVIEWER_STARTED_RESULTS:
+            return True
+    return False
 
 
 def final_ledger_status_check(progress_text: str) -> dict[str, Any]:
@@ -546,7 +762,49 @@ def validate(
         if result["returncode"] != 0:
             errors.append(f"{name} validator failed")
 
+    boundary_artifacts, boundary_errors = external_content_boundary_artifacts(task_plan_text, progress_text)
+    checks["external_content_boundary"] = {"artifacts": boundary_artifacts, "status": "pass" if not boundary_errors else "fail"}
+    errors.extend(boundary_errors)
+    for artifact in boundary_artifacts:
+        command = [
+            sys.executable,
+            str(scripts / "validate-external-content-boundary.py"),
+            "--root",
+            str(root),
+            "--input",
+            artifact,
+            "--format",
+            "json",
+        ]
+        result = run_validator(f"external_content_boundary:{artifact}", command, root)
+        checks[f"external_content_boundary:{artifact}"] = {
+            "status": result["status"],
+            "returncode": result["returncode"],
+            "details": result["json"] if result["json"] is not None else result["stdout"],
+        }
+        if result["returncode"] != 0:
+            checks["external_content_boundary"]["status"] = "fail"
+            errors.append(f"external content boundary validator failed: {artifact}")
+
+    ui_browser_required = tier == "release" and release_ui_browser_signal(task_plan_text, progress_text)
+    checks["browser_ui_evidence"] = {
+        "required": ui_browser_required,
+        "status": "pass",
+    }
+    ui_browser_present, ui_browser_errors = browser_ui_evidence_present(
+        root,
+        progress_text,
+        require_existing_artifacts if ui_browser_required else False,
+    )
+    checks["browser_ui_evidence"]["present"] = ui_browser_present
+    if ui_browser_required:
+        errors.extend(ui_browser_errors)
+        if not ui_browser_present:
+            checks["browser_ui_evidence"]["status"] = "fail"
+            errors.append("release UI/browser change requires Browser / UI Evidence row or matching Verification Waiver")
+
     packet_paths = referenced_role_review_packets(progress_text)
+    packet_result_required = packets_requiring_role_review_result(progress_text, packet_paths)
     checks["referenced_role_review_packets"] = {"paths": packet_paths, "status": "pass"}
     for packet_path in packet_paths:
         packet_rel = packet_path.rstrip("/")
@@ -566,6 +824,8 @@ def validate(
         ]
         if tier in {"high", "release"}:
             command.extend(["--risk-tier", tier])
+        if packet_rel in packet_result_required:
+            command.append("--require-result")
         result = run_validator(f"role_review_packet:{packet_rel}", command, root)
         checks[f"role_review_packet:{packet_rel}"] = {
             "status": result["status"],
@@ -575,6 +835,33 @@ def validate(
         if result["returncode"] != 0:
             checks["referenced_role_review_packets"]["status"] = "fail"
             errors.append(f"role review packet validator failed: {packet_rel}")
+
+    campaign_paths = referenced_dynamic_agent_campaigns(progress_text)
+    checks["referenced_dynamic_agent_campaigns"] = {"paths": campaign_paths, "status": "pass"}
+    for campaign_path in campaign_paths:
+        if require_existing_artifacts and not (root / campaign_path).is_dir():
+            checks["referenced_dynamic_agent_campaigns"]["status"] = "fail"
+            errors.append(f"referenced dynamic agent campaign is missing: {campaign_path}")
+            continue
+        command = [
+            sys.executable,
+            str(scripts / "validate-dynamic-agent-campaign.py"),
+            "--root",
+            str(root),
+            "--campaign",
+            campaign_path,
+            "--format",
+            "json",
+        ]
+        result = run_validator(f"dynamic_agent_campaign:{campaign_path}", command, root)
+        checks[f"dynamic_agent_campaign:{campaign_path}"] = {
+            "status": result["status"],
+            "returncode": result["returncode"],
+            "details": result["json"] if result["json"] is not None else result["stdout"],
+        }
+        if result["returncode"] != 0:
+            checks["referenced_dynamic_agent_campaigns"]["status"] = "fail"
+            errors.append(f"dynamic agent campaign validator failed: {campaign_path}")
 
     run_ids = sorted(
         set(evidence_referenced_run_ids(task_plan_text, progress_text, findings_text))

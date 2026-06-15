@@ -73,6 +73,7 @@ Only review. Do not modify files, deploy, push, access secrets, create a new pla
 
 ## Output Contract
 If artifact capture is supported, place the machine-readable reviewer result at `role-review-result.json` under the packet directory only; otherwise return the same fields in Markdown and let main Codex transcribe disposition into `progress.md`.
+If `progress.md` records `policy-auto-started`, `task-authorized-started`, `session-authorized-started`, or `external-opt-in-started`, strict closeout requires `role-review-result.json` under the packet directory. If no result artifact can be captured, record `review-incomplete`, `reviewer-timeout`, or the typed non-start reason instead of a started result.
 
 Each finding must include:
 - finding_id

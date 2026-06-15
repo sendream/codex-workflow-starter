@@ -81,7 +81,13 @@ def placeholderish(value: str) -> bool:
 
 def active_task_id(task_plan: str) -> str:
     match = re.search(r"(?im)\bActive task id\s*[:：]\s*`?([^`\n]+?)`?\s*$", task_plan)
-    return match.group(1).strip() if match else ""
+    if match:
+        return match.group(1).strip()
+    heading_match = re.search(r"(?im)^#\s+Active Task\s*[:：]\s*`?([^`\n]+?)`?\s*$", task_plan)
+    if heading_match:
+        return heading_match.group(1).strip()
+    block_match = re.search(r"(?ims)^#\s+Active Task\s*$\s*(?:[-*]\s*)?`?([^`\n]+?)`?\s*(?:\n|$)", task_plan)
+    return block_match.group(1).strip() if block_match else ""
 
 
 def review_only_mode(progress: str) -> bool:

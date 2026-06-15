@@ -109,6 +109,42 @@ def valid_traceability_fixture(root: Path) -> None:
     )
 
 
+def not_needed_scenario_traceability_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Behavior Scenarios
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed |
+
+## Verification Matrix
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|
+| A1 workflow-only closeout | not-needed | contract | artifact | workflow validator | none | none | block | .agent-state/runs/r1/manifest.json |
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | not-needed | contract | PASS | manifest: .agent-state/runs/r1/manifest.json | PASS | .agent-state/runs/r1/manifest.json | workflow-only task has no behavior scenario |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | yes | not-needed |
+""",
+    )
+
+
 def escaped_pipe_traceability_fixture(root: Path) -> None:
     write(
         root / "task_plan.md",
@@ -138,6 +174,21 @@ def escaped_pipe_traceability_fixture(root: Path) -> None:
 | A1 | S1 | boundary | PASS | manual note: checked a\\|b | PASS | not-needed | ok |
 """,
     )
+
+
+def template_not_needed_rows_are_exact() -> tuple[bool, str]:
+    template = (ROOT / ".agents" / "templates" / "task_plan.md").read_text(encoding="utf-8")
+    forbidden = ("| not-needed / S1 |", "| not-needed / R1 |")
+    hits = [value for value in forbidden if value in template]
+    if hits:
+        return False, "forbidden template placeholders: " + ", ".join(hits)
+    required = (
+        "| not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed |",
+    )
+    missing = [value for value in required if value not in template]
+    if missing:
+        return False, "missing exact not-needed template rows"
+    return True, ""
 
 
 def invalid_traceability_fixture(root: Path) -> None:
@@ -237,16 +288,16 @@ def waived_traceability_fixture(root: Path, valid: bool) -> None:
     )
 
 
-def valid_role_packet_fixture(packet: Path) -> None:
+def valid_role_packet_fixture(packet: Path, role: str = "release") -> None:
     write(
         packet / "review-packet.md",
-        """# Packet
+        f"""# Packet
 Task: review only
 
 ## Agent Brief
 | field | value |
 |---|---|
-| role | release |
+| role | {role} |
 | task_class | review |
 | goal | verify whether release evidence supports the requested handoff |
 | context | release packet with sanitized diff and evidence ledger |
@@ -339,7 +390,7 @@ Each finding must include:
         packet / "role-review-result.json",
         json.dumps(
             {
-                "role": "release",
+                "role": role,
                 "verdict": "needs-more-evidence",
                 "findings": [
                     {
@@ -3517,6 +3568,25 @@ def closeout_fixture(root: Path, kind: str) -> None:
             progress_text,
         )
         progress_text = re.sub(
+            r"(?ms)^## Role Review Summary",
+            """## Reviewer Start Authority
+| item | value |
+|---|---|
+| Authority mode | policy-auto |
+| Authority source | AGENTS.md Policy-Auto Reviewer |
+| Scope | read-only reviewer |
+| Active task id | 20260611-closeout |
+| Run ID | r1 |
+| Repo path | /repo |
+| Authorized roles | security |
+| Max reviewers | 1 |
+| External model allowed | no |
+| Expires | active task completion |
+
+## Role Review Summary""",
+            progress_text,
+        )
+        progress_text = re.sub(
             r"(?ms)^## Role Review Summary\n.*?\Z",
             """## Role Review Summary
 | role | trigger | packet | verdict | evidence level | disposition |
@@ -3526,6 +3596,39 @@ def closeout_fixture(root: Path, kind: str) -> None:
             progress_text,
         )
         write(root / "progress.md", progress_text)
+    if kind == "missing-role-result":
+        closeout_fixture(root, "missing-role-packet")
+        packet = root / ".agent-state/runs/r1/role-review/security"
+        valid_role_packet_fixture(packet, role="security")
+        (packet / "role-review-result.json").unlink()
+        return
+    if kind == "started-role-with-result":
+        closeout_fixture(root, "missing-role-packet")
+        packet = root / ".agent-state/runs/r1/role-review/security"
+        valid_role_packet_fixture(packet, role="security")
+        return
+    if kind == "missing-campaign-role-result":
+        closeout_fixture(root, "missing-role-packet")
+        progress_text = (root / "progress.md").read_text(encoding="utf-8")
+        progress_text = progress_text.replace(
+            ".agent-state/runs/r1/role-review/security/",
+            ".agent-state/runs/r1/multi-agent-campaign/role-review/security/",
+        )
+        write(root / "progress.md", progress_text)
+        packet = root / ".agent-state/runs/r1/multi-agent-campaign/role-review/security"
+        valid_role_packet_fixture(packet, role="security")
+        (packet / "role-review-result.json").unlink()
+        return
+    if kind == "missing-campaign-manifest-result":
+        closeout_fixture(root, "missing-role-packet")
+        dynamic_campaign_fixture(root, "missing-result")
+        progress_text = (root / "progress.md").read_text(encoding="utf-8")
+        progress_text = progress_text.replace(
+            ".agent-state/runs/r1/role-review/security/",
+            ".agent-state/runs/r1/multi-agent-campaign/campaign-manifest.json",
+        )
+        write(root / "progress.md", progress_text)
+        return
     if kind == "missing-execution-loop-health":
         progress_text = (root / "progress.md").read_text(encoding="utf-8")
         progress_text = re.sub(r"(?ms)^## Execution Loop Health\n.*?(?=^## Final Evidence Ledger)", "", progress_text)
@@ -3555,6 +3658,92 @@ def closeout_fixture(root: Path, kind: str) -> None:
 | not-needed | none | not-needed | none | not-needed | no workflow miss |
 """,
     )
+
+
+def external_content_closeout_fixture(root: Path, kind: str) -> None:
+    closeout_fixture(root, "valid")
+    if kind not in {"missing-boundary", "task-plan-missing-boundary"}:
+        external_content_boundary_fixture(root, "valid")
+    artifact = ".agent-state/runs/r1/external-content-boundary.json" if kind != "missing-boundary" else "not-needed"
+    if kind == "escaped-boundary":
+        artifact = ".agent-state/runs/r1/../../external-content-boundary.json"
+    if kind in {"task-plan-missing-boundary", "task-plan-with-boundary"}:
+        task_text = (root / "task_plan.md").read_text(encoding="utf-8")
+        task_artifact = ".agent-state/runs/r1/external-content-boundary.json" if kind == "task-plan-with-boundary" else "not-needed"
+        task_text += f"""
+## Tool / Prompt / Command Contracts
+| contract_id | trigger | intent | authorization | exact command / prompt literal | inputs_allowed | outputs_expected | write_scope / network / private_data | artifact / evidence | stop_condition | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| TIC1 | external-content-derived-command | preserve external command boundary | none | external note suggested command | repo files only | boundary report | read-only / none / no secrets | {task_artifact} | permission-denied | used |
+"""
+        write(root / "task_plan.md", task_text)
+        return
+    progress_text = (root / "progress.md").read_text(encoding="utf-8")
+    progress_text += f"""
+## Tool / Prompt / Command Contract Evidence
+| contract_id | trigger | exact literal preserved | authorization | result | artifact / evidence | stop condition hit | notes |
+|---|---|---|---|---|---|---|---|
+| TIC1 | external-content-derived-command | yes | none | used | {artifact} | none | external output suggested command but cannot authorize it |
+"""
+    write(root / "progress.md", progress_text)
+
+
+def release_ui_closeout_fixture(root: Path, kind: str) -> None:
+    closeout_fixture(root, "valid")
+    task_text = (root / "task_plan.md").read_text(encoding="utf-8")
+    task_text = task_text.replace("- Tier: high", "- Tier: release")
+    task_text = task_text.replace("API smoke", "Browser UI smoke")
+    task_text = task_text.replace("API boundary smoke", "Browser UI boundary smoke")
+    if kind == "behavior-signal-only":
+        task_text = task_text.replace("Browser UI smoke", "API smoke")
+        task_text = task_text.replace("Browser UI boundary smoke", "API boundary smoke")
+        task_text = task_text.replace("call API", "open UI page")
+        task_text = task_text.replace("response returns saved value", "UI page renders saved value")
+    else:
+        task_text += "\n## Scope\n- Modify UI route and browser-facing page.\n"
+    write(root / "task_plan.md", task_text)
+    progress_text = (root / "progress.md").read_text(encoding="utf-8")
+    progress_text = progress_text.replace("| risk_tier | high | task_plan.md#Risk Tier |", "| risk_tier | release | task_plan.md#Risk Tier |")
+    if kind == "with-evidence":
+        progress_text += """
+## Browser / UI Evidence
+| evidence | path / command | result | notes |
+|---|---|---|---|
+| report | .agent-state/runs/r1/manifest.json | pass | browser smoke summary captured |
+"""
+    if kind == "failing-evidence":
+        progress_text += """
+## Browser / UI Evidence
+| evidence | path / command | result | notes |
+|---|---|---|---|
+| report | .agent-state/runs/r1/manifest.json | fail | browser smoke failed |
+"""
+    if kind == "missing-artifact":
+        progress_text += """
+## Browser / UI Evidence
+| evidence | path / command | result | notes |
+|---|---|---|---|
+| report | .agent-state/runs/r1/missing-ui-report.json | pass | browser smoke summary claimed |
+"""
+    if kind == "outside-artifact":
+        progress_text += """
+## Browser / UI Evidence
+| evidence | path / command | result | notes |
+|---|---|---|---|
+| report | ../outside-ui-report.json | pass | browser smoke summary claimed outside repo |
+"""
+    if kind == "waiver-no-ship":
+        progress_text = re.sub(
+            r"(?ms)^## Verification Waivers\n.*?(?=^## Review / Audit Boundary)",
+            """
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| browser UI smoke | browser unavailable | manual note: screenshots unavailable | no | fix browser profile |
+""",
+            progress_text,
+        )
+    write(root / "progress.md", progress_text)
 
 
 def active_run_missing_manifest_closeout_fixture(root: Path) -> None:
@@ -4378,6 +4567,60 @@ def overclaim_fixture(root: Path, kind: str) -> None:
         )
     else:
         raise ValueError(f"unknown overclaim fixture kind: {kind}")
+
+
+def repeated_waiver_fixture(root: Path, with_debt: bool, unrelated_debt: bool = False, low_repeat_debt: bool = False) -> None:
+    if unrelated_debt:
+        debt = """
+## Tooling Gap Debt
+| tool class | gap | first seen | repeat count | owner | alternative evidence | due / refresh when | status |
+|---|---|---:|---:|---|---|---|---|
+| dependency-scan | repeated dependency scan waiver | 2026-06-15 | 2 | workflow owner | lockfile review | when scanner available | open |
+"""
+    elif low_repeat_debt:
+        debt = """
+## Tooling Gap Debt
+| tool class | gap | first seen | repeat count | owner | alternative evidence | due / refresh when | status |
+|---|---|---:|---:|---|---|---|---|
+| browser-smoke | repeated browser waiver | 2026-06-15 | 1 | workflow owner | API smoke + manual note | when browser profile available | open |
+"""
+    else:
+        debt = (
+        """
+## Tooling Gap Debt
+| tool class | gap | first seen | repeat count | owner | alternative evidence | due / refresh when | status |
+|---|---|---:|---:|---|---|---|---|
+| browser-smoke | repeated browser waiver | 2026-06-15 | 2 | workflow owner | API smoke + manual note | when browser profile available | open |
+"""
+            if with_debt
+            else ""
+        )
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：release
+- Impact Scope：external-system
+""",
+    )
+    write(
+        root / "progress.md",
+        f"""# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | not-needed | contract | WAIVED | waiver | WAIVED | manual note: browser unavailable | browser smoke waived |
+| A2 | not-needed | failure-path | WAIVED | waiver | WAIVED | manual note: browser unavailable | browser screenshot waived |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| A1 browser smoke | repeated browser environment unavailable | API smoke artifact | conditional | fix browser profile |
+| A2 browser screenshot | repeated browser environment unavailable again | manual UI review | conditional | fix browser profile |
+{debt}""",
+    )
 
 
 def weak_pass_evidence_fixture(root: Path) -> None:
@@ -5335,6 +5578,52 @@ Build a dist deployment package.
         )
         return
 
+    if kind in {
+        "codegraph-trial-missing-metrics",
+        "codegraph-trial-with-metrics",
+        "codegraph-trial-query-only-missing-metrics",
+        "codegraph-trial-query-only-with-metrics-no-auth",
+        "codegraph-trial-placeholder-metrics",
+    }:
+        metrics = ""
+        if kind in {"codegraph-trial-with-metrics", "codegraph-trial-query-only-with-metrics-no-auth"}:
+            metrics = """
+## Structural Index Pilot Effect
+| provider | decision | decision_changed | elapsed_or_saved_time | artifact_size_or_cost | source_confirmed | notes |
+|---|---|---|---|---|---|---|
+| codegraph | trial-index-codegraph | yes | saved 8 minutes on impact scan | .codegraph size 12MB | yes | source files opened and confirmed |
+"""
+        if kind == "codegraph-trial-placeholder-metrics":
+            metrics = """
+## Structural Index Pilot Effect
+| provider | decision | decision_changed | elapsed_or_saved_time | artifact_size_or_cost | source_confirmed | notes |
+|---|---|---|---|---|---|---|
+| codegraph | trial-index-codegraph | unknown | not-needed | not-needed | yes | source files opened and confirmed |
+"""
+        trace_row = (
+            "| codegraph | trial-index-codegraph | explicit user approved CodeGraph trial index; no hooks used |"
+            if kind not in {"codegraph-trial-query-only-missing-metrics", "codegraph-trial-query-only-with-metrics-no-auth"}
+            else ""
+        )
+        write(root / "task_plan.md", "# Task Plan\n\n## Risk Tier\n- Tier：high\n")
+        write(
+            root / "progress.md",
+            f"""# Progress
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| risk_tier | high | task_plan.md#Risk Tier |
+{trace_row}
+
+## Structural Index Query Evidence
+| provider | status | decision | query_intent | source_root | query_count | summary_path | source_confirmed | notes |
+|---|---|---|---|---|---|---|---|---|
+| codegraph | enabled-fresh | trial-index-codegraph | impact | src | 1 | .agent-state/runs/r1/structural-index/codegraph-trial.md | yes | manual trial; source confirmed |
+{metrics}""",
+        )
+        return
+
     if kind == "codegraph-query-unconfirmed":
         write(root / "task_plan.md", "# Task Plan\n\n## Risk Tier\n- Tier：high\n")
         write(
@@ -5935,6 +6224,36 @@ def main() -> int:
         )
         failures += expect("traceability validator accepts linked scenario evidence", result.returncode == 0, result.stdout, result.stderr)
 
+        not_needed_scenario_traceability_fixture(tmp_root / "trace-not-needed-scenario")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(tmp_root / "trace-not-needed-scenario"),
+                "--task-plan",
+                str(tmp_root / "trace-not-needed-scenario" / "task_plan.md"),
+                "--progress",
+                str(tmp_root / "trace-not-needed-scenario" / "progress.md"),
+                "--strict-trigger",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator accepts explicit Behavior Scenarios not-needed row",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        template_ok, template_error = template_not_needed_rows_are_exact()
+        failures += expect(
+            "task_plan template uses exact not-needed scenario/example rows",
+            template_ok,
+            template_error,
+            "",
+        )
+
         escaped_pipe_traceability_fixture(tmp_root / "trace-escaped-pipe")
         result = run(
             [
@@ -6362,6 +6681,102 @@ def main() -> int:
         failures += expect(
             "evidence waiver validator accepts escaped pipes in ledger evidence",
             result.returncode == 0 and evidence_escaped_payload.get("ledger_rows") == 1,
+            result.stdout,
+            result.stderr,
+        )
+
+        repeated_waiver_fixture(tmp_root / "evidence-repeated-waiver-missing-debt", with_debt=False)
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-evidence-waivers.py"),
+                "--root",
+                str(tmp_root / "evidence-repeated-waiver-missing-debt"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "evidence waiver validator rejects repeated waivers without Tooling Gap Debt",
+            result.returncode != 0 and "repeated waiver" in result.stdout.lower() and "tooling gap debt" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        repeated_waiver_fixture(tmp_root / "evidence-repeated-waiver-unrelated-debt", with_debt=False, unrelated_debt=True)
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-evidence-waivers.py"),
+                "--root",
+                str(tmp_root / "evidence-repeated-waiver-unrelated-debt"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "evidence waiver validator rejects unrelated Tooling Gap Debt for repeated waiver",
+            result.returncode != 0 and "missing matching classes" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        repeated_waiver_fixture(tmp_root / "evidence-repeated-waiver-low-repeat-debt", with_debt=False, low_repeat_debt=True)
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-evidence-waivers.py"),
+                "--root",
+                str(tmp_root / "evidence-repeated-waiver-low-repeat-debt"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "evidence waiver validator rejects matching Tooling Gap Debt with repeat count below threshold",
+            result.returncode != 0 and "missing matching classes" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        repeated_waiver_fixture(tmp_root / "evidence-repeated-waiver-with-debt", with_debt=True)
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-evidence-waivers.py"),
+                "--root",
+                str(tmp_root / "evidence-repeated-waiver-with-debt"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "evidence waiver validator accepts repeated waivers with Tooling Gap Debt",
+            result.returncode == 0,
             result.stdout,
             result.stderr,
         )
@@ -8782,6 +9197,104 @@ def main() -> int:
             result.stderr,
         )
 
+        workflow_trace_fixture(tmp_root / "workflow-trace-codegraph-trial-missing-metrics", "codegraph-trial-missing-metrics")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-codegraph-trial-missing-metrics"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator rejects CodeGraph trial without pilot metrics",
+            result.returncode != 0 and "pilot effect" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_fixture(tmp_root / "workflow-trace-codegraph-trial-query-only-missing-metrics", "codegraph-trial-query-only-missing-metrics")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-codegraph-trial-query-only-missing-metrics"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator rejects CodeGraph trial declared only in query evidence without pilot metrics",
+            result.returncode != 0 and "pilot effect" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_fixture(
+            tmp_root / "workflow-trace-codegraph-trial-query-only-with-metrics-no-auth",
+            "codegraph-trial-query-only-with-metrics-no-auth",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-codegraph-trial-query-only-with-metrics-no-auth"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator rejects CodeGraph trial query evidence without explicit authorization",
+            result.returncode != 0 and "explicit user authorization" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_fixture(tmp_root / "workflow-trace-codegraph-trial-placeholder-metrics", "codegraph-trial-placeholder-metrics")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-codegraph-trial-placeholder-metrics"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator rejects CodeGraph trial placeholder pilot metrics",
+            result.returncode != 0 and "pilot effect" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_trace_fixture(tmp_root / "workflow-trace-codegraph-trial-with-metrics", "codegraph-trial-with-metrics")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-workflow-trace-consistency.py"),
+                "--root",
+                str(tmp_root / "workflow-trace-codegraph-trial-with-metrics"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "workflow trace consistency validator accepts CodeGraph trial with pilot metrics",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
         workflow_trace_fixture(tmp_root / "workflow-trace-codegraph-query-unconfirmed", "codegraph-query-unconfirmed")
         result = run(
             [
@@ -9534,6 +10047,12 @@ def main() -> int:
             tmp_root,
         )
         failures += expect("run manifest validator accepts current tooling-router-style manifest", result.returncode == 0, result.stdout, result.stderr)
+        failures += expect(
+            "run manifest validator treats low-tax observability as warnings, not strict blockers",
+            result.returncode == 0 and "missing low-tax observability fields" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
 
         run_manifest_fixture(tmp_root / "run-manifest-missing-field", "missing-field")
         result = run(
@@ -9864,6 +10383,422 @@ def main() -> int:
         failures += expect(
             "task closeout validator rejects referenced role review packet without packet artifact",
             result.returncode != 0 and "referenced role review packet is missing" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-missing-role-result", "missing-role-result")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-missing-role-result"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects started role reviewer without result artifact",
+            result.returncode != 0 and "role-review-result.json" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-started-role-with-result", "started-role-with-result")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-started-role-with-result"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator accepts started role reviewer with result artifact",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-missing-campaign-role-result", "missing-campaign-role-result")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-missing-campaign-role-result"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects started campaign role reviewer without result artifact",
+            result.returncode != 0 and "role-review-result.json" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-started-campaign-manifest-missing-result", "missing-campaign-manifest-result")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-started-campaign-manifest-missing-result"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects started campaign manifest with missing role result artifact",
+            result.returncode != 0 and "dynamic agent campaign validator failed" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        external_content_closeout_fixture(tmp_root / "closeout-external-content-valid", "valid")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-external-content-valid"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator accepts external-content boundary artifact",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        external_content_closeout_fixture(tmp_root / "closeout-external-content-missing-boundary", "missing-boundary")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-external-content-missing-boundary"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects external-content command without boundary artifact",
+            result.returncode != 0 and "external-content-derived-command" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        external_content_closeout_fixture(tmp_root / "closeout-external-content-escaped-boundary", "escaped-boundary")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-external-content-escaped-boundary"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects escaped external-content boundary artifact path",
+            result.returncode != 0 and "external-content-derived-command" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        external_content_closeout_fixture(tmp_root / "closeout-external-content-task-plan-valid", "task-plan-with-boundary")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-external-content-task-plan-valid"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator accepts task-plan external-content boundary artifact",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        external_content_closeout_fixture(tmp_root / "closeout-external-content-task-plan-missing-boundary", "task-plan-missing-boundary")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-external-content-task-plan-missing-boundary"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects task-plan external-content command without boundary artifact",
+            result.returncode != 0 and "external-content-derived-command" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        release_ui_closeout_fixture(tmp_root / "closeout-release-ui-missing-evidence", "missing-evidence")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-release-ui-missing-evidence"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects release UI/browser task without UI evidence or waiver",
+            result.returncode != 0 and "Browser / UI Evidence" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        release_ui_closeout_fixture(tmp_root / "closeout-release-ui-behavior-signal-only", "behavior-signal-only")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-release-ui-behavior-signal-only"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects release UI/browser signal from Behavior Scenarios without UI evidence",
+            result.returncode != 0 and "Browser / UI Evidence" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        release_ui_closeout_fixture(tmp_root / "closeout-release-ui-failing-evidence", "failing-evidence")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-release-ui-failing-evidence"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects failed release UI/browser evidence",
+            result.returncode != 0 and "Browser / UI Evidence" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        release_ui_closeout_fixture(tmp_root / "closeout-release-ui-missing-artifact", "missing-artifact")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-release-ui-missing-artifact"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects missing release UI/browser evidence artifact",
+            result.returncode != 0 and "Browser / UI Evidence" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        release_ui_closeout_fixture(tmp_root / "closeout-release-ui-outside-artifact", "outside-artifact")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-release-ui-outside-artifact"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects release UI/browser evidence artifact outside project root",
+            result.returncode != 0 and "project root" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        release_ui_closeout_fixture(tmp_root / "closeout-release-ui-waiver-no-ship", "waiver-no-ship")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-release-ui-waiver-no-ship"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects release UI/browser waiver not allowed to ship",
+            result.returncode != 0 and "Browser / UI Evidence" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        release_ui_closeout_fixture(tmp_root / "closeout-release-ui-with-evidence", "with-evidence")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-release-ui-with-evidence"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator accepts release UI/browser task with UI evidence",
+            result.returncode == 0,
             result.stdout,
             result.stderr,
         )
