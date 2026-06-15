@@ -81,6 +81,7 @@ require_contains() {
 run_behavior_evals() {
   behavior_tmp=$(mktemp -d)
   mkdir -p "$behavior_tmp/.agents/references" "$behavior_tmp/.agents/scripts"
+  cp "$ROOT/.agents/scripts/markdown_table.py" "$behavior_tmp/.agents/scripts/markdown_table.py"
   cp "$ROOT/.agents/scripts/workflow_routing.py" "$behavior_tmp/.agents/scripts/workflow_routing.py"
   cp "$ROOT/.agents/scripts/context-select.py" "$behavior_tmp/.agents/scripts/context-select.py"
   cp "$ROOT/.agents/scripts/tooling-router.py" "$behavior_tmp/.agents/scripts/tooling-router.py"
@@ -111,7 +112,7 @@ run_behavior_evals() {
 ## Verification Matrix
 | acceptance / risk | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
 |---|---|---|---|---|---|---|
-| security-sensitive change | command | focused test | secret-scan | permission QA | block | tooling-router |
+| secret boundary | command | focused test | secret-scan | login QA | block | tooling-router |
 EOF
 
   cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
@@ -338,6 +339,415 @@ PY
       pass "behavior eval: tooling-router blocks unconfigured required tools in run mode"
     else
       fail "behavior eval: tooling-router blocks unconfigured required tools in run mode"
+    fi
+  fi
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | behavior-shell-injection | required | security check | printf safe; touch behavior-shell-injection-ran | block | security | none | local | read-only | none | behavior eval |
+EOF
+
+  behavior_shell_injection_json="$behavior_tmp/workflow-behavior-shell-injection.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_shell_injection >"$behavior_shell_injection_json"; then
+    fail "behavior eval: tooling-router rejects shell metacharacter commands"
+  else
+    if python3 - <<'PY' "$behavior_shell_injection_json" "$behavior_tmp"
+import json
+import sys
+from pathlib import Path
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["selected"][0]["action"] == "configure"
+assert data["selected"][0]["reason"] == "unsafe-command"
+assert data["run_blockers"]
+assert not data.get("results")
+assert not (root / "behavior-shell-injection-ran").exists()
+PY
+    then
+      pass "behavior eval: tooling-router rejects shell metacharacter commands"
+    else
+      fail "behavior eval: tooling-router rejects shell metacharacter commands"
+    fi
+  fi
+
+  behavior_shell_injection_approved_json="$behavior_tmp/workflow-behavior-shell-injection-approved.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --approved --run-id run_shell_injection_approved >"$behavior_shell_injection_approved_json"; then
+    fail "behavior eval: tooling-router approval cannot bypass unsafe commands"
+  else
+    if python3 - <<'PY' "$behavior_shell_injection_approved_json" "$behavior_tmp"
+import json
+import sys
+from pathlib import Path
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["selected"][0]["reason"] == "unsafe-command"
+assert data["run_blockers"]
+assert not (root / "behavior-shell-injection-ran").exists()
+PY
+    then
+      pass "behavior eval: tooling-router approval cannot bypass unsafe commands"
+    else
+      fail "behavior eval: tooling-router approval cannot bypass unsafe commands"
+    fi
+  fi
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | behavior-shell-reentry | required | security check | sh -ec 'touch behavior-shell-reentry-ran' | block | security | none | local | read-only | none | behavior eval |
+EOF
+
+  behavior_shell_reentry_json="$behavior_tmp/workflow-behavior-shell-reentry.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_shell_reentry >"$behavior_shell_reentry_json"; then
+    fail "behavior eval: tooling-router rejects shell re-entry commands"
+  else
+    if python3 - <<'PY' "$behavior_shell_reentry_json" "$behavior_tmp"
+import json
+import sys
+from pathlib import Path
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["selected"][0]["reason"] == "unsafe-command"
+assert data["selected"][0]["command_error"] == "shell-reentry"
+assert data["run_blockers"]
+assert not (root / "behavior-shell-reentry-ran").exists()
+PY
+    then
+      pass "behavior eval: tooling-router rejects shell re-entry commands"
+    else
+      fail "behavior eval: tooling-router rejects shell re-entry commands"
+    fi
+  fi
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | behavior-env-shell-reentry | required | security check | env bash -c 'touch behavior-env-shell-reentry-ran' | block | security | none | local | read-only | none | behavior eval |
+EOF
+
+  behavior_env_shell_reentry_json="$behavior_tmp/workflow-behavior-env-shell-reentry.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_env_shell_reentry >"$behavior_env_shell_reentry_json"; then
+    fail "behavior eval: tooling-router rejects env shell re-entry commands"
+  else
+    if python3 - <<'PY' "$behavior_env_shell_reentry_json" "$behavior_tmp"
+import json
+import sys
+from pathlib import Path
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["selected"][0]["reason"] == "unsafe-command"
+assert data["selected"][0]["command_error"] == "shell-reentry"
+assert data["run_blockers"]
+assert not (root / "behavior-env-shell-reentry-ran").exists()
+PY
+    then
+      pass "behavior eval: tooling-router rejects env shell re-entry commands"
+    else
+      fail "behavior eval: tooling-router rejects env shell re-entry commands"
+    fi
+  fi
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | behavior-env-s-shell-reentry | required | security check | env -S 'bash -c "touch behavior-env-s-shell-reentry-ran"' | block | security | none | local | read-only | none | behavior eval |
+EOF
+
+  behavior_env_s_shell_reentry_json="$behavior_tmp/workflow-behavior-env-s-shell-reentry.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_env_s_shell_reentry >"$behavior_env_s_shell_reentry_json"; then
+    fail "behavior eval: tooling-router rejects env -S shell re-entry commands"
+  else
+    if python3 - <<'PY' "$behavior_env_s_shell_reentry_json" "$behavior_tmp"
+import json
+import sys
+from pathlib import Path
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["selected"][0]["reason"] == "unsafe-command"
+assert data["selected"][0]["command_error"] == "shell-reentry"
+assert data["run_blockers"]
+assert not (root / "behavior-env-s-shell-reentry-ran").exists()
+PY
+    then
+      pass "behavior eval: tooling-router rejects env -S shell re-entry commands"
+    else
+      fail "behavior eval: tooling-router rejects env -S shell re-entry commands"
+    fi
+  fi
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | behavior-wrapper-shell-reentry | required | security check | timeout 5 bash -c 'touch behavior-wrapper-shell-reentry-ran' | block | security | none | local | read-only | none | behavior eval |
+EOF
+
+  behavior_wrapper_shell_reentry_json="$behavior_tmp/workflow-behavior-wrapper-shell-reentry.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_wrapper_shell_reentry >"$behavior_wrapper_shell_reentry_json"; then
+    fail "behavior eval: tooling-router rejects wrapper shell re-entry commands"
+  else
+    if python3 - <<'PY' "$behavior_wrapper_shell_reentry_json" "$behavior_tmp"
+import json
+import sys
+from pathlib import Path
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["selected"][0]["reason"] == "unsafe-command"
+assert data["selected"][0]["command_error"] == "shell-reentry"
+assert data["run_blockers"]
+assert not (root / "behavior-wrapper-shell-reentry-ran").exists()
+PY
+    then
+      pass "behavior eval: tooling-router rejects wrapper shell re-entry commands"
+    else
+      fail "behavior eval: tooling-router rejects wrapper shell re-entry commands"
+    fi
+  fi
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | behavior-nested-env-shell-reentry | required | security check | timeout 5 env -S 'bash -c "touch behavior-nested-env-shell-reentry-ran"' | block | security | none | local | read-only | none | behavior eval |
+EOF
+
+  behavior_nested_env_shell_reentry_json="$behavior_tmp/workflow-behavior-nested-env-shell-reentry.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_nested_env_shell_reentry >"$behavior_nested_env_shell_reentry_json"; then
+    fail "behavior eval: tooling-router rejects nested env shell re-entry commands"
+  else
+    if python3 - <<'PY' "$behavior_nested_env_shell_reentry_json" "$behavior_tmp"
+import json
+import sys
+from pathlib import Path
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["selected"][0]["reason"] == "unsafe-command"
+assert data["selected"][0]["command_error"] == "shell-reentry"
+assert data["run_blockers"]
+assert not (root / "behavior-nested-env-shell-reentry-ran").exists()
+PY
+    then
+      pass "behavior eval: tooling-router rejects nested env shell re-entry commands"
+    else
+      fail "behavior eval: tooling-router rejects nested env shell re-entry commands"
+    fi
+  fi
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+| not-a-separator |
+| secret-scan | behavior-invalid-separator | required | security check | printf should-not-run | block | security | none | local | read-only | none | behavior eval |
+EOF
+
+  behavior_invalid_separator_json="$behavior_tmp/workflow-behavior-invalid-separator.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_invalid_separator >"$behavior_invalid_separator_json"; then
+    fail "behavior eval: tooling-router fails closed on invalid Tool Registry separator"
+  else
+    if python3 - <<'PY' "$behavior_invalid_separator_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["exit_code"] == 4
+assert data["parse_errors"]
+assert data["run_blockers"]
+assert not data.get("results")
+PY
+    then
+      pass "behavior eval: tooling-router fails closed on invalid Tool Registry separator"
+    else
+      fail "behavior eval: tooling-router fails closed on invalid Tool Registry separator"
+    fi
+  fi
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool clazz | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | behavior-missing-column | required | security check | printf should-not-run | block | security | none | local | read-only | none | behavior eval |
+EOF
+
+  behavior_missing_column_json="$behavior_tmp/workflow-behavior-missing-column.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_missing_registry_column >"$behavior_missing_column_json"; then
+    fail "behavior eval: tooling-router fails closed on missing Tool Registry required columns"
+  else
+    if python3 - <<'PY' "$behavior_missing_column_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["exit_code"] == 4
+assert data["parse_errors"]
+assert data["run_blockers"]
+assert not data.get("results")
+PY
+    then
+      pass "behavior eval: tooling-router fails closed on missing Tool Registry required columns"
+    else
+      fail "behavior eval: tooling-router fails closed on missing Tool Registry required columns"
+    fi
+  fi
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| dependency-scan | behavior-dependency-only | required | dependency check | printf should-not-run | block | security | none | local | read-only | none | behavior eval |
+EOF
+
+  behavior_missing_coverage_json="$behavior_tmp/workflow-behavior-missing-coverage.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_missing_registry_coverage >"$behavior_missing_coverage_json"; then
+    fail "behavior eval: tooling-router fails closed when required classes have no registry rows"
+  else
+    if python3 - <<'PY' "$behavior_missing_coverage_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["exit_code"] == 4
+assert data["selection_errors"]
+assert data["run_blockers"]
+assert not data.get("results")
+PY
+    then
+      pass "behavior eval: tooling-router fails closed when required classes have no registry rows"
+    else
+      fail "behavior eval: tooling-router fails closed when required classes have no registry rows"
+    fi
+  fi
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | behavior-python-inline | required | security check | python3 -c 'open("behavior-python-inline-ran","w").write("x")' | block | security | none | local | read-only | none | behavior eval |
+EOF
+
+  behavior_python_inline_json="$behavior_tmp/workflow-behavior-python-inline.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_python_inline >"$behavior_python_inline_json"; then
+    fail "behavior eval: tooling-router rejects interpreter inline eval commands"
+  else
+    if python3 - <<'PY' "$behavior_python_inline_json" "$behavior_tmp"
+import json
+import sys
+from pathlib import Path
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["selected"][0]["reason"] == "unsafe-command"
+assert data["selected"][0]["command_error"] == "inline-eval"
+assert data["run_blockers"]
+assert not (root / "behavior-python-inline-ran").exists()
+PY
+    then
+      pass "behavior eval: tooling-router rejects interpreter inline eval commands"
+    else
+      fail "behavior eval: tooling-router rejects interpreter inline eval commands"
+    fi
+  fi
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Auxiliary Notes
+| Name | Notes |
+|---|---|
+| malformed | aux | extra |
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | behavior-valid-registry-after-aux | required | security check | printf aux-registry-ok | block | security | none | local | read-only | none | behavior eval |
+EOF
+
+  behavior_aux_malformed_json="$behavior_tmp/workflow-behavior-aux-malformed.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_aux_malformed >"$behavior_aux_malformed_json"; then
+    if python3 - <<'PY' "$behavior_aux_malformed_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["exit_code"] == 0
+assert data["results"][0]["stdout"] == "aux-registry-ok"
+assert not data.get("parse_errors")
+PY
+    then
+      pass "behavior eval: tooling-router ignores malformed non-registry tables"
+    else
+      fail "behavior eval: tooling-router ignores malformed non-registry tables"
+    fi
+  else
+    fail "behavior eval: tooling-router ignores malformed non-registry tables"
+  fi
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | behavior-malformed-table | required | security check | printf should-not-run | block | security | none | local | read-only | none | behavior eval | extra-cell |
+EOF
+
+  behavior_malformed_tooling_json="$behavior_tmp/workflow-behavior-malformed-tooling.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_malformed_tooling >"$behavior_malformed_tooling_json"; then
+    fail "behavior eval: tooling-router fails closed on malformed tooling-map tables"
+  else
+    if python3 - <<'PY' "$behavior_malformed_tooling_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["exit_code"] == 4
+assert data["parse_errors"]
+assert data["run_blockers"]
+assert not data.get("results")
+PY
+    then
+      pass "behavior eval: tooling-router fails closed on malformed tooling-map tables"
+    else
+      fail "behavior eval: tooling-router fails closed on malformed tooling-map tables"
     fi
   fi
 

@@ -1,10 +1,10 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260615-harness-context-routing-hardening`
-- Current task: harden context selection, shared workflow enums, tooling-router run behavior, and history search filters.
-- User request: use multi-agent review, implement the agreed harness upgrades, then commit/push and sync workflow to known business projects.
-- Current phase: completed; awaiting commit/push and business project sync.
+- Active task id: `20260615-audit-hardening-p0-p1`
+- Current task: implement accepted starter-pack audit hardening for command execution, Markdown parsing, run manifests, CI pinning, and apply rollback.
+- User request: use multi-agent research/review, verify each issue before fixing, implement with module-by-module checks, and run final multi-agent review.
+- Current phase: completed.
 
 ## Workflow Routing
 | item | value |
@@ -13,70 +13,74 @@
 | Impact Scope | cross-package |
 | Repo Class | workflow-source-repo |
 | Task path | complex-task path |
-| Reason | Starter-pack scripts, validators, smoke, and evals affect every synced business project. |
+| Reason | Changes affect starter-pack scripts, evals, CI, and workflow overlay deployment safety. |
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| R1 | Add a report-only context selector that recommends bounded reads without becoming a gate, runner, or second state source. | `context-select.py` exists, is required by smoke, and fast/doc-only tasks stay bounded. | smoke/eval context-select fixtures |
-| R2 | Centralize repeated validator enums and routing constants. | Validators import shared constants from `workflow_routing.py` instead of duplicating local sets. | py_compile, smoke/eval |
-| R3 | Make `tooling-router --mode run` fail closed when selected required/block tools are unconfigured. | Unconfigured required/block tools exit non-zero with run blockers; Graphify/CodeGraph disabled classes remain non-running and non-blocking. | smoke/eval negative and compatibility fixtures |
-| R4 | Make history search date filters real and tested. | `--after/--before` match dated summaries and exclude out-of-range or undated summaries. | behavior eval fixtures |
-| R5 | Keep fast path and docs-only edits low-tax. | Stale high/external task_plan does not upgrade fast tasks; doc-only deploy wording does not trigger release/ship-check/planning-with-files. | smoke/eval negative fixtures |
-| R6 | Use multi-agent review before and after repair. | Reviewer findings are dispositioned; final multi-agent review has no remaining S0/S1/S2. | subagent reports in current session |
+| R1 | Harden `tooling-router.py` command execution so repo-local Markdown cannot execute shell strings. | No `shell=True`; safe argv commands still run; shell metacharacter, pipe, redirect, command substitution, env assignment, newline, direct shell, `env`, `env -S`, and wrapper shell re-entry fail closed. | smoke/eval malicious tooling-map fixtures and final security reviewer pass |
+| R2 | Improve Markdown table parsing reliability without replacing Markdown as the active task source of truth. | Shared parser supports escaped pipe / inline-code pipe and strict column mismatch errors; `tooling-router` uses strict registry parsing; `workflow_routing` keeps legacy routing-table compatibility. | parser assertions, smoke/eval, final review |
+| R3 | Add low-tax observability fields to run manifests without making external tracing mandatory. | Manifests include optional duration/runtime/approval/block/redaction/token/cost fields with `unavailable` allowed; validator warns but does not block old fast-path evidence. | tooling-router run fixtures and run manifest validation |
+| R4 | Improve CI/eval supply-chain posture without turning starter-pack into an enterprise runtime. | GitHub Actions uses pinned action SHAs and fixed Ubuntu runner; adversarial fixtures cover command/parser/rollback cases; no default live LLM eval or OTel dependency. | CI workflow diff, smoke/eval |
+| R5 | Add safer starter-pack apply behavior for overwrite/hook merge operations. | Apply writes backup manifests and supports rollback for project/global files; rollback refuses tampered roots, outside targets, and `--force` outside-target masking. | behavior eval rollback fixtures and final reviewer pass |
+| R6 | Use multi-agent precheck/postcheck for major modules. | Precheck findings were dispositioned; post-fix reviewers passed P0/P1 boundaries. | subagent reports |
 
 ## Scope
 - In scope:
-  - `starter-pack/project/.agents/scripts/context-select.py`
-  - `workflow_routing.py` constants and validators that use them
-  - `tooling-router.py`
-  - `search-workflow-history.py`
-  - smoke/eval coverage and workflow references
+  - `starter-pack/project/.agents/scripts/tooling-router.py`
+  - `starter-pack/project/.agents/scripts/markdown_table.py`
+  - `starter-pack/project/.agents/scripts/workflow_routing.py`
+  - `starter-pack/project/.agents/scripts/validate-run-manifest.py`
+  - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
+  - `starter-pack/project/.agents/scripts/run-workflow-evals.sh`
+  - `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py`
+  - `.github/workflows/workflow-contract.yml`
+  - `starter-pack/scripts/apply-starter-pack.sh`
   - root `task_plan.md`, `findings.md`, `progress.md`
 - Out of scope:
-  - new workflow runner or dynamic runtime
-  - business project source changes
-  - global Codex Home writes
-  - PR creation
+  - enterprise runtime, `workflowctl`, tool broker, sandbox runner
+  - root canonical `workflow.state.json`
+  - default reviewer-runner or live LLM eval
+  - business project source changes or global Codex Home writes
 
 ## Negative Constraints
-- Do not let context selection auto-run tools, reviewers, Graphify, CodeGraph, or validators.
-- Do not read `.agent-state/**` raw logs or `.agents/tasks/**` full archives by default.
-- Do not let old root three-file state upgrade a new fast path task.
-- Do not treat docs-only deploy wording as release delivery.
-- Do not make optional structural index tools auto-index or auto-watch.
+- Do not make JSON snapshots the task source of truth.
+- Do not introduce new runtime dependencies for default starter-pack use.
+- Do not default hooks to fail-closed in base/full profiles.
+- Do not enable external reviewers or live eval by default.
+- Do not overwrite business project references or tracked `.gitignore`.
 
 ## Behavior Scenarios
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|
-| S1 | maintainer | release review prompt with external-system and CodeGraph terms | run `context-select.py` | bounded read plan includes workflow details, code review, ship-check, tooling map, and cold-data exclusions | positive | R1 | smoke/eval | JSON assertions | pass |
-| S2 | maintainer | stale `task_plan.md` says high/external-system | run fast context-select for a tiny rename | output remains fast/low/visible and `used_active_task_routing=false` | negative | R5 | smoke/eval | JSON assertions | pass |
-| S3 | maintainer | prompt says "修复部署文档错别字和 subscription plan label" | run context-select | output remains fast/low/visible; no ship-check or planning-with-files | negative | R5 | smoke/eval | JSON assertions | pass |
-| S4 | tooling-router | required/block tool has placeholder command | run `--mode run` | exit 4, failed manifest, no tool results | negative | R3 | smoke/eval | JSON assertions | pass |
-| S5 | tooling-router | Graphify/CodeGraph indexing classes are required/block but run-disabled | run router | disabled structural index classes remain non-running and non-blocking | compatibility | R3 | behavior eval | existing fixtures | pass |
-| S6 | history search | archive summary has `completed_at=2026-06-08` | query with matching and non-matching date filters | in-range returns, out-of-range excludes, undated summaries exclude under date filters | positive/negative | R4 | behavior eval | JSON assertions | pass |
-| S7 | validators | shared enum constants are used across validators | run smoke/eval/py_compile | validator scripts compile and pass regression coverage | boundary | R2 | smoke/eval | command output | pass |
-| S8 | workflow maintainer | multi-agent review requested for a high-impact workflow-source task | run precheck, postcheck, and final confirmation reviewers | S0/S1/S2 findings are fixed or dispositioned before commit | boundary | R6 | subagent review | reviewer reports | pass |
+| S1 | tooling-router | required/block tool command is `printf ok` | run router | command executes via argv and manifest records pass | positive | R1/R3 | smoke/eval | JSON assertions | pass |
+| S2 | tooling-router | command contains shell metacharacters, command substitution, env assignment, direct shell, `env`, `env -S`, shell wrapper re-entry, or interpreter inline eval | run router | command is rejected before execution with reason code and non-zero exit | negative | R1 | smoke/eval | malicious fixtures | pass |
+| S3 | tooling-router | Markdown table has escaped pipe or inline-code pipe | parse registry | cell remains intact and command selection is stable | boundary | R2 | smoke/eval | parser assertions | pass |
+| S4 | tooling-router | Tool Registry table has invalid separator, missing required columns, column mismatch, or missing coverage for required classes | validate/run | strict parser and coverage gate reject instead of silently skipping config | negative | R2 | behavior eval | parser assertions | pass |
+| S5 | run manifest | router run creates artifacts | validate manifest | low-tax observability fields are present or explicitly unavailable | positive | R3 | smoke/eval | manifest assertions | pass |
+| S6 | apply script | `--overwrite`, hook merge, or `--global-dir` changes existing files | apply then rollback | backup manifest restores original project/global files and refuses tampered/outside rollback | positive/negative | R5 | behavior eval | temp repo check | pass |
+| S7 | workflow source | module fixes complete | run validation and multi-agent review | no remaining S0/S1/S2 | boundary | R6 | subagent review | reviewer reports | pass |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | case_class | evidence method | required checks | blocking | evidence |
 |---|---|---|---|---|---|---|
-| R1 | S1 | positive | smoke/eval | context selector emits bounded, report-only plan | block | pass |
-| R2 | S7 | boundary | py_compile + smoke/eval | shared constants import cleanly | block | pass |
-| R3 | S4, S5 | negative/compatibility | smoke/eval | required/block unconfigured fails; structural index disabled behavior preserved | block | pass |
-| R4 | S6 | positive/negative | behavior eval | date filters work and exclude undated matches | block | pass |
-| R5 | S2, S3 | negative | smoke/eval | fast/doc-only prompts stay low-tax | block | pass |
-| R6 | S8 | boundary | multi-agent reports | no remaining S0/S1/S2 | block | pass |
+| R1 | S1, S2 | positive/negative | smoke/eval | safe argv pass, unsafe shell syntax/re-entry/inline eval blocked, `shell=True` absent | block | pass |
+| R2 | S3, S4 | boundary/negative | behavior eval | shared parser handles escaped pipe and rejects malformed registry rows / missing coverage | block | pass |
+| R3 | S5 | positive | manifest validator | observability fields are compatible and low-tax | block | pass |
+| R4 | S2, S4 | negative | CI/eval diff | adversarial fixtures cover high-risk parser/execution paths | block | pass |
+| R5 | S6 | positive/negative | temp repo apply fixture | backup/rollback manifest handles project/global and rejects tampering | block | pass |
+| R6 | S7 | boundary | multi-agent reports | module precheck/postcheck completed | block | pass |
 
 ## Execution Table
 | slice_id | slice_type | files | action | acceptance | verify | evidence | done |
 |---|---|---|---|---|---|---|---|
-| E1 | context | `context-select.py`, `workflow-details.md`, `AGENTS.md`, `validator-map.md` | add report-only bounded read selector and docs | R1/R5 | smoke/eval | pass | yes |
-| E2 | parser/constants | `workflow_routing.py`, validators | centralize shared enums/constants | R2 | py_compile + smoke/eval | pass | yes |
-| E3 | tooling | `tooling-router.py` | fail closed for unconfigured selected required/block tools | R3 | smoke/eval | pass | yes |
-| E4 | history | `search-workflow-history.py`, behavior evals | implement and test date filters | R4 | behavior eval | pass | yes |
-| E5 | review | subagents | precheck, postcheck, targeted final review | R6 | subagent reports | pass | yes |
+| E1 | research/precheck | audit report, official docs, subagents | verified findings and final repair shape | R6 | subagent reports | pass | yes |
+| E2 | tooling security | `tooling-router.py`, evals, smoke | removed shell execution and added malicious fixtures | R1/R4 | smoke/eval | pass | yes |
+| E3 | parser reliability | shared parser + routing/tooling parser usage | centralized parser for high-impact paths | R2 | smoke/eval | pass | yes |
+| E4 | observability | manifest writer/validator | added low-tax fields | R3 | smoke/eval | pass | yes |
+| E5 | apply/CI safety | apply script, workflow CI | backup/rollback and CI hardening | R4/R5 | script fixture + smoke | pass | yes |
+| E6 | final review | subagents | final multi-agent review | R6 | reviewer reports | pass | yes |
 
 ## Risks
-- `context-select.py` is a new file and must be staged during commit.
-- `AGENTS.md` still exceeds the 28 KiB soft budget; current smoke treats this as non-blocking, but future thin-root cleanup remains useful.
+- Existing project `tooling-map.md` rows that intentionally use shell composition, `env`, or wrappers must migrate to explicit scripts or future command-contracts.
+- The shared Markdown parser is only first-phase integrated into high-impact paths; lower-risk validators may still use local parsers until a later cleanup.

@@ -11,6 +11,18 @@ from typing import Any
 
 PLACEHOLDERS = {"", "待填写", "pending", "missing", "required", "unknown"}
 VALID_STATUSES = {"pass", "passed", "fail", "failed", "skipped", "blocked", "waived", "not-needed"}
+OBSERVABILITY_FIELDS = {
+    "schema_version",
+    "started_at",
+    "completed_at",
+    "duration_ms",
+    "tool_runtime_ms",
+    "blocked_reason",
+    "redaction_status",
+    "token_usage",
+    "estimated_cost",
+}
+OBSERVABILITY_UNAVAILABLE = {"unknown", "unavailable", "not-needed", "not-tracked"}
 SHA256_DIGEST_RE = re.compile(r"^[a-fA-F0-9]{64}$")
 SENSITIVE_PATTERNS = (
     re.compile(r"(^|/)\.env(\.|$)"),
@@ -67,6 +79,18 @@ def valid_sha256(value: Any) -> bool:
     if isinstance(value, dict):
         return bool(value) and all(bool(SHA256_DIGEST_RE.fullmatch(clean(item))) for item in value.values())
     return False
+
+
+def valid_nonnegative_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and value >= 0
+
+
+def valid_status_object(value: Any) -> bool:
+    if isinstance(value, dict):
+        status = clean(value.get("status")).lower()
+        return bool(status) and status in OBSERVABILITY_UNAVAILABLE
+    status = clean(value).lower()
+    return bool(status) and status in OBSERVABILITY_UNAVAILABLE
 
 
 def load_json(path: Path) -> tuple[dict[str, Any] | None, str | None]:
@@ -221,6 +245,20 @@ def validate_manifest(
         severity_append(errors, warnings, strict, f"{run_id}: sha256 is placeholder")
     elif not valid_sha256(payload.get("sha256")):
         severity_append(errors, warnings, strict, f"{run_id}: sha256 must be a 64-hex digest or a non-empty map of 64-hex digests")
+
+    missing_observability = sorted(field for field in OBSERVABILITY_FIELDS if field not in payload)
+    if missing_observability:
+        warnings.append(f"{run_id}: missing low-tax observability fields: {', '.join(missing_observability)}")
+    for key in ("duration_ms", "tool_runtime_ms"):
+        if key in payload and payload.get(key) is not None and not valid_nonnegative_number(payload.get(key)):
+            warnings.append(f"{run_id}: {key} should be a non-negative number or null")
+    for key in ("token_usage", "estimated_cost"):
+        if key in payload and not valid_status_object(payload.get(key)):
+            warnings.append(f"{run_id}: {key} should include status=unavailable/not-tracked/not-needed/unknown")
+    if "redaction_status" in payload:
+        redaction_status = clean(payload.get("redaction_status")).lower()
+        if redaction_status not in OBSERVABILITY_UNAVAILABLE | {"redacted", "not-redacted", "not-applied"}:
+            warnings.append(f"{run_id}: redaction_status is non-standard: {redaction_status}")
 
     has_stdout = not is_placeholder(payload.get("stdout_path")) or not is_placeholder(payload.get("stdout_summary")) or bool(payload.get("stdout_paths"))
     has_stderr = not is_placeholder(payload.get("stderr_path")) or not is_placeholder(payload.get("stderr_summary")) or bool(payload.get("stderr_paths"))

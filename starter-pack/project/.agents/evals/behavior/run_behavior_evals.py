@@ -2620,6 +2620,7 @@ def active_migration_fixture(root: Path, valid: bool) -> None:
     scripts_dir = root / ".agents" / "scripts"
     scripts_dir.mkdir(parents=True, exist_ok=True)
     for script_name in (
+        "markdown_table.py",
         "workflow_routing.py",
         "validate-traceability.py",
         "validate-evidence-waivers.py",
@@ -11128,6 +11129,121 @@ def main() -> int:
                 result.stdout,
                 result.stderr,
             )
+            apply_rollback = tmp_root / "apply-rollback"
+            apply_rollback.mkdir(parents=True, exist_ok=True)
+            write(apply_rollback / "AGENTS.md", "project-original\n")
+            result = run(["bash", str(apply_script), "--project-dir", str(apply_rollback), "--overwrite"], ROOT.parent)
+            rollback_manifests = sorted((apply_rollback / ".agent-state" / "runs").glob("apply-starter-pack_*/backup-manifest.json"))
+            if rollback_manifests:
+                rollback_result = run(["bash", str(apply_script), "--rollback", str(rollback_manifests[-1])], ROOT.parent)
+                rollback_ok = (
+                    rollback_result.returncode == 0
+                    and (apply_rollback / "AGENTS.md").read_text(encoding="utf-8") == "project-original\n"
+                    and not (apply_rollback / "code_review.md").exists()
+                )
+                failures += expect(
+                    "apply starter pack rollback restores overwritten files and removes created files",
+                    result.returncode == 0 and rollback_ok,
+                    result.stdout + rollback_result.stdout,
+                    result.stderr + rollback_result.stderr,
+                )
+                outside_victim = tmp_root / "apply-rollback-outside-victim.txt"
+                outside_victim.write_text("keep\n", encoding="utf-8")
+                payload = json.loads(rollback_manifests[-1].read_text(encoding="utf-8"))
+                payload["files"] = [
+                    {
+                        "path": "outside-victim",
+                        "target": str(outside_victim),
+                        "action": "created",
+                        "after_sha256": "",
+                    }
+                ]
+                malicious_manifest = rollback_manifests[-1].parent / "malicious-backup-manifest.json"
+                malicious_manifest.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+                malicious_result = run(["bash", str(apply_script), "--rollback", str(malicious_manifest)], ROOT.parent)
+                failures += expect(
+                    "apply starter pack rollback refuses project-outside manifest targets",
+                    malicious_result.returncode != 0 and outside_victim.read_text(encoding="utf-8") == "keep\n",
+                    malicious_result.stdout,
+                    malicious_result.stderr,
+                )
+                malicious_force_result = run(
+                    ["bash", str(apply_script), "--rollback", str(malicious_manifest), "--force"],
+                    ROOT.parent,
+                )
+                failures += expect(
+                    "apply starter pack rollback force still refuses project-outside manifest targets",
+                    malicious_force_result.returncode != 0 and outside_victim.read_text(encoding="utf-8") == "keep\n",
+                    malicious_force_result.stdout,
+                    malicious_force_result.stderr,
+                )
+                payload["project_dir"] = str(tmp_root)
+                payload["global_dir"] = str(tmp_root)
+                tampered_manifest = rollback_manifests[-1].parent / "tampered-root-backup-manifest.json"
+                tampered_manifest.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+                tampered_result = run(["bash", str(apply_script), "--rollback", str(tampered_manifest)], ROOT.parent)
+                failures += expect(
+                    "apply starter pack rollback refuses tampered manifest roots",
+                    tampered_result.returncode != 0 and outside_victim.read_text(encoding="utf-8") == "keep\n",
+                    tampered_result.stdout,
+                    tampered_result.stderr,
+                )
+                apply_global_project = tmp_root / "apply-global-rollback-project"
+                apply_global_home = tmp_root / "apply-global-rollback-home"
+                apply_global_project.mkdir(parents=True, exist_ok=True)
+                apply_global_home.mkdir(parents=True, exist_ok=True)
+                write(apply_global_project / "AGENTS.md", "project-global-original\n")
+                write(apply_global_home / "AGENTS.md", "home-global-original\n")
+                global_apply_result = run(
+                    [
+                        "bash",
+                        str(apply_script),
+                        "--project-dir",
+                        str(apply_global_project),
+                        "--global-dir",
+                        str(apply_global_home),
+                        "--overwrite",
+                    ],
+                    ROOT.parent,
+                )
+                global_manifests = sorted((apply_global_project / ".agent-state" / "runs").glob("apply-starter-pack_*/backup-manifest.json"))
+                if global_manifests:
+                    global_rollback_result = run(
+                        [
+                            "bash",
+                            str(apply_script),
+                            "--rollback",
+                            str(global_manifests[-1]),
+                            "--global-dir",
+                            str(apply_global_home),
+                        ],
+                        ROOT.parent,
+                    )
+                    global_rollback_ok = (
+                        global_rollback_result.returncode == 0
+                        and (apply_global_project / "AGENTS.md").read_text(encoding="utf-8") == "project-global-original\n"
+                        and (apply_global_home / "AGENTS.md").read_text(encoding="utf-8") == "home-global-original\n"
+                    )
+                    failures += expect(
+                        "apply starter pack rollback restores explicit global-dir files",
+                        global_apply_result.returncode == 0 and global_rollback_ok,
+                        global_apply_result.stdout + global_rollback_result.stdout,
+                        global_apply_result.stderr + global_rollback_result.stderr,
+                    )
+                else:
+                    failures += expect(
+                        "apply starter pack rollback restores explicit global-dir files",
+                        False,
+                        global_apply_result.stdout,
+                        global_apply_result.stderr,
+                    )
+            else:
+                failures += expect(
+                    "apply starter pack rollback restores overwritten files and removes created files",
+                    False,
+                    result.stdout,
+                    result.stderr,
+                )
         else:
             print("pass: behavior eval: apply local exclude fixture skipped outside starter-pack source tree")
 

@@ -1,134 +1,101 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260615-harness-context-routing-hardening`
+- Active task id: `20260615-audit-hardening-p0-p1`
 
 | item | value |
 |---|---|
-| active_task_id | `20260615-harness-context-routing-hardening` |
-| phase | ready-to-commit-and-sync |
-| status | implementation, validation, and final multi-agent review complete |
+| active_task_id | `20260615-audit-hardening-p0-p1` |
+| phase | completed |
+| status | implemented and validated |
 | last_updated | 2026-06-15 |
-| summary | Added bounded context selection, shared workflow constants, fail-closed tooling-router run behavior, history date-filter tests, and flow-tax regressions for fast/doc-only tasks. |
+| summary | Implemented P0/P1 starter-pack hardening for tooling-router command execution, shared Markdown parsing, run manifest observability, CI pinning, and apply rollback. |
 
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
-| risk_tier | high | `task_plan.md#Workflow Routing` | workflow source repo change |
-| external_research | completed | official/best-practice review in current session | absorbed context engineering, harness, and eval patterns without adding runner |
-| subagent_precheck | completed | prompt/schema, context, harness reviewers | S1/S2 findings accepted |
-| implementation | completed | changed files manifest | starter-pack only |
-| post_review | completed | technical, flow-tax, eval reviewers | S1/S2 fixed |
-| validation | pass | commands below | smoke/eval/py_compile/diff check passed |
-| final_multi_agent_review | pass | confirmation reviewers | no remaining S0/S1/S2; S3 staging reminder handled at commit time |
-| commit_push | pending | user requested | next action |
-| business_sync | pending | user requested | after source push |
+| risk_tier | pass | `task_plan.md#Workflow Routing` | high / cross-package workflow-source change |
+| external_research | pass | Python subprocess docs, GitHub Actions SHA pinning guidance, OpenAI agent eval docs | Used to validate lightweight starter-pack repair shape |
+| subagent_precheck | pass | tooling/parser/CI precheck agents | Confirmed P0/P1 issues existed |
+| implementation | pass | changed files manifest | P0/P1 implemented without enterprise runtime scope creep |
+| validation | pass | commands in Validation table | smoke/eval/contract/full profile passed |
+| final_multi_agent_review | pass | security re-review after Post-check 2 fixes | no remaining S0/S1/S2; apply/rollback passed |
 
 ## Review / Audit Boundary
 | item | value |
 |---|---|
-| Mode | implementation-authorized |
+| Mode | implementation-completed |
 | Write authorization | task |
-| Authorization source | user request to implement fixes, then commit/push and sync business projects |
-| Allowed write scope | workflow source repo starter-pack/root workflow files; later known business project workflow overlay sync |
-| Prohibited actions | business source code changes, deploy, database write, global Codex Home modification |
-| Finding disposition policy | implementation-approved |
-| Transition decision | implement-authorized |
-
-## Isolated Reviewer
-| item | value |
-|---|---|
-| Required assessment | yes |
-| Trigger decision | assessment-only |
-| Reason | High-risk workflow-source task was reviewed with informal read-only subagents requested by the user; no formal Role Review Packet was required because this was not release/external-system delivery and no reviewer output is a second state source. |
-| Authorization scope | not-needed |
-| Authorization source | not-needed |
-| Start required | no |
-| Runtime policy status | not-needed |
-| Start result | not-needed |
-| Reviewer tool | not-needed |
-| Model policy | not-needed |
-| Reasoning effort | not-needed |
-| Timeout policy | not-needed |
-| Input package | not-created |
-| Packet validator status | not-needed |
-| Review focus | schema drift / context flow tax / eval coverage / final confirmation |
-| Secret handling | no secrets in packet |
-| Verdict | assessment-only; supplemental multi-agent review passed after fixes |
-| Disposition | accepted |
-| Fallback | deterministic smoke/eval/py_compile/diff check |
+| Authorization source | user request to implement accepted audit hardening with multi-agent checks |
+| Allowed write scope | workflow source repo starter-pack/root workflow files |
+| Prohibited actions | business source code changes, deploy, database write, global Codex Home modification, enterprise runtime introduction |
+| Finding disposition policy | implemented for accepted P0/P1 only |
+| Transition decision | ready for user review / commit if requested |
 
 ## Multi-Agent Review Summary
 | stage | role / focus | verdict | disposition |
 |---|---|---|---|
-| Pre-check | prompt/schema | S2 enum drift | accepted; shared constants added |
-| Pre-check | context | S1 missing context selector | accepted; `context-select.py` added |
-| Pre-check | harness | S1 tooling-router fail-open | accepted; run blockers added |
-| Post-check | technical | pass with S2 release-review inference note | fixed |
-| Post-check | flow-tax | conditional; doc-only/fast/gate-id issues | fixed |
-| Post-check | eval | conditional; history date coverage gap | fixed |
-| Final confirmation | flow-tax closure | conditional only on staging new file | accepted; commit step will stage |
-| Final confirmation | eval coverage | pass; S3 code_review assertion suggested | fixed |
+| Pre-check | tooling security | issue confirmed | accepted; fixed P0 |
+| Pre-check | markdown parser | issue confirmed | accepted; first-phase shared parser |
+| Pre-check | CI/supply-chain/observability | issue confirmed | accepted; low-tax P1 |
+| Post-check 1 | tooling security | needs-fix | found `env -S` and wrapper shell re-entry; fixed |
+| Post-check 1 | apply/rollback | needs-fix | found rollback target/root issues and global rollback gap; fixed |
+| Post-check 2 | tooling security | needs-fix | found malformed Tool Registry fail-open, missing registry coverage fail-open, and interpreter inline eval; fixed |
+| Final | tooling security | pass | no remaining S0/S1/S2 after Post-check 2 fixes |
+| Final | apply/rollback + overall boundary | pass | no S0/S1/S2 |
 
 ## Changed Files Manifest
 | path | type | reason |
 |---|---|---|
-| `starter-pack/project/.agents/scripts/context-select.py` | added | report-only bounded context selector |
-| `starter-pack/project/.agents/scripts/workflow_routing.py` | modified | shared constants for validator enums and routing |
-| `starter-pack/project/.agents/scripts/tooling-router.py` | modified | run blockers for selected unconfigured required/block tools |
-| `starter-pack/project/.agents/scripts/search-workflow-history.py` | modified | real `--after/--before` filtering |
-| `starter-pack/project/.agents/scripts/validate-reviewer-assessment.py` | modified | shared constants |
-| `starter-pack/project/.agents/scripts/validate-release-artifact-source.py` | modified | shared constants |
-| `starter-pack/project/.agents/scripts/validate-evidence-waivers.py` | modified | shared constants |
-| `starter-pack/project/.agents/scripts/validate-traceability.py` | modified | shared constants |
-| `starter-pack/project/.agents/scripts/validate-task-closeout.py` | modified | shared constants |
-| `starter-pack/project/.agents/scripts/validate-workflow-trace-consistency.py` | modified | shared constants |
-| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | modified | context-select and tooling-router behavior fixtures |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | context-select smoke and tooling-router negative smoke |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | history date-filter fixtures |
-| `starter-pack/project/.agents/references/workflow-details.md` | modified | context selection docs and gate id alignment |
-| `starter-pack/project/.agents/references/validator-map.md` | modified | context selector map row |
-| `starter-pack/project/.agents/templates/progress.md` | modified | enum-source note |
-| `starter-pack/project/AGENTS.md` | modified | context selector and enum-source routing notes |
-| `starter-pack/project/code_review.md` | modified | packet result wording |
-| `task_plan.md`, `findings.md`, `progress.md` | modified | current task state |
+| `.github/workflows/workflow-contract.yml` | modified | pin Actions to full commit SHAs and fixed Ubuntu runner |
+| `starter-pack/project/.agents/scripts/markdown_table.py` | added | shared Markdown table parser for escaped pipe/code span/strict rows |
+| `starter-pack/project/.agents/scripts/tooling-router.py` | modified | argv execution, unsafe command rejection, strict Tool Registry parse, low-tax run manifest fields |
+| `starter-pack/project/.agents/scripts/workflow_routing.py` | modified | shared parser integration with legacy routing table compatibility |
+| `starter-pack/project/.agents/scripts/validate-run-manifest.py` | modified | warning-level observability field validation |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | parser and command-injection/re-entry smoke fixtures |
+| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | modified | malicious command, malformed table, nested env re-entry eval fixtures |
+| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | apply rollback/global/tamper/force fixtures and copied parser dependency |
+| `starter-pack/scripts/apply-starter-pack.sh` | modified | backup manifest, rollback, project/global root checks, force-safe behavior |
+| `task_plan.md`, `findings.md`, `progress.md` | modified | current task state and final evidence |
 
 ## Validation
 | command | exit_code | result | artifact |
 |---|---:|---|---|
-| `python3 -m py_compile starter-pack/project/.agents/scripts/*.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal output observed |
-| `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | terminal output observed |
-| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | `/tmp/codex-workflow-evals.log` |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass with existing AGENTS soft-budget warning | `/tmp/codex-workflow-smoke.log` |
-| `git diff --check` | 0 | pass | terminal output observed |
+| `python3 -m py_compile starter-pack/project/.agents/scripts/markdown_table.py starter-pack/project/.agents/scripts/workflow_routing.py starter-pack/project/.agents/scripts/tooling-router.py starter-pack/project/.agents/scripts/validate-run-manifest.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal |
+| `bash -n starter-pack/scripts/apply-starter-pack.sh && bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | terminal |
+| `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | `/tmp/audit-hardening-smoke-after-reviewfix3.log` |
+| `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | `/tmp/audit-hardening-evals-after-reviewfix3.log` |
+| `bash starter-pack/scripts/verify-starter-pack-contract.sh` | 0 | pass | `/tmp/audit-hardening-contract-after-reviewfix.log` |
+| full profile temp apply + base smoke + full smoke | 0 | pass | `/tmp/audit-hardening-full-apply-after-reviewfix.log`, `/tmp/audit-hardening-full-base-smoke-after-reviewfix.log`, `/tmp/audit-hardening-full-smoke-after-reviewfix.log` |
+| `git diff --check` | 0 | pass | terminal |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
-|---|---|---|---|---|
-| durable run manifests for short local validation | Workflow source editing task with short local outputs; no release artifact or external-system deploy from source repo. | command + exit code in Validation table and temp logs | yes | future release/external-system tasks should capture durable run manifests |
+|---|---|---|---|
+| none | not-needed | not-needed | n/a | n/a |
 
 ## Final Evidence Ledger
 | acceptance id | scenario id | case class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
-| R1 | S1 | positive | PASS | context-select release-review smoke/eval passed | PASS | `/tmp/codex-workflow-evals.log`, `/tmp/codex-workflow-smoke.log` | report-only selector verified |
-| R2 | S7 | boundary | PASS | py_compile and smoke/eval passed | PASS | terminal output observed | shared constants compile and run |
-| R3 | S4, S5 | negative/compatibility | PASS | tooling-router negative and disabled structural index fixtures passed | PASS | `/tmp/codex-workflow-evals.log`, `/tmp/codex-workflow-smoke.log` | fail-closed without auto-index regression |
-| R4 | S6 | positive/negative | PASS | history date-filter fixtures passed | PASS | `/tmp/codex-workflow-evals.log` | dated/undated behavior covered |
-| R5 | S2, S3 | negative | PASS | fast stale/doc-only smoke/eval passed | PASS | `/tmp/codex-workflow-evals.log`, `/tmp/codex-workflow-smoke.log` | flow-tax regressions closed |
-| R6 | S8 | boundary | PASS | final multi-agent review completed | MANUAL | subagent reports in current Codex session | no remaining S0/S1/S2 |
+| R1 | S1, S2 | positive/negative | PASS | smoke/eval + final security re-review | PASS | `/tmp/audit-hardening-smoke-after-reviewfix3.log`, `/tmp/audit-hardening-evals-after-reviewfix3.log` | tooling-router hardening |
+| R2 | S3, S4 | boundary/negative | PASS | smoke/eval parser assertions | PASS | `/tmp/audit-hardening-smoke-final2.log`, `/tmp/audit-hardening-evals-final2.log` | shared parser |
+| R3 | S5 | positive | PASS | manifest writer + validator checks | PASS | `/tmp/audit-hardening-evals-final2.log` | manifest observability |
+| R4 | S2, S4 | negative | PASS | adversarial evals and pinned CI diff | PASS | `.github/workflows/workflow-contract.yml` | CI/eval hardening |
+| R5 | S6 | positive/negative | PASS | rollback restore/outside/force/tamper/global fixtures | PASS | `/tmp/audit-hardening-evals-final2.log` | apply rollback |
+| R6 | S7 | boundary | PASS | final security re-review and apply/rollback review | PASS | session subagent reports | no remaining S0/S1/S2 |
 
 ## Execution Loop Health
 | item | value |
 |---|---|
 | exit_reason | completed |
-| failed_command_or_tool | workflow eval context-select assertion |
-| failure_signature | stale active task high risk outranked prompt release |
-| retry_count | 1 |
+| failed_command_or_tool | intermediate smoke/eval failures while tightening parser/rollback/security fixtures |
+| failure_signature | tool hardening gaps found by reviewers: `env -S`, wrapper shell re-entry, rollback tampered roots/global-dir, malformed Tool Registry fail-open, interpreter inline eval |
+| retry_count | 4 |
 | changed_strategy | yes |
 | blocker | none |
 
 ## Handoff
-- Current phase: ready-to-commit-and-sync.
-- Next action: stage all intended files including new `context-select.py`, commit, push, sync known business projects, then review sync status.
-- Scope: workflow source repo and workflow overlay sync only.
-- Prohibited: business source code changes, deploy, DB writes, global Codex Home writes.
+- Current phase: completed.
+- Next action: user review, then commit/push if requested.
+- Scope: workflow source repo only.
+- Prohibited during this task: business source code changes, deploy, DB writes, global Codex Home writes, enterprise runtime introduction.

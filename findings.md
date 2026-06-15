@@ -1,54 +1,56 @@
 # Findings
 
 ## Active Task
-- Active task id: `20260615-harness-context-routing-hardening`
+- Active task id: `20260615-audit-hardening-p0-p1`
+- Status: completed
 
 ## Context
-- Source: Harness audit and multi-agent review found context selection, validator enum drift, tooling-router run behavior, and history filter coverage gaps.
-- Boundary: workflow source repo only until the user explicitly requested commit/push and business project sync.
-- Decision: improve the starter-pack harness without adding a dynamic runner, memory runtime, or second state source.
+- Source: third-party technical audit report and second-round feedback, followed by independent research and multi-agent verification.
+- Boundary: workflow source repo only.
+- Decision: implement accepted starter-pack P0/P1 hardening without converting this project into an enterprise runtime.
 
-## Multi-Agent Findings
-| id | reviewer perspective | finding | severity | disposition | notes |
-|---|---|---|---|---|---|
-| F1 | prompt/schema precheck | Reviewer/release/evidence/waiver enums were repeated across validators. | S2 | accepted | Added shared constants in `workflow_routing.py`; validators now import them. |
-| F2 | context precheck | There was no machine-readable context selector; existing reports were inventory-only. | S1 | accepted | Added report-only `context-select.py` and documented boundaries. |
-| F3 | harness precheck | `tooling-router --mode run` could pass with selected required/block tools whose command was placeholder/unconfigured. | S1 | accepted | Added run blockers and exit code 4 for unconfigured required/block tools. |
-| F4 | technical post-review | Release review prompts could be inferred as ordinary review and miss release context. | S2 | accepted | Changed inference priority and added release-review smoke/eval assertions. |
-| F5 | flow-tax post-review | Fast tasks could be upgraded by stale `task_plan.md`. | S2 | accepted | Fast tasks default to `used_active_task_routing=false`; `--use-active-task` is explicit. |
-| F6 | flow-tax post-review | Doc-only deploy wording could trigger release/external-system flow. | S1 | accepted | Added doc-only guard and regression tests. |
-| F7 | flow-tax post-review | Fast budget status was noisy because conditional reads counted as required. | S2 | accepted | Budget status now evaluates `must_read` only; conditional tokens are reported separately. |
-| F8 | flow-tax post-review | Gate ID diverged between root and details. | S2 | accepted | Unified on `G01_TASK_ROUTE`. |
-| F9 | eval post-review | `search-workflow-history.py --after/--before` had implementation but no regression tests. | S2 | accepted | Added date in-range, out-of-range, and undated exclusion behavior fixtures. |
-| F10 | final technical review | New helper was untracked and could be missed during commit. | S3 | accepted | Commit step must stage `context-select.py`; final status keeps this as a packaging reminder. |
-| F11 | final eval review | Release-review test should explicitly assert `code_review.md`. | S3 | accepted | Added assertion to smoke/eval. |
+## Resolved Audit Findings
+| id | finding | severity | final disposition | evidence |
+|---|---|---|---|---|
+| A1 | `tooling-router.py` read Markdown commands and executed them through the shell. | S1/P0 | accepted and fixed | `tooling-router.py` now parses argv, rejects shell metacharacters/re-entry, and uses `subprocess.run(..., shell=False)`. |
+| A2 | Markdown table parsing was duplicated with ad hoc `split('|')` logic. | S2/P1 | accepted and partially standardized | Added shared `markdown_table.py`; migrated tooling-router and workflow routing paths with escaped pipe/code-span tests. |
+| A3 | Run manifest observability fields were incomplete. | S2/P1 | accepted with low-tax scope | Tooling-router manifests now include duration/tool runtime/block/redaction/token/cost placeholders; validator warns, not blocks. |
+| A4 | CI/eval/supply-chain hardening had targeted gaps. | S2/P1 | accepted and fixed in targeted form | Added malicious command fixtures and pinned GitHub Actions to full commit SHAs. |
+| A5 | `apply-starter-pack.sh` had no backup/rollback manifest. | S2/P1 | accepted and fixed | Added backup manifest, rollback, root/path validation, force-safe behavior, and global rollback support with explicit `--global-dir`. |
+| A6 | Enterprise runtime concerns such as fail-closed hooks, typed runtime state, tool broker, reviewer runner, and external tracing. | S3/P2 | deferred | Kept out of default starter-pack to preserve low-dependency workflow harness scope. |
+
+## Multi-Agent Findings Disposition
+| stage | reviewer perspective | finding | severity | disposition |
+|---|---|---|---|---|
+| Pre-check | tooling security | P0 shell execution risk existed and was exploitable with command chaining. | S1 | accepted and fixed. |
+| Pre-check | parser reliability | Table parsing drift existed across tooling/router paths. | S2 | accepted; first-phase shared parser added. |
+| Pre-check | CI/apply/observability | Floating CI actions, missing rollback, and low observability were real starter-pack gaps. | S2 | accepted and fixed in scoped form. |
+| Post-check | tooling security | `env -S` and wrapper shell re-entry were not fully blocked. | S1 | accepted and fixed. |
+| Post-check | apply rollback | Rollback trusted manifest roots too much and global rollback needed explicit handling. | S1/S2 | accepted and fixed. |
+| Post-check 2 | tooling security | `Tool Registry` malformed/missing coverage could fail-open, and interpreter inline eval such as `python3 -c` could re-enter execution. | S0/S1/S2 | accepted and fixed with strict registry parse, coverage blockers, inline-eval rejection, and new smoke/eval fixtures. |
+| Final review | tooling security | Post-check 2 re-review found no remaining S0/S1/S2; `node -e` was also verified by temporary probe. | none | pass. |
+| Final review | apply/rollback and boundary | No remaining S0/S1/S2; no second state source or default runner introduced. | none | pass. |
 
 ## Decisions
 | decision_id | decision | reason |
 |---|---|---|
-| D1 | Keep `context-select.py` report-only. | It helps reduce context load without adding a runner, gate, or second source of truth. |
-| D2 | Prompt/current CLI hints outrank active task state in context selection. | Prevents stale root three-file state from polluting new fast tasks. |
-| D3 | Required/block tools must fail closed if selected but unconfigured. | A pass manifest without an executed blocking check is an over-claim. |
-| D4 | Date filters in history search exclude undated summaries. | A date-constrained query should not silently pull timeless archives into context. |
-| D5 | Optional structural index tools remain disabled by default. | Graphify/CodeGraph should be explicit query/index decisions, not automatic hooks. |
+| D1 | P0 focuses on safe argv execution and fail-closed unsafe command handling in `tooling-router.py`. | This is the only confirmed starter-pack-level hard security risk from the audit. |
+| D2 | Keep the three Markdown files as active task source of truth. | Root canonical JSON would create a second state source and heavier runtime dependency. |
+| D3 | Add derived observability only under run artifacts. | Improves auditability without changing workflow authority. |
+| D4 | Preserve default soft-hook posture. | Fail-closed hooks belong in a future enterprise profile, not the base/full starter-pack path. |
+| D5 | Add rollback safety to starter-pack application instead of a new runtime. | It reduces adoption risk without changing the workflow execution model. |
 
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | reason / owner |
 |---|---|---|---|---|---|---|---|
-| `.agents/scripts/context-select.py` | promote | new | updated | F2/F4/F5/F6/F7 | high | context routing rules change | Bounded context selection is durable harness infrastructure. |
-| `.agents/scripts/workflow_routing.py` | promote | updates | updated | F1 | high | validator enum/routing schema changes | Shared constants reduce validator drift. |
-| `tooling-router` run blockers | promote | updates | updated | F3 | high | tooling-router run semantics change | Prevents evidence over-claiming. |
-| history date filter fixtures | promote | updates | updated | F9 | medium | history search filter semantics change | Keeps summary-first history search precise. |
-
-## Real Task Feedback Loop
-| signal | decision | target | source evidence | candidate artifact | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline |
-|---|---|---|---|---|---|---|---|---|---|
-| workflow-friction | already-covered | static-eval | F4-F7 | context-select fast/doc-only/release fixtures | current | context-selection | 20260615 | 20260615 | no selector / stale task state risk |
-| evidence gap | already-covered | behavior eval | F3 | unconfigured required/block tooling-router fixture | current | tooling-router-run-blocker | 20260615 | 20260615 | run mode could return pass |
-| verification-gap | already-covered | behavior eval | F9 | date filter fixtures | current | history-summary-search | 20260615 | 20260615 | filters existed without regression |
+| `tooling-router` safe argv execution | promote | updates | implemented in source and evals | A1 | high | tooling execution policy changes | Security-critical starter-pack behavior. |
+| shared Markdown table parser | promote | new | implemented for high-impact paths; broader migration can remain incremental | A2 | high | parser semantics change | Reduces validator/tooling drift. |
+| low-tax run manifest observability | promote | updates | implemented as optional/warning-level fields | A3 | medium | run manifest schema changes | Improves auditability without fast-path tax. |
+| apply rollback manifest | promote | new | implemented in apply script and behavior fixtures | A5 | high | apply script behavior changes | Reduces starter-pack deployment risk. |
+| enterprise runtime features | defer | not-needed | keep as future enterprise profile only | A6 | medium | project positioning changes | Avoids negative scope creep in starter-pack. |
 
 ## Reboot Facts
-- Active task is `20260615-harness-context-routing-hardening`.
-- Final validation passed: smoke, workflow eval, py_compile, and diff check.
-- Final multi-agent review found no remaining S0/S1/S2.
-- Before commit, stage the new `starter-pack/project/.agents/scripts/context-select.py` file explicitly.
+- Active task `20260615-audit-hardening-p0-p1` is completed.
+- Scope was limited to this workflow source repository.
+- No business project, deploy target, database, or global Codex Home was modified by this task.
+- Changes are implemented and validated locally, but not committed unless the user requests commit/push.

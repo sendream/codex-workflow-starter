@@ -4,6 +4,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+import markdown_table as md
+
 
 VALID_RISK_TIERS = ("low", "standard", "high", "release")
 VALID_IMPACT_SCOPES = ("visible", "file-linked", "cross-package", "external-system")
@@ -92,10 +94,7 @@ class TaskRouting:
 
 
 def clean_cell(value: str) -> str:
-    value = value.strip()
-    if value.startswith("`") and value.endswith("`") and len(value) >= 2:
-        value = value[1:-1]
-    return value.strip()
+    return md.clean_cell(value)
 
 
 def normalize_key(value: str) -> str:
@@ -104,14 +103,6 @@ def normalize_key(value: str) -> str:
 
 def normalize_heading(value: str) -> str:
     return re.sub(r"\s+", " ", clean_cell(value)).lower()
-
-
-def split_markdown_row(line: str) -> list[str]:
-    return [clean_cell(cell) for cell in line.strip().strip("|").split("|")]
-
-
-def is_separator_row(cells: list[str]) -> bool:
-    return bool(cells) and all(set(cell) <= {"-", ":", " "} for cell in cells)
 
 
 def extract_section(markdown_text: str, heading: str) -> list[str]:
@@ -142,21 +133,26 @@ def section_text(markdown_text: str, heading: str) -> str:
 
 
 def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
-    section = extract_section(markdown_text, heading)
-    header: list[str] | None = None
+    section = "\n".join(extract_section(markdown_text, heading))
     rows: list[dict[str, str]] = []
 
-    for line in section:
-        if not line.strip().startswith("|"):
-            continue
-        cells = split_markdown_row(line)
-        if not cells:
-            continue
-        if header is None:
-            header = [normalize_key(cell) for cell in cells]
-            continue
-        if is_separator_row(cells):
-            continue
+    for table in md.parse_markdown_tables(section, strict=False):
+        header = [normalize_key(cell) for cell in table.headers]
+        for cells in table.rows:
+            if len(cells) != len(header):
+                continue
+            rows.append(dict(zip(header, cells)))
+    if rows:
+        return rows
+
+    # Backward-compatible routing only: older task files sometimes used
+    # pipe-shaped key/value tables without a Markdown separator row.
+    pipe_lines = [line.strip() for line in section.splitlines() if line.strip().startswith("|")]
+    if len(pipe_lines) < 2:
+        return rows
+    header = [normalize_key(cell) for cell in md.split_markdown_table_row(pipe_lines[0])]
+    for line in pipe_lines[1:]:
+        cells = md.split_markdown_table_row(line)
         if len(cells) != len(header):
             continue
         rows.append(dict(zip(header, cells)))

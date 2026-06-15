@@ -102,6 +102,7 @@ require_file ".agents/scripts/graphify-stale-check.sh"
 require_file ".agents/scripts/verify-workflow-smoke-fast.sh"
 require_file ".agents/scripts/run-workflow-evals.sh"
 require_file ".agents/scripts/validate-bootstrap.sh"
+require_file ".agents/scripts/markdown_table.py"
 require_file ".agents/scripts/workflow_routing.py"
 require_file ".agents/scripts/tooling-router.py"
 require_file ".agents/scripts/classify-worktree-dirty.py"
@@ -264,6 +265,42 @@ if python_syntax_check "$ROOT/.agents/scripts/tooling-router.py"; then
   pass "tooling-router.py syntax"
 else
   fail "tooling-router.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/markdown_table.py"; then
+  pass "markdown_table.py syntax"
+else
+  fail "markdown_table.py syntax"
+fi
+
+if python3 - "$ROOT/.agents/scripts" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import markdown_table as md
+import workflow_routing as wr
+
+row = md.split_markdown_table_row(r"| a\|b | `grep a|b` | ok |")
+assert row == ["a|b", "grep a|b", "ok"], row
+tables = md.parse_markdown_tables("""| A | B |\n|---|---|\n| one\\|two | `x|y` |\n""", strict=True)
+assert tables[0].rows[0] == ["one|two", "x|y"], tables[0].rows
+legacy_routing = """## Workflow Routing
+| field | value |
+| Risk Tier | high |
+| Impact Scope | external-system |
+"""
+assert wr.extract_risk_tier(legacy_routing) == "high"
+assert wr.extract_impact_scope(legacy_routing) == "external-system"
+try:
+    md.parse_markdown_tables("| A | B |\n|---|---|\n| only-one |\n", strict=True)
+except md.MarkdownTableError:
+    pass
+else:
+    raise AssertionError("strict parser accepted mismatched columns")
+PY
+then
+  pass "markdown_table.py handles escaped/code pipes and strict column errors"
+else
+  fail "markdown_table.py handles escaped/code pipes and strict column errors"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/classify-worktree-dirty.py"; then
@@ -1404,6 +1441,7 @@ context_tmp=$(mktemp -d)
 cp "$ROOT/AGENTS.md" "$context_tmp/AGENTS.md"
 mkdir -p "$context_tmp/.agents/scripts" "$context_tmp/.agents/references"
 cp "$ROOT/.agents/scripts/workflow_routing.py" "$context_tmp/.agents/scripts/workflow_routing.py"
+cp "$ROOT/.agents/scripts/markdown_table.py" "$context_tmp/.agents/scripts/markdown_table.py"
 cp "$ROOT/.agents/scripts/context-select.py" "$context_tmp/.agents/scripts/context-select.py"
 cat > "$context_tmp/task_plan.md" <<'EOF'
 # Task Plan
@@ -1496,6 +1534,7 @@ tooling_tmp=$(mktemp -d)
 mkdir -p "$tooling_tmp/.agents/references" "$tooling_tmp/.agents/scripts"
 cp "$ROOT/.agents/scripts/workflow_routing.py" "$tooling_tmp/.agents/scripts/workflow_routing.py"
 cp "$ROOT/.agents/scripts/tooling-router.py" "$tooling_tmp/.agents/scripts/tooling-router.py"
+cp "$ROOT/.agents/scripts/markdown_table.py" "$tooling_tmp/.agents/scripts/markdown_table.py"
 cat > "$tooling_tmp/task_plan.md" <<'EOF'
 # Task Plan
 
@@ -1572,6 +1611,21 @@ else
   fail "tooling-router runs configured tools and writes evidence"
 fi
 
+cat > "$tooling_tmp/task_plan.md" <<'EOF'
+# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Traceability
+- Task ID：task_smoke
+
+## Verification Matrix
+| change type | required checks | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|
+| secret boundary | focused test | secret-scan | login QA | block | tooling-router |
+EOF
+
 cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
 # Tooling Map
 
@@ -1609,8 +1663,13 @@ cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
 ## Tool Registry
 | Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Notes |
 |---|---|---|---|---|---|---|---|
-| secret-scan | fake-secret | required | security check | sh -c 'exit 7' | block | security | test |
+| secret-scan | fake-secret | required | security check | ./fail-tool.sh | block | security | test |
 EOF
+cat > "$tooling_tmp/fail-tool.sh" <<'EOF'
+#!/usr/bin/env sh
+exit 7
+EOF
+chmod +x "$tooling_tmp/fail-tool.sh"
 
 if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json >$SMOKE_TMP/tooling-router-block.json; then
   fail "tooling-router blocks failed block tool"
@@ -1661,6 +1720,345 @@ PY
   else
     fail "tooling-router run blocks unconfigured required/block tools"
   fi
+fi
+
+cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | shell-injection-secret | required | security check | printf safe; touch shell-injection-ran | block | security | none | local | read-only | none | test |
+EOF
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --run-id run_shell_injection >$SMOKE_TMP/tooling-router-shell-injection.json; then
+  fail "tooling-router rejects shell metacharacter commands"
+else
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-shell-injection.json "$tooling_tmp"
+import json, sys
+from pathlib import Path
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["run_blockers"]
+selected = data["selected"][0]
+assert selected["action"] == "configure"
+assert selected["reason"] == "unsafe-command"
+assert not data.get("results")
+assert not (root / "shell-injection-ran").exists()
+PY
+  then
+    pass "tooling-router rejects shell metacharacter commands"
+  else
+    fail "tooling-router rejects shell metacharacter commands"
+  fi
+fi
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --approved --run-id run_shell_injection_approved >$SMOKE_TMP/tooling-router-shell-injection-approved.json; then
+  fail "tooling-router approval cannot bypass unsafe commands"
+else
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-shell-injection-approved.json "$tooling_tmp"
+import json, sys
+from pathlib import Path
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["run_blockers"]
+assert data["selected"][0]["reason"] == "unsafe-command"
+assert not (root / "shell-injection-ran").exists()
+PY
+  then
+    pass "tooling-router approval cannot bypass unsafe commands"
+  else
+    fail "tooling-router approval cannot bypass unsafe commands"
+  fi
+fi
+
+cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | shell-reentry-secret | required | security check | bash -lc 'touch shell-reentry-ran' | block | security | none | local | read-only | none | test |
+EOF
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --run-id run_shell_reentry >$SMOKE_TMP/tooling-router-shell-reentry.json; then
+  fail "tooling-router rejects shell re-entry commands"
+else
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-shell-reentry.json "$tooling_tmp"
+import json, sys
+from pathlib import Path
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["selected"][0]["reason"] == "unsafe-command"
+assert data["selected"][0]["command_error"] == "shell-reentry"
+assert not (root / "shell-reentry-ran").exists()
+PY
+  then
+    pass "tooling-router rejects shell re-entry commands"
+  else
+    fail "tooling-router rejects shell re-entry commands"
+  fi
+fi
+
+cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | env-shell-reentry-secret | required | security check | env bash -c 'touch env-shell-reentry-ran' | block | security | none | local | read-only | none | test |
+EOF
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --run-id run_env_shell_reentry >$SMOKE_TMP/tooling-router-env-shell-reentry.json; then
+  fail "tooling-router rejects env shell re-entry commands"
+else
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-env-shell-reentry.json "$tooling_tmp"
+import json, sys
+from pathlib import Path
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["selected"][0]["reason"] == "unsafe-command"
+assert data["selected"][0]["command_error"] == "shell-reentry"
+assert not (root / "env-shell-reentry-ran").exists()
+PY
+  then
+    pass "tooling-router rejects env shell re-entry commands"
+  else
+    fail "tooling-router rejects env shell re-entry commands"
+  fi
+fi
+
+cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | env-s-shell-reentry-secret | required | security check | env -S 'bash -c "touch env-s-shell-reentry-ran"' | block | security | none | local | read-only | none | test |
+EOF
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --run-id run_env_s_shell_reentry >$SMOKE_TMP/tooling-router-env-s-shell-reentry.json; then
+  fail "tooling-router rejects env -S shell re-entry commands"
+else
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-env-s-shell-reentry.json "$tooling_tmp"
+import json, sys
+from pathlib import Path
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["selected"][0]["reason"] == "unsafe-command"
+assert data["selected"][0]["command_error"] == "shell-reentry"
+assert not (root / "env-s-shell-reentry-ran").exists()
+PY
+  then
+    pass "tooling-router rejects env -S shell re-entry commands"
+  else
+    fail "tooling-router rejects env -S shell re-entry commands"
+  fi
+fi
+
+cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | wrapper-shell-reentry-secret | required | security check | timeout 5 bash -c 'touch wrapper-shell-reentry-ran' | block | security | none | local | read-only | none | test |
+EOF
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --run-id run_wrapper_shell_reentry >$SMOKE_TMP/tooling-router-wrapper-shell-reentry.json; then
+  fail "tooling-router rejects wrapper shell re-entry commands"
+else
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-wrapper-shell-reentry.json "$tooling_tmp"
+import json, sys
+from pathlib import Path
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["selected"][0]["reason"] == "unsafe-command"
+assert data["selected"][0]["command_error"] == "shell-reentry"
+assert not (root / "wrapper-shell-reentry-ran").exists()
+PY
+  then
+    pass "tooling-router rejects wrapper shell re-entry commands"
+  else
+    fail "tooling-router rejects wrapper shell re-entry commands"
+  fi
+fi
+
+cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | nested-env-shell-reentry-secret | required | security check | timeout 5 env -S 'bash -c "touch nested-env-shell-reentry-ran"' | block | security | none | local | read-only | none | test |
+EOF
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --run-id run_nested_env_shell_reentry >$SMOKE_TMP/tooling-router-nested-env-shell-reentry.json; then
+  fail "tooling-router rejects nested env shell re-entry commands"
+else
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-nested-env-shell-reentry.json "$tooling_tmp"
+import json, sys
+from pathlib import Path
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["selected"][0]["reason"] == "unsafe-command"
+assert data["selected"][0]["command_error"] == "shell-reentry"
+assert not (root / "nested-env-shell-reentry-ran").exists()
+PY
+  then
+    pass "tooling-router rejects nested env shell re-entry commands"
+  else
+    fail "tooling-router rejects nested env shell re-entry commands"
+  fi
+fi
+
+cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+| not-a-separator |
+| secret-scan | invalid-separator-secret | required | security check | printf should-not-run | block | security | none | local | read-only | none | test |
+EOF
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --run-id run_invalid_separator >$SMOKE_TMP/tooling-router-invalid-separator.json; then
+  fail "tooling-router fails closed on invalid Tool Registry separator"
+else
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-invalid-separator.json
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["exit_code"] == 4
+assert data["parse_errors"]
+assert data["run_blockers"]
+assert not data.get("results")
+PY
+  then
+    pass "tooling-router fails closed on invalid Tool Registry separator"
+  else
+    fail "tooling-router fails closed on invalid Tool Registry separator"
+  fi
+fi
+
+cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool clazz | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | missing-column-secret | required | security check | printf should-not-run | block | security | none | local | read-only | none | test |
+EOF
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --run-id run_missing_registry_column >$SMOKE_TMP/tooling-router-missing-registry-column.json; then
+  fail "tooling-router fails closed on missing Tool Registry required columns"
+else
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-missing-registry-column.json
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["exit_code"] == 4
+assert data["parse_errors"]
+assert data["run_blockers"]
+assert not data.get("results")
+PY
+  then
+    pass "tooling-router fails closed on missing Tool Registry required columns"
+  else
+    fail "tooling-router fails closed on missing Tool Registry required columns"
+  fi
+fi
+
+cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| dependency-scan | dependency-only | required | dependency check | printf should-not-run | block | security | none | local | read-only | none | test |
+EOF
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --run-id run_missing_registry_coverage >$SMOKE_TMP/tooling-router-missing-registry-coverage.json; then
+  fail "tooling-router fails closed when required classes have no registry rows"
+else
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-missing-registry-coverage.json
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["exit_code"] == 4
+assert data["selection_errors"]
+assert data["run_blockers"]
+assert not data.get("results")
+PY
+  then
+    pass "tooling-router fails closed when required classes have no registry rows"
+  else
+    fail "tooling-router fails closed when required classes have no registry rows"
+  fi
+fi
+
+cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | python-inline-secret | required | security check | python3 -c 'open("python-inline-ran","w").write("x")' | block | security | none | local | read-only | none | test |
+EOF
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --run-id run_python_inline >$SMOKE_TMP/tooling-router-python-inline.json; then
+  fail "tooling-router rejects interpreter inline eval commands"
+else
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-python-inline.json "$tooling_tmp"
+import json, sys
+from pathlib import Path
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["selected"][0]["reason"] == "unsafe-command"
+assert data["selected"][0]["command_error"] == "inline-eval"
+assert data["run_blockers"]
+assert not (root / "python-inline-ran").exists()
+PY
+  then
+    pass "tooling-router rejects interpreter inline eval commands"
+  else
+    fail "tooling-router rejects interpreter inline eval commands"
+  fi
+fi
+
+cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Auxiliary Notes
+| Name | Notes |
+|---|---|
+| malformed | aux | extra |
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | valid-registry-after-aux | required | security check | printf registry-ok | block | security | none | local | read-only | none | test |
+EOF
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --run-id run_aux_malformed >$SMOKE_TMP/tooling-router-aux-malformed.json; then
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-aux-malformed.json
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["exit_code"] == 0
+assert data["results"][0]["stdout"] == "registry-ok"
+assert not data.get("parse_errors")
+PY
+  then
+    pass "tooling-router ignores malformed non-registry tables"
+  else
+    fail "tooling-router ignores malformed non-registry tables"
+  fi
+else
+  fail "tooling-router ignores malformed non-registry tables"
 fi
 
 cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'

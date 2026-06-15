@@ -6,6 +6,7 @@ usage() {
   cat <<'EOF'
 Usage:
   apply-starter-pack.sh --project-dir <path> [--global-dir <path>] [--profile <name>]... [--merge-hooks] [--hook-root-strategy <name>] [--dry-run] [--overwrite] [--overwrite-references] [--overwrite-gitignore]
+  apply-starter-pack.sh --rollback <backup-manifest.json> [--force]
 
 Options:
   --project-dir <path>   目标项目根目录。必填。
@@ -17,6 +18,8 @@ Options:
   --overwrite            允许覆盖已存在文件。默认不覆盖。
   --overwrite-references 允许覆盖目标项目已有 .agents/references/* 项目知识。默认保护项目知识 references；workflow-controlled references 会随 --overwrite 更新。
   --overwrite-gitignore  允许覆盖目标项目已有 .gitignore。默认即使 --overwrite 也保护项目 .gitignore，并写入 .git/info/exclude。
+  --rollback <manifest>  按上次正式 apply 生成的 backup-manifest.json 回滚。
+  --force                rollback 时允许目标文件在 apply 后又被修改仍强制恢复/删除。
   -h, --help             显示帮助。
 
 Behavior:
@@ -33,6 +36,8 @@ EOF
 PROJECT_DIR=""
 GLOBAL_DIR=""
 PROFILE_ARGS=()
+ROLLBACK_MANIFEST=""
+FORCE_ROLLBACK=0
 DRY_RUN=0
 OVERWRITE=0
 OVERWRITE_REFERENCES=0
@@ -66,6 +71,14 @@ while [[ $# -gt 0 ]]; do
       DRY_RUN=1
       shift
       ;;
+    --rollback)
+      ROLLBACK_MANIFEST="${2:-}"
+      shift 2
+      ;;
+    --force)
+      FORCE_ROLLBACK=1
+      shift
+      ;;
     --overwrite)
       OVERWRITE=1
       shift
@@ -90,21 +103,150 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ -z "$PROJECT_DIR" ]]; then
-  echo "--project-dir is required" >&2
-  usage >&2
-  exit 1
-fi
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PACK_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 PROJECT_SRC="${PACK_DIR}/project"
 GLOBAL_SRC="${PACK_DIR}/global"
 MANIFEST="${PACK_DIR}/workflow.manifest.yaml"
 
+rollback_from_manifest() {
+  local manifest="$1"
+  local force="$2"
+
+  if [[ -z "$manifest" || ! -f "$manifest" ]]; then
+    echo "rollback manifest not found: $manifest" >&2
+    exit 1
+  fi
+
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "python3 is required for rollback" >&2
+    exit 1
+  fi
+
+  python3 - "$manifest" "$force" "$GLOBAL_DIR" <<'PY'
+import hashlib
+import json
+import shutil
+import sys
+from pathlib import Path
+
+manifest = Path(sys.argv[1]).resolve()
+force = sys.argv[2] == "1"
+rollback_global_dir = sys.argv[3]
+payload = json.loads(manifest.read_text(encoding="utf-8"))
+parts = list(manifest.parts)
+try:
+    marker = parts.index(".agent-state")
+except ValueError:
+    print(f"rollback manifest must live under <project>/.agent-state/runs: {manifest}", file=sys.stderr)
+    sys.exit(1)
+if len(parts) <= marker + 2 or parts[marker + 1] != "runs":
+    print(f"rollback manifest must live under <project>/.agent-state/runs: {manifest}", file=sys.stderr)
+    sys.exit(1)
+project = Path(*parts[:marker]).resolve()
+declared_project = Path(payload.get("project_dir") or "").resolve()
+if declared_project != project:
+    print(f"rollback manifest project_dir mismatch: declared={declared_project} derived={project}", file=sys.stderr)
+    sys.exit(1)
+allowed_roots = [project]
+declared_global = payload.get("global_dir") or ""
+if rollback_global_dir:
+    global_root = Path(rollback_global_dir).resolve()
+    if not declared_global or Path(declared_global).resolve() != global_root:
+        print(
+            f"rollback global dir mismatch: declared={declared_global or 'none'} provided={global_root}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    allowed_roots.append(global_root)
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+def is_under(path: Path, root: Path) -> bool:
+    try:
+        path.resolve().relative_to(root.resolve())
+        return True
+    except ValueError:
+        return False
+
+def require_allowed_target(path: Path) -> bool:
+    return any(is_under(path, root) for root in allowed_roots)
+
+restored = 0
+removed = 0
+skipped = 0
+blocked = 0
+for item in reversed(payload.get("files", [])):
+    rel = item["path"]
+    target = Path(item.get("target") or (project / rel)).resolve()
+    if not require_allowed_target(target):
+        print(f"skip   {target} (outside manifest project/global roots)", file=sys.stderr)
+        blocked += 1
+        continue
+    after = item.get("after_sha256") or ""
+    if target.exists() and after and sha256(target) != after and not force:
+        print(f"skip   {target} (changed after apply; use --force to rollback)", file=sys.stderr)
+        skipped += 1
+        continue
+    if item.get("action") == "created":
+        if target.exists():
+            target.unlink()
+            removed += 1
+            print(f"removed {target}")
+        continue
+    backup = item.get("backup_path") or ""
+    backup_path = (project / backup).resolve() if backup and not Path(backup).is_absolute() else Path(backup)
+    if backup and not require_allowed_target(backup_path):
+        print(f"skip   {target} (backup path outside manifest roots: {backup_path})", file=sys.stderr)
+        blocked += 1
+        continue
+    if not backup_path.is_file():
+        print(f"skip   {target} (missing backup {backup_path})", file=sys.stderr)
+        blocked += 1
+        continue
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(backup_path, target)
+    restored += 1
+    print(f"restored {target}")
+
+print(f"Rollback summary: restored={restored} removed={removed} skipped={skipped} blocked={blocked}")
+sys.exit(1 if skipped or blocked else 0)
+PY
+}
+
+if [[ -n "$ROLLBACK_MANIFEST" ]]; then
+  rollback_from_manifest "$ROLLBACK_MANIFEST" "$FORCE_ROLLBACK"
+  exit $?
+fi
+
+if [[ -z "$PROJECT_DIR" ]]; then
+  echo "--project-dir is required" >&2
+  usage >&2
+  exit 1
+fi
+
+if [[ "$DRY_RUN" -ne 1 ]] && ! command -v python3 >/dev/null 2>&1; then
+  echo "python3 is required for apply backup manifests and rollback support" >&2
+  exit 1
+fi
+
 COPIED=0
 SKIPPED=0
 CREATED_TMP="$(mktemp)"
+APPLY_STARTED_AT="$(date -u +%Y%m%dT%H%M%SZ)"
+BACKUP_ROOT=""
+BACKUP_DIR=""
+BACKUP_MANIFEST=""
+BACKUP_PREPARED=0
+BACKUP_EXISTED=0
+BACKUP_BEFORE_SHA=""
+BACKUP_PATH_ABS=""
+BACKUP_PATH_REL=""
 
 cleanup() {
   rm -f "$CREATED_TMP"
@@ -126,6 +268,155 @@ is_project_knowledge_reference() {
   esac
 
   return 1
+}
+
+file_sha256() {
+  python3 - "$1" <<'PY'
+import hashlib
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+h = hashlib.sha256()
+with path.open("rb") as handle:
+    for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+        h.update(chunk)
+print(h.hexdigest())
+PY
+}
+
+ensure_backup_manifest() {
+  local profile_summary
+
+  if [[ "$DRY_RUN" -eq 1 || "$BACKUP_PREPARED" -eq 1 ]]; then
+    return
+  fi
+
+  if [[ "${#PROFILE_NAMES[@]}" -gt 0 ]]; then
+    profile_summary=$(IFS=,; printf '%s' "${PROFILE_NAMES[*]}")
+  else
+    profile_summary="base-only"
+  fi
+
+  BACKUP_ROOT="${PROJECT_DIR}/.agent-state/runs/apply-starter-pack_${APPLY_STARTED_AT}"
+  BACKUP_DIR="${BACKUP_ROOT}/backups"
+  BACKUP_MANIFEST="${BACKUP_ROOT}/backup-manifest.json"
+  mkdir -p "$BACKUP_DIR"
+  python3 - "$BACKUP_MANIFEST" "$PROJECT_DIR" "$APPLY_STARTED_AT" "$profile_summary" "$MERGE_HOOKS" "$DRY_RUN" "$GLOBAL_DIR" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+manifest = Path(sys.argv[1])
+payload = {
+    "schema_version": 1,
+    "tool": "apply-starter-pack.sh",
+    "created_at": sys.argv[3],
+    "project_dir": str(Path(sys.argv[2]).resolve()),
+    "global_dir": str(Path(sys.argv[7]).resolve()) if sys.argv[7] else "",
+    "profiles": [item for item in sys.argv[4].split(",") if item and item != "base-only"],
+    "profile_summary": sys.argv[4],
+    "merge_hooks": sys.argv[5] == "1",
+    "dry_run": sys.argv[6] == "1",
+    "files": [],
+}
+rollback_command = f"starter-pack/scripts/apply-starter-pack.sh --rollback {manifest}"
+if payload["global_dir"]:
+    rollback_command += f" --global-dir {payload['global_dir']}"
+payload["rollback_command"] = rollback_command
+manifest.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+PY
+  BACKUP_PREPARED=1
+}
+
+path_safe_name() {
+  python3 - "$1" <<'PY'
+import hashlib
+import re
+import sys
+
+rel = sys.argv[1]
+slug = re.sub(r"[^A-Za-z0-9_.-]+", "__", rel).strip("._") or "file"
+digest = hashlib.sha256(rel.encode("utf-8")).hexdigest()[:12]
+print(f"{slug}.{digest}.bak")
+PY
+}
+
+relative_project_path() {
+  python3 - "$PROJECT_DIR" "$1" <<'PY'
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1]).resolve()
+path = Path(sys.argv[2]).resolve()
+try:
+    print(path.relative_to(root))
+except ValueError:
+    print(path)
+PY
+}
+
+backup_prepare() {
+  local dst="$1"
+  local rel="$2"
+  local backup_name
+
+  BACKUP_EXISTED=0
+  BACKUP_BEFORE_SHA=""
+  BACKUP_PATH_ABS=""
+  BACKUP_PATH_REL=""
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    return
+  fi
+
+  ensure_backup_manifest
+  if [[ -e "$dst" ]]; then
+    BACKUP_EXISTED=1
+    BACKUP_BEFORE_SHA="$(file_sha256 "$dst")"
+    backup_name="$(path_safe_name "$dst")"
+    BACKUP_PATH_ABS="${BACKUP_DIR}/${backup_name}"
+    cp -p "$dst" "$BACKUP_PATH_ABS"
+    BACKUP_PATH_REL="$(relative_project_path "$BACKUP_PATH_ABS")"
+  fi
+}
+
+backup_record_write() {
+  local dst="$1"
+  local rel="$2"
+  local action
+  local after_sha
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    return
+  fi
+
+  ensure_backup_manifest
+  after_sha="$(file_sha256 "$dst")"
+  if [[ "$BACKUP_EXISTED" -eq 1 ]]; then
+    action="modified"
+  else
+    action="created"
+  fi
+  python3 - "$BACKUP_MANIFEST" "$rel" "$dst" "$action" "$BACKUP_EXISTED" "$BACKUP_PATH_REL" "$BACKUP_BEFORE_SHA" "$after_sha" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+manifest = Path(sys.argv[1])
+payload = json.loads(manifest.read_text(encoding="utf-8"))
+payload.setdefault("files", []).append(
+    {
+        "path": sys.argv[2],
+        "target": str(Path(sys.argv[3]).resolve()),
+        "action": sys.argv[4],
+        "existed_before": sys.argv[5] == "1",
+        "backup_path": sys.argv[6],
+        "before_sha256": sys.argv[7],
+        "after_sha256": sys.argv[8],
+    }
+)
+manifest.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+PY
 }
 
 copy_tree() {
@@ -193,7 +484,9 @@ copy_tree() {
     fi
 
     mkdir -p "$(dirname "$dst")"
+    backup_prepare "$dst" "$rel"
     cp -p "$file" "$dst"
+    backup_record_write "$dst" "$rel"
     printf 'copied %s\n' "$dst"
     COPIED=$((COPIED + 1))
     printf '%s\n' "$dst" >> "$CREATED_TMP"
@@ -243,6 +536,7 @@ ensure_local_workflow_exclude() {
     return
   fi
 
+  backup_prepare "$exclude_path" "$(relative_project_path "$exclude_path")"
   mkdir -p "$(dirname "$exclude_path")"
   touch "$exclude_path"
   if ! grep -Fq "# Codex workflow local overlay" "$exclude_path"; then
@@ -256,6 +550,7 @@ ensure_local_workflow_exclude() {
       printf '%s\n' "$pattern" >> "$exclude_path"
     fi
   done
+  backup_record_write "$exclude_path" "$(relative_project_path "$exclude_path")"
   printf 'updated %s (workflow overlay local excludes)\n' "$exclude_path"
 }
 
@@ -307,6 +602,7 @@ merge_full_hooks() {
     return
   fi
 
+  backup_prepare "$hooks_path" ".codex/hooks.json"
   mkdir -p "$(dirname "$hooks_path")"
   if [[ ! -f "$hooks_path" ]]; then
     printf '{\n  "hooks": {}\n}\n' > "$hooks_path"
@@ -330,6 +626,7 @@ merge_full_hooks() {
     --incoming "$rendered" \
     --output "$merged"
   cp "$merged" "$hooks_path"
+  backup_record_write "$hooks_path" ".codex/hooks.json"
   rm -f "$rendered" "$merged"
   printf 'merged %s\n' "$hooks_path"
 }
