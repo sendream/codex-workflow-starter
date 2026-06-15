@@ -7,9 +7,74 @@ from dataclasses import dataclass
 
 VALID_RISK_TIERS = ("low", "standard", "high", "release")
 VALID_IMPACT_SCOPES = ("visible", "file-linked", "cross-package", "external-system")
+HIGH_RISK_TIERS = {"high", "release"}
 RISK_TIER_RANK = {value: index for index, value in enumerate(VALID_RISK_TIERS)}
 IMPACT_SCOPE_RANK = {value: index for index, value in enumerate(VALID_IMPACT_SCOPES)}
 ROUTING_HEADINGS = ("Workflow Routing", "Risk Tier", "Impact Scope")
+
+# Shared workflow enums. Validators import these constants so Markdown prompts,
+# templates, and deterministic checks do not grow separate state machines.
+FINAL_EVIDENCE_STATUSES = {"PASS", "MANUAL", "WAIVED", "FAILED", "BLOCKED", "NOT_APPLICABLE"}
+CLOSEOUT_ALLOWED_FINAL_STATUSES = {"PASS", "MANUAL", "WAIVED", "NOT_APPLICABLE"}
+WAIVER_ALLOWED_TO_SHIP = {"yes", "no", "conditional"}
+WAIVER_ALLOWED_TO_CONTINUE = {"yes", "conditional"}
+RELEASE_SOURCE_MODES = {
+    "clean-source-build",
+    "source-manifest-build",
+    "allowed-diff-build",
+    "blocked",
+    "not-needed",
+}
+
+REVIEWER_TRIGGER_DECISIONS = {"not-needed", "assessment-only", "preferred"}
+REVIEWER_LEGACY_TRIGGER_DECISIONS = {
+    "started",
+    "unavailable",
+    "incomplete",
+    "not-authorized",
+    "reviewer-unavailable",
+    "review-incomplete",
+    "runtime-policy-blocked",
+    "explicit-delegation-required",
+    "packet-invalid",
+    "brief-invalid",
+}
+REVIEWER_AUTHORIZED_SCOPES = {"policy-auto", "task", "session", "external-standing-opt-in"}
+REVIEWER_AUTH_SCOPES = {"none", *REVIEWER_AUTHORIZED_SCOPES, "revoked", "not-needed"}
+REVIEWER_START_RESULTS = {
+    "started",
+    "unavailable",
+    "incomplete",
+    "not-needed",
+    "not-authorized",
+    "packet-invalid",
+    "brief-invalid",
+    "policy-auto-started",
+    "task-authorized-started",
+    "session-authorized-started",
+    "external-opt-in-started",
+    "runtime-policy-blocked",
+    "explicit-delegation-required",
+    "tool-unavailable",
+    "validator-failed",
+    "review-incomplete",
+    "reviewer-timeout",
+    "budget-exceeded",
+    "explicit-denied",
+}
+REVIEWER_STARTED_RESULTS = {
+    "started",
+    "policy-auto-started",
+    "task-authorized-started",
+    "session-authorized-started",
+    "external-opt-in-started",
+}
+REVIEWER_UNAVAILABLE_RESULTS = {"unavailable", "tool-unavailable", "runtime-policy-blocked", "explicit-delegation-required"}
+REVIEWER_INCOMPLETE_RESULTS = {"incomplete", "review-incomplete", "reviewer-timeout", "budget-exceeded"}
+REVIEWER_DENIED_RESULTS = {"not-authorized", "explicit-denied"}
+REVIEWER_INVALID_PACKET_RESULTS = {"packet-invalid", "brief-invalid", "validator-failed"}
+REVIEWER_LEGACY_STRICT_START_RESULTS = {"started", "unavailable", "incomplete", "not-authorized"}
+REVIEWER_AUTHORITY_MODES = {"policy-auto", "task-authorized", "session-authorized", "external-standing-opt-in", "not-needed"}
 
 
 @dataclass(frozen=True)
@@ -219,6 +284,14 @@ def extract_impact_scope(markdown_text: str) -> str | None:
 
 def has_external_system_scope(markdown_text: str) -> bool:
     return extract_impact_scope(markdown_text) == "external-system"
+
+
+def is_high_or_release(value: str | None) -> bool:
+    return (value or "").strip().lower() in HIGH_RISK_TIERS
+
+
+def is_release_source_mode(value: str | None) -> bool:
+    return (value or "").strip().lower() in RELEASE_SOURCE_MODES
 
 
 def routing_context_text(markdown_text: str) -> str:

@@ -11,7 +11,7 @@ Refresh when: 复杂任务路由、验证、缺陷闭环、handoff 或交付规�
 项目根 `AGENTS.md` 是 gate ID、顶层路由和冲突裁决来源。本文件只展开已触发 gate 的执行细节和非扩权示例；skills、templates 和 code review guide 只能引用这些 gate，不得放宽、扩大或另建触发条件。
 
 - `G00_REVIEW_AUTH`：Review / Audit Read-Only Boundary。
-- `G01_FAST_PATH`：Fast path / complex-task routing。
+- `G01_TASK_ROUTE`：Fast path / complex-task routing, Risk Tier and Impact Scope。
 - `G03_CLARIFICATION`：Clarification First。
 - `G04_SCOPE_BRAKE`：Scope Soft Brake。
 - `G06_ACTIVE_MIGRATION`：Active Task Migration Check。
@@ -28,6 +28,43 @@ Refresh when: 复杂任务路由、验证、缺陷闭环、handoff 或交付规�
 - `high` / `release` 任务：保留 Requirement Contract、Negative Constraints、Verification Matrix、Execution Table、Changed Files Manifest、waiver、handoff 和 review 证据。
 - fast path 不强制启用三文件；任务中途风险扩大时，再升级为复杂任务并补齐最小必要字段。
 - `review-only / plan-only` 是 pre-routing 只读模式；即使需要复杂分析，也只输出报告，不创建、归档或修改三文件，除非用户明确授权写入。
+
+## Context Selection
+`context-select.py` 是 report-only selector，用来把任务摘要、风险和阶段转换成有边界的读取计划。它不运行工具、不启动 reviewer、不写状态、不刷新 Graphify/CodeGraph，也不授予读取 raw logs 或全量历史归档的权限。
+
+适用场景：
+- context 选择不明显的 complex/high/release/review-heavy 任务。
+- workflow sync 后需要确认先读哪些 starter / project 文件。
+- 需要历史摘要、run manifest 或 Structural Index / CodeGraph 只读查询前，先确认读取边界。
+
+输入：
+
+| input | meaning |
+|---|---|
+| `--task-class fast|complex|review|release|workflow` | 粗任务形态；省略时按 prompt 关键词保守推断 |
+| `--risk-tier low|standard|high|release` | 风险提示；省略时先用 prompt 保守推断，再从 active `task_plan.md` 读取 |
+| `--impact-scope visible|file-linked|cross-package|external-system` | 影响面提示；省略时先用 prompt 保守推断，再从 active `task_plan.md` 读取 |
+| `--phase` | planning / implementation / validation / closeout / review 等，仅用于报告 |
+| `--prompt` | 短任务摘要；不要粘贴长聊天或长文档 |
+| `--explicit-path` | 用户指定必须考虑的文件 |
+| `--use-active-task` | fast task 默认不读 active `task_plan.md`，只有显式设置时才允许旧三文件影响 routing |
+
+输出：
+
+| output | meaning |
+|---|---|
+| `must_read` | 当前任务形态的最小硬上下文 |
+| `conditional_read` | 只在匹配 gate 到达时才读的文件 |
+| `do_not_read_by_default` | 冷数据、运行数据、生成物和缓存边界 |
+| `history_queries` | 交给 `search-workflow-history.py` 的 summary/manifest-only 查询建议 |
+| `structural_index_decision` | `not-needed` 或显式只读查询建议 |
+| `manifest_refs` | 只有被证据字段引用时才读的 run manifest |
+| `budget` | 粗 token 估算和分阶段读取建议；状态只按 `must_read` 判断，`conditional_read` 默认延后 |
+
+边界：
+- 它不是新 gate，不替代 `AGENTS.md`、`project-context`、`tooling-router`、`search-workflow-history` 或 manifest validators。
+- 默认不得返回 `.agent-state/**` raw logs、`.agents/tasks/**` full archives、`graphify-out/**`、`.codegraph/**`、`codegraph-out/**`、依赖缓存、dist/build/coverage 作为上下文。
+- 超预算时先读 `must_read`，把 `conditional_read` 延后到对应 gate。
 
 ## Minimal Viable Design
 - 先回答“满足当前需求的最小稳定改动是什么”，再考虑标准化改造。

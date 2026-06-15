@@ -12,13 +12,7 @@ from typing import Any
 import workflow_routing as wr
 
 
-VALID_SOURCE_MODES = {
-    "clean-source-build",
-    "source-manifest-build",
-    "allowed-diff-build",
-    "blocked",
-    "not-needed",
-}
+VALID_SOURCE_MODES = wr.RELEASE_SOURCE_MODES
 
 ARTIFACT_KINDS = {"jar", "dist", "container", "package"}
 ARTIFACT_SIGNAL_RE = re.compile(
@@ -30,8 +24,8 @@ ARTIFACT_SIGNAL_RE = re.compile(
     r"|部署包|发布包|构建产物|镜像)",
     re.IGNORECASE,
 )
-WAIVER_ALLOWED_TO_SHIP = {"yes", "no", "conditional"}
-WAIVER_ALLOWED_TO_CONTINUE = {"yes", "conditional"}
+WAIVER_ALLOWED_TO_SHIP = wr.WAIVER_ALLOWED_TO_SHIP
+WAIVER_ALLOWED_TO_CONTINUE = wr.WAIVER_ALLOWED_TO_CONTINUE
 WAIVER_KEYWORDS = (
     "release artifact",
     "artifact source",

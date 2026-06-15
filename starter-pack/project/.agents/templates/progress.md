@@ -150,6 +150,7 @@
 
 ## Final Evidence Ledger
 > 复杂任务 / release 收口时填写；把 Verification Matrix、补充脚本、人工 QA 和 waiver 合成唯一验收口径。
+> 状态枚举需与 `.agents/scripts/workflow_routing.py` 的共享常量保持一致；模板保留可见选项是为了可靠填写，不代表另建枚举来源。
 
 | acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|

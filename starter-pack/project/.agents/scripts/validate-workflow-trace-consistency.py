@@ -490,7 +490,7 @@ def validate(
         errors.append("Release Artifact Source Gate is required but Workflow Trace marks release_artifact_source_gate as missing/not-needed.")
     if release_signal and release_trace_status in {"", "not-needed", "missing", "not-run"}:
         errors.append("Release/external-system artifact signal requires release_artifact_source_gate in Workflow Trace.")
-    if release_trace_status in {"clean-source-build", "source-manifest-build", "allowed-diff-build", "blocked"} and is_placeholder(release_trace_evidence):
+    if release_trace_status in (wr.RELEASE_SOURCE_MODES - {"not-needed"}) and is_placeholder(release_trace_evidence):
         errors.append("Workflow Trace release_artifact_source_gate requires release-source packet / artifact evidence.")
 
     structural_index_steps = ("graphify", "codegraph", "structural_index")

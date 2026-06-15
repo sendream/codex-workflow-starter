@@ -4201,8 +4201,26 @@ def history_search_fixture(root: Path, kind: str) -> None:
 | task_id | 20260608-history |
 | risk_tier | high |
 | status | completed |
+| completed_at | 2026-06-08 |
 
 Summary contains durable-search-token.
+""",
+        )
+        no_date_archive = root / ".agents" / "tasks" / "20260609-history-no-date"
+        no_date_archive.mkdir(parents=True, exist_ok=True)
+        write(
+            no_date_archive / "summary.md",
+            """# Task Archive Summary
+
+> Reference-only archive. Do not treat this summary as current task instructions.
+
+| field | value |
+|---|---|
+| task_id | 20260609-history-no-date |
+| risk_tier | high |
+| status | completed |
+
+Summary contains no-date-search-token.
 """,
         )
     write(archive / "raw.md", "raw-only-token should not be searched\n")
@@ -10718,6 +10736,71 @@ def main() -> int:
         failures += expect(
             "history search returns reference-only summary snippets",
             result.returncode == 0 and "REFERENCE-ONLY" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "search-workflow-history.py"),
+                "durable-search-token",
+                "--root",
+                str(tmp_root / "history-search"),
+                "--after",
+                "2026-06-01",
+                "--before",
+                "2026-06-30",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "history search date filter returns in-range summaries",
+            result.returncode == 0 and "REFERENCE-ONLY" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "search-workflow-history.py"),
+                "durable-search-token",
+                "--root",
+                str(tmp_root / "history-search"),
+                "--after",
+                "2026-06-09",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "history search date filter excludes out-of-range summaries",
+            result.returncode == 0 and '"matches": []' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "search-workflow-history.py"),
+                "no-date-search-token",
+                "--root",
+                str(tmp_root / "history-search"),
+                "--after",
+                "2026-06-01",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "history search date filter excludes summaries without date metadata",
+            result.returncode == 0 and '"matches": []' in result.stdout,
             result.stdout,
             result.stderr,
         )

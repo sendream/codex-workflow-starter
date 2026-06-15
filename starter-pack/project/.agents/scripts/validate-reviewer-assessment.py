@@ -27,58 +27,23 @@ PLACEHOLDERS = {
     "not-created",
 }
 TEMPLATE_MARKERS = ("待填写", "<run_id>")
-HIGH_RISK_TIERS = {"high", "release"}
+HIGH_RISK_TIERS = wr.HIGH_RISK_TIERS
 RESOLVED_DISPOSITIONS = {"accepted", "rejected", "needs-more-evidence", "deferred"}
 ROLE_REVIEW_PLACEHOLDERS = {"", "not-needed", "待填写"}
-VALID_DECISIONS = {
-    "not-needed",
-    "assessment-only",
-    "preferred",
-}
-LEGACY_TRIGGER_DECISIONS = {
-    "started",
-    "unavailable",
-    "incomplete",
-    "not-authorized",
-    "reviewer-unavailable",
-    "review-incomplete",
-    "runtime-policy-blocked",
-    "explicit-delegation-required",
-    "packet-invalid",
-    "brief-invalid",
-}
+VALID_DECISIONS = wr.REVIEWER_TRIGGER_DECISIONS
+LEGACY_TRIGGER_DECISIONS = wr.REVIEWER_LEGACY_TRIGGER_DECISIONS
 PREFERRED_DECISIONS = {"preferred"}
 NO_START_DECISIONS = {"not-needed", "assessment-only"}
-AUTHORIZED_SCOPES = {"policy-auto", "task", "session", "external-standing-opt-in"}
-VALID_AUTH_SCOPES = {"none", "policy-auto", "task", "session", "external-standing-opt-in", "revoked", "not-needed"}
+AUTHORIZED_SCOPES = wr.REVIEWER_AUTHORIZED_SCOPES
+VALID_AUTH_SCOPES = wr.REVIEWER_AUTH_SCOPES
 VALID_START_REQUIRED = {"yes", "no", "not-needed"}
-VALID_START_RESULTS = {
-    "started",
-    "unavailable",
-    "incomplete",
-    "not-needed",
-    "not-authorized",
-    "packet-invalid",
-    "brief-invalid",
-    "policy-auto-started",
-    "task-authorized-started",
-    "session-authorized-started",
-    "external-opt-in-started",
-    "runtime-policy-blocked",
-    "explicit-delegation-required",
-    "tool-unavailable",
-    "validator-failed",
-    "review-incomplete",
-    "reviewer-timeout",
-    "budget-exceeded",
-    "explicit-denied",
-}
-STARTED_RESULTS = {"started", "policy-auto-started", "task-authorized-started", "session-authorized-started", "external-opt-in-started"}
-UNAVAILABLE_RESULTS = {"unavailable", "tool-unavailable", "runtime-policy-blocked", "explicit-delegation-required"}
-INCOMPLETE_RESULTS = {"incomplete", "review-incomplete", "reviewer-timeout", "budget-exceeded"}
-DENIED_RESULTS = {"not-authorized", "explicit-denied"}
-INVALID_PACKET_RESULTS = {"packet-invalid", "brief-invalid", "validator-failed"}
-LEGACY_STRICT_START_RESULTS = {"started", "unavailable", "incomplete", "not-authorized"}
+VALID_START_RESULTS = wr.REVIEWER_START_RESULTS
+STARTED_RESULTS = wr.REVIEWER_STARTED_RESULTS
+UNAVAILABLE_RESULTS = wr.REVIEWER_UNAVAILABLE_RESULTS
+INCOMPLETE_RESULTS = wr.REVIEWER_INCOMPLETE_RESULTS
+DENIED_RESULTS = wr.REVIEWER_DENIED_RESULTS
+INVALID_PACKET_RESULTS = wr.REVIEWER_INVALID_PACKET_RESULTS
+LEGACY_STRICT_START_RESULTS = wr.REVIEWER_LEGACY_STRICT_START_RESULTS
 PRE_START_NON_START_RESULTS = {
     "tool-unavailable",
     "runtime-policy-blocked",
@@ -89,7 +54,7 @@ PRE_START_NON_START_RESULTS = {
     "explicit-denied",
 }
 POST_START_INCOMPLETE_RESULTS = {"review-incomplete", "reviewer-timeout", "budget-exceeded"}
-AUTHORITY_MODES = {"policy-auto", "task-authorized", "session-authorized", "external-standing-opt-in", "not-needed"}
+AUTHORITY_MODES = wr.REVIEWER_AUTHORITY_MODES
 PACKET_VALIDATOR_STATUSES = {"pass", "fail", "not-run", "not-needed"}
 VALID_RUNTIME_BUDGET_TERMS = (
     "hard-timeout",

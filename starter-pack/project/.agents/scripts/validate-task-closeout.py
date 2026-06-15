@@ -36,7 +36,7 @@ RUN_ARTIFACT_RE = re.compile(r"\.agent-state/runs/([A-Za-z0-9._-]+)(?:/|$)")
 ROLE_PACKET_RE = re.compile(
     r"\.agent-state/runs/[A-Za-z0-9._-]+/(?:role-review/[A-Za-z0-9._-]+|isolated-review)/?"
 )
-CLOSEOUT_ALLOWED_FINAL_STATUSES = {"PASS", "MANUAL", "WAIVED", "NOT_APPLICABLE"}
+CLOSEOUT_ALLOWED_FINAL_STATUSES = wr.CLOSEOUT_ALLOWED_FINAL_STATUSES
 POST_COMMIT_TRACE_STATUSES = {
     "checked",
     "required",

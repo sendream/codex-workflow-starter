@@ -122,6 +122,7 @@ require_file ".agents/scripts/validate-run-manifest.py"
 require_file ".agents/scripts/validate-command-catalog.py"
 require_file ".agents/scripts/validate-context-references.py"
 require_file ".agents/scripts/validate-external-content-boundary.py"
+require_file ".agents/scripts/context-select.py"
 require_file ".agents/scripts/skill-curator-report.py"
 require_file ".agents/scripts/search-workflow-history.py"
 if [[ -x "$ROOT/.agents/scripts/search-workflow-history.py" ]]; then
@@ -275,6 +276,12 @@ if python_syntax_check "$ROOT/.agents/scripts/workflow_routing.py"; then
   pass "workflow_routing.py syntax"
 else
   fail "workflow_routing.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/context-select.py"; then
+  pass "context-select.py syntax"
+else
+  fail "context-select.py syntax"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/validate-release-artifact-source.py"; then
@@ -1393,6 +1400,98 @@ else
   pass "bootstrap validate strict mode fails on template placeholders"
 fi
 
+context_tmp=$(mktemp -d)
+cp "$ROOT/AGENTS.md" "$context_tmp/AGENTS.md"
+mkdir -p "$context_tmp/.agents/scripts" "$context_tmp/.agents/references"
+cp "$ROOT/.agents/scripts/workflow_routing.py" "$context_tmp/.agents/scripts/workflow_routing.py"
+cp "$ROOT/.agents/scripts/context-select.py" "$context_tmp/.agents/scripts/context-select.py"
+cat > "$context_tmp/task_plan.md" <<'EOF'
+# Task Plan
+
+## Workflow Routing
+| item | value |
+|---|---|
+| Risk Tier | release |
+| Impact Scope | external-system |
+EOF
+if python3 "$context_tmp/.agents/scripts/context-select.py" --root "$context_tmp" --prompt "release review external-system with history and codegraph impact" --format json >$SMOKE_TMP/context-select.json; then
+  if python3 - <<'PY' $SMOKE_TMP/context-select.json
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+must = {item["path"] for item in data["must_read"]}
+conditional = {item["path"] for item in data["conditional_read"]}
+forbidden = " ".join(data["do_not_read_by_default"])
+assert data["inputs"]["task_class"] == "release"
+assert data["inputs"]["risk_tier"] == "release"
+assert data["inputs"]["impact_scope"] == "external-system"
+assert "AGENTS.md" in must
+assert ".agents/references/workflow-details.md" in must
+assert "code_review.md" in conditional
+assert ".agents/skills/ship-check/SKILL.md" in conditional
+assert ".agents/references/tooling-map.md" in conditional
+assert ".agent-state/** raw logs" in forbidden
+assert ".agents/tasks/** full archives" in forbidden
+assert ".codegraph/**" in forbidden
+assert data["not_a_gate"] is True
+assert data["not_a_runner"] is True
+PY
+  then
+    pass "context-select produces bounded read plan"
+  else
+    fail "context-select produces bounded read plan"
+  fi
+else
+  fail "context-select produces bounded read plan"
+fi
+
+if python3 "$context_tmp/.agents/scripts/context-select.py" --root "$context_tmp" --task-class fast --prompt "rename one variable" --format json >$SMOKE_TMP/context-select-fast.json; then
+  if python3 - <<'PY' $SMOKE_TMP/context-select-fast.json
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+must = {item["path"] for item in data["must_read"]}
+conditional = {item["path"] for item in data["conditional_read"]}
+assert data["inputs"]["task_class"] == "fast"
+assert data["inputs"]["risk_tier"] == "low"
+assert data["inputs"]["impact_scope"] == "visible"
+assert data["inputs"]["used_active_task_routing"] is False
+assert data["budget"]["status"] == "within-budget"
+assert "AGENTS.md" in must
+assert ".agents/references/workflow-details.md" not in must
+assert "code_review.md" not in conditional
+assert ".agents/skills/ship-check/SKILL.md" not in conditional
+PY
+  then
+    pass "context-select keeps fast path bounded despite stale task_plan"
+  else
+    fail "context-select keeps fast path bounded despite stale task_plan"
+  fi
+else
+  fail "context-select keeps fast path bounded despite stale task_plan"
+fi
+
+if python3 "$context_tmp/.agents/scripts/context-select.py" --root "$context_tmp" --prompt "修复部署文档错别字和 subscription plan label" --format json >$SMOKE_TMP/context-select-doc-only.json; then
+  if python3 - <<'PY' $SMOKE_TMP/context-select-doc-only.json
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+must = {item["path"] for item in data["must_read"]}
+conditional = {item["path"] for item in data["conditional_read"]}
+assert data["inputs"]["task_class"] == "fast"
+assert data["inputs"]["risk_tier"] == "low"
+assert data["inputs"]["impact_scope"] == "visible"
+assert data["budget"]["status"] == "within-budget"
+assert ".agents/references/workflow-details.md" not in must
+assert ".agents/skills/ship-check/SKILL.md" not in conditional
+assert ".agents/skills/planning-with-files/SKILL.md" not in conditional
+PY
+  then
+    pass "context-select does not upgrade doc-only deploy wording"
+  else
+    fail "context-select does not upgrade doc-only deploy wording"
+  fi
+else
+  fail "context-select does not upgrade doc-only deploy wording"
+fi
+
 tooling_tmp=$(mktemp -d)
 mkdir -p "$tooling_tmp/.agents/references" "$tooling_tmp/.agents/scripts"
 cp "$ROOT/.agents/scripts/workflow_routing.py" "$tooling_tmp/.agents/scripts/workflow_routing.py"
@@ -1542,6 +1641,26 @@ if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp
   fail "tooling-router validates block tool configuration"
 else
   pass "tooling-router validates block tool configuration"
+fi
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --run-id run_unconfigured >$SMOKE_TMP/tooling-router-unconfigured-run.json; then
+  fail "tooling-router run blocks unconfigured required/block tools"
+else
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-unconfigured-run.json "$tooling_tmp"
+import json, sys
+from pathlib import Path
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["run_blockers"]
+assert not data.get("results")
+assert (root / data["run_manifest"]).exists()
+PY
+  then
+    pass "tooling-router run blocks unconfigured required/block tools"
+  else
+    fail "tooling-router run blocks unconfigured required/block tools"
+  fi
 fi
 
 cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'

@@ -1,52 +1,54 @@
 # Findings
 
 ## Active Task
-- Active task id: `20260615-workflow-routing-parser-hardening`
+- Active task id: `20260615-harness-context-routing-hardening`
 
 ## Context
-- Source: quant-derived workflow drift showed validators could miss structured `release/external-system` routing or over-trigger on prose.
-- Boundary: workflow source repo only; no business project sync, commit/push, or global Codex Home writes in this task.
-- Decision: introduce one shared structured parser and remove parallel keyword routing paths.
+- Source: Harness audit and multi-agent review found context selection, validator enum drift, tooling-router run behavior, and history filter coverage gaps.
+- Boundary: workflow source repo only until the user explicitly requested commit/push and business project sync.
+- Decision: improve the starter-pack harness without adding a dynamic runner, memory runtime, or second state source.
 
 ## Multi-Agent Findings
 | id | reviewer perspective | finding | severity | disposition | notes |
 |---|---|---|---|---|---|
-| F1 | pre-check | A shared parser is needed because validators used inconsistent section parsing and keyword heuristics. | S1 | accepted | Added `workflow_routing.py` and wired validators/tooling-router to it. |
-| F2 | post-check | Smoke tooling temp did not copy `workflow_routing.py`, so tooling-router smoke could fail in isolated temp install. | S1 | accepted | Copied helper in smoke temp and eval temp setup. |
-| F3 | post-check | Bare negative sentence handling was covered, but keyed/table values still accepted enum tokens inside prose. | S2 | accepted | Tightened parser to accept only a single leading enum value with delimiter/end. |
-| F4 | post-check | Overlay required-file list omitted `.agents/scripts/workflow_routing.py`. | S2 | accepted | Added helper to required overlay files and behavior fixture. |
-| F5 | post-check | `validate-execution-loop-health.py` still used full-text risk-word scanning. | S2 | accepted | Removed keyword scan; strict now depends on structured routing or failure strikes. |
-| F6 | post-check | `validate-knowledge-promotion.py` still used full-text `release` / `external-system` strict signals. | S2 | accepted | Replaced with structured routing plus explicit section-presence signals. |
-| F7 | post-check | Structured routing strict-trigger coverage for Execution Loop Health and Knowledge Promotion could be more isolated. | S3 | accepted | Added targeted behavior fixtures for structured high/external and release/external cases. |
-| F8 | final install review | `workflow_routing.py` was still untracked and could be omitted by a tracked-only commit. | S2 | accepted | Marked file intent-to-add so it appears in `git diff` and final review scope. |
-| F9 | final flow-tax review | `_enum_from_value()` was unused dead code and could imply wide enum parsing is still supported. | S3 | accepted | Removed dead function; parser uses only `_bare_enum_from_value()`. |
-| F10 | final flow-tax review | Multiple structured routing sources could conflict; parser silently used the first value. | S2 | accepted | Parser now conservatively selects highest risk tier and broadest impact scope; eval covers conflicting sources. |
-| F11 | final flow-tax review | Inline backtick routing values such as `` `release` / note`` were not covered. | S3 | accepted | Parser now accepts inline backticked enum tokens; eval covers the case. |
-| F12 | final targeted review | Latest diff has no remaining S0/S1/S2; intent-to-add remains a commit-time reminder only. | S3 | accepted | Keep explicit commit note; if committing, run normal `git add` for new helper. |
+| F1 | prompt/schema precheck | Reviewer/release/evidence/waiver enums were repeated across validators. | S2 | accepted | Added shared constants in `workflow_routing.py`; validators now import them. |
+| F2 | context precheck | There was no machine-readable context selector; existing reports were inventory-only. | S1 | accepted | Added report-only `context-select.py` and documented boundaries. |
+| F3 | harness precheck | `tooling-router --mode run` could pass with selected required/block tools whose command was placeholder/unconfigured. | S1 | accepted | Added run blockers and exit code 4 for unconfigured required/block tools. |
+| F4 | technical post-review | Release review prompts could be inferred as ordinary review and miss release context. | S2 | accepted | Changed inference priority and added release-review smoke/eval assertions. |
+| F5 | flow-tax post-review | Fast tasks could be upgraded by stale `task_plan.md`. | S2 | accepted | Fast tasks default to `used_active_task_routing=false`; `--use-active-task` is explicit. |
+| F6 | flow-tax post-review | Doc-only deploy wording could trigger release/external-system flow. | S1 | accepted | Added doc-only guard and regression tests. |
+| F7 | flow-tax post-review | Fast budget status was noisy because conditional reads counted as required. | S2 | accepted | Budget status now evaluates `must_read` only; conditional tokens are reported separately. |
+| F8 | flow-tax post-review | Gate ID diverged between root and details. | S2 | accepted | Unified on `G01_TASK_ROUTE`. |
+| F9 | eval post-review | `search-workflow-history.py --after/--before` had implementation but no regression tests. | S2 | accepted | Added date in-range, out-of-range, and undated exclusion behavior fixtures. |
+| F10 | final technical review | New helper was untracked and could be missed during commit. | S3 | accepted | Commit step must stage `context-select.py`; final status keeps this as a packaging reminder. |
+| F11 | final eval review | Release-review test should explicitly assert `code_review.md`. | S3 | accepted | Added assertion to smoke/eval. |
 
 ## Decisions
 | decision_id | decision | reason |
 |---|---|---|
-| D1 | Shared parser accepts only structured routing fields, not arbitrary prose. | Prevents false positives from docs, examples, and negative constraints. |
-| D2 | Impact Scope remains structured metadata, not keyword search. | Avoids treating "do not touch external-system" as external-system impact. |
-| D3 | Existing validators keep their own domain checks, but routing extraction is centralized. | Reduces drift without changing each validator's core responsibility. |
-| D4 | S3 coverage gaps were fixed instead of deferred. | Cheap regression coverage prevents future reintroduction of keyword heuristics. |
+| D1 | Keep `context-select.py` report-only. | It helps reduce context load without adding a runner, gate, or second source of truth. |
+| D2 | Prompt/current CLI hints outrank active task state in context selection. | Prevents stale root three-file state from polluting new fast tasks. |
+| D3 | Required/block tools must fail closed if selected but unconfigured. | A pass manifest without an executed blocking check is an over-claim. |
+| D4 | Date filters in history search exclude undated summaries. | A date-constrained query should not silently pull timeless archives into context. |
+| D5 | Optional structural index tools remain disabled by default. | Graphify/CodeGraph should be explicit query/index decisions, not automatic hooks. |
 
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | reason / owner |
 |---|---|---|---|---|---|---|---|
-| `.agents/scripts/workflow_routing.py` | promote | new | updated | F1-F7 | high | risk-tier / impact-scope schema changes | Shared parser is durable workflow infrastructure. |
-| behavior eval routing fixtures | promote | updates | updated | F2-F7 | high | validator routing behavior changes | Regression fixtures now cover structured positives and prose negatives. |
-| validator-map / references | none | not-needed | not-needed | not-needed | not-needed | not-needed | No reference wording changed in this module. |
+| `.agents/scripts/context-select.py` | promote | new | updated | F2/F4/F5/F6/F7 | high | context routing rules change | Bounded context selection is durable harness infrastructure. |
+| `.agents/scripts/workflow_routing.py` | promote | updates | updated | F1 | high | validator enum/routing schema changes | Shared constants reduce validator drift. |
+| `tooling-router` run blockers | promote | updates | updated | F3 | high | tooling-router run semantics change | Prevents evidence over-claiming. |
+| history date filter fixtures | promote | updates | updated | F9 | medium | history search filter semantics change | Keeps summary-first history search precise. |
 
 ## Real Task Feedback Loop
 | signal | decision | target | source evidence | candidate artifact | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline |
 |---|---|---|---|---|---|---|---|---|---|
-| validator false-positive | already-covered | behavior eval | F3/F5/F6 | parser and validator negative fixtures | current | workflow-routing-parser | 20260615 | 20260615 | pre-parser validator drift |
-| validator false-negative | already-covered | behavior eval | F1/F7 | structured routing positive fixtures | current | workflow-routing-parser | 20260615 | 20260615 | pre-parser validator drift |
+| workflow-friction | already-covered | static-eval | F4-F7 | context-select fast/doc-only/release fixtures | current | context-selection | 20260615 | 20260615 | no selector / stale task state risk |
+| evidence gap | already-covered | behavior eval | F3 | unconfigured required/block tooling-router fixture | current | tooling-router-run-blocker | 20260615 | 20260615 | run mode could return pass |
+| verification-gap | already-covered | behavior eval | F9 | date filter fixtures | current | history-summary-search | 20260615 | 20260615 | filters existed without regression |
 
 ## Reboot Facts
-- Active task is `20260615-workflow-routing-parser-hardening`.
-- `workflow_routing.py` is new and marked intent-to-add for diff visibility.
-- Module-level and final multi-agent reviews found no remaining S0/S1/S2 after fixes.
-- If a later turn commits this work, do not rely on intent-to-add; stage `workflow_routing.py` normally.
+- Active task is `20260615-harness-context-routing-hardening`.
+- Final validation passed: smoke, workflow eval, py_compile, and diff check.
+- Final multi-agent review found no remaining S0/S1/S2.
+- Before commit, stage the new `starter-pack/project/.agents/scripts/context-select.py` file explicitly.

@@ -11,8 +11,8 @@ from typing import Any
 import workflow_routing as wr
 
 
-FINAL_STATUSES = {"PASS", "MANUAL", "WAIVED", "FAILED", "BLOCKED", "NOT_APPLICABLE"}
-WAIVER_ALLOWED_TO_SHIP = {"yes", "no", "conditional"}
+FINAL_STATUSES = wr.FINAL_EVIDENCE_STATUSES
+WAIVER_ALLOWED_TO_SHIP = wr.WAIVER_ALLOWED_TO_SHIP
 WEAK_EVIDENCE_VALUES = {
     "command",
     "test",

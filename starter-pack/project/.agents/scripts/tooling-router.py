@@ -537,6 +537,7 @@ def write_run_manifest(
         "needed_classes": payload.get("needed_classes", []),
         "approval_required": payload.get("approval_required", []),
         "validation_issues": payload.get("validation_issues", []),
+        "run_blockers": payload.get("run_blockers", []),
         "artifacts": artifacts,
     }
     manifest_path = artifact_dir / "manifest.json"
@@ -625,6 +626,26 @@ def disable_run_only_tools(selected: list[dict[str, Any]]) -> None:
                 item["reason"] = "codegraph-run-disabled"
             else:
                 item["reason"] = f"{item['tool_class']}-run-disabled"
+
+
+def selected_run_blockers(selected: list[dict[str, Any]]) -> list[str]:
+    blockers: list[str] = []
+    for item in selected:
+        tool_class = str(item.get("tool_class", ""))
+        if tool_class in RUN_DISABLED_TOOL_CLASSES:
+            continue
+        action = str(item.get("action", ""))
+        status = str(item.get("status", ""))
+        blocking_policy = str(item.get("blocking_policy", ""))
+        must_produce_evidence = status == "required" or blocking_policy == "block"
+        if not must_produce_evidence:
+            continue
+        label = f"{tool_class}/{item.get('tool', '')}"
+        if action == "configure":
+            blockers.append(f"{label}: selected required/block tool is not configured ({item.get('reason', 'configure')})")
+        elif action == "skip":
+            blockers.append(f"{label}: selected required/block tool was skipped ({item.get('reason', 'skip')})")
+    return blockers
 
 
 def extract_ids(task_plan: str, run_id_arg: str | None, trace_id_arg: str | None) -> dict[str, str]:
@@ -728,6 +749,7 @@ def main(argv: list[str]) -> int:
 
     if args.mode == "run":
         disable_run_only_tools(payload["selected"])
+        payload["run_blockers"] = selected_run_blockers(payload["selected"])
 
         artifact_dir = None
         if not args.no_artifacts:
@@ -748,6 +770,21 @@ def main(argv: list[str]) -> int:
                 )
             emit(payload, args.format)
             return 3
+
+        if payload["run_blockers"]:
+            payload["exit_code"] = 4
+            if artifact_dir is not None:
+                artifact = artifact_dir / "tooling-router-result.json"
+                payload["artifact"] = relative_to_root(root, artifact)
+                write_artifact(artifact, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+                payload["run_manifest"] = write_run_manifest(
+                    root,
+                    artifact_dir,
+                    payload,
+                    [payload["artifact"]],
+                )
+            emit(payload, args.format)
+            return 4
 
         selected = [
             SelectedTool(

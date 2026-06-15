@@ -82,6 +82,7 @@ run_behavior_evals() {
   behavior_tmp=$(mktemp -d)
   mkdir -p "$behavior_tmp/.agents/references" "$behavior_tmp/.agents/scripts"
   cp "$ROOT/.agents/scripts/workflow_routing.py" "$behavior_tmp/.agents/scripts/workflow_routing.py"
+  cp "$ROOT/.agents/scripts/context-select.py" "$behavior_tmp/.agents/scripts/context-select.py"
   cp "$ROOT/.agents/scripts/tooling-router.py" "$behavior_tmp/.agents/scripts/tooling-router.py"
   cp "$ROOT/.agents/scripts/validate-release-artifact-source.py" "$behavior_tmp/.agents/scripts/validate-release-artifact-source.py"
   cp "$ROOT/.agents/scripts/validate-evidence-waivers.py" "$behavior_tmp/.agents/scripts/validate-evidence-waivers.py"
@@ -102,6 +103,7 @@ run_behavior_evals() {
 
 ## Risk Tier
 - Tier：high
+- Impact Scope：external-system
 
 ## Traceability
 - Task ID：task_behavior
@@ -120,6 +122,93 @@ EOF
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | secret-scan | behavior-secret | required | security check | printf behavior-ok | block | security | none | local | read-only | none | behavior eval |
 EOF
+
+  behavior_context_json="$behavior_tmp/workflow-behavior-context-select.json"
+  if python3 "$behavior_tmp/.agents/scripts/context-select.py" --root "$behavior_tmp" --prompt "release review external-system history codegraph" --format json >"$behavior_context_json"; then
+    if python3 - <<'PY' "$behavior_context_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+must = {item["path"] for item in data["must_read"]}
+conditional = {item["path"] for item in data["conditional_read"]}
+forbidden = " ".join(data["do_not_read_by_default"])
+assert data["inputs"]["task_class"] == "release"
+assert data["inputs"]["risk_tier"] == "release"
+assert data["inputs"]["impact_scope"] == "external-system"
+assert "AGENTS.md" in must
+assert ".agents/references/workflow-details.md" in must
+assert "code_review.md" in conditional
+assert ".agents/skills/ship-check/SKILL.md" in conditional
+assert ".agents/references/tooling-map.md" in conditional
+assert ".agent-state/** raw logs" in forbidden
+assert ".agents/tasks/** full archives" in forbidden
+assert ".codegraph/**" in forbidden
+assert data["not_a_gate"] is True
+assert data["not_a_runner"] is True
+PY
+    then
+      pass "behavior eval: context-select outputs bounded read plan"
+    else
+      fail "behavior eval: context-select outputs bounded read plan"
+    fi
+  else
+    fail "behavior eval: context-select outputs bounded read plan"
+  fi
+
+  behavior_context_fast_json="$behavior_tmp/workflow-behavior-context-select-fast.json"
+  if python3 "$behavior_tmp/.agents/scripts/context-select.py" --root "$behavior_tmp" --task-class fast --prompt "rename one variable" --format json >"$behavior_context_fast_json"; then
+    if python3 - <<'PY' "$behavior_context_fast_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+must = {item["path"] for item in data["must_read"]}
+conditional = {item["path"] for item in data["conditional_read"]}
+assert data["inputs"]["task_class"] == "fast"
+assert data["inputs"]["risk_tier"] == "low"
+assert data["inputs"]["impact_scope"] == "visible"
+assert data["inputs"]["used_active_task_routing"] is False
+assert data["budget"]["status"] == "within-budget"
+assert "AGENTS.md" in must
+assert ".agents/references/workflow-details.md" not in must
+assert "code_review.md" not in conditional
+assert ".agents/skills/ship-check/SKILL.md" not in conditional
+PY
+    then
+      pass "behavior eval: context-select keeps fast path bounded despite stale task_plan"
+    else
+      fail "behavior eval: context-select keeps fast path bounded despite stale task_plan"
+    fi
+  else
+    fail "behavior eval: context-select keeps fast path bounded despite stale task_plan"
+  fi
+
+  behavior_context_doc_json="$behavior_tmp/workflow-behavior-context-select-doc-only.json"
+  if python3 "$behavior_tmp/.agents/scripts/context-select.py" --root "$behavior_tmp" --prompt "修复部署文档错别字和 subscription plan label" --format json >"$behavior_context_doc_json"; then
+    if python3 - <<'PY' "$behavior_context_doc_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+must = {item["path"] for item in data["must_read"]}
+conditional = {item["path"] for item in data["conditional_read"]}
+assert data["inputs"]["task_class"] == "fast"
+assert data["inputs"]["risk_tier"] == "low"
+assert data["inputs"]["impact_scope"] == "visible"
+assert data["budget"]["status"] == "within-budget"
+assert ".agents/references/workflow-details.md" not in must
+assert ".agents/skills/ship-check/SKILL.md" not in conditional
+assert ".agents/skills/planning-with-files/SKILL.md" not in conditional
+PY
+    then
+      pass "behavior eval: context-select does not upgrade doc-only deploy wording"
+    else
+      fail "behavior eval: context-select does not upgrade doc-only deploy wording"
+    fi
+  else
+    fail "behavior eval: context-select does not upgrade doc-only deploy wording"
+  fi
 
   behavior_run_json="$behavior_tmp/workflow-behavior-run.json"
   if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_behavior >"$behavior_run_json"; then
@@ -210,6 +299,45 @@ PY
       pass "behavior eval: tooling-router policy-blocks high-permission tools without Approval required"
     else
       fail "behavior eval: tooling-router policy-blocks high-permission tools without Approval required"
+    fi
+  fi
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | behavior-unconfigured-secret | required | security check | 待填写 | block | security | none | local | read-only | none | behavior eval |
+EOF
+
+  behavior_unconfigured_json="$behavior_tmp/workflow-behavior-unconfigured-required.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_unconfigured >"$behavior_unconfigured_json"; then
+    fail "behavior eval: tooling-router blocks unconfigured required tools in run mode"
+  else
+    if python3 - <<'PY' "$behavior_unconfigured_json" "$behavior_tmp"
+import json
+import sys
+from pathlib import Path
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["selected"][0]["action"] == "configure"
+assert data["run_blockers"]
+assert not data.get("results")
+assert data["artifact"].startswith(".agent-state/runs/run_unconfigured/")
+assert (root / data["artifact"]).exists()
+manifest = root / data["run_manifest"]
+assert manifest.exists()
+manifest_data = json.load(open(manifest, encoding="utf-8"))
+assert manifest_data["status"] == "failed"
+assert manifest_data["run_blockers"]
+PY
+    then
+      pass "behavior eval: tooling-router blocks unconfigured required tools in run mode"
+    else
+      fail "behavior eval: tooling-router blocks unconfigured required tools in run mode"
     fi
   fi
 

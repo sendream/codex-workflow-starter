@@ -1,38 +1,37 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260615-workflow-routing-parser-hardening`
+- Active task id: `20260615-harness-context-routing-hardening`
 
 | item | value |
 |---|---|
-| active_task_id | `20260615-workflow-routing-parser-hardening` |
-| phase | completed |
-| status | implementation, module rechecks, and final multi-agent review complete |
+| active_task_id | `20260615-harness-context-routing-hardening` |
+| phase | ready-to-commit-and-sync |
+| status | implementation, validation, and final multi-agent review complete |
 | last_updated | 2026-06-15 |
-| summary | Added shared structured workflow routing parser, wired validators/tooling-router to it, removed remaining full-text strict triggers, and added positive/negative behavior coverage. |
+| summary | Added bounded context selection, shared workflow constants, fail-closed tooling-router run behavior, history date-filter tests, and flow-tax regressions for fast/doc-only tasks. |
 
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
-| risk_tier | high | task_plan.md#Risk Tier | workflow source repo change |
-| subagent_precheck | pass | read-only reviewer | shared parser recommended |
-| parser_implementation | pass | `workflow_routing.py` | structured routing parser added |
-| validator_integration | pass | changed validators/tooling-router | shared parser used |
-| smoke_eval_wiring | pass | smoke/eval updates | helper copied/required in temp/overlay contexts |
-| post_review_1 | pass-with-fixes | read-only reviewer | smoke helper copy S1 fixed |
-| post_review_2 | pass-with-fixes | read-only reviewer | parser prose and overlay S2 fixed |
-| post_review_3 | pass-with-fixes | read-only reviewer | execution/knowledge keyword S2 fixed |
-| validation | pass | commands below | behavior eval, workflow eval, smoke, py_compile, diff check passed |
-| final_multi_agent_review | pass-with-fixes | subagent reports | untracked helper S2 fixed with intent-to-add; conflicting-source S2 fixed; final targeted review found no remaining S0/S1/S2 |
+| risk_tier | high | `task_plan.md#Workflow Routing` | workflow source repo change |
+| external_research | completed | official/best-practice review in current session | absorbed context engineering, harness, and eval patterns without adding runner |
+| subagent_precheck | completed | prompt/schema, context, harness reviewers | S1/S2 findings accepted |
+| implementation | completed | changed files manifest | starter-pack only |
+| post_review | completed | technical, flow-tax, eval reviewers | S1/S2 fixed |
+| validation | pass | commands below | smoke/eval/py_compile/diff check passed |
+| final_multi_agent_review | pass | confirmation reviewers | no remaining S0/S1/S2; S3 staging reminder handled at commit time |
+| commit_push | pending | user requested | next action |
+| business_sync | pending | user requested | after source push |
 
 ## Review / Audit Boundary
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user request to implement fixes with module-by-module subagent checks |
-| Allowed write scope | workflow source repo starter-pack scripts/evals and root three files |
-| Prohibited actions | business project writes / deploy / push / global Codex Home modification |
+| Authorization source | user request to implement fixes, then commit/push and sync business projects |
+| Allowed write scope | workflow source repo starter-pack/root workflow files; later known business project workflow overlay sync |
+| Prohibited actions | business source code changes, deploy, database write, global Codex Home modification |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
@@ -41,98 +40,95 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | High-risk workflow-source change; user explicitly requested read-only subagent checks, but no formal Role Review Packet was required because this was not release/external-system delivery. |
+| Reason | High-risk workflow-source task was reviewed with informal read-only subagents requested by the user; no formal Role Review Packet was required because this was not release/external-system delivery and no reviewer output is a second state source. |
 | Authorization scope | not-needed |
 | Authorization source | not-needed |
 | Start required | no |
 | Runtime policy status | not-needed |
 | Start result | not-needed |
 | Reviewer tool | not-needed |
-| Model policy | inherited current session for informal review agents |
+| Model policy | not-needed |
 | Reasoning effort | not-needed |
 | Timeout policy | not-needed |
-| Runtime-enforced budget | not-needed |
 | Input package | not-created |
 | Packet validator status | not-needed |
-| Packet validator command | not-needed |
-| Packet validator exit code | not-needed |
-| Packet validator artifact | not-needed |
-| Review focus | routing-parser / validator-consistency / install-boundary / flow-tax |
-| Secret handling | not-needed |
-| Verdict | no remaining S0/S1/S2 |
+| Review focus | schema drift / context flow tax / eval coverage / final confirmation |
+| Secret handling | no secrets in packet |
+| Verdict | assessment-only; supplemental multi-agent review passed after fixes |
 | Disposition | accepted |
-| Fallback | deterministic py_compile, behavior eval, workflow eval, smoke, self-check, diff check |
+| Fallback | deterministic smoke/eval/py_compile/diff check |
 
 ## Multi-Agent Review Summary
 | stage | role / focus | verdict | disposition |
 |---|---|---|---|
-| Pre-check | parser/routing drift | accepted | shared parser implemented |
-| Post-check A | smoke/eval helper availability | S1 found | fixed |
-| Post-check B | parser false positives and overlay boundary | S2 found | fixed |
-| Post-check C | remaining validator keyword strict triggers | S2 found | fixed |
-| Post-check D | final targeted module review | no S0/S1/S2; S3 coverage noted | S3 fixed with extra fixtures |
-| Final review | independent full diff review | pass-with-fixes | final targeted review found no remaining S0/S1/S2; remaining S3 is commit-time staging reminder |
+| Pre-check | prompt/schema | S2 enum drift | accepted; shared constants added |
+| Pre-check | context | S1 missing context selector | accepted; `context-select.py` added |
+| Pre-check | harness | S1 tooling-router fail-open | accepted; run blockers added |
+| Post-check | technical | pass with S2 release-review inference note | fixed |
+| Post-check | flow-tax | conditional; doc-only/fast/gate-id issues | fixed |
+| Post-check | eval | conditional; history date coverage gap | fixed |
+| Final confirmation | flow-tax closure | conditional only on staging new file | accepted; commit step will stage |
+| Final confirmation | eval coverage | pass; S3 code_review assertion suggested | fixed |
 
 ## Changed Files Manifest
 | path | type | reason |
 |---|---|---|
-| `starter-pack/project/.agents/scripts/workflow_routing.py` | added | shared structured parser for Risk Tier / Impact Scope |
-| `starter-pack/project/.agents/scripts/validate-reviewer-assessment.py` | modified | use shared routing parser |
-| `starter-pack/project/.agents/scripts/validate-task-closeout.py` | modified | use shared routing parser |
-| `starter-pack/project/.agents/scripts/validate-release-artifact-source.py` | modified | use shared routing parser |
-| `starter-pack/project/.agents/scripts/validate-evidence-waivers.py` | modified | use shared routing parser |
-| `starter-pack/project/.agents/scripts/validate-active-task-migration.py` | modified | use shared routing parser |
-| `starter-pack/project/.agents/scripts/validate-workflow-trace-consistency.py` | modified | use shared routing parser |
-| `starter-pack/project/.agents/scripts/validate-traceability.py` | modified | use shared routing parser |
-| `starter-pack/project/.agents/scripts/validate-knowledge-promotion.py` | modified | use shared routing parser and remove full-text strict trigger |
-| `starter-pack/project/.agents/scripts/validate-execution-loop-health.py` | modified | remove full-text strict trigger |
-| `starter-pack/project/.agents/scripts/tooling-router.py` | modified | use shared routing parser |
-| `starter-pack/project/.agents/scripts/validate-workflow-overlay-boundary.py` | modified | require shared helper in overlay |
-| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | modified | copy helper into eval temp context |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | smoke-check helper and copy it in temp context |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | parser, strict-trigger, overlay, and smoke coverage |
+| `starter-pack/project/.agents/scripts/context-select.py` | added | report-only bounded context selector |
+| `starter-pack/project/.agents/scripts/workflow_routing.py` | modified | shared constants for validator enums and routing |
+| `starter-pack/project/.agents/scripts/tooling-router.py` | modified | run blockers for selected unconfigured required/block tools |
+| `starter-pack/project/.agents/scripts/search-workflow-history.py` | modified | real `--after/--before` filtering |
+| `starter-pack/project/.agents/scripts/validate-reviewer-assessment.py` | modified | shared constants |
+| `starter-pack/project/.agents/scripts/validate-release-artifact-source.py` | modified | shared constants |
+| `starter-pack/project/.agents/scripts/validate-evidence-waivers.py` | modified | shared constants |
+| `starter-pack/project/.agents/scripts/validate-traceability.py` | modified | shared constants |
+| `starter-pack/project/.agents/scripts/validate-task-closeout.py` | modified | shared constants |
+| `starter-pack/project/.agents/scripts/validate-workflow-trace-consistency.py` | modified | shared constants |
+| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | modified | context-select and tooling-router behavior fixtures |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | context-select smoke and tooling-router negative smoke |
+| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | history date-filter fixtures |
+| `starter-pack/project/.agents/references/workflow-details.md` | modified | context selection docs and gate id alignment |
+| `starter-pack/project/.agents/references/validator-map.md` | modified | context selector map row |
+| `starter-pack/project/.agents/templates/progress.md` | modified | enum-source note |
+| `starter-pack/project/AGENTS.md` | modified | context selector and enum-source routing notes |
+| `starter-pack/project/code_review.md` | modified | packet result wording |
 | `task_plan.md`, `findings.md`, `progress.md` | modified | current task state |
 
 ## Validation
 | command | exit_code | result | artifact |
 |---|---:|---|---|
-| `python3 -m py_compile starter-pack/project/.agents/scripts/workflow_routing.py starter-pack/project/.agents/scripts/validate-workflow-overlay-boundary.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal output observed |
-| `python3 -m py_compile starter-pack/project/.agents/scripts/validate-execution-loop-health.py starter-pack/project/.agents/scripts/validate-knowledge-promotion.py starter-pack/project/.agents/scripts/workflow_routing.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal output observed |
-| parser smoke for structured good / negative keyed / negative table | 0 | pass | terminal output observed |
-| `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | `/tmp/codex-workflow-behavior-rerun3.out` |
-| `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | `/tmp/codex-workflow-evals.out` |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass with existing AGENTS size warning | `/tmp/codex-workflow-smoke.out` |
+| `python3 -m py_compile starter-pack/project/.agents/scripts/*.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal output observed |
+| `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | terminal output observed |
+| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | `/tmp/codex-workflow-evals.log` |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass with existing AGENTS soft-budget warning | `/tmp/codex-workflow-smoke.log` |
 | `git diff --check` | 0 | pass | terminal output observed |
-| `git add -N starter-pack/project/.agents/scripts/workflow_routing.py && git status --short` | 0 | pass | helper is visible as intent-to-add, not hidden untracked |
-| `starter-pack/scripts/verify-workflow-self-check.sh` | 0 | pass | `/tmp/codex-workflow-final2-self-check.out`; includes expected negative-eval failure output |
-| final targeted subagent review | 0 | pass | no remaining S0/S1/S2; intent-to-add noted as S3 commit-time reminder |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
 |---|---|---|---|---|
-| durable run manifests for short local validation | Workflow source editing task with short local outputs; no release artifact or external-system deploy. | command + exit code in Validation table and temp logs | yes | future release/external-system tasks should capture durable run manifests |
+| durable run manifests for short local validation | Workflow source editing task with short local outputs; no release artifact or external-system deploy from source repo. | command + exit code in Validation table and temp logs | yes | future release/external-system tasks should capture durable run manifests |
 
 ## Final Evidence Ledger
 | acceptance id | scenario id | case class | matrix status | supplemental evidence | final status | artifact | notes |
-|---|---|---|---|---|---|---|
-| R1 | S1 | positive | PASS | parser and validator behavior evals passed | PASS | `/tmp/codex-workflow-behavior-rerun3.out` | structured routing recognized |
-| R2 | S2, S3 | negative | PASS | parser and validator false-positive evals passed | PASS | `/tmp/codex-workflow-behavior-rerun3.out` | enum/prose not misread as routing |
-| R3 | S4 | boundary | PASS | workflow eval and smoke passed | PASS | `/tmp/codex-workflow-evals.out`, `/tmp/codex-workflow-smoke.out` | helper included in required/copy checks |
-| R4 | S5 | boundary | PASS | final multi-agent review completed and S2/S3 dispositioned | MANUAL | subagent reports in current Codex session | final targeted review reports no remaining S0/S1/S2 |
+|---|---|---|---|---|---|---|---|
+| R1 | S1 | positive | PASS | context-select release-review smoke/eval passed | PASS | `/tmp/codex-workflow-evals.log`, `/tmp/codex-workflow-smoke.log` | report-only selector verified |
+| R2 | S7 | boundary | PASS | py_compile and smoke/eval passed | PASS | terminal output observed | shared constants compile and run |
+| R3 | S4, S5 | negative/compatibility | PASS | tooling-router negative and disabled structural index fixtures passed | PASS | `/tmp/codex-workflow-evals.log`, `/tmp/codex-workflow-smoke.log` | fail-closed without auto-index regression |
+| R4 | S6 | positive/negative | PASS | history date-filter fixtures passed | PASS | `/tmp/codex-workflow-evals.log` | dated/undated behavior covered |
+| R5 | S2, S3 | negative | PASS | fast stale/doc-only smoke/eval passed | PASS | `/tmp/codex-workflow-evals.log`, `/tmp/codex-workflow-smoke.log` | flow-tax regressions closed |
+| R6 | S8 | boundary | PASS | final multi-agent review completed | MANUAL | subagent reports in current Codex session | no remaining S0/S1/S2 |
 
 ## Execution Loop Health
 | item | value |
 |---|---|
 | exit_reason | completed |
-| failed_command_or_tool | behavior eval assertion mismatch |
-| failure_signature | wrong JSON field assertion `strict_required` vs `strict_trigger_required` |
+| failed_command_or_tool | workflow eval context-select assertion |
+| failure_signature | stale active task high risk outranked prompt release |
 | retry_count | 1 |
 | changed_strategy | yes |
 | blocker | none |
 
 ## Handoff
-- Current phase: completed.
-- Current goal: final verification after root-state cleanup.
-- Scope: workflow source repo only.
-- Prohibited: business project writes, deploy, push, global Codex Home writes.
-- Commit note: `starter-pack/project/.agents/scripts/workflow_routing.py` is new and visible in diff via intent-to-add.
+- Current phase: ready-to-commit-and-sync.
+- Next action: stage all intended files including new `context-select.py`, commit, push, sync known business projects, then review sync status.
+- Scope: workflow source repo and workflow overlay sync only.
+- Prohibited: business source code changes, deploy, DB writes, global Codex Home writes.

@@ -10,9 +10,11 @@
 - 细节按需读取：`.agents/references/workflow-details.md`、`code_review.md`、`.agents/skills/*/SKILL.md`、`.agents/templates/*`。
 - 不为小任务加载三文件、模板、Structural Index / Graphify / CodeGraph、tooling map、ship-check 或 code review 细则。
 - 默认搜索 / 上下文打包应尊重 `.rgignore`、`.geminiignore`、`.repomixignore`、`.aiderignore`；`.agent-state/`、`.agents/tasks/`、`graphify-out/`、`.codegraph/` 和 `codegraph-out/` 只通过显式 artifact / manifest / Structural Index Decision 读取。
+- 可用 `.agents/scripts/context-select.py` 生成读取计划；report-only，不是 gate、runner 或状态源。
 
 ## Gate Registry / Top-Level Routing
 下表定义跨文件 gate ID、顶层路由和冲突裁决入口；细节文件、skills 和 templates 只能引用并展开这些 gate，不得扩大触发条件或新增第二套状态源。
+Validator enum constants live in `.agents/scripts/workflow_routing.py`; templates may display them but scripts should import them.
 
 | Gate ID | Owning rule / scope |
 |---|---|
