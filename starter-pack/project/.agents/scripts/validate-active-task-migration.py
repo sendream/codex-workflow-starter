@@ -9,6 +9,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import workflow_routing as wr
+
 
 STALE_PLAN_PATTERNS = [
     r"\bdo not start coding\b",
@@ -77,21 +79,7 @@ def section_text(markdown_text: str, heading: str) -> str:
 
 
 def risk_tier(task_plan_text: str) -> str:
-    risk_section = section_text(task_plan_text, "## Risk Tier").lower()
-    tier_match = re.search(r"(?:^|\n)\s*-\s*tier\s*[:：]\s*`?([a-z-]+)`?", risk_section)
-    if tier_match:
-        tier = tier_match.group(1)
-        if tier in {"low", "standard", "high", "release"}:
-            return tier
-    if "release" in risk_section:
-        return "release"
-    if "high" in risk_section:
-        return "high"
-    if "standard" in risk_section:
-        return "standard"
-    if "low" in risk_section:
-        return "low"
-    return "unknown"
+    return wr.risk_tier_or_unknown(task_plan_text)
 
 
 def run_validator(command: list[str], cwd: Path) -> dict[str, Any]:

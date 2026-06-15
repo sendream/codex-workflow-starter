@@ -81,6 +81,7 @@ require_contains() {
 run_behavior_evals() {
   behavior_tmp=$(mktemp -d)
   mkdir -p "$behavior_tmp/.agents/references" "$behavior_tmp/.agents/scripts"
+  cp "$ROOT/.agents/scripts/workflow_routing.py" "$behavior_tmp/.agents/scripts/workflow_routing.py"
   cp "$ROOT/.agents/scripts/tooling-router.py" "$behavior_tmp/.agents/scripts/tooling-router.py"
   cp "$ROOT/.agents/scripts/validate-release-artifact-source.py" "$behavior_tmp/.agents/scripts/validate-release-artifact-source.py"
   cp "$ROOT/.agents/scripts/validate-evidence-waivers.py" "$behavior_tmp/.agents/scripts/validate-evidence-waivers.py"
@@ -527,7 +528,7 @@ EOF
 
   behavior_release_external_strict_json="$behavior_tmp/workflow-behavior-release-source-external-strict.json"
   if python3 "$behavior_tmp/.agents/scripts/validate-release-artifact-source.py" --root "$behavior_tmp" --task-plan "$behavior_tmp/task_plan.md" --progress "$behavior_tmp/progress.md" --strict-trigger --format json >"$behavior_release_external_strict_json"; then
-    fail "behavior eval: release artifact source strict trigger reads external-system inside risk section"
+    fail "behavior eval: release artifact source strict trigger reads structured Impact Scope external-system"
   else
     if python3 - <<'PY' "$behavior_release_external_strict_json"
 import json
@@ -539,9 +540,9 @@ assert data["strict_trigger_required"] is True
 assert any("strict trigger" in error for error in data["errors"])
 PY
     then
-      pass "behavior eval: release artifact source strict trigger reads external-system inside risk section"
+      pass "behavior eval: release artifact source strict trigger reads structured Impact Scope external-system"
     else
-      fail "behavior eval: release artifact source strict trigger reads external-system inside risk section"
+      fail "behavior eval: release artifact source strict trigger reads structured Impact Scope external-system"
     fi
   fi
 

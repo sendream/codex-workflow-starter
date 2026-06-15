@@ -1,47 +1,52 @@
 # Findings
 
 ## Active Task
-- Active task id: `20260613-harness-p2-optional-eval`
+- Active task id: `20260615-workflow-routing-parser-hardening`
 
 ## Context
-- Source: user requested P2 repair/optimization under strict module-by-module subagent review.
-- Boundary: workflow source repo only; no business project sync, no commit/push, no global Codex Home modification.
-- Decision: add optional report/profile scaffolds that increase observability without adding default runner, gate, live eval, external model call, or second state source.
+- Source: quant-derived workflow drift showed validators could miss structured `release/external-system` routing or over-trigger on prose.
+- Boundary: workflow source repo only; no business project sync, commit/push, or global Codex Home writes in this task.
+- Decision: introduce one shared structured parser and remove parallel keyword routing paths.
 
 ## Multi-Agent Findings
 | id | reviewer perspective | finding | severity | disposition | notes |
 |---|---|---|---|---|---|
-| P2-F1 | P2-A post-check | Tool surface report needed stronger proof that it does not scan business/source/runtime/cold data or execute runtime manifest commands. | S2/S3 | accepted | Added sha snapshot, fake HOME sentinel, runtime command non-execution checks, source exclusions. |
-| P2-F2 | P2-A post-check | Optional report could accidentally be wired into hooks/ship-check/closeout/fast smoke later. | S2 | accepted | Smoke now asserts P2 reports are absent from default execution paths. |
-| P2-F3 | P2-B pre-check | Benchmark should be static catalog/report only, not a runner or new state source. | S1 | accepted | Added static suite + report-only script with runner/gate/live/state/write rejections. |
-| P2-F4 | P2-B post-check | `writes_default` should be required false, not merely absent/non-true; `codegraph-out` sentinel coverage missing. | S3 | accepted | Tightened schema and behavior fixture; reviewer confirmed closed. |
-| P2-F5 | P2-C pre-check | Live eval should be implemented now only as explicit experiment profile/report scaffold; actual live eval runner deferred. | S1 | accepted | Added profile catalog/report and optional P2 case with hard no-runner/no-gate/no-external-default boundaries. |
-| P2-F6 | P2-C post-check | Future top-level `live_llm=true` should be rejected explicitly. | S3 | accepted | Added `live_llm=false` catalog/report field and negative behavior fixture; reviewer confirmed closed. |
-| P2-F7 | final flow-tax review | Optional P2 report tests were accidentally wired into default behavior eval/base smoke path. | S1 | accepted | Added `--include-optional-p2-reports`; default eval skips P2 report execution; smoke only checks no default hook/ship-check/closeout/fast-smoke wiring. |
-| P2-F8 | final integration review | Optional P2 `case-*.md` files were still picked up by default case structure scan. | S2 | accepted | Moved optional P2 case docs to `.agents/evals/optional/p2-*.md` so default `case-*.md` scan ignores them. |
-| P2-F9 | final security review | Explicit runtime manifest report echoed raw `name` / `capabilities` / `private_data` values. | S2 | accepted | Redacted runtime manifest output to hashes/counts/enums/status; added fake-secret behavior fixture and direct redaction smoke; security reviewer confirmed PASS. |
+| F1 | pre-check | A shared parser is needed because validators used inconsistent section parsing and keyword heuristics. | S1 | accepted | Added `workflow_routing.py` and wired validators/tooling-router to it. |
+| F2 | post-check | Smoke tooling temp did not copy `workflow_routing.py`, so tooling-router smoke could fail in isolated temp install. | S1 | accepted | Copied helper in smoke temp and eval temp setup. |
+| F3 | post-check | Bare negative sentence handling was covered, but keyed/table values still accepted enum tokens inside prose. | S2 | accepted | Tightened parser to accept only a single leading enum value with delimiter/end. |
+| F4 | post-check | Overlay required-file list omitted `.agents/scripts/workflow_routing.py`. | S2 | accepted | Added helper to required overlay files and behavior fixture. |
+| F5 | post-check | `validate-execution-loop-health.py` still used full-text risk-word scanning. | S2 | accepted | Removed keyword scan; strict now depends on structured routing or failure strikes. |
+| F6 | post-check | `validate-knowledge-promotion.py` still used full-text `release` / `external-system` strict signals. | S2 | accepted | Replaced with structured routing plus explicit section-presence signals. |
+| F7 | post-check | Structured routing strict-trigger coverage for Execution Loop Health and Knowledge Promotion could be more isolated. | S3 | accepted | Added targeted behavior fixtures for structured high/external and release/external cases. |
+| F8 | final install review | `workflow_routing.py` was still untracked and could be omitted by a tracked-only commit. | S2 | accepted | Marked file intent-to-add so it appears in `git diff` and final review scope. |
+| F9 | final flow-tax review | `_enum_from_value()` was unused dead code and could imply wide enum parsing is still supported. | S3 | accepted | Removed dead function; parser uses only `_bare_enum_from_value()`. |
+| F10 | final flow-tax review | Multiple structured routing sources could conflict; parser silently used the first value. | S2 | accepted | Parser now conservatively selects highest risk tier and broadest impact scope; eval covers conflicting sources. |
+| F11 | final flow-tax review | Inline backtick routing values such as `` `release` / note`` were not covered. | S3 | accepted | Parser now accepts inline backticked enum tokens; eval covers the case. |
+| F12 | final targeted review | Latest diff has no remaining S0/S1/S2; intent-to-add remains a commit-time reminder only. | S3 | accepted | Keep explicit commit note; if committing, run normal `git add` for new helper. |
 
 ## Decisions
 | decision_id | decision | reason |
 |---|---|---|
-| P2-D1 | P2 optional reports remain explicit command/report-only utilities, and their functional tests require `--include-optional-p2-reports`. | Prevents fast-path/default-eval tax and hidden workflow runners. |
-| P2-D2 | P2-B benchmark catalog is static; `signal_ref` is never executed. | Avoids turning benchmark metadata into command execution. |
-| P2-D3 | P2-C live eval remains profile-only and calibration-only. | Prevents uncalibrated LLM judges from becoming release blockers or CI gates. |
-| P2-D4 | External evaluator profiles require standing/explicit opt-in and sanitized input kinds. | Avoids private data leakage and unauthorized external model use. |
-| P2-D5 | P2 reports are indexed in `validator-map.md`, not root `AGENTS.md`. | Keeps root thin and preserves on-demand routing. |
+| D1 | Shared parser accepts only structured routing fields, not arbitrary prose. | Prevents false positives from docs, examples, and negative constraints. |
+| D2 | Impact Scope remains structured metadata, not keyword search. | Avoids treating "do not touch external-system" as external-system impact. |
+| D3 | Existing validators keep their own domain checks, but routing extraction is centralized. | Reduces drift without changing each validator's core responsibility. |
+| D4 | S3 coverage gaps were fixed instead of deferred. | Cheap regression coverage prevents future reintroduction of keyword heuristics. |
 
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | reason / owner |
 |---|---|---|---|---|---|---|---|
-| `tool-surface-budget-report.py` | promote | new | updated | P2-F1/P2-F2/P2-F9 | medium | plugin/skill/tool surface policy changes | Report-only inventory for optional capability surface with runtime manifest redaction. |
-| `harness-benchmark-report.py` + benchmark catalog | promote | new | updated | P2-F3/P2-F4 | medium | benchmark taxonomy changes | Static coverage catalog for harness behavior benchmarks. |
-| `live-eval-profile-report.py` + live profile catalog | promote | new | updated | P2-F5/P2-F6 | medium | live eval / external evaluator policy changes | Explicit experiment profile scaffold without runner/gate semantics. |
-| `validator-map.md` | promote | updates | updated | P2-D5 | high | validator/report inventory changes | Adds optional P2 report rows and no-default-gate boundaries. |
-| `workflow-details.md` / dynamic-agent plan | promote | updates | updated | P2-D3/P2-D4 | high | dynamic-agent / live-eval policy changes | Documents live eval experiment profile boundaries. |
+| `.agents/scripts/workflow_routing.py` | promote | new | updated | F1-F7 | high | risk-tier / impact-scope schema changes | Shared parser is durable workflow infrastructure. |
+| behavior eval routing fixtures | promote | updates | updated | F2-F7 | high | validator routing behavior changes | Regression fixtures now cover structured positives and prose negatives. |
+| validator-map / references | none | not-needed | not-needed | not-needed | not-needed | not-needed | No reference wording changed in this module. |
+
+## Real Task Feedback Loop
+| signal | decision | target | source evidence | candidate artifact | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline |
+|---|---|---|---|---|---|---|---|---|---|
+| validator false-positive | already-covered | behavior eval | F3/F5/F6 | parser and validator negative fixtures | current | workflow-routing-parser | 20260615 | 20260615 | pre-parser validator drift |
+| validator false-negative | already-covered | behavior eval | F1/F7 | structured routing positive fixtures | current | workflow-routing-parser | 20260615 | 20260615 | pre-parser validator drift |
 
 ## Reboot Facts
-- Active task is `20260613-harness-p2-optional-eval`.
-- P2-A, P2-B, and P2-C implementations are complete.
-- Each P2 module had pre/post subagent review; P2-B/P2-C S3 hardening items were fixed and rechecked.
-- Final multi-agent review completed; no remaining S0/S1/S2 after runtime manifest redaction fix.
-- If committing later, all untracked P2 files must be included.
+- Active task is `20260615-workflow-routing-parser-hardening`.
+- `workflow_routing.py` is new and marked intent-to-add for diff visibility.
+- Module-level and final multi-agent reviews found no remaining S0/S1/S2 after fixes.
+- If a later turn commits this work, do not rely on intent-to-add; stage `workflow_routing.py` normally.

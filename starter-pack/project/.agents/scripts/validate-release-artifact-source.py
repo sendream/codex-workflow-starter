@@ -9,6 +9,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import workflow_routing as wr
+
 
 VALID_SOURCE_MODES = {
     "clean-source-build",
@@ -180,11 +182,7 @@ def extract_named_section_value(markdown_text: str, heading: str) -> str:
 
 
 def extract_risk_tier(markdown_text: str) -> str | None:
-    risk_section = extract_named_section_value(markdown_text, "## Risk Tier")
-    match = re.search(r"(?:^|\n)\s*-\s*tier\s*[:：]\s*`?([a-z-]+)`?", risk_section)
-    if match and match.group(1) in {"low", "standard", "high", "release"}:
-        return match.group(1)
-    return None
+    return wr.extract_risk_tier(markdown_text)
 
 
 def strict_trigger_required(
@@ -195,13 +193,10 @@ def strict_trigger_required(
     if task_plan_text is None:
         return False
 
-    risk_section = extract_named_section_value(task_plan_text, "## Risk Tier")
-    impact_section = extract_named_section_value(task_plan_text, "## Impact Scope")
     tier = extract_risk_tier(task_plan_text)
     risk_or_impact = (
-        (tier == "release" if tier is not None else "release" in risk_section)
-        or "external-system" in risk_section
-        or "external-system" in impact_section
+        tier == "release"
+        or wr.has_external_system_scope(task_plan_text)
     )
 
     artifact = clean_cell(release_fields.get("Artifact", "")).lower()

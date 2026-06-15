@@ -11,6 +11,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+import workflow_routing as wr
+
 
 PLACEHOLDERS = ("待填写", "TODO", "TBD", "optional /", "disabled / trial / available / required")
 RISK_TIERS = ("low", "standard", "high", "release")
@@ -229,16 +231,7 @@ def split_table_row(row: str) -> list[str]:
 
 
 def parse_risk_tier(task_plan: str) -> str:
-    risk = section(task_plan, "Risk Tier")
-    for line in risk.splitlines():
-        normalized = normalize_token(line)
-        for tier in RISK_TIERS:
-            if re.search(rf"\b{tier}\b", normalized):
-                return tier
-    for tier in RISK_TIERS:
-        if re.search(rf"\b{tier}\b", normalize_token(task_plan)):
-            return tier
-    return "standard"
+    return wr.extract_risk_tier(task_plan) or "standard"
 
 
 def parse_verification_matrix(task_plan: str) -> list[dict[str, str]]:

@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import workflow_routing as wr
+
 
 DECISIONS_REQUIRING_METADATA = {"promote", "defer", "already-promoted"}
 PLACEHOLDER_OPTIONS = {"promote", "defer", "none", "not-needed", "already-promoted", "updated", "deferred", "candidate"}
@@ -83,15 +85,15 @@ VALID_FEEDBACK_TARGETS = {
 }
 VALID_FEEDBACK_EPOCHS = {"legacy", "migration", "current", "not-needed"}
 FEEDBACK_COHORT_FIELDS = ("task_epoch", "mechanism_id", "introduced_at", "applies_from", "source_baseline")
-STRICT_SIGNAL_TERMS = (
-    "known-bad",
-    "environment debt",
-    "architecture impact",
-    "release",
-    "external-system",
-    "defect records",
-    "failure loop",
-    "knowledge promotion",
+STRICT_SIGNAL_HEADINGS = (
+    "## Known-Bad Path",
+    "## Environment Debt",
+    "## Architecture Impact",
+    "## Defect Records",
+    "## Failure Loop Guard",
+    "## Knowledge Promotion",
+    "## Real Task Feedback Loop",
+    "## Real Task Feedback Signals",
 )
 
 
@@ -188,17 +190,26 @@ def extract_named_section_value(markdown_text: str, heading: str) -> str:
 
 
 def extract_risk_tier(markdown_text: str) -> str | None:
-    risk_section = extract_named_section_value(markdown_text, "## Risk Tier")
-    match = re.search(r"(?:^|\n)\s*-\s*tier\s*[:：]\s*`?([a-z-]+)`?", risk_section)
-    if match and match.group(1) in {"low", "standard", "high", "release"}:
-        return match.group(1)
-    return None
+    return wr.extract_risk_tier(markdown_text)
+
+
+def has_explicit_strict_signal_section(*texts: str | None) -> bool:
+    for text in texts:
+        if not text:
+            continue
+        for heading in STRICT_SIGNAL_HEADINGS:
+            if extract_section(text, heading):
+                return True
+    return False
 
 
 def strict_trigger_required(task_plan_text: str | None, progress_text: str | None, findings_text: str) -> bool:
-    haystack = "\n".join(part for part in (task_plan_text, progress_text, findings_text) if part).lower()
     tier = extract_risk_tier(task_plan_text or "")
-    return tier in {"high", "release"} or any(term in haystack for term in STRICT_SIGNAL_TERMS)
+    return (
+        tier in {"high", "release"}
+        or wr.has_external_system_scope(task_plan_text or "")
+        or has_explicit_strict_signal_section(task_plan_text, progress_text, findings_text)
+    )
 
 
 def validate(

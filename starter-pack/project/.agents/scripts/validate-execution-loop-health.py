@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import workflow_routing as wr
+
 
 ALLOWED_EXIT_REASONS = {
     "completed",
@@ -94,13 +96,7 @@ def extract_section_text(markdown_text: str, heading: str) -> str:
 def task_is_high_or_release(task_plan_text: str | None) -> bool:
     if not task_plan_text:
         return False
-    risk = extract_section_text(task_plan_text, "## Risk Tier").lower()
-    match = re.search(r"(?:^|\n)\s*-\s*tier\s*[:：]\s*`?([a-z-]+)`?", risk)
-    if match and match.group(1) in {"low", "standard", "high", "release"}:
-        return match.group(1) in {"high", "release"}
-    if "low / standard / high / release" in risk:
-        return False
-    return "high" in risk or "release" in risk
+    return wr.risk_tier_or_unknown(task_plan_text) in {"high", "release"}
 
 
 def max_failure_strikes(progress_text: str) -> int:
@@ -129,25 +125,10 @@ def parse_int(value: str) -> int | None:
     return int(match.group(0)) if match else None
 
 
-def risk_words_present(task_text: str | None, progress_text: str) -> bool:
-    haystack = f"{task_text or ''}\n{progress_text}".lower()
-    return any(
-        token in haystack
-        for token in (
-            "deploy",
-            "deployment",
-            "external-system",
-            "database",
-            "db",
-            "auth",
-            "permission",
-            "release",
-            "ssh",
-            "docker",
-            "maven",
-            "browser",
-        )
-    )
+def task_has_high_risk_routing(task_plan_text: str | None) -> bool:
+    if not task_plan_text:
+        return False
+    return task_is_high_or_release(task_plan_text) or wr.has_external_system_scope(task_plan_text)
 
 
 def validate(
@@ -170,9 +151,8 @@ def validate(
 
     strikes = max_failure_strikes(progress_text)
     strict_required = strict_trigger and (
-        task_is_high_or_release(task_plan_text)
+        task_has_high_risk_routing(task_plan_text)
         or strikes >= 2
-        or risk_words_present(task_plan_text, progress_text)
     )
     health = parse_health_table(progress_text)
 

@@ -1,132 +1,138 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260613-harness-p2-optional-eval`
+- Active task id: `20260615-workflow-routing-parser-hardening`
 
 | item | value |
 |---|---|
-| active_task_id | `20260613-harness-p2-optional-eval` |
+| active_task_id | `20260615-workflow-routing-parser-hardening` |
 | phase | completed |
-| status | P2-A/P2-B/P2-C complete; final multi-agent review PASS |
-| last_updated | 2026-06-13 |
-| summary | Added report-only optional tooling surface inventory, static harness benchmark catalog/report, and explicit live-eval experiment profile scaffold. All three are guarded against default runner/gate/live-eval/state/write behavior, excluded from default paths, and runtime manifest output is redacted. |
+| status | implementation, module rechecks, and final multi-agent review complete |
+| last_updated | 2026-06-15 |
+| summary | Added shared structured workflow routing parser, wired validators/tooling-router to it, removed remaining full-text strict triggers, and added positive/negative behavior coverage. |
 
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
 | risk_tier | high | task_plan.md#Risk Tier | workflow source repo change |
-| p2a_pre_review | pass | subagent report | P2-A report-only plan accepted |
-| p2a_implementation | pass | behavior eval + smoke | tool surface report added |
-| p2a_post_review | pass-with-fixes | subagent report | source/runtime/no-exec coverage strengthened |
-| p2b_pre_review | pass | subagent report | static benchmark catalog/report recommended |
-| p2b_implementation | pass | behavior eval + smoke | harness benchmark suite/report added |
-| p2b_post_review | pass-with-s3 | subagent report | `writes_default` and `codegraph-out` coverage fixed |
-| p2c_pre_review | pass | subagent report | live eval profile-only scaffold recommended |
-| p2c_implementation | pass | behavior eval + smoke | live-eval profile catalog/report added |
-| p2c_post_review | pass-with-s3 | subagent report | `live_llm=false` guard added and confirmed |
-| final_multi_agent_review | pass | subagent reports | flow-tax and integration reviewers found no S0/S1/S2; security S2 redaction issue fixed and rechecked PASS |
-| validation | pass | commands below | py_compile, shell syntax, behavior eval, workflow eval, smoke pass |
+| subagent_precheck | pass | read-only reviewer | shared parser recommended |
+| parser_implementation | pass | `workflow_routing.py` | structured routing parser added |
+| validator_integration | pass | changed validators/tooling-router | shared parser used |
+| smoke_eval_wiring | pass | smoke/eval updates | helper copied/required in temp/overlay contexts |
+| post_review_1 | pass-with-fixes | read-only reviewer | smoke helper copy S1 fixed |
+| post_review_2 | pass-with-fixes | read-only reviewer | parser prose and overlay S2 fixed |
+| post_review_3 | pass-with-fixes | read-only reviewer | execution/knowledge keyword S2 fixed |
+| validation | pass | commands below | behavior eval, workflow eval, smoke, py_compile, diff check passed |
+| final_multi_agent_review | pass-with-fixes | subagent reports | untracked helper S2 fixed with intent-to-add; conflicting-source S2 fixed; final targeted review found no remaining S0/S1/S2 |
 
 ## Review / Audit Boundary
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user request to implement P2 with module-by-module subagent review |
-| Allowed write scope | workflow source repo starter-pack/docs/root three files |
+| Authorization source | user request to implement fixes with module-by-module subagent checks |
+| Allowed write scope | workflow source repo starter-pack scripts/evals and root three files |
 | Prohibited actions | business project writes / deploy / push / global Codex Home modification |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
-
-## Multi-Agent Review Summary
-| stage | role / focus | verdict | disposition |
-|---|---|---|---|
-| P2-A pre | optional tool surface report | accepted | implemented |
-| P2-A post | report-only/no-scan/no-default-path | pass after fixes | accepted S2/S3 coverage hardening |
-| P2-B pre | static benchmark catalog/report | accepted | implemented |
-| P2-B post | benchmark report-only/no-runner | pass S3 | fixed and confirmed |
-| P2-C pre | live eval experiment profile | accepted | implemented profile-only scaffold |
-| P2-C post | live eval no-runner/no-gate/no-external-default | pass S3 | fixed and confirmed |
-| Final review | default-path / integration / security boundary | pass after fixes | S1/S2 default-path issues closed; runtime manifest redaction S2 fixed and rechecked |
 
 ## Isolated Reviewer
 | item | value |
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | User explicitly requested module-by-module subagent review. These were read-only chat subagent checks, not formal Role Review Packets. |
-| Authorization scope | task |
-| Authorization source | user request |
+| Reason | High-risk workflow-source change; user explicitly requested read-only subagent checks, but no formal Role Review Packet was required because this was not release/external-system delivery. |
+| Authorization scope | not-needed |
+| Authorization source | not-needed |
 | Start required | no |
+| Runtime policy status | not-needed |
 | Start result | not-needed |
 | Reviewer tool | not-needed |
-| Model policy | inherited current session |
+| Model policy | inherited current session for informal review agents |
+| Reasoning effort | not-needed |
+| Timeout policy | not-needed |
 | Runtime-enforced budget | not-needed |
+| Input package | not-created |
 | Packet validator status | not-needed |
-| Verdict | accepted findings implemented; final subagent review PASS |
+| Packet validator command | not-needed |
+| Packet validator exit code | not-needed |
+| Packet validator artifact | not-needed |
+| Review focus | routing-parser / validator-consistency / install-boundary / flow-tax |
+| Secret handling | not-needed |
+| Verdict | no remaining S0/S1/S2 |
+| Disposition | accepted |
+| Fallback | deterministic py_compile, behavior eval, workflow eval, smoke, self-check, diff check |
+
+## Multi-Agent Review Summary
+| stage | role / focus | verdict | disposition |
+|---|---|---|---|
+| Pre-check | parser/routing drift | accepted | shared parser implemented |
+| Post-check A | smoke/eval helper availability | S1 found | fixed |
+| Post-check B | parser false positives and overlay boundary | S2 found | fixed |
+| Post-check C | remaining validator keyword strict triggers | S2 found | fixed |
+| Post-check D | final targeted module review | no S0/S1/S2; S3 coverage noted | S3 fixed with extra fixtures |
+| Final review | independent full diff review | pass-with-fixes | final targeted review found no remaining S0/S1/S2; remaining S3 is commit-time staging reminder |
 
 ## Changed Files Manifest
 | path | type | reason |
 |---|---|---|
-| `docs/dynamic-agent-integration-plan.md` | modified | note P2-C live-eval profile scaffold and runtime deferral |
-| `starter-pack/project/.agents/scripts/tool-surface-budget-report.py` | added | optional report-only skill/plugin/tool surface inventory |
-| `starter-pack/project/.agents/scripts/harness-benchmark-report.py` | added | optional report-only benchmark suite summarizer |
-| `starter-pack/project/.agents/scripts/live-eval-profile-report.py` | added | optional report-only live-eval experiment profile validator |
-| `starter-pack/project/.agents/evals/benchmark/harness-benchmark-suite.v1.json` | added | static harness benchmark catalog |
-| `starter-pack/project/.agents/evals/live/live-eval-experiment-profiles.v1.json` | added | static live-eval experiment profile catalog |
-| `starter-pack/project/.agents/evals/optional/p2-tool-surface-budget-report.md` | added | P2-A optional eval case, excluded from default `case-*.md` scan |
-| `starter-pack/project/.agents/evals/optional/p2-harness-benchmark-suite.md` | added | P2-B optional eval case, excluded from default `case-*.md` scan |
-| `starter-pack/project/.agents/evals/optional/p2-live-eval-experiment-profile.md` | added | P2-C optional eval case, excluded from default `case-*.md` scan |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | P2-A/B/C positive and negative fixtures |
-| `starter-pack/project/.agents/references/validator-map.md` | modified | optional report rows and no-default-gate wording |
-| `starter-pack/project/.agents/references/workflow-details.md` | modified | live-eval experiment profile policy |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | smoke markers and default-path exclusion checks |
-| `task_plan.md`, `findings.md`, `progress.md` | modified | current P2 active task state |
+| `starter-pack/project/.agents/scripts/workflow_routing.py` | added | shared structured parser for Risk Tier / Impact Scope |
+| `starter-pack/project/.agents/scripts/validate-reviewer-assessment.py` | modified | use shared routing parser |
+| `starter-pack/project/.agents/scripts/validate-task-closeout.py` | modified | use shared routing parser |
+| `starter-pack/project/.agents/scripts/validate-release-artifact-source.py` | modified | use shared routing parser |
+| `starter-pack/project/.agents/scripts/validate-evidence-waivers.py` | modified | use shared routing parser |
+| `starter-pack/project/.agents/scripts/validate-active-task-migration.py` | modified | use shared routing parser |
+| `starter-pack/project/.agents/scripts/validate-workflow-trace-consistency.py` | modified | use shared routing parser |
+| `starter-pack/project/.agents/scripts/validate-traceability.py` | modified | use shared routing parser |
+| `starter-pack/project/.agents/scripts/validate-knowledge-promotion.py` | modified | use shared routing parser and remove full-text strict trigger |
+| `starter-pack/project/.agents/scripts/validate-execution-loop-health.py` | modified | remove full-text strict trigger |
+| `starter-pack/project/.agents/scripts/tooling-router.py` | modified | use shared routing parser |
+| `starter-pack/project/.agents/scripts/validate-workflow-overlay-boundary.py` | modified | require shared helper in overlay |
+| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | modified | copy helper into eval temp context |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | smoke-check helper and copy it in temp context |
+| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | parser, strict-trigger, overlay, and smoke coverage |
+| `task_plan.md`, `findings.md`, `progress.md` | modified | current task state |
 
 ## Validation
 | command | exit_code | result | artifact |
 |---|---:|---|---|
-| `python3 -m py_compile starter-pack/project/.agents/scripts/tool-surface-budget-report.py starter-pack/project/.agents/scripts/harness-benchmark-report.py starter-pack/project/.agents/scripts/live-eval-profile-report.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal output observed |
-| `python3 starter-pack/project/.agents/scripts/harness-benchmark-report.py --root starter-pack/project --format json` | 0 | pass | terminal output observed |
-| `python3 starter-pack/project/.agents/scripts/live-eval-profile-report.py --root starter-pack/project --format json` | 0 | pass | terminal output observed |
-| `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal output observed; optional P2 report tests skipped by default |
-| `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py --include-optional-p2-reports` | 0 | pass | terminal output observed; explicit P2 report/profile tests run; fake runtime secrets not emitted |
-| direct runtime manifest redaction smoke for `tool-surface-budget-report.py` | 0 | pass | terminal output observed; `SUPER_SECRET_` absent and `private_data_status=provided-redacted` present |
-| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | terminal output observed |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | terminal output observed |
-| `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | terminal output observed |
+| `python3 -m py_compile starter-pack/project/.agents/scripts/workflow_routing.py starter-pack/project/.agents/scripts/validate-workflow-overlay-boundary.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal output observed |
+| `python3 -m py_compile starter-pack/project/.agents/scripts/validate-execution-loop-health.py starter-pack/project/.agents/scripts/validate-knowledge-promotion.py starter-pack/project/.agents/scripts/workflow_routing.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal output observed |
+| parser smoke for structured good / negative keyed / negative table | 0 | pass | terminal output observed |
+| `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | `/tmp/codex-workflow-behavior-rerun3.out` |
+| `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | `/tmp/codex-workflow-evals.out` |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass with existing AGENTS size warning | `/tmp/codex-workflow-smoke.out` |
 | `git diff --check` | 0 | pass | terminal output observed |
-| `starter-pack/scripts/verify-workflow-self-check.sh` | 0 | pass | terminal output observed; legacy archive hygiene warnings only |
-| `python3 starter-pack/project/.agents/scripts/validate-active-task-migration.py --root /home/lsy/code/codex-workflow --format json` | 0 | pass | terminal output observed |
+| `git add -N starter-pack/project/.agents/scripts/workflow_routing.py && git status --short` | 0 | pass | helper is visible as intent-to-add, not hidden untracked |
+| `starter-pack/scripts/verify-workflow-self-check.sh` | 0 | pass | `/tmp/codex-workflow-final2-self-check.out`; includes expected negative-eval failure output |
+| final targeted subagent review | 0 | pass | no remaining S0/S1/S2; intent-to-add noted as S3 commit-time reminder |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
 |---|---|---|---|---|
-| durable run manifests for short local validation | Workflow source editing task with short local outputs; no release artifact or external-system deploy. | command + exit code in Validation table | yes | future release/external-system tasks should capture durable run manifests |
-| untracked file staging | User has not requested commit/push in this turn. | `git status --short` identifies new files to include later | conditional | if committing, stage/include all listed P2 files |
+| durable run manifests for short local validation | Workflow source editing task with short local outputs; no release artifact or external-system deploy. | command + exit code in Validation table and temp logs | yes | future release/external-system tasks should capture durable run manifests |
 
 ## Final Evidence Ledger
 | acceptance id | scenario id | case class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|
-| P2-A1 | P2-S1 | boundary | PASS | explicit optional P2 behavior eval and direct runtime redaction smoke passed | PASS | manual note: short local validation output observed in current Codex session; command and exit code recorded in Validation table | no business scan/no implicit authority/no command execution/no runtime secret echo |
-| P2-A2 | P2-S2 | boundary | PASS | explicit optional P2 behavior eval passed | PASS | manual note: short local validation output observed in current Codex session; command and exit code recorded in Validation table | static catalog/report only |
-| P2-A3 | P2-S3 | boundary | PASS | explicit optional P2 behavior eval passed | PASS | manual note: short local validation output observed in current Codex session; command and exit code recorded in Validation table | live eval profile-only; external opt-in enforced |
-| P2-A4 | P2-S4 | negative | PASS | smoke markers passed | PASS | manual note: short local validation output observed in current Codex session; command and exit code recorded in Validation table | hooks/ship-check/closeout/fast smoke do not call optional P2 reports |
-| P2-A5 | P2-S5 | positive | PASS | py_compile, shell syntax, eval, smoke, self-check, active migration, diff check, and final multi-agent review passed | PASS | manual note: short local validation output observed in current Codex session; command and exit code recorded in Validation table | no remaining S0/S1/S2 |
+| R1 | S1 | positive | PASS | parser and validator behavior evals passed | PASS | `/tmp/codex-workflow-behavior-rerun3.out` | structured routing recognized |
+| R2 | S2, S3 | negative | PASS | parser and validator false-positive evals passed | PASS | `/tmp/codex-workflow-behavior-rerun3.out` | enum/prose not misread as routing |
+| R3 | S4 | boundary | PASS | workflow eval and smoke passed | PASS | `/tmp/codex-workflow-evals.out`, `/tmp/codex-workflow-smoke.out` | helper included in required/copy checks |
+| R4 | S5 | boundary | PASS | final multi-agent review completed and S2/S3 dispositioned | MANUAL | subagent reports in current Codex session | final targeted review reports no remaining S0/S1/S2 |
 
 ## Execution Loop Health
 | item | value |
 |---|---|
 | exit_reason | completed |
-| failed_command_or_tool | expected red-green failures only |
-| failure_signature | P2-C red tests failed before report/catalog existed |
-| retry_count | 0 blind retries |
+| failed_command_or_tool | behavior eval assertion mismatch |
+| failure_signature | wrong JSON field assertion `strict_required` vs `strict_trigger_required` |
+| retry_count | 1 |
 | changed_strategy | yes |
 | blocker | none |
 
 ## Handoff
 - Current phase: completed.
-- Current goal: P2 optional reporting/live-eval profile hardening is closed out.
+- Current goal: final verification after root-state cleanup.
 - Scope: workflow source repo only.
 - Prohibited: business project writes, deploy, push, global Codex Home writes.
-- Commit note: new P2 files are untracked and must be included if committing later.
+- Commit note: `starter-pack/project/.agents/scripts/workflow_routing.py` is new and visible in diff via intent-to-add.

@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import workflow_routing as wr
+
 
 PLACEHOLDERS = {"", "待填写", "none", "missing", "pending", "required"}
 PLACEHOLDER_OPTIONS = {
@@ -145,11 +147,7 @@ def extract_named_section_value(markdown_text: str, heading: str) -> str:
 
 
 def extract_risk_tier(markdown_text: str) -> str | None:
-    risk_section = extract_named_section_value(markdown_text, "## Risk Tier")
-    match = re.search(r"(?:^|\n)\s*-\s*tier\s*[:：]\s*`?([a-z-]+)`?", risk_section)
-    if match and match.group(1) in {"low", "standard", "high", "release"}:
-        return match.group(1)
-    return None
+    return wr.extract_risk_tier(markdown_text)
 
 
 def strict_trigger_required(task_plan_text: str | None) -> bool:
@@ -158,10 +156,7 @@ def strict_trigger_required(task_plan_text: str | None) -> bool:
     tier = extract_risk_tier(task_plan_text)
     if tier is not None:
         return tier in {"high", "release"}
-    risk_section = extract_named_section_value(task_plan_text, "## Risk Tier")
-    if "low / standard / high / release" in risk_section:
-        return False
-    return "high" in risk_section or "release" in risk_section
+    return False
 
 
 def linked_scenario_ids(value: str) -> list[str]:

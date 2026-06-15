@@ -9,6 +9,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import workflow_routing as wr
+
 
 ROOT_STATE_FORBIDDEN = {
     "workflow_trace.json",
@@ -204,24 +206,11 @@ def contains_any(text: str, patterns: list[str]) -> list[str]:
 
 
 def risk_tier(task_plan_text: str) -> str:
-    risk = section_text(task_plan_text, "## Risk Tier").lower()
-    match = re.search(r"(?:^|\n)\s*-\s*tier\s*[:：]\s*`?([a-z-]+)`?", risk)
-    if match and match.group(1) in {"low", "standard", "high", "release"}:
-        return match.group(1)
-    if "release" in risk:
-        return "release"
-    if "high" in risk:
-        return "high"
-    if "standard" in risk:
-        return "standard"
-    if "low" in risk:
-        return "low"
-    return "unknown"
+    return wr.risk_tier_or_unknown(task_plan_text)
 
 
 def has_external_scope(task_plan_text: str) -> bool:
-    impact = section_text(task_plan_text, "## Impact Scope").lower()
-    return "external-system" in impact
+    return wr.has_external_system_scope(task_plan_text)
 
 
 def has_release_artifact_signal(task_plan_text: str, progress_text: str) -> bool:

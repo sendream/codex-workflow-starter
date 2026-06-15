@@ -1,79 +1,66 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260613-harness-p2-optional-eval`
-- Current task: P2 workflow harness optional reporting and live-eval profile hardening
-- User request: 开始 P2 的修复优化，遵循“每块先子 agent 核对、修完再子 agent 核对、最终多 agent 复核”的规则。
+- Active task id: `20260615-workflow-routing-parser-hardening`
+- Current task: unify structured Risk Tier / Impact Scope parsing across workflow validators.
+- User request: follow module-by-module flow: subagent pre-check, fix, subagent re-check, final multi-agent review.
 - Current phase: completed
 
 ## Risk Tier
 - Tier: high
 - Impact Scope: cross-package
 - Repo Class: workflow-source-repo
-- Reason: 修改 starter-pack 的 eval、脚本、references 和 smoke/eval 入口，会影响所有业务项目后续同步后的工作流行为。
+- Reason: shared workflow validators, smoke, and behavior evals affect every business project after starter-pack sync.
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| P2-A1 | 工具/skill/plugin/MCP 可见面需要 report-only 预算报告。 | 可显式运行报告；默认不读 `$HOME/.codex`、不扫描业务源码、不授予权限、不进 hooks/ship-check/closeout/fast smoke/default eval。 | `tool-surface-budget-report.py` + explicit optional behavior eval + smoke negative checks |
-| P2-A2 | Harness benchmark 需要静态 catalog 和 report-only 摘要，避免变成 runner。 | catalog 覆盖 P2 benchmark categories；脚本不执行 `signal_ref`、不写文件、不运行 live LLM、不成为 gate/default eval。 | `harness-benchmark-report.py` + optional case + explicit optional behavior eval |
-| P2-A3 | Live eval / trace grading / external evaluator 只能作为显式实验 profile。 | profile report 不调用模型/命令/evaluator，不自动启动，不成为 release blocker/CI gate/第二状态源/default eval；外部 evaluator 必须 standing opt-in 和 sanitized input。 | `live-eval-profile-report.py` + optional case + explicit optional behavior eval |
-| P2-A4 | P2 optional reports 必须保持零 fast-path 税。 | hooks、ship-check、task closeout、fast smoke 不调用 P2 reports；validator-map 标注 report-only/not gate。 | smoke markers |
-| P2-A5 | 保持验证强度和补丁完整性。 | Python 编译、shell 语法、behavior eval、workflow eval、base smoke、diff check 通过；新增文件后续 commit 必须包含。 | validation table |
+| R1 | Validators must read `Risk Tier` / `Impact Scope` from structured workflow routing fields, including `## Workflow Routing`, `## Risk Tier`, `## Impact Scope`, Markdown tables, and Chinese colon syntax. | Structured `release` / `external-system` fixtures trigger the same strict behavior as existing canonical sections. | `workflow_routing.py` parser evals and validator fixtures |
+| R2 | Validators must not infer high/release/external-system from enum docs, ambiguous examples, or negative prose. | Negative prose such as "not release work" and "external-system changes require extra review" does not trigger strict gates. | parser negative evals plus validator false-positive fixtures |
+| R3 | All scripts that import the shared parser must install, copy, smoke-check, and overlay-check it consistently. | `workflow_routing.py` is required by overlay validator and copied in eval/smoke temp contexts. | smoke/eval and overlay fixture |
+| R4 | Module fixes must be reviewed by read-only subagents before and after changes. | Subagent findings are recorded and S0/S1/S2 are fixed or explicitly dispositioned. | `findings.md` and final review output |
 
 ## Scope
 - In scope:
-  - `starter-pack/project/.agents/scripts/tool-surface-budget-report.py`
-  - `starter-pack/project/.agents/scripts/harness-benchmark-report.py`
-  - `starter-pack/project/.agents/scripts/live-eval-profile-report.py`
-  - `starter-pack/project/.agents/evals/benchmark/harness-benchmark-suite.v1.json`
-  - `starter-pack/project/.agents/evals/live/live-eval-experiment-profiles.v1.json`
-  - `starter-pack/project/.agents/evals/optional/p2-tool-surface-budget-report.md`
-  - `starter-pack/project/.agents/evals/optional/p2-harness-benchmark-suite.md`
-  - `starter-pack/project/.agents/evals/optional/p2-live-eval-experiment-profile.md`
-  - `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py`
-  - `starter-pack/project/.agents/references/validator-map.md`
-  - `starter-pack/project/.agents/references/workflow-details.md`
-  - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
-  - `docs/dynamic-agent-integration-plan.md`
-  - root `task_plan.md` / `findings.md` / `progress.md`
+  - `starter-pack/project/.agents/scripts/workflow_routing.py`
+  - validators and tooling scripts that parse risk tier or impact scope
+  - smoke/eval wiring for the shared parser
+  - root `task_plan.md`, `findings.md`, `progress.md`
 - Out of scope:
-  - business project sync, commit/push, global Codex Home writes.
-  - default dynamic workflow runner, live LLM eval in CI, external evaluator auto-start, second state source, default multi-agent worker team.
+  - business project sync, commit/push, global Codex Home writes
+  - new workflow runtime, new memory system, or business-project-specific rules
 
 ## Negative Constraints
-- 不默认扫描业务源码、`.agent-state` raw logs、Graphify/CodeGraph 输出、`$HOME/.codex`。
-- 不把 P2 reports 接入 hooks、ship-check、task closeout、fast smoke 或默认 CI。
-- 不执行 catalog/profile 中的命令、prompt、`signal_ref`、`experiment_ref`。
-- 不让 external reviewer / external evaluator 在没有 standing opt-in 和 redacted/sanitized input 的情况下自动使用。
-- 不创建 root `workflow_trace.json`、`workflow-plan.json`、`workflow-run.json` 或新的 workflow state。
+- Do not fall back to full-text keyword scanning for `release` or `external-system`.
+- Do not make template enum lists look like active routing facts.
+- Do not require fast path or low-risk tasks to run high-risk validators because of explanatory prose.
+- Do not create a second task state source.
 
 ## Behavior Scenarios
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|
-| P2-S1 | workflow maintainer | repo-local skills/tools/plugins are visible | run tool surface report | report summarizes only explicit workflow/runtime manifests; no business scan or authority grant | boundary | P2-A1 | behavior eval | command | pass |
-| P2-S2 | workflow maintainer | static benchmark catalog exists | run harness benchmark report | report covers benchmark categories and rejects runner/default/live/state/write flags | boundary | P2-A2 | behavior eval | command | pass |
-| P2-S3 | workflow maintainer | live eval profiles exist | run live-eval profile report | report stays calibration-only and rejects auto-start/live/release/external-data/raw-input risks | boundary | P2-A3 | behavior eval | command | pass |
-| P2-S4 | ordinary project task | fast path / ship-check / closeout runs | inspect smoke markers | optional P2 reports are absent from default paths | negative | P2-A4 | smoke | marker checks | pass |
-| P2-S5 | workflow maintainer | implementation complete | run validation suite | py_compile, shell syntax, eval, smoke, diff check pass | positive | P2-A5 | validation | commands | pass |
+| S1 | validator | `## Workflow Routing` with `Risk Tier：release` and `Impact Scope：external-system / ...` | parse routing | risk=`release`, impact=`external-system` | positive | R1 | unit/behavior | parser fixture | pass |
+| S2 | validator | template enum lists or ambiguous values such as `high / release` | parse routing | no active risk/impact inferred | negative | R2 | unit/behavior | parser fixture | pass |
+| S3 | validator | negative prose mentioning release/external-system | strict-trigger validation runs | strict gate is not triggered by prose alone | negative | R2 | behavior | validator fixtures | pass |
+| S4 | installed overlay | validators import `workflow_routing.py` | smoke/eval/temp install runs | helper exists in copied overlay and required-file checks | boundary | R3 | smoke/eval | command output | pass |
+| S5 | maintainer | subagent finds remaining S2/S3 | fix and re-review | S0/S1/S2 are closed; S3 coverage gaps addressed | boundary | R4 | subagent review | findings/progress | pass |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | case_class | evidence method | required checks | blocking | evidence |
 |---|---|---|---|---|---|---|
-| P2-A1 | P2-S1 | boundary | behavior eval | report-only, no business scan, no implicit runtime authority | block | pass |
-| P2-A2 | P2-S2 | boundary | behavior eval | static catalog coverage + no runner/gate/live/state/write execution | block | pass |
-| P2-A3 | P2-S3 | boundary | behavior eval | explicit live-eval profile only + external opt-in/raw input rejection | block | pass |
-| P2-A4 | P2-S4 | negative | smoke | no hooks/ship-check/closeout/fast-smoke wiring | block | pass |
-| P2-A5 | P2-S5 | positive | validation commands | py_compile, shell syntax, eval, smoke, diff check | block | pass |
+| R1 | S1 | positive | behavior eval | parser and validators recognize structured routing | block | pass |
+| R2 | S2, S3 | negative | behavior eval | enum docs, ambiguous values, and prose do not trigger strict gates | block | pass |
+| R3 | S4 | boundary | smoke/eval | helper included in overlay, smoke temp dirs, and eval temp dirs | block | pass |
+| R4 | S5 | boundary | subagent reports | post-fix reviewers find no S0/S1/S2 | block | pass |
 
 ## Execution Table
 | slice_id | slice_type | files | action | acceptance | verify | evidence | done |
 |---|---|---|---|---|---|---|---|
-| P2-E1 | optional-report | tool surface report/case/smoke/eval | add explicit tool-surface budget inventory | P2-A1/P2-A4 | behavior eval + smoke | pass; post-review pass | yes |
-| P2-E2 | optional-benchmark | benchmark catalog/report/case/smoke/eval | add static harness benchmark suite report | P2-A2/P2-A4 | behavior eval + smoke | pass; S3 fixed | yes |
-| P2-E3 | optional-live-eval | live profile catalog/report/case/smoke/eval | add explicit live-eval experiment profile scaffold | P2-A3/P2-A4 | behavior eval + smoke | pass; S3 fixed | yes |
-| P2-E4 | review | subagents | pre/post review each P2 module and final multi-agent review | P2-A5 | subagent reports | final review PASS; security S2 redaction issue fixed and rechecked | yes |
+| E1 | parser | `workflow_routing.py` | add shared structured parser | R1/R2 | py_compile + parser eval | pass | yes |
+| E2 | validators | reviewer/evidence/release/traceability/knowledge/execution/closeout/tooling scripts | replace local routing parsing with shared parser | R1/R2 | behavior eval + smoke | pass | yes |
+| E3 | install/smoke | overlay validator, smoke, eval runner | include helper in required/copy checks | R3 | smoke/eval | pass | yes |
+| E4 | review | read-only subagents | pre-check, post-check, fix S2/S3, recheck | R4 | subagent outputs | pass | yes |
 
 ## Risks
-- New files are currently untracked in the worktree; if the user later requests commit/push, all P2 added files must be staged.
-- P2-C intentionally does not run live eval; it only defines and validates the allowed experiment profile shape.
+- `workflow_routing.py` is a new file; it is now marked intent-to-add so it appears in `git diff` before any commit.
+- Root-state self-check has to stay green when these three files are edited again.

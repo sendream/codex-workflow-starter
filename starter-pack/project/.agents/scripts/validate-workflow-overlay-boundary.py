@@ -29,6 +29,7 @@ REQUIRED_OVERLAY_FILES = (
     ".agents/templates/task_plan.md",
     ".agents/templates/progress.md",
     ".agents/templates/findings.md",
+    ".agents/scripts/workflow_routing.py",
     ".agents/scripts/classify-worktree-dirty.py",
     ".agents/scripts/validate-active-task-migration.py",
     ".agents/scripts/validate-evidence-waivers.py",

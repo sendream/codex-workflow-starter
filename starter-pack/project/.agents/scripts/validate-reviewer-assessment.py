@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import workflow_routing as wr
+
 
 PLACEHOLDERS = {
     "",
@@ -280,11 +282,7 @@ def extract_named_section_value(markdown_text: str, heading: str) -> str:
 
 
 def extract_risk_tier(markdown_text: str) -> str | None:
-    risk_section = extract_named_section_value(markdown_text, "## Risk Tier")
-    match = re.search(r"(?:^|\n)\s*-\s*tier\s*[:：]\s*`?([a-z-]+)`?", risk_section)
-    if match and match.group(1) in {"low", "standard", "high", "release"}:
-        return match.group(1)
-    return None
+    return wr.extract_risk_tier(markdown_text)
 
 
 def reviewer_assessment(rows: list[dict[str, str]]) -> dict[str, str]:
@@ -354,8 +352,24 @@ def concrete_packet_path(value: str) -> bool:
 
 
 def risk_context(task_plan_text: str, progress_text: str) -> dict[str, Any]:
-    risk_section = extract_named_section_value(task_plan_text, "## Risk Tier")
-    impact_section = extract_named_section_value(task_plan_text, "## Impact Scope")
+    routing = wr.parse_task_routing(task_plan_text)
+    risk_section = "\n".join(
+        part
+        for part in (
+            extract_named_section_value(task_plan_text, "## Workflow Routing"),
+            extract_named_section_value(task_plan_text, "## Risk Tier"),
+        )
+        if part
+    )
+    impact_section = "\n".join(
+        part
+        for part in (
+            extract_named_section_value(task_plan_text, "## Workflow Routing"),
+            extract_named_section_value(task_plan_text, "## Impact Scope"),
+            extract_named_section_value(task_plan_text, "## Risk Tier"),
+        )
+        if part
+    )
     structured_review_text = "\n".join(
         [
             risk_section,
@@ -368,10 +382,10 @@ def risk_context(task_plan_text: str, progress_text: str) -> dict[str, Any]:
         ]
     ).lower()
 
-    tier = extract_risk_tier(task_plan_text)
-    high_or_release = tier in HIGH_RISK_TIERS if tier is not None else any(tier in risk_section for tier in HIGH_RISK_TIERS)
-    release = tier == "release" if tier is not None else "release" in risk_section
-    external_system = "external-system" in risk_section or "external-system" in impact_section
+    tier = routing.risk_tier.value if routing.risk_tier is not None else None
+    high_or_release = tier in HIGH_RISK_TIERS if tier is not None else False
+    release = tier == "release" if tier is not None else False
+    external_system = routing.impact_scope.value == "external-system" if routing.impact_scope is not None else False
     preferred_signals = [signal for signal in PREFERRED_SIGNALS if signal in structured_review_text]
     preferred_required = release and external_system and bool(preferred_signals)
 

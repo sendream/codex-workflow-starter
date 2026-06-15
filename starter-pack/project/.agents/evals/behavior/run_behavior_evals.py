@@ -2590,10 +2590,37 @@ not-needed
     write(root / "progress.md", progress)
 
 
+def workflow_routing_risk_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Task
+Release/external-system observation package.
+
+## Workflow Routing
+- Task class：complex-task path
+- Risk Tier：release
+- Impact Scope：external-system / remote readonly observation
+- Design Gate：not-needed
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Current Status
+- Active task id：`workflow-routing-risk-fixture`
+- Current focus：release observation without reviewer assessment
+""",
+    )
+
+
 def active_migration_fixture(root: Path, valid: bool) -> None:
     scripts_dir = root / ".agents" / "scripts"
     scripts_dir.mkdir(parents=True, exist_ok=True)
     for script_name in (
+        "workflow_routing.py",
         "validate-traceability.py",
         "validate-evidence-waivers.py",
         "validate-reviewer-assessment.py",
@@ -2996,6 +3023,41 @@ def knowledge_strict_missing_fixture(root: Path) -> None:
 | 待填写 | promote / defer / none | updated / deferred | 待填写 | high / medium / low | 待填写 | 待填写 |
 """,
     )
+
+
+def knowledge_keyword_false_positive_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier: This is not release work.
+- Impact Scope: external-system changes require extra review.
+""",
+    )
+    write(root / "progress.md", "# Progress\n\n## Validation\nnot-needed\n")
+    write(
+        root / "findings.md",
+        """# Findings
+
+## Notes
+This task mentions release and external-system only as examples of stricter future triggers.
+""",
+    )
+
+
+def knowledge_release_external_missing_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Workflow Routing
+- Risk Tier: release
+- Impact Scope: external-system
+""",
+    )
+    write(root / "progress.md", "# Progress\n\n## Validation\nnot-needed\n")
+    write(root / "findings.md", "# Findings\n\n## Notes\nNo knowledge decision table.\n")
 
 
 def knowledge_already_promoted_fixture(root: Path) -> None:
@@ -4180,6 +4242,41 @@ def execution_loop_fixture(root: Path, valid: bool) -> None:
     )
 
 
+def execution_loop_keyword_false_positive_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier: This is not release work.
+- Impact Scope: external-system changes require extra review.
+""",
+    )
+    write(root / "progress.md", "# Progress\n\n## Validation\nnot-needed\n")
+
+
+def execution_loop_structured_routing_missing_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Workflow Routing
+- Risk Tier: high
+- Impact Scope: external-system
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Failure Loop Guard
+| issue | strikes | last evidence | next action | known-bad path status | environment debt status |
+|---|---|---|---|---|---|
+| none | 0 | none | not-needed | not-needed | not-needed |
+""",
+    )
+
+
 def overclaim_fixture(root: Path, kind: str) -> None:
     if kind == "pass-no-evidence":
         write(
@@ -4757,6 +4854,21 @@ def release_artifact_signal_fixture(root: Path, kind: str) -> None:
 | Artifact sha256 | not-needed |
 | Explicit user risk acceptance | none |
 """
+    elif kind == "workflow-routing-jar-not-needed":
+        task_body = """## Workflow Routing
+- Risk Tier：release
+- Impact Scope：external-system / remote readonly observation
+"""
+        progress_body = """## Release Artifact Source Gate
+| item | value |
+|---|---|
+| Artifact | jar |
+| Required | no |
+| Source mode | not-needed |
+| Release-source packet | not-needed |
+| Artifact sha256 | not-needed |
+| Explicit user risk acceptance | none |
+"""
     else:
         raise ValueError(f"unknown release artifact signal fixture kind: {kind}")
 
@@ -4872,6 +4984,7 @@ def overlay_fixture(root: Path) -> None:
         ".agents/templates/task_plan.md",
         ".agents/templates/progress.md",
         ".agents/templates/findings.md",
+        ".agents/scripts/workflow_routing.py",
         ".agents/scripts/classify-worktree-dirty.py",
         ".agents/scripts/validate-active-task-migration.py",
         ".agents/scripts/validate-evidence-waivers.py",
@@ -5668,6 +5781,50 @@ def main() -> int:
             ),
         )
 
+        result = run(
+            [
+                sys.executable,
+                "-c",
+                (
+                    "import json, sys; "
+                    "sys.path.insert(0, sys.argv[1]); "
+                    "import workflow_routing as wr; "
+                    "cases = {"
+                    "'workflow_routing': '# Task Plan\\n\\n## Workflow Routing\\n- Risk Tier：release\\n- Impact Scope：external-system / remote readonly observation\\n', "
+                    "'risk_inline': '# Task Plan\\n\\n## Risk Tier\\n- Tier：release\\n- Impact Scope：external-system\\n', "
+                    "'impact_bare': '# Task Plan\\n\\n## Risk Tier\\n- Tier: high\\n\\n## Impact Scope\\n- external-system\\n', "
+                    "'conflicting_sources': '# Task Plan\\n\\n## Workflow Routing\\n- Risk Tier: low\\n- Impact Scope: visible\\n\\n## Risk Tier\\n- Tier: release\\n\\n## Impact Scope\\n- external-system\\n', "
+                    "'inline_backticks': '# Task Plan\\n\\n## Workflow Routing\\n- Risk Tier: `release` / deployment handoff\\n- Impact Scope: `external-system` / remote smoke\\n', "
+                    "'enum_doc': '# Task Plan\\n\\n## Risk Tier\\n> low / standard / high / release\\n\\n## Impact Scope\\n> visible / file-linked / cross-package / external-system\\n', "
+                    "'ambiguous': '# Task Plan\\n\\n## Risk Tier\\n- Tier: high / release\\n\\n## Impact Scope\\n- visible / external-system\\n', "
+                    "'negative_sentence': '# Task Plan\\n\\n## Risk Tier\\n- This is not release work.\\n\\n## Impact Scope\\n- external-system changes require extra review.\\n'"
+                    ", 'keyed_negative_sentence': '# Task Plan\\n\\n## Workflow Routing\\n- Risk Tier: This is not release work.\\n- Impact Scope: external-system changes require extra review.\\n'"
+                    ", 'table_negative_sentence': '# Task Plan\\n\\n## Workflow Routing\\n| item | value |\\n|---|---|\\n| Risk Tier | This is not release work. |\\n| Impact Scope | external-system changes require extra review. |\\n'"
+                    "}; "
+                    "print(json.dumps({name: {'risk': wr.extract_risk_tier(text), 'impact': wr.extract_impact_scope(text)} for name, text in cases.items()}, sort_keys=True))"
+                ),
+                str(scripts),
+            ],
+            tmp_root,
+        )
+        parser_payload = json.loads(result.stdout) if result.returncode == 0 else {}
+        failures += expect(
+            "workflow routing parser accepts canonical forms and rejects enum prose",
+            result.returncode == 0
+            and parser_payload.get("workflow_routing") == {"risk": "release", "impact": "external-system"}
+            and parser_payload.get("risk_inline") == {"risk": "release", "impact": "external-system"}
+            and parser_payload.get("impact_bare") == {"risk": "high", "impact": "external-system"}
+            and parser_payload.get("conflicting_sources") == {"risk": "release", "impact": "external-system"}
+            and parser_payload.get("inline_backticks") == {"risk": "release", "impact": "external-system"}
+            and parser_payload.get("enum_doc") == {"risk": None, "impact": None}
+            and parser_payload.get("ambiguous") == {"risk": None, "impact": None}
+            and parser_payload.get("negative_sentence") == {"risk": None, "impact": None}
+            and parser_payload.get("keyed_negative_sentence") == {"risk": None, "impact": None}
+            and parser_payload.get("table_negative_sentence") == {"risk": None, "impact": None},
+            result.stdout,
+            result.stderr,
+        )
+
         valid_traceability_fixture(tmp_root / "trace-valid")
         result = run(
             [
@@ -6195,6 +6352,32 @@ def main() -> int:
         failures += expect(
             "release source validator detects explicit dist deployment package signal",
             result.returncode != 0 and '"strict_trigger_required": true' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        release_artifact_signal_fixture(tmp_root / "release-workflow-routing-jar", "workflow-routing-jar-not-needed")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-release-artifact-source.py"),
+                "--root",
+                str(tmp_root / "release-workflow-routing-jar"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "release source validator recognizes Workflow Routing release external-system artifact",
+            result.returncode != 0
+            and '"strict_trigger_required": true' in result.stdout
+            and "strict trigger" in result.stdout.lower(),
             result.stdout,
             result.stderr,
         )
@@ -7333,6 +7516,29 @@ def main() -> int:
         failures += expect(
             "reviewer assessment validator rejects high missing assessment",
             result.returncode != 0 and "require" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_routing_risk_fixture(tmp_root / "reviewer-workflow-routing-risk-missing")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-reviewer-assessment.py"),
+                "--root",
+                str(tmp_root / "reviewer-workflow-routing-risk-missing"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "reviewer assessment validator recognizes Workflow Routing release external-system risk",
+            result.returncode != 0
+            and '"release": true' in result.stdout
+            and '"external_system": true' in result.stdout
+            and "require" in result.stdout.lower(),
             result.stdout,
             result.stderr,
         )
@@ -8613,6 +8819,60 @@ def main() -> int:
         failures += expect(
             "knowledge promotion validator rejects strict high task without concrete decision row",
             result.returncode != 0 and "decision" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        knowledge_keyword_false_positive_fixture(tmp_root / "knowledge-keyword-false-positive")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "knowledge-keyword-false-positive"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator ignores unstructured release/external-system examples",
+            result.returncode == 0 and '"strict_trigger_required": false' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        knowledge_release_external_missing_fixture(tmp_root / "knowledge-release-external-missing")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "knowledge-release-external-missing"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator requires decisions for structured release external-system task",
+            result.returncode != 0
+            and '"strict_trigger_required": true' in result.stdout
+            and "Knowledge Promotion rows" in result.stdout,
             result.stdout,
             result.stderr,
         )
@@ -10532,6 +10792,48 @@ def main() -> int:
         failures += expect(
             "execution loop health validator rejects repeated failure without changed strategy",
             result.returncode != 0 and "changed_strategy" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        execution_loop_keyword_false_positive_fixture(tmp_root / "loop-keyword-false-positive")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-execution-loop-health.py"),
+                "--root",
+                str(tmp_root / "loop-keyword-false-positive"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "execution loop health validator ignores unstructured release/external-system examples",
+            result.returncode == 0 and '"strict_trigger_required": false' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        execution_loop_structured_routing_missing_fixture(tmp_root / "loop-structured-routing-missing")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-execution-loop-health.py"),
+                "--root",
+                str(tmp_root / "loop-structured-routing-missing"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "execution loop health validator requires health rows for structured high external-system task",
+            result.returncode != 0
+            and '"strict_trigger_required": true' in result.stdout
+            and "Execution Loop Health rows" in result.stdout,
             result.stdout,
             result.stderr,
         )

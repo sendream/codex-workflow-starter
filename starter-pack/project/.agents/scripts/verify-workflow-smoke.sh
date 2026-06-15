@@ -102,6 +102,7 @@ require_file ".agents/scripts/graphify-stale-check.sh"
 require_file ".agents/scripts/verify-workflow-smoke-fast.sh"
 require_file ".agents/scripts/run-workflow-evals.sh"
 require_file ".agents/scripts/validate-bootstrap.sh"
+require_file ".agents/scripts/workflow_routing.py"
 require_file ".agents/scripts/tooling-router.py"
 require_file ".agents/scripts/classify-worktree-dirty.py"
 require_file ".agents/scripts/validate-release-artifact-source.py"
@@ -268,6 +269,12 @@ if python_syntax_check "$ROOT/.agents/scripts/classify-worktree-dirty.py"; then
   pass "classify-worktree-dirty.py syntax"
 else
   fail "classify-worktree-dirty.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/workflow_routing.py"; then
+  pass "workflow_routing.py syntax"
+else
+  fail "workflow_routing.py syntax"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/validate-release-artifact-source.py"; then
@@ -970,7 +977,7 @@ require_contains ".agents/scripts/validate-release-artifact-source.py" 'allowed-
 require_contains ".agents/scripts/validate-release-artifact-source.py" 'risk-accepted' "release artifact source validator supports explicit risk acceptance"
 require_contains ".agents/scripts/validate-release-artifact-source.py" 'strict-trigger' "release artifact source validator supports strict trigger"
 require_contains ".agents/scripts/validate-release-artifact-source.py" 'waiver_linked' "release artifact source validator requires waiver linkage"
-require_contains ".agents/scripts/validate-release-artifact-source.py" 'external-system.*risk_section|risk_section.*external-system' "release artifact source validator reads external-system from risk section"
+require_contains ".agents/scripts/validate-release-artifact-source.py" 'workflow_routing|has_external_system_scope' "release artifact source validator uses shared workflow routing parser"
 require_contains ".agents/scripts/validate-release-artifact-source.py" 'intended-source-files.json' "release artifact source validator requires intended source files"
 require_contains ".agents/scripts/validate-release-artifact-source.py" 'per-file sha256' "release artifact source validator documents per-file sha"
 require_contains ".agents/scripts/validate-release-artifact-source.py" 'Source mode=blocked' "release artifact source risk acceptance requires blocked source mode"
@@ -1028,6 +1035,7 @@ require_contains ".agents/scripts/validate-task-closeout.py" 'validate-task-arch
 require_contains ".agents/scripts/validate-workflow-overlay-boundary.py" 'workflow overlay files are staged' "workflow overlay validator blocks staged overlay files"
 require_contains ".agents/scripts/validate-workflow-overlay-boundary.py" 'workflow overlay deletions are staged' "workflow overlay validator blocks staged overlay deletions"
 require_contains ".agents/scripts/validate-workflow-overlay-boundary.py" 'graphifyignore' "workflow overlay validator covers .graphifyignore"
+require_contains ".agents/scripts/validate-workflow-overlay-boundary.py" 'workflow_routing\.py' "workflow overlay validator requires shared workflow routing helper"
 require_contains ".agents/scripts/validate-knowledge-promotion.py" 'Knowledge Promotion' "knowledge promotion validator checks promotion rows"
 require_contains ".agents/scripts/validate-knowledge-promotion.py" 'check-template' "knowledge promotion validator is template aware"
 require_contains ".agents/scripts/validate-post-commit-closeout.py" 'awaiting\[-_ \]commit' "post-commit closeout validator catches awaiting commit decision wording"
@@ -1080,7 +1088,7 @@ require_contains ".agents/scripts/validate-release-artifact-source.py" 'build_co
 require_contains ".agents/scripts/validate-release-artifact-source.py" 'Clean source evidence' "release source validator checks clean source evidence"
 require_contains ".agents/scripts/validate-workflow-trace-consistency.py" 'source_sha256 does not match progress.md#Workflow Trace' "workflow trace validator compares artifact source hash"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'strict trigger rejects not-needed' "workflow evals exercise release strict trigger"
-require_contains ".agents/scripts/run-workflow-evals.sh" 'external-system inside risk section' "workflow evals exercise external-system strict trigger"
+require_contains ".agents/scripts/run-workflow-evals.sh" 'structured Impact Scope external-system' "workflow evals exercise external-system strict trigger"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'risk acceptance requires waiver' "workflow evals exercise release risk waiver linkage"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'risk acceptance requires blocked source mode' "workflow evals exercise blocked source mode risk acceptance"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'evidence waiver validator rejects PASS without evidence' "workflow evals exercise evidence validator PASS failure"
@@ -1387,6 +1395,7 @@ fi
 
 tooling_tmp=$(mktemp -d)
 mkdir -p "$tooling_tmp/.agents/references" "$tooling_tmp/.agents/scripts"
+cp "$ROOT/.agents/scripts/workflow_routing.py" "$tooling_tmp/.agents/scripts/workflow_routing.py"
 cp "$ROOT/.agents/scripts/tooling-router.py" "$tooling_tmp/.agents/scripts/tooling-router.py"
 cat > "$tooling_tmp/task_plan.md" <<'EOF'
 # Task Plan
