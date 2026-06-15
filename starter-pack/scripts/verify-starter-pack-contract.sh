@@ -57,6 +57,7 @@ require_file "starter-pack/project/.agents/scripts/validate-workflow-overlay-bou
 require_file "starter-pack/project/.agents/scripts/validate-execution-loop-health.py"
 require_file "starter-pack/project/.agents/scripts/skill-curator-report.py"
 require_file "starter-pack/project/.agents/scripts/search-workflow-history.py"
+require_file "docs/parser-migration-follow-up.md"
 require_file "starter-pack/profiles/document-ingestion/project/.agents/scripts/markitdown-convert.sh"
 require_file "starter-pack/profiles/document-ingestion/project/.agents/scripts/verify-document-ingestion-smoke.sh"
 require_file "starter-pack/profiles/document-ingestion/project/.agents/references/document-ingestion.md"
@@ -78,6 +79,7 @@ require_contains "starter-pack/README.md" 'Phase Change Gate' "README documents 
 require_contains "starter-pack/README.md" 'validate-active-task-migration\.py' "README documents active task migration validator"
 require_contains "starter-pack/README.md" 'validate-workflow-overlay-boundary\.py' "README documents workflow overlay boundary validator"
 require_contains "starter-pack/README.md" 'validate-execution-loop-health\.py' "README documents execution loop health validator"
+require_contains "starter-pack/README.md" '--rollback.*backup-manifest|backup-manifest.*--rollback' "README documents rollback usage"
 require_contains "starter-pack/README.md" 'hardline block' "README documents sensitive hardline block"
 require_contains "starter-pack/README.md" 'agent over-claim' "README documents agent over-claim eval"
 require_contains "starter-pack/README.md" 'Test Strategy Ladder' "README documents test strategy ladder"
@@ -103,6 +105,12 @@ require_not_contains "codex_multi_project_final_total_v5.md" 'target[[:space:]]*
 require_contains "starter-pack/profiles/document-ingestion/project/.agents/scripts/markitdown-convert.sh" 'Refusing URI input' "MarkItDown wrapper rejects URI input"
 require_contains "starter-pack/profiles/document-ingestion/project/.agents/references/document-ingestion.md" '不默认启用 MarkItDown MCP' "document ingestion reference keeps MCP disabled"
 require_contains ".github/workflows/workflow-contract.yml" 'Document ingestion profile smoke' "CI runs document ingestion profile smoke"
+require_contains ".github/workflows/workflow-contract.yml" 'macos-14' "CI includes macOS lightweight smoke"
+require_contains ".github/workflows/workflow-contract.yml" 'windows-2022' "CI includes Windows lightweight smoke"
+require_contains ".github/workflows/workflow-contract.yml" 'Cross-platform lightweight smoke|lightweight smoke' "CI labels cross-platform lightweight smoke"
+require_contains "docs/parser-migration-follow-up.md" 'not a gate|不是.*gate|非.*gate' "parser migration follow-up is not a delivery gate"
+require_contains "docs/parser-migration-follow-up.md" 'validate-role-review-packet\.py' "parser migration follow-up lists high-risk validator candidates"
+require_contains "docs/parser-migration-follow-up.md" 'validate-reviewer-assessment\.py' "parser migration follow-up lists reviewer assessment parser candidate"
 
 if python3 "$ROOT/starter-pack/scripts/render-hooks.py" \
   --manifest "$ROOT/starter-pack/workflow.manifest.yaml" \

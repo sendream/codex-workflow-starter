@@ -1,47 +1,40 @@
 # Findings
 
 ## Active Task
-- Active task id: `20260615-parser-inline-hardening`
+- Active task id: `20260615-p1-closeout-ci-parser-docs`
 - Status: completed
 
 ## Context
-- Source: follow-up from the previous audit hardening work and current user approval to apply the recommended fixes.
+- Source: third-party follow-up review after commit `60175aa`.
 - Boundary: workflow source repo only.
-- Decision: make the small confirmed hardening changes now; do not broaden into a runtime, broad parser rewrite, or business project sync.
+- Decision: accept the still-valid P1 closeout items, while treating the old-commit parser findings as partly superseded by the latest commit.
 
 ## Findings Disposition
 | id | finding | severity | disposition | evidence |
 |---|---|---|---|---|
-| F1 | `validate-evidence-waivers.py` and `validate-traceability.py` still used local table splitting that dropped rows containing escaped pipes. | S2 | accepted and fixed | RED temp fixture showed `ledger_rows=0` / `scenario_rows=0`; behavior eval now passes with escaped pipe fixtures. |
-| F2 | Shell smoke/eval covered Python inline eval, but Node inline eval needed explicit regression coverage. | S2 | accepted and fixed | Added `node -e` smoke/eval cases for normal and `--approved` runs; command is rejected as `inline-eval`. |
-| F3 | `--approved` could still be misread as approval for a high-permission tooling-map row that declared `Approval: none`. | S1 | accepted and fixed | Tool selection now marks high-permission Approval misconfiguration as `approval-policy-invalid` before execution, even with `--approved`. |
-| F4 | Broadly migrating every remaining ad hoc Markdown parser would be a risky cleanup, not required for this fix. | S3 | accepted as deferred | Subagent parser precheck recommended only the highest-value first-phase validators. |
-| F5 | Root three files still described the previous completed audit-hardening task. | S2 | accepted and fixed | This task now has a separate active task id and scoped evidence chain. |
-
-## Multi-Agent Findings Disposition
-| stage | reviewer perspective | finding | severity | main disposition |
-|---|---|---|---|---|
-| Pre-check | parser migration | First migrate `validate-evidence-waivers.py` and `validate-traceability.py`; avoid broad validator churn. | S2 | accepted |
-| Pre-check | tooling safety | Explicitly test `node -e`, `--approved` unsafe-command rejection, and high-permission approval misconfiguration. | S1/S2 | accepted |
-| Final review | workflow-source diff | No S0/S1/S2; S3 handoff text and unused helpers were cleaned up. | S3 | accepted and fixed |
+| F1 | Review referenced old commit `41470d9`; latest HEAD already includes parser/inline tooling hardening at `60175aa`. | S3 | noted | Git log shows latest commit is `60175aa`. |
+| F2 | CI lacked macOS / Windows lightweight smoke coverage. | S2 | accepted and fixed | Added `lightweight-cross-platform` job with `macos-14` and `windows-2022`. |
+| F3 | README did not clearly show rollback usage for `apply-starter-pack.sh`. | S3 | accepted and fixed | Added rollback command, `--force`, changed-after-apply, and `--global-dir` notes. |
+| F4 | Parser migration remains first-phase, not all validators migrated. | S2 | accepted as follow-up, not fixed broadly | Added `docs/parser-migration-follow-up.md`; did not do risky full migration. |
+| F5 | GitHub Actions cloud run status could not be confirmed from this environment. | S3 | accepted as limitation | Local `gh` unavailable; do not claim cloud CI pass. |
 
 ## Decisions
 | decision_id | decision | reason |
 |---|---|---|
-| D1 | Use the existing shared `markdown_table.py` for evidence/traceability table extraction with non-strict populated-task behavior. | It fixes escaped pipe handling without breaking flexible task Markdown. |
-| D2 | Treat high-permission `Approval: none` as a configuration error, not something `--approved` can override. | `--approved` should only satisfy required approval for valid high-permission rows, not repair an unsafe policy declaration. |
-| D3 | Keep inline interpreter eval blocked by default. | Inline eval is a shell-bypass equivalent for workflow-managed commands; explicit scripts are the safer route. |
-| D4 | Defer broader parser cleanup. | The highest-risk paths are covered; wider migration should be its own low-risk cleanup task. |
+| D1 | Add lightweight cross-platform CI instead of full cross-platform smoke/eval. | Reduces portability risk without creating high CI cost or brittle Windows/browser claims. |
+| D2 | Document rollback in starter-pack README. | The script feature already exists; users need an obvious recovery path. |
+| D3 | Track parser migration as a source-repo checklist. | Prevents forgetting the remaining local parsers without turning cleanup into a delivery gate. |
+| D4 | Defer all-validator parser migration. | Broad migration has higher regression risk than value for this closeout task. |
 
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | reason / owner |
 |---|---|---|---|---|---|---|---|
-| shared parser adoption for evidence/traceability | promote | updates | implemented in validators and behavior evals | F1 | high | parser semantics change | Reduces row-loss risk in task evidence checks. |
-| inline eval blocking fixtures | promote | updates | added Python behavior, Node smoke/eval, and approval-bypass coverage | F2/F3 | high | tooling command policy changes | Prevents unsafe command execution from silently regressing. |
-| broad parser migration | defer | not-needed | keep as future targeted cleanup | F4 | medium | another validator proves parser drift causes real failures | Avoids churn and negative workflow maintenance cost. |
+| cross-platform lightweight CI | promote | new | added workflow job and contract assertions | F2 | medium | CI platform behavior changes | Helps catch portability issues without full matrix cost. |
+| starter-pack rollback usage | promote | updates | documented in README | F3 | high | apply script behavior changes | Improves recovery during workflow sync. |
+| parser migration follow-up | defer | updates | tracked in source docs, not a gate | F4 | medium | next parser-related validator task | Avoids broad cleanup churn while preserving next-step visibility. |
 
 ## Reboot Facts
-- Active task `20260615-parser-inline-hardening` is completed.
+- Active task `20260615-p1-closeout-ci-parser-docs` is completed.
 - Scope is limited to this workflow source repository.
 - No business project, deploy target, database, or global Codex Home was modified by this task.
 - Current implementation is not committed.

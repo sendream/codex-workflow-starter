@@ -348,6 +348,15 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 ./starter-pack/scripts/apply-starter-pack.sh --project-dir /path/to/your-repo
 ```
 
+正式复制会在目标项目 `.agent-state/runs/apply-starter-pack-*/backup-manifest.json` 写入回滚清单。若复制后发现 hooks、模板或 workflow overlay 不符合预期，先使用清单回滚，不要手工删除本地 workflow 文件：
+
+```bash
+./starter-pack/scripts/apply-starter-pack.sh \
+  --rollback /path/to/your-repo/.agent-state/runs/apply-starter-pack-YYYYMMDD-HHMMSS/backup-manifest.json
+```
+
+如果目标文件在 apply 之后又被人工修改，rollback 默认跳过该文件；确认仍要恢复 / 删除本次 apply 拥有的文件时，才加 `--force`。涉及全局 Codex Home 的 apply 必须在 rollback 时再次显式传入同一个 `--global-dir`，避免把项目回滚误扩展到全局目录。
+
 已有项目长期知识和项目 `.gitignore` 默认受保护：即使使用 `--overwrite` 更新 workflow overlay，也不会覆盖目标项目已有项目知识 references（如 `common-pitfalls.md`、`project-conventions.md`、`architecture-notes.md`、`feature-index.md`、`requirements-index.md`）或 `.gitignore`。`workflow-details.md`、`tooling-map.md`、`validator-map.md` 等 workflow-controlled references 会随 `--overwrite` 同步，避免业务项目持有旧 workflow 规则。workflow overlay 的本地排除规则会写入 `.git/info/exclude`；只有在你明确要用 starter 模板替换项目知识 references 或 `.gitignore` 时，才分别加 `--overwrite-references` / `--overwrite-gitignore`。业务项目同步通常不应使用这两个选项。
 
 如果目标是中大型项目，推荐使用 full profile：
