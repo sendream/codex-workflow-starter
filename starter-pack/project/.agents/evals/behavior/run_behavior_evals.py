@@ -109,6 +109,37 @@ def valid_traceability_fixture(root: Path) -> None:
     )
 
 
+def escaped_pipe_traceability_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Behavior Scenarios
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | acceptance_id | evidence_method | status |
+|---|---|---|---|---|---|---|---|---|
+| S1 | user | input a\\|b | run flow | output a\\|b | boundary | A1 | command | pass |
+
+## Verification Matrix
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | blocking | evidence |
+|---|---|---|---|---|---|---|
+| A1 | S1 | boundary | command | focused test | block | ledger |
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance_id | scenario_id | case_class | matrix_status | supplemental_evidence | final_status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | boundary | PASS | manual note: checked a\\|b | PASS | not-needed | ok |
+""",
+    )
+
+
 def invalid_traceability_fixture(root: Path) -> None:
     write(
         root / "task_plan.md",
@@ -4412,6 +4443,23 @@ def embedded_artifact_path_evidence_fixture(root: Path) -> None:
     )
 
 
+def escaped_pipe_evidence_fixture(root: Path) -> None:
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance_id | scenario_id | case_class | matrix_status | supplemental_evidence | final_status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | PASS | manual note: checked a\\|b | PASS | not-needed | ok |
+
+## Verification Waivers
+| check | reason | substitute_evidence | allowed_to_ship | owner / follow-up |
+|---|---|---|---|---|
+""",
+    )
+
+
 def evidence_template_fixture(root: Path) -> None:
     write(
         root / ".agents/templates/progress.md",
@@ -4931,6 +4979,34 @@ def tooling_policy_approval_fixture(root: Path, policy_kind: str) -> None:
 | secret-scan | behavior-policy-approval | required | security check | printf should-not-run | block | security | none | {sandbox} | {write_scope} | {network} | behavior eval |
 """,
     )
+
+
+def tooling_inline_eval_fixture(root: Path, command: str, sentinel: str) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：standard
+
+## Verification Matrix
+| acceptance / risk | evidence method | required checks | optional tooling | blocking | evidence |
+|---|---|---|---|---|---|
+| A1 | command | secret scan | secret-scan | block | .agent-state/runs/r1/secret-scan.txt |
+""",
+    )
+    write(
+        root / ".agents/references/tooling-map.md",
+        f"""# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | behavior-inline-eval | required | security check | {command} | block | security | none | local | read-only | none | behavior eval |
+""",
+    )
+    if (root / sentinel).exists():
+        (root / sentinel).unlink()
 
 
 def active_migration_task_id_only_fixture(root: Path) -> None:
@@ -5859,6 +5935,34 @@ def main() -> int:
         )
         failures += expect("traceability validator accepts linked scenario evidence", result.returncode == 0, result.stdout, result.stderr)
 
+        escaped_pipe_traceability_fixture(tmp_root / "trace-escaped-pipe")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root / "trace-escaped-pipe",
+        )
+        try:
+            trace_escaped_payload = json.loads(result.stdout)
+        except json.JSONDecodeError:
+            trace_escaped_payload = {}
+        failures += expect(
+            "traceability validator accepts escaped pipes in behavior/evidence tables",
+            result.returncode == 0
+            and trace_escaped_payload.get("scenario_rows") == 1
+            and trace_escaped_payload.get("ledger_rows") == 1,
+            result.stdout,
+            result.stderr,
+        )
+
         invalid_traceability_fixture(tmp_root / "trace-invalid")
         result = run(
             [
@@ -6237,6 +6341,31 @@ def main() -> int:
             result.stderr,
         )
 
+        escaped_pipe_evidence_fixture(tmp_root / "evidence-escaped-pipe")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-evidence-waivers.py"),
+                "--root",
+                str(tmp_root / "evidence-escaped-pipe"),
+                "--progress",
+                "progress.md",
+                "--format",
+                "json",
+            ],
+            tmp_root / "evidence-escaped-pipe",
+        )
+        try:
+            evidence_escaped_payload = json.loads(result.stdout)
+        except json.JSONDecodeError:
+            evidence_escaped_payload = {}
+        failures += expect(
+            "evidence waiver validator accepts escaped pipes in ledger evidence",
+            result.returncode == 0 and evidence_escaped_payload.get("ledger_rows") == 1,
+            result.stdout,
+            result.stderr,
+        )
+
         evidence_template_fixture(tmp_root / "evidence-template-skip")
         result = run(
             [
@@ -6419,13 +6548,82 @@ def main() -> int:
                 tmp_root,
             )
             failures += expect(
-                f"tooling-router blocks high-permission {tool_class} tool without Approval required",
+                f"tooling-router rejects high-permission {tool_class} tool missing Approval required",
                 result.returncode != 0
-                and '"reason": "policy-approval-required"' in result.stdout
-                and '"approval_required": [' in result.stdout,
+                and '"reason": "approval-policy-invalid"' in result.stdout
+                and '"action": "configure"' in result.stdout,
                 result.stdout,
                 result.stderr,
             )
+
+        tooling_policy_approval_fixture(tmp_root / "tooling-policy-repo-write-approved", "repo-write")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "tooling-router.py"),
+                "--root",
+                str(tmp_root / "tooling-policy-repo-write-approved"),
+                "--mode",
+                "run",
+                "--format",
+                "json",
+                "--approved",
+                "--run-id",
+                "policy-repo-write-approved",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "tooling-router approval flag does not bypass high-permission Approval misconfiguration",
+            result.returncode != 0
+            and '"reason": "approval-policy-invalid"' in result.stdout
+            and '"action": "configure"' in result.stdout
+            and '"results":' not in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        inline_eval_cases = (
+            (
+                "python-inline",
+                "python3 -c 'open(\"python-behavior-inline-ran\",\"w\").write(\"x\")'",
+                "python-behavior-inline-ran",
+            ),
+            (
+                "node-inline",
+                "node -e 'require(\"fs\").writeFileSync(\"node-behavior-inline-ran\",\"x\")'",
+                "node-behavior-inline-ran",
+            ),
+        )
+        for case_name, command, sentinel in inline_eval_cases:
+            fixture_root = tmp_root / f"tooling-{case_name}"
+            tooling_inline_eval_fixture(fixture_root, command, sentinel)
+            for extra_args, label_suffix in (([], ""), (["--approved"], " with --approved")):
+                result = run(
+                    [
+                        sys.executable,
+                        str(scripts / "tooling-router.py"),
+                        "--root",
+                        str(fixture_root),
+                        "--mode",
+                        "run",
+                        "--format",
+                        "json",
+                        "--run-id",
+                        f"{case_name}{'-approved' if extra_args else ''}",
+                        *extra_args,
+                    ],
+                    tmp_root,
+                )
+                failures += expect(
+                    f"tooling-router rejects {case_name}{label_suffix}",
+                    result.returncode != 0
+                    and '"command_error": "inline-eval"' in result.stdout
+                    and '"reason": "unsafe-command"' in result.stdout
+                    and not (fixture_root / sentinel).exists(),
+                    result.stdout,
+                    result.stderr,
+                )
 
         result = run(
             [

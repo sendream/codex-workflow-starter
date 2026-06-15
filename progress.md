@@ -1,72 +1,64 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260615-audit-hardening-p0-p1`
+- Active task id: `20260615-parser-inline-hardening`
 
 | item | value |
 |---|---|
-| active_task_id | `20260615-audit-hardening-p0-p1` |
+| active_task_id | `20260615-parser-inline-hardening` |
 | phase | completed |
 | status | implemented and validated |
 | last_updated | 2026-06-15 |
-| summary | Implemented P0/P1 starter-pack hardening for tooling-router command execution, shared Markdown parsing, run manifest observability, CI pinning, and apply rollback. |
+| summary | Implemented targeted parser migration and tooling-router inline-eval / approval-bypass regression coverage. |
 
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
 | risk_tier | pass | `task_plan.md#Workflow Routing` | high / cross-package workflow-source change |
-| external_research | pass | Python subprocess docs, GitHub Actions SHA pinning guidance, OpenAI agent eval docs | Used to validate lightweight starter-pack repair shape |
-| subagent_precheck | pass | tooling/parser/CI precheck agents | Confirmed P0/P1 issues existed |
-| implementation | pass | changed files manifest | P0/P1 implemented without enterprise runtime scope creep |
-| validation | pass | commands in Validation table | smoke/eval/contract/full profile passed |
-| final_multi_agent_review | pass | security re-review after Post-check 2 fixes | no remaining S0/S1/S2; apply/rollback passed |
+| subagent_precheck | pass | parser and tooling safety precheck reports | confirmed narrow target selection |
+| red_tests | pass | temp fixtures + behavior runner failures before fixes | escaped pipe rows were dropped; approval-bypass fixture failed before tooling-router fix |
+| implementation | pass | changed files manifest | no business project or global Codex Home writes |
+| validation | pass | Validation table | smoke/eval/contract/full profile/diff check passed |
+| final_review | pass | focused read-only subagent review | no S0/S1/S2 findings; S3 cleanup applied |
 
 ## Review / Audit Boundary
 | item | value |
 |---|---|
-| Mode | implementation-completed |
+| Mode | implementation validation |
 | Write authorization | task |
-| Authorization source | user request to implement accepted audit hardening with multi-agent checks |
+| Authorization source | user approved the recommended follow-up optimization |
 | Allowed write scope | workflow source repo starter-pack/root workflow files |
 | Prohibited actions | business source code changes, deploy, database write, global Codex Home modification, enterprise runtime introduction |
-| Finding disposition policy | implemented for accepted P0/P1 only |
-| Transition decision | ready for user review / commit if requested |
+| Finding disposition policy | accepted S1/S2 fixed; S3 deferred |
+| Transition decision | continue validation, then report |
 
 ## Multi-Agent Review Summary
 | stage | role / focus | verdict | disposition |
 |---|---|---|---|
-| Pre-check | tooling security | issue confirmed | accepted; fixed P0 |
-| Pre-check | markdown parser | issue confirmed | accepted; first-phase shared parser |
-| Pre-check | CI/supply-chain/observability | issue confirmed | accepted; low-tax P1 |
-| Post-check 1 | tooling security | needs-fix | found `env -S` and wrapper shell re-entry; fixed |
-| Post-check 1 | apply/rollback | needs-fix | found rollback target/root issues and global rollback gap; fixed |
-| Post-check 2 | tooling security | needs-fix | found malformed Tool Registry fail-open, missing registry coverage fail-open, and interpreter inline eval; fixed |
-| Final | tooling security | pass | no remaining S0/S1/S2 after Post-check 2 fixes |
-| Final | apply/rollback + overall boundary | pass | no S0/S1/S2 |
+| Pre-check | parser migration | issue confirmed | migrate evidence/traceability only |
+| Pre-check | tooling safety | issue confirmed | add node inline eval and `--approved` bypass coverage |
+| Final | focused diff review | pass | no S0/S1/S2; S3 cleanup applied |
 
 ## Changed Files Manifest
 | path | type | reason |
 |---|---|---|
-| `.github/workflows/workflow-contract.yml` | modified | pin Actions to full commit SHAs and fixed Ubuntu runner |
-| `starter-pack/project/.agents/scripts/markdown_table.py` | added | shared Markdown table parser for escaped pipe/code span/strict rows |
-| `starter-pack/project/.agents/scripts/tooling-router.py` | modified | argv execution, unsafe command rejection, strict Tool Registry parse, low-tax run manifest fields |
-| `starter-pack/project/.agents/scripts/workflow_routing.py` | modified | shared parser integration with legacy routing table compatibility |
-| `starter-pack/project/.agents/scripts/validate-run-manifest.py` | modified | warning-level observability field validation |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | parser and command-injection/re-entry smoke fixtures |
-| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | modified | malicious command, malformed table, nested env re-entry eval fixtures |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | apply rollback/global/tamper/force fixtures and copied parser dependency |
-| `starter-pack/scripts/apply-starter-pack.sh` | modified | backup manifest, rollback, project/global root checks, force-safe behavior |
-| `task_plan.md`, `findings.md`, `progress.md` | modified | current task state and final evidence |
+| `starter-pack/project/.agents/scripts/validate-evidence-waivers.py` | modified | use shared Markdown table parser for ledger/waiver extraction |
+| `starter-pack/project/.agents/scripts/validate-traceability.py` | modified | use shared Markdown table parser for scenarios/matrix/ledger extraction |
+| `starter-pack/project/.agents/scripts/tooling-router.py` | modified | fail closed for high-permission Approval misconfiguration before execution |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | add Node inline eval and approval-bypass smoke fixtures |
+| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | modified | add Node inline eval, approval-bypass, and updated approval-policy fixtures |
+| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | add escaped pipe, inline eval, and approval-bypass behavior fixtures |
+| `task_plan.md`, `findings.md`, `progress.md` | modified | current active task state and evidence |
 
 ## Validation
 | command | exit_code | result | artifact |
 |---|---:|---|---|
-| `python3 -m py_compile starter-pack/project/.agents/scripts/markdown_table.py starter-pack/project/.agents/scripts/workflow_routing.py starter-pack/project/.agents/scripts/tooling-router.py starter-pack/project/.agents/scripts/validate-run-manifest.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal |
-| `bash -n starter-pack/scripts/apply-starter-pack.sh && bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | terminal |
-| `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | `/tmp/audit-hardening-smoke-after-reviewfix3.log` |
-| `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | `/tmp/audit-hardening-evals-after-reviewfix3.log` |
-| `bash starter-pack/scripts/verify-starter-pack-contract.sh` | 0 | pass | `/tmp/audit-hardening-contract-after-reviewfix.log` |
-| full profile temp apply + base smoke + full smoke | 0 | pass | `/tmp/audit-hardening-full-apply-after-reviewfix.log`, `/tmp/audit-hardening-full-base-smoke-after-reviewfix.log`, `/tmp/audit-hardening-full-smoke-after-reviewfix.log` |
+| `python3 -m py_compile starter-pack/project/.agents/scripts/validate-evidence-waivers.py starter-pack/project/.agents/scripts/validate-traceability.py starter-pack/project/.agents/scripts/tooling-router.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal |
+| `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | terminal |
+| `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | `/tmp/parser-inline-precommit-smoke.log` |
+| `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | `/tmp/parser-inline-precommit-evals.log` |
+| `bash starter-pack/scripts/verify-starter-pack-contract.sh` | 0 | pass | `/tmp/parser-inline-precommit-contract.log` |
+| full profile temp apply + base smoke + full smoke | 0 | pass | `/tmp/parser-inline-precommit-full-apply.log`, `/tmp/parser-inline-precommit-full-base-smoke.log`, `/tmp/parser-inline-precommit-full-smoke.log` |
 | `git diff --check` | 0 | pass | terminal |
 
 ## Verification Waivers
@@ -77,20 +69,19 @@
 ## Final Evidence Ledger
 | acceptance id | scenario id | case class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
-| R1 | S1, S2 | positive/negative | PASS | smoke/eval + final security re-review | PASS | `/tmp/audit-hardening-smoke-after-reviewfix3.log`, `/tmp/audit-hardening-evals-after-reviewfix3.log` | tooling-router hardening |
-| R2 | S3, S4 | boundary/negative | PASS | smoke/eval parser assertions | PASS | `/tmp/audit-hardening-smoke-final2.log`, `/tmp/audit-hardening-evals-final2.log` | shared parser |
-| R3 | S5 | positive | PASS | manifest writer + validator checks | PASS | `/tmp/audit-hardening-evals-final2.log` | manifest observability |
-| R4 | S2, S4 | negative | PASS | adversarial evals and pinned CI diff | PASS | `.github/workflows/workflow-contract.yml` | CI/eval hardening |
-| R5 | S6 | positive/negative | PASS | rollback restore/outside/force/tamper/global fixtures | PASS | `/tmp/audit-hardening-evals-final2.log` | apply rollback |
-| R6 | S7 | boundary | PASS | final security re-review and apply/rollback review | PASS | session subagent reports | no remaining S0/S1/S2 |
+| R1 | S1, S2 | boundary | PASS | behavior eval escaped pipe fixtures | PASS | `/tmp/parser-inline-precommit-evals.log` | parser migration |
+| R2 | S3, S4 | negative | PASS | smoke/eval Node inline eval fixtures | PASS | `/tmp/parser-inline-precommit-smoke.log`, `/tmp/parser-inline-precommit-evals.log` | inline eval blocking |
+| R3 | S5 | negative | PASS | behavior/eval approval-policy-invalid fixtures | PASS | `/tmp/parser-inline-precommit-evals.log` | approval bypass prevention |
+| R4 | S6 | boundary | PASS | smoke/eval/contract/full profile/diff check and focused review | PASS | `/tmp/parser-inline-precommit-contract.log`, `/tmp/parser-inline-precommit-full-apply.log`, `/tmp/parser-inline-precommit-full-base-smoke.log`, `/tmp/parser-inline-precommit-full-smoke.log`, subagent report | scope check |
+| R5 | S6 | boundary | PASS | root handoff file review and focused review | PASS | `task_plan.md`, `findings.md`, `progress.md`, subagent report | three-file consistency |
 
 ## Execution Loop Health
 | item | value |
 |---|---|
 | exit_reason | completed |
-| failed_command_or_tool | intermediate smoke/eval failures while tightening parser/rollback/security fixtures |
-| failure_signature | tool hardening gaps found by reviewers: `env -S`, wrapper shell re-entry, rollback tampered roots/global-dir, malformed Tool Registry fail-open, interpreter inline eval |
-| retry_count | 4 |
+| failed_command_or_tool | intermediate behavior eval showed approval bypass expectation mismatch before fix |
+| failure_signature | high-permission `Approval: none` + `--approved` path |
+| retry_count | 1 |
 | changed_strategy | yes |
 | blocker | none |
 

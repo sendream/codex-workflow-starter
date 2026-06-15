@@ -2033,6 +2033,85 @@ fi
 cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
 # Tooling Map
 
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | node-inline-secret | required | security check | node -e 'require("fs").writeFileSync("node-inline-ran","x")' | block | security | none | local | read-only | none | test |
+EOF
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --run-id run_node_inline >$SMOKE_TMP/tooling-router-node-inline.json; then
+  fail "tooling-router rejects node inline eval commands"
+else
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-node-inline.json "$tooling_tmp"
+import json, sys
+from pathlib import Path
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["selected"][0]["reason"] == "unsafe-command"
+assert data["selected"][0]["command_error"] == "inline-eval"
+assert data["run_blockers"]
+assert not (root / "node-inline-ran").exists()
+PY
+  then
+    pass "tooling-router rejects node inline eval commands"
+  else
+    fail "tooling-router rejects node inline eval commands"
+  fi
+fi
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --approved --run-id run_node_inline_approved >$SMOKE_TMP/tooling-router-node-inline-approved.json; then
+  fail "tooling-router approval cannot bypass node inline eval commands"
+else
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-node-inline-approved.json "$tooling_tmp"
+import json, sys
+from pathlib import Path
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["selected"][0]["reason"] == "unsafe-command"
+assert data["selected"][0]["command_error"] == "inline-eval"
+assert data["run_blockers"]
+assert not (root / "node-inline-ran").exists()
+PY
+  then
+    pass "tooling-router approval cannot bypass node inline eval commands"
+  else
+    fail "tooling-router approval cannot bypass node inline eval commands"
+  fi
+fi
+
+cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | approval-policy-invalid-secret | required | security check | printf should-not-run | block | security | none | local | repo-write | none | test |
+EOF
+
+if python3 "$tooling_tmp/.agents/scripts/tooling-router.py" --root "$tooling_tmp" --mode run --format json --approved --run-id run_approval_policy_invalid >$SMOKE_TMP/tooling-router-approval-policy-invalid.json; then
+  fail "tooling-router approval cannot bypass high-permission Approval misconfiguration"
+else
+  if python3 - <<'PY' $SMOKE_TMP/tooling-router-approval-policy-invalid.json
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["exit_code"] == 4
+assert data["selected"][0]["action"] == "configure"
+assert data["selected"][0]["reason"] == "approval-policy-invalid"
+assert data["run_blockers"]
+assert not data.get("results")
+PY
+  then
+    pass "tooling-router approval cannot bypass high-permission Approval misconfiguration"
+  else
+    fail "tooling-router approval cannot bypass high-permission Approval misconfiguration"
+  fi
+fi
+
+cat > "$tooling_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
 ## Auxiliary Notes
 | Name | Notes |
 |---|---|

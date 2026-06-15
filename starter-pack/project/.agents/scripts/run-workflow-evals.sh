@@ -280,7 +280,7 @@ EOF
 
   behavior_policy_approval_json="$behavior_tmp/workflow-behavior-policy-approval.json"
   if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_policy_approval >"$behavior_policy_approval_json"; then
-    fail "behavior eval: tooling-router policy-blocks high-permission tools without Approval required"
+    fail "behavior eval: tooling-router rejects high-permission tools missing Approval required"
   else
     if python3 - <<'PY' "$behavior_policy_approval_json" "$behavior_tmp"
 import json
@@ -289,17 +289,40 @@ from pathlib import Path
 
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 root = Path(sys.argv[2])
-assert data["exit_code"] == 3
-assert data["approval_required"][0]["reason"] == "policy-approval-required"
-assert data["approval_required"][0]["write_scope"] == "repo-write"
+assert data["exit_code"] == 4
+assert data["selected"][0]["action"] == "configure"
+assert data["selected"][0]["reason"] == "approval-policy-invalid"
+assert data["run_blockers"]
 assert not data.get("results")
 assert data["artifact"].startswith(".agent-state/runs/run_policy_approval/")
 assert (root / data["artifact"]).exists()
 PY
     then
-      pass "behavior eval: tooling-router policy-blocks high-permission tools without Approval required"
+      pass "behavior eval: tooling-router rejects high-permission tools missing Approval required"
     else
-      fail "behavior eval: tooling-router policy-blocks high-permission tools without Approval required"
+      fail "behavior eval: tooling-router rejects high-permission tools missing Approval required"
+    fi
+  fi
+
+  behavior_policy_approval_approved_json="$behavior_tmp/workflow-behavior-policy-approval-approved.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --approved --run-id run_policy_approval_approved >"$behavior_policy_approval_approved_json"; then
+    fail "behavior eval: tooling-router approval cannot bypass high-permission Approval misconfiguration"
+  else
+    if python3 - <<'PY' "$behavior_policy_approval_approved_json"
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["exit_code"] == 4
+assert data["selected"][0]["action"] == "configure"
+assert data["selected"][0]["reason"] == "approval-policy-invalid"
+assert data["run_blockers"]
+assert not data.get("results")
+PY
+    then
+      pass "behavior eval: tooling-router approval cannot bypass high-permission Approval misconfiguration"
+    else
+      fail "behavior eval: tooling-router approval cannot bypass high-permission Approval misconfiguration"
     fi
   fi
 
@@ -684,6 +707,63 @@ PY
       pass "behavior eval: tooling-router rejects interpreter inline eval commands"
     else
       fail "behavior eval: tooling-router rejects interpreter inline eval commands"
+    fi
+  fi
+
+  cat > "$behavior_tmp/.agents/references/tooling-map.md" <<'EOF'
+# Tooling Map
+
+## Tool Registry
+| Tool class | Tool | Status | Trigger | Command | Blocking policy | Owner | Approval | Sandbox | Write scope | Network | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| secret-scan | behavior-node-inline | required | security check | node -e 'require("fs").writeFileSync("behavior-node-inline-ran","x")' | block | security | none | local | read-only | none | behavior eval |
+EOF
+
+  behavior_node_inline_json="$behavior_tmp/workflow-behavior-node-inline.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --run-id run_node_inline >"$behavior_node_inline_json"; then
+    fail "behavior eval: tooling-router rejects node inline eval commands"
+  else
+    if python3 - <<'PY' "$behavior_node_inline_json" "$behavior_tmp"
+import json
+import sys
+from pathlib import Path
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["selected"][0]["reason"] == "unsafe-command"
+assert data["selected"][0]["command_error"] == "inline-eval"
+assert data["run_blockers"]
+assert not (root / "behavior-node-inline-ran").exists()
+PY
+    then
+      pass "behavior eval: tooling-router rejects node inline eval commands"
+    else
+      fail "behavior eval: tooling-router rejects node inline eval commands"
+    fi
+  fi
+
+  behavior_node_inline_approved_json="$behavior_tmp/workflow-behavior-node-inline-approved.json"
+  if python3 "$behavior_tmp/.agents/scripts/tooling-router.py" --root "$behavior_tmp" --mode run --format json --approved --run-id run_node_inline_approved >"$behavior_node_inline_approved_json"; then
+    fail "behavior eval: tooling-router approval cannot bypass node inline eval commands"
+  else
+    if python3 - <<'PY' "$behavior_node_inline_approved_json" "$behavior_tmp"
+import json
+import sys
+from pathlib import Path
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+root = Path(sys.argv[2])
+assert data["exit_code"] == 4
+assert data["selected"][0]["reason"] == "unsafe-command"
+assert data["selected"][0]["command_error"] == "inline-eval"
+assert data["run_blockers"]
+assert not (root / "behavior-node-inline-ran").exists()
+PY
+    then
+      pass "behavior eval: tooling-router approval cannot bypass node inline eval commands"
+    else
+      fail "behavior eval: tooling-router approval cannot bypass node inline eval commands"
     fi
   fi
 

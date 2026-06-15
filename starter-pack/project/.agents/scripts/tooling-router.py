@@ -518,6 +518,9 @@ def select_tools(
         if query_policy_issue:
             action = "configure"
             reason = "graph-code-query-policy-invalid"
+        elif entry.tool_class not in RUN_DISABLED_TOOL_CLASSES and approval_misconfigured(entry):
+            action = "configure"
+            reason = "approval-policy-invalid"
         elif entry.tool_class in RUN_DISABLED_TOOL_CLASSES:
             action = "skip"
             tool_name = str(entry.tool).lower()

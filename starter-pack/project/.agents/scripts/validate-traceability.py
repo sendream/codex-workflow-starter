@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import markdown_table as md
 import workflow_routing as wr
 
 
@@ -94,14 +95,6 @@ def get_first(row: dict[str, str], *keys: str) -> str:
     return ""
 
 
-def split_markdown_row(line: str) -> list[str]:
-    return [clean_cell(cell) for cell in line.strip().strip("|").split("|")]
-
-
-def is_separator_row(cells: list[str]) -> bool:
-    return bool(cells) and all(set(cell) <= {"-", ":", " "} for cell in cells)
-
-
 def extract_section(markdown_text: str, heading: str) -> list[str]:
     lines = markdown_text.splitlines()
     in_section = False
@@ -119,22 +112,13 @@ def extract_section(markdown_text: str, heading: str) -> list[str]:
 
 def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
     section = extract_section(markdown_text, heading)
-    header: list[str] | None = None
     rows: list[dict[str, str]] = []
-    for line in section:
-        if not line.strip().startswith("|"):
-            continue
-        cells = split_markdown_row(line)
-        if not cells:
-            continue
-        if header is None:
-            header = [normalize_key(cell) for cell in cells]
-            continue
-        if is_separator_row(cells):
-            continue
-        if len(cells) != len(header):
-            continue
-        rows.append(dict(zip(header, cells)))
+    for table in md.parse_markdown_tables("\n".join(section), strict=False):
+        header = [normalize_key(cell) for cell in table.headers]
+        for cells in table.rows:
+            if len(cells) != len(header):
+                continue
+            rows.append(dict(zip(header, cells)))
     return rows
 
 
