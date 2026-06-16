@@ -792,6 +792,9 @@ Terminology / exact literals：
 - 反馈候选是派生改进输入，不是第二状态源、不是 backlog、不是自动 eval / skill / reference 生成器。
 - 候选落点只允许：`eval-candidate`、`knowledge-candidate`、`metric-candidate`、`validator-candidate`、`none / not-needed`。
 - 候选反馈必须带机制归因字段：`task_epoch`、`mechanism_id`、`introduced_at`、`applies_from`、`source_baseline`。用 `legacy / migration / current` 区分旧任务、迁移期和当前机制样本；不要把机制引入前的历史任务直接当成当前机制负收益证据。
+- 候选反馈必须带 `attribution_type`：`knowledge-gap / skill-defect / execution-lapse / validator-gap / reviewer-gap / tooling-gap / environment-debt / docs-drift / external-change / routing-gap / template-gap`，或 `not-needed`。归因只决定候选落点，不自动授权修改。
+- `execution-lapse` 表示 agent 没有遵守已有有效规则；它不能直接推动 `local-skill`、`reference`、`template` 或 `knowledge-promotion` 更新。只能进入 reminder / common-pitfall / reviewer calibration / eval candidate / no-change 这类候选。
+- `eval-candidate` 必须写明 positive fixture、negative / forbidden fixture 和 failure oracle，或引用已覆盖的 case。不要从单个失败样本直接生成全局规则。
 - 只有后续明确的 workflow 维护任务才能把候选转成 eval fixture、reference 更新、validator 改动或 skill 改动。
 - Trace-to-Eval Intake 只记录 expected behavior、observed behavior、source artifact、机制适用基线和候选 eval 类型；它不自动生成 eval，不进默认 CI，也不替代 `validator-map.md`。
 - Reviewer Calibration Summary 用来衡量只读 reviewer 的实际收益：记录 started、findings_total、accepted/rejected/needs-more-evidence、evidence_levels、timeout/incomplete 和是否改变主计划；不要用它反向授权更多 reviewer。
@@ -819,6 +822,8 @@ Local skill creation and update are assessment-gated, not automatic. The workflo
 - Skill 不能自动修改自己；执行中发现缺口时，先写入 `findings.md` / `progress.md`，收口再评估。
 - 项目事实变更时先更新 `.agents/references/`，再更新 skill 的引用或 SOP；references are source of truth, skills are SOP.
 - `Local Skill Candidate Log` 只记录候选，不记录负责人、截止日期或状态流转；它不是 issue tracker 或第二套任务系统。
+- `update-needed`、`recommend-create`、`recommend-promote` 必须先有调用证据、silent-bypass 检查、过拟合 / hardcoded literal 检查和 positive + negative trigger eval guard。缺少这些证据时只能写 `candidate` 或 `defer`。
+- Silent-bypass 是独立风险：如果 skill 看起来正确但真实任务没有触发 / 没有被加载，不能声称 skill 有收益，也不能作为 promote 证据；应记录为 skill trigger / routing candidate。
 - 创建或更新 skill 必须走 `$skill-creator`、`.agents/scripts/validate-local-skills.py`、workflow smoke / eval。
 
 适合 skill 化：

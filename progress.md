@@ -1,112 +1,151 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260615-quant-feedback-closeout-hardening`
+- Active task id: `20260617-experience-harness-feedback-loop`
 
 | item | value |
 |---|---|
-| active_task_id | `20260615-quant-feedback-closeout-hardening` |
-| phase | validation complete |
-| status | implemented and locally validated |
-| last_updated | 2026-06-15 |
-| summary | Hardened strict closeout around started reviewer results, campaign manifests, repeated same-class waivers, external content boundaries, release UI/browser durable evidence, CodeGraph trial authorization/metrics, and full profile active task detection. |
+| active_task_id | `20260617-experience-harness-feedback-loop` |
+| phase | validation |
+| status | completed |
+| last_updated | 2026-06-17 |
+| summary | Integrated evidence-driven experience attribution, eval guard, progress intake validation, and local skill audit checks into existing feedback-loop workflow structures. |
 
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
 | risk_tier | pass | `task_plan.md#Workflow Routing` | high / cross-package workflow-source change |
-| multi_agent_review | pass | subagent findings | four-role review identified already-fixed vs still-valid gaps |
-| implementation | pass | changed files manifest | starter-pack validators/templates/evals/full hook only |
-| behavior_evals | pass | `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | full deterministic behavior suite passed |
-| base_smoke | pass | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | base smoke passed |
-| full_profile_smoke | pass | temp apply + `.agents/scripts/verify-workflow-smoke.sh` | full profile overlay smoke passed |
+| multi_agent_review | pass | subagent summaries | official practice, repo gap, and flow-tax reviews completed |
+| external_research | pass | OpenAI / Anthropic / ADK / LangSmith / SWE-agent / OpenHands / arXiv references | pattern absorbed, runtime rejected |
+| implementation | pass | changed files manifest | starter-pack base only |
+| validation | pass | py_compile; behavior evals; smoke; workflow evals; self-check | all required local checks completed |
+| trace_to_eval_intake | candidate | `findings.md#Real Task Feedback Loop` | candidate-only; no auto eval generation |
 
 ## Review / Audit Boundary
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user approved fixing the identified workflow gaps |
+| Authorization source | user approved implementing the multi-agent-audited workflow fixes |
 | Allowed write scope | workflow source repo starter-pack/root workflow files |
-| Prohibited actions | business source code changes, deploy, database write, global Codex Home modification, default dynamic runner introduction |
+| Prohibited actions | business source code changes, deploy, database write, global Codex Home modification, default dynamic runner introduction, automatic skill self-editing |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
+
+## Changed Files Manifest
+| path | type | reason |
+|---|---|---|
+| `starter-pack/project/.agents/templates/findings.md` | modified | add attribution/eval-guard/skill audit fields |
+| `starter-pack/project/.agents/templates/progress.md` | modified | add structured Trace-to-Eval attribution fields |
+| `starter-pack/project/.agents/references/workflow-details.md` | modified | document experience-to-harness feedback loop boundaries |
+| `starter-pack/project/.agents/references/validator-map.md` | modified | document expanded validator responsibility |
+| `starter-pack/project/.agents/scripts/validate-knowledge-promotion.py` | modified | enforce attribution, eval guard, and local skill audit structure |
+| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | add positive and negative regression fixtures |
+| `starter-pack/project/.agents/evals/case-36-local-skill-promotion.md` | modified | document local skill audit fixture expectations |
+| `starter-pack/project/.agents/evals/case-41-knowledge-promotion-validator.md` | modified | document feedback-loop validator expectations |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | assert new workflow text exists |
+| root three files | modified | active task handoff and closeout |
+
+## Trace-to-Eval Intake
+| signal | source trace / artifact | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate eval type | eval guard | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | subagent repo audit | validator-gap | feedback rows should prove attribution and eval guard | existing validator only checked evidence/cohort | current | knowledge-promotion-validator | 2026-06-17 | current task | current audit | behavior fixture | positive+negative+failure-oracle | eval-candidate |
+
+## Validation
+| command | exit_code | result | artifact |
+|---|---:|---|---|
+| `python3 -m py_compile starter-pack/project/.agents/scripts/validate-knowledge-promotion.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | command output |
+| `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | `/tmp/codex-workflow-behavior.log` |
+| `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | command output |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | command output |
+| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | command output |
+| `python3 starter-pack/project/.agents/scripts/validate-knowledge-promotion.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --strict-trigger --format json` | 0 | pass | command output |
+| `python3 starter-pack/project/.agents/scripts/validate-task-closeout.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --strict-trigger --format json` | 0 | pass | `/tmp/codex-workflow-closeout.json` |
+| `python3 starter-pack/project/.agents/scripts/validate-active-task-migration.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --format json` | 0 | pass | `/tmp/codex-workflow-active-migration.json` |
+| `git diff --check` | 0 | pass | command output |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | yes | not-needed |
+
+## Final Evidence Ledger
+| acceptance id | scenario id | case class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| R1 | S1 | failure-path | PASS | behavior eval | PASS | manual note: `run_behavior_evals.py` exited 0 and covered missing attribution | attribution enum enforcement |
+| R2 | S2 | failure-path | PASS | behavior eval | PASS | manual note: `run_behavior_evals.py` exited 0 and covered execution-lapse rewrite rejection plus allowed eval candidate | execution-lapse routing restriction |
+| R3 | S3 | boundary | PASS | behavior eval | PASS | manual note: `run_behavior_evals.py` exited 0 and covered missing guard plus already-covered guard | positive/negative/failure oracle guard |
+| R4 | S4 | boundary | PASS | behavior eval | PASS | manual note: `run_behavior_evals.py` exited 0 and covered progress intake parsing plus missing-intake rejection | progress intake parsing |
+| R5 | S5 | failure-path | PASS | behavior eval | PASS | manual note: `run_behavior_evals.py` exited 0 and covered local skill audit rejection and low-tax candidate pass | local skill audit |
+| R6 | S6 | positive | PASS | smoke/eval | PASS | manual note: `verify-workflow-smoke.sh` and `run-workflow-evals.sh` exited 0 | no tracker/no auto generation |
+
+## Execution Loop Health
+| item | value |
+|---|---|
+| exit_reason | completed |
+| failed_command_or_tool | none |
+| failure_signature | none |
+| retry_count | 0 |
+| changed_strategy | not-needed |
+| blocker | none |
 
 ## Isolated Reviewer
 | item | value |
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | Current high workflow-source task used earlier multi-view research to identify gaps; final packet-based reviewer复核 is the next action after local validation, so no started reviewer result is claimed here. |
-| Authorization scope | not-needed |
+| Reason | high workflow-source governance change; exploratory multi-agent review completed; formal Role Reviewer packet not needed because this is not release/external-system and has no domain security/deploy risk |
+| Authorization scope | none |
 | Authorization source | not-needed |
 | Start required | no |
+| Runtime policy status | not-needed |
 | Start result | not-needed |
 | Reviewer tool | not-needed |
-| Input package | not-created |
+| Model policy | not-needed |
+| Reasoning effort | not-needed |
+| Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
+| Input package | not-needed |
 | Packet validator status | not-needed |
 | Packet validator command | not-needed |
 | Packet validator exit code | not-needed |
 | Packet validator artifact | not-needed |
-| Runtime policy status | not-needed |
-| Runtime-enforced budget | not-needed |
-| Fallback | local S0/S1 workflow hardening review plus deterministic validators before final packet-based subagent复核 |
+| Review focus | mixed |
+| Secret handling | not-needed |
+| Verdict | not-needed |
+| Disposition | not-needed |
+| Fallback | not-needed |
 
-## Changed Files Manifest
-| path | type | reason |
-|---|---|---|
-| `starter-pack/project/.agents/scripts/validate-role-review-packet.py` | modified | support `--require-result` for started reviewer closeout |
-| `starter-pack/project/.agents/scripts/validate-task-closeout.py` | modified | enforce reviewer result artifact, external content boundary artifact, release UI/browser evidence, and safer artifact signal handling |
-| `starter-pack/project/.agents/scripts/validate-evidence-waivers.py` | modified | enforce repeated waiver Tooling Gap Debt threshold under strict trigger |
-| `starter-pack/project/.agents/scripts/validate-workflow-trace-consistency.py` | modified | enforce CodeGraph trial Pilot Effect metrics and narrow release artifact signals |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | add positive/negative regressions for the new checks |
-| `starter-pack/project/.agents/templates/task_plan.md` | modified | document exact `not-needed` scenario sentinel |
-| `starter-pack/project/.agents/templates/progress.md` | modified | document warning-only manifest observability and external content boundary artifact |
-| `starter-pack/project/.agents/templates/role-review-packet.md` | modified | document result artifact requirement for typed started reviewers |
-| `starter-pack/profiles/full/project/.agents/scripts/planning-hook.py` | modified | detect `# Active Task:` heading fallback |
-| `task_plan.md`, `findings.md`, `progress.md` | modified | current task state and handoff |
-
-## Validation
-| command | exit_code | result | artifact |
-|---|---:|---|---|
-| `python3 -m py_compile starter-pack/project/.agents/scripts/validate-task-closeout.py starter-pack/project/.agents/scripts/validate-role-review-packet.py starter-pack/project/.agents/scripts/validate-evidence-waivers.py starter-pack/project/.agents/scripts/validate-workflow-trace-consistency.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py starter-pack/profiles/full/project/.agents/scripts/planning-hook.py` | 0 | pass | terminal |
-| `git diff --check` | 0 | pass | terminal |
-| `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | terminal |
-| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | terminal |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | terminal |
-| full profile temp apply + smoke | 0 | pass | temp project under `/tmp` |
-
-## Verification Waivers
-| check | reason | substitute evidence | allowed to ship | owner / follow-up |
-|---|---|---|---|---|
-| GitHub Actions cloud run status | not checked in this local implementation task | local py_compile, diff check, behavior evals, base smoke, and full profile temp apply smoke | yes | check GitHub Actions after push if needed |
-
-## Final Evidence Ledger
-| acceptance id | scenario id | case class | matrix status | supplemental evidence | final status | artifact | notes |
-|---|---|---|---|---|---|---|---|
-| R1 | S1 | failure-path | PASS | manual note: `run_behavior_evals.py` exit 0 covered normal and campaign started reviewer missing result failures | PASS | manual note: local terminal validation, 2026-06-15 | started reviewer missing result fails |
-| R2 | S2 | boundary | PASS | manual note: `run_behavior_evals.py` exit 0 covered repeated waiver same-class/unrelated-debt fixtures | PASS | manual note: local terminal validation, 2026-06-15 | repeated waiver debt threshold enforced by class |
-| R3 | S3 | boundary | PASS | manual note: `run_behavior_evals.py` exit 0 covered progress and task_plan external content boundary fixtures | PASS | manual note: local terminal validation, 2026-06-15 | external content boundary artifact required |
-| R4 | S4 | failure-path | PASS | manual note: `run_behavior_evals.py` exit 0 covered release UI/browser passing, failing, missing-artifact, and no-ship waiver fixtures | PASS | manual note: local terminal validation, 2026-06-15 | release UI/browser durable evidence required |
-| R5 | S5 | boundary | PASS | manual note: `run_behavior_evals.py` exit 0 covered CodeGraph Pilot Effect metric fixtures | PASS | manual note: local terminal validation, 2026-06-15 | CodeGraph trial metrics required |
-| R6 | S6 | boundary | PASS | manual note: `validate-run-manifest.py` warning-only observability fixture passed through behavior eval | PASS | manual note: local terminal validation, 2026-06-15 | observability remains warning-only |
-| R7 | S7 | positive | PASS | manual note: full profile temp apply plus `.agents/scripts/verify-workflow-smoke.sh` exit 0 | PASS | manual note: local terminal validation, 2026-06-15 | full profile hook compatibility verified |
-| R8 | S8 | failure-path | PASS | manual note: `run_behavior_evals.py` exit 0 covered campaign manifest closeout missing-result fixture | PASS | manual note: local terminal validation, 2026-06-15 | campaign manifest closeout validation enforced |
-| R9 | S9 | failure-path | PASS | manual note: `run_behavior_evals.py` exit 0 covered escaped boundary and outside UI artifact fixtures | PASS | manual note: local terminal validation, 2026-06-15 | evidence path boundary enforced |
-| R10 | S10 | failure-path | PASS | manual note: `run_behavior_evals.py` exit 0 covered CodeGraph query-only trial without explicit authorization | PASS | manual note: local terminal validation, 2026-06-15 | CodeGraph trial authorization enforced |
-
-## Execution Loop Health
+## Reviewer Start Authority
 | item | value |
 |---|---|
-| exit_reason | completed |
-| failed_command_or_tool | behavior eval during development |
-| failure_signature | release artifact false-positive from `package` literal; repeated waiver fixture missing A1/A2 waiver links; CodeGraph fixture note contained forbidden `auto hook` phrase |
-| retry_count | 3 |
-| changed_strategy | yes |
-| blocker | none |
+| Authority mode | not-needed |
+| Authority source | not-needed |
+| Scope | not-needed |
+| Active task id | `20260617-experience-harness-feedback-loop` |
+| Run ID | not-needed |
+| Repo path | `/home/lsy/code/codex-workflow` |
+| Authorized roles | not-needed |
+| Max reviewers | 0 |
+| External model allowed | no |
+| Expires | not-needed |
+| Runtime policy status | not-needed |
+| Runtime-enforced budget | not-needed |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| not-needed | high workflow-source governance change assessed | not-needed | mixed | not-needed | not-needed | none |
+
+## Final Multi-Agent Review
+| role | result | disposition |
+|---|---|---|
+| coverage reviewer | pass | missing/invalid attribution, local skill audit, execution-lapse allowed path, and already-covered fixtures confirmed |
+| closeout reviewer | pass | task closeout and active migration gates pass; no missing run artifact references |
+| architecture reviewer | pass | no runner, memory runtime, second state source, automatic promotion, or fast path tax added |
 
 ## Handoff
-- Current phase: validation complete.
-- Next action: commit and push workflow source, then sync known business projects.
+- Current phase: completed.
+- Next action: final response or commit/push if the user explicitly asks.
 - Scope: workflow source repo only.
-- Prohibited during this task: business source code changes, deploy, DB writes, global Codex Home writes, default dynamic runner introduction.
+- Business projects, global Codex Home, deploy targets, and default dynamic runner behavior were not modified.

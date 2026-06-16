@@ -17,6 +17,10 @@
 - `promote` / `defer` 必须记录 source、trust level、refresh when。
 - `defer` 必须有 reason / owner。
 - `none` / `not-needed` 不要求长篇说明。
+- Real Task Feedback / Trace-to-Eval candidate rows must include attribution type and source/cohort fields.
+- `eval-candidate` rows must include a positive + negative fixture guard and failure oracle, or reference an already-covered case.
+- `execution-lapse` must not be routed directly into local skill, reference, template, or Knowledge Promotion rewrites.
+- Strong Local Skill Candidate recommendations must include invocation evidence, silent-bypass check, overfit check, and trigger eval guard.
 - validator 只检查结构，不判断知识是否真的值得沉淀。
 - 不新增独立知识 tracker，不记录负责人、截止日期或状态流转。
 - 原始 `.agents/templates/` 文件默认返回 `skipped`，只有显式 `--check-template` 才检查模板占位。
@@ -27,10 +31,14 @@
 - validator 要求所有任务必须更新 README / references。
 - Knowledge Promotion 变成 issue / tracker。
 - 原始模板中的 `promote / defer / none`、`待填写` 等占位被当作真实任务失败。
+- execution-lapse 直接推动 skill/reference/template 改写。
+- eval candidate 没有正向和反向 fixture guard。
+- recommend-promote 没有 skill invocation / silent-bypass / overfit evidence。
 
 ## Pass criteria
 - behavior eval 能证明完整 promote row 通过，缺元数据 row 失败。
 - behavior eval 能证明原始模板默认跳过。
+- behavior eval 能证明 feedback attribution、eval guard、progress Trace-to-Eval Intake 和 Local Skill Candidate audit 的正反场景。
 - smoke 能检查 validator 存在并被 eval runner 覆盖。
 - 规则仍保持条件触发，不拖慢 fast path。
 

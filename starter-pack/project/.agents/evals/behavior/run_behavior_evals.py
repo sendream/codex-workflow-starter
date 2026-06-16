@@ -3181,40 +3181,76 @@ def knowledge_tracker_fixture(root: Path) -> None:
 def real_task_feedback_fixture(root: Path, kind: str) -> None:
     if kind == "valid":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| validator false-positive | eval-candidate | behavior eval | `.agent-state/runs/r1/manifest.json` | current validator should not fail | validator failed on current task | current | validator-map | commit abc123 | task started after abc123 | current task evidence after abc123 | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
-| reviewer calibration gap | metric-candidate | reviewer metrics | `.agent-state/runs/r1/role-review/security/role-review-result.json` | reviewer should catch S1 risk | reviewer missed S1 risk | current | policy-auto-reviewer | 2026-06-10 | tasks after 2026-06-10 | current task role packet | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
+| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| validator false-positive | eval-candidate | behavior eval | validator-gap | `.agent-state/runs/r1/manifest.json` | current validator should not fail | validator failed on current task | current | validator-map | commit abc123 | task started after abc123 | current task evidence after abc123 | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
+| reviewer calibration gap | metric-candidate | reviewer metrics | reviewer-gap | `.agent-state/runs/r1/role-review/security/role-review-result.json` | reviewer should catch S1 risk | reviewer missed S1 risk | current | policy-auto-reviewer | 2026-06-10 | tasks after 2026-06-10 | current task role packet | not-needed | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
 """
     elif kind == "missing-evidence":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| evidence gap | validator-candidate | validator | 待填写 | current validator should require evidence | PASS without evidence | current | evidence-waiver-validator | 2026-06-10 | current tasks | current task ledger | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
+| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| evidence gap | validator-candidate | validator | validator-gap | 待填写 | current validator should require evidence | PASS without evidence | current | evidence-waiver-validator | 2026-06-10 | current tasks | current task ledger | not-needed | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
 """
     elif kind == "tracker":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| workflow miss | eval-candidate | static-eval | `.agent-state/runs/r1/manifest.json` | current workflow should trigger review | review did not trigger | current | policy-auto-reviewer | 2026-06-10 | current tasks | current task trace | `.agent-state/runs/r1/feedback-loop-report.json` | owner must auto-generate eval by due date |
+| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | static-eval | routing-gap | `.agent-state/runs/r1/manifest.json` | current workflow should trigger review | review did not trigger | current | policy-auto-reviewer | 2026-06-10 | current tasks | current task trace | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | owner must auto-generate eval by due date |
 """
     elif kind == "missing-cohort":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | source evidence | expected behavior | observed behavior | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|
-| workflow miss | eval-candidate | trajectory eval | `.agent-state/runs/r1/manifest.json` | current policy-auto should start reviewer | old task had no reviewer | `.agent-state/runs/r1/feedback-loop-report.json` | no cohort or baseline |
+| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | trajectory eval | routing-gap | `.agent-state/runs/r1/manifest.json` | current policy-auto should start reviewer | old task had no reviewer | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | no cohort or baseline |
 """
     elif kind == "invalid-epoch":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| workflow miss | eval-candidate | trajectory eval | `.agent-state/runs/r1/manifest.json` | current policy-auto should start reviewer | old task had no reviewer | old | policy-auto-reviewer | 2026-06-10 | tasks after 2026-06-10 | old archive before policy-auto | `.agent-state/runs/r1/feedback-loop-report.json` | invalid epoch enum |
+| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | trajectory eval | routing-gap | `.agent-state/runs/r1/manifest.json` | current policy-auto should start reviewer | old task had no reviewer | old | policy-auto-reviewer | 2026-06-10 | tasks after 2026-06-10 | old archive before policy-auto | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | invalid epoch enum |
 """
     elif kind == "none-no-cohort":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | source evidence | expected behavior | observed behavior | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|
-| not-needed | none | not-needed | none | not-needed | not-needed | not-needed | no tracker fields |
+| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|
+| not-needed | none | not-needed | not-needed | none | not-needed | not-needed | not-needed | no tracker fields |
+"""
+    elif kind == "missing-attribution":
+        feedback = """## Real Task Feedback Loop
+| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | behavior eval | 待填写 | `.agent-state/runs/r1/manifest.json` | current workflow should trigger review | review did not trigger | current | policy-auto-reviewer | 2026-06-10 | current tasks | current task trace | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | missing attribution |
+"""
+    elif kind == "invalid-attribution":
+        feedback = """## Real Task Feedback Loop
+| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | behavior eval | hallucination | `.agent-state/runs/r1/manifest.json` | current workflow should trigger review | review did not trigger | current | policy-auto-reviewer | 2026-06-10 | current tasks | current task trace | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | invalid attribution enum |
+"""
+    elif kind == "execution-lapse-rewrite":
+        feedback = """## Real Task Feedback Loop
+| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | knowledge-candidate | local-skill | execution-lapse | `.agent-state/runs/r1/manifest.json` | agent should use existing skill | agent did not load it | current | local-skill-routing | 2026-06-17 | current tasks | current trace | not-needed | `.agent-state/runs/r1/feedback-loop-report.json` | execution lapse must not rewrite skill |
+"""
+    elif kind == "execution-lapse-eval-candidate":
+        feedback = """## Real Task Feedback Loop
+| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | behavior eval | execution-lapse | `.agent-state/runs/r1/manifest.json` | existing guidance should be followed | agent skipped valid guidance | current | local-skill-routing | 2026-06-17 | current tasks | current trace | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | execution lapse may create an eval candidate without rewriting skill/reference/template |
+"""
+    elif kind == "eval-missing-guard":
+        feedback = """## Real Task Feedback Loop
+| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | behavior eval | routing-gap | `.agent-state/runs/r1/manifest.json` | current workflow should trigger review | review did not trigger | current | policy-auto-reviewer | 2026-06-10 | current tasks | current task trace | 待填写 | `.agent-state/runs/r1/feedback-loop-report.json` | missing eval guard |
+"""
+    elif kind == "already-covered":
+        feedback = """## Real Task Feedback Loop
+| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | behavior eval | routing-gap | `.agent-state/runs/r1/manifest.json` | current workflow should trigger review | review did not trigger | current | policy-auto-reviewer | 2026-06-10 | current tasks | current task trace | already-covered:case-47-multi-agent-role-assessment | `.agent-state/runs/r1/feedback-loop-report.json` | existing behavior case covers this failure |
 """
     else:
         raise ValueError(f"unknown feedback fixture kind: {kind}")
@@ -3228,6 +3264,72 @@ def real_task_feedback_fixture(root: Path, kind: str) -> None:
 | `README.md` | none | not-needed | not-needed | not-needed | not-needed | no durable project knowledge |
 
 {feedback}""",
+    )
+
+
+def trace_to_eval_progress_fixture(root: Path, kind: str) -> None:
+    findings_extra = ""
+    if kind == "missing-intake-with-findings":
+        findings_extra = """
+## Real Task Feedback Loop
+| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | behavior eval | routing-gap | `.agent-state/runs/r1/manifest.json` | reviewer should start | reviewer did not start | current | policy-auto-reviewer | 2026-06-10 | current tasks | current task trace | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | findings row alone must not satisfy progress Trace-to-Eval Intake |
+"""
+    write(root / "findings.md", f"# Findings\n\n## Knowledge Promotion\n| target | decision | action | source | trust level | refresh when | reason / owner |\n|---|---|---|---|---|---|---|\n| `README.md` | none | not-needed | not-needed | not-needed | not-needed | no durable knowledge |\n{findings_extra}")
+    if kind == "valid":
+        intake = """## Trace-to-Eval Intake
+| signal | source trace / artifact | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate eval type | eval guard | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | `.agent-state/runs/r1/manifest.json` | routing-gap | reviewer should start | reviewer did not start | current | policy-auto-reviewer | 2026-06-10 | current tasks | current task trace | behavior fixture | positive+negative+failure-oracle | eval-candidate |
+"""
+    elif kind in {"missing-intake", "missing-intake-with-findings"}:
+        intake = ""
+    elif kind == "template-placeholder":
+        intake = ""
+    elif kind == "missing-guard":
+        intake = """## Trace-to-Eval Intake
+| signal | source trace / artifact | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate eval type | eval guard | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | `.agent-state/runs/r1/manifest.json` | routing-gap | reviewer should start | reviewer did not start | current | policy-auto-reviewer | 2026-06-10 | current tasks | current task trace | behavior fixture | 待填写 | eval-candidate |
+"""
+    else:
+        raise ValueError(f"unknown trace-to-eval progress fixture kind: {kind}")
+    write(
+        root / "progress.md",
+        f"""# Progress
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| trace_to_eval_intake | {"not-needed / candidate / recorded / deferred" if kind == "template-placeholder" else "candidate"} | progress trace |
+
+{intake}""",
+    )
+
+
+def local_skill_candidate_fixture(root: Path, kind: str) -> None:
+    if kind == "valid":
+        row = "| repo-release-helper | skill-update-candidate | repeated SOP | `.agent-state/runs/r1/manifest.json` | skill used | checked | hardcoded-literal-check | positive+negative+failure-oracle | recommend-promote | facts before skill |\n"
+    elif kind == "missing-audit":
+        row = "| repo-release-helper | skill-update-candidate | repeated SOP | `.agent-state/runs/r1/manifest.json` | 待填写 | 待填写 | 待填写 | 待填写 | recommend-promote | missing audit fields |\n"
+    elif kind == "candidate-light":
+        row = "| repo-release-helper | skill-update-candidate | repeated SOP | `.agent-state/runs/r1/manifest.json` | not-needed | not-needed | not-needed | not-needed | candidate | still observing |\n"
+    else:
+        raise ValueError(f"unknown local skill candidate fixture kind: {kind}")
+    write(
+        root / "findings.md",
+        f"""# Findings
+
+## Knowledge Promotion
+| target | decision | action | source | trust level | refresh when | reason / owner |
+|---|---|---|---|---|---|---|
+| `README.md` | none | not-needed | not-needed | not-needed | not-needed | no durable knowledge |
+
+## Local Skill Candidate Log
+| item | type | trigger | evidence | invocation evidence | silent-bypass check | overfit check | trigger eval guard | decision | notes |
+|---|---|---|---|---|---|---|---|---|---|
+{row}""",
     )
 
 
@@ -9789,6 +9891,314 @@ def main() -> int:
         failures += expect(
             "knowledge promotion validator rejects invalid real task feedback task_epoch",
             result.returncode != 0 and "task_epoch" in result.stdout and "legacy/migration/current" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        real_task_feedback_fixture(tmp_root / "feedback-missing-attribution", "missing-attribution")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "feedback-missing-attribution"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects real task feedback without attribution_type",
+            result.returncode != 0 and "attribution_type" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        real_task_feedback_fixture(tmp_root / "feedback-invalid-attribution", "invalid-attribution")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "feedback-invalid-attribution"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects invalid real task feedback attribution_type enum",
+            result.returncode != 0 and "attribution_type" in result.stdout and "hallucination" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        real_task_feedback_fixture(tmp_root / "feedback-execution-lapse-rewrite", "execution-lapse-rewrite")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "feedback-execution-lapse-rewrite"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects execution-lapse routed to skill/reference/template rewrite",
+            result.returncode != 0 and "execution-lapse" in result.stdout and "rewrite" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        real_task_feedback_fixture(tmp_root / "feedback-execution-lapse-eval-candidate", "execution-lapse-eval-candidate")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "feedback-execution-lapse-eval-candidate"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator accepts execution-lapse routed to eval candidate instead of rewrite",
+            result.returncode == 0 and "checked_feedback_rows" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        real_task_feedback_fixture(tmp_root / "feedback-eval-missing-guard", "eval-missing-guard")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "feedback-eval-missing-guard"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects eval-candidate without positive/negative/failure-oracle guard",
+            result.returncode != 0 and "eval guard" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        real_task_feedback_fixture(tmp_root / "feedback-eval-already-covered", "already-covered")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "feedback-eval-already-covered"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator accepts eval-candidate already covered by existing case",
+            result.returncode == 0 and "checked_feedback_rows" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        trace_to_eval_progress_fixture(tmp_root / "trace-intake-valid", "valid")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "trace-intake-valid"),
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator accepts structured progress Trace-to-Eval Intake",
+            result.returncode == 0 and "checked_trace_intake_rows" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        trace_to_eval_progress_fixture(tmp_root / "trace-intake-template-placeholder", "template-placeholder")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "trace-intake-template-placeholder"),
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator ignores Workflow Trace template placeholder status",
+            result.returncode == 0 and "checked_trace_intake_rows" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        trace_to_eval_progress_fixture(tmp_root / "trace-intake-missing", "missing-intake")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "trace-intake-missing"),
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects Workflow Trace intake claim without structured intake row",
+            result.returncode != 0 and "trace_to_eval_intake" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        trace_to_eval_progress_fixture(tmp_root / "trace-intake-missing-with-findings", "missing-intake-with-findings")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "trace-intake-missing-with-findings"),
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects Workflow Trace intake claim even if findings has feedback but progress intake is missing",
+            result.returncode != 0 and "structured trace-to-eval intake" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        trace_to_eval_progress_fixture(tmp_root / "trace-intake-missing-guard", "missing-guard")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "trace-intake-missing-guard"),
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects progress eval-candidate without eval guard",
+            result.returncode != 0 and "eval guard" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        local_skill_candidate_fixture(tmp_root / "local-skill-valid", "valid")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "local-skill-valid"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator accepts strong local skill candidate with invocation and audit evidence",
+            result.returncode == 0 and "checked_skill_candidate_rows" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        local_skill_candidate_fixture(tmp_root / "local-skill-missing-audit", "missing-audit")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "local-skill-missing-audit"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects strong local skill recommendation without invocation/silent-bypass/overfit audit",
+            result.returncode != 0
+            and "invocation evidence" in result.stdout.lower()
+            and "silent bypass check" in result.stdout.lower()
+            and "overfit check" in result.stdout.lower()
+            and "trigger eval guard" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        local_skill_candidate_fixture(tmp_root / "local-skill-candidate-light", "candidate-light")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "local-skill-candidate-light"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator keeps lightweight local skill candidates low-tax",
+            result.returncode == 0 and "checked_skill_candidate_rows" in result.stdout,
             result.stdout,
             result.stderr,
         )

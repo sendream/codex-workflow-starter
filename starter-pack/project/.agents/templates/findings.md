@@ -92,18 +92,21 @@
 ## Real Task Feedback Loop
 > 记录真实任务暴露的 workflow 改进候选。This is not a tracker，不自动创建 eval / skill / reference，不替代 Knowledge Promotion。
 > 候选反馈必须标明 `task_epoch` 和机制适用基线，避免把旧任务 / 迁移期样本误判为当前机制缺陷或负收益。
+> 候选反馈必须先归因，再决定落点。`execution-lapse` 表示 agent 没照做已有有效规则，不得直接作为 skill / reference / template 重写理由。
+> `eval-candidate` 必须带 `eval guard`，至少说明 positive fixture、negative / forbidden fixture 和 failure oracle，或写明已由哪个现有 fixture 覆盖。
 
-| signal | decision | target | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| not-needed / workflow miss / validator false-positive / validator false-negative / repeated waiver / repeated failure signature / high-value reviewer finding / evidence gap / knowledge drift / reviewer calibration gap | none / eval-candidate / knowledge-candidate / metric-candidate / validator-candidate / defer | not-needed / behavior eval / trajectory eval / validator / reference / reviewer metrics | `.agent-state/runs/<run_id>/...` / findings / progress / none | 待填写 | 待填写 | legacy / migration / current / not-needed | gate / validator / reviewer policy / not-needed | commit/date/doc / not-needed | task/run cohort / not-needed | current task / migration window / legacy archive / not-needed | not-needed / `.agent-state/runs/<run_id>/feedback-loop-report.json` | no tracker fields |
+| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| not-needed / workflow miss / validator false-positive / validator false-negative / repeated waiver / repeated failure signature / high-value reviewer finding / evidence gap / knowledge drift / reviewer calibration gap | none / eval-candidate / knowledge-candidate / metric-candidate / validator-candidate / defer | not-needed / behavior eval / trajectory eval / validator / reference / reviewer metrics / local-skill / template / knowledge-promotion | not-needed / knowledge-gap / skill-defect / execution-lapse / validator-gap / reviewer-gap / tooling-gap / environment-debt / docs-drift / external-change / routing-gap / template-gap | `.agent-state/runs/<run_id>/...` / findings / progress / none | 待填写 | 待填写 | legacy / migration / current / not-needed | gate / validator / reviewer policy / not-needed | commit/date/doc / not-needed | task/run cohort / not-needed | current task / migration window / legacy archive / not-needed | positive+negative+failure-oracle / already-covered:<case-id> / not-needed | not-needed / `.agent-state/runs/<run_id>/feedback-loop-report.json` | no tracker fields |
 
 ## Local Skill Candidate Log
 > 只记录“是否值得未来创建 / 更新 repo-local skill”。不要记录负责人、截止日期或状态流转；this log is not a tracker。
 > Decision 只用：`none / candidate / update-needed / recommend-create / recommend-promote / defer`。`recommend-create` / `recommend-promote` 不是授权。
+> `update-needed`、`recommend-create`、`recommend-promote` 必须有调用证据、silent-bypass 检查、过拟合检查和触发 eval guard；否则只能写 `candidate` / `defer`。
 
-| item | type | trigger | evidence | decision | notes |
-|---|---|---|---|---|---|
-| not-needed / 待填写 | new-skill-candidate / skill-update-candidate / starter-pack-promotion-candidate / global-skill-candidate / none | repeated SOP / release / review / known-bad path / 待填写 | `.agent-state/runs/<run_id>/...` / findings / progress / none | none / candidate / update-needed / recommend-create / recommend-promote / defer | facts before skill；references are source of truth |
+| item | type | trigger | evidence | invocation evidence | silent-bypass check | overfit check | trigger eval guard | decision | notes |
+|---|---|---|---|---|---|---|---|---|---|
+| not-needed / 待填写 | new-skill-candidate / skill-update-candidate / starter-pack-promotion-candidate / global-skill-candidate / none | repeated SOP / release / review / known-bad path / 待填写 | `.agent-state/runs/<run_id>/...` / findings / progress / none | skill used / not-used-with-reason / not-needed | checked / suspected / not-needed | hardcoded-literal-check / duplicate-rule-check / not-needed | positive+negative+failure-oracle / already-covered:<case-id> / not-needed | none / candidate / update-needed / recommend-create / recommend-promote / defer | facts before skill；references are source of truth |
 
 ## Known-Bad Path Promotion
 > 如果本任务出现重复环境坑、构建坑、部署坑、WSL / Windows 路径坑、浏览器回归坑或外部命令卡住，收口时必须填写；没有则写 `not-needed`。

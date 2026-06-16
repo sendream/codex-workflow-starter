@@ -43,6 +43,7 @@ FORBIDDEN_FEEDBACK_TERMS = (
     "截止",
 )
 FEEDBACK_HEADINGS = ("## Real Task Feedback Loop", "## Real Task Feedback Signals")
+TRACE_INTAKE_HEADINGS = ("## Trace-to-Eval Intake",)
 VALID_FEEDBACK_SIGNALS = {
     "not-needed",
     "workflow miss",
@@ -61,6 +62,20 @@ VALID_FEEDBACK_SIGNALS = {
     "workflow-friction",
     "tool-cost",
 }
+VALID_ATTRIBUTION_TYPES = {
+    "not-needed",
+    "knowledge-gap",
+    "skill-defect",
+    "execution-lapse",
+    "validator-gap",
+    "reviewer-gap",
+    "tooling-gap",
+    "environment-debt",
+    "docs-drift",
+    "external-change",
+    "routing-gap",
+    "template-gap",
+}
 VALID_FEEDBACK_DECISIONS = {
     "none",
     "eval-candidate",
@@ -70,6 +85,7 @@ VALID_FEEDBACK_DECISIONS = {
     "candidate",
     "already-covered",
     "defer",
+    "deferred",
 }
 VALID_FEEDBACK_TARGETS = {
     "not-needed",
@@ -83,8 +99,34 @@ VALID_FEEDBACK_TARGETS = {
     "local-skill",
     "template",
 }
+REWRITE_TARGETS = {"local-skill", "reference", "template", "knowledge-promotion"}
 VALID_FEEDBACK_EPOCHS = {"legacy", "migration", "current", "not-needed"}
 FEEDBACK_COHORT_FIELDS = ("task_epoch", "mechanism_id", "introduced_at", "applies_from", "source_baseline")
+EVAL_CANDIDATE_TYPES = {
+    "behavior eval",
+    "trajectory eval",
+    "static-eval",
+    "behavior fixture",
+    "trajectory fixture",
+    "validator fixture",
+    "live-eval-experiment",
+}
+VALID_SKILL_CANDIDATE_DECISIONS = {
+    "none",
+    "candidate",
+    "update-needed",
+    "recommend-create",
+    "recommend-promote",
+    "defer",
+}
+STRONG_SKILL_CANDIDATE_DECISIONS = {"update-needed", "recommend-create", "recommend-promote"}
+VALID_SKILL_CANDIDATE_TYPES = {
+    "new-skill-candidate",
+    "skill-update-candidate",
+    "starter-pack-promotion-candidate",
+    "global-skill-candidate",
+    "none",
+}
 STRICT_SIGNAL_HEADINGS = (
     "## Known-Bad Path",
     "## Environment Debt",
@@ -127,6 +169,24 @@ def is_decision_placeholder(value: str) -> bool:
 
 def row_reason(row: dict[str, str]) -> str:
     return row.get("reason___owner", "") or row.get("reason_owner", "") or row.get("reason", "")
+
+
+def row_eval_guard(row: dict[str, str]) -> str:
+    return (
+        row.get("eval_guard", "")
+        or row.get("eval___guard", "")
+        or row.get("trigger_eval_guard", "")
+        or row.get("trigger_eval___guard", "")
+    )
+
+
+def has_eval_guard(value: str) -> bool:
+    normalized = clean_cell(value).lower()
+    if is_placeholder(normalized):
+        return False
+    if normalized.startswith("already-covered:") or "already-covered" in normalized:
+        return True
+    return "positive" in normalized and "negative" in normalized and ("failure" in normalized or "oracle" in normalized)
 
 
 def is_template_path(path: Path) -> bool:
@@ -183,6 +243,104 @@ def extract_first_table(markdown_text: str, headings: tuple[str, ...]) -> tuple[
         if rows:
             return heading, rows
     return "", []
+
+
+def has_workflow_trace_intake_claim(progress_text: str | None) -> bool:
+    if not progress_text:
+        return False
+    for row in extract_table(progress_text, "## Workflow Trace"):
+        step = clean_cell(row.get("step", "")).lower()
+        status = clean_cell(row.get("status", "")).lower()
+        if step == "trace_to_eval_intake" and status in {"candidate", "recorded"}:
+            return True
+    return False
+
+
+def is_feedback_candidate(decision: str, target: str, candidate_eval_type: str = "") -> bool:
+    if decision in {"", "none", "not-needed", "already-covered"}:
+        return False
+    if decision == "eval-candidate":
+        return True
+    if target in EVAL_CANDIDATE_TYPES:
+        return True
+    return candidate_eval_type in EVAL_CANDIDATE_TYPES
+
+
+def validate_feedback_rows(
+    rows: list[dict[str, str]],
+    *,
+    source_name: str,
+    require_signal_enum: bool,
+) -> tuple[list[str], int]:
+    errors: list[str] = []
+    checked_feedback = 0
+    for row in rows:
+        signal = clean_cell(row.get("signal", "")).lower()
+        decision = clean_cell(row.get("decision", "") or row.get("disposition", "")).lower()
+        target = clean_cell(row.get("target", "") or row.get("candidate_target", "")).lower()
+        candidate_eval_type = clean_cell(row.get("candidate_eval_type", "")).lower()
+        evidence = clean_cell(row.get("source_evidence", "") or row.get("source_trace___artifact", "") or row.get("evidence", ""))
+        attribution = clean_cell(row.get("attribution_type", "") or row.get("attribution", "")).lower()
+        if is_placeholder(signal) and is_placeholder(decision) and is_placeholder(target) and is_placeholder(candidate_eval_type):
+            continue
+        checked_feedback += 1
+        if require_signal_enum and signal and not is_placeholder(signal) and signal not in VALID_FEEDBACK_SIGNALS:
+            errors.append(f"{source_name}: signal must be one of the documented enum values, not {signal}")
+        if decision and not is_placeholder(decision) and decision not in VALID_FEEDBACK_DECISIONS:
+            errors.append(f"{source_name}: decision/disposition must be none/candidate/defer/deferred/already-covered, not {decision}")
+        if target and not is_placeholder(target) and target not in VALID_FEEDBACK_TARGETS:
+            errors.append(f"{source_name}: target must be a documented candidate target, not {target}")
+        if candidate_eval_type and not is_placeholder(candidate_eval_type) and candidate_eval_type not in EVAL_CANDIDATE_TYPES and candidate_eval_type != "not-needed":
+            errors.append(f"{source_name}: candidate eval type must be a documented fixture type, not {candidate_eval_type}")
+        if decision not in {"", "none", "not-needed"} and is_placeholder(evidence):
+            errors.append(f"{source_name}: candidate rows require source evidence")
+        if decision not in {"", "none", "not-needed"}:
+            if is_placeholder(attribution):
+                errors.append(f"{source_name}: candidate rows require attribution_type")
+            elif attribution not in VALID_ATTRIBUTION_TYPES:
+                errors.append(f"{source_name}: attribution_type must be a documented enum value, not {attribution}")
+            if attribution == "execution-lapse" and target in REWRITE_TARGETS:
+                errors.append(f"{source_name}: execution-lapse must not target local-skill/reference/template/knowledge-promotion rewrites")
+            epoch = clean_cell(row.get("task_epoch", "")).lower()
+            if is_placeholder(epoch):
+                errors.append(f"{source_name}: candidate rows require task_epoch to distinguish legacy/migration/current evidence")
+            elif epoch not in VALID_FEEDBACK_EPOCHS:
+                errors.append(f"{source_name}: task_epoch must be legacy/migration/current/not-needed")
+            for field in FEEDBACK_COHORT_FIELDS[1:]:
+                if is_placeholder(row.get(field, "")):
+                    errors.append(f"{source_name}: candidate rows require {field} for mechanism cohort/baseline attribution")
+        if is_feedback_candidate(decision, target, candidate_eval_type) and not has_eval_guard(row_eval_guard(row)):
+            errors.append(f"{source_name}: eval-candidate rows require eval guard with positive + negative fixture and failure oracle, or already-covered:<case-id>")
+    return errors, checked_feedback
+
+
+def validate_local_skill_rows(rows: list[dict[str, str]]) -> tuple[list[str], int]:
+    errors: list[str] = []
+    checked = 0
+    for row in rows:
+        item = clean_cell(row.get("item", ""))
+        decision = clean_cell(row.get("decision", "")).lower()
+        skill_type = clean_cell(row.get("type", "")).lower()
+        if is_placeholder(item) and is_placeholder(decision) and is_placeholder(skill_type):
+            continue
+        checked += 1
+        if decision and not is_placeholder(decision) and decision not in VALID_SKILL_CANDIDATE_DECISIONS:
+            errors.append(f"Local Skill Candidate Log: decision must be none/candidate/update-needed/recommend-create/recommend-promote/defer, not {decision}")
+        if skill_type and not is_placeholder(skill_type) and skill_type not in VALID_SKILL_CANDIDATE_TYPES:
+            errors.append(f"Local Skill Candidate Log: type must be a documented skill candidate type, not {skill_type}")
+        if decision in STRONG_SKILL_CANDIDATE_DECISIONS:
+            required_fields = {
+                "evidence": row.get("evidence", ""),
+                "invocation evidence": row.get("invocation_evidence", ""),
+                "silent bypass check": row.get("silent_bypass_check", "") or row.get("silent-bypass_check", ""),
+                "overfit check": row.get("overfit_check", ""),
+            }
+            for label, value in required_fields.items():
+                if is_placeholder(value):
+                    errors.append(f"Local Skill Candidate Log: {decision} requires {label}")
+            if not has_eval_guard(row_eval_guard(row)):
+                errors.append("Local Skill Candidate Log: strong skill recommendations require trigger eval guard with positive + negative fixture and failure oracle, or already-covered:<case-id>")
+    return errors, checked
 
 
 def extract_named_section_value(markdown_text: str, heading: str) -> str:
@@ -246,6 +404,11 @@ def validate(
     strict_required = strict_trigger and strict_trigger_required(task_plan_text, progress_text, text)
     rows = extract_table(text, "## Knowledge Promotion")
     feedback_heading, feedback_rows = extract_first_table(text, FEEDBACK_HEADINGS)
+    trace_intake_heading = ""
+    trace_intake_rows: list[dict[str, str]] = []
+    if progress_text:
+        trace_intake_heading, trace_intake_rows = extract_first_table(progress_text, TRACE_INTAKE_HEADINGS)
+    local_skill_rows = extract_table(text, "## Local Skill Candidate Log")
     checked = 0
     real_decision_rows = 0
 
@@ -299,32 +462,25 @@ def validate(
     if strict_required and real_decision_rows == 0:
         errors.append("strict trigger requires at least one non-placeholder Knowledge Promotion decision row")
 
-    checked_feedback = 0
-    for row in feedback_rows:
-        signal = clean_cell(row.get("signal", "")).lower()
-        decision = clean_cell(row.get("decision", "") or row.get("disposition", "")).lower()
-        target = clean_cell(row.get("target", "") or row.get("candidate_target", "")).lower()
-        evidence = clean_cell(row.get("source_evidence", "") or row.get("evidence", ""))
-        if is_placeholder(signal) and is_placeholder(decision) and is_placeholder(target):
-            continue
-        checked_feedback += 1
-        if signal and not is_placeholder(signal) and signal not in VALID_FEEDBACK_SIGNALS:
-            errors.append(f"Real Task Feedback signal must be one of the documented enum values, not {signal}")
-        if decision and not is_placeholder(decision) and decision not in VALID_FEEDBACK_DECISIONS:
-            errors.append(f"Real Task Feedback decision/disposition must be none/candidate/defer/already-covered, not {decision}")
-        if target and not is_placeholder(target) and target not in VALID_FEEDBACK_TARGETS:
-            errors.append(f"Real Task Feedback target must be a documented candidate target, not {target}")
-        if decision not in {"", "none", "not-needed"} and is_placeholder(evidence):
-            errors.append("Real Task Feedback candidate rows require source evidence")
-        if decision not in {"", "none", "not-needed"}:
-            epoch = clean_cell(row.get("task_epoch", "")).lower()
-            if is_placeholder(epoch):
-                errors.append("Real Task Feedback candidate rows require task_epoch to distinguish legacy/migration/current evidence")
-            elif epoch not in VALID_FEEDBACK_EPOCHS:
-                errors.append("Real Task Feedback task_epoch must be legacy/migration/current/not-needed")
-            for field in FEEDBACK_COHORT_FIELDS[1:]:
-                if is_placeholder(row.get(field, "")):
-                    errors.append(f"Real Task Feedback candidate rows require {field} for mechanism cohort/baseline attribution")
+    feedback_errors, checked_feedback = validate_feedback_rows(
+        feedback_rows,
+        source_name="Real Task Feedback",
+        require_signal_enum=True,
+    )
+    errors.extend(feedback_errors)
+
+    trace_errors, checked_trace_intake = validate_feedback_rows(
+        trace_intake_rows,
+        source_name="Trace-to-Eval Intake",
+        require_signal_enum=False,
+    )
+    errors.extend(trace_errors)
+
+    if has_workflow_trace_intake_claim(progress_text) and checked_trace_intake == 0:
+        errors.append("Workflow Trace marks trace_to_eval_intake as candidate/recorded but no structured Trace-to-Eval Intake row exists")
+
+    skill_errors, checked_skill_candidates = validate_local_skill_rows(local_skill_rows)
+    errors.extend(skill_errors)
 
     return {
         "status": "pass" if not errors else "fail",
@@ -332,6 +488,8 @@ def validate(
         "warnings": warnings,
         "checked_rows": checked,
         "checked_feedback_rows": checked_feedback,
+        "checked_trace_intake_rows": checked_trace_intake,
+        "checked_skill_candidate_rows": checked_skill_candidates,
         "strict_trigger_required": strict_required,
         "decision_rows": real_decision_rows,
     }
@@ -369,7 +527,7 @@ def main(argv: list[str]) -> int:
     payload = validate(
         findings_path,
         task_plan_path=task_plan_path if args.strict_trigger else None,
-        progress_path=progress_path if args.strict_trigger else None,
+        progress_path=progress_path,
         strict_trigger=args.strict_trigger,
         check_template=args.check_template,
     )
