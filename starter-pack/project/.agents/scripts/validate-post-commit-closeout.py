@@ -20,7 +20,7 @@ STALE_PRE_COMMIT_PATTERNS = (
     re.compile(r"尚未提交"),
     re.compile(r"等待提交"),
     re.compile(r"待提交"),
-    re.compile(r"提交并推送"),
+    re.compile(r"(?:下一步|Next Action|next action|待|等待|如用户|if user asks).{0,80}(?:提交|推送|commit|push)", re.IGNORECASE),
     re.compile(r"等待用户确认是否提交"),
     re.compile(r"等待用户(?:决定|确认)?.{0,40}(?:提交|推送)"),
     re.compile(r"如用户(?:要求|决定)?.{0,40}(?:提交|推送)"),
@@ -34,23 +34,18 @@ STALE_PRE_COMMIT_PATTERNS = (
     re.compile(r"\bstaged only\b", re.IGNORECASE),
     re.compile(r"\bstaged push\b", re.IGNORECASE),
 )
-NON_STALE_CLOSEOUT_CONTEXTS = (
-    re.compile(r"已提交"),
-    re.compile(r"已推送"),
-    re.compile(r"提交(?:并推送)?完成"),
-    re.compile(r"推送完成"),
-    re.compile(r"无需提交"),
-    re.compile(r"不需要提交"),
-    re.compile(r"禁止提交"),
-    re.compile(r"\bno commit decision needed\b", re.IGNORECASE),
-    re.compile(r"\bnot awaiting commit(?: decision)?\b", re.IGNORECASE),
-    re.compile(r"\bno uncommitted(?: changes)?(?: remain| remains)?\b", re.IGNORECASE),
-    re.compile(r"\bnothing to commit\b", re.IGNORECASE),
+NON_STALE_CLOSEOUT_LINE_PATTERNS = (
+    re.compile(r"^\s*(?:[-*]\s*)?(?:(?:下一步|Next Action|next action)[：:]\s*)?(?:已提交(?:并推送)?|已推送|提交(?:并推送)?完成|推送完成)[：:；;，,。\.\s]*(?:HEAD|origin|upstream|no uncommitted changes remain|工作区(?:干净|clean))?[：:；;，,。\.\s]*$", re.IGNORECASE),
+    re.compile(r"^\s*(?:[-*]\s*)?(?:(?:下一步|Next Action|next action)[：:]\s*)?已提交并推送[：:；;，,。\.\s]*no uncommitted changes remain[：:；;，,。\.\s]*$", re.IGNORECASE),
+    re.compile(r"^\s*(?:[-*]\s*)?(?:(?:下一步|Next Action|next action)[：:]\s*)?(?:无需提交|不需要提交|禁止提交)[：:；;，,。\.\s]*$", re.IGNORECASE),
+    re.compile(r"^\s*(?:[-*]\s*)?(?:(?:下一步|Next Action|next action)[：:]\s*)?(?:no commit decision needed|not awaiting commit(?: decision)?|no uncommitted(?: changes)?(?: remain| remains)?|nothing to commit)(?:[.;]\s*(?:HEAD|upstream|origin|is synchronized|no uncommitted changes remain|clean).*)?[.;\s]*$", re.IGNORECASE),
+    re.compile(r"^\s*(?:[-*]\s*)?(?:(?:下一步|Next Action|next action)[：:]\s*)?pre-commit phase;\s*no commit/push claim[.;\s]*$", re.IGNORECASE),
 )
 STATUS_SECTION_HEADINGS = {
     "task_plan.md": {
         "## Active Task Snapshot",
         "## Evidence Required Before Done",
+        "## Next Action",
     },
     "progress.md": {
         "## Current Status",
@@ -58,6 +53,7 @@ STATUS_SECTION_HEADINGS = {
         "## Workflow Trace",
         "## Validation",
         "## Handoff",
+        "## Ship Check",
     },
     "findings.md": {
         "## Active Task",
@@ -114,7 +110,7 @@ def stale_pre_commit_hits(named_texts: dict[str, str]) -> list[dict[str, str]]:
         for line_no, line in status_lines(name, text):
             if "post_commit_closeout" in line and re.search(r"\bnot[-_ ]needed\b", line, flags=re.IGNORECASE):
                 continue
-            if any(pattern.search(line) for pattern in NON_STALE_CLOSEOUT_CONTEXTS):
+            if any(pattern.fullmatch(line.strip()) for pattern in NON_STALE_CLOSEOUT_LINE_PATTERNS):
                 continue
             for pattern in STALE_PRE_COMMIT_PATTERNS:
                 if pattern.search(line):

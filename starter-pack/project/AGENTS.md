@@ -146,6 +146,7 @@ Complex-task path 触发任一条件即启用：
 - 必需验证必须有 evidence；只写“已测试”不算完成。
 - 命令、路径、环境变量、字段名、错误码、产品名、外部系统标识和用户给出的验收短语必须精确保留；需要改名或归一化时先记录来源和理由。
 - `Next Action` 必须是单一、可执行、可验证或带停止条件的下一步；不要把“继续优化 / 继续推进 / TBD / follow up”当作高风险任务 handoff。
+- 用户同意“继续下一步”只授权当前 active task 的有界下一步；若启用 guided-loop，必须按 `workflow-details.md` 的 Bounded Next-Step Loop 记录 authority、验证、停止条件和迭代上限，不得变成 runner、第二状态源或 release / deploy / push / DB / external-write 授权。
 - Workflow 同步 / 升级不是任务完成证据；同步后若仍有 active high/release 任务，必须确认三文件迁移到当前 gate，尤其是 Phase Change、Behavior Scenarios / `scenario_id`、Final Evidence Ledger 和 Isolated Reviewer assessment。
 - 外部 skill 仓库只作为候选 catalog，不是默认依赖；不批量安装到全局或 starter-pack。
 - 外部规划 / triage 类 skill 默认不引入；不得创建第二套 plan、issue、progress 或交付状态源。

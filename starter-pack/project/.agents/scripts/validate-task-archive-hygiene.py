@@ -41,6 +41,10 @@ VALID_TASK_PATHS = {
     "release gate",
 }
 PLACEHOLDERS = {"", "待填写", "pending", "missing", "required", "not-recorded", "unknown"}
+NONE_LIKE = {"none", "not-needed", "not needed", "n/a", "na"}
+RUN_MANIFEST_RE = re.compile(r"^`?\.agent-state/runs/[A-Za-z0-9._-]+/manifest\.json`?$")
+RUN_BARE_RE = re.compile(r"\.agent-state/runs/[A-Za-z0-9._-]+/?(?:\s|$|`)")
+RUN_REPORT_RE = re.compile(r"\.agent-state/runs/[A-Za-z0-9._-]+/(?!manifest\.json\b)[^\s|`]+\.json\b")
 FORBIDDEN_SUFFIXES = {
     ".log",
     ".har",
@@ -138,6 +142,85 @@ def has_heading(markdown_text: str, heading: str) -> bool:
     return any(line.strip() == heading for line in markdown_text.splitlines())
 
 
+def section_body(markdown_text: str, heading: str) -> str:
+    lines = markdown_text.splitlines()
+    in_section = False
+    body: list[str] = []
+    for line in lines:
+        if line.strip() == heading:
+            in_section = True
+            continue
+        if in_section and line.startswith("## "):
+            break
+        if in_section:
+            body.append(line)
+    return "\n".join(body).strip()
+
+
+def meaningful_section(markdown_text: str, heading: str) -> bool:
+    body = section_body(markdown_text, heading)
+    if not body:
+        return False
+    normalized = re.sub(r"[\s`>*_-]+", "", body).lower()
+    if not normalized:
+        return False
+    return normalized not in {"none", "notneeded", "待填写", "pending", "missing", "required", "na"}
+
+
+def evidence_manifest_values(value: str) -> list[str]:
+    cleaned = clean(value)
+    if not cleaned:
+        return []
+    parts = re.split(r"[,;\n]+", cleaned)
+    values: list[str] = []
+    for part in parts:
+        token = clean(part)
+        if token:
+            values.append(token)
+    return values
+
+
+def validate_evidence_manifest_field(archive_name: str, value: str, strict: bool, errors: list[str], warnings: list[str]) -> None:
+    cleaned = clean(value)
+    lowered = cleaned.lower()
+    if not cleaned or lowered in PLACEHOLDERS or lowered in NONE_LIKE:
+        return
+    if "/tmp/" in lowered and not any(marker in lowered for marker in ("local-only", "not persisted", "not-persisted")):
+        severity_append(
+            errors,
+            warnings,
+            strict,
+            f"{archive_name}: evidence_manifests references /tmp without local-only / not persisted marker",
+        )
+    for item in evidence_manifest_values(cleaned):
+        item_lower = item.lower()
+        if item_lower in NONE_LIKE:
+            continue
+        if RUN_MANIFEST_RE.fullmatch(item):
+            continue
+        if RUN_REPORT_RE.search(item) or RUN_BARE_RE.search(item):
+            severity_append(
+                errors,
+                warnings,
+                strict,
+                f"{archive_name}: evidence_manifests must reference .agent-state/runs/<run_id>/manifest.json, not report JSON or bare run directory: {item}",
+            )
+        elif ".agent-state/runs/" in item:
+            severity_append(
+                errors,
+                warnings,
+                strict,
+                f"{archive_name}: evidence_manifests contains non-manifest run evidence path: {item}",
+            )
+        else:
+            severity_append(
+                errors,
+                warnings,
+                strict,
+                f"{archive_name}: evidence_manifests entries must be none or .agent-state/runs/<run_id>/manifest.json, not {item}",
+            )
+
+
 def is_formal_archive_path(root: Path, archive: Path) -> bool:
     tasks_root = root / ".agents" / "tasks"
     try:
@@ -220,6 +303,8 @@ def validate_archive(root: Path, archive: Path, strict: bool) -> dict[str, Any]:
         for heading in REQUIRED_SUMMARY_SECTIONS:
             if not has_heading(summary_text, heading):
                 severity_append(errors, warnings, strict, f"{archive.name}: summary.md missing required section {heading}")
+            elif heading in {"## Summary", "## Evidence Index", "## Boundaries"} and not meaningful_section(summary_text, heading):
+                severity_append(errors, warnings, strict, f"{archive.name}: summary.md section {heading} must contain non-placeholder content")
         fields = summary_fields(summary_text)
         missing_fields = sorted(field for field in REQUIRED_SUMMARY_FIELDS if is_placeholder(fields.get(field, "")))
         for field in missing_fields:
@@ -234,13 +319,7 @@ def validate_archive(root: Path, archive: Path, strict: bool) -> dict[str, Any]:
         if task_path and not is_placeholder(task_path) and task_path not in VALID_TASK_PATHS:
             warnings.append(f"{archive.name}: task_path is non-standard: {task_path}")
         evidence_manifests = clean(fields.get("evidence_manifests", "")).lower()
-        if "/tmp/" in evidence_manifests and not any(marker in evidence_manifests for marker in ("local-only", "not persisted", "not-persisted")):
-            severity_append(
-                errors,
-                warnings,
-                strict,
-                f"{archive.name}: evidence_manifests references /tmp without local-only / not persisted marker",
-            )
+        validate_evidence_manifest_field(archive.name, evidence_manifests, strict, errors, warnings)
         knowledge_promotion = clean(fields.get("knowledge_promotion", "")).lower()
         if knowledge_promotion and not is_placeholder(knowledge_promotion) and knowledge_promotion not in {"promote", "defer", "none", "already-promoted"}:
             severity_append(

@@ -1,82 +1,87 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260617-experience-harness-feedback-loop`
-- Current task: integrate experience-to-harness feedback safeguards into the workflow starter.
-- User request: use multi-agent review and external practice research, confirm which gaps still exist after recent fixes, then implement high-quality workflow fixes without duplicating existing mechanisms.
-- Current phase: validation complete.
+- Active task id: `20260617-bounded-next-step-loop`
+- Current task: add a lightweight Bounded Next-Step / guided-loop mechanism to reduce repeated manual "continue" prompts without creating a runner or second state source.
+- User request: implement the agreed repair plan following the workflow optimization rules; multi-agent may be used.
+- Current phase: validation / ready_to_submit.
 
 ## Workflow Routing
 | item | value |
 |---|---|
-| Risk Tier | high |
-| Impact Scope | cross-package |
+| Risk Tier | standard |
+| Impact Scope | file-linked |
 | Repo Class | workflow-source-repo |
 | Task path | complex-task path |
-| Reason | Changes affect starter-pack templates, validators, behavior evals, and workflow references. |
+| Reason | Changes affect starter-pack workflow references, progress template, closeout validator, behavior evals, smoke checks, and root handoff files. |
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| R1 | Real task feedback candidates must classify the cause before suggesting harness changes. | Feedback rows require a valid attribution type for candidate decisions. | behavior eval |
-| R2 | Execution lapses must not be routed into skill/reference/template rewrites. | Validator rejects `execution-lapse` rows targeting local skill, reference, template, or knowledge promotion. | behavior eval |
-| R3 | Eval candidates must carry positive and negative guard evidence. | Validator rejects eval-candidate rows missing positive fixture, negative fixture, or failure oracle / already-covered evidence. | behavior eval |
-| R4 | Progress Trace-to-Eval Intake must be structurally consistent, not just free text. | Validator parses `progress.md#Trace-to-Eval Intake` and applies the same source/cohort/attribution/eval guard rules. | behavior eval |
-| R5 | Local skill candidates must include invocation/silent-bypass and overfit audit evidence before recommend-create/promote/update. | Validator rejects local skill rows with strong decisions and missing invocation evidence, silent-bypass check, overfit check, or trigger eval guard. | behavior eval |
-| R6 | The new loop must remain candidate-only and not become a runner, tracker, auto-promoter, or second state source. | Templates and workflow-details keep no-auto-generation/no-tracker boundaries; smoke checks key text. | smoke/eval |
+| R1 | Define a lightweight loop contract for user-approved continuation. | `workflow-details.md` documents Bounded Next-Step Loop modes, authority, verification, stop conditions, and non-goals. | smoke / review |
+| R2 | Make the loop visible in progress without turning it into default flow tax. | `progress.md` template has an optional Bounded Next-Step Loop section and scale budget says it is triggered only. | smoke |
+| R3 | Add deterministic checks only when the loop is explicitly enabled. | `validate-task-closeout.py` checks active loop rows and ignores absent/off loop sections. | behavior eval |
+| R4 | Prevent regressions with positive, negative, and boundary evals. | behavior eval covers valid guided-loop, missing stop condition, too many iterations, and self-authorization. | workflow eval |
+| R5 | Keep thin-root and no-runner boundaries. | `AGENTS.md` and `validator-map.md` route guided-loop without creating runner, automation, root JSON, or second state source. | smoke |
 
 ## Scope
 - In scope:
-  - `starter-pack/project/.agents/templates/findings.md`
-  - `starter-pack/project/.agents/templates/progress.md`
+  - `starter-pack/project/AGENTS.md`
   - `starter-pack/project/.agents/references/workflow-details.md`
   - `starter-pack/project/.agents/references/validator-map.md`
-  - `starter-pack/project/.agents/scripts/validate-knowledge-promotion.py`
-  - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
+  - `starter-pack/project/.agents/templates/progress.md`
+  - `starter-pack/project/.agents/scripts/validate-task-closeout.py`
   - `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py`
-  - `starter-pack/project/.agents/evals/case-41-knowledge-promotion-validator.md`
+  - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
   - root `task_plan.md`, `findings.md`, `progress.md`
 - Out of scope:
-  - automatic skill self-editing
-  - global Codex Home or global skills
-  - business project changes
-  - default live LLM eval or external memory/runtime integration
-  - new workflow runner or second state source
+  - default workflow runner, automation, hook loop, or root workflow JSON
+  - global Codex Home changes
+  - business project sync or modification
+  - release / deploy / DB / push / external-write authorization changes
+  - reverting pre-existing uncommitted closeout/archive/manifest hardening work
 
 ## Negative Constraints
-- Do not create root `workflow_trace.json`, `workflow-run.json`, `memory.md`, or a new task state file.
-- Do not make skill invocation audit mandatory for fast path / low tasks.
-- Do not convert ROI metrics into a delivery gate.
-- Do not auto-create evals, skills, references, or promotions from feedback rows.
+- Do not make fast path / low tasks fill guided-loop tables by default.
+- Do not allow Codex to self-authorize a loop.
+- Do not interpret "continue" as permission to expand scope, deploy, push, write DB, call external systems, or bypass review/audit boundaries.
+- Do not create a new state source outside the existing three files and `.agent-state/runs/` derived artifacts.
 
 ## Behavior Scenarios
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|
-| S1 | workflow maintainer | findings feedback row is a candidate | validator runs | missing or invalid attribution fails | failure-path | R1 | validator | behavior eval | pass |
-| S2 | agent made an execution lapse | feedback row targets local skill/rewrite | validator runs | execution-lapse to rewrite target fails | failure-path | R2 | validator | behavior eval | pass |
-| S3 | workflow miss becomes eval candidate | row lacks positive/negative guard | validator runs | eval-candidate without guards fails | boundary | R3 | validator | behavior eval | pass |
-| S4 | progress trace claims candidate intake | progress row lacks source/cohort/attribution | validator runs with progress | missing structured intake fails | boundary | R4 | validator | behavior eval | pass |
-| S5 | skill promotion is recommended | local skill row lacks invocation or silent-bypass audit | validator runs | strong skill recommendation fails | failure-path | R5 | validator | behavior eval | pass |
-| S6 | normal candidate-only feedback | rows contain no tracker or auto-generation semantics | validator runs | valid feedback and local skill audit pass | positive | R1-R6 | validator | behavior eval | pass |
+| S1 | maintainer | user approves continuing current active task | guided-loop is enabled | Codex can execute bounded next actions with verification and stop conditions | positive | R1,R2 | docs/eval | smoke + behavior eval | pass |
+| S2 | maintainer | guided-loop row is absent or off | strict closeout runs | validator does not add flow tax or fail ordinary tasks | boundary | R2,R3 | validator | behavior eval | pass |
+| S3 | maintainer | guided-loop is missing stop conditions | strict closeout runs | validator fails with a clear stop-condition error | negative | R3,R4 | validator | behavior eval | pass |
+| S4 | maintainer | guided-loop allows too many iterations | strict closeout runs | validator rejects iterations above the bounded limit | negative | R3,R4 | validator | behavior eval | pass |
+| S5 | maintainer | Codex self-authorizes loop authority | strict closeout runs | validator rejects self-authorization | negative | R3,R4 | validator | behavior eval | pass |
+| S6 | maintainer | someone weakens no-runner boundary | smoke runs | smoke catches missing Bounded Next-Step Loop boundary terms | boundary | R5 | smoke | smoke | pass |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | case_class | evidence method | required checks | blocking | evidence |
 |---|---|---|---|---|---|---|
-| R1 | S1 | failure-path | behavior eval | attribution enum enforced | block | pass |
-| R2 | S2 | failure-path | behavior eval | execution-lapse target restriction enforced | block | pass |
-| R3 | S3 | boundary | behavior eval | positive/negative/failure oracle required for eval-candidate | block | pass |
-| R4 | S4 | boundary | behavior eval | progress Trace-to-Eval Intake rows parsed | block | pass |
-| R5 | S5 | failure-path | behavior eval | local skill audit fields enforced for strong decisions | block | pass |
-| R6 | S6 | positive | smoke/eval | candidate-only/no tracker/no auto-generation retained | block | pass |
+| R1 | S1 | positive | smoke | workflow details contains Bounded Next-Step Loop and authority/stop-condition language | block | `verify-workflow-smoke.sh` exit 0 |
+| R2 | S1 | positive | smoke | progress template includes optional triggered loop section and scale budget | block | `verify-workflow-smoke.sh` exit 0 |
+| R2 | S2 | boundary | behavior eval | absent/off loop sections do not add closeout flow tax | block | `run-workflow-evals.sh` exit 0 |
+| R3 | S2 | boundary | behavior eval | closeout validator accepts off/valid loop contracts | block | `run-workflow-evals.sh` exit 0 |
+| R3 | S3 | negative | behavior eval | closeout validator rejects missing stop conditions | block | `run-workflow-evals.sh` exit 0 |
+| R3 | S4 | negative | behavior eval | closeout validator rejects unbounded iteration counts | block | `run-workflow-evals.sh` exit 0 |
+| R3 | S5 | negative | behavior eval | closeout validator rejects self-authorization | block | `run-workflow-evals.sh` exit 0 |
+| R4 | S3 | negative | behavior eval | behavior runner covers missing stop condition | block | `run-workflow-evals.sh` exit 0 |
+| R4 | S4 | negative | behavior eval | behavior runner covers too many iterations | block | `run-workflow-evals.sh` exit 0 |
+| R4 | S5 | negative | behavior eval | behavior runner covers self-authorization | block | `run-workflow-evals.sh` exit 0 |
+| R5 | S6 | boundary | smoke | AGENTS / validator-map / smoke preserve no-runner and no-second-state boundaries | block | `verify-workflow-smoke.sh` exit 0 |
 
 ## Execution Table
 | slice_id | slice_type | files | action | acceptance | verify | evidence | done |
 |---|---|---|---|---|---|---|---|
-| E1 | research/review | subagents + web | confirm current practice and repo gaps | R1-R6 | subagent summaries | complete | yes |
-| E2 | templates/docs | findings/progress/workflow-details/validator-map | add attribution, eval guard, skill audit boundaries | R1-R6 | smoke | pass | yes |
-| E3 | validator | validate-knowledge-promotion.py | enforce candidate attribution, progress intake, eval guards, skill audit | R1-R5 | behavior eval | pass | yes |
-| E4 | eval/smoke | run_behavior_evals.py, case docs, smoke | add positive/negative regression coverage | R1-R6 | eval/smoke | pass | yes |
+| E1 | reference | `workflow-details.md`, `AGENTS.md`, `validator-map.md` | add bounded loop rules and no-runner routing | R1,R5 | smoke | `verify-workflow-smoke.sh` exit 0 | done |
+| E2 | template | `.agents/templates/progress.md` | add optional Bounded Next-Step Loop section and scale budget note | R2 | smoke | `verify-workflow-smoke.sh` exit 0 | done |
+| E3 | validator | `validate-task-closeout.py` | validate active loop contract only when present/enabled | R3 | py_compile + behavior eval | `py_compile` + `run-workflow-evals.sh` exit 0 | done |
+| E4 | eval/smoke | `run_behavior_evals.py`, `verify-workflow-smoke.sh` | add positive/negative/boundary checks | R4,R5 | workflow eval + smoke | `run-workflow-evals.sh` + `verify-workflow-smoke.sh` exit 0 | done |
+| E5 | root state | root three files | align active task handoff | R1-R5 | active migration / closeout | active migration pass; closeout pass | done |
 
 ## Risks
-- The validator must not overreach into semantic judgment; it should only validate structure, boundaries, and obvious invalid routing.
-- Local skill audit fields could add flow tax if applied to every task; enforcement must only trigger for strong skill recommendations.
+- A structured loop section could become flow tax if copied into compact tasks unnecessarily.
+- A loose continuation rule could be misread as deploy / push / external-write authorization.
+- Existing uncommitted closeout/archive/manifest hardening changes remain in the worktree and must not be reverted.

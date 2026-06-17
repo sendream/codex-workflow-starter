@@ -54,5 +54,6 @@ Optional summary metadata may include `commit_or_push`, `related_runs`, or `comm
 - Keep `summary.md` short enough to be the default historical entry point.
 - Do not put logs, traces, HAR files, screenshots, dependency caches, packages, DB dumps, generated release assets, or runtime data in `.agents/tasks/`.
 - Put run evidence under `.agent-state/runs/<run_id>/` and reference its `manifest.json`.
+- `evidence_manifests` must list `.agent-state/runs/<run_id>/manifest.json` entries only. Business reports, validator JSON, scan reports, screenshots, and other artifacts belong in `## Evidence Index` and may be linked from the run manifest; they must not replace the run manifest itself.
 - Stable project facts belong in `.agents/references/*`, not in archive summaries.
 - `next_task_or_follow_up` is reference-only; it is not a backlog, issue tracker, or active task instruction.

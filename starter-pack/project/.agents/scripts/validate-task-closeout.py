@@ -63,11 +63,33 @@ POST_COMMIT_TRACE_STATUSES = {
     "blocked",
 }
 BLOCKED_POST_COMMIT_TRACE_STATUSES = {"blocked", "fail", "failed"}
+ACTIVE_LIFECYCLE_STATES = {"planned", "in_progress", "active", "implementing"}
+PRE_SUBMIT_LIFECYCLE_STATES = {"planned", "in_progress", "active", "implementing", "verifying", "ready_to_submit"}
+SUBMITTED_LIFECYCLE_STATES = {"submitted", "archived"}
+VALID_LIFECYCLE_STATES = PRE_SUBMIT_LIFECYCLE_STATES | SUBMITTED_LIFECYCLE_STATES | {"blocked", "deferred", "cancelled"}
 VAGUE_NEXT_ACTION_PATTERNS = (
     r"^\s*(?:continue|continue work|follow up|fix later|todo|tbd|next|next step|next action)\s*$",
     r"^\s*(?:继续|继续推进|继续优化|下一步|后续处理|待处理|待办|稍后修复)\s*$",
     r"^\s*(?:继续|后续|下一步).{0,12}$",
 )
+LOOP_ALLOWED_MODES = {"off", "not-needed", "not_needed", "single-next-action", "single_next_action", "guided-loop", "guided_loop"}
+LOOP_ACTIVE_MODES = {"single-next-action", "single_next_action", "guided-loop", "guided_loop"}
+LOOP_ALLOWED_AUTHORITIES = {
+    "user-approved-current-task",
+    "user_approved_current_task",
+    "explicit-user",
+    "explicit_user",
+    "task-authorized",
+    "task_authorized",
+    "session-authorized",
+    "session_authorized",
+}
+LOOP_STOP_SIGNAL_RE = re.compile(
+    r"(stop|ask|human|blocker|blocked|fail|failure|scope|evidence|release|deploy|push|db|database|external|"
+    r"停止|询问|人工|阻断|失败|范围|证据|发布|部署|数据库|外部)",
+    re.IGNORECASE,
+)
+LOOP_ACTION_SEPARATOR_RE = re.compile(r"[;；、]|(?:\s+/\s+)")
 
 
 def read_text(path: Path) -> str:
@@ -121,6 +143,79 @@ def validate_next_action_quality(progress_text: str) -> list[str]:
         if re.search(pattern, raw, re.IGNORECASE):
             return ["Next Action is too vague for strict closeout; write one executable next step, verification, or stop condition"]
     return []
+
+
+def validate_bounded_next_step_loop(progress_text: str) -> dict[str, Any]:
+    rows = extract_table(progress_text, "## Bounded Next-Step Loop")
+    if not rows:
+        return {"status": "pass", "mode": "not-present", "errors": [], "warnings": []}
+
+    values: dict[str, str] = {}
+    for row in rows:
+        key = normalize_key(row.get("item", "") or row.get("field", "") or row.get("key", ""))
+        value = clean(row.get("value", ""))
+        if key:
+            values[key] = value
+
+    mode = clean(values.get("mode", "")).lower().replace(" ", "-")
+    errors: list[str] = []
+    warnings: list[str] = []
+    if not mode or "待填写" in mode or mode in {"missing", "pending", "required", "optional", "unknown"}:
+        errors.append("Bounded Next-Step Loop mode is required when the section exists")
+        mode = "<missing>"
+    elif mode not in LOOP_ALLOWED_MODES:
+        errors.append(f"Bounded Next-Step Loop mode is invalid: {mode}")
+
+    if mode not in LOOP_ACTIVE_MODES:
+        return {"status": "pass" if not errors else "fail", "mode": mode, "errors": errors, "warnings": warnings}
+
+    authority = clean(values.get("authority", ""))
+    normalized_authority = authority.lower().replace(" ", "-")
+    if normalized_authority not in LOOP_ALLOWED_AUTHORITIES:
+        errors.append("active Bounded Next-Step Loop requires authority=user-approved-current-task / explicit-user / task-authorized / session-authorized")
+    if "codex" in normalized_authority or "self" in normalized_authority or "auto" in normalized_authority:
+        errors.append("active Bounded Next-Step Loop cannot be self-authorized by Codex")
+
+    allowed_next_actions = clean(values.get("allowed_next_actions", ""))
+    if is_placeholder(allowed_next_actions) or is_not_needed_like(allowed_next_actions):
+        errors.append("active Bounded Next-Step Loop requires concrete allowed_next_actions")
+    else:
+        action_count = len([part for part in LOOP_ACTION_SEPARATOR_RE.split(allowed_next_actions) if clean(part)])
+        if action_count > 3:
+            errors.append("active Bounded Next-Step Loop allowed_next_actions must contain at most 3 bounded actions")
+        for pattern in VAGUE_NEXT_ACTION_PATTERNS:
+            if re.search(pattern, allowed_next_actions, re.IGNORECASE):
+                errors.append("active Bounded Next-Step Loop allowed_next_actions is too vague")
+                break
+
+    verification = clean(values.get("verification", ""))
+    if is_placeholder(verification) or is_not_needed_like(verification):
+        errors.append("active Bounded Next-Step Loop requires verification evidence target")
+
+    stop_conditions = clean(values.get("stop_conditions", ""))
+    if is_placeholder(stop_conditions) or is_not_needed_like(stop_conditions):
+        errors.append("active Bounded Next-Step Loop requires stop_conditions")
+    elif not LOOP_STOP_SIGNAL_RE.search(stop_conditions):
+        errors.append("active Bounded Next-Step Loop stop_conditions must include a concrete stop/ask/failure/scope/evidence/external-write signal")
+
+    max_iterations_value = clean(values.get("max_iterations", ""))
+    try:
+        max_iterations = int(max_iterations_value)
+    except ValueError:
+        errors.append("active Bounded Next-Step Loop requires numeric max_iterations")
+        max_iterations = -1
+    if mode in {"single-next-action", "single_next_action"} and max_iterations != 1:
+        errors.append("single-next-action mode must set max_iterations=1")
+    if mode in {"guided-loop", "guided_loop"} and not (1 <= max_iterations <= 3):
+        errors.append("guided-loop mode must set max_iterations between 1 and 3")
+
+    prohibited_actions = clean(values.get("prohibited_actions", ""))
+    if prohibited_actions and not is_placeholder(prohibited_actions):
+        lowered = prohibited_actions.lower()
+        if not any(token in lowered for token in ("deploy", "push", "db", "database", "external", "发布", "部署", "数据库", "外部")):
+            warnings.append("Bounded Next-Step Loop prohibited_actions should name release/deploy/push/db/external-write boundaries when relevant")
+
+    return {"status": "pass" if not errors else "fail", "mode": mode, "errors": errors, "warnings": warnings}
 
 
 def valid_run_id(value: str) -> bool:
@@ -510,6 +605,87 @@ def blocked_post_commit_closeout_steps(progress_text: str) -> list[str]:
     return blocked
 
 
+def workflow_trace_step_status(progress_text: str, step_name: str) -> str:
+    wanted = normalize_key(step_name)
+    for row in extract_table(progress_text, "## Workflow Trace"):
+        step = normalize_key(row.get("step", ""))
+        if step == wanted:
+            return clean(row.get("status", "")).lower().replace(" ", "_").replace("-", "_")
+    return ""
+
+
+def current_status_values(progress_text: str) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for line in extract_section(progress_text, "## Current Status"):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("|") or stripped.startswith(">"):
+            continue
+        stripped = stripped.lstrip("-* ").strip()
+        if ":" in stripped:
+            key, value = stripped.split(":", 1)
+        elif "：" in stripped:
+            key, value = stripped.split("：", 1)
+        else:
+            continue
+        values[normalize_key(key)] = clean(value)
+    for row in extract_table(progress_text, "## Current Status"):
+        key = normalize_key(row.get("item", "") or row.get("field", "") or row.get("key", ""))
+        value = clean(row.get("value", ""))
+        if key and value:
+            values[key] = value
+    return values
+
+
+def lifecycle_state_from_progress(progress_text: str) -> str:
+    values = current_status_values(progress_text)
+    for key in ("lifecycle_state", "task_lifecycle", "task_state", "phase", "current_phase", "status", "三文件状态"):
+        value = clean(values.get(key, "")).lower().replace("-", "_").replace(" ", "_")
+        if value in VALID_LIFECYCLE_STATES:
+            return value
+    return ""
+
+
+def archived_or_cleared_from_progress(progress_text: str) -> bool:
+    values = current_status_values(progress_text)
+    combined = "\n".join(extract_section(progress_text, "## Current Status") + extract_section(progress_text, "## Handoff")).lower()
+    archive_status = clean(values.get("归档状态", "") or values.get("archive_status", "")).lower()
+    three_file_status = clean(values.get("三文件状态", "")).lower()
+    return (
+        archive_status.startswith("archived-at")
+        or "archived-at `.agents/tasks/" in combined
+        or "archived at `.agents/tasks/" in combined
+        or three_file_status in {"archived", "reset", "cleared", "no-active-task", "no active task"}
+    )
+
+
+def active_lifecycle_closeout_check(progress_text: str) -> dict[str, Any]:
+    errors: list[str] = []
+    lifecycle = lifecycle_state_from_progress(progress_text)
+    task_closeout_status = workflow_trace_step_status(progress_text, "task_closeout")
+    post_commit_status = workflow_trace_step_status(progress_text, "post_commit_closeout")
+    archived_or_cleared = archived_or_cleared_from_progress(progress_text)
+
+    closeout_complete = task_closeout_status in {"strict_pass", "focused", "checked", "done", "completed", "pass", "passed"}
+    post_commit_complete = post_commit_status in {"checked", "post_commit", "post_push", "pass", "passed", "done", "completed"}
+
+    if closeout_complete and lifecycle in ACTIVE_LIFECYCLE_STATES:
+        errors.append(
+            f"task_closeout is {task_closeout_status}, but Current Status lifecycle remains {lifecycle}; move to ready_to_submit/submitted/archived or record a blocker"
+        )
+    if post_commit_complete and lifecycle in PRE_SUBMIT_LIFECYCLE_STATES and not archived_or_cleared:
+        errors.append(
+            f"post_commit_closeout is {post_commit_status}, but root task lifecycle remains {lifecycle or '<missing>'} without archived/reset/cleared status"
+        )
+    return {
+        "status": "pass" if not errors else "fail",
+        "lifecycle_state": lifecycle or "<missing>",
+        "task_closeout_status": task_closeout_status or "<missing>",
+        "post_commit_closeout_status": post_commit_status or "<missing>",
+        "archived_or_cleared": archived_or_cleared,
+        "errors": errors,
+    }
+
+
 def referenced_role_review_packets(progress_text: str) -> list[str]:
     paths: set[str] = set()
     for match in ROLE_PACKET_RE.findall(progress_text):
@@ -665,6 +841,10 @@ def validate(
     checks["active_task_id"] = active_ids
     errors.extend(active_ids["errors"])
 
+    active_lifecycle = active_lifecycle_closeout_check(progress_text)
+    checks["active_lifecycle_closeout"] = active_lifecycle
+    errors.extend(active_lifecycle["errors"])
+
     ledger_status = final_ledger_status_check(progress_text)
     checks["final_ledger_closeout_status"] = ledger_status
     errors.extend(ledger_status["errors"])
@@ -672,6 +852,11 @@ def validate(
     next_action_errors = validate_next_action_quality(progress_text)
     checks["next_action_quality"] = {"status": "pass" if not next_action_errors else "fail", "errors": next_action_errors}
     errors.extend(next_action_errors)
+
+    bounded_loop = validate_bounded_next_step_loop(progress_text)
+    checks["bounded_next_step_loop"] = bounded_loop
+    errors.extend(bounded_loop["errors"])
+    warnings.extend(bounded_loop["warnings"])
 
     scripts = scripts_dir(root)
     base = [sys.executable]

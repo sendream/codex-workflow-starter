@@ -23,6 +23,7 @@ OBSERVABILITY_FIELDS = {
     "estimated_cost",
 }
 OBSERVABILITY_UNAVAILABLE = {"unknown", "unavailable", "not-needed", "not-tracked"}
+SUPPORTED_SCHEMA_VERSIONS = {1, "1", "run-manifest-v1"}
 SHA256_DIGEST_RE = re.compile(r"^[a-fA-F0-9]{64}$")
 SENSITIVE_PATTERNS = (
     re.compile(r"(^|/)\.env(\.|$)"),
@@ -223,6 +224,8 @@ def validate_manifest(
     run_dir = manifest_path.parent
     declared_id = declared_run_id(payload)
     run_id = manifest_run_id(payload, run_dir)
+    if "schema_version" in payload and payload.get("schema_version") not in SUPPORTED_SCHEMA_VERSIONS:
+        severity_append(errors, warnings, strict, f"{run_id}: unsupported schema_version {payload.get('schema_version')!r}")
     if is_placeholder(declared_id):
         severity_append(errors, warnings, strict, f"{manifest_path}: missing run_id or ids.run_id")
 

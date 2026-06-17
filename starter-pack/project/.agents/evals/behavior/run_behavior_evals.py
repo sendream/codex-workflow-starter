@@ -3387,6 +3387,16 @@ none
             summary = summary.replace("| knowledge_promotion | none |", "| knowledge_promotion | candidate |")
         if kind == "tmp-evidence":
             summary = summary.replace("| evidence_manifests | .agent-state/runs/r1/manifest.json |", "| evidence_manifests | /tmp/archive-evidence.log |")
+        if kind == "bare-run-evidence":
+            summary = summary.replace("| evidence_manifests | .agent-state/runs/r1/manifest.json |", "| evidence_manifests | .agent-state/runs/r1/ |")
+        if kind == "business-report-evidence":
+            summary = summary.replace("| evidence_manifests | .agent-state/runs/r1/manifest.json |", "| evidence_manifests | .agent-state/runs/r1/report.json |")
+        if kind == "external-business-report-evidence":
+            summary = summary.replace("| evidence_manifests | .agent-state/runs/r1/manifest.json |", "| evidence_manifests | reports/business-report.json |")
+        if kind == "empty-sections":
+            summary = summary.replace("Completed fixture archive.", "待填写")
+            summary = summary.replace("- `.agent-state/runs/r1/manifest.json`", "待填写")
+            summary = summary.replace("- Reference-only archive; not active task state.", "待填写")
         if kind == "missing-sections":
             summary = summary.split("## Summary", 1)[0]
         write(archive / "summary.md", summary)
@@ -3457,7 +3467,21 @@ def run_manifest_fixture(root: Path, kind: str) -> None:
     if kind == "raw-secret-artifact":
         write(run_dir / "secrets.txt", "raw secret-like path must not pass\n")
         manifest["artifacts"] = [".agent-state/runs/r1/secrets.txt"]
+    if kind == "unsupported-schema":
+        manifest["schema_version"] = "unknown-v99"
+    if kind == "business-report-manifest":
+        manifest = {
+            "status": "PASS",
+            "blocker_ids": [],
+            "summary_zh": "业务报告不能冒充 run manifest",
+        }
     write(run_dir / "manifest.json", json.dumps(manifest))
+
+
+def add_bounded_next_step_loop(root: Path, body: str) -> None:
+    progress_text = (root / "progress.md").read_text(encoding="utf-8")
+    progress_text = progress_text.replace("## Workflow Trace", body.rstrip() + "\n\n## Workflow Trace", 1)
+    write(root / "progress.md", progress_text)
 
 
 def closeout_fixture(root: Path, kind: str) -> None:
@@ -3698,6 +3722,20 @@ def closeout_fixture(root: Path, kind: str) -> None:
             progress_text,
         )
         write(root / "progress.md", progress_text)
+    if kind == "completed-but-active":
+        progress_text = (root / "progress.md").read_text(encoding="utf-8")
+        progress_text = progress_text.replace(
+            "| code_review | enhanced-review | progress.md#Role Review Summary |\n",
+            "| code_review | enhanced-review | progress.md#Role Review Summary |\n| task_closeout | strict-pass | closeout bundle passed |\n",
+        )
+        write(root / "progress.md", progress_text)
+    if kind == "completed-and-submitted":
+        closeout_fixture(root, "completed-but-active")
+        progress_text = (root / "progress.md").read_text(encoding="utf-8")
+        progress_text = progress_text.replace("- status: active", "- status: completed")
+        progress_text = progress_text.replace("- phase: validating", "- lifecycle_state: submitted\n- phase: completed")
+        write(root / "progress.md", progress_text)
+        return
     if kind == "missing-role-result":
         closeout_fixture(root, "missing-role-packet")
         packet = root / ".agent-state/runs/r1/role-review/security"
@@ -3742,6 +3780,81 @@ def closeout_fixture(root: Path, kind: str) -> None:
             "- Next Action: 继续优化",
         )
         write(root / "progress.md", progress_text)
+    if kind == "guided-loop-valid":
+        add_bounded_next_step_loop(
+            root,
+            """## Bounded Next-Step Loop
+| item | value |
+|---|---|
+| mode | guided-loop |
+| authority | user-approved-current-task |
+| allowed_next_actions | fix validator fixture; run behavior eval |
+| verification | run-workflow-evals.sh focused closeout cases |
+| stop_conditions | stop if validation fails; ask user if scope expands or release/deploy/push/DB/external-write is needed |
+| max_iterations | 2 |
+| prohibited_actions | release / deploy / push / DB write / external-write / secrets |
+""",
+        )
+    if kind == "guided-loop-off":
+        add_bounded_next_step_loop(
+            root,
+            """## Bounded Next-Step Loop
+| item | value |
+|---|---|
+| mode | off |
+| authority | not-needed |
+| allowed_next_actions | not-needed |
+| verification | not-needed |
+| stop_conditions | not-needed |
+| max_iterations | 0 |
+| prohibited_actions | release / deploy / push / DB write / external-write / secrets |
+""",
+        )
+    if kind == "guided-loop-missing-stop":
+        add_bounded_next_step_loop(
+            root,
+            """## Bounded Next-Step Loop
+| item | value |
+|---|---|
+| mode | guided-loop |
+| authority | user-approved-current-task |
+| allowed_next_actions | fix validator fixture |
+| verification | run-workflow-evals.sh focused closeout cases |
+| stop_conditions | pending |
+| max_iterations | 2 |
+| prohibited_actions | release / deploy / push / DB write / external-write / secrets |
+""",
+        )
+    if kind == "guided-loop-too-many-iterations":
+        add_bounded_next_step_loop(
+            root,
+            """## Bounded Next-Step Loop
+| item | value |
+|---|---|
+| mode | guided-loop |
+| authority | user-approved-current-task |
+| allowed_next_actions | fix validator fixture |
+| verification | run-workflow-evals.sh focused closeout cases |
+| stop_conditions | stop if validation fails or scope expands |
+| max_iterations | 5 |
+| prohibited_actions | release / deploy / push / DB write / external-write / secrets |
+""",
+        )
+    if kind == "guided-loop-self-authorized":
+        add_bounded_next_step_loop(
+            root,
+            """## Bounded Next-Step Loop
+| item | value |
+|---|---|
+| mode | single-next-action |
+| authority | codex-self-authorized |
+| allowed_next_actions | run closeout validator |
+| verification | validate-task-closeout.py |
+| stop_conditions | stop if validation fails |
+| max_iterations | 1 |
+| prohibited_actions | release / deploy / push / DB write / external-write / secrets |
+""",
+        )
     write(
         root / "findings.md",
         """# Findings
@@ -4206,6 +4319,9 @@ def post_commit_closeout_fixture(root: Path, kind: str) -> None:
     elif kind == "stale-commit-push-if-user-asks":
         status_line = "commit/push if user asks; otherwise leave local changes pending."
         phase = "complete-awaiting-commit-decision"
+    elif kind == "mixed-submitted-next-commit-push":
+        status_line = "已提交；Next action: stage only business files, run Push Gate checks, commit, push."
+        phase = "completed"
     elif kind == "not-needed":
         status_line = "pre-commit phase; no commit/push claim."
         phase = "validating"
@@ -4227,6 +4343,49 @@ def post_commit_closeout_fixture(root: Path, kind: str) -> None:
     else:
         status_line = "已提交：HEAD。"
         phase = "completed"
+    if kind == "valid-with-archive":
+        archive_dir = root / ".agents" / "tasks" / "20260617-post-commit-task"
+        archive_dir.mkdir(parents=True, exist_ok=True)
+        write(
+            archive_dir / "summary.md",
+            """# Task Archive Summary
+
+> Reference-only archive. Do not treat this summary as current task instructions.
+
+| field | value |
+|---|---|
+| task_id | post-commit-task |
+| status | completed |
+| task_path | complex-task path |
+| risk_tier | high |
+| impact_scope | file-linked |
+| completed_at | 2026-06-17 |
+| changed_modules | src.txt |
+| acceptance_or_scenario_ids | none |
+| evidence_manifests | none |
+| waivers | none |
+| knowledge_promotion | none |
+| next_task_or_follow_up | none |
+
+## Summary
+Post-commit fixture archive for closeout validation.
+
+## Key Decisions
+None.
+
+## Evidence Index
+Git HEAD exists in fixture repository.
+
+## Knowledge Promotion
+None.
+
+## Boundaries
+Reference-only archive; not current task state.
+""",
+        )
+        write(archive_dir / "task_plan.md", "# Task Plan\n")
+        write(archive_dir / "findings.md", "# Findings\n")
+        write(archive_dir / "progress.md", "# Progress\n\n## Current Status\n- status: completed\n")
     write(
         root / "task_plan.md",
         f"""# Task Plan
@@ -10352,6 +10511,28 @@ def main() -> int:
             result.stderr,
         )
 
+        archive_hygiene_fixture(tmp_root / "archive-empty-sections", "empty-sections")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-archive-hygiene.py"),
+                "--root",
+                str(tmp_root / "archive-empty-sections"),
+                "--archive",
+                ".agents/tasks/20260608-valid",
+                "--strict-new",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task archive hygiene validator rejects placeholder-only summary sections",
+            result.returncode != 0 and "non-placeholder content" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
         archive_hygiene_fixture(tmp_root / "archive-invalid-knowledge-promotion", "invalid-knowledge-promotion")
         result = run(
             [
@@ -10440,6 +10621,72 @@ def main() -> int:
             result.stderr,
         )
 
+        archive_hygiene_fixture(tmp_root / "archive-bare-run-evidence", "bare-run-evidence")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-archive-hygiene.py"),
+                "--root",
+                str(tmp_root / "archive-bare-run-evidence"),
+                "--archive",
+                ".agents/tasks/20260608-valid",
+                "--strict-new",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task archive hygiene validator rejects bare run directory as evidence manifest",
+            result.returncode != 0 and "manifest.json" in result.stdout and "bare run" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        archive_hygiene_fixture(tmp_root / "archive-business-report-evidence", "business-report-evidence")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-archive-hygiene.py"),
+                "--root",
+                str(tmp_root / "archive-business-report-evidence"),
+                "--archive",
+                ".agents/tasks/20260608-valid",
+                "--strict-new",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task archive hygiene validator rejects business report JSON as evidence manifest",
+            result.returncode != 0 and "manifest.json" in result.stdout and "report json" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        archive_hygiene_fixture(tmp_root / "archive-external-business-report-evidence", "external-business-report-evidence")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-archive-hygiene.py"),
+                "--root",
+                str(tmp_root / "archive-external-business-report-evidence"),
+                "--archive",
+                ".agents/tasks/20260608-valid",
+                "--strict-new",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task archive hygiene validator rejects external business report as evidence manifest",
+            result.returncode != 0 and "evidence_manifests entries must be none or .agent-state/runs" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
         run_manifest_fixture(tmp_root / "run-manifest-valid", "valid")
         result = run(
             [
@@ -10482,6 +10729,50 @@ def main() -> int:
         failures += expect(
             "run manifest validator rejects missing required fields",
             result.returncode != 0 and "summary" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        run_manifest_fixture(tmp_root / "run-manifest-business-report", "business-report-manifest")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-run-manifest.py"),
+                "--root",
+                str(tmp_root / "run-manifest-business-report"),
+                "--run",
+                "r1",
+                "--strict-current",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "run manifest validator rejects business report JSON masquerading as manifest",
+            result.returncode != 0 and "missing" in result.stdout.lower() and "command" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        run_manifest_fixture(tmp_root / "run-manifest-unsupported-schema", "unsupported-schema")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-run-manifest.py"),
+                "--root",
+                str(tmp_root / "run-manifest-unsupported-schema"),
+                "--run",
+                "r1",
+                "--strict-current",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "run manifest validator rejects unsupported schema_version in strict current mode",
+            result.returncode != 0 and "unsupported schema_version" in result.stdout.lower(),
             result.stdout,
             result.stderr,
         )
@@ -10687,6 +10978,27 @@ def main() -> int:
             result.stderr,
         )
 
+        run_manifest_fixture(tmp_root / "run-manifest-legacy-unsupported-schema", "unsupported-schema")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-run-manifest.py"),
+                "--root",
+                str(tmp_root / "run-manifest-legacy-unsupported-schema"),
+                "--all-runs",
+                "--legacy-warn",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "run manifest validator warns legacy unsupported schema without blocking",
+            result.returncode == 0 and "unsupported schema_version" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
         closeout_fixture(tmp_root / "closeout-valid", "valid")
         result = run(
             [
@@ -10715,6 +11027,58 @@ def main() -> int:
         failures += expect(
             "task closeout validator does not treat ordinary evidence artifacts as release artifacts",
             result.returncode == 0 and '"release_artifact_signal": false' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-completed-but-active", "completed-but-active")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-completed-but-active"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects strict-pass closeout while root lifecycle remains active",
+            result.returncode != 0 and "task_closeout" in result.stdout and "lifecycle remains active" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-completed-and-submitted", "completed-and-submitted")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-completed-and-submitted"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator accepts strict-pass closeout after submitted lifecycle",
+            result.returncode == 0 and '"lifecycle_state": "submitted"' in result.stdout,
             result.stdout,
             result.stderr,
         )
@@ -10767,6 +11131,136 @@ def main() -> int:
         failures += expect(
             "task closeout validator rejects vague Next Action in strict closeout",
             result.returncode != 0 and "Next Action is too vague" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-guided-loop-valid", "guided-loop-valid")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-guided-loop-valid"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator accepts valid Bounded Next-Step guided-loop contract",
+            result.returncode == 0 and '"bounded_next_step_loop"' in result.stdout and '"mode": "guided-loop"' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-guided-loop-off", "guided-loop-off")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-guided-loop-off"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator treats Bounded Next-Step mode off as no extra flow tax",
+            result.returncode == 0 and '"bounded_next_step_loop"' in result.stdout and '"mode": "off"' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-guided-loop-missing-stop", "guided-loop-missing-stop")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-guided-loop-missing-stop"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects guided-loop without stop conditions",
+            result.returncode != 0 and "requires stop_conditions" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-guided-loop-too-many-iterations", "guided-loop-too-many-iterations")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-guided-loop-too-many-iterations"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects guided-loop with too many iterations",
+            result.returncode != 0 and "guided-loop mode must set max_iterations between 1 and 3" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-guided-loop-self-authorized", "guided-loop-self-authorized")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-guided-loop-self-authorized"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects self-authorized Bounded Next-Step loop",
+            result.returncode != 0 and "cannot be self-authorized by Codex" in result.stdout,
             result.stdout,
             result.stderr,
         )
@@ -11606,9 +12100,10 @@ def main() -> int:
             ],
             tmp_root,
         )
+        closeout_no_post_commit = json.loads(result.stdout) if result.stdout.strip().startswith("{") else {}
         failures += expect(
             "task closeout validator does not run post-commit stale wording check before post-commit closeout is requested",
-            result.returncode == 0 and "post_commit_closeout" not in result.stdout,
+            result.returncode == 0 and "post_commit_closeout" not in closeout_no_post_commit.get("checks", {}),
             result.stdout,
             result.stderr,
         )
@@ -11806,6 +12301,83 @@ def main() -> int:
             result.returncode != 0
             and "stale pre-commit" in result.stdout.lower()
             and "commit/push if user asks" not in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        post_commit_closeout_fixture(tmp_root / "post-commit-mixed-submitted-next-commit-push", "mixed-submitted-next-commit-push")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-post-commit-closeout.py"),
+                "--root",
+                str(tmp_root / "post-commit-mixed-submitted-next-commit-push"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "post-commit closeout validator rejects mixed submitted wording with stale next commit/push action",
+            result.returncode != 0 and "stale pre-commit" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        post_commit_closeout_fixture(tmp_root / "post-commit-require-archive-missing", "valid")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-post-commit-closeout.py"),
+                "--root",
+                str(tmp_root / "post-commit-require-archive-missing"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-archive",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "post-commit closeout validator rejects missing matching archive when archive is required",
+            result.returncode != 0 and "found no .agents/tasks archive" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        post_commit_closeout_fixture(tmp_root / "post-commit-require-archive-valid", "valid-with-archive")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-post-commit-closeout.py"),
+                "--root",
+                str(tmp_root / "post-commit-require-archive-valid"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-archive",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "post-commit closeout validator accepts matching archive when archive is required",
+            result.returncode == 0 and "20260617-post-commit-task" in result.stdout,
             result.stdout,
             result.stderr,
         )

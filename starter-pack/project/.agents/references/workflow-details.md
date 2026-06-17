@@ -451,6 +451,37 @@ Execution Loop Health 是 Failure Loop Guard 的结构化证据，不是新的�
 - `retry_count >= 2` 时，下一步必须 `changed_strategy=yes`，或写明具体 blocker；不得继续同路径盲试。
 - 机器级结构检查入口：`.agents/scripts/validate-execution-loop-health.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger`。
 
+## Bounded Next-Step Loop
+Bounded Next-Step Loop 用来处理用户已经明确同意“按建议继续下一步”的场景。它不是默认 runner、不是 automation、不是第二状态源，也不是 release / deploy / push / DB / external-write 授权。它只允许主 Codex 在当前 active task 内消费一个或少量已经写清楚的下一步。
+
+适用场景：
+- 用户明确允许本任务继续执行已提出的后续小步骤，例如“同意你的建议，继续下一步”或“本任务允许 guided-loop，直到触发停止条件”。
+- 当前目标、范围、禁止项和验证方式已经写入三文件。
+- 后续动作可以由本地代码编辑、测试、文档 / 模板同步、validator / eval 修复或 evidence 收口完成。
+
+不适用场景：
+- 需求、输出形态、验收标准或实现方向仍不清；先走 Clarification First。
+- 当前是 review-only / audit / 评估 / 复盘，且尚未获得 implementation authorization。
+- 会进入 release、deploy、DB write、push、external-write、secrets、生产权限、破坏性命令或外部模型无 standing opt-in。
+- 下一步会扩大到超过当前 Scope / Negative Constraints / Minimal file set，或触发 Scope Soft Brake。
+
+`progress.md` 的 `Bounded Next-Step Loop` 只允许这些模式：
+- `off` / `not-needed`：默认。
+- `single-next-action`：只执行当前一个具体 Next Action，`max_iterations=1`。
+- `guided-loop`：允许 1 到 3 个小迭代，每轮必须验证和更新 evidence；超过 3 轮必须停下收口或询问用户。
+
+执行规则：
+- `authority` 必须来自用户或任务级 / 会话级授权，例如 `user-approved-current-task`、`explicit-user`、`task-authorized` 或 `session-authorized`；Codex 不能自我授权。
+- `allowed_next_actions` 只能列当前 active task 内的 1 到 3 个有界动作；不得写“继续优化 / follow up / TBD”。
+- `verification` 必须说明每轮用哪个测试、validator、smoke、manual QA 或 artifact 证明进展。
+- `stop_conditions` 必须包含具体停止信号，例如验证失败、同错误重复、范围扩大、证据不足、需求歧义、进入 release / deploy / DB / push / external-write、触发用户确认点。
+- 每轮产生的长输出写入 `.agent-state/runs/<run_id>/`，三文件只记录摘要、路径和结论。
+- 如果触发失败循环，转入 Failure Loop Guard / Execution Loop Health；如果暴露 workflow 机制缺陷，转入 Real Task Feedback Loop / Harness Repair Optimization Protocol。
+
+机器级结构检查：
+- `.agents/scripts/validate-task-closeout.py` 在 strict closeout 中检查 `Bounded Next-Step Loop`；没有该区块时不增加流程税。
+- 启用 `single-next-action` / `guided-loop` 时，validator 会检查 authority、allowed_next_actions、verification、stop_conditions 和 max_iterations。
+
 ## Pattern Escalation Gate
 Pattern Escalation 是 Failure Loop 的横向补充，用来防止同构模块或同类字段逐点补洞。
 
@@ -663,13 +694,14 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - 入口：`.agents/scripts/validate-task-closeout.py --root <project> --task-plan task_plan.md --progress progress.md --findings findings.md --require-existing-artifacts --format json`。
 - 它只编排现有 deterministic validators，不创建 runner、不启动 reviewer、不写三文件、不新增第二状态源。
 - 默认检查 active task id 一致性、traceability、Workflow Trace consistency、Execution Loop Health、Final Evidence Ledger / waiver、reviewer assessment、review authorization、Knowledge Promotion、Next Action quality 和 docs fact drift。
+- `progress.md#Current Status` 应记录 `Lifecycle state`：`planned / in_progress / verifying / ready_to_submit / submitted / archived / blocked / deferred / cancelled`。`task_closeout=strict-pass` 后不能继续把根三文件标成 `active / in_progress`；commit / push 后应转为 `submitted`，正式归档后转为 `archived` 或清回下一 active task。
 - 如果证据字段引用了 `.agent-state/runs/<run_id>/...`，必须用 `validate-run-manifest.py --strict-current` 检查对应 run manifest；证据字段包括 `Verification Matrix.evidence`、`Workflow Trace.evidence`、`Validation.evidence/artifact`、`Run Evidence.run_id/manifest/artifact/notes`、`Final Evidence Ledger.supplemental_evidence/artifact` 和 `Role Review Summary.packet`。`required_checks`、`unresolved_risk`、需求说明、负向样例或测试描述中的示例路径不应被当成真实 run evidence。
 - 如果 `Active Task Snapshot` / `Traceability` / `Current Status` / `Delivery Metadata` 等状态字段声明了当前具体 `Run ID`，或 `progress.md#Run Evidence` 填写了具体 `run_id`，对应顶层 `.agent-state/runs/<run_id>/manifest.json` 必须存在；`optional / 待填写`、表头、`Trace ID` 或子目录 manifest 不能替代 active run 顶层 manifest。
-- 如果任务已经产生 git commit / push 结论，`task_plan.md`、`progress.md`、`findings.md` 不能继续保留“尚未提交 / 等待提交 / 提交并推送”等 pre-commit wording；用 `validate-post-commit-closeout.py` 检查。普通 pre-commit closeout 不默认运行 post-commit wording check，除非传 `--include-post-commit-closeout` 或 `Workflow Trace` 明确标记 `post_commit_closeout` checked / required。
+- 如果任务已经产生 git commit / push 结论，`task_plan.md`、`progress.md`、`findings.md` 不能继续保留“尚未提交 / 等待提交 / commit/push if user asks / 下一步 commit/push”等 pre-commit wording；用 `validate-post-commit-closeout.py` 检查。普通 pre-commit closeout 不默认运行 post-commit wording check，除非传 `--include-post-commit-closeout` 或 `Workflow Trace` 明确标记 `post_commit_closeout` checked / required。
 - `Workflow Trace` 如果记录 `post_commit_closeout=blocked`，最终 closeout 必须 fail；`not-needed` 只能表示没有 commit/push claim，不得伪装成 post-commit pass。
 - 如果本轮实现了 docs / tests / README 中原先写成 future work、not implemented、planned、TODO、missing 或 disabled 的能力，必须在 `progress.md#Docs Fact Drift Check` 记录明确短语、项目根内扫描路径和处置；用 `validate-doc-fact-drift.py` 检查。扫描路径不得使用 `..` 跳出项目根，不得使用 `.` / `**/*.md` 这类 repo-wide glob，也不得指向 `.agent-state`、`.agents/tasks`、Graphify / CodeGraph 输出，或 `node_modules`、`dist`、`build`、`coverage`、`.next`、`target`、缓存、日志等生成/运行/归档目录；`accepted-stale` / `deferred` 必须有证据或理由。
 - 如果 `release` / `external-system` 同时存在 jar / container / deploy package / release bundle / zipped dist artifact 等发布产物信号，必须把 Release Artifact Source Gate 纳入 closeout；普通 evidence artifact 或 docs drift 里的 `dist` / `build` / `coverage` 目录示例不算发布产物。
-- Completed task archive hygiene 只在显式 `--archive` 或 `--require-archive` 时检查；旧 archive 用 legacy warn，不让历史包袱阻断当前 active task。
+- Completed task archive hygiene 只在显式 `--archive` 或 `--require-archive` 时检查；旧 archive 用 legacy warn，不让历史包袱阻断当前 active task。新 archive summary 的 `Summary / Evidence Index / Boundaries` 不能只写占位符；`evidence_manifests` 只能列 `.agent-state/runs/<run_id>/manifest.json`，业务报告 JSON、子目录 manifest 或裸 run 目录只能作为 Evidence Index/artifact 说明。
 - `fast path / low` 不默认使用 closeout bundle；focused verification 足够时不加载 full gate。
 
 ## Large Output Policy
@@ -798,6 +830,36 @@ Terminology / exact literals：
 - 只有后续明确的 workflow 维护任务才能把候选转成 eval fixture、reference 更新、validator 改动或 skill 改动。
 - Trace-to-Eval Intake 只记录 expected behavior、observed behavior、source artifact、机制适用基线和候选 eval 类型；它不自动生成 eval，不进默认 CI，也不替代 `validator-map.md`。
 - Reviewer Calibration Summary 用来衡量只读 reviewer 的实际收益：记录 started、findings_total、accepted/rejected/needs-more-evidence、evidence_levels、timeout/incomplete 和是否改变主计划；不要用它反向授权更多 reviewer。
+
+## Harness Repair Optimization Protocol
+当真实项目暴露 workflow 缺陷、流程税、误触发、漏触发、重复返工或证据漂移时，优先修复现有 Harness，而不是新增 runner、memory runtime、默认多 agent 编队或第二状态源。本协议只用于 workflow-source 维护和显式 workflow 改进任务；普通 fast path / low 业务任务不因此升级。
+
+触发条件：
+- 同类问题在真实项目中重复出现，或单次问题达到 S1/S2，且能指向 workflow rule、validator、template、routing、skill trigger、archive / manifest、reviewer 或 closeout 机制。
+- high / release / external-system 任务中出现证据缺口、reviewer 漏触发、waiver 漂移、release provenance 缺失、post-commit handoff 失真、archive / manifest 不可恢复等机制问题。
+- 工作流源码本身发生较大改动，需要把修复方法、回归样例和验证路径固化。
+
+标准流程：
+1. Evidence intake：只收集最小可复核证据，优先使用三文件、archive `summary.md`、run `manifest.json`、validator output、git diff/status 摘要和 reviewer disposition；默认不加载 raw logs、全量 `.agent-state`、全量 `.agents/tasks` 或业务大文件。
+2. Attribution：先区分 `historical baggage / execution-lapse / validator-gap / template-gap / routing-gap / review-gap / tooling-gap / flow-tax / external-change`。归因决定修复落点，不自动授权改文件。
+3. Independent challenge：S1/S2、workflow-source、high/release 机制变更或用户要求时，使用一个或多个只读视角做 challenge；它可以是子 agent、外部 reviewer 或本地 red-team，但不拥有状态源、不写文件、不替主 Codex裁决。
+4. Repair existing harness first：优先修现有 reference、template、validator、eval、tooling-map 或 skill trigger；只有现有承载点不够且收益明确时才新增文件。不得因为一个缺陷就创建 runner、workflow state DB、root workflow JSON、自动 memory 或默认 live eval。
+5. Positive / negative / boundary eval：validator 误报必须补 positive fixture；漏报必须补 negative / forbidden fixture；流程税问题必须补 no-trigger / not-needed fixture；所有 fixture 要有 failure oracle，避免只为单个项目样本过拟合。
+6. Root state sync：workflow-source 复杂改动必须同步根 `task_plan.md`、`findings.md`、`progress.md`，记录范围、归因、修复文件、验证和剩余风险；不要把业务项目事实写进 starter 模板。
+7. Validation ladder：按影响范围运行 py_compile / shell syntax、behavior eval、base smoke、workflow eval、相关 validator、full profile temp smoke（若影响 full profile）、`git diff --check`；不要用“模板看起来合理”替代验证。
+8. Final review and closeout：S1/S2 或 workflow-source 机制改动收口前做独立复核或本地 S0/S1 red-team；修复 reviewer finding 后重新跑相关回归。最终只汇报改了什么、为什么、怎么验证、剩余风险。
+
+裁决规则：
+- `execution-lapse` 说明已有有效规则未被执行；除非重复且证据显示规则不清，否则不直接改 skill / template / reference，只记录提醒、common-pitfall、reviewer calibration 或 eval candidate。
+- `historical baggage / legacy` 用 legacy-warn、migration report、archive summary 或 run manifest补强；不得让旧任务阻断当前 active work。
+- `flow-tax` 先收窄触发条件、拆分 strict mode 或改为 report-only；不要删除高价值 gate。
+- `validator false positive` 修复时必须保留一个应通过的 `positive fixture`；`validator false negative` 修复时必须保留一个应失败的 `negative fixture`。
+- 多 agent 是 challenge / review 能力，不是必须的机械步骤；当它会拖慢低风险修复或缺少运行时能力时，用结构化本地 red-team 和 deterministic eval 替代。
+
+边界：
+- 本协议不是 `workflow-runner`、不是第二状态源、不是 backlog、不是自动 knowledge promotion、不是自动 eval generator。
+- 任何派生报告、review packet、trace 或 campaign artifact 只能放在 `.agent-state/runs/<run_id>/...`，并标注 derived / reference-only。
+- 修复结果要泛化到 starter-pack 的通用机制；不要把某个业务项目的路径、账号、部署状态或一次性调试结论写入模板。
 
 ## Local Skill Promotion / Update Assessment
 Local skill creation and update are assessment-gated, not automatic. The workflow may recommend local skill creation, update, or promotion; it must not create, update, promote, or install a skill automatically.

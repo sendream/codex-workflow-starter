@@ -4,6 +4,7 @@
 - 当前阶段：未开始 / 理解中 / 规划中 / 执行中 / 验证中 / 已完成
 - 最后更新时间：待填写
 - Active task id：`待填写`
+- Lifecycle state：planned / in_progress / verifying / ready_to_submit / submitted / archived / blocked / deferred / cancelled
 - 当前 owner：待填写
 - 当前负责事项：待填写
 - Template scale：compact / normal / full
@@ -11,21 +12,36 @@
 - Structural Index provider：none / graphify / codegraph / both
 - Structural Index Decision：none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query
 - Structural Index freshness：fresh / stale / missing / unknown / not-needed
-- 三文件状态：active / archived / needs-sync / stale
+- 三文件状态：active / submitted / archived / cleared / needs-sync / stale
 - Next Action：待填写
 - Blocked By：none / 待填写
 
 > Active task hard rule: complex / high / release 任务继续 coding、deploy 或 ship-check 前，`task_plan.md`、`progress.md`、`findings.md` 的 active task id 必须一致；不一致时先迁移/归档三文件。
+> Lifecycle rule: `ready_to_submit` 之前只说明交付准备状态；本轮完成 commit / push 后必须转为 `submitted`，归档完成后转为 `archived` 或把根三文件清回下一 active task。`task_closeout=strict-pass` 不能和 `active / in_progress` 根状态并存。
 > Compact rule: compact / normal 任务只需保留当前风险档位触发的章节；未触发的 release、campaign、reviewer 长表可以省略而不是逐段填满 `not-needed`。Compaction line budget 按已填写有效内容计算，不按原始模板占位行计算。
 > Next Action rule: high / release handoff 的 `Next Action` 必须是单一、可执行、可验证或带停止条件的下一步；不要写成“继续优化 / 继续推进 / TBD / follow up”这类空泛方向。
+
+## Bounded Next-Step Loop
+> 默认 `off`。只有用户明确允许当前 active task 按有界下一步继续时填写；它不是 runner、automation、第二状态源，也不是 release / deploy / push / DB / external-write 授权。
+> `single-next-action` 只能消费当前一个 Next Action；`guided-loop` 最多 3 轮，每轮必须验证并在触发停止条件时停下。
+
+| item | value |
+|---|---|
+| mode | off / single-next-action / guided-loop |
+| authority | not-needed / user-approved-current-task / explicit-user / task-authorized / session-authorized |
+| allowed_next_actions | not-needed / 1-3 concrete actions within current active task |
+| verification | not-needed / command, validator, smoke, manual QA, artifact, or evidence target |
+| stop_conditions | not-needed / validation fails; same failure repeats; scope expands; evidence missing; requirement unclear; release/deploy/DB/push/external-write needed |
+| max_iterations | 0 / 1 / 2 / 3 |
+| prohibited_actions | release / deploy / push / DB write / external-write / secrets / destructive command / scope expansion |
 
 ## Progress Scale Budget
 > 只记录实际触发的 workflow sections。省略未触发章节不是 validator failure；相反，compact/normal 任务复制 full release/reviewer/campaign 长表会增加上下文噪声。
 
 | scale | keep | optional / triggered only | omit by default |
 |---|---|---|---|
-| compact | Current Status, Summary, Changed Files Manifest, Validation, Handoff | Workflow Trace, Final Evidence Ledger if behavior/evidence risk exists | Role Review, Campaign, Release Artifact Source, Waiver long tables |
-| normal | compact + Workflow Trace, Run Evidence, Review Finding Closure when applicable | Structural Index, Trace-to-Eval, Docs Fact Drift | release-only provenance and dynamic campaign sections |
+| compact | Current Status, Summary, Changed Files Manifest, Validation, Handoff | Bounded Next-Step Loop if explicitly authorized; Workflow Trace, Final Evidence Ledger if behavior/evidence risk exists | Role Review, Campaign, Release Artifact Source, Waiver long tables |
+| normal | compact + Workflow Trace, Run Evidence, Review Finding Closure when applicable | Structural Index, Trace-to-Eval, Docs Fact Drift, Bounded Next-Step Loop if guided-loop is used | release-only provenance and dynamic campaign sections |
 | full | normal + Final Evidence Ledger, Waivers, Role Review, Release / External gates as triggered | Campaign only for 2+ reviewers / explicit experiment / broad audit | none, but keep long raw logs in `.agent-state/runs/` |
 
 ## Summary
@@ -500,4 +516,5 @@
 - 继续前重述：active task id / 目标 / 范围 / 禁止项 / 下一步验证 / 未解决风险
 - 归档建议：完成后复制三文件到 `.agents/tasks/YYYYMMDD-short-slug/`
 - 归档状态：not-archived / archived-at `.agents/tasks/YYYYMMDD-short-slug/`
+- 提交后状态：not-submitted / submitted-head / pushed-upstream / archived-or-cleared
 - 当前最大风险：待填写
