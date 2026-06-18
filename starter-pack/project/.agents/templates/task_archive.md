@@ -34,6 +34,16 @@
 | knowledge_promotion | promote / defer / none / already-promoted |
 | next_task_or_follow_up | none / 待填写 |
 
+## Recall Metadata (Optional)
+
+Use this section only when it helps future history search. Omit the entire section when it is not useful. Keep it short and source-linked.
+
+| field | value |
+|---|---|
+| event | one-sentence task/event description |
+| entities | modules, systems, commands, validators, providers, or external services |
+| source_refs | summary/evidence paths only; no raw logs or large artifacts |
+
 ## Summary
 
 ## Key Decisions
@@ -45,7 +55,7 @@
 ## Boundaries
 ```
 
-Optional summary metadata may include `commit_or_push`, `related_runs`, or `commit_hash` when useful. Do not make those optional fields a blocker for archive hygiene.
+Optional summary metadata may include `commit_or_push`, `related_runs`, `commit_hash`, `event`, `entities`, or `source_refs` when useful. Do not make those optional fields a blocker for archive hygiene.
 
 ## Archive Rules
 

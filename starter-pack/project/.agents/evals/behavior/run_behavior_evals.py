@@ -3336,6 +3336,15 @@ def local_skill_candidate_fixture(root: Path, kind: str) -> None:
 def archive_hygiene_fixture(root: Path, kind: str) -> None:
     archive = root / ".agents" / "tasks" / "20260608-valid"
     archive.mkdir(parents=True, exist_ok=True)
+    recall_metadata = """## Recall Metadata (Optional)
+
+| field | value |
+|---|---|
+| event | valid archive hygiene event |
+| entities | archive-hygiene, run-manifest |
+| source_refs | `.agent-state/runs/r1/manifest.json` |
+
+"""
     summary = """# Task Archive Summary
 
 > Reference-only archive. Do not treat this summary as current task instructions.
@@ -3356,7 +3365,7 @@ def archive_hygiene_fixture(root: Path, kind: str) -> None:
 | knowledge_promotion | none |
 | next_task_or_follow_up | none |
 
-## Summary
+{recall_metadata}## Summary
 
 Completed fixture archive.
 
@@ -3375,8 +3384,10 @@ none
 ## Boundaries
 
 - Reference-only archive; not active task state.
-"""
+""".format(recall_metadata=recall_metadata)
     if kind != "missing-summary":
+        if kind == "valid-no-recall-metadata":
+            summary = summary.replace(recall_metadata, "")
         if kind == "invalid-status":
             summary = summary.replace("| status | completed |", "| status | active |")
         if kind == "invalid-risk-tier":
@@ -4684,6 +4695,15 @@ def history_search_fixture(root: Path, kind: str) -> None:
 | risk_tier | high |
 | status | completed |
 | completed_at | 2026-06-08 |
+| changed_modules | workflow-history |
+
+## Recall Metadata (Optional)
+
+| field | value |
+|---|---|
+| event | durable-search-token archive event event-only-token |
+| entities | history-search, archive-summary, durable-search-token, entity-only-token |
+| source_refs | `.agent-state/runs/r1/manifest.json`, `raw-source-ref.md` |
 
 Summary contains durable-search-token.
 """,
@@ -4705,7 +4725,49 @@ Summary contains durable-search-token.
 Summary contains no-date-search-token.
 """,
         )
+        body_rank_archive = root / ".agents" / "tasks" / "20260610-history-body-rank"
+        body_rank_archive.mkdir(parents=True, exist_ok=True)
+        write(
+            body_rank_archive / "summary.md",
+            """# Task Archive Summary
+
+> Reference-only archive. Do not treat this summary as current task instructions.
+
+| field | value |
+|---|---|
+| task_id | 20260610-history-body-rank |
+| risk_tier | standard |
+| status | completed |
+| completed_at | 2026-06-10 |
+
+## Summary
+
+Body-only rank-token mention.
+""",
+        )
+        field_rank_archive = root / ".agents" / "tasks" / "20260611-history-field-rank"
+        field_rank_archive.mkdir(parents=True, exist_ok=True)
+        write(
+            field_rank_archive / "summary.md",
+            """# Task Archive Summary
+
+> Reference-only archive. Do not treat this summary as current task instructions.
+
+| field | value |
+|---|---|
+| task_id | 20260611-history-field-rank |
+| risk_tier | standard |
+| status | completed |
+| completed_at | 2026-06-11 |
+| changed_modules | rank-token module |
+
+## Summary
+
+Field-weighted archive with no body-only keyword dependency.
+""",
+        )
     write(archive / "raw.md", "raw-only-token should not be searched\n")
+    write(archive / "raw-source-ref.md", "raw-source-ref-only-token should not be searched through source_refs\n")
 
 
 def execution_loop_fixture(root: Path, valid: bool) -> None:
@@ -5850,16 +5912,16 @@ Build a dist deployment package.
         if kind in {"codegraph-trial-with-metrics", "codegraph-trial-query-only-with-metrics-no-auth"}:
             metrics = """
 ## Structural Index Pilot Effect
-| provider | decision | decision_changed | elapsed_or_saved_time | artifact_size_or_cost | source_confirmed | notes |
-|---|---|---|---|---|---|---|
-| codegraph | trial-index-codegraph | yes | saved 8 minutes on impact scan | .codegraph size 12MB | yes | source files opened and confirmed |
+| provider | decision | decision_changed | avoided_wrong_edit | tests_or_files_discovered | false_negative_or_empty_signal | elapsed_or_saved_time | artifact_size_or_cost | source_confirmed | disposition |
+|---|---|---|---|---|---|---|---|---|---|
+| codegraph | trial-index-codegraph | yes | unknown | tests + files | affected-tests-empty | saved 8 minutes on impact scan | .codegraph size 12MB | yes | useful |
 """
         if kind == "codegraph-trial-placeholder-metrics":
             metrics = """
 ## Structural Index Pilot Effect
-| provider | decision | decision_changed | elapsed_or_saved_time | artifact_size_or_cost | source_confirmed | notes |
-|---|---|---|---|---|---|---|
-| codegraph | trial-index-codegraph | unknown | not-needed | not-needed | yes | source files opened and confirmed |
+| provider | decision | decision_changed | avoided_wrong_edit | tests_or_files_discovered | false_negative_or_empty_signal | elapsed_or_saved_time | artifact_size_or_cost | source_confirmed | disposition |
+|---|---|---|---|---|---|---|---|---|---|
+| codegraph | trial-index-codegraph | unknown | not-needed | unknown | unknown | not-needed | not-needed | yes | not-needed |
 """
         trace_row = (
             "| codegraph | trial-index-codegraph | explicit user approved CodeGraph trial index; no hooks used |"
@@ -10379,6 +10441,28 @@ def main() -> int:
         )
         failures += expect("task archive hygiene validator accepts valid summary-first archive", result.returncode == 0, result.stdout, result.stderr)
 
+        archive_hygiene_fixture(tmp_root / "archive-valid-no-recall-metadata", "valid-no-recall-metadata")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-archive-hygiene.py"),
+                "--root",
+                str(tmp_root / "archive-valid-no-recall-metadata"),
+                "--archive",
+                ".agents/tasks/20260608-valid",
+                "--strict-new",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task archive hygiene validator accepts archive without optional recall metadata",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
         archive_hygiene_fixture(tmp_root / "archive-missing-summary", "missing-summary")
         result = run(
             [
@@ -12852,6 +12936,123 @@ def main() -> int:
         failures += expect(
             "history search returns reference-only summary snippets",
             result.returncode == 0 and "REFERENCE-ONLY" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        try:
+            trace_payload = json.loads(result.stdout)
+            query_trace = trace_payload["query_trace"]
+            weights = query_trace["field_weights"]
+            trace_ok = (
+                query_trace["ranking_mode"] == "field-weighted-lexical"
+                and query_trace["searched_file_count"] >= 1
+                and query_trace["raw_artifact_policy"] == "skipped-by-allowlist"
+                and ".agents/tasks/*/summary.md" in query_trace["allowed_patterns"]
+                and all(field in weights for field in ("changed_modules", "event", "entities", "source_refs"))
+                and "matched_fields" in trace_payload["matches"][0]
+                and "source_sha256" in trace_payload["matches"][0]
+            )
+        except (json.JSONDecodeError, IndexError, KeyError, TypeError):
+            trace_ok = False
+        failures += expect(
+            "history search emits query trace and matched field details",
+            result.returncode == 0 and trace_ok,
+            result.stdout,
+            result.stderr,
+        )
+
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "search-workflow-history.py"),
+                "rank-token",
+                "--root",
+                str(tmp_root / "history-search"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        try:
+            ranked = json.loads(result.stdout)
+            ranked_first_path = ranked["matches"][0]["path"]
+            ranked_first_fields = {item["field"] for item in ranked["matches"][0]["matched_fields"]}
+            ranked_ok = "20260611-history-field-rank" in ranked_first_path and "changed_modules" in ranked_first_fields
+        except (json.JSONDecodeError, IndexError, KeyError, TypeError):
+            ranked_ok = False
+        failures += expect(
+            "history search ranks metadata field matches before body-only matches",
+            result.returncode == 0 and ranked_ok,
+            result.stdout,
+            result.stderr,
+        )
+
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "search-workflow-history.py"),
+                "event-only-token",
+                "--root",
+                str(tmp_root / "history-search"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        try:
+            event_payload = json.loads(result.stdout)
+            event_fields = {item["field"] for item in event_payload["matches"][0]["matched_fields"]}
+            event_ok = "event" in event_fields
+        except (json.JSONDecodeError, IndexError, KeyError, TypeError):
+            event_ok = False
+        failures += expect(
+            "history search matches optional event recall metadata",
+            result.returncode == 0 and event_ok,
+            result.stdout,
+            result.stderr,
+        )
+
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "search-workflow-history.py"),
+                "entity-only-token",
+                "--root",
+                str(tmp_root / "history-search"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        try:
+            entity_payload = json.loads(result.stdout)
+            entity_fields = {item["field"] for item in entity_payload["matches"][0]["matched_fields"]}
+            entity_ok = "entities" in entity_fields
+        except (json.JSONDecodeError, IndexError, KeyError, TypeError):
+            entity_ok = False
+        failures += expect(
+            "history search matches optional entities recall metadata",
+            result.returncode == 0 and entity_ok,
+            result.stdout,
+            result.stderr,
+        )
+
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "search-workflow-history.py"),
+                "raw-source-ref-only-token",
+                "--root",
+                str(tmp_root / "history-search"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "history search does not dereference source_refs into raw archive files",
+            result.returncode == 0 and '"matches": []' in result.stdout and "raw-source-ref-only-token should not be searched" not in result.stdout,
             result.stdout,
             result.stderr,
         )

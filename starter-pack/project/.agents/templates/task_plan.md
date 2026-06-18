@@ -195,6 +195,7 @@
 
 ## Structural Index Query Evidence
 > 仅在 `Structural Index Decision=query-existing` 或 `trial-index-codegraph` 时填写。CodeGraph / Graphify 只提供结构定位线索，必须回到源码 / 测试二次确认；未确认前不得作为 PASS evidence 或 release evidence。
+> CodeGraph 的 `affected-tests`、`callers` 或 `callees` 空结果只能说明本次索引 / 查询没有找到关系；不得仅凭空结果缩小测试范围、删除回归验证或关闭影响面风险。
 
 | provider | status | decision | query_intent | source_root | max_queries | summary_path | source_confirmed | notes |
 |---|---|---|---|---|---|---|---|---|

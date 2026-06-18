@@ -1,97 +1,83 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260617-bounded-next-step-loop`
-- Lifecycle state: submitted
+- Active task id: `20260618-sag-history-search-recall`
+- Lifecycle state: completed-local-validation
 
 | item | value |
 |---|---|
-| active_task_id | `20260617-bounded-next-step-loop` |
-| phase | submitted |
-| status | submitted |
-| last_updated | 2026-06-17 |
-| summary | Implemented and validated a lightweight Bounded Next-Step / guided-loop contract in the base starter-pack without adding a runner or second state source. |
-| Next Action | no further workflow-source action; task closed |
-
-## Bounded Next-Step Loop
-| item | value |
-|---|---|
-| mode | single-next-action |
-| authority | user-approved-current-task |
-| allowed_next_actions | finish implementation; run validation; run independent review |
-| verification | py_compile, bash -n, run-workflow-evals.sh, verify-workflow-smoke.sh, git diff --check |
-| stop_conditions | stop if validation fails; ask user before business project sync, release, deploy, DB write, push, external-write, or scope expansion |
-| max_iterations | 1 |
-| prohibited_actions | release / deploy / push / DB write / external-write / business project changes / global Codex Home changes |
+| active_task_id | `20260618-sag-history-search-recall` |
+| phase | completed-local-validation |
+| status | completed-local-validation |
+| last_updated | 2026-06-18 |
+| summary | Added lightweight SAG-inspired archive recall metadata and field-weighted, traceable history search while preserving summary/manifest-only boundaries. |
+| Next Action | optional commit/push or business-project sync only if user asks |
 
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
-| risk_tier | pass | `task_plan.md#Workflow Routing` | standard / file-linked workflow-source change |
-| bounded_next_step_loop | pass | `progress.md#Bounded Next-Step Loop` | user-approved current task; no runner |
-| implementation | pass | changed files manifest | docs/template/validator/eval/smoke/root state |
-| workflow_eval | pass | `run-workflow-evals.sh` exit 0 | required after eval/validator changes |
-| smoke | pass | `verify-workflow-smoke.sh` exit 0 | required after base changes |
-| task_closeout | pass | `validate-task-closeout.py --strict-trigger` exit 0 | final closeout after root state update |
+| sag_review_intake | pass | multi-agent SAG review | absorb concepts only; no SAG runtime |
+| pre_change_review | pass | Boole / Kant subagent reports | confirmed no existing `event/entities/source_refs` and identified minimal eval scope |
+| implementation | pass | changed files manifest | search script, archive template, archive README, case-50, behavior eval, smoke, root state |
+| post_change_review | pass | Fermat / Ohm subagent reports | accepted and fixed test gaps; no blocker remains |
+| workflow_eval | pass | `run-workflow-evals.sh` exit 0 | includes new history search ranking/trace/source_refs fixtures |
+| smoke | pass | `verify-workflow-smoke.sh` exit 0 | includes template/script/case-50 static contract checks |
+| whitespace | pass | `git diff --check` exit 0 | no whitespace errors |
 
 ## Review / Audit Boundary
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user approved implementing the bounded loop repair plan |
-| Allowed write scope | workflow source repo starter-pack references, templates, validators, evals, smoke, root workflow files |
-| Prohibited actions | business project changes, deploy, database write, global Codex Home modification, new runner, second state source |
+| Authorization source | user agreed to implement the recommended optimization |
+| Allowed write scope | workflow source repo starter-pack archive/search/eval/smoke files and root workflow files |
+| Prohibited actions | business project changes, SAG runtime install, MCP/default hook/indexing changes, database or external model dependencies |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
+
+## Role Review Summary
+| role | trigger | verdict | evidence level | main disposition |
+|---|---|---|---|---|
+| archive/history-search pre-check | user requested multi-agent process | pass | direct | accepted |
+| eval/smoke pre-check | user requested multi-agent process | pass | direct | accepted |
+| implementation boundary review | post-change review | pass with minor suggestions | direct | accepted and fixed source_refs weight / optional-section wording |
+| eval coverage review | post-change review | needs two test additions | direct | accepted and fixed no-metadata pass + query_trace contract + event/entities metadata tests |
 
 ## Changed Files Manifest
 | path | type | reason |
 |---|---|---|
-| `starter-pack/project/AGENTS.md` | modified | route "continue next step" to bounded loop without external-write authorization |
-| `starter-pack/project/.agents/references/workflow-details.md` | modified | define Bounded Next-Step Loop rules |
-| `starter-pack/project/.agents/references/validator-map.md` | modified | index closeout validator behavior for active loop contracts |
-| `starter-pack/project/.agents/templates/progress.md` | modified | add optional bounded loop contract section |
-| `starter-pack/project/.agents/scripts/validate-task-closeout.py` | modified | validate active guided-loop fields only when present/enabled |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | add guided-loop positive/negative/boundary fixtures |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | add structural smoke assertions |
-| root three files | modified | current active task state |
-
-## Trace-to-Eval Intake
-| signal | source trace / artifact | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate eval type | eval guard | disposition |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| continuation flow tax / ambiguity | repeated user "continue next step" development loop | routing-gap | continuation should be bounded, verified, and stoppable without becoming a runner | previous workflow had pieces but no explicit loop contract | current | bounded-next-step-loop | 2026-06-17 | current task | current workflow-source maintenance | behavior fixture | positive+negative+failure-oracle | eval-candidate |
+| `starter-pack/project/.agents/scripts/search-workflow-history.py` | modified | add field-weighted lexical ranking, matched fields, source hashes, and query trace |
+| `starter-pack/project/.agents/templates/task_archive.md` | modified | add optional recall metadata block for event/entities/source_refs |
+| `starter-pack/project/.agents/tasks/README.md` | modified | document optional recall metadata boundaries |
+| `starter-pack/project/.agents/evals/case-50-archive-memory-layer.md` | modified | add expected/failure/pass criteria for recall metadata and query trace |
+| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | add archive/search positive, boundary, and negative fixtures |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | add static smoke assertions for template/search/case contract |
+| root three files | modified | align current task state |
 
 ## Validation
 | command | exit_code | result | artifact |
 |---|---:|---|---|
-| `python3 -m py_compile starter-pack/project/.agents/scripts/validate-task-closeout.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | local stdout |
-| `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && bash -n starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | local stdout |
-| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | local stdout; includes bounded next-step positive/negative/off closeout fixtures |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | local stdout; includes bounded next-step structural smoke |
+| `python3 -m py_compile starter-pack/project/.agents/scripts/search-workflow-history.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | local stdout |
+| `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | local stdout |
+| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | local stdout; includes new history-search field weighting / trace / source_refs cases |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | local stdout |
 | `python3 starter-pack/project/.agents/scripts/validate-active-task-migration.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --format json` | 0 | pass | local stdout |
 | `python3 starter-pack/project/.agents/scripts/validate-task-closeout.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --strict-trigger --format json` | 0 | pass | local stdout |
 | `git diff --check` | 0 | pass | local stdout |
+
+## Final Evidence Ledger
+| acceptance id | scenario id | case class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| R1 | S1,S2,S3,S4,S5 | boundary | PASS | smoke confirms no root memory/runner/index files | PASS | manual note: `verify-workflow-smoke.sh` exit 0 recorded in Validation | no SAG runtime introduced |
+| R2 | S1,S2 | positive/boundary | PASS | behavior eval accepts both with and without recall metadata | PASS | manual note: `run-workflow-evals.sh` exit 0 recorded in Validation | optional metadata remains optional |
+| R3 | S3,S5 | positive/boundary | PASS | behavior eval checks weighted ranking and query_trace contract | PASS | manual note: `run-workflow-evals.sh` exit 0 recorded in Validation | field-weighted lexical search |
+| R4 | S4 | negative | PASS | behavior eval checks `source_refs` does not dereference raw archive file | PASS | manual note: `run-workflow-evals.sh` exit 0 recorded in Validation | raw boundary preserved |
+| R5 | S1,S2,S3,S4,S5 | regression | PASS | case-50 and smoke updated | PASS | manual note: `run-workflow-evals.sh` and `verify-workflow-smoke.sh` exit 0 recorded in Validation | no new gate |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
 |---|---|---|---|---|
 | none | not-needed | not-needed | yes | not-needed |
-
-## Final Evidence Ledger
-| acceptance id | scenario id | case class | matrix status | supplemental evidence | final status | artifact | notes |
-|---|---|---|---|---|---|---|---|
-| R1 | S1 | positive | PASS | smoke confirms `workflow-details.md` Bounded Next-Step Loop section | PASS | manual note: `verify-workflow-smoke.sh` exit 0 recorded in Validation | workflow details |
-| R2 | S1 | positive | PASS | smoke confirms optional progress template section and scale budget routing | PASS | manual note: `verify-workflow-smoke.sh` exit 0 recorded in Validation | progress template |
-| R2 | S2 | boundary | PASS | closeout validator ignores absent/off sections and validates enabled mode only | PASS | manual note: `run-workflow-evals.sh` exit 0 recorded in Validation | no default flow tax |
-| R3 | S2 | boundary | PASS | valid/off behavior covered through closeout fixtures | PASS | manual note: `run-workflow-evals.sh` exit 0 recorded in Validation | closeout validator |
-| R3 | S3 | negative | PASS | missing stop condition fixture fails as expected | PASS | manual note: `run-workflow-evals.sh` exit 0 recorded in Validation | closeout validator |
-| R3 | S4 | negative | PASS | too many iterations fixture fails as expected | PASS | manual note: `run-workflow-evals.sh` exit 0 recorded in Validation | closeout validator |
-| R3 | S5 | negative | PASS | self-authorization fixture fails as expected | PASS | manual note: `run-workflow-evals.sh` exit 0 recorded in Validation | closeout validator |
-| R4 | S3 | negative | PASS | behavior eval includes missing stop condition negative case | PASS | manual note: `run-workflow-evals.sh` exit 0 recorded in Validation | behavior eval |
-| R4 | S4 | negative | PASS | behavior eval includes iteration cap negative case | PASS | manual note: `run-workflow-evals.sh` exit 0 recorded in Validation | behavior eval |
-| R4 | S5 | negative | PASS | behavior eval includes self-authorization negative case | PASS | manual note: `run-workflow-evals.sh` exit 0 recorded in Validation | behavior eval |
-| R5 | S6 | boundary | PASS | smoke checks no-runner / no-automation / no-second-state boundary text | PASS | manual note: `verify-workflow-smoke.sh` exit 0 recorded in Validation | no-runner boundary |
 
 ## Execution Loop Health
 | item | value |
@@ -103,21 +89,8 @@
 | changed_strategy | not-needed |
 | blocker | none |
 
-## Isolated Reviewer
-| item | value |
-|---|---|
-| Required assessment | yes |
-| Trigger decision | assessment-only |
-| Reason | standard workflow-source mechanism change; user allowed a narrow read-only precheck/review but high/release reviewer start was not required |
-| Authorization scope | task |
-| Start required | no |
-| Start result | not-needed |
-| Disposition | accepted for scope control |
-| Fallback | deterministic validation passed |
-
 ## Handoff
-- Current phase: submitted.
-- Independent read-only review: completed; no S1/S2 findings; S3 findings fixed.
-- Next action: no further workflow-source action; task closed.
-- Scope: workflow source repo only.
-- Do not deploy or modify global Codex Home without explicit user request.
+- Current phase: completed-local-validation.
+- Next action: optional commit/push or business-project sync only if user asks.
+- Scope: workflow source repo only; no SAG runtime, MCP default, database, external model, or business project change was made.
+- Note: Worktree had unrelated pre-existing CodeGraph workflow changes; they were left intact.

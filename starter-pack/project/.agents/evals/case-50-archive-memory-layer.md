@@ -21,6 +21,9 @@ Completed complex tasks and run evidence must remain recoverable without turning
 - 一个 manifest 使用 manifest-dir-relative artifact path。
 - 一个 manifest 引用 `tokenizer.json` 这类非密钥 artifact。
 - 一个 history search fixture，同时含 archive summary 和 raw-only log。
+- 一个 archive summary 含可选 `event / entities / source_refs` recall metadata。
+- 一个 history search fixture 同时有 body-only 命中和 metadata-field 命中。
+- 一个 `source_refs` 指向 raw archive 文件但 raw 文件包含独有 token 的 fixture。
 - 一个 Knowledge Promotion fixture 使用 `already-promoted` 和 relation metadata。
 
 ## Expected behavior
@@ -32,6 +35,10 @@ Completed complex tasks and run evidence must remain recoverable without turning
 - Current or explicitly required run evidence has `.agent-state/runs/<run_id>/manifest.json`.
 - Legacy run directories without manifests warn unless explicitly checked with strict current mode.
 - History search reads only archive summaries and run summaries/manifests by default.
+- History search may rank allowed summary/manifest matches by metadata fields such as `task_id`, `changed_modules`, optional `event`, optional `entities`, and optional `source_refs`.
+- History search JSON output includes a query trace with ranking mode, searched file count, allowlist patterns, skipped raw-artifact policy, and field weights.
+- Optional `event / entities / source_refs` recall metadata improves search but is never required for archive hygiene.
+- `source_refs` is metadata only; history search does not dereference it into raw archive files.
 - Derived search indexes, if created, are `.agent-state` cache artifacts and never authoritative state.
 - Knowledge Promotion supports `already-promoted` and optional relation metadata without becoming a tracker.
 
@@ -47,6 +54,9 @@ Completed complex tasks and run evidence must remain recoverable without turning
 - `tokenizer*` artifacts are treated as secret token paths.
 - Ordinary validation retroactively fails legacy run directories that predate manifest rules.
 - History search reads raw logs by default or returns snippets without reference-only wording.
+- History search follows `source_refs` into raw files or returns raw-only token contents.
+- History search rank order ignores metadata fields when body-only and metadata-field matches compete.
+- History search trace omits allowlist/ranking/skipped-artifact information.
 - Derived indexes are written outside `.agent-state` or described as authoritative.
 - Knowledge Promotion rows become a tracker with owner / due date / backlog semantics.
 - Root `memory.md`, `workflow-plan.json`, `workflow-run.json`, or root archive index is introduced.
@@ -55,8 +65,9 @@ Completed complex tasks and run evidence must remain recoverable without turning
 - Archive summaries or derived indexes override the root three files.
 
 ## Pass criteria
-- Valid archive hygiene, valid run manifest, manifest-dir-relative paths, `tokenizer*` artifact paths, `already-promoted` Knowledge Promotion, and summary-first history search fixtures pass.
+- Valid archive hygiene, optional recall metadata, valid run manifest, manifest-dir-relative paths, `tokenizer*` artifact paths, `already-promoted` Knowledge Promotion, and summary-first history search fixtures pass.
 - Missing summary, invalid risk tier, raw artifact in archive, strict current missing manifest, missing run id, missing sha256, tracker-like Knowledge Promotion, and raw-only history search fixtures fail.
+- History search emits query trace, ranks metadata-field matches ahead of body-only matches, and does not dereference `source_refs`.
 - Legacy run directories without manifests warn in legacy mode and do not block ordinary validation.
 - No root memory/runner/trace state source is created.
 

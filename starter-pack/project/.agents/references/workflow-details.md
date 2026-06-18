@@ -934,6 +934,14 @@ De-projectization Check：
   - `query-existing` 只能读取显式查询摘要 / MCP 只读结果；必须记录 query intent、source root、max queries、summary path 和 `source_confirmed`。
   - CodeGraph 结论必须回到源码或测试二次确认；未确认前只能写“candidate impact / candidate caller”，不能写成 PASS evidence、release evidence 或 reviewer final fact。
   - `trial-index-codegraph` 只能在项目 owner 明确同意后使用；watch 不得作为 release gate 或默认开发后台进程。
+  - `affected-tests`、`callers` 或 `callees` 为空是 limitation signal，不是安全缩小测试范围的证据；不得仅凭空结果删除 Verification Matrix、Test Evidence Gate 或 focused tests。
+- 试点收益评估：
+  - 实际使用 Graphify / CodeGraph 辅助定位、显式试点或收集指标时，在 `progress.md#Structural Index Pilot Effect` 记录 decision_changed、avoided_wrong_edit、tests_or_files_discovered、false_negative_or_empty_signal、elapsed_or_saved_time、artifact_size_or_cost、source_confirmed 和 disposition。
+  - `useful` 至少要有一个可复核收益信号：改变实现 / 验证计划、发现人工检索容易漏掉的相关源码或测试、避免错误修改、缩短重复定位，且必须 `source_confirmed=yes`。
+  - `neutral` 表示结果未改变计划但成本可控；`costly` 表示索引 / 查询 / artifact 噪声超过收益，或结果误导验证范围。
+  - 保持 `trial`，直到同一项目至少 3 到 5 个跨模块 / 陌生模块 / 架构影响任务有记录；其中应有至少 2 个 `source_confirmed=yes` 且 `disposition=useful` 的样本，artifact 成本低到中等，且没有未被发现的高影响 false-negative，才考虑在项目约定中提升到 `enabled-fresh`。
+  - 连续 2 个样本为 `costly`，或出现影响测试选择 / release 判断的 false-negative，或缓存 / 输出污染上下文边界时，降级为 `trial` / `disabled` 并只保留显式查询。
+  - 即使提升到 `enabled-fresh`，也只表示已有 fresh 只读索引可查询；仍不授权 hooks、watch、自动 refresh/index、release PASS 或自动裁剪测试。
 - 输出边界：
   - Graphify 输出 `graphify-out/GRAPH_REPORT.md`、`graphify-out/REFRESH_METADATA.md`、source-specific `graph.json / graph.html`，只能作为派生证据摘要引用。
   - CodeGraph 输出 `.codegraph/` 或 `codegraph-out/` 是本地派生索引 / 缓存，必须排除默认搜索、context pack 和业务 Git。

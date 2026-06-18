@@ -38,6 +38,8 @@
 - `task_path` 和 `risk_tier` 分开记录：`fast path` 不是 Risk Tier。
 - `summary.md` 必须标注 `reference-only`。
 - `next_task_or_follow_up` 只作为历史提示，不是 backlog、issue tracker 或当前任务指令。
+- `Recall Metadata (Optional)` 可记录短 `event`、`entities`、`source_refs`，只用于提高历史检索命中率和可解释性。
+- `event / entities / source_refs` 不是知识图谱、不是任务状态、不是自动注入上下文；不要填 raw logs、HAR、截图、DB dump 或长输出。
 - 新归档可用 `.agents/scripts/validate-task-archive-hygiene.py --archive .agents/tasks/<task-id> --strict-new` 检查。
 
 ## Naming

@@ -320,6 +320,9 @@ def codegraph_pilot_effect_present(progress_text: str) -> bool:
             continue
         if not source_confirmed_yes(row.get("source_confirmed", "")):
             continue
+        disposition = normalize_status(row.get("disposition", ""))
+        if disposition not in {"useful", "neutral", "costly", "defer"}:
+            continue
         return True
     return False
 
