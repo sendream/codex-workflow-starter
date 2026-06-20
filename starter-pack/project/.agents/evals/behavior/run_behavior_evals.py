@@ -3592,7 +3592,9 @@ def closeout_fixture(root: Path, kind: str) -> None:
 ## Current Status
 - Active task id: `20260611-closeout`
 - phase: validating
+- Lifecycle state: ready_to_submit
 - status: active
+- Archive status: archive-deferred until commit/push or task switch
 - Next Action: run validate-task-closeout.py strict bundle, then stop if any validator fails
 
 ## Workflow Trace
@@ -3604,6 +3606,7 @@ def closeout_fixture(root: Path, kind: str) -> None:
 | test_evidence_gate | done | .agent-state/runs/r1/manifest.json |
 | isolated_reviewer | assessment-only | progress.md#Isolated Reviewer |
 | code_review | enhanced-review | progress.md#Role Review Summary |
+| task_closeout | strict-pass | validate-task-closeout.py |
 
 ## Execution Loop Health
 | item | value |
@@ -3735,16 +3738,14 @@ def closeout_fixture(root: Path, kind: str) -> None:
         write(root / "progress.md", progress_text)
     if kind == "completed-but-active":
         progress_text = (root / "progress.md").read_text(encoding="utf-8")
-        progress_text = progress_text.replace(
-            "| code_review | enhanced-review | progress.md#Role Review Summary |\n",
-            "| code_review | enhanced-review | progress.md#Role Review Summary |\n| task_closeout | strict-pass | closeout bundle passed |\n",
-        )
+        progress_text = progress_text.replace("- Lifecycle state: ready_to_submit", "- Lifecycle state: active")
         write(root / "progress.md", progress_text)
     if kind == "completed-and-submitted":
         closeout_fixture(root, "completed-but-active")
         progress_text = (root / "progress.md").read_text(encoding="utf-8")
         progress_text = progress_text.replace("- status: active", "- status: completed")
-        progress_text = progress_text.replace("- phase: validating", "- lifecycle_state: submitted\n- phase: completed")
+        progress_text = progress_text.replace("- Lifecycle state: active", "- Lifecycle state: submitted")
+        progress_text = progress_text.replace("- phase: validating", "- phase: completed")
         write(root / "progress.md", progress_text)
         return
     if kind == "missing-role-result":
@@ -4982,6 +4983,58 @@ def command_path_not_evidence_fixture(root: Path) -> None:
     )
 
 
+def manual_note_command_evidence_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|
+| A1 | not-needed | PASS | manual note: run-workflow-evals.sh exit 0 | PASS | manual note: local stdout passed | command result disguised as manual evidence |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | no | not-needed |
+""",
+    )
+
+
+def manual_note_fuzzy_command_evidence_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|
+| A1 | not-needed | PASS | manual note: tests passed | PASS | manual note: lint green | fuzzy command result disguised as manual evidence |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | no | not-needed |
+""",
+    )
+
+
 def embedded_artifact_path_evidence_fixture(root: Path) -> None:
     write(root / "artifacts/result.json", json.dumps({"status": "pass"}))
     write(
@@ -5656,6 +5709,7 @@ def overlay_fixture(root: Path) -> None:
         ".agents/scripts/validate-reviewer-assessment.py",
         ".agents/scripts/validate-workflow-overlay-boundary.py",
         ".agents/scripts/sensitive-command-guard.py",
+        ".agents/scripts/capture-run-command.py",
         ".agents/scripts/capture-run-script.sh",
         ".agents/scripts/archive-legacy-runs.sh",
         ".agents/scripts/search-workflow-history.py",
@@ -6957,6 +7011,134 @@ def main() -> int:
             result.stdout,
             result.stderr,
         )
+
+        manual_note_command_evidence_fixture(tmp_root / "evidence-manual-note-command")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-evidence-waivers.py"),
+                "--root",
+                str(tmp_root / "evidence-manual-note-command"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "evidence waiver validator rejects manual note used for command evidence",
+            result.returncode != 0 and "manual note" in result.stdout.lower() and "command" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        manual_note_fuzzy_command_evidence_fixture(tmp_root / "evidence-manual-note-fuzzy-command")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-evidence-waivers.py"),
+                "--root",
+                str(tmp_root / "evidence-manual-note-fuzzy-command"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "evidence waiver validator rejects fuzzy manual note automation evidence",
+            result.returncode != 0 and "manual note" in result.stdout.lower() and "command" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        capture_root = tmp_root / "capture-run-command-valid"
+        capture_root.mkdir(parents=True, exist_ok=True)
+        write(capture_root / "capture_ok.py", "print('capture-ok')\n")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "capture-run-command.py"),
+                "--root",
+                str(capture_root),
+                "--run-id",
+                "eval-capture",
+                "--acceptance-id",
+                "A1",
+                "--scenario-id",
+                "S1",
+                "--summary",
+                "capture helper smoke",
+                "--",
+                sys.executable,
+                "capture_ok.py",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "capture-run-command writes a run manifest for command evidence",
+            result.returncode == 0 and ".agent-state/runs/eval-capture/manifest.json" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-run-manifest.py"),
+                "--root",
+                str(capture_root),
+                "--run",
+                "eval-capture",
+                "--strict-current",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "validate-run-manifest accepts capture-run-command manifest",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+        for unsafe_name, unsafe_argv in (
+            ("env shell re-entry", ["env", "bash", "-c", "echo unsafe"]),
+            ("python inline eval", [sys.executable, "-c", "print('unsafe')"]),
+            ("versioned python inline eval", ["python3.12", "-c", "print('unsafe')"]),
+            ("node inline eval", ["node", "-e", "console.log('unsafe')"]),
+        ):
+            unsafe_root = tmp_root / ("capture-run-command-" + unsafe_name.replace(" ", "-"))
+            unsafe_root.mkdir(parents=True, exist_ok=True)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "capture-run-command.py"),
+                    "--root",
+                    str(unsafe_root),
+                    "--run-id",
+                    "unsafe-capture",
+                    "--summary",
+                    unsafe_name,
+                    "--",
+                    *unsafe_argv,
+                ],
+                tmp_root,
+            )
+            failures += expect(
+                f"capture-run-command rejects {unsafe_name}",
+                result.returncode == 2 and not (unsafe_root / ".agent-state" / "runs" / "unsafe-capture" / "manifest.json").exists(),
+                result.stdout,
+                result.stderr,
+            )
 
         embedded_artifact_path_evidence_fixture(tmp_root / "evidence-embedded-artifact-path")
         result = run(
@@ -12161,6 +12343,96 @@ def main() -> int:
         failures += expect(
             "task closeout validator does not treat docs drift generated-dir examples as release artifacts",
             result.returncode == 0 and release_artifact_signal is False,
+            result.stdout,
+            result.stderr,
+        )
+
+        standard_no_closeout = tmp_root / "closeout-standard-no-trigger"
+        write(
+            standard_no_closeout / "task_plan.md",
+            """# Task Plan
+
+## Risk Tier
+- Tier：standard
+
+## Impact Scope
+- Scope：file-linked
+""",
+        )
+        write(standard_no_closeout / "progress.md", "# Progress\n\n## Current Status\n- Next Action: run focused validation\n")
+        write(standard_no_closeout / "findings.md", "# Findings\n")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(standard_no_closeout),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        try:
+            standard_payload = json.loads(result.stdout)
+            standard_strict = standard_payload.get("strict_required")
+        except json.JSONDecodeError:
+            standard_strict = "<unparseable>"
+        failures += expect(
+            "task closeout validator does not force ordinary standard tasks through strict closeout",
+            result.returncode == 0 and standard_strict is False,
+            result.stdout,
+            result.stderr,
+        )
+
+        post_commit_closeout_fixture(tmp_root / "closeout-standard-post-submit-stale", "stale-commit-push-if-user-asks")
+        write(
+            tmp_root / "closeout-standard-post-submit-stale" / "task_plan.md",
+            """# Task Plan
+
+## Active Task Snapshot
+- Active task id: `post-commit-task`
+
+## Risk Tier
+- Tier: standard
+- Impact Scope: file-linked
+""",
+        )
+        with (tmp_root / "closeout-standard-post-submit-stale" / "progress.md").open("a", encoding="utf-8") as handle:
+            handle.write(
+                """
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| push_gate | done | commit/push completed |
+"""
+            )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-standard-post-submit-stale"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator runs lightweight post-submit check for ordinary standard submitted tasks",
+            result.returncode != 0 and "post_commit_closeout" in result.stdout,
             result.stdout,
             result.stderr,
         )

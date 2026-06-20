@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import shlex
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+
+RUN_ID_CHARS = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-")
+SHELL_PROGRAMS = {"sh", "bash", "dash", "zsh", "ksh", "pwsh", "powershell"}
+INLINE_EVAL_FLAGS = {
+    "node": {"-e", "--eval", "-p", "--print"},
+    "perl": {"-e"},
+    "php": {"-r", "-B", "-R", "-E"},
+    "ruby": {"-e"},
+}
+PYTHON_PROGRAM_RE = re.compile(r"^python(?:\d+(?:\.\d+)*)?(?:\.exe)?$")
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def safe_run_id(value: str) -> bool:
+    return bool(value) and all(char in RUN_ID_CHARS for char in value) and ".." not in value
+
+
+def default_run_id() -> str:
+    return "run-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def brief(text: str, limit: int = 1200) -> str:
+    cleaned = text.strip()
+    if not cleaned:
+        return "empty"
+    if len(cleaned) <= limit:
+        return cleaned
+    return cleaned[:limit].rstrip() + "\n...[truncated]"
+
+
+def command_error(argv: list[str]) -> str | None:
+    if not argv:
+        return "empty-command"
+    executable = Path(argv[0]).name.lower()
+    if executable in SHELL_PROGRAMS and any(arg in {"-c", "/c", "-Command", "-EncodedCommand"} for arg in argv[1:]):
+        return "shell-eval-not-allowed"
+    if executable == "env":
+        return "env-assignment-not-allowed"
+    if inline_eval_reentry(argv):
+        return "inline-eval-not-allowed"
+    return None
+
+
+def inline_eval_reentry(argv: list[str]) -> bool:
+    for index, token in enumerate(argv):
+        program = Path(token).name.lower()
+        flags = {"-c"} if PYTHON_PROGRAM_RE.fullmatch(program) else INLINE_EVAL_FLAGS.get(program, set())
+        if flags and any(arg in flags for arg in argv[index + 1 :]):
+            return True
+    return False
+
+
+def first_env_command(args: list[str]) -> str:
+    index = 0
+    while index < len(args):
+        token = args[index]
+        if token == "--":
+            index += 1
+            break
+        if re_full_env_assignment(token):
+            index += 1
+            continue
+        if token in {"-i", "-0"}:
+            index += 1
+            continue
+        if token in {"-u", "-C", "-S"}:
+            if token == "-S" and index + 1 < len(args):
+                try:
+                    split_args = shlex.split(args[index + 1], posix=True)
+                except ValueError:
+                    return args[index + 1]
+                return first_env_command(split_args)
+            index += 2
+            continue
+        if token.startswith("--ignore-environment") or token.startswith("--null"):
+            index += 1
+            continue
+        if token.startswith("--unset=") or token.startswith("--chdir=") or token.startswith("--split-string="):
+            if token.startswith("--split-string="):
+                try:
+                    split_args = shlex.split(token.split("=", 1)[1], posix=True)
+                except ValueError:
+                    return token.split("=", 1)[1]
+                return first_env_command(split_args)
+            index += 1
+            continue
+        if token.startswith("-"):
+            return token
+        break
+    return args[index] if index < len(args) else ""
+
+
+def re_full_env_assignment(value: str) -> bool:
+    return bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", value))
+
+
+def write_manifest(
+    root: Path,
+    run_dir: Path,
+    run_id: str,
+    argv: list[str],
+    exit_code: int,
+    status: str,
+    started_at: str,
+    completed_at: str,
+    duration_ms: int,
+    stdout_path: Path,
+    stderr_path: Path,
+    summary: str,
+    linked_acceptance_ids: list[str],
+    linked_scenario_ids: list[str],
+    blocked_reason: str = "not-needed",
+) -> Path:
+    manifest = {
+        "schema_version": 1,
+        "run_id": run_id,
+        "created_at": completed_at,
+        "started_at": started_at,
+        "completed_at": completed_at,
+        "duration_ms": duration_ms,
+        "tool_runtime_ms": duration_ms,
+        "command": shlex.join(argv),
+        "command_argv": argv,
+        "exit_code": exit_code,
+        "status": status,
+        "summary": summary,
+        "stdout_path": str(stdout_path.relative_to(run_dir)),
+        "stderr_path": str(stderr_path.relative_to(run_dir)),
+        "stdout_summary": brief(stdout_path.read_text(encoding="utf-8", errors="replace")),
+        "stderr_summary": brief(stderr_path.read_text(encoding="utf-8", errors="replace")),
+        "sha256": {
+            "stdout": sha256_file(stdout_path),
+            "stderr": sha256_file(stderr_path),
+        },
+        "linked_acceptance_ids": linked_acceptance_ids,
+        "linked_scenario_ids": linked_scenario_ids,
+        "artifacts": [],
+        "blocked_reason": blocked_reason,
+        "redaction_status": "unknown",
+        "token_usage": {"status": "unavailable"},
+        "estimated_cost": {"status": "unavailable"},
+        "external_lookup_ledger": [],
+    }
+    manifest_path = run_dir / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return manifest_path
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Capture a local validation command as .agent-state/runs/<run_id>/manifest.json evidence."
+    )
+    parser.add_argument("--root", default=".", help="Project root. Defaults to current directory.")
+    parser.add_argument("--run-id", default="", help="Run id. Defaults to run-<UTC timestamp>.")
+    parser.add_argument("--cwd", default="", help="Command working directory, relative to root by default.")
+    parser.add_argument("--summary", default="", help="Human summary for manifest.summary.")
+    parser.add_argument("--acceptance-id", action="append", default=[], help="Acceptance id linked to this run. May repeat.")
+    parser.add_argument("--scenario-id", action="append", default=[], help="Scenario id linked to this run. May repeat.")
+    parser.add_argument("--timeout", type=float, default=None, help="Optional timeout in seconds.")
+    parser.add_argument("command", nargs=argparse.REMAINDER, help="Command argv after --.")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str]) -> int:
+    args = parse_args(argv)
+    root = Path(args.root).resolve()
+    run_id = args.run_id or default_run_id()
+    if not safe_run_id(run_id):
+        print(f"capture-run-command: unsafe run id: {run_id}", file=sys.stderr)
+        return 2
+    command = list(args.command)
+    if command and command[0] == "--":
+        command = command[1:]
+    error = command_error(command)
+    if error:
+        print(f"capture-run-command: rejected command: {error}", file=sys.stderr)
+        return 2
+
+    cwd = Path(args.cwd) if args.cwd else root
+    if not cwd.is_absolute():
+        cwd = root / cwd
+    run_dir = root / ".agent-state" / "runs" / run_id
+    if (run_dir / "manifest.json").exists():
+        print(f"capture-run-command: run manifest already exists: {run_dir / 'manifest.json'}", file=sys.stderr)
+        return 2
+    outputs_dir = run_dir / "outputs"
+    outputs_dir.mkdir(parents=True, exist_ok=True)
+    stdout_path = outputs_dir / "stdout.txt"
+    stderr_path = outputs_dir / "stderr.txt"
+
+    started_at = utc_now()
+    started = time.monotonic()
+    status = "fail"
+    exit_code = 127
+    blocked_reason = "not-needed"
+    try:
+        result = subprocess.run(
+            command,
+            cwd=cwd,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=args.timeout,
+            check=False,
+        )
+        exit_code = result.returncode
+        stdout_path.write_text(result.stdout, encoding="utf-8", errors="replace")
+        stderr_path.write_text(result.stderr, encoding="utf-8", errors="replace")
+        status = "pass" if exit_code == 0 else "fail"
+    except subprocess.TimeoutExpired as exc:
+        exit_code = 124
+        stdout_path.write_text(exc.stdout or "", encoding="utf-8", errors="replace")
+        stderr_path.write_text((exc.stderr or "") + f"\ncommand timed out after {args.timeout} seconds\n", encoding="utf-8", errors="replace")
+        status = "blocked"
+        blocked_reason = "timeout"
+    except FileNotFoundError as exc:
+        stdout_path.write_text("", encoding="utf-8")
+        stderr_path.write_text(str(exc) + "\n", encoding="utf-8")
+        status = "fail"
+        blocked_reason = "command-not-found"
+    completed_at = utc_now()
+    duration_ms = int((time.monotonic() - started) * 1000)
+    summary = args.summary or f"command exited {exit_code}"
+    manifest = write_manifest(
+        root=root,
+        run_dir=run_dir,
+        run_id=run_id,
+        argv=command,
+        exit_code=exit_code,
+        status=status,
+        started_at=started_at,
+        completed_at=completed_at,
+        duration_ms=duration_ms,
+        stdout_path=stdout_path,
+        stderr_path=stderr_path,
+        summary=summary,
+        linked_acceptance_ids=args.acceptance_id,
+        linked_scenario_ids=args.scenario_id,
+        blocked_reason=blocked_reason,
+    )
+    print(str(manifest.relative_to(root)))
+    return exit_code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

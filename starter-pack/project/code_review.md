@@ -234,6 +234,12 @@ Red-team 是本文件的高风险子清单，不是独立 gate。
 - 检查 `.env`、`.ssh`、私钥、token、部署包、截图、HAR、trace、日志、runtime data 和大文件是否误入提交。
 - 如果存在 blocking 风险或未解释的敏感操作，不得 push，除非用户明确接受风险。
 
+commit / push 成功后，最终回复前必须做 post-submit review：
+- `progress.md` 的 `Lifecycle state` 已从 `ready_to_submit` 转成 `submitted`，或正式归档 / 清根三文件后转成 `archived / cleared`。
+- `Workflow Trace.task_closeout` 和 `post_commit_closeout` 已更新；不得保留“commit/push if user asks”“等待提交/推送”“下一步提交并推送”等 pre-commit wording。
+- 运行或等效执行 `.agents/scripts/validate-post-commit-closeout.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --require-clean-index --format json`；如果声称已 push，再加 `--require-upstream-synced`。
+- 复杂任务正式关闭或切换 active task 前，必须有 `.agents/tasks/<task-id>/` archive、`.agent-state/tasks/archive-ready/<task-id>/` fallback，或明确 `archive-deferred` 风险说明。
+
 ## Output style
 - 先列问题，再给结论。
 - 问题按严重程度排序，并给出文件或位置。

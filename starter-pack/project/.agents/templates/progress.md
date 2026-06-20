@@ -13,6 +13,9 @@
 - Structural Index Decision：none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query
 - Structural Index freshness：fresh / stale / missing / unknown / not-needed
 - 三文件状态：active / submitted / archived / cleared / needs-sync / stale
+- Task closeout status：not-needed / focused / strict-pass / strict-fail / blocked
+- Post-submit closeout status：not-needed / checked / stale-found / blocked
+- Archive status：not-needed / archive-ready / archived-at `.agents/tasks/<task-id>/` / archive-deferred
 - Next Action：待填写
 - Blocked By：none / 待填写
 
@@ -134,6 +137,7 @@
 > 如存在 `.agent-state/runs/<run_id>/manifest.json`，优先引用 manifest；旧 `.agents/runs/<run_id>/...` 只做兼容读取。本文只保留摘要和链接。
 > `Run ID` 只有在填入具体非占位 ID 时才表示顶层 run manifest；`Trace ID`、表头和 `optional / 待填写` 不会被当成 run manifest。
 > manifest 的 duration/token/cost/redaction 等低税观测字段推荐填写；缺失默认只 warning，不阻断 fast path 或普通 standard 任务。
+> 命令结果作为 high / release / external-system 或 strict closeout 的 PASS 证据时，优先用 `.agents/scripts/capture-run-command.py --run-id <run_id> -- <command...>` 捕获，并引用 manifest。
 
 | run_id | trace_id | tool / command | status | manifest / artifact | notes |
 |---|---|---|---|---|---|
@@ -171,10 +175,11 @@
 ## Final Evidence Ledger
 > 复杂任务 / release 收口时填写；把 Verification Matrix、补充脚本、人工 QA 和 waiver 合成唯一验收口径。
 > 状态枚举需与 `.agents/scripts/workflow_routing.py` 的共享常量保持一致；模板保留可见选项是为了可靠填写，不代表另建枚举来源。
+> `PASS` 的命令型证据必须引用 `.agent-state/runs/<run_id>/manifest.json` 或 durable run artifact；`manual note:` 只用于真正人工 QA / 外部人工确认，不能替代 `pytest`、`npm test`、`run-workflow-evals.sh`、`verify-workflow-smoke.sh` 等命令证据。人工验证优先写 `Manual Validation Checklist`，最终状态用 `MANUAL`。
 
 | acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
-| not-needed / A1 | not-needed / S1 / 待填写 | positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract / not-needed | PASS / MANUAL_RECHECK / MISSING / 待填写 | command / artifact / `manual note: ...` / waiver / none | PASS / MANUAL / WAIVED / FAILED / BLOCKED / NOT_APPLICABLE | `.agent-state/runs/<run_id>/...` / `manual note: ...` / 待填写 | 待填写 |
+| not-needed / A1 | not-needed / S1 / 待填写 | positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract / not-needed | PASS / MANUAL_RECHECK / MISSING / 待填写 | `.agent-state/runs/<run_id>/manifest.json` / artifact / screenshot / trace / API response / manual QA note / waiver / none | PASS / MANUAL / WAIVED / FAILED / BLOCKED / NOT_APPLICABLE | `.agent-state/runs/<run_id>/manifest.json` / `.agent-state/runs/<run_id>/...` / screenshot / trace / report / not-needed | 待填写 |
 
 ## Grill Check
 > 仅 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清时填写；否则写 `not-needed`。

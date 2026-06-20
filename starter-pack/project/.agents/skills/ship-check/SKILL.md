@@ -88,7 +88,7 @@ C17. 如果 `Architecture Impact` 是 `yes`，检查是否已更新 `architectur
 C18. 检查 `Execution Table` 的每个 slice 是否有输入、输出、验收、验证结果和证据；缺失时不得给出无条件 `yes`。
 C18a. 如果 `Execution Table` 标记 `parallel_safe=no` 或 `conflict-risk`，不得把未协调的并行 agent 输出当作已收口证据。
 C19. 给出明确交付建议，并写清条件和风险。
-C20. 把结论同步到 `progress.md`，但只写当前档位相关字段：core 至少同步 `Validation`、`Acceptance Evidence` 或 focused evidence 摘要、`Diff-to-Plan`、必要 waiver、必要 dirty summary、`Next Action`、`Blocked By` 和 `Handoff`。不要为普通 `standard` 强行填满 release-only 字段。
+C20. 把结论同步到 `progress.md`，但只写当前档位相关字段：core 至少同步 `Validation`、`Acceptance Evidence` 或 focused evidence 摘要、`Diff-to-Plan`、必要 waiver、必要 dirty summary、`Next Action`、`Blocked By`、G21 closeout decision 和 `Handoff`。不要为普通 `standard` 强行填满 release-only 字段。
 
 ### High-risk Addendum
 H1. 如果 `high` / `release` 且需求、领域词汇、历史决策、权限、数据流或架构边界不清，检查 `Grill Check` 是否完成或有 waiver；缺失时不得给出无条件 `yes`。
@@ -96,7 +96,7 @@ H2. 如果是 `high` / `release` 行为变化、核心逻辑、跨层改动、�
 H2a. 选择 red-green、回归闭环、高风险缺陷、核心 / 跨层 / 权限 / 字段 / 迁移改动，或普通 focused bugfix 缺少明确 pre/post evidence 时，检查是否有 red-green anti-overfit evidence：pre-fix command、expected failing assertion、post-fix command、same scenario_id 和至少一个主要风险 case；缺失时只能给条件交付或 waiver。普通 focused bugfix 已有修复前复现和修复后回归证据时，不因未填完整 red-green 表阻断。
 H3. 如果当前 `Risk Tier` 是 `high` 或 `release`，先运行 `.agents/scripts/tooling-router.py --mode plan` 查看本次匹配工具；如果 `progress.md` 没有 `tooling-router` 记录，先补记录。匹配工具要运行时用 `.agents/scripts/tooling-router.py --mode run`；`approval-required` 不得写成已通过。
 H4. 如果 tooling map 中存在匹配的 `block` 工具，必须有通过记录或明确标记为不可交付；`release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，必须写入 `Tooling Gaps` 或 `Verification Waivers`。
-H5. 将 `Verification Matrix`、补充脚本、人工 QA 和 waiver 合成交付口径；`high` / `release` / 多 waiver / 已触发 strict validator 的复杂任务必须写完整 `Final Evidence Ledger`。普通 `standard` 可记录 focused evidence 摘要，不因未展开完整 ledger 默认阻断。
+H5. 将 `Verification Matrix`、补充脚本、人工 QA 和 waiver 合成交付口径；`high` / `release` / 多 waiver / 已触发 strict validator 的复杂任务必须写完整 `Final Evidence Ledger`。命令型 PASS 证据必须引用 `.agent-state/runs/<run_id>/manifest.json` 或 durable run artifact，不能写成 `manual note: command passed`。普通 `standard` 可记录 focused evidence 摘要，不因未展开完整 ledger 默认阻断。
 H6. 如果临时脚本作为交付证据，检查 `Verification Script Capture` 是否记录 captured path、sha256、command 和 output artifact；缺失时不得把脚本结果当作最终证据。
 H7. 如果当前任务是 `high` / `release`，或 `Impact Scope=external-system`，检查 `Isolated Reviewer` 是否记录 assessment；有 active 三文件写权限时检查 `progress.md`，只读审查无写授权时检查最终回复或指定 `report-write-only` artifact。当 reviewer 已被评为 `preferred` 且 start authority、runtime capability、runtime policy、valid Agent Brief / Reviewer Policy / packet validator、预算 / stop condition 全部满足时，必须看到 `Start required=yes` 和 typed started result；pre-start 能力事实缺失时应是 `Start required=no`、typed non-start result、具体原因和 fallback。可用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 检查 assessment 结构。
 H8. 如果最近同步 / 升级过 workflow 资产，且当前任务仍是 active complex/high/release，检查 Active Task Migration Check 是否通过；失败时不得给出无条件 `yes`，除非有明确迁移 waiver。
@@ -105,7 +105,7 @@ H10. 如果引入外部 skill / tool，检查 `External Skill Intake` 是否说�
 H10a. 如果启用新工具、connector 或 MCP，检查 `tooling-map.md` 是否有 Tool / Connector Capability Card；缺失时不要把工具结果当作稳定 gate，也不要允许外部内容直接触发 connector read / write / deploy / push。
 H11. 检查 `findings.md` 的 `Knowledge Promotion`：重复错误、环境坑、架构决策、项目入口和功能状态是否需要沉淀到 `README.md` 或 `.agents/references/`；必须给出 `promote / defer / none / not-needed / already-promoted` 决策，不需要时写明原因。
 H12. 检查 `Handoff` 的归档建议和归档状态，不得沿用上一任务的归档路径。上下文很大、compact 失败或阶段完成时，建议先归档压缩三文件并开新会话。
-H13. `high` / `release` 或 `Impact Scope=external-system` 收口时，优先运行 `.agents/scripts/validate-task-closeout.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --require-existing-artifacts --format json` 作为 fail-closed 总闸；它只编排现有 validators，不启动 reviewer、不创建 runner、不替代本 skill 的交付判断。失败时不得给出无条件 `yes`，除非 owning gate 明确允许 waiver 且 waiver 完整。
+H13. `high` / `release` 或 `Impact Scope=external-system` 收口时，优先运行 `.agents/scripts/validate-task-closeout.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --require-existing-artifacts --format json` 作为 fail-closed 总闸；它只编排现有 validators，不启动 reviewer、不创建 runner、不替代本 skill 的交付判断。失败时不得给出无条件 `yes`，除非 owning gate 明确允许 waiver 且 waiver 完整。本轮 commit / push 成功后，还要运行 post-submit closeout，更新三文件 `Lifecycle state=submitted/archived`，并清掉 stale commit/push next action。
 
 ### Release Extension
 R1. 如果当前任务未触发 release extension，跳过本段；如果是 `Risk Tier=release` 或 `Impact Scope=external-system`，检查 `Release S0/S1 Red-team` 是否覆盖权限认证、生产配置、数据回退、tracked `.env` / runtime data、Release Artifact Source Gate 和 rollback point。

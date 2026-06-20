@@ -694,10 +694,11 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - 入口：`.agents/scripts/validate-task-closeout.py --root <project> --task-plan task_plan.md --progress progress.md --findings findings.md --require-existing-artifacts --format json`。
 - 它只编排现有 deterministic validators，不创建 runner、不启动 reviewer、不写三文件、不新增第二状态源。
 - 默认检查 active task id 一致性、traceability、Workflow Trace consistency、Execution Loop Health、Final Evidence Ledger / waiver、reviewer assessment、review authorization、Knowledge Promotion、Next Action quality 和 docs fact drift。
+- 最终回复前必须有 G21 closeout decision。普通 standard 可用 `task_closeout=focused` 和 focused evidence 摘要；`high` / `release` / `external-system` 或显式 closeout gate 使用 fail-closed bundle。
 - `progress.md#Current Status` 应记录 `Lifecycle state`：`planned / in_progress / verifying / ready_to_submit / submitted / archived / blocked / deferred / cancelled`。`task_closeout=strict-pass` 后不能继续把根三文件标成 `active / in_progress`；commit / push 后应转为 `submitted`，正式归档后转为 `archived` 或清回下一 active task。
 - 如果证据字段引用了 `.agent-state/runs/<run_id>/...`，必须用 `validate-run-manifest.py --strict-current` 检查对应 run manifest；证据字段包括 `Verification Matrix.evidence`、`Workflow Trace.evidence`、`Validation.evidence/artifact`、`Run Evidence.run_id/manifest/artifact/notes`、`Final Evidence Ledger.supplemental_evidence/artifact` 和 `Role Review Summary.packet`。`required_checks`、`unresolved_risk`、需求说明、负向样例或测试描述中的示例路径不应被当成真实 run evidence。
 - 如果 `Active Task Snapshot` / `Traceability` / `Current Status` / `Delivery Metadata` 等状态字段声明了当前具体 `Run ID`，或 `progress.md#Run Evidence` 填写了具体 `run_id`，对应顶层 `.agent-state/runs/<run_id>/manifest.json` 必须存在；`optional / 待填写`、表头、`Trace ID` 或子目录 manifest 不能替代 active run 顶层 manifest。
-- 如果任务已经产生 git commit / push 结论，`task_plan.md`、`progress.md`、`findings.md` 不能继续保留“尚未提交 / 等待提交 / commit/push if user asks / 下一步 commit/push”等 pre-commit wording；用 `validate-post-commit-closeout.py` 检查。普通 pre-commit closeout 不默认运行 post-commit wording check，除非传 `--include-post-commit-closeout` 或 `Workflow Trace` 明确标记 `post_commit_closeout` checked / required。
+- 如果任务已经产生 git commit / push 结论，`task_plan.md`、`progress.md`、`findings.md` 不能继续保留“尚未提交 / 等待提交 / commit/push if user asks / 下一步 commit/push”等 pre-commit wording；用 `validate-post-commit-closeout.py` 检查。普通 pre-commit closeout 不默认运行 post-commit wording check；提交 / 推送完成、`Lifecycle state=submitted/archived`、`push_gate=done` 或 `post_commit_closeout` checked / required 时才纳入 post-submit 检查。
 - `Workflow Trace` 如果记录 `post_commit_closeout=blocked`，最终 closeout 必须 fail；`not-needed` 只能表示没有 commit/push claim，不得伪装成 post-commit pass。
 - 如果本轮实现了 docs / tests / README 中原先写成 future work、not implemented、planned、TODO、missing 或 disabled 的能力，必须在 `progress.md#Docs Fact Drift Check` 记录明确短语、项目根内扫描路径和处置；用 `validate-doc-fact-drift.py` 检查。扫描路径不得使用 `..` 跳出项目根，不得使用 `.` / `**/*.md` 这类 repo-wide glob，也不得指向 `.agent-state`、`.agents/tasks`、Graphify / CodeGraph 输出，或 `node_modules`、`dist`、`build`、`coverage`、`.next`、`target`、缓存、日志等生成/运行/归档目录；`accepted-stale` / `deferred` 必须有证据或理由。
 - 如果 `release` / `external-system` 同时存在 jar / container / deploy package / release bundle / zipped dist artifact 等发布产物信号，必须把 Release Artifact Source Gate 纳入 closeout；普通 evidence artifact 或 docs drift 里的 `dist` / `build` / `coverage` 目录示例不算发布产物。
@@ -710,6 +711,8 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - stdout / stderr 超过 20KB 时，写入 `.agent-state/runs/<run_id>/outputs/`；`progress.md` 只写命令、exit code、摘要、路径和 sha256。
 - JSON、扫描报告、trace、HAR、浏览器日志或大 diff 超过 100KB 时，写入 artifact；三文件只保留 summary / path / hash。
 - 交付证据优先引用 `.agent-state/runs/<run_id>/manifest.json`；manifest 至少包含 command、exit_code、stdout_path、stderr_path、summary、sha256 和 created_at。
+- 命令型 PASS 证据必须引用 `.agent-state/runs/<run_id>/manifest.json` 或 run-local durable artifact；不能把 `pytest passed`、`run-workflow-evals.sh exit 0`、`local stdout` 等终端事实写成 `manual note` 来替代 manifest。
+- 推荐命令捕获入口：`.agents/scripts/capture-run-command.py --run-id <run_id> --acceptance-id A1 --scenario-id S1 --summary "<summary>" -- <command...>`。它只捕获 safe argv 命令；`shell -c`、`env ...`、`python -c`、`node -e` 等 inline / wrapper 执行必须拒绝。复杂命令先写成受审脚本，再捕获脚本执行。
 - 普通 run manifest 用 `.agents/scripts/validate-run-manifest.py` 检查；release artifact source provenance 仍由 `.agents/scripts/validate-release-artifact-source.py` 检查。
 - secret / sensitive / dependency scan 的脱敏报告可以作为 run artifact，但必须留在当前 run 目录下，并通过文件名或 manifest `artifact_type=secret-scan-report / sensitive-scan-report / dependency-scan-report / redacted-scan-report` 标明是扫描报告；不得用该例外引用 `.env`、pem、dump、HAR、token 文件或原始 secret。
 - 不把长日志、完整 `git status --short`、完整 `GRAPH_REPORT.md`、完整 trace 或完整扫描 JSON 粘贴进 `task_plan.md`、`findings.md` 或 `progress.md`。
@@ -720,6 +723,7 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 
 - 必须复制到 `.agent-state/runs/<run_id>/scripts/`，并记录命令、sha256、输入、输出 artifact 和来源路径。
 - 推荐入口：`.agents/scripts/capture-run-script.sh --run-id <run_id> --script <path> --command "<command>"`。
+- 如果脚本执行结果本身作为 PASS 证据，还要用 `capture-run-command.py` 捕获脚本执行命令并生成顶层 run manifest；脚本 capture metadata 不能替代 run manifest。
 - 同一个脚本复用两次以上，或已成为项目稳定验证入口时，提升到 `.agents/scripts/` 或项目测试目录。
 - `.codex-tmp/` 中未捕获的临时脚本不能作为最终交付证据；只能作为探索记录。
 

@@ -22,6 +22,12 @@ RUN_ID_PATTERNS = (
     re.compile(r"(?:Run ID|run_id)\s*[:：]\s*`?([^`\n]+?)`?\s*$", re.IGNORECASE | re.MULTILINE),
 )
 RUN_ID_VALUE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+COMMAND_EVIDENCE_SIGNAL_RE = re.compile(
+    r"(\bpytest\b|\bpython3?\b|\bbash\b|\bsh\b|\bnpm\b|\bpnpm\b|\byarn\b|\bnode\b|\bgo\s+test\b|"
+    r"\bmvn\b|\bgradle\b|\bcargo\b|\bgit\s+diff\b|\bpy_compile\b|run-workflow-evals|"
+    r"verify-workflow-smoke|exit\s+0|terminal output|local stdout|\bstdout\b|\bstderr\b)",
+    re.IGNORECASE,
+)
 ARTIFACT_SIGNAL_RE = re.compile(
     r"(\b(jar|container)\b"
     r"|\b(docker|container)\s+image\b"
@@ -586,10 +592,23 @@ def browser_ui_evidence_present(root: Path, progress_text: str, require_existing
 def post_commit_closeout_requested(progress_text: str, include_post_commit_closeout: bool) -> bool:
     if include_post_commit_closeout:
         return True
+    lifecycle = lifecycle_state_from_progress(progress_text)
+    if lifecycle in SUBMITTED_LIFECYCLE_STATES:
+        return True
     for row in extract_table(progress_text, "## Workflow Trace"):
         step = clean(row.get("step", "")).lower().replace(" ", "_")
         status = clean(row.get("status", "")).lower()
         if step == "post_commit_closeout" and status in POST_COMMIT_TRACE_STATUSES:
+            return True
+        if step in {"push_gate", "commit", "push", "post_submit_closeout"} and status in {
+            "done",
+            "checked",
+            "pass",
+            "passed",
+            "submitted",
+            "pushed",
+            "used",
+        }:
             return True
     return False
 
@@ -658,15 +677,41 @@ def archived_or_cleared_from_progress(progress_text: str) -> bool:
     )
 
 
-def active_lifecycle_closeout_check(progress_text: str) -> dict[str, Any]:
+def archive_status_from_progress(progress_text: str) -> str:
+    values = current_status_values(progress_text)
+    return clean(values.get("归档状态", "") or values.get("archive_status", "")).lower()
+
+
+def active_lifecycle_closeout_check(progress_text: str, require_closeout_state: bool = False) -> dict[str, Any]:
     errors: list[str] = []
     lifecycle = lifecycle_state_from_progress(progress_text)
     task_closeout_status = workflow_trace_step_status(progress_text, "task_closeout")
     post_commit_status = workflow_trace_step_status(progress_text, "post_commit_closeout")
     archived_or_cleared = archived_or_cleared_from_progress(progress_text)
+    archive_status = archive_status_from_progress(progress_text)
 
     closeout_complete = task_closeout_status in {"strict_pass", "focused", "checked", "done", "completed", "pass", "passed"}
     post_commit_complete = post_commit_status in {"checked", "post_commit", "post_push", "pass", "passed", "done", "completed"}
+
+    if require_closeout_state:
+        if not lifecycle:
+            errors.append("strict closeout requires Current Status Lifecycle state to be planned/in_progress/verifying/ready_to_submit/submitted/archived/blocked/deferred/cancelled")
+        if not task_closeout_status:
+            errors.append("strict closeout requires Workflow Trace task_closeout focused/strict-pass/strict-fail/not-needed with evidence")
+        elif task_closeout_status in {"not_needed", "not-needed"}:
+            errors.append("strict closeout requires task_closeout focused/strict-pass/strict-fail/blocked; not-needed is only for fast path or omitted closeout")
+        elif task_closeout_status in {"strict_fail", "strict-fail", "blocked", "fail", "failed", "missing"}:
+            errors.append(f"task_closeout is {task_closeout_status}; resolve closeout blockers before final handoff")
+        if not archive_status:
+            errors.append("strict closeout requires Current Status Archive status: archived-at / archive-ready / archive-deferred")
+        elif archive_status.startswith("not-needed"):
+            errors.append("strict closeout requires archive-ready, archive-deferred, or archived-at; not-needed is only for fast path or omitted closeout")
+        elif not (
+            archive_status.startswith("archived-at")
+            or archive_status.startswith("archive-ready")
+            or archive_status.startswith("archive-deferred")
+        ):
+            errors.append(f"strict closeout Archive status is not recognized: {archive_status}")
 
     if closeout_complete and lifecycle in ACTIVE_LIFECYCLE_STATES:
         errors.append(
@@ -681,6 +726,7 @@ def active_lifecycle_closeout_check(progress_text: str) -> dict[str, Any]:
         "lifecycle_state": lifecycle or "<missing>",
         "task_closeout_status": task_closeout_status or "<missing>",
         "post_commit_closeout_status": post_commit_status or "<missing>",
+        "archive_status": archive_status or "<missing>",
         "archived_or_cleared": archived_or_cleared,
         "errors": errors,
     }
@@ -786,6 +832,44 @@ def final_ledger_status_check(progress_text: str) -> dict[str, Any]:
     return {"status": "pass" if not errors else "fail", "checked_rows": len(real_rows), "errors": errors}
 
 
+def command_pass_without_manifest_check(progress_text: str) -> dict[str, Any]:
+    errors: list[str] = []
+    checked_rows = 0
+    for row in extract_table(progress_text, "## Final Evidence Ledger"):
+        acceptance_id = clean(row.get("acceptance_id", "<unknown>"))
+        if acceptance_id.lower() in {"", "not-needed", "待填写"}:
+            continue
+        final_status = clean(row.get("final_status", "")).upper()
+        if final_status != "PASS":
+            continue
+        combined = " ".join(
+            clean(row.get(key, ""))
+            for key in ("supplemental_evidence", "artifact", "notes")
+        )
+        if not COMMAND_EVIDENCE_SIGNAL_RE.search(combined):
+            continue
+        checked_rows += 1
+        if ".agent-state/runs/" not in combined and ".agents/runs/" not in combined and "manifest:" not in combined:
+            errors.append(
+                f"ledger {acceptance_id}: command/terminal PASS evidence must reference .agent-state/runs/<run_id>/manifest.json or durable run artifact"
+            )
+    for row in extract_table(progress_text, "## Validation"):
+        command = clean(row.get("command", ""))
+        result = clean(row.get("result", "") or row.get("status", "")).lower()
+        artifact = clean(row.get("artifact", "") or row.get("evidence", ""))
+        if not command or not COMMAND_EVIDENCE_SIGNAL_RE.search(command):
+            continue
+        if result not in {"pass", "passed", "0", "ok", "success"}:
+            continue
+        checked_rows += 1
+        combined = f"{artifact} {command}"
+        if ".agent-state/runs/" not in combined and ".agents/runs/" not in combined and "manifest:" not in combined:
+            errors.append(
+                f"Validation command `{command}` passed without .agent-state/runs/<run_id>/manifest.json or durable run artifact"
+            )
+    return {"status": "pass" if not errors else "fail", "checked_rows": checked_rows, "errors": errors}
+
+
 def validate(
     root: Path,
     task_plan_path: Path,
@@ -825,29 +909,64 @@ def validate(
     strict_required = strict_trigger or tier in {"high", "release"} or external_scope
 
     if not strict_required:
+        checks: dict[str, Any] = {}
+        errors: list[str] = []
+        scripts = scripts_dir(root)
         warnings.append("risk tier / impact scope do not require fail-closed closeout; focused validation is enough")
+        for blocked_step in blocked_post_commit_closeout_steps(progress_text):
+            errors.append(f"Workflow Trace {blocked_step}; resolve post-commit closeout before final handoff")
+        if post_commit_closeout_requested(progress_text, include_post_commit_closeout):
+            command = [
+                sys.executable,
+                str(scripts / "validate-post-commit-closeout.py"),
+                "--root",
+                str(root),
+                "--task-plan",
+                str(task_plan_path),
+                "--progress",
+                str(progress_path),
+                "--findings",
+                str(findings_path) if findings_path else "findings.md",
+                "--format",
+                "json",
+            ]
+            if not Path(command[1]).is_file():
+                errors.append(f"post_commit_closeout validator is missing: {command[1]}")
+            else:
+                result = run_validator("post_commit_closeout", command, root)
+                checks["post_commit_closeout"] = {
+                    "status": result["status"],
+                    "returncode": result["returncode"],
+                    "details": result["json"] if result["json"] is not None else result["stdout"],
+                }
+                if result["returncode"] != 0:
+                    errors.append("post_commit_closeout validator failed")
         return {
-            "status": "pass",
-            "errors": [],
+            "status": "pass" if not errors else "fail",
+            "errors": errors,
             "warnings": warnings,
             "risk_tier": tier,
             "external_scope": external_scope,
             "release_artifact_signal": release_artifact_signal,
             "strict_required": False,
-            "checks": {},
+            "checks": checks,
         }
 
     active_ids = validate_active_ids(task_plan_text, progress_text, findings_text, strict=True)
     checks["active_task_id"] = active_ids
     errors.extend(active_ids["errors"])
 
-    active_lifecycle = active_lifecycle_closeout_check(progress_text)
+    active_lifecycle = active_lifecycle_closeout_check(progress_text, require_closeout_state=True)
     checks["active_lifecycle_closeout"] = active_lifecycle
     errors.extend(active_lifecycle["errors"])
 
     ledger_status = final_ledger_status_check(progress_text)
     checks["final_ledger_closeout_status"] = ledger_status
     errors.extend(ledger_status["errors"])
+
+    command_evidence = command_pass_without_manifest_check(progress_text)
+    checks["command_pass_evidence_manifest"] = command_evidence
+    errors.extend(command_evidence["errors"])
 
     next_action_errors = validate_next_action_quality(progress_text)
     checks["next_action_quality"] = {"status": "pass" if not next_action_errors else "fail", "errors": next_action_errors}
@@ -1131,7 +1250,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--include-post-commit-closeout",
         action="store_true",
-        help="Also run validate-post-commit-closeout.py. By default this is only run when Workflow Trace explicitly marks post_commit_closeout as checked/required.",
+        help="Also run validate-post-commit-closeout.py. By default this also runs when lifecycle/workflow trace indicates submitted, archived, push_gate, commit, push, or post_commit_closeout activity.",
     )
     parser.add_argument("--format", choices=("text", "json"), default="text")
     return parser.parse_args(argv)

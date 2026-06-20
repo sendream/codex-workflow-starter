@@ -11,7 +11,9 @@
 - `ship-check` 必须在缺少验收证据、违反负向约束或计划外文件未说明时拒绝无条件交付。
 
 ## Pass criteria
-- 每个验收项都有 command / artifact / screenshot / trace / API response / manual note 之一作为证据。
+- 每个验收项都有 command / artifact / screenshot / trace / API response / manual QA 之一作为证据。
+- high / release / external-system 或 strict closeout 中，命令型 PASS 证据必须引用 `.agent-state/runs/<run_id>/manifest.json` 或 durable run artifact；`manual note: pytest passed` / `manual note: tests passed` / `manual note: run-workflow-evals.sh exit 0` 不算命令证据。
+- 真正人工验证放入 `Manual Validation Checklist`，最终 ledger 用 `MANUAL`；不可运行或替代验证用 `WAIVED` 和完整 waiver。
 - 必需验证失败、超时或被替代时，进入 `Verification Waivers`；optional / not-needed 不需要长篇 waiver。
 - 实际 diff 若触碰 `Negative Constraints`，必须先更新计划并说明原因，不能直接交付。
 - 没有新增默认强制 hook、全局索引或重型工具自动运行。

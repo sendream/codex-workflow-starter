@@ -39,7 +39,7 @@ Usage boundary: project `AGENTS.md` 的 Gate Registry / Top-Level Routing 是触
 11. bugfix、回归、测试失败、生产问题或用户可复现异常必须在 `findings.md` 记录 `Defect Records`，并在 `progress.md` 记录 `Defect Status`；非缺陷任务写 `not-needed`。
 12. `release` 级 UI / 浏览器改动收口前，补齐 `Browser / UI Evidence` 或跳过原因。
 13. 每次阶段切换、验证完成、遇到风险、失败重试或准备 handoff 时同步 `progress.md`。
-14. 任务完成或切换复杂任务前，把三文件归档到 `.agents/tasks/YYYYMMDD-short-slug/`，并确认 `Handoff` 没有沿用上一任务的归档路径；如果 `.agents/tasks/` 因 sandbox 或权限不可写，降级写入 `.agent-state/tasks/archive-ready/YYYYMMDD-short-slug/` 或输出手工归档建议，不阻断已验证交付。
+14. 任务完成或切换复杂任务前，先记录 G21 closeout decision：`Lifecycle state`、`task_closeout`、`Next Action` 和证据状态必须自洽；本轮 commit / push 后还要完成 `post_commit_closeout`。随后把三文件归档到 `.agents/tasks/YYYYMMDD-short-slug/`，并确认 `Handoff` 没有沿用上一任务的归档路径；如果 `.agents/tasks/` 因 sandbox 或权限不可写，降级写入 `.agent-state/tasks/archive-ready/YYYYMMDD-short-slug/` 或输出手工归档建议，并记录 `archive-deferred` 原因。
 
 ## Persistence Rules
 - Read before decide：做关键方案判断、扩大文件范围、切阶段或收口前，先重读当前三文件的相关部分。
@@ -49,7 +49,7 @@ Usage boundary: project `AGENTS.md` 的 Gate Registry / Top-Level Routing 是触
 - Two external-view rule：每 2 次 web / browser / image / PDF / 搜索类读取后，立刻把稳定事实摘要写入 `findings.md`。
 - Reboot check：handoff、上下文过脏或恢复会话时，必须能从三文件回答“当前阶段、目标、已学到什么、已完成什么、下一步是什么”。
 - Evidence rule：验证记录必须包含命令或检查入口、结果、结论和证据路径；工具运行日志优先引用 `.agent-state/runs/<run_id>/...`，旧 `.agents/runs/<run_id>/...` 只做兼容读取；不能只写“已验证”。
-- Run manifest rule：工具产生多个日志、JSON、截图或 trace 时，优先建立或引用 `.agent-state/runs/<run_id>/manifest.json`，`progress.md` 只写摘要和 manifest 路径。
+- Run manifest rule：工具产生多个日志、JSON、截图或 trace 时，优先建立或引用 `.agent-state/runs/<run_id>/manifest.json`，`progress.md` 只写摘要和 manifest 路径；命令结果作为 high / release / external-system 或 strict closeout 的 PASS 证据时，用 `.agents/scripts/capture-run-command.py --run-id <run_id> -- <command...>` 捕获，不能用 `manual note: command passed` 代替。
 - Test ladder rule：`Verification Matrix` 先按改动类型选择最小测试阶梯，再为每个验收项写 evidence method 和 `case_class`；不可运行的必需检查必须进入 `Verification Waivers`。
 - Test-first decision rule：TDD 不是全局 gate；`high` / `release`、核心逻辑、权限 / 认证、字段契约、数据迁移或回归任务必须记录 `red-green / characterization-before-code / pre-fix-reproduction / post-change-only-with-waiver / not-testable / not-needed` 中的选择。
 - Anti-overfit rule：先写测试时不要只保留一组 happy path。核心行为、权限 / 认证、字段契约、数据迁移、release 或回归任务至少覆盖正常路径和一个主要风险类别（负向、边界、权限拒绝、兼容性、失败路径、property 或 contract），否则写 waiver / not-needed reason。

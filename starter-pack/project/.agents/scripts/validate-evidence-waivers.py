@@ -60,6 +60,16 @@ COMMAND_PREFIX_RE = re.compile(
     r"^\s*(?:pytest|python|python3|bash|sh|npm|pnpm|yarn|node|go\s+test|mvn|gradle|cargo|curl|git)\b",
     re.IGNORECASE,
 )
+COMMAND_EVIDENCE_SIGNAL_RE = re.compile(
+    r"(\bpytest\b|\bpython3?\b|\bbash\b|\bsh\b|\bnpm\b|\bpnpm\b|\byarn\b|\bnode\b|\bgo\s+test\b|"
+    r"\bmvn\b|\bgradle\b|\bcargo\b|\bgit\s+diff\b|\bpy_compile\b|run-workflow-evals|"
+    r"verify-workflow-smoke|exit\s+0|terminal output|local stdout|\bstdout\b|\bstderr\b|"
+    r"\btests?\s+(?:passed|pass|green)\b|\blint\s+(?:passed|pass|green)\b|"
+    r"\btype\s*check\s+(?:passed|pass|green)\b|\btypecheck\s+(?:passed|pass|green)\b|"
+    r"\bbuild\s+(?:passed|pass|green)\b|\bsmoke\s+(?:passed|pass|green)\b|"
+    r"\bevals?\s+(?:passed|pass|green)\b|\bchecks?\s+(?:passed|pass|green)\b)",
+    re.IGNORECASE,
+)
 REPEAT_WAIVER_TERMS = (
     "repeat",
     "repeated",
@@ -196,12 +206,19 @@ def looks_like_command(value: str) -> bool:
     return bool(COMMAND_PREFIX_RE.search(clean_cell(value)))
 
 
+def manual_note_with_command_signal(value: str) -> bool:
+    normalized = clean_cell(value).lower()
+    if not (normalized.startswith("manual note:") or normalized.startswith("manual:")):
+        return False
+    return bool(COMMAND_EVIDENCE_SIGNAL_RE.search(normalized))
+
+
 def local_evidence_paths(value: str) -> list[str]:
     if looks_like_command(value) and not any(marker in clean_cell(value).lower() for marker in REPLAYABLE_EVIDENCE_MARKERS):
         return []
     paths: list[str] = []
     for match in LOCAL_EVIDENCE_PATH_RE.finditer(clean_cell(value)):
-        path = match.group("path").rstrip(".,;)\"'")
+        path = match.group("path").strip("`").rstrip(".,;:)\"'`")
         if path:
             paths.append(path)
     return paths
@@ -231,6 +248,8 @@ def has_replayable_pass_evidence(supplemental: str, artifact: str) -> bool:
     def evidence_like(value: str) -> bool:
         normalized = clean_cell(value).lower()
         if is_placeholder(normalized) or normalized in WEAK_EVIDENCE_VALUES:
+            return False
+        if manual_note_with_command_signal(value):
             return False
         if looks_like_command(value) and not any(marker in normalized for marker in REPLAYABLE_EVIDENCE_MARKERS):
             return False
@@ -442,8 +461,15 @@ def validate(
 
         if final_status == "PASS" and not has_replayable_pass_evidence(supplemental, artifact):
             errors.append(
-                f"ledger {acceptance_id}: PASS requires replayable artifact/manifest/API/screenshot/trace path or explicit manual note"
+                f"ledger {acceptance_id}: PASS requires replayable artifact/manifest/API/screenshot/trace path or true manual QA note"
             )
+        if final_status == "PASS":
+            for field_name, field_value in (("supplemental evidence", supplemental), ("artifact", artifact)):
+                if manual_note_with_command_signal(field_value):
+                    errors.append(
+                        f"ledger {acceptance_id}: {field_name} is a manual note for command/terminal evidence; "
+                        "capture the command under .agent-state/runs/<run_id>/manifest.json instead"
+                    )
         if final_status == "PASS" and require_existing_artifacts:
             errors.extend(evidence_path_errors(progress_path.parent, artifact, f"ledger {acceptance_id} artifact"))
             errors.extend(evidence_path_errors(progress_path.parent, supplemental, f"ledger {acceptance_id} supplemental evidence"))

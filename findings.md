@@ -1,49 +1,51 @@
 # Findings
 
 ## Active Task
-- Active task id: `20260618-sag-history-search-recall`
-- Status: completed-local-validation
+- Active task id: `20260620-closeout-manifest-hardening`
+- Status: ready-to-submit
 
 ## Context
-- Source: user requested implementation of the agreed SAG-inspired lightweight workflow optimization.
-- Evidence basis: multi-agent SAG review found useful ideas in event/entity recall, search trace, MCP scope binding, and negative evals, but rejected SAG runtime/database/MCP defaults for this workflow.
-- Boundary: workflow source repo only; no business project sync, global Codex Home change, SAG install, MCP server, database, hook, watch, auto-index, or external model dependency.
+- Source: user observed that completed-task archive and run manifest gaps repeatedly reappeared in real projects, especially quant.
+- Evidence basis: multi-agent review found the failure was structural: closeout/archive expectations were mostly documented but not routed hard enough, command PASS evidence allowed unreplayable manual notes, and the workflow lacked a low-friction command capture helper.
+- Boundary: workflow source repo only; no business project files, default dynamic runner, auto hook, or external dependency changes.
 
 ## Findings Disposition
 | id | finding | severity | disposition | evidence |
 |---|---|---|---|---|
-| F1 | Current archive summaries did not have a stable optional `event/entities/source_refs` recall metadata shape. | S2 | accepted / added optional template section and README boundary | pre-change subagent review + template diff |
-| F2 | `search-workflow-history.py` was safe but used simple substring matching and lacked ranking trace. | S2 | accepted / added field-weighted lexical ranking and `query_trace` | script diff + behavior eval |
-| F3 | `source_refs` could create second-state or raw-read confusion if not explicitly bounded. | S2 | accepted / documented metadata-only and tested no dereference | case-50 + behavior eval |
-| F4 | Initial post-change tests did not prove optional metadata could be omitted or that query trace satisfied the documented contract. | S2 | accepted / added no-metadata pass fixture and structured query_trace assertions | post-change subagent review |
-| F5 | `source_refs` weight should not equal `event/entities` because path-like terms can dominate retrieval. | S3 | accepted / lowered `source_refs` weight below `event/entities` | post-change subagent review |
+| F1 | Closeout/archive was treated as a late optional discipline, so completed tasks could stay active or skip archive-ready/archive-deferred decisions. | S1 | accepted / added G21 closeout routing, post-submit checks, and stricter closeout trigger detection | subagent closeout review + diff |
+| F2 | Command PASS evidence could be recorded as `manual note: ... exit 0`, making later review unable to replay or inspect raw output. | S1 | accepted / evidence validator now rejects command-like manual notes; progress template and skills require manifest-backed command evidence | behavior eval + manifest-backed validation |
+| F3 | The workflow lacked a lightweight safe command capture path, so asking for manifests without a helper would add friction and encourage bypassing. | S1 | accepted / added `capture-run-command.py` with safe argv execution and manifest output | generated manifests + strict run-manifest validator |
+| F4 | A broad closeout fix could accidentally tax fast path and ordinary standard tasks. | S2 | accepted / strict closeout remains trigger-based; ordinary standard no-trigger fixture passes | behavior eval |
+| F5 | Existing smoke did not assert the new command-capture helper was part of the starter pack. | S2 | accepted / smoke now checks `capture-run-command.py` exists | smoke manifest |
 
 ## Decisions
 | decision_id | decision | reason |
 |---|---|---|
-| D1 | Absorb SAG as a lightweight archive/history-search pattern only. | Preserves existing harness boundary and avoids RAG runtime dependencies. |
-| D2 | Keep `event/entities/source_refs` optional. | Avoids new archive tax and protects fast path / standard tasks. |
-| D3 | Add query trace as search output, not as task state. | Improves explainability without creating another source of truth. |
-| D4 | Keep search allowlist limited to archive summaries and run summaries/manifests. | Prevents raw artifact context pollution and token waste. |
-| D5 | Use behavior eval and smoke rather than a new validator/gate. | Locks behavior without adding workflow tax. |
+| D1 | Fix the recurring issue at routing, template, validator, helper, and eval levels. | Repeated misses indicate a harness gap rather than a one-off operator mistake. |
+| D2 | Keep closeout strictness conditional. | Protects fast path and ordinary standard tasks from release-grade process tax. |
+| D3 | Treat command PASS evidence differently from true manual QA. | Command execution can and should be replayably captured; human visual/manual checks may still be recorded as manual evidence or MANUAL status. |
+| D4 | Add a safe argv capture helper instead of shell-based capture. | Avoids reintroducing shell execution risks recently removed from tooling-router. |
+| D5 | Use deterministic eval/smoke coverage rather than a hook that auto-runs closeout. | Maintains low-dependency starter-pack boundaries and avoids hidden automation. |
 
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | reason / owner |
 |---|---|---|---|---|---|---|---|
-| `task_archive.md` | promote | updates | updated | F1-F3 | high | archive summary schema changes | Adds optional recall metadata without changing required archive hygiene. |
-| `search-workflow-history.py` | promote | updates | updated | F2-F4 | high | history search ranking/trace changes | Improves long-project historical recall and explainability. |
-| `case-50-archive-memory-layer.md` | promote | updates | updated | F3-F4 | high | archive-memory eval contract changes | Prevents source_refs/raw-read and second-state regressions. |
-| `run_behavior_evals.py` | promote | updates | updated | F2-F4 | high | behavior eval coverage changes | Covers weighted ranking, trace contract, optional metadata, and no raw dereference. |
+| `AGENTS.md` | promote | updates | updated | F1 | high | closeout routing changes | Adds G21 closeout and post-submit routing as workflow hard rules. |
+| `workflow-details.md` | promote | updates | updated | F1-F3 | high | closeout/evidence policy changes | Documents closeout, post-submit, and command evidence capture policy. |
+| `progress.md` template | promote | updates | updated | F2-F3 | high | evidence ledger schema changes | Guides future tasks away from manual-note command PASS evidence. |
+| `capture-run-command.py` | promote | new | added | F3 | high | command evidence capture changes | Provides low-friction manifest-backed command evidence. |
+| `validate-task-closeout.py` | promote | updates | updated | F1,F4 | high | closeout trigger changes | Makes post-submit and lifecycle-triggered closeout auditable. |
+| `validate-evidence-waivers.py` | promote | updates | updated | F2 | high | evidence policy changes | Rejects unreplayable command PASS manual notes. |
 
 ## Real Task Feedback Loop
 | signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| knowledge drift | already-covered | behavior eval | template-gap | SAG multi-agent review + current search script inspection | Historical search should find relevant summaries by structured fields and explain why | Prior script was safe but substring-only with no query trace | current | sag-history-search-recall | 2026-06-18 | current task | summary/manifest-only search | already-covered:case-50-archive-memory-layer.md | not-needed | no runtime, no vector DB, no second state |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | already-covered | validator | routing-gap | quant project review + subagent closeout audit | completed tasks leave root active state or record archive-ready/archive-deferred | misses repeated after prior doc-only fixes | current | task-closeout-gate | 2026-06-20 | current task | G21 closeout routing | already-covered:case-52-task-closeout-gate.md | not-needed | fixed in routing/template/validator/eval |
+| evidence gap | already-covered | behavior eval | validator-gap | quant project review + subagent evidence audit | command PASS cites run manifest or durable artifact | manual-note command evidence kept recurring | current | command-evidence-manifest | 2026-06-20 | current task | evidence validator | already-covered:case-24 + behavior eval | not-needed | fixed with validator + capture helper |
 
 ## Reboot Facts
-- Current active task is `20260618-sag-history-search-recall`.
+- Current active task is `20260620-closeout-manifest-hardening`.
 - Scope is workflow source repo only.
-- The optimization adds optional archive recall metadata and field-weighted, traceable history search.
-- It does not add SAG runtime, pgvector, MCP defaults, hooks, automatic indexing, or session-start memory injection.
-- Local validation passed for py_compile, shell syntax, workflow evals, smoke, and whitespace checks.
-- Post-change subagent findings were accepted and fixed.
+- The repair adds G21 closeout routing, post-submit closeout checks, strict command PASS evidence requirements, and a safe run manifest capture helper.
+- It intentionally does not add default hooks, runners, business-project migration, or fast path closeout tax.
+- Validation evidence is captured under `.agent-state/runs/20260620-closeout-*`.

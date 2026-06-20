@@ -100,6 +100,7 @@ Complex-task path 触发任一条件即启用：
 14. `high` / `release` 的代码行为变化，或核心逻辑、跨层、权限 / 认证、字段契约、数据迁移、回归问题，必须完成 Test Evidence Gate：优先复现/行为测试/API smoke/浏览器回归证据；关键 `case_class` 不能只覆盖 happy path，不可运行时写 waiver。普通 focused bugfix 可用“修复前复现 -> 修复后回归证据”的轻量闭环。
 15. 接近完成时显式走 `ship-check`；standard complex 默认只跑 core ship-check 摘要，只有 high / release / external-system / artifact / 多 waiver / 交付风险才展开 release extension。
 16. 最后按 Code Review Gate：`not-needed / micro-local-check / local-checklist / enhanced-review` 收口；`enhanced-review` 只有在工具可用且具备 reviewer start authority 时执行。有效 start authority 包括 `policy-auto`、任务授权、会话授权或用户显式授权；外部模型 reviewer、写入、deploy、DB、push、external-write 和 secrets 访问仍需用户明确授权。
+17. 最终回复前执行 G21 Task Closeout Decision：确认 `Lifecycle state`、`task_closeout`、`Next Action` 和证据状态自洽。`high` / `release` / `external-system` 或显式 closeout 使用 fail-closed bundle；普通 standard 可记录 focused closeout。若本轮 commit / push 已发生，还必须完成 post-submit closeout，清掉“commit/push if user asks”类陈旧下一步。
 
 ## Strong Routing Table
 满足条件时必须读取对应文件；未读取前不得执行对应动作。
@@ -133,6 +134,7 @@ Complex-task path 触发任一条件即启用：
 | skill 新增或大改 | Codex `$skill-creator` + `.agents/scripts/validate-local-skills.py` |
 | 从外部 skill catalog 引入 skill 或工具 | `.agents/references/workflow-details.md` 的 External Skill Intake；确定性 CLI / CI / 日志抓取优先走 `tooling-map.md` + `tooling-router.py` |
 | commit / push | 本文件 Push Gate + `code_review.md` Push review |
+| commit / push 已成功，或最终回复声称已提交 / 已推送 | `.agents/references/workflow-details.md` 的 Post-Submit Closeout + `.agents/scripts/validate-post-commit-closeout.py` |
 
 ## Always-On Guardrails
 - 优先最小合理改动；必要时才升级为标准化改造，并说明长期收益、影响范围、验证方式和回退点。
@@ -197,11 +199,18 @@ Complex-task path 触发任一条件即启用：
 - staged/tracked diff 中出现 `.env*`、私钥/token、Redis/DB/Weaviate/Milvus/Elasticsearch/SQLite runtime data、dump、HAR、trace 或运行时大文件时，默认视为 S0 push blocker；只有明确是 `.env.example`、fixture、schema/migration 或用户接受 waiver 且有回退/核对证据时才能继续。
 - 存在 blocking 验证失败、未解释敏感风险、runtime data 风险或无关文件混入时，不得 push，除非用户明确接受风险。
 
+commit / push 成功后、最终回复前必须做 Post-Submit Closeout：
+- 更新三文件 `Lifecycle state` 为 `submitted`，或归档/清根三文件后写 `archived / cleared`。
+- 更新 `Workflow Trace.task_closeout` 和 `post_commit_closeout`；不得保留“等待提交 / commit-push if user asks / 下一步提交推送”等 pre-commit wording。
+- 运行或等效执行 `.agents/scripts/validate-post-commit-closeout.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --require-clean-index --format json`；如果声称已 push，再加 `--require-upstream-synced`。
+- 复杂任务正式关闭或切换 active task 前，归档到 `.agents/tasks/<task-id>/`，或写入 `.agent-state/tasks/archive-ready/<task-id>/` / 明确 `archive-deferred` 原因。
+
 ## Fast Path Output
 小任务直接实施最小合理改动，做最小必要验证，简洁汇报：做了什么、怎么验证、剩余风险。
 
 ## Done Means
 - 改动和需求对齐，没有半改半留。
 - 复杂任务三文件已同步；必要细节已按路由读取。
+- 复杂任务已记录 G21 closeout decision：`Lifecycle state` 合法，`task_closeout` 与实际阶段一致，`Next Action` 不陈旧；commit / push 后 `post_commit_closeout` 已 checked 或有明确 blocker。
 - 同步 / 升级 workflow 后仍继续 active high/release 任务时，Active Task Migration Check 已通过或记录了明确迁移 waiver。
-- 最小必要验证已完成，或未验证部分已说明原因、风险和 owner。
+- 最小必要验证已完成，或未验证部分已说明原因、风险和 owner；命令型 PASS 证据引用 `.agent-state/runs/<run_id>/manifest.json` 或 durable run artifact，不能只写 manual note。

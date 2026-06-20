@@ -134,6 +134,7 @@ fi
 require_file ".agents/scripts/validate-local-skills.py"
 require_file ".agents/scripts/sensitive-command-guard.py"
 require_file ".agents/scripts/verify-hooks-runtime.sh"
+require_file ".agents/scripts/capture-run-command.py"
 require_file ".agents/scripts/capture-run-script.sh"
 require_file ".agents/scripts/archive-legacy-runs.sh"
 require_file ".agent-state/README.md"

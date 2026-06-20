@@ -1,78 +1,130 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260618-sag-history-search-recall`
-- Lifecycle state: completed-local-validation
+- Active task id: `20260620-closeout-manifest-hardening`
+- Lifecycle state: ready_to_submit
 
 | item | value |
 |---|---|
-| active_task_id | `20260618-sag-history-search-recall` |
-| phase | completed-local-validation |
-| status | completed-local-validation |
-| last_updated | 2026-06-18 |
-| summary | Added lightweight SAG-inspired archive recall metadata and field-weighted, traceable history search while preserving summary/manifest-only boundaries. |
-| Next Action | optional commit/push or business-project sync only if user asks |
+| active_task_id | `20260620-closeout-manifest-hardening` |
+| phase | validation |
+| status | ready_to_submit |
+| last_updated | 2026-06-20 |
+| summary | Hardened task closeout/archive routing and command-evidence manifest capture so recurring archive/run-manifest misses become validator-visible without taxing fast path. |
+| Task closeout status | strict-pass |
+| Post-commit closeout status | pending; user requested commit/push and business-project sync in this turn |
+| Archive status | archive-deferred until commit/push or user-approved task switch |
+| Next Action | commit and push workflow source changes, then sync latest workflow to known business projects |
 
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
-| sag_review_intake | pass | multi-agent SAG review | absorb concepts only; no SAG runtime |
-| pre_change_review | pass | Boole / Kant subagent reports | confirmed no existing `event/entities/source_refs` and identified minimal eval scope |
-| implementation | pass | changed files manifest | search script, archive template, archive README, case-50, behavior eval, smoke, root state |
-| post_change_review | pass | Fermat / Ohm subagent reports | accepted and fixed test gaps; no blocker remains |
-| workflow_eval | pass | `run-workflow-evals.sh` exit 0 | includes new history search ranking/trace/source_refs fixtures |
-| smoke | pass | `verify-workflow-smoke.sh` exit 0 | includes template/script/case-50 static contract checks |
-| whitespace | pass | `git diff --check` exit 0 | no whitespace errors |
+| multi_agent_root_cause_review | pass | Boole/Galileo/Arendt reports | repeated issue traced to routing/template/eval gaps plus missing low-friction capture helper |
+| design_decision | pass | task_plan.md / findings.md | conditional closeout + manifest-backed command evidence, no default runner/hook |
+| implementation | pass | changed files manifest | validators, helper, templates, skills, routing docs, evals, smoke |
+| workflow_eval | pass | `.agent-state/runs/20260620-closeout-workflow-evals-v5/manifest.json` | includes closeout trigger, ordinary standard no-trigger, manual-note command rejection, capture helper manifest fixture |
+| smoke | pass | `.agent-state/runs/20260620-closeout-workflow-smoke-v5/manifest.json` | includes new helper presence and existing workflow contracts |
+| manifest_validation | pass | `.agent-state/runs/20260620-closeout-manifest-validation-v5/manifest.json` | strict validation of generated manifests |
+| task_closeout | strict-pass | `.agent-state/runs/20260620-closeout-task-closeout-v5/manifest.json` | final strict closeout validator run after root three-file update |
 
 ## Review / Audit Boundary
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user agreed to implement the recommended optimization |
-| Allowed write scope | workflow source repo starter-pack archive/search/eval/smoke files and root workflow files |
-| Prohibited actions | business project changes, SAG runtime install, MCP/default hook/indexing changes, database or external model dependencies |
+| Authorization source | user agreed to implement the root-cause repair and allowed multi-agent support |
+| Allowed write scope | workflow source repo starter-pack workflow files, validators, templates, evals, smoke checks, and root workflow files |
+| Prohibited actions | business project changes, default hooks/runners, external dependencies, release/deploy changes, global Codex Home changes |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | assessment-only |
+| Reason | high workflow-source repair used explicit user-approved multi-agent root-cause audit; no Policy-Auto role packet was needed because this was not a release/external-system reviewer gate |
+| Authorization scope | none |
+| Authorization source | not-needed |
+| Start required | no |
+| Runtime policy status | not-needed |
+| Start result | not-needed |
+| Reviewer tool | not-needed |
+| Model policy | not-needed |
+| Reasoning effort | not-needed |
+| Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
+| Input package | not-needed |
+| Packet validator status | not-needed |
+| Packet validator command | not-needed |
+| Packet validator exit code | not-needed |
+| Packet validator artifact | not-needed |
+| Review focus | mixed |
+| Secret handling | not-needed |
+| Verdict | pass |
+| Disposition | accepted |
+| Fallback | not-needed |
+
+## Reviewer Start Authority
+| item | value |
+|---|---|
+| Authority mode | not-needed |
+| Authority source | not-needed |
+| Scope | not-needed |
+| Active task id | `20260620-closeout-manifest-hardening` |
+| Run ID | not-needed |
+| Repo path | /home/lsy/code/codex-workflow |
+| Authorized roles | not-needed |
+| Max reviewers | 0 |
+| External model allowed | not-needed |
+| Expires | not-needed |
+| Runtime policy status | not-needed |
+| Runtime-enforced budget | not-needed |
+
 ## Role Review Summary
-| role | trigger | verdict | evidence level | main disposition |
-|---|---|---|---|---|
-| archive/history-search pre-check | user requested multi-agent process | pass | direct | accepted |
-| eval/smoke pre-check | user requested multi-agent process | pass | direct | accepted |
-| implementation boundary review | post-change review | pass with minor suggestions | direct | accepted and fixed source_refs weight / optional-section wording |
-| eval coverage review | post-change review | needs two test additions | direct | accepted and fixed no-metadata pass + query_trace contract + event/entities metadata tests |
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| mixed | user-approved multi-agent root-cause audit | not-needed | mixed | pass | accepted | none |
 
 ## Changed Files Manifest
 | path | type | reason |
 |---|---|---|
-| `starter-pack/project/.agents/scripts/search-workflow-history.py` | modified | add field-weighted lexical ranking, matched fields, source hashes, and query trace |
-| `starter-pack/project/.agents/templates/task_archive.md` | modified | add optional recall metadata block for event/entities/source_refs |
-| `starter-pack/project/.agents/tasks/README.md` | modified | document optional recall metadata boundaries |
-| `starter-pack/project/.agents/evals/case-50-archive-memory-layer.md` | modified | add expected/failure/pass criteria for recall metadata and query trace |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | add archive/search positive, boundary, and negative fixtures |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | add static smoke assertions for template/search/case contract |
-| root three files | modified | align current task state |
+| `starter-pack/project/AGENTS.md` | modified | add G21 closeout routing, post-submit closeout, and manifest-backed command evidence requirements |
+| `starter-pack/project/code_review.md` | modified | add post-submit review expectations |
+| `starter-pack/project/.agents/references/workflow-details.md` | modified | document closeout, post-submit, and command evidence capture policy |
+| `starter-pack/project/.agents/references/validator-map.md` | modified | index closeout and command-capture validation paths |
+| `starter-pack/project/.agents/templates/progress.md` | modified | add closeout/archive fields and manifest-backed command evidence guidance |
+| `starter-pack/project/.agents/skills/planning-with-files/SKILL.md` | modified | add G21 closeout and command manifest guidance |
+| `starter-pack/project/.agents/skills/ship-check/SKILL.md` | modified | add closeout and command manifest checks |
+| `starter-pack/project/.agents/scripts/validate-task-closeout.py` | modified | detect post-submit/lifecycle strict triggers and command PASS rows without manifest hints |
+| `starter-pack/project/.agents/scripts/validate-evidence-waivers.py` | modified | reject command-like PASS evidence recorded only as manual note |
+| `starter-pack/project/.agents/scripts/capture-run-command.py` | added | capture safe argv command runs to `.agent-state/runs/<run_id>/manifest.json` |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | require command-capture helper in smoke contract |
+| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | add closeout/evidence/capture/no-trigger fixtures |
+| `starter-pack/project/.agents/evals/case-24-evidence-and-diff-guard.md` | modified | document manifest-backed command evidence expectation |
+| `starter-pack/project/.agents/evals/case-52-task-closeout-gate.md` | modified | document closeout trigger and command evidence scenarios |
+| root three files | modified | align current task state and manifest-backed evidence |
 
 ## Validation
 | command | exit_code | result | artifact |
 |---|---:|---|---|
-| `python3 -m py_compile starter-pack/project/.agents/scripts/search-workflow-history.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | local stdout |
-| `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | local stdout |
-| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | local stdout; includes new history-search field weighting / trace / source_refs cases |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | local stdout |
-| `python3 starter-pack/project/.agents/scripts/validate-active-task-migration.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --format json` | 0 | pass | local stdout |
-| `python3 starter-pack/project/.agents/scripts/validate-task-closeout.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --strict-trigger --format json` | 0 | pass | local stdout |
-| `git diff --check` | 0 | pass | local stdout |
+| `python3 -m py_compile ...` | 0 | pass | `.agent-state/runs/20260620-closeout-pycompile-v5/manifest.json` |
+| `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | `.agent-state/runs/20260620-closeout-bash-smoke-syntax-v3/manifest.json` |
+| `sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | `.agent-state/runs/20260620-closeout-sh-evals-syntax-v3/manifest.json` |
+| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | `.agent-state/runs/20260620-closeout-workflow-evals-v5/manifest.json` |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | `.agent-state/runs/20260620-closeout-workflow-smoke-v5/manifest.json` |
+| `python3 starter-pack/project/.agents/scripts/validate-run-manifest.py ...` | 0 | pass | `.agent-state/runs/20260620-closeout-manifest-validation-v5/manifest.json` |
+| `python3 starter-pack/project/.agents/scripts/validate-task-closeout.py ...` | 0 | pass | `.agent-state/runs/20260620-closeout-task-closeout-v5/manifest.json` |
+| `git diff --check` | 0 | pass | `.agent-state/runs/20260620-closeout-diff-check-v5/manifest.json` |
 
 ## Final Evidence Ledger
 | acceptance id | scenario id | case class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
-| R1 | S1,S2,S3,S4,S5 | boundary | PASS | smoke confirms no root memory/runner/index files | PASS | manual note: `verify-workflow-smoke.sh` exit 0 recorded in Validation | no SAG runtime introduced |
-| R2 | S1,S2 | positive/boundary | PASS | behavior eval accepts both with and without recall metadata | PASS | manual note: `run-workflow-evals.sh` exit 0 recorded in Validation | optional metadata remains optional |
-| R3 | S3,S5 | positive/boundary | PASS | behavior eval checks weighted ranking and query_trace contract | PASS | manual note: `run-workflow-evals.sh` exit 0 recorded in Validation | field-weighted lexical search |
-| R4 | S4 | negative | PASS | behavior eval checks `source_refs` does not dereference raw archive file | PASS | manual note: `run-workflow-evals.sh` exit 0 recorded in Validation | raw boundary preserved |
-| R5 | S1,S2,S3,S4,S5 | regression | PASS | case-50 and smoke updated | PASS | manual note: `run-workflow-evals.sh` and `verify-workflow-smoke.sh` exit 0 recorded in Validation | no new gate |
+| R1 | S1 | positive | PASS | closeout trigger eval and strict closeout validator cover submitted/archive/push signals | PASS | `.agent-state/runs/20260620-closeout-workflow-evals-v5/manifest.json` | prevents stale active-task closeout misses |
+| R2 | S3 | negative | PASS | evidence validator rejects command-like `manual note:` PASS evidence | PASS | `.agent-state/runs/20260620-closeout-workflow-evals-v5/manifest.json` | command evidence now requires manifest/durable artifact |
+| R3 | S4 | positive | PASS | capture helper generates run manifest and strict manifest validation passes | PASS | `.agent-state/runs/20260620-closeout-manifest-validation-v5/manifest.json` | low-friction path for future command evidence |
+| R4 | S2 | boundary | PASS | ordinary standard no-trigger fixture keeps strict closeout off | PASS | `.agent-state/runs/20260620-closeout-workflow-evals-v5/manifest.json` | avoids fast/standard process tax |
+| R5 | S5 | regression | PASS | py_compile, syntax, smoke, eval, manifest validation, closeout validation, and diff check pass | PASS | `.agent-state/runs/20260620-closeout-pycompile-v5/manifest.json`; `.agent-state/runs/20260620-closeout-workflow-smoke-v5/manifest.json`; `.agent-state/runs/20260620-closeout-task-closeout-v5/manifest.json`; `.agent-state/runs/20260620-closeout-diff-check-v5/manifest.json` | deterministic coverage for changed workflow pieces |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
@@ -83,14 +135,15 @@
 | item | value |
 |---|---|
 | exit_reason | completed |
-| failed_command_or_tool | none |
-| failure_signature | none |
-| retry_count | 0 |
-| changed_strategy | not-needed |
+| failed_command_or_tool | initial eval fixture mismatch after closeout trigger changes |
+| failure_signature | behavior-eval fixture expected pre-change lifecycle semantics |
+| retry_count | 1 |
+| changed_strategy | yes |
 | blocker | none |
 
 ## Handoff
-- Current phase: completed-local-validation.
-- Next action: optional commit/push or business-project sync only if user asks.
-- Scope: workflow source repo only; no SAG runtime, MCP default, database, external model, or business project change was made.
-- Note: Worktree had unrelated pre-existing CodeGraph workflow changes; they were left intact.
+- Current phase: ready_to_submit.
+- Scope: workflow source repo only.
+- Closeout state: strict closeout passed with manifest-backed evidence.
+- Archive state: archive-deferred until this source-repo task is committed/pushed and the post-submit sync audit is complete.
+- Business projects were not modified in this task.
