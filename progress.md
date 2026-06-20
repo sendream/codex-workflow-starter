@@ -2,19 +2,20 @@
 
 ## Current Status
 - Active task id: `20260620-closeout-manifest-hardening`
-- Lifecycle state: ready_to_submit
+- Lifecycle state: submitted
 
 | item | value |
 |---|---|
 | active_task_id | `20260620-closeout-manifest-hardening` |
-| phase | validation |
-| status | ready_to_submit |
+| Lifecycle state | submitted |
+| phase | closeout |
+| status | completed |
 | last_updated | 2026-06-20 |
-| summary | Hardened task closeout/archive routing and command-evidence manifest capture so recurring archive/run-manifest misses become validator-visible without taxing fast path. |
+| summary | Hardened task closeout/archive routing and command-evidence manifest capture, pushed source changes, synced latest workflow overlay to known business projects, and completed sync audit. |
 | Task closeout status | strict-pass |
-| Post-commit closeout status | pending; user requested commit/push and business-project sync in this turn |
-| Archive status | archive-deferred until commit/push or user-approved task switch |
-| Next Action | commit and push workflow source changes, then sync latest workflow to known business projects |
+| Post-commit closeout status | completed; source changes pushed to `origin/main` |
+| Archive status | archive-deferred; keep this completed task in root three files until the next active task switch |
+| Next Action | no source action pending |
 
 ## Workflow Trace
 | step | status | evidence | notes |
@@ -26,6 +27,9 @@
 | smoke | pass | `.agent-state/runs/20260620-closeout-workflow-smoke-v5/manifest.json` | includes new helper presence and existing workflow contracts |
 | manifest_validation | pass | `.agent-state/runs/20260620-closeout-manifest-validation-v5/manifest.json` | strict validation of generated manifests |
 | task_closeout | strict-pass | `.agent-state/runs/20260620-closeout-task-closeout-v5/manifest.json` | final strict closeout validator run after root three-file update |
+| source_commit_push | pass | `origin/main` | source workflow changes pushed |
+| business_project_sync | pass | `/tmp/codex-workflow-sync-*.log` | synced full profile to known business projects with project references protected |
+| sync_multi_agent_audit | pass | subagent sync audit reports | git projects passed; non-git hook root strategy corrected to `workspace-absolute` |
 
 ## Review / Audit Boundary
 | item | value |
@@ -117,6 +121,13 @@
 | `python3 starter-pack/project/.agents/scripts/validate-task-closeout.py ...` | 0 | pass | `.agent-state/runs/20260620-closeout-task-closeout-v5/manifest.json` |
 | `git diff --check` | 0 | pass | `.agent-state/runs/20260620-closeout-diff-check-v5/manifest.json` |
 
+## Sync Audit Notes
+| item | status | evidence |
+|---|---|---|
+| business project workflow sync | completed | `/tmp/codex-workflow-sync-*.log` |
+| non-git hook root correction | completed | `/tmp/codex-workflow-sync-*-workspace-absolute.log` |
+| multi-agent sync audit | completed | subagent reports in this turn |
+
 ## Final Evidence Ledger
 | acceptance id | scenario id | case class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
@@ -142,8 +153,8 @@
 | blocker | none |
 
 ## Handoff
-- Current phase: ready_to_submit.
+- Current phase: completed.
 - Scope: workflow source repo only.
-- Closeout state: strict closeout passed with manifest-backed evidence.
-- Archive state: archive-deferred until this source-repo task is committed/pushed and the post-submit sync audit is complete.
-- Business projects were not modified in this task.
+- Closeout state: source commit/push complete; business-project sync complete; multi-agent sync audit complete.
+- Archive state: archive-deferred until the next active task switch; root three files intentionally retain this completed task for current handoff.
+- Business-project sync status: latest workflow overlay synced to `/home/lsy/fish_asr`, `/home/lsy/quant`, `/home/lsy/taobao`, `/mnt/c/users/admin/desktop/kaifa/kxslpt/kxslyy`, `/home/lsy/intelligent_customer`, `/home/lsy/kxxwpt`, and `/home/lsy/screen`.

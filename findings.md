@@ -2,7 +2,7 @@
 
 ## Active Task
 - Active task id: `20260620-closeout-manifest-hardening`
-- Status: ready-to-submit
+- Status: completed
 
 ## Context
 - Source: user observed that completed-task archive and run manifest gaps repeatedly reappeared in real projects, especially quant.
@@ -49,3 +49,4 @@
 - The repair adds G21 closeout routing, post-submit closeout checks, strict command PASS evidence requirements, and a safe run manifest capture helper.
 - It intentionally does not add default hooks, runners, business-project migration, or fast path closeout tax.
 - Validation evidence is captured under `.agent-state/runs/20260620-closeout-*`.
+- Source changes were pushed to `origin/main`; latest workflow overlay was synced to all known business projects and non-git hook roots were corrected to `workspace-absolute`.

@@ -4,7 +4,7 @@
 - Active task id: `20260620-closeout-manifest-hardening`
 - Current task: harden workflow closeout and command-evidence capture so completed-task archives and run manifests stop being repeatedly skipped.
 - User request: implement the agreed repair after multi-agent root-cause analysis of repeated missing task archive and missing run manifest problems.
-- Current phase: ready-to-submit.
+- Current phase: completed.
 
 ## Workflow Routing
 | item | value |
