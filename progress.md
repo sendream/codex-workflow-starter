@@ -1,44 +1,66 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260620-closeout-manifest-hardening`
-- Lifecycle state: submitted
+- Active task id: `20260621-requirement-reconciliation-oracle`
+- Lifecycle state: ready_to_submit
 
 | item | value |
 |---|---|
-| active_task_id | `20260620-closeout-manifest-hardening` |
-| Lifecycle state | submitted |
-| phase | closeout |
-| status | completed |
-| last_updated | 2026-06-20 |
-| summary | Hardened task closeout/archive routing and command-evidence manifest capture, pushed source changes, synced latest workflow overlay to known business projects, and completed sync audit. |
-| Task closeout status | strict-pass |
-| Post-commit closeout status | completed; source changes pushed to `origin/main` |
-| Archive status | archive-deferred; keep this completed task in root three files until the next active task switch |
-| Next Action | no source action pending |
+| active_task_id | `20260621-requirement-reconciliation-oracle` |
+| phase | validation |
+| status | ready_to_submit |
+| last_updated | 2026-06-21 |
+| summary | Added requirement reconciliation, test-oracle independence guidance, and hardened deterministic traceability coverage after read-only multi-agent post-review. |
+| Task closeout status | focused |
+| Post-submit closeout status | not-needed |
+| Archive status | archive-deferred |
+| Next Action | no implementation action pending; ready for user-directed commit/push if requested |
 
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
-| multi_agent_root_cause_review | pass | Boole/Galileo/Arendt reports | repeated issue traced to routing/template/eval gaps plus missing low-friction capture helper |
-| design_decision | pass | task_plan.md / findings.md | conditional closeout + manifest-backed command evidence, no default runner/hook |
-| implementation | pass | changed files manifest | validators, helper, templates, skills, routing docs, evals, smoke |
-| workflow_eval | pass | `.agent-state/runs/20260620-closeout-workflow-evals-v5/manifest.json` | includes closeout trigger, ordinary standard no-trigger, manual-note command rejection, capture helper manifest fixture |
-| smoke | pass | `.agent-state/runs/20260620-closeout-workflow-smoke-v5/manifest.json` | includes new helper presence and existing workflow contracts |
-| manifest_validation | pass | `.agent-state/runs/20260620-closeout-manifest-validation-v5/manifest.json` | strict validation of generated manifests |
-| task_closeout | strict-pass | `.agent-state/runs/20260620-closeout-task-closeout-v5/manifest.json` | final strict closeout validator run after root three-file update |
-| source_commit_push | pass | `origin/main` | source workflow changes pushed |
-| business_project_sync | pass | `/tmp/codex-workflow-sync-*.log` | synced full profile to known business projects with project references protected |
-| sync_multi_agent_audit | pass | subagent sync audit reports | git projects passed; non-git hook root strategy corrected to `workspace-absolute` |
+| implementation | done | git diff | templates, workflow details, code review, validator, evals and smoke updated |
+| requirement_reconciliation | pass | `.agent-state/runs/20260621-requirement-reconciliation-round3-evals/manifest.json` | mismatch + PASS, needs-human-check + PASS, unlinked / unknown / partially unknown blocking row, acceptance-first matching, and unresolved oracle + PASS fixtures are covered |
+| workflow_eval | pass | `.agent-state/runs/20260621-requirement-reconciliation-round3-evals/manifest.json` | behavior eval suite passed |
+| smoke | pass | `.agent-state/runs/20260621-requirement-reconciliation-round3-smoke/manifest.json` | smoke passed; fast path context-select budget preserved |
+| source_self_check | pass | `.agent-state/runs/20260621-requirement-reconciliation-round3-self-check-pass/manifest.json` | starter-pack contract / source self-check updated to five-field Requirement Contract |
+| code_review | multi-agent-post-review | read-only subagent review + local repair review | S1/S2 post-review findings accepted and repaired |
+| task_closeout | focused | Final Evidence Ledger + Validation table | high workflow-source task verified with focused evidence; no release/deploy scope |
+
+## Changed Files Manifest
+| path | type | reason |
+|---|---|---|
+| `starter-pack/project/.agents/templates/task_plan.md` | modified | add test oracle independence to Example Table / Verification Matrix guidance |
+| `starter-pack/project/.agents/templates/progress.md` | modified | add Requirement Reconciliation and workflow trace status |
+| `starter-pack/project/.agents/references/workflow-details.md` | modified | define requirement reconciliation and test-oracle independence boundaries |
+| `starter-pack/project/.agents/references/validator-map.md` | modified | document traceability validator reconciliation check |
+| `starter-pack/project/code_review.md` | modified | add review checks for oracle independence and requirement mismatch |
+| `starter-pack/project/.agents/scripts/validate-traceability.py` | modified | reject explicit mismatch / needs-human-check conflicts with PASS ledger rows |
+| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | modified | require case-56 in workflow eval registry |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | assert new templates / validator hooks and case file |
+| `starter-pack/scripts/verify-starter-pack-contract.sh` | modified | align source contract self-check with five-field Requirement Contract docs |
+| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | add pass, mismatch, needs-human-check, unlinked row, unresolved oracle fixtures; update closeout fixtures with oracle column |
+| `starter-pack/project/.agents/evals/case-51-test-evidence-diversity.md` | modified | cross-reference reconciliation case |
+| `starter-pack/project/.agents/evals/case-56-requirement-reconciliation.md` | added | document regression case |
+| `starter-pack/README.md` | modified | add high-level note for test oracle and Requirement Reconciliation |
+| `codex_multi_project_final_total_v5.md` | modified | add high-level note for test oracle and Requirement Reconciliation |
+| root `task_plan.md` / `findings.md` / `progress.md` | modified | current active task state |
+
+## Dirty Worktree Boundary
+| path | attribution | handling |
+|---|---|---|
+| `starter-pack/project/AGENTS.md` | pre-existing dirty change before this repair | not claimed as current Requirement Reconciliation repair; needs separate closeout before commit if included |
+| `starter-pack/project/.agents/templates/findings.md` | pre-existing dirty change before this repair | not claimed as current Requirement Reconciliation repair; needs separate closeout before commit if included |
+| `.agents/tasks/20260620-closeout-manifest-hardening/` | pre-existing untracked archive from earlier task | not claimed as current Requirement Reconciliation repair; decide separately before commit |
 
 ## Review / Audit Boundary
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user agreed to implement the root-cause repair and allowed multi-agent support |
-| Allowed write scope | workflow source repo starter-pack workflow files, validators, templates, evals, smoke checks, and root workflow files |
-| Prohibited actions | business project changes, default hooks/runners, external dependencies, release/deploy changes, global Codex Home changes |
+| Authorization source | user message for active task `20260621-requirement-reconciliation-oracle`: agreed to repair and optimize |
+| Allowed write scope | starter-pack workflow files, source docs, eval/smoke scripts, and root three files listed in Changed Files Manifest |
+| Prohibited actions | deploy / commit / push / external-write / business-code-write |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
@@ -47,7 +69,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | high workflow-source repair used explicit user-approved multi-agent root-cause audit; no Policy-Auto role packet was needed because this was not a release/external-system reviewer gate |
+| Reason | high workflow-source task; user-requested read-only post-review used as advisory repair feedback; no release/external-system preferred reviewer path required |
 | Authorization scope | none |
 | Authorization source | not-needed |
 | Start required | no |
@@ -58,103 +80,54 @@
 | Reasoning effort | not-needed |
 | Timeout policy | not-needed |
 | Runtime-enforced budget | not-needed |
-| Input package | not-needed |
+| Input package | not-created |
 | Packet validator status | not-needed |
 | Packet validator command | not-needed |
 | Packet validator exit code | not-needed |
 | Packet validator artifact | not-needed |
 | Review focus | mixed |
 | Secret handling | not-needed |
-| Verdict | pass |
-| Disposition | accepted |
+| Verdict | not-needed |
+| Disposition | not-needed |
 | Fallback | not-needed |
-
-## Reviewer Start Authority
-| item | value |
-|---|---|
-| Authority mode | not-needed |
-| Authority source | not-needed |
-| Scope | not-needed |
-| Active task id | `20260620-closeout-manifest-hardening` |
-| Run ID | not-needed |
-| Repo path | /home/lsy/code/codex-workflow |
-| Authorized roles | not-needed |
-| Max reviewers | 0 |
-| External model allowed | not-needed |
-| Expires | not-needed |
-| Runtime policy status | not-needed |
-| Runtime-enforced budget | not-needed |
-
-## Role Review Summary
-| role | trigger | packet | focus | verdict | disposition | unresolved risk |
-|---|---|---|---|---|---|---|
-| mixed | user-approved multi-agent root-cause audit | not-needed | mixed | pass | accepted | none |
-
-## Changed Files Manifest
-| path | type | reason |
-|---|---|---|
-| `starter-pack/project/AGENTS.md` | modified | add G21 closeout routing, post-submit closeout, and manifest-backed command evidence requirements |
-| `starter-pack/project/code_review.md` | modified | add post-submit review expectations |
-| `starter-pack/project/.agents/references/workflow-details.md` | modified | document closeout, post-submit, and command evidence capture policy |
-| `starter-pack/project/.agents/references/validator-map.md` | modified | index closeout and command-capture validation paths |
-| `starter-pack/project/.agents/templates/progress.md` | modified | add closeout/archive fields and manifest-backed command evidence guidance |
-| `starter-pack/project/.agents/skills/planning-with-files/SKILL.md` | modified | add G21 closeout and command manifest guidance |
-| `starter-pack/project/.agents/skills/ship-check/SKILL.md` | modified | add closeout and command manifest checks |
-| `starter-pack/project/.agents/scripts/validate-task-closeout.py` | modified | detect post-submit/lifecycle strict triggers and command PASS rows without manifest hints |
-| `starter-pack/project/.agents/scripts/validate-evidence-waivers.py` | modified | reject command-like PASS evidence recorded only as manual note |
-| `starter-pack/project/.agents/scripts/capture-run-command.py` | added | capture safe argv command runs to `.agent-state/runs/<run_id>/manifest.json` |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | modified | require command-capture helper in smoke contract |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | add closeout/evidence/capture/no-trigger fixtures |
-| `starter-pack/project/.agents/evals/case-24-evidence-and-diff-guard.md` | modified | document manifest-backed command evidence expectation |
-| `starter-pack/project/.agents/evals/case-52-task-closeout-gate.md` | modified | document closeout trigger and command evidence scenarios |
-| root three files | modified | align current task state and manifest-backed evidence |
 
 ## Validation
 | command | exit_code | result | artifact |
 |---|---:|---|---|
-| `python3 -m py_compile ...` | 0 | pass | `.agent-state/runs/20260620-closeout-pycompile-v5/manifest.json` |
-| `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | `.agent-state/runs/20260620-closeout-bash-smoke-syntax-v3/manifest.json` |
-| `sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | `.agent-state/runs/20260620-closeout-sh-evals-syntax-v3/manifest.json` |
-| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | `.agent-state/runs/20260620-closeout-workflow-evals-v5/manifest.json` |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | `.agent-state/runs/20260620-closeout-workflow-smoke-v5/manifest.json` |
-| `python3 starter-pack/project/.agents/scripts/validate-run-manifest.py ...` | 0 | pass | `.agent-state/runs/20260620-closeout-manifest-validation-v5/manifest.json` |
-| `python3 starter-pack/project/.agents/scripts/validate-task-closeout.py ...` | 0 | pass | `.agent-state/runs/20260620-closeout-task-closeout-v5/manifest.json` |
-| `git diff --check` | 0 | pass | `.agent-state/runs/20260620-closeout-diff-check-v5/manifest.json` |
+| `python3 -m py_compile starter-pack/project/.agents/scripts/validate-traceability.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | `.agent-state/runs/20260621-requirement-reconciliation-round3-pycompile/manifest.json` |
+| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | `.agent-state/runs/20260621-requirement-reconciliation-round3-evals/manifest.json` |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | `.agent-state/runs/20260621-requirement-reconciliation-round3-smoke/manifest.json` |
+| `starter-pack/scripts/verify-workflow-self-check.sh` | 0 | pass | `.agent-state/runs/20260621-requirement-reconciliation-round3-self-check-pass/manifest.json` |
+| `starter-pack/project/.agents/scripts/validate-traceability.py --root . --task-plan task_plan.md --progress progress.md --strict-trigger --format json` | 0 | pass | `.agent-state/runs/20260621-requirement-reconciliation-round3-final5-root-traceability/manifest.json` |
+| `git diff --check` | 0 | pass | `.agent-state/runs/20260621-requirement-reconciliation-round3-final5-diff-check/manifest.json` |
 
-## Sync Audit Notes
-| item | status | evidence |
-|---|---|---|
-| business project workflow sync | completed | `/tmp/codex-workflow-sync-*.log` |
-| non-git hook root correction | completed | `/tmp/codex-workflow-sync-*-workspace-absolute.log` |
-| multi-agent sync audit | completed | subagent reports in this turn |
+## Requirement Reconciliation
+| check_id | requirement_id / acceptance_id | scenario_id | compared sources | implementation / evidence checked | alignment_status | action / disposition | evidence |
+|---|---|---|---|---|---|---|---|
+| RC1 | R1,R4 | S1,S4 | Requirement Contract / Behavior Scenarios / validator fixture | mismatch + PASS ledger fixture rejected by traceability validator | pass | accept | `.agent-state/runs/20260621-requirement-reconciliation-round2-evals/manifest.json` |
+| RC2 | R2,R5 | S2,S5 | Negative Constraints / fast-path budget | this requirement-reconciliation repair did not add root AGENTS routing; existing `starter-pack/project/AGENTS.md` dirty change is pre-existing and out of this task | pass | accept | `.agent-state/runs/20260621-requirement-reconciliation-round2-smoke/manifest.json` |
+| RC3 | R4 | S4 | multi-agent post-review / behavior eval fixtures | post-review S1/S2 findings repaired: unlinked, unknown, and partially unknown blocking rows fail; acceptance id matching has priority over same-scenario fallback; needs-human-check and unresolved oracle have deterministic fixtures | pass | accept | `.agent-state/runs/20260621-requirement-reconciliation-round3-evals/manifest.json` |
+| RC4 | R3,R5 | S3,S5 | starter docs / eval registry / state-source boundary | case-56 is registered in required eval cases; undefined `git-slice-ledger` state source was removed from starter docs; README / total doc contract and trigger wording match canonical templates; source contract self-check uses five-field wording | pass | accept | `.agent-state/runs/20260621-requirement-reconciliation-round3-self-check-pass/manifest.json` |
 
 ## Final Evidence Ledger
 | acceptance id | scenario id | case class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
-| R1 | S1 | positive | PASS | closeout trigger eval and strict closeout validator cover submitted/archive/push signals | PASS | `.agent-state/runs/20260620-closeout-workflow-evals-v5/manifest.json` | prevents stale active-task closeout misses |
-| R2 | S3 | negative | PASS | evidence validator rejects command-like `manual note:` PASS evidence | PASS | `.agent-state/runs/20260620-closeout-workflow-evals-v5/manifest.json` | command evidence now requires manifest/durable artifact |
-| R3 | S4 | positive | PASS | capture helper generates run manifest and strict manifest validation passes | PASS | `.agent-state/runs/20260620-closeout-manifest-validation-v5/manifest.json` | low-friction path for future command evidence |
-| R4 | S2 | boundary | PASS | ordinary standard no-trigger fixture keeps strict closeout off | PASS | `.agent-state/runs/20260620-closeout-workflow-evals-v5/manifest.json` | avoids fast/standard process tax |
-| R5 | S5 | regression | PASS | py_compile, syntax, smoke, eval, manifest validation, closeout validation, and diff check pass | PASS | `.agent-state/runs/20260620-closeout-pycompile-v5/manifest.json`; `.agent-state/runs/20260620-closeout-workflow-smoke-v5/manifest.json`; `.agent-state/runs/20260620-closeout-task-closeout-v5/manifest.json`; `.agent-state/runs/20260620-closeout-diff-check-v5/manifest.json` | deterministic coverage for changed workflow pieces |
-
-## Verification Waivers
-| check | reason | substitute evidence | allowed to ship | owner / follow-up |
-|---|---|---|---|---|
-| none | not-needed | not-needed | yes | not-needed |
+| R1 | S1 | negative | PASS | progress template + workflow-details rule | PASS | `.agent-state/runs/20260621-requirement-reconciliation-round3-smoke/manifest.json` | Requirement Reconciliation added without second ledger |
+| R2 | S2 | boundary | PASS | task_plan template + code review guidance | PASS | `.agent-state/runs/20260621-requirement-reconciliation-round3-smoke/manifest.json` | test oracle independence is visible |
+| R3 | S3 | boundary | PASS | diff review + diff check | PASS | `.agent-state/runs/20260621-requirement-reconciliation-round3-final5-diff-check/manifest.json` | no runner / memory / second state source added |
+| R4 | S4 | negative | PASS | behavior eval mismatch / needs-human-check / unlinked row / unknown link / partially unknown links / acceptance-first / unresolved oracle fixtures | PASS | `.agent-state/runs/20260621-requirement-reconciliation-round3-evals/manifest.json` | validator rejects explicit mismatch or unresolved oracle with PASS |
+| R5 | S5 | regression | PASS | py_compile, eval, smoke, source self-check, root traceability, diff check | PASS | `.agent-state/runs/20260621-requirement-reconciliation-round3-pycompile/manifest.json`; `.agent-state/runs/20260621-requirement-reconciliation-round3-evals/manifest.json`; `.agent-state/runs/20260621-requirement-reconciliation-round3-smoke/manifest.json`; `.agent-state/runs/20260621-requirement-reconciliation-round3-self-check-pass/manifest.json`; `.agent-state/runs/20260621-requirement-reconciliation-round3-final5-root-traceability/manifest.json`; `.agent-state/runs/20260621-requirement-reconciliation-round3-final5-diff-check/manifest.json` | fast path preserved |
 
 ## Execution Loop Health
 | item | value |
 |---|---|
 | exit_reason | completed |
-| failed_command_or_tool | initial eval fixture mismatch after closeout trigger changes |
-| failure_signature | behavior-eval fixture expected pre-change lifecycle semantics |
-| retry_count | 1 |
+| failed_command_or_tool | first eval failed because new case file lacked required headings; first smoke failed because extra root AGENTS route exceeded context-select fast-path budget; post-review eval initially failed because legacy closeout fixtures lacked the new oracle column; final multi-agent review found partial unknown reconciliation ids and stale source contract wording |
+| failure_signature | case-format / thin-root-budget / fixture-schema-drift / partial-link-gap / stale-contract-assertion |
+| retry_count | 5 |
 | changed_strategy | yes |
 | blocker | none |
 
 ## Handoff
-- Current phase: completed.
-- Scope: workflow source repo only.
-- Closeout state: source commit/push complete; business-project sync complete; multi-agent sync audit complete.
-- Archive state: archive-deferred until the next active task switch; root three files intentionally retain this completed task for current handoff.
-- Business-project sync status: latest workflow overlay synced to `/home/lsy/fish_asr`, `/home/lsy/quant`, `/home/lsy/taobao`, `/mnt/c/users/admin/desktop/kaifa/kxslpt/kxslyy`, `/home/lsy/intelligent_customer`, `/home/lsy/kxxwpt`, and `/home/lsy/screen`.
+- Current phase: ready_to_submit.
+- Remaining work: optional commit/push only if user asks.

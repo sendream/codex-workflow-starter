@@ -473,8 +473,8 @@ project-x/
 - 不默认运行所有工具。
 - 未安装、未登记或非 `block` 的工具不能阻断交付。
 - 必需验证必须有 evidence：命令、exit code、`.agent-state/runs/<run_id>/...`、截图路径、trace/report、API 响应摘要或人工 QA 记录；旧 `.agents/runs/<run_id>/...` 只做兼容读取。
-- `Requirement Contract` 固化四个轻量字段：用户可见目标、非目标、验收口径、负向约束。
-- `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta` 只在 `complex-task`、`standard` 以上行为变化、字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或 `high / release` 时触发；它们是 Markdown 行为锚点，不默认生成 Cucumber / Gherkin / Spec Kit。
+- `Requirement Contract` 固化五个轻量字段：需求来源、目标、非目标、验收标准、变更边界；`Negative Constraints` 单独记录本次不碰的模块、接口、数据流、配置或行为。
+- `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta` 只在复杂任务中存在字段契约、权限 / 认证、导入导出、需求容易误解、负向 / 边界场景不清，或任务为 `high / release` 时触发；`standard` 只有用户可见、跨层、接口 / 字段契约、兼容性或边界不清的行为变化才触发。单纯命中 `complex-task` 不自动触发行为空间；它们是 Markdown 行为锚点，不默认生成 Cucumber / Gherkin / Spec Kit。
 - `scenario_id` 连接 Verification Matrix、Acceptance Evidence Map 和 Final Evidence Ledger；不新增独立 Scenario Evidence Ledger。
 - `validate-active-task-migration.py` 用于 workflow 同步 / 升级后的当前 active 三文件迁移检查，聚合 traceability、Final Evidence Ledger、Isolated Reviewer assessment 和 phase drift；只检查当前三文件，不迁移旧 `.agents/tasks` 归档。
 - External Skill Intake 必须包含 trigger eval：positive prompts、negative prompts、collision check、permission check、expected artifacts 和 exit criteria。
@@ -483,7 +483,7 @@ project-x/
 - `Local Skill Candidate Log` 只记录候选，不记录负责人、截止日期或状态流转，不能变成第二套 tracker。
 - Docs Freshness 只在 API / SDK / 云服务、依赖版本、部署、鉴权、浏览器自动化或新工具接入时触发；结果只进 `findings.md`，不直接成为执行指令。
 - Code Review findings 使用 `S0 Blocker / S1 Critical / S2 Major / S3 Minor`，避免和 `Risk Tier` 混淆。
-- 每个验收项必须映射到至少一种 evidence method；optional / not-needed 不写长篇 waiver，required 失败、超时或替代验证才必须写 waiver。
+- 每个验收项必须映射到至少一种 evidence method，并记录 `test oracle / independence`；optional / not-needed 不写长篇 waiver，required 失败、超时或替代验证才必须写 waiver。复杂 / high / release 行为任务收口时通过 `Requirement Reconciliation` 检查实现和证据是否仍符合原始需求；显式 `mismatch` / `needs-human-check` 不能和相关无条件 `PASS` 并存。
 - `Negative Constraints` 记录本次不碰的模块、文件、接口、数据流、配置或行为；收口时用 Diff-to-Plan 检查实际 diff 是否越界。
 - `Approval`、`Sandbox`、`Write scope`、`Network` 是轻量工具策略字段，不新增第二套 policy 文件。
 - 外部工具或 skill 先从 `disabled` / `trial` 开始；自动 PR 评论、push、部署、关闭 issue、更新 Sentry / Linear / Jira 等外部写操作必须显式授权。
@@ -913,7 +913,7 @@ When logs or traces are long:
 规则：
 - 不在总方案手工复制 `task_plan.md / findings.md / progress.md` 长模板。
 - 行为契约的唯一可维护源是 `task_plan.md` 的 `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta`。
-- `Real Task Feedback Loop` 和 `Trace-to-Eval Intake` 只记录候选反馈，不自动创建 eval、skill、reference 或第二状态源；用于评价 workflow 机制收益 / 负收益的候选必须带 `task_epoch / mechanism_id / introduced_at / applies_from / source_baseline`，避免把 legacy / migration 样本误判为 current 机制证据。
+- `Real Task Feedback Loop` 和 `Trace-to-Eval Intake` 只记录候选反馈，不自动创建 eval、skill、reference 或第二状态源；用于评价 workflow 机制收益 / 负收益的候选必须先做 epoch preflight，并带 `task_epoch / mechanism_id / introduced_at / applies_from / source_baseline`，避免把 legacy / migration 样本误判为 current 机制证据。
 - 审查 / 评估 / 核查 / 复盘类任务的写入授权唯一记录在 `progress.md` 的 `Review / Audit Boundary`；接受 finding 不等于授权实现。
 - reviewer packet 只能是 `.agent-state/runs/<run_id>/role-review/<role>/` 下的只读快照，不能成为第二套 plan / progress / spec。
 - 如未来确实需要离线 appendix，只能从 canonical templates 生成，并标注 source 和 generated time。
@@ -1033,6 +1033,7 @@ Structural Index provider 只在满足以下条件的项目试点：
 - `case-37-release-artifact-source-gate.md`
 - `case-44-execution-loop-health.md`
 - `case-45-hermes-inspired-hardening.md`
+- `case-56-requirement-reconciliation.md`
 
 ## 规则
 - 每次修改 `project-context` / `requirements-to-plan` / `ship-check` / 模板后
@@ -1139,6 +1140,7 @@ V4 的核心不是“再加流程”，而是：
 - `case-17-stop-hook-soft-gate.md`
 - `case-18-tooling-router.md`
 - `case-19-release-hygiene.md`
+- `case-56-requirement-reconciliation.md`
 
 ### 规则
 - 每次修改 `project-context`、`requirements-to-plan`、`ship-check`、模板或 Structural Index / Graphify / CodeGraph 使用规则后

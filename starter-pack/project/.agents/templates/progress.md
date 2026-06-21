@@ -80,6 +80,7 @@
 | verification_matrix | not-needed / drafted / checked | 待填写 |
 | test_strategy | not-needed / drafted / checked | 待填写 |
 | test_evidence_gate | not-needed / required / done / waived | 待填写 |
+| requirement_reconciliation | not-needed / pass / needs-human-check / mismatch / waived | 待填写 |
 | defect_management | not-needed / drafted / triaged / verified / waived | 待填写 |
 | structural_index | none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query | provider: none / graphify / codegraph / both；status: disabled / missing / enabled-fresh / enabled-stale / trial；freshness: fresh / stale / missing / unknown；reason: 待填写 |
 | ship-check | not-needed / used | 待填写 |
@@ -98,11 +99,12 @@
 ## Trace-to-Eval Intake
 > 真实任务暴露 workflow miss、漏触发、误触发、over-claim、reviewer 漏审或证据缺口时填写。这里只记录候选，不自动创建 eval、不进入默认 CI、不替代 `findings.md#Real Task Feedback Loop`。
 > 需要判断机制效果时，必须标明 `task_epoch`、`mechanism_id`、`introduced_at`、`applies_from` 和 `source_baseline`，避免用旧机制样本评判当前机制。
+> 审计真实项目 workflow 效果前，先做 epoch preflight：机制 `introduced_at`、项目 workflow `synced_at`、任务 `started_at / updated_at / completed_at`、证据来源。`pre-mechanism / pre-sync` 只能写 `legacy`；同步窗口 / active task 迁移 / 跨版本证据写 `migration`；只有任务和证据都在机制生效后才写 `current`；时间线不清不要落候选行，先补证据，不要把 `defer` 当成 `task_epoch` 值。
 > Candidate rows must include `attribution_type`. `execution-lapse` means the agent failed to follow existing valid guidance; it is not evidence to rewrite skill/reference/template bodies. `eval-candidate` rows must carry a positive + negative fixture guard or point to an existing covering case.
 
 | signal | source trace / artifact | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate eval type | eval guard | disposition |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| not-needed / workflow miss / over-claim / reviewer-miss / validator-gap / evidence-gap | `.agent-state/runs/<run_id>/...` / progress / findings / none | not-needed / knowledge-gap / skill-defect / execution-lapse / validator-gap / reviewer-gap / tooling-gap / environment-debt / docs-drift / external-change / routing-gap / template-gap | 待填写 | 待填写 | legacy / migration / current / not-needed | gate / validator / reviewer policy / not-needed | commit/date/doc / not-needed | task/run cohort / not-needed | current task / migration window / legacy archive / not-needed | behavior fixture / trajectory fixture / validator fixture / live-eval-experiment / not-needed | positive+negative+failure-oracle / already-covered:<case-id> / not-needed | none / eval-candidate / defer / already-covered |
+| not-needed / workflow miss / over-claim / reviewer-miss / validator-gap / evidence-gap | `.agent-state/runs/<run_id>/...` / progress / findings / none | not-needed / knowledge-gap / skill-defect / execution-lapse / validator-gap / reviewer-gap / tooling-gap / environment-debt / docs-drift / external-change / routing-gap / template-gap | 待填写 | 待填写 | legacy / migration / current / not-needed | gate / validator / reviewer policy / not-needed | mechanism commit/date/doc / not-needed | task/run cohort; project synced_at; task updated_at / not-needed | current task / migration window / legacy archive / not-needed | behavior fixture / trajectory fixture / validator fixture / live-eval-experiment / not-needed | positive+negative+failure-oracle / already-covered:<case-id> / not-needed | none / eval-candidate / defer / already-covered |
 
 ## Structural Index Query Evidence
 > 仅记录本轮结构索引查询摘要。CodeGraph / Graphify 输出不是事实源；`source_confirmed=no` 的结果只能作为候选影响面，不能作为 PASS evidence、release evidence 或 reviewer final fact。
@@ -164,6 +166,13 @@
 | acceptance item | scenario_id | case_class | evidence method | evidence location | result |
 |---|---|---|---|---|---|
 | 待填写 | not-needed / S1 / 待填写 | positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract / not-needed | command / artifact / screenshot / trace / API response / manual note | 待填写 | pass / fail / waived / pending |
+
+## Requirement Reconciliation
+> 最终验收前把实现、测试和证据重新对回 `Requirement Contract`、`Negative Constraints`、`Behavior Scenarios` 和用户确认项。它不是第二套验收 ledger；只记录是否存在需求偏离。测试全绿但这里为 `mismatch` 或 `needs-human-check` 时，不得把相关验收项写成无条件 `PASS`。
+
+| check_id | requirement_id / acceptance_id | scenario_id | compared sources | implementation / evidence checked | alignment_status | action / disposition | evidence |
+|---|---|---|---|---|---|---|---|
+| not-needed / RC1 | not-needed / A1 / R1 | not-needed / S1 | Requirement Contract / Negative Constraints / Behavior Scenarios / user answer / existing behavior / contract schema / not-needed | diff / test / artifact / manual review / not-needed | pass / mismatch / needs-human-check / waived / not-needed | accept / fix-before-ship / ask-user / waiver / not-needed | `.agent-state/runs/<run_id>/...` / manual note / not-needed |
 
 ## Manual Validation Checklist
 > UI、浏览器、扩展、人工 QA 或无法稳定自动化的行为验证使用本表。它是 evidence artifact，不替代自动化测试；不需要时写 `not-needed`。

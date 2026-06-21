@@ -164,6 +164,8 @@ reviewer 禁止：
 - `Verification Matrix`、`Acceptance Evidence Map` 和 `Final Evidence Ledger` 是否通过 `scenario_id` / `case_class` 连接到行为场景，或明确 `not-needed`？
 - 对核心行为、权限 / 认证、字段契约、数据迁移、release 或回归任务，是否至少覆盖正常路径和一个主要风险类别（负向、边界、权限拒绝、兼容性、失败路径、property 或 contract），或有明确 waiver / not-needed reason？
 - 是否存在测试过拟合：只测 happy path、只用默认值 / 巧合值、断言私有实现细节、用被测实现同构计算期望值、无断言或只为覆盖率补空测试？
+- 测试 oracle 是否独立于实现：expected 是否来自 Requirement Contract、用户回答、现有确认行为、接口契约、独立 fixture 或人工领域确认？如果 expected 是从本轮实现倒推，按 S1/S2 标记过拟合风险。
+- `progress.md#Requirement Reconciliation` 是否把实现 / 证据重新对回需求、非目标、负向约束和行为例子？存在 `mismatch` 或 `needs-human-check` 时，不得把相关验收项评为无条件 PASS。
 - `Test-first decision` 是否合理；如果声称 red-green，red 失败是否确实来自目标行为缺失，而不是 fixture / 编译 / mock 配置错误？
 - 参数化 / 表驱动样例是否每个 case 有清晰语义名称和独立期望；是否把不同业务结果藏进一张难审的巨表？
 - snapshot / golden 证据是否经过人工审阅且固定动态字段；是否把“批准当前输出”误当成行为 oracle？

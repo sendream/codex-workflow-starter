@@ -55,6 +55,7 @@ case-52-task-closeout-gate.md
 case-53-context-reference-safety.md
 case-54-external-content-boundary.md
 case-55-eval-taxonomy-and-stale-assumptions.md
+case-56-requirement-reconciliation.md
 "
 
 pass() {

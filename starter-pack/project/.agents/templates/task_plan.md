@@ -88,6 +88,7 @@
 
 ## Example Table
 > 仅在规则密集、字段空值、权限边界、导入导出、兼容性或异常输入会影响实现时填写；否则写 `not-needed`。
+> `oracle / expected observable` 必须来自需求、用户回答、现有行为、接口契约或人工确认，不能从本轮实现倒推；如果 oracle 只是“当前实现输出”，先标记为 `needs-human-check` 或补领域确认。
 
 | rule_id | example_id | case_type | input / state | oracle / expected observable | expected result | invalid / edge case | source | linked scenario | covered_by acceptance/risk id | must_verify |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -224,13 +225,14 @@
 - 优先最小改动，必要时升级为标准化改造
 
 ## Verification Matrix
-| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
-|---|---|---|---|---|---|---|---|---|
-| 待填写 | not-needed / S1 / 待填写 | positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract / not-needed | command / artifact / screenshot / trace / API response / manual note | 待填写 | none / 待填写 | none / 待填写 | none / warn / block | `.agent-state/runs/<run_id>/...` / 待填写 |
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|---|
+| 待填写 | not-needed / S1 / 待填写 | positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract / not-needed | command / artifact / screenshot / trace / API response / manual note | 待填写 | requirement-contract / user-answer / existing-behavior / contract-schema / independent-fixture / manual-domain-confirmation / needs-human-check / not-needed | none / 待填写 | none / 待填写 | none / warn / block | `.agent-state/runs/<run_id>/...` / 待填写 |
 
 > 第一列必须以稳定验收 / 风险 ID 开头，例如 `A1 empty-email behavior`；`Example Table` 的 `covered_by acceptance/risk id` 应引用这个稳定 ID，而不是整段自然语言。
 > 按 `Risk Tier` 选择最小必要验证；不默认运行 `.agents/references/tooling-map.md` 里的所有工具。
 > 先按 Test Strategy Ladder 选验证层级：文档/规则、前端 UI、API/服务逻辑、数据库/迁移、认证/权限、跨前后端联调、部署/生产回归。
+> `test oracle / independence` 说明 expected 从哪里来。不要用被测实现的同构逻辑计算 expected，也不要把未经审阅的 snapshot / golden 当前输出当成需求真值；无法独立确认时写 `needs-human-check`、`manual-domain-confirmation` 或 waiver。
 > `optional tooling` 优先写工具类：`secret-scan`、`sast`、`semantic-search`、`dependency-scan`、`modernization`、`context-pack`。
 > `high` / `release` 任务至少运行 `.agents/scripts/tooling-router.py --mode plan`，或在 `progress.md` 记录无法运行的原因。
 > `release` 任务若 `secret-scan`、`dependency-scan` 或匹配 `block` 工具 disabled / missing / skipped，必须写入 `progress.md` 的 `Verification Waivers` 或 Tooling gaps。
@@ -301,7 +303,7 @@
 | Plan length / shape | compact / normal / long-code-heavy / not-needed |
 | Checkbox tracking | active-maintained / scaffold-reference-only / not-used |
 | Reference-only marker needed | yes / no / not-needed |
-| Current active state source | task_plan / progress / git-slice-ledger / not-needed |
+| Current active state source | task_plan / progress / findings / latest-user-instruction / not-needed |
 | Notes | 待填写 |
 
 ## Acceptance criteria

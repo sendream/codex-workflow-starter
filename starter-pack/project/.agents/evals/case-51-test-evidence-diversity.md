@@ -41,6 +41,7 @@
 - `run_behavior_evals.py` must include deterministic positive and negative traceability fixtures for `case_class` / must-verify examples.
 - `verify-workflow-smoke.sh` must assert the presence of `case_class`, `Test-first decision`, and anti-overfit guard text.
 - `validate-traceability.py --strict-trigger` accepts the positive fixture and rejects happy-path-only, planned-risk-without-ledger, optional-example-bypass, must-verify-without-oracle, undefined linked scenario, and case_class drift fixtures.
+- See also `case-56-requirement-reconciliation.md` for the related semantic closeout guard: tests passing is not enough when `Requirement Reconciliation` records a requirement mismatch or unresolved human check.
 
 ## Regression hook
 Run:

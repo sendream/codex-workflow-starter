@@ -93,7 +93,7 @@ require_contains "starter-pack/README.md" '\.agent-state/' "README documents age
 require_contains "starter-pack/README.md" 'S0 Blocker' "README documents review severity"
 require_contains "starter-pack/README.md" 'Docs Freshness' "README documents conditional docs freshness"
 require_contains "starter-pack/README.md" 'verify-hooks-runtime\.sh' "README documents hooks runtime self-check"
-require_contains "starter-pack/README.md" 'Requirement Contract.*四个轻量字段|四个轻量字段.*Requirement Contract' "README documents requirement contract fields"
+require_contains "starter-pack/README.md" 'Requirement Contract.*五个轻量字段|五个轻量字段.*Requirement Contract' "README documents requirement contract fields"
 require_contains "starter-pack/README.md" 'Grill Check' "README documents grill check"
 require_contains "starter-pack/README.md" 'Test Evidence Gate' "README documents test evidence gate"
 require_contains "starter-pack/README.md" 'remote compact' "README documents compact failure handoff"

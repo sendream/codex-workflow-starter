@@ -79,10 +79,10 @@ def valid_traceability_fixture(root: Path) -> None:
 | R1 | E1 | boundary | empty email | API response stores empty string | empty string persisted | null rejected | existing behavior | S2 | A2 | yes |
 
 ## Verification Matrix
-| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
-|---|---|---|---|---|---|---|---|---|
-| A1 | S1 | positive | command | API smoke | none | none | block | .agent-state/runs/r1/api.txt |
-| A2 | S2 | boundary | command | API boundary smoke | none | none | block | .agent-state/runs/r1/api-boundary.txt |
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | command | API smoke | requirement-contract | none | none | block | .agent-state/runs/r1/api.txt |
+| A2 | S2 | boundary | command | API boundary smoke | independent-fixture | none | none | block | .agent-state/runs/r1/api-boundary.txt |
 
 ## Acceptance Evidence Map
 | acceptance item | scenario_id | case_class | evidence method | evidence location | status |
@@ -100,6 +100,12 @@ def valid_traceability_fixture(root: Path) -> None:
 |---|---|---|---|---|---|---|---|
 | A1 | S1 | positive | PASS | command | PASS | .agent-state/runs/r1/api.txt | ok |
 | A2 | S2 | boundary | PASS | command | PASS | .agent-state/runs/r1/api-boundary.txt | ok |
+
+## Requirement Reconciliation
+| check_id | requirement_id / acceptance_id | scenario_id | compared sources | implementation / evidence checked | alignment_status | action / disposition | evidence |
+|---|---|---|---|---|---|---|---|
+| RC1 | A1 | S1 | Requirement Contract / Behavior Scenarios | API evidence matches observable outcome | pass | accept | .agent-state/runs/r1/api.txt |
+| RC2 | A2 | S2 | Requirement Contract / Behavior Scenarios | boundary evidence matches observable outcome | pass | accept | .agent-state/runs/r1/api-boundary.txt |
 
 ## Verification Waivers
 | check | reason | substitute evidence | allowed to ship | owner / follow-up |
@@ -123,9 +129,9 @@ def not_needed_scenario_traceability_fixture(root: Path) -> None:
 | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed |
 
 ## Verification Matrix
-| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
-|---|---|---|---|---|---|---|---|---|
-| A1 workflow-only closeout | not-needed | contract | artifact | workflow validator | none | none | block | .agent-state/runs/r1/manifest.json |
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|---|
+| A1 workflow-only closeout | not-needed | contract | artifact | workflow validator | requirement-contract | none | none | block | .agent-state/runs/r1/manifest.json |
 """,
     )
     write(
@@ -159,9 +165,9 @@ def escaped_pipe_traceability_fixture(root: Path) -> None:
 | S1 | user | input a\\|b | run flow | output a\\|b | boundary | A1 | command | pass |
 
 ## Verification Matrix
-| acceptance / risk | scenario_id | case_class | evidence method | required checks | blocking | evidence |
-|---|---|---|---|---|---|---|
-| A1 | S1 | boundary | command | focused test | block | ledger |
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | blocking | evidence |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | boundary | command | focused test | independent-fixture | block | ledger |
 """,
     )
     write(
@@ -270,9 +276,9 @@ def waived_traceability_fixture(root: Path, valid: bool) -> None:
 | S1 | user | external dependency down | run smoke | manual transcript confirms expected fallback | failure-path | dependency unavailable | A1 | manual | artifact | pending |
 
 ## Verification Matrix
-| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
-|---|---|---|---|---|---|---|---|---|
-| A1 | S1 | failure-path | artifact | external smoke | none | transcript | block | .agent-state/runs/r1/manual.txt |
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|---|
+| A1 | S1 | failure-path | artifact | external smoke | manual-domain-confirmation | none | transcript | block | .agent-state/runs/r1/manual.txt |
 """,
     )
     write(
@@ -2728,9 +2734,9 @@ def active_migration_fixture(root: Path, valid: bool) -> None:
 | S1 | user | active workflow task | run validation | validator exits pass | boundary | active migration after workflow sync | A1 | command | command | pass |
 
 ## Verification Matrix
-| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
-|---|---|---|---|---|---|---|---|---|
-| A1 | S1 | boundary | command | migration validator | none | none | block | .agent-state/runs/r1/migration.txt |
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|---|
+| A1 | S1 | boundary | command | migration validator | requirement-contract | none | none | block | .agent-state/runs/r1/migration.txt |
 """,
         )
         write(
@@ -3186,6 +3192,18 @@ def real_task_feedback_fixture(root: Path, kind: str) -> None:
 | validator false-positive | eval-candidate | behavior eval | validator-gap | `.agent-state/runs/r1/manifest.json` | current validator should not fail | validator failed on current task | current | validator-map | commit abc123 | task started after abc123 | current task evidence after abc123 | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
 | reviewer calibration gap | metric-candidate | reviewer metrics | reviewer-gap | `.agent-state/runs/r1/role-review/security/role-review-result.json` | reviewer should catch S1 risk | reviewer missed S1 risk | current | policy-auto-reviewer | 2026-06-10 | tasks after 2026-06-10 | current task role packet | not-needed | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
 """
+    elif kind == "valid-legacy":
+        feedback = """## Real Task Feedback Loop
+| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| evidence gap | metric-candidate | reviewer metrics | validator-gap | `.agent-state/runs/r1/manifest.json` | old run may lack new manifest fields | pre-sync run lacked current manifest | legacy | run-manifest-schema | 2026-06-20 | project synced after task completed | legacy archive before sync | not-needed | `.agent-state/runs/r1/feedback-loop-report.json` | legacy sample records boundary and must not become current defect |
+"""
+    elif kind == "valid-migration":
+        feedback = """## Real Task Feedback Loop
+| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | behavior eval | routing-gap | `.agent-state/runs/r1/manifest.json` | active task should run migration check after sync | active task still used pre-sync shape | migration | active-task-migration | 2026-06-20 | project synced while task active | migration window evidence | already-covered:case-42-active-task-migration | `.agent-state/runs/r1/feedback-loop-report.json` | migration sample can create migration fixture candidate |
+"""
     elif kind == "missing-evidence":
         feedback = """## Real Task Feedback Loop
 | signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
@@ -3282,6 +3300,18 @@ def trace_to_eval_progress_fixture(root: Path, kind: str) -> None:
 | signal | source trace / artifact | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate eval type | eval guard | disposition |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | workflow miss | `.agent-state/runs/r1/manifest.json` | routing-gap | reviewer should start | reviewer did not start | current | policy-auto-reviewer | 2026-06-10 | current tasks | current task trace | behavior fixture | positive+negative+failure-oracle | eval-candidate |
+"""
+    elif kind == "valid-legacy":
+        intake = """## Trace-to-Eval Intake
+| signal | source trace / artifact | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate eval type | eval guard | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| evidence gap | `.agent-state/runs/r1/manifest.json` | validator-gap | old run may lack new manifest fields | pre-sync run lacked current manifest | legacy | run-manifest-schema | 2026-06-20 | project synced after task completed | legacy archive before sync | not-needed | not-needed | metric-candidate |
+"""
+    elif kind == "valid-migration":
+        intake = """## Trace-to-Eval Intake
+| signal | source trace / artifact | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate eval type | eval guard | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | `.agent-state/runs/r1/manifest.json` | routing-gap | active task should run migration check after sync | active task still used pre-sync shape | migration | active-task-migration | 2026-06-20 | project synced while task active | migration window evidence | behavior fixture | already-covered:case-42-active-task-migration | eval-candidate |
 """
     elif kind in {"missing-intake", "missing-intake-with-findings"}:
         intake = ""
@@ -3551,10 +3581,10 @@ def closeout_fixture(root: Path, kind: str) -> None:
 | R1 | E1 | boundary | empty optional field | response preserves empty string | empty string | null rejected | requirement | S2 | A2 | yes |
 
 ## Verification Matrix
-| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
-|---|---|---|---|---|---|---|---|---|
-| A1 | S1 | positive | artifact | API smoke | none | none | block | .agent-state/runs/r1/api.txt |
-| A2 | S2 | boundary | artifact | boundary smoke | none | none | block | .agent-state/runs/r1/api-boundary.txt |
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | artifact | API smoke | requirement-contract | none | none | block | .agent-state/runs/r1/api.txt |
+| A2 | S2 | boundary | artifact | boundary smoke | independent-fixture | none | none | block | .agent-state/runs/r1/api-boundary.txt |
 
 ## Acceptance Evidence Map
 | acceptance item | scenario_id | case_class | evidence method | evidence location | status |
@@ -4263,9 +4293,9 @@ def low_closeout_fixture(root: Path) -> None:
 - Impact Scope: file-linked
 
 ## Verification Matrix
-| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
-|---|---|---|---|---|---|---|---|---|
-| A1 | not-needed | regression | artifact | focused smoke | none | none | block | artifact summary in progress |
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|---|
+| A1 | not-needed | regression | artifact | focused smoke | existing-behavior | none | none | block | artifact summary in progress |
 """,
     )
     write(
@@ -5132,9 +5162,9 @@ def happy_path_only_traceability_fixture(root: Path) -> None:
 | S1 | user | valid input | save form | API response confirms success | positive | none | A1 | API | command | pending |
 
 ## Verification Matrix
-| acceptance / risk | scenario_id | case_class | evidence method | required checks | optional tooling | manual QA | blocking | evidence |
-|---|---|---|---|---|---|---|---|---|
-| A1 | S1 | positive | command | happy-path smoke | none | none | block | .agent-state/runs/r1/happy.txt |
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | command | happy-path smoke | requirement-contract | none | none | block | .agent-state/runs/r1/happy.txt |
 """,
     )
     write(
@@ -5151,6 +5181,163 @@ def happy_path_only_traceability_fixture(root: Path) -> None:
 |---|---|---|---|---|
 | none | not-needed | not-needed | no | not-needed |
 """,
+    )
+
+
+def requirement_reconciliation_fixture(
+    root: Path,
+    *,
+    alignment_status: str,
+    linked_acceptance: str = "A1",
+    linked_scenario: str = "S1",
+    test_oracle: str = "requirement-contract",
+) -> None:
+    write(
+        root / "task_plan.md",
+        f"""# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Requirement Contract
+| id | requirement | acceptance | evidence |
+|---|---|---|---|
+| A1 | Preserve user-selected language after saving settings. | Saved settings reopen with the same selected language. | UI/API evidence |
+
+## Behavior Scenarios
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S1 | user | selected Chinese language | save settings | settings reopen with Chinese selected | positive | none | A1 | UI/API | command | pending |
+| S2 | user | unsupported language value | save settings | request is rejected without changing previous value | boundary | invalid input | A2 | API | command | pending |
+
+## Verification Matrix
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | command | save/open smoke | {test_oracle} | none | none | block | .agent-state/runs/r1/lang.txt |
+| A2 | S2 | boundary | command | invalid language smoke | independent-fixture | none | none | block | .agent-state/runs/r1/lang-boundary.txt |
+""",
+    )
+    write(
+        root / "progress.md",
+        f"""# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | PASS | command | PASS | .agent-state/runs/r1/lang.txt | test passed but behavior changed to default English |
+| A2 | S2 | boundary | PASS | command | PASS | .agent-state/runs/r1/lang-boundary.txt | ok |
+
+## Requirement Reconciliation
+| check_id | requirement_id / acceptance_id | scenario_id | compared sources | implementation / evidence checked | alignment_status | action / disposition | evidence |
+|---|---|---|---|---|---|---|---|
+| RC1 | {linked_acceptance} | {linked_scenario} | Requirement Contract / Behavior Scenarios | evidence shows language resets to English | {alignment_status} | fix-before-ship | .agent-state/runs/r1/lang.txt |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | no | not-needed |
+""",
+    )
+
+
+def requirement_reconciliation_mismatch_fixture(root: Path) -> None:
+    requirement_reconciliation_fixture(root, alignment_status="mismatch")
+
+
+def requirement_reconciliation_needs_human_check_fixture(root: Path) -> None:
+    requirement_reconciliation_fixture(root, alignment_status="needs-human-check")
+
+
+def requirement_reconciliation_unlinked_blocking_fixture(root: Path) -> None:
+    requirement_reconciliation_fixture(
+        root,
+        alignment_status="mismatch",
+        linked_acceptance="not-needed",
+        linked_scenario="not-needed",
+    )
+
+
+def requirement_reconciliation_unknown_link_fixture(root: Path) -> None:
+    requirement_reconciliation_fixture(
+        root,
+        alignment_status="mismatch",
+        linked_acceptance="A404",
+        linked_scenario="S404",
+    )
+
+
+def requirement_reconciliation_unknown_acceptance_fixture(root: Path) -> None:
+    requirement_reconciliation_fixture(
+        root,
+        alignment_status="mismatch",
+        linked_acceptance="A404",
+        linked_scenario="S1",
+    )
+
+
+def requirement_reconciliation_unknown_scenario_fixture(root: Path) -> None:
+    requirement_reconciliation_fixture(
+        root,
+        alignment_status="mismatch",
+        linked_acceptance="A1",
+        linked_scenario="S404",
+    )
+
+
+def requirement_reconciliation_acceptance_precedence_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+
+## Requirement Contract
+| id | requirement | acceptance | evidence |
+|---|---|---|---|
+| A1 | Save language. | Save/open keeps language. | command |
+| A2 | Manual copy check. | Reviewer confirms copy. | manual |
+
+## Behavior Scenarios
+| scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S1 | user | saved settings | reopen settings | language and copy are visible | positive,boundary | copy boundary | A1,A2 | UI/API | command/manual | pending |
+
+## Verification Matrix
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | command | language smoke | requirement-contract | none | none | block | .agent-state/runs/r1/lang.txt |
+| A2 | S1 | boundary | manual note | copy review | manual-domain-confirmation | none | reviewer | block | .agent-state/runs/r1/copy.txt |
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | PASS | command | PASS | .agent-state/runs/r1/lang.txt | ok |
+| A2 | S1 | boundary | MANUAL | reviewer note | MANUAL | .agent-state/runs/r1/copy.txt | manual confirmation still needed |
+
+## Requirement Reconciliation
+| check_id | requirement_id / acceptance_id | scenario_id | compared sources | implementation / evidence checked | alignment_status | action / disposition | evidence |
+|---|---|---|---|---|---|---|---|
+| RC1 | A2 | S1 | Requirement Contract / Behavior Scenarios | A2 is manually confirmed, not unconditionally passed | mismatch | ask-user | .agent-state/runs/r1/copy.txt |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | no | not-needed |
+""",
+    )
+
+
+def test_oracle_needs_human_check_pass_fixture(root: Path) -> None:
+    requirement_reconciliation_fixture(
+        root,
+        alignment_status="pass",
+        test_oracle="needs-human-check",
     )
 
 
@@ -6725,6 +6912,172 @@ def main() -> int:
         failures += expect(
             "traceability validator rejects high-risk happy-path-only case coverage",
             result.returncode != 0 and "positive final evidence ledger" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        requirement_reconciliation_mismatch_fixture(tmp_root / "trace-requirement-mismatch")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(tmp_root / "trace-requirement-mismatch"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator rejects requirement mismatch with PASS ledger",
+            result.returncode != 0
+            and "requirement reconciliation" in result.stdout.lower()
+            and "conflicts with pass" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        requirement_reconciliation_needs_human_check_fixture(tmp_root / "trace-requirement-needs-human-check")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(tmp_root / "trace-requirement-needs-human-check"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator rejects requirement needs-human-check with PASS ledger",
+            result.returncode != 0
+            and "requirement reconciliation" in result.stdout.lower()
+            and "conflicts with pass" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        requirement_reconciliation_unlinked_blocking_fixture(tmp_root / "trace-requirement-unlinked-blocking")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(tmp_root / "trace-requirement-unlinked-blocking"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator rejects unlinked blocking requirement reconciliation row",
+            result.returncode != 0 and "requires linked acceptance_id or scenario_id" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        requirement_reconciliation_unknown_link_fixture(tmp_root / "trace-requirement-unknown-link")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(tmp_root / "trace-requirement-unknown-link"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator rejects unknown blocking requirement reconciliation link",
+            result.returncode != 0 and "requires linked acceptance_id or scenario_id" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        requirement_reconciliation_unknown_acceptance_fixture(tmp_root / "trace-requirement-unknown-acceptance")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(tmp_root / "trace-requirement-unknown-acceptance"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator rejects partially unknown reconciliation acceptance link",
+            result.returncode != 0 and "unknown linked acceptance_id" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        requirement_reconciliation_unknown_scenario_fixture(tmp_root / "trace-requirement-unknown-scenario")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(tmp_root / "trace-requirement-unknown-scenario"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator rejects partially unknown reconciliation scenario link",
+            result.returncode != 0 and "unknown linked scenario_id" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        requirement_reconciliation_acceptance_precedence_fixture(tmp_root / "trace-requirement-acceptance-precedence")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(tmp_root / "trace-requirement-acceptance-precedence"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator uses acceptance match before scenario fallback for reconciliation",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        test_oracle_needs_human_check_pass_fixture(tmp_root / "trace-test-oracle-needs-human-check")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-traceability.py"),
+                "--root",
+                str(tmp_root / "trace-test-oracle-needs-human-check"),
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "traceability validator rejects unresolved test oracle with PASS ledger",
+            result.returncode != 0
+            and "test oracle / independence" in result.stdout.lower()
+            and "final evidence ledger has pass" in result.stdout.lower(),
             result.stdout,
             result.stderr,
         )
@@ -10193,6 +10546,48 @@ def main() -> int:
             result.stderr,
         )
 
+        real_task_feedback_fixture(tmp_root / "feedback-valid-legacy", "valid-legacy")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "feedback-valid-legacy"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator accepts bounded legacy feedback samples",
+            result.returncode == 0 and "checked_feedback_rows" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        real_task_feedback_fixture(tmp_root / "feedback-valid-migration", "valid-migration")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "feedback-valid-migration"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator accepts bounded migration feedback samples",
+            result.returncode == 0 and "checked_feedback_rows" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
         real_task_feedback_fixture(tmp_root / "feedback-none-no-cohort", "none-no-cohort")
         result = run(
             [
@@ -10442,6 +10837,52 @@ def main() -> int:
         )
         failures += expect(
             "knowledge promotion validator accepts structured progress Trace-to-Eval Intake",
+            result.returncode == 0 and "checked_trace_intake_rows" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        trace_to_eval_progress_fixture(tmp_root / "trace-intake-valid-legacy", "valid-legacy")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "trace-intake-valid-legacy"),
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator accepts legacy progress Trace-to-Eval Intake",
+            result.returncode == 0 and "checked_trace_intake_rows" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        trace_to_eval_progress_fixture(tmp_root / "trace-intake-valid-migration", "valid-migration")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "trace-intake-valid-migration"),
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator accepts migration progress Trace-to-Eval Intake",
             result.returncode == 0 and "checked_trace_intake_rows" in result.stdout,
             result.stdout,
             result.stderr,

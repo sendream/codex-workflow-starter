@@ -57,6 +57,15 @@ CASE_CLASSES = {
     "not-needed",
 }
 RISK_CASE_CLASSES = CASE_CLASSES - {"positive", "not-needed"}
+RECONCILIATION_STATUSES = {
+    "pass",
+    "mismatch",
+    "needs-human-check",
+    "waived",
+    "not-needed",
+}
+RECONCILIATION_BLOCKING_STATUSES = {"mismatch", "needs-human-check"}
+UNRESOLVED_TEST_ORACLES = {"needs-human-check"}
 
 
 def clean_cell(value: str) -> str:
@@ -192,6 +201,10 @@ def normalize_case_class(value: str) -> str:
     return clean_cell(value).lower().replace("_", "-")
 
 
+def normalize_dash_value(value: str) -> str:
+    return re.sub(r"[\s_]+", "-", clean_cell(value).lower()).strip("-")
+
+
 def normalize_case_classes(value: str) -> set[str]:
     value = clean_cell(value)
     if is_placeholder(value) or is_not_needed(value):
@@ -237,6 +250,65 @@ def matching_ledger_rows(ledger_rows: list[dict[str, str]], acceptance_id: str) 
 
 def final_status_verified(row: dict[str, str]) -> bool:
     return clean_cell(row.get("final_status", "")).upper() in {"PASS", "MANUAL", "WAIVED"}
+
+
+def final_status_pass(row: dict[str, str]) -> bool:
+    return clean_cell(row.get("final_status", "")).upper() == "PASS"
+
+
+def matching_ledger_rows_by_scenario(ledger_rows: list[dict[str, str]], scenario_ids: list[str]) -> list[dict[str, str]]:
+    wanted = {clean_cell(scenario_id).lower() for scenario_id in scenario_ids if not is_placeholder(scenario_id)}
+    if not wanted:
+        return []
+    matches: list[dict[str, str]] = []
+    for row in ledger_rows:
+        row_scenarios = {clean_cell(scenario_id).lower() for scenario_id in linked_scenario_ids(row.get("scenario_id", ""))}
+        if row_scenarios & wanted:
+            matches.append(row)
+    return matches
+
+
+def dedupe_rows(rows: list[dict[str, str]]) -> list[dict[str, str]]:
+    seen: set[int] = set()
+    unique_rows: list[dict[str, str]] = []
+    for row in rows:
+        row_id = id(row)
+        if row_id in seen:
+            continue
+        seen.add(row_id)
+        unique_rows.append(row)
+    return unique_rows
+
+
+def matching_reconciliation_ledgers(
+    ledger_rows: list[dict[str, str]],
+    linked_acceptance: str,
+    scenario_ids: list[str],
+) -> list[dict[str, str]]:
+    acceptance_ids = linked_ids(linked_acceptance)
+    if acceptance_ids:
+        matches: list[dict[str, str]] = []
+        for acceptance_id in acceptance_ids:
+            matches.extend(matching_ledger_rows(ledger_rows, acceptance_id))
+        return dedupe_rows(matches)
+    return matching_ledger_rows_by_scenario(ledger_rows, scenario_ids)
+
+
+def known_acceptance_ids(
+    verification_rows: list[dict[str, str]],
+    ledger_rows: list[dict[str, str]],
+    linked_acceptance: str,
+) -> list[str]:
+    known: list[str] = []
+    for acceptance_id in linked_ids(linked_acceptance):
+        if matching_verification_rows(verification_rows, acceptance_id) or matching_ledger_rows(ledger_rows, acceptance_id):
+            known.append(acceptance_id)
+    return known
+
+
+def known_scenario_ids(scenarios: set[str], scenario_ids: list[str]) -> list[str]:
+    scenario_lookup = {clean_cell(scenario).lower() for scenario in scenarios}
+    return [scenario_id for scenario_id in scenario_ids if clean_cell(scenario_id).lower() in scenario_lookup]
 
 
 def stale_verification_value(value: str) -> bool:
@@ -289,6 +361,7 @@ def validate(
     acceptance_rows = real_rows(extract_table(task_text, "## Acceptance Evidence Map"), "acceptance_item")
     ledger_rows = real_rows(extract_table(progress_text, "## Final Evidence Ledger"), "acceptance_id") if progress_text else []
     waiver_rows = real_rows(extract_table(progress_text, "## Verification Waivers"), "check") if progress_text else []
+    reconciliation_rows = real_rows(extract_table(progress_text, "## Requirement Reconciliation"), "check_id") if progress_text else []
 
     if strict_required and not verification_rows:
         errors.append("strict trigger requires Verification Matrix rows for high/release tasks")
@@ -453,12 +526,31 @@ def validate(
         item_id = clean_cell(verification_row.get("acceptance___risk", ""))
         if not item_id:
             continue
+        test_oracle = get_first(
+            verification_row,
+            "test_oracle___independence",
+            "test_oracle_independence",
+            "oracle_independence",
+            "oracle",
+        )
+        if strict_required and must_verify(verification_row.get("blocking", "")) and (
+            is_placeholder(test_oracle) or is_not_needed(test_oracle)
+        ):
+            errors.append(f"Verification Matrix {item_id}: blocking row requires test oracle / independence")
         if strict_required and must_verify(verification_row.get("blocking", "")) and not matching_ledger_rows(ledger_rows, item_id):
             errors.append(f"Verification Matrix {item_id}: blocking acceptance/risk has no matching Final Evidence Ledger row")
             continue
         verified_ledger_rows = [ledger for ledger in matching_ledger_rows(ledger_rows, item_id) if final_status_verified(ledger)]
         if not verified_ledger_rows:
             continue
+        if (
+            strict_required
+            and normalize_dash_value(test_oracle) in UNRESOLVED_TEST_ORACLES
+            and any(final_status_pass(ledger) for ledger in verified_ledger_rows)
+        ):
+            errors.append(
+                f"Verification Matrix {item_id}: test oracle / independence remains {normalize_dash_value(test_oracle)} while Final Evidence Ledger has PASS"
+            )
         for key, value in stale_verification_fields(verification_row):
             errors.append(
                 f"Verification Matrix {item_id}: {key} remains {value} while Final Evidence Ledger has PASS/MANUAL/WAIVED; update the plan matrix before closeout"
@@ -466,6 +558,64 @@ def validate(
 
     if strict_required and ledger_rows and "positive" in evidence_case_classes and not (evidence_case_classes & RISK_CASE_CLASSES):
         errors.append("strict trigger with positive Final Evidence Ledger requires at least one non-positive PASS/MANUAL/WAIVED case_class")
+
+    for row in reconciliation_rows:
+        check_id = clean_cell(row.get("check_id", ""))
+        status = normalize_dash_value(get_first(row, "alignment_status", "status"))
+        if is_placeholder(status):
+            continue
+        if status not in RECONCILIATION_STATUSES:
+            message = f"Requirement Reconciliation {check_id}: unknown alignment_status {status}"
+            if strict_required:
+                errors.append(message)
+            else:
+                warnings.append(message)
+            continue
+        if status not in RECONCILIATION_BLOCKING_STATUSES:
+            continue
+        linked_acceptance = get_first(row, "requirement_id___acceptance_id", "acceptance_id", "requirement_id")
+        scenario_ids = linked_scenario_ids(row.get("scenario_id", ""))
+        acceptance_ids = linked_ids(linked_acceptance)
+        known_acceptances = known_acceptance_ids(verification_rows, ledger_rows, linked_acceptance)
+        known_scenarios = known_scenario_ids(scenarios, scenario_ids)
+        if strict_required and not known_acceptances and not known_scenarios:
+            errors.append(
+                f"Requirement Reconciliation {check_id}: alignment_status {status} requires linked acceptance_id or scenario_id"
+            )
+            continue
+        unknown_acceptances = [
+            acceptance_id
+            for acceptance_id in acceptance_ids
+            if acceptance_id not in known_acceptances
+        ]
+        unknown_scenarios = [
+            scenario_id
+            for scenario_id in scenario_ids
+            if scenario_id not in known_scenarios
+        ]
+        if strict_required and unknown_acceptances:
+            errors.append(
+                f"Requirement Reconciliation {check_id}: unknown linked acceptance_id(s): {', '.join(unknown_acceptances)}"
+            )
+            continue
+        if strict_required and unknown_scenarios:
+            errors.append(
+                f"Requirement Reconciliation {check_id}: unknown linked scenario_id(s): {', '.join(unknown_scenarios)}"
+            )
+            continue
+        if known_acceptances:
+            matching_ledgers = []
+            for acceptance_id in known_acceptances:
+                matching_ledgers.extend(matching_ledger_rows(ledger_rows, acceptance_id))
+            matching_ledgers = dedupe_rows(matching_ledgers)
+        else:
+            matching_ledgers = matching_ledger_rows_by_scenario(ledger_rows, known_scenarios)
+        pass_ledgers = [ledger for ledger in matching_ledgers if final_status_pass(ledger)]
+        if pass_ledgers:
+            ledger_ids = ", ".join(sorted({clean_cell(ledger.get("acceptance_id", "")) for ledger in pass_ledgers}))
+            errors.append(
+                f"Requirement Reconciliation {check_id}: alignment_status {status} conflicts with PASS Final Evidence Ledger rows: {ledger_ids}"
+            )
 
     if not progress_text and strict_required:
         warnings.append("progress file missing or not provided; Final Evidence Ledger traceability was not checked")
@@ -482,6 +632,7 @@ def validate(
         "evidence_case_classes": sorted(evidence_case_classes),
         "verification_rows": len(verification_rows),
         "ledger_rows": len(ledger_rows),
+        "reconciliation_rows": len(reconciliation_rows),
     }
 
 

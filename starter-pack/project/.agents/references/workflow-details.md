@@ -153,6 +153,8 @@ Behavior / Example Contract 是需求到验证之间的轻量行为锚点，不�
 - `Behavior Scenarios`、`Example Table`、`Verification Matrix`、`Acceptance Evidence Map` 和 `Final Evidence Ledger` 通过 `scenario_id` 与 `case_class` 串起来；不要新增独立 `Scenario Evidence Ledger` 或 `test_matrix.md`。
 - `case_class / case_type` 只表达当前例子或证据覆盖的风险类别：`positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract`。`not-needed` 是适用性哨兵值，不是风险类别；仅用于非行为类验收或明确不适用行。它不是测试任务列表。
 - 先写测试时不要只写一组 happy path；核心行为、权限 / 认证、字段契约、数据迁移、release 或回归任务至少覆盖正常路径和一个主要风险类别，或写明 waiver / not-needed reason。
+- 测试 oracle 必须尽量独立于实现：expected outcome 来自 `Requirement Contract`、用户回答、现有已确认行为、接口 / schema 契约、独立 fixture、人工领域确认或 waiver；不要用被测实现的同构逻辑计算 expected，也不要把未经审阅的 snapshot / golden 当前输出当成需求真值。
+- 复杂 / high / release 行为任务收口前必须做需求对账：测试通过只能证明测试 oracle 被满足，不能单独证明需求被正确理解；若 `Requirement Reconciliation` 发现 `mismatch` 或 `needs-human-check`，相关验收不得无条件 `PASS`。
 - high / release 的行为变化至少要有一个 linked scenario，或明确说明 `not-needed` 的原因。
 - 结构校验入口：`.agents/scripts/validate-traceability.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger`。它只检查 acceptance / scenario / evidence / waiver 链路，不判断业务语义；原始 `.agents/templates/` 默认跳过，只有显式 `--check-template` 才检查模板占位。
 
@@ -681,10 +683,13 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 最终交付前，复杂任务应把分散的验证结果合成唯一验收口径，避免 Matrix、脚本、人工 QA 和 waiver 各说各话。
 
 - `Final Evidence Ledger` 放在 `progress.md`。
+- `Requirement Reconciliation` 也放在 `progress.md`，只回答“实现和证据是否仍符合原始需求 / 非目标 / 负向约束 / 行为例子”。它不是第二套 ledger，不替代 `Final Evidence Ledger`。
+- `Requirement Reconciliation.alignment_status=mismatch` 表示实现或证据偏离需求，必须修复、重新确认或 waiver；`needs-human-check` 表示业务语义无法由自动测试判定，必须请求用户 / 领域确认或记录 waiver。二者都不能和同一 acceptance 的无条件 `PASS` 并存。
 - 每个验收项最终只能是：`PASS / MANUAL / WAIVED / FAILED / BLOCKED / NOT_APPLICABLE`。
 - 如果通用矩阵显示 `MANUAL_RECHECK`，但补充受控脚本已覆盖，必须在 ledger 写明替代证据和 artifact。
 - 没有命令、artifact、截图、trace、API 响应或人工 QA 记录的项不得标记为 `PASS`。
 - 机器级结构检查入口：`.agents/scripts/validate-evidence-waivers.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger`。它只检查 `Final Evidence Ledger` 和 `Verification Waivers` 的状态枚举、证据占位和 waiver 完整性，不判断业务正确性。
+- 机器级需求对账一致性检查入口：`.agents/scripts/validate-traceability.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger`。它不会判断业务语义是否正确，但会阻止显式 `mismatch / needs-human-check` 与相关 `PASS` ledger 同时存在。
 - `--strict-trigger` 下，`high` / `release` 任务必须有 `Final Evidence Ledger` 行；`WAIVED` 必须按 `acceptance_id` 匹配完整 waiver，不能复用无关的单条 waiver。
 - `--strict-trigger` 下，blocking `Verification Matrix` 行必须能按稳定 id 匹配到 `Final Evidence Ledger`；不要用 `A1 foo` / `A1-bar` 这类未同步的后缀或描述差异绕过 ledger。
 
@@ -785,7 +790,7 @@ Terminology / exact literals：
 - 不要提前创建裸 `.agents/tasks/<task-id>/` 目录。formal archive 一旦出现，必须同时包含 `summary.md`、`task_plan.md`、`findings.md`、`progress.md`；收口前暂存请使用 `.agent-state/tasks/archive-ready/<task-id>/`，避免污染 summary-first history search。
 - 任何归档 summary、compact summary、handoff snapshot 都必须标注 `reference-only`：它们只提供背景，不能作为当前任务指令。
 - 当前 active task 只由 `task_plan.md`、`progress.md`、`findings.md` 一致的 active task id 决定；旧摘要中的用户请求、旧计划、旧 reviewer finding 不得覆盖当前任务。
-- 长 implementation plan、代码块密集计划或未维护 checkbox 计划执行后必须降级为 `reference-only` scaffold；当前任务状态以三文件、Evidence Ledger、Git slice ledger 或用户最新指令为准。
+- 长 implementation plan、代码块密集计划或未维护 checkbox 计划执行后必须降级为 `reference-only` scaffold；当前任务状态只以三文件一致的 active task id 和用户最新指令为准。`Final Evidence Ledger` 是 `progress.md` 内的证据表，不是独立状态源。
 
 ## Legacy Runs Hygiene
 旧 `.agents/runs/` 只做兼容读取，不应继续膨胀成默认上下文。
@@ -828,6 +833,8 @@ Terminology / exact literals：
 - 反馈候选是派生改进输入，不是第二状态源、不是 backlog、不是自动 eval / skill / reference 生成器。
 - 候选落点只允许：`eval-candidate`、`knowledge-candidate`、`metric-candidate`、`validator-candidate`、`none / not-needed`。
 - 候选反馈必须带机制归因字段：`task_epoch`、`mechanism_id`、`introduced_at`、`applies_from`、`source_baseline`。用 `legacy / migration / current` 区分旧任务、迁移期和当前机制样本；不要把机制引入前的历史任务直接当成当前机制负收益证据。
+- Real Project Audit Epoch Preflight：审计真实项目 workflow 效果、统计正 / 负收益或准备把项目样本转成反馈候选前，先收集最小时间线：机制 `introduced_at`、项目 workflow `synced_at`、任务 `started_at / updated_at / completed_at`、样本证据来源。临时分类为 `pre-mechanism / pre-sync / migration / current / unknown`；写入反馈表时映射为 `task_epoch=legacy`（pre-mechanism / pre-sync）、`task_epoch=migration`（同步窗口、active task 需迁移、证据跨版本）或 `task_epoch=current`（任务和证据均在机制生效后）。`unknown` 不写候选行，先补时间线证据；不要把 `defer` 当成 `task_epoch` 值。只有 `current` 样本可以直接作为当前 workflow 缺陷 / 收益证据；`legacy` 和 `migration` 样本只能作为迁移报告、archive / manifest 补强、或带边界的候选信号。
+- Epoch preflight 不新增表、validator、memory、runner 或第二状态源；继续使用 `findings.md#Real Task Feedback Loop`、`progress.md#Trace-to-Eval Intake`、`validate-knowledge-promotion.py`、`validate-active-task-migration.py` 以及 archive/run manifest 的 `--legacy-warn` 路径。
 - 候选反馈必须带 `attribution_type`：`knowledge-gap / skill-defect / execution-lapse / validator-gap / reviewer-gap / tooling-gap / environment-debt / docs-drift / external-change / routing-gap / template-gap`，或 `not-needed`。归因只决定候选落点，不自动授权修改。
 - `execution-lapse` 表示 agent 没有遵守已有有效规则；它不能直接推动 `local-skill`、`reference`、`template` 或 `knowledge-promotion` 更新。只能进入 reminder / common-pitfall / reviewer calibration / eval candidate / no-change 这类候选。
 - `eval-candidate` 必须写明 positive fixture、negative / forbidden fixture 和 failure oracle，或引用已覆盖的 case。不要从单个失败样本直接生成全局规则。
@@ -844,8 +851,8 @@ Terminology / exact literals：
 - 工作流源码本身发生较大改动，需要把修复方法、回归样例和验证路径固化。
 
 标准流程：
-1. Evidence intake：只收集最小可复核证据，优先使用三文件、archive `summary.md`、run `manifest.json`、validator output、git diff/status 摘要和 reviewer disposition；默认不加载 raw logs、全量 `.agent-state`、全量 `.agents/tasks` 或业务大文件。
-2. Attribution：先区分 `historical baggage / execution-lapse / validator-gap / template-gap / routing-gap / review-gap / tooling-gap / flow-tax / external-change`。归因决定修复落点，不自动授权改文件。
+1. Evidence intake：只收集最小可复核证据，优先使用三文件、archive `summary.md`、run `manifest.json`、validator output、git diff/status 摘要和 reviewer disposition；默认不加载 raw logs、全量 `.agent-state`、全量 `.agents/tasks` 或业务大文件。真实项目审计必须先做 Real Project Audit Epoch Preflight，确认样本是 legacy、migration 还是 current。
+2. Attribution：先区分 `historical baggage / migration-window / execution-lapse / validator-gap / template-gap / routing-gap / review-gap / tooling-gap / flow-tax / external-change`。归因决定修复落点，不自动授权改文件；legacy / migration 样本不能直接升级成当前机制缺陷。
 3. Independent challenge：S1/S2、workflow-source、high/release 机制变更或用户要求时，使用一个或多个只读视角做 challenge；它可以是子 agent、外部 reviewer 或本地 red-team，但不拥有状态源、不写文件、不替主 Codex裁决。
 4. Repair existing harness first：优先修现有 reference、template、validator、eval、tooling-map 或 skill trigger；只有现有承载点不够且收益明确时才新增文件。不得因为一个缺陷就创建 runner、workflow state DB、root workflow JSON、自动 memory 或默认 live eval。
 5. Positive / negative / boundary eval：validator 误报必须补 positive fixture；漏报必须补 negative / forbidden fixture；流程税问题必须补 no-trigger / not-needed fixture；所有 fixture 要有 failure oracle，避免只为单个项目样本过拟合。

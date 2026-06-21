@@ -1,10 +1,10 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260620-closeout-manifest-hardening`
-- Current task: harden workflow closeout and command-evidence capture so completed-task archives and run manifests stop being repeatedly skipped.
-- User request: implement the agreed repair after multi-agent root-cause analysis of repeated missing task archive and missing run manifest problems.
-- Current phase: completed.
+- Active task id: `20260621-requirement-reconciliation-oracle`
+- Current task: add a lightweight requirement reconciliation and test-oracle independence guard so "tests pass" cannot hide a requirement mismatch.
+- User request: implement the agreed optimization after multi-view research on PM / QA / acceptance roles, BDD / Example Mapping, and agent eval practices.
+- Current phase: ready_to_submit.
 
 ## Workflow Routing
 | item | value |
@@ -13,76 +13,73 @@
 | Impact Scope | cross-package |
 | Repo Class | workflow-source-repo |
 | Task path | complex-task path |
-| Reason | Updates core workflow gates, validators, templates, repo-local skills, evals, and smoke checks. |
+| Reason | Updates starter-pack templates, workflow references, code review guidance, traceability validator, smoke, and behavior evals. |
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| R1 | Stop repeated missed closeout/archive decisions. | Complex-task routing, planning, ship-check, code review, and closeout validator all require an explicit G21 closeout decision when closing, committing, pushing, archiving, or switching tasks. | closeout validator + smoke/eval |
-| R2 | Stop command PASS evidence from being recorded as unreplayable manual notes. | Command/terminal PASS rows must reference a run manifest or durable artifact; `manual note:` is only valid for true manual QA or human confirmation. | evidence validator negative eval |
-| R3 | Provide a low-friction run manifest path. | `capture-run-command.py` captures safe argv commands into `.agent-state/runs/<run_id>/manifest.json` with stdout/stderr artifacts and low-tax observability fields. | manifest validation |
-| R4 | Preserve fast path / ordinary standard task ergonomics. | Ordinary standard tasks without closeout/post-submit signals do not trigger strict closeout; high/release/post-submit paths do. | behavior eval |
-| R5 | Lock the behavior with deterministic checks. | Smoke and behavior evals cover closeout triggers, command evidence rejection, capture helper manifest validation, and ordinary standard non-trigger. | smoke/eval manifests |
-
-## Scope
-- In scope:
-  - `starter-pack/project/AGENTS.md`
-  - `starter-pack/project/code_review.md`
-  - `starter-pack/project/.agents/references/workflow-details.md`
-  - `starter-pack/project/.agents/references/validator-map.md`
-  - `starter-pack/project/.agents/templates/progress.md`
-  - `starter-pack/project/.agents/skills/planning-with-files/SKILL.md`
-  - `starter-pack/project/.agents/skills/ship-check/SKILL.md`
-  - `starter-pack/project/.agents/scripts/validate-task-closeout.py`
-  - `starter-pack/project/.agents/scripts/validate-evidence-waivers.py`
-  - `starter-pack/project/.agents/scripts/capture-run-command.py`
-  - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
-  - behavior eval and closeout/evidence case docs
-  - root `task_plan.md`, `findings.md`, `progress.md`
-- Out of scope:
-  - default dynamic workflow runner
-  - default reviewer runner
-  - business project edits or sync
-  - changing release provenance semantics
-  - making strict closeout mandatory for fast path or ordinary standard tasks
-  - automatically archiving legacy tasks in business repos
-
-## Negative Constraints
-- Do not turn `.agent-state` run manifests into a second task state source.
-- Do not require full closeout bundle for fast path or ordinary standard tasks with no closeout/post-submit signal.
-- Do not let `manual note:` stand in for command execution evidence.
-- Do not add hooks that auto-run closeout, archive, or capture helpers.
-- Do not modify business project files from this workflow source task.
+| R1 | Complex/high/release work should distinguish requirement correctness from test success. | `progress.md` exposes `Requirement Reconciliation`, and docs state mismatch / needs-human-check cannot be unconditional PASS. | smoke + diff |
+| R2 | Test expected values should not be derived only from the implementation under test. | `task_plan.md` Verification Matrix records `test oracle / independence`; docs and review guidance describe acceptable oracle sources. | smoke + code_review diff |
+| R3 | Existing `Requirement Contract`, `Behavior Scenarios`, `Verification Matrix`, and `Final Evidence Ledger` remain the single chain; no second ledger is introduced. | No new runner, memory, root state, scenario ledger, or separate test matrix added. | diff review |
+| R4 | Deterministic validation should block explicit requirement mismatch with PASS evidence. | `validate-traceability.py --strict-trigger` rejects `Requirement Reconciliation` mismatch / needs-human-check conflicts with matching PASS ledger rows, rejects unlinked / unknown blocking reconciliation rows, and rejects unresolved `test oracle / independence` with PASS evidence. | behavior eval |
+| R5 | Fast path and ordinary standard tasks should not gain mandatory product-role ceremony. | The root AGENTS route remains thin; requirement reconciliation lives in templates/details and is only checked when present or strict task uses the chain. | context-select smoke |
 
 ## Behavior Scenarios
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|
-| S1 | main Codex | complex task is being closed, submitted, archived, committed, pushed, or switched away | closeout validator runs | strict closeout requires lifecycle and task_closeout evidence | positive | R1 | behavior | eval / validator | pass |
-| S2 | main Codex | ordinary standard task has no closeout/post-submit signal | closeout validator runs without strict trigger | strict closeout is not required | boundary | R4 | behavior | eval | pass |
-| S3 | main Codex | Final Evidence Ledger records command PASS using `manual note: ... exit 0` | evidence validator runs | row fails and asks for run manifest or durable artifact | negative | R2 | behavior | eval | pass |
-| S4 | main Codex | safe argv command is captured with helper | manifest validator runs | manifest, stdout/stderr artifacts, exit code, and observability fields validate | positive | R3 | behavior | eval / manifest validator | pass |
-| S5 | maintainer | workflow smoke/eval contract is checked | smoke/eval run | new scripts and regression cases are present and pass | regression | R5 | smoke/eval | captured command manifests | pass |
+| S1 | main Codex | behavior task has tests passing but implementation drifts from requirement | closing task | workflow records requirement mismatch and does not allow unconditional PASS | negative | R1 | validator | behavior eval | pass |
+| S2 | QA / coverage lens | expected output could be copied from implementation | planning verification | Verification Matrix records independent oracle source or needs-human-check / waiver | boundary | R2 | smoke / review | template assertion | pass |
+| S3 | workflow maintainer | adding the guard | implementing docs/templates | no second ledger, runner, memory, or root state is created | boundary | R3 | diff review | diff | pass |
+| S4 | traceability validator | progress has `Requirement Reconciliation` mismatch / needs-human-check, unlinked or unknown blocking reconciliation, or unresolved oracle with PASS ledger | strict validation runs | validator fails with a reconciliation / oracle conflict | negative | R4 | behavior eval | manifest | pass |
+| S5 | fast path task | root AGENTS remains thin | context-select runs on fast/doc-only prompts | workflow-details is not pulled into must-read and budget stays within limit | regression | R5 | smoke | manifest | pass |
 
 ## Verification Matrix
-| acceptance / risk | scenario_id | case_class | evidence method | required checks | blocking | evidence |
-|---|---|---|---|---|---|---|
-| R1 | S1 | positive | closeout validator / eval | completed/submitted/push/archive signals cannot skip closeout decision | block | `.agent-state/runs/20260620-closeout-workflow-evals-v5/manifest.json` |
-| R2 | S3 | negative | evidence validator / eval | manual-note command PASS fails | block | `.agent-state/runs/20260620-closeout-workflow-evals-v5/manifest.json` |
-| R3 | S4 | positive | capture helper + manifest validator | generated run manifest validates in strict current mode | block | `.agent-state/runs/20260620-closeout-manifest-validation-v5/manifest.json` |
-| R4 | S2 | boundary | closeout validator / eval | ordinary standard no-trigger remains non-strict | block | `.agent-state/runs/20260620-closeout-workflow-evals-v5/manifest.json` |
-| R5 | S5 | regression | smoke/eval/syntax/diff | smoke, eval, syntax, py_compile, and diff check pass | block | captured run manifests |
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | blocking | evidence |
+|---|---|---|---|---|---|---|---|
+| R1 | S1 | negative | smoke / diff | progress template and workflow-details define requirement reconciliation | requirement-contract | block | `.agent-state/runs/20260621-requirement-reconciliation-round3-smoke/manifest.json` |
+| R2 | S2 | boundary | smoke / diff | task plan template has `test oracle / independence`; code review checks oracle independence | requirement-contract / independent-fixture | block | `.agent-state/runs/20260621-requirement-reconciliation-round3-smoke/manifest.json` |
+| R3 | S3 | boundary | diff review | no new second state source, runner, memory, or ledger | negative-constraints | block | `.agent-state/runs/20260621-requirement-reconciliation-round3-final5-diff-check/manifest.json` |
+| R4 | S4 | negative | behavior eval | mismatch + PASS, needs-human-check + PASS, unlinked / unknown / partially unknown blocking reconciliation, acceptance-first matching, and unresolved oracle + PASS fixtures are covered | independent-fixture | block | `.agent-state/runs/20260621-requirement-reconciliation-round3-evals/manifest.json` |
+| R5 | S5 | regression | py_compile / smoke / eval / source self-check / diff check | changed scripts compile; eval, smoke, starter-pack contract and root traceability pass; fast path budget preserved | existing-workflow-invariants | block | `.agent-state/runs/20260621-requirement-reconciliation-round3-pycompile/manifest.json`; `.agent-state/runs/20260621-requirement-reconciliation-round3-smoke/manifest.json`; `.agent-state/runs/20260621-requirement-reconciliation-round3-evals/manifest.json`; `.agent-state/runs/20260621-requirement-reconciliation-round3-self-check-pass/manifest.json`; `.agent-state/runs/20260621-requirement-reconciliation-round3-final5-root-traceability/manifest.json`; `.agent-state/runs/20260621-requirement-reconciliation-round3-final5-diff-check/manifest.json` |
+
+## Scope
+- In scope:
+  - `starter-pack/project/.agents/templates/task_plan.md`
+  - `starter-pack/project/.agents/templates/progress.md`
+  - `starter-pack/project/.agents/references/workflow-details.md`
+  - `starter-pack/project/.agents/references/validator-map.md`
+  - `starter-pack/project/code_review.md`
+  - `starter-pack/project/.agents/scripts/validate-traceability.py`
+  - `starter-pack/project/.agents/scripts/run-workflow-evals.sh`
+  - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
+  - `starter-pack/scripts/verify-starter-pack-contract.sh`
+  - `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py`
+  - `starter-pack/project/.agents/evals/case-51-test-evidence-diversity.md`
+  - `starter-pack/project/.agents/evals/case-56-requirement-reconciliation.md`
+  - `starter-pack/README.md`
+  - `codex_multi_project_final_total_v5.md`
+  - root three files
+- Out of scope:
+  - business project sync
+  - default Cucumber / Gherkin / Pact setup
+  - new role pipeline, runner, memory, or second state source
+  - mandatory full PM / QA / Acceptance process for fast path
+
+## Negative Constraints
+- Do not make tests the source of truth for product intent.
+- Do not add a second `Scenario Evidence Ledger`, test matrix, root workflow JSON, or memory runtime.
+- Do not force all roles to participate in every task.
+- Do not expand project `AGENTS.md` beyond thin-root budget.
 
 ## Execution Table
-| slice_id | slice_type | files | action | acceptance | verify | evidence | done |
-|---|---|---|---|---|---|---|---|
-| E1 | root-cause review | subagent reports | identify repeated archive/manifest misses as routing/template/eval gaps, not only individual execution lapses | R1-R4 | multi-agent review | findings | done |
-| E2 | closeout routing | AGENTS / workflow-details / planning / ship-check / code_review | add G21 closeout and post-submit closeout expectations without broadening fast path | R1,R4 | smoke/eval | pass | done |
-| E3 | validators | validate-task-closeout / validate-evidence-waivers | detect post-submit strict triggers and reject manual-note command PASS evidence | R1,R2,R4 | py_compile / eval | pass | done |
-| E4 | run evidence helper | capture-run-command.py / manifest validation | provide safe argv command capture and manifest output | R3 | manifest validator | pass | done |
-| E5 | templates/evals | progress template / case docs / behavior runner / smoke | lock new behavior and update user-facing guidance | R1-R5 | smoke/eval | pass | done |
-| E6 | handoff | root three files | align active task and use manifest-backed evidence | R1-R5 | closeout validation | pass | done |
+| slice_id | slice_type | files | action | acceptance | verify | done |
+|---|---|---|---|---|---|---|
+| E1 | templates | task_plan / progress | add oracle independence and Requirement Reconciliation | R1-R2 | smoke | done |
+| E2 | docs/review | workflow-details / validator-map / code_review | document requirement reconciliation and test oracle checks | R1-R3 | smoke | done |
+| E3 | validator | validate-traceability.py | reject explicit mismatch / needs-human-check with PASS ledger, unlinked blocking rows, and unresolved oracle PASS rows | R4 | py_compile + eval | done |
+| E4 | eval/smoke | behavior runner / case docs / smoke | add negative fixtures and structural assertions | R4-R5 | eval + smoke | done |
+| E5 | root state | root three files | switch active task and preserve evidence paths | handoff | diff check | done |
 
 ## Risks
-- Existing business repositories may still have historical completed tasks without summaries or manifests until they explicitly sync and run migration/closeout checks.
-- The command-capture helper intentionally rejects shell `-c` patterns; complex commands must move into reviewed scripts or explicit command-contract work later.
-- Manual QA can still use `manual note:`, but command/terminal execution evidence now needs a manifest or durable artifact.
+- The validator only catches explicit mismatch / needs-human-check conflicts; it cannot automatically judge product semantics.
+- Requirement Reconciliation is useful for complex/high/release behavior work, but should stay optional/omitted for fast path and ordinary standard tasks.
