@@ -2,7 +2,7 @@
 
 ## Active Task
 - Active task id: `20260623-workflow-dryness-template-cleanup`
-- Status: validation-complete / ready-to-submit
+- Status: submitted-and-synced
 
 ## Context
 - Source: user provided third-party cleanup recommendations and asked to implement after multi-agent verification.
@@ -47,4 +47,5 @@
 - Current active task is `20260623-workflow-dryness-template-cleanup`.
 - Do not modify business projects in this task.
 - Core repair principle: reduce duplicated/default-visible rules while preserving all high-value gates.
-- Implementation and validation are complete, including post-sync hooks merge safety fix; commit/push and business sync were requested by the user.
+- Implementation, validation, submit, push, business-project sync, and multi-agent sync review are complete.
+- Starter workflow changes were synced to 7 known business projects from source commit `d3ffa11`; the final closeout commit only updates source repo handoff state.

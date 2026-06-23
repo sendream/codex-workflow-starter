@@ -2,21 +2,21 @@
 
 ## Current Status
 - Active task id: `20260623-workflow-dryness-template-cleanup`
-- Lifecycle state: ready_to_submit
+- Lifecycle state: submitted
 
 | item | value |
 |---|---|
 | active_task_id | `20260623-workflow-dryness-template-cleanup` |
-| phase | validation |
-| status | ready_to_submit |
+| phase | post-submit-closeout |
+| status | submitted-and-synced |
 | active_slice_id | `canonical-docs-and-template-dryness` |
 | rollover_state | not-needed |
 | rollover_target | not-needed |
 | last_updated | 2026-06-23 |
 | summary | Consolidated duplicated workflow rules, lowered default template visibility, downgraded historical design docs, and fixed post-sync hooks merge preservation. |
-| Task closeout status | ready-for-user-directed-submit |
+| Task closeout status | submitted |
 | Archive status | not-needed-yet |
-| Next Action | commit/push hooks preservation fix, then re-sync known business projects and re-audit |
+| Next Action | none; closeout complete and known business projects synced |
 
 ## Workflow Trace
 | step | status | evidence | notes |
@@ -25,11 +25,13 @@
 | implementation | pass | git diff | docs, reviewer rules, templates, release validator/parser, and smoke/eval boundaries updated |
 | validation | pass | `/tmp/workflow-smoke.out`, `/tmp/workflow-evals.out`, `/tmp/workflow-self-check.out` | smoke/evals/self-check pass after root state sync |
 | post_sync_review | fixed | sync reviewer finding F11 + `/tmp/workflow-evals-hooks-preserve.out` | hooks copy-before-merge preservation gap fixed and covered by behavior eval |
+| submit_and_sync | pass | commits `f4ac2a3`, `d3ffa11`; `/tmp/workflow-sync2-*.log`; `/tmp/workflow-sync2-audit-*.log`; multi-agent sync review | latest starter workflow pushed and synced to 7 known business projects |
 
 ## Source Roots / Repos Touched
 | root_id | repo_id | vcs_root | source_root | status | dirty_status | commit_or_ref | evidence_manifest | notes |
 |---|---|---|---|---|---|---|---|---|
-| workflow-source | codex-workflow-starter | `.` | `.` | touched | dirty-expected | not-yet-committed | `/tmp/workflow-self-check.out` | workflow source repo only |
+| workflow-source | codex-workflow-starter | `.` | `.` | touched | clean-after-submit | `d3ffa11` | `/tmp/workflow-self-check-hooks-preserve.out` | workflow source repo only |
+| business-sync | known-business-projects | multiple | workflow overlay paths | touched | clean-overlay-after-sync | synced-from-`d3ffa11` | `/tmp/workflow-sync2-*.log`; `/tmp/workflow-sync2-audit-*.log` | 7 project sync, no business code verification claimed |
 
 ## Changed Files Manifest
 | path | type | reason |
@@ -99,6 +101,9 @@
 | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | `/tmp/workflow-smoke-hooks-preserve.out` |
 | `starter-pack/scripts/verify-workflow-self-check.sh` | 0 | pass | `/tmp/workflow-self-check-hooks-preserve.out` |
 | temp `apply-starter-pack.sh --profile full --overwrite --merge-hooks` + `verify-workflow-smoke-fast.sh` | 0 | pass | `/tmp/full-apply-hooks-preserve.out` |
+| sync all known business projects with `--profile full --overwrite --merge-hooks` | 0 | pass | `/tmp/workflow-sync2-*.log` |
+| per-project fast smoke after sync | 0 | pass | `/tmp/workflow-sync2-audit-*.log` |
+| read-only multi-agent sync review | 0 | pass | subagent results in conversation | no S1/S2 sync findings; one S3 evidence note accepted and covered by local grep audit |
 
 ## Final Evidence Ledger
 | acceptance id | scenario id | case class | matrix status | supplemental evidence | final status | artifact | notes |
@@ -109,6 +114,7 @@
 | R4 | S4 | boundary | pass | stdout: `/tmp/workflow-evals.out` | PASS | `/tmp/workflow-evals.out` | release legacy downgrade, escaped-pipe fixture, and release appendix contract fixture |
 | R5 | S5 | boundary | pass | stdout: `/tmp/workflow-self-check.out` | PASS | `/tmp/workflow-self-check.out` | docs/eval runtime boundary |
 | R6 | S6 | boundary | pass | stdout: `/tmp/workflow-evals-hooks-preserve.out`; `/tmp/full-apply-hooks-preserve.out` | PASS | `/tmp/workflow-evals-hooks-preserve.out` | existing custom hook preserved during full-profile merge |
+| R7 | S7 | boundary | pass | `/tmp/workflow-sync2-*.log`; `/tmp/workflow-sync2-audit-*.log`; multi-agent review | PASS | `/tmp/workflow-sync2-audit-*.log` | 7 known business projects synced from `d3ffa11`; hooks defer+merge observed |
 
 ## Execution Loop Health
 | item | value |
@@ -121,5 +127,5 @@
 | blocker | none |
 
 ## Handoff
-- Current phase: validation complete / ready to submit after post-sync hooks safety fix.
-- Remaining work: commit/push, re-sync all known business projects with the fixed apply script, and re-audit sync status.
+- Current phase: submitted and synced.
+- Remaining work: none for this task. Business projects were synced from `d3ffa11`; source-only closeout records this completion.

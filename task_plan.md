@@ -4,7 +4,7 @@
 - Active task id: `20260623-workflow-dryness-template-cleanup`
 - Current task: consolidate duplicated workflow rules, reduce default template flow tax, downgrade historical design docs, and keep canonical runtime authority in starter-pack source files.
 - User request: implement the agreed cleanup plan after multi-agent verification of third-party recommendations.
-- Current phase: validation complete / ready to submit.
+- Current phase: submitted and synced.
 
 ## Workflow Routing
 | item | value |
@@ -24,6 +24,7 @@
 | R4 | Release-source legacy evidence must be visibly compatibility-only. | Active docs/templates prefer `intended-source-files.json` and source manifest; legacy `allowed-source-scope.txt` is not presented as the new-task primary path. | diff + eval/smoke |
 | R5 | Parser/eval/documentation cleanup must be recorded without adding a runner or new state. | Follow-up docs and smoke/eval boundaries identify migration work; historical docs are marked reference-only. | diff + smoke |
 | R6 | Starter-pack sync must preserve existing project hooks while merging workflow hooks. | `apply-starter-pack.sh --profile full --overwrite --merge-hooks` does not copy-overwrite `.codex/hooks.json` before merge; behavior eval proves a custom hook survives. | behavior eval + full profile smoke |
+| R7 | Latest starter workflow must be synchronized to known business projects without workflow overlay pollution. | Seven known projects receive full profile sync from `d3ffa11`, hooks are deferred then merged, fast smoke passes, and workflow overlay paths remain clean. | sync logs + audit logs + multi-agent review |
 
 ## Behavior Scenarios
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | acceptance_id | test layer | evidence method | status |
@@ -34,6 +35,7 @@
 | S4 | release task with dirty worktree | release source packet is required | records source evidence | new packet path uses intended source files; legacy allowed scope is compatibility-only | boundary | R4 | eval/smoke | validator/doc assertion | pass |
 | S5 | maintainer reviewing docs/evals | opens plan/evidence docs and runners | decides what is runtime | historical docs and eval fixtures are not mistaken for runtime authority | boundary | R5 | smoke | doc assertion | pass |
 | S6 | project with existing custom hooks | applies full starter pack with `--merge-hooks` | workflow hooks are merged | existing non-workflow hooks are preserved and workflow hooks are added | boundary | R6 | eval/smoke | behavior fixture + full apply smoke | pass |
+| S7 | known business project set | latest starter workflow is available | full profile sync runs | all seven projects pass fast smoke and show no workflow overlay dirty state | boundary | R7 | sync audit | sync logs + multi-agent review | pass |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | case_class | verification method | command / evidence | test_oracle | independence | status |
@@ -44,6 +46,7 @@
 | R4 | S4 | boundary | behavior eval + release validator | `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | escaped-pipe release gate fixture passes; legacy path warning remains | eval fixture exercises validator behavior | pass |
 | R5 | S5 | boundary | source self-check + smoke | `starter-pack/scripts/verify-workflow-self-check.sh` | historical docs marked non-runtime/reference-only | contract checks doc boundary | pass |
 | R6 | S6 | boundary | behavior eval + full profile apply smoke | `run-workflow-evals.sh`; temp `apply-starter-pack.sh --profile full --overwrite --merge-hooks` + fast smoke | custom hook remains after merge and full profile still installs cleanly | behavior fixture checks real apply path | pass |
+| R7 | S7 | boundary | sync audit + read-only multi-agent review | `/tmp/workflow-sync2-*.log`; `/tmp/workflow-sync2-audit-*.log` | full profile applied, hooks deferred then merged, fast smoke passes, no overlay dirty state | sync evidence independent of source diff | pass |
 
 ## Scope
 - In scope:
