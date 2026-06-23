@@ -108,6 +108,21 @@ Scope Soft Brake 是范围扩张时的暂停确认点，不是硬性的文件数
 - 如果拆分，先把剩余 slice 留在 `Execution Table` 或 `Next Action`，不要顺手扩大实现。
 - 用户已明确授权大范围标准化或同步时，可标记 `user-approved-wide-scope`，但仍需 Diff-to-Plan 和 evidence。
 
+## Active Slice / Rollover
+Active Slice / Rollover 是长任务、跨 phase 或 handoff 的轻量状态压缩，不是新计划、runner 或第二状态源。
+
+触发条件：
+- 当前任务已经跨多个实现 / 验证 slice，或 `progress.md` 开始堆积历史流水。
+- 准备从 planning / implementation / validation / closeout 切换到下一阶段。
+- 需要交给下一会话、进入 Bounded Next-Step Loop、或 closeout 前发现还有未完成 slice。
+- Scope Soft Brake 触发后决定拆分，而不是继续扩大当前修改。
+
+执行规则：
+- `task_plan.md#Execution Table` 仍是 slice 计划来源；`progress.md#Current Status` 只记录当前 `Active slice id`、`Rollover state` 和 `Rollover target`。
+- `rollover_state=split-needed / handoff-ready / carried-forward / blocked` 时，不得同时把 `task_closeout` 写成无条件 `strict-pass` 或把 lifecycle 写成 `archived`。
+- 每次 rollover 必须有单一可执行 `Next Action`、必要证据 manifest、open waiver / blocker 摘要和禁止动作边界。
+- 旧 slice 的详细日志、长 stdout、reviewer 原始输出和 run artifacts 留在 `.agent-state/runs/<run_id>/`；三文件只保留摘要和路径。
+
 ## Active Task Migration Check
 Active Task Migration Check 用来处理“业务项目已经同步了新版 workflow，但当前 active 三文件仍是旧 gate 结构”的场景。它不是新状态源，也不是所有任务的默认步骤。
 
@@ -698,11 +713,13 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 
 - 入口：`.agents/scripts/validate-task-closeout.py --root <project> --task-plan task_plan.md --progress progress.md --findings findings.md --require-existing-artifacts --format json`。
 - 它只编排现有 deterministic validators，不创建 runner、不启动 reviewer、不写三文件、不新增第二状态源。
-- 默认检查 active task id 一致性、traceability、Workflow Trace consistency、Execution Loop Health、Final Evidence Ledger / waiver、reviewer assessment、review authorization、Knowledge Promotion、Next Action quality 和 docs fact drift。
+- 默认检查 active task id 一致性、traceability、Workflow Trace consistency、Execution Loop Health、Final Evidence Ledger / waiver、typed evidence refs、Source Roots / Repos Touched、reviewer assessment、review authorization、Knowledge Promotion、Next Action quality 和 docs fact drift。
 - 最终回复前必须有 G21 closeout decision。普通 standard 可用 `task_closeout=focused` 和 focused evidence 摘要；`high` / `release` / `external-system` 或显式 closeout gate 使用 fail-closed bundle。
 - `progress.md#Current Status` 应记录 `Lifecycle state`：`planned / in_progress / verifying / ready_to_submit / submitted / archived / blocked / deferred / cancelled`。`task_closeout=strict-pass` 后不能继续把根三文件标成 `active / in_progress`；commit / push 后应转为 `submitted`，正式归档后转为 `archived` 或清回下一 active task。
 - 如果证据字段引用了 `.agent-state/runs/<run_id>/...`，必须用 `validate-run-manifest.py --strict-current` 检查对应 run manifest；证据字段包括 `Verification Matrix.evidence`、`Workflow Trace.evidence`、`Validation.evidence/artifact`、`Run Evidence.run_id/manifest/artifact/notes`、`Final Evidence Ledger.supplemental_evidence/artifact` 和 `Role Review Summary.packet`。`required_checks`、`unresolved_risk`、需求说明、负向样例或测试描述中的示例路径不应被当成真实 run evidence。
 - 如果 `Active Task Snapshot` / `Traceability` / `Current Status` / `Delivery Metadata` 等状态字段声明了当前具体 `Run ID`，或 `progress.md#Run Evidence` 填写了具体 `run_id`，对应顶层 `.agent-state/runs/<run_id>/manifest.json` 必须存在；`optional / 待填写`、表头、`Trace ID` 或子目录 manifest 不能替代 active run 顶层 manifest。
+- `commit-ref`、`push-ref`、`source-file:<root_id>:<path>`、`artifact:`、`release-source:` 是证据引用，不是 run id；不得写入 `Run Evidence.run_id` 来绕过 run manifest。命令型 `PASS` 仍必须引用 `.agent-state/runs/<run_id>/manifest.json` 或 run-local durable artifact。
+- 如果项目根不是 git worktree、任务跨多个 source root、release/external-system 涉及子仓 / 产物源，或实际使用 Structural Index / CodeGraph，strict closeout 必须填写 `progress.md#Source Roots / Repos Touched`；final closeout 不允许 source root 仍是 dirty / unknown / blocked。
 - 如果任务已经产生 git commit / push 结论，`task_plan.md`、`progress.md`、`findings.md` 不能继续保留“尚未提交 / 等待提交 / commit/push if user asks / 下一步 commit/push”等 pre-commit wording；用 `validate-post-commit-closeout.py` 检查。普通 pre-commit closeout 不默认运行 post-commit wording check；提交 / 推送完成、`Lifecycle state=submitted/archived`、`push_gate=done` 或 `post_commit_closeout` checked / required 时才纳入 post-submit 检查。
 - `Workflow Trace` 如果记录 `post_commit_closeout=blocked`，最终 closeout 必须 fail；`not-needed` 只能表示没有 commit/push claim，不得伪装成 post-commit pass。
 - 如果本轮实现了 docs / tests / README 中原先写成 future work、not implemented、planned、TODO、missing 或 disabled 的能力，必须在 `progress.md#Docs Fact Drift Check` 记录明确短语、项目根内扫描路径和处置；用 `validate-doc-fact-drift.py` 检查。扫描路径不得使用 `..` 跳出项目根，不得使用 `.` / `**/*.md` 这类 repo-wide glob，也不得指向 `.agent-state`、`.agents/tasks`、Graphify / CodeGraph 输出，或 `node_modules`、`dist`、`build`、`coverage`、`.next`、`target`、缓存、日志等生成/运行/归档目录；`accepted-stale` / `deferred` 必须有证据或理由。
@@ -924,8 +941,9 @@ De-projectization Check：
 
 ## Structural Index / Graphify / CodeGraph
 - Structural Index 是代码结构定位加速层，不是事实源、计划源或交付证据源。源码、测试、三文件、Final Evidence Ledger、Release Artifact Source Gate 和 reviewer disposition 仍是权威。
+- `.agents/references/project-conventions.md#Source Root Registry` 是稳定 source-root 来源；`task_plan.md#Affected Source Roots` 只记录当前任务选择，`progress.md#Source Roots / Repos Touched` 只记录本轮实际触碰和证据。
 - Provider 以 `.agents/references/project-conventions.md` 为准：`none / graphify / codegraph / both`。默认 `none`；每个 source root 优先只选一个 provider，除非任务明确需要 Graphify 的审计报告和 CodeGraph 的实时调用链互补。
-- 状态以 `.agents/references/project-conventions.md` 为准：`disabled / missing / enabled-fresh / enabled-stale / trial`。`enabled-fresh` 可辅助结构定位；`enabled-stale` 只能作为历史参考并必须说明 stale。
+- 状态以 `.agents/references/project-conventions.md` 为准：`disabled / missing / enabled-fresh / enabled-stale / trial`。`enabled-fresh` 可辅助结构定位；`enabled-stale` 只能作为历史参考并必须说明 stale。freshness 是 per-root；一个 root 的 fresh / stale / trial 不能外推到另一个 root。
 - Graphify 适合可审计结构报告和跨文档知识图谱；受控刷新入口是 `.agents/scripts/graphify-refresh.sh`，先 `--dry-run`，用户确认后才 `--yes`。
 - CodeGraph 适合实时调用链、caller / callee、impact、symbol search 和 affected files / tests 线索；只能作为项目级显式试点或已配置 MCP 只读工具使用，不默认全局安装，不自动修改 `AGENTS.md`、hooks 或三文件。
 - Structural Index Decision modes：
@@ -942,10 +960,10 @@ De-projectization Check：
   - release 遇到 external-system、生产部署、权限认证、数据链路或产物影响面任务时至少检查已有 metadata / index status 的 freshness；freshness check 不等于自动刷新、建索引或 watch。
 - CodeGraph 试点治理：
   - 试点只升级只读查询能力，不升级默认建索引、watch 或 MCP 自动接管。
-  - `query-existing` 只能读取显式查询摘要 / MCP 只读结果；必须记录 query intent、source root、max queries、summary path 和 `source_confirmed`。
-  - CodeGraph 结论必须回到源码或测试二次确认；未确认前只能写“candidate impact / candidate caller”，不能写成 PASS evidence、release evidence 或 reviewer final fact。
+  - `query-existing` 只能读取显式查询摘要 / MCP 只读结果；必须记录 query intent、`source_root_id`、source root、root freshness、max queries、summary path、`source_confirmed` 和 `source_confidence`。
+  - CodeGraph 结论必须回到源码或测试二次确认；`source_confidence=source-confirmed / test-confirmed` 才能支撑影响面收敛；`index-candidate / stale-candidate / unknown` 只能作为候选线索，不能写成 PASS evidence、release evidence 或 reviewer final fact。
   - `trial-index-codegraph` 只能在项目 owner 明确同意后使用；watch 不得作为 release gate 或默认开发后台进程。
-  - `affected-tests`、`callers` 或 `callees` 为空是 limitation signal，不是安全缩小测试范围的证据；不得仅凭空结果删除 Verification Matrix、Test Evidence Gate 或 focused tests。
+  - `affected-tests`、`callers` 或 `callees` 为空是 limitation signal，不是安全缩小测试范围的证据；不得仅凭空结果删除 Verification Matrix、Test Evidence Gate、focused tests、release/source 风险或 reviewer follow-up。
 - 试点收益评估：
   - 实际使用 Graphify / CodeGraph 辅助定位、显式试点或收集指标时，在 `progress.md#Structural Index Pilot Effect` 记录 decision_changed、avoided_wrong_edit、tests_or_files_discovered、false_negative_or_empty_signal、elapsed_or_saved_time、artifact_size_or_cost、source_confirmed 和 disposition。
   - `useful` 至少要有一个可复核收益信号：改变实现 / 验证计划、发现人工检索容易漏掉的相关源码或测试、避免错误修改、缩短重复定位，且必须 `source_confirmed=yes`。

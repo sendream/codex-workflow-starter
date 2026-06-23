@@ -1,10 +1,10 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260621-requirement-reconciliation-oracle`
-- Current task: add a lightweight requirement reconciliation and test-oracle independence guard so "tests pass" cannot hide a requirement mismatch.
-- User request: implement the agreed optimization after multi-view research on PM / QA / acceptance roles, BDD / Example Mapping, and agent eval practices.
-- Current phase: ready_to_submit.
+- Active task id: `20260622-source-root-typed-evidence-hardening`
+- Current task: harden workflow closeout around source-root boundaries, typed evidence references, release-source drift checks, Structural Index / CodeGraph confidence, and active slice rollover.
+- User request: implement the agreed repair plan after multi-agent review of recurring archive / manifest / source-root / evidence-governance failures.
+- Current phase: validation.
 
 ## Workflow Routing
 | item | value |
@@ -13,73 +13,78 @@
 | Impact Scope | cross-package |
 | Repo Class | workflow-source-repo |
 | Task path | complex-task path |
-| Reason | Updates starter-pack templates, workflow references, code review guidance, traceability validator, smoke, and behavior evals. |
+| Reason | Updates starter-pack templates, workflow references, closeout / release validators, shared routing helpers, smoke, and behavior evals. |
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| R1 | Complex/high/release work should distinguish requirement correctness from test success. | `progress.md` exposes `Requirement Reconciliation`, and docs state mismatch / needs-human-check cannot be unconditional PASS. | smoke + diff |
-| R2 | Test expected values should not be derived only from the implementation under test. | `task_plan.md` Verification Matrix records `test oracle / independence`; docs and review guidance describe acceptable oracle sources. | smoke + code_review diff |
-| R3 | Existing `Requirement Contract`, `Behavior Scenarios`, `Verification Matrix`, and `Final Evidence Ledger` remain the single chain; no second ledger is introduced. | No new runner, memory, root state, scenario ledger, or separate test matrix added. | diff review |
-| R4 | Deterministic validation should block explicit requirement mismatch with PASS evidence. | `validate-traceability.py --strict-trigger` rejects `Requirement Reconciliation` mismatch / needs-human-check conflicts with matching PASS ledger rows, rejects unlinked / unknown blocking reconciliation rows, and rejects unresolved `test oracle / independence` with PASS evidence. | behavior eval |
-| R5 | Fast path and ordinary standard tasks should not gain mandatory product-role ceremony. | The root AGENTS route remains thin; requirement reconciliation lives in templates/details and is only checked when present or strict task uses the chain. | context-select smoke |
+| R1 | Workflow closeout must distinguish real source roots from runtime/generated/archive directories. | Templates and project conventions expose Source Root Registry / Source Roots touched; strict closeout rejects missing or invalid source-root closeout where required. | smoke + behavior eval |
+| R2 | Evidence identifiers must be typed so commit refs, source-file refs, waivers, and run manifests are not conflated. | Closeout validator rejects commit refs masquerading as `run_id`, and command PASS evidence still needs a real run manifest where required. | behavior eval |
+| R3 | Release-source packets must separate current-worktree validation from historical packet audit. | Default validation detects current source drift; `--historical-packet` only relaxes current-worktree comparison, not packet self-consistency. | behavior eval |
+| R4 | Structural Index / Graphify / CodeGraph output must remain candidate evidence until confirmed by source or tests. | Templates and docs require root-bound query plans, per-root freshness, and source confidence; index-only output cannot shrink verification or final-pass release evidence. | smoke |
+| R5 | Long tasks need a lightweight active slice / rollover boundary without a new runner or second state source. | `progress.md` template exposes active slice and rollover fields; docs describe rollover as state hygiene, not runtime orchestration. | smoke + diff review |
 
 ## Behavior Scenarios
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|
-| S1 | main Codex | behavior task has tests passing but implementation drifts from requirement | closing task | workflow records requirement mismatch and does not allow unconditional PASS | negative | R1 | validator | behavior eval | pass |
-| S2 | QA / coverage lens | expected output could be copied from implementation | planning verification | Verification Matrix records independent oracle source or needs-human-check / waiver | boundary | R2 | smoke / review | template assertion | pass |
-| S3 | workflow maintainer | adding the guard | implementing docs/templates | no second ledger, runner, memory, or root state is created | boundary | R3 | diff review | diff | pass |
-| S4 | traceability validator | progress has `Requirement Reconciliation` mismatch / needs-human-check, unlinked or unknown blocking reconciliation, or unresolved oracle with PASS ledger | strict validation runs | validator fails with a reconciliation / oracle conflict | negative | R4 | behavior eval | manifest | pass |
-| S5 | fast path task | root AGENTS remains thin | context-select runs on fast/doc-only prompts | workflow-details is not pulled into must-read and budget stays within limit | regression | R5 | smoke | manifest | pass |
+| S1 | main Codex closing a task | project root is not a git worktree or multiple roots are touched | strict closeout runs | missing `Source Roots / Repos Touched` is rejected | negative | R1 | validator | behavior eval | pass |
+| S2 | closeout validator | a commit ref is written as a run id | strict closeout runs | typed/non-run evidence ref is rejected as a run manifest | negative | R2 | validator | behavior eval | pass |
+| S3 | release reviewer | source file changed after release-source packet capture | release-source validator runs in default mode | current-worktree drift is rejected | negative | R3 | validator | behavior eval | pass |
+| S4 | archived release audit | archived packet is no longer checked against current worktree | release-source validator runs with `--historical-packet` | packet schema/self-consistency is still validated | boundary | R3 | validator | behavior eval | pass |
+| S5 | developer using CodeGraph / Structural Index | index result is stale or index-only | task planning / closeout uses it | result is treated as candidate, not final evidence | boundary | R4 | smoke | template assertion | pass |
+| S6 | long-running task | active slice is too broad or stale | progress is resumed | rollover state is visible and can trigger a clean next active slice | boundary | R5 | smoke | template assertion | pass |
+
+## Affected Source Roots
+| root_id | repo_id | source_root | reason | structural_index_provider | evidence expectation |
+|---|---|---|---|---|---|
+| workflow-source | codex-workflow-starter | `.` | workflow source and starter-pack files updated | not-needed | local validation commands and diff review |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | blocking | evidence |
 |---|---|---|---|---|---|---|---|
-| R1 | S1 | negative | smoke / diff | progress template and workflow-details define requirement reconciliation | requirement-contract | block | `.agent-state/runs/20260621-requirement-reconciliation-round3-smoke/manifest.json` |
-| R2 | S2 | boundary | smoke / diff | task plan template has `test oracle / independence`; code review checks oracle independence | requirement-contract / independent-fixture | block | `.agent-state/runs/20260621-requirement-reconciliation-round3-smoke/manifest.json` |
-| R3 | S3 | boundary | diff review | no new second state source, runner, memory, or ledger | negative-constraints | block | `.agent-state/runs/20260621-requirement-reconciliation-round3-final5-diff-check/manifest.json` |
-| R4 | S4 | negative | behavior eval | mismatch + PASS, needs-human-check + PASS, unlinked / unknown / partially unknown blocking reconciliation, acceptance-first matching, and unresolved oracle + PASS fixtures are covered | independent-fixture | block | `.agent-state/runs/20260621-requirement-reconciliation-round3-evals/manifest.json` |
-| R5 | S5 | regression | py_compile / smoke / eval / source self-check / diff check | changed scripts compile; eval, smoke, starter-pack contract and root traceability pass; fast path budget preserved | existing-workflow-invariants | block | `.agent-state/runs/20260621-requirement-reconciliation-round3-pycompile/manifest.json`; `.agent-state/runs/20260621-requirement-reconciliation-round3-smoke/manifest.json`; `.agent-state/runs/20260621-requirement-reconciliation-round3-evals/manifest.json`; `.agent-state/runs/20260621-requirement-reconciliation-round3-self-check-pass/manifest.json`; `.agent-state/runs/20260621-requirement-reconciliation-round3-final5-root-traceability/manifest.json`; `.agent-state/runs/20260621-requirement-reconciliation-round3-final5-diff-check/manifest.json` |
+| R1 | S1 | negative | behavior eval / smoke | source-root closeout section and invalid/missing-root fixtures | independent-fixture | block | local eval output |
+| R2 | S2 | negative | behavior eval | typed non-run ref cannot satisfy run manifest evidence | independent-fixture | block | local eval output |
+| R3 | S3,S4 | negative / boundary | behavior eval | release-source drift fails by default; historical packet mode remains schema/self-consistency only | independent-fixture | block | local eval output |
+| R4 | S5 | boundary | smoke / diff | Structural Index query plan, source confidence ladder, per-root CodeGraph freshness docs | template assertion | block | local smoke output |
+| R5 | S6 | boundary | smoke / diff | progress template has active slice / rollover fields and docs define rollover semantics | template assertion | block | local smoke output |
 
 ## Scope
 - In scope:
   - `starter-pack/project/.agents/templates/task_plan.md`
   - `starter-pack/project/.agents/templates/progress.md`
+  - `starter-pack/project/.agents/references/project-conventions.md`
   - `starter-pack/project/.agents/references/workflow-details.md`
   - `starter-pack/project/.agents/references/validator-map.md`
-  - `starter-pack/project/code_review.md`
-  - `starter-pack/project/.agents/scripts/validate-traceability.py`
-  - `starter-pack/project/.agents/scripts/run-workflow-evals.sh`
+  - `starter-pack/project/.agents/scripts/workflow_routing.py`
+  - `starter-pack/project/.agents/scripts/validate-task-closeout.py`
+  - `starter-pack/project/.agents/scripts/validate-release-artifact-source.py`
   - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
-  - `starter-pack/scripts/verify-starter-pack-contract.sh`
+  - `starter-pack/project/.agents/scripts/run-workflow-evals.sh`
   - `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py`
-  - `starter-pack/project/.agents/evals/case-51-test-evidence-diversity.md`
-  - `starter-pack/project/.agents/evals/case-56-requirement-reconciliation.md`
-  - `starter-pack/README.md`
-  - `codex_multi_project_final_total_v5.md`
+  - `starter-pack/project/.agents/evals/case-57-source-roots-and-typed-evidence.md`
   - root three files
 - Out of scope:
   - business project sync
-  - default Cucumber / Gherkin / Pact setup
-  - new role pipeline, runner, memory, or second state source
-  - mandatory full PM / QA / Acceptance process for fast path
+  - default dynamic workflow runner
+  - automatic CodeGraph / Graphify rebuild or watch hooks
+  - full migration of every legacy Markdown table parser
+  - release/deploy execution
 
 ## Negative Constraints
-- Do not make tests the source of truth for product intent.
-- Do not add a second `Scenario Evidence Ledger`, test matrix, root workflow JSON, or memory runtime.
-- Do not force all roles to participate in every task.
-- Do not expand project `AGENTS.md` beyond thin-root budget.
+- Do not create a new workflow state source, root workflow JSON, runner, memory DB, or campaign runtime.
+- Do not treat Structural Index / Graphify / CodeGraph output as final evidence without source/test confirmation.
+- Do not let archived release packets silently validate against the current worktree unless explicitly requested.
+- Do not make fast path tasks fill source-root / rollover sections unless a trigger is present.
 
 ## Execution Table
 | slice_id | slice_type | files | action | acceptance | verify | done |
 |---|---|---|---|---|---|---|
-| E1 | templates | task_plan / progress | add oracle independence and Requirement Reconciliation | R1-R2 | smoke | done |
-| E2 | docs/review | workflow-details / validator-map / code_review | document requirement reconciliation and test oracle checks | R1-R3 | smoke | done |
-| E3 | validator | validate-traceability.py | reject explicit mismatch / needs-human-check with PASS ledger, unlinked blocking rows, and unresolved oracle PASS rows | R4 | py_compile + eval | done |
-| E4 | eval/smoke | behavior runner / case docs / smoke | add negative fixtures and structural assertions | R4-R5 | eval + smoke | done |
-| E5 | root state | root three files | switch active task and preserve evidence paths | handoff | diff check | done |
+| E1 | templates/docs | task_plan / progress / project-conventions / workflow-details / validator-map | add source-root, typed evidence, Structural Index confidence, rollover guidance | R1,R2,R4,R5 | smoke | done |
+| E2 | validators | workflow_routing / validate-task-closeout / validate-release-artifact-source | add source-root parsing, typed evidence parsing, strict closeout, release drift / historical packet mode | R1-R3 | py_compile + eval | done |
+| E3 | eval/smoke | behavior runner / case-57 / smoke / eval registry | add deterministic negative and boundary fixtures | R1-R5 | eval + smoke | done |
+| E4 | root state | root three files | switch active task and preserve concise handoff | handoff | diff check | in_progress |
 
 ## Risks
-- The validator only catches explicit mismatch / needs-human-check conflicts; it cannot automatically judge product semantics.
-- Requirement Reconciliation is useful for complex/high/release behavior work, but should stay optional/omitted for fast path and ordinary standard tasks.
+- The closeout validator now covers source-root closeout and typed evidence refs, but some lower-impact validators still use local Markdown table parsing and should migrate gradually.
+- Historical release packet mode is intentionally narrow; using it for current release readiness would be a workflow misuse.
+- CodeGraph / Structural Index pilot benefits still need real-project observation before being promoted beyond candidate-evidence policy.

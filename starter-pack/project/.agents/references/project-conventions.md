@@ -88,6 +88,14 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - 是否允许创建 worktree：待填写
 - 是否需要用户确认后再做的大动作：待填写
 
+## Source Root Registry
+> 稳定 source-root 注册表，只记录长期项目边界；不是当前任务状态源。当前任务实际碰到哪些 root，写 `progress.md#Source Roots / Repos Touched`。多 git root、项目根不是 git root、release/external-system、Structural Index 查询或 CodeGraph 试点时优先维护本表。
+> `source_root` 应是最小真实源码根；不要指向 `.agent-state/`、`.agents/tasks/`、Graphify / CodeGraph 输出、依赖、构建产物、缓存、日志、归档或运行数据。单仓项目可用 `.`，但必须确认 `.gitignore` / ignore 边界排除了生成物和运行数据。
+
+| root_id | repo_id | vcs_root | source_root | language / runtime | build target | test target | owner | evidence_scope | release_artifact_scope | structural_index_provider | status | refresh_when |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| not-needed / backend | repo / not-needed | `.` / `backend` / not-needed | `src` / `backend` / not-needed | Java / Node / Python / mixed / 待填写 | not-needed / 待填写 | not-needed / 待填写 | 待填写 | run-manifest / release-source / source-file / not-needed | none / jar / dist / container / package / not-needed | none / graphify / codegraph / both | active / disabled / legacy / not-needed | source root moved; build/test target changed; index provider changed; release scope changed |
+
 ## Structural Index policy
 - Provider: none / graphify / codegraph / both
 - Provider rule: 默认 `none`；每个 source root 优先只选一个 provider。`both` 只在任务同时需要 Graphify 可审计报告和 CodeGraph 实时调用链 / impact 查询时使用。
@@ -97,12 +105,12 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - 是否提交 `graphify-out/` / `.codegraph/` / `codegraph-out/`：默认否；这些是本地派生物或缓存，不进入业务 Git / 交付包
 - 是否提交原始图数据：默认否；业务子仓库应忽略 `src/graphify-out/`、`.codegraph/`、`codegraph-out/` 或等效结构索引输出目录
 - Structural index owner：待填写
-- Source roots：待填写；必须是真实业务源码目录，禁止使用项目根目录 `.`
+- Source roots：以 `Source Root Registry.root_id/source_root` 为准；Structural Index 查询必须绑定 `root_id`，禁止直接扫 `.agent-state`、`.agents/tasks`、Graphify / CodeGraph 输出、依赖、构建产物、缓存、日志、归档或运行数据
 - Graphify 生成入口：`.agents/scripts/graphify-refresh.sh --dry-run <source-root> [...]`，确认后再运行 `.agents/scripts/graphify-refresh.sh --yes <source-root> [...]`
 - CodeGraph 入口：待填写；只能作为项目级显式试点或已配置 MCP 只读工具使用，禁止默认全局安装、自动 watch 或自动修改 hooks / 三文件
 - CodeGraph trial metadata path：not-needed / 待填写；必须位于 `.agent-state/runs/<run_id>/...` 或项目显式允许的本地派生 cache，不得成为状态源
-- CodeGraph last query / index status：not-needed / unknown / fresh / stale / trial；写明来源、时间、scope/source roots 和 owner
-- CodeGraph freshness rule：not-needed / 待填写；默认只信显式查询或试点 metadata，不从默认 hook 推断 freshness
+- CodeGraph per-root freshness：每个 `root_id` 单独记录 `fresh / stale / missing / unknown / trial`、metadata path、query time、source snapshot；不要用一个项目级 freshness 代表所有 source root
+- CodeGraph freshness rule：not-needed / 待填写；默认只信显式查询或试点 metadata，不从默认 hook 推断 freshness。空结果、stale root 或 index-only confidence 只能缩小候选阅读范围，不能缩小验证范围、不能作为 PASS / release evidence
 - Decision modes：`none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query`；默认 `none`，优先 `query-existing`；Graphify 刷新用 `refresh-and-query`，CodeGraph 建索引用 `trial-index-codegraph`，二者都必须显式授权
 - Last generated：无 / 待填写
 - Source snapshot：由 `graphify-refresh.sh --yes` 写入 `graphify-out/REFRESH_METADATA.md`；stale checker 优先按 snapshot 判断，旧 metadata 才 fallback 到文件 mtime

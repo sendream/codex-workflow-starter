@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 
 import markdown_table as md
 
@@ -13,6 +14,7 @@ HIGH_RISK_TIERS = {"high", "release"}
 RISK_TIER_RANK = {value: index for index, value in enumerate(VALID_RISK_TIERS)}
 IMPACT_SCOPE_RANK = {value: index for index, value in enumerate(VALID_IMPACT_SCOPES)}
 ROUTING_HEADINGS = ("Workflow Routing", "Risk Tier", "Impact Scope")
+SOURCE_ROOT_REGISTRY_HEADING = "Source Root Registry"
 
 # Shared workflow enums. Validators import these constants so Markdown prompts,
 # templates, and deterministic checks do not grow separate state machines.
@@ -26,6 +28,17 @@ RELEASE_SOURCE_MODES = {
     "allowed-diff-build",
     "blocked",
     "not-needed",
+}
+EVIDENCE_REF_TYPES = {
+    "run",
+    "manifest",
+    "artifact",
+    "release-source",
+    "source-file",
+    "commit-ref",
+    "push-ref",
+    "waiver",
+    "manual",
 }
 
 REVIEWER_TRIGGER_DECISIONS = {"not-needed", "assessment-only", "preferred"}
@@ -93,6 +106,27 @@ class TaskRouting:
     impact_scope: RoutingField | None
 
 
+@dataclass(frozen=True)
+class SourceRoot:
+    root_id: str
+    repo_id: str
+    vcs_root: str
+    source_root: str
+    status: str
+    evidence_scope: str
+    structural_index_provider: str
+    refresh_when: str
+
+
+@dataclass(frozen=True)
+class EvidenceRef:
+    ref_type: str
+    target: str
+    root_id: str | None
+    path: str | None
+    raw: str
+
+
 def clean_cell(value: str) -> str:
     return md.clean_cell(value)
 
@@ -157,6 +191,53 @@ def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
             continue
         rows.append(dict(zip(header, cells)))
     return rows
+
+
+def parse_source_root_registry(markdown_text: str) -> dict[str, SourceRoot]:
+    roots: dict[str, SourceRoot] = {}
+    for row in extract_table(markdown_text, SOURCE_ROOT_REGISTRY_HEADING):
+        root_id = clean_cell(row.get("root_id", "") or row.get("id", ""))
+        if not root_id or root_id.lower() in {"not-needed", "待填写", "none"}:
+            continue
+        source_root = clean_cell(row.get("source_root", "") or row.get("path", ""))
+        if not source_root:
+            continue
+        roots[root_id] = SourceRoot(
+            root_id=root_id,
+            repo_id=clean_cell(row.get("repo_id", "")),
+            vcs_root=clean_cell(row.get("vcs_root", "")),
+            source_root=source_root,
+            status=clean_cell(row.get("status", "")),
+            evidence_scope=clean_cell(row.get("evidence_scope", "")),
+            structural_index_provider=clean_cell(row.get("structural_index_provider", "")),
+            refresh_when=clean_cell(row.get("refresh_when", "")),
+        )
+    return roots
+
+
+def parse_evidence_ref(value: str) -> EvidenceRef | None:
+    raw = clean_cell(value)
+    if not raw or ":" not in raw:
+        return None
+    ref_type, rest = raw.split(":", 1)
+    ref_type = ref_type.strip().lower().replace("_", "-")
+    rest = rest.strip()
+    if ref_type not in EVIDENCE_REF_TYPES or not rest:
+        return None
+    root_id: str | None = None
+    path: str | None = None
+    if ref_type == "source-file":
+        if ":" not in rest:
+            return EvidenceRef(ref_type=ref_type, target=rest, root_id=None, path=None, raw=raw)
+        root_id, path = rest.split(":", 1)
+        root_id = clean_cell(root_id)
+        path = clean_cell(path)
+        if not root_id or not path:
+            return EvidenceRef(ref_type=ref_type, target=rest, root_id=root_id or None, path=path or None, raw=raw)
+        posix = PurePosixPath(path)
+        if posix.is_absolute() or ".." in posix.parts:
+            return EvidenceRef(ref_type=ref_type, target=rest, root_id=root_id, path=path, raw=raw)
+    return EvidenceRef(ref_type=ref_type, target=rest, root_id=root_id, path=path, raw=raw)
 
 
 def _field_key(raw_key: str, heading: str) -> str | None:

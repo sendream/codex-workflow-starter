@@ -34,6 +34,10 @@ def write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+def sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def relative_file_snapshot(root: Path) -> dict[str, str]:
     snapshot: dict[str, str] = {}
     for path in root.rglob("*"):
@@ -3638,6 +3642,11 @@ def closeout_fixture(root: Path, kind: str) -> None:
 | code_review | enhanced-review | progress.md#Role Review Summary |
 | task_closeout | strict-pass | validate-task-closeout.py |
 
+## Source Roots / Repos Touched
+| root_id | repo_id | vcs_root | source_root | status | dirty_status | commit_or_ref | evidence_manifest | notes |
+|---|---|---|---|---|---|---|---|---|
+| app | app | . | . | verified | clean | not-needed | .agent-state/runs/r1/manifest.json | fixture root is a temporary non-git project root |
+
 ## Execution Loop Health
 | item | value |
 |---|---|
@@ -3897,6 +3906,19 @@ def closeout_fixture(root: Path, kind: str) -> None:
 | prohibited_actions | release / deploy / push / DB write / external-write / secrets |
 """,
         )
+    if kind == "typed-non-run-run-id":
+        progress_text = (root / "progress.md").read_text(encoding="utf-8")
+        progress_text += """
+## Run Evidence
+| run_id | trace_id | tool / command | status | manifest / artifact | notes |
+|---|---|---|---|---|---|
+| git-commit-deadbeef | not-needed | git commit | pass | commit-ref:deadbeef | commit fact, not a run manifest |
+"""
+        write(root / "progress.md", progress_text)
+    if kind == "missing-source-roots":
+        progress_text = (root / "progress.md").read_text(encoding="utf-8")
+        progress_text = re.sub(r"(?ms)^## Source Roots / Repos Touched\n.*?(?=^## Execution Loop Health)", "", progress_text)
+        write(root / "progress.md", progress_text)
     write(
         root / "findings.md",
         """# Findings
@@ -5747,6 +5769,77 @@ def release_artifact_signal_fixture(root: Path, kind: str) -> None:
 
     write(root / "task_plan.md", "# Task Plan\n\n" + task_body)
     write(root / "progress.md", "# Progress\n\n" + progress_body)
+
+
+def release_source_packet_fixture(root: Path, kind: str) -> None:
+    packet = root / ".agent-state" / "runs" / "r1" / "release-source"
+    source_text = "release source v1\n"
+    current_text = "release source v2\n" if kind == "drift" else source_text
+    source_sha = sha256_text(source_text)
+    artifact_sha = "a" * 64
+    write(root / "src" / "app.txt", current_text)
+    write(packet / "git-status-short.txt", " M src/app.txt\n")
+    write(packet / "git-diff-stat.txt", " src/app.txt | 1 +\n")
+    write(packet / "changed-files.txt", "src/app.txt\n")
+    write(packet / "changed-source-files.txt", "src/app.txt\n")
+    write(packet / "artifact-sha256.txt", f"{artifact_sha}  app.tar.gz\n")
+    changed_files: object = ["src/app.txt"]
+    if kind == "manifest-extra":
+        changed_files = ["src/app.txt", "src/extra.txt"]
+    write(
+        packet / "source-manifest.json",
+        json.dumps(
+            {
+                "build_command": "tar -czf app.tar.gz src/app.txt",
+                "created_at": "2026-06-22T00:00:00Z",
+                "artifact_sha256": artifact_sha,
+                "changed_source_files": changed_files,
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+    )
+    write(
+        packet / "intended-source-files.json",
+        json.dumps(
+            {
+                "schema_version": "release-source-intended-files-v1",
+                "files": [
+                    {
+                        "path": "src/app.txt",
+                        "sha256": source_sha,
+                        "reason": "release source input",
+                    }
+                ],
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+    )
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Workflow Routing
+- Risk Tier：release
+- Impact Scope：external-system
+""",
+    )
+    write(
+        root / "progress.md",
+        f"""# Progress
+
+## Release Artifact Source Gate
+| item | value |
+|---|---|
+| Artifact | package |
+| Required | yes |
+| Source mode | source-manifest-build |
+| Release-source packet | .agent-state/runs/r1/release-source |
+| Artifact sha256 | {artifact_sha} |
+| Explicit user risk acceptance | none |
+""",
+    )
 
 
 def tooling_policy_approval_fixture(root: Path, policy_kind: str) -> None:
@@ -7799,6 +7892,79 @@ def main() -> int:
             result.returncode != 0
             and '"strict_trigger_required": true' in result.stdout
             and "strict trigger" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        release_source_packet_fixture(tmp_root / "release-source-current-drift", "drift")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-release-artifact-source.py"),
+                "--root",
+                str(tmp_root / "release-source-current-drift"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "release source validator rejects current-worktree intended source drift",
+            result.returncode != 0 and "release-source drift" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-release-artifact-source.py"),
+                "--root",
+                str(tmp_root / "release-source-current-drift"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--historical-packet",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "release source validator accepts archived packet self-consistency with historical-packet",
+            result.returncode == 0 and '"validation_scope": "historical-packet"' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        release_source_packet_fixture(tmp_root / "release-source-manifest-extra", "manifest-extra")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-release-artifact-source.py"),
+                "--root",
+                str(tmp_root / "release-source-manifest-extra"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--historical-packet",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "release source validator rejects source-manifest files missing from intended-source-files",
+            result.returncode != 0 and "changed_source_files contains files not listed" in result.stdout,
             result.stdout,
             result.stderr,
         )
@@ -12538,6 +12704,58 @@ def main() -> int:
         failures += expect(
             "task closeout validator rejects artifact-only run evidence without manifest",
             result.returncode != 0 and "referenced run manifest failed" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-typed-non-run-run-id", "typed-non-run-run-id")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-typed-non-run-run-id"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects commit refs masquerading as run_id",
+            result.returncode != 0 and "non-run reference" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-missing-source-roots", "missing-source-roots")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-missing-source-roots"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects non-git strict closeout without source roots",
+            result.returncode != 0 and "Source Roots / Repos Touched" in result.stdout,
             result.stdout,
             result.stderr,
         )

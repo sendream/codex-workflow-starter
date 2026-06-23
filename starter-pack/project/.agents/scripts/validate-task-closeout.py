@@ -22,6 +22,39 @@ RUN_ID_PATTERNS = (
     re.compile(r"(?:Run ID|run_id)\s*[:：]\s*`?([^`\n]+?)`?\s*$", re.IGNORECASE | re.MULTILINE),
 )
 RUN_ID_VALUE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+NON_RUN_REFERENCE_PREFIXES = (
+    "git-commit-",
+    "git-push-",
+    "commit-ref-",
+    "push-ref-",
+)
+TYPED_NON_RUN_REF_PREFIXES = (
+    "commit-ref:",
+    "push-ref:",
+    "source-file:",
+    "artifact:",
+    "release-source:",
+    "waiver:",
+    "manual:",
+)
+SOURCE_ROOT_DENIED_PARTS = {
+    ".agent-state",
+    ".agents/tasks",
+    ".agents/runs",
+    "graphify-out",
+    "codegraph-out",
+    ".codegraph",
+    "node_modules",
+    "dist",
+    "build",
+    "coverage",
+    ".next",
+    "target",
+    ".venv",
+    "__pycache__",
+}
+SOURCE_ROOT_FINAL_STATUSES = {"declared", "touched", "verified"}
+SOURCE_ROOT_ALLOWED_DIRTY = {"clean", "not-needed", "not needed"}
 COMMAND_EVIDENCE_SIGNAL_RE = re.compile(
     r"(\bpytest\b|\bpython3?\b|\bbash\b|\bsh\b|\bnpm\b|\bpnpm\b|\byarn\b|\bnode\b|\bgo\s+test\b|"
     r"\bmvn\b|\bgradle\b|\bcargo\b|\bgit\s+diff\b|\bpy_compile\b|run-workflow-evals|"
@@ -254,6 +287,27 @@ def valid_run_id(value: str) -> bool:
     return bool(RUN_ID_VALUE_RE.fullmatch(value))
 
 
+def is_non_run_reference_id(value: str) -> bool:
+    normalized = clean(value).lower()
+    return normalized.startswith(NON_RUN_REFERENCE_PREFIXES)
+
+
+def has_typed_non_run_reference(value: str) -> bool:
+    normalized = clean(value).lower()
+    return any(prefix in normalized for prefix in TYPED_NON_RUN_REF_PREFIXES) or any(
+        prefix in normalized for prefix in NON_RUN_REFERENCE_PREFIXES
+    )
+
+
+def has_run_manifest_reference(value: str) -> bool:
+    cleaned = clean(value)
+    if "manifest:" in cleaned.lower():
+        ref = wr.parse_evidence_ref(cleaned)
+        if ref and ref.ref_type == "manifest" and MANIFEST_RE.search(ref.target):
+            return True
+    return bool(MANIFEST_RE.search(cleaned))
+
+
 def is_template_path(path: Path) -> bool:
     return ".agents/templates" in path.as_posix()
 
@@ -392,7 +446,7 @@ def run_ids_from_text(value: str) -> set[str]:
     run_ids: set[str] = set()
     run_ids.update(MANIFEST_RE.findall(value))
     run_ids.update(RUN_ARTIFACT_RE.findall(value))
-    return {run_id for run_id in run_ids if valid_run_id(run_id)}
+    return {run_id for run_id in run_ids if valid_run_id(run_id) and not is_non_run_reference_id(run_id)}
 
 
 def structured_run_ids(markdown_text: str) -> list[str]:
@@ -431,9 +485,14 @@ def structured_run_ids(markdown_text: str) -> list[str]:
                     continue
                 row = dict(zip(header, cells))
                 for key, value in row.items():
-                    if key in {"run_id", "run"} and valid_run_id(value):
+                    if key in {"run_id", "run"} and valid_run_id(value) and not is_non_run_reference_id(value):
                         run_ids.add(value)
-                if "item" in row and normalize_key(row["item"]) in {"run_id", "run"} and valid_run_id(row.get("value", "")):
+                if (
+                    "item" in row
+                    and normalize_key(row["item"]) in {"run_id", "run"}
+                    and valid_run_id(row.get("value", ""))
+                    and not is_non_run_reference_id(row.get("value", ""))
+                ):
                     run_ids.add(row["value"])
     return sorted(run_ids)
 
@@ -455,7 +514,7 @@ def evidence_referenced_run_ids(task_plan_text: str, progress_text: str, finding
         for row in extract_table(text, heading):
             for key in keys:
                 value = clean(row.get(key, ""))
-                if key == "run_id" and valid_run_id(value):
+                if key == "run_id" and valid_run_id(value) and not is_non_run_reference_id(value):
                     run_ids.add(value)
                 run_ids.update(run_ids_from_text(value))
 
@@ -470,7 +529,7 @@ def referenced_run_evidence_ids(progress_text: str) -> list[str]:
     run_ids: set[str] = set()
     for row in extract_table(progress_text, "## Run Evidence"):
         value = clean(row.get("run_id", ""))
-        if valid_run_id(value):
+        if valid_run_id(value) and not is_non_run_reference_id(value):
             run_ids.add(value)
     return sorted(run_ids)
 
@@ -849,7 +908,7 @@ def command_pass_without_manifest_check(progress_text: str) -> dict[str, Any]:
         if not COMMAND_EVIDENCE_SIGNAL_RE.search(combined):
             continue
         checked_rows += 1
-        if ".agent-state/runs/" not in combined and ".agents/runs/" not in combined and "manifest:" not in combined:
+        if not has_run_manifest_reference(combined) and ".agents/runs/" not in combined:
             errors.append(
                 f"ledger {acceptance_id}: command/terminal PASS evidence must reference .agent-state/runs/<run_id>/manifest.json or durable run artifact"
             )
@@ -863,11 +922,223 @@ def command_pass_without_manifest_check(progress_text: str) -> dict[str, Any]:
             continue
         checked_rows += 1
         combined = f"{artifact} {command}"
-        if ".agent-state/runs/" not in combined and ".agents/runs/" not in combined and "manifest:" not in combined:
+        if not has_run_manifest_reference(combined) and ".agents/runs/" not in combined:
             errors.append(
                 f"Validation command `{command}` passed without .agent-state/runs/<run_id>/manifest.json or durable run artifact"
             )
     return {"status": "pass" if not errors else "fail", "checked_rows": checked_rows, "errors": errors}
+
+
+def typed_reference_evidence_check(progress_text: str) -> dict[str, Any]:
+    errors: list[str] = []
+    checked_rows = 0
+    for row in extract_table(progress_text, "## Run Evidence"):
+        run_id = clean(row.get("run_id", ""))
+        status = clean(row.get("status", "")).lower()
+        combined = " ".join(clean(value) for value in row.values())
+        if not run_id or is_placeholder(run_id):
+            continue
+        if is_non_run_reference_id(run_id):
+            checked_rows += 1
+            if status in {"pass", "passed", "ok", "success"} and not has_run_manifest_reference(combined):
+                errors.append(
+                    f"Run Evidence row uses non-run reference `{run_id}` as run_id; move it to commit_ref/push_ref/source_ref notes or provide a run manifest"
+                )
+        ref = wr.parse_evidence_ref(run_id)
+        if ref and ref.ref_type != "run":
+            checked_rows += 1
+            errors.append(
+                f"Run Evidence run_id `{run_id}` is a typed {ref.ref_type} reference; use a real run id or move the reference to manifest/artifact/notes"
+            )
+
+    for row in extract_table(progress_text, "## Final Evidence Ledger"):
+        acceptance_id = clean(row.get("acceptance_id", "<unknown>"))
+        if acceptance_id.lower() in {"", "not-needed", "待填写"}:
+            continue
+        final_status = clean(row.get("final_status", "")).upper()
+        combined = " ".join(clean(value) for value in row.values())
+        if final_status != "PASS" or not COMMAND_EVIDENCE_SIGNAL_RE.search(combined):
+            continue
+        if has_typed_non_run_reference(combined) and not has_run_manifest_reference(combined):
+            checked_rows += 1
+            errors.append(
+                f"ledger {acceptance_id}: command PASS cannot rely only on commit/source/artifact typed refs; add .agent-state/runs/<run_id>/manifest.json"
+            )
+    return {"status": "pass" if not errors else "fail", "checked_rows": checked_rows, "errors": errors}
+
+
+def repo_relative_path(root: Path, value: str) -> tuple[Path | None, str | None]:
+    cleaned = clean(value)
+    if is_placeholder(cleaned) or is_not_needed_like(cleaned):
+        return None, "path is missing"
+    candidate = Path(cleaned)
+    if candidate.is_absolute():
+        return None, "path must be project-root relative"
+    if ".." in candidate.parts:
+        return None, "path must not contain .."
+    resolved = (root / candidate).resolve()
+    try:
+        resolved.relative_to(root.resolve())
+    except ValueError:
+        return None, "path must stay under project root"
+    return resolved, None
+
+
+def denied_source_root_part(root: Path, path: Path) -> str | None:
+    try:
+        rel = path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return "outside-project-root"
+    wrapped = f"/{rel}/"
+    for denied in SOURCE_ROOT_DENIED_PARTS:
+        if rel == denied or rel.startswith(f"{denied}/") or f"/{denied}/" in wrapped:
+            return denied
+    return None
+
+
+def git_worktree_info(path: Path) -> dict[str, Any]:
+    info: dict[str, Any] = {
+        "inside_work_tree": False,
+        "dirty_count": None,
+        "head": None,
+        "top_level": None,
+    }
+    try:
+        inside = subprocess.run(
+            ["git", "-C", str(path), "rev-parse", "--is-inside-work-tree"],
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return info
+    if inside.returncode != 0 or clean(inside.stdout).lower() != "true":
+        return info
+    info["inside_work_tree"] = True
+    for key, command in (
+        ("top_level", ["git", "-C", str(path), "rev-parse", "--show-toplevel"]),
+        ("head", ["git", "-C", str(path), "rev-parse", "--verify", "HEAD"]),
+    ):
+        try:
+            result = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if result.returncode == 0:
+            info[key] = clean(result.stdout.splitlines()[0] if result.stdout.splitlines() else "")
+    try:
+        status = subprocess.run(
+            ["git", "-C", str(path), "status", "--short"],
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return info
+    if status.returncode == 0:
+        info["dirty_count"] = len([line for line in status.stdout.splitlines() if line.strip()])
+    return info
+
+
+def source_root_rows_from_registry(root: Path) -> list[dict[str, str]]:
+    conventions = root / ".agents" / "references" / "project-conventions.md"
+    if not conventions.is_file():
+        return []
+    return extract_table(read_text(conventions), "## Source Root Registry")
+
+
+def real_source_root_rows(rows: list[dict[str, str]]) -> list[dict[str, str]]:
+    real: list[dict[str, str]] = []
+    for row in rows:
+        root_id = clean(row.get("root_id", "") or row.get("id", ""))
+        source_root = clean(row.get("source_root", "") or row.get("path", ""))
+        status = clean(row.get("status", "")).lower()
+        if is_placeholder(root_id) or is_placeholder(source_root) or is_not_needed_like(root_id) or is_not_needed_like(source_root):
+            continue
+        if status in {"not-needed", "not needed"}:
+            continue
+        real.append(row)
+    return real
+
+
+def source_roots_closeout_check(root: Path, progress_text: str, lifecycle_state: str, strict_required: bool) -> dict[str, Any]:
+    errors: list[str] = []
+    warnings: list[str] = []
+    progress_rows = real_source_root_rows(extract_table(progress_text, "## Source Roots / Repos Touched"))
+    registry_rows = real_source_root_rows(source_root_rows_from_registry(root))
+    root_git = git_worktree_info(root)
+    final_lifecycle = lifecycle_state in SUBMITTED_LIFECYCLE_STATES
+
+    if strict_required and not root_git["inside_work_tree"] and not progress_rows:
+        errors.append(
+            "strict closeout project root is not a git worktree; declare Source Roots / Repos Touched for every touched source root"
+        )
+    if progress_rows and not registry_rows:
+        warnings.append("Source Roots / Repos Touched exists but Source Root Registry is missing from .agents/references/project-conventions.md")
+
+    checked_roots: list[dict[str, Any]] = []
+    for row in progress_rows:
+        root_id = clean(row.get("root_id", "") or row.get("id", ""))
+        source_root_value = clean(row.get("source_root", "") or row.get("path", ""))
+        vcs_root_value = clean(row.get("vcs_root", "")) or source_root_value
+        status = clean(row.get("status", "")).lower()
+        dirty_status = clean(row.get("dirty_status", "")).lower()
+        evidence = clean(row.get("evidence_manifest", "") or row.get("evidence", "") or row.get("manifest", ""))
+        source_path, source_error = repo_relative_path(root, source_root_value)
+        vcs_path, vcs_error = repo_relative_path(root, vcs_root_value)
+        if source_error or source_path is None:
+            errors.append(f"Source Roots / Repos Touched {root_id}: invalid source_root `{source_root_value}` ({source_error})")
+            continue
+        denied = denied_source_root_part(root, source_path)
+        if denied:
+            errors.append(f"Source Roots / Repos Touched {root_id}: source_root points at generated/runtime/archive path `{denied}`")
+        if not source_path.exists():
+            errors.append(f"Source Roots / Repos Touched {root_id}: source_root does not exist: {source_root_value}")
+        if vcs_error or vcs_path is None:
+            errors.append(f"Source Roots / Repos Touched {root_id}: invalid vcs_root `{vcs_root_value}` ({vcs_error})")
+            vcs_path = source_path
+        git_info = git_worktree_info(vcs_path)
+        checked_roots.append(
+            {
+                "root_id": root_id,
+                "source_root": source_root_value,
+                "vcs_root": vcs_root_value,
+                "inside_work_tree": git_info["inside_work_tree"],
+                "dirty_count": git_info["dirty_count"],
+                "head": git_info["head"],
+                "status": status,
+                "dirty_status": dirty_status or "<missing>",
+                "evidence_manifest": evidence or "<missing>",
+            }
+        )
+        if status in {"blocked", "missing", "unknown"} and final_lifecycle:
+            errors.append(f"Source Roots / Repos Touched {root_id}: final closeout cannot keep status={status}")
+        if git_info["inside_work_tree"]:
+            dirty_count = git_info.get("dirty_count")
+            if final_lifecycle and dirty_count not in {0, None}:
+                errors.append(f"Source Roots / Repos Touched {root_id}: git worktree is dirty at final closeout ({dirty_count} entries)")
+        elif final_lifecycle:
+            if dirty_status not in SOURCE_ROOT_ALLOWED_DIRTY:
+                errors.append(
+                    f"Source Roots / Repos Touched {root_id}: non-git source root needs dirty_status=clean/not-needed with evidence at final closeout"
+                )
+        if final_lifecycle and status in SOURCE_ROOT_FINAL_STATUSES and not has_run_manifest_reference(evidence):
+            warnings.append(
+                f"Source Roots / Repos Touched {root_id}: final closeout should cite evidence_manifest=.agent-state/runs/<run_id>/manifest.json when available"
+            )
+
+    return {
+        "status": "pass" if not errors else "fail",
+        "root_git": root_git,
+        "progress_rows": len(progress_rows),
+        "registry_rows": len(registry_rows),
+        "checked_roots": checked_roots,
+        "errors": errors,
+        "warnings": warnings,
+    }
 
 
 def validate(
@@ -967,6 +1238,20 @@ def validate(
     command_evidence = command_pass_without_manifest_check(progress_text)
     checks["command_pass_evidence_manifest"] = command_evidence
     errors.extend(command_evidence["errors"])
+
+    typed_evidence_refs = typed_reference_evidence_check(progress_text)
+    checks["typed_evidence_refs"] = typed_evidence_refs
+    errors.extend(typed_evidence_refs["errors"])
+
+    source_roots = source_roots_closeout_check(
+        root,
+        progress_text,
+        lifecycle_state=active_lifecycle.get("lifecycle_state", ""),
+        strict_required=strict_required,
+    )
+    checks["source_roots_closeout"] = source_roots
+    errors.extend(source_roots["errors"])
+    warnings.extend(source_roots["warnings"])
 
     next_action_errors = validate_next_action_quality(progress_text)
     checks["next_action_quality"] = {"status": "pass" if not next_action_errors else "fail", "errors": next_action_errors}

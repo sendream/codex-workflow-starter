@@ -240,38 +240,84 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def validate_intended_source_files(root: Path, packet: Path, source_mode: str) -> list[str]:
+def source_root_registry(root: Path) -> dict[str, wr.SourceRoot]:
+    conventions = root / ".agents" / "references" / "project-conventions.md"
+    if not conventions.is_file():
+        return {}
+    return wr.parse_source_root_registry(conventions.read_text(encoding="utf-8"))
+
+
+def normalized_changed_source_files(values: Any) -> set[str]:
+    normalized: set[str] = set()
+    if not isinstance(values, list):
+        return normalized
+    for item in values:
+        if isinstance(item, str):
+            path = clean_cell(item)
+            if path:
+                normalized.add(path)
+        elif isinstance(item, dict):
+            path = clean_cell(str(item.get("path", "")))
+            root_id = clean_cell(str(item.get("root_id", "")))
+            if path:
+                normalized.add(f"{root_id}:{path}" if root_id else path)
+    return normalized
+
+
+def packet_artifact_digest(packet: Path) -> str | None:
+    sha_file = packet / "artifact-sha256.txt"
+    if not sha_file.is_file():
+        return None
+    sha_text = sha_file.read_text(encoding="utf-8").strip().splitlines()
+    if not sha_text:
+        return None
+    digest = sha_text[0].strip().split()[0]
+    return digest if SHA256_DIGEST_RE.match(digest) else None
+
+
+def validate_intended_source_files(
+    root: Path,
+    packet: Path,
+    source_mode: str,
+    *,
+    compare_current_worktree: bool = True,
+) -> tuple[list[str], set[str]]:
     errors: list[str] = []
+    intended_keys: set[str] = set()
     intended_path = packet / INTENDED_SOURCE_FILES
     if source_mode not in {"source-manifest-build", "allowed-diff-build"}:
-        return errors
+        return errors, intended_keys
     if not intended_path.is_file():
-        return [f"{source_mode} requires {INTENDED_SOURCE_FILES} with per-file sha256 entries"]
+        return [f"{source_mode} requires {INTENDED_SOURCE_FILES} with per-file sha256 entries"], intended_keys
     if intended_path.stat().st_size == 0:
-        return [f"{INTENDED_SOURCE_FILES} is empty"]
+        return [f"{INTENDED_SOURCE_FILES} is empty"], intended_keys
 
     try:
         payload = json.loads(intended_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
-        return [f"{INTENDED_SOURCE_FILES} is invalid JSON: {exc.msg}"]
+        return [f"{INTENDED_SOURCE_FILES} is invalid JSON: {exc.msg}"], intended_keys
 
     if payload.get("schema_version") != INTENDED_SOURCE_SCHEMA_VERSION:
         errors.append(f"{INTENDED_SOURCE_FILES} schema_version must be {INTENDED_SOURCE_SCHEMA_VERSION}")
     files = payload.get("files")
     if not isinstance(files, list) or not files:
         errors.append(f"{INTENDED_SOURCE_FILES} files must be a non-empty array")
-        return errors
+        return errors, intended_keys
+
+    registry = source_root_registry(root)
 
     for index, item in enumerate(files, start=1):
         if not isinstance(item, dict):
             errors.append(f"{INTENDED_SOURCE_FILES} files[{index}] must be an object")
             continue
         rel_path = clean_cell(str(item.get("path", "")))
+        root_id = clean_cell(str(item.get("root_id", "")))
         digest = clean_cell(str(item.get("sha256", "")))
         reason = clean_cell(str(item.get("reason", "")))
         if is_placeholder(rel_path):
             errors.append(f"{INTENDED_SOURCE_FILES} files[{index}].path is missing")
             continue
+        intended_keys.add(f"{root_id}:{rel_path}" if root_id else rel_path)
         candidate = Path(rel_path)
         if candidate.is_absolute() or ".." in candidate.parts:
             errors.append(f"{INTENDED_SOURCE_FILES} files[{index}].path must be repo-relative and stay inside the repo")
@@ -280,7 +326,16 @@ def validate_intended_source_files(root: Path, packet: Path, source_mode: str) -
             errors.append(f"{INTENDED_SOURCE_FILES} files[{index}].sha256 must be a 64-character hex digest")
         if is_placeholder(reason):
             errors.append(f"{INTENDED_SOURCE_FILES} files[{index}].reason is missing")
-        source_file = root / candidate
+        if not compare_current_worktree:
+            continue
+        if root_id:
+            source_root = registry.get(root_id)
+            if source_root is None:
+                errors.append(f"{INTENDED_SOURCE_FILES} files[{index}].root_id is not declared in Source Root Registry: {root_id}")
+                continue
+            source_file = root / source_root.source_root / candidate
+        else:
+            source_file = root / candidate
         if not source_file.is_file():
             errors.append(f"{INTENDED_SOURCE_FILES} files[{index}].path does not exist: {rel_path}")
             continue
@@ -291,11 +346,11 @@ def validate_intended_source_files(root: Path, packet: Path, source_mode: str) -
                 errors.append(f"{INTENDED_SOURCE_FILES} files[{index}].path is unreadable: {rel_path}: {exc}")
                 continue
             if actual.lower() != digest.lower():
-                errors.append(f"{INTENDED_SOURCE_FILES} files[{index}].sha256 does not match current file: {rel_path}")
-    return errors
+                errors.append(f"{INTENDED_SOURCE_FILES} files[{index}].sha256 does not match current file: {rel_path} (release-source drift)")
+    return errors, intended_keys
 
 
-def validate_packet(root: Path, packet_value: str, source_mode: str) -> list[str]:
+def validate_packet(root: Path, packet_value: str, source_mode: str, *, historical_packet: bool = False) -> list[str]:
     errors: list[str] = []
     if is_placeholder(packet_value):
         return ["release-source packet is missing"]
@@ -312,6 +367,8 @@ def validate_packet(root: Path, packet_value: str, source_mode: str) -> list[str
             errors.append(f"release-source file is empty: {filename}")
 
     manifest = packet / "source-manifest.json"
+    manifest_artifact_sha = ""
+    changed_file_keys: set[str] = set()
     if manifest.is_file():
         try:
             manifest_payload = json.loads(manifest.read_text(encoding="utf-8"))
@@ -328,6 +385,8 @@ def validate_packet(root: Path, packet_value: str, source_mode: str) -> list[str
                 created_at = clean_cell(str(manifest_payload.get("created_at", "")))
                 artifact_sha = clean_cell(str(manifest_payload.get("artifact_sha256", "")))
                 changed_files = manifest_payload.get("changed_source_files")
+                manifest_artifact_sha = artifact_sha
+                changed_file_keys = normalized_changed_source_files(changed_files)
                 if not build_command:
                     errors.append("source-manifest.json build_command is missing")
                 if not created_at:
@@ -342,13 +401,31 @@ def validate_packet(root: Path, packet_value: str, source_mode: str) -> list[str
         sha_text = sha_file.read_text(encoding="utf-8").strip().splitlines()
         if not sha_text or not SHA256_RE.match(sha_text[0]):
             errors.append("artifact-sha256.txt must start with a 64-character sha256 digest")
+    packet_digest = packet_artifact_digest(packet)
+    if manifest_artifact_sha and packet_digest and manifest_artifact_sha.lower() != packet_digest.lower():
+        errors.append("source-manifest.json artifact_sha256 does not match artifact-sha256.txt")
 
     if source_mode == "allowed-diff-build":
         allowed = packet / "allowed-source-scope.txt"
         if not allowed.is_file() or not allowed.read_text(encoding="utf-8").strip():
             errors.append("allowed-diff-build requires non-empty allowed-source-scope.txt")
 
-    errors.extend(validate_intended_source_files(root, packet, source_mode))
+    intended_errors, intended_keys = validate_intended_source_files(
+        root,
+        packet,
+        source_mode,
+        compare_current_worktree=not historical_packet,
+    )
+    errors.extend(intended_errors)
+    if source_mode in {"source-manifest-build", "allowed-diff-build"} and intended_keys and changed_file_keys:
+        intended_paths = {key.split(":", 1)[1] if ":" in key else key for key in intended_keys}
+        changed_paths = {key.split(":", 1)[1] if ":" in key else key for key in changed_file_keys}
+        extra_changed = sorted(changed_paths - intended_paths)
+        missing_changed = sorted(intended_paths - changed_paths)
+        if extra_changed:
+            errors.append("source-manifest.json changed_source_files contains files not listed in intended-source-files.json: " + ", ".join(extra_changed))
+        if missing_changed:
+            errors.append("intended-source-files.json files missing from source-manifest.json changed_source_files: " + ", ".join(missing_changed))
 
     return errors
 
@@ -396,7 +473,13 @@ def find_release_waiver(progress_text: str) -> tuple[bool, list[str]]:
     return False, ["risk-accepted requires a release artifact source waiver"]
 
 
-def validate(root: Path, progress_path: Path, task_plan_path: Path | None = None, strict_trigger: bool = False) -> dict[str, Any]:
+def validate(
+    root: Path,
+    progress_path: Path,
+    task_plan_path: Path | None = None,
+    strict_trigger: bool = False,
+    historical_packet: bool = False,
+) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
     waiver_errors: list[str] = []
@@ -410,6 +493,7 @@ def validate(root: Path, progress_path: Path, task_plan_path: Path | None = None
             "waiver_errors": [],
             "source_mode": None,
             "release_source_packet": None,
+            "validation_scope": "historical-packet" if historical_packet else "current-worktree",
             "strict_trigger_required": False,
             "waiver_linked": False,
         }
@@ -424,6 +508,7 @@ def validate(root: Path, progress_path: Path, task_plan_path: Path | None = None
             "waiver_errors": [],
             "source_mode": None,
             "release_source_packet": None,
+            "validation_scope": "historical-packet" if historical_packet else "current-worktree",
             "strict_trigger_required": False,
             "waiver_linked": False,
         }
@@ -438,6 +523,7 @@ def validate(root: Path, progress_path: Path, task_plan_path: Path | None = None
                 "waiver_errors": [],
                 "source_mode": None,
                 "release_source_packet": None,
+                "validation_scope": "historical-packet" if historical_packet else "current-worktree",
                 "strict_trigger_required": False,
                 "waiver_linked": False,
             }
@@ -461,6 +547,7 @@ def validate(root: Path, progress_path: Path, task_plan_path: Path | None = None
             "waiver_errors": [],
             "source_mode": source_mode or "not-needed",
             "release_source_packet": clean_cell(packet_value) or "not-needed",
+            "validation_scope": "historical-packet" if historical_packet else "current-worktree",
             "strict_trigger_required": strict_required,
             "waiver_linked": False,
         }
@@ -482,10 +569,14 @@ def validate(root: Path, progress_path: Path, task_plan_path: Path | None = None
         if is_placeholder(clean_evidence):
             errors.append("clean-source-build requires Clean source evidence or Git status evidence")
     elif source_mode in {"source-manifest-build", "allowed-diff-build"}:
-        errors.extend(validate_packet(root, packet_value, source_mode))
-        _, error = read_sha256(artifact_sha_value, root)
+        errors.extend(validate_packet(root, packet_value, source_mode, historical_packet=historical_packet))
+        gate_digest, error = read_sha256(artifact_sha_value, root)
         if error:
             errors.append(error)
+        packet_path = resolve_path(root, packet_value)
+        packet_digest = packet_artifact_digest(packet_path) if packet_path.is_dir() else None
+        if gate_digest and packet_digest and gate_digest.split()[0].lower() != packet_digest.lower():
+            errors.append("Release Artifact Source Gate Artifact sha256 does not match release-source packet artifact-sha256.txt")
 
     if errors and accepted_risk(risk_acceptance):
         if source_mode != "blocked":
@@ -497,6 +588,7 @@ def validate(root: Path, progress_path: Path, task_plan_path: Path | None = None
                 "waiver_errors": ["risk-accepted requires Source mode=blocked"],
                 "source_mode": source_mode,
                 "release_source_packet": clean_cell(packet_value),
+                "validation_scope": "historical-packet" if historical_packet else "current-worktree",
                 "strict_trigger_required": strict_required,
                 "waiver_linked": False,
             }
@@ -510,6 +602,7 @@ def validate(root: Path, progress_path: Path, task_plan_path: Path | None = None
                 "waiver_errors": waiver_errors,
                 "source_mode": source_mode,
                 "release_source_packet": clean_cell(packet_value),
+                "validation_scope": "historical-packet" if historical_packet else "current-worktree",
                 "strict_trigger_required": strict_required,
                 "waiver_linked": False,
             }
@@ -521,6 +614,7 @@ def validate(root: Path, progress_path: Path, task_plan_path: Path | None = None
             "waiver_errors": [],
             "source_mode": source_mode,
             "release_source_packet": clean_cell(packet_value),
+            "validation_scope": "historical-packet" if historical_packet else "current-worktree",
             "strict_trigger_required": strict_required,
             "waiver_linked": True,
         }
@@ -532,6 +626,7 @@ def validate(root: Path, progress_path: Path, task_plan_path: Path | None = None
         "waiver_errors": waiver_errors,
         "source_mode": source_mode,
         "release_source_packet": clean_cell(packet_value),
+        "validation_scope": "historical-packet" if historical_packet else "current-worktree",
         "strict_trigger_required": strict_required,
         "waiver_linked": waiver_linked,
     }
@@ -541,6 +636,7 @@ def emit_text(payload: dict[str, Any]) -> None:
     print(f"status: {payload['status']}")
     print(f"source_mode: {payload.get('source_mode') or 'none'}")
     print(f"release_source_packet: {payload.get('release_source_packet') or 'none'}")
+    print(f"validation_scope: {payload.get('validation_scope') or 'current-worktree'}")
     if payload["warnings"]:
         print("warnings:")
         for warning in payload["warnings"]:
@@ -557,6 +653,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--progress", default="progress.md", help="Progress markdown file to inspect.")
     parser.add_argument("--task-plan", help="Optional task_plan.md path used with --strict-trigger.")
     parser.add_argument("--strict-trigger", action="store_true", help="Fail if release/external-system artifact builds are marked not-needed.")
+    parser.add_argument(
+        "--historical-packet",
+        action="store_true",
+        help="Validate packet schema and internal consistency without comparing intended source sha256 against the current worktree. Use only for archived packet audits.",
+    )
     parser.add_argument("--format", choices=("text", "json"), default="text")
     return parser.parse_args(argv)
 
@@ -571,7 +672,13 @@ def main(argv: list[str]) -> int:
     if task_plan_path is not None and not task_plan_path.is_absolute():
         task_plan_path = root / task_plan_path
 
-    payload = validate(root, progress_path, task_plan_path=task_plan_path, strict_trigger=args.strict_trigger)
+    payload = validate(
+        root,
+        progress_path,
+        task_plan_path=task_plan_path,
+        strict_trigger=args.strict_trigger,
+        historical_packet=args.historical_packet,
+    )
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:

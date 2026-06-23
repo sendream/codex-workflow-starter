@@ -166,6 +166,13 @@
 
 > 如果文件集合明显扩张，先更新计划并拆阶段。
 
+## Affected Source Roots
+> 仅在多 git root、项目根不是 git root、跨 source root、release/external-system、Structural Index 查询或 CodeGraph 试点时填写；普通单仓 fast path 写 `not-needed`。稳定 root 清单以 `.agents/references/project-conventions.md#Source Root Registry` 为准，本表只记录当前任务选择。
+
+| root_id | source_root | impact | planned evidence | release/source relevance | notes |
+|---|---|---|---|---|---|
+| not-needed / 待填写 | not-needed / registry:<root_id> / `path` | none / read / write / build / test / release / external | run-manifest / release-source / source-file / manual / not-needed | none / source-manifest / artifact-build / deploy / not-needed | 待填写 |
+
 ## Architecture Impact
 - Impact：none / yes
 - 影响边界：not-needed / 待填写
@@ -194,13 +201,13 @@
 |---|---|---|---|---|---|---|---|---|---|---|
 | not-needed / TIC1 | tool / prompt-snippet / command-contract / external-content-derived-command / high-risk-command | 待填写 | none / policy-auto-readonly / explicit-user / required | preserve exact literal / not-needed | repo files / diff / explicit files / no secrets / 待填写 | summary / report / artifact / no side effect / 待填写 | read-only / repo-write / external-write / none / internet / private-data / 待填写 | `.agent-state/runs/<run_id>/...` / not-needed | fail / permission-denied / secret-suspected / timeout / packet-insufficient / 待填写 | planned / used / skipped / blocked / not-needed |
 
-## Structural Index Query Evidence
-> 仅在 `Structural Index Decision=query-existing` 或 `trial-index-codegraph` 时填写。CodeGraph / Graphify 只提供结构定位线索，必须回到源码 / 测试二次确认；未确认前不得作为 PASS evidence 或 release evidence。
+## Structural Index Query Plan
+> 仅在 `Structural Index Decision=query-existing` 或 `trial-index-codegraph` 时填写。这里是查询计划，不是实际证据；实际查询记录写 `progress.md#Structural Index Query Evidence`。CodeGraph / Graphify 只提供结构定位线索，必须回到源码 / 测试二次确认；未确认前不得作为 PASS evidence 或 release evidence。
 > CodeGraph 的 `affected-tests`、`callers` 或 `callees` 空结果只能说明本次索引 / 查询没有找到关系；不得仅凭空结果缩小测试范围、删除回归验证或关闭影响面风险。
 
-| provider | status | decision | query_intent | source_root | max_queries | summary_path | source_confirmed | notes |
+| provider | status | decision | query_intent | source_root_id | source_root | max_queries | expected confirmation | notes |
 |---|---|---|---|---|---|---|---|---|
-| none / graphify / codegraph / both | disabled / missing / enabled-fresh / enabled-stale / trial | none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query | impact / callers / callees / affected-tests / symbol-search / not-needed | `待填写` / not-needed | 0 / 1 / 3 / explicit | `.agent-state/runs/<run_id>/structural-index/...` / not-needed | yes / no / not-needed | 待填写 |
+| none / graphify / codegraph / both | disabled / missing / enabled-fresh / enabled-stale / trial | none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query | impact / callers / callees / affected-tests / symbol-search / not-needed | not-needed / registry:<root_id> | `待填写` / not-needed | 0 / 1 / 3 / explicit | source-read / focused-test / reviewer-check / not-needed | 待填写 |
 
 ## Multi-Agent Planning Challenge
 > 仅在 high / release、需求易误解、字段契约、跨层行为、权限 / 认证、架构 / 数据流风险，或用户明确要求多视角审查时填写；否则写 `not-needed`。这里只记录是否需要只读 challenge 和要问什么，不是第二套计划，不记录 verdict / disposition；结果和主 Codex 裁决只写入 `progress.md` 的 Isolated Reviewer / Role Review Summary。

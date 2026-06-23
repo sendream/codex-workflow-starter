@@ -9,6 +9,9 @@
 - 当前负责事项：待填写
 - Template scale：compact / normal / full
 - Current focus：待填写
+- Active slice id：not-needed / 待填写
+- Rollover state：none / split-needed / handoff-ready / carried-forward / blocked
+- Rollover target：not-needed / slice_id / task_id / handoff / 待填写
 - Structural Index provider：none / graphify / codegraph / both
 - Structural Index Decision：none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query
 - Structural Index freshness：fresh / stale / missing / unknown / not-needed
@@ -23,6 +26,7 @@
 > Lifecycle rule: `ready_to_submit` 之前只说明交付准备状态；本轮完成 commit / push 后必须转为 `submitted`，归档完成后转为 `archived` 或把根三文件清回下一 active task。`task_closeout=strict-pass` 不能和 `active / in_progress` 根状态并存。
 > Compact rule: compact / normal 任务只需保留当前风险档位触发的章节；未触发的 release、campaign、reviewer 长表可以省略而不是逐段填满 `not-needed`。Compaction line budget 按已填写有效内容计算，不按原始模板占位行计算。
 > Next Action rule: high / release handoff 的 `Next Action` 必须是单一、可执行、可验证或带停止条件的下一步；不要写成“继续优化 / 继续推进 / TBD / follow up”这类空泛方向。
+> Rollover rule: `Rollover state` 只描述当前 active slice 是否需要切分 / 交接，不创建第二套计划；slice 计划仍以 `task_plan.md#Execution Table` 为准，证据仍以 Run Evidence / Final Evidence Ledger 为准。
 
 ## Bounded Next-Step Loop
 > 默认 `off`。只有用户明确允许当前 active task 按有界下一步继续时填写；它不是 runner、automation、第二状态源，也不是 release / deploy / push / DB / external-write 授权。
@@ -96,6 +100,14 @@
 | push_gate | not-needed / done / blocked | 待填写 |
 | external_skill_intake | not-needed / catalog-only / repo-local / tooling-router / rejected / trial | 待填写 |
 
+## Source Roots / Repos Touched
+> 仅在多 git root、项目根不是 git root、跨 source root、release/external-system、Structural Index 查询或 CodeGraph 试点时填写；普通单仓 fast path 写 `not-needed`。稳定 root 清单以 `.agents/references/project-conventions.md#Source Root Registry` 为准，本表只记录本轮实际触碰和证据。
+> `run_id`、`commit_ref`、`push_ref`、`source-file:<root_id>:<path>` 是不同证据类型；不要把 commit/push/source-file 写成 `Run Evidence.run_id`。
+
+| root_id | repo_id | vcs_root | source_root | status | dirty_status | commit_or_ref | evidence_manifest | notes |
+|---|---|---|---|---|---|---|---|---|
+| not-needed / 待填写 | not-needed / 待填写 | not-needed / `.` / `subrepo` | not-needed / registry:<root_id> / `path` | not-needed / declared / touched / verified / blocked | clean / dirty / not-git / unknown / not-needed | commit-ref:<sha> / push-ref:<sha> / branch / not-needed | `.agent-state/runs/<run_id>/manifest.json` / not-needed | 待填写 |
+
 ## Trace-to-Eval Intake
 > 真实任务暴露 workflow miss、漏触发、误触发、over-claim、reviewer 漏审或证据缺口时填写。这里只记录候选，不自动创建 eval、不进入默认 CI、不替代 `findings.md#Real Task Feedback Loop`。
 > 需要判断机制效果时，必须标明 `task_epoch`、`mechanism_id`、`introduced_at`、`applies_from` 和 `source_baseline`，避免用旧机制样本评判当前机制。
@@ -107,11 +119,12 @@
 | not-needed / workflow miss / over-claim / reviewer-miss / validator-gap / evidence-gap | `.agent-state/runs/<run_id>/...` / progress / findings / none | not-needed / knowledge-gap / skill-defect / execution-lapse / validator-gap / reviewer-gap / tooling-gap / environment-debt / docs-drift / external-change / routing-gap / template-gap | 待填写 | 待填写 | legacy / migration / current / not-needed | gate / validator / reviewer policy / not-needed | mechanism commit/date/doc / not-needed | task/run cohort; project synced_at; task updated_at / not-needed | current task / migration window / legacy archive / not-needed | behavior fixture / trajectory fixture / validator fixture / live-eval-experiment / not-needed | positive+negative+failure-oracle / already-covered:<case-id> / not-needed | none / eval-candidate / defer / already-covered |
 
 ## Structural Index Query Evidence
-> 仅记录本轮结构索引查询摘要。CodeGraph / Graphify 输出不是事实源；`source_confirmed=no` 的结果只能作为候选影响面，不能作为 PASS evidence、release evidence 或 reviewer final fact。
+> 仅记录本轮结构索引查询摘要。CodeGraph / Graphify 输出不是事实源；`source_confirmed=no` 或 `source_confidence=index-candidate/stale-candidate/unknown` 的结果只能作为候选影响面，不能作为 PASS evidence、release evidence 或 reviewer final fact。
+> `source_root_id` 必须对应 `.agents/references/project-conventions.md#Source Root Registry`；CodeGraph / Graphify freshness 是 per-root，不得用一个项目级状态代表所有 root。
 
-| provider | status | decision | query_intent | source_root | query_count | summary_path | source_confirmed | notes |
-|---|---|---|---|---|---|---|---|---|
-| none / graphify / codegraph / both | disabled / missing / enabled-fresh / enabled-stale / trial | none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query | impact / callers / callees / affected-tests / symbol-search / not-needed | `待填写` / not-needed | 0 / 1 / 3 / explicit | `.agent-state/runs/<run_id>/structural-index/...` / not-needed | yes / no / not-needed | 待填写 |
+| provider | status | decision | query_intent | source_root_id | source_root | root_freshness | query_count | summary_path | source_confirmed | source_confidence | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| none / graphify / codegraph / both | disabled / missing / enabled-fresh / enabled-stale / trial | none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query | impact / callers / callees / affected-tests / symbol-search / not-needed | not-needed / registry:<root_id> | `待填写` / not-needed | fresh / stale / missing / unknown / not-needed | 0 / 1 / 3 / explicit | `.agent-state/runs/<run_id>/structural-index/...` / not-needed | yes / no / not-needed | source-confirmed / test-confirmed / index-candidate / stale-candidate / unknown / not-needed | 待填写 |
 
 ## Structural Index Pilot Effect
 > 可选试点效果记录。只在本轮实际使用 Graphify / CodeGraph 辅助定位、显式试点或收集指标时填写；不是 PASS evidence、release evidence、默认 gate 或第二状态源。缺少本表不得阻断 fast path / low / ordinary standard 任务。
