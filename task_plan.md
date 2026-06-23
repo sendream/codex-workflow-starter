@@ -23,6 +23,7 @@
 | R3 | Default task templates must support progressive disclosure without creating second state sources. | Core template guidance and appendices/snippets make release/reviewer/structural-index sections triggered-only; three files remain canonical active state. | diff + smoke |
 | R4 | Release-source legacy evidence must be visibly compatibility-only. | Active docs/templates prefer `intended-source-files.json` and source manifest; legacy `allowed-source-scope.txt` is not presented as the new-task primary path. | diff + eval/smoke |
 | R5 | Parser/eval/documentation cleanup must be recorded without adding a runner or new state. | Follow-up docs and smoke/eval boundaries identify migration work; historical docs are marked reference-only. | diff + smoke |
+| R6 | Starter-pack sync must preserve existing project hooks while merging workflow hooks. | `apply-starter-pack.sh --profile full --overwrite --merge-hooks` does not copy-overwrite `.codex/hooks.json` before merge; behavior eval proves a custom hook survives. | behavior eval + full profile smoke |
 
 ## Behavior Scenarios
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | acceptance_id | test layer | evidence method | status |
@@ -32,6 +33,7 @@
 | S3 | standard complex task | uses starter templates | creates three files | core path is visible first; release/reviewer appendices are triggered-only | boundary | R3 | smoke | template assertion | pass |
 | S4 | release task with dirty worktree | release source packet is required | records source evidence | new packet path uses intended source files; legacy allowed scope is compatibility-only | boundary | R4 | eval/smoke | validator/doc assertion | pass |
 | S5 | maintainer reviewing docs/evals | opens plan/evidence docs and runners | decides what is runtime | historical docs and eval fixtures are not mistaken for runtime authority | boundary | R5 | smoke | doc assertion | pass |
+| S6 | project with existing custom hooks | applies full starter pack with `--merge-hooks` | workflow hooks are merged | existing non-workflow hooks are preserved and workflow hooks are added | boundary | R6 | eval/smoke | behavior fixture + full apply smoke | pass |
 
 ## Verification Matrix
 | acceptance / risk | scenario_id | case_class | verification method | command / evidence | test_oracle | independence | status |
@@ -41,6 +43,7 @@
 | R3 | S3 | boundary | smoke assertions | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | core templates and appendices exist; appendices are not task state | template structure check independent of prose intent | pass |
 | R4 | S4 | boundary | behavior eval + release validator | `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | escaped-pipe release gate fixture passes; legacy path warning remains | eval fixture exercises validator behavior | pass |
 | R5 | S5 | boundary | source self-check + smoke | `starter-pack/scripts/verify-workflow-self-check.sh` | historical docs marked non-runtime/reference-only | contract checks doc boundary | pass |
+| R6 | S6 | boundary | behavior eval + full profile apply smoke | `run-workflow-evals.sh`; temp `apply-starter-pack.sh --profile full --overwrite --merge-hooks` + fast smoke | custom hook remains after merge and full profile still installs cleanly | behavior fixture checks real apply path | pass |
 
 ## Scope
 - In scope:
@@ -54,6 +57,8 @@
   - optional template appendix files under `starter-pack/project/.agents/templates/`
   - relevant smoke/eval follow-up docs and historical design docs
   - root `task_plan.md`, `findings.md`, `progress.md`
+  - `starter-pack/scripts/apply-starter-pack.sh`
+  - `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py`
 - Out of scope:
   - business project sync
   - default dynamic workflow runner
@@ -75,6 +80,7 @@
 | E3 | templates | progress / findings + appendices | expose core-first template path and triggered appendices | R3,R4 | smoke + diff | done |
 | E4 | eval/parser follow-up | smoke/eval docs or fixtures | clarify migration boundaries and keep behavior checks out of default template path | R5 | smoke/eval | done |
 | E5 | root state | root three files | record active cleanup task and validation evidence | handoff | diff check | done |
+| E6 | sync safety | apply script + behavior eval | preserve existing hooks during full-profile merge and prove with fixture | R6 | eval + full apply smoke | done |
 
 ## Risks
 - Over-aggressive doc deletion could remove useful design context; keep concise architecture summary and canonical index.

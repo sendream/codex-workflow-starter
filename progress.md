@@ -13,10 +13,10 @@
 | rollover_state | not-needed |
 | rollover_target | not-needed |
 | last_updated | 2026-06-23 |
-| summary | Consolidated duplicated workflow rules, lowered default template visibility, downgraded historical design docs, and preserved core workflow architecture. |
+| summary | Consolidated duplicated workflow rules, lowered default template visibility, downgraded historical design docs, and fixed post-sync hooks merge preservation. |
 | Task closeout status | ready-for-user-directed-submit |
 | Archive status | not-needed-yet |
-| Next Action | user may request commit/push; no business project sync was performed in this task |
+| Next Action | commit/push hooks preservation fix, then re-sync known business projects and re-audit |
 
 ## Workflow Trace
 | step | status | evidence | notes |
@@ -24,6 +24,7 @@
 | multi_agent_precheck | pass | read-only subagent review summaries in findings | three advisory reviewers agreed cleanup is needed; no runtime or second state source recommended |
 | implementation | pass | git diff | docs, reviewer rules, templates, release validator/parser, and smoke/eval boundaries updated |
 | validation | pass | `/tmp/workflow-smoke.out`, `/tmp/workflow-evals.out`, `/tmp/workflow-self-check.out` | smoke/evals/self-check pass after root state sync |
+| post_sync_review | fixed | sync reviewer finding F11 + `/tmp/workflow-evals-hooks-preserve.out` | hooks copy-before-merge preservation gap fixed and covered by behavior eval |
 
 ## Source Roots / Repos Touched
 | root_id | repo_id | vcs_root | source_root | status | dirty_status | commit_or_ref | evidence_manifest | notes |
@@ -42,6 +43,8 @@
 | `starter-pack/project/.agents/templates/*.core.md` + appendices | added | provide core-first templates and triggered appendix snippets |
 | `starter-pack/project/.agents/templates/task_plan.md` / `findings.md` / `progress.md` | modified | mark full templates compatibility-only and point to core path |
 | docs / eval follow-up files | modified | downgrade historical plans and record parser/eval follow-up boundaries |
+| `starter-pack/scripts/apply-starter-pack.sh` | modified | prevent `.codex/hooks.json` from being copy-overwritten before `--merge-hooks` can preserve existing custom hooks |
+| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | add regression proving full-profile hooks merge preserves existing custom hooks |
 
 ## Review / Audit Boundary
 | item | value |
@@ -91,6 +94,11 @@
 | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | `/tmp/workflow-smoke.out` |
 | `python3 starter-pack/project/.agents/scripts/validate-active-task-migration.py --root . --format json` | 0 | pass | local terminal output |
 | `starter-pack/scripts/verify-workflow-self-check.sh` | 0 | pass | `/tmp/workflow-self-check.out` |
+| `python3 -m py_compile starter-pack/project/.agents/evals/behavior/run_behavior_evals.py && bash -n starter-pack/scripts/apply-starter-pack.sh && git diff --check` | 0 | pass | local terminal output |
+| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | `/tmp/workflow-evals-hooks-preserve.out` |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | `/tmp/workflow-smoke-hooks-preserve.out` |
+| `starter-pack/scripts/verify-workflow-self-check.sh` | 0 | pass | `/tmp/workflow-self-check-hooks-preserve.out` |
+| temp `apply-starter-pack.sh --profile full --overwrite --merge-hooks` + `verify-workflow-smoke-fast.sh` | 0 | pass | `/tmp/full-apply-hooks-preserve.out` |
 
 ## Final Evidence Ledger
 | acceptance id | scenario id | case class | matrix status | supplemental evidence | final status | artifact | notes |
@@ -100,6 +108,7 @@
 | R3 | S3 | boundary | pass | stdout: `/tmp/workflow-smoke.out` | PASS | `/tmp/workflow-smoke.out` | core-first templates |
 | R4 | S4 | boundary | pass | stdout: `/tmp/workflow-evals.out` | PASS | `/tmp/workflow-evals.out` | release legacy downgrade, escaped-pipe fixture, and release appendix contract fixture |
 | R5 | S5 | boundary | pass | stdout: `/tmp/workflow-self-check.out` | PASS | `/tmp/workflow-self-check.out` | docs/eval runtime boundary |
+| R6 | S6 | boundary | pass | stdout: `/tmp/workflow-evals-hooks-preserve.out`; `/tmp/full-apply-hooks-preserve.out` | PASS | `/tmp/workflow-evals-hooks-preserve.out` | existing custom hook preserved during full-profile merge |
 
 ## Execution Loop Health
 | item | value |
@@ -112,5 +121,5 @@
 | blocker | none |
 
 ## Handoff
-- Current phase: validation complete / ready to submit.
-- Remaining work: commit/push only if the user requests it; no business project sync was performed in this task.
+- Current phase: validation complete / ready to submit after post-sync hooks safety fix.
+- Remaining work: commit/push, re-sync all known business projects with the fixed apply script, and re-audit sync status.

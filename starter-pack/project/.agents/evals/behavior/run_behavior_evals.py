@@ -14613,6 +14613,59 @@ def main() -> int:
                     result.stdout,
                     result.stderr,
                 )
+
+            apply_hooks_preserve = tmp_root / "apply-hooks-preserve"
+            apply_hooks_preserve.mkdir(parents=True, exist_ok=True)
+            write(
+                apply_hooks_preserve / ".codex/hooks.json",
+                json.dumps(
+                    {
+                        "hooks": {
+                            "Stop": [
+                                {
+                                    "hooks": [
+                                        {
+                                            "type": "command",
+                                            "command": "echo custom-preserve",
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    },
+                    indent=2,
+                )
+                + "\n",
+            )
+            hooks_apply_result = run(
+                [
+                    "bash",
+                    str(apply_script),
+                    "--project-dir",
+                    str(apply_hooks_preserve),
+                    "--profile",
+                    "full",
+                    "--overwrite",
+                    "--merge-hooks",
+                ],
+                ROOT.parent,
+            )
+            hooks_after = json.loads((apply_hooks_preserve / ".codex/hooks.json").read_text(encoding="utf-8"))
+            hook_commands = [
+                hook.get("command", "")
+                for entries in hooks_after.get("hooks", {}).values()
+                for entry in entries
+                for hook in entry.get("hooks", [])
+            ]
+            failures += expect(
+                "apply starter pack merge-hooks preserves existing custom hooks",
+                hooks_apply_result.returncode == 0
+                and "defer" in hooks_apply_result.stdout
+                and "echo custom-preserve" in hook_commands
+                and any("hook-dispatch.sh" in command for command in hook_commands),
+                hooks_apply_result.stdout,
+                hooks_apply_result.stderr,
+            )
         else:
             print("pass: behavior eval: apply local exclude fixture skipped outside starter-pack source tree")
 

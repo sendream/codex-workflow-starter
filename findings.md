@@ -22,6 +22,7 @@
 | F8 | Post-review found `progress.release-appendix.md` used `Required?` and missed clean-source evidence fields, diverging from release-source validator contract. | S1 | fixed | post-review + release appendix contract eval |
 | F9 | Post-review found `planning-with-files` still listed full-template fields as default. | S2 | fixed | post-review + skill update |
 | F10 | Post-review found Knowledge Promotion action values used `update` instead of validator-preferred `updated`. | S3 | fixed | post-review + root findings update |
+| F11 | Business sync audit found `.codex/hooks.json` could be copied before merge, which could prevent preservation of existing custom hooks. | S2 | fixed | read-only sync reviewer + `apply starter pack merge-hooks preserves existing custom hooks` eval |
 
 ## Decisions
 | decision_id | decision | reason |
@@ -40,9 +41,10 @@
 | starter templates | promote | updates | updated | F3,F6 | high | template scale changes | Reduce default flow tax without losing full capability. |
 | docs/eval follow-up | promote | updates | updated | F5,F7 | medium | parser/eval migration changes | Keep historical docs and eval boundaries explicit. |
 | release appendix contract fixture | promote | new | updated | F8 | high | release validator or release appendix changes | Prevent template/validator field drift. |
+| `apply-starter-pack.sh` hooks merge boundary | promote | updates | updated | F11 | high | apply/sync safety changes | Existing hooks must be preserved by merge, not overwritten by profile copy. |
 
 ## Reboot Facts
 - Current active task is `20260623-workflow-dryness-template-cleanup`.
 - Do not modify business projects in this task.
 - Core repair principle: reduce duplicated/default-visible rules while preserving all high-value gates.
-- Implementation and validation are complete; commit/push only if the user requests it.
+- Implementation and validation are complete, including post-sync hooks merge safety fix; commit/push and business sync were requested by the user.

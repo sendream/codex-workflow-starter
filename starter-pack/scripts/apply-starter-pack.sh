@@ -462,6 +462,20 @@ copy_tree() {
       fi
     fi
 
+    if [[ "$rel" = ".codex/hooks.json" ]]; then
+      if [[ "$MERGE_HOOKS" -eq 1 ]]; then
+        printf 'defer  %s (--merge-hooks owns .codex/hooks.json)\n' "$dst"
+        SKIPPED=$((SKIPPED + 1))
+        continue
+      fi
+
+      if [[ -e "$dst" ]]; then
+        printf 'skip   %s (existing hooks are protected; use --merge-hooks to merge workflow hooks)\n' "$dst"
+        SKIPPED=$((SKIPPED + 1))
+        continue
+      fi
+    fi
+
     if [[ -e "$dst" && "$OVERWRITE" -ne 1 ]]; then
       if [[ "$allow_created_overwrite" -eq 1 ]] && grep -Fxq "$dst" "$CREATED_TMP"; then
         :
