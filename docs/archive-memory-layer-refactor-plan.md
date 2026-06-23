@@ -1,8 +1,12 @@
 # Archive And Memory Layer Refactor Plan
 
-Status: approved implementation plan  
-Date: 2026-06-08  
+Status: implemented baseline / reference-only plan
+Date: 2026-06-08
+Runtime authority: none
+Default loading: no
 Scope: `starter-pack/project` base workflow, with later opt-in migration for business repositories
+
+> This document records a design decision and implementation direction for the workflow repository. It is not a project runtime rule, not a memory runtime, not a second state source, and not loaded by default for task execution. Runtime authority lives in `starter-pack/project/AGENTS.md`, `.agents/references/workflow-details.md`, `.agents/references/validator-map.md`, and the relevant validators/templates.
 
 ## Executive Decision
 

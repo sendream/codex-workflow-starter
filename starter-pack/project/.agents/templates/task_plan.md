@@ -1,5 +1,7 @@
 # Task Plan
 
+> Compatibility full template. Default new complex tasks should start from `task_plan.core.md`; copy triggered appendix snippets back into root `task_plan.md` only when the relevant gate fires. Appendix files are templates only, not task state sources.
+
 ## Task
 一句话说明这次任务要解决什么问题。
 

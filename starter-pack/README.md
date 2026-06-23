@@ -35,9 +35,13 @@ starter-pack/
 │     │  └─ tooling-map.md
 │     ├─ skills/
 │     ├─ templates/
+│     │  ├─ task_plan.core.md
+│     │  ├─ findings.core.md
+│     │  ├─ progress.core.md
 │     │  ├─ task_plan.md
 │     │  ├─ findings.md
 │     │  ├─ progress.md
+│     │  ├─ appendices/
 │     │  ├─ role-review-packet.md
 │     │  ├─ role-review-scenario-packet.md
 │     │  └─ project-readme.md
@@ -117,6 +121,7 @@ High / release 任务收口时，使用 `project/.agents/scripts/validate-eviden
 - Red-team checklist 只作为 `Code Review Gate` 的子清单，不把所有任务升级成重审查。
 - sensitive guard 只挂窄 `PreToolUse Bash`：默认提醒，strict flag 或环境变量启用后才事前阻断。
 - 三文件支持 compact / normal / full 伸缩：复杂任务保留同一心智模型，但 low / standard 只填必要字段。
+- 默认新复杂任务从 `task_plan.core.md`、`findings.core.md`、`progress.core.md` 创建根三文件；release、Role Reviewer、evidence waiver、Structural Index、defect、knowledge promotion 等只在触发时从 `.agents/templates/appendices/` 复制对应章节回根三文件。`appendices/` 是模板片段库，不是运行状态源。
 - 不用文件数或行数硬限制控制 AI；用 `Negative Constraints`、Diff-to-Plan 和证据闭环防止越界改动。
 
 ## Brainstorming Design Gate

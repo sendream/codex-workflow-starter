@@ -1,52 +1,48 @@
 # Findings
 
 ## Active Task
-- Active task id: `20260622-source-root-typed-evidence-hardening`
-- Status: validating
+- Active task id: `20260623-workflow-dryness-template-cleanup`
+- Status: validation-complete / ready-to-submit
 
 ## Context
-- Source: recurring real-project observations around active-task archive drift, missing run manifests, source-root ambiguity, CodeGraph / Structural Index evidence confidence, and release-source provenance drift.
+- Source: user provided third-party cleanup recommendations and asked to implement after multi-agent verification.
 - Boundary: workflow source repo only; no business project writes or sync in this task.
-- Method: read-only multi-agent precheck plus direct implementation in starter-pack templates, references, validators, smoke, and behavior evals.
+- Method: read-only multi-agent precheck, then focused implementation in canonical workflow docs/templates/scripts.
 
 ## Findings Disposition
 | id | finding | severity | disposition | evidence |
 |---|---|---|---|---|
-| F1 | Source roots were implicit, so generated/runtime/archive directories could be confused with real source roots during closeout or structural-index use. | S1 | accepted / add Source Root Registry and Source Roots touched closeout | templates + closeout validator + smoke |
-| F2 | Commit refs, push refs, source-file refs, waivers, and run manifests were too easy to conflate in evidence tables. | S1 | accepted / add typed evidence refs and reject non-run refs as `run_id` | closeout validator + behavior eval |
-| F3 | Release-source packet validation needed a clear current-worktree mode versus historical archive audit mode. | S1 | accepted / default drift check plus explicit `--historical-packet` mode | release validator + behavior eval |
-| F4 | Structural Index / Graphify / CodeGraph results can reduce search cost but should not become final evidence without source/test confirmation. | S2 | accepted / add query-plan, per-root freshness, and source-confidence rules | templates + docs + smoke |
-| F5 | Long tasks need a visible active slice / rollover checkpoint, but a runner would add unnecessary state and flow-tax. | S2 | accepted / add lightweight template fields and docs only | progress template + workflow-details |
-| F6 | First eval/smoke failure came from case-file format, not from the new validator semantics. | S3 | accepted / fix case-57 headings | workflow eval + smoke |
+| F1 | `codex_multi_project_final_total_v5.md` still contains old copyable runtime snippets that can compete with canonical starter-pack files. | S1 | accepted | docs-authority reviewer + local file inspection |
+| F2 | Role Reviewer / Policy-Auto startup details are repeated across `AGENTS.md`, `workflow-details.md`, `code_review.md`, `ship-check`, and `progress.md`. | S2 | accepted / consolidate authority | docs-authority reviewer + grep |
+| F3 | Starter templates are logically scalable but physically full-first, especially `progress.md` and `findings.md`. | S2 | accepted / core + appendices | template-flow-tax reviewer |
+| F4 | `ship-check` has a core path but its input list still reads like full release intake. | S2 | accepted / split inputs | template-flow-tax reviewer |
+| F5 | Markdown parser migration and eval fixture relocation are started but incomplete. | S2 | accepted / follow-up and focused migration notes | scripts-eval-parser reviewer |
+| F6 | Release-source legacy fields remain visible in active templates and can encourage old packet style. | S2 | accepted / downgrade to compatibility-only visibility | template-flow-tax reviewer |
+| F7 | Some historical design docs are already marked non-runtime, but archive-memory plan/evidence docs need consistent reference-only headers. | S2 | accepted | docs-authority reviewer |
+| F8 | Post-review found `progress.release-appendix.md` used `Required?` and missed clean-source evidence fields, diverging from release-source validator contract. | S1 | fixed | post-review + release appendix contract eval |
+| F9 | Post-review found `planning-with-files` still listed full-template fields as default. | S2 | fixed | post-review + skill update |
+| F10 | Post-review found Knowledge Promotion action values used `update` instead of validator-preferred `updated`. | S3 | fixed | post-review + root findings update |
 
 ## Decisions
 | decision_id | decision | reason |
 |---|---|---|
-| D1 | Use Source Root Registry as a stable boundary reference and `progress.md#Source Roots / Repos Touched` as per-task closeout state. | Avoids scanning generated/runtime/archive areas while keeping current task state in the existing three-file chain. |
-| D2 | Add typed evidence parsing without creating a new evidence ledger. | Preserves Final Evidence Ledger and Run Evidence as current evidence surfaces while preventing ID-type confusion. |
-| D3 | Make release-source current-worktree validation the default and require explicit `--historical-packet` for archive audits. | Prevents stale release packets from being treated as current readiness evidence. |
-| D4 | Keep CodeGraph / Structural Index as candidate evidence until source/test confirmed. | Lowers token cost without letting structural tools replace verification. |
-| D5 | Add active slice / rollover fields in `progress.md`, not a workflow runner. | Gives long-task hygiene without introducing a second state source or orchestration layer. |
-| D6 | Keep business project sync out of this task. | User asked to repair workflow source; business sync requires explicit target-project action. |
+| D1 | Keep architecture; do not introduce a runner, second state, default multi-agent team, or memory runtime. | The problems are rule duplication and flow tax, not missing capability. |
+| D2 | Keep project `AGENTS.md` as top-level authority and `workflow-details.md` as triggered execution detail authority. | Preserves thin-root while keeping hard routing visible. |
+| D3 | Split template presentation, not active state. | Three files remain canonical; appendices are snippets only. |
+| D4 | Keep legacy compatibility in validators but lower default visibility in new-task templates. | Avoids breaking old archives while steering new work to current provenance. |
 
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | reason / owner |
 |---|---|---|---|---|---|---|---|
-| `project-conventions.md` | promote | updates | updated | F1,F4 | high | source-root or structural-index policy changes | Adds Source Root Registry and per-root Structural Index / CodeGraph governance. |
-| `workflow-details.md` | promote | updates | updated | F1-F5 | high | closeout / evidence / Structural Index changes | Defines source-root closeout, typed evidence refs, source confidence, and active slice rollover. |
-| `task_plan.md` template | promote | updates | updated | F1,F4 | high | planning template changes | Adds Affected Source Roots and Structural Index Query Plan. |
-| `progress.md` template | promote | updates | updated | F1,F4,F5 | high | progress / closeout changes | Adds Source Roots touched, source confidence, active slice and rollover fields. |
-| `validate-task-closeout.py` | promote | updates | updated | F1,F2 | high | closeout validator changes | Enforces source-root closeout and typed evidence distinctions in strict mode. |
-| `validate-release-artifact-source.py` | promote | updates | updated | F3 | high | release-source validation changes | Detects current source drift and supports explicit historical packet audits. |
-| `run_behavior_evals.py` / case 57 | promote | updates | updated | F1-F4 | high | behavior eval changes | Adds deterministic regression coverage for the new closeout and release-source semantics. |
-
-## Real Task Feedback Loop
-| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| evidence gap | already-covered | validator | validator-gap | quant/kxxwpt/fish_asr/kxslyy reviews summarized by user and prior audits | completed tasks keep active state concise and source evidence typed | previous workflow allowed repeated ambiguity between task archive, run manifest, and source refs | current | source-root-typed-evidence-hardening | 2026-06-22 | future complex/high/release tasks | current workflow source task | case-57-source-roots-and-typed-evidence | not-needed | fixed at starter-pack level, not project-specific |
+| `codex_multi_project_final_total_v5.md` | promote | updates | updated | F1 | high | canonical starter files change | Turn total doc into design/index documentation. |
+| `workflow-details.md` | promote | confirms | updated | F2 | high | reviewer semantics change | Make Role Reviewer details authoritative after routing. |
+| `code_review.md` / `ship-check` | promote | updates | updated | F2,F4 | high | review or ship-check semantics change | Keep these focused on their own gates. |
+| starter templates | promote | updates | updated | F3,F6 | high | template scale changes | Reduce default flow tax without losing full capability. |
+| docs/eval follow-up | promote | updates | updated | F5,F7 | medium | parser/eval migration changes | Keep historical docs and eval boundaries explicit. |
+| release appendix contract fixture | promote | new | updated | F8 | high | release validator or release appendix changes | Prevent template/validator field drift. |
 
 ## Reboot Facts
-- Current active task is `20260622-source-root-typed-evidence-hardening`.
-- Main repair: Source Root Registry / touched roots, typed evidence refs, release-source current-vs-historical validation, Structural Index / CodeGraph source confidence, and active slice rollover.
-- Validation already passed locally for py_compile, shell syntax, workflow evals, and workflow smoke before final root three-file sync.
-- Remaining validation: final `git diff --check` and optional self-check before final response.
+- Current active task is `20260623-workflow-dryness-template-cleanup`.
+- Do not modify business projects in this task.
+- Core repair principle: reduce duplicated/default-visible rules while preserving all high-value gates.
+- Implementation and validation are complete; commit/push only if the user requests it.

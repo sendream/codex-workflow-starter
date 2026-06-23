@@ -15,33 +15,33 @@ Usage boundary: project `AGENTS.md` 的 Gate Registry / Top-Level Routing 是触
 默认先执行 `core ship-check`。只有 `Risk Tier=high/release`、`Impact Scope=external-system`、构建 jar / dist / container / 部署包、多个 waiver / tooling gap、脏工作区影响交付、用户明确要求完整发布核对时，才展开 `high-risk addendum` 或 `release extension`。不要把 standard 任务拖入完整 release 检查。
 
 ## Inputs
-- `.agents/references/feature-index.md`
-- 相关 `Requirement ID` / `Feature ID`
-- 可选 `Issue ID` / `PR ID` / `Release note`
-- 可选协作元数据：repo / branch / base、关联 issue / PR、协作方或外部 review 来源；没有协作上下文时标记 optional，不创建平行 SCM manifest。
-- `task_plan.md` 的 `Risk Tier`、`Requirement Contract` 和 `Verification Matrix`
-- `task_plan.md` 的 `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta`，仅当本次触发 Behavior / Example Contract、字段契约、权限、导入导出、需求易误解、负向 / 边界不清、high / release；普通单点 bugfix 不默认读取
-- `task_plan.md` 的 `Impact Scope` 和 `Execution Table` slice 验证状态
-- `task_plan.md` 的 `Negative Constraints` 和 `Acceptance Evidence Map`
-- `task_plan.md` 的 `Architecture Impact`
-- `.agents/references/tooling-map.md`，仅当 `Verification Matrix` 或当前风险要求工具检查时读取
-- `.agents/references/project-conventions.md` 和 `.agents/references/common-pitfalls.md`，仅当任务涉及环境、构建、测试、部署、SSH、浏览器、外部命令或失败路径沉淀时读取
-- 改动文件列表或 diff 摘要
-- 测试结果
-- 手工 QA 记录，若有
-- 需要同步的文档或配置项，若有
-- `progress.md` 的 `Changed Files Manifest`、`Dirty Worktree Summary`、`Release Artifact Source Gate`、`Verification Waivers`、`Tooling Gaps` 和 `Browser / UI Evidence`
-- `progress.md` 的 `Run Evidence`，以及 `.agent-state/runs/<run_id>/manifest.json` 和关键 artifact（如存在）；旧 `.agents/runs/<run_id>/...` 只做兼容读取
-- `progress.md` 的 `Acceptance Evidence`、`Diff-to-Plan` 和 `Failure Loop Guard`
-- `progress.md` 的 `Environment Debt Status`，仅当已知坏环境、稳定替代方案或环境修复边界影响交付
-- `progress.md` 的 `Grill Check`、`Test Evidence Gate` 和 `External Skill Intake`
-- `progress.md` 的 `Review / Audit Boundary`，仅当本次任务来自审查 / 评估 / 核查 / 复盘，或从 reviewer finding 转入实现。
-- `Isolated Reviewer` assessment，`Risk Tier=high/release` 或 `Impact Scope=external-system` 必须记录；有 active 三文件写权限时记录到 `progress.md`，只读审查无三文件写授权时记录到最终回复或指定 `report-write-only` artifact；这不等于必须启动 reviewer
-- `progress.md` 的 `Active Task Migration Check`，仅当最近同步 / 升级过 workflow 资产且当前三文件仍为 active complex/high/release 任务
-- `progress.md` 的 `Defect Status`，仅当本次是 bugfix、回归、测试失败、生产问题或用户可复现异常
-- `findings.md` 的 `Defect Records`
-- `findings.md` 的 `Knowledge Promotion`
-- Local Workflow Overlay Boundary 检查：准备交付清理、commit / push 或源码打包时，确认 workflow overlay 只从 tracking / staging / package 排除，不从本地工作树删除。
+
+### Core inputs
+- `task_plan.md` 的 `Risk Tier`、`Impact Scope`、`Requirement Contract`、`Verification Matrix`、`Execution Table`、`Negative Constraints` 和验收 / 范围字段。
+- `progress.md` 的当前状态、`Changed Files Manifest`、`Validation`、`Acceptance Evidence` / focused evidence 摘要、`Diff-to-Plan`、必要 waiver、必要 dirty summary、`Next Action` 和 `Handoff`。
+- 改动文件列表或 diff 摘要。
+- 测试结果、手工 QA 记录和需要同步的文档 / 配置项，如存在。
+- 相关 `Requirement ID` / `Feature ID`、`Issue ID` / `PR ID` / `Release note`，如本项目启用或本任务明确提供。
+
+### Triggered behavior / defect inputs
+- `Behavior Scenarios`、`Example Table` 和 `Interface / Domain Contract Delta`：仅当本次触发 Behavior / Example Contract、字段契约、权限、导入导出、需求易误解、负向 / 边界不清、high / release；普通单点 bugfix 不默认读取。
+- `Defect Status` 和 `findings.md#Defect Records`：仅当本次是 bugfix、回归、测试失败、生产问题或用户可复现异常。
+- `Architecture Impact`：仅当接口、数据流、领域语义、模块边界、权限 / 认证 / 部署结构变化。
+
+### High-risk inputs
+- `.agents/references/tooling-map.md`：仅当 `Verification Matrix`、Risk Tier 或当前风险要求工具检查。
+- `.agents/references/project-conventions.md` / `common-pitfalls.md`：仅当涉及环境、构建、测试、部署、SSH、浏览器、外部命令或失败路径沉淀。
+- `Run Evidence` 和 `.agent-state/runs/<run_id>/manifest.json`：当验证证据、high/release、strict closeout 或 artifact-bearing run 需要可复核证据时读取；旧 `.agents/runs/<run_id>/...` 只做兼容读取。
+- `Grill Check`、`Test Evidence Gate`、`External Skill Intake`、`Environment Debt Status`、`Active Task Migration Check`：仅在对应 gate 被触发时读取。
+- Role Reviewer assessment：`Risk Tier=high/release` 或 `Impact Scope=external-system` 必须记录；只检查是否有 assessment、typed result 和 fallback，具体启动规则见 `workflow-details.md#Role Reviewer / Policy-Auto Review`。
+
+### Release extension inputs
+- `Release Artifact Source Gate`、`Tooling Gaps`、`Browser / UI Evidence`、Release S0/S1 Red-team、rollback / deploy readiness。
+- `Dirty Worktree Summary` 的 sensitive/runtime/generated/release artifact 分类。
+- Local Workflow Overlay Boundary：准备交付清理、commit / push 或源码打包时，确认 workflow overlay 只从 tracking / staging / package 排除，不从本地工作树删除。
+
+### Optional project index inputs
+- `.agents/references/feature-index.md` 仅当项目已维护 Feature / Requirement index、任务提供 Feature ID，或当前功能范围不清时读取；focused standard 任务不因 ship-check 本身强制读取。
 
 ## Output
 `core ship-check` 产出：
@@ -58,7 +58,7 @@ Usage boundary: project `AGENTS.md` 的 Gate Registry / Top-Level Routing 是触
 11. Handoff：complete / missing / stale
 
 `high-risk addendum` 额外产出：
-- Tooling-router plan、Final Evidence Ledger、Isolated Reviewer assessment、Test Evidence Gate / Grill Check 结论。
+- Tooling-router plan、Final Evidence Ledger、Role Reviewer assessment、Test Evidence Gate / Grill Check 结论。
 
 `release extension` 额外产出：
 - Tooling gaps、Final Evidence Ledger、Script capture、Known-bad path guard、Environment debt、Release artifact source、Rollback / deploy / red-team readiness。
@@ -67,7 +67,7 @@ Usage boundary: project `AGENTS.md` 的 Gate Registry / Top-Level Routing 是触
 
 ### Core Workflow
 C0. 先判断档位：`core ship-check` 用于 standard / focused 收口；`high-risk addendum` 只在 `Risk Tier=high/release` 或关键风险触发；`release extension` 只在 Purpose 中列出的发布 / 外部系统条件触发。未触发 addendum / extension 时，不读取对应 evidence，也不要求同步所有 `progress.md` 字段。
-C1. 读取 `feature-index.md`，确认当前功能范围、状态、测试入口和手工 QA 入口。
+C1. 如果项目启用 Feature / Requirement index、任务提供 Feature ID，或当前功能范围不清，读取 `feature-index.md`；否则用 `task_plan.md` 和 diff 摘要确认当前功能范围。
 C2. 对照本次改动，列出已覆盖、未覆盖、部分覆盖或条件覆盖的功能点。
 C3. 对照 `Verification Matrix` 汇总自动化验证结果，并标出缺失验证。
 C4. 如果本次触发 Behavior / Example Contract，检查 `Behavior Scenarios` 是否存在 linked `scenario_id`，或明确 `not-needed`；普通单点 bugfix 不因 bugfix 身份默认要求 Behavior Scenarios；缺失时不得给出无条件 `yes`。
@@ -98,7 +98,7 @@ H3. 如果当前 `Risk Tier` 是 `high` 或 `release`，先运行 `.agents/scrip
 H4. 如果 tooling map 中存在匹配的 `block` 工具，必须有通过记录或明确标记为不可交付；`release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，必须写入 `Tooling Gaps` 或 `Verification Waivers`。
 H5. 将 `Verification Matrix`、补充脚本、人工 QA 和 waiver 合成交付口径；`high` / `release` / 多 waiver / 已触发 strict validator 的复杂任务必须写完整 `Final Evidence Ledger`。命令型 PASS 证据必须引用 `.agent-state/runs/<run_id>/manifest.json` 或 durable run artifact，不能写成 `manual note: command passed`。普通 `standard` 可记录 focused evidence 摘要，不因未展开完整 ledger 默认阻断。
 H6. 如果临时脚本作为交付证据，检查 `Verification Script Capture` 是否记录 captured path、sha256、command 和 output artifact；缺失时不得把脚本结果当作最终证据。
-H7. 如果当前任务是 `high` / `release`，或 `Impact Scope=external-system`，检查 `Isolated Reviewer` 是否记录 assessment；有 active 三文件写权限时检查 `progress.md`，只读审查无写授权时检查最终回复或指定 `report-write-only` artifact。当 reviewer 已被评为 `preferred` 且 start authority、runtime capability、runtime policy、valid Agent Brief / Reviewer Policy / packet validator、预算 / stop condition 全部满足时，必须看到 `Start required=yes` 和 typed started result；pre-start 能力事实缺失时应是 `Start required=no`、typed non-start result、具体原因和 fallback。可用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 检查 assessment 结构。
+H7. 如果当前任务是 `high` / `release`，或 `Impact Scope=external-system`，检查 Role Reviewer assessment 是否存在；有 active 三文件写权限时检查 `progress.md`，只读审查无写授权时检查最终回复或指定 `report-write-only` artifact。ship-check 只核对 assessment、typed start / non-start / incomplete result、fallback 和交付影响；完整启动细则见 `workflow-details.md#Role Reviewer / Policy-Auto Review`，可用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 检查结构。
 H8. 如果最近同步 / 升级过 workflow 资产，且当前任务仍是 active complex/high/release，检查 Active Task Migration Check 是否通过；失败时不得给出无条件 `yes`，除非有明确迁移 waiver。
 H9. 如果已知坏环境已有稳定替代方案，检查 `Environment Debt Status` 是否记录坏环境、稳定替代方案、生产阶段策略、修复触发条件；如果交付中默认重试 / 修复坏环境且没有用户授权或环境修复目标，不得给出无条件 `yes`。
 H10. 如果引入外部 skill / tool，检查 `External Skill Intake` 是否说明 catalog-only、repo-local、tooling-router、rejected 或 trial 决策，以及权限边界。
@@ -125,7 +125,7 @@ R4. release extension 才同步 Release Artifact Source Gate、Tooling Gaps、En
 - 没有 evidence 的验收项不能被写成已满足；只允许写成未验证或 waiver。
 - 高风险 Grill Check 缺失或 Test Evidence Gate 缺少证据时，不能给出无条件 `yes`；只能写条件交付或 waiver。
 - 核心行为、权限 / 认证、字段契约、数据迁移、release 或回归只覆盖正向样例且没有 waiver / not-needed reason 时，不能给出无条件 `yes`。
-- `high` / `release` 或 `Impact Scope=external-system` 缺少 Isolated Reviewer assessment 记录时，不能给出无条件 `yes`；有 active 三文件写权限时检查 `progress.md`，只读审查无写授权时检查最终回复或指定 `report-write-only` artifact；preferred reviewer 已获 start authority 时，不能用“未授权”降级。Capability Fact Rule 全满足时必须记录 `Start required=yes` 和 typed started result；pre-start 能力事实缺失时记录 `Start required=no`、typed non-start result 和 fallback；已启动后超时 / incomplete / 预算耗尽时记录 `Start required=yes`、`review-incomplete / reviewer-timeout / budget-exceeded` 和 fallback。
+- `high` / `release` 或 `Impact Scope=external-system` 缺少 Role Reviewer assessment 记录时，不能给出无条件 `yes`；preferred reviewer 未启动或未完成时必须有 typed result、具体原因、本地 fallback 和交付影响。ship-check 不重复判定完整 Capability Fact Rule，细则以 `workflow-details.md` 和 reviewer validators 为准。
 - 缺陷没有修复前复现证据、期望/实际、环境和修复后回归证据时，不能写成已关闭；最多写成 `waived` 或 `yes with conditions`。
 - 实际 diff 违反 `Negative Constraints` 且没有计划更新或用户确认时，不得给出无条件 `yes`。
 - `release` 任务没有 `Changed Files Manifest` 时，不得给出无条件 `yes`。

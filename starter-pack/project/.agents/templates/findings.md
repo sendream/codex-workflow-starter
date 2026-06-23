@@ -1,5 +1,7 @@
 # Findings
 
+> Compatibility full template. Default new complex tasks should start from `findings.core.md`; copy triggered appendix snippets back into root `findings.md` only when the relevant gate fires. Appendix files are templates only, not task state sources.
+
 ## Context
 - 项目/模块：待填写
 - Active task id：待填写

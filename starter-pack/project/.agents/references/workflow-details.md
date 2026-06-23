@@ -231,8 +231,10 @@ Review / audit / 评估 / 核查 / 审查 / 复盘类任务默认是只读任务
 - `Mode=implementation-authorized` 时，必须同时记录 `Write authorization=task/session`、`Authorization source`、`Allowed write scope`、`Finding disposition policy=implementation-approved` 和 `Transition decision=implement-authorized`。
 - 可用 `.agents/scripts/validate-review-authorization.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger --format json` 检查 review/audit 任务是否在无授权情况下出现实现证据。
 
-## External / Isolated Agent Review
-Isolated reviewer 是 `enhanced-review` 的条件增强项，不是默认 gate、主流程或第二事实源。
+## Role Reviewer / Policy-Auto Review
+本节是 `AGENTS.md#G16_ROLE_REVIEWER` 触发后的执行语义权威；顶层触发、gate id 和冲突裁决仍以项目根 `AGENTS.md` 为准。`isolated reviewer` 是 legacy compatibility alias，新文本应优先使用 `Role Reviewer`。
+
+Role Reviewer 是 `enhanced-review` 的条件增强项，不是默认 gate、主流程或第二事实源。
 
 `Multi-Agent Role Assessment` 是 isolated reviewer 的角色化评估口径，不是新的 workflow、编队机制或实现授权。主 Codex 仍负责上下文、计划、实现、证据维护和最终裁决；子 agent / 外部 reviewer 只做只读 challenge。
 
@@ -686,7 +688,7 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - dirty worktree 下的新 `source-manifest-build` / `allowed-diff-build` 必须包含 `intended-source-files.json`，用 repo-relative path、per-file sha256 和 reason 说明哪些源文件被有意纳入产物。
 - `source-manifest.json` 必须至少包含 `build_command`、`created_at`、`artifact_sha256` 和 `changed_source_files`；不能只放一个可解析的占位 JSON。
 - Attestation mode 可选值：`local-only / github-attested / slsa / npm-provenance / not-needed`。默认 `local-only`，只有项目 CI / registry / release 流程已经启用对应机制时才要求验证；attestation 不替代 source manifest、artifact sha256 或 dirty-source 处置。
-- `allowed_source_files`、`allowed_source_scope` 或 `allowed-source-scope.txt` 只作为旧包兼容字段；新 release packet 的充分证据是 `intended-source-files.json`。
+- `allowed_source_files`、`allowed_source_scope` 或 `allowed-source-scope.txt` 只作为旧包兼容字段；新 release packet 的充分证据是 `intended-source-files.json` 和 `source-manifest.json`。新任务不得把 `allowed-source-scope.txt` 当作主证据；validator 对 legacy path 保持兼容读取并报告 `legacy_source_scope_used` warning。
 - 可选强路径：用 `git worktree` 建 clean build workspace，再只应用本次允许发布的 patch；这不是默认要求。
 - 不强制 `git stash`、`git reset` 或清空工作区。
 - 如果三种模式都不满足，部署默认 blocked；只有 `Source mode=blocked`、用户明确 `explicit user risk acceptance`，并写入完整 `Verification Waivers` 后才可条件继续。

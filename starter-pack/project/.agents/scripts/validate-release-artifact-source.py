@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import workflow_routing as wr
+from markdown_table import MarkdownTableError, parse_markdown_tables
 
 
 VALID_SOURCE_MODES = wr.RELEASE_SOURCE_MODES
@@ -85,14 +86,6 @@ def accepted_risk(value: str) -> bool:
     return clean_cell(value).lower() == "accepted"
 
 
-def split_markdown_row(line: str) -> list[str]:
-    return [clean_cell(cell) for cell in line.strip().strip("|").split("|")]
-
-
-def is_separator_row(cells: list[str]) -> bool:
-    return bool(cells) and all(set(cell) <= {"-", ":", " "} for cell in cells)
-
-
 def extract_section(markdown_text: str, heading: str) -> list[str]:
     lines = markdown_text.splitlines()
     in_section = False
@@ -126,44 +119,38 @@ def remove_section(markdown_text: str, heading: str) -> str:
 
 
 def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
-    section = extract_section(markdown_text, heading)
-    header: list[str] | None = None
     rows: list[dict[str, str]] = []
+    section_text = "\n".join(extract_section(markdown_text, heading))
+    try:
+        tables = parse_markdown_tables(section_text, strict=False)
+    except MarkdownTableError:
+        return rows
+    if not tables:
+        return rows
 
-    for line in section:
-        if not line.strip().startswith("|"):
-            continue
-        cells = split_markdown_row(line)
-        if not cells:
-            continue
-        if header is None:
-            header = [normalize_key(cell) for cell in cells]
-            continue
-        if is_separator_row(cells):
-            continue
+    table = tables[0]
+    header = [normalize_key(cell) for cell in table.headers]
+    for cells in table.rows:
         if len(cells) != len(header):
             continue
-        rows.append(dict(zip(header, cells)))
+        rows.append(dict(zip(header, [clean_cell(cell) for cell in cells])))
     return rows
 
 
 def extract_release_gate(progress_text: str) -> dict[str, str]:
-    lines = progress_text.splitlines()
-    in_section = False
     fields: dict[str, str] = {}
+    section_text = "\n".join(extract_section(progress_text, "## Release Artifact Source Gate"))
+    try:
+        tables = parse_markdown_tables(section_text, strict=False)
+    except MarkdownTableError:
+        return fields
+    if not tables:
+        return fields
 
-    for line in lines:
-        if line.strip() == "## Release Artifact Source Gate":
-            in_section = True
-            continue
-        if in_section and line.startswith("## "):
-            break
-        if not in_section or not line.strip().startswith("|"):
-            continue
-        cells = split_markdown_row(line)
+    for cells in tables[0].rows:
         if len(cells) != 2:
             continue
-        key, value = cells
+        key, value = [clean_cell(cell) for cell in cells]
         if key.lower() == "item" or set(key) <= {"-", " "}:
             continue
         fields[key] = value
@@ -570,6 +557,8 @@ def validate(
             errors.append("clean-source-build requires Clean source evidence or Git status evidence")
     elif source_mode in {"source-manifest-build", "allowed-diff-build"}:
         errors.extend(validate_packet(root, packet_value, source_mode, historical_packet=historical_packet))
+        if source_mode == "allowed-diff-build":
+            warnings.append("legacy_source_scope_used: allowed-diff-build / allowed-source-scope.txt is compatibility-only; new release packets should prefer intended-source-files.json plus source-manifest.json")
         gate_digest, error = read_sha256(artifact_sha_value, root)
         if error:
             errors.append(error)

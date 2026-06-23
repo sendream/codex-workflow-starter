@@ -5842,6 +5842,69 @@ def release_source_packet_fixture(root: Path, kind: str) -> None:
     )
 
 
+def release_source_escaped_pipe_fixture(root: Path) -> None:
+    artifact_sha = "b" * 64
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Workflow Routing
+- Risk Tier：release
+- Impact Scope：external-system
+""",
+    )
+    write(
+        root / "progress.md",
+        f"""# Progress
+
+## Release Artifact Source Gate
+| item | value |
+|---|---|
+| Artifact | package\\|bundle |
+| Required | yes |
+| Source mode | clean-source-build |
+| Release-source packet | not-needed |
+| Artifact sha256 | {artifact_sha} |
+| Clean source evidence | git status\\|clean transcript |
+| Explicit user risk acceptance | none |
+""",
+    )
+
+
+def release_source_appendix_contract_fixture(root: Path) -> None:
+    artifact_sha = "c" * 64
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Workflow Routing
+- Risk Tier：release
+- Impact Scope：external-system
+""",
+    )
+    write(
+        root / "progress.md",
+        f"""# Progress
+
+## Release Artifact Source Gate
+| item | value |
+|---|---|
+| Required | yes |
+| Source mode | clean-source-build |
+| Release-source packet | not-needed |
+| Artifact sha256 | {artifact_sha} |
+| Clean source evidence | git status clean transcript |
+| Git status evidence | .agent-state/runs/r1/release-source/git-status.txt |
+| Intended source files | not-needed |
+| Source manifest | not-needed |
+| Legacy allowed source scope | not-needed |
+| Dirty source disposition | clean |
+| Attestation mode | local-only |
+| Explicit user risk acceptance | none |
+""",
+    )
+
+
 def tooling_policy_approval_fixture(root: Path, policy_kind: str) -> None:
     write(
         root / "task_plan.md",
@@ -7892,6 +7955,65 @@ def main() -> int:
             result.returncode != 0
             and '"strict_trigger_required": true' in result.stdout
             and "strict trigger" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        release_source_escaped_pipe_fixture(tmp_root / "release-source-escaped-pipe")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-release-artifact-source.py"),
+                "--root",
+                str(tmp_root / "release-source-escaped-pipe"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "release source validator accepts escaped pipes in gate values",
+            result.returncode == 0 and '"source_mode": "clean-source-build"' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        release_appendix = ROOT / ".agents/templates/appendices/progress.release-appendix.md"
+        release_appendix_text = release_appendix.read_text(encoding="utf-8")
+        failures += expect(
+            "release appendix matches release-source validator field contract",
+            "| Required |" in release_appendix_text
+            and "| Required? |" not in release_appendix_text
+            and "| Clean source evidence |" in release_appendix_text
+            and "| Git status evidence |" in release_appendix_text,
+            release_appendix_text,
+            "",
+        )
+        release_source_appendix_contract_fixture(tmp_root / "release-source-appendix-contract")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-release-artifact-source.py"),
+                "--root",
+                str(tmp_root / "release-source-appendix-contract"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "release source validator accepts release appendix contract fields",
+            result.returncode == 0 and '"source_mode": "clean-source-build"' in result.stdout,
             result.stdout,
             result.stderr,
         )

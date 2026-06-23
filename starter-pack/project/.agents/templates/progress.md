@@ -1,5 +1,7 @@
 # Progress
 
+> Compatibility full template. Default new complex tasks should start from `progress.core.md`; copy triggered appendix snippets back into root `progress.md` only when the relevant gate fires. Appendix files are templates only, not task state sources.
+
 ## Current Status
 - 当前阶段：未开始 / 理解中 / 规划中 / 执行中 / 验证中 / 已完成
 - 最后更新时间：待填写
@@ -331,7 +333,7 @@
 | Clean source evidence | `git status --short` clean transcript / `.agent-state/runs/<run_id>/release-source/git-status-clean.txt` / not-needed / 待填写 |
 | Intended source files | `.agent-state/runs/<run_id>/release-source/intended-source-files.json` / not-needed / 待填写 |
 | Dirty source count | 0 / 待填写 |
-| Allowed source scope | legacy only: `.agent-state/runs/<run_id>/release-source/allowed-source-scope.txt` / not-needed / 待填写 |
+| Legacy allowed source scope | compatibility-only: `.agent-state/runs/<run_id>/release-source/allowed-source-scope.txt` / not-needed / 待填写 |
 | Unrelated dirty source disposition | excluded / reviewed / blocked / not-needed / 待填写 |
 | Ship-check / reviewer confirmation | pass / fail / waived / not-needed / 待填写 |
 | Explicit user risk acceptance | none / required / accepted only when Source mode=blocked |
@@ -340,6 +342,8 @@
 | Attestation artifact | `.agent-state/runs/<run_id>/release-source/attestation.*` / not-needed / 待填写 |
 
 ## Isolated Reviewer
+> Legacy-compatible heading for validator support; semantically this is the Role Reviewer assessment. New prose should use `Role Reviewer`.
+
 > `Risk Tier=high/release` 或 `Impact Scope=external-system` 必须评估并填写本节；未触发写 `assessment-only` 或 `not-needed`。这是 `enhanced-review` 的条件增强项，不是默认启动 gate，可用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 检查。
 
 | item | value |
