@@ -20,7 +20,7 @@ Usage boundary: project `AGENTS.md` 的 Gate Registry / Top-Level Routing 是触
 - `.agents/references/architecture-notes.md`
 - `.agents/references/tooling-map.md`，仅当需要验证矩阵、工具辅助 review、安全扫描、语义搜索或发布检查时读取
 - `task_plan.md` 的 `Design Checkpoint`，如果当前任务已经完成 `brainstorming` 分级判断
-- Structural Index artifact / query result，仅当项目 provider 为 `graphify` / `codegraph` / `both` 且状态可用、当前任务需要结构分析时；Graphify 只读 `graphify-out/GRAPH_REPORT.md`，CodeGraph 只读显式查询摘要 / MCP 结果
+- Structural Index artifact / query result，仅当项目 provider 为 `graphify` / `codegraph` / `both` 且状态可用、当前任务需要结构分析时；代码结构定位优先 CodeGraph 显式只读查询摘要 / MCP 结果，Graphify 只读已有 fresh/legacy `graphify-out/GRAPH_REPORT.md` 或非代码 / 可审计报告
 - 当前仓库最小相关目录结构
 
 ## Output
@@ -51,8 +51,8 @@ Usage boundary: project `AGENTS.md` 的 Gate Registry / Top-Level Routing 是触
 3. 检查 `project-conventions.md` 的 Structural Index provider / status，并形成 Structural Index Decision：`none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query`。
 4. fast path / low 默认 `none`；standard 默认 `none`，只有跨模块、陌生模块、影响范围不清或重复定位失败时记录决策。
 5. high 遇到 Architecture Impact、权限 / 认证、数据流、跨前后端或跨包影响时必须记录 Structural Index Decision；release 遇到 external-system、生产部署、权限认证或数据链路时至少检查已有 metadata freshness。
-6. 如果状态为 `enabled-fresh` 且当前任务需要结构分析，优先 `query-existing`：Graphify 先读 `graphify-out/GRAPH_REPORT.md`，CodeGraph 使用显式只读查询，再扩大源码扫描；同时在 Structural Index Query Evidence 记录 query intent、max queries、summary path 和源码确认状态。
-7. 如果状态为 `missing` 且任务明显跨模块，把 Graphify 的 `refresh-dry-run` 或 `refresh-and-query` 写成计划前置决策，不要自动生成；CodeGraph 默认只允许 `query-existing` / 只读查询，试点建索引必须使用 `trial-index-codegraph` 并明确 provider、status=`trial`、scope、cache/ignore 边界和用户授权。
+6. 如果状态为 `enabled-fresh` 且当前任务需要代码结构分析，优先 `query-existing`：CodeGraph 使用显式只读查询；Graphify 只读取已有 fresh/legacy 报告或非代码 / 可审计报告，再扩大源码扫描；同时在 Structural Index Query Evidence 记录 query intent、max queries、summary path 和源码确认状态。
+7. 如果状态为 `missing` 且任务明显跨模块，优先记录 CodeGraph `query-existing` 缺口或显式 `trial-index-codegraph` 试点候选；Graphify 的 `refresh-dry-run` 或 `refresh-and-query` 只作为 legacy/report/non-code-corpus 明确例外，不要自动生成。试点建索引必须明确 provider、status=`trial`、scope、cache/ignore 边界和用户授权。
 8. 如果状态为 `enabled-stale`，只把结构索引当历史参考，并在风险里记录需要刷新、重新索引或改用源码确认。
 9. 把需求映射到模块、文件、接口、配置或数据结构。
 10. 从 `project-conventions.md` 和 `architecture-notes.md` 提取硬约束。

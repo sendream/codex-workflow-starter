@@ -851,8 +851,9 @@ Terminology / exact literals：
 - 真实任务暴露 workflow miss、validator 误报 / 漏报、重复 waiver、重复 failure signature、高价值 reviewer finding、证据缺口或知识沉淀遗漏时，收口阶段记录反馈候选。
 - 反馈候选是派生改进输入，不是第二状态源、不是 backlog、不是自动 eval / skill / reference 生成器。
 - 候选落点只允许：`eval-candidate`、`knowledge-candidate`、`metric-candidate`、`validator-candidate`、`none / not-needed`。
-- 候选反馈必须带机制归因字段：`task_epoch`、`mechanism_id`、`introduced_at`、`applies_from`、`source_baseline`。用 `legacy / migration / current` 区分旧任务、迁移期和当前机制样本；不要把机制引入前的历史任务直接当成当前机制负收益证据。
-- Real Project Audit Epoch Preflight：审计真实项目 workflow 效果、统计正 / 负收益或准备把项目样本转成反馈候选前，先收集最小时间线：机制 `introduced_at`、项目 workflow `synced_at`、任务 `started_at / updated_at / completed_at`、样本证据来源。临时分类为 `pre-mechanism / pre-sync / migration / current / unknown`；写入反馈表时映射为 `task_epoch=legacy`（pre-mechanism / pre-sync）、`task_epoch=migration`（同步窗口、active task 需迁移、证据跨版本）或 `task_epoch=current`（任务和证据均在机制生效后）。`unknown` 不写候选行，先补时间线证据；不要把 `defer` 当成 `task_epoch` 值。只有 `current` 样本可以直接作为当前 workflow 缺陷 / 收益证据；`legacy` 和 `migration` 样本只能作为迁移报告、archive / manifest 补强、或带边界的候选信号。
+- 候选反馈必须带机制归因字段：`task_epoch`、`mechanism_id`、`introduced_at`、`workflow_synced_at`、`applies_from`、`source_baseline`。用 `legacy / migration / current` 区分旧任务、迁移期和当前机制样本；不要把机制引入前的历史任务直接当成当前机制负收益证据。
+- Live Task Audit Mode：审计仍在执行的项目任务时，先标明 `audit_lens=active`，只评估根三文件、当前 run manifest 和当前证据链；不得用缺 archive / closeout 直接判定负收益。任务已提交但未归档时用 `audit_lens=submitted`，检查 post-submit closeout 和 stale next-action；正式归档审计才用 `audit_lens=archive`，检查 `summary.md`、task archive hygiene 和 run manifest 可追溯性。`audit_lens` 是审计视角，不是状态源。
+- Real Project Audit Epoch Preflight：审计真实项目 workflow 效果、统计正 / 负收益或准备把项目样本转成反馈候选前，先收集最小时间线：机制 `introduced_at`、项目 workflow `workflow_synced_at`、任务 `started_at / updated_at / completed_at`、样本证据来源和 `audit_lens`。临时分类为 `pre-mechanism / pre-sync / migration / current / unknown`；写入反馈表时映射为 `task_epoch=legacy`（pre-mechanism / pre-sync）、`task_epoch=migration`（同步窗口、active task 需迁移、证据跨版本）或 `task_epoch=current`（任务和证据均在机制生效后）。`unknown` 是 preflight 分类，不是候选行值；不能写入 Real Task Feedback 或 Trace-to-Eval candidate row，先补时间线证据。不要新增 `mechanism_epoch`，也不要把 `defer` 当成 `task_epoch` 值。只有 `current` 样本可以直接作为当前 workflow 缺陷 / 收益证据；`legacy` 和 `migration` 样本只能作为迁移报告、archive / manifest 补强、或带边界的候选信号。
 - Epoch preflight 不新增表、validator、memory、runner 或第二状态源；继续使用 `findings.md#Real Task Feedback Loop`、`progress.md#Trace-to-Eval Intake`、`validate-knowledge-promotion.py`、`validate-active-task-migration.py` 以及 archive/run manifest 的 `--legacy-warn` 路径。
 - 候选反馈必须带 `attribution_type`：`knowledge-gap / skill-defect / execution-lapse / validator-gap / reviewer-gap / tooling-gap / environment-debt / docs-drift / external-change / routing-gap / template-gap`，或 `not-needed`。归因只决定候选落点，不自动授权修改。
 - `execution-lapse` 表示 agent 没有遵守已有有效规则；它不能直接推动 `local-skill`、`reference`、`template` 或 `knowledge-promotion` 更新。只能进入 reminder / common-pitfall / reviewer calibration / eval candidate / no-change 这类候选。
@@ -944,10 +945,10 @@ De-projectization Check：
 ## Structural Index / Graphify / CodeGraph
 - Structural Index 是代码结构定位加速层，不是事实源、计划源或交付证据源。源码、测试、三文件、Final Evidence Ledger、Release Artifact Source Gate 和 reviewer disposition 仍是权威。
 - `.agents/references/project-conventions.md#Source Root Registry` 是稳定 source-root 来源；`task_plan.md#Affected Source Roots` 只记录当前任务选择，`progress.md#Source Roots / Repos Touched` 只记录本轮实际触碰和证据。
-- Provider 以 `.agents/references/project-conventions.md` 为准：`none / graphify / codegraph / both`。默认 `none`；每个 source root 优先只选一个 provider，除非任务明确需要 Graphify 的审计报告和 CodeGraph 的实时调用链互补。
+- Provider 以 `.agents/references/project-conventions.md` 为准：`none / graphify / codegraph / both`。默认 `none`；每个 source root 优先只选一个 provider。代码结构定位优先考虑 CodeGraph 的显式只读查询 / 试点；Graphify 主要保留为 legacy/fresh 报告读取、可审计结构报告、非代码语料或跨文档知识图谱支持。`both` 只在任务明确需要 Graphify 的报告 / 非代码图谱和 CodeGraph 的实时调用链互补时使用。
 - 状态以 `.agents/references/project-conventions.md` 为准：`disabled / missing / enabled-fresh / enabled-stale / trial`。`enabled-fresh` 可辅助结构定位；`enabled-stale` 只能作为历史参考并必须说明 stale。freshness 是 per-root；一个 root 的 fresh / stale / trial 不能外推到另一个 root。
-- Graphify 适合可审计结构报告和跨文档知识图谱；受控刷新入口是 `.agents/scripts/graphify-refresh.sh`，先 `--dry-run`，用户确认后才 `--yes`。
-- CodeGraph 适合实时调用链、caller / callee、impact、symbol search 和 affected files / tests 线索；只能作为项目级显式试点或已配置 MCP 只读工具使用，不默认全局安装，不自动修改 `AGENTS.md`、hooks 或三文件。
+- Graphify 适合 legacy/fresh 报告读取、可审计结构报告、非代码语料和跨文档知识图谱；新代码任务不应把 Graphify refresh 当作默认补图路径。受控刷新入口仍是 `.agents/scripts/graphify-refresh.sh`，先 `--dry-run`，用户确认后才 `--yes`。
+- CodeGraph 是代码结构定位的首选显式试点 / 只读查询 provider，适合实时调用链、caller / callee、impact、symbol search 和 affected files / tests 线索；只能作为项目级显式试点或已配置 MCP 只读工具使用，不默认全局安装，不自动修改 `AGENTS.md`、hooks 或三文件。
 - Structural Index Decision modes：
   - `none`：不使用结构索引。
   - `query-existing`：只读取已有 fresh 图谱 / 索引辅助定位，不刷新、不生成大产物。
@@ -957,7 +958,7 @@ De-projectization Check：
 - 记录 Structural Index Decision 只说明本轮是否考虑结构索引；不授权自动 query、refresh、index、watch 或读取大产物。除非 mode 明确为 `query-existing`、`refresh-dry-run`、`trial-index-codegraph` 或 `refresh-and-query` 且满足对应授权 / freshness / ignore 边界，否则实际动作仍为 `none`。
 - 触发边界：
   - fast path / low 默认 `none`；除非用户明确要求，或普通搜索多次失败且已有 fresh 只读摘要，否则不触发。
-  - standard 默认 `none`；只有跨模块、陌生模块、影响范围不清、调用链复杂或重复定位失败时记录 Structural Index Decision，优先最多 1-3 次 `query-existing`。
+  - standard 默认 `none`；只有跨模块、陌生模块、影响范围不清、调用链复杂或重复定位失败时记录 Structural Index Decision，优先最多 1-3 次 CodeGraph `query-existing` 或已有 fresh Graphify report 读取。
   - high 遇到 Architecture Impact、权限 / 认证、数据流、跨前后端或跨包影响时必须记录 Structural Index Decision；若 provider 为 `enabled-fresh`，优先 `query-existing` 后再扩大源码扫描。
   - release 遇到 external-system、生产部署、权限认证、数据链路或产物影响面任务时至少检查已有 metadata / index status 的 freshness；freshness check 不等于自动刷新、建索引或 watch。
 - CodeGraph 试点治理：
@@ -967,9 +968,10 @@ De-projectization Check：
   - `trial-index-codegraph` 只能在项目 owner 明确同意后使用；watch 不得作为 release gate 或默认开发后台进程。
   - `affected-tests`、`callers` 或 `callees` 为空是 limitation signal，不是安全缩小测试范围的证据；不得仅凭空结果删除 Verification Matrix、Test Evidence Gate、focused tests、release/source 风险或 reviewer follow-up。
 - 试点收益评估：
-  - 实际使用 Graphify / CodeGraph 辅助定位、显式试点或收集指标时，在 `progress.md#Structural Index Pilot Effect` 记录 decision_changed、avoided_wrong_edit、tests_or_files_discovered、false_negative_or_empty_signal、elapsed_or_saved_time、artifact_size_or_cost、source_confirmed 和 disposition。
+  - 实际使用 Graphify / CodeGraph 辅助定位、显式试点或收集指标时，在 `progress.md#Structural Index Pilot Effect` 记录 decision_changed、avoided_wrong_edit、tests_or_files_discovered、false_negative_or_empty_signal、elapsed_or_saved_time、artifact_size_or_cost、root_freshness、freshness_basis、roi_signal、roi_claim_status、source_confirmed、reindexRecommended 和 disposition。
   - `useful` 至少要有一个可复核收益信号：改变实现 / 验证计划、发现人工检索容易漏掉的相关源码或测试、避免错误修改、缩短重复定位，且必须 `source_confirmed=yes`。
   - `neutral` 表示结果未改变计划但成本可控；`costly` 表示索引 / 查询 / artifact 噪声超过收益，或结果误导验证范围。
+  - `roi_claim_status` 只能是 `not-claimed / candidate / proven-positive / neutral / negative`；`proven-positive` 必须有 `roi_signal` 和 `source_confirmed=yes`。`reindexRecommended=yes` 只是 freshness/coverage 建议，不授权自动 reindex/watch/refresh。
   - 保持 `trial`，直到同一项目至少 3 到 5 个跨模块 / 陌生模块 / 架构影响任务有记录；其中应有至少 2 个 `source_confirmed=yes` 且 `disposition=useful` 的样本，artifact 成本低到中等，且没有未被发现的高影响 false-negative，才考虑在项目约定中提升到 `enabled-fresh`。
   - 连续 2 个样本为 `costly`，或出现影响测试选择 / release 判断的 false-negative，或缓存 / 输出污染上下文边界时，降级为 `trial` / `disabled` 并只保留显式查询。
   - 即使提升到 `enabled-fresh`，也只表示已有 fresh 只读索引可查询；仍不授权 hooks、watch、自动 refresh/index、release PASS 或自动裁剪测试。

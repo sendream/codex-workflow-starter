@@ -521,7 +521,7 @@ browser regression 的默认定位是显式页面回归入口，不进入 hooks�
 
 ## Structural Index / Graphify / CodeGraph 受控刷新
 
-Structural Index 默认不启用，也不接 hooks。当前内置受控刷新脚本面向 Graphify；真实项目需要图谱时，只能显式运行：
+Structural Index 默认不启用，也不接 hooks。代码结构定位优先使用项目显式配置的 CodeGraph 只读 query / trial；Graphify 主要保留为已有 fresh/legacy 报告、可审计报告、非代码语料或跨文档知识图谱。当前内置受控刷新脚本面向 Graphify；真实项目确实需要刷新 Graphify 报告时，只能显式运行：
 
 ```bash
 .agents/scripts/graphify-refresh.sh --dry-run <source-root> [...]
@@ -531,7 +531,7 @@ Structural Index 默认不启用，也不接 hooks。当前内置受控刷新脚
 Structural Index Decision 使用以下模式：
 
 - `none`：不使用结构索引。
-- `query-existing`：只读取已有 fresh 图谱 / 索引辅助定位，不刷新、不生成大产物。
+- `query-existing`：只读取 CodeGraph 显式只读查询结果或已有 fresh 图谱 / 索引辅助定位，不刷新、不生成大产物。
 - `refresh-dry-run`：Graphify 只预览刷新范围、成本和产物影响，不生成正式图谱；CodeGraph 不使用通用 dry-run，除非项目显式定义试点命令。
 - `trial-index-codegraph`：CodeGraph 项目级显式试点建索引 / 同步模式；必须记录授权、scope、cache / ignore 边界、owner、version、dirty state 和清理方式。
 - `refresh-and-query`：Graphify 在用户明确同意后刷新并读取结果；不得用来表示 CodeGraph 自动建索引 / watch。
@@ -542,7 +542,7 @@ Structural Index Decision 使用以下模式：
 - CodeGraph 可作为项目级显式试点或已配置 MCP 只读工具，用于调用链 / impact / symbol search；只读 query 必须回到源码 / 测试确认，不得默认全局安装、自动 watch、自动 index 或自动改 hooks
 - 脚本不会修改 `.codex/hooks.json`
 - tooling-router 可运行项目显式配置的只读 `graph-code-query`；不能在 run 模式自动刷新 Graphify、索引 CodeGraph 或启动 CodeGraph watch
-- 成功刷新后，再人工更新 `project-conventions.md` 里的 Graphify 状态和时间
+- 成功刷新后，再人工更新 `project-conventions.md` 里的 Graphify 状态和时间；CodeGraph 试点效果写入 `Structural Index Pilot Effect`，包含 ROI、freshness、source confirmation 和 reindex recommendation 字段
 - 成功刷新后，`graphify-out/REFRESH_METADATA.md` 会记录 `Source snapshots`；stale checker 优先用 snapshot 判断图谱是否过期，旧 metadata 才 fallback 到文件 mtime
 - 如果启用了 full profile，Stop hook 只会静默运行 stale checker 写入 `.agent-state/flags/graphify-stale.flag`，不会自动重建图谱；旧 `.agents/state/graphify-stale.flag` 只做兼容读取
 - `.codegraph/` 和 `codegraph-out/` 是本地派生索引 / 缓存，必须像 `graphify-out/` 一样排除默认搜索、context pack 和业务 Git。

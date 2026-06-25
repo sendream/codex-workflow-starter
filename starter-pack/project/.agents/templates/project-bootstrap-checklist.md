@@ -32,7 +32,7 @@
 - [ ] 补 `Refresh when`
 - [ ] 补 package manager、build、test、lint、typecheck 命令
 - [ ] 补 delivery rules
-- [ ] 明确 Structural Index policy：provider 为 `none / graphify / codegraph / both`；`trial` 只能作为 status
+- [ ] 明确 Structural Index policy：provider 为 `none / graphify / codegraph / both`；代码结构优先 CodeGraph 显式只读 query / trial，Graphify 主要用于 legacy/fresh report、可审计报告、非代码语料或跨文档知识图谱；`trial` 只能作为 status
 - [ ] 如果 Structural Index 状态是 `missing`、`enabled-fresh`、`enabled-stale` 或 `trial`，补 source roots、provider、owner 和 refresh 条件
 - [ ] 如果启用 Graphify，确认 source root 所在 Git 仓库已忽略 `graphify-out/` 原始产物
 - [ ] 如果试点 CodeGraph，确认 `.codegraph/`、`codegraph-out/` 和本地索引缓存已被 `.gitignore` / `.rgignore` / 外部 reviewer ignore 排除
@@ -143,7 +143,7 @@
 
 ## 7. 通过后再做的事
 - [ ] 评估是否需要把 smoke cases 串到项目 CI 或本地命令
-- [ ] 评估是否需要试点启用 Structural Index provider：Graphify、CodeGraph 或两者互补
+- [ ] 评估是否需要试点启用 Structural Index provider：代码结构优先 CodeGraph；Graphify 仅用于 legacy/report/non-code 场景；两者互补需要明确理由
 - [ ] 评估是否需要补真实 hooks 命令
 
 ## 7.5 可选 browser regression profile

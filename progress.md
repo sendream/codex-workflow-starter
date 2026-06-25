@@ -1,131 +1,117 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260623-workflow-dryness-template-cleanup`
-- Lifecycle state: submitted
+- Active task id: `20260625-structural-index-audit-lens-refinement`
+- Lifecycle state: validated
 
 | item | value |
 |---|---|
-| active_task_id | `20260623-workflow-dryness-template-cleanup` |
-| phase | post-submit-closeout |
-| status | submitted-and-synced |
-| active_slice_id | `canonical-docs-and-template-dryness` |
+| active_task_id | `20260625-structural-index-audit-lens-refinement` |
+| phase | closeout |
+| status | validated; ready_to_submit |
+| active_slice_id | `structural-index-and-audit-lens-hardening` |
 | rollover_state | not-needed |
 | rollover_target | not-needed |
-| last_updated | 2026-06-23 |
-| summary | Consolidated duplicated workflow rules, lowered default template visibility, downgraded historical design docs, and fixed post-sync hooks merge preservation. |
-| Task closeout status | submitted |
+| last_updated | 2026-06-25 |
+| summary | Refining CodeGraph/Graphify provider semantics, Structural Index ROI/freshness evidence, and real-project audit sync timeline fields. |
+| Task closeout status | ready_for_user-directed_commit_push |
 | Archive status | not-needed-yet |
-| Next Action | none; closeout complete and known business projects synced |
+| Next Action | await user-directed commit/push or further changes |
 
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
-| multi_agent_precheck | pass | read-only subagent review summaries in findings | three advisory reviewers agreed cleanup is needed; no runtime or second state source recommended |
-| implementation | pass | git diff | docs, reviewer rules, templates, release validator/parser, and smoke/eval boundaries updated |
-| validation | pass | `/tmp/workflow-smoke.out`, `/tmp/workflow-evals.out`, `/tmp/workflow-self-check.out` | smoke/evals/self-check pass after root state sync |
-| post_sync_review | fixed | sync reviewer finding F11 + `/tmp/workflow-evals-hooks-preserve.out` | hooks copy-before-merge preservation gap fixed and covered by behavior eval |
-| submit_and_sync | pass | commits `f4ac2a3`, `d3ffa11`; `/tmp/workflow-sync2-*.log`; `/tmp/workflow-sync2-audit-*.log`; multi-agent sync review | latest starter workflow pushed and synced to 7 known business projects |
+| multi_agent_precheck_structural_index | pass | subagent `019efe31-0fc1-7ad0-8103-33cc3c6d0edd` | Confirmed CodeGraph/Graphify semantics and ROI/freshness gaps; no default enablement risk. |
+| multi_agent_precheck_audit_lens | pass | subagent `019efe31-2b72-7371-bfc9-3bbc91d3c125` | Confirmed `workflow_synced_at` and audit-lens gaps; no `mechanism_epoch` needed. |
+| implementation | pass | git diff scoped to workflow source files | Scope limited to workflow source repo. |
+| validation | pass | `verify-workflow-smoke.sh`; `run-workflow-evals.sh`; `verify-workflow-self-check.sh`; `git diff --check` | Smoke, evals, self-check, active task migration, and diff check passed after post-review fixes. |
+| post_review | pass | subagents `019efe4c-855a-7623-9881-33893af23660`, `019efe4c-9f90-7f00-bb1e-01b49faaa8a8` | Initial post-review found blocking validator/eval gaps; fixes applied; follow-up review confirmed no remaining blocking/important/minor issues. |
 
 ## Source Roots / Repos Touched
 | root_id | repo_id | vcs_root | source_root | status | dirty_status | commit_or_ref | evidence_manifest | notes |
 |---|---|---|---|---|---|---|---|---|
-| workflow-source | codex-workflow-starter | `.` | `.` | touched | clean-after-submit | `d3ffa11` | `/tmp/workflow-self-check-hooks-preserve.out` | workflow source repo only |
-| business-sync | known-business-projects | multiple | workflow overlay paths | touched | clean-overlay-after-sync | synced-from-`d3ffa11` | `/tmp/workflow-sync2-*.log`; `/tmp/workflow-sync2-audit-*.log` | 7 project sync, no business code verification claimed |
+| workflow-source | codex-workflow-starter | `.` | `.` | touched | dirty-in-progress | working tree | not-needed-yet | workflow source repo only |
 
 ## Changed Files Manifest
 | path | type | reason |
 |---|---|---|
-| root `task_plan.md` / `findings.md` / `progress.md` | modified | switch active task and record cleanup plan / validation evidence |
-| `codex_multi_project_final_total_v5.md` | modified | remove stale embedded runtime snippets and replace with canonical index |
-| `starter-pack/project/AGENTS.md` | modified | compress reviewer routing details while preserving top-level authority |
-| `starter-pack/project/.agents/references/workflow-details.md` | modified | make Role Reviewer / Policy-Auto details the execution authority |
-| `starter-pack/project/code_review.md` | modified | remove duplicated reviewer startup mechanics and reference workflow-details |
-| `starter-pack/project/.agents/skills/ship-check/SKILL.md` | modified | split inputs by core/high-risk/release and reduce default feature-index tax |
-| `starter-pack/project/.agents/templates/*.core.md` + appendices | added | provide core-first templates and triggered appendix snippets |
-| `starter-pack/project/.agents/templates/task_plan.md` / `findings.md` / `progress.md` | modified | mark full templates compatibility-only and point to core path |
-| docs / eval follow-up files | modified | downgrade historical plans and record parser/eval follow-up boundaries |
-| `starter-pack/scripts/apply-starter-pack.sh` | modified | prevent `.codex/hooks.json` from being copy-overwritten before `--merge-hooks` can preserve existing custom hooks |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | modified | add regression proving full-profile hooks merge preserves existing custom hooks |
+| root `task_plan.md` / `findings.md` / `progress.md` | modified | switch active task and record repair plan / progress |
+| `starter-pack/project/.agents/references/workflow-details.md` | modified | canonical Structural Index and real project audit semantics |
+| `starter-pack/project/.agents/references/project-conventions.md` | modified | source-root provider policy wording |
+| `starter-pack/project/.agents/references/tooling-map.md` | modified | graph-code-query/index role wording |
+| `starter-pack/project/.agents/references/validator-map.md` | modified | audit lens and workflow sync timeline routing |
+| `starter-pack/project/.agents/references/common-pitfalls.md` | modified | remove stale Graphify-as-code-entry wording |
+| `starter-pack/project/.agents/skills/*` | modified | planning/context skill wording for CodeGraph-first and Graphify legacy paths |
+| `starter-pack/project/.agents/templates/*` | modified | `workflow_synced_at`, `audit_lens`, ROI/freshness, structural-index snippets |
+| `starter-pack/project/.agents/scripts/*` | modified | validator field checks and smoke drift checks |
+| `starter-pack/project/.agents/evals/*` | modified | behavior and case updates |
 
 ## Review / Audit Boundary
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user message approving cleanup implementation |
-| Allowed write scope | workflow source repo files listed in Changed Files Manifest |
+| Authorization source | user approved implementation |
+| Allowed write scope | workflow source repo files listed in task plan |
 | Prohibited actions | business-code-write / deploy / push / external-write / default runtime creation |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
+
+## Role Reviewer / Multi-Agent Review
+| role | trigger | packet | verdict | evidence level | main disposition |
+|---|---|---|---|---|---|
+| structural-index reviewer | pre-implementation challenge | prompt-scoped read-only | needs-change | direct source inspection | accepted |
+| audit-lens reviewer | pre-implementation challenge | prompt-scoped read-only | needs-change | direct source inspection | accepted |
+| structural-index post-review | post-implementation review | prompt-scoped read-only | pass | direct source inspection + command evidence | accepted |
+| audit-lens post-review | post-implementation review | prompt-scoped read-only | pass | direct source inspection + command evidence | accepted |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| mixed | pre-implementation challenge | prompt-scoped read-only | Structural Index provider semantics and real project audit timeline fields | needs-more-evidence | accepted | none |
 
 ## Isolated Reviewer
 | item | value |
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | high workflow-source cleanup task; user explicitly authorized multi-agent precheck; no formal role-review packet needed because this is not release/external-system and the subagents were advisory precheck explorers, not formal Role Reviewers |
+| Reason | high workflow-source mechanism change; two read-only subagents completed targeted precheck; formal Role Review Packet is not needed because this is source-repo workflow maintenance, not release/external-system delivery |
 | Authorization scope | task |
-| Authorization source | user message |
+| Authorization source | user approved multi-agent / subagent workflow repair process |
 | Start required | no |
 | Runtime policy status | not-needed |
 | Start result | not-needed |
-| Reviewer tool | not-started-as-formal-role-reviewer |
+| Reviewer tool | advisory-subagents-precheck |
 | Model policy | inherit-main |
 | Reasoning effort | high |
-| Timeout policy | bounded precheck |
+| Timeout policy | bounded |
 | Runtime-enforced budget | not-needed |
-| Input package | prompt-scoped read-only tasks |
+| Input package | prompt-scoped read-only codebase questions |
 | Packet validator status | not-needed |
-| Review focus | docs / templates / scripts |
-| Verdict | assessment-only / advisory precheck accepted |
-| Disposition | accepted |
-| Fallback | local implementation and validation |
+| Review focus | Structural Index provider semantics; real project audit timeline fields |
+| Fallback | not-needed |
 
-## Role Review Summary
-| role | trigger | packet | verdict | evidence_level | disposition |
-|---|---|---|---|---|---|
-| assessment-only | high workflow-source cleanup | not-needed | no formal packet-based Role Reviewer started; advisory precheck recorded in findings | direct | accepted |
-
-## Validation
-| command | exit_code | result | artifact |
-|---|---:|---|---|
-| `python3 -m py_compile starter-pack/project/.agents/scripts/validate-release-artifact-source.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | 0 | pass | local terminal output |
-| `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && sh -n starter-pack/project/.agents/scripts/run-workflow-evals.sh && git diff --check` | 0 | pass | local terminal output |
-| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | `/tmp/workflow-evals.out` |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | `/tmp/workflow-smoke.out` |
-| `python3 starter-pack/project/.agents/scripts/validate-active-task-migration.py --root . --format json` | 0 | pass | local terminal output |
-| `starter-pack/scripts/verify-workflow-self-check.sh` | 0 | pass | `/tmp/workflow-self-check.out` |
-| `python3 -m py_compile starter-pack/project/.agents/evals/behavior/run_behavior_evals.py && bash -n starter-pack/scripts/apply-starter-pack.sh && git diff --check` | 0 | pass | local terminal output |
-| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | 0 | pass | `/tmp/workflow-evals-hooks-preserve.out` |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | 0 | pass | `/tmp/workflow-smoke-hooks-preserve.out` |
-| `starter-pack/scripts/verify-workflow-self-check.sh` | 0 | pass | `/tmp/workflow-self-check-hooks-preserve.out` |
-| temp `apply-starter-pack.sh --profile full --overwrite --merge-hooks` + `verify-workflow-smoke-fast.sh` | 0 | pass | `/tmp/full-apply-hooks-preserve.out` |
-| sync all known business projects with `--profile full --overwrite --merge-hooks` | 0 | pass | `/tmp/workflow-sync2-*.log` |
-| per-project fast smoke after sync | 0 | pass | `/tmp/workflow-sync2-audit-*.log` |
-| read-only multi-agent sync review | 0 | pass | subagent results in conversation | no S1/S2 sync findings; one S3 evidence note accepted and covered by local grep audit |
+## Run Evidence
+| run_id | command | status | artifact / output | notes |
+|---|---|---|---|---|
+| local-20260625-smoke | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass | stdout: terminal output, exit 0 | base smoke passed |
+| local-20260625-evals | `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | pass | stdout: terminal output, exit 0 | workflow evals passed |
+| local-20260625-active-task | `python3 starter-pack/project/.agents/scripts/validate-active-task-migration.py --root /home/lsy/code/codex-workflow --format json` | pass | stdout: terminal output, exit 0 | active task state, traceability, evidence, reviewer assessment, and review authorization passed |
+| local-20260625-self-check | `starter-pack/scripts/verify-workflow-self-check.sh` | pass | stdout: terminal output, exit 0 | starter contract, base smoke/evals, full profile smoke, source-root state, and diff-check passed; legacy archive hygiene warnings are non-strict and pre-existing |
+| local-20260625-diff-check | `git diff --check` | pass | stdout: terminal output, exit 0 | no trailing whitespace |
 
 ## Final Evidence Ledger
-| acceptance id | scenario id | case class | matrix status | supplemental evidence | final status | artifact | notes |
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
-| R1 | S1 | boundary | pass | stdout: `/tmp/workflow-self-check.out` | PASS | `/tmp/workflow-self-check.out` | total design doc cleanup |
-| R2 | S2 | boundary | pass | stdout: `/tmp/workflow-smoke.out` | PASS | `/tmp/workflow-smoke.out` | reviewer rule de-dup |
-| R3 | S3 | boundary | pass | stdout: `/tmp/workflow-smoke.out` | PASS | `/tmp/workflow-smoke.out` | core-first templates |
-| R4 | S4 | boundary | pass | stdout: `/tmp/workflow-evals.out` | PASS | `/tmp/workflow-evals.out` | release legacy downgrade, escaped-pipe fixture, and release appendix contract fixture |
-| R5 | S5 | boundary | pass | stdout: `/tmp/workflow-self-check.out` | PASS | `/tmp/workflow-self-check.out` | docs/eval runtime boundary |
-| R6 | S6 | boundary | pass | stdout: `/tmp/workflow-evals-hooks-preserve.out`; `/tmp/full-apply-hooks-preserve.out` | PASS | `/tmp/workflow-evals-hooks-preserve.out` | existing custom hook preserved during full-profile merge |
-| R7 | S7 | boundary | pass | `/tmp/workflow-sync2-*.log`; `/tmp/workflow-sync2-audit-*.log`; multi-agent review | PASS | `/tmp/workflow-sync2-audit-*.log` | 7 known business projects synced from `d3ffa11`; hooks defer+merge observed |
+| R1 | S1 | boundary | PASS | CodeGraph-first / Graphify legacy wording and no-auto refresh/index assertions | PASS | `verify-workflow-smoke.sh`; `run-workflow-evals.sh` | smoke and eval passed after patch |
+| R2 | S2 | boundary | PASS | CodeGraph trial metrics require ROI/freshness/source-confirmed fields | PASS | `validate-workflow-trace-consistency.py`; behavior eval runner | workflow evals passed |
+| R3 | S3 | boundary | PASS | feedback rows require `workflow_synced_at`; unknown epoch rejected | PASS | stdout: `starter-pack/project/.agents/scripts/run-workflow-evals.sh` exit 0 | workflow evals passed |
+| R4 | S1 | boundary | PASS | no runner, second state, auto index/watch, or `mechanism_epoch` added | PASS | `verify-workflow-smoke.sh`; `verify-workflow-self-check.sh`; `git diff --check` | smoke, self-check, and diff-check passed |
 
-## Execution Loop Health
-| item | value |
-|---|---|
-| exit_reason | completed |
-| failed_command_or_tool | none |
-| failure_signature | none |
-| retry_count | 0 |
-| changed_strategy | not-needed |
-| blocker | none |
-
-## Handoff
-- Current phase: submitted and synced.
-- Remaining work: none for this task. Business projects were synced from `d3ffa11`; source-only closeout records this completion.
+## Verification Matrix Status
+| acceptance | status | evidence |
+|---|---|---|
+| R1 | pass | `verify-workflow-smoke.sh`; `run-workflow-evals.sh` |
+| R2 | pass | behavior eval and workflow trace validator fixtures |
+| R3 | pass | behavior eval and knowledge promotion validator fixtures |
+| R4 | pass | `verify-workflow-self-check.sh`; `git diff --check` |

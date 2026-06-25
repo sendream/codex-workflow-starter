@@ -47,7 +47,7 @@ Refresh when: 同类误判、常见故障模式或检查路径发生变化时更
 - Symptom: 有 `graphify-out/GRAPH_REPORT.md` 后，跨模块任务仍然判断错影响范围
 - Real cause: 图谱已经过期，或生成时没有覆盖当前任务涉及的真实 source roots
 - Wrong shortcut to avoid: 只要看到 `GRAPH_REPORT.md` 存在，就把它当成当前结构事实来源
-- Correct check: 先看 `.agent-state/flags/graphify-stale.flag` 和 `project-conventions.md` 的 Graphify 状态、`Last generated`、`Source roots`、`Source snapshot`；旧 `.agents/state/graphify-stale.flag` 只做兼容读取。只有没有 stale flag 且状态为 `enabled-fresh`，才能优先作为结构理解入口。mtime snapshot 是轻量提醒，不是绝对一致性证明；需要更强保证时升级为 git commit/tree hash 或 source content hash。
+- Correct check: 先看 `.agent-state/flags/graphify-stale.flag` 和 `project-conventions.md` 的 Graphify 状态、`Last generated`、`Source roots`、`Source snapshot`；旧 `.agents/state/graphify-stale.flag` 只做兼容读取。即使状态为 `enabled-fresh`，Graphify 也只是显式 legacy/report/non-code-corpus 或 controlled-refresh 证据；代码结构查询优先走显式 CodeGraph 试点/只读查询，并继续用源码/测试确认。mtime snapshot 是轻量提醒，不是绝对一致性证明；需要更强保证时升级为 git commit/tree hash 或 source content hash。
 - Related files/modules: `.agent-state/flags/graphify-stale.flag`, `.agents/references/project-conventions.md`, `graphify-out/REFRESH_METADATA.md`, `graphify-out/GRAPH_REPORT.md`, `.graphifyignore`, `task_plan.md`
 
 ## Pitfall: Graphify Git Pollution

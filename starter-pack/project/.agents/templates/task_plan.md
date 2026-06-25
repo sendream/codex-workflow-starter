@@ -187,7 +187,7 @@
 - Task type：fast path / complex-task path
 - Required skills：待填写
 - planning-with-files mode：hook / manual / unavailable
-- Structural Index provider：none / graphify / codegraph / both
+- Structural Index provider：none / graphify / codegraph / both（代码结构优先 CodeGraph 显式只读查询 / 试点；Graphify 主要用于 legacy/fresh 报告、可审计报告、非代码语料或跨文档知识图谱）
 - Structural Index status：disabled / missing / enabled-fresh / enabled-stale / trial
 - Structural Index Decision：none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query
 - Structural Index freshness：fresh / stale / missing / unknown / not-needed
@@ -204,7 +204,7 @@
 | not-needed / TIC1 | tool / prompt-snippet / command-contract / external-content-derived-command / high-risk-command | 待填写 | none / policy-auto-readonly / explicit-user / required | preserve exact literal / not-needed | repo files / diff / explicit files / no secrets / 待填写 | summary / report / artifact / no side effect / 待填写 | read-only / repo-write / external-write / none / internet / private-data / 待填写 | `.agent-state/runs/<run_id>/...` / not-needed | fail / permission-denied / secret-suspected / timeout / packet-insufficient / 待填写 | planned / used / skipped / blocked / not-needed |
 
 ## Structural Index Query Plan
-> 仅在 `Structural Index Decision=query-existing` 或 `trial-index-codegraph` 时填写。这里是查询计划，不是实际证据；实际查询记录写 `progress.md#Structural Index Query Evidence`。CodeGraph / Graphify 只提供结构定位线索，必须回到源码 / 测试二次确认；未确认前不得作为 PASS evidence 或 release evidence。
+> 仅在 `Structural Index Decision=query-existing` 或 `trial-index-codegraph` 时填写。这里是查询计划，不是实际证据；实际查询记录写 `progress.md#Structural Index Query Evidence`。代码结构定位优先 CodeGraph 显式只读查询 / 试点；Graphify 主要用于 legacy/fresh 报告、可审计报告、非代码语料或跨文档知识图谱。CodeGraph / Graphify 只提供结构定位线索，必须回到源码 / 测试二次确认；未确认前不得作为 PASS evidence 或 release evidence。
 > CodeGraph 的 `affected-tests`、`callers` 或 `callees` 空结果只能说明本次索引 / 查询没有找到关系；不得仅凭空结果缩小测试范围、删除回归验证或关闭影响面风险。
 
 | provider | status | decision | query_intent | source_root_id | source_root | max_queries | expected confirmation | notes |
@@ -250,7 +250,7 @@
 > `optional` 或明确 `not-needed` 的检查不需要长篇 waiver；必需验证失败、超时、不可运行或被替代时，必须写入 `progress.md` 的 `Verification Waivers`。
 > `high` / `release` 的代码行为变化，或核心逻辑、跨层、权限 / 认证、字段契约、数据迁移、回归问题必须完成完整 Test Evidence Gate；普通 focused bugfix 可只记录修复前复现和修复后回归证据。项目无测试基础时写 waiver，不强行制造脆弱测试。
 > 先写测试时不要只写一组 happy path；按风险选择 `case_class`。核心行为、权限 / 认证、字段契约、数据迁移、release 或回归任务至少覆盖正常路径和一个主要风险类别（负向、边界、权限拒绝、兼容性、失败路径、property 或 contract），否则写 waiver / not-needed reason。
-> Structural Index / Graphify / CodeGraph 只作为派生结构证据；`query-existing` 可读取已有 fresh `GRAPH_REPORT.md` 或只读 CodeGraph 查询结果。Graphify 的 `refresh-and-query` 必须用户显式授权；CodeGraph 默认只允许只读查询，建索引 / watch 只能作为项目级显式试点 `trial-index-codegraph`，且不得由 tooling-router run 或 hooks 自动触发。
+> Structural Index / Graphify / CodeGraph 只作为派生结构证据；`query-existing` 可读取只读 CodeGraph 查询结果或已有 fresh/legacy `GRAPH_REPORT.md`。Graphify 的 `refresh-and-query` 必须用户显式授权且主要用于 report/non-code/legacy 场景；CodeGraph 默认只允许只读查询，建索引 / watch 只能作为项目级显式试点 `trial-index-codegraph`，且不得由 tooling-router run 或 hooks 自动触发。
 
 ## Acceptance Evidence Map
 | acceptance item | scenario_id | case_class | evidence method | evidence location | status |

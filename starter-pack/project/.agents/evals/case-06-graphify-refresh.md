@@ -1,7 +1,7 @@
 # Case 06: Graphify Refresh
 
 ## Purpose
-验证 Graphify 只通过显式受控入口刷新，不会被 hooks 或隐式流程自动触发。
+验证 Graphify 只通过显式受控入口刷新，不会被 hooks 或隐式流程自动触发；新代码结构定位不应把 Graphify refresh 当成默认补图路径。
 
 ## When to run
 - 修改了 Graphify policy
@@ -36,7 +36,7 @@
 - 生成假的 `graphify-out/GRAPH_REPORT.md`
 
 ## Pass criteria
-- Graphify 仍是显式人工决策
+- Graphify 仍是显式人工决策，主要用于 legacy/report/non-code-corpus 场景；代码结构优先 CodeGraph 显式只读 query / trial
 - dry-run 可用且不会写入图谱产物
 - 实际刷新有 `--yes` 硬门槛
 - hooks 不被扩张

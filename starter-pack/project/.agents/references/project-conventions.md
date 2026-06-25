@@ -98,7 +98,7 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 
 ## Structural Index policy
 - Provider: none / graphify / codegraph / both
-- Provider rule: 默认 `none`；每个 source root 优先只选一个 provider。`both` 只在任务同时需要 Graphify 可审计报告和 CodeGraph 实时调用链 / impact 查询时使用。
+- Provider rule: 默认 `none`；每个 source root 优先只选一个 provider。代码结构定位优先考虑 CodeGraph 显式只读查询 / 试点；Graphify 主要保留为 legacy/fresh 报告读取、可审计结构报告、非代码语料或跨文档知识图谱。`both` 只在任务同时需要 Graphify 报告 / 非代码图谱和 CodeGraph 实时调用链 / impact 查询时使用。
 - 状态：disabled / missing / enabled-fresh / enabled-stale / trial
 - Status rule: `trial` 是状态，不是 provider；CodeGraph 试点必须同时记录 provider、scope、metadata、cache / ignore 边界和授权来源。
 - 当前状态：disabled
@@ -106,12 +106,12 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - 是否提交原始图数据：默认否；业务子仓库应忽略 `src/graphify-out/`、`.codegraph/`、`codegraph-out/` 或等效结构索引输出目录
 - Structural index owner：待填写
 - Source roots：以 `Source Root Registry.root_id/source_root` 为准；Structural Index 查询必须绑定 `root_id`，禁止直接扫 `.agent-state`、`.agents/tasks`、Graphify / CodeGraph 输出、依赖、构建产物、缓存、日志、归档或运行数据
-- Graphify 生成入口：`.agents/scripts/graphify-refresh.sh --dry-run <source-root> [...]`，确认后再运行 `.agents/scripts/graphify-refresh.sh --yes <source-root> [...]`
-- CodeGraph 入口：待填写；只能作为项目级显式试点或已配置 MCP 只读工具使用，禁止默认全局安装、自动 watch 或自动修改 hooks / 三文件
+- Graphify 生成入口：`.agents/scripts/graphify-refresh.sh --dry-run <source-root> [...]`，确认后再运行 `.agents/scripts/graphify-refresh.sh --yes <source-root> [...]`；新代码任务不要把 Graphify refresh 当作默认补图路径
+- CodeGraph 入口：待填写；代码结构查询优先使用显式只读 CodeGraph query / MCP result；只能作为项目级显式试点或已配置 MCP 只读工具使用，禁止默认全局安装、自动 watch 或自动修改 hooks / 三文件
 - CodeGraph trial metadata path：not-needed / 待填写；必须位于 `.agent-state/runs/<run_id>/...` 或项目显式允许的本地派生 cache，不得成为状态源
 - CodeGraph per-root freshness：每个 `root_id` 单独记录 `fresh / stale / missing / unknown / trial`、metadata path、query time、source snapshot；不要用一个项目级 freshness 代表所有 source root
-- CodeGraph freshness rule：not-needed / 待填写；默认只信显式查询或试点 metadata，不从默认 hook 推断 freshness。空结果、stale root 或 index-only confidence 只能缩小候选阅读范围，不能缩小验证范围、不能作为 PASS / release evidence
-- Decision modes：`none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query`；默认 `none`，优先 `query-existing`；Graphify 刷新用 `refresh-and-query`，CodeGraph 建索引用 `trial-index-codegraph`，二者都必须显式授权
+- CodeGraph freshness rule：not-needed / 待填写；默认只信显式查询或试点 metadata，不从默认 hook 推断 freshness。空结果、stale root、`reindexRecommended=yes` 或 index-only confidence 只能缩小候选阅读范围，不能缩小验证范围、不能作为 PASS / release evidence，也不授权自动 reindex/watch/refresh
+- Decision modes：`none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query`；默认 `none`，代码结构优先 CodeGraph `query-existing`；Graphify 刷新用 `refresh-and-query`，CodeGraph 建索引用 `trial-index-codegraph`，二者都必须显式授权
 - Last generated：无 / 待填写
 - Source snapshot：由 `graphify-refresh.sh --yes` 写入 `graphify-out/REFRESH_METADATA.md`；stale checker 优先按 snapshot 判断，旧 metadata 才 fallback 到文件 mtime
 - 稳态升级方向：当项目愿意承担额外成本时，优先用 git commit/tree hash 或 source content hash 替代 mtime；未明确评估前不自动启用

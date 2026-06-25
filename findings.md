@@ -1,51 +1,47 @@
 # Findings
 
 ## Active Task
-- Active task id: `20260623-workflow-dryness-template-cleanup`
-- Status: submitted-and-synced
+- Active task id: `20260625-structural-index-audit-lens-refinement`
+- Status: validated
 
 ## Context
-- Source: user provided third-party cleanup recommendations and asked to implement after multi-agent verification.
-- Boundary: workflow source repo only; no business project writes or sync in this task.
-- Method: read-only multi-agent precheck, then focused implementation in canonical workflow docs/templates/scripts.
+- Source: user approved implementing the follow-up repair after multi-agent precheck.
+- Boundary: workflow source repo only; no business project writes in this task.
+- Method: read-only subagent precheck, focused canonical docs/templates/validator/eval updates, then read-only post-review.
 
 ## Findings Disposition
 | id | finding | severity | disposition | evidence |
 |---|---|---|---|---|
-| F1 | `codex_multi_project_final_total_v5.md` still contains old copyable runtime snippets that can compete with canonical starter-pack files. | S1 | accepted | docs-authority reviewer + local file inspection |
-| F2 | Role Reviewer / Policy-Auto startup details are repeated across `AGENTS.md`, `workflow-details.md`, `code_review.md`, `ship-check`, and `progress.md`. | S2 | accepted / consolidate authority | docs-authority reviewer + grep |
-| F3 | Starter templates are logically scalable but physically full-first, especially `progress.md` and `findings.md`. | S2 | accepted / core + appendices | template-flow-tax reviewer |
-| F4 | `ship-check` has a core path but its input list still reads like full release intake. | S2 | accepted / split inputs | template-flow-tax reviewer |
-| F5 | Markdown parser migration and eval fixture relocation are started but incomplete. | S2 | accepted / follow-up and focused migration notes | scripts-eval-parser reviewer |
-| F6 | Release-source legacy fields remain visible in active templates and can encourage old packet style. | S2 | accepted / downgrade to compatibility-only visibility | template-flow-tax reviewer |
-| F7 | Some historical design docs are already marked non-runtime, but archive-memory plan/evidence docs need consistent reference-only headers. | S2 | accepted | docs-authority reviewer |
-| F8 | Post-review found `progress.release-appendix.md` used `Required?` and missed clean-source evidence fields, diverging from release-source validator contract. | S1 | fixed | post-review + release appendix contract eval |
-| F9 | Post-review found `planning-with-files` still listed full-template fields as default. | S2 | fixed | post-review + skill update |
-| F10 | Post-review found Knowledge Promotion action values used `update` instead of validator-preferred `updated`. | S3 | fixed | post-review + root findings update |
-| F11 | Business sync audit found `.codex/hooks.json` could be copied before merge, which could prevent preservation of existing custom hooks. | S2 | fixed | read-only sync reviewer + `apply starter pack merge-hooks preserves existing custom hooks` eval |
+| F1 | Graphify and CodeGraph are not default-enabled, but provider wording still presents them too symmetrically for code tasks. | S2 | accepted | structural-index precheck + source inspection |
+| F2 | CodeGraph-first for code structure and Graphify legacy/report/non-code-corpus semantics are not explicit enough in canonical docs and skills. | S2 | accepted | structural-index precheck |
+| F3 | Structural Index Pilot Effect records some value/cost fields but lacks stable ROI/freshness fields for CodeGraph trial evaluation. | S2 | accepted | structural-index precheck + validator inspection |
+| F4 | Real project audit guidance has epoch preflight but lacks explicit `workflow_synced_at` candidate fields in templates and validators. | S2 | accepted | audit-lens precheck |
+| F5 | `unknown` audit timing should remain a preflight state, not a candidate row value. | S2 | accepted | audit-lens precheck |
+| F6 | Existing `task_epoch` / `mechanism_id` model is sufficient; adding `mechanism_epoch` would duplicate semantics. | S3 | accepted / no new field | audit-lens precheck + repo search |
+| F7 | Structural Index appendix lagged behind the main template and workflow trace validator field contract. | S1 | accepted / fixed | post-review subagent `019efe4c-855a-7623-9881-33893af23660` |
+| F8 | `common-pitfalls.md` still described fresh Graphify as a preferred code-structure entry point. | S3 | accepted / fixed | post-review subagent `019efe4c-855a-7623-9881-33893af23660` |
+| F9 | Real task feedback candidates could omit `audit_lens` while still passing validation. | S1 | accepted / fixed | post-review subagent `019efe4c-9f90-7f00-bb1e-01b49faaa8a8` |
+| F10 | `workflow_synced_at=unknown` could still be recorded in feedback candidate rows. | S1 | accepted / fixed | post-review subagent `019efe4c-9f90-7f00-bb1e-01b49faaa8a8` |
+| F11 | Trace-to-Eval appendix field names drifted from the full template and validator contract. | S2 | accepted / fixed | post-review subagent `019efe4c-9f90-7f00-bb1e-01b49faaa8a8` |
 
 ## Decisions
 | decision_id | decision | reason |
 |---|---|---|
-| D1 | Keep architecture; do not introduce a runner, second state, default multi-agent team, or memory runtime. | The problems are rule duplication and flow tax, not missing capability. |
-| D2 | Keep project `AGENTS.md` as top-level authority and `workflow-details.md` as triggered execution detail authority. | Preserves thin-root while keeping hard routing visible. |
-| D3 | Split template presentation, not active state. | Three files remain canonical; appendices are snippets only. |
-| D4 | Keep legacy compatibility in validators but lower default visibility in new-task templates. | Avoids breaking old archives while steering new work to current provenance. |
+| D1 | Make CodeGraph the preferred explicit trial/read-only provider for code-structure queries, while keeping default provider `none`. | Matches current pilot direction without creating automatic index/watch behavior. |
+| D2 | Keep Graphify as explicit legacy/report/non-code-corpus support and controlled refresh path. | Avoids breaking existing reports while reducing new-task confusion. |
+| D3 | Add ROI/freshness fields to Structural Index Pilot Effect and validator/eval checks. | Lets real projects judge CodeGraph value without turning it into a gate. |
+| D4 | Add `workflow_synced_at` and audit-lens wording; reject unclear `unknown` candidate rows. | Prevents old workflow samples from being misclassified as current mechanism failures. |
+| D5 | Do not add runner, second state source, or `mechanism_epoch`. | Existing workflow harness and cohort fields are sufficient. |
+| D6 | Make appendix snippets match validator contracts instead of keeping abbreviated tables. | Core templates point users to appendices, so appendix drift creates real workflow failures. |
 
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | reason / owner |
 |---|---|---|---|---|---|---|---|
-| `codex_multi_project_final_total_v5.md` | promote | updates | updated | F1 | high | canonical starter files change | Turn total doc into design/index documentation. |
-| `workflow-details.md` | promote | confirms | updated | F2 | high | reviewer semantics change | Make Role Reviewer details authoritative after routing. |
-| `code_review.md` / `ship-check` | promote | updates | updated | F2,F4 | high | review or ship-check semantics change | Keep these focused on their own gates. |
-| starter templates | promote | updates | updated | F3,F6 | high | template scale changes | Reduce default flow tax without losing full capability. |
-| docs/eval follow-up | promote | updates | updated | F5,F7 | medium | parser/eval migration changes | Keep historical docs and eval boundaries explicit. |
-| release appendix contract fixture | promote | new | updated | F8 | high | release validator or release appendix changes | Prevent template/validator field drift. |
-| `apply-starter-pack.sh` hooks merge boundary | promote | updates | updated | F11 | high | apply/sync safety changes | Existing hooks must be preserved by merge, not overwritten by profile copy. |
+| Structural Index policy | promote | updates | applied | F1-F3 | high | Structural Index / CodeGraph / Graphify policy changes | Canonical docs/templates/skills now carry clearer provider semantics and value metrics. |
+| Real Task Feedback / Trace-to-Eval | promote | updates | applied | F4-F6 | high | project audit or feedback loop semantics change | Sync timing and audit lens are now explicit in templates, validators, and evals. |
 
 ## Reboot Facts
-- Current active task is `20260623-workflow-dryness-template-cleanup`.
+- Current active task is `20260625-structural-index-audit-lens-refinement`.
 - Do not modify business projects in this task.
-- Core repair principle: reduce duplicated/default-visible rules while preserving all high-value gates.
-- Implementation, validation, submit, push, business-project sync, and multi-agent sync review are complete.
-- Starter workflow changes were synced to 7 known business projects from source commit `d3ffa11`; the final closeout commit only updates source repo handoff state.
+- Do not introduce default CodeGraph install/index/watch, Graphify auto refresh, runner, second state source, or `mechanism_epoch`.
+- Precheck and post-review agents completed; post-review fixes were rechecked with no remaining blocking findings.

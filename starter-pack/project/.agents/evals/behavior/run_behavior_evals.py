@@ -3191,46 +3191,52 @@ def knowledge_tracker_fixture(root: Path) -> None:
 def real_task_feedback_fixture(root: Path, kind: str) -> None:
     if kind == "valid":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| validator false-positive | eval-candidate | behavior eval | validator-gap | `.agent-state/runs/r1/manifest.json` | current validator should not fail | validator failed on current task | current | validator-map | commit abc123 | task started after abc123 | current task evidence after abc123 | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
-| reviewer calibration gap | metric-candidate | reviewer metrics | reviewer-gap | `.agent-state/runs/r1/role-review/security/role-review-result.json` | reviewer should catch S1 risk | reviewer missed S1 risk | current | policy-auto-reviewer | 2026-06-10 | tasks after 2026-06-10 | current task role packet | not-needed | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
+| signal | decision | target | audit_lens | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| validator false-positive | eval-candidate | behavior eval | active | validator-gap | `.agent-state/runs/r1/manifest.json` | current validator should not fail | validator failed on current task | current | validator-map | commit abc123 | workflow synced after abc123 | task started after abc123 | current task evidence after abc123 | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
+| reviewer calibration gap | metric-candidate | reviewer metrics | submitted | reviewer-gap | `.agent-state/runs/r1/role-review/security/role-review-result.json` | reviewer should catch S1 risk | reviewer missed S1 risk | current | policy-auto-reviewer | 2026-06-10 | 2026-06-11 | tasks after 2026-06-10 | current task role packet | not-needed | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
 """
     elif kind == "valid-legacy":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| evidence gap | metric-candidate | reviewer metrics | validator-gap | `.agent-state/runs/r1/manifest.json` | old run may lack new manifest fields | pre-sync run lacked current manifest | legacy | run-manifest-schema | 2026-06-20 | project synced after task completed | legacy archive before sync | not-needed | `.agent-state/runs/r1/feedback-loop-report.json` | legacy sample records boundary and must not become current defect |
+| signal | decision | target | audit_lens | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| evidence gap | metric-candidate | reviewer metrics | archive | validator-gap | `.agent-state/runs/r1/manifest.json` | old run may lack new manifest fields | pre-sync run lacked current manifest | legacy | run-manifest-schema | 2026-06-20 | 2026-06-25 | project synced after task completed | legacy archive before sync | not-needed | `.agent-state/runs/r1/feedback-loop-report.json` | legacy sample records boundary and must not become current defect |
 """
     elif kind == "valid-migration":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| workflow miss | eval-candidate | behavior eval | routing-gap | `.agent-state/runs/r1/manifest.json` | active task should run migration check after sync | active task still used pre-sync shape | migration | active-task-migration | 2026-06-20 | project synced while task active | migration window evidence | already-covered:case-42-active-task-migration | `.agent-state/runs/r1/feedback-loop-report.json` | migration sample can create migration fixture candidate |
+| signal | decision | target | audit_lens | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | behavior eval | active | routing-gap | `.agent-state/runs/r1/manifest.json` | active task should run migration check after sync | active task still used pre-sync shape | migration | active-task-migration | 2026-06-20 | 2026-06-21 | project synced while task active | migration window evidence | already-covered:case-42-active-task-migration | `.agent-state/runs/r1/feedback-loop-report.json` | migration sample can create migration fixture candidate |
 """
     elif kind == "missing-evidence":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| evidence gap | validator-candidate | validator | validator-gap | 待填写 | current validator should require evidence | PASS without evidence | current | evidence-waiver-validator | 2026-06-10 | current tasks | current task ledger | not-needed | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
+| signal | decision | target | audit_lens | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| evidence gap | validator-candidate | validator | active | validator-gap | 待填写 | current validator should require evidence | PASS without evidence | current | evidence-waiver-validator | 2026-06-10 | 2026-06-11 | current tasks | current task ledger | not-needed | `.agent-state/runs/r1/feedback-loop-report.json` | no tracker fields |
 """
     elif kind == "tracker":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| workflow miss | eval-candidate | static-eval | routing-gap | `.agent-state/runs/r1/manifest.json` | current workflow should trigger review | review did not trigger | current | policy-auto-reviewer | 2026-06-10 | current tasks | current task trace | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | owner must auto-generate eval by due date |
+| signal | decision | target | audit_lens | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | static-eval | active | routing-gap | `.agent-state/runs/r1/manifest.json` | current workflow should trigger review | review did not trigger | current | policy-auto-reviewer | 2026-06-10 | 2026-06-11 | current tasks | current task trace | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | owner must auto-generate eval by due date |
 """
     elif kind == "missing-cohort":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | eval guard | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|
-| workflow miss | eval-candidate | trajectory eval | routing-gap | `.agent-state/runs/r1/manifest.json` | current policy-auto should start reviewer | old task had no reviewer | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | no cohort or baseline |
+| signal | decision | target | audit_lens | attribution_type | source evidence | expected behavior | observed behavior | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | trajectory eval | active | routing-gap | `.agent-state/runs/r1/manifest.json` | current policy-auto should start reviewer | old task had no reviewer | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | no cohort or baseline |
 """
     elif kind == "invalid-epoch":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| workflow miss | eval-candidate | trajectory eval | routing-gap | `.agent-state/runs/r1/manifest.json` | current policy-auto should start reviewer | old task had no reviewer | old | policy-auto-reviewer | 2026-06-10 | tasks after 2026-06-10 | old archive before policy-auto | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | invalid epoch enum |
+| signal | decision | target | audit_lens | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | trajectory eval | active | routing-gap | `.agent-state/runs/r1/manifest.json` | current policy-auto should start reviewer | old task had no reviewer | old | policy-auto-reviewer | 2026-06-10 | 2026-06-11 | tasks after 2026-06-10 | old archive before policy-auto | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | invalid epoch enum |
+"""
+    elif kind == "unknown-epoch":
+        feedback = """## Real Task Feedback Loop
+| signal | decision | target | audit_lens | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | trajectory eval | active | routing-gap | `.agent-state/runs/r1/manifest.json` | current policy-auto should start reviewer | timing could not be established | unknown | policy-auto-reviewer | 2026-06-10 | unknown | task timing unknown | unknown source baseline | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | unknown must stay in preflight, not candidate rows |
 """
     elif kind == "none-no-cohort":
         feedback = """## Real Task Feedback Loop
@@ -3238,41 +3244,53 @@ def real_task_feedback_fixture(root: Path, kind: str) -> None:
 |---|---|---|---|---|---|---|---|---|
 | not-needed | none | not-needed | not-needed | none | not-needed | not-needed | not-needed | no tracker fields |
 """
+    elif kind == "missing-audit-lens":
+        feedback = """## Real Task Feedback Loop
+| signal | decision | target | audit_lens | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | behavior eval | 待填写 | routing-gap | `.agent-state/runs/r1/manifest.json` | current policy-auto should start reviewer | review did not trigger | current | policy-auto-reviewer | 2026-06-10 | 2026-06-11 | current tasks | current task trace | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | missing audit lens |
+"""
+    elif kind == "unknown-sync":
+        feedback = """## Real Task Feedback Loop
+| signal | decision | target | audit_lens | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | behavior eval | active | routing-gap | `.agent-state/runs/r1/manifest.json` | current policy-auto should start reviewer | sync timing could not be established | current | policy-auto-reviewer | 2026-06-10 | unknown | task timing unknown | current task trace | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | unknown sync timing must stay in preflight |
+"""
     elif kind == "missing-attribution":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| workflow miss | eval-candidate | behavior eval | 待填写 | `.agent-state/runs/r1/manifest.json` | current workflow should trigger review | review did not trigger | current | policy-auto-reviewer | 2026-06-10 | current tasks | current task trace | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | missing attribution |
+| signal | decision | target | audit_lens | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | behavior eval | active | 待填写 | `.agent-state/runs/r1/manifest.json` | current workflow should trigger review | review did not trigger | current | policy-auto-reviewer | 2026-06-10 | 2026-06-11 | current tasks | current task trace | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | missing attribution |
 """
     elif kind == "invalid-attribution":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| workflow miss | eval-candidate | behavior eval | hallucination | `.agent-state/runs/r1/manifest.json` | current workflow should trigger review | review did not trigger | current | policy-auto-reviewer | 2026-06-10 | current tasks | current task trace | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | invalid attribution enum |
+| signal | decision | target | audit_lens | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | behavior eval | active | hallucination | `.agent-state/runs/r1/manifest.json` | current workflow should trigger review | review did not trigger | current | policy-auto-reviewer | 2026-06-10 | 2026-06-11 | current tasks | current task trace | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | invalid attribution enum |
 """
     elif kind == "execution-lapse-rewrite":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| workflow miss | knowledge-candidate | local-skill | execution-lapse | `.agent-state/runs/r1/manifest.json` | agent should use existing skill | agent did not load it | current | local-skill-routing | 2026-06-17 | current tasks | current trace | not-needed | `.agent-state/runs/r1/feedback-loop-report.json` | execution lapse must not rewrite skill |
+| signal | decision | target | audit_lens | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | knowledge-candidate | local-skill | active | execution-lapse | `.agent-state/runs/r1/manifest.json` | agent should use existing skill | agent did not load it | current | local-skill-routing | 2026-06-17 | 2026-06-18 | current tasks | current trace | not-needed | `.agent-state/runs/r1/feedback-loop-report.json` | execution lapse must not rewrite skill |
 """
     elif kind == "execution-lapse-eval-candidate":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| workflow miss | eval-candidate | behavior eval | execution-lapse | `.agent-state/runs/r1/manifest.json` | existing guidance should be followed | agent skipped valid guidance | current | local-skill-routing | 2026-06-17 | current tasks | current trace | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | execution lapse may create an eval candidate without rewriting skill/reference/template |
+| signal | decision | target | audit_lens | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | behavior eval | active | execution-lapse | `.agent-state/runs/r1/manifest.json` | existing guidance should be followed | agent skipped valid guidance | current | local-skill-routing | 2026-06-17 | 2026-06-18 | current tasks | current trace | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | execution lapse may create an eval candidate without rewriting skill/reference/template |
 """
     elif kind == "eval-missing-guard":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| workflow miss | eval-candidate | behavior eval | routing-gap | `.agent-state/runs/r1/manifest.json` | current workflow should trigger review | review did not trigger | current | policy-auto-reviewer | 2026-06-10 | current tasks | current task trace | 待填写 | `.agent-state/runs/r1/feedback-loop-report.json` | missing eval guard |
+| signal | decision | target | audit_lens | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | behavior eval | active | routing-gap | `.agent-state/runs/r1/manifest.json` | current workflow should trigger review | review did not trigger | current | policy-auto-reviewer | 2026-06-10 | 2026-06-11 | current tasks | current task trace | 待填写 | `.agent-state/runs/r1/feedback-loop-report.json` | missing eval guard |
 """
     elif kind == "already-covered":
         feedback = """## Real Task Feedback Loop
-| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| workflow miss | eval-candidate | behavior eval | routing-gap | `.agent-state/runs/r1/manifest.json` | current workflow should trigger review | review did not trigger | current | policy-auto-reviewer | 2026-06-10 | current tasks | current task trace | already-covered:case-47-multi-agent-role-assessment | `.agent-state/runs/r1/feedback-loop-report.json` | existing behavior case covers this failure |
+| signal | decision | target | audit_lens | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | behavior eval | active | routing-gap | `.agent-state/runs/r1/manifest.json` | current workflow should trigger review | review did not trigger | current | policy-auto-reviewer | 2026-06-10 | 2026-06-11 | current tasks | current task trace | already-covered:case-47-multi-agent-role-assessment | `.agent-state/runs/r1/feedback-loop-report.json` | existing behavior case covers this failure |
 """
     else:
         raise ValueError(f"unknown feedback fixture kind: {kind}")
@@ -3294,28 +3312,28 @@ def trace_to_eval_progress_fixture(root: Path, kind: str) -> None:
     if kind == "missing-intake-with-findings":
         findings_extra = """
 ## Real Task Feedback Loop
-| signal | decision | target | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| workflow miss | eval-candidate | behavior eval | routing-gap | `.agent-state/runs/r1/manifest.json` | reviewer should start | reviewer did not start | current | policy-auto-reviewer | 2026-06-10 | current tasks | current task trace | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | findings row alone must not satisfy progress Trace-to-Eval Intake |
+| signal | decision | target | audit_lens | attribution_type | source evidence | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | eval guard | candidate artifact | notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | eval-candidate | behavior eval | active | routing-gap | `.agent-state/runs/r1/manifest.json` | reviewer should start | reviewer did not start | current | policy-auto-reviewer | 2026-06-10 | 2026-06-11 | current tasks | current task trace | positive+negative+failure-oracle | `.agent-state/runs/r1/feedback-loop-report.json` | findings row alone must not satisfy progress Trace-to-Eval Intake |
 """
     write(root / "findings.md", f"# Findings\n\n## Knowledge Promotion\n| target | decision | action | source | trust level | refresh when | reason / owner |\n|---|---|---|---|---|---|---|\n| `README.md` | none | not-needed | not-needed | not-needed | not-needed | no durable knowledge |\n{findings_extra}")
     if kind == "valid":
         intake = """## Trace-to-Eval Intake
-| signal | source trace / artifact | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate eval type | eval guard | disposition |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| workflow miss | `.agent-state/runs/r1/manifest.json` | routing-gap | reviewer should start | reviewer did not start | current | policy-auto-reviewer | 2026-06-10 | current tasks | current task trace | behavior fixture | positive+negative+failure-oracle | eval-candidate |
+| signal | source trace / artifact | audit_lens | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | candidate eval type | eval guard | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | `.agent-state/runs/r1/manifest.json` | active | routing-gap | reviewer should start | reviewer did not start | current | policy-auto-reviewer | 2026-06-10 | 2026-06-11 | current tasks | current task trace | behavior fixture | positive+negative+failure-oracle | eval-candidate |
 """
     elif kind == "valid-legacy":
         intake = """## Trace-to-Eval Intake
-| signal | source trace / artifact | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate eval type | eval guard | disposition |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| evidence gap | `.agent-state/runs/r1/manifest.json` | validator-gap | old run may lack new manifest fields | pre-sync run lacked current manifest | legacy | run-manifest-schema | 2026-06-20 | project synced after task completed | legacy archive before sync | not-needed | not-needed | metric-candidate |
+| signal | source trace / artifact | audit_lens | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | candidate eval type | eval guard | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| evidence gap | `.agent-state/runs/r1/manifest.json` | archive | validator-gap | old run may lack new manifest fields | pre-sync run lacked current manifest | legacy | run-manifest-schema | 2026-06-20 | 2026-06-25 | project synced after task completed | legacy archive before sync | not-needed | not-needed | metric-candidate |
 """
     elif kind == "valid-migration":
         intake = """## Trace-to-Eval Intake
-| signal | source trace / artifact | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate eval type | eval guard | disposition |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| workflow miss | `.agent-state/runs/r1/manifest.json` | routing-gap | active task should run migration check after sync | active task still used pre-sync shape | migration | active-task-migration | 2026-06-20 | project synced while task active | migration window evidence | behavior fixture | already-covered:case-42-active-task-migration | eval-candidate |
+| signal | source trace / artifact | audit_lens | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | candidate eval type | eval guard | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | `.agent-state/runs/r1/manifest.json` | active | routing-gap | active task should run migration check after sync | active task still used pre-sync shape | migration | active-task-migration | 2026-06-20 | 2026-06-21 | project synced while task active | migration window evidence | behavior fixture | already-covered:case-42-active-task-migration | eval-candidate |
 """
     elif kind in {"missing-intake", "missing-intake-with-findings"}:
         intake = ""
@@ -3323,9 +3341,9 @@ def trace_to_eval_progress_fixture(root: Path, kind: str) -> None:
         intake = ""
     elif kind == "missing-guard":
         intake = """## Trace-to-Eval Intake
-| signal | source trace / artifact | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | applies_from | source_baseline | candidate eval type | eval guard | disposition |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| workflow miss | `.agent-state/runs/r1/manifest.json` | routing-gap | reviewer should start | reviewer did not start | current | policy-auto-reviewer | 2026-06-10 | current tasks | current task trace | behavior fixture | 待填写 | eval-candidate |
+| signal | source trace / artifact | audit_lens | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | candidate eval type | eval guard | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| workflow miss | `.agent-state/runs/r1/manifest.json` | active | routing-gap | reviewer should start | reviewer did not start | current | policy-auto-reviewer | 2026-06-10 | 2026-06-11 | current tasks | current task trace | behavior fixture | 待填写 | eval-candidate |
 """
     else:
         raise ValueError(f"unknown trace-to-eval progress fixture kind: {kind}")
@@ -6309,16 +6327,16 @@ Build a dist deployment package.
         if kind in {"codegraph-trial-with-metrics", "codegraph-trial-query-only-with-metrics-no-auth"}:
             metrics = """
 ## Structural Index Pilot Effect
-| provider | decision | decision_changed | avoided_wrong_edit | tests_or_files_discovered | false_negative_or_empty_signal | elapsed_or_saved_time | artifact_size_or_cost | source_confirmed | disposition |
-|---|---|---|---|---|---|---|---|---|---|
-| codegraph | trial-index-codegraph | yes | unknown | tests + files | affected-tests-empty | saved 8 minutes on impact scan | .codegraph size 12MB | yes | useful |
+| provider | decision | decision_changed | avoided_wrong_edit | tests_or_files_discovered | false_negative_or_empty_signal | elapsed_or_saved_time | artifact_size_or_cost | root_freshness | freshness_basis | roi_signal | roi_claim_status | source_confirmed | reindexRecommended | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| codegraph | trial-index-codegraph | yes | unknown | tests + files | affected-tests-empty | saved 8 minutes on impact scan | .codegraph size 12MB | fresh | query-time metadata | found-tests | proven-positive | yes | no | useful |
 """
         if kind == "codegraph-trial-placeholder-metrics":
             metrics = """
 ## Structural Index Pilot Effect
-| provider | decision | decision_changed | avoided_wrong_edit | tests_or_files_discovered | false_negative_or_empty_signal | elapsed_or_saved_time | artifact_size_or_cost | source_confirmed | disposition |
-|---|---|---|---|---|---|---|---|---|---|
-| codegraph | trial-index-codegraph | unknown | not-needed | unknown | unknown | not-needed | not-needed | yes | not-needed |
+| provider | decision | decision_changed | avoided_wrong_edit | tests_or_files_discovered | false_negative_or_empty_signal | elapsed_or_saved_time | artifact_size_or_cost | root_freshness | freshness_basis | roi_signal | roi_claim_status | source_confirmed | reindexRecommended | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| codegraph | trial-index-codegraph | unknown | not-needed | unknown | unknown | not-needed | not-needed | unknown | not-needed | not-needed | not-needed | yes | unknown | not-needed |
 """
         trace_row = (
             "| codegraph | trial-index-codegraph | explicit user approved CodeGraph trial index; no hooks used |"
@@ -10977,6 +10995,69 @@ def main() -> int:
         failures += expect(
             "knowledge promotion validator rejects invalid real task feedback task_epoch",
             result.returncode != 0 and "task_epoch" in result.stdout and "legacy/migration/current" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        real_task_feedback_fixture(tmp_root / "feedback-unknown-epoch", "unknown-epoch")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "feedback-unknown-epoch"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects unknown real task feedback task_epoch",
+            result.returncode != 0 and "unknown" in result.stdout.lower() and "preflight" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        real_task_feedback_fixture(tmp_root / "feedback-missing-audit-lens", "missing-audit-lens")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "feedback-missing-audit-lens"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects real task feedback without audit_lens",
+            result.returncode != 0 and "audit_lens" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        real_task_feedback_fixture(tmp_root / "feedback-unknown-sync", "unknown-sync")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "feedback-unknown-sync"),
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects unknown real task feedback workflow_synced_at",
+            result.returncode != 0 and "workflow_synced_at" in result.stdout and "preflight" in result.stdout.lower(),
             result.stdout,
             result.stderr,
         )

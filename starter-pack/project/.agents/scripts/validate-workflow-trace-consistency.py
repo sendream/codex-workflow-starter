@@ -308,7 +308,16 @@ def evidence_has_source_confirmed_yes(value: str) -> bool:
 
 
 def codegraph_pilot_effect_present(progress_text: str) -> bool:
-    metric_fields = ("decision_changed", "elapsed_or_saved_time", "artifact_size_or_cost")
+    metric_fields = (
+        "decision_changed",
+        "elapsed_or_saved_time",
+        "artifact_size_or_cost",
+        "root_freshness",
+        "freshness_basis",
+        "roi_signal",
+        "roi_claim_status",
+        "reindexrecommended",
+    )
     for row in extract_table(progress_text, "## Structural Index Pilot Effect"):
         provider = normalize_status(row.get("provider", ""))
         decision = normalize_status(row.get("decision", ""))
@@ -319,6 +328,12 @@ def codegraph_pilot_effect_present(progress_text: str) -> bool:
         if not all(not is_placeholder(row.get(field, "")) for field in metric_fields):
             continue
         if not source_confirmed_yes(row.get("source_confirmed", "")):
+            continue
+        roi_claim_status = normalize_status(row.get("roi_claim_status", ""))
+        if roi_claim_status not in {"not-claimed", "candidate", "proven-positive", "neutral", "negative"}:
+            continue
+        reindex_recommended = normalize_status(row.get("reindexrecommended", ""))
+        if reindex_recommended not in {"yes", "no", "unknown", "not-needed"}:
             continue
         disposition = normalize_status(row.get("disposition", ""))
         if disposition not in {"useful", "neutral", "costly", "defer"}:

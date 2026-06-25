@@ -19,7 +19,7 @@ description: "将当前仓库特有的约定、架构、坑点、验证入口和
 6. `.agent-state/flags/workflow-dirty.flag`，仅当存在时读取；兼容读取旧 `.agents/state/workflow-dirty.flag`。存在则继续读取 `latest-smoke.log` 和 `workflow-smoke.last`，先暴露 workflow smoke 失败或过期风险
 7. `.agent-state/runs/<run_id>/tooling-router-result.json`，仅当 `progress.md` 的 `Run Evidence` 指向该 artifact，且当前处于验证、review 或收口阶段时读取；兼容读取旧 `.agents/runs/<run_id>/...`
 8. `.agent-state/flags/graphify-stale.flag`，仅当存在时读取；兼容读取旧 `.agents/state/graphify-stale.flag`。存在则把 Graphify provider 当作 `enabled-stale` 处理，除非本轮显式刷新成功
-9. Structural Index artifact / query result，仅当 `project-conventions.md` 标记 provider 为 `graphify` / `codegraph` / `both` 且状态可用，当前任务又需要结构、依赖或影响范围分析时读取。Graphify 只读 `graphify-out/GRAPH_REPORT.md`；CodeGraph 只读显式查询摘要 / MCP 结果，不默认读取 `.codegraph/` 原始缓存
+9. Structural Index artifact / query result，仅当 `project-conventions.md` 标记 provider 为 `graphify` / `codegraph` / `both` 且状态可用，当前任务又需要结构、依赖或影响范围分析时读取。代码结构定位优先 CodeGraph 显式只读查询摘要 / MCP 结果；Graphify 只读已有 fresh/legacy `graphify-out/GRAPH_REPORT.md` 或非代码 / 可审计报告，不默认读取 `.codegraph/` 原始缓存
 10. `.agents/references/architecture-notes.md`
 11. `.agents/references/requirements-index.md`，仅当任务涉及需求、PRD、功能说明或产品变更时
 12. `.agents/references/feature-index.md`，仅当任务接近交付或需要交付核对时
@@ -36,7 +36,7 @@ description: "将当前仓库特有的约定、架构、坑点、验证入口和
 - Provider：`none / graphify / codegraph / both`；默认 `none`。`trial` 是 status，不是 provider。
 - `disabled`：不使用 Structural Index，不要求生成图谱或索引。
 - `missing`：适合中大型项目但尚未生成图谱 / 索引；遇到跨模块结构分析时，把“是否启用 provider”写入计划前置决策。
-- `enabled-fresh`：可读取 Graphify `graphify-out/GRAPH_REPORT.md`，或使用已配置的只读 CodeGraph 查询结果作为结构理解入口。
+- `enabled-fresh`：代码结构优先使用已配置的只读 CodeGraph 查询结果；Graphify `graphify-out/GRAPH_REPORT.md` 只作为已有 fresh/legacy 报告、可审计报告或非代码图谱入口。
 - `enabled-stale`：只能作为历史参考，不能替代源码和当前架构说明。
 - `trial`：只允许项目级显式试点；不得默认全局安装 CodeGraph、启动 watch / index，或写入 hooks。试点建索引必须在计划中记录 `trial-index-codegraph`、source root、cache/ignore 边界和用户授权。
 - CodeGraph `query-existing`：只读显式 query summary / MCP read-only result，并在源码或测试中二次确认；不得读取 `.codegraph/` 原始缓存，不得把 query 结果写成 PASS evidence。

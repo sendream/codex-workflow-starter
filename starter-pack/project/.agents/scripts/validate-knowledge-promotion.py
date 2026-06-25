@@ -101,7 +101,17 @@ VALID_FEEDBACK_TARGETS = {
 }
 REWRITE_TARGETS = {"local-skill", "reference", "template", "knowledge-promotion"}
 VALID_FEEDBACK_EPOCHS = {"legacy", "migration", "current", "not-needed"}
-FEEDBACK_COHORT_FIELDS = ("task_epoch", "mechanism_id", "introduced_at", "applies_from", "source_baseline")
+VALID_AUDIT_LENSES = {"active", "submitted", "archive", "not-needed"}
+INVALID_UNKNOWN_TIMING_VALUES = {"unknown", "unclear", "not-known", "not known"}
+FEEDBACK_COHORT_FIELDS = (
+    "task_epoch",
+    "audit_lens",
+    "mechanism_id",
+    "introduced_at",
+    "workflow_synced_at",
+    "applies_from",
+    "source_baseline",
+)
 EVAL_CANDIDATE_TYPES = {
     "behavior eval",
     "trajectory eval",
@@ -306,6 +316,14 @@ def validate_feedback_rows(
                 errors.append(f"{source_name}: candidate rows require task_epoch to distinguish legacy/migration/current evidence")
             elif epoch not in VALID_FEEDBACK_EPOCHS:
                 errors.append(f"{source_name}: task_epoch must be legacy/migration/current/not-needed")
+            if epoch == "unknown":
+                errors.append(f"{source_name}: unknown is only a preflight classification; do not record it as task_epoch")
+            audit_lens = clean_cell(row.get("audit_lens", "")).lower()
+            if not is_placeholder(audit_lens) and audit_lens not in VALID_AUDIT_LENSES:
+                errors.append(f"{source_name}: audit_lens must be active/submitted/archive/not-needed")
+            workflow_synced_at = clean_cell(row.get("workflow_synced_at", "")).lower()
+            if workflow_synced_at in INVALID_UNKNOWN_TIMING_VALUES:
+                errors.append(f"{source_name}: unknown workflow_synced_at is only a preflight classification; do not record it as a candidate row")
             for field in FEEDBACK_COHORT_FIELDS[1:]:
                 if is_placeholder(row.get(field, "")):
                     errors.append(f"{source_name}: candidate rows require {field} for mechanism cohort/baseline attribution")
