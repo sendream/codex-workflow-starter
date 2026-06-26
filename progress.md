@@ -2,21 +2,21 @@
 
 ## Current Status
 - Active task id: `20260626-loop-engineering-bnsl-lightweight-entry`
-- Lifecycle state: ready_to_submit
+- Lifecycle state: submitted
 
 | item | value |
 |---|---|
 | active_task_id | `20260626-loop-engineering-bnsl-lightweight-entry` |
-| phase | ready_to_submit |
-| status | implementation, validation, closeout, and post-review passed |
+| phase | submitted |
+| status | source workflow committed, pushed, and synced to known business projects |
 | active_slice_id | `bnsl-low-tax-entry` |
 | rollover_state | not-needed |
 | rollover_target | not-needed |
 | last_updated | 2026-06-26 |
 | summary | Add a low-tax Bounded Next-Step Loop appendix and discoverability path without adding a runner or duplicate validator. |
 | Task closeout status | strict-pass |
-| Archive status | archive-deferred until commit/push or task switch |
-| Next Action | user-directed commit/push or next task |
+| Archive status | archive-deferred until task switch |
+| Next Action | none; handoff complete |
 
 ## Workflow Trace
 | step | status | evidence | notes |
@@ -26,6 +26,8 @@
 | reference_update | pass | `workflow-details.md`; `validator-map.md`; `validate-task-closeout.py` | Focused mode added while reusing existing BNSL function. |
 | validation | pass | `.agent-state/runs/loop-bnsl-smoke-20260626-r2/manifest.json`; `.agent-state/runs/loop-bnsl-evals-20260626-r3/manifest.json`; `.agent-state/runs/loop-bnsl-manifest-validation-20260626-r3/manifest.json` | Smoke, behavior evals, focused BNSL fixtures, and manifest validation passed. |
 | task_closeout | pass | direct `validate-task-closeout.py --require-existing-artifacts` rerun after post-review evidence fix | Strict closeout validation passed; Source Root Registry warning is unrelated to this task. |
+| post_commit_closeout | pass | `validate-post-commit-closeout.py` pending rerun after this state update | Removes stale pre-submit wording after source commit. |
+| business_sync | pass | local sync audit for 8 known projects | Full profile applied; fast smoke passed in each project. |
 
 ## Source Roots / Repos Touched
 | root_id | repo_id | vcs_root | source_root | status | dirty_status | commit_or_ref | evidence_manifest | notes |

@@ -2,7 +2,7 @@
 
 ## Active Task
 - Active task id: `20260626-loop-engineering-bnsl-lightweight-entry`
-- Status: ready to submit; validation, closeout, and post-review passed
+- Status: submitted; validation, closeout, post-review, and business sync audit passed
 
 ## Context
 - Trigger: user approved the Loop Engineering optimization after multi-agent research.
@@ -45,3 +45,4 @@
 - Current active task is `20260626-loop-engineering-bnsl-lightweight-entry`.
 - Do not add a dynamic runner, duplicate BNSL validator, or run manifest trajectory schema in this task.
 - Smoke/eval/run manifest validation and closeout validation passed after focused BNSL mode was added; post-review findings were resolved.
+- Post-submit stale wording check required updating `progress.md` from ready-to-submit wording to submitted handoff wording.
