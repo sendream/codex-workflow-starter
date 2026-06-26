@@ -73,6 +73,7 @@ require_contains "starter-pack/scripts/apply-starter-pack.sh" 'existing project 
 require_contains "starter-pack/scripts/apply-starter-pack.sh" 'is_project_knowledge_reference' "apply distinguishes workflow references from project knowledge"
 require_contains "starter-pack/scripts/apply-starter-pack.sh" 'existing project \.gitignore' "apply protects project gitignore by default"
 require_contains "starter-pack/scripts/apply-starter-pack.sh" '__pycache__|\\.pyc' "apply skips Python cache artifacts"
+require_contains "starter-pack/scripts/apply-starter-pack.sh" 'workspace-absolute' "apply can auto-select workspace-absolute hooks for non-git targets"
 require_contains "starter-pack/README.md" 'document-ingestion' "README documents document ingestion profile"
 require_contains "starter-pack/README.md" '重判 Design Gate' "README documents design re-gate"
 require_contains "starter-pack/README.md" 'Phase Change Gate' "README documents phase change gate"
@@ -121,6 +122,25 @@ if python3 "$ROOT/starter-pack/scripts/render-hooks.py" \
 else
   fail "render-hooks full profile runs"
 fi
+
+NON_GIT_APPLY_DIR="$(mktemp -d)"
+if bash "$ROOT/starter-pack/scripts/apply-starter-pack.sh" \
+  --project-dir "$NON_GIT_APPLY_DIR" \
+  --profile full \
+  --merge-hooks \
+  --dry-run \
+  >/tmp/apply-non-git-hooks.out 2>/tmp/apply-non-git-hooks.err; then
+  pass "apply dry-run supports non-git merge hooks"
+else
+  fail "apply dry-run supports non-git merge hooks"
+fi
+
+if grep -Fq "root_strategy=workspace-absolute" /tmp/apply-non-git-hooks.out; then
+  pass "apply auto-selects workspace-absolute hooks for non-git target"
+else
+  fail "apply auto-selects workspace-absolute hooks for non-git target"
+fi
+rm -rf "$NON_GIT_APPLY_DIR"
 
 if python3 -m json.tool /tmp/render-hooks-full.json >/dev/null 2>&1; then
   pass "render-hooks outputs valid JSON"

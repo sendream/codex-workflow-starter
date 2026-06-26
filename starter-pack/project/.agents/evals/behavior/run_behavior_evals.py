@@ -12341,6 +12341,75 @@ def main() -> int:
             result.stderr,
         )
 
+        closeout_fixture(tmp_root / "closeout-guided-loop-focused-valid", "guided-loop-valid")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-guided-loop-focused-valid"),
+                "--progress",
+                "progress.md",
+                "--bounded-next-step-only",
+                "--require-active",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator focused BNSL mode accepts valid guided-loop contract",
+            result.returncode == 0 and '"bounded_next_step_only": true' in result.stdout and '"mode": "guided-loop"' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-guided-loop-focused-off", "guided-loop-off")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-guided-loop-focused-off"),
+                "--progress",
+                "progress.md",
+                "--bounded-next-step-only",
+                "--require-active",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator focused BNSL mode rejects inactive loop when required",
+            result.returncode != 0 and "active mode is required" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        closeout_fixture(tmp_root / "closeout-guided-loop-focused-missing-stop", "guided-loop-missing-stop")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-guided-loop-focused-missing-stop"),
+                "--progress",
+                "progress.md",
+                "--bounded-next-step-only",
+                "--require-active",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator focused BNSL mode rejects missing stop conditions",
+            result.returncode != 0 and "requires stop_conditions" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
         closeout_fixture(tmp_root / "closeout-missing-role-packet", "missing-role-packet")
         result = run(
             [

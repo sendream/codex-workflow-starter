@@ -45,6 +45,7 @@ Copy matching snippets from `.agents/templates/appendices/` back into root `prog
 
 | trigger | appendix |
 |---|---|
+| user-authorized `single-next-action` / `guided-loop` continuation | `progress.bounded-next-step-appendix.md` |
 | high/release evidence, strict closeout, command PASS evidence | `progress.evidence-waiver-appendix.md` |
 | release artifact / external-system deploy package | `progress.release-appendix.md` |
 | Role Reviewer assessment / policy-auto reviewer | `progress.reviewer-appendix.md` |

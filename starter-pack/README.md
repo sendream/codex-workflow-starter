@@ -410,6 +410,8 @@ full profile 会启用较重的 planning automation，适合长期开发：
 
 hook manifest 只覆盖 full profile 的 `SessionStart` / `UserPromptSubmit` / 窄 `PreToolUse Bash` / `PostToolUse Bash` / `Stop` 五类入口。窄 `PreToolUse Bash` 只运行 sensitive guard，不做路径改写、长上下文注入或业务工具执行。`merge-hooks.py` 会移除 starter pack 自己管理的旧 dispatcher hooks，保留未知 hooks，并对 `Write|Edit` 这类当前不可靠 matcher 给 warning。
 
+使用 `--merge-hooks` 且未显式传入 `--hook-root-strategy` 时，apply 脚本会先检查目标目录是否是 Git worktree：Git 项目继续使用 manifest 默认的 `git-root`；非 Git 目标自动使用 `workspace-absolute`，避免 hook 在 `git rev-parse --show-toplevel` 失败时退化成 `/.agents/scripts/hook-dispatch.sh`。
+
 如果需要 WSL 控制 Windows 宿主机 Chrome 做页面回归，启用可选 browser regression profile：
 
 ```bash

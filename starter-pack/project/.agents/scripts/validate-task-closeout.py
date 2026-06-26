@@ -1533,6 +1533,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--require-archive", action="store_true", help="Require at least one --archive and validate it strictly.")
     parser.add_argument("--check-template", action="store_true", help="Validate raw templates intentionally.")
     parser.add_argument(
+        "--bounded-next-step-only",
+        action="store_true",
+        help="Run only the existing Bounded Next-Step Loop contract check from progress.md; does not run closeout bundle.",
+    )
+    parser.add_argument(
+        "--require-active",
+        action="store_true",
+        help="With --bounded-next-step-only, fail when the Bounded Next-Step Loop section is absent or mode is off/not-needed.",
+    )
+    parser.add_argument(
         "--include-post-commit-closeout",
         action="store_true",
         help="Also run validate-post-commit-closeout.py. By default this also runs when lifecycle/workflow trace indicates submitted, archived, push_gate, commit, push, or post_commit_closeout activity.",
@@ -1569,18 +1579,43 @@ def main(argv: list[str]) -> int:
         findings = root / findings
     archives = [Path(item) for item in args.archive]
 
-    payload = validate(
-        root=root,
-        task_plan_path=task_plan,
-        progress_path=progress,
-        findings_path=findings,
-        strict_trigger=args.strict_trigger,
-        require_existing_artifacts=args.require_existing_artifacts,
-        archives=archives,
-        require_archive=args.require_archive,
-        check_template=args.check_template,
-        include_post_commit_closeout=args.include_post_commit_closeout,
-    )
+    if args.bounded_next_step_only:
+        if not progress.is_file():
+            payload = {
+                "status": "fail",
+                "errors": [f"progress not found: {progress}"],
+                "warnings": [],
+                "checks": {},
+                "strict_required": False,
+            }
+        else:
+            progress_text = read_text(progress)
+            check = validate_bounded_next_step_loop(progress_text)
+            errors = list(check.get("errors", []))
+            warnings = list(check.get("warnings", []))
+            if args.require_active and check.get("mode") not in LOOP_ACTIVE_MODES:
+                errors.append("Bounded Next-Step Loop active mode is required for this check")
+            payload = {
+                "status": "pass" if not errors else "fail",
+                "errors": errors,
+                "warnings": warnings,
+                "checks": {"bounded_next_step_loop": {**check, "errors": errors, "warnings": warnings}},
+                "strict_required": False,
+                "bounded_next_step_only": True,
+            }
+    else:
+        payload = validate(
+            root=root,
+            task_plan_path=task_plan,
+            progress_path=progress,
+            findings_path=findings,
+            strict_trigger=args.strict_trigger,
+            require_existing_artifacts=args.require_existing_artifacts,
+            archives=archives,
+            require_archive=args.require_archive,
+            check_template=args.check_template,
+            include_post_commit_closeout=args.include_post_commit_closeout,
+        )
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
     else:

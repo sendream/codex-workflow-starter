@@ -586,6 +586,7 @@ merge_full_hooks() {
   local rendered
   local merged
   local render_args=()
+  local effective_hook_root_strategy="$HOOK_ROOT_STRATEGY"
 
   if ! profile_enabled "full"; then
     echo "--merge-hooks requires --profile full so hook-dispatch.sh exists in the target project" >&2
@@ -607,9 +608,13 @@ merge_full_hooks() {
     exit 1
   fi
 
+  if [[ -z "$effective_hook_root_strategy" ]] && ! git -C "$PROJECT_DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
+    effective_hook_root_strategy="workspace-absolute"
+  fi
+
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    if [[ -n "$HOOK_ROOT_STRATEGY" ]]; then
-      printf 'merge  %s (profile=full root_strategy=%s)\n' "$hooks_path" "$HOOK_ROOT_STRATEGY"
+    if [[ -n "$effective_hook_root_strategy" ]]; then
+      printf 'merge  %s (profile=full root_strategy=%s)\n' "$hooks_path" "$effective_hook_root_strategy"
     else
       printf 'merge  %s (profile=full root_strategy=manifest-default)\n' "$hooks_path"
     fi
@@ -630,8 +635,8 @@ merge_full_hooks() {
     "--project-dir" "$PROJECT_DIR"
   )
 
-  if [[ -n "$HOOK_ROOT_STRATEGY" ]]; then
-    render_args+=("--root-strategy" "$HOOK_ROOT_STRATEGY")
+  if [[ -n "$effective_hook_root_strategy" ]]; then
+    render_args+=("--root-strategy" "$effective_hook_root_strategy")
   fi
 
   python3 "$SCRIPT_DIR/render-hooks.py" "${render_args[@]}" > "$rendered"

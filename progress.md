@@ -1,50 +1,54 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260625-structural-index-audit-lens-refinement`
-- Lifecycle state: validated
+- Active task id: `20260626-loop-engineering-bnsl-lightweight-entry`
+- Lifecycle state: ready_to_submit
 
 | item | value |
 |---|---|
-| active_task_id | `20260625-structural-index-audit-lens-refinement` |
-| phase | closeout |
-| status | validated; ready_to_submit |
-| active_slice_id | `structural-index-and-audit-lens-hardening` |
+| active_task_id | `20260626-loop-engineering-bnsl-lightweight-entry` |
+| phase | ready_to_submit |
+| status | implementation, validation, closeout, and post-review passed |
+| active_slice_id | `bnsl-low-tax-entry` |
 | rollover_state | not-needed |
 | rollover_target | not-needed |
-| last_updated | 2026-06-25 |
-| summary | Refining CodeGraph/Graphify provider semantics, Structural Index ROI/freshness evidence, and real-project audit sync timeline fields. |
-| Task closeout status | ready_for_user-directed_commit_push |
-| Archive status | not-needed-yet |
-| Next Action | await user-directed commit/push or further changes |
+| last_updated | 2026-06-26 |
+| summary | Add a low-tax Bounded Next-Step Loop appendix and discoverability path without adding a runner or duplicate validator. |
+| Task closeout status | strict-pass |
+| Archive status | archive-deferred until commit/push or task switch |
+| Next Action | user-directed commit/push or next task |
 
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
-| multi_agent_precheck_structural_index | pass | subagent `019efe31-0fc1-7ad0-8103-33cc3c6d0edd` | Confirmed CodeGraph/Graphify semantics and ROI/freshness gaps; no default enablement risk. |
-| multi_agent_precheck_audit_lens | pass | subagent `019efe31-2b72-7371-bfc9-3bbc91d3c125` | Confirmed `workflow_synced_at` and audit-lens gaps; no `mechanism_epoch` needed. |
-| implementation | pass | git diff scoped to workflow source files | Scope limited to workflow source repo. |
-| validation | pass | `verify-workflow-smoke.sh`; `run-workflow-evals.sh`; `verify-workflow-self-check.sh`; `git diff --check` | Smoke, evals, self-check, active task migration, and diff check passed after post-review fixes. |
-| post_review | pass | subagents `019efe4c-855a-7623-9881-33893af23660`, `019efe4c-9f90-7f00-bb1e-01b49faaa8a8` | Initial post-review found blocking validator/eval gaps; fixes applied; follow-up review confirmed no remaining blocking/important/minor issues. |
+| pre_check | pass | subagent reports `019f0147-cdc1-7a73-bc60-bb3afe2f6341`, `019f0147-f02b-7582-815f-be8072f21e4b` | Both advised against duplicate validator/schema. |
+| template_update | pass | `progress.bounded-next-step-appendix.md`; `progress.core.md` | Opt-in appendix added and referenced. |
+| reference_update | pass | `workflow-details.md`; `validator-map.md`; `validate-task-closeout.py` | Focused mode added while reusing existing BNSL function. |
+| validation | pass | `.agent-state/runs/loop-bnsl-smoke-20260626-r2/manifest.json`; `.agent-state/runs/loop-bnsl-evals-20260626-r3/manifest.json`; `.agent-state/runs/loop-bnsl-manifest-validation-20260626-r3/manifest.json` | Smoke, behavior evals, focused BNSL fixtures, and manifest validation passed. |
+| task_closeout | pass | direct `validate-task-closeout.py --require-existing-artifacts` rerun after post-review evidence fix | Strict closeout validation passed; Source Root Registry warning is unrelated to this task. |
 
 ## Source Roots / Repos Touched
 | root_id | repo_id | vcs_root | source_root | status | dirty_status | commit_or_ref | evidence_manifest | notes |
 |---|---|---|---|---|---|---|---|---|
-| workflow-source | codex-workflow-starter | `.` | `.` | touched | dirty-in-progress | working tree | not-needed-yet | workflow source repo only |
+| workflow-source | codex-workflow-starter | `.` | `.` | touched | dirty-in-progress | working tree | not-needed-yet | source workflow optimization |
 
 ## Changed Files Manifest
 | path | type | reason |
 |---|---|---|
-| root `task_plan.md` / `findings.md` / `progress.md` | modified | switch active task and record repair plan / progress |
-| `starter-pack/project/.agents/references/workflow-details.md` | modified | canonical Structural Index and real project audit semantics |
-| `starter-pack/project/.agents/references/project-conventions.md` | modified | source-root provider policy wording |
-| `starter-pack/project/.agents/references/tooling-map.md` | modified | graph-code-query/index role wording |
-| `starter-pack/project/.agents/references/validator-map.md` | modified | audit lens and workflow sync timeline routing |
-| `starter-pack/project/.agents/references/common-pitfalls.md` | modified | remove stale Graphify-as-code-entry wording |
-| `starter-pack/project/.agents/skills/*` | modified | planning/context skill wording for CodeGraph-first and Graphify legacy paths |
-| `starter-pack/project/.agents/templates/*` | modified | `workflow_synced_at`, `audit_lens`, ROI/freshness, structural-index snippets |
-| `starter-pack/project/.agents/scripts/*` | modified | validator field checks and smoke drift checks |
-| `starter-pack/project/.agents/evals/*` | modified | behavior and case updates |
+| `starter-pack/project/.agents/templates/appendices/progress.bounded-next-step-appendix.md` | workflow | new opt-in BNSL snippet |
+| `starter-pack/project/.agents/templates/progress.core.md` | workflow | expose BNSL appendix trigger |
+| `starter-pack/project/.agents/references/workflow-details.md` | workflow | document appendix boundary and validator reuse |
+| `starter-pack/project/.agents/references/validator-map.md` | workflow | make BNSL check discoverable without new runner |
+| `starter-pack/project/.agents/scripts/validate-task-closeout.py` | workflow | add focused `--bounded-next-step-only` mode that reuses existing BNSL check function |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | workflow | smoke check for appendix/index presence |
+| root `task_plan.md` / `findings.md` / `progress.md` | workflow | record active workflow optimization |
+
+## Pre-existing Dirty Worktree Entries
+| path | status | relation to this task | notes |
+|---|---|---|---|
+| `starter-pack/README.md` | modified before this task | out-of-scope | hook-root/non-Git behavior worktree change already present when this task started |
+| `starter-pack/scripts/apply-starter-pack.sh` | modified before this task | out-of-scope | hook-root/non-Git behavior worktree change already present when this task started |
+| `starter-pack/scripts/verify-starter-pack-contract.sh` | modified before this task | out-of-scope | hook-root/non-Git behavior worktree change already present when this task started |
 
 ## Review / Audit Boundary
 | item | value |
@@ -52,32 +56,42 @@
 | Mode | implementation-authorized |
 | Write authorization | task |
 | Authorization source | user approved implementation |
-| Allowed write scope | workflow source repo files listed in task plan |
-| Prohibited actions | business-code-write / deploy / push / external-write / default runtime creation |
+| Allowed write scope | workflow source files listed in task_plan.md |
+| Prohibited actions | business project sync / deploy / DB write / push / global Codex Home changes |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
-## Role Reviewer / Multi-Agent Review
-| role | trigger | packet | verdict | evidence level | main disposition |
-|---|---|---|---|---|---|
-| structural-index reviewer | pre-implementation challenge | prompt-scoped read-only | needs-change | direct source inspection | accepted |
-| audit-lens reviewer | pre-implementation challenge | prompt-scoped read-only | needs-change | direct source inspection | accepted |
-| structural-index post-review | post-implementation review | prompt-scoped read-only | pass | direct source inspection + command evidence | accepted |
-| audit-lens post-review | post-implementation review | prompt-scoped read-only | pass | direct source inspection + command evidence | accepted |
+## Run Evidence
+| run_id | command | status | artifact / output | notes |
+|---|---|---|---|---|
+| loop-bnsl-smoke-20260626 | `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | stale-pass | `.agent-state/runs/loop-bnsl-smoke-20260626/manifest.json` | passed before focused-mode post-review fix; rerun required |
+| loop-bnsl-evals-20260626 | `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | stale-pass | `.agent-state/runs/loop-bnsl-evals-20260626/manifest.json` | passed before focused-mode post-review fix; rerun required |
+| loop-bnsl-manifest-validation-20260626 | `python3 starter-pack/project/.agents/scripts/validate-run-manifest.py --root . --run loop-bnsl-smoke-20260626 --run loop-bnsl-evals-20260626 --strict-current --require-existing-artifacts --format json` | stale-pass | `.agent-state/runs/loop-bnsl-manifest-validation-20260626/manifest.json` | command path corrected; rerun required after new manifests |
+| loop-bnsl-smoke-20260626-r2 | `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass | `.agent-state/runs/loop-bnsl-smoke-20260626-r2/manifest.json` | source smoke covers appendix, focused mode markers, and behavior eval references |
+| loop-bnsl-evals-20260626-r2 | `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | pass | `.agent-state/runs/loop-bnsl-evals-20260626-r2/manifest.json` | behavior evals include focused BNSL positive and negative fixtures |
+| loop-bnsl-manifest-validation-20260626-r2 | `python3 starter-pack/project/.agents/scripts/validate-run-manifest.py --root . --manifest .agent-state/runs/loop-bnsl-smoke-20260626-r2/manifest.json --manifest .agent-state/runs/loop-bnsl-evals-20260626-r2/manifest.json --strict-current --require-existing-artifacts --format json` | pass | `.agent-state/runs/loop-bnsl-manifest-validation-20260626-r2/manifest.json` | validates current smoke/eval evidence manifests |
+| loop-bnsl-closeout-20260626-r2 | `python3 starter-pack/project/.agents/scripts/validate-task-closeout.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --require-existing-artifacts --format json` | stale-pass | `.agent-state/runs/loop-bnsl-closeout-20260626-r2/manifest.json` | generated before post-review evidence fix; superseded by direct closeout rerun |
+| loop-bnsl-evals-20260626-r3 | `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh` | pass | `.agent-state/runs/loop-bnsl-evals-20260626-r3/manifest.json` | recaptured with complete R2/R3/R4 and S2/S3/S4 links after post-review finding |
+| loop-bnsl-manifest-validation-20260626-r3 | `python3 starter-pack/project/.agents/scripts/validate-run-manifest.py --root . --manifest .agent-state/runs/loop-bnsl-smoke-20260626-r2/manifest.json --manifest .agent-state/runs/loop-bnsl-evals-20260626-r3/manifest.json --strict-current --require-existing-artifacts --format json` | pass | `.agent-state/runs/loop-bnsl-manifest-validation-20260626-r3/manifest.json` | validates current smoke/eval evidence manifests after post-review evidence fix |
 
-## Role Review Summary
-| role | trigger | packet | focus | verdict | disposition | unresolved risk |
-|---|---|---|---|---|---|---|
-| mixed | pre-implementation challenge | prompt-scoped read-only | Structural Index provider semantics and real project audit timeline fields | needs-more-evidence | accepted | none |
+## Execution Loop Health
+| item | value |
+|---|---|
+| exit_reason | completed |
+| failed_command_or_tool | none |
+| failure_signature | none |
+| retry_count | 0 |
+| changed_strategy | not-needed |
+| blocker | none |
 
 ## Isolated Reviewer
 | item | value |
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | high workflow-source mechanism change; two read-only subagents completed targeted precheck; formal Role Review Packet is not needed because this is source-repo workflow maintenance, not release/external-system delivery |
+| Reason | high workflow-source change; two targeted read-only precheck agents ran and formal role-review packet was not needed because the implementation is a small template/reference/smoke update with deterministic coverage |
 | Authorization scope | task |
-| Authorization source | user approved multi-agent / subagent workflow repair process |
+| Authorization source | user approved the established multi-agent repair process |
 | Start required | no |
 | Runtime policy status | not-needed |
 | Start result | not-needed |
@@ -88,30 +102,26 @@
 | Runtime-enforced budget | not-needed |
 | Input package | prompt-scoped read-only codebase questions |
 | Packet validator status | not-needed |
-| Review focus | Structural Index provider semantics; real project audit timeline fields |
-| Fallback | not-needed |
+| Review focus | BNSL low-tax entry and duplicate-validator avoidance |
+| Fallback | deterministic smoke/eval coverage plus post-review |
 
-## Run Evidence
-| run_id | command | status | artifact / output | notes |
-|---|---|---|---|---|
-| local-20260625-smoke | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass | stdout: terminal output, exit 0 | base smoke passed |
-| local-20260625-evals | `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | pass | stdout: terminal output, exit 0 | workflow evals passed |
-| local-20260625-active-task | `python3 starter-pack/project/.agents/scripts/validate-active-task-migration.py --root /home/lsy/code/codex-workflow --format json` | pass | stdout: terminal output, exit 0 | active task state, traceability, evidence, reviewer assessment, and review authorization passed |
-| local-20260625-self-check | `starter-pack/scripts/verify-workflow-self-check.sh` | pass | stdout: terminal output, exit 0 | starter contract, base smoke/evals, full profile smoke, source-root state, and diff-check passed; legacy archive hygiene warnings are non-strict and pre-existing |
-| local-20260625-diff-check | `git diff --check` | pass | stdout: terminal output, exit 0 | no trailing whitespace |
+## Role Review Summary
+| role | trigger | packet | verdict | evidence level | disposition |
+|---|---|---|---|---|---|
+| not-needed | assessment-only high workflow-source change with targeted advisory precheck | not-created | not-needed | direct | accepted |
 
 ## Final Evidence Ledger
 | acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
-| R1 | S1 | boundary | PASS | CodeGraph-first / Graphify legacy wording and no-auto refresh/index assertions | PASS | `verify-workflow-smoke.sh`; `run-workflow-evals.sh` | smoke and eval passed after patch |
-| R2 | S2 | boundary | PASS | CodeGraph trial metrics require ROI/freshness/source-confirmed fields | PASS | `validate-workflow-trace-consistency.py`; behavior eval runner | workflow evals passed |
-| R3 | S3 | boundary | PASS | feedback rows require `workflow_synced_at`; unknown epoch rejected | PASS | stdout: `starter-pack/project/.agents/scripts/run-workflow-evals.sh` exit 0 | workflow evals passed |
-| R4 | S1 | boundary | PASS | no runner, second state, auto index/watch, or `mechanism_epoch` added | PASS | `verify-workflow-smoke.sh`; `verify-workflow-self-check.sh`; `git diff --check` | smoke, self-check, and diff-check passed |
+| R1 | S1 | positive | pass | smoke evidence | PASS | `.agent-state/runs/loop-bnsl-smoke-20260626-r2/manifest.json` | appendix exists and core trigger references it |
+| R2 | S2 | negative | pass | smoke evidence | PASS | `.agent-state/runs/loop-bnsl-smoke-20260626-r2/manifest.json` | no runner / no duplicate validator wording |
+| R3 | S3 | negative | pass | behavior eval evidence | PASS | `.agent-state/runs/loop-bnsl-evals-20260626-r3/manifest.json` | no fast path tax; absent/off BNSL stays light |
+| R4 | S4 | positive | pass | focused BNSL behavior eval | PASS | `.agent-state/runs/loop-bnsl-evals-20260626-r3/manifest.json` | `--bounded-next-step-only` mode reuses existing BNSL check |
 
 ## Verification Matrix Status
 | acceptance | status | evidence |
 |---|---|---|
-| R1 | pass | `verify-workflow-smoke.sh`; `run-workflow-evals.sh` |
-| R2 | pass | behavior eval and workflow trace validator fixtures |
-| R3 | pass | behavior eval and knowledge promotion validator fixtures |
-| R4 | pass | `verify-workflow-self-check.sh`; `git diff --check` |
+| R1 | pass | `.agent-state/runs/loop-bnsl-smoke-20260626-r2/manifest.json` |
+| R2 | pass | `.agent-state/runs/loop-bnsl-smoke-20260626-r2/manifest.json` |
+| R3 | pass | `.agent-state/runs/loop-bnsl-evals-20260626-r3/manifest.json` |
+| R4 | pass | `.agent-state/runs/loop-bnsl-evals-20260626-r3/manifest.json` |

@@ -489,6 +489,10 @@ Bounded Next-Step Loop 用来处理用户已经明确同意“按建议继续下
 - `single-next-action`：只执行当前一个具体 Next Action，`max_iterations=1`。
 - `guided-loop`：允许 1 到 3 个小迭代，每轮必须验证和更新 evidence；超过 3 轮必须停下收口或询问用户。
 
+模板入口：
+- Core progress 默认不展开该表；只有用户已授权 `single-next-action` / `guided-loop` 时，才从 `.agents/templates/appendices/progress.bounded-next-step-appendix.md` 复制 snippet 到根 `progress.md`。
+- Appendix 只是可复制片段；复制前不是 task state，复制后仍只约束当前 active task 的有界下一步。
+
 执行规则：
 - `authority` 必须来自用户或任务级 / 会话级授权，例如 `user-approved-current-task`、`explicit-user`、`task-authorized` 或 `session-authorized`；Codex 不能自我授权。
 - `allowed_next_actions` 只能列当前 active task 内的 1 到 3 个有界动作；不得写“继续优化 / follow up / TBD”。
@@ -499,7 +503,9 @@ Bounded Next-Step Loop 用来处理用户已经明确同意“按建议继续下
 
 机器级结构检查：
 - `.agents/scripts/validate-task-closeout.py` 在 strict closeout 中检查 `Bounded Next-Step Loop`；没有该区块时不增加流程税。
+- 运行中只想检查 BNSL 合同时，用 `.agents/scripts/validate-task-closeout.py --root <project> --progress progress.md --bounded-next-step-only --require-active --format json`；该 focused mode 只复用同一个 BNSL 检查函数，不运行完整 closeout bundle。
 - 启用 `single-next-action` / `guided-loop` 时，validator 会检查 authority、allowed_next_actions、verification、stop_conditions 和 max_iterations。
+- `validator-map.md` 单独列出 Bounded Next-Step Loop contract 入口，便于运行中选择 focused mode；不要新增 runner 或第二套 loop validator。
 
 ## Pattern Escalation Gate
 Pattern Escalation 是 Failure Loop 的横向补充，用来防止同构模块或同类字段逐点补洞。
