@@ -26,13 +26,13 @@
 | reference_update | pass | `workflow-details.md`; `validator-map.md`; `validate-task-closeout.py` | Focused mode added while reusing existing BNSL function. |
 | validation | pass | `.agent-state/runs/loop-bnsl-smoke-20260626-r2/manifest.json`; `.agent-state/runs/loop-bnsl-evals-20260626-r3/manifest.json`; `.agent-state/runs/loop-bnsl-manifest-validation-20260626-r3/manifest.json` | Smoke, behavior evals, focused BNSL fixtures, and manifest validation passed. |
 | task_closeout | pass | direct `validate-task-closeout.py --require-existing-artifacts` rerun after post-review evidence fix | Strict closeout validation passed; Source Root Registry warning is unrelated to this task. |
-| post_commit_closeout | pass | `validate-post-commit-closeout.py` pending rerun after this state update | Removes stale pre-submit wording after source commit. |
+| post_commit_closeout | pass | `validate-post-commit-closeout.py --require-upstream-synced --require-clean-index` | Source repo is clean and synced with `origin/main` after post-submit closeout. |
 | business_sync | pass | local sync audit for 8 known projects | Full profile applied; fast smoke passed in each project. |
 
 ## Source Roots / Repos Touched
 | root_id | repo_id | vcs_root | source_root | status | dirty_status | commit_or_ref | evidence_manifest | notes |
 |---|---|---|---|---|---|---|---|---|
-| workflow-source | codex-workflow-starter | `.` | `.` | touched | dirty-in-progress | working tree | not-needed-yet | source workflow optimization |
+| workflow-source | codex-workflow-starter | `.` | `.` | touched | clean-synced | `fdbe1b85050b1133b21011b2b7873e1909ccea5f` | `validate-post-commit-closeout.py --require-upstream-synced --require-clean-index` | source workflow committed and pushed |
 
 ## Changed Files Manifest
 | path | type | reason |
@@ -44,13 +44,6 @@
 | `starter-pack/project/.agents/scripts/validate-task-closeout.py` | workflow | add focused `--bounded-next-step-only` mode that reuses existing BNSL check function |
 | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | workflow | smoke check for appendix/index presence |
 | root `task_plan.md` / `findings.md` / `progress.md` | workflow | record active workflow optimization |
-
-## Pre-existing Dirty Worktree Entries
-| path | status | relation to this task | notes |
-|---|---|---|---|
-| `starter-pack/README.md` | modified before this task | out-of-scope | hook-root/non-Git behavior worktree change already present when this task started |
-| `starter-pack/scripts/apply-starter-pack.sh` | modified before this task | out-of-scope | hook-root/non-Git behavior worktree change already present when this task started |
-| `starter-pack/scripts/verify-starter-pack-contract.sh` | modified before this task | out-of-scope | hook-root/non-Git behavior worktree change already present when this task started |
 
 ## Review / Audit Boundary
 | item | value |

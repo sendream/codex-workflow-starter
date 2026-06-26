@@ -4,7 +4,7 @@
 - Active task id: `20260626-loop-engineering-bnsl-lightweight-entry`
 - Current task: implement the approved Loop Engineering optimization without adding a runtime, runner, second state source, or duplicate validator semantics.
 - User request: start the optimization using the established repair process; subagents may be used.
-- Current phase: validation.
+- Current phase: submitted.
 
 ## Workflow Routing
 | item | value |
