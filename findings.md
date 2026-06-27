@@ -2,7 +2,7 @@
 
 ## Active Task
 - Active task id: `20260627-skill-evolution-management-plan`
-- Status: ready to submit
+- Status: submitted
 
 ## Context
 - Trigger: user approved reducing manual intervention in skill evolution while keeping high-risk human decisions active at task closeout.

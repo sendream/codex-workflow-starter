@@ -7,16 +7,16 @@
 | item | value |
 |---|---|
 | active_task_id | `20260627-skill-evolution-management-plan` |
-| phase | validation |
-| status | documentation drafted and source self-check passed; commit/push pending |
+| phase | submitted |
+| status | documentation committed and pushed |
 | active_slice_id | `skill-evolution-plan-doc` |
 | rollover_state | not-needed |
 | rollover_target | not-needed |
 | last_updated | 2026-06-27 |
 | summary | Add a non-runtime technical plan for skill evolution, skill management, external skill discovery, and active human closeout escalation. |
-| Task closeout status | ready-to-submit |
+| Task closeout status | submitted |
 | Archive status | not-needed |
-| Next Action | commit and push |
+| Next Action | none |
 
 ## Workflow Trace
 | step | status | evidence | notes |
@@ -25,7 +25,7 @@
 | document_update | pass | `docs/skill-evolution-management-plan.md` | Added proposal / deferred implementation plan. |
 | root_state_sync | pass | `task_plan.md`, `findings.md`, `progress.md` | Root state switched to current documentation task. |
 | validation | pass | `git diff --check`; `bash starter-pack/scripts/verify-workflow-self-check.sh` | Self-check passed; legacy archive hygiene warnings were non-blocking. |
-| commit_push | pending | pending | Commit and push after verification. |
+| commit_push | pass | git push output; `305e27f` | Initial documentation commit pushed to `origin/main`. |
 
 ## Changed Files Manifest
 | path | type | reason |
@@ -46,4 +46,4 @@
 |---|---|---|
 | R1 | pass | `rg` inspection of `docs/skill-evolution-management-plan.md` |
 | R2 | pass | `rg` inspection of runtime authority and negative controls |
-| R3 | pending | git commit / push not yet complete |
+| R3 | pass | initial documentation commit `305e27f` pushed to `origin/main`; closeout commit follows this status update |
