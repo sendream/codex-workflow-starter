@@ -2,7 +2,7 @@
 
 ## Active Task Snapshot
 - Active task id: `20260627-skill-evolution-management-plan`
-- Current task: document the workflow's skill evolution / skill management design and optimization plan, then commit and push.
+- Current task: document the workflow's skill evolution / skill management design and optimization plan; source updates have been submitted.
 - User request: write the skill workflow and optimization plan as an MD technical plan, then submit it.
 - Current phase: submitted.
 
