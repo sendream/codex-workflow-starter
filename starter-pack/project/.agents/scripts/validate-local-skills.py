@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -18,6 +19,16 @@ DISALLOWED_AUX_FILES = {
     "QUICK_REFERENCE.md",
     "CHANGELOG.md",
 }
+STRICT_REQUIRED_SECTIONS = {
+    "forbidden actions": "Forbidden Actions",
+    "validation": "Validation",
+    "references boundary": "References Boundary",
+}
+BROAD_TRIGGER_RE = re.compile(r"\b(always|every task|all tasks|any task)\b", re.IGNORECASE)
+PROJECT_SPECIFIC_RE = re.compile(
+    r"(/home/|/mnt/|/var/www/|/opt/|/srv/|[A-Za-z]:\\|\b\d{1,3}(?:\.\d{1,3}){3}\b|[\w.-]+\.(?:local|internal|lan|corp)\b)",
+    re.IGNORECASE,
+)
 
 
 def parse_scalar(value: str) -> str:
@@ -56,7 +67,12 @@ def parse_frontmatter(text: str, skill_md: Path) -> tuple[dict[str, str], list[s
     return data, errors
 
 
-def validate_skill(skill_dir: Path) -> list[str]:
+def has_section(text: str, section_name: str) -> bool:
+    pattern = re.compile(rf"^##+\s+{re.escape(section_name)}\s*$", re.IGNORECASE | re.MULTILINE)
+    return bool(pattern.search(text))
+
+
+def validate_skill(skill_dir: Path, *, strict_quality: bool = False) -> list[str]:
     errors: list[str] = []
     skill_md = skill_dir / "SKILL.md"
     if not skill_md.is_file():
@@ -84,6 +100,15 @@ def validate_skill(skill_dir: Path) -> list[str]:
         errors.append(f"{skill_md}: description is longer than {MAX_DESCRIPTION_LENGTH} characters")
     elif "<" in description or ">" in description:
         errors.append(f"{skill_md}: description must not contain angle brackets")
+    elif strict_quality and BROAD_TRIGGER_RE.search(description):
+        errors.append(f"{skill_md}: description must not use broad always-on trigger language")
+
+    if strict_quality:
+        for section_key, section_label in STRICT_REQUIRED_SECTIONS.items():
+            if not has_section(text, section_label):
+                errors.append(f"{skill_md}: missing required section '{section_label}'")
+        if PROJECT_SPECIFIC_RE.search(text):
+            errors.append(f"{skill_md}: project-specific literal must live in .agents/references, not SKILL.md")
 
     for filename in DISALLOWED_AUX_FILES:
         if (skill_dir / filename).exists():
@@ -101,30 +126,63 @@ def skill_dirs(root: Path) -> list[Path]:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("root", nargs="?", default=".", help="Project root containing .agents/skills")
+    parser.add_argument("root_arg", nargs="?", help="Project root containing .agents/skills")
+    parser.add_argument("--root", dest="root_opt", help="Project root containing .agents/skills")
+    parser.add_argument("--format", choices=("text", "json"), default="text")
+    parser.add_argument(
+        "--strict-quality",
+        action="store_true",
+        help="Enforce trigger, forbidden action, validation, references-boundary, and project-literal quality checks.",
+    )
     args = parser.parse_args(argv)
 
-    root = Path(args.root).resolve()
+    root_value = args.root_opt or args.root_arg or "."
+    root = Path(root_value).resolve()
     dirs = skill_dirs(root)
     if not dirs:
-        print(f"fail: no repo-local skills found under {root}/.agents/skills", file=sys.stderr)
+        result = {
+            "status": "fail",
+            "root": str(root),
+            "strict_quality": args.strict_quality,
+            "checked_skills": 0,
+            "errors": [f"no repo-local skills found under {root}/.agents/skills"],
+        }
+        if args.format == "json":
+            print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+        else:
+            print(f"fail: {result['errors'][0]}", file=sys.stderr)
         return 1
 
     all_errors: list[str] = []
+    passed: list[str] = []
     for directory in dirs:
-        errors = validate_skill(directory)
+        errors = validate_skill(directory, strict_quality=args.strict_quality)
         if errors:
             all_errors.extend(errors)
         else:
-            print(f"pass: skill contract {directory.relative_to(root)}")
+            passed.append(str(directory.relative_to(root)))
+            if args.format == "text":
+                print(f"pass: skill contract {directory.relative_to(root)}")
 
-    for error in all_errors:
-        print(f"fail: {error}", file=sys.stderr)
+    result = {
+        "status": "fail" if all_errors else "pass",
+        "root": str(root),
+        "strict_quality": args.strict_quality,
+        "checked_skills": len(dirs),
+        "passed": passed,
+        "errors": all_errors,
+    }
+    if args.format == "json":
+        print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+    else:
+        for error in all_errors:
+            print(f"fail: {error}", file=sys.stderr)
 
     if all_errors:
         return 1
 
-    print(f"pass: validated {len(dirs)} repo-local skill(s)")
+    if args.format == "text":
+        print(f"pass: validated {len(dirs)} repo-local skill(s)")
     return 0
 
 

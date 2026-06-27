@@ -1,13 +1,13 @@
 # Findings
 
 ## Active Task
-- Active task id: `20260627-skill-evolution-management-plan`
-- Status: submitted
+- Active task id: `20260628-skill-curator-v2`
+- Status: validation
 
 ## Context
-- Trigger: user approved reducing manual intervention in skill evolution while keeping high-risk human decisions active at task closeout.
-- Boundary: source workflow documentation only; no starter-pack runtime behavior changes in this task.
-- Design direction: automatic evidence collection, candidate extraction, scoring, validation, and closeout escalation; no automatic skill writing / installation / promotion.
+- Trigger: user approved implementing the report-only skill evolution / skill management plan after third-party review and multi-agent assessment.
+- Boundary: starter-pack skill governance only; no business project sync, no global Codex Home changes, no external skill install, no automatic skill write / promotion.
+- Design direction: automate evidence classification and closeout questions, not skill self-modification.
 
 ## Research Synthesis
 | source / area | useful point | disposition |
@@ -17,23 +17,25 @@
 | Reflexion / ExpeL / Voyager | Experience can be converted into reflections or skills, but utility depends on environment feedback. | incorporated into design plan |
 | OpenAI / Anthropic / LangSmith / ADK practices | Skills should be progressively disclosed and evaluated by workflow / trajectory evidence; permissions stay in the harness. | incorporated into design plan |
 | Current repo review | Existing workflow is safe but too manual; `skill-curator-report.py` should become a stronger report-only curator. | incorporated into design plan |
+| Post-implementation reviewer pass | Initial implementation missed new External Skill Intake semantic / permission columns, repo-write/external-read risk terms, auto_safe filtering, and validator cross-summary checks. | fixed before final validation |
 
 ## Decisions
 | decision_id | decision | reason |
 |---|---|---|
-| D1 | Write the plan as a deferred design document, not a runtime rule. | Prevents accidental second state source or automatic skill self-update. |
-| D2 | Recommend report-only curator improvements as P0. | Reduces manual burden without granting write authority. |
-| D3 | Require active closeout prompts for high-risk skill decisions. | Human judgment is still needed, but the user should not have to remember to ask. |
-| D4 | Keep external skill discovery report-only. | External skills can be valuable but carry dependency, data, and permission risk. |
+| D1 | Implement curator v2 as report-only JSON classification, not a runner. | It reduces manual review burden while preserving explicit approval for changes. |
+| D2 | Treat external skill semantic / permission / data exposure risk as human-needed or rejected. | External skill text is operational prompt surface and can be supply-chain risk. |
+| D3 | Keep `validate-local-skills.py` backward compatible by default and strict only under `--strict-quality`. | Avoids breaking existing projects while enabling stronger starter-pack checks. |
+| D4 | Require generator and validator to agree that `auto_safe` excludes defer, high-risk, and semantic-high candidates. | Prevents high-risk skill candidates from being summarized as safe. |
 
 ## Risks
 | risk | mitigation | status |
 |---|---|---|
-| Skill evolution plan could be misread as automatic skill authorization. | Document states runtime authority is none and lists negative controls. | mitigated |
-| External skill discovery could become automatic install. | Document explicitly limits radar to report-only. | mitigated |
-| Skill lifecycle labels could become a backlog. | Document states labels are report artifacts, not a tracker. | mitigated |
+| Curator report could be misread as authorization to create/update/promote/install skills. | `validate-skill-curator-report.py` enforces report-only mode and rejects unsafe auto-safe actions. | mitigated |
+| External skill risk could be hidden in new intake columns. | `skill-curator-report.py` now reads source/trust, permissions/data exposure, and semantic risk columns. | mitigated |
+| Strict skill quality checks could break legacy projects. | Strict quality is opt-in; default validator remains compatible. | mitigated |
 
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | reason / owner |
 |---|---|---|---|---|---|---|---|
-| `docs/skill-evolution-management-plan.md` | promote | new | added | current task | high | skill workflow changes | Records the detailed skill evolution and management strategy. |
+| `docs/skill-evolution-management-plan.md` | promote | updates | updated | current task | high | skill workflow changes | Records the implemented report-only curator and semantic supply-chain boundary. |
+| `starter-pack/project/.agents/scripts/skill-curator-report.py` | promote | new | added curator v2 behavior | current task | high | skill curator changes | Report-only classifier for skill candidates and external skill risk. |

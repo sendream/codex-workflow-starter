@@ -180,6 +180,8 @@ Behavior / Example Contract 是需求到验证之间的轻量行为锚点，不�
 - 是否与 `requirements-to-plan`、`planning-with-files`、`ship-check`、`code_review.md` 或三文件状态源重复。
 - 是否会创建第二套 plan、issue、triage、progress、handoff 或 release 状态。
 - 是否需要 repo-write、external-write、internet、remote、账号 token 或高权限操作。
+- 是否存在语义供应链风险：description / trigger 过宽、`always use` / `all tasks` 触发堆叠、Definition of Done 或 examples 中隐藏权限变化、要求忽略上级规则、把 repo-read / private data 通过 summary / log / comment / network 洗成 external-write。
+- 是否只是本地已有 skill / gate 的语义等价包装；没有确定性工具价值或更强验证证据时只能 `catalog-only` / `rejected`。
 - 是否能被项目根 `AGENTS.md`、Risk Tier、Verification Matrix、Push Gate 和 Code Review Gate 约束。
 - 是否有明确验证入口、回退方式和 owner。
 - 是否应作为 repo-local skill、可选 profile、tooling-router 工具，或只吸收思想。
@@ -197,6 +199,7 @@ Trigger Eval：
 - Negative prompts：列出 2 到 3 条不得触发该 skill / tool 的近似请求，尤其是普通 planning、ship-check、code_review 和 fast path。
 - Collision check：检查是否会与 `requirements-to-plan`、`planning-with-files`、`ship-check`、`code_review.md`、Verification Matrix 或 Push Gate 创建第二套状态源。
 - Permission check：记录 repo-read、repo-write、external-read、external-write、network 和 token required。
+- Semantic supply-chain check：记录 `semantic_risk`、`trigger_stuffing_risk`、`governance_evasion_risk`、`permission_laundering_risk`。这些字段只能降低信任或触发 human-needed，不能授权安装、写入、外部发送或全局启用。
 - Expected artifacts：明确最多允许写入的路径；默认不得写 `.codex/`、全局 Codex Home 或外部系统。
 - Exit criteria：说明成功、失败和回退条件。不要写自动 collision 判定脚本；这只是准入 checklist 和 review 证据。
 

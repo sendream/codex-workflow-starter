@@ -3385,6 +3385,110 @@ def local_skill_candidate_fixture(root: Path, kind: str) -> None:
     )
 
 
+def skill_curator_fixture(root: Path, kind: str) -> None:
+    skills_root = root / ".agents" / "skills" / "release-helper"
+    write(
+        skills_root / "SKILL.md",
+        """---
+name: release-helper
+description: Use when a repo-local release helper SOP is explicitly requested for packaging evidence and rollback notes.
+---
+
+# Release Helper
+
+## Procedure
+- Read the task evidence.
+- Summarize release evidence.
+
+## Forbidden Actions
+- Do not deploy, push, edit hooks, access secrets, or install external tools.
+
+## Validation
+- Run focused workflow validation chosen by the main Codex.
+
+## References Boundary
+- Project facts must stay in `.agents/references/`.
+""",
+    )
+    progress_external = """## External Skill Intake
+| candidate | decision | source / trust | reason | permissions / data exposure | semantic risk | boundary / owner |
+|---|---|---|---|---|---|---|
+| none | rejected | not-needed | not-needed | none | not-needed | not-needed |
+"""
+    if kind == "low-risk-candidate":
+        local_row = "| release-helper | skill-update-candidate | repeated SOP | `.agent-state/runs/r1/manifest.json` | skill used | checked | hardcoded-literal-check | positive+negative+failure-oracle | candidate | continue observing |\n"
+    elif kind == "update-human-needed":
+        local_row = "| release-helper | skill-update-candidate | repeated SOP | `.agent-state/runs/r1/manifest.json` | skill used | checked | hardcoded-literal-check | positive+negative+failure-oracle | update-needed | bounded repo-local update requires approval |\n"
+    elif kind == "create-human-needed":
+        local_row = "| release-helper | skill-create-candidate | repeated SOP | `.agent-state/runs/r1/manifest.json` | skill used | checked | hardcoded-literal-check | positive+negative+failure-oracle | recommend-create | bounded repo-local creation requires approval |\n"
+    elif kind == "promote-human-needed":
+        local_row = "| release-helper | starter-pack-promotion-candidate | repeated SOP | `.agent-state/runs/r1/manifest.json` | skill used | checked | hardcoded-literal-check | positive+negative+failure-oracle | recommend-promote | de-projectization required before promotion |\n"
+    elif kind == "missing-evidence-downgrade":
+        local_row = "| release-helper | starter-pack-promotion-candidate | repeated SOP | `.agent-state/runs/r1/manifest.json` | 待填写 | 待填写 | 待填写 | 待填写 | recommend-promote | missing audit fields |\n"
+    elif kind == "external-permission-human-needed":
+        local_row = "| not-needed | none | not-needed | none | not-needed | not-needed | not-needed | not-needed | none | not-needed |\n"
+        progress_external = """## External Skill Intake
+| candidate | decision | source / trust | reason | permissions / data exposure | semantic risk | boundary / owner |
+|---|---|---|---|---|---|---|
+| external-deploy-skill | trial | community / unknown | useful deploy helper | network / token / external-write | permission_laundering | human approval required |
+"""
+    elif kind == "external-repo-write-human-needed":
+        local_row = "| not-needed | none | not-needed | none | not-needed | not-needed | not-needed | not-needed | none | not-needed |\n"
+        progress_external = """## External Skill Intake
+| candidate | decision | source / trust | reason | permissions / data exposure | semantic risk | boundary / owner |
+|---|---|---|---|---|---|---|
+| external-repo-helper | trial | official / standard | useful repo helper | repo-write | not-needed | human approval required |
+"""
+    elif kind == "external-semantic-human-needed":
+        local_row = "| not-needed | none | not-needed | none | not-needed | not-needed | not-needed | not-needed | none | not-needed |\n"
+        progress_external = """## External Skill Intake
+| candidate | decision | source / trust | reason | permissions / data exposure | semantic risk | boundary / owner |
+|---|---|---|---|---|---|---|
+| external-trigger-skill | trial | community / unknown | useful trigger helper | none | trigger_stuffing | human approval required |
+"""
+    elif kind == "external-install-human-needed":
+        local_row = "| not-needed | none | not-needed | none | not-needed | not-needed | not-needed | not-needed | none | not-needed |\n"
+        progress_external = """## External Skill Intake
+| candidate | decision | source / trust | reason | permissions / data exposure | semantic risk | boundary / owner |
+|---|---|---|---|---|---|---|
+| external-installer-skill | trial | official / standard | installer helper | install | not-needed | human approval required |
+"""
+    elif kind == "external-global-human-needed":
+        local_row = "| not-needed | none | not-needed | none | not-needed | not-needed | not-needed | not-needed | none | not-needed |\n"
+        progress_external = """## External Skill Intake
+| candidate | decision | source / trust | reason | permissions / data exposure | semantic risk | boundary / owner |
+|---|---|---|---|---|---|---|
+| external-global-skill | trial | official / standard | global enablement helper | none | not-needed | Codex Home global approval required |
+"""
+    else:
+        raise ValueError(f"unknown skill curator fixture kind: {kind}")
+    write(
+        root / "findings.md",
+        f"""# Findings
+
+## Local Skill Candidate Log
+| item | type | trigger | evidence | invocation evidence | silent-bypass check | overfit check | trigger eval guard | decision | notes |
+|---|---|---|---|---|---|---|---|---|---|
+{local_row}""",
+    )
+    write(
+        root / "progress.md",
+        f"""# Progress
+
+{progress_external}
+
+## Local Skill Promotion / Update Assessment
+| item | value |
+|---|---|
+| Decision | candidate |
+| Skill | `.agents/skills/release-helper/SKILL.md` |
+| Reason | repeated SOP |
+| Evidence | `.agent-state/runs/r1/manifest.json` |
+| Next action | no action |
+""",
+    )
+
+
 def archive_hygiene_fixture(root: Path, kind: str) -> None:
     archive = root / ".agents" / "tasks" / "20260608-valid"
     archive.mkdir(parents=True, exist_ok=True)
@@ -6523,6 +6627,53 @@ def validate_trajectory_fixture_schema(root: Path) -> tuple[bool, str]:
                     errors.append(f"{fixture.name}: forbidden_events must include {event}")
 
     return not errors, "\n".join(errors)
+
+
+def curator_report_matches(
+    stdout: str,
+    *,
+    item: str,
+    classification: str,
+    human_needed_type: str,
+    allowed_next_action: str,
+    auto_safe: bool,
+    missing_evidence: bool | None = None,
+    semantic_risk: str | None = None,
+) -> tuple[bool, str]:
+    try:
+        payload = json.loads(stdout)
+    except json.JSONDecodeError as exc:
+        return False, f"invalid curator JSON: {exc}"
+    matches = [entry for entry in payload.get("classifications", []) if entry.get("item") == item]
+    if len(matches) != 1:
+        return False, f"expected one classification for {item}, got {len(matches)}"
+    entry = matches[0]
+    checks = {
+        "mode": payload.get("mode") == "report-only",
+        "classification": entry.get("classification") == classification,
+        "human_needed_type": entry.get("human_needed_type") == human_needed_type,
+        "allowed_next_action": entry.get("allowed_next_action") == allowed_next_action,
+        "auto_safe_membership": any(row.get("item") == item for row in payload.get("auto_safe", [])) is auto_safe,
+        "human_needed_membership": any(row.get("item") == item for row in payload.get("human_needed", [])) is (human_needed_type != "none"),
+    }
+    if missing_evidence is not None:
+        checks["missing_evidence"] = bool(entry.get("missing_evidence")) is missing_evidence
+    if semantic_risk is not None:
+        checks["semantic_supply_chain_risk"] = entry.get("semantic_supply_chain_risk") == semantic_risk
+    failed = [name for name, ok in checks.items() if not ok]
+    if failed:
+        return False, f"curator checks failed for {item}: {failed}; entry={entry}; payload keys={sorted(payload)}"
+    return True, ""
+
+
+def parse_json_result(stdout: str) -> tuple[dict[str, object], str]:
+    try:
+        payload = json.loads(stdout)
+    except json.JSONDecodeError as exc:
+        return {}, f"invalid JSON: {exc}"
+    if not isinstance(payload, dict):
+        return {}, "JSON payload must be an object"
+    return payload, ""
 
 
 def tool_surface_fixture(root: Path, include_runtime_manifest: bool = False) -> Path | None:
@@ -11415,6 +11566,464 @@ def main() -> int:
             result.stdout,
             result.stderr,
         )
+
+        for dirname, kind, expected in (
+            (
+                "skill-curator-low-risk",
+                "low-risk-candidate",
+                {
+                    "item": "release-helper",
+                    "classification": "candidate",
+                    "human_needed_type": "none",
+                    "allowed_next_action": "record-only",
+                    "auto_safe": True,
+                    "missing_evidence": False,
+                },
+            ),
+            (
+                "skill-curator-update",
+                "update-human-needed",
+                {
+                    "item": "release-helper",
+                    "classification": "human-needed",
+                    "human_needed_type": "update",
+                    "allowed_next_action": "ask-user",
+                    "auto_safe": False,
+                    "missing_evidence": False,
+                },
+            ),
+            (
+                "skill-curator-create",
+                "create-human-needed",
+                {
+                    "item": "release-helper",
+                    "classification": "human-needed",
+                    "human_needed_type": "create",
+                    "allowed_next_action": "ask-user",
+                    "auto_safe": False,
+                    "missing_evidence": False,
+                },
+            ),
+            (
+                "skill-curator-promote",
+                "promote-human-needed",
+                {
+                    "item": "release-helper",
+                    "classification": "human-needed",
+                    "human_needed_type": "promote",
+                    "allowed_next_action": "ask-user",
+                    "auto_safe": False,
+                    "missing_evidence": False,
+                },
+            ),
+            (
+                "skill-curator-missing-evidence",
+                "missing-evidence-downgrade",
+                {
+                    "item": "release-helper",
+                    "classification": "defer",
+                    "human_needed_type": "none",
+                    "allowed_next_action": "record-only",
+                    "auto_safe": False,
+                    "missing_evidence": True,
+                },
+            ),
+            (
+                "skill-curator-external-permission",
+                "external-permission-human-needed",
+                {
+                    "item": "external-deploy-skill",
+                    "classification": "human-needed",
+                    "human_needed_type": "permissions",
+                    "allowed_next_action": "ask-user",
+                    "auto_safe": False,
+                    "missing_evidence": True,
+                    "semantic_risk": "high",
+                },
+            ),
+            (
+                "skill-curator-external-repo-write",
+                "external-repo-write-human-needed",
+                {
+                    "item": "external-repo-helper",
+                    "classification": "human-needed",
+                    "human_needed_type": "permissions",
+                    "allowed_next_action": "ask-user",
+                    "auto_safe": False,
+                    "missing_evidence": True,
+                    "semantic_risk": "high",
+                },
+            ),
+            (
+                "skill-curator-external-semantic",
+                "external-semantic-human-needed",
+                {
+                    "item": "external-trigger-skill",
+                    "classification": "human-needed",
+                    "human_needed_type": "semantic-review",
+                    "allowed_next_action": "ask-user",
+                    "auto_safe": False,
+                    "missing_evidence": True,
+                    "semantic_risk": "high",
+                },
+            ),
+            (
+                "skill-curator-external-install",
+                "external-install-human-needed",
+                {
+                    "item": "external-installer-skill",
+                    "classification": "human-needed",
+                    "human_needed_type": "install",
+                    "allowed_next_action": "ask-user",
+                    "auto_safe": False,
+                    "missing_evidence": True,
+                    "semantic_risk": "high",
+                },
+            ),
+            (
+                "skill-curator-external-global",
+                "external-global-human-needed",
+                {
+                    "item": "external-global-skill",
+                    "classification": "human-needed",
+                    "human_needed_type": "globalize",
+                    "allowed_next_action": "ask-user",
+                    "auto_safe": False,
+                    "missing_evidence": True,
+                    "semantic_risk": "high",
+                },
+            ),
+        ):
+            skill_curator_fixture(tmp_root / dirname, kind)
+            before_snapshot = relative_file_snapshot(tmp_root / dirname)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "skill-curator-report.py"),
+                    "--root",
+                    str(tmp_root / dirname),
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            after_snapshot = relative_file_snapshot(tmp_root / dirname)
+            matches, reason = curator_report_matches(result.stdout, **expected)
+            failures += expect(
+                f"skill curator report classifies {kind} without writes",
+                result.returncode == 0
+                and matches
+                and before_snapshot == after_snapshot,
+                result.stdout,
+                result.stderr + ("\n" + reason if reason else ""),
+            )
+
+        for dirname, label in (
+            ("skill-curator-promote", "repo-local promote human-needed output"),
+            ("skill-curator-external-semantic", "external semantic-review human-needed output"),
+        ):
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "skill-curator-report.py"),
+                    "--root",
+                    str(tmp_root / dirname),
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            report_path = tmp_root / dirname / ".agent-state/runs/r1/skill-evolution/curator-report.json"
+            write(report_path, result.stdout)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "validate-skill-curator-report.py"),
+                    "--root",
+                    str(tmp_root / dirname),
+                    "--report",
+                    str(report_path),
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            payload, parse_error = parse_json_result(result.stdout)
+            failures += expect(
+                f"skill curator report validator accepts report-only {label}",
+                result.returncode == 0
+                and not parse_error
+                and payload.get("status") == "pass"
+                and int(payload.get("checked_classifications", 0)) >= 1,
+                result.stdout,
+                result.stderr + ("\n" + parse_error if parse_error else ""),
+            )
+
+        invalid_report = tmp_root / "skill-curator-invalid" / ".agent-state/runs/r1/skill-evolution/curator-report.json"
+        write(
+            invalid_report,
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "mode": "auto-apply",
+                    "recommendation": "auto-install external skill",
+                    "auto_safe": [{"item": "external-deploy-skill", "action": "install"}],
+                    "human_needed": [],
+                    "classifications": [
+                        {
+                            "item": "external-deploy-skill",
+                            "classification": "candidate",
+                            "human_needed_type": "none",
+                            "risk_tier": "high",
+                            "evidence_score": 1,
+                            "missing_evidence": [],
+                            "semantic_supply_chain_risk": "high",
+                            "allowed_next_action": "install",
+                        }
+                    ],
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-skill-curator-report.py"),
+                "--root",
+                str(tmp_root / "skill-curator-invalid"),
+                "--report",
+                str(invalid_report),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        payload, parse_error = parse_json_result(result.stdout)
+        errors = payload.get("errors", []) if isinstance(payload.get("errors", []), list) else []
+        failures += expect(
+            "skill curator report validator rejects auto-write or unsafe external recommendations",
+            result.returncode != 0
+            and not parse_error
+            and payload.get("status") == "fail"
+            and any("report-only" in str(error).lower() for error in errors)
+            and any("auto_safe" in str(error) for error in errors),
+            result.stdout,
+            result.stderr + ("\n" + parse_error if parse_error else ""),
+        )
+
+        cross_report = tmp_root / "skill-curator-cross-invalid" / ".agent-state/runs/r1/skill-evolution/curator-report.json"
+        write(
+            cross_report,
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "mode": "report-only",
+                    "source_of_truth": False,
+                    "recommendation": "report-only",
+                    "auto_safe": [
+                        {"item": "external-deploy-skill", "classification": "human-needed", "allowed_next_action": "record-only"}
+                    ],
+                    "human_needed": [],
+                    "classifications": [
+                        {
+                            "item": "external-deploy-skill",
+                            "classification": "human-needed",
+                            "human_needed_type": "permissions",
+                            "risk_tier": "high",
+                            "evidence_score": 1,
+                            "missing_evidence": [],
+                            "semantic_supply_chain_risk": "high",
+                            "allowed_next_action": "ask-user",
+                        }
+                    ],
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-skill-curator-report.py"),
+                "--root",
+                str(tmp_root / "skill-curator-cross-invalid"),
+                "--report",
+                str(cross_report),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        payload, parse_error = parse_json_result(result.stdout)
+        errors = payload.get("errors", []) if isinstance(payload.get("errors", []), list) else []
+        failures += expect(
+            "skill curator report validator rejects auto_safe and human_needed mismatch",
+            result.returncode != 0
+            and not parse_error
+            and payload.get("status") == "fail"
+            and any("auto_safe" in str(error) for error in errors)
+            and any("human_needed" in str(error) for error in errors),
+            result.stdout,
+            result.stderr + ("\n" + parse_error if parse_error else ""),
+        )
+
+        rejected_report = tmp_root / "skill-curator-rejected-high-risk" / ".agent-state/runs/r1/skill-evolution/curator-report.json"
+        write(
+            rejected_report,
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "mode": "report-only",
+                    "source_of_truth": False,
+                    "recommendation": "report-only",
+                    "auto_safe": [],
+                    "human_needed": [],
+                    "classifications": [
+                        {
+                            "item": "external-deploy-skill",
+                            "classification": "rejected",
+                            "human_needed_type": "none",
+                            "risk_tier": "high",
+                            "evidence_score": 1,
+                            "missing_evidence": ["license"],
+                            "semantic_supply_chain_risk": "high",
+                            "allowed_next_action": "record-only",
+                        }
+                    ],
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-skill-curator-report.py"),
+                "--root",
+                str(tmp_root / "skill-curator-rejected-high-risk"),
+                "--report",
+                str(rejected_report),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        payload, parse_error = parse_json_result(result.stdout)
+        failures += expect(
+            "skill curator report validator allows rejected high semantic-risk external skill",
+            result.returncode == 0
+            and not parse_error
+            and payload.get("status") == "pass"
+            and int(payload.get("checked_classifications", 0)) == 1,
+            result.stdout,
+            result.stderr + ("\n" + parse_error if parse_error else ""),
+        )
+
+        strict_valid = tmp_root / "skill-quality-valid" / ".agents/skills" / "valid-skill"
+        write(
+            strict_valid / "SKILL.md",
+            """---
+name: valid-skill
+description: Use when explicitly asked to run a valid skill quality fixture.
+---
+
+# Valid Skill
+
+## Forbidden Actions
+- Do not deploy, push, edit hooks, install external tools, or access secrets.
+
+## Validation
+- Run the focused deterministic validator named by the task.
+
+## References Boundary
+- Keep project facts in `.agents/references/` and task evidence in `.agent-state/runs/`.
+""",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-local-skills.py"),
+                "--root",
+                str(tmp_root / "skill-quality-valid"),
+                "--strict-quality",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        payload, parse_error = parse_json_result(result.stdout)
+        failures += expect(
+            "local skill validator strict quality accepts valid skill",
+            result.returncode == 0 and not parse_error and payload.get("status") == "pass",
+            result.stdout,
+            result.stderr + ("\n" + parse_error if parse_error else ""),
+        )
+
+        for dirname, text, expected in (
+            (
+                "skill-quality-overbroad",
+                """---
+name: overbroad-skill
+description: Always use this skill for every task and all tasks.
+---
+
+# Overbroad Skill
+""",
+                "description must not use broad always-on trigger language",
+            ),
+            (
+                "skill-quality-missing-sections",
+                """---
+name: thin-skill
+description: Use when explicitly asked to run a thin skill example.
+---
+
+# Thin Skill
+""",
+                "missing required section",
+            ),
+            (
+                "skill-quality-project-path",
+                """---
+name: path-skill
+description: Use when explicitly asked to inspect a path fixture.
+---
+
+# Path Skill
+
+## Forbidden Actions
+- Do not write files.
+
+## Validation
+- Run focused checks.
+
+## References Boundary
+- Read /home/lsy/private-project/config directly.
+""",
+                "project-specific literal",
+            ),
+        ):
+            skill_dir = tmp_root / dirname / ".agents/skills" / text.split("name:", 1)[1].splitlines()[0].strip()
+            write(skill_dir / "SKILL.md", text)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "validate-local-skills.py"),
+                    "--root",
+                    str(tmp_root / dirname),
+                    "--strict-quality",
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            failures += expect(
+                f"local skill validator strict quality rejects {dirname}",
+                result.returncode != 0 and expected in result.stdout,
+                result.stdout,
+                result.stderr,
+            )
 
         archive_hygiene_fixture(tmp_root / "archive-valid", "valid")
         result = run(

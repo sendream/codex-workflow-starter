@@ -8,6 +8,6 @@
 | not-needed | none / eval-candidate / defer / already-covered | validator / template / skill / docs / not-needed | active / submitted / archive / not-needed | routing-gap / validator-gap / template-gap / execution-lapse / not-needed | 待填写 | 待填写 | 待填写 | legacy / migration / current / not-needed | 待填写 | 待填写 | project sync commit/date / not-needed | 待填写 | current task / migration window / legacy archive / not-needed | positive+negative+failure-oracle / already-covered:<case-id> / not-needed | none / `.agent-state/runs/...` | 待填写 |
 
 ## Local Skill Candidate Log
-| candidate | trigger | repeated? | silent-bypass check | decision | notes |
-|---|---|---|---|---|---|
-| not-needed | not-needed | no | pass / fail / not-needed | recommend-create / recommend-promote / defer / none / not-needed | 待填写 |
+| item | type | trigger | evidence | invocation evidence | silent-bypass check | overfit check | trigger eval guard | decision | notes |
+|---|---|---|---|---|---|---|---|---|---|
+| not-needed / 待填写 | new-skill-candidate / skill-update-candidate / starter-pack-promotion-candidate / global-skill-candidate / none | repeated SOP / release / review / known-bad path / 待填写 | `.agent-state/runs/<run_id>/...` / findings / progress / none | skill used / not-used-with-reason / not-needed | checked / suspected / not-needed | hardcoded-literal-check / duplicate-rule-check / not-needed | positive+negative+failure-oracle / already-covered:<case-id> / not-needed | none / candidate / update-needed / recommend-create / recommend-promote / defer | facts before skill；references are source of truth |

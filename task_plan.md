@@ -1,10 +1,10 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260627-skill-evolution-management-plan`
-- Current task: document the workflow's skill evolution / skill management design and optimization plan; source updates have been submitted.
-- User request: write the skill workflow and optimization plan as an MD technical plan, then submit it.
-- Current phase: submitted.
+- Active task id: `20260628-skill-curator-v2`
+- Current task: implement the approved report-only skill evolution curator and validation hardening.
+- User request: start implementing the agreed skill evolution optimizations, following the fixed repair flow and using multi-agent review where useful.
+- Current phase: validation.
 
 ## Workflow Routing
 | item | value |
@@ -13,24 +13,25 @@
 | Impact Scope | file-linked |
 | Repo Class | workflow-source-repo |
 | Task path | complex-task path |
-| Reason | Adds a workflow design document and updates source repo task state; no runtime starter-pack behavior change. |
+| Reason | Updates starter-pack scripts, templates, docs, and evals for report-only skill governance; no business project or global Codex Home changes. |
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| R1 | Capture the current skill evolution / skill management workflow and its optimization direction. | New docs file explains current baseline, research inputs, target loop, boundaries, and roadmap. | file inspection |
-| R2 | Keep the plan non-runtime and avoid authorizing automatic skill self-modification. | Document marks runtime authority as none and forbids automatic write/install/promote/globalize. | file inspection |
-| R3 | Commit and push the documentation update. | Git commit exists on current branch and is pushed to upstream. | git status / git log |
+| R1 | Upgrade skill curator from inventory-only to report-only risk classification. | `skill-curator-report.py` emits schema_version, classifications, human_needed, auto_safe, semantic supply-chain risk, and no writes. | behavior eval |
+| R2 | Add deterministic validation for curator report boundaries. | `validate-skill-curator-report.py` rejects auto-write/install/promotion, high-risk auto_safe, and missing human_needed summaries. | behavior eval |
+| R3 | Strengthen repo-local skill quality checks without breaking default compatibility. | `validate-local-skills.py --strict-quality` checks trigger breadth, required safety/validation sections, references boundary, and project-specific literals. | behavior eval |
+| R4 | Update templates/docs/eval map for external skill intake and skill governance. | Templates include semantic risk / permission exposure fields; validator map and case-58 cover the new workflow. | smoke / workflow eval |
 
 ## Scope
 - In scope:
   - `docs/skill-evolution-management-plan.md`
-  - root `task_plan.md`
-  - root `findings.md`
-  - root `progress.md`
+  - `starter-pack/project/.agents/scripts/skill-curator-report.py`
+  - `starter-pack/project/.agents/scripts/validate-skill-curator-report.py`
+  - `starter-pack/project/.agents/scripts/validate-local-skills.py`
+  - skill evolution templates, validator map, smoke/eval cases
+  - root `task_plan.md`, `findings.md`, `progress.md`
 - Out of scope:
-  - starter-pack runtime rule changes
-  - skill script implementation
   - external skill installation
   - business project sync
   - global Codex Home changes
@@ -45,6 +46,7 @@
 ## Verification Matrix
 | acceptance | verification method | command / evidence | status |
 |---|---|---|---|
-| R1 | document inspection | `docs/skill-evolution-management-plan.md` | pass |
-| R2 | document inspection | runtime authority / negative controls in plan | pass |
-| R3 | git verification | `git status --short`, `git log -1`, `git push` | pass |
+| R1 | behavior eval | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | pass |
+| R2 | behavior eval | curator report validator positive/negative cases | pass |
+| R3 | behavior eval | strict-quality positive and negative fixtures | pass |
+| R4 | workflow smoke/eval | `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh`; `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass |

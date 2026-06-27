@@ -125,6 +125,7 @@ require_file ".agents/scripts/validate-context-references.py"
 require_file ".agents/scripts/validate-external-content-boundary.py"
 require_file ".agents/scripts/context-select.py"
 require_file ".agents/scripts/skill-curator-report.py"
+require_file ".agents/scripts/validate-skill-curator-report.py"
 require_file ".agents/scripts/search-workflow-history.py"
 if [[ -x "$ROOT/.agents/scripts/search-workflow-history.py" ]]; then
   pass "search-workflow-history.py is directly executable"
@@ -484,6 +485,12 @@ if python_syntax_check "$ROOT/.agents/scripts/skill-curator-report.py"; then
   pass "skill-curator-report.py syntax"
 else
   fail "skill-curator-report.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/validate-skill-curator-report.py"; then
+  pass "validate-skill-curator-report.py syntax"
+else
+  fail "validate-skill-curator-report.py syntax"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/search-workflow-history.py"; then
@@ -1385,6 +1392,12 @@ require_contains ".agents/scripts/run-workflow-evals.sh" 'REQUIRED_CASES' "workf
 require_contains ".agents/scripts/validate-local-skills.py" 'name.*must match folder' "local skill validator checks folder/name match"
 require_contains ".agents/scripts/validate-local-skills.py" 'description is longer' "local skill validator checks description length"
 require_contains ".agents/scripts/validate-local-skills.py" 'auxiliary docs do not belong' "local skill validator rejects auxiliary docs"
+require_contains ".agents/scripts/validate-local-skills.py" 'strict-quality' "local skill validator supports strict quality mode"
+require_contains ".agents/scripts/validate-local-skills.py" 'missing required section' "local skill validator checks required quality sections"
+require_contains ".agents/scripts/skill-curator-report.py" 'human_needed' "skill curator report emits human-needed classifications"
+require_contains ".agents/scripts/skill-curator-report.py" 'semantic_supply_chain_risk' "skill curator report tracks semantic supply-chain risk"
+require_contains ".agents/scripts/validate-skill-curator-report.py" 'report-only' "skill curator report validator preserves report-only boundary"
+require_contains ".agents/scripts/validate-skill-curator-report.py" 'auto_safe.*unsafe|unsafe.*auto_safe' "skill curator report validator rejects unsafe auto-safe actions"
 require_contains ".agents/scripts/tooling-router.py" 'manifest\.json' "tooling-router writes run manifest"
 require_contains ".agents/scripts/tooling-router.py" 'RUN_DISABLED_TOOL_CLASSES.*graphify|graphify.*RUN_DISABLED_TOOL_CLASSES' "tooling-router disables Graphify run mode"
 require_contains ".agents/scripts/tooling-router.py" 'graph-code-query' "tooling-router supports structural index read-only query class"

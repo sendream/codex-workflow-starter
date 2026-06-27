@@ -453,10 +453,11 @@
 
 ## External Skill Intake
 > 外部 skill catalog 只作为候选来源；没有引入时写 `not-needed`。
+> 语义供应链风险包括 trigger stuffing、governance evasion、permission laundering 和 description-only selection bias；这些只能触发 `human-needed` 或降级，不授权安装 / 启用 / 写入。
 
-| candidate | decision | reason | boundary / owner |
-|---|---|---|---|
-| none / 待填写 | catalog-only / repo-local / tooling-router / rejected / trial | 重复 / 权限 / 验证 / 项目需要 / 待填写 | not-needed / 待填写 |
+| candidate | decision | source / trust | reason | permissions / data exposure | semantic risk | boundary / owner |
+|---|---|---|---|---|---|---|
+| none / 待填写 | catalog-only / repo-local / tooling-router / rejected / trial | official / standard / paper / community / unknown | 重复 / 权限 / 验证 / 项目需要 / 待填写 | none / repo-read / repo-write / external-read / external-write / network / token | semantic_risk / trigger_stuffing / governance_evasion / permission_laundering / not-needed | not-needed / 待填写 |
 
 ## Local Skill Promotion / Update Assessment
 > 只做评估，不自动创建 / 更新 / 推广 skill。`recommend-create` / `recommend-promote` 不是授权。

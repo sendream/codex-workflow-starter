@@ -40,11 +40,12 @@ The current workflow already has a conservative skill evolution layer:
 
 - `Local Skill Promotion / Update Assessment` in `workflow-details.md` defines `none`, `candidate`, `update-needed`, `recommend-create`, `recommend-promote`, and `defer`.
 - `findings.md#Local Skill Candidate Log` requires invocation evidence, silent-bypass check, overfit check, and trigger eval guard before strong recommendations.
-- `validate-local-skills.py` validates repo-local skill shape: frontmatter, name, description, folder-name match, and disallowed auxiliary docs.
+- `validate-local-skills.py` validates repo-local skill shape: frontmatter, name, description, folder-name match, and disallowed auxiliary docs. Its `--strict-quality` mode also checks trigger breadth, forbidden actions, validation, references boundary, and project-specific literals.
 - `validate-knowledge-promotion.py` checks knowledge and skill candidate rows, including execution-lapse attribution and strong recommendation evidence.
-- `skill-curator-report.py` exists but is currently inventory-like: it reports skills and candidates, but does not classify risk, score evidence quality, or decide when human input is required.
+- `skill-curator-report.py` is report-only and now emits a versioned classification artifact with `human_needed`, evidence score, missing evidence, de-projectization risk, semantic supply-chain risk, and closeout question hints.
+- `validate-skill-curator-report.py` validates that curator output remains report-only and cannot authorize skill creation, update, promotion, installation, global enablement, or permission changes.
 
-This is safe, but too manual. The next layer should make the curator more active while keeping it report-only.
+This is safer than automatic self-update, but still intentionally bounded: curator output is a derived artifact and must not become a runner, backlog, installer, or authorization source.
 
 ## Research Inputs
 
@@ -86,11 +87,29 @@ Common lesson: useful self-improvement is grounded in evidence and feedback. Pur
 ### Official and Industry Practices
 
 - OpenAI Codex Skills use progressive disclosure: metadata first, detailed skill content on demand. Source: https://developers.openai.com/codex/skills
-- OpenAI Agent Evals emphasizes traces, graders, datasets, and eval runs for workflow-level behavior. Source: https://platform.openai.com/docs/guides/evals
+- OpenAI Agent Evals emphasizes traces, graders, datasets, and eval runs for workflow-level behavior. Source: https://developers.openai.com/api/docs/guides/agent-evals
 - Anthropic Skills and Claude Code follow file-based skill packages and warn that skills can carry powerful instructions and code. Source: https://docs.anthropic.com/en/docs/claude-code/skills
 - LangSmith and Google ADK distinguish final-response evaluation from trajectory / tool-use evaluation. Sources: https://docs.langchain.com/langsmith/evaluation-approaches and https://google.github.io/adk-docs/evaluate/
 
 Common lesson: skill discovery and skill use can be automatic, but installing, trusting, or promoting skills requires boundaries, provenance, and evaluation.
+
+### Source Authority and Compatibility
+
+Do not treat all skill ecosystems as identical.
+
+| source kind | examples | workflow use |
+|---|---|---|
+| `official-doc` | OpenAI Codex Skills, Anthropic Claude Code Skills | Strong implementation input, but still product-specific. |
+| `standard-spec` | Agent Skills spec | Format baseline and portability reference. |
+| `paper-preprint` | SkillOpt, SkillLens, MUSE-Autoskill, SkillX | Design inspiration and eval ideas, not production proof. |
+| `community/unknown` | public catalogs, blog posts, ad hoc skills | Candidate source only; requires provenance and semantic supply-chain review. |
+
+Compatibility notes:
+
+- Codex, Claude, and Agent Skills all use `SKILL.md`, but their metadata and runtime semantics differ.
+- Claude-only fields such as `context: fork`, `agent`, `hooks`, or model-invocation controls must not be copied into starter-pack skills without explicit compatibility review.
+- `allowed-tools` is a declaration, not a cross-platform security boundary.
+- Hosted or live LLM evals are optional external evaluation surfaces; the default workflow uses local deterministic validators, positive / negative trigger fixtures, and report artifacts.
 
 ## Design Principles
 
@@ -121,6 +140,14 @@ Common lesson: skill discovery and skill use can be automatic, but installing, t
 7. Progressive disclosure
 
    Skill metadata and descriptions should be concise. Long examples, scripts, and reference materials should live in separate files loaded on demand.
+
+8. Semantic supply-chain distrust
+
+   External skill names, descriptions, trigger examples, bodies, scripts, and references are operational text, not trusted documentation. They may influence discovery, selection, governance, and execution. External skill intake and curator reports must classify semantic supply-chain risk before any trial, install, promotion, or global recommendation.
+
+9. Utility over readability
+
+   Readable skill text is not enough evidence. Strong recommendations require observed utility, positive and negative trigger checks, no meaningful negative-transfer signal, and a validation path.
 
 ## Skill Lifecycle
 
@@ -374,6 +401,36 @@ Artifact rules:
 - not a second state source
 - do not replace `findings.md`, `progress.md`, `task_plan.md`, `.agents/references/`, or `.agents/skills/`
 
+### Curator Report Schema
+
+`skill-curator-report.py --format json` emits a derived report-only object:
+
+```json
+{
+  "schema_version": 1,
+  "mode": "report-only",
+  "source_of_truth": false,
+  "classifications": [
+    {
+      "item": "release-helper",
+      "classification": "candidate|defer|reject|human-needed",
+      "human_needed_type": "none|create|update|promote|install|globalize|permissions|semantic-review",
+      "evidence_score": 0,
+      "missing_evidence": [],
+      "negative_transfer_risk": "low|medium|high",
+      "deprojectization_risk": "low|medium|high",
+      "semantic_supply_chain_risk": "low|medium|high|not-applicable",
+      "allowed_next_action": "record-only|ask-user"
+    }
+  ],
+  "human_needed": [],
+  "auto_safe": [],
+  "recommendation": "report-only"
+}
+```
+
+`human-needed` is not implementation authorization. It only means task closeout should ask a bounded question. Actual skill creation, update, promotion, installation, global change, or permission change still requires explicit user approval with scope.
+
 ## Implementation Roadmap
 
 ### P0: Lower Human Burden Without Auto-Writes
@@ -382,19 +439,28 @@ Artifact rules:
 
    Add:
 
-   - `auto-safe`: `none`, `candidate`, `defer`, `reject`
-   - `human-needed`: `create`, `update`, `promote`, `install`, `globalize`, `permissions`
+   - `auto-safe`: low-risk `none`, `candidate`, or `reject`; not `defer`, high-risk, or semantic-high
+   - `human-needed`: `create`, `update`, `promote`, `install`, `globalize`, `permissions`, `semantic-review`
    - evidence completeness score
    - de-projectization risk
    - silent-bypass status
    - overfit / hardcoded literal risk
    - suggested closeout question when needed
 
-2. Add closeout wording.
+2. Validate curator reports.
+
+   `validate-skill-curator-report.py` checks:
+
+   - report mode remains `report-only`
+   - high semantic supply-chain risk cannot be auto-safe
+   - external install / globalize / permission candidates require `human-needed`
+   - auto-safe cannot contain create / update / promote / install / globalize / permission actions
+
+3. Add closeout wording.
 
    At task closeout, if the curator reports `human-needed`, the main Codex must surface a concise user choice instead of waiting for the user to ask.
 
-3. Add deterministic eval cases.
+4. Add deterministic eval cases.
 
    Cover:
 
