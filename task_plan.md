@@ -22,6 +22,7 @@
 | R2 | Add deterministic validation for curator report boundaries. | `validate-skill-curator-report.py` rejects auto-write/install/promotion, high-risk auto_safe, and missing human_needed summaries. | behavior eval |
 | R3 | Strengthen repo-local skill quality checks without breaking default compatibility. | `validate-local-skills.py --strict-quality` checks trigger breadth, required safety/validation sections, references boundary, and project-specific literals. | behavior eval |
 | R4 | Update templates/docs/eval map for external skill intake and skill governance. | Templates include semantic risk / permission exposure fields; validator map and case-58 cover the new workflow. | smoke / workflow eval |
+| R5 | Bring starter-pack repo-local skills up to strict quality shape. | Each repo-local `SKILL.md` has `Forbidden Actions`, `Validation`, and `References Boundary` sections without becoming a second AGENTS or project fact source. | strict local skill validator |
 
 ## Scope
 - In scope:
@@ -30,6 +31,7 @@
   - `starter-pack/project/.agents/scripts/validate-skill-curator-report.py`
   - `starter-pack/project/.agents/scripts/validate-local-skills.py`
   - skill evolution templates, validator map, smoke/eval cases
+  - repo-local `SKILL.md` quality sections
   - root `task_plan.md`, `findings.md`, `progress.md`
 - Out of scope:
   - external skill installation
@@ -50,3 +52,4 @@
 | R2 | behavior eval | curator report validator positive/negative cases | pass |
 | R3 | behavior eval | strict-quality positive and negative fixtures | pass |
 | R4 | workflow smoke/eval | `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh`; `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass |
+| R5 | strict skill quality validator | `python3 starter-pack/project/.agents/scripts/validate-local-skills.py --root starter-pack/project --strict-quality --format json` | pass |

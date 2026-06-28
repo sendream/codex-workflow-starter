@@ -14,6 +14,25 @@ Usage boundary: project `AGENTS.md` 的 Gate Registry / Top-Level Routing 是触
 
 默认先执行 `core ship-check`。只有 `Risk Tier=high/release`、`Impact Scope=external-system`、构建 jar / dist / container / 部署包、多个 waiver / tooling gap、脏工作区影响交付、用户明确要求完整发布核对时，才展开 `high-risk addendum` 或 `release extension`。不要把 standard 任务拖入完整 release 检查。
 
+## Forbidden Actions
+- 不把 ship-check 当作代码评审、测试执行器、部署工具、push 授权、release runner 或 reviewer 启动器。
+- 不因本 skill 被加载而把 standard / focused 任务升级到 high-risk addendum 或 release extension；必须由项目 `AGENTS.md` 和任务事实触发。
+- 不把缺失 evidence、失败命令、approval-required 工具、disabled block 工具、stale index、未解释 dirty worktree 或 waiver 写成已通过。
+- 不删除或清理本地 workflow overlay；“不要上传 workflow 文件”只能通过 staging/package/local exclude 处理。
+- 不把 reviewer finding、Graphify / CodeGraph 输出、tooling-router plan、manual note 或口头确认单独当作交付 PASS。
+
+## Validation
+- 修改本 skill 后至少运行 `python3 .agents/scripts/validate-local-skills.py --root . --strict-quality` 或在 starter 源仓库运行等价命令。
+- 如果改动影响 closeout、release source、evidence waiver、tooling-router、dirty worktree、reviewer assessment 或 post-commit closeout，同时运行对应 workflow smoke / eval。
+- Ship-check 结论必须能回到 `Verification Matrix`、Acceptance Evidence、run manifest、waiver、dirty summary 和 changed files；不能只依据“实现完成”。
+- `yes` 只在必需 evidence 完整且没有阻断 waiver 时给出；证据不完整时必须输出 `no` 或 `yes with conditions`。
+
+## References Boundary
+- 本 skill 只做交付条件核对；代码质量判断回到 `code_review.md`，role reviewer 启动规则回到 `workflow-details.md#Role Reviewer / Policy-Auto Review`。
+- Release provenance、waiver、run evidence、dirty summary 和 final ledger 由 `progress.md` / `.agent-state/runs/<run_id>/` 承载；本 skill 只引用和判定，不创建第二状态源。
+- 项目部署规则、环境坑、稳定命令、回滚路径和长期交付约束属于 `.agents/references/`，不是 skill 固化事实。
+- 如果本 skill 与项目根 `AGENTS.md`、release validators 或 task closeout validator 冲突，以项目根 `AGENTS.md` 和 deterministic validators 为准。
+
 ## Inputs
 
 ### Core inputs
