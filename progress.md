@@ -2,21 +2,21 @@
 
 ## Current Status
 - Active task id: `20260629-memory-layer-hardening`
-- Lifecycle state: validated
+- Lifecycle state: submitted
 
 | item | value |
 |---|---|
 | active_task_id | `20260629-memory-layer-hardening` |
-| phase | validated |
-| status | implementation complete; post-review fixes validated |
+| phase | submitted |
+| status | implementation committed and pushed to `origin/main` |
 | active_slice_id | `memory-layer-hardening` |
 | rollover_state | not-needed |
 | rollover_target | not-needed |
 | last_updated | 2026-06-29 |
 | summary | Added explicit task archive helper and strict Knowledge Promotion landing-evidence validation while preserving the no-second-state-source memory boundary. |
-| Task closeout status | ready for final response |
+| Task closeout status | post-submit closeout in progress |
 | Archive status | not-needed |
-| Next Action | final response |
+| Next Action | sync latest workflow to known business projects |
 
 ## Workflow Trace
 | step | status | evidence | notes |
@@ -27,7 +27,7 @@
 | implementation | pass | changed files listed below | Added script, validator checks, docs, templates, smoke, contract, and case-50 updates. |
 | validation | pass | behavior eval, smoke, workflow eval, contract, self-check | Root `findings.md` uses long-term knowledge targets and self-check passes. |
 | post_fix_agent_review | pass | Popper / Ohm read-only reviews; follow-up evals | S1/S2 findings fixed: path containment, explicit landing evidence, script target rejection, archive raw-log boundary, template tax. |
-| commit_push | not-needed | not requested in this turn | User asked implementation/optimization. |
+| commit_push | pass | `2f5347a` pushed to `origin/main` | Main implementation commit is upstream-synced; this closeout state update follows. |
 
 ## Changed Files Manifest
 | path | type | reason |
