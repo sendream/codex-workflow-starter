@@ -1,0 +1,747 @@
+#!/usr/bin/env python3
+"""Summarize workflow mechanism value signals without becoming a gate."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import stat
+import sys
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from markdown_table import parse_markdown_tables
+
+
+SCHEMA_VERSION = 1
+PLACEHOLDER_VALUES = {
+    "",
+    "none",
+    "not-needed",
+    "n/a",
+    "na",
+    "pending",
+    "unknown",
+    "待填写",
+}
+
+MECHANISM_IDS = (
+    "evidence-governance",
+    "task-closeout",
+    "role-reviewer",
+    "dynamic-agent-campaign",
+    "structural-index",
+    "skill-governance",
+    "archive-memory",
+    "flow-tax",
+)
+
+
+def rel(root: Path, path: Path) -> str:
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def ensure_under_root(root: Path, path: Path, label: str) -> Path:
+    resolved_root = root.resolve()
+    resolved_path = path.resolve()
+    try:
+        resolved_path.relative_to(resolved_root)
+    except ValueError:
+        raise ValueError(f"{label} must stay inside project root: {path}")
+    return resolved_path
+
+
+def safe_path_kind(root: Path, path: Path, expected_kind: str) -> bool:
+    try:
+        relative_parts = path.absolute().relative_to(root.absolute()).parts
+    except ValueError:
+        return False
+    current = root
+    for index, part in enumerate(relative_parts):
+        current = current / part
+        try:
+            mode = current.lstat().st_mode
+        except OSError:
+            return False
+        if stat.S_ISLNK(mode):
+            return False
+        is_final = index == len(relative_parts) - 1
+        if not is_final and not stat.S_ISDIR(mode):
+            return False
+        if is_final:
+            if expected_kind == "file":
+                return stat.S_ISREG(mode)
+            if expected_kind == "dir":
+                return stat.S_ISDIR(mode)
+            return False
+    return expected_kind == "dir"
+
+
+def is_file_under_root(root: Path, path: Path) -> bool:
+    return safe_path_kind(root, path, "file")
+
+
+def is_dir_under_root(root: Path, path: Path) -> bool:
+    return safe_path_kind(root, path, "dir")
+
+
+def read_text_if_exists(root: Path, path: Path, sources_read: list[str]) -> str:
+    if not is_file_under_root(root, path):
+        return ""
+    sources_read.append(rel(root, path))
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def load_json_if_exists(root: Path, path: Path, sources_read: list[str], errors: list[str]) -> dict[str, Any]:
+    if not is_file_under_root(root, path):
+        return {}
+    sources_read.append(rel(root, path))
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        errors.append(f"{rel(root, path)}: invalid json: {exc}")
+        return {}
+    if not isinstance(payload, dict):
+        errors.append(f"{rel(root, path)}: expected JSON object")
+        return {}
+    return payload
+
+
+def clean(value: Any) -> str:
+    return str(value or "").strip().strip("`").strip()
+
+
+def is_placeholder(value: Any) -> bool:
+    text = clean(value).lower()
+    return text in PLACEHOLDER_VALUES or text.startswith("none /") or text.startswith("not-needed /")
+
+
+def is_template_choice(value: Any) -> bool:
+    text = clean(value).lower()
+    if is_placeholder(text):
+        return True
+    return " / " in text or text in {"yes/no", "true/false", "待填写"}
+
+
+def skip_template_row(row: dict[str, str], fields: tuple[str, ...]) -> bool:
+    values = [row.get(field, "") for field in fields]
+    return all(is_template_choice(value) for value in values)
+
+
+def section_text(markdown_text: str, heading: str) -> str:
+    lines = markdown_text.splitlines()
+    in_section = False
+    body: list[str] = []
+    heading_lower = heading.lower()
+    for line in lines:
+        if line.strip().lower() == heading_lower:
+            in_section = True
+            continue
+        if in_section and line.startswith("## "):
+            break
+        if in_section:
+            body.append(line)
+    return "\n".join(body)
+
+
+def normalize_header(value: str) -> str:
+    return value.strip().lower().replace(" ", "_").replace("/", "_").replace("-", "_")
+
+
+def table_rows(markdown_text: str, heading: str) -> list[dict[str, str]]:
+    section = section_text(markdown_text, heading)
+    rows: list[dict[str, str]] = []
+    for table in parse_markdown_tables(section, strict=False):
+        headers = [normalize_header(cell) for cell in table.headers]
+        for row in table.rows:
+            if len(row) != len(headers):
+                continue
+            rows.append(dict(zip(headers, row)))
+    return rows
+
+
+def metadata_value(text: str, key: str) -> str:
+    patterns = [
+        rf"\|\s*{re.escape(key)}\s*\|\s*([^|]+)\|",
+        rf"[-*]\s*{re.escape(key)}\s*[:：]\s*(.+)",
+        rf'"{re.escape(key)}"\s*:\s*"([^"]+)"',
+    ]
+    for pattern in patterns:
+        match = re.search(pattern, text, flags=re.IGNORECASE)
+        if match:
+            return clean(match.group(1))
+    return ""
+
+
+def int_value(value: Any) -> int:
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value)
+    text = clean(value)
+    if not text:
+        return 0
+    match = re.search(r"-?\d+", text)
+    if not match:
+        return 0
+    return int(match.group(0))
+
+
+def bool_value(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    return clean(value).lower() in {"yes", "true", "1", "y"}
+
+
+def new_mechanism() -> dict[str, Any]:
+    return {
+        "samples": 0,
+        "positive_signals": 0,
+        "negative_signals": 0,
+        "neutral_signals": 0,
+        "cost_signals": 0,
+        "unknown_epoch_samples": 0,
+        "current_samples": 0,
+        "migration_samples": 0,
+        "legacy_samples": 0,
+        "signals": [],
+        "recommendation": "needs-data",
+        "claim_level": "no-data",
+    }
+
+
+def add_signal(
+    mechanisms: dict[str, dict[str, Any]],
+    mechanism_id: str,
+    *,
+    kind: str,
+    source: str,
+    evidence: str,
+    epoch: str = "unknown",
+    weight: int = 1,
+) -> None:
+    if mechanism_id not in mechanisms:
+        mechanisms[mechanism_id] = new_mechanism()
+    item = mechanisms[mechanism_id]
+    item["samples"] += 1
+    if epoch == "current":
+        item["current_samples"] += 1
+    elif epoch == "migration":
+        item["migration_samples"] += 1
+    elif epoch == "legacy":
+        item["legacy_samples"] += 1
+    else:
+        item["unknown_epoch_samples"] += 1
+
+    if kind == "positive":
+        item["positive_signals"] += weight
+    elif kind == "negative":
+        item["negative_signals"] += weight
+    elif kind == "cost":
+        item["cost_signals"] += weight
+    else:
+        item["neutral_signals"] += weight
+
+    signals = item["signals"]
+    if len(signals) < 12:
+        signals.append({"kind": kind, "source": source, "epoch": epoch, "evidence": evidence})
+
+
+def classify_task_epoch(row: dict[str, str]) -> str:
+    epoch = clean(row.get("task_epoch")).lower()
+    return epoch if epoch in {"current", "migration", "legacy"} else "unknown"
+
+
+def analyze_progress(root: Path, progress_text: str, mechanisms: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    workflow_rows = table_rows(progress_text, "## Workflow Trace")
+    workflow_status: dict[str, str] = {}
+    for row in workflow_rows:
+        step = normalize_header(row.get("step", ""))
+        status = clean(row.get("status")).lower()
+        evidence = clean(row.get("evidence"))
+        if not step:
+            continue
+        workflow_status[step] = status
+        if step == "task_closeout" and status in {"focused", "strict-pass"}:
+            add_signal(mechanisms, "task-closeout", kind="positive", source="progress.md#Workflow Trace", evidence=status)
+        elif step == "task_closeout" and status == "strict-fail":
+            add_signal(mechanisms, "task-closeout", kind="negative", source="progress.md#Workflow Trace", evidence=evidence or status)
+        elif step == "isolated_reviewer" and status in {"policy-auto-started", "task-authorized-started", "session-authorized-started", "external-opt-in-started"}:
+            add_signal(mechanisms, "role-reviewer", kind="positive", source="progress.md#Workflow Trace", evidence=status)
+        elif step == "isolated_reviewer" and status in {"reviewer-timeout", "budget-exceeded", "review-incomplete", "runtime-policy-blocked"}:
+            add_signal(mechanisms, "role-reviewer", kind="cost", source="progress.md#Workflow Trace", evidence=status)
+        elif step == "structural_index" and status in {"query-existing", "trial-index-codegraph", "refresh-and-query"}:
+            add_signal(mechanisms, "structural-index", kind="neutral", source="progress.md#Workflow Trace", evidence=status)
+        elif step == "trace_to_eval_intake" and status in {"candidate", "recorded"}:
+            add_signal(mechanisms, "flow-tax", kind="neutral", source="progress.md#Workflow Trace", evidence=evidence or status)
+
+    for row in table_rows(progress_text, "## Structural Index Pilot Effect"):
+        if skip_template_row(row, ("disposition", "roi_claim_status", "source_confirmed")):
+            continue
+        disposition = clean(row.get("disposition")).lower()
+        roi_status = clean(row.get("roi_claim_status")).lower()
+        source_confirmed = clean(row.get("source_confirmed")).lower()
+        evidence = f"disposition={disposition}; roi={roi_status}; source_confirmed={source_confirmed}"
+        if disposition == "useful" or (roi_status == "proven-positive" and source_confirmed == "yes"):
+            add_signal(mechanisms, "structural-index", kind="positive", source="progress.md#Structural Index Pilot Effect", evidence=evidence)
+        elif disposition == "costly" or roi_status == "negative":
+            add_signal(mechanisms, "structural-index", kind="negative", source="progress.md#Structural Index Pilot Effect", evidence=evidence)
+        elif not is_placeholder(disposition):
+            add_signal(mechanisms, "structural-index", kind="neutral", source="progress.md#Structural Index Pilot Effect", evidence=evidence)
+
+    for row in table_rows(progress_text, "## Reviewer Calibration Summary"):
+        started = clean(row.get("started")).lower()
+        accepted = int_value(row.get("accepted"))
+        rejected = int_value(row.get("rejected"))
+        needs_more = int_value(row.get("needs_more_evidence"))
+        incomplete = clean(row.get("incomplete_or_timeout")).lower()
+        plan_changed = clean(row.get("plan_changed?") or row.get("plan_changed")).lower()
+        if started == "yes":
+            add_signal(
+                mechanisms,
+                "role-reviewer",
+                kind="positive" if accepted or plan_changed == "yes" else "neutral",
+                source="progress.md#Reviewer Calibration Summary",
+                evidence=f"accepted={accepted}; rejected={rejected}; needs_more={needs_more}; plan_changed={plan_changed}",
+            )
+        if rejected > accepted and rejected > 0:
+            add_signal(mechanisms, "role-reviewer", kind="negative", source="progress.md#Reviewer Calibration Summary", evidence=f"rejected={rejected}; accepted={accepted}")
+        if incomplete and incomplete not in {"none", "not-needed"}:
+            add_signal(mechanisms, "role-reviewer", kind="cost", source="progress.md#Reviewer Calibration Summary", evidence=incomplete)
+
+    for row in table_rows(progress_text, "## Trace-to-Eval Intake"):
+        if skip_template_row(row, ("signal", "attribution_type", "task_epoch", "mechanism_id", "disposition")):
+            continue
+        epoch = classify_task_epoch(row)
+        attribution = clean(row.get("attribution_type")).lower()
+        signal = clean(row.get("signal")).lower()
+        mechanism_id = clean(row.get("mechanism_id")).lower()
+        expected = clean(row.get("expected_behavior"))
+        observed = clean(row.get("observed_behavior"))
+        evidence = f"{signal}; {attribution}; expected={expected}; observed={observed}"
+        if mechanism_id in MECHANISM_IDS:
+            mechanism = mechanism_id
+        elif signal in {"workflow-friction", "tool-cost"}:
+            mechanism = "flow-tax"
+        elif attribution in {"validator-gap", "routing-gap", "template-gap", "tooling-gap"}:
+            mechanism = "evidence-governance"
+        else:
+            mechanism = "evidence-governance"
+        if signal == "tool-cost":
+            kind = "cost"
+        elif signal == "workflow-friction":
+            kind = "cost"
+        elif signal in {"workflow miss", "over-claim", "reviewer-miss", "validator false-negative", "evidence gap"}:
+            kind = "negative"
+        else:
+            kind = "neutral"
+        add_signal(mechanisms, mechanism, kind=kind, source="progress.md#Trace-to-Eval Intake", evidence=evidence, epoch=epoch)
+
+    skill_closeout_rows = table_rows(progress_text, "## Skill Curator Closeout")
+    for row in skill_closeout_rows:
+        if skip_template_row(row, ("disposition",)):
+            continue
+        disposition = clean(row.get("disposition")).lower()
+        evidence = " | ".join(clean(value) for value in row.values())
+        if "human" in disposition:
+            add_signal(mechanisms, "skill-governance", kind="positive", source="progress.md#Skill Curator Closeout", evidence=evidence)
+        elif disposition and disposition not in {"none", "not-needed"}:
+            add_signal(mechanisms, "skill-governance", kind="neutral", source="progress.md#Skill Curator Closeout", evidence=evidence)
+
+    return {"workflow_trace_steps": workflow_status, "workflow_trace_rows": len(workflow_rows)}
+
+
+def analyze_findings(findings_text: str, mechanisms: dict[str, dict[str, Any]]) -> None:
+    for row in table_rows(findings_text, "## Real Task Feedback Loop"):
+        if skip_template_row(row, ("signal", "attribution_type", "task_epoch", "mechanism_id", "disposition")):
+            continue
+        epoch = classify_task_epoch(row)
+        attribution = clean(row.get("attribution_type")).lower()
+        signal = clean(row.get("signal") or row.get("issue")).lower()
+        mechanism_id = clean(row.get("mechanism_id")).lower() or "evidence-governance"
+        if mechanism_id in MECHANISM_IDS:
+            target = mechanism_id
+        elif signal in {"workflow-friction", "tool-cost"}:
+            target = "flow-tax"
+        elif "skill" in mechanism_id or attribution == "skill-defect":
+            target = "skill-governance"
+        elif "review" in mechanism_id or attribution == "reviewer-gap":
+            target = "role-reviewer"
+        elif "validator" in mechanism_id or attribution == "validator-gap":
+            target = "evidence-governance"
+        else:
+            target = "evidence-governance"
+        if signal == "tool-cost":
+            kind = "cost"
+        elif signal == "workflow-friction":
+            kind = "cost"
+        elif signal and signal not in {"none", "not-needed"}:
+            kind = "negative"
+        else:
+            kind = "neutral"
+        add_signal(
+            mechanisms,
+            target,
+            kind=kind,
+            source="findings.md#Real Task Feedback Loop",
+            evidence=" | ".join(clean(value) for value in row.values()),
+            epoch=epoch,
+        )
+
+
+def analyze_run_manifest(root: Path, path: Path, payload: dict[str, Any], mechanisms: dict[str, dict[str, Any]]) -> None:
+    status = clean(payload.get("status") or payload.get("result") or payload.get("outcome")).lower()
+    exit_code = payload.get("exit_code")
+    duration = payload.get("duration_ms")
+    evidence = f"{rel(root, path)}; status={status or 'unknown'}; exit_code={exit_code}; duration_ms={duration}"
+    if status in {"pass", "passed", "success", "ok"} or exit_code == 0:
+        add_signal(mechanisms, "evidence-governance", kind="positive", source=rel(root, path), evidence=evidence)
+    elif status in {"fail", "failed", "blocked", "error"} or (isinstance(exit_code, int) and exit_code != 0):
+        add_signal(mechanisms, "evidence-governance", kind="negative", source=rel(root, path), evidence=evidence)
+    else:
+        add_signal(mechanisms, "evidence-governance", kind="neutral", source=rel(root, path), evidence=evidence)
+    token_usage = payload.get("token_usage")
+    if isinstance(token_usage, dict) and token_usage.get("status") == "unavailable":
+        add_signal(mechanisms, "flow-tax", kind="neutral", source=rel(root, path), evidence="token_usage=unavailable")
+
+
+def analyze_campaign_metrics(root: Path, path: Path, payload: dict[str, Any], mechanisms: dict[str, dict[str, Any]]) -> None:
+    accepted = int_value(payload.get("findings_accepted"))
+    rejected = int_value(payload.get("findings_rejected"))
+    needs_more = int_value(payload.get("findings_needs_more_evidence"))
+    false_positive = int_value(payload.get("false_positive_count"))
+    incomplete = int_value(payload.get("reviewers_incomplete")) + int_value(payload.get("review_incomplete_count"))
+    plan_changed = bool_value(payload.get("plan_changed_by_reviewer"))
+    roi = clean(payload.get("roi_claim_status")).lower()
+    evidence = (
+        f"{rel(root, path)}; accepted={accepted}; rejected={rejected}; needs_more={needs_more}; "
+        f"false_positive={false_positive}; incomplete={incomplete}; plan_changed={plan_changed}; roi={roi}"
+    )
+    if accepted or plan_changed or roi in {"positive", "measured", "proven-positive"}:
+        add_signal(mechanisms, "dynamic-agent-campaign", kind="positive", source=rel(root, path), evidence=evidence)
+    elif rejected or needs_more:
+        add_signal(mechanisms, "dynamic-agent-campaign", kind="neutral", source=rel(root, path), evidence=evidence)
+    else:
+        add_signal(mechanisms, "dynamic-agent-campaign", kind="neutral", source=rel(root, path), evidence=evidence)
+    if false_positive or incomplete:
+        add_signal(mechanisms, "dynamic-agent-campaign", kind="negative", source=rel(root, path), evidence=evidence)
+
+
+def analyze_skill_curator(root: Path, path: Path, payload: dict[str, Any], mechanisms: dict[str, dict[str, Any]]) -> None:
+    classifications = payload.get("classifications")
+    if not isinstance(classifications, list):
+        add_signal(mechanisms, "skill-governance", kind="neutral", source=rel(root, path), evidence="no classifications list")
+        return
+    for item in classifications:
+        if not isinstance(item, dict):
+            continue
+        classification = clean(item.get("classification")).lower()
+        human_needed = clean(item.get("human_needed_type")).lower()
+        semantic_risk = clean(item.get("semantic_supply_chain_risk")).lower()
+        evidence_score = int_value(item.get("evidence_score"))
+        evidence = f"classification={classification}; human_needed={human_needed}; semantic_risk={semantic_risk}; evidence_score={evidence_score}"
+        if classification == "human-needed" or human_needed not in {"", "none", "not-needed"}:
+            add_signal(mechanisms, "skill-governance", kind="positive", source=rel(root, path), evidence=evidence)
+        elif classification in {"reject", "defer"}:
+            add_signal(mechanisms, "skill-governance", kind="neutral", source=rel(root, path), evidence=evidence)
+        else:
+            add_signal(mechanisms, "skill-governance", kind="neutral", source=rel(root, path), evidence=evidence)
+        if semantic_risk == "high":
+            add_signal(mechanisms, "skill-governance", kind="negative", source=rel(root, path), evidence=evidence)
+
+
+def analyze_archive_summary(root: Path, path: Path, text: str, mechanisms: dict[str, dict[str, Any]]) -> None:
+    marker = "reference-only" in text.lower() or "do not treat this summary as current task" in text.lower()
+    evidence_manifests = metadata_value(text, "evidence_manifests") or section_text(text, "## Evidence Index")
+    status = metadata_value(text, "status")
+    evidence = f"{rel(root, path)}; status={status or 'unknown'}; reference_only={marker}"
+    if marker and evidence_manifests:
+        add_signal(mechanisms, "archive-memory", kind="positive", source=rel(root, path), evidence=evidence)
+    elif marker:
+        add_signal(mechanisms, "archive-memory", kind="neutral", source=rel(root, path), evidence=evidence)
+    else:
+        add_signal(mechanisms, "archive-memory", kind="negative", source=rel(root, path), evidence=evidence)
+
+
+def finalize_mechanisms(mechanisms: dict[str, dict[str, Any]]) -> None:
+    for mechanism_id, item in mechanisms.items():
+        samples = int(item["samples"])
+        positive = int(item["positive_signals"])
+        negative = int(item["negative_signals"])
+        cost = int(item["cost_signals"])
+        current = int(item["current_samples"])
+        unknown = int(item["unknown_epoch_samples"])
+
+        if samples == 0:
+            recommendation = "needs-data"
+            claim_level = "no-data"
+        elif negative or cost:
+            if positive:
+                recommendation = "trial"
+                claim_level = "mixed-signal"
+            else:
+                recommendation = "downgrade-or-narrow"
+                claim_level = "negative-signal" if negative else "cost-signal"
+        elif unknown == samples:
+            recommendation = "needs-epoch-data"
+            claim_level = "insufficient-data"
+        elif positive >= 2 and current >= 1 and negative == 0 and cost == 0:
+            recommendation = "keep"
+            claim_level = "observed-positive"
+        elif positive > 0:
+            recommendation = "trial"
+            claim_level = "candidate-positive"
+        else:
+            recommendation = "trial"
+            claim_level = "neutral"
+
+        if mechanism_id == "dynamic-agent-campaign" and positive == 0 and negative == 0 and cost == 0 and samples > 0:
+            recommendation = "trial"
+            claim_level = "insufficient-accepted-finding-data"
+        if mechanism_id == "flow-tax" and (negative or cost):
+            recommendation = "narrow-trigger"
+            claim_level = "mixed-signal" if positive else "cost-signal"
+
+        item["recommendation"] = recommendation
+        item["claim_level"] = claim_level
+        item["signals"] = item["signals"][:12]
+
+
+def sort_recent(files: list[Path], limit: int) -> list[Path]:
+    files = sorted(files, key=lambda path: path.lstat().st_mtime, reverse=True)
+    return files[:limit]
+
+
+def safe_child_dirs(root: Path, base: Path) -> list[Path]:
+    if not is_dir_under_root(root, base):
+        return []
+    dirs: list[Path] = []
+    try:
+        with os.scandir(base) as entries:
+            for entry in entries:
+                if entry.is_dir(follow_symlinks=False):
+                    path = Path(entry.path)
+                    if is_dir_under_root(root, path):
+                        dirs.append(path)
+    except OSError:
+        return []
+    return dirs
+
+
+def candidate_run_manifests(root: Path, max_runs: int) -> list[Path]:
+    files = [run_dir / "manifest.json" for run_dir in safe_child_dirs(root, root / ".agent-state/runs")]
+    return sort_recent([path for path in files if is_file_under_root(root, path)], max_runs)
+
+
+def candidate_campaign_metrics(root: Path, max_files: int) -> list[Path]:
+    files: list[Path] = []
+    for run_dir in safe_child_dirs(root, root / ".agent-state/runs"):
+        campaign_dir = run_dir / "multi-agent-campaign"
+        if not is_dir_under_root(root, campaign_dir):
+            continue
+        files.extend(campaign_dir / name for name in ("campaign-metrics.json", "metrics.json"))
+    return sort_recent([path for path in set(files) if is_file_under_root(root, path)], max_files)
+
+
+def candidate_skill_reports(root: Path, max_files: int) -> list[Path]:
+    files = []
+    for run_dir in safe_child_dirs(root, root / ".agent-state/runs"):
+        files.append(run_dir / "skill-evolution/curator-report.json")
+    return sort_recent([path for path in files if is_file_under_root(root, path)], max_files)
+
+
+def candidate_archive_summaries(root: Path, max_archives: int) -> list[Path]:
+    files = [task_dir / "summary.md" for task_dir in safe_child_dirs(root, root / ".agents/tasks")]
+    return sort_recent([path for path in files if is_file_under_root(root, path)], max_archives)
+
+
+def build_report(root: Path, args: argparse.Namespace) -> dict[str, Any]:
+    sources_read: list[str] = []
+    errors: list[str] = []
+    warnings: list[str] = []
+    mechanisms = {mechanism_id: new_mechanism() for mechanism_id in MECHANISM_IDS}
+
+    task_plan_text = read_text_if_exists(root, root / "task_plan.md", sources_read)
+    progress_text = read_text_if_exists(root, root / "progress.md", sources_read)
+    findings_text = read_text_if_exists(root, root / "findings.md", sources_read)
+
+    workflow_summary: dict[str, Any] = {}
+    if progress_text:
+        workflow_summary = analyze_progress(root, progress_text, mechanisms)
+    if findings_text:
+        analyze_findings(findings_text, mechanisms)
+
+    run_manifest_count = 0
+    for path in candidate_run_manifests(root, args.max_runs):
+        payload = load_json_if_exists(root, path, sources_read, errors)
+        if payload:
+            run_manifest_count += 1
+            analyze_run_manifest(root, path, payload, mechanisms)
+
+    campaign_metrics_count = 0
+    for path in candidate_campaign_metrics(root, args.max_campaigns):
+        payload = load_json_if_exists(root, path, sources_read, errors)
+        if payload:
+            campaign_metrics_count += 1
+            analyze_campaign_metrics(root, path, payload, mechanisms)
+
+    skill_report_count = 0
+    for path in candidate_skill_reports(root, args.max_skill_reports):
+        payload = load_json_if_exists(root, path, sources_read, errors)
+        if payload:
+            skill_report_count += 1
+            analyze_skill_curator(root, path, payload, mechanisms)
+
+    archive_summary_count = 0
+    for path in candidate_archive_summaries(root, args.max_archives):
+        text = read_text_if_exists(root, path, sources_read)
+        if text:
+            archive_summary_count += 1
+            analyze_archive_summary(root, path, text, mechanisms)
+
+    if not task_plan_text and not progress_text and not findings_text:
+        warnings.append("root three files are missing; report only includes available summaries/manifests")
+
+    finalize_mechanisms(mechanisms)
+
+    recommendation_counts = Counter(item["recommendation"] for item in mechanisms.values())
+    sample_counts = {
+        "root_three_files_present": {
+            "task_plan": bool(task_plan_text),
+            "progress": bool(progress_text),
+            "findings": bool(findings_text),
+        },
+        "run_manifests": run_manifest_count,
+        "campaign_metrics": campaign_metrics_count,
+        "skill_curator_reports": skill_report_count,
+        "archive_summaries": archive_summary_count,
+    }
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "type": "workflow-value-report",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "report_only": True,
+        "default_gate": False,
+        "runner": False,
+        "live_llm": False,
+        "state_source": False,
+        "writes_default": False,
+        "business_files_scanned": False,
+        "raw_logs_scanned": False,
+        "sources_read": sorted(dict.fromkeys(sources_read)),
+        "sample_counts": sample_counts,
+        "workflow_summary": workflow_summary,
+        "mechanisms": mechanisms,
+        "recommendation_counts": dict(sorted(recommendation_counts.items())),
+        "decision_rules": {
+            "keep": "2+ positive signals, at least one current sample, and no negative or cost signal.",
+            "trial": "Some positive/neutral signal exists, or mixed signals need more cohort evidence.",
+            "downgrade-or-narrow": "Negative or cost signals exist without offsetting positive evidence.",
+            "narrow-trigger": "Flow-tax cost/negative signals exist; narrow the trigger or keep the mechanism explicit.",
+            "needs-epoch-data": "Samples exist but cannot be attributed to current workflow.",
+            "needs-data": "No usable summary/manifest signal was found.",
+        },
+        "warnings": warnings,
+        "errors": errors,
+        "limitations": [
+            "This report reads workflow summaries and manifests only; it does not inspect business source trees or raw logs.",
+            "Counts are evidence signals, not proof of business ROI. Use matched task cohorts before changing default workflow behavior.",
+            "Legacy and migration samples must not be used as current workflow failures without epoch evidence.",
+            "No live LLM eval, trace grading, subagent startup, tool execution, or cost API call is performed.",
+        ],
+    }
+
+
+def emit_text(report: dict[str, Any]) -> str:
+    lines = [
+        "Workflow Value Report",
+        f"- report_only: {report['report_only']}",
+        f"- default_gate: {report['default_gate']}",
+        f"- runner: {report['runner']}",
+        f"- state_source: {report['state_source']}",
+        f"- business_files_scanned: {report['business_files_scanned']}",
+        f"- sources_read: {len(report['sources_read'])}",
+        "- recommendations:",
+    ]
+    for key, value in report.get("recommendation_counts", {}).items():
+        lines.append(f"  - {key}: {value}")
+    for mechanism_id, item in report.get("mechanisms", {}).items():
+        lines.append(
+            f"- {mechanism_id}: {item['recommendation']} "
+            f"(claim={item['claim_level']}, samples={item['samples']}, +{item['positive_signals']}/-{item['negative_signals']}/cost={item['cost_signals']})"
+        )
+    if report.get("errors"):
+        lines.append(f"- errors: {len(report['errors'])}")
+    if report.get("warnings"):
+        lines.append(f"- warnings: {len(report['warnings'])}")
+    return "\n".join(lines)
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", default=".", help="Project root.")
+    parser.add_argument("--format", choices=("json", "text"), default="text")
+    parser.add_argument("--max-runs", type=int, default=100, help="Maximum recent run manifests to inspect.")
+    parser.add_argument("--max-archives", type=int, default=50, help="Maximum recent archive summaries to inspect.")
+    parser.add_argument("--max-campaigns", type=int, default=50, help="Maximum campaign metrics artifacts to inspect.")
+    parser.add_argument("--max-skill-reports", type=int, default=50, help="Maximum skill curator reports to inspect.")
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    root = Path(args.root).resolve()
+    if not root.is_dir():
+        message = f"root must be an existing directory: {root}"
+        error_report = {
+            "schema_version": SCHEMA_VERSION,
+            "type": "workflow-value-report",
+            "status": "error",
+            "report_only": True,
+            "default_gate": False,
+            "runner": False,
+            "state_source": False,
+            "writes_default": False,
+            "business_files_scanned": False,
+            "raw_logs_scanned": False,
+            "errors": [message],
+        }
+        print(json.dumps(error_report, ensure_ascii=False, indent=2) if args.format == "json" else message)
+        return 2
+    try:
+        report = build_report(root, args)
+    except ValueError as exc:
+        error_report = {
+            "schema_version": SCHEMA_VERSION,
+            "type": "workflow-value-report",
+            "status": "error",
+            "report_only": True,
+            "default_gate": False,
+            "runner": False,
+            "state_source": False,
+            "writes_default": False,
+            "business_files_scanned": False,
+            "errors": [str(exc)],
+        }
+        print(json.dumps(error_report, ensure_ascii=False, indent=2) if args.format == "json" else str(exc))
+        return 2
+
+    if args.format == "json":
+        print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
+    else:
+        print(emit_text(report))
+    return 1 if report.get("errors") else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

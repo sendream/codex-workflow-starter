@@ -890,6 +890,7 @@ Terminology / exact literals：
 - 只有后续明确的 workflow 维护任务才能把候选转成 eval fixture、reference 更新、validator 改动或 skill 改动。
 - Trace-to-Eval Intake 只记录 expected behavior、observed behavior、source artifact、机制适用基线和候选 eval 类型；它不自动生成 eval，不进默认 CI，也不替代 `validator-map.md`。
 - Reviewer Calibration Summary 用来衡量只读 reviewer 的实际收益：记录 started、findings_total、accepted/rejected/needs-more-evidence、evidence_levels、timeout/incomplete 和是否改变主计划；不要用它反向授权更多 reviewer。
+- Workflow Value Report：当用户要求评估 workflow 优化正 / 负收益，或需要复盘多个真实任务样本时，可显式运行 `.agents/scripts/workflow-value-report.py --root . --format json`。它只聚合三文件、archive summary、run manifest、campaign metrics 和 skill curator report 的机制级信号；不读取业务源码树、raw logs、Graphify / CodeGraph 原始输出或 `$HOME/.codex`，不启动 reviewer / live eval / tools，不写状态，不进入 hooks / ship-check / closeout 默认链路。`keep / trial / downgrade-or-narrow / needs-data` 只是校准建议，不是交付 PASS、业务 ROI 证明或删除高价值 gate 的授权。
 
 ## Harness Repair Optimization Protocol
 当真实项目暴露 workflow 缺陷、流程税、误触发、漏触发、重复返工或证据漂移时，优先修复现有 Harness，而不是新增 runner、memory runtime、默认多 agent 编队或第二状态源。本协议只用于 workflow-source 维护和显式 workflow 改进任务；普通 fast path / low 业务任务不因此升级。

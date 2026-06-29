@@ -127,6 +127,7 @@ require_file ".agents/scripts/context-select.py"
 require_file ".agents/scripts/skill-curator-report.py"
 require_file ".agents/scripts/validate-skill-curator-report.py"
 require_file ".agents/scripts/runtime-skill-surface-report.py"
+require_file ".agents/scripts/workflow-value-report.py"
 require_file ".agents/scripts/search-workflow-history.py"
 if [[ -x "$ROOT/.agents/scripts/search-workflow-history.py" ]]; then
   pass "search-workflow-history.py is directly executable"
@@ -518,10 +519,22 @@ else
   fail "runtime-skill-surface-report.py syntax"
 fi
 
+if python_syntax_check "$ROOT/.agents/scripts/workflow-value-report.py"; then
+  pass "workflow-value-report.py syntax"
+else
+  fail "workflow-value-report.py syntax"
+fi
+
 if [[ -x "$ROOT/.agents/scripts/runtime-skill-surface-report.py" ]]; then
   pass "runtime-skill-surface-report.py is directly executable"
 else
   fail "runtime-skill-surface-report.py is directly executable"
+fi
+
+if [[ -x "$ROOT/.agents/scripts/workflow-value-report.py" ]]; then
+  pass "workflow-value-report.py is directly executable"
+else
+  fail "workflow-value-report.py is directly executable"
 fi
 
 mkdir -p "$SMOKE_TMP/codex-home"
@@ -533,6 +546,40 @@ if "$ROOT/.agents/scripts/runtime-skill-surface-report.py" \
   pass "runtime-skill-surface-report.py emits valid JSON"
 else
   fail "runtime-skill-surface-report.py emits valid JSON"
+fi
+
+WORKFLOW_VALUE_FIXTURE="$SMOKE_TMP/workflow-value-report-fixture"
+mkdir -p "$WORKFLOW_VALUE_FIXTURE"
+cat >"$WORKFLOW_VALUE_FIXTURE/task_plan.md" <<'EOF'
+# Task Plan
+
+## Risk Tier
+- Tier: standard
+EOF
+cat >"$WORKFLOW_VALUE_FIXTURE/progress.md" <<'EOF'
+# Progress
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| task_closeout | focused | progress.md |
+EOF
+cat >"$WORKFLOW_VALUE_FIXTURE/findings.md" <<'EOF'
+# Findings
+
+## Real Task Feedback Loop
+| signal | source trace / artifact | audit_lens | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | candidate type | eval guard | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| not-needed | none | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed |
+EOF
+
+if "$ROOT/.agents/scripts/workflow-value-report.py" \
+  --root "$WORKFLOW_VALUE_FIXTURE" \
+  --format json \
+  | python3 -m json.tool >/dev/null; then
+  pass "workflow-value-report.py emits valid JSON"
+else
+  fail "workflow-value-report.py emits valid JSON"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/search-workflow-history.py"; then
@@ -1440,6 +1487,9 @@ require_contains ".agents/scripts/skill-curator-report.py" 'human_needed' "skill
 require_contains ".agents/scripts/skill-curator-report.py" 'semantic_supply_chain_risk' "skill curator report tracks semantic supply-chain risk"
 require_contains ".agents/scripts/validate-skill-curator-report.py" 'report-only' "skill curator report validator preserves report-only boundary"
 require_contains ".agents/scripts/validate-skill-curator-report.py" 'auto_safe.*unsafe|unsafe.*auto_safe' "skill curator report validator rejects unsafe auto-safe actions"
+require_contains ".agents/scripts/workflow-value-report.py" 'report_only' "workflow value report preserves report-only boundary"
+require_contains ".agents/scripts/workflow-value-report.py" 'business_files_scanned' "workflow value report declares business source scan boundary"
+require_contains ".agents/references/validator-map.md" 'workflow-value-report\.py' "validator map covers workflow value report"
 require_contains ".agents/scripts/tooling-router.py" 'manifest\.json' "tooling-router writes run manifest"
 require_contains ".agents/scripts/tooling-router.py" 'RUN_DISABLED_TOOL_CLASSES.*graphify|graphify.*RUN_DISABLED_TOOL_CLASSES' "tooling-router disables Graphify run mode"
 require_contains ".agents/scripts/tooling-router.py" 'graph-code-query' "tooling-router supports structural index read-only query class"
@@ -1503,13 +1553,16 @@ require_not_contains ".codex/hooks.json" 'markitdown|document-ingestion' "hooks 
 require_not_contains ".codex/hooks.json" 'tool-surface-budget-report' "hooks do not auto-run tool surface budget report"
 require_not_contains ".codex/hooks.json" 'harness-benchmark-report' "hooks do not auto-run harness benchmark report"
 require_not_contains ".codex/hooks.json" 'live-eval-profile-report' "hooks do not auto-run live eval profile report"
+require_not_contains ".codex/hooks.json" 'workflow-value-report' "hooks do not auto-run workflow value report"
 require_not_contains ".agents/skills/ship-check/SKILL.md" 'tool-surface-budget-report' "ship-check does not require tool surface budget report"
 require_not_contains ".agents/skills/ship-check/SKILL.md" 'harness-benchmark-report' "ship-check does not require harness benchmark report"
 require_not_contains ".agents/skills/ship-check/SKILL.md" 'live-eval-profile-report' "ship-check does not require live eval profile report"
+require_not_contains ".agents/skills/ship-check/SKILL.md" 'workflow-value-report' "ship-check does not require workflow value report"
 require_not_contains ".agents/scripts/validate-task-closeout.py" 'tool-surface-budget-report' "closeout bundle does not require tool surface budget report"
 require_not_contains ".agents/scripts/validate-task-closeout.py" 'harness-benchmark-report' "closeout bundle does not require harness benchmark report"
 require_not_contains ".agents/scripts/validate-task-closeout.py" 'live-eval-profile-report' "closeout bundle does not require live eval profile report"
-require_not_contains ".agents/scripts/verify-workflow-smoke-fast.sh" 'harness-benchmark-report|tool-surface-budget-report|live-eval-profile-report' "fast smoke does not run optional P2 reports"
+require_not_contains ".agents/scripts/validate-task-closeout.py" 'workflow-value-report' "closeout bundle does not require workflow value report"
+require_not_contains ".agents/scripts/verify-workflow-smoke-fast.sh" 'harness-benchmark-report|tool-surface-budget-report|live-eval-profile-report|workflow-value-report' "fast smoke does not run optional P2 reports"
 
 sensitive_tmp=$(mktemp -d)
 mkdir -p "$sensitive_tmp/.agent-state/flags"

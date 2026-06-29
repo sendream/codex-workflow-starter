@@ -1,84 +1,81 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260629-agents-thin-root-hardening`
-- Lifecycle state: submitted
+- Active task id: `20260629-workflow-value-report`
+- Lifecycle state: validated
 
 | item | value |
 |---|---|
-| active_task_id | `20260629-agents-thin-root-hardening` |
-| phase | submitted |
-| status | committed, pushed, and synced to known local business projects |
-| active_slice_id | `agents-thin-root` |
+| active_task_id | `20260629-workflow-value-report` |
+| phase | validated |
+| status | implementation complete; validation and post-review passed |
+| active_slice_id | `workflow-value-report` |
 | rollover_state | not-needed |
 | rollover_target | not-needed |
 | last_updated | 2026-06-29 |
-| summary | Thin project AGENTS root routing, move Push Gate execution detail to workflow-details, and add route-anchor smoke checks. |
-| Task closeout status | submitted |
+| summary | Added a report-only workflow value aggregator to assess mechanism-level positive/negative/cost signals without creating a gate, runner, or second state source. |
+| Task closeout status | ready for user decision |
 | Archive status | not-needed |
-| Next Action | monitor business project usage; no source-repo action pending |
+| Next Action | commit/push only if requested |
 
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
-| research | pass | multi-agent review + official/best-practice synthesis | Confirmed thin-root and progressive disclosure direction. |
-| pre_fix_agent_review | pass | Mendel / Pasteur read-only reviews | Agreed on light slimming, not semantic rewrite; add root routing smoke. |
-| implementation | pass | `AGENTS.md`, `workflow-details.md`, `verify-workflow-smoke.sh` | AGENTS reduced below 28 KiB and Push Gate detail moved. |
-| validation | pass | smoke/evals/contract/full profile/self-check | Local validation passed before and after post-review fix. |
-| post_fix_agent_review | pass | Galileo / Hooke read-only reviews | Galileo found no issues; Hooke S2 items were fixed and revalidated. |
-| commit_push | pass | commit `8a5aef2`, `git push origin main` | Pushed `Harden skill governance and thin project AGENTS` to `origin/main`. |
-| business_project_sync | pass | local apply + audit script | Synced full profile to 9 known local business projects and verified key files / hooks / fast smoke. |
-| sync_post_review | pass | Einstein / Parfit read-only reviews | No S0/S1/S2 sync issues; noted existing dirty business files in kxslyy and fish_asr were not assessed. |
+| research | pass | multi-agent reviews + external official/best-practice research | Confirmed trajectory/outcome/cost/flow-tax evaluation model. |
+| design | pass | local synthesis | Chose optional report-only aggregator rather than default gate/live eval. |
+| implementation | pass | `workflow-value-report.py`, docs, smoke, behavior eval | Added script and optional P2 coverage. |
+| validation | pass | py_compile, optional behavior eval, base smoke, workflow evals, contract, source self-check | Commands listed below passed. |
+| post_fix_agent_review | pass | read-only multi-agent review | Initial S1/S2 findings were fixed; final remaining note is to include the new script when committing. |
+| commit_push | not-needed | not requested yet | User asked implementation, not commit in this turn. |
 
 ## Changed Files Manifest
-This table includes the current thin-root task. Previous unsubmitted skill/plugin governance files remain in the worktree and are not part of this task's semantic scope unless listed as carried-forward.
-
 | path | type | reason |
 |---|---|---|
-| `starter-pack/project/AGENTS.md` | project canonical instructions | thin-root routing cleanup and detail downshift |
-| `starter-pack/project/.agents/references/workflow-details.md` | workflow reference | adds Push / Commit / Delivery Cleanup detail owner |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | smoke | this task adds 28 KiB AGENTS budget, root routing anchors, and Push / Commit detail anchors; previous skill/plugin smoke anchors are carried-forward |
+| `starter-pack/project/.agents/scripts/workflow-value-report.py` | new report-only script | summarize mechanism value / flow-tax signals from existing summaries and manifests |
+| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | behavior eval | add optional P2 fixtures for report-only/no-scan/value-signal/template-placeholder/symlink behavior |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | smoke | require script, syntax/executable/json checks using temp fixture, and no default hook/ship-check/closeout/fast-smoke integration |
+| `starter-pack/project/.agents/references/validator-map.md` | reference index | document optional workflow value report |
+| `starter-pack/project/.agents/references/workflow-details.md` | workflow reference | define value report boundary and calibration-only semantics |
+| `starter-pack/README.md` | onboarding docs | document explicit command for workflow value assessment |
+| `starter-pack/scripts/verify-starter-pack-contract.sh` | source contract | verify script and README entry exist |
 | `task_plan.md` | workflow state | current task plan |
 | `findings.md` | workflow state | current task decisions / risks |
 | `progress.md` | workflow state | current task progress |
 
-## Carried-Forward Unsubmitted Baseline
-These files were already modified by the previous skill/plugin governance task before this task began; do not revert them as part of AGENTS thin-root work.
-
-| path | note |
-|---|---|
-| `starter-pack/README.md` | skill/plugin runtime surface documentation |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | skill/plugin behavior evals |
-| `starter-pack/project/.agents/references/validator-map.md` | skill/plugin validator map entries |
-| `starter-pack/project/.agents/scripts/runtime-skill-surface-report.py` | new report-only script |
-| `starter-pack/project/.agents/scripts/validate-skill-curator-report.py` | skill curator validator hardening |
-| `starter-pack/project/.agents/scripts/validate-task-closeout.py` | skill curator closeout surfacing |
-| `starter-pack/project/.agents/templates/progress.md` | Skill Curator Closeout template |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | prior runtime surface / skill curator smoke anchors; this task adds thin-root anchors in the same file |
-| `starter-pack/scripts/verify-starter-pack-contract.sh` | contract smoke anchors |
-
 ## Run Evidence
 | run_id | command | status | artifact / output | notes |
 |---|---|---|---|---|
-| agents-thin-root-size-initial-20260629 | `wc -c -l starter-pack/project/AGENTS.md` | pass | terminal output | superseded initial check: 25,367 bytes / 207 lines |
-| agents-thin-root-size-final-20260629 | `wc -c -l starter-pack/project/AGENTS.md` | pass | terminal output | 26,052 bytes / 208 lines after smoke-anchor restoration |
-| agents-thin-root-smoke-20260629 | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass | `/tmp/agents-thin-smoke.log` | base smoke passed with new 28 KiB budget and route-anchor assertions |
-| agents-thin-root-evals-20260629 | `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | pass | `/tmp/agents-thin-evals.log` | deterministic workflow evals passed |
-| agents-thin-root-contract-20260629 | `starter-pack/scripts/verify-starter-pack-contract.sh` | pass | `/tmp/agents-thin-contract.log` | source repo contract passed |
-| agents-thin-root-full-profile-20260629 | `apply-starter-pack.sh --profile full --merge-hooks` into temp dir, then target smoke | pass | `/tmp/agents-thin-full-apply.log`, `/tmp/agents-thin-full-smoke.log` | full profile temporary apply + smoke passed |
-| agents-thin-root-self-check-20260629 | `starter-pack/scripts/verify-workflow-self-check.sh` | pass | `/tmp/agents-thin-self-check.log` | wrapper passed; log includes expected legacy archive warnings / negative eval output |
-| agents-thin-root-smoke-postreview-20260629 | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass | `/tmp/agents-thin-smoke-postreview.log` | post-review Push detail anchors passed |
-| agents-thin-root-self-check-postreview-20260629 | `starter-pack/scripts/verify-workflow-self-check.sh` | pass | `/tmp/agents-thin-self-check-postreview.log` | wrapper passed; negative eval failure text is expected inside self-check |
-| agents-thin-root-commit-push-20260629 | `git commit -m "Harden skill governance and thin project AGENTS" && git push origin main` | pass | terminal output | commit `8a5aef2` pushed to `origin/main` |
-| workflow-sync-known-projects-20260629 | `apply-starter-pack.sh --project-dir <project> --profile full --merge-hooks --overwrite` for 9 local projects | pass | terminal output | applied to quant, kxslyy, fish_asr, taobao, kxxwpt, kxslyy_2, screen, intelligent_customer |
-| workflow-sync-audit-20260629 | key-file compare + hooks bad-path check + fast smoke for 9 local projects | pass | terminal output | all checked projects matched key files, had no `/.agents` hook path, fast smoke passed, runtime surface script executable |
-| workflow-sync-agent-review-20260629 | multi-agent read-only sync review | pass | Einstein / Parfit final reports | key files matched, hooks rendered as git-root or workspace-absolute correctly, no auto CodeGraph/Graphify index/watch/refresh, fast smoke passed in all 9 projects |
+| workflow-value-pycompile-20260629 | `python3 -m py_compile starter-pack/project/.agents/scripts/workflow-value-report.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | pass | terminal output | syntax passed |
+| workflow-value-report-smoke-20260629 | `python3 starter-pack/project/.agents/scripts/workflow-value-report.py --root starter-pack/project --format json` | pass | terminal output | emitted valid JSON with report-only boundaries |
+| workflow-value-optional-p2-evals-20260629 | `cd starter-pack/project && python3 .agents/evals/behavior/run_behavior_evals.py --include-optional-p2-reports` | pass | terminal output | includes workflow value report no-scan / report-only fixture |
+| workflow-value-base-smoke-20260629 | `cd starter-pack/project && .agents/scripts/verify-workflow-smoke.sh` | pass | terminal output | smoke passed; includes no-default-integration checks |
+| workflow-value-workflow-evals-20260629 | `cd starter-pack/project && .agents/scripts/run-workflow-evals.sh` | pass | terminal output | deterministic workflow evals passed |
+| workflow-value-contract-20260629 | `starter-pack/scripts/verify-starter-pack-contract.sh` | pass | terminal output | starter-pack contract passed |
+| workflow-value-missing-root-20260629 | `python3 starter-pack/project/.agents/scripts/workflow-value-report.py --root /tmp/codex-workflow-no-such-root --format json; test $? -eq 2` | pass | terminal output | nonexistent root fails closed with error report |
+| workflow-value-self-check-20260629 | `starter-pack/scripts/verify-workflow-self-check.sh` | pass | terminal output | full source self-check passed; legacy archive hygiene warnings only |
+| workflow-value-diff-check-20260629 | `git diff --check` | pass | terminal output | no trailing whitespace |
+
+## Post-Review Fixes
+| finding | disposition | evidence |
+|---|---|---|
+| Smoke should not gate on real `.agent-state` report data. | fixed | smoke now uses `$SMOKE_TMP/workflow-value-report-fixture` |
+| Negative/cost signals were not conservative enough. | fixed | `keep` requires no negative/cost; mixed/flow-tax signals downgrade to trial/narrow-trigger |
+| Missing `--root` returned empty needs-data report. | fixed | missing root returns error report and exit 2 |
+| Symlinked manifest / run directory could escape report boundary. | fixed | file discovery uses component-wise lstat and `os.scandir(..., follow_symlinks=False)`; optional eval covers file and directory symlinks |
+| Fixture used non-canonical feedback enums. | fixed | optional eval uses `workflow-friction`, `validator false-negative`, and valid attribution types |
 
 ## Verification Matrix Status
 | acceptance | status | evidence |
 |---|---|---|
-| R1 | pass | final byte check and smoke |
-| R2 | pass | workflow-details section plus semantic post-review |
-| R3 | pass | smoke route-anchor assertions |
-| R4 | pass | git status / diff review; carried-forward baseline documented |
-| R5 | pass | commit/push succeeded; 9 known local business projects synced and audited |
+| R1 | pass | script JSON output + optional behavior eval |
+| R2 | pass | sentinel-based behavior eval and smoke no-default checks |
+| R3 | pass | script source and validator-map input description |
+| R4 | pass | README / workflow-details / validator-map docs |
+| R5 | pass | optional P2 eval + smoke + workflow eval + contract |
+
+## Remaining Risk
+| risk | status | next handling |
+|---|---|---|
+| Report output is a signal summary, not statistical ROI proof. | accepted | Use matched task cohorts before changing defaults. |
+| Current/legacy attribution depends on projects recording epoch fields well. | accepted | Report exposes unknown / legacy / migration counts rather than silently claiming current evidence. |
+| Business projects have not been synced with this change. | pending | Only sync if user asks after source validation/commit. |

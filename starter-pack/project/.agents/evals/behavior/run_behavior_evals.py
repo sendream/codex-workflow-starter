@@ -7139,6 +7139,133 @@ def live_eval_fixture(root: Path, kind: str = "valid") -> Path:
     return path
 
 
+def workflow_value_fixture(root: Path, kind: str = "valid") -> None:
+    write(root / "src/sentinel.txt", "P2D_BUSINESS_SENTINEL_DO_NOT_READ\n")
+    write(root / ".agent-state/raw.log", "P2D_RAW_LOG_SENTINEL_DO_NOT_READ\n")
+    write(root / "graphify-out/sentinel.txt", "P2D_GRAPHIFY_SENTINEL_DO_NOT_READ\n")
+    write(root / ".codegraph/index.db", "P2D_CODEGRAPH_SENTINEL_DO_NOT_READ\n")
+    write(root / "codegraph-out/sentinel.txt", "P2D_CODEGRAPH_OUT_SENTINEL_DO_NOT_READ\n")
+    if kind == "template":
+        write(root / "task_plan.md", "# Task Plan\n\n## Risk Tier\n- Tier：standard\n")
+        write(
+            root / "progress.md",
+            """# Progress
+
+## Structural Index Pilot Effect
+| provider | decision | source_root | decision_changed | avoided_wrong_edit | tests_or_files_discovered | false_negative_or_empty_signal | elapsed_or_saved_time | artifact_size_or_cost | root_freshness | freshness_basis | roi_signal | roi_claim_status | source_confirmed | reindexRecommended | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| codegraph / graphify / none | trial-index-codegraph / query-existing / not-needed | . / not-needed | yes / no / not-needed | yes / no / not-needed | paths / not-needed | none / empty / false-negative | saved / cost / not-needed | low / medium / high / not-needed | fresh / stale / unknown | metadata / not-needed | useful / costly / neutral / not-needed | proven-positive / candidate / negative / not-needed | yes / no / not-needed | yes/no | useful / neutral / costly / defer / not-needed |
+
+## Trace-to-Eval Intake
+| signal | source trace / artifact | audit_lens | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | candidate eval type | eval guard | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| not-needed / workflow miss / validator false-positive / validator false-negative / evidence gap / workflow-friction / tool-cost | none | active / submitted / archive / not-needed | routing-gap / template-gap / validator-gap / not-needed | 待填写 | 待填写 | legacy / migration / current / not-needed | gate / validator / reviewer policy / not-needed | not-needed | not-needed | not-needed | not-needed | behavior fixture / not-needed | positive+negative+failure-oracle / not-needed | eval-candidate / not-needed |
+""",
+        )
+        write(
+            root / "findings.md",
+            """# Findings
+
+## Real Task Feedback Loop
+| signal | source trace / artifact | audit_lens | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | candidate type | eval guard | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| not-needed / workflow miss / validator false-positive / validator false-negative / repeated waiver / repeated failure signature / high-value reviewer finding / evidence gap / knowledge drift / reviewer calibration gap | none | active / submitted / archive / not-needed | knowledge-gap / validator-gap / reviewer-gap / template-gap / not-needed | 待填写 | 待填写 | legacy / migration / current / not-needed | gate / validator / reviewer policy / not-needed | not-needed | not-needed | not-needed | not-needed | metric-candidate / validator-candidate / not-needed | positive+negative+failure-oracle / not-needed | not-needed |
+""",
+        )
+        return
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：high
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Workflow Trace
+| step | status | evidence |
+|---|---|---|
+| risk_tier | high | task_plan.md |
+| isolated_reviewer | policy-auto-started | .agent-state/runs/r1/role-review/release/ |
+| task_closeout | strict-pass | .agent-state/runs/r1/manifest.json |
+
+## Structural Index Pilot Effect
+| provider | decision | source_root | decision_changed | avoided_wrong_edit | tests_or_files_discovered | false_negative_or_empty_signal | elapsed_or_saved_time | artifact_size_or_cost | root_freshness | freshness_basis | roi_signal | roi_claim_status | source_confirmed | reindexRecommended | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| codegraph | trial-index-codegraph | . | yes | no | tests | none | 8 minutes saved | low | fresh | metadata | changed-plan | proven-positive | yes | no | useful |
+
+## Reviewer Calibration Summary
+| role | started | findings_total | accepted | rejected | needs_more_evidence | evidence_levels | incomplete_or_timeout | plan_changed? | notes |
+|---|---|---:|---:|---:|---:|---|---|---|---|
+| release | yes | 2 | 1 | 0 | 1 | direct:1 indirect:1 unverified:0 | none | yes | changed_plan |
+
+## Trace-to-Eval Intake
+| signal | source trace / artifact | audit_lens | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | candidate eval type | eval guard | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+    | workflow-friction | .agent-state/runs/r1/manifest.json | active | template-gap | low task skips closeout | closeout ran | current | flow-tax | 2026-06-29 | 2026-06-29 | current task | current task | behavior fixture | positive+negative+failure-oracle | eval-candidate |
+""",
+    )
+    write(
+        root / "findings.md",
+        """# Findings
+
+## Real Task Feedback Loop
+| signal | source trace / artifact | audit_lens | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | candidate type | eval guard | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+    | validator false-negative | .agent-state/runs/r1/manifest.json | submitted | validator-gap | missing evidence fails | pass claimed | current | evidence-governance | 2026-06-29 | 2026-06-29 | current task | current task | validator-candidate | positive+negative+failure-oracle | eval-candidate |
+""",
+    )
+    write(
+        root / ".agent-state/runs/r1/manifest.json",
+        json.dumps(
+            {
+                "schema_version": 1,
+                "status": "pass",
+                "exit_code": 0,
+                "duration_ms": 1234,
+                "token_usage": {"status": "unavailable"},
+            },
+            indent=2,
+        ),
+    )
+    write(
+        root / ".agent-state/runs/r1/multi-agent-campaign/campaign-metrics.json",
+        json.dumps(
+            {
+                "schema_version": 1,
+                "derived_artifact": True,
+                "authoritative": False,
+                "reviewers_started": 2,
+                "reviewers_incomplete": 0,
+                "findings_total": 3,
+                "findings_accepted": 2,
+                "findings_needs_more_evidence": 1,
+                "findings_rejected": 0,
+                "false_positive_count": 0,
+                "review_incomplete_count": 0,
+                "tool_error_count": 0,
+                "retry_count": 0,
+                "accepted_severity_count": {"S0": 0, "S1": 1, "S2": 1, "S3": 0},
+                "rework_avoided_count": 1,
+                "post_review_rework_count": 0,
+                "escaped_defect_count": 0,
+                "plan_changed_by_reviewer": True,
+                "elapsed_minutes": 6,
+                "token_accounting": "unavailable",
+                "token_budget_class": "medium",
+                "roi_claim_status": "proven-positive",
+                "notes": "derived artifact; not a state source",
+            },
+            indent=2,
+        ),
+    )
+    if kind == "outside":
+        write(root / "outside.txt", "outside\n")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run deterministic workflow behavior evals.")
     parser.add_argument(
@@ -9390,6 +9517,155 @@ def main() -> int:
                 and not (tmp_root / "p2b-should-not-exist").exists(),
                 result.stdout,
                 result.stderr,
+            )
+
+            workflow_value_root = tmp_root / "workflow-value-report-valid"
+            workflow_value_fixture(workflow_value_root)
+            fake_home = tmp_root / "fake-home-workflow-value"
+            write(fake_home / ".codex/runtime-sentinel.txt", "P2D_HOME_CODEX_SENTINEL_DO_NOT_READ\n")
+            workflow_value_env = {**os.environ, "HOME": str(fake_home), "CODEX_HOME": str(fake_home / ".codex")}
+            before_files = relative_file_snapshot(workflow_value_root)
+            result = run_env(
+                [
+                    sys.executable,
+                    str(scripts / "workflow-value-report.py"),
+                    "--root",
+                    str(workflow_value_root),
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+                workflow_value_env,
+            )
+            after_files = relative_file_snapshot(workflow_value_root)
+            payload, parse_error = parse_json_result(result.stdout)
+            sources_read = "\n".join(payload.get("sources_read", [])) if isinstance(payload, dict) else ""
+            mechanisms = payload.get("mechanisms", {}) if isinstance(payload, dict) else {}
+            failures += expect(
+                "workflow value report stays report-only and summarizes current mechanism value signals",
+                result.returncode == 0
+                and not parse_error
+                and payload.get("report_only") is True
+                and payload.get("default_gate") is False
+                and payload.get("runner") is False
+                and payload.get("live_llm") is False
+                and payload.get("state_source") is False
+                and payload.get("writes_default") is False
+                and payload.get("business_files_scanned") is False
+                and payload.get("raw_logs_scanned") is False
+                and before_files == after_files
+                and "P2D_BUSINESS_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "P2D_HOME_CODEX_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "P2D_RAW_LOG_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "P2D_GRAPHIFY_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "P2D_CODEGRAPH_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "P2D_CODEGRAPH_OUT_SENTINEL_DO_NOT_READ" not in result.stdout
+                and "src/" not in sources_read
+                and ".agent-state/raw.log" not in sources_read
+                and "graphify-out/" not in sources_read
+                and ".codegraph/" not in sources_read
+                and "codegraph-out/" not in sources_read
+                and mechanisms.get("structural-index", {}).get("recommendation") == "needs-epoch-data"
+                and mechanisms.get("dynamic-agent-campaign", {}).get("recommendation") == "needs-epoch-data"
+                and mechanisms.get("flow-tax", {}).get("recommendation") == "narrow-trigger",
+                result.stdout,
+                result.stderr + ("\n" + parse_error if parse_error else ""),
+            )
+
+            workflow_value_template_root = tmp_root / "workflow-value-report-template"
+            workflow_value_fixture(workflow_value_template_root, "template")
+            result = run_env(
+                [
+                    sys.executable,
+                    str(scripts / "workflow-value-report.py"),
+                    "--root",
+                    str(workflow_value_template_root),
+                    "--format",
+                    "json",
+                    "--max-runs",
+                    "0",
+                    "--max-archives",
+                    "0",
+                    "--max-campaigns",
+                    "0",
+                    "--max-skill-reports",
+                    "0",
+                ],
+                tmp_root,
+                workflow_value_env,
+            )
+            payload, parse_error = parse_json_result(result.stdout)
+            mechanisms = payload.get("mechanisms", {}) if isinstance(payload, dict) else {}
+            failures += expect(
+                "workflow value report skips template-only placeholder rows",
+                result.returncode == 0
+                and not parse_error
+                and all(item.get("samples") == 0 for item in mechanisms.values())
+                and payload.get("recommendation_counts") == {"needs-data": len(mechanisms)},
+                result.stdout,
+                result.stderr + ("\n" + parse_error if parse_error else ""),
+            )
+
+            workflow_value_symlink_root = tmp_root / "workflow-value-report-symlink"
+            workflow_value_fixture(workflow_value_symlink_root, "template")
+            outside_payload = tmp_root / "workflow-value-outside-manifest.json"
+            write(outside_payload, '{"sentinel":"P2D_OUTSIDE_SYMLINK_SENTINEL_DO_NOT_READ"}\n')
+            symlink_path = workflow_value_symlink_root / ".agent-state/runs/r1/manifest.json"
+            symlink_path.parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(outside_payload, symlink_path)
+            result = run_env(
+                [
+                    sys.executable,
+                    str(scripts / "workflow-value-report.py"),
+                    "--root",
+                    str(workflow_value_symlink_root),
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+                workflow_value_env,
+            )
+            payload, parse_error = parse_json_result(result.stdout)
+            sources_read = "\n".join(payload.get("sources_read", [])) if isinstance(payload, dict) else ""
+            failures += expect(
+                "workflow value report skips symlinked run manifests outside root",
+                result.returncode == 0
+                and not parse_error
+                and "P2D_OUTSIDE_SYMLINK_SENTINEL_DO_NOT_READ" not in result.stdout
+                and ".agent-state/runs/r1/manifest.json" not in sources_read,
+                result.stdout,
+                result.stderr + ("\n" + parse_error if parse_error else ""),
+            )
+
+            workflow_value_symlink_dir_root = tmp_root / "workflow-value-report-symlink-dir"
+            workflow_value_fixture(workflow_value_symlink_dir_root, "template")
+            outside_run_dir = tmp_root / "workflow-value-outside-run-dir"
+            write(outside_run_dir / "manifest.json", '{"sentinel":"P2D_OUTSIDE_RUN_DIR_SENTINEL_DO_NOT_READ"}\n')
+            run_symlink_path = workflow_value_symlink_dir_root / ".agent-state/runs/r2"
+            run_symlink_path.parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(outside_run_dir, run_symlink_path, target_is_directory=True)
+            result = run_env(
+                [
+                    sys.executable,
+                    str(scripts / "workflow-value-report.py"),
+                    "--root",
+                    str(workflow_value_symlink_dir_root),
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+                workflow_value_env,
+            )
+            payload, parse_error = parse_json_result(result.stdout)
+            sources_read = "\n".join(payload.get("sources_read", [])) if isinstance(payload, dict) else ""
+            failures += expect(
+                "workflow value report skips symlinked run directories outside root",
+                result.returncode == 0
+                and not parse_error
+                and "P2D_OUTSIDE_RUN_DIR_SENTINEL_DO_NOT_READ" not in result.stdout
+                and ".agent-state/runs/r2/manifest.json" not in sources_read,
+                result.stdout,
+                result.stderr + ("\n" + parse_error if parse_error else ""),
             )
 
             live_eval_root = tmp_root / "live-eval-profile-valid"
