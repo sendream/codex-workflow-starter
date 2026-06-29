@@ -60,6 +60,7 @@ Optional summary metadata may include `commit_or_push`, `related_runs`, `commit_
 ## Archive Rules
 
 - Copy `task_plan.md`, `findings.md`, and `progress.md` into the archive for audit.
+- Optional helper: run `.agents/scripts/create-task-archive.py --root . --task-id YYYYMMDD-short-slug --status completed --dry-run` to preview the archive, then rerun with `--apply` to write it. The helper only generates `summary.md` and copies the root three files; it does not clear root state, run closeout, read raw logs, or replace `validate-task-archive-hygiene.py`.
 - Do not create a formal `.agents/tasks/<task-id>/` directory until `summary.md`, `task_plan.md`, `findings.md`, and `progress.md` are ready together. Use `.agent-state/tasks/archive-ready/<task-id>/` for staging.
 - Keep `summary.md` short enough to be the default historical entry point.
 - Do not put logs, traces, HAR files, screenshots, dependency caches, packages, DB dumps, generated release assets, or runtime data in `.agents/tasks/`.

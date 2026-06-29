@@ -42,6 +42,18 @@
 - `event / entities / source_refs` 不是知识图谱、不是任务状态、不是自动注入上下文；不要填 raw logs、HAR、截图、DB dump 或长输出。
 - 新归档可用 `.agents/scripts/validate-task-archive-hygiene.py --archive .agents/tasks/<task-id> --strict-new` 检查。
 
+## Helper
+
+可显式使用归档 helper 生成 summary-first archive：
+
+```bash
+.agents/scripts/create-task-archive.py --root . --task-id YYYYMMDD-short-slug --status completed --dry-run
+.agents/scripts/create-task-archive.py --root . --task-id YYYYMMDD-short-slug --status completed --apply
+.agents/scripts/validate-task-archive-hygiene.py --root . --archive .agents/tasks/YYYYMMDD-short-slug --strict-new
+```
+
+该 helper 只读取根 `task_plan.md`、`findings.md`、`progress.md`，生成 `summary.md` 并复制三文件；它不读取 raw logs，不清空根三文件，不执行 closeout，不替代人工裁决或验证证据。
+
 ## Naming
 - 日期使用本地日期：`YYYYMMDD`
 - `short-slug` 用 2 到 5 个英文单词或拼音短词

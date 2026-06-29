@@ -80,16 +80,16 @@
 ## Knowledge Promotion
 > 复杂任务收口时填写；简单任务可标记为 `not-needed`。目标是决定哪些稳定结论需要从三文件提升到长期知识，不要求每次都更新所有文件。
 > Decision 只用：`promote` / `defer` / `none` / `not-needed` / `already-promoted`。不要把一次性调试日志提升为长期知识。
-> Source / Trust Level / Refresh When：`promote`、`defer` 或 `already-promoted` 时必须写来源、可信度和刷新条件；不做定时刷新任务。
+> Source / Trust Level / Refresh When：`promote`、`defer` 或 `already-promoted` 时必须写来源、可信度和刷新条件；不做定时刷新任务。`promote` 还需要 `landing evidence` 指向已更新的 reference 或 evidence marker；validator 只做结构 / 存在性核验，不判断业务语义。
 
-| target | decision | relation | action | source | trust level | refresh when | reason / owner |
-|---|---|---|---|---|---|---|---|
-| `README.md` | promote / defer / none / not-needed / already-promoted | new / confirms / updates / supersedes / invalidates / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | 待填写 |
-| `project-conventions.md` | promote / defer / none / not-needed / already-promoted | new / confirms / updates / supersedes / invalidates / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | 待填写 |
-| `architecture-notes.md` | promote / defer / none / not-needed / already-promoted | new / confirms / updates / supersedes / invalidates / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | 待填写 |
-| `common-pitfalls.md` | promote / defer / none / not-needed / already-promoted | new / confirms / updates / supersedes / invalidates / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | 待填写 |
-| `requirements-index.md` | promote / defer / none / not-needed / already-promoted | new / confirms / updates / supersedes / invalidates / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | 待填写 |
-| `feature-index.md` | promote / defer / none / not-needed / already-promoted | new / confirms / updates / supersedes / invalidates / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | 待填写 |
+| target | decision | relation | action | source | trust level | refresh when | landing evidence | reason / owner |
+|---|---|---|---|---|---|---|---|---|
+| `README.md` | promote / defer / none / not-needed / already-promoted | new / confirms / updates / supersedes / invalidates / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | not-needed / `.agents/references/...` / evidence:<id> | 待填写 |
+| `project-conventions.md` | promote / defer / none / not-needed / already-promoted | new / confirms / updates / supersedes / invalidates / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | not-needed / `.agents/references/...` / evidence:<id> | 待填写 |
+| `architecture-notes.md` | promote / defer / none / not-needed / already-promoted | new / confirms / updates / supersedes / invalidates / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | not-needed / `.agents/references/...` / evidence:<id> | 待填写 |
+| `common-pitfalls.md` | promote / defer / none / not-needed / already-promoted | new / confirms / updates / supersedes / invalidates / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | not-needed / `.agents/references/...` / evidence:<id> | 待填写 |
+| `requirements-index.md` | promote / defer / none / not-needed / already-promoted | new / confirms / updates / supersedes / invalidates / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | not-needed / `.agents/references/...` / evidence:<id> | 待填写 |
+| `feature-index.md` | promote / defer / none / not-needed / already-promoted | new / confirms / updates / supersedes / invalidates / not-needed | updated / deferred / not-needed | 待填写 | high / medium / low / not-needed | 待填写 | not-needed / `.agents/references/...` / evidence:<id> | 待填写 |
 
 ## Real Task Feedback Loop
 > 记录真实任务暴露的 workflow 改进候选。This is not a tracker，不自动创建 eval / skill / reference，不替代 Knowledge Promotion。

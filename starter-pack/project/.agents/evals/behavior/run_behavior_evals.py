@@ -3080,19 +3080,78 @@ Only a review report artifact was written; no implementation or三文件 writes.
 
 
 def knowledge_fixture(root: Path, valid: bool) -> None:
+    if valid:
+        write(root / "README.md", "# Fixture README\n\nFeature changes recorded from findings.md.\n")
     row = (
-        "| `README.md` | promote | updated | findings.md | high | feature changes | done |\n"
+        "| `README.md` | promote | updated | findings.md | high | feature changes | `marker:knowledge-fixture` | done |\n"
         if valid
-        else "| `README.md` | promote | updated | 待填写 | high | 待填写 | 待填写 |\n"
+        else "| `README.md` | promote | updated | 待填写 | high | 待填写 | not-needed | 待填写 |\n"
     )
     write(
         root / "findings.md",
         f"""# Findings
 
 ## Knowledge Promotion
-| target | decision | action | source | trust level | refresh when | reason / owner |
-|---|---|---|---|---|---|---|
+| target | decision | action | source | trust level | refresh when | landing evidence | reason / owner |
+|---|---|---|---|---|---|---|---|
 {row}""",
+    )
+
+
+def knowledge_landing_fixture(root: Path, kind: str) -> None:
+    if kind == "valid":
+        write(
+            root / ".agents/references/common-pitfalls.md",
+            """# Common Pitfalls
+
+## Archive closeout
+- Source: `.agent-state/runs/r1/manifest.json`
+- Stable lesson: use archive helper after post-submit closeout.
+""",
+        )
+        row = "| `.agents/references/common-pitfalls.md` | promote | confirms | updated | `.agent-state/runs/r1/manifest.json` | high | when archive workflow changes | `.agents/references/common-pitfalls.md` | landed in common-pitfalls with run manifest provenance |\n"
+    elif kind == "valid-run-marker":
+        write(root / ".agents/references/common-pitfalls.md", "# Common Pitfalls\n\n- Archive closeout guidance.\n")
+        row = "| `.agents/references/common-pitfalls.md` | promote | confirms | updated | `.agent-state/runs/r1/manifest.json` | high | when archive workflow changes | `.agent-state/runs/r1/manifest.json` | landed with run manifest marker |\n"
+    elif kind == "missing-target":
+        row = "| `.agents/references/common-pitfalls.md` | promote | confirms | updated | `.agent-state/runs/r1/manifest.json` | high | when archive workflow changes | `marker:archive-closeout` | claimed update but target file is absent |\n"
+    elif kind == "existing-no-landing":
+        write(root / ".agents/references/common-pitfalls.md", "# Common Pitfalls\n\n- Archive closeout guidance.\n")
+        row = "| `.agents/references/common-pitfalls.md` | promote | confirms | updated | `.agent-state/runs/r1/manifest.json` | high | when archive workflow changes | not-needed | target exists but landing evidence missing |\n"
+    elif kind == "invalid-landing-path":
+        write(root / ".agents/references/common-pitfalls.md", "# Common Pitfalls\n\n- Archive closeout guidance.\n")
+        row = "| `.agents/references/common-pitfalls.md` | promote | confirms | updated | `.agent-state/runs/r1/manifest.json` | high | when archive workflow changes | `.agents/references/../../README.md` | escaped landing path should fail |\n"
+    elif kind == "script-target-marker":
+        write(root / "starter-pack/project/.agents/scripts/create-task-archive.py", "# script fixture\n")
+        row = "| `starter-pack/project/.agents/scripts/create-task-archive.py` | promote | confirms | updated | current task | high | when archive workflow changes | `marker:archive-closeout` | script targets are not long-term knowledge |\n"
+    else:
+        raise ValueError(f"unknown knowledge landing fixture kind: {kind}")
+    write(
+        root / "findings.md",
+        f"""# Findings
+
+## Knowledge Promotion
+| target | decision | relation | action | source | trust level | refresh when | landing evidence | reason / owner |
+|---|---|---|---|---|---|---|---|---|
+{row}""",
+    )
+
+
+def knowledge_non_promote_fixture(root: Path, decision: str) -> None:
+    metadata = {
+        "defer": ("current task", "medium", "when evidence lands", "needs owner decision"),
+        "none": ("not-needed", "not-needed", "not-needed", "no durable knowledge"),
+        "already-promoted": ("current task", "high", "when reference changes", "already in README.md"),
+    }[decision]
+    write(
+        root / "findings.md",
+        f"""# Findings
+
+## Knowledge Promotion
+| target | decision | relation | action | source | trust level | refresh when | reason / owner |
+|---|---|---|---|---|---|---|---|
+| `README.md` | {decision} | not-needed | not-needed | {metadata[0]} | {metadata[1]} | {metadata[2]} | {metadata[3]} |
+""",
     )
 
 
@@ -3704,6 +3763,75 @@ none
         write(archive / "release.zip", "zip\n")
         write(archive / "state.db", "db\n")
         write(archive / "node_modules" / "leftpad" / "index.js", "module.exports = 1\n")
+
+
+def archive_helper_fixture(root: Path) -> None:
+    write(root / ".agents/references/common-pitfalls.md", "# Common Pitfalls\n\n- Archive helper guidance.\n")
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Workflow Routing
+| field | value |
+|---|---|
+| Risk Tier | high |
+| Impact Scope | cross-package |
+
+## Verification Matrix
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | command | archive helper smoke | independent-fixture | none | none | block | .agent-state/runs/r1/manifest.json |
+""",
+    )
+    write(
+        root / "findings.md",
+        """# Findings
+
+## Knowledge Promotion
+| target | decision | relation | action | source | trust level | refresh when | landing evidence | reason / owner |
+|---|---|---|---|---|---|---|---|---|
+| `.agents/references/common-pitfalls.md` | promote | confirms | updated | `.agent-state/runs/r1/manifest.json` | high | when archive workflow changes | `.agents/references/common-pitfalls.md` | landed in common-pitfalls |
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Current Status
+- Lifecycle state: submitted
+- task_closeout: strict-pass
+- Archive status: archive-ready
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | S1 | positive | PASS | manifest: .agent-state/runs/r1/manifest.json | PASS | .agent-state/runs/r1/manifest.json | archive helper fixture |
+""",
+    )
+    write(
+        root / ".agent-state/runs/r1/manifest.json",
+        json.dumps(
+            {
+                "schema_version": 1,
+                "run_id": "r1",
+                "created_at": "2026-06-29T00:00:00Z",
+                "status": "pass",
+                "command": "python3 -m py_compile helper.py",
+                "exit_code": 0,
+                "summary": "archive helper fixture evidence",
+                "stdout_path": "stdout.txt",
+                "stderr_path": "stderr.txt",
+                "artifacts": [],
+                "linked_acceptance_ids": ["A1"],
+                "linked_scenario_ids": ["S1"],
+                "sha256": {},
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+    )
+    write(root / ".agent-state/runs/r1/stdout.txt", "RAW_SENTINEL_DO_NOT_ARCHIVE_20260629\n")
 
 
 def run_manifest_fixture(root: Path, kind: str) -> None:
@@ -11241,6 +11369,140 @@ def main() -> int:
         )
         failures += expect("knowledge promotion validator rejects missing source metadata", result.returncode != 0 and "source" in result.stdout.lower(), result.stdout, result.stderr)
 
+        knowledge_landing_fixture(tmp_root / "knowledge-landing-valid", "valid")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "knowledge-landing-valid"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator accepts promote row with landing evidence",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        knowledge_landing_fixture(tmp_root / "knowledge-landing-run-marker", "valid-run-marker")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "knowledge-landing-run-marker"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator accepts constrained run manifest landing marker",
+            result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        knowledge_landing_fixture(tmp_root / "knowledge-landing-missing-target", "missing-target")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "knowledge-landing-missing-target"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects promote row without landed target",
+            result.returncode != 0 and "target reference" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        knowledge_landing_fixture(tmp_root / "knowledge-landing-existing-no-marker", "existing-no-landing")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "knowledge-landing-existing-no-marker"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects existing target without landing evidence",
+            result.returncode != 0 and "landing evidence" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        knowledge_landing_fixture(tmp_root / "knowledge-landing-path-escape", "invalid-landing-path")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "knowledge-landing-path-escape"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects landing path escape",
+            result.returncode != 0 and "landing evidence" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        knowledge_landing_fixture(tmp_root / "knowledge-script-target-marker", "script-target-marker")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-knowledge-promotion.py"),
+                "--root",
+                str(tmp_root / "knowledge-script-target-marker"),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "knowledge promotion validator rejects script promote target even with marker",
+            result.returncode != 0 and "promote target" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
+
+        for decision in ("defer", "none", "already-promoted"):
+            knowledge_non_promote_fixture(tmp_root / f"knowledge-non-promote-{decision}", decision)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "validate-knowledge-promotion.py"),
+                    "--root",
+                    str(tmp_root / f"knowledge-non-promote-{decision}"),
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            failures += expect(
+                f"knowledge promotion validator does not require landing evidence for {decision}",
+                result.returncode == 0,
+                result.stdout,
+                result.stderr,
+            )
+
         knowledge_strict_missing_fixture(tmp_root / "knowledge-strict-missing")
         result = run(
             [
@@ -12529,6 +12791,119 @@ description: Use when explicitly asked to inspect a path fixture.
                 result.stdout,
                 result.stderr,
             )
+
+        archive_helper_fixture(tmp_root / "archive-helper-dry-run")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "create-task-archive.py"),
+                "--root",
+                str(tmp_root / "archive-helper-dry-run"),
+                "--task-id",
+                "20260629-archive-helper",
+                "--status",
+                "completed",
+                "--completed-at",
+                "2026-06-29",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task archive helper dry-run does not write archive",
+            result.returncode == 0
+            and '"mode": "dry-run"' in result.stdout
+            and not (tmp_root / "archive-helper-dry-run" / ".agents/tasks/20260629-archive-helper").exists(),
+            result.stdout,
+            result.stderr,
+        )
+
+        apply_root = tmp_root / "archive-helper-apply"
+        archive_helper_fixture(apply_root)
+        root_files_before = {
+            name: (apply_root / name).read_text(encoding="utf-8", errors="replace")
+            for name in ("task_plan.md", "findings.md", "progress.md")
+        }
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "create-task-archive.py"),
+                "--root",
+                str(apply_root),
+                "--task-id",
+                "20260629-archive-helper",
+                "--status",
+                "completed",
+                "--completed-at",
+                "2026-06-29",
+                "--apply",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        validation_result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-archive-hygiene.py"),
+                "--root",
+                str(apply_root),
+                "--archive",
+                ".agents/tasks/20260629-archive-helper",
+                "--strict-new",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        archive_dir = apply_root / ".agents/tasks/20260629-archive-helper"
+        archive_text = ""
+        if archive_dir.is_dir():
+            for name in ("summary.md", "task_plan.md", "findings.md", "progress.md"):
+                archive_path = archive_dir / name
+                if archive_path.is_file():
+                    archive_text += archive_path.read_text(encoding="utf-8", errors="replace")
+        root_files_after = {
+            name: (apply_root / name).read_text(encoding="utf-8", errors="replace")
+            for name in ("task_plan.md", "findings.md", "progress.md")
+        }
+        failures += expect(
+            "task archive helper apply creates valid summary-first archive",
+            result.returncode == 0
+            and '"mode": "apply"' in result.stdout
+            and (archive_dir / "summary.md").is_file()
+            and validation_result.returncode == 0
+            and root_files_after == root_files_before
+            and "RAW_SENTINEL_DO_NOT_ARCHIVE_20260629" not in archive_text,
+            result.stdout + validation_result.stdout,
+            result.stderr + validation_result.stderr,
+        )
+
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "create-task-archive.py"),
+                "--root",
+                str(apply_root),
+                "--task-id",
+                "20260629-archive-helper",
+                "--status",
+                "completed",
+                "--completed-at",
+                "2026-06-29",
+                "--apply",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task archive helper refuses to overwrite existing archive by default",
+            result.returncode != 0 and "already exists" in result.stdout.lower(),
+            result.stdout,
+            result.stderr,
+        )
 
         archive_hygiene_fixture(tmp_root / "archive-valid", "valid")
         result = run(

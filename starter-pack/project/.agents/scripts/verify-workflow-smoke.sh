@@ -128,6 +128,7 @@ require_file ".agents/scripts/skill-curator-report.py"
 require_file ".agents/scripts/validate-skill-curator-report.py"
 require_file ".agents/scripts/runtime-skill-surface-report.py"
 require_file ".agents/scripts/workflow-value-report.py"
+require_file ".agents/scripts/create-task-archive.py"
 require_file ".agents/scripts/search-workflow-history.py"
 if [[ -x "$ROOT/.agents/scripts/search-workflow-history.py" ]]; then
   pass "search-workflow-history.py is directly executable"
@@ -477,6 +478,12 @@ else
   fail "validate-task-archive-hygiene.py syntax"
 fi
 
+if python_syntax_check "$ROOT/.agents/scripts/create-task-archive.py"; then
+  pass "create-task-archive.py syntax"
+else
+  fail "create-task-archive.py syntax"
+fi
+
 if python_syntax_check "$ROOT/.agents/scripts/validate-run-manifest.py"; then
   pass "validate-run-manifest.py syntax"
 else
@@ -537,6 +544,12 @@ else
   fail "workflow-value-report.py is directly executable"
 fi
 
+if [[ -x "$ROOT/.agents/scripts/create-task-archive.py" ]]; then
+  pass "create-task-archive.py is directly executable"
+else
+  fail "create-task-archive.py is directly executable"
+fi
+
 mkdir -p "$SMOKE_TMP/codex-home"
 if "$ROOT/.agents/scripts/runtime-skill-surface-report.py" \
   --root "$ROOT" \
@@ -580,6 +593,54 @@ if "$ROOT/.agents/scripts/workflow-value-report.py" \
   pass "workflow-value-report.py emits valid JSON"
 else
   fail "workflow-value-report.py emits valid JSON"
+fi
+
+ARCHIVE_HELPER_FIXTURE="$SMOKE_TMP/archive-helper-fixture"
+mkdir -p "$ARCHIVE_HELPER_FIXTURE/.agent-state/runs/r1"
+cat >"$ARCHIVE_HELPER_FIXTURE/task_plan.md" <<'EOF'
+# Task Plan
+
+## Workflow Routing
+| field | value |
+|---|---|
+| Risk Tier | standard |
+| Impact Scope | visible |
+
+## Verification Matrix
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|---|
+| A1 | not-needed | workflow | artifact | archive helper smoke | independent-fixture | none | none | block | .agent-state/runs/r1/manifest.json |
+EOF
+cat >"$ARCHIVE_HELPER_FIXTURE/findings.md" <<'EOF'
+# Findings
+
+## Knowledge Promotion
+| target | decision | action | source | trust level | refresh when | reason / owner |
+|---|---|---|---|---|---|---|
+| `README.md` | none | not-needed | not-needed | not-needed | not-needed | no durable knowledge |
+EOF
+cat >"$ARCHIVE_HELPER_FIXTURE/progress.md" <<'EOF'
+# Progress
+
+## Current Status
+| item | value |
+|---|---|
+| summary | archive helper smoke fixture |
+| Next Action | none |
+EOF
+echo '{"schema_version":1,"run_id":"r1","status":"pass","summary":"smoke"}' >"$ARCHIVE_HELPER_FIXTURE/.agent-state/runs/r1/manifest.json"
+
+if "$ROOT/.agents/scripts/create-task-archive.py" \
+  --root "$ARCHIVE_HELPER_FIXTURE" \
+  --task-id 20260629-smoke-archive \
+  --completed-at 2026-06-29 \
+  --dry-run \
+  --format json \
+  | python3 -m json.tool >/dev/null \
+  && [[ ! -e "$ARCHIVE_HELPER_FIXTURE/.agents/tasks/20260629-smoke-archive" ]]; then
+  pass "create-task-archive.py emits valid dry-run JSON without writing archive"
+else
+  fail "create-task-archive.py emits valid dry-run JSON without writing archive"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/search-workflow-history.py"; then
@@ -770,6 +831,7 @@ require_contains ".agents/references/validator-map.md" 'validate-task-closeout\.
 require_contains ".agents/references/validator-map.md" 'validate-post-commit-closeout\.py' "validator map covers post-commit closeout validator"
 require_contains ".agents/references/validator-map.md" 'validate-doc-fact-drift\.py' "validator map covers docs fact drift validator"
 require_contains ".agents/references/validator-map.md" 'validate-task-archive-hygiene\.py' "validator map covers archive hygiene validator"
+require_contains ".agents/references/validator-map.md" 'create-task-archive\.py' "validator map covers explicit task archive helper"
 require_contains ".agents/references/validator-map.md" 'validate-run-manifest\.py' "validator map covers run manifest validator"
 require_contains ".agents/references/validator-map.md" 'search-workflow-history\.py' "validator map covers history search boundary"
 require_contains ".agents/references/validator-map.md" 'validate-workflow-overlay-boundary\.py' "validator map covers workflow overlay validator"
@@ -1554,15 +1616,18 @@ require_not_contains ".codex/hooks.json" 'tool-surface-budget-report' "hooks do 
 require_not_contains ".codex/hooks.json" 'harness-benchmark-report' "hooks do not auto-run harness benchmark report"
 require_not_contains ".codex/hooks.json" 'live-eval-profile-report' "hooks do not auto-run live eval profile report"
 require_not_contains ".codex/hooks.json" 'workflow-value-report' "hooks do not auto-run workflow value report"
+require_not_contains ".codex/hooks.json" 'create-task-archive' "hooks do not auto-run task archive helper"
 require_not_contains ".agents/skills/ship-check/SKILL.md" 'tool-surface-budget-report' "ship-check does not require tool surface budget report"
 require_not_contains ".agents/skills/ship-check/SKILL.md" 'harness-benchmark-report' "ship-check does not require harness benchmark report"
 require_not_contains ".agents/skills/ship-check/SKILL.md" 'live-eval-profile-report' "ship-check does not require live eval profile report"
 require_not_contains ".agents/skills/ship-check/SKILL.md" 'workflow-value-report' "ship-check does not require workflow value report"
+require_not_contains ".agents/skills/ship-check/SKILL.md" 'create-task-archive' "ship-check does not auto-run task archive helper"
 require_not_contains ".agents/scripts/validate-task-closeout.py" 'tool-surface-budget-report' "closeout bundle does not require tool surface budget report"
 require_not_contains ".agents/scripts/validate-task-closeout.py" 'harness-benchmark-report' "closeout bundle does not require harness benchmark report"
 require_not_contains ".agents/scripts/validate-task-closeout.py" 'live-eval-profile-report' "closeout bundle does not require live eval profile report"
 require_not_contains ".agents/scripts/validate-task-closeout.py" 'workflow-value-report' "closeout bundle does not require workflow value report"
-require_not_contains ".agents/scripts/verify-workflow-smoke-fast.sh" 'harness-benchmark-report|tool-surface-budget-report|live-eval-profile-report|workflow-value-report' "fast smoke does not run optional P2 reports"
+require_not_contains ".agents/scripts/validate-task-closeout.py" 'create-task-archive' "closeout bundle does not auto-run task archive helper"
+require_not_contains ".agents/scripts/verify-workflow-smoke-fast.sh" 'harness-benchmark-report|tool-surface-budget-report|live-eval-profile-report|workflow-value-report|create-task-archive' "fast smoke does not run optional P2 reports or archive helper"
 
 sensitive_tmp=$(mktemp -d)
 mkdir -p "$sensitive_tmp/.agent-state/flags"

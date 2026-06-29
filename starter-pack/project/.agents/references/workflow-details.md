@@ -871,10 +871,10 @@ Terminology / exact literals：
 复杂任务收口时必须给出 Knowledge Promotion Decision：
 - Decision values：`promote / defer / none`。
 - 每个 `promote` 或 `defer` 必须记录 Source / Trust Level / Refresh When；不做定时刷新任务，只在触发条件满足时复查。
-- `promote`：已更新 README、architecture-notes、project-conventions、common-pitfalls、requirements-index 或 feature-index。
+- `promote`：已更新 README、architecture-notes、project-conventions、common-pitfalls、requirements-index 或 feature-index，并能通过目标 reference 文件或 `landing evidence` / evidence marker 追溯落地位置。
 - `defer`：结论可能稳定但本轮不更新，写明 owner / follow-up。
 - `none`：没有可沉淀的长期知识，写明原因。
-- 结构校验入口：`.agents/scripts/validate-knowledge-promotion.py --root <project> --findings findings.md --format json`。它只检查 metadata 完整性，不判断知识是否值得沉淀，不创建第二套 tracker；原始 `.agents/templates/` 默认跳过，只有显式 `--check-template` 才检查模板占位。
+- 结构校验入口：`.agents/scripts/validate-knowledge-promotion.py --root <project> --findings findings.md --format json`。它只检查 metadata 完整性和 `promote` landing evidence 是否存在或可引用，不判断知识是否值得沉淀，不自动修改 references，不创建第二套 tracker；原始 `.agents/templates/` 默认跳过，只有显式 `--check-template` 才检查模板占位。
 
 ## Real Task Feedback Loop
 - 真实任务暴露 workflow miss、validator 误报 / 漏报、重复 waiver、重复 failure signature、高价值 reviewer finding、证据缺口或知识沉淀遗漏时，收口阶段记录反馈候选。

@@ -15,6 +15,24 @@ DECISIONS_REQUIRING_METADATA = {"promote", "defer", "already-promoted"}
 PLACEHOLDER_OPTIONS = {"promote", "defer", "none", "not-needed", "already-promoted", "updated", "deferred", "candidate"}
 VALID_DECISIONS = {"promote", "defer", "none", "not-needed", "already-promoted"}
 VALID_RELATIONS = {"", "not-needed", "new", "confirms", "updates", "supersedes", "invalidates"}
+KNOWN_REFERENCE_TARGETS = {
+    "README.md": "README.md",
+    "project-conventions.md": ".agents/references/project-conventions.md",
+    "architecture-notes.md": ".agents/references/architecture-notes.md",
+    "common-pitfalls.md": ".agents/references/common-pitfalls.md",
+    "requirements-index.md": ".agents/references/requirements-index.md",
+    "feature-index.md": ".agents/references/feature-index.md",
+    "tooling-map.md": ".agents/references/tooling-map.md",
+    "browser-regression.md": ".agents/references/browser-regression.md",
+    "terminology.md": ".agents/references/terminology.md",
+}
+LANDING_MARKER_RE = re.compile(r"^(?:evidence|marker):[A-Za-z0-9._:-]+$")
+RUN_EVIDENCE_MARKER_RE = re.compile(
+    r"^\.agent-state/runs/[A-Za-z0-9._-]+/"
+    r"(?:manifest\.json|summary\.md|[A-Za-z0-9._-]*(?:report|result|validation|evidence|marker)[A-Za-z0-9._-]*\.(?:json|md))$"
+)
+REFERENCE_PREFIXES = (".agents/references/", "starter-pack/project/.agents/references/")
+README_TARGETS = {"README.md", "starter-pack/README.md"}
 TRACKER_TERMS = (
     "due date",
     "deadline",
@@ -187,6 +205,15 @@ def row_eval_guard(row: dict[str, str]) -> str:
         or row.get("eval___guard", "")
         or row.get("trigger_eval_guard", "")
         or row.get("trigger_eval___guard", "")
+    )
+
+
+def row_landing_evidence(row: dict[str, str]) -> str:
+    return (
+        row.get("landing_evidence", "")
+        or row.get("landing___evidence", "")
+        or row.get("reference_evidence", "")
+        or row.get("reference___evidence", "")
     )
 
 
@@ -365,6 +392,90 @@ def extract_named_section_value(markdown_text: str, heading: str) -> str:
     return "\n".join(extract_section(markdown_text, heading)).lower()
 
 
+def has_path_escape(value: str) -> bool:
+    if not value or "\\" in value or value.startswith(("/", "~")):
+        return True
+    parts = Path(value).parts
+    return any(part in {"", ".", ".."} for part in parts)
+
+
+def has_symlink_component(root: Path, relative_path: str) -> bool:
+    current = root.resolve()
+    for part in Path(relative_path).parts:
+        current = current / part
+        if current.is_symlink():
+            return True
+    return False
+
+
+def safe_path_under(root: Path, relative_path: str, base_relative_path: str) -> Path | None:
+    if has_path_escape(relative_path):
+        return None
+    root_resolved = root.resolve()
+    base = (root / base_relative_path).resolve(strict=False)
+    candidate = (root / relative_path).resolve(strict=False)
+    try:
+        if not candidate.is_relative_to(base):
+            return None
+    except AttributeError:
+        if candidate != base and base not in candidate.parents:
+            return None
+    try:
+        if has_symlink_component(root_resolved, relative_path):
+            return None
+    except OSError:
+        return None
+    return root / relative_path
+
+
+def candidate_reference_path(root: Path, value: str) -> Path | None:
+    target = clean_cell(value)
+    if not target or is_placeholder(target):
+        return None
+    target = target.split("#", 1)[0].strip()
+    target = target.strip("`")
+    if target in KNOWN_REFERENCE_TARGETS:
+        relative_path = KNOWN_REFERENCE_TARGETS[target]
+        base_relative_path = ".agents/references" if relative_path.startswith(".agents/references/") else "."
+        return safe_path_under(root, relative_path, base_relative_path)
+    if target in README_TARGETS:
+        return safe_path_under(root, target, str(Path(target).parent))
+    for prefix in REFERENCE_PREFIXES:
+        if target.startswith(prefix) and not target.endswith("/"):
+            return safe_path_under(root, target, prefix.rstrip("/"))
+    return None
+
+
+def is_explicit_landing_marker(value: str) -> bool:
+    marker = clean_cell(value).strip("`")
+    if not marker or is_placeholder(marker):
+        return False
+    if ".." in marker or "\\" in marker or any(char.isspace() for char in marker):
+        return False
+    return bool(LANDING_MARKER_RE.fullmatch(marker) or RUN_EVIDENCE_MARKER_RE.match(marker))
+
+
+def validate_promote_landing(root: Path, target: str, row: dict[str, str]) -> str | None:
+    target_path = candidate_reference_path(root, target)
+    if target_path is None:
+        return f"{target}: promote target must be README.md, starter-pack/README.md, or an .agents/references/... reference target"
+    if not target_path.is_file():
+        return f"{target}: promote target reference does not exist; promote requires a landed reference plus landing evidence"
+
+    landing = row_landing_evidence(row)
+    landing_path = candidate_reference_path(root, landing)
+    if landing_path is not None:
+        if landing_path.is_file():
+            return None
+        return f"{target}: promote landing evidence reference does not exist"
+    if is_explicit_landing_marker(landing):
+        return None
+
+    if landing and not is_placeholder(landing):
+        return f"{target}: promote landing evidence must be an existing repo-local reference path or explicit evidence:<id> / marker:<id> / .agent-state/runs/<run_id>/... marker"
+    return f"{target}: promote requires landing evidence pointing to the landed reference or evidence marker"
+
+
 def extract_risk_tier(markdown_text: str) -> str | None:
     return wr.extract_risk_tier(markdown_text)
 
@@ -418,6 +529,9 @@ def validate(
         task_plan_text = task_plan_path.read_text(encoding="utf-8")
     if progress_path is not None and progress_path.is_file():
         progress_text = progress_path.read_text(encoding="utf-8")
+    root = findings_path.resolve().parent
+    if task_plan_path is not None and task_plan_path.is_absolute():
+        root = task_plan_path.resolve().parent
 
     strict_required = strict_trigger and strict_trigger_required(task_plan_text, progress_text, text)
     rows = extract_table(text, "## Knowledge Promotion")
@@ -476,6 +590,10 @@ def validate(
             errors.append(f"{target}: already-promoted requires reason / owner with reference target")
         if decision == "promote" and action not in {"updated", "deferred"}:
             warnings.append(f"{target}: promote usually expects action=updated or explicit deferred reason")
+        if decision == "promote":
+            landing_error = validate_promote_landing(root, target, row)
+            if landing_error:
+                errors.append(landing_error)
 
     if strict_required and real_decision_rows == 0:
         errors.append("strict trigger requires at least one non-placeholder Knowledge Promotion decision row")
