@@ -470,6 +470,16 @@
 | Evidence | `.agent-state/runs/<run_id>/...` / findings / progress / none |
 | Next action | no action / ask user authorization / update references first / run skill-creator / validate-local-skills / de-projectization check / defer |
 
+## Skill Curator Closeout
+> 仅当引用 `.agent-state/runs/<run_id>/skill-evolution/curator-report.json` 且报告含 `human_needed` 时填写；这是主动向用户抛 bounded question / disposition 的记录，不是授权自动创建、更新、安装、启用或全局化 skill/plugin。
+
+| item | value |
+|---|---|
+| Curator report | not-needed / `.agent-state/runs/<run_id>/skill-evolution/curator-report.json` |
+| Human-needed surfaced | not-needed / yes / asked-user / recorded / deferred / rejected / user-approved |
+| Human-needed items | none / item names |
+| Question / disposition | record-only / ask-user:<question> / reject:<reason> / defer:<reason> / user-approved-scope:<scope> |
+
 ## Defect Status
 > 仅在 bugfix、回归、测试失败、生产问题或用户可复现异常时填写；非缺陷任务可写 `not-needed`。
 

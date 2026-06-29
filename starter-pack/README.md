@@ -175,6 +175,7 @@ Red-team checklist 融入 `code_review.md`，不是独立 gate：
 - 项目需要时优先做 repo-local skill，让项目根 `AGENTS.md`、三文件、Risk Tier 和验证矩阵约束它。
 
 接入外部 skill 前先做 External Skill Intake：
+- 如果需要先盘点当前 Codex 可见 skill / plugin / config 表面，运行 `.agents/scripts/runtime-skill-surface-report.py --root . --format json`；它只读元数据并脱敏原始配置，不安装、不启用、不调用 MCP/app/network。
 - 是否与 `requirements-to-plan`、`planning-with-files`、`ship-check`、`code_review.md` 或三文件重复。
 - 是否会创建第二套 plan、issue、triage、progress、handoff 或 release 状态。
 - trigger eval：列出 positive prompts、negative prompts，确认它该触发时触发、不该触发时不触发。
@@ -609,3 +610,5 @@ starter pack 已提供 `.agents/skills/planning-with-files/SKILL.md`。该 skill
 这条规则只约束 repo-local workflow skill 的制作质量，不会把项目知识写入全局 Codex Home。普通任务发现重复 SOP 时，只能先写入 `findings.md` 的 `Local Skill Candidate Log` 和 `progress.md` 的收口评估；`recommend-create` / `recommend-promote` 不是授权，不能自动创建、自动更新或自动全局化。
 
 如需盘点 repo-local skill 使用和候选信号，可运行 `.agents/scripts/skill-curator-report.py`。该脚本只生成报告，不创建、不更新、不推广、不安装 skill。
+
+如果 curator 报告写入 `.agent-state/runs/<run_id>/skill-evolution/curator-report.json` 且包含 `human_needed`，任务收口必须在 `progress.md#Skill Curator Closeout` 主动记录 bounded question 或 disposition。`human_needed` 仍不是授权；创建、更新、安装、启用插件/MCP 或全局推广都要用户明确同意。

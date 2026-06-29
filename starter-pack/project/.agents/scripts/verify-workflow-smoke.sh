@@ -126,6 +126,7 @@ require_file ".agents/scripts/validate-external-content-boundary.py"
 require_file ".agents/scripts/context-select.py"
 require_file ".agents/scripts/skill-curator-report.py"
 require_file ".agents/scripts/validate-skill-curator-report.py"
+require_file ".agents/scripts/runtime-skill-surface-report.py"
 require_file ".agents/scripts/search-workflow-history.py"
 if [[ -x "$ROOT/.agents/scripts/search-workflow-history.py" ]]; then
   pass "search-workflow-history.py is directly executable"
@@ -143,12 +144,26 @@ require_file ".agent-state/README.md"
 agents_bytes="$(wc -c < "$ROOT/AGENTS.md" | tr -d ' ')"
 if (( agents_bytes <= 28672 )); then
   pass "AGENTS.md byte budget stays thin (${agents_bytes} bytes)"
-elif (( agents_bytes <= 32768 )); then
-  pass "AGENTS.md byte budget warning threshold only (${agents_bytes} bytes)"
-  printf 'warn: AGENTS.md exceeds 28 KiB soft budget; keep future rules in references\n' >&2
 else
-  fail "AGENTS.md exceeds 32 KiB hard budget (${agents_bytes} bytes)"
+  fail "AGENTS.md exceeds 28 KiB thin-root budget (${agents_bytes} bytes); move details to references"
 fi
+
+require_contains "AGENTS.md" '本文件是复杂任务定义的唯一权威来源' "AGENTS remains project routing authority"
+require_contains "AGENTS.md" '不为小任务加载三文件' "AGENTS preserves fast-path context budget"
+require_contains "AGENTS.md" 'G14_STRUCTURAL_INDEX' "AGENTS indexes Structural Index gate"
+require_contains "AGENTS.md" 'G16_ROLE_REVIEWER' "AGENTS indexes Role Reviewer gate"
+require_contains "AGENTS.md" 'G18_RELEASE_SOURCE' "AGENTS indexes Release Source gate"
+require_contains "AGENTS.md" 'Policy-Auto Reviewer' "AGENTS keeps Policy-Auto reviewer boundary"
+require_contains "AGENTS.md" 'Release Artifact Source Gate' "AGENTS keeps release source trigger"
+require_contains "AGENTS.md" '不自动生成图谱或代码索引' "AGENTS keeps no-auto-index structural guard"
+require_not_contains "AGENTS.md" 'dirty worktree 新包必须包含 `intended-source-files\.json`' "AGENTS does not embed release packet schema details"
+require_not_contains "AGENTS.md" '数量上限、typed start result、fallback、packet schema' "AGENTS does not embed reviewer packet implementation details"
+require_contains ".agents/references/workflow-details.md" '^## Push / Commit / Delivery Cleanup$' "workflow details owns Push / Commit / Delivery Cleanup details"
+require_contains ".agents/references/workflow-details.md" 'classify-worktree-dirty\.py' "workflow details routes dirty classifier details"
+require_contains ".agents/references/workflow-details.md" 'Red-team' "workflow details carries Push Gate red-team detail"
+require_contains ".agents/references/workflow-details.md" 'Tooling gaps' "workflow details carries release tooling gap detail"
+require_contains ".agents/references/workflow-details.md" 'runtime data' "workflow details carries runtime data blocker detail"
+require_contains ".agents/references/workflow-details.md" 'post-submit closeout' "workflow details carries post-submit closeout detail"
 
 require_file ".agents/evals/case-06-graphify-refresh.md"
 require_file ".agents/evals/case-13-brainstorming-design-gate.md"
@@ -250,6 +265,10 @@ require_contains ".agents/references/workflow-details.md" 'source_confidence=sou
 require_contains ".agents/scripts/validate-task-closeout.py" 'Source Roots / Repos Touched' "task closeout validates source roots touched"
 require_contains ".agents/scripts/validate-task-closeout.py" 'git-commit-' "task closeout distinguishes git commit refs from run ids"
 require_contains ".agents/scripts/validate-task-closeout.py" 'bounded-next-step-only' "task closeout exposes focused bounded next-step mode"
+require_contains ".agents/scripts/validate-task-closeout.py" 'Skill Curator Closeout' "task closeout surfaces skill curator human-needed decisions"
+require_contains ".agents/scripts/validate-skill-curator-report.py" 'plugin/MCP/hook' "skill curator validator treats plugin/MCP/hook capability as human-needed"
+require_contains ".agents/references/validator-map.md" 'Runtime skill/plugin surface report' "validator map indexes runtime skill/plugin surface report"
+require_contains ".agents/references/validator-map.md" 'does not install, enable, update, remove' "runtime skill/plugin surface report remains report-only"
 require_contains ".agents/scripts/validate-release-artifact-source.py" 'historical-packet' "release source validator supports historical packet scope"
 require_contains ".agents/evals/case-57-source-roots-and-typed-evidence.md" 'source-file:<root_id>:<path>' "case-57 covers typed source-file evidence refs"
 require_contains ".agents/templates/task_plan.md" 'test oracle / independence' "task plan template records test oracle independence"
@@ -491,6 +510,29 @@ if python_syntax_check "$ROOT/.agents/scripts/validate-skill-curator-report.py";
   pass "validate-skill-curator-report.py syntax"
 else
   fail "validate-skill-curator-report.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/runtime-skill-surface-report.py"; then
+  pass "runtime-skill-surface-report.py syntax"
+else
+  fail "runtime-skill-surface-report.py syntax"
+fi
+
+if [[ -x "$ROOT/.agents/scripts/runtime-skill-surface-report.py" ]]; then
+  pass "runtime-skill-surface-report.py is directly executable"
+else
+  fail "runtime-skill-surface-report.py is directly executable"
+fi
+
+mkdir -p "$SMOKE_TMP/codex-home"
+if "$ROOT/.agents/scripts/runtime-skill-surface-report.py" \
+  --root "$ROOT" \
+  --codex-home "$SMOKE_TMP/codex-home" \
+  --format json \
+  | python3 -m json.tool >/dev/null; then
+  pass "runtime-skill-surface-report.py emits valid JSON"
+else
+  fail "runtime-skill-surface-report.py emits valid JSON"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/search-workflow-history.py"; then

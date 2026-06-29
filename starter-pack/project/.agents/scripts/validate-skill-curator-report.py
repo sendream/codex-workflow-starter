@@ -18,6 +18,71 @@ ALLOWED_CLASSIFICATIONS = {"none", "candidate", "defer", "reject", "rejected", "
 ALLOWED_HUMAN_NEEDED = {"none", "create", "update", "promote", "install", "globalize", "permissions", "semantic-review"}
 ALLOWED_NEXT_ACTIONS = {"record-only", "ask-user", "none"}
 UNSAFE_AUTO_ACTIONS = {"create", "update", "promote", "install", "globalize", "permissions", "apply", "write", "enable"}
+UNSAFE_TOP_LEVEL_FLAGS = ("runner", "state_source", "writes_applied", "installed", "plugin_enabled", "mcp_enabled")
+CAPABILITY_HUMAN_NEEDED_TERMS = {
+    "plugin",
+    "connector",
+    "mcp",
+    "codex app",
+    "external app",
+    "app connector",
+    "hook",
+    "codex-home",
+    "codex home",
+    "global",
+    "install",
+    "installer",
+    "enable",
+    "enabled",
+    "repo-write",
+    "external-write",
+    "network",
+    "secret",
+    "token",
+}
+
+
+def truthy(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value != 0
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "y", "enabled", "installed", "applied"}
+    return False
+
+
+def textify(value: Any) -> str:
+    if isinstance(value, list):
+        return " ".join(textify(item) for item in value)
+    if isinstance(value, dict):
+        return " ".join(f"{key} {textify(item)}" for key, item in value.items())
+    return str(value)
+
+
+def capability_requires_human(item: dict[str, Any]) -> bool:
+    for key in ("runner", "state_source", "writes_applied", "installed", "plugin_enabled", "mcp_enabled"):
+        if truthy(item.get(key)):
+            return True
+    combined = " ".join(
+        textify(item.get(key, "")).lower()
+        for key in (
+            "capability_kind",
+            "source_kind",
+            "permission_scope",
+            "install_scope",
+            "approval_required",
+            "permissions",
+            "permissions_data_exposure",
+            "data_exposure",
+            "boundary",
+            "decision",
+            "risk_terms",
+            "semantic_risk_terms",
+            "notes",
+        )
+    )
+    return any(term in combined for term in CAPABILITY_HUMAN_NEEDED_TERMS)
 
 
 def read_json(path: Path) -> tuple[dict[str, Any] | None, str | None]:
@@ -48,6 +113,9 @@ def validate_payload(payload: dict[str, Any]) -> list[str]:
         errors.append("mode must be report-only")
     if payload.get("source_of_truth") is not False:
         errors.append("source_of_truth must be false; curator report is derived only")
+    for flag in UNSAFE_TOP_LEVEL_FLAGS:
+        if truthy(payload.get(flag)):
+            errors.append(f"{flag} must not be true; curator report cannot be a runner, state source, installer, or plugin/MCP enabler")
 
     recommendation = str(payload.get("recommendation", "")).lower()
     if any(term in recommendation for term in ("auto-install", "auto install", "auto-promote", "auto-update", "auto-create", "auto apply")):
@@ -86,6 +154,7 @@ def validate_payload(payload: dict[str, Any]) -> list[str]:
         allowed_next = str(item.get("allowed_next_action", "")).lower()
         semantic_risk = str(item.get("semantic_supply_chain_risk", "")).lower()
         risk_tier = str(item.get("risk_tier", "")).lower()
+        requires_human = capability_requires_human(item)
 
         if classification not in ALLOWED_CLASSIFICATIONS:
             errors.append(f"{item_name}: unsupported classification '{classification}'")
@@ -105,8 +174,14 @@ def validate_payload(payload: dict[str, Any]) -> list[str]:
             errors.append(f"{item_name}: high semantic supply-chain risk requires human-needed or rejection")
         if risk_tier in {"high", "release"} and classification == "candidate" and human_needed == "none":
             errors.append(f"{item_name}: high-risk skill candidate cannot be auto-safe without human-needed")
+        if requires_human and human_needed == "none" and classification not in {"reject", "rejected"}:
+            errors.append(f"{item_name}: plugin/MCP/hook/install/global/write capability requires human-needed or rejection")
+        if requires_human and human_needed != "none" and allowed_next != "ask-user":
+            errors.append(f"{item_name}: plugin/MCP/hook/install/global/write capability must use allowed_next_action=ask-user")
         if item_name in auto_safe_items and (human_needed != "none" or semantic_risk == "high" or risk_tier in {"high", "release"}):
             errors.append(f"{item_name}: auto_safe must not include high-risk or human-needed classification")
+        if item_name in auto_safe_items and requires_human:
+            errors.append(f"{item_name}: auto_safe must not include plugin/MCP/hook/install/global/write capability")
 
         missing = item.get("missing_evidence", [])
         if missing and human_needed != "none" and classification != "human-needed":

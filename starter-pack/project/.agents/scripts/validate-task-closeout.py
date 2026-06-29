@@ -78,6 +78,7 @@ ROLE_PACKET_RE = re.compile(
 )
 CAMPAIGN_MANIFEST_RE = re.compile(r"\.agent-state/runs/[A-Za-z0-9._-]+/multi-agent-campaign/campaign-manifest\.json")
 EXTERNAL_BOUNDARY_RE = re.compile(r"\.agent-state/runs/[A-Za-z0-9._-]+/external-content-boundary\.json")
+SKILL_CURATOR_REPORT_RE = re.compile(r"\.agent-state/runs/[A-Za-z0-9._-]+/skill-evolution/curator-report\.json")
 UI_BROWSER_SIGNAL_RE = re.compile(
     r"\b(ui|browser|frontend|visual|screenshot|playwright|cypress)\b|界面|页面|浏览器|截图|视觉",
     re.IGNORECASE,
@@ -818,6 +819,138 @@ def referenced_dynamic_agent_campaigns(progress_text: str) -> list[str]:
     return sorted(campaigns)
 
 
+def referenced_skill_curator_reports(task_plan_text: str, progress_text: str, findings_text: str | None) -> list[str]:
+    paths: set[str] = set()
+    for text in (task_plan_text, progress_text, findings_text or ""):
+        for match in SKILL_CURATOR_REPORT_RE.findall(text):
+            paths.add(clean(match))
+    return sorted(paths)
+
+
+def human_needed_items(payload: dict[str, Any]) -> list[str]:
+    rows = payload.get("human_needed", [])
+    if not isinstance(rows, list):
+        return []
+    result: list[str] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        item = clean(str(row.get("item", "")))
+        if item:
+            result.append(item)
+    return result
+
+
+def skill_curator_closeout_surface(progress_text: str, report_path: str, payload: dict[str, Any]) -> dict[str, Any]:
+    items = human_needed_items(payload)
+    if not items:
+        return {"status": "pass", "human_needed_items": [], "errors": []}
+
+    rows = extract_table(progress_text, "## Skill Curator Closeout")
+    errors: list[str] = []
+    if not rows:
+        return {
+            "status": "fail",
+            "human_needed_items": items,
+            "errors": ["skill curator human-needed items require progress.md#Skill Curator Closeout"],
+        }
+
+    values: dict[str, str] = {}
+    for row in rows:
+        key = normalize_key(row.get("item", "") or row.get("field", "") or row.get("key", ""))
+        value = clean(row.get("value", ""))
+        if key:
+            values[key] = value
+
+    section = section_text(progress_text, "## Skill Curator Closeout")
+    surfaced = clean(values.get("human-needed_surfaced", values.get("human_needed_surfaced", ""))).lower()
+    report_value = clean(values.get("curator_report", values.get("report", "")))
+    disposition = clean(
+        values.get(
+            "question___disposition",
+            values.get("question_disposition", values.get("disposition", values.get("next_action", ""))),
+        )
+    )
+    if report_path not in section and report_path not in report_value:
+        errors.append(f"Skill Curator Closeout must cite referenced curator report: {report_path}")
+    if surfaced not in {"yes", "asked-user", "recorded", "deferred", "rejected", "user-approved", "record-only"}:
+        errors.append("Skill Curator Closeout must set Human-needed surfaced=yes/asked-user/recorded/deferred/rejected/user-approved")
+    if not disposition or is_placeholder(disposition) or is_not_needed_like(disposition):
+        errors.append("Skill Curator Closeout needs a bounded question or disposition for human-needed items")
+    if not any(token in disposition.lower() for token in ("ask", "user", "record", "reject", "defer", "approved", "question", "人工", "用户", "记录", "拒绝", "延期")):
+        errors.append("Skill Curator Closeout disposition must show ask-user, record-only, reject, defer, or approved-scope")
+    for item in items:
+        if item not in section:
+            errors.append(f"Skill Curator Closeout must mention human-needed item: {item}")
+    return {"status": "pass" if not errors else "fail", "human_needed_items": items, "errors": errors}
+
+
+def validate_referenced_skill_curator_reports(
+    root: Path,
+    scripts: Path,
+    task_plan_text: str,
+    progress_text: str,
+    findings_text: str | None,
+    require_existing_artifacts: bool,
+) -> tuple[dict[str, Any], list[str]]:
+    report_paths = referenced_skill_curator_reports(task_plan_text, progress_text, findings_text)
+    check: dict[str, Any] = {"paths": report_paths, "status": "pass", "reports": {}}
+    errors: list[str] = []
+    for report_path in report_paths:
+        report_file = root / report_path
+        try:
+            resolved_report = report_file.resolve(strict=False)
+            resolved_report.relative_to(root.resolve())
+        except ValueError:
+            check["status"] = "fail"
+            errors.append(f"referenced skill curator report escapes project root: {report_path}")
+            continue
+        if report_file.is_symlink():
+            check["status"] = "fail"
+            errors.append(f"referenced skill curator report must not be a symlink: {report_path}")
+            continue
+        if require_existing_artifacts and not report_file.is_file():
+            check["status"] = "fail"
+            errors.append(f"referenced skill curator report is missing: {report_path}")
+            continue
+        if not report_file.is_file():
+            check["status"] = "fail"
+            errors.append(f"referenced skill curator report is missing: {report_path}")
+            continue
+        command = [
+            sys.executable,
+            str(scripts / "validate-skill-curator-report.py"),
+            "--root",
+            str(root),
+            "--report",
+            report_path,
+            "--format",
+            "json",
+        ]
+        result = run_validator(f"skill_curator_report:{report_path}", command, root)
+        report_check: dict[str, Any] = {
+            "status": result["status"],
+            "returncode": result["returncode"],
+            "details": result["json"] if result["json"] is not None else result["stdout"],
+        }
+        if result["returncode"] != 0:
+            check["status"] = "fail"
+            errors.append(f"skill curator report validator failed: {report_path}")
+        else:
+            try:
+                payload = json.loads(report_file.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                payload = {}
+            if isinstance(payload, dict):
+                surface = skill_curator_closeout_surface(progress_text, report_path, payload)
+                report_check["human_needed_surface"] = surface
+                if surface["status"] != "pass":
+                    check["status"] = "fail"
+                    errors.extend(surface["errors"])
+        check["reports"][report_path] = report_check
+    return check, errors
+
+
 def packets_requiring_role_review_result(progress_text: str, packet_paths: list[str]) -> set[str]:
     required: set[str] = set()
     started = started_role_reviewer(progress_text)
@@ -1186,6 +1319,17 @@ def validate(
         warnings.append("risk tier / impact scope do not require fail-closed closeout; focused validation is enough")
         for blocked_step in blocked_post_commit_closeout_steps(progress_text):
             errors.append(f"Workflow Trace {blocked_step}; resolve post-commit closeout before final handoff")
+        skill_curator_check, skill_curator_errors = validate_referenced_skill_curator_reports(
+            root,
+            scripts,
+            task_plan_text,
+            progress_text,
+            findings_text,
+            require_existing_artifacts=False,
+        )
+        if skill_curator_check.get("paths"):
+            checks["referenced_skill_curator_reports"] = skill_curator_check
+            errors.extend(skill_curator_errors)
         if post_commit_closeout_requested(progress_text, include_post_commit_closeout):
             command = [
                 sys.executable,
@@ -1451,6 +1595,18 @@ def validate(
         if result["returncode"] != 0:
             checks["referenced_dynamic_agent_campaigns"]["status"] = "fail"
             errors.append(f"dynamic agent campaign validator failed: {campaign_path}")
+
+    skill_curator_check, skill_curator_errors = validate_referenced_skill_curator_reports(
+        root,
+        scripts,
+        task_plan_text,
+        progress_text,
+        findings_text,
+        require_existing_artifacts=require_existing_artifacts,
+    )
+    if skill_curator_check.get("paths"):
+        checks["referenced_skill_curator_reports"] = skill_curator_check
+        errors.extend(skill_curator_errors)
 
     run_ids = sorted(
         set(evidence_referenced_run_ids(task_plan_text, progress_text, findings_text))

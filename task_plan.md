@@ -1,10 +1,10 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260628-skill-curator-v2`
-- Current task: implement the approved report-only skill evolution curator and validation hardening.
-- User request: start implementing the agreed skill evolution optimizations, following the fixed repair flow and using multi-agent review where useful.
-- Current phase: validation.
+- Active task id: `20260629-agents-thin-root-hardening`
+- Current task: implement the approved `AGENTS.md` thin-root optimization and routing smoke hardening.
+- User request: optimize after multi-agent / best-practice review, following the fixed repair flow and using subagent review where useful.
+- Current phase: validated.
 
 ## Workflow Routing
 | item | value |
@@ -13,43 +13,38 @@
 | Impact Scope | file-linked |
 | Repo Class | workflow-source-repo |
 | Task path | complex-task path |
-| Reason | Updates starter-pack scripts, templates, docs, and evals for report-only skill governance; no business project or global Codex Home changes. |
+| Reason | Changes canonical starter-pack routing instructions, workflow details, smoke checks, and root task state; no business project or global Codex Home changes. |
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| R1 | Upgrade skill curator from inventory-only to report-only risk classification. | `skill-curator-report.py` emits schema_version, classifications, human_needed, auto_safe, semantic supply-chain risk, and no writes. | behavior eval |
-| R2 | Add deterministic validation for curator report boundaries. | `validate-skill-curator-report.py` rejects auto-write/install/promotion, high-risk auto_safe, and missing human_needed summaries. | behavior eval |
-| R3 | Strengthen repo-local skill quality checks without breaking default compatibility. | `validate-local-skills.py --strict-quality` checks trigger breadth, required safety/validation sections, references boundary, and project-specific literals. | behavior eval |
-| R4 | Update templates/docs/eval map for external skill intake and skill governance. | Templates include semantic risk / permission exposure fields; validator map and case-58 cover the new workflow. | smoke / workflow eval |
-| R5 | Bring starter-pack repo-local skills up to strict quality shape. | Each repo-local `SKILL.md` has `Forbidden Actions`, `Validation`, and `References Boundary` sections without becoming a second AGENTS or project fact source. | strict local skill validator |
+| R1 | Reduce default `starter-pack/project/AGENTS.md` context load while preserving top-level authority. | Project AGENTS stays under the 28 KiB thin-root budget and still contains gate IDs / routing anchors for Structural Index, Role Reviewer, Release Source, Policy-Auto, and no-auto-index. | smoke / byte check |
+| R2 | Move detailed Push Gate execution rules out of project AGENTS without weakening blockers. | `workflow-details.md` owns dirty classifier, Red-team, tooling gaps, runtime data, waiver, and post-submit closeout details. | smoke / review |
+| R3 | Add deterministic guardrails against root-rule drift. | `verify-workflow-smoke.sh` fails if project AGENTS exceeds the thin-root budget or loses key routing anchors. | smoke |
+| R4 | Preserve prior unsubmitted skill/plugin governance work. | Existing unsubmitted files are not reverted; new changes are additive and tracked separately in `progress.md`. | git diff / status |
 
 ## Scope
 - In scope:
-  - `docs/skill-evolution-management-plan.md`
-  - `starter-pack/project/.agents/scripts/skill-curator-report.py`
-  - `starter-pack/project/.agents/scripts/validate-skill-curator-report.py`
-  - `starter-pack/project/.agents/scripts/validate-local-skills.py`
-  - skill evolution templates, validator map, smoke/eval cases
-  - repo-local `SKILL.md` quality sections
+  - `starter-pack/project/AGENTS.md`
+  - `starter-pack/project/.agents/references/workflow-details.md`
+  - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
   - root `task_plan.md`, `findings.md`, `progress.md`
 - Out of scope:
-  - external skill installation
   - business project sync
   - global Codex Home changes
-  - automatic skill creation / update / promotion
+  - full profile hook deployment to this source repo
+  - changing Role Reviewer, CodeGraph, Release Source, or skill governance semantics beyond routing / documentation placement
 
 ## Negative Constraints
-- Do not turn the design into a runner or second state source.
-- Do not authorize automatic skill self-update, automatic install, or automatic global promotion.
-- Do not copy third-party skill content into the starter pack.
-- Do not write business project facts, hosts, accounts, or deployment details into the plan.
+- Do not remove top-level trigger conditions, gate IDs, or authorization boundaries from project AGENTS.
+- Do not turn `workflow-details.md` into a second state source or runtime runner.
+- Do not weaken Review / Audit Read-Only Boundary, Policy-Auto limits, Release Artifact Source Gate, Structural Index no-auto-index, Push Gate blockers, or sensitive operation rules.
+- Do not revert previous unsubmitted skill/plugin governance changes.
 
 ## Verification Matrix
 | acceptance | verification method | command / evidence | status |
 |---|---|---|---|
-| R1 | behavior eval | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | pass |
-| R2 | behavior eval | curator report validator positive/negative cases | pass |
-| R3 | behavior eval | strict-quality positive and negative fixtures | pass |
-| R4 | workflow smoke/eval | `sh starter-pack/project/.agents/scripts/run-workflow-evals.sh`; `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass |
-| R5 | strict skill quality validator | `python3 starter-pack/project/.agents/scripts/validate-local-skills.py --root starter-pack/project --strict-quality --format json` | pass |
+| R1 | byte / smoke | `wc -c starter-pack/project/AGENTS.md`; `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass |
+| R2 | deterministic smoke + review | smoke anchors for workflow details and post-review | pass |
+| R3 | smoke | `verify-workflow-smoke.sh` new AGENTS routing assertions | pass |
+| R4 | diff review | `git status --short`; scoped diff review | pass |

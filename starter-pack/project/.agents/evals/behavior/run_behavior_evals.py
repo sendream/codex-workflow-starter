@@ -3460,6 +3460,13 @@ description: Use when a repo-local release helper SOP is explicitly requested fo
 |---|---|---|---|---|---|---|
 | external-global-skill | trial | official / standard | global enablement helper | none | not-needed | Codex Home global approval required |
 """
+    elif kind == "external-plugin-human-needed":
+        local_row = "| not-needed | none | not-needed | none | not-needed | not-needed | not-needed | not-needed | none | not-needed |\n"
+        progress_external = """## External Skill Intake
+| candidate | decision | source / trust | reason | permissions / data exposure | semantic risk | boundary / owner |
+|---|---|---|---|---|---|---|
+| external-plugin-skill | trial | community / unknown | plugin and MCP capability helper | plugin / MCP / hook / Codex Home enable | permission_laundering | human approval required |
+"""
     else:
         raise ValueError(f"unknown skill curator fixture kind: {kind}")
     write(
@@ -3487,6 +3494,122 @@ description: Use when a repo-local release helper SOP is explicitly requested fo
 | Next action | no action |
 """,
     )
+
+
+def runtime_skill_surface_fixture(root: Path) -> Path:
+    codex_home = root / ".codex-home"
+    write(
+        root / ".agents" / "skills" / "project-helper" / "SKILL.md",
+        """---
+name: project-helper
+description: Use when explicitly asked to inspect project helper skill visibility.
+---
+
+# Project Helper
+""",
+    )
+    write(
+        codex_home / "skills" / "global-helper" / "SKILL.md",
+        """---
+name: global-helper
+description: Use when explicitly asked to inspect global helper skill visibility.
+allowed-tools: Bash
+---
+
+# Global Helper
+""",
+    )
+    write(
+        codex_home / "plugins" / "cache" / "demo" / ".codex-plugin" / "plugin.json",
+        json.dumps({"name": "demo-plugin", "version": "1.0.0", "mcpServers": {"demo": {}}}),
+    )
+    write(codex_home / "config.toml", "token = 'SECRET_VALUE_SHOULD_NOT_LEAK'\n")
+    return codex_home
+
+
+def skill_curator_closeout_fixture(root: Path, kind: str) -> None:
+    low_closeout_fixture(root)
+    report_path = root / ".agent-state" / "runs" / "r1" / "skill-evolution" / "curator-report.json"
+    outside_report = root.parent / f"{root.name}-outside-curator-report.json"
+    if kind == "symlink-outside":
+        report = {
+            "schema_version": 1,
+            "mode": "report-only",
+            "source_of_truth": False,
+            "recommendation": "report-only",
+            "auto_safe": [],
+            "human_needed": [
+                {"item": "OUTSIDE_SECRET_ITEM", "type": "update", "reason": "must not leak from outside symlink"}
+            ],
+            "classifications": [],
+        }
+        write(outside_report, json.dumps(report, ensure_ascii=False, indent=2))
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.symlink_to(outside_report)
+        progress_path = root / "progress.md"
+        progress_text = progress_path.read_text(encoding="utf-8")
+        progress_text += "\n## Skill Evolution Evidence\n- Curator report: `.agent-state/runs/r1/skill-evolution/curator-report.json`\n"
+        write(progress_path, progress_text)
+        return
+    if kind == "no-human-needed":
+        report = {
+            "schema_version": 1,
+            "mode": "report-only",
+            "source_of_truth": False,
+            "recommendation": "report-only",
+            "auto_safe": [{"item": "release-helper", "classification": "candidate", "allowed_next_action": "record-only"}],
+            "human_needed": [],
+            "classifications": [
+                {
+                    "item": "release-helper",
+                    "classification": "candidate",
+                    "human_needed_type": "none",
+                    "risk_tier": "low",
+                    "evidence_score": 2,
+                    "missing_evidence": [],
+                    "semantic_supply_chain_risk": "low",
+                    "allowed_next_action": "record-only",
+                }
+            ],
+        }
+    else:
+        report = {
+            "schema_version": 1,
+            "mode": "report-only",
+            "source_of_truth": False,
+            "recommendation": "report-only",
+            "auto_safe": [],
+            "human_needed": [
+                {"item": "release-helper", "type": "update", "reason": "bounded update requires explicit user approval"}
+            ],
+            "classifications": [
+                {
+                    "item": "release-helper",
+                    "classification": "human-needed",
+                    "human_needed_type": "update",
+                    "risk_tier": "standard",
+                    "evidence_score": 2,
+                    "missing_evidence": [],
+                    "semantic_supply_chain_risk": "low",
+                    "allowed_next_action": "ask-user",
+                }
+            ],
+        }
+    write(report_path, json.dumps(report, ensure_ascii=False, indent=2))
+    progress_path = root / "progress.md"
+    progress_text = progress_path.read_text(encoding="utf-8")
+    progress_text += "\n## Skill Evolution Evidence\n- Curator report: `.agent-state/runs/r1/skill-evolution/curator-report.json`\n"
+    if kind == "surface-human-needed":
+        progress_text += """
+## Skill Curator Closeout
+| item | value |
+|---|---|
+| Curator report | `.agent-state/runs/r1/skill-evolution/curator-report.json` |
+| Human-needed surfaced | yes |
+| Human-needed items | release-helper |
+| Question / disposition | asked-user: recommend record-only until explicit update approval |
+"""
+    write(progress_path, progress_text)
 
 
 def archive_hygiene_fixture(root: Path, kind: str) -> None:
@@ -11693,6 +11816,19 @@ def main() -> int:
                     "semantic_risk": "high",
                 },
             ),
+            (
+                "skill-curator-external-plugin",
+                "external-plugin-human-needed",
+                {
+                    "item": "external-plugin-skill",
+                    "classification": "human-needed",
+                    "human_needed_type": "permissions",
+                    "allowed_next_action": "ask-user",
+                    "auto_safe": False,
+                    "missing_evidence": True,
+                    "semantic_risk": "high",
+                },
+            ),
         ):
             skill_curator_fixture(tmp_root / dirname, kind)
             before_snapshot = relative_file_snapshot(tmp_root / dirname)
@@ -11812,6 +11948,67 @@ def main() -> int:
             result.stderr + ("\n" + parse_error if parse_error else ""),
         )
 
+        unsafe_surface_report = tmp_root / "skill-curator-unsafe-surface" / ".agent-state/runs/r1/skill-evolution/curator-report.json"
+        write(
+            unsafe_surface_report,
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "mode": "report-only",
+                    "source_of_truth": False,
+                    "runner": True,
+                    "installed": True,
+                    "plugin_enabled": True,
+                    "recommendation": "report-only",
+                    "auto_safe": [],
+                    "human_needed": [],
+                    "classifications": [
+                        {
+                            "item": "external-plugin-skill",
+                            "classification": "candidate",
+                            "human_needed_type": "none",
+                            "risk_tier": "standard",
+                            "evidence_score": 1,
+                            "missing_evidence": [],
+                            "semantic_supply_chain_risk": "low",
+                            "allowed_next_action": "record-only",
+                            "capability_kind": "plugin",
+                            "permission_scope": "mcp hook codex-home enable",
+                            "permissions_data_exposure": "plugin / MCP / hook / Codex Home enable",
+                            "risk_terms": ["plugin", "mcp", "hook", "codex home"],
+                        }
+                    ],
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-skill-curator-report.py"),
+                "--root",
+                str(tmp_root / "skill-curator-unsafe-surface"),
+                "--report",
+                str(unsafe_surface_report),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        payload, parse_error = parse_json_result(result.stdout)
+        errors = payload.get("errors", []) if isinstance(payload.get("errors", []), list) else []
+        failures += expect(
+            "skill curator report validator rejects runner/state/plugin installer surface",
+            result.returncode != 0
+            and not parse_error
+            and payload.get("status") == "fail"
+            and any("runner" in str(error).lower() for error in errors)
+            and any("plugin/mcp/hook" in str(error).lower() for error in errors),
+            result.stdout,
+            result.stderr + ("\n" + parse_error if parse_error else ""),
+        )
+
         cross_report = tmp_root / "skill-curator-cross-invalid" / ".agent-state/runs/r1/skill-evolution/curator-report.json"
         write(
             cross_report,
@@ -11916,6 +12113,38 @@ def main() -> int:
             and not parse_error
             and payload.get("status") == "pass"
             and int(payload.get("checked_classifications", 0)) == 1,
+            result.stdout,
+            result.stderr + ("\n" + parse_error if parse_error else ""),
+        )
+
+        runtime_surface_root = tmp_root / "runtime-skill-surface"
+        codex_home = runtime_skill_surface_fixture(runtime_surface_root)
+        before_snapshot = relative_file_snapshot(runtime_surface_root)
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "runtime-skill-surface-report.py"),
+                "--root",
+                str(runtime_surface_root),
+                "--codex-home",
+                str(codex_home),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        after_snapshot = relative_file_snapshot(runtime_surface_root)
+        payload, parse_error = parse_json_result(result.stdout)
+        failures += expect(
+            "runtime skill surface report is read-only, summarizes skills/plugins, and redacts raw config",
+            result.returncode == 0
+            and not parse_error
+            and payload.get("mode") == "report-only"
+            and payload.get("source_of_truth") is False
+            and payload.get("counts", {}).get("skills", 0) >= 2
+            and payload.get("counts", {}).get("plugins", 0) >= 1
+            and "SECRET_VALUE_SHOULD_NOT_LEAK" not in result.stdout
+            and before_snapshot == after_snapshot,
             result.stdout,
             result.stderr + ("\n" + parse_error if parse_error else ""),
         )
@@ -13482,6 +13711,113 @@ description: Use when explicitly asked to inspect a path fixture.
         failures += expect(
             "task closeout validator does not force full closeout on low-risk tasks",
             result.returncode == 0 and '"strict_required": false' in result.stdout and '"checks": {}' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        skill_curator_closeout_fixture(tmp_root / "closeout-skill-curator-no-human-needed", "no-human-needed")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-skill-curator-no-human-needed"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator accepts referenced skill curator report without human-needed and no surface section",
+            result.returncode == 0
+            and '"referenced_skill_curator_reports"' in result.stdout
+            and '"human_needed_items": []' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        skill_curator_closeout_fixture(tmp_root / "closeout-skill-curator-symlink-outside", "symlink-outside")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-skill-curator-symlink-outside"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects symlinked skill curator report without leaking outside payload",
+            result.returncode != 0
+            and ("symlink" in result.stdout.lower() or "escapes project root" in result.stdout.lower())
+            and "OUTSIDE_SECRET_ITEM" not in result.stdout
+            and "OUTSIDE_SECRET_ITEM" not in result.stderr,
+            result.stdout,
+            result.stderr,
+        )
+
+        skill_curator_closeout_fixture(tmp_root / "closeout-skill-curator-missing-surface", "missing-surface")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-skill-curator-missing-surface"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects referenced skill curator human-needed report without surfaced question",
+            result.returncode != 0 and "Skill Curator Closeout" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        skill_curator_closeout_fixture(tmp_root / "closeout-skill-curator-surfaced", "surface-human-needed")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-skill-curator-surfaced"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator accepts surfaced skill curator human-needed disposition",
+            result.returncode == 0
+            and '"referenced_skill_curator_reports"' in result.stdout
+            and '"human_needed_items"' in result.stdout,
             result.stdout,
             result.stderr,
         )

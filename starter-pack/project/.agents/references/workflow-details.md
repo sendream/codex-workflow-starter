@@ -659,6 +659,26 @@ push 前的脏工作区判断优先用结构化分类，避免只看 `git status
 - staged/tracked diff 中出现 `.env*`、Redis / DB / Weaviate / Milvus / Elasticsearch / SQLite runtime data、dump、HAR、trace 或运行时大文件时，默认 S0 Push Blocker；只有明确是 `.env.example`、fixture、schema/migration 且有 waiver、回退点和核对证据时才可继续。
 - 脚本只是辅助证据；最终仍以 staged diff、用户授权和项目规则为准。
 
+## Push / Commit / Delivery Cleanup
+Push Gate 的顶层授权和阻断原则在 `AGENTS.md`；本节只承接执行细节，不能放宽 overlay、sensitive、runtime data 或 post-submit closeout 边界。
+
+提交 / 推送前：
+- 先运行或等效执行 `.agents/scripts/validate-workflow-overlay-boundary.py --staged-only --require-local-exclude`；workflow overlay staged、staged deletion 或本地 overlay 被误删时默认阻断。
+- 运行或等效执行 `.agents/scripts/classify-worktree-dirty.py --format json`；准备提交时优先补 `.agents/scripts/classify-worktree-dirty.py --staged-only --format json` 检查 staged diff。
+- 大脏工作区默认先用 `.agents/scripts/classify-worktree-dirty.py --summary` 或 JSON `context_summary` 作为低噪声视图；完整 `git status --short` 只作为 artifact 或排障输入，不直接塞进上下文。
+- 一个 commit 默认只对应一个任务目标；业务代码、workflow overlay、生成物 / 证据 / 文档应分开提交，除非它们是同一验收项的不可分割证据，并在提交前说明原因。
+- `standard` 记录轻量 Push review；`high` / `release` 有三文件写授权时把 dirty summary、blocking verification、waiver 和 Red-team 结论写入 `progress.md`，只读审查无写授权时写入最终回复或指定 report artifact。
+- `Risk Tier=release` 或 `Impact Scope=external-system` 必须执行本地 S0/S1 Release Red-team；不强制外部模型 reviewer，内部 Codex 只读 reviewer 仍按 Policy-Auto assessment / preferred 规则处理。
+- `release` 任务如 `secret-scan`、`dependency-scan` 或匹配的 `block` 工具 disabled / missing / skipped，必须写入 `Verification Waivers` 或 Tooling gaps，不能只写“非阻断”。
+- 检查敏感文件、密钥、日志、截图、HAR、trace、大文件、无关生成物和 runtime data 是否混入。staged/tracked diff 中出现 `.env*`、私钥/token、Redis / DB / Weaviate / Milvus / Elasticsearch / SQLite runtime data、dump、HAR、trace 或运行时大文件时，默认 S0 push blocker；只有明确是 `.env.example`、fixture、schema/migration，或用户接受 waiver 且有回退/核对证据时才能继续。
+- 存在 blocking 验证失败、未解释敏感风险、runtime data 风险或无关文件混入时，不得 push，除非用户明确接受风险。
+
+commit / push 成功后：
+- 更新三文件 `Lifecycle state` 为 `submitted`，或归档/清根三文件后写 `archived / cleared`。
+- 更新 `Workflow Trace.task_closeout` 和 `post_commit_closeout`；不得保留“等待提交 / commit-push if user asks / 下一步提交推送”等 pre-commit wording。
+- 运行或等效执行 `.agents/scripts/validate-post-commit-closeout.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --require-clean-index --format json`；如果声称已 push，再加 `--require-upstream-synced`。
+- 复杂任务正式关闭或切换 active task 前，归档到 `.agents/tasks/<task-id>/`，或写入 `.agent-state/tasks/archive-ready/<task-id>/` / 明确 `archive-deferred` 原因。
+
 ## Release Red-team Review
 `release` 或 `external-system` 任务不能只按普通 local checklist 收口。
 

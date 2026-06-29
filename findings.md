@@ -1,44 +1,45 @@
 # Findings
 
 ## Active Task
-- Active task id: `20260628-skill-curator-v2`
-- Status: validation
+- Active task id: `20260629-agents-thin-root-hardening`
+- Status: validated
 
 ## Context
-- Trigger: user approved implementing the report-only skill evolution / skill management plan after third-party review and multi-agent assessment.
-- Boundary: starter-pack skill governance only; no business project sync, no global Codex Home changes, no external skill install, no automatic skill write / promotion.
-- Design direction: automate evidence classification and closeout questions, not skill self-modification.
+- Trigger: user approved optimizing the project AGENTS layer after multi-agent / best-practice review.
+- Boundary: source repo starter-pack only; no business project sync, no global Codex Home writes, no full profile hooks applied to this repo.
+- Carried-forward state: previous skill/plugin governance changes remain unsubmitted in the working tree and must not be reverted.
 
 ## Research Synthesis
 | source / area | useful point | disposition |
 |---|---|---|
-| SkillOpt | Use bounded text edits, held-out validation, and rejected-edit buffer for skill updates. | incorporated into design plan |
-| SkillLens | Judge skill usefulness by failure mechanism, actionable specificity, and high-risk blacklist; readable text is not enough. | incorporated into design plan |
-| Reflexion / ExpeL / Voyager | Experience can be converted into reflections or skills, but utility depends on environment feedback. | incorporated into design plan |
-| OpenAI / Anthropic / LangSmith / ADK practices | Skills should be progressively disclosed and evaluated by workflow / trajectory evidence; permissions stay in the harness. | incorporated into design plan |
-| Current repo review | Existing workflow is safe but too manual; `skill-curator-report.py` should become a stronger report-only curator. | incorporated into design plan |
-| Post-implementation reviewer pass | Initial implementation missed new External Skill Intake semantic / permission columns, repo-write/external-read risk terms, auto_safe filtering, and validator cross-summary checks. | fixed before final validation |
-| Strict skill quality audit | The 4 repo-local skills had valid frontmatter but lacked explicit Forbidden Actions, Validation, and References Boundary sections. | fixed with minimal per-skill sections |
+| OpenAI Codex AGENTS / Skills guidance | Persistent project instructions should stay compact; detailed reusable behavior belongs in progressive-disclosure skills / references. | used to justify thin-root enforcement |
+| Anthropic effective agents guidance | Prefer simple, composable workflows; add complexity only when it improves reliability. | used to avoid adding runtime or runner behavior |
+| Loop / harness engineering practice | Loops need observable state, stop conditions, and validation; they do not require default context bloat. | used to keep AGENTS as routing layer only |
+| Local subagent review | Do light AGENTS slimming only: keep triggers, gate IDs, authorization boundaries; move execution detail to `workflow-details.md`. | accepted |
+| Local validation subagent | Add smoke assertions so AGENTS slimming cannot accidentally remove G14/G16/G18 / Policy-Auto / Release Source anchors. | accepted |
+| Post-fix multi-agent review | Semantic review found no issues; validation review requested smoke anchors for the new Push / Commit detail section and clearer carried-forward attribution. | fixed |
 
 ## Decisions
 | decision_id | decision | reason |
 |---|---|---|
-| D1 | Implement curator v2 as report-only JSON classification, not a runner. | It reduces manual review burden while preserving explicit approval for changes. |
-| D2 | Treat external skill semantic / permission / data exposure risk as human-needed or rejected. | External skill text is operational prompt surface and can be supply-chain risk. |
-| D3 | Keep `validate-local-skills.py` backward compatible by default and strict only under `--strict-quality`. | Avoids breaking existing projects while enabling stronger starter-pack checks. |
-| D4 | Require generator and validator to agree that `auto_safe` excludes defer, high-risk, and semantic-high candidates. | Prevents high-risk skill candidates from being summarized as safe. |
-| D5 | Add strict-quality sections to existing skills instead of weakening the validator. | The validator encoded the right target shape; the skill bodies were the gap. |
+| D1 | Keep `starter-pack/project/AGENTS.md` as the top-level authority, but enforce a 28 KiB thin-root budget. | Prevents slow context creep while preserving canonical routing. |
+| D2 | Move Push Gate execution details to `workflow-details.md#Push / Commit / Delivery Cleanup`. | AGENTS should carry blocker principles, not command-level procedure. |
+| D3 | Add smoke assertions for key AGENTS routing anchors. | Validators can otherwise pass even if the root trigger text is accidentally removed. |
+| D4 | Avoid changing Role Reviewer / Release Source / Structural Index semantics in this task. | The request is convergence and cleanup, not behavior expansion. |
+| D5 | Add smoke anchors for `workflow-details.md#Push / Commit / Delivery Cleanup`. | If the section is deleted later, AGENTS can stay thin but lose the detail owner; smoke should catch that drift. |
 
 ## Risks
 | risk | mitigation | status |
 |---|---|---|
-| Curator report could be misread as authorization to create/update/promote/install skills. | `validate-skill-curator-report.py` enforces report-only mode and rejects unsafe auto-safe actions. | mitigated |
-| External skill risk could be hidden in new intake columns. | `skill-curator-report.py` now reads source/trust, permissions/data exposure, and semantic risk columns. | mitigated |
-| Strict skill quality checks could break legacy projects. | Strict quality is opt-in; default validator remains compatible. | mitigated |
-| New sections could duplicate AGENTS or workflow-details. | Added only concise forbidden actions, validation, and reference boundaries; kept trigger logic in project AGENTS. | mitigated |
+| Thin-root cleanup could weaken high-risk triggers. | Preserve G14/G16/G18, Policy-Auto, Release Source, no-auto-index, Push Gate and Review boundary anchors in AGENTS; add smoke checks. | mitigated |
+| Details moved from AGENTS could become hard to find. | Add a named `workflow-details.md` section for Push / Commit / Delivery Cleanup and keep Strong Routing references. | mitigated |
+| New smoke hard budget could fail legitimate future changes. | This is intentional for thin-root governance; future details should move to references / skills. | accepted |
+| Previous unsubmitted skill/plugin work could be overwritten. | Treat it as carried-forward baseline; only append thin-root changes. | monitored |
+| Smoke file mixes carried-forward skill/plugin anchors with thin-root anchors. | `progress.md` now documents the split attribution; no file split is needed for this task. | mitigated |
 
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | reason / owner |
 |---|---|---|---|---|---|---|---|
-| `docs/skill-evolution-management-plan.md` | promote | updates | updated | current task | high | skill workflow changes | Records the implemented report-only curator and semantic supply-chain boundary. |
-| `starter-pack/project/.agents/scripts/skill-curator-report.py` | promote | new | added curator v2 behavior | current task | high | skill curator changes | Report-only classifier for skill candidates and external skill risk. |
+| `starter-pack/project/AGENTS.md` | promote | updates | thin-root routing hardening | current task | high | project AGENTS routing changes | Keeps project AGENTS as concise canonical router. |
+| `starter-pack/project/.agents/references/workflow-details.md` | promote | updates | push/commit detail ownership | current task | high | Push Gate changes | Moves command-level Push Gate details out of AGENTS. |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | promote | updates | route-anchor smoke checks | current task | high | AGENTS budget / routing changes | Prevents silent root routing drift. |
