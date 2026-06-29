@@ -2,21 +2,21 @@
 
 ## Current Status
 - Active task id: `20260629-agents-thin-root-hardening`
-- Lifecycle state: in_progress
+- Lifecycle state: submitted
 
 | item | value |
 |---|---|
 | active_task_id | `20260629-agents-thin-root-hardening` |
-| phase | validated |
-| status | validation-pass; awaiting user direction for submit |
+| phase | submitted |
+| status | committed, pushed, and synced to known local business projects |
 | active_slice_id | `agents-thin-root` |
 | rollover_state | not-needed |
 | rollover_target | not-needed |
 | last_updated | 2026-06-29 |
 | summary | Thin project AGENTS root routing, move Push Gate execution detail to workflow-details, and add route-anchor smoke checks. |
-| Task closeout status | validation-pass |
+| Task closeout status | submitted |
 | Archive status | not-needed |
-| Next Action | user may request commit / push after final review |
+| Next Action | monitor business project usage; no source-repo action pending |
 
 ## Workflow Trace
 | step | status | evidence | notes |
@@ -26,6 +26,9 @@
 | implementation | pass | `AGENTS.md`, `workflow-details.md`, `verify-workflow-smoke.sh` | AGENTS reduced below 28 KiB and Push Gate detail moved. |
 | validation | pass | smoke/evals/contract/full profile/self-check | Local validation passed before and after post-review fix. |
 | post_fix_agent_review | pass | Galileo / Hooke read-only reviews | Galileo found no issues; Hooke S2 items were fixed and revalidated. |
+| commit_push | pass | commit `8a5aef2`, `git push origin main` | Pushed `Harden skill governance and thin project AGENTS` to `origin/main`. |
+| business_project_sync | pass | local apply + audit script | Synced full profile to 9 known local business projects and verified key files / hooks / fast smoke. |
+| sync_post_review | pass | Einstein / Parfit read-only reviews | No S0/S1/S2 sync issues; noted existing dirty business files in kxslyy and fish_asr were not assessed. |
 
 ## Changed Files Manifest
 This table includes the current thin-root task. Previous unsubmitted skill/plugin governance files remain in the worktree and are not part of this task's semantic scope unless listed as carried-forward.
@@ -66,6 +69,10 @@ These files were already modified by the previous skill/plugin governance task b
 | agents-thin-root-self-check-20260629 | `starter-pack/scripts/verify-workflow-self-check.sh` | pass | `/tmp/agents-thin-self-check.log` | wrapper passed; log includes expected legacy archive warnings / negative eval output |
 | agents-thin-root-smoke-postreview-20260629 | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass | `/tmp/agents-thin-smoke-postreview.log` | post-review Push detail anchors passed |
 | agents-thin-root-self-check-postreview-20260629 | `starter-pack/scripts/verify-workflow-self-check.sh` | pass | `/tmp/agents-thin-self-check-postreview.log` | wrapper passed; negative eval failure text is expected inside self-check |
+| agents-thin-root-commit-push-20260629 | `git commit -m "Harden skill governance and thin project AGENTS" && git push origin main` | pass | terminal output | commit `8a5aef2` pushed to `origin/main` |
+| workflow-sync-known-projects-20260629 | `apply-starter-pack.sh --project-dir <project> --profile full --merge-hooks --overwrite` for 9 local projects | pass | terminal output | applied to quant, kxslyy, fish_asr, taobao, kxxwpt, kxslyy_2, screen, intelligent_customer |
+| workflow-sync-audit-20260629 | key-file compare + hooks bad-path check + fast smoke for 9 local projects | pass | terminal output | all checked projects matched key files, had no `/.agents` hook path, fast smoke passed, runtime surface script executable |
+| workflow-sync-agent-review-20260629 | multi-agent read-only sync review | pass | Einstein / Parfit final reports | key files matched, hooks rendered as git-root or workspace-absolute correctly, no auto CodeGraph/Graphify index/watch/refresh, fast smoke passed in all 9 projects |
 
 ## Verification Matrix Status
 | acceptance | status | evidence |
@@ -74,3 +81,4 @@ These files were already modified by the previous skill/plugin governance task b
 | R2 | pass | workflow-details section plus semantic post-review |
 | R3 | pass | smoke route-anchor assertions |
 | R4 | pass | git status / diff review; carried-forward baseline documented |
+| R5 | pass | commit/push succeeded; 9 known local business projects synced and audited |

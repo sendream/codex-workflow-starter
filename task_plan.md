@@ -22,6 +22,7 @@
 | R2 | Move detailed Push Gate execution rules out of project AGENTS without weakening blockers. | `workflow-details.md` owns dirty classifier, Red-team, tooling gaps, runtime data, waiver, and post-submit closeout details. | smoke / review |
 | R3 | Add deterministic guardrails against root-rule drift. | `verify-workflow-smoke.sh` fails if project AGENTS exceeds the thin-root budget or loses key routing anchors. | smoke |
 | R4 | Preserve prior unsubmitted skill/plugin governance work. | Existing unsubmitted files are not reverted; new changes are additive and tracked separately in `progress.md`. | git diff / status |
+| R5 | Commit, push, and sync the latest workflow to known local business projects. | Source repo is pushed; known local business project workflow overlays are updated with full profile and audited. | git / sync audit |
 
 ## Scope
 - In scope:
@@ -30,7 +31,6 @@
   - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
   - root `task_plan.md`, `findings.md`, `progress.md`
 - Out of scope:
-  - business project sync
   - global Codex Home changes
   - full profile hook deployment to this source repo
   - changing Role Reviewer, CodeGraph, Release Source, or skill governance semantics beyond routing / documentation placement
@@ -48,3 +48,4 @@
 | R2 | deterministic smoke + review | smoke anchors for workflow details and post-review | pass |
 | R3 | smoke | `verify-workflow-smoke.sh` new AGENTS routing assertions | pass |
 | R4 | diff review | `git status --short`; scoped diff review | pass |
+| R5 | push + sync audit | `git push origin main`; `apply-starter-pack.sh --profile full --merge-hooks --overwrite`; sync audit script | pass |
