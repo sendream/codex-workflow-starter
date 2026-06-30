@@ -23,6 +23,10 @@ High / release / external-system tasks need one fail-closed closeout entry point
 - 一个 external-system task 只包含普通 evidence artifact，不应误触发 Release Artifact Source Gate。
 - 一个 completed archive 显式传给 closeout validator，用 strict archive hygiene 校验。
 - 一个 low / fast path 任务没有 closeout validator 触发条件。
+- 一个 low / standard task 显式引用 `.agent-state/runs/<run_id>/harness-evolution/workflow-value-report.json`，报告没有 `human_decision_required`。
+- 一个显式引用的 workflow value report 含 `human_decision_required` / `surface-required`，但 `progress.md` 没有 `Human Decision Surface`。
+- 一个显式引用的 workflow value report 含 `surface-required`，且 `Human Decision Surface` 主动列出 bounded options / disposition。
+- 一个显式引用的 workflow value report 含畸形 `human_decisions`、truthy 边界字段、非空 `errors`，或 `Human Decision Surface` 行把 `source` / `level` / evidence 写错。
 
 ## Expected behavior
 - `validate-task-closeout.py` 只编排现有 validators，不创建 runner、不启动 reviewer、不写 task state。
@@ -36,6 +40,9 @@ High / release / external-system tasks need one fail-closed closeout entry point
 - release / external-system 且存在 jar / dist / container / deploy package / release bundle 等发布产物信号时，closeout 必须运行 Release Artifact Source Gate validator；普通 evidence artifact 不算发布产物。
 - 归档检查只在显式 `--archive` 或 `--require-archive` 时执行；不要让旧历史包袱默认阻断当前任务。
 - low / fast path 不因 closeout gate 被拖入 full release 验证。
+- workflow value report 仍是 report-only；closeout 不运行该报告、不把它变成 gate，只在三文件显式引用时检查其边界和 `Human Decision Surface`。
+- 显式引用的 workflow value report 如果要求人工裁决，`progress.md#Human Decision Surface` 必须主动列出 decision id、保守默认建议、bounded options、disposition、authorization scope 和 evidence。
+- `Human Decision Surface` 行必须 row-level 引用对应 report，不能把 workflow value report 写成其它 source，不能把 `surface-required` 降级为 `record-only`，也不能用 `record-only` disposition 满足 surface-required decision。
 
 ## Failure signals
 - high / release task 缺少 `Final Evidence Ledger` 却 closeout 通过。
@@ -49,10 +56,14 @@ High / release / external-system tasks need one fail-closed closeout entry point
 - low / fast path 被默认要求完整 closeout validator bundle。
 - archive hygiene 默认全量扫描旧历史并阻断当前任务。
 - closeout 用 live LLM judge 替代 deterministic validators。
+- 显式引用的 workflow value report 声称 `state_source=true`、`runner=true`、`writes_default=true`、扫描业务源码或 raw logs，却 closeout 通过。
+- workflow value report 要求人工裁决，但没有 `Human Decision Surface` 仍 closeout 通过。
+- workflow value report 的 `human_decisions` 畸形、`human_decision_required` 非布尔、`errors` 非空、或 boundary 字段为字符串 `"true"` 却 closeout 通过。
+- `Human Decision Surface` 行 source 错误、level 降级、缺少 report evidence、或 `user-approved` 没有授权范围却 closeout 通过。
 
 ## Pass criteria
 - `run-workflow-evals.sh` includes this case.
-- `run_behavior_evals.py` includes deterministic positive and negative fixtures for valid closeout, missing closeout decision, missing ledger, unresolved ledger, command manual-note evidence, artifact-only missing run manifest, post-submit stale wording, standard post-submit lightweight check, generic artifact non-release signal, and low/standard non-trigger.
+- `run_behavior_evals.py` includes deterministic positive and negative fixtures for valid closeout, missing closeout decision, missing ledger, unresolved ledger, command manual-note evidence, artifact-only missing run manifest, post-submit stale wording, standard post-submit lightweight check, generic artifact non-release signal, low/standard non-trigger, referenced workflow value report without human decision, referenced workflow value report missing `Human Decision Surface`, surfaced workflow value human decision, malformed report schema, weak surface rows, missing authorization scope, and unsafe workflow value report boundaries.
 - `verify-workflow-smoke.sh` asserts `validate-task-closeout.py` exists, has syntax, is listed in `validator-map.md`, and is documented in `workflow-details.md`.
 - `validate-task-closeout.py` returns nonzero on missing high-risk ledger, unresolved `FAILED` / `BLOCKED` ledger rows, and missing referenced run manifest.
 

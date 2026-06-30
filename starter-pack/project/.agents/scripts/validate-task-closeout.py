@@ -79,6 +79,9 @@ ROLE_PACKET_RE = re.compile(
 CAMPAIGN_MANIFEST_RE = re.compile(r"\.agent-state/runs/[A-Za-z0-9._-]+/multi-agent-campaign/campaign-manifest\.json")
 EXTERNAL_BOUNDARY_RE = re.compile(r"\.agent-state/runs/[A-Za-z0-9._-]+/external-content-boundary\.json")
 SKILL_CURATOR_REPORT_RE = re.compile(r"\.agent-state/runs/[A-Za-z0-9._-]+/skill-evolution/curator-report\.json")
+WORKFLOW_VALUE_REPORT_RE = re.compile(
+    r"\.agent-state/runs/[A-Za-z0-9._-]+/(?:harness-evolution/)?workflow-value-report\.json"
+)
 UI_BROWSER_SIGNAL_RE = re.compile(
     r"\b(ui|browser|frontend|visual|screenshot|playwright|cypress)\b|界面|页面|浏览器|截图|视觉",
     re.IGNORECASE,
@@ -827,6 +830,14 @@ def referenced_skill_curator_reports(task_plan_text: str, progress_text: str, fi
     return sorted(paths)
 
 
+def referenced_workflow_value_reports(task_plan_text: str, progress_text: str, findings_text: str | None) -> list[str]:
+    paths: set[str] = set()
+    for text in (task_plan_text, progress_text, findings_text or ""):
+        for match in WORKFLOW_VALUE_REPORT_RE.findall(text):
+            paths.add(clean(match))
+    return sorted(paths)
+
+
 def human_needed_items(payload: dict[str, Any]) -> list[str]:
     rows = payload.get("human_needed", [])
     if not isinstance(rows, list):
@@ -947,6 +958,184 @@ def validate_referenced_skill_curator_reports(
                 if surface["status"] != "pass":
                     check["status"] = "fail"
                     errors.extend(surface["errors"])
+        check["reports"][report_path] = report_check
+    return check, errors
+
+
+WORKFLOW_VALUE_HUMAN_DECISION_LEVELS = {
+    "surface-required": 1,
+    "answer-required": 2,
+    "risk-acceptance-required": 3,
+}
+
+
+def workflow_value_human_decisions(payload: dict[str, Any]) -> list[dict[str, str]]:
+    rows = payload.get("human_decisions", [])
+    if not isinstance(rows, list):
+        return (
+            [{"decision_id": "workflow-value-report", "decision_level": "surface-required"}]
+            if payload.get("human_decision_required") is True
+            else []
+        )
+    result: list[dict[str, str]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        level = clean(str(row.get("decision_level", ""))).lower()
+        decision_id = clean(str(row.get("decision_id", "")))
+        if level in WORKFLOW_VALUE_HUMAN_DECISION_LEVELS and decision_id:
+            result.append({"decision_id": decision_id, "decision_level": level})
+    if payload.get("human_decision_required") is True and not result:
+        result.append({"decision_id": "workflow-value-report", "decision_level": "surface-required"})
+    return result
+
+
+def workflow_value_human_decision_items(payload: dict[str, Any]) -> list[str]:
+    return [item["decision_id"] for item in workflow_value_human_decisions(payload)]
+
+
+def workflow_value_report_boundary_errors(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if payload.get("type") != "workflow-value-report":
+        errors.append("workflow value report must set type=workflow-value-report")
+    if payload.get("report_only") is not True:
+        errors.append("workflow value report must be report_only=true")
+    status = clean(str(payload.get("status", ""))).lower()
+    if status in {"error", "fail", "failed"}:
+        errors.append("workflow value report must not be referenced with error/fail status")
+    if payload.get("errors"):
+        errors.append("workflow value report must not contain errors when referenced for closeout")
+    if "human_decision_required" in payload and not isinstance(payload.get("human_decision_required"), bool):
+        errors.append("workflow value report human_decision_required must be boolean")
+    if "human_decisions" in payload and not isinstance(payload.get("human_decisions"), list):
+        errors.append("workflow value report human_decisions must be a list")
+    for field in (
+        "default_gate",
+        "runner",
+        "live_llm",
+        "state_source",
+        "writes_default",
+        "business_files_scanned",
+        "raw_logs_scanned",
+    ):
+        if payload.get(field) is not False:
+            errors.append(f"workflow value report must set {field}=false")
+    return errors
+
+
+def workflow_value_human_decision_surface(progress_text: str, report_path: str, payload: dict[str, Any]) -> dict[str, Any]:
+    decisions = workflow_value_human_decisions(payload)
+    items = [item["decision_id"] for item in decisions]
+    if not items:
+        return {"status": "pass", "human_decision_items": [], "errors": []}
+
+    rows = extract_table(progress_text, "## Human Decision Surface")
+    errors: list[str] = []
+    if not rows:
+        return {
+            "status": "fail",
+            "human_decision_items": items,
+            "errors": ["workflow value human decisions require progress.md#Human Decision Surface"],
+        }
+
+    section = section_text(progress_text, "## Human Decision Surface")
+    if report_path not in section:
+        errors.append(f"Human Decision Surface must cite referenced workflow value report: {report_path}")
+
+    rows_by_id = {
+        clean(row.get("decision_id", "")): row
+        for row in rows
+        if clean(row.get("decision_id", ""))
+    }
+    allowed_surfaced = {"yes", "asked-user", "recorded", "deferred", "rejected", "user-approved"}
+    for decision in decisions:
+        item = decision["decision_id"]
+        required_level = decision["decision_level"]
+        row = rows_by_id.get(item)
+        if row is None:
+            errors.append(f"Human Decision Surface must mention workflow value decision: {item}")
+            continue
+        source = clean(row.get("source", "")).lower()
+        level = clean(row.get("level", "")).lower()
+        surfaced = clean(row.get("surfaced", "")).lower()
+        default = clean(row.get("default_recommendation", ""))
+        options = clean(row.get("options", ""))
+        disposition = clean(row.get("disposition", ""))
+        scope = clean(row.get("authorization_scope", ""))
+        evidence = clean(row.get("evidence", ""))
+        if source != "workflow-value-report":
+            errors.append(f"Human Decision Surface {item}: source must be workflow-value-report")
+        if level not in WORKFLOW_VALUE_HUMAN_DECISION_LEVELS:
+            errors.append(f"Human Decision Surface {item}: level must be surface-required/answer-required/risk-acceptance-required")
+        elif WORKFLOW_VALUE_HUMAN_DECISION_LEVELS[level] < WORKFLOW_VALUE_HUMAN_DECISION_LEVELS[required_level]:
+            errors.append(f"Human Decision Surface {item}: level must not downgrade report decision level {required_level}")
+        if report_path not in evidence:
+            errors.append(f"Human Decision Surface {item}: evidence must cite referenced workflow value report")
+        if surfaced not in allowed_surfaced:
+            errors.append(f"Human Decision Surface {item}: surfaced must show yes/asked-user/recorded/deferred/rejected/user-approved")
+        if is_placeholder(default) or is_not_needed_like(default):
+            errors.append(f"Human Decision Surface {item}: default recommendation is required")
+        if is_placeholder(options) or is_not_needed_like(options):
+            errors.append(f"Human Decision Surface {item}: bounded options are required")
+        if not disposition or is_placeholder(disposition) or is_not_needed_like(disposition):
+            errors.append(f"Human Decision Surface {item}: disposition is required")
+        lowered_disposition = disposition.lower()
+        if "record-only" in lowered_disposition:
+            errors.append(f"Human Decision Surface {item}: surface-required decision cannot be record-only")
+        if "user-approved" in lowered_disposition and (is_placeholder(scope) or is_not_needed_like(scope)):
+            errors.append(f"Human Decision Surface {item}: user-approved disposition requires authorization scope")
+        if "record-only" in lowered_disposition and "user-approved" in lowered_disposition:
+            errors.append(f"Human Decision Surface {item}: record-only cannot also be user-approved")
+    return {"status": "pass" if not errors else "fail", "human_decision_items": items, "errors": errors}
+
+
+def validate_referenced_workflow_value_reports(
+    root: Path,
+    task_plan_text: str,
+    progress_text: str,
+    findings_text: str | None,
+) -> tuple[dict[str, Any], list[str]]:
+    report_paths = referenced_workflow_value_reports(task_plan_text, progress_text, findings_text)
+    check: dict[str, Any] = {"paths": report_paths, "status": "pass", "reports": {}}
+    errors: list[str] = []
+    for report_path in report_paths:
+        report_file = root / report_path
+        try:
+            resolved_report = report_file.resolve(strict=False)
+            resolved_report.relative_to(root.resolve())
+        except ValueError:
+            check["status"] = "fail"
+            errors.append(f"referenced workflow value report escapes project root: {report_path}")
+            continue
+        if report_file.is_symlink():
+            check["status"] = "fail"
+            errors.append(f"referenced workflow value report must not be a symlink: {report_path}")
+            continue
+        if not report_file.is_file():
+            check["status"] = "fail"
+            errors.append(f"referenced workflow value report is missing: {report_path}")
+            continue
+        try:
+            payload = json.loads(report_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            check["status"] = "fail"
+            errors.append(f"referenced workflow value report is invalid json: {report_path}")
+            continue
+        if not isinstance(payload, dict):
+            check["status"] = "fail"
+            errors.append(f"referenced workflow value report must be a JSON object: {report_path}")
+            continue
+        boundary_errors = workflow_value_report_boundary_errors(payload)
+        surface = workflow_value_human_decision_surface(progress_text, report_path, payload)
+        report_check = {
+            "status": "pass" if not boundary_errors and surface["status"] == "pass" else "fail",
+            "boundary_errors": boundary_errors,
+            "human_decision_surface": surface,
+        }
+        if report_check["status"] != "pass":
+            check["status"] = "fail"
+            errors.extend(boundary_errors)
+            errors.extend(surface["errors"])
         check["reports"][report_path] = report_check
     return check, errors
 
@@ -1330,6 +1519,15 @@ def validate(
         if skill_curator_check.get("paths"):
             checks["referenced_skill_curator_reports"] = skill_curator_check
             errors.extend(skill_curator_errors)
+        workflow_value_check, workflow_value_errors = validate_referenced_workflow_value_reports(
+            root,
+            task_plan_text,
+            progress_text,
+            findings_text,
+        )
+        if workflow_value_check.get("paths"):
+            checks["referenced_workflow_value_reports"] = workflow_value_check
+            errors.extend(workflow_value_errors)
         if post_commit_closeout_requested(progress_text, include_post_commit_closeout):
             command = [
                 sys.executable,
@@ -1607,6 +1805,16 @@ def validate(
     if skill_curator_check.get("paths"):
         checks["referenced_skill_curator_reports"] = skill_curator_check
         errors.extend(skill_curator_errors)
+
+    workflow_value_check, workflow_value_errors = validate_referenced_workflow_value_reports(
+        root,
+        task_plan_text,
+        progress_text,
+        findings_text,
+    )
+    if workflow_value_check.get("paths"):
+        checks["referenced_workflow_value_reports"] = workflow_value_check
+        errors.extend(workflow_value_errors)
 
     run_ids = sorted(
         set(evidence_referenced_run_ids(task_plan_text, progress_text, findings_text))

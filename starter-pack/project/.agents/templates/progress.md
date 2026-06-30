@@ -470,6 +470,15 @@
 | Evidence | `.agent-state/runs/<run_id>/...` / findings / progress / none |
 | Next action | no action / ask user authorization / update references first / run skill-creator / validate-local-skills / de-projectization check / defer |
 
+## Human Decision Surface
+> 当没有专用 closeout section 的派生报告、gate、review 或风险评估要求人工判断时填写；这是主动向用户抛 bounded question / disposition 的记录，不是授权、不是 backlog、不是第二状态源。
+> 已有专用 surface 的机制继续使用专用 section，例如 `Skill Curator Closeout`；不要重复填两张表。
+> `record-only` 只记录；`surface-required` 必须在最终回复或 closeout 主动抛出；`answer-required` / `risk-acceptance-required` 没有用户明确回答时不得执行对应动作。
+
+| decision_id | source | level | surfaced | default recommendation | options | disposition | authorization scope | evidence |
+|---|---|---|---|---|---|---|---|---|
+| not-needed / HD-YYYYMMDD-01 | workflow-value-report / release-source / review-boundary / requirement-reconciliation / external-skill / sensitive-operation / other-derived-report | record-only / surface-required / answer-required / risk-acceptance-required | not-needed / yes / asked-user / recorded / deferred / rejected / user-approved | conservative default; usually record-only, defer, narrow-trigger, or ask-user | A recommended option; B alternative; C stop/defer | record-only / ask-user:<question> / reject:<reason> / defer:<reason> / user-approved-scope:<scope> | none / repo-local / specific file paths / explicit user scope | `.agent-state/runs/<run_id>/...` / progress / findings |
+
 ## Skill Curator Closeout
 > 仅当引用 `.agent-state/runs/<run_id>/skill-evolution/curator-report.json` 且报告含 `human_needed` 时填写；这是主动向用户抛 bounded question / disposition 的记录，不是授权自动创建、更新、安装、启用或全局化 skill/plugin。
 

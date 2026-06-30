@@ -516,6 +516,79 @@ def finalize_mechanisms(mechanisms: dict[str, dict[str, Any]]) -> None:
         item["signals"] = item["signals"][:12]
 
 
+def human_decision_for_mechanism(mechanism_id: str, item: dict[str, Any]) -> dict[str, Any] | None:
+    recommendation = clean(item.get("recommendation")).lower()
+    claim_level = clean(item.get("claim_level")).lower()
+    samples = int(item.get("samples", 0))
+    current = int(item.get("current_samples", 0))
+    negative = int(item.get("negative_signals", 0))
+    cost = int(item.get("cost_signals", 0))
+    unknown = int(item.get("unknown_epoch_samples", 0))
+
+    if samples == 0:
+        return None
+
+    if recommendation in {"downgrade-or-narrow", "narrow-trigger"}:
+        level = "surface-required"
+        default = "narrow-trigger or keep report-only until a current cohort confirms the defect"
+        reason = "negative or flow-tax signals were observed"
+    elif recommendation == "needs-epoch-data" and unknown:
+        level = "surface-required"
+        default = "record-only and collect introduced_at / workflow_synced_at before changing the workflow"
+        reason = "samples exist but cannot be attributed to the current workflow"
+    elif recommendation == "keep" and current:
+        level = "record-only"
+        default = "keep mechanism; do not expand default trigger without a separate decision"
+        reason = "current positive signal exists without negative or cost signal"
+    elif recommendation == "trial":
+        level = "record-only"
+        default = "keep as trial; collect more current samples"
+        reason = "signals are neutral, mixed, or insufficient for promotion"
+    else:
+        return None
+
+    options = [
+        "A. Recommended: follow the default recommendation",
+        "B. Open a focused workflow-source task with positive/negative/boundary fixtures",
+        "C. Defer and keep the mechanism unchanged",
+    ]
+    if negative or cost:
+        options.insert(1, "B. Narrow the trigger and add a no-trigger fixture before any wider rollout")
+    if claim_level == "observed-positive":
+        options.insert(1, "B. Keep unchanged and continue current-cohort measurement")
+
+    return {
+        "decision_id": f"workflow-value:{mechanism_id}",
+        "mechanism_id": mechanism_id,
+        "decision_level": level,
+        "reason": reason,
+        "recommendation": recommendation,
+        "claim_level": claim_level,
+        "default_recommendation": default,
+        "options": options,
+        "evidence_summary": {
+            "samples": samples,
+            "current_samples": current,
+            "legacy_samples": int(item.get("legacy_samples", 0)),
+            "migration_samples": int(item.get("migration_samples", 0)),
+            "unknown_epoch_samples": unknown,
+            "positive_signals": int(item.get("positive_signals", 0)),
+            "negative_signals": negative,
+            "cost_signals": cost,
+        },
+        "allowed_next_action": "record-only" if level == "record-only" else "ask-user",
+    }
+
+
+def build_human_decisions(mechanisms: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    decisions: list[dict[str, Any]] = []
+    for mechanism_id, item in mechanisms.items():
+        decision = human_decision_for_mechanism(mechanism_id, item)
+        if decision is not None:
+            decisions.append(decision)
+    return decisions
+
+
 def sort_recent(files: list[Path], limit: int) -> list[Path]:
     files = sorted(files, key=lambda path: path.lstat().st_mtime, reverse=True)
     return files[:limit]
@@ -612,6 +685,7 @@ def build_report(root: Path, args: argparse.Namespace) -> dict[str, Any]:
         warnings.append("root three files are missing; report only includes available summaries/manifests")
 
     finalize_mechanisms(mechanisms)
+    human_decisions = build_human_decisions(mechanisms)
 
     recommendation_counts = Counter(item["recommendation"] for item in mechanisms.values())
     sample_counts = {
@@ -642,6 +716,11 @@ def build_report(root: Path, args: argparse.Namespace) -> dict[str, Any]:
         "sample_counts": sample_counts,
         "workflow_summary": workflow_summary,
         "mechanisms": mechanisms,
+        "human_decisions": human_decisions,
+        "human_decision_required": any(
+            clean(item.get("decision_level")).lower() in {"surface-required", "answer-required", "risk-acceptance-required"}
+            for item in human_decisions
+        ),
         "recommendation_counts": dict(sorted(recommendation_counts.items())),
         "decision_rules": {
             "keep": "2+ positive signals, at least one current sample, and no negative or cost signal.",

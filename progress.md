@@ -1,50 +1,46 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260629-memory-layer-hardening`
-- Lifecycle state: submitted
+- Active task id: `20260630-harness-evolution-human-decision`
+- Lifecycle state: ready_to_submit
 
 | item | value |
 |---|---|
-| active_task_id | `20260629-memory-layer-hardening` |
-| phase | submitted |
-| status | implementation committed and pushed to `origin/main` |
-| active_slice_id | `memory-layer-hardening` |
+| active_task_id | `20260630-harness-evolution-human-decision` |
+| phase | ready_to_submit |
+| status | implementation and validation complete after post-review fixes |
+| active_slice_id | harness-evolution-human-decision |
 | rollover_state | not-needed |
 | rollover_target | not-needed |
-| last_updated | 2026-06-29 |
-| summary | Added explicit task archive helper and strict Knowledge Promotion landing-evidence validation while preserving the no-second-state-source memory boundary. |
-| Task closeout status | post-submit closeout in progress |
+| last_updated | 2026-06-30 |
+| summary | Added a report-only workflow evolution human-decision surface and closeout enforcement for explicitly referenced workflow value reports. |
+| Task closeout status | focused |
 | Archive status | not-needed |
-| Next Action | sync latest workflow to known business projects |
+| Next Action | await user direction for commit/push |
 
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
-| research | pass | multi-agent archive + knowledge reviews; external memory/harness research | Chose selective evidence-bound memory improvements, not a memory runtime. |
-| design | pass | local synthesis | Implement explicit archive helper and `promote` landing evidence. |
-| test-first | pass | behavior eval red run | New archive helper and landing-evidence tests failed before implementation. |
-| implementation | pass | changed files listed below | Added script, validator checks, docs, templates, smoke, contract, and case-50 updates. |
-| validation | pass | behavior eval, smoke, workflow eval, contract, self-check | Root `findings.md` uses long-term knowledge targets and self-check passes. |
-| post_fix_agent_review | pass | Popper / Ohm read-only reviews; follow-up evals | S1/S2 findings fixed: path containment, explicit landing evidence, script target rejection, archive raw-log boundary, template tax. |
-| commit_push | pass | `2f5347a` pushed to `origin/main` | Main implementation commit is upstream-synced; this closeout state update follows. |
+| research | pass | multi-agent reviews + external best-practice synthesis | Chose report-only evolution and human decision surface, not runner/autopatch. |
+| design | pass | task_plan.md / findings.md | Reuse existing workflow-value report and closeout validator. |
+| implementation | pass | Changed Files Manifest | Added report metadata, template appendix, closeout validation, docs and behavior evals. |
+| post-review | pass | multi-agent post-review + targeted recheck | Fixed malformed report bypass, weak HDS row validation, truthy boundary fields, missing generated-report eval, and Skill Curator/HDS duplication wording; targeted recheck confirmed. |
+| validation | pass | Run Evidence | py_compile, behavior eval, smoke, workflow eval, source self-check, and diff check passed after fixes. |
 
 ## Changed Files Manifest
 | path | type | reason |
 |---|---|---|
-| `starter-pack/project/.agents/scripts/create-task-archive.py` | new helper | dry-run/apply summary-first archive generation |
-| `starter-pack/project/.agents/scripts/validate-knowledge-promotion.py` | validator | require explicit landing evidence and long-term knowledge targets for `promote` rows |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | behavior eval | archive helper, Knowledge Promotion landing, path escape, and non-promote fixtures |
-| `starter-pack/project/.agents/evals/case-50-archive-memory-layer.md` | eval case docs | document archive helper and landing-evidence expected behavior |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | smoke | script existence/syntax/dry-run/no-default-integration checks |
-| `starter-pack/project/.agents/references/validator-map.md` | reference index | document explicit archive helper and promote landing evidence |
-| `starter-pack/project/.agents/references/workflow-details.md` | workflow reference | define Knowledge Promotion landing and non-runtime archive boundary |
-| `starter-pack/project/.agents/templates/findings.md` | template | add landing evidence without adding unvalidated retention fields |
-| `starter-pack/project/.agents/templates/appendices/findings.knowledge-environment-appendix.md` | template appendix | match low-tax Knowledge Promotion schema |
-| `starter-pack/project/.agents/templates/task_archive.md` | archive template | document helper usage and boundaries |
-| `starter-pack/project/.agents/tasks/README.md` | archive docs | add dry-run/apply/validate helper commands |
-| `starter-pack/README.md` | starter docs | document explicit archive helper |
-| `starter-pack/scripts/verify-starter-pack-contract.sh` | source contract | require helper and README anchor |
+| `starter-pack/project/.agents/scripts/workflow-value-report.py` | workflow script | emit report-only human-decision metadata |
+| `starter-pack/project/.agents/scripts/validate-task-closeout.py` | validator | enforce Human Decision Surface for referenced value reports |
+| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | behavior eval | add positive/negative/boundary fixtures |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | smoke | require human-decision appendix and updated closeout boundary |
+| `starter-pack/project/.agents/templates/progress.md` | template | add Human Decision Surface section |
+| `starter-pack/project/.agents/templates/progress.core.md` | template | add appendix trigger |
+| `starter-pack/project/.agents/templates/appendices/progress.human-decision-appendix.md` | template appendix | new closeout surface snippet |
+| `starter-pack/project/.agents/references/workflow-details.md` | reference | document Human Decision Surface Gate |
+| `starter-pack/project/.agents/references/validator-map.md` | reference | index value report / human decision validation |
+| `starter-pack/project/.agents/evals/case-52-task-closeout-gate.md` | eval docs | document new closeout fixtures |
+| `starter-pack/README.md` | docs | operator-facing value report human decision behavior |
 | `task_plan.md` | workflow state | current task plan |
 | `findings.md` | workflow state | current task decisions / risks |
 | `progress.md` | workflow state | current task progress |
@@ -52,35 +48,25 @@
 ## Run Evidence
 | run_id | command | status | artifact / output | notes |
 |---|---|---|---|---|
-| memory-layer-pycompile-20260629 | `python3 -m py_compile starter-pack/project/.agents/scripts/create-task-archive.py starter-pack/project/.agents/scripts/validate-knowledge-promotion.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | pass | terminal output | syntax passed |
-| memory-layer-behavior-red-20260629 | `cd starter-pack/project && python3 .agents/evals/behavior/run_behavior_evals.py --include-optional-p2-reports` before implementation | expected-fail | terminal output | failed on missing helper and missing landing-evidence rejection |
-| memory-layer-behavior-20260629 | `cd starter-pack/project && python3 .agents/evals/behavior/run_behavior_evals.py --include-optional-p2-reports` | pass | terminal output | archive helper and landing-evidence fixtures passed |
-| memory-layer-base-smoke-20260629 | `cd starter-pack/project && .agents/scripts/verify-workflow-smoke.sh` | pass | terminal output | smoke passed; helper remains explicit only |
-| memory-layer-workflow-evals-20260629 | `cd starter-pack/project && .agents/scripts/run-workflow-evals.sh` | pass | terminal output | workflow evals passed |
-| memory-layer-contract-20260629 | `starter-pack/scripts/verify-starter-pack-contract.sh` | pass | terminal output | starter-pack contract passed |
-| memory-layer-diff-check-20260629 | `git diff --check` | pass | terminal output | no whitespace errors |
-| memory-layer-self-check-initial-20260629 | `starter-pack/scripts/verify-workflow-self-check.sh` | fail | terminal output | found root `findings.md` promote rows missing landing evidence |
-| memory-layer-self-check-final-20260629 | `starter-pack/scripts/verify-workflow-self-check.sh` | pass | terminal output | source self-check passed after root state fix; legacy archive warnings only |
-| memory-layer-postreview-pycompile-20260629 | `python3 -m py_compile starter-pack/project/.agents/scripts/validate-knowledge-promotion.py starter-pack/project/.agents/scripts/create-task-archive.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | pass | terminal output | post-review syntax check passed |
-| memory-layer-postreview-knowledge-root-20260629 | `python3 starter-pack/project/.agents/scripts/validate-knowledge-promotion.py --root . --findings findings.md --task-plan task_plan.md --progress progress.md --strict-trigger --format json` | pass | terminal output | root Knowledge Promotion rows pass strict trigger with long-term targets |
-| memory-layer-postreview-workflow-evals-20260629 | `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | pass | terminal output | includes new explicit landing / stale target / path escape / script target / non-promote cases |
-| memory-layer-postreview-base-smoke-20260629 | `cd starter-pack/project && .agents/scripts/verify-workflow-smoke.sh` | pass | terminal output | base smoke passed |
-| memory-layer-postreview-contract-20260629 | `starter-pack/scripts/verify-starter-pack-contract.sh` | pass | terminal output | serial contract rerun passed after one parallel-run environmental false alarm |
-| memory-layer-postreview-self-check-20260629 | `starter-pack/scripts/verify-workflow-self-check.sh` | pass | terminal output | source self-check passed; legacy archive warnings only |
-| memory-layer-postreview-diff-check-20260629 | `git diff --check` | pass | terminal output | no whitespace errors |
+| harness-evolution-pycompile-20260630 | `python3 -m py_compile starter-pack/project/.agents/scripts/validate-task-closeout.py starter-pack/project/.agents/scripts/workflow-value-report.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | pass | terminal output | syntax passed |
+| harness-evolution-behavior-20260630 | `cd starter-pack/project && python3 .agents/evals/behavior/run_behavior_evals.py --include-optional-p2-reports` | pass | `/tmp/codex-behavior-final3.log` | includes generated human_decisions, malformed report, weak surface row, missing evidence, status/error, and boundary cases |
+| harness-evolution-smoke-20260630 | `cd starter-pack/project && .agents/scripts/verify-workflow-smoke.sh` | pass | `/tmp/codex-smoke-final3.log` | smoke passed |
+| harness-evolution-evals-20260630 | `cd starter-pack/project && .agents/scripts/run-workflow-evals.sh` | pass | `/tmp/codex-evals-final3.log` | workflow evals passed |
+| harness-evolution-self-check-20260630 | `starter-pack/scripts/verify-workflow-self-check.sh` | pass | `/tmp/codex-self-final3.log` | source self-check passed; legacy archive warnings were non-blocking |
+| harness-evolution-diff-check-20260630 | `git diff --check` | pass | terminal output | no whitespace errors |
+| harness-evolution-post-review-20260630 | multi-agent read-only post-review + targeted recheck | pass | Schrodinger / Bernoulli final reports | implementation and docs/flow boundary issues fixed and rechecked |
 
-## Verification Matrix Status
+## Validation Matrix Status
 | acceptance | status | evidence |
 |---|---|---|
-| R1 | pass | behavior eval dry-run/apply/refuse-overwrite cases |
-| R2 | pass | smoke no hooks/ship-check/closeout/fast-smoke checks |
-| R3 | pass | validator + positive/negative landing-evidence/path-containment behavior eval |
-| R4 | pass | existing defer/already-promoted/feedback behavior evals |
-| R5 | pass | README / workflow-details / validator-map / case-50 updates |
+| R1 | pass | py_compile; behavior eval |
+| R2 | pass | behavior eval missing surface / surfaced report / malformed report / weak HDS row cases |
+| R3 | pass | behavior eval no-human-decision report case |
+| R4 | pass | smoke |
+| R5 | pass | smoke / workflow eval / self-check / diff check; targeted post-review recheck passed |
 
 ## Remaining Risk
 | risk | status | next handling |
 |---|---|---|
-| Landing evidence marker is structural, not semantic proof. | accepted | Keep semantic judgment human/Codex-owned. |
-| Archive helper does not clear root three files. | intentional | Closeout remains explicit; helper only creates archive copy. |
-| Legacy archives still produce hygiene warnings in source self-check. | accepted | Warnings are legacy-only and non-blocking; new archive helper emits strict summary-first archives. |
+| Report value signals are not proof of business ROI. | accepted | Keep wording as calibration; current cohort still required before promotion. |
+| Closeout now references workflow value reports when cited. | mitigated | It does not run the report; it only validates explicit artifacts and Human Decision Surface. |

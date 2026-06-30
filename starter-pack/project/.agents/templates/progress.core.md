@@ -51,6 +51,7 @@ Copy matching snippets from `.agents/templates/appendices/` back into root `prog
 | Role Reviewer assessment / policy-auto reviewer | `progress.reviewer-appendix.md` |
 | Structural Index / Graphify / CodeGraph used | `progress.structural-index-appendix.md` |
 | real project workflow feedback / trajectory candidate | `progress.trace-to-eval-appendix.md` |
+| derived report / gate / review requires explicit human decision | `progress.human-decision-appendix.md` |
 
 ## Handoff
 - Current phase:

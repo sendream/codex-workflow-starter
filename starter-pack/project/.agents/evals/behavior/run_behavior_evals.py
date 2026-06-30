@@ -3671,6 +3671,109 @@ def skill_curator_closeout_fixture(root: Path, kind: str) -> None:
     write(progress_path, progress_text)
 
 
+def workflow_value_closeout_fixture(root: Path, kind: str) -> None:
+    low_closeout_fixture(root)
+    report_path = root / ".agent-state" / "runs" / "r1" / "harness-evolution" / "workflow-value-report.json"
+    decision = {
+        "decision_id": "workflow-value:flow-tax",
+        "mechanism_id": "flow-tax",
+        "decision_level": "surface-required",
+        "recommendation": "narrow-trigger",
+        "claim_level": "cost-signal",
+        "default_recommendation": "narrow-trigger or keep report-only until current cohort evidence exists",
+        "options": [
+            "A. Recommended: keep report-only and narrow trigger",
+            "B. Open workflow-source repair task with positive/negative fixtures",
+            "C. Defer and keep current mechanism unchanged",
+        ],
+        "allowed_next_action": "ask-user",
+    }
+    report = {
+        "schema_version": 1,
+        "type": "workflow-value-report",
+        "report_only": True,
+        "default_gate": False,
+        "runner": False,
+        "live_llm": False,
+        "state_source": False,
+        "writes_default": False,
+        "business_files_scanned": False,
+        "raw_logs_scanned": False,
+        "human_decision_required": False,
+        "human_decisions": [],
+        "mechanisms": {},
+    }
+    if kind in {
+        "missing-surface",
+        "surface-human-decision",
+        "surface-user-approved-without-scope",
+        "surface-record-only",
+        "surface-wrong-source",
+        "surface-downgraded-level",
+        "surface-missing-evidence",
+    }:
+        report["human_decision_required"] = True
+        report["human_decisions"] = [decision]
+    if kind == "unsafe-boundary":
+        report["state_source"] = True
+    if kind == "unsafe-boundary-string":
+        report["state_source"] = "true"
+    if kind == "malformed-human-decisions":
+        report["human_decision_required"] = True
+        report["human_decisions"] = "not-a-list"
+    if kind == "error-report":
+        report["errors"] = ["synthetic failure"]
+    if kind == "status-error":
+        report["status"] = "error"
+    write(report_path, json.dumps(report, ensure_ascii=False, indent=2))
+    progress_path = root / "progress.md"
+    progress_text = progress_path.read_text(encoding="utf-8")
+    progress_text += "\n## Harness Evolution Evidence\n- Workflow value report: `.agent-state/runs/r1/harness-evolution/workflow-value-report.json`\n"
+    if kind == "surface-human-decision":
+        progress_text += """
+## Human Decision Surface
+| decision_id | source | level | surfaced | default recommendation | options | disposition | authorization scope | evidence |
+|---|---|---|---|---|---|---|---|---|
+| workflow-value:flow-tax | workflow-value-report | surface-required | yes | narrow-trigger or keep report-only until current cohort evidence exists | A recommended: keep report-only and narrow trigger; B open repair task; C defer | ask-user: narrow trigger before expanding this mechanism | none | `.agent-state/runs/r1/harness-evolution/workflow-value-report.json` |
+"""
+    if kind == "surface-user-approved-without-scope":
+        progress_text += """
+## Human Decision Surface
+| decision_id | source | level | surfaced | default recommendation | options | disposition | authorization scope | evidence |
+|---|---|---|---|---|---|---|---|---|
+| workflow-value:flow-tax | workflow-value-report | surface-required | user-approved | narrow-trigger or keep report-only until current cohort evidence exists | A recommended: keep report-only and narrow trigger; B open repair task; C defer | user-approved: update the workflow trigger | none | `.agent-state/runs/r1/harness-evolution/workflow-value-report.json` |
+"""
+    if kind == "surface-record-only":
+        progress_text += """
+## Human Decision Surface
+| decision_id | source | level | surfaced | default recommendation | options | disposition | authorization scope | evidence |
+|---|---|---|---|---|---|---|---|---|
+| workflow-value:flow-tax | workflow-value-report | surface-required | record-only | narrow-trigger or keep report-only until current cohort evidence exists | A recommended: keep report-only and narrow trigger; B open repair task; C defer | record-only | none | `.agent-state/runs/r1/harness-evolution/workflow-value-report.json` |
+"""
+    if kind == "surface-wrong-source":
+        progress_text += """
+## Human Decision Surface
+| decision_id | source | level | surfaced | default recommendation | options | disposition | authorization scope | evidence |
+|---|---|---|---|---|---|---|---|---|
+| workflow-value:flow-tax | skill-curator | surface-required | yes | narrow-trigger or keep report-only until current cohort evidence exists | A recommended: keep report-only and narrow trigger; B open repair task; C defer | ask-user: narrow trigger before expanding this mechanism | none | `.agent-state/runs/r1/harness-evolution/workflow-value-report.json` |
+"""
+    if kind == "surface-downgraded-level":
+        progress_text += """
+## Human Decision Surface
+| decision_id | source | level | surfaced | default recommendation | options | disposition | authorization scope | evidence |
+|---|---|---|---|---|---|---|---|---|
+| workflow-value:flow-tax | workflow-value-report | record-only | yes | narrow-trigger or keep report-only until current cohort evidence exists | A recommended: keep report-only and narrow trigger; B open repair task; C defer | ask-user: narrow trigger before expanding this mechanism | none | `.agent-state/runs/r1/harness-evolution/workflow-value-report.json` |
+"""
+    if kind == "surface-missing-evidence":
+        progress_text += """
+## Human Decision Surface
+| decision_id | source | level | surfaced | default recommendation | options | disposition | authorization scope | evidence |
+|---|---|---|---|---|---|---|---|---|
+| workflow-value:flow-tax | workflow-value-report | surface-required | yes | narrow-trigger or keep report-only until current cohort evidence exists | A recommended: keep report-only and narrow trigger; B open repair task; C defer | ask-user: narrow trigger before expanding this mechanism | none | findings.md |
+"""
+    write(progress_path, progress_text)
+
+
 def archive_hygiene_fixture(root: Path, kind: str) -> None:
     archive = root / ".agents" / "tasks" / "20260608-valid"
     archive.mkdir(parents=True, exist_ok=True)
@@ -9669,6 +9772,7 @@ def main() -> int:
             payload, parse_error = parse_json_result(result.stdout)
             sources_read = "\n".join(payload.get("sources_read", [])) if isinstance(payload, dict) else ""
             mechanisms = payload.get("mechanisms", {}) if isinstance(payload, dict) else {}
+            human_decisions = payload.get("human_decisions", []) if isinstance(payload, dict) else []
             failures += expect(
                 "workflow value report stays report-only and summarizes current mechanism value signals",
                 result.returncode == 0
@@ -9695,7 +9799,16 @@ def main() -> int:
                 and "codegraph-out/" not in sources_read
                 and mechanisms.get("structural-index", {}).get("recommendation") == "needs-epoch-data"
                 and mechanisms.get("dynamic-agent-campaign", {}).get("recommendation") == "needs-epoch-data"
-                and mechanisms.get("flow-tax", {}).get("recommendation") == "narrow-trigger",
+                and mechanisms.get("flow-tax", {}).get("recommendation") == "narrow-trigger"
+                and payload.get("human_decision_required") is True
+                and isinstance(human_decisions, list)
+                and any(
+                    item.get("decision_id") == "workflow-value:flow-tax"
+                    and item.get("decision_level") == "surface-required"
+                    and item.get("allowed_next_action") == "ask-user"
+                    for item in human_decisions
+                    if isinstance(item, dict)
+                ),
                 result.stdout,
                 result.stderr + ("\n" + parse_error if parse_error else ""),
             )
@@ -14469,6 +14582,347 @@ description: Use when explicitly asked to inspect a path fixture.
             result.returncode == 0
             and '"referenced_skill_curator_reports"' in result.stdout
             and '"human_needed_items"' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_value_closeout_fixture(tmp_root / "closeout-workflow-value-no-human-decision", "no-human-decision")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-workflow-value-no-human-decision"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator accepts referenced workflow value report without human decision",
+            result.returncode == 0
+            and '"referenced_workflow_value_reports"' in result.stdout
+            and '"human_decision_items": []' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_value_closeout_fixture(tmp_root / "closeout-workflow-value-missing-surface", "missing-surface")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-workflow-value-missing-surface"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects workflow value human decision without Human Decision Surface",
+            result.returncode != 0 and "Human Decision Surface" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_value_closeout_fixture(tmp_root / "closeout-workflow-value-surfaced", "surface-human-decision")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-workflow-value-surfaced"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator accepts surfaced workflow value human decision",
+            result.returncode == 0
+            and '"referenced_workflow_value_reports"' in result.stdout
+            and '"human_decision_items"' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_value_closeout_fixture(
+            tmp_root / "closeout-workflow-value-user-approved-without-scope",
+            "surface-user-approved-without-scope",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-workflow-value-user-approved-without-scope"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects workflow value user-approved decision without authorization scope",
+            result.returncode != 0 and "authorization scope" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_value_closeout_fixture(
+            tmp_root / "closeout-workflow-value-malformed-human-decisions",
+            "malformed-human-decisions",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-workflow-value-malformed-human-decisions"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects malformed workflow value human_decisions",
+            result.returncode != 0 and "human_decisions must be a list" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_value_closeout_fixture(tmp_root / "closeout-workflow-value-record-only-surface", "surface-record-only")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-workflow-value-record-only-surface"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects record-only surface for workflow value human decision",
+            result.returncode != 0 and "record-only" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_value_closeout_fixture(tmp_root / "closeout-workflow-value-wrong-source", "surface-wrong-source")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-workflow-value-wrong-source"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects wrong source for workflow value human decision",
+            result.returncode != 0 and "source must be workflow-value-report" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_value_closeout_fixture(
+            tmp_root / "closeout-workflow-value-downgraded-level",
+            "surface-downgraded-level",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-workflow-value-downgraded-level"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects downgraded level for workflow value human decision",
+            result.returncode != 0 and "level must be surface-required" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_value_closeout_fixture(
+            tmp_root / "closeout-workflow-value-missing-evidence",
+            "surface-missing-evidence",
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-workflow-value-missing-evidence"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects workflow value human decision without row-level report evidence",
+            result.returncode != 0 and "evidence must cite referenced workflow value report" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_value_closeout_fixture(tmp_root / "closeout-workflow-value-unsafe-boundary", "unsafe-boundary")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-workflow-value-unsafe-boundary"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects workflow value report that claims state-source authority",
+            result.returncode != 0 and "state_source" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_value_closeout_fixture(tmp_root / "closeout-workflow-value-unsafe-boundary-string", "unsafe-boundary-string")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-workflow-value-unsafe-boundary-string"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects workflow value report truthy state-source boundary",
+            result.returncode != 0 and "state_source=false" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_value_closeout_fixture(tmp_root / "closeout-workflow-value-status-error", "status-error")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-workflow-value-status-error"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects workflow value report with error status",
+            result.returncode != 0 and "error/fail status" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
+        workflow_value_closeout_fixture(tmp_root / "closeout-workflow-value-error-report", "error-report")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(tmp_root / "closeout-workflow-value-error-report"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "task closeout validator rejects workflow value report with errors",
+            result.returncode != 0 and "must not contain errors" in result.stdout,
             result.stdout,
             result.stderr,
         )

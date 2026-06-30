@@ -892,6 +892,24 @@ Terminology / exact literals：
 - Reviewer Calibration Summary 用来衡量只读 reviewer 的实际收益：记录 started、findings_total、accepted/rejected/needs-more-evidence、evidence_levels、timeout/incomplete 和是否改变主计划；不要用它反向授权更多 reviewer。
 - Workflow Value Report：当用户要求评估 workflow 优化正 / 负收益，或需要复盘多个真实任务样本时，可显式运行 `.agents/scripts/workflow-value-report.py --root . --format json`。它只聚合三文件、archive summary、run manifest、campaign metrics 和 skill curator report 的机制级信号；不读取业务源码树、raw logs、Graphify / CodeGraph 原始输出或 `$HOME/.codex`，不启动 reviewer / live eval / tools，不写状态，不进入 hooks / ship-check / closeout 默认链路。`keep / trial / downgrade-or-narrow / needs-data` 只是校准建议，不是交付 PASS、业务 ROI 证明或删除高价值 gate 的授权。
 
+## Human Decision Surface Gate
+需要人工判断的 workflow 候选必须由主 Codex 在 closeout 主动抛出，不等待用户主动追问。该 gate 只用于显式引用的派生报告、risk gate、review finding 或 workflow 进化候选；普通 fast path / low 任务不得因此升级。若机制已有专用 closeout surface（例如 Skill Curator Closeout），使用专用 section，不要重复写入通用 `Human Decision Surface`。
+
+决策等级：
+- `record-only`：只记录候选或收益信号，不问用户，不阻断。
+- `surface-required`：最终回复或 closeout 必须主动列出 bounded question / disposition；缺失时 strict closeout 失败。
+- `answer-required`：没有用户明确回答，不得执行对应改动；如果该动作是交付必需，closeout 只能 blocked / deferred。
+- `risk-acceptance-required`：高风险交付、release source blocked、S0/S1 未解决、外部写入、DB、deploy、push、secrets、plugin/MCP/hook/install/globalize 等必须显式接受风险；不能默认接受。
+
+必须主动抛出的场景：
+- `workflow-value-report.py` 产生 `human_decision_required=true` 或 `human_decisions[].decision_level=surface-required/answer-required/risk-acceptance-required`，且报告被本轮三文件引用。
+- `skill-curator-report.py` 产生 `human_needed` 时使用 `progress.md#Skill Curator Closeout`，它是专用 human-decision surface；不要同时复制到通用 `Human Decision Surface`。
+- review-only / audit / plan-only 转 implementation/write/deploy/commit/push。
+- Requirement Reconciliation 需要人工判断、release source blocked、S0/S1 未处置、Sensitive Operations 或 external skill/plugin/MCP/hook/install/globalize。
+- 准备删除、弱化、默认化、全局化、安装或扩大权限任何 workflow gate、skill、plugin、hook、Structural Index / Graphify / CodeGraph 行为。
+
+`Human Decision Surface` 记录必须包含：`decision_id`、source、level、surfaced、default recommendation、bounded options、disposition、authorization scope 和 evidence。保守默认值应优先是 `record-only`、`defer`、`narrow-trigger`、`ask-user` 或 `blocked`；不能把 `record-only` 当作写入 / 发布 / 安装授权。任何 `user-approved` disposition 必须写明授权范围。
+
 ## Harness Repair Optimization Protocol
 当真实项目暴露 workflow 缺陷、流程税、误触发、漏触发、重复返工或证据漂移时，优先修复现有 Harness，而不是新增 runner、memory runtime、默认多 agent 编队或第二状态源。本协议只用于 workflow-source 维护和显式 workflow 改进任务；普通 fast path / low 业务任务不因此升级。
 

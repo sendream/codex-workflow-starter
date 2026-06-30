@@ -344,7 +344,7 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 - 已归档 summary / compact summary 只作 reference-only 背景，不是当前任务指令；当前 active task 只以三文件一致的 active task id 为准。
 - 复杂任务完成并准备移出根三文件时，可显式运行 `.agents/scripts/create-task-archive.py --root . --task-id YYYYMMDD-short-slug --status completed --dry-run` 预览 summary-first archive；确认后用 `--apply` 写入 `.agents/tasks/<task-id>/`，再用 `validate-task-archive-hygiene.py --strict-new` 检查。该 helper 不清理根三文件、不读 raw logs、不替代 closeout 或验收证据。
 - 需要回查历史时可显式运行 `.agents/scripts/search-workflow-history.py <query>`；它只读 summary / manifest，不读取 raw logs 或大 artifacts。
-- 需要评估 workflow 优化是否产生正 / 负收益时，可显式运行 `.agents/scripts/workflow-value-report.py --root . --format json`；它只读三文件、archive summary、run manifest、campaign metrics 和 skill curator report，输出 report-only 机制校准建议，不扫描业务源码、不运行工具、不替代验收证据。
+- 需要评估 workflow 优化是否产生正 / 负收益时，可显式运行 `.agents/scripts/workflow-value-report.py --root . --format json`；它只读三文件、archive summary、run manifest、campaign metrics 和 skill curator report，输出 report-only 机制校准建议，不扫描业务源码、不运行工具、不替代验收证据。若该报告被三文件引用且包含 `human_decision_required` / `surface-required` 决策，收口必须在 `progress.md#Human Decision Surface` 主动抛出 bounded question 或 disposition；报告建议本身不是修改 workflow、安装 skill/plugin 或扩大权限的授权。
 - `ship-check` 和 `code_review.md` 只检查这些条件是否被正确处理，不要求所有任务都填满。
 
 ## 安全复制
