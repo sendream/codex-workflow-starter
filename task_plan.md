@@ -4,7 +4,7 @@
 - Active task id: `20260701-agent-view-debugging-hardening`
 - Current task: fold agent-view / trajectory debugging into existing Workflow Trace and forbid root-level debug state files.
 - User request: implement the approved workflow optimization after research and multi-agent review, keeping the fixed repair process and avoiding negative flow tax.
-- Current phase: ready_to_submit.
+- Current phase: submitted.
 
 ## Workflow Routing
 | item | value |

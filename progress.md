@@ -2,13 +2,13 @@
 
 ## Current Status
 - Active task id: `20260701-agent-view-debugging-hardening`
-- Lifecycle state: in_progress
+- Lifecycle state: submitted
 
 | item | value |
 |---|---|
 | active_task_id | `20260701-agent-view-debugging-hardening` |
-| phase | ready_to_submit |
-| status | implementation, validation, and final targeted multi-agent post-review complete |
+| phase | submitted |
+| status | committed and pushed to source repository |
 | active_slice_id | agent-view-debugging-hardening |
 | rollover_state | not-needed |
 | rollover_target | not-needed |
@@ -16,7 +16,7 @@
 | summary | Folding agent-view / trajectory debugging into existing Workflow Trace notes and forbidding root debug state files. |
 | Task closeout status | focused |
 | Archive status | not-needed |
-| Next Action | ready for user-directed commit/push |
+| Next Action | sync latest workflow to known business projects and audit sync status |
 
 ## Workflow Trace
 | step | status | evidence | notes |
@@ -27,6 +27,7 @@
 | validation | pass | Run Evidence | py_compile, behavior eval, smoke, workflow eval, self-check, and diff check passed. |
 | post-review | fixed-findings | Euclid / Helmholtz review | Fixed broader root debug packet/state coverage and full template notes-column mismatch. |
 | final-post-review | pass | Lorentz / Carver read-only reviews | Carver found no issues; Lorentz identified a smoke directory/file mismatch, then rechecked and confirmed the fix. |
+| post_commit_closeout | checked | git commit/push evidence | commit=3cb3b4a; upstream main pushed |
 
 ## Changed Files Manifest
 | path | type | reason |
@@ -63,6 +64,8 @@
 | agent-view-self-check4-20260701 | `starter-pack/scripts/verify-workflow-self-check.sh` | pass | `/tmp/codex-agent-view-self4.log` | source self-check passed after final smoke fix; old archive hygiene warnings were non-blocking |
 | agent-view-diff-check-20260701 | `git diff --check` | pass | terminal output | no whitespace errors |
 | agent-view-final-review-20260701 | targeted multi-agent read-only post-review | pass | Lorentz / Carver reports | no remaining must-fix issues after final fix |
+| agent-view-source-commit-20260701 | `git commit -m "Harden agent-view workflow trace intake"` | pass | `3cb3b4a` | source workflow update committed |
+| agent-view-source-push-20260701 | `git push origin main` | pass | `origin/main` | pushed `3cb3b4a` to source repository |
 
 ## Validation Matrix Status
 | acceptance | status | evidence |
