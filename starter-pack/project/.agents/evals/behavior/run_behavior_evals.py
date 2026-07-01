@@ -6885,6 +6885,22 @@ Build a dist deployment package.
         write(root / "workflow_trace.json", '{"status":"root-state"}\n')
         return
 
+    if kind == "root-agent-view-debug-json":
+        workflow_trace_fixture(root, "valid-release")
+        write(root / "agent-view-debug.json", '{"status":"root-state"}\n')
+        return
+
+    if kind.startswith("root-forbidden-trace-state:"):
+        workflow_trace_fixture(root, "valid-release")
+        forbidden = kind.split(":", 1)[1]
+        target = root / forbidden
+        if forbidden.endswith("/"):
+            target.mkdir(parents=True, exist_ok=True)
+            write(target / "packet.json", '{"status":"root-state"}\n')
+        else:
+            write(target, '{"status":"root-state"}\n')
+        return
+
     if kind == "valid-artifact-trace":
         workflow_trace_fixture(root, "valid-release")
         progress_text = (root / "progress.md").read_text(encoding="utf-8")
@@ -11330,6 +11346,53 @@ def main() -> int:
             result.stderr,
         )
 
+        forbidden_root_state_names = [
+            "agent-debug-packet.json",
+            "agent-debug-packet.md",
+            "agent-view-debug.json",
+            "agent-view-debug.md",
+            "agent-view-debug-packet.json",
+            "agent-view-debug-packet.md",
+            "debug-packet.json",
+            "debug-packet.md",
+            "workflow_trace.json",
+            "workflow-trace.json",
+            "workflow-debug.json",
+            "workflow-debug.md",
+            "workflow-plan.json",
+            "workflow-run.json",
+            "agent-debug-packet/",
+            "agent-view-debug/",
+            "agent-view-debug-packet/",
+            "debug-packet/",
+            "workflow-debug/",
+        ]
+        for forbidden_name in forbidden_root_state_names:
+            fixture_name = forbidden_name.rstrip("/").replace("/", "-").replace(".", "-")
+            workflow_trace_fixture(
+                tmp_root / f"workflow-trace-root-forbidden-{fixture_name}",
+                f"root-forbidden-trace-state:{forbidden_name}",
+            )
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "validate-workflow-trace-consistency.py"),
+                    "--root",
+                    str(tmp_root / f"workflow-trace-root-forbidden-{fixture_name}"),
+                    "--strict-trigger",
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            display_name = forbidden_name.rstrip("/") + ("/" if forbidden_name.endswith("/") else "")
+            failures += expect(
+                f"workflow trace consistency validator rejects root {display_name}",
+                result.returncode != 0 and f"root-level {display_name}".lower() in result.stdout.lower(),
+                result.stdout,
+                result.stderr,
+            )
+
         workflow_trace_fixture(tmp_root / "workflow-trace-valid-artifact", "valid-artifact-trace")
         result = run(
             [
@@ -12547,32 +12610,26 @@ def main() -> int:
             )
 
         invalid_report = tmp_root / "skill-curator-invalid" / ".agent-state/runs/r1/skill-evolution/curator-report.json"
-        write(
-            invalid_report,
-            json.dumps(
+        invalid_report_payload = {
+            "schema_version": 1,
+            "mode": "auto-apply",
+            "recommendation": "auto-install external skill",
+            "auto_safe": [{"item": "external-deploy-skill", "action": "install"}],
+            "human_needed": [],
+            "classifications": [
                 {
-                    "schema_version": 1,
-                    "mode": "auto-apply",
-                    "recommendation": "auto-install external skill",
-                    "auto_safe": [{"item": "external-deploy-skill", "action": "install"}],
-                    "human_needed": [],
-                    "classifications": [
-                        {
-                            "item": "external-deploy-skill",
-                            "classification": "candidate",
-                            "human_needed_type": "none",
-                            "risk_tier": "high",
-                            "evidence_score": 1,
-                            "missing_evidence": [],
-                            "semantic_supply_chain_risk": "high",
-                            "allowed_next_action": "install",
-                        }
-                    ],
-                },
-                ensure_ascii=False,
-                indent=2,
-            ),
-        )
+                    "item": "external-deploy-skill",
+                    "classification": "candidate",
+                    "human_needed_type": "none",
+                    "risk_tier": "high",
+                    "evidence_score": 1,
+                    "missing_evidence": [],
+                    "semantic_supply_chain_risk": "high",
+                    "allowed_next_action": "install",
+                }
+            ],
+        }
+        write(invalid_report, json.dumps(invalid_report_payload, ensure_ascii=False, indent=2))
         result = run(
             [
                 sys.executable,

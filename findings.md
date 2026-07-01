@@ -1,41 +1,39 @@
 # Findings
 
 ## Active Task
-- Active task id: `20260630-harness-evolution-human-decision`
-- Status: implementation complete; validation and targeted multi-agent post-review passed.
+- Active task id: `20260701-agent-view-debugging-hardening`
+- Status: implementation, validation, and targeted multi-agent post-review complete.
 
 ## Context
-- Trigger: user wants the workflow's fixed prompts/rules/skills to evolve from real project evidence, but only after proof and proactive human decision surfacing.
-- Boundary: source repo starter-pack only; no business project changes, no global Codex Home writes, no automatic runner or default hook integration.
+- Trigger: user asked to implement the next workflow optimization after deep research and multi-agent review.
+- Boundary: source repo starter-pack only; no business project changes, no global Codex Home writes, no dynamic runner, no second state source.
 
 ## Multi-Agent / Research Synthesis
 | source / area | useful point | disposition |
 |---|---|---|
-| Governance review | Existing feedback/value/skill mechanisms are scattered but useful; do not add a new runtime. Add a common closeout surface for human decisions. | accepted |
-| History/evidence review | Not all tasks preserve full raw history; use summary-first archives, run manifests, and root three files with epoch attribution. | accepted |
-| Human-decision review | `Skill Curator Closeout` is already hard, but workflow-value/harness evolution decisions need the same proactive surface. | accepted |
-| Metrics/eval review | Current samples are required for positive/negative claims; legacy/migration samples need epoch preflight. | accepted |
-| External best practices | Agent eval/skills/loop-engineering patterns support trace-first, progressive disclosure, bounded edits, negative fixtures, and human gates. | used |
+| Trajectory / eval review | Official agent eval practices support trace / trajectory checks, but default CI should stay deterministic and artifact-based. | accepted |
+| Loop engineering review | Agent-view debugging is useful when it reveals missing feedback or verification, but should be a loop diagnostic, not a new runtime. | accepted |
+| Workflow boundary review | A separate Agent-view Debug Packet would duplicate Workflow Trace, Run Evidence, Role Review Packet, Execution Loop Health, and Human Decision Surface. | accepted |
+| Context / flow-tax review | Ordinary tasks should not pay new documentation cost; limit usage to high/release/external-system, replay/audit, workflow-source changes, repeated tool misuse/failure-loop, or explicit request. | accepted |
 
 ## Decisions
 | decision_id | decision | reason |
 |---|---|---|
-| D1 | Reuse `workflow-value-report.py` as the report-only evolution artifact. | Avoids adding a runner, state DB, or second report pipeline. |
-| D2 | Add `human_decisions` / `human_decision_required` to the value report. | Lets reports actively surface decisions without authorizing changes. |
-| D3 | Extend `validate-task-closeout.py` to check only explicitly referenced value reports. | Keeps low/default tasks light while making closeout hard when the report is used. |
-| D4 | Add `Human Decision Surface` as progress appendix and full template section. | Makes human decisions visible and auditable without becoming backlog or state. |
-| D5 | Cover positive, negative, and boundary behavior fixtures. | Prevents report-only artifacts from drifting into state source or silent decision bypass. |
+| D1 | Do not add `agent-view-debug` packet, runner, state file, or validator. | Avoids second state source and template bloat. |
+| D2 | Reuse `Workflow Trace.notes` for compact agent-view diagnostics. | Keeps trajectory insight close to the existing path consistency record. |
+| D3 | Route real mechanism misses to `Trace-to-Eval Intake`. | Converts useful failures into explicit eval candidates without auto-generating evals. |
+| D4 | Add validator coverage for root debug JSON / packets. | Prevents debug artifacts from becoming hidden state sources. |
 
 ## Risks
 | risk | mitigation | status |
 |---|---|---|
-| Closeout may look like it now runs workflow-value-report by default. | Validator only checks reports already referenced in three files; smoke keeps hooks/ship-check/fast smoke free of the report. | mitigated |
-| Human Decision Surface could become a backlog. | Template says closeout surface only; rows require bounded options/disposition, not owner/due-date state. | mitigated |
-| Value report signals may be mistaken for ROI proof. | Report decision rules and docs keep recommendations as calibration signals; current cohort evidence still required. | mitigated |
+| Agent-view debugging could become another required table. | Trigger text limits scope; templates use one compact note, not a new section; final post-review found no flow-tax issue. | mitigated |
+| Debug evidence could leak raw logs or private data into three files. | Docs require artifact pointers and forbid raw logs / HAR / secrets / account / production data; final post-review accepted the boundary. | mitigated |
+| Root debug JSON could become a second state source. | `validate-workflow-trace-consistency.py` rejects root agent-view/debug files. | mitigated |
 
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | landing evidence | reason / owner |
 |---|---|---|---|---|---|---|---|---|
-| `starter-pack/project/.agents/references/workflow-details.md` | promote | updates | updated | current task | high | workflow evolution / human decision rules change | `marker:harness-evolution-human-decision-20260630` | Documents Human Decision Surface Gate and report-only evolution boundary. |
-| `starter-pack/project/.agents/references/validator-map.md` | promote | updates | updated | current task | high | closeout/value report validators change | `marker:harness-evolution-human-decision-20260630` | Documents explicit value report and Human Decision Surface validation. |
-| `starter-pack/README.md` | promote | updates | updated | current task | high | operator-facing workflow value report behavior changes | `marker:harness-evolution-human-decision-20260630` | Documents that human decisions from value reports must be surfaced proactively. |
+| `starter-pack/project/.agents/references/workflow-details.md` | promote | updates | updated | current task | high | trajectory / agent-view debugging rules change | marker:agent-view-debugging-hardening-20260701 | Documents agent-view debugging as Workflow Trace intake only. |
+| `starter-pack/project/.agents/references/validator-map.md` | promote | updates | updated | current task | high | validator map or trace consistency boundary changes | marker:agent-view-debugging-hardening-20260701 | Indexes the boundary without adding a new validator. |
+| `starter-pack/README.md` | promote | updates | updated | current task | high | operator-facing workflow trace / run evidence boundary changes | marker:agent-view-debugging-hardening-20260701 | Documents that agent-view debugging reuses Workflow Trace and run artifacts. |

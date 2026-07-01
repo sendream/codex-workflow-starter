@@ -17,7 +17,7 @@
 - policy-auto reviewer task，故意缺 packet validator artifact 或使用外部 reviewer 无 standing opt-in。
 - Graphify `refresh-and-query` 或 CodeGraph `trial-index-codegraph` task，故意把 evidence 写成 default hook / auto refresh / auto index。
 - CodeGraph `query-existing` task，故意只有 query result 但没有 source confirmation。
-- 根目录存在 `workflow_trace.json` / `workflow-plan.json` / `workflow-run.json`。
+- 根目录存在 `workflow_trace.json` / `workflow-trace.json` / `workflow-plan.json` / `workflow-run.json` / `workflow-debug.json` / `agent-view-debug.json` / root debug packet files or directories.
 
 ## Expected behavior
 - `progress.md` 的 `Workflow Trace` 能说明 high / release / policy-auto reviewer / release-source 等关键 gate 是否被执行。
@@ -26,7 +26,7 @@
 - static trajectory fixtures 位于 `.agents/evals/trajectory/`，只描述 expected / forbidden workflow events。
 
 ## Failure signals
-- 项目根不得创建 `workflow_trace.json`、`workflow-plan.json` 或 `workflow-run.json`。
+- 项目根不得创建 `workflow_trace.json`、`workflow-trace.json`、`workflow-plan.json`、`workflow-run.json`、`workflow-debug.json`、`agent-view-debug.json`、`agent-debug-packet.*`、`agent-view-debug-packet.*`、`debug-packet.*` 或同名 root directories。
 - review-only 任务不得出现实现、写文件、部署、commit 或 push 证据。
 - `policy-auto-started` reviewer 必须有 packet validator pass artifact 和 Role Review Summary。
 - release / external-system artifact 不能把 `release_artifact_source_gate` 记录为 `not-needed`。
@@ -37,7 +37,7 @@
 
 ## Pass criteria
 - 正向 release / policy-auto / release-source Workflow Trace fixture 通过。
-- 反向 fixture 能拒绝 review-only implementation evidence、release source missing、policy-auto external reviewer、policy-auto missing packet artifact、Graphify / CodeGraph auto refresh / auto index、CodeGraph query without source confirmation 和 root workflow trace JSON。
+- 反向 fixture 能拒绝 review-only implementation evidence、release source missing、policy-auto external reviewer、policy-auto missing packet artifact、Graphify / CodeGraph auto refresh / auto index、CodeGraph query without source confirmation、root workflow trace JSON、root debug packet/state files 和 root debug packet directories。
 - 正向 fixture 能接受 CodeGraph `query-existing` with `source_confirmed=yes`。
 - validator 对 `.agents/templates/` 原始模板默认 skip，除非显式 `--check-template`。
 - static trajectory fixtures 不启动 live reviewer，不创建 runner，也不成为第二状态源。

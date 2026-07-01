@@ -69,38 +69,39 @@
 ## Workflow Trace
 > Workflow Trace 只回答“本任务是否走了该走的 workflow step”。它不是第二状态源，不替代 `Final Evidence Ledger`、`Verification Waivers`、`Release Artifact Source Gate` 或 reviewer finding disposition。
 > 如生成 JSON trace，只能作为派生 artifact 放在 `.agent-state/runs/<run_id>/workflow-trace.json`，并引用三文件 / validator artifact；不要在项目根创建 `workflow_trace.json`、`workflow-plan.json` 或 `workflow-run.json`。
+> Agent-view debugging 复用本节；evidence / notes 可用 `expected=...; actual=...; failure_class=...; artifact=...`。若是真实 workflow miss，再写 `Trace-to-Eval Intake`；不要在项目根创建 agent-view/debug JSON 或粘贴 raw logs。
 
-| step | status | evidence |
-|---|---|---|
-| Superpowers | not-used / used | 待填写 |
-| brainstorming | not-needed / light / full | 待填写 |
-| grill_check | not-needed / required / done / waived | 待填写 |
-| risk_tier | low / standard / high / release | 待填写 |
-| impact_scope | visible / file-linked / cross-package / external-system | 待填写 |
-| read_before_decide | not-needed / done / missing | 待填写 |
-| project-context | not-needed / used | 待填写 |
-| requirements-to-plan | not-needed / used | 待填写 |
-| planning-with-files | hook / manual / unavailable | 待填写 |
-| tooling-map | not-needed / read / missing / unavailable | 待填写 |
-| tooling-router | not-needed / planned / run / validate-only | 待填写 |
-| verification_matrix | not-needed / drafted / checked | 待填写 |
-| test_strategy | not-needed / drafted / checked | 待填写 |
-| test_evidence_gate | not-needed / required / done / waived | 待填写 |
-| requirement_reconciliation | not-needed / pass / needs-human-check / mismatch / waived | 待填写 |
-| defect_management | not-needed / drafted / triaged / verified / waived | 待填写 |
-| structural_index | none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query | provider: none / graphify / codegraph / both；status: disabled / missing / enabled-fresh / enabled-stale / trial；freshness: fresh / stale / missing / unknown；reason: 待填写 |
-| ship-check | not-needed / used | 待填写 |
-| code_review | not-needed / micro-local-check / local-checklist / enhanced-review | 待填写 |
-| task_closeout | not-needed / focused / strict-pass / strict-fail | validator / artifact / reason: 待填写 |
-| post_commit_closeout | not-needed / checked / stale-found / blocked | validator / git fact / reason: 待填写 |
-| docs_fact_drift | not-needed / checked / stale-found / blocked | validator / scan rows / reason: 待填写 |
-| isolated_reviewer | not-needed / assessment-only / preferred / policy-auto-started / task-authorized-started / session-authorized-started / external-opt-in-started / runtime-policy-blocked / explicit-delegation-required / tool-unavailable / packet-invalid / brief-invalid / validator-failed / review-incomplete / reviewer-timeout / budget-exceeded / explicit-denied | reason / packet / validator artifact / verdict / fallback: 待填写 |
-| release_artifact_source_gate | not-needed / clean-source-build / source-manifest-build / allowed-diff-build / blocked | release-source packet / artifact sha256 / risk acceptance: 待填写 |
-| trace_to_eval_intake | not-needed / candidate / recorded / deferred | source trace / fixture idea / validator gap / not-needed: 待填写 |
-| red_team | not-needed / light / full | 待填写 |
-| sensitive_guard | not-needed / warning / strict-block / reviewed | 待填写 |
-| push_gate | not-needed / done / blocked | 待填写 |
-| external_skill_intake | not-needed / catalog-only / repo-local / tooling-router / rejected / trial | 待填写 |
+| step | status | evidence | notes |
+|---|---|---|---|
+| Superpowers | not-used / used | 待填写 | 待填写 |
+| brainstorming | not-needed / light / full | 待填写 | 待填写 |
+| grill_check | not-needed / required / done / waived | 待填写 | 待填写 |
+| risk_tier | low / standard / high / release | 待填写 | 待填写 |
+| impact_scope | visible / file-linked / cross-package / external-system | 待填写 | 待填写 |
+| read_before_decide | not-needed / done / missing | 待填写 | 待填写 |
+| project-context | not-needed / used | 待填写 | 待填写 |
+| requirements-to-plan | not-needed / used | 待填写 | 待填写 |
+| planning-with-files | hook / manual / unavailable | 待填写 | 待填写 |
+| tooling-map | not-needed / read / missing / unavailable | 待填写 | 待填写 |
+| tooling-router | not-needed / planned / run / validate-only | 待填写 | 待填写 |
+| verification_matrix | not-needed / drafted / checked | 待填写 | 待填写 |
+| test_strategy | not-needed / drafted / checked | 待填写 | 待填写 |
+| test_evidence_gate | not-needed / required / done / waived | 待填写 | 待填写 |
+| requirement_reconciliation | not-needed / pass / needs-human-check / mismatch / waived | 待填写 | 待填写 |
+| defect_management | not-needed / drafted / triaged / verified / waived | 待填写 | 待填写 |
+| structural_index | none / query-existing / refresh-dry-run / trial-index-codegraph / refresh-and-query | provider: none / graphify / codegraph / both；status: disabled / missing / enabled-fresh / enabled-stale / trial；freshness: fresh / stale / missing / unknown；reason: 待填写 | 待填写 |
+| ship-check | not-needed / used | 待填写 | 待填写 |
+| code_review | not-needed / micro-local-check / local-checklist / enhanced-review | 待填写 | 待填写 |
+| task_closeout | not-needed / focused / strict-pass / strict-fail | validator / artifact / reason: 待填写 | 待填写 |
+| post_commit_closeout | not-needed / checked / stale-found / blocked | validator / git fact / reason: 待填写 | 待填写 |
+| docs_fact_drift | not-needed / checked / stale-found / blocked | validator / scan rows / reason: 待填写 | 待填写 |
+| isolated_reviewer | not-needed / assessment-only / preferred / policy-auto-started / task-authorized-started / session-authorized-started / external-opt-in-started / runtime-policy-blocked / explicit-delegation-required / tool-unavailable / packet-invalid / brief-invalid / validator-failed / review-incomplete / reviewer-timeout / budget-exceeded / explicit-denied | reason / packet / validator artifact / verdict / fallback: 待填写 | 待填写 |
+| release_artifact_source_gate | not-needed / clean-source-build / source-manifest-build / allowed-diff-build / blocked | release-source packet / artifact sha256 / risk acceptance: 待填写 | 待填写 |
+| trace_to_eval_intake | not-needed / candidate / recorded / deferred | source trace / fixture idea / validator gap / not-needed: 待填写 | 待填写 |
+| red_team | not-needed / light / full | 待填写 | 待填写 |
+| sensitive_guard | not-needed / warning / strict-block / reviewed | 待填写 | 待填写 |
+| push_gate | not-needed / done / blocked | 待填写 | 待填写 |
+| external_skill_intake | not-needed / catalog-only / repo-local / tooling-router / rejected / trial | 待填写 | 待填写 |
 
 ## Source Roots / Repos Touched
 > 仅在多 git root、项目根不是 git root、跨 source root、release/external-system、Structural Index 查询或 CodeGraph 试点时填写；普通单仓 fast path 写 `not-needed`。稳定 root 清单以 `.agents/references/project-conventions.md#Source Root Registry` 为准，本表只记录本轮实际触碰和证据。

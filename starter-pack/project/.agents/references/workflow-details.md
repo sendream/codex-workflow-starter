@@ -595,6 +595,12 @@ Workflow Trace consistency / trajectory eval：
 - `Ship Check` 交付结论必须和普通 test/build pass 区分；`delivery recommendation=no/not-ready/blocked` 不能因为同一 section 有 `test pass` 被当作可交付。
 - `Run Evidence` 的当前列名是 `tool / command`、`manifest / artifact`、`status`；legacy `command / check`、`result`、`conclusion`、`exit_code=0` 仍作为兼容输入参与 stale trace 检测。
 
+Agent-view debugging / trajectory intake：
+- 只复用现有 `Workflow Trace`、Run Evidence `manifest.json`、`Execution Loop Health`、`Trace-to-Eval Intake`、Role Review Packet 和 Human Decision Surface；不得创建独立 `agent-view-debug` packet、root debug JSON、runner、memory 或第二状态源。
+- 触发范围仅限 high / release / external-system、review / audit replay、workflow source changes、重复 tool misuse / failure-loop、显式用户要求；普通 fast / low / standard 小任务不为此新增记录负担。
+- `Workflow Trace.notes` 可用紧凑 key/value 记录 agent 视角：`expected=...; actual=...; failure_class=...; artifact=.agent-state/runs/<run_id>/manifest.json`。只写机制差异和证据指针，不粘贴完整聊天历史、raw logs、HAR、secrets、账号、生产数据或大段工具输出。
+- 如果该视角揭示真实 workflow miss、routing gap、validator gap、tooling gap 或 over-claim，收口时写入 `Trace-to-Eval Intake`，并按 Real Project Audit Epoch Preflight 标注 `task_epoch` / `audit_lens` / `attribution_type`；它只是候选，不自动生成 eval、不进入默认 CI。
+
 Dynamic Agent Campaign：
 - Campaign 只是 `.agent-state/runs/<run_id>/multi-agent-campaign/` 下的派生 artifact，用来记录 2+ role reviewers、显式 dynamic-agent 实验、campaign metrics 收集或 broad audit slices；不是 runner、不是授权模型、不是第二状态源。
 - 单个 Policy-Auto reviewer 默认继续使用 `.agent-state/runs/<run_id>/role-review/<role>/` 和 `progress.md#Role Review Summary`，不创建 campaign，除非明确收集 campaign metrics 或运行实验。

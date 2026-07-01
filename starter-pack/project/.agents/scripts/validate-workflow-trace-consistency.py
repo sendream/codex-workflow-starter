@@ -13,10 +13,28 @@ import workflow_routing as wr
 
 
 ROOT_STATE_FORBIDDEN = {
+    "agent-debug-packet.json",
+    "agent-debug-packet.md",
+    "agent-view-debug.json",
+    "agent-view-debug.md",
+    "agent-view-debug-packet.json",
+    "agent-view-debug-packet.md",
+    "debug-packet.json",
+    "debug-packet.md",
     "workflow_trace.json",
     "workflow-trace.json",
+    "workflow-debug.json",
+    "workflow-debug.md",
     "workflow-plan.json",
     "workflow-run.json",
+}
+
+ROOT_STATE_FORBIDDEN_DIRS = {
+    "agent-debug-packet",
+    "agent-view-debug",
+    "agent-view-debug-packet",
+    "debug-packet",
+    "workflow-debug",
 }
 
 PLACEHOLDERS = {
@@ -418,6 +436,9 @@ def validate(
     for forbidden in ROOT_STATE_FORBIDDEN:
         if (root / forbidden).exists():
             errors.append(f"Root-level {forbidden} is forbidden; workflow trace artifacts must stay under .agent-state/runs/<run_id>/")
+    for forbidden in ROOT_STATE_FORBIDDEN_DIRS:
+        if (root / forbidden).is_dir():
+            errors.append(f"Root-level {forbidden}/ is forbidden; workflow trace artifacts must stay under .agent-state/runs/<run_id>/")
 
     if not task_plan_path.exists():
         errors.append(f"Task plan not found: {task_plan_path}")

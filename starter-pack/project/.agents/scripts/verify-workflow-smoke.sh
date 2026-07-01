@@ -33,6 +33,14 @@ require_absent_file() {
   fi
 }
 
+require_absent_dir() {
+  if [[ -d "$ROOT/$1" ]]; then
+    fail "unexpected directory exists: $1"
+  else
+    pass "directory absent: $1"
+  fi
+}
+
 require_contains() {
   local file="$1"
   local pattern="$2"
@@ -293,7 +301,23 @@ require_contains ".agents/evals/behavior/run_behavior_evals.py" 'focused BNSL mo
 require_contains ".agents/scripts/run-workflow-evals.sh" 'case-56-requirement-reconciliation.md' "workflow eval required cases include requirement reconciliation"
 require_not_contains ".agents/templates/task_plan.md" 'git-slice-ledger|Git slice ledger' "task plan template avoids undefined git-slice-ledger state source"
 require_not_contains ".agents/references/workflow-details.md" 'git-slice-ledger|Git slice ledger' "workflow details avoids undefined git-slice-ledger state source"
+require_absent_file "agent-debug-packet.json"
+require_absent_file "agent-debug-packet.md"
+require_absent_dir "agent-debug-packet"
+require_absent_file "agent-view-debug.json"
+require_absent_file "agent-view-debug.md"
+require_absent_dir "agent-view-debug"
+require_absent_file "agent-view-debug-packet.json"
+require_absent_file "agent-view-debug-packet.md"
+require_absent_dir "agent-view-debug-packet"
+require_absent_file "debug-packet.json"
+require_absent_file "debug-packet.md"
+require_absent_dir "debug-packet"
 require_absent_file "memory.md"
+require_absent_file "workflow-debug.json"
+require_absent_file "workflow-debug.md"
+require_absent_dir "workflow-debug"
+require_absent_file "workflow-trace.json"
 require_absent_file "workflow-plan.json"
 require_absent_file "workflow-run.json"
 require_absent_file "workflow_trace.json"
@@ -1388,6 +1412,14 @@ require_contains ".agents/scripts/validate-knowledge-promotion.py" 'strict-trigg
 require_contains ".agents/scripts/validate-release-artifact-source.py" 'build_command' "release source validator checks source manifest schema"
 require_contains ".agents/scripts/validate-release-artifact-source.py" 'Clean source evidence' "release source validator checks clean source evidence"
 require_contains ".agents/scripts/validate-workflow-trace-consistency.py" 'source_sha256 does not match progress.md#Workflow Trace' "workflow trace validator compares artifact source hash"
+require_contains ".agents/scripts/validate-workflow-trace-consistency.py" 'agent-view-debug\.json' "workflow trace validator rejects root agent-view debug state"
+require_contains ".agents/scripts/validate-workflow-trace-consistency.py" 'agent-view-debug-packet\.json' "workflow trace validator rejects root agent-view debug packet files"
+require_contains ".agents/scripts/validate-workflow-trace-consistency.py" 'ROOT_STATE_FORBIDDEN_DIRS' "workflow trace validator rejects root debug packet directories"
+require_contains ".agents/references/workflow-details.md" 'Agent-view debugging / trajectory intake' "workflow details document agent-view debugging as trace intake"
+require_contains ".agents/templates/progress.core.md" 'expected=.*actual=.*failure_class=.*artifact=' "progress core template documents compact agent-view notes"
+require_contains ".agents/templates/progress.md" '\| step \| status \| evidence \| notes \|' "full progress template exposes Workflow Trace notes column"
+require_contains ".agents/evals/case-48-workflow-trace-consistency.md" 'root debug packet/state files' "case 48 covers root debug packet/state rejection"
+require_contains ".agents/evals/behavior/run_behavior_evals.py" 'forbidden_root_state_names' "behavior eval covers forbidden root trace/debug state names"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'strict trigger rejects not-needed' "workflow evals exercise release strict trigger"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'structured Impact Scope external-system' "workflow evals exercise external-system strict trigger"
 require_contains ".agents/scripts/run-workflow-evals.sh" 'risk acceptance requires waiver' "workflow evals exercise release risk waiver linkage"
