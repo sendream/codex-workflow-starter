@@ -651,9 +651,11 @@ starter-pack/project/.agents/scripts/verify-workflow-smoke.sh
 Changes:
 
 - align `MECHANISM_IDS` with component IDs or documented aliases;
-- report `component_id` in mechanism output;
+- support optional `--component-registry .agents/references/harness-components.md`;
+- report parsed component registry metadata as non-authoritative (`authoritative=false`);
 - output `needs-data / needs-epoch-data` when current cohort is insufficient;
-- do not dynamically execute or modify anything.
+- fail closed on malformed, unknown, or unsafe component registry rows;
+- do not dynamically execute, authorize, or modify anything.
 
 ### P1: Changed Files Manifest Optional Component Attribution
 
@@ -681,18 +683,38 @@ Changes:
 Files:
 
 ```text
-starter-pack/project/.agents/references/validator-map.md
-starter-pack/project/.agents/evals/benchmark/harness-benchmark-suite.v1.json
-starter-pack/project/.agents/scripts/harness-benchmark-report.py
+starter-pack/project/.agents/scripts/held-out-manifest-report.py
+starter-pack/project/.agents/evals/held-out/held-out-manifest.example.json
+starter-pack/project/.agents/evals/case-61-held-out-manifest-boundary.md
 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py
+starter-pack/project/.agents/references/validator-map.md
 ```
 
 Changes:
 
 - add optional metadata schema for private held-out manifests;
-- report contamination risk;
+- report metadata-only status, explicit-run-only status, and answer/sample read boundary;
 - ensure public/advisory benchmarks cannot be represented as held-out;
+- reject answers, expected outputs, sample paths, public benchmark IDs, external advisory entries, commands, default gate, runner, live LLM, state-source, and default-write flags;
 - keep everything report-only.
+
+### P2: Component Evolution Experiment Boundary
+
+Files:
+
+```text
+starter-pack/project/.agents/references/workflow-details.md
+starter-pack/project/.agents/references/validator-map.md
+starter-pack/project/.agents/evals/case-61-held-out-manifest-boundary.md
+starter-pack/project/.agents/scripts/held-out-manifest-report.py
+```
+
+Changes:
+
+- allow component evolution evidence only through explicit workflow-source experiments and report-only artifacts;
+- use held-out manifest metadata as a boundary, not as an automatic evaluator;
+- do not add automatic variant routing, AEGIS-style evolver, replay buffer, training bridge, live LLM eval, or root workflow state;
+- require future component evolution proposals to use existing human decision surfaces and deterministic validators before any workflow default changes.
 
 ## Rollout Rules
 
@@ -749,7 +771,7 @@ The refactor is a negative change if:
 |---|---|
 | Separate file or project-conventions extension? | Use a separate `harness-components.md` for workflow mechanisms. Keep `project-conventions.md#Source Root Registry` for project source roots. |
 | Machine-readable YAML or Markdown table? | Start with Markdown table because existing parsers and reviewers are Markdown-oriented. Add a validator later only if drift appears. |
-| Dynamic read by `workflow-value-report.py`? | Not in P0. Align IDs statically first. |
+| Dynamic read by `workflow-value-report.py`? | Implemented as optional, non-authoritative `--component-registry` metadata parsing only. |
 | Add full held-out suite? | No. Starter-pack defines boundary only; business projects may maintain private held-out manifests. |
 | Add automatic evolution? | No. LLM/agent may propose; deterministic validators and human decision surface decide. |
 

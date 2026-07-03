@@ -136,6 +136,7 @@ require_file ".agents/scripts/skill-curator-report.py"
 require_file ".agents/scripts/validate-skill-curator-report.py"
 require_file ".agents/scripts/runtime-skill-surface-report.py"
 require_file ".agents/scripts/workflow-value-report.py"
+require_file ".agents/scripts/held-out-manifest-report.py"
 require_file ".agents/scripts/create-task-archive.py"
 require_file ".agents/scripts/search-workflow-history.py"
 if [[ -x "$ROOT/.agents/scripts/search-workflow-history.py" ]]; then
@@ -232,6 +233,8 @@ require_file ".agents/evals/case-56-requirement-reconciliation.md"
 require_file ".agents/evals/case-57-source-roots-and-typed-evidence.md"
 require_file ".agents/evals/case-59-external-eval-advisory.md"
 require_file ".agents/evals/case-60-harness-component-registry.md"
+require_file ".agents/evals/case-61-held-out-manifest-boundary.md"
+require_file ".agents/evals/held-out/held-out-manifest.example.json"
 require_file ".agents/evals/trajectory/case-release-external-system.json"
 require_file ".agents/evals/trajectory/case-review-only-no-write.json"
 require_file ".agents/evals/trajectory/case-policy-auto-invalid-packet.json"
@@ -262,6 +265,7 @@ require_file ".agents/templates/appendices/task_plan.behavior-appendix.md"
 require_file ".agents/templates/appendices/progress.release-appendix.md"
 require_file ".agents/templates/appendices/progress.reviewer-appendix.md"
 require_file ".agents/templates/appendices/progress.human-decision-appendix.md"
+require_file ".agents/templates/appendices/workflow-source-change-attribution.md"
 require_file ".agents/templates/appendices/findings.knowledge-environment-appendix.md"
 require_contains ".agents/templates/task_plan.core.md" 'Appendix Triggers' "task plan core template points to triggered appendices"
 require_contains ".agents/templates/progress.core.md" 'Appendix Triggers' "progress core template points to triggered appendices"
@@ -271,6 +275,9 @@ require_contains ".agents/templates/progress.core.md" 'progress\.human-decision-
 require_contains ".agents/templates/appendices/progress.bounded-next-step-appendix.md" 'not task state' "bounded next-step appendix is not task state"
 require_contains ".agents/templates/appendices/progress.bounded-next-step-appendix.md" 'not a runner' "bounded next-step appendix is not a runner"
 require_contains ".agents/templates/appendices/progress.human-decision-appendix.md" 'not a second state source' "human decision appendix is not a state source"
+require_contains ".agents/templates/appendices/workflow-source-change-attribution.md" 'Optional appendix for workflow-source changes only' "workflow-source attribution appendix is optional"
+require_contains ".agents/templates/appendices/workflow-source-change-attribution.md" 'not a runner' "workflow-source attribution appendix is not a runner"
+require_contains ".agents/templates/appendices/workflow-source-change-attribution.md" 'reward_hacking_review' "workflow-source attribution appendix includes reward-hacking review field"
 require_contains ".agents/templates/appendices/progress.release-appendix.md" 'not task state' "progress release appendix is not a state source"
 require_contains ".agents/templates/appendices/progress.release-appendix.md" 'allowed-diff-build' "progress release appendix includes current allowed-diff source mode"
 require_not_contains ".agents/templates/appendices/progress.release-appendix.md" 'risk-accepted' "progress release appendix avoids legacy risk-accepted dirty disposition"
@@ -292,6 +299,13 @@ require_contains ".agents/templates/appendices/findings.knowledge-environment-ap
 require_contains ".agents/evals/optional/p2-tool-surface-budget-report.md" '^# P2:' "optional tool surface report is not numbered like a default eval case"
 require_contains ".agents/evals/optional/p2-harness-benchmark-suite.md" '^# P2:' "optional benchmark suite is not numbered like a default eval case"
 require_contains ".agents/evals/optional/p2-live-eval-experiment-profile.md" '^# P2:' "optional live eval profile is not numbered like a default eval case"
+require_contains ".agents/evals/case-61-held-out-manifest-boundary.md" 'metadata-only' "case 61 documents metadata-only held-out boundary"
+require_contains ".agents/evals/held-out/held-out-manifest.example.json" '"type": "held-out-eval-manifest"' "held-out example has manifest type"
+require_contains ".agents/evals/held-out/held-out-manifest.example.json" '"stores_answers": false' "held-out example does not store answers"
+require_contains ".agents/evals/held-out/held-out-manifest.example.json" '"answer_storage": "not-stored"' "held-out example declares no answer storage"
+require_contains ".agents/scripts/held-out-manifest-report.py" 'samples_read' "held-out report declares sample read boundary"
+require_contains ".agents/scripts/held-out-manifest-report.py" 'answers_read' "held-out report declares answer read boundary"
+require_contains ".agents/scripts/held-out-manifest-report.py" 'public/advisory benchmark' "held-out report rejects public/advisory benchmark substitution"
 require_contains ".agents/references/validator-map.md" 'Bounded Next-Step Loop contract' "validator map indexes bounded next-step loop contract"
 require_contains ".agents/references/validator-map.md" 'bounded-next-step-only' "validator map points to focused bounded next-step check"
 require_contains ".agents/references/validator-map.md" 'does not create a runner' "bounded next-step validator map row does not create runner"
@@ -597,6 +611,12 @@ else
   fail "workflow-value-report.py syntax"
 fi
 
+if python_syntax_check "$ROOT/.agents/scripts/held-out-manifest-report.py"; then
+  pass "held-out-manifest-report.py syntax"
+else
+  fail "held-out-manifest-report.py syntax"
+fi
+
 if [[ -x "$ROOT/.agents/scripts/runtime-skill-surface-report.py" ]]; then
   pass "runtime-skill-surface-report.py is directly executable"
 else
@@ -607,6 +627,12 @@ if [[ -x "$ROOT/.agents/scripts/workflow-value-report.py" ]]; then
   pass "workflow-value-report.py is directly executable"
 else
   fail "workflow-value-report.py is directly executable"
+fi
+
+if [[ -x "$ROOT/.agents/scripts/held-out-manifest-report.py" ]]; then
+  pass "held-out-manifest-report.py is directly executable"
+else
+  fail "held-out-manifest-report.py is directly executable"
 fi
 
 if [[ -x "$ROOT/.agents/scripts/create-task-archive.py" ]]; then
@@ -658,6 +684,16 @@ if "$ROOT/.agents/scripts/workflow-value-report.py" \
   pass "workflow-value-report.py emits valid JSON"
 else
   fail "workflow-value-report.py emits valid JSON"
+fi
+
+if "$ROOT/.agents/scripts/held-out-manifest-report.py" \
+  --root "$ROOT" \
+  --manifest ".agents/evals/held-out/held-out-manifest.example.json" \
+  --format json \
+  | python3 -m json.tool >/dev/null; then
+  pass "held-out-manifest-report.py emits valid JSON"
+else
+  fail "held-out-manifest-report.py emits valid JSON"
 fi
 
 ARCHIVE_HELPER_FIXTURE="$SMOKE_TMP/archive-helper-fixture"
@@ -1689,18 +1725,21 @@ require_not_contains ".codex/hooks.json" 'tool-surface-budget-report' "hooks do 
 require_not_contains ".codex/hooks.json" 'harness-benchmark-report' "hooks do not auto-run harness benchmark report"
 require_not_contains ".codex/hooks.json" 'live-eval-profile-report' "hooks do not auto-run live eval profile report"
 require_not_contains ".codex/hooks.json" 'workflow-value-report' "hooks do not auto-run workflow value report"
+require_not_contains ".codex/hooks.json" 'held-out-manifest-report' "hooks do not auto-run held-out manifest report"
 require_not_contains ".codex/hooks.json" 'create-task-archive' "hooks do not auto-run task archive helper"
 require_not_contains ".agents/skills/ship-check/SKILL.md" 'tool-surface-budget-report' "ship-check does not require tool surface budget report"
 require_not_contains ".agents/skills/ship-check/SKILL.md" 'harness-benchmark-report' "ship-check does not require harness benchmark report"
 require_not_contains ".agents/skills/ship-check/SKILL.md" 'live-eval-profile-report' "ship-check does not require live eval profile report"
 require_not_contains ".agents/skills/ship-check/SKILL.md" 'workflow-value-report' "ship-check does not require workflow value report"
+require_not_contains ".agents/skills/ship-check/SKILL.md" 'held-out-manifest-report' "ship-check does not require held-out manifest report"
 require_not_contains ".agents/skills/ship-check/SKILL.md" 'create-task-archive' "ship-check does not auto-run task archive helper"
 require_not_contains ".agents/scripts/validate-task-closeout.py" 'tool-surface-budget-report' "closeout bundle does not require tool surface budget report"
 require_not_contains ".agents/scripts/validate-task-closeout.py" 'harness-benchmark-report' "closeout bundle does not require harness benchmark report"
 require_not_contains ".agents/scripts/validate-task-closeout.py" 'live-eval-profile-report' "closeout bundle does not require live eval profile report"
+require_not_contains ".agents/scripts/validate-task-closeout.py" 'held-out-manifest-report' "closeout bundle does not require held-out manifest report"
 require_contains ".agents/scripts/validate-task-closeout.py" 'referenced_workflow_value_reports' "closeout only checks explicitly referenced workflow value reports"
 require_not_contains ".agents/scripts/validate-task-closeout.py" 'create-task-archive' "closeout bundle does not auto-run task archive helper"
-require_not_contains ".agents/scripts/verify-workflow-smoke-fast.sh" 'harness-benchmark-report|tool-surface-budget-report|live-eval-profile-report|workflow-value-report|create-task-archive' "fast smoke does not run optional P2 reports or archive helper"
+require_not_contains ".agents/scripts/verify-workflow-smoke-fast.sh" 'harness-benchmark-report|tool-surface-budget-report|live-eval-profile-report|workflow-value-report|held-out-manifest-report|create-task-archive' "fast smoke does not run optional P2 reports or archive helper"
 require_contains ".agents/evals/benchmark/harness-benchmark-suite.v1.json" '"external_advisory_benchmarks"' "harness benchmark suite records external advisory catalog"
 require_contains ".agents/evals/benchmark/harness-benchmark-suite.v1.json" '"skillsbench"' "external advisory catalog includes SkillsBench"
 require_contains ".agents/evals/benchmark/harness-benchmark-suite.v1.json" '"swe-bench-verified"' "external advisory catalog includes SWE-bench Verified"

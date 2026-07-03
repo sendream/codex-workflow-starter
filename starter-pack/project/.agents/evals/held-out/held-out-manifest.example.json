@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "type": "held-out-eval-manifest",
+  "manifest_id": "private-held-out-example",
+  "report_only": true,
+  "default_gate": false,
+  "runner": false,
+  "live_llm": false,
+  "state_source": false,
+  "writes_default": false,
+  "source_kind": "project-private-held-out",
+  "explicit_run_only": true,
+  "stores_answers": false,
+  "answer_storage": "not-stored",
+  "sample_set_ref": "private metadata reference only; no paths or answers",
+  "sample_count": 0,
+  "redaction_status": "metadata-only",
+  "allowed_uses": [
+    "explicit workflow-source experiment planning",
+    "calibration discussion with user approval"
+  ],
+  "forbidden_uses": [
+    "default CI",
+    "release approval",
+    "delivery evidence",
+    "risk acceptance",
+    "external suite substitution",
+    "stored answers or expected outputs"
+  ],
+  "notes": "This example documents the manifest shape only. Real projects should keep private samples and answers outside starter-pack files."
+}

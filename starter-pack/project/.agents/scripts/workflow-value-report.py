@@ -41,6 +41,18 @@ MECHANISM_IDS = (
     "flow-tax",
 )
 
+REGISTRY_REQUIRED_HEADERS = {
+    "component_id",
+    "status",
+    "owner_files",
+    "gate_or_alias",
+    "validators_or_reports",
+    "eval_cases",
+    "boundary",
+    "value_signal",
+    "retirement_signal",
+}
+
 
 def rel(root: Path, path: Path) -> str:
     try:
@@ -166,6 +178,78 @@ def table_rows(markdown_text: str, heading: str) -> list[dict[str, str]]:
                 continue
             rows.append(dict(zip(headers, row)))
     return rows
+
+
+def parse_component_registry(root: Path, registry_arg: str, sources_read: list[str]) -> tuple[dict[str, Any], list[str]]:
+    registry_path = Path(registry_arg)
+    if not registry_path.is_absolute():
+        registry_path = root / registry_path
+    registry_path = ensure_under_root(root, registry_path, "component registry")
+    if not is_file_under_root(root, registry_path):
+        return {
+            "provided": True,
+            "path": rel(root, registry_path),
+            "authoritative": False,
+            "component_count": 0,
+            "component_ids": [],
+        }, [f"component registry not found: {rel(root, registry_path)}"]
+
+    text = registry_path.read_text(encoding="utf-8", errors="replace")
+    sources_read.append(rel(root, registry_path))
+    errors: list[str] = []
+    lowered = text.lower()
+    for marker in ("reference-only", "not a gate", "not a runner", "not a state source"):
+        if marker not in lowered:
+            errors.append(f"component registry missing boundary marker: {marker}")
+
+    tables = parse_markdown_tables(text, strict=True)
+    registry_tables = [
+        table
+        for table in tables
+        if {normalize_header(header) for header in table.headers} >= REGISTRY_REQUIRED_HEADERS
+    ]
+    if len(registry_tables) != 1:
+        errors.append("component registry must contain exactly one registry table with required P0 headers")
+        rows: list[dict[str, str]] = []
+    else:
+        table = registry_tables[0]
+        headers = [normalize_header(header) for header in table.headers]
+        rows = [dict(zip(headers, row)) for row in table.rows]
+
+    seen: set[str] = set()
+    duplicates: set[str] = set()
+    unknown: list[str] = []
+    component_ids: list[str] = []
+    for row in rows:
+        component_id = clean(row.get("component_id")).lower()
+        if not re.fullmatch(r"[a-z][a-z0-9-]*", component_id):
+            errors.append(f"invalid component_id: {component_id or '<empty>'}")
+            continue
+        if component_id in seen:
+            duplicates.add(component_id)
+        seen.add(component_id)
+        component_ids.append(component_id)
+        if component_id not in MECHANISM_IDS:
+            unknown.append(component_id)
+        boundary = clean(row.get("boundary")).lower()
+        if any(term in boundary for term in ("delivery approval", "deploy approval", "push approval", "state source", "runner")) and "not" not in boundary:
+            errors.append(f"component {component_id} boundary may imply runtime authority")
+
+    if duplicates:
+        errors.append("duplicate component_id values: " + ", ".join(sorted(duplicates)))
+    if unknown:
+        errors.append("unknown component_id values: " + ", ".join(sorted(unknown)))
+
+    return {
+        "provided": True,
+        "path": rel(root, registry_path),
+        "authoritative": False,
+        "component_count": len(component_ids),
+        "component_ids": sorted(component_ids),
+        "known_mechanism_count": len([component_id for component_id in component_ids if component_id in MECHANISM_IDS]),
+        "unknown_component_ids": sorted(unknown),
+        "duplicate_component_ids": sorted(duplicates),
+    }, errors
 
 
 def metadata_value(text: str, key: str) -> str:
@@ -707,6 +791,16 @@ def build_report(root: Path, args: argparse.Namespace) -> dict[str, Any]:
     if not task_plan_text and not progress_text and not findings_text:
         warnings.append("root three files are missing; report only includes available summaries/manifests")
 
+    component_registry: dict[str, Any] = {
+        "provided": False,
+        "authoritative": False,
+        "component_count": 0,
+        "component_ids": [],
+    }
+    if args.component_registry:
+        component_registry, registry_errors = parse_component_registry(root, args.component_registry, sources_read)
+        errors.extend(registry_errors)
+
     finalize_mechanisms(mechanisms)
     human_decisions = build_human_decisions(mechanisms)
 
@@ -738,6 +832,7 @@ def build_report(root: Path, args: argparse.Namespace) -> dict[str, Any]:
         "sources_read": sorted(dict.fromkeys(sources_read)),
         "sample_counts": sample_counts,
         "workflow_summary": workflow_summary,
+        "component_registry": component_registry,
         "mechanisms": mechanisms,
         "human_decisions": human_decisions,
         "human_decision_required": any(
@@ -757,6 +852,7 @@ def build_report(root: Path, args: argparse.Namespace) -> dict[str, Any]:
         "errors": errors,
         "limitations": [
             "This report reads workflow summaries and manifests only; it does not inspect business source trees or raw logs.",
+            "Component registry metadata is optional and non-authoritative; it cannot authorize mechanism removal or workflow behavior.",
             "Counts are evidence signals, not proof of business ROI. Use matched task cohorts before changing default workflow behavior.",
             "Legacy and migration samples must not be used as current workflow failures without epoch evidence.",
             "No live LLM eval, trace grading, subagent startup, tool execution, or cost API call is performed.",
@@ -797,6 +893,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-archives", type=int, default=50, help="Maximum recent archive summaries to inspect.")
     parser.add_argument("--max-campaigns", type=int, default=50, help="Maximum campaign metrics artifacts to inspect.")
     parser.add_argument("--max-skill-reports", type=int, default=50, help="Maximum skill curator reports to inspect.")
+    parser.add_argument(
+        "--component-registry",
+        help="Optional path to .agents/references/harness-components.md; parsed as non-authoritative metadata only.",
+    )
     return parser.parse_args()
 
 

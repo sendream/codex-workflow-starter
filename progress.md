@@ -1,19 +1,19 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260703-harness-components-p0`
+- Active task id: `20260703-harness-components-p1-p2`
 - Lifecycle state: active
 
 | item | value |
 |---|---|
-| active_task_id | `20260703-harness-components-p0` |
+| active_task_id | `20260703-harness-components-p1-p2` |
 | phase | validated |
-| status | completed after post-review fixes |
-| active_slice_id | harness-components-p0 |
+| status | completed |
+| active_slice_id | harness-components-p1-p2 |
 | rollover_state | not-needed |
 | rollover_target | not-needed |
 | last_updated | 2026-07-03 |
-| summary | Landed the narrowed HarnessX component registry P0 as reference-only, added stale-assumption component attribution, and guarded public benchmark held-out claims. |
+| summary | Finished lightweight P1/P2 component attribution, component-aware workflow value reporting, and held-out manifest metadata boundaries. |
 | Task closeout status | completed |
 | Archive status | not-needed |
 | Next Action | report outcome / user-directed submit |
@@ -21,59 +21,54 @@
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
-| review intake | pass | third-party feedback + local/multi-agent review | accepted static component index and reward-hacking guard; rejected runtime/evolver/dynamic registry. |
-| red_fixture | pass | smoke + behavior eval | smoke failed before registry/case-60/stale component fields existed; behavior eval failed before held-out claim rejection. |
-| implementation | pass | Changed Files Manifest | added minimal registry, case-60, stale-assumption component column, held-out guard, and narrowed design plan. |
-| post-review | fixed-findings | Nash / Turing / Linnaeus read-only reviews | fixed workflow-value-report release-provenance alignment, live-eval attribution, registry validator-semantics wording, and default held-out negative fixture coverage. |
-| validation | pass | Run Evidence | smoke, default behavior eval with held-out check, optional P2 behavior eval, full workflow evals, starter-pack contract, syntax, and diff check passed. |
+| review intake | pass | user request + prior P0 final state | P1/P2 should remain report-only/appendix-only and not introduce runtime or second state source. |
+| planning | pass | `task_plan.md`; `findings.md` | scoped P1/P2 to optional appendix, optional registry read, held-out metadata boundary, and explicit component-evolution experiment docs. |
+| red_fixture | pass | Run Evidence | appendix, `--component-registry`, and held-out report/example were absent before implementation. |
+| implementation | pass | Changed Files Manifest | added appendix, component-aware report parser, held-out manifest report/example/case, smoke/eval/docs coverage. |
+| validation | pass | Run Evidence | targeted GREEN, behavior evals, smoke, workflow evals, contract, syntax, and diff check passed. |
 
 ## Changed Files Manifest
 | path | type | reason |
 |---|---|---|
-| `docs/harnessx-component-decoupling-plan.md` | design doc | narrow P0 schema, component set, and attribution appendix plan |
-| `starter-pack/project/.agents/references/harness-components.md` | reference | new reference-only component registry |
-| `starter-pack/project/.agents/references/workflow-details.md` | reference | stale-assumption `component_id` and reward-hacking / held-out boundary |
-| `starter-pack/project/.agents/references/validator-map.md` | reference | index harness component registry checks |
-| `starter-pack/project/.agents/evals/case-55-eval-taxonomy-and-stale-assumptions.md` | eval docs | reflect `component_id` stale assumption contract |
-| `starter-pack/project/.agents/evals/case-59-external-eval-advisory.md` | eval docs | public benchmark cannot be held-out evidence |
-| `starter-pack/project/.agents/evals/case-60-harness-component-registry.md` | eval docs | new component registry behavior case |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | behavior eval | external advisory held-out negative fixture |
-| `starter-pack/project/.agents/scripts/harness-benchmark-report.py` | report script | reject external advisory held-out claims |
-| `starter-pack/project/.agents/scripts/workflow-value-report.py` | report script | align `release-provenance` mechanism ID and release-source signals |
-| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | eval runner | require case-60 |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | smoke | registry / stale attribution / held-out boundary checks |
-| `task_plan.md` | workflow state | current task plan |
-| `findings.md` | workflow state | current task findings |
-| `progress.md` | workflow state | current task progress |
+| `task_plan.md` | workflow state | current P1/P2 task plan |
+| `findings.md` | workflow state | current P1/P2 findings |
+| `progress.md` | workflow state | current P1/P2 progress |
+| `starter-pack/project/.agents/templates/appendices/workflow-source-change-attribution.md` | template | optional P1 workflow-source attribution appendix |
+| `starter-pack/project/.agents/scripts/workflow-value-report.py` | report script | optional non-authoritative `--component-registry` parsing |
+| `starter-pack/project/.agents/scripts/held-out-manifest-report.py` | report script | P2 held-out metadata-only manifest report |
+| `starter-pack/project/.agents/evals/held-out/held-out-manifest.example.json` | eval metadata | example private held-out manifest shape |
+| `starter-pack/project/.agents/evals/case-61-held-out-manifest-boundary.md` | eval docs | held-out manifest boundary case |
+| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | behavior eval | P1/P2 positive and negative fixtures |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | smoke | P1/P2 structural and default-path checks |
+| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | eval runner | require case-61 |
+| `starter-pack/project/.agents/references/validator-map.md` | reference | index held-out report and attribution appendix |
+| `docs/harnessx-component-decoupling-plan.md` | design doc | mark implemented P1/P2 boundaries |
 
 ## Run Evidence
 | run_id | command | status | artifact / output | notes |
 |---|---|---|---|---|
-| harness-components-red-smoke-20260703 | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | expected-fail | terminal output | failed on missing registry, case-60, stale component column, and held-out boundary before implementation |
-| harness-components-red-heldout-20260703 | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py --include-optional-p2-reports` | expected-fail | terminal output | failed on `external-held-out-claim` before report guard |
-| harness-components-red-default-heldout-20260703 | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | expected-gap | `/tmp/harness-heldout-default-red.out` | default behavior eval passed but did not check held-out advisory negative fixture |
-| harness-components-green-default-heldout-20260703 | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | pass | `/tmp/harness-heldout-default-green.out` | default behavior eval now reports `heldout_checked:yes` |
-| harness-components-syntax-20260703 | `python3 -m py_compile ... && sh -n ... && bash -n ...` | pass | terminal output | Python and shell syntax passed |
-| harness-components-smoke-20260703 | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass | terminal output | smoke passed |
-| harness-components-behavior-p2-20260703 | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py --include-optional-p2-reports` | pass | terminal output | behavior eval passed, including held-out negative |
-| harness-components-workflow-evals-20260703 | `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | pass | terminal output | workflow evals passed, including case-60 |
-| harness-components-contract-20260703 | `starter-pack/scripts/verify-starter-pack-contract.sh` | pass | terminal output | starter-pack contract passed |
-| harness-components-diff-check-20260703 | `git diff --check` | pass | terminal output | no whitespace errors |
+| p1p2-red-appendix-20260703 | `test -f starter-pack/project/.agents/templates/appendices/workflow-source-change-attribution.md` | expected-fail | terminal output | appendix did not exist before implementation |
+| p1p2-red-component-registry-20260703 | `python3 workflow-value-report.py --component-registry ...` | expected-fail | `/tmp/p1-component-registry-red.out` | option was unrecognized before implementation |
+| p1p2-red-heldout-20260703 | `test -f held-out-manifest-report.py` / `test -f held-out-manifest.example.json` | expected-fail | terminal output | P2 held-out report and example did not exist |
+| p1p2-targeted-green-20260703 | direct appendix / component-registry / held-out report checks | pass | `/tmp/p1-component-registry-green.out`; `/tmp/p2-heldout-green.out` | new entry points work and remain non-authoritative/report-only |
+| p1p2-default-behavior-20260703 | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | pass | `/tmp/p1p2-default-behavior.out` | default behavior eval still passes and covers advisory held-out claim |
+| p1p2-optional-behavior-20260703 | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py --include-optional-p2-reports` | pass | `/tmp/p1p2-behavior.out` | component-aware workflow value and held-out manifest fixtures passed |
+| p1p2-workflow-evals-20260703 | `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | pass | `/tmp/p1p2-evals2.out` | workflow evals passed including case-61 |
+| p1p2-smoke-20260703 | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass | `/tmp/p1p2-smoke2.out` | smoke passed |
+| p1p2-contract-20260703 | `starter-pack/scripts/verify-starter-pack-contract.sh` | pass | `/tmp/p1p2-contract.out` | starter-pack contract passed |
+| p1p2-syntax-diff-20260703 | `py_compile` + `sh -n` + `bash -n` + `git diff --check` | pass | `/tmp/p1p2-syntax.out` | syntax and diff checks passed |
 
 ## Validation Matrix Status
 | acceptance | status | evidence |
 |---|---|---|
-| R1 | pass | smoke registry boundary checks |
-| R2 | pass | registry includes `flow-tax` and high-value component IDs |
-| R3 | pass | stale-assumption component attribution smoke |
-| R4 | pass | behavior eval rejects held-out external advisory claim |
-| R5 | pass | `progress.core.md` unchanged by this task |
-| R6 | pass | full workflow evals require and pass case-60 |
-| R7 | pass | `workflow-value-report.py` includes `release-provenance`; live eval assumption attributed to `flow-tax` |
+| R1 | pass | optional workflow-source attribution appendix exists and `progress.core.md` was not extended |
+| R2 | pass | `workflow-value-report.py --component-registry` parses non-authoritative registry metadata and rejects unsafe registry fixtures |
+| R3 | pass | held-out manifest report validates metadata-only manifest and rejects answer/public/default/live flags |
+| R4 | pass | default and optional behavior evals keep public/advisory benchmarks separate from held-out proof |
+| R5 | pass | docs keep component evolution explicit/report-only; no runtime/evolver/variant router added |
 
 ## Remaining Risk
 | risk | status | next handling |
 |---|---|---|
-| Component registry could grow too wide later. | mitigated | keep future additions reference-only and require evidence of value. |
-| Workflow-source attribution appendix is still P1, not implemented. | deferred | add only if future workflow-source changes need component attribution. |
-| Worktree contains prior unrelated dirty changes. | open | do not stage/revert them without explicit submit scope. |
+| P1/P2 scope could grow beyond lightweight harness boundaries. | mitigated | all new surfaces are report-only / appendix-only; smoke checks no default hook/ship-check/closeout/fast-smoke path. |
+| Held-out manifest is only a metadata boundary, not a true held-out suite. | accepted | business projects still need private samples and explicit experiment approval if they want real held-out evals. |

@@ -7374,6 +7374,87 @@ def benchmark_fixture(root: Path, kind: str = "valid") -> Path:
     return path
 
 
+def component_registry_fixture(root: Path, kind: str = "valid") -> Path:
+    rows = [
+        "| component_id | status | owner_files | gate_or_alias | validators_or_reports | eval_cases | boundary | value_signal | retirement_signal |",
+        "|---|---|---|---|---|---|---|---|---|",
+        "| evidence-governance | active | `AGENTS.md` | Final Evidence Ledger | `workflow-value-report.py` | case-24 | evidence artifact only; not task state | evidence binds PASS | low value |",
+        "| release-provenance | active | `workflow-details.md` | G18_RELEASE_SOURCE | `workflow-value-report.py` | case-37 | provenance artifact only; not delivery approval | source manifest binds artifact | clean-source cohort |",
+        "| flow-tax | active | `workflow-value-report.py` | mechanism cost | `workflow-value-report.py` | workflow-value fixtures | report-only calibration signal; not a gate | measured cost | no longer needed |",
+    ]
+    if kind == "unknown-component":
+        rows.append("| unknown-runtime | active | `AGENTS.md` | none | none | none | runner | bad | bad |")
+    elif kind == "missing-boundary":
+        header = "\n".join(["# Harness Components", "", "Status: component registry", "Runtime authority: none", "Default loading: no", ""])
+        body = "\n".join(rows)
+        path = root / ".agents/references/harness-components.md"
+        write(path, header + body + "\n")
+        return path
+    path = root / ".agents/references/harness-components.md"
+    write(
+        path,
+        "\n".join(
+            [
+                "# Harness Components",
+                "",
+                "Status: reference-only component registry",
+                "Runtime authority: none",
+                "Default loading: no",
+                "",
+                "This file is not a gate, not a runner, not a state source, not a validator, and not delivery approval.",
+                "",
+                "## Registry",
+                "",
+                *rows,
+                "",
+            ]
+        ),
+    )
+    return path
+
+
+def held_out_manifest_payload(**overrides: object) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "schema_version": 1,
+        "type": "held-out-eval-manifest",
+        "manifest_id": "private-held-out-fixture",
+        "report_only": True,
+        "default_gate": False,
+        "runner": False,
+        "live_llm": False,
+        "state_source": False,
+        "writes_default": False,
+        "source_kind": "project-private-held-out",
+        "explicit_run_only": True,
+        "stores_answers": False,
+        "answer_storage": "not-stored",
+        "sample_set_ref": "private metadata reference only",
+        "sample_count": 3,
+        "redaction_status": "metadata-only",
+        "allowed_uses": ["explicit workflow-source experiment planning"],
+        "forbidden_uses": ["default CI", "release approval", "delivery evidence", "risk acceptance"],
+    }
+    payload.update(overrides)
+    return payload
+
+
+def held_out_manifest_fixture(root: Path, kind: str = "valid") -> Path:
+    payload = held_out_manifest_payload()
+    if kind == "answers":
+        payload["answers"] = ["secret expected answer"]
+    elif kind == "public-source":
+        payload["source_kind"] = "public-benchmark"
+    elif kind == "default-gate":
+        payload["default_gate"] = True
+    elif kind == "live-llm":
+        payload["live_llm"] = True
+    elif kind == "public-text":
+        payload["sample_set_ref"] = "SWE-bench public benchmark"
+    path = root / ".agents/evals/held-out/held-out-manifest.example.json"
+    write(path, json.dumps(payload, ensure_ascii=False, indent=2))
+    return path
+
+
 def live_eval_profiles_payload(**overrides: object) -> dict[str, object]:
     payload: dict[str, object] = {
         "schema_version": 1,
@@ -9971,8 +10052,74 @@ def main() -> int:
                 result.stderr,
             )
 
+            held_out_valid_root = tmp_root / "held-out-manifest-valid"
+            held_out_valid = held_out_manifest_fixture(held_out_valid_root)
+            before_files = relative_file_snapshot(held_out_valid_root)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "held-out-manifest-report.py"),
+                    "--root",
+                    str(held_out_valid_root),
+                    "--manifest",
+                    str(held_out_valid),
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            after_files = relative_file_snapshot(held_out_valid_root)
+            payload, parse_error = parse_json_result(result.stdout)
+            failures += expect(
+                "held-out manifest report validates metadata-only private manifest without running evals",
+                result.returncode == 0
+                and not parse_error
+                and payload.get("report_only") is True
+                and payload.get("default_gate") is False
+                and payload.get("runner") is False
+                and payload.get("live_llm") is False
+                and payload.get("state_source") is False
+                and payload.get("writes_default") is False
+                and payload.get("samples_read") is False
+                and payload.get("answers_read") is False
+                and before_files == after_files
+                and payload.get("manifest_summary", {}).get("metadata_only") is True,
+                result.stdout,
+                result.stderr + ("\n" + parse_error if parse_error else ""),
+            )
+
+            for kind, expected in (
+                ("answers", "forbidden"),
+                ("public-source", "private held-out"),
+                ("default-gate", "default_gate"),
+                ("live-llm", "live_llm"),
+                ("public-text", "public/advisory"),
+            ):
+                held_out_invalid_root = tmp_root / f"held-out-manifest-{kind}"
+                held_out_invalid = held_out_manifest_fixture(held_out_invalid_root, kind)
+                result = run(
+                    [
+                        sys.executable,
+                        str(scripts / "held-out-manifest-report.py"),
+                        "--root",
+                        str(held_out_invalid_root),
+                        "--manifest",
+                        str(held_out_invalid),
+                        "--format",
+                        "json",
+                    ],
+                    tmp_root,
+                )
+                failures += expect(
+                    f"held-out manifest report rejects {kind}",
+                    result.returncode != 0 and expected in result.stdout,
+                    result.stdout,
+                    result.stderr,
+                )
+
             workflow_value_root = tmp_root / "workflow-value-report-valid"
             workflow_value_fixture(workflow_value_root)
+            registry_path = component_registry_fixture(workflow_value_root)
             fake_home = tmp_root / "fake-home-workflow-value"
             write(fake_home / ".codex/runtime-sentinel.txt", "P2D_HOME_CODEX_SENTINEL_DO_NOT_READ\n")
             workflow_value_env = {**os.environ, "HOME": str(fake_home), "CODEX_HOME": str(fake_home / ".codex")}
@@ -9983,6 +10130,8 @@ def main() -> int:
                     str(scripts / "workflow-value-report.py"),
                     "--root",
                     str(workflow_value_root),
+                    "--component-registry",
+                    str(registry_path),
                     "--format",
                     "json",
                 ],
@@ -9993,9 +10142,10 @@ def main() -> int:
             payload, parse_error = parse_json_result(result.stdout)
             sources_read = "\n".join(payload.get("sources_read", [])) if isinstance(payload, dict) else ""
             mechanisms = payload.get("mechanisms", {}) if isinstance(payload, dict) else {}
+            component_registry = payload.get("component_registry", {}) if isinstance(payload, dict) else {}
             human_decisions = payload.get("human_decisions", []) if isinstance(payload, dict) else []
             failures += expect(
-                "workflow value report stays report-only and summarizes current mechanism value signals",
+                "workflow value report stays report-only and summarizes component-aware mechanism value signals",
                 result.returncode == 0
                 and not parse_error
                 and payload.get("report_only") is True
@@ -10021,6 +10171,9 @@ def main() -> int:
                 and mechanisms.get("structural-index", {}).get("recommendation") == "needs-epoch-data"
                 and mechanisms.get("dynamic-agent-campaign", {}).get("recommendation") == "needs-epoch-data"
                 and mechanisms.get("flow-tax", {}).get("recommendation") == "narrow-trigger"
+                and component_registry.get("provided") is True
+                and component_registry.get("authoritative") is False
+                and "release-provenance" in component_registry.get("component_ids", [])
                 and payload.get("human_decision_required") is True
                 and isinstance(human_decisions, list)
                 and any(
@@ -10032,6 +10185,54 @@ def main() -> int:
                 ),
                 result.stdout,
                 result.stderr + ("\n" + parse_error if parse_error else ""),
+            )
+
+            workflow_value_unknown_registry = tmp_root / "workflow-value-report-unknown-registry"
+            workflow_value_fixture(workflow_value_unknown_registry)
+            unknown_registry_path = component_registry_fixture(workflow_value_unknown_registry, "unknown-component")
+            result = run_env(
+                [
+                    sys.executable,
+                    str(scripts / "workflow-value-report.py"),
+                    "--root",
+                    str(workflow_value_unknown_registry),
+                    "--component-registry",
+                    str(unknown_registry_path),
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+                workflow_value_env,
+            )
+            failures += expect(
+                "workflow value report rejects unknown component registry IDs",
+                result.returncode != 0 and "unknown component_id" in result.stdout.lower(),
+                result.stdout,
+                result.stderr,
+            )
+
+            workflow_value_bad_registry = tmp_root / "workflow-value-report-bad-registry"
+            workflow_value_fixture(workflow_value_bad_registry)
+            bad_registry_path = component_registry_fixture(workflow_value_bad_registry, "missing-boundary")
+            result = run_env(
+                [
+                    sys.executable,
+                    str(scripts / "workflow-value-report.py"),
+                    "--root",
+                    str(workflow_value_bad_registry),
+                    "--component-registry",
+                    str(bad_registry_path),
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+                workflow_value_env,
+            )
+            failures += expect(
+                "workflow value report rejects component registry missing reference-only boundaries",
+                result.returncode != 0 and "boundary marker" in result.stdout.lower(),
+                result.stdout,
+                result.stderr,
             )
 
             workflow_value_template_root = tmp_root / "workflow-value-report-template"
