@@ -6301,6 +6301,7 @@ def release_source_packet_fixture(root: Path, kind: str) -> None:
 - Impact Scope：external-system
 """,
     )
+    source_mode = "allowed-diff-build" if kind == "allowed-diff-no-legacy" else "source-manifest-build"
     write(
         root / "progress.md",
         f"""# Progress
@@ -6310,7 +6311,7 @@ def release_source_packet_fixture(root: Path, kind: str) -> None:
 |---|---|
 | Artifact | package |
 | Required | yes |
-| Source mode | source-manifest-build |
+| Source mode | {source_mode} |
 | Release-source packet | .agent-state/runs/r1/release-source |
 | Artifact sha256 | {artifact_sha} |
 | Explicit user risk acceptance | none |
@@ -7242,6 +7243,84 @@ def benchmark_suite_payload(**overrides: Any) -> dict[str, Any]:
                 "source_files": [".agents/scripts/validate-active-task-migration.py"],
             },
         ],
+        "external_advisory_benchmarks": [
+            {
+                "id": "skillsbench",
+                "title": "SkillsBench / agent skill effectiveness",
+                "status": "advisory",
+                "category": "skill-evolution",
+                "source_url": "https://github.com/benchflow-ai/skillsbench",
+                "license": "open-source",
+                "best_for": ["skill utility", "negative transfer", "skill ROI"],
+                "explicit_run_only": True,
+                "default_gate": False,
+                "runner": False,
+                "live_llm": False,
+                "state_source": False,
+                "writes_default": False,
+                "requires_approval": True,
+                "cost_tier": "medium",
+                "contamination_risk": "medium",
+                "primary_limitations": ["external harness", "not project-specific evidence"],
+            },
+            {
+                "id": "swe-bench-verified",
+                "title": "SWE-bench Verified",
+                "status": "advisory",
+                "category": "code-repair",
+                "source_url": "https://github.com/swe-bench/SWE-bench",
+                "license": "open-source",
+                "best_for": ["real issue repair", "regression tests", "patch validation"],
+                "explicit_run_only": True,
+                "default_gate": False,
+                "runner": False,
+                "live_llm": False,
+                "state_source": False,
+                "writes_default": False,
+                "requires_approval": True,
+                "cost_tier": "high",
+                "contamination_risk": "high",
+                "primary_limitations": ["public benchmark", "resource intensive", "not a release gate"],
+            },
+            {
+                "id": "terminal-bench",
+                "title": "Terminal-Bench",
+                "status": "advisory",
+                "category": "terminal-loop",
+                "source_url": "https://github.com/harbor-framework/terminal-bench",
+                "license": "Apache-2.0",
+                "best_for": ["loop engineering", "terminal tool use", "failure recovery"],
+                "explicit_run_only": True,
+                "default_gate": False,
+                "runner": False,
+                "live_llm": False,
+                "state_source": False,
+                "writes_default": False,
+                "requires_approval": True,
+                "cost_tier": "high",
+                "contamination_risk": "medium",
+                "primary_limitations": ["containerized tasks", "long-running", "not default CI"],
+            },
+            {
+                "id": "bfcl",
+                "title": "Berkeley Function Calling Leaderboard",
+                "status": "advisory",
+                "category": "tool-use",
+                "source_url": "https://github.com/ShishirPatil/gorilla/tree/main/berkeley-function-call-leaderboard",
+                "license": "Apache-2.0",
+                "best_for": ["tool calling", "argument selection", "multi-turn function use"],
+                "explicit_run_only": True,
+                "default_gate": False,
+                "runner": False,
+                "live_llm": False,
+                "state_source": False,
+                "writes_default": False,
+                "requires_approval": True,
+                "cost_tier": "medium",
+                "contamination_risk": "medium",
+                "primary_limitations": ["tool-call benchmark only", "not workflow delivery evidence"],
+            },
+        ],
     }
     payload.update(overrides)
     return payload
@@ -7267,6 +7346,29 @@ def benchmark_fixture(root: Path, kind: str = "valid") -> Path:
         payload["writes_default"] = True
     elif kind == "command":
         payload["items"][0]["signal_ref"] = "touch p2b-should-not-exist"
+    elif kind == "external-runner":
+        payload["external_advisory_benchmarks"][0]["runner"] = True
+    elif kind == "external-default-gate":
+        payload["external_advisory_benchmarks"][0]["default_gate"] = True
+    elif kind == "external-live-llm":
+        payload["external_advisory_benchmarks"][0]["live_llm"] = True
+    elif kind == "external-state-source":
+        payload["external_advisory_benchmarks"][0]["state_source"] = True
+    elif kind == "external-writes-default":
+        payload["external_advisory_benchmarks"][0]["writes_default"] = True
+    elif kind == "external-explicit-run-only-false":
+        payload["external_advisory_benchmarks"][0]["explicit_run_only"] = False
+    elif kind == "external-requires-approval-false":
+        payload["external_advisory_benchmarks"][0]["requires_approval"] = False
+    elif kind == "external-unknown-field":
+        payload["external_advisory_benchmarks"][0]["install_command"] = "git clone https://example.invalid/bench.git"
+    elif kind == "external-non-list":
+        payload["external_advisory_benchmarks"] = {"id": "not-a-list"}
+    elif kind == "external-command":
+        payload["external_advisory_benchmarks"][0]["source_url"] = "touch p2b-external-should-not-exist"
+    elif kind == "external-held-out-claim":
+        payload["external_advisory_benchmarks"][0]["status"] = "advisory"
+        payload["external_advisory_benchmarks"][0]["primary_limitations"] = ["held-out benchmark", "not workflow delivery evidence"]
     path = root / ".agents/evals/benchmark/harness-benchmark-suite.v1.json"
     write(path, json.dumps(payload, ensure_ascii=False, indent=2))
     return path
@@ -8757,6 +8859,33 @@ def main() -> int:
             result.stderr,
         )
 
+        release_source_packet_fixture(tmp_root / "release-source-allowed-diff-no-legacy", "allowed-diff-no-legacy")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-release-artifact-source.py"),
+                "--root",
+                str(tmp_root / "release-source-allowed-diff-no-legacy"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--historical-packet",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "release source validator accepts allowed-diff-build without legacy allowed-source-scope",
+            result.returncode == 0
+            and '"source_mode": "allowed-diff-build"' in result.stdout
+            and "requires non-empty allowed-source-scope" not in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
         for tool_class in ("repo-write", "external-write", "internet", "remote", "ci"):
             tooling_policy_approval_fixture(tmp_root / f"tooling-policy-{tool_class}", tool_class)
             result = run(
@@ -9544,6 +9673,28 @@ def main() -> int:
             result.stderr,
         )
 
+        held_out_root = tmp_root / "harness-benchmark-held-out-default"
+        held_out_suite = benchmark_fixture(held_out_root, "external-held-out-claim")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "harness-benchmark-report.py"),
+                "--root",
+                str(held_out_root),
+                "--suite",
+                str(held_out_suite),
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "harness benchmark report rejects external advisory held-out claims in default behavior eval",
+            result.returncode != 0 and "held-out" in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+
         if args.include_optional_p2_reports:
             tool_surface_root = tmp_root / "tool-surface-report"
             tool_surface_fixture(tool_surface_root)
@@ -9681,6 +9832,9 @@ def main() -> int:
             else:
                 payload = {}
             sources_read = "\n".join(payload.get("sources_read", []))
+            external_advisory = payload.get("external_advisory", {})
+            external_categories = set(external_advisory.get("category_counts", {}).keys()) if isinstance(external_advisory, dict) else set()
+            external_ids = external_advisory.get("ids", []) if isinstance(external_advisory, dict) else []
             failures += expect(
                 "harness benchmark report stays report-only and covers P2 benchmark categories",
                 result.returncode == 0
@@ -9691,6 +9845,19 @@ def main() -> int:
                 and payload.get("state_source") is False
                 and payload.get("writes_default") is False
                 and payload.get("business_files_scanned") is False
+                and int(external_advisory.get("item_count", 0)) >= 4
+                and {
+                    "skill-evolution",
+                    "code-repair",
+                    "terminal-loop",
+                    "tool-use",
+                }.issubset(external_categories)
+                and external_advisory.get("default_gate") is False
+                and external_advisory.get("runner") is False
+                and external_advisory.get("live_llm") is False
+                and external_advisory.get("state_source") is False
+                and external_advisory.get("writes_default") is False
+                and "swe-bench-verified" in external_ids
                 and payload.get("coverage", {}).get("missing_p2_requirements") == []
                 and payload.get("coverage", {}).get("missing_scoring_tags") == []
                 and payload.get("flow_tax_guard", {}).get("fast_path_default") == "not-run"
@@ -9716,6 +9883,16 @@ def main() -> int:
                 ("live-llm", "live_llm"),
                 ("state-source", "state_source"),
                 ("writes-default", "writes_default"),
+                ("external-runner", "runner"),
+                ("external-default-gate", "default_gate"),
+                ("external-live-llm", "live_llm"),
+                ("external-state-source", "state_source"),
+                ("external-writes-default", "writes_default"),
+                ("external-explicit-run-only-false", "explicit_run_only"),
+                ("external-requires-approval-false", "requires_approval"),
+                ("external-unknown-field", "unknown fields"),
+                ("external-non-list", "must be a list"),
+                ("external-held-out-claim", "held-out"),
             ):
                 invalid_root = tmp_root / f"harness-benchmark-{kind}"
                 invalid_suite = benchmark_fixture(invalid_root, kind)
@@ -9762,6 +9939,34 @@ def main() -> int:
                 and before_files == after_files
                 and not (command_root / "p2b-should-not-exist").exists()
                 and not (tmp_root / "p2b-should-not-exist").exists(),
+                result.stdout,
+                result.stderr,
+            )
+
+            external_command_root = tmp_root / "harness-benchmark-external-command"
+            external_command_suite = benchmark_fixture(external_command_root, "external-command")
+            before_files = relative_file_snapshot(external_command_root)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "harness-benchmark-report.py"),
+                    "--root",
+                    str(external_command_root),
+                    "--suite",
+                    str(external_command_suite),
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            after_files = relative_file_snapshot(external_command_root)
+            failures += expect(
+                "harness benchmark report does not execute external advisory source strings",
+                result.returncode != 0
+                and before_files == after_files
+                and not (external_command_root / "p2b-external-should-not-exist").exists()
+                and not (tmp_root / "p2b-external-should-not-exist").exists()
+                and "source_url" in result.stdout,
                 result.stdout,
                 result.stderr,
             )

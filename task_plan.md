@@ -1,10 +1,10 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260701-agent-view-debugging-hardening`
-- Current task: fold agent-view / trajectory debugging into existing Workflow Trace and forbid root-level debug state files.
-- User request: implement the approved workflow optimization after research and multi-agent review, keeping the fixed repair process and avoiding negative flow tax.
-- Current phase: submitted.
+- Active task id: `20260703-harness-components-p0`
+- Current task: implement the narrowed HarnessX component-decoupling P0 slice after third-party feedback and local/multi-agent review.
+- User request: proceed with the recommended next step.
+- Current phase: validated.
 
 ## Workflow Routing
 | item | value |
@@ -13,48 +13,47 @@
 | Impact Scope | file-linked |
 | Repo Class | workflow-source-repo |
 | Task path | complex-task path |
-| Reason | Changes starter-pack workflow references, templates, validator behavior, eval fixture, smoke, README, and root three files; no business project or global Codex Home changes. |
+| Reason | Changes starter-pack references, eval docs, smoke/eval checks, and a report-only benchmark catalog validator; no business project or global Codex Home changes. |
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| R1 | Agent-view debugging must reuse existing Workflow Trace / Run Evidence / Trace-to-Eval surfaces. | Canonical docs and templates explain compact notes format without adding a packet, runner, memory, or second state source. | smoke; docs review |
-| R2 | Root-level agent-view debug artifacts must be rejected. | `validate-workflow-trace-consistency.py` rejects root `agent-view-debug.json` / debug packet files. | behavior eval |
-| R3 | Ordinary fast / low / standard tasks must not pay new flow tax. | Trigger wording limits this to high/release/external-system, replay/audit, workflow-source changes, repeated tool misuse/failure-loop, or explicit request. | docs review |
-| R4 | Real workflow misses must enter the existing feedback loop. | `workflow-details.md` directs true misses to `Trace-to-Eval Intake` with epoch / attribution, not automatic eval generation. | docs review |
-| R5 | Regression coverage must guard the new boundary. | Case 48, behavior eval, smoke, and workflow eval cover root agent-view debug rejection and notes convention. | behavior eval; smoke; workflow eval |
+| R1 | HarnessX component decoupling must land as a lightweight static index, not a runtime. | `harness-components.md` is reference-only and explicitly not a gate, runner, state source, validator, or delivery approval. | smoke; file review |
+| R2 | P0 component registry must be narrow and include `flow-tax`. | Initial registry uses high-value component IDs and includes `flow-tax` without copying full trigger/routing rules. | smoke; registry file |
+| R3 | Stale assumptions must be attributable to components. | Harness Stale-Assumption Register includes `component_id` and remains reference-only. | smoke |
+| R4 | Public/advisory benchmarks must not masquerade as held-out evidence. | Benchmark report rejects external advisory entries claiming held-out status. | behavior eval |
+| R5 | Existing default task templates must not gain new component-attribution tax. | No change to `progress.core.md`; workflow-source attribution remains P1 appendix-only in the design plan. | diff review |
+| R6 | Required eval coverage must know about case-60. | `run-workflow-evals.sh` requires `case-60-harness-component-registry.md`. | workflow evals |
+| R7 | Component/report mappings must remain truthful. | `release-provenance` is present in `workflow-value-report.py` before the registry points at that report, and live eval assumptions are not attributed to campaign artifacts. | file review; behavior eval |
 
 ## Scope
 - In scope:
-  - `starter-pack/project/.agents/scripts/validate-workflow-trace-consistency.py`
-  - `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py`
-  - `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`
-  - `starter-pack/project/.agents/templates/progress.md`
-  - `starter-pack/project/.agents/templates/progress.core.md`
-  - `starter-pack/project/.agents/references/workflow-details.md`
-  - `starter-pack/project/.agents/references/validator-map.md`
-  - `starter-pack/project/.agents/evals/case-48-workflow-trace-consistency.md`
-  - `starter-pack/README.md`
-  - root `task_plan.md`, `findings.md`, `progress.md`
+  - `docs/harnessx-component-decoupling-plan.md` P0 narrowing
+  - new `starter-pack/project/.agents/references/harness-components.md`
+  - stale-assumption `component_id` attribution
+  - public benchmark / held-out boundary rule
+  - case-60 eval doc
+  - smoke / behavior / workflow eval coverage
+  - root three-file sync
 - Out of scope:
-  - budget accounting / token-cost enforcement
-  - workflow runner / dynamic runtime
-  - new agent-view packet template or validator
-  - live LLM eval in default CI
+  - HarnessX runtime, AEGIS evolver, replay buffer, training bridge, dynamic registry, or live LLM eval
+  - changing default `progress.core.md` or business task templates
   - business project sync
   - global Codex Home changes
 
 ## Negative Constraints
-- Do not create root `agent-view-debug.json`, `agent-debug-packet.md`, `workflow_trace.json`, `workflow-plan.json`, `workflow-run.json`, memory DB, vector DB, or second state source.
-- Do not add a default dynamic workflow runner, reviewer runner, or loop engine.
-- Do not force ordinary fast / low / standard tasks to fill agent-view fields.
-- Do not store raw chat history, raw logs, HAR, secrets, account data, production data, or large tool output in three files.
+- Do not create root `component-registry.json`, `workflow-state.json`, or `change-manifest.json`.
+- Do not let the registry authorize deploy, push, reviewer startup, plugin/MCP enablement, external writes, DB writes, secrets, hooks, or workflow state changes.
+- Do not make public benchmarks, smoke, or visible behavior fixtures into held-out evidence.
+- Do not revert unrelated dirty worktree changes.
 
 ## Verification Matrix
 | acceptance | verification method | command / evidence | status |
 |---|---|---|---|
-| R1 | smoke / docs review | `verify-workflow-smoke.sh` checks docs/template markers | pass |
-| R2 | behavior eval | root `agent-view-debug.json` fixture fails | pass |
-| R3 | docs review | trigger boundary in `workflow-details.md` | pass |
-| R4 | docs review | Trace-to-Eval Intake linkage in `workflow-details.md` | pass |
-| R5 | syntax + behavior eval + workflow eval | py_compile; behavior eval; run-workflow-evals; self-check | pass |
+| R1 | smoke + file review | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass |
+| R2 | smoke | registry boundary and component ID checks | pass |
+| R3 | smoke | stale-assumption `component_id` check | pass |
+| R4 | RED/GREEN behavior eval | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py`; optional P2 behavior eval | pass |
+| R5 | diff review | `git diff -- docs/... starter-pack/project/.agents/...` | pass |
+| R6 | full eval | `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | pass |
+| R7 | post-review fix + syntax/behavior | `workflow-value-report.py` static ID alignment; behavior eval remains green | pass |

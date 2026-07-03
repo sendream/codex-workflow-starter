@@ -44,6 +44,40 @@ ALLOWED_TAXONOMY = {
 }
 
 FORBIDDEN_TRUE_FLAGS = ("default_gate", "runner", "live_llm", "state_source", "writes_default")
+ALLOWED_EXTERNAL_STATUSES = {"advisory", "trial", "disabled", "reference", "proposal"}
+ALLOWED_EXTERNAL_CATEGORIES = {
+    "skill-evolution",
+    "code-repair",
+    "terminal-loop",
+    "tool-use",
+    "multi-turn-tool-use",
+    "browser-api",
+    "context-retrieval",
+    "code-understanding",
+    "reference-only",
+}
+ALLOWED_COST_TIERS = {"low", "medium", "high", "unknown"}
+ALLOWED_RISK_TIERS = {"low", "medium", "high", "unknown"}
+REQUIRED_EXTERNAL_FIELDS = {
+    "id",
+    "title",
+    "status",
+    "category",
+    "source_url",
+    "license",
+    "best_for",
+    "explicit_run_only",
+    "default_gate",
+    "runner",
+    "live_llm",
+    "state_source",
+    "writes_default",
+    "requires_approval",
+    "cost_tier",
+    "contamination_risk",
+    "primary_limitations",
+}
+ALLOWED_EXTERNAL_FIELDS = REQUIRED_EXTERNAL_FIELDS
 
 
 def rel(root: Path, path: Path) -> str:
@@ -105,6 +139,8 @@ def validate_suite(payload: dict[str, Any]) -> tuple[list[str], dict[str, Any]]:
     taxonomy_counter: Counter[str] = Counter()
     score_counter: Counter[str] = Counter()
     signal_kinds: Counter[str] = Counter()
+    external_errors, external_summary = validate_external_advisory(payload.get("external_advisory_benchmarks", []))
+    errors.extend(external_errors)
 
     for idx, item in enumerate(items):
         if not isinstance(item, dict):
@@ -168,7 +204,142 @@ def validate_suite(payload: dict[str, Any]) -> tuple[list[str], dict[str, Any]]:
         "result_source": "catalog-only",
         "benchmark_results": "not-run",
     }
-    return errors, {"coverage": coverage, "score_summary": score_summary}
+    return errors, {"coverage": coverage, "score_summary": score_summary, "external_advisory": external_summary}
+
+
+def validate_external_advisory(value: Any) -> tuple[list[str], dict[str, Any]]:
+    errors: list[str] = []
+    if value is None:
+        value = []
+    if not isinstance(value, list):
+        return ["external_advisory_benchmarks must be a list"], empty_external_advisory()
+
+    ids: list[str] = []
+    categories: Counter[str] = Counter()
+    statuses: Counter[str] = Counter()
+    cost_tiers: Counter[str] = Counter()
+    contamination_risks: Counter[str] = Counter()
+    approval_required = 0
+    default_gate = False
+    runner = False
+    live_llm = False
+    state_source = False
+    writes_default = False
+    explicit_run_only_all = True
+    limitations_count = 0
+
+    for index, item in enumerate(value):
+        if not isinstance(item, dict):
+            errors.append(f"external advisory item {index} must be an object")
+            continue
+        item_id = str(item.get("id", f"#{index}")).strip()
+        if item_id:
+            ids.append(item_id)
+        missing = sorted(REQUIRED_EXTERNAL_FIELDS - set(item))
+        if missing:
+            errors.append(f"external advisory {item_id or index} missing fields: {', '.join(missing)}")
+        unknown = sorted(set(item) - ALLOWED_EXTERNAL_FIELDS)
+        if unknown:
+            errors.append(f"external advisory {item_id or index} unknown fields: {', '.join(unknown)}")
+
+        status = str(item.get("status", "")).strip()
+        category = str(item.get("category", "")).strip()
+        cost_tier = str(item.get("cost_tier", "")).strip()
+        risk_tier = str(item.get("contamination_risk", "")).strip()
+        source_url = str(item.get("source_url", "")).strip()
+
+        statuses[status or "missing"] += 1
+        categories[category or "missing"] += 1
+        cost_tiers[cost_tier or "missing"] += 1
+        contamination_risks[risk_tier or "missing"] += 1
+
+        if status not in ALLOWED_EXTERNAL_STATUSES:
+            errors.append(f"external advisory {item_id or index} unsupported status: {status}")
+        if category not in ALLOWED_EXTERNAL_CATEGORIES:
+            errors.append(f"external advisory {item_id or index} unsupported category: {category}")
+        if cost_tier not in ALLOWED_COST_TIERS:
+            errors.append(f"external advisory {item_id or index} unsupported cost_tier: {cost_tier}")
+        if risk_tier not in ALLOWED_RISK_TIERS:
+            errors.append(f"external advisory {item_id or index} unsupported contamination_risk: {risk_tier}")
+        if not source_url.startswith("https://"):
+            errors.append(f"external advisory {item_id or index} source_url must be https://")
+
+        best_for = item.get("best_for", [])
+        if not isinstance(best_for, list) or not best_for:
+            errors.append(f"external advisory {item_id or index} best_for must be a non-empty list")
+        limitations = item.get("primary_limitations", [])
+        if not isinstance(limitations, list) or not limitations:
+            errors.append(f"external advisory {item_id or index} primary_limitations must be a non-empty list")
+        else:
+            limitations_count += len(limitations)
+
+        claim_text = " ".join(
+            [
+                str(item.get("title", "")),
+                str(item.get("status", "")),
+                str(item.get("category", "")),
+                " ".join(str(value) for value in best_for if isinstance(best_for, list)),
+                " ".join(str(value) for value in limitations if isinstance(limitations, list)),
+            ]
+        ).lower()
+        if "held-out" in claim_text or "held out" in claim_text:
+            errors.append(f"external advisory {item_id or index} cannot claim held-out status")
+
+        if item.get("explicit_run_only") is not True:
+            explicit_run_only_all = False
+            errors.append(f"external advisory {item_id or index} explicit_run_only must be true")
+        if item.get("requires_approval") is not True:
+            errors.append(f"external advisory {item_id or index} requires_approval must be true")
+        else:
+            approval_required += 1
+        for flag in FORBIDDEN_TRUE_FLAGS:
+            if item.get(flag) is not False:
+                errors.append(f"external advisory {item_id or index} {flag} must be false")
+        default_gate = default_gate or item.get("default_gate") is not False
+        runner = runner or item.get("runner") is not False
+        live_llm = live_llm or item.get("live_llm") is not False
+        state_source = state_source or item.get("state_source") is not False
+        writes_default = writes_default or item.get("writes_default") is not False
+
+    return errors, {
+        "item_count": len(value),
+        "ids": sorted(ids),
+        "category_counts": dict(sorted(categories.items())),
+        "status_counts": dict(sorted(statuses.items())),
+        "cost_tier_counts": dict(sorted(cost_tiers.items())),
+        "contamination_risk_counts": dict(sorted(contamination_risks.items())),
+        "approval_required_count": approval_required,
+        "explicit_run_only_all": explicit_run_only_all,
+        "limitations_count": limitations_count,
+        "default_gate": default_gate,
+        "runner": runner,
+        "live_llm": live_llm,
+        "state_source": state_source,
+        "writes_default": writes_default,
+        "result_source": "catalog-only",
+        "benchmark_results": "not-run",
+    }
+
+
+def empty_external_advisory() -> dict[str, Any]:
+    return {
+        "item_count": 0,
+        "ids": [],
+        "category_counts": {},
+        "status_counts": {},
+        "cost_tier_counts": {},
+        "contamination_risk_counts": {},
+        "approval_required_count": 0,
+        "explicit_run_only_all": True,
+        "limitations_count": 0,
+        "default_gate": False,
+        "runner": False,
+        "live_llm": False,
+        "state_source": False,
+        "writes_default": False,
+        "result_source": "catalog-only",
+        "benchmark_results": "not-run",
+    }
 
 
 def build_report(root: Path, suite_arg: str | None) -> dict[str, Any]:
@@ -190,6 +361,7 @@ def build_report(root: Path, suite_arg: str | None) -> dict[str, Any]:
         "sources_read": sorted(dict.fromkeys(sources_read)),
         "coverage": summary["coverage"],
         "score_summary": summary["score_summary"],
+        "external_advisory": summary["external_advisory"],
         "flow_tax_guard": {
             "fast_path_default": "not-run",
             "hooks_default": "not-run",
@@ -206,6 +378,7 @@ def build_report(root: Path, suite_arg: str | None) -> dict[str, Any]:
             "No live LLM eval, external telemetry, or trace grading is performed.",
             "No project source tree, .agent-state raw logs, Graphify, CodeGraph, or user home runtime directory is scanned.",
             "The suite catalog is not task state and does not authorize tool execution.",
+            "External benchmarks are advisory calibration sources only; their results do not replace real project evidence or human authorization for risk decisions.",
         ],
     }
     return report
@@ -221,6 +394,7 @@ def emit_text(report: dict[str, Any]) -> str:
             f"- live_llm: {report['live_llm']}",
             f"- state_source: {report['state_source']}",
             f"- item_count: {report['coverage']['item_count']}",
+            f"- external_advisory_count: {report['external_advisory']['item_count']}",
             f"- missing_p2_requirements: {len(report['coverage']['missing_p2_requirements'])}",
             f"- missing_scoring_tags: {len(report['coverage']['missing_scoring_tags'])}",
             f"- errors: {len(report['errors'])}",

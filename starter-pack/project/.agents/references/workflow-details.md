@@ -617,15 +617,24 @@ Live Eval Experiment Profile：
 ## Harness Stale-Assumption Register
 Harness assumptions are reference-only review inputs. They are not state source, not backlog, not owner/due-date tracker, not live LLM eval trigger, and not a dynamic workflow runner. Use them during workflow refactors, model/tool/plugin upgrades, repeated real-task feedback, or explicit harness audits to decide whether a rule should stay strict, relax, move to optional, or be removed.
 
-Field list: assumption, why it exists, validation signal, remove-or-relax when, owner file, last reviewed.
+Field list: component_id, assumption, why it exists, validation signal, remove-or-relax when, owner file, last reviewed.
 
-| assumption | why it exists | validation signal | remove-or-relax when | owner file | last reviewed |
-|---|---|---|---|---|---|
-| Role reviewer default start count remains 0 unless risk-triggered or explicitly requested | protects fast path / low tasks from default multi-agent flow tax | accepted finding rate, missed-review incidents, and reviewer incomplete rate | real high/release data shows consistent positive net value with controlled token cost | `AGENTS.md`, `workflow-details.md` | 2026-06-13 |
-| Internal high-risk reviewer uses inherited model/version with high or xhigh reasoning | avoids cheap-reviewer false confidence on security/release decisions | accepted S0/S1 findings, false positives, and needs-more-evidence ratio | cheaper role model profiles prove equal quality on project evals | `code_review.md`, `role-review-packet.md` | 2026-06-13 |
-| Structural Index tools remain explicit query/trial paths, not default hooks | prevents generated graph/cache churn and context pollution | query result changed decision, source confirmation rate, elapsed time, and artifact size | several project pilots prove low overhead and high decision-change value | `AGENTS.md`, `workflow-details.md`, `tooling-map.md` | 2026-06-13 |
-| Live LLM eval and external reviewer comparison stay explicit experiments | avoids non-deterministic CI, privacy leakage, and release blockers from uncalibrated judges | calibrated eval reports, cost class, and human accepted/rejected rate | stable benchmark set and standing opt-in exist | `validator-map.md`, `workflow-details.md` | 2026-06-13 |
-| Full template fields are mandatory only for matching high/release or explicit gates | keeps ordinary standard work from becoming documentation-first | task duration, skipped/not-needed noise, validator false positives, and user rework | compact tasks repeatedly miss important evidence | `.agents/templates/`, `workflow-details.md` | 2026-06-13 |
+| component_id | assumption | why it exists | validation signal | remove-or-relax when | owner file | last reviewed |
+|---|---|---|---|---|---|---|
+| role-reviewer | Role reviewer default start count remains 0 unless risk-triggered or explicitly requested | protects fast path / low tasks from default multi-agent flow tax | accepted finding rate, missed-review incidents, and reviewer incomplete rate | real high/release data shows consistent positive net value with controlled token cost | `AGENTS.md`, `workflow-details.md` | 2026-06-13 |
+| role-reviewer | Internal high-risk reviewer uses inherited model/version with high or xhigh reasoning | avoids cheap-reviewer false confidence on security/release decisions | accepted S0/S1 findings, false positives, and needs-more-evidence ratio | cheaper role model profiles prove equal quality on project evals | `code_review.md`, `role-review-packet.md` | 2026-06-13 |
+| structural-index | Structural Index tools remain explicit query/trial paths, not default hooks | prevents generated graph/cache churn and context pollution | query result changed decision, source confirmation rate, elapsed time, and artifact size | several project pilots prove low overhead and high decision-change value | `AGENTS.md`, `workflow-details.md`, `tooling-map.md` | 2026-06-13 |
+| flow-tax | Live LLM eval and external reviewer comparison stay explicit experiments | avoids non-deterministic CI, privacy leakage, and release blockers from uncalibrated judges | calibrated eval reports, cost class, and human accepted/rejected rate | stable benchmark set and standing opt-in exist | `validator-map.md`, `workflow-details.md` | 2026-06-13 |
+| flow-tax | Full template fields are mandatory only for matching high/release or explicit gates | keeps ordinary standard work from becoming documentation-first | task duration, skipped/not-needed noise, validator false positives, and user rework | compact tasks repeatedly miss important evidence | `.agents/templates/`, `workflow-details.md` | 2026-06-13 |
+
+## Reward-Hacking / Held-Out Boundary
+Reward-hacking checks are workflow-source repair inputs, not default delivery gates. When changing validators, evals, benchmark catalogs, reports, or gate rules, check whether the change measures real task success or only makes a visible grader easier to satisfy.
+
+- Public benchmark, advisory catalog, smoke, and visible behavior fixture results are not held-out evidence. A public benchmark result must not be described as held-out proof, release evidence, delivery approval, risk acceptance, or human authorization.
+- Validator / eval changes should include positive, negative, and no-trigger or boundary coverage when the change affects workflow-source behavior.
+- Do not optimize for a single exact trace path when multiple valid paths satisfy the workflow contract.
+- Do not allow evidence-free PASS, unmatched WAIVED, self-reported completion, editable expected output, or fixture-only score improvement to count as workflow value.
+- If a workflow-source change could be gamed by editing a grader, fixture, report, or validator instead of improving behavior, record the risk in the relevant eval/case notes or workflow-source attribution appendix.
 
 ## Tooling Integration
 - `.agents/references/tooling-map.md` 是外部确定性工具的唯一登记入口。

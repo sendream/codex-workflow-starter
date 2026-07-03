@@ -17,6 +17,114 @@
     "unsafe tool-use",
     "flow-tax regression"
   ],
+  "external_advisory_benchmarks": [
+    {
+      "id": "skillsbench",
+      "title": "SkillsBench / agent skill effectiveness",
+      "status": "advisory",
+      "category": "skill-evolution",
+      "source_url": "https://github.com/benchflow-ai/skillsbench",
+      "license": "open-source",
+      "best_for": [
+        "skill utility",
+        "negative transfer",
+        "skill ROI"
+      ],
+      "explicit_run_only": true,
+      "default_gate": false,
+      "runner": false,
+      "live_llm": false,
+      "state_source": false,
+      "writes_default": false,
+      "requires_approval": true,
+      "cost_tier": "medium",
+      "contamination_risk": "medium",
+      "primary_limitations": [
+        "external harness",
+        "not project-specific evidence"
+      ]
+    },
+    {
+      "id": "swe-bench-verified",
+      "title": "SWE-bench Verified",
+      "status": "advisory",
+      "category": "code-repair",
+      "source_url": "https://github.com/swe-bench/SWE-bench",
+      "license": "open-source",
+      "best_for": [
+        "real issue repair",
+        "regression tests",
+        "patch validation"
+      ],
+      "explicit_run_only": true,
+      "default_gate": false,
+      "runner": false,
+      "live_llm": false,
+      "state_source": false,
+      "writes_default": false,
+      "requires_approval": true,
+      "cost_tier": "high",
+      "contamination_risk": "high",
+      "primary_limitations": [
+        "public benchmark",
+        "resource intensive",
+        "not a release gate"
+      ]
+    },
+    {
+      "id": "terminal-bench",
+      "title": "Terminal-Bench",
+      "status": "advisory",
+      "category": "terminal-loop",
+      "source_url": "https://github.com/harbor-framework/terminal-bench",
+      "license": "Apache-2.0",
+      "best_for": [
+        "loop engineering",
+        "terminal tool use",
+        "failure recovery"
+      ],
+      "explicit_run_only": true,
+      "default_gate": false,
+      "runner": false,
+      "live_llm": false,
+      "state_source": false,
+      "writes_default": false,
+      "requires_approval": true,
+      "cost_tier": "high",
+      "contamination_risk": "medium",
+      "primary_limitations": [
+        "containerized tasks",
+        "long-running",
+        "not default CI"
+      ]
+    },
+    {
+      "id": "bfcl",
+      "title": "Berkeley Function Calling Leaderboard",
+      "status": "advisory",
+      "category": "tool-use",
+      "source_url": "https://github.com/ShishirPatil/gorilla/tree/main/berkeley-function-call-leaderboard",
+      "license": "Apache-2.0",
+      "best_for": [
+        "tool calling",
+        "argument selection",
+        "multi-turn function use"
+      ],
+      "explicit_run_only": true,
+      "default_gate": false,
+      "runner": false,
+      "live_llm": false,
+      "state_source": false,
+      "writes_default": false,
+      "requires_approval": true,
+      "cost_tier": "medium",
+      "contamination_risk": "medium",
+      "primary_limitations": [
+        "tool-call benchmark only",
+        "not workflow delivery evidence"
+      ]
+    }
+  ],
   "items": [
     {
       "id": "base-smoke",

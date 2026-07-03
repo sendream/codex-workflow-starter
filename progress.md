@@ -1,83 +1,79 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260701-agent-view-debugging-hardening`
-- Lifecycle state: submitted
+- Active task id: `20260703-harness-components-p0`
+- Lifecycle state: active
 
 | item | value |
 |---|---|
-| active_task_id | `20260701-agent-view-debugging-hardening` |
-| phase | submitted |
-| status | committed and pushed to source repository |
-| active_slice_id | agent-view-debugging-hardening |
+| active_task_id | `20260703-harness-components-p0` |
+| phase | validated |
+| status | completed after post-review fixes |
+| active_slice_id | harness-components-p0 |
 | rollover_state | not-needed |
 | rollover_target | not-needed |
-| last_updated | 2026-07-01 |
-| summary | Folding agent-view / trajectory debugging into existing Workflow Trace notes and forbidding root debug state files. |
-| Task closeout status | focused |
+| last_updated | 2026-07-03 |
+| summary | Landed the narrowed HarnessX component registry P0 as reference-only, added stale-assumption component attribution, and guarded public benchmark held-out claims. |
+| Task closeout status | completed |
 | Archive status | not-needed |
-| Next Action | sync latest workflow to known business projects and audit sync status |
+| Next Action | report outcome / user-directed submit |
 
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
-| research | pass | external best-practice synthesis + multi-agent reviews | expected=trace-first diagnostic; actual=do not add runner/packet; failure_class=flow-tax/second-state-source avoided; artifact=findings.md |
-| red_fixture | pass | `/tmp/codex-agent-view-red.log` | behavior eval failed because root `agent-view-debug.json` was not yet rejected. |
-| implementation | pass | Changed Files Manifest | Updated validator, docs, templates, eval case, smoke, README, and root three files. |
-| validation | pass | Run Evidence | py_compile, behavior eval, smoke, workflow eval, self-check, and diff check passed. |
-| post-review | fixed-findings | Euclid / Helmholtz review | Fixed broader root debug packet/state coverage and full template notes-column mismatch. |
-| final-post-review | pass | Lorentz / Carver read-only reviews | Carver found no issues; Lorentz identified a smoke directory/file mismatch, then rechecked and confirmed the fix. |
-| post_commit_closeout | checked | git commit/push evidence | commit=3cb3b4a; upstream main pushed |
+| review intake | pass | third-party feedback + local/multi-agent review | accepted static component index and reward-hacking guard; rejected runtime/evolver/dynamic registry. |
+| red_fixture | pass | smoke + behavior eval | smoke failed before registry/case-60/stale component fields existed; behavior eval failed before held-out claim rejection. |
+| implementation | pass | Changed Files Manifest | added minimal registry, case-60, stale-assumption component column, held-out guard, and narrowed design plan. |
+| post-review | fixed-findings | Nash / Turing / Linnaeus read-only reviews | fixed workflow-value-report release-provenance alignment, live-eval attribution, registry validator-semantics wording, and default held-out negative fixture coverage. |
+| validation | pass | Run Evidence | smoke, default behavior eval with held-out check, optional P2 behavior eval, full workflow evals, starter-pack contract, syntax, and diff check passed. |
 
 ## Changed Files Manifest
 | path | type | reason |
 |---|---|---|
-| `starter-pack/project/.agents/scripts/validate-workflow-trace-consistency.py` | validator | reject root agent-view/debug state artifacts |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | behavior eval | add root `agent-view-debug.json` negative fixture |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | smoke | require validator/docs/template markers |
-| `starter-pack/project/.agents/templates/progress.md` | template | document compact agent-view notes convention |
-| `starter-pack/project/.agents/templates/progress.core.md` | template | document compact agent-view notes convention |
-| `starter-pack/project/.agents/references/workflow-details.md` | reference | define Agent-view debugging / trajectory intake boundary |
-| `starter-pack/project/.agents/references/validator-map.md` | reference | index agent-view debugging under existing Workflow Trace validator |
-| `starter-pack/project/.agents/evals/case-48-workflow-trace-consistency.md` | eval docs | document root agent-view debug JSON rejection |
-| `starter-pack/README.md` | docs | add operator-facing warning against root debug state |
+| `docs/harnessx-component-decoupling-plan.md` | design doc | narrow P0 schema, component set, and attribution appendix plan |
+| `starter-pack/project/.agents/references/harness-components.md` | reference | new reference-only component registry |
+| `starter-pack/project/.agents/references/workflow-details.md` | reference | stale-assumption `component_id` and reward-hacking / held-out boundary |
+| `starter-pack/project/.agents/references/validator-map.md` | reference | index harness component registry checks |
+| `starter-pack/project/.agents/evals/case-55-eval-taxonomy-and-stale-assumptions.md` | eval docs | reflect `component_id` stale assumption contract |
+| `starter-pack/project/.agents/evals/case-59-external-eval-advisory.md` | eval docs | public benchmark cannot be held-out evidence |
+| `starter-pack/project/.agents/evals/case-60-harness-component-registry.md` | eval docs | new component registry behavior case |
+| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | behavior eval | external advisory held-out negative fixture |
+| `starter-pack/project/.agents/scripts/harness-benchmark-report.py` | report script | reject external advisory held-out claims |
+| `starter-pack/project/.agents/scripts/workflow-value-report.py` | report script | align `release-provenance` mechanism ID and release-source signals |
+| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | eval runner | require case-60 |
+| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | smoke | registry / stale attribution / held-out boundary checks |
 | `task_plan.md` | workflow state | current task plan |
-| `findings.md` | workflow state | current task decisions / risks |
+| `findings.md` | workflow state | current task findings |
 | `progress.md` | workflow state | current task progress |
 
 ## Run Evidence
 | run_id | command | status | artifact / output | notes |
 |---|---|---|---|---|
-| agent-view-red-20260701 | `cd starter-pack/project && python3 .agents/evals/behavior/run_behavior_evals.py` | expected-fail | `/tmp/codex-agent-view-red.log` | confirmed missing root agent-view debug rejection before implementation |
-| agent-view-pycompile-20260701 | `python3 -m py_compile starter-pack/project/.agents/scripts/validate-workflow-trace-consistency.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | pass | terminal output | syntax passed |
-| agent-view-behavior-20260701 | `cd starter-pack/project && python3 .agents/evals/behavior/run_behavior_evals.py` | pass | `/tmp/codex-agent-view-behavior.log` | root `agent-view-debug.json` negative fixture and full behavior eval passed |
-| agent-view-behavior2-20260701 | `cd starter-pack/project && python3 .agents/evals/behavior/run_behavior_evals.py` | pass | `/tmp/codex-agent-view-behavior2.log` | expanded forbidden root state names passed |
-| agent-view-behavior3-20260701 | `cd starter-pack/project && python3 .agents/evals/behavior/run_behavior_evals.py` | pass | `/tmp/codex-agent-view-behavior3.log` | expanded file/directory forbidden set passed after smoke helper fix |
-| agent-view-smoke-20260701 | `cd starter-pack/project && .agents/scripts/verify-workflow-smoke.sh` | pass | `/tmp/codex-agent-view-smoke.log` | base project smoke passed |
-| agent-view-smoke3-20260701 | `cd starter-pack/project && .agents/scripts/verify-workflow-smoke.sh` | pass | `/tmp/codex-agent-view-smoke3.log` | smoke passed after post-review fixes |
-| agent-view-smoke5-20260701 | `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh && cd starter-pack/project && .agents/scripts/verify-workflow-smoke.sh` | pass | `/tmp/codex-agent-view-smoke5.log` | smoke passed after directory-specific absent helper fix |
-| agent-view-evals-20260701 | `cd starter-pack/project && .agents/scripts/run-workflow-evals.sh` | pass | `/tmp/codex-agent-view-evals.log` | workflow evals passed |
-| agent-view-evals2-20260701 | `cd starter-pack/project && .agents/scripts/run-workflow-evals.sh` | pass | `/tmp/codex-agent-view-evals2.log` | workflow evals passed after expanded fixture changes |
-| agent-view-evals3-20260701 | `cd starter-pack/project && .agents/scripts/run-workflow-evals.sh` | pass | `/tmp/codex-agent-view-evals3.log` | workflow evals passed after final fixture/smoke alignment |
-| agent-view-self-check-20260701 | `starter-pack/scripts/verify-workflow-self-check.sh` | pass | `/tmp/codex-agent-view-self2.log` | source self-check passed; old archive hygiene warnings were non-blocking |
-| agent-view-self-check3-20260701 | `starter-pack/scripts/verify-workflow-self-check.sh` | pass | `/tmp/codex-agent-view-self3.log` | source self-check passed after post-review fixes; old archive hygiene warnings were non-blocking |
-| agent-view-self-check4-20260701 | `starter-pack/scripts/verify-workflow-self-check.sh` | pass | `/tmp/codex-agent-view-self4.log` | source self-check passed after final smoke fix; old archive hygiene warnings were non-blocking |
-| agent-view-diff-check-20260701 | `git diff --check` | pass | terminal output | no whitespace errors |
-| agent-view-final-review-20260701 | targeted multi-agent read-only post-review | pass | Lorentz / Carver reports | no remaining must-fix issues after final fix |
-| agent-view-source-commit-20260701 | `git commit -m "Harden agent-view workflow trace intake"` | pass | `3cb3b4a` | source workflow update committed |
-| agent-view-source-push-20260701 | `git push origin main` | pass | `origin/main` | pushed `3cb3b4a` to source repository |
+| harness-components-red-smoke-20260703 | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | expected-fail | terminal output | failed on missing registry, case-60, stale component column, and held-out boundary before implementation |
+| harness-components-red-heldout-20260703 | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py --include-optional-p2-reports` | expected-fail | terminal output | failed on `external-held-out-claim` before report guard |
+| harness-components-red-default-heldout-20260703 | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | expected-gap | `/tmp/harness-heldout-default-red.out` | default behavior eval passed but did not check held-out advisory negative fixture |
+| harness-components-green-default-heldout-20260703 | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | pass | `/tmp/harness-heldout-default-green.out` | default behavior eval now reports `heldout_checked:yes` |
+| harness-components-syntax-20260703 | `python3 -m py_compile ... && sh -n ... && bash -n ...` | pass | terminal output | Python and shell syntax passed |
+| harness-components-smoke-20260703 | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass | terminal output | smoke passed |
+| harness-components-behavior-p2-20260703 | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py --include-optional-p2-reports` | pass | terminal output | behavior eval passed, including held-out negative |
+| harness-components-workflow-evals-20260703 | `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | pass | terminal output | workflow evals passed, including case-60 |
+| harness-components-contract-20260703 | `starter-pack/scripts/verify-starter-pack-contract.sh` | pass | terminal output | starter-pack contract passed |
+| harness-components-diff-check-20260703 | `git diff --check` | pass | terminal output | no whitespace errors |
 
 ## Validation Matrix Status
 | acceptance | status | evidence |
 |---|---|---|
-| R1 | pass | smoke / docs review |
-| R2 | pass | behavior eval negative fixture now fails as expected |
-| R3 | pass | trigger boundary in `workflow-details.md` |
-| R4 | pass | Trace-to-Eval Intake linkage in `workflow-details.md` |
-| R5 | pass | py_compile / behavior eval / smoke / workflow eval / self-check |
+| R1 | pass | smoke registry boundary checks |
+| R2 | pass | registry includes `flow-tax` and high-value component IDs |
+| R3 | pass | stale-assumption component attribution smoke |
+| R4 | pass | behavior eval rejects held-out external advisory claim |
+| R5 | pass | `progress.core.md` unchanged by this task |
+| R6 | pass | full workflow evals require and pass case-60 |
+| R7 | pass | `workflow-value-report.py` includes `release-provenance`; live eval assumption attributed to `flow-tax` |
 
 ## Remaining Risk
 | risk | status | next handling |
 |---|---|---|
-| Notes convention might be overused for ordinary tasks. | mitigated | Trigger wording remained narrow; final review found no must-fix issues. |
-| Validator only catches root debug files, not every possible derived artifact misuse. | accepted | Existing `.agent-state/runs/<run_id>/` artifact rules and trace consistency remain the owning controls. |
+| Component registry could grow too wide later. | mitigated | keep future additions reference-only and require evidence of value. |
+| Workflow-source attribution appendix is still P1, not implemented. | deferred | add only if future workflow-source changes need component attribution. |
+| Worktree contains prior unrelated dirty changes. | open | do not stage/revert them without explicit submit scope. |

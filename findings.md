@@ -1,39 +1,50 @@
 # Findings
 
 ## Active Task
-- Active task id: `20260701-agent-view-debugging-hardening`
-- Status: implementation, validation, and targeted multi-agent post-review complete.
+- Active task id: `20260703-harness-components-p0`
+- Status: validated.
 
 ## Context
-- Trigger: user asked to implement the next workflow optimization after deep research and multi-agent review.
-- Boundary: source repo starter-pack only; no business project changes, no global Codex Home writes, no dynamic runner, no second state source.
+- Trigger: user accepted the narrowed HarnessX component-decoupling next step.
+- Boundary: source repo starter-pack only; no business project sync, no global Codex Home changes, no runtime, no second state source.
+- Existing workspace note: the repository already had unrelated dirty changes from prior approved workflow work. This task worked with them and did not revert them.
 
-## Multi-Agent / Research Synthesis
+## Review Synthesis
 | source / area | useful point | disposition |
 |---|---|---|
-| Trajectory / eval review | Official agent eval practices support trace / trajectory checks, but default CI should stay deterministic and artifact-based. | accepted |
-| Loop engineering review | Agent-view debugging is useful when it reveals missing feedback or verification, but should be a loop diagnostic, not a new runtime. | accepted |
-| Workflow boundary review | A separate Agent-view Debug Packet would duplicate Workflow Trace, Run Evidence, Role Review Packet, Execution Loop Health, and Human Decision Surface. | accepted |
-| Context / flow-tax review | Ordinary tasks should not pay new documentation cost; limit usage to high/release/external-system, replay/audit, workflow-source changes, repeated tool misuse/failure-loop, or explicit request. | accepted |
+| Third-party feedback | Do component index, not component system; keep P0 schema minimal; add reward-hacking / held-out guard. | accepted |
+| Local multi-agent review | Current design doc schema was too wide for P0 and missed `flow-tax`; Source Root Registry must not carry workflow components. | accepted |
+| External practice check | HarnessX supports componentized harness thinking, while OpenAI/Anthropic/Inspect-style practice supports trace/eval/sandbox boundaries over default runtime expansion. | accepted |
 
 ## Decisions
 | decision_id | decision | reason |
 |---|---|---|
-| D1 | Do not add `agent-view-debug` packet, runner, state file, or validator. | Avoids second state source and template bloat. |
-| D2 | Reuse `Workflow Trace.notes` for compact agent-view diagnostics. | Keeps trajectory insight close to the existing path consistency record. |
-| D3 | Route real mechanism misses to `Trace-to-Eval Intake`. | Converts useful failures into explicit eval candidates without auto-generating evals. |
-| D4 | Add validator coverage for root debug JSON / packets. | Prevents debug artifacts from becoming hidden state sources. |
+| D1 | Implement only a static reference registry in P0. | Avoids creating a second `validator-map.md` or workflow runtime. |
+| D2 | Include `flow-tax` as a first-class P0 component. | Existing `workflow-value-report.py` already treats it as a mechanism. |
+| D3 | Keep changed-file component attribution as P1 appendix-only. | Prevents default template/process tax. |
+| D4 | Treat public benchmark held-out claims as invalid. | Prevents visible benchmark/catalog results from becoming false proof of generalization. |
+| D5 | Put the held-out advisory negative fixture in the default behavior eval, not only optional P2. | Public/advisory benchmark misuse is a baseline reward-hacking boundary, not a live benchmark run. |
+
+## Confirmed Issues
+| issue | evidence | disposition |
+|---|---|---|
+| P0 registry schema in the design plan was too broad. | review feedback and doc inspection | narrowed P0 schema; deferred broad fields to P1/P2 |
+| Initial component list missed `flow-tax`. | `workflow-value-report.py` mechanism IDs | added `flow-tax` to registry and plan |
+| Stale-assumption register could not attribute assumptions to stable mechanisms. | workflow-details table lacked `component_id` | added `component_id` column and mappings |
+| External advisory benchmarks could still claim held-out status through prose. | RED behavior eval failed on `external-held-out-claim` | benchmark report now rejects held-out claims |
+| Default behavior eval did not exercise the held-out advisory negative fixture. | post-review found `external-held-out-claim` only under `--include-optional-p2-reports`; RED default run reported `heldout_checked:no` | moved a local static held-out advisory negative check into default behavior eval |
+| `release-provenance` registry row referenced `workflow-value-report.py`, but the report lacked the mechanism ID. | post-review compared `harness-components.md` with `workflow-value-report.py#MECHANISM_IDS` | added `release-provenance` to the report and release-source signal extraction |
+| Live eval stale assumption was attributed to `dynamic-agent-campaign`. | post-review found live eval is an explicit experiment surface, not a campaign artifact | reassigned the assumption to `flow-tax` |
 
 ## Risks
 | risk | mitigation | status |
 |---|---|---|
-| Agent-view debugging could become another required table. | Trigger text limits scope; templates use one compact note, not a new section; final post-review found no flow-tax issue. | mitigated |
-| Debug evidence could leak raw logs or private data into three files. | Docs require artifact pointers and forbid raw logs / HAR / secrets / account / production data; final post-review accepted the boundary. | mitigated |
-| Root debug JSON could become a second state source. | `validate-workflow-trace-consistency.py` rejects root agent-view/debug files. | mitigated |
+| Registry could grow into a second semantic authority. | P0 file explicitly says reference-only and keeps rules in owner files. | mitigated |
+| Smoke/eval surface grows further. | Added narrow structural checks only; no new runner or dynamic parser. | accepted |
+| Existing unrelated dirty files remain. | Did not revert them; final status must distinguish this task's touched files from prior work. | open |
 
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | landing evidence | reason / owner |
 |---|---|---|---|---|---|---|---|---|
-| `starter-pack/project/.agents/references/workflow-details.md` | promote | updates | updated | current task | high | trajectory / agent-view debugging rules change | marker:agent-view-debugging-hardening-20260701 | Documents agent-view debugging as Workflow Trace intake only. |
-| `starter-pack/project/.agents/references/validator-map.md` | promote | updates | updated | current task | high | validator map or trace consistency boundary changes | marker:agent-view-debugging-hardening-20260701 | Indexes the boundary without adding a new validator. |
-| `starter-pack/README.md` | promote | updates | updated | current task | high | operator-facing workflow trace / run evidence boundary changes | marker:agent-view-debugging-hardening-20260701 | Documents that agent-view debugging reuses Workflow Trace and run artifacts. |
+| `starter-pack/project/.agents/references/harness-components.md` | none | not-needed | created | current task | high | component registry scope changes | smoke:harness-components-p0 | Implementation asset, not long-term project knowledge. |
+| `docs/harnessx-component-decoupling-plan.md` | none | already-promoted | updated | current task | high | HarnessX interpretation changes | plan doc | Design proposal already stores this reasoning. |

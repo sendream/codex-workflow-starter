@@ -337,7 +337,7 @@
 | Legacy allowed source scope | compatibility-only: `.agent-state/runs/<run_id>/release-source/allowed-source-scope.txt` / not-needed / 待填写 |
 | Unrelated dirty source disposition | excluded / reviewed / blocked / not-needed / 待填写 |
 | Ship-check / reviewer confirmation | pass / fail / waived / not-needed / 待填写 |
-| Explicit user risk acceptance | none / required / accepted only when Source mode=blocked |
+| Explicit user risk acceptance | none / required / accepted |
 | Attestation mode | local-only / github-attested / slsa / npm-provenance / not-needed |
 | Attestation verification | not-run / pass / fail / skipped-with-reason / not-needed |
 | Attestation artifact | `.agent-state/runs/<run_id>/release-source/attestation.*` / not-needed / 待填写 |

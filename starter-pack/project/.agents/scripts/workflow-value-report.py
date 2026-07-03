@@ -31,6 +31,7 @@ PLACEHOLDER_VALUES = {
 
 MECHANISM_IDS = (
     "evidence-governance",
+    "release-provenance",
     "task-closeout",
     "role-reviewer",
     "dynamic-agent-campaign",
@@ -283,6 +284,28 @@ def analyze_progress(root: Path, progress_text: str, mechanisms: dict[str, dict[
             add_signal(mechanisms, "structural-index", kind="neutral", source="progress.md#Workflow Trace", evidence=status)
         elif step == "trace_to_eval_intake" and status in {"candidate", "recorded"}:
             add_signal(mechanisms, "flow-tax", kind="neutral", source="progress.md#Workflow Trace", evidence=evidence or status)
+        elif step in {"release_source", "release_source_gate", "release_artifact_source_gate"}:
+            if status in {"pass", "checked", "used", "required", "clean-source-build", "source-manifest-build", "allowed-diff-build"}:
+                add_signal(mechanisms, "release-provenance", kind="positive", source="progress.md#Workflow Trace", evidence=evidence or status)
+            elif status in {"fail", "missing", "blocked", "not-needed", "skipped"}:
+                add_signal(mechanisms, "release-provenance", kind="negative", source="progress.md#Workflow Trace", evidence=evidence or status)
+            else:
+                add_signal(mechanisms, "release-provenance", kind="neutral", source="progress.md#Workflow Trace", evidence=evidence or status)
+
+    release_gate = {
+        normalize_header(row.get("item", "")): clean(row.get("value")).lower()
+        for row in table_rows(progress_text, "## Release Artifact Source Gate")
+    }
+    if release_gate:
+        required = release_gate.get("required", "")
+        source_mode = release_gate.get("source_mode", "")
+        evidence = f"required={required}; source_mode={source_mode}"
+        if source_mode in {"clean-source-build", "source-manifest-build", "allowed-diff-build"}:
+            add_signal(mechanisms, "release-provenance", kind="positive", source="progress.md#Release Artifact Source Gate", evidence=evidence)
+        elif required == "yes" and (not source_mode or source_mode in {"blocked", "missing", "not-needed"}):
+            add_signal(mechanisms, "release-provenance", kind="negative", source="progress.md#Release Artifact Source Gate", evidence=evidence)
+        else:
+            add_signal(mechanisms, "release-provenance", kind="neutral", source="progress.md#Release Artifact Source Gate", evidence=evidence)
 
     for row in table_rows(progress_text, "## Structural Index Pilot Effect"):
         if skip_template_row(row, ("disposition", "roi_claim_status", "source_confirmed")):

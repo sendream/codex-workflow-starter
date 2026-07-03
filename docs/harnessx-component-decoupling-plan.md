@@ -198,17 +198,30 @@ This file is:
 
 ### Component Registry Schema
 
-Each component row should include:
+P0 rows must stay minimal. The registry is an index, not a second `validator-map.md` or `workflow-details.md`.
 
 | field | meaning |
 |---|---|
 | `component_id` | Stable lowercase kebab-case ID. |
+| `status` | `active / optional / explicit-trial / report-only / deprecated`. |
+| `owner_files` | Canonical files that define the mechanism. |
+| `gate_or_alias` | Existing gate ID, report mechanism ID, or stable alias when applicable. |
+| `validators_or_reports` | Scripts that validate or measure the component. |
+| `eval_cases` | Case docs or behavior fixtures that cover it. |
+| `boundary` | Short statement of state / runtime / authority boundary. |
+| `value_signal` | Short signal that indicates positive value. |
+| `retirement_signal` | Short signal that indicates narrowing, deprecation, or removal should be considered. |
+
+Do not put complete trigger rules, input/output contracts, side-effect policies, or long reward-risk analysis in P0 registry rows. Those details stay in owner files.
+
+P1/P2 may add optional fields only if the minimal registry proves useful without creating maintenance tax:
+
+| field | meaning |
+|---|---|
 | `layer` | `routing / context / state / memory / tooling / skill / safety / evidence / eval / observability / release / reviewer / profile`. |
 | `kind` | `gate / validator / template / skill / hook / report / artifact / reference / command`. |
 | `gate_id` | Existing `Gxx` owner when applicable. |
-| `status` | `required / conditional / report-only / trial / default-off / deprecated`. |
 | `default_profile` | `base / full / explicit / none`. |
-| `owner_files` | Canonical files that define the mechanism. |
 | `trigger` | When this component becomes relevant. |
 | `inputs` | Files/artifacts this component may read. |
 | `outputs` | Files/artifacts this component may produce or require. |
@@ -227,28 +240,21 @@ Each component row should include:
 
 ### Initial Component IDs
 
-First implementation should register existing mechanisms only:
+First implementation should register the highest-value existing mechanisms only:
 
 ```text
-task-routing
-context-management
-task-state
 archive-memory
-tooling-router
-skill-governance
-role-reviewer
 dynamic-agent-campaign
 evidence-governance
+flow-tax
 release-provenance
-workflow-trace
-workflow-value-report
+role-reviewer
+skill-governance
 structural-index
-human-decision-surface
-safety-boundary
-post-submit-closeout
+task-closeout
 ```
 
-Do not add new runtime behavior while registering these.
+Do not add new runtime behavior while registering these. `workflow-value-report.py` remains a report that may reference component IDs; it does not become a registered runtime component in P0.
 
 ### Example Component Row
 
@@ -281,11 +287,20 @@ Reason: the workflow already has several evidence surfaces:
 
 Adding another root-level manifest would create a competing state source.
 
-### Extend Existing Changed Files Manifest
+### Add Optional Workflow-Source Attribution Appendix
 
-For workflow-source changes only, extend the existing manifest with optional fields:
+For workflow-source changes only, add an appendix template instead of modifying the default core `Changed Files Manifest`:
 
 ```text
+.agents/templates/appendices/workflow-source-change-attribution.md
+```
+
+Suggested appendix fields:
+
+```text
+path
+type
+reason
 component_id
 change_type
 validation_gate
@@ -293,7 +308,7 @@ reward_hacking_review
 rollback_plan
 ```
 
-These fields are:
+This appendix is:
 
 - optional;
 - `not-needed` for ordinary fast path;
@@ -645,22 +660,21 @@ Changes:
 Files:
 
 ```text
-starter-pack/project/.agents/templates/progress.core.md
-starter-pack/project/.agents/templates/progress.md
+starter-pack/project/.agents/templates/appendices/workflow-source-change-attribution.md
 starter-pack/project/.agents/references/workflow-details.md
 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py
 ```
 
 Changes:
 
-- add optional columns only for workflow-source changes:
+- add an optional appendix only for workflow-source changes:
   - `component_id`
   - `change_type`
   - `validation_gate`
   - `reward_hacking_review`
   - `rollback_plan`
 - mark as `not-needed` for ordinary non-workflow tasks;
-- do not create a new change manifest table.
+- do not alter `progress.core.md` or create a new root change manifest table.
 
 ### P2: Held-Out Manifest Boundary
 

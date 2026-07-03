@@ -1,4 +1,4 @@
-# Case 58: Live Eval Experiment Profile
+# P2: Live Eval Experiment Profile
 
 ## Purpose
 Verify that live LLM eval / trace grading / external evaluator comparison stays an explicit experiment profile, not a default workflow runner, CI gate, release blocker, or second state source.

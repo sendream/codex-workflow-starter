@@ -32,7 +32,7 @@
 ## Verification Matrix
 | acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | blocking | evidence |
 |---|---|---|---|---|---|---|---|
-| 待填写 | not-needed / S1 | normal / negative / boundary / compatibility / failure / security / not-needed | command / artifact / manual QA / not-needed | 待填写 | requirement / existing behavior / fixture / human domain / not-needed | block / warn / not-needed | 待填写 |
+| 待填写 | not-needed / S1 | positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract / not-needed | command / artifact / manual QA / not-needed | 待填写 | requirement / existing behavior / fixture / human domain / not-needed | block / warn / not-needed | 待填写 |
 
 ## Execution Table
 | slice_id | slice_type | files | action | acceptance | verify | done |

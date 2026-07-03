@@ -1,4 +1,4 @@
-# Case 56: Tool Surface Budget Report
+# P2: Tool Surface Budget Report
 
 ## Purpose
 P2 harness diagnostics need a compact, optional report that summarizes visible skills, tooling entries, hooks, and externally supplied runtime surfaces without turning that report into a gate or scanning business source files.

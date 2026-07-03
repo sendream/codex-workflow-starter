@@ -392,11 +392,6 @@ def validate_packet(root: Path, packet_value: str, source_mode: str, *, historic
     if manifest_artifact_sha and packet_digest and manifest_artifact_sha.lower() != packet_digest.lower():
         errors.append("source-manifest.json artifact_sha256 does not match artifact-sha256.txt")
 
-    if source_mode == "allowed-diff-build":
-        allowed = packet / "allowed-source-scope.txt"
-        if not allowed.is_file() or not allowed.read_text(encoding="utf-8").strip():
-            errors.append("allowed-diff-build requires non-empty allowed-source-scope.txt")
-
     intended_errors, intended_keys = validate_intended_source_files(
         root,
         packet,
@@ -558,7 +553,12 @@ def validate(
     elif source_mode in {"source-manifest-build", "allowed-diff-build"}:
         errors.extend(validate_packet(root, packet_value, source_mode, historical_packet=historical_packet))
         if source_mode == "allowed-diff-build":
-            warnings.append("legacy_source_scope_used: allowed-diff-build / allowed-source-scope.txt is compatibility-only; new release packets should prefer intended-source-files.json plus source-manifest.json")
+            packet_path = resolve_path(root, packet_value)
+            allowed_scope = packet_path / "allowed-source-scope.txt"
+            if allowed_scope.is_file() and allowed_scope.read_text(encoding="utf-8").strip():
+                warnings.append("legacy_source_scope_used: allowed-source-scope.txt is compatibility-only; new release packets should prefer intended-source-files.json plus source-manifest.json")
+            else:
+                warnings.append("legacy_source_scope_not_used: allowed-diff-build validated with intended-source-files.json plus source-manifest.json")
         gate_digest, error = read_sha256(artifact_sha_value, root)
         if error:
             errors.append(error)

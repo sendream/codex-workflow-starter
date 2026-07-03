@@ -58,6 +58,8 @@ case-55-eval-taxonomy-and-stale-assumptions.md
 case-56-requirement-reconciliation.md
 case-57-source-roots-and-typed-evidence.md
 case-58-skill-evolution-curator.md
+case-59-external-eval-advisory.md
+case-60-harness-component-registry.md
 "
 
 pass() {

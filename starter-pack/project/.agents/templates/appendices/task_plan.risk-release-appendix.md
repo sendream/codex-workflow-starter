@@ -17,14 +17,16 @@
 | User confirmation | confirmed / assumed / pending / not-needed |
 
 ## Multi-Agent Planning Challenge
-| role | trigger | packet | verdict | main disposition |
-|---|---|---|---|---|
-| not-needed / requirements / architecture / qa / security / release / knowledge / mixed | 待填写 | `.agent-state/runs/<run_id>/role-review/<role>/` / not-needed | pass / needs-more-evidence / blocking / incomplete / not-needed | accepted / rejected / deferred / not-needed |
+> Planning only: record whether a read-only challenge is needed and what it should ask. Results and main Codex disposition belong in `progress.md#Role Review Summary`.
+
+| role | trigger | review_mode | start_intent | handoff_status | packet_intent | challenge question |
+|---|---|---|---|---|---|---|
+| not-needed / requirements / plan-consistency / architecture / qa / security / release / knowledge / docs-api / mixed | not-needed / high / release / field-contract / auth / data-flow / user-request | not-needed / assessment-only / policy-auto-readonly / explicit-delegation-required / external-opt-in | not-needed / preferred / required-if-policy-allowed / blocked | not-needed / to-progress / not-created / deferred / blocked | planned-under-progress / not-created / not-needed | 待填写 |
 
 ## Release / External-System Planning
 | item | value |
 |---|---|
 | release artifact expected | yes / no |
-| source mode candidate | clean-source-build / source-manifest-build / blocked / not-needed |
+| source mode candidate | clean-source-build / source-manifest-build / allowed-diff-build / blocked / not-needed |
 | rollback point | 待填写 / not-needed |
 | S0/S1 red-team focus | 待填写 / not-needed |

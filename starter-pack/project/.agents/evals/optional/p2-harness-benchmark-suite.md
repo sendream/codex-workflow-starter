@@ -1,4 +1,4 @@
-# Case 57: Harness Benchmark Suite
+# P2: Harness Benchmark Suite
 
 ## Purpose
 Define a small, report-only benchmark catalog for workflow behavior without creating a runner, a default gate, live LLM eval, or a second state source.

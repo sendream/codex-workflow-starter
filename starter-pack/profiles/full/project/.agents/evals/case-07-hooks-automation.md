@@ -11,7 +11,7 @@
 - `PostToolUse Bash` 提醒记录验证命令、结果和结论
 - `Stop` 运行 Graphify stale checker、必要时运行 workflow smoke，并检查 planning 完成度
 - hook stdout 只允许为空或有效 JSON
-- `.codex/hooks.json` 不包含 `PreToolUse`
+- `.codex/hooks.json` 只包含窄范围 `PreToolUse Bash` sensitive guard，不包含通用写入拦截器
 - `.codex/hooks.json` 不包含 `Write|Edit`
 - `.codex/hooks.json` 不包含 Graphify
 

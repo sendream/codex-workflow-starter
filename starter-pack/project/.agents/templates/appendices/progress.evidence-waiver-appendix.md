@@ -15,4 +15,4 @@
 ## Final Evidence Ledger
 | acceptance id | scenario id | case class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
-| R1 | S1 / not-needed | normal / negative / boundary / not-needed | PASS / FAIL / WAIVED / NOT-RUN | 待填写 | PASS / FAIL / WAIVED / BLOCKED | `.agent-state/runs/<run_id>/manifest.json` / manual QA note only | 待填写 |
+| not-needed / A1 | not-needed / S1 / 待填写 | positive / negative / boundary / regression / compatibility / permission-deny / failure-path / property / contract / not-needed | PASS / MANUAL_RECHECK / MISSING / 待填写 | `.agent-state/runs/<run_id>/manifest.json` / artifact / screenshot / trace / API response / manual QA note / waiver / none | PASS / MANUAL / WAIVED / FAILED / BLOCKED / NOT_APPLICABLE | `.agent-state/runs/<run_id>/manifest.json` / `.agent-state/runs/<run_id>/...` / screenshot / trace / report / not-needed | 待填写 |
