@@ -376,6 +376,18 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 ./starter-pack/scripts/apply-starter-pack.sh --project-dir /path/to/your-repo --profile full
 ```
 
+同步前后先跑只读 sync audit，避免把“当前 starter 已升级但业务项目未同步”的问题误判成工作流机制失效：
+
+```bash
+./starter-pack/scripts/workflow-sync-audit.py \
+  --project-dir /path/to/your-repo \
+  --profile full \
+  --strict \
+  --format json
+```
+
+`workflow-sync-audit.py` 不复制文件、不修改 hooks、不写 `.agent-state`，也不读取业务源码文件正文。它会读取 / hash workflow overlay 文件、根三文件、项目约定文件和目录元数据，用来比较 workflow-controlled 文件缺失 / hash 漂移、hook root strategy、项目根是否 Git worktree、三文件引用的 run manifest、archive summary 覆盖、Source Root Registry / Structural Index 状态，以及可选 Codex Home 里的外部 hook 环境风险。若需要排查 Superpowers legacy SessionStart hook 的 `CLAUDE_PLUGIN_ROOT` 类问题，可加 `--codex-home ~/.codex`；报告仍然是只读诊断，不会修改全局 Codex Home。
+
 full profile 会启用较重的 planning automation，适合长期开发：
 - 目标项目应本身处于 git 仓库中，因为 repo-local hook 命令会从 git root 解析
 - `SessionStart` / `UserPromptSubmit` 注入 active plan 摘要

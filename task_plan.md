@@ -1,10 +1,10 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260703-harness-components-p1-p2`
-- Current task: finish the lightweight P1/P2 HarnessX component-decoupling follow-up without introducing a runtime or second state source.
-- User request: continue and complete P1/P2.
-- Current phase: validated.
+- Active task id: `20260705-workflow-sync-audit`
+- Current task: add a read-only sync audit so workflow issues found in real projects can be separated from already-fixed-but-not-yet-synced starter-pack drift.
+- User request: proceed with the next repair/optimization, follow the established repair process, and avoid repeatedly fixing issues that the latest workflow already fixed but business projects have not synced yet.
+- Current phase: completed.
 
 ## Workflow Routing
 | item | value |
@@ -13,42 +13,42 @@
 | Impact Scope | file-linked |
 | Repo Class | workflow-source-repo |
 | Task path | complex-task path |
-| Reason | Changes starter-pack workflow references, templates, report-only scripts, eval docs, and smoke/behavior coverage. |
+| Reason | Adds a starter-pack source-level audit helper, README guidance, contract coverage, and root three-file state. |
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| R1 | Add workflow-source component attribution without increasing ordinary task template tax. | A separate appendix template exists; `progress.core.md` is not extended with component-attribution columns. | smoke; diff review |
-| R2 | Let workflow value reports optionally read the component registry. | `workflow-value-report.py --component-registry .agents/references/harness-components.md` parses registry metadata, stays report-only, and fails closed on unsafe or malformed registry input. | behavior eval |
-| R3 | Define a private held-out manifest boundary. | A metadata-only held-out manifest schema/report exists, rejects public/advisory suites and answer leakage, and does not run live eval or become CI/default gate. | behavior eval; smoke |
-| R4 | Keep public benchmarks/advisory catalogs separate from held-out proof. | Public/advisory benchmark reports cannot be represented as held-out manifests or delivery evidence. | behavior eval |
-| R5 | Keep P2 component evolution experimental only. | Docs describe HarnessX-style component evolution as explicit experiment metadata/reporting only, not automatic evolver, variant router, replay buffer, training bridge, or live LLM default. | docs review; smoke |
+| R1 | Detect unsynced workflow-controlled files before judging mechanism quality. | A read-only script reports missing / changed starter-pack files for selected profiles without copying or writing. | contract; sample project audit |
+| R2 | Separate current hook risks from historical hook failures. | Audit identifies git-root hooks on non-Git targets and optional external Superpowers `CLAUDE_PLUGIN_ROOT` hook risk, while leaving current valid project hooks alone. | contract; kxslyy_2 sample audit |
+| R3 | Avoid treating old run/archive debt as the same as current sync failure. | Referenced run manifest and archive summary gaps are reported as diagnostics/warnings, not automatic strict sync blockers. | sample project audit |
+| R4 | Include Source Root / Structural Index drift because CodeGraph pilot issues recur in real projects. | Audit reports Source Root Registry problems and dirty `.codegraph` / Graphify / CodeGraph directories under child Git roots. | kxxwpt and kxslyy_2 sample audit |
+| R5 | Keep the new capability low-tax and non-runtime. | Script is report-only, not a runner, not a state source, does not scan business source contents, and does not modify Codex Home or projects. | script review; contract |
 
 ## Scope
 - In scope:
-  - workflow-source attribution appendix template
-  - optional component-registry read mode for `workflow-value-report.py`
-  - held-out manifest metadata report/validator
-  - static behavior eval fixtures for registry and held-out boundaries
-  - docs and validator-map updates
-  - root three-file sync
+  - `starter-pack/scripts/workflow-sync-audit.py`
+  - contract coverage for unsynced non-Git target and external hook env risk
+  - README guidance for running the audit before / after sync
+  - root three-file update
+  - targeted real-project read-only samples for `kxxwpt` and `kxslyy_2`
 - Out of scope:
-  - HarnessX runtime, AEGIS evolver, automatic variant routing, replay buffer, model training bridge
-  - live LLM eval, external benchmark execution, or default CI benchmark run
-  - root `workflow-state.json`, root `component-registry.json`, root `change-manifest.json`
-  - business project sync or global Codex Home changes
+  - syncing business projects
+  - modifying `/home/lsy/.codex` or Superpowers plugin files
+  - repairing business project Source Root Registry rows
+  - generating missing legacy run manifests or archive summaries
+  - changing starter-pack apply semantics
 
 ## Negative Constraints
-- Do not make the component registry a source of truth, gate, runner, or authorization surface.
-- Do not store held-out answers, expected outputs, private samples, raw logs, secrets, account data, production data, or benchmark credentials in starter-pack templates.
-- Do not let public benchmarks, visible fixtures, smoke, or advisory catalogs count as held-out evidence.
-- Do not add new dependencies.
+- Do not let this script become a hidden sync runner, installer, hook fixer, or second state source.
+- Do not scan business source file contents for product logic.
+- Do not mark all historical missing run manifests as current workflow regressions.
+- Do not claim a business project is up to date unless the audit and sync command were actually run against it.
 
 ## Verification Matrix
 | acceptance | verification method | command / evidence | status |
 |---|---|---|---|
-| R1 | RED/GREEN smoke and file review | `workflow-source-change-attribution.md`; `verify-workflow-smoke.sh` | pass |
-| R2 | RED/GREEN behavior eval | `workflow-value-report.py --component-registry`; optional P2 behavior eval | pass |
-| R3 | RED/GREEN behavior eval | `held-out-manifest-report.py`; held-out manifest fixtures | pass |
-| R4 | behavior eval | default held-out advisory negative fixture + held-out report public-source fixture | pass |
-| R5 | docs/smoke | `docs/harnessx-component-decoupling-plan.md`; smoke default-path exclusions | pass |
+| R1 | contract + sample audit | `verify-starter-pack-contract.sh`; `workflow-sync-audit.py --project-dir /home/lsy/kxxwpt --profile full` | pass |
+| R2 | contract + sample audit | synthetic non-Git hook fixture; `--codex-home /home/lsy/.codex` sample | pass |
+| R3 | sample audit | referenced run gaps appear as warnings / diagnostics | pass |
+| R4 | sample audit | kxxwpt CodeGraph dirty issue and kxslyy_2 Source Root issue are reported | pass |
+| R5 | syntax / diff / script review | `py_compile`, contract checks, source review | pass |

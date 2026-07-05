@@ -1,74 +1,69 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260703-harness-components-p1-p2`
+- Active task id: `20260705-workflow-sync-audit`
 - Lifecycle state: active
 
 | item | value |
 |---|---|
-| active_task_id | `20260703-harness-components-p1-p2` |
-| phase | validated |
+| active_task_id | `20260705-workflow-sync-audit` |
+| phase | completed |
 | status | completed |
-| active_slice_id | harness-components-p1-p2 |
+| active_slice_id | sync-audit |
 | rollover_state | not-needed |
 | rollover_target | not-needed |
-| last_updated | 2026-07-03 |
-| summary | Finished lightweight P1/P2 component attribution, component-aware workflow value reporting, and held-out manifest metadata boundaries. |
+| last_updated | 2026-07-05 |
+| summary | Added a report-only starter-pack sync audit to distinguish unsynced workflow deployments from current source workflow defects. |
 | Task closeout status | completed |
 | Archive status | not-needed |
-| Next Action | report outcome / user-directed submit |
+| Next Action | report outcome / wait for user-directed submit or sync |
 
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
-| review intake | pass | user request + prior P0 final state | P1/P2 should remain report-only/appendix-only and not introduce runtime or second state source. |
-| planning | pass | `task_plan.md`; `findings.md` | scoped P1/P2 to optional appendix, optional registry read, held-out metadata boundary, and explicit component-evolution experiment docs. |
-| red_fixture | pass | Run Evidence | appendix, `--component-registry`, and held-out report/example were absent before implementation. |
-| implementation | pass | Changed Files Manifest | added appendix, component-aware report parser, held-out manifest report/example/case, smoke/eval/docs coverage. |
-| validation | pass | Run Evidence | targeted GREEN, behavior evals, smoke, workflow evals, contract, syntax, and diff check passed. |
+| intake | pass | user request | User approved next repair and emphasized avoiding duplicate fixes for issues already solved in the latest source workflow but not synced to projects. |
+| root-cause check | pass | local one-time real-project samples | kxxwpt and kxslyy_2 show current drift categories: unsynced files, external Superpowers hook env risk, Source Root/Structural Index drift; these rows are audit evidence, not business project state. |
+| red contract | pass | `verify-starter-pack-contract.sh` fixture | Contract now requires the new audit script and verifies non-Git hook and external hook risk reporting. |
+| implementation | pass | Changed Files Manifest | Added read-only audit script and README usage guidance. |
+| post-review repair | pass | multi-agent read-only review | Fixed strict hash-drift failure, `.gitignore` protected drift classification, Source Root status precision, hook command redaction, Git optional-lock suppression, and README boundary wording. |
+| validation | pass | Run Evidence | Contract, syntax, sample audits, smoke, workflow evals, optional P2 behavior eval, and diff check passed after post-review repairs. |
 
 ## Changed Files Manifest
 | path | type | reason |
 |---|---|---|
-| `task_plan.md` | workflow state | current P1/P2 task plan |
-| `findings.md` | workflow state | current P1/P2 findings |
-| `progress.md` | workflow state | current P1/P2 progress |
-| `starter-pack/project/.agents/templates/appendices/workflow-source-change-attribution.md` | template | optional P1 workflow-source attribution appendix |
-| `starter-pack/project/.agents/scripts/workflow-value-report.py` | report script | optional non-authoritative `--component-registry` parsing |
-| `starter-pack/project/.agents/scripts/held-out-manifest-report.py` | report script | P2 held-out metadata-only manifest report |
-| `starter-pack/project/.agents/evals/held-out/held-out-manifest.example.json` | eval metadata | example private held-out manifest shape |
-| `starter-pack/project/.agents/evals/case-61-held-out-manifest-boundary.md` | eval docs | held-out manifest boundary case |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | behavior eval | P1/P2 positive and negative fixtures |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | smoke | P1/P2 structural and default-path checks |
-| `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | eval runner | require case-61 |
-| `starter-pack/project/.agents/references/validator-map.md` | reference | index held-out report and attribution appendix |
-| `docs/harnessx-component-decoupling-plan.md` | design doc | mark implemented P1/P2 boundaries |
+| `task_plan.md` | workflow state | current task plan |
+| `findings.md` | workflow state | current findings and root-cause notes |
+| `progress.md` | workflow state | current progress and evidence |
+| `starter-pack/scripts/workflow-sync-audit.py` | source script | read-only sync / hook / source-root / structural-index audit |
+| `starter-pack/scripts/verify-starter-pack-contract.sh` | contract | require audit script and regression fixture |
+| `starter-pack/README.md` | docs | document explicit pre/post-sync audit command and boundaries |
 
 ## Run Evidence
 | run_id | command | status | artifact / output | notes |
 |---|---|---|---|---|
-| p1p2-red-appendix-20260703 | `test -f starter-pack/project/.agents/templates/appendices/workflow-source-change-attribution.md` | expected-fail | terminal output | appendix did not exist before implementation |
-| p1p2-red-component-registry-20260703 | `python3 workflow-value-report.py --component-registry ...` | expected-fail | `/tmp/p1-component-registry-red.out` | option was unrecognized before implementation |
-| p1p2-red-heldout-20260703 | `test -f held-out-manifest-report.py` / `test -f held-out-manifest.example.json` | expected-fail | terminal output | P2 held-out report and example did not exist |
-| p1p2-targeted-green-20260703 | direct appendix / component-registry / held-out report checks | pass | `/tmp/p1-component-registry-green.out`; `/tmp/p2-heldout-green.out` | new entry points work and remain non-authoritative/report-only |
-| p1p2-default-behavior-20260703 | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | pass | `/tmp/p1p2-default-behavior.out` | default behavior eval still passes and covers advisory held-out claim |
-| p1p2-optional-behavior-20260703 | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py --include-optional-p2-reports` | pass | `/tmp/p1p2-behavior.out` | component-aware workflow value and held-out manifest fixtures passed |
-| p1p2-workflow-evals-20260703 | `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | pass | `/tmp/p1p2-evals2.out` | workflow evals passed including case-61 |
-| p1p2-smoke-20260703 | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass | `/tmp/p1p2-smoke2.out` | smoke passed |
-| p1p2-contract-20260703 | `starter-pack/scripts/verify-starter-pack-contract.sh` | pass | `/tmp/p1p2-contract.out` | starter-pack contract passed |
-| p1p2-syntax-diff-20260703 | `py_compile` + `sh -n` + `bash -n` + `git diff --check` | pass | `/tmp/p1p2-syntax.out` | syntax and diff checks passed |
+| sync-audit-contract-20260705 | `bash starter-pack/scripts/verify-starter-pack-contract.sh` | pass | terminal output | Contract covers file presence, README docs, non-Git hook fixture, and external Superpowers hook env risk. |
+| sync-audit-pycompile-20260705 | `python3 -m py_compile starter-pack/scripts/workflow-sync-audit.py` | pass | terminal output | Syntax check passed. |
+| sync-audit-kxxwpt-sample-20260705 | `workflow-sync-audit.py --project-dir /home/lsy/kxxwpt --profile full --format json` | observed-fail | local one-time terminal summary | Reports unsynced workflow files plus current Structural Index dirty issue; no hook issues; no referenced manifest gap. |
+| sync-audit-kxslyy2-sample-20260705 | `workflow-sync-audit.py --project-dir /home/lsy/kxslyy_2 --profile full --codex-home /home/lsy/.codex --format json` | observed-fail | local one-time terminal summary | Reports unsynced workflow files, external Superpowers hook env risk, child Git root topology, and one Source Root warning; no project hook issue. |
+| sync-audit-quant-sample-20260705 | `workflow-sync-audit.py --project-dir /home/lsy/quant --profile full --format json` | observed-fail | local one-time terminal summary | Reports unsynced workflow files and referenced run manifest diagnostics; no hook or structural-index issue. |
+| sync-audit-smoke-20260705 | `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass | terminal output | Full starter project smoke passed. |
+| sync-audit-evals-20260705 | `bash starter-pack/project/.agents/scripts/run-workflow-evals.sh` | pass | terminal output | Workflow evals passed. |
+| sync-audit-optional-behavior-20260705 | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py --include-optional-p2-reports` | pass | terminal output | Optional P2 behavior evals passed. |
+| sync-audit-diffcheck-20260705 | `git diff --check` | pass | terminal output | No whitespace errors. |
+| sync-audit-post-review-20260705 | multi-agent read-only review | pass | agent findings resolved | Boundary and attribution findings were fixed, then contract/smoke/evals reran successfully. |
 
 ## Validation Matrix Status
 | acceptance | status | evidence |
 |---|---|---|
-| R1 | pass | optional workflow-source attribution appendix exists and `progress.core.md` was not extended |
-| R2 | pass | `workflow-value-report.py --component-registry` parses non-authoritative registry metadata and rejects unsafe registry fixtures |
-| R3 | pass | held-out manifest report validates metadata-only manifest and rejects answer/public/default/live flags |
-| R4 | pass | default and optional behavior evals keep public/advisory benchmarks separate from held-out proof |
-| R5 | pass | docs keep component evolution explicit/report-only; no runtime/evolver/variant router added |
+| R1 | pass | contract and sample audits show file drift counts |
+| R2 | pass | contract catches git-root hook on non-Git target and `CLAUDE_PLUGIN_ROOT` risk; kxslyy_2 current project hook issues list is empty |
+| R3 | pass | referenced run manifest gaps are warnings / diagnostics, not hard strict sync errors |
+| R4 | pass | sample audits report kxxwpt `.codegraph` dirty issue and kxslyy_2 Source Root warnings |
+| R5 | pass | script is report-only; syntax, smoke, eval, optional behavior, contract, and diff checks passed |
 
 ## Remaining Risk
 | risk | status | next handling |
 |---|---|---|
-| P1/P2 scope could grow beyond lightweight harness boundaries. | mitigated | all new surfaces are report-only / appendix-only; smoke checks no default hook/ship-check/closeout/fast-smoke path. |
-| Held-out manifest is only a metadata boundary, not a true held-out suite. | accepted | business projects still need private samples and explicit experiment approval if they want real held-out evals. |
+| Business projects are not yet synced to this new audit capability. | accepted | Sync must be a separate user-authorized step after source validation. |
+| `kxslyy_2` external Superpowers hook risk is outside starter-pack files. | accepted | Audit can detect it with `--codex-home`; fixing global plugin/env is separate. |
+| Project-specific Source Root Registry rows may need manual correction after sync. | accepted | Do not patch from source repo task; report as project hygiene. |

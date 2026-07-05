@@ -49,6 +49,7 @@ require_not_contains() {
 require_file "starter-pack/workflow.manifest.yaml"
 require_file "starter-pack/scripts/render-hooks.py"
 require_file "starter-pack/scripts/merge-hooks.py"
+require_file "starter-pack/scripts/workflow-sync-audit.py"
 require_file "starter-pack/scripts/verify-workflow-self-check.sh"
 require_file ".github/workflows/workflow-contract.yml"
 require_file "starter-pack/project/.agent-state/README.md"
@@ -80,6 +81,8 @@ require_contains "starter-pack/scripts/apply-starter-pack.sh" 'is_project_knowle
 require_contains "starter-pack/scripts/apply-starter-pack.sh" 'existing project \.gitignore' "apply protects project gitignore by default"
 require_contains "starter-pack/scripts/apply-starter-pack.sh" '__pycache__|\\.pyc' "apply skips Python cache artifacts"
 require_contains "starter-pack/scripts/apply-starter-pack.sh" 'workspace-absolute' "apply can auto-select workspace-absolute hooks for non-git targets"
+require_contains "starter-pack/README.md" 'workflow-sync-audit\.py' "README documents workflow sync audit"
+require_not_contains "starter-pack/scripts/workflow-sync-audit.py" '\.write_text\(|\.mkdir\(|apply-starter-pack|merge-hooks|shell=True' "workflow sync audit has no writer/installer/shell runner calls"
 require_contains "starter-pack/README.md" 'document-ingestion' "README documents document ingestion profile"
 require_contains "starter-pack/README.md" '重判 Design Gate' "README documents design re-gate"
 require_contains "starter-pack/README.md" 'Phase Change Gate' "README documents phase change gate"
@@ -151,6 +154,96 @@ else
   fail "apply auto-selects workspace-absolute hooks for non-git target"
 fi
 rm -rf "$NON_GIT_APPLY_DIR"
+
+SYNC_AUDIT_PROJECT="$(mktemp -d)"
+mkdir -p "$SYNC_AUDIT_PROJECT/.codex"
+printf 'old project AGENTS\n' >"$SYNC_AUDIT_PROJECT/AGENTS.md"
+printf '# project-specific gitignore\n' >"$SYNC_AUDIT_PROJECT/.gitignore"
+cat >"$SYNC_AUDIT_PROJECT/.codex/hooks.json" <<'JSON'
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$(git rev-parse --show-toplevel)/.agents/scripts/hook-dispatch.sh\" session-start"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"/.agents/scripts/hook-dispatch.sh\" user-prompt-submit"
+          }
+        ]
+      }
+    ]
+  }
+}
+JSON
+SYNC_AUDIT_CODEX_HOME="$(mktemp -d)"
+mkdir -p "$SYNC_AUDIT_CODEX_HOME/plugins/cache/superpowers-marketplace/superpowers/6.1.1/hooks"
+cat >"$SYNC_AUDIT_CODEX_HOME/plugins/cache/superpowers-marketplace/superpowers/6.1.1/hooks/hooks.json" <<'JSON'
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" session-start"
+          }
+        ]
+      }
+    ]
+  }
+}
+JSON
+if python3 "$ROOT/starter-pack/scripts/workflow-sync-audit.py" \
+  --project-dir "$SYNC_AUDIT_PROJECT" \
+  --profile full \
+  --codex-home "$SYNC_AUDIT_CODEX_HOME" \
+  --strict \
+  >/tmp/workflow-sync-audit.json 2>/tmp/workflow-sync-audit.err; then
+  fail "workflow-sync-audit strict fails on drifted non-git target"
+else
+  pass "workflow-sync-audit strict fails on drifted non-git target"
+fi
+
+if python3 - <<'PY'
+import json
+from pathlib import Path
+
+payload = json.loads(Path("/tmp/workflow-sync-audit.json").read_text(encoding="utf-8"))
+assert payload["report_only"] is True
+assert payload["state_source"] is False
+assert payload["runner"] is False
+assert payload["writes_default"] is False
+assert payload["sync_drift"]["missing_expected_files"], payload
+assert "AGENTS.md" in payload["sync_drift"]["changed_workflow_files"], payload["sync_drift"]
+assert ".gitignore" not in payload["sync_drift"]["changed_workflow_files"], payload["sync_drift"]
+assert ".gitignore" in payload["sync_drift"]["protected_project_file_drift"], payload["sync_drift"]
+assert any("workflow-controlled files differ" in item for item in payload["errors"]), payload["errors"]
+hook_issue_kinds = {issue["kind"] for issue in payload["hooks"]["issues"]}
+assert "git-root-hook-on-non-git-target" in hook_issue_kinds, hook_issue_kinds
+assert "root-slash-agents-dispatcher-hook" in hook_issue_kinds, hook_issue_kinds
+for issue in payload["hooks"]["issues"]:
+    assert "command" not in issue, issue
+    assert "command_sha256" in issue or issue["kind"] == "hooks-json-missing", issue
+external_issue_kinds = {issue["kind"] for issue in payload["external_hooks"]["issues"]}
+assert "superpowers-claude-plugin-root-unset" in external_issue_kinds, external_issue_kinds
+assert payload["project"]["git_root"] is None
+PY
+then
+  pass "workflow-sync-audit reports missing files, hook strategy, and external hook env risk"
+else
+  fail "workflow-sync-audit reports missing files, hook strategy, and external hook env risk"
+fi
+rm -rf "$SYNC_AUDIT_PROJECT" "$SYNC_AUDIT_CODEX_HOME"
 
 if python3 -m json.tool /tmp/render-hooks-full.json >/dev/null 2>&1; then
   pass "render-hooks outputs valid JSON"
