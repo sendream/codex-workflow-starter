@@ -136,6 +136,7 @@ require_file ".agents/scripts/skill-curator-report.py"
 require_file ".agents/scripts/validate-skill-curator-report.py"
 require_file ".agents/scripts/runtime-skill-surface-report.py"
 require_file ".agents/scripts/workflow-value-report.py"
+require_file ".agents/scripts/agent-state-noise-report.py"
 require_file ".agents/scripts/held-out-manifest-report.py"
 require_file ".agents/scripts/create-task-archive.py"
 require_file ".agents/scripts/search-workflow-history.py"
@@ -611,6 +612,12 @@ else
   fail "workflow-value-report.py syntax"
 fi
 
+if python_syntax_check "$ROOT/.agents/scripts/agent-state-noise-report.py"; then
+  pass "agent-state-noise-report.py syntax"
+else
+  fail "agent-state-noise-report.py syntax"
+fi
+
 if python_syntax_check "$ROOT/.agents/scripts/held-out-manifest-report.py"; then
   pass "held-out-manifest-report.py syntax"
 else
@@ -627,6 +634,12 @@ if [[ -x "$ROOT/.agents/scripts/workflow-value-report.py" ]]; then
   pass "workflow-value-report.py is directly executable"
 else
   fail "workflow-value-report.py is directly executable"
+fi
+
+if [[ -x "$ROOT/.agents/scripts/agent-state-noise-report.py" ]]; then
+  pass "agent-state-noise-report.py is directly executable"
+else
+  fail "agent-state-noise-report.py is directly executable"
 fi
 
 if [[ -x "$ROOT/.agents/scripts/held-out-manifest-report.py" ]]; then
@@ -684,6 +697,38 @@ if "$ROOT/.agents/scripts/workflow-value-report.py" \
   pass "workflow-value-report.py emits valid JSON"
 else
   fail "workflow-value-report.py emits valid JSON"
+fi
+
+AGENT_STATE_NOISE_FIXTURE="$SMOKE_TMP/agent-state-noise-fixture"
+mkdir -p "$AGENT_STATE_NOISE_FIXTURE/.agent-state/runs/r1" "$AGENT_STATE_NOISE_FIXTURE/.agent-state/runs/r2" "$AGENT_STATE_NOISE_FIXTURE/.agent-state/backups/b1"
+cat >"$AGENT_STATE_NOISE_FIXTURE/.agent-state/runs/r1/manifest.json" <<'EOF'
+{"schema_version":1,"status":"pass"}
+EOF
+printf 'large-ish artifact\n' >"$AGENT_STATE_NOISE_FIXTURE/.agent-state/runs/r2/output.log"
+AGENT_STATE_NOISE_JSON="$SMOKE_TMP/agent-state-noise.json"
+if "$ROOT/.agents/scripts/agent-state-noise-report.py" \
+  --root "$AGENT_STATE_NOISE_FIXTURE" \
+  --format json >"$AGENT_STATE_NOISE_JSON" \
+  && python3 - "$AGENT_STATE_NOISE_JSON" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    payload = json.load(handle)
+assert payload["report_only"] is True
+assert payload["state_source"] is False
+assert payload["runner"] is False
+assert payload["writes_default"] is False
+assert payload["cleanup_executed"] is False
+assert payload["agent_state"]["present"] is True
+assert payload["runs"]["run_count"] == 2
+assert payload["runs"]["missing_manifest_count"] == 1
+assert payload["recommendations"]
+PY
+then
+  pass "agent-state-noise-report.py emits report-only JSON"
+else
+  fail "agent-state-noise-report.py emits report-only JSON"
 fi
 
 if "$ROOT/.agents/scripts/held-out-manifest-report.py" \

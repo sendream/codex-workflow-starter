@@ -59,6 +59,7 @@ require_file "starter-pack/project/.agents/scripts/validate-execution-loop-healt
 require_file "starter-pack/project/.agents/scripts/skill-curator-report.py"
 require_file "starter-pack/project/.agents/scripts/runtime-skill-surface-report.py"
 require_file "starter-pack/project/.agents/scripts/workflow-value-report.py"
+require_file "starter-pack/project/.agents/scripts/agent-state-noise-report.py"
 require_file "starter-pack/project/.agents/scripts/create-task-archive.py"
 require_file "starter-pack/project/.agents/scripts/search-workflow-history.py"
 require_file "starter-pack/project/.agents/evals/case-59-external-eval-advisory.md"
@@ -100,6 +101,8 @@ require_contains "starter-pack/README.md" 'External Skills / Catalog' "README do
 require_contains "starter-pack/README.md" 'External Skill Intake' "README documents external skill intake"
 require_contains "starter-pack/README.md" 'runtime-skill-surface-report\.py' "README documents runtime skill/plugin surface report"
 require_contains "starter-pack/README.md" 'workflow-value-report\.py' "README documents workflow value report"
+require_contains "starter-pack/README.md" 'agent-state-noise-report\.py' "README documents agent-state noise report"
+require_not_contains "starter-pack/project/.agents/scripts/agent-state-noise-report.py" '\.write_text\(|\.mkdir\(|shutil\.rmtree|unlink\(|remove\(|shell=True' "agent-state noise report has no writer/deleter/shell runner calls"
 require_contains "starter-pack/README.md" 'external benchmark advisory|外部评测辅助' "README documents external eval advisory"
 require_contains "starter-pack/README.md" 'create-task-archive\.py' "README documents explicit task archive helper"
 require_contains "starter-pack/README.md" 'trigger eval' "README documents external skill trigger eval"
@@ -223,10 +226,13 @@ assert payload["report_only"] is True
 assert payload["state_source"] is False
 assert payload["runner"] is False
 assert payload["writes_default"] is False
+assert isinstance(payload.get("warning_groups"), dict), payload
+assert isinstance(payload.get("scan_budget"), dict), payload
 assert payload["sync_drift"]["missing_expected_files"], payload
 assert "AGENTS.md" in payload["sync_drift"]["changed_workflow_files"], payload["sync_drift"]
 assert ".gitignore" not in payload["sync_drift"]["changed_workflow_files"], payload["sync_drift"]
 assert ".gitignore" in payload["sync_drift"]["protected_project_file_drift"], payload["sync_drift"]
+assert ".gitignore" in payload["warning_groups"].get("protected_project_drift", []), payload["warning_groups"]
 assert any("workflow-controlled files differ" in item for item in payload["errors"]), payload["errors"]
 hook_issue_kinds = {issue["kind"] for issue in payload["hooks"]["issues"]}
 assert "git-root-hook-on-non-git-target" in hook_issue_kinds, hook_issue_kinds
@@ -244,6 +250,33 @@ else
   fail "workflow-sync-audit reports missing files, hook strategy, and external hook env risk"
 fi
 rm -rf "$SYNC_AUDIT_PROJECT" "$SYNC_AUDIT_CODEX_HOME"
+
+SYNC_AUDIT_CODEX_FILE_PROJECT="$(mktemp -d)"
+printf 'not a directory\n' >"$SYNC_AUDIT_CODEX_FILE_PROJECT/.codex"
+if python3 "$ROOT/starter-pack/scripts/workflow-sync-audit.py" \
+  --project-dir "$SYNC_AUDIT_CODEX_FILE_PROJECT" \
+  --profile full \
+  --format json \
+  >/tmp/workflow-sync-audit-codex-file.json 2>/tmp/workflow-sync-audit-codex-file.err; then
+  if python3 - <<'PY'
+import json
+from pathlib import Path
+
+payload = json.loads(Path("/tmp/workflow-sync-audit-codex-file.json").read_text(encoding="utf-8"))
+hook_issue_kinds = {issue["kind"] for issue in payload["hooks"]["issues"]}
+assert "hooks-json-unreadable" in hook_issue_kinds, payload["hooks"]
+assert payload["report_only"] is True
+assert payload["scan_budget"]["truncated"] in {True, False}
+PY
+  then
+    pass "workflow-sync-audit reports .codex file as hook issue without crashing"
+  else
+    fail "workflow-sync-audit reports .codex file as hook issue without crashing"
+  fi
+else
+  fail "workflow-sync-audit reports .codex file as hook issue without crashing"
+fi
+rm -rf "$SYNC_AUDIT_CODEX_FILE_PROJECT"
 
 if python3 -m json.tool /tmp/render-hooks-full.json >/dev/null 2>&1; then
   pass "render-hooks outputs valid JSON"

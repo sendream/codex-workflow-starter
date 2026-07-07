@@ -265,6 +265,21 @@ def metadata_value(text: str, key: str) -> str:
     return ""
 
 
+def has_reference_only_marker(text: str) -> bool:
+    """Detect explicit archive markers without accepting negated marker notes."""
+    lower = text.lower()
+    if "do not treat this summary as current task" in lower:
+        return True
+    negative_marker = re.compile(r"\b(no|not|missing|without)\s+reference-only\s+(marker|tag|flag|summary)?\b")
+    for line in lower.splitlines():
+        if "reference-only" not in line:
+            continue
+        if negative_marker.search(line):
+            continue
+        return True
+    return False
+
+
 def int_value(value: Any) -> int:
     if isinstance(value, bool):
         return 0
@@ -291,9 +306,15 @@ def new_mechanism() -> dict[str, Any]:
     return {
         "samples": 0,
         "positive_signals": 0,
+        "structure_positive_signals": 0,
+        "outcome_positive_signals": 0,
+        "candidate_positive_signals": 0,
+        "self_reported_signals": 0,
         "negative_signals": 0,
+        "current_negative_signals": 0,
         "neutral_signals": 0,
         "cost_signals": 0,
+        "current_cost_signals": 0,
         "unknown_epoch_samples": 0,
         "current_samples": 0,
         "migration_samples": 0,
@@ -313,6 +334,7 @@ def add_signal(
     evidence: str,
     epoch: str = "unknown",
     weight: int = 1,
+    self_reported: bool = False,
 ) -> None:
     if mechanism_id not in mechanisms:
         mechanisms[mechanism_id] = new_mechanism()
@@ -327,22 +349,45 @@ def add_signal(
     else:
         item["unknown_epoch_samples"] += 1
 
-    if kind == "positive":
+    if kind in {"positive", "structure-positive", "outcome-positive", "candidate-positive"}:
         item["positive_signals"] += weight
+        if kind == "outcome-positive":
+            item["outcome_positive_signals"] += weight
+        elif kind == "candidate-positive":
+            item["candidate_positive_signals"] += weight
+        else:
+            item["structure_positive_signals"] += weight
     elif kind == "negative":
         item["negative_signals"] += weight
+        if epoch == "current":
+            item["current_negative_signals"] += weight
     elif kind == "cost":
         item["cost_signals"] += weight
+        if epoch == "current":
+            item["current_cost_signals"] += weight
     else:
         item["neutral_signals"] += weight
+    if self_reported:
+        item["self_reported_signals"] += weight
 
     signals = item["signals"]
     if len(signals) < 12:
-        signals.append({"kind": kind, "source": source, "epoch": epoch, "evidence": evidence})
+        signals.append({"kind": kind, "source": source, "epoch": epoch, "self_reported": self_reported, "evidence": evidence})
 
 
 def classify_task_epoch(row: dict[str, str]) -> str:
     epoch = clean(row.get("task_epoch")).lower()
+    return epoch if epoch in {"current", "migration", "legacy"} else "unknown"
+
+
+def classify_payload_epoch(payload: dict[str, Any]) -> str:
+    epoch = clean(payload.get("task_epoch") or payload.get("workflow_epoch") or payload.get("epoch")).lower()
+    return epoch if epoch in {"current", "migration", "legacy"} else "unknown"
+
+
+def classify_text_epoch(text: str) -> str:
+    epoch = metadata_value(text, "task_epoch") or metadata_value(text, "workflow_epoch") or metadata_value(text, "epoch")
+    epoch = clean(epoch).lower()
     return epoch if epoch in {"current", "migration", "legacy"} else "unknown"
 
 
@@ -357,11 +402,11 @@ def analyze_progress(root: Path, progress_text: str, mechanisms: dict[str, dict[
             continue
         workflow_status[step] = status
         if step == "task_closeout" and status in {"focused", "strict-pass"}:
-            add_signal(mechanisms, "task-closeout", kind="positive", source="progress.md#Workflow Trace", evidence=status)
+            add_signal(mechanisms, "task-closeout", kind="structure-positive", source="progress.md#Workflow Trace", evidence=status)
         elif step == "task_closeout" and status == "strict-fail":
             add_signal(mechanisms, "task-closeout", kind="negative", source="progress.md#Workflow Trace", evidence=evidence or status)
         elif step == "isolated_reviewer" and status in {"policy-auto-started", "task-authorized-started", "session-authorized-started", "external-opt-in-started"}:
-            add_signal(mechanisms, "role-reviewer", kind="positive", source="progress.md#Workflow Trace", evidence=status)
+            add_signal(mechanisms, "role-reviewer", kind="structure-positive", source="progress.md#Workflow Trace", evidence=status)
         elif step == "isolated_reviewer" and status in {"reviewer-timeout", "budget-exceeded", "review-incomplete", "runtime-policy-blocked"}:
             add_signal(mechanisms, "role-reviewer", kind="cost", source="progress.md#Workflow Trace", evidence=status)
         elif step == "structural_index" and status in {"query-existing", "trial-index-codegraph", "refresh-and-query"}:
@@ -370,7 +415,7 @@ def analyze_progress(root: Path, progress_text: str, mechanisms: dict[str, dict[
             add_signal(mechanisms, "flow-tax", kind="neutral", source="progress.md#Workflow Trace", evidence=evidence or status)
         elif step in {"release_source", "release_source_gate", "release_artifact_source_gate"}:
             if status in {"pass", "checked", "used", "required", "clean-source-build", "source-manifest-build", "allowed-diff-build"}:
-                add_signal(mechanisms, "release-provenance", kind="positive", source="progress.md#Workflow Trace", evidence=evidence or status)
+                add_signal(mechanisms, "release-provenance", kind="structure-positive", source="progress.md#Workflow Trace", evidence=evidence or status)
             elif status in {"fail", "missing", "blocked", "not-needed", "skipped"}:
                 add_signal(mechanisms, "release-provenance", kind="negative", source="progress.md#Workflow Trace", evidence=evidence or status)
             else:
@@ -385,7 +430,7 @@ def analyze_progress(root: Path, progress_text: str, mechanisms: dict[str, dict[
         source_mode = release_gate.get("source_mode", "")
         evidence = f"required={required}; source_mode={source_mode}"
         if source_mode in {"clean-source-build", "source-manifest-build", "allowed-diff-build"}:
-            add_signal(mechanisms, "release-provenance", kind="positive", source="progress.md#Release Artifact Source Gate", evidence=evidence)
+            add_signal(mechanisms, "release-provenance", kind="structure-positive", source="progress.md#Release Artifact Source Gate", evidence=evidence)
         elif required == "yes" and (not source_mode or source_mode in {"blocked", "missing", "not-needed"}):
             add_signal(mechanisms, "release-provenance", kind="negative", source="progress.md#Release Artifact Source Gate", evidence=evidence)
         else:
@@ -399,7 +444,14 @@ def analyze_progress(root: Path, progress_text: str, mechanisms: dict[str, dict[
         source_confirmed = clean(row.get("source_confirmed")).lower()
         evidence = f"disposition={disposition}; roi={roi_status}; source_confirmed={source_confirmed}"
         if disposition == "useful" or (roi_status == "proven-positive" and source_confirmed == "yes"):
-            add_signal(mechanisms, "structural-index", kind="positive", source="progress.md#Structural Index Pilot Effect", evidence=evidence)
+            add_signal(
+                mechanisms,
+                "structural-index",
+                kind="candidate-positive",
+                source="progress.md#Structural Index Pilot Effect",
+                evidence=evidence,
+                self_reported=True,
+            )
         elif disposition == "costly" or roi_status == "negative":
             add_signal(mechanisms, "structural-index", kind="negative", source="progress.md#Structural Index Pilot Effect", evidence=evidence)
         elif not is_placeholder(disposition):
@@ -416,9 +468,10 @@ def analyze_progress(root: Path, progress_text: str, mechanisms: dict[str, dict[
             add_signal(
                 mechanisms,
                 "role-reviewer",
-                kind="positive" if accepted or plan_changed == "yes" else "neutral",
+                kind="candidate-positive" if accepted or plan_changed == "yes" else "neutral",
                 source="progress.md#Reviewer Calibration Summary",
                 evidence=f"accepted={accepted}; rejected={rejected}; needs_more={needs_more}; plan_changed={plan_changed}",
+                self_reported=bool(accepted or plan_changed == "yes"),
             )
         if rejected > accepted and rejected > 0:
             add_signal(mechanisms, "role-reviewer", kind="negative", source="progress.md#Reviewer Calibration Summary", evidence=f"rejected={rejected}; accepted={accepted}")
@@ -443,7 +496,9 @@ def analyze_progress(root: Path, progress_text: str, mechanisms: dict[str, dict[
             mechanism = "evidence-governance"
         else:
             mechanism = "evidence-governance"
-        if signal == "tool-cost":
+        if signal in {"avoided-release-defect", "risk-blocked", "rework-avoided", "accepted-reviewer-finding", "restore-success"}:
+            kind = "outcome-positive"
+        elif signal == "tool-cost":
             kind = "cost"
         elif signal == "workflow-friction":
             kind = "cost"
@@ -460,7 +515,7 @@ def analyze_progress(root: Path, progress_text: str, mechanisms: dict[str, dict[
         disposition = clean(row.get("disposition")).lower()
         evidence = " | ".join(clean(value) for value in row.values())
         if "human" in disposition:
-            add_signal(mechanisms, "skill-governance", kind="positive", source="progress.md#Skill Curator Closeout", evidence=evidence)
+            add_signal(mechanisms, "skill-governance", kind="structure-positive", source="progress.md#Skill Curator Closeout", evidence=evidence)
         elif disposition and disposition not in {"none", "not-needed"}:
             add_signal(mechanisms, "skill-governance", kind="neutral", source="progress.md#Skill Curator Closeout", evidence=evidence)
 
@@ -487,7 +542,9 @@ def analyze_findings(findings_text: str, mechanisms: dict[str, dict[str, Any]]) 
             target = "evidence-governance"
         else:
             target = "evidence-governance"
-        if signal == "tool-cost":
+        if signal in {"avoided-release-defect", "risk-blocked", "rework-avoided", "accepted-reviewer-finding", "restore-success"}:
+            kind = "outcome-positive"
+        elif signal == "tool-cost":
             kind = "cost"
         elif signal == "workflow-friction":
             kind = "cost"
@@ -510,15 +567,16 @@ def analyze_run_manifest(root: Path, path: Path, payload: dict[str, Any], mechan
     exit_code = payload.get("exit_code")
     duration = payload.get("duration_ms")
     evidence = f"{rel(root, path)}; status={status or 'unknown'}; exit_code={exit_code}; duration_ms={duration}"
+    epoch = classify_payload_epoch(payload)
     if status in {"pass", "passed", "success", "ok"} or exit_code == 0:
-        add_signal(mechanisms, "evidence-governance", kind="positive", source=rel(root, path), evidence=evidence)
+        add_signal(mechanisms, "evidence-governance", kind="structure-positive", source=rel(root, path), evidence=evidence, epoch=epoch)
     elif status in {"fail", "failed", "blocked", "error"} or (isinstance(exit_code, int) and exit_code != 0):
-        add_signal(mechanisms, "evidence-governance", kind="negative", source=rel(root, path), evidence=evidence)
+        add_signal(mechanisms, "evidence-governance", kind="negative", source=rel(root, path), evidence=evidence, epoch=epoch)
     else:
-        add_signal(mechanisms, "evidence-governance", kind="neutral", source=rel(root, path), evidence=evidence)
+        add_signal(mechanisms, "evidence-governance", kind="neutral", source=rel(root, path), evidence=evidence, epoch=epoch)
     token_usage = payload.get("token_usage")
     if isinstance(token_usage, dict) and token_usage.get("status") == "unavailable":
-        add_signal(mechanisms, "flow-tax", kind="neutral", source=rel(root, path), evidence="token_usage=unavailable")
+        add_signal(mechanisms, "flow-tax", kind="neutral", source=rel(root, path), evidence="token_usage=unavailable", epoch=epoch)
 
 
 def analyze_campaign_metrics(root: Path, path: Path, payload: dict[str, Any], mechanisms: dict[str, dict[str, Any]]) -> None:
@@ -529,18 +587,27 @@ def analyze_campaign_metrics(root: Path, path: Path, payload: dict[str, Any], me
     incomplete = int_value(payload.get("reviewers_incomplete")) + int_value(payload.get("review_incomplete_count"))
     plan_changed = bool_value(payload.get("plan_changed_by_reviewer"))
     roi = clean(payload.get("roi_claim_status")).lower()
+    epoch = classify_payload_epoch(payload)
     evidence = (
         f"{rel(root, path)}; accepted={accepted}; rejected={rejected}; needs_more={needs_more}; "
         f"false_positive={false_positive}; incomplete={incomplete}; plan_changed={plan_changed}; roi={roi}"
     )
     if accepted or plan_changed or roi in {"positive", "measured", "proven-positive"}:
-        add_signal(mechanisms, "dynamic-agent-campaign", kind="positive", source=rel(root, path), evidence=evidence)
+        add_signal(
+            mechanisms,
+            "dynamic-agent-campaign",
+            kind="candidate-positive",
+            source=rel(root, path),
+            evidence=evidence,
+            epoch=epoch,
+            self_reported=bool(roi in {"positive", "measured", "proven-positive"}),
+        )
     elif rejected or needs_more:
         add_signal(mechanisms, "dynamic-agent-campaign", kind="neutral", source=rel(root, path), evidence=evidence)
     else:
         add_signal(mechanisms, "dynamic-agent-campaign", kind="neutral", source=rel(root, path), evidence=evidence)
     if false_positive or incomplete:
-        add_signal(mechanisms, "dynamic-agent-campaign", kind="negative", source=rel(root, path), evidence=evidence)
+        add_signal(mechanisms, "dynamic-agent-campaign", kind="negative", source=rel(root, path), evidence=evidence, epoch=epoch)
 
 
 def analyze_skill_curator(root: Path, path: Path, payload: dict[str, Any], mechanisms: dict[str, dict[str, Any]]) -> None:
@@ -557,53 +624,65 @@ def analyze_skill_curator(root: Path, path: Path, payload: dict[str, Any], mecha
         evidence_score = int_value(item.get("evidence_score"))
         evidence = f"classification={classification}; human_needed={human_needed}; semantic_risk={semantic_risk}; evidence_score={evidence_score}"
         if classification == "human-needed" or human_needed not in {"", "none", "not-needed"}:
-            add_signal(mechanisms, "skill-governance", kind="positive", source=rel(root, path), evidence=evidence)
+            add_signal(mechanisms, "skill-governance", kind="structure-positive", source=rel(root, path), evidence=evidence, epoch=classify_payload_epoch(payload))
         elif classification in {"reject", "defer"}:
             add_signal(mechanisms, "skill-governance", kind="neutral", source=rel(root, path), evidence=evidence)
         else:
             add_signal(mechanisms, "skill-governance", kind="neutral", source=rel(root, path), evidence=evidence)
         if semantic_risk == "high":
-            add_signal(mechanisms, "skill-governance", kind="negative", source=rel(root, path), evidence=evidence)
+            add_signal(mechanisms, "skill-governance", kind="negative", source=rel(root, path), evidence=evidence, epoch=classify_payload_epoch(payload))
 
 
 def analyze_archive_summary(root: Path, path: Path, text: str, mechanisms: dict[str, dict[str, Any]]) -> None:
-    marker = "reference-only" in text.lower() or "do not treat this summary as current task" in text.lower()
+    marker = has_reference_only_marker(text)
     evidence_manifests = metadata_value(text, "evidence_manifests") or section_text(text, "## Evidence Index")
     status = metadata_value(text, "status")
     evidence = f"{rel(root, path)}; status={status or 'unknown'}; reference_only={marker}"
+    epoch = classify_text_epoch(text)
     if marker and evidence_manifests:
-        add_signal(mechanisms, "archive-memory", kind="positive", source=rel(root, path), evidence=evidence)
+        add_signal(mechanisms, "archive-memory", kind="structure-positive", source=rel(root, path), evidence=evidence, epoch=epoch)
     elif marker:
-        add_signal(mechanisms, "archive-memory", kind="neutral", source=rel(root, path), evidence=evidence)
+        add_signal(mechanisms, "archive-memory", kind="neutral", source=rel(root, path), evidence=evidence, epoch=epoch)
     else:
-        add_signal(mechanisms, "archive-memory", kind="negative", source=rel(root, path), evidence=evidence)
+        add_signal(mechanisms, "archive-memory", kind="negative", source=rel(root, path), evidence=evidence, epoch=epoch)
 
 
 def finalize_mechanisms(mechanisms: dict[str, dict[str, Any]]) -> None:
     for mechanism_id, item in mechanisms.items():
         samples = int(item["samples"])
         positive = int(item["positive_signals"])
+        outcome_positive = int(item["outcome_positive_signals"])
+        structure_positive = int(item["structure_positive_signals"])
+        candidate_positive = int(item["candidate_positive_signals"])
         negative = int(item["negative_signals"])
+        current_negative = int(item["current_negative_signals"])
         cost = int(item["cost_signals"])
+        current_cost = int(item["current_cost_signals"])
         current = int(item["current_samples"])
         unknown = int(item["unknown_epoch_samples"])
+        legacy = int(item["legacy_samples"])
+        migration = int(item["migration_samples"])
+        non_current = unknown + legacy + migration
 
         if samples == 0:
             recommendation = "needs-data"
             claim_level = "no-data"
-        elif negative or cost:
+        elif current == 0 and non_current == samples:
+            recommendation = "needs-epoch-data"
+            claim_level = "insufficient-data"
+        elif current_negative or current_cost:
             if positive:
                 recommendation = "trial"
                 claim_level = "mixed-signal"
             else:
                 recommendation = "downgrade-or-narrow"
-                claim_level = "negative-signal" if negative else "cost-signal"
-        elif unknown == samples:
-            recommendation = "needs-epoch-data"
-            claim_level = "insufficient-data"
-        elif positive >= 2 and current >= 1 and negative == 0 and cost == 0:
+                claim_level = "negative-signal" if current_negative else "cost-signal"
+        elif outcome_positive >= 1 and current >= 1 and current_negative == 0 and current_cost == 0:
             recommendation = "keep"
             claim_level = "observed-positive"
+        elif structure_positive or candidate_positive:
+            recommendation = "trial"
+            claim_level = "candidate-positive"
         elif positive > 0:
             recommendation = "trial"
             claim_level = "candidate-positive"
@@ -611,10 +690,13 @@ def finalize_mechanisms(mechanisms: dict[str, dict[str, Any]]) -> None:
             recommendation = "trial"
             claim_level = "neutral"
 
-        if mechanism_id == "dynamic-agent-campaign" and positive == 0 and negative == 0 and cost == 0 and samples > 0:
+        if mechanism_id == "dynamic-agent-campaign" and outcome_positive == 0 and current_negative == 0 and current_cost == 0 and samples > 0:
             recommendation = "trial"
             claim_level = "insufficient-accepted-finding-data"
-        if mechanism_id == "flow-tax" and (negative or cost):
+            if current == 0 and non_current == samples:
+                recommendation = "needs-epoch-data"
+                claim_level = "insufficient-data"
+        if mechanism_id == "flow-tax" and (current_negative or current_cost):
             recommendation = "narrow-trigger"
             claim_level = "mixed-signal" if positive else "cost-signal"
 
@@ -630,6 +712,8 @@ def human_decision_for_mechanism(mechanism_id: str, item: dict[str, Any]) -> dic
     current = int(item.get("current_samples", 0))
     negative = int(item.get("negative_signals", 0))
     cost = int(item.get("cost_signals", 0))
+    current_negative = int(item.get("current_negative_signals", 0))
+    current_cost = int(item.get("current_cost_signals", 0))
     unknown = int(item.get("unknown_epoch_samples", 0))
 
     if samples == 0:
@@ -638,7 +722,7 @@ def human_decision_for_mechanism(mechanism_id: str, item: dict[str, Any]) -> dic
     if recommendation in {"downgrade-or-narrow", "narrow-trigger"}:
         level = "surface-required"
         default = "narrow-trigger or keep report-only until a current cohort confirms the defect"
-        reason = "negative or flow-tax signals were observed"
+        reason = "current negative or flow-tax signals were observed"
     elif recommendation == "needs-epoch-data" and unknown:
         level = "surface-required"
         default = "record-only and collect introduced_at / workflow_synced_at before changing the workflow"
@@ -680,8 +764,14 @@ def human_decision_for_mechanism(mechanism_id: str, item: dict[str, Any]) -> dic
             "migration_samples": int(item.get("migration_samples", 0)),
             "unknown_epoch_samples": unknown,
             "positive_signals": int(item.get("positive_signals", 0)),
+            "structure_positive_signals": int(item.get("structure_positive_signals", 0)),
+            "outcome_positive_signals": int(item.get("outcome_positive_signals", 0)),
+            "candidate_positive_signals": int(item.get("candidate_positive_signals", 0)),
+            "self_reported_signals": int(item.get("self_reported_signals", 0)),
             "negative_signals": negative,
+            "current_negative_signals": current_negative,
             "cost_signals": cost,
+            "current_cost_signals": current_cost,
         },
         "allowed_next_action": "record-only" if level == "record-only" else "ask-user",
     }
@@ -841,12 +931,14 @@ def build_report(root: Path, args: argparse.Namespace) -> dict[str, Any]:
         ),
         "recommendation_counts": dict(sorted(recommendation_counts.items())),
         "decision_rules": {
-            "keep": "2+ positive signals, at least one current sample, and no negative or cost signal.",
-            "trial": "Some positive/neutral signal exists, or mixed signals need more cohort evidence.",
-            "downgrade-or-narrow": "Negative or cost signals exist without offsetting positive evidence.",
-            "narrow-trigger": "Flow-tax cost/negative signals exist; narrow the trigger or keep the mechanism explicit.",
+            "keep": "At least one current outcome-positive signal and no current negative or cost signal.",
+            "trial": "Structure/candidate positive, neutral, mixed, or self-reported signals exist but are not enough for promotion.",
+            "downgrade-or-narrow": "Current negative or cost signals exist without enough current outcome evidence.",
+            "narrow-trigger": "Current flow-tax cost/negative signals exist; narrow the trigger or keep the mechanism explicit.",
             "needs-epoch-data": "Samples exist but cannot be attributed to current workflow.",
             "needs-data": "No usable summary/manifest signal was found.",
+            "structure-positive": "The workflow artifact exists or a gate was structurally followed; this is not proof of task outcome improvement.",
+            "outcome-positive": "Current evidence indicates a task outcome improved, such as a blocked release risk, avoided rework, accepted reviewer finding, or successful recovery.",
         },
         "warnings": warnings,
         "errors": errors,
@@ -855,6 +947,7 @@ def build_report(root: Path, args: argparse.Namespace) -> dict[str, Any]:
             "Component registry metadata is optional and non-authoritative; it cannot authorize mechanism removal or workflow behavior.",
             "Counts are evidence signals, not proof of business ROI. Use matched task cohorts before changing default workflow behavior.",
             "Legacy and migration samples must not be used as current workflow failures without epoch evidence.",
+            "Structure-positive and self-reported signals cannot by themselves promote a mechanism to keep.",
             "No live LLM eval, trace grading, subagent startup, tool execution, or cost API call is performed.",
         ],
     }

@@ -1,10 +1,10 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260705-workflow-sync-audit`
-- Current task: add a read-only sync audit so workflow issues found in real projects can be separated from already-fixed-but-not-yet-synced starter-pack drift.
-- User request: proceed with the next repair/optimization, follow the established repair process, and avoid repeatedly fixing issues that the latest workflow already fixed but business projects have not synced yet.
-- Current phase: completed.
+- Active task id: `20260707-workflow-noise-attribution`
+- Current task: improve workflow value/noise attribution so real-project audits distinguish current workflow defects from legacy debt, unsynced deployments, structure-only evidence, and trial-feature noise.
+- User request: proceed with the next repair/optimization under the established repair process, and avoid re-fixing issues already covered by the latest source workflow.
+- Current phase: validation.
 
 ## Workflow Routing
 | item | value |
@@ -13,42 +13,43 @@
 | Impact Scope | file-linked |
 | Repo Class | workflow-source-repo |
 | Task path | complex-task path |
-| Reason | Adds a starter-pack source-level audit helper, README guidance, contract coverage, and root three-file state. |
+| Reason | Changes report-only workflow governance scripts, smoke/contract/eval coverage, and root three-file state. |
 
 ## Requirement Contract
 | id | requirement | acceptance | evidence |
 |---|---|---|---|
-| R1 | Detect unsynced workflow-controlled files before judging mechanism quality. | A read-only script reports missing / changed starter-pack files for selected profiles without copying or writing. | contract; sample project audit |
-| R2 | Separate current hook risks from historical hook failures. | Audit identifies git-root hooks on non-Git targets and optional external Superpowers `CLAUDE_PLUGIN_ROOT` hook risk, while leaving current valid project hooks alone. | contract; kxslyy_2 sample audit |
-| R3 | Avoid treating old run/archive debt as the same as current sync failure. | Referenced run manifest and archive summary gaps are reported as diagnostics/warnings, not automatic strict sync blockers. | sample project audit |
-| R4 | Include Source Root / Structural Index drift because CodeGraph pilot issues recur in real projects. | Audit reports Source Root Registry problems and dirty `.codegraph` / Graphify / CodeGraph directories under child Git roots. | kxxwpt and kxslyy_2 sample audit |
-| R5 | Keep the new capability low-tax and non-runtime. | Script is report-only, not a runner, not a state source, does not scan business source contents, and does not modify Codex Home or projects. | script review; contract |
+| R1 | Separate true current workflow outcomes from structure-only or self-reported mechanism signals. | `workflow-value-report.py` reports `structure_positive_signals`, `outcome_positive_signals`, `candidate_positive_signals`, and does not promote structure-only evidence to `keep`. | behavior eval |
+| R2 | Do not downgrade current workflow based on legacy or unknown-epoch project debt. | Unknown-epoch archive/run signals require `needs-epoch-data` instead of `downgrade-or-narrow`; current negatives remain actionable. | behavior eval |
+| R3 | Make sync audit output easier to act on in active projects. | `workflow-sync-audit.py` groups warnings by actionable-now / legacy-debt / environment-noise / protected-project-drift / trial-feature-noise and adds metadata scan budget controls. | contract |
+| R4 | Add low-tax `.agent-state` noise visibility without cleanup side effects. | New `agent-state-noise-report.py` is report-only, not a runner/state source/writer, and summarizes run counts, missing manifests, size samples, and recommendations from metadata only. | smoke + contract |
+| R5 | Avoid repeating already-fixed problems. | Regression tests cover known failure classes: stale epoch attribution, malformed `.codex`, protected `.gitignore` drift grouping, and report-only boundaries. | smoke / contract / eval |
 
 ## Scope
 - In scope:
-  - `starter-pack/scripts/workflow-sync-audit.py`
-  - contract coverage for unsynced non-Git target and external hook env risk
-  - README guidance for running the audit before / after sync
-  - root three-file update
-  - targeted real-project read-only samples for `kxxwpt` and `kxslyy_2`
+  - `workflow-value-report.py` attribution semantics.
+  - `workflow-sync-audit.py` warning grouping and scan-budget hardening.
+  - `agent-state-noise-report.py` report-only helper.
+  - contract, smoke, and behavior eval coverage.
+  - README / validator-map references.
 - Out of scope:
-  - syncing business projects
-  - modifying `/home/lsy/.codex` or Superpowers plugin files
-  - repairing business project Source Root Registry rows
-  - generating missing legacy run manifests or archive summaries
-  - changing starter-pack apply semantics
+  - syncing business projects.
+  - deleting `.agent-state` data.
+  - creating run manifests or archive summaries for legacy project data.
+  - changing hooks, plugins, Codex Home, or business code.
+  - adding live LLM eval or a workflow runner.
 
 ## Negative Constraints
-- Do not let this script become a hidden sync runner, installer, hook fixer, or second state source.
-- Do not scan business source file contents for product logic.
-- Do not mark all historical missing run manifests as current workflow regressions.
-- Do not claim a business project is up to date unless the audit and sync command were actually run against it.
+- Do not make reports into gates, runners, installers, cleanup tools, or state sources.
+- Do not scan business source contents or raw logs.
+- Do not treat public/visible fixtures as proof of positive business ROI.
+- Do not classify legacy/unknown project debt as current workflow failure without epoch evidence.
+- Do not add default hook execution for these reports.
 
 ## Verification Matrix
 | acceptance | verification method | command / evidence | status |
 |---|---|---|---|
-| R1 | contract + sample audit | `verify-starter-pack-contract.sh`; `workflow-sync-audit.py --project-dir /home/lsy/kxxwpt --profile full` | pass |
-| R2 | contract + sample audit | synthetic non-Git hook fixture; `--codex-home /home/lsy/.codex` sample | pass |
-| R3 | sample audit | referenced run gaps appear as warnings / diagnostics | pass |
-| R4 | sample audit | kxxwpt CodeGraph dirty issue and kxslyy_2 Source Root issue are reported | pass |
-| R5 | syntax / diff / script review | `py_compile`, contract checks, source review | pass |
+| R1 | behavior eval | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py --include-optional-p2-reports` | pass |
+| R2 | behavior eval | unknown-epoch archive negative fixture and current outcome-positive fixture | pass |
+| R3 | contract | `starter-pack/scripts/verify-starter-pack-contract.sh` | pass |
+| R4 | smoke + contract | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`; contract no-writer check | pass |
+| R5 | full eval + syntax | `run-workflow-evals.sh`; `py_compile`; `bash -n` | pass |

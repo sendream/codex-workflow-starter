@@ -10174,6 +10174,10 @@ def main() -> int:
                 and component_registry.get("provided") is True
                 and component_registry.get("authoritative") is False
                 and "release-provenance" in component_registry.get("component_ids", [])
+                and mechanisms.get("task-closeout", {}).get("structure_positive_signals", 0) >= 1
+                and mechanisms.get("evidence-governance", {}).get("structure_positive_signals", 0) >= 1
+                and mechanisms.get("evidence-governance", {}).get("outcome_positive_signals", 0) == 0
+                and mechanisms.get("dynamic-agent-campaign", {}).get("candidate_positive_signals", 0) >= 1
                 and payload.get("human_decision_required") is True
                 and isinstance(human_decisions, list)
                 and any(
@@ -10183,6 +10187,134 @@ def main() -> int:
                     for item in human_decisions
                     if isinstance(item, dict)
                 ),
+                result.stdout,
+                result.stderr + ("\n" + parse_error if parse_error else ""),
+            )
+
+            workflow_value_unknown_negative_root = tmp_root / "workflow-value-report-unknown-negative"
+            workflow_value_fixture(workflow_value_unknown_negative_root, "template")
+            write(
+                workflow_value_unknown_negative_root / ".agents/tasks/t1/summary.md",
+                "# Summary\n\nstatus: completed\n\nNo reference-only marker.\n",
+            )
+            result = run_env(
+                [
+                    sys.executable,
+                    str(scripts / "workflow-value-report.py"),
+                    "--root",
+                    str(workflow_value_unknown_negative_root),
+                    "--format",
+                    "json",
+                    "--max-runs",
+                    "0",
+                    "--max-campaigns",
+                    "0",
+                    "--max-skill-reports",
+                    "0",
+                ],
+                tmp_root,
+                workflow_value_env,
+            )
+            payload, parse_error = parse_json_result(result.stdout)
+            archive_memory = (payload.get("mechanisms", {}) if isinstance(payload, dict) else {}).get("archive-memory", {})
+            failures += expect(
+                "workflow value report does not downgrade current workflow from unknown-epoch archive negatives",
+                result.returncode == 0
+                and not parse_error
+                and archive_memory.get("negative_signals", 0) >= 1
+                and archive_memory.get("unknown_epoch_samples", 0) >= 1
+                and archive_memory.get("recommendation") == "needs-epoch-data",
+                result.stdout,
+                result.stderr + ("\n" + parse_error if parse_error else ""),
+            )
+
+            workflow_value_structure_only_root = tmp_root / "workflow-value-report-structure-only"
+            workflow_value_fixture(workflow_value_structure_only_root, "template")
+            write(
+                workflow_value_structure_only_root / ".agent-state/runs/current-structure/manifest.json",
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "status": "pass",
+                        "exit_code": 0,
+                        "task_epoch": "current",
+                        "summary": "command evidence captured",
+                    },
+                    indent=2,
+                ),
+            )
+            result = run_env(
+                [
+                    sys.executable,
+                    str(scripts / "workflow-value-report.py"),
+                    "--root",
+                    str(workflow_value_structure_only_root),
+                    "--format",
+                    "json",
+                    "--max-archives",
+                    "0",
+                    "--max-campaigns",
+                    "0",
+                    "--max-skill-reports",
+                    "0",
+                ],
+                tmp_root,
+                workflow_value_env,
+            )
+            payload, parse_error = parse_json_result(result.stdout)
+            evidence_governance = (payload.get("mechanisms", {}) if isinstance(payload, dict) else {}).get("evidence-governance", {})
+            failures += expect(
+                "workflow value report does not keep a mechanism from structure-only current positives",
+                result.returncode == 0
+                and not parse_error
+                and evidence_governance.get("structure_positive_signals", 0) >= 1
+                and evidence_governance.get("outcome_positive_signals", 0) == 0
+                and evidence_governance.get("recommendation") == "trial",
+                result.stdout,
+                result.stderr + ("\n" + parse_error if parse_error else ""),
+            )
+
+            workflow_value_outcome_root = tmp_root / "workflow-value-report-current-outcome"
+            workflow_value_fixture(workflow_value_outcome_root, "template")
+            write(
+                workflow_value_outcome_root / "findings.md",
+                """# Findings
+
+## Real Task Feedback Loop
+| signal | source trace / artifact | audit_lens | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | candidate type | eval guard | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| avoided-release-defect | `.agent-state/runs/r1/release-source/validation.json` | submitted | validator-gap | release artifact source mismatch is blocked | mismatch blocked before delivery | current | release-provenance | 2026-07-01 | 2026-07-02 | current task | current task | metric-candidate | already-covered:case-37 | already-covered |
+""",
+            )
+            result = run_env(
+                [
+                    sys.executable,
+                    str(scripts / "workflow-value-report.py"),
+                    "--root",
+                    str(workflow_value_outcome_root),
+                    "--format",
+                    "json",
+                    "--max-runs",
+                    "0",
+                    "--max-archives",
+                    "0",
+                    "--max-campaigns",
+                    "0",
+                    "--max-skill-reports",
+                    "0",
+                ],
+                tmp_root,
+                workflow_value_env,
+            )
+            payload, parse_error = parse_json_result(result.stdout)
+            release_provenance = (payload.get("mechanisms", {}) if isinstance(payload, dict) else {}).get("release-provenance", {})
+            failures += expect(
+                "workflow value report can keep a mechanism from current outcome-positive evidence",
+                result.returncode == 0
+                and not parse_error
+                and release_provenance.get("outcome_positive_signals", 0) >= 1
+                and release_provenance.get("current_samples", 0) >= 1
+                and release_provenance.get("recommendation") == "keep",
                 result.stdout,
                 result.stderr + ("\n" + parse_error if parse_error else ""),
             )

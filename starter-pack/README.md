@@ -346,6 +346,7 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 - 复杂任务完成并准备移出根三文件时，可显式运行 `.agents/scripts/create-task-archive.py --root . --task-id YYYYMMDD-short-slug --status completed --dry-run` 预览 summary-first archive；确认后用 `--apply` 写入 `.agents/tasks/<task-id>/`，再用 `validate-task-archive-hygiene.py --strict-new` 检查。该 helper 不清理根三文件、不读 raw logs、不替代 closeout 或验收证据。
 - 需要回查历史时可显式运行 `.agents/scripts/search-workflow-history.py <query>`；它只读 summary / manifest，不读取 raw logs 或大 artifacts。
 - 需要评估 workflow 优化是否产生正 / 负收益时，可显式运行 `.agents/scripts/workflow-value-report.py --root . --format json`；它只读三文件、archive summary、run manifest、campaign metrics 和 skill curator report，输出 report-only 机制校准建议，不扫描业务源码、不运行工具、不替代验收证据。若该报告被三文件引用且包含 `human_decision_required` / `surface-required` 决策，收口必须在 `progress.md#Human Decision Surface` 主动抛出 bounded question 或 disposition；报告建议本身不是修改 workflow、安装 skill/plugin 或扩大权限的授权。
+- 需要排查 `.agent-state` 膨胀、旧 run 缺 manifest 或备份/工具缓存噪声时，可显式运行 `.agents/scripts/agent-state-noise-report.py --root . --format json`；它只读目录元数据和文件大小，输出 report-only 的 top-N / 缺 manifest / cleanup-candidate 建议，不读取 raw logs、不扫描业务源码、不删除、不压缩、不迁移证据。
 - 需要借助开源评测集作为辅助判断时，可显式运行 `.agents/scripts/harness-benchmark-report.py --root . --format json` 查看 external benchmark advisory catalog。该 catalog 只登记 SkillsBench、SWE-bench Verified、Terminal-Bench、BFCL 等外部评测适用面、成本和限制；不安装、不克隆、不运行评测、不进入默认 CI / hooks / ship-check / closeout，也不替代真实项目证据或人工授权。
 - `ship-check` 和 `code_review.md` 只检查这些条件是否被正确处理，不要求所有任务都填满。
 

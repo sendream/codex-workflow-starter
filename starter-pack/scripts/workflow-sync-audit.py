@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -56,7 +57,50 @@ LOCAL_INDEX_SCAN_SKIP_DIRS = {
     ".nuxt",
     "vendor",
 }
+DEFAULT_SCAN_MAX_DIRS = 5000
+DEFAULT_SCAN_MAX_SECONDS = 10.0
+DEFAULT_SAMPLE_LIMIT = 20
 RUN_REF_RE = re.compile(r"\.agent-state/runs/([A-Za-z0-9._-]+)(?:/manifest\.json|/|$)")
+
+
+def new_scan_budget(max_dirs: int, max_seconds: float, sample_limit: int) -> dict[str, Any]:
+    return {
+        "max_dirs": max_dirs,
+        "max_seconds": max_seconds,
+        "sample_limit": sample_limit,
+        "dirs_seen": 0,
+        "truncated": False,
+        "truncated_reason": "",
+        "started_at_monotonic": time.monotonic(),
+    }
+
+
+def scan_budget_allows_more(budget: dict[str, Any]) -> bool:
+    if budget["max_dirs"] >= 0 and budget["dirs_seen"] >= budget["max_dirs"]:
+        budget["truncated"] = True
+        budget["truncated_reason"] = "max_dirs"
+        return False
+    if budget["max_seconds"] >= 0 and time.monotonic() - budget["started_at_monotonic"] >= budget["max_seconds"]:
+        budget["truncated"] = True
+        budget["truncated_reason"] = "max_seconds"
+        return False
+    return True
+
+
+def scan_budget_tick(budget: dict[str, Any]) -> bool:
+    budget["dirs_seen"] += 1
+    return scan_budget_allows_more(budget)
+
+
+def public_scan_budget(budget: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "max_dirs": budget["max_dirs"],
+        "max_seconds": budget["max_seconds"],
+        "sample_limit": budget["sample_limit"],
+        "dirs_seen": budget["dirs_seen"],
+        "truncated": bool(budget["truncated"]),
+        "truncated_reason": budget["truncated_reason"],
+    }
 
 
 def sha256_file(path: Path) -> str:
@@ -78,6 +122,9 @@ def read_json(path: Path, errors: list[str]) -> dict[str, Any]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
+        return {}
+    except OSError as exc:
+        errors.append(f"{path}: unreadable json: {exc}")
         return {}
     except json.JSONDecodeError as exc:
         errors.append(f"{path}: invalid json: {exc}")
@@ -113,10 +160,13 @@ def has_git_dir(path: Path) -> bool:
     return (path / ".git").exists()
 
 
-def find_child_git_roots(root: Path, max_depth: int = 4) -> list[str]:
+def find_child_git_roots(root: Path, max_depth: int = 4, budget: dict[str, Any] | None = None, skip_dirs: set[str] | None = None) -> list[str]:
     roots: list[str] = []
     root = root.resolve()
     for current, dirnames, _ in os.walk(root):
+        if budget is not None and not scan_budget_tick(budget):
+            dirnames[:] = []
+            break
         current_path = Path(current)
         try:
             depth = len(current_path.relative_to(root).parts)
@@ -128,7 +178,7 @@ def find_child_git_roots(root: Path, max_depth: int = 4) -> list[str]:
         dirnames[:] = [
             name
             for name in dirnames
-            if name not in {".agent-state", ".agents", "node_modules", "target", "dist", "build", ".venv", "__pycache__"}
+            if name not in (skip_dirs or {".agent-state", ".agents", "node_modules", "target", "dist", "build", ".venv", "__pycache__"})
         ]
         if has_git_dir(current_path):
             if current_path == root:
@@ -249,6 +299,7 @@ def iter_hook_commands(hooks_json: dict[str, Any]) -> list[dict[str, str]]:
 
 def audit_hooks(project_dir: Path, project_is_git: bool, profiles: list[str], errors: list[str]) -> dict[str, Any]:
     hooks_path = project_dir / ".codex" / "hooks.json"
+    codex_path = project_dir / ".codex"
     hooks_present = hooks_path.is_file()
     hooks_json = read_json(hooks_path, errors)
     commands = iter_hook_commands(hooks_json)
@@ -261,6 +312,8 @@ def audit_hooks(project_dir: Path, project_is_git: bool, profiles: list[str], er
         "other": 0,
     }
 
+    if codex_path.exists() and not codex_path.is_dir():
+        issues.append({"event": "file", "entry_index": "0", "hook_index": "0", "kind": "hooks-json-unreadable"})
     if not hooks_present and "full" in profiles:
         issues.append({"event": "file", "entry_index": "0", "hook_index": "0", "kind": "hooks-json-missing"})
 
@@ -294,7 +347,7 @@ def audit_hooks(project_dir: Path, project_is_git: bool, profiles: list[str], er
     }
 
 
-def count_archive_and_run_hygiene(project_dir: Path) -> dict[str, Any]:
+def count_archive_and_run_hygiene(project_dir: Path, sample_limit: int = DEFAULT_SAMPLE_LIMIT) -> dict[str, Any]:
     task_root = project_dir / ".agents" / "tasks"
     run_root = project_dir / ".agent-state" / "runs"
     archive_dirs = [path for path in task_root.iterdir() if path.is_dir()] if task_root.is_dir() else []
@@ -303,9 +356,11 @@ def count_archive_and_run_hygiene(project_dir: Path) -> dict[str, Any]:
     missing_manifests = sorted(path.name for path in run_dirs if not (path / "manifest.json").is_file())
     return {
         "archive_count": len(archive_dirs),
-        "archives_missing_summary": missing_summaries,
+        "archives_missing_summary": missing_summaries[:sample_limit],
+        "archives_missing_summary_count": len(missing_summaries),
         "run_count": len(run_dirs),
-        "runs_missing_manifest": missing_manifests,
+        "runs_missing_manifest": missing_manifests[:sample_limit],
+        "runs_missing_manifest_count": len(missing_manifests),
     }
 
 
@@ -418,7 +473,7 @@ def audit_source_roots(project_dir: Path, child_git_roots: list[str]) -> dict[st
     }
 
 
-def audit_structural_index(project_dir: Path, git_roots: list[str]) -> dict[str, Any]:
+def audit_structural_index(project_dir: Path, git_roots: list[str], budget: dict[str, Any], skip_dirs: set[str]) -> dict[str, Any]:
     issues: list[dict[str, str]] = []
     for rel_root in git_roots:
         git_root = project_dir / rel_root
@@ -428,19 +483,24 @@ def audit_structural_index(project_dir: Path, git_roots: list[str]) -> dict[str,
 
     local_index_dirs: list[str] = []
     for current, dirnames, _ in os.walk(project_dir):
+        if not scan_budget_tick(budget):
+            dirnames[:] = []
+            break
         current_path = Path(current)
-        dirnames[:] = [name for name in dirnames if name not in LOCAL_INDEX_SCAN_SKIP_DIRS]
+        dirnames[:] = [name for name in dirnames if name not in skip_dirs]
         for dirname in list(dirnames):
             if dirname not in CODEGRAPH_DIR_NAMES:
                 continue
             local_index_dirs.append(rel(project_dir, current_path / dirname))
-            if len(local_index_dirs) >= 20:
+            if len(local_index_dirs) >= budget["sample_limit"]:
                 dirnames[:] = []
                 break
-        if len(local_index_dirs) >= 20:
+        if len(local_index_dirs) >= budget["sample_limit"]:
             break
     return {
         "local_index_dirs": sorted(set(local_index_dirs)),
+        "local_index_dir_count_reported": len(set(local_index_dirs)),
+        "scan_truncated": bool(budget["truncated"]),
         "issues": issues,
     }
 
@@ -470,9 +530,46 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--starter-root", help="Path to starter-pack root. Defaults to this script's parent pack.")
     parser.add_argument("--profile", action="append", default=[], help="Starter profile to include in expected file comparison. May repeat.")
     parser.add_argument("--codex-home", help="Optional Codex home for external plugin hook environment diagnostics.")
+    parser.add_argument("--max-scan-dirs", type=int, default=DEFAULT_SCAN_MAX_DIRS, help="Maximum metadata directories to scan before truncating.")
+    parser.add_argument("--max-scan-seconds", type=float, default=DEFAULT_SCAN_MAX_SECONDS, help="Maximum metadata scan seconds before truncating.")
+    parser.add_argument("--sample-limit", type=int, default=DEFAULT_SAMPLE_LIMIT, help="Maximum sample paths per diagnostic list.")
+    parser.add_argument("--ignore-dir", action="append", default=[], help="Additional directory name to skip during metadata scans. May repeat.")
+    parser.add_argument("--deep", action="store_true", help="Use a larger metadata scan budget. Does not affect workflow-controlled file hash checks.")
     parser.add_argument("--strict", action="store_true", help="Return nonzero when sync drift or current-risk diagnostics are found.")
     parser.add_argument("--format", choices=("json", "text"), default="json")
     return parser.parse_args(argv)
+
+
+def warning_groups_for(report_parts: dict[str, Any], errors: list[str]) -> dict[str, list[str]]:
+    sync_drift = report_parts["sync_drift"]
+    referenced_runs = report_parts["referenced_runs"]
+    source_roots = report_parts["source_roots"]
+    structural_index = report_parts["structural_index"]
+    external_hooks = report_parts["external_hooks"]
+    groups = {
+        "actionable_now": [],
+        "legacy_debt": [],
+        "environment_noise": [],
+        "protected_project_drift": [],
+        "trial_feature_noise": [],
+    }
+    groups["protected_project_drift"].extend(sync_drift.get("protected_project_file_drift", []))
+    if referenced_runs.get("referenced_runs_missing_manifest"):
+        groups["legacy_debt"].append(f"referenced runs missing manifest: {len(referenced_runs['referenced_runs_missing_manifest'])}")
+    hygiene = report_parts.get("archive_and_run_hygiene", {})
+    if hygiene.get("archives_missing_summary_count"):
+        groups["legacy_debt"].append(f"archives missing summary: {hygiene['archives_missing_summary_count']}")
+    if hygiene.get("runs_missing_manifest_count"):
+        groups["legacy_debt"].append(f"runs missing manifest: {hygiene['runs_missing_manifest_count']}")
+    if source_roots.get("issues"):
+        groups["trial_feature_noise"].append(f"source root registry issues: {len(source_roots['issues'])}")
+    if structural_index.get("issues") or structural_index.get("scan_truncated"):
+        groups["trial_feature_noise"].append(f"structural index issues: {len(structural_index.get('issues', []))}; truncated={structural_index.get('scan_truncated', False)}")
+    if external_hooks.get("issues"):
+        groups["environment_noise"].append(f"external hook environment issues: {len(external_hooks['issues'])}")
+    if errors:
+        groups["actionable_now"].extend(errors)
+    return groups
 
 
 def build_report(args: argparse.Namespace) -> dict[str, Any]:
@@ -482,16 +579,21 @@ def build_report(args: argparse.Namespace) -> dict[str, Any]:
     profiles = args.profile or ["base"]
     errors: list[str] = []
     warnings: list[str] = []
+    max_dirs = 100000 if args.deep else args.max_scan_dirs
+    max_seconds = 60.0 if args.deep else args.max_scan_seconds
+    sample_limit = max(1, args.sample_limit)
+    skip_dirs = set(LOCAL_INDEX_SCAN_SKIP_DIRS) | set(args.ignore_dir)
+    scan_budget = new_scan_budget(max_dirs, max_seconds, sample_limit)
 
     project_is_git, git_root = is_git_worktree(project_dir)
-    child_git_roots = find_child_git_roots(project_dir)
+    child_git_roots = find_child_git_roots(project_dir, budget=scan_budget, skip_dirs=skip_dirs | {".agent-state", ".agents"})
     structural_git_roots = (["."] if project_is_git else []) + child_git_roots
     sync_drift = audit_sync_drift(project_dir, starter_root, profiles, errors)
     hooks = audit_hooks(project_dir, project_is_git, profiles, errors)
-    hygiene = count_archive_and_run_hygiene(project_dir)
+    hygiene = count_archive_and_run_hygiene(project_dir, sample_limit=sample_limit)
     referenced_runs = audit_referenced_runs(project_dir)
     source_roots = audit_source_roots(project_dir, child_git_roots)
-    structural_index = audit_structural_index(project_dir, structural_git_roots)
+    structural_index = audit_structural_index(project_dir, structural_git_roots, scan_budget, skip_dirs)
     codex_home = Path(args.codex_home).resolve() if args.codex_home else None
     external_hooks = audit_external_hooks(codex_home)
 
@@ -509,8 +611,19 @@ def build_report(args: argparse.Namespace) -> dict[str, Any]:
         warnings.append(f"structural index issues: {len(structural_index['issues'])}")
     if external_hooks.get("issues"):
         errors.append(f"external hook environment issues: {len(external_hooks['issues'])}")
+    if scan_budget.get("truncated"):
+        warnings.append(f"metadata scan truncated: {scan_budget['truncated_reason']}")
 
     status = "fail" if errors else "warn" if warnings else "pass"
+    report_parts = {
+        "sync_drift": sync_drift,
+        "archive_and_run_hygiene": hygiene,
+        "referenced_runs": referenced_runs,
+        "source_roots": source_roots,
+        "structural_index": structural_index,
+        "external_hooks": external_hooks,
+    }
+    warning_groups = warning_groups_for(report_parts, errors)
     return {
         "schema_version": SCHEMA_VERSION,
         "type": "workflow-sync-audit",
@@ -535,6 +648,8 @@ def build_report(args: argparse.Namespace) -> dict[str, Any]:
         "source_roots": source_roots,
         "structural_index": structural_index,
         "external_hooks": external_hooks,
+        "scan_budget": public_scan_budget(scan_budget),
+        "warning_groups": warning_groups,
         "errors": errors,
         "warnings": warnings,
         "status": status,

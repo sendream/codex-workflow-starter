@@ -1,44 +1,50 @@
 # Findings
 
 ## Active Task
-- Active task id: `20260705-workflow-sync-audit`
-- Status: completed.
+- Active task id: `20260707-workflow-noise-attribution`
+- Status: validation.
 
 ## Context
-- Trigger: repeated real-project audits found issues that may be caused by business projects lagging behind the latest starter-pack, not by current source workflow defects.
-- Boundary: source repo starter-pack only. This task does not sync business projects, edit global Codex Home, repair project-specific Source Root Registry rows, or generate legacy evidence artifacts.
+- Trigger: real-project reviews showed recurring findings around archive/run manifests, sync drift, CodeGraph/Graphify pilot noise, and hook/environment failures.
+- Boundary: source repo starter-pack only. This task does not sync projects, mutate `.agent-state`, edit Codex Home, install plugins, or repair project-specific files.
 
 ## Root Cause Notes
-| issue | current evidence | interpretation |
+| issue | evidence | interpretation |
 |---|---|---|
-| Repeated “missing summary / manifest / old hook” findings can be stale. | Business projects may still carry older starter-pack files while source repo has newer fixes. | Need a sync-drift audit before assigning blame to workflow mechanisms. |
-| `kxslyy_2` SessionStart exit 127 was not reproduced from current project `.codex/hooks.json`. | Current project hook path is workspace-absolute and reports no project hook issues; optional Codex Home audit flags `superpowers-claude-plugin-root-unset`. | This is an external plugin hook environment risk, not a starter-pack project hook regression. |
-| `kxslyy_2` project root is not a Git worktree. | Audit reports `git_root=None` and a child Git worktree under `.worktrees/kxslyy-stage1-integrity`. | Source Root Registry / apply strategy must be judged against actual project topology. |
-| `kxxwpt` still has CodeGraph-related project drift. | Audit reports dirty `.codegraph/.gitignore` under child Git roots. | Structural Index cleanup is a current project hygiene issue, but not a reason to rework the starter-pack mechanism again. |
+| Positive workflow signals were too coarse. | `workflow-value-report.py` previously counted structural artifacts and self-reported pilot summaries as generic positives. | A mechanism should only reach `keep` on current outcome-positive evidence, not because a table or manifest exists. |
+| Legacy project debt could look like current negative ROI. | Unknown-epoch archive/run gaps appear in projects that ran older workflow versions. | These need `needs-epoch-data`, not immediate downgrade/removal. |
+| Sync audit output was too flat. | All warnings were hard to triage together during active project execution. | Group warnings by actionability and add scan budgets so large projects stay bounded. |
+| `.agent-state` can grow without a cheap summary surface. | Runs, backups, and missing manifests are spread across runtime evidence directories. | A report-only metadata summary helps decide whether cleanup/migration is worth a separate task. |
+| Reference-only marker detection was too loose. | The phrase `No reference-only marker.` was treated as a valid marker. | Marker detection now ignores explicit negated marker notes. |
 
 ## Decisions
 | decision_id | decision | reason |
 |---|---|---|
-| D1 | Add `workflow-sync-audit.py` as a source-level read-only diagnostic. | It gives a repeatable way to separate unsynced starter-pack drift from genuine workflow design defects. |
-| D2 | Make strict mode fail only on actionable current sync / hook / external-hook errors. | Historical run manifest gaps and Source Root drift are important diagnostics, but should not be confused with “starter-pack sync failed.” |
-| D3 | Document the audit in `starter-pack/README.md` instead of adding it to default hooks. | Keeps it explicit, low-tax, and non-runtime. |
-| D4 | Cover the new script in `verify-starter-pack-contract.sh`. | Contract test prevents future removal or weakening of the non-Git hook and external hook diagnostics. |
-| D5 | Treat non-protected workflow hash drift as strict sync failure. | A file can exist but still be old; this is the core “source fixed but project not synced” failure mode. |
-| D6 | Classify project `.gitignore` drift separately. | Starter apply protects existing project `.gitignore`; normal project-specific drift must not look like workflow-source drift. |
-| D7 | Redact raw hook commands in report output. | Hook commands can contain private paths or sensitive shell text; issue kind and command hash are enough for diagnosis. |
-| D8 | Run Git queries with `GIT_OPTIONAL_LOCKS=0` and `core.fsmonitor=false`. | Keeps Structural Index dirty checks as close to read-only as Git allows. |
+| D1 | Split workflow value signals into structure, outcome, candidate, self-reported, current negative, and current cost buckets. | Prevents structure-only or self-reported evidence from proving positive ROI. |
+| D2 | Require epoch attribution before downgrading mechanisms for historical debt. | Avoids repeating fixes for issues caused by old unsynced workflow deployments. |
+| D3 | Add warning groups and scan budgets to sync audit. | Makes active-project audits more actionable and safer on large Linux/macOS/WSL trees. |
+| D4 | Add `agent-state-noise-report.py` as report-only. | Gives low-tax visibility into runtime evidence growth without deleting or rewriting anything. |
+| D5 | Keep all new diagnostics explicit and off default hooks. | Preserves fast path and avoids hidden workflow runtime behavior. |
+
+## Red / Green Notes
+| check | red signal observed | green result |
+|---|---|---|
+| behavior eval | Missing value-signal buckets and unknown-epoch guard failed. | Optional P2 behavior eval passed after implementation. |
+| contract | Missing `agent-state-noise-report.py`, README docs, warning groups, scan budget, and `.codex` file robustness failed. | Starter-pack contract passed. |
+| smoke | Agent-state noise JSON check failed due here-doc stdin collision. | Smoke passed after switching to temp-file JSON validation. |
+| archive marker | Negated `No reference-only marker.` was misread as a marker. | Marker detection now filters negated marker lines. |
 
 ## Risks
 | risk | mitigation | status |
 |---|---|---|
-| The audit could become another workflow gate. | Script declares report-only / not runner / not state source; README describes explicit use only. | mitigated |
-| Source Root / Structural Index checks could be noisy. | Placeholder rows are skipped; issues are warnings unless paired with hard sync/hook failures. | mitigated |
-| External Superpowers hook issue cannot be fixed from starter-pack. | Audit reports it only when `--codex-home` is supplied; it does not edit global plugin files. | accepted |
-| Comparing protected project references could overwrite project knowledge. | Protected references are reported separately as `protected_reference_drift`, not treated as ordinary workflow-controlled file changes. | mitigated |
-| Real project sample rows could be mistaken for business project state. | Root three files describe them as local one-time audit samples only, not business source of truth. | mitigated |
+| Reports may be mistaken for cleanup authorization. | Script and contract declare report-only / no writer / no runner / no state source. | mitigated |
+| Outcome-positive evidence is still sparse in real projects. | Report emits `trial` / `needs-epoch-data` until current outcome evidence exists. | accepted |
+| Business projects may still run older workflow files. | Sync audit groups drift but does not claim sync happened. | accepted |
+| Large project scans may be expensive. | Added max dirs / max seconds / sample limit / `--deep` controls. | mitigated |
 
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | landing evidence | reason / owner |
 |---|---|---|---|---|---|---|---|---|
-| `starter-pack/README.md` | promote | updates | updated | current task | high | sync / deployment workflow changes | sync-audit-contract-20260705 | Users need an explicit read-only audit before judging real-project workflow defects. |
-| `starter-pack/scripts/workflow-sync-audit.py` | promote | new | added | current task | high | sync drift / hook diagnostics change | sync-audit-contract-20260705 | Encodes repeated audit lessons without turning them into business-project fixes. |
+| `workflow-value-report.py` | promote | updates | updated | current task | high | mechanism value semantics change | workflow-value-behavior-20260707 | Mechanism ROI needs current outcome attribution, not structure-only evidence. |
+| `workflow-sync-audit.py` | promote | updates | updated | current task | high | sync audit output changes | sync-audit-contract-20260707 | Active project audits need grouped warning categories and bounded scans. |
+| `agent-state-noise-report.py` | promote | new | added | current task | high | agent-state retention policy changes | agent-state-noise-smoke-20260707 | Runtime evidence noise should be visible before proposing cleanup/migration. |
