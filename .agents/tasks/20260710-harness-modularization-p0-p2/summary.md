@@ -35,6 +35,7 @@ Modularized the workflow harness into bounded reference modules, hardened eviden
 - Focused modularization eval: 88 tests passed.
 - Complete behavior eval: 490 assertions passed.
 - Workflow eval orchestrator, starter contract, base smoke, full-profile self-check, root-state, archive, syntax, and diff checks passed.
+- A tracked-only clean checkout passed both source-closeout and the complete `--all` self-check without local `.agent-state` review artifacts.
 
 ## Knowledge Promotion
 

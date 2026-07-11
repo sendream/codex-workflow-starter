@@ -21,6 +21,7 @@
 | R1-R6 base | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass | base structural and contract smoke |
 | R1-R7 full | `starter-pack/scripts/verify-workflow-self-check.sh --full` | pass | temporary full-profile apply plus smoke |
 | R1-R7 root state | `starter-pack/scripts/verify-workflow-self-check.sh --root-state` | pass | active-state migration and pre-submit closeout consistency |
+| R1 clean checkout | tracked-only `git archive HEAD` fixture, then `verify-workflow-self-check.sh --source-closeout` and `--all` | pass | proves submitted closeout is recoverable without ignored `.agent-state` artifacts |
 | archive | `python3 starter-pack/project/.agents/scripts/validate-task-archive-hygiene.py --root . --archive .agents/tasks/20260707-workflow-noise-attribution --strict-new` | pass | strict schema-v1 archive validator |
 | knowledge | `python3 starter-pack/project/.agents/scripts/validate-knowledge-promotion.py --root . --task-plan task_plan.md --progress progress.md --findings findings.md --strict-trigger --format json` | pass | deterministic promotion landing validation |
 | syntax | Python compile + shell syntax checks | pass | language parsers |

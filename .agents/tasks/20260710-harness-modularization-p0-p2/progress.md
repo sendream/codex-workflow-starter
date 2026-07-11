@@ -27,7 +27,7 @@
 | task_closeout | pass | root-state validators and durable evidence | Source implementation is submitted and the reference-only archive is recorded. |
 | final validation | pass | starter contract / smoke / workflow eval / full overlay / root-state | All required source-repo checks passed. |
 | post_commit_closeout | checked | implementation commit `763b51c`; `.agents/tasks/20260710-harness-modularization-p0-p2/` | HEAD-bound source-closeout validator runs after this state is committed. |
-| submitted review compaction | pass | focused active-vs-submitted fixture; base/full/workflow suites | Active tasks still require `.agent-state` packets; submitted tasks may retain a tracked durable summary instead. |
+| submitted review compaction | pass | focused fixture; base/full/workflow suites; tracked-only clean checkout `--source-closeout` and `--all` | Active tasks still require `.agent-state` packets; submitted tasks may retain a tracked durable summary instead. |
 
 ## Review / Audit Boundary
 | item | value |
@@ -216,7 +216,7 @@ Budget note: user explicitly authorized multi-agent review. The first whole-chan
 ## Failure Loop Guard
 | issue | strikes | last evidence | next action | known-bad path status | environment debt status |
 |---|---|---|---|---|---|
-| submitted-reviewer-packet-compaction | 1 | active-vs-submitted regression fixture and workflow eval green | verify source-closeout from a clean clone | fixed-and-guarded | not-needed |
+| submitted-reviewer-packet-compaction | 1 | tracked-only clean checkout source-closeout and full self-check green | completed | fixed-and-guarded | not-needed |
 
 ## Dirty Worktree Summary
 | category | count | action | notes |
