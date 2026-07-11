@@ -2713,6 +2713,8 @@ def active_migration_fixture(root: Path, valid: bool) -> None:
     scripts_dir.mkdir(parents=True, exist_ok=True)
     for script_name in (
         "markdown_table.py",
+        "markdown_document.py",
+        "validator_result.py",
         "workflow_routing.py",
         "validate-traceability.py",
         "validate-evidence-waivers.py",
@@ -3792,6 +3794,7 @@ def archive_hygiene_fixture(root: Path, kind: str) -> None:
 
 | field | value |
 |---|---|
+| archive_schema_version | 1 |
 | task_id | 20260608-valid |
 | status | completed |
 | task_path | complex-task path |
@@ -6508,6 +6511,13 @@ def overlay_fixture(root: Path) -> None:
         ".graphifyignore",
         ".agent-state/README.md",
         ".agents/references/workflow-details.md",
+        ".agents/references/workflow/routing-planning.md",
+        ".agents/references/workflow/context-memory.md",
+        ".agents/references/workflow/reviewer-governance.md",
+        ".agents/references/workflow/verification-evidence.md",
+        ".agents/references/workflow/lifecycle-recovery.md",
+        ".agents/references/workflow/tooling-safety.md",
+        ".agents/references/workflow/evolution-experiments.md",
         ".agents/references/project-conventions.md",
         ".agents/references/common-pitfalls.md",
         ".agents/references/tooling-map.md",
@@ -6519,6 +6529,13 @@ def overlay_fixture(root: Path) -> None:
         ".agents/templates/progress.md",
         ".agents/templates/findings.md",
         ".agents/scripts/workflow_routing.py",
+        ".agents/scripts/markdown_table.py",
+        ".agents/scripts/markdown_document.py",
+        ".agents/scripts/validator_result.py",
+        ".agents/scripts/harness_components.py",
+        ".agents/scripts/run_manifest_contract.py",
+        ".agents/scripts/portable.sh",
+        ".agents/scripts/context-select.py",
         ".agents/scripts/classify-worktree-dirty.py",
         ".agents/scripts/validate-active-task-migration.py",
         ".agents/scripts/validate-evidence-waivers.py",
@@ -6527,6 +6544,7 @@ def overlay_fixture(root: Path) -> None:
         ".agents/scripts/validate-release-artifact-source.py",
         ".agents/scripts/validate-role-review-packet.py",
         ".agents/scripts/validate-reviewer-assessment.py",
+        ".agents/scripts/validate-workflow-evolution.py",
         ".agents/scripts/validate-workflow-overlay-boundary.py",
         ".agents/scripts/sensitive-command-guard.py",
         ".agents/scripts/capture-run-command.py",
@@ -7380,7 +7398,6 @@ def component_registry_fixture(root: Path, kind: str = "valid") -> Path:
         "|---|---|---|---|---|---|---|---|---|",
         "| evidence-governance | active | `AGENTS.md` | Final Evidence Ledger | `workflow-value-report.py` | case-24 | evidence artifact only; not task state | evidence binds PASS | low value |",
         "| release-provenance | active | `workflow-details.md` | G18_RELEASE_SOURCE | `workflow-value-report.py` | case-37 | provenance artifact only; not delivery approval | source manifest binds artifact | clean-source cohort |",
-        "| flow-tax | active | `workflow-value-report.py` | mechanism cost | `workflow-value-report.py` | workflow-value fixtures | report-only calibration signal; not a gate | measured cost | no longer needed |",
     ]
     if kind == "unknown-component":
         rows.append("| unknown-runtime | active | `AGENTS.md` | none | none | none | runner | bad | bad |")
@@ -7403,9 +7420,22 @@ def component_registry_fixture(root: Path, kind: str = "valid") -> Path:
                 "",
                 "This file is not a gate, not a runner, not a state source, not a validator, and not delivery approval.",
                 "",
-                "## Registry",
+                "## Architecture Modules",
+                "",
+                "| architecture_id | responsibility | owner_contracts | default_loading |",
+                "|---|---|---|---|",
+                "| task-spec-routing | route tasks | `AGENTS.md` | routed only |",
+                "| evolution-experiment | evaluate changes | `workflow/evolution-experiments.md` | explicit only |",
+                "",
+                "## Mechanism Registry",
                 "",
                 *rows,
+                "",
+                "## Signal Classes",
+                "",
+                "| signal_id | signal_class | owner_files | boundary |",
+                "|---|---|---|---|",
+                "| flow-tax | cost | `workflow-value-report.py` | report-only calibration signal; not a gate |",
                 "",
             ]
         ),
@@ -7429,6 +7459,7 @@ def held_out_manifest_payload(**overrides: object) -> dict[str, object]:
         "stores_answers": False,
         "answer_storage": "not-stored",
         "sample_set_ref": "private metadata reference only",
+        "sample_set_digest": "0000000000000000000000000000000000000000000000000000000000000000",
         "sample_count": 3,
         "redaction_status": "metadata-only",
         "allowed_uses": ["explicit workflow-source experiment planning"],
@@ -7713,7 +7744,10 @@ def main() -> int:
         task_plan_text = (ROOT / ".agents/templates/task_plan.md").read_text(encoding="utf-8")
         progress_text = (ROOT / ".agents/templates/progress.md").read_text(encoding="utf-8")
         tooling_text = (ROOT / ".agents/references/tooling-map.md").read_text(encoding="utf-8")
-        workflow_text = (ROOT / ".agents/references/workflow-details.md").read_text(encoding="utf-8")
+        workflow_text = "\n".join(
+            path.read_text(encoding="utf-8")
+            for path in sorted((ROOT / ".agents/references/workflow").glob("*.md"))
+        )
 
         failures += expect(
             "harness quality fields are present across routing, templates, and tooling map",
@@ -10142,6 +10176,7 @@ def main() -> int:
             payload, parse_error = parse_json_result(result.stdout)
             sources_read = "\n".join(payload.get("sources_read", [])) if isinstance(payload, dict) else ""
             mechanisms = payload.get("mechanisms", {}) if isinstance(payload, dict) else {}
+            signal_classes = payload.get("signal_classes", {}) if isinstance(payload, dict) else {}
             component_registry = payload.get("component_registry", {}) if isinstance(payload, dict) else {}
             human_decisions = payload.get("human_decisions", []) if isinstance(payload, dict) else []
             failures += expect(
@@ -10170,7 +10205,9 @@ def main() -> int:
                 and "codegraph-out/" not in sources_read
                 and mechanisms.get("structural-index", {}).get("recommendation") == "needs-epoch-data"
                 and mechanisms.get("dynamic-agent-campaign", {}).get("recommendation") == "needs-epoch-data"
-                and mechanisms.get("flow-tax", {}).get("recommendation") == "narrow-trigger"
+                and "flow-tax" not in mechanisms
+                and signal_classes.get("flow-tax", {}).get("signal_class") == "cost"
+                and signal_classes.get("flow-tax", {}).get("action") == "narrow-trigger-candidate"
                 and component_registry.get("provided") is True
                 and component_registry.get("authoritative") is False
                 and "release-provenance" in component_registry.get("component_ids", [])
@@ -10180,8 +10217,13 @@ def main() -> int:
                 and mechanisms.get("dynamic-agent-campaign", {}).get("candidate_positive_signals", 0) >= 1
                 and payload.get("human_decision_required") is True
                 and isinstance(human_decisions, list)
+                and not any(
+                    item.get("mechanism_id") == "flow-tax"
+                    for item in human_decisions
+                    if isinstance(item, dict)
+                )
                 and any(
-                    item.get("decision_id") == "workflow-value:flow-tax"
+                    item.get("decision_id") == "workflow-value:task-closeout"
                     and item.get("decision_level") == "surface-required"
                     and item.get("allowed_next_action") == "ask-user"
                     for item in human_decisions
@@ -10276,6 +10318,10 @@ def main() -> int:
 
             workflow_value_outcome_root = tmp_root / "workflow-value-report-current-outcome"
             workflow_value_fixture(workflow_value_outcome_root, "template")
+            stdout_content = "pass\n"
+            stderr_content = ""
+            write(workflow_value_outcome_root / ".agent-state/runs/r1/stdout.txt", stdout_content)
+            write(workflow_value_outcome_root / ".agent-state/runs/r1/stderr.txt", stderr_content)
             write(
                 workflow_value_outcome_root / "findings.md",
                 """# Findings
@@ -10283,8 +10329,37 @@ def main() -> int:
 ## Real Task Feedback Loop
 | signal | source trace / artifact | audit_lens | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | candidate type | eval guard | disposition |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| avoided-release-defect | `.agent-state/runs/r1/release-source/validation.json` | submitted | validator-gap | release artifact source mismatch is blocked | mismatch blocked before delivery | current | release-provenance | 2026-07-01 | 2026-07-02 | current task | current task | metric-candidate | already-covered:case-37 | already-covered |
+| avoided-release-defect | `.agent-state/runs/r1/manifest.json` | submitted | validator-gap | release artifact source mismatch is blocked | mismatch blocked before delivery | current | release-provenance | 2026-07-01 | 2026-07-02 | current task | current task | metric-candidate | already-covered:case-37 | already-covered |
 """,
+            )
+            write(
+                workflow_value_outcome_root / ".agent-state/runs/r1/manifest.json",
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "run_id": "r1",
+                        "created_at": "2026-07-10T00:00:00Z",
+                        "command": "python3 release-check.py",
+                        "status": "pass",
+                        "exit_code": 0,
+                        "summary": "release mismatch blocked",
+                        "stdout_summary": "pass",
+                        "stderr_summary": "empty",
+                        "stdout_path": "stdout.txt",
+                        "stderr_path": "stderr.txt",
+                        "sha256": {
+                            "stdout": hashlib.sha256(stdout_content.encode("utf-8")).hexdigest(),
+                            "stderr": hashlib.sha256(stderr_content.encode("utf-8")).hexdigest(),
+                        },
+                        "workflow_attribution": {
+                            "candidate_id": "HC-20260710-01",
+                            "component_id": "release-provenance",
+                            "phase": "validation",
+                            "task_epoch": "current",
+                        },
+                    },
+                    indent=2,
+                ),
             )
             result = run_env(
                 [

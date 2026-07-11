@@ -49,7 +49,9 @@ if [ ! -d "$LEGACY" ]; then
 fi
 
 MANIFEST="$LEGACY/_legacy_manifest.json"
-python3 - "$LEGACY" > "$MANIFEST.tmp" <<'PY'
+TMP_MANIFEST=$(mktemp "${TMPDIR:-/tmp}/codex-legacy-runs.XXXXXX")
+trap 'rm -f "$TMP_MANIFEST"' EXIT INT TERM
+python3 - "$LEGACY" > "$TMP_MANIFEST" <<'PY'
 import json
 import os
 import sys
@@ -87,13 +89,13 @@ json.dump(
 sys.stdout.write("\n")
 PY
 
-COUNT=$(python3 - "$MANIFEST.tmp" <<'PY'
+COUNT=$(python3 - "$TMP_MANIFEST" <<'PY'
 import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 print(data["entry_count"])
 PY
 )
-BYTES=$(python3 - "$MANIFEST.tmp" <<'PY'
+BYTES=$(python3 - "$TMP_MANIFEST" <<'PY'
 import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 print(data["total_file_bytes"])
@@ -105,18 +107,17 @@ printf 'legacy runs bytes: %s\n' "$BYTES"
 
 case "$MODE" in
   --dry-run)
-    rm -f "$MANIFEST.tmp"
     printf 'dry-run only; no files changed\n'
     ;;
   --manifest-only)
-    mv "$MANIFEST.tmp" "$MANIFEST"
+    mv "$TMP_MANIFEST" "$MANIFEST"
     printf 'manifest written: %s\n' "$MANIFEST"
     ;;
   --archive)
     TS=$(date +%Y%m%d-%H%M%S)
     DEST="$STATE_ARCHIVE/$TS/legacy-agents-runs"
     mkdir -p "$DEST" "$STATE_ARCHIVE/$TS"
-    mv "$MANIFEST.tmp" "$STATE_ARCHIVE/$TS/_legacy_manifest.json"
+    mv "$TMP_MANIFEST" "$STATE_ARCHIVE/$TS/_legacy_manifest.json"
     find "$LEGACY" -mindepth 1 -maxdepth 1 \
       ! -name '.gitignore' \
       ! -name 'README.md' \
@@ -126,7 +127,6 @@ case "$MODE" in
     printf 'manifest written: %s\n' "$STATE_ARCHIVE/$TS/_legacy_manifest.json"
     ;;
   *)
-    rm -f "$MANIFEST.tmp"
     usage >&2
     exit 2
     ;;

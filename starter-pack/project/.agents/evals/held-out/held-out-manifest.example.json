@@ -13,6 +13,7 @@
   "stores_answers": false,
   "answer_storage": "not-stored",
   "sample_set_ref": "private metadata reference only; no paths or answers",
+  "sample_set_digest": "0000000000000000000000000000000000000000000000000000000000000000",
   "sample_count": 0,
   "redaction_status": "metadata-only",
   "allowed_uses": [
@@ -26,6 +27,5 @@
     "risk acceptance",
     "external suite substitution",
     "stored answers or expected outputs"
-  ],
-  "notes": "This example documents the manifest shape only. Real projects should keep private samples and answers outside starter-pack files."
+  ]
 }

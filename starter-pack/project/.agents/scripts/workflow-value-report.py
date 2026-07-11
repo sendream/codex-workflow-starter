@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -14,7 +15,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from harness_components import MECHANISM_IDS
 from markdown_table import parse_markdown_tables
+from run_manifest_contract import FAIL_STATUSES, PASS_STATUSES, execution_outcome, validate_outcome_manifest, validate_workflow_attribution, workflow_attribution
 
 
 SCHEMA_VERSION = 1
@@ -28,18 +31,6 @@ PLACEHOLDER_VALUES = {
     "unknown",
     "待填写",
 }
-
-MECHANISM_IDS = (
-    "evidence-governance",
-    "release-provenance",
-    "task-closeout",
-    "role-reviewer",
-    "dynamic-agent-campaign",
-    "structural-index",
-    "skill-governance",
-    "archive-memory",
-    "flow-tax",
-)
 
 REGISTRY_REQUIRED_HEADERS = {
     "component_id",
@@ -127,6 +118,17 @@ def load_json_if_exists(root: Path, path: Path, sources_read: list[str], errors:
     return payload
 
 
+def formal_manifest_errors(root: Path, path: Path) -> list[str]:
+    validator_path = Path(__file__).with_name("validate-run-manifest.py")
+    spec = importlib.util.spec_from_file_location("workflow_value_run_manifest_validator", validator_path)
+    if spec is None or spec.loader is None:
+        return ["formal run manifest validator could not be loaded"]
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    result = module.validate_manifest(root, path, True, True)
+    return [str(item) for item in result.get("errors", [])]
+
+
 def clean(value: Any) -> str:
     return str(value or "").strip().strip("`").strip()
 
@@ -178,6 +180,13 @@ def table_rows(markdown_text: str, heading: str) -> list[dict[str, str]]:
                 continue
             rows.append(dict(zip(headers, row)))
     return rows
+
+
+def row_value(row: dict[str, str], normalized_name: str) -> str:
+    for key, value in row.items():
+        if re.sub(r"_+", "_", key).strip("_") == normalized_name:
+            return value
+    return ""
 
 
 def parse_component_registry(root: Path, registry_arg: str, sources_read: list[str]) -> tuple[dict[str, Any], list[str]]:
@@ -308,6 +317,7 @@ def new_mechanism() -> dict[str, Any]:
         "positive_signals": 0,
         "structure_positive_signals": 0,
         "outcome_positive_signals": 0,
+        "current_outcome_positive_signals": 0,
         "candidate_positive_signals": 0,
         "self_reported_signals": 0,
         "negative_signals": 0,
@@ -353,6 +363,8 @@ def add_signal(
         item["positive_signals"] += weight
         if kind == "outcome-positive":
             item["outcome_positive_signals"] += weight
+            if epoch == "current":
+                item["current_outcome_positive_signals"] += weight
         elif kind == "candidate-positive":
             item["candidate_positive_signals"] += weight
         else:
@@ -381,7 +393,13 @@ def classify_task_epoch(row: dict[str, str]) -> str:
 
 
 def classify_payload_epoch(payload: dict[str, Any]) -> str:
-    epoch = clean(payload.get("task_epoch") or payload.get("workflow_epoch") or payload.get("epoch")).lower()
+    attribution = workflow_attribution(payload)
+    epoch = clean(
+        (attribution or {}).get("task_epoch")
+        or payload.get("task_epoch")
+        or payload.get("workflow_epoch")
+        or payload.get("epoch")
+    ).lower()
     return epoch if epoch in {"current", "migration", "legacy"} else "unknown"
 
 
@@ -391,7 +409,57 @@ def classify_text_epoch(text: str) -> str:
     return epoch if epoch in {"current", "migration", "legacy"} else "unknown"
 
 
-def analyze_progress(root: Path, progress_text: str, mechanisms: dict[str, dict[str, Any]]) -> dict[str, Any]:
+def validate_outcome_reference(
+    root: Path,
+    row: dict[str, str],
+    *,
+    component_id: str,
+    task_epoch: str,
+) -> tuple[bool, str, str | None]:
+    reference = clean(row_value(row, "source_trace_artifact"))
+    if is_placeholder(reference):
+        return False, "outcome artifact missing", None
+    relative = Path(reference)
+    if relative.is_absolute() or ".." in relative.parts:
+        message = f"outcome artifact must be a safe project-relative run manifest: {reference}"
+        return False, message, message
+    if len(relative.parts) != 4 or relative.parts[:2] != (".agent-state", "runs") or relative.name != "manifest.json":
+        message = f"outcome artifact must be .agent-state/runs/<run_id>/manifest.json: {reference}"
+        return False, message, message
+    path = root / relative
+    if not is_file_under_root(root, path):
+        return False, f"outcome artifact not found: {reference}", None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        message = f"outcome artifact invalid JSON: {reference}: {exc}"
+        return False, message, message
+    if not isinstance(payload, dict):
+        message = f"outcome artifact must be a JSON object: {reference}"
+        return False, message, message
+    manifest_errors = formal_manifest_errors(root, path)
+    if manifest_errors:
+        message = f"outcome artifact failed formal validation: {reference}: {'; '.join(manifest_errors)}"
+        return False, message, message
+    errors = validate_outcome_manifest(
+        payload,
+        component_id=component_id,
+        task_epoch=task_epoch,
+        candidate_id=clean(row.get("candidate_id")),
+        manifest_path=path,
+    )
+    if errors:
+        message = f"outcome artifact rejected: {reference}: {'; '.join(errors)}"
+        return False, message, message
+    return True, f"validated outcome artifact: {reference}", None
+
+
+def analyze_progress(
+    root: Path,
+    progress_text: str,
+    mechanisms: dict[str, dict[str, Any]],
+    errors: list[str],
+) -> dict[str, Any]:
     workflow_rows = table_rows(progress_text, "## Workflow Trace")
     workflow_status: dict[str, str] = {}
     for row in workflow_rows:
@@ -497,7 +565,16 @@ def analyze_progress(root: Path, progress_text: str, mechanisms: dict[str, dict[
         else:
             mechanism = "evidence-governance"
         if signal in {"avoided-release-defect", "risk-blocked", "rework-avoided", "accepted-reviewer-finding", "restore-success"}:
-            kind = "outcome-positive"
+            valid_outcome, outcome_evidence, outcome_error = validate_outcome_reference(
+                root,
+                row,
+                component_id=mechanism,
+                task_epoch=epoch,
+            )
+            kind = "outcome-positive" if valid_outcome else "candidate-positive"
+            evidence = f"{evidence}; {outcome_evidence}"
+            if outcome_error:
+                errors.append(f"progress.md#Trace-to-Eval Intake: {outcome_error}")
         elif signal == "tool-cost":
             kind = "cost"
         elif signal == "workflow-friction":
@@ -522,7 +599,12 @@ def analyze_progress(root: Path, progress_text: str, mechanisms: dict[str, dict[
     return {"workflow_trace_steps": workflow_status, "workflow_trace_rows": len(workflow_rows)}
 
 
-def analyze_findings(findings_text: str, mechanisms: dict[str, dict[str, Any]]) -> None:
+def analyze_findings(
+    root: Path,
+    findings_text: str,
+    mechanisms: dict[str, dict[str, Any]],
+    errors: list[str],
+) -> None:
     for row in table_rows(findings_text, "## Real Task Feedback Loop"):
         if skip_template_row(row, ("signal", "attribution_type", "task_epoch", "mechanism_id", "disposition")):
             continue
@@ -542,8 +624,18 @@ def analyze_findings(findings_text: str, mechanisms: dict[str, dict[str, Any]]) 
             target = "evidence-governance"
         else:
             target = "evidence-governance"
+        evidence = " | ".join(clean(value) for value in row.values())
         if signal in {"avoided-release-defect", "risk-blocked", "rework-avoided", "accepted-reviewer-finding", "restore-success"}:
-            kind = "outcome-positive"
+            valid_outcome, outcome_evidence, outcome_error = validate_outcome_reference(
+                root,
+                row,
+                component_id=target,
+                task_epoch=epoch,
+            )
+            kind = "outcome-positive" if valid_outcome else "candidate-positive"
+            evidence = f"{evidence}; {outcome_evidence}"
+            if outcome_error:
+                errors.append(f"findings.md#Real Task Feedback Loop: {outcome_error}")
         elif signal == "tool-cost":
             kind = "cost"
         elif signal == "workflow-friction":
@@ -557,23 +649,43 @@ def analyze_findings(findings_text: str, mechanisms: dict[str, dict[str, Any]]) 
             target,
             kind=kind,
             source="findings.md#Real Task Feedback Loop",
-            evidence=" | ".join(clean(value) for value in row.values()),
+            evidence=evidence,
             epoch=epoch,
+            self_reported=kind == "candidate-positive",
         )
 
 
-def analyze_run_manifest(root: Path, path: Path, payload: dict[str, Any], mechanisms: dict[str, dict[str, Any]]) -> None:
+def analyze_run_manifest(
+    root: Path,
+    path: Path,
+    payload: dict[str, Any],
+    mechanisms: dict[str, dict[str, Any]],
+    errors: list[str],
+) -> None:
     status = clean(payload.get("status") or payload.get("result") or payload.get("outcome")).lower()
     exit_code = payload.get("exit_code")
     duration = payload.get("duration_ms")
     evidence = f"{rel(root, path)}; status={status or 'unknown'}; exit_code={exit_code}; duration_ms={duration}"
     epoch = classify_payload_epoch(payload)
-    if status in {"pass", "passed", "success", "ok"} or exit_code == 0:
-        add_signal(mechanisms, "evidence-governance", kind="structure-positive", source=rel(root, path), evidence=evidence, epoch=epoch)
-    elif status in {"fail", "failed", "blocked", "error"} or (isinstance(exit_code, int) and exit_code != 0):
-        add_signal(mechanisms, "evidence-governance", kind="negative", source=rel(root, path), evidence=evidence, epoch=epoch)
+    attribution_errors = validate_workflow_attribution(payload.get("workflow_attribution"))
+    if "workflow_attribution" in payload and attribution_errors:
+        errors.extend(f"{rel(root, path)}: {message}" for message in attribution_errors)
+        return
+    attribution = workflow_attribution(payload)
+    target = attribution["component_id"] if attribution else "evidence-governance"
+    if status in PASS_STATUSES | FAIL_STATUSES:
+        outcome, outcome_errors = execution_outcome(payload)
+        if outcome_errors:
+            errors.extend(f"{rel(root, path)}: {message}" for message in outcome_errors)
+            return
     else:
-        add_signal(mechanisms, "evidence-governance", kind="neutral", source=rel(root, path), evidence=evidence, epoch=epoch)
+        outcome = "neutral"
+    if outcome == "pass":
+        add_signal(mechanisms, target, kind="structure-positive", source=rel(root, path), evidence=evidence, epoch=epoch)
+    elif outcome == "fail":
+        add_signal(mechanisms, target, kind="negative", source=rel(root, path), evidence=evidence, epoch=epoch)
+    else:
+        add_signal(mechanisms, target, kind="neutral", source=rel(root, path), evidence=evidence, epoch=epoch)
     token_usage = payload.get("token_usage")
     if isinstance(token_usage, dict) and token_usage.get("status") == "unavailable":
         add_signal(mechanisms, "flow-tax", kind="neutral", source=rel(root, path), evidence="token_usage=unavailable", epoch=epoch)
@@ -652,6 +764,7 @@ def finalize_mechanisms(mechanisms: dict[str, dict[str, Any]]) -> None:
         samples = int(item["samples"])
         positive = int(item["positive_signals"])
         outcome_positive = int(item["outcome_positive_signals"])
+        current_outcome_positive = int(item["current_outcome_positive_signals"])
         structure_positive = int(item["structure_positive_signals"])
         candidate_positive = int(item["candidate_positive_signals"])
         negative = int(item["negative_signals"])
@@ -677,7 +790,7 @@ def finalize_mechanisms(mechanisms: dict[str, dict[str, Any]]) -> None:
             else:
                 recommendation = "downgrade-or-narrow"
                 claim_level = "negative-signal" if current_negative else "cost-signal"
-        elif outcome_positive >= 1 and current >= 1 and current_negative == 0 and current_cost == 0:
+        elif current_outcome_positive >= 1 and current_negative == 0 and current_cost == 0:
             recommendation = "keep"
             claim_level = "observed-positive"
         elif structure_positive or candidate_positive:
@@ -696,13 +809,32 @@ def finalize_mechanisms(mechanisms: dict[str, dict[str, Any]]) -> None:
             if current == 0 and non_current == samples:
                 recommendation = "needs-epoch-data"
                 claim_level = "insufficient-data"
-        if mechanism_id == "flow-tax" and (current_negative or current_cost):
-            recommendation = "narrow-trigger"
-            claim_level = "mixed-signal" if positive else "cost-signal"
-
         item["recommendation"] = recommendation
         item["claim_level"] = claim_level
         item["signals"] = item["signals"][:12]
+
+
+def finalize_signal_classes(signal_classes: dict[str, dict[str, Any]]) -> None:
+    flow_tax = signal_classes["flow-tax"]
+    samples = int(flow_tax["samples"])
+    current_cost = int(flow_tax["current_cost_signals"])
+    current_negative = int(flow_tax["current_negative_signals"])
+    current = int(flow_tax["current_samples"])
+    if current_cost or current_negative:
+        disposition = "observed-cost"
+        action = "narrow-trigger-candidate"
+    elif samples and current == 0:
+        disposition = "needs-epoch-data"
+        action = "collect-current-samples"
+    elif samples:
+        disposition = "observed"
+        action = "record-only"
+    else:
+        disposition = "no-data"
+        action = "none"
+    flow_tax["signal_class"] = "cost"
+    flow_tax["disposition"] = disposition
+    flow_tax["action"] = action
 
 
 def human_decision_for_mechanism(mechanism_id: str, item: dict[str, Any]) -> dict[str, Any] | None:
@@ -839,6 +971,8 @@ def build_report(root: Path, args: argparse.Namespace) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
     mechanisms = {mechanism_id: new_mechanism() for mechanism_id in MECHANISM_IDS}
+    signal_classes = {"flow-tax": new_mechanism()}
+    report_targets = {**mechanisms, **signal_classes}
 
     task_plan_text = read_text_if_exists(root, root / "task_plan.md", sources_read)
     progress_text = read_text_if_exists(root, root / "progress.md", sources_read)
@@ -846,37 +980,37 @@ def build_report(root: Path, args: argparse.Namespace) -> dict[str, Any]:
 
     workflow_summary: dict[str, Any] = {}
     if progress_text:
-        workflow_summary = analyze_progress(root, progress_text, mechanisms)
+        workflow_summary = analyze_progress(root, progress_text, report_targets, errors)
     if findings_text:
-        analyze_findings(findings_text, mechanisms)
+        analyze_findings(root, findings_text, report_targets, errors)
 
     run_manifest_count = 0
     for path in candidate_run_manifests(root, args.max_runs):
         payload = load_json_if_exists(root, path, sources_read, errors)
         if payload:
             run_manifest_count += 1
-            analyze_run_manifest(root, path, payload, mechanisms)
+            analyze_run_manifest(root, path, payload, report_targets, errors)
 
     campaign_metrics_count = 0
     for path in candidate_campaign_metrics(root, args.max_campaigns):
         payload = load_json_if_exists(root, path, sources_read, errors)
         if payload:
             campaign_metrics_count += 1
-            analyze_campaign_metrics(root, path, payload, mechanisms)
+            analyze_campaign_metrics(root, path, payload, report_targets)
 
     skill_report_count = 0
     for path in candidate_skill_reports(root, args.max_skill_reports):
         payload = load_json_if_exists(root, path, sources_read, errors)
         if payload:
             skill_report_count += 1
-            analyze_skill_curator(root, path, payload, mechanisms)
+            analyze_skill_curator(root, path, payload, report_targets)
 
     archive_summary_count = 0
     for path in candidate_archive_summaries(root, args.max_archives):
         text = read_text_if_exists(root, path, sources_read)
         if text:
             archive_summary_count += 1
-            analyze_archive_summary(root, path, text, mechanisms)
+            analyze_archive_summary(root, path, text, report_targets)
 
     if not task_plan_text and not progress_text and not findings_text:
         warnings.append("root three files are missing; report only includes available summaries/manifests")
@@ -892,6 +1026,7 @@ def build_report(root: Path, args: argparse.Namespace) -> dict[str, Any]:
         errors.extend(registry_errors)
 
     finalize_mechanisms(mechanisms)
+    finalize_signal_classes(signal_classes)
     human_decisions = build_human_decisions(mechanisms)
 
     recommendation_counts = Counter(item["recommendation"] for item in mechanisms.values())
@@ -924,6 +1059,7 @@ def build_report(root: Path, args: argparse.Namespace) -> dict[str, Any]:
         "workflow_summary": workflow_summary,
         "component_registry": component_registry,
         "mechanisms": mechanisms,
+        "signal_classes": signal_classes,
         "human_decisions": human_decisions,
         "human_decision_required": any(
             clean(item.get("decision_level")).lower() in {"surface-required", "answer-required", "risk-acceptance-required"}

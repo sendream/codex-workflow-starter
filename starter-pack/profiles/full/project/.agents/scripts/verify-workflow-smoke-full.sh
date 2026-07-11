@@ -48,7 +48,9 @@ for filename in sys.argv[1:]:
 PY
 }
 
-if [[ -x "$ROOT/.agents/scripts/verify-workflow-smoke.sh" ]]; then
+if [[ "${WORKFLOW_BASE_SMOKE_ALREADY_RUN:-0}" == "1" ]]; then
+  pass "base workflow smoke already owned by the source self-check"
+elif [[ -x "$ROOT/.agents/scripts/verify-workflow-smoke.sh" ]]; then
   require_contains ".agents/scripts/verify-workflow-smoke.sh" 'base-authoritative-smoke-20260611' "base workflow smoke is current, not stale full-profile fork"
   if "$ROOT/.agents/scripts/verify-workflow-smoke.sh"; then
     pass "base workflow smoke passes before full-only checks"
@@ -61,6 +63,7 @@ fi
 
 require_file ".agents/scripts/verify-workflow-smoke-fast.sh"
 require_file ".agents/scripts/hook-dispatch.sh"
+require_file ".agents/scripts/portable.sh"
 require_file ".agents/scripts/verify-hooks-runtime.sh"
 require_file ".agents/scripts/check-workflow-dirty.sh"
 require_file ".agents/scripts/planning-hook.py"
@@ -93,7 +96,7 @@ require_contains ".agents/scripts/hook-dispatch.sh" 'verify-workflow-smoke-fast\
 if (
   fixture="$SMOKE_TMP/stop-fast-fixture"
   mkdir -p "$fixture/.agents/scripts" "$fixture/.agent-state/flags"
-  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$fixture/.agents/scripts/hook-dispatch.sh"
+  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
   cat > "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'fast-runner-sentinel\n'
@@ -118,7 +121,7 @@ fi
 if (
   fixture="$SMOKE_TMP/stop-fallback-fixture"
   mkdir -p "$fixture/.agents/scripts" "$fixture/.agent-state/flags"
-  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$fixture/.agents/scripts/hook-dispatch.sh"
+  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
   cat > "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'fast-runner-should-not-run\n'
@@ -143,7 +146,7 @@ fi
 if (
   fixture="$SMOKE_TMP/stop-failure-fixture"
   mkdir -p "$fixture/.agents/scripts" "$fixture/.agent-state/flags"
-  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$fixture/.agents/scripts/hook-dispatch.sh"
+  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
   cat > "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'fast-runner-failed\n'
@@ -169,7 +172,7 @@ fi
 if (
   fixture="$SMOKE_TMP/stop-stale-lock-fixture"
   mkdir -p "$fixture/.agents/scripts" "$fixture/.agent-state/flags/workflow.lock"
-  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$fixture/.agents/scripts/hook-dispatch.sh"
+  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
   cat > "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'fast-runner-after-stale-lock\n'
@@ -180,7 +183,10 @@ printf 'base-runner-should-not-run\n'
 EOF
   chmod +x "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" "$fixture/.agents/scripts/verify-workflow-smoke.sh"
   printf '999999\n' > "$fixture/.agent-state/flags/workflow.lock/pid"
-  touch -d '2025-01-01 00:00:00' "$fixture/.agent-state/flags/workflow.lock"
+  python3 - "$fixture/.agent-state/flags/workflow.lock" <<'PY'
+import os, sys
+os.utime(sys.argv[1], (1, 1))
+PY
   printf 'dirty\n' > "$fixture/.agent-state/flags/workflow-dirty.flag"
   printf '{}\n' | CODEX_WORKFLOW_LOCK_STALE_SECONDS=1 sh "$fixture/.agents/scripts/hook-dispatch.sh" stop > "$fixture/stop-output.json"
   grep -q 'fast-runner-after-stale-lock' "$fixture/.agent-state/flags/latest-smoke.log" &&
@@ -196,7 +202,7 @@ fi
 if (
   fixture="$SMOKE_TMP/stop-failure-no-python-fixture"
   mkdir -p "$fixture/.agents/scripts" "$fixture/.agent-state/flags" "$fixture/bin"
-  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$fixture/.agents/scripts/hook-dispatch.sh"
+  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
   cat > "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'fast-runner-failed-without-python\n'
@@ -207,7 +213,7 @@ EOF
 printf 'base-runner-should-not-run\n'
 EOF
   chmod +x "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" "$fixture/.agents/scripts/verify-workflow-smoke.sh"
-  for cmd in bash cat date dirname mkdir mktemp pwd rm rmdir; do
+  for cmd in bash cat date dirname mkdir mktemp pwd rm rmdir stat; do
     ln -s "$(command -v "$cmd")" "$fixture/bin/$cmd"
   done
   printf 'dirty\n' > "$fixture/.agent-state/flags/workflow-dirty.flag"
@@ -314,9 +320,13 @@ fi
 
 if (
   mkdir -p "$SMOKE_TMP/project/.agents/scripts" "$SMOKE_TMP/project/.agent-state/flags"
-  cp "$ROOT/.agents/scripts/check-workflow-dirty.sh" "$SMOKE_TMP/project/.agents/scripts/check-workflow-dirty.sh"
-  touch -d '2026-01-01 00:00:00.100000000' "$SMOKE_TMP/project/.agent-state/flags/workflow-smoke.last"
-  touch -d '2026-01-01 00:00:00.900000000' "$SMOKE_TMP/project/.agents/scripts/check-workflow-dirty.sh"
+  cp "$ROOT/.agents/scripts/check-workflow-dirty.sh" "$ROOT/.agents/scripts/portable.sh" "$SMOKE_TMP/project/.agents/scripts/"
+  python3 - "$SMOKE_TMP/project/.agent-state/flags/workflow-smoke.last" "$SMOKE_TMP/project/.agents/scripts/check-workflow-dirty.sh" <<'PY'
+import os, pathlib, sys
+pathlib.Path(sys.argv[1]).touch()
+os.utime(sys.argv[1], (1_767_225_600.1, 1_767_225_600.1))
+os.utime(sys.argv[2], (1_767_225_600.9, 1_767_225_600.9))
+PY
   sh "$SMOKE_TMP/project/.agents/scripts/check-workflow-dirty.sh" --quiet >/dev/null
 ); then
   pass "workflow dirty checker detects same-second workflow asset changes"

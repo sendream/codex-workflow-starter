@@ -20,6 +20,27 @@ class MarkdownTableError(ValueError):
         super().__init__(f"{message}{suffix}")
 
 
+def non_fenced_line_mask(lines: list[str]) -> list[bool]:
+    visible: list[bool] = []
+    fence_char = ""
+    fence_length = 0
+    for line in lines:
+        match = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if fence_char:
+            visible.append(False)
+            if re.fullmatch(rf" {{0,3}}{re.escape(fence_char)}{{{fence_length},}}[ \t]*", line):
+                fence_char = ""
+                fence_length = 0
+            continue
+        if match:
+            fence_char = match.group(1)[0]
+            fence_length = len(match.group(1))
+            visible.append(False)
+            continue
+        visible.append(True)
+    return visible
+
+
 def clean_cell(value: str) -> str:
     value = value.strip()
     if value.startswith("`") and value.endswith("`") and len(value) >= 2:
@@ -83,17 +104,18 @@ def is_separator_row(cells: list[str]) -> bool:
 def parse_markdown_tables(text: str, *, strict: bool = False) -> list[MarkdownTable]:
     tables: list[MarkdownTable] = []
     lines = text.splitlines()
+    visible = non_fenced_line_mask(lines)
     index = 0
 
     while index < len(lines):
         line = lines[index].strip()
-        if not line.startswith("|"):
+        if not visible[index] or not line.startswith("|"):
             index += 1
             continue
 
         start = index + 1
         table_lines: list[tuple[int, str]] = []
-        while index < len(lines) and lines[index].strip().startswith("|"):
+        while index < len(lines) and visible[index] and lines[index].strip().startswith("|"):
             table_lines.append((index + 1, lines[index].strip()))
             index += 1
 
@@ -103,6 +125,8 @@ def parse_markdown_tables(text: str, *, strict: bool = False) -> list[MarkdownTa
         header = split_markdown_table_row(table_lines[0][1])
         separator = split_markdown_table_row(table_lines[1][1])
         if not is_separator_row(separator):
+            if strict:
+                raise MarkdownTableError("Markdown table separator is malformed", line=table_lines[1][0])
             continue
         if strict and len(separator) != len(header):
             raise MarkdownTableError("Markdown table separator column count mismatch", line=table_lines[1][0])

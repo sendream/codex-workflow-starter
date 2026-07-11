@@ -1,0 +1,157 @@
+# Workflow Module: reviewer-governance
+
+Runtime authority: detailed reference only; project `AGENTS.md` remains routing authority.
+Default loading: no; read only when the matching gate or task phase is active.
+State boundary: no task state, runner authority, or delivery approval.
+
+## Review-to-Implementation Authorization Gate
+Review / audit / 评估 / 核查 / 审查 / 复盘类任务默认是只读任务。该 gate 用来防止“审查发现问题”被误读成“可以直接修代码”。
+
+触发条件：
+- 用户目标是审查、评估、核查、复盘、还原执行过程、判断是否符合 workflow，或只要求总结 / 提方案。
+- Gemini、子 agent、第三方专家、本地 reviewer、ship-check 或 code review 输出 finding 后，准备从 finding 裁决转入修改文件。
+- 用户在 review 上下文中说“继续推进 / 开始优化 / 按你的建议”，但没有明确说“实现 / 修复 / 改代码 / 更新文件 / 部署 / 提交”。
+
+规则：
+- 业务项目路径只授权读取核查，不授权写入该项目。
+- `accepted` finding 只表示主 Codex 认可该问题存在；它不是 implementation authorization。
+- S0 / S1 只提高修复紧迫性，不绕过用户授权、写入范围、Push Gate 或 Sensitive Operations。
+- 转入实现前必须明确：目标 repo/path、允许写入范围、禁止动作、是否允许测试 / 构建 / 部署、是否允许 commit / push。
+- `high` / `release`、业务项目写入、生产 / 外部系统、多个 reviewer finding 或长会话时，在 `progress.md` 记录 `Review / Audit Boundary`。
+
+记录口径：
+- `Mode=review-only / plan-only` 时，只能读、分析、在回复中写报告或草案计划；不得修改 `task_plan.md` / `progress.md` / `findings.md`，不得写业务源码或执行交付动作。
+- `Mode=report-write-only` 时，只能写用户指定的单个报告 artifact；必须记录 `Write authorization=report-only`、`Authorization source`、`Allowed write scope`、`Finding disposition policy=accepted-as-finding-only` 和 `Transition decision=report-write-only`；不得写三文件、业务源码或执行交付动作。
+- `Mode=implementation-authorized` 时，必须同时记录 `Write authorization=task/session`、`Authorization source`、`Allowed write scope`、`Finding disposition policy=implementation-approved` 和 `Transition decision=implement-authorized`。
+- 可用 `.agents/scripts/validate-review-authorization.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger --format json` 检查 review/audit 任务是否在无授权情况下出现实现证据。
+## Role Reviewer / Policy-Auto Review
+本节是 `AGENTS.md#G16_ROLE_REVIEWER` 触发后的执行语义权威；顶层触发、gate id 和冲突裁决仍以项目根 `AGENTS.md` 为准。`isolated reviewer` 是 legacy compatibility alias，新文本应优先使用 `Role Reviewer`。
+
+Role Reviewer 是 `enhanced-review` 的条件增强项，不是默认 gate、主流程或第二事实源。
+
+`Multi-Agent Role Assessment` 是 isolated reviewer 的角色化评估口径，不是新的 workflow、编队机制或实现授权。主 Codex 仍负责上下文、计划、实现、证据维护和最终裁决；子 agent / 外部 reviewer 只做只读 challenge。
+
+Capability Fact Rule：
+- `reviewer_count`、`campaign_count` 和 `implementation_worker_count` 的默认值都是 `0`。
+- `assessment required` 只表示必须记录是否需要 reviewer；它不是启动许可，也不等于已启动。
+- `preferred` 只是 trigger decision；只有同时具备 start authority、runtime tool capability、runtime policy permission、valid Agent Brief、valid Reviewer Policy、valid packet validator、预算 / stop condition 和主 Codex 本轮明确裁决时，才可写 `Start required=yes` 并启动。pre-start 能力事实缺失时写 `Start required=no` 和 typed non-start `Start result`；已启动或启动后超时 / incomplete 时写 `Start required=yes`。
+- 任一 pre-start 能力事实缺失时，记录 typed non-start result：`tool-unavailable / runtime-policy-blocked / explicit-delegation-required / packet-invalid / brief-invalid / validator-failed`；用户明确拒绝或撤销 reviewer 启动时记录 `explicit-denied`；并执行本地 fallback。已启动后未完成时记录 `review-incomplete / reviewer-timeout / budget-exceeded` 等 post-start incomplete result。
+
+Role-aware policy：
+- `isolated reviewer` 可以按角色聚焦，不新增 Multi-Agent 状态源；角色只决定 reviewer 问什么，主状态仍是 `task_plan.md` / `findings.md` / `progress.md`。
+- 可选角色：`requirements`、`plan-consistency`、`architecture`、`qa`、`security`、`release`、`knowledge`、`docs-api`、`mixed`。
+- 默认启动数为 0；满足 Capability Fact Rule 后最多启动 1 个 reviewer；只有 `Risk Tier=release + Impact Scope=external-system` 且风险面明显不同，才允许 2 个不同角色 reviewer；超过 2 个必须用户明确点名并给出范围 / 时间 / token 预算。
+- reviewer 只输出 finding；不得输出新计划、新进度、新 owner / due date 列表，且不得维护第二套状态源。
+
+Policy-Auto Read-Only Reviewer：
+- `Policy-Auto Reviewer` 是由本 `AGENTS.md` / workflow 预授权的内部只读 reviewer；适用于 `high / release / external-system` 且主 Codex 判断独立审查能降低风险时。
+- `policy-auto` 只适用于内部 Codex 只读 reviewer：repo-read、diff / evidence / waiver / release-source review；不得写文件、修改三文件、部署、push、访问 secrets 或创建第二状态源。
+- `policy-auto` 是项目级预授权，不能覆盖 system / developer / tool policy，也不能把项目预授权等同为用户显式委派。实际启动内部 Codex subagent 前必须同时满足项目 start authority 和当前运行时工具调用政策。
+- 外部模型 reviewer（Gemini / Claude / 第三方 CLI/API）不自动等同于 `policy-auto`；必须使用 `external-standing-opt-in`、任务授权或会话授权，且只能读取脱敏 packet。
+- implementation worker、写代码、deploy / DB write / push / external-write、secrets 访问、超过 reviewer 数量上限，仍需用户明确授权。
+- 术语收敛：`Role Reviewer` 是实际只读子 agent；`Multi-Agent Role Assessment` 是是否需要 Role Reviewer 的评估记录；`Policy-Auto` 是内部只读 Role Reviewer 的 start authority；`enhanced-review` 是 code review 风险档位；`Review / Audit Boundary` 是从审查转实现的写入授权门。
+
+Role Trigger Matrix：
+
+| 场景 | 策略 |
+|---|---|
+| fast path / low | 不启动子 agent；只允许 `micro-local-check`，除非用户明确要求只读 reviewer 且 start authority / runtime policy 允许 |
+| standard 普通改动 | 默认不启动；需求易误解、字段契约、跨层行为时可评估 1 个 `requirements` 或 `qa` reviewer |
+| high | 必须记录 assessment；默认 0-1 个最相关 reviewer |
+| high + auth / DB / data flow / core behavior | 倾向评估 `security` / `architecture` / `qa` 其中 1 个 |
+| release | 必须 assessment；默认本地 S0/S1 red-team，必要时 `release` reviewer |
+| Risk Tier=release + Impact Scope=external-system + deploy/auth/DB/dirty/waiver/长会话 | preferred；内部只读 reviewer 走 `policy-auto`，packet 合规且工具可用时启动 1-2 个不同视角 reviewer |
+| 批量独立文件 / package / incident 审计 | 可用只读 batch reviewer；写入 worker 默认禁用 |
+| implementation worker | 默认禁用；只有用户明确授权且写入范围完全隔离时试点 |
+
+Required assessment：
+- `Risk Tier` 为 `high` / `release`，或 `Impact Scope=external-system` 的任务必须评估是否需要 isolated reviewer；必须评估不等于必须启动。
+- `Risk Tier` 为 `high` / `release`，或 `Impact Scope=external-system` 的任务必须记录 `## Isolated Reviewer` assessment；有 active 三文件写权限时记录到 `progress.md`，`review-only / plan-only` 且无三文件写授权时记录到最终回复或指定 `report-write-only` artifact。这是 assessment gate，不是自动启动 gate。
+- `Risk Tier=release + Impact Scope=external-system` 且涉及 auth / permission / tenant isolation、DB / migration / data repair、deploy / rollback / container replacement、多个 waiver / tooling gap、长会话、混合脏工作区或复杂 WSL / Windows / SSH / Docker 证据时，优先 isolated reviewer。
+- 命中触发条件后，内部只读 reviewer 只有在 Capability Fact Rule 全部满足时才可按 `policy-auto` 启动，不再逐次询问用户；外部模型 reviewer、写入、deploy、DB、push、secrets 或超过数量上限仍需用户明确授权。
+- `Authorization scope` 固定为 `none / policy-auto / task / session / external-standing-opt-in / revoked`。`policy-auto` 来源是 `AGENTS.md Policy-Auto Reviewer`，仅用于内部 Codex 只读 reviewer；`task` / `session` 来自用户明确授权；`external-standing-opt-in` 来自项目级外部模型 opt-in，并写入 `Authorization source`。这些授权都不是永久全局授权，必须绑定当前 active task / run_id / repo path，任务切换、目标路径变化、权限扩大、跨会话恢复或进入 external-write 时自动失效。
+- `preferred + Authorization scope=policy-auto/task/session/external-standing-opt-in` 还不够；只有 Capability Fact Rule 全部满足时，`Start required=yes`。若 pre-start 能力事实缺失，写 `Start required=no` 和 typed `Start result`（`tool-unavailable / runtime-policy-blocked / explicit-delegation-required / packet-invalid / brief-invalid / validator-failed` 等）、具体原因和 fallback；用户明确拒绝或撤销 reviewer 启动时写 `Authorization scope=revoked`、`Start required=no`、`Start result=explicit-denied` 和拒绝证据。`packet-invalid / brief-invalid / validator-failed` 必须有 packet validator 证据，`tool-unavailable / runtime-policy-blocked / explicit-delegation-required` 可在 packet 创建前记录。若已启动但超时 / 中断 / incomplete / 预算耗尽，写 `Start required=yes` 和 `review-incomplete / reviewer-timeout / budget-exceeded` 等 post-start result。不得再用“未授权”作为 unavailable 理由。旧 `started / unavailable / incomplete / not-authorized` 只作为兼容读取，新记录使用 typed start result。
+- `policy-auto` 启动前必须有 valid Agent Brief、valid Reviewer Policy 和 valid packet。Agent Brief 约束“本次 reviewer 要回答什么、属于什么 task class、何时停止、是否拥有状态”；Reviewer Policy 约束“能做什么”。Agent Brief 缺失、stop condition 空泛、ownership 越权或 task class 为 `scoped-implementation` 时，不得启动，只能记录 `brief-invalid` / `packet-invalid` 并走 fallback。
+- reviewer / campaign 必须记录 `runtime_enforced_budget` 或等价说明：区分 hard-timeout / hard-turn-limit / hard-file-limit 与 prompt-soft-limit / manual-fallback，避免把软 stop condition 误当执行层硬限制。
+- 如果优先 isolated reviewer 但未启动，必须记录 typed non-start result / fallback，或给出明确 `not-needed` 理由；不得静默跳过。
+- 如果当前运行时工具政策限制未满足，主 Codex 不得调用 subagent；记录 `Authorization scope=policy-auto`、`Runtime policy status=explicit-delegation-required` 或 `runtime-policy-blocked`、`Start result=explicit-delegation-required` 或 `runtime-policy-blocked`、本地 S0/S1 fallback。不得记录为 `tool-unavailable`，也不得写成“policy-auto 未授权”。
+- assessment 结构校验入口：`.agents/scripts/validate-reviewer-assessment.py --root <project> --task-plan task_plan.md --progress progress.md --strict-trigger --format json`。它只验证 high / release 是否记录 assessment，不启动 reviewer。
+- docs / copy / comments、formatting、小 bug、低风险重构、已知模块 focused test fix 不默认触发。
+
+Review packet：
+- 启动前由主 Codex 在 `.agent-state/runs/<run_id>/role-review/<role>/` 准备受控 packet；旧 `.agent-state/runs/<run_id>/isolated-review/` 只作为兼容路径读取。角色以 `Agent Brief.role` 为准，不再从目录名或 `Review Scope` 派生。
+- 最小文件：`review-packet.md`、`diff.patch`、`changed-files.txt`、`evidence-ledger.md`、`waivers.md`、`dirty-worktree-summary.json`。
+- `review-packet.md` 至少包含 Task、Risk Tier、Impact Scope、Goal、Negative Constraints、Files to review、Evidence、Reviewer task。
+- `review-packet.md` 的 `Agent Brief` 是 reviewer 启动合同，也是唯一角色来源：`role`、`task_class`、`goal`、`context`、`ownership`、`output_format`、`stop_condition`。只读 packet 的 `task_class` 仅允许 `exploration / review / verification / handoff`；`scoped-implementation` 不属于只读 Role Reviewer packet，未来若支持写入 worker 必须另建 packet 和显式授权规则。
+- `Agent Brief` 的 `ownership` 在只读 / policy-auto 下只能是 `finding-only` 或 `no-state-ownership`；子 agent 不拥有计划、进度、完成判断、三文件或代码写入权。
+- `Agent Brief` 的 `stop_condition` 必须包含明确刹车条件，例如 `max files`、`max time`、`max findings`、`packet insufficient` 或 `secret suspicion`；“finish review” 这类空泛停机条件无效。
+- packet 只放 task contract、当前 diff、Changed Files Manifest、Final Evidence Ledger、waiver、dirty summary、rollback / deploy evidence 摘要。
+- 需要 behavior 摘要时，只能从 `task_plan.md` 派生 `role-review-scenario-packet.md` 只读快照；唯一权威源仍是 `task_plan.md`，快照不得成为第二套 behavior contract。
+- 不放完整聊天历史、无关长日志、原始 `.env` / `.env.*`、私钥、token、production credentials、未脱敏 HAR / trace、数据库 dump。
+- 如果 reviewer 需要判断 secret 是否误提交，只给文件路径、git status、dirty classifier 结果或已脱敏摘要。
+- packet 结构校验入口：`.agents/scripts/validate-role-review-packet.py --root <project> --packet .agent-state/runs/<run_id>/role-review/<role> --format json`。旧 `.agent-state/runs/<run_id>/isolated-review` 只作为兼容路径读取。它只检查必需文件、脱敏边界、Agent Brief、Reviewer Policy、Output Contract 和 finding 结构，不启动 reviewer。`--strict` 或 `--risk-tier high|release` 会额外要求完整 `Agent Brief`、`Output Contract` 与 `Review Evidence Index`；light reviewer packet 可以省略这些 strict 表。
+
+Reviewer boundary：
+- 只读：Read、rg / grep、git diff / status、三文件、evidence artifact 摘要。
+- 禁止：Write / Edit、commit / push、deploy、docker compose up/down、数据库写入、访问 secrets、创建新计划或新状态源、自动改写主计划。
+- packet 必须声明机器可读 `Reviewer Policy`：`repo_write_scope=none`、packet result artifact 边界、允许动作、禁止动作和 no-second-state-source；可用 `validate-role-review-packet.py` 校验。
+- 默认预算：只读当前 diff + 三文件 + evidence，不做全仓扫描，不追溯完整聊天历史，不生成新计划。
+- 超过时间 / token / 文件范围时，标记 `review-incomplete`，不自动阻断。
+- reviewer prompt 必须短且自包含，写清审查问题、文件范围、输出格式和预算；不要依赖中途 `interrupt` 后恢复上下文。
+- 如果 xhigh reviewer 超时或被打断后丢失上下文，按 `review-incomplete` / `reviewer-timeout` 处理，执行 fallback，而不是把残缺输出升级为 pass。
+
+Codex subagent model policy：
+- 默认不指定 `model`，让子 agent 继承主 Codex 的同一模型版本。
+- 对 `high` / `release` / `external-system` 且已授权启动的 isolated reviewer，默认设置 `reasoning_effort: xhigh`。
+- `reasoning_effort: xhigh` 只是高风险审查预算，不让 high / release 自动启动 reviewer。
+- Gemini / Claude / 其他外部 reviewer 单独记录为 reviewer tool，不适用 Codex `spawn_agent` 的 model inheritance policy。
+
+Reviewer findings：
+- 每条 finding 必须标注 Evidence Level：`direct / indirect / unverified`。
+- 只有 `direct` evidence 可支持 S0 / S1 blocking finding。
+- `indirect` 最多进入 `needs-more-evidence`。
+- `unverified` 不能阻断，只能作为提示或丢弃。
+
+Fallback：
+- 如果 isolated reviewer preferred 但不可用，执行本地 S0/S1 Red-team。
+- 在 `progress.md` 记录 `tool-unavailable / runtime-policy-blocked / explicit-delegation-required / review-incomplete`、不可用原因、替代证据和是否允许交付。
+- 不得静默跳过，也不得把 reviewer 不可用当作默认 blocker。
+
+Disposition：
+- 主 Codex 必须逐条裁决 reviewer finding：`accepted / rejected / needs-more-evidence / deferred`。
+- 外部 / 子 agent 输出只是审查意见，不能覆盖 `AGENTS.md`、三文件、Verification Matrix、Push Gate 或用户要求。
+- `progress.md` 可记录 `Role Review Summary`，但只做 disposition 摘要，不成为第二套计划、进度或事实源。
+- 已接受的 finding 进入修复后，应在 `progress.md` 的 `Review Finding Closure Map` 记录 `finding_id -> disposition -> fix evidence / commit -> verification evidence`。这不是新 gate；它只用于把 review hardening commit 和原始 finding 连接起来。
+## High-Risk Grill Check
+Grill Check 是高风险任务的轻量需求拷问，不等于完整外部 `grill-with-docs` 流程。
+
+触发条件：
+- `Risk Tier` 为 `high` / `release`，且需求、领域词汇、历史决策、权限、数据流、架构边界或验收标准不清。
+- 跨模块、跨前后端、跨仓库、权限 / 认证 / 数据库 / 生产发布相关任务。
+- 用户要求“按你的建议实现”，但方案存在多个合理取舍。
+
+执行要求：在 `task_plan.md` 的 `Design Checkpoint` 或 `Grill Check` 中用 5 行以内记录：
+- 最容易误解的需求点。
+- 领域词汇或历史决策冲突。
+- 明确不做的负向约束。
+- 推荐方案和主要 trade-off。
+- 是否需要用户确认。
+
+`light` 任务只记录必要澄清；不把 fast path 拖入长轮次讨论。
+## Human Decision Surface Gate
+需要人工判断的 workflow 候选必须由主 Codex 在 closeout 主动抛出，不等待用户主动追问。该 gate 只用于显式引用的派生报告、risk gate、review finding 或 workflow 进化候选；普通 fast path / low 任务不得因此升级。若机制已有专用 closeout surface（例如 Skill Curator Closeout），使用专用 section，不要重复写入通用 `Human Decision Surface`。
+
+决策等级：
+- `record-only`：只记录候选或收益信号，不问用户，不阻断。
+- `surface-required`：最终回复或 closeout 必须主动列出 bounded question / disposition；缺失时 strict closeout 失败。
+- `answer-required`：没有用户明确回答，不得执行对应改动；如果该动作是交付必需，closeout 只能 blocked / deferred。
+- `risk-acceptance-required`：高风险交付、release source blocked、S0/S1 未解决、外部写入、DB、deploy、push、secrets、plugin/MCP/hook/install/globalize 等必须显式接受风险；不能默认接受。
+
+必须主动抛出的场景：
+- `workflow-value-report.py` 产生 `human_decision_required=true` 或 `human_decisions[].decision_level=surface-required/answer-required/risk-acceptance-required`，且报告被本轮三文件引用。
+- `skill-curator-report.py` 产生 `human_needed` 时使用 `progress.md#Skill Curator Closeout`，它是专用 human-decision surface；不要同时复制到通用 `Human Decision Surface`。
+- review-only / audit / plan-only 转 implementation/write/deploy/commit/push。
+- Requirement Reconciliation 需要人工判断、release source blocked、S0/S1 未处置、Sensitive Operations 或 external skill/plugin/MCP/hook/install/globalize。
+- 准备删除、弱化、默认化、全局化、安装或扩大权限任何 workflow gate、skill、plugin、hook、Structural Index / Graphify / CodeGraph 行为。
+
+`Human Decision Surface` 记录必须包含：`decision_id`、source、level、surfaced、default recommendation、bounded options、disposition、authorization scope 和 evidence。保守默认值应优先是 `record-only`、`defer`、`narrow-trigger`、`ask-user` 或 `blocked`；不能把 `record-only` 当作写入 / 发布 / 安装授权。任何 `user-approved` disposition 必须写明授权范围。

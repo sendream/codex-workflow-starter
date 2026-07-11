@@ -173,6 +173,7 @@ def summary_markdown(
 
 | field | value |
 |---|---|
+| archive_schema_version | 1 |
 | task_id | {task_id} |
 | status | {status} |
 | task_path | {task_path} |

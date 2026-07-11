@@ -61,6 +61,7 @@ case-58-skill-evolution-curator.md
 case-59-external-eval-advisory.md
 case-60-harness-component-registry.md
 case-61-held-out-manifest-boundary.md
+case-62-workflow-evolution-chain.md
 "
 
 pass() {
@@ -86,8 +87,17 @@ require_contains() {
 
 run_behavior_evals() {
   behavior_tmp=$(mktemp -d)
-  mkdir -p "$behavior_tmp/.agents/references" "$behavior_tmp/.agents/scripts"
+  mkdir -p "$behavior_tmp/.agents/references" "$behavior_tmp/.agents/scripts" "$behavior_tmp/.agents/skills/ship-check"
+  cp "$ROOT/AGENTS.md" "$behavior_tmp/AGENTS.md"
+  cp "$ROOT/code_review.md" "$behavior_tmp/code_review.md"
+  cp -a "$ROOT/.agents/references/workflow" "$behavior_tmp/.agents/references/workflow"
+  cp "$ROOT/.agents/references/validator-map.md" "$behavior_tmp/.agents/references/validator-map.md"
+  cp "$ROOT/.agents/skills/ship-check/SKILL.md" "$behavior_tmp/.agents/skills/ship-check/SKILL.md"
   cp "$ROOT/.agents/scripts/markdown_table.py" "$behavior_tmp/.agents/scripts/markdown_table.py"
+  cp "$ROOT/.agents/scripts/markdown_document.py" "$behavior_tmp/.agents/scripts/markdown_document.py"
+  cp "$ROOT/.agents/scripts/validator_result.py" "$behavior_tmp/.agents/scripts/validator_result.py"
+  cp "$ROOT/.agents/scripts/harness_components.py" "$behavior_tmp/.agents/scripts/harness_components.py"
+  cp "$ROOT/.agents/scripts/run_manifest_contract.py" "$behavior_tmp/.agents/scripts/run_manifest_contract.py"
   cp "$ROOT/.agents/scripts/workflow_routing.py" "$behavior_tmp/.agents/scripts/workflow_routing.py"
   cp "$ROOT/.agents/scripts/context-select.py" "$behavior_tmp/.agents/scripts/context-select.py"
   cp "$ROOT/.agents/scripts/tooling-router.py" "$behavior_tmp/.agents/scripts/tooling-router.py"
@@ -144,7 +154,11 @@ assert data["inputs"]["task_class"] == "release"
 assert data["inputs"]["risk_tier"] == "release"
 assert data["inputs"]["impact_scope"] == "external-system"
 assert "AGENTS.md" in must
-assert ".agents/references/workflow-details.md" in must
+assert ".agents/references/workflow/routing-planning.md" in must
+assert ".agents/references/workflow/reviewer-governance.md" in conditional
+assert ".agents/references/workflow/verification-evidence.md" in conditional
+assert data["unresolved_required"] == []
+assert data["budget"]["status"] == "within-budget"
 assert "code_review.md" in conditional
 assert ".agents/skills/ship-check/SKILL.md" in conditional
 assert ".agents/references/tooling-map.md" in conditional
@@ -1765,6 +1779,14 @@ run_python_behavior_evals() {
   fi
 }
 
+run_harness_modularization_evals() {
+  if python3 "$ROOT/.agents/evals/behavior/run_harness_modularization_evals.py"; then
+    pass "behavior eval: harness modularization contracts pass"
+  else
+    fail "behavior eval: harness modularization contracts pass"
+  fi
+}
+
 if [ ! -d "$EVAL_DIR" ]; then
   fail "missing eval directory: .agents/evals"
 else
@@ -1803,6 +1825,7 @@ fi
 
 run_behavior_evals
 run_python_behavior_evals
+run_harness_modularization_evals
 
 if [ "$FAILURES" -gt 0 ]; then
   printf '\nWorkflow evals failed: %d failure(s)\n' "$FAILURES" >&2

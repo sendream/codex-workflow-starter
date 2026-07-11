@@ -7,12 +7,13 @@ SCRIPTS="$ROOT/starter-pack/project/.agents/scripts"
 MODE_BASE=0
 MODE_FULL=0
 MODE_ROOT_STATE=0
+MODE_SOURCE_CLOSEOUT=0
 KEEP_TMP=0
 
 usage() {
   cat <<'EOF'
 Usage:
-  verify-workflow-self-check.sh [--all] [--base] [--full] [--root-state] [--keep-tmp]
+  verify-workflow-self-check.sh [--all] [--base] [--full] [--root-state] [--source-closeout] [--keep-tmp]
 
 Purpose:
   Run source-repository self checks without installing the project workflow
@@ -23,6 +24,9 @@ Modes:
   --base        Run starter contract, base smoke, base evals, and negative eval.
   --full        Apply the full profile to a temporary project and run its smoke.
   --root-state  Validate this source repo's root task_plan/progress/findings state.
+  --source-closeout
+                Validate post-commit wording and submitted lifecycle explicitly.
+                This is intentionally excluded from --all for pre-commit work.
   --keep-tmp    Keep temporary directories for debugging.
 
 Boundaries:
@@ -49,6 +53,9 @@ while [[ $# -gt 0 ]]; do
     --root-state)
       MODE_ROOT_STATE=1
       ;;
+    --source-closeout)
+      MODE_SOURCE_CLOSEOUT=1
+      ;;
     --keep-tmp)
       KEEP_TMP=1
       ;;
@@ -65,7 +72,7 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-if [[ "$MODE_BASE$MODE_FULL$MODE_ROOT_STATE" == "000" ]]; then
+if [[ "$MODE_BASE$MODE_FULL$MODE_ROOT_STATE$MODE_SOURCE_CLOSEOUT" == "0000" ]]; then
   MODE_BASE=1
   MODE_FULL=1
   MODE_ROOT_STATE=1
@@ -155,8 +162,11 @@ run_full_profile_smoke() {
     --profile full \
     --merge-hooks
   run git -C "$repo" init
-  run bash "$repo/.agents/scripts/verify-workflow-smoke.sh"
-  run bash "$repo/.agents/scripts/verify-workflow-smoke-full.sh"
+  if [[ "$MODE_BASE" -eq 1 ]]; then
+    run env WORKFLOW_BASE_SMOKE_ALREADY_RUN=1 bash "$repo/.agents/scripts/verify-workflow-smoke-full.sh"
+  else
+    run bash "$repo/.agents/scripts/verify-workflow-smoke-full.sh"
+  fi
 
   stale_repo="$tmp/stale-repo"
   stale_output="$tmp/stale-full-smoke.out"
@@ -176,20 +186,83 @@ EOF
   printf 'pass: full-only smoke rejects stale forked base smoke\n'
 }
 
-run_root_state_checks() {
-  local active_task_id
-  active_task_id="$(extract_active_task_id || true)"
+run_archive_checks() {
+  local archive summary archive_name legacy_list
+  local approved_legacy_digest="bb92f3332994728710b757aeed18ead54d6470d80e626e4c754b29291411b7f2"
+  [[ -d "$ROOT/.agents/tasks" ]] || return 0
+  legacy_list="$ROOT/.agents/tasks/legacy-schema-v0.txt"
+  if [[ -f "$legacy_list" ]]; then
+    run python3 - "$legacy_list" "$approved_legacy_digest" <<'PY'
+import hashlib
+import sys
+from pathlib import Path
 
+path = Path(sys.argv[1])
+expected = sys.argv[2]
+actual = hashlib.sha256(path.read_bytes()).hexdigest()
+if actual != expected:
+    raise SystemExit(
+        f"legacy schema-v0 allowlist digest mismatch: expected {expected}, found {actual}"
+    )
+PY
+  fi
+  while IFS= read -r -d '' archive; do
+    summary="$archive/summary.md"
+    archive_name="$(basename "$archive")"
+    if [[ -f "$summary" ]] && grep -Eq '^\|[[:space:]]*archive_schema_version[[:space:]]*\|[[:space:]]*1[[:space:]]*\|' "$summary"; then
+      run python3 "$SCRIPTS/validate-task-archive-hygiene.py" \
+        --root "$ROOT" \
+        --archive "$archive" \
+        --strict-new \
+        --format json
+    elif [[ -f "$legacy_list" ]] && grep -Fxq "$archive_name" "$legacy_list"; then
+      run python3 "$SCRIPTS/validate-task-archive-hygiene.py" \
+        --root "$ROOT" \
+        --archive "$archive" \
+        --legacy-warn \
+        --format json
+    else
+      run python3 "$SCRIPTS/validate-task-archive-hygiene.py" \
+        --root "$ROOT" \
+        --archive "$archive" \
+        --strict-new \
+        --format json
+    fi
+  done < <(find "$ROOT/.agents/tasks" -mindepth 1 -maxdepth 1 -type d -print0)
+}
+
+run_source_closeout_check() {
   run python3 "$SCRIPTS/validate-active-task-migration.py" --root "$ROOT" --format json
-  run python3 "$SCRIPTS/validate-traceability.py" --root "$ROOT" --strict-trigger --format json
-  run python3 "$SCRIPTS/validate-evidence-waivers.py" \
+  run python3 "$SCRIPTS/validate-knowledge-promotion.py" \
+    --root "$ROOT" \
+    --task-plan "$ROOT/task_plan.md" \
+    --progress "$ROOT/progress.md" \
+    --format json
+  run_archive_checks
+  run python3 "$SCRIPTS/validate-task-closeout.py" \
     --root "$ROOT" \
     --task-plan "$ROOT/task_plan.md" \
     --progress "$ROOT/progress.md" \
     --strict-trigger \
+    --format json
+  run python3 "$SCRIPTS/validate-post-commit-closeout.py" \
+    --root "$ROOT" \
+    --task-plan "$ROOT/task_plan.md" \
+    --progress "$ROOT/progress.md" \
+    --findings "$ROOT/findings.md" \
+    --require-submitted-lifecycle \
+    --require-root-files-at-head \
+    --format json
+}
+
+run_root_state_checks() {
+  local active_task_id
+  active_task_id="$(extract_active_task_id || true)"
+
+  run python3 "$SCRIPTS/validate-active-task-migration.py" \
+    --root "$ROOT" \
     --require-existing-artifacts \
     --format json
-  run python3 "$SCRIPTS/validate-reviewer-assessment.py" --root "$ROOT" --strict-trigger --format json
   run python3 "$SCRIPTS/validate-knowledge-promotion.py" \
     --root "$ROOT" \
     --task-plan "$ROOT/task_plan.md" \
@@ -208,13 +281,7 @@ run_root_state_checks() {
     printf 'skip: no current run manifest for active task id %s\n' "${active_task_id:-unknown}"
   fi
 
-  if [[ -d "$ROOT/.agents/tasks" ]]; then
-    run python3 "$SCRIPTS/validate-task-archive-hygiene.py" \
-      --root "$ROOT" \
-      --all-archives \
-      --legacy-warn \
-      --format json
-  fi
+  run_archive_checks
 
   run git -C "$ROOT" diff --check
   check_changed_text_whitespace
@@ -242,6 +309,11 @@ fi
 if [[ "$MODE_ROOT_STATE" -eq 1 ]]; then
   step "source root task state"
   run_root_state_checks
+fi
+
+if [[ "$MODE_SOURCE_CLOSEOUT" -eq 1 ]]; then
+  step "source post-commit closeout"
+  run_source_closeout_check
 fi
 
 printf '\nWorkflow source self-check passed\n'

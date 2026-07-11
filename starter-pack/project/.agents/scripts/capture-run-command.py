@@ -13,6 +13,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from run_manifest_contract import (
+    candidate_file_sha256,
+    validate_candidate_result_artifact,
+    validate_workflow_attribution,
+)
+
 
 RUN_ID_CHARS = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-")
 SHELL_PROGRAMS = {"sh", "bash", "dash", "zsh", "ksh", "pwsh", "powershell"}
@@ -136,6 +142,7 @@ def write_manifest(
     linked_acceptance_ids: list[str],
     linked_scenario_ids: list[str],
     blocked_reason: str = "not-needed",
+    workflow_attribution: dict[str, str] | None = None,
 ) -> Path:
     manifest = {
         "schema_version": 1,
@@ -167,6 +174,8 @@ def write_manifest(
         "estimated_cost": {"status": "unavailable"},
         "external_lookup_ledger": [],
     }
+    if workflow_attribution is not None:
+        manifest["workflow_attribution"] = workflow_attribution
     manifest_path = run_dir / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return manifest_path
@@ -183,6 +192,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--acceptance-id", action="append", default=[], help="Acceptance id linked to this run. May repeat.")
     parser.add_argument("--scenario-id", action="append", default=[], help="Scenario id linked to this run. May repeat.")
     parser.add_argument("--timeout", type=float, default=None, help="Optional timeout in seconds.")
+    parser.add_argument("--component-id", default="", help="Optional workflow mechanism attribution.")
+    parser.add_argument("--candidate-id", default="", help="Optional workflow change candidate id.")
+    parser.add_argument("--candidate-ref", default="", help="Optional project-relative candidate artifact whose digest binds evolution evidence.")
+    parser.add_argument("--candidate-result-ref", default="", help="Project-relative command-produced candidate evaluation JSON under this run directory.")
+    parser.add_argument("--attribution-phase", default="", help="Optional baseline/validation/pilot/rollback-check phase.")
+    parser.add_argument("--task-epoch", default="", help="Optional current/migration/legacy attribution epoch.")
     parser.add_argument("command", nargs=argparse.REMAINDER, help="Command argv after --.")
     return parser.parse_args(argv)
 
@@ -194,6 +209,7 @@ def main(argv: list[str]) -> int:
     if not safe_run_id(run_id):
         print(f"capture-run-command: unsafe run id: {run_id}", file=sys.stderr)
         return 2
+    run_dir = root / ".agent-state" / "runs" / run_id
     command = list(args.command)
     if command and command[0] == "--":
         command = command[1:]
@@ -202,10 +218,65 @@ def main(argv: list[str]) -> int:
         print(f"capture-run-command: rejected command: {error}", file=sys.stderr)
         return 2
 
+    attribution_values = (args.component_id, args.candidate_id, args.attribution_phase, args.task_epoch)
+    workflow_attribution: dict[str, str] | None = None
+    if any(attribution_values):
+        if not all(attribution_values):
+            print(
+                "capture-run-command: workflow attribution fields are all-or-none: "
+                "--component-id --candidate-id --attribution-phase --task-epoch",
+                file=sys.stderr,
+            )
+            return 2
+        workflow_attribution = {
+            "candidate_id": args.candidate_id,
+            "component_id": args.component_id,
+            "phase": args.attribution_phase,
+            "task_epoch": args.task_epoch,
+        }
+        if args.candidate_ref:
+            candidate_sha256, candidate_error = candidate_file_sha256(root, args.candidate_ref)
+            if candidate_error or candidate_sha256 is None:
+                print(f"capture-run-command: {candidate_error or 'invalid candidate_ref'}", file=sys.stderr)
+                return 2
+            workflow_attribution["candidate_sha256"] = candidate_sha256
+            workflow_attribution["candidate_ref"] = args.candidate_ref
+        if args.attribution_phase in {"validation", "pilot", "rollback-check"}:
+            if not args.candidate_ref:
+                print(
+                    "capture-run-command: validation/pilot/rollback-check attribution requires --candidate-ref",
+                    file=sys.stderr,
+                )
+                return 2
+            if not args.candidate_result_ref:
+                print(
+                    "capture-run-command: validation/pilot/rollback-check attribution requires --candidate-result-ref",
+                    file=sys.stderr,
+                )
+                return 2
+            result_path = root / args.candidate_result_ref
+            try:
+                result_path.resolve().relative_to(run_dir.resolve())
+            except ValueError:
+                print("capture-run-command: candidate-result-ref must stay under this run directory", file=sys.stderr)
+                return 2
+            if args.candidate_ref not in command or args.candidate_result_ref not in command:
+                print(
+                    "capture-run-command: attributed validation command must receive candidate_ref and candidate_result_ref as exact argv tokens",
+                    file=sys.stderr,
+                )
+                return 2
+        attribution_errors = validate_workflow_attribution(workflow_attribution)
+        if attribution_errors:
+            print("capture-run-command: " + "; ".join(attribution_errors), file=sys.stderr)
+            return 2
+    elif args.candidate_ref or args.candidate_result_ref:
+        print("capture-run-command: candidate refs require complete workflow attribution", file=sys.stderr)
+        return 2
+
     cwd = Path(args.cwd) if args.cwd else root
     if not cwd.is_absolute():
         cwd = root / cwd
-    run_dir = root / ".agent-state" / "runs" / run_id
     if (run_dir / "manifest.json").exists():
         print(f"capture-run-command: run manifest already exists: {run_dir / 'manifest.json'}", file=sys.stderr)
         return 2
@@ -244,6 +315,31 @@ def main(argv: list[str]) -> int:
         stderr_path.write_text(str(exc) + "\n", encoding="utf-8")
         status = "fail"
         blocked_reason = "command-not-found"
+    if workflow_attribution is not None and args.attribution_phase in {"validation", "pilot", "rollback-check"}:
+        result_sha256, result_error = candidate_file_sha256(root, args.candidate_result_ref)
+        candidate_result_errors: list[str] = []
+        if result_error or result_sha256 is None:
+            candidate_result_errors.append(result_error or "candidate result digest unavailable")
+        else:
+            workflow_attribution["candidate_result_ref"] = args.candidate_result_ref
+            workflow_attribution["candidate_result_sha256"] = result_sha256
+            candidate_result_errors.extend(
+                validate_candidate_result_artifact(
+                    run_dir / "manifest.json",
+                    {
+                        "workflow_attribution": workflow_attribution,
+                        "status": status,
+                        "exit_code": exit_code,
+                    },
+                )
+            )
+        if candidate_result_errors:
+            with stderr_path.open("a", encoding="utf-8") as handle:
+                handle.write("\ncandidate result validation failed: " + "; ".join(candidate_result_errors) + "\n")
+            if exit_code == 0:
+                exit_code = 3
+            status = "fail"
+            blocked_reason = "candidate-result-invalid"
     completed_at = utc_now()
     duration_ms = int((time.monotonic() - started) * 1000)
     summary = args.summary or f"command exited {exit_code}"
@@ -263,6 +359,7 @@ def main(argv: list[str]) -> int:
         linked_acceptance_ids=args.acceptance_id,
         linked_scenario_ids=args.scenario_id,
         blocked_reason=blocked_reason,
+        workflow_attribution=workflow_attribution,
     )
     print(str(manifest.relative_to(root)))
     return exit_code

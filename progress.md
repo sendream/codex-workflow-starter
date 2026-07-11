@@ -1,69 +1,235 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260707-workflow-noise-attribution`
-- Lifecycle state: active
+- Active task id: `20260710-harness-modularization-p0-p2`
+- Lifecycle state: ready_to_submit
 
 | item | value |
 |---|---|
-| active_task_id | `20260707-workflow-noise-attribution` |
-| phase | validation |
-| status | validation-pass |
-| active_slice_id | noise-attribution |
-| rollover_state | not-needed |
-| rollover_target | not-needed |
-| last_updated | 2026-07-07 |
-| summary | Added report-only noise and value attribution hardening so audits distinguish current outcomes from legacy debt, structure-only signals, and trial-feature noise. |
-| Task closeout status | pending-final-summary |
-| Archive status | not-needed |
-| Next Action | final response with validation evidence; commit/sync only if user explicitly requests it |
+| active_task_id | `20260710-harness-modularization-p0-p2` |
+| phase | closeout |
+| status | ready_to_submit |
+| active_slice_id | not-needed |
+| last_updated | 2026-07-10 |
+| Task closeout status | ready-to-submit |
+| Archive status | archive-deferred until user-directed submission |
+| Next Action | Await explicit commit/push instruction; no business-project or global-Codex-Home sync is authorized in this task. |
 
 ## Workflow Trace
 | step | status | evidence | notes |
 |---|---|---|---|
-| intake | pass | user request | User approved next optimization and emphasized avoiding duplicate fixes for already-fixed source workflow issues. |
-| red checks | pass | contract/smoke/behavior failures | Missing report helper/docs, stale epoch attribution, and smoke JSON pipe bug failed before fixes. |
-| implementation | pass | Changed Files Manifest | Updated report-only scripts, smoke/contract/eval coverage, README, and validator map. |
-| regression repair | pass | behavior eval output | Fixed loose reference-only marker detection and smoke JSON validation. |
-| validation | pass | Run Evidence | Syntax, contract, smoke, behavior eval, and workflow eval orchestrator passed. |
+| intake | pass | user approval | User approved P0/P1/P2 implementation and multi-agent review. |
+| prior task migration | pass | `.agents/tasks/20260707-workflow-noise-attribution/` | Previous task history retained before root-state replacement. |
+| design / slice pre-review | pass | four bounded read-only reviews | Confirmed static modularization, no runtime conversion, and test-first slices. |
+| implementation | pass | `docs/evidence/20260710-harness-modularization.md` | All six slices implemented with focused negative fixtures. |
+| first whole-change post-review | pass | role-review packet and four reviewer reports | Accepted evidence, routing, portability, closeout, parser, and evolution-chain findings were fixed. |
+| final narrow post-review | pass | three bounded read-only reviewers | All three returned PASS after focused held-out, parser, and no-git apply fixes. |
+| task_closeout | pass | root-state validators and durable evidence | Pre-submit source task is ready; archive is deferred until user-directed submission. |
+| final validation | pass | starter contract / smoke / workflow eval / full overlay / root-state | All required source-repo checks passed. |
+
+## Review / Audit Boundary
+| item | value |
+|---|---|
+| Mode | implementation-authorized |
+| Write authorization | task |
+| Authorization source | user message with active task and repo path |
+| Allowed write scope | `/home/lsy/code/codex-workflow` workflow source files and root three-file state |
+| Prohibited actions | business-project-write / global-Codex-Home-write / deploy / commit / push / external-write |
+| Finding disposition policy | implementation-approved |
+| Transition decision | implement-authorized |
 
 ## Changed Files Manifest
-| path | type | reason |
-|---|---|---|
-| `task_plan.md` | workflow state | current task contract and verification matrix |
-| `findings.md` | workflow state | root-cause notes and decisions |
-| `progress.md` | workflow state | progress and evidence |
-| `starter-pack/project/.agents/scripts/workflow-value-report.py` | source script | split signal classes, epoch-aware recommendations, stricter archive marker detection |
-| `starter-pack/scripts/workflow-sync-audit.py` | source script | warning groups, scan budgets, unreadable `.codex` handling, bounded samples |
-| `starter-pack/project/.agents/scripts/agent-state-noise-report.py` | source script | new report-only `.agent-state` metadata/noise summary |
-| `starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | eval | regression coverage for value attribution and epoch handling |
-| `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | smoke | require and validate agent-state noise report |
-| `starter-pack/scripts/verify-starter-pack-contract.sh` | contract | require report helper/docs and sync-audit grouped output |
-| `starter-pack/README.md` | docs | document agent-state noise report |
-| `starter-pack/project/.agents/references/validator-map.md` | reference | index optional noise report |
+| category | files / source | status | notes |
+|---|---|---|---|
+| repo / branch / base | `/home/lsy/code/codex-workflow`, current branch/HEAD | checked | No branch or worktree was created. |
+| task-owned changes | starter-pack references, scripts, evals, templates, manifest, CI, README, root three files, durable evidence | checked | P0/P1/P2 approved source scope. |
+| pre-existing dirty files | `.agents/tasks/20260707-workflow-noise-attribution/`, earlier approved source changes included in current task baseline | reviewed | Preserved; no unrelated change was reverted. |
+| generated artifacts | `.agent-state/runs/20260710-harness-modularization/role-review/mixed/` | reviewed | Derived review packet only; ignored and not a state source. |
+| deployment package | none | checked | No release package or deployment. |
+| collaboration notes | multi-agent read-only reviewers | checked | Reviewers made no file edits. |
+
+## Review Ledger
+| slice | pre-review | implementation | post-review | disposition |
+|---|---|---|---|---|
+| S1 source closeout | pass | pass | pass after HEAD-binding and legacy allowlist fixes | accepted |
+| S2 context modules | pass | pass | pass after anti-downgrade and active-state budget fixes | accepted |
+| S3 shared contracts | pass | pass | pass after fence-aware parser and v1 status compatibility fixes | accepted |
+| S4 attribution/value | pass | pass | pass after stream, candidate, result, and terminal-status binding | accepted |
+| S5 portability/compat | pass | pass | pass after base apply, linked-worktree rollback, stat/containment, and macOS walk fixes | accepted |
+| S6 evolution chain | pass | pass | pass after plural-alias and rollback-target boundary fixes | candidate-result/adoption/rollback-target contract verified |
 
 ## Run Evidence
-| run_id | command | status | artifact / output | notes |
-|---|---|---|---|---|
-| noise-pycompile-20260707 | `python3 -m py_compile starter-pack/project/.agents/scripts/workflow-value-report.py starter-pack/scripts/workflow-sync-audit.py starter-pack/project/.agents/scripts/agent-state-noise-report.py starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | pass | terminal output | Python syntax passed. |
-| noise-bash-syntax-20260707 | `bash -n starter-pack/project/.agents/scripts/verify-workflow-smoke.sh starter-pack/scripts/verify-starter-pack-contract.sh` | pass | terminal output | Shell syntax passed. |
-| noise-contract-20260707 | `starter-pack/scripts/verify-starter-pack-contract.sh` | pass | `/tmp/codex-workflow-contract.out` | Contract checks passed. |
-| noise-smoke-20260707 | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | pass | `/tmp/codex-workflow-smoke.out` | Full starter project smoke passed. |
-| noise-behavior-20260707 | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py --include-optional-p2-reports` | pass | `/tmp/codex-workflow-behavior.out` | Optional P2 behavior evals passed. |
-| noise-workflow-evals-20260707 | `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | pass | `/tmp/codex-workflow-evals.out` | Workflow eval orchestrator passed. |
+| run_id | trace_id | tool / command | status | manifest / artifact | notes |
+|---|---|---|---|---|---|
+| not-needed | `20260710-validation` | focused modularization eval, complete behavior eval, starter contract, base smoke, workflow eval, full-profile self-check | pass | `docs/evidence/20260710-harness-modularization.md` | Durable source-repo command summary; individual commands were interactive local checks, not durable run manifests. |
 
-## Validation Matrix Status
-| acceptance | status | evidence |
+## Acceptance Evidence
+| acceptance item | scenario_id | case_class | evidence method | evidence location | result |
+|---|---|---|---|---|---|
+| R1 | not-needed | regression | command + review | `docs/evidence/20260710-harness-modularization.md` | pass |
+| R2 | not-needed | boundary | command + review | `docs/evidence/20260710-harness-modularization.md` | pass |
+| R3 | not-needed | compatibility | command + review | `docs/evidence/20260710-harness-modularization.md` | pass |
+| R4 | not-needed | contract | command + review | `docs/evidence/20260710-harness-modularization.md` | pass |
+| R5 | not-needed | failure-path | command + review | `docs/evidence/20260710-harness-modularization.md` | pass |
+| R6 | not-needed | compatibility | command + review | `docs/evidence/20260710-harness-modularization.md` | pass |
+| R7 | not-needed | permission-deny | command + review | `docs/evidence/20260710-harness-modularization.md` | pass |
+
+## Requirement Reconciliation
+| check_id | requirement_id / acceptance_id | scenario_id | compared sources | implementation / evidence checked | alignment_status | action / disposition | evidence |
+|---|---|---|---|---|---|---|---|
+| RC1 | R1 | not-needed | Requirement Contract / Negative Constraints | source closeout, archive policy, focused fixtures | pass | accept | `docs/evidence/20260710-harness-modularization.md` |
+| RC2 | R2 | not-needed | Requirement Contract / Negative Constraints | selector output, budget stages, anti-downgrade fixtures | pass | accept | `docs/evidence/20260710-harness-modularization.md` |
+| RC3 | R3 | not-needed | Requirement Contract / compatibility boundary | shared parsers/results and v1 manifests | pass | accept | `docs/evidence/20260710-harness-modularization.md` |
+| RC4 | R4 | not-needed | Requirement Contract / registry contract | architecture/mechanism/signal parity | pass | accept | `docs/evidence/20260710-harness-modularization.md` |
+| RC5 | R5 | not-needed | Requirement Contract / evidence boundary | stream, candidate, candidate-result and outcome validation | pass | accept | `docs/evidence/20260710-harness-modularization.md` |
+| RC6 | R6 | not-needed | Requirement Contract / portability boundary | Linux/macOS/WSL-compatible paths and full overlay | pass | accept | `docs/evidence/20260710-harness-modularization.md` |
+| RC7 | R7 | not-needed | Requirement Contract / no-runner boundary | explicit derived evolution chain and negative fixtures | pass | accept | `docs/evidence/20260710-harness-modularization.md` |
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| R1 | not-needed | regression | PASS | focused and source-state validators | PASS | `docs/evidence/20260710-harness-modularization.md` | HEAD-bound source closeout and pinned legacy compatibility. |
+| R2 | not-needed | boundary | PASS | selector fixtures | PASS | `docs/evidence/20260710-harness-modularization.md` | Active risk cannot be downgraded; required state/modules are budgeted. |
+| R3 | not-needed | compatibility | PASS | shared parser/result fixtures | PASS | `docs/evidence/20260710-harness-modularization.md` | Fence-aware parsing and v1 status compatibility. |
+| R4 | not-needed | contract | PASS | registry parity fixture | PASS | `docs/evidence/20260710-harness-modularization.md` | Static registry remains reference-only. |
+| R5 | not-needed | failure-path | PASS | adversarial outcome fixtures | PASS | `docs/evidence/20260710-harness-modularization.md` | Editable or unbound evidence cannot produce keep. |
+| R6 | not-needed | compatibility | PASS | apply/hook/Graphify/full-overlay fixtures | PASS | `docs/evidence/20260710-harness-modularization.md` | Linux/macOS/WSL-compatible semantics; no Windows claim. |
+| R7 | not-needed | permission-deny | PASS | evolution and held-out negative fixtures | PASS | `docs/evidence/20260710-harness-modularization.md` | No runner, auto-apply, state source, or default live eval. |
+
+## Test Evidence Gate
+| requirement | coverage_type | evidence | result | waiver / notes |
+|---|---|---|---|---|
+| pre-fix reproduction | regression / failure-path | focused tests observed red before each accepted repair | pass | none |
+| behavior / public-interface test | positive / boundary / negative / permission-deny / contract | 87 focused tests and 490 complete behavior assertions | pass | none |
+| end-to-end path evidence | compatibility | starter contract, base smoke, workflow eval, temporary full-profile apply/smoke | pass | none |
+| anti-overfit coverage | positive-plus-risk-case / contract verification | positive, negative, boundary, malformed, no-trigger and compatibility fixtures | pass | none |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | preferred |
+| Reason | risk / cross-package / workflow-source refactor / explicit multi-agent review |
+| Authorization scope | task |
+| Authorization source | user message |
+| Start required | yes |
+| Runtime policy status | allowed |
+| Start result | task-authorized-started |
+| Reviewer tool | Codex subagent |
+| Model policy | inherit-main-model |
+| Reasoning effort | inherited |
+| Timeout policy | review-incomplete |
+| Runtime-enforced budget | hard-timeout / hard-file-limit |
+| Input package | `.agent-state/runs/20260710-harness-modularization/role-review/mixed/` |
+| Packet validator status | pass |
+| Packet validator command | `validate-role-review-packet.py --root . --packet .agent-state/runs/20260710-harness-modularization/role-review/mixed --strict --risk-tier high --require-result --format json` |
+| Packet validator exit code | 0 |
+| Packet validator artifact | `.agent-state/runs/20260710-harness-modularization/role-review/mixed/packet-validator.json` |
+| Review focus | mixed |
+| Secret handling | metadata-only |
+| Verdict | pass |
+| Disposition | accepted |
+| Fallback | local S0/S1 red-team |
+
+## Reviewer Start Authority
+| item | value |
+|---|---|
+| Authority mode | task-authorized |
+| Authority source | user message |
+| Scope | read-only reviewer |
+| Active task id | `20260710-harness-modularization-p0-p2` |
+| Run ID | `20260710-harness-modularization` |
+| Repo path | `/home/lsy/code/codex-workflow` |
+| Authorized roles | mixed |
+| Max reviewers | explicit-budget |
+| External model allowed | no |
+| Expires | active task completion |
+| Runtime policy status | allowed |
+| Runtime-enforced budget | hard-timeout / hard-file-limit |
+
+Budget note: user explicitly authorized multi-agent review. The first whole-change review used four independent views and the final verification uses three narrow views, each bounded to at most 20 minutes and 30 files; no external reviewer was started.
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| mixed | high / explicit task authorization | `.agent-state/runs/20260710-harness-modularization/role-review/mixed/` | quality / security / test-coverage / portability / evidence integrity | pass | accepted | none |
+
+## Reviewer Calibration Summary
+| role | started | findings_total | accepted | rejected | needs_more_evidence | evidence_levels | incomplete_or_timeout | plan_changed? | notes |
+|---|---|---:|---:|---:|---:|---|---|---|---|
+| mixed | yes | 29 | 29 | 0 | 0 | direct:29 indirect:0 unverified:0 | one bounded review-incomplete result was superseded by narrower completed reviews | yes | Deduplicated accepted findings changed evidence binding, closeout, context, portability, parser and rollback contracts; final re-review passed. |
+
+## Review Finding Closure Map
+| finding_id | source | disposition | linked_acceptance_id | linked_scenario_id | linked_slice_id | case_class | fix evidence / commit | verification evidence | status |
+|---|---|---|---|---|---|---|---|---|---|
+| CLOSEOUT-HEAD / LEGACY-LIST | role-review | accepted | R1 | not-needed | S1 | regression | changed-files | focused source-closeout fixtures | verified |
+| CONTEXT-DOWNGRADE / STATE-BUDGET / MIGRATION-FINDINGS | role-review | accepted | R2 | not-needed | S2 | boundary | changed-files | focused selector/migration fixtures | verified |
+| MARKDOWN-FENCE / MANIFEST-V1 | role-review | accepted | R3 | not-needed | S3 | compatibility | changed-files | focused parser/manifest fixtures | verified |
+| VALUE-CANDIDATE-RESULT | role-review | accepted | R5 | not-needed | S4 | failure-path | changed-files | focused value/candidate-result fixtures | verified |
+| APPLY-PORTABLE / LINKED-ROLLBACK / GRAPHIFY-FAIL-CLOSED | role-review | accepted | R6 | not-needed | S5 | compatibility | changed-files | focused apply/Graphify fixtures | verified |
+| EVOLUTION-CONSUMPTION / ROLLBACK-BINDING / HELDOUT-ALIAS | role-review | accepted | R7 | not-needed | S6 | permission-deny | changed-files | focused evolution/held-out fixtures | verified |
+
+## Sensitive Operations
+| operation | risk | confirmation | rollback / mitigation |
+|---|---|---|---|
+| none | not-needed | not-needed | no deploy, DB, push, secret, external write, branch, or worktree operation |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | not-needed | no | not-needed |
+
+## Active Task Migration Check
+| item | value |
+|---|---|
+| Required | yes |
+| Trigger | workflow-sync / validator-upgrade / template-upgrade / hook-upgrade |
+| Validator | `.agents/scripts/validate-active-task-migration.py` |
+| Result | pass |
+| Migrated items | Behavior Scenarios / Final Evidence Ledger / Isolated Reviewer / Review Authorization |
+| Waiver / owner | none |
+
+## Tooling Gaps
+| tool class | status | reason | substitute evidence | owner / follow-up |
+|---|---|---|---|---|
+| none | not-needed | no required tool gap | deterministic local suites | not-needed |
+
+## Tooling Gap Debt
+| tool class | gap | first seen | repeat count | owner | alternative evidence | due / refresh when | status |
+|---|---|---:|---:|---|---|---|---|
+| none | not-needed | 2026-07-10 | 0 | not-needed | not-needed | not-needed | closed |
+
+## Execution Loop Health
+| item | value |
+|---|---|
+| exit_reason | completed |
+| failed_command_or_tool | none |
+| failure_signature | none |
+| retry_count | 0 |
+| changed_strategy | yes |
+| blocker | none |
+
+## Failure Loop Guard
+| issue | strikes | last evidence | next action | known-bad path status | environment debt status |
+|---|---|---|---|---|---|
+| none | 0 | focused/full suites green | continue | checked | not-needed |
+
+## Dirty Worktree Summary
+| category | count | action | notes |
+|---|---:|---|---|
+| sensitive | 0 | reviewed | no sensitive path detected in task-owned scope |
+| generated | 0 | excluded | pycache and temporary test directories are not delivery files |
+| workflow-state | 5 | included / reviewed | root three files, the previous task archive entry, and the pinned legacy archive allowlist |
+| source-or-doc | 56 | included / reviewed | task-owned starter-pack, docs, CI, eval, and evidence paths; directory counts are represented by Git status entries |
+| large | 0 | reviewed | no deployment package or large binary artifact |
+
+## Diff-to-Plan
+| check | result | notes |
 |---|---|---|
-| R1 | pass | behavior eval confirms structure/candidate/outcome signal separation |
-| R2 | pass | unknown-epoch archive negative fixture returns `needs-epoch-data`; current outcome-positive fixture can return `keep` |
-| R3 | pass | contract confirms warning groups and scan budget fields |
-| R4 | pass | smoke confirms report-only agent-state noise JSON and contract checks no writer/deleter/shell runner calls |
-| R5 | pass | contract/smoke/eval regression coverage passed |
+| changed files within planned scope | pass | All changes map to R1-R7 and S1-S6. |
+| negative constraints respected | pass | No runtime, second state source, business project, global home, deploy, commit, or push. |
+| unexpected files explained | pass | Previous archive and review packet are deliberate state/evidence artifacts. |
 
 ## Remaining Risk
-| risk | status | next handling |
-|---|---|---|
-| Business projects are not synced by this source task. | accepted | Sync/deployment remains a separate user-directed operation. |
-| Reports show evidence signals, not definitive business ROI. | accepted | Use matched current task cohorts before removing or promoting workflow mechanisms. |
-| Agent-state cleanup is not automated. | accepted | Cleanup/migration requires a separate explicit task and evidence review. |
+- Private held-out samples and live evaluators remain explicit experiments and are intentionally absent.
+- The broad source refactor retains compatibility entrypoints and v1 manifest reading; private held-out data and live evaluators remain intentionally outside the default workflow.

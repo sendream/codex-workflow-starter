@@ -1,0 +1,19 @@
+# Source-repository archive schema migration allowlist
+
+Reference-only one-time compatibility list for archives created before `archive_schema_version=1`.
+New archives must never be added here; they require schema v1 and strict validation.
+
+20260425-tooling-layer-design
+20260426-release-hygiene
+20260427-skill-creator-authoring
+20260427-workflow-hardening
+20260428-workflow-evidence-policy
+20260429-markitdown-document-ingestion
+20260517-wsl-known-bad-path-extraction
+20260608-business-sync-overlay-boundary-fix
+20260609-source-workflow-self-check
+20260609-test-evidence-diversity-hardening
+20260612-harness-quality-optimization
+20260612-mimo-agent-prompt-p0-p1
+20260612-quant-pilot-closeout-hardening
+20260620-closeout-manifest-hardening

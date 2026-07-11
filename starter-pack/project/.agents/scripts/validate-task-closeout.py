@@ -9,10 +9,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import markdown_document as md_doc
+import markdown_table as md_table
+import validator_result as vr
 import workflow_routing as wr
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
+CHILD_VALIDATOR_TIMEOUT_SECONDS = 120
 
 ACTIVE_TASK_PATTERNS = (
     re.compile(r"(?:Active task id|Current task|Current active task)\s*[:：]\s*`?([^`\n]+?)`?\s*$", re.IGNORECASE | re.MULTILINE),
@@ -317,22 +321,11 @@ def is_template_path(path: Path) -> bool:
 
 
 def extract_section(markdown_text: str, heading: str) -> list[str]:
-    lines = markdown_text.splitlines()
-    in_section = False
-    section: list[str] = []
-    for line in lines:
-        if line.strip() == heading:
-            in_section = True
-            continue
-        if in_section and line.startswith("## "):
-            break
-        if in_section:
-            section.append(line)
-    return section
+    return md_doc.section_lines(markdown_text, heading)
 
 
 def section_text(markdown_text: str, heading: str) -> str:
-    return "\n".join(extract_section(markdown_text, heading))
+    return md_doc.section_text(markdown_text, heading)
 
 
 def normalize_key(value: str) -> str:
@@ -340,29 +333,20 @@ def normalize_key(value: str) -> str:
 
 
 def split_markdown_row(line: str) -> list[str]:
-    return [clean(cell) for cell in line.strip().strip("|").split("|")]
+    return md_table.split_markdown_table_row(line)
 
 
 def is_separator_row(cells: list[str]) -> bool:
-    return bool(cells) and all(set(cell) <= {"-", ":", " "} for cell in cells)
+    return md_table.is_separator_row(cells)
 
 
 def extract_table(markdown_text: str, heading: str) -> list[dict[str, str]]:
-    header: list[str] | None = None
-    rows: list[dict[str, str]] = []
-    for line in extract_section(markdown_text, heading):
-        if not line.strip().startswith("|"):
-            continue
-        cells = split_markdown_row(line)
-        if header is None:
-            header = [normalize_key(cell) for cell in cells]
-            continue
-        if is_separator_row(cells):
-            continue
-        if len(cells) != len(header):
-            continue
-        rows.append(dict(zip(header, cells)))
-    return rows
+    return md_doc.table_dict_rows(
+        md_doc.section(markdown_text, heading),
+        strict=False,
+        normalize_key=normalize_key,
+        legacy_pipe_rows=True,
+    )
 
 
 def section_contains_table(section: list[str]) -> bool:
@@ -429,21 +413,7 @@ def scripts_dir(root: Path) -> Path:
 
 
 def run_validator(name: str, command: list[str], cwd: Path) -> dict[str, Any]:
-    result = subprocess.run(command, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    parsed: Any = None
-    try:
-        parsed = json.loads(result.stdout)
-    except json.JSONDecodeError:
-        parsed = None
-    return {
-        "name": name,
-        "command": command,
-        "returncode": result.returncode,
-        "status": "pass" if result.returncode == 0 else "fail",
-        "json": parsed,
-        "stdout": result.stdout.strip(),
-        "stderr": result.stderr.strip(),
-    }
+    return vr.run_json_validator(name, command, cwd, timeout=CHILD_VALIDATOR_TIMEOUT_SECONDS).as_dict()
 
 
 def run_ids_from_text(value: str) -> set[str]:
@@ -944,7 +914,7 @@ def validate_referenced_skill_curator_reports(
             "returncode": result["returncode"],
             "details": result["json"] if result["json"] is not None else result["stdout"],
         }
-        if result["returncode"] != 0:
+        if result["status"] != "pass":
             check["status"] = "fail"
             errors.append(f"skill curator report validator failed: {report_path}")
         else:
@@ -1552,7 +1522,7 @@ def validate(
                     "returncode": result["returncode"],
                     "details": result["json"] if result["json"] is not None else result["stdout"],
                 }
-                if result["returncode"] != 0:
+                if result["status"] != "pass":
                     errors.append("post_commit_closeout validator failed")
         return {
             "status": "pass" if not errors else "fail",
@@ -1690,7 +1660,7 @@ def validate(
             "returncode": result["returncode"],
             "details": result["json"] if result["json"] is not None else result["stdout"],
         }
-        if result["returncode"] != 0:
+        if result["status"] != "pass":
             errors.append(f"{name} validator failed")
 
     boundary_artifacts, boundary_errors = external_content_boundary_artifacts(task_plan_text, progress_text)
@@ -1713,7 +1683,7 @@ def validate(
             "returncode": result["returncode"],
             "details": result["json"] if result["json"] is not None else result["stdout"],
         }
-        if result["returncode"] != 0:
+        if result["status"] != "pass":
             checks["external_content_boundary"]["status"] = "fail"
             errors.append(f"external content boundary validator failed: {artifact}")
 
@@ -1763,7 +1733,7 @@ def validate(
             "returncode": result["returncode"],
             "details": result["json"] if result["json"] is not None else result["stdout"],
         }
-        if result["returncode"] != 0:
+        if result["status"] != "pass":
             checks["referenced_role_review_packets"]["status"] = "fail"
             errors.append(f"role review packet validator failed: {packet_rel}")
 
@@ -1790,7 +1760,7 @@ def validate(
             "returncode": result["returncode"],
             "details": result["json"] if result["json"] is not None else result["stdout"],
         }
-        if result["returncode"] != 0:
+        if result["status"] != "pass":
             checks["referenced_dynamic_agent_campaigns"]["status"] = "fail"
             errors.append(f"dynamic agent campaign validator failed: {campaign_path}")
 
@@ -1842,7 +1812,7 @@ def validate(
             "returncode": result["returncode"],
             "details": result["json"] if result["json"] is not None else result["stdout"],
         }
-        if result["returncode"] != 0:
+        if result["status"] != "pass":
             checks["referenced_run_manifests"]["status"] = "fail"
             errors.append(f"referenced run manifest failed: {run_id}")
 
@@ -1867,7 +1837,7 @@ def validate(
             "returncode": result["returncode"],
             "details": result["json"] if result["json"] is not None else result["stdout"],
         }
-        if result["returncode"] != 0:
+        if result["status"] != "pass":
             errors.append(f"archive hygiene failed: {archive}")
 
     return {

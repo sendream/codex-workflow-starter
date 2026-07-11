@@ -28,7 +28,7 @@ Usage boundary: project `AGENTS.md` 的 Gate Registry / Top-Level Routing 是触
 - `yes` 只在必需 evidence 完整且没有阻断 waiver 时给出；证据不完整时必须输出 `no` 或 `yes with conditions`。
 
 ## References Boundary
-- 本 skill 只做交付条件核对；代码质量判断回到 `code_review.md`，role reviewer 启动规则回到 `workflow-details.md#Role Reviewer / Policy-Auto Review`。
+- 本 skill 只做交付条件核对；代码质量判断回到 `code_review.md`，Role Reviewer 启动规则回到 `.agents/references/workflow/reviewer-governance.md`。
 - Release provenance、waiver、run evidence、dirty summary 和 final ledger 由 `progress.md` / `.agent-state/runs/<run_id>/` 承载；本 skill 只引用和判定，不创建第二状态源。
 - 项目部署规则、环境坑、稳定命令、回滚路径和长期交付约束属于 `.agents/references/`，不是 skill 固化事实。
 - 如果本 skill 与项目根 `AGENTS.md`、release validators 或 task closeout validator 冲突，以项目根 `AGENTS.md` 和 deterministic validators 为准。
@@ -52,7 +52,7 @@ Usage boundary: project `AGENTS.md` 的 Gate Registry / Top-Level Routing 是触
 - `.agents/references/project-conventions.md` / `common-pitfalls.md`：仅当涉及环境、构建、测试、部署、SSH、浏览器、外部命令或失败路径沉淀。
 - `Run Evidence` 和 `.agent-state/runs/<run_id>/manifest.json`：当验证证据、high/release、strict closeout 或 artifact-bearing run 需要可复核证据时读取；旧 `.agents/runs/<run_id>/...` 只做兼容读取。
 - `Grill Check`、`Test Evidence Gate`、`External Skill Intake`、`Environment Debt Status`、`Active Task Migration Check`：仅在对应 gate 被触发时读取。
-- Role Reviewer assessment：`Risk Tier=high/release` 或 `Impact Scope=external-system` 必须记录；只检查是否有 assessment、typed result 和 fallback，具体启动规则见 `workflow-details.md#Role Reviewer / Policy-Auto Review`。
+- Role Reviewer assessment：`Risk Tier=high/release` 或 `Impact Scope=external-system` 必须记录；只检查是否有 assessment、typed result 和 fallback，具体启动规则见 `.agents/references/workflow/reviewer-governance.md`。
 
 ### Release extension inputs
 - `Release Artifact Source Gate`、`Tooling Gaps`、`Browser / UI Evidence`、Release S0/S1 Red-team、rollback / deploy readiness。
@@ -117,7 +117,7 @@ H3. 如果当前 `Risk Tier` 是 `high` 或 `release`，先运行 `.agents/scrip
 H4. 如果 tooling map 中存在匹配的 `block` 工具，必须有通过记录或明确标记为不可交付；`release` 任务中匹配的 `secret-scan`、`dependency-scan` 或 `block` 工具 disabled / missing / skipped 时，必须写入 `Tooling Gaps` 或 `Verification Waivers`。
 H5. 将 `Verification Matrix`、补充脚本、人工 QA 和 waiver 合成交付口径；`high` / `release` / 多 waiver / 已触发 strict validator 的复杂任务必须写完整 `Final Evidence Ledger`。命令型 PASS 证据必须引用 `.agent-state/runs/<run_id>/manifest.json` 或 durable run artifact，不能写成 `manual note: command passed`。普通 `standard` 可记录 focused evidence 摘要，不因未展开完整 ledger 默认阻断。
 H6. 如果临时脚本作为交付证据，检查 `Verification Script Capture` 是否记录 captured path、sha256、command 和 output artifact；缺失时不得把脚本结果当作最终证据。
-H7. 如果当前任务是 `high` / `release`，或 `Impact Scope=external-system`，检查 Role Reviewer assessment 是否存在；有 active 三文件写权限时检查 `progress.md`，只读审查无写授权时检查最终回复或指定 `report-write-only` artifact。ship-check 只核对 assessment、typed start / non-start / incomplete result、fallback 和交付影响；完整启动细则见 `workflow-details.md#Role Reviewer / Policy-Auto Review`，可用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 检查结构。
+H7. 如果当前任务是 `high` / `release`，或 `Impact Scope=external-system`，检查 Role Reviewer assessment 是否存在；有 active 三文件写权限时检查 `progress.md`，只读审查无写授权时检查最终回复或指定 `report-write-only` artifact。ship-check 只核对 assessment、typed start / non-start / incomplete result、fallback 和交付影响；完整启动细则见 `.agents/references/workflow/reviewer-governance.md`，可用 `.agents/scripts/validate-reviewer-assessment.py --strict-trigger` 检查结构。
 H8. 如果最近同步 / 升级过 workflow 资产，且当前任务仍是 active complex/high/release，检查 Active Task Migration Check 是否通过；失败时不得给出无条件 `yes`，除非有明确迁移 waiver。
 H9. 如果已知坏环境已有稳定替代方案，检查 `Environment Debt Status` 是否记录坏环境、稳定替代方案、生产阶段策略、修复触发条件；如果交付中默认重试 / 修复坏环境且没有用户授权或环境修复目标，不得给出无条件 `yes`。
 H10. 如果引入外部 skill / tool，检查 `External Skill Intake` 是否说明 catalog-only、repo-local、tooling-router、rejected 或 trial 决策，以及权限边界。
@@ -144,7 +144,7 @@ R4. release extension 才同步 Release Artifact Source Gate、Tooling Gaps、En
 - 没有 evidence 的验收项不能被写成已满足；只允许写成未验证或 waiver。
 - 高风险 Grill Check 缺失或 Test Evidence Gate 缺少证据时，不能给出无条件 `yes`；只能写条件交付或 waiver。
 - 核心行为、权限 / 认证、字段契约、数据迁移、release 或回归只覆盖正向样例且没有 waiver / not-needed reason 时，不能给出无条件 `yes`。
-- `high` / `release` 或 `Impact Scope=external-system` 缺少 Role Reviewer assessment 记录时，不能给出无条件 `yes`；preferred reviewer 未启动或未完成时必须有 typed result、具体原因、本地 fallback 和交付影响。ship-check 不重复判定完整 Capability Fact Rule，细则以 `workflow-details.md` 和 reviewer validators 为准。
+- `high` / `release` 或 `Impact Scope=external-system` 缺少 Role Reviewer assessment 记录时，不能给出无条件 `yes`；preferred reviewer 未启动或未完成时必须有 typed result、具体原因、本地 fallback 和交付影响。ship-check 不重复判定完整 Capability Fact Rule，细则以 `.agents/references/workflow/reviewer-governance.md` 和 reviewer validators 为准。
 - 缺陷没有修复前复现证据、期望/实际、环境和修复后回归证据时，不能写成已关闭；最多写成 `waived` 或 `yes with conditions`。
 - 实际 diff 违反 `Negative Constraints` 且没有计划更新或用户确认时，不得给出无条件 `yes`。
 - `release` 任务没有 `Changed Files Manifest` 时，不得给出无条件 `yes`。

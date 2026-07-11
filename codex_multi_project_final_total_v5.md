@@ -53,7 +53,7 @@ Canonical runtime sources:
 |---|---|
 | 全局跨项目铁律 | `starter-pack/global/AGENTS.md` |
 | 项目根任务分流、Risk Tier、强路由、硬边界 | `starter-pack/project/AGENTS.md` |
-| 复杂任务执行细则 | `starter-pack/project/.agents/references/workflow-details.md` |
+| 复杂任务执行细则 | `starter-pack/project/.agents/references/workflow/*.md`（`workflow-details.md` 仅作旧锚点兼容索引） |
 | validator 选择入口 | `starter-pack/project/.agents/references/validator-map.md` |
 | 项目约定 / Source Root / Structural Index policy | `starter-pack/project/.agents/references/project-conventions.md` |
 | 常见坑 / known-bad / environment debt | `starter-pack/project/.agents/references/common-pitfalls.md` |
@@ -175,7 +175,7 @@ Role Reviewer 是高风险场景的只读 challenge，不是默认多 agent 编�
 权威规则：
 
 - 顶层触发和授权边界在 `starter-pack/project/AGENTS.md`；
-- 详细语义在 `workflow-details.md#Role Reviewer / Policy-Auto Review`；
+- 详细语义在 `.agents/references/workflow/reviewer-governance.md`；
 - 代码审查如何消费 finding 在 `code_review.md`；
 - 交付核对是否缺 assessment 在 `ship-check`。
 

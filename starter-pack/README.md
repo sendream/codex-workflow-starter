@@ -27,6 +27,14 @@ starter-pack/
 │  └─ .agents/
 │     ├─ references/
 │     │  ├─ workflow-details.md
+│     │  ├─ workflow/
+│     │  │  ├─ routing-planning.md
+│     │  │  ├─ context-memory.md
+│     │  │  ├─ reviewer-governance.md
+│     │  │  ├─ verification-evidence.md
+│     │  │  ├─ lifecycle-recovery.md
+│     │  │  ├─ tooling-safety.md
+│     │  │  └─ evolution-experiments.md
 │     │  ├─ project-conventions.md
 │     │  ├─ architecture-notes.md
 │     │  ├─ common-pitfalls.md
@@ -106,7 +114,7 @@ High / release 任务收口时，使用 `project/.agents/scripts/validate-eviden
 
 ## 开发过程减重原则
 
-- 项目 `AGENTS.md` 采用 thin-root：只保留任务分流、Risk Tier、强路由、否决规则和 Push Gate；细节迁到 `.agents/references/workflow-details.md`、skills、templates、`code_review.md` 和 `ship-check`。
+- 项目 `AGENTS.md` 采用 thin-root：只保留任务分流、Risk Tier、强路由、否决规则和 Push Gate；复杂细节按阶段放在 `.agents/references/workflow/` 七个模块中。`workflow-details.md` 仅保留旧入口兼容索引，不是默认加载的大文档；其它按需能力继续放在 skills、templates、`code_review.md` 和 `ship-check`。
 - 目标是降低每次会话的常驻上下文，不牺牲复杂任务能力；触发条件满足时必须按 `AGENTS.md` 的 Strong Routing Table 读取对应文件。
 - 小任务走 fast path：最小合理改动、最小必要验证、简洁汇报。
 - 复杂任务才走三文件：跨模块、需求不清、风险较高、需要 handoff 或需要交付核对时才升级。
@@ -370,6 +378,36 @@ Codex 被要求 commit / push 时，push 前必须完成 Push Gate：
 
 已有项目长期知识和项目 `.gitignore` 默认受保护：即使使用 `--overwrite` 更新 workflow overlay，也不会覆盖目标项目已有项目知识 references（如 `common-pitfalls.md`、`project-conventions.md`、`architecture-notes.md`、`feature-index.md`、`requirements-index.md`）或 `.gitignore`。`workflow-details.md`、`tooling-map.md`、`validator-map.md` 等 workflow-controlled references 会随 `--overwrite` 同步，避免业务项目持有旧 workflow 规则。workflow overlay 的本地排除规则会写入 `.git/info/exclude`；只有在你明确要用 starter 模板替换项目知识 references 或 `.gitignore` 时，才分别加 `--overwrite-references` / `--overwrite-gitignore`。业务项目同步通常不应使用这两个选项。
 
+### 已有项目升级
+
+已有项目不能使用“默认不覆盖”的新项目命令来升级，否则会保留旧 `AGENTS.md`、validators 和 hooks，同时只复制新增文件，形成新旧混装。升级 workflow-controlled overlay 时显式使用 `--overwrite`；项目知识 references 和 `.gitignore` 仍受保护：
+
+```bash
+./starter-pack/scripts/apply-starter-pack.sh \
+  --project-dir /path/to/your-repo \
+  --profile full \
+  --overwrite \
+  --merge-hooks \
+  --dry-run
+
+./starter-pack/scripts/apply-starter-pack.sh \
+  --project-dir /path/to/your-repo \
+  --profile full \
+  --overwrite \
+  --merge-hooks
+
+./starter-pack/scripts/workflow-sync-audit.py \
+  --project-dir /path/to/your-repo \
+  --profile full \
+  --strict \
+  --format json
+
+cd /path/to/your-repo
+python3 .agents/scripts/validate-active-task-migration.py --root . --require-existing-artifacts --format json
+```
+
+只有明确要替换业务项目自己的长期知识或 `.gitignore` 时，才额外使用 `--overwrite-references` / `--overwrite-gitignore`。升级成功不代表 active task 已迁移；存在 complex/high/release 三文件时继续运行 Active Task Migration Check。
+
 如果目标是中大型项目，推荐使用 full profile：
 
 ```bash
@@ -400,6 +438,18 @@ full profile 会启用较重的 planning automation，适合长期开发：
 - `Stop` 会在 `findings.md` 明显膨胀时提示摘要归档；不直接清空审计链
 - 受限 session-catchup 默认关闭，只能通过 `.agent-state/flags/planning-session-catchup.enabled` 或 `CODEX_PLANNING_CATCHUP=1` 显式启用；旧 `.agents/state/planning-session-catchup.enabled` 只做兼容读取
 - `.agents/scripts/verify-hooks-runtime.sh` 可诊断 hooks 运行态：`codex_hooks` feature flag、project trust、hook root、Python、`.agent-state/flags` 可写、strict flags、未知 hooks 和并发 hook 风险；默认只报告状态、不自动修改配置；需要门禁时显式加 `--fail-on-broken`、`--fail-on-degraded` 或 `--fail-on-duplicate-command-event`
+
+如果只需要会话定向和 Bash 事前敏感操作提醒，不需要 `PostToolUse` / `Stop` 自动化，可继续使用 full overlay，但渲染轻量 `assist` hook preset：
+
+```bash
+./starter-pack/scripts/apply-starter-pack.sh \
+  --project-dir /path/to/your-repo \
+  --profile full \
+  --merge-hooks \
+  --hook-preset assist
+```
+
+`assist` 不是第三套 overlay，也不会减少复制的 workflow 资产；它只从同一份 hook manifest 选择 `SessionStart`、`UserPromptSubmit` 和窄 `PreToolUse Bash`。当前便携性契约覆盖 Linux、macOS 和 WSL 中的 POSIX shell；不声明支持原生 Windows shell runtime。
 
 默认 `--profile full` 仍会复制 profile 内的 `.codex/hooks.json`，兼容旧接入方式。如果目标项目已有 hooks，推荐改用显式 merge，避免覆盖未知 hooks：
 

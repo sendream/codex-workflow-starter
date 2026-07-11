@@ -3,6 +3,7 @@ set -eu
 
 SCRIPT_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd)
 ROOT=$(CDPATH= cd "$SCRIPT_DIR/../.." && pwd)
+. "$SCRIPT_DIR/portable.sh"
 STATE_DIR="$ROOT/.agent-state/flags"
 LEGACY_STATE_DIR="$ROOT/.agents/state"
 LAST_FILE="$STATE_DIR/workflow-smoke.last"
@@ -13,67 +14,92 @@ MODE="${1:-report}"
 
 mkdir -p "$STATE_DIR"
 
-files_tmp=$(mktemp)
-trap 'rm -f "$files_tmp"' EXIT INT TERM
+asset_count=0
+scan_failed=0
+newer_asset=""
 
-append_file() {
+scan_file() {
   path=$1
-  if [ -f "$path" ]; then
-    printf '%s\n' "$path" >> "$files_tmp"
+  [ -f "$path" ] || return 0
+  asset_count=$((asset_count + 1))
+  if [ -n "${last_file:-}" ] && find "$path" -prune -newer "$last_file" -print | grep -q .; then
+    newer_asset=$path
   fi
 }
 
-append_dir() {
+scan_dir() {
   dir=$1
-  if [ -d "$dir" ]; then
-    find "$dir" -type f -print >> "$files_tmp"
+  [ -d "$dir" ] || return 0
+  listing=$(mktemp)
+  if ! find "$dir" -type f -print > "$listing" 2>/dev/null; then
+    scan_failed=1
+    rm -f "$listing"
+    return 0
+  fi
+  if [ -s "$listing" ]; then
+    asset_count=$((asset_count + 1))
+  fi
+  rm -f "$listing"
+  if [ -n "${last_file:-}" ]; then
+    newer=$(mktemp)
+    if ! find "$dir" -type f -newer "$last_file" -print > "$newer" 2>/dev/null; then
+      scan_failed=1
+    elif [ -s "$newer" ]; then
+      newer_asset=$dir
+    fi
+    rm -f "$newer"
   fi
 }
 
-append_file "$ROOT/AGENTS.md"
-append_file "$ROOT/.codex/hooks.json"
-append_dir "$ROOT/.agents/references"
-append_dir "$ROOT/.agents/skills"
-append_dir "$ROOT/.agents/templates"
-append_dir "$ROOT/.agents/evals"
-append_dir "$ROOT/.agents/scripts"
+if [ -f "$DIRTY_FLAG" ]; then
+  reason="workflow dirty flag exists"
+  dirty=1
+elif [ -f "$LAST_FILE" ]; then
+  last_file="$LAST_FILE"
+elif [ -f "$LEGACY_DIRTY_FLAG" ]; then
+  reason="legacy workflow dirty flag exists without a current success marker"
+  dirty=1
+elif [ -f "$LEGACY_LAST_FILE" ]; then
+  last_file="$LEGACY_LAST_FILE"
+else
+  reason="no successful workflow smoke marker"
+  dirty=1
+  last_file=""
+fi
 
-if [ ! -s "$files_tmp" ]; then
+if [ "${last_file:-}" ]; then
+  reason="workflow assets are clean"
+  dirty=0
+fi
+
+scan_file "$ROOT/AGENTS.md"
+scan_file "$ROOT/.codex/hooks.json"
+scan_dir "$ROOT/.agents/references"
+scan_dir "$ROOT/.agents/skills"
+scan_dir "$ROOT/.agents/templates"
+scan_dir "$ROOT/.agents/evals"
+scan_dir "$ROOT/.agents/scripts"
+
+if [ "$scan_failed" -eq 1 ]; then
+  reason="workflow assets could not be read"
+  dirty=1
+elif [ "$asset_count" -eq 0 ]; then
   reason="no workflow assets found"
   dirty=1
-else
-  if [ -f "$DIRTY_FLAG" ] || [ -f "$LEGACY_DIRTY_FLAG" ]; then
-    reason="workflow dirty flag exists"
-    dirty=1
-  elif [ -f "$LAST_FILE" ]; then
-    last_file="$LAST_FILE"
-  elif [ -f "$LEGACY_LAST_FILE" ]; then
-    last_file="$LEGACY_LAST_FILE"
-  else
-    reason="no successful workflow smoke marker"
-    dirty=1
-    last_file=""
-  fi
-
-  if [ "${last_file:-}" ]; then
-    reason="workflow assets are clean"
-    dirty=0
-    while IFS= read -r path; do
-      if [ -f "$path" ] && [ -n "$(find "$path" -prune -newer "$last_file" -print -quit)" ]; then
-        reason="$path is newer than the last workflow smoke"
-        dirty=1
-        break
-      fi
-    done < "$files_tmp"
-  fi
+elif [ -n "$newer_asset" ]; then
+  reason="$newer_asset contains workflow assets newer than the last workflow smoke"
+  dirty=1
 fi
 
 if [ "$dirty" -eq 1 ] && [ "$MODE" = "--mark" ]; then
-  printf '%s %s\n' "$(date -Iseconds)" "$reason" > "$DIRTY_FLAG"
+  printf '%s %s\n' "$(workflow_utc_now)" "$reason" > "$DIRTY_FLAG"
 fi
 
 if [ "$dirty" -eq 0 ] && [ "$MODE" = "--mark" ]; then
   rm -f "$DIRTY_FLAG"
+fi
+
+if [ "$dirty" -eq 0 ]; then
   rm -f "$LEGACY_DIRTY_FLAG" 2>/dev/null || true
 fi
 

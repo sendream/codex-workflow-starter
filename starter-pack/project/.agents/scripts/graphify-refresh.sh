@@ -22,6 +22,8 @@ EOF
 }
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/portable.sh"
 GRAPHIFY_BIN="${GRAPHIFY_BIN:-graphify}"
 DRY_RUN=0
 CONFIRMED=0
@@ -90,30 +92,65 @@ refuse_source() {
 }
 
 has_supported_code() {
-  find "$1" -type f ! -path '*/graphify-out/*' ! -path '*/.codegraph/*' ! -path '*/codegraph-out/*' \
+  local result
+  result=$(mktemp "${TMPDIR:-/tmp}/codex-graphify-code.XXXXXX")
+  if ! find "$1" -type f ! -path '*/graphify-out/*' ! -path '*/.codegraph/*' ! -path '*/codegraph-out/*' \
     \( -name '*.java' -o -name '*.kt' -o -name '*.scala' -o \
        -name '*.js' -o -name '*.jsx' -o -name '*.ts' -o -name '*.tsx' -o -name '*.vue' -o \
        -name '*.py' -o -name '*.go' -o -name '*.rs' -o -name '*.php' -o \
        -name '*.cs' -o -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) \
-    -print -quit | grep -q .
+    -print > "$result"; then
+    rm -f "$result"
+    return 2
+  fi
+  [[ -s "$result" ]]
+  status=$?
+  rm -f "$result"
+  return "$status"
 }
 
 latest_source_mtime() {
-  local latest
-
-  latest=$(
-    find "$1" -type f ! -path '*/graphify-out/*' ! -path '*/.codegraph/*' ! -path '*/codegraph-out/*' \
-      \( -name '*.java' -o -name '*.kt' -o -name '*.scala' -o \
-         -name '*.js' -o -name '*.jsx' -o -name '*.ts' -o -name '*.tsx' -o -name '*.vue' -o \
-         -name '*.py' -o -name '*.go' -o -name '*.rs' -o -name '*.php' -o \
-         -name '*.cs' -o -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) \
-      -exec stat -c '%Y' {} \; 2>/dev/null | sort -nr | head -n 1
-  )
-
-  if [[ -z "$latest" ]]; then
-    latest=0
+  local latest files stat_mode failures
+  files=$(mktemp "${TMPDIR:-/tmp}/codex-graphify-mtime.XXXXXX")
+  failures=$(mktemp "${TMPDIR:-/tmp}/codex-graphify-stat-failures.XXXXXX")
+  if stat -c '%Y' "$1" >/dev/null 2>&1; then
+    stat_mode=gnu
+  elif stat -f '%m' "$1" >/dev/null 2>&1; then
+    stat_mode=bsd
+  else
+    rm -f "$files" "$failures"
+    return 1
   fi
-
+  : > "$failures"
+  if ! find "$1" -type f ! -path '*/graphify-out/*' ! -path '*/.codegraph/*' ! -path '*/codegraph-out/*' \
+    \( -name '*.java' -o -name '*.kt' -o -name '*.scala' -o \
+       -name '*.js' -o -name '*.jsx' -o -name '*.ts' -o -name '*.tsx' -o -name '*.vue' -o \
+       -name '*.py' -o -name '*.go' -o -name '*.rs' -o -name '*.php' -o \
+       -name '*.cs' -o -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) \
+    -exec bash -c '
+      mode=$1; output=$2; failures=$3; shift 3
+      for file do
+        if [[ "$mode" == gnu ]]; then value=$(stat -c "%Y" "$file"); else value=$(stat -f "%m" "$file"); fi
+        if [[ $? -ne 0 ]] || ! printf "%s\n" "$value" >> "$output"; then
+          printf "failed\n" > "$failures"
+          exit 1
+        fi
+      done
+    ' bash "$stat_mode" "$files" "$failures" {} +; then
+    rm -f "$files" "$failures"
+    return 1
+  fi
+  if [[ -s "$failures" ]]; then
+    rm -f "$files" "$failures"
+    return 1
+  fi
+  rm -f "$failures"
+  if grep -Evq '^[0-9]+$' "$files"; then
+    rm -f "$files"
+    return 1
+  fi
+  latest=$(awk 'BEGIN { max=0 } $1 > max { max=$1 } END { print max }' "$files")
+  rm -f "$files"
   printf '%s\n' "$latest"
 }
 
@@ -198,7 +235,11 @@ TMP_METADATA="$METADATA.tmp"
   done
   printf -- '- Source snapshots:\n'
   for rel in "${VALIDATED[@]}"; do
-    printf -- '  - `%s`: `%s`\n' "$rel" "$(latest_source_mtime "$PROJECT_ROOT/$rel")"
+    if ! snapshot=$(latest_source_mtime "$PROJECT_ROOT/$rel"); then
+      rm -f "$TMP_METADATA"
+      fail "unable to read complete source mtime snapshot for $rel" 2
+    fi
+    printf -- '  - `%s`: `%s`\n' "$rel" "$snapshot"
   done
   printf '\n'
   printf 'After a successful refresh, update `.agents/references/project-conventions.md` manually:\n'

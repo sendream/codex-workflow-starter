@@ -10,6 +10,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from markdown_document import without_fenced_blocks
+
 
 ACTIVE_TASK_PATTERNS = (
     re.compile(r"(?:Active task id|Current task|Current active task)\s*[:：]\s*`?([^`\n]+?)`?\s*$", re.IGNORECASE | re.MULTILINE),
@@ -41,6 +43,7 @@ NON_STALE_CLOSEOUT_LINE_PATTERNS = (
     re.compile(r"^\s*(?:[-*]\s*)?(?:(?:下一步|Next Action|next action)[：:]\s*)?(?:no commit decision needed|not awaiting commit(?: decision)?|no uncommitted(?: changes)?(?: remain| remains)?|nothing to commit)(?:[.;]\s*(?:HEAD|upstream|origin|is synchronized|no uncommitted changes remain|clean).*)?[.;\s]*$", re.IGNORECASE),
     re.compile(r"^\s*(?:[-*]\s*)?(?:(?:下一步|Next Action|next action)[：:]\s*)?pre-commit phase;\s*no commit/push claim[.;\s]*$", re.IGNORECASE),
 )
+SUBMITTED_LIFECYCLE_STATES = {"submitted", "archived", "completed-and-submitted"}
 STATUS_SECTION_HEADINGS = {
     "task_plan.md": {
         "## Active Task Snapshot",
@@ -81,6 +84,7 @@ def read_optional(path: Path) -> str:
 
 def extract_active_task_id(*texts: str) -> str | None:
     for text in texts:
+        text = without_fenced_blocks(text)
         for pattern in ACTIVE_TASK_PATTERNS:
             match = pattern.search(text)
             if match:
@@ -94,6 +98,7 @@ def status_lines(filename: str, text: str) -> list[tuple[int, str]]:
     headings = STATUS_SECTION_HEADINGS.get(Path(filename).name, set())
     if not headings:
         return []
+    text = without_fenced_blocks(text)
     current_heading = ""
     selected: list[tuple[int, str]] = []
     for line_no, line in enumerate(text.splitlines(), start=1):
@@ -124,6 +129,19 @@ def stale_pre_commit_hits(named_texts: dict[str, str]) -> list[dict[str, str]]:
                     )
                     break
     return hits
+
+
+def extract_lifecycle_state(progress_text: str) -> str:
+    progress_text = without_fenced_blocks(progress_text)
+    patterns = (
+        re.compile(r"^\s*-\s*Lifecycle state\s*:\s*`?([^`\n]+?)`?\s*$", re.IGNORECASE | re.MULTILINE),
+        re.compile(r"^\s*\|\s*Lifecycle state\s*\|\s*`?([^|`]+?)`?\s*\|\s*$", re.IGNORECASE | re.MULTILINE),
+    )
+    for pattern in patterns:
+        match = pattern.search(progress_text)
+        if match:
+            return clean(match.group(1)).lower()
+    return ""
 
 
 def git_facts(root: Path) -> dict[str, Any]:
@@ -180,6 +198,24 @@ def matching_archives(root: Path, active_task_id: str | None) -> list[str]:
     return matches
 
 
+def root_files_not_at_head(root: Path, paths: list[Path]) -> list[str]:
+    drifted: list[str] = []
+    for path in paths:
+        try:
+            relative = path.resolve().relative_to(root).as_posix()
+        except ValueError:
+            drifted.append(str(path))
+            continue
+        tracked = run_git(root, ["ls-files", "--error-unmatch", "--", relative])
+        if tracked.returncode != 0:
+            drifted.append(relative)
+            continue
+        compared = run_git(root, ["diff", "--quiet", "HEAD", "--", relative])
+        if compared.returncode != 0:
+            drifted.append(relative)
+    return drifted
+
+
 def validate(
     root: Path,
     task_plan_path: Path,
@@ -188,6 +224,8 @@ def validate(
     require_upstream_synced: bool,
     require_archive: bool,
     require_clean_index: bool,
+    require_submitted_lifecycle: bool,
+    require_root_files_at_head: bool,
 ) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -196,6 +234,7 @@ def validate(
     findings_text = read_optional(findings_path) if findings_path else ""
     active_task_id = extract_active_task_id(task_plan_text, progress_text, findings_text)
     facts = git_facts(root)
+    lifecycle_state = extract_lifecycle_state(progress_text)
 
     if not facts["inside_work_tree"]:
         return {
@@ -220,6 +259,12 @@ def validate(
     if facts["head"] and stale_hits:
         errors.append("stale pre-commit status remains after HEAD commit; update/close/archive root three files before handoff")
 
+    if require_submitted_lifecycle and lifecycle_state not in SUBMITTED_LIFECYCLE_STATES:
+        errors.append(
+            "source closeout requires submitted lifecycle after HEAD commit; "
+            f"found {lifecycle_state or '<missing>'}"
+        )
+
     if require_upstream_synced:
         if not facts["upstream"]:
             errors.append("--require-upstream-synced requires an upstream branch")
@@ -228,6 +273,16 @@ def validate(
 
     if require_clean_index and facts["staged_count"]:
         errors.append("post-commit closeout requires an empty staged index")
+
+    root_file_drift = root_files_not_at_head(
+        root,
+        [path for path in (task_plan_path, progress_path, findings_path) if path is not None],
+    ) if require_root_files_at_head and facts["head"] else []
+    if root_file_drift:
+        errors.append(
+            "source closeout requires root task files to match HEAD; drifted or untracked: "
+            + ", ".join(root_file_drift)
+        )
 
     archives = matching_archives(root, active_task_id)
     if require_archive and not archives:
@@ -238,8 +293,10 @@ def validate(
         "errors": errors,
         "warnings": warnings,
         "active_task_id": active_task_id,
+        "lifecycle_state": lifecycle_state,
         "git": facts,
         "stale_pre_commit_hits": stale_hits,
+        "root_files_not_at_head": root_file_drift,
         "archives": archives,
     }
 
@@ -253,6 +310,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--require-upstream-synced", action="store_true", help="Fail unless HEAD and upstream are synchronized.")
     parser.add_argument("--require-archive", action="store_true", help="Require a matching .agents/tasks/<task-id> archive after commit.")
     parser.add_argument("--require-clean-index", action="store_true", help="Fail if files remain staged after commit.")
+    parser.add_argument(
+        "--require-submitted-lifecycle",
+        action="store_true",
+        help="Require progress Lifecycle state to be submitted, archived, or completed-and-submitted.",
+    )
+    parser.add_argument(
+        "--require-root-files-at-head",
+        action="store_true",
+        help="Require task_plan.md, progress.md, and findings.md to be tracked and identical to HEAD.",
+    )
     parser.add_argument("--format", choices=("text", "json"), default="text")
     return parser.parse_args(argv)
 
@@ -278,6 +345,8 @@ def main(argv: list[str]) -> int:
         require_upstream_synced=args.require_upstream_synced,
         require_archive=args.require_archive,
         require_clean_index=args.require_clean_index,
+        require_submitted_lifecycle=args.require_submitted_lifecycle,
+        require_root_files_at_head=args.require_root_files_at_head,
     )
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))

@@ -125,8 +125,8 @@ Refresh when: 工具链、目录结构、发布方式、评审规则或工程约
 - Required docs updates: 待填写
 - Required tests updates: 待填写
 - Tool-assisted checks: 以 `.agents/references/tooling-map.md` 为准；只有标记为 `block` 的工具失败才阻断交付
-- Pattern escalation: 同构模块或同一缺陷家族出现第 2 个时，按 `workflow-details.md` 记录 sibling audit 结论
-- Dependency/browser patches: 第三方 UI / DOM / 浏览器自动化 workaround 需按 `workflow-details.md` 先完成最小复现、官方 / 版本 / 配置确认和 wrapper / adapter 评估
+- Pattern escalation: 同构模块或同一缺陷家族出现第 2 个时，按 `workflow/lifecycle-recovery.md` 记录 sibling audit 结论
+- Dependency/browser patches: 第三方 UI / DOM / 浏览器自动化 workaround 需按 `workflow/tooling-safety.md` 先完成最小复现、官方 / 版本 / 配置确认和 wrapper / adapter 评估
 - Push Gate: Codex 被要求 push 前必须完成本地 Red-team checklist 和敏感操作检查；是否启用 git pre-push hook 由项目 owner 单独决定
 
 ## Forbidden shortcuts

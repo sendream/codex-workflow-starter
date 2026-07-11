@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from run_manifest_contract import FAIL_STATUSES, PASS_STATUSES, execution_outcome, validate_workflow_attribution
+
 
 PLACEHOLDERS = {"", "待填写", "pending", "missing", "required", "unknown"}
 VALID_STATUSES = {"pass", "passed", "fail", "failed", "skipped", "blocked", "waived", "not-needed"}
@@ -222,8 +224,16 @@ def validate_manifest(
         }
 
     run_dir = manifest_path.parent
+    errors.extend(validate_workflow_attribution(payload.get("workflow_attribution")))
     declared_id = declared_run_id(payload)
     run_id = manifest_run_id(payload, run_dir)
+    if declared_id and declared_id != run_dir.name:
+        severity_append(
+            errors,
+            warnings,
+            strict,
+            f"{run_id}: declared run_id must match manifest directory name {run_dir.name}",
+        )
     if "schema_version" in payload and payload.get("schema_version") not in SUPPORTED_SCHEMA_VERSIONS:
         severity_append(errors, warnings, strict, f"{run_id}: unsupported schema_version {payload.get('schema_version')!r}")
     if is_placeholder(declared_id):
@@ -239,6 +249,13 @@ def validate_manifest(
         severity_append(errors, warnings, strict, f"{run_id}: missing status")
     elif status not in VALID_STATUSES:
         warnings.append(f"{run_id}: non-standard status {status}")
+    exit_code = payload.get("exit_code")
+    if exit_code is not None and (isinstance(exit_code, bool) or not isinstance(exit_code, int)):
+        severity_append(errors, warnings, strict, f"{run_id}: exit_code must be an integer")
+    elif isinstance(exit_code, int) and status in PASS_STATUSES | FAIL_STATUSES:
+        _outcome, outcome_errors = execution_outcome(payload)
+        for message in outcome_errors:
+            severity_append(errors, warnings, strict, f"{run_id}: {message}")
     for key in ("created_at", "summary"):
         if is_placeholder(payload.get(key)):
             severity_append(errors, warnings, strict, f"{run_id}: missing {key}")

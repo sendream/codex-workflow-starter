@@ -3,6 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+source "$ROOT/.agents/scripts/portable.sh"
 FAILURES=0
 SMOKE_TMP="$(mktemp -d)"
 trap 'rm -rf "$SMOKE_TMP"' EXIT
@@ -91,8 +92,8 @@ if [[ -f "$ROOT/.agents/scripts/check-workflow-dirty.sh" ]]; then
 
   dirty_tmp="$SMOKE_TMP/dirty-project"
   mkdir -p "$dirty_tmp/.agents/scripts" "$dirty_tmp/.agent-state/flags"
-  cp "$ROOT/.agents/scripts/check-workflow-dirty.sh" "$dirty_tmp/.agents/scripts/check-workflow-dirty.sh"
-  date -Iseconds > "$dirty_tmp/.agent-state/flags/workflow-smoke.last"
+  cp "$ROOT/.agents/scripts/check-workflow-dirty.sh" "$ROOT/.agents/scripts/portable.sh" "$dirty_tmp/.agents/scripts/"
+  workflow_utc_now > "$dirty_tmp/.agent-state/flags/workflow-smoke.last"
   sleep 1
   touch "$dirty_tmp/.agents/scripts/check-workflow-dirty.sh"
   if sh "$dirty_tmp/.agents/scripts/check-workflow-dirty.sh" --quiet >/dev/null; then

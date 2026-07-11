@@ -5,10 +5,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from harness_components import MECHANISM_IDS
+from run_manifest_contract import CANDIDATE_ID_RE
 
 
 SCHEMA_VERSION = 1
@@ -39,6 +43,7 @@ REQUIRED_FIELDS = {
     "stores_answers",
     "answer_storage",
     "sample_set_ref",
+    "sample_set_digest",
     "sample_count",
     "redaction_status",
     "allowed_uses",
@@ -46,6 +51,10 @@ REQUIRED_FIELDS = {
 }
 ALLOWED_SOURCE_KINDS = {"private-held-out", "org-private-held-out", "project-private-held-out"}
 ALLOWED_REDACTION = {"metadata-only", "redacted", "blocked"}
+ALLOWED_FIELDS = REQUIRED_FIELDS | set(FORBIDDEN_TRUE_FLAGS) | {"candidate_id", "component_id"}
+REQUIRED_FORBIDDEN_USES = {"default ci", "release approval", "delivery evidence", "risk acceptance"}
+FORBIDDEN_ALLOWED_USE_TERMS = ("default ci", "delivery evidence", "release approval", "risk acceptance", "automatic")
+SHA256_RE = re.compile(r"^[a-fA-F0-9]{64}$")
 
 
 def rel(root: Path, path: Path) -> str:
@@ -82,17 +91,46 @@ def load_manifest(root: Path, manifest_arg: str | None, sources_read: list[str])
 
 def contains_forbidden_text(value: Any) -> bool:
     text = json.dumps(value, ensure_ascii=False).lower()
+    normalized = re.sub(r"[^a-z0-9]+", " ", text)
+    compact = normalized.replace(" ", "")
     forbidden_phrases = (
         "public benchmark",
+        "public benchmarks",
         "advisory benchmark",
-        "swe-bench",
-        "terminal-bench",
+        "advisory benchmarks",
+        "swe bench",
+        "swebench",
+        "terminal bench",
+        "terminalbench",
+        "skills bench",
         "skillsbench",
         "bfcl",
         "held-out answers",
         "gold answer",
     )
-    return any(phrase in text for phrase in forbidden_phrases)
+    tokens = set(normalized.split())
+    return any(
+        phrase in normalized
+        or phrase.replace(" ", "") in compact
+        or set(phrase.split()).issubset(tokens)
+        for phrase in forbidden_phrases
+    )
+
+
+def string_list(value: Any) -> bool:
+    return isinstance(value, list) and bool(value) and all(isinstance(item, str) and item.strip() for item in value)
+
+
+def normalize_use(value: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", value.lower()).split())
+
+
+def use_contains_forbidden_concept(value: str, term: str) -> bool:
+    normalized_value = normalize_use(value)
+    normalized_term = normalize_use(term)
+    if normalized_term in normalized_value or normalized_term.replace(" ", "") in normalized_value.replace(" ", ""):
+        return True
+    return set(normalized_term.split()).issubset(set(normalized_value.split()))
 
 
 def validate_manifest(payload: dict[str, Any]) -> tuple[list[str], dict[str, Any]]:
@@ -104,11 +142,16 @@ def validate_manifest(payload: dict[str, Any]) -> tuple[list[str], dict[str, Any
     unknown_forbidden = sorted(FORBIDDEN_FIELDS & set(payload))
     if unknown_forbidden:
         errors.append("forbidden held-out answer/sample fields: " + ", ".join(unknown_forbidden))
+    unknown_fields = sorted(set(payload) - ALLOWED_FIELDS)
+    if unknown_fields:
+        errors.append("unknown fields are not allowed in held-out metadata: " + ", ".join(unknown_fields))
 
     if payload.get("schema_version") != SCHEMA_VERSION:
         errors.append("schema_version must be 1")
     if payload.get("type") != "held-out-eval-manifest":
         errors.append("type must be held-out-eval-manifest")
+    if not isinstance(payload.get("manifest_id"), str) or not payload.get("manifest_id", "").strip():
+        errors.append("manifest_id must be a non-empty string")
     if payload.get("report_only") is not True:
         errors.append("report_only must be true")
     for flag in FORBIDDEN_TRUE_FLAGS:
@@ -120,27 +163,73 @@ def validate_manifest(payload: dict[str, Any]) -> tuple[list[str], dict[str, Any
         errors.append("stores_answers must be false")
     if payload.get("answer_storage") != "not-stored":
         errors.append("answer_storage must be not-stored")
-    if payload.get("source_kind") not in ALLOWED_SOURCE_KINDS:
+    if not isinstance(payload.get("source_kind"), str) or payload.get("source_kind") not in ALLOWED_SOURCE_KINDS:
         errors.append("source_kind must be private held-out metadata, not public/advisory benchmark")
-    if payload.get("redaction_status") not in ALLOWED_REDACTION:
+    if not isinstance(payload.get("redaction_status"), str) or payload.get("redaction_status") not in ALLOWED_REDACTION:
         errors.append("redaction_status must be metadata-only, redacted, or blocked")
-    if not isinstance(payload.get("sample_count"), int) or payload.get("sample_count", 0) < 0:
+    if isinstance(payload.get("sample_count"), bool) or not isinstance(payload.get("sample_count"), int) or payload.get("sample_count", 0) < 0:
         errors.append("sample_count must be a non-negative integer")
-    if not isinstance(payload.get("allowed_uses"), list):
-        errors.append("allowed_uses must be a list")
-    if not isinstance(payload.get("forbidden_uses"), list):
-        errors.append("forbidden_uses must be a list")
-    if contains_forbidden_text(payload):
+    allowed_uses = payload.get("allowed_uses")
+    forbidden_uses = payload.get("forbidden_uses")
+    if not string_list(allowed_uses):
+        errors.append("allowed_uses must be a non-empty list of strings")
+        normalized_allowed: set[str] = set()
+    else:
+        normalized_allowed = {normalize_use(item) for item in allowed_uses}
+        if any(use_contains_forbidden_concept(item, term) for item in normalized_allowed for term in FORBIDDEN_ALLOWED_USE_TERMS):
+            errors.append("allowed_uses must not authorize default CI, delivery, release, risk acceptance, or automation")
+    if not string_list(forbidden_uses):
+        errors.append("forbidden_uses must be a non-empty list of strings")
+        normalized_forbidden: set[str] = set()
+    else:
+        normalized_forbidden = {normalize_use(item) for item in forbidden_uses}
+        missing_forbidden = sorted(REQUIRED_FORBIDDEN_USES - normalized_forbidden)
+        if missing_forbidden:
+            errors.append("forbidden_uses missing required boundaries: " + ", ".join(missing_forbidden))
+    overlap = sorted(normalized_allowed & normalized_forbidden)
+    if overlap:
+        errors.append("allowed_uses and forbidden_uses overlap after normalization: " + ", ".join(overlap))
+    sample_ref = payload.get("sample_set_ref") if isinstance(payload.get("sample_set_ref"), str) else ""
+    if "metadata" not in sample_ref.lower() or "/" in sample_ref or "\\" in sample_ref:
+        errors.append("sample_set_ref must be a metadata-only reference, not a sample path")
+    sample_set_digest = payload.get("sample_set_digest")
+    if not isinstance(sample_set_digest, str) or not SHA256_RE.fullmatch(sample_set_digest.strip()):
+        errors.append("sample_set_digest must be a 64-hex metadata digest")
+    text_surface = {
+        "manifest_id": payload.get("manifest_id"),
+        "sample_set_ref": payload.get("sample_set_ref"),
+        "allowed_uses": allowed_uses,
+    }
+    if contains_forbidden_text(text_surface):
         errors.append("held-out manifest must not reference public/advisory benchmarks or stored answers")
+
+    raw_candidate_id = payload.get("candidate_id")
+    raw_component_id = payload.get("component_id")
+    if raw_candidate_id is not None and not isinstance(raw_candidate_id, str):
+        errors.append("candidate_id must be a string when present")
+    if raw_component_id is not None and not isinstance(raw_component_id, str):
+        errors.append("component_id must be a string when present")
+    candidate_id = raw_candidate_id.strip() if isinstance(raw_candidate_id, str) else ""
+    component_id = raw_component_id.strip().lower() if isinstance(raw_component_id, str) else ""
+    if bool(candidate_id) != bool(component_id):
+        errors.append("candidate_id and component_id are optional but all-or-none")
+    if candidate_id and not CANDIDATE_ID_RE.fullmatch(candidate_id):
+        errors.append(f"invalid candidate_id: {candidate_id}")
+    if component_id and component_id not in MECHANISM_IDS:
+        errors.append(f"unknown component_id: {component_id}")
 
     summary = {
         "manifest_id": str(payload.get("manifest_id", "")),
-        "source_kind": str(payload.get("source_kind", "")),
+        "declared_source_kind": str(payload.get("source_kind", "")),
+        "held_out_verified": False,
+        "sample_set_digest": str(payload.get("sample_set_digest", "")),
         "sample_count": payload.get("sample_count"),
         "explicit_run_only": payload.get("explicit_run_only") is True,
         "stores_answers": payload.get("stores_answers") is True,
         "redaction_status": str(payload.get("redaction_status", "")),
         "metadata_only": payload.get("stores_answers") is False and payload.get("answer_storage") == "not-stored",
+        "candidate_id": candidate_id,
+        "component_id": component_id,
     }
     return errors, summary
 
@@ -185,7 +274,8 @@ def emit_text(report: dict[str, Any]) -> str:
         f"- samples_read: {report['samples_read']}",
         f"- answers_read: {report['answers_read']}",
         f"- manifest_id: {summary.get('manifest_id', '')}",
-        f"- source_kind: {summary.get('source_kind', '')}",
+        f"- source_kind: {summary.get('declared_source_kind', '')}",
+        f"- held_out_verified: {str(summary.get('held_out_verified', False)).lower()}",
         f"- sample_count: {summary.get('sample_count', '')}",
         f"- errors: {len(report.get('errors', []))}",
     ]

@@ -5,7 +5,7 @@ set -euo pipefail
 usage() {
   cat <<'EOF'
 Usage:
-  apply-starter-pack.sh --project-dir <path> [--global-dir <path>] [--profile <name>]... [--merge-hooks] [--hook-root-strategy <name>] [--dry-run] [--overwrite] [--overwrite-references] [--overwrite-gitignore]
+  apply-starter-pack.sh --project-dir <path> [--global-dir <path>] [--profile <name>]... [--merge-hooks] [--hook-preset <full|assist>] [--hook-root-strategy <name>] [--dry-run] [--overwrite] [--overwrite-references] [--overwrite-gitignore]
   apply-starter-pack.sh --rollback <backup-manifest.json> [--force]
 
 Options:
@@ -13,6 +13,7 @@ Options:
   --global-dir <path>    可选。目标 Codex Home 目录；仅用于复制 global/AGENTS.md。
   --profile <name>       可选。可重复传入多个 profile，按传入顺序叠加。默认只复制 base。
   --merge-hooks          可选。按 workflow.manifest.yaml 渲染并 merge full profile hooks。
+  --hook-preset          可选。`full`（默认）或轻量 `assist`；两者都复用 full overlay 脚本，不创建第三套 overlay。
   --hook-root-strategy   可选。覆盖 full hooks 路径策略：git-root 或 workspace-absolute。
   --dry-run              只输出将要复制或跳过的文件，不实际写入。
   --overwrite            允许覆盖已存在文件。默认不覆盖。
@@ -44,6 +45,11 @@ OVERWRITE_REFERENCES=0
 OVERWRITE_GITIGNORE=0
 MERGE_HOOKS=0
 HOOK_ROOT_STRATEGY=""
+HOOK_PRESET="full"
+PREPARED_HOOKS=""
+PREPARED_HOOKS_INPUT=""
+HOOKS_EXISTED_BEFORE=0
+EFFECTIVE_HOOK_ROOT_STRATEGY=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -65,6 +71,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --hook-root-strategy)
       HOOK_ROOT_STRATEGY="${2:-}"
+      shift 2
+      ;;
+    --hook-preset)
+      HOOK_PRESET="${2:-}"
       shift 2
       ;;
     --dry-run)
@@ -109,6 +119,11 @@ PROJECT_SRC="${PACK_DIR}/project"
 GLOBAL_SRC="${PACK_DIR}/global"
 MANIFEST="${PACK_DIR}/workflow.manifest.yaml"
 
+if [[ "$MERGE_HOOKS" -eq 1 && "$HOOK_PRESET" != "full" && "$HOOK_PRESET" != "assist" ]]; then
+  echo "--hook-preset must be full or assist" >&2
+  exit 1
+fi
+
 rollback_from_manifest() {
   local manifest="$1"
   local force="$2"
@@ -127,6 +142,7 @@ rollback_from_manifest() {
 import hashlib
 import json
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -160,6 +176,32 @@ if rollback_global_dir:
         sys.exit(1)
     allowed_roots.append(global_root)
 
+def current_git_exclude(root: Path) -> Path | None:
+    if shutil.which("git") is None:
+        return None
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--git-path", "info/exclude"],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    if result.returncode != 0 or not result.stdout.strip():
+        return None
+    value = Path(result.stdout.strip())
+    return value.resolve() if value.is_absolute() else (root / value).resolve()
+
+declared_git_exclude = payload.get("git_exclude_path") or ""
+allowed_git_exclude = current_git_exclude(project) if declared_git_exclude else None
+if declared_git_exclude and allowed_git_exclude is not None and Path(declared_git_exclude).resolve() != allowed_git_exclude:
+    print(
+        f"rollback git exclude mismatch: declared={declared_git_exclude} current={allowed_git_exclude or 'none'}",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
 def sha256(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as handle:
@@ -175,7 +217,9 @@ def is_under(path: Path, root: Path) -> bool:
         return False
 
 def require_allowed_target(path: Path) -> bool:
-    return any(is_under(path, root) for root in allowed_roots)
+    return any(is_under(path, root) for root in allowed_roots) or (
+        allowed_git_exclude is not None and path.resolve() == allowed_git_exclude
+    )
 
 restored = 0
 removed = 0
@@ -250,6 +294,8 @@ BACKUP_PATH_REL=""
 
 cleanup() {
   rm -f "$CREATED_TMP"
+  [[ -z "$PREPARED_HOOKS" ]] || rm -f "$PREPARED_HOOKS"
+  [[ -z "$PREPARED_HOOKS_INPUT" ]] || rm -f "$PREPARED_HOOKS_INPUT"
 }
 
 trap cleanup EXIT INT TERM
@@ -304,20 +350,39 @@ ensure_backup_manifest() {
   mkdir -p "$BACKUP_DIR"
   python3 - "$BACKUP_MANIFEST" "$PROJECT_DIR" "$APPLY_STARTED_AT" "$profile_summary" "$MERGE_HOOKS" "$DRY_RUN" "$GLOBAL_DIR" <<'PY'
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 manifest = Path(sys.argv[1])
+project = Path(sys.argv[2]).resolve()
+git_exclude_path = ""
+git_path = None
+if shutil.which("git") is not None:
+    try:
+        git_path = subprocess.run(
+            ["git", "-C", str(project), "rev-parse", "--git-path", "info/exclude"],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        git_path = None
+if git_path is not None and git_path.returncode == 0 and git_path.stdout.strip():
+    value = Path(git_path.stdout.strip())
+    git_exclude_path = str(value.resolve() if value.is_absolute() else (project / value).resolve())
 payload = {
     "schema_version": 1,
     "tool": "apply-starter-pack.sh",
     "created_at": sys.argv[3],
-    "project_dir": str(Path(sys.argv[2]).resolve()),
+    "project_dir": str(project),
     "global_dir": str(Path(sys.argv[7]).resolve()) if sys.argv[7] else "",
     "profiles": [item for item in sys.argv[4].split(",") if item and item != "base-only"],
     "profile_summary": sys.argv[4],
     "merge_hooks": sys.argv[5] == "1",
     "dry_run": sys.argv[6] == "1",
+    "git_exclude_path": git_exclude_path,
     "files": [],
 }
 rollback_command = f"starter-pack/scripts/apply-starter-pack.sh --rollback {manifest}"
@@ -463,16 +528,20 @@ copy_tree() {
     fi
 
     if [[ "$rel" = ".codex/hooks.json" ]]; then
-      if [[ "$MERGE_HOOKS" -eq 1 ]]; then
-        printf 'defer  %s (--merge-hooks owns .codex/hooks.json)\n' "$dst"
+      if [[ "$MERGE_HOOKS" -eq 1 ]] || profile_enabled "full"; then
+        printf 'defer  %s (prepared full-profile hook handling owns .codex/hooks.json)\n' "$dst"
         SKIPPED=$((SKIPPED + 1))
         continue
       fi
 
       if [[ -e "$dst" ]]; then
-        printf 'skip   %s (existing hooks are protected; use --merge-hooks to merge workflow hooks)\n' "$dst"
-        SKIPPED=$((SKIPPED + 1))
-        continue
+        if [[ "$allow_created_overwrite" -eq 1 ]] && grep -Fxq "$dst" "$CREATED_TMP"; then
+          :
+        else
+          printf 'skip   %s (existing hooks are protected; use --merge-hooks to merge workflow hooks)\n' "$dst"
+          SKIPPED=$((SKIPPED + 1))
+          continue
+        fi
       fi
     fi
 
@@ -504,7 +573,7 @@ copy_tree() {
     printf 'copied %s\n' "$dst"
     COPIED=$((COPIED + 1))
     printf '%s\n' "$dst" >> "$CREATED_TMP"
-  done < <(find "$src_root" -type f -print0 | sort -z)
+  done < <(find "$src_root" -type f -print0)
 }
 
 ensure_local_workflow_exclude() {
@@ -581,16 +650,19 @@ profile_enabled() {
   return 1
 }
 
-merge_full_hooks() {
+prepare_full_hooks() {
   local hooks_path="${PROJECT_DIR}/.codex/hooks.json"
   local rendered
-  local merged
+  local existing
   local render_args=()
   local effective_hook_root_strategy="$HOOK_ROOT_STRATEGY"
 
   if ! profile_enabled "full"; then
-    echo "--merge-hooks requires --profile full so hook-dispatch.sh exists in the target project" >&2
-    exit 1
+    if [[ "$MERGE_HOOKS" -eq 1 ]]; then
+      echo "--merge-hooks requires --profile full so the selected hook preset can reuse hook-dispatch.sh" >&2
+      exit 1
+    fi
+    return
   fi
 
   if [[ -n "$HOOK_ROOT_STRATEGY" && "$HOOK_ROOT_STRATEGY" != "git-root" && "$HOOK_ROOT_STRATEGY" != "workspace-absolute" ]]; then
@@ -604,7 +676,7 @@ merge_full_hooks() {
   fi
 
   if ! command -v python3 >/dev/null 2>&1; then
-    echo "python3 is required for --merge-hooks" >&2
+    echo "python3 is required for full-profile hook rendering" >&2
     exit 1
   fi
 
@@ -612,26 +684,16 @@ merge_full_hooks() {
     effective_hook_root_strategy="workspace-absolute"
   fi
 
-  if [[ "$DRY_RUN" -eq 1 ]]; then
-    if [[ -n "$effective_hook_root_strategy" ]]; then
-      printf 'merge  %s (profile=full root_strategy=%s)\n' "$hooks_path" "$effective_hook_root_strategy"
-    else
-      printf 'merge  %s (profile=full root_strategy=manifest-default)\n' "$hooks_path"
-    fi
-    return
-  fi
-
-  backup_prepare "$hooks_path" ".codex/hooks.json"
-  mkdir -p "$(dirname "$hooks_path")"
-  if [[ ! -f "$hooks_path" ]]; then
-    printf '{\n  "hooks": {}\n}\n' > "$hooks_path"
-  fi
-
   rendered="$(mktemp)"
-  merged="$(mktemp)"
+  PREPARED_HOOKS="$(mktemp)"
+  PREPARED_HOOKS_INPUT=""
+  EFFECTIVE_HOOK_ROOT_STRATEGY="$effective_hook_root_strategy"
+  if [[ -f "$hooks_path" ]]; then
+    HOOKS_EXISTED_BEFORE=1
+  fi
   render_args=(
     "--manifest" "$MANIFEST"
-    "--profile" "full"
+    "--profile" "$HOOK_PRESET"
     "--project-dir" "$PROJECT_DIR"
   )
 
@@ -640,14 +702,38 @@ merge_full_hooks() {
   fi
 
   python3 "$SCRIPT_DIR/render-hooks.py" "${render_args[@]}" > "$rendered"
-  python3 "$SCRIPT_DIR/merge-hooks.py" \
-    --existing "$hooks_path" \
-    --incoming "$rendered" \
-    --output "$merged"
-  cp "$merged" "$hooks_path"
+  if [[ "$MERGE_HOOKS" -eq 1 ]]; then
+    if [[ -f "$hooks_path" ]]; then
+      existing="$hooks_path"
+    else
+      PREPARED_HOOKS_INPUT="$(mktemp)"
+      printf '{\n  "hooks": {}\n}\n' > "$PREPARED_HOOKS_INPUT"
+      existing="$PREPARED_HOOKS_INPUT"
+    fi
+    python3 "$SCRIPT_DIR/merge-hooks.py" --existing "$existing" --incoming "$rendered" --output "$PREPARED_HOOKS"
+  elif [[ "$HOOKS_EXISTED_BEFORE" -eq 0 ]]; then
+    cp "$rendered" "$PREPARED_HOOKS"
+  else
+    rm -f "$PREPARED_HOOKS"
+    PREPARED_HOOKS=""
+  fi
+  rm -f "$rendered"
+}
+
+apply_prepared_hooks() {
+  local hooks_path="${PROJECT_DIR}/.codex/hooks.json"
+  [[ -n "$PREPARED_HOOKS" ]] || return 0
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    printf '%s %s (profile=full hook_preset=%s root_strategy=%s)\n' \
+      "$([[ "$MERGE_HOOKS" -eq 1 ]] && printf merge || printf install)" \
+      "$hooks_path" "$HOOK_PRESET" "${EFFECTIVE_HOOK_ROOT_STRATEGY:-manifest-default}"
+    return
+  fi
+  backup_prepare "$hooks_path" ".codex/hooks.json"
+  mkdir -p "$(dirname "$hooks_path")"
+  cp "$PREPARED_HOOKS" "$hooks_path"
   backup_record_write "$hooks_path" ".codex/hooks.json"
-  rm -f "$rendered" "$merged"
-  printf 'merged %s\n' "$hooks_path"
+  printf '%s %s\n' "$([[ "$MERGE_HOOKS" -eq 1 ]] && printf merged || printf installed)" "$hooks_path"
 }
 
 PROFILE_NAMES=()
@@ -673,6 +759,13 @@ for profile in "${PROFILE_ARGS[@]}"; do
   PROFILE_NAMES+=("$profile")
 done
 
+if [[ "$HOOK_PRESET" != "full" && "$MERGE_HOOKS" -ne 1 ]]; then
+  echo "--hook-preset requires --merge-hooks; legacy profile copy only supports the full hook set" >&2
+  exit 1
+fi
+
+prepare_full_hooks
+
 copy_tree "$PROJECT_SRC" "$PROJECT_DIR" 0
 
 for profile in "${PROFILE_NAMES[@]}"; do
@@ -684,9 +777,7 @@ if [[ -n "$GLOBAL_DIR" ]]; then
   copy_tree "$GLOBAL_SRC" "$GLOBAL_DIR" 0
 fi
 
-if [[ "$MERGE_HOOKS" -eq 1 ]]; then
-  merge_full_hooks
-fi
+apply_prepared_hooks
 
 ensure_local_workflow_exclude "$PROJECT_DIR"
 

@@ -11,6 +11,7 @@ from typing import Any
 
 REQUIRED_FILES = ("summary.md", "task_plan.md", "findings.md", "progress.md")
 REQUIRED_SUMMARY_FIELDS = {
+    "archive_schema_version",
     "task_id",
     "status",
     "task_path",
@@ -309,6 +310,9 @@ def validate_archive(root: Path, archive: Path, strict: bool) -> dict[str, Any]:
         missing_fields = sorted(field for field in REQUIRED_SUMMARY_FIELDS if is_placeholder(fields.get(field, "")))
         for field in missing_fields:
             severity_append(errors, warnings, strict, f"{archive.name}: summary.md missing required field {field}")
+        schema_version = clean(fields.get("archive_schema_version", ""))
+        if schema_version and not is_placeholder(schema_version) and schema_version != "1":
+            severity_append(errors, warnings, strict, f"{archive.name}: archive_schema_version must be 1")
         archive_status = clean(fields.get("status", "")).lower()
         if archive_status and not is_placeholder(archive_status) and archive_status not in VALID_ARCHIVE_STATUSES:
             severity_append(errors, warnings, strict, f"{archive.name}: status must be completed/deferred/blocked, not {archive_status}")

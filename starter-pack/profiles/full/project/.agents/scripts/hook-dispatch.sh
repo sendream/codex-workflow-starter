@@ -3,12 +3,15 @@ set -eu
 
 SCRIPT_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd)
 ROOT=$(CDPATH= cd "$SCRIPT_DIR/../.." && pwd)
+. "$SCRIPT_DIR/portable.sh"
 STATE_DIR="$ROOT/.agent-state/flags"
+LEGACY_STATE_DIR="$ROOT/.agents/state"
 LOCK_DIR="$STATE_DIR/workflow.lock"
 LOCK_PID_FILE="$LOCK_DIR/pid"
 LOCK_CREATED_FILE="$LOCK_DIR/created_at"
 LOCK_STALE_SECONDS="${CODEX_WORKFLOW_LOCK_STALE_SECONDS:-600}"
 DIRTY_FLAG="$STATE_DIR/workflow-dirty.flag"
+LEGACY_DIRTY_FLAG="$LEGACY_STATE_DIR/workflow-dirty.flag"
 LAST_FILE="$STATE_DIR/workflow-smoke.last"
 LOG_FILE="$STATE_DIR/latest-smoke.log"
 RUNNER="$ROOT/.agents/scripts/verify-workflow-smoke.sh"
@@ -117,7 +120,9 @@ lock_pid_alive() {
 
 lock_is_stale() {
   now=$(date +%s 2>/dev/null || printf '0')
-  lock_epoch=$(stat -c '%Y' "$LOCK_DIR" 2>/dev/null || printf '%s' "$now")
+  if ! lock_epoch=$(workflow_file_mtime "$LOCK_DIR"); then
+    return 1
+  fi
   age=$((now - lock_epoch))
   [ "$age" -ge "$LOCK_STALE_SECONDS" ]
 }
@@ -126,7 +131,7 @@ acquire_lock() {
   if mkdir "$LOCK_DIR" 2>/dev/null; then
     LOCK_ACQUIRED=1
     printf '%s\n' "$$" > "$LOCK_PID_FILE"
-    date -Iseconds > "$LOCK_CREATED_FILE" 2>/dev/null || true
+    workflow_utc_now > "$LOCK_CREATED_FILE" 2>/dev/null || true
     return 0
   fi
 
@@ -145,7 +150,7 @@ acquire_lock() {
     if mkdir "$LOCK_DIR" 2>/dev/null; then
       LOCK_ACQUIRED=1
       printf '%s\n' "$$" > "$LOCK_PID_FILE"
-      date -Iseconds > "$LOCK_CREATED_FILE" 2>/dev/null || true
+      workflow_utc_now > "$LOCK_CREATED_FILE" 2>/dev/null || true
       return 0
     fi
   fi
@@ -178,10 +183,10 @@ case "$EVENT" in
         SMOKE_RUNNER="$FAST_RUNNER"
       fi
       if bash "$SMOKE_RUNNER" >"$LOG_FILE" 2>&1; then
-        date -Iseconds > "$LAST_FILE"
-        rm -f "$DIRTY_FLAG"
+        workflow_utc_now > "$LAST_FILE"
+        rm -f "$DIRTY_FLAG" "$LEGACY_DIRTY_FLAG" 2>/dev/null || true
       else
-        printf '%s stop smoke failed\n' "$(date -Iseconds)" > "$DIRTY_FLAG"
+        printf '%s stop smoke failed\n' "$(workflow_utc_now)" > "$DIRTY_FLAG"
         STOP_SMOKE_MESSAGE="Stop workflow smoke failed; see .agent-state/flags/latest-smoke.log"
       fi
     fi

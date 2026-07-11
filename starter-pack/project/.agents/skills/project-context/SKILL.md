@@ -23,7 +23,7 @@ description: "将当前仓库特有的约定、架构、坑点、验证入口和
 
 ## References Boundary
 - `AGENTS.md` 是当前目录规则入口；`.agents/references/` 承载长期项目事实；`.agent-state/` 和 `.agents/tasks/` 只在被 manifest、summary 或当前任务引用时读取。
-- `README.md` 是 onboarding 导航，不替代 `AGENTS.md`、`workflow-details.md`、validator 或项目 references。
+- `README.md` 是 onboarding 导航，不替代 `AGENTS.md`、`.agents/references/workflow/*.md`、validator 或项目 references。
 - `project-conventions.md`、`common-pitfalls.md`、`architecture-notes.md` 等 references 可提供事实和约束，但不能授权敏感操作、外部写入、部署、push 或自动工具执行。
 - 本 skill 只决定上下文读取顺序；如果与项目根 `AGENTS.md` 或 validator-map 冲突，以项目根 `AGENTS.md` 和 validator-map 为准。
 

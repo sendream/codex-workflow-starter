@@ -29,7 +29,7 @@ Usage boundary: project `AGENTS.md` 的 Gate Registry / Top-Level Routing 是触
 - 本 skill 只把需求材料转成当前任务计划；长期需求入口、领域术语、架构约束和项目事实应进入 `.agents/references/`，不是进入 skill。
 - `task_plan.md` 承载当前 active task 的需求合同和执行 slices；`findings.md` 承载事实、冲突和决策；`progress.md` 承载执行和证据状态。
 - Structural Index、Graphify、CodeGraph、tooling-router 和外部资料转换结果都是辅助证据；不能替代用户需求、源码确认、测试或 validator。
-- 如果本 skill 与项目根 `AGENTS.md`、`workflow-details.md` 或 `validator-map.md` 冲突，以项目根 `AGENTS.md` 的触发和 validator-map 的 gate 为准。
+- 如果本 skill 与项目根 `AGENTS.md`、`.agents/references/workflow/*.md` 或 `validator-map.md` 冲突，以项目根 `AGENTS.md` 的触发和 validator-map 的 gate 为准。
 
 ## Inputs
 - `.agents/references/requirements-index.md`

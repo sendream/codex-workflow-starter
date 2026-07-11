@@ -21,6 +21,7 @@
 
 | field | value |
 |---|---|
+| archive_schema_version | 1 |
 | task_id | 待填写 |
 | status | completed / deferred / blocked |
 | task_path | fast path / complex-task path / focused verification / full complex path / release gate |

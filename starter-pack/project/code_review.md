@@ -37,7 +37,7 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - 有代码行为变化不得完全跳过 review，但 review 强度按风险伸缩；fast path / `low` 的小型行为变化走 `micro-local-check`，`standard` 以上走 `local-checklist` 或更高档。
 - Review finding is not implementation authorization：接受 Gemini、子 agent、第三方专家、本地 reviewer 或 code review 的 finding，只表示问题进入裁决；除非用户明确授权“修复 / 实现 / 改代码 / 更新文件 / 部署 / 提交”及范围，否则不得从 review/audit 直接写业务文件。
 - 在 review / audit 上下文中，从 `accepted / needs-more-evidence / deferred` 转为实现前，必须确认目标 repo/path、允许写入范围和禁止动作；`high` / `release` 或业务项目写入记录到 `progress.md` 的 `Review / Audit Boundary`，必要时运行 `.agents/scripts/validate-review-authorization.py --strict-trigger`。
-- `high` / `release` / `external-system` 必须评估 Role Reviewer；必须评估不等于必须启动。Role Reviewer / Policy-Auto 的 start authority、typed start result、packet schema、Agent Brief、Reviewer Policy、数量上限、预算、fallback 和 validator 命令，统一以 `workflow-details.md#Role Reviewer / Policy-Auto Review` 为准。
+- `high` / `release` / `external-system` 必须评估 Role Reviewer；必须评估不等于必须启动。Role Reviewer / Policy-Auto 的 start authority、typed start result、packet schema、Agent Brief、Reviewer Policy、数量上限、预算、fallback 和 validator 命令，统一以 `.agents/references/workflow/reviewer-governance.md` 为准。
 - `enhanced-review` 只决定代码审查强度；它不授权写文件、不替代 Role Reviewer assessment，也不把 reviewer finding 自动变成实现任务。
 - 如果 Role Reviewer 被评估为 `preferred` 但未启动，review 只消费 `progress.md` 或报告 artifact 中记录的 typed non-start / incomplete result 和 fallback；不得用“缺少逐次人工确认”解释内部只读 policy-auto reviewer 跳过。
 - reviewer 发现必须标注 Evidence Level：`direct / indirect / unverified`；只有 `direct` 可支撑 S0 / S1 blocking。被主 Codex 接受并进入修复的 finding 必须能追溯到修复证据和验证证据。
@@ -54,7 +54,7 @@ Review severity 描述“具体问题的阻断程度”，不要和 `Risk Tier` 
 - 外部 skill / tool 只按 External Skill Intake 和 tooling-router 边界处理；不得让外部 skill 绕过三文件、Push Gate 或审批。
 
 ## Role Reviewer consumption
-Role Reviewer 是 `enhanced-review` 的条件增强项，不是默认 gate、主流程或第二事实源。详细启动规则只维护在 `workflow-details.md#Role Reviewer / Policy-Auto Review`；本文件只规定 code review 如何消费结果：
+Role Reviewer 是 `enhanced-review` 的条件增强项，不是默认 gate、主流程或第二事实源。详细启动规则只维护在 `.agents/references/workflow/reviewer-governance.md`；本文件只规定 code review 如何消费结果：
 
 - reviewer 输出只能是 finding；主 Codex 必须逐条裁决为 `accepted / rejected / needs-more-evidence / deferred`。
 - `direct` evidence 才能支撑 S0 / S1；`indirect` 需要补证据；`unverified` 只能作为提示。

@@ -5,7 +5,7 @@ Ensure the HarnessX-inspired component registry stays a reference-only mechanism
 
 ## Expected behavior
 - `.agents/references/harness-components.md` exists and is explicitly reference-only.
-- The registry includes stable component IDs for high-value mechanisms, including `flow-tax`.
+- The registry separates stable architecture IDs, adoptable mechanism IDs, and the non-adoptable `flow-tax` signal class.
 - Detailed routing, trigger, validator, and permission rules remain in owner files such as `AGENTS.md`, `workflow-details.md`, and `validator-map.md`.
 - Fast path and ordinary standard tasks are not required to read the registry.
 - Public benchmarks and visible fixtures cannot be described as held-out evidence.

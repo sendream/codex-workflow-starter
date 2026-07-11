@@ -3,8 +3,11 @@ set -eu
 
 SCRIPT_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd)
 ROOT=$(CDPATH= cd "$SCRIPT_DIR/../.." && pwd)
+. "$SCRIPT_DIR/portable.sh"
 STATE_DIR="$ROOT/.agent-state/flags"
+LEGACY_STATE_DIR="$ROOT/.agents/state"
 FLAG_FILE="$STATE_DIR/graphify-stale.flag"
+LEGACY_FLAG_FILE="$LEGACY_STATE_DIR/graphify-stale.flag"
 LAST_FILE="$STATE_DIR/graphify-stale.last"
 CONVENTIONS="$ROOT/.agents/references/project-conventions.md"
 METADATA="$ROOT/graphify-out/REFRESH_METADATA.md"
@@ -64,12 +67,13 @@ mark_result() {
   fi
 
   mkdir -p "$STATE_DIR"
-  printf '%s %s\n' "$(date -Iseconds)" "$reason" > "$LAST_FILE"
+  printf '%s %s\n' "$(workflow_utc_now)" "$reason" > "$LAST_FILE"
 
   if [ "$status" = "stale" ]; then
-    printf '%s %s\n' "$(date -Iseconds)" "$reason" > "$FLAG_FILE"
+    printf '%s %s\n' "$(workflow_utc_now)" "$reason" > "$FLAG_FILE"
   else
     rm -f "$FLAG_FILE"
+    rm -f "$LEGACY_FLAG_FILE" 2>/dev/null || true
   fi
 }
 
@@ -84,24 +88,51 @@ supported_newer_file() {
        -name '*.js' -o -name '*.jsx' -o -name '*.ts' -o -name '*.tsx' -o -name '*.vue' -o \
        -name '*.py' -o -name '*.go' -o -name '*.rs' -o -name '*.php' -o \
        -name '*.cs' -o -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) \
-    -newer "$METADATA" -print -quit
+    -newer "$METADATA" -print
 }
 
 latest_source_mtime() {
   dir=$1
-  latest=$(
-    find "$dir" -type f ! -path '*/graphify-out/*' \
-      \( -name '*.java' -o -name '*.kt' -o -name '*.scala' -o \
-         -name '*.js' -o -name '*.jsx' -o -name '*.ts' -o -name '*.tsx' -o -name '*.vue' -o \
-         -name '*.py' -o -name '*.go' -o -name '*.rs' -o -name '*.php' -o \
-         -name '*.cs' -o -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) \
-      -exec stat -c '%Y' {} \; 2>/dev/null | sort -nr | head -n 1
-  )
-
-  if [ -z "$latest" ]; then
-    latest=0
+  files=$(mktemp "${TMPDIR:-/tmp}/codex-graphify-mtime.XXXXXX")
+  failures=$(mktemp "${TMPDIR:-/tmp}/codex-graphify-stat-failures.XXXXXX")
+  if stat -c '%Y' "$dir" >/dev/null 2>&1; then
+    stat_mode=gnu
+  elif stat -f '%m' "$dir" >/dev/null 2>&1; then
+    stat_mode=bsd
+  else
+    rm -f "$files" "$failures"
+    return 1
   fi
-
+  : > "$failures"
+  if ! find "$dir" -type f ! -path '*/graphify-out/*' \
+    \( -name '*.java' -o -name '*.kt' -o -name '*.scala' -o \
+       -name '*.js' -o -name '*.jsx' -o -name '*.ts' -o -name '*.tsx' -o -name '*.vue' -o \
+       -name '*.py' -o -name '*.go' -o -name '*.rs' -o -name '*.php' -o \
+       -name '*.cs' -o -name '*.c' -o -name '*.cc' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) \
+    -exec sh -c '
+      mode=$1; output=$2; failures=$3; shift 3
+      for file do
+        if [ "$mode" = gnu ]; then value=$(stat -c "%Y" "$file"); else value=$(stat -f "%m" "$file"); fi
+        if [ $? -ne 0 ] || ! printf "%s\n" "$value" >> "$output"; then
+          printf "failed\n" > "$failures"
+          exit 1
+        fi
+      done
+    ' sh "$stat_mode" "$files" "$failures" {} +; then
+    rm -f "$files" "$failures"
+    return 1
+  fi
+  if [ -s "$failures" ]; then
+    rm -f "$files" "$failures"
+    return 1
+  fi
+  rm -f "$failures"
+  if grep -Evq '^[0-9]+$' "$files"; then
+    rm -f "$files"
+    return 1
+  fi
+  latest=$(awk 'BEGIN { max=0 } $1 > max { max=$1 } END { print max }' "$files")
+  rm -f "$files"
   printf '%s\n' "$latest"
 }
 
@@ -166,10 +197,30 @@ while IFS= read -r rel; do
     say "$reason"
     exit 1
   fi
+  if ! abs=$(CDPATH= cd "$abs" 2>/dev/null && pwd -P); then
+    reason="Graphify stale: unable to resolve source root: $rel"
+    mark_result "stale" "$reason"
+    say "$reason"
+    exit 1
+  fi
+  case "$abs/" in
+    "$ROOT"/*) ;;
+    *)
+      reason="Graphify stale: source root resolves outside project: $rel"
+      mark_result "stale" "$reason"
+      say "$reason"
+      exit 1
+      ;;
+  esac
 
   snapshot=$(snapshot_epoch "$rel")
   if [ -n "$snapshot" ]; then
-    current=$(latest_source_mtime "$abs")
+    if ! current=$(latest_source_mtime "$abs"); then
+      reason="Graphify stale: unable to read source mtime for $rel"
+      mark_result "stale" "$reason"
+      say "$reason"
+      exit 1
+    fi
     if [ "$current" -gt "$snapshot" ]; then
       reason="Graphify stale: $rel source mtime $current is newer than snapshot $snapshot"
       mark_result "stale" "$reason"
@@ -177,7 +228,12 @@ while IFS= read -r rel; do
       exit 1
     fi
   else
-    newer=$(supported_newer_file "$abs")
+    if ! newer=$(supported_newer_file "$abs"); then
+      reason="Graphify stale: unable to scan source files for $rel"
+      mark_result "stale" "$reason"
+      say "$reason"
+      exit 1
+    fi
     if [ -n "$newer" ]; then
       reason="Graphify stale: $newer is newer than $METADATA"
       mark_result "stale" "$reason"

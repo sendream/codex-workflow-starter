@@ -4,12 +4,13 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
 import workflow_routing as wr
+from markdown_document import section_text as markdown_section_text, without_fenced_blocks
+from validator_result import run_json_validator
 
 
 STALE_PLAN_PATTERNS = [
@@ -43,6 +44,7 @@ IMPLEMENTATION_PROGRESS_PATTERNS = [
 ]
 
 SCRIPT_DIR = Path(__file__).resolve().parent
+CHILD_VALIDATOR_TIMEOUT_SECONDS = 30
 
 
 ACTIVE_TASK_PATTERNS = [
@@ -59,43 +61,12 @@ def read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def extract_section(markdown_text: str, heading: str) -> list[str]:
-    lines = markdown_text.splitlines()
-    in_section = False
-    section: list[str] = []
-    for line in lines:
-        if line.strip() == heading:
-            in_section = True
-            continue
-        if in_section and line.startswith("## "):
-            break
-        if in_section:
-            section.append(line)
-    return section
-
-
 def section_text(markdown_text: str, heading: str) -> str:
-    return "\n".join(extract_section(markdown_text, heading))
+    return markdown_section_text(markdown_text, heading)
 
 
 def risk_tier(task_plan_text: str) -> str:
     return wr.risk_tier_or_unknown(task_plan_text)
-
-
-def run_validator(command: list[str], cwd: Path) -> dict[str, Any]:
-    result = subprocess.run(command, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    payload: dict[str, Any] | None = None
-    try:
-        payload = json.loads(result.stdout)
-    except json.JSONDecodeError:
-        payload = None
-    return {
-        "command": command,
-        "returncode": result.returncode,
-        "stdout": result.stdout,
-        "stderr": result.stderr,
-        "json": payload,
-    }
 
 
 def contains_any(text: str, patterns: list[str]) -> list[str]:
@@ -107,6 +78,7 @@ def contains_any(text: str, patterns: list[str]) -> list[str]:
 
 
 def extract_active_task_id(markdown_text: str, source_name: str) -> str | None:
+    markdown_text = without_fenced_blocks(markdown_text)
     for pattern in ACTIVE_TASK_PATTERNS:
         match = pattern.search(markdown_text)
         if match:
@@ -154,7 +126,14 @@ def validate_active_task_ids(task_plan_text: str, progress_text: str, findings_t
     }
 
 
-def validate(root: Path, task_plan_path: Path, progress_path: Path, findings_path: Path | None = None, check_template: bool = False) -> dict[str, Any]:
+def validate(
+    root: Path,
+    task_plan_path: Path,
+    progress_path: Path,
+    findings_path: Path | None = None,
+    check_template: bool = False,
+    require_existing_artifacts: bool = False,
+) -> dict[str, Any]:
     errors: list[str] = []
     warnings: list[str] = []
     checks: dict[str, Any] = {}
@@ -180,6 +159,8 @@ def validate(root: Path, task_plan_path: Path, progress_path: Path, findings_pat
         findings_text = read_text(findings_path)
     tier = risk_tier(task_plan_text)
     strict_required = tier in {"high", "release"}
+    if strict_required and findings_path is not None and not findings_path.is_file():
+        errors.append(f"findings file not found for {tier} active task: {findings_path}")
 
     scripts_dir = root / ".agents" / "scripts"
     # Normal project runs use root/.agents/scripts. Starter-pack maintenance can
@@ -241,6 +222,9 @@ def validate(root: Path, task_plan_path: Path, progress_path: Path, findings_pat
             "json",
         ],
     }
+    if require_existing_artifacts:
+        evidence_command = validators["evidence_waivers"]
+        evidence_command.insert(evidence_command.index("--format"), "--require-existing-artifacts")
 
     if strict_required:
         active_task_check = validate_active_task_ids(task_plan_text, progress_text, findings_text, strict_required)
@@ -250,19 +234,26 @@ def validate(root: Path, task_plan_path: Path, progress_path: Path, findings_pat
             if not Path(command[1]).is_file():
                 errors.append(f"{name} validator is missing: {command[1]}")
                 continue
-            result = run_validator(command, root)
+            result = run_json_validator(
+                name,
+                command,
+                root,
+                timeout=CHILD_VALIDATOR_TIMEOUT_SECONDS,
+            )
             checks[name] = {
-                "status": "pass" if result["returncode"] == 0 else "fail",
-                "returncode": result["returncode"],
-                "details": result["json"] if result["json"] is not None else result["stdout"].strip(),
+                "status": result.status,
+                "returncode": result.returncode,
+                "details": result.json if result.json is not None else result.stdout,
+                "timed_out": result.timed_out,
+                "parse_error": result.parse_error,
             }
-            if result["returncode"] != 0:
+            if result.status != "pass":
                 errors.append(f"{name} validator failed; active high/release task needs migration or explicit waiver")
     else:
         warnings.append("risk tier is not high/release; strict active-task migration checks are not required")
 
-    stale_hits = contains_any(task_plan_text, STALE_PLAN_PATTERNS)
-    implementation_hits = contains_any(progress_text, IMPLEMENTATION_PROGRESS_PATTERNS)
+    stale_hits = contains_any(without_fenced_blocks(task_plan_text), STALE_PLAN_PATTERNS)
+    implementation_hits = contains_any(without_fenced_blocks(progress_text), IMPLEMENTATION_PROGRESS_PATTERNS)
     checks["phase_drift"] = {
         "stale_plan_patterns": stale_hits,
         "implementation_progress_patterns": implementation_hits[:8],
@@ -311,6 +302,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--progress", default="progress.md", help="Progress markdown file.")
     parser.add_argument("--findings", default="findings.md", help="Findings markdown file used for active task id consistency.")
     parser.add_argument("--check-template", action="store_true", help="Validate raw templates intentionally.")
+    parser.add_argument("--require-existing-artifacts", action="store_true", help="Require referenced evidence artifacts through the owned evidence validator.")
     parser.add_argument("--format", choices=("text", "json"), default="text")
     return parser.parse_args(argv)
 
@@ -328,7 +320,14 @@ def main(argv: list[str]) -> int:
     if findings_path is not None and not findings_path.is_absolute():
         findings_path = root / findings_path
 
-    payload = validate(root, task_plan_path, progress_path, findings_path=findings_path, check_template=args.check_template)
+    payload = validate(
+        root,
+        task_plan_path,
+        progress_path,
+        findings_path=findings_path,
+        check_template=args.check_template,
+        require_existing_artifacts=args.require_existing_artifacts,
+    )
     if args.format == "json":
         print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
     else:

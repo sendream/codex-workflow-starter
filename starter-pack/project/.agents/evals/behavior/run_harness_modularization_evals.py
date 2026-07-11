@@ -1,0 +1,2562 @@
+#!/usr/bin/env python3
+"""Focused regression suite for harness modularization contracts."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.util
+import inspect
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+SOURCE_ROOT = PROJECT_ROOT.parents[1]
+
+
+def load_module(name: str, path: Path):
+    script_dir = str(path.parent)
+    if script_dir not in sys.path:
+        sys.path.insert(0, script_dir)
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load module: {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class SourceCloseoutContractTests(unittest.TestCase):
+    def setUp(self) -> None:
+        source_self_check = SOURCE_ROOT / "starter-pack/scripts/verify-workflow-self-check.sh"
+        if not source_self_check.is_file():
+            self.skipTest("source-repository self-check contract is not deployed into business projects")
+        self.self_check = source_self_check.read_text(encoding="utf-8")
+        self.base_smoke = (PROJECT_ROOT / ".agents/scripts/verify-workflow-smoke.sh").read_text(encoding="utf-8")
+
+    def test_self_check_exposes_explicit_source_closeout_mode(self) -> None:
+        self.assertIn("--source-closeout", self.self_check)
+        self.assertIn("validate-post-commit-closeout.py", self.self_check)
+        self.assertIn("validate-active-task-migration.py", self.self_check)
+        self.assertIn("validate-knowledge-promotion.py", self.self_check)
+        source_start = self.self_check.index("run_source_closeout_check()")
+        source_end = self.self_check.index("run_root_state_checks()", source_start)
+        self.assertIn("validate-task-closeout.py", self.self_check[source_start:source_end])
+        all_case = self.self_check[self.self_check.index("--all)") : self.self_check.index("--base)")]
+        self.assertNotIn("MODE_SOURCE_CLOSEOUT=1", all_case)
+
+    def test_base_smoke_does_not_own_behavior_eval(self) -> None:
+        self.assertNotIn('if sh "$ROOT/.agents/scripts/run-workflow-evals.sh"', self.base_smoke)
+
+    def test_full_profile_wrapper_does_not_pre_run_base_smoke(self) -> None:
+        start = self.self_check.index("run_full_profile_smoke()")
+        end = self.self_check.index("run_root_state_checks()")
+        function = self.self_check[start:end]
+        self.assertNotIn('run bash "$repo/.agents/scripts/verify-workflow-smoke.sh"', function)
+
+    def test_source_closeout_requires_submitted_lifecycle(self) -> None:
+        validator = PROJECT_ROOT / ".agents/scripts/validate-post-commit-closeout.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.email", "eval@example.invalid"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.name", "Eval"], cwd=root, check=True)
+            (root / "task_plan.md").write_text("# Task Plan\n\n- Active task id: `t1`\n", encoding="utf-8")
+            (root / "findings.md").write_text("# Findings\n", encoding="utf-8")
+            progress = root / "progress.md"
+            progress.write_text("# Progress\n\n- Active task id: `t1`\n- Lifecycle state: active\n- Next Action: implementation complete\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run(["git", "commit", "-qm", "fixture"], cwd=root, check=True)
+            active = subprocess.run(
+                [sys.executable, str(validator), "--root", str(root), "--require-submitted-lifecycle", "--require-root-files-at-head", "--format", "json"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            progress.write_text(progress.read_text(encoding="utf-8").replace("state: active", "state: submitted"), encoding="utf-8")
+            uncommitted_submitted = subprocess.run(
+                [sys.executable, str(validator), "--root", str(root), "--require-submitted-lifecycle", "--require-root-files-at-head", "--format", "json"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            subprocess.run(["git", "add", "progress.md"], cwd=root, check=True)
+            subprocess.run(["git", "commit", "-qm", "submit fixture"], cwd=root, check=True)
+            submitted = subprocess.run(
+                [sys.executable, str(validator), "--root", str(root), "--require-submitted-lifecycle", "--require-root-files-at-head", "--format", "json"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertNotEqual(0, active.returncode)
+        self.assertIn("submitted lifecycle", active.stdout)
+        self.assertNotEqual(0, uncommitted_submitted.returncode)
+        self.assertIn("match HEAD", uncommitted_submitted.stdout)
+        self.assertEqual(0, submitted.returncode, submitted.stdout + submitted.stderr)
+
+    def test_post_commit_closeout_ignores_fenced_lifecycle_and_stale_examples(self) -> None:
+        validator = PROJECT_ROOT / ".agents/scripts/validate-post-commit-closeout.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.email", "eval@example.invalid"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.name", "Eval"], cwd=root, check=True)
+            (root / "task_plan.md").write_text("# Task Plan\n\n- Active task id: `t1`\n", encoding="utf-8")
+            (root / "findings.md").write_text("# Findings\n", encoding="utf-8")
+            progress = root / "progress.md"
+            progress.write_text(
+                "# Progress\n\n```md\n- Lifecycle state: submitted\n- Next Action: commit and push\n```\n\n- Lifecycle state: active\n- Next Action: implementation complete\n",
+                encoding="utf-8",
+            )
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run(["git", "commit", "-qm", "fixture"], cwd=root, check=True)
+            result = subprocess.run(
+                [sys.executable, str(validator), "--root", str(root), "--require-submitted-lifecycle", "--format", "json"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("submitted lifecycle", result.stdout)
+        self.assertNotIn("stale pre-commit", result.stdout)
+
+    def test_combined_self_check_and_ci_do_not_replay_owned_suites(self) -> None:
+        ci = (SOURCE_ROOT / ".github/workflows/workflow-contract.yml").read_text(encoding="utf-8")
+        self.assertIn("verify-workflow-self-check.sh --all", ci)
+        self.assertNotIn("Linux and WSL-compatible focused portability contracts", ci)
+        self.assertNotIn("verify-workflow-self-check.sh --full", ci)
+        root_start = self.self_check.index("run_root_state_checks()")
+        root_end = self.self_check.index('if [[ "$MODE_BASE"', root_start)
+        root_checks = self.self_check[root_start:root_end]
+        self.assertIn("validate-active-task-migration.py", root_checks)
+        self.assertNotIn("validate-traceability.py", root_checks)
+        self.assertNotIn("validate-evidence-waivers.py", root_checks)
+        self.assertNotIn("validate-reviewer-assessment.py", root_checks)
+        self.assertIn("--require-existing-artifacts", root_checks)
+        self.assertIn("WORKFLOW_BASE_SMOKE_ALREADY_RUN", self.self_check)
+
+    def test_new_archive_schema_is_strict_while_legacy_remains_warning_only(self) -> None:
+        archive_template = (PROJECT_ROOT / ".agents/templates/task_archive.md").read_text(encoding="utf-8")
+        archive_helper = (PROJECT_ROOT / ".agents/scripts/create-task-archive.py").read_text(encoding="utf-8")
+        self.assertIn("archive_schema_version", archive_template)
+        self.assertIn("archive_schema_version", archive_helper)
+        self.assertIn("--strict-new", self.self_check)
+        self.assertIn("--legacy-warn", self.self_check)
+        self.assertIn("legacy-schema-v0.txt", self.self_check)
+        legacy_list = SOURCE_ROOT / ".agents/tasks/legacy-schema-v0.txt"
+        approved_digest = hashlib.sha256(legacy_list.read_bytes()).hexdigest()
+        self.assertIn(approved_digest, self.self_check)
+        self.assertIn("legacy schema-v0 allowlist digest mismatch", self.self_check)
+        self.assertNotIn("--all-archives \\\n      --legacy-warn", self.self_check)
+
+    def test_readme_has_explicit_existing_project_upgrade_path(self) -> None:
+        readme = (SOURCE_ROOT / "starter-pack/README.md").read_text(encoding="utf-8")
+        self.assertIn("已有项目升级", readme)
+        upgrade = readme.split("已有项目升级", 1)[1].split("```", 2)[1]
+        self.assertIn("--overwrite", upgrade)
+        self.assertIn("workflow-sync-audit.py", readme.split("已有项目升级", 1)[1])
+        self.assertIn("--strict", readme.split("已有项目升级", 1)[1])
+        self.assertIn(".agents/scripts/validate-active-task-migration.py --root . --require-existing-artifacts", readme.split("已有项目升级", 1)[1])
+
+
+class ContextModuleContractTests(unittest.TestCase):
+    MODULES = (
+        "routing-planning.md",
+        "context-memory.md",
+        "reviewer-governance.md",
+        "verification-evidence.md",
+        "lifecycle-recovery.md",
+        "tooling-safety.md",
+        "evolution-experiments.md",
+    )
+
+    def run_selector(self, root: Path, *args: str) -> tuple[subprocess.CompletedProcess[str], dict]:
+        result = subprocess.run(
+            [sys.executable, str(PROJECT_ROOT / ".agents/scripts/context-select.py"), "--root", str(root), *args, "--format", "json"],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        payload = json.loads(result.stdout)
+        return result, payload
+
+    def test_real_complex_selection_fits_must_read_budget(self) -> None:
+        result, payload = self.run_selector(
+            PROJECT_ROOT,
+            "--task-class",
+            "complex",
+            "--risk-tier",
+            "standard",
+            "--impact-scope",
+            "file-linked",
+        )
+        paths = [item["path"] for item in payload["must_read"]]
+        self.assertEqual(0, result.returncode)
+        self.assertEqual("within-budget", payload["budget"]["status"])
+        self.assertLessEqual(payload["budget"]["must_read_tokens"], payload["budget"]["budget_tokens"])
+        self.assertNotIn(".agents/references/workflow-details.md", paths)
+        self.assertIn(".agents/references/workflow/routing-planning.md", paths)
+        self.assertEqual([], payload["unresolved_required"])
+
+    def test_release_selection_uses_bounded_modules(self) -> None:
+        result, payload = self.run_selector(
+            PROJECT_ROOT,
+            "--task-class",
+            "release",
+            "--risk-tier",
+            "release",
+            "--impact-scope",
+            "external-system",
+        )
+        self.assertEqual(0, result.returncode)
+        self.assertEqual("within-budget", payload["budget"]["status"])
+        self.assertEqual([], payload["unresolved_required"])
+        module_paths = {item["path"] for item in payload["must_read"] + payload["conditional_read"]}
+        self.assertIn(".agents/references/workflow/reviewer-governance.md", module_paths)
+        self.assertIn(".agents/references/workflow/verification-evidence.md", module_paths)
+
+    def test_explicit_fast_path_does_not_route_workflow_modules_by_keyword(self) -> None:
+        result, payload = self.run_selector(
+            PROJECT_ROOT,
+            "--task-class",
+            "fast",
+            "--prompt",
+            "rename the hook skill label without changing behavior",
+        )
+        all_paths = {item["path"] for item in payload["must_read"] + payload["conditional_read"]}
+        self.assertEqual(0, result.returncode)
+        self.assertFalse(any(path.startswith(".agents/references/workflow/") for path in all_paths))
+        _, structural = self.run_selector(
+            PROJECT_ROOT,
+            "--task-class",
+            "fast",
+            "--prompt",
+            "rename the codegraph label without querying the structural index",
+        )
+        structural_paths = {item["path"] for item in structural["must_read"] + structural["conditional_read"]}
+        self.assertFalse(any(path.startswith(".agents/references/workflow/") for path in structural_paths))
+
+    def test_standard_complex_phase_primary_module_stays_within_budget(self) -> None:
+        for phase in ("planning", "validation", "review", "closeout"):
+            with self.subTest(phase=phase):
+                result, payload = self.run_selector(
+                    PROJECT_ROOT,
+                    "--task-class",
+                    "complex",
+                    "--risk-tier",
+                    "standard",
+                    "--impact-scope",
+                    "file-linked",
+                    "--phase",
+                    phase,
+                )
+                self.assertEqual(0, result.returncode, payload)
+                self.assertEqual("within-budget", payload["budget"]["status"], payload)
+
+    def test_active_high_risk_is_not_downgraded_by_complex_prompt_default(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
+            (root / "task_plan.md").write_text(
+                "# Task Plan\n\n## Workflow Routing\n| item | value |\n|---|---|\n| Risk Tier | high |\n| Impact Scope | cross-package |\n",
+                encoding="utf-8",
+            )
+            for module in self.MODULES:
+                target = root / ".agents/references/workflow" / module
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text((PROJECT_ROOT / ".agents/references/workflow" / module).read_text(encoding="utf-8"), encoding="utf-8")
+            (root / "code_review.md").write_text("# Review\n", encoding="utf-8")
+            result, payload = self.run_selector(root, "--task-class", "complex")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("high", payload["inputs"]["risk_tier"])
+        self.assertIn(".agents/references/workflow/reviewer-governance.md", payload["required_when_reached"])
+
+    def test_explicit_low_routing_cannot_downgrade_active_high_task(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
+            (root / "task_plan.md").write_text(
+                "# Task Plan\n\n- Active task id: `t1`\n\n## Workflow Routing\n| item | value |\n|---|---|\n| Risk Tier | high |\n| Impact Scope | cross-package |\n",
+                encoding="utf-8",
+            )
+            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n", encoding="utf-8")
+            (root / "findings.md").write_text("# Findings\n\n- Active task id: `t1`\n", encoding="utf-8")
+            for module in self.MODULES:
+                target = root / ".agents/references/workflow" / module
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text((PROJECT_ROOT / ".agents/references/workflow" / module).read_text(encoding="utf-8"), encoding="utf-8")
+            (root / "code_review.md").write_text("# Review\n", encoding="utf-8")
+            result, payload = self.run_selector(
+                root,
+                "--task-class",
+                "complex",
+                "--risk-tier",
+                "low",
+                "--impact-scope",
+                "visible",
+            )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("high", payload["inputs"]["risk_tier"])
+        self.assertEqual("cross-package", payload["inputs"]["impact_scope"])
+
+    def test_active_complex_state_files_are_required_and_budgeted(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
+            (root / "task_plan.md").write_text(
+                "# Task Plan\n\n- Active task id: `t1`\n\n## Workflow Routing\n| item | value |\n|---|---|\n| Risk Tier | standard |\n| Impact Scope | file-linked |\n",
+                encoding="utf-8",
+            )
+            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n", encoding="utf-8")
+            (root / "findings.md").write_text("# Findings\n\n- Active task id: `t1`\n", encoding="utf-8")
+            target = root / ".agents/references/workflow/routing-planning.md"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text((PROJECT_ROOT / ".agents/references/workflow/routing-planning.md").read_text(encoding="utf-8"), encoding="utf-8")
+            result, payload = self.run_selector(root, "--task-class", "complex")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        required = set(payload["required_when_reached"])
+        self.assertTrue({"task_plan.md", "progress.md", "findings.md"}.issubset(required))
+        stage_paths = {path for stage in payload["budget"]["required_stages"] for path in stage["paths"]}
+        self.assertTrue({"task_plan.md", "progress.md", "findings.md"}.issubset(stage_paths))
+
+    def test_active_state_budget_is_aggregated_as_one_stage(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
+            state_padding = "x" * 36000
+            (root / "task_plan.md").write_text(
+                "# Task Plan\n\n- Active task id: `t1`\n\n## Workflow Routing\n| item | value |\n|---|---|\n| Risk Tier | standard |\n| Impact Scope | file-linked |\n\n" + state_padding,
+                encoding="utf-8",
+            )
+            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n" + state_padding, encoding="utf-8")
+            (root / "findings.md").write_text("# Findings\n\n- Active task id: `t1`\n" + state_padding, encoding="utf-8")
+            target = root / ".agents/references/workflow/routing-planning.md"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text((PROJECT_ROOT / ".agents/references/workflow/routing-planning.md").read_text(encoding="utf-8"), encoding="utf-8")
+            _result, payload = self.run_selector(root, "--task-class", "complex")
+        active_stage = next(stage for stage in payload["budget"]["required_stages"] if stage["stage"] == "active-state")
+        self.assertEqual({"task_plan.md", "progress.md", "findings.md"}, set(active_stage["paths"]))
+        self.assertEqual("over-budget", payload["budget"]["status"])
+
+    def test_all_required_stages_are_included_in_budget_status(self) -> None:
+        result, payload = self.run_selector(
+            PROJECT_ROOT,
+            "--task-class",
+            "release",
+            "--risk-tier",
+            "release",
+            "--impact-scope",
+            "external-system",
+        )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        stages = payload["budget"].get("required_stages")
+        self.assertIsInstance(stages, list)
+        self.assertTrue(stages)
+        self.assertEqual(set(payload["required_when_reached"]), {path for stage in stages for path in stage["paths"]})
+        self.assertTrue(all(stage["tokens"] <= payload["budget"]["budget_tokens"] for stage in stages))
+        self.assertEqual("within-budget", payload["budget"]["status"])
+
+    def test_strong_route_prompts_require_tooling_and_evolution_modules(self) -> None:
+        dependency_result, dependency = self.run_selector(
+            PROJECT_ROOT,
+            "--task-class",
+            "complex",
+            "--risk-tier",
+            "standard",
+            "--prompt",
+            "repair a node_modules patch-package DOM adapter",
+        )
+        audit_result, audit = self.run_selector(
+            PROJECT_ROOT,
+            "--task-class",
+            "complex",
+            "--risk-tier",
+            "standard",
+            "--phase",
+            "review",
+            "--prompt",
+            "audit real project workflow value and classify legacy migration current epochs",
+        )
+        tooling = ".agents/references/workflow/tooling-safety.md"
+        evolution = ".agents/references/workflow/evolution-experiments.md"
+        self.assertEqual(0, dependency_result.returncode, dependency)
+        self.assertIn(tooling, dependency["required_when_reached"])
+        self.assertIn(tooling, {item["path"] for item in dependency["conditional_read"]})
+        self.assertEqual(0, audit_result.returncode, audit)
+        self.assertIn(evolution, audit["required_when_reached"])
+        self.assertIn(evolution, {item["path"] for item in audit["conditional_read"]})
+
+    def test_matched_strong_route_fails_closed_when_module_is_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
+            module_dir = root / ".agents/references/workflow"
+            module_dir.mkdir(parents=True)
+            source = PROJECT_ROOT / ".agents/references/workflow/routing-planning.md"
+            (module_dir / source.name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+            result, payload = self.run_selector(
+                root,
+                "--task-class",
+                "complex",
+                "--risk-tier",
+                "standard",
+                "--prompt",
+                "repair a node_modules patch-package DOM adapter",
+            )
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn(".agents/references/workflow/tooling-safety.md", payload["unresolved_required"])
+
+    def test_release_route_fails_closed_when_later_required_module_is_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
+            module_dir = root / ".agents/references/workflow"
+            module_dir.mkdir(parents=True)
+            source = PROJECT_ROOT / ".agents/references/workflow/routing-planning.md"
+            (module_dir / source.name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+            result, payload = self.run_selector(root, "--task-class", "release", "--risk-tier", "release")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn(".agents/references/workflow/reviewer-governance.md", payload["unresolved_required"])
+        self.assertIn(".agents/references/workflow/verification-evidence.md", payload["unresolved_required"])
+
+    def test_missing_required_module_is_unresolved_not_zero_cost(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
+            result, payload = self.run_selector(root, "--task-class", "complex", "--risk-tier", "standard")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn(".agents/references/workflow/routing-planning.md", payload["unresolved_required"])
+
+    def test_compatibility_index_keeps_legacy_headings_and_owner_links(self) -> None:
+        index = (PROJECT_ROOT / ".agents/references/workflow-details.md").read_text(encoding="utf-8")
+        self.assertLess(len(index.encode("utf-8")), 20000)
+        self.assertIn("## Role Reviewer / Policy-Auto Review", index)
+        self.assertIn("workflow/reviewer-governance.md", index)
+        self.assertNotIn(".md#", index)
+        for module in self.MODULES:
+            self.assertTrue((PROJECT_ROOT / ".agents/references/workflow" / module).is_file(), module)
+        lines = index.splitlines()
+        mappings: list[tuple[str, str]] = []
+        for position, line in enumerate(lines):
+            if not line.startswith("## "):
+                continue
+            owner_line = lines[position + 1] if position + 1 < len(lines) else ""
+            match = re.search(r"workflow/([a-z-]+\.md)", owner_line)
+            self.assertIsNotNone(match, line)
+            mappings.append((line, match.group(1)))
+        self.assertGreaterEqual(len(mappings), 50)
+        for heading, owner in mappings:
+            owner_text = (PROJECT_ROOT / ".agents/references/workflow" / owner).read_text(encoding="utf-8")
+            self.assertIn(heading, owner_text, f"{heading} missing from {owner}")
+
+
+class OverlayIntegrationContractTests(unittest.TestCase):
+    def test_overlay_boundary_requires_modular_runtime_contracts(self) -> None:
+        module = load_module(
+            "overlay_boundary_modularization_eval",
+            PROJECT_ROOT / ".agents/scripts/validate-workflow-overlay-boundary.py",
+        )
+        required = set(module.REQUIRED_OVERLAY_FILES)
+        expected = {
+            ".agents/references/workflow/routing-planning.md",
+            ".agents/references/workflow/context-memory.md",
+            ".agents/references/workflow/reviewer-governance.md",
+            ".agents/references/workflow/verification-evidence.md",
+            ".agents/references/workflow/lifecycle-recovery.md",
+            ".agents/references/workflow/tooling-safety.md",
+            ".agents/references/workflow/evolution-experiments.md",
+            ".agents/scripts/markdown_document.py",
+            ".agents/scripts/markdown_table.py",
+            ".agents/scripts/validator_result.py",
+            ".agents/scripts/context-select.py",
+            ".agents/scripts/harness_components.py",
+            ".agents/scripts/run_manifest_contract.py",
+            ".agents/scripts/portable.sh",
+            ".agents/scripts/validate-workflow-evolution.py",
+        }
+        self.assertEqual(set(), expected - required)
+
+    def test_overlay_boundary_fails_when_shared_table_parser_is_missing(self) -> None:
+        module = load_module(
+            "overlay_boundary_dependency_eval",
+            PROJECT_ROOT / ".agents/scripts/validate-workflow-overlay-boundary.py",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for relative in module.REQUIRED_OVERLAY_FILES:
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("fixture\n", encoding="utf-8")
+            (root / ".agents/scripts/markdown_table.py").unlink(missing_ok=True)
+            payload = module.validate(root, staged_only=False, require_local_exclude=False)
+        self.assertEqual("fail", payload["status"])
+        self.assertIn(".agents/scripts/markdown_table.py", payload["missing_required"])
+
+    def test_overlay_boundary_fails_when_context_selector_is_missing(self) -> None:
+        module = load_module(
+            "overlay_boundary_selector_eval",
+            PROJECT_ROOT / ".agents/scripts/validate-workflow-overlay-boundary.py",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for relative in module.REQUIRED_OVERLAY_FILES:
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("fixture\n", encoding="utf-8")
+            (root / ".agents/scripts/context-select.py").unlink(missing_ok=True)
+            payload = module.validate(root, staged_only=False, require_local_exclude=False)
+        self.assertEqual("fail", payload["status"])
+        self.assertIn(".agents/scripts/context-select.py", payload["missing_required"])
+
+    def test_active_entrypoints_reference_canonical_reviewer_module(self) -> None:
+        code_review = (PROJECT_ROOT / "code_review.md").read_text(encoding="utf-8")
+        ship_check = (PROJECT_ROOT / ".agents/skills/ship-check/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("workflow/reviewer-governance.md", code_review)
+        self.assertIn("workflow/reviewer-governance.md", ship_check)
+        self.assertNotIn("workflow-details.md#Role Reviewer", code_review)
+        self.assertNotIn("workflow-details.md#Role Reviewer", ship_check)
+
+
+class SharedContractTests(unittest.TestCase):
+    def test_markdown_document_respects_heading_level_and_tables(self) -> None:
+        module = load_module("markdown_document_eval", PROJECT_ROOT / ".agents/scripts/markdown_document.py")
+        text = """# Root
+
+## Target
+intro
+### Nested
+| item | value |
+|---|---|
+| command | `a | b` |
+## Next
+outside
+"""
+        self.assertEqual("intro\n### Nested\n| item | value |\n|---|---|\n| command | `a | b` |", module.section_text(text, "Target"))
+        rows = module.table_dict_rows(module.section(text, "## Target"), strict=True, normalize_key=lambda value: value.lower())
+        self.assertEqual("command", rows[0]["item"])
+        self.assertEqual("a | b", rows[0]["value"])
+        self.assertNotIn("## Target", module.remove_section(text, "Target"))
+        self.assertIn("## Next", module.remove_section(text, "Target"))
+        same_name = "# Target\nroot\n### Target\nnested\n## Target\nproper\n## End\n"
+        self.assertEqual("proper", module.section_text(same_name, "## Target"))
+        malformed = "## Target\n| item | value |\n| not-a-separator | x |\n"
+        with self.assertRaises(module.table_parser.MarkdownTableError):
+            module.table_dict_rows(module.section(malformed, "## Target"), strict=True)
+        fenced = """# Root
+
+```md
+## Target
+| item | value |
+|---|---|
+| fake | fenced |
+```
+
+## Target
+| item | value |
+|---|---|
+| real | authoritative |
+"""
+        self.assertIn("authoritative", module.section_text(fenced, "## Target"))
+        fenced_rows = module.table_dict_rows(module.section(fenced, "## Target"), strict=True)
+        self.assertEqual("real", fenced_rows[0]["item"])
+        false_close = """# Root
+```md
+```not-a-close
+## Target
+| item | value |
+|---|---|
+| fake | fenced |
+```
+## Target
+| item | value |
+|---|---|
+| real | authoritative |
+"""
+        self.assertIn("authoritative", module.section_text(false_close, "## Target"))
+        indented_false_close = """# Root
+```md
+    ```
+## Target
+| item | value |
+|---|---|
+| fake | fenced |
+```
+## Target
+| item | value |
+|---|---|
+| real | authoritative |
+"""
+        self.assertIn("authoritative", module.section_text(indented_false_close, "## Target"))
+        indented_rows = module.table_dict_rows(module.section(indented_false_close, "## Target"), strict=True)
+        self.assertEqual("real", indented_rows[0]["item"])
+
+    def test_validator_result_fails_closed_on_payload_and_process_disagreement(self) -> None:
+        module = load_module("validator_result_eval", PROJECT_ROOT / ".agents/scripts/validator_result.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            cwd = Path(tmp)
+            payload_fail = module.run_json_validator(
+                "payload-fail",
+                [sys.executable, "-c", 'import json; print(json.dumps({"status":"fail","errors":["x"]}))'],
+                cwd,
+            )
+            rc_fail = module.run_json_validator(
+                "rc-fail",
+                [sys.executable, "-c", 'import json,sys; print(json.dumps({"status":"pass"})); sys.exit(3)'],
+                cwd,
+            )
+            invalid = module.run_json_validator("invalid", [sys.executable, "-c", 'print("not-json")'], cwd)
+            missing = module.run_json_validator("missing", [sys.executable, "-c", 'print("{}")'], cwd)
+            unknown = module.run_json_validator(
+                "unknown",
+                [sys.executable, "-c", 'import json; print(json.dumps({"status":"unknown"}))'],
+                cwd,
+            )
+            timeout = module.run_json_validator(
+                "timeout",
+                [sys.executable, "-c", "import time; time.sleep(1)"],
+                cwd,
+                timeout=0.01,
+            )
+        self.assertEqual("fail", payload_fail.status)
+        self.assertEqual("fail", rc_fail.status)
+        self.assertEqual("fail", invalid.status)
+        self.assertEqual("fail", missing.status)
+        self.assertEqual("fail", unknown.status)
+        self.assertEqual("fail", timeout.status)
+        self.assertTrue(timeout.timed_out)
+
+    def test_closeout_consumes_child_status_and_sets_timeout(self) -> None:
+        module = load_module("task_closeout_contract_eval", PROJECT_ROOT / ".agents/scripts/validate-task-closeout.py")
+        source = inspect.getsource(module.run_validator)
+        self.assertIn("timeout=CHILD_VALIDATOR_TIMEOUT_SECONDS", source)
+        closeout_text = (PROJECT_ROOT / ".agents/scripts/validate-task-closeout.py").read_text(encoding="utf-8")
+        self.assertNotIn('if result["returncode"] != 0:', closeout_text)
+
+    def test_active_migration_uses_shared_markdown_and_child_result_contracts(self) -> None:
+        text = (PROJECT_ROOT / ".agents/scripts/validate-active-task-migration.py").read_text(encoding="utf-8")
+        self.assertIn("from markdown_document import", text)
+        self.assertIn("from validator_result import", text)
+        self.assertNotIn("def extract_section(", text)
+        self.assertNotIn("def run_validator(", text)
+
+    def test_high_risk_active_migration_requires_findings_file(self) -> None:
+        module = load_module("active_migration_findings_eval", PROJECT_ROOT / ".agents/scripts/validate-active-task-migration.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            task_plan = root / "task_plan.md"
+            progress = root / "progress.md"
+            missing_findings = root / "findings.md"
+            task_plan.write_text(
+                "# Task Plan\n\n- Active task id: `t1`\n\n## Workflow Routing\n| item | value |\n|---|---|\n| Risk Tier | high |\n| Impact Scope | cross-package |\n",
+                encoding="utf-8",
+            )
+            progress.write_text("# Progress\n\n- Active task id: `t1`\n", encoding="utf-8")
+            payload = module.validate(root, task_plan, progress, missing_findings)
+        self.assertEqual("fail", payload["status"])
+        self.assertTrue(any("findings file not found" in item for item in payload["errors"]))
+
+    def test_active_migration_ignores_fenced_task_ids_and_phase_examples(self) -> None:
+        module = load_module("active_migration_fence_eval", PROJECT_ROOT / ".agents/scripts/validate-active-task-migration.py")
+        text = """# State
+```md
+- Active task id: `fake-task`
+do not implement
+```
+- Active task id: `real-task`
+"""
+        self.assertEqual("real-task", module.extract_active_task_id(text, "task_plan"))
+        self.assertEqual([], module.contains_any(module.without_fenced_blocks(text), module.STALE_PLAN_PATTERNS))
+
+
+class AttributionContractTests(unittest.TestCase):
+    def manifest_payload(self, *, attribution: dict | None = None) -> dict:
+        payload = {
+            "schema_version": 1,
+            "run_id": "r1",
+            "created_at": "2026-07-10T00:00:00Z",
+            "started_at": "2026-07-10T00:00:00Z",
+            "completed_at": "2026-07-10T00:00:01Z",
+            "duration_ms": 1000,
+            "tool_runtime_ms": 1000,
+            "command": "python3 test.py",
+            "exit_code": 0,
+            "status": "pass",
+            "summary": "release mismatch blocked",
+            "stdout_summary": "pass",
+            "stderr_summary": "empty",
+            "sha256": {"stdout": "0" * 64, "stderr": "1" * 64},
+            "linked_acceptance_ids": ["A1"],
+            "linked_scenario_ids": [],
+            "blocked_reason": "not-needed",
+            "redaction_status": "not-needed",
+            "token_usage": {"status": "unavailable"},
+            "estimated_cost": {"status": "unavailable"},
+        }
+        if attribution is not None:
+            payload["workflow_attribution"] = attribution
+        return payload
+
+    def run_manifest_validator(self, root: Path) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                sys.executable,
+                str(PROJECT_ROOT / ".agents/scripts/validate-run-manifest.py"),
+                "--root",
+                str(root),
+                "--run",
+                "r1",
+                "--strict-current",
+                "--format",
+                "json",
+            ],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+
+    def test_v1_manifest_stays_compatible_and_attribution_is_strict_when_present(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / ".agent-state/runs/r1/manifest.json"
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text(json.dumps(self.manifest_payload()), encoding="utf-8")
+            legacy = self.run_manifest_validator(root)
+            valid_attr = {
+                "candidate_id": "HC-20260710-01",
+                "component_id": "release-provenance",
+                "phase": "validation",
+                "task_epoch": "current",
+            }
+            manifest.write_text(json.dumps(self.manifest_payload(attribution=valid_attr)), encoding="utf-8")
+            valid = self.run_manifest_validator(root)
+            manifest.write_text(json.dumps(self.manifest_payload(attribution={**valid_attr, "component_id": "unknown"})), encoding="utf-8")
+            unknown = self.run_manifest_validator(root)
+            broken = dict(valid_attr)
+            del broken["task_epoch"]
+            manifest.write_text(json.dumps(self.manifest_payload(attribution=broken)), encoding="utf-8")
+            missing_epoch = self.run_manifest_validator(root)
+        self.assertEqual(0, legacy.returncode, legacy.stdout)
+        self.assertEqual(0, valid.returncode, valid.stdout)
+        self.assertNotEqual(0, unknown.returncode)
+        self.assertIn("unknown component_id", unknown.stdout)
+        self.assertNotEqual(0, missing_epoch.returncode)
+        self.assertIn("task_epoch", missing_epoch.stdout)
+
+    def test_v1_non_outcome_statuses_remain_valid_general_manifests(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / ".agent-state/runs/r1/manifest.json"
+            manifest.parent.mkdir(parents=True)
+            results = []
+            for status in ("skipped", "waived", "not-needed"):
+                payload = self.manifest_payload()
+                payload.update({"status": status, "exit_code": 0})
+                manifest.write_text(json.dumps(payload), encoding="utf-8")
+                results.append((status, self.run_manifest_validator(root)))
+        for status, result in results:
+            self.assertEqual(0, result.returncode, f"{status}: {result.stdout}{result.stderr}")
+
+    def test_workflow_value_treats_v1_non_outcome_statuses_as_neutral(self) -> None:
+        report = PROJECT_ROOT / ".agents/scripts/workflow-value-report.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / ".agent-state/runs/r1/manifest.json"
+            manifest.parent.mkdir(parents=True)
+            results = []
+            for status in ("skipped", "waived", "not-needed"):
+                payload = self.manifest_payload()
+                payload.update({"status": status, "exit_code": 0})
+                manifest.write_text(json.dumps(payload), encoding="utf-8")
+                results.append(
+                    (
+                        status,
+                        subprocess.run(
+                            [sys.executable, str(report), "--root", str(root), "--format", "json", "--max-runs", "1"],
+                            text=True,
+                            capture_output=True,
+                            check=False,
+                        ),
+                    )
+                )
+        for status, result in results:
+            self.assertEqual(0, result.returncode, f"{status}: {result.stdout}{result.stderr}")
+            self.assertEqual([], json.loads(result.stdout)["errors"])
+
+    def test_workflow_value_requires_valid_attributed_manifest_for_keep(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            row = "| avoided-release-defect | `{ref}` | submitted | validator-gap | mismatch blocked | delivery protected | current | release-provenance | HC-20260710-01 | 2026-07-01 | 2026-07-02 | current task | current task | metric-candidate | already-covered:case-37 | already-covered |"
+            header = """# Findings
+
+## Real Task Feedback Loop
+| signal | source trace / artifact | audit_lens | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | candidate_id | introduced_at | workflow_synced_at | applies_from | source_baseline | candidate type | eval guard | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+"""
+            (root / "findings.md").write_text(header + row.format(ref=".agent-state/runs/r1/manifest.json") + "\n", encoding="utf-8")
+            report_cmd = [
+                sys.executable,
+                str(PROJECT_ROOT / ".agents/scripts/workflow-value-report.py"),
+                "--root",
+                str(root),
+                "--format",
+                "json",
+                "--max-runs",
+                "0",
+                "--max-archives",
+                "0",
+                "--max-campaigns",
+                "0",
+                "--max-skill-reports",
+                "0",
+            ]
+            missing = subprocess.run(report_cmd, text=True, capture_output=True, check=False)
+            manifest = root / ".agent-state/runs/r1/manifest.json"
+            manifest.parent.mkdir(parents=True)
+            stdout = manifest.parent / "stdout.txt"
+            stderr = manifest.parent / "stderr.txt"
+            candidate = manifest.parent / "candidate.patch"
+            candidate_result = manifest.parent / "candidate-result.json"
+            stdout.write_text("pass\n", encoding="utf-8")
+            stderr.write_text("", encoding="utf-8")
+            candidate.write_text("candidate\n", encoding="utf-8")
+            candidate_ref = ".agent-state/runs/r1/candidate.patch"
+            candidate_result_ref = ".agent-state/runs/r1/candidate-result.json"
+            candidate_sha256 = hashlib.sha256(candidate.read_bytes()).hexdigest()
+            candidate_result.write_text(
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "type": "workflow-candidate-evaluation",
+                        "candidate_id": "HC-20260710-01",
+                        "candidate_ref": candidate_ref,
+                        "candidate_sha256": candidate_sha256,
+                        "phase": "validation",
+                        "status": "pass",
+                        "exit_code": 0,
+                        "evaluated": True,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            payload = self.manifest_payload(
+                attribution={
+                    "candidate_id": "HC-20260710-01",
+                    "component_id": "release-provenance",
+                    "phase": "validation",
+                    "task_epoch": "current",
+                    "candidate_ref": candidate_ref,
+                    "candidate_sha256": candidate_sha256,
+                    "candidate_result_ref": candidate_result_ref,
+                    "candidate_result_sha256": hashlib.sha256(candidate_result.read_bytes()).hexdigest(),
+                }
+            )
+            payload.update(
+                {
+                    "stdout_path": "stdout.txt",
+                    "stderr_path": "stderr.txt",
+                    "command_argv": ["workflow-validator", candidate_ref, candidate_result_ref],
+                    "sha256": {
+                        "stdout": hashlib.sha256(stdout.read_bytes()).hexdigest(),
+                        "stderr": hashlib.sha256(stderr.read_bytes()).hexdigest(),
+                    },
+                }
+            )
+            manifest.write_text(
+                json.dumps(payload),
+                encoding="utf-8",
+            )
+            valid = subprocess.run(report_cmd, text=True, capture_output=True, check=False)
+            no_argv_payload = json.loads(manifest.read_text(encoding="utf-8"))
+            no_argv_payload.pop("command_argv")
+            manifest.write_text(json.dumps(no_argv_payload), encoding="utf-8")
+            no_argv = subprocess.run(report_cmd, text=True, capture_output=True, check=False)
+            argv_only_payload = json.loads(manifest.read_text(encoding="utf-8"))
+            argv_only_payload["workflow_attribution"].pop("candidate_result_ref")
+            argv_only_payload["workflow_attribution"].pop("candidate_result_sha256")
+            manifest.write_text(json.dumps(argv_only_payload), encoding="utf-8")
+            argv_only = subprocess.run(report_cmd, text=True, capture_output=True, check=False)
+        missing_payload = json.loads(missing.stdout)
+        valid_payload = json.loads(valid.stdout)
+        self.assertNotEqual("keep", missing_payload["mechanisms"]["release-provenance"]["recommendation"])
+        self.assertEqual(0, missing_payload["mechanisms"]["release-provenance"]["outcome_positive_signals"])
+        self.assertEqual("keep", valid_payload["mechanisms"]["release-provenance"]["recommendation"])
+        self.assertNotEqual("keep", json.loads(no_argv.stdout)["mechanisms"]["release-provenance"]["recommendation"])
+        self.assertNotEqual("keep", json.loads(argv_only.stdout)["mechanisms"]["release-provenance"]["recommendation"])
+
+    def test_workflow_value_rejects_missing_and_forged_stream_artifacts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "findings.md").write_text(
+                """# Findings
+
+## Real Task Feedback Loop
+| signal | source trace / artifact | audit_lens | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id |
+|---|---|---|---|---|---|---|---|
+| avoided-release-defect | `.agent-state/runs/r1/manifest.json` | submitted | validator-gap | mismatch blocked | blocked | current | release-provenance |
+""",
+                encoding="utf-8",
+            )
+            manifest = root / ".agent-state/runs/r1/manifest.json"
+            manifest.parent.mkdir(parents=True)
+            attribution = {
+                "candidate_id": "HC-20260710-forged",
+                "component_id": "release-provenance",
+                "phase": "validation",
+                "task_epoch": "current",
+            }
+            payload = self.manifest_payload(attribution=attribution)
+            payload.update({"stdout_path": "stdout.txt", "stderr_path": "stderr.txt"})
+            manifest.write_text(json.dumps(payload), encoding="utf-8")
+            command = [
+                sys.executable,
+                str(PROJECT_ROOT / ".agents/scripts/workflow-value-report.py"),
+                "--root",
+                str(root),
+                "--format",
+                "json",
+                "--max-runs",
+                "0",
+                "--max-archives",
+                "0",
+                "--max-campaigns",
+                "0",
+                "--max-skill-reports",
+                "0",
+            ]
+            missing = subprocess.run(command, text=True, capture_output=True, check=False)
+            (manifest.parent / "stdout.txt").write_text("actual\n", encoding="utf-8")
+            (manifest.parent / "stderr.txt").write_text("", encoding="utf-8")
+            forged = subprocess.run(command, text=True, capture_output=True, check=False)
+        for result in (missing, forged):
+            report = json.loads(result.stdout)
+            self.assertNotEqual("keep", report["mechanisms"]["release-provenance"]["recommendation"])
+            self.assertEqual(0, report["mechanisms"]["release-provenance"]["current_outcome_positive_signals"])
+
+    def test_manifest_status_exit_contradictions_and_boolean_exit_are_invalid(self) -> None:
+        contract = load_module("run_manifest_status_eval", PROJECT_ROOT / ".agents/scripts/run_manifest_contract.py")
+        base = self.manifest_payload(
+            attribution={
+                "candidate_id": "HC-20260710-status",
+                "component_id": "release-provenance",
+                "phase": "validation",
+                "task_epoch": "current",
+            }
+        )
+        for status, exit_code in (("pass", 1), ("fail", 0), ("pass", False), ("fail", True)):
+            with self.subTest(status=status, exit_code=exit_code):
+                payload = {**base, "status": status, "exit_code": exit_code}
+                self.assertTrue(contract.validate_outcome_manifest(payload, component_id="release-provenance", task_epoch="current"))
+
+    def test_non_terminal_or_unknown_status_cannot_be_outcome_positive(self) -> None:
+        contract = load_module("run_manifest_non_terminal_eval", PROJECT_ROOT / ".agents/scripts/run_manifest_contract.py")
+        base = self.manifest_payload(
+            attribution={
+                "candidate_id": "HC-20260710-status",
+                "component_id": "release-provenance",
+                "phase": "validation",
+                "task_epoch": "current",
+            }
+        )
+        for status in ("skipped", "waived", "not-needed", "unknown"):
+            with self.subTest(status=status):
+                payload = {**base, "status": status, "exit_code": 0}
+                outcome, errors = contract.execution_outcome(payload)
+                self.assertEqual("invalid", outcome)
+                self.assertTrue(errors)
+
+    def test_capture_run_command_requires_complete_optional_attribution(self) -> None:
+        capture = PROJECT_ROOT / ".agents/scripts/capture-run-command.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_ref = ".agent-state/runs/evolution/harness-evolution/candidate.patch"
+            candidate = root / candidate_ref
+            candidate.parent.mkdir(parents=True)
+            candidate.write_text("candidate\n", encoding="utf-8")
+            result_ref = ".agent-state/runs/r2/outputs/candidate-result.json"
+            writer = root / "write-candidate-result.py"
+            writer.write_text(
+                """import hashlib, json, sys
+from pathlib import Path
+candidate = Path(sys.argv[1])
+result = Path(sys.argv[2])
+result.parent.mkdir(parents=True, exist_ok=True)
+result.write_text(json.dumps({
+    'schema_version': 1,
+    'type': 'workflow-candidate-evaluation',
+    'candidate_id': 'HC-20260710-01',
+    'candidate_ref': sys.argv[1],
+    'candidate_sha256': hashlib.sha256(candidate.read_bytes()).hexdigest(),
+    'phase': 'validation',
+    'status': 'pass',
+    'exit_code': 0,
+    'evaluated': True,
+}), encoding='utf-8')
+""",
+                encoding="utf-8",
+            )
+            incomplete = subprocess.run(
+                [
+                    sys.executable,
+                    str(capture),
+                    "--root",
+                    str(root),
+                    "--run-id",
+                    "r1",
+                    "--component-id",
+                    "release-provenance",
+                    "--",
+                    sys.executable,
+                    "-V",
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            valid = subprocess.run(
+                [
+                    sys.executable,
+                    str(capture),
+                    "--root",
+                    str(root),
+                    "--run-id",
+                    "r2",
+                    "--component-id",
+                    "release-provenance",
+                    "--candidate-id",
+                    "HC-20260710-01",
+                    "--attribution-phase",
+                    "validation",
+                    "--task-epoch",
+                    "current",
+                    "--candidate-ref",
+                    candidate_ref,
+                    "--candidate-result-ref",
+                    result_ref,
+                    "--",
+                    sys.executable,
+                    "write-candidate-result.py",
+                    candidate_ref,
+                    result_ref,
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            argv_only = subprocess.run(
+                [
+                    sys.executable,
+                    str(capture),
+                    "--root",
+                    str(root),
+                    "--run-id",
+                    "r3",
+                    "--component-id",
+                    "release-provenance",
+                    "--candidate-id",
+                    "HC-20260710-01",
+                    "--attribution-phase",
+                    "validation",
+                    "--task-epoch",
+                    "current",
+                    "--candidate-ref",
+                    candidate_ref,
+                    "--candidate-result-ref",
+                    ".agent-state/runs/r3/outputs/candidate-result.json",
+                    "--",
+                    "/usr/bin/true",
+                    candidate_ref,
+                    ".agent-state/runs/r3/outputs/candidate-result.json",
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            manifest = json.loads((root / ".agent-state/runs/r2/manifest.json").read_text(encoding="utf-8"))
+            argv_only_manifest = json.loads((root / ".agent-state/runs/r3/manifest.json").read_text(encoding="utf-8"))
+        self.assertNotEqual(0, incomplete.returncode)
+        self.assertIn("all-or-none", incomplete.stderr)
+        self.assertEqual(0, valid.returncode, valid.stdout + valid.stderr)
+        self.assertEqual("release-provenance", manifest["workflow_attribution"]["component_id"])
+        self.assertNotEqual(0, argv_only.returncode)
+        self.assertEqual("candidate-result-invalid", argv_only_manifest["blocked_reason"])
+
+    def test_component_registry_separates_architecture_mechanisms_and_signal_classes(self) -> None:
+        registry = (PROJECT_ROOT / ".agents/references/harness-components.md").read_text(encoding="utf-8")
+        self.assertIn("## Architecture Modules", registry)
+        self.assertIn("task-spec-routing", registry)
+        self.assertIn("evolution-experiment", registry)
+        self.assertIn("## Mechanism Registry", registry)
+        self.assertIn("## Signal Classes", registry)
+        mechanism_section = registry.split("## Mechanism Registry", 1)[1].split("## Signal Classes", 1)[0]
+        self.assertNotIn("| flow-tax |", mechanism_section)
+        self.assertIn("| flow-tax | cost |", registry)
+
+    def test_component_registry_has_complete_bidirectional_id_parity(self) -> None:
+        module = load_module("harness_component_parity_eval", PROJECT_ROOT / ".agents/scripts/harness_components.py")
+        registry = PROJECT_ROOT / ".agents/references/harness-components.md"
+        self.assertEqual([], module.validate_registry_parity(registry))
+        with tempfile.TemporaryDirectory() as tmp:
+            broken = Path(tmp) / "harness-components.md"
+            broken.write_text(registry.read_text(encoding="utf-8").replace("| archive-memory |", "| archive-memory-missing |"), encoding="utf-8")
+            errors = module.validate_registry_parity(broken)
+        self.assertTrue(any("mechanism" in error for error in errors))
+
+    def test_legacy_outcome_cannot_join_current_structure_to_keep(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "findings.md").write_text(
+                """# Findings
+
+## Real Task Feedback Loop
+| signal | source trace / artifact | audit_lens | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | disposition |
+|---|---|---|---|---|---|---|---|---|
+| avoided-release-defect | `.agent-state/runs/legacy/manifest.json` | archive | validator-gap | mismatch blocked | protected | legacy | release-provenance | already-covered |
+""",
+                encoding="utf-8",
+            )
+            for run_id, epoch in (("legacy", "legacy"), ("current", "current")):
+                path = root / f".agent-state/runs/{run_id}/manifest.json"
+                path.parent.mkdir(parents=True)
+                payload = self.manifest_payload(
+                    attribution={
+                        "candidate_id": f"HC-20260710-{run_id}",
+                        "component_id": "release-provenance",
+                        "phase": "validation",
+                        "task_epoch": epoch,
+                    }
+                )
+                payload["run_id"] = run_id
+                path.write_text(json.dumps(payload), encoding="utf-8")
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(PROJECT_ROOT / ".agents/scripts/workflow-value-report.py"),
+                    "--root",
+                    str(root),
+                    "--format",
+                    "json",
+                    "--max-archives",
+                    "0",
+                    "--max-campaigns",
+                    "0",
+                    "--max-skill-reports",
+                    "0",
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        payload = json.loads(result.stdout)
+        release = payload["mechanisms"]["release-provenance"]
+        self.assertEqual(0, release["current_outcome_positive_signals"])
+        self.assertNotEqual("keep", release["recommendation"])
+
+    def test_incomplete_or_malformed_attributed_manifest_cannot_prove_value(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            findings = """# Findings
+
+## Real Task Feedback Loop
+| signal | source trace / artifact | audit_lens | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | disposition |
+|---|---|---|---|---|---|---|---|---|
+| avoided-release-defect | `.agent-state/runs/r1/manifest.json` | active | validator-gap | mismatch blocked | protected | current | release-provenance | already-covered |
+"""
+            (root / "findings.md").write_text(findings, encoding="utf-8")
+            manifest = root / ".agent-state/runs/r1/manifest.json"
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text(
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "run_id": "r1",
+                        "status": "pass",
+                        "exit_code": 0,
+                        "sha256": {"stdout": "not-a-digest"},
+                        "workflow_attribution": {
+                            "candidate_id": "HC-20260710-01",
+                            "component_id": "release-provenance",
+                            "phase": "validation",
+                            "task_epoch": "current",
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(PROJECT_ROOT / ".agents/scripts/workflow-value-report.py"),
+                    "--root",
+                    str(root),
+                    "--format",
+                    "json",
+                    "--max-runs",
+                    "0",
+                    "--max-archives",
+                    "0",
+                    "--max-campaigns",
+                    "0",
+                    "--max-skill-reports",
+                    "0",
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        payload = json.loads(result.stdout)
+        self.assertNotEqual("keep", payload["mechanisms"]["release-provenance"]["recommendation"])
+        self.assertEqual(0, payload["mechanisms"]["release-provenance"]["outcome_positive_signals"])
+
+    def test_malformed_present_attribution_is_report_error_not_legacy_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "findings.md").write_text(
+                """# Findings
+
+## Real Task Feedback Loop
+| signal | source trace / artifact | audit_lens | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | disposition |
+|---|---|---|---|---|---|---|---|---|
+| avoided-release-defect | `.agent-state/runs/r1/manifest.json` | active | validator-gap | mismatch blocked | protected | current | release-provenance | already-covered |
+""",
+                encoding="utf-8",
+            )
+            manifest = root / ".agent-state/runs/r1/manifest.json"
+            manifest.parent.mkdir(parents=True)
+            payload = self.manifest_payload(
+                attribution={
+                    "candidate_id": "HC-20260710-01",
+                    "component_id": "flow-tax",
+                    "phase": "validation",
+                }
+            )
+            manifest.write_text(json.dumps(payload), encoding="utf-8")
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(PROJECT_ROOT / ".agents/scripts/workflow-value-report.py"),
+                    "--root",
+                    str(root),
+                    "--format",
+                    "json",
+                    "--max-runs",
+                    "0",
+                    "--max-archives",
+                    "0",
+                    "--max-campaigns",
+                    "0",
+                    "--max-skill-reports",
+                    "0",
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        report = json.loads(result.stdout)
+        self.assertNotEqual(0, result.returncode)
+        self.assertTrue(any("workflow_attribution" in item for item in report["errors"]))
+
+    def test_flow_tax_is_signal_class_not_adoptable_mechanism(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "findings.md").write_text(
+                """# Findings
+
+## Real Task Feedback Loop
+| signal | source trace / artifact | audit_lens | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | disposition |
+|---|---|---|---|---|---|---|---|---|
+| workflow-friction | none | active | template-gap | light path | repeated form | current | flow-tax | eval-candidate |
+""",
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(PROJECT_ROOT / ".agents/scripts/workflow-value-report.py"),
+                    "--root",
+                    str(root),
+                    "--format",
+                    "json",
+                    "--max-runs",
+                    "0",
+                    "--max-archives",
+                    "0",
+                    "--max-campaigns",
+                    "0",
+                    "--max-skill-reports",
+                    "0",
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        report = json.loads(result.stdout)
+        self.assertNotIn("flow-tax", report["mechanisms"])
+        self.assertEqual("cost", report["signal_classes"]["flow-tax"]["signal_class"])
+        self.assertEqual("narrow-trigger-candidate", report["signal_classes"]["flow-tax"]["action"])
+        self.assertFalse(any(item.get("mechanism_id") == "flow-tax" for item in report["human_decisions"]))
+
+    def test_workflow_eval_fixture_copies_release_context_dependencies(self) -> None:
+        runner = (PROJECT_ROOT / ".agents/scripts/run-workflow-evals.sh").read_text(encoding="utf-8")
+        self.assertIn('cp "$ROOT/code_review.md" "$behavior_tmp/code_review.md"', runner)
+        self.assertIn('.agents/skills/ship-check/SKILL.md', runner)
+        self.assertIn('.agents/references/validator-map.md', runner)
+
+
+class PortabilityContractTests(unittest.TestCase):
+    def test_portable_helper_supports_bsd_stat_fallback(self) -> None:
+        helper = PROJECT_ROOT / ".agents/scripts/portable.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            fake_stat = bin_dir / "stat"
+            fake_stat.write_text(
+                """#!/bin/sh
+if [ "$1" = "-c" ]; then exit 1; fi
+if [ "$1" = "-f" ] && [ "$2" = "%m" ]; then printf '1234567890\\n'; exit 0; fi
+exit 2
+""",
+                encoding="utf-8",
+            )
+            fake_stat.chmod(0o755)
+            target = root / "target"
+            target.write_text("x", encoding="utf-8")
+            result = subprocess.run(
+                ["sh", "-c", '. "$1"; workflow_file_mtime "$2"', "sh", str(helper), str(target)],
+                env={**os.environ, "PATH": f"{bin_dir}:/usr/bin:/bin"},
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("1234567890", result.stdout.strip())
+
+    def test_current_success_retires_legacy_dirty_and_stale_flags(self) -> None:
+        full_scripts = SOURCE_ROOT / "starter-pack/profiles/full/project/.agents/scripts"
+        base_scripts = PROJECT_ROOT / ".agents/scripts"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts = root / ".agents/scripts"
+            scripts.mkdir(parents=True)
+            state = root / ".agent-state/flags"
+            legacy = root / ".agents/state"
+            state.mkdir(parents=True)
+            legacy.mkdir(parents=True)
+            for source in (full_scripts / "check-workflow-dirty.sh", base_scripts / "portable.sh"):
+                (scripts / source.name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+            legacy_dirty = legacy / "workflow-dirty.flag"
+            legacy_dirty.write_text("legacy", encoding="utf-8")
+            current_last = state / "workflow-smoke.last"
+            current_last.write_text("current", encoding="utf-8")
+            future = max(path.stat().st_mtime for path in scripts.iterdir()) + 10
+            os.utime(current_last, (future, future))
+            dirty = subprocess.run(
+                ["sh", str(scripts / "check-workflow-dirty.sh"), "--mark"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+            (root / ".agents/references").mkdir(parents=True)
+            (root / ".agents/references/project-conventions.md").write_text(
+                "# Project Conventions\n\n- 当前状态：enabled-fresh\n", encoding="utf-8"
+            )
+            (root / "src").mkdir()
+            source_file = root / "src/a.py"
+            source_file.write_text("print('x')\n", encoding="utf-8")
+            (root / "graphify-out").mkdir()
+            (root / "graphify-out/REFRESH_METADATA.md").write_text(
+                "# Graphify Refresh Metadata\n\n- Source roots:\n  - `src`\n- Source snapshots:\n  - `src`: `9999999999`\n",
+                encoding="utf-8",
+            )
+            for source in (base_scripts / "graphify-stale-check.sh", base_scripts / "portable.sh"):
+                (scripts / source.name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+            legacy_stale = legacy / "graphify-stale.flag"
+            legacy_stale.write_text("legacy", encoding="utf-8")
+            stale = subprocess.run(
+                ["sh", str(scripts / "graphify-stale-check.sh"), "--mark", "--quiet"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(1, dirty.returncode, dirty.stdout + dirty.stderr)
+        self.assertFalse(legacy_dirty.exists())
+        self.assertEqual(0, stale.returncode, stale.stdout + stale.stderr)
+        self.assertFalse(legacy_stale.exists())
+
+    def test_legacy_run_dry_run_does_not_touch_source_directory(self) -> None:
+        source = PROJECT_ROOT / ".agents/scripts/archive-legacy-runs.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script = root / ".agents/scripts/archive-legacy-runs.sh"
+            script.parent.mkdir(parents=True)
+            script.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+            legacy = root / ".agents/runs"
+            legacy.mkdir()
+            (legacy / "evidence.txt").write_text("evidence", encoding="utf-8")
+            before = legacy.stat().st_mtime_ns
+            result = subprocess.run(["sh", str(script), "--dry-run"], text=True, capture_output=True, check=False)
+            after = legacy.stat().st_mtime_ns
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(before, after)
+
+    def test_assist_is_manifest_hook_preset_without_third_overlay(self) -> None:
+        manifest = SOURCE_ROOT / "starter-pack/workflow.manifest.yaml"
+        renderer = SOURCE_ROOT / "starter-pack/scripts/render-hooks.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(renderer),
+                    "--manifest",
+                    str(manifest),
+                    "--profile",
+                    "assist",
+                    "--root-strategy",
+                    "workspace-absolute",
+                    "--project-dir",
+                    tmp,
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        payload = json.loads(result.stdout) if result.stdout else {}
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual({"SessionStart", "UserPromptSubmit", "PreToolUse"}, set(payload["hooks"]))
+        self.assertFalse((SOURCE_ROOT / "starter-pack/profiles/assist").exists())
+
+    def test_full_apply_installs_full_hooks_without_merge(self) -> None:
+        apply_script = SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            result = subprocess.run(
+                ["bash", str(apply_script), "--project-dir", str(root), "--profile", "full"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            hooks = json.loads((root / ".codex/hooks.json").read_text(encoding="utf-8"))["hooks"]
+            session_command = hooks["SessionStart"][0]["hooks"][0]["command"]
+            runtime = subprocess.run(
+                ["sh", "-c", session_command],
+                cwd=root,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual({"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"}, set(hooks))
+        self.assertIn(str(root), session_command)
+        self.assertEqual(0, runtime.returncode, runtime.stdout + runtime.stderr)
+
+    def test_base_apply_without_prepared_hooks_completes_and_writes_local_excludes(self) -> None:
+        apply_script = SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / ".gitignore").write_text("project-owned\n", encoding="utf-8")
+            result = subprocess.run(
+                ["bash", str(apply_script), "--project-dir", str(root)],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            exclude = (root / ".git/info/exclude").read_text(encoding="utf-8")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("**/.codegraph/", exclude)
+        self.assertIn("**/codegraph-out/", exclude)
+
+    def test_non_git_apply_and_project_rollback_work_without_git_binary(self) -> None:
+        apply_script = SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "repo"
+            bin_dir = base / "bin"
+            root.mkdir()
+            bin_dir.mkdir()
+            for name in ("bash", "dirname", "mktemp", "date", "rm", "find", "grep", "mkdir", "cp", "touch", "python3"):
+                source = Path("/usr/bin") / name
+                if not source.exists():
+                    source = Path("/bin") / name
+                (bin_dir / name).symlink_to(source)
+            env = {**os.environ, "PATH": str(bin_dir)}
+            applied = subprocess.run(
+                [str(bin_dir / "bash"), str(apply_script), "--project-dir", str(root)],
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            manifests = sorted((root / ".agent-state/runs").glob("apply-starter-pack_*/backup-manifest.json"))
+            self.assertTrue(manifests)
+            rolled_back = subprocess.run(
+                [str(bin_dir / "bash"), str(apply_script), "--rollback", str(manifests[-1])],
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(0, applied.returncode, applied.stdout + applied.stderr)
+        self.assertEqual(0, rolled_back.returncode, rolled_back.stdout + rolled_back.stderr)
+
+    def test_merge_hook_preflight_fails_before_any_project_write(self) -> None:
+        apply_script = SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            (root / ".codex").mkdir(parents=True)
+            agents = root / "AGENTS.md"
+            agents.write_text("original\n", encoding="utf-8")
+            (root / ".codex/hooks.json").write_text("{ malformed", encoding="utf-8")
+            result = subprocess.run(
+                [
+                    "bash",
+                    str(apply_script),
+                    "--project-dir",
+                    str(root),
+                    "--profile",
+                    "full",
+                    "--overwrite",
+                    "--merge-hooks",
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            final_agents = agents.read_text(encoding="utf-8")
+        self.assertNotEqual(0, result.returncode)
+        self.assertEqual("original\n", final_agents)
+
+    def test_existing_project_upgrade_overwrites_workflow_but_preserves_knowledge(self) -> None:
+        apply_script = SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            knowledge = root / ".agents/references/common-pitfalls.md"
+            knowledge.parent.mkdir(parents=True)
+            (root / "AGENTS.md").write_text("old workflow\n", encoding="utf-8")
+            knowledge.write_text("project knowledge\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            result = subprocess.run(
+                [
+                    "bash",
+                    str(apply_script),
+                    "--project-dir",
+                    str(root),
+                    "--profile",
+                    "full",
+                    "--overwrite",
+                    "--merge-hooks",
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            upgraded_agents = (root / "AGENTS.md").read_text(encoding="utf-8")
+            preserved_knowledge = knowledge.read_text(encoding="utf-8")
+            modules_present = all(
+                (root / ".agents/references/workflow" / name).is_file()
+                for name in ContextModuleContractTests.MODULES
+            )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("Strong Routing Table", upgraded_agents)
+        self.assertEqual("project knowledge\n", preserved_knowledge)
+        self.assertTrue(modules_present)
+
+    def test_assist_preset_without_merge_fails_closed(self) -> None:
+        apply_script = SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            result = subprocess.run(
+                [
+                    "bash",
+                    str(apply_script),
+                    "--project-dir",
+                    str(root),
+                    "--profile",
+                    "full",
+                    "--hook-preset",
+                    "assist",
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            created = list(root.iterdir())
+        self.assertNotEqual(0, result.returncode)
+        self.assertEqual([], created)
+
+    def test_current_clean_quiet_check_retires_legacy_dirty_flag(self) -> None:
+        full_scripts = SOURCE_ROOT / "starter-pack/profiles/full/project/.agents/scripts"
+        base_scripts = PROJECT_ROOT / ".agents/scripts"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts = root / ".agents/scripts"
+            scripts.mkdir(parents=True)
+            for source in (full_scripts / "check-workflow-dirty.sh", base_scripts / "portable.sh"):
+                target = scripts / source.name
+                target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+                target.chmod(0o755)
+            legacy = root / ".agents/state/workflow-dirty.flag"
+            legacy.parent.mkdir(parents=True)
+            legacy.write_text("legacy\n", encoding="utf-8")
+            marker = root / ".agent-state/flags/workflow-smoke.last"
+            marker.parent.mkdir(parents=True)
+            marker.write_text("current\n", encoding="utf-8")
+            future = marker.stat().st_mtime + 5
+            os.utime(marker, (future, future))
+            result = subprocess.run(
+                ["sh", str(scripts / "check-workflow-dirty.sh"), "--quiet"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            legacy_exists = legacy.exists()
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertFalse(legacy_exists)
+
+    def test_dirty_checker_handles_newline_in_workflow_filename(self) -> None:
+        full_scripts = SOURCE_ROOT / "starter-pack/profiles/full/project/.agents/scripts"
+        base_scripts = PROJECT_ROOT / ".agents/scripts"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts = root / ".agents/scripts"
+            scripts.mkdir(parents=True)
+            state = root / ".agent-state/flags"
+            state.mkdir(parents=True)
+            for source in (full_scripts / "check-workflow-dirty.sh", base_scripts / "portable.sh"):
+                target = scripts / source.name
+                target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+                target.chmod(0o755)
+            marker = state / "workflow-smoke.last"
+            marker.write_text("ok\n", encoding="utf-8")
+            changed = scripts / "line\nbreak.sh"
+            changed.write_text("#!/bin/sh\n", encoding="utf-8")
+            old = changed.stat().st_mtime - 10
+            os.utime(marker, (old, old))
+            result = subprocess.run(
+                ["sh", str(scripts / "check-workflow-dirty.sh"), "--quiet"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_graphify_mtime_scan_handles_newline_filename(self) -> None:
+        scripts_source = PROJECT_ROOT / ".agents/scripts"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts = root / ".agents/scripts"
+            refs = root / ".agents/references"
+            source_root = root / "src"
+            metadata = root / "graphify-out/REFRESH_METADATA.md"
+            scripts.mkdir(parents=True)
+            refs.mkdir(parents=True)
+            source_root.mkdir()
+            metadata.parent.mkdir()
+            for name in ("graphify-stale-check.sh", "portable.sh"):
+                target = scripts / name
+                target.write_text((scripts_source / name).read_text(encoding="utf-8"), encoding="utf-8")
+                target.chmod(0o755)
+            (refs / "project-conventions.md").write_text(
+                "状态：enabled-fresh\n\n## Source Roots\n- `src`\n",
+                encoding="utf-8",
+            )
+            code = source_root / "line\nbreak.py"
+            code.write_text("print('ok')\n", encoding="utf-8")
+            epoch = int(code.stat().st_mtime)
+            metadata.write_text(
+                f"- Source roots:\n  - `src`\n- Source snapshots:\n  - `src`: `{epoch}`\n",
+                encoding="utf-8",
+            )
+            future = code.stat().st_mtime + 10
+            os.utime(metadata, (future, future))
+            result = subprocess.run(
+                ["sh", str(scripts / "graphify-stale-check.sh"), "--quiet"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_graphify_stale_scan_fails_closed_when_find_fails(self) -> None:
+        scripts_source = PROJECT_ROOT / ".agents/scripts"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts = root / ".agents/scripts"
+            refs = root / ".agents/references"
+            state = root / ".agent-state/flags"
+            bin_dir = root / "bin"
+            src = root / "src"
+            for path in (scripts, refs, state, bin_dir, src, root / "graphify-out"):
+                path.mkdir(parents=True, exist_ok=True)
+            for name in ("graphify-stale-check.sh", "portable.sh"):
+                target = scripts / name
+                target.write_text((scripts_source / name).read_text(encoding="utf-8"), encoding="utf-8")
+                target.chmod(0o755)
+            (refs / "project-conventions.md").write_text("当前状态：enabled-fresh\n", encoding="utf-8")
+            (src / "a.py").write_text("print('x')\n", encoding="utf-8")
+            (root / "graphify-out/REFRESH_METADATA.md").write_text(
+                "# Graphify Refresh Metadata\n\n- Source roots:\n  - `src`\n- Source snapshots:\n  - `src`: `1`\n",
+                encoding="utf-8",
+            )
+            fake_find = bin_dir / "find"
+            fake_find.write_text("#!/bin/sh\nexit 3\n", encoding="utf-8")
+            fake_find.chmod(0o755)
+            result = subprocess.run(
+                ["sh", str(scripts / "graphify-stale-check.sh"), "--mark", "--quiet"],
+                env={**os.environ, "PATH": f"{bin_dir}:/usr/bin:/bin"},
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            stale_exists = (state / "graphify-stale.flag").exists()
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertTrue(stale_exists)
+
+    def test_graphify_stale_scan_fails_closed_when_child_stat_fails(self) -> None:
+        scripts_source = PROJECT_ROOT / ".agents/scripts"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts = root / ".agents/scripts"
+            refs = root / ".agents/references"
+            state = root / ".agent-state/flags"
+            bin_dir = root / "bin"
+            src = root / "src"
+            for path in (scripts, refs, state, bin_dir, src, root / "graphify-out"):
+                path.mkdir(parents=True, exist_ok=True)
+            for name in ("graphify-stale-check.sh", "portable.sh"):
+                target = scripts / name
+                target.write_text((scripts_source / name).read_text(encoding="utf-8"), encoding="utf-8")
+                target.chmod(0o755)
+            (refs / "project-conventions.md").write_text("当前状态：enabled-fresh\n", encoding="utf-8")
+            (src / "a.py").write_text("print('x')\n", encoding="utf-8")
+            (root / "graphify-out/REFRESH_METADATA.md").write_text(
+                "# Graphify Refresh Metadata\n\n- Source roots:\n  - `src`\n- Source snapshots:\n  - `src`: `1`\n",
+                encoding="utf-8",
+            )
+            fake_stat = bin_dir / "stat"
+            fake_stat.write_text(
+                "#!/bin/sh\nlast=\nfor arg do last=$arg; done\ncase $last in */src) exec /usr/bin/stat \"$@\";; *) exit 7;; esac\n",
+                encoding="utf-8",
+            )
+            fake_stat.chmod(0o755)
+            result = subprocess.run(
+                ["sh", str(scripts / "graphify-stale-check.sh"), "--mark", "--quiet"],
+                env={**os.environ, "PATH": f"{bin_dir}:/usr/bin:/bin"},
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            stale_exists = (state / "graphify-stale.flag").exists()
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertTrue(stale_exists)
+
+    def test_graphify_stale_rejects_metadata_roots_outside_project(self) -> None:
+        scripts_source = PROJECT_ROOT / ".agents/scripts"
+        for source_root, use_symlink in (("../outside", False), ("linked", True)):
+            with self.subTest(source_root=source_root), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp) / "repo"
+                outside = Path(tmp) / "outside"
+                scripts = root / ".agents/scripts"
+                refs = root / ".agents/references"
+                for path in (scripts, refs, root / "graphify-out", outside):
+                    path.mkdir(parents=True, exist_ok=True)
+                for name in ("graphify-stale-check.sh", "portable.sh"):
+                    target = scripts / name
+                    target.write_text((scripts_source / name).read_text(encoding="utf-8"), encoding="utf-8")
+                    target.chmod(0o755)
+                if use_symlink:
+                    (root / "linked").symlink_to(outside, target_is_directory=True)
+                (refs / "project-conventions.md").write_text("当前状态：enabled-fresh\n", encoding="utf-8")
+                (root / "graphify-out/REFRESH_METADATA.md").write_text(
+                    f"# Graphify Refresh Metadata\n\n- Source roots:\n  - `{source_root}`\n",
+                    encoding="utf-8",
+                )
+                result = subprocess.run(
+                    ["sh", str(scripts / "graphify-stale-check.sh"), "--quiet"],
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                )
+            self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+
+    def test_portable_paths_do_not_require_gnu_only_timestamp_tools(self) -> None:
+        paths = (
+            PROJECT_ROOT / ".agents/scripts/graphify-stale-check.sh",
+            PROJECT_ROOT / ".agents/scripts/graphify-refresh.sh",
+            PROJECT_ROOT / ".agents/scripts/verify-workflow-smoke-fast.sh",
+            SOURCE_ROOT / "starter-pack/profiles/full/project/.agents/scripts/hook-dispatch.sh",
+            SOURCE_ROOT / "starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke-full.sh",
+        )
+        combined = "\n".join(path.read_text(encoding="utf-8") for path in paths)
+        self.assertNotIn("date -Iseconds", combined)
+        self.assertNotIn("touch -d", combined)
+
+    def test_portable_file_walks_do_not_require_sort_z_or_find_quit(self) -> None:
+        paths = (
+            SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh",
+            SOURCE_ROOT / "starter-pack/scripts/verify-workflow-self-check.sh",
+            SOURCE_ROOT / "starter-pack/profiles/full/project/.agents/scripts/check-workflow-dirty.sh",
+            PROJECT_ROOT / ".agents/scripts/graphify-refresh.sh",
+            PROJECT_ROOT / ".agents/scripts/graphify-stale-check.sh",
+        )
+        combined = "\n".join(path.read_text(encoding="utf-8") for path in paths)
+        self.assertNotIn("sort -z", combined)
+        self.assertNotIn("-quit", combined)
+
+    def test_linked_worktree_rollback_restores_git_exclude(self) -> None:
+        apply_script = SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            main = Path(tmp) / "main"
+            worktree = Path(tmp) / "worktree"
+            main.mkdir()
+            subprocess.run(["git", "init", "-q"], cwd=main, check=True)
+            subprocess.run(["git", "config", "user.email", "eval@example.invalid"], cwd=main, check=True)
+            subprocess.run(["git", "config", "user.name", "Eval"], cwd=main, check=True)
+            (main / "seed.txt").write_text("seed\n", encoding="utf-8")
+            subprocess.run(["git", "add", "seed.txt"], cwd=main, check=True)
+            subprocess.run(["git", "commit", "-qm", "seed"], cwd=main, check=True)
+            subprocess.run(["git", "worktree", "add", "-q", "-b", "fixture-worktree", str(worktree)], cwd=main, check=True)
+            exclude_raw = subprocess.run(
+                ["git", "rev-parse", "--git-path", "info/exclude"],
+                cwd=worktree,
+                text=True,
+                capture_output=True,
+                check=True,
+            ).stdout.strip()
+            exclude = Path(exclude_raw) if Path(exclude_raw).is_absolute() else worktree / exclude_raw
+            before = exclude.read_text(encoding="utf-8")
+            applied = subprocess.run(
+                ["bash", str(apply_script), "--project-dir", str(worktree)],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            manifests = sorted((worktree / ".agent-state/runs").glob("apply-starter-pack_*/backup-manifest.json"))
+            self.assertTrue(manifests)
+            rolled_back = subprocess.run(
+                ["bash", str(apply_script), "--rollback", str(manifests[-1])],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            after = exclude.read_text(encoding="utf-8")
+        self.assertEqual(0, applied.returncode, applied.stdout + applied.stderr)
+        self.assertEqual(0, rolled_back.returncode, rolled_back.stdout + rolled_back.stderr)
+        self.assertEqual(before, after)
+
+    def test_full_overlay_fast_smoke_executes_with_shared_helper(self) -> None:
+        apply_script = SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            apply_result = subprocess.run(
+                ["bash", str(apply_script), "--project-dir", str(root), "--profile", "full"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            fast = subprocess.run(
+                ["bash", str(root / ".agents/scripts/verify-workflow-smoke-fast.sh")],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(0, apply_result.returncode, apply_result.stdout + apply_result.stderr)
+        self.assertEqual(0, fast.returncode, fast.stdout + fast.stderr)
+
+    def test_unreadable_workflow_assets_are_dirty_not_clean(self) -> None:
+        full_scripts = SOURCE_ROOT / "starter-pack/profiles/full/project/.agents/scripts"
+        base_scripts = PROJECT_ROOT / ".agents/scripts"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts = root / ".agents/scripts"
+            locked = root / ".agents/references/locked"
+            scripts.mkdir(parents=True)
+            locked.mkdir(parents=True)
+            (locked / "fact.md").write_text("fact", encoding="utf-8")
+            for source in (full_scripts / "check-workflow-dirty.sh", base_scripts / "portable.sh"):
+                (scripts / source.name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+            locked.chmod(0)
+            try:
+                result = subprocess.run(
+                    ["sh", str(scripts / "check-workflow-dirty.sh"), "--quiet"],
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                )
+            finally:
+                locked.chmod(0o755)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_invalid_hook_preset_fails_before_copy(self) -> None:
+        apply_script = SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            result = subprocess.run(
+                [
+                    "bash",
+                    str(apply_script),
+                    "--project-dir",
+                    str(root),
+                    "--profile",
+                    "full",
+                    "--merge-hooks",
+                    "--hook-preset",
+                    "invalid",
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            created = list(root.iterdir())
+        self.assertNotEqual(0, result.returncode)
+        self.assertEqual([], created)
+
+    def test_macos_ci_runs_focused_and_full_runtime_checks(self) -> None:
+        workflow = (SOURCE_ROOT / ".github/workflows/workflow-contract.yml").read_text(encoding="utf-8")
+        cross_platform = workflow.split("lightweight-cross-platform:", 1)[1]
+        self.assertIn("macos-14", cross_platform)
+        self.assertNotIn("windows-2022", cross_platform)
+        self.assertIn("run_harness_modularization_evals.py", cross_platform)
+        self.assertIn("--profile full", cross_platform)
+        self.assertIn("verify-workflow-smoke-full.sh", cross_platform)
+
+
+class EvolutionChainContractTests(unittest.TestCase):
+    COMPONENT = "release-provenance"
+    CANDIDATE = "HC-20260710-evolution"
+    CANDIDATE_CONTENT = b"bounded workflow candidate\n"
+    CANDIDATE_SHA256 = hashlib.sha256(CANDIDATE_CONTENT).hexdigest()
+
+    def run_manifest(
+        self,
+        root: Path,
+        run_id: str,
+        phase: str,
+        *,
+        status: str = "pass",
+        candidate_id: str | None = None,
+        with_artifacts: bool = True,
+    ) -> str:
+        path = root / f".agent-state/runs/{run_id}/manifest.json"
+        path.parent.mkdir(parents=True)
+        exit_code = 0 if status == "pass" else 1
+        candidate_ref = (
+            ".agent-state/runs/evolution/harness-evolution/rollback-target.patch"
+            if phase == "rollback-check"
+            else ".agent-state/runs/evolution/harness-evolution/candidate.patch"
+        )
+        candidate = root / candidate_ref
+        candidate.parent.mkdir(parents=True, exist_ok=True)
+        candidate.write_bytes(b"baseline workflow state\n" if phase == "rollback-check" else self.CANDIDATE_CONTENT)
+        candidate_sha256 = hashlib.sha256(candidate.read_bytes()).hexdigest()
+        result_ref = f".agent-state/runs/{run_id}/outputs/candidate-result.json"
+        result_artifact = root / result_ref
+        result_artifact.parent.mkdir(parents=True, exist_ok=True)
+        result_artifact.write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "type": "workflow-candidate-evaluation",
+                    "candidate_id": candidate_id or self.CANDIDATE,
+                    "candidate_ref": candidate_ref,
+                    "candidate_sha256": candidate_sha256,
+                    "phase": phase,
+                    "status": status,
+                    "exit_code": exit_code,
+                    "evaluated": True,
+                }
+            ),
+            encoding="utf-8",
+        )
+        payload = AttributionContractTests().manifest_payload(
+            attribution={
+                "candidate_id": candidate_id or self.CANDIDATE,
+                "component_id": self.COMPONENT,
+                "phase": phase,
+                "task_epoch": "current",
+                "candidate_sha256": candidate_sha256,
+                "candidate_ref": candidate_ref,
+                "candidate_result_ref": result_ref,
+                "candidate_result_sha256": hashlib.sha256(result_artifact.read_bytes()).hexdigest(),
+            }
+        )
+        payload.update(
+            {
+                "run_id": run_id,
+                "status": status,
+                "exit_code": exit_code,
+                "command": f"workflow-validator --candidate {candidate_ref} --result {result_ref}",
+                "command_argv": ["workflow-validator", "--candidate", candidate_ref, "--result", result_ref],
+            }
+        )
+        if with_artifacts:
+            outputs = path.parent / "outputs"
+            outputs.mkdir(exist_ok=True)
+            stdout = outputs / "stdout.txt"
+            stderr = outputs / "stderr.txt"
+            stdout.write_text(f"{status}\n", encoding="utf-8")
+            stderr.write_text("", encoding="utf-8")
+            payload.update(
+                {
+                    "stdout_path": "outputs/stdout.txt",
+                    "stderr_path": "outputs/stderr.txt",
+                    "sha256": {
+                        "stdout": hashlib.sha256(stdout.read_bytes()).hexdigest(),
+                        "stderr": hashlib.sha256(stderr.read_bytes()).hexdigest(),
+                    },
+                }
+            )
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return path.relative_to(root).as_posix()
+
+    def write_chain(self, root: Path, *, decision: str, validation: list[str], pilot: list[str], rollback: list[str]) -> Path:
+        chain = root / ".agent-state/runs/evolution/harness-evolution/evolution-chain.json"
+        chain.parent.mkdir(parents=True, exist_ok=True)
+        candidate = chain.parent / "candidate.patch"
+        candidate.write_bytes(self.CANDIDATE_CONTENT)
+        rollback_target = chain.parent / "rollback-target.patch"
+        rollback_target.write_bytes(b"baseline workflow state\n")
+        adoption = chain.parent / "adopted-state.json"
+        adoption.write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "type": "workflow-adoption-record",
+                    "candidate_id": self.CANDIDATE,
+                    "component_id": self.COMPONENT,
+                    "candidate_sha256": self.CANDIDATE_SHA256,
+                    "decision": "adopt",
+                    "prior_state_ref": rollback_target.relative_to(root).as_posix(),
+                    "prior_state_sha256": hashlib.sha256(rollback_target.read_bytes()).hexdigest(),
+                }
+            ),
+            encoding="utf-8",
+        )
+        adopted_state_ref = adoption.relative_to(root).as_posix() if decision == "rollback" else "not-needed"
+        adopted_state_sha256 = hashlib.sha256(adoption.read_bytes()).hexdigest() if decision == "rollback" else "not-needed"
+        rollback_target_ref = rollback_target.relative_to(root).as_posix() if decision == "rollback" else "not-needed"
+        rollback_target_sha256 = hashlib.sha256(rollback_target.read_bytes()).hexdigest() if decision == "rollback" else "not-needed"
+        chain.write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "type": "workflow-evolution-chain",
+                    "derived_artifact": True,
+                    "report_only": True,
+                    "state_source": False,
+                    "runner": False,
+                    "automatic_apply": False,
+                    "candidate_id": self.CANDIDATE,
+                    "component_id": self.COMPONENT,
+                    "candidate_ref": candidate.relative_to(root).as_posix(),
+                    "candidate_sha256": self.CANDIDATE_SHA256,
+                    "validation_runs": validation,
+                    "pilot_runs": pilot,
+                    "rollback_runs": rollback,
+                    "decision": decision,
+                    "decision_ref": "progress.md#Workflow Evolution Decision",
+                    "decision_evidence": "positive and negative fixtures plus independent review",
+                    "rollback_plan": "revert the bounded workflow-source patch",
+                    "adopted_state_ref": adopted_state_ref,
+                    "adopted_state_sha256": adopted_state_sha256,
+                    "rollback_target_ref": rollback_target_ref,
+                    "rollback_target_sha256": rollback_target_sha256,
+                    "held_out_manifest_ref": "not-needed",
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        decision_evidence = "positive and negative fixtures plus independent review"
+        rollback_plan = "revert the bounded workflow-source patch"
+        (root / "progress.md").write_text(
+            f"""# Progress
+
+## Workflow Evolution Decision
+| candidate_id | component_id | candidate_sha256 | decision | evidence_chain | decision_evidence | rollback_plan | adopted_state_ref | adopted_state_sha256 | rollback_target_ref | rollback_target_sha256 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| {self.CANDIDATE} | {self.COMPONENT} | {self.CANDIDATE_SHA256} | {decision} | `{chain.relative_to(root).as_posix()}` | {decision_evidence} | {rollback_plan} | {adopted_state_ref} | {adopted_state_sha256} | {rollback_target_ref} | {rollback_target_sha256} |
+""",
+            encoding="utf-8",
+        )
+        return chain
+
+    def validate_chain(self, root: Path, chain: Path) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                sys.executable,
+                str(PROJECT_ROOT / ".agents/scripts/validate-workflow-evolution.py"),
+                "--root",
+                str(root),
+                "--chain",
+                chain.relative_to(root).as_posix(),
+                "--format",
+                "json",
+            ],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+
+    def test_adopt_requires_matching_validation_and_pilot(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            validation = self.run_manifest(root, "validation", "validation")
+            chain = self.write_chain(root, decision="adopt", validation=[validation], pilot=[], rollback=[])
+            missing_pilot = self.validate_chain(root, chain)
+            pilot = self.run_manifest(root, "pilot", "pilot")
+            chain = self.write_chain(root, decision="adopt", validation=[validation], pilot=[pilot], rollback=[])
+            valid = self.validate_chain(root, chain)
+        self.assertNotEqual(0, missing_pilot.returncode)
+        self.assertIn("pilot", missing_pilot.stdout.lower())
+        self.assertEqual(0, valid.returncode, valid.stdout + valid.stderr)
+
+    def test_adopt_rejects_unbound_candidate_reference(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            validation = self.run_manifest(root, "validation", "validation")
+            pilot = self.run_manifest(root, "pilot", "pilot")
+            chain = self.write_chain(root, decision="adopt", validation=[validation], pilot=[pilot], rollback=[])
+            payload = json.loads(chain.read_text(encoding="utf-8"))
+            payload["candidate_ref"] = "missing-candidate.patch"
+            chain.write_text(json.dumps(payload), encoding="utf-8")
+            result = self.validate_chain(root, chain)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("candidate", result.stdout.lower())
+
+    def test_rollback_requires_matching_rollback_check(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            validation = self.run_manifest(root, "validation", "validation")
+            pilot = self.run_manifest(root, "pilot", "pilot")
+            chain = self.write_chain(root, decision="rollback", validation=[validation], pilot=[pilot], rollback=[])
+            missing = self.validate_chain(root, chain)
+            rollback = self.run_manifest(root, "rollback", "rollback-check")
+            chain = self.write_chain(root, decision="rollback", validation=[validation], pilot=[pilot], rollback=[rollback])
+            valid = self.validate_chain(root, chain)
+        self.assertNotEqual(0, missing.returncode)
+        self.assertIn("rollback", missing.stdout.lower())
+        self.assertEqual(0, valid.returncode, valid.stdout + valid.stderr)
+
+    def test_rollback_rejects_failed_validation_or_pilot_history(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            failed_validation = self.run_manifest(root, "failed-validation", "validation", status="fail")
+            pilot = self.run_manifest(root, "pilot", "pilot")
+            rollback = self.run_manifest(root, "rollback", "rollback-check")
+            chain = self.write_chain(
+                root,
+                decision="rollback",
+                validation=[failed_validation],
+                pilot=[pilot],
+                rollback=[rollback],
+            )
+            result = self.validate_chain(root, chain)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("validation_runs", result.stdout)
+
+    def test_evolution_run_must_receive_candidate_reference(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            validation = self.run_manifest(root, "validation", "validation")
+            manifest = root / validation
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+            payload["command_argv"] = ["workflow-validator", "--unrelated"]
+            payload["command"] = "workflow-validator --unrelated"
+            manifest.write_text(json.dumps(payload), encoding="utf-8")
+            pilot = self.run_manifest(root, "pilot", "pilot")
+            chain = self.write_chain(root, decision="adopt", validation=[validation], pilot=[pilot], rollback=[])
+            result = self.validate_chain(root, chain)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("candidate_ref", result.stdout)
+
+    def test_evolution_run_requires_structured_candidate_result(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            validation = self.run_manifest(root, "validation", "validation")
+            manifest = root / validation
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+            payload["workflow_attribution"].pop("candidate_result_ref")
+            payload["workflow_attribution"].pop("candidate_result_sha256")
+            manifest.write_text(json.dumps(payload), encoding="utf-8")
+            pilot = self.run_manifest(root, "pilot", "pilot")
+            chain = self.write_chain(root, decision="adopt", validation=[validation], pilot=[pilot], rollback=[])
+            result = self.validate_chain(root, chain)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("candidate_result", result.stdout)
+
+    def test_rollback_requires_adopted_state_and_target_bindings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            validation = self.run_manifest(root, "validation", "validation")
+            pilot = self.run_manifest(root, "pilot", "pilot")
+            rollback = self.run_manifest(root, "rollback", "rollback-check")
+            chain = self.write_chain(root, decision="rollback", validation=[validation], pilot=[pilot], rollback=[rollback])
+            payload = json.loads(chain.read_text(encoding="utf-8"))
+            payload.update(
+                {
+                    "adopted_state_ref": "not-needed",
+                    "adopted_state_sha256": "not-needed",
+                    "rollback_target_ref": "not-needed",
+                    "rollback_target_sha256": "not-needed",
+                }
+            )
+            chain.write_text(json.dumps(payload), encoding="utf-8")
+            result = self.validate_chain(root, chain)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("adopted_state", result.stdout)
+        self.assertIn("rollback_target", result.stdout)
+
+    def test_rollback_target_cannot_be_the_candidate_itself(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            validation = self.run_manifest(root, "validation", "validation")
+            pilot = self.run_manifest(root, "pilot", "pilot")
+            rollback = self.run_manifest(root, "rollback", "rollback-check")
+            chain = self.write_chain(root, decision="rollback", validation=[validation], pilot=[pilot], rollback=[rollback])
+            payload = json.loads(chain.read_text(encoding="utf-8"))
+            payload["rollback_target_ref"] = payload["candidate_ref"]
+            payload["rollback_target_sha256"] = payload["candidate_sha256"]
+            adoption = root / payload["adopted_state_ref"]
+            adoption_payload = json.loads(adoption.read_text(encoding="utf-8"))
+            adoption_payload["prior_state_ref"] = payload["candidate_ref"]
+            adoption_payload["prior_state_sha256"] = payload["candidate_sha256"]
+            adoption.write_text(json.dumps(adoption_payload), encoding="utf-8")
+            payload["adopted_state_sha256"] = hashlib.sha256(adoption.read_bytes()).hexdigest()
+            chain.write_text(json.dumps(payload), encoding="utf-8")
+            (root / "progress.md").write_text(
+                f"""# Progress
+
+## Workflow Evolution Decision
+| candidate_id | component_id | candidate_sha256 | decision | evidence_chain | decision_evidence | rollback_plan | adopted_state_ref | adopted_state_sha256 | rollback_target_ref | rollback_target_sha256 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| {self.CANDIDATE} | {self.COMPONENT} | {payload['candidate_sha256']} | rollback | `{chain.relative_to(root).as_posix()}` | {payload['decision_evidence']} | {payload['rollback_plan']} | {payload['adopted_state_ref']} | {payload['adopted_state_sha256']} | {payload['rollback_target_ref']} | {payload['rollback_target_sha256']} |
+""",
+                encoding="utf-8",
+            )
+            result = self.validate_chain(root, chain)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("must differ", result.stdout)
+
+    def test_candidate_mismatch_fails_and_reject_defer_are_bounded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            mismatch = self.run_manifest(root, "mismatch", "validation", candidate_id="HC-other")
+            chain = self.write_chain(root, decision="reject", validation=[mismatch], pilot=[], rollback=[])
+            bad = self.validate_chain(root, chain)
+            failed = self.run_manifest(root, "failed", "validation", status="fail")
+            chain = self.write_chain(root, decision="reject", validation=[failed], pilot=[], rollback=[])
+            rejected = self.validate_chain(root, chain)
+            chain = self.write_chain(root, decision="defer", validation=[], pilot=[], rollback=[])
+            deferred = self.validate_chain(root, chain)
+        self.assertNotEqual(0, bad.returncode)
+        self.assertIn("candidate", bad.stdout.lower())
+        self.assertEqual(0, rejected.returncode, rejected.stdout + rejected.stderr)
+        self.assertEqual(0, deferred.returncode, deferred.stdout + deferred.stderr)
+
+    def test_held_out_linkage_is_optional_all_or_none_metadata(self) -> None:
+        report = PROJECT_ROOT / ".agents/scripts/held-out-manifest-report.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "held-out.json"
+            base = {
+                "schema_version": 1,
+                "type": "held-out-eval-manifest",
+                "manifest_id": "private-evolution",
+                "report_only": True,
+                "default_gate": False,
+                "runner": False,
+                "live_llm": False,
+                "state_source": False,
+                "writes_default": False,
+                "source_kind": "project-private-held-out",
+                "explicit_run_only": True,
+                "stores_answers": False,
+                "answer_storage": "not-stored",
+                "sample_set_ref": "private metadata reference only",
+                "sample_set_digest": "0" * 64,
+                "sample_count": 2,
+                "redaction_status": "metadata-only",
+                "allowed_uses": ["explicit workflow-source experiment planning"],
+                "forbidden_uses": ["default CI", "release approval", "delivery evidence", "risk acceptance"],
+                "candidate_id": self.CANDIDATE,
+                "component_id": self.COMPONENT,
+            }
+            manifest.write_text(json.dumps(base), encoding="utf-8")
+            valid = subprocess.run(
+                [sys.executable, str(report), "--root", str(root), "--manifest", "held-out.json", "--format", "json"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            del base["component_id"]
+            manifest.write_text(json.dumps(base), encoding="utf-8")
+            incomplete = subprocess.run(
+                [sys.executable, str(report), "--root", str(root), "--manifest", "held-out.json", "--format", "json"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(0, valid.returncode, valid.stdout + valid.stderr)
+        self.assertNotEqual(0, incomplete.returncode)
+        self.assertIn("all-or-none", incomplete.stdout)
+
+    def test_evolution_validator_is_explicit_and_not_in_default_runtime(self) -> None:
+        script_name = "validate-workflow-evolution.py"
+        hooks = (SOURCE_ROOT / "starter-pack/workflow.manifest.yaml").read_text(encoding="utf-8")
+        fast = (PROJECT_ROOT / ".agents/scripts/verify-workflow-smoke-fast.sh").read_text(encoding="utf-8")
+        ship = (PROJECT_ROOT / ".agents/skills/ship-check/SKILL.md").read_text(encoding="utf-8")
+        ci = (SOURCE_ROOT / ".github/workflows/workflow-contract.yml").read_text(encoding="utf-8")
+        self.assertNotIn(script_name, hooks)
+        self.assertNotIn(script_name, fast)
+        self.assertNotIn(script_name, ship)
+        self.assertNotIn("validate-workflow-evolution.py --root", ci)
+
+    def test_adopt_requires_real_hashed_capture_artifacts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            validation = self.run_manifest(root, "validation", "validation", with_artifacts=False)
+            pilot = self.run_manifest(root, "pilot", "pilot", with_artifacts=False)
+            chain = self.write_chain(root, decision="adopt", validation=[validation], pilot=[pilot], rollback=[])
+            result = self.validate_chain(root, chain)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("stdout_path", result.stdout)
+
+    def test_progress_decision_details_must_match_chain(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            chain = self.write_chain(root, decision="defer", validation=[], pilot=[], rollback=[])
+            progress = root / "progress.md"
+            progress.write_text(
+                progress.read_text(encoding="utf-8").replace(
+                    "positive and negative fixtures plus independent review",
+                    "different authority evidence",
+                ),
+                encoding="utf-8",
+            )
+            result = self.validate_chain(root, chain)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("decision_evidence", result.stdout)
+
+    def test_run_id_and_status_exit_semantics_cannot_contradict_chain(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            validation = self.run_manifest(root, "validation", "validation", status="pass")
+            validation_path = root / validation
+            payload = json.loads(validation_path.read_text(encoding="utf-8"))
+            payload["run_id"] = "different-run"
+            validation_path.write_text(json.dumps(payload), encoding="utf-8")
+            pilot = self.run_manifest(root, "pilot", "pilot")
+            chain = self.write_chain(root, decision="adopt", validation=[validation], pilot=[pilot], rollback=[])
+            mismatch = self.validate_chain(root, chain)
+
+            failed = self.run_manifest(root, "failed", "validation", status="fail")
+            failed_path = root / failed
+            payload = json.loads(failed_path.read_text(encoding="utf-8"))
+            payload.update({"status": "pass", "exit_code": 1})
+            failed_path.write_text(json.dumps(payload), encoding="utf-8")
+            chain = self.write_chain(root, decision="reject", validation=[failed], pilot=[], rollback=[])
+            contradictory = self.validate_chain(root, chain)
+        self.assertNotEqual(0, mismatch.returncode)
+        self.assertIn("run_id", mismatch.stdout)
+        self.assertNotEqual(0, contradictory.returncode)
+        self.assertIn("exit_code", contradictory.stdout)
+
+    def test_held_out_rejects_nested_payload_and_reversed_use_lists(self) -> None:
+        report = PROJECT_ROOT / ".agents/scripts/held-out-manifest-report.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "held-out.json"
+            base = {
+                "schema_version": 1,
+                "type": "held-out-eval-manifest",
+                "manifest_id": "private-evolution",
+                "report_only": True,
+                "default_gate": False,
+                "runner": False,
+                "live_llm": False,
+                "state_source": False,
+                "writes_default": False,
+                "source_kind": "project-private-held-out",
+                "explicit_run_only": True,
+                "stores_answers": False,
+                "answer_storage": "not-stored",
+                "sample_set_ref": "private metadata reference only",
+                "sample_set_digest": "0" * 64,
+                "sample_count": 2,
+                "redaction_status": "metadata-only",
+                "allowed_uses": ["explicit workflow-source experiment planning"],
+                "forbidden_uses": ["default CI", "release approval", "delivery evidence", "risk acceptance"],
+            }
+            nested = {**base, "notes": {"answers": ["hidden"]}}
+            manifest.write_text(json.dumps(nested), encoding="utf-8")
+            nested_result = subprocess.run(
+                [sys.executable, str(report), "--root", str(root), "--manifest", "held-out.json", "--format", "json"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            reversed_uses = {**base, "allowed_uses": ["default CI", "delivery evidence"], "forbidden_uses": []}
+            manifest.write_text(json.dumps(reversed_uses), encoding="utf-8")
+            uses_result = subprocess.run(
+                [sys.executable, str(report), "--root", str(root), "--manifest", "held-out.json", "--format", "json"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertNotEqual(0, nested_result.returncode)
+        self.assertIn("unknown fields", nested_result.stdout)
+        self.assertNotEqual(0, uses_result.returncode)
+        self.assertIn("allowed_uses", uses_result.stdout)
+
+    def test_held_out_rejects_normalized_use_aliases_and_overlap(self) -> None:
+        report = PROJECT_ROOT / ".agents/scripts/held-out-manifest-report.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "held-out.json"
+            base = {
+                "schema_version": 1,
+                "type": "held-out-eval-manifest",
+                "manifest_id": "private-evolution",
+                "report_only": True,
+                "default_gate": False,
+                "runner": False,
+                "live_llm": False,
+                "state_source": False,
+                "writes_default": False,
+                "source_kind": "project-private-held-out",
+                "explicit_run_only": True,
+                "stores_answers": False,
+                "answer_storage": "not-stored",
+                "sample_set_ref": "private metadata reference only",
+                "sample_set_digest": "0" * 64,
+                "sample_count": 2,
+                "redaction_status": "metadata-only",
+                "allowed_uses": ["default-CI", "release_approval"],
+                "forbidden_uses": ["default CI", "release approval", "delivery evidence", "risk acceptance"],
+            }
+            manifest.write_text(json.dumps(base), encoding="utf-8")
+            alias_result = subprocess.run(
+                [sys.executable, str(report), "--root", str(root), "--manifest", "held-out.json", "--format", "json"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            base["allowed_uses"] = ["CI default", "approval release", "evidence delivery", "acceptance risk"]
+            manifest.write_text(json.dumps(base), encoding="utf-8")
+            reversed_result = subprocess.run(
+                [sys.executable, str(report), "--root", str(root), "--manifest", "held-out.json", "--format", "json"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertNotEqual(0, alias_result.returncode)
+        self.assertIn("allowed_uses", alias_result.stdout)
+        self.assertNotEqual(0, reversed_result.returncode)
+        self.assertIn("allowed_uses", reversed_result.stdout)
+
+    def test_held_out_normalizes_public_aliases_and_reports_declaration_only(self) -> None:
+        report = PROJECT_ROOT / ".agents/scripts/held-out-manifest-report.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "held-out.json"
+            payload = {
+                "schema_version": 1,
+                "type": "held-out-eval-manifest",
+                "manifest_id": "SWE Bench verified",
+                "report_only": True,
+                "default_gate": False,
+                "runner": False,
+                "live_llm": False,
+                "state_source": False,
+                "writes_default": False,
+                "source_kind": "project-private-held-out",
+                "explicit_run_only": True,
+                "stores_answers": False,
+                "answer_storage": "not-stored",
+                "sample_set_ref": "SWE Bench metadata only",
+                "sample_set_digest": "0" * 64,
+                "sample_count": 2,
+                "redaction_status": "metadata-only",
+                "allowed_uses": ["explicit workflow-source experiment planning"],
+                "forbidden_uses": ["default CI", "release approval", "delivery evidence", "risk acceptance"],
+            }
+            manifest.write_text(json.dumps(payload), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(report), "--root", str(root), "--manifest", "held-out.json", "--format", "json"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            payload["manifest_id"] = "private-evolution"
+            payload["sample_set_ref"] = "private metadata reference only"
+            manifest.write_text(json.dumps(payload), encoding="utf-8")
+            declared = subprocess.run(
+                [sys.executable, str(report), "--root", str(root), "--manifest", "held-out.json", "--format", "json"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            declared_text = subprocess.run(
+                [sys.executable, str(report), "--root", str(root), "--manifest", "held-out.json", "--format", "text"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            alias_results = []
+            for sample_ref in (
+                "public evaluation benchmark metadata only",
+                "benchmark public metadata only",
+                "public evaluation benchmarks metadata only",
+                "benchmarks advisory metadata only",
+            ):
+                payload["sample_set_ref"] = sample_ref
+                manifest.write_text(json.dumps(payload), encoding="utf-8")
+                alias_results.append(
+                    subprocess.run(
+                        [sys.executable, str(report), "--root", str(root), "--manifest", "held-out.json", "--format", "json"],
+                        text=True,
+                        capture_output=True,
+                        check=False,
+                    )
+                )
+        self.assertNotEqual(0, result.returncode)
+        report_payload = json.loads(declared.stdout)
+        self.assertEqual("project-private-held-out", report_payload["manifest_summary"]["declared_source_kind"])
+        self.assertIs(False, report_payload["manifest_summary"]["held_out_verified"])
+        self.assertIn("source_kind: project-private-held-out", declared_text.stdout)
+        self.assertIn("held_out_verified: false", declared_text.stdout.lower())
+        self.assertTrue(all(item.returncode != 0 for item in alias_results))
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--json", action="store_true", help="Emit a compact JSON summary after the unittest run.")
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    if args.json:
+        print(json.dumps({"tests_run": result.testsRun, "failures": len(result.failures), "errors": len(result.errors)}))
+    return 0 if result.wasSuccessful() else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

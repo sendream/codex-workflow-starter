@@ -48,6 +48,30 @@
           }
         ]
       }
+    },
+    "assist": {
+      "rootStrategy": "git-root",
+      "description": "Lightweight hook preset rendered from the full overlay: planning orientation plus Bash sensitive guard, without PostToolUse or Stop automation.",
+      "hooks": {
+        "SessionStart": [
+          {
+            "matcher": "startup|resume",
+            "event": "session-start",
+            "statusMessage": "Loading planning context"
+          }
+        ],
+        "UserPromptSubmit": [
+          {
+            "event": "user-prompt"
+          }
+        ],
+        "PreToolUse": [
+          {
+            "matcher": "Bash",
+            "event": "pre-bash"
+          }
+        ]
+      }
     }
   }
 }

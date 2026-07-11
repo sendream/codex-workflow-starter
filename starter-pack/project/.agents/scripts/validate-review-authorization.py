@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import markdown_document as md_doc
+
 
 REVIEW_TRIGGER_PATTERNS = [
     r"\breview\b",
@@ -85,33 +87,11 @@ def read_text(path: Path) -> str:
 
 
 def extract_section(markdown_text: str, heading: str) -> str:
-    lines = markdown_text.splitlines()
-    in_section = False
-    section: list[str] = []
-    for line in lines:
-        if line.strip() == heading:
-            in_section = True
-            continue
-        if in_section and line.startswith("## "):
-            break
-        if in_section:
-            section.append(line)
-    return "\n".join(section)
+    return md_doc.section_text(markdown_text, heading)
 
 
 def remove_section(markdown_text: str, heading: str) -> str:
-    lines = markdown_text.splitlines()
-    out: list[str] = []
-    in_section = False
-    for line in lines:
-        if line.strip() == heading:
-            in_section = True
-            continue
-        if in_section and line.startswith("## "):
-            in_section = False
-        if not in_section:
-            out.append(line)
-    return "\n".join(out)
+    return md_doc.remove_section(markdown_text, heading)
 
 
 def selected_progress_evidence_text(markdown_text: str) -> str:
@@ -141,20 +121,7 @@ def selected_task_review_intent_text(markdown_text: str) -> str:
 
 
 def parse_key_value_table(section: str) -> dict[str, str]:
-    values: dict[str, str] = {}
-    for line in section.splitlines():
-        stripped = line.strip()
-        if not stripped.startswith("|") or "---" in stripped:
-            continue
-        cells = [cell.strip().strip("`") for cell in stripped.strip("|").split("|")]
-        if len(cells) < 2:
-            continue
-        key = cells[0].lower()
-        value = cells[1]
-        if key in {"item", "field", "check"}:
-            continue
-        values[key] = value
-    return values
+    return md_doc.key_value_table(section)
 
 
 def contains_any(text: str, patterns: list[str]) -> list[str]:

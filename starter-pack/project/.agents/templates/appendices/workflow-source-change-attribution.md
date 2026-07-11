@@ -15,3 +15,18 @@ Use this appendix when editing workflow rules, validators, evals, reports, templ
 - Do not place command strings, deploy instructions, credentials, raw logs, private paths, expected held-out answers, or runtime state in this appendix.
 - `reward_hacking_review` should name the coverage shape, not a score. Valid examples: `positive+negative+boundary`, `no-trigger-fixture`, `public-benchmark-not-held-out`, `not-needed`.
 - This appendix does not authorize reviewer startup, plugin/MCP enablement, deploy, push, DB writes, external writes, or skill/global workflow changes.
+
+## Workflow Evolution Decision
+| candidate_id | component_id | candidate_sha256 | decision | evidence_chain | decision_evidence | rollback_plan | adopted_state_ref | adopted_state_sha256 | rollback_target_ref | rollback_target_sha256 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `HC-...` | `component-id` | 64-hex digest of the bounded candidate artifact | adopt / rollback / reject / defer | `.agent-state/runs/<run_id>/harness-evolution/evolution-chain.json` | bounded validation and review evidence | revert bounded patch / restore prior trigger | adoption record / not-needed | 64-hex / not-needed | prior-state artifact / not-needed | 64-hex / not-needed |
+
+### Evolution decision rules
+- This progress row is the decision authority. The JSON chain and run manifests are derived evidence only.
+- `adopt` requires matching current validation and pilot run manifests. Each outcome run must include a command-produced `workflow-candidate-evaluation` result bound by digest; candidate argv presence alone is insufficient.
+- `rollback` additionally requires a structured adoption record, a digest-bound rollback target, and a passing rollback-check manifest that evaluates the restored target.
+- `reject` requires failed or blocked matching validation evidence. `defer` may preserve the candidate without running it.
+- `candidate_ref` must stay under the chain's `harness-evolution/` directory. The progress row, chain, and every run manifest must bind the same `candidate_sha256`.
+- All run manifests must carry the same `candidate_id`, `component_id`, candidate/result digests in optional `workflow_attribution`, and use the correct `phase`.
+- A private held-out manifest may be referenced as metadata only and must bind to the same candidate/component. It never stores samples or answers and never becomes a default CI or delivery gate.
+- The row does not apply a patch, authorize writes, or start a live evaluator. Any workflow-source edit still follows normal user/task authorization.
