@@ -45,7 +45,7 @@
 | repo / branch / base | `/home/lsy/code/codex-workflow`, `main`, implementation commit `763b51c` | checked | No branch or worktree was created. |
 | task-owned changes | starter-pack references, scripts, evals, templates, manifest, CI, README, root three files, durable evidence | checked | P0/P1/P2 approved source scope. |
 | pre-existing dirty files | `.agents/tasks/20260707-workflow-noise-attribution/`, earlier approved source changes included in current task baseline | reviewed | Preserved; no unrelated change was reverted. |
-| generated artifacts | `.agent-state/runs/20260710-harness-modularization/role-review/mixed/` | reviewed | Derived review packet only; ignored and not a state source. |
+| generated artifacts | local review packet, not retained in Git | reviewed | Durable verdict and accepted-finding summary are retained in this file and `docs/evidence/20260710-harness-modularization.md`. |
 | deployment package | none | checked | No release package or deployment. |
 | collaboration notes | multi-agent read-only reviewers | checked | Reviewers made no file edits. |
 
@@ -121,11 +121,11 @@
 | Reasoning effort | inherited |
 | Timeout policy | review-incomplete |
 | Runtime-enforced budget | hard-timeout / hard-file-limit |
-| Input package | `.agent-state/runs/20260710-harness-modularization/role-review/mixed/` |
+| Input package | local derived packet; not retained after submission |
 | Packet validator status | pass |
-| Packet validator command | `validate-role-review-packet.py --root . --packet .agent-state/runs/20260710-harness-modularization/role-review/mixed --strict --risk-tier high --require-result --format json` |
+| Packet validator command | validated locally before submission; durable result summarized in `docs/evidence/20260710-harness-modularization.md` |
 | Packet validator exit code | 0 |
-| Packet validator artifact | `.agent-state/runs/20260710-harness-modularization/role-review/mixed/packet-validator.json` |
+| Packet validator artifact | local derived artifact; not retained in Git |
 | Review focus | mixed |
 | Secret handling | metadata-only |
 | Verdict | pass |
@@ -139,7 +139,7 @@
 | Authority source | user message |
 | Scope | read-only reviewer |
 | Active task id | `20260710-harness-modularization-p0-p2` |
-| Run ID | `20260710-harness-modularization` |
+| Run ID | not-needed after submitted-state compaction |
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Authorized roles | mixed |
 | Max reviewers | explicit-budget |
@@ -153,7 +153,7 @@ Budget note: user explicitly authorized multi-agent review. The first whole-chan
 ## Role Review Summary
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| mixed | high / explicit task authorization | `.agent-state/runs/20260710-harness-modularization/role-review/mixed/` | quality / security / test-coverage / portability / evidence integrity | pass | accepted | none |
+| mixed | high / explicit task authorization | local derived packet; durable summary retained in `docs/evidence/20260710-harness-modularization.md` | quality / security / test-coverage / portability / evidence integrity | pass | accepted | none |
 
 ## Reviewer Calibration Summary
 | role | started | findings_total | accepted | rejected | needs_more_evidence | evidence_levels | incomplete_or_timeout | plan_changed? | notes |
