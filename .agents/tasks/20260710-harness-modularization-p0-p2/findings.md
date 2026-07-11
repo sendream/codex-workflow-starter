@@ -28,6 +28,7 @@
 | F16 | Evolution evidence could cite unbound candidate results or roll back to the candidate itself. | Require command-produced candidate-result artifacts, exact argv bindings, adoption history, and a distinct rollback target. |
 | F17 | Held-out metadata aliases, including plural/reordered public benchmark wording, could evade the declaration-only guard. | Normalize public/advisory benchmark concepts and cover singular/plural/reordered forms. |
 | F18 | Missing Git binaries and linked-worktree excludes could crash rollback or authorize an unverifiable external write. | Treat Git as optional for ordinary apply/rollback and fail closed for external linked-worktree excludes. |
+| F19 | Submitted root state referenced ignored `.agent-state` reviewer artifacts, so a clean CI checkout could not satisfy strict source closeout. | Keep active reviewer packets strict, but allow submitted/archived packet compaction only with a tracked durable summary, pass verdict, resolved disposition, and prior packet validator success. |
 
 ## Existing Correct Boundaries
 - Base hooks remain empty; full profile is opt-in.

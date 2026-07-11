@@ -14,7 +14,7 @@
 
 | acceptance | command | final result | independent oracle |
 |---|---|---|---|
-| R1-R7 focused | `python3 starter-pack/project/.agents/evals/behavior/run_harness_modularization_evals.py` | pass: 87 tests | deterministic positive, negative, boundary, compatibility, and failure-path fixtures |
+| R1-R7 focused | `python3 starter-pack/project/.agents/evals/behavior/run_harness_modularization_evals.py` | pass: 88 tests | deterministic positive, negative, boundary, compatibility, and failure-path fixtures, including active-vs-submitted reviewer packet retention |
 | R1-R7 behavior | `python3 starter-pack/project/.agents/evals/behavior/run_behavior_evals.py` | pass: 490 assertions | full behavior catalog |
 | R1-R7 workflow | `starter-pack/project/.agents/scripts/run-workflow-evals.sh` | pass: 938 pass markers | workflow eval orchestrator |
 | R1-R6 contract | `starter-pack/scripts/verify-starter-pack-contract.sh` | pass | starter-pack source contract |
@@ -32,6 +32,7 @@
 - First whole-change review: four independent read-only reviewers found routing fail-open paths, unverifiable stream hashes, unbound candidate evidence, hook overlay precedence, legacy flag persistence, newline-unsafe freshness scanning, archive strictness, and duplicated CI/self-check execution.
 - Accepted S1/S2 findings were implemented with focused regression fixtures before this final verification cycle.
 - Final whole-change review: all accepted findings were reproduced and fixed; three bounded narrow re-reviewers returned PASS.
+- Post-submit clean-checkout repair: active reviewer state continues to require `.agent-state` packet artifacts; submitted/archived state may compact them only when a tracked durable summary, pass verdict, resolved disposition, and successful prior packet validation are recorded.
 
 ## Residual Boundaries
 

@@ -56,6 +56,8 @@ PRE_START_NON_START_RESULTS = {
 POST_START_INCOMPLETE_RESULTS = {"review-incomplete", "reviewer-timeout", "budget-exceeded"}
 AUTHORITY_MODES = wr.REVIEWER_AUTHORITY_MODES
 PACKET_VALIDATOR_STATUSES = {"pass", "fail", "not-run", "not-needed"}
+SUBMITTED_LIFECYCLE_STATES = {"submitted", "archived", "completed-and-submitted"}
+SUBMITTED_PACKET_RETENTION = "not-retained-after-submission"
 VALID_RUNTIME_BUDGET_TERMS = (
     "hard-timeout",
     "hard timeout",
@@ -268,6 +270,37 @@ def key_value_table(markdown_text: str, heading: str) -> dict[str, str]:
         if item:
             values[item] = value
     return values
+
+
+def progress_lifecycle_state(progress_text: str) -> str:
+    current = key_value_table(progress_text, "## Current Status")
+    value = clean_cell(current.get("lifecycle_state", "")).lower().replace("_", "-").replace(" ", "-")
+    if value:
+        return value
+    match = re.search(r"(?im)^\s*-\s*Lifecycle state:\s*([^\n]+)$", progress_text)
+    if not match:
+        return ""
+    return clean_cell(match.group(1)).lower().replace("_", "-").replace(" ", "-")
+
+
+def durable_review_summary_error(progress_path: Path, value: str) -> str | None:
+    path_text = clean_cell(value)
+    if is_placeholder(path_text, allow_not_needed=True) or path_text == "not-needed":
+        return "submitted reviewer packet compaction requires Durable review summary"
+    path = Path(path_text)
+    if path.is_absolute():
+        return "Durable review summary must be a repository-relative docs/ or .agents/tasks/ path"
+    root = progress_path.parent.resolve()
+    candidate = (root / path).resolve()
+    try:
+        relative = candidate.relative_to(root)
+    except ValueError:
+        return "Durable review summary must stay inside the repository"
+    if not (relative.parts[:1] == ("docs",) or relative.parts[:2] == (".agents", "tasks")):
+        return "Durable review summary must live under docs/ or .agents/tasks/"
+    if not candidate.is_file():
+        return f"Durable review summary does not exist: {path_text}"
+    return None
 
 
 def parse_intish(value: str) -> int | None:
@@ -485,6 +518,10 @@ def validate(
     packet_validator_command = assessment.get("packet_validator_command", "")
     packet_validator_exit_code = clean_cell(assessment.get("packet_validator_exit_code", "")).lower()
     packet_validator_artifact = assessment.get("packet_validator_artifact", "")
+    packet_retention = clean_cell(assessment.get("packet_retention", "")).lower()
+    durable_review_summary = assessment.get("durable_review_summary", "")
+    reviewer_verdict = clean_cell(assessment.get("verdict", "")).lower()
+    reviewer_disposition = clean_cell(assessment.get("disposition", "")).lower()
     runtime_policy_status = clean_cell(assessment.get("runtime_policy_status", "")).lower()
     runtime_enforced_budget = assessment.get("runtime_enforced_budget", "")
     authority = key_value_table(progress_text, "## Reviewer Start Authority")
@@ -511,6 +548,25 @@ def validate(
     explicit_denied_result = start_result == "explicit-denied"
     start_attempted = started_result or start_result_is_unavailable(start_result) or start_result_is_incomplete(start_result) or invalid_packet_result
     reviewer_path_recorded = start_attempted or explicit_denied_result
+    lifecycle_state = progress_lifecycle_state(progress_text)
+    submitted_packet_compaction = (
+        lifecycle_state in SUBMITTED_LIFECYCLE_STATES
+        and packet_retention == SUBMITTED_PACKET_RETENTION
+        and started_result
+    )
+
+    if packet_retention == SUBMITTED_PACKET_RETENTION:
+        if lifecycle_state not in SUBMITTED_LIFECYCLE_STATES:
+            errors.append("reviewer packet compaction is only valid after submitted/archived lifecycle")
+        if not started_result:
+            errors.append("submitted reviewer packet compaction requires a successfully started reviewer")
+        if reviewer_verdict != "pass":
+            errors.append("submitted reviewer packet compaction requires Verdict = pass")
+        if reviewer_disposition not in RESOLVED_DISPOSITIONS:
+            errors.append("submitted reviewer packet compaction requires resolved main Codex Disposition")
+        durable_error = durable_review_summary_error(progress_path, durable_review_summary)
+        if durable_error:
+            errors.append(durable_error)
 
     if assessment_present and trigger_decision in LEGACY_TRIGGER_DECISIONS:
         message = "Isolated Reviewer Trigger decision must be not-needed/assessment-only/preferred; start and non-start outcomes belong in Start result"
@@ -624,7 +680,7 @@ def validate(
                 if role_count and max_reviewers is not None and role_count > max_reviewers:
                     errors.append("Role Review Summary reviewer count exceeds Reviewer Start Authority Max reviewers")
 
-        if started_result or invalid_packet_result:
+        if (started_result or invalid_packet_result) and not submitted_packet_compaction:
             if is_placeholder(packet_validator_status, allow_not_needed=True):
                 errors.append("reviewer start/packet-invalid paths require Packet validator status")
             elif packet_validator_status not in PACKET_VALIDATOR_STATUSES:
@@ -651,6 +707,11 @@ def validate(
                 errors.append("reviewer start/packet-invalid paths require concrete Input package")
             elif not input_package_normalized.startswith(".agent-state/runs/"):
                 errors.append("reviewer packet must live under .agent-state/runs/<run_id>/")
+        elif submitted_packet_compaction:
+            if packet_validator_status != "pass":
+                errors.append("submitted reviewer packet compaction requires Packet validator status = pass")
+            if packet_validator_exit_code != "0":
+                errors.append("submitted reviewer packet compaction requires Packet validator exit code = 0")
 
     if strict_trigger and context["preferred_required"]:
         if not assessment_present:
@@ -675,7 +736,7 @@ def validate(
                 errors.append("authorized preferred reviewer cannot remain only preferred; it must start or record a typed non-start result")
             if (started_result or invalid_packet_result) and is_placeholder(input_package):
                 errors.append("authorized reviewer start/invalid-packet path requires concrete Input package")
-            if policy_auto and input_package_normalized not in {"not-created", "not-needed", ""} and not input_package_normalized.startswith(".agent-state/runs/"):
+            if policy_auto and not submitted_packet_compaction and input_package_normalized not in {"not-created", "not-needed", ""} and not input_package_normalized.startswith(".agent-state/runs/"):
                 errors.append("policy-auto reviewer packet must live under .agent-state/runs/<run_id>/")
         if assessment_present and not authorized and trigger_decision == "not-authorized":
             if not any(term in reason_and_tool for term in NO_AUTH_TERMS):
@@ -716,6 +777,8 @@ def validate(
         "external_system": context["external_system"],
         "role_review_disposition_present": has_role_review_disposition,
         "role_review_count": role_count,
+        "lifecycle_state": lifecycle_state,
+        "submitted_packet_compaction": submitted_packet_compaction,
     }
 
 

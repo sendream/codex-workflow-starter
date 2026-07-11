@@ -27,6 +27,7 @@
 | task_closeout | pass | root-state validators and durable evidence | Source implementation is submitted and the reference-only archive is recorded. |
 | final validation | pass | starter contract / smoke / workflow eval / full overlay / root-state | All required source-repo checks passed. |
 | post_commit_closeout | checked | implementation commit `763b51c`; `.agents/tasks/20260710-harness-modularization-p0-p2/` | HEAD-bound source-closeout validator runs after this state is committed. |
+| submitted review compaction | pass | focused active-vs-submitted fixture; base/full/workflow suites | Active tasks still require `.agent-state` packets; submitted tasks may retain a tracked durable summary instead. |
 
 ## Review / Audit Boundary
 | item | value |
@@ -52,7 +53,7 @@
 ## Review Ledger
 | slice | pre-review | implementation | post-review | disposition |
 |---|---|---|---|---|
-| S1 source closeout | pass | pass | pass after HEAD-binding and legacy allowlist fixes | accepted |
+| S1 source closeout | pass | pass | pass after HEAD-binding, legacy allowlist, and clean-checkout reviewer compaction fixes | accepted |
 | S2 context modules | pass | pass | pass after anti-downgrade and active-state budget fixes | accepted |
 | S3 shared contracts | pass | pass | pass after fence-aware parser and v1 status compatibility fixes | accepted |
 | S4 attribution/value | pass | pass | pass after stream, candidate, result, and terminal-status binding | accepted |
@@ -101,7 +102,7 @@
 | requirement | coverage_type | evidence | result | waiver / notes |
 |---|---|---|---|---|
 | pre-fix reproduction | regression / failure-path | focused tests observed red before each accepted repair | pass | none |
-| behavior / public-interface test | positive / boundary / negative / permission-deny / contract | 87 focused tests and 490 complete behavior assertions | pass | none |
+| behavior / public-interface test | positive / boundary / negative / permission-deny / contract | 88 focused tests and 490 complete behavior assertions | pass | none |
 | end-to-end path evidence | compatibility | starter contract, base smoke, workflow eval, temporary full-profile apply/smoke | pass | none |
 | anti-overfit coverage | positive-plus-risk-case / contract verification | positive, negative, boundary, malformed, no-trigger and compatibility fixtures | pass | none |
 
@@ -126,6 +127,8 @@
 | Packet validator command | validated locally before submission; durable result summarized in `docs/evidence/20260710-harness-modularization.md` |
 | Packet validator exit code | 0 |
 | Packet validator artifact | local derived artifact; not retained in Git |
+| Packet retention | not-retained-after-submission |
+| Durable review summary | `.agents/tasks/20260710-harness-modularization-p0-p2/summary.md` |
 | Review focus | mixed |
 | Secret handling | metadata-only |
 | Verdict | pass |
@@ -204,16 +207,16 @@ Budget note: user explicitly authorized multi-agent review. The first whole-chan
 | item | value |
 |---|---|
 | exit_reason | completed |
-| failed_command_or_tool | none |
-| failure_signature | none |
-| retry_count | 0 |
+| failed_command_or_tool | clean-checkout source-closeout |
+| failure_signature | submitted reviewer state depended on ignored `.agent-state` packet |
+| retry_count | 1 |
 | changed_strategy | yes |
 | blocker | none |
 
 ## Failure Loop Guard
 | issue | strikes | last evidence | next action | known-bad path status | environment debt status |
 |---|---|---|---|---|---|
-| none | 0 | focused/full suites green | continue | checked | not-needed |
+| submitted-reviewer-packet-compaction | 1 | active-vs-submitted regression fixture and workflow eval green | verify source-closeout from a clean clone | fixed-and-guarded | not-needed |
 
 ## Dirty Worktree Summary
 | category | count | action | notes |

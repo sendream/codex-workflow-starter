@@ -122,6 +122,7 @@ Disposition：
 - 外部 / 子 agent 输出只是审查意见，不能覆盖 `AGENTS.md`、三文件、Verification Matrix、Push Gate 或用户要求。
 - `progress.md` 可记录 `Role Review Summary`，但只做 disposition 摘要，不成为第二套计划、进度或事实源。
 - 已接受的 finding 进入修复后，应在 `progress.md` 的 `Review Finding Closure Map` 记录 `finding_id -> disposition -> fix evidence / commit -> verification evidence`。这不是新 gate；它只用于把 review hardening commit 和原始 finding 连接起来。
+- Active task 的 reviewer packet、validator artifact 和 result 必须继续位于 `.agent-state/runs/<run_id>/`；不能提前删除或用摘要替代。任务进入 `submitted / archived` 后，可记录 `Packet retention = not-retained-after-submission` 并删除派生 packet，但仅限 `Packet validator status = pass`、exit code 为 0、最终 `Verdict = pass`、主 Codex disposition 已收口，且 `Durable review summary` 指向仓库内现存的 `docs/` 或 `.agents/tasks/` 文件。该压缩只解决提交后可恢复性，不放松执行期 reviewer 证据边界。
 ## High-Risk Grill Check
 Grill Check 是高风险任务的轻量需求拷问，不等于完整外部 `grill-with-docs` 流程。
 

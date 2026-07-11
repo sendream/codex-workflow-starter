@@ -25,6 +25,8 @@
 | Packet validator command | `.agents/scripts/validate-role-review-packet.py --root . --packet ... --risk-tier high --format json` / not-needed |
 | Packet validator exit code | 0 / nonzero / not-needed |
 | Packet validator artifact | `.agent-state/runs/<run_id>/role-review/<role>/packet-validator.json` / not-needed |
+| Packet retention | retained-during-active-task / not-retained-after-submission / not-needed |
+| Durable review summary | `docs/evidence/<review-summary>.md` / `.agents/tasks/<task-id>/summary.md` / not-needed |
 | Review focus | quality / security / test-coverage / release-risk / mixed / not-needed |
 | Secret handling | redacted / metadata-only / not-needed |
 | Verdict | pass / needs-more-evidence / blocking / review-incomplete / review-unverified / not-needed |

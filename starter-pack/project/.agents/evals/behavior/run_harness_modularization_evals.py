@@ -675,6 +675,75 @@ do not implement
         self.assertEqual("real-task", module.extract_active_task_id(text, "task_plan"))
         self.assertEqual([], module.contains_any(module.without_fenced_blocks(text), module.STALE_PLAN_PATTERNS))
 
+    def test_submitted_reviewer_allows_durable_packet_compaction_but_active_rejects_it(self) -> None:
+        module = load_module("reviewer_submitted_compaction_eval", PROJECT_ROOT / ".agents/scripts/validate-reviewer-assessment.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            task_plan = root / "task_plan.md"
+            progress = root / "progress.md"
+            summary = root / ".agents/tasks/t1/summary.md"
+            summary.parent.mkdir(parents=True)
+            summary.write_text("# Task Archive Summary\n\nReviewer verdict: pass.\n", encoding="utf-8")
+            task_plan.write_text(
+                "# Task Plan\n\n## Workflow Routing\n| item | value |\n|---|---|\n| Risk Tier | high |\n| Impact Scope | cross-package |\n",
+                encoding="utf-8",
+            )
+            submitted_progress = f"""# Progress
+
+## Current Status
+| item | value |
+|---|---|
+| Lifecycle state | submitted |
+
+## Isolated Reviewer
+| item | value |
+|---|---|
+| Required assessment | yes |
+| Trigger decision | preferred |
+| Reason | high-risk workflow change |
+| Authorization scope | task |
+| Authorization source | explicit user request |
+| Start required | yes |
+| Runtime policy status | allowed |
+| Start result | task-authorized-started |
+| Reviewer tool | Codex subagent |
+| Runtime-enforced budget | hard-timeout + hard-file-limit |
+| Input package | local derived packet; not retained after submission |
+| Packet validator status | pass |
+| Packet validator command | validated locally before submission |
+| Packet validator exit code | 0 |
+| Packet validator artifact | local derived artifact; not retained in Git |
+| Packet retention | not-retained-after-submission |
+| Durable review summary | `.agents/tasks/t1/summary.md` |
+| Verdict | pass |
+| Disposition | accepted |
+| Fallback | deterministic validation |
+
+## Reviewer Start Authority
+| item | value |
+|---|---|
+| Authority mode | task-authorized |
+| Authority source | explicit user request |
+| Scope | read-only reviewer |
+| Run ID | not-needed |
+| Repo path | `{root}` |
+| Max reviewers | 1 |
+| External model allowed | no |
+| Expires | active task completion |
+
+## Role Review Summary
+| role | trigger | packet | focus | verdict | disposition | unresolved risk |
+|---|---|---|---|---|---|---|
+| mixed | high | not-retained-after-submission | quality | pass | accepted | none |
+"""
+            progress.write_text(submitted_progress, encoding="utf-8")
+            submitted = module.validate(task_plan, progress, strict_trigger=True)
+            progress.write_text(submitted_progress.replace("| Lifecycle state | submitted |", "| Lifecycle state | active |"), encoding="utf-8")
+            active = module.validate(task_plan, progress, strict_trigger=True)
+        self.assertEqual("pass", submitted["status"], submitted)
+        self.assertEqual("fail", active["status"], active)
+        self.assertTrue(any(".agent-state/runs" in item or "validate-role-review-packet.py" in item for item in active["errors"]))
+
 
 class AttributionContractTests(unittest.TestCase):
     def manifest_payload(self, *, attribution: dict | None = None) -> dict:
