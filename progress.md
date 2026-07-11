@@ -13,7 +13,7 @@
 | last_updated | 2026-07-10 |
 | Task closeout status | submitted |
 | Archive status | archived-at `.agents/tasks/20260710-harness-modularization-p0-p2/` |
-| Next Action | Apply the submitted workflow revision to the known business projects with protected-reference merge behavior, then run strict sync audits. |
+| Next Action | not-needed; authorized workflow distribution and audits completed on 2026-07-11 |
 
 ## Workflow Trace
 | step | status | evidence | notes |
@@ -28,6 +28,7 @@
 | final validation | pass | starter contract / smoke / workflow eval / full overlay / root-state | All required source-repo checks passed. |
 | post_commit_closeout | checked | implementation commit `763b51c`; `.agents/tasks/20260710-harness-modularization-p0-p2/` | HEAD-bound source-closeout validator runs after this state is committed. |
 | submitted review compaction | pass | focused fixture; base/full/workflow suites; tracked-only clean checkout `--source-closeout` and `--all` | Active tasks still require `.agent-state` packets; submitted tasks may retain a tracked durable summary instead. |
+| post-submit distribution | pass | `docs/evidence/20260711-workflow-sync-audit.md` | Eight known business projects synchronized; protected state unchanged; workflow drift zero; full smoke passed. |
 
 ## Review / Audit Boundary
 | item | value |
@@ -36,7 +37,8 @@
 | Write authorization | task |
 | Authorization source | user message with active task and repo path |
 | Allowed write scope | `/home/lsy/code/codex-workflow` workflow source files and root three-file state |
-| Prohibited actions | business-project-write / global-Codex-Home-write / deploy / commit / push / external-write |
+| Prohibited actions | business-source-write / global-Codex-Home-write / deploy / target-repo commit / target-repo push / unrelated external-write |
+| Follow-up distribution authorization | User accepted the proposed submit, sync, and audit chain; only workflow-controlled overlay writes were allowed in known business projects. |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 

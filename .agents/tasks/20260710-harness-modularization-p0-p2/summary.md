@@ -16,7 +16,7 @@
 | evidence_manifests | none |
 | waivers | none |
 | knowledge_promotion | promote |
-| next_task_or_follow_up | Apply the submitted workflow revision to the known business projects with protected-reference merge behavior, then run strict sync audits. |
+| next_task_or_follow_up | none; workflow distribution and audits completed on 2026-07-11 |
 
 ## Summary
 
@@ -36,6 +36,7 @@ Modularized the workflow harness into bounded reference modules, hardened eviden
 - Complete behavior eval: 490 assertions passed.
 - Workflow eval orchestrator, starter contract, base smoke, full-profile self-check, root-state, archive, syntax, and diff checks passed.
 - A tracked-only clean checkout passed both source-closeout and the complete `--all` self-check without local `.agent-state` review artifacts.
+- `docs/evidence/20260711-workflow-sync-audit.md` records successful full-overlay synchronization and smoke verification for eight known business projects.
 
 ## Knowledge Promotion
 
