@@ -2,18 +2,18 @@
 
 ## Current Status
 - Active task id: `20260710-harness-modularization-p0-p2`
-- Lifecycle state: ready_to_submit
+- Lifecycle state: submitted
 
 | item | value |
 |---|---|
 | active_task_id | `20260710-harness-modularization-p0-p2` |
-| phase | closeout |
-| status | ready_to_submit |
+| phase | post-submit-closeout |
+| status | submitted |
 | active_slice_id | not-needed |
 | last_updated | 2026-07-10 |
-| Task closeout status | ready-to-submit |
-| Archive status | archive-deferred until user-directed submission |
-| Next Action | Await explicit commit/push instruction; no business-project or global-Codex-Home sync is authorized in this task. |
+| Task closeout status | submitted |
+| Archive status | archived-at `.agents/tasks/20260710-harness-modularization-p0-p2/` |
+| Next Action | Apply the submitted workflow revision to the known business projects with protected-reference merge behavior, then run strict sync audits. |
 
 ## Workflow Trace
 | step | status | evidence | notes |
@@ -24,8 +24,9 @@
 | implementation | pass | `docs/evidence/20260710-harness-modularization.md` | All six slices implemented with focused negative fixtures. |
 | first whole-change post-review | pass | role-review packet and four reviewer reports | Accepted evidence, routing, portability, closeout, parser, and evolution-chain findings were fixed. |
 | final narrow post-review | pass | three bounded read-only reviewers | All three returned PASS after focused held-out, parser, and no-git apply fixes. |
-| task_closeout | pass | root-state validators and durable evidence | Pre-submit source task is ready; archive is deferred until user-directed submission. |
+| task_closeout | pass | root-state validators and durable evidence | Source implementation is submitted and the reference-only archive is recorded. |
 | final validation | pass | starter contract / smoke / workflow eval / full overlay / root-state | All required source-repo checks passed. |
+| post_commit_closeout | checked | implementation commit `763b51c`; `.agents/tasks/20260710-harness-modularization-p0-p2/` | HEAD-bound source-closeout validator runs after this state is committed. |
 
 ## Review / Audit Boundary
 | item | value |
@@ -41,7 +42,7 @@
 ## Changed Files Manifest
 | category | files / source | status | notes |
 |---|---|---|---|
-| repo / branch / base | `/home/lsy/code/codex-workflow`, current branch/HEAD | checked | No branch or worktree was created. |
+| repo / branch / base | `/home/lsy/code/codex-workflow`, `main`, implementation commit `763b51c` | checked | No branch or worktree was created. |
 | task-owned changes | starter-pack references, scripts, evals, templates, manifest, CI, README, root three files, durable evidence | checked | P0/P1/P2 approved source scope. |
 | pre-existing dirty files | `.agents/tasks/20260707-workflow-noise-attribution/`, earlier approved source changes included in current task baseline | reviewed | Preserved; no unrelated change was reverted. |
 | generated artifacts | `.agent-state/runs/20260710-harness-modularization/role-review/mixed/` | reviewed | Derived review packet only; ignored and not a state source. |
@@ -219,7 +220,7 @@ Budget note: user explicitly authorized multi-agent review. The first whole-chan
 |---|---:|---|---|
 | sensitive | 0 | reviewed | no sensitive path detected in task-owned scope |
 | generated | 0 | excluded | pycache and temporary test directories are not delivery files |
-| workflow-state | 5 | included / reviewed | root three files, the previous task archive entry, and the pinned legacy archive allowlist |
+| workflow-state | 6 | included / reviewed | root three files, previous task archive, current submitted task archive, and pinned legacy archive allowlist |
 | source-or-doc | 56 | included / reviewed | task-owned starter-pack, docs, CI, eval, and evidence paths; directory counts are represented by Git status entries |
 | large | 0 | reviewed | no deployment package or large binary artifact |
 

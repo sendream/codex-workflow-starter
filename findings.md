@@ -44,6 +44,12 @@
 - Implement P2 as schema, validator, fixtures, and explicit artifacts only; private samples and answers remain outside starter-pack.
 - Treat reviewer findings as hypotheses until main-agent reproduction; all 29 deduplicated accepted findings now have deterministic regression coverage, and three final narrow reviewers returned PASS.
 
+## Submission
+
+- Implementation commit: `763b51c` (`Modularize workflow harness and evolution contracts`).
+- Source task archive: `.agents/tasks/20260710-harness-modularization-p0-p2/`.
+- Authorized follow-up: push source commits, synchronize known business projects without overwriting project knowledge or active task state, and audit every target.
+
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | landing evidence | reason / owner |
 |---|---|---|---|---|---|---|---|---|
