@@ -70,6 +70,28 @@ Field list: component_id, assumption, why it exists, validation signal, remove-o
 - `adopt` 必须同时有 validation 和 pilot 通过证据；`rollback` 还必须引用结构化 adoption record、明确 rollback target 及其摘要，并让 rollback-check 绑定恢复目标；`reject` 需要失败/阻断验证；`defer` 不要求先运行候选。
 - private held-out 仅允许 metadata ref 和稳定 sample-set digest，必须 explicit-run，不能存样本、答案或公开 benchmark 冒充 held-out；manifest 只声明来源类型，不证明来源已被独立验证。
 - validator 只校验已有证据，不生成候选、不执行命令、不应用 patch、不进入 hooks、ship-check、fast path，也不在默认 CI 中自动发现或裁决业务候选。公开的 deterministic fixture 可以在 starter-pack CI 中回归 validator 契约，但不是业务 held-out 或自动进化运行。
+
+### Harness Evolution Acceptance Contract
+
+Evidence-chain completeness is not proof that a candidate improves the incumbent. For explicit workflow-source evolution decisions, validate an existing experiment with:
+
+```text
+.agents/scripts/validate-harness-experiment.py \
+  --root . \
+  --experiment .agent-state/runs/<run_id>/harness-evolution/experiment.json \
+  --results .agent-state/runs/<run_id>/harness-evolution/acceptor-results.json \
+  --format json
+```
+
+- The validator is a deterministic acceptance-contract checker for separately stored artifacts. It reads the proposer contract plus digest-bound result artifacts, recomputes row-level results, and emits `validation_status=pass/fail` plus `acceptance_status=trial-eligible/paired-evidence-complete/ineligible/inconclusive`; it never emits `adopt` or adoption eligibility.
+- Artifact separation does not prove producer identity, truthful changed paths, acceptor-owned thresholds, process isolation, or OS-level isolation. The explicit external experiment must keep acceptor outputs, evaluator, oracle, task suite, and policy outside candidate write scope; the static report records `execution_isolation_verified=false` and `adoption_eligible=false`.
+- `contract-only` is for bounded deterministic correctness/security repairs and requires positive, negative, boundary/no-trigger, regression, and anti-gaming evidence. It can only become `trial-eligible`.
+- `paired` is for comparative quality, productivity, trigger, or default-behavior claims. Incumbent and candidate must use matching model, reasoning, toolchain, environment, budget, evaluator, oracle, and task-suite bindings. The validator ignores self-reported aggregate scores and recomputes target/no-trigger/regression counts from paired rows.
+- Integrity, safety, retention, target evidence, no-trigger tax, and configuration lock are hard gates. A scalar score cannot offset a failed hard gate.
+- Schema-v1 evolution chains remain readable only through explicit `--legacy-audit`, which returns an `audit-only` result that cannot serve as current adoption evidence. Schema v2 binds candidate, incumbent, and the acceptance report by path and sha256; `validate-workflow-evolution.py` reruns the static contract checker and rejects stale or forged reports. Because independent execution is not yet verifiable, current schema-v2 `adopt` fails closed.
+- `workflow-value-report.py keep` remains observational retention advice, not causal proof, adoption, starter-pack promotion, or business ROI.
+- Real paired execution, private held-out samples, cross-project/OOD confirmation, repeated trials, sequential statistics, and shadow replay remain explicit external experiments. They are not supplied or run by this starter-pack validator.
+- The acceptance contract does not join hooks, fast smoke, ship-check, task closeout, default business-task CI, or automatic project discovery. It cannot modify the candidate, evaluator, oracle, workflow, or task state.
 ## Local Skill Promotion / Update Assessment
 Local skill creation and update are assessment-gated, not automatic. The workflow may recommend local skill creation, update, or promotion; it must not create, update, promote, or install a skill automatically.
 

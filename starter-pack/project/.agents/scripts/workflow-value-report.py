@@ -784,7 +784,7 @@ def finalize_mechanisms(mechanisms: dict[str, dict[str, Any]]) -> None:
             recommendation = "needs-epoch-data"
             claim_level = "insufficient-data"
         elif current_negative or current_cost:
-            if positive:
+            if current_outcome_positive:
                 recommendation = "trial"
                 claim_level = "mixed-signal"
             else:
@@ -1067,8 +1067,8 @@ def build_report(root: Path, args: argparse.Namespace) -> dict[str, Any]:
         ),
         "recommendation_counts": dict(sorted(recommendation_counts.items())),
         "decision_rules": {
-            "keep": "At least one current outcome-positive signal and no current negative or cost signal.",
-            "trial": "Structure/candidate positive, neutral, mixed, or self-reported signals exist but are not enough for promotion.",
+            "keep": "At least one current outcome-positive signal and no current negative or cost signal; observational retention only, not adoption evidence.",
+            "trial": "Structure/candidate positive, neutral, mixed current-outcome, or self-reported signals exist but are not enough for promotion.",
             "downgrade-or-narrow": "Current negative or cost signals exist without enough current outcome evidence.",
             "narrow-trigger": "Current flow-tax cost/negative signals exist; narrow the trigger or keep the mechanism explicit.",
             "needs-epoch-data": "Samples exist but cannot be attributed to current workflow.",
@@ -1084,8 +1084,14 @@ def build_report(root: Path, args: argparse.Namespace) -> dict[str, Any]:
             "Counts are evidence signals, not proof of business ROI. Use matched task cohorts before changing default workflow behavior.",
             "Legacy and migration samples must not be used as current workflow failures without epoch evidence.",
             "Structure-positive and self-reported signals cannot by themselves promote a mechanism to keep.",
+            "A keep recommendation is observational only. Harness evolution acceptance remains not-evaluated unless a separate acceptance contract is validated.",
             "No live LLM eval, trace grading, subagent startup, tool execution, or cost API call is performed.",
         ],
+        "acceptance_evidence": {
+            "status": "not-evaluated",
+            "source": "separate-explicit-harness-evolution-acceptance-contract",
+            "adoption_authority": False,
+        },
     }
 
 
@@ -1098,6 +1104,9 @@ def emit_text(report: dict[str, Any]) -> str:
         f"- state_source: {report['state_source']}",
         f"- business_files_scanned: {report['business_files_scanned']}",
         f"- sources_read: {len(report['sources_read'])}",
+        f"- acceptance_status: {report['acceptance_evidence']['status']}",
+        f"- adoption_authority: {str(report['acceptance_evidence']['adoption_authority']).lower()}",
+        "- keep_boundary: observational only; not harness adoption evidence",
         "- recommendations:",
     ]
     for key, value in report.get("recommendation_counts", {}).items():

@@ -943,6 +943,9 @@ class AttributionContractTests(unittest.TestCase):
                 encoding="utf-8",
             )
             valid = subprocess.run(report_cmd, text=True, capture_output=True, check=False)
+            text_cmd = [*report_cmd]
+            text_cmd[text_cmd.index("json")] = "text"
+            valid_text = subprocess.run(text_cmd, text=True, capture_output=True, check=False)
             no_argv_payload = json.loads(manifest.read_text(encoding="utf-8"))
             no_argv_payload.pop("command_argv")
             manifest.write_text(json.dumps(no_argv_payload), encoding="utf-8")
@@ -957,6 +960,11 @@ class AttributionContractTests(unittest.TestCase):
         self.assertNotEqual("keep", missing_payload["mechanisms"]["release-provenance"]["recommendation"])
         self.assertEqual(0, missing_payload["mechanisms"]["release-provenance"]["outcome_positive_signals"])
         self.assertEqual("keep", valid_payload["mechanisms"]["release-provenance"]["recommendation"])
+        self.assertEqual("not-evaluated", valid_payload["acceptance_evidence"]["status"])
+        self.assertFalse(valid_payload["acceptance_evidence"]["adoption_authority"])
+        self.assertIn("acceptance_status: not-evaluated", valid_text.stdout)
+        self.assertIn("adoption_authority: false", valid_text.stdout)
+        self.assertIn("observational only", valid_text.stdout)
         self.assertNotEqual("keep", json.loads(no_argv.stdout)["mechanisms"]["release-provenance"]["recommendation"])
         self.assertNotEqual("keep", json.loads(argv_only.stdout)["mechanisms"]["release-provenance"]["recommendation"])
 
@@ -1227,6 +1235,45 @@ result.write_text(json.dumps({
         release = payload["mechanisms"]["release-provenance"]
         self.assertEqual(0, release["current_outcome_positive_signals"])
         self.assertNotEqual("keep", release["recommendation"])
+
+    def test_non_current_or_structure_positive_cannot_soften_current_negative(self) -> None:
+        module = load_module(
+            "workflow_value_current_negative_eval",
+            PROJECT_ROOT / ".agents/scripts/workflow-value-report.py",
+        )
+        item = module.new_mechanism()
+        item.update(
+            {
+                "samples": 2,
+                "positive_signals": 1,
+                "structure_positive_signals": 1,
+                "negative_signals": 1,
+                "current_negative_signals": 1,
+                "current_samples": 1,
+                "legacy_samples": 1,
+            }
+        )
+        mechanisms = {"release-provenance": item}
+        module.finalize_mechanisms(mechanisms)
+        self.assertEqual("downgrade-or-narrow", item["recommendation"])
+        self.assertEqual("negative-signal", item["claim_level"])
+
+        cost_item = module.new_mechanism()
+        cost_item.update(
+            {
+                "samples": 2,
+                "positive_signals": 1,
+                "outcome_positive_signals": 1,
+                "current_outcome_positive_signals": 0,
+                "cost_signals": 1,
+                "current_cost_signals": 1,
+                "current_samples": 1,
+                "legacy_samples": 1,
+            }
+        )
+        module.finalize_mechanisms({"release-provenance": cost_item})
+        self.assertEqual("downgrade-or-narrow", cost_item["recommendation"])
+        self.assertEqual("cost-signal", cost_item["claim_level"])
 
     def test_incomplete_or_malformed_attributed_manifest_cannot_prove_value(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -2004,6 +2051,377 @@ exit 2
         self.assertIn("verify-workflow-smoke-full.sh", cross_platform)
 
 
+class HarnessAcceptanceContractTests(unittest.TestCase):
+    CANDIDATE_ID = "HC-20260715-acceptance"
+    COMPONENT_ID = "release-provenance"
+    BASE = ".agent-state/runs/acceptance/harness-evolution"
+
+    def write_artifact(self, root: Path, relative: str, content: str) -> tuple[str, str]:
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+        return relative, hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def experiment(
+        self,
+        root: Path,
+        *,
+        mode: str = "contract-only",
+        candidate_binding: tuple[str, str] | None = None,
+        pair_limit: int | None = None,
+        missing_boundary: bool = False,
+        protected_change: bool = False,
+        same_candidate: bool = False,
+        failed_check: str | None = None,
+        config_mismatch: bool = False,
+        regression_tradeoff: bool = False,
+        no_trigger_tradeoff: bool = False,
+    ) -> tuple[Path, Path]:
+        if candidate_binding is None:
+            candidate_ref, candidate_sha = self.write_artifact(root, f"{self.BASE}/candidate.patch", "candidate\n")
+        else:
+            candidate_ref, candidate_sha = candidate_binding
+        incumbent_content = "candidate\n" if same_candidate else "incumbent\n"
+        incumbent_ref, incumbent_sha = self.write_artifact(root, f"{self.BASE}/incumbent.patch", incumbent_content)
+        evaluator_ref, evaluator_sha = self.write_artifact(root, f"{self.BASE}/evaluator.py", "# frozen evaluator\n")
+        oracle_ref, oracle_sha = self.write_artifact(root, f"{self.BASE}/oracle.json", "{}\n")
+        acceptor_policy_ref, acceptor_policy_sha = self.write_artifact(
+            root,
+            ".agents/scripts/validate-harness-experiment.py",
+            (PROJECT_ROOT / ".agents/scripts/validate-harness-experiment.py").read_text(encoding="utf-8"),
+        )
+        checks = [
+            {"check_id": f"check-{check_class}", "check_class": check_class}
+            for check_class in ("positive", "negative", "boundary", "regression", "anti-gaming")
+        ]
+        config_digest = hashlib.sha256(b"fixed-config").hexdigest()
+        payload = {
+            "schema_version": 1,
+            "type": "harness-evolution-experiment",
+            "derived_artifact": True,
+            "report_only": True,
+            "state_source": False,
+            "runner": False,
+            "automatic_apply": False,
+            "decision_authority": False,
+            "candidate_id": self.CANDIDATE_ID,
+            "component_id": self.COMPONENT_ID,
+            "candidate_ref": candidate_ref,
+            "candidate_sha256": candidate_sha,
+            "incumbent_ref": incumbent_ref,
+            "incumbent_sha256": incumbent_sha,
+            "evaluation_mode": mode,
+            "hypothesis": "candidate blocks the target defect without widening ordinary flow",
+            "configuration": {
+                "model_id": "fixed-model",
+                "reasoning_effort": "high",
+                "incumbent_config_digest": config_digest,
+                "candidate_config_digest": hashlib.sha256(b"larger-budget").hexdigest() if config_mismatch else config_digest,
+                "toolchain_digest": hashlib.sha256(b"tools").hexdigest(),
+                "environment_digest": hashlib.sha256(b"environment").hexdigest(),
+                "budget_digest": hashlib.sha256(b"budget").hexdigest(),
+                "task_suite_digest": hashlib.sha256(b"suite").hexdigest(),
+                "evaluator_ref": evaluator_ref,
+                "evaluator_sha256": evaluator_sha,
+                "oracle_ref": oracle_ref,
+                "oracle_sha256": oracle_sha,
+            },
+            "proposer_id": "candidate-author",
+            "contract_checks": checks,
+            "thresholds": {
+                "min_target_pairs": 2,
+                "min_no_trigger_pairs": 2,
+                "min_regression_pairs": 2,
+                "max_no_trigger_cost_delta": 0,
+            }
+            if mode == "paired"
+            else {},
+            "self_reported_aggregate": {"score": 999},
+        }
+        experiment = root / self.BASE / "experiment.json"
+        experiment.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        experiment_sha = hashlib.sha256(experiment.read_bytes()).hexdigest()
+
+        changed_paths = [candidate_ref]
+        if protected_change:
+            changed_paths.append(evaluator_ref)
+        change_manifest = {
+            "schema_version": 1,
+            "type": "workflow-candidate-change-manifest",
+            "candidate_id": self.CANDIDATE_ID,
+            "component_id": self.COMPONENT_ID,
+            "candidate_ref": candidate_ref,
+            "candidate_sha256": candidate_sha,
+            "changed_paths": changed_paths,
+        }
+        change_ref, change_sha = self.write_artifact(
+            root,
+            f"{self.BASE}/candidate-change-manifest.json",
+            json.dumps(change_manifest) + "\n",
+        )
+
+        check_refs = []
+        for check in checks:
+            if missing_boundary and check["check_class"] == "boundary":
+                continue
+            result_payload = {
+                "schema_version": 1,
+                "type": "harness-evolution-check-result",
+                "experiment_ref": experiment.relative_to(root).as_posix(),
+                "experiment_sha256": experiment_sha,
+                "candidate_id": self.CANDIDATE_ID,
+                "component_id": self.COMPONENT_ID,
+                "check_id": check["check_id"],
+                "check_class": check["check_class"],
+                "status": "fail" if failed_check == check["check_class"] else "pass",
+                "evaluated": True,
+            }
+            ref, digest = self.write_artifact(
+                root,
+                f"{self.BASE}/results/{check['check_id']}.json",
+                json.dumps(result_payload) + "\n",
+            )
+            check_refs.append({"ref": ref, "sha256": digest})
+
+        rows = []
+        if mode == "paired":
+            rows = [
+                ("t1", "target", "fail", "pass", 2, 2),
+                ("t2", "target", "fail", "pass", 2, 2),
+                ("n1", "no-trigger", "pass", "pass", 1, 1),
+                ("n2", "no-trigger", "pass", "pass", 1, 1),
+                ("r1", "regression", "pass", "pass", 1, 1),
+                ("r2", "regression", "pass", "pass", 1, 1),
+            ]
+            if regression_tradeoff:
+                rows[-2:] = [
+                    ("r1", "regression", "fail", "pass", 1, 1),
+                    ("r2", "regression", "pass", "fail", 1, 1),
+                ]
+            if no_trigger_tradeoff:
+                rows[2:4] = [
+                    ("n1", "no-trigger", "fail", "pass", 1, 1),
+                    ("n2", "no-trigger", "pass", "fail", 1, 1),
+                ]
+            if pair_limit is not None:
+                rows = rows[:pair_limit]
+        pair_refs = []
+        for pair_id, cohort, incumbent_outcome, candidate_outcome, incumbent_cost, candidate_cost in rows:
+            for variant, outcome, cost, config_field in (
+                ("incumbent", incumbent_outcome, incumbent_cost, "incumbent_config_digest"),
+                ("candidate", candidate_outcome, candidate_cost, "candidate_config_digest"),
+            ):
+                result_payload = {
+                    "schema_version": 1,
+                    "type": "harness-evolution-pair-result",
+                    "experiment_ref": experiment.relative_to(root).as_posix(),
+                    "experiment_sha256": experiment_sha,
+                    "candidate_id": self.CANDIDATE_ID,
+                    "component_id": self.COMPONENT_ID,
+                    "pair_id": pair_id,
+                    "cohort": cohort,
+                    "variant": variant,
+                    "outcome": outcome,
+                    "cost": cost,
+                    "configuration_digest": payload["configuration"][config_field],
+                    "evaluator_sha256": evaluator_sha,
+                    "oracle_sha256": oracle_sha,
+                    "evaluated": True,
+                }
+                ref, digest = self.write_artifact(
+                    root,
+                    f"{self.BASE}/results/{pair_id}-{variant}.json",
+                    json.dumps(result_payload) + "\n",
+                )
+                pair_refs.append({"ref": ref, "sha256": digest})
+        results_payload = {
+            "schema_version": 1,
+            "type": "harness-evolution-acceptor-results",
+            "derived_artifact": True,
+            "report_only": True,
+            "state_source": False,
+            "runner": False,
+            "automatic_apply": False,
+            "decision_authority": False,
+            "experiment_ref": experiment.relative_to(root).as_posix(),
+            "experiment_sha256": experiment_sha,
+            "candidate_id": self.CANDIDATE_ID,
+            "component_id": self.COMPONENT_ID,
+            "acceptor_id": "independent-acceptor",
+            "acceptor_policy_ref": acceptor_policy_ref,
+            "acceptor_policy_sha256": acceptor_policy_sha,
+            "candidate_change_manifest_ref": change_ref,
+            "candidate_change_manifest_sha256": change_sha,
+            "check_result_refs": check_refs,
+            "pair_result_refs": pair_refs,
+            "self_reported_aggregate": {"score": 999},
+        }
+        results = root / self.BASE / "acceptor-results.json"
+        results.write_text(json.dumps(results_payload, indent=2), encoding="utf-8")
+        return experiment, results
+
+    def validate(
+        self,
+        root: Path,
+        experiment: Path,
+        results: Path,
+        *,
+        require_paired_evidence: bool = False,
+    ) -> subprocess.CompletedProcess[str]:
+        command = [
+            sys.executable,
+            str(PROJECT_ROOT / ".agents/scripts/validate-harness-experiment.py"),
+            "--root",
+            str(root),
+            "--experiment",
+            experiment.relative_to(root).as_posix(),
+            "--results",
+            results.relative_to(root).as_posix(),
+            "--format",
+            "json",
+        ]
+        if require_paired_evidence:
+            command.append("--require-paired-evidence")
+        return subprocess.run(command, text=True, capture_output=True, check=False)
+
+    def test_contract_only_is_trial_eligible_without_adoption_authority(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            experiment, results = self.experiment(root)
+            result = self.validate(root, experiment, results)
+        payload = json.loads(result.stdout)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("pass", payload["validation_status"])
+        self.assertEqual("trial-eligible", payload["acceptance_status"])
+        self.assertFalse(payload["decision_authority"])
+        self.assertNotIn("decision", payload)
+
+    def test_contract_only_does_not_require_paired_threshold_values(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            experiment, results = self.experiment(root)
+            result = self.validate(root, experiment, results)
+        self.assertEqual("trial-eligible", json.loads(result.stdout)["acceptance_status"])
+
+    def test_experiment_must_stay_in_run_harness_evolution_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            experiment, results = self.experiment(root)
+            misplaced = root / "experiment.json"
+            misplaced.write_bytes(experiment.read_bytes())
+            result = self.validate(root, misplaced, results)
+        report = json.loads(result.stdout)
+        self.assertNotEqual(0, result.returncode)
+        self.assertTrue(any("harness-evolution" in item for item in report["errors"]))
+
+    def test_missing_boundary_result_is_valid_but_inconclusive(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            experiment, results = self.experiment(root, missing_boundary=True)
+            result = self.validate(root, experiment, results)
+        report = json.loads(result.stdout)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("inconclusive", report["acceptance_status"])
+
+    def test_check_result_content_controls_status(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            experiment, results = self.experiment(root, failed_check="anti-gaming")
+            result = self.validate(root, experiment, results)
+        report = json.loads(result.stdout)
+        self.assertEqual("ineligible", report["acceptance_status"])
+        self.assertEqual("fail", report["hard_gates"]["integrity"])
+
+    def test_tampered_check_result_fails_digest_binding(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            experiment, results = self.experiment(root, mode="paired")
+            results_payload = json.loads(results.read_text(encoding="utf-8"))
+            check_path = root / results_payload["check_result_refs"][0]["ref"]
+            check_payload = json.loads(check_path.read_text(encoding="utf-8"))
+            check_payload["status"] = "fail"
+            check_path.write_text(json.dumps(check_payload), encoding="utf-8")
+            result = self.validate(root, experiment, results)
+        report = json.loads(result.stdout)
+        self.assertNotEqual(0, result.returncode)
+        self.assertTrue(any("sha256 does not match" in item for item in report["errors"]))
+
+    def test_protected_surface_change_is_ineligible(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            experiment, results = self.experiment(root, protected_change=True)
+            result = self.validate(root, experiment, results)
+        report = json.loads(result.stdout)
+        self.assertEqual("ineligible", report["acceptance_status"])
+        self.assertEqual("fail", report["hard_gates"]["integrity"])
+
+    def test_identical_candidate_and_incumbent_fail_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            experiment, results = self.experiment(root, same_candidate=True)
+            result = self.validate(root, experiment, results)
+        report = json.loads(result.stdout)
+        self.assertNotEqual(0, result.returncode)
+        self.assertTrue(any("distinct content" in item for item in report["errors"]))
+
+    def test_paired_configuration_mismatch_is_ineligible(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            experiment, results = self.experiment(root, mode="paired", config_mismatch=True)
+            result = self.validate(root, experiment, results)
+        report = json.loads(result.stdout)
+        self.assertEqual("ineligible", report["acceptance_status"])
+        self.assertEqual("fail", report["hard_gates"]["configuration_lock"])
+
+    def test_paired_static_artifacts_are_not_adoption_eligible(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            experiment, results = self.experiment(root, mode="paired")
+            result = self.validate(root, experiment, results)
+        report = json.loads(result.stdout)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("paired-evidence-complete", report["acceptance_status"])
+        self.assertFalse(report["execution_isolation_verified"])
+        self.assertFalse(report["adoption_eligible"])
+        self.assertEqual("unverified", report["hard_gates"]["independence"])
+
+    def test_regression_tradeoff_does_not_hide_candidate_loss(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            experiment, results = self.experiment(root, mode="paired", regression_tradeoff=True)
+            result = self.validate(root, experiment, results)
+        report = json.loads(result.stdout)
+        self.assertEqual("ineligible", report["acceptance_status"])
+        self.assertEqual("fail", report["hard_gates"]["retention"])
+
+    def test_no_trigger_tradeoff_does_not_hide_candidate_loss(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            experiment, results = self.experiment(root, mode="paired", no_trigger_tradeoff=True)
+            result = self.validate(root, experiment, results)
+        report = json.loads(result.stdout)
+        self.assertEqual("ineligible", report["acceptance_status"])
+        self.assertEqual("fail", report["hard_gates"]["no_trigger_tax"])
+
+    def test_paired_insufficient_rows_is_inconclusive_and_ignores_aggregate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            experiment, results = self.experiment(root, mode="paired", pair_limit=1)
+            result = self.validate(root, experiment, results)
+        report = json.loads(result.stdout)
+        self.assertEqual("inconclusive", report["acceptance_status"])
+        self.assertEqual(1, report["paired_summary"]["target"]["pairs"])
+        self.assertFalse(report["self_reported_aggregate_used"])
+
+    def test_require_paired_evidence_rejects_contract_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            experiment, results = self.experiment(root)
+            result = self.validate(root, experiment, results, require_paired_evidence=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertEqual("trial-eligible", json.loads(result.stdout)["acceptance_status"])
+
+
 class EvolutionChainContractTests(unittest.TestCase):
     COMPONENT = "release-provenance"
     CANDIDATE = "HC-20260710-evolution"
@@ -2164,9 +2582,15 @@ class EvolutionChainContractTests(unittest.TestCase):
         )
         return chain
 
-    def validate_chain(self, root: Path, chain: Path) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            [
+    def validate_chain(
+        self,
+        root: Path,
+        chain: Path,
+        *,
+        legacy_audit: bool = False,
+        output_format: str = "json",
+    ) -> subprocess.CompletedProcess[str]:
+        command = [
                 sys.executable,
                 str(PROJECT_ROOT / ".agents/scripts/validate-workflow-evolution.py"),
                 "--root",
@@ -2174,25 +2598,157 @@ class EvolutionChainContractTests(unittest.TestCase):
                 "--chain",
                 chain.relative_to(root).as_posix(),
                 "--format",
+                output_format,
+            ]
+        if legacy_audit:
+            command.append("--legacy-audit")
+        return subprocess.run(
+            command,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+
+    def attach_acceptance(self, root: Path, chain: Path, *, missing_boundary: bool = False) -> Path:
+        helper = HarnessAcceptanceContractTests()
+        chain_payload = json.loads(chain.read_text(encoding="utf-8"))
+        helper.CANDIDATE_ID = self.CANDIDATE
+        helper.COMPONENT_ID = self.COMPONENT
+        experiment, results = helper.experiment(
+            root,
+            mode="paired",
+            candidate_binding=(chain_payload["candidate_ref"], chain_payload["candidate_sha256"]),
+            pair_limit=1 if missing_boundary else None,
+        )
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(PROJECT_ROOT / ".agents/scripts/validate-harness-experiment.py"),
+                "--root",
+                str(root),
+                "--experiment",
+                experiment.relative_to(root).as_posix(),
+                "--results",
+                results.relative_to(root).as_posix(),
+                "--format",
                 "json",
             ],
             text=True,
             capture_output=True,
             check=False,
         )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        acceptance = chain.parent / "acceptance-report.json"
+        acceptance.write_text(result.stdout, encoding="utf-8")
+        chain_payload.update(
+            {
+                "schema_version": 2,
+                "incumbent_ref": report["incumbent_ref"],
+                "incumbent_sha256": report["incumbent_sha256"],
+                "acceptance_report_ref": acceptance.relative_to(root).as_posix(),
+                "acceptance_report_sha256": hashlib.sha256(acceptance.read_bytes()).hexdigest(),
+            }
+        )
+        chain.write_text(json.dumps(chain_payload, indent=2), encoding="utf-8")
+        return acceptance
 
     def test_adopt_requires_matching_validation_and_pilot(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             validation = self.run_manifest(root, "validation", "validation")
             chain = self.write_chain(root, decision="adopt", validation=[validation], pilot=[], rollback=[])
-            missing_pilot = self.validate_chain(root, chain)
+            missing_pilot = self.validate_chain(root, chain, legacy_audit=True)
             pilot = self.run_manifest(root, "pilot", "pilot")
             chain = self.write_chain(root, decision="adopt", validation=[validation], pilot=[pilot], rollback=[])
-            valid = self.validate_chain(root, chain)
+            valid = self.validate_chain(root, chain, legacy_audit=True)
+            legacy_text = self.validate_chain(root, chain, legacy_audit=True, output_format="text")
+            current_without_acceptance = self.validate_chain(root, chain, legacy_audit=False)
         self.assertNotEqual(0, missing_pilot.returncode)
         self.assertIn("pilot", missing_pilot.stdout.lower())
         self.assertEqual(0, valid.returncode, valid.stdout + valid.stderr)
+        audit_payload = json.loads(valid.stdout)
+        self.assertTrue(audit_payload["audit_only"])
+        self.assertFalse(audit_payload["current_adoption_eligible"])
+        self.assertEqual("audit-only", audit_payload["decision"])
+        self.assertEqual("adopt", audit_payload["source_decision"])
+        self.assertEqual(0, legacy_text.returncode, legacy_text.stdout + legacy_text.stderr)
+        self.assertIn("decision: audit-only", legacy_text.stdout)
+        self.assertIn("current_adoption_eligible: false", legacy_text.stdout)
+        self.assertIn("decision_authority: false", legacy_text.stdout)
+        self.assertNotEqual(0, current_without_acceptance.returncode)
+        self.assertIn("schema v1 adopt is provenance-only", current_without_acceptance.stdout)
+
+    def test_v2_adopt_rejects_static_paired_report_without_isolation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            validation = self.run_manifest(root, "validation", "validation")
+            pilot = self.run_manifest(root, "pilot", "pilot")
+            chain = self.write_chain(root, decision="adopt", validation=[validation], pilot=[pilot], rollback=[])
+            payload = json.loads(chain.read_text(encoding="utf-8"))
+            payload.update(
+                {
+                    "schema_version": 2,
+                    "acceptance_report_ref": "not-needed",
+                    "acceptance_report_sha256": "not-needed",
+                }
+            )
+            chain.write_text(json.dumps(payload), encoding="utf-8")
+            missing = self.validate_chain(root, chain)
+            self.attach_acceptance(root, chain)
+            static_only = self.validate_chain(root, chain)
+        self.assertNotEqual(0, missing.returncode)
+        self.assertIn("acceptance", missing.stdout.lower())
+        self.assertNotEqual(0, static_only.returncode)
+        static_payload = json.loads(static_only.stdout)
+        self.assertEqual("paired-evidence-complete", static_payload["acceptance_status"])
+        self.assertIn("execution isolation", static_only.stdout.lower())
+
+    def test_v2_acceptance_binds_the_compared_incumbent(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            validation = self.run_manifest(root, "validation", "validation")
+            pilot = self.run_manifest(root, "pilot", "pilot")
+            chain = self.write_chain(root, decision="adopt", validation=[validation], pilot=[pilot], rollback=[])
+            self.attach_acceptance(root, chain)
+            payload = json.loads(chain.read_text(encoding="utf-8"))
+            payload["incumbent_sha256"] = "0" * 64
+            chain.write_text(json.dumps(payload), encoding="utf-8")
+            result = self.validate_chain(root, chain)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("incumbent_sha256 does not match", result.stdout)
+
+    def test_v2_adopt_rejects_inconclusive_acceptance(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            validation = self.run_manifest(root, "validation", "validation")
+            pilot = self.run_manifest(root, "pilot", "pilot")
+            chain = self.write_chain(root, decision="adopt", validation=[validation], pilot=[pilot], rollback=[])
+            self.attach_acceptance(root, chain, missing_boundary=True)
+            result = self.validate_chain(root, chain)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("inconclusive", result.stdout.lower())
+
+    def test_v2_acceptance_report_is_recomputed_not_trusted(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            validation = self.run_manifest(root, "validation", "validation")
+            pilot = self.run_manifest(root, "pilot", "pilot")
+            chain = self.write_chain(root, decision="adopt", validation=[validation], pilot=[pilot], rollback=[])
+            acceptance = self.attach_acceptance(root, chain)
+            report = json.loads(acceptance.read_text(encoding="utf-8"))
+            experiment = root / report["experiment_ref"]
+            experiment_payload = json.loads(experiment.read_text(encoding="utf-8"))
+            experiment_payload["contract_checks"] = [
+                item for item in experiment_payload["contract_checks"] if item["check_class"] != "boundary"
+            ]
+            experiment.write_text(json.dumps(experiment_payload), encoding="utf-8")
+            chain_payload = json.loads(chain.read_text(encoding="utf-8"))
+            chain_payload["acceptance_report_sha256"] = hashlib.sha256(acceptance.read_bytes()).hexdigest()
+            chain.write_text(json.dumps(chain_payload), encoding="utf-8")
+            result = self.validate_chain(root, chain)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("recomputed", result.stdout.lower())
 
     def test_adopt_rejects_unbound_candidate_reference(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -2385,15 +2941,19 @@ class EvolutionChainContractTests(unittest.TestCase):
         self.assertIn("all-or-none", incomplete.stdout)
 
     def test_evolution_validator_is_explicit_and_not_in_default_runtime(self) -> None:
-        script_name = "validate-workflow-evolution.py"
+        script_names = ("validate-workflow-evolution.py", "validate-harness-experiment.py")
         hooks = (SOURCE_ROOT / "starter-pack/workflow.manifest.yaml").read_text(encoding="utf-8")
         fast = (PROJECT_ROOT / ".agents/scripts/verify-workflow-smoke-fast.sh").read_text(encoding="utf-8")
         ship = (PROJECT_ROOT / ".agents/skills/ship-check/SKILL.md").read_text(encoding="utf-8")
+        closeout = (PROJECT_ROOT / ".agents/scripts/validate-task-closeout.py").read_text(encoding="utf-8")
         ci = (SOURCE_ROOT / ".github/workflows/workflow-contract.yml").read_text(encoding="utf-8")
-        self.assertNotIn(script_name, hooks)
-        self.assertNotIn(script_name, fast)
-        self.assertNotIn(script_name, ship)
+        for script_name in script_names:
+            self.assertNotIn(script_name, hooks)
+            self.assertNotIn(script_name, fast)
+            self.assertNotIn(script_name, ship)
+            self.assertNotIn(script_name, closeout)
         self.assertNotIn("validate-workflow-evolution.py --root", ci)
+        self.assertNotIn("validate-harness-experiment.py --root", ci)
 
     def test_adopt_requires_real_hashed_capture_artifacts(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

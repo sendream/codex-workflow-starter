@@ -62,6 +62,7 @@ case-59-external-eval-advisory.md
 case-60-harness-component-registry.md
 case-61-held-out-manifest-boundary.md
 case-62-workflow-evolution-chain.md
+case-63-harness-evolution-acceptance.md
 "
 
 pass() {

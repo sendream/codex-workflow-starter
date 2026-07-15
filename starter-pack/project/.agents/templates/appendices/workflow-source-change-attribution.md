@@ -21,6 +21,8 @@ Use this appendix when editing workflow rules, validators, evals, reports, templ
 |---|---|---|---|---|---|---|---|---|---|---|
 | `HC-...` | `component-id` | 64-hex digest of the bounded candidate artifact | adopt / rollback / reject / defer | `.agent-state/runs/<run_id>/harness-evolution/evolution-chain.json` | bounded validation and review evidence | revert bounded patch / restore prior trigger | adoption record / not-needed | 64-hex / not-needed | prior-state artifact / not-needed | 64-hex / not-needed |
 
+Schema v2 binds the compared incumbent plus an acceptance report recomputed from the proposer contract and separately stored result artifacts. The static validator can report `trial-eligible` or `paired-evidence-complete`, but it always records `execution_isolation_verified=false` and `adoption_eligible=false`; those artifacts cannot support `adopt`. Independent execution evidence remains an explicit external experiment, and this table cannot override that missing proof.
+
 ### Evolution decision rules
 - This progress row is the decision authority. The JSON chain and run manifests are derived evidence only.
 - `adopt` requires matching current validation and pilot run manifests. Each outcome run must include a command-produced `workflow-candidate-evaluation` result bound by digest; candidate argv presence alone is insufficient.

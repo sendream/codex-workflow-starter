@@ -132,6 +132,7 @@ require_file ".agents/scripts/validate-doc-fact-drift.py"
 require_file ".agents/scripts/validate-task-archive-hygiene.py"
 require_file ".agents/scripts/validate-run-manifest.py"
 require_file ".agents/scripts/validate-workflow-evolution.py"
+require_file ".agents/scripts/validate-harness-experiment.py"
 require_file ".agents/scripts/harness_components.py"
 require_file ".agents/scripts/run_manifest_contract.py"
 require_file ".agents/scripts/validate-command-catalog.py"
@@ -258,6 +259,8 @@ require_file ".agents/evals/case-57-source-roots-and-typed-evidence.md"
 require_file ".agents/evals/case-59-external-eval-advisory.md"
 require_file ".agents/evals/case-60-harness-component-registry.md"
 require_file ".agents/evals/case-61-held-out-manifest-boundary.md"
+require_file ".agents/evals/case-62-workflow-evolution-chain.md"
+require_file ".agents/evals/case-63-harness-evolution-acceptance.md"
 require_file ".agents/evals/held-out/held-out-manifest.example.json"
 require_file ".agents/evals/behavior/run_harness_modularization_evals.py"
 require_file ".agents/evals/trajectory/case-release-external-system.json"
@@ -627,6 +630,12 @@ else
   fail "validate-workflow-evolution.py syntax"
 fi
 
+if python_syntax_check "$ROOT/.agents/scripts/validate-harness-experiment.py"; then
+  pass "validate-harness-experiment.py syntax"
+else
+  fail "validate-harness-experiment.py syntax"
+fi
+
 if python_syntax_check "$ROOT/.agents/scripts/harness_components.py" && python_syntax_check "$ROOT/.agents/scripts/run_manifest_contract.py"; then
   pass "harness component and run manifest contracts syntax"
 else
@@ -709,6 +718,12 @@ if [[ -x "$ROOT/.agents/scripts/held-out-manifest-report.py" ]]; then
   pass "held-out-manifest-report.py is directly executable"
 else
   fail "held-out-manifest-report.py is directly executable"
+fi
+
+if [[ -x "$ROOT/.agents/scripts/validate-harness-experiment.py" ]]; then
+  pass "validate-harness-experiment.py is directly executable"
+else
+  fail "validate-harness-experiment.py is directly executable"
 fi
 
 if [[ -x "$ROOT/.agents/scripts/create-task-archive.py" ]]; then
@@ -1044,10 +1059,15 @@ require_contains ".agents/references/validator-map.md" 'validate-task-archive-hy
 require_contains ".agents/references/validator-map.md" 'create-task-archive\.py' "validator map covers explicit task archive helper"
 require_contains ".agents/references/validator-map.md" 'validate-run-manifest\.py' "validator map covers run manifest validator"
 require_contains ".agents/references/validator-map.md" 'validate-workflow-evolution\.py' "validator map covers explicit workflow evolution chain"
+require_contains ".agents/references/validator-map.md" 'validate-harness-experiment\.py' "validator map covers harness evolution acceptance contract"
 require_contains ".agents/templates/appendices/workflow-source-change-attribution.md" 'Workflow Evolution Decision' "workflow-source appendix owns evolution decision row"
 require_not_contains ".codex/hooks.json" 'validate-workflow-evolution' "hooks do not auto-run workflow evolution validator"
 require_not_contains ".agents/scripts/verify-workflow-smoke-fast.sh" 'validate-workflow-evolution' "fast smoke does not run workflow evolution validator"
 require_not_contains ".agents/skills/ship-check/SKILL.md" 'validate-workflow-evolution' "ship-check does not run workflow evolution validator"
+require_not_contains ".codex/hooks.json" 'validate-harness-experiment' "hooks do not auto-run harness evolution acceptance validator"
+require_not_contains ".agents/scripts/verify-workflow-smoke-fast.sh" 'validate-harness-experiment' "fast smoke does not run harness evolution acceptance validator"
+require_not_contains ".agents/skills/ship-check/SKILL.md" 'validate-harness-experiment' "ship-check does not run harness evolution acceptance validator"
+require_not_contains ".agents/scripts/validate-task-closeout.py" 'validate-harness-experiment' "closeout does not run harness evolution acceptance validator"
 require_contains ".agents/references/validator-map.md" 'search-workflow-history\.py' "validator map covers history search boundary"
 require_contains ".agents/references/validator-map.md" 'validate-workflow-overlay-boundary\.py' "validator map covers workflow overlay validator"
 require_contains ".agents/references/validator-map.md" 'run-workflow-evals\.sh' "validator map covers workflow evals"

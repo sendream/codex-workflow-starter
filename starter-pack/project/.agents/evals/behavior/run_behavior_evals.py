@@ -10322,14 +10322,36 @@ def main() -> int:
             stderr_content = ""
             write(workflow_value_outcome_root / ".agent-state/runs/r1/stdout.txt", stdout_content)
             write(workflow_value_outcome_root / ".agent-state/runs/r1/stderr.txt", stderr_content)
+            candidate_ref = ".agent-state/runs/r1/candidate.patch"
+            candidate_result_ref = ".agent-state/runs/r1/candidate-result.json"
+            candidate_path = workflow_value_outcome_root / candidate_ref
+            candidate_result_path = workflow_value_outcome_root / candidate_result_ref
+            write(candidate_path, "bounded candidate\n")
+            candidate_sha256 = hashlib.sha256(candidate_path.read_bytes()).hexdigest()
+            write(
+                candidate_result_path,
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "type": "workflow-candidate-evaluation",
+                        "candidate_id": "HC-20260710-01",
+                        "candidate_ref": candidate_ref,
+                        "candidate_sha256": candidate_sha256,
+                        "phase": "validation",
+                        "status": "pass",
+                        "exit_code": 0,
+                        "evaluated": True,
+                    }
+                ),
+            )
             write(
                 workflow_value_outcome_root / "findings.md",
                 """# Findings
 
 ## Real Task Feedback Loop
-| signal | source trace / artifact | audit_lens | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | introduced_at | workflow_synced_at | applies_from | source_baseline | candidate type | eval guard | disposition |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| avoided-release-defect | `.agent-state/runs/r1/manifest.json` | submitted | validator-gap | release artifact source mismatch is blocked | mismatch blocked before delivery | current | release-provenance | 2026-07-01 | 2026-07-02 | current task | current task | metric-candidate | already-covered:case-37 | already-covered |
+| signal | source trace / artifact | audit_lens | attribution_type | expected behavior | observed behavior | task_epoch | mechanism_id | candidate_id | introduced_at | workflow_synced_at | applies_from | source_baseline | candidate type | eval guard | disposition |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| avoided-release-defect | `.agent-state/runs/r1/manifest.json` | submitted | validator-gap | release artifact source mismatch is blocked | mismatch blocked before delivery | current | release-provenance | HC-20260710-01 | 2026-07-01 | 2026-07-02 | current task | current task | metric-candidate | already-covered:case-37 | already-covered |
 """,
             )
             write(
@@ -10339,7 +10361,12 @@ def main() -> int:
                         "schema_version": 1,
                         "run_id": "r1",
                         "created_at": "2026-07-10T00:00:00Z",
+                        "started_at": "2026-07-10T00:00:00Z",
+                        "completed_at": "2026-07-10T00:00:01Z",
+                        "duration_ms": 1000,
+                        "tool_runtime_ms": 1000,
                         "command": "python3 release-check.py",
+                        "command_argv": ["python3", "release-check.py", candidate_ref, candidate_result_ref],
                         "status": "pass",
                         "exit_code": 0,
                         "summary": "release mismatch blocked",
@@ -10356,6 +10383,10 @@ def main() -> int:
                             "component_id": "release-provenance",
                             "phase": "validation",
                             "task_epoch": "current",
+                            "candidate_ref": candidate_ref,
+                            "candidate_sha256": candidate_sha256,
+                            "candidate_result_ref": candidate_result_ref,
+                            "candidate_result_sha256": hashlib.sha256(candidate_result_path.read_bytes()).hexdigest(),
                         },
                     },
                     indent=2,
@@ -10393,7 +10424,6 @@ def main() -> int:
                 result.stdout,
                 result.stderr + ("\n" + parse_error if parse_error else ""),
             )
-
             workflow_value_unknown_registry = tmp_root / "workflow-value-report-unknown-registry"
             workflow_value_fixture(workflow_value_unknown_registry)
             unknown_registry_path = component_registry_fixture(workflow_value_unknown_registry, "unknown-component")

@@ -54,6 +54,7 @@ Copy matching snippets from `.agents/templates/appendices/` back into root `prog
 | Structural Index / Graphify / CodeGraph used | `progress.structural-index-appendix.md` |
 | real project workflow feedback / trajectory candidate | `progress.trace-to-eval-appendix.md` |
 | derived report / gate / review requires explicit human decision | `progress.human-decision-appendix.md` |
+| workflow-source mechanism, validator, eval, template, or evolution candidate changes | `workflow-source-change-attribution.md` |
 
 ## Handoff
 - Current phase:

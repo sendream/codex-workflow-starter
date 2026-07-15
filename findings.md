@@ -1,59 +1,52 @@
 # Findings
 
 ## Active Task
-- Active task id: `20260710-harness-modularization-p0-p2`
+- Active task id: `20260715-harness-evolution-acceptance`
 
-## Context
-- Four read-only pre-review agents independently audited closeout/verification, context/parser contracts, observability/evolution, and platform compatibility.
-- The approved design keeps this repository a low-dependency starter-pack; modularization is static and report-oriented, not runtime conversion.
-
-## Confirmed Findings
+## Confirmed Baseline
 | id | finding | disposition |
 |---|---|---|
-| F1 | Complex selection always loads the 122,504-byte `workflow-details.md`; standard must-read is about 37k tokens against a 12k budget. | Split canonical details into bounded modules; compatibility index only. |
-| F2 | Context smoke omits the real details file, so missing files count as zero and produce a false green. | Test against real starter and fail closed on missing required files. |
-| F3 | Base smoke/eval/full/self-check/CI recursively repeat expensive suites. | One owner per suite; wrappers delegate without replaying child suites. |
-| F4 | Submitted root state remained active/pending; root-state validation failed but CI did not run it. | Add explicit source-closeout mode and CI delegation; keep pre-commit `--all` compatible. |
-| F5 | Section/table/result helpers are duplicated across many validators; table parser migration is only partial. | Add focused shared document/result libraries and migrate only high-risk consumers in this task. |
-| F6 | Editable outcome text can produce `keep` without a valid evidence artifact. | Require valid attributed manifest for outcome-positive signals. |
-| F7 | Run manifests lack component/candidate/phase/epoch attribution; all successful runs are misattributed to evidence governance. | Add optional strict `workflow_attribution`; preserve v1 manifests. |
-| F8 | Registry mixes architecture, mechanism, and cost signal; `flow-tax` is incorrectly modeled as a component. | Separate architecture modules, mechanisms, and signal classes. |
-| F9 | Evolution stops at candidate/report; no validated pilot/adoption/rollback linkage exists. | Add derived evidence-chain contract and structural validator, explicit-run only. |
-| F10 | GNU-only date/stat paths break macOS stale-lock and Graphify freshness behavior. | Shared POSIX shell helper and BSD/GNU fixtures. |
-| F11 | Legacy dirty/stale flags can permanently retrigger or override current results; legacy-runs dry-run writes into the source tree. | Current-result precedence and truly read-only temp manifest. |
-| F12 | Source closeout could accept working-tree wording that was not committed at HEAD. | Bind submitted-state validation to root files at HEAD and cover committed/uncommitted transitions. |
-| F13 | A mutable legacy allowlist could silently expand compatibility exemptions. | Pin the legacy allowlist digest in source self-check. |
-| F14 | Explicit low/visible routing and split state budgets could hide an already-active high-risk task or aggregate overage. | Prevent risk/scope downgrade and budget the three active state files as one required stage. |
-| F15 | Markdown fenced examples could leak into validators through false close delimiters, including four-space indentation. | Centralize fence-aware parsing with CommonMark-compatible 0-3-space delimiter bounds and regression fixtures. |
-| F16 | Evolution evidence could cite unbound candidate results or roll back to the candidate itself. | Require command-produced candidate-result artifacts, exact argv bindings, adoption history, and a distinct rollback target. |
-| F17 | Held-out metadata aliases, including plural/reordered public benchmark wording, could evade the declaration-only guard. | Normalize public/advisory benchmark concepts and cover singular/plural/reordered forms. |
-| F18 | Missing Git binaries and linked-worktree excludes could crash rollback or authorize an unverifiable external write. | Treat Git as optional for ordinary apply/rollback and fail closed for external linked-worktree excludes. |
-| F19 | Submitted root state referenced ignored `.agent-state` reviewer artifacts, so a clean CI checkout could not satisfy strict source closeout. | Keep active reviewer packets strict, but allow submitted/archived packet compaction only with a tracked durable summary, pass verdict, resolved disposition, and prior packet validator success. |
+| F1 | Existing evolution evidence binds candidate, result, phase, adoption, rollback target, and optional held-out metadata. | Preserve and extend; do not rebuild. |
+| F2 | Existing chain proves provenance/integrity but not incumbent-versus-candidate superiority. | Add independent acceptance contract. |
+| F3 | Held-out report is correctly metadata-only and explicitly reports `held_out_verified=false`. | Preserve; do not claim executed held-out evidence. |
+| F4 | `workflow-value-report.py` can label one current outcome-positive signal as `keep`. | Retain observational use but state that acceptance is not evaluated. |
+| F5 | Mixed-signal logic uses any positive signal, allowing structure/legacy positives to soften current negative or cost evidence. | Require current outcome-positive evidence for mixed classification. |
+| F6 | Optional P2 behavior fixture lacks the candidate/result digests required by the current attribution contract. | Repair fixture before adding new behavior. |
+| F7 | Evolution `adopt` previously required passing validation and pilot but no separately evaluated acceptance artifact. | Schema v2 now binds candidate/incumbent acceptance evidence; static evidence still fails closed for adoption. |
 
-## Existing Correct Boundaries
-- Base hooks remain empty; full profile is opt-in.
-- Full smoke owns base smoke when invoked directly.
-- Post-commit validator already detects stale wording.
-- Shared `markdown_table.py`, report-only registry, held-out metadata boundary, and structure-vs-outcome signal split are foundations to extend, not replace.
-- Graphify remains explicit/legacy; CodeGraph remains project-level explicit read-only capability.
+## Independent Pre-Review
+- Evidence reviewer: acceptance must be read-only and emit `eligible / ineligible / inconclusive`, never `adopt`.
+- Compatibility reviewer: schema v1 must remain provenance-only compatible; stricter adoption belongs to schema v2.
+- Cost reviewer: do not add a profile, default suite, hook, ship-check, or closeout requirement.
+- Security reviewer: candidate self-report is not independence; protect evaluator/oracle/acceptor surfaces and bind immutable configuration.
 
 ## Decisions
-- Use seven bounded canonical detail modules under `.agents/references/workflow/`; measured module sizes stay near 2.5k-5.9k estimated tokens, unlike four larger files that would still exceed the standard budget when combined with `AGENTS.md`.
-- Keep `workflow-details.md` as a compatibility index with legacy H2 anchors; no cross-file runtime redirect mechanism.
-- Add shared parsing/result APIs without changing all validators at once.
-- Add an `assist` hook preset through manifest/render selection, not a third copied overlay.
-- Implement P2 as schema, validator, fixtures, and explicit artifacts only; private samples and answers remain outside starter-pack.
-- Treat reviewer findings as hypotheses until main-agent reproduction; all 29 deduplicated accepted findings now have deterministic regression coverage, and three final narrow reviewers returned PASS.
+- Extend existing `evolution-experiment`; do not create a new HEVAL component or runtime.
+- Support `contract-only` for deterministic repairs and `paired` for comparative claims.
+- Recompute row-level paired counts; do not trust aggregate scores.
+- Keep real task execution, private held-out storage, sequential statistics, and live LLM evaluation deferred.
+- Human/policy authority chooses scope, risk acceptance, and rollout; it does not replace technical evidence.
+- Artifact separation and digest binding do not prove OS-level isolation; explicit paired experiments must enforce acceptor/evaluator/oracle write isolation outside this static validator.
 
-## Submission
+## Final Review Findings
+| id | severity | finding | disposition |
+|---|---|---|---|
+| FR1 | S1 | Static JSON/digest bindings cannot prove acceptor identity or OS-level isolation; paired artifacts could be produced by the proposer. | accepted; replaced `eligible` with `paired-evidence-complete`, added `adoption_eligible=false`, and blocked schema-v2 adopt. |
+| FR2 | S1 | `--legacy-audit` returned ordinary pass/adopt semantics. | accepted; output is now explicit `audit-only`, with `current_adoption_eligible=false`. |
+| FR3 | S1 | Candidate-declared `changed_paths` cannot prove the real diff avoided protected surfaces. | accepted; report labels the check declaration-only and does not use it as adoption proof. |
+| FR4 | S1 | Paired thresholds/task-suite declarations remain proposer-controlled. | accepted boundary; no static status can authorize adoption; independent policy/task-store execution remains deferred. |
+| FR5 | S1 | Schema v2 did not bind the incumbent used by the acceptance report. | accepted; schema v2 now requires and reconciles incumbent ref/digest. |
+| FR6 | S2 | Retention/no-trigger aggregate failure counts could hide one candidate loss behind one candidate win. | accepted; either cohort now fails on any candidate loss. |
+| FR7 | S2 | Default workflow-value text omitted the observational/no-adoption boundary present in JSON. | accepted; text now prints not-evaluated, false authority, and observational-only boundary. |
+| FR8 | S2 | Legacy audit text output still printed only `status: pass`, allowing text-only callers to miss audit-only/no-authority semantics. | accepted; text output now includes decision, acceptance status, current adoption eligibility, and decision authority; red-green regression added. |
+| FR9 | S2 | Root progress evidence still said the final packet was not created after the packet-compliant reviewer ran. | accepted; packet, strict validator artifact, result, retention, and disposition are now recorded explicitly. |
 
-- Implementation commit: `763b51c` (`Modularize workflow harness and evolution contracts`).
-- Source task archive: `.agents/tasks/20260710-harness-modularization-p0-p2/`.
-- Authorized follow-up: push source commits, synchronize known business projects without overwriting project knowledge or active task state, and audit every target.
+## Evidence Notes
+- Prior task archive is retained at `.agents/tasks/20260710-harness-modularization-p0-p2/`.
+- Baseline worktree was clean at `9c8ba65`.
+- Optional P2 behavior command exited 1 before this task because its fixture lacked current candidate/result digest binding; the fixture was repaired and the optional behavior suite passes.
 
 ## Knowledge Promotion
 | target | decision | relation | action | source | trust level | refresh when | landing evidence | reason / owner |
 |---|---|---|---|---|---|---|---|---|
-| `starter-pack/project/.agents/references/harness-components.md` | promote | updates | updated | confirmed source audit + pre-review | high | component contract changes | `starter-pack/project/.agents/references/harness-components.md` | separated architecture modules, mechanisms, and signal classes / current task |
-| `starter-pack/project/.agents/references/workflow-details.md` | promote | updates | updated | context budget evidence | high | routing/detail module changes | `starter-pack/project/.agents/references/workflow-details.md` | converted to compatibility index and canonical module pointers / current task |
-| `starter-pack/project/.agents/references/validator-map.md` | promote | updates | updated | implementation | high | validator set changes | `starter-pack/project/.agents/references/validator-map.md` | indexed source-closeout, portability, and evolution validators / current task |
+| harness evolution acceptance | none | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | Canonical workflow references and validators already own the durable mechanism; no separate project-knowledge promotion is needed. |
