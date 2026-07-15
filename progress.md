@@ -2,18 +2,18 @@
 
 ## Current Status
 - Active task id: `20260715-harness-evolution-acceptance`
-- Lifecycle state: active
+- Lifecycle state: submitted
 
 | item | value |
 |---|---|
 | active_task_id | `20260715-harness-evolution-acceptance` |
-| phase | ready-to-submit |
-| status | ready-for-user-decision |
-| active_slice_id | S4 |
+| phase | post-submit-closeout |
+| status | submitted |
+| active_slice_id | not-needed |
 | last_updated | 2026-07-15 |
-| Task closeout status | pass-pre-submit |
-| Archive status | pending-post-submit |
-| Next Action | await explicit commit/push instruction; after submission run post-submit closeout and archive |
+| Task closeout status | submitted |
+| Archive status | archived-at `.agents/tasks/20260715-harness-evolution-acceptance/` |
+| Next Action | not-needed; task is closed and archived |
 
 ## Workflow Trace
 | step | status | evidence | notes |
@@ -25,6 +25,8 @@
 | implementation | pass | changed source and 107 focused tests | Observational value, acceptance-contract, incumbent binding, audit-only compatibility, and adoption denial implemented. |
 | independent post-review | pass | `docs/evidence/20260715-harness-evolution-acceptance.md`; `.agent-state/runs/20260715-harness-evolution-acceptance/role-review/mixed/role-review-result.json` | Multi-view review plus a packet-compliant final reviewer found nine accepted issues; all are repaired or explicitly fail-closed. |
 | final validation | pass | S4 | Focused/full regression, base smoke, contract, full-profile smoke, root-state, and diff hygiene passed. |
+| task_closeout | pass | `.agents/tasks/20260715-harness-evolution-acceptance/` | Reference-only completed-task archive retained; root files remain submitted until the next active task. |
+| post_commit_closeout | checked | implementation commit `8be126b`; `origin/main` | Pre-submit wording removed; final HEAD/upstream validation runs after the closeout commit is pushed. |
 
 ## Review / Audit Boundary
 | item | value |
@@ -60,6 +62,7 @@
 | root-state self-check | pass | `verify-workflow-self-check.sh --root-state` |
 | combined source self-check | pass | `final-validation/self-check-all.log`; `verify-workflow-self-check.sh --all` exit 0 |
 | diff hygiene | pass | final `git diff --check` and status review |
+| implementation push | pass | commit `8be126b` pushed to `origin/main` |
 
 ## Final Evidence Ledger
 | acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
@@ -138,7 +141,7 @@ Budget note: the user explicitly authorized multi-agent review. Three final read
 ## Execution Loop Health
 | item | value |
 |---|---|
-| exit_reason | completed |
+| exit_reason | submitted |
 | failed_command_or_tool | source self-check before root-state migration |
 | failure_signature | high-risk root three files lacked current Behavior Scenarios, Final Evidence Ledger, reviewer assessment, and typed review authorization values |
 | retry_count | 1 |
@@ -146,7 +149,7 @@ Budget note: the user explicitly authorized multi-agent review. Three final read
 | blocker | none |
 
 ## Handoff
-- Current phase: ready to submit.
-- Completed: implementation, focused/full regression, contract/full-profile/root-state verification, diff hygiene, and packet-compliant review repair.
-- Remaining: user-directed commit/push, then post-submit closeout and archive.
+- Current phase: submitted and archived.
+- Completed: implementation commit `8be126b` submitted, full verification passed, and the reference-only archive is recorded.
+- Remaining: none; HEAD/upstream-bound source-closeout validation runs after this state commit without further tracked edits.
 - Risks: static artifacts do not prove independent execution; schema-v2 adoption intentionally remains blocked.

@@ -44,6 +44,7 @@
 ## Evidence Notes
 - Prior task archive is retained at `.agents/tasks/20260710-harness-modularization-p0-p2/`.
 - Baseline worktree was clean at `9c8ba65`.
+- Implementation commit `8be126b` was pushed to `origin/main` on 2026-07-15; post-submit closeout is recorded separately.
 - Optional P2 behavior command exited 1 before this task because its fixture lacked current candidate/result digest binding; the fixture was repaired and the optional behavior suite passes.
 
 ## Knowledge Promotion
