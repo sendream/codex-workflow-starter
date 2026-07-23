@@ -70,15 +70,12 @@ COMMAND_EVIDENCE_SIGNAL_RE = re.compile(
     r"\bevals?\s+(?:passed|pass|green)\b|\bchecks?\s+(?:passed|pass|green)\b)",
     re.IGNORECASE,
 )
-REPEAT_WAIVER_TERMS = (
-    "repeat",
-    "repeated",
-    "again",
-    "recurring",
-    ">=2",
-    ">= 2",
-    "second time",
-    "third time",
+ENGLISH_REPEAT_WAIVER_RE = re.compile(
+    r"(?<![A-Za-z0-9])(?:repeat|repeated|again|recurring|second time|third time)(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
+NUMERIC_REPEAT_WAIVER_RE = re.compile(r">=\s*2(?![A-Za-z0-9])")
+CJK_REPEAT_WAIVER_TERMS = (
     "重复",
     "反复",
     "再次",
@@ -88,6 +85,15 @@ REPEAT_WAIVER_TERMS = (
     "第 3 次",
     "连续",
 )
+
+
+def has_repeated_waiver_signal(value: str) -> bool:
+    normalized = value.lower()
+    return (
+        bool(ENGLISH_REPEAT_WAIVER_RE.search(normalized))
+        or bool(NUMERIC_REPEAT_WAIVER_RE.search(normalized))
+        or any(term in normalized for term in CJK_REPEAT_WAIVER_TERMS)
+    )
 
 
 def clean_cell(value: str) -> str:
@@ -151,7 +157,7 @@ def repeated_waiver_classes(waiver_rows: list[dict[str, str]]) -> set[str]:
         key = semantic_waiver_class(row)
         if key:
             counts[key] = counts.get(key, 0) + 1
-        if any(term in combined for term in REPEAT_WAIVER_TERMS):
+        if has_repeated_waiver_signal(combined):
             classes.add(key or normalize_waiver_class(combined))
     for key, count in counts.items():
         if count >= 2:
@@ -168,7 +174,7 @@ def repeated_waiver_signals(waiver_rows: list[dict[str, str]]) -> list[str]:
         key = semantic_waiver_class(row)
         if key:
             counts[key] = counts.get(key, 0) + 1
-        if any(term in combined for term in REPEAT_WAIVER_TERMS):
+        if has_repeated_waiver_signal(combined):
             signals.append(check or "<unknown waiver>")
     for key, count in counts.items():
         if count >= 2:

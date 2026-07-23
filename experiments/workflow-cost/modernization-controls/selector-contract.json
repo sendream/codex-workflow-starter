@@ -18,6 +18,7 @@
   "stop_rules": ["Stop on a false release/external escalation or an explicit routing field being overwritten.", "Record inconclusive when only inferred context estimates are available."],
   "source_manifest": {
     "baseline_git_revision": "5f2460a38ef9b5e5f18978fed2aed7247e790cc0",
+    "candidate_git_revision": "bbc785d72d29659763a11c379ddd25d6daa11405",
     "files": [
       "starter-pack/project/.agents/scripts/context-select.py",
       "starter-pack/project/.agents/scripts/validate-workflow-overlay-boundary.py",

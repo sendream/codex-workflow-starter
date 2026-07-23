@@ -3,10 +3,10 @@
 ## Active Task Snapshot
 
 - Active task id: `20260722-harness-workflow-modernization`
-- User request: 用户已明确要求“完成剩余计划”；在完成 Batch 1 / Task 1 后，继续实施 modernization plan 的 Task 2–8.5。Task 8.4–8.5 必须先取得项目级授权。
+- User request: 用户已明确要求“完成剩余计划”；在完成 Batch 1 / Task 1 后，继续实施 modernization plan 的 Task 2–8.5。随后用户要求在 D8 提交推送后回归工作流优化，并确认执行 Task 9 的试点证据整合与重复豁免检测修正。Task 8.4–8.5 必须先取得项目级授权。
 - Lifecycle state: `submitted`
-- Implementation status: `Task 1–8.5 complete：source implementation、pre-commit hardening、digest-bound experiment controls、project authorization intake and an independently validated full-profile pilot；本地 source revision 由本次已授权提交收口，不推送。`
-- Completion scope: 已完成 selector、shared state、验证 ownership、薄入口/Gate Card、hook preset、兼容性/能力卡、本仓库实验治理，以及获授权项目的本地 full overlay 试点；未把本地 wall-time 结果外推为模型 token、业务质量或跨项目成本结论。
+- Implementation status: `Task 1–9 complete：source implementation、pre-commit hardening、digest-bound experiment controls、project authorization intake、independently validated full-profile pilot，以及 D8 post-pilot evidence integration / waiver parser repair；本轮未提交或推送 workflow source。`
+- Completion scope: 已完成 selector、shared state、验证 ownership、薄入口/Gate Card、hook preset、兼容性/能力卡、本仓库实验治理、获授权项目的本地 full overlay 试点，以及 base validator 的英文词内重复信号假阳性修复；未把本地 wall-time 或 D8 单次质量发现外推为模型 token、总体质量或跨项目成本结论。
 
 ## Workflow Routing
 
@@ -18,16 +18,24 @@
 
 ## Current phase
 
-- 阶段：submitted — source 阶段的 review-fix regression、package-contract、deterministic-behavior（127 tests）、snapshot contract（12 tests）、temporary full runtime smoke、`verify-workflow-self-check.sh --all` 与根状态/差异复核已完成；Task 8.4 授权包和 Task 8.5 的独立 full-profile 本地试点均已完成。
+- 阶段：submitted — Task 1–8.5 的既有 source/project-pilot 证据保持不变；Task 9 已完成 `against`/`again` 词内误判 red-green、base package-contract、deterministic behavior 与临时 full runtime smoke。D8 质量发现、阶段时间下限和不可比较边界已写入独立技术记录。
+
+## Task 9: D8 post-pilot evidence integration and waiver parser repair
+
+| id | requirement | acceptance |
+|---|---|---|
+| D8-R1 | 英文重复词不得以词内子串触发 strict repeated-waiver 规则。 | `against` fixture 在 release strict trigger 下通过，`repeated_waiver_signals=[]`。 |
+| D8-R2 | 真正的重复信号和同类重复计数不得因修复被放宽。 | 既有 repeated/again、中文重复、同类 waiver count 和缺 Tooling Gap Debt 的反向 eval 保持通过。 |
+| D8-R3 | D8 真实任务证据必须区分质量发现、命令墙钟下限与不可得 telemetry。 | 技术记录、v2、最终架构和根三文件均不声称 token/总体成本收益或默认路径升级。 |
 
 ## Authorization and Boundaries
 
 | item | value |
 |---|---|
-| Source writes | modernization plan 所列 starter-pack base/full/global 模板、脚本、eval、reference、README 与根三文件；每个 Task 按计划的文件清单和 TDD 验收收敛。用户随后明确确认本地 source revision，可在本仓库完成一次提交，不推送。 |
+| Source writes | modernization plan 所列 starter-pack base/full/global 模板、脚本、eval、reference、README、实验治理文档与根三文件；每个 Task 按计划的文件清单和 TDD 验收收敛。Task 9 修改 base `starter-pack/project` validator/eval/coverage map，full 仅继承 base；并将四份既有 modernization control 固定到 immutable candidate commit，使无关工作区改动不能重写历史候选。不改 global，用户未授权本轮 workflow source commit 或 push。 |
 | Target project write | 用户已授权 `/home/lsy/quant` 使用 full profile；仅同步本地 workflow overlay、合并 hooks 并运行允许的本地检查。项目知识 references、.gitignore、业务源码、数据、部署、commit/push 均未写入。rollback owner：lsy。后续 source pre-commit hardening 未自动重同步到 quant。 |
 | Not changed | 全局 Codex Home、模型配置、依赖、分支/worktree、远程推送/deploy、生产数据和业务源码。 |
-| Required validation | 每个 Task 的 red/green 契约、相关 Python/shell 语法、base smoke、临时 full apply 后 full smoke、workflow eval 正向与至少一个反向失败场景；最终以全量 source self-check 和独立审查收口。 |
+| Required validation | 每个 Task 的 red/green 契约、相关 Python/shell 语法、base smoke、临时 full apply 后 full smoke、workflow eval 正向与至少一个反向失败场景；Task 9 另有 `against` 正向和真实重复 waiver 缺 debt 反向 oracle。 |
 
 ## Completed Slices: Task 2 selector routing and cumulative budget; Task 3 shared current-task snapshot
 
@@ -117,6 +125,7 @@
 | S13 | Task 8.4 项目级授权包：路径、profile、允许命令、数据/生产边界、rollback owner | complete |
 | S14 | Task 8.5 已授权项目的独立 overlay 试点、允许测试与 fast/focused/assured 对照 | complete |
 | S15 | 独立 pre-commit 审查 P1 修复：Capability Card 准入、partial snapshot fail-closed 路由/提示、Stop fingerprint 直接依赖闭包 | complete |
+| S16 | Task 9 D8 试点证据整合、英文 repeat-signal 词元边界修复、base/full 回归 | complete |
 
 ## Change Plan
 
@@ -144,8 +153,12 @@
 - [x] 取得 `/home/lsy/quant` 的 full profile、命令、数据/生产边界与 rollback owner 授权；以带哈希清单覆盖同步 local overlay，保留项目知识和业务源码。
 - [x] 对旧/新 overlay 各运行 3 次 fast/focused/assured 本地检查；迁移检查、full runtime smoke 和项目契约测试通过，并将 wall-time、回滚路径、限制独立记录。
 - [x] 独立 pre-commit 审查后，以红/绿回归收紧 Capability Card 的 scope/expiry/敏感上下文，阻止 partial snapshot 提供路由事实或被 full hook 视为完成，并将 Stop fingerprint 扩展到直接 planning 依赖闭包。
+- [x] 为 `against`/`again` 词内碰撞添加 strict release red fixture，刷新行为覆盖 inventory，并以英文词元边界修复 validator；真实重复 waiver 的 debt 反向例保持。
+- [x] 新增 D8 去标识化技术记录，并将质量发现、732.331 秒阶段下限、unavailable telemetry 和条件化 assured 决策合入 v2 / 最终架构。
+- [x] 运行 Task 9 base package-contract、deterministic-behavior 与临时 Git 项目 full apply/runtime smoke；不写入业务项目、不提交或推送 workflow source。
+- [x] 当标准 deterministic-behavior 发现 selector-control 的受控 source digest 因通用 behavior runner 变更而漂移时，改为为既有 controls 增加 immutable candidate commit；保持 baseline、候选文件集、预注册路由和 `inconclusive` 成本结论不变，未来新候选必须重新预注册。
 
-## Task 4–8.5 Completion Record
+## Task 4–9 Completion Record
 
 | task | implemented result | acceptance / negative guard | remaining boundary |
 |---|---|---|---|
@@ -156,6 +169,7 @@
 | Task 8.1–8.3 | pre-registration、source manifest digest binding、report-only measurement coverage and Control Ledger decisions | root-thread/all-agent mismatch、estimated-bytes-as-measured、missing config/target/negative/regression route、tampered control 或非法 route cost 的 `cost-improved` 均被拒绝 | no real paired per-component cost run; cost status is inconclusive |
 | Task 8.4–8.5 | 用户授权的 `/home/lsy/quant` full overlay 已同步并通过迁移/full smoke/项目契约测试；旧/新 overlay 的 fast/focused/assured 各 3 次 wall-time 对照已记录 | 哈希回滚清单、项目知识/.gitignore 保护、所有本地重复退出码 0；fast 无改善不被掩盖 | 没有模型 token、质量、返工或生产/业务功能测量，不能推广为全局成本结论 |
 | Pre-commit hardening | 独立审查提出的 P1 均有 targeted red/green 回归：写 scope 不能用别名绕过、expiry 必须真实且未过期、敏感上下文不得进入 card；partial state 不提供 routing facts/完成声称；Stop hash 覆盖其 planning 直接依赖 | capability contract、snapshot contract、modularization suite 与 control digest verifier 均通过 | active migration validator 仍有意以完整根文件做独立严格迁移校验；它不把 bounded snapshot 的 partial 误作 complete |
+| Task 9 | `validate-evidence-waivers.py` 将英文 repeat signals 收敛到词元边界入口；coverage map、behavior fixture、v2/最终架构和 D8 记录同步；既有 modernization controls 固定 candidate commit | `against` strict fixture green；16 个单信号 strict CLI 例、同类 count 和缺 debt 反向例保持；base/full smoke、control verifier 和 candidate-revision tamper 反例通过 | D8 只提供单 cohort 质量发现和阶段命令下限；无 token/paired/rework telemetry，不推广默认 assured 或成本收益 |
 
 ## Input Evidence
 
@@ -166,7 +180,9 @@
 | Safety constraint | 敏感命令 guard 是独立的 pre-bash safety path，必须保留 payload 和 block 语义，不能因 planning single-flight 跳过。 |
 | Task 2 baseline | 旧 selector 将 prompt 关键词直接并入风险/影响路由，并只按单阶段预算显示状态；workflow eval fixture 也依赖该过时语义。 |
 | Task 3 baseline | planning hook、selector 与两个 validator 各自维护 active task id/状态读取；根状态缺失、截断或冲突没有统一的有界 status/digest 合约。 |
+| Task 9 root cause | `validate-evidence-waivers.py` 对英文 repeat terms 使用 `term in combined`；`against` 含有 `again`，使单一 waiver 在 strict 路径被误要求 Tooling Gap Debt。 |
+| Task 9 integration evidence | `WM-20260722-selector-contract` 的 bounded source manifest 包含通用 `run_behavior_evals.py`；D8 新增回归证明从当前工作区重算 candidate digest 会污染历史单控制项边界。四份既有 control 现绑定 candidate commit；未来候选必须新建 preregistration。 |
 
 ## Next Action
 
-本地 source revision 已收口，未进行远程操作。保持 `/home/lsy/quant` 当前 full overlay；若要把本次 source hardening 同步到项目、归档、远程验证或进行业务功能改动，须由 lsy 另行授权。试点证据见 `docs/superpowers/specs/2026-07-22-quant-full-profile-pilot.md`。
+本地 source revision 已收口，未进行远程操作。Task 9 不同步到任何业务项目；若要把本次 source hardening 同步到项目、归档、远程验证、提交/推送 workflow source 或进行业务功能改动，须由 lsy 另行授权。试点证据见 `docs/superpowers/specs/2026-07-22-quant-full-profile-pilot.md` 与 `docs/superpowers/specs/2026-07-23-d8-workflow-effectiveness-pilot.md`。

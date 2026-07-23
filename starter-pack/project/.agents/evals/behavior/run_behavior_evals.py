@@ -5714,6 +5714,58 @@ def repeated_waiver_fixture(root: Path, with_debt: bool, unrelated_debt: bool = 
     )
 
 
+def repeated_waiver_word_collision_fixture(root: Path) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：release
+""",
+    )
+    write(
+        root / "progress.md",
+        """# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | not-needed | contract | WAIVED | waiver | WAIVED | manual note: browser unavailable | browser smoke waived |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| A1 browser smoke | zero overlap against baseline | API smoke artifact | conditional | fix browser profile |
+""",
+    )
+
+
+def repeated_waiver_single_signal_fixture(root: Path, reason: str) -> None:
+    write(
+        root / "task_plan.md",
+        """# Task Plan
+
+## Risk Tier
+- Tier：release
+""",
+    )
+    write(
+        root / "progress.md",
+        f"""# Progress
+
+## Final Evidence Ledger
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| A1 | not-needed | contract | WAIVED | waiver | WAIVED | manual note: browser unavailable | browser smoke waived |
+
+## Verification Waivers
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| A1 browser smoke | {reason} | API smoke artifact | conditional | fix browser profile |
+""",
+    )
+
+
 def weak_pass_evidence_fixture(root: Path) -> None:
     write(
         root / "progress.md",
@@ -9234,6 +9286,84 @@ def main() -> int:
         failures += expect(
             "evidence waiver validator accepts repeated waivers with Tooling Gap Debt",
             result.returncode == 0,
+            result.stdout,
+            result.stderr,
+        )
+
+        for signal_name, reason in (
+            ("repeat", "repeat browser environment unavailable"),
+            ("repeated", "repeated browser environment unavailable"),
+            ("again", "browser environment unavailable again"),
+            ("recurring", "recurring browser environment unavailable"),
+            ("second time", "browser environment unavailable for a second time"),
+            ("third time", "browser environment unavailable for a third time"),
+            (">=2", "browser issue count >=2"),
+            (">= 2", "browser issue count >= 2"),
+            ("重复", "浏览器豁免重复出现"),
+            ("反复", "浏览器豁免反复出现"),
+            ("再次", "浏览器豁免再次出现"),
+            ("第二次", "浏览器豁免第二次出现"),
+            ("第 2 次", "浏览器豁免第 2 次出现"),
+            ("第三次", "浏览器豁免第三次出现"),
+            ("第 3 次", "浏览器豁免第 3 次出现"),
+            ("连续", "浏览器豁免连续出现"),
+        ):
+            fixture_id = signal_name.encode("utf-8").hex()
+            fixture_root = tmp_root / f"evidence-repeated-waiver-signal-{fixture_id}"
+            repeated_waiver_single_signal_fixture(fixture_root, reason)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "validate-evidence-waivers.py"),
+                    "--root",
+                    str(fixture_root),
+                    "--task-plan",
+                    "task_plan.md",
+                    "--progress",
+                    "progress.md",
+                    "--strict-trigger",
+                    "--format",
+                    "json",
+                ],
+                fixture_root,
+            )
+            try:
+                evidence_single_signal_payload = json.loads(result.stdout)
+            except json.JSONDecodeError:
+                evidence_single_signal_payload = {}
+            failures += expect(
+                f"evidence waiver validator keeps {signal_name} as a repeated-waiver signal",
+                result.returncode != 0
+                and evidence_single_signal_payload.get("repeated_waiver_signals") == ["A1 browser smoke"]
+                and "tooling gap debt" in result.stdout.lower(),
+                result.stdout,
+                result.stderr,
+            )
+
+        repeated_waiver_word_collision_fixture(tmp_root / "evidence-repeated-waiver-word-collision")
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-evidence-waivers.py"),
+                "--root",
+                str(tmp_root / "evidence-repeated-waiver-word-collision"),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--strict-trigger",
+                "--format",
+                "json",
+            ],
+            tmp_root / "evidence-repeated-waiver-word-collision",
+        )
+        try:
+            evidence_word_collision_payload = json.loads(result.stdout)
+        except json.JSONDecodeError:
+            evidence_word_collision_payload = {}
+        failures += expect(
+            "evidence waiver validator ignores English word-internal repeat collisions",
+            result.returncode == 0 and evidence_word_collision_payload.get("repeated_waiver_signals") == [],
             result.stdout,
             result.stderr,
         )

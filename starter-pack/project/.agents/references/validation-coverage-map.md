@@ -40,8 +40,8 @@ The table freezes every existing assertion surface by normalized source-line cou
 | base-require-contains | .agents/scripts/verify-workflow-smoke.sh | ^require_contains " | 972 | 6817ece8c6e6ae0fe64cd88dbe24b087ef02c7981ff58c42e116366ec01c33e6 | package-contract |
 | base-require-not-contains | .agents/scripts/verify-workflow-smoke.sh | ^require_not_contains " | 40 | 13464c50eb8985234d40d81eac03a61d18db62bf91a46bc0cae73ac192f0a28b | package-contract |
 | base-require-git-or-local-exclude-contains | .agents/scripts/verify-workflow-smoke.sh | ^require_git_or_local_exclude_contains " | 0 | e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 | package-contract |
-| behavior-fixture-definitions | .agents/evals/behavior/run_behavior_evals.py | ^def [A-Za-z0-9_]*fixture | 118 | e6647d3646ff392caa150d2b960684bbdbd567db13b88549ebe519ee1485a147 | deterministic-behavior |
-| behavior-expectations | .agents/evals/behavior/run_behavior_evals.py | ^\s*failures \+= expect\( | 425 | bbcc3d991383b6575dfcdec5602a1ecd037f03cb528c92a8be6ceb7967fbf77c | deterministic-behavior |
+| behavior-fixture-definitions | .agents/evals/behavior/run_behavior_evals.py | ^def [A-Za-z0-9_]*fixture | 120 | 08ba57005f5e797c141149ccf8417c3e1a64c8d90bbe1fb4c03399bd725c8815 | deterministic-behavior |
+| behavior-expectations | .agents/evals/behavior/run_behavior_evals.py | ^\s*failures \+= expect\( | 427 | f3853d7b6d6445928629e6b0b9f1477f5dd4c64953d28a6e844507c744b14dcd | deterministic-behavior |
 | legacy-shell-secondary-runner | .agents/scripts/run-workflow-evals.sh | .+ | 1671 | 6807488cee98ad6d247347f25ed5f541419fe4109d6c28648e0f5a0961802987 | deterministic-behavior |
 | closeout-child-validator-invocations | .agents/scripts/validate-task-closeout.py | str\(scripts / "validate-[^"]+\.py"\) | 17 | 99da290f871a513cd4dd8f1701eb8f0da31170335ac22c54e1902e94c036a94d | closeout-bundle |
 | full-smoke-script-invocations | profiles/full/project/.agents/scripts/verify-workflow-smoke-full.sh | \$ROOT/\.agents/scripts/[A-Za-z0-9_.-]+ | 21 | 3f2b5068d0340686201845141ac859b4efd051c7516b8bf06df94b90a6fd8135 | runtime-smoke |

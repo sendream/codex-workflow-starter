@@ -3,7 +3,7 @@
 ## Active Task
 
 - Active task id: `20260722-harness-workflow-modernization`
-- Status: `submitted`；Task 1–8.5 已完成 source-level 改造、审阅修复、pre-commit hardening、最终 source 验证、项目级授权 intake 与独立 local-overlay 试点。本地 source revision 已收口；未推送、未 deploy、未写生产数据或业务源码。
+- Status: `submitted`；Task 1–9 已完成 source-level 改造、审阅修复、pre-commit hardening、最终 source 验证、项目级授权 intake、独立 local-overlay 试点与 D8 post-pilot correction。本轮 workflow source 未提交、未推送、未 deploy、未写生产数据或业务源码。
 
 ## Confirmed Facts
 
@@ -56,6 +56,9 @@
 | F45 | quant 的旧 overlay 与候选 full overlay 都通过 fast/focused/assured 三次本地检查；candidate 的 assured 中位 wall time 由 4.85 s 降至 2.10 s，fast 由 1.12 s 变为 1.15 s，focused 为 0.52 s 持平。 | `docs/superpowers/specs/2026-07-22-quant-full-profile-pilot.md`；所有重复退出码为 0。 |
 | F46 | quant active task 的三文件足够大，bounded snapshot 返回 partial，未从有界片段提取 risk tier/impact scope；但 active task id 一致、release 严格 migration validator、full runtime smoke 和本地项目契约测试均通过。 | 同一试点记录；这要求后续需要完整 routing 字段时先整理当前摘要，而非扩大默认上下文读取。 |
 | F47 | 独立 pre-commit 审查发现并修复三类 P1：Capability Card 的写 scope alias、无效/过期 expiry 与敏感上下文准入；partial snapshot 被 selector/hook 当作完整事实；Stop fingerprint 漏掉 planning 的直接依赖。修复均先以 targeted red test 复现，再以 127-case modularization 和 12-case snapshot contract 绿测。 | `validate-capability-card.py`、`context-select.py`、`planning-hook.py`、`check-workflow-dirty.sh` 及新增回归。active migration validator 仍有意用完整根文件做严格迁移校验，不把 bounded `partial` 当作完整状态。 |
+| F48 | D8 的高保证路径在一个真实 cohort 中促成两个独立缺陷的发现：时间敏感测试夹具自然过期，以及构造后派生证据未重验。它提供了保留条件化 assured 的 cohort-bound 质量信号，但不证明唯一因果关系或所有轻量路径都会漏检。 | `docs/superpowers/specs/2026-07-23-d8-workflow-effectiveness-pilot.md`；质量证据与成本结论分开记录。 |
+| F49 | 重复豁免 validator 将英文重复词作裸子串匹配，会把 `against` 中的 `again` 误判为 repeated-waiver signal，进而要求无关 Tooling Gap Debt。 | 新增 behavior fixture 先 red 后 green；英文词元边界修复保留真实 repeated/again、中文、明确次数和同类计数语义。 |
+| F50 | `WM-20260722-selector-contract` 的有界 candidate manifest 将通用 `run_behavior_evals.py` 作为受控文件；D8 为豁免 parser 新增回归后证明，从当前工作区重算 digest 会把无关改动混入历史单控制项候选。 | 四份既有 control 现绑定 immutable candidate commit；verifier 继续覆盖文件集篡改和 candidate-revision 篡改。未来候选必须新建 preregistration，不得刷新旧 digest。 |
 
 ## Root Cause Decision
 
@@ -82,6 +85,7 @@
 - 外部资料跨模型、工具和组织环境，不可直接外推为本仓库的固定节省比例。
 - quant 试点只有本地 wall-time 和 workflow/project 契约结果；没有模型 token、质量、返工、人工等待、all-agent telemetry 或真实 Codex hook feature flag 成功状态。
 - quant 当前保持试点时验证过的 overlay；本次 source pre-commit hardening 不自动向业务项目复制，避免在未重新限定项目范围时扩大写入。
+- D8 只有 P4-R2 已归档命令墙钟下限（732.331 秒）；没有配对 baseline、完整任务时长、token、返工、人工等待或 all-agent telemetry，不能形成净成本或默认路径推广结论。
 
 ## Decisions
 
@@ -101,6 +105,8 @@
 - `cost-improved` 不是 `non-regression` 的同义词：在完整测量下必须至少有 target route 明确改善且所有 route 无退化；telemetry 缺失仍只能输出 `inconclusive`。
 - Capability Card 只接受 canonical kebab-case scope、真实且未过期的 UTC expiry，并拒绝 limits/isolation 中的 secret、token、credential、cookie、API/private key 与 `.env` 上下文；这仍是准入校验，不授予工具或写权限。
 - partial current-task snapshot 只能传递 source-status/待确认信号，不能提供 routing facts 或 full-hook 完成结论；严格 migration validator 的全文件读取是独立验证路径，不是默认上下文扩张。
+- assured 保留为完整性、授权、high/release 与外部交付风险的条件能力；D8 不触发默认路径升级。重复豁免英文信号统一经词元边界入口解释，避免文案词内片段造成严格路径假阻断。
+- digest-bound control 的漂移必须先经过 standard behavior 路径确认；既有 preregistration 的 baseline 与 candidate 都必须绑定 immutable revision。通用测试 host 的后续变化不能刷新旧 candidate digest；要测量新源必须新建 control。
 
 ## Durable Artifacts
 
@@ -122,6 +128,8 @@
 - `starter-pack/project/.agents/scripts/validate-capability-card.py`
 - `docs/superpowers/specs/2026-07-22-harness-modernization-experiment-governance-results.md`
 - `docs/superpowers/specs/2026-07-22-quant-full-profile-pilot.md`
+- `docs/superpowers/specs/2026-07-23-d8-workflow-effectiveness-pilot.md`
+- `docs/superpowers/plans/2026-07-23-d8-pilot-follow-up.md`
 
 ## Knowledge Promotion
 

@@ -419,6 +419,10 @@ MCP 的 `readOnly`、`destructive`、`idempotent`、`openWorld` 等 annotation �
 - 外部 benchmark 只能辅助校准，固定允许能力、环境和污染边界；不能替代真实项目验收。
 - 改造采用单控制项消融：先固定任务集和配置，再移除/收窄一个机制，比较 outcome、安全、成本和返工。
 
+#### D8 真实任务校准（2026-07-23）
+
+[D8 试点记录](2026-07-23-d8-workflow-effectiveness-pilot.md)显示，完整回归与整体审阅在一个真实 cohort 中发现了两类独立缺陷；这是保留条件化 assured 能力的质量信号。它同时只有阶段命令墙钟下限，且 token、配对对照、返工、人工等待和全 agent telemetry 均不可得。因此质量发现和成本比较必须分开报告：前者可以支持“保留为风险触发能力”，后者在没有受控对照前只能标记为 `unavailable` 或 `inconclusive`，不得升级默认路径。
+
 ### 7.3 复验触发器
 
 下列任一变化都使相关能力契约进入“待复验”，而不是自动继续默认启用：模型或 reasoning 默认、CLI/hook 协议、skill 或插件版本、MCP server/工具 schema、项目地图生成器、关键依赖/工具链、沙箱网络策略、业务失败分布。安全硬边界在复验期间保持保守；可选认知支架可先降为显式试点。

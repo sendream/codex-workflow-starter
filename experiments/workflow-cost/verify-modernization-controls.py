@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -42,6 +41,10 @@ def is_sha256(value: object) -> bool:
     return isinstance(value, str) and len(value) == 64 and all(character in "0123456789abcdef" for character in value)
 
 
+def is_literal_commit_id(value: object) -> bool:
+    return isinstance(value, str) and len(value) == 40 and all(character in "0123456789abcdef" for character in value)
+
+
 def safe_relative_path(value: object) -> str | None:
     if not isinstance(value, str) or not value.strip():
         return None
@@ -51,20 +54,7 @@ def safe_relative_path(value: object) -> str | None:
     return path.as_posix()
 
 
-def candidate_file_digest(root: Path, relative_path: str) -> tuple[str | None, str | None]:
-    path = root / relative_path
-    try:
-        resolved = path.resolve(strict=False)
-        resolved.relative_to(root.resolve())
-        mode = path.lstat().st_mode
-    except (OSError, ValueError):
-        return None, "candidate file is missing or escapes repository root"
-    if stat.S_ISLNK(mode) or not stat.S_ISREG(mode):
-        return None, "candidate file must be a regular non-symlink file"
-    return sha256_bytes(path.read_bytes()), None
-
-
-def baseline_file_digest(root: Path, revision: str, relative_path: str) -> tuple[str, str | None]:
+def revision_file_digest(root: Path, revision: str, relative_path: str) -> tuple[str, str | None]:
     result = subprocess.run(
         ["git", "show", f"{revision}:{relative_path}"],
         cwd=root,
@@ -78,7 +68,7 @@ def baseline_file_digest(root: Path, revision: str, relative_path: str) -> tuple
 
 
 def verified_revision(root: Path, revision: object) -> str | None:
-    if not isinstance(revision, str) or not revision:
+    if not is_literal_commit_id(revision):
         return None
     result = subprocess.run(
         ["git", "rev-parse", "--verify", f"{revision}^{{commit}}"],
@@ -96,18 +86,19 @@ def verified_revision(root: Path, revision: object) -> str | None:
 
 def source_manifest(
     root: Path,
-    revision: str,
+    baseline_revision: str,
     files: list[str],
+    candidate_revision: str,
 ) -> tuple[str | None, str | None, list[dict[str, str]], list[str]]:
     baseline_entries: list[dict[str, str]] = []
     candidate_entries: list[dict[str, str]] = []
     errors: list[str] = []
     for relative_path in files:
-        baseline_digest, baseline_error = baseline_file_digest(root, revision, relative_path)
+        baseline_digest, baseline_error = revision_file_digest(root, baseline_revision, relative_path)
         if baseline_error:
             errors.append(f"{relative_path}: {baseline_error}")
         baseline_entries.append({"path": relative_path, "sha256": baseline_digest})
-        candidate_digest, candidate_error = candidate_file_digest(root, relative_path)
+        candidate_digest, candidate_error = revision_file_digest(root, candidate_revision, relative_path)
         if candidate_error:
             errors.append(f"{relative_path}: {candidate_error}")
             continue
@@ -161,16 +152,30 @@ def validate_contract(root: Path, path: Path) -> dict[str, Any]:
     if not isinstance(manifest, dict):
         errors.append("source_manifest must be an object")
     else:
-        revision = verified_revision(root, manifest.get("baseline_git_revision"))
-        if revision is None:
+        baseline_revision_raw = manifest.get("baseline_git_revision")
+        baseline_revision = verified_revision(root, baseline_revision_raw)
+        if not is_literal_commit_id(baseline_revision_raw):
+            errors.append("source_manifest.baseline_git_revision must be a literal 40-character commit")
+        elif baseline_revision is None:
             errors.append("source_manifest.baseline_git_revision must resolve to an immutable commit")
+        candidate_revision_raw = manifest.get("candidate_git_revision")
+        candidate_revision = verified_revision(root, candidate_revision_raw)
+        if not is_literal_commit_id(candidate_revision_raw):
+            errors.append("source_manifest.candidate_git_revision must be a literal 40-character commit")
+        elif candidate_revision is None:
+            errors.append("source_manifest.candidate_git_revision must resolve to an immutable commit")
         files_raw = manifest.get("files")
         files = [safe_relative_path(value) for value in files_raw] if isinstance(files_raw, list) else []
         if not files or any(value is None for value in files) or len(set(files)) != len(files):
             errors.append("source_manifest.files must be unique safe repository-relative paths")
             files = []
-        if revision is not None and files:
-            baseline_digest, candidate_digest, _entries, manifest_errors = source_manifest(root, revision, files)
+        if baseline_revision is not None and candidate_revision is not None and files:
+            baseline_digest, candidate_digest, _entries, manifest_errors = source_manifest(
+                root,
+                baseline_revision,
+                files,
+                candidate_revision,
+            )
             errors.extend(manifest_errors)
             for label, actual in (("baseline_digest", baseline_digest), ("candidate_digest", candidate_digest)):
                 expected = manifest.get(label)

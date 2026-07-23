@@ -101,7 +101,7 @@ Evidence-chain completeness is not proof that a candidate improves the incumbent
 在运行前，候选的 `experiment.json` 或等价的测量结果必须声明：
 
 - `candidate_id`、`component_id`、候选目的和单控制项边界；`component_id` 使用 Control Ledger 的 architecture 或 mechanism ID。
-- `baseline_digest` 与 `candidate_digest`：对照和候选的有界 source/config manifest SHA-256，二者不能相同。
+- `baseline_git_revision`、`candidate_git_revision`、`baseline_digest` 与 `candidate_digest`：对照和候选各自的不可变 commit 与有界 source/config manifest SHA-256，digest 不能相同。既有预注册不得用当前工作区改动刷新 candidate digest；新候选必须重新预注册。
 - 固定的 `model.id`、`model.reasoning`、`model.config_digest`，以及 `environment.digest`、`environment.toolchain_digest`；模型或 CLI/工具变更即重新预注册。
 - `outcome_grader.id` 和摘要；grader 要与候选写入面隔离。没有独立 grader 时只能记录 deterministic contract 结果，不能宣称生产力或质量提升。
 - task class、target/no-trigger/regression route、重复次数、顺序/seed、timeout、预算和停损规则。

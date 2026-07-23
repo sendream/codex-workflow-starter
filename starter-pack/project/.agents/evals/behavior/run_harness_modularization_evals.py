@@ -1298,6 +1298,18 @@ class AttributionContractTests(unittest.TestCase):
     def test_modernization_controls_are_digest_bound_and_tamper_evident(self) -> None:
         verifier = SOURCE_ROOT / "experiments/workflow-cost/verify-modernization-controls.py"
         controls = SOURCE_ROOT / "experiments/workflow-cost/modernization-controls"
+        expected_candidate_revision = "bbc785d72d29659763a11c379ddd25d6daa11405"
+        control_payloads = [
+            json.loads(path.read_text(encoding="utf-8"))
+            for path in sorted(controls.glob("*.json"))
+        ]
+        self.assertTrue(
+            all(
+                payload.get("source_manifest", {}).get("candidate_git_revision") == expected_candidate_revision
+                for payload in control_payloads
+            ),
+            "modernization controls must freeze their candidate source revision",
+        )
         valid = subprocess.run(
             [sys.executable, str(verifier), "--root", str(SOURCE_ROOT), "--controls-dir", str(controls), "--format", "json"],
             text=True,
@@ -1317,10 +1329,56 @@ class AttributionContractTests(unittest.TestCase):
                 capture_output=True,
                 check=False,
             )
+            revision_tampered_controls = Path(tmp) / "revision-tampered-controls"
+            shutil.copytree(controls, revision_tampered_controls)
+            revision_tampered = revision_tampered_controls / "selector-contract.json"
+            revision_payload = json.loads(revision_tampered.read_text(encoding="utf-8"))
+            revision_payload["source_manifest"]["candidate_git_revision"] = "0" * 40
+            revision_tampered.write_text(json.dumps(revision_payload), encoding="utf-8")
+            invalid_candidate_revision = subprocess.run(
+                [
+                    sys.executable,
+                    str(verifier),
+                    "--root",
+                    str(SOURCE_ROOT),
+                    "--controls-dir",
+                    str(revision_tampered_controls),
+                    "--format",
+                    "json",
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            mutable_ref_controls = Path(tmp) / "mutable-ref-controls"
+            shutil.copytree(controls, mutable_ref_controls)
+            mutable_ref = mutable_ref_controls / "selector-contract.json"
+            mutable_ref_payload = json.loads(mutable_ref.read_text(encoding="utf-8"))
+            mutable_ref_payload["source_manifest"]["candidate_git_revision"] = "main"
+            mutable_ref.write_text(json.dumps(mutable_ref_payload), encoding="utf-8")
+            invalid_mutable_ref = subprocess.run(
+                [
+                    sys.executable,
+                    str(verifier),
+                    "--root",
+                    str(SOURCE_ROOT),
+                    "--controls-dir",
+                    str(mutable_ref_controls),
+                    "--format",
+                    "json",
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
         self.assertEqual(0, valid.returncode, valid.stdout + valid.stderr)
         self.assertEqual("pass", json.loads(valid.stdout)["status"])
         self.assertNotEqual(0, invalid.returncode, invalid.stdout + invalid.stderr)
         self.assertIn("bounded source selection", invalid.stdout)
+        self.assertNotEqual(0, invalid_candidate_revision.returncode, invalid_candidate_revision.stdout + invalid_candidate_revision.stderr)
+        self.assertIn("candidate_git_revision must resolve", invalid_candidate_revision.stdout)
+        self.assertNotEqual(0, invalid_mutable_ref.returncode, invalid_mutable_ref.stdout + invalid_mutable_ref.stderr)
+        self.assertIn("candidate_git_revision must be a literal 40-character commit", invalid_mutable_ref.stdout)
 
     def test_source_fixture_cost_report_keeps_cost_claims_narrow(self) -> None:
         runner = SOURCE_ROOT / "experiments/workflow-cost/measure-modernization-source-fixtures.py"
