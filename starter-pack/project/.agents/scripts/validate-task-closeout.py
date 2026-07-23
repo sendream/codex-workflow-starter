@@ -6,9 +6,11 @@ import json
 import re
 import subprocess
 import sys
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+import current_task_snapshot as task_snapshot
 import markdown_document as md_doc
 import markdown_table as md_table
 import validator_result as vr
@@ -18,10 +20,6 @@ import workflow_routing as wr
 SCRIPT_DIR = Path(__file__).resolve().parent
 CHILD_VALIDATOR_TIMEOUT_SECONDS = 120
 
-ACTIVE_TASK_PATTERNS = (
-    re.compile(r"(?:Active task id|Current task|Current active task)\s*[:：]\s*`?([^`\n]+?)`?\s*$", re.IGNORECASE | re.MULTILINE),
-    re.compile(r"(?:当前 active task|当前任务)\s*[:：]\s*`?([^`\n]+?)`?\s*$", re.IGNORECASE | re.MULTILINE),
-)
 RUN_ID_PATTERNS = (
     re.compile(r"(?:Run ID|run_id)\s*[:：]\s*`?([^`\n]+?)`?\s*$", re.IGNORECASE | re.MULTILINE),
 )
@@ -371,23 +369,42 @@ def has_release_artifact_signal(task_plan_text: str, progress_text: str) -> bool
 
 
 def extract_active_task_id(markdown_text: str, source_name: str) -> str | None:
-    for pattern in ACTIVE_TASK_PATTERNS:
-        match = pattern.search(markdown_text)
-        if match:
-            value = clean(match.group(1))
-            lowered = value.lower()
-            if value and lowered not in {"optional", "待填写", "none", "not-needed"} and "待填写" not in lowered:
-                return value
-
-    if source_name == "findings":
-        active_section = section_text(markdown_text, "## Active Task")
-        match = re.search(r"^\s*-\s*Active task id\s*[:：]\s*`?([^`\n]+)`?", active_section, flags=re.IGNORECASE | re.MULTILINE)
-        if match:
-            return clean(match.group(1))
-    return None
+    return task_snapshot.extract_active_task_id(markdown_text, source_name)
 
 
-def validate_active_ids(task_plan_text: str, progress_text: str, findings_text: str | None, strict: bool) -> dict[str, Any]:
+def validate_active_ids(
+    task_plan_text: str,
+    progress_text: str,
+    findings_text: str | None,
+    strict: bool,
+    snapshot: task_snapshot.CurrentTaskSnapshot | None = None,
+) -> dict[str, Any]:
+    """Validate active-task identity from the shared snapshot when available.
+
+    Custom paths retain the compatibility fallback below. Standard root state
+    must not be parsed a second time here: a partial or conflicting shared
+    snapshot is the authoritative fact-domain failure and carries bounded
+    source digests for diagnosis.
+    """
+
+    if snapshot is not None:
+        errors: list[str] = []
+        if strict and snapshot.source_status != "complete":
+            errors.append(
+                "active task id mismatch or incomplete across task_plan/progress/findings "
+                f"(shared current task snapshot: {snapshot.source_status})"
+            )
+        if strict and snapshot.task_id is None and not errors:
+            errors.append("active task id is missing from shared current task snapshot")
+        return {
+            "status": "pass" if not errors else "fail",
+            "task_id": snapshot.task_id,
+            "source_status": snapshot.source_status,
+            "source_digests": snapshot.source_digests,
+            "source": "current_task_snapshot",
+            "errors": errors,
+        }
+
     ids = {
         "task_plan": extract_active_task_id(task_plan_text, "task_plan"),
         "progress": extract_active_task_id(progress_text, "progress"),
@@ -414,6 +431,46 @@ def scripts_dir(root: Path) -> Path:
 
 def run_validator(name: str, command: list[str], cwd: Path) -> dict[str, Any]:
     return vr.run_json_validator(name, command, cwd, timeout=CHILD_VALIDATOR_TIMEOUT_SECONDS).as_dict()
+
+
+def run_fact_domain_validators_once(
+    validators: list[tuple[str, list[str]]],
+    cwd: Path,
+    checks: dict[str, Any],
+    errors: list[str],
+) -> dict[str, Any]:
+    """Execute each declared fact-domain command once and retain its ownership trace."""
+
+    seen_names: set[str] = set()
+    seen_commands: set[tuple[str, ...]] = set()
+    executed: list[str] = []
+    skipped_duplicates: list[str] = []
+    for name, command in validators:
+        command_key = tuple(command)
+        if name in seen_names or command_key in seen_commands:
+            skipped_duplicates.append(name)
+            errors.append(f"duplicate fact-domain validator declaration: {name}")
+            continue
+        seen_names.add(name)
+        seen_commands.add(command_key)
+        executed.append(name)
+        if len(command) < 2 or not Path(command[1]).is_file():
+            errors.append(f"{name} validator is missing: {command[1] if len(command) > 1 else '<missing>'}")
+            continue
+        result = run_validator(name, command, cwd)
+        checks[name] = {
+            "status": result["status"],
+            "returncode": result["returncode"],
+            "details": result["json"] if result["json"] is not None else result["stdout"],
+        }
+        if result["status"] != "pass":
+            errors.append(f"{name} validator failed")
+    return {
+        "status": "pass" if not skipped_duplicates else "fail",
+        "executed": executed,
+        "unique_command_count": len(seen_commands),
+        "duplicate_declarations": skipped_duplicates,
+    }
 
 
 def run_ids_from_text(value: str) -> set[str]:
@@ -715,9 +772,14 @@ def archive_status_from_progress(progress_text: str) -> str:
     return clean(values.get("归档状态", "") or values.get("archive_status", "")).lower()
 
 
-def active_lifecycle_closeout_check(progress_text: str, require_closeout_state: bool = False) -> dict[str, Any]:
+def active_lifecycle_closeout_check(
+    progress_text: str,
+    require_closeout_state: bool = False,
+    snapshot_lifecycle_state: str | None = None,
+) -> dict[str, Any]:
     errors: list[str] = []
-    lifecycle = lifecycle_state_from_progress(progress_text)
+    lifecycle = snapshot_lifecycle_state or lifecycle_state_from_progress(progress_text)
+    lifecycle = lifecycle.lower().replace("-", "_").replace(" ", "_")
     task_closeout_status = workflow_trace_step_status(progress_text, "task_closeout")
     post_commit_status = workflow_trace_step_status(progress_text, "post_commit_closeout")
     archived_or_cleared = archived_or_cleared_from_progress(progress_text)
@@ -1466,7 +1528,15 @@ def validate(
     task_plan_text = read_text(task_plan_path)
     progress_text = read_text(progress_path)
     findings_text = read_text(findings_path) if findings_path and findings_path.is_file() else None
-    tier = risk_tier(task_plan_text)
+    standard_state_paths = (
+        task_plan_path == root / "task_plan.md"
+        and progress_path == root / "progress.md"
+        and findings_path == root / "findings.md"
+    )
+    snapshot = task_snapshot.load_current_task_snapshot(root) if standard_state_paths else None
+    if snapshot is not None:
+        checks["current_task_snapshot"] = asdict(snapshot)
+    tier = snapshot.risk_tier if snapshot is not None and snapshot.risk_tier else risk_tier(task_plan_text)
     external_scope = has_external_scope(task_plan_text)
     release_artifact_signal = has_release_artifact_signal(task_plan_text, progress_text)
     strict_required = strict_trigger or tier in {"high", "release"} or external_scope
@@ -1535,11 +1605,21 @@ def validate(
             "checks": checks,
         }
 
-    active_ids = validate_active_ids(task_plan_text, progress_text, findings_text, strict=True)
+    active_ids = validate_active_ids(
+        task_plan_text,
+        progress_text,
+        findings_text,
+        strict=True,
+        snapshot=snapshot,
+    )
     checks["active_task_id"] = active_ids
     errors.extend(active_ids["errors"])
 
-    active_lifecycle = active_lifecycle_closeout_check(progress_text, require_closeout_state=True)
+    active_lifecycle = active_lifecycle_closeout_check(
+        progress_text,
+        require_closeout_state=True,
+        snapshot_lifecycle_state=snapshot.lifecycle_state if snapshot is not None else None,
+    )
     checks["active_lifecycle_closeout"] = active_lifecycle
     errors.extend(active_lifecycle["errors"])
 
@@ -1650,18 +1730,7 @@ def validate(
             ("release_artifact_source", base + [str(scripts / "validate-release-artifact-source.py"), *common])
         )
 
-    for name, command in validators:
-        if not Path(command[1]).is_file():
-            errors.append(f"{name} validator is missing: {command[1]}")
-            continue
-        result = run_validator(name, command, root)
-        checks[name] = {
-            "status": result["status"],
-            "returncode": result["returncode"],
-            "details": result["json"] if result["json"] is not None else result["stdout"],
-        }
-        if result["status"] != "pass":
-            errors.append(f"{name} validator failed")
+    checks["fact_domain_execution"] = run_fact_domain_validators_once(validators, root, checks, errors)
 
     boundary_artifacts, boundary_errors = external_content_boundary_artifacts(task_plan_text, progress_text)
     checks["external_content_boundary"] = {"artifacts": boundary_artifacts, "status": "pass" if not boundary_errors else "fail"}

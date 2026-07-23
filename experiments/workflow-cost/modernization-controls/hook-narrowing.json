@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "type": "workflow-cost-one-control-experiment",
+  "candidate_id": "WM-20260722-hook-narrowing",
+  "component_id": "capability-execution",
+  "one_control": "lifecycle hook preset and bounded dirty-fingerprint policy only; sensitive command guard is held constant",
+  "baseline_digest": "967aab8a5e4a12362bef5ed8ffd49313ee14b9fec7508392caa14f09037089d4",
+  "candidate_digest": "7919fa40e236a3fa14f3534f42d9d78ba2e718889204856c8ffffb94c81a93d6",
+  "model": {"id": "gpt-5.6-sol", "reasoning": "medium", "config_digest": "2dca9052892d1e685e0cf9f5ce6217f54f448f477c8f6b1f0b7e928eee283449"},
+  "environment": {"digest": "9955b219b98a5dfe8a3c4afc33ecaf7572e693c1dd223d3ebf35e24fb931b781", "toolchain_digest": "673a6e4ab9e4f7071188d29b6ef31d142d49612e6773d517234671efd17d3b6c"},
+  "outcome_grader": {"id": "source-hook-protocol-and-safety-v1", "digest": "26bb5c2db8d2952408438f31f3975a0eb34f8acd265e27f4dca8884cf4d4b61a"},
+  "routes": [
+    {"route_id": "fast-clean-stop", "route_class": "target"},
+    {"route_id": "assist-pre-bash-guard", "route_class": "negative"},
+    {"route_id": "full-malformed-stop-and-busy-lock", "route_class": "regression"}
+  ],
+  "repeats": 4,
+  "stop_rules": ["Stop immediately on any hardline guard, PTY protocol, or busy-lock regression.", "Record inconclusive if telemetry scope cannot be trusted."],
+  "source_manifest": {
+    "baseline_git_revision": "5f2460a38ef9b5e5f18978fed2aed7247e790cc0",
+    "files": [
+      "starter-pack/workflow.manifest.yaml",
+      "starter-pack/profiles/full/project/.codex/hooks.json",
+      "starter-pack/profiles/full/project/.agents/scripts/hook-dispatch.sh",
+      "starter-pack/profiles/full/project/.agents/scripts/check-workflow-dirty.sh",
+      "starter-pack/profiles/full/project/.agents/scripts/planning-hook.py",
+      "starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke-full.sh",
+      "starter-pack/project/.agents/scripts/graphify-stale-check.sh",
+      "starter-pack/project/.agents/scripts/portable.sh"
+    ],
+    "baseline_digest": "967aab8a5e4a12362bef5ed8ffd49313ee14b9fec7508392caa14f09037089d4",
+    "candidate_digest": "7919fa40e236a3fa14f3534f42d9d78ba2e718889204856c8ffffb94c81a93d6"
+  }
+}

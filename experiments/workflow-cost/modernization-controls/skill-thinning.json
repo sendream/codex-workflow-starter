@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "type": "workflow-cost-one-control-experiment",
+  "candidate_id": "WM-20260722-skill-thinning",
+  "component_id": "context-knowledge",
+  "one_control": "thin AGENTS and local-skill entry points with on-demand Gate Card ownership only",
+  "baseline_digest": "ad5edc87f28ba76d76a4a91776437403d861a2baee96777d9f759d075bb5c695",
+  "candidate_digest": "ebb57b4e70c5976f545b4b9b2b2f0affb59a4f91c4a6b156584a93e704efb0f0",
+  "model": {"id": "gpt-5.6-sol", "reasoning": "medium", "config_digest": "2dca9052892d1e685e0cf9f5ce6217f54f448f477c8f6b1f0b7e928eee283449"},
+  "environment": {"digest": "9955b219b98a5dfe8a3c4afc33ecaf7572e693c1dd223d3ebf35e24fb931b781", "toolchain_digest": "673a6e4ab9e4f7071188d29b6ef31d142d49612e6773d517234671efd17d3b6c"},
+  "outcome_grader": {"id": "gate-card-and-skill-routing-v1", "digest": "287496c5c5eb7d32b4c0d438dc386053e5b0334df7f5a66074e1e49f72f34cc4"},
+  "routes": [
+    {"route_id": "focused-release-source-gate-card", "route_class": "target"},
+    {"route_id": "fast-doc-only-no-card", "route_class": "negative"},
+    {"route_id": "simultaneous-skill-trigger-conflict", "route_class": "regression"}
+  ],
+  "repeats": 4,
+  "stop_rules": ["Stop if a required safety Gate Card is omitted or conflicting local skills have no resolution.", "Record inconclusive when only inferred context size is available."],
+  "source_manifest": {
+    "baseline_git_revision": "5f2460a38ef9b5e5f18978fed2aed7247e790cc0",
+    "files": [
+      "starter-pack/global/AGENTS.md",
+      "starter-pack/project/AGENTS.md",
+      "starter-pack/project/code_review.md",
+      "starter-pack/project/.agents/skills/planning-with-files/SKILL.md",
+      "starter-pack/project/.agents/skills/project-context/SKILL.md",
+      "starter-pack/project/.agents/skills/requirements-to-plan/SKILL.md",
+      "starter-pack/project/.agents/skills/ship-check/SKILL.md",
+      "starter-pack/project/.agents/references/workflow/gate-cards.md",
+      "starter-pack/project/.agents/scripts/validate-local-skills.py"
+    ],
+    "baseline_digest": "ad5edc87f28ba76d76a4a91776437403d861a2baee96777d9f759d075bb5c695",
+    "candidate_digest": "ebb57b4e70c5976f545b4b9b2b2f0affb59a4f91c4a6b156584a93e704efb0f0"
+  }
+}

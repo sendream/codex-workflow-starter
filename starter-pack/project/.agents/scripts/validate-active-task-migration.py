@@ -5,9 +5,11 @@ import argparse
 import json
 import re
 import sys
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+import current_task_snapshot as task_snapshot
 import workflow_routing as wr
 from markdown_document import section_text as markdown_section_text, without_fenced_blocks
 from validator_result import run_json_validator
@@ -47,12 +49,6 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 CHILD_VALIDATOR_TIMEOUT_SECONDS = 30
 
 
-ACTIVE_TASK_PATTERNS = [
-    re.compile(r"(?:Active task id|Current task|Current active task)\s*[:：]\s*`?([^`\n]+?)`?\s*$", re.IGNORECASE | re.MULTILINE),
-    re.compile(r"(?:当前 active task|当前任务)\s*[:：]\s*`?([^`\n]+?)`?\s*$", re.IGNORECASE | re.MULTILINE),
-]
-
-
 def is_template_path(path: Path) -> bool:
     return ".agents/templates" in path.as_posix()
 
@@ -78,27 +74,7 @@ def contains_any(text: str, patterns: list[str]) -> list[str]:
 
 
 def extract_active_task_id(markdown_text: str, source_name: str) -> str | None:
-    markdown_text = without_fenced_blocks(markdown_text)
-    for pattern in ACTIVE_TASK_PATTERNS:
-        match = pattern.search(markdown_text)
-        if match:
-            value = match.group(1).strip()
-            lowered = value.lower()
-            if value and lowered not in {"optional", "待填写", "none", "not-needed"} and "待填写" not in lowered and "optional /" not in lowered:
-                return value
-
-    active_section = section_text(markdown_text, "## Active Task")
-    if active_section:
-        match = re.search(r"^\s*-\s*`([^`]+)`", active_section, flags=re.MULTILINE)
-        if match:
-            return match.group(1).strip()
-
-    if source_name == "findings":
-        reboot_section = section_text(markdown_text, "## Reboot Facts")
-        match = re.search(r"active task[：:]\s*`([^`]+)`|当前 active task[：:]\s*`([^`]+)`", reboot_section, flags=re.IGNORECASE)
-        if match:
-            return (match.group(1) or match.group(2)).strip()
-    return None
+    return task_snapshot.extract_active_task_id(markdown_text, source_name)
 
 
 def validate_active_task_ids(task_plan_text: str, progress_text: str, findings_text: str | None, strict_required: bool) -> dict[str, Any]:
@@ -161,6 +137,15 @@ def validate(
     strict_required = tier in {"high", "release"}
     if strict_required and findings_path is not None and not findings_path.is_file():
         errors.append(f"findings file not found for {tier} active task: {findings_path}")
+
+    standard_state_paths = (
+        task_plan_path == root / "task_plan.md"
+        and progress_path == root / "progress.md"
+        and (findings_path is None or findings_path == root / "findings.md")
+    )
+    if standard_state_paths:
+        snapshot = task_snapshot.load_current_task_snapshot(root)
+        checks["current_task_snapshot"] = asdict(snapshot)
 
     scripts_dir = root / ".agents" / "scripts"
     # Normal project runs use root/.agents/scripts. Starter-pack maintenance can

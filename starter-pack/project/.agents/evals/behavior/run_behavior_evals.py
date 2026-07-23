@@ -15,6 +15,26 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE_SHA256 = "0" * 64
+COVERAGE_OWNERS = frozenset(
+    {
+        "package-contract",
+        "deterministic-behavior",
+        "runtime-smoke",
+        "closeout-bundle",
+    }
+)
+COVERAGE_COLUMNS = (
+    "id",
+    "critical",
+    "failure_mode",
+    "current_commands",
+    "route_profile",
+    "positive_case",
+    "negative_case",
+    "primary_owner",
+    "secondary_defense",
+)
+INVENTORY_COLUMNS = ("inventory_id", "source", "selector", "count", "sha256", "primary_owner")
 
 
 def run(command: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
@@ -61,6 +81,145 @@ def extract_section(markdown_text: str, heading: str) -> list[str]:
         if in_section:
             section.append(line)
     return section
+
+
+def markdown_table_rows(markdown_text: str, heading: str) -> tuple[list[str], list[dict[str, str]], list[str]]:
+    """Parse one simple Markdown table without treating the reference as executable state."""
+
+    errors: list[str] = []
+    table_lines = [line for line in extract_section(markdown_text, heading) if line.strip().startswith("|")]
+    if len(table_lines) < 2:
+        return [], [], [f"{heading}: missing Markdown table"]
+
+    def cells(line: str) -> list[str]:
+        return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+    header = cells(table_lines[0])
+    if not all(re.fullmatch(r":?-{3,}:?", cell.replace(" ", "")) for cell in cells(table_lines[1])):
+        errors.append(f"{heading}: missing Markdown separator row")
+    rows: list[dict[str, str]] = []
+    for line_number, line in enumerate(table_lines[2:], start=3):
+        values = cells(line)
+        if len(values) != len(header):
+            errors.append(f"{heading}: row {line_number} has {len(values)} cells, expected {len(header)}")
+            continue
+        rows.append(dict(zip(header, values)))
+    return header, rows, errors
+
+
+def normalized_matching_lines(path: Path, pattern: str) -> tuple[int, str]:
+    if not path.is_file():
+        return 0, ""
+    matched = [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if re.search(pattern, line)]
+    normalized = "\n".join(matched) + ("\n" if matched else "")
+    return len(matched), sha256_text(normalized)
+
+
+def validation_coverage_inventory(root: Path) -> dict[str, dict[str, str]]:
+    """Return a digest-bound inventory of all current coverage surfaces.
+
+    The map deliberately inventories source declarations instead of duplicating
+    more than a thousand assertion rows in a second human-maintained document.
+    A changed declaration changes either its count or normalized digest and
+    therefore requires an explicit ownership-map review.
+    """
+
+    base_smoke = root / ".agents/scripts/verify-workflow-smoke.sh"
+    behavior = root / ".agents/evals/behavior/run_behavior_evals.py"
+    closeout = root / ".agents/scripts/validate-task-closeout.py"
+    applied_full_smoke = root / ".agents/scripts/verify-workflow-smoke-full.sh"
+    full_smoke = (
+        applied_full_smoke
+        if applied_full_smoke.is_file()
+        else root.parent / "profiles/full/project/.agents/scripts/verify-workflow-smoke-full.sh"
+    )
+    definitions = {
+        "base-require-file": (base_smoke, r'^require_file "'),
+        "base-require-absent-file": (base_smoke, r'^require_absent_file "'),
+        "base-require-absent-dir": (base_smoke, r'^require_absent_dir "'),
+        "base-require-contains": (base_smoke, r'^require_contains "'),
+        "base-require-not-contains": (base_smoke, r'^require_not_contains "'),
+        "base-require-git-or-local-exclude-contains": (
+            base_smoke,
+            r'^require_git_or_local_exclude_contains "',
+        ),
+        "behavior-fixture-definitions": (behavior, r"^def [A-Za-z0-9_]*fixture"),
+        "behavior-expectations": (behavior, r"^\s*failures \+= expect\("),
+        "legacy-shell-secondary-runner": (root / ".agents/scripts/run-workflow-evals.sh", r".+"),
+        "closeout-child-validator-invocations": (closeout, r'str\(scripts / "validate-[^"]+\.py"\)'),
+        "full-smoke-script-invocations": (full_smoke, r"\$ROOT/\.agents/scripts/[A-Za-z0-9_.-]+"),
+    }
+    inventory: dict[str, dict[str, str]] = {}
+    for inventory_id, (path, pattern) in definitions.items():
+        count, digest = normalized_matching_lines(path, pattern)
+        try:
+            source = path.relative_to(root).as_posix()
+        except ValueError:
+            source = path.relative_to(root.parent).as_posix()
+        inventory[inventory_id] = {
+            "source": source,
+            "selector": pattern,
+            "count": str(count),
+            "sha256": digest,
+        }
+    return inventory
+
+
+def validate_validation_coverage_map(root: Path, markdown_text: str | None = None) -> list[str]:
+    """Validate ownership documentation in deterministic tests, not at runtime."""
+
+    map_path = root / ".agents/references/validation-coverage-map.md"
+    if markdown_text is None:
+        if not map_path.is_file():
+            return [f"missing validation coverage map: {map_path}"]
+        markdown_text = map_path.read_text(encoding="utf-8")
+
+    errors: list[str] = []
+    header, rows, table_errors = markdown_table_rows(markdown_text, "## Failure-mode ownership")
+    errors.extend(table_errors)
+    if tuple(header) != COVERAGE_COLUMNS:
+        errors.append("Failure-mode ownership: unexpected columns")
+    seen_ids: set[str] = set()
+    for row in rows:
+        row_id = row.get("id", "")
+        if not row_id or row_id in seen_ids:
+            errors.append(f"Failure-mode ownership: duplicate or missing id '{row_id}'")
+        seen_ids.add(row_id)
+        primary_owner = row.get("primary_owner", "").strip()
+        if primary_owner not in COVERAGE_OWNERS:
+            errors.append(f"Failure-mode ownership: {row_id or '<missing>'} has invalid primary_owner '{primary_owner}'")
+        if any(separator in primary_owner for separator in (",", ";", "/")):
+            errors.append(f"Failure-mode ownership: {row_id or '<missing>'} has more than one primary_owner")
+        if row.get("critical", "").strip().lower() == "yes" and not primary_owner:
+            errors.append(f"Failure-mode ownership: critical row {row_id or '<missing>'} has no primary_owner")
+        for column in ("failure_mode", "current_commands", "route_profile", "positive_case", "negative_case"):
+            if not row.get(column, "").strip():
+                errors.append(f"Failure-mode ownership: {row_id or '<missing>'} missing {column}")
+
+    inventory_header, inventory_rows, inventory_errors = markdown_table_rows(markdown_text, "## Frozen source inventory")
+    errors.extend(inventory_errors)
+    if tuple(inventory_header) != INVENTORY_COLUMNS:
+        errors.append("Frozen source inventory: unexpected columns")
+    actual_inventory = validation_coverage_inventory(root)
+    rows_by_id = {row.get("inventory_id", ""): row for row in inventory_rows}
+    if len(rows_by_id) != len(inventory_rows):
+        errors.append("Frozen source inventory: duplicate inventory_id")
+    for inventory_id, expected in actual_inventory.items():
+        row = rows_by_id.get(inventory_id)
+        if row is None:
+            errors.append(f"Frozen source inventory: missing {inventory_id}")
+            continue
+        for field, value in expected.items():
+            if row.get(field) != value:
+                errors.append(
+                    f"Frozen source inventory: {inventory_id} {field} mismatch (expected {value!r}, found {row.get(field)!r})"
+                )
+        if row.get("primary_owner") not in COVERAGE_OWNERS:
+            errors.append(f"Frozen source inventory: {inventory_id} has invalid primary_owner")
+    unexpected = sorted(set(rows_by_id) - set(actual_inventory))
+    if unexpected:
+        errors.append("Frozen source inventory: unexpected rows " + ", ".join(unexpected))
+    return errors
 
 
 def valid_traceability_fixture(root: Path) -> None:
@@ -3446,6 +3605,83 @@ def local_skill_candidate_fixture(root: Path, kind: str) -> None:
     )
 
 
+def workflow_metadata_skill_fixture(root: Path, kind: str) -> None:
+    """Create minimal local-skill contract fixtures for metadata routing tests."""
+
+    gate_cards = root / ".agents/references/workflow/gate-cards.md"
+    card_text = "# Gate Cards\n\n## G01_TASK_ROUTE\n\nFixture owner card.\n"
+    write(gate_cards, card_text)
+    digest = hashlib.sha256(card_text.encode("utf-8")).hexdigest()
+
+    def skill_text(
+        name: str,
+        *,
+        trigger: str,
+        negative_trigger: str = "not for unrelated doc-only corrections",
+        precedence: str = "none",
+        conflicts: str = "none",
+        source_digest: str | None = None,
+    ) -> str:
+        metadata_rows = [
+            ("scope", "fixture-only routing contract"),
+            ("trigger_evidence", trigger),
+            ("negative_trigger", negative_trigger),
+            ("precedence", precedence),
+            ("conflicts", conflicts),
+            ("input_budget", "<= 400 tokens"),
+            ("output_contract", "bounded routing decision"),
+            ("owner_source", ".agents/references/workflow/gate-cards.md#G01_TASK_ROUTE"),
+            ("source_digest", source_digest or f"sha256:{digest}"),
+            ("validation", "validate-local-skills.py --strict-quality"),
+        ]
+        if kind == "missing-negative-trigger":
+            metadata_rows = [row for row in metadata_rows if row[0] != "negative_trigger"]
+        metadata = "\n".join(f"| {key} | {value} |" for key, value in metadata_rows)
+        return f"""---
+name: {name}
+description: Use only for the explicit fixture routing condition.
+---
+
+# {name}
+
+## Workflow Metadata
+| field | value |
+|---|---|
+{metadata}
+
+## Forbidden Actions
+- Do not write, deploy, push, install tools, or access secrets.
+
+## Validation
+- Run the focused deterministic validator.
+
+## References Boundary
+- Keep project facts in `.agents/references/` and evidence in `.agent-state/runs/`.
+"""
+
+    skills_root = root / ".agents/skills"
+    if kind == "ambiguous-overlap":
+        write(skills_root / "alpha-skill/SKILL.md", skill_text("alpha-skill", trigger="same explicit trigger"))
+        write(skills_root / "beta-skill/SKILL.md", skill_text("beta-skill", trigger="same explicit trigger"))
+        return
+    if kind == "partial-overlap":
+        write(skills_root / "alpha-skill/SKILL.md", skill_text("alpha-skill", trigger="release handoff evidence packet"))
+        write(skills_root / "beta-skill/SKILL.md", skill_text("beta-skill", trigger="release handoff checklist"))
+        return
+    if kind == "cyclic-precedence":
+        write(
+            skills_root / "alpha-skill/SKILL.md",
+            skill_text("alpha-skill", trigger="alpha explicit trigger", precedence="higher-than: beta-skill"),
+        )
+        write(
+            skills_root / "beta-skill/SKILL.md",
+            skill_text("beta-skill", trigger="beta explicit trigger", precedence="higher-than: alpha-skill"),
+        )
+        return
+    source_digest = "sha256:" + "0" * 64 if kind == "stale-digest" else None
+    write(skills_root / "routing-skill/SKILL.md", skill_text("routing-skill", trigger="explicit fixture route", source_digest=source_digest))
+
+
 def skill_curator_fixture(root: Path, kind: str) -> None:
     skills_root = root / ".agents" / "skills" / "release-helper"
     write(
@@ -6511,6 +6747,7 @@ def overlay_fixture(root: Path) -> None:
         ".graphifyignore",
         ".agent-state/README.md",
         ".agents/references/workflow-details.md",
+        ".agents/references/workflow/gate-cards.md",
         ".agents/references/workflow/routing-planning.md",
         ".agents/references/workflow/context-memory.md",
         ".agents/references/workflow/reviewer-governance.md",
@@ -6528,6 +6765,7 @@ def overlay_fixture(root: Path) -> None:
         ".agents/templates/task_plan.md",
         ".agents/templates/progress.md",
         ".agents/templates/findings.md",
+        ".agents/templates/capability-card.md",
         ".agents/scripts/workflow_routing.py",
         ".agents/scripts/markdown_table.py",
         ".agents/scripts/markdown_document.py",
@@ -6536,6 +6774,11 @@ def overlay_fixture(root: Path) -> None:
         ".agents/scripts/run_manifest_contract.py",
         ".agents/scripts/portable.sh",
         ".agents/scripts/context-select.py",
+        ".agents/scripts/context_selection_contract.py",
+        ".agents/scripts/current_task_snapshot.py",
+        ".agents/scripts/state_compat.py",
+        ".agents/scripts/state-compat.py",
+        ".agents/scripts/validate-capability-card.py",
         ".agents/scripts/classify-worktree-dirty.py",
         ".agents/scripts/validate-active-task-migration.py",
         ".agents/scripts/validate-evidence-waivers.py",
@@ -7747,6 +7990,323 @@ def main() -> int:
         workflow_text = "\n".join(
             path.read_text(encoding="utf-8")
             for path in sorted((ROOT / ".agents/references/workflow").glob("*.md"))
+        )
+
+        coverage_map_path = ROOT / ".agents/references/validation-coverage-map.md"
+        coverage_map_text = coverage_map_path.read_text(encoding="utf-8") if coverage_map_path.is_file() else ""
+        coverage_errors = validate_validation_coverage_map(ROOT, coverage_map_text)
+        failures += expect(
+            "validation coverage map has one primary owner and a current frozen inventory",
+            not coverage_errors,
+            "\n".join(coverage_errors),
+        )
+        expected_inventory_ids = {
+            "base-require-file",
+            "base-require-absent-file",
+            "base-require-absent-dir",
+            "base-require-contains",
+            "base-require-not-contains",
+            "base-require-git-or-local-exclude-contains",
+            "behavior-fixture-definitions",
+            "behavior-expectations",
+            "legacy-shell-secondary-runner",
+            "closeout-child-validator-invocations",
+            "full-smoke-script-invocations",
+        }
+        inventory_ids = set(validation_coverage_inventory(ROOT))
+        failures += expect(
+            "validation coverage map freezes every declared static and legacy behavior surface",
+            expected_inventory_ids.issubset(inventory_ids),
+            "missing inventory ids: " + ", ".join(sorted(expected_inventory_ids - inventory_ids)),
+        )
+        invalid_owner_map = coverage_map_text.replace("| package-contract |", "| no-owner |", 1)
+        invalid_owner_errors = validate_validation_coverage_map(ROOT, invalid_owner_map)
+        failures += expect(
+            "validation coverage map rejects a missing or invalid primary owner",
+            bool(coverage_map_text)
+            and any("invalid primary_owner" in error or "has no primary_owner" in error for error in invalid_owner_errors),
+            "\n".join(invalid_owner_errors),
+        )
+        zero_owner_map = coverage_map_text.replace("| package-contract | none |", "|  | none |", 1)
+        zero_owner_errors = validate_validation_coverage_map(ROOT, zero_owner_map)
+        failures += expect(
+            "validation coverage map rejects a zero-primary critical owner",
+            bool(coverage_map_text)
+            and any("invalid primary_owner" in error or "has no primary_owner" in error for error in zero_owner_errors),
+            "\n".join(zero_owner_errors),
+        )
+        multiple_owner_map = coverage_map_text.replace(
+            "| package-contract | none |",
+            "| package-contract, deterministic-behavior | none |",
+            1,
+        )
+        multiple_owner_errors = validate_validation_coverage_map(ROOT, multiple_owner_map)
+        failures += expect(
+            "validation coverage map rejects two-primary critical ownership",
+            bool(coverage_map_text)
+            and any("more than one primary_owner" in error for error in multiple_owner_errors),
+            "\n".join(multiple_owner_errors),
+        )
+
+        def select_context(prompt: str, *arguments: str) -> tuple[subprocess.CompletedProcess[str], dict[str, object]]:
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "context-select.py"),
+                    "--root",
+                    str(ROOT),
+                    *arguments,
+                    "--prompt",
+                    prompt,
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            payload = json.loads(result.stdout) if result.returncode == 0 else {}
+            return result, payload
+
+        negated_release_result, negated_release = select_context(
+            "不发布的普通 bugfix",
+            "--task-class",
+            "complex",
+            "--risk-tier",
+            "standard",
+            "--impact-scope",
+            "file-linked",
+            "--phase",
+            "implementation",
+        )
+        failures += expect(
+            "context selector preserves explicit routing when release wording is negated",
+            negated_release_result.returncode == 0
+            and negated_release.get("inputs", {}).get("risk_tier") == "standard"
+            and negated_release.get("inputs", {}).get("impact_scope") == "file-linked"
+            and "不发布" in " ".join(negated_release.get("routing_evidence", [])),
+            negated_release_result.stdout,
+            negated_release_result.stderr,
+        )
+
+        negated_external_result, negated_external = select_context(
+            "不涉及外部系统的普通 bugfix",
+            "--task-class",
+            "complex",
+            "--risk-tier",
+            "standard",
+            "--impact-scope",
+            "file-linked",
+            "--phase",
+            "implementation",
+        )
+        failures += expect(
+            "context selector preserves explicit routing when external-system wording is negated",
+            negated_external_result.returncode == 0
+            and negated_external.get("inputs", {}).get("risk_tier") == "standard"
+            and negated_external.get("inputs", {}).get("impact_scope") == "file-linked"
+            and "不涉及外部系统" in " ".join(negated_external.get("routing_evidence", [])),
+            negated_external_result.stdout,
+            negated_external_result.stderr,
+        )
+
+        for prompt, negated_phrase in (
+            ("不需要发布的普通 bugfix", "不需要发布"),
+            ("不是外部系统的普通 bugfix", "不是外部系统"),
+            ("not a deploy for this bugfix", "not a deploy"),
+            ("not in production for this bugfix", "not in production"),
+        ):
+            bounded_negation_result, bounded_negation = select_context(
+                prompt,
+                "--task-class",
+                "complex",
+                "--risk-tier",
+                "standard",
+                "--impact-scope",
+                "file-linked",
+                "--phase",
+                "implementation",
+            )
+            bounded_evidence = bounded_negation.get("routing_evidence", [])
+            failures += expect(
+                f"context selector recognizes bounded negation: {negated_phrase}",
+                bounded_negation_result.returncode == 0
+                and negated_phrase in " ".join(bounded_evidence)
+                and not any(
+                    entry.startswith(("candidate:risk:release:", "candidate:impact:external-system:"))
+                    for entry in bounded_evidence
+                ),
+                bounded_negation_result.stdout,
+                bounded_negation_result.stderr,
+            )
+
+        product_word_result, product_word = select_context(
+            "修复 product label",
+            "--task-class",
+            "complex",
+            "--phase",
+            "implementation",
+        )
+        production_word_result, production_word = select_context(
+            "production 环境的普通 bugfix",
+            "--task-class",
+            "complex",
+            "--phase",
+            "implementation",
+        )
+        product_evidence = product_word.get("routing_evidence", [])
+        production_external_candidates = [
+            entry
+            for entry in production_word.get("routing_evidence", [])
+            if entry.startswith("candidate:impact:external-system:")
+        ]
+        failures += expect(
+            "context selector keeps ASCII prompt signals on word boundaries and deduplicates overlaps",
+            product_word_result.returncode == 0
+            and production_word_result.returncode == 0
+            and not any(entry.startswith("candidate:impact:external-system:") for entry in product_evidence)
+            and production_external_candidates == ["candidate:impact:external-system:production"],
+            product_word_result.stdout + production_word_result.stdout,
+            product_word_result.stderr + production_word_result.stderr,
+        )
+
+        release_candidate_result, release_candidate = select_context(
+            "明确发布生产环境，附回滚计划",
+            "--task-class",
+            "complex",
+            "--phase",
+            "implementation",
+        )
+        failures += expect(
+            "context selector reports production-release wording as confirmable evidence",
+            release_candidate_result.returncode == 0
+            and release_candidate.get("inputs", {}).get("risk_tier") == "standard"
+            and release_candidate.get("inputs", {}).get("impact_scope") == "visible"
+            and release_candidate.get("routing_evidence")
+            and release_candidate.get("needs_confirmation"),
+            release_candidate_result.stdout,
+            release_candidate_result.stderr,
+        )
+
+        explicit_risk_external_candidate_result, explicit_risk_external_candidate = select_context(
+            "涉及外部系统的普通 bugfix",
+            "--task-class",
+            "complex",
+            "--risk-tier",
+            "standard",
+            "--phase",
+            "implementation",
+        )
+        failures += expect(
+            "context selector keeps an unconfirmed impact candidate visible when only risk is explicit",
+            explicit_risk_external_candidate_result.returncode == 0
+            and explicit_risk_external_candidate.get("inputs", {}).get("risk_tier") == "standard"
+            and explicit_risk_external_candidate.get("inputs", {}).get("impact_scope") == "visible"
+            and any(
+                entry.startswith("impact:external-system:")
+                for entry in explicit_risk_external_candidate.get("needs_confirmation", [])
+            ),
+            explicit_risk_external_candidate_result.stdout,
+            explicit_risk_external_candidate_result.stderr,
+        )
+
+        explicit_impact_release_candidate_result, explicit_impact_release_candidate = select_context(
+            "明确发布生产环境，附回滚计划",
+            "--task-class",
+            "complex",
+            "--impact-scope",
+            "file-linked",
+            "--phase",
+            "implementation",
+        )
+        failures += expect(
+            "context selector keeps an unconfirmed release candidate visible when only impact is explicit",
+            explicit_impact_release_candidate_result.returncode == 0
+            and explicit_impact_release_candidate.get("inputs", {}).get("risk_tier") == "standard"
+            and explicit_impact_release_candidate.get("inputs", {}).get("impact_scope") == "file-linked"
+            and any(
+                entry.startswith("risk:release:")
+                for entry in explicit_impact_release_candidate.get("needs_confirmation", [])
+            ),
+            explicit_impact_release_candidate_result.stdout,
+            explicit_impact_release_candidate_result.stderr,
+        )
+
+        cross_package_result, cross_package = select_context(
+            "跨模块权限字段改动",
+            "--task-class",
+            "complex",
+            "--phase",
+            "implementation",
+        )
+        failures += expect(
+            "context selector routes cross-module permission changes to cross-package with evidence",
+            cross_package_result.returncode == 0
+            and cross_package.get("inputs", {}).get("impact_scope") == "cross-package"
+            and cross_package.get("routing_evidence"),
+            cross_package_result.stdout,
+            cross_package_result.stderr,
+        )
+
+        cumulative_budget_result, cumulative_budget = select_context(
+            "普通 bugfix，已有复现和测试入口",
+            "--task-class",
+            "complex",
+            "--risk-tier",
+            "standard",
+            "--impact-scope",
+            "file-linked",
+            "--phase",
+            "implementation",
+        )
+        cumulative_budget_data = cumulative_budget.get("budget", {})
+        failures += expect(
+            "context selector reports cumulative forecast overage independently from stage overage",
+            cumulative_budget_result.returncode == 0
+            and cumulative_budget.get("selector_kind") == "workflow-reference"
+            and cumulative_budget.get("code_context") == "not-implemented"
+            and cumulative_budget_data.get("measurement_status") == "inferred"
+            and cumulative_budget_data.get("forecast_total_estimate", 0) > cumulative_budget_data.get("budget_tokens", 0)
+            and cumulative_budget_data.get("forecast_status") == "over-budget"
+            and cumulative_budget_data.get("initial_load_estimate") == cumulative_budget_data.get("must_read_tokens"),
+            cumulative_budget_result.stdout,
+            cumulative_budget_result.stderr,
+        )
+
+        text_budget_result = run(
+            [
+                sys.executable,
+                str(scripts / "context-select.py"),
+                "--root",
+                str(ROOT),
+                "--task-class",
+                "complex",
+                "--risk-tier",
+                "standard",
+                "--impact-scope",
+                "file-linked",
+                "--phase",
+                "implementation",
+                "--prompt",
+                "普通 bugfix，已有复现和测试入口",
+                "--format",
+                "text",
+            ],
+            tmp_root,
+        )
+        failures += expect(
+            "context selector text format reports initial and forecast estimates independently",
+            text_budget_result.returncode == 0
+            and (
+                f"initial={cumulative_budget_data.get('initial_status')} "
+                f"({cumulative_budget_data.get('initial_load_estimate')}/{cumulative_budget_data.get('budget_tokens')} inferred)"
+            )
+            in text_budget_result.stdout
+            and (
+                f"forecast={cumulative_budget_data.get('forecast_status')} "
+                f"({cumulative_budget_data.get('forecast_total_estimate')}/{cumulative_budget_data.get('budget_tokens')} inferred)"
+            )
+            in text_budget_result.stdout,
+            text_budget_result.stdout,
+            text_budget_result.stderr,
         )
 
         failures += expect(
@@ -13500,32 +14060,14 @@ def main() -> int:
             result.stderr + ("\n" + parse_error if parse_error else ""),
         )
 
-        strict_valid = tmp_root / "skill-quality-valid" / ".agents/skills" / "valid-skill"
-        write(
-            strict_valid / "SKILL.md",
-            """---
-name: valid-skill
-description: Use when explicitly asked to run a valid skill quality fixture.
----
-
-# Valid Skill
-
-## Forbidden Actions
-- Do not deploy, push, edit hooks, install external tools, or access secrets.
-
-## Validation
-- Run the focused deterministic validator named by the task.
-
-## References Boundary
-- Keep project facts in `.agents/references/` and task evidence in `.agent-state/runs/`.
-""",
-        )
+        strict_valid_root = tmp_root / "skill-quality-valid"
+        workflow_metadata_skill_fixture(strict_valid_root, "valid")
         result = run(
             [
                 sys.executable,
                 str(scripts / "validate-local-skills.py"),
                 "--root",
-                str(tmp_root / "skill-quality-valid"),
+                str(strict_valid_root),
                 "--strict-quality",
                 "--format",
                 "json",
@@ -13539,6 +14081,34 @@ description: Use when explicitly asked to run a valid skill quality fixture.
             result.stdout,
             result.stderr + ("\n" + parse_error if parse_error else ""),
         )
+
+        for kind, expected in (
+            ("missing-negative-trigger", "Workflow Metadata missing fields: negative_trigger"),
+            ("stale-digest", "Workflow Metadata source_digest is stale"),
+            ("ambiguous-overlap", "ambiguous simultaneous trigger"),
+            ("partial-overlap", "ambiguous simultaneous trigger"),
+            ("cyclic-precedence", "precedence contains a cycle"),
+        ):
+            fixture_root = tmp_root / f"skill-metadata-{kind}"
+            workflow_metadata_skill_fixture(fixture_root, kind)
+            result = run(
+                [
+                    sys.executable,
+                    str(scripts / "validate-local-skills.py"),
+                    "--root",
+                    str(fixture_root),
+                    "--strict-quality",
+                    "--format",
+                    "json",
+                ],
+                tmp_root,
+            )
+            failures += expect(
+                f"local skill validator rejects workflow metadata {kind}",
+                result.returncode != 0 and expected in result.stdout,
+                result.stdout,
+                result.stderr,
+            )
 
         for dirname, text, expected in (
             (
@@ -14405,6 +14975,55 @@ description: Use when explicitly asked to inspect a path fixture.
         failures += expect(
             "task closeout validator does not treat ordinary evidence artifacts as release artifacts",
             result.returncode == 0 and '"release_artifact_signal": false' in result.stdout,
+            result.stdout,
+            result.stderr,
+        )
+        valid_closeout_payload = json.loads(result.stdout) if result.stdout.strip().startswith("{") else {}
+        fact_domain_execution = valid_closeout_payload.get("checks", {}).get("fact_domain_execution", {})
+        failures += expect(
+            "task closeout executes each declared core fact domain once",
+            result.returncode == 0
+            and valid_closeout_payload.get("checks", {}).get("active_task_id", {}).get("source")
+            == "current_task_snapshot"
+            and fact_domain_execution.get("unique_command_count") == len(fact_domain_execution.get("executed", []))
+            and fact_domain_execution.get("duplicate_declarations") == [],
+            result.stdout,
+            result.stderr,
+        )
+
+        snapshot_conflict_root = tmp_root / "closeout-shared-snapshot-conflict"
+        closeout_fixture(snapshot_conflict_root, "valid")
+        conflict_findings = (snapshot_conflict_root / "findings.md").read_text(encoding="utf-8")
+        write(
+            snapshot_conflict_root / "findings.md",
+            conflict_findings.replace("20260611-closeout", "20260611-conflicting-findings", 1),
+        )
+        result = run(
+            [
+                sys.executable,
+                str(scripts / "validate-task-closeout.py"),
+                "--root",
+                str(snapshot_conflict_root),
+                "--task-plan",
+                "task_plan.md",
+                "--progress",
+                "progress.md",
+                "--findings",
+                "findings.md",
+                "--require-existing-artifacts",
+                "--format",
+                "json",
+            ],
+            tmp_root,
+        )
+        conflict_closeout_payload = json.loads(result.stdout) if result.stdout.strip().startswith("{") else {}
+        failures += expect(
+            "task closeout exposes shared snapshot conflict as the active-task fact-domain error",
+            result.returncode != 0
+            and conflict_closeout_payload.get("checks", {}).get("active_task_id", {}).get("source")
+            == "current_task_snapshot"
+            and conflict_closeout_payload.get("checks", {}).get("active_task_id", {}).get("source_status") == "partial"
+            and any("active task id mismatch" in error for error in conflict_closeout_payload.get("errors", [])),
             result.stdout,
             result.stderr,
         )
@@ -17565,6 +18184,21 @@ description: Use when explicitly asked to inspect a path fixture.
                 and any("hook-dispatch.sh" in command for command in hook_commands),
                 hooks_apply_result.stdout,
                 hooks_apply_result.stderr,
+            )
+            protocol_result = run(
+                [
+                    sys.executable,
+                    str(apply_hooks_preserve / ".agents" / "scripts" / "verify-planning-hook-protocol.py"),
+                    "--root",
+                    str(apply_hooks_preserve),
+                ],
+                tmp_root,
+            )
+            failures += expect(
+                "applied full profile passes planning hook PTY protocol",
+                protocol_result.returncode == 0,
+                protocol_result.stdout,
+                protocol_result.stderr,
             )
         else:
             print("pass: behavior eval: apply local exclude fixture skipped outside starter-pack source tree")

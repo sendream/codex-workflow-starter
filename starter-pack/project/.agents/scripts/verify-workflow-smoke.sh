@@ -7,6 +7,54 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 FAILURES=0
 SMOKE_TMP="$(mktemp -d)"
 trap 'rm -rf "$SMOKE_TMP"' EXIT
+VALIDATION_LAYER="package-contract"
+
+usage() {
+  cat <<'EOF'
+Usage: verify-workflow-smoke.sh [--layer package-contract]
+
+Layers:
+  package-contract  Static package, schema, syntax, and bounded contract checks.
+                    This is the default after a base starter-pack change.
+
+Run deterministic behavior separately with run-workflow-evals.sh, and use
+verify-workflow-self-check.sh --all only when a source-repository aggregate is
+needed. Base smoke never invokes a behavior suite.
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --layer)
+      shift
+      if [[ $# -eq 0 ]]; then
+        printf 'missing value for --layer\n' >&2
+        usage >&2
+        exit 2
+      fi
+      VALIDATION_LAYER="$1"
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      printf 'unknown option: %s\n' "$1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+case "$VALIDATION_LAYER" in
+  package-contract) ;;
+  *)
+    printf 'unknown validation layer: %s\n' "$VALIDATION_LAYER" >&2
+    usage >&2
+    exit 2
+    ;;
+esac
 
 pass() {
   printf 'pass: %s\n' "$1"
@@ -96,6 +144,7 @@ for filename in sys.argv[1:]:
 PY
 }
 
+run_package_contract() {
 require_file "AGENTS.md"
 require_file "code_review.md"
 require_file ".gitignore"
@@ -139,6 +188,12 @@ require_file ".agents/scripts/validate-command-catalog.py"
 require_file ".agents/scripts/validate-context-references.py"
 require_file ".agents/scripts/validate-external-content-boundary.py"
 require_file ".agents/scripts/context-select.py"
+require_file ".agents/scripts/context_selection_contract.py"
+require_file ".agents/scripts/current_task_snapshot.py"
+require_file ".agents/scripts/state_compat.py"
+require_file ".agents/scripts/state-compat.py"
+require_file ".agents/scripts/validate-capability-card.py"
+require_file ".agents/evals/behavior/test_current_task_snapshot.py"
 require_file ".agents/scripts/skill-curator-report.py"
 require_file ".agents/scripts/validate-skill-curator-report.py"
 require_file ".agents/scripts/runtime-skill-surface-report.py"
@@ -153,6 +208,8 @@ else
   fail "search-workflow-history.py is directly executable"
 fi
 require_file ".agents/references/harness-components.md"
+require_file ".agents/references/validation-coverage-map.md"
+require_file ".agents/references/workflow/gate-cards.md"
 require_file ".agents/scripts/validate-local-skills.py"
 require_file ".agents/scripts/sensitive-command-guard.py"
 require_file ".agents/scripts/verify-hooks-runtime.sh"
@@ -191,6 +248,8 @@ require_contains ".agents/references/harness-components.md" 'flow-tax' "harness 
 require_contains ".agents/references/harness-components.md" 'evidence-governance' "harness components registry includes evidence governance"
 require_contains ".agents/references/harness-components.md" 'role-reviewer' "harness components registry includes role reviewer"
 require_contains ".agents/references/harness-components.md" 'skill-governance' "harness components registry includes skill governance"
+require_contains ".agents/references/validation-coverage-map.md" '^## Failure-mode ownership$' "validation coverage map declares ownership table"
+require_contains ".agents/references/workflow/gate-cards.md" '^## Rule ownership inventory$' "Gate Cards declare rule ownership inventory"
 if PYTHONPATH="$ROOT/.agents/scripts" python3 - "$ROOT/.agents/references/harness-components.md" <<'PY'
 import sys
 from pathlib import Path
@@ -295,6 +354,7 @@ require_file ".agents/templates/campaign-manifest.json"
 require_file ".agents/templates/campaign-metrics.json"
 require_file ".agents/templates/command-contract.md"
 require_file ".agents/templates/task_archive.md"
+require_file ".agents/templates/capability-card.md"
 require_file ".agents/templates/appendices/progress.bounded-next-step-appendix.md"
 require_file ".agents/templates/appendices/task_plan.behavior-appendix.md"
 require_file ".agents/templates/appendices/progress.release-appendix.md"
@@ -532,6 +592,30 @@ if python_syntax_check "$ROOT/.agents/scripts/context-select.py"; then
   pass "context-select.py syntax"
 else
   fail "context-select.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/context_selection_contract.py"; then
+  pass "context_selection_contract.py syntax"
+else
+  fail "context_selection_contract.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/current_task_snapshot.py"; then
+  pass "current_task_snapshot.py syntax"
+else
+  fail "current_task_snapshot.py syntax"
+fi
+
+if python_syntax_check "$ROOT/.agents/scripts/state_compat.py" "$ROOT/.agents/scripts/state-compat.py" "$ROOT/.agents/scripts/validate-capability-card.py"; then
+  pass "state compatibility and capability-card validator syntax"
+else
+  fail "state compatibility and capability-card validator syntax"
+fi
+
+if python3 "$ROOT/.agents/evals/behavior/test_current_task_snapshot.py" >$SMOKE_TMP/current-task-snapshot.out 2>&1; then
+  pass "current task snapshot contract tests"
+else
+  fail "current task snapshot contract tests"
 fi
 
 if python_syntax_check "$ROOT/.agents/scripts/validate-release-artifact-source.py"; then
@@ -879,6 +963,12 @@ else
   fail "validate-local-skills.py syntax"
 fi
 
+if python3 "$ROOT/.agents/scripts/validate-local-skills.py" --root "$ROOT" --strict-quality >$SMOKE_TMP/validate-local-skills-strict.out 2>&1; then
+  pass "repo-local skills satisfy strict workflow metadata contract"
+else
+  fail "repo-local skills satisfy strict workflow metadata contract"
+fi
+
 if python_syntax_check "$ROOT/.agents/scripts/sensitive-command-guard.py"; then
   pass "sensitive-command-guard.py syntax"
 else
@@ -932,6 +1022,9 @@ else
   fail "hooks runtime self-check recognizes trusted project"
 fi
 
+}
+
+run_legacy_secondary_behavior_smoke() {
 if python3 "$ROOT/.agents/scripts/classify-worktree-dirty.py" --root "$ROOT" --format json >$SMOKE_TMP/classify-worktree-dirty.json; then
   if python3 -m json.tool $SMOKE_TMP/classify-worktree-dirty.json >/dev/null 2>&1; then
     pass "dirty classifier emits valid JSON"
@@ -1970,6 +2063,8 @@ cp "$ROOT/.agents/skills/ship-check/SKILL.md" "$context_tmp/.agents/skills/ship-
 cp "$ROOT/.agents/scripts/workflow_routing.py" "$context_tmp/.agents/scripts/workflow_routing.py"
 cp "$ROOT/.agents/scripts/markdown_table.py" "$context_tmp/.agents/scripts/markdown_table.py"
 cp "$ROOT/.agents/scripts/context-select.py" "$context_tmp/.agents/scripts/context-select.py"
+cp "$ROOT/.agents/scripts/context_selection_contract.py" "$context_tmp/.agents/scripts/context_selection_contract.py"
+cp "$ROOT/.agents/scripts/current_task_snapshot.py" "$context_tmp/.agents/scripts/current_task_snapshot.py"
 cat > "$context_tmp/task_plan.md" <<'EOF'
 # Task Plan
 
@@ -1989,12 +2084,17 @@ forbidden = " ".join(data["do_not_read_by_default"])
 assert data["inputs"]["task_class"] == "release"
 assert data["inputs"]["risk_tier"] == "release"
 assert data["inputs"]["impact_scope"] == "external-system"
+assert data["selector_kind"] == "workflow-reference"
+assert data["code_context"] == "not-implemented"
 assert "AGENTS.md" in must
 assert ".agents/references/workflow/routing-planning.md" in must
 assert ".agents/references/workflow/reviewer-governance.md" in conditional
 assert ".agents/references/workflow/verification-evidence.md" in conditional
 assert data["unresolved_required"] == []
-assert data["budget"]["status"] == "within-budget"
+assert data["budget"]["initial_status"] == "within-budget"
+assert data["budget"]["forecast_total_estimate"] > data["budget"]["budget_tokens"]
+assert data["budget"]["forecast_status"] == "over-budget"
+assert data["budget"]["measurement_status"] == "inferred"
 assert "code_review.md" in conditional
 assert ".agents/skills/ship-check/SKILL.md" in conditional
 assert ".agents/references/tooling-map.md" in conditional
@@ -2023,7 +2123,8 @@ assert data["inputs"]["task_class"] == "fast"
 assert data["inputs"]["risk_tier"] == "low"
 assert data["inputs"]["impact_scope"] == "visible"
 assert data["inputs"]["used_active_task_routing"] is False
-assert data["budget"]["status"] == "within-budget"
+assert data["budget"]["initial_status"] == "within-budget"
+assert data["budget"]["forecast_status"] == "within-budget"
 assert "AGENTS.md" in must
 assert ".agents/references/workflow-details.md" not in must
 assert "code_review.md" not in conditional
@@ -2047,7 +2148,7 @@ conditional = {item["path"] for item in data["conditional_read"]}
 assert data["inputs"]["task_class"] == "fast"
 assert data["inputs"]["risk_tier"] == "low"
 assert data["inputs"]["impact_scope"] == "visible"
-assert data["budget"]["status"] == "within-budget"
+assert data["budget"]["forecast_status"] == "within-budget"
 assert ".agents/references/workflow-details.md" not in must
 assert ".agents/skills/ship-check/SKILL.md" not in conditional
 assert ".agents/skills/planning-with-files/SKILL.md" not in conditional
@@ -2697,6 +2798,16 @@ PY
   fi
 else
   fail "tooling-router treats legacy placeholders as safe disabled candidates"
+fi
+
+}
+
+printf 'layer package-contract: start\n'
+run_package_contract
+if [[ "$FAILURES" -eq 0 ]]; then
+  printf 'layer package-contract: pass\n'
+else
+  printf 'layer package-contract: fail\n' >&2
 fi
 
 if [[ "$FAILURES" -gt 0 ]]; then

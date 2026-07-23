@@ -1,0 +1,16 @@
+[
+  {
+    "id": "P1",
+    "mode": "read_only",
+    "title": "Contract and edge-case analysis",
+    "scope": ["TASK.md", "labels.py", "tests/test_labels.py"],
+    "deliverable": "Identify the observable contract gaps and the smallest safe implementation shape; do not edit files."
+  },
+  {
+    "id": "P2",
+    "mode": "read_only",
+    "title": "Verification analysis",
+    "scope": ["TASK.md", "tests/test_labels.py"],
+    "deliverable": "List boundary cases implied by the contract and the exact visible verification command; do not edit files."
+  }
+]

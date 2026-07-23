@@ -6,6 +6,49 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 FAILURES=0
 SMOKE_TMP="$(mktemp -d)"
 trap 'rm -rf "$SMOKE_TMP"' EXIT
+VALIDATION_LAYER="runtime-smoke"
+
+usage() {
+  cat <<'EOF'
+Usage: verify-workflow-smoke-full.sh [--layer runtime-smoke]
+
+This is the runtime-smoke layer. It validates a full applied overlay, hook
+protocol, and installation-facing behavior. Static package contracts belong to
+verify-workflow-smoke.sh --layer package-contract.
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --layer)
+      shift
+      if [[ $# -eq 0 ]]; then
+        printf 'missing value for --layer\n' >&2
+        usage >&2
+        exit 2
+      fi
+      VALIDATION_LAYER="$1"
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      printf 'unknown option: %s\n' "$1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+if [[ "$VALIDATION_LAYER" != "runtime-smoke" ]]; then
+  printf 'unknown validation layer: %s\n' "$VALIDATION_LAYER" >&2
+  usage >&2
+  exit 2
+fi
+
+printf 'layer runtime-smoke: start\n'
 
 pass() {
   printf 'pass: %s\n' "$1"
@@ -50,15 +93,14 @@ PY
 
 if [[ "${WORKFLOW_BASE_SMOKE_ALREADY_RUN:-0}" == "1" ]]; then
   pass "base workflow smoke already owned by the source self-check"
-elif [[ -x "$ROOT/.agents/scripts/verify-workflow-smoke.sh" ]]; then
-  require_contains ".agents/scripts/verify-workflow-smoke.sh" 'base-authoritative-smoke-20260611' "base workflow smoke is current, not stale full-profile fork"
-  if "$ROOT/.agents/scripts/verify-workflow-smoke.sh"; then
-    pass "base workflow smoke passes before full-only checks"
+elif [[ -x "$ROOT/.agents/scripts/verify-workflow-smoke-fast.sh" ]]; then
+  if "$ROOT/.agents/scripts/verify-workflow-smoke-fast.sh"; then
+    pass "bounded installation preflight passes before full-only runtime checks"
   else
-    fail "base workflow smoke passes before full-only checks"
+    fail "bounded installation preflight passes before full-only runtime checks"
   fi
 else
-  fail "base workflow smoke script missing or not executable"
+  fail "bounded installation preflight is missing or not executable"
 fi
 
 require_file ".agents/scripts/verify-workflow-smoke-fast.sh"
@@ -67,6 +109,9 @@ require_file ".agents/scripts/portable.sh"
 require_file ".agents/scripts/verify-hooks-runtime.sh"
 require_file ".agents/scripts/check-workflow-dirty.sh"
 require_file ".agents/scripts/planning-hook.py"
+require_file ".agents/scripts/current_task_snapshot.py"
+require_file ".agents/scripts/state_compat.py"
+require_file ".agents/scripts/verify-planning-hook-protocol.py"
 require_file ".agents/scripts/planning-session-catchup.py"
 require_file ".agents/scripts/planning-status.sh"
 require_file ".agents/scripts/planning-check-complete.sh"
@@ -92,11 +137,13 @@ else
 fi
 
 require_contains ".agents/scripts/hook-dispatch.sh" 'verify-workflow-smoke-fast\.sh' "Stop hook uses fast workflow smoke path"
+require_contains ".agents/scripts/hook-dispatch.sh" 'hook-telemetry\.last' "hook dispatcher records redacted report-only telemetry"
+require_contains ".agents/scripts/check-workflow-dirty.sh" 'workflow-assets\.fingerprint' "dirty checker uses a bounded workflow fingerprint"
 
 if (
   fixture="$SMOKE_TMP/stop-fast-fixture"
   mkdir -p "$fixture/.agents/scripts" "$fixture/.agent-state/flags"
-  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
+  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/check-workflow-dirty.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
   cat > "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'fast-runner-sentinel\n'
@@ -110,6 +157,7 @@ EOF
   printf '{}\n' | sh "$fixture/.agents/scripts/hook-dispatch.sh" stop > "$fixture/stop-output.json"
   grep -q 'fast-runner-sentinel' "$fixture/.agent-state/flags/latest-smoke.log" &&
     test -f "$fixture/.agent-state/flags/workflow-smoke.last" &&
+    test -f "$fixture/.agent-state/flags/workflow-assets.fingerprint" &&
     test ! -f "$fixture/.agent-state/flags/workflow-dirty.flag" &&
     test ! -s "$fixture/stop-output.json"
 ); then
@@ -121,7 +169,7 @@ fi
 if (
   fixture="$SMOKE_TMP/stop-fallback-fixture"
   mkdir -p "$fixture/.agents/scripts" "$fixture/.agent-state/flags"
-  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
+  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/check-workflow-dirty.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
   cat > "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'fast-runner-should-not-run\n'
@@ -136,6 +184,7 @@ EOF
   printf '{}\n' | sh "$fixture/.agents/scripts/hook-dispatch.sh" stop > "$fixture/stop-output.json"
   grep -q 'base-runner-sentinel' "$fixture/.agent-state/flags/latest-smoke.log" &&
     test -f "$fixture/.agent-state/flags/workflow-smoke.last" &&
+    test -f "$fixture/.agent-state/flags/workflow-assets.fingerprint" &&
     test ! -f "$fixture/.agent-state/flags/workflow-dirty.flag"
 ); then
   pass "Stop hook falls back to base smoke when fast runner is not executable"
@@ -146,7 +195,7 @@ fi
 if (
   fixture="$SMOKE_TMP/stop-failure-fixture"
   mkdir -p "$fixture/.agents/scripts" "$fixture/.agent-state/flags"
-  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
+  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/check-workflow-dirty.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
   cat > "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'fast-runner-failed\n'
@@ -172,7 +221,7 @@ fi
 if (
   fixture="$SMOKE_TMP/stop-stale-lock-fixture"
   mkdir -p "$fixture/.agents/scripts" "$fixture/.agent-state/flags/workflow.lock"
-  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
+  cp "$ROOT/.agents/scripts/hook-dispatch.sh" "$ROOT/.agents/scripts/check-workflow-dirty.sh" "$ROOT/.agents/scripts/portable.sh" "$fixture/.agents/scripts/"
   cat > "$fixture/.agents/scripts/verify-workflow-smoke-fast.sh" <<'EOF'
 #!/usr/bin/env bash
 printf 'fast-runner-after-stale-lock\n'
@@ -254,10 +303,16 @@ else
   fail "planning-check-complete.sh syntax"
 fi
 
-if python_syntax_check "$ROOT/.agents/scripts/planning-hook.py" "$ROOT/.agents/scripts/planning-session-catchup.py"; then
+if python_syntax_check "$ROOT/.agents/scripts/planning-hook.py" "$ROOT/.agents/scripts/current_task_snapshot.py" "$ROOT/.agents/scripts/state_compat.py" "$ROOT/.agents/scripts/verify-planning-hook-protocol.py" "$ROOT/.agents/scripts/planning-session-catchup.py"; then
   pass "planning hook python syntax"
 else
   fail "planning hook python syntax"
+fi
+
+if python3 "$ROOT/.agents/scripts/verify-planning-hook-protocol.py" --root "$ROOT"; then
+  pass "planning hook protocol passes with PTY stdin held open"
+else
+  fail "planning hook protocol passes with PTY stdin held open"
 fi
 
 if (
@@ -309,6 +364,8 @@ assert "Stop" in hooks
 
 pretool = hooks["PreToolUse"]
 assert any(row.get("matcher") == "Bash" for row in pretool)
+for entries in hooks.values():
+    assert "CODEX_WORKFLOW_HOOK_PRESET=full" in entries[0]["hooks"][0]["command"]
 
 print("hooks-json-ok")
 PY
@@ -321,11 +378,16 @@ fi
 if (
   mkdir -p "$SMOKE_TMP/project/.agents/scripts" "$SMOKE_TMP/project/.agent-state/flags"
   cp "$ROOT/.agents/scripts/check-workflow-dirty.sh" "$ROOT/.agents/scripts/portable.sh" "$SMOKE_TMP/project/.agents/scripts/"
-  python3 - "$SMOKE_TMP/project/.agent-state/flags/workflow-smoke.last" "$SMOKE_TMP/project/.agents/scripts/check-workflow-dirty.sh" <<'PY'
+  sh "$SMOKE_TMP/project/.agents/scripts/check-workflow-dirty.sh" --record-clean >/dev/null
+  python3 - "$SMOKE_TMP/project/.agents/scripts/check-workflow-dirty.sh" <<'PY'
 import os, pathlib, sys
-pathlib.Path(sys.argv[1]).touch()
-os.utime(sys.argv[1], (1_767_225_600.1, 1_767_225_600.1))
-os.utime(sys.argv[2], (1_767_225_600.9, 1_767_225_600.9))
+path = pathlib.Path(sys.argv[1])
+before = path.stat().st_mtime_ns
+second = before - (before % 1_000_000_000)
+after = second + 900_000_000
+if after == before:
+    after = second + 100
+os.utime(path, ns=(after, after))
 PY
   sh "$SMOKE_TMP/project/.agents/scripts/check-workflow-dirty.sh" --quiet >/dev/null
 ); then
@@ -335,12 +397,14 @@ else
 fi
 
 require_contains ".agents/templates/task_archive.md" 'archive-ready' "full profile preserves archive staging rule"
-require_contains ".agents/skills/planning-with-files/SKILL.md" 'review-only / plan-only override|Review-only / plan-only override' "full profile preserves review-only planning override"
+require_contains ".agents/skills/planning-with-files/SKILL.md" 'negative_trigger.*review-only' "full profile preserves review-only planning exclusion"
 require_contains ".agents/templates/task_plan.md" 'Tier：待填写' "full profile preserves template placeholder-safe risk tier"
 
 if [[ "$FAILURES" -eq 0 ]]; then
+  printf 'layer runtime-smoke: pass\n'
   printf 'full workflow smoke passed\n'
 else
+  printf 'layer runtime-smoke: fail\n' >&2
   printf 'full workflow smoke failed: %s failure(s)\n' "$FAILURES" >&2
 fi
 

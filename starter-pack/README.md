@@ -119,7 +119,7 @@ High / release 任务收口时，使用 `project/.agents/scripts/validate-eviden
 - 小任务走 fast path：最小合理改动、最小必要验证、简洁汇报。
 - 复杂任务才走三文件：跨模块、需求不清、风险较高、需要 handoff 或需要交付核对时才升级。
 - 仅步骤数量不是复杂任务判断依据；步骤较多但影响清晰、风险低、无需 handoff 时，仍优先 fast path。
-- full profile hooks 只检查 workflow 资产，不运行业务构建、不自动生成 Structural Index / Graphify 图谱或 CodeGraph 索引。
+- full profile hooks 只检查有上限的 workflow-owned assets，不运行业务构建；干净 Stop 不扫描业务 source roots，也不自动生成 Structural Index / Graphify 图谱或 CodeGraph 索引。
 - hooks flags、locks、smoke markers、run evidence 和 active-task scratch state 新写入 `.agent-state/`；`.agents/state` / `.agents/runs` 只做旧路径兼容读取。
 - `.agents/tasks` 只做已完成任务的 handoff 归档；运行中的 active task 不依赖写入 `.agents/tasks`，不可写时降级到 `.agent-state/tasks/archive-ready/` 或输出手工归档建议。
 - Graphify stale checker 只标记风险，不替代显式刷新；CodeGraph freshness / trial status 必须来自显式查询或试点 metadata，不由默认 hook 推断。
@@ -408,11 +408,17 @@ python3 .agents/scripts/validate-active-task-migration.py --root . --require-exi
 
 只有明确要替换业务项目自己的长期知识或 `.gitignore` 时，才额外使用 `--overwrite-references` / `--overwrite-gitignore`。升级成功不代表 active task 已迁移；存在 complex/high/release 三文件时继续运行 Active Task Migration Check。
 
-如果目标是中大型项目，推荐使用 full profile：
+默认先使用 base；项目规模本身不是启用 full hooks 的理由。按实际风险和已测量成本选择：
+
+- `base`：默认路径，无生命周期 hook 注入。
+- `assist`：显式合并后只保留一次 `SessionStart` 定向和窄 `PreToolUse Bash` sensitive guard。
+- `full`：包含 prompt/post-bash/Stop 自动化的 measured opt-in；先在目标项目验证 hook 事件、Stop 时间和安全语义，再决定是否长期保留。
+
+base 接入：
 
 ```bash
-./starter-pack/scripts/apply-starter-pack.sh --project-dir /path/to/your-repo --profile full --dry-run
-./starter-pack/scripts/apply-starter-pack.sh --project-dir /path/to/your-repo --profile full
+./starter-pack/scripts/apply-starter-pack.sh --project-dir /path/to/your-repo --dry-run
+./starter-pack/scripts/apply-starter-pack.sh --project-dir /path/to/your-repo
 ```
 
 同步前后先跑只读 sync audit，避免把“当前 starter 已升级但业务项目未同步”的问题误判成工作流机制失效：
@@ -427,19 +433,20 @@ python3 .agents/scripts/validate-active-task-migration.py --root . --require-exi
 
 `workflow-sync-audit.py` 不复制文件、不修改 hooks、不写 `.agent-state`，也不读取业务源码文件正文。它会读取 / hash workflow overlay 文件、根三文件、项目约定文件和目录元数据，用来比较 workflow-controlled 文件缺失 / hash 漂移、hook root strategy、项目根是否 Git worktree、三文件引用的 run manifest、archive summary 覆盖、Source Root Registry / Structural Index 状态，以及可选 Codex Home 里的外部 hook 环境风险。若需要排查 Superpowers legacy SessionStart hook 的 `CLAUDE_PLUGIN_ROOT` 类问题，可加 `--codex-home ~/.codex`；报告仍然是只读诊断，不会修改全局 Codex Home。
 
-full profile 会启用较重的 planning automation，适合长期开发：
+`full` 是显式 opt-in，不因复制 full overlay 或项目规模而成为强制治理。启用后会提供较重的 planning automation：
 - 目标项目应本身处于 git 仓库中，因为 repo-local hook 命令会从 git root 解析
 - `SessionStart` / `UserPromptSubmit` 注入 active plan 摘要
 - repo-local hook 命令从 git root 解析，避免从子目录启动 Codex 时失效
 - `UserPromptSubmit` 摘要提醒同步 `progress.md` / `task_plan.md`
 - 窄 `PreToolUse Bash` 通过 sensitive guard 做 Bash 命令事前提醒；默认 warning，只有 `.agent-state/flags/sensitive-guard-strict.enabled` 或 `CODEX_SENSITIVE_GUARD_STRICT=1` 启用时才 block；旧 `.agents/state/sensitive-guard-strict.enabled` 只做兼容读取
 - `PostToolUse Bash` 提醒记录验证命令、结果和结论
-- `Stop` 检查 planning 完成度，并保留 fast smoke 与 Graphify stale marker；默认只 warning，不阻断，只有 `.agent-state/flags/planning-strict-stop.enabled` 或 `CODEX_PLANNING_STRICT_STOP=1` 启用后才 block；旧 `.agents/state/planning-strict-stop.enabled` 只做兼容读取。Graphify stale 只写标记，不自动 refresh；CodeGraph 不自动 index / watch。
+- `Stop` 先比较有上限的 hook-critical asset fingerprint；只有 hook runtime / Graphify stale 依赖变更或显式 dirty flag 存在时，才标记 Graphify stale 并补跑 fast smoke。skills、templates、evals 等广义 workflow 变更走显式验证或 explicit dirty event，干净 Stop 不扫描业务 source roots。默认只 warning，不阻断，只有 `.agent-state/flags/planning-strict-stop.enabled` 或 `CODEX_PLANNING_STRICT_STOP=1` 启用后才 block；旧 `.agents/state/planning-strict-stop.enabled` 只做兼容读取。Graphify stale 只写当前标记，不自动 refresh；CodeGraph 不自动 index / watch。
 - `Stop` 会在 `findings.md` 明显膨胀时提示摘要归档；不直接清空审计链
+- dispatcher 会把 preset、事件预算、scan scope、lock outcome 与可用的成本字段写入 `.agent-state/flags/hook-telemetry.last`；不写原始 prompt、命令、payload 或秘密，无法便携测量时明确为 `unavailable`。
 - 受限 session-catchup 默认关闭，只能通过 `.agent-state/flags/planning-session-catchup.enabled` 或 `CODEX_PLANNING_CATCHUP=1` 显式启用；旧 `.agents/state/planning-session-catchup.enabled` 只做兼容读取
 - `.agents/scripts/verify-hooks-runtime.sh` 可诊断 hooks 运行态：`codex_hooks` feature flag、project trust、hook root、Python、`.agent-state/flags` 可写、strict flags、未知 hooks 和并发 hook 风险；默认只报告状态、不自动修改配置；需要门禁时显式加 `--fail-on-broken`、`--fail-on-degraded` 或 `--fail-on-duplicate-command-event`
 
-如果只需要会话定向和 Bash 事前敏感操作提醒，不需要 `PostToolUse` / `Stop` 自动化，可继续使用 full overlay，但渲染轻量 `assist` hook preset：
+如果只需要会话定向和 Bash 事前敏感操作提醒，不需要 prompt/post-bash/Stop 自动化，可继续使用 full overlay，但渲染有界 `assist` hook preset：
 
 ```bash
 ./starter-pack/scripts/apply-starter-pack.sh \
@@ -449,9 +456,9 @@ full profile 会启用较重的 planning automation，适合长期开发：
   --hook-preset assist
 ```
 
-`assist` 不是第三套 overlay，也不会减少复制的 workflow 资产；它只从同一份 hook manifest 选择 `SessionStart`、`UserPromptSubmit` 和窄 `PreToolUse Bash`。当前便携性契约覆盖 Linux、macOS 和 WSL 中的 POSIX shell；不声明支持原生 Windows shell runtime。
+`assist` 不是第三套 overlay，也不会减少复制的 workflow 资产；它只从同一份 hook manifest 选择 `SessionStart` 和窄 `PreToolUse Bash`。当前便携性契约覆盖 Linux、macOS 和 WSL 中的 POSIX shell；不声明支持原生 Windows shell runtime。
 
-默认 `--profile full` 仍会复制 profile 内的 `.codex/hooks.json`，兼容旧接入方式。如果目标项目已有 hooks，推荐改用显式 merge，避免覆盖未知 hooks：
+为兼容旧接入方式，显式选择 `--profile full` 且不使用 `--merge-hooks` 时仍会安装 full hook 集。新接入优先选择 base；如果需要 hook，使用显式 merge，避免覆盖未知 hooks：
 
 ```bash
 ./starter-pack/scripts/apply-starter-pack.sh \
@@ -476,7 +483,7 @@ full profile 会启用较重的 planning automation，适合长期开发：
   --hook-root-strategy workspace-absolute
 ```
 
-hook manifest 只覆盖 full profile 的 `SessionStart` / `UserPromptSubmit` / 窄 `PreToolUse Bash` / `PostToolUse Bash` / `Stop` 五类入口。窄 `PreToolUse Bash` 只运行 sensitive guard，不做路径改写、长上下文注入或业务工具执行。`merge-hooks.py` 会移除 starter pack 自己管理的旧 dispatcher hooks，保留未知 hooks，并对 `Write|Edit` 这类当前不可靠 matcher 给 warning。
+hook manifest 为 full 声明 `SessionStart` / `UserPromptSubmit` / 窄 `PreToolUse Bash` / `PostToolUse Bash` / `Stop` 五类入口及每类的时间、输出、失败语义预算；assist 只声明前述的 `SessionStart` 与窄 `PreToolUse Bash`。窄 `PreToolUse Bash` 只运行 sensitive guard，不做路径改写、长上下文注入或业务工具执行。`merge-hooks.py` 会移除 starter pack 自己管理的旧 dispatcher hooks，保留未知 hooks，并对 `Write|Edit` 这类当前不可靠 matcher 给 warning。
 
 使用 `--merge-hooks` 且未显式传入 `--hook-root-strategy` 时，apply 脚本会先检查目标目录是否是 Git worktree：Git 项目继续使用 manifest 默认的 `git-root`；非 Git 目标自动使用 `workspace-absolute`，避免 hook 在 `git rev-parse --show-toplevel` 失败时退化成 `/.agents/scripts/hook-dispatch.sh`。
 
@@ -614,7 +621,7 @@ Structural Index Decision 使用以下模式：
 - tooling-router 可运行项目显式配置的只读 `graph-code-query`；不能在 run 模式自动刷新 Graphify、索引 CodeGraph 或启动 CodeGraph watch
 - 成功刷新后，再人工更新 `project-conventions.md` 里的 Graphify 状态和时间；CodeGraph 试点效果写入 `Structural Index Pilot Effect`，包含 ROI、freshness、source confirmation 和 reindex recommendation 字段
 - 成功刷新后，`graphify-out/REFRESH_METADATA.md` 会记录 `Source snapshots`；stale checker 优先用 snapshot 判断图谱是否过期，旧 metadata 才 fallback 到文件 mtime
-- 如果启用了 full profile，Stop hook 只会静默运行 stale checker 写入 `.agent-state/flags/graphify-stale.flag`，不会自动重建图谱；旧 `.agents/state/graphify-stale.flag` 只做兼容读取
+- 如果启用了 full profile，只有 bounded hook-critical fingerprint 已变化或已有 dirty flag 时，Stop hook 才会静默运行 stale checker 写入 `.agent-state/flags/graphify-stale.flag`；不会自动重建图谱，干净 Stop 不扫描 source roots；旧 `.agents/state/graphify-stale.flag` 不会被该 checker 读取或删除
 - `.codegraph/` 和 `codegraph-out/` 是本地派生索引 / 缓存，必须像 `graphify-out/` 一样排除默认搜索、context pack 和业务 Git。
 
 ## 复杂任务执行硬化

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -24,11 +25,50 @@ STRICT_REQUIRED_SECTIONS = {
     "validation": "Validation",
     "references boundary": "References Boundary",
 }
+WORKFLOW_METADATA_SECTION = "Workflow Metadata"
+WORKFLOW_METADATA_FIELDS = {
+    "scope",
+    "trigger_evidence",
+    "negative_trigger",
+    "precedence",
+    "conflicts",
+    "input_budget",
+    "output_contract",
+    "owner_source",
+    "source_digest",
+    "validation",
+}
 BROAD_TRIGGER_RE = re.compile(r"\b(always|every task|all tasks|any task)\b", re.IGNORECASE)
 PROJECT_SPECIFIC_RE = re.compile(
     r"(/home/|/mnt/|/var/www/|/opt/|/srv/|[A-Za-z]:\\|\b\d{1,3}(?:\.\d{1,3}){3}\b|[\w.-]+\.(?:local|internal|lan|corp)\b)",
     re.IGNORECASE,
 )
+TRIGGER_STOPWORDS = frozenset(
+    {
+        "a",
+        "an",
+        "and",
+        "any",
+        "by",
+        "complex",
+        "for",
+        "from",
+        "in",
+        "is",
+        "need",
+        "needs",
+        "of",
+        "on",
+        "or",
+        "task",
+        "tasks",
+        "the",
+        "to",
+        "when",
+        "with",
+    }
+)
+TRIGGER_TERM_RE = re.compile(r"[a-z0-9]+")
 
 
 def parse_scalar(value: str) -> str:
@@ -72,11 +112,138 @@ def has_section(text: str, section_name: str) -> bool:
     return bool(pattern.search(text))
 
 
-def validate_skill(skill_dir: Path, *, strict_quality: bool = False) -> list[str]:
+def section_text(text: str, section_name: str) -> str:
+    pattern = re.compile(
+        rf"^##+\s+{re.escape(section_name)}\s*$([\s\S]*?)(?=^##+\s|\Z)",
+        re.IGNORECASE | re.MULTILINE,
+    )
+    match = pattern.search(text)
+    return match.group(1) if match else ""
+
+
+def parse_workflow_metadata(text: str, skill_md: Path) -> tuple[dict[str, str], list[str]]:
+    section = section_text(text, WORKFLOW_METADATA_SECTION)
+    if not section:
+        return {}, [f"{skill_md}: missing required section '{WORKFLOW_METADATA_SECTION}'"]
+    table_lines = [line for line in section.splitlines() if line.strip().startswith("|")]
+    if len(table_lines) < 2:
+        return {}, [f"{skill_md}: Workflow Metadata must contain a field/value table"]
+
+    def cells(line: str) -> list[str]:
+        return [part.strip() for part in line.strip().strip("|").split("|")]
+
+    header = [cell.lower().replace(" ", "_") for cell in cells(table_lines[0])]
+    if header != ["field", "value"]:
+        return {}, [f"{skill_md}: Workflow Metadata table must use field/value columns"]
+    metadata: dict[str, str] = {}
+    errors: list[str] = []
+    for line_number, line in enumerate(table_lines[2:], start=3):
+        row = cells(line)
+        if len(row) != 2:
+            errors.append(f"{skill_md}: Workflow Metadata row {line_number} must have two columns")
+            continue
+        key = row[0].strip().lower().replace(" ", "_")
+        if not key:
+            errors.append(f"{skill_md}: Workflow Metadata row {line_number} has an empty field")
+            continue
+        if key in metadata:
+            errors.append(f"{skill_md}: Workflow Metadata repeats '{key}'")
+            continue
+        metadata[key] = row[1].strip()
+    return metadata, errors
+
+
+def owner_source_digest(root: Path, owner_source: str) -> tuple[str | None, list[str]]:
+    """Validate a repo-local owner link and return its whole-file digest.
+
+    The anchor makes the link human-specific; whole-file digests deliberately
+    force a small metadata refresh whenever the owning Gate Card changes.
+    """
+
+    if "#" not in owner_source:
+        return None, ["owner_source must include a #heading anchor"]
+    path_value, anchor = owner_source.split("#", 1)
+    path_value = path_value.strip()
+    anchor = anchor.strip()
+    if not path_value or not anchor:
+        return None, ["owner_source must contain a path and heading anchor"]
+    relative_path = Path(path_value)
+    if relative_path.is_absolute() or ".." in relative_path.parts:
+        return None, ["owner_source must stay under the project root"]
+    source_path = root / relative_path
+    try:
+        source_path.resolve(strict=False).relative_to(root.resolve())
+    except ValueError:
+        return None, ["owner_source escapes the project root"]
+    if not source_path.is_file():
+        return None, [f"owner_source file is missing: {path_value}"]
+    source_text = source_path.read_text(encoding="utf-8")
+    anchor_re = re.compile(rf"^#+\s+{re.escape(anchor)}\s*$", re.IGNORECASE | re.MULTILINE)
+    if not anchor_re.search(source_text):
+        return None, [f"owner_source heading is missing: {owner_source}"]
+    return hashlib.sha256(source_path.read_bytes()).hexdigest(), []
+
+
+def higher_precedence_targets(value: str) -> set[str]:
+    if value.strip().lower() in {"", "none", "not-needed"}:
+        return set()
+    match = re.fullmatch(r"higher-than\s*:\s*([a-z0-9][a-z0-9,\-\s]*)", value.strip(), re.IGNORECASE)
+    if not match:
+        return set()
+    return {item.strip() for item in match.group(1).split(",") if item.strip()}
+
+
+def mutually_exclusive_targets(value: str) -> set[str]:
+    if value.strip().lower() in {"", "none", "not-needed"}:
+        return set()
+    match = re.fullmatch(r"mutually-exclusive\s*:\s*([a-z0-9][a-z0-9,\-\s]*)", value.strip(), re.IGNORECASE)
+    if not match:
+        return set()
+    return {item.strip() for item in match.group(1).split(",") if item.strip()}
+
+
+def trigger_terms(value: str) -> set[str]:
+    """Return the bounded, meaningful English terms in trigger metadata.
+
+    Exact equality remains the strongest ambiguity signal.  This secondary
+    check deliberately catches only a two-or-more-term overlap, so a generic
+    word such as ``task`` cannot turn all local skills into a conflict.
+    Non-English trigger metadata still receives exact-match protection; its
+    semantic routing must be owned by an explicit Gate Card instead of an
+    unsafe tokenizer heuristic here.
+    """
+
+    return {
+        term
+        for term in TRIGGER_TERM_RE.findall(value.lower())
+        if len(term) >= 3 and term not in TRIGGER_STOPWORDS
+    }
+
+
+def has_precedence_cycle(graph: dict[str, set[str]]) -> bool:
+    visiting: set[str] = set()
+    visited: set[str] = set()
+
+    def visit(node: str) -> bool:
+        if node in visiting:
+            return True
+        if node in visited:
+            return False
+        visiting.add(node)
+        if any(visit(target) for target in graph.get(node, set())):
+            return True
+        visiting.remove(node)
+        visited.add(node)
+        return False
+
+    return any(visit(node) for node in graph)
+
+
+def validate_skill(skill_dir: Path, root: Path, *, strict_quality: bool = False) -> tuple[list[str], dict[str, str]]:
     errors: list[str] = []
     skill_md = skill_dir / "SKILL.md"
     if not skill_md.is_file():
-        return [f"{skill_dir}: missing SKILL.md"]
+        return [f"{skill_dir}: missing SKILL.md"], {}
 
     text = skill_md.read_text(encoding="utf-8")
     frontmatter, parse_errors = parse_frontmatter(text, skill_md)
@@ -110,11 +277,32 @@ def validate_skill(skill_dir: Path, *, strict_quality: bool = False) -> list[str
         if PROJECT_SPECIFIC_RE.search(text):
             errors.append(f"{skill_md}: project-specific literal must live in .agents/references, not SKILL.md")
 
+    metadata: dict[str, str] = {}
+    if strict_quality:
+        metadata, metadata_errors = parse_workflow_metadata(text, skill_md)
+        errors.extend(metadata_errors)
+        missing_fields = sorted(field for field in WORKFLOW_METADATA_FIELDS if not metadata.get(field, "").strip())
+        if missing_fields:
+            errors.append(f"{skill_md}: Workflow Metadata missing fields: {', '.join(missing_fields)}")
+        input_budget = metadata.get("input_budget", "")
+        if input_budget and not re.fullmatch(r"<=?\s*\d+\s+tokens?", input_budget, re.IGNORECASE):
+            errors.append(f"{skill_md}: Workflow Metadata input_budget must be a bounded token count")
+        owner_source = metadata.get("owner_source", "")
+        source_digest = metadata.get("source_digest", "")
+        if owner_source:
+            expected_digest, owner_errors = owner_source_digest(root, owner_source)
+            errors.extend(f"{skill_md}: Workflow Metadata {error}" for error in owner_errors)
+            if expected_digest is not None:
+                if not re.fullmatch(r"sha256:[0-9a-f]{64}", source_digest):
+                    errors.append(f"{skill_md}: Workflow Metadata source_digest must be sha256:<64 lowercase hex>")
+                elif source_digest != f"sha256:{expected_digest}":
+                    errors.append(f"{skill_md}: Workflow Metadata source_digest is stale for {owner_source}")
+
     for filename in DISALLOWED_AUX_FILES:
         if (skill_dir / filename).exists():
             errors.append(f"{skill_dir / filename}: auxiliary docs do not belong in a skill")
 
-    return errors
+    return errors, metadata
 
 
 def skill_dirs(root: Path) -> list[Path]:
@@ -155,8 +343,10 @@ def main(argv: list[str]) -> int:
 
     all_errors: list[str] = []
     passed: list[str] = []
+    metadata_by_skill: dict[str, dict[str, str]] = {}
     for directory in dirs:
-        errors = validate_skill(directory, strict_quality=args.strict_quality)
+        errors, metadata = validate_skill(directory, root, strict_quality=args.strict_quality)
+        metadata_by_skill[directory.name] = metadata
         if errors:
             all_errors.extend(errors)
         else:
@@ -164,12 +354,55 @@ def main(argv: list[str]) -> int:
             if args.format == "text":
                 print(f"pass: skill contract {directory.relative_to(root)}")
 
+    if args.strict_quality:
+        skill_names = set(metadata_by_skill)
+        precedence_graph: dict[str, set[str]] = {name: set() for name in skill_names}
+        exclusions: dict[str, set[str]] = {name: set() for name in skill_names}
+        for name, metadata in metadata_by_skill.items():
+            for target in higher_precedence_targets(metadata.get("precedence", "")):
+                if target not in skill_names:
+                    all_errors.append(f"{root / '.agents/skills' / name / 'SKILL.md'}: Workflow Metadata precedence references unknown skill '{target}'")
+                else:
+                    precedence_graph[name].add(target)
+            for target in mutually_exclusive_targets(metadata.get("conflicts", "")):
+                if target not in skill_names:
+                    all_errors.append(f"{root / '.agents/skills' / name / 'SKILL.md'}: Workflow Metadata conflicts references unknown skill '{target}'")
+                else:
+                    exclusions[name].add(target)
+        if has_precedence_cycle(precedence_graph):
+            all_errors.append("Workflow Metadata precedence contains a cycle")
+        ordered_names = sorted(skill_names)
+        for index, left in enumerate(ordered_names):
+            for right in ordered_names[index + 1 :]:
+                left_trigger = metadata_by_skill[left].get("trigger_evidence", "").strip().lower()
+                right_trigger = metadata_by_skill[right].get("trigger_evidence", "").strip().lower()
+                if not left_trigger or not right_trigger:
+                    continue
+                shared_terms = trigger_terms(left_trigger) & trigger_terms(right_trigger)
+                if left_trigger != right_trigger and len(shared_terms) < 2:
+                    continue
+                resolved = (
+                    right in precedence_graph[left]
+                    or left in precedence_graph[right]
+                    or right in exclusions[left]
+                    or left in exclusions[right]
+                )
+                if not resolved:
+                    overlap_detail = "share trigger_evidence" if left_trigger == right_trigger else (
+                        "share trigger terms: " + ", ".join(sorted(shared_terms))
+                    )
+                    all_errors.append(
+                        "Workflow Metadata ambiguous simultaneous trigger: "
+                        f"{left} and {right} {overlap_detail} without precedence or mutual exclusion"
+                    )
+
     result = {
         "status": "fail" if all_errors else "pass",
         "root": str(root),
         "strict_quality": args.strict_quality,
         "checked_skills": len(dirs),
         "passed": passed,
+        "workflow_metadata": metadata_by_skill if args.strict_quality else {},
         "errors": all_errors,
     }
     if args.format == "json":

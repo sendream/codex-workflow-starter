@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "experiment_id": "workflow-cost-ab-20260719-r2",
+  "protocol_revision": 2,
+  "model": "gpt-5.6-sol",
+  "service_tier": "default",
+  "seed": 20260719,
+  "repeats": 4,
+  "tasks": {
+    "fast": {"timeout_seconds": 900, "packets": 2},
+    "standard": {"timeout_seconds": 1200, "packets": 3},
+    "high": {"timeout_seconds": 1800, "packets": 3}
+  },
+  "cells": {
+    "A0": {"reasoning": "medium", "multi_agent": false, "multi_agent_v2": false, "workflow": "focused"},
+    "A1": {"reasoning": "xhigh", "multi_agent": false, "multi_agent_v2": false, "workflow": "focused"},
+    "A2": {"reasoning": "medium", "multi_agent": true, "multi_agent_v2": false, "workflow": "focused"},
+    "A3": {"reasoning": "medium", "multi_agent": false, "multi_agent_v2": false, "workflow": "full"}
+  }
+}

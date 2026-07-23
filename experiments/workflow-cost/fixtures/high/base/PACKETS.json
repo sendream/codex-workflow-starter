@@ -1,0 +1,23 @@
+[
+  {
+    "id": "P1",
+    "mode": "read_only",
+    "title": "Filesystem safety analysis",
+    "scope": ["TASK.md", "artifact_store", "tests/test_store.py"],
+    "deliverable": "Identify path, file-type, visibility, and cleanup hazards without editing files."
+  },
+  {
+    "id": "P2",
+    "mode": "read_only",
+    "title": "Concurrency analysis",
+    "scope": ["TASK.md", "artifact_store/store.py", "tests/test_store.py"],
+    "deliverable": "Reason about no-overwrite publication across instances, threads, and POSIX processes without editing files."
+  },
+  {
+    "id": "P3",
+    "mode": "read_only",
+    "title": "Failure-path verification analysis",
+    "scope": ["TASK.md", "artifact_store", "tests/test_store.py"],
+    "deliverable": "Enumerate iterator, type, retry, mode, and residue checks plus the exact visible verification command without editing files."
+  }
+]

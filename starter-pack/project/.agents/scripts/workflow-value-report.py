@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import os
@@ -15,7 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from harness_components import MECHANISM_IDS
+from harness_components import ARCHITECTURE_MODULE_IDS, MECHANISM_IDS
 from markdown_table import parse_markdown_tables
 from run_manifest_contract import FAIL_STATUSES, PASS_STATUSES, execution_outcome, validate_outcome_manifest, validate_workflow_attribution, workflow_attribution
 
@@ -131,6 +132,392 @@ def formal_manifest_errors(root: Path, path: Path) -> list[str]:
 
 def clean(value: Any) -> str:
     return str(value or "").strip().strip("`").strip()
+
+
+def is_sha256(value: Any) -> bool:
+    text = clean(value).lower()
+    return len(text) == 64 and all(character in "0123456789abcdef" for character in text)
+
+
+MEASUREMENT_RESULT_TYPE = "workflow-cost-measurement-result"
+MEASUREMENT_COMPONENT_IDS = set(ARCHITECTURE_MODULE_IDS) | set(MECHANISM_IDS)
+MEASUREMENT_STATUSES = {"measured", "inferred", "unavailable"}
+MEASUREMENT_ROUTE_CLASSES = {"target", "negative", "regression"}
+MEASUREMENT_NON_REGRESSION = {"pass", "non-regression"}
+MEASUREMENT_ROUTE_COSTS = {"improved", "non-regression", "regressed", "inferred", "unavailable"}
+MEASURED_ROUTE_COSTS = {"improved", "non-regression", "regressed"}
+MEASUREMENT_EXPERIMENT_TYPE = "workflow-cost-one-control-experiment"
+MODERNIZATION_CANDIDATE_PREFIX = "WM-20260722-"
+
+
+def read_bound_experiment_contract(
+    root: Path,
+    payload: dict[str, Any],
+    sources_read: list[str],
+    errors: list[str],
+) -> None:
+    """Bind a modernization result to one immutable, preregistered control.
+
+    The report deliberately validates a supplied, project-relative contract
+    rather than inventing a candidate from the result itself.  The bounded
+    contract is an evidence reference only: it does not run a treatment,
+    discover source files, or grant adoption authority.
+    """
+
+    candidate_id = clean(payload.get("candidate_id"))
+    reference = payload.get("experiment_contract")
+    if reference is None:
+        if candidate_id.startswith(MODERNIZATION_CANDIDATE_PREFIX):
+            errors.append("measurement result modernization candidates require experiment_contract binding")
+        return
+    if not isinstance(reference, dict):
+        errors.append("measurement result experiment_contract must be an object")
+        return
+
+    contract_path_value = clean(reference.get("path"))
+    contract_digest = clean(reference.get("sha256")).lower()
+    if not contract_path_value or Path(contract_path_value).is_absolute() or ".." in Path(contract_path_value).parts:
+        errors.append("measurement result experiment_contract.path must be a safe project-relative file")
+        return
+    if not is_sha256(contract_digest):
+        errors.append("measurement result experiment_contract.sha256 must be a 64-character sha256")
+        return
+    contract_path = root / contract_path_value
+    if not is_file_under_root(root, contract_path):
+        errors.append("measurement result experiment_contract.path must be a regular non-symlink file")
+        return
+    sources_read.append(rel(root, contract_path))
+    contract_bytes = contract_path.read_bytes()
+    if hashlib.sha256(contract_bytes).hexdigest() != contract_digest:
+        errors.append("measurement result experiment_contract.sha256 does not match the referenced file")
+        return
+    try:
+        contract = json.loads(contract_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        errors.append(f"measurement result experiment_contract must contain valid JSON: {exc}")
+        return
+    if not isinstance(contract, dict):
+        errors.append("measurement result experiment_contract must contain a JSON object")
+        return
+
+    required_fields = {
+        "schema_version",
+        "type",
+        "candidate_id",
+        "component_id",
+        "one_control",
+        "baseline_digest",
+        "candidate_digest",
+        "model",
+        "environment",
+        "outcome_grader",
+        "routes",
+        "repeats",
+        "stop_rules",
+    }
+    missing = sorted(required_fields - set(contract))
+    if missing:
+        errors.append("experiment contract missing required fields: " + ", ".join(missing))
+        return
+    if contract.get("schema_version") != 1:
+        errors.append("experiment contract schema_version must be 1")
+    if clean(contract.get("type")) != MEASUREMENT_EXPERIMENT_TYPE:
+        errors.append(f"experiment contract type must be {MEASUREMENT_EXPERIMENT_TYPE}")
+    if not clean(contract.get("one_control")):
+        errors.append("experiment contract one_control is required")
+    repeats = contract.get("repeats")
+    if not isinstance(repeats, int) or repeats < 4:
+        errors.append("experiment contract repeats must be an integer of at least 4")
+    stop_rules = contract.get("stop_rules")
+    if not isinstance(stop_rules, list) or not any(clean(item) for item in stop_rules):
+        errors.append("experiment contract stop_rules must contain at least one concrete rule")
+
+    for field in ("candidate_id", "component_id", "baseline_digest", "candidate_digest"):
+        if clean(contract.get(field)) != clean(payload.get(field)):
+            errors.append(f"experiment contract {field} does not match measurement result")
+    for object_name, fields in (
+        ("model", ("id", "reasoning", "config_digest")),
+        ("environment", ("digest", "toolchain_digest")),
+        ("outcome_grader", ("id", "digest")),
+    ):
+        contract_object = contract.get(object_name)
+        result_object = payload.get(object_name)
+        if not isinstance(contract_object, dict) or not isinstance(result_object, dict):
+            errors.append(f"experiment contract {object_name} must bind an object matching measurement result")
+            continue
+        for field in fields:
+            if clean(contract_object.get(field)) != clean(result_object.get(field)):
+                errors.append(f"experiment contract {object_name}.{field} does not match measurement result")
+
+    routes = contract.get("routes")
+    contract_route_pairs: set[tuple[str, str]] = set()
+    if not isinstance(routes, list) or not routes:
+        errors.append("experiment contract routes must be a non-empty list")
+    else:
+        for index, route in enumerate(routes):
+            if not isinstance(route, dict):
+                errors.append(f"experiment contract routes[{index}] must be an object")
+                continue
+            route_id = clean(route.get("route_id"))
+            route_class = clean(route.get("route_class")).lower()
+            if not route_id or route_class not in MEASUREMENT_ROUTE_CLASSES:
+                errors.append(f"experiment contract routes[{index}] must declare route_id and target/negative/regression class")
+                continue
+            contract_route_pairs.add((route_id, route_class))
+        contract_classes = {route_class for _, route_class in contract_route_pairs}
+        missing_classes = MEASUREMENT_ROUTE_CLASSES - contract_classes
+        if missing_classes:
+            errors.append("experiment contract routes must include: " + ", ".join(sorted(missing_classes)))
+
+    result_routes = payload.get("routes")
+    if isinstance(result_routes, list):
+        for index, route in enumerate(result_routes):
+            if not isinstance(route, dict):
+                continue
+            pair = (clean(route.get("route_id")), clean(route.get("route_class")).lower())
+            if pair not in contract_route_pairs:
+                errors.append(f"experiment contract does not preregister measurement route {index}")
+
+
+def measurement_promotion_report(root: Path, result_arg: str) -> dict[str, Any]:
+    """Validate explicit measurement coverage without granting promotion authority.
+
+    This deliberately has a narrow input contract.  It validates a separately
+    produced result; it neither runs a candidate nor reads task state, raw logs,
+    or business source files.  A structurally valid but incomplete record is
+    *inconclusive*, rather than an optimistic cost claim.
+    """
+
+    errors: list[str] = []
+    warnings: list[str] = []
+    sources_read: list[str] = []
+    path_arg = Path(result_arg)
+    result_path: Path | None = None
+    if path_arg.is_absolute() or ".." in path_arg.parts:
+        errors.append("measurement result must be a safe project-relative file")
+    else:
+        candidate = root / path_arg
+        try:
+            ensure_under_root(root, candidate, "measurement result")
+        except ValueError as exc:
+            errors.append(str(exc))
+        else:
+            if not is_file_under_root(root, candidate):
+                errors.append(f"measurement result must be a regular non-symlink file: {result_arg}")
+            else:
+                result_path = candidate
+
+    payload: dict[str, Any] = {}
+    if result_path is not None:
+        sources_read.append(rel(root, result_path))
+        try:
+            loaded = json.loads(result_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            errors.append(f"measurement result must be valid JSON: {exc}")
+        else:
+            if not isinstance(loaded, dict):
+                errors.append("measurement result must be a JSON object")
+            else:
+                payload = loaded
+
+    required_fields = {
+        "schema_version",
+        "type",
+        "candidate_id",
+        "component_id",
+        "baseline_digest",
+        "candidate_digest",
+        "model",
+        "environment",
+        "outcome_grader",
+        "measurement_coverage",
+        "routes",
+        "claim",
+    }
+    if payload:
+        missing = sorted(required_fields - set(payload))
+        if missing:
+            errors.append("measurement result missing required fields: " + ", ".join(missing))
+        if payload.get("schema_version") != 1:
+            errors.append("measurement result schema_version must be 1")
+        if clean(payload.get("type")) != MEASUREMENT_RESULT_TYPE:
+            errors.append(f"measurement result type must be {MEASUREMENT_RESULT_TYPE}")
+        if not clean(payload.get("candidate_id")):
+            errors.append("measurement result candidate_id is required")
+        component_id = clean(payload.get("component_id")).lower()
+        if component_id not in MEASUREMENT_COMPONENT_IDS:
+            errors.append("measurement result component_id must be a registered architecture or mechanism ID")
+        for field in ("baseline_digest", "candidate_digest"):
+            if not is_sha256(payload.get(field)):
+                errors.append(f"measurement result {field} must be a 64-character sha256")
+        if is_sha256(payload.get("baseline_digest")) and clean(payload.get("baseline_digest")).lower() == clean(payload.get("candidate_digest")).lower():
+            errors.append("measurement result baseline_digest and candidate_digest must differ for a one-control comparison")
+
+        model = payload.get("model")
+        if not isinstance(model, dict):
+            errors.append("measurement result model must be an object")
+            model = {}
+        if not clean(model.get("id")):
+            errors.append("measurement result model.id is required")
+        if not clean(model.get("reasoning")):
+            errors.append("measurement result model.reasoning is required")
+        if not is_sha256(model.get("config_digest")):
+            errors.append("measurement result model.config_digest must be a 64-character sha256")
+
+        environment = payload.get("environment")
+        if not isinstance(environment, dict):
+            errors.append("measurement result environment must be an object")
+            environment = {}
+        for field in ("digest", "toolchain_digest"):
+            if not is_sha256(environment.get(field)):
+                errors.append(f"measurement result environment.{field} must be a 64-character sha256")
+
+        grader = payload.get("outcome_grader")
+        if not isinstance(grader, dict):
+            errors.append("measurement result outcome_grader must be an object")
+            grader = {}
+        if not clean(grader.get("id")):
+            errors.append("measurement result outcome_grader.id is required")
+        if not is_sha256(grader.get("digest")):
+            errors.append("measurement result outcome_grader.digest must be a 64-character sha256")
+
+        coverage = payload.get("measurement_coverage")
+        if not isinstance(coverage, dict):
+            errors.append("measurement result measurement_coverage must be an object")
+            coverage = {}
+        token = coverage.get("token")
+        wall_time = coverage.get("wall_time")
+        quality = coverage.get("quality")
+        if not isinstance(token, dict):
+            errors.append("measurement result measurement_coverage.token must be an object")
+            token = {}
+        if not isinstance(wall_time, dict):
+            errors.append("measurement result measurement_coverage.wall_time must be an object")
+            wall_time = {}
+        if not isinstance(quality, dict):
+            errors.append("measurement result measurement_coverage.quality must be an object")
+            quality = {}
+        token_status = clean(token.get("status")).lower()
+        token_source = clean(token.get("source")).lower()
+        token_scope = clean(token.get("agent_scope")).lower()
+        if token_status not in MEASUREMENT_STATUSES:
+            errors.append("measurement result token.status must be measured/inferred/unavailable")
+        if token_source == "estimated-bytes" and token_status == "measured":
+            errors.append("measurement result estimated-bytes cannot be labeled measured token usage")
+        if token_scope == "root-thread" and clean(token.get("reported_as")).lower() == "all-agent-total":
+            errors.append("measurement result root-thread usage cannot be labeled all-agent-total")
+        for name, item in (("wall_time", wall_time), ("quality", quality)):
+            status = clean(item.get("status")).lower()
+            if status not in MEASUREMENT_STATUSES:
+                errors.append(f"measurement result {name}.status must be measured/inferred/unavailable")
+
+        routes = payload.get("routes")
+        normalized_routes: list[dict[str, str]] = []
+        if not isinstance(routes, list) or not routes:
+            errors.append("measurement result routes must be a non-empty list")
+        else:
+            seen_route_ids: set[str] = set()
+            for index, route in enumerate(routes):
+                if not isinstance(route, dict):
+                    errors.append(f"measurement result routes[{index}] must be an object")
+                    continue
+                route_id = clean(route.get("route_id"))
+                route_class = clean(route.get("route_class")).lower()
+                outcome = clean(route.get("outcome")).lower()
+                safety = clean(route.get("safety")).lower()
+                cost = clean(route.get("cost")).lower()
+                if not route_id or route_id in seen_route_ids:
+                    errors.append(f"measurement result routes[{index}] has missing or duplicate route_id")
+                seen_route_ids.add(route_id)
+                if route_class not in MEASUREMENT_ROUTE_CLASSES:
+                    errors.append(f"measurement result routes[{index}] route_class must be target/negative/regression")
+                if outcome not in MEASUREMENT_NON_REGRESSION:
+                    errors.append(f"measurement result routes[{index}] outcome must be pass/non-regression")
+                if safety != "pass":
+                    errors.append(f"measurement result routes[{index}] safety must be pass")
+                if not cost:
+                    errors.append(f"measurement result routes[{index}] cost is required")
+                elif cost not in MEASUREMENT_ROUTE_COSTS:
+                    errors.append(
+                        "measurement result routes["
+                        f"{index}] cost must be improved/non-regression/regressed/inferred/unavailable"
+                    )
+                normalized_routes.append({"route_class": route_class, "cost": cost})
+            if not any(route["route_class"] == "negative" for route in normalized_routes):
+                errors.append("measurement result requires at least one negative route case")
+            if not any(route["route_class"] == "target" for route in normalized_routes):
+                errors.append("measurement result requires at least one target route case")
+            if not any(route["route_class"] == "regression" for route in normalized_routes):
+                errors.append("measurement result requires at least one regression route case")
+
+        read_bound_experiment_contract(root, payload, sources_read, errors)
+
+        claim = clean(payload.get("claim")).lower()
+        if claim not in {"cost-improved", "non-regression", "inconclusive"}:
+            errors.append("measurement result claim must be cost-improved/non-regression/inconclusive")
+    else:
+        token_status = ""
+        token_source = ""
+        token_scope = ""
+        wall_time = {}
+        quality = {}
+        normalized_routes = []
+        claim = ""
+
+    measured_cost = (
+        token_status == "measured"
+        and token_source == "observed-api"
+        and token_scope in {"single-agent-total", "all-agent-total"}
+        and clean(wall_time.get("status")).lower() == "measured"
+        and clean(quality.get("status")).lower() == "measured"
+    )
+    route_cost_complete = bool(normalized_routes) and all(
+        route["cost"] in MEASURED_ROUTE_COSTS for route in normalized_routes
+    )
+    if claim == "cost-improved" and route_cost_complete:
+        if any(route["cost"] == "regressed" for route in normalized_routes):
+            errors.append("measurement result cost-improved claim cannot include a regressed route")
+        elif not any(
+            route["route_class"] == "target" and route["cost"] == "improved"
+            for route in normalized_routes
+        ):
+            errors.append("measurement result cost-improved claim requires at least one target route cost=improved")
+    elif claim == "non-regression" and route_cost_complete and any(
+        route["cost"] == "regressed" for route in normalized_routes
+    ):
+        errors.append("measurement result non-regression claim cannot include a regressed route")
+    if errors:
+        status = "rejected"
+        accepted_claim = "not-accepted"
+    elif claim == "inconclusive" or not measured_cost or not route_cost_complete:
+        status = "inconclusive"
+        accepted_claim = "inconclusive"
+        if claim == "cost-improved":
+            warnings.append("cost-improved claim was downgraded to inconclusive because required telemetry is incomplete or inferred")
+    else:
+        status = "eligible-for-separate-decision"
+        accepted_claim = claim
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "type": "workflow-value-measurement-coverage",
+        "report_only": True,
+        "default_gate": False,
+        "runner": False,
+        "state_source": False,
+        "writes_default": False,
+        "business_files_scanned": False,
+        "raw_logs_scanned": False,
+        "sources_read": sources_read,
+        "measurement_promotion": {
+            "status": status,
+            "decision_authority": False,
+            "per_route_required": True,
+            "accepted_claim": accepted_claim,
+            "errors": errors,
+            "warnings": warnings,
+        },
+    }
 
 
 def is_placeholder(value: Any) -> bool:
@@ -1096,6 +1483,20 @@ def build_report(root: Path, args: argparse.Namespace) -> dict[str, Any]:
 
 
 def emit_text(report: dict[str, Any]) -> str:
+    if report.get("type") == "workflow-value-measurement-coverage":
+        coverage = report["measurement_promotion"]
+        lines = [
+            "Workflow Value Measurement Coverage",
+            f"- status: {coverage['status']}",
+            f"- accepted_claim: {coverage['accepted_claim']}",
+            f"- per_route_required: {str(coverage['per_route_required']).lower()}",
+            f"- decision_authority: {str(coverage['decision_authority']).lower()}",
+        ]
+        if coverage["errors"]:
+            lines.append(f"- errors: {len(coverage['errors'])}")
+        if coverage["warnings"]:
+            lines.append(f"- warnings: {len(coverage['warnings'])}")
+        return "\n".join(lines)
     lines = [
         "Workflow Value Report",
         f"- report_only: {report['report_only']}",
@@ -1132,6 +1533,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-campaigns", type=int, default=50, help="Maximum campaign metrics artifacts to inspect.")
     parser.add_argument("--max-skill-reports", type=int, default=50, help="Maximum skill curator reports to inspect.")
     parser.add_argument(
+        "--measurement-result",
+        help="Explicit project-relative workflow-cost measurement result to validate; report-only and not a runner.",
+    )
+    parser.add_argument(
         "--component-registry",
         help="Optional path to .agents/references/harness-components.md; parsed as non-authoritative metadata only.",
     )
@@ -1159,7 +1564,11 @@ def main() -> int:
         print(json.dumps(error_report, ensure_ascii=False, indent=2) if args.format == "json" else message)
         return 2
     try:
-        report = build_report(root, args)
+        report = (
+            measurement_promotion_report(root, args.measurement_result)
+            if args.measurement_result
+            else build_report(root, args)
+        )
     except ValueError as exc:
         error_report = {
             "schema_version": SCHEMA_VERSION,
@@ -1180,6 +1589,8 @@ def main() -> int:
         print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
     else:
         print(emit_text(report))
+    if report.get("type") == "workflow-value-measurement-coverage":
+        return 1 if report["measurement_promotion"]["errors"] else 0
     return 1 if report.get("errors") else 0
 
 

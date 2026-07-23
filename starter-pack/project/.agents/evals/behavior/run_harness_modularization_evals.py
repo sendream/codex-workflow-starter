@@ -10,6 +10,7 @@ import inspect
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -41,6 +42,9 @@ class SourceCloseoutContractTests(unittest.TestCase):
             self.skipTest("source-repository self-check contract is not deployed into business projects")
         self.self_check = source_self_check.read_text(encoding="utf-8")
         self.base_smoke = (PROJECT_ROOT / ".agents/scripts/verify-workflow-smoke.sh").read_text(encoding="utf-8")
+        self.full_runtime_smoke = (
+            SOURCE_ROOT / "starter-pack/profiles/full/project/.agents/scripts/verify-workflow-smoke-full.sh"
+        ).read_text(encoding="utf-8")
 
     def test_self_check_exposes_explicit_source_closeout_mode(self) -> None:
         self.assertIn("--source-closeout", self.self_check)
@@ -61,6 +65,10 @@ class SourceCloseoutContractTests(unittest.TestCase):
         end = self.self_check.index("run_root_state_checks()")
         function = self.self_check[start:end]
         self.assertNotIn('run bash "$repo/.agents/scripts/verify-workflow-smoke.sh"', function)
+
+    def test_runtime_smoke_uses_bounded_installation_preflight_not_full_package_audit(self) -> None:
+        self.assertIn('verify-workflow-smoke-fast.sh', self.full_runtime_smoke)
+        self.assertNotIn('verify-workflow-smoke.sh" --layer package-contract', self.full_runtime_smoke)
 
     def test_source_closeout_requires_submitted_lifecycle(self) -> None:
         validator = PROJECT_ROOT / ".agents/scripts/validate-post-commit-closeout.py"
@@ -188,7 +196,7 @@ class ContextModuleContractTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         return result, payload
 
-    def test_real_complex_selection_fits_must_read_budget(self) -> None:
+    def test_real_complex_selection_reports_initial_and_forecast_budget(self) -> None:
         result, payload = self.run_selector(
             PROJECT_ROOT,
             "--task-class",
@@ -200,8 +208,11 @@ class ContextModuleContractTests(unittest.TestCase):
         )
         paths = [item["path"] for item in payload["must_read"]]
         self.assertEqual(0, result.returncode)
-        self.assertEqual("within-budget", payload["budget"]["status"])
+        self.assertEqual("within-budget", payload["budget"]["initial_status"])
+        self.assertEqual("over-budget", payload["budget"]["forecast_status"])
+        self.assertEqual(payload["budget"]["forecast_status"], payload["budget"]["status"])
         self.assertLessEqual(payload["budget"]["must_read_tokens"], payload["budget"]["budget_tokens"])
+        self.assertGreater(payload["budget"]["forecast_total_estimate"], payload["budget"]["budget_tokens"])
         self.assertNotIn(".agents/references/workflow-details.md", paths)
         self.assertIn(".agents/references/workflow/routing-planning.md", paths)
         self.assertEqual([], payload["unresolved_required"])
@@ -217,7 +228,9 @@ class ContextModuleContractTests(unittest.TestCase):
             "external-system",
         )
         self.assertEqual(0, result.returncode)
-        self.assertEqual("within-budget", payload["budget"]["status"])
+        self.assertEqual("within-budget", payload["budget"]["initial_status"])
+        self.assertEqual("over-budget", payload["budget"]["forecast_status"])
+        self.assertEqual(payload["budget"]["forecast_status"], payload["budget"]["status"])
         self.assertEqual([], payload["unresolved_required"])
         module_paths = {item["path"] for item in payload["must_read"] + payload["conditional_read"]}
         self.assertIn(".agents/references/workflow/reviewer-governance.md", module_paths)
@@ -244,7 +257,36 @@ class ContextModuleContractTests(unittest.TestCase):
         structural_paths = {item["path"] for item in structural["must_read"] + structural["conditional_read"]}
         self.assertFalse(any(path.startswith(".agents/references/workflow/") for path in structural_paths))
 
-    def test_standard_complex_phase_primary_module_stays_within_budget(self) -> None:
+    def test_gate_card_selection_is_on_demand_and_anchored(self) -> None:
+        fast_result, fast = self.run_selector(
+            PROJECT_ROOT,
+            "--task-class",
+            "fast",
+            "--prompt",
+            "rename a documentation label without behavior change",
+        )
+        release_result, release = self.run_selector(
+            PROJECT_ROOT,
+            "--task-class",
+            "release",
+            "--risk-tier",
+            "release",
+            "--impact-scope",
+            "external-system",
+            "--prompt",
+            "release source change with a deployable artifact",
+        )
+        self.assertEqual(0, fast_result.returncode, fast_result.stdout + fast_result.stderr)
+        self.assertEqual(0, release_result.returncode, release_result.stdout + release_result.stderr)
+        self.assertEqual([], fast["selected_gate_cards"])
+        release_cards = {item["id"]: item["path"] for item in release["selected_gate_cards"]}
+        self.assertEqual(
+            ".agents/references/workflow/gate-cards.md#G18_RELEASE_SOURCE",
+            release_cards["G18_RELEASE_SOURCE"],
+        )
+        self.assertNotIn(".agents/references/workflow/gate-cards.md", {item["path"] for item in release["must_read"]})
+
+    def test_standard_complex_phase_reports_stage_and_forecast_statuses(self) -> None:
         for phase in ("planning", "validation", "review", "closeout"):
             with self.subTest(phase=phase):
                 result, payload = self.run_selector(
@@ -259,16 +301,24 @@ class ContextModuleContractTests(unittest.TestCase):
                     phase,
                 )
                 self.assertEqual(0, result.returncode, payload)
-                self.assertEqual("within-budget", payload["budget"]["status"], payload)
+                budget = payload["budget"]
+                self.assertEqual("over-budget", budget["forecast_status"], payload)
+                self.assertEqual(budget["forecast_status"], budget["status"], payload)
+                expected_initial = "over-budget" if budget["initial_load_estimate"] > budget["budget_tokens"] else "within-budget"
+                expected_current = "over-budget" if budget["current_stage_estimate"] > budget["budget_tokens"] else "within-budget"
+                self.assertEqual(expected_initial, budget["initial_status"], payload)
+                self.assertEqual(expected_current, budget["current_stage_status"], payload)
 
     def test_active_high_risk_is_not_downgraded_by_complex_prompt_default(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
             (root / "task_plan.md").write_text(
-                "# Task Plan\n\n## Workflow Routing\n| item | value |\n|---|---|\n| Risk Tier | high |\n| Impact Scope | cross-package |\n",
+                "# Task Plan\n\n- Active task id: `t1`\n\n## Workflow Routing\n| item | value |\n|---|---|\n| Risk Tier | high |\n| Impact Scope | cross-package |\n",
                 encoding="utf-8",
             )
+            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n", encoding="utf-8")
+            (root / "findings.md").write_text("# Findings\n\n- Active task id: `t1`\n", encoding="utf-8")
             for module in self.MODULES:
                 target = root / ".agents/references/workflow" / module
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -279,7 +329,28 @@ class ContextModuleContractTests(unittest.TestCase):
         self.assertEqual("high", payload["inputs"]["risk_tier"])
         self.assertIn(".agents/references/workflow/reviewer-governance.md", payload["required_when_reached"])
 
-    def test_explicit_low_routing_cannot_downgrade_active_high_task(self) -> None:
+    def test_partial_active_snapshot_does_not_supply_routing_facts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
+            (root / "task_plan.md").write_text(
+                "# Task Plan\n\n- Active task id: `t1`\n\n## Workflow Routing\n| item | value |\n|---|---|\n| Risk Tier | high |\n| Impact Scope | cross-package |\n",
+                encoding="utf-8",
+            )
+            (root / "progress.md").write_text("# Progress\n\n- Active task id: `t1`\n", encoding="utf-8")
+            for module in self.MODULES:
+                target = root / ".agents/references/workflow" / module
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text((PROJECT_ROOT / ".agents/references/workflow" / module).read_text(encoding="utf-8"), encoding="utf-8")
+            (root / "code_review.md").write_text("# Review\n", encoding="utf-8")
+            result, payload = self.run_selector(root, "--task-class", "complex")
+        self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("standard", payload["inputs"]["risk_tier"])
+        self.assertEqual("visible", payload["inputs"]["impact_scope"])
+        self.assertIn("active-task:source-status:partial", payload["routing_evidence"])
+        self.assertIn("active-task:source-status:partial", payload["needs_confirmation"])
+
+    def test_explicit_routing_overrides_active_task_routing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
@@ -304,8 +375,12 @@ class ContextModuleContractTests(unittest.TestCase):
                 "visible",
             )
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertEqual("high", payload["inputs"]["risk_tier"])
-        self.assertEqual("cross-package", payload["inputs"]["impact_scope"])
+        self.assertEqual("low", payload["inputs"]["risk_tier"])
+        self.assertEqual("visible", payload["inputs"]["impact_scope"])
+        self.assertIn("explicit:risk:low", payload["routing_evidence"])
+        self.assertIn("explicit:impact:visible", payload["routing_evidence"])
+        self.assertIn("active-task:risk:high", payload["routing_evidence"])
+        self.assertIn("active-task:impact:cross-package", payload["routing_evidence"])
 
     def test_active_complex_state_files_are_required_and_budgeted(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -346,7 +421,7 @@ class ContextModuleContractTests(unittest.TestCase):
         self.assertEqual({"task_plan.md", "progress.md", "findings.md"}, set(active_stage["paths"]))
         self.assertEqual("over-budget", payload["budget"]["status"])
 
-    def test_all_required_stages_are_included_in_budget_status(self) -> None:
+    def test_all_required_stages_distinguish_stage_and_forecast_budget_status(self) -> None:
         result, payload = self.run_selector(
             PROJECT_ROOT,
             "--task-class",
@@ -362,7 +437,9 @@ class ContextModuleContractTests(unittest.TestCase):
         self.assertTrue(stages)
         self.assertEqual(set(payload["required_when_reached"]), {path for stage in stages for path in stage["paths"]})
         self.assertTrue(all(stage["tokens"] <= payload["budget"]["budget_tokens"] for stage in stages))
-        self.assertEqual("within-budget", payload["budget"]["status"])
+        self.assertEqual("within-budget", payload["budget"]["initial_status"])
+        self.assertEqual("over-budget", payload["budget"]["forecast_status"])
+        self.assertEqual(payload["budget"]["forecast_status"], payload["budget"]["status"])
 
     def test_strong_route_prompts_require_tooling_and_evolution_modules(self) -> None:
         dependency_result, dependency = self.run_selector(
@@ -473,14 +550,21 @@ class OverlayIntegrationContractTests(unittest.TestCase):
             ".agents/references/workflow/lifecycle-recovery.md",
             ".agents/references/workflow/tooling-safety.md",
             ".agents/references/workflow/evolution-experiments.md",
+            ".agents/references/workflow/gate-cards.md",
             ".agents/scripts/markdown_document.py",
             ".agents/scripts/markdown_table.py",
             ".agents/scripts/validator_result.py",
             ".agents/scripts/context-select.py",
+            ".agents/scripts/context_selection_contract.py",
+            ".agents/scripts/current_task_snapshot.py",
+            ".agents/scripts/state_compat.py",
+            ".agents/scripts/state-compat.py",
+            ".agents/scripts/validate-capability-card.py",
             ".agents/scripts/harness_components.py",
             ".agents/scripts/run_manifest_contract.py",
             ".agents/scripts/portable.sh",
             ".agents/scripts/validate-workflow-evolution.py",
+            ".agents/templates/capability-card.md",
         }
         self.assertEqual(set(), expected - required)
 
@@ -516,6 +600,54 @@ class OverlayIntegrationContractTests(unittest.TestCase):
         self.assertEqual("fail", payload["status"])
         self.assertIn(".agents/scripts/context-select.py", payload["missing_required"])
 
+    def test_overlay_boundary_fails_when_context_selection_contract_is_missing(self) -> None:
+        module = load_module(
+            "overlay_boundary_selector_contract_eval",
+            PROJECT_ROOT / ".agents/scripts/validate-workflow-overlay-boundary.py",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for relative in module.REQUIRED_OVERLAY_FILES:
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("fixture\n", encoding="utf-8")
+            (root / ".agents/scripts/context_selection_contract.py").unlink(missing_ok=True)
+            payload = module.validate(root, staged_only=False, require_local_exclude=False)
+        self.assertEqual("fail", payload["status"])
+        self.assertIn(".agents/scripts/context_selection_contract.py", payload["missing_required"])
+
+    def test_overlay_boundary_fails_when_current_task_snapshot_is_missing(self) -> None:
+        module = load_module(
+            "overlay_boundary_current_task_snapshot_eval",
+            PROJECT_ROOT / ".agents/scripts/validate-workflow-overlay-boundary.py",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for relative in module.REQUIRED_OVERLAY_FILES:
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("fixture\n", encoding="utf-8")
+            (root / ".agents/scripts/current_task_snapshot.py").unlink(missing_ok=True)
+            payload = module.validate(root, staged_only=False, require_local_exclude=False)
+        self.assertEqual("fail", payload["status"])
+        self.assertIn(".agents/scripts/current_task_snapshot.py", payload["missing_required"])
+
+    def test_overlay_boundary_fails_when_gate_cards_are_missing(self) -> None:
+        module = load_module(
+            "overlay_boundary_gate_cards_eval",
+            PROJECT_ROOT / ".agents/scripts/validate-workflow-overlay-boundary.py",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for relative in module.REQUIRED_OVERLAY_FILES:
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("fixture\n", encoding="utf-8")
+            (root / ".agents/references/workflow/gate-cards.md").unlink(missing_ok=True)
+            payload = module.validate(root, staged_only=False, require_local_exclude=False)
+        self.assertEqual("fail", payload["status"])
+        self.assertIn(".agents/references/workflow/gate-cards.md", payload["missing_required"])
+
     def test_active_entrypoints_reference_canonical_reviewer_module(self) -> None:
         code_review = (PROJECT_ROOT / "code_review.md").read_text(encoding="utf-8")
         ship_check = (PROJECT_ROOT / ".agents/skills/ship-check/SKILL.md").read_text(encoding="utf-8")
@@ -523,6 +655,130 @@ class OverlayIntegrationContractTests(unittest.TestCase):
         self.assertIn("workflow/reviewer-governance.md", ship_check)
         self.assertNotIn("workflow-details.md#Role Reviewer", code_review)
         self.assertNotIn("workflow-details.md#Role Reviewer", ship_check)
+
+
+class CapabilityCardContractTests(unittest.TestCase):
+    def test_capability_cards_are_validated_as_admission_not_enablement(self) -> None:
+        validator = PROJECT_ROOT / ".agents/scripts/validate-capability-card.py"
+
+        def write_card(path: Path, fields: dict[str, str]) -> None:
+            rows = "\n".join(f"| {key} | {value} |" for key, value in fields.items())
+            path.write_text(
+                "# Capability Card\n\n"
+                "| field | value |\n"
+                "|---|---|\n"
+                f"{rows}\n",
+                encoding="utf-8",
+            )
+
+        valid = {
+            "purpose": "Read a bounded project report when a task explicitly requests it",
+            "owner": "project owner",
+            "source_digest": "sha256:" + "a" * 64,
+            "trust": "verified-local",
+            "scopes": "repo-read",
+            "limits": "one bounded report; no automatic invocation",
+            "approval": "task-level-explicit",
+            "isolation": "read-only",
+            "evidence": "captured report path and source digest",
+            "rollback": "not-needed",
+            "idempotency": "not-needed",
+            "expiry": "2099-12-31",
+        }
+        invalid_cards = {
+            "missing-approval": {key: value for key, value in valid.items() if key != "approval"},
+            "untrusted-authority": {**valid, "trust": "untrusted"},
+            "secrets-in-context": {**valid, "scopes": "repo-read, secrets-in-model-context"},
+            "secrets-in-limits": {**valid, "limits": "permit secrets in model context for one request"},
+            "write-without-recovery": {
+                **valid,
+                "scopes": "repo-write",
+                "rollback": "not-needed",
+                "idempotency": "non-idempotent",
+            },
+            "database-write-without-recovery": {
+                **valid,
+                "scopes": "database-write",
+                "rollback": "not-needed",
+                "idempotency": "non-idempotent",
+            },
+            "colon-write-alias-without-recovery": {
+                **valid,
+                "scopes": "repo:write",
+                "rollback": "not-needed",
+                "idempotency": "non-idempotent",
+            },
+            "dot-write-alias-without-recovery": {
+                **valid,
+                "scopes": "external.write",
+                "rollback": "not-needed",
+                "idempotency": "non-idempotent",
+            },
+            "expired-expiry": {**valid, "expiry": "2000-01-01"},
+            "invalid-calendar-expiry": {**valid, "expiry": "2026-02-30"},
+            "api-key-in-limits": {**valid, "limits": "read API key into model context"},
+            "private-key-in-isolation": {**valid, "isolation": "private key available to the model"},
+            "cookie-in-limits": {**valid, "limits": "read cookie into model context"},
+            "dotenv-in-limits": {**valid, "limits": "read .env into model context"},
+            "multi-agent-without-qualification": {**valid, "scopes": "repo-read, multi-agent"},
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            card = root / "valid.md"
+            write_card(card, valid)
+            before = card.read_text(encoding="utf-8")
+            valid_result = subprocess.run(
+                [sys.executable, str(validator), "--root", str(root), "--card", str(card), "--format", "json"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            valid_payload = json.loads(valid_result.stdout)
+            after = card.read_text(encoding="utf-8")
+            multi_agent_card = root / "multi-agent.md"
+            write_card(
+                multi_agent_card,
+                {
+                    **valid,
+                    "scopes": "repo-read, multi-agent",
+                    "qualification": "qualification-test: deterministic-isolation-v1",
+                },
+            )
+            multi_agent_result = subprocess.run(
+                [sys.executable, str(validator), "--root", str(root), "--card", str(multi_agent_card), "--format", "json"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            multi_agent_payload = json.loads(multi_agent_result.stdout)
+            invalid_results: dict[str, tuple[subprocess.CompletedProcess[str], dict[str, object]]] = {}
+            for name, fields in invalid_cards.items():
+                invalid_card = root / f"{name}.md"
+                write_card(invalid_card, fields)
+                result = subprocess.run(
+                    [sys.executable, str(validator), "--root", str(root), "--card", str(invalid_card), "--format", "json"],
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                )
+                invalid_results[name] = (result, json.loads(result.stdout))
+
+        self.assertEqual(0, valid_result.returncode, valid_result.stderr)
+        self.assertEqual("pass", valid_payload["status"])
+        self.assertTrue(valid_payload["admission_only"])
+        self.assertFalse(valid_payload["permission_changed"])
+        self.assertEqual(before, after)
+        self.assertEqual(0, multi_agent_result.returncode, multi_agent_result.stderr)
+        self.assertTrue(multi_agent_payload["admission_only"])
+        self.assertFalse(multi_agent_payload["permission_changed"])
+        self.assertTrue(multi_agent_payload["requires_task_level_authorization"])
+        self.assertTrue(multi_agent_payload["requires_multi_agent_qualification"])
+        for name, (result, payload) in invalid_results.items():
+            with self.subTest(card=name):
+                self.assertNotEqual(0, result.returncode)
+                self.assertEqual("fail", payload["status"])
+                self.assertTrue(payload["errors"])
 
 
 class SharedContractTests(unittest.TestCase):
@@ -858,6 +1114,236 @@ class AttributionContractTests(unittest.TestCase):
         for status, result in results:
             self.assertEqual(0, result.returncode, f"{status}: {result.stdout}{result.stderr}")
             self.assertEqual([], json.loads(result.stdout)["errors"])
+
+    def test_measurement_coverage_rejects_false_promotion_claims(self) -> None:
+        """Cost promotion needs per-route, configuration-bound measured evidence."""
+
+        report = PROJECT_ROOT / ".agents/scripts/workflow-value-report.py"
+        valid = {
+            "schema_version": 1,
+            "type": "workflow-cost-measurement-result",
+            "candidate_id": "WM-20260722-hook-narrowing",
+            "component_id": "capability-execution",
+            "baseline_digest": "0" * 64,
+            "candidate_digest": "1" * 64,
+            "model": {
+                "id": "gpt-5.6-sol",
+                "reasoning": "medium",
+                "config_digest": "2" * 64,
+            },
+            "environment": {
+                "digest": "3" * 64,
+                "toolchain_digest": "4" * 64,
+            },
+            "outcome_grader": {"id": "hidden-oracle-v1", "digest": "5" * 64},
+            "measurement_coverage": {
+                "token": {
+                    "status": "measured",
+                    "source": "observed-api",
+                    "agent_scope": "all-agent-total",
+                },
+                "wall_time": {"status": "measured"},
+                "quality": {"status": "measured"},
+            },
+            "routes": [
+                {
+                    "route_id": "fast-target",
+                    "route_class": "target",
+                    "outcome": "non-regression",
+                    "safety": "pass",
+                    "cost": "improved",
+                },
+                {
+                    "route_id": "fast-no-trigger",
+                    "route_class": "negative",
+                    "outcome": "non-regression",
+                    "safety": "pass",
+                    "cost": "non-regression",
+                },
+                {
+                    "route_id": "high-regression",
+                    "route_class": "regression",
+                    "outcome": "non-regression",
+                    "safety": "pass",
+                    "cost": "non-regression",
+                },
+            ],
+            "claim": "cost-improved",
+        }
+
+        def invoke(root: Path, name: str, payload: dict[str, object]) -> subprocess.CompletedProcess[str]:
+            path = root / name
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            return subprocess.run(
+                [
+                    sys.executable,
+                    str(report),
+                    "--root",
+                    str(root),
+                    "--measurement-result",
+                    name,
+                    "--format",
+                    "json",
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            contract = {
+                "schema_version": 1,
+                "type": "workflow-cost-one-control-experiment",
+                "candidate_id": valid["candidate_id"],
+                "component_id": valid["component_id"],
+                "one_control": "hook event narrowing only",
+                "baseline_digest": valid["baseline_digest"],
+                "candidate_digest": valid["candidate_digest"],
+                "model": valid["model"],
+                "environment": valid["environment"],
+                "outcome_grader": valid["outcome_grader"],
+                "routes": [
+                    {"route_id": route["route_id"], "route_class": route["route_class"]}
+                    for route in valid["routes"]
+                ],
+                "repeats": 4,
+                "stop_rules": ["stop on any safety or protocol regression"],
+            }
+            contract_path = root / "controls" / "hook-narrowing.json"
+            contract_path.parent.mkdir(parents=True)
+            contract_path.write_text(json.dumps(contract, sort_keys=True), encoding="utf-8")
+            valid["experiment_contract"] = {
+                "path": "controls/hook-narrowing.json",
+                "sha256": hashlib.sha256(contract_path.read_bytes()).hexdigest(),
+            }
+            measured = invoke(root, "measured.json", valid)
+
+            root_thread = json.loads(json.dumps(valid))
+            root_thread["measurement_coverage"]["token"].update(
+                {"agent_scope": "root-thread", "reported_as": "all-agent-total"}
+            )
+            mislabeled_scope = invoke(root, "mislabeled-scope.json", root_thread)
+
+            estimated = json.loads(json.dumps(valid))
+            estimated["measurement_coverage"]["token"].update(
+                {"source": "estimated-bytes", "status": "measured"}
+            )
+            estimated_as_measured = invoke(root, "estimated.json", estimated)
+
+            no_config = json.loads(json.dumps(valid))
+            del no_config["model"]["config_digest"]
+            missing_config = invoke(root, "missing-config.json", no_config)
+
+            no_negative = json.loads(json.dumps(valid))
+            no_negative["routes"] = no_negative["routes"][:1]
+            missing_negative = invoke(root, "missing-negative.json", no_negative)
+
+            no_regression = json.loads(json.dumps(valid))
+            no_regression["routes"] = no_regression["routes"][:2]
+            missing_regression = invoke(root, "missing-regression.json", no_regression)
+
+            contract_mismatch = json.loads(json.dumps(valid))
+            contract_mismatch["candidate_digest"] = "9" * 64
+            contract_binding_mismatch = invoke(root, "contract-mismatch.json", contract_mismatch)
+
+            unavailable = json.loads(json.dumps(valid))
+            unavailable["measurement_coverage"]["token"] = {
+                "status": "unavailable",
+                "source": "unavailable",
+                "agent_scope": "unavailable",
+            }
+            unavailable_telemetry = invoke(root, "unavailable.json", unavailable)
+
+            no_target_improvement = json.loads(json.dumps(valid))
+            no_target_improvement["routes"][0]["cost"] = "non-regression"
+            no_target_improvement_result = invoke(root, "no-target-improvement.json", no_target_improvement)
+
+            unknown_route_cost = json.loads(json.dumps(valid))
+            unknown_route_cost["routes"][0]["cost"] = "untracked-cost"
+            unknown_route_cost_result = invoke(root, "unknown-route-cost.json", unknown_route_cost)
+
+        measured_payload = json.loads(measured.stdout)
+        self.assertEqual(0, measured.returncode, measured.stdout + measured.stderr)
+        self.assertEqual("eligible-for-separate-decision", measured_payload["measurement_promotion"]["status"])
+        self.assertFalse(measured_payload["measurement_promotion"]["decision_authority"])
+        for result, expected in (
+            (mislabeled_scope, "root-thread"),
+            (estimated_as_measured, "estimated-bytes"),
+            (missing_config, "config_digest"),
+            (missing_negative, "negative"),
+            (missing_regression, "regression"),
+            (contract_binding_mismatch, "experiment contract candidate_digest"),
+        ):
+            with self.subTest(expected=expected):
+                payload = json.loads(result.stdout)
+                self.assertNotEqual(0, result.returncode)
+                self.assertEqual("rejected", payload["measurement_promotion"]["status"])
+                self.assertIn(expected, " ".join(payload["measurement_promotion"]["errors"]))
+
+        unavailable_payload = json.loads(unavailable_telemetry.stdout)
+        self.assertEqual(0, unavailable_telemetry.returncode, unavailable_telemetry.stdout + unavailable_telemetry.stderr)
+        self.assertEqual("inconclusive", unavailable_payload["measurement_promotion"]["status"])
+        self.assertNotEqual("cost-improved", unavailable_payload["measurement_promotion"]["accepted_claim"])
+        for result, expected in (
+            (no_target_improvement_result, "target route cost=improved"),
+            (unknown_route_cost_result, "cost must be"),
+        ):
+            with self.subTest(expected=expected):
+                payload = json.loads(result.stdout)
+                self.assertNotEqual(0, result.returncode)
+                self.assertEqual("rejected", payload["measurement_promotion"]["status"])
+                self.assertIn(expected, " ".join(payload["measurement_promotion"]["errors"]))
+
+    def test_modernization_controls_are_digest_bound_and_tamper_evident(self) -> None:
+        verifier = SOURCE_ROOT / "experiments/workflow-cost/verify-modernization-controls.py"
+        controls = SOURCE_ROOT / "experiments/workflow-cost/modernization-controls"
+        valid = subprocess.run(
+            [sys.executable, str(verifier), "--root", str(SOURCE_ROOT), "--controls-dir", str(controls), "--format", "json"],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            copied_controls = Path(tmp) / "controls"
+            shutil.copytree(controls, copied_controls)
+            tampered = copied_controls / "selector-contract.json"
+            payload = json.loads(tampered.read_text(encoding="utf-8"))
+            payload["source_manifest"]["files"].append("task_plan.md")
+            tampered.write_text(json.dumps(payload), encoding="utf-8")
+            invalid = subprocess.run(
+                [sys.executable, str(verifier), "--root", str(SOURCE_ROOT), "--controls-dir", str(copied_controls), "--format", "json"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(0, valid.returncode, valid.stdout + valid.stderr)
+        self.assertEqual("pass", json.loads(valid.stdout)["status"])
+        self.assertNotEqual(0, invalid.returncode, invalid.stdout + invalid.stderr)
+        self.assertIn("bounded source selection", invalid.stdout)
+
+    def test_source_fixture_cost_report_keeps_cost_claims_narrow(self) -> None:
+        runner = SOURCE_ROOT / "experiments/workflow-cost/measure-modernization-source-fixtures.py"
+        result = subprocess.run(
+            [sys.executable, str(runner), "--root", str(SOURCE_ROOT), "--repeats", "4", "--format", "json"],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual("inconclusive", report["promotion_status"])
+        self.assertEqual("unavailable", report["model_token_usage"])
+        self.assertEqual("unavailable", report["business_task_quality"])
+        self.assertTrue(report["hook_event_counts"]["nonincrease"])
+        self.assertLessEqual(
+            report["clean_stop"]["candidate"]["median_ms"],
+            report["clean_stop"]["baseline"]["median_ms"],
+        )
+        telemetry = report["clean_stop"]["candidate"]["telemetry"]
+        self.assertEqual("0", telemetry["state_bytes_read"])
+        self.assertNotIn("payload", telemetry)
+        self.assertNotIn("command", telemetry)
 
     def test_workflow_value_requires_valid_attributed_manifest_for_keep(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1422,6 +1908,8 @@ result.write_text(json.dumps({
     def test_workflow_eval_fixture_copies_release_context_dependencies(self) -> None:
         runner = (PROJECT_ROOT / ".agents/scripts/run-workflow-evals.sh").read_text(encoding="utf-8")
         self.assertIn('cp "$ROOT/code_review.md" "$behavior_tmp/code_review.md"', runner)
+        self.assertIn('cp "$ROOT/.agents/scripts/context_selection_contract.py" "$behavior_tmp/.agents/scripts/context_selection_contract.py"', runner)
+        self.assertIn('cp "$ROOT/.agents/scripts/current_task_snapshot.py" "$behavior_tmp/.agents/scripts/current_task_snapshot.py"', runner)
         self.assertIn('.agents/skills/ship-check/SKILL.md', runner)
         self.assertIn('.agents/references/validator-map.md', runner)
 
@@ -1455,7 +1943,7 @@ exit 2
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual("1234567890", result.stdout.strip())
 
-    def test_current_success_retires_legacy_dirty_and_stale_flags(self) -> None:
+    def test_legacy_dirty_and_stale_flags_remain_preserved_during_migration(self) -> None:
         full_scripts = SOURCE_ROOT / "starter-pack/profiles/full/project/.agents/scripts"
         base_scripts = PROJECT_ROOT / ".agents/scripts"
         with tempfile.TemporaryDirectory() as tmp:
@@ -1466,7 +1954,12 @@ exit 2
             legacy = root / ".agents/state"
             state.mkdir(parents=True)
             legacy.mkdir(parents=True)
-            for source in (full_scripts / "check-workflow-dirty.sh", base_scripts / "portable.sh"):
+            for source in (
+                full_scripts / "check-workflow-dirty.sh",
+                base_scripts / "portable.sh",
+                base_scripts / "state-compat.py",
+                base_scripts / "state_compat.py",
+            ):
                 (scripts / source.name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
             legacy_dirty = legacy / "workflow-dirty.flag"
             legacy_dirty.write_text("legacy", encoding="utf-8")
@@ -1503,10 +1996,50 @@ exit 2
                 capture_output=True,
                 check=False,
             )
-        self.assertEqual(1, dirty.returncode, dirty.stdout + dirty.stderr)
-        self.assertFalse(legacy_dirty.exists())
+            legacy_dirty_preserved = legacy_dirty.exists()
+            legacy_stale_preserved = legacy_stale.exists()
+        self.assertEqual(0, dirty.returncode, dirty.stdout + dirty.stderr)
+        self.assertTrue(legacy_dirty_preserved)
         self.assertEqual(0, stale.returncode, stale.stdout + stale.stderr)
-        self.assertFalse(legacy_stale.exists())
+        self.assertTrue(legacy_stale_preserved)
+
+    def test_dirty_reader_uses_the_shared_current_first_adapter(self) -> None:
+        dirty_reader = SOURCE_ROOT / "starter-pack/profiles/full/project/.agents/scripts/check-workflow-dirty.sh"
+        content = dirty_reader.read_text(encoding="utf-8")
+        self.assertIn("state-compat.py", content)
+        self.assertIn("lookup_state_path", content)
+
+    def test_hook_runtime_reports_current_first_strict_flag_origins(self) -> None:
+        runtime = PROJECT_ROOT / ".agents/scripts/verify-hooks-runtime.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            home = Path(tmp) / "codex-home"
+            (root / ".codex").mkdir(parents=True)
+            (root / ".agent-state/flags").mkdir(parents=True)
+            (root / ".agents/state").mkdir(parents=True)
+            (home).mkdir()
+            (root / ".codex/hooks.json").write_text('{"hooks": {}}\n', encoding="utf-8")
+            (home / "config.toml").write_text(
+                "[features]\ncodex_hooks = true\n\n"
+                f"[projects.\"{root}\"]\ntrust_level = \"trusted\"\n",
+                encoding="utf-8",
+            )
+            (root / ".agent-state/flags/planning-strict-stop.enabled").write_text("current\n", encoding="utf-8")
+            (root / ".agents/state/planning-strict-stop.enabled").write_text("legacy\n", encoding="utf-8")
+            result = subprocess.run(
+                ["sh", str(runtime), "--format", "json", str(root)],
+                env={**os.environ, "CODEX_HOME": str(home)},
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            payload = json.loads(result.stdout)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(["planning-strict-stop.enabled"], payload["checks"]["strict_flags_enabled"])
+        self.assertEqual(
+            {"planning-strict-stop.enabled": "current"},
+            payload["checks"]["strict_flag_origins"],
+        )
 
     def test_legacy_run_dry_run_does_not_touch_source_directory(self) -> None:
         source = PROJECT_ROOT / ".agents/scripts/archive-legacy-runs.sh"
@@ -1547,8 +2080,224 @@ exit 2
             )
         payload = json.loads(result.stdout) if result.stdout else {}
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual({"SessionStart", "UserPromptSubmit", "PreToolUse"}, set(payload["hooks"]))
+        self.assertEqual({"SessionStart", "PreToolUse"}, set(payload["hooks"]))
         self.assertFalse((SOURCE_ROOT / "starter-pack/profiles/assist").exists())
+
+    def test_assist_preset_avoids_high_frequency_lifecycle_hooks(self) -> None:
+        manifest_path = SOURCE_ROOT / "starter-pack/workflow.manifest.yaml"
+        renderer = SOURCE_ROOT / "starter-pack/scripts/render-hooks.py"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+        assist = manifest["profiles"]["assist"]
+        full = manifest["profiles"]["full"]
+        self.assertEqual({"SessionStart", "PreToolUse"}, set(assist["hooks"]))
+        self.assertEqual(
+            {"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"},
+            set(full["hooks"]),
+        )
+        for profile in (assist, full):
+            self.assertTrue(profile["eventBudget"])
+            for event, budget in profile["eventBudget"].items():
+                with self.subTest(event=event):
+                    self.assertIsInstance(budget["time_ms"], int)
+                    self.assertGreater(budget["time_ms"], 0)
+                    self.assertIn(budget["output"], {"json-or-empty", "protocol-json-only"})
+                    self.assertTrue(budget["failure"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            rendered = subprocess.run(
+                [
+                    sys.executable,
+                    str(renderer),
+                    "--manifest",
+                    str(manifest_path),
+                    "--profile",
+                    "full",
+                    "--root-strategy",
+                    "workspace-absolute",
+                    "--project-dir",
+                    tmp,
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(0, rendered.returncode, rendered.stderr)
+        rendered_hooks = json.loads(rendered.stdout)["hooks"]
+        for entries in rendered_hooks.values():
+            command = entries[0]["hooks"][0]["command"]
+            self.assertIn("CODEX_WORKFLOW_HOOK_PRESET=full", command)
+
+    def test_clean_stop_skips_graphify_scan_for_unrelated_source_root(self) -> None:
+        full_scripts = SOURCE_ROOT / "starter-pack/profiles/full/project/.agents/scripts"
+        base_scripts = PROJECT_ROOT / ".agents/scripts"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts = root / ".agents/scripts"
+            state = root / ".agent-state/flags"
+            source_root = root / "src/large"
+            sentinel = root / "graphify-scan-sentinel"
+            scripts.mkdir(parents=True)
+            state.mkdir(parents=True)
+            source_root.mkdir(parents=True)
+            for source in (
+                full_scripts / "hook-dispatch.sh",
+                full_scripts / "check-workflow-dirty.sh",
+                base_scripts / "portable.sh",
+            ):
+                target = scripts / source.name
+                target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+                target.chmod(0o755)
+            (scripts / "verify-workflow-smoke-fast.sh").write_text(
+                "#!/usr/bin/env bash\nexit 0\n", encoding="utf-8"
+            )
+            (scripts / "verify-workflow-smoke-fast.sh").chmod(0o755)
+            (scripts / "graphify-stale-check.sh").write_text(
+                "#!/usr/bin/env sh\nprintf 'called\\n' > \"$GRAPHIFY_SENTINEL\"\n",
+                encoding="utf-8",
+            )
+            (scripts / "graphify-stale-check.sh").chmod(0o755)
+            for index in range(128):
+                (source_root / f"component-{index}.py").write_text("x = 1\n", encoding="utf-8")
+
+            subprocess.run(
+                ["sh", str(scripts / "check-workflow-dirty.sh"), "--record-clean"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            result = subprocess.run(
+                ["sh", str(scripts / "hook-dispatch.sh"), "stop"],
+                input='{"command":"raw-secret-must-not-be-logged"}',
+                text=True,
+                capture_output=True,
+                env={**os.environ, "GRAPHIFY_SENTINEL": str(sentinel)},
+                check=False,
+            )
+            sentinel_exists = sentinel.exists()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertFalse(sentinel_exists, "clean Stop must not trigger a source-root Graphify scan")
+
+    def test_hook_telemetry_is_redacted_and_report_only(self) -> None:
+        full_scripts = SOURCE_ROOT / "starter-pack/profiles/full/project/.agents/scripts"
+        base_scripts = PROJECT_ROOT / ".agents/scripts"
+        raw_payload = "raw-secret-must-not-be-logged"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts = root / ".agents/scripts"
+            scripts.mkdir(parents=True)
+            for source in (
+                full_scripts / "hook-dispatch.sh",
+                full_scripts / "planning-hook.py",
+                base_scripts / "portable.sh",
+                base_scripts / "current_task_snapshot.py",
+                base_scripts / "workflow_routing.py",
+                base_scripts / "markdown_table.py",
+                base_scripts / "state_compat.py",
+            ):
+                target = scripts / source.name
+                target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+                target.chmod(0o755)
+            (root / "task_plan.md").write_text(
+                "# Task Plan\n\n- Active task id: `telemetry-task`\n",
+                encoding="utf-8",
+            )
+            (root / "progress.md").write_text(
+                "# Progress\n\n- Active task id: `telemetry-task`\n- Lifecycle state: active\n",
+                encoding="utf-8",
+            )
+            (root / "findings.md").write_text(
+                "# Findings\n\n- Active task id: `telemetry-task`\n",
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                ["sh", str(scripts / "hook-dispatch.sh"), "session-start"],
+                input=raw_payload,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            telemetry_path = root / ".agent-state/flags/hook-telemetry.last"
+            telemetry_raw = telemetry_path.read_text(encoding="utf-8")
+            telemetry = json.loads(telemetry_raw)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertNotIn(raw_payload, telemetry_raw)
+        self.assertEqual("session-start", telemetry["event"])
+        self.assertRegex(str(telemetry["state_bytes_read"]), r"^[0-9]+$")
+        self.assertGreater(int(telemetry["state_bytes_read"]), 0)
+        self.assertRegex(str(telemetry["command_duration_ms"]), r"^[0-9]+$")
+        for field in (
+            "preset",
+            "event_budget_ms",
+            "state_bytes_read",
+            "scan_scope",
+            "lock_outcome",
+            "command_duration_ms",
+            "result_class",
+        ):
+            self.assertIn(field, telemetry)
+
+    def test_state_compatibility_adapter_is_current_first_without_merging(self) -> None:
+        adapter = PROJECT_ROOT / ".agents/scripts/state-compat.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            current = root / ".agent-state/flags/example.enabled"
+            legacy = root / ".agents/state/example.enabled"
+            current.parent.mkdir(parents=True)
+            legacy.parent.mkdir(parents=True)
+            current.write_text("current-value\n", encoding="utf-8")
+            legacy.write_text("legacy-value\n", encoding="utf-8")
+            current_result = subprocess.run(
+                [
+                    sys.executable,
+                    str(adapter),
+                    "--current",
+                    str(current),
+                    "--legacy",
+                    str(legacy),
+                    "--deprecated-since",
+                    "2026-07-22",
+                    "--remove-after",
+                    "2026-12-31",
+                    "--format",
+                    "json",
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            current_payload = json.loads(current_result.stdout)
+            current.unlink()
+            legacy_result = subprocess.run(
+                [
+                    sys.executable,
+                    str(adapter),
+                    "--current",
+                    str(current),
+                    "--legacy",
+                    str(legacy),
+                    "--deprecated-since",
+                    "2026-07-22",
+                    "--remove-after",
+                    "2026-12-31",
+                    "--format",
+                    "json",
+                ],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            legacy_payload = json.loads(legacy_result.stdout)
+        self.assertEqual(0, current_result.returncode, current_result.stderr)
+        self.assertEqual(str(current), current_payload["path"])
+        self.assertEqual("current", current_payload["origin"])
+        self.assertFalse(current_payload["deprecated"])
+        self.assertIn("legacy ignored", current_payload["reason"])
+        self.assertEqual(0, legacy_result.returncode, legacy_result.stderr)
+        self.assertEqual(str(legacy), legacy_payload["path"])
+        self.assertEqual("legacy", legacy_payload["origin"])
+        self.assertTrue(legacy_payload["deprecated"])
+        self.assertIn("migrate", legacy_payload["reason"])
 
     def test_full_apply_installs_full_hooks_without_merge(self) -> None:
         apply_script = SOURCE_ROOT / "starter-pack/scripts/apply-starter-pack.sh"
@@ -1712,36 +2461,42 @@ exit 2
         self.assertNotEqual(0, result.returncode)
         self.assertEqual([], created)
 
-    def test_current_clean_quiet_check_retires_legacy_dirty_flag(self) -> None:
+    def test_current_first_dirty_conflict_preserves_legacy_flag(self) -> None:
         full_scripts = SOURCE_ROOT / "starter-pack/profiles/full/project/.agents/scripts"
         base_scripts = PROJECT_ROOT / ".agents/scripts"
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             scripts = root / ".agents/scripts"
             scripts.mkdir(parents=True)
-            for source in (full_scripts / "check-workflow-dirty.sh", base_scripts / "portable.sh"):
+            for source in (
+                full_scripts / "check-workflow-dirty.sh",
+                base_scripts / "portable.sh",
+                base_scripts / "state-compat.py",
+                base_scripts / "state_compat.py",
+            ):
                 target = scripts / source.name
                 target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
                 target.chmod(0o755)
             legacy = root / ".agents/state/workflow-dirty.flag"
             legacy.parent.mkdir(parents=True)
             legacy.write_text("legacy\n", encoding="utf-8")
-            marker = root / ".agent-state/flags/workflow-smoke.last"
-            marker.parent.mkdir(parents=True)
-            marker.write_text("current\n", encoding="utf-8")
-            future = marker.stat().st_mtime + 5
-            os.utime(marker, (future, future))
+            current = root / ".agent-state/flags/workflow-dirty.flag"
+            current.parent.mkdir(parents=True)
+            current.write_text("current\n", encoding="utf-8")
             result = subprocess.run(
-                ["sh", str(scripts / "check-workflow-dirty.sh"), "--quiet"],
+                ["sh", str(scripts / "check-workflow-dirty.sh"), "--mark"],
                 text=True,
                 capture_output=True,
                 check=False,
             )
             legacy_exists = legacy.exists()
-        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
-        self.assertFalse(legacy_exists)
+            current_exists = current.exists()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("current workflow dirty flag exists", result.stdout)
+        self.assertTrue(current_exists)
+        self.assertTrue(legacy_exists)
 
-    def test_dirty_checker_handles_newline_in_workflow_filename(self) -> None:
+    def test_dirty_checker_ignores_non_hook_critical_workflow_files_after_a_clean_fingerprint(self) -> None:
         full_scripts = SOURCE_ROOT / "starter-pack/profiles/full/project/.agents/scripts"
         base_scripts = PROJECT_ROOT / ".agents/scripts"
         with tempfile.TemporaryDirectory() as tmp:
@@ -1754,18 +2509,114 @@ exit 2
                 target = scripts / source.name
                 target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
                 target.chmod(0o755)
-            marker = state / "workflow-smoke.last"
-            marker.write_text("ok\n", encoding="utf-8")
+            recorded = subprocess.run(
+                ["sh", str(scripts / "check-workflow-dirty.sh"), "--record-clean"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
             changed = scripts / "line\nbreak.sh"
             changed.write_text("#!/bin/sh\n", encoding="utf-8")
-            old = changed.stat().st_mtime - 10
-            os.utime(marker, (old, old))
             result = subprocess.run(
                 ["sh", str(scripts / "check-workflow-dirty.sh"), "--quiet"],
                 text=True,
                 capture_output=True,
                 check=False,
             )
+        self.assertEqual(0, recorded.returncode, recorded.stdout + recorded.stderr)
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+
+    def test_dirty_checker_marks_snapshot_router_change_after_a_clean_fingerprint(self) -> None:
+        full_scripts = SOURCE_ROOT / "starter-pack/profiles/full/project/.agents/scripts"
+        base_scripts = PROJECT_ROOT / ".agents/scripts"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts = root / ".agents/scripts"
+            scripts.mkdir(parents=True)
+            state = root / ".agent-state/flags"
+            state.mkdir(parents=True)
+            for source in (full_scripts / "check-workflow-dirty.sh", base_scripts / "portable.sh"):
+                target = scripts / source.name
+                target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+                target.chmod(0o755)
+            router = scripts / "workflow_routing.py"
+            router.write_text("ROUTING_VERSION = 'baseline'\n", encoding="utf-8")
+            recorded = subprocess.run(
+                ["sh", str(scripts / "check-workflow-dirty.sh"), "--record-clean"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            router.write_text("ROUTING_VERSION = 'candidate-with-different-size'\n", encoding="utf-8")
+            result = subprocess.run(
+                ["sh", str(scripts / "check-workflow-dirty.sh"), "--quiet"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(0, recorded.returncode, recorded.stdout + recorded.stderr)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_dirty_checker_marks_snapshot_markdown_dependency_change_after_a_clean_fingerprint(self) -> None:
+        full_scripts = SOURCE_ROOT / "starter-pack/profiles/full/project/.agents/scripts"
+        base_scripts = PROJECT_ROOT / ".agents/scripts"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts = root / ".agents/scripts"
+            scripts.mkdir(parents=True)
+            state = root / ".agent-state/flags"
+            state.mkdir(parents=True)
+            for source in (full_scripts / "check-workflow-dirty.sh", base_scripts / "portable.sh"):
+                target = scripts / source.name
+                target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+                target.chmod(0o755)
+            parser = scripts / "markdown_table.py"
+            parser.write_text("PARSER_VERSION = 'baseline'\n", encoding="utf-8")
+            recorded = subprocess.run(
+                ["sh", str(scripts / "check-workflow-dirty.sh"), "--record-clean"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            parser.write_text("PARSER_VERSION = 'candidate-with-different-size'\n", encoding="utf-8")
+            result = subprocess.run(
+                ["sh", str(scripts / "check-workflow-dirty.sh"), "--quiet"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(0, recorded.returncode, recorded.stdout + recorded.stderr)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_dirty_checker_marks_planning_catchup_change_after_a_clean_fingerprint(self) -> None:
+        full_scripts = SOURCE_ROOT / "starter-pack/profiles/full/project/.agents/scripts"
+        base_scripts = PROJECT_ROOT / ".agents/scripts"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts = root / ".agents/scripts"
+            scripts.mkdir(parents=True)
+            state = root / ".agent-state/flags"
+            state.mkdir(parents=True)
+            for source in (full_scripts / "check-workflow-dirty.sh", base_scripts / "portable.sh"):
+                target = scripts / source.name
+                target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+                target.chmod(0o755)
+            catchup = scripts / "planning-session-catchup.py"
+            catchup.write_text("CATCHUP_VERSION = 'baseline'\n", encoding="utf-8")
+            recorded = subprocess.run(
+                ["sh", str(scripts / "check-workflow-dirty.sh"), "--record-clean"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            catchup.write_text("CATCHUP_VERSION = 'candidate-with-different-size'\n", encoding="utf-8")
+            result = subprocess.run(
+                ["sh", str(scripts / "check-workflow-dirty.sh"), "--quiet"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(0, recorded.returncode, recorded.stdout + recorded.stderr)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
 
     def test_graphify_mtime_scan_handles_newline_filename(self) -> None:
@@ -1804,6 +2655,29 @@ exit 2
                 check=False,
             )
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_graphify_marks_a_workflow_dirty_trigger_without_enabling_refresh(self) -> None:
+        scripts_source = PROJECT_ROOT / ".agents/scripts"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts = root / ".agents/scripts"
+            refs = root / ".agents/references"
+            scripts.mkdir(parents=True)
+            refs.mkdir(parents=True)
+            for name in ("graphify-stale-check.sh", "portable.sh"):
+                target = scripts / name
+                target.write_text((scripts_source / name).read_text(encoding="utf-8"), encoding="utf-8")
+                target.chmod(0o755)
+            (refs / "project-conventions.md").write_text("当前状态：not-enabled\n", encoding="utf-8")
+            result = subprocess.run(
+                ["sh", str(scripts / "graphify-stale-check.sh"), "--mark", "--quiet", "--workflow-dirty-event"],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            marker = (root / ".agent-state/flags/graphify-stale.last").read_text(encoding="utf-8")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("workflow-dirty-event", marker)
 
     def test_graphify_stale_scan_fails_closed_when_find_fails(self) -> None:
         scripts_source = PROJECT_ROOT / ".agents/scripts"

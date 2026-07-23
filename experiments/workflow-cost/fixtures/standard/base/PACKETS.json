@@ -1,0 +1,23 @@
+[
+  {
+    "id": "P1",
+    "mode": "read_only",
+    "title": "Query and repository analysis",
+    "scope": ["TASK.md", "ticketboard/query.py", "ticketboard/repository.py", "tests/test_ticketboard.py"],
+    "deliverable": "Trace normalization, validation, filtering, and ordering gaps without editing files."
+  },
+  {
+    "id": "P2",
+    "mode": "read_only",
+    "title": "Service and API analysis",
+    "scope": ["TASK.md", "ticketboard/service.py", "ticketboard/api.py", "tests/test_ticketboard.py"],
+    "deliverable": "Trace pagination, totals, parsing, and serialization gaps without editing files."
+  },
+  {
+    "id": "P3",
+    "mode": "read_only",
+    "title": "Cross-layer verification analysis",
+    "scope": ["TASK.md", "ticketboard", "tests/test_ticketboard.py"],
+    "deliverable": "Identify end-to-end invariants and the exact visible verification command without editing files."
+  }
+]

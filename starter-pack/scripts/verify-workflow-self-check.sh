@@ -292,10 +292,10 @@ if [[ "$MODE_BASE" -eq 1 ]]; then
   run bash "$ROOT/starter-pack/scripts/verify-starter-pack-contract.sh"
 
   step "base smoke"
-  run bash "$ROOT/starter-pack/project/.agents/scripts/verify-workflow-smoke.sh"
+  run bash "$ROOT/starter-pack/project/.agents/scripts/verify-workflow-smoke.sh" --layer package-contract
 
   step "base evals"
-  run sh "$ROOT/starter-pack/project/.agents/scripts/run-workflow-evals.sh"
+  run sh "$ROOT/starter-pack/project/.agents/scripts/run-workflow-evals.sh" --layer deterministic-behavior
 
   step "negative eval"
   run_negative_eval

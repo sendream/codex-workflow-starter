@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "type": "workflow-cost-one-control-experiment",
+  "candidate_id": "WM-20260722-current-task-snapshot",
+  "component_id": "lifecycle-recovery",
+  "one_control": "shared bounded read-only current-task snapshot replacing duplicated root-state extraction only",
+  "baseline_digest": "a9e2d3d3ce182d3a8029c9956b92793a0aa90c79cd36912afe810796599865d6",
+  "candidate_digest": "f6876843260bce9fb24ddb1b982784b54f5bb72b17b3b080011eb143bd5b9aa8",
+  "model": {"id": "gpt-5.6-sol", "reasoning": "medium", "config_digest": "2dca9052892d1e685e0cf9f5ce6217f54f448f477c8f6b1f0b7e928eee283449"},
+  "environment": {"digest": "9955b219b98a5dfe8a3c4afc33ecaf7572e693c1dd223d3ebf35e24fb931b781", "toolchain_digest": "673a6e4ab9e4f7071188d29b6ef31d142d49612e6773d517234671efd17d3b6c"},
+  "outcome_grader": {"id": "snapshot-consumer-compatibility-v1", "digest": "2e279f4559422c8fa0e37954943392e0fab3f4f65b2f482f5e485c89e24d4cad"},
+  "routes": [
+    {"route_id": "active-complete-three-file-state", "route_class": "target"},
+    {"route_id": "fast-no-active-state", "route_class": "negative"},
+    {"route_id": "partial-and-conflicting-root-state", "route_class": "regression"}
+  ],
+  "repeats": 4,
+  "stop_rules": ["Stop on a consumer that silently selects a conflicting task identifier.", "Record inconclusive if state byte or wall telemetry is unavailable."],
+  "source_manifest": {
+    "baseline_git_revision": "5f2460a38ef9b5e5f18978fed2aed7247e790cc0",
+    "files": [
+      "starter-pack/project/.agents/scripts/current_task_snapshot.py",
+      "starter-pack/profiles/full/project/.agents/scripts/planning-hook.py",
+      "starter-pack/project/.agents/scripts/context-select.py",
+      "starter-pack/project/.agents/scripts/validate-active-task-migration.py",
+      "starter-pack/project/.agents/scripts/validate-task-closeout.py",
+      "starter-pack/project/.agents/evals/behavior/test_current_task_snapshot.py"
+    ],
+    "baseline_digest": "a9e2d3d3ce182d3a8029c9956b92793a0aa90c79cd36912afe810796599865d6",
+    "candidate_digest": "f6876843260bce9fb24ddb1b982784b54f5bb72b17b3b080011eb143bd5b9aa8"
+  }
+}

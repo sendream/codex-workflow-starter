@@ -6,17 +6,24 @@
     "rootStrategies": {
       "git-root": {
         "description": "Resolve repo-local hook commands from the current git root. Use for normal git repositories.",
-        "commandTemplate": "sh \"$(git rev-parse --show-toplevel)/{dispatcher}\" {event}"
+        "commandTemplate": "CODEX_WORKFLOW_HOOK_PRESET={preset} sh \"$(git rev-parse --show-toplevel)/{dispatcher}\" {event}"
       },
       "workspace-absolute": {
         "description": "Render hook commands with the initialized workspace absolute path. Use for non-git roots or WSL-to-Windows paths.",
-        "commandTemplate": "sh {projectDir}/{dispatcher} {event}"
+        "commandTemplate": "CODEX_WORKFLOW_HOOK_PRESET={preset} sh {projectDir}/{dispatcher} {event}"
       }
     }
   },
   "profiles": {
     "full": {
       "rootStrategy": "git-root",
+      "eventBudget": {
+        "SessionStart": {"time_ms": 800, "output": "json-or-empty", "failure": "fail-open"},
+        "UserPromptSubmit": {"time_ms": 500, "output": "json-or-empty", "failure": "fail-open"},
+        "PreToolUse:Bash": {"time_ms": 300, "output": "protocol-json-only", "failure": "hardline-block-only"},
+        "PostToolUse:Bash": {"time_ms": 500, "output": "json-or-empty", "failure": "fail-open"},
+        "Stop": {"time_ms": 3000, "output": "json-or-empty", "failure": "soft-fail-open"}
+      },
       "hooks": {
         "SessionStart": [
           {
@@ -51,18 +58,17 @@
     },
     "assist": {
       "rootStrategy": "git-root",
-      "description": "Lightweight hook preset rendered from the full overlay: planning orientation plus Bash sensitive guard, without PostToolUse or Stop automation.",
+      "description": "Bounded hook preset rendered from the full overlay: one session orientation plus Bash sensitive guard, without prompt, PostToolUse, or Stop automation.",
+      "eventBudget": {
+        "SessionStart": {"time_ms": 800, "output": "json-or-empty", "failure": "fail-open"},
+        "PreToolUse:Bash": {"time_ms": 300, "output": "protocol-json-only", "failure": "hardline-block-only"}
+      },
       "hooks": {
         "SessionStart": [
           {
             "matcher": "startup|resume",
             "event": "session-start",
             "statusMessage": "Loading planning context"
-          }
-        ],
-        "UserPromptSubmit": [
-          {
-            "event": "user-prompt"
           }
         ],
         "PreToolUse": [

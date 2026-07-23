@@ -1,155 +1,189 @@
 # Progress
 
 ## Current Status
-- Active task id: `20260715-harness-evolution-acceptance`
-- Lifecycle state: submitted
 
-| item | value |
+- Active task id: `20260722-harness-workflow-modernization`
+- Lifecycle state: `submitted`
+- Archive status: archive-deferred
+- 本地 source revision 已由用户确认并在本次收口；未推送、未归档。
+- Completion scope: Task 1–8.5 已完成 source-level 实施、审阅修复、pre-commit hardening、最终验证、项目级授权 intake 与真实项目的独立 local-overlay 试点。
+- Next action: 无进一步实现动作；保持已应用的 quant full overlay。项目同步、归档、远程验证或业务功能改动需 lsy 另行授权。
+- Blocked By: none for the approved local pilot; model token、质量、返工与真实 Codex hook session 仍未测量，不能把 wall-time 试点当作全局成本结论。
+
+## Authorization Boundary
+
+| item | result |
 |---|---|
-| active_task_id | `20260715-harness-evolution-acceptance` |
-| phase | post-submit-closeout |
-| status | submitted |
-| active_slice_id | not-needed |
-| last_updated | 2026-07-15 |
-| Task closeout status | submitted |
-| Archive status | archived-at `.agents/tasks/20260715-harness-evolution-acceptance/` |
-| Next Action | not-needed; task is closed and archived |
-
-## Workflow Trace
-| step | status | evidence | notes |
-|---|---|---|---|
-| intake | pass | user approval | User approved the independent acceptance-layer repair. |
-| prior-state preservation | pass | `.agents/tasks/20260710-harness-modularization-p0-p2/` | Previous completed task remains archived. |
-| baseline audit | pass | source inspection | Existing component, epoch, held-out, value, and evolution-chain mechanisms were verified before changes. |
-| design | pass | `docs/superpowers/specs/2026-07-15-harness-evolution-acceptance-design.md` | Scope extends the existing evidence chain and rejects a new runtime/profile/state source. |
-| implementation | pass | changed source and 107 focused tests | Observational value, acceptance-contract, incumbent binding, audit-only compatibility, and adoption denial implemented. |
-| independent post-review | pass | `docs/evidence/20260715-harness-evolution-acceptance.md`; `.agent-state/runs/20260715-harness-evolution-acceptance/role-review/mixed/role-review-result.json` | Multi-view review plus a packet-compliant final reviewer found nine accepted issues; all are repaired or explicitly fail-closed. |
-| final validation | pass | S4 | Focused/full regression, base smoke, contract, full-profile smoke, root-state, and diff hygiene passed. |
-| task_closeout | pass | `.agents/tasks/20260715-harness-evolution-acceptance/` | Reference-only completed-task archive retained; root files remain submitted until the next active task. |
-| post_commit_closeout | checked | implementation commit `8be126b`; `origin/main` | Pre-submit wording removed; final HEAD/upstream validation runs after the closeout commit is pushed. |
+| workflow source / root state writes | 用户已先授权 Batch 1 / Task 1，后明确要求“完成剩余计划”；可修改 modernization plan 列出的 starter-pack 源码、测试、文档和根三文件。 |
+| temporary full overlay | 已在临时目录 `apply-starter-pack.sh --profile full --merge-hooks` 验证；作为 source-level 证据保留。 |
+| `/home/lsy/zhendan/oa_sys` | 历史 overlay 事实不构成当前 Task 8.4 授权；本批未重新写入或验证。 |
+| global Codex Home / model defaults | unchanged |
+| `/home/lsy/kxslyy_2` | unchanged；本批未访问。 |
+| `/home/lsy/quant` | 用户授权 full profile 本地试点；同步 207 个 workflow 资产，保留 5 份项目知识 references、.gitignore、业务源码、数据与部署配置。迁移检查、full smoke、项目本地测试和最终 git status 均通过。 |
+| branch, worktree, dependency, deploy | not performed；未获授权。用户已确认本仓库的一次本地 source revision；不推送。 |
 
 ## Review / Audit Boundary
+
 | item | value |
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user approved the repair and explicitly allowed multi-agent review |
-| Allowed write scope | `/home/lsy/code/codex-workflow` workflow source, tests, docs, and root three-file state |
-| Prohibited actions | business-project writes / global Codex Home writes / deploy / push / branch / worktree / dependency install |
+| Authorization source | user messages: “同意你的建议，开始实施优化。”；“完成剩余计划”。 |
+| Allowed write scope | modernization plan 所列 starter-pack base/full/global 源码、测试、模板、reference、README、实验治理文档与根三文件；以及用户明确授权的 `/home/lsy/quant` 本地 full workflow overlay。 |
+| Prohibited actions | deploy / push / external-write / business-code-write / production-data-write；未经新的项目级授权不得迁移其他 overlay。 |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
-## Changed Files Manifest
-| category | files / source | status | notes |
-|---|---|---|---|
-| design | `docs/superpowers/specs/`, `docs/superpowers/plans/` | changed | Design and plan only; no runtime authority. |
-| evidence | `docs/evidence/20260715-harness-evolution-acceptance.md` | changed | Durable review/verification summary, not a run manifest. |
-| root state | `task_plan.md`, `findings.md`, `progress.md` | changed | Current active task only. |
-| value semantics | `workflow-value-report.py`, behavior fixture | changed | `keep` is observational in JSON and text. |
-| acceptance contract | `validate-harness-experiment.py`, case 63, focused fixtures | changed | Static artifact consistency only; no adoption eligibility. |
-| evolution integration | `validate-workflow-evolution.py`, case 62, references/template pointer | changed | v1 audit-only; v2 binds incumbent and blocks unverified adoption. |
-| default path | smoke/eval registration | changed | Contract fixtures only; no hooks/fast/ship/closeout/business CI invocation. |
+## Workflow Trace
 
-## Validation Ledger
-| check | status | evidence |
+| step | status | evidence |
 |---|---|---|
-| pre-fix characterization | pass | optional P2 fixture failure and focused red tests reproduced stale attribution and acceptance bypasses |
-| focused modularization eval | pass | 107 tests after final review repairs; `final-validation/focused.log` |
-| base smoke | pass | `final-validation/base-smoke.log` |
-| workflow eval | pass | `final-validation/workflow-evals.log` |
-| starter contract | pass | `final-validation/contract.log` |
-| full-profile source self-check | pass | `final-validation/full-profile.log` |
-| root-state self-check | pass | `verify-workflow-self-check.sh --root-state` |
-| combined source self-check | pass | `final-validation/self-check-all.log`; `verify-workflow-self-check.sh --all` exit 0 |
-| diff hygiene | pass | final `git diff --check` and status review |
-| implementation push | pass | commit `8be126b` pushed to `origin/main` |
-
-## Final Evidence Ledger
-| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
-|---|---|---|---|---|---|---|---|
-| R1 | not-needed | compatibility | PASS | schema-v1 audit-only JSON/text and P2 compatibility fixtures | PASS | `starter-pack/project/.agents/evals/behavior/run_harness_modularization_evals.py` | Legacy audit remains explicitly non-authoritative. |
-| R2 | not-needed | regression | PASS | observational JSON/text and mixed-signal fixtures | PASS | `starter-pack/project/.agents/evals/behavior/run_harness_modularization_evals.py` | Value report does not claim adoption evidence. |
-| R3 | not-needed | contract | PASS | hash/tamper/aggregate/protected-surface fixtures plus packet-compliant review | PASS | `starter-pack/project/.agents/evals/case-63-harness-evolution-acceptance.md` | Static artifact consistency only. |
-| R4 | not-needed | permission-deny | PASS | incumbent binding, audit-only, and static-adopt denial fixtures | PASS | `starter-pack/project/.agents/evals/behavior/run_harness_modularization_evals.py` | Independent execution remains unverified, so adoption fails closed. |
-| R5 | not-needed | boundary | PASS | forbidden default-path smoke assertions | PASS | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` | No hooks/fast/ship/closeout/default business CI integration. |
-
-## Test Evidence Gate
-| requirement | coverage_type | evidence | result | waiver / notes |
-|---|---|---|---|---|
-| pre-fix reproduction | regression / failure-path | focused tests failed on overclaim, legacy audit semantics, per-task loss hiding, and text boundary | pass | none |
-| public contract | positive / negative / boundary / permission-deny | 107 focused deterministic tests | pass | none |
-| end-to-end starter path | compatibility | base smoke, complete workflow eval, starter contract, full-profile temp apply | pass | none |
-| anti-overfit | negative / boundary / contract | aggregate ignored, hashes rebound, incumbent stale, no-trigger/retention losses, static adopt denial | pass | no live/private held-out claim |
+| scope and plan review | pass | `2026-07-22-harness-workflow-modernization.md` Batch 1 / Task 2；仅处理本仓库 starter-pack 源码、测试、文档与根三文件。 |
+| red PTY protocol test | pass | 修复前 source-mode verifier 记录 6 个 stdin-open timeout：planning hook 与 dispatcher 各 3 个 non-Stop 事件。 |
+| event-specific payload repair | pass | `planning-hook.py` 新增 `PAYLOAD_EVENTS={"stop"}`；dispatcher 仅 `pre-bash|stop` 调用 `cat`。 |
+| lock and guard regression | pass | busy 返回 0 并写 `hook-skipped-busy.last`；stale lock recover；busy lock 下 pre-bash `rm -rf /` 仍为 hardline block JSON。 |
+| full smoke wiring | pass | full smoke 运行 protocol verifier；behavior eval 对 temporary applied full fixture 运行同一 verifier。 |
+| base source smoke | pass | `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh`。 |
+| full temporary apply smoke | pass | temporary apply + `git init` + `verify-workflow-smoke-full.sh`；PTY protocol pass。 |
+| workflow eval positive and negative | pass | `verify-workflow-self-check.sh --base`：正向 eval 通过；移除 required case 的临时 fixture 返回 `Workflow evals failed: 1 failure(s)`，外层确认预期失败。 |
+| task1_closeout_historical | strict-pass | `.agent-state/runs/20260722-b1-hook-protocol-full/manifest.json`；Task 1 已闭环，保留为历史证据。 |
+| task2 selector contract red/green | pass | real CLI behavior eval 先暴露否定、累计预算与字段级确认缺口；修复后正反例通过。 |
+| task2 fixture and overlay integration | pass | temporary eval fixture、overlay boundary 与 modularization contract 同步验证 selector helper。 |
+| task2 implementation audit | pass | helper fixture、旧预算断言、字段级 confirmation、否定边界与 overlay 依赖均已修复，且未发现遗留的高严重度问题。 |
+| task2 source self-check positive / negative | pass | `.agent-state/runs/20260722-task2-selector-contract-rerun/manifest.json`：base self-check 通过，临时缺失 required case 的 fixture 如预期失败。 |
+| task3 parser contract red/green | pass | 缺模块 red run；9 个单元场景覆盖 complete、partial、conflict、oversize、no-routing、review-only 与 active full hook，全部通过。 |
+| task3 full-hook compatibility repair | pass | modularization 回归先暴露 post-bash 的旧 `active_plan_ready` 调用，后暴露空 Routing 表 `None`；均以最小修复和针对性回归闭环。 |
+| task3 source self-check positive / negative | pass | `.agent-state/runs/20260722-task3-current-task-snapshot/manifest.json`：base/full/root-state 通过；缺 `case-11` 的临时 fixture 如预期失败。 |
+| task4 validation ownership | pass | `validation-coverage-map.md` 的冻结 inventory 和 invalid-owner fixture 将 package/deterministic/runtime/closeout 主责任分开。 |
+| task5 thin context / Gate Cards | pass | anchored Gate Card selection、strict local-skill metadata、缺卡/缺模块负例均由 modularization contract 覆盖。 |
+| task6 hook preset and bounded Stop | pass | assist 高频事件收窄；clean Stop 不扫描 source root；raw payload 不进入 telemetry；temporary full overlay runtime smoke 通过。 |
+| task7 compatibility and capability cards | pass | current-first/no-merge conflict、card approval/trust/secret/write recovery 负例与 permission-invariance 通过。 |
+| task8 measurement governance | pass | per-route config-bound measurement contract 拒绝 root-thread 伪总量、estimated bytes 伪实测、缺 config/negative route、无 target 改善和非法 route cost；缺 telemetry 为 inconclusive。 |
+| source-phase closeout | complete | Task 1–8.3 source implementation 已完成审阅修复和最终验证；未把 source fixture 外推为真实成本收益。 |
+| Task 8.4 authorization intake | pass | 用户提供 `/home/lsy/quant`、full profile、允许命令、本地数据/生产边界和 rollback owner=lsy。 |
+| Task 8.5 independent project pilot | pass | full overlay 以哈希回滚清单同步；迁移检查/full smoke/项目契约测试通过；fast/focused/assured 各 3 次对照记录在 `2026-07-22-quant-full-profile-pilot.md`。 |
+| pre-commit P1 hardening | pass | Capability Card scope/expiry/敏感上下文、partial snapshot 的 routing/完成语义和 Stop fingerprint 依赖闭包均先 red 后 green；active migration 的完整文本严格校验保留为独立边界。 |
+| task_closeout | strict-pass | 所有计划步骤完成；local-only 边界、回滚路径、验证与已知限制已在独立试点记录中明确。 |
 
 ## Isolated Reviewer
+
 | item | value |
 |---|---|
 | Required assessment | yes |
-| Trigger decision | preferred |
-| Reason | high / cross-package / workflow-source acceptance and security semantics |
-| Authorization scope | task |
-| Authorization source | user message explicitly allowed multi-agent review |
-| Start required | yes |
-| Runtime policy status | allowed |
-| Start result | task-authorized-started |
-| Reviewer tool | Codex subagent |
-| Model policy | inherit-main-model |
-| Reasoning effort | inherited |
-| Timeout policy | review-incomplete |
-| Runtime-enforced budget | hard-timeout / hard-file-limit |
-| Input package | `.agent-state/runs/20260715-harness-evolution-acceptance/role-review/mixed/` |
-| Packet validator status | pass |
-| Packet validator command | `python3 starter-pack/project/.agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/20260715-harness-evolution-acceptance/role-review/mixed --risk-tier high --require-result --format json` |
-| Packet validator exit code | 0 |
-| Packet validator artifact | `.agent-state/runs/20260715-harness-evolution-acceptance/role-review/mixed/packet-validator.json` |
-| Packet retention | retained while active; durable summary in `docs/evidence/20260715-harness-evolution-acceptance.md` |
-| Durable review summary | `docs/evidence/20260715-harness-evolution-acceptance.md` |
-| Review focus | mixed |
-| Secret handling | metadata-only |
-| Verdict | pass |
-| Disposition | accepted |
-| Fallback | local S0/S1 red-team |
-
-## Reviewer Start Authority
-| item | value |
-|---|---|
-| Authority mode | task-authorized |
-| Authority source | user message |
-| Scope | read-only reviewer |
-| Active task id | `20260715-harness-evolution-acceptance` |
-| Run ID | `20260715-harness-evolution-acceptance` |
-| Repo path | `/home/lsy/code/codex-workflow` |
-| Authorized roles | mixed |
-| Max reviewers | explicit-budget |
-| External model allowed | no |
-| Expires | active task completion |
-| Runtime policy status | allowed |
-| Runtime-enforced budget | hard-timeout / hard-file-limit |
-
-Budget note: the user explicitly authorized multi-agent review. Three final read-only perspectives were bounded to security, compatibility, and methodology; no external reviewer or write-capable worker was started.
-
-## Role Review Summary
-| role | trigger | packet | focus | verdict | disposition | unresolved risk |
-|---|---|---|---|---|---|---|
-| mixed | high / explicit task authorization | `.agent-state/runs/20260715-harness-evolution-acceptance/role-review/mixed/`; durable summary in `docs/evidence/20260715-harness-evolution-acceptance.md` | security / compatibility / evaluation methodology | pass | accepted | FR-FINAL-01/02 fixed; true independent execution remains deferred and static adopt stays blocked |
-
-## Verification Waivers
-| check | reason | substitute evidence | allowed to ship | owner / follow-up |
-|---|---|---|---|---|
-| none | not-needed | not-needed | not-needed | not-needed |
+| Trigger decision | assessment-only |
+| Reason | high-risk workflow-source Task 2 已进行独立实现审计；未启动受 role-review packet 协议约束的额外只读角色。 |
+| Authorization scope | none |
+| Authorization source | not-needed |
+| Start required | no |
+| Runtime policy status | not-needed |
+| Start result | not-needed |
+| Reviewer tool | not-needed |
+| Model policy | not-needed |
+| Reasoning effort | not-needed |
+| Timeout policy | not-needed |
+| Runtime-enforced budget | not-needed |
+| Input package | not-needed |
+| Packet validator status | not-needed |
+| Packet validator command | not-needed |
+| Packet validator exit code | not-needed |
+| Packet validator artifact | not-needed |
+| Review focus | not-needed |
+| Secret handling | not-needed |
+| Verdict | not-needed |
+| Disposition | not-needed |
+| Fallback | not-needed |
 
 ## Execution Loop Health
+
 | item | value |
 |---|---|
-| exit_reason | submitted |
-| failed_command_or_tool | source self-check before root-state migration |
-| failure_signature | high-risk root three files lacked current Behavior Scenarios, Final Evidence Ledger, reviewer assessment, and typed review authorization values |
-| retry_count | 1 |
-| changed_strategy | yes; migrated state instead of weakening validators |
+| exit_reason | completed |
+| failed_command_or_tool | `python3 .../run_harness_modularization_evals.py --json` |
+| failure_signature | shared parser 迁移先遗漏 full hook `post-bash` 的旧 `active_plan_ready`，随后无 Routing 表使 shared routing helper 返回 `None`；两种 failure signature 均已由新增定向用例覆盖。 |
+| retry_count | 2 |
+| changed_strategy | yes |
 | blocker | none |
 
+## Validation Ledger
+
+| check | status | evidence |
+|---|---|---|
+| red/green PTY protocol | pass | source-mode verifier 从 6 timeout 变为约 0.3 秒通过；stdin 真实保持打开。 |
+| Python and shell syntax | pass | `py_compile`（planning hook、protocol verifier、behavior runner），`sh -n hook-dispatch.sh`，`bash -n verify-workflow-smoke-full.sh`。 |
+| base smoke | pass | `verify-workflow-smoke.sh`。 |
+| full deployed smoke | pass | temporary full apply 后 full-only smoke，含 verifier。 |
+| full eval positive / negative | pass | source self-check base 模式；正向 58 cases，负向 required case missing。 |
+| Task 2 CLI behavior and text contract | pass | `run_behavior_evals.py` 覆盖中英文有界否定、ASCII 词边界、字段级 confirmation、initial/current/forecast 输出。 |
+| Task 2 modularization and overlay contract | pass | `run_harness_modularization_evals.py --json` 108 tests 全部通过；helper 为 workflow eval、overlay boundary 与 smoke 的显式依赖。 |
+| Task 2 source self-check positive / negative | pass | `.agent-state/runs/20260722-task2-selector-contract-rerun/manifest.json`，base self-check 通过且 required-case-missing 反向 fixture 失败被外层确认。 |
+| Task 3 snapshot parser contract | pass | `test_current_task_snapshot.py` 9 tests：无写入、完整/partial、冲突、超限、缺省 routing 和 active full hook 路径。 |
+| Task 3 modularization and installed-overlay contract | pass | `run_harness_modularization_evals.py --json` 109 tests 全部通过；缺 helper 的 overlay fixture 失败，temporary full fast smoke 通过。 |
+| Task 3 full source self-check positive / negative | pass | `.agent-state/runs/20260722-task3-current-task-snapshot/manifest.json`：base smoke、workflow eval 正向及 required-case-missing 反向、temporary full apply/full smoke、root-state 均通过。 |
+| Task 4 coverage ownership | pass | `run_behavior_evals.py`：current frozen inventory 和 invalid/missing primary owner negative fixture。 |
+| Task 5–7 modular contracts | pass | Gate Card selection、assist/hook dirty/redaction、current-first compatibility、capability-card permission-invariance 通过。 |
+| pre-commit capability-card contract | pass | `run_harness_modularization_evals.py` 的 read-only valid card、scope alias、过期/非法日期、API key/private key/cookie/.env 上下文和 write recovery negative cases 共 127 tests 通过。 |
+| pre-commit partial snapshot contract | pass | `test_current_task_snapshot.py` 12 tests 通过；partial state 不提供 risk/impact routing facts，full hook 不可把它报为完成，review-only 路径保持兼容。 |
+| pre-commit Stop dependency closure | pass | dirty fingerprint 直接覆盖 `workflow_routing.py`、`markdown_table.py`、`planning-session-catchup.py`；三条 regression 由 modularization suite 覆盖。 |
+| Task 8 measurement coverage | pass | `workflow-value-report.py --measurement-result` 的 valid、scope、estimated、missing-config、missing-negative、unavailable telemetry、无 target 改善和非法 route cost cases。 |
+| current base package-contract smoke | pass | `bash starter-pack/project/.agents/scripts/verify-workflow-smoke.sh --layer package-contract`。 |
+| current temporary full runtime smoke | pass | 新建临时目录后 `apply-starter-pack.sh --profile full --merge-hooks --hook-preset full`，再运行 `verify-workflow-smoke-full.sh --layer runtime-smoke`；未写入业务项目。 |
+| source-fixture control guard | pass | `verify-modernization-controls.py --format json` 通过四份 digest-bound control；最新 12 次 clean Stop source fixture 为 baseline p50 89.926 ms、candidate 42.321 ms，结果明确标为 `inconclusive` for real-task promotion。 |
+| final source / state checks | pass | review 修复后的 strict validator、package-contract smoke、deterministic-behavior（127 tests）、snapshot contract（12 tests）、temporary full runtime smoke、`verify-workflow-self-check.sh --all`、control digest verifier 与 `git diff --check` 均通过。 |
+| Task 8.5 quant local pilot | pass | old/new overlay 均完成 fast/focused/assured 3 次本地采样；candidate full runtime smoke、active-task migration、`scripts.tests.test_verify_project`（5 tests）和最终 git status 通过。 |
+
+## Final Evidence Ledger
+
+| acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
+|---|---|---|---|---|---|---|---|
+| B1-R1 | B1-S1 | regression | PASS | PTY stdin remains open | PASS | `.agent-state/runs/20260722-b1-hook-protocol-pty/manifest.json` | direct planning and dispatcher non-Stop events return within 2 seconds |
+| B1-R2 | B1-S1 | contract | PASS | empty-or-valid-JSON stdout oracle | PASS | `.agent-state/runs/20260722-b1-hook-protocol-pty/manifest.json` | nonpayload dispatcher path does not wait for `cat` |
+| B1-R3 | B1-S2 | boundary | PASS | empty / `{` / valid payload | PASS | `.agent-state/runs/20260722-b1-hook-protocol-pty/manifest.json` | malformed Stop remains fail-soft |
+| B1-R4 | B1-S3 | negative | PASS | live/stale PID lock fixtures | PASS | `.agent-state/runs/20260722-b1-hook-protocol-pty/manifest.json` | busy marker is report-only; stale lock recovers |
+| B1-R5 | B1-S4 | regression | PASS | hardline sensitive guard fixture | PASS | `.agent-state/runs/20260722-b1-hook-protocol-pty/manifest.json` | pre-bash bypasses planning lock |
+| B1-R6 | B1-S5 | contract | PASS | temporary full apply and self-check | PASS | `.agent-state/runs/20260722-b1-hook-protocol-full/manifest.json` | deployed root rather than source-tree assumption |
+| B1T2-R1 | B1T2-S1 | negative | PASS | real CLI covers Chinese/English bounded negation and `product` word-boundary case | PASS | `.agent-state/runs/20260722-task2-selector-contract-rerun/manifest.json` | negated signals remain evidence only and cannot escalate routing |
+| B1T2-R2 | B1T2-S2 | regression | PASS | explicit/active precedence plus per-field confirmation behavior | PASS | `.agent-state/runs/20260722-task2-selector-contract-rerun/manifest.json` | prompt candidates are advisory and do not overwrite authority fields |
+| B1T2-R3 | B1T2-S3 | contract | PASS | JSON and text independently assert initial/current/forecast budget fields | PASS | `.agent-state/runs/20260722-task2-selector-contract-rerun/manifest.json` | forecast overage remains visible even when individual stages are below budget |
+| B1T2-R4 | B1T2-S4 | contract | PASS | workflow eval, overlay-boundary, smoke and missing-required-case fixture | PASS | `.agent-state/runs/20260722-task2-selector-contract-rerun/manifest.json` | shared helper is installed and selector remains workflow-reference only |
+| B2T3-R1 | B2T3-S1 | contract | PASS | 9-case standalone parser suite verifies tree digest invariant and bounded content digest | PASS | `.agent-state/runs/20260722-task3-current-task-snapshot/manifest.json` | parser reads only and does not create state directories |
+| B2T3-R2 | B2T3-S2 | negative / boundary | PASS | missing, placeholder/absent id, contradictory id, oversized findings and no-routing fixtures | PASS | `.agent-state/runs/20260722-task3-current-task-snapshot/manifest.json` | incomplete sources remain explicit; contradictory id is never selected |
+| B2T3-R3 | B2T3-S3 | regression | PASS | active full hook, selector and both validators exercise shared grammar | PASS | `.agent-state/runs/20260722-task3-current-task-snapshot/manifest.json` | valid state preserves behavior; two migration omissions have regressions |
+| B2T3-R4 | B2T3-S4 | contract | PASS | overlay missing-helper negative case plus temporary full apply/full smoke | PASS | `.agent-state/runs/20260722-task3-current-task-snapshot/manifest.json` | installed root has helper before full hook starts |
+
+## Requirement Reconciliation
+
+| check_id | requirement_id / acceptance_id | scenario_id | compared sources | implementation / evidence checked | alignment_status | action / disposition | evidence |
+|---|---|---|---|---|---|---|---|
+| RC1 | B1-R1/B1-R2 | B1-S1 | modernization plan / full hook code | event contract and PTY return behavior | pass | accept | protocol verifier |
+| RC2 | B1-R3/B1-R4 | B1-S2/B1-S3 | modernization plan / dispatcher code | malformed payload and busy/stale semantics | pass | accept | protocol verifier |
+| RC3 | B1-R5 | B1-S4 | safety boundary / sensitive guard | busy lock does not suppress hardline block | pass | accept | protocol verifier |
+| RC4 | B1-R6 | B1-S5 | profile install contract / smoke and eval | temporary applied overlay executes verifier | pass | accept | full smoke and self-check |
+| RC5 | B1T2-R1 | B1T2-S1 | modernization plan / selector contract helper | negation evidence and ASCII word boundaries | pass | accept | Task 2 rerun manifest |
+| RC6 | B1T2-R2 | B1T2-S2 | routing authority contract / selector CLI | explicit and active fields precede prompt candidates by dimension | pass | accept | Task 2 rerun manifest |
+| RC7 | B1T2-R3 | B1T2-S3 | budget design / JSON and text CLI output | staged estimates, forecast status and compatibility alias | pass | accept | Task 2 rerun manifest |
+| RC8 | B1T2-R4 | B1T2-S4 | overlay install contract / workflow eval fixtures | helper copied, required and old-authority semantics protected | pass | accept | Task 2 rerun manifest |
+| RC9 | B2T3-R1 | B2T3-S1 | modernization plan / snapshot implementation | bounded bytes, digests and no-write contract | pass | accept | Task 3 source self-check manifest |
+| RC10 | B2T3-R2 | B2T3-S2 | partial-state design / deterministic fixtures | missing, placeholder, conflict and oversize behavior | pass | accept | Task 3 source self-check manifest |
+| RC11 | B2T3-R3 | B2T3-S3 | consumer migration plan / hook-selector-validator behavior | active valid state compatibility and snapshot metadata | pass | accept | Task 3 source self-check manifest |
+| RC12 | B2T3-R4 | B2T3-S4 | overlay contract / full apply smoke | helper is copied, required and exercised after temporary install | pass | accept | Task 3 source self-check manifest |
+
+## Verification Waivers
+
+| check | reason | substitute evidence | allowed to ship | owner / follow-up |
+|---|---|---|---|---|
+| real interactive Codex hook session | quant 本地 overlay 已获授权，但运行时 hooks feature flag 仍为 unknown，未将交互式会话当作已验证事实 | quant full runtime smoke、PTY protocol、hooks.json/trust/state-dir 检查 | yes | lsy；feature flag 可用时重跑真实交互会话验证 |
+
 ## Handoff
-- Current phase: submitted and archived.
-- Completed: implementation commit `8be126b` submitted, full verification passed, and the reference-only archive is recorded.
-- Remaining: none; HEAD/upstream-bound source-closeout validation runs after this state commit without further tracked edits.
-- Risks: static artifacts do not prove independent execution; schema-v2 adoption intentionally remains blocked.
+
+- 下一步：无进一步实现动作。保留当前 quant full overlay；项目同步、回滚、归档、远程验证或业务功能工作均需 lsy 单独授权。
+- 后续：每个 cost claim 使用单控制项、逐 route、config-bound telemetry；无 measured token/quality/repair telemetry 时保持 `inconclusive`。
+
+## Remaining Risks
+
+- quant 的本地 full runtime smoke wall-time 有 assured 路径改善，但 fast 略慢、focused 持平；没有 token、质量、返工或 all-agent telemetry，不能把本机三次采样当作普遍成本收益。
+- protocol verifier 是 Unix PTY 回归，覆盖目标为 full shell hook 运行环境；quant hooks runtime 仍显示 feature flag unknown，因此不是端到端 Codex session 验证。
+- `hook-skipped-busy.last` 只说明最近一次忙跳过，不等同于 hook 成本、提醒价值或最终任务完成度遥测。
+- selector 的 token 数仍是显式标注的推断估算；在取得模型级 tokenizer/message ledger 前，不能把 forecast 当成账单或精确用量。
+- snapshot 是只读兼容层，不自动修复三文件冲突、不成为第二状态源；coverage map 现已明确 primary owner，但 legacy shell secondary 仍是显式兼容审计而非默认验证层。
+- `validate-active-task-migration.py` 有意读取完整根状态以执行严格迁移检查；它不能把 bounded snapshot 的 `partial` 当作完成，也不应被改造成默认上下文读取路径。
+- quant 保留的是试点时已验证的 full overlay；本次 source pre-commit hardening 尚未自动同步，后续是否同步需重新限定项目写入和验证范围。

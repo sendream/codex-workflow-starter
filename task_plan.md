@@ -1,53 +1,172 @@
 # Task Plan
 
 ## Active Task Snapshot
-- Active task id: `20260715-harness-evolution-acceptance`
-- Current task: add an independent acceptance contract to the existing workflow-evolution evidence chain.
-- User request: implement the approved repair using the established evidence-first, test-first, independent-review process without repeating already completed work.
-- Current phase: submitted and archived; no further task action remains.
+
+- Active task id: `20260722-harness-workflow-modernization`
+- User request: 用户已明确要求“完成剩余计划”；在完成 Batch 1 / Task 1 后，继续实施 modernization plan 的 Task 2–8.5。Task 8.4–8.5 必须先取得项目级授权。
+- Lifecycle state: `submitted`
+- Implementation status: `Task 1–8.5 complete：source implementation、pre-commit hardening、digest-bound experiment controls、project authorization intake and an independently validated full-profile pilot；本地 source revision 由本次已授权提交收口，不推送。`
+- Completion scope: 已完成 selector、shared state、验证 ownership、薄入口/Gate Card、hook preset、兼容性/能力卡、本仓库实验治理，以及获授权项目的本地 full overlay 试点；未把本地 wall-time 结果外推为模型 token、业务质量或跨项目成本结论。
 
 ## Workflow Routing
+
+- Risk Tier：high
+- Impact Scope：cross-package
+- Repo Class：workflow-source-repo
+- Task path：complex-task path
+- Reason：跨 base/full/global 模板、状态解析、验证层、默认 hook 与安全治理；已在用户授权的项目中只更新本地 workflow overlay 并做本地验证，不触碰业务代码或外部系统。
+
+## Current phase
+
+- 阶段：submitted — source 阶段的 review-fix regression、package-contract、deterministic-behavior（127 tests）、snapshot contract（12 tests）、temporary full runtime smoke、`verify-workflow-self-check.sh --all` 与根状态/差异复核已完成；Task 8.4 授权包和 Task 8.5 的独立 full-profile 本地试点均已完成。
+
+## Authorization and Boundaries
+
 | item | value |
 |---|---|
-| Risk Tier | high |
-| Impact Scope | cross-package |
-| Repo Class | workflow-source-repo |
-| Task path | complex-task path |
-| Reason | Changes evolution evidence, value semantics, validators, evals, templates, and workflow references. |
+| Source writes | modernization plan 所列 starter-pack base/full/global 模板、脚本、eval、reference、README 与根三文件；每个 Task 按计划的文件清单和 TDD 验收收敛。用户随后明确确认本地 source revision，可在本仓库完成一次提交，不推送。 |
+| Target project write | 用户已授权 `/home/lsy/quant` 使用 full profile；仅同步本地 workflow overlay、合并 hooks 并运行允许的本地检查。项目知识 references、.gitignore、业务源码、数据、部署、commit/push 均未写入。rollback owner：lsy。后续 source pre-commit hardening 未自动重同步到 quant。 |
+| Not changed | 全局 Codex Home、模型配置、依赖、分支/worktree、远程推送/deploy、生产数据和业务源码。 |
+| Required validation | 每个 Task 的 red/green 契约、相关 Python/shell 语法、base smoke、临时 full apply 后 full smoke、workflow eval 正向与至少一个反向失败场景；最终以全量 source self-check 和独立审查收口。 |
 
-## Requirement Contract
+## Completed Slices: Task 2 selector routing and cumulative budget; Task 3 shared current-task snapshot
+
 | id | requirement | acceptance |
 |---|---|---|
-| R1 | Preserve existing component, epoch, candidate-result, held-out metadata, and evolution-chain behavior. | No replacement subsystem; schema v1 remains available for explicit historical audit. |
-| R2 | Stop observational value signals from being mistaken for causal adoption evidence. | Value report labels acceptance as not evaluated; non-current/structure positives cannot mask current cost or negatives. |
-| R3 | Add a read-only independent acceptance contract. | Validator separates artifact validity from technical eligibility and never emits `adopt`. |
-| R4 | Prevent static acceptance artifacts from authorizing adoption. | Schema v2 binds candidate and incumbent evidence, but adopt fails while independent execution isolation is unverified. |
-| R5 | Keep the mechanism explicit and low-tax. | No hooks, fast smoke, ship-check, closeout, default business CI, runner, or state-source integration. |
+| B1T2-R1 | 否定式 prompt 不可凭关键词升级为 release 或 external-system。 | `不发布` / `不涉及外部系统` 及有界变体保留在 routing evidence，且不进入正向 candidate；显式 risk/impact 不被覆盖。 |
+| B1T2-R2 | 明确生产发布、跨模块权限字段等信号需要可解释路由。 | 输出 `routing_evidence`；跨模块权限字段的 impact scope 为 cross-package；只显式一个维度时，另一维未确认 candidate 仍进入 `needs_confirmation`。 |
+| B1T2-R3 | 预算报告区分初始、当前阶段、累计预测及测量状态。 | 累计预测超预算时 `forecast_status=over-budget`，即使单阶段未超预算。 |
+| B1T2-R4 | selector 只做 workflow-reference advisory。 | 输出 `selector_kind=workflow-reference` 与 `code_context=not-implemented`；不新增默认索引或全仓扫描。 |
+| B2T3-R1 | 三文件状态只能通过一个有界、只读 parser 读取。 | valid fixture 返回 complete、字段与摘要；调用前后 tree digest 相同，未创建 `.agent-state` / `.agents`。 |
+| B2T3-R2 | 不完整状态不可伪装为完整或被猜测。 | 缺文件、占位/缺失 id、冲突 id、超限 source 返回 partial；冲突 id 返回 `task_id=None`。 |
+| B2T3-R3 | full hook、selector、active migration 与 closeout 共用 parser，同时保持有效输入的外部行为。 | active full hook post-bash/context、selector routing、两个 validator 均通过；validator 输出 snapshot status/digests。 |
+| B2T3-R4 | parser 是已安装的 base 运行时依赖。 | overlay boundary、smoke、workflow-eval fixture 和 temporary full apply 都复制/要求 helper；缺 helper 时边界 eval 失败。 |
 
-## Negative Constraints
-- No HEVAL runtime/profile/component, automatic evolver, candidate runner, default live eval, private sample store, replay buffer, or root state JSON.
-- No automatic adopt, rollback, workflow edit, tool invocation, reviewer startup, deploy, push, or business-project write.
-- No weighted scalar that can offset integrity, safety, retention, no-trigger, or configuration failures.
-- No branch, worktree, dependency, global Codex Home change, or full-profile behavior change.
+## Requirement Contract
+
+| id | requirement | acceptance |
+|---|---|---|
+| B1-R1 | 非 Stop planning hook 不等待 stdin EOF。 | 在 PTY stdin 保持打开时，`session-start`、`user-prompt`、`post-bash` 都在 2 秒内返回。 |
+| B1-R2 | dispatcher 仅在 `pre-bash` / `stop` 读取 payload。 | 非 payload 事件不调用 `cat`；valid hook JSON-only stdout 语义保持。 |
+| B1-R3 | Stop 对空、截断和合法 JSON fail-soft。 | 三种输入均返回 0，不把 malformed payload 转为 block。 |
+| B1-R4 | 并发/忙锁不阻断，且可审计。 | busy 时返回 0、写入不含 payload 的 `hook-skipped-busy` report-only marker；stale lock 仍可恢复。 |
+| B1-R5 | `pre-bash` 安全 guard 不受 planning lock 影响。 | busy lock 存在时仍可对 `rm -rf /` 返回 hardline block JSON。 |
+| B1-R6 | full overlay 可实际部署并验证。 | 临时 `apply-starter-pack.sh --profile full --merge-hooks` 后 full smoke 与 protocol verifier 通过。 |
+| B1T2-R1 | 否定式 prompt 不可凭关键词升级为 release 或 external-system。 | 中英文有界否定和词边界用例保留否定证据，不生成正向 candidate。 |
+| B1T2-R2 | prompt 只提供候选，不可覆盖显式或活动任务字段。 | `routing_evidence` 可解释；按 risk/impact 字段分别保留未确认 candidate；跨模块候选只作 advisory source-range 默认。 |
+| B1T2-R3 | 预算报告区分初始、当前阶段和累计预测。 | JSON/text 同时显示 initial/current/forecast；累计预测超预算不会误报为 within-budget。 |
+| B1T2-R4 | selector 只做 workflow-reference advisory。 | `selector_kind=workflow-reference`、`code_context=not-implemented`；无默认索引或全仓扫描。 |
+| B2T3-R1 | 一个 bounded read-only current-task snapshot parser。 | 读取片段 SHA-256、冻结字段和无写入行为均有单元断言。 |
+| B2T3-R2 | 缺失、占位、冲突和超限不产生虚假 complete state。 | `partial`/`missing`/`invalid` 显式输出；冲突不选择任一 task id。 |
+| B2T3-R3 | 四个当前消费者迁移到共享 state grammar。 | valid fixture 与原有外部路由/validator/hook 路径兼容；不再维护各自 active-id regex。 |
+| B2T3-R4 | helper 在 applied overlay 中可用且可验证。 | base/full smoke、workflow eval 与 overlay boundary 明确要求 helper。 |
 
 ## Behavior Scenarios
+
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|---|
-| not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed |
-
-## Execution Slices
-| slice | deliverable | pre-review | post-review | status |
-|---|---|---|---|---|
-| S1 | optional P2 fixture repair + value attribution hardening | complete | complete | complete |
-| S2 | acceptance contract validator + deterministic fixtures | complete | complete | complete |
-| S3 | schema-v2 chain integration + docs/default-path proof | complete | complete | complete |
-| S4 | full verification + multi-view final review | not-needed | complete | complete |
+| B1-S1 | full hook | PTY stdin 保持打开 | 触发 session-start、user-prompt、post-bash | 每个命令在 2 秒内返回，stdout 为空或合法 JSON | regression / contract | EOF 未到达 | B1-R1, B1-R2 | runtime protocol | `.agent-state/runs/20260722-b1-hook-protocol-pty/manifest.json` | pass |
+| B1-S2 | Stop hook | 空、截断或合法 JSON | 调用 planning Stop | 0 退出；malformed 不产生 block | boundary | `{` partial JSON | B1-R3 | protocol | verifier | pass |
+| B1-S3 | dispatcher lock | live busy lock / stale lock | 调用非 pre-bash event | busy 无阻塞并留 report-only marker；stale 可回收 | negative | 不可静默 skip | B1-R4 | protocol | `.agent-state/runs/20260722-b1-hook-protocol-pty/manifest.json` | pass |
+| B1-S4 | sensitive guard | busy planning lock + dangerous Bash payload | 调用 pre-bash | 仍输出 hardline block JSON，且不抢 planning lock | regression | guard 不得被 busy skip 绕过 | B1-R5 | protocol | `.agent-state/runs/20260722-b1-hook-protocol-pty/manifest.json` | pass |
+| B1-S5 | installed overlay | 临时应用 base + full | 跑 full smoke / behavior eval | 已应用 root 的 protocol verifier 通过 | contract | source-only 假设不可替代 overlay | B1-R6 | runtime smoke | `.agent-state/runs/20260722-b1-hook-protocol-full/manifest.json` | pass |
+| B1T2-S1 | selector CLI | 显式 standard/file-linked 路由 | 输入中英文否定式 release/external prompt | 保留 negated evidence，不产生 candidate escalation | negative | `不需要发布`、`not a deploy`、`product` | B1T2-R1 | deterministic behavior | `.agent-state/runs/20260722-task2-selector-contract-rerun/manifest.json` | pass |
+| B1T2-S2 | selector CLI | 显式或 active task routing 已存在 | 输入 production release、external-system、跨模块候选 | 字段不被覆盖；另一维未确认候选仍要求确认 | regression | 任一显式字段不得吞掉另一维 candidate | B1T2-R2 | deterministic behavior | `.agent-state/runs/20260722-task2-selector-contract-rerun/manifest.json` | pass |
+| B1T2-S3 | selector CLI | standard complex fixture | 读取 JSON/text staged budget | initial/current/forecast 分离，forecast over-budget 可见 | contract | 单阶段均未超预算 | B1T2-R3 | deterministic behavior | `.agent-state/runs/20260722-task2-selector-contract-rerun/manifest.json` | pass |
+| B1T2-S4 | temporary eval/overlay fixture | selector 引入 helper | 运行 workflow eval、overlay-boundary 与 negative required-case fixture | helper 被复制/要求，旧 prompt escalation assertion 不再恢复 | contract | 缺 helper / 缺 required case 均失败 | B1T2-R4 | package + behavior | `.agent-state/runs/20260722-task2-selector-contract-rerun/manifest.json` | pass |
+| B2T3-S1 | parser unit | 三个完整根状态文件 | load snapshot 并比较 tree digest | complete fields/digests 正确且无新增文件 | contract | routing 字段可缺省 | B2T3-R1 | deterministic behavior | `.agent-state/runs/20260722-task3-current-task-snapshot/manifest.json` | pass |
+| B2T3-S2 | parser unit | 缺文件、placeholder/缺 id、冲突 id、超限 findings | load bounded snapshot | partial 明确；冲突 id 为 None；摘要仅覆盖已读 bytes | negative / boundary | 36,000 bytes 上限与 UTF-8 安全读取 | B2T3-R2 | deterministic behavior | `.agent-state/runs/20260722-task3-current-task-snapshot/manifest.json` | pass |
+| B2T3-S3 | migrated consumers | valid active state / full hook active task | selector、planning post-bash、active migration、closeout 使用 snapshot | valid 路径保留行为；validator JSON 含 snapshot metadata | regression | 原 `active_plan_ready` 残留与无 Routing 表空值 | B2T3-R3 | behavior + validator | `.agent-state/runs/20260722-task3-current-task-snapshot/manifest.json` | pass |
+| B2T3-S4 | installed overlay | temporary base + full apply | source self-check、overlay-boundary、full smoke | helper 被安装；缺 helper 负 fixture失败；full fast/full smoke通过 | contract | 不写入真实业务项目 | B2T3-R4 | package + runtime smoke | `.agent-state/runs/20260722-task3-current-task-snapshot/manifest.json` | pass |
 
 ## Verification Matrix
-| acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | blocking | evidence |
-|---|---|---|---|---|---|---|---|
-| R1 | not-needed | compatibility | command + source inspection | schema-v1 audit-only compatibility and existing P2 fixtures | deterministic focused fixtures | yes | `starter-pack/project/.agents/evals/behavior/run_harness_modularization_evals.py` |
-| R2 | not-needed | regression | positive / negative / boundary fixtures | current mixed signals; observational text boundary; stale optional fixture | report JSON/text assertions | yes | `starter-pack/project/.agents/evals/behavior/run_harness_modularization_evals.py` |
-| R3 | not-needed | contract | adversarial fixtures | digest binding, declared protected surfaces, no aggregate trust, explicit unverified independence | validator recomputation plus independent read-only review | yes | `starter-pack/project/.agents/evals/case-63-harness-evolution-acceptance.md` |
-| R4 | not-needed | permission-deny | v1/v2 chain fixtures | audit-only legacy path; incumbent binding; static paired adopt denial | digest/field reconciliation and fail-closed adoption test | yes | `starter-pack/project/.agents/evals/behavior/run_harness_modularization_evals.py` |
-| R5 | not-needed | boundary | source inspection + smoke | hooks/fast/ship/closeout unchanged | deterministic forbidden-reference checks | yes | `starter-pack/project/.agents/scripts/verify-workflow-smoke.sh` |
+
+| acceptance / risk | scenario_id | case_class | evidence method | required checks | test oracle / independence | optional tooling | manual QA | blocking | evidence |
+|---|---|---|---|---|---|---|---|---|---|
+| B1-R1 / stdin deadlock | B1-S1 | regression | PTY subprocess | source-mode red then green; installed full smoke | stdin remains open on real PTY | none | none | block | `.agent-state/runs/20260722-b1-hook-protocol-pty/manifest.json` |
+| B1-R2 / protocol stdout | B1-S1 | contract | deterministic fixture | nonpayload events do not read `cat`; JSON-or-empty output | isolated script-copy fixture | none | none | block | `.agent-state/runs/20260722-b1-hook-protocol-pty/manifest.json` |
+| B1-R3 / malformed Stop | B1-S2 | boundary | deterministic fixture | empty / `{` / valid JSON exit 0 | direct planning hook calls | none | none | block | `.agent-state/runs/20260722-b1-hook-protocol-pty/manifest.json` |
+| B1-R4 / busy lock | B1-S3 | negative | deterministic fixture | marker, stale recovery, no block | live PID and stale PID fixture | none | none | block | `.agent-state/runs/20260722-b1-hook-protocol-pty/manifest.json` |
+| B1-R5 / safety guard | B1-S4 | regression | deterministic fixture | hardline `rm -rf /` result remains block | dispatcher with live lock | none | none | block | `.agent-state/runs/20260722-b1-hook-protocol-pty/manifest.json` |
+| B1-R6 / deployment | B1-S5 | contract | temporary apply | base smoke, full smoke, behavior eval, positive/negative eval | applied full root, not source tree | none | none | block | `.agent-state/runs/20260722-b1-hook-protocol-full/manifest.json` |
+| B1T2-R1 / false escalation | B1T2-S1 | negative | real CLI JSON | bounded Chinese/English negation and ASCII word-boundary cases | CLI output contains negated evidence and no positive candidate | none | none | block | `.agent-state/runs/20260722-task2-selector-contract-rerun/manifest.json` |
+| B1T2-R2 / routing authority | B1T2-S2 | regression | real CLI JSON | explicit/active field precedence and per-field confirmation | CLI output compares inputs, routing evidence and needs_confirmation | none | none | block | `.agent-state/runs/20260722-task2-selector-contract-rerun/manifest.json` |
+| B1T2-R3 / cumulative budget | B1T2-S3 | contract | JSON/text CLI | initial/current/forecast status and compatibility alias | staged fields are independently asserted | none | none | block | `.agent-state/runs/20260722-task2-selector-contract-rerun/manifest.json` |
+| B1T2-R4 / installed dependency | B1T2-S4 | contract | workflow eval + overlay validator | temporary fixture copies helper; missing helper/required case fails | deterministic fixtures and source self-check | none | none | block | `.agent-state/runs/20260722-task2-selector-contract-rerun/manifest.json` |
+| B2T3-R1 / read-only state | B2T3-S1 | contract | standalone unit | valid snapshot, bounded digests, tree digest invariant | unit fixture has no pre-created runtime directories | none | none | block | `.agent-state/runs/20260722-task3-current-task-snapshot/manifest.json` |
+| B2T3-R2 / partial state | B2T3-S2 | negative | standalone unit | missing, placeholder, conflict, oversize and optional routing cases | direct field/status assertions | none | none | block | `.agent-state/runs/20260722-task3-current-task-snapshot/manifest.json` |
+| B2T3-R3 / consumer migration | B2T3-S3 | regression | hook/selector/validator behavior | active post-bash path and current root validators | full fast smoke plus validator JSON snapshot output | none | none | block | `.agent-state/runs/20260722-task3-current-task-snapshot/manifest.json` |
+| B2T3-R4 / installed helper | B2T3-S4 | contract | source self-check + overlay boundary | base/full temporary apply, helper presence, positive/negative eval | applied full root rather than source-only import | none | none | block | `.agent-state/runs/20260722-task3-current-task-snapshot/manifest.json` |
+
+## Execution Slices
+
+| slice | deliverable | status |
+|---|---|---|
+| S1 | 复核现有 hook 调用链、stdin root cause 与测试入口 | complete |
+| S2 | 新增独立 PTY/protocol red test，证明当前 non-Stop 阻塞 | complete |
+| S3 | 最小事件化 payload 与 busy marker 修复 | complete |
+| S4 | 接入 full smoke / behavior eval，完成临时 full overlay 回归 | complete |
+| S5 | 更新三文件、记录证据与剩余风险 | complete |
+| S6 | Task 2 selector contract、fixture/overlay integration、source self-check | complete |
+| S7 | Task 3 snapshot parser、consumer migration、full-overlay compatibility 和 source self-check | complete |
+| S8 | Task 4 validation ownership map、frozen inventory、package/deterministic/runtime 分层 | complete |
+| S9 | Task 5 thin entry、Gate Cards、local-skill strict metadata 与按需选择 | complete |
+| S10 | Task 6 assist/full hook preset、bounded dirty fingerprint、redacted telemetry 与 clean Stop no-scan | complete |
+| S11 | Task 7 current-first compatibility adapter、capability-card admission contract | complete |
+| S12 | Task 8.1–8.3 单控制项实验预注册、覆盖口径、Control Ledger 决策 | complete |
+| S13 | Task 8.4 项目级授权包：路径、profile、允许命令、数据/生产边界、rollback owner | complete |
+| S14 | Task 8.5 已授权项目的独立 overlay 试点、允许测试与 fast/focused/assured 对照 | complete |
+| S15 | 独立 pre-commit 审查 P1 修复：Capability Card 准入、partial snapshot fail-closed 路由/提示、Stop fingerprint 直接依赖闭包 | complete |
+
+## Change Plan
+
+- [x] 在 `verify-planning-hook-protocol.py` 中以标准库 PTY 保持 stdin 打开，覆盖 planning hook 和 dispatcher 的非 Stop 事件。
+- [x] 把 `planning-hook.py` 的 `load_payload()` 收敛到 `PAYLOAD_EVENTS = {"stop"}`。
+- [x] 把 `hook-dispatch.sh` 的 payload capture 收敛到 `pre-bash|stop`，并为忙锁留下短小的 report-only marker。
+- [x] 保留 malformed Stop fail-soft、stale lock recovery 和 pre-bash hardline guard；在测试中证明。
+- [x] 将 verifier 接入 full-only smoke 与 behavior eval 的已 apply full fixture。
+- [x] 完成规定的语法、base/full smoke、正向 eval 和反向 eval 验证，并更新 `findings.md` / `progress.md`。
+- [x] 为 Task 2 新增真实 CLI 红测，覆盖有界否定、候选字段确认、累计预算和文本输出。
+- [x] 以纯标准库 helper 实现候选/预算输出契约，并保持 workflow-reference 与 code-context 分离。
+- [x] 同步 workflow eval 临时夹具、overlay boundary、smoke、模块化 eval 与 AGENTS 路由说明。
+- [x] 修复首次 source self-check 发现的遗留 prompt 升级断言，并以 `20260722-task2-selector-contract-rerun` 记录正/反例自检。
+- [x] 先以 9 个 parser 红/绿用例固定完整、partial、冲突、超限、无 routing 和 read-only 行为。
+- [x] 新增标准库 `current_task_snapshot.py`，按 byte 上限返回 digest 与显式 source status。
+- [x] 依次迁移 full planning hook、context selector、active migration 和 closeout，并将 helper 纳入 overlay/smoke/eval 依赖。
+- [x] 修复 modularization 回归暴露的 post-bash 旧调用和无 Routing 表 `None`，完成 full source self-check 及 required-case-missing 反向验证。
+- [x] 冻结 validation coverage map，令 package-contract、deterministic-behavior、runtime-smoke 和 closeout fact domains 有唯一 primary owner。
+- [x] 将 root/skill 长正文收敛为 Gate Card anchors 和严格 metadata；selector 只返回按需卡片。
+- [x] 以 assist/full preset 收窄默认 lifecycle hooks；Stop 仅在有界 workflow fingerprint dirty 时调用 Graphify stale 提醒，并写入无 raw payload 的 report-only telemetry。
+- [x] 新增 current-first read-only state adapter、Capability Card template/validator 与冲突/权限不变反例。
+- [x] 预注册 hook、selector、snapshot、skill thinning 的单控制项实验，拒绝伪 all-agent/伪 measured token 推广结论，并记录当前 source-level decisions。
+- [x] 修复 Gate Card 后续改动造成的 4 个 repo-local skill `source_digest` 漂移，并以 strict validator、package-contract、deterministic-behavior 和 temporary full runtime smoke 复核。
+- [x] 审阅后收紧 measurement route 成本枚举和 `cost-improved` 语义，并修复 `findings.md` Reboot Facts 的 canonical source key；新增红/绿回归并重跑三层验证。
+- [x] 取得 `/home/lsy/quant` 的 full profile、命令、数据/生产边界与 rollback owner 授权；以带哈希清单覆盖同步 local overlay，保留项目知识和业务源码。
+- [x] 对旧/新 overlay 各运行 3 次 fast/focused/assured 本地检查；迁移检查、full runtime smoke 和项目契约测试通过，并将 wall-time、回滚路径、限制独立记录。
+- [x] 独立 pre-commit 审查后，以红/绿回归收紧 Capability Card 的 scope/expiry/敏感上下文，阻止 partial snapshot 提供路由事实或被 full hook 视为完成，并将 Stop fingerprint 扩展到直接 planning 依赖闭包。
+
+## Task 4–8.5 Completion Record
+
+| task | implemented result | acceptance / negative guard | remaining boundary |
+|---|---|---|---|
+| Task 4 | validation coverage map、冻结 inventory、primary-owner behavior contract；closeout 对同一事实域复用一次 snapshot | invalid/missing owner fixture fails；base/deterministic/runtime owner maps are explicit | legacy shell secondary remains explicit compatibility-only, not a primary route |
+| Task 5 | thin AGENTS/local skills + Gate Cards；metadata 检测 digest、循环和部分触发词重叠 | missing card、digest/metadata drift、partial overlap and strong-route missing module fail | initial context token remains inferred until runtime telemetry exists |
+| Task 6 | assist has `SessionStart`/`PreToolUse` only; full stays explicit; dirty checker 只覆盖 hook-critical assets | held-open payload/PTY guard, clean Stop no Graphify source scan, raw payload redaction, same-second dirty fixture | 最新 12 次 source-fixture clean Stop p50 89.926→42.321 ms，不是业务项目/模型成本结论 |
+| Task 7 | state compatibility lookup is current-first/no-merge and preserves legacy markers; capability cards are admission-only | conflicting flags, untrusted/missing approval/secrets/write-without-recovery fixtures fail | legacy readers remain only through documented migration window |
+| Task 8.1–8.3 | pre-registration、source manifest digest binding、report-only measurement coverage and Control Ledger decisions | root-thread/all-agent mismatch、estimated-bytes-as-measured、missing config/target/negative/regression route、tampered control 或非法 route cost 的 `cost-improved` 均被拒绝 | no real paired per-component cost run; cost status is inconclusive |
+| Task 8.4–8.5 | 用户授权的 `/home/lsy/quant` full overlay 已同步并通过迁移/full smoke/项目契约测试；旧/新 overlay 的 fast/focused/assured 各 3 次 wall-time 对照已记录 | 哈希回滚清单、项目知识/.gitignore 保护、所有本地重复退出码 0；fast 无改善不被掩盖 | 没有模型 token、质量、返工或生产/业务功能测量，不能推广为全局成本结论 |
+| Pre-commit hardening | 独立审查提出的 P1 均有 targeted red/green 回归：写 scope 不能用别名绕过、expiry 必须真实且未过期、敏感上下文不得进入 card；partial state 不提供 routing facts/完成声称；Stop hash 覆盖其 planning 直接依赖 | capability contract、snapshot contract、modularization suite 与 control digest verifier 均通过 | active migration validator 仍有意以完整根文件做独立严格迁移校验；它不把 bounded snapshot 的 partial 误作 complete |
+
+## Input Evidence
+
+| item | value |
+|---|---|
+| Root cause | `planning-hook.py` 在非 `stop` 事件无条件执行 `sys.stdin.read()`；`hook-dispatch.sh` 也在事件分流前无条件 `cat`。TTY stdin 不 EOF 时两者均可阻塞。 |
+| Approved design | `docs/superpowers/specs/2026-07-22-harness-workflow-final-architecture.md` §5.7 与 `docs/superpowers/plans/2026-07-22-harness-workflow-modernization.md` Batch 1 / Task 1。 |
+| Safety constraint | 敏感命令 guard 是独立的 pre-bash safety path，必须保留 payload 和 block 语义，不能因 planning single-flight 跳过。 |
+| Task 2 baseline | 旧 selector 将 prompt 关键词直接并入风险/影响路由，并只按单阶段预算显示状态；workflow eval fixture 也依赖该过时语义。 |
+| Task 3 baseline | planning hook、selector 与两个 validator 各自维护 active task id/状态读取；根状态缺失、截断或冲突没有统一的有界 status/digest 合约。 |
+
+## Next Action
+
+本地 source revision 已收口，未进行远程操作。保持 `/home/lsy/quant` 当前 full overlay；若要把本次 source hardening 同步到项目、归档、远程验证或进行业务功能改动，须由 lsy 另行授权。试点证据见 `docs/superpowers/specs/2026-07-22-quant-full-profile-pilot.md`。

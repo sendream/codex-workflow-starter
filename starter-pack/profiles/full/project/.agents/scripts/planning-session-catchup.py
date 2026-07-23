@@ -7,11 +7,15 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from state_compat import lookup_path
+
 
 PLANNING_FILES = ("task_plan.md", "progress.md", "findings.md")
 MAX_SESSIONS = 80
 MAX_ITEMS = 12
 MIN_SESSION_BYTES = 5000
+STATE_COMPAT_DEPRECATED_SINCE = "2026-07-22"
+STATE_COMPAT_REMOVE_AFTER = "2026-12-31"
 
 
 def json_loads(line: str) -> dict[str, Any] | None:
@@ -34,7 +38,13 @@ def enabled(root: Path) -> bool:
     # that did not choose session recovery.
     enabled_file = root / ".agent-state" / "flags" / "planning-session-catchup.enabled"
     legacy_file = root / ".agents" / "state" / "planning-session-catchup.enabled"
-    return enabled_file.exists() or legacy_file.exists() or os.getenv("CODEX_PLANNING_CATCHUP") == "1"
+    lookup = lookup_path(
+        enabled_file,
+        legacy_file,
+        deprecated_since=STATE_COMPAT_DEPRECATED_SINCE,
+        remove_after=STATE_COMPAT_REMOVE_AFTER,
+    )
+    return lookup.origin != "missing" or os.getenv("CODEX_PLANNING_CATCHUP") == "1"
 
 
 def read_meta(session: Path) -> dict[str, Any] | None:

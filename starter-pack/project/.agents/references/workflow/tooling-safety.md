@@ -53,6 +53,37 @@ Trigger Eval：
 - `Approval: required` 的工具未获批准时，router 只能返回 `approval-required`。
 - `release` 任务中，`secret-scan`、`dependency-scan` 或匹配的 `block` 工具若 disabled / missing / skipped，必须在 `Verification Waivers` 或 Tooling gaps 写明原因、替代检查、owner 和后续动作。
 - Graphify、Repomix、MarkItDown 等重上下文工具保持显式触发，不写入默认自动 hooks。
+
+## Capability Cards
+
+`.agents/templates/capability-card.md` is a static admission template for a
+new tool, connector, MCP, external skill, or multi-agent capability. A card is
+not installation, enablement, standing permission, task authorization, or a
+hook trigger. Its validator is offline and read-only:
+
+```bash
+python3 .agents/scripts/validate-capability-card.py \
+  --root . \
+  --card .agents/references/capabilities/<capability>.md \
+  --format json
+```
+
+Every usable card declares purpose, owner, source digest, trusted source,
+scopes, limits, task-level approval, isolation, evidence, rollback,
+idempotency, and expiry. Untrusted sources cannot be authority; secrets may
+not enter model context; write-capable cards need a concrete rollback plus
+idempotency or a compensating action.
+
+Even a valid card remains admission-only:
+
+- A task still needs explicit task-level authorization and the matching normal
+  Risk Tier, tool-map, sandbox, evidence, and rollback checks.
+- MCP, network, external-write, repo-write, and multi-agent capability remain
+  disabled by default. A valid card cannot start a server, open a connector,
+  create a worktree, change tool permissions, or invoke a capability.
+- Multi-agent use also needs the final-architecture qualification test and a
+  task-specific split/stop condition; do not treat the card as delegation
+  authority.
 ## Tool Invocation Contract / Prompt & Command Contract
 工具、prompt snippet 和 command contract 是按需能力，不是新的默认 workflow。
 

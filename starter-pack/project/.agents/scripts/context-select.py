@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+import context_selection_contract as selection_contract
+from current_task_snapshot import CurrentTaskSnapshot, load_current_task_snapshot
 import workflow_routing as wr
 
 
@@ -31,20 +32,13 @@ BASE_FORBIDDEN = (
     "target/**",
     "coverage/**",
 )
-ACTIVE_TASK_RE = re.compile(r"^\s*-\s*Active task id\s*:\s*`?([^`\n]+?)`?\s*$", re.IGNORECASE | re.MULTILINE)
+GATE_CARD_PATH = ".agents/references/workflow/gate-cards.md"
 
 
 @dataclass
 class ContextItem:
     path: str
     reason: str
-
-
-def read_text(path: Path) -> str:
-    try:
-        return path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return ""
 
 
 def file_estimated_tokens(root: Path, path: str) -> int:
@@ -104,9 +98,8 @@ def is_doc_only_prompt(prompt: str) -> bool:
 
 
 def has_release_signal(prompt: str) -> bool:
-    if not contains_any(prompt, ("release", "deploy", "发布", "部署", "交付")):
-        return False
-    return not is_doc_only_prompt(prompt)
+    signals = selection_contract.classify_prompt_signals(prompt)
+    return "release" in selection_contract.signal_values(signals, kind="risk") and not is_doc_only_prompt(prompt)
 
 
 def infer_task_class(prompt: str, explicit: str | None) -> str:
@@ -131,41 +124,83 @@ def inferred_routing(
     task_class: str,
     prompt: str,
     use_active_task: bool,
-) -> tuple[str, str]:
-    task_plan = read_text(root / "task_plan.md") if use_active_task else ""
-    prompt_risk = ""
-    prompt_impact = ""
-    if task_class == "release" or has_release_signal(prompt):
-        prompt_risk = "release"
-    elif task_class in {"complex", "workflow"}:
-        prompt_risk = "standard"
-    elif task_class == "fast":
-        prompt_risk = "low"
-
-    if contains_any(prompt, ("external-system", "external system", "外部系统", "production", "prod")) or has_release_signal(prompt):
-        prompt_impact = "external-system"
-    elif contains_any(prompt, ("cross-package", "cross module", "跨模块", "跨层", "全仓")):
-        prompt_impact = "cross-package"
-
+    snapshot: CurrentTaskSnapshot | None,
+) -> tuple[str, str, list[str], list[str]]:
     explicit_risk = normalize(risk_tier)
     explicit_impact = normalize(impact_scope)
-    active_risk = wr.extract_risk_tier(task_plan)
-    active_impact = wr.extract_impact_scope(task_plan)
-    risk_rank = {"low": 0, "standard": 1, "high": 2, "release": 3}
-    impact_rank = {"visible": 0, "file-linked": 1, "cross-package": 2, "external-system": 3}
-    risk_candidates = [value for value in (explicit_risk, prompt_risk, active_risk) if value in risk_rank]
-    impact_candidates = [value for value in (explicit_impact, prompt_impact, active_impact) if value in impact_rank]
-    risk = max(risk_candidates, key=risk_rank.__getitem__) if risk_candidates else ""
-    impact = max(impact_candidates, key=impact_rank.__getitem__) if impact_candidates else ""
-    if not risk:
-        risk = "standard"
-    if not impact:
-        impact = "visible"
+    active_snapshot_complete = bool(
+        use_active_task and snapshot is not None and snapshot.source_status == "complete"
+    )
+    active_risk = snapshot.risk_tier if active_snapshot_complete and snapshot is not None else None
+    active_impact = snapshot.impact_scope if active_snapshot_complete and snapshot is not None else None
+    signals = selection_contract.classify_prompt_signals(prompt)
+    positive_signals = list(signals["positive"])
+    routing_evidence = [f"negated:{entry}" for entry in signals["negated"]]
+    if is_doc_only_prompt(prompt):
+        suppressed = [entry for entry in positive_signals if entry.startswith(("risk:release:", "impact:external-system:"))]
+        positive_signals = [entry for entry in positive_signals if entry not in suppressed]
+        routing_evidence.extend(f"doc-only-suppressed:{entry}" for entry in suppressed)
+    routing_evidence.extend(f"candidate:{entry}" for entry in positive_signals)
+    routing_evidence.extend(f"explicit:risk:{explicit_risk}" for _ in [0] if explicit_risk)
+    routing_evidence.extend(f"explicit:impact:{explicit_impact}" for _ in [0] if explicit_impact)
+    if use_active_task and snapshot is not None:
+        routing_evidence.append(f"active-task:source-status:{snapshot.source_status}")
+    routing_evidence.extend(f"active-task:risk:{active_risk}" for _ in [0] if active_risk)
+    routing_evidence.extend(f"active-task:impact:{active_impact}" for _ in [0] if active_impact)
+
+    default_risk = "low" if task_class == "fast" else "standard"
+    default_impact = "visible"
+    risk = explicit_risk or active_risk or default_risk
+    impact = explicit_impact or active_impact or default_impact
+    positive_impact_values = selection_contract.signal_values({"positive": positive_signals}, kind="impact")
+    if not explicit_impact and not active_impact and "cross-package" in positive_impact_values:
+        # This is a conservative advisory default for source-range planning,
+        # not authorization to perform a cross-package change.
+        impact = "cross-package"
+
+    # Confirmation is field-specific.  An explicit risk tier cannot verify an
+    # external-system impact candidate (and vice versa); otherwise a partial
+    # CLI/task record would silently hide an irreversible-scope signal.
+    verified_by_kind = {
+        "risk": explicit_risk or active_risk,
+        "impact": explicit_impact or active_impact,
+    }
+    needs_confirmation: list[str] = []
+    if use_active_task and snapshot is not None and snapshot.source_status != "complete":
+        needs_confirmation.append(f"active-task:source-status:{snapshot.source_status}")
+    for entry in positive_signals:
+        parts = entry.split(":", 2)
+        if len(parts) != 3:
+            continue
+        kind, value, _matched_text = parts
+        if verified_by_kind.get(kind) != value:
+            needs_confirmation.append(entry)
     if risk not in wr.VALID_RISK_TIERS:
         risk = "standard"
     if impact not in wr.VALID_IMPACT_SCOPES:
         impact = "visible"
-    return risk, impact
+    return risk, impact, routing_evidence, needs_confirmation
+
+
+def current_stage_estimate(phase: str, required_stages: list[dict[str, Any]]) -> int:
+    phase_stage = {
+        "validation": "verification",
+        "verification": "verification",
+        "test": "verification",
+        "testing": "verification",
+        "review": "review",
+        "audit": "review",
+        "closeout": "lifecycle",
+        "delivery": "lifecycle",
+        "handoff": "lifecycle",
+    }.get(phase, "current")
+    for stage in required_stages:
+        if stage.get("stage") == phase_stage:
+            return int(stage.get("tokens", 0))
+    for stage in required_stages:
+        if stage.get("stage") == "current":
+            return int(stage.get("tokens", 0))
+    return 0
 
 
 def required_budget_stages(root: Path, must_read: list[ContextItem], required_paths: list[str]) -> list[dict[str, Any]]:
@@ -205,12 +240,11 @@ def add_unique(items: list[ContextItem], path: str, reason: str) -> None:
         items.append(ContextItem(path, reason))
 
 
-def active_task_present(root: Path) -> bool:
-    match = ACTIVE_TASK_RE.search(read_text(root / "task_plan.md"))
-    if not match:
-        return False
-    value = normalize(match.group(1)).strip("`")
-    return bool(value and value not in {"none", "not-needed", "optional", "待填写"} and "待填写" not in value)
+def add_gate_card(cards: list[dict[str, str]], gate_id: str, reason: str) -> None:
+    """Expose one on-demand Gate Card anchor without adding its whole file to context."""
+
+    if not any(card["id"] == gate_id for card in cards):
+        cards.append({"id": gate_id, "path": f"{GATE_CARD_PATH}#{gate_id}", "reason": reason})
 
 
 def build_selection(args: argparse.Namespace) -> dict[str, Any]:
@@ -218,13 +252,23 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
     prompt = args.prompt or ""
     task_class = infer_task_class(prompt, args.task_class)
     use_active_task = bool(args.use_active_task or task_class != "fast")
-    risk_tier, impact_scope = inferred_routing(root, args.risk_tier, args.impact_scope, task_class, prompt, use_active_task)
+    snapshot = load_current_task_snapshot(root) if use_active_task else None
+    risk_tier, impact_scope, routing_evidence, needs_confirmation = inferred_routing(
+        root,
+        args.risk_tier,
+        args.impact_scope,
+        task_class,
+        prompt,
+        use_active_task,
+        snapshot,
+    )
     phase = normalize(args.phase) or "unspecified"
 
     must_read: list[ContextItem] = []
     conditional_read: list[ContextItem] = []
     manifest_refs: list[ContextItem] = []
     route_required: list[str] = []
+    selected_gate_cards: list[dict[str, str]] = []
     history_queries: list[str] = []
     structural_index_decision = "not-needed"
 
@@ -235,6 +279,7 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
     release_like = task_class == "release" or risk_tier == "release" or impact_scope == "external-system"
 
     if complex_like:
+        add_gate_card(selected_gate_cards, "G01_TASK_ROUTE", "complex/risk route requires a bounded task decision")
         primary_module = ".agents/references/workflow/routing-planning.md"
         primary_reason = "complex-task routing, clarification, scope, and planning contract"
         if phase in {"validation", "verification", "test", "testing"}:
@@ -255,14 +300,20 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
         add_unique(conditional_read, "task_plan.md", "active task contract when an active complex task exists")
         add_unique(conditional_read, "progress.md", "active task status and evidence when an active complex task exists")
         add_unique(conditional_read, "findings.md", "active findings and knowledge-promotion rows when an active complex task exists")
-        if use_active_task and active_task_present(root):
+        if use_active_task and snapshot is not None and snapshot.task_id is not None:
             route_required.extend(("task_plan.md", "progress.md", "findings.md"))
+
+    if impact_scope in {"cross-package", "external-system"}:
+        add_gate_card(selected_gate_cards, "G04_SCOPE_BRAKE", "impact scope can expand beyond a minimal local slice")
 
     if review_like or risk_tier in {"high", "release"} or (risk_tier == "standard" and task_class != "fast"):
         add_unique(conditional_read, "code_review.md", "code review tier and local/enhanced review checklist")
         add_unique(conditional_read, ".agents/references/workflow/reviewer-governance.md", "review authorization, reviewer policy, and human decision boundary")
         if review_like or risk_tier in {"high", "release"}:
             route_required.extend(("code_review.md", ".agents/references/workflow/reviewer-governance.md"))
+    if review_like or phase in {"review", "audit"}:
+        add_gate_card(selected_gate_cards, "G00_REVIEW_AUTH", "review/audit output must remain within its write authorization")
+        add_gate_card(selected_gate_cards, "G19_CODE_REVIEW", "current route needs a proportionate review tier")
 
     if release_like:
         add_unique(conditional_read, ".agents/skills/ship-check/SKILL.md", "core/release ship-check path")
@@ -277,8 +328,23 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
             )
         )
 
+    if risk_tier in {"high", "release"} or impact_scope == "external-system":
+        add_gate_card(selected_gate_cards, "G09_BEHAVIOR_CONTRACT", "high-risk or external behavior needs an explicit observable boundary")
+        add_gate_card(selected_gate_cards, "G10_TEST_EVIDENCE", "high-risk or external route requires evidence or a typed waiver")
+        add_gate_card(selected_gate_cards, "G16_ROLE_REVIEWER", "high-risk residual semantic risk requires reviewer assessment")
+
+    if release_like and contains_any(prompt, ("artifact", "产物", "deployable", "部署包", "交付包", "container", "镜像", "jar", "dist")):
+        add_gate_card(selected_gate_cards, "G18_RELEASE_SOURCE", "deployable artifact requires source provenance")
+
+    if phase in {"closeout", "delivery", "handoff"}:
+        add_gate_card(selected_gate_cards, "G21_TASK_CLOSEOUT", "terminal lifecycle phase requires bounded closeout")
+
+    if contains_any(prompt, ("commit", "push", "提交", "推送", "staged", "暂存")):
+        add_gate_card(selected_gate_cards, "G20_PUSH_OVERLAY", "delivery action needs overlay and staged-scope protection")
+
     if contains_any(prompt, ("需求", "prd", "requirement", "验收", "acceptance")):
         add_unique(conditional_read, ".agents/skills/requirements-to-plan/SKILL.md", "requirements-to-plan only when requirements are supplied or requested")
+        add_gate_card(selected_gate_cards, "G03_CLARIFICATION", "requirements or acceptance wording may need a decision-ready contract")
 
     if contains_any(prompt, ("计划", "分阶段", "implementation plan", "handoff")) or complex_like:
         add_unique(conditional_read, ".agents/skills/planning-with-files/SKILL.md", "manual three-file maintenance when complex path is active")
@@ -289,6 +355,7 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
 
     if task_class != "fast" and contains_any(prompt, ("graphify", "codegraph", "structural index", "调用链", "影响面", "全仓", "结构索引")):
         structural_index_decision = "explicit-read-only-query"
+        add_gate_card(selected_gate_cards, "G14_STRUCTURAL_INDEX", "explicit structure query remains read-only and source-confirmed")
         add_unique(conditional_read, ".agents/references/tooling-map.md", "structural index read-only query class and tool boundaries")
         add_unique(conditional_read, ".agents/references/workflow/tooling-safety.md", "Structural Index Decision and stale/source-confirmation rules")
 
@@ -314,6 +381,7 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
         )
     )
     if tooling_route:
+        add_gate_card(selected_gate_cards, "G22_EXTERNAL_SKILL", "tool, skill, hook, or connector candidate needs capability intake")
         add_unique(conditional_read, ".agents/references/workflow/tooling-safety.md", "tool, skill, hook, command, and structural-index safety contracts")
         route_required.append(".agents/references/workflow/tooling-safety.md")
 
@@ -353,19 +421,25 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
     unresolved_required = [path for path in required_paths if not (root / path).is_file()]
     must_tokens = sum(file_estimated_tokens(root, item.path) for item in must_read)
     conditional_tokens = sum(file_estimated_tokens(root, item.path) for item in conditional_read)
-    estimated_tokens = must_tokens + conditional_tokens
+    forecast_total = must_tokens + conditional_tokens
     budget_key = "fast" if task_class == "fast" and risk_tier in {"low", "standard"} else risk_tier
     budget = DEFAULT_BUDGETS.get(budget_key, DEFAULT_BUDGETS["standard"])
     required_stages = required_budget_stages(root, must_read, required_paths)
-    over_budget_stages = [stage["stage"] for stage in required_stages if stage["tokens"] > budget]
-    budget_status = "unresolved" if unresolved_required else ("within-budget" if not over_budget_stages else "over-budget")
-    split_stage_suggestion = "not-needed"
-    if budget_status == "over-budget":
-        split_stage_suggestion = "read must_read first; defer conditional references until the matching gate is reached"
+    budget_report = selection_contract.build_budget_report(
+        initial_load_estimate=must_tokens,
+        current_stage_estimate=current_stage_estimate(phase, required_stages),
+        forecast_total_estimate=forecast_total,
+        budget_tokens=budget,
+        measurement_status="inferred",
+        required_stages=required_stages,
+        unresolved=bool(unresolved_required),
+    )
 
     return {
         "kind": "context-selection",
-        "source_of_truth": "AGENTS.md routing plus explicit user/task inputs",
+        "selector_kind": "workflow-reference",
+        "code_context": "not-implemented",
+        "source_of_truth": "AGENTS.md routing plus explicit user/task inputs; prompt text is advisory evidence only",
         "not_a_gate": True,
         "not_a_runner": True,
         "root": str(root),
@@ -376,26 +450,21 @@ def build_selection(args: argparse.Namespace) -> dict[str, Any]:
             "phase": phase,
             "prompt_supplied": bool(prompt),
             "used_active_task_routing": use_active_task,
+            "active_task_source_status": snapshot.source_status if snapshot is not None else "not-used",
             "explicit_paths": explicit_paths,
         },
         "must_read": [asdict(item) for item in must_read],
         "conditional_read": [asdict(item) for item in conditional_read],
+        "selected_gate_cards": selected_gate_cards,
         "do_not_read_by_default": list(BASE_FORBIDDEN),
         "history_queries": history_queries,
         "structural_index_decision": structural_index_decision,
         "manifest_refs": [asdict(item) for item in manifest_refs],
         "required_when_reached": required_paths,
         "unresolved_required": unresolved_required,
-        "budget": {
-            "must_read_tokens": must_tokens,
-            "conditional_read_tokens": conditional_tokens,
-            "estimated_tokens": estimated_tokens,
-            "budget_tokens": budget,
-            "required_stages": required_stages,
-            "over_budget_stages": over_budget_stages,
-            "status": budget_status,
-            "split_stage_suggestion": split_stage_suggestion,
-        },
+        "routing_evidence": routing_evidence,
+        "needs_confirmation": needs_confirmation,
+        "budget": budget_report,
     }
 
 
@@ -417,13 +486,21 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 def emit_text(selection: dict[str, Any]) -> None:
     inputs = selection["inputs"]
     print(f"Context selection: {inputs['task_class']} / {inputs['risk_tier']} / {inputs['impact_scope']}")
-    print(f"Budget: {selection['budget']['status']} ({selection['budget']['must_read_tokens']}/{selection['budget']['budget_tokens']} required tokens est.)")
+    budget = selection["budget"]
+    print(
+        "Budget: "
+        f"initial={budget['initial_status']} ({budget['initial_load_estimate']}/{budget['budget_tokens']} inferred), "
+        f"forecast={budget['forecast_status']} ({budget['forecast_total_estimate']}/{budget['budget_tokens']} inferred)"
+    )
     print("Must read:")
     for item in selection["must_read"]:
         print(f"- {item['path']}: {item['reason']}")
     print("Conditional read:")
     for item in selection["conditional_read"]:
         print(f"- {item['path']}: {item['reason']}")
+    print("Selected Gate Cards:")
+    for card in selection["selected_gate_cards"]:
+        print(f"- {card['id']}: {card['path']} ({card['reason']})")
     print("Do not read by default:")
     for item in selection["do_not_read_by_default"]:
         print(f"- {item}")

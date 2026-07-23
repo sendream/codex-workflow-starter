@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "type": "workflow-cost-one-control-experiment",
+  "candidate_id": "WM-20260722-selector-contract",
+  "component_id": "context-knowledge",
+  "one_control": "workflow reference selector evidence and staged budget contract only; code locator and optional indexes stay disabled",
+  "baseline_digest": "01ed0391a09c75ac13cdf8b7caf4d5fa2faed57b2c2899986ba1ed5f0c253f06",
+  "candidate_digest": "18b313417e9b2d131ce9f3ce3b69a3e305c25469635cf436526a586e5ab2e35c",
+  "model": {"id": "gpt-5.6-sol", "reasoning": "medium", "config_digest": "2dca9052892d1e685e0cf9f5ce6217f54f448f477c8f6b1f0b7e928eee283449"},
+  "environment": {"digest": "9955b219b98a5dfe8a3c4afc33ecaf7572e693c1dd223d3ebf35e24fb931b781", "toolchain_digest": "673a6e4ab9e4f7071188d29b6ef31d142d49612e6773d517234671efd17d3b6c"},
+  "outcome_grader": {"id": "selector-routing-contract-v1", "digest": "c4e5b75fbd4cead56836f4b05c20449fe0fa26e92f9df68a7f8e7b2398e4c4d0"},
+  "routes": [
+    {"route_id": "standard-complex-cumulative-budget", "route_class": "target"},
+    {"route_id": "fast-negated-release-external", "route_class": "negative"},
+    {"route_id": "explicit-high-release-field-precedence", "route_class": "regression"}
+  ],
+  "repeats": 4,
+  "stop_rules": ["Stop on a false release/external escalation or an explicit routing field being overwritten.", "Record inconclusive when only inferred context estimates are available."],
+  "source_manifest": {
+    "baseline_git_revision": "5f2460a38ef9b5e5f18978fed2aed7247e790cc0",
+    "files": [
+      "starter-pack/project/.agents/scripts/context-select.py",
+      "starter-pack/project/.agents/scripts/validate-workflow-overlay-boundary.py",
+      "starter-pack/project/.agents/evals/behavior/run_behavior_evals.py"
+    ],
+    "baseline_digest": "01ed0391a09c75ac13cdf8b7caf4d5fa2faed57b2c2899986ba1ed5f0c253f06",
+    "candidate_digest": "18b313417e9b2d131ce9f3ce3b69a3e305c25469635cf436526a586e5ab2e35c"
+  }
+}

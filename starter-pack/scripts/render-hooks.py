@@ -24,6 +24,7 @@ def render_command(
     manifest: dict[str, Any],
     strategy_name: str,
     event: str,
+    preset: str,
     project_dir: Path | None,
 ) -> str:
     hooks = manifest.get("hooks")
@@ -56,6 +57,7 @@ def render_command(
     return template.format(
         dispatcher=dispatcher,
         event=shlex.quote(event),
+        preset=shlex.quote(preset),
         projectDir=rendered_project_dir,
     )
 
@@ -111,6 +113,7 @@ def render_hooks(
                     manifest,
                     strategy_name,
                     dispatch_event,
+                    profile_name,
                     project_dir,
                 ),
             }

@@ -5,23 +5,23 @@ SCRIPT_DIR=$(CDPATH= cd "$(dirname "$0")" && pwd)
 ROOT=$(CDPATH= cd "$SCRIPT_DIR/../.." && pwd)
 . "$SCRIPT_DIR/portable.sh"
 STATE_DIR="$ROOT/.agent-state/flags"
-LEGACY_STATE_DIR="$ROOT/.agents/state"
 FLAG_FILE="$STATE_DIR/graphify-stale.flag"
-LEGACY_FLAG_FILE="$LEGACY_STATE_DIR/graphify-stale.flag"
 LAST_FILE="$STATE_DIR/graphify-stale.last"
 CONVENTIONS="$ROOT/.agents/references/project-conventions.md"
 METADATA="$ROOT/graphify-out/REFRESH_METADATA.md"
 MODE_REPORT=1
 MODE_MARK=0
+TRIGGER="manual"
 
 usage() {
   cat <<'EOF'
 Usage:
-  graphify-stale-check.sh [--quiet] [--mark]
+  graphify-stale-check.sh [--quiet] [--mark] [--workflow-dirty-event]
 
 Options:
   --quiet   不输出普通文本，只通过退出码表达状态。
   --mark    把 stale/fresh 检查结果写入 .agent-state/flags/。
+  --workflow-dirty-event 记录本次检查由已检测到的 workflow asset 变化触发。
 
 Rules:
   - 只检查 Graphify 是否可能过期，不生成图谱。
@@ -38,6 +38,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     --mark)
       MODE_MARK=1
+      shift
+      ;;
+    --workflow-dirty-event)
+      TRIGGER="workflow-dirty-event"
       shift
       ;;
     -h|--help)
@@ -62,6 +66,10 @@ mark_result() {
   status=$1
   reason=$2
 
+  if [ "$TRIGGER" = "workflow-dirty-event" ]; then
+    reason="$reason [trigger=workflow-dirty-event]"
+  fi
+
   if [ "$MODE_MARK" -ne 1 ]; then
     return 0
   fi
@@ -73,7 +81,6 @@ mark_result() {
     printf '%s %s\n' "$(workflow_utc_now)" "$reason" > "$FLAG_FILE"
   else
     rm -f "$FLAG_FILE"
-    rm -f "$LEGACY_FLAG_FILE" 2>/dev/null || true
   fi
 }
 

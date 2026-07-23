@@ -92,6 +92,82 @@ Evidence-chain completeness is not proof that a candidate improves the incumbent
 - `workflow-value-report.py keep` remains observational retention advice, not causal proof, adoption, starter-pack promotion, or business ROI.
 - Real paired execution, private held-out samples, cross-project/OOD confirmation, repeated trials, sequential statistics, and shadow replay remain explicit external experiments. They are not supplied or run by this starter-pack validator.
 - The acceptance contract does not join hooks, fast smoke, ship-check, task closeout, default business-task CI, or automatic project discovery. It cannot modify the candidate, evaluator, oracle, workflow, or task state.
+## 单控制项成本实验与推广口径
+
+本节只约束显式的 workflow-source 实验。它不是默认 CI、hook、任务状态、自动变体生成器或真实业务项目迁移授权。每一个候选只改变一个**逻辑控制项**；为实现同一控制项而必须联动的 manifest、renderer、fixture 和文档可放入同一个有界 candidate manifest，但不得顺带改变 reasoning、模型、工具、skill、MCP、reviewer、索引或任务集。
+
+### 预注册最小字段
+
+在运行前，候选的 `experiment.json` 或等价的测量结果必须声明：
+
+- `candidate_id`、`component_id`、候选目的和单控制项边界；`component_id` 使用 Control Ledger 的 architecture 或 mechanism ID。
+- `baseline_digest` 与 `candidate_digest`：对照和候选的有界 source/config manifest SHA-256，二者不能相同。
+- 固定的 `model.id`、`model.reasoning`、`model.config_digest`，以及 `environment.digest`、`environment.toolchain_digest`；模型或 CLI/工具变更即重新预注册。
+- `outcome_grader.id` 和摘要；grader 要与候选写入面隔离。没有独立 grader 时只能记录 deterministic contract 结果，不能宣称生产力或质量提升。
+- task class、target/no-trigger/regression route、重复次数、顺序/seed、timeout、预算和停损规则。
+- token、wall、读取/工具、质量/返工、失败类别和 telemetry 覆盖范围。`measured`、`inferred`、`unavailable` 必须逐字段标注。
+
+本轮四个 `WM-20260722-*` 候选的 digest-bound preregistration 位于仓库
+`experiments/workflow-cost/modernization-controls/*.json`；可用
+`python3 experiments/workflow-cost/verify-modernization-controls.py --format json`
+复核。真实 measurement result 必须以 `experiment_contract.path` 和
+`experiment_contract.sha256` 绑定其中一份控制项，不能只凭结果自身的字段
+声称是单控制项实验。
+
+推荐把派生输入和结果放在 `.agent-state/runs/<run_id>/harness-evolution/`。它们只绑定证据；不会应用候选、启动 agent、连接网络或升级任何 profile。
+
+### 2026-07-22 预注册矩阵
+
+| candidate_id | component_id | 唯一控制项 | task classes / required routes | 固定配置与重复 | outcome grader | 主指标与停损 |
+|---|---|---|---|---|---|---|
+| `WM-20260722-hook-narrowing` | `capability-execution` | 仅比较 lifecycle hook 事件/Stop dirty-fingerprint 策略；敏感命令 guard 保持不变 | fast no-trigger、standard target、high/release regression | 同一模型、reasoning、hooks digest、toolchain、seed；每 route 至少 4 个配对重复 | PTY/protocol + 允许时独立任务 oracle | token/wall、hook event、Stop 延迟、PTY/guard；任一 guard/阻塞回归立即停止并回退 |
+| `WM-20260722-selector-contract` | `context-knowledge` | 仅比较 selector 的 Gate Card/预算路由，不改变代码定位器 | fast no-trigger、standard target、release negative wording | 同一模型、reasoning、reference/tool digest、任务文本与 seed；每 route 至少 4 个配对重复 | 明确路由/验收 oracle | 初始/阶段/累计上下文、误升级、首次定位/验证；出现风险字段误升/漏升即停止 |
+| `WM-20260722-current-task-snapshot` | `lifecycle-recovery` | 仅比较共享只读 snapshot 与旧的重复解析 | fast no-trigger、standard active-state target、partial/conflict regression | 同一模型、reasoning、root-state fixture、工具链与 seed；每 route 至少 4 个配对重复 | snapshot + consumer compatibility oracle | 三文件读取次数/字节、wall、partial 行为、closeout 事实域；任一冲突被静默选取即停止 |
+| `WM-20260722-skill-thinning` | `context-knowledge` | 仅比较 thin skill entry 与相同 Gate Card 的旧长正文 | fast no-trigger、focused target、assured regression | 同一模型、reasoning、skill/Gate Card digest、任务集与 seed；每 route 至少 4 个配对重复 | task acceptance + independent review where routed | 初始上下文、读取 token、漏触发/冲突、返工；任一必要安全卡未加载或 quality 退化即停止 |
+
+“至少 4 次”是成本受控的试点下限，不是统计显著性证明。先跑 no-trigger 与安全/协议负例；出现两次同类不明失败、任何高风险 guard 退化、或 telemetry scope 不可信时停止余下重复并记录 `inconclusive`/`rollback`，而不是用平均值掩盖失败。
+
+### 覆盖校验与禁止推断
+
+显式结果可使用下列 report-only 检查。它不会读取业务源码、执行实验、修改候选或给出 adoption 权限：
+
+```bash
+python3 .agents/scripts/workflow-value-report.py \
+  --root . \
+  --measurement-result .agent-state/runs/<run_id>/harness-evolution/measurement-result.json \
+  --format json
+```
+
+结果至少含有 `measurement_coverage.token`、`wall_time`、`quality` 和逐 route 的 `outcome`、`safety`、`cost`。规则如下：
+
+- `root-thread` usage 不得标成 `all-agent-total`；只有单 agent total 或 all-agent total 才能支持相应的 measured cost 口径。
+- `estimated-bytes` 是 inferred 上下文代理，不能标成 measured token；没有官方/可观察 usage 时写 `unavailable`。
+- 缺失 model config、environment、baseline/candidate digest、outcome grader、target/negative/regression route，或本轮 `WM-20260722-*` 的 preregistered control binding 时，结果被拒绝。
+- 每条 route 的 `cost` 只能是 `improved`、`non-regression`、`regressed`、`inferred` 或 `unavailable`。若全部 route 已测得，`cost-improved` 必须至少有一条 target route 为 `improved`，且不得有 `regressed`；`non-regression` 也不得含 `regressed`。未测或 inferred 的成本只能使主张降为 `inconclusive`，不能用“未变差”冒充“已改善”。
+- telemetry 缺失或 inferred 时，结构可有效但 `status=inconclusive`；它绝不能保留 `cost-improved` 主张。
+- 通过覆盖检查只得到 `eligible-for-separate-decision`，不是 `adopt`、业务 ROI、profile 默认化或真实项目迁移授权。每条 route 都必须非退化；不能用跨 route 的全局平均抵消一个 no-trigger 或 regression 损失。
+
+### Source-fixture 回归守卫（不等于真实任务实验）
+
+可运行下面的 report-only 命令，基于 `5f2460a...` 基线 commit 与当前
+starter-pack 的临时 overlay 比较 fast/focused/assured selector 样本、各 preset
+hook 事件数，以及无 active root state 的 clean Stop 本地墙钟时间：
+
+```bash
+python3 experiments/workflow-cost/measure-modernization-source-fixtures.py \
+  --repeats 12 \
+  --format json
+```
+
+该报告明确把 selector 读取量标为 `inferred`、model token 和业务质量标为
+`unavailable`，并固定 `promotion_status=inconclusive`。它可阻止 source-level
+默认路径退化、帮助定位 hook 进程税，但不能作为任一候选的 adoption、真实 token
+节省、返工下降或业务项目迁移证据。
+
+### 决策记录和复验
+
+每个候选在 `progress.md#Workflow Evolution Decision` 和 Control Ledger 的 owner 处记录 `adopt`、`narrow`、`retain-explicit-trial`、`rollback` 或 `reject`，并逐项写出：安全/quality outcome、成本分布、失败类别、soft scar、回退目标和下一次复验触发器。模型/reasoning、CLI/hook 协议、skill/Gate Card、工具 schema、环境镜像、任务分布或 telemetry 范围变化时，旧结果自动降为历史参考，重新做单控制项配对。
+
 ## Local Skill Promotion / Update Assessment
 Local skill creation and update are assessment-gated, not automatic. The workflow may recommend local skill creation, update, or promotion; it must not create, update, promote, or install a skill automatically.
 

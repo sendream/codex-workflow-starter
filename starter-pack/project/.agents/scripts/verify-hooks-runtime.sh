@@ -59,7 +59,7 @@ STATE_DIR="$ROOT/.agent-state/flags"
 LEGACY_STATE_DIR="$ROOT/.agents/state"
 CONFIG_HOME=${CODEX_HOME:-$HOME/.codex}
 
-python3 - "$ROOT" "$HOOKS_FILE" "$STATE_DIR" "$LEGACY_STATE_DIR" "$CONFIG_HOME/config.toml" "$FORMAT" "$FAIL_ON_BROKEN" "$FAIL_ON_DEGRADED" "$FAIL_ON_DUPLICATE" <<'PY'
+python3 - "$ROOT" "$HOOKS_FILE" "$STATE_DIR" "$LEGACY_STATE_DIR" "$CONFIG_HOME/config.toml" "$FORMAT" "$FAIL_ON_BROKEN" "$FAIL_ON_DEGRADED" "$FAIL_ON_DUPLICATE" "$SCRIPT_DIR" <<'PY'
 from __future__ import annotations
 
 import json
@@ -77,6 +77,11 @@ output_format = sys.argv[6]
 fail_on_broken = sys.argv[7] == "1"
 fail_on_degraded = sys.argv[8] == "1"
 fail_on_duplicate = sys.argv[9] == "1"
+script_dir = Path(sys.argv[10])
+if str(script_dir) not in sys.path:
+    sys.path.insert(0, str(script_dir))
+
+from state_compat import lookup_path
 
 known_events = {
     "SessionStart",
@@ -182,12 +187,21 @@ if isinstance(hooks, dict):
         command_counts[str(event)] = count
 
 concurrent_events = sorted(event for event, count in command_counts.items() if count > 1)
-strict_flags = sorted(
-    path.name
-    for base in (state_dir, legacy_state_dir)
-    if base.exists()
-    for path in base.glob("*.enabled")
-)
+current_flag_names = {path.name for path in state_dir.glob("*.enabled")} if state_dir.exists() else set()
+legacy_flag_names = {path.name for path in legacy_state_dir.glob("*.enabled")} if legacy_state_dir.exists() else set()
+strict_flags: list[str] = []
+strict_flag_origins: dict[str, str] = {}
+for name in sorted(current_flag_names | legacy_flag_names):
+    lookup = lookup_path(
+        state_dir / name,
+        legacy_state_dir / name,
+        deprecated_since="2026-07-22",
+        remove_after="2026-12-31",
+    )
+    if lookup.origin == "missing":
+        continue
+    strict_flags.append(name)
+    strict_flag_origins[name] = lookup.origin
 
 checks = {
     "codex_hooks_feature_flag": feature_flag_status(),
@@ -200,6 +214,7 @@ checks = {
     "state_dir_writable": writable(state_dir),
     "legacy_state_dir_present": legacy_state_dir.exists(),
     "strict_flags_enabled": strict_flags,
+    "strict_flag_origins": strict_flag_origins,
     "unknown_hook_types": unknown_hook_types,
     "command_hooks_per_event": command_counts,
     "concurrent_command_hook_events": concurrent_events,

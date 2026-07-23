@@ -4,6 +4,8 @@ set -eu
 ROOT=$(CDPATH= cd "$(dirname "$0")/../.." && pwd)
 EVAL_DIR="$ROOT/.agents/evals"
 FAILURES=0
+VALIDATION_LAYER="deterministic-behavior"
+INCLUDE_LEGACY_SHELL_SECONDARY=0
 REQUIRED_CASES="
 case-01-requirements-to-plan.md
 case-02-cross-module-bug.md
@@ -65,6 +67,56 @@ case-62-workflow-evolution-chain.md
 case-63-harness-evolution-acceptance.md
 "
 
+usage() {
+  cat <<'EOF'
+Usage: run-workflow-evals.sh [--layer deterministic-behavior] [--include-legacy-shell-secondary]
+
+This is the primary deterministic-behavior layer. It owns fixture-driven
+routing, parser, validator, and policy behavior. It does not install a full
+overlay or exercise hook runtime timing; use verify-workflow-smoke-full.sh for
+the runtime-smoke layer.
+
+The old shell-secondary fixture set is retained only for explicit compatibility
+audits. It is not part of the default deterministic layer because Python
+fixtures own the same functional failure modes.
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --layer)
+      shift
+      if [ "$#" -eq 0 ]; then
+        printf '%s\n' 'missing value for --layer' >&2
+        usage >&2
+        exit 2
+      fi
+      VALIDATION_LAYER=$1
+      ;;
+    --include-legacy-shell-secondary)
+      INCLUDE_LEGACY_SHELL_SECONDARY=1
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      printf 'unknown option: %s\n' "$1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+if [ "$VALIDATION_LAYER" != "deterministic-behavior" ]; then
+  printf 'unknown validation layer: %s\n' "$VALIDATION_LAYER" >&2
+  usage >&2
+  exit 2
+fi
+
+printf '%s\n' 'layer deterministic-behavior: start'
+
 pass() {
   printf 'pass: %s\n' "$1"
 }
@@ -100,6 +152,8 @@ run_behavior_evals() {
   cp "$ROOT/.agents/scripts/harness_components.py" "$behavior_tmp/.agents/scripts/harness_components.py"
   cp "$ROOT/.agents/scripts/run_manifest_contract.py" "$behavior_tmp/.agents/scripts/run_manifest_contract.py"
   cp "$ROOT/.agents/scripts/workflow_routing.py" "$behavior_tmp/.agents/scripts/workflow_routing.py"
+  cp "$ROOT/.agents/scripts/context_selection_contract.py" "$behavior_tmp/.agents/scripts/context_selection_contract.py"
+  cp "$ROOT/.agents/scripts/current_task_snapshot.py" "$behavior_tmp/.agents/scripts/current_task_snapshot.py"
   cp "$ROOT/.agents/scripts/context-select.py" "$behavior_tmp/.agents/scripts/context-select.py"
   cp "$ROOT/.agents/scripts/tooling-router.py" "$behavior_tmp/.agents/scripts/tooling-router.py"
   cp "$ROOT/.agents/scripts/validate-release-artifact-source.py" "$behavior_tmp/.agents/scripts/validate-release-artifact-source.py"
@@ -152,14 +206,18 @@ must = {item["path"] for item in data["must_read"]}
 conditional = {item["path"] for item in data["conditional_read"]}
 forbidden = " ".join(data["do_not_read_by_default"])
 assert data["inputs"]["task_class"] == "release"
-assert data["inputs"]["risk_tier"] == "release"
+assert data["inputs"]["risk_tier"] == "high"
 assert data["inputs"]["impact_scope"] == "external-system"
+assert any(entry.startswith("candidate:risk:release:") for entry in data["routing_evidence"])
+assert any(entry.startswith("risk:release:") for entry in data["needs_confirmation"])
 assert "AGENTS.md" in must
 assert ".agents/references/workflow/routing-planning.md" in must
 assert ".agents/references/workflow/reviewer-governance.md" in conditional
 assert ".agents/references/workflow/verification-evidence.md" in conditional
 assert data["unresolved_required"] == []
-assert data["budget"]["status"] == "within-budget"
+assert data["budget"]["initial_status"] == "within-budget"
+assert data["budget"]["forecast_status"] == "over-budget"
+assert data["budget"]["status"] == data["budget"]["forecast_status"]
 assert "code_review.md" in conditional
 assert ".agents/skills/ship-check/SKILL.md" in conditional
 assert ".agents/references/tooling-map.md" in conditional
@@ -191,7 +249,9 @@ assert data["inputs"]["task_class"] == "fast"
 assert data["inputs"]["risk_tier"] == "low"
 assert data["inputs"]["impact_scope"] == "visible"
 assert data["inputs"]["used_active_task_routing"] is False
-assert data["budget"]["status"] == "within-budget"
+assert data["budget"]["initial_status"] == "within-budget"
+assert data["budget"]["forecast_status"] == "within-budget"
+assert data["budget"]["status"] == data["budget"]["forecast_status"]
 assert "AGENTS.md" in must
 assert ".agents/references/workflow-details.md" not in must
 assert "code_review.md" not in conditional
@@ -218,7 +278,9 @@ conditional = {item["path"] for item in data["conditional_read"]}
 assert data["inputs"]["task_class"] == "fast"
 assert data["inputs"]["risk_tier"] == "low"
 assert data["inputs"]["impact_scope"] == "visible"
-assert data["budget"]["status"] == "within-budget"
+assert data["budget"]["initial_status"] == "within-budget"
+assert data["budget"]["forecast_status"] == "within-budget"
+assert data["budget"]["status"] == data["budget"]["forecast_status"]
 assert ".agents/references/workflow-details.md" not in must
 assert ".agents/skills/ship-check/SKILL.md" not in conditional
 assert ".agents/skills/planning-with-files/SKILL.md" not in conditional
@@ -1821,16 +1883,29 @@ fi
 
 if [ "$FAILURES" -gt 0 ]; then
   printf '\nWorkflow evals failed: %d failure(s)\n' "$FAILURES" >&2
+  printf '%s\n' 'layer deterministic-behavior: fail' >&2
   exit 1
 fi
 
-run_behavior_evals
+if [ "$INCLUDE_LEGACY_SHELL_SECONDARY" -eq 1 ]; then
+  printf '%s\n' 'layer legacy-shell-secondary: start'
+  run_behavior_evals
+  if [ "$FAILURES" -eq 0 ]; then
+    printf '%s\n' 'layer legacy-shell-secondary: pass'
+  else
+    printf '%s\n' 'layer legacy-shell-secondary: fail' >&2
+  fi
+else
+  pass "legacy shell-secondary behavior fixtures skipped; Python runner is primary"
+fi
 run_python_behavior_evals
 run_harness_modularization_evals
 
 if [ "$FAILURES" -gt 0 ]; then
   printf '\nWorkflow evals failed: %d failure(s)\n' "$FAILURES" >&2
+  printf '%s\n' 'layer deterministic-behavior: fail' >&2
   exit 1
 fi
 
+printf '%s\n' 'layer deterministic-behavior: pass'
 printf '\nWorkflow evals passed\n'

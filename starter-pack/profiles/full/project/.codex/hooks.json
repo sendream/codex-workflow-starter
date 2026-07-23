@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"$(git rev-parse --show-toplevel)/.agents/scripts/hook-dispatch.sh\" session-start",
+            "command": "CODEX_WORKFLOW_HOOK_PRESET=full sh \"$(git rev-parse --show-toplevel)/.agents/scripts/hook-dispatch.sh\" session-start",
             "statusMessage": "Loading planning context"
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"$(git rev-parse --show-toplevel)/.agents/scripts/hook-dispatch.sh\" user-prompt"
+            "command": "CODEX_WORKFLOW_HOOK_PRESET=full sh \"$(git rev-parse --show-toplevel)/.agents/scripts/hook-dispatch.sh\" user-prompt"
           }
         ]
       }
@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"$(git rev-parse --show-toplevel)/.agents/scripts/hook-dispatch.sh\" pre-bash"
+            "command": "CODEX_WORKFLOW_HOOK_PRESET=full sh \"$(git rev-parse --show-toplevel)/.agents/scripts/hook-dispatch.sh\" pre-bash"
           }
         ]
       }
@@ -39,7 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"$(git rev-parse --show-toplevel)/.agents/scripts/hook-dispatch.sh\" post-bash"
+            "command": "CODEX_WORKFLOW_HOOK_PRESET=full sh \"$(git rev-parse --show-toplevel)/.agents/scripts/hook-dispatch.sh\" post-bash"
           }
         ]
       }
@@ -49,7 +49,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"$(git rev-parse --show-toplevel)/.agents/scripts/hook-dispatch.sh\" stop"
+            "command": "CODEX_WORKFLOW_HOOK_PRESET=full sh \"$(git rev-parse --show-toplevel)/.agents/scripts/hook-dispatch.sh\" stop"
           }
         ]
       }

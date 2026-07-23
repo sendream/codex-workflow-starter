@@ -11,10 +11,39 @@ from typing import Any
 
 
 PLANNING_FILES = ("task_plan.md", "progress.md", "findings.md")
+PAYLOAD_EVENTS = frozenset({"stop"})
 MAX_MESSAGE_LINES = 45
 MAX_CATCHUP_LINES = 35
 DEFAULT_FINDINGS_COMPACTION_CHARS = 12000
-PLACEHOLDER_MARKERS = ("待填写", "optional /", "todo", "tbd", "pending", "missing", "required")
+STATE_COMPAT_DEPRECATED_SINCE = "2026-07-22"
+STATE_COMPAT_REMOVE_AFTER = "2026-12-31"
+
+
+def root_state_exists(root: Path) -> bool:
+    """Avoid importing the full state parser for an inactive hook event."""
+
+    return any((root / name).is_file() for name in PLANNING_FILES)
+
+
+def read_current_task(root: Path):
+    """Import the bounded parser only after the event has state to inspect."""
+
+    from current_task_snapshot import load_current_task_read
+
+    return load_current_task_read(root)
+
+
+def lookup_compatibility_path(current: Path, legacy: Path):
+    """Keep compatibility imports off the default no-active-task hook path."""
+
+    from state_compat import lookup_path
+
+    return lookup_path(
+        current,
+        legacy,
+        deprecated_since=STATE_COMPAT_DEPRECATED_SINCE,
+        remove_after=STATE_COMPAT_REMOVE_AFTER,
+    )
 
 
 def load_payload() -> dict[str, Any]:
@@ -28,19 +57,21 @@ def load_payload() -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def emit_json(payload: dict[str, Any]) -> None:
-    if not payload:
+def payload_for_event(event: str) -> dict[str, Any]:
+    """Read stdin only for hook events whose protocol carries a payload."""
+    return load_payload() if event in PAYLOAD_EVENTS else {}
+
+
+def emit_json(payload: dict[str, Any], *, state_bytes_read: int | None = None) -> None:
+    output = dict(payload)
+    if os.getenv("CODEX_WORKFLOW_HOOK_TELEMETRY") == "1":
+        output["_workflow_telemetry"] = {
+            "state_bytes_read": state_bytes_read if state_bytes_read is not None else "unavailable"
+        }
+    if not output:
         return
-    json.dump(payload, sys.stdout, ensure_ascii=False)
+    json.dump(output, sys.stdout, ensure_ascii=False)
     sys.stdout.write("\n")
-
-
-def read_text(path: Path, limit: int = 12000) -> str:
-    try:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return ""
-    return text[:limit]
 
 
 def section(text: str, title: str) -> str:
@@ -72,33 +103,8 @@ def bullet_value(block: str, prefix: str) -> str:
     return ""
 
 
-def placeholderish(value: str) -> bool:
-    normalized = value.strip().strip("`").strip().lower()
-    if not normalized:
-        return True
-    return normalized in {"none", "not-needed", "未填写"} or any(marker in normalized for marker in PLACEHOLDER_MARKERS)
-
-
-def active_task_id(task_plan: str) -> str:
-    match = re.search(r"(?im)\bActive task id\s*[:：]\s*`?([^`\n]+?)`?\s*$", task_plan)
-    if match:
-        return match.group(1).strip()
-    heading_match = re.search(r"(?im)^#\s+Active Task\s*[:：]\s*`?([^`\n]+?)`?\s*$", task_plan)
-    if heading_match:
-        return heading_match.group(1).strip()
-    block_match = re.search(r"(?ims)^#\s+Active Task\s*$\s*(?:[-*]\s*)?`?([^`\n]+?)`?\s*(?:\n|$)", task_plan)
-    return block_match.group(1).strip() if block_match else ""
-
-
 def review_only_mode(progress: str) -> bool:
     return bool(re.search(r"(?im)^\|\s*Mode\s*\|\s*(review-only|plan-only)\s*\|", progress))
-
-
-def active_plan_ready(task_plan: str) -> bool:
-    if not task_plan:
-        return False
-    task_id = active_task_id(task_plan)
-    return bool(task_id and not placeholderish(task_id))
 
 
 def truncate_lines(lines: list[str], limit: int = MAX_MESSAGE_LINES) -> str:
@@ -114,13 +120,6 @@ def checkbox_counts(text: str) -> tuple[int, int]:
     unchecked = len(re.findall(r"(?m)^\s*-\s+\[ \]", text))
     checked = len(re.findall(r"(?m)^\s*-\s+\[[xX]\]", text))
     return checked, unchecked
-
-
-def load_state(root: Path) -> dict[str, str]:
-    task_plan = read_text(root / "task_plan.md")
-    progress = read_text(root / "progress.md")
-    findings = read_text(root / "findings.md", 6000)
-    return {"task_plan": task_plan, "progress": progress, "findings": findings}
 
 
 def task_title(task_plan: str) -> str:
@@ -147,13 +146,15 @@ def next_from_handoff(progress: str) -> str:
 def catchup_enabled(root: Path) -> bool:
     enabled_file = root / ".agent-state" / "flags" / "planning-session-catchup.enabled"
     legacy_file = root / ".agents" / "state" / "planning-session-catchup.enabled"
-    return enabled_file.exists() or legacy_file.exists() or os.getenv("CODEX_PLANNING_CATCHUP") == "1"
+    lookup = lookup_compatibility_path(enabled_file, legacy_file)
+    return lookup.origin != "missing" or os.getenv("CODEX_PLANNING_CATCHUP") == "1"
 
 
 def strict_stop_enabled(root: Path) -> bool:
     enabled_file = root / ".agent-state" / "flags" / "planning-strict-stop.enabled"
     legacy_file = root / ".agents" / "state" / "planning-strict-stop.enabled"
-    return enabled_file.exists() or legacy_file.exists() or os.getenv("CODEX_PLANNING_STRICT_STOP") == "1"
+    lookup = lookup_compatibility_path(enabled_file, legacy_file)
+    return lookup.origin != "missing" or os.getenv("CODEX_PLANNING_STRICT_STOP") == "1"
 
 
 def run_catchup(root: Path) -> str:
@@ -178,12 +179,23 @@ def run_catchup(root: Path) -> str:
     return truncate_lines(output.splitlines(), MAX_CATCHUP_LINES)
 
 
-def active_context(root: Path, include_catchup: bool = False) -> str:
-    state = load_state(root)
-    task_plan = state["task_plan"]
-    progress = state["progress"]
-    if not active_plan_ready(task_plan) or review_only_mode(progress):
-        return ""
+def active_context_with_telemetry(root: Path, include_catchup: bool = False) -> tuple[str, int]:
+    if not root_state_exists(root):
+        return "", 0
+    state = read_current_task(root)
+    snapshot = state.snapshot
+    task_plan = state.source_texts.get("task_plan.md", "")
+    progress = state.source_texts.get("progress.md", "")
+    if review_only_mode(progress):
+        return "", state.state_bytes_read
+    if snapshot.source_status != "complete":
+        return (
+            f"[planning-with-files] Current task source state is {snapshot.source_status}; "
+            "do not treat it as a complete active plan. Reconcile task_plan.md, progress.md, and findings.md before continuing.",
+            state.state_bytes_read,
+        )
+    if snapshot.task_id is None:
+        return "", state.state_bytes_read
 
     checked, unchecked = checkbox_counts(task_plan)
     lines = [
@@ -192,7 +204,7 @@ def active_context(root: Path, include_catchup: bool = False) -> str:
         f"Current phase: {current_phase(task_plan)}",
         f"Checklist: {checked} done / {unchecked} open",
     ]
-    next_step = next_from_handoff(progress)
+    next_step = snapshot.next_action or next_from_handoff(progress)
     if next_step:
         lines.append(f"Next: {next_step}")
 
@@ -215,18 +227,31 @@ def active_context(root: Path, include_catchup: bool = False) -> str:
             lines.append("Session catchup (historical, truncated):")
             lines.extend(catchup.splitlines())
 
-    return truncate_lines(lines)
+    return truncate_lines(lines), state.state_bytes_read
 
 
-def completion_status(root: Path) -> tuple[bool, str]:
-    state = load_state(root)
-    task_plan = state["task_plan"]
-    progress = state["progress"]
-    if not active_plan_ready(task_plan):
-        return True, "[planning-with-files] No active task_plan.md or template placeholder is inactive."
+def active_context(root: Path, include_catchup: bool = False) -> str:
+    return active_context_with_telemetry(root, include_catchup)[0]
+
+
+def completion_status_with_telemetry(root: Path) -> tuple[bool, str, int]:
+    if not root_state_exists(root):
+        return True, "[planning-with-files] No active task_plan.md or template placeholder is inactive.", 0
+    state = read_current_task(root)
+    snapshot = state.snapshot
+    task_plan = state.source_texts.get("task_plan.md", "")
+    progress = state.source_texts.get("progress.md", "")
     if review_only_mode(progress):
-        return True, "[planning-with-files] review-only / plan-only record is not gated by planning completion."
-
+        return True, "[planning-with-files] review-only / plan-only record is not gated by planning completion.", state.state_bytes_read
+    if snapshot.source_status != "complete":
+        return (
+            False,
+            f"[planning-with-files] Current task source state is {snapshot.source_status}; "
+            "completion cannot be confirmed until task_plan.md, progress.md, and findings.md are reconciled.",
+            state.state_bytes_read,
+        )
+    if snapshot.task_id is None:
+        return True, "[planning-with-files] No active task_plan.md or template placeholder is inactive.", state.state_bytes_read
     checked, unchecked = checkbox_counts(task_plan)
     phase = current_phase(task_plan)
     placeholders = any(marker in task_plan for marker in ("待填写", "TODO", "TBD"))
@@ -235,21 +260,30 @@ def completion_status(root: Path) -> tuple[bool, str]:
         return (
             False,
             f"[planning-with-files] 计划未完成：还有 {unchecked} 个未完成 checklist 项。请更新 task_plan.md 和 progress.md 后再结束。",
+            state.state_bytes_read,
         )
     if checked == 0 and not re.search(r"(已完成|complete|done)", phase, re.IGNORECASE):
         return (
             False,
             "[planning-with-files] 计划未完成：没有完成标记，且 Current phase 未显示已完成。",
+            state.state_bytes_read,
         )
     if placeholders and not re.search(r"(已完成|complete|done)", phase, re.IGNORECASE):
         return (
             False,
             "[planning-with-files] 计划未完成：task_plan.md 仍包含占位内容。",
+            state.state_bytes_read,
         )
     return (
         True,
         f"[planning-with-files] 计划完成度检查通过：{checked} 个 checklist 项已完成。结束前确认 progress.md 已记录关键验证；若阶段或范围变化，先同步 task_plan.md。仍需按项目规则执行 ship-check / code_review / 验证汇报。",
+        state.state_bytes_read,
     )
+
+
+def completion_status(root: Path) -> tuple[bool, str]:
+    complete, message, _ = completion_status_with_telemetry(root)
+    return complete, message
 
 
 def findings_compaction_message(root: Path) -> str:
@@ -296,19 +330,34 @@ def plain_check_complete(root: Path) -> int:
     return 0
 
 
-def event_message(event: str, root: Path) -> str:
+def event_message_with_telemetry(event: str, root: Path) -> tuple[str, int | None]:
     if event == "session-start":
-        return active_context(root, include_catchup=True)
+        return active_context_with_telemetry(root, include_catchup=True)
     if event == "user-prompt":
-        return active_context(root)
+        return active_context_with_telemetry(root)
     if event == "post-bash":
-        state = load_state(root)
-        if not active_plan_ready(state["task_plan"]) or review_only_mode(state["progress"]):
-            return ""
+        if not root_state_exists(root):
+            return "", 0
+        state = read_current_task(root)
+        if review_only_mode(state.source_texts.get("progress.md", "")):
+            return "", state.state_bytes_read
+        if state.snapshot.source_status != "complete":
+            return (
+                f"[planning-with-files] Current task source state is {state.snapshot.source_status}; "
+                "reconcile the three root task documents before treating this event as task progress.",
+                state.state_bytes_read,
+            )
+        if state.snapshot.task_id is None:
+            return "", state.state_bytes_read
         return (
-            "[planning-with-files] Bash 已执行。若这是验证或产生了关键结果，请在 progress.md 的 Validation 中记录 command / result / conclusion。"
+            "[planning-with-files] Bash 已执行。若这是验证或产生了关键结果，请在 progress.md 的 Validation 中记录 command / result / conclusion。",
+            state.state_bytes_read,
         )
-    return ""
+    return "", 0
+
+
+def event_message(event: str, root: Path) -> str:
+    return event_message_with_telemetry(event, root)[0]
 
 
 def main() -> int:
@@ -320,25 +369,31 @@ def main() -> int:
     if event == "check-complete":
         return plain_check_complete(root)
 
-    payload = load_payload()
+    payload = payload_for_event(event)
     if event == "stop":
-        complete, message = completion_status(root)
+        if not root_state_exists(root):
+            # No active root state means there is no planning completion fact to
+            # surface.  Keep telemetry internal so the dispatcher can record a
+            # bounded zero-byte sample without emitting user-visible noise.
+            emit_json({}, state_bytes_read=0)
+            return 0
+        complete, message, state_bytes_read = completion_status_with_telemetry(root)
         compaction = findings_compaction_message(root)
         if compaction:
             message = f"{message}\n\n{compaction}"
         if complete:
-            emit_json({"systemMessage": message})
+            emit_json({"systemMessage": message}, state_bytes_read=state_bytes_read)
         elif bool(payload.get("stop_hook_active")):
-            emit_json({"systemMessage": message})
+            emit_json({"systemMessage": message}, state_bytes_read=state_bytes_read)
         elif strict_stop_enabled(root):
-            emit_json({"decision": "block", "reason": message})
+            emit_json({"decision": "block", "reason": message}, state_bytes_read=state_bytes_read)
         else:
-            emit_json({"systemMessage": soft_stop_message(message)})
+            emit_json({"systemMessage": soft_stop_message(message)}, state_bytes_read=state_bytes_read)
         return 0
 
-    message = event_message(event, root)
-    if message:
-        emit_json({"systemMessage": message})
+    message, state_bytes_read = event_message_with_telemetry(event, root)
+    if message or os.getenv("CODEX_WORKFLOW_HOOK_TELEMETRY") == "1":
+        emit_json({"systemMessage": message} if message else {}, state_bytes_read=state_bytes_read)
     return 0
 
 
