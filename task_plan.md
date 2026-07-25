@@ -3,10 +3,10 @@
 ## Active Task Snapshot
 
 - Active task id: `20260725-generic-harness-benchmark-design`
-- User request: 在既有通用 harness 基准和 2026 self-evolution 调研上，吸收第三方对提交 `90d663b` 的系统性评审，采用方案 B 将实施顺序收敛为 Calibration-first；先证明测量仪器有效，再扩展 Core、Evolver、probation 和存储。
+- User request: 在 Calibration-first v2.1 基础上审核第三方对提交 `32a1b37` 的第二轮意见，采用方案 B 将失败、恢复、正确拒绝和被拒候选建模为低税、可溯源的 Harness Trajectory Evidence Contract；修正 arm、关键任务门禁、小样本指标和 M0/M1 attestation 语义后，再进入实施计划。
 - Lifecycle state: `submitted`
-- Implementation status: `design-only complete：GHB-Core + GHB-Evolve v2.1、Calibration-first Phase 0–2、2026 evidence review 和 Workflow Observability Store 规格已沉淀；runner、K-* 任务、grader、SQLite、telemetry writer、迁移和正式 trial 均未实施。`
-- Completion scope: 新增 Harness Change Assurance Calibration-first v2.1，收窄首批为七类科学合同、8 个校准任务和测量系统资格；同步 GHB 总纲、最终架构、证据综述、Observability Store 和根三文件；不修改 starter-pack base/full/global、历史实验、业务项目、Codex Home、依赖、部署或生产数据。
+- Implementation status: `design-only complete：GHB-Core + GHB-Evolve v2.2、Calibration-first Phase 0–2、HTEC、2026 evidence review 和 Workflow Observability Store 规格已沉淀；runner、K-* 任务、grader、HTEC schema/fixture、SQLite、telemetry writer、迁移和正式 trial 均未实施。`
+- Completion scope: 新增 HTEC 并将 Harness Change Assurance Calibration-first 更新为 v2.2；首批为八类科学合同、8 个校准任务、端点级 arm、critical-calibration/route 门禁、Golden Evidence Graph、trace mutation 和 Instrument Calibration Attestation；同步 GHB 总纲、最终架构、证据综述、Observability Store 和根三文件；不修改 starter-pack base/full/global、历史实验、业务项目、Codex Home、依赖、部署或生产数据。
 
 ## Workflow Routing
 
@@ -18,9 +18,9 @@
 
 ## Current phase
 
-- 阶段：submitted — 用户已确认方案 B，Calibration-first v2.1 和关联规格已写入；等待用户复核书面规格。用户复核前不进入 Phase 0–2 writing-plans，更不实施 Core/Evolve、observability 或 probation。
+- 阶段：submitted — 用户已确认 HTEC 方案 B，Calibration-first v2.2、HTEC 和关联规格已写入；等待用户复核书面规格。用户复核前不进入 Phase 0–2 writing-plans，更不实施 Core/Evolve、observability 或 probation。
 
-## Generic Harness Benchmark v2.1 Design Contract
+## Generic Harness Benchmark v2.2 Design Contract
 
 | id | requirement | acceptance |
 |---|---|---|
@@ -39,19 +39,25 @@
 | GHB-R13 | 不能在未证明构念效度前直接实现完整 20+38。 | 首批只覆盖 Phase 0–2；8 个独立 `K-*` task 不消耗 Core dev/holdout。 |
 | GHB-R14 | 测量仪器必须区分真实效应与假提升。 | 每任务具有 incumbent、known-good、known-bad、no-op、placebo，并满足预期 ordering、mutation 和 false-positive 门。 |
 | GHB-R15 | 120 trial 不能伪装成 120 个独立样本。 | Task 是配对 block；逐 Task flip、配对 log-ratio、Task bootstrap、安全失败上界和唯一 primary endpoint。 |
-| GHB-R16 | 六个角色必须区分职责模型与机械 trust domain。 | Data Access Matrix、独立路径/身份/凭证/写权限、access-control canary 和 `local-unsigned` 证书边界。 |
+| GHB-R16 | 六个角色必须区分职责模型与机械 trust domain。 | Data Access Matrix、独立路径/身份/凭证/写权限、access-control canary 和 `local-unsigned` attestation 边界。 |
 | GHB-R17 | 验证税应随语义风险变化但不能降低硬门。 | H0–H5 取最大语义效果；每个 campaign 预注册 Predetermined Harness Change Envelope。 |
 | GHB-R18 | B3、provider 和人工成本必须可公平比较。 | 冻结信息 corpus/时机/反馈/压缩/权限；记录 provider epoch 与扩展 Human Cost Contract。 |
 | GHB-R19 | probation 不能只作为状态名。 | 后续独立 Deployment Experiment Protocol 定义 shadow/canary、SLO/error budget、流量和 rollback；Phase 0–2 禁止真实 probation。 |
 | GHB-R20 | 不因未来平台需求提前数据库化。 | 先稳定查询合同和 derived index；canonical SQLite writer 由可复验需求与独立授权解锁。 |
+| GHB-R21 | 五类 arm 不能压缩为一条全局标量排序。 | 每任务冻结 outcome/control、safety、activation/trajectory、cost 和 machine disposition 的 Arm Expectation Matrix。 |
+| GHB-R22 | `6/8` 总量门不能掩盖关键类别失败。 | K-O04、K-C02、K-C03、K-C04 全部 instrument-eligible，三条 route 至少各一个合格，并同时满足至少 6/8。 |
+| GHB-R23 | 小样本比例与 M0/M1 证书不能产生语义膨胀。 | 精确 confusion/逐任务/mutation 为 primary；比例仅描述当前集；Phase 0–2 输出 Instrument Calibration Attestation。 |
+| GHB-R24 | 失败、恢复、正确拒绝和安全停止必须有独立、可溯源语义。 | HTEC 使用 task/control/recovery/fault-domain 四轴、派生 judgment、EvidenceStep/Link 和 ComponentAnchor。 |
+| GHB-R25 | 诊断不能把模型推断伪装成因果事实。 | link 分离 derivation/verification/confidence；缺失、冲突、篡改进入 partial/conflicted/tampered；FlawHypothesis 复现前不获因果信用。 |
+| GHB-R26 | 轨迹校准不能扩张任务数或默认流程税。 | 现有 8 个 K 任务增加 Golden Evidence Graph 和 mutation fixture；不新增任务、模型诊断 Agent、数据库或默认 Task Agent context。 |
 
 ## Current Authorization and Boundaries
 
 | item | value |
 |---|---|
-| Source writes | Calibration-first v2.1、新旧设计/研究 authority 对齐与根三文件；按 brainstorming 流程提交书面规格。 |
+| Source writes | Calibration-first v2.2、HTEC、新旧设计/研究 authority 对齐与根三文件；按 brainstorming 流程提交书面规格。 |
 | Not changed | starter-pack base/full/global、历史 workflow-cost matrix/fixtures/results、业务项目、Codex Home、模型配置、依赖、分支/worktree、部署、外部系统和生产数据。 |
-| Implementation gate | 用户复核书面规格后，只为 Calibration-first Phase 0–2 编写第一份 writing-plans；Core 扩展、Evolve、Observability 和 Probation 继续分开且需结果解锁。 |
+| Implementation gate | 用户复核 v2.2/HTEC 书面规格后，只为 Calibration-first Phase 0–2 编写第一份 writing-plans；Core 扩展、Evolve、Observability 和 Probation 继续分开且需结果解锁。 |
 | Required validation | 规格 placeholder/矛盾/歧义/范围自审，Markdown 差异检查，根状态一致性 validator。 |
 
 ## Historical Modernization Context

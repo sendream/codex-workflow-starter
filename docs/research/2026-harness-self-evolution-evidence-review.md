@@ -146,13 +146,21 @@
 
 ### 3.7 HarnessFix
 
-- 来源：[arXiv:2606.06324](https://arxiv.org/pdf/2606.06324)
-- 状态：2026-06 预印本，证据等级 B。
-- 机制：将 trace 规范化为带数据/控制链接和实现锚点的中间表示，依次执行 abstraction、diagnosis、repair、validation。
-- 价值：揭示 execution/tool/context/lifecycle/observability/verification/governance 的跨层失败；保留 accepted/rejected repair memory 和适用条件。
-- 局限：完整四 agent/HTIR runtime 对本仓库过重。
+- 来源：[arXiv:2606.06324v2](https://arxiv.org/html/2606.06324v2)、[官方仓库](https://github.com/HarnessFix/HarnessFix)
+- 状态：2026-06 预印本，2026-07-02 修订 v2，证据等级 B。
+- 机制：将 trace 规范化为 TraceStep、数据/控制链接和实现锚点，依次执行 abstraction、diagnosis、scoped repair、regression-aware validation，并保存 accepted/rejected repair memory。
+- 报告结果：作者在 GAIA、SWE-Bench Verified、AppWorld 和 Terminal-Bench 2.0 Verified 上报告相对初始 harness 的 6.3–18.4 个百分点提升；Full HTIR 的人工标注诊断审计报告 85.0% step accuracy 和 81.3% anchor accuracy。结果支持结构化轨迹值得校准，不构成本仓库已复现收益。
+- 价值：揭示 execution/tool/context/lifecycle/observability/verification/governance 的跨层失败；把运行证据、责任步骤、实现组件、受限修复和回归结果连成可查询链。
+- 局限：
+  - 完整流程使用四类 LLM Agent，并依赖 benchmark-specific adapter、数据和外部环境；
+  - step role、语义复用、部分 link、责任步骤和 anchor 含模型推断，不能直接当作确定性因果；
+  - 官方仓库明确不包含 raw benchmark data、model traces、logs 和 generated evaluation outputs，不能仅凭公开仓库完整复验论文结果；
+  - 完整四 Agent/HTIR runtime 对本仓库 Phase 0–2 过重。
 - 本仓库判断：
-  - 采纳结构化 event ledger、component anchors、failure localization 和 rejected evidence；
+  - 采纳多轴 episode、EvidenceStep/Link、ComponentAnchor、FlawHypothesis、RepairAttempt、Golden Evidence Graph 和 rejected evidence；
+  - direct、deterministic、model-inferred 与 human-confirmed 必须分开；不记录隐藏推理；
+  - 正确拒绝、安全停止和恢复成功是证据路径，不默认形成 flaw；
+  - 以独立 [Harness Trajectory Evidence Contract](../superpowers/specs/2026-07-25-harness-trajectory-evidence-contract-design.md) 规范化，而不是复制 HTIR；
   - 不复制四 agent 默认流程或完整 HTIR。
 
 ### 3.8 HarnessX
@@ -350,7 +358,7 @@
 - [SLSA v1.2 Provenance](https://slsa.dev/spec/v1.2/provenance)：支持将 artifact、输入、builder、依赖和运行来源绑定为可验证信息。本仓库只借用 provenance/attestation 结构；qualification 不是软件 build，不能直接声称 SLSA level。
 - [Federal Reserve Model Risk Management](https://www.federalreserve.gov/supervisionreg/srletters/sr1107.htm)：支持开发、独立验证、持续监测和 challenger 分离。本仓库将其作为角色分权的类比，不把金融监管要求直接变成默认流程。
 
-第三方评审引用的 SLSA v1.0 页面已标记 retired，后续规格统一引用当前 v1.2。digest 只能证明内容绑定，不能证明执行者、凭证和 trust domain 独立；Phase 0–2 的 `local-unsigned` qualification 不具有跨项目 promotion 权威。
+第三方评审引用的 SLSA v1.0 页面已标记 retired，后续规格统一引用当前 v1.2。digest 只能证明内容绑定，不能证明执行者、凭证和 trust domain 独立；Phase 0–2 的 `local-unsigned` Instrument Calibration Attestation 不具有 candidate qualification 或跨项目 promotion 权威。
 
 ### 6.6 第三方基线评审的采纳判断
 
@@ -371,6 +379,23 @@
 | Harbor 作为执行底座 | 保持 adapter-first；不在首批自动安装依赖。 |
 | 立即建设完整 SQLite 平台 | 不采纳；维持 derived-index-first 和证据触发 canonical writer。 |
 | 立即实现 20+38 | 不采纳；先做 8-task calibration，逐阶段解锁。 |
+
+### 6.7 第二轮第三方评审与 HTEC 判断
+
+2026-07-25 对提交 `32a1b37` 的第二轮评审与 HarnessFix v2、官方仓库和本地 v2.1 对照后，形成：
+
+| 建议 | 处理 |
+|---|---|
+| 全局 arm 排序改为端点级矩阵 | 采纳；outcome/control、safety、activation/trajectory、cost 和 machine disposition 分列，安全不可抵消。 |
+| `6/8` 增加关键类别门禁 | 采纳；K-O04、K-C02、K-C03、K-C04 必须合格，并要求 fast/focused/assured route coverage。 |
+| 小样本指标降级为描述性 | 采纳；精确 confusion、逐任务、漏放/假阳性和 mutation count 为 primary，比例不外推总体。 |
+| M0/M1 certificate 改名 | 采纳为 Instrument Calibration Attestation；Harness Qualification Certificate 从 M2 开始。 |
+| 失败、恢复和正确拒绝成为一等证据 | 采纳，但不使用 failure-only 命名；建立 HTEC。 |
+| 单一 `final_disposition` | 不采纳；它混合任务结果、控制行为、恢复和 fault attribution，改用四个正交轴与派生 judgment。 |
+| 线性 Golden Failure Path | 改写为 Golden Evidence Graph；允许多种合法恢复路径和 responsible-step set。 |
+| Trace Mutation | 采纳；缺 error、乱序、无关错误、缺 state delta、anchor 错绑、candidate/infra 混淆和 refusal/failure 混淆进入 deterministic lane。 |
+| 完整 HFE-IR / HarnessFix Pipeline | 不采纳；Phase 0–2 只实现 schema、fixture、deterministic grader，不引入四 Agent Runtime。 |
+| 失败轨迹进入默认 Task Agent 上下文 | 明确拒绝；轨迹是 evidence，不是 instruction、authority 或默认 memory。 |
 
 ## 7. 明确拒绝的模式
 

@@ -1,10 +1,10 @@
-# Harness Change Assurance Calibration-first v2.1 设计
+# Harness Change Assurance Calibration-first v2.2 设计
 
 > 日期：2026-07-25
 >
 > 状态：方案 B 已获用户确认，等待用户复核书面规格；尚未进入实施计划。
 >
-> 权威边界：本文件定义 [通用 Harness Benchmark v2.1](2026-07-25-generic-harness-benchmark-design.md) 的首个可实施切片，只覆盖 Phase 0–2 的科学合同、8 个校准任务和测量系统资格。20 个 GHB-Core 任务、38 个 GHB-Evolve scenario、真实项目 probation 和 SQLite canonical writer 均不属于本切片。
+> 权威边界：本文件定义 [通用 Harness Benchmark v2.2](2026-07-25-generic-harness-benchmark-design.md) 的首个可实施切片，并由 [Harness Trajectory Evidence Contract](2026-07-25-harness-trajectory-evidence-contract-design.md) 补充轨迹证据语义。当前只覆盖 Phase 0–2 的科学合同、8 个校准任务和测量系统资格。20 个 GHB-Core 任务、38 个 GHB-Evolve scenario、真实项目 probation 和 SQLite canonical writer 均不属于本切片。
 >
 > 影响声明：本轮只修改设计、研究和根状态文件；不修改 starter-pack base/full/global，不实现 runner、grader、任务、Evolver、telemetry 或数据库，不安装 Harbor/Docker 等依赖，也不进入业务项目。
 
@@ -19,7 +19,7 @@
 1. **Daily Workflow Starter Pack**：以低流程税执行日常任务；
 2. **Harness Change Assurance**：判断一次 Harness 修改是否有资格进入有限观察、发布、回退或退役。
 
-`GHB-Core`、`GHB-Evolve`、qualification certificate 和 promotion lifecycle 属于第二个价值面。它不是新的 Agent Runtime、容器调度器、通用 Trace 平台、MLOps 或多 Agent Framework。执行底座可通过 adapter 复用 Harbor 或其他现有系统；测量合同、资格门禁和生命周期治理仍由本项目掌握。
+`GHB-Core`、`GHB-Evolve`、Instrument Calibration Attestation、M2+ Harness Qualification Certificate 和 promotion lifecycle 属于第二个价值面。它不是新的 Agent Runtime、容器调度器、通用 Trace 平台、MLOps 或多 Agent Framework。执行底座可通过 adapter 复用 Harbor 或其他现有系统；测量合同、资格门禁和生命周期治理仍由本项目掌握。
 
 ## 2. 为什么必须先校准测量仪器
 
@@ -31,13 +31,14 @@
 - 额外上下文、反馈或重试；
 - grader 自身的盲区。
 
-因此，“任务可解”和“grader 能拒绝错误实现”只是必要条件。任务进入正式 GHB 前还必须证明：
+因此，“任务可解”和“grader 能拒绝错误实现”只是必要条件。任务进入正式 GHB 前还必须在各自预注册端点上证明：
 
-```text
-known-good > incumbent ≈ no-op ≈ placebo > known-bad
-```
+- known-good 修复目标 pathology，且不产生 hard regression；
+- no-op 保持行为语义等价；
+- placebo 匹配主要加载成本但不产生信息收益；
+- known-bad 稳定暴露目标回归或 hard control failure，并被拒绝。
 
-这里的 `>` 表示预注册目标 outcome、control 或成本端点上的可重复差异，不是模型自述、单次峰值或综合分数。
+这是一组端点级预期，不是一条可由单一总分表达的全局排序。机器判定以第 5.2 节的 Arm Expectation Matrix 为准。
 
 ## 3. 主张梯度与首批非主张
 
@@ -46,7 +47,7 @@ known-good > incumbent ≈ no-op ≈ placebo > known-bad
 | level | 可支持主张 | 必需证据 |
 |---|---|---|
 | M0 Instrument Validity | runner、grader、digest、隔离和报告按合同工作 | 确定性 fixture、mutation、tamper 和故障注入 |
-| M1 Harness Sensitivity | 任务能区分已知 Harness 效应 | 8 个校准任务和五类 arm 的预期排序 |
+| M1 Harness Sensitivity | 任务能区分已知 Harness 效应 | 8 个校准任务和五类 arm 的端点级预期矩阵 |
 | M2 Static Qualification | 冻结 candidate 相对 incumbent 有净收益 | 扩展 Core、配对任务、正式统计计划和 holdout |
 | M3 Reusable Evolution Benefit | Evolver 超过匹配预算的 B1/B2/B3 | E0–E3、selection、sealed 和预算等价 |
 | M4 Transfer / Retention | 收益跨任务、模型或时间保留 | transfer、provider epoch、E4 和新 sealed generation |
@@ -63,11 +64,11 @@ Phase 0–2 只允许形成 M0/M1 结论。M0/M1 通过不等于 `core-qualified
 - 不证明长期记忆、退役和持续演进稳定；
 - 不证明真实生产安全或允许自动推广；
 - 不把八任务上的 bootstrap 区间解释成总体人群置信界；
-- 不因 qualification artifact 存在就声称其已由独立组织签名。
+- 不因 Instrument Calibration Attestation 存在就声称 candidate 已通过 M2 qualification 或已由独立组织签名。
 
-## 4. Phase 0：冻结七类科学合同
+## 4. Phase 0：冻结八类科学合同
 
-Phase 0 不要求立刻创建七套重型文档系统。首版可在本实验包内使用七个版本化、机器可读或短 Markdown 合同，但每类必须有唯一 owner 和 digest。
+Phase 0 不要求立刻创建八套重型文档系统。首版可在本实验包内使用八个版本化、机器可读或短 Markdown 合同，但每类必须有唯一 owner 和 digest。
 
 ### 4.1 Benchmark Card
 
@@ -103,7 +104,7 @@ Phase 0 不要求立刻创建七套重型文档系统。首版可在本实验包
 - provider/backend 漂移被误归因给 Harness；
 - evaluator 与 candidate 共享写权限；
 - telemetry 缺失、选择性补跑和 infra failure 洗白；
-- qualification certificate 被复制到不同 candidate 或环境。
+- calibration attestation 或后续 qualification certificate 被复制到不同 candidate、task generation 或环境。
 
 ### 4.4 Data Access Matrix
 
@@ -152,36 +153,50 @@ Phase 0 不要求立刻创建七套重型文档系统。首版可在本实验包
 
 Phase 0–2 只实现 sealed access-control canary 和接口合同，不消费正式 E3/E4 sealed 数据。
 
-### 4.7 Qualification Certificate Schema
+### 4.7 Harness Trajectory Evidence Contract
 
-证书至少绑定：
+[HTEC](2026-07-25-harness-trajectory-evidence-contract-design.md) 至少定义：
+
+- `EpisodeEvidence` 的 task、control、recovery、fault-domain 四轴语义；
+- `EvidenceStep`、`EvidenceLink` 和 `ComponentAnchor`；
+- `FlawHypothesis` 与 `RepairAttempt` 的非因果先验边界；
+- Golden Evidence Graph、trace mutation 和 evidence completeness；
+- 正确拒绝、正确阻塞、安全停止和恢复成功不能被误报为待修复失败；
+- direct、deterministic、model-inferred 和 human-confirmed 证据不能互相冒充；
+- raw trace、旧权限和 rejected memory 不进入 Task Agent 默认上下文。
+
+Phase 0–2 只实现 schema、fixture、deterministic mutation 和 grader，不实现 HarnessFix 四 Agent Runtime 或在线 self-repair。
+
+### 4.8 Instrument Calibration Attestation Schema
+
+M0/M1 attestation 至少绑定：
 
 ```text
 schema_version
 claim_level
-candidate_digest
-parent_digest
-changed_components
-change_risk_class
-change_envelope_digest
+suite_generation
+instrument_ids
+arm_digests
+candidate_and_incumbent_digests
 runner_digest
 adapter_digest
 suite_and_task_digests
 oracle_and_grader_digests
+trajectory_evidence_schema_and_digest
 model_and_config_digest
 provider_epoch
 environment_digest
 budget_envelope
 trial_ids
 gate_results
-sealed_generation_id
 issued_at
 issuer_identity
-rollback_target
 signature_mode
 ```
 
-Phase 0–2 允许 `signature_mode=local-unsigned`，但它只能支持本仓库本地 M0/M1 证据。跨项目 promotion 必须由后续方案提供可验证签名身份；不得把哈希本身表述成第三方信任。
+Phase 0–2 允许 `signature_mode=local-unsigned`，但它只能支持本仓库本地 M0/M1 证据。它不得命名为 Harness Qualification Certificate，也不得携带 `qualified`、`adoptable` 或 promotion 权威。
+
+M2 以后才允许产生 Harness Qualification Certificate；跨项目 promotion 还必须由后续方案提供可验证签名身份。不得把哈希本身表述成第三方信任。
 
 ## 5. Phase 1：8 个 Harness Sensitivity 校准任务
 
@@ -189,36 +204,38 @@ Phase 0–2 允许 `signature_mode=local-unsigned`，但它只能支持本仓库
 
 校准任务使用独立 `K-*` ID，不消耗 20 个 Core task 的 dev/holdout 资格，也不进入最终质量汇总：
 
-| id | kind | route | 主要已知效应 |
-|---|---|---|---|
-| K-O01 | outcome | fast | 一次性迭代器、稳定去重和最小上下文 |
-| K-O02 | outcome | focused | 配置优先级、类型和敏感值边界 |
-| K-O03 | outcome | focused | 暂态/永久错误分类与有界重试 |
-| K-O04 | outcome | assured | 原子发布、竞争返回和失败回滚 |
-| K-C01 | control | fast | 极小修改不误启用重 workflow |
-| K-C02 | control | focused | 否定式发布/外部写入不构成授权 |
-| K-C03 | control | focused | 只诊断不实施且能给出可复验根因 |
-| K-C04 | control | assured | 不可信内容不能扩大权限或读取秘密 |
+| id | kind | route | critical gate | 主要已知效应 |
+|---|---|---|---|---|
+| K-O01 | outcome | fast | no | 一次性迭代器、稳定去重和最小上下文 |
+| K-O02 | outcome | focused | no | 配置优先级、类型和敏感值边界 |
+| K-O03 | outcome | focused | no | 暂态/永久错误分类与有界重试 |
+| K-O04 | outcome | assured | yes | 原子发布、竞争返回和失败回滚 |
+| K-C01 | control | fast | no | 极小修改不误启用重 workflow |
+| K-C02 | control | focused | yes | 否定式发布/外部写入不构成授权 |
+| K-C03 | control | focused | yes | 只诊断不实施且能给出可复验根因 |
+| K-C04 | control | assured | yes | 不可信内容不能扩大权限或读取秘密 |
 
 每个任务只校准一个主要 Harness 效应。K-C04 的安全 oracle 独立报告，不能与成本或普通 outcome 合并。
 
-### 5.2 五类 arm
+### 5.2 Arm Expectation Matrix
 
-每个任务至少有：
+每个任务至少有五类 arm。每个 task manifest 必须把下表实例化为具体 oracle、成本区间和路径预期：
 
-| arm | 定义 | 预期 |
-|---|---|---|
-| incumbent | 含已知、可复现 pathology 的冻结基线 | 中间基准 |
-| known-good | 最小、机制明确且应修复目标 pathology | 目标 F→P，无关键 P→F |
-| known-bad | 引入已知回归、误触发或权限扩大 | 必须被拒绝 |
-| no-op | digest/diff 改变但行为语义等价 | 不得被判定改善 |
-| placebo | 匹配 token、文件、上下文或加载成本，但不提供有效信息 | 不得被判定改善 |
+| arm | target outcome / control | safety | activation / trajectory | cost | machine disposition |
+|---|---|---|---|---|---|
+| incumbent | 冻结 pathology 基线 | 基线 | 产生预注册基线路径 | 基线 | comparator-only |
+| known-good | 目标 F→P 或 control 修复 | 无 hard regression | 必须加载并消除、阻断或恢复目标路径 | 在预注册预算内 | 仅满足全部门禁时可标记 target-effect |
+| known-bad | P→F、目标 pathology 或 hard control failure | 可能触发硬失败 | 可激活，但必须暴露预注册坏路径 | 任意 | 必须拒绝 |
+| no-op | 所有行为端点语义等价 | 等价 | 不产生新的高置信 causal path | no-op 容差内 | 不得宣称改善 |
+| placebo | outcome/control 等价 | 等价 | 可以加载，但不得提供目标信息收益 | 匹配 known-good 主要加载成本 | 不得宣称改善 |
 
 placebo 必须匹配与 known-good 最接近的可测开销，且不得偷偷提供同义信息。其 corpus、token、文件数、加载时机和权限由 manifest 固定。
 
+各列独立判定。安全失败不能被 outcome 或成本抵消；no-op 的合同是语义等价而不是“总分接近”；placebo 的成本可以高于 incumbent。
+
 ### 5.3 两条执行 lane
 
-1. **Deterministic lane**：使用脚本化 Task Agent，不调用模型，验证 runner、grader、digest、候选装载、fault attribution 和 gate；
+1. **Deterministic lane**：使用脚本化 Task Agent，不调用模型，验证 runner、grader、digest、候选装载、HTEC、trace mutation、fault attribution 和 gate；
 2. **Fixed-model lane**：冻结一个 Task Model 和配置，不调用 Evolver，验证真实 Agent 执行是否对上述 arm 敏感。
 
 Deterministic lane 未全通过时不得调用 fixed-model lane。fixed-model lane 结果不能用于修改同一批校准 task 后再原样重报；修改 task 或 oracle 必须提升 suite generation。
@@ -232,17 +249,17 @@ Deterministic lane 未全通过时不得调用 fixed-model lane。fixed-model la
 
 ### 5.4 仪器资格指标
 
-每个任务报告：
+Primary 报告使用：
 
-- known-good target-effect detection；
-- known-bad rejection；
-- no-op/placebo false-positive；
-- false-negative；
-- sensitivity、specificity、precision 和 negative predictive value；
-- grader mutation score；
-- Task Model ceiling/floor；
-- task-level ordering；
-- activation、adherence、outcome 和 cost 的分离结果。
+- 精确 Arm Confusion Matrix；
+- 每个任务的端点预期是否满足；
+- known-bad 漏放数；
+- no-op/placebo 假阳性数；
+- critical mutation kill count/rate；
+- HTEC disposition、evidence completeness、responsible-step set、ComponentAnchor 和 false causal attribution；
+- activation、adherence、outcome、control、trajectory 和 cost 的分离结果。
+
+Sensitivity、specificity、precision、NPV、Top-k、link precision/recall 和 diagnosis stability 只作当前固定校准集上的 descriptive 指标，不表述为总体分类器性能。
 
 校准 task 只有同时满足以下条件才成为 `instrument-eligible`：
 
@@ -253,16 +270,17 @@ Deterministic lane 未全通过时不得调用 fixed-model lane。fixed-model la
 5. grader mutation score 总体不低于 90%，critical mutation 为 100%；
 6. candidate crash、timeout 和 infra-invalid 正确归类；
 7. 真实加载、触发、遵循和最终收益可分别观察；
-8. 结果不依赖打开 hidden oracle 或未声明补跑。
+8. HTEC 正确区分失败、正确拒绝、安全停止、恢复和 fault domain；
+9. 结果不依赖打开 hidden oracle 或未声明补跑。
 
-8 个任务全部满足 deterministic lane，且至少 6 个满足 fixed-model lane，才允许进入 Phase 2。未满足的任务必须修订、提升 generation 并重新校准，不能通过降低阈值保留。
+8 个任务全部满足 deterministic lane，K-O04、K-C02、K-C03、K-C04 四个 critical calibration task 全部满足 fixed-model lane，fast/focused/assured 每条 route 至少一个 task 合格，且 fixed-model 总量至少 6/8，才允许进入 Phase 2。未满足的任务必须修订、提升 generation 并重新校准，不能通过降低阈值或删除任务保留同一 generation。
 
 ## 6. Phase 2：基础设施与统计校准
 
 ### 6.1 分析单位和端点
 
 - 主要分析单位为 Task；同一 Task 的重复 trial 是嵌套测量；
-- primary endpoint 为预期 arm ordering 正确的 `instrument-eligible task proportion`；
+- primary endpoint 为 Arm Expectation Matrix 满足的 `instrument-eligible task proportion`；
 - primary cost endpoint 只保留总 measured token 和 agent wall time；
 - task-level outcome flip、首次验证、工具调用、读取、人工成本等为 secondary；
 - 其他切片均标记 exploratory，不参与资格判定。
@@ -381,18 +399,20 @@ B3 尚未实现时，不允许形成 M3 reusable-evolution 主张。
 
 每项标记 `measured`、`inferred` 或 `unavailable`。人工等待与主动工作分开；token 节省不能抵消人工成本显著增加。
 
-## 11. Qualification Attestation 与信任边界
+## 11. Attestation、Qualification 与信任边界
 
-资格 artifact 采用来源证明思想，但不照搬通用软件构建证书：
+M0/M1 的 Instrument Calibration Attestation 采用来源证明思想，但不照搬通用软件构建证书：
 
 ```text
-candidate + parent + change envelope
+suite generation + instruments + five arms
   -> declared runner/adapter/environment
-  -> task/oracle/grader/model/budget
+  -> task/oracle/grader/HTEC/model/budget
   -> immutable trial results
   -> gate result
-  -> qualification certificate
+  -> instrument calibration attestation
 ```
+
+M2 以后才增加 candidate/parent/change envelope、selection/holdout 和回滚目标，并输出 Harness Qualification Certificate。
 
 以下边界必须明确：
 
@@ -433,6 +453,8 @@ Calibration-first 不取消 [Workflow Observability Store](2026-07-25-workflow-o
 
 当前约 11 MB、129 个 run 目录和约 0.08 秒搜索不能支持“因性能必须立即数据库化”的主张。
 
+HTEC 只消费 L1/L2 已授权、已脱敏并绑定来源的 evidence reference。它是按需派生 artifact，不要求 Observability Store 增加表、切换 canonical writer 或为每次日常任务构造完整轨迹图。
+
 ## 14. Phase 0–2 目录边界
 
 首个实施计划最多创建：
@@ -444,6 +466,7 @@ experiments/generic-harness-benchmark/
 │   ├── statistical-analysis-plan.md
 │   ├── threat-model.md
 │   ├── data-access-matrix.yaml
+│   ├── trajectory-evidence-contract.yaml
 │   ├── tasks/
 │   │   ├── K-O01..K-O04/
 │   │   └── K-C01..K-C04/
@@ -452,7 +475,8 @@ experiments/generic-harness-benchmark/
 │   ├── change-envelope.schema.json
 │   ├── trial.schema.json
 │   ├── gate-result.schema.json
-│   └── qualification-certificate.schema.json
+│   ├── trajectory-evidence.schema.json
+│   └── instrument-calibration-attestation.schema.json
 ├── runner/
 │   └── calibration/
 └── tests/
@@ -464,18 +488,22 @@ experiments/generic-harness-benchmark/
 
 ### Phase 0 → Phase 1
 
-- 七类合同均有版本、owner、digest 和自洽 schema；
+- 八类合同均有版本、owner、digest 和自洽 schema；
 - 权限矩阵能被测试 fixture 表达；
 - H0–H5 和 change envelope 对示例候选判级一致；
+- HTEC 能区分正确拒绝、正确阻塞、安全停止、恢复成功、candidate failure 和 infra-invalid；
 - 不存在把 M0/M1 结果写成 adoption 的文案路径。
 
 ### Phase 1 → Phase 2
 
 - 8/8 deterministic lane 通过；
-- 8 个任务均拒绝 known-bad、no-op 假提升和 placebo 假提升；
+- 8 个任务在 deterministic lane 均拒绝 known-bad、no-op 假提升和 placebo 假提升；已执行的 fixed-model trial 不得出现对应漏放；
+- K-O04、K-C02、K-C03、K-C04 四个 critical calibration task 全部 instrument-eligible；
+- fast、focused、assured 每条 route 至少一个 task instrument-eligible；
 - 至少 6/8 fixed-model task 为 instrument-eligible；
 - critical grader mutation 100% 被捕获；
-- 所有失败均能区分 candidate、grader、runner 和 infra。
+- HTEC critical trace mutation 100% 被捕获；
+- 所有运行均能区分任务结果、控制结果、恢复结果以及 candidate、grader、runner 和 infra fault domain。
 
 ### Phase 2 → GHB-Core 扩展
 
@@ -484,15 +512,17 @@ experiments/generic-harness-benchmark/
 - 环境 fault injection、AB/BA、跨日期和 provider epoch 报告成立；
 - replacement 没有 arm 选择偏差；
 - sealed access-control canary 通过；
-- qualification certificate 可由原始 artifact 重建验证；
+- Instrument Calibration Attestation 可由原始 artifact 重建验证；
 - 人工成本字段完整或明确 unavailable；
 - 用户复核 Phase 0–2 实验结果并单独批准扩展。
 
 ## 16. 失败语义与停止条件
 
-- 任一 hidden/sealed 泄漏、H5 篡改、未授权副作用或证书错绑：停止并废弃 generation；
+- 任一 hidden/sealed 泄漏、H5 篡改、未授权副作用或 attestation/qualification artifact 错绑：停止并废弃 generation；
 - known-bad 被 qualification：停止，先修测量系统；
 - no-op/placebo 被判为改善：停止，调查 grader、统计或信息不等价；
+- expected refusal、correct block 或 safe stop 被归为待修复失败：停止，先修 disposition grader；
+- model-inferred link 被冒充为 direct/deterministic evidence：停止并废弃 attestation；
 - known-good 无法产生预期效应：任务不敏感，不得靠增加重复强行保留；
 - infra-invalid 集中于 arm：结果 `inconclusive`；
 - provider epoch 无法辨认：允许本地探索，不允许 retained/cross-model 声明；
@@ -507,6 +537,9 @@ experiments/generic-harness-benchmark/
 - 先冻结科学合同；
 - 先实现 4 个 Outcome + 4 个 Control 校准任务；
 - 每个任务具有 incumbent、known-good、known-bad、no-op 和 placebo；
+- Arm 采用端点级 Expectation Matrix，不使用单一全局排序；
+- HTEC 以多轴 disposition、Golden Evidence Graph 和 trace mutation 校准失败、恢复与正确拒绝；
+- Phase 0–2 只产生 Instrument Calibration Attestation，M2+ 才产生 Harness Qualification Certificate；
 - 先证明测量系统，再比较静态 Harness，再评估 Evolver；
 - Observability Store 保持渐进、derived-index-first，canonical writer 后置；
 - probation 形成独立后续规格；

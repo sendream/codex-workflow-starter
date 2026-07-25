@@ -2,7 +2,7 @@
 
 > 日期：2026-07-25
 >
-> 状态：设计已确认；Calibration-first v2.1 进一步后置 canonical writer，等待用户复核书面规格；尚未进入实施。
+> 状态：设计已确认；Calibration-first v2.2 与 HTEC 进一步后置 canonical writer，等待用户复核书面规格；尚未进入实施。
 >
 > 影响声明：本设计未来影响 starter-pack base 的 run evidence/telemetry 合同，full 继承并只补充条件事件，global 不变。本轮仅写文档，不修改 starter pack、真实项目或 Codex Home。
 
@@ -25,7 +25,7 @@ history search wall time    约 0.08 s
 
 当前规模下文件扫描仍很快；但 telemetry 扩展到每个项目后，碎片化目录、schema 漂移和跨 run 聚合会持续放大。数据库化必须同时解决 artifact 保留和兼容迁移，否则只会把 113 个 manifest 收进数据库，却留下 517 个未治理文件。
 
-[Harness Change Assurance Calibration-first v2.1](2026-07-25-harness-change-assurance-calibration-design.md) 对实施顺序增加更强约束：先让 8 个校准任务产生稳定、可复算的查询合同，再考虑 derived index；本规格中的 Phase 3 canonical writer 不属于首个 benchmark 实施计划。
+[Harness Change Assurance Calibration-first v2.2](2026-07-25-harness-change-assurance-calibration-design.md) 对实施顺序增加更强约束：先让 8 个校准任务产生稳定、可复算的查询合同，再考虑 derived index；[Harness Trajectory Evidence Contract](2026-07-25-harness-trajectory-evidence-contract-design.md) 只消费显式授权、脱敏且绑定来源的 L1/L2 evidence reference。本规格中的 Phase 3 canonical writer 不属于首个 benchmark 实施计划。
 
 ## 2. 目标、非目标与不变量
 
@@ -74,19 +74,21 @@ history search wall time    约 0.08 s
 - started/completed timestamp、status、exit reason；
 - token、wall、tool/read/reviewer/retry 等可得成本；
 - validation、outcome、first-pass、rework、human disposition；
+- 可得时记录 `episode_judgment` 以及 task/control/recovery/fault-domain 粗粒度结果；不可得时显式为 `unavailable` 或 `unresolved`；
 - telemetry confidence：measured/inferred/unavailable/incomplete；
 - task epoch：legacy/migration/current；
 - parent/child run 和 probation/trial 关联。
 
 L0 不要求逐工具事件，也不记录业务输入正文。
 
-### 3.2 L1 Failure Detail
+### 3.2 L1 Failure / Control Detail
 
 只在以下条件触发：
 
 - 重试、策略变化或重复失败；
 - test/validation/reviewer failure；
 - timeout、rollback、waiver、人工拒绝；
+- expected refusal、correct block、safe stop、unsafe allow、false block 或失败后恢复；
 - hook/runtime/skill/tool activation 异常；
 - permission、integrity 或 telemetry failure。
 
@@ -104,6 +106,18 @@ L1 记录稳定 event name、severity、reason code、component id、failure sig
 - reproduction bundle。
 
 L2 必须声明 scope、owner、expiry、size limit 和 redaction state。到期后降级为 summary/reference，不默认保留全部原始 trace。
+
+### 3.4 HTEC 派生边界
+
+Observability Store 提供事实来源和 artifact reference，不在线生成 Harness 因果结论：
+
+- 普通任务只写 L0 和触发式 L1，不构造完整证据图；
+- HTEC 只在 calibration、显式诊断或后续 probation 中按需派生；
+- `EpisodeEvidence`、`EvidenceStep`、`EvidenceLink` 和 `ComponentAnchor` 绑定原始 run/event/artifact digest；
+- `FlawHypothesis` 是实验室假设，不写回项目任务状态；
+- 正确拒绝、安全停止和恢复成功保留其控制语义，不归入通用 failure bucket；
+- HTEC schema 不要求新增 SQLite 表，也不解锁 canonical writer；
+- raw/rejected trajectory 不进入 Task Agent 默认上下文。
 
 ## 4. 逻辑数据模型
 
@@ -396,9 +410,10 @@ project C workflow.db --redacted export--/
 15. central import 幂等且不可反向写项目；
 16. telemetry unavailable 不阻断普通任务；
 17. formal benchmark telemetry incomplete 失去资格；
-18. query 输出有 schema、scope、digest 和 top-k 上限；
-19. compaction dry-run 不删除或修改证据；
-20. starter pack 自检、base smoke、full 临时 overlay smoke 和至少一个反向 eval。
+18. HTEC 派生记录能追溯到 run/event/artifact digest，且 partial/conflicted/tampered 不产生高置信诊断；
+19. query 输出有 schema、scope、digest 和 top-k 上限；
+20. compaction dry-run 不删除或修改证据；
+21. starter pack 自检、base smoke、full 临时 overlay smoke 和至少一个反向 eval。
 
 ## 12. 影响范围与实施拆分
 
@@ -414,7 +429,7 @@ project C workflow.db --redacted export--/
 
 该工作与 GHB-Evolve 分成独立实施计划。推荐顺序：
 
-1. 先完成 Calibration-first Phase 0–2，让 8 个校准任务形成稳定查询、证据引用和人工成本合同；
+1. 先完成 Calibration-first Phase 0–2 与 HTEC deterministic calibration，让 8 个校准任务形成稳定查询、证据引用、轨迹语义和人工成本合同；
 2. 再冻结 Observability Store Phase 0 schema，并按真实查询实现可删除的 derived index；
 3. RunStore 先证明 legacy/index 查询等价，不启用 canonical writer；
 4. 只有出现可复验的文件扫描瓶颈、schema drift 缺陷、typed-reference 完整性问题或 probation 原子关联需求，且用户另行授权，才选择项目验证 Phase 3；
@@ -429,6 +444,7 @@ project C workflow.db --redacted export--/
 - artifact 仍可能比 metadata 更快增长；
 - 内容寻址减少重复，但不能替代 retention；
 - telemetry schema 可能诱导错误归因，日志仍不是因果证据；
+- HTEC 可能把派生链接误当真实因果；必须保留 derivation、verification、confidence 和 unresolved；
 - 脱敏可能丢失诊断所需上下文，也可能遗漏敏感数据；
 - 中央导出可能产生样本选择偏差；
 - 迁移期间 legacy/new 查询去重与 epoch 判断容易出错。
@@ -446,5 +462,6 @@ project C workflow.db --redacted export--/
 - 中央实验室只使用显式、脱敏、带来源摘要的派生数据；
 - 不一刀切删除 legacy 文件，采用 derived index→RunStore→canonical writer→report-only compaction。
 - 采用 Calibration-first 顺序：当前规模不以性能为由提前建设 canonical writer。
+- HTEC 是按需派生证据合同，不是新的默认日志层、数据库表或 Task Agent Memory。
 
 本规格写入并自审后等待用户书面复核。用户复核通过前不进入实施计划，也不修改 starter pack 或业务项目。

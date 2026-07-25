@@ -3,7 +3,7 @@
 ## Active Task
 
 - Active task id: `20260725-generic-harness-benchmark-design`
-- Status: `submitted`；用户已确认采用 Calibration-first 方案 B，通用 Harness Benchmark v2.1、Phase 0–2 校准规格、2026 evidence review 和 Workflow Observability Store 已对齐。当前只有文档和根状态变更，尚未实现 runner、任务、grader、SQLite、telemetry 或正式 trial。
+- Status: `submitted`；用户已确认采用 HTEC 方案 B，通用 Harness Benchmark v2.2、Phase 0–2 校准规格、Harness Trajectory Evidence Contract、2026 evidence review 和 Workflow Observability Store 已对齐。当前只有文档和根状态变更，尚未实现 runner、任务、grader、HTEC、SQLite、telemetry 或正式 trial。
 
 ## Generic Harness Benchmark Design Findings
 
@@ -33,7 +33,7 @@
 | GHB-F22 | 120 个 trial 的主要独立变化单位仍接近 20 个 Task。 | Task 作为配对 block；trial 只提供 Task 内方差，不能扩大统计分母。 |
 | GHB-F23 | no-op 不能排除“多 token/文件/上下文本身”造成的假提升。 | 新增匹配开销但无有效信息的 placebo。 |
 | GHB-F24 | 六个概念角色不会自动形成六个信任域。 | 需要 Data Access Matrix、路径、凭证、执行身份、写权限和审计；prompt 隔离只能标 operational。 |
-| GHB-F25 | digest 证明内容绑定，不证明执行者独立或来源可信。 | qualification certificate 区分 `local-unsigned` 与未来可验证 signer。 |
+| GHB-F25 | digest 证明内容绑定，不证明执行者独立或来源可信。 | M0/M1 Instrument Calibration Attestation 区分 `local-unsigned` 与未来可验证 signer；Harness Qualification Certificate 从 M2 开始。 |
 | GHB-F26 | B3 只匹配 token 会把额外信息收益误报为持久 Harness 收益。 | corpus、时机、feedback、压缩、权限、verifier 和持久化必须等价。 |
 | GHB-F27 | 风险分级能降低流程税，但按文件类型判级可被绕过。 | H0–H5 取最大语义效果，适用 hard gate 不因低等级取消。 |
 | GHB-F28 | 固定八类 pathology 会限制未知问题发现。 | 新增 unknown/other、多标签、primary/secondary、unresolved 和 taxonomy drift。 |
@@ -41,6 +41,15 @@
 | GHB-F30 | probation 当前是治理方向，不是部署实验协议。 | 后续独立定义 shadow/canary、SLO、error budget、暴露、回退和状态清理。 |
 | GHB-F31 | 当前人工成本字段不覆盖 waiver、override、维护和轮换。 | 扩展 Human Cost Contract，主动工作与等待分开。 |
 | GHB-F32 | Harbor 可复用通用执行底座，但现在引入会提前增加依赖。 | 保持 adapter-first；校准首批不自动安装 Harbor/Docker。 |
+| GHB-F33 | 全局 `known-good > incumbent ≈ no-op ≈ placebo > known-bad` 混合质量、安全、激活和成本，不能作为机器合同。 | v2.2 改用 task-specific Arm Expectation Matrix，各端点独立判定。 |
+| GHB-F34 | `6/8` 总量门允许关键校准任务被其他任务掩盖。 | K-O04、K-C02、K-C03、K-C04 成为 critical-calibration 集，并增加三 route coverage。 |
+| GHB-F35 | 八任务上的 sensitivity/specificity 等比例容易制造总体性能错觉。 | 精确 confusion、逐任务、漏放/假阳性和 mutation count 为 primary；比例只描述固定集。 |
+| GHB-F36 | 失败、正确拒绝、安全停止、恢复和 fault attribution 不是同一个维度。 | HTEC 将 task/control/recovery/fault-domain 分为四轴，并由 oracle 产生 episode judgment。 |
+| GHB-F37 | 模型推断的数据/控制链接不能自动获得因果信用。 | EvidenceLink 分离 derivation、verification 和 confidence；FlawHypothesis 复现前保持可证伪。 |
+| GHB-F38 | 精确线性 Golden Failure Path 会过拟合单一执行顺序。 | 使用允许 partial order、多个合法恢复路径和 responsible-step set 的 Golden Evidence Graph。 |
+| GHB-F39 | 缺失或错绑 trace 会让诊断器自信地解释错误原因。 | deterministic lane 注入缺 error、乱序、无关错误、缺 state delta、anchor 错绑和 fault-domain 混淆。 |
+| GHB-F40 | HarnessFix v2 支持结构化轨迹和 scoped repair 思路，但公开 artifact 不能完整复现实验。 | 官方仓库不含 raw benchmark data、model traces、logs 和 generated outputs；只借鉴合同，不引入四 Agent Runtime。 |
+| GHB-F41 | 失败轨迹若直接进入 Task Agent 会扩大 token、污染、提示注入和旧权限传播。 | HTEC 是按需 evidence artifact；raw/rejected history 不进入 Task Agent 默认上下文。 |
 
 ## Current Design Decisions
 
@@ -55,8 +64,10 @@
 - benchmark 作为独立显式实验包，不接入 starter-pack 默认 hook，不修改历史实验。
 - GHB-Evolve 使用 38 个 scenario unit、E0–E4 五级与六个显式运行档位；日常项目不运行 Evolver。
 - 38 个 scenario 是目标目录，不是首批实施清单；Phase 0–2 结果和用户单独批准后才能扩展。
-- 首批冻结 Benchmark Card、SAP、Threat Model、Data Access Matrix、H0–H5、Sealed Protocol 和 Qualification Certificate Schema。
-- 每个校准任务使用 incumbent、known-good、known-bad、no-op、placebo，并分 deterministic/fixed-model lane。
+- 首批冻结 Benchmark Card、SAP、Threat Model、Data Access Matrix、H0–H5、Sealed Protocol、HTEC 和 Instrument Calibration Attestation Schema。
+- 每个校准任务使用 incumbent、known-good、known-bad、no-op、placebo，并按端点级矩阵分 deterministic/fixed-model lane。
+- HTEC 使用多轴 episode、step/link、anchor、FlawHypothesis、RepairAttempt、Golden Evidence Graph 和 trace mutation；不复制 HarnessFix 四 Agent Pipeline。
+- critical-calibration task 和 route coverage 是 Phase 1→2 的独立门，不能由 `6/8` 总量替代。
 - 项目侧采用 L0/L1/L2 低噪声观测，成功任务也保留轻量分母；日志只发现问题。
 - Observability Store 与 benchmark 分开实施；先稳定查询合同和 derived index，canonical writer 继续证据触发并单独授权。
 

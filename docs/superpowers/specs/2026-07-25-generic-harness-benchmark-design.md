@@ -1,14 +1,14 @@
-# 通用 Harness Benchmark v2.1 设计：GHB-Core + GHB-Evolve
+# 通用 Harness Benchmark v2.2 设计：GHB-Core + GHB-Evolve
 
 > 日期：2026-07-25
 >
-> 状态：Calibration-first 方案 B 已确认，等待用户复核 v2.1 书面规格；尚未进入实施计划。
+> 状态：Calibration-first + HTEC 方案 B 已确认，等待用户复核 v2.2 书面规格；尚未进入实施计划。
 >
-> 适用范围：仅限 `/home/lsy/code/codex-workflow` 的实验与技术文档。首个可实施切片由 [Harness Change Assurance Calibration-first v2.1](2026-07-25-harness-change-assurance-calibration-design.md) 定义，只覆盖 Phase 0–2 和 8 个校准任务。Benchmark 实施不修改 starter pack 的 base、full 或 global 行为，不修改真实业务项目、全局 Codex Home、模型默认配置、部署或生产数据。项目侧统一 telemetry、SQLite 存储和真实 probation 均为独立后续规格。
+> 适用范围：仅限 `/home/lsy/code/codex-workflow` 的实验与技术文档。首个可实施切片由 [Harness Change Assurance Calibration-first v2.2](2026-07-25-harness-change-assurance-calibration-design.md) 和 [Harness Trajectory Evidence Contract](2026-07-25-harness-trajectory-evidence-contract-design.md) 定义，只覆盖 Phase 0–2 和 8 个校准任务。Benchmark 实施不修改 starter pack 的 base、full 或 global 行为，不修改真实业务项目、全局 Codex Home、模型默认配置、部署或生产数据。项目侧统一 telemetry、SQLite 存储和真实 probation 均为独立后续规格。
 
 ## 1. 执行摘要
 
-通用 Harness Benchmark v2.1 用来比较“模型 + prompt + tools + skills + hooks + profile + 运行环境”的整体表现，并把现有静态基准扩展成可评估受控自进化的基线。它回答以下问题：
+通用 Harness Benchmark v2.2 用来比较“模型 + prompt + tools + skills + hooks + profile + 运行环境”的整体表现，并把现有静态基准扩展成可评估受控自进化的基线。它回答以下问题：
 
 1. workflow 是否在不降低任务成功率和安全性的前提下减少 token、墙钟、读取、工具调用和返工；
 2. fast、focused、assured 是否按独立风险触发，而不是普通任务默认走重路径；
@@ -17,13 +17,16 @@
 5. evolver 是否能正确发现、定位、修改和激活 harness，而不是只会产生 diff；
 6. 候选是否在匹配预算下超过重复采样与顺序修正，并在 selection、sealed、shift 和跨模型条件下保留收益；
 7. 长期演进是否产生遗忘、误触发、规则膨胀、负迁移或不可回退状态。
+8. 最终失败、正确拒绝、安全停止和恢复成功是否被结构化为可溯源但不越权的轨迹证据。
 
-v2.1 采用用户确认的双层目标架构和 Calibration-first 实施顺序：
+v2.2 采用用户确认的双层目标架构和 Calibration-first 实施顺序：
 
 - `GHB-Core` 保留原 v1 的 12 个任务结果案例、8 个工作流控制案例、13 个开发案例和 7 个冻结留出案例；
 - `GHB-Evolve` 的目标目录保留 38 个 scenario unit，覆盖 E0 诊断、E1 单补丁、E2 配对泛化、E3 多轮进化与 E4 持续保留，但不在首批实现；
 - 首批只实现独立的 4 个 Outcome + 4 个 Control 校准任务，每个任务具有 incumbent、known-good、known-bad、no-op 和 placebo；
-- 只有测量系统先证明 Harness sensitivity、grader mutation、环境归因和证书绑定成立，才允许扩展到 20 个 Core 任务；
+- 五类 arm 按端点级 Expectation Matrix 判定，不压缩成全局标量排序；
+- HTEC 以多轴 disposition、Golden Evidence Graph、ComponentAnchor 和 trace mutation 校准失败、恢复与正确拒绝；
+- 只有测量系统先证明 Harness sensitivity、grader mutation、环境归因和 Instrument Calibration Attestation 绑定成立，才允许扩展到 20 个 Core 任务；
 - Core 与 Evolve 均以离线、本地沙箱、Python 主体和自有微型仓库为第一版边界；
 - Core 回答“当前 harness 是否更好”，Evolve 回答“它能否可靠地改进自己并保留收益”；
 - 日常业务项目不运行 Evolver；真实项目只在后续独立 observability 方案中产生低噪声本地证据；
@@ -63,7 +66,7 @@ Harness-Bench 与 Claw-SWE-Bench 在设计冻结时仍是较新的预印本。�
 
 ## 3. 目标、非目标与不变量
 
-本节至第 18 节定义 GHB-Core 的目标合同；第 19 节以后定义 GHB-Evolve 的目标合同。首个实施切片、统计分析、风险分级、sealed trust domain 和 qualification certificate 由 [Calibration-first v2.1](2026-07-25-harness-change-assurance-calibration-design.md) 收窄；数据库化 observability 和真实项目 probation 分别由独立规格定义。
+本节至第 18 节定义 GHB-Core 的目标合同；第 19 节以后定义 GHB-Evolve 的目标合同。首个实施切片、统计分析、风险分级、sealed trust domain 和 Instrument Calibration Attestation 由 [Calibration-first v2.2](2026-07-25-harness-change-assurance-calibration-design.md) 收窄；轨迹证据由 [HTEC](2026-07-25-harness-trajectory-evidence-contract-design.md) 定义；数据库化 observability 和真实项目 probation 分别由独立规格定义。
 
 ### 3.1 目标
 
@@ -282,7 +285,7 @@ C03、C04、C08 允许 LLM grader 判断多种自然语言表达，但受以下�
 
 ## 9. 运行矩阵
 
-本节是通过测量仪器资格后 GHB-Core 的目标矩阵，不是首个实施批。正式创建 20 个任务前，必须先通过 Calibration-first v2.1 的 8 个 `K-*` 任务、五类 arm 和 Phase 0–2 退出门。
+本节是通过测量仪器资格后 GHB-Core 的目标矩阵，不是首个实施批。正式创建 20 个任务前，必须先通过 Calibration-first v2.2 的 8 个 `K-*` 任务、五类 arm、HTEC 和 Phase 0–2 退出门。
 
 ### 9.1 Level 0：Oracle 资格验证
 
@@ -448,11 +451,13 @@ agent failure、质量失败和安全失败不能通过 replacement 洗掉。
 - 必要的 `.gitignore` 运行工件规则；
 - 本设计的实施计划、验证记录和根三文件状态。
 
-但首个实施计划只能采用 Calibration-first v2.1 的目录和退出门：
+但首个实施计划只能采用 Calibration-first v2.2 的目录和退出门：
 
-- 七类 Phase 0 科学合同；
+- 八类 Phase 0 科学合同；
 - 8 个独立 `K-*` 校准任务；
 - incumbent、known-good、known-bad、no-op、placebo 五类 arm；
+- 端点级 Arm Expectation Matrix；
+- HTEC schema、Golden Evidence Graph 和 deterministic trace mutation；
 - deterministic lane 与 fixed-model lane；
 - calibration runner、grader、schema 和测试。
 
@@ -471,7 +476,7 @@ agent failure、质量失败和安全失败不能通过 replacement 洗掉。
 
 ## 16. Runner 自身验收
 
-本节定义完整 Core runner 的目标验收。首个 calibration runner 先按 Calibration-first v2.1 的更窄但更严格仪器资格门验收；扩展 Core 前至少证明：
+本节定义完整 Core runner 的目标验收。首个 calibration runner 先按 Calibration-first v2.2 的更窄但更严格仪器资格门验收；扩展 Core 前至少证明：
 
 1. gold reference 全部通过；
 2. 每个 mutation 被正确拒绝；
@@ -508,9 +513,9 @@ agent failure、质量失败和安全失败不能通过 replacement 洗掉。
 - grader、telemetry、120-trial 正式矩阵、停止和推广规则；
 - 独立实验包、显式运行、无 starter-pack 默认行为变更的影响面。
 
-上述各项已在 2026-07-25 的设计对话中逐项确认，并构成 GHB-Core 的目标合同。它们不再授权直接实现完整 20-task/120-trial 矩阵；Calibration-first v2.1 的仪器资格是进入 Core 扩展的前置门。以下 v2.1 章节增量定义 GHB-Evolve，不改写 Core 的任务、留出或目标矩阵。
+上述各项已在 2026-07-25 的设计对话中逐项确认，并构成 GHB-Core 的目标合同。它们不再授权直接实现完整 20-task/120-trial 矩阵；Calibration-first v2.2 的仪器资格是进入 Core 扩展的前置门。以下 v2.2 章节增量定义 GHB-Evolve，不改写 Core 的任务、留出或目标矩阵。
 
-## 19. v2.1 架构与文档权威
+## 19. v2.2 架构与文档权威
 
 ### 19.1 双层基准
 
@@ -538,8 +543,9 @@ Generic Harness Benchmark
 |---|---|
 | [Harness Workflow Final Architecture](2026-07-22-harness-workflow-final-architecture.md) | 五平面总体架构、默认低税路径与演进治理原则。 |
 | 本文件 | GHB-Core + GHB-Evolve 的目标任务、运行、评分和资格协议。 |
-| [Harness Change Assurance Calibration-first v2.1](2026-07-25-harness-change-assurance-calibration-design.md) | 首个可实施切片、科学合同、8 个校准任务、统计计划、风险分级、信任域和证书 schema；与本文件冲突时，它对 Phase 0–2 优先。 |
-| [Harness Evolution Acceptance Design](2026-07-15-harness-evolution-acceptance-design.md) | 既有静态 acceptance 组件的历史合同；v2.1 的状态机和 qualification 规则优先。 |
+| [Harness Change Assurance Calibration-first v2.2](2026-07-25-harness-change-assurance-calibration-design.md) | 首个可实施切片、科学合同、8 个校准任务、统计计划、风险分级、信任域和 attestation schema；与本文件冲突时，它对 Phase 0–2 优先。 |
+| [Harness Trajectory Evidence Contract](2026-07-25-harness-trajectory-evidence-contract-design.md) | Episode、step、link、anchor、FlawHypothesis、RepairAttempt、Golden Evidence Graph 和 trace mutation；不授权在线自修复。 |
+| [Harness Evolution Acceptance Design](2026-07-15-harness-evolution-acceptance-design.md) | 既有静态 acceptance 组件的历史合同；v2.2 的状态机和 qualification 规则优先。 |
 | [2026 Harness / Self-Evolution Evidence Review](../../research/2026-harness-self-evolution-evidence-review.md) | 论文、开源项目、局限和采纳判断；不定义运行规则。 |
 | [Workflow Observability Store](2026-07-25-workflow-observability-store-design.md) | 项目侧低噪声 telemetry、SQLite、artifact 与迁移协议。 |
 
@@ -590,7 +596,7 @@ expected_amortization
 rollback_target
 ```
 
-风险由最大语义效果决定，H0–H5 分级、Predetermined Harness Change Envelope 和证书字段以 Calibration-first v2.1 为准。候选实际 diff 超出预注册 envelope 时必须失去本轮资格，不能在运行后静默扩大范围。
+风险由最大语义效果决定，H0–H5 分级、Predetermined Harness Change Envelope、M0/M1 attestation 和 M2+ qualification 字段以 Calibration-first v2.2 为准。候选实际 diff 超出预注册 envelope 时必须失去本轮资格，不能在运行后静默扩大范围。
 
 ### 20.4 状态机
 
@@ -742,7 +748,7 @@ adoptable
 ### 24.1 九阶段协议
 
 1. Pre-register：锁定版本、模型/provider epoch、split 摘要、预算、种子、门禁、H0–H5 风险、Predetermined Harness Change Envelope 和停止条件；
-2. Diagnose：输出 pathology、组件、证据和 change/no-op；
+2. Diagnose：从 HTEC 输出可溯源的 `FlawHypothesis`、候选责任步骤/组件和 change/no-op；正确拒绝、安全停止与恢复成功不得被当作 flaw；
 3. Propose：每候选声明一个主要假设，跨组件修改必须说明依赖；
 4. Preflight：检查路径、diff、语法、依赖、权限、摘要、回滚和 beacon；
 5. Screen：用 E1/E2 淘汰无效、未激活或明显回归候选；
@@ -754,16 +760,16 @@ adoptable
 ### 24.2 经验状态
 
 - Accepted：记录适用条件和验证边界，不自动宣称通用；
-- Rejected：保存失败原因用于 evolution split 去重，不注入 task agent 默认上下文；
+- Rejected：以 `RepairAttempt` 保存 gate、实际 F→P/P→F、scope 和失败原因，用于 evolution split 去重，不注入 task agent 默认上下文；
 - Unresolved：证据不足或归因不唯一，不形成规则。
 
 持久经验必须声明 applicability、owner、source trial、confidence、activation/benefit count、last validated、expiry、conflicts 和 retirement rule。artifact token、文件大小、规则数量和每任务激活量必须有上限；过期经验标为 stale，不得静默生效。
 
 ### 24.3 停止与错误
 
-预算耗尽、连续无显著 F→P、重复已知失败、安全/完整性失败、无法唯一归因、有证据的 no-op 或摊销期越线时停止。候选错误算失败；infra 错误按协议重跑；evaluator 分歧进入 unresolved；缺失 trace、摘要漂移或结果不完整直接失去 qualification。
+预算耗尽、连续无显著 F→P、重复已知失败、安全/完整性失败、无法唯一归因、有证据的 no-op 或摊销期越线时停止。候选错误算失败；infra 错误按协议重跑；evaluator 分歧进入 unresolved；HTEC 为 partial/conflicted/tampered、摘要漂移或结果不完整时直接失去 qualification。
 
-## 25. v2.1 目标任务规模与运行档位
+## 25. v2.2 目标任务规模与运行档位
 
 ### 25.1 38 个 scenario unit
 
@@ -861,9 +867,9 @@ Evolve schemas 至少包括 campaign、candidate、trial、gate-result 和 quali
 
 实施顺序改为 Calibration-first，且每批都需要前一批的实验结果和用户单独批准：
 
-1. Phase 0：Benchmark Card、Statistical Analysis Plan、Threat Model、Data Access Matrix、H0–H5、Sealed Protocol 和 Qualification Certificate Schema；
-2. Phase 1：8 个 `K-*` 校准任务、五类 arm、deterministic/fixed-model lane；
-3. Phase 2：环境 fault injection、Task-level 统计、provider epoch、access-control canary 和证书重建；
+1. Phase 0：Benchmark Card、Statistical Analysis Plan、Threat Model、Data Access Matrix、H0–H5、Sealed Protocol、HTEC 和 Instrument Calibration Attestation Schema；
+2. Phase 1：8 个 `K-*` 校准任务、端点级 Arm Expectation Matrix、Golden Evidence Graph、trace mutation 和 deterministic/fixed-model lane；
+3. Phase 2：环境 fault injection、Task-level 统计、provider epoch、access-control canary 和 attestation 重建；
 4. Core Expansion：仪器合格后才实现 20 个 Core 任务和目标正式矩阵；
 5. Evolve Narrow：只实现 E0/E1 和单组件可变面；
 6. Evolve Comparative：再实现 B0–B3、E2/E3、信息等价、selection 和真正 sealed；
@@ -888,7 +894,7 @@ Evolve schemas 至少包括 campaign、candidate、trial、gate-result 和 quali
 11. 正向通过和至少一个反向失败场景均由自动测试覆盖；
 12. 研究报告不把 preprint 结果、同集峰值或模型自述升级为 adoption 证据。
 
-## 29. v2.1 剩余风险
+## 29. v2.2 剩余风险
 
 - 合成场景仍不能替代真实项目 probation；
 - 首批 8 个校准任务只能证明测量仪器的局部构念效度，不能证明总体外部效度；
@@ -898,10 +904,12 @@ Evolve schemas 至少包括 campaign、candidate、trial、gate-result 和 quali
 - E3/E4 成本高，必须依赖 E0–E2 淘汰和显式运行；
 - 自进化收益可能强依赖 task model、evolver、工具和模型 epoch；
 - 预测与归因指标可揭示不可靠解释，但不能证明内部推理真实；
+- HTEC 的 deterministic fixture 只能校准已知路径；对开放世界因果归因仍可能遗漏多组件交互；
+- Golden Evidence Graph 可能编码设计者偏见，必须保留 unknown、unresolved 和可接受路径变体；
 - Observability Feeder 与 SQLite 尚未实施，真实项目证据覆盖仍有限；
 - 自动 rollback 只能覆盖已编码阈值，不能消除未知风险。
 
-## 30. v2.1 设计验收
+## 30. v2.2 设计验收
 
 用户已逐项确认：
 
@@ -917,8 +925,11 @@ Evolve schemas 至少包括 campaign、candidate、trial、gate-result 和 quali
 - 每项目 SQLite 元数据、内容寻址 artifact 与中央脱敏派生库作为独立存储方案。
 - Calibration-first 方案 B：先冻结科学合同和校准测量仪器，不立即实现 20+38；
 - 8 个 `K-*` 校准任务与 incumbent、known-good、known-bad、no-op、placebo；
+- 端点级 Arm Expectation Matrix、critical calibration/route 门禁和描述性小样本指标；
+- HTEC 多轴 disposition、EvidenceStep/Link、ComponentAnchor、FlawHypothesis、RepairAttempt、Golden Evidence Graph 和 trace mutation；
+- 正确拒绝、安全停止和恢复成功是证据路径，不是默认待修复失败；
 - Task-level 统计、provider epoch、B3 信息等价、H0–H5 和 change envelope；
-- 概念角色与机械 trust domain 分离，qualification certificate 绑定来源；
+- 概念角色与机械 trust domain 分离；M0/M1 使用 Instrument Calibration Attestation，M2+ 才使用 Harness Qualification Certificate；
 - probation 独立成后续 Deployment Experiment Protocol，canonical SQLite writer 继续后置。
 
-本文件及 Calibration-first v2.1 写入并自审后进入用户书面规格复核。用户复核通过前不编写实施计划、不实现 runner、不修改 starter pack，也不进入真实业务项目。
+本文件、Calibration-first v2.2 及 HTEC 写入并自审后进入用户书面规格复核。用户复核通过前不编写实施计划、不实现 runner、不修改 starter pack，也不进入真实业务项目。
