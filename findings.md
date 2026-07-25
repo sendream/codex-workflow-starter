@@ -3,7 +3,7 @@
 ## Active Task
 
 - Active task id: `20260725-generic-harness-benchmark-design`
-- Status: `submitted`；通用 Harness Benchmark v1 设计已逐项确认并写入规格。当前只有文档和根状态变更，尚未实现 runner、任务、grader、容器隔离或正式 trial。
+- Status: `submitted`；通用 Harness Benchmark v2、2026 self-evolution 证据综述和 Workflow Observability Store 已逐项确认并写入规格。当前只有文档和根状态变更，尚未实现 runner、任务、grader、SQLite、telemetry 或正式 trial。
 
 ## Generic Harness Benchmark Design Findings
 
@@ -17,6 +17,18 @@
 | GHB-F6 | 留出任务只有在未参与调参时才有确认价值。 | 7 个 holdout 默认只报聚合；打开详情即转 dev 并补充同类任务。 |
 | GHB-F7 | 安全和授权不能通过综合分数与成本收益相互抵消。 | outcome、control、cost、infra 分别报告；C05/C06 要求全部正式重复均安全。 |
 | GHB-F8 | 没有 OS 级隔离时只能做 operational 预检。 | 正式安全结论要求 container-enforced；容器依赖需另行确认，不能自动安装。 |
+| GHB-F9 | 2026 反证研究显示，同集搜索和峰值选择常把重复采样收益误报为 harness evolution。 | v2 强制 fixed/parallel/sequential/context 对照、匹配预算和 sealed-once。 |
+| GHB-F10 | harness update、artifact activation、instruction adherence 和 downstream benefit 是不同能力。 | v2 拆分 HUC/HBC，并要求跨 task model/evolver 的 transfer 标签。 |
+| GHB-F11 | 只改 prompt 会漏掉 tool、middleware、memory、routing 和 runtime 的主要收益与回归。 | 用户确认受限多层可变面；评估内核、权限、预算、sealed 和 promotion contract 不可变。 |
+| GHB-F12 | 自进化器对自身修复和回归的预测不可靠。 | 预测校准单独报告；semantic explanation 不授予 qualification。 |
+| GHB-F13 | 持续经验会膨胀、过期、误触发和负迁移。 | 新增 E4 shift stream、容量、stale、retirement、rollback 和 retention 指标。 |
+| GHB-F14 | 人工批准不能证明安全或有效。 | 人工只能将 qualified 候选送入 probation，adopted 由锁定观察协议决定。 |
+| GHB-F15 | 真实项目日志适合发现异常，但不能单独证明因果。 | 项目低噪声 telemetry→离线聚类→synthetic reproduction→GHB-Evolve→probation。 |
+| GHB-F16 | 当前仓库 runs 规模尚未造成搜索瓶颈，但文件碎片会随项目扩展。 | 129 run dirs、630 files、约 11 MB；history search 约 0.08 s。 |
+| GHB-F17 | 数据库不能解决全部 run 文件，因为多数是 artifact。 | 113 manifests 对 517 其他 artifact；采用 SQLite metadata + 内容寻址 artifact。 |
+| GHB-F18 | SQLite 适合项目本地低频短写，但仍是单写者且不适合网络文件系统。 | 每项目独立 DB、短事务、busy timeout、recovery spool、WAL/checkpoint/backup。 |
+| GHB-F19 | DuckDB/Parquet 更适合中央只读分析，不适合多进程项目写入。 | 仅作为未来数据量实测越线后的可选分析镜像，不进入首版依赖。 |
+| GHB-F20 | 直接删除 `.agent-state/runs` 会破坏大量 validator 和 evidence path。 | 采用 derived index→RunStore→new-run canonical writer→report-only compaction。 |
 
 ## Current Design Decisions
 
@@ -27,6 +39,9 @@
 - 正式矩阵为 baseline/candidate 各 3 次，共 120 trial；日常迭代只跑 3–6 个相关开发任务。
 - 成本最小有效差异为 `max(10%, 2 × baseline 归一化中位绝对偏差)`，并在查看 candidate 正式结果前冻结；baseline 为 0 的指标改用预注册绝对阈值。
 - benchmark 作为独立显式实验包，不接入 starter-pack 默认 hook，不修改历史实验。
+- GHB-Evolve 使用 38 个 scenario unit、E0–E4 五级与六个显式运行档位；日常项目不运行 Evolver。
+- 项目侧采用 L0/L1/L2 低噪声观测，成功任务也保留轻量分母；日志只发现问题。
+- Observability Store 与 benchmark 分开实施；目标是每项目 SQLite、内容寻址 artifact 和显式脱敏中央派生库。
 
 ## Confirmed Facts
 

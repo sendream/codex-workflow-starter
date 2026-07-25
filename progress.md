@@ -5,9 +5,9 @@
 - Active task id: `20260725-generic-harness-benchmark-design`
 - Lifecycle state: `submitted`
 - Archive status: archive-deferred
-- Completion scope: 已完成外部调研、本地历史实验对照、双子集/任务目录/留出/grader/telemetry/正式矩阵/停止规则/目录和隔离设计，并沉淀规格；未实施 benchmark。
-- Next Action: 用户复核书面规格 2026-07-25-generic-harness-benchmark-design.md；确认后转入 writing-plans。
-- Blocked By: none for design review；runner、任务、容器隔离和 trial 在书面规格复核前有意未开始。
+- Completion scope: 已完成 GHB-Core v1、2026 harness/self-evolution 深度调研、GHB-Evolve v2、项目 observability feeder 和 SQLite/artifact store 设计；未实施 benchmark、telemetry 或存储迁移。
+- Next Action: 用户复核 v2、证据综述和 Observability Store 三份书面规格；确认后分别转入 writing-plans。
+- Blocked By: none for design review；runner、任务、容器隔离、SQLite、starter-pack telemetry 和 trial 在书面规格复核前有意未开始。
 
 ## Generic Harness Benchmark Design Progress
 
@@ -22,8 +22,15 @@
 | grader/telemetry | confirmed | 确定性 outcome 优先、窄语义 grader、分离的质量/安全/成本/infra 指标。 |
 | execution protocol | confirmed | 分级运行；正式 20×2×3；配对 AB/BA、冻结变量、停止与推广规则。 |
 | architecture/boundary | confirmed | 独立实验包、显式运行、operational/container-enforced 两级隔离，不改 starter pack。 |
-| written spec | complete | `docs/superpowers/specs/2026-07-25-generic-harness-benchmark-design.md`。 |
-| implementation | not-started | 等待用户书面规格复核和 writing-plans。 |
+| 2026 self-evolution research | pass | 会议、期刊、预印本、官方文档与开源实现按证据强度、局限和采纳/拒绝判断归档。 |
+| GHB-Evolve architecture | confirmed | Core+Evolve、六角色、四 split、八 pathology、E0–E4、匹配预算对照、12 hard gates。 |
+| evolution operation | confirmed | 日常项目不运行 Evolver；telemetry→离线分析→实验室→qualified→probation→显式发布。 |
+| observability feeder | confirmed | L0/L1/L2；成功分母、关键事件、无 LLM/网络/源码扫描、普通任务 fail-open。 |
+| observability store | confirmed | 每项目 SQLite metadata、内容寻址 artifact、脱敏 export、derived-index 分阶段迁移。 |
+| written specs | complete | v2、evidence review、Workflow Observability Store；最终架构和历史 acceptance 已对齐权威关系。 |
+| document integrity | pass | `git diff --check`、相对 Markdown 链接检查和 placeholder 扫描通过。 |
+| source self-check | pass | `bash starter-pack/scripts/verify-workflow-self-check.sh` 退出码 0；正向 eval、预期反向失败、临时 full overlay/full smoke 与根状态检查通过。 |
+| implementation | not-started | 等待用户书面规格复核；benchmark 与 observability 分别进入 writing-plans。 |
 
 ## Authorization Boundary
 
@@ -36,7 +43,7 @@
 | `/home/lsy/kxslyy_2` | unchanged；本批未访问。 |
 | `/home/lsy/quant` | 用户授权 full profile 本地试点；同步 207 个 workflow 资产，保留 5 份项目知识 references、.gitignore、业务源码、数据与部署配置。迁移检查、full smoke、项目本地测试和最终 git status 均通过。 |
 | Task 9 source-only correction | 修改 base starter-pack validator、behavior eval、coverage map、实验 control verifier/metadata、技术文档与根三文件；既有 controls 绑定 immutable candidate commit，full profile 继承 base，不改 global、业务项目或 Codex Home。 |
-| Generic benchmark design | 仅新增设计规格并同步根三文件；不实现、不安装依赖、不修改 starter pack、历史实验或业务项目。 |
+| Generic benchmark v2 / observability design | 仅新增/更新设计、研究和 authority 文档并同步根三文件；不实现、不安装依赖、不修改 starter pack、历史实验或业务项目。 |
 | branch, worktree, dependency, deploy | not performed；未获授权。用户已确认本仓库的一次本地 source revision；不推送。 |
 
 ## Review / Audit Boundary

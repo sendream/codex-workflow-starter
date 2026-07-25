@@ -4,7 +4,7 @@
 >
 > 状态：已获架构确认；本文件是后续改造的**权威目标设计**，不是运行时指令，也不直接改变 `starter-pack/` 行为。
 >
-> 与 v2 的关系：本文件取代 [工作流成本优化目标设计（v2）](2026-07-22-workflow-cost-optimization-design.md) 作为后续设计决策入口；v2、流程税审计和 48-trial 实验仍保留为不可改写的历史证据。
+> 与后续规格的关系：本文件取代 [工作流成本优化目标设计（v2）](2026-07-22-workflow-cost-optimization-design.md) 作为工作流总体架构入口；[通用 Harness Benchmark v2](2026-07-25-generic-harness-benchmark-design.md) 负责 Core/Evolve 评测协议，[Workflow Observability Store](2026-07-25-workflow-observability-store-design.md) 负责项目观测与存储。流程税审计和 48-trial 实验仍保留为不可改写的历史证据。
 > 适用范围：仅限本多项目工作流方案仓库。未经逐项目授权，不修改全局 Codex Home、真实业务项目、部署或外部系统。
 
 ## 1. 执行摘要
@@ -175,7 +175,7 @@
                 ▼
 ┌──────────────────────────────────────────────────────┐
 │ 5. 演进平面：telemetry、正反例、消融、退役与回滚        │
-│    report-only；不成为任务状态或默认 gate               │
+│    日常 report-only；自进化只在隔离实验室显式运行         │
 └──────────────────────────────────────────────────────┘
 
 外部/MCP 信任与数据流策略横切 1–4 平面；它们不属于模型可自行解释的普通上下文。
@@ -411,6 +411,20 @@ MCP 的 `readOnly`、`destructive`、`idempotent`、`openWorld` 等 annotation �
 
 没有官方 runtime 数据时，token 必须标记 `unavailable` 或 `inferred`，不能以文件大小、模型猜测或根线程下界伪装为总成本。统计报告使用重复 trial、分布和失败类别，不能只给单个平均值或单个“质量分”。
 
+项目观测采用三级渐进合同：L0 保存所有任务的轻量 episode summary；L1 只在失败、重试、回滚、人工拒绝或 activation 异常时补充结构化事件；L2 只在显式诊断、benchmark 或 probation 中采集有界 trace。成功任务也必须提供低成本分母，否则不能计算误触发率、真实收益率或趋势。
+
+项目执行、离线分析与自进化实验室必须分离：
+
+```text
+稳定 workflow 执行 + 本地低噪声 telemetry
+  -> 离线聚合、failure signature 与问题候选
+  -> 隔离实验室复现、对照、sealed 与 qualification
+  -> 授权项目 probation
+  -> 独立 starter-pack 变更与显式升级
+```
+
+项目日志只用于发现问题和形成假设，不直接证明因果收益；日常项目不运行 Evolver。统一存储、artifact、迁移和脱敏导出由 [Workflow Observability Store](2026-07-25-workflow-observability-store-design.md) 定义。
+
 ### 7.2 评测规则
 
 - 评测对象是“模型 + prompt + tools + skills + hooks + 环境”的组合，不是裸模型。
@@ -475,6 +489,9 @@ MCP 的 `readOnly`、`destructive`、`idempotent`、`openWorld` 等 annotation �
 - [工作流成本优化目标设计（v2，历史设计基线）](2026-07-22-workflow-cost-optimization-design.md)
 - [流程税与模型放大审计](2026-07-19-real-task-flow-tax-model-amplification-audit-report.md)
 - [48-trial 受控实验结果](2026-07-21-workflow-cost-ab-experiment-results.md)
+- [通用 Harness Benchmark v2](2026-07-25-generic-harness-benchmark-design.md)
+- [Workflow Observability Store](2026-07-25-workflow-observability-store-design.md)
+- [2026 Harness 与 Self-Evolution 证据综述](../../research/2026-harness-self-evolution-evidence-review.md)
 - [Harness Components / Control Ledger](../../../starter-pack/project/.agents/references/harness-components.md)
 - [后续实施计划](../plans/2026-07-22-harness-workflow-modernization.md)
 

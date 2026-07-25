@@ -5,6 +5,8 @@ Status: approved implementation design
 Runtime authority: none
 Default loading: no
 
+> 2026-07-25 authority note: this document remains the historical contract for the existing static acceptance component. The multi-round benchmark roles, `candidate -> validated -> qualified -> probation -> adopted/reverted/retired` state machine, sealed protocol, matched-budget controls, and promotion restrictions are now owned by [Generic Harness Benchmark v2](2026-07-25-generic-harness-benchmark-design.md). Nothing in this document authorizes bypassing v2 hard gates or promoting directly from a static acceptance report.
+
 ## Objective
 
 Add a separately evaluated, deterministic acceptance contract to the existing workflow-evolution evidence chain. The contract must distinguish evidence integrity from technical acceptance eligibility without introducing a runner, a new task state source, a default gate, or an automatic adoption decision.

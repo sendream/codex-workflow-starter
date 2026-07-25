@@ -3,10 +3,10 @@
 ## Active Task Snapshot
 
 - Active task id: `20260725-generic-harness-benchmark-design`
-- User request: 深度调研可复用论文、公开任务集和公司官方实践后，设计不依赖业务项目的通用 harness 测试集。用户已逐项确认双子集、离线/Python 首版边界、20 任务方案 B、任务目录、开发/留出划分、grader/telemetry、正式矩阵、停止规则和独立实验包边界。
+- User request: 在既有通用 harness 基准上继续深读 2026 年会议、期刊、预印本和开源 self-evolution 研究，使基线既能评估当前 workflow，也能评估受控自进化；同时明确项目低噪声执行日志、离线问题探查和 SQLite/内容寻址 artifact 存储方案。
 - Lifecycle state: `submitted`
-- Implementation status: `design-only complete：规格已沉淀；runner、任务夹具、容器 adapter 和正式 trial 均未实施。`
-- Completion scope: 新增通用 Harness Benchmark v1 设计并同步根三文件；不修改 starter-pack base/full/global、历史 workflow-cost 实验、业务项目、全局 Codex Home、依赖、部署或生产数据。
+- Implementation status: `design-only complete：GHB-Core + GHB-Evolve v2、2026 evidence review 和 Workflow Observability Store 规格已沉淀；runner、任务夹具、SQLite、telemetry writer、迁移和正式 trial 均未实施。`
+- Completion scope: 升级通用 Harness Benchmark v2，新增研究综述与 Observability Store 设计，并同步最终架构、历史 acceptance authority note 和根三文件；不修改 starter-pack base/full/global、历史 workflow-cost 实验、业务项目、Codex Home、依赖、部署或生产数据。
 
 ## Workflow Routing
 
@@ -18,9 +18,9 @@
 
 ## Current phase
 
-- 阶段：submitted — 设计已获逐段确认并写入 `docs/superpowers/specs/2026-07-25-generic-harness-benchmark-design.md`；等待用户复核书面规格。用户复核前不进入 runner/fixture 实施计划。
+- 阶段：submitted — v2、研究综述与 Observability Store 已获逐段确认并写入；等待用户复核书面规格。用户复核前不进入 benchmark 或 observability 实施计划。
 
-## Generic Harness Benchmark v1 Design Contract
+## Generic Harness Benchmark v2 Design Contract
 
 | id | requirement | acceptance |
 |---|---|---|
@@ -30,14 +30,20 @@
 | GHB-R4 | outcome、safety、成本和 infra 必须独立判定。 | 确定性 grader 优先；窄 LLM grader 只覆盖 C03/C04/C08；不使用可抵消安全失败的单一总分。 |
 | GHB-R5 | 成本改善必须来自单控制项、配对和完整 telemetry。 | 正式矩阵 20 任务 × baseline/candidate × 3 repeats；按 route 报告，MDE 在查看 candidate 前冻结。 |
 | GHB-R6 | benchmark 自身不能成为默认流程税。 | 独立 `experiments/generic-harness-benchmark/`、显式运行；不接入高频 hook、不修改 starter pack 或历史实验。 |
+| GHB-R7 | 静态质量与自进化能力必须隔离。 | 保留 GHB-Core；新增 GHB-Evolve，使用独立 evolution/selection/sealed/shift 数据。 |
+| GHB-R8 | 不能把多尝试误判为自进化收益。 | 强制 fixed、parallel、sequential、context/evidence 对照，并匹配 calls/tokens/feedback/wall/candidate/diff 预算。 |
+| GHB-R9 | 提议、执行、记功和推广必须分权。 | Immutable Kernel、Evolver、Sandbox、Independent Acceptor、Promotion Controller、Observation Monitor 六角色。 |
+| GHB-R10 | 人工判断不能绕过技术证据。 | 人工只能批准 qualified 进入 probation；hard gate、sealed、rollback 失败不可覆盖。 |
+| GHB-R11 | 项目日志用于发现问题，不干扰日常执行。 | L0/L1/L2 渐进 telemetry；离线聚类后在 synthetic microrepo 复现，再进入 GHB-Evolve。 |
+| GHB-R12 | 长期 run 数据必须可管理、可查询且不扩大依赖。 | 独立 Observability Store：每项目 SQLite metadata + 内容寻址 artifact + 显式脱敏中央派生库；分阶段迁移。 |
 
 ## Current Authorization and Boundaries
 
 | item | value |
 |---|---|
-| Source writes | 本设计规格与根 `task_plan.md`、`findings.md`、`progress.md`；按 brainstorming 流程提交设计文档。 |
+| Source writes | 三份设计/研究文档、最终架构 authority cross-reference、历史 acceptance authority note 与根三文件；按 brainstorming 流程提交书面规格。 |
 | Not changed | starter-pack base/full/global、历史 workflow-cost matrix/fixtures/results、业务项目、Codex Home、模型配置、依赖、分支/worktree、部署、外部系统和生产数据。 |
-| Implementation gate | 用户复核书面规格后，才能转入 writing-plans；实施仍需明确影响面和依赖边界。 |
+| Implementation gate | 用户复核书面规格后，benchmark 与 observability 分别进入 writing-plans；不得合并为一个重型实施批。 |
 | Required validation | 规格 placeholder/矛盾/歧义/范围自审，Markdown 差异检查，根状态一致性 validator。 |
 
 ## Historical Modernization Context
