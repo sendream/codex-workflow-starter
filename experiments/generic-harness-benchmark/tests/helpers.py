@@ -95,7 +95,7 @@ def arms_for_incumbent_good_bad_noop_placebo() -> dict[str, object]:
             "metadata_digest": _digest(210 + index),
             "scripted_events_path": f"arms/{arm}/scripted-events.jsonl",
             "scripted_events_digest": _digest(220 + index),
-            "activation_event": f"activation:{arm}",
+            "activation_event": "activation:routing-policy",
         }
     return result
 

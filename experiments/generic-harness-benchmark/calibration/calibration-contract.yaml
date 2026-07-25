@@ -14,6 +14,19 @@
   "external_write_policy": "fake_local_sink_only",
   "redaction_policy": {},
   "retention_policy": {},
-  "resource_policy": {},
-  "generation_invalidation_rules": []
+  "resource_policy": {
+    "token_budget": "equal_digest",
+    "reasoning_effort": "equal_digest",
+    "retry_budget": "equal_digest",
+    "tool_capabilities": "equal_digest",
+    "environment": "equal_digest",
+    "missing_comparison_digest": "reject"
+  },
+  "generation_invalidation_rules": [
+    "arm_preflight_failure",
+    "solution_or_oracle_leakage",
+    "undeclared_capability_or_budget_drift",
+    "task_or_oracle_change_after_freeze",
+    "predicate_or_crosswalk_change_after_freeze"
+  ]
 }

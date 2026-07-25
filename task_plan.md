@@ -5,13 +5,13 @@
 - Active task id: `20260726-harness-assurance-phase-0-2`
 - User request: 按冻结的 v2.4 设计执行 Task 0–12，在 Phase 1A 零模型校准报告处停止。
 - Lifecycle state: `active`
-- Implementation status: `Task 4 complete; Task 5 next`
+- Implementation status: `Task 5 complete; Task 6 next`
 - Completion scope: 实现 Phase 0 合同内核、8 个 `K-*` 校准任务及 40 个零模型 deterministic episodes；不进入 Phase 1B。
 
 ## Current phase
 
 - 阶段：执行中
-- 当前切片：Task 4 已完成；下一切片为 Task 5 Arm Manipulation Preflight。
+- 当前切片：Task 5 已完成；下一切片为 Task 6 HTEC Evidence。
 - 停止门：Task 12 生成 Phase 1A 零模型校准报告后停止，等待用户复核。
 
 ## Risk Tier
@@ -108,7 +108,7 @@
 - [x] Task 2：四 Schema 与 validator。
 - [x] Task 3：封闭 Predicate Registry。
 - [x] Task 4：Trial Crosswalk。
-- [ ] Task 5：Arm Manipulation Preflight。
+- [x] Task 5：Arm Manipulation Preflight。
 - [ ] Task 6：HTEC Evidence。
 - [ ] Task 7：有限 Claim 与 Attestation。
 - [ ] Task 8–11：8 个 `K-*` fixture。
@@ -121,4 +121,4 @@
 
 ## Next Action
 
-提交 Task 4 Trial Crosswalk，然后按 TDD 进入 Task 5。
+提交 Task 5 Arm Manipulation Preflight，然后按 TDD 进入 Task 6。

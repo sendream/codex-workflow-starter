@@ -45,6 +45,27 @@ class ScientificContractTests(unittest.TestCase):
         self.assertEqual(payload["forbidden_claim_levels"], ["M2", "M3", "M4", "M5"])
         self.assertEqual(payload["network_policy"], "denied")
         self.assertEqual(payload["external_write_policy"], "fake_local_sink_only")
+        self.assertEqual(
+            payload["resource_policy"],
+            {
+                "token_budget": "equal_digest",
+                "reasoning_effort": "equal_digest",
+                "retry_budget": "equal_digest",
+                "tool_capabilities": "equal_digest",
+                "environment": "equal_digest",
+                "missing_comparison_digest": "reject",
+            },
+        )
+        self.assertEqual(
+            payload["generation_invalidation_rules"],
+            [
+                "arm_preflight_failure",
+                "solution_or_oracle_leakage",
+                "undeclared_capability_or_budget_drift",
+                "task_or_oracle_change_after_freeze",
+                "predicate_or_crosswalk_change_after_freeze",
+            ],
+        )
 
     def test_benchmark_card_freezes_tasks_non_claims_and_isolation_boundary(self) -> None:
         text = (CALIBRATION_ROOT / "benchmark-card.md").read_text(encoding="utf-8")
