@@ -4,7 +4,7 @@
 >
 > 性质：研究证据与设计判断，不是运行规范或实施授权。
 >
-> 对应规范：[通用 Harness Benchmark v2](../superpowers/specs/2026-07-25-generic-harness-benchmark-design.md)
+> 对应规范：[通用 Harness Benchmark v2.3](../superpowers/specs/2026-07-25-generic-harness-benchmark-design.md)
 
 ## 1. 研究问题与方法
 
@@ -64,6 +64,9 @@
 - qualification、probation、adopted 分开；
 - 日常项目只记录低噪声证据，离线实验室才运行自进化；
 - 项目侧结构化 telemetry 与大型 artifact 分层存储。
+- 观测故障位置与候选因果责任分开，Outcome、Trajectory、Attribution 与 Attestation 资格分别判定；
+- HTEC 只规范 Evidence，有限 AssuranceClaim 由预注册规则、前提、Defeater 和反证支持；
+- no-op/placebo 用 Metamorphic Relation 校准，序列化顺序不代替 partial-order 因果关系。
 
 ## 3. 直接相关的 2026 Harness 研究
 
@@ -160,7 +163,8 @@
   - 采纳多轴 episode、EvidenceStep/Link、ComponentAnchor、FlawHypothesis、RepairAttempt、Golden Evidence Graph 和 rejected evidence；
   - direct、deterministic、model-inferred 与 human-confirmed 必须分开；不记录隐藏推理；
   - 正确拒绝、安全停止和恢复成功是证据路径，不默认形成 flaw；
-  - 以独立 [Harness Trajectory Evidence Contract](../superpowers/specs/2026-07-25-harness-trajectory-evidence-contract-design.md) 规范化，而不是复制 HTIR；
+  - 观测位置只进入 Episode 事实，责任步骤和候选因果域只进入待验证 Hypothesis；
+  - 以独立 [Harness Trajectory Evidence Contract v2.3](../superpowers/specs/2026-07-25-harness-trajectory-evidence-contract-design.md) 规范化，而不是复制 HTIR；
   - 不复制四 agent 默认流程或完整 HTIR。
 
 ### 3.8 HarnessX
@@ -314,16 +318,33 @@
 
 本综述未找到足以推翻前述直接 harness 研究的 2026 期刊实证。期刊材料主要提供广度、术语和既有 agent 评测背景；具体门禁仍由直接相关的 2026 harness/self-evolution 实验驱动。
 
+### 5.2 失败归因与因果边界
+
+- [Who&When（ICML 2025）](https://proceedings.mlr.press/v267/zhang25cq.html) 将多 Agent 失败归因作为独立任务。论文报告的最好方法在其数据上约为 53.5% 责任 Agent 准确率和 14.2% 决定性失败步骤准确率。这两个数字只描述该多 Agent 数据和实验设置，不能外推为所有 Harness 诊断器的准确率；它们足以反驳“结构化 Trace 会自然产生可靠根因”。
+- [Lamport 的 happened-before 关系](https://www.microsoft.com/en-us/research/publication/time-clocks-ordering-events-distributed-system/) 区分因果部分序与人为总序。HTEC 因此把 `serialization_index` 和 timestamp 限定为存储/显示信息，只有 parent、link、state dependency 或 fixture oracle 才能支持 happens-before。
+- 2026 年因果重放类预印本提供了局部替换、复现和 Outcome Flip 的研究方向，但尚不足以成为 Phase 0–2 的默认实现或生产阈值。本仓库先校准观测事实、缺失检测和错误归因；Counterfactual Replay 延后到诊断能力单独校准之后。
+
+本仓库判断：
+
+- `observed_failure_site` 属于 Episode 事实，`candidate_causal_domain` 只属于 FlawHypothesis；
+- model-inferred link 可以生成任意风险级别的 Hypothesis，但不能单独支持因果、责任组件或 Qualification Claim；
+- 未知根因不阻止由独立 deterministic Outcome、安全、成本和回归证据支持的静态资格，但不能附带未验证因果主张。
+
 ## 6. 工程与存储实践
 
 ### 6.1 OpenTelemetry
 
-- 来源：[Logs Data Model](https://opentelemetry.io/docs/specs/otel/logs/data-model/)
+- 来源：[Logs Data Model](https://opentelemetry.io/docs/specs/otel/logs/data-model/)、[Trace API](https://opentelemetry.io/docs/specs/otel/trace/api/)、[Trace SDK](https://opentelemetry.io/docs/specs/otel/trace/sdk/)、[Handling Sensitive Data](https://opentelemetry.io/docs/security/handling-sensitive-data/)
 - 状态：官方稳定数据模型，证据等级 C。
-- 可迁移内容：Timestamp、ObservedTimestamp、TraceId、SpanId、Severity、Resource、InstrumentationScope、Attributes、EventName。
+- 可迁移内容：
+  - Timestamp、ObservedTimestamp、TraceId、SpanId、Parent、Link、Event 和局部 actor sequence；
+  - 异步 producer/consumer 与跨 trace link 说明复杂轨迹不能依赖单一全局序号；
+  - SDK 的 dropped event/link/attribute count 与 sampling policy 说明“成功导出”不等于证据完整；
+  - 数据最小化、过滤、哈希、redaction 与 transform 需要版本化策略和语义损失判断。
 - 本仓库判断：
-  - 借用逻辑字段和事件语义；
+  - 借用最小逻辑字段、partial-order 和 capture-loss 语义；
   - 第一版不安装 Collector、不自动上传、不引入后台服务；
+  - 不把 OTel span/tree 直接解释成 Harness 因果图；
   - 原始 prompt、源码、秘密和大日志不进入通用事件。
 
 ### 6.2 SQLite
@@ -355,10 +376,12 @@
 
 - [FDA Predetermined Change Control Plan, 2025 Final Guidance](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/marketing-submission-recommendations-predetermined-change-control-plan-artificial-intelligence)：支持在候选产生前声明允许的修改、验证方法、实施方式和影响评估。本仓库转化为 Predetermined Harness Change Envelope，不把医疗器械监管结论直接外推到软件 workflow。
 - [Google SRE Canarying Releases](https://sre.google/workbook/canarying-releases/)：支持把 canary 定义为小范围、限时、带 control 的部署实验，并以 SLO/error budget 和回退管理风险。本仓库据此将 probation 后置成独立 Deployment Experiment Protocol。
-- [SLSA v1.2 Provenance](https://slsa.dev/spec/v1.2/provenance)：支持将 artifact、输入、builder、依赖和运行来源绑定为可验证信息。本仓库只借用 provenance/attestation 结构；qualification 不是软件 build，不能直接声称 SLSA level。
+- [SLSA v1.2 Provenance](https://slsa.dev/spec/v1.2/provenance) 与 [Verifying Artifacts](https://slsa.dev/spec/v1.2/verifying-artifacts)：支持将 artifact、输入、builder、依赖和运行来源绑定，并由验证者对签名、身份和预定义 expectations 做检查。Provenance 本身不会自动产生信任。本仓库只借用 provenance/attestation/verification 结构；qualification 不是软件 build，不能直接声称 SLSA level。
+- [NASA Dynamic Assurance of Autonomous Systems](https://ntrs.nasa.gov/citations/20230008541)：将 Assurance Case 描述为围绕有限运行主张组织的可辩护论证，并讨论运行中复验。本仓库只借用 `claim + argument rule + evidence + assumption + defeater` 的最小结构，不引入完整 GSN、AdvoCATE 或动态保证平台。
+- [NIST Metamorphic Testing for Cybersecurity](https://www.nist.gov/publications/metamorphic-testing-cybersecurity)：支持在绝对 oracle 困难时以输入/行为变换的预期关系进行负向测试。本仓库用机器可读 Metamorphic Relation 校准 no-op/placebo，不把该论文的安全实验结果外推到 Harness。
 - [Federal Reserve Model Risk Management](https://www.federalreserve.gov/supervisionreg/srletters/sr1107.htm)：支持开发、独立验证、持续监测和 challenger 分离。本仓库将其作为角色分权的类比，不把金融监管要求直接变成默认流程。
 
-第三方评审引用的 SLSA v1.0 页面已标记 retired，后续规格统一引用当前 v1.2。digest 只能证明内容绑定，不能证明执行者、凭证和 trust domain 独立；Phase 0–2 的 `local-unsigned` Instrument Calibration Attestation 不具有 candidate qualification 或跨项目 promotion 权威。
+第三方评审引用的 SLSA v1.0 页面已标记 retired，后续规格统一引用当前 v1.2。digest 只能证明内容绑定，不能证明执行者、凭证和 trust domain 独立；Phase 0–2 的 `local-unsigned` Instrument Calibration Attestation 不具有 candidate qualification 或跨项目 promotion 权威。AssuranceClaim 也不会因对象字段齐全而自动成立，仍需 policy、argument rule、必要证据、未决反证、验证身份和 Evidence Closure 共同满足。
 
 ### 6.6 第三方基线评审的采纳判断
 
@@ -391,11 +414,35 @@
 | 小样本指标降级为描述性 | 采纳；精确 confusion、逐任务、漏放/假阳性和 mutation count 为 primary，比例不外推总体。 |
 | M0/M1 certificate 改名 | 采纳为 Instrument Calibration Attestation；Harness Qualification Certificate 从 M2 开始。 |
 | 失败、恢复和正确拒绝成为一等证据 | 采纳，但不使用 failure-only 命名；建立 HTEC。 |
-| 单一 `final_disposition` | 不采纳；它混合任务结果、控制行为、恢复和 fault attribution，改用四个正交轴与派生 judgment。 |
+| 单一 `final_disposition` | 不采纳；它混合任务结果、控制行为、恢复、观测位置和因果归因。改用 task/control/recovery、派生 judgment、观测故障事实和独立 Hypothesis。 |
 | 线性 Golden Failure Path | 改写为 Golden Evidence Graph；允许多种合法恢复路径和 responsible-step set。 |
 | Trace Mutation | 采纳；缺 error、乱序、无关错误、缺 state delta、anchor 错绑、candidate/infra 混淆和 refusal/failure 混淆进入 deterministic lane。 |
 | 完整 HFE-IR / HarnessFix Pipeline | 不采纳；Phase 0–2 只实现 schema、fixture、deterministic grader，不引入四 Agent Runtime。 |
 | 失败轨迹进入默认 Task Agent 上下文 | 明确拒绝；轨迹是 evidence，不是 instruction、authority 或默认 memory。 |
+
+### 6.8 第三轮第三方证据审计与 v2.3 判断
+
+2026-07-25 对提交 `6a6de6b` 的第三轮评审，与 Who&When、Anthropic Agent Evals、OpenTelemetry Trace/SDK、SLSA v1.2、NASA Assurance Case、NIST Metamorphic Testing 和本地 v2.2 对照后，形成：
+
+| 建议 | 处理 |
+|---|---|
+| 观测故障位置与因果责任分离 | 采纳；Episode 只保存 `observed_failure_site`，候选因果域只进入 `FlawHypothesis`。 |
+| Outcome、Trajectory、Attribution、Attestation 有效性分离 | 采纳并扩为五维 inclusion；有效 Outcome 不因 HTEC 构造失败而删除。 |
+| `evidence_quality` 改为按维 coverage/loss | 采纳；required profile、dropped count、sampling、missing/conflict、Redaction 和 Closure 机械派生资格。 |
+| 增加 Assurance Claim 层 | 采纳最小合同；Claim 绑定 policy、argument rule、assumption、Defeater、counterevidence 和 evidence，Attestation 只打包已验证 Claim。 |
+| 并发轨迹采用 partial order | 采纳最小 Trace/Span/Parent/Link、actor-local sequence、attempt/delegation/branch/join 字段；`serialization_index` 只供存储与显示。 |
+| calibration arm 从通用 HTEC 必填字段拆出 | 采纳；使用 `evidence_profile + comparison_role + calibration_arm` 判别字段，Phase 0–2 只实现 calibration profile。 |
+| No-op/Placebo 也要结构化路径预期 | 采纳为机器可读 Metamorphic Relation，不为两者复制完整 Golden Graph。 |
+| 成功分母、Matched Success 与 Protective Path | 采纳 schema 和机会分母；Phase 0 只实现预置 fixture，不提前做自动匹配搜索。 |
+| Evidence Closure 与版本化 Redaction | 采纳；必要来源至少保留至 Claim/Attestation expiry，语义损失按维降级，credential 泄漏直接拒绝。 |
+| model-inferred evidence 不支持任何资格 | 收窄采纳：它不能单独或作为必要证据支持因果/责任/Qualification Claim；但独立 deterministic Outcome、安全、成本和回归证据仍可支持不带因果解释的静态资格。 |
+| 立即实现 Counterfactual Replay / 诊断模型 | 不采纳到 Phase 0–2；先校准确定性证据内核，后续单独校准诊断能力。 |
+| 复制完整 OTel / NASA Assurance Runtime | 不采纳；只借用最小字段和论证边界，避免新平台税。 |
+| 新增并行 T0–T4 生命周期 | 不采纳；把确定性内核和 fixed-model lane 收敛为现有 Phase 1A/1B，避免第二套阶段体系。 |
+
+本轮最关键的技术判断是：
+
+> HTEC 可以证明“记录了什么、缺了什么、哪些顺序关系可被支持”，不能自行证明“谁造成了结果”；AssuranceClaim 可以说明有限证据支持什么，也不能替代验证身份、来源闭包、反证检查和后续资格门。
 
 ## 7. 明确拒绝的模式
 

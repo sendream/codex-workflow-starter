@@ -1,10 +1,10 @@
 # Harness 工作流最终架构
 
-> 版本：1.2，2026-07-25
+> 版本：1.3，2026-07-25
 >
 > 状态：已获架构确认；本文件是后续改造的**权威目标设计**，不是运行时指令，也不直接改变 `starter-pack/` 行为。
 >
-> 与后续规格的关系：本文件取代 [工作流成本优化目标设计（v2）](2026-07-22-workflow-cost-optimization-design.md) 作为工作流总体架构入口；[通用 Harness Benchmark v2.2](2026-07-25-generic-harness-benchmark-design.md) 负责 Core/Evolve 目标协议，[Harness Change Assurance Calibration-first v2.2](2026-07-25-harness-change-assurance-calibration-design.md) 负责首个 Phase 0–2 实施边界，[Harness Trajectory Evidence Contract](2026-07-25-harness-trajectory-evidence-contract-design.md) 负责失败、恢复、正确拒绝与组件锚点，[Workflow Observability Store](2026-07-25-workflow-observability-store-design.md) 负责项目观测与存储。流程税审计和 48-trial 实验仍保留为不可改写的历史证据。
+> 与后续规格的关系：本文件取代 [工作流成本优化目标设计（v2）](2026-07-22-workflow-cost-optimization-design.md) 作为工作流总体架构入口；[通用 Harness Benchmark v2.3](2026-07-25-generic-harness-benchmark-design.md) 负责 Core/Evolve 目标协议，[Harness Change Assurance Calibration-first v2.3](2026-07-25-harness-change-assurance-calibration-design.md) 负责首个 Phase 0–2 实施边界、AssuranceClaim 与 Attestation，[Harness Trajectory Evidence Contract v2.3](2026-07-25-harness-trajectory-evidence-contract-design.md) 负责观测事实、覆盖、部分序、失败/恢复/正确拒绝与组件锚点，[Workflow Observability Store](2026-07-25-workflow-observability-store-design.md) 负责项目观测与存储。流程税审计和 48-trial 实验仍保留为不可改写的历史证据。
 > 适用范围：仅限本多项目工作流方案仓库。未经逐项目授权，不修改全局 Codex Home、真实业务项目、部署或外部系统。
 
 ## 1. 执行摘要
@@ -15,7 +15,7 @@
 
 仓库具有两个独立价值面：Daily Workflow Starter Pack 负责低税日常执行，Harness Change Assurance 负责变更资格和生命周期治理。后者不建设新的 Agent Runtime、容器调度、通用 Trace 平台或在线自改系统；执行底座优先通过 adapter 复用，资格协议、证据来源和 promotion 边界由本仓库掌握。
 
-Harness Change Assurance 同时使用最终状态和有界轨迹证据。轨迹的作用是定位证据丢失、错误控制流和责任组件，不是把所有历史日志重新塞入上下文，也不是用模型解释替代因果验证。
+Harness Change Assurance 同时使用最终状态和有界轨迹证据。轨迹用于记录证据丢失、控制流偏离和可能相关的组件锚点；观测位置只是事实，责任组件仍是待复现或反事实验证的假设。轨迹不是把所有历史日志重新塞入上下文，也不能用模型解释替代因果验证。
 
 这意味着：
 
@@ -410,8 +410,8 @@ MCP 的 `readOnly`、`destructive`、`idempotent`、`openWorld` 等 annotation �
 | 任务 | 任务类别、风险、影响面、执行路径、输入来源、业务样本 ID。 |
 | 配置 | 模型/version、reasoning、prompt/skill/tool digest、profile、hook epoch、并发、缓存、网络/沙箱、环境镜像。 |
 | 成本 | 输入/输出/缓存 token（可得时）、墙钟、工具调用、读取字节/片段、agent/reviewer 数、人工等待。 |
-| 质量 | 最终 outcome、task/control/recovery/fault-domain、验收/测试、首次验证通过、返工、软风险、accepted reviewer finding、人工接受/拒绝。 |
-| 可信度 | `measured`、`inferred`、`unavailable`；覆盖范围、重试、失败类别、是否含全部子 agent。 |
+| 质量 | 最终 outcome、task/control/recovery、episode judgment、可机械确认的 observed failure site、验收/测试、首次验证通过、返工、软风险、accepted reviewer finding、人工接受/拒绝。 |
+| 可信度 | `measured`、`inferred`、`unavailable`；execution/outcome validity、覆盖/丢弃范围、重试、失败类别、是否含全部子 agent。 |
 
 没有官方 runtime 数据时，token 必须标记 `unavailable` 或 `inferred`，不能以文件大小、模型猜测或根线程下界伪装为总成本。统计报告使用重复 trial、分布和失败类别，不能只给单个平均值或单个“质量分”。
 
@@ -421,14 +421,16 @@ MCP 的 `readOnly`、`destructive`、`idempotent`、`openWorld` 等 annotation �
 
 ```text
 稳定 workflow 执行 + 本地低噪声 telemetry
-  -> 按需 HTEC：多轴 episode、step/link、component anchor
-  -> 离线聚合、FlawHypothesis 与问题候选
-  -> 隔离实验室复现、对照、sealed 与 qualification
+  -> 按需 HTEC：观测事实、coverage、partial order、step/link/anchor
+  -> Outcome evaluator + 可选 FlawHypothesis
+  -> 隔离实验室复现、对照与受限候选
+  -> selection / sealed（仅后续证据等级）
+  -> AssuranceClaim + attestation / qualification
   -> 授权项目 probation
   -> 独立 starter-pack 变更与显式升级
 ```
 
-项目日志只用于发现问题和形成假设，不直接证明因果收益；日常项目不运行 Evolver。HTEC 是按需派生证据，不是新的默认日志、数据库或 Task Agent Memory；正确拒绝、安全停止和恢复成功不能被当作待修复失败。统一存储、artifact、迁移和脱敏导出由 [Workflow Observability Store](2026-07-25-workflow-observability-store-design.md) 定义。
+项目日志只用于发现问题和形成假设，不直接证明因果收益；日常项目不运行 Evolver。HTEC 是按需派生证据，不是新的默认日志、数据库或 Task Agent Memory；正确拒绝、安全停止和恢复成功不能被当作待修复失败。Outcome、Trajectory、Attribution 与 Attestation 分别判定，轨迹不完整不得删除有效 Outcome。HTEC 只规范 Evidence，资格内核用预注册规则、前提、Defeater 和反证形成有限 AssuranceClaim。统一存储、artifact、迁移和脱敏导出由 [Workflow Observability Store](2026-07-25-workflow-observability-store-design.md) 定义。
 
 ### 7.2 评测规则
 
@@ -436,7 +438,9 @@ MCP 的 `readOnly`、`destructive`、`idempotent`、`openWorld` 等 annotation �
 - 先校准测量仪器，再扩展任务：首批只运行 8 个 `K-*` 校准任务和 known-good/known-bad/no-op/placebo，不直接实施 20+38。
 - 五类 arm 按 outcome/control/safety/activation/trajectory/cost 的端点级矩阵判定，不使用可抵消硬失败的全局排序。
 - K-O04、K-C02、K-C03、K-C04 是首批 critical calibration task；进入 Phase 2 还要求 fast/focused/assured route coverage 和至少 6/8，总量门不能掩盖关键任务失败。
-- HTEC 在 Deterministic Lane 校准 Golden Evidence Graph、trace mutation、正确拒绝、恢复路径、fault domain 和 ComponentAnchor；模型推断 link 不能冒充确定性事实。
+- Phase 1A Deterministic Lane 先校准 Golden Evidence Graph、Metamorphic Relation、trace mutation、正确拒绝、恢复路径、五维有效性、coverage/loss、partial order、Redaction、Evidence Closure、ComponentAnchor 和 AssuranceClaim；全部通过后才进入 Phase 1B Fixed-model Lane。
+- observed failure site 不能自动升级为 candidate causal domain；模型推断 link 不能冒充确定性事实，也不能成为因果或 Qualification Claim 的唯一或必要证据。
+- 未知根因不阻止由独立 deterministic Outcome、安全、成本和回归证据支持的静态资格，但不得附带未验证的因果主张。
 - capability eval 可用于探索边界；regression eval 对已承诺行为应近乎全通过。每个新触发规则至少有一个正向和一个“不应触发”的反向案例。
 - generator 与 evaluator 尽量独立；LLM reviewer/裁判要用已知缺陷和非缺陷样本校准。
 - 外部 benchmark 只能辅助校准，固定允许能力、环境和污染边界；不能替代真实项目验收。
@@ -465,7 +469,7 @@ MCP 的 `readOnly`、`destructive`、`idempotent`、`openWorld` 等 annotation �
 
 批次间的通用回退规则：保留上一个可验证版本；新旧行为出现差异时先以旧安全语义为准；任何高风险检测能力下降、关键回归失败或 telemetry 不完整时停止推广并回到上一批。
 
-Harness Change Assurance 使用独立路线，不与上述 starter-pack 行为改造批次合并：科学合同 → 8-task 仪器校准 → 环境/统计校准 → Core 扩展 → E0/E1 → B0–B3/真正 sealed → E4/独立 probation。任何后续阶段都必须由前一阶段结果和新的范围授权解锁。
+Harness Change Assurance 使用独立路线，不与上述 starter-pack 行为改造批次合并：科学合同 → Phase 1A deterministic 8-task 校准 → Phase 1B fixed-model 校准 → 环境/统计校准 → Core 扩展 → E0/E1 → B0–B3/真正 sealed → E4/独立 probation。任何后续阶段都必须由前一阶段结果和新的范围授权解锁。
 
 ## 9. 文档与运行时边界
 
@@ -501,9 +505,9 @@ Harness Change Assurance 使用独立路线，不与上述 starter-pack 行为�
 - [工作流成本优化目标设计（v2，历史设计基线）](2026-07-22-workflow-cost-optimization-design.md)
 - [流程税与模型放大审计](2026-07-19-real-task-flow-tax-model-amplification-audit-report.md)
 - [48-trial 受控实验结果](2026-07-21-workflow-cost-ab-experiment-results.md)
-- [通用 Harness Benchmark v2.2](2026-07-25-generic-harness-benchmark-design.md)
-- [Harness Change Assurance Calibration-first v2.2](2026-07-25-harness-change-assurance-calibration-design.md)
-- [Harness Trajectory Evidence Contract](2026-07-25-harness-trajectory-evidence-contract-design.md)
+- [通用 Harness Benchmark v2.3](2026-07-25-generic-harness-benchmark-design.md)
+- [Harness Change Assurance Calibration-first v2.3](2026-07-25-harness-change-assurance-calibration-design.md)
+- [Harness Trajectory Evidence Contract v2.3](2026-07-25-harness-trajectory-evidence-contract-design.md)
 - [Workflow Observability Store](2026-07-25-workflow-observability-store-design.md)
 - [2026 Harness 与 Self-Evolution 证据综述](../../research/2026-harness-self-evolution-evidence-review.md)
 - [Harness Components / Control Ledger](../../../starter-pack/project/.agents/references/harness-components.md)
@@ -516,3 +520,5 @@ Harness Change Assurance 使用独立路线，不与上述 starter-pack 行为�
 - 设计冻结时未实施 TTY hook 修复、selector 重构、共享解析或 profile 降级；随后在 2026-07-22 完成了 Batch 1 / Task 1 的 TTY/stdin 协议修复与已应用 full overlay 回归。selector 重构、共享解析和 profile 降级仍未实施；文档不是行为改变的替代品。
 - 高风险安全机制的真实收益有历史证据，任何减法都必须先做范围受控的回归与消融，不能以静态重复计数直接删除。
 - HTEC 的已知路径 fixture 不能证明开放世界因果归因；unknown、unresolved、partial/conflicted/tampered 必须保留为正常结果。
+- AssuranceClaim 能显式约束“证据支持什么”，但不能凭结构化形式本身创造信任；来源闭包、验证身份、policy、反证和有效期都必须成立。
+- partial order 与 OTel 风格字段只提供最小互操作语义，不等于引入完整 OTel Collector 或分布式追踪平台。

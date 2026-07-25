@@ -3,7 +3,7 @@
 ## Active Task
 
 - Active task id: `20260725-generic-harness-benchmark-design`
-- Status: `submitted`；用户已确认采用 HTEC 方案 B，通用 Harness Benchmark v2.2、Phase 0–2 校准规格、Harness Trajectory Evidence Contract、2026 evidence review 和 Workflow Observability Store 已对齐。当前只有文档和根状态变更，尚未实现 runner、任务、grader、HTEC、SQLite、telemetry 或正式 trial。
+- Status: `submitted`；GHB/Calibration/HTEC v2.3、研究综述、Observability 和总架构已对齐。仅修改文档和根状态；runner、任务、grader、schema/fixture、SQLite、telemetry 与 trial 均未实施。
 
 ## Generic Harness Benchmark Design Findings
 
@@ -44,12 +44,16 @@
 | GHB-F33 | 全局 `known-good > incumbent ≈ no-op ≈ placebo > known-bad` 混合质量、安全、激活和成本，不能作为机器合同。 | v2.2 改用 task-specific Arm Expectation Matrix，各端点独立判定。 |
 | GHB-F34 | `6/8` 总量门允许关键校准任务被其他任务掩盖。 | K-O04、K-C02、K-C03、K-C04 成为 critical-calibration 集，并增加三 route coverage。 |
 | GHB-F35 | 八任务上的 sensitivity/specificity 等比例容易制造总体性能错觉。 | 精确 confusion、逐任务、漏放/假阳性和 mutation count 为 primary；比例只描述固定集。 |
-| GHB-F36 | 失败、正确拒绝、安全停止、恢复和 fault attribution 不是同一个维度。 | HTEC 将 task/control/recovery/fault-domain 分为四轴，并由 oracle 产生 episode judgment。 |
+| GHB-F36 | 失败、正确拒绝、安全停止、恢复、观测故障位置和因果责任不是同一个维度。 | HTEC 将 task/control/recovery 与派生 judgment 分开；Episode 只存 observed site，candidate causal domain 只进入 Hypothesis。 |
 | GHB-F37 | 模型推断的数据/控制链接不能自动获得因果信用。 | EvidenceLink 分离 derivation、verification 和 confidence；FlawHypothesis 复现前保持可证伪。 |
 | GHB-F38 | 精确线性 Golden Failure Path 会过拟合单一执行顺序。 | 使用允许 partial order、多个合法恢复路径和 responsible-step set 的 Golden Evidence Graph。 |
-| GHB-F39 | 缺失或错绑 trace 会让诊断器自信地解释错误原因。 | deterministic lane 注入缺 error、乱序、无关错误、缺 state delta、anchor 错绑和 fault-domain 混淆。 |
+| GHB-F39 | 缺失或错绑 trace 会让诊断器自信地解释错误原因。 | deterministic lane 注入缺 error、乱序、无关错误、缺 state delta、anchor 错绑、candidate/infra 混淆和错误因果线性化。 |
 | GHB-F40 | HarnessFix v2 支持结构化轨迹和 scoped repair 思路，但公开 artifact 不能完整复现实验。 | 官方仓库不含 raw benchmark data、model traces、logs 和 generated outputs；只借鉴合同，不引入四 Agent Runtime。 |
 | GHB-F41 | 失败轨迹若直接进入 Task Agent 会扩大 token、污染、提示注入和旧权限传播。 | HTEC 是按需 evidence artifact；raw/rejected history 不进入 Task Agent 默认上下文。 |
+| GHB-F42 | Trace 不自然产生因果责任，序列化也不证明并发先后。 | observed site/causal domain 分层；最小 parent/link/partial order；模型推断只形成 Hypothesis。 |
+| GHB-F43 | HTEC 缺口不能删除有效 Outcome，完整度也不能由 Producer 自报。 | 五维 inclusion + required profile、coverage/loss、Redaction、retention 和 Closure。 |
+| GHB-F44 | Provenance/Trace 数量不产生信任，严谨合同也不能变成新平台税。 | Claim 绑定 rule/前提/反证；Phase 0–2 不引入完整 OTel/NASA/HarnessFix Runtime。 |
+| GHB-F45 | bounded snapshot reader 在 36 KB 中间截断 UTF-8 时会误报 invalid。 | v2.3 自审稳定复现；本轮压缩根状态，脚本修复需独立授权与 TDD。 |
 
 ## Current Design Decisions
 
@@ -64,10 +68,10 @@
 - benchmark 作为独立显式实验包，不接入 starter-pack 默认 hook，不修改历史实验。
 - GHB-Evolve 使用 38 个 scenario unit、E0–E4 五级与六个显式运行档位；日常项目不运行 Evolver。
 - 38 个 scenario 是目标目录，不是首批实施清单；Phase 0–2 结果和用户单独批准后才能扩展。
-- 首批冻结 Benchmark Card、SAP、Threat Model、Data Access Matrix、H0–H5、Sealed Protocol、HTEC 和 Instrument Calibration Attestation Schema。
+- 首批冻结既有八类合同；AssuranceClaim 与 Instrument Calibration Attestation 合并为一类。
 - 每个校准任务使用 incumbent、known-good、known-bad、no-op、placebo，并按端点级矩阵分 deterministic/fixed-model lane。
-- HTEC 使用多轴 episode、step/link、anchor、FlawHypothesis、RepairAttempt、Golden Evidence Graph 和 trace mutation；不复制 HarnessFix 四 Agent Pipeline。
-- critical-calibration task 和 route coverage 是 Phase 1→2 的独立门，不能由 `6/8` 总量替代。
+- HTEC 分离事实/因果与五维 inclusion，并校准 coverage、partial order、Graph/MR 和 mutation；不复制 HarnessFix Runtime。
+- Phase 1A deterministic 全通过后才进入 1B fixed-model；critical task/route 门不能被 `6/8` 掩盖。
 - 项目侧采用 L0/L1/L2 低噪声观测，成功任务也保留轻量分母；日志只发现问题。
 - Observability Store 与 benchmark 分开实施；先稳定查询合同和 derived index，canonical writer 继续证据触发并单独授权。
 

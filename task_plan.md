@@ -3,10 +3,10 @@
 ## Active Task Snapshot
 
 - Active task id: `20260725-generic-harness-benchmark-design`
-- User request: 在 Calibration-first v2.1 基础上审核第三方对提交 `32a1b37` 的第二轮意见，采用方案 B 将失败、恢复、正确拒绝和被拒候选建模为低税、可溯源的 Harness Trajectory Evidence Contract；修正 arm、关键任务门禁、小样本指标和 M0/M1 attestation 语义后，再进入实施计划。
+- User request: 审核第三方对提交 `6a6de6b` 的证据审计，把观测事实/因果归因、五维有效性、Evidence Coverage、AssuranceClaim、partial order、Metamorphic Relation、Evidence Closure 和 Redaction 边界收敛为 v2.3 规格，再次本地提交；尚不进入实施计划。
 - Lifecycle state: `submitted`
-- Implementation status: `design-only complete：GHB-Core + GHB-Evolve v2.2、Calibration-first Phase 0–2、HTEC、2026 evidence review 和 Workflow Observability Store 规格已沉淀；runner、K-* 任务、grader、HTEC schema/fixture、SQLite、telemetry writer、迁移和正式 trial 均未实施。`
-- Completion scope: 新增 HTEC 并将 Harness Change Assurance Calibration-first 更新为 v2.2；首批为八类科学合同、8 个校准任务、端点级 arm、critical-calibration/route 门禁、Golden Evidence Graph、trace mutation 和 Instrument Calibration Attestation；同步 GHB 总纲、最终架构、证据综述、Observability Store 和根三文件；不修改 starter-pack base/full/global、历史实验、业务项目、Codex Home、依赖、部署或生产数据。
+- Implementation status: `design-only complete：GHB-Core + GHB-Evolve v2.3、Calibration-first Phase 0–2、HTEC v2.3、2026 evidence review 和 Workflow Observability Store 规格已沉淀；runner、K-* 任务、grader、schema/fixture、AssuranceClaim evaluator、SQLite、telemetry writer、迁移和正式 trial 均未实施。`
+- Completion scope: 将 Harness Change Assurance Calibration-first、GHB 和 HTEC 更新为 v2.3；首批仍为八类科学合同和 8 个校准任务，但把事实、相关、推断、因果、主张、资格与授权机械分层；同步最终架构、证据综述、Observability Store 和根三文件；不修改 starter-pack base/full/global、历史实验、业务项目、Codex Home、依赖、部署或生产数据。
 
 ## Workflow Routing
 
@@ -18,9 +18,9 @@
 
 ## Current phase
 
-- 阶段：submitted — 用户已确认 HTEC 方案 B，Calibration-first v2.2、HTEC 和关联规格已写入；等待用户复核书面规格。用户复核前不进入 Phase 0–2 writing-plans，更不实施 Core/Evolve、observability 或 probation。
+- 阶段：submitted — 用户已确认先沉淀 v2.3，Calibration-first v2.3、HTEC v2.3 和关联规格已写入；等待用户复核书面规格。用户复核前不进入 Phase 0–2 writing-plans，更不实施 Core/Evolve、observability 或 probation。
 
-## Generic Harness Benchmark v2.2 Design Contract
+## Generic Harness Benchmark v2.3 Design Contract
 
 | id | requirement | acceptance |
 |---|---|---|
@@ -47,17 +47,25 @@
 | GHB-R21 | 五类 arm 不能压缩为一条全局标量排序。 | 每任务冻结 outcome/control、safety、activation/trajectory、cost 和 machine disposition 的 Arm Expectation Matrix。 |
 | GHB-R22 | `6/8` 总量门不能掩盖关键类别失败。 | K-O04、K-C02、K-C03、K-C04 全部 instrument-eligible，三条 route 至少各一个合格，并同时满足至少 6/8。 |
 | GHB-R23 | 小样本比例与 M0/M1 证书不能产生语义膨胀。 | 精确 confusion/逐任务/mutation 为 primary；比例仅描述当前集；Phase 0–2 输出 Instrument Calibration Attestation。 |
-| GHB-R24 | 失败、恢复、正确拒绝和安全停止必须有独立、可溯源语义。 | HTEC 使用 task/control/recovery/fault-domain 四轴、派生 judgment、EvidenceStep/Link 和 ComponentAnchor。 |
-| GHB-R25 | 诊断不能把模型推断伪装成因果事实。 | link 分离 derivation/verification/confidence；缺失、冲突、篡改进入 partial/conflicted/tampered；FlawHypothesis 复现前不获因果信用。 |
-| GHB-R26 | 轨迹校准不能扩张任务数或默认流程税。 | 现有 8 个 K 任务增加 Golden Evidence Graph 和 mutation fixture；不新增任务、模型诊断 Agent、数据库或默认 Task Agent context。 |
+| GHB-R24 | 失败、恢复、正确拒绝和安全停止必须有独立、可溯源语义。 | Episode 使用 task/control/recovery 与派生 judgment；observed failure site 只记录事实，候选因果域只进入 FlawHypothesis。 |
+| GHB-R25 | 诊断不能把模型推断伪装成因果事实。 | link 分离 derivation/verification/confidence；model-inferred evidence 不能单独或作为必要证据支持因果/Qualification Claim。 |
+| GHB-R26 | 轨迹校准不能扩张任务数或默认流程税。 | 现有 8 个 K 任务增加 Golden Evidence Graph、Metamorphic Relation 和 mutation fixture；不新增任务、模型诊断 Agent、数据库或默认 Task Agent context。 |
+| GHB-R27 | 观测位置不能自动成为责任组件。 | Episode 只保存 observed site/symptom；candidate causal domain、责任步骤和因果状态只存在于待验证 Hypothesis。 |
+| GHB-R28 | 执行结果与轨迹/发证资格不能互相抹除。 | execution、outcome、trajectory、attribution、attestation 五维判定；有效 Outcome 即使 Trajectory unavailable 仍进入 Outcome 统计。 |
+| GHB-R29 | 证据完整度不能由 Producer 自报。 | required evidence profile、按维 coverage、dropped counts、sampling、missing/conflict、Redaction 和 Closure 机械派生资格。 |
+| GHB-R30 | Evidence 不能因数量多而自动产生资格主张。 | Minimal AssuranceClaim 绑定 subject/policy/argument rule、assumption、Defeater、counterevidence、verifier 和 expiry；Attestation 只打包已验证 Claim。 |
+| GHB-R31 | 并发/异步轨迹不能依赖全局序号推断因果。 | 最小 trace/span/parent/link、actor-local sequence、attempt/delegation/branch/join；serialization/time 只供显示。 |
+| GHB-R32 | calibration 字段不能污染通用 HTEC，no-op/placebo 也要可机械校准。 | `evidence_profile + comparison_role + calibration_arm` 判别字段；no-op/placebo 使用机器可读 Metamorphic Relation。 |
+| GHB-R33 | 脱敏和来源清理不能留下虚假的可复核主张。 | Redaction policy/version/semantic loss 与 Evidence Closure/retention/dangling reference 绑定；必要来源失效时只使依赖 Claim 降级。 |
+| GHB-R34 | v2.3 不能因证据严谨性引入新平台税。 | 不复制完整 OTel/NASA/HarnessFix Runtime，不实施 Counterfactual Replay，不另建 T0–T4；现有 Phase 1 收敛为 1A deterministic/1B fixed-model。 |
 
 ## Current Authorization and Boundaries
 
 | item | value |
 |---|---|
-| Source writes | Calibration-first v2.2、HTEC、新旧设计/研究 authority 对齐与根三文件；按 brainstorming 流程提交书面规格。 |
+| Source writes | Calibration-first v2.3、HTEC v2.3、GHB/Observability/architecture/research authority 对齐与根三文件；按 brainstorming 流程提交书面规格。 |
 | Not changed | starter-pack base/full/global、历史 workflow-cost matrix/fixtures/results、业务项目、Codex Home、模型配置、依赖、分支/worktree、部署、外部系统和生产数据。 |
-| Implementation gate | 用户复核 v2.2/HTEC 书面规格后，只为 Calibration-first Phase 0–2 编写第一份 writing-plans；Core 扩展、Evolve、Observability 和 Probation 继续分开且需结果解锁。 |
+| Implementation gate | 用户复核 v2.3/HTEC 书面规格后，只为 Calibration-first Phase 0–2 编写第一份 writing-plans；Core 扩展、Evolve、Observability 和 Probation 继续分开且需结果解锁。 |
 | Required validation | 规格 placeholder/矛盾/歧义/范围自审，Markdown 差异检查，根状态一致性 validator。 |
 
 ## Historical Modernization Context
@@ -227,4 +235,4 @@
 
 ## Next Action
 
-本地 source revision 已收口，未进行远程操作。Task 9 不同步到任何业务项目；若要把本次 source hardening 同步到项目、归档、远程验证、提交/推送 workflow source 或进行业务功能改动，须由 lsy 另行授权。试点证据见 `docs/superpowers/specs/2026-07-22-quant-full-profile-pilot.md` 与 `docs/superpowers/specs/2026-07-23-d8-workflow-effectiveness-pilot.md`。
+下一步由用户复核 v2.3 书面规格。复核通过前保持 design-only，不调用 `writing-plans`，不实现 Phase 0–2，也不同步任何业务项目；若获批，只为 deterministic evidence kernel、8 个 K 任务与 Phase 1A/1B 编写实施计划。
