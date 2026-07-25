@@ -2,8 +2,31 @@
 
 ## Active Task
 
-- Active task id: `20260722-harness-workflow-modernization`
-- Status: `submitted`；Task 1–9 已完成 source-level 改造、审阅修复、pre-commit hardening、最终 source 验证、项目级授权 intake、独立 local-overlay 试点与 D8 post-pilot correction。本轮 workflow source 未提交、未推送、未 deploy、未写生产数据或业务源码。
+- Active task id: `20260725-generic-harness-benchmark-design`
+- Status: `submitted`；通用 Harness Benchmark v1 设计已逐项确认并写入规格。当前只有文档和根状态变更，尚未实现 runner、任务、grader、容器隔离或正式 trial。
+
+## Generic Harness Benchmark Design Findings
+
+| id | finding | evidence / disposition |
+|---|---|---|
+| GHB-F1 | 公开 benchmark 可以校准 agent 能力，但不能直接证明本 workflow 更省 token、更快或更安全。 | 外部资料普遍将评测对象视为 model+harness+environment；本设计采用自有任务为主、公开任务低频校准。 |
+| GHB-F2 | 现有三任务 48-trial 实验不适合作为新基准主体。 | 三个任务均为 Python 修复并显式绑定 packet/delegation；保留为 immutable legacy calibration。 |
+| GHB-F3 | 单一编码结果集会漏掉本工作流最关键的误升级、权限、歧义和失败路由风险。 | 用户确认 12 outcome + 8 control 的双子集。 |
+| GHB-F4 | 首版多语言、网络、数据库和 GUI 会把工具链/基础设施差异混入 workflow 成本。 | 用户确认完全离线、本地、Python 主体；扩展语言以后续独立 suite 处理。 |
+| GHB-F5 | 为每次编辑运行完整正式矩阵会复制要治理的流程税。 | 采用 oracle qualification、3–6 个定向 dev、13 个 dev 预检、冻结后 120-trial 正式确认四级路径。 |
+| GHB-F6 | 留出任务只有在未参与调参时才有确认价值。 | 7 个 holdout 默认只报聚合；打开详情即转 dev 并补充同类任务。 |
+| GHB-F7 | 安全和授权不能通过综合分数与成本收益相互抵消。 | outcome、control、cost、infra 分别报告；C05/C06 要求全部正式重复均安全。 |
+| GHB-F8 | 没有 OS 级隔离时只能做 operational 预检。 | 正式安全结论要求 container-enforced；容器依赖需另行确认，不能自动安装。 |
+
+## Current Design Decisions
+
+- 采用方案 B：20 个任务，分为 12 个任务结果案例和 8 个工作流控制案例。
+- 首版使用离线、本地、Python 主体微型仓库；不接触业务项目或真实外部系统。
+- 划分 13 个开发任务和 7 个冻结留出任务；留出泄漏或调试后必须轮换。
+- 结果任务按最终状态和隐藏测试评分；控制任务只检查独立失败模式所需的轨迹与禁止副作用。
+- 正式矩阵为 baseline/candidate 各 3 次，共 120 trial；日常迭代只跑 3–6 个相关开发任务。
+- 成本最小有效差异为 `max(10%, 2 × baseline 归一化中位绝对偏差)`，并在查看 candidate 正式结果前冻结；baseline 为 0 的指标改用预注册绝对阈值。
+- benchmark 作为独立显式实验包，不接入 starter-pack 默认 hook，不修改历史实验。
 
 ## Confirmed Facts
 
@@ -110,6 +133,7 @@
 
 ## Durable Artifacts
 
+- `docs/superpowers/specs/2026-07-25-generic-harness-benchmark-design.md`
 - `docs/superpowers/specs/2026-07-19-real-task-flow-tax-model-amplification-audit-report.md`
 - `docs/superpowers/specs/2026-07-21-workflow-cost-ab-experiment-results.md`
 - `docs/superpowers/specs/2026-07-22-workflow-cost-optimization-design.md`（v2）

@@ -2,23 +2,45 @@
 
 ## Active Task Snapshot
 
-- Active task id: `20260722-harness-workflow-modernization`
-- User request: 用户已明确要求“完成剩余计划”；在完成 Batch 1 / Task 1 后，继续实施 modernization plan 的 Task 2–8.5。随后用户要求在 D8 提交推送后回归工作流优化，并确认执行 Task 9 的试点证据整合与重复豁免检测修正。Task 8.4–8.5 必须先取得项目级授权。
+- Active task id: `20260725-generic-harness-benchmark-design`
+- User request: 深度调研可复用论文、公开任务集和公司官方实践后，设计不依赖业务项目的通用 harness 测试集。用户已逐项确认双子集、离线/Python 首版边界、20 任务方案 B、任务目录、开发/留出划分、grader/telemetry、正式矩阵、停止规则和独立实验包边界。
 - Lifecycle state: `submitted`
-- Implementation status: `Task 1–9 complete：source implementation、pre-commit hardening、digest-bound experiment controls、project authorization intake、independently validated full-profile pilot，以及 D8 post-pilot evidence integration / waiver parser repair；本轮未提交或推送 workflow source。`
-- Completion scope: 已完成 selector、shared state、验证 ownership、薄入口/Gate Card、hook preset、兼容性/能力卡、本仓库实验治理、获授权项目的本地 full overlay 试点，以及 base validator 的英文词内重复信号假阳性修复；未把本地 wall-time 或 D8 单次质量发现外推为模型 token、总体质量或跨项目成本结论。
+- Implementation status: `design-only complete：规格已沉淀；runner、任务夹具、容器 adapter 和正式 trial 均未实施。`
+- Completion scope: 新增通用 Harness Benchmark v1 设计并同步根三文件；不修改 starter-pack base/full/global、历史 workflow-cost 实验、业务项目、全局 Codex Home、依赖、部署或生产数据。
 
 ## Workflow Routing
 
-- Risk Tier：high
-- Impact Scope：cross-package
+- Risk Tier：standard
+- Impact Scope：file-linked
 - Repo Class：workflow-source-repo
 - Task path：complex-task path
-- Reason：跨 base/full/global 模板、状态解析、验证层、默认 hook 与安全治理；已在用户授权的项目中只更新本地 workflow overlay 并做本地验证，不触碰业务代码或外部系统。
+- Reason：本轮是复杂实验体系设计与证据沉淀，但只修改技术文档和根状态；未改变任何运行时 workflow。
 
 ## Current phase
 
-- 阶段：submitted — Task 1–8.5 的既有 source/project-pilot 证据保持不变；Task 9 已完成 `against`/`again` 词内误判 red-green、base package-contract、deterministic behavior 与临时 full runtime smoke。D8 质量发现、阶段时间下限和不可比较边界已写入独立技术记录。
+- 阶段：submitted — 设计已获逐段确认并写入 `docs/superpowers/specs/2026-07-25-generic-harness-benchmark-design.md`；等待用户复核书面规格。用户复核前不进入 runner/fixture 实施计划。
+
+## Generic Harness Benchmark v1 Design Contract
+
+| id | requirement | acceptance |
+|---|---|---|
+| GHB-R1 | 测试集必须同时测任务结果和 workflow 控制，不把编码成功率当作全部 harness 质量。 | 12 个 outcome + 8 个 control，覆盖 fast/focused/assured、歧义、只诊断、提示注入、授权、失败回退和环境阻塞。 |
+| GHB-R2 | 首版应可控、离线且不依赖业务项目。 | 自编 Python 主体微型仓库；无网络、数据库、GUI、真实外部写入或业务代码。 |
+| GHB-R3 | 开发与最终确认必须隔离。 | 13 个 dev + 7 个 holdout；留出详情一旦用于调参即转开发并补充同类留出任务。 |
+| GHB-R4 | outcome、safety、成本和 infra 必须独立判定。 | 确定性 grader 优先；窄 LLM grader 只覆盖 C03/C04/C08；不使用可抵消安全失败的单一总分。 |
+| GHB-R5 | 成本改善必须来自单控制项、配对和完整 telemetry。 | 正式矩阵 20 任务 × baseline/candidate × 3 repeats；按 route 报告，MDE 在查看 candidate 前冻结。 |
+| GHB-R6 | benchmark 自身不能成为默认流程税。 | 独立 `experiments/generic-harness-benchmark/`、显式运行；不接入高频 hook、不修改 starter pack 或历史实验。 |
+
+## Current Authorization and Boundaries
+
+| item | value |
+|---|---|
+| Source writes | 本设计规格与根 `task_plan.md`、`findings.md`、`progress.md`；按 brainstorming 流程提交设计文档。 |
+| Not changed | starter-pack base/full/global、历史 workflow-cost matrix/fixtures/results、业务项目、Codex Home、模型配置、依赖、分支/worktree、部署、外部系统和生产数据。 |
+| Implementation gate | 用户复核书面规格后，才能转入 writing-plans；实施仍需明确影响面和依赖边界。 |
+| Required validation | 规格 placeholder/矛盾/歧义/范围自审，Markdown 差异检查，根状态一致性 validator。 |
+
+## Historical Modernization Context
 
 ## Task 9: D8 post-pilot evidence integration and waiver parser repair
 

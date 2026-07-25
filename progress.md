@@ -2,13 +2,28 @@
 
 ## Current Status
 
-- Active task id: `20260722-harness-workflow-modernization`
+- Active task id: `20260725-generic-harness-benchmark-design`
 - Lifecycle state: `submitted`
 - Archive status: archive-deferred
-- 本地 source revision 已由用户确认并在本次收口；未推送、未归档。
-- Completion scope: Task 1–9 已完成 source-level 实施、审阅修复、pre-commit hardening、最终验证、项目级授权 intake、真实项目的独立 local-overlay 试点，以及 D8 试点证据整合和重复豁免词元边界修复。
-- Next action: 无进一步实现动作；保持已应用的 quant full overlay。Task 9 不向业务项目同步；项目同步、归档、远程验证或业务功能改动需 lsy 另行授权。
-- Blocked By: none for the approved local pilot and Task 9 source correction; model token、配对基线、质量/返工、人工等待与真实 Codex hook session 仍未完整测量，不能把 D8 或 wall-time 试点当作全局成本结论。
+- Completion scope: 已完成外部调研、本地历史实验对照、双子集/任务目录/留出/grader/telemetry/正式矩阵/停止规则/目录和隔离设计，并沉淀规格；未实施 benchmark。
+- Next Action: 用户复核书面规格 2026-07-25-generic-harness-benchmark-design.md；确认后转入 writing-plans。
+- Blocked By: none for design review；runner、任务、容器隔离和 trial 在书面规格复核前有意未开始。
+
+## Generic Harness Benchmark Design Progress
+
+| step | status | evidence |
+|---|---|---|
+| external research | pass | OpenAI、Anthropic、Microsoft、Google、Apple、Terminal-Bench/Harbor、SWE-bench、Harness-Bench、Claw-SWE-Bench、AgentDojo 等来源交叉评估。 |
+| local experiment comparison | pass | `experiments/workflow-cost/` 三任务、48-trial schema 与结果保持 immutable legacy calibration。 |
+| dataset architecture | confirmed | 用户确认 outcome/control 双子集和 20 任务方案 B。 |
+| environment boundary | confirmed | 用户确认离线、本地、Python 主体；首版不引入网络、数据库、GUI 或多语言工具链。 |
+| task catalog | confirmed | O01–O12、C01–C08 的独立失败模式已确认。 |
+| dev/holdout | confirmed | 13 dev + 7 holdout；留出泄漏后轮换。 |
+| grader/telemetry | confirmed | 确定性 outcome 优先、窄语义 grader、分离的质量/安全/成本/infra 指标。 |
+| execution protocol | confirmed | 分级运行；正式 20×2×3；配对 AB/BA、冻结变量、停止与推广规则。 |
+| architecture/boundary | confirmed | 独立实验包、显式运行、operational/container-enforced 两级隔离，不改 starter pack。 |
+| written spec | complete | `docs/superpowers/specs/2026-07-25-generic-harness-benchmark-design.md`。 |
+| implementation | not-started | 等待用户书面规格复核和 writing-plans。 |
 
 ## Authorization Boundary
 
@@ -21,6 +36,7 @@
 | `/home/lsy/kxslyy_2` | unchanged；本批未访问。 |
 | `/home/lsy/quant` | 用户授权 full profile 本地试点；同步 207 个 workflow 资产，保留 5 份项目知识 references、.gitignore、业务源码、数据与部署配置。迁移检查、full smoke、项目本地测试和最终 git status 均通过。 |
 | Task 9 source-only correction | 修改 base starter-pack validator、behavior eval、coverage map、实验 control verifier/metadata、技术文档与根三文件；既有 controls 绑定 immutable candidate commit，full profile 继承 base，不改 global、业务项目或 Codex Home。 |
+| Generic benchmark design | 仅新增设计规格并同步根三文件；不实现、不安装依赖、不修改 starter pack、历史实验或业务项目。 |
 | branch, worktree, dependency, deploy | not performed；未获授权。用户已确认本仓库的一次本地 source revision；不推送。 |
 
 ## Review / Audit Boundary
@@ -179,9 +195,9 @@
 |---|---|---|---|---|
 | real interactive Codex hook session | quant 本地 overlay 已获授权，但运行时 hooks feature flag 仍为 unknown，未将交互式会话当作已验证事实 | quant full runtime smoke、PTY protocol、hooks.json/trust/state-dir 检查 | yes | lsy；feature flag 可用时重跑真实交互会话验证 |
 
-## Handoff
+## Historical Modernization Handoff
 
-- 下一步：无进一步实现动作。保留当前 quant full overlay；Task 9 workflow source 未提交或推送。项目同步、回滚、归档、远程验证或业务功能工作均需 lsy 单独授权。
+- 当时后续边界：无进一步实现动作。保留当前 quant full overlay；Task 9 workflow source 未提交或推送。项目同步、回滚、归档、远程验证或业务功能工作均需 lsy 单独授权。
 - 后续：每个 cost claim 使用单控制项、逐 route、config-bound telemetry；无 measured token/quality/repair telemetry 时保持 `inconclusive`。D8 后续测量须把 baseline/轻量/assured 配对，并分开报告质量发现和成本。
 
 ## Remaining Risks
