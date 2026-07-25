@@ -5,13 +5,13 @@
 - Active task id: `20260726-harness-assurance-phase-0-2`
 - User request: 按冻结的 v2.4 设计执行 Task 0–12，在 Phase 1A 零模型校准报告处停止。
 - Lifecycle state: `active`
-- Implementation status: `Task 6 complete; Task 7 next`
+- Implementation status: `Task 7 complete; Tasks 8–11 next`
 - Completion scope: 实现 Phase 0 合同内核、8 个 `K-*` 校准任务及 40 个零模型 deterministic episodes；不进入 Phase 1B。
 
 ## Current phase
 
 - 阶段：执行中
-- 当前切片：Task 6 已完成；下一切片为 Task 7 finite Claims and Attestation。
+- 当前切片：Task 7 已完成；下一切片为 Tasks 8–11 八个 K-* 校准任务。
 - 停止门：Task 12 生成 Phase 1A 零模型校准报告后停止，等待用户复核。
 
 ## Risk Tier
@@ -110,7 +110,7 @@
 - [x] Task 4：Trial Crosswalk。
 - [x] Task 5：Arm Manipulation Preflight。
 - [x] Task 6：HTEC Evidence。
-- [ ] Task 7：有限 Claim 与 Attestation。
+- [x] Task 7：有限 Claim 与 Attestation。
 - [ ] Task 8–11：8 个 `K-*` fixture。
 - [ ] Task 12：40 Episode、mutation 与 Phase 1A 零模型报告。
 
@@ -121,4 +121,4 @@
 
 ## Next Action
 
-提交 Task 6 HTEC Evidence，然后按 TDD 进入 Task 7。
+提交 Task 7 finite Claims and Attestation，然后按 TDD 进入 Tasks 8–11。
