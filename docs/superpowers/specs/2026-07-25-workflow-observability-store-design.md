@@ -2,7 +2,7 @@
 
 > 日期：2026-07-25
 >
-> 状态：设计已确认，等待用户复核书面规格；尚未进入实施。
+> 状态：设计已确认；Calibration-first v2.1 进一步后置 canonical writer，等待用户复核书面规格；尚未进入实施。
 >
 > 影响声明：本设计未来影响 starter-pack base 的 run evidence/telemetry 合同，full 继承并只补充条件事件，global 不变。本轮仅写文档，不修改 starter pack、真实项目或 Codex Home。
 
@@ -24,6 +24,8 @@ history search wall time    约 0.08 s
 ```
 
 当前规模下文件扫描仍很快；但 telemetry 扩展到每个项目后，碎片化目录、schema 漂移和跨 run 聚合会持续放大。数据库化必须同时解决 artifact 保留和兼容迁移，否则只会把 113 个 manifest 收进数据库，却留下 517 个未治理文件。
+
+[Harness Change Assurance Calibration-first v2.1](2026-07-25-harness-change-assurance-calibration-design.md) 对实施顺序增加更强约束：先让 8 个校准任务产生稳定、可复算的查询合同，再考虑 derived index；本规格中的 Phase 3 canonical writer 不属于首个 benchmark 实施计划。
 
 ## 2. 目标、非目标与不变量
 
@@ -412,10 +414,11 @@ project C workflow.db --redacted export--/
 
 该工作与 GHB-Evolve 分成独立实施计划。推荐顺序：
 
-1. 先实现 GHB-Core/GHB-Evolve 实验室最小基准；
-2. 再实现 Observability Store Phase 0–2；
-3. 选择授权项目验证 Phase 3；
-4. 真实证据证明收益后才讨论 Phase 4。
+1. 先完成 Calibration-first Phase 0–2，让 8 个校准任务形成稳定查询、证据引用和人工成本合同；
+2. 再冻结 Observability Store Phase 0 schema，并按真实查询实现可删除的 derived index；
+3. RunStore 先证明 legacy/index 查询等价，不启用 canonical writer；
+4. 只有出现可复验的文件扫描瓶颈、schema drift 缺陷、typed-reference 完整性问题或 probation 原子关联需求，且用户另行授权，才选择项目验证 Phase 3；
+5. 真实证据证明收益后才讨论 Phase 4、中央 Observatory、DuckDB/Parquet 或自动 retention。
 
 ## 13. 剩余风险
 
@@ -442,5 +445,6 @@ project C workflow.db --redacted export--/
 - 大型 artifact 保留在内容寻址文件存储；
 - 中央实验室只使用显式、脱敏、带来源摘要的派生数据；
 - 不一刀切删除 legacy 文件，采用 derived index→RunStore→canonical writer→report-only compaction。
+- 采用 Calibration-first 顺序：当前规模不以性能为由提前建设 canonical writer。
 
 本规格写入并自审后等待用户书面复核。用户复核通过前不进入实施计划，也不修改 starter pack 或业务项目。

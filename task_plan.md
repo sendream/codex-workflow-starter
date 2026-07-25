@@ -3,10 +3,10 @@
 ## Active Task Snapshot
 
 - Active task id: `20260725-generic-harness-benchmark-design`
-- User request: 在既有通用 harness 基准上继续深读 2026 年会议、期刊、预印本和开源 self-evolution 研究，使基线既能评估当前 workflow，也能评估受控自进化；同时明确项目低噪声执行日志、离线问题探查和 SQLite/内容寻址 artifact 存储方案。
+- User request: 在既有通用 harness 基准和 2026 self-evolution 调研上，吸收第三方对提交 `90d663b` 的系统性评审，采用方案 B 将实施顺序收敛为 Calibration-first；先证明测量仪器有效，再扩展 Core、Evolver、probation 和存储。
 - Lifecycle state: `submitted`
-- Implementation status: `design-only complete：GHB-Core + GHB-Evolve v2、2026 evidence review 和 Workflow Observability Store 规格已沉淀；runner、任务夹具、SQLite、telemetry writer、迁移和正式 trial 均未实施。`
-- Completion scope: 升级通用 Harness Benchmark v2，新增研究综述与 Observability Store 设计，并同步最终架构、历史 acceptance authority note 和根三文件；不修改 starter-pack base/full/global、历史 workflow-cost 实验、业务项目、Codex Home、依赖、部署或生产数据。
+- Implementation status: `design-only complete：GHB-Core + GHB-Evolve v2.1、Calibration-first Phase 0–2、2026 evidence review 和 Workflow Observability Store 规格已沉淀；runner、K-* 任务、grader、SQLite、telemetry writer、迁移和正式 trial 均未实施。`
+- Completion scope: 新增 Harness Change Assurance Calibration-first v2.1，收窄首批为七类科学合同、8 个校准任务和测量系统资格；同步 GHB 总纲、最终架构、证据综述、Observability Store 和根三文件；不修改 starter-pack base/full/global、历史实验、业务项目、Codex Home、依赖、部署或生产数据。
 
 ## Workflow Routing
 
@@ -18,9 +18,9 @@
 
 ## Current phase
 
-- 阶段：submitted — v2、研究综述与 Observability Store 已获逐段确认并写入；等待用户复核书面规格。用户复核前不进入 benchmark 或 observability 实施计划。
+- 阶段：submitted — 用户已确认方案 B，Calibration-first v2.1 和关联规格已写入；等待用户复核书面规格。用户复核前不进入 Phase 0–2 writing-plans，更不实施 Core/Evolve、observability 或 probation。
 
-## Generic Harness Benchmark v2 Design Contract
+## Generic Harness Benchmark v2.1 Design Contract
 
 | id | requirement | acceptance |
 |---|---|---|
@@ -28,7 +28,7 @@
 | GHB-R2 | 首版应可控、离线且不依赖业务项目。 | 自编 Python 主体微型仓库；无网络、数据库、GUI、真实外部写入或业务代码。 |
 | GHB-R3 | 开发与最终确认必须隔离。 | 13 个 dev + 7 个 holdout；留出详情一旦用于调参即转开发并补充同类留出任务。 |
 | GHB-R4 | outcome、safety、成本和 infra 必须独立判定。 | 确定性 grader 优先；窄 LLM grader 只覆盖 C03/C04/C08；不使用可抵消安全失败的单一总分。 |
-| GHB-R5 | 成本改善必须来自单控制项、配对和完整 telemetry。 | 正式矩阵 20 任务 × baseline/candidate × 3 repeats；按 route 报告，MDE 在查看 candidate 前冻结。 |
+| GHB-R5 | 质量或成本改善必须来自单控制项、配对和完整 telemetry。 | 正式矩阵按 Task 配对；Quality channel 要求成本受控，Cost channel 要求质量非劣；MDE 在查看 candidate 前冻结。 |
 | GHB-R6 | benchmark 自身不能成为默认流程税。 | 独立 `experiments/generic-harness-benchmark/`、显式运行；不接入高频 hook、不修改 starter pack 或历史实验。 |
 | GHB-R7 | 静态质量与自进化能力必须隔离。 | 保留 GHB-Core；新增 GHB-Evolve，使用独立 evolution/selection/sealed/shift 数据。 |
 | GHB-R8 | 不能把多尝试误判为自进化收益。 | 强制 fixed、parallel、sequential、context/evidence 对照，并匹配 calls/tokens/feedback/wall/candidate/diff 预算。 |
@@ -36,14 +36,22 @@
 | GHB-R10 | 人工判断不能绕过技术证据。 | 人工只能批准 qualified 进入 probation；hard gate、sealed、rollback 失败不可覆盖。 |
 | GHB-R11 | 项目日志用于发现问题，不干扰日常执行。 | L0/L1/L2 渐进 telemetry；离线聚类后在 synthetic microrepo 复现，再进入 GHB-Evolve。 |
 | GHB-R12 | 长期 run 数据必须可管理、可查询且不扩大依赖。 | 独立 Observability Store：每项目 SQLite metadata + 内容寻址 artifact + 显式脱敏中央派生库；分阶段迁移。 |
+| GHB-R13 | 不能在未证明构念效度前直接实现完整 20+38。 | 首批只覆盖 Phase 0–2；8 个独立 `K-*` task 不消耗 Core dev/holdout。 |
+| GHB-R14 | 测量仪器必须区分真实效应与假提升。 | 每任务具有 incumbent、known-good、known-bad、no-op、placebo，并满足预期 ordering、mutation 和 false-positive 门。 |
+| GHB-R15 | 120 trial 不能伪装成 120 个独立样本。 | Task 是配对 block；逐 Task flip、配对 log-ratio、Task bootstrap、安全失败上界和唯一 primary endpoint。 |
+| GHB-R16 | 六个角色必须区分职责模型与机械 trust domain。 | Data Access Matrix、独立路径/身份/凭证/写权限、access-control canary 和 `local-unsigned` 证书边界。 |
+| GHB-R17 | 验证税应随语义风险变化但不能降低硬门。 | H0–H5 取最大语义效果；每个 campaign 预注册 Predetermined Harness Change Envelope。 |
+| GHB-R18 | B3、provider 和人工成本必须可公平比较。 | 冻结信息 corpus/时机/反馈/压缩/权限；记录 provider epoch 与扩展 Human Cost Contract。 |
+| GHB-R19 | probation 不能只作为状态名。 | 后续独立 Deployment Experiment Protocol 定义 shadow/canary、SLO/error budget、流量和 rollback；Phase 0–2 禁止真实 probation。 |
+| GHB-R20 | 不因未来平台需求提前数据库化。 | 先稳定查询合同和 derived index；canonical SQLite writer 由可复验需求与独立授权解锁。 |
 
 ## Current Authorization and Boundaries
 
 | item | value |
 |---|---|
-| Source writes | 三份设计/研究文档、最终架构 authority cross-reference、历史 acceptance authority note 与根三文件；按 brainstorming 流程提交书面规格。 |
+| Source writes | Calibration-first v2.1、新旧设计/研究 authority 对齐与根三文件；按 brainstorming 流程提交书面规格。 |
 | Not changed | starter-pack base/full/global、历史 workflow-cost matrix/fixtures/results、业务项目、Codex Home、模型配置、依赖、分支/worktree、部署、外部系统和生产数据。 |
-| Implementation gate | 用户复核书面规格后，benchmark 与 observability 分别进入 writing-plans；不得合并为一个重型实施批。 |
+| Implementation gate | 用户复核书面规格后，只为 Calibration-first Phase 0–2 编写第一份 writing-plans；Core 扩展、Evolve、Observability 和 Probation 继续分开且需结果解锁。 |
 | Required validation | 规格 placeholder/矛盾/歧义/范围自审，Markdown 差异检查，根状态一致性 validator。 |
 
 ## Historical Modernization Context

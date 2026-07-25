@@ -1,10 +1,10 @@
 # Harness 工作流最终架构
 
-> 版本：1.0，2026-07-22
+> 版本：1.1，2026-07-25
 >
 > 状态：已获架构确认；本文件是后续改造的**权威目标设计**，不是运行时指令，也不直接改变 `starter-pack/` 行为。
 >
-> 与后续规格的关系：本文件取代 [工作流成本优化目标设计（v2）](2026-07-22-workflow-cost-optimization-design.md) 作为工作流总体架构入口；[通用 Harness Benchmark v2](2026-07-25-generic-harness-benchmark-design.md) 负责 Core/Evolve 评测协议，[Workflow Observability Store](2026-07-25-workflow-observability-store-design.md) 负责项目观测与存储。流程税审计和 48-trial 实验仍保留为不可改写的历史证据。
+> 与后续规格的关系：本文件取代 [工作流成本优化目标设计（v2）](2026-07-22-workflow-cost-optimization-design.md) 作为工作流总体架构入口；[通用 Harness Benchmark v2.1](2026-07-25-generic-harness-benchmark-design.md) 负责 Core/Evolve 目标协议，[Harness Change Assurance Calibration-first v2.1](2026-07-25-harness-change-assurance-calibration-design.md) 负责首个 Phase 0–2 实施边界，[Workflow Observability Store](2026-07-25-workflow-observability-store-design.md) 负责项目观测与存储。流程税审计和 48-trial 实验仍保留为不可改写的历史证据。
 > 适用范围：仅限本多项目工作流方案仓库。未经逐项目授权，不修改全局 Codex Home、真实业务项目、部署或外部系统。
 
 ## 1. 执行摘要
@@ -12,6 +12,8 @@
 本仓库的目标不是构建“流程最完整”的 harness，而是以尽可能低的默认成本，使需求理解正确、实现成功率高、返工少、速度快，并在高风险场景保持可验证的安全边界。
 
 最终架构采用：**薄安全内核 + 证据触发的能力 + 确定性验证优先 + 可消融的治理台账**。
+
+仓库具有两个独立价值面：Daily Workflow Starter Pack 负责低税日常执行，Harness Change Assurance 负责变更资格和生命周期治理。后者不建设新的 Agent Runtime、容器调度、通用 Trace 平台或在线自改系统；执行底座优先通过 adapter 复用，资格协议、证据来源和 promotion 边界由本仓库掌握。
 
 这意味着：
 
@@ -428,10 +430,12 @@ MCP 的 `readOnly`、`destructive`、`idempotent`、`openWorld` 等 annotation �
 ### 7.2 评测规则
 
 - 评测对象是“模型 + prompt + tools + skills + hooks + 环境”的组合，不是裸模型。
+- 先校准测量仪器，再扩展任务：首批只运行 8 个 `K-*` 校准任务和 known-good/known-bad/no-op/placebo，不直接实施 20+38。
 - capability eval 可用于探索边界；regression eval 对已承诺行为应近乎全通过。每个新触发规则至少有一个正向和一个“不应触发”的反向案例。
 - generator 与 evaluator 尽量独立；LLM reviewer/裁判要用已知缺陷和非缺陷样本校准。
 - 外部 benchmark 只能辅助校准，固定允许能力、环境和污染边界；不能替代真实项目验收。
 - 改造采用单控制项消融：先固定任务集和配置，再移除/收窄一个机制，比较 outcome、安全、成本和返工。
+- Trial 是 Task 内重复，不是独立任务；正式统计以 Task 为配对 block，并显式记录 provider epoch、环境 block 和人工成本。
 
 #### D8 真实任务校准（2026-07-23）
 
@@ -454,6 +458,8 @@ MCP 的 `readOnly`、`destructive`、`idempotent`、`openWorld` 等 annotation �
 | 5：真实项目试点 | 逐项目验证保留/收窄结论 | 用户明确授权的项目、命令和范围 | 不把一个项目结论外推所有项目 | 每项目独立比较 fast/focused/assured，记录质量、返工、成本与剩余风险。 |
 
 批次间的通用回退规则：保留上一个可验证版本；新旧行为出现差异时先以旧安全语义为准；任何高风险检测能力下降、关键回归失败或 telemetry 不完整时停止推广并回到上一批。
+
+Harness Change Assurance 使用独立路线，不与上述 starter-pack 行为改造批次合并：科学合同 → 8-task 仪器校准 → 环境/统计校准 → Core 扩展 → E0/E1 → B0–B3/真正 sealed → E4/独立 probation。任何后续阶段都必须由前一阶段结果和新的范围授权解锁。
 
 ## 9. 文档与运行时边界
 
@@ -489,7 +495,8 @@ MCP 的 `readOnly`、`destructive`、`idempotent`、`openWorld` 等 annotation �
 - [工作流成本优化目标设计（v2，历史设计基线）](2026-07-22-workflow-cost-optimization-design.md)
 - [流程税与模型放大审计](2026-07-19-real-task-flow-tax-model-amplification-audit-report.md)
 - [48-trial 受控实验结果](2026-07-21-workflow-cost-ab-experiment-results.md)
-- [通用 Harness Benchmark v2](2026-07-25-generic-harness-benchmark-design.md)
+- [通用 Harness Benchmark v2.1](2026-07-25-generic-harness-benchmark-design.md)
+- [Harness Change Assurance Calibration-first v2.1](2026-07-25-harness-change-assurance-calibration-design.md)
 - [Workflow Observability Store](2026-07-25-workflow-observability-store-design.md)
 - [2026 Harness 与 Self-Evolution 证据综述](../../research/2026-harness-self-evolution-evidence-review.md)
 - [Harness Components / Control Ledger](../../../starter-pack/project/.agents/references/harness-components.md)

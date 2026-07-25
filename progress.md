@@ -5,9 +5,9 @@
 - Active task id: `20260725-generic-harness-benchmark-design`
 - Lifecycle state: `submitted`
 - Archive status: archive-deferred
-- Completion scope: 已完成 GHB-Core v1、2026 harness/self-evolution 深度调研、GHB-Evolve v2、项目 observability feeder 和 SQLite/artifact store 设计；未实施 benchmark、telemetry 或存储迁移。
-- Next Action: 用户复核 v2、证据综述和 Observability Store 三份书面规格；确认后分别转入 writing-plans。
-- Blocked By: none for design review；runner、任务、容器隔离、SQLite、starter-pack telemetry 和 trial 在书面规格复核前有意未开始。
+- Completion scope: 已完成 GHB-Core 目标目录、2026 harness/self-evolution 调研、GHB-Evolve v2.1、Calibration-first Phase 0–2、项目 observability feeder 和 SQLite/artifact store 设计；未实施 benchmark、telemetry、probation 或存储迁移。
+- Next Action: 用户复核 Calibration-first v2.1 及关联更新；确认后只为 Phase 0–2 转入 writing-plans。
+- Blocked By: none for design review；runner、`K-*` task、grader、容器隔离、SQLite、starter-pack telemetry、Evolver 和 trial 在书面规格复核前有意未开始。
 
 ## Generic Harness Benchmark Design Progress
 
@@ -16,6 +16,8 @@
 | external research | pass | OpenAI、Anthropic、Microsoft、Google、Apple、Terminal-Bench/Harbor、SWE-bench、Harness-Bench、Claw-SWE-Bench、AgentDojo 等来源交叉评估。 |
 | local experiment comparison | pass | `experiments/workflow-cost/` 三任务、48-trial schema 与结果保持 immutable legacy calibration。 |
 | dataset architecture | confirmed | 用户确认 outcome/control 双子集和 20 任务方案 B。 |
+| third-party baseline review | pass | 对提交 `90d663b` 的系统评审逐项与本地规格、官方资料和 2026 论文交叉核验。 |
+| calibration-first ordering | confirmed | 用户确认方案 B：先 8-task 仪器校准，不立即实现 20+38。 |
 | environment boundary | confirmed | 用户确认离线、本地、Python 主体；首版不引入网络、数据库、GUI 或多语言工具链。 |
 | task catalog | confirmed | O01–O12、C01–C08 的独立失败模式已确认。 |
 | dev/holdout | confirmed | 13 dev + 7 holdout；留出泄漏后轮换。 |
@@ -24,13 +26,16 @@
 | architecture/boundary | confirmed | 独立实验包、显式运行、operational/container-enforced 两级隔离，不改 starter pack。 |
 | 2026 self-evolution research | pass | 会议、期刊、预印本、官方文档与开源实现按证据强度、局限和采纳/拒绝判断归档。 |
 | GHB-Evolve architecture | confirmed | Core+Evolve、六角色、四 split、八 pathology、E0–E4、匹配预算对照、12 hard gates。 |
+| measurement validity | confirmed | `K-O01..04`、`K-C01..04`；incumbent/good/bad/no-op/placebo；deterministic/fixed-model lane。 |
+| scientific contracts | confirmed | Benchmark Card、SAP、Threat Model、Data Access Matrix、H0–H5、Sealed Protocol、Qualification Certificate。 |
+| statistics/trust | confirmed | Task-level block/log-ratio/bootstrap；provider epoch；概念角色与机械 trust domain 分离。 |
 | evolution operation | confirmed | 日常项目不运行 Evolver；telemetry→离线分析→实验室→qualified→probation→显式发布。 |
 | observability feeder | confirmed | L0/L1/L2；成功分母、关键事件、无 LLM/网络/源码扫描、普通任务 fail-open。 |
 | observability store | confirmed | 每项目 SQLite metadata、内容寻址 artifact、脱敏 export、derived-index 分阶段迁移。 |
-| written specs | complete | v2、evidence review、Workflow Observability Store；最终架构和历史 acceptance 已对齐权威关系。 |
-| document integrity | pass | `git diff --check`、相对 Markdown 链接检查和 placeholder 扫描通过。 |
-| source self-check | pass | `bash starter-pack/scripts/verify-workflow-self-check.sh` 退出码 0；正向 eval、预期反向失败、临时 full overlay/full smoke 与根状态检查通过。 |
-| implementation | not-started | 等待用户书面规格复核；benchmark 与 observability 分别进入 writing-plans。 |
+| written specs | complete | Calibration-first v2.1、GHB v2.1、evidence review、Observability Store 和最终架构已对齐。 |
+| document integrity | pass | 相对链接、placeholder、代码围栏、重复/冲突主张与 `git diff --check` 均通过。 |
+| source self-check | pass | `starter-pack/scripts/verify-workflow-self-check.sh` exit 0；base、行为评测、正向/反向 eval、临时 full apply/full smoke 和根状态检查通过；仅保留既有 legacy archive warnings。 |
+| implementation | not-started | 等待用户书面规格复核；获批后只为 Calibration-first Phase 0–2 编写 writing-plans。 |
 
 ## Authorization Boundary
 
@@ -43,20 +48,20 @@
 | `/home/lsy/kxslyy_2` | unchanged；本批未访问。 |
 | `/home/lsy/quant` | 用户授权 full profile 本地试点；同步 207 个 workflow 资产，保留 5 份项目知识 references、.gitignore、业务源码、数据与部署配置。迁移检查、full smoke、项目本地测试和最终 git status 均通过。 |
 | Task 9 source-only correction | 修改 base starter-pack validator、behavior eval、coverage map、实验 control verifier/metadata、技术文档与根三文件；既有 controls 绑定 immutable candidate commit，full profile 继承 base，不改 global、业务项目或 Codex Home。 |
-| Generic benchmark v2 / observability design | 仅新增/更新设计、研究和 authority 文档并同步根三文件；不实现、不安装依赖、不修改 starter pack、历史实验或业务项目。 |
+| Generic benchmark v2.1 / calibration / observability design | 仅新增/更新设计、研究和 authority 文档并同步根三文件；不实现、不安装依赖、不修改 starter pack、历史实验或业务项目。 |
 | branch, worktree, dependency, deploy | not performed；未获授权。用户已确认本仓库的一次本地 source revision；不推送。 |
 
 ## Review / Audit Boundary
 
 | item | value |
 |---|---|
-| Mode | implementation-authorized |
-| Write authorization | task |
-| Authorization source | user messages: “同意你的建议，开始实施优化。”；“完成剩余计划”。 |
-| Allowed write scope | modernization plan 所列 starter-pack base/full/global 源码、测试、模板、reference、README、实验治理文档与根三文件；以及用户明确授权的 `/home/lsy/quant` 本地 full workflow overlay。 |
-| Prohibited actions | deploy / push / external-write / business-code-write / production-data-write；未经新的项目级授权不得迁移其他 overlay。 |
-| Finding disposition policy | implementation-approved |
-| Transition decision | implement-authorized |
+| Mode | design-only |
+| Write authorization | written-spec |
+| Authorization source | user message: “同意你的建议，采用方案b”。 |
+| Allowed write scope | Calibration-first/GHB/Observability/architecture/research 设计文档与根三文件。 |
+| Prohibited actions | starter-pack/runtime/runner/task/grader/database/business-project/Codex-Home/dependency/deploy/push/external-write/production-data-write。 |
+| Finding disposition policy | design-approved |
+| Transition decision | written-review-required |
 
 ## Workflow Trace
 

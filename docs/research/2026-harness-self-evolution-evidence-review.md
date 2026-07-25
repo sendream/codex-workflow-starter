@@ -343,6 +343,35 @@
 - 结论：run metadata 使用 SQLite/关系数据库，大型 artifact 使用独立文件或对象存储；官方教程明确指出 file backend 会产生碎片化小文件和访问困难。
 - 本仓库判断：采纳 metadata/artifact 分层，不引入 MLflow 服务或依赖。
 
+### 6.5 跨行业变更保证与来源证明
+
+- [FDA Predetermined Change Control Plan, 2025 Final Guidance](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/marketing-submission-recommendations-predetermined-change-control-plan-artificial-intelligence)：支持在候选产生前声明允许的修改、验证方法、实施方式和影响评估。本仓库转化为 Predetermined Harness Change Envelope，不把医疗器械监管结论直接外推到软件 workflow。
+- [Google SRE Canarying Releases](https://sre.google/workbook/canarying-releases/)：支持把 canary 定义为小范围、限时、带 control 的部署实验，并以 SLO/error budget 和回退管理风险。本仓库据此将 probation 后置成独立 Deployment Experiment Protocol。
+- [SLSA v1.2 Provenance](https://slsa.dev/spec/v1.2/provenance)：支持将 artifact、输入、builder、依赖和运行来源绑定为可验证信息。本仓库只借用 provenance/attestation 结构；qualification 不是软件 build，不能直接声称 SLSA level。
+- [Federal Reserve Model Risk Management](https://www.federalreserve.gov/supervisionreg/srletters/sr1107.htm)：支持开发、独立验证、持续监测和 challenger 分离。本仓库将其作为角色分权的类比，不把金融监管要求直接变成默认流程。
+
+第三方评审引用的 SLSA v1.0 页面已标记 retired，后续规格统一引用当前 v1.2。digest 只能证明内容绑定，不能证明执行者、凭证和 trust domain 独立；Phase 0–2 的 `local-unsigned` qualification 不具有跨项目 promotion 权威。
+
+### 6.6 第三方基线评审的采纳判断
+
+2026-07-25 对提交 `90d663b` 的第三方系统性评审与本地规格对照后，形成以下处理：
+
+| 建议 | 处理 |
+|---|---|
+| Harness Change Assurance 定位 | 采纳为 GHB/qualification 子系统定位；不取代 Daily Workflow Starter Pack。 |
+| 先做 Harness sensitivity calibration | 采纳为 v2.1 首要实施顺序。 |
+| known-good/known-bad/no-op | 已有 evolve-smoke，扩展为每个 `K-*` task 的正式 arm。 |
+| placebo 与 grader mutation | 新增，防止等成本无信息变化被误报为收益。 |
+| Task-level Statistical Analysis Plan | 新增；trial 视为 Task 内重复。 |
+| 六角色落实为 trust domain | 新增 Data Access Matrix、身份/凭证/写权限和 access-control canary。 |
+| H0–H5 风险分级 | 采纳，但按最大语义效果判级，不按文件类型降低硬门。 |
+| B3 信息等价 | 新增 corpus、时机、反馈、压缩、权限和持久化合同。 |
+| taxonomy unknown/多标签 | 新增，避免强迫单类归因。 |
+| human cost | 已有审阅/等待，扩展 waiver、override、维护、轮换和 rollback。 |
+| Harbor 作为执行底座 | 保持 adapter-first；不在首批自动安装依赖。 |
+| 立即建设完整 SQLite 平台 | 不采纳；维持 derived-index-first 和证据触发 canonical writer。 |
+| 立即实现 20+38 | 不采纳；先做 8-task calibration，逐阶段解锁。 |
+
 ## 7. 明确拒绝的模式
 
 | 模式 | 拒绝原因 |

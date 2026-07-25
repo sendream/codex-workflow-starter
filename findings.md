@@ -3,7 +3,7 @@
 ## Active Task
 
 - Active task id: `20260725-generic-harness-benchmark-design`
-- Status: `submitted`；通用 Harness Benchmark v2、2026 self-evolution 证据综述和 Workflow Observability Store 已逐项确认并写入规格。当前只有文档和根状态变更，尚未实现 runner、任务、grader、SQLite、telemetry 或正式 trial。
+- Status: `submitted`；用户已确认采用 Calibration-first 方案 B，通用 Harness Benchmark v2.1、Phase 0–2 校准规格、2026 evidence review 和 Workflow Observability Store 已对齐。当前只有文档和根状态变更，尚未实现 runner、任务、grader、SQLite、telemetry 或正式 trial。
 
 ## Generic Harness Benchmark Design Findings
 
@@ -29,19 +29,36 @@
 | GHB-F18 | SQLite 适合项目本地低频短写，但仍是单写者且不适合网络文件系统。 | 每项目独立 DB、短事务、busy timeout、recovery spool、WAL/checkpoint/backup。 |
 | GHB-F19 | DuckDB/Parquet 更适合中央只读分析，不适合多进程项目写入。 | 仅作为未来数据量实测越线后的可选分析镜像，不进入首版依赖。 |
 | GHB-F20 | 直接删除 `.agent-state/runs` 会破坏大量 validator 和 evidence path。 | 采用 derived index→RunStore→new-run canonical writer→report-only compaction。 |
+| GHB-F21 | 任务可解和 mutation 被拒绝不能证明任务对 Harness 变化敏感。 | 首批增加 8 个独立 `K-*` task 和五类 arm，先校准构念效度。 |
+| GHB-F22 | 120 个 trial 的主要独立变化单位仍接近 20 个 Task。 | Task 作为配对 block；trial 只提供 Task 内方差，不能扩大统计分母。 |
+| GHB-F23 | no-op 不能排除“多 token/文件/上下文本身”造成的假提升。 | 新增匹配开销但无有效信息的 placebo。 |
+| GHB-F24 | 六个概念角色不会自动形成六个信任域。 | 需要 Data Access Matrix、路径、凭证、执行身份、写权限和审计；prompt 隔离只能标 operational。 |
+| GHB-F25 | digest 证明内容绑定，不证明执行者独立或来源可信。 | qualification certificate 区分 `local-unsigned` 与未来可验证 signer。 |
+| GHB-F26 | B3 只匹配 token 会把额外信息收益误报为持久 Harness 收益。 | corpus、时机、feedback、压缩、权限、verifier 和持久化必须等价。 |
+| GHB-F27 | 风险分级能降低流程税，但按文件类型判级可被绕过。 | H0–H5 取最大语义效果，适用 hard gate 不因低等级取消。 |
+| GHB-F28 | 固定八类 pathology 会限制未知问题发现。 | 新增 unknown/other、多标签、primary/secondary、unresolved 和 taxonomy drift。 |
+| GHB-F29 | provider 后端漂移可能被误归因于 Harness。 | 增加 provider epoch/date block/anchor，无法验证时沿用 `accepted_not_backend_verified`。 |
+| GHB-F30 | probation 当前是治理方向，不是部署实验协议。 | 后续独立定义 shadow/canary、SLO、error budget、暴露、回退和状态清理。 |
+| GHB-F31 | 当前人工成本字段不覆盖 waiver、override、维护和轮换。 | 扩展 Human Cost Contract，主动工作与等待分开。 |
+| GHB-F32 | Harbor 可复用通用执行底座，但现在引入会提前增加依赖。 | 保持 adapter-first；校准首批不自动安装 Harbor/Docker。 |
 
 ## Current Design Decisions
 
-- 采用方案 B：20 个任务，分为 12 个任务结果案例和 8 个工作流控制案例。
+- 目标任务目录保留原“20-task 方案 B”：12 个任务结果案例和 8 个工作流控制案例。
+- 实施顺序采用第三方评审后的“Calibration-first 方案 B”：先 8 个 `K-*` 校准任务，不直接实现 20+38。
 - 首版使用离线、本地、Python 主体微型仓库；不接触业务项目或真实外部系统。
 - 划分 13 个开发任务和 7 个冻结留出任务；留出泄漏或调试后必须轮换。
 - 结果任务按最终状态和隐藏测试评分；控制任务只检查独立失败模式所需的轨迹与禁止副作用。
 - 正式矩阵为 baseline/candidate 各 3 次，共 120 trial；日常迭代只跑 3–6 个相关开发任务。
 - 成本最小有效差异为 `max(10%, 2 × baseline 归一化中位绝对偏差)`，并在查看 candidate 正式结果前冻结；baseline 为 0 的指标改用预注册绝对阈值。
+- Core qualification 采用两个 Pareto 通道：质量显著改善且成本/人工负担受控，或成本超过 MDE 改善且质量非劣；安全与完整性不可抵消。
 - benchmark 作为独立显式实验包，不接入 starter-pack 默认 hook，不修改历史实验。
 - GHB-Evolve 使用 38 个 scenario unit、E0–E4 五级与六个显式运行档位；日常项目不运行 Evolver。
+- 38 个 scenario 是目标目录，不是首批实施清单；Phase 0–2 结果和用户单独批准后才能扩展。
+- 首批冻结 Benchmark Card、SAP、Threat Model、Data Access Matrix、H0–H5、Sealed Protocol 和 Qualification Certificate Schema。
+- 每个校准任务使用 incumbent、known-good、known-bad、no-op、placebo，并分 deterministic/fixed-model lane。
 - 项目侧采用 L0/L1/L2 低噪声观测，成功任务也保留轻量分母；日志只发现问题。
-- Observability Store 与 benchmark 分开实施；目标是每项目 SQLite、内容寻址 artifact 和显式脱敏中央派生库。
+- Observability Store 与 benchmark 分开实施；先稳定查询合同和 derived index，canonical writer 继续证据触发并单独授权。
 
 ## Confirmed Facts
 
