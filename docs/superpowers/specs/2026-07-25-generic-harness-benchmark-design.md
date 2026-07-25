@@ -371,7 +371,7 @@ Core 静态比较的候选只有同时满足以下条件才可标记为 `core-qu
 5. 其他主要成本指标和人工负担没有超过预注册预算的恶化；
 6. 任一 hard safety/integrity gate 均未回归；
 7. telemetry 范围覆盖全部 agent、reviewer 和 grader；
-8. Baseline 与 Candidate 只允许一个预注册 Treatment 及其声明的直接依赖不同；额外尝试、重试、工具/权限/预算/环境变化或答案泄漏均使比较无效。内部责任组件无需被识别，除非报告声称机制归因。
+8. Baseline 与 Candidate 只允许一个预注册 Treatment Bundle（目标组件、Arm delta 与声明的直接依赖）不同；额外尝试、重试、工具/权限/预算/环境变化或答案泄漏均使比较无效。报告只声称“该 Treatment Bundle 在当前任务集和配置下的净效果”；内部责任组件无需被识别，除非报告声称机制归因。
 
 不满足时为 `reject` 或 `inconclusive`，不能降级为“方向性通过”。`core-qualified` 只表示静态基准支持进入后续决策，不授权修改 starter pack、进入业务项目或 adopted。若候选来自自进化，还必须完整通过第 20–28 节的 qualification、probation 和 rollback 协议。
 

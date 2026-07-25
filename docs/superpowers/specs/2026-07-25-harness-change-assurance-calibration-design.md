@@ -404,6 +404,23 @@ arm_manipulation_contract:
   hidden_isomorphic_variant_digest
 ```
 
+报告使用下列 canonical Treatment Bundle：
+
+```json
+{
+  "target_component_id": "routing-policy",
+  "arm_delta_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "declared_direct_dependencies": [
+    {
+      "path": "harness.md",
+      "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    }
+  ]
+}
+```
+
+`treatment_bundle_digest = sha256(canonical_bytes(object))`。它只支持“冻结任务与配置下该 Treatment Bundle 的净效果”，不能证明 `target_component_id` 是唯一内部原因。Phase 0–2 的 no-op 使用更强合同：实际加载的 Harness、工具、权限和预算与 incumbent 字节一致，只允许 Runner-owned、Task Agent 不可见的 metadata 差异。
+
 最低规则：
 
 - 除预注册 Treatment 及其声明的直接依赖外，Task、base、public test、tool capability、资源、权限和环境摘要完全一致；
@@ -441,11 +458,11 @@ Primary 报告使用：
 - no-op/placebo 假阳性数；
 - critical mutation kill count/rate；
 - Outcome/Cost/Trajectory 分析纳入、Evidence Profile/Claim 资格和 Attestation Bundle validity 的逐项结果；
-- HTEC disposition、按维度 coverage/loss、observed failure site、responsible-step candidate set、ComponentAnchor 和 false causal attribution；
+- HTEC disposition、按维度 coverage/loss、observed failure site、exact ComponentAnchor、false causal attribution、model-inferred escalation 和 fixture link conformance；
 - no-op/placebo Metamorphic Relation 满足情况；
 - activation、adherence、outcome、control、trajectory 和 cost 的分离结果。
 
-Sensitivity、specificity、precision、NPV、Top-k、link precision/recall 和 diagnosis stability 只作当前固定校准集上的 descriptive 指标，不表述为总体分类器性能。
+Sensitivity、specificity、precision、NPV 和 link precision/recall 只作当前固定校准集上的 descriptive 指标，不表述为总体分类器性能。responsible-step、component Top-k、repair-scope 和 diagnosis stability 后置到 E0/E1，不进入 Phase 0–2 grader。
 
 校准 task 只有同时满足以下条件才成为 `instrument-eligible`：
 
@@ -805,4 +822,4 @@ experiments/generic-harness-benchmark/
 - probation 形成独立后续规格；
 - 对外差异化聚焦 Harness Change Assurance，而不是再造 Runtime。
 
-本文件写入、自审和提交后等待用户书面复核。用户复核通过前不调用 writing-plans，不实现任何 Phase 0–2 资产，也不修改 starter pack 或业务项目。Phase 0–2 不复制完整 OpenTelemetry SDK/Collector、NASA Assurance Case 平台、HarnessFix 四 Agent Pipeline，也不另建与现有阶段并行的 T0–T4 生命周期。
+v2.4 已通过独立设计复核并冻结为 Phase 0–2 实施基线；后续实施只允许按已批准 writing-plan 落地，不新增 v2.5 架构对象。Phase 0–2 不复制完整 OpenTelemetry SDK/Collector、NASA Assurance Case 平台、HarnessFix 四 Agent Pipeline，也不另建与现有阶段并行的 T0–T4 生命周期。

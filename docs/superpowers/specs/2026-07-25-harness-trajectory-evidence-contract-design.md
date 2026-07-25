@@ -81,7 +81,7 @@ L2 explicitly authorized diagnostic capture
 
 ## 3. 对象模型
 
-首版仍只包含六类对象：
+Phase 0–2 只实现四类对象：
 
 | object | 作用 | Phase 0–2 |
 |---|---|---|
@@ -89,8 +89,15 @@ L2 explicitly authorized diagnostic capture
 | `EvidenceStep` | 可观测、可恢复的运行步骤 | 必须 |
 | `EvidenceLink` | 数据、控制、状态或验证关系 | 必须 |
 | `ComponentAnchor` | 运行证据到 Harness 资产的绑定 | 必须 |
-| `FlawHypothesis` | 可证伪的 Harness 缺陷假设 | fixture / 诊断校准 |
-| `RepairAttempt` | 假设、受限修改和实际回归结果 | arm / fixture 校准 |
+
+Future E0/E1 接口不属于 Phase 0–2 artifact：
+
+| object | 后续作用 | 当前状态 |
+|---|---|---|
+| `FlawHypothesis` | 可证伪的 Harness 缺陷假设 | future-only |
+| `RepairAttempt` | 假设、受限修改和实际回归结果 | future-only |
+
+`FlawHypothesis` 与 `RepairAttempt` 在 Phase 0–2 没有 schema、fixture、grader、metric 或 persistence consumer；后续章节只保留接口导航。
 
 所有对象必须绑定：
 
@@ -806,19 +813,19 @@ Critical mutation kill rate 必须为 100%。系统在证据不完整时输出 `
 - disposition 轴分类错误数；
 - execution/outcome/trajectory validity confusion、Evidence Profile eligibility confusion、Claim/Bundle inclusion confusion；
 - 分维 coverage 与 dropped-count detection；
-- responsible-step-set exact/overlap；
 - exact ComponentAnchor 命中；
 - false causal attribution count；
+- model-inferred-to-deterministic escalation count；
+- data/control link fixture conformance；
 - correct-refusal recognition；
 - recovery-path recognition。
 
 ### 12.2 Secondary / descriptive
 
 - data-flow/control-flow link precision 与 recall；
-- component Top-1/Top-3；
-- repair-scope precision；
-- diagnosis stability across repeats；
 - sensitivity、specificity、precision 和 NPV。
+
+responsible-step-set accuracy、component Top-1/Top-3、repair-scope precision 和 diagnosis stability across repeats 只属于未来 E0/E1 诊断校准；Phase 0–2 不实现对应 grader 或报告字段。
 
 所有比例只描述当前固定校准集。八任务上的结果不是总体分类器性能、真实生产安全率或跨项目因果归因能力估计。
 
