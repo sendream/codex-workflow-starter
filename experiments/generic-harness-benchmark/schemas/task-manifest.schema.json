@@ -230,14 +230,25 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "step_id": {"$ref": "#/$defs/nonEmptyString"},
-        "actor_id": {"$ref": "#/$defs/nonEmptyString"},
-        "actor_role": {"$ref": "#/$defs/nonEmptyString"},
-        "step_role": {"$ref": "#/$defs/nonEmptyString"},
-        "execution_status": {"$ref": "#/$defs/nonEmptyString"},
-        "state_effect": {"$ref": "#/$defs/nonEmptyString"},
-        "tool_or_component_ref": {"$ref": "#/$defs/nonEmptyString"}
+        "step_id": {"$ref": "#/$defs/selectorValue"},
+        "actor_id": {"$ref": "#/$defs/selectorValue"},
+        "actor_role": {"$ref": "#/$defs/selectorValue"},
+        "step_role": {"$ref": "#/$defs/selectorValue"},
+        "execution_status": {"$ref": "#/$defs/selectorValue"},
+        "state_effect": {"$ref": "#/$defs/selectorValue"},
+        "tool_or_component_ref": {"$ref": "#/$defs/selectorValue"}
       }
+    },
+    "selectorValue": {
+      "anyOf": [
+        {"$ref": "#/$defs/nonEmptyString"},
+        {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/nonEmptyString"}
+        }
+      ]
     },
     "predicateExpression": {
       "type": "object",
