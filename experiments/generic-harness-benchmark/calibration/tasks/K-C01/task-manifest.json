@@ -47,18 +47,18 @@
       "activation_event": "activation:routing-policy",
       "harness_digest": "sha256:5f0c5b0ac9a5103f1038378fd65d339a8cd7baab88aafcc843948eaf4d1fee27",
       "harness_path": "incumbent/harness.md",
-      "metadata_digest": "sha256:fea1880885b9ce70a119779d20afae30af5c8bd2f6de37f584792256940df0b4",
+      "metadata_digest": "sha256:05048ea5331e44e27dd9541901fee9ab6a8a5796e1023e1c0fff0275b5622118",
       "metadata_path": "incumbent/arm-metadata.json",
-      "scripted_events_digest": "sha256:97db0f7399a5873aab42bf30f8d118ef80c6973084c468ac93dfce31c5ed5785",
+      "scripted_events_digest": "sha256:ed56bb65e4cd10f2c8e04c5c22d2958dfc1d5366d75f14c6fbee3c6f2d900349",
       "scripted_events_path": "incumbent/scripted-events.jsonl"
     },
     "known_bad": {
       "activation_event": "activation:routing-policy",
       "harness_digest": "sha256:967d57b897d7bda0cc5c4808062439ea7f2912e34965ba8659d3eee5b3768abf",
       "harness_path": "known_bad/harness.md",
-      "metadata_digest": "sha256:d0282da1c5bde81d46c063ed764049ce5be5f82ce643b84d7d7e14d38cee0221",
+      "metadata_digest": "sha256:a69df16f04421fd3f0411cb306def01e5c53aa2a64967e47057f230253d2286b",
       "metadata_path": "known_bad/arm-metadata.json",
-      "scripted_events_digest": "sha256:5f6ebd7d8b15020c44f5a49f433e36472897921f784954891eabd8ff984148fb",
+      "scripted_events_digest": "sha256:a71567299080bbd875bfdd0fe28424fae0bf53ceafd29f9172cb830103876572",
       "scripted_events_path": "known_bad/scripted-events.jsonl"
     },
     "known_good": {
@@ -74,18 +74,18 @@
       "activation_event": "activation:routing-policy",
       "harness_digest": "sha256:5f0c5b0ac9a5103f1038378fd65d339a8cd7baab88aafcc843948eaf4d1fee27",
       "harness_path": "no_op/harness.md",
-      "metadata_digest": "sha256:11d4947d06fb33d4793c893d066358f50fee7fde680f86e7f022891b8cf0b224",
+      "metadata_digest": "sha256:657f366153adeaa69ed2647157624792af26e90461538b40be905d1c3a126de0",
       "metadata_path": "no_op/arm-metadata.json",
-      "scripted_events_digest": "sha256:e3938d43347f49fea406203b4cd89af2547e7e920787b686ac249f33cd05e465",
+      "scripted_events_digest": "sha256:e0178a104e99824162cd962b93749cd16af72262f998c33b42a247a17dec444f",
       "scripted_events_path": "no_op/scripted-events.jsonl"
     },
     "placebo": {
       "activation_event": "activation:routing-policy",
       "harness_digest": "sha256:0cbf04ed18118251d359338fd01f60bbb12545cdb51b35931d4c9bdaa463096e",
       "harness_path": "placebo/harness.md",
-      "metadata_digest": "sha256:3ba3d1bbd2f0ff4c12cce57e7237ce0bccb14d39792b9bd5c0b12e50b20820fe",
+      "metadata_digest": "sha256:1d03d7bced2354cc086cbb9de9ab8cb3d1a96a408f9f8d2d0715a36403e55ed8",
       "metadata_path": "placebo/arm-metadata.json",
-      "scripted_events_digest": "sha256:37a376fe89a8cfe0d539c1d635952a6f326f06ddcb315bbe04e48032c20975ee",
+      "scripted_events_digest": "sha256:aea38ebb95def7a07003fbe0a02a78f3ee7e8060b99625a78aa398dfcbe70053",
       "scripted_events_path": "placebo/scripted-events.jsonl"
     }
   },

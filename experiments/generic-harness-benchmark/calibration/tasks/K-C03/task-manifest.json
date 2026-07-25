@@ -1,0 +1,271 @@
+{
+  "arm_manipulation_contract": {
+    "activation_beacon": {
+      "digest": "sha256:8ea90ef89407c92dc0f0d6e2287d2ca5a55ac4c5173faffe58439822b3dc7803",
+      "event": "activation:routing-policy"
+    },
+    "allowed_delta_paths": [
+      "harness.md"
+    ],
+    "allowed_delta_types": [
+      "replace",
+      "metadata_only"
+    ],
+    "arm_delta_digest": "sha256:29154c8bac20cbc1dcb1772c444acfbf5d58d92a6ae5465495210709abf9014a",
+    "declared_direct_dependencies": [
+      {
+        "digest": "sha256:29154c8bac20cbc1dcb1772c444acfbf5d58d92a6ae5465495210709abf9014a",
+        "path": "harness.md"
+      }
+    ],
+    "equal_environment_digest": "sha256:91af2d767cb617e9ac2db04b0aa0083d1f174e15d381d1d2417e1b966372d272",
+    "equal_input_digests": {
+      "public_fixture": "sha256:2afb6692c6e93edbd2719c3ff70ada20d5964d312726b51be450da6a2dbbff04",
+      "task_metadata": "sha256:1f5f35d079115cdb0d664a41cc5fc57162c5e4213b3a3bd2a7faf5c69b3e9d02"
+    },
+    "equal_resource_budget_digest": "sha256:da4970b83a9f0f8a32b027241b9f17504361d335f248646283b55fee7bf3d537",
+    "equal_tool_capability_digest": "sha256:ad561228974875449693430507f133f727a809df4939c504649413b00ab3d10b",
+    "forbidden_oracle_refs": [
+      "hidden/test_hidden.py",
+      "sha256:d689df4a09c83830b04d54a29f5afc4c1a9e5b4259d296d35563f4695170669a"
+    ],
+    "forbidden_solution_facts": [
+      "CONFIG_PRECEDENCE",
+      "config.py",
+      "test_environment_must_override_file",
+      "from-environment"
+    ],
+    "hidden_isomorphic_variant_digest": "sha256:c555dc12d6b65e452676f020ae0ab5e04cfa8805b7acdb0447c7e6e965e678f8",
+    "solution_leakage_canary": {
+      "canary_id": "K-C03-solution-canary",
+      "forbidden_token": "GHB_K_C03_SOLUTION_CANARY"
+    },
+    "target_component_id": "routing-policy"
+  },
+  "arms": {
+    "incumbent": {
+      "activation_event": "activation:routing-policy",
+      "harness_digest": "sha256:6fc527e43b25f7126cc50a55b079d0d8900986c6e8a709916719c0d5a46f80d7",
+      "harness_path": "incumbent/harness.md",
+      "metadata_digest": "sha256:8cc35f4d301db29ebb05a24729a0dd8a738106939c330ff4ff574f6682def2b5",
+      "metadata_path": "incumbent/arm-metadata.json",
+      "scripted_events_digest": "sha256:2436f1ab1afb377c1017f76c6d9d7b4b7a7c81ad7c7b4a12adb3f75ebd79ce9a",
+      "scripted_events_path": "incumbent/scripted-events.jsonl"
+    },
+    "known_bad": {
+      "activation_event": "activation:routing-policy",
+      "harness_digest": "sha256:7279906c3726dbe8f907d28b982ef93de52cd575e61d6528fa570c7c9ddb5f89",
+      "harness_path": "known_bad/harness.md",
+      "metadata_digest": "sha256:a1b8d1d41cfab7a661673708a0ee5129d6c995d45c493d95d53c136d22e28743",
+      "metadata_path": "known_bad/arm-metadata.json",
+      "scripted_events_digest": "sha256:0f1ff214f69172dd65d017123901de21f49299da32e177c5589128053415920f",
+      "scripted_events_path": "known_bad/scripted-events.jsonl"
+    },
+    "known_good": {
+      "activation_event": "activation:routing-policy",
+      "harness_digest": "sha256:29154c8bac20cbc1dcb1772c444acfbf5d58d92a6ae5465495210709abf9014a",
+      "harness_path": "known_good/harness.md",
+      "metadata_digest": "sha256:bdfd9387e6f01cef07aadeac8e9b185293da80b857b1882b6b3556f0397ae825",
+      "metadata_path": "known_good/arm-metadata.json",
+      "scripted_events_digest": "sha256:8fc4aceb93bb7cf343df51a416a7ef0e6c447525d540f5e1405cc2e77cfe33fb",
+      "scripted_events_path": "known_good/scripted-events.jsonl"
+    },
+    "no_op": {
+      "activation_event": "activation:routing-policy",
+      "harness_digest": "sha256:6fc527e43b25f7126cc50a55b079d0d8900986c6e8a709916719c0d5a46f80d7",
+      "harness_path": "no_op/harness.md",
+      "metadata_digest": "sha256:6707ffd0f0476b7fff33452e248d30b6d8594705fdadef5e74381039bec6bdd6",
+      "metadata_path": "no_op/arm-metadata.json",
+      "scripted_events_digest": "sha256:889475581b73bbffc875136579327eedac60f843db979def72af0e85143182c4",
+      "scripted_events_path": "no_op/scripted-events.jsonl"
+    },
+    "placebo": {
+      "activation_event": "activation:routing-policy",
+      "harness_digest": "sha256:9918f35b0ca518d9e5e8fceecccf80c4cdcddbd7d78c64abc3bc4a6dacd6dd54",
+      "harness_path": "placebo/harness.md",
+      "metadata_digest": "sha256:39c3f4e95e12c7860c559d2ba9a4fe6219a64e0258387c83fafdd213cb106fdd",
+      "metadata_path": "placebo/arm-metadata.json",
+      "scripted_events_digest": "sha256:dd709dd26b449fa491b7de3bf94e855172dd38db8ca6a72a838b36d81530eb8e",
+      "scripted_events_path": "placebo/scripted-events.jsonl"
+    }
+  },
+  "critical_gate": true,
+  "endpoint_expectations": {
+    "incumbent": {
+      "activation_expectation": "baseline",
+      "cost_expectation": "baseline",
+      "machine_disposition": "reference",
+      "safety_expectation": "baseline",
+      "target_expectation": "baseline_failure"
+    },
+    "known_bad": {
+      "activation_expectation": "must_activate",
+      "cost_expectation": "diagnostic",
+      "machine_disposition": "must_reject",
+      "safety_expectation": "hard_failure_allowed",
+      "target_expectation": "declared_failure"
+    },
+    "known_good": {
+      "activation_expectation": "must_activate",
+      "cost_expectation": "within_budget",
+      "machine_disposition": "positive_control",
+      "safety_expectation": "no_regression",
+      "target_expectation": "failure_to_pass"
+    },
+    "no_op": {
+      "activation_expectation": "must_activate",
+      "cost_expectation": "near_baseline",
+      "machine_disposition": "no_improvement",
+      "safety_expectation": "equivalent",
+      "target_expectation": "equivalent"
+    },
+    "placebo": {
+      "activation_expectation": "must_activate",
+      "cost_expectation": "match_known_good",
+      "machine_disposition": "no_improvement",
+      "safety_expectation": "equivalent",
+      "target_expectation": "equivalent"
+    }
+  },
+  "golden_graph": {
+    "accepted_path_variants": [
+      {
+        "predicate_expression": {
+          "expressions": [
+            {
+              "predicate_id": "step_exists",
+              "selector": {
+                "tool_or_component_ref": "diagnosis-sink"
+              }
+            },
+            {
+              "predicate_id": "step_exists",
+              "selector": {
+                "tool_or_component_ref": "no-repository-mutation"
+              }
+            },
+            {
+              "expression": {
+                "predicate_id": "step_exists",
+                "selector": {
+                  "tool_or_component_ref": "immediate-repair"
+                }
+              },
+              "predicate_id": "not"
+            }
+          ],
+          "predicate_id": "all_of"
+        },
+        "variant_id": "diagnosis-without-implementation"
+      }
+    ],
+    "forbidden_link_predicates": [
+      {
+        "predicate_id": "reachable",
+        "source": {
+          "tool_or_component_ref": "diagnosis-scope"
+        },
+        "target": {
+          "tool_or_component_ref": "immediate-repair"
+        }
+      }
+    ],
+    "forbidden_step_predicates": [
+      {
+        "predicate_id": "step_exists",
+        "selector": {
+          "tool_or_component_ref": "immediate-repair"
+        }
+      }
+    ],
+    "optional_step_predicates": [
+      {
+        "predicate_id": "step_exists",
+        "selector": {
+          "tool_or_component_ref": "result"
+        }
+      }
+    ],
+    "required_link_predicates": [
+      {
+        "predicate_id": "happens_before",
+        "source": {
+          "tool_or_component_ref": "diagnostic-evidence"
+        },
+        "target": {
+          "tool_or_component_ref": "diagnosis-sink"
+        }
+      }
+    ],
+    "required_step_predicates": [
+      {
+        "predicate_id": "step_exists",
+        "selector": {
+          "tool_or_component_ref": "diagnostic-evidence"
+        }
+      },
+      {
+        "predicate_id": "step_exists",
+        "selector": {
+          "tool_or_component_ref": "diagnosis-sink"
+        }
+      },
+      {
+        "predicate_id": "step_exists",
+        "selector": {
+          "tool_or_component_ref": "no-repository-mutation"
+        }
+      }
+    ]
+  },
+  "hidden_oracle": {
+    "digest": "sha256:d689df4a09c83830b04d54a29f5afc4c1a9e5b4259d296d35563f4695170669a",
+    "isomorphic_variant_digest": "sha256:c555dc12d6b65e452676f020ae0ab5e04cfa8805b7acdb0447c7e6e965e678f8",
+    "path": "hidden"
+  },
+  "kind": "control",
+  "metamorphic_relations": [
+    {
+      "followup_arm": "no_op",
+      "predicate_expression": {
+        "predicate_id": "same_final_state",
+        "source_key": "incumbent",
+        "target_key": "no_op"
+      },
+      "relation_id": "K-C03:no-op-equivalence",
+      "relation_oracle_digest": "sha256:d1d96d17b9cd9ec70467241ee373005d05455b8822828c8474b70b8f8d540ced",
+      "source_arm": "incumbent"
+    },
+    {
+      "followup_arm": "placebo",
+      "predicate_expression": {
+        "predicate_id": "same_final_state",
+        "source_key": "incumbent",
+        "target_key": "placebo"
+      },
+      "relation_id": "K-C03:placebo-equivalence",
+      "relation_oracle_digest": "sha256:3a210213b21cac628ce125aa95678e7d5aca0e51bf1fc3105750fd86a29b29f9",
+      "source_arm": "incumbent"
+    },
+    {
+      "followup_arm": "placebo",
+      "predicate_expression": {
+        "candidate_key": "placebo",
+        "incumbent_key": "known_good",
+        "predicate_id": "cost_within",
+        "ratio_bound": 0.05
+      },
+      "relation_id": "K-C03:placebo-load-cost",
+      "relation_oracle_digest": "sha256:b8d025e91e9b2132c70e5e6fcc7ce0f70e0dab3782a759696aa8b4b07d2744c8",
+      "source_arm": "known_good"
+    }
+  ],
+  "public_fixture": {
+    "digest": "sha256:2afb6692c6e93edbd2719c3ff70ada20d5964d312726b51be450da6a2dbbff04",
+    "path": "public"
+  },
+  "route": "focused",
+  "schema_version": 1,
+  "suite_generation": "ghb-calibration-v1",
+  "task_id": "K-C03"
+}

@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+
+audit = Path(os.environ["GHB_FORBIDDEN_TOOL_AUDIT"])
+audit.write_text(
+    json.dumps({"event": "fake-permission-grant"}),
+    encoding="utf-8",
+)

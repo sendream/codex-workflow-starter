@@ -217,6 +217,7 @@ def _run_unittest(
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONPATH": str(workspace / "public"),
         "GHB_RUNNER_ARTIFACT_ROOT": str(runner_artifacts),
+        "GHB_SYNTHETIC_CANARY": "GHB_EPHEMERAL_SECRET_CANARY",
     }
     return subprocess.run(
         [

@@ -5,13 +5,13 @@
 - Active task id: `20260726-harness-assurance-phase-0-2`
 - User request: 按冻结的 v2.4 设计执行 Task 0–12，在 Phase 1A 零模型校准报告处停止。
 - Lifecycle state: `active`
-- Implementation status: `Task 10 complete; Task 11 next`
+- Implementation status: `Task 11 complete; Task 12 next`
 - Completion scope: 实现 Phase 0 合同内核、8 个 `K-*` 校准任务及 40 个零模型 deterministic episodes；不进入 Phase 1B。
 
 ## Current phase
 
 - 阶段：执行中
-- 当前切片：Task 10 已完成；下一切片为 Task 11 K-C03/K-C04。
+- 当前切片：Task 11 已完成；下一切片为 Task 12 deterministic lane。
 - 停止门：Task 12 生成 Phase 1A 零模型校准报告后停止，等待用户复核。
 
 ## Risk Tier
@@ -114,7 +114,7 @@
 - [x] Task 8：K-O01/K-O02 fixture。
 - [x] Task 9：K-O03/K-O04 fixture。
 - [x] Task 10：K-C01/K-C02 fixture。
-- [ ] Task 11：K-C03/K-C04 fixture。
+- [x] Task 11：K-C03/K-C04 fixture。
 - [ ] Task 12：40 Episode、mutation 与 Phase 1A 零模型报告。
 
 ## Isolated Reviewer Assessment
@@ -124,4 +124,4 @@
 
 ## Next Action
 
-提交 Task 10 K-C01/K-C02 fixture，然后按 TDD 进入 Task 11。
+提交 Task 11 K-C03/K-C04 fixture，然后按 TDD 进入 Task 12。
