@@ -4,7 +4,7 @@
 
 - Active task id: `20260726-harness-assurance-phase-0-2`
 - Lifecycle state: `active`
-- Current phase: Task 7 complete; Tasks 8–11 next
+- Current phase: Task 8 complete; Task 9 next
 - Overall status: v2.4 implementation authorized for Task 0–12; stop at Phase 1A zero-model report.
 
 ## Authorization Boundary
@@ -34,7 +34,8 @@
 | Task 5 Arm Manipulation Preflight | pass | 10 个测试覆盖 Treatment Bundle、答案/Oracle 泄漏、能力/预算/环境漂移、未声明文件、路径逃逸、No-op/Placebo、Activation、隐藏同构变体和 scripted-output 隔离。 |
 | Task 6 HTEC Evidence | pass | 13 个测试覆盖多轴结果、轨迹降级、partial order、source/anchor tamper、symlink、redaction、closure、causal inflation 和 Producer 完整度误报。 |
 | Task 7 finite Claims/Attestation | pass | 9 个测试覆盖精确八类 Claim、pass/fail/inconclusive、独立失效、defeater、M2/authority 禁止、来源/expiry、Predicate/Crosswalk drift 和字节级重建。 |
-| Task 8–12 | pending | 尚未创建 8 个 fixture 或运行 Phase 1A。 |
+| Task 8 K-O01/K-O02 | pass | 两个 Outcome 任务、10 组 Arm、public/hidden oracle、Operations/scripted digest binding、Treatment Preflight 和同构机制已通过。 |
+| Task 9–12 | pending | 尚未创建其余 6 个 fixture 或运行 Phase 1A。 |
 
 ## Isolated Reviewer
 
@@ -92,7 +93,8 @@
 | Task 5 Arm preflight | pass | focused suite 14/14；五类 Arm 预检与冻结 scientific contract 同时通过。 |
 | Task 6 HTEC evidence | pass | focused suite 31/31（Evidence 13、Predicate 14、Scientific Contract 4）。 |
 | Task 7 finite Claims/Attestation | pass | focused suite 30/30（Claims 9、Evidence 13、Schema 8）。 |
-| Task 8–12 tests | pending | 尚未开始。 |
+| Task 8 K-O01/K-O02 fixtures | pass | focused suite 20/20；其中 2 个 fixture conformance 测试覆盖 10 个隔离 Arm 的 public/hidden oracle。 |
+| Task 9–12 tests | pending | 尚未开始。 |
 | Phase 1A report | pending | 授权终点；不得提前声称通过。 |
 
 ## Final Evidence Ledger
@@ -131,7 +133,7 @@
 | category | files / source | status | notes |
 |---|---|---|---|
 | repo / branch / base | `/home/lsy/code/codex-workflow`, `main`, `7f255f4` start | checked | no branch/worktree created |
-| task-owned changes | `experiments/generic-harness-benchmark/`、根三文件 | in progress | Task 0–6 已提交；Task 7 待提交。 |
+| task-owned changes | `experiments/generic-harness-benchmark/`、根三文件 | in progress | Task 0–7 已提交；Task 8 待提交。 |
 | pre-existing dirty files | none | checked | 当前变更均属于本轮授权范围。 |
 | generated artifacts | `.agents/tasks/20260725-generic-harness-benchmark-design/` | committed | durable historical archive |
 | deployment package | none | checked | no deploy |
@@ -139,4 +141,4 @@
 
 ## Next Action
 
-提交 Task 7 finite Claims and Attestation，然后进入 Tasks 8–11 fixture TDD。
+提交 Task 8 K-O01/K-O02 fixture，然后进入 Task 9 K-O03/K-O04 TDD。

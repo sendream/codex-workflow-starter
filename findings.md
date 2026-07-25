@@ -4,7 +4,7 @@
 
 - Active task id: `20260726-harness-assurance-phase-0-2`
 - Lifecycle state: `active`
-- Current phase: Task 7 complete; Tasks 8–11 next
+- Current phase: Task 8 complete; Task 9 next
 
 ## Current Findings
 
@@ -24,6 +24,7 @@
 | F12 | Arm 等价不能只比较声明字段；还必须验证实际加载文件、目录清单和脚本化 evaluator 输出的隔离。 | Preflight 同时绑定 Treatment Bundle、加载摘要、public/tool/resource/environment 摘要、路径安全、Activation Beacon 与 hidden isomorphic variant；任一漂移使 generation 失去资格。 |
 | F13 | Evidence 完整度是按依赖主张派生的属性，不是 Producer 可声明的全局真值。 | Validator 独立派生 execution/outcome/trajectory，按 tampered > conflicted > unavailable > partial > complete 处理；轨迹缺口不反向删除有效 Outcome。 |
 | F14 | Digest/Provenance 只有和有限 Claim 规则、来源闭包及重建绑定时才构成可用证据。 | 首版只支持八类 M0/M1 Claim；Attestation 必须由 frozen inputs、通过的 Claim、十类 gate source 和 source manifest 重建，且固定为 `local-unsigned`。 |
+| F15 | 校准任务的脚本化结果若未与独立 Operations 摘要绑定，可能被误当成 Arm 能力或在生成后漂移。 | 每个 Arm 的 Runner-only `operations.json` 由首条 scripted event 摘要绑定；Treatment Bundle 仅包含 Harness，Task Agent 临时工作区只复制 public fixture。 |
 
 ## Decisions
 
@@ -52,7 +53,7 @@
 | Crosswalk 条件重叠或无覆盖 | exhaustive table-driven test，要求 event class 恰好匹配一行 | open |
 | Known-good 通过答案或额外能力获胜 | solution leakage canary、hidden isomorphic variant、四类 equality digest | mitigated by Task 5 preflight; awaits 8-task fixtures |
 | Attestation 只有摘要但来源已删除 | Evidence 与 Attestation 均已绑定 regular-file、digest、retention、closure 和 byte-for-byte rebuild；仍待 Phase 1A 真实工件验证 | mitigated in kernel; pending end-to-end |
-| deterministic fixture 过度同构实现 | 隐藏 Oracle、mutation、negative arms 与独立 test vector | open |
+| deterministic fixture 过度同构实现 | K-O01/K-O02 已有隐藏同构 variant、negative arms 和独立 public/hidden oracle；其余六任务及 mutation 待实现 | partially mitigated |
 | 40 个 Episode 通过仍被误读为一般有效性 | 报告只允许 M0，M1/Phase1B 不运行 | open |
 
 ## Knowledge Promotion
