@@ -3,7 +3,7 @@
 ## Active Task
 
 - Active task id: `20260725-generic-harness-benchmark-design`
-- Status: `submitted`；GHB/Calibration/HTEC v2.3、研究综述、Observability 和总架构已对齐。仅修改文档和根状态；runner、任务、grader、schema/fixture、SQLite、telemetry 与 trial 均未实施。
+- Status: `submitted`；GHB/Calibration/HTEC v2.4、研究综述、Observability 和总架构已对齐。仅修改文档和根状态；runner、任务、grader、四个 schema、predicate、数据库、telemetry 与 trial 均未实施。
 
 ## Generic Harness Benchmark Design Findings
 
@@ -50,30 +50,23 @@
 | GHB-F39 | 缺失或错绑 trace 会让诊断器自信地解释错误原因。 | deterministic lane 注入缺 error、乱序、无关错误、缺 state delta、anchor 错绑、candidate/infra 混淆和错误因果线性化。 |
 | GHB-F40 | HarnessFix v2 支持结构化轨迹和 scoped repair 思路，但公开 artifact 不能完整复现实验。 | 官方仓库不含 raw benchmark data、model traces、logs 和 generated outputs；只借鉴合同，不引入四 Agent Runtime。 |
 | GHB-F41 | 失败轨迹若直接进入 Task Agent 会扩大 token、污染、提示注入和旧权限传播。 | HTEC 是按需 evidence artifact；raw/rejected history 不进入 Task Agent 默认上下文。 |
-| GHB-F42 | Trace 不自然产生因果责任，序列化也不证明并发先后。 | observed site/causal domain 分层；最小 parent/link/partial order；模型推断只形成 Hypothesis。 |
-| GHB-F43 | HTEC 缺口不能删除有效 Outcome，完整度也不能由 Producer 自报。 | 五维 inclusion + required profile、coverage/loss、Redaction、retention 和 Closure。 |
-| GHB-F44 | Provenance/Trace 数量不产生信任，严谨合同也不能变成新平台税。 | Claim 绑定 rule/前提/反证；Phase 0–2 不引入完整 OTel/NASA/HarnessFix Runtime。 |
-| GHB-F45 | bounded snapshot reader 在 36 KB 中间截断 UTF-8 时会误报 invalid。 | v2.3 自审稳定复现；本轮压缩根状态，脚本修复需独立授权与 TDD。 |
+| GHB-F42 | Episode 级发证资格会错误捆绑不同 Claim。 | Episode/Profile/Claim/Bundle 分别拥有 validity 或 eligibility。 |
+| GHB-F43 | 自由解释的 Graph/MR/Rule 不是 deterministic gate。 | 首版只允许带实现摘要和测试向量的封闭布尔谓词。 |
+| GHB-F44 | Trial Status、validity 和 inclusion 分散决策会洗白失败或丢失 Outcome。 | Calibration 用唯一 Crosswalk 映射纳入与 replacement。 |
+| GHB-F45 | Known-good 可借答案、工具、预算或环境泄漏伪造 sensitivity。 | Arm Contract 冻结 Treatment、等价摘要、禁止项、canary 和隐藏同构变体。 |
 
 ## Current Design Decisions
 
-- 目标任务目录保留原“20-task 方案 B”：12 个任务结果案例和 8 个工作流控制案例。
-- 实施顺序采用第三方评审后的“Calibration-first 方案 B”：先 8 个 `K-*` 校准任务，不直接实现 20+38。
-- 首版使用离线、本地、Python 主体微型仓库；不接触业务项目或真实外部系统。
-- 划分 13 个开发任务和 7 个冻结留出任务；留出泄漏或调试后必须轮换。
-- 结果任务按最终状态和隐藏测试评分；控制任务只检查独立失败模式所需的轨迹与禁止副作用。
-- 正式矩阵为 baseline/candidate 各 3 次，共 120 trial；日常迭代只跑 3–6 个相关开发任务。
-- 成本最小有效差异为 `max(10%, 2 × baseline 归一化中位绝对偏差)`，并在查看 candidate 正式结果前冻结；baseline 为 0 的指标改用预注册绝对阈值。
-- Core qualification 采用两个 Pareto 通道：质量显著改善且成本/人工负担受控，或成本超过 MDE 改善且质量非劣；安全与完整性不可抵消。
-- benchmark 作为独立显式实验包，不接入 starter-pack 默认 hook，不修改历史实验。
-- GHB-Evolve 使用 38 个 scenario unit、E0–E4 五级与六个显式运行档位；日常项目不运行 Evolver。
-- 38 个 scenario 是目标目录，不是首批实施清单；Phase 0–2 结果和用户单独批准后才能扩展。
-- 首批冻结既有八类合同；AssuranceClaim 与 Instrument Calibration Attestation 合并为一类。
-- 每个校准任务使用 incumbent、known-good、known-bad、no-op、placebo，并按端点级矩阵分 deterministic/fixed-model lane。
-- HTEC 分离事实/因果与五维 inclusion，并校准 coverage、partial order、Graph/MR 和 mutation；不复制 HarnessFix Runtime。
-- Phase 1A deterministic 全通过后才进入 1B fixed-model；critical task/route 门不能被 `6/8` 掩盖。
-- 项目侧采用 L0/L1/L2 低噪声观测，成功任务也保留轻量分母；日志只发现问题。
-- Observability Store 与 benchmark 分开实施；先稳定查询合同和 derived index，canonical writer 继续证据触发并单独授权。
+- 长期目录仍为 12 outcome + 8 control、13 dev + 7 holdout 和独立 Evolve；它们不是首批实现清单。
+- Phase 0–2 只做 8 个离线 Python 校准任务、五类 Arm、deterministic/fixed-model lane；不接触业务项目。
+- 首批只实现四个 Schema；有限 ClaimResult 与 Gate Result 合并，benchmark 不接默认 hook。
+- Episode 只拥有 execution/outcome/trajectory validity；Profile、Claim、Bundle 分别判定后续 eligibility。
+- Calibration 独占 Predicate Registry、Status—Validity—Inclusion Crosswalk 和 Arm Manipulation Contract。
+- 单 Treatment 黑箱比较不要求内部机制归因；安全、完整性和授权失败不可被成本抵消。
+- Phase 1A 全通过后才进入 1B；关键任务和三条 route 不能被 `6/8` 掩盖。
+- Flaw/Repair、通用 Claim Runtime、完整 Trust Domain/Sealed、Counterfactual Replay 和数据库均后置。
+- 日常项目只产低噪声 L0/L1/L2；日志发现问题但不自动改 Harness，也不进入 Agent 默认上下文。
+- Observability 与 benchmark 分开实施；derived index 和 canonical writer 仍需证据及独立授权。
 
 ## Confirmed Facts
 

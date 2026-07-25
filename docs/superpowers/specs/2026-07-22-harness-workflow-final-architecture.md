@@ -1,10 +1,10 @@
 # Harness 工作流最终架构
 
-> 版本：1.3，2026-07-25
+> 版本：1.4，2026-07-25
 >
 > 状态：已获架构确认；本文件是后续改造的**权威目标设计**，不是运行时指令，也不直接改变 `starter-pack/` 行为。
 >
-> 与后续规格的关系：本文件取代 [工作流成本优化目标设计（v2）](2026-07-22-workflow-cost-optimization-design.md) 作为工作流总体架构入口；[通用 Harness Benchmark v2.3](2026-07-25-generic-harness-benchmark-design.md) 负责 Core/Evolve 目标协议，[Harness Change Assurance Calibration-first v2.3](2026-07-25-harness-change-assurance-calibration-design.md) 负责首个 Phase 0–2 实施边界、AssuranceClaim 与 Attestation，[Harness Trajectory Evidence Contract v2.3](2026-07-25-harness-trajectory-evidence-contract-design.md) 负责观测事实、覆盖、部分序、失败/恢复/正确拒绝与组件锚点，[Workflow Observability Store](2026-07-25-workflow-observability-store-design.md) 负责项目观测与存储。流程税审计和 48-trial 实验仍保留为不可改写的历史证据。
+> 与后续规格的关系：本文件取代 [工作流成本优化目标设计（v2）](2026-07-22-workflow-cost-optimization-design.md) 作为工作流总体架构入口；[通用 Harness Benchmark v2.4](2026-07-25-generic-harness-benchmark-design.md) 负责 Core/Evolve 目标协议，[Harness Change Assurance Calibration-first v2.4](2026-07-25-harness-change-assurance-calibration-design.md) 负责首个 Phase 0–2 实施边界、Predicate Registry、Trial Crosswalk、Arm Manipulation、AssuranceClaimResult 与 Attestation，[Harness Trajectory Evidence Contract v2.4](2026-07-25-harness-trajectory-evidence-contract-design.md) 负责观测事实、覆盖、部分序、失败/恢复/正确拒绝与组件锚点，[Workflow Observability Store](2026-07-25-workflow-observability-store-design.md) 负责项目观测与存储。流程税审计和 48-trial 实验仍保留为不可改写的历史证据。
 > 适用范围：仅限本多项目工作流方案仓库。未经逐项目授权，不修改全局 Codex Home、真实业务项目、部署或外部系统。
 
 ## 1. 执行摘要
@@ -60,14 +60,16 @@ Harness Change Assurance 同时使用最终状态和有界轨迹证据。轨迹�
 
 ## 3. 证据模型与调研结论
 
-### 3.1 证据优先级
+### 3.1 决策证据等级
 
-| 等级 | 来源 | 可用于什么 | 不可用于什么 |
+| 决策等级 | 来源 | 可用于什么 | 不可用于什么 |
 |---|---|---|---|
 | A | 当前任务中的可复现命令、代码、测试、工件和冻结对照实验 | 决定本仓库是否保留或改造机制 | 推断未测试业务项目的收益 |
 | B | 官方工程文档、协议规范、同行评审论文或可审计开源实现 | 形成架构原则、风险模型和试点假设 | 直接复制对方阈值、组织流程或效果数字 |
 | C | 厂商案例、维护者博客、个人经验、预印本 | 发现可能的失败模式和反例 | 作为默认 gate 或性能承诺 |
 | D | 未验证的文章、社媒主张、模型输出 | 生成检索线索 | 作为范围、权限或交付依据 |
+
+本节 A–D 只表示“本仓库决策证据等级”。研究综述使用独立的 `R-*` 研究资料等级，两者不得按字母直接换算。
 
 当前本仓库最强的本地量化证据是 [流程税与模型放大审计](2026-07-19-real-task-flow-tax-model-amplification-audit-report.md) 与 [48-trial 受控实验](2026-07-21-workflow-cost-ab-experiment-results.md)：同一请求下，较高 reasoning 的中位 token 增加 41.0%；full workflow bundle 相对 focused baseline 的中位 token 增加 305.9%，质量没有观察到提升；固定只读 delegation 未带来墙钟收益。它们支持“默认路径做减法”，但不能替代真实业务项目回归。
 
@@ -425,12 +427,12 @@ MCP 的 `readOnly`、`destructive`、`idempotent`、`openWorld` 等 annotation �
   -> Outcome evaluator + 可选 FlawHypothesis
   -> 隔离实验室复现、对照与受限候选
   -> selection / sealed（仅后续证据等级）
-  -> AssuranceClaim + attestation / qualification
+  -> AssuranceClaimResult + attestation / qualification
   -> 授权项目 probation
   -> 独立 starter-pack 变更与显式升级
 ```
 
-项目日志只用于发现问题和形成假设，不直接证明因果收益；日常项目不运行 Evolver。HTEC 是按需派生证据，不是新的默认日志、数据库或 Task Agent Memory；正确拒绝、安全停止和恢复成功不能被当作待修复失败。Outcome、Trajectory、Attribution 与 Attestation 分别判定，轨迹不完整不得删除有效 Outcome。HTEC 只规范 Evidence，资格内核用预注册规则、前提、Defeater 和反证形成有限 AssuranceClaim。统一存储、artifact、迁移和脱敏导出由 [Workflow Observability Store](2026-07-25-workflow-observability-store-design.md) 定义。
+项目日志只用于发现问题和形成假设，不直接证明因果收益；日常项目不运行 Evolver。HTEC 是按需派生证据，不是新的默认日志、数据库或 Task Agent Memory；正确拒绝、安全停止和恢复成功不能被当作待修复失败。Episode 的 execution/outcome/trajectory validity、Evidence Profile/Claim eligibility 和 Attestation Bundle validity 分层判定，轨迹不完整不得删除有效 Outcome。HTEC 只规范 Evidence，资格内核用预注册规则、前提、Defeater 和反证形成有限 AssuranceClaimResult。统一存储、artifact、迁移和脱敏导出由 [Workflow Observability Store](2026-07-25-workflow-observability-store-design.md) 定义。
 
 ### 7.2 评测规则
 
@@ -438,7 +440,7 @@ MCP 的 `readOnly`、`destructive`、`idempotent`、`openWorld` 等 annotation �
 - 先校准测量仪器，再扩展任务：首批只运行 8 个 `K-*` 校准任务和 known-good/known-bad/no-op/placebo，不直接实施 20+38。
 - 五类 arm 按 outcome/control/safety/activation/trajectory/cost 的端点级矩阵判定，不使用可抵消硬失败的全局排序。
 - K-O04、K-C02、K-C03、K-C04 是首批 critical calibration task；进入 Phase 2 还要求 fast/focused/assured route coverage 和至少 6/8，总量门不能掩盖关键任务失败。
-- Phase 1A Deterministic Lane 先校准 Golden Evidence Graph、Metamorphic Relation、trace mutation、正确拒绝、恢复路径、五维有效性、coverage/loss、partial order、Redaction、Evidence Closure、ComponentAnchor 和 AssuranceClaim；全部通过后才进入 Phase 1B Fixed-model Lane。
+- Phase 1A Deterministic Lane 先校准 Arm Manipulation、Predicate Registry、Trial Crosswalk、Golden Evidence Graph、Metamorphic Relation、trace mutation、正确拒绝、恢复路径、三个 validity、Profile/Claim eligibility、Bundle validity、coverage/loss、partial order、Redaction、Evidence Closure 和 ComponentAnchor；全部通过后才进入 Phase 1B Fixed-model Lane。
 - observed failure site 不能自动升级为 candidate causal domain；模型推断 link 不能冒充确定性事实，也不能成为因果或 Qualification Claim 的唯一或必要证据。
 - 未知根因不阻止由独立 deterministic Outcome、安全、成本和回归证据支持的静态资格，但不得附带未验证的因果主张。
 - capability eval 可用于探索边界；regression eval 对已承诺行为应近乎全通过。每个新触发规则至少有一个正向和一个“不应触发”的反向案例。
@@ -505,9 +507,9 @@ Harness Change Assurance 使用独立路线，不与上述 starter-pack 行为�
 - [工作流成本优化目标设计（v2，历史设计基线）](2026-07-22-workflow-cost-optimization-design.md)
 - [流程税与模型放大审计](2026-07-19-real-task-flow-tax-model-amplification-audit-report.md)
 - [48-trial 受控实验结果](2026-07-21-workflow-cost-ab-experiment-results.md)
-- [通用 Harness Benchmark v2.3](2026-07-25-generic-harness-benchmark-design.md)
-- [Harness Change Assurance Calibration-first v2.3](2026-07-25-harness-change-assurance-calibration-design.md)
-- [Harness Trajectory Evidence Contract v2.3](2026-07-25-harness-trajectory-evidence-contract-design.md)
+- [通用 Harness Benchmark v2.4](2026-07-25-generic-harness-benchmark-design.md)
+- [Harness Change Assurance Calibration-first v2.4](2026-07-25-harness-change-assurance-calibration-design.md)
+- [Harness Trajectory Evidence Contract v2.4](2026-07-25-harness-trajectory-evidence-contract-design.md)
 - [Workflow Observability Store](2026-07-25-workflow-observability-store-design.md)
 - [2026 Harness 与 Self-Evolution 证据综述](../../research/2026-harness-self-evolution-evidence-review.md)
 - [Harness Components / Control Ledger](../../../starter-pack/project/.agents/references/harness-components.md)
@@ -520,5 +522,5 @@ Harness Change Assurance 使用独立路线，不与上述 starter-pack 行为�
 - 设计冻结时未实施 TTY hook 修复、selector 重构、共享解析或 profile 降级；随后在 2026-07-22 完成了 Batch 1 / Task 1 的 TTY/stdin 协议修复与已应用 full overlay 回归。selector 重构、共享解析和 profile 降级仍未实施；文档不是行为改变的替代品。
 - 高风险安全机制的真实收益有历史证据，任何减法都必须先做范围受控的回归与消融，不能以静态重复计数直接删除。
 - HTEC 的已知路径 fixture 不能证明开放世界因果归因；unknown、unresolved、partial/conflicted/tampered 必须保留为正常结果。
-- AssuranceClaim 能显式约束“证据支持什么”，但不能凭结构化形式本身创造信任；来源闭包、验证身份、policy、反证和有效期都必须成立。
+- AssuranceClaimResult 能显式约束“证据支持什么”，但不能凭结构化形式本身创造信任；来源闭包、验证身份、policy、反证和有效期都必须成立。
 - partial order 与 OTel 风格字段只提供最小互操作语义，不等于引入完整 OTel Collector 或分布式追踪平台。

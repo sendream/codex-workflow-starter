@@ -4,7 +4,7 @@
 >
 > 性质：研究证据与设计判断，不是运行规范或实施授权。
 >
-> 对应规范：[通用 Harness Benchmark v2.3](../superpowers/specs/2026-07-25-generic-harness-benchmark-design.md)
+> 对应规范：[通用 Harness Benchmark v2.4](../superpowers/specs/2026-07-25-generic-harness-benchmark-design.md)
 
 ## 1. 研究问题与方法
 
@@ -15,14 +15,16 @@
 
 资料范围包括 2026 年会议论文、期刊综述、预印本、官方文档和开源实现。优先阅读论文正文、官方 proceedings/OpenReview/ACL Anthology、项目官方文档和代码仓库；个人转述只用于发现线索，不作为设计结论的唯一来源。
 
-证据按以下强度使用：
+研究资料按以下强度使用：
 
-| 等级 | 含义 |
+| 研究等级 | 含义 |
 |---|---|
-| A | 正式会议/期刊版本，实验与局限足以直接影响设计。 |
-| B | 2026 预印本，协议清楚且与本问题直接相关；结论作为假设和基准要求。 |
-| C | 开源/官方工程实践；用于接口、可复现和运维设计。 |
-| D | 间接相关或证据不足；只保留观察，不进入硬规则。 |
+| R-A | 正式会议/期刊版本，实验与局限足以直接影响设计。 |
+| R-B | 2026 预印本，协议清楚且与本问题直接相关；结论作为假设和基准要求。 |
+| R-C | 开源/官方工程实践；用于接口、可复现和运维设计。 |
+| R-D | 间接相关或证据不足；只保留观察，不进入硬规则。 |
+
+`R-*` 是研究资料等级，不与最终架构中的 A–D“决策证据等级”按字母换算；本地可复现实验、正式论文、官方协议和预印本仍需分别记录来源与局限。
 
 发表状态不是正确性的替代品。即使是正式论文，也要检查数据泄漏、对照预算、重复次数、候选选择、长期保留、安全和实现可得性。
 
@@ -73,7 +75,7 @@
 ### 3.1 Self-Evolving Agent Harnesses via Gated Semantic Quality-Diversity
 
 - 来源：[arXiv:2607.13683](https://arxiv.org/pdf/2607.13683)
-- 状态：2026-07 预印本，证据等级 B。
+- 状态：2026-07 预印本，研究等级 R-B。
 - 机制：冻结 task agent，由独立 evolver 修改 prompt、knowledge、runtime 和 config；以 `where × why` pathology archive 保存 gated elite。
 - 关键协议：deterministic code 负责采样、测量和 significance；候选 default-off；使用 preflight、validity、activation 和 paired evidence；进化结束后 sealed test 只评分一次。
 - 价值：明确区分“生成候选”和“给候选记功”，证明 pathology archive 与跨 cell 重组是比 task-id 记忆更合理的研究方向。
@@ -86,7 +88,7 @@
 ### 3.2 Rethinking the Evaluation of Harness Evolution for Agents
 
 - 来源：[arXiv:2607.12227](https://arxiv.org/pdf/2607.12227)
-- 状态：2026-07 预印本，证据等级 B。
+- 状态：2026-07 预印本，研究等级 R-B。
 - 贡献：在匹配反馈和推理预算下，将 harness evolution 与 parallel sampling、sequential refinement 对照。
 - 关键结果：同集搜索/评测会高估收益；在 Terminal-Bench 2.1 上，harness evolution 多数设置不优于 test-time scaling；分离搜索/测试后平均收益很小。
 - 局限：其基础设施异常计分方式与缺失非随机问题仍可讨论。
@@ -98,7 +100,7 @@
 ### 3.3 Self-Harness: Harnesses That Improve Themselves
 
 - 来源：[arXiv:2606.09498](https://arxiv.org/pdf/2606.09498)
-- 状态：2026-06 预印本，证据等级 B。
+- 状态：2026-06 预印本，研究等级 R-B。
 - 机制：同一模型执行任务并提出最小修改，经历 weakness mining、diverse proposal 和 regression validation。
 - 价值：失败聚类、证据包、受限编辑和固定 evaluator/model 是可复用机制。
 - 主要问题：论文在每轮进化中使用 held-in 与所谓 held-out；反复访问的 held-out 实际属于 validation，不是 sealed test。
@@ -111,7 +113,7 @@
 
 - 来源：[arXiv:2604.25850](https://arxiv.org/pdf/2604.25850)
 - 代码：[agentic-harness-engineering](https://github.com/china-qijizhifeng/agentic-harness-engineering)
-- 状态：2026-04 预印本/开源实现，证据等级 B/C。
+- 状态：2026-04 预印本/开源实现，研究等级 R-B/R-C。
 - 三类可观测性：
   - component observability：文件级可编辑组件；
   - experience observability：将大量原始轨迹压缩成分层证据；
@@ -126,7 +128,7 @@
 ### 3.5 Harness Updating Is Not Harness Benefit
 
 - 来源：[arXiv:2605.30621](https://arxiv.org/pdf/2605.30621)
-- 状态：2026-05 预印本，证据等级 B。
+- 状态：2026-05 预印本，研究等级 R-B。
 - 贡献：区分 Harness Updating Capability（HUC）与 Harness Benefit Capability（HBC）。
 - 结果：不同模型层级的更新能力并不单调；弱 task model 常因加载/遵循失败无法受益，强模型则可能出现天花板。
 - 本仓库判断：
@@ -138,7 +140,7 @@
 ### 3.6 Meta-Harness
 
 - 来源：[arXiv:2603.28052](https://arxiv.org/pdf/2603.28052)
-- 状态：2026-03 预印本，证据等级 B。
+- 状态：2026-03 预印本，研究等级 R-B。
 - 机制：proposer 可访问 prior code、trace 和 scores，搜索 executable harness code，而不只搜索 prompt。
 - 价值：丰富历史有助于提出跨组件因果假设。
 - 风险：每轮上下文和计算成本巨大；全历史暴露增加污染、泄漏和奖励投机面。
@@ -150,7 +152,7 @@
 ### 3.7 HarnessFix
 
 - 来源：[arXiv:2606.06324v2](https://arxiv.org/html/2606.06324v2)、[官方仓库](https://github.com/HarnessFix/HarnessFix)
-- 状态：2026-06 预印本，2026-07-02 修订 v2，证据等级 B。
+- 状态：2026-06 预印本，2026-07-02 修订 v2，研究等级 R-B。
 - 机制：将 trace 规范化为 TraceStep、数据/控制链接和实现锚点，依次执行 abstraction、diagnosis、scoped repair、regression-aware validation，并保存 accepted/rejected repair memory。
 - 报告结果：作者在 GAIA、SWE-Bench Verified、AppWorld 和 Terminal-Bench 2.0 Verified 上报告相对初始 harness 的 6.3–18.4 个百分点提升；Full HTIR 的人工标注诊断审计报告 85.0% step accuracy 和 81.3% anchor accuracy。结果支持结构化轨迹值得校准，不构成本仓库已复现收益。
 - 价值：揭示 execution/tool/context/lifecycle/observability/verification/governance 的跨层失败；把运行证据、责任步骤、实现组件、受限修复和回归结果连成可查询链。
@@ -164,13 +166,13 @@
   - direct、deterministic、model-inferred 与 human-confirmed 必须分开；不记录隐藏推理；
   - 正确拒绝、安全停止和恢复成功是证据路径，不默认形成 flaw；
   - 观测位置只进入 Episode 事实，责任步骤和候选因果域只进入待验证 Hypothesis；
-  - 以独立 [Harness Trajectory Evidence Contract v2.3](../superpowers/specs/2026-07-25-harness-trajectory-evidence-contract-design.md) 规范化，而不是复制 HTIR；
+  - 以独立 [Harness Trajectory Evidence Contract v2.4](../superpowers/specs/2026-07-25-harness-trajectory-evidence-contract-design.md) 规范化，而不是复制 HTIR；
   - 不复制四 agent 默认流程或完整 HTIR。
 
 ### 3.8 HarnessX
 
 - 来源：[arXiv:2606.14249](https://arxiv.org/pdf/2606.14249)
-- 状态：2026-06 预印本，证据等级 B。
+- 状态：2026-06 预印本，研究等级 R-B。
 - 机制：typed processors/hooks、可序列化/可摘要 harness config，以及 Digester→Planner→Evolver→Critic。
 - 结果与局限：多阶段分解减少部分 token，但未稳定提升准确率；没有真正 held-out，峰值在适配集选择；小回归可能累积。
 - 本仓库判断：
@@ -181,7 +183,7 @@
 
 - 来源：[arXiv:2602.22480](https://arxiv.org/pdf/2602.22480)
 - 代码：[scaleapi/vero](https://github.com/scaleapi/vero)
-- 状态：ICML 2026，证据等级 A/C。
+- 状态：ICML 2026，研究等级 R-A/R-C。
 - 机制：target task 与 optimizer task 分离；版本快照、预算、权限、可复现执行、结构化 trace 和 gated evaluator。
 - 价值：把“优化 agent 的 agent”本身作为评测对象，强调数据 split 访问控制和实验数据库。
 - 局限：论文预算主要按调用计数，未完全覆盖 token/API 成本；实验捕获 optimizer 随机性，但 evaluation stochasticity 仍可加强。
@@ -193,7 +195,7 @@
 ### 3.10 AgentDevel
 
 - 来源：[arXiv:2601.04620](https://arxiv.org/pdf/2601.04620)
-- 状态：2026-01 预印本，证据等级 B。
+- 状态：2026-01 预印本，研究等级 R-B。
 - 机制：implementation-blind critic、可执行诊断、单 release candidate 和逐例 flip gate。
 - 关键结果：去掉 flip gate 后总分可能更高，但 P→F 和坏版本发布显著增加。
 - 本仓库判断：
@@ -205,7 +207,7 @@
 ### 3.11 Adaptive Auto-Harness
 
 - 来源：[arXiv:2606.01770](https://arxiv.org/pdf/2606.01770)
-- 状态：2026-06 预印本，证据等级 B。
+- 状态：2026-06 预印本，研究等级 R-B。
 - 贡献：用时间顺序任务流暴露无界增长、异质性和非平稳分布；区分 evolution loss 与 adaptation/routing loss。
 - 观察：skill 数量和 prompt 大幅增长，早期收益会衰减，专用 skill 后期可能误触发。
 - 本仓库判断：
@@ -216,7 +218,7 @@
 ### 3.12 Direct Evaluation of Harness Optimizers via Priority Ranking / SHOR
 
 - 来源：[arXiv:2605.22505](https://arxiv.org/pdf/2605.22505)
-- 状态：2026-05 预印本，证据等级 B。
+- 状态：2026-05 预印本，研究等级 R-B。
 - 关键结果：大量 optimizer update 被判为有害；非 prompt 组件错误易持续；optimizer 对更新后果的预测接近随机；oracle component location 可显著提升修复。
 - 局限：component ranking 是必要但不充分的代理，安全覆盖不足。
 - 本仓库判断：
@@ -230,7 +232,7 @@
 
 - 来源：[arXiv:2605.23904](https://arxiv.org/pdf/2605.23904)
 - 代码：[Microsoft SkillOpt](https://aka.ms/SkillOpt)
-- 状态：2026-05 预印本/开源，证据等级 B/C。
+- 状态：2026-05 预印本/开源，研究等级 R-B/R-C。
 - 机制：把 skill 文件视为外部可训练状态；使用 bounded add/delete/replace、held-out selection、rejected edit buffer 和慢速 meta update。
 - 价值：部署后无需额外推理调用，强调少量可归因编辑和 test lock。
 - 局限：依赖自动 verifier 和有分数轨迹。
@@ -242,7 +244,7 @@
 ### 4.2 EvoMemBench
 
 - 来源：[arXiv:2605.18421](https://arxiv.org/pdf/2605.18421)
-- 状态：2026-05 预印本，证据等级 B。
+- 状态：2026-05 预印本，研究等级 R-B。
 - 贡献：按 in-episode/cross-episode 与 knowledge/execution 建立 2×2 记忆分类。
 - 结论：强长上下文基线仍有竞争力；没有一种 memory 对所有场景都有效；无关、压缩或错配 memory 会伤害表现。
 - 本仓库判断：
@@ -253,7 +255,7 @@
 ### 4.3 EvolveMem
 
 - 来源：[arXiv:2605.13941](https://arxiv.org/pdf/2605.13941)
-- 状态：2026-05 预印本，证据等级 B。
+- 状态：2026-05 预印本，研究等级 R-B。
 - 机制：同时优化 retrieval config 与内容，包含 diagnosis、guarded analyzer、regression revert 和 stagnation exploration。
 - 本仓库判断：
   - 采纳回退、停滞检测和检索配置可变面；
@@ -262,7 +264,7 @@
 ### 4.4 MUSE-Autoskill
 
 - 来源：[arXiv:2605.27366](https://arxiv.org/pdf/2605.27366)
-- 状态：2026-05 预印本，证据等级 B。
+- 状态：2026-05 预印本，研究等级 R-B。
 - 贡献：覆盖 skill 创建、记忆、管理和单元测试驱动 refinement。
 - 关键观察：skill 有时增加 token；生成 skill 可能显著大于人工 skill；可用 skill 创建仍不完整。
 - 本仓库判断：
@@ -273,7 +275,7 @@
 ### 4.5 GEPA
 
 - 来源：[ICLR 2026 conference paper](https://openreview.net/pdf/e2625111ac0503603448f773ff09555ec880422f.pdf)
-- 状态：ICLR 2026，证据等级 A。
+- 状态：ICLR 2026，研究等级 R-A。
 - 机制：反思式 prompt evolution 与 instance-wise Pareto candidate selection。
 - 价值：比单一 greedy best candidate 更好地保留多样性，并强调 sample efficiency。
 - 局限：主要优化 prompt/program，不覆盖完整 harness 安全、发布和长期治理。
@@ -285,7 +287,7 @@
 ### 4.6 Agentic Context Engineering
 
 - 来源：[ICLR 2026 conference paper](https://openreview.net/pdf?id=eC4ygDs02R)
-- 状态：ICLR 2026，证据等级 A。
+- 状态：ICLR 2026，研究等级 R-A。
 - 机制：delta updates、grow-and-refine、保留具体经验并周期去重，避免整体重写造成 context collapse。
 - 价值：说明增量上下文优化可以低于反复全量改写成本。
 - 风险：上下文仍会增长；reflector 可能引入错误；抗污染不是无限的。
@@ -297,7 +299,7 @@
 ### 4.7 Mem2Evolve
 
 - 来源：[ACL 2026 Long Paper](https://aclanthology.org/2026.acl-long.952/)
-- 状态：ACL 2026，证据等级 A。
+- 状态：ACL 2026，研究等级 R-A。
 - 机制：Experience Memory 与 Asset Memory 协同，经验指导 tool/agent asset 创建，新增 asset 又产生经验。
 - 价值：提醒 harness evolution 不能只优化文本，还要关注能力资产和经验的双向关系。
 - 局限：覆盖多类 agent 任务，但不等于证明软件 workflow 的权限、回归和发布治理。
@@ -311,7 +313,7 @@
 ### 5.1 From Language to Action
 
 - 来源：[Artificial Intelligence Review, 2026](https://link.springer.com/article/10.1007/s10462-025-11471-9)
-- 状态：2026 期刊综述，证据等级 A。
+- 状态：2026 期刊综述，研究等级 R-A。
 - 范围：综合 autonomous agents、tool use、reasoning、planning、memory、self-improvement 和 68 个公开数据集。
 - 用途：支持评测对象必须包含 agent architecture、tool integration、memory 和环境，而不能只比较裸模型。
 - 边界：综述纳入的主体研究截至 2025，不提供本仓库自进化 promotion 的直接实验依据。
@@ -335,7 +337,7 @@
 ### 6.1 OpenTelemetry
 
 - 来源：[Logs Data Model](https://opentelemetry.io/docs/specs/otel/logs/data-model/)、[Trace API](https://opentelemetry.io/docs/specs/otel/trace/api/)、[Trace SDK](https://opentelemetry.io/docs/specs/otel/trace/sdk/)、[Handling Sensitive Data](https://opentelemetry.io/docs/security/handling-sensitive-data/)
-- 状态：官方稳定数据模型，证据等级 C。
+- 状态：官方稳定数据模型，研究等级 R-C。
 - 可迁移内容：
   - Timestamp、ObservedTimestamp、TraceId、SpanId、Parent、Link、Event 和局部 actor sequence；
   - 异步 producer/consumer 与跨 trace link 说明复杂轨迹不能依赖单一全局序号；
@@ -350,7 +352,7 @@
 ### 6.2 SQLite
 
 - 来源：[Appropriate Uses](https://www.sqlite.org/whentouse.html)、[WAL](https://www.sqlite.org/wal.html)、[STRICT Tables](https://www.sqlite.org/stricttables.html)、[Backup API](https://www.sqlite.org/backup.html)
-- 状态：官方文档，证据等级 C。
+- 状态：官方文档，研究等级 R-C。
 - 结论：
   - SQLite 适合本地应用 metadata，Python 自带客户端；
   - WAL 允许 reader/writer 并行，但仍是单写者且不适合网络文件系统；
@@ -361,14 +363,14 @@
 ### 6.3 DuckDB / Parquet
 
 - 来源：[DuckDB Concurrency](https://duckdb.org/docs/current/connect/concurrency)、[Apache Arrow Parquet](https://arrow.apache.org/docs/python/parquet.html)
-- 状态：官方文档，证据等级 C。
+- 状态：官方文档，研究等级 R-C。
 - 结论：DuckDB 适合单进程分析，原生多进程写限制不适合项目侧多个短进程；Parquet 适合批量列式分析，但需要额外依赖和小文件治理。
 - 本仓库判断：只作为未来中央 observatory 的可选只读分析层，不作为项目侧写入主库。
 
 ### 6.4 MLflow Tracking
 
 - 来源：[Architecture Overview](https://mlflow.org/docs/latest/self-hosting/architecture/overview/)、[Local Database](https://www.mlflow.org/docs/latest/ml/tracking/tutorials/local-database/)
-- 状态：官方工程实践，证据等级 C。
+- 状态：官方工程实践，研究等级 R-C。
 - 结论：run metadata 使用 SQLite/关系数据库，大型 artifact 使用独立文件或对象存储；官方教程明确指出 file backend 会产生碎片化小文件和访问困难。
 - 本仓库判断：采纳 metadata/artifact 分层，不引入 MLflow 服务或依赖。
 
@@ -443,6 +445,24 @@
 本轮最关键的技术判断是：
 
 > HTEC 可以证明“记录了什么、缺了什么、哪些顺序关系可被支持”，不能自行证明“谁造成了结果”；AssuranceClaim 可以说明有限证据支持什么，也不能替代验证身份、来源闭包、反证检查和后续资格门。
+
+### 6.9 第四轮第三方红队审计与 v2.4 判断
+
+2026-07-25 对提交 `1d63908` 的第四轮评审与本地 v2.3 逐项核对后，确认架构不再扩张，只闭合四个机器语义缺口：
+
+| 建议 | 处理 |
+|---|---|
+| Episode 级 Attribution/Attestation 标量 | 采纳；Episode 只持有三个 validity，Attribution 按 Evidence Profile、Attestation 按 Claim/Bundle 判定。 |
+| Golden Graph、MR、Argument Rule 缺少封闭执行语义 | 采纳；增加小型 typed Predicate Registry、实现摘要和正反边界 test vector，拒绝自由文本 Rule、LLM Judge 和通用图查询平台。 |
+| GHB Trial Status 与 HTEC/分析集无唯一映射 | 采纳；Calibration 持有唯一 Crosswalk，candidate failure 不得以 infra/replacement 洗掉，有效 Outcome 不因轨迹缺口删除。 |
+| 五类 Arm 可能通过答案、工具或预算差异伪造敏感性 | 采纳；Task Manifest 增加 Arm Manipulation Contract，以结构等价、泄漏 canary 和隐藏同构 variant 联合验证唯一 Treatment。 |
+| Phase 0–2 建立七个 schema 和通用 Assurance Runtime | 收窄为四个 schema；Claim Result 与 Gate 合并，不实现通用 Claim Graph、Defeater Engine 或 Assurance 平台。 |
+| FlawHypothesis、RepairAttempt 和 Operator 进入首批实现 | 不采纳到 Phase 0–2；保留后续研究接口，但不创建 schema、grader、存储或自动生成。 |
+| 完整 H0–H5、角色和 Sealed 合同全部落地 | 仅保留长期规范；首批只实现五类 Arm 所需子集、四个执行身份和 access-control canary。 |
+| 根三文件立即大规模归档压缩 | 作为独立低税维护任务，不与 v2.4 机器语义收口混合。 |
+| 两套 A–D 证据字母继续复用 | 采纳低税消歧：总体架构称“决策证据等级”，本综述改为 `R-*`“研究资料等级”，不做全量元数据平台。 |
+
+v2.4 之后不再以“还可以更完整”为理由新增概念对象。书面规格通过机械一致性复核后，下一步只允许为四个最小 schema、Predicate Registry、Crosswalk、8×5 deterministic calibration、fixed-model sensitivity 和环境/统计校准编写实施计划。
 
 ## 7. 明确拒绝的模式
 

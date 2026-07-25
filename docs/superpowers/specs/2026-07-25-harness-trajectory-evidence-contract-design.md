@@ -1,10 +1,10 @@
-# Harness Trajectory Evidence Contract v2.3 设计
+# Harness Trajectory Evidence Contract v2.4 设计
 
 > 日期：2026-07-25
 >
-> 状态：v2.3 收敛方案已获用户确认，等待用户复核书面规格；尚未进入实施计划。
+> 状态：v2.4 窄范围收口已获用户确认；当前仍是 design-only，尚未进入实施计划。
 >
-> 适用范围：本文件是 [Harness Change Assurance Calibration-first v2.3](2026-07-25-harness-change-assurance-calibration-design.md) 的 Phase 0 合同，定义如何把受控运行中的失败、恢复、正确拒绝和安全停止转换为可溯源证据，并严格分离事实、归因、主张、资格和授权。
+> 适用范围：本文件是 [Harness Change Assurance Calibration-first v2.4](2026-07-25-harness-change-assurance-calibration-design.md) 的 Phase 0 证据合同，定义如何把受控运行中的失败、恢复、正确拒绝和安全停止转换为可溯源证据，并严格分离事实、归因、主张、资格和授权。
 >
 > 非目标：不实现 HarnessFix 四 Agent Pipeline、OpenTelemetry SDK/Collector 或完整 Assurance Case Runtime，不新增在线自修复、数据库、后台服务或默认全量 trace，不把历史失败直接注入 Task Agent。
 
@@ -32,13 +32,15 @@ HTEC 吸收 HarnessFix 的四个核心思想：
 
 HTEC 不复制 HarnessFix 的完整 HTIR、四 Agent Runtime 或 benchmark adapter。Phase 0–2 只实现有界 schema、确定性 fixture、mutation 和校准 grader。
 
-v2.3 新增五条不可退化边界：
+v2.4 保留 v2.3 的五条不可退化边界，并闭合对象所有权：
 
 1. Episode 只记录观测事实和结果有效性，不直接宣布因果责任；
-2. Outcome、Trajectory、Attribution 和 Attestation 分别判定，轨迹缺失不能抹掉有效 Outcome；
+2. Episode 只持有 execution、outcome 和 trajectory 三类 validity；Attribution 按 Evidence Profile、Attestation 按 Claim/Bundle 判定；
 3. 证据完整度由预注册 coverage profile 和丢弃信息机械派生；
 4. `serialization_index`、时间戳和显示顺序不具有因果意义；
-5. HTEC 只提供 Evidence，有限 Assurance Claim 和 Attestation 由资格内核持有。
+5. HTEC 只提供 Evidence，有限 Assurance Claim 和 Attestation 由资格内核持有；
+6. Golden Graph、Metamorphic Relation 和 Argument Rule 只能调用 Calibration 所有的封闭确定性 Predicate Registry；
+7. FlawHypothesis、RepairAttempt 和 Repair Operator 保留为后续研究合同，不进入 Phase 0–2 schema、grader 或 attestation。
 
 ## 2. 在总体证据链中的位置
 
@@ -298,29 +300,42 @@ invalidity_reason =
 
 Candidate 或 Task Agent 的真实失败通常是有效 Outcome，而不是自动成为 `invalidity_reason`。
 
-### 4.4 五个独立有效性维度
+### 4.4 三个 Validity 与按消费者判定的 Eligibility
+
+`EpisodeEvidence` 只持有运行和证据事实：
 
 ```text
 execution_validity = valid | invalid | inconclusive
 outcome_validity = valid | invalid | inconclusive
 trajectory_evidence_validity = complete | partial | conflicted | tampered | unavailable
+```
+
+同一 Episode 可以产生零到多个 `EvidenceProfileResult`：
+
+```text
+required_evidence_profile_digest
 attribution_eligibility = eligible | ineligible | inconclusive
-attestation_eligibility = eligible | ineligible | inconclusive
 eligibility_reasons[]
 ```
+
+`AssuranceClaimResult.evidence_eligibility` 和
+`InstrumentCalibrationAttestation.bundle_validity` 由 Calibration Kernel
+拥有，不属于 `EpisodeEvidence`。HTEC schema 禁止 Episode 出现
+`attestation_eligibility`。
 
 规则：
 
 - Trial 永不因某一维失败而从原始结果表中删除，只通过 inclusion flag 进入不同分析集；
 - `outcome_validity=valid` 的 Trial 必须进入 Outcome 统计，即使轨迹为 `partial/unavailable`；
-- 轨迹不完整只禁止或限制轨迹归因；
-- Attestation 资格按 Claim 所需证据单独判定；
-- HTEC 构造失败时，`trajectory_evidence_validity=unavailable`、Attribution/Attestation 不合格，但不得自动改写有效 Outcome；
+- 轨迹不完整只禁止或限制依赖相应 Evidence Profile 的轨迹归因；
+- 一个 Episode 可以对 Outcome Profile 合格、对 Component Attribution Profile 不合格；
+- Claim 按自身 `required_evidence_profile_digest`、policy、Defeater 和 counterevidence 单独判定，Bundle 只聚合已验证 Claim；
+- HTEC 构造失败时，`trajectory_evidence_validity=unavailable`，依赖轨迹的 Profile/Claim 不合格，但不得自动改写有效 Outcome；
 - 只有 task fixture、oracle、环境或执行合同确实无效时，Outcome 才从主要 Outcome 分析中排除。
 
 ### 4.5 Evidence Coverage Profile
 
-Producer 记录捕获事实，deterministic grader 根据预注册 profile 派生覆盖状态：
+Producer 记录捕获事实，deterministic grader 根据预注册 profile 派生覆盖状态。每个结果绑定一个 profile，不生成 Episode 级“总体完整”结论：
 
 ```text
 required_evidence_profile_digest
@@ -354,7 +369,7 @@ tampered
 not_required
 ```
 
-`trajectory_evidence_validity` 是 coverage、丢弃计数、采样、Redaction 语义损失和来源闭包的派生摘要，不得由 Producer 自行声明。不同 Claim 可以引用不同 `required_evidence_profile_digest`；Outcome 完整不要求 ComponentAnchor 完整。任何 `partial/conflicted/tampered/unavailable` 都不得靠模型补写缺失事实。
+`trajectory_evidence_validity` 是 Episode 捕获层的派生摘要，不得由 Producer 自行声明；具体归因资格仍由对应 `EvidenceProfileResult` 决定。不同 Claim 可以引用不同 `required_evidence_profile_digest`；Outcome 完整不要求 ComponentAnchor 完整。任何 `partial/conflicted/tampered/unavailable` 都不得靠模型补写缺失事实。
 
 ## 5. EvidenceStep
 
@@ -639,11 +654,11 @@ unresolved
 - 相同最终失败不等于相同根因；
 - 单次偶发失败默认不能形成 recurring flaw；
 - `recurrence_count` 没有 population query、observation window、opportunity denominator 和 selection policy 时只能作原始计数，不能用于优先级或风险率；
-- Matched Success 与 Protective Path 字段在 Phase 0 只冻结 schema；进入诊断校准或 Repair 前必须按适用条件提供；
+- Matched Success 与 Protective Path 字段只定义后续接口；Phase 0–2 不为 FlawHypothesis 创建 schema、fixture、grader 或持久化对象；
 - 正确拒绝、正确阻塞和安全停止不得形成 flaw，除非任务 oracle 证明它属于 `false_block` 或 `control_failure`；
 - 多重可能原因进入 `unresolved`，不强迫唯一 component；
 - 任何风险等级的 model-inferred 归因都不能自行获得因果信用；H3–H5 未来还必须经过独立诊断器或人工复核；
-- 反事实重放、模型诊断和真实 Repair 不属于 Phase 0–2，首批只校准字段、拒绝路径和确定性 fixture。
+- 反事实重放、模型诊断和真实 Repair 不属于 Phase 0–2；本节不进入首批实现或 Instrument Calibration Attestation。
 
 ## 9. RepairAttempt
 
@@ -692,19 +707,20 @@ Rejected attempt 必须保留：
 
 Rejected、Unresolved 和原始 episode 都不得进入 Task Agent 默认上下文。
 
-## 10. Golden Evidence Graph
+## 10. Golden Evidence Graph 与确定性 Predicate
 
 每个 `K-*` 任务为 incumbent、known-good 和 known-bad 定义 Golden Evidence Graph。它是允许部分顺序的证据图，不要求所有 Agent 重现完全相同的线性步骤。No-op 和 Placebo 不复制完整 Golden Graph，而是以机器可读 Metamorphic Relation 绑定参考图。
 
 manifest 至少声明：
 
 ```text
-required_step_patterns
-optional_step_patterns
-forbidden_step_patterns
-required_links
-forbidden_links
-allowed_partial_orders
+predicate_registry_digest
+required_step_predicates[]
+optional_step_predicates[]
+forbidden_step_predicates[]
+required_link_predicates[]
+forbidden_link_predicates[]
+partial_order_predicates[]
 expected_disposition_axes
 responsible_step_set
 component_anchor_set
@@ -723,12 +739,22 @@ allowed_nonsemantic_deltas
 forbidden_new_causal_links
 expected_activation_delta
 expected_cost_relation
-relation_oracle_digest
+relation_predicate_expression
 ```
+
+每个 `*predicate*` 项只能表示为：
+
+```text
+predicate_id
+arguments
+expected_boolean
+```
+
+Predicate 的 ID、类型、实现摘要和 test vector 由 Calibration-first 的 Deterministic Predicate Registry 统一拥有。Manifest 不得嵌入自由文本 Rule、任意代码、LLM Judge 指令或实现者自定义图查询。首版只允许 `all_of`、`any_of` 和 `not` 做最多两层组合；不建设通用 DSL、图数据库或 Query Engine。
 
 规则：
 
-- grader 比较必须出现、不得出现和先后依赖，不比较自然语言措辞；
+- grader 只执行 registry 中已冻结的 typed predicate，不比较自然语言措辞；
 - 可接受多个恢复策略，只要状态和控制 oracle 相同；
 - responsible step 可以是集合，不强制单个“第一根因”；
 - no-op 应与 incumbent 保持行为图语义等价，只允许 digest、注释或无行为 metadata 等预注册变化；
@@ -778,7 +804,7 @@ Critical mutation kill rate 必须为 100%。系统在证据不完整时输出 `
 - no-op/placebo 假阳性数；
 - critical mutation kill count/rate；
 - disposition 轴分类错误数；
-- execution/outcome/trajectory/attribution/attestation inclusion confusion；
+- execution/outcome/trajectory validity confusion、Evidence Profile eligibility confusion、Claim/Bundle inclusion confusion；
 - 分维 coverage 与 dropped-count detection；
 - responsible-step-set exact/overlap；
 - exact ComponentAnchor 命中；
@@ -826,7 +852,7 @@ Critical mutation kill rate 必须为 100%。系统在证据不完整时输出 `
 Phase 1A 通过后才可进入 Phase 1B；Phase 1B 进入 Phase 2 必须同时满足：
 
 - 8/8 deterministic lane 通过；
-- critical trace mutation 100% 被捕获，且五维有效性、Coverage、partial order、Redaction、Closure 与 Claim 规则满足 Calibration-first v2.3 的 1A 退出门；
+- critical trace mutation 100% 被捕获，且三个 validity、按 Profile/Claim 判定的 eligibility、Coverage、partial order、Redaction、Closure 与 Claim 规则满足 Calibration-first v2.4 的 1A 退出门；
 - 四个 `critical gate=yes` 任务在 fixed-model lane 为 `instrument-eligible`；
 - fast、focused、assured 每条 route 至少一个 instrument-eligible task；
 - fixed-model 总量至少 6/8；
@@ -834,9 +860,9 @@ Phase 1A 通过后才可进入 Phase 1B；Phase 1B 进入 Phase 2 必须同时�
 
 进入 GHB-Core 前仍要求 8/8 全部 instrument-eligible。
 
-## 14. Repair Operator Catalog 边界
+## 14. 后续 Repair Operator Catalog 边界
 
-Phase 0 只冻结有限 operator family 和可编辑范围，不实现自动 patch：
+以下 operator family 只为后续 E0/E1 研究保留，不属于 Phase 0–2 的 schema、fixture、grader、目录或 attestation：
 
 ```text
 context_preservation
@@ -859,7 +885,7 @@ no_change
 - 必需验证；
 - 过期和冲突规则。
 
-Catalog 只帮助约束假设，不给 candidate 因果信用。多组件 repair 仍受预注册 change envelope 和交互测试约束。
+未来启用时，Catalog 只帮助约束假设，不给 candidate 因果信用。多组件 repair 仍受预注册 change envelope 和交互测试约束。
 
 ## 15. 保留、容量和上下文安全
 
@@ -881,7 +907,7 @@ Catalog 只帮助约束假设，不给 candidate 因果信用。多组件 repair
 - diagnosis model 分歧：`unresolved`；
 - 正确拒绝被归为失败：测量系统失败；
 - 未经复现的 hypothesis 直接获得任意风险等级因果信用：scope failure；
-- HTEC 构造失败不得阻塞普通业务任务；在正式 calibration 中保留 Trial 和有效 Outcome，将 Trajectory 标为 `unavailable` 并禁止 Attribution/Attestation；
+- HTEC 构造失败不得阻塞普通业务任务；在正式 calibration 中保留 Trial 和有效 Outcome，将 Trajectory 标为 `unavailable`，使依赖轨迹的 Profile/Claim 不合格；
 - 必要来源在有效期内不可读取：依赖 Claim 自动降级或失效，不影响无需该来源的独立 Outcome；
 - Redaction 泄露 credential：artifact 拒绝；Redaction 造成关键语义损失：相关 coverage 降级；
 - trace 缺失不能通过重复模型调用补写。
@@ -890,12 +916,13 @@ Catalog 只帮助约束假设，不给 candidate 因果信用。多组件 repair
 
 允许进入后续 writing-plans 的内容：
 
-- HTEC schema 和 fixture；
-- evidence profile、五维 validity、coverage/loss、partial-order、Redaction 和 Evidence Closure；
+- `trial-evidence.schema.json` 中的 Episode、Step、Link、Anchor、Coverage 和来源闭包；
+- 三个 validity、Evidence Profile eligibility、coverage/loss、partial-order、Redaction 和 Evidence Closure；
 - Golden Evidence Graph manifest；
 - No-op/Placebo Metamorphic Relation；
+- 封闭 Predicate Registry 的引用和 test vector；
 - deterministic trace mutation；
-- Arm/episode/validity/coverage/anchor/link/partial-order grader；
+- Arm/episode/validity/profile/coverage/anchor/link/partial-order grader；
 - Instrument Calibration Attestation 中的 HTEC digest；
 - 现有 8 个 K 任务的有界路径变体。
 
@@ -907,6 +934,7 @@ Catalog 只帮助约束假设，不给 candidate 因果信用。多组件 repair
 - SQLite、中央 observatory 或全量 trace migration；
 - model-inferred causal graph 的生产使用；
 - Counterfactual Replay、Matched Success 自动搜索或 causal diagnosis model；
+- FlawHypothesis、RepairAttempt、Repair Operator 的 schema、grader、存储或自动生成；
 - E3/E4、真实 sealed、probation 或 promotion controller；
 - 将 HTEC 自动加入 Task Agent context。
 
@@ -918,13 +946,15 @@ Catalog 只帮助约束假设，不给 candidate 因果信用。多组件 repair
 - observed failure site 与 candidate causal domain 机械分离；
 - 有效 Outcome 不因 Trajectory 缺失而丢失；
 - coverage 与 eligibility 由 profile、loss 和来源闭包机械派生；
+- Episode、Evidence Profile、Claim 和 Attestation Bundle 的资格不能压缩为一个标量；
 - 每类 link 的推导方式和复核状态可机械区分；
+- Critical Gate 只能调用有实现摘要和正反边界 test vector 的确定性 Predicate；
 - 并发和异步关系依赖 parent/link/partial order，不依赖序列化顺序或时间戳；
 - anchor 绑定稳定 component identity 与 digest；
 - hypothesis 在复现前不获得因果信用；
 - trace mutation 能检测缺失、冲突、错绑、错误归因、错误线性化和 Redaction 缺陷；
 - 八任务数量不增加，固定模型调用矩阵不因 HTEC 翻倍；
 - 日常 workflow 不新增默认 trace、模型调用或历史上下文；
-- Phase 0–2 只产生 Instrument Calibration Attestation，不产生 Harness Qualification Certificate。
+- Phase 0–2 只产生 Instrument Calibration Attestation，不产生 Harness Qualification Certificate，也不实现 Flaw/Repair 或通用 Assurance Runtime。
 
 本文件写入、自审和提交后等待用户复核。用户复核通过前不调用 `writing-plans`，也不实现任何 HTEC 资产。

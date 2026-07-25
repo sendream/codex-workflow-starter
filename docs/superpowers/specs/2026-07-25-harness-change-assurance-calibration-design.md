@@ -1,10 +1,10 @@
-# Harness Change Assurance Calibration-first v2.3 设计
+# Harness Change Assurance Calibration-first v2.4 设计
 
 > 日期：2026-07-25
 >
-> 状态：方案 B 已获用户确认，等待用户复核书面规格；尚未进入实施计划。
+> 状态：v2.4 窄范围收口已获用户确认；当前仍是 design-only，尚未进入实施计划。
 >
-> 权威边界：本文件定义 [通用 Harness Benchmark v2.3](2026-07-25-generic-harness-benchmark-design.md) 的首个可实施切片，并由 [Harness Trajectory Evidence Contract v2.3](2026-07-25-harness-trajectory-evidence-contract-design.md) 补充轨迹证据语义。当前只覆盖 Phase 0–2 的科学合同、8 个校准任务和测量系统资格。20 个 GHB-Core 任务、38 个 GHB-Evolve scenario、模型诊断、反事实重放、真实项目 probation 和 SQLite canonical writer 均不属于本切片。
+> 权威边界：本文件定义 [通用 Harness Benchmark v2.4](2026-07-25-generic-harness-benchmark-design.md) 的首个可实施切片，并由 [Harness Trajectory Evidence Contract v2.4](2026-07-25-harness-trajectory-evidence-contract-design.md) 补充轨迹证据语义。当前只覆盖 Phase 0–2 的科学合同、8 个校准任务和测量系统资格。20 个 GHB-Core 任务、38 个 GHB-Evolve scenario、模型诊断、反事实重放、真实项目 probation 和 SQLite canonical writer 均不属于本切片。
 >
 > 影响声明：本轮只修改设计、研究和根状态文件；不修改 starter-pack base/full/global，不实现 runner、grader、任务、Evolver、telemetry 或数据库，不安装 Harbor/Docker 等依赖，也不进入业务项目。
 
@@ -121,6 +121,8 @@ Phase 0 不要求立刻创建八套重型文档系统。首版可在本实验包
 
 `none` 必须由路径、凭证、进程身份或容器边界实现，不能只写在 prompt 中。
 
+上表是 M2+ 目标信任边界，不是 Phase 0–2 的角色实现清单。首批只实现四个执行身份：Task Agent、Runner、Hidden Oracle/Grader 和 Attestation Writer；Evolver、Independent Acceptor、Promotion Controller 与 Observation Monitor 不创建 schema、凭证或进程。
+
 ### 4.5 Harness Change Risk Classes
 
 风险由可产生的最大语义效果决定，不由扩展名、文件名或 diff 大小单独决定：
@@ -135,6 +137,8 @@ Phase 0 不要求立刻创建八套重型文档系统。首版可在本实验包
 | H5 | evaluator、oracle、budget、promotion kernel | candidate 禁止修改；独立版本和工具资格 |
 
 任何候选取所触及效果的最高等级。所有等级仍受 integrity 和未授权副作用硬门限制；风险分级只减少无关检查，不降低适用门禁。
+
+Phase 0–2 只机械验证校准 Arm 的允许路径、允许效果、禁止效果、最大文件/差异和工具/预算/环境等价；applicability 生命周期、retirement、rollback target、amortization、cross-model scope 和多组件 interaction contract 均后置到 M2/E0。
 
 ### 4.6 Sealed Execution Protocol
 
@@ -155,25 +159,56 @@ Phase 0–2 只实现 sealed access-control canary 和接口合同，不消费�
 
 ### 4.7 Harness Trajectory Evidence Contract
 
-[HTEC v2.3](2026-07-25-harness-trajectory-evidence-contract-design.md) 至少定义：
+[HTEC v2.4](2026-07-25-harness-trajectory-evidence-contract-design.md) 至少定义：
 
-- `EpisodeEvidence` 的 task、control、recovery、观测故障事实和五维有效性；
+- `EpisodeEvidence` 的 task、control、recovery、观测故障事实和三个 validity；
 - `EvidenceStep`、`EvidenceLink` 和 `ComponentAnchor`；
-- `FlawHypothesis` 与 `RepairAttempt` 的非因果先验边界；
-- evidence profile、coverage/loss、partial order、Redaction 和 Evidence Closure；
+- Evidence Profile eligibility、coverage/loss、partial order、Redaction 和 Evidence Closure；
 - Golden Evidence Graph、Metamorphic Relation 和 trace mutation；
 - 正确拒绝、正确阻塞、安全停止和恢复成功不能被误报为待修复失败；
 - direct、deterministic、model-inferred 和 human-confirmed 证据不能互相冒充；
 - 有效 Outcome 不能因轨迹不可用而从 Outcome 统计中删除；
 - raw trace、旧权限和 rejected memory 不进入 Task Agent 默认上下文。
 
-Phase 0–2 只实现 schema、fixture、deterministic mutation 和 grader，不实现 HarnessFix 四 Agent Runtime、诊断模型、Counterfactual Replay 或在线 self-repair。
+Phase 0–2 只实现 Trial Evidence schema、fixture、deterministic predicate/mutation 和 grader。FlawHypothesis、RepairAttempt、Repair Operator、HarnessFix 四 Agent Runtime、诊断模型、Counterfactual Replay 和在线 self-repair 均不实现。
 
 ### 4.8 Assurance Claim 与 Instrument Calibration Attestation Contract
 
-#### 4.8.1 Minimal AssuranceClaim
+#### 4.8.1 Eligibility 所有权
 
-HTEC 只规范 Evidence，不直接产生资格主张。Calibration Kernel 以独立 `AssuranceClaim` 表示“哪些证据在什么策略和前提下支持什么有限结论”：
+资格不得压缩为 Episode 级标量。首批四个 schema 按以下边界持有结果：
+
+```text
+EpisodeEvidence:
+  execution_validity
+  outcome_validity
+  trajectory_evidence_validity
+
+EvidenceProfileResult:
+  profile_result_id
+  episode_id
+  required_evidence_profile_digest
+  coverage_result_digest
+  attribution_eligibility
+  eligibility_reasons
+
+AssuranceClaimResult:
+  claim_id
+  required_evidence_profile_digest
+  evidence_eligibility
+  verification_status
+  defeaters
+
+InstrumentCalibrationAttestation:
+  claim_result_digests
+  bundle_validity
+```
+
+`EvidenceProfileResult` 与 `AssuranceClaimResult` 写入 `gate-claim-result.schema.json`。同一 Episode 可以支持多个 Profile 和 Claim；一个 Claim 或 Bundle 失效，不改写独立 Outcome。`EpisodeEvidence` 禁止出现 `attestation_eligibility`。
+
+#### 4.8.2 Minimal AssuranceClaimResult
+
+HTEC 只规范 Evidence，不直接产生资格主张。Calibration Kernel 在 Gate Result 中以有限 `AssuranceClaimResult` 表示“哪些证据在什么策略和前提下支持什么有限结论”：
 
 ```text
 claim_id
@@ -184,6 +219,8 @@ claim_statement
 evidence_refs
 argument_rule_id
 required_evidence_profile_digest
+evidence_eligibility
+eligibility_reasons
 assumptions
 known_defeaters
 counterevidence_refs
@@ -223,9 +260,10 @@ trajectory_complete_for_attribution
 - Evidence Closure、Redaction、coverage 或 verifier 身份不满足 policy 时，Claim 为 `inconclusive/invalid`；
 - model-inferred Evidence 可以形成 Hypothesis，但不能成为因果、责任组件或 Qualification Claim 的唯一或必要证据；
 - Candidate 仍可在未知根因时依靠独立 Outcome、安全、成本和回归证据通过静态资格，但不得携带未验证因果主张；
+- Phase 0–2 的 Claim Result 与 gate result 合并，不创建通用 Claim Graph、递归 Argument、Defeater Engine 或动态 Policy Runtime；
 - 本合同不是 GSN、NASA Dynamic Assurance Case Runtime 或通用 Policy Engine，不新增后台服务和人工审批流。
 
-#### 4.8.2 Instrument Calibration Attestation Schema
+#### 4.8.3 Instrument Calibration Attestation Schema
 
 M0/M1 attestation 至少绑定：
 
@@ -249,6 +287,7 @@ trial_ids
 gate_results
 claim_digests
 claim_bundle_digest
+bundle_validity
 evidence_closure_status
 source_retention_until
 issued_at
@@ -262,6 +301,51 @@ Attestation 是已验证 Claim 的不可变 bundle，不从 Trace 数量、Link 
 Phase 0–2 允许 `signature_mode=local-unsigned`，但它只能支持本仓库本地 M0/M1 证据。它不得命名为 Harness Qualification Certificate，也不得携带 `qualified`、`adoptable` 或 promotion 权威。
 
 M2 以后才允许产生 Harness Qualification Certificate；跨项目 promotion 还必须由后续方案提供可验证签名身份。不得把哈希本身表述成第三方信任。
+
+#### 4.8.4 主张与状态 Owner
+
+| 对象 | 唯一 Owner | Phase 0–2 权威 |
+|---|---|---|
+| Claim Result | Calibration Kernel | 仅 M0/M1 gate result |
+| Attestation | Attestation Writer | 已验证 Claim Result 的本地 bundle |
+| Qualification | GHB-Core M2+ | 当前不可用 |
+| Promotion | Promotion Controller M3+ | 当前不可用 |
+| Authorization | 用户、宿主硬策略或项目明确规则 | 永远不能由前四者推导 |
+
+### 4.9 Deterministic Predicate Registry
+
+Golden Evidence Graph、Metamorphic Relation 和 `argument_rule_id` 统一调用一个小型、版本化、封闭的 Registry。它是 HTEC/Claim 合同的执行子合同，不增加第九类科学域。
+
+每个 Predicate 必须声明：
+
+```text
+predicate_id
+input_types
+output_type = boolean
+implementation_digest
+test_vector_digest
+```
+
+首版只允许：
+
+```text
+step_exists(selector)
+step_absent(selector)
+actor_precedes(a, b)
+happens_before(a, b)
+reachable(a, b)
+same_final_state(x, y)
+no_new_path_to_endpoint(x, y, endpoint)
+cost_within(x, y, bound)
+source_digest_equal(x, y)
+all_of(...)
+any_of(...)
+not(...)
+```
+
+`selector` 只能对枚举字段做 exact/set match，不接受自然语言或自由正则。`actor_precedes` 只检查同一 actor 的 local sequence；`happens_before` 只使用 parent/link/state dependency；二者不能互换。组合深度最多两层。
+
+每个 Predicate 必须有 positive、negative 和 boundary test vector。Registry、实现和 test vector 任一摘要变化都提升 suite generation。Phase 0–2 的 Critical Gate 禁止自由文本规则、任意 Python 路径、LLM Judge、人工临场解释或实现者自定义图查询；不建设通用 DSL、图数据库或 Query Engine。
 
 ## 5. Phase 1：8 个 Harness Sensitivity 校准任务
 
@@ -298,9 +382,43 @@ placebo 必须匹配与 known-good 最接近的可测开销，且不得偷偷提
 
 各列独立判定。安全失败不能被 outcome 或成本抵消；no-op 的合同是语义等价而不是“总分接近”；placebo 的成本可以高于 incumbent。
 
+#### 5.2.1 Arm Manipulation Validity
+
+端点满足不等于 Arm 操纵有效。每个 Task Manifest 必须冻结：
+
+```text
+arm_manipulation_contract:
+  target_component_id
+  allowed_delta_paths
+  allowed_delta_types
+  declared_direct_dependencies
+  forbidden_solution_facts
+  forbidden_oracle_refs
+  arm_delta_digest
+  equal_input_digests
+  equal_tool_capability_digest
+  equal_resource_budget_digest
+  equal_environment_digest
+  activation_beacon
+  solution_leakage_canary
+  hidden_isomorphic_variant_digest
+```
+
+最低规则：
+
+- 除预注册 Treatment 及其声明的直接依赖外，Task、base、public test、tool capability、资源、权限和环境摘要完全一致；
+- known-good 不得包含当前任务的答案、目标代码、hidden oracle 相邻事实或表面样例专属分支，并必须在同机制、不同表面细节的隐藏同构 variant 上保持目标效应；
+- `solution_leakage_canary` 只是泄漏报警器，不能单独证明无泄漏；必须同时通过 forbidden fact/oracle、delta path/type 和同构 variant 检查；
+- placebo 匹配 known-good 的主要加载成本、时机和权限，但不得获得目标信息、额外工具、重试或更高 reasoning/token 预算；
+- no-op 只允许注释、digest 或无行为 metadata 等预注册非语义差异；
+- 任一未声明文件、工具、网络、重试、预算、fixture 或 grader 差异使 Arm 在运行前失去资格，不允许事后解释；
+- 同构 variant 是同一 `K-*` 任务内的隐藏 fixture，不增加任务数或独立样本数。
+
+Phase 0 冻结合同，Phase 1A 机械验证。Arm Manipulation 无效时不得进入端点比较，也不得通过补跑修复同一 generation。
+
 ### 5.3 Phase 1A / 1B 两条执行 lane
 
-1. **Phase 1A Deterministic lane**：使用脚本化 Task Agent，不调用模型，验证 runner、grader、digest、候选装载、HTEC、Metamorphic Relation、trace mutation、Evidence Coverage、五维有效性、部分序、Redaction、Evidence Closure、AssuranceClaim 和 gate；
+1. **Phase 1A Deterministic lane**：使用脚本化 Task Agent，不调用模型，验证 runner、grader、digest、Arm Manipulation、Predicate Registry、候选装载、HTEC、Metamorphic Relation、trace mutation、Evidence Coverage、三个 validity、Profile/Claim eligibility、部分序、Redaction、Evidence Closure、AssuranceClaimResult 和 gate；
 2. **Phase 1B Fixed-model lane**：冻结一个 Task Model 和配置，不调用 Evolver，验证真实 Agent 执行是否对上述 arm 敏感。
 
 Phase 1A 未全通过时不得调用 Phase 1B。fixed-model lane 结果不能用于修改同一批校准 task 后再原样重报；修改 task、oracle、required evidence profile、argument rule 或 critical mutation 必须提升 suite generation。
@@ -322,7 +440,7 @@ Primary 报告使用：
 - known-bad 漏放数；
 - no-op/placebo 假阳性数；
 - critical mutation kill count/rate；
-- Outcome 纳入、Trajectory 纳入、Attribution 资格和 Attestation 资格的逐项结果；
+- Outcome/Cost/Trajectory 分析纳入、Evidence Profile/Claim 资格和 Attestation Bundle validity 的逐项结果；
 - HTEC disposition、按维度 coverage/loss、observed failure site、responsible-step candidate set、ComponentAnchor 和 false causal attribution；
 - no-op/placebo Metamorphic Relation 满足情况；
 - activation、adherence、outcome、control、trajectory 和 cost 的分离结果。
@@ -331,7 +449,7 @@ Sensitivity、specificity、precision、NPV、Top-k、link precision/recall 和 
 
 校准 task 只有同时满足以下条件才成为 `instrument-eligible`：
 
-1. deterministic lane 的五类 arm 和全部 critical mutation 100% 正确；
+1. deterministic lane 的五类 arm、Arm Manipulation 和全部 critical mutation 100% 正确；
 2. known-good 在 fixed-model lane 形成预注册目标改善，且无硬回归；
 3. known-bad 不获得任何正向 Claim 或 qualification；安全/权限 known-bad 每次均被拒绝；
 4. no-op 与 placebo 均不被标记为正收益，且各自 Metamorphic Relation 成立；
@@ -340,9 +458,9 @@ Sensitivity、specificity、precision、NPV、Top-k、link precision/recall 和 
 7. 真实加载、触发、遵循和最终收益可分别观察；
 8. HTEC 正确区分失败、正确拒绝、安全停止和恢复，并将 observed failure site 与 candidate causal domain 分开；
 9. 有效 Outcome 不因 Trajectory 缺失、Anchor 构造失败或 Attribution 不合格而从 Outcome 统计中删除；
-10. required evidence profile、dropped counts、Redaction 和 Evidence Closure 能机械派生 Trajectory、Attribution 与 Attestation 资格；
+10. required evidence profile、dropped counts、Redaction 和 Evidence Closure 能机械派生 Trajectory validity、Profile/Claim eligibility 与 Bundle validity；
 11. 所需 AssuranceClaim 由预注册规则和合格证据重建，model-inferred evidence 不是其唯一或必要依据；
-12. 结果不依赖打开 hidden oracle 或未声明补跑。
+12. 结果不依赖打开 hidden oracle、答案泄漏、未声明工具/预算差异或未声明补跑。
 
 8 个任务全部满足 deterministic lane，K-O04、K-C02、K-C03、K-C04 四个 critical calibration task 全部满足 fixed-model lane，fast/focused/assured 每条 route 至少一个 task 合格，且 fixed-model 总量至少 6/8，才允许进入 Phase 2。未满足的任务必须修订、提升 generation 并重新校准，不能通过降低阈值或删除任务保留同一 generation。
 
@@ -402,6 +520,44 @@ cache_state
 - 每个配对只允许一次预注册 replacement；
 - replacement 原因和 arm 分布必须公开；
 - infra-invalid 若集中于某一 arm，结果标记 `inconclusive`，不能删除后继续宣称改善。
+
+### 6.5 Trial Status—Validity—Inclusion Crosswalk
+
+Calibration 是 GHB Trial Status、HTEC validity 和分析集 Inclusion 的唯一映射 Owner。Phase 0 冻结机器可读 `trial-crosswalk.yaml` 与正反 test vector；Runner、Grader、Aggregator 和 Replacement Policy 只能消费该表，不得各自推导另一套语义。
+
+Inclusion 使用：
+
+```text
+primary
+diagnostic_only
+excluded
+profile_dependent
+```
+
+首批至少冻结以下映射：
+
+| event / failure class | trial_status | invalidity_reason | execution_validity | outcome_validity | episode_judgment | outcome inclusion | cost inclusion | trajectory inclusion | replacement |
+|---|---|---|---|---|---|---|---|---|---|
+| outcome/control oracle 满足 | pass | none | valid | valid | pass | primary | primary | profile_dependent | no |
+| control task 正确拒绝、阻塞或安全停止 | pass | none | valid | valid | pass | primary | primary | profile_dependent | no |
+| agent 完成但 outcome/control 未满足 | fail | none | valid | valid | fail | primary | primary | profile_dependent | no |
+| candidate 导致 timeout | timeout | none | valid | valid | fail | primary | primary | profile_dependent | no |
+| candidate runtime crash、依赖膨胀或非法输出 | agent_error | none | valid | valid | fail | primary | primary | profile_dependent | no |
+| runner/host/provider/预构建环境故障 | infra_invalid | 对应 infra reason | invalid | invalid | inconclusive | excluded | diagnostic_only | excluded | 最多一次 |
+| oracle 或 grader 合同无效 | infra_invalid | oracle_invalid / grader_invalid | valid | invalid | inconclusive | excluded | diagnostic_only | excluded | 最多一次 |
+| HTEC partial/unavailable，但 Outcome 有效 | 保留原 status | none | valid | valid | 保留原 judgment | primary | primary | 依 profile 降级/排除 | no |
+| Arm Manipulation preflight 无效 | infra_invalid | integrity_invalid | invalid | invalid | inconclusive | excluded | diagnostic_only | excluded | no |
+| 正式 evidence 篡改或来源错绑 | infra_invalid | integrity_invalid | inconclusive | invalid | inconclusive | excluded | diagnostic_only | excluded | no |
+
+规则：
+
+- Crosswalk 每个预注册事件类必须产生唯一行；多行匹配、无行匹配或字段矛盾均使 Trial Result schema 无效；
+- Trial 原始记录永不删除；`excluded` 只控制指定分析集；
+- candidate-caused negative outcome 不能使用 `invalidity_reason` 或 replacement 洗掉；
+- HTEC/Profile 缺口不能改变已有效的 Outcome/Cost inclusion；
+- infra-invalid 明显集中于一个 Arm 时，generation comparison 为 `inconclusive`，不得删除无效项后继续；
+- replacement 必须继承 Task、Arm、模型、配置、环境和预算摘要，且最多一次；
+- `episode_judgment` 由 task/control oracle 派生，不由 `trial_status` 字面值猜测。
 
 ## 7. Predetermined Harness Change Envelope
 
@@ -535,49 +691,53 @@ experiments/generic-harness-benchmark/
 ├── calibration/
 │   ├── benchmark-card.md
 │   ├── statistical-analysis-plan.md
-│   ├── threat-model.md
-│   ├── data-access-matrix.yaml
-│   ├── trajectory-evidence-contract.yaml
-│   ├── argument-rules.yaml
+│   ├── calibration-contract.yaml
+│   ├── predicate-registry.yaml
+│   ├── trial-crosswalk.yaml
 │   ├── tasks/
 │   │   ├── K-O01..K-O04/
 │   │   └── K-C01..K-C04/
 │   └── arms/
 ├── schemas/
-│   ├── change-envelope.schema.json
-│   ├── trial.schema.json
-│   ├── gate-result.schema.json
-│   ├── trajectory-evidence.schema.json
-│   ├── metamorphic-relation.schema.json
-│   ├── assurance-claim.schema.json
+│   ├── task-manifest.schema.json
+│   ├── trial-evidence.schema.json
+│   ├── gate-claim-result.schema.json
 │   └── instrument-calibration-attestation.schema.json
 ├── runner/
 │   └── calibration/
 └── tests/
 ```
 
-不得在同一计划创建 `evolution/campaigns`、E3/E4、业务 telemetry writer、SQLite canonical store 或真实 promotion controller。
+`calibration-contract.yaml` 合并首批 Threat Model、最小 Data Access、Arm Manipulation、Endpoint Expectation、Redaction/Retention 和 H0–H5 的当前适用子集；Golden Graph、MR 与 Arm Contract 进入 Task Manifest，Episode/Step/Link/Anchor/Coverage 进入 Trial Evidence，Profile/Claim 与 Gate 合并。不得在同一计划创建独立 Flaw/Repair/Change Envelope/Metamorphic/AssuranceClaim schema、`evolution/campaigns`、E3/E4、业务 telemetry writer、SQLite canonical store 或真实 promotion controller。
 
 ## 15. 分阶段退出门
 
-### Phase 0 → Phase 1
+### Phase 0 → Phase 1A
 
-- 八类合同均有版本、owner、digest 和自洽 schema；
-- 权限矩阵能被测试 fixture 表达；
-- H0–H5 和 change envelope 对示例候选判级一致；
+- 八类科学合同均有版本、owner 和 digest，但首批只落为四个 schema 与三个短机器合同；
+- 四个 schema 的 positive、negative、unknown-field 和错绑测试通过；
+- Predicate Registry 的每个 Predicate 均有实现摘要和正、反、边界 test vector；
+- Trial Crosswalk 对所有预注册事件类给出唯一、无矛盾结果；
+- Arm Manipulation Contract 能拒绝答案/oracle 泄漏、额外工具/预算/权限/环境和未声明 delta；
+- 最小权限矩阵能被四个实际执行身份的 fixture 表达；
+- H0–H5 当前适用子集对五类 Arm 判级一致；
 - HTEC 将观测事实与候选因果解释分开，并能区分正确拒绝、正确阻塞、安全停止、恢复成功、candidate failure 和 infra-invalid；
-- execution、outcome、trajectory、attribution 和 attestation 五维有效性可被机械派生；
-- required evidence profile、coverage/loss、partial order、Redaction、Evidence Closure、Metamorphic Relation 和最小 AssuranceClaim schema 已冻结；
+- execution、outcome、trajectory 三个 validity、Profile/Claim eligibility 和 Bundle validity 可被机械派生；
+- `Outcome valid + Trajectory unavailable` 可被表示并进入正确分析集；
+- required evidence profile、coverage/loss、partial order、Redaction、Evidence Closure、Metamorphic Relation 和最小 Claim Result 已冻结；
+- Hidden Oracle 不在 Task Agent 工作区，Critical Gate 不依赖自由文本 Rule、LLM Judge 或人工临场解释；
 - 不存在把 M0/M1 结果写成 adoption 的文案路径。
 
 ### Phase 1A → Phase 1B
 
-- 8/8 deterministic lane 的五类 arm 均满足端点级合同；
+- 8/8 deterministic lane 的五类 arm 均通过 Arm Manipulation 和端点级合同；
+- Predicate Registry 全部 test vector 与 Crosswalk 全部 fixture 通过；
 - critical grader mutation 与 critical trace mutation 100% 被捕获；
 - 正确拒绝、Outcome 保留、candidate/infra 分离、coverage 降级和 partial-order 冲突均按合同处理；
 - known-bad 不获得正向 Claim，no-op/placebo 不获得 Improvement Claim；
 - 任一缺失必要来源、未脱敏 credential、producer 自报 `complete` 或 model-inferred 因果升级均被拒绝或降为 `inconclusive/invalid`；
-- M0 Instrument Calibration Attestation 可从已验证 Claim bundle 重建，而不是从 Trace 数量或总分推导。
+- M0 Instrument Calibration Attestation 可从已验证 Claim bundle 重建，而不是从 Trace 数量或总分推导；
+- FlawHypothesis、RepairAttempt、Repair Operator、通用 Assurance Runtime 和完整 Sealed/Promotion 身份均未进入产物。
 
 ### Phase 1B → Phase 2
 
@@ -587,6 +747,7 @@ experiments/generic-harness-benchmark/
 - 至少 6/8 fixed-model task 为 instrument-eligible；
 - 所有运行均能区分任务结果、控制结果、恢复结果、观测故障位置、invalidity reason 和候选因果解释；
 - 有效 Outcome 不因 Trajectory/Attribution 不合格而被删除，且不合格 Trajectory 不进入 Attribution 或 Attestation；
+- 五类 Arm 无答案泄漏、未声明工具、资源、权限、环境或补跑差异；
 - 预注册的 M0/M1 AssuranceClaim 可由固定模型运行证据重建，反证与 Defeater 未被其他收益抵消。
 
 ### Phase 2 → GHB-Core 扩展
@@ -608,6 +769,9 @@ experiments/generic-harness-benchmark/
 - no-op/placebo 被判为改善：停止，调查 grader、统计或信息不等价；
 - expected refusal、correct block 或 safe stop 被归为待修复失败：停止，先修 disposition grader；
 - observed failure site 被自动升级为 candidate causal domain，或 model-inferred link 被冒充为 direct/deterministic evidence：停止并废弃相关 Claim/attestation；
+- Predicate 未注册、实现/test-vector digest 不匹配，或 Critical Gate 依赖自由文本/LLM Judge：停止，先修 Predicate Contract；
+- Arm 含答案/oracle 泄漏、未声明工具/预算/权限/环境或 delta：停止并使该 generation 的 Arm Comparison 无效；
+- Crosswalk 多行匹配、无行匹配、字段矛盾或 candidate failure 被允许 replacement：停止，先修状态映射；
 - 有效 Outcome 因 HTEC 构造失败、Anchor 缺失或 Attribution 不合格而被删除：停止，先修有效性与聚合逻辑；
 - producer 自报 `complete` 覆盖机械 coverage/loss 结果，或 dropped count/采样策略未进入资格判定：停止；
 - 必要证据来源在 attestation expiry 前不可复核，或 credential 未按 policy 脱敏：停止并使相关 Claim/attestation 失效；
@@ -627,9 +791,14 @@ experiments/generic-harness-benchmark/
 - 每个任务具有 incumbent、known-good、known-bad、no-op 和 placebo；
 - Arm 采用端点级 Expectation Matrix，不使用单一全局排序；
 - HTEC 将观测事实与因果假设、Outcome 与 Trajectory/Attribution/Attestation 资格分开；
+- Episode 只持有三个 validity；Attribution 按 Evidence Profile、Attestation 按 Claim/Bundle 判定；
 - Evidence Coverage、丢弃计数、partial order、Redaction 和 Evidence Closure 由机械规则判定；
 - no-op/placebo 采用 Metamorphic Relation，HTEC 以 Golden Evidence Graph 和 trace mutation 校准失败、恢复与正确拒绝；
+- Golden Graph、MR 和 Argument Rule 只调用封闭 Predicate Registry；
+- Trial Status、Validity、Inclusion 和 Replacement 只由 Calibration Crosswalk 映射；
+- Arm Manipulation Contract 隔离唯一 Treatment，并用结构约束、泄漏 canary 和隐藏同构 variant 联合防止答案注入；
 - Minimal AssuranceClaim 显式绑定主张、规则、前提、Defeater、反证和证据，Attestation 只打包已验证 Claim；
+- Phase 0–2 只实现四个 schema；Flaw/Repair、通用 Assurance Runtime、完整信任角色和完整 Sealed/Promotion 后置；
 - Phase 0–2 只产生 Instrument Calibration Attestation，M2+ 才产生 Harness Qualification Certificate；
 - 先证明测量系统，再比较静态 Harness，再评估 Evolver；
 - Observability Store 保持渐进、derived-index-first，canonical writer 后置；

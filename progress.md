@@ -5,9 +5,9 @@
 - Active task id: `20260725-generic-harness-benchmark-design`
 - Lifecycle state: `submitted`
 - Archive status: archive-deferred
-- Completion scope: 已完成 GHB-Core 目标目录、2026 harness/self-evolution 调研、GHB-Evolve v2.3、Calibration-first Phase 0–2、HTEC v2.3、项目 observability feeder 和 SQLite/artifact store 设计；未实施 benchmark、HTEC schema/fixture、AssuranceClaim evaluator、telemetry、probation 或存储迁移。
-- Next Action: 用户复核 Calibration-first v2.3、HTEC v2.3 及关联更新；确认后只为 Phase 0–2 转入 writing-plans。
-- Blocked By: none for design review；runner、`K-*` task、grader、HTEC、AssuranceClaim、容器隔离、SQLite、starter-pack telemetry、Evolver 和 trial 在书面规格复核前有意未开始。
+- Completion scope: 已完成 GHB-Core 目标目录、2026 harness/self-evolution 调研、GHB-Evolve v2.4、Calibration-first Phase 0–2、HTEC v2.4、项目 observability feeder 和未来存储设计；未实施 benchmark、schema/fixture、predicate、grader、telemetry、probation 或存储迁移。
+- Next Action: 用户复核 Calibration-first v2.4、HTEC v2.4 及关联更新；确认后只为最小 Phase 0–2 转入 writing-plans。
+- Blocked By: none for design review；runner、`K-*` task、四个 schema、predicate、grader、SQLite、starter-pack telemetry、Evolver 和 trial 在书面规格复核前有意未开始。
 
 ## Generic Harness Benchmark Design Progress
 
@@ -19,6 +19,7 @@
 | third-party baseline review | pass | 对提交 `90d663b` 的系统评审逐项与本地规格、官方资料和 2026 论文交叉核验。 |
 | third-party trajectory review | pass | 对提交 `32a1b37` 的第二轮评审与 HarnessFix v2/官方仓库和本地 v2.1 逐项核验；采纳合同思想，不复制四 Agent Runtime。 |
 | third-party evidence audit | pass | 对提交 `6a6de6b` 的第三轮意见与 Who&When、Anthropic Evals、OTel Trace/SDK、SLSA v1.2、NASA、NIST 和本地 v2.2 交叉核验；采纳五个核心阻断项并收窄过重实现。 |
+| third-party readiness audit | pass | 对提交 `1d63908` 的第四轮意见逐项与本地 v2.3 核验；采纳四个机器语义阻断项，并按建议删除首批无消费者对象。 |
 | calibration-first ordering | confirmed | 用户确认方案 B：先 8-task 仪器校准，不立即实现 20+38。 |
 | environment boundary | confirmed | 用户确认离线、本地、Python 主体；首版不引入网络、数据库、GUI 或多语言工具链。 |
 | task catalog | confirmed | O01–O12、C01–C08 的独立失败模式已确认。 |
@@ -29,16 +30,16 @@
 | 2026 self-evolution research | pass | 会议、期刊、预印本、官方文档与开源实现按证据强度、局限和采纳/拒绝判断归档。 |
 | GHB-Evolve architecture | confirmed | Core+Evolve、六角色、四 split、八 pathology、E0–E4、匹配预算对照、12 hard gates。 |
 | measurement validity | confirmed | `K-O01..04`、`K-C01..04`；incumbent/good/bad/no-op/placebo；deterministic/fixed-model lane。 |
-| scientific contracts | confirmed | Benchmark Card、SAP、Threat Model、Data Access Matrix、H0–H5、Sealed Protocol、HTEC、Minimal AssuranceClaim / Instrument Calibration Attestation 联合合同。 |
-| arm and category gates | confirmed | 端点级 Arm Expectation Matrix；K-O04/K-C02/K-C03/K-C04 critical-calibration；fast/focused/assured route coverage。 |
-| trajectory evidence | confirmed | 观测事实/因果分离、五维有效性、coverage/loss、partial order、Redaction/Closure、EvidenceStep/Link、Anchor、Hypothesis、RepairAttempt、Golden Graph、Metamorphic Relation 和 trace mutation。 |
-| evidence to claim boundary | confirmed | HTEC 只提供 Evidence；AssuranceClaim 绑定 policy/rule/assumption/Defeater/counterevidence，Attestation 只打包已验证 Claim。 |
+| scientific contracts | confirmed | Phase 0–2 只实现四个 Schema、Calibration Contract、Predicate Registry、Crosswalk、最小 ClaimResult 和 local-unsigned Attestation。 |
+| arm and category gates | confirmed | Arm Expectation + Manipulation Contract；唯一 Treatment、等价摘要、泄漏 canary、隐藏同构变体；critical task 和 route coverage。 |
+| trajectory evidence | confirmed | 观测事实/因果分离、三类 validity、profile-specific coverage、partial order、Redaction/Closure、Golden Graph、MR 和 trace mutation。 |
+| evidence to claim boundary | confirmed | Episode/Profile/Claim/Bundle 分别拥有 validity/eligibility；Predicate Registry 和 Crosswalk 机械决定首批有限主张。 |
 | statistics/trust | confirmed | Task-level block/log-ratio/bootstrap；provider epoch；概念角色与机械 trust domain 分离。 |
 | evolution operation | confirmed | 日常项目不运行 Evolver；telemetry→离线分析→实验室→qualified→probation→显式发布。 |
 | observability feeder | confirmed | L0/L1/L2；成功分母、关键事件、无 LLM/网络/源码扫描、普通任务 fail-open。 |
 | observability store | confirmed | 每项目 SQLite metadata、内容寻址 artifact、脱敏 export、derived-index 分阶段迁移。 |
-| written specs | complete | HTEC v2.3、Calibration-first v2.3、GHB v2.3、evidence review、Observability Store、最终架构和根三文件已对齐。 |
-| document integrity | pass | 9 个 Markdown 的相对链接、placeholder、代码围栏、重复标题、v2.3/门禁术语和 `git diff --check` 均通过。 |
+| written specs | complete | HTEC v2.4、Calibration-first v2.4、GHB v2.4、evidence review、Observability Store、最终架构和根三文件已对齐。 |
+| document integrity | pass | 9 个 Markdown 的相对链接、placeholder、代码围栏、重复标题、v2.4/门禁术语和 `git diff --check` 均通过。 |
 | source self-check | pass | `starter-pack/scripts/verify-workflow-self-check.sh` exit 0；含正向/反向 eval、127 个模块化测试、临时 full overlay 和根状态，仅有既有 legacy archive warning。 |
 | implementation | not-started | 等待用户书面规格复核；获批后只为 Calibration-first Phase 0–2 编写 writing-plans。 |
 
@@ -53,7 +54,7 @@
 | `/home/lsy/kxslyy_2` | unchanged；本批未访问。 |
 | `/home/lsy/quant` | 用户授权 full profile 本地试点；同步 207 个 workflow 资产，保留 5 份项目知识 references、.gitignore、业务源码、数据与部署配置。迁移检查、full smoke、项目本地测试和最终 git status 均通过。 |
 | Task 9 source-only correction | 修改 base starter-pack validator、behavior eval、coverage map、实验 control verifier/metadata、技术文档与根三文件；既有 controls 绑定 immutable candidate commit，full profile 继承 base，不改 global、业务项目或 Codex Home。 |
-| Generic benchmark v2.3 / HTEC / calibration / observability design | 仅新增/更新设计、研究和 authority 文档并同步根三文件；不实现、不安装依赖、不修改 starter pack、历史实验或业务项目。 |
+| Generic benchmark v2.4 / HTEC / calibration / observability design | 仅更新设计、研究和 authority 文档并同步根三文件；不实现、不安装依赖、不修改 starter pack、历史实验或业务项目。 |
 | branch, worktree, dependency, deploy | not performed；未获授权。本轮用户只要求再次本地提交；不推送。 |
 
 ## Review / Audit Boundary
@@ -62,7 +63,7 @@
 |---|---|
 | Mode | design-only |
 | Write authorization | written-spec |
-| Authorization source | user message: “同意先把上述结论写成 v2.3 规格并再次提交”。 |
+| Authorization source | user message: “同意就按这个范围沉淀 v2.4 并提交”。 |
 | Allowed write scope | HTEC、Calibration-first/GHB/Observability/architecture/research 设计文档与根三文件。 |
 | Prohibited actions | starter-pack/runtime/runner/task/grader/database/business-project/Codex-Home/dependency/deploy/push/external-write/production-data-write。 |
 | Finding disposition policy | design-approved |
@@ -72,9 +73,9 @@
 
 | step | status | evidence |
 |---|---|---|
-| v2.3 evidence audit | pass | 五个阻断项逐项做事实核验；明确 model-inferred 的收窄规则和不引入完整 OTel/NASA/HarnessFix Runtime。 |
-| v2.3 specification sync | complete | HTEC、Calibration、GHB、Observability、最终架构、研究综述与根状态同步。 |
-| v2.3 verification | pass | 文档一致性、snapshot `complete`、两项根 validator、source self-check 和 diff 检查均通过。 |
+| v2.4 readiness audit | pass | 四个阻断项均有本地对象、语义和消费者依据；其余建议按首批必需、后置或删除分类。 |
+| v2.4 specification sync | complete | HTEC、Calibration、GHB、Observability、最终架构、研究综述与根状态同步，并明确不再扩充架构对象。 |
+| v2.4 verification | pass | 文档一致性、snapshot `complete`、两项根 validator、source self-check 和 diff 检查均通过。 |
 | scope and plan review | pass | `2026-07-22-harness-workflow-modernization.md` Batch 1 / Task 2；仅处理本仓库 starter-pack 源码、测试、文档与根三文件。 |
 | red PTY protocol test | pass | 修复前 source-mode verifier 记录 6 个 stdin-open timeout：planning hook 与 dispatcher 各 3 个 non-Stop 事件。 |
 | event-specific payload repair | pass | `planning-hook.py` 新增 `PAYLOAD_EVENTS={"stop"}`；dispatcher 仅 `pre-bash|stop` 调用 `cat`。 |
@@ -146,9 +147,9 @@
 
 | check | status | evidence |
 |---|---|---|
-| v2.3 document integrity | pass | 9 文件相对链接、placeholder、fence、重复标题、版本/术语和 `git diff --check`。 |
-| v2.3 root-state validators | pass | active-task migration 与 knowledge-promotion 均 exit 0；bounded snapshot 为 `complete`。 |
-| v2.3 source self-check | pass | 完整 source wrapper exit 0；不外推为业务项目验证，既有 legacy archive warning 保持非阻断。 |
+| v2.4 document integrity | pass | 9 文件相对链接、placeholder、fence、重复标题、版本/术语和 `git diff --check`。 |
+| v2.4 root-state validators | pass | active-task migration 与 knowledge-promotion 均 exit 0；bounded snapshot 为 `complete`。 |
+| v2.4 source self-check | pass | 完整 source wrapper exit 0；不外推为业务项目验证，既有 legacy archive warning 保持非阻断。 |
 | red/green PTY protocol | pass | source-mode verifier 从 6 timeout 变为约 0.3 秒通过；stdin 真实保持打开。 |
 | Python and shell syntax | pass | `py_compile`（planning hook、protocol verifier、behavior runner），`sh -n hook-dispatch.sh`，`bash -n verify-workflow-smoke-full.sh`。 |
 | base smoke | pass | `verify-workflow-smoke.sh`。 |
