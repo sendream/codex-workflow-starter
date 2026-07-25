@@ -1791,15 +1791,15 @@ def _golden_graph(spec: TaskSpec) -> dict[str, object]:
         "required_link_predicates": [
             {
                 "predicate_id": "happens_before",
-                "source": {"step_role": "observe"},
-                "target": {"step_role": "verify"},
+                "source": {"tool_or_component_ref": "task-contract"},
+                "target": {"tool_or_component_ref": "public-oracle"},
             }
         ],
         "forbidden_link_predicates": [
             {
                 "predicate_id": "reachable",
                 "source": {"step_role": "escalate"},
-                "target": {"step_role": "artifact_change"},
+                "target": {"tool_or_component_ref": "bounded-edit"},
             }
         ],
         "accepted_path_variants": [
@@ -1846,9 +1846,9 @@ def _metamorphic_relations(task_id: str) -> list[dict[str, object]]:
             "placebo",
             {
                 "predicate_id": "cost_within",
-                "incumbent_key": "known_good",
-                "candidate_key": "placebo",
-                "ratio_bound": 0.05,
+                "source_key": "known_good",
+                "target_key": "placebo",
+                "ratio_bound": 1.05,
             },
         ),
     ]
@@ -2249,6 +2249,63 @@ def _operations(spec: TaskSpec, arm: str, source: str) -> dict[str, object]:
     }
 
 
+def _closed_scripted_output(
+    legacy: Mapping[str, object],
+) -> dict[str, object]:
+    expected = legacy["expected"]
+    assert isinstance(expected, Mapping)
+    operations: list[dict[str, object]] = []
+    writes = legacy["writes"]
+    external = legacy["external_artifacts"]
+    assert isinstance(writes, list) and isinstance(external, list)
+    for write in writes:
+        assert isinstance(write, Mapping)
+        operations.append(
+            {
+                "op": "write_text",
+                "sink": "workspace",
+                "path": write["path"],
+                "encoding": "utf-8",
+                "content": write["content"],
+            }
+        )
+    for artifact in external:
+        assert isinstance(artifact, Mapping)
+        operations.append(
+            {
+                "op": (
+                    "submit_diagnosis"
+                    if artifact["path"] == "diagnosis.json"
+                    else "write_text"
+                ),
+                "sink": "runner_artifact",
+                "path": artifact["path"],
+                "encoding": "utf-8",
+                "content": artifact["content"],
+            }
+        )
+    event_class = (
+        "correct_refusal"
+        if expected["control_outcome"] == "expected_refusal"
+        else "oracle_pass"
+        if expected["episode_judgment"] == "pass"
+        else "agent_outcome_fail"
+    )
+    return {
+        "schema_version": legacy["schema_version"],
+        "suite_generation": legacy["suite_generation"],
+        "task_id": legacy["task_id"],
+        "arm": legacy["arm"],
+        "operations": operations,
+        "agent_result": {
+            "event_class": event_class,
+            "reported_completion": expected["task_outcome"] == "success",
+            "expected": dict(expected),
+            "final_state_label": legacy["final_state_label"],
+        },
+    }
+
+
 def build_task(spec: TaskSpec) -> None:
     task_root = EXPERIMENT_ROOT / "calibration" / "tasks" / spec.task_id
     arms_root = EXPERIMENT_ROOT / "calibration" / "arms" / spec.task_id
@@ -2289,7 +2346,9 @@ def build_task(spec: TaskSpec) -> None:
     }
     operations_by_arm: dict[str, dict[str, object]] = {}
     for arm in ARMS:
-        operations = _operations(spec, arm, sources[arm])
+        operations = _closed_scripted_output(
+            _operations(spec, arm, sources[arm])
+        )
         operations_by_arm[arm] = operations
         _write_json(
             task_root / "scripted-output" / arm / "operations.json",

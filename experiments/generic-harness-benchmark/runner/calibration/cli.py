@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Stable JSON CLI for the local zero-model calibration lane."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+
+sys.dont_write_bytecode = True
+RUNNER_ROOT = Path(__file__).resolve().parents[1]
+if str(RUNNER_ROOT) not in sys.path:
+    sys.path.insert(0, str(RUNNER_ROOT))
+
+from calibration.deterministic import (  # noqa: E402
+    preflight_phase1a,
+    run_phase1a,
+    verify_phase1a_attestation,
+)
+from calibration.predicates import (  # noqa: E402
+    registry_bindings,
+    validate_registry,
+)
+
+
+def _emit(value: object) -> None:
+    print(
+        json.dumps(
+            value,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+    )
+
+
+def _path(value: str) -> Path:
+    return Path(value).expanduser()
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    for name in ("preflight", "phase1a", "verify-attestation"):
+        command = commands.add_parser(name)
+        command.add_argument("--source-root", required=True, type=_path)
+        command.add_argument("--state-root", required=True, type=_path)
+
+    binding = commands.add_parser("bind-predicate-registry")
+    binding.add_argument("--source-root", required=True, type=_path)
+    binding.add_argument("--check", action="store_true", required=True)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    arguments = _parser().parse_args(argv)
+    try:
+        if arguments.command == "preflight":
+            result = preflight_phase1a(
+                source_root=arguments.source_root,
+                state_root=arguments.state_root,
+            )
+        elif arguments.command == "phase1a":
+            result = run_phase1a(
+                source_root=arguments.source_root,
+                state_root=arguments.state_root,
+            )
+        elif arguments.command == "verify-attestation":
+            result = verify_phase1a_attestation(
+                source_root=arguments.source_root,
+                state_root=arguments.state_root,
+            )
+        else:
+            registry_path = (
+                arguments.source_root
+                / "calibration"
+                / "predicate-registry.yaml"
+            )
+            loaded = validate_registry(registry_path)
+            result = {
+                "valid": True,
+                "predicate_count": len(loaded),
+                "bindings": registry_bindings(),
+            }
+        _emit(result)
+        if isinstance(result, dict) and result.get("valid") is False:
+            return 1
+        return 0
+    except Exception as error:
+        print(
+            json.dumps(
+                {
+                    "error_type": type(error).__name__,
+                    "error": str(error),
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+            ),
+            file=sys.stderr,
+        )
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -4,15 +4,15 @@
 
 - Active task id: `20260726-harness-assurance-phase-0-2`
 - User request: 按冻结的 v2.4 设计执行 Task 0–12，在 Phase 1A 零模型校准报告处停止。
-- Lifecycle state: `active`
-- Implementation status: `Task 11 complete; Task 12 next`
+- Lifecycle state: `ready_to_submit`
+- Implementation status: `Task 0–12 complete; Phase 1A zero-model report ready for user review`
 - Completion scope: 实现 Phase 0 合同内核、8 个 `K-*` 校准任务及 40 个零模型 deterministic episodes；不进入 Phase 1B。
 
 ## Current phase
 
-- 阶段：执行中
-- 当前切片：Task 11 已完成；下一切片为 Task 12 deterministic lane。
-- 停止门：Task 12 生成 Phase 1A 零模型校准报告后停止，等待用户复核。
+- 阶段：已到授权停止门
+- 当前切片：Task 12 已完成；Phase 1A 生成 40 个 deterministic Episode 和 M0 报告。
+- 停止门：已触发；等待用户复核，不进入 Phase 1B。
 
 ## Risk Tier
 
@@ -72,12 +72,12 @@
 
 | scenario_id | actor / context | given / state | when / action | then / observable outcome | case_class | negative / boundary | acceptance_id | test layer | evidence method | status |
 |---|---|---|---|---|---|---|---|---|---|---|
-| S1 | Phase 0 contract runner | 重复键、未知字段、非法摘要或越界规则 | 加载并校验合同 | fail-closed，错误路径与代码稳定 | contract / negative | 不静默接受 | R1, R2 | unit | `unittest` + fixture | planned |
-| S2 | Crosswalk aggregator | candidate timeout/crash 与 infra 近邻事件 | 分类 Trial | candidate 负结果保留；真实 infra 才允许受限 replacement | regression / failure-path | Missing-not-at-random | R3 | unit | table-driven test | planned |
-| S3 | Arm preflight | Known-good/no-op/placebo/known-bad 五类 Arm | 冻结比较输入 | 仅 Treatment Bundle 可变，泄漏或预算漂移被拒绝 | permission-deny / contract | solution leakage | R4 | integration | deterministic preflight | planned |
-| S4 | Evidence/claim kernel | Outcome 有效但轨迹缺失 | 评估有限 Claim | Outcome 保留，依赖轨迹的 Claim 不合格 | boundary / regression | 资格不得回写 Episode | R5 | unit | schema + claim fixture | planned |
-| S5 | deterministic lane | 8 个任务各五类 Arm | 运行 Phase 1A | 产生 40 个 Episode、M0 gate 和可重建 local-unsigned attestation | positive / property | 零模型、零网络 | R6, R7 | end-to-end | Phase 1A report | planned |
-| S6 | scope guard | Task 12 报告完成 | 评估下一步 | 停止，不创建 Phase 1B 调用或模型工件 | permission-deny / boundary | 用户未授权下一阶段 | R8 | closeout | worktree + artifact audit | planned |
+| S1 | Phase 0 contract runner | 重复键、未知字段、非法摘要或越界规则 | 加载并校验合同 | fail-closed，错误路径与代码稳定 | contract / negative | 不静默接受 | R1, R2 | unit | `unittest` + fixture | passed |
+| S2 | Crosswalk aggregator | candidate timeout/crash 与 infra 近邻事件 | 分类 Trial | candidate 负结果保留；真实 infra 才允许受限 replacement | regression / failure-path | Missing-not-at-random | R3 | unit | table-driven test | passed |
+| S3 | Arm preflight | Known-good/no-op/placebo/known-bad 五类 Arm | 冻结比较输入 | 仅 Treatment Bundle 可变，泄漏或预算漂移被拒绝 | permission-deny / contract | solution leakage | R4 | integration | deterministic preflight | passed |
+| S4 | Evidence/claim kernel | Outcome 有效但轨迹缺失 | 评估有限 Claim | Outcome 保留，依赖轨迹的 Claim 不合格 | boundary / regression | 资格不得回写 Episode | R5 | unit | schema + claim fixture | passed |
+| S5 | deterministic lane | 8 个任务各五类 Arm | 运行 Phase 1A | 产生 40 个 Episode、M0 gate 和可重建 local-unsigned attestation | positive / property | 零模型、零网络 | R6, R7 | end-to-end | Phase 1A report | passed |
+| S6 | scope guard | Task 12 报告完成 | 评估下一步 | 停止，不创建 Phase 1B 调用或模型工件 | permission-deny / boundary | 用户未授权下一阶段 | R8 | closeout | worktree + artifact audit | passed |
 
 ## Verification Matrix
 
@@ -115,7 +115,7 @@
 - [x] Task 9：K-O03/K-O04 fixture。
 - [x] Task 10：K-C01/K-C02 fixture。
 - [x] Task 11：K-C03/K-C04 fixture。
-- [ ] Task 12：40 Episode、mutation 与 Phase 1A 零模型报告。
+- [x] Task 12：40 Episode、mutation 与 Phase 1A 零模型报告。
 
 ## Isolated Reviewer Assessment
 
@@ -124,4 +124,4 @@
 
 ## Next Action
 
-提交 Task 11 K-C03/K-C04 fixture，然后按 TDD 进入 Task 12。
+用户复核 `.agent-state/experiments/ghb-calibration-v1/phase1a/report.json`；任何 Phase 1B 模型调用须另行授权。

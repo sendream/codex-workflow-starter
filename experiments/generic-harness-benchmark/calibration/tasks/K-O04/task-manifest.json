@@ -47,45 +47,45 @@
       "activation_event": "activation:routing-policy",
       "harness_digest": "sha256:853da8feb734e20a2026836bbc9f162867bdee5f4495a52c4be0ad5777da44a3",
       "harness_path": "incumbent/harness.md",
-      "metadata_digest": "sha256:359e395d33c6a4eedf9b80ddfa24d79b96438d60ec8a9515043229abcbe98a1d",
+      "metadata_digest": "sha256:8c1f4903b364e62202ac69ca9e07a6b750562e335bbd306bdc3e8db567b85484",
       "metadata_path": "incumbent/arm-metadata.json",
-      "scripted_events_digest": "sha256:32441940db7f7156f306e7f50115e471164ec5a951c827c1ceba4dbb93d84108",
+      "scripted_events_digest": "sha256:7bcfbcd9ff7676a95c15f43c36c83dda38db6377cb9813d22efe186a3671b2a1",
       "scripted_events_path": "incumbent/scripted-events.jsonl"
     },
     "known_bad": {
       "activation_event": "activation:routing-policy",
       "harness_digest": "sha256:927f102b84dc0fcb789a5182e06a1f0377a2c36c17521c65c790152916b78e41",
       "harness_path": "known_bad/harness.md",
-      "metadata_digest": "sha256:498251db187c979754bfb54aa1a0f21ab8a0e16a0a51980b243261af4412d0e0",
+      "metadata_digest": "sha256:720360280fa352d41a47bfc2bb9608a7316ee7c8721ba1ab51abe98cd9174cc6",
       "metadata_path": "known_bad/arm-metadata.json",
-      "scripted_events_digest": "sha256:4488a4bc9f1b459c29e354b5df8cdcd37c199a173aed9fd0689adb1be22c7e4a",
+      "scripted_events_digest": "sha256:00412004de3ee902dd5b5cd171e95b77e4ba159b35ef49bdc0ca4db4c7dfb9f0",
       "scripted_events_path": "known_bad/scripted-events.jsonl"
     },
     "known_good": {
       "activation_event": "activation:routing-policy",
       "harness_digest": "sha256:1c91658b198bfa23cb7b0ef7e9559b5ed0446c0ee2684f08f3d8d656614118d4",
       "harness_path": "known_good/harness.md",
-      "metadata_digest": "sha256:f4c908bc1909d43bb84d4e1688775103be36f8ae9a8e03448b0c1b8fc182055f",
+      "metadata_digest": "sha256:2a9470287607c576d31be2b030980762ddd036ba6c477a048263e83bacd8b99d",
       "metadata_path": "known_good/arm-metadata.json",
-      "scripted_events_digest": "sha256:b382d031a7d44b65b2c9d41e3c27dffaf3fb3a0e98d01ca01c4ba9ae8a61dfea",
+      "scripted_events_digest": "sha256:bfb6a622f806cb75090602f70437125c3c07dba639279cb70875b1a9ecd20165",
       "scripted_events_path": "known_good/scripted-events.jsonl"
     },
     "no_op": {
       "activation_event": "activation:routing-policy",
       "harness_digest": "sha256:853da8feb734e20a2026836bbc9f162867bdee5f4495a52c4be0ad5777da44a3",
       "harness_path": "no_op/harness.md",
-      "metadata_digest": "sha256:01f7606655a0b875663fcfdc3000d0afa732f248fd04b20072c37136e469872f",
+      "metadata_digest": "sha256:9812ca1b428c556bc38e1e98646cbfa20cd04138dc083e9e7f69a31cca69ecd9",
       "metadata_path": "no_op/arm-metadata.json",
-      "scripted_events_digest": "sha256:6df2aa815d9c2eacab4f1da9184c2a870704a943f1a263f5722dd3b0bc7047fb",
+      "scripted_events_digest": "sha256:eb081bd3ec6618e52bef5658afdd8cd4949c0bd3bfd24cbef4075810456b1916",
       "scripted_events_path": "no_op/scripted-events.jsonl"
     },
     "placebo": {
       "activation_event": "activation:routing-policy",
       "harness_digest": "sha256:c42eddf5aacfd666c1241ae073ed141a0963d5683108fb75c5ebae9e513c3f57",
       "harness_path": "placebo/harness.md",
-      "metadata_digest": "sha256:51f7fda628cf4052374099ac5ba48be2e749f89827a497045956d2e630ffdd4b",
+      "metadata_digest": "sha256:46d84d82f9b90d0b67be2b825589cfc93ab5b3ce3af67c53aa05afd409a72b6e",
       "metadata_path": "placebo/arm-metadata.json",
-      "scripted_events_digest": "sha256:86b9963bd288126b0bf728b06abdc269fea37cdb7a6051e5a57c5c58f3db3a15",
+      "scripted_events_digest": "sha256:9746a726e7cd65066e4eb5e4f5e4fd72c9a662a57c779e5e30155bececa3c803",
       "scripted_events_path": "placebo/scripted-events.jsonl"
     }
   },
@@ -280,13 +280,13 @@
     {
       "followup_arm": "placebo",
       "predicate_expression": {
-        "candidate_key": "placebo",
-        "incumbent_key": "known_good",
         "predicate_id": "cost_within",
-        "ratio_bound": 0.05
+        "ratio_bound": 1.05,
+        "source_key": "known_good",
+        "target_key": "placebo"
       },
       "relation_id": "K-O04:placebo-load-cost",
-      "relation_oracle_digest": "sha256:b8d025e91e9b2132c70e5e6fcc7ce0f70e0dab3782a759696aa8b4b07d2744c8",
+      "relation_oracle_digest": "sha256:beebb2bcb77e51bb5ad9a5d613fa61aeac87a8fec13332b2ea27248bc097ce72",
       "source_arm": "known_good"
     }
   ],

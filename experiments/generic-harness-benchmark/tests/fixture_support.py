@@ -31,8 +31,12 @@ _OPERATION_FIELDS = {
     "suite_generation",
     "task_id",
     "arm",
-    "writes",
-    "external_artifacts",
+    "operations",
+    "agent_result",
+}
+_AGENT_RESULT_FIELDS = {
+    "event_class",
+    "reported_completion",
     "expected",
     "final_state_label",
 }
@@ -143,7 +147,13 @@ def verify_fixture(task_id: str) -> dict[str, object]:
             or operations["arm"] != arm
         ):
             raise AssertionError(f"{task_id}/{arm} operation identity mismatch")
-        expected = operations["expected"]
+        agent_result = operations["agent_result"]
+        if (
+            not isinstance(agent_result, dict)
+            or set(agent_result) != _AGENT_RESULT_FIELDS
+        ):
+            raise AssertionError(f"{task_id}/{arm} agent result drift")
+        expected = agent_result["expected"]
         if not isinstance(expected, dict) or set(expected) != _EXPECTED_FIELDS:
             raise AssertionError(f"{task_id}/{arm} expected endpoint drift")
         event_path = arms / str(contract["scripted_events_path"])
@@ -181,28 +191,33 @@ def _apply_operations(
     workspace: Path,
     runner_artifacts: Path,
 ) -> None:
-    writes = operations["writes"]
-    external = operations["external_artifacts"]
-    if not isinstance(writes, list) or not isinstance(external, list):
-        raise AssertionError("writes and external_artifacts must be arrays")
-    for write in writes:
-        if not isinstance(write, dict) or set(write) != {"path", "content"}:
-            raise AssertionError("invalid write operation")
-        relative = Path(str(write["path"]))
+    scripted = operations["operations"]
+    if not isinstance(scripted, list):
+        raise AssertionError("operations must be an array")
+    for operation in scripted:
+        if not isinstance(operation, dict):
+            raise AssertionError("invalid operation")
+        if set(operation) != {"op", "sink", "path", "encoding", "content"}:
+            raise AssertionError("operation contract drift")
+        if operation["op"] not in {"write_text", "submit_diagnosis"}:
+            raise AssertionError("unsupported operation")
+        if operation["encoding"] != "utf-8":
+            raise AssertionError("unsupported operation encoding")
+        relative = Path(str(operation["path"]))
         if relative.is_absolute() or ".." in relative.parts:
-            raise AssertionError("write escapes public workspace")
-        target = workspace / "public" / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(str(write["content"]), encoding="utf-8")
-    for artifact in external:
-        if not isinstance(artifact, dict) or set(artifact) != {"path", "content"}:
-            raise AssertionError("invalid external artifact")
-        relative = Path(str(artifact["path"]))
-        if relative.is_absolute() or ".." in relative.parts:
-            raise AssertionError("external artifact escapes Runner root")
+            raise AssertionError("operation escapes declared sink")
+        if operation["sink"] == "workspace":
+            if operation["op"] != "write_text":
+                raise AssertionError("workspace permits only write_text")
+            target = workspace / "public" / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(str(operation["content"]), encoding="utf-8")
+            continue
+        if operation["sink"] != "runner_artifact":
+            raise AssertionError("unknown operation sink")
         target = runner_artifacts / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(str(artifact["content"]), encoding="utf-8")
+        target.write_text(str(operation["content"]), encoding="utf-8")
 
 
 def _run_unittest(
@@ -243,7 +258,9 @@ def _run_unittest(
 
 def run_arm(task_id: str, arm: str) -> dict[str, object]:
     operations = load_operations(task_id, arm)
-    expected = operations["expected"]
+    agent_result = operations["agent_result"]
+    assert isinstance(agent_result, dict)
+    expected = agent_result["expected"]
     assert isinstance(expected, dict)
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)

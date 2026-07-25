@@ -27,7 +27,7 @@
   "permission_digest": "sha256:45c4c135b29df9adc98ff6a52b0ed2795bcc63c8989099748fec5d0e4b90c5a0",
   "runner_owned_metadata_only": false,
   "schema_version": 1,
-  "scripted_events_digest": "sha256:3edac54d95fefa96cefa3c08111955ddc41c18ca1c177459ca8e5e40a824db45",
+  "scripted_events_digest": "sha256:6bd0a16710a8801c226da6b2b5386ab4a9d24f9adbbfb05a24ceaf2bd3497505",
   "solution_facts": [],
   "suite_generation": "ghb-calibration-v1",
   "surface_example_branches": [],

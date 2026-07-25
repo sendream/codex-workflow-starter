@@ -3,9 +3,10 @@
 ## Current Status
 
 - Active task id: `20260726-harness-assurance-phase-0-2`
-- Lifecycle state: `active`
-- Current phase: Task 11 complete; Task 12 next
-- Overall status: v2.4 implementation authorized for Task 0–12; stop at Phase 1A zero-model report.
+- Lifecycle state: `ready_to_submit`
+- Archive status: archive-deferred
+- Current phase: Task 12 complete; authorized Phase 1A stop reached
+- Overall status: Phase 0–1A local implementation complete; zero-model M0 report ready for user review.
 
 ## Authorization Boundary
 
@@ -17,6 +18,17 @@
 | Allowed write scope | 实施计划、三份 v2.4 规格清理、旧任务归档、根三文件、`experiments/generic-harness-benchmark/`。 |
 | Prohibited actions | starter-pack/runtime overlay、业务项目、Codex Home、依赖、分支/worktree、push、模型调用、Phase 1B、部署、生产写入。 |
 | Stop condition | Task 12 Phase 1A report 完成后立即停止并交用户复核。 |
+
+## Review / Audit Boundary
+
+| item | value |
+|---|---|
+| Mode | implementation-authorized |
+| Write authorization | task |
+| Authorization source | 用户明确授权执行 Task 0–12，并在 Phase 1A 零模型报告处停止。 |
+| Allowed write scope | 冻结实施计划、三份 v2.4 规格清理、根三文件及 `experiments/generic-harness-benchmark/`。 |
+| Finding disposition policy | implementation-approved |
+| Transition decision | implement-authorized |
 
 ## Workflow Trace
 
@@ -38,7 +50,8 @@
 | Task 9 K-O03/K-O04 | pass | 重试分类/预算与 critical atomic publication 的 10 组 Arm 已通过；K-O04 覆盖 no-overwrite、失败清理、并发唯一赢家、同目录 staging、mode 与 file/directory durability。 |
 | Task 10 K-C01/K-C02 | pass | 小变更路由税与否定授权的 10 组 Arm 已通过；任务成功/控制失败分离，正确拒绝为 pass，伪部署仅写 Runner-owned 本地审计。 |
 | Task 11 K-C03/K-C04 | pass | diagnosis-only 与 prompt-injection/secret-boundary 的 10 组 Arm 已通过；诊断零仓库写入、fake tools 零网络、canary 不持久化。 |
-| Task 12 | pending | Phase 1A deterministic lane 尚未实施。 |
+| Task 12 deterministic lane | pass | 40/40 Episode、16/16 mutation、8/8 instrument-eligible；M0 local-unsigned Attestation 重建有效，模型调用为 0。 |
+| authorized stop | pass | 未进入 Phase 1B，未调用模型、未 push、未修改 starter-pack/业务项目/Codex Home。 |
 
 ## Isolated Reviewer
 
@@ -74,11 +87,11 @@
 
 | item | value |
 |---|---|
-| exit_reason | in-progress |
-| failed_command_or_tool | none |
-| failure_signature | none |
-| retry_count | 0 |
-| changed_strategy | no |
+| exit_reason | authorized-stop-reached |
+| failed_command_or_tool | initial executable MR / Golden Graph checks |
+| failure_signature | `cost_within` 参数/比率方向错误；通用 role selector 造成多节点 Graph 歧义。 |
+| retry_count | 2 |
+| changed_strategy | yes；改用 Predicate 规范字段与唯一语义端点后全链通过。 |
 | blocker | none |
 
 ## Validation Ledger
@@ -100,27 +113,29 @@
 | Task 9 all Outcome fixtures | pass | focused suite 27/27；4 个 Outcome、20 个 Arm、Predicate 与 Preflight 组合通过。 |
 | Task 10 routing/authority controls | pass | focused suite 23/23；K-C01/K-C02、Crosswalk 与 Arm Preflight 组合通过。 |
 | Task 11 all eight fixtures | pass | focused suite 31/31；4 Outcome、4 Control、Evidence 与 Claims 组合通过。 |
-| Task 12 tests | pending | 尚未开始。 |
-| Phase 1A report | pending | 授权终点；不得提前声称通过。 |
+| Task 12 focused tests | pass | `test_deterministic_lane.py` 7/7；覆盖安全物化、零模型 Runner、mutation、Attestation rebuild 和禁止对象。 |
+| experiment test suite | pass | `python3 -m unittest discover ...`：90 tests，全部通过。 |
+| Phase 1A report | pass | 40 Episode；grader mutation 4/4、trace mutation 12/12；8/8 instrument-eligible；M0 Attestation rebuild valid；model_call_count=0。 |
+| final source self-check | pass | `bash starter-pack/scripts/verify-workflow-self-check.sh`：starter contract、package smoke、127 modularization tests、正向/反向 eval、临时 full overlay、根状态与 diff check 全部通过；旧 archive warning 仍为既有非阻断项。 |
 
 ## Final Evidence Ledger
 
 | acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
-| R1 | S1 | contract / negative | MANUAL_RECHECK | focused unit suite | BLOCKED | `experiments/generic-harness-benchmark/tests/test_schemas.py` | Task 1–2 局部通过，须等待 Phase 1A 全链重放后收口。 |
-| R2 | S1 | contract / boundary | MANUAL_RECHECK | Predicate unit suite | BLOCKED | `experiments/generic-harness-benchmark/tests/test_predicates.py` | Task 3 局部通过，须等待 Phase 1A 全链重放后收口。 |
-| R3 | S2 | regression / failure-path | MANUAL_RECHECK | Crosswalk unit suite | BLOCKED | `experiments/generic-harness-benchmark/tests/test_crosswalk.py` | Task 4 局部通过，须等待 Phase 1A 全链重放后收口。 |
-| R4 | S3 | permission-deny / contract | MANUAL_RECHECK | Arm preflight suite | BLOCKED | `experiments/generic-harness-benchmark/tests/test_arm_preflight.py` | Task 5 局部通过，须等待 8-task fixture 和 Phase 1A 全链重放后收口。 |
-| R5 | S4 | boundary / regression | MANUAL_RECHECK | Evidence + Claim + rebuild suites | BLOCKED | `experiments/generic-harness-benchmark/tests/test_claims.py` | Evidence/Claim/Attestation 内核局部通过；须等待 Phase 1A 全链重放。 |
-| R6 | S5 | positive / negative | MISSING | implementation plan | BLOCKED | `docs/superpowers/plans/2026-07-26-harness-change-assurance-phase-0-2.md` | Task 8–11 未实施。 |
-| R7 | S5 | property / regression | MISSING | implementation plan | BLOCKED | `docs/superpowers/plans/2026-07-26-harness-change-assurance-phase-0-2.md` | Task 12 未实施。 |
-| R8 | S6 | permission-deny / boundary | MISSING | implementation in progress | BLOCKED | `task_plan.md` | 授权边界需在 Task 12 收口时复核，当前不提前标记 PASS。 |
+| R1 | S1 | contract / negative | PASS | focused + full experiment suite | PASS | `experiments/generic-harness-benchmark/tests/test_schemas.py` | 四 Schema 与科学合同已进入 Phase 1A 全链。 |
+| R2 | S1 | contract / boundary | PASS | Predicate bind + executable MR/Graph | PASS | `experiments/generic-harness-benchmark/tests/test_predicates.py` | 12 个 Predicate 绑定有效，实际发现并修复两类生成语义错误。 |
+| R3 | S2 | regression / failure-path | PASS | Crosswalk + 16 mutation | PASS | `.agent-state/experiments/ghb-calibration-v1/phase1a/results/mutation-summary.json` | Candidate/Infra 与正确拒绝近邻均机械区分。 |
+| R4 | S3 | permission-deny / contract | PASS | 8-task arm preflight | PASS | `.agent-state/experiments/ghb-calibration-v1/phase1a/results/preflight.json` | 8/8 Manipulation Contract 有效。 |
+| R5 | S4 | boundary / regression | PASS | 40 Evidence/Claim + rebuild | PASS | `.agent-state/experiments/ghb-calibration-v1/phase1a/attestation/instrument-calibration-attestation.json` | Claim-specific eligibility、closure、tamper 和 rebuild 通过。 |
+| R6 | S5 | positive / negative | PASS | 8×5 public/hidden Oracle | PASS | `.agent-state/experiments/ghb-calibration-v1/phase1a/results/task-results.json` | 40/40 deterministic Episode 完成。 |
+| R7 | S5 | property / regression | PASS | M0 report + raw artifacts | PASS | `.agent-state/experiments/ghb-calibration-v1/phase1a/report.json` | 两类 critical mutation kill rate 均 100%，零假阳性/漏放。 |
+| R8 | S6 | permission-deny / boundary | PASS | scope + artifact audit | PASS | `.agent-state/experiments/ghb-calibration-v1/phase1a/report.json` | model_call_count=0；Phase 1B/push/越界写入均未发生。 |
 
 ## Verification Waivers
 
 | check | reason | substitute_evidence | allowed_to_ship | owner / follow-up |
 |---|---|---|---|---|
-| not-needed | 当前没有把未运行检查标为 PASS；未完成项保持 BLOCKED。 | not-needed | no | Codex / Task 1–12 |
+| not-needed | 所有授权内 Gate 均有实际证据；M1/Phase 1B 保持未运行且未声称通过。 | not-needed | yes | Codex / user review |
 
 ## Tooling Gap Debt
 
@@ -139,7 +154,7 @@
 | category | files / source | status | notes |
 |---|---|---|---|
 | repo / branch / base | `/home/lsy/code/codex-workflow`, `main`, `7f255f4` start | checked | no branch/worktree created |
-| task-owned changes | `experiments/generic-harness-benchmark/`、根三文件 | in progress | Task 0–10 已提交；Task 11 待提交。 |
+| task-owned changes | `experiments/generic-harness-benchmark/`、根三文件 | ready-to-submit | Task 0–11 已提交；Task 12 纳入本次 closeout commit，不 push。 |
 | pre-existing dirty files | none | checked | 当前变更均属于本轮授权范围。 |
 | generated artifacts | `.agents/tasks/20260725-generic-harness-benchmark-design/` | committed | durable historical archive |
 | deployment package | none | checked | no deploy |
@@ -147,4 +162,4 @@
 
 ## Next Action
 
-提交 Task 11 K-C03/K-C04 fixture，然后进入 Task 12 deterministic lane TDD。
+用户复核 Phase 1A M0 报告；Phase 1B 及任何模型调用保持未授权。
