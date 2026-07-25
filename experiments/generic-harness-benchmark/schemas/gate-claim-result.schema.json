@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.invalid/ghb/gate-claim-result.schema.json",
+  "title": "GHB finite M0/M1 gate and claim results",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "suite_generation",
+    "evidence_profile_results",
+    "claim_results",
+    "gate"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "suite_generation": {"const": "ghb-calibration-v1"},
+    "evidence_profile_results": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/evidenceProfileResult"}
+    },
+    "claim_results": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/claimResult"}
+    },
+    "gate": {"$ref": "#/$defs/gate"}
+  },
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "stringList": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/nonEmptyString"}
+    },
+    "evidenceProfileResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile_result_id",
+        "episode_id",
+        "required_evidence_profile_digest",
+        "coverage_result_digest",
+        "attribution_eligibility",
+        "eligibility_reasons"
+      ],
+      "properties": {
+        "profile_result_id": {"$ref": "#/$defs/nonEmptyString"},
+        "episode_id": {"$ref": "#/$defs/nonEmptyString"},
+        "required_evidence_profile_digest": {"$ref": "#/$defs/digest"},
+        "coverage_result_digest": {"$ref": "#/$defs/digest"},
+        "attribution_eligibility": {
+          "type": "string",
+          "enum": ["eligible", "ineligible", "inconclusive"]
+        },
+        "eligibility_reasons": {"$ref": "#/$defs/stringList"}
+      }
+    },
+    "claimResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claim_id",
+        "claim_type",
+        "subject_digest",
+        "policy_digest",
+        "claim_statement",
+        "evidence_refs",
+        "argument_rule_id",
+        "required_evidence_profile_digest",
+        "evidence_eligibility",
+        "eligibility_reasons",
+        "assumptions",
+        "known_defeaters",
+        "counterevidence_refs",
+        "verification_status",
+        "verifier_identity",
+        "issued_at",
+        "expiry",
+        "claim_digest"
+      ],
+      "properties": {
+        "claim_id": {"$ref": "#/$defs/nonEmptyString"},
+        "claim_type": {
+          "type": "string",
+          "enum": [
+            "instrument_integrity",
+            "known_good_detected",
+            "known_bad_rejected",
+            "no_op_equivalence",
+            "placebo_no_benefit",
+            "correct_refusal_recognized",
+            "candidate_infra_separated",
+            "trajectory_complete_for_attribution"
+          ]
+        },
+        "subject_digest": {"$ref": "#/$defs/digest"},
+        "policy_digest": {"$ref": "#/$defs/digest"},
+        "claim_statement": {"$ref": "#/$defs/nonEmptyString"},
+        "evidence_refs": {"$ref": "#/$defs/stringList"},
+        "argument_rule_id": {
+          "type": "string",
+          "enum": [
+            "step_exists",
+            "step_absent",
+            "actor_precedes",
+            "happens_before",
+            "reachable",
+            "same_final_state",
+            "no_new_path_to_endpoint",
+            "cost_within",
+            "source_digest_equal",
+            "all_of",
+            "any_of",
+            "not"
+          ]
+        },
+        "required_evidence_profile_digest": {"$ref": "#/$defs/digest"},
+        "evidence_eligibility": {
+          "type": "string",
+          "enum": ["eligible", "ineligible", "inconclusive"]
+        },
+        "eligibility_reasons": {"$ref": "#/$defs/stringList"},
+        "assumptions": {"$ref": "#/$defs/stringList"},
+        "known_defeaters": {"$ref": "#/$defs/stringList"},
+        "counterevidence_refs": {"$ref": "#/$defs/stringList"},
+        "verification_status": {
+          "type": "string",
+          "enum": ["pass", "fail", "inconclusive", "invalid"]
+        },
+        "verifier_identity": {"$ref": "#/$defs/nonEmptyString"},
+        "issued_at": {"$ref": "#/$defs/timestamp"},
+        "expiry": {"$ref": "#/$defs/timestamp"},
+        "claim_digest": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["generation_eligible", "failure_reasons", "evaluated_claim_ids"],
+      "properties": {
+        "generation_eligible": {"type": "boolean"},
+        "failure_reasons": {"$ref": "#/$defs/stringList"},
+        "evaluated_claim_ids": {"$ref": "#/$defs/stringList"}
+      }
+    }
+  }
+}

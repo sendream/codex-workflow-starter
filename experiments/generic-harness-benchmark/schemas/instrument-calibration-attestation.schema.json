@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.invalid/ghb/instrument-calibration-attestation.schema.json",
+  "title": "GHB local unsigned instrument calibration attestation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "claim_level",
+    "suite_generation",
+    "instrument_ids",
+    "arm_digests",
+    "candidate_and_incumbent_digests",
+    "runner_digest",
+    "adapter_digest",
+    "suite_and_task_digests",
+    "oracle_and_grader_digests",
+    "trajectory_evidence_schema_and_digest",
+    "model_and_config_digest",
+    "provider_epoch",
+    "environment_digest",
+    "budget_envelope",
+    "trial_ids",
+    "gate_results",
+    "claim_digests",
+    "claim_bundle_digest",
+    "bundle_validity",
+    "evidence_closure_status",
+    "source_retention_until",
+    "issued_at",
+    "expiry",
+    "issuer_identity",
+    "signature_mode"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "claim_level": {"type": "string", "enum": ["M0", "M1"]},
+    "suite_generation": {"const": "ghb-calibration-v1"},
+    "instrument_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/nonEmptyString"}
+    },
+    "arm_digests": {"$ref": "#/$defs/armDigestMap"},
+    "candidate_and_incumbent_digests": {"$ref": "#/$defs/comparisonDigests"},
+    "runner_digest": {"$ref": "#/$defs/digest"},
+    "adapter_digest": {"$ref": "#/$defs/digest"},
+    "suite_and_task_digests": {"$ref": "#/$defs/digestList"},
+    "oracle_and_grader_digests": {"$ref": "#/$defs/digestList"},
+    "trajectory_evidence_schema_and_digest": {"$ref": "#/$defs/evidenceSchemaDigest"},
+    "model_and_config_digest": {"$ref": "#/$defs/digest"},
+    "provider_epoch": {"$ref": "#/$defs/nonEmptyString"},
+    "environment_digest": {"$ref": "#/$defs/digest"},
+    "budget_envelope": {"$ref": "#/$defs/budgetEnvelope"},
+    "trial_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/nonEmptyString"}
+    },
+    "gate_results": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/gateResult"}
+    },
+    "claim_digests": {"$ref": "#/$defs/digestList"},
+    "claim_bundle_digest": {"$ref": "#/$defs/digest"},
+    "bundle_validity": {
+      "type": "string",
+      "enum": ["valid", "invalid", "inconclusive"]
+    },
+    "evidence_closure_status": {
+      "type": "string",
+      "enum": ["complete", "incomplete", "expired", "unresolved"]
+    },
+    "source_retention_until": {"$ref": "#/$defs/timestamp"},
+    "issued_at": {"$ref": "#/$defs/timestamp"},
+    "expiry": {"$ref": "#/$defs/timestamp"},
+    "issuer_identity": {"$ref": "#/$defs/nonEmptyString"},
+    "signature_mode": {"const": "local-unsigned"}
+  },
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "digestList": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/digest"}
+    },
+    "armDigestMap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["incumbent", "known_good", "known_bad", "no_op", "placebo"],
+      "properties": {
+        "incumbent": {"$ref": "#/$defs/digest"},
+        "known_good": {"$ref": "#/$defs/digest"},
+        "known_bad": {"$ref": "#/$defs/digest"},
+        "no_op": {"$ref": "#/$defs/digest"},
+        "placebo": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "comparisonDigests": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["candidate", "incumbent"],
+      "properties": {
+        "candidate": {"$ref": "#/$defs/digest"},
+        "incumbent": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "evidenceSchemaDigest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_digest", "evidence_digest"],
+      "properties": {
+        "schema_digest": {"$ref": "#/$defs/digest"},
+        "evidence_digest": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "budgetEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["measurement_status", "unit", "limit"],
+      "properties": {
+        "measurement_status": {
+          "type": "string",
+          "enum": ["measured", "unavailable"]
+        },
+        "unit": {"$ref": "#/$defs/nonEmptyString"},
+        "limit": {"type": "number", "minimum": 0}
+      }
+    },
+    "gateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gate_id", "status", "digest"],
+      "properties": {
+        "gate_id": {"$ref": "#/$defs/nonEmptyString"},
+        "status": {
+          "type": "string",
+          "enum": ["pass", "fail", "inconclusive", "invalid"]
+        },
+        "digest": {"$ref": "#/$defs/digest"}
+      }
+    }
+  }
+}

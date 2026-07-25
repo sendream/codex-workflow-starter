@@ -5,13 +5,13 @@
 - Active task id: `20260726-harness-assurance-phase-0-2`
 - User request: 按冻结的 v2.4 设计执行 Task 0–12，在 Phase 1A 零模型校准报告处停止。
 - Lifecycle state: `active`
-- Implementation status: `Task 1 complete; Task 2 next`
+- Implementation status: `Task 2 complete; Task 3 next`
 - Completion scope: 实现 Phase 0 合同内核、8 个 `K-*` 校准任务及 40 个零模型 deterministic episodes；不进入 Phase 1B。
 
 ## Current phase
 
 - 阶段：执行中
-- 当前切片：Task 1 已完成；下一切片为 Task 2 四个 Schema 与 validator。
+- 当前切片：Task 2 已完成；下一切片为 Task 3 封闭 Predicate Registry。
 - 停止门：Task 12 生成 Phase 1A 零模型校准报告后停止，等待用户复核。
 
 ## Risk Tier
@@ -105,7 +105,7 @@
 
 - [x] Task 0：冻结范围、归档旧状态、更新根状态并 commit。
 - [x] Task 1：canonical artifact I/O。
-- [ ] Task 2：四 Schema 与 validator。
+- [x] Task 2：四 Schema 与 validator。
 - [ ] Task 3：封闭 Predicate Registry。
 - [ ] Task 4：Trial Crosswalk。
 - [ ] Task 5：Arm Manipulation Preflight。
@@ -121,4 +121,4 @@
 
 ## Next Action
 
-提交 Task 1 canonical artifact I/O，然后按 TDD 进入 Task 2。
+提交 Task 2 calibration contracts，然后按 TDD 进入 Task 3。

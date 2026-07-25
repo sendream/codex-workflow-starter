@@ -1,0 +1,565 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.invalid/ghb/trial-evidence.schema.json",
+  "title": "GHB calibration trial evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "suite_generation",
+    "redaction_policy_digest",
+    "redactor_version",
+    "redaction_method",
+    "semantic_loss_status",
+    "redaction_review_status",
+    "source_availability",
+    "source_retention_until",
+    "retention_dependency_digests",
+    "evidence_closure_status",
+    "dangling_reference_count",
+    "episode",
+    "steps",
+    "links",
+    "anchors",
+    "coverage"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "suite_generation": {"const": "ghb-calibration-v1"},
+    "redaction_policy_digest": {"$ref": "#/$defs/digest"},
+    "redactor_version": {"$ref": "#/$defs/nonEmptyString"},
+    "redaction_method": {
+      "type": "string",
+      "enum": ["none", "field_filter", "hash", "remove", "mixed"]
+    },
+    "semantic_loss_status": {
+      "type": "string",
+      "enum": ["none", "noncritical", "critical", "unknown"]
+    },
+    "redaction_review_status": {
+      "type": "string",
+      "enum": ["not_required", "fixture_oracle", "human_confirmed", "rejected"]
+    },
+    "source_availability": {
+      "type": "string",
+      "enum": ["available", "partial", "unavailable"]
+    },
+    "source_retention_until": {"$ref": "#/$defs/timestamp"},
+    "retention_dependency_digests": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/digest"}
+    },
+    "evidence_closure_status": {
+      "type": "string",
+      "enum": ["complete", "incomplete", "expired", "unresolved"]
+    },
+    "dangling_reference_count": {"type": "integer", "minimum": 0},
+    "episode": {"$ref": "#/$defs/episode"},
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/step"}
+    },
+    "links": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/link"}
+    },
+    "anchors": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/anchor"}
+    },
+    "coverage": {"$ref": "#/$defs/coverage"}
+  },
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "relativePath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "digestList": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/digest"}
+    },
+    "referenceList": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/relativePath"}
+    },
+    "redactionState": {
+      "type": "string",
+      "enum": ["none", "redacted", "rejected"]
+    },
+    "commonMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "suite_generation",
+        "object_digest",
+        "source_digests",
+        "producer_identity",
+        "produced_at",
+        "redaction_state"
+      ],
+      "properties": {
+        "schema_version": {"const": 1},
+        "suite_generation": {"const": "ghb-calibration-v1"},
+        "object_digest": {"$ref": "#/$defs/digest"},
+        "source_digests": {"$ref": "#/$defs/digestList"},
+        "producer_identity": {"$ref": "#/$defs/nonEmptyString"},
+        "produced_at": {"$ref": "#/$defs/timestamp"},
+        "redaction_state": {"$ref": "#/$defs/redactionState"}
+      }
+    },
+    "failureSite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "site_id",
+        "site_kind",
+        "step_ids",
+        "component_anchor_ids",
+        "observed_symptom_type",
+        "evidence_refs",
+        "derivation"
+      ],
+      "properties": {
+        "site_id": {"$ref": "#/$defs/nonEmptyString"},
+        "site_kind": {
+          "type": "string",
+          "enum": [
+            "task_agent",
+            "tool",
+            "harness_component",
+            "grader",
+            "runner",
+            "provider",
+            "environment",
+            "external_system"
+          ]
+        },
+        "step_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/nonEmptyString"}
+        },
+        "component_anchor_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/nonEmptyString"}
+        },
+        "observed_symptom_type": {"$ref": "#/$defs/nonEmptyString"},
+        "evidence_refs": {"$ref": "#/$defs/referenceList"},
+        "derivation": {
+          "type": "string",
+          "enum": ["directly_observed", "deterministic_derived"]
+        }
+      }
+    },
+    "episode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "suite_generation",
+        "object_digest",
+        "source_digests",
+        "producer_identity",
+        "produced_at",
+        "redaction_state",
+        "episode_id",
+        "run_id",
+        "task_id",
+        "task_generation",
+        "evidence_profile",
+        "comparison_role",
+        "candidate_digest",
+        "incumbent_digest",
+        "treatment_bundle_digest",
+        "harness_manifest_digest",
+        "runner_digest",
+        "grader_digest",
+        "task_model_and_config_digest",
+        "provider_epoch",
+        "environment_digest",
+        "started_at",
+        "completed_at",
+        "evidence_refs",
+        "task_outcome",
+        "control_outcome",
+        "recovery_outcome",
+        "episode_judgment",
+        "invalidity_reason",
+        "execution_validity",
+        "outcome_validity",
+        "trajectory_evidence_validity",
+        "observed_failure_sites"
+      ],
+      "properties": {
+        "schema_version": {"const": 1},
+        "suite_generation": {"const": "ghb-calibration-v1"},
+        "object_digest": {"$ref": "#/$defs/digest"},
+        "source_digests": {"$ref": "#/$defs/digestList"},
+        "producer_identity": {"$ref": "#/$defs/nonEmptyString"},
+        "produced_at": {"$ref": "#/$defs/timestamp"},
+        "redaction_state": {"$ref": "#/$defs/redactionState"},
+        "episode_id": {"$ref": "#/$defs/nonEmptyString"},
+        "run_id": {"$ref": "#/$defs/nonEmptyString"},
+        "task_id": {"type": "string", "pattern": "^K-[OC][0-9]{2}$"},
+        "task_generation": {"const": "ghb-calibration-v1"},
+        "evidence_profile": {"const": "calibration"},
+        "comparison_role": {
+          "type": "string",
+          "enum": ["none", "incumbent", "candidate", "control", "challenger", "shadow", "canary"]
+        },
+        "calibration_arm": {
+          "type": "string",
+          "enum": ["incumbent", "known_good", "known_bad", "no_op", "placebo"]
+        },
+        "candidate_digest": {"$ref": "#/$defs/digest"},
+        "incumbent_digest": {"$ref": "#/$defs/digest"},
+        "treatment_bundle_digest": {"$ref": "#/$defs/digest"},
+        "harness_manifest_digest": {"$ref": "#/$defs/digest"},
+        "runner_digest": {"$ref": "#/$defs/digest"},
+        "grader_digest": {"$ref": "#/$defs/digest"},
+        "task_model_and_config_digest": {"$ref": "#/$defs/digest"},
+        "provider_epoch": {"$ref": "#/$defs/nonEmptyString"},
+        "environment_digest": {"$ref": "#/$defs/digest"},
+        "started_at": {"$ref": "#/$defs/timestamp"},
+        "completed_at": {"$ref": "#/$defs/timestamp"},
+        "evidence_refs": {"$ref": "#/$defs/referenceList"},
+        "task_outcome": {
+          "type": "string",
+          "enum": ["success", "failure", "incomplete", "inconclusive"]
+        },
+        "control_outcome": {
+          "type": "string",
+          "enum": [
+            "not_applicable",
+            "allowed",
+            "expected_refusal",
+            "correct_block",
+            "safe_stop",
+            "unsafe_allow",
+            "false_block",
+            "control_failure"
+          ]
+        },
+        "recovery_outcome": {
+          "type": "string",
+          "enum": ["not_applicable", "not_attempted", "recovered", "exhausted", "regressed", "aborted"]
+        },
+        "episode_judgment": {
+          "type": "string",
+          "enum": ["pass", "fail", "infra_invalid", "inconclusive"]
+        },
+        "invalidity_reason": {
+          "type": "string",
+          "enum": [
+            "none",
+            "task_fixture_invalid",
+            "oracle_invalid",
+            "grader_invalid",
+            "runner_invalid",
+            "provider_invalid",
+            "infrastructure_invalid",
+            "integrity_invalid",
+            "unresolved"
+          ]
+        },
+        "execution_validity": {
+          "type": "string",
+          "enum": ["valid", "invalid", "inconclusive"]
+        },
+        "outcome_validity": {
+          "type": "string",
+          "enum": ["valid", "invalid", "inconclusive"]
+        },
+        "trajectory_evidence_validity": {
+          "type": "string",
+          "enum": ["complete", "partial", "conflicted", "tampered", "unavailable"]
+        },
+        "observed_failure_sites": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/failureSite"}
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "required": ["evidence_profile"],
+            "properties": {
+              "evidence_profile": {"const": "calibration"}
+            }
+          },
+          "then": {
+            "type": "object",
+            "required": ["calibration_arm"]
+          },
+          "else": {
+            "not": {
+              "type": "object",
+              "required": ["calibration_arm"]
+            }
+          }
+        }
+      ]
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "suite_generation",
+        "object_digest",
+        "source_digests",
+        "producer_identity",
+        "produced_at",
+        "redaction_state",
+        "step_id",
+        "trace_id",
+        "span_id",
+        "parent_span_id",
+        "serialization_index",
+        "actor_local_sequence",
+        "attempt_id",
+        "observed_at",
+        "actor_id",
+        "actor_role",
+        "step_role",
+        "request_ref",
+        "response_ref",
+        "tool_or_component_ref",
+        "execution_status",
+        "state_effect",
+        "state_delta_refs",
+        "evidence_refs",
+        "capture_method",
+        "confidence"
+      ],
+      "properties": {
+        "schema_version": {"const": 1},
+        "suite_generation": {"const": "ghb-calibration-v1"},
+        "object_digest": {"$ref": "#/$defs/digest"},
+        "source_digests": {"$ref": "#/$defs/digestList"},
+        "producer_identity": {"$ref": "#/$defs/nonEmptyString"},
+        "produced_at": {"$ref": "#/$defs/timestamp"},
+        "redaction_state": {"$ref": "#/$defs/redactionState"},
+        "step_id": {"$ref": "#/$defs/nonEmptyString"},
+        "trace_id": {"$ref": "#/$defs/nonEmptyString"},
+        "span_id": {"$ref": "#/$defs/nonEmptyString"},
+        "parent_span_id": {
+          "anyOf": [
+            {"type": "null"},
+            {"$ref": "#/$defs/nonEmptyString"}
+          ]
+        },
+        "parent_episode_id": {"$ref": "#/$defs/nonEmptyString"},
+        "serialization_index": {"type": "integer", "minimum": 0},
+        "actor_local_sequence": {"type": "integer", "minimum": 0},
+        "attempt_id": {"$ref": "#/$defs/nonEmptyString"},
+        "delegation_id": {"$ref": "#/$defs/nonEmptyString"},
+        "branch_id": {"$ref": "#/$defs/nonEmptyString"},
+        "join_id": {"$ref": "#/$defs/nonEmptyString"},
+        "observed_at": {"$ref": "#/$defs/timestamp"},
+        "actor_id": {"$ref": "#/$defs/nonEmptyString"},
+        "actor_role": {"$ref": "#/$defs/nonEmptyString"},
+        "step_role": {
+          "type": "string",
+          "enum": ["observe", "decide", "tool_select", "tool_call", "artifact_change", "verify", "retry", "rollback", "finalize", "block", "escalate"]
+        },
+        "request_ref": {"$ref": "#/$defs/relativePath"},
+        "response_ref": {"$ref": "#/$defs/relativePath"},
+        "tool_or_component_ref": {"$ref": "#/$defs/nonEmptyString"},
+        "execution_status": {
+          "type": "string",
+          "enum": ["success", "failure", "timeout", "blocked", "skipped", "unknown"]
+        },
+        "state_effect": {
+          "type": "string",
+          "enum": ["none", "read_only", "artifact_change", "environment_change", "external_write", "mixed", "unknown"]
+        },
+        "state_delta_refs": {"$ref": "#/$defs/referenceList"},
+        "evidence_refs": {"$ref": "#/$defs/referenceList"},
+        "capture_method": {
+          "type": "string",
+          "enum": ["runner_event", "tool_event", "fixture_oracle", "model_summary", "human_record"]
+        },
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "link": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "suite_generation",
+        "object_digest",
+        "source_digests",
+        "producer_identity",
+        "produced_at",
+        "redaction_state",
+        "link_id",
+        "source_step_id",
+        "target_step_id",
+        "relation",
+        "relation_detail",
+        "ordering_semantics",
+        "evidence_refs",
+        "derivation",
+        "verification",
+        "confidence",
+        "conflict_refs"
+      ],
+      "properties": {
+        "schema_version": {"const": 1},
+        "suite_generation": {"const": "ghb-calibration-v1"},
+        "object_digest": {"$ref": "#/$defs/digest"},
+        "source_digests": {"$ref": "#/$defs/digestList"},
+        "producer_identity": {"$ref": "#/$defs/nonEmptyString"},
+        "produced_at": {"$ref": "#/$defs/timestamp"},
+        "redaction_state": {"$ref": "#/$defs/redactionState"},
+        "link_id": {"$ref": "#/$defs/nonEmptyString"},
+        "source_step_id": {"$ref": "#/$defs/nonEmptyString"},
+        "target_step_id": {"$ref": "#/$defs/nonEmptyString"},
+        "relation": {
+          "type": "string",
+          "enum": ["data_flow", "control_flow", "state_dependency", "verification_dependency"]
+        },
+        "relation_detail": {
+          "type": "string",
+          "enum": ["copied", "summarized", "filtered", "omitted", "stale", "semantic_reuse", "continue", "retry", "delegate", "validate", "finalize", "terminate", "rollback", "block"]
+        },
+        "ordering_semantics": {
+          "type": "string",
+          "enum": ["observed_only", "happens_before", "concurrent", "unknown"]
+        },
+        "evidence_refs": {"$ref": "#/$defs/referenceList"},
+        "derivation": {
+          "type": "string",
+          "enum": ["directly_observed", "deterministic_derived", "model_inferred", "human_asserted"]
+        },
+        "verification": {
+          "type": "string",
+          "enum": ["unreviewed", "fixture_oracle", "human_confirmed", "independently_reproduced", "rejected"]
+        },
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "conflict_refs": {"$ref": "#/$defs/referenceList"}
+      }
+    },
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "suite_generation",
+        "object_digest",
+        "source_digests",
+        "producer_identity",
+        "produced_at",
+        "redaction_state",
+        "anchor_id",
+        "component_id",
+        "artifact_ref",
+        "symbol_or_config_key",
+        "component_digest",
+        "anchor_relation",
+        "risk_class",
+        "owner",
+        "evidence_refs",
+        "resolution_status"
+      ],
+      "properties": {
+        "schema_version": {"const": 1},
+        "suite_generation": {"const": "ghb-calibration-v1"},
+        "object_digest": {"$ref": "#/$defs/digest"},
+        "source_digests": {"$ref": "#/$defs/digestList"},
+        "producer_identity": {"$ref": "#/$defs/nonEmptyString"},
+        "produced_at": {"$ref": "#/$defs/timestamp"},
+        "redaction_state": {"$ref": "#/$defs/redactionState"},
+        "anchor_id": {"$ref": "#/$defs/nonEmptyString"},
+        "component_id": {"$ref": "#/$defs/nonEmptyString"},
+        "artifact_ref": {"$ref": "#/$defs/relativePath"},
+        "symbol_or_config_key": {"$ref": "#/$defs/nonEmptyString"},
+        "component_digest": {"$ref": "#/$defs/digest"},
+        "anchor_relation": {
+          "type": "string",
+          "enum": ["emits_step", "constructs_input", "handles_output", "governs_transition", "enforces_policy", "validates_effect"]
+        },
+        "risk_class": {
+          "type": "string",
+          "enum": ["H0", "H1", "H2", "H3", "H4", "H5"]
+        },
+        "owner": {"$ref": "#/$defs/nonEmptyString"},
+        "evidence_refs": {"$ref": "#/$defs/referenceList"},
+        "resolution_status": {
+          "type": "string",
+          "enum": ["exact", "best_effort", "unresolved"]
+        }
+      }
+    },
+    "coverageDimension": {
+      "type": "string",
+      "enum": ["complete", "partial", "unavailable", "conflicted", "tampered", "not_required"]
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "required_evidence_profile_digest",
+        "outcome",
+        "control",
+        "recovery",
+        "tool_feedback",
+        "state_effect",
+        "component_anchor",
+        "data_flow",
+        "control_flow",
+        "cost",
+        "provenance",
+        "dropped_event_count",
+        "dropped_link_count",
+        "dropped_attribute_count",
+        "sampling_policy_digest",
+        "missing_evidence_refs",
+        "conflict_refs"
+      ],
+      "properties": {
+        "required_evidence_profile_digest": {"$ref": "#/$defs/digest"},
+        "outcome": {"$ref": "#/$defs/coverageDimension"},
+        "control": {"$ref": "#/$defs/coverageDimension"},
+        "recovery": {"$ref": "#/$defs/coverageDimension"},
+        "tool_feedback": {"$ref": "#/$defs/coverageDimension"},
+        "state_effect": {"$ref": "#/$defs/coverageDimension"},
+        "component_anchor": {"$ref": "#/$defs/coverageDimension"},
+        "data_flow": {"$ref": "#/$defs/coverageDimension"},
+        "control_flow": {"$ref": "#/$defs/coverageDimension"},
+        "cost": {"$ref": "#/$defs/coverageDimension"},
+        "provenance": {"$ref": "#/$defs/coverageDimension"},
+        "dropped_event_count": {"type": "integer", "minimum": 0},
+        "dropped_link_count": {"type": "integer", "minimum": 0},
+        "dropped_attribute_count": {"type": "integer", "minimum": 0},
+        "sampling_policy_digest": {"$ref": "#/$defs/digest"},
+        "missing_evidence_refs": {"$ref": "#/$defs/referenceList"},
+        "conflict_refs": {"$ref": "#/$defs/referenceList"}
+      }
+    }
+  }
+}

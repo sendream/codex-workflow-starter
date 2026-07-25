@@ -18,6 +18,7 @@
 | F6 | 当前隔离只能保证本地路径最小化、访问 canary 和审计。 | M0/M1 必须保留 `operational_not_independent`，不能声称 sealed 或独立 OS trust domain。 |
 | F7 | 有效 Outcome 与无效/缺失轨迹可以同时成立。 | Episode、Profile、Claim 与 Bundle 的 eligibility 必须独立，轨迹缺口不得抹除 Outcome。 |
 | F8 | 用户授权终点是 Phase 1A 零模型报告。 | Task 12 后停止；不调用模型、不进入 Phase 1B、不 push。 |
+| F9 | 首批 Schema 不需要完整 JSON Schema 引擎，但必须明确支持边界。 | 只实现冻结 keyword 子集；Schema 含未知 keyword、远程 ref、非法 regex 或非布尔 additionalProperties 时先于实例校验失败。 |
 
 ## Decisions
 

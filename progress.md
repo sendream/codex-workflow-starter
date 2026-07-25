@@ -4,7 +4,7 @@
 
 - Active task id: `20260726-harness-assurance-phase-0-2`
 - Lifecycle state: `active`
-- Current phase: Task 1 complete; Task 2 next
+- Current phase: Task 2 complete; Task 3 next
 - Overall status: v2.4 implementation authorized for Task 0–12; stop at Phase 1A zero-model report.
 
 ## Authorization Boundary
@@ -28,7 +28,8 @@
 | old design task archive dry-run | pass | existing helper returned exit 0 before apply。 |
 | old design task archive apply | pass | `.agents/tasks/20260725-generic-harness-benchmark-design/`。 |
 | v2.4 non-blocking cleanup | pass | HTEC future-only、Phase 0 指标收窄、Treatment Bundle 措辞已修改。 |
-| Task 1–12 | pending | 尚未创建 experiment runtime 或运行 Phase 1A。 |
+| Task 1–2 | pass | canonical I/O、四 Schema、最小 validator 与三份科学合同已实现。 |
+| Task 3–12 | pending | 尚未创建 Predicate/Crosswalk/fixtures 或运行 Phase 1A。 |
 
 ## Isolated Reviewer
 
@@ -80,14 +81,15 @@
 | archive helper apply | pass | `.agents/tasks/20260725-generic-harness-benchmark-design/` 已生成。 |
 | Task 0 rollover validators | pass | archive hygiene、active migration、knowledge promotion、reviewer/evidence/traceability 和 diff check 均通过。 |
 | Task 1 canonical artifact I/O | pass | 6 个单测覆盖稳定 JSON、NaN/Infinity、重复键、symlink/非普通文件、精确摘要和原子 write-once。 |
-| Task 2–12 tests | pending | 尚未开始。 |
+| Task 2 Schema and scientific contracts | pass | 12 个新增测试覆盖四个正例、owner crossing、五 Arm 穷尽、profile 条件、摘要/type、unsupported keyword/ref/regex 和冻结 Card/SAP/contract。 |
+| Task 3–12 tests | pending | 尚未开始。 |
 | Phase 1A report | pending | 授权终点；不得提前声称通过。 |
 
 ## Final Evidence Ledger
 
 | acceptance id | scenario_id | case_class | matrix status | supplemental evidence | final status | artifact | notes |
 |---|---|---|---|---|---|---|---|
-| R1 | S1 | contract / negative | MISSING | implementation plan | BLOCKED | `docs/superpowers/plans/2026-07-26-harness-change-assurance-phase-0-2.md` | Task 1–2 未实施。 |
+| R1 | S1 | contract / negative | MANUAL_RECHECK | focused unit suite | BLOCKED | `experiments/generic-harness-benchmark/tests/test_schemas.py` | Task 1–2 局部通过，须等待 Phase 1A 全链重放后收口。 |
 | R2 | S1 | contract / boundary | MISSING | implementation plan | BLOCKED | `docs/superpowers/plans/2026-07-26-harness-change-assurance-phase-0-2.md` | Task 3 未实施。 |
 | R3 | S2 | regression / failure-path | MISSING | implementation plan | BLOCKED | `docs/superpowers/plans/2026-07-26-harness-change-assurance-phase-0-2.md` | Task 4 未实施。 |
 | R4 | S3 | permission-deny / contract | MISSING | implementation plan | BLOCKED | `docs/superpowers/plans/2026-07-26-harness-change-assurance-phase-0-2.md` | Task 5 未实施。 |
@@ -127,4 +129,4 @@
 
 ## Next Action
 
-运行 Task 0 rollover validators；通过后创建本地 scope-freeze commit，并进入 Task 1 TDD。
+提交 Task 2 calibration contracts，然后进入 Task 3 Predicate Registry TDD。

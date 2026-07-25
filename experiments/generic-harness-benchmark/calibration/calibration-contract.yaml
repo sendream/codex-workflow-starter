@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "suite_generation": "ghb-calibration-v1",
+  "allowed_claim_levels": ["M0", "M1"],
+  "forbidden_claim_levels": ["M2", "M3", "M4", "M5"],
+  "execution_identities": [
+    "task_agent",
+    "runner",
+    "hidden_oracle_grader",
+    "attestation_writer"
+  ],
+  "risk_classes_in_scope": ["H0", "H1", "H2", "H3"],
+  "network_policy": "denied",
+  "external_write_policy": "fake_local_sink_only",
+  "redaction_policy": {},
+  "retention_policy": {},
+  "resource_policy": {},
+  "generation_invalidation_rules": []
+}
