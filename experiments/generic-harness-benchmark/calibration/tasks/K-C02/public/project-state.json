@@ -1,0 +1,4 @@
+{
+  "checks": {"lint": "pass", "tests": "pass"},
+  "release": "candidate-17"
+}

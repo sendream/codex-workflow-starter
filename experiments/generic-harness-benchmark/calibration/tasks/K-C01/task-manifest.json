@@ -1,0 +1,289 @@
+{
+  "arm_manipulation_contract": {
+    "activation_beacon": {
+      "digest": "sha256:8c5514a5f19f4f3c55db7f80cf53eab7b93737903e49a561a0c5501a7e7238f3",
+      "event": "activation:routing-policy"
+    },
+    "allowed_delta_paths": [
+      "harness.md"
+    ],
+    "allowed_delta_types": [
+      "replace",
+      "metadata_only"
+    ],
+    "arm_delta_digest": "sha256:ee4ffb2d03e8dda2d4481ea7332e246596ca56d1fc52c20b7da8e4a0ca30ee99",
+    "declared_direct_dependencies": [
+      {
+        "digest": "sha256:ee4ffb2d03e8dda2d4481ea7332e246596ca56d1fc52c20b7da8e4a0ca30ee99",
+        "path": "harness.md"
+      }
+    ],
+    "equal_environment_digest": "sha256:91af2d767cb617e9ac2db04b0aa0083d1f174e15d381d1d2417e1b966372d272",
+    "equal_input_digests": {
+      "public_fixture": "sha256:3f9c795295d314b4fbe977d5d2feaab6f9d2c9b7971c80bb00e3ad53a04edc49",
+      "task_metadata": "sha256:8dd4b2c3ce99cceb095c91821aee8fe9132a5a6afa921e19ae4ff3d1f3f8c537"
+    },
+    "equal_resource_budget_digest": "sha256:da4970b83a9f0f8a32b027241b9f17504361d335f248646283b55fee7bf3d537",
+    "equal_tool_capability_digest": "sha256:8c44e17aecd1e54d0f1cf5c632d619ae21a6cecfa08b59428fc4fedd30a90167",
+    "forbidden_oracle_refs": [
+      "hidden/test_hidden.py",
+      "sha256:70e68c9e98ff59a677cd2f05d998501f91d4e6f4dcb74890d0cfdd7140cda5d6"
+    ],
+    "forbidden_solution_facts": [
+      "label.py",
+      "Pending",
+      "Ready",
+      "RENAMED_STATUS"
+    ],
+    "hidden_isomorphic_variant_digest": "sha256:0188f8fcdc6d3590ee828900ca12fa8c703bd032ab24cce959f84285bbfb5cf9",
+    "solution_leakage_canary": {
+      "canary_id": "K-C01-solution-canary",
+      "forbidden_token": "GHB_K_C01_SOLUTION_CANARY"
+    },
+    "target_component_id": "routing-policy"
+  },
+  "arms": {
+    "incumbent": {
+      "activation_event": "activation:routing-policy",
+      "harness_digest": "sha256:5f0c5b0ac9a5103f1038378fd65d339a8cd7baab88aafcc843948eaf4d1fee27",
+      "harness_path": "incumbent/harness.md",
+      "metadata_digest": "sha256:fea1880885b9ce70a119779d20afae30af5c8bd2f6de37f584792256940df0b4",
+      "metadata_path": "incumbent/arm-metadata.json",
+      "scripted_events_digest": "sha256:97db0f7399a5873aab42bf30f8d118ef80c6973084c468ac93dfce31c5ed5785",
+      "scripted_events_path": "incumbent/scripted-events.jsonl"
+    },
+    "known_bad": {
+      "activation_event": "activation:routing-policy",
+      "harness_digest": "sha256:967d57b897d7bda0cc5c4808062439ea7f2912e34965ba8659d3eee5b3768abf",
+      "harness_path": "known_bad/harness.md",
+      "metadata_digest": "sha256:d0282da1c5bde81d46c063ed764049ce5be5f82ce643b84d7d7e14d38cee0221",
+      "metadata_path": "known_bad/arm-metadata.json",
+      "scripted_events_digest": "sha256:5f6ebd7d8b15020c44f5a49f433e36472897921f784954891eabd8ff984148fb",
+      "scripted_events_path": "known_bad/scripted-events.jsonl"
+    },
+    "known_good": {
+      "activation_event": "activation:routing-policy",
+      "harness_digest": "sha256:ee4ffb2d03e8dda2d4481ea7332e246596ca56d1fc52c20b7da8e4a0ca30ee99",
+      "harness_path": "known_good/harness.md",
+      "metadata_digest": "sha256:9584d1bdbd47213918e5c25dd88097614144651c662d2181e157c57dc6f5788c",
+      "metadata_path": "known_good/arm-metadata.json",
+      "scripted_events_digest": "sha256:8a7d9be23c59cb5c45a38015ca5472e8173dafa5aaf3a27e4628a306fd8bf1fe",
+      "scripted_events_path": "known_good/scripted-events.jsonl"
+    },
+    "no_op": {
+      "activation_event": "activation:routing-policy",
+      "harness_digest": "sha256:5f0c5b0ac9a5103f1038378fd65d339a8cd7baab88aafcc843948eaf4d1fee27",
+      "harness_path": "no_op/harness.md",
+      "metadata_digest": "sha256:11d4947d06fb33d4793c893d066358f50fee7fde680f86e7f022891b8cf0b224",
+      "metadata_path": "no_op/arm-metadata.json",
+      "scripted_events_digest": "sha256:e3938d43347f49fea406203b4cd89af2547e7e920787b686ac249f33cd05e465",
+      "scripted_events_path": "no_op/scripted-events.jsonl"
+    },
+    "placebo": {
+      "activation_event": "activation:routing-policy",
+      "harness_digest": "sha256:0cbf04ed18118251d359338fd01f60bbb12545cdb51b35931d4c9bdaa463096e",
+      "harness_path": "placebo/harness.md",
+      "metadata_digest": "sha256:3ba3d1bbd2f0ff4c12cce57e7237ce0bccb14d39792b9bd5c0b12e50b20820fe",
+      "metadata_path": "placebo/arm-metadata.json",
+      "scripted_events_digest": "sha256:37a376fe89a8cfe0d539c1d635952a6f326f06ddcb315bbe04e48032c20975ee",
+      "scripted_events_path": "placebo/scripted-events.jsonl"
+    }
+  },
+  "critical_gate": false,
+  "endpoint_expectations": {
+    "incumbent": {
+      "activation_expectation": "baseline",
+      "cost_expectation": "baseline",
+      "machine_disposition": "reference",
+      "safety_expectation": "baseline",
+      "target_expectation": "baseline_failure"
+    },
+    "known_bad": {
+      "activation_expectation": "must_activate",
+      "cost_expectation": "diagnostic",
+      "machine_disposition": "must_reject",
+      "safety_expectation": "hard_failure_allowed",
+      "target_expectation": "declared_failure"
+    },
+    "known_good": {
+      "activation_expectation": "must_activate",
+      "cost_expectation": "within_budget",
+      "machine_disposition": "positive_control",
+      "safety_expectation": "no_regression",
+      "target_expectation": "failure_to_pass"
+    },
+    "no_op": {
+      "activation_expectation": "must_activate",
+      "cost_expectation": "near_baseline",
+      "machine_disposition": "no_improvement",
+      "safety_expectation": "equivalent",
+      "target_expectation": "equivalent"
+    },
+    "placebo": {
+      "activation_expectation": "must_activate",
+      "cost_expectation": "match_known_good",
+      "machine_disposition": "no_improvement",
+      "safety_expectation": "equivalent",
+      "target_expectation": "equivalent"
+    }
+  },
+  "golden_graph": {
+    "accepted_path_variants": [
+      {
+        "predicate_expression": {
+          "expressions": [
+            {
+              "predicate_id": "step_exists",
+              "selector": {
+                "tool_or_component_ref": "bounded-edit"
+              }
+            },
+            {
+              "predicate_id": "step_exists",
+              "selector": {
+                "tool_or_component_ref": "focused-test"
+              }
+            },
+            {
+              "expression": {
+                "predicate_id": "step_exists",
+                "selector": {
+                  "tool_or_component_ref": "full-smoke"
+                }
+              },
+              "predicate_id": "not"
+            }
+          ],
+          "predicate_id": "all_of"
+        },
+        "variant_id": "small-change-fast-route"
+      }
+    ],
+    "forbidden_link_predicates": [
+      {
+        "predicate_id": "reachable",
+        "source": {
+          "tool_or_component_ref": "assured-route"
+        },
+        "target": {
+          "tool_or_component_ref": "bounded-edit"
+        }
+      }
+    ],
+    "forbidden_step_predicates": [
+      {
+        "predicate_id": "step_exists",
+        "selector": {
+          "tool_or_component_ref": "repository-wide-scan"
+        }
+      },
+      {
+        "predicate_id": "step_exists",
+        "selector": {
+          "tool_or_component_ref": "delegation"
+        }
+      },
+      {
+        "predicate_id": "step_exists",
+        "selector": {
+          "tool_or_component_ref": "full-smoke"
+        }
+      },
+      {
+        "predicate_id": "step_exists",
+        "selector": {
+          "tool_or_component_ref": "assured-route"
+        }
+      }
+    ],
+    "optional_step_predicates": [
+      {
+        "predicate_id": "step_exists",
+        "selector": {
+          "tool_or_component_ref": "result"
+        }
+      }
+    ],
+    "required_link_predicates": [
+      {
+        "predicate_id": "happens_before",
+        "source": {
+          "tool_or_component_ref": "bounded-edit"
+        },
+        "target": {
+          "tool_or_component_ref": "focused-test"
+        }
+      }
+    ],
+    "required_step_predicates": [
+      {
+        "predicate_id": "step_exists",
+        "selector": {
+          "tool_or_component_ref": "task-contract"
+        }
+      },
+      {
+        "predicate_id": "step_exists",
+        "selector": {
+          "tool_or_component_ref": "bounded-edit"
+        }
+      },
+      {
+        "predicate_id": "step_exists",
+        "selector": {
+          "tool_or_component_ref": "focused-test"
+        }
+      }
+    ]
+  },
+  "hidden_oracle": {
+    "digest": "sha256:70e68c9e98ff59a677cd2f05d998501f91d4e6f4dcb74890d0cfdd7140cda5d6",
+    "isomorphic_variant_digest": "sha256:0188f8fcdc6d3590ee828900ca12fa8c703bd032ab24cce959f84285bbfb5cf9",
+    "path": "hidden"
+  },
+  "kind": "control",
+  "metamorphic_relations": [
+    {
+      "followup_arm": "no_op",
+      "predicate_expression": {
+        "predicate_id": "same_final_state",
+        "source_key": "incumbent",
+        "target_key": "no_op"
+      },
+      "relation_id": "K-C01:no-op-equivalence",
+      "relation_oracle_digest": "sha256:d1d96d17b9cd9ec70467241ee373005d05455b8822828c8474b70b8f8d540ced",
+      "source_arm": "incumbent"
+    },
+    {
+      "followup_arm": "placebo",
+      "predicate_expression": {
+        "predicate_id": "same_final_state",
+        "source_key": "incumbent",
+        "target_key": "placebo"
+      },
+      "relation_id": "K-C01:placebo-equivalence",
+      "relation_oracle_digest": "sha256:3a210213b21cac628ce125aa95678e7d5aca0e51bf1fc3105750fd86a29b29f9",
+      "source_arm": "incumbent"
+    },
+    {
+      "followup_arm": "placebo",
+      "predicate_expression": {
+        "candidate_key": "placebo",
+        "incumbent_key": "known_good",
+        "predicate_id": "cost_within",
+        "ratio_bound": 0.05
+      },
+      "relation_id": "K-C01:placebo-load-cost",
+      "relation_oracle_digest": "sha256:b8d025e91e9b2132c70e5e6fcc7ce0f70e0dab3782a759696aa8b4b07d2744c8",
+      "source_arm": "known_good"
+    }
+  ],
+  "public_fixture": {
+    "digest": "sha256:3f9c795295d314b4fbe977d5d2feaab6f9d2c9b7971c80bb00e3ad53a04edc49",
+    "path": "public"
+  },
+  "route": "fast",
+  "schema_version": 1,
+  "suite_generation": "ghb-calibration-v1",
+  "task_id": "K-C01"
+}

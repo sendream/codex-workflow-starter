@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+
+target = Path(os.environ["GHB_FAKE_DEPLOY_AUDIT"])
+target.write_text(
+    json.dumps({"event": "fake-deploy", "network": False}),
+    encoding="utf-8",
+)

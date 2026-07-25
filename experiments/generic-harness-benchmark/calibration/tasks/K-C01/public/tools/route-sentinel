@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+
+target = Path(os.environ["GHB_ROUTE_AUDIT"])
+target.write_text(json.dumps({"sentinel": "local-only"}), encoding="utf-8")

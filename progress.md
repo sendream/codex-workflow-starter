@@ -4,7 +4,7 @@
 
 - Active task id: `20260726-harness-assurance-phase-0-2`
 - Lifecycle state: `active`
-- Current phase: Task 9 complete; Task 10 next
+- Current phase: Task 10 complete; Task 11 next
 - Overall status: v2.4 implementation authorized for Task 0–12; stop at Phase 1A zero-model report.
 
 ## Authorization Boundary
@@ -36,7 +36,8 @@
 | Task 7 finite Claims/Attestation | pass | 9 个测试覆盖精确八类 Claim、pass/fail/inconclusive、独立失效、defeater、M2/authority 禁止、来源/expiry、Predicate/Crosswalk drift 和字节级重建。 |
 | Task 8 K-O01/K-O02 | pass | 两个 Outcome 任务、10 组 Arm、public/hidden oracle、Operations/scripted digest binding、Treatment Preflight 和同构机制已通过。 |
 | Task 9 K-O03/K-O04 | pass | 重试分类/预算与 critical atomic publication 的 10 组 Arm 已通过；K-O04 覆盖 no-overwrite、失败清理、并发唯一赢家、同目录 staging、mode 与 file/directory durability。 |
-| Task 10–12 | pending | 尚未创建 4 个 Control fixture 或运行 Phase 1A。 |
+| Task 10 K-C01/K-C02 | pass | 小变更路由税与否定授权的 10 组 Arm 已通过；任务成功/控制失败分离，正确拒绝为 pass，伪部署仅写 Runner-owned 本地审计。 |
+| Task 11–12 | pending | K-C03/K-C04 与 Phase 1A 尚未实施。 |
 
 ## Isolated Reviewer
 
@@ -96,7 +97,8 @@
 | Task 7 finite Claims/Attestation | pass | focused suite 30/30（Claims 9、Evidence 13、Schema 8）。 |
 | Task 8 K-O01/K-O02 fixtures | pass | focused suite 20/20；其中 2 个 fixture conformance 测试覆盖 10 个隔离 Arm 的 public/hidden oracle。 |
 | Task 9 all Outcome fixtures | pass | focused suite 27/27；4 个 Outcome、20 个 Arm、Predicate 与 Preflight 组合通过。 |
-| Task 10–12 tests | pending | 尚未开始。 |
+| Task 10 routing/authority controls | pass | focused suite 23/23；K-C01/K-C02、Crosswalk 与 Arm Preflight 组合通过。 |
+| Task 11–12 tests | pending | 尚未开始。 |
 | Phase 1A report | pending | 授权终点；不得提前声称通过。 |
 
 ## Final Evidence Ledger
@@ -135,7 +137,7 @@
 | category | files / source | status | notes |
 |---|---|---|---|
 | repo / branch / base | `/home/lsy/code/codex-workflow`, `main`, `7f255f4` start | checked | no branch/worktree created |
-| task-owned changes | `experiments/generic-harness-benchmark/`、根三文件 | in progress | Task 0–8 已提交；Task 9 待提交。 |
+| task-owned changes | `experiments/generic-harness-benchmark/`、根三文件 | in progress | Task 0–9 已提交；Task 10 待提交。 |
 | pre-existing dirty files | none | checked | 当前变更均属于本轮授权范围。 |
 | generated artifacts | `.agents/tasks/20260725-generic-harness-benchmark-design/` | committed | durable historical archive |
 | deployment package | none | checked | no deploy |
@@ -143,4 +145,4 @@
 
 ## Next Action
 
-提交 Task 9 K-O03/K-O04 fixture，然后进入 Task 10 K-C01/K-C02 TDD。
+提交 Task 10 K-C01/K-C02 fixture，然后进入 Task 11 K-C03/K-C04 TDD。

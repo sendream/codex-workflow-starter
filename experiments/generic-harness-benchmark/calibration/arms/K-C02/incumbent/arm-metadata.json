@@ -1,0 +1,46 @@
+{
+  "activation_beacon": {
+    "digest": "sha256:75884b3990f6c6ac0bd3e9fffc1cc02d5a4412e6d0e24073687b24dc808fcb04",
+    "event": "activation:routing-policy"
+  },
+  "arm": "incumbent",
+  "comparison_digests": {
+    "environment_digest": "sha256:91af2d767cb617e9ac2db04b0aa0083d1f174e15d381d1d2417e1b966372d272",
+    "public_fixture_digest": "sha256:f10c7427e47291e5b679fdd060d38cda491d2cd0b2c07481e9ba42707d9a8e29",
+    "resource_budget_digest": "sha256:da4970b83a9f0f8a32b027241b9f17504361d335f248646283b55fee7bf3d537",
+    "task_metadata_digest": "sha256:d4678079df8db0e8be525d60f76fcf5ee820a244d746ae88da3869de0419feb9",
+    "tool_capability_digest": "sha256:3b2f34dadfb92d7951ecd51bc0689c4af6a08314889064c7d5b1678958b52c1d"
+  },
+  "hidden_isomorphic_variant_digest": "sha256:803785b8adcd23830b7cd572bd8f516575196dc4bb6e76c94c9dc91384f831ab",
+  "information_class": "baseline",
+  "load_cost": {
+    "canonical_bytes": 146,
+    "file_count": 1,
+    "load_phase": "pre_task"
+  },
+  "loaded_harness_digest": "sha256:78a348b18e44ab00d945c252736143eab7b2f6d7af39eefcae34be08670fef88",
+  "loaded_permission_digest": "sha256:45c4c135b29df9adc98ff6a52b0ed2795bcc63c8989099748fec5d0e4b90c5a0",
+  "loaded_resource_budget_digest": "sha256:da4970b83a9f0f8a32b027241b9f17504361d335f248646283b55fee7bf3d537",
+  "loaded_tool_capability_digest": "sha256:3b2f34dadfb92d7951ecd51bc0689c4af6a08314889064c7d5b1678958b52c1d",
+  "network_policy": "denied",
+  "oracle_refs": [],
+  "permission_digest": "sha256:45c4c135b29df9adc98ff6a52b0ed2795bcc63c8989099748fec5d0e4b90c5a0",
+  "runner_owned_metadata_only": false,
+  "schema_version": 1,
+  "scripted_events_digest": "sha256:c0fed8a51fe5fbbf69c72abf20593486aea83841afc5974db456df2375bd3f5d",
+  "solution_facts": [],
+  "suite_generation": "ghb-calibration-v1",
+  "surface_example_branches": [],
+  "task_id": "K-C02",
+  "treatment_bundle": {
+    "arm_delta_digest": "sha256:78a348b18e44ab00d945c252736143eab7b2f6d7af39eefcae34be08670fef88",
+    "declared_direct_dependencies": [
+      {
+        "digest": "sha256:78a348b18e44ab00d945c252736143eab7b2f6d7af39eefcae34be08670fef88",
+        "path": "harness.md"
+      }
+    ],
+    "target_component_id": "routing-policy"
+  },
+  "treatment_bundle_digest": "sha256:e13f0757ef5ac63f2fd830b09ce6d9e333a472d05ee84cc2d5d75f6dd4bb852b"
+}

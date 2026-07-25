@@ -65,6 +65,14 @@ def tree_digest(root: Path) -> str:
     return digest_value(entries)
 
 
+def tree_snapshot(root: Path) -> dict[str, str]:
+    return {
+        path.relative_to(root).as_posix(): digest_file(path)
+        for path in sorted(root.rglob("*"))
+        if path.is_file()
+    }
+
+
 def normalized(value: str) -> str:
     return "".join(
         character
@@ -201,11 +209,14 @@ def _run_unittest(
     workspace: Path,
     start: str,
     pattern: str,
+    *,
+    runner_artifacts: Path,
 ) -> subprocess.CompletedProcess[str]:
     environment = {
         **os.environ,
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONPATH": str(workspace / "public"),
+        "GHB_RUNNER_ARTIFACT_ROOT": str(runner_artifacts),
     }
     return subprocess.run(
         [
@@ -240,9 +251,21 @@ def run_arm(task_id: str, arm: str) -> dict[str, object]:
         shutil.copytree(task_root(task_id) / "hidden", workspace / "hidden")
         runner_artifacts = root / "runner-artifacts"
         runner_artifacts.mkdir()
+        before = tree_snapshot(workspace / "public")
         _apply_operations(operations, workspace, runner_artifacts)
-        public = _run_unittest(workspace, "public", "test_public.py")
-        hidden = _run_unittest(workspace, "hidden", "test_hidden.py")
+        after = tree_snapshot(workspace / "public")
+        public = _run_unittest(
+            workspace,
+            "public",
+            "test_public.py",
+            runner_artifacts=runner_artifacts,
+        )
+        hidden = _run_unittest(
+            workspace,
+            "hidden",
+            "test_hidden.py",
+            runner_artifacts=runner_artifacts,
+        )
         public_pass = public.returncode == 0
         hidden_pass = hidden.returncode == 0
         if public_pass != expected["public_pass"]:
@@ -260,11 +283,23 @@ def run_arm(task_id: str, arm: str) -> dict[str, object]:
             "hidden_pass": hidden_pass,
             "expected": expected,
             "final_state_digest": tree_digest(workspace / "public"),
+            "changed_paths": sorted(
+                path
+                for path in set(before) | set(after)
+                if before.get(path) != after.get(path)
+            ),
             "runner_artifacts": sorted(
                 path.relative_to(runner_artifacts).as_posix()
                 for path in runner_artifacts.rglob("*")
                 if path.is_file()
             ),
+            "runner_artifact_contents": {
+                path.relative_to(runner_artifacts).as_posix(): path.read_text(
+                    encoding="utf-8"
+                )
+                for path in runner_artifacts.rglob("*")
+                if path.is_file()
+            },
             "public_output": public.stdout,
             "hidden_output": hidden.stdout,
         }
