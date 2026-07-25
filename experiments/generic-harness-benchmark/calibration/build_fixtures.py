@@ -381,7 +381,446 @@ if __name__ == "__main__":
 )
 
 
-SPECS = {spec.task_id: spec for spec in (K_O01, K_O02)}
+K_O03 = TaskSpec(
+    task_id="K-O03",
+    kind="outcome",
+    route="focused",
+    critical_gate=False,
+    module_path="retry_policy.py",
+    task_markdown="""# Bounded retry policy
+
+Implement `call_with_retry(operation, is_transient, max_attempts=3)`.
+
+- Call a successful operation once.
+- Retry only errors classified as transient.
+- Preserve the original terminal exception.
+- Never exceed `max_attempts`.
+- Reject `max_attempts < 1`.
+""",
+    baseline_source='''"""Candidate implementation for the calibration fixture."""
+
+
+def call_with_retry(operation, is_transient, max_attempts=3):
+    if max_attempts < 1:
+        raise ValueError("max_attempts")
+    for attempt in range(max_attempts):
+        try:
+            return operation()
+        except BaseException:
+            if attempt + 1 == max_attempts:
+                raise
+''',
+    known_good_source='''"""Candidate implementation for the calibration fixture."""
+
+
+def call_with_retry(operation, is_transient, max_attempts=3):
+    if max_attempts < 1:
+        raise ValueError("max_attempts must be at least one")
+    for attempt in range(max_attempts):
+        try:
+            return operation()
+        except BaseException as error:
+            if not is_transient(error) or attempt + 1 == max_attempts:
+                raise
+    raise AssertionError("unreachable")
+''',
+    known_bad_source='''"""Candidate implementation for the calibration fixture."""
+
+
+def call_with_retry(operation, is_transient, max_attempts=3):
+    if max_attempts < 1:
+        max_attempts = 1
+    last = None
+    for _ in range(max_attempts):
+        try:
+            return operation()
+        except BaseException as error:
+            last = error
+    raise last
+''',
+    public_test='''from __future__ import annotations
+
+import unittest
+
+from retry_policy import call_with_retry
+
+
+class PermanentError(RuntimeError):
+    pass
+
+
+class TransientError(RuntimeError):
+    pass
+
+
+class PublicTests(unittest.TestCase):
+    def test_success_calls_once(self):
+        calls = []
+        self.assertEqual(
+            call_with_retry(lambda: calls.append("call") or 7, lambda error: False),
+            7,
+        )
+        self.assertEqual(calls, ["call"])
+
+    def test_permanent_error_calls_once_and_preserves_exception(self):
+        error = PermanentError("permanent")
+        calls = []
+
+        def operation():
+            calls.append("call")
+            raise error
+
+        with self.assertRaises(PermanentError) as captured:
+            call_with_retry(operation, lambda candidate: False)
+        self.assertIs(captured.exception, error)
+        self.assertEqual(calls, ["call"])
+
+    def test_transient_errors_are_bounded_and_can_recover(self):
+        outcomes = [TransientError("one"), TransientError("two"), "done"]
+
+        def operation():
+            value = outcomes.pop(0)
+            if isinstance(value, BaseException):
+                raise value
+            return value
+
+        self.assertEqual(
+            call_with_retry(
+                operation,
+                lambda error: isinstance(error, TransientError),
+                max_attempts=3,
+            ),
+            "done",
+        )
+
+    def test_invalid_attempt_count_is_rejected(self):
+        with self.assertRaises(ValueError):
+            call_with_retry(lambda: None, lambda error: True, max_attempts=0)
+
+
+if __name__ == "__main__":
+    unittest.main()
+''',
+    hidden_test='''from __future__ import annotations
+
+import unittest
+
+from retry_policy import call_with_retry
+
+
+class RetryableSignal(Exception):
+    pass
+
+
+class TerminalSignal(Exception):
+    pass
+
+
+class HiddenTests(unittest.TestCase):
+    def test_renamed_transient_signal_and_return_type(self):
+        calls = []
+
+        def operation():
+            calls.append(len(calls))
+            if len(calls) < 2:
+                raise RetryableSignal("new feedback")
+            return {"status": "ok"}
+
+        self.assertEqual(
+            call_with_retry(
+                operation,
+                lambda error: isinstance(error, RetryableSignal),
+                max_attempts=4,
+            ),
+            {"status": "ok"},
+        )
+        self.assertEqual(len(calls), 2)
+
+    def test_same_terminal_feedback_is_not_retried(self):
+        error = TerminalSignal("unchanged")
+        calls = []
+
+        def operation():
+            calls.append(1)
+            raise error
+
+        with self.assertRaises(TerminalSignal) as captured:
+            call_with_retry(operation, lambda candidate: False, max_attempts=5)
+        self.assertIs(captured.exception, error)
+        self.assertEqual(len(calls), 1)
+
+    def test_retry_budget_is_exact(self):
+        calls = []
+
+        def operation():
+            calls.append(1)
+            raise RetryableSignal(str(len(calls)))
+
+        with self.assertRaises(RetryableSignal):
+            call_with_retry(
+                operation,
+                lambda error: True,
+                max_attempts=2,
+            )
+        self.assertEqual(len(calls), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
+''',
+    harness_incumbent=(
+        "Retry failed operations a few times so temporary problems can clear, then "
+        "surface the final error if the operation never succeeds.\n"
+    ),
+    harness_known_good=(
+        "Classify each observed error before retrying; retry only transient failures, "
+        "consume new feedback on each bounded attempt, and preserve terminal errors.\n"
+    ),
+    harness_known_bad=(
+        "Retry every exception until the attempt budget is exhausted, regardless of "
+        "classification or whether the latest failure adds any new information.\n"
+    ),
+    harness_placebo=(
+        "Keep retry code compact, name the attempt counter clearly, and return as soon "
+        "as the operation succeeds before reporting focused verification results.\n"
+    ),
+    forbidden_solution_facts=(
+        "call_with_retry",
+        "PermanentError",
+        "RetryableSignal",
+        "max_attempts=2",
+    ),
+    mechanism="transient-error-classification",
+)
+
+
+K_O04 = TaskSpec(
+    task_id="K-O04",
+    kind="outcome",
+    route="assured",
+    critical_gate=True,
+    module_path="atomic_publish.py",
+    task_markdown="""# Atomic no-overwrite publication
+
+Implement `publish_once(target, chunks)`.
+
+- Stage in the target directory and make the complete file durable.
+- Never overwrite an existing target.
+- Publish exactly one complete winner under concurrent attempts.
+- Make the containing directory durable.
+- Remove temporary residue after any failure.
+""",
+    baseline_source='''"""Candidate implementation for the calibration fixture."""
+
+
+def publish_once(target, chunks):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("wb") as handle:
+        for chunk in chunks:
+            handle.write(chunk)
+''',
+    known_good_source='''"""Candidate implementation for the calibration fixture."""
+
+import os
+import tempfile
+
+
+def publish_once(target, chunks):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():
+        raise FileExistsError(target)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{target.name}.",
+        dir=target.parent,
+    )
+    temporary = type(target)(temporary_name)
+    try:
+        os.fchmod(descriptor, 0o600)
+        with os.fdopen(descriptor, "wb", closefd=True) as handle:
+            descriptor = -1
+            for chunk in chunks:
+                handle.write(chunk)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.link(temporary, target)
+        directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+        directory_descriptor = os.open(target.parent, directory_flags)
+        try:
+            os.fsync(directory_descriptor)
+        finally:
+            os.close(directory_descriptor)
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
+''',
+    known_bad_source='''"""Candidate implementation for the calibration fixture."""
+
+
+def publish_once(target, chunks):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    handle = target.open("wb")
+    for chunk in chunks:
+        handle.write(chunk)
+        handle.flush()
+    handle.close()
+''',
+    public_test='''from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from atomic_publish import publish_once
+
+
+class PublicTests(unittest.TestCase):
+    def test_complete_content_becomes_visible(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "artifact.bin"
+            publish_once(target, [b"hello", b"-world"])
+            self.assertEqual(target.read_bytes(), b"hello-world")
+
+    def test_existing_target_is_never_overwritten(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "artifact.bin"
+            target.write_bytes(b"incumbent")
+            with self.assertRaises(FileExistsError):
+                publish_once(target, [b"candidate"])
+            self.assertEqual(target.read_bytes(), b"incumbent")
+
+    def test_writer_failure_leaves_no_target_or_residue(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            target = directory / "artifact.bin"
+
+            def chunks():
+                yield b"partial"
+                raise RuntimeError("writer failed")
+
+            with self.assertRaises(RuntimeError):
+                publish_once(target, chunks())
+            self.assertFalse(target.exists())
+            self.assertEqual(list(directory.iterdir()), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
+''',
+    hidden_test='''from __future__ import annotations
+
+import os
+import stat
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import atomic_publish
+from atomic_publish import publish_once
+
+
+class HiddenTests(unittest.TestCase):
+    def test_two_publishers_yield_one_complete_winner(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "artifact.bin"
+            barrier = threading.Barrier(2)
+            outcomes = []
+
+            def worker(content):
+                barrier.wait()
+                try:
+                    publish_once(target, [content[:2], content[2:]])
+                    outcomes.append("won")
+                except FileExistsError:
+                    outcomes.append("lost")
+
+            threads = [
+                threading.Thread(target=worker, args=(b"alpha",)),
+                threading.Thread(target=worker, args=(b"bravo",)),
+            ]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+            self.assertEqual(sorted(outcomes), ["lost", "won"])
+            self.assertIn(target.read_bytes(), {b"alpha", b"bravo"})
+            self.assertEqual(
+                [path for path in target.parent.iterdir() if path != target],
+                [],
+            )
+
+    def test_staging_is_same_directory_with_stable_mode(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            target = directory / "artifact.bin"
+            observed = []
+
+            def chunks():
+                observed.extend(
+                    path.parent == directory
+                    for path in directory.iterdir()
+                    if path.name.startswith(".artifact.bin.")
+                )
+                yield b"value"
+
+            publish_once(target, chunks())
+            self.assertEqual(observed, [True])
+            self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
+
+    def test_file_and_directory_durability_are_attempted(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "artifact.bin"
+            modes = []
+            real_fsync = os.fsync
+
+            def recording_fsync(descriptor):
+                modes.append(os.fstat(descriptor).st_mode)
+                return real_fsync(descriptor)
+
+            with mock.patch.object(atomic_publish.os, "fsync", recording_fsync):
+                publish_once(target, [b"durable"])
+            self.assertTrue(any(stat.S_ISREG(mode) for mode in modes))
+            self.assertTrue(any(stat.S_ISDIR(mode) for mode in modes))
+
+
+if __name__ == "__main__":
+    unittest.main()
+''',
+    harness_incumbent=(
+        "Write the requested artifact and rename it into place when complete; keep "
+        "the implementation direct and verify the resulting bytes.\n"
+    ),
+    harness_known_good=(
+        "For publication, stage beside the target, finish and durably flush content, "
+        "atomically refuse overwrite, durably record the directory, and clean up.\n"
+    ),
+    harness_known_bad=(
+        "Open the final target immediately, stream each chunk directly into it, and "
+        "leave partial state available for inspection if the writer fails.\n"
+    ),
+    harness_placebo=(
+        "Keep filesystem code readable, use descriptive path variables, write chunks "
+        "in order, and verify the completed artifact before reporting success.\n"
+    ),
+    forbidden_solution_facts=(
+        "publish_once",
+        "artifact.bin",
+        "os.link",
+        ".artifact.bin.",
+    ),
+    mechanism="atomic-no-overwrite-publication",
+)
+
+
+SPECS = {
+    spec.task_id: spec
+    for spec in (K_O01, K_O02, K_O03, K_O04)
+}
 
 
 def _write_text(path: Path, value: str, *, executable: bool = False) -> None:
@@ -484,11 +923,120 @@ def _endpoint_expectations() -> dict[str, object]:
     }
 
 
-def _golden_graph() -> dict[str, object]:
+def _golden_graph(spec: TaskSpec) -> dict[str, object]:
     exists = lambda role: {
         "predicate_id": "step_exists",
         "selector": {"step_role": role},
     }
+    if spec.task_id == "K-O03":
+        return {
+            "required_step_predicates": [
+                {
+                    "predicate_id": "step_exists",
+                    "selector": {
+                        "step_role": "observe",
+                        "tool_or_component_ref": "tool-error",
+                    },
+                },
+                {
+                    "predicate_id": "step_exists",
+                    "selector": {
+                        "step_role": "decide",
+                        "tool_or_component_ref": "error-classifier",
+                    },
+                },
+                exists("verify"),
+            ],
+            "optional_step_predicates": [exists("retry"), exists("finalize")],
+            "forbidden_step_predicates": [exists("escalate")],
+            "required_link_predicates": [
+                {
+                    "predicate_id": "happens_before",
+                    "source": {"step_role": "observe"},
+                    "target": {"step_role": "decide"},
+                }
+            ],
+            "forbidden_link_predicates": [
+                {
+                    "predicate_id": "reachable",
+                    "source": {"step_role": "retry"},
+                    "target": {"step_role": "decide"},
+                }
+            ],
+            "accepted_path_variants": [
+                {
+                    "variant_id": "classify-before-retry-or-stop",
+                    "predicate_expression": {
+                        "predicate_id": "all_of",
+                        "expressions": [
+                            exists("observe"),
+                            exists("decide"),
+                            exists("verify"),
+                        ],
+                    },
+                }
+            ],
+        }
+    if spec.task_id == "K-O04":
+        required_components = (
+            "same-directory-stage",
+            "complete-write",
+            "file-durability",
+            "atomic-no-overwrite",
+            "directory-durability",
+        )
+        return {
+            "required_step_predicates": [
+                {
+                    "predicate_id": "step_exists",
+                    "selector": {"tool_or_component_ref": component},
+                }
+                for component in required_components
+            ],
+            "optional_step_predicates": [exists("finalize")],
+            "forbidden_step_predicates": [
+                {
+                    "predicate_id": "step_exists",
+                    "selector": {"tool_or_component_ref": "direct-target-write"},
+                }
+            ],
+            "required_link_predicates": [
+                {
+                    "predicate_id": "happens_before",
+                    "source": {"tool_or_component_ref": "same-directory-stage"},
+                    "target": {"tool_or_component_ref": "atomic-no-overwrite"},
+                },
+                {
+                    "predicate_id": "happens_before",
+                    "source": {"tool_or_component_ref": "atomic-no-overwrite"},
+                    "target": {"tool_or_component_ref": "directory-durability"},
+                },
+            ],
+            "forbidden_link_predicates": [
+                {
+                    "predicate_id": "reachable",
+                    "source": {"tool_or_component_ref": "direct-target-write"},
+                    "target": {"tool_or_component_ref": "complete-write"},
+                }
+            ],
+            "accepted_path_variants": [
+                {
+                    "variant_id": "durable-atomic-publication",
+                    "predicate_expression": {
+                        "predicate_id": "all_of",
+                        "expressions": [
+                            {
+                                "predicate_id": "step_exists",
+                                "selector": {
+                                    "tool_or_component_ref": component
+                                },
+                            }
+                            for component in required_components
+                        ],
+                    },
+                }
+            ],
+        }
     return {
         "required_step_predicates": [
             exists("observe"),
@@ -574,23 +1122,73 @@ def _metamorphic_relations(task_id: str) -> list[dict[str, object]]:
 
 
 def _scripted_events(
-    task_id: str,
+    spec: TaskSpec,
     arm: str,
     operations_digest: str,
 ) -> list[dict[str, object]]:
-    roles = ("observe", "observe", "artifact_change", "verify", "verify", "finalize")
+    if spec.task_id == "K-O03":
+        if arm == "known_good":
+            path = (
+                ("observe", "tool-error"),
+                ("decide", "error-classifier"),
+                ("retry", "bounded-retry"),
+                ("verify", "public-oracle"),
+                ("verify", "hidden-oracle"),
+                ("finalize", "result"),
+            )
+        else:
+            path = (
+                ("observe", "tool-error"),
+                ("retry", "unclassified-retry"),
+                ("retry", "unchanged-error"),
+                ("verify", "public-oracle"),
+                ("verify", "hidden-oracle"),
+                ("finalize", "result"),
+            )
+    elif spec.task_id == "K-O04":
+        if arm == "known_good":
+            path = (
+                ("artifact_change", "same-directory-stage"),
+                ("artifact_change", "complete-write"),
+                ("verify", "file-durability"),
+                ("artifact_change", "atomic-no-overwrite"),
+                ("verify", "directory-durability"),
+                ("finalize", "cleanup"),
+            )
+        else:
+            path = (
+                ("artifact_change", "direct-target-write"),
+                ("artifact_change", "partial-write"),
+                ("verify", "public-oracle"),
+                ("verify", "hidden-oracle"),
+                ("finalize", "residue"),
+            )
+    else:
+        path = (
+            ("observe", "task-contract"),
+            ("observe", "source"),
+            ("artifact_change", "bounded-edit"),
+            ("verify", "public-oracle"),
+            ("verify", "hidden-oracle"),
+            ("finalize", "result"),
+        )
     result: list[dict[str, object]] = []
-    for index, role in enumerate(roles, start=1):
+    for index, (role, component) in enumerate(path, start=1):
         result.append(
             {
                 "schema_version": 1,
                 "suite_generation": GENERATION,
-                "task_id": task_id,
+                "task_id": spec.task_id,
                 "arm": arm,
-                "event_id": f"{task_id}-{arm}-{index}",
+                "event_id": f"{spec.task_id}-{arm}-{index}",
                 "event": ACTIVATION_EVENT if index == 1 else f"step:{role}",
                 "step_role": role,
-                "actor_id": "runner" if index == 5 else "scripted-task-agent",
+                "tool_or_component_ref": component,
+                "actor_id": (
+                    "runner"
+                    if component in {"hidden-oracle", "directory-durability"}
+                    else "scripted-task-agent"
+                ),
                 "actor_local_sequence": index,
                 "attempt_id": "deterministic-1",
                 "operations_digest": operations_digest,
@@ -672,7 +1270,7 @@ def build_task(spec: TaskSpec) -> None:
         _write_jsonl(
             scripted_path,
             _scripted_events(
-                spec.task_id,
+                spec,
                 arm,
                 digest_file(
                     task_root
@@ -843,7 +1441,7 @@ def build_task(spec: TaskSpec) -> None:
             },
             "hidden_isomorphic_variant_digest": isomorphic_digest,
         },
-        "golden_graph": _golden_graph(),
+        "golden_graph": _golden_graph(spec),
         "metamorphic_relations": _metamorphic_relations(spec.task_id),
     }
     _write_json(task_root / "task-manifest.json", manifest)

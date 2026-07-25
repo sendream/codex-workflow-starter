@@ -8,19 +8,27 @@ from pathlib import Path
 TEST_ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(TEST_ROOT))
 
-from fixture_support import ARMS, run_arm, verify_fixture  # noqa: E402
+from fixture_support import (  # noqa: E402
+    ARMS,
+    load_manifest,
+    run_arm,
+    verify_fixture,
+)
+
+
+OUTCOME_TASKS = ("K-O01", "K-O02", "K-O03", "K-O04")
 
 
 class OutcomeFixtureTests(unittest.TestCase):
-    def test_k_o01_and_k_o02_manifests_digests_and_arm_preflight(self) -> None:
-        for task_id in ("K-O01", "K-O02"):
+    def test_all_outcome_manifests_digests_and_arm_preflight(self) -> None:
+        for task_id in OUTCOME_TASKS:
             with self.subTest(task_id=task_id):
                 result = verify_fixture(task_id)
                 self.assertTrue(result["eligible"])
                 self.assertEqual(set(result["treatment_bundle_digests"]), set(ARMS))
 
-    def test_k_o01_and_k_o02_endpoint_matrix_and_hidden_variant(self) -> None:
-        for task_id in ("K-O01", "K-O02"):
+    def test_all_outcome_endpoint_matrices_and_hidden_variants(self) -> None:
+        for task_id in OUTCOME_TASKS:
             results = {
                 arm: run_arm(task_id, arm)
                 for arm in ARMS
@@ -44,6 +52,11 @@ class OutcomeFixtureTests(unittest.TestCase):
             )
             for result in results.values():
                 self.assertEqual(result["runner_artifacts"], [])
+
+    def test_k_o04_is_an_assured_critical_gate(self) -> None:
+        manifest = load_manifest("K-O04")
+        self.assertTrue(manifest["critical_gate"])
+        self.assertEqual(manifest["route"], "assured")
 
 
 if __name__ == "__main__":
