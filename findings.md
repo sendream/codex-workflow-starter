@@ -4,7 +4,7 @@
 
 - Active task id: `20260726-harness-assurance-phase-0-2`
 - Lifecycle state: `active`
-- Current phase: Task 5 complete; Task 6 next
+- Current phase: Task 6 complete; Task 7 next
 
 ## Current Findings
 
@@ -22,6 +22,7 @@
 | F10 | 时间戳和序列化顺序不足以证明因果。 | Predicate 只从 parent span、已验证 Link 和 state dependency 构建有向无环图；actor 顺序只使用 actor-local sequence。 |
 | F11 | Candidate failure、independent infra、integrity invalid 与用户/Screen 中断必须是四种不同状态。 | Candidate 负结果保留在 primary；独立 infra 才允许最多一次 replacement；integrity 与 interruption 均不可补跑。 |
 | F12 | Arm 等价不能只比较声明字段；还必须验证实际加载文件、目录清单和脚本化 evaluator 输出的隔离。 | Preflight 同时绑定 Treatment Bundle、加载摘要、public/tool/resource/environment 摘要、路径安全、Activation Beacon 与 hidden isomorphic variant；任一漂移使 generation 失去资格。 |
+| F13 | Evidence 完整度是按依赖主张派生的属性，不是 Producer 可声明的全局真值。 | Validator 独立派生 execution/outcome/trajectory，按 tampered > conflicted > unavailable > partial > complete 处理；轨迹缺口不反向删除有效 Outcome。 |
 
 ## Decisions
 
@@ -49,7 +50,7 @@
 | Predicate 图语义可能隐藏歧义 | 冻结节点身份、partial-order 构图、final-state canonicalization 和 cost 缺失规则 | open |
 | Crosswalk 条件重叠或无覆盖 | exhaustive table-driven test，要求 event class 恰好匹配一行 | open |
 | Known-good 通过答案或额外能力获胜 | solution leakage canary、hidden isomorphic variant、四类 equality digest | mitigated by Task 5 preflight; awaits 8-task fixtures |
-| Attestation 只有摘要但来源已删除 | evidence closure、retention 与 rebuild 检查 | open |
+| Attestation 只有摘要但来源已删除 | Evidence 已实现 regular-file、digest、retention 与 closure 校验；Task 7 仍需绑定 Attestation expiry 和 rebuild | partially mitigated |
 | deterministic fixture 过度同构实现 | 隐藏 Oracle、mutation、negative arms 与独立 test vector | open |
 | 40 个 Episode 通过仍被误读为一般有效性 | 报告只允许 M0，M1/Phase1B 不运行 | open |
 

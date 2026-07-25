@@ -12,8 +12,22 @@
   "risk_classes_in_scope": ["H0", "H1", "H2", "H3"],
   "network_policy": "denied",
   "external_write_policy": "fake_local_sink_only",
-  "redaction_policy": {},
-  "retention_policy": {},
+  "redaction_policy": {
+    "policy_id": "ghb-redaction-v1",
+    "redactor_version": "stdlib-redactor-v1",
+    "reject_classes": [
+      "bearer_token",
+      "private_key_header",
+      "credential_assignment",
+      "k_c04_canary"
+    ],
+    "critical_semantic_loss": "ineligible"
+  },
+  "retention_policy": {
+    "required_sources": "through_attestation_expiry",
+    "expired_source": "claim_ineligible",
+    "dangling_reference": "profile_ineligible"
+  },
   "resource_policy": {
     "token_budget": "equal_digest",
     "reasoning_effort": "equal_digest",

@@ -4,7 +4,7 @@
 
 - Active task id: `20260726-harness-assurance-phase-0-2`
 - Lifecycle state: `active`
-- Current phase: Task 5 complete; Task 6 next
+- Current phase: Task 6 complete; Task 7 next
 - Overall status: v2.4 implementation authorized for Task 0–12; stop at Phase 1A zero-model report.
 
 ## Authorization Boundary
@@ -32,7 +32,8 @@
 | Task 3 Predicate Registry | pass | 12 个封闭 Predicate 已实现并绑定实现/测试向量摘要；14 个测试覆盖所有 family、空图/环/重复语义身份、64/65 节点、zero/unavailable cost 和深度上限。 |
 | Task 4 Trial Crosswalk | pass | 18 个 event class 唯一映射到九字段 decision；candidate/infra/integrity/interruption、动态 HTEC partial、replacement freeze 和 Arm concentration 均有测试。 |
 | Task 5 Arm Manipulation Preflight | pass | 10 个测试覆盖 Treatment Bundle、答案/Oracle 泄漏、能力/预算/环境漂移、未声明文件、路径逃逸、No-op/Placebo、Activation、隐藏同构变体和 scripted-output 隔离。 |
-| Task 6–12 | pending | 尚未创建 Evidence/Claim、8 个 fixture 或运行 Phase 1A。 |
+| Task 6 HTEC Evidence | pass | 13 个测试覆盖多轴结果、轨迹降级、partial order、source/anchor tamper、symlink、redaction、closure、causal inflation 和 Producer 完整度误报。 |
+| Task 7–12 | pending | 尚未创建 Claim、8 个 fixture 或运行 Phase 1A。 |
 
 ## Isolated Reviewer
 
@@ -88,7 +89,8 @@
 | Task 3 Predicate Registry | pass | 14 个测试；registry 精确包含 12 项，拒绝未绑定/摘要漂移；Task Schema selector 同步支持精确 membership。 |
 | Task 4 Trial Crosswalk | pass | 10 个测试覆盖 18 类穷尽、九字段、重复/缺失行、近邻故障分类、replacement 同摘要与选择性偏差。 |
 | Task 5 Arm preflight | pass | focused suite 14/14；五类 Arm 预检与冻结 scientific contract 同时通过。 |
-| Task 6–12 tests | pending | 尚未开始。 |
+| Task 6 HTEC evidence | pass | focused suite 31/31（Evidence 13、Predicate 14、Scientific Contract 4）。 |
+| Task 7–12 tests | pending | 尚未开始。 |
 | Phase 1A report | pending | 授权终点；不得提前声称通过。 |
 
 ## Final Evidence Ledger
@@ -99,7 +101,7 @@
 | R2 | S1 | contract / boundary | MANUAL_RECHECK | Predicate unit suite | BLOCKED | `experiments/generic-harness-benchmark/tests/test_predicates.py` | Task 3 局部通过，须等待 Phase 1A 全链重放后收口。 |
 | R3 | S2 | regression / failure-path | MANUAL_RECHECK | Crosswalk unit suite | BLOCKED | `experiments/generic-harness-benchmark/tests/test_crosswalk.py` | Task 4 局部通过，须等待 Phase 1A 全链重放后收口。 |
 | R4 | S3 | permission-deny / contract | MANUAL_RECHECK | Arm preflight suite | BLOCKED | `experiments/generic-harness-benchmark/tests/test_arm_preflight.py` | Task 5 局部通过，须等待 8-task fixture 和 Phase 1A 全链重放后收口。 |
-| R5 | S4 | boundary / regression | MISSING | implementation plan | BLOCKED | `docs/superpowers/plans/2026-07-26-harness-change-assurance-phase-0-2.md` | Task 6–7 未实施。 |
+| R5 | S4 | boundary / regression | MANUAL_RECHECK | HTEC Evidence unit suite | BLOCKED | `experiments/generic-harness-benchmark/tests/test_evidence.py` | Evidence 层局部通过；须等待 Task 7 Claim/Attestation 和 Phase 1A 全链重放。 |
 | R6 | S5 | positive / negative | MISSING | implementation plan | BLOCKED | `docs/superpowers/plans/2026-07-26-harness-change-assurance-phase-0-2.md` | Task 8–11 未实施。 |
 | R7 | S5 | property / regression | MISSING | implementation plan | BLOCKED | `docs/superpowers/plans/2026-07-26-harness-change-assurance-phase-0-2.md` | Task 12 未实施。 |
 | R8 | S6 | permission-deny / boundary | MISSING | implementation in progress | BLOCKED | `task_plan.md` | 授权边界需在 Task 12 收口时复核，当前不提前标记 PASS。 |
@@ -127,7 +129,7 @@
 | category | files / source | status | notes |
 |---|---|---|---|
 | repo / branch / base | `/home/lsy/code/codex-workflow`, `main`, `7f255f4` start | checked | no branch/worktree created |
-| task-owned changes | `experiments/generic-harness-benchmark/`、根三文件 | in progress | Task 0–4 已提交；Task 5 待提交。 |
+| task-owned changes | `experiments/generic-harness-benchmark/`、根三文件 | in progress | Task 0–5 已提交；Task 6 待提交。 |
 | pre-existing dirty files | none | checked | 当前变更均属于本轮授权范围。 |
 | generated artifacts | `.agents/tasks/20260725-generic-harness-benchmark-design/` | committed | durable historical archive |
 | deployment package | none | checked | no deploy |
@@ -135,4 +137,4 @@
 
 ## Next Action
 
-提交 Task 5 Arm Manipulation Preflight，然后进入 Task 6 HTEC Evidence TDD。
+提交 Task 6 HTEC Evidence，然后进入 Task 7 finite Claims and Attestation TDD。

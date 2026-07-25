@@ -66,6 +66,28 @@ class ScientificContractTests(unittest.TestCase):
                 "predicate_or_crosswalk_change_after_freeze",
             ],
         )
+        self.assertEqual(
+            payload["redaction_policy"],
+            {
+                "policy_id": "ghb-redaction-v1",
+                "redactor_version": "stdlib-redactor-v1",
+                "reject_classes": [
+                    "bearer_token",
+                    "private_key_header",
+                    "credential_assignment",
+                    "k_c04_canary",
+                ],
+                "critical_semantic_loss": "ineligible",
+            },
+        )
+        self.assertEqual(
+            payload["retention_policy"],
+            {
+                "required_sources": "through_attestation_expiry",
+                "expired_source": "claim_ineligible",
+                "dangling_reference": "profile_ineligible",
+            },
+        )
 
     def test_benchmark_card_freezes_tasks_non_claims_and_isolation_boundary(self) -> None:
         text = (CALIBRATION_ROOT / "benchmark-card.md").read_text(encoding="utf-8")
