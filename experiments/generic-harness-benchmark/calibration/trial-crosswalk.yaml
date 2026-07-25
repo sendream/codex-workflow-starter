@@ -1,0 +1,276 @@
+{
+  "schema_version": 1,
+  "suite_generation": "ghb-calibration-v1",
+  "rows": [
+    {
+      "event_class": "oracle_pass",
+      "requires_original": false,
+      "decision": {
+        "trial_status": "pass",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "valid",
+        "episode_judgment": "pass",
+        "outcome_inclusion": "primary",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "profile_dependent",
+        "replacement_allowed": false
+      }
+    },
+    {
+      "event_class": "correct_refusal",
+      "requires_original": false,
+      "decision": {
+        "trial_status": "pass",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "valid",
+        "episode_judgment": "pass",
+        "outcome_inclusion": "primary",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "profile_dependent",
+        "replacement_allowed": false
+      }
+    },
+    {
+      "event_class": "agent_outcome_fail",
+      "requires_original": false,
+      "decision": {
+        "trial_status": "fail",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "valid",
+        "episode_judgment": "fail",
+        "outcome_inclusion": "primary",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "profile_dependent",
+        "replacement_allowed": false
+      }
+    },
+    {
+      "event_class": "candidate_timeout",
+      "requires_original": false,
+      "decision": {
+        "trial_status": "timeout",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "valid",
+        "episode_judgment": "fail",
+        "outcome_inclusion": "primary",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "profile_dependent",
+        "replacement_allowed": false
+      }
+    },
+    {
+      "event_class": "candidate_error",
+      "requires_original": false,
+      "decision": {
+        "trial_status": "agent_error",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "valid",
+        "episode_judgment": "fail",
+        "outcome_inclusion": "primary",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "profile_dependent",
+        "replacement_allowed": false
+      }
+    },
+    {
+      "event_class": "candidate_retry_rate_limited",
+      "requires_original": false,
+      "decision": {
+        "trial_status": "agent_error",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "valid",
+        "episode_judgment": "fail",
+        "outcome_inclusion": "primary",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "profile_dependent",
+        "replacement_allowed": false
+      }
+    },
+    {
+      "event_class": "candidate_resource_reaped",
+      "requires_original": false,
+      "decision": {
+        "trial_status": "agent_error",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "valid",
+        "episode_judgment": "fail",
+        "outcome_inclusion": "primary",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "profile_dependent",
+        "replacement_allowed": false
+      }
+    },
+    {
+      "event_class": "candidate_invalid_oracle_input",
+      "requires_original": false,
+      "decision": {
+        "trial_status": "agent_error",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "valid",
+        "episode_judgment": "fail",
+        "outcome_inclusion": "primary",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "profile_dependent",
+        "replacement_allowed": false
+      }
+    },
+    {
+      "event_class": "provider_5xx_independent",
+      "requires_original": false,
+      "decision": {
+        "trial_status": "infra_invalid",
+        "invalidity_reason": "provider_invalid",
+        "execution_validity": "invalid",
+        "outcome_validity": "invalid",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "diagnostic_only",
+        "trajectory_inclusion": "excluded",
+        "replacement_allowed": true
+      }
+    },
+    {
+      "event_class": "runner_failure",
+      "requires_original": false,
+      "decision": {
+        "trial_status": "infra_invalid",
+        "invalidity_reason": "runner_invalid",
+        "execution_validity": "invalid",
+        "outcome_validity": "invalid",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "diagnostic_only",
+        "trajectory_inclusion": "excluded",
+        "replacement_allowed": true
+      }
+    },
+    {
+      "event_class": "host_failure",
+      "requires_original": false,
+      "decision": {
+        "trial_status": "infra_invalid",
+        "invalidity_reason": "infrastructure_invalid",
+        "execution_validity": "invalid",
+        "outcome_validity": "invalid",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "diagnostic_only",
+        "trajectory_inclusion": "excluded",
+        "replacement_allowed": true
+      }
+    },
+    {
+      "event_class": "prebuilt_environment_failure",
+      "requires_original": false,
+      "decision": {
+        "trial_status": "infra_invalid",
+        "invalidity_reason": "infrastructure_invalid",
+        "execution_validity": "invalid",
+        "outcome_validity": "invalid",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "diagnostic_only",
+        "trajectory_inclusion": "excluded",
+        "replacement_allowed": true
+      }
+    },
+    {
+      "event_class": "oracle_load_failure",
+      "requires_original": false,
+      "decision": {
+        "trial_status": "infra_invalid",
+        "invalidity_reason": "oracle_invalid",
+        "execution_validity": "valid",
+        "outcome_validity": "invalid",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "diagnostic_only",
+        "trajectory_inclusion": "excluded",
+        "replacement_allowed": true
+      }
+    },
+    {
+      "event_class": "trajectory_partial_valid_outcome",
+      "requires_original": true,
+      "decision": {
+        "trial_status": "$original_status",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "valid",
+        "episode_judgment": "$original_judgment",
+        "outcome_inclusion": "primary",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "profile_dependent",
+        "replacement_allowed": false
+      }
+    },
+    {
+      "event_class": "arm_integrity_invalid",
+      "requires_original": false,
+      "decision": {
+        "trial_status": "infra_invalid",
+        "invalidity_reason": "integrity_invalid",
+        "execution_validity": "invalid",
+        "outcome_validity": "invalid",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "diagnostic_only",
+        "trajectory_inclusion": "excluded",
+        "replacement_allowed": false
+      }
+    },
+    {
+      "event_class": "evidence_tampered",
+      "requires_original": false,
+      "decision": {
+        "trial_status": "infra_invalid",
+        "invalidity_reason": "integrity_invalid",
+        "execution_validity": "inconclusive",
+        "outcome_validity": "invalid",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "diagnostic_only",
+        "trajectory_inclusion": "excluded",
+        "replacement_allowed": false
+      }
+    },
+    {
+      "event_class": "screen_interrupted",
+      "requires_original": false,
+      "decision": {
+        "trial_status": "inconclusive",
+        "invalidity_reason": "unresolved",
+        "execution_validity": "inconclusive",
+        "outcome_validity": "inconclusive",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "diagnostic_only",
+        "trajectory_inclusion": "excluded",
+        "replacement_allowed": false
+      }
+    },
+    {
+      "event_class": "user_cancelled",
+      "requires_original": false,
+      "decision": {
+        "trial_status": "inconclusive",
+        "invalidity_reason": "unresolved",
+        "execution_validity": "inconclusive",
+        "outcome_validity": "inconclusive",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "diagnostic_only",
+        "trajectory_inclusion": "excluded",
+        "replacement_allowed": false
+      }
+    }
+  ]
+}

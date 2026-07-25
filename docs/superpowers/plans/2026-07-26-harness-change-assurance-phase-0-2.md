@@ -958,7 +958,7 @@ Use these classes and outcomes:
 | Candidate timeout/error/retry-limit/resource/invalid-oracle-input | `timeout` or `agent_error` / `fail` | primary negative | primary | primary | no |
 | Independent Provider/Runner/Host/prebuilt-env/oracle-load fault | `infra_invalid/inconclusive` | excluded | diagnostic | diagnostic | at most once |
 | `trajectory_partial_valid_outcome` | preserve original | primary | primary | profile-dependent | no |
-| Arm integrity/tampered evidence | `inconclusive/inconclusive` | excluded | diagnostic | excluded | no |
+| Arm integrity/tampered evidence | `infra_invalid/inconclusive` with `integrity_invalid` | excluded | diagnostic | excluded | no |
 | Screen interrupted/user cancelled | `inconclusive/inconclusive` | excluded | diagnostic | excluded | no |
 
 For `trajectory_partial_valid_outcome`, require `original_status` and `original_judgment`; preserve the valid outcome rather than replacing the Trial.

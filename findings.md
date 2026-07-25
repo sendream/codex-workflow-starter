@@ -20,6 +20,7 @@
 | F8 | 用户授权终点是 Phase 1A 零模型报告。 | Task 12 后停止；不调用模型、不进入 Phase 1B、不 push。 |
 | F9 | 首批 Schema 不需要完整 JSON Schema 引擎，但必须明确支持边界。 | 只实现冻结 keyword 子集；Schema 含未知 keyword、远程 ref、非法 regex 或非布尔 additionalProperties 时先于实例校验失败。 |
 | F10 | 时间戳和序列化顺序不足以证明因果。 | Predicate 只从 parent span、已验证 Link 和 state dependency 构建有向无环图；actor 顺序只使用 actor-local sequence。 |
+| F11 | Candidate failure、independent infra、integrity invalid 与用户/Screen 中断必须是四种不同状态。 | Candidate 负结果保留在 primary；独立 infra 才允许最多一次 replacement；integrity 与 interruption 均不可补跑。 |
 
 ## Decisions
 

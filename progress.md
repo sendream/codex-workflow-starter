@@ -4,7 +4,7 @@
 
 - Active task id: `20260726-harness-assurance-phase-0-2`
 - Lifecycle state: `active`
-- Current phase: Task 3 complete; Task 4 next
+- Current phase: Task 4 complete; Task 5 next
 - Overall status: v2.4 implementation authorized for Task 0–12; stop at Phase 1A zero-model report.
 
 ## Authorization Boundary
@@ -30,7 +30,8 @@
 | v2.4 non-blocking cleanup | pass | HTEC future-only、Phase 0 指标收窄、Treatment Bundle 措辞已修改。 |
 | Task 1–2 | pass | canonical I/O、四 Schema、最小 validator 与三份科学合同已实现。 |
 | Task 3 Predicate Registry | pass | 12 个封闭 Predicate 已实现并绑定实现/测试向量摘要；14 个测试覆盖所有 family、空图/环/重复语义身份、64/65 节点、zero/unavailable cost 和深度上限。 |
-| Task 4–12 | pending | 尚未创建 Crosswalk/fixtures 或运行 Phase 1A。 |
+| Task 4 Trial Crosswalk | pass | 18 个 event class 唯一映射到九字段 decision；candidate/infra/integrity/interruption、动态 HTEC partial、replacement freeze 和 Arm concentration 均有测试。 |
+| Task 5–12 | pending | 尚未创建 Arm preflight/fixtures 或运行 Phase 1A。 |
 
 ## Isolated Reviewer
 
@@ -84,7 +85,8 @@
 | Task 1 canonical artifact I/O | pass | 6 个单测覆盖稳定 JSON、NaN/Infinity、重复键、symlink/非普通文件、精确摘要和原子 write-once。 |
 | Task 2 Schema and scientific contracts | pass | 12 个新增测试覆盖四个正例、owner crossing、五 Arm 穷尽、profile 条件、摘要/type、unsupported keyword/ref/regex 和冻结 Card/SAP/contract。 |
 | Task 3 Predicate Registry | pass | 14 个测试；registry 精确包含 12 项，拒绝未绑定/摘要漂移；Task Schema selector 同步支持精确 membership。 |
-| Task 4–12 tests | pending | 尚未开始。 |
+| Task 4 Trial Crosswalk | pass | 10 个测试覆盖 18 类穷尽、九字段、重复/缺失行、近邻故障分类、replacement 同摘要与选择性偏差。 |
+| Task 5–12 tests | pending | 尚未开始。 |
 | Phase 1A report | pending | 授权终点；不得提前声称通过。 |
 
 ## Final Evidence Ledger
@@ -131,4 +133,4 @@
 
 ## Next Action
 
-提交 Task 3 Predicate Registry，然后进入 Task 4 Crosswalk TDD。
+提交 Task 4 Trial Crosswalk，然后进入 Task 5 Arm Preflight TDD。
