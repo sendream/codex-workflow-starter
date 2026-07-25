@@ -4,7 +4,7 @@
 
 - Active task id: `20260726-harness-assurance-phase-0-2`
 - Lifecycle state: `active`
-- Current phase: Task 0 ready to commit
+- Current phase: Task 1 complete; Task 2 next
 - Overall status: v2.4 implementation authorized for Task 0–12; stop at Phase 1A zero-model report.
 
 ## Authorization Boundary
@@ -79,7 +79,8 @@
 | archive helper dry-run | pass | 旧 active task 预览正确且未修改 tracked files。 |
 | archive helper apply | pass | `.agents/tasks/20260725-generic-harness-benchmark-design/` 已生成。 |
 | Task 0 rollover validators | pass | archive hygiene、active migration、knowledge promotion、reviewer/evidence/traceability 和 diff check 均通过。 |
-| Task 1–12 tests | pending | 尚未开始。 |
+| Task 1 canonical artifact I/O | pass | 6 个单测覆盖稳定 JSON、NaN/Infinity、重复键、symlink/非普通文件、精确摘要和原子 write-once。 |
+| Task 2–12 tests | pending | 尚未开始。 |
 | Phase 1A report | pending | 授权终点；不得提前声称通过。 |
 
 ## Final Evidence Ledger
