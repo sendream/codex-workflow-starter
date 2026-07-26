@@ -5,10 +5,10 @@
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
 - Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
-- Phase 1A v2 implementation: `task-1a-plan-rereview-round-3`
+- Phase 1A v2 implementation: `task-1-tdd-resumed`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 对第二轮 BLOCK 修订后的 Tasks 1/7/8/10 做第三轮无上下文计划一致性审核；APPROVE 后恢复 Task 1 TDD。
+- Next Action: 生成 Task 1 brief，按 TDD 先取得预期 RED，再实现 direct-final Formal Namespace 并独立审查。
 
 ## Workflow Trace
 
@@ -64,13 +64,14 @@
 | Formal Namespace plan review round 2 | blocked | I2 post-Suite/Authority 循环、同进程 mutex、limits/I2 exact binding、Gate selector 时序 |
 | Formal Namespace plan remediation round 2 | pass | I2 独立输入、共享 mutex、exact inner limits/Base-Head 与 ordered selector RED 已补齐 |
 | Formal Namespace plan remediation round 2 closure | pass | 六字段 Attestation 改为传递绑定 `VerifiedGenerationResult`，从而覆盖 post-Suite I2 Record、Authority、Closure 与 Gate/Claim 结果 |
+| Formal Namespace plan review round 3 | pass | `1becac3` 无上下文审查 APPROVE；无 Critical/Important 阻断项，可恢复 Task 1 TDD |
 
 ## Requirement Reconciliation
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
 | P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Task 0 complete；Tasks 2–3 pending | implementation-in-progress |
-| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | 方案 1A 规格 APPROVE；两轮计划审查 BLOCK 已修订，待第三轮无上下文审查 | plan-rereview-round-3 |
+| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | 方案 1A 规格与第三轮无上下文计划审查均 APPROVE；Task 1 TDD 恢复 | implementation-in-progress |
 | P7 | 保持低税、后置平台和 Phase 1B | 边界持续生效 | enforced |
 | P8 | TDD、文件、接口、命令、预期、commit | 方案 1 已启动 | implementation-in-progress |
 

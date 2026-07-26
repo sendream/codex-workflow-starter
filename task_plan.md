@@ -61,7 +61,7 @@
 |---|---|---|---|---|---|
 | P-A1 | P-S1 | negative | `rg`/计划审阅 | Task 0 为 v1 revocation，旧入口 fail-closed | pass |
 | P-A2 | P-S2 | boundary | `rg`/计划审阅 | Runtime Closure 与 one-case-one-namespace 均有精确合同 | pass |
-| P-A3 | P-S3 | negative | 规格复审 + 计划一致性审查 | 前两轮计划审查均 BLOCK；I2 post-Suite 分层、共享 mutex、limits/I2/Gate selector 与 Attestation 传递绑定已修订，等待第三轮独立复审 | blocked |
+| P-A3 | P-S3 | negative | 规格复审 + 计划一致性审查 | 第三轮无上下文计划审查在 `1becac3` 返回 APPROVE；无 Critical/Important 阻断项 | pass |
 | P-A4 | P-S4 | negative | `rg`/计划审阅 | Snapshot/Broker/RPC/resource provenance 有测试与停止语义 | pass |
 | P-A5 | P-S5 | positive | `rg`/计划审阅 | Critical Oracle、Mutation 和 v2 report 均保持 M0=false/Phase 1B blocked | pass |
 | P-A6 | P-S6 | boundary | placeholder/interface/range scan | 无计划失败占位符；不实施越界组件 | pass |
@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 实施 | paused | Task 0 完成；方案 1A 规格已 APPROVE；两轮计划审查 BLOCK 均已修订，等待第三轮无上下文审查 |
+| 8. Task 0–11 实施 | in_progress | Task 0 完成；方案 1A 规格与第三轮无上下文计划审查均 APPROVE；恢复 Task 1 TDD |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -91,6 +91,7 @@
 | formal-namespace-1a-spec-rereview | `58227d7e1e953afa76b5d3e70c88277b1a9f35be` | approve | 8 个规格 finding 全部 addressed；无新 Critical/Important | writing-plans 改写 Tasks 1/8 |
 | formal-namespace-plan-review-1 | `73a7be36504a88b973c4e94cfa55d9f69bad7c8f` | block | Task 10 顺序、Verifier Authority/lock、并发入口、Crosswalk role、Gate/limit/Attestation/I2/最终验证精度 | 已最小修订计划，等待新无上下文复审 |
 | formal-namespace-plan-review-2 | `885c44c53fe84bcc97796bd7e2c8138d385b2f4c` | block | I2 Authority 循环、同进程 mutex、limits/I2 exact binding、Gate selector/digest 时序 | 已最小修订计划，等待第三轮无上下文复审 |
+| formal-namespace-plan-review-3 | `1becac3e6568b664b444dec1548a7c426411fbec` | approve | 无 Critical/Important；保持 process_mutex→flock、post-Suite I2、same-handle Verifier、零模型/Phase 1B blocked | 恢复 Task 1 TDD |
 
 ## Final Evidence Ledger
 
@@ -106,4 +107,4 @@
 
 ## Next Action
 
-对第二轮 BLOCK 修订后的 Tasks 1/7/8/10 做第三轮无上下文计划一致性审核；APPROVE 后恢复 Task 1 TDD。
+按第三轮 APPROVE 结论恢复 Task 1 TDD；先生成 Task 1 brief，由全新实现代理完成 RED→GREEN，再由不同代理审查。
