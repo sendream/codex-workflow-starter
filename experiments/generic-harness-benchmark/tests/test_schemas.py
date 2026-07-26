@@ -23,7 +23,7 @@ from helpers import (  # noqa: E402
 )
 
 
-SCHEMA_ROOT = ROOT / "schemas"
+SCHEMA_ROOT = ROOT / "schemas" / "v1"
 CASES = (
     (valid_task_manifest, "task-manifest.schema.json"),
     (valid_trial_evidence, "trial-evidence.schema.json"),

@@ -208,6 +208,7 @@ def _claim_schema_path() -> Path:
     return (
         Path(__file__).resolve().parents[2]
         / "schemas"
+        / "v1"
         / "gate-claim-result.schema.json"
     )
 
@@ -220,6 +221,7 @@ def _attestation_schema_path() -> Path:
     return (
         Path(__file__).resolve().parents[2]
         / "schemas"
+        / "v1"
         / "instrument-calibration-attestation.schema.json"
     )
 

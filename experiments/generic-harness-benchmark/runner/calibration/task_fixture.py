@@ -209,7 +209,10 @@ def verify_task_fixture(
     arms_root = source_root / "calibration" / "arms" / task_id
     manifest_path = task_root / "task-manifest.json"
     manifest = load_object(manifest_path, label=f"{task_id} manifest")
-    require_schema(manifest, source_root / "schemas" / "task-manifest.schema.json")
+    require_schema(
+        manifest,
+        source_root / "schemas" / "v1" / "task-manifest.schema.json",
+    )
     if manifest["task_id"] != task_id:
         raise FixtureContractError(f"{task_id} manifest identity mismatch")
     public_ref = manifest["public_fixture"]

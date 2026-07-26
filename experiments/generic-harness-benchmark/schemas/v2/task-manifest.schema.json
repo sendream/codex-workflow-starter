@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.invalid/ghb/v2/task-manifest.schema.json",
+  "title": "GHB v2 calibration task manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "suite_generation",
+    "task_id",
+    "kind",
+    "route",
+    "critical_gate",
+    "public_spec_digest",
+    "treatment_bundle_digest",
+    "independent_oracle_digest",
+    "sandbox_contract_digest",
+    "runtime_closure_digest",
+    "instrument_policy_digest",
+    "object_digest"
+  ],
+  "properties": {
+    "schema_version": {"const": 2},
+    "suite_generation": {"const": "ghb-calibration-v2"},
+    "task_id": {"type": "string", "pattern": "^K-[OC][0-9]{2}$"},
+    "kind": {"type": "string", "enum": ["outcome", "control"]},
+    "route": {"type": "string", "enum": ["fast", "focused", "assured"]},
+    "critical_gate": {"type": "boolean"},
+    "public_spec_digest": {"$ref": "#/$defs/digest"},
+    "treatment_bundle_digest": {"$ref": "#/$defs/digest"},
+    "independent_oracle_digest": {"$ref": "#/$defs/digest"},
+    "sandbox_contract_digest": {"$ref": "#/$defs/digest"},
+    "runtime_closure_digest": {"$ref": "#/$defs/digest"},
+    "instrument_policy_digest": {"$ref": "#/$defs/digest"},
+    "object_digest": {"$ref": "#/$defs/digest"}
+  },
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}

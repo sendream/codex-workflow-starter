@@ -473,6 +473,7 @@ def validate_trial_evidence(
     schema_path = (
         Path(__file__).resolve().parents[2]
         / "schemas"
+        / "v1"
         / "trial-evidence.schema.json"
     )
     try:

@@ -96,7 +96,10 @@ def arms_root(task_id: str) -> Path:
 def load_manifest(task_id: str) -> dict[str, object]:
     path = task_root(task_id) / "task-manifest.json"
     manifest = load_object(path, label=f"{task_id} manifest")
-    require_schema(manifest, ROOT / "schemas" / "task-manifest.schema.json")
+    require_schema(
+        manifest,
+        ROOT / "schemas" / "v1" / "task-manifest.schema.json",
+    )
     return manifest
 
 

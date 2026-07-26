@@ -11,16 +11,25 @@ SCHEMA_ROOT = ROOT / "schemas"
 
 
 class ScientificContractTests(unittest.TestCase):
-    def test_exactly_four_phase_zero_schemas_exist(self) -> None:
-        self.assertEqual(
-            sorted(path.name for path in SCHEMA_ROOT.glob("*.schema.json")),
-            [
-                "gate-claim-result.schema.json",
-                "instrument-calibration-attestation.schema.json",
-                "task-manifest.schema.json",
-                "trial-evidence.schema.json",
-            ],
-        )
+    def test_exactly_four_versioned_schema_families_exist(self) -> None:
+        expected = [
+            "gate-claim-result.schema.json",
+            "instrument-calibration-attestation.schema.json",
+            "task-manifest.schema.json",
+            "trial-evidence.schema.json",
+        ]
+        self.assertEqual(list(SCHEMA_ROOT.glob("*.schema.json")), [])
+        for version in ("v1", "v2"):
+            with self.subTest(version=version):
+                self.assertEqual(
+                    sorted(
+                        path.name
+                        for path in (SCHEMA_ROOT / version).glob(
+                            "*.schema.json"
+                        )
+                    ),
+                    expected,
+                )
 
     def test_calibration_contract_has_the_frozen_top_level_shape(self) -> None:
         payload = json.loads((CALIBRATION_ROOT / "calibration-contract.yaml").read_text(encoding="utf-8"))

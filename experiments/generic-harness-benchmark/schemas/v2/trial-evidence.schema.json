@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.invalid/ghb/v2/trial-evidence.schema.json",
+  "title": "GHB v2 calibration trial evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "suite_generation",
+    "run_id",
+    "episode_id",
+    "task_id",
+    "arm",
+    "task_manifest_digest",
+    "treatment_bundle_digest",
+    "runtime_closure_digest",
+    "observational_leaves",
+    "evidence_closure_status",
+    "source_retention_until",
+    "object_digest"
+  ],
+  "properties": {
+    "schema_version": {"const": 2},
+    "suite_generation": {"const": "ghb-calibration-v2"},
+    "run_id": {"$ref": "#/$defs/nonEmptyString"},
+    "episode_id": {"$ref": "#/$defs/nonEmptyString"},
+    "task_id": {"type": "string", "pattern": "^K-[OC][0-9]{2}$"},
+    "arm": {
+      "type": "string",
+      "enum": ["incumbent", "known_good", "known_bad", "no_op", "placebo"]
+    },
+    "task_manifest_digest": {"$ref": "#/$defs/digest"},
+    "treatment_bundle_digest": {"$ref": "#/$defs/digest"},
+    "runtime_closure_digest": {"$ref": "#/$defs/digest"},
+    "observational_leaves": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/observationalLeaf"}
+    },
+    "evidence_closure_status": {
+      "type": "string",
+      "enum": ["complete", "incomplete", "expired", "unresolved"]
+    },
+    "source_retention_until": {"$ref": "#/$defs/timestamp"},
+    "object_digest": {"$ref": "#/$defs/digest"}
+  },
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "observationalLeaf": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["leaf_kind", "leaf_digest"],
+      "properties": {
+        "leaf_kind": {
+          "type": "string",
+          "enum": [
+            "process_exit_fact",
+            "host_captured_bytes",
+            "safe_workspace_snapshot",
+            "oracle_observation",
+            "mutation_input",
+            "host_broker_event"
+          ]
+        },
+        "leaf_digest": {"$ref": "#/$defs/digest"}
+      }
+    }
+  }
+}

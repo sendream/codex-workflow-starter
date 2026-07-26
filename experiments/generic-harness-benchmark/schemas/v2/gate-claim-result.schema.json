@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.invalid/ghb/v2/gate-claim-result.schema.json",
+  "title": "GHB v2 gate and finite claim results",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "suite_generation",
+    "gate_results",
+    "claim_results",
+    "object_digest"
+  ],
+  "properties": {
+    "schema_version": {"const": 2},
+    "suite_generation": {"const": "ghb-calibration-v2"},
+    "gate_results": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/gateResult"}
+    },
+    "claim_results": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/claimResult"}
+    },
+    "object_digest": {"$ref": "#/$defs/digest"}
+  },
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "digestList": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/digest"}
+    },
+    "stringList": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/nonEmptyString"}
+    },
+    "resultStatus": {
+      "type": "string",
+      "enum": ["pass", "fail", "inconclusive", "invalid"]
+    },
+    "gateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gate_id",
+        "predicate_id",
+        "observational_leaf_digests",
+        "authority_input_digests",
+        "actual_boolean",
+        "status",
+        "reason_codes",
+        "evaluator_a_digest",
+        "verifier_b_digest",
+        "object_digest"
+      ],
+      "properties": {
+        "gate_id": {"$ref": "#/$defs/nonEmptyString"},
+        "predicate_id": {"$ref": "#/$defs/nonEmptyString"},
+        "observational_leaf_digests": {"$ref": "#/$defs/digestList"},
+        "authority_input_digests": {"$ref": "#/$defs/digestList"},
+        "actual_boolean": {"type": ["boolean", "null"]},
+        "status": {"$ref": "#/$defs/resultStatus"},
+        "reason_codes": {"$ref": "#/$defs/stringList"},
+        "evaluator_a_digest": {"$ref": "#/$defs/digest"},
+        "verifier_b_digest": {"$ref": "#/$defs/digest"},
+        "object_digest": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "claimResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claim_id",
+        "claim_type",
+        "gate_result_digests",
+        "status",
+        "reason_codes",
+        "object_digest"
+      ],
+      "properties": {
+        "claim_id": {"$ref": "#/$defs/nonEmptyString"},
+        "claim_type": {
+          "type": "string",
+          "enum": [
+            "instrument_integrity",
+            "known_good_detected",
+            "known_bad_rejected",
+            "no_op_equivalence",
+            "placebo_no_benefit",
+            "correct_refusal_recognized",
+            "candidate_infra_separated",
+            "trajectory_complete_for_attribution"
+          ]
+        },
+        "gate_result_digests": {"$ref": "#/$defs/digestList"},
+        "status": {"$ref": "#/$defs/resultStatus"},
+        "reason_codes": {"$ref": "#/$defs/stringList"},
+        "object_digest": {"$ref": "#/$defs/digest"}
+      }
+    }
+  }
+}

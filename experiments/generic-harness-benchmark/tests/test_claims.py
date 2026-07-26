@@ -274,7 +274,10 @@ class FiniteClaimTests(unittest.TestCase):
                 "evaluated_claim_ids": [result["claim_id"] for result in results],
             },
         }
-        require_schema(wrapper, ROOT / "schemas" / "gate-claim-result.schema.json")
+        require_schema(
+            wrapper,
+            ROOT / "schemas" / "v1" / "gate-claim-result.schema.json",
+        )
 
     def test_fail_inconclusive_and_other_claim_results_are_independent(self) -> None:
         failing_evidence = dict(self.fixture.evidence)
@@ -364,7 +367,10 @@ class FiniteClaimTests(unittest.TestCase):
         attestation = bundle.build()
         require_schema(
             attestation,
-            ROOT / "schemas" / "instrument-calibration-attestation.schema.json",
+            ROOT
+            / "schemas"
+            / "v1"
+            / "instrument-calibration-attestation.schema.json",
         )
         verification = verify_historical_attestation(
             attestation,

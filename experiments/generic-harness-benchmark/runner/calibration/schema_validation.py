@@ -94,8 +94,27 @@ def _audit_schema(schema: Mapping[str, object], root: Mapping[str, object], cont
         )
 
     schema_type = schema.get("type")
-    if schema_type is not None and (not isinstance(schema_type, str) or schema_type not in _TYPES):
-        raise SchemaContractError(f"type at {context} must be one supported type string")
+    if schema_type is not None:
+        if isinstance(schema_type, str):
+            schema_types = (schema_type,)
+        elif (
+            isinstance(schema_type, list)
+            and schema_type
+            and all(isinstance(item, str) for item in schema_type)
+            and len(set(schema_type)) == len(schema_type)
+        ):
+            schema_types = tuple(schema_type)
+        else:
+            raise SchemaContractError(
+                f"type at {context} must be one supported type string "
+                "or a unique non-empty array of them"
+            )
+        unsupported_types = sorted(set(schema_types) - _TYPES)
+        if unsupported_types:
+            raise SchemaContractError(
+                f"type at {context} contains unsupported types: "
+                f"{', '.join(unsupported_types)}"
+            )
 
     if "$ref" in schema:
         reference = schema["$ref"]
@@ -243,9 +262,14 @@ def _validate(
 
     if "type" in schema:
         expected = schema["type"]
-        assert isinstance(expected, str)
-        if not _is_type(instance, expected):
-            return _issue(path, "type", f"expected {expected}")
+        assert isinstance(expected, (str, list))
+        expected_types = (expected,) if isinstance(expected, str) else tuple(expected)
+        if not any(_is_type(instance, item) for item in expected_types):
+            return _issue(
+                path,
+                "type",
+                f"expected {' or '.join(expected_types)}",
+            )
 
     if "const" in schema and not _json_equal(instance, schema["const"]):
         issues.extend(_issue(path, "const", "value does not match const"))

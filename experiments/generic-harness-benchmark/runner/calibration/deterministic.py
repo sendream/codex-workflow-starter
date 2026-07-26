@@ -103,11 +103,21 @@ def _source_paths(source_root: Path) -> dict[str, Path]:
         / "predicate-registry.yaml",
         "crosswalk": source_root / "calibration" / "trial-crosswalk.yaml",
         "contract": source_root / "calibration" / "calibration-contract.yaml",
-        "evidence_schema": source_root / "schemas" / "trial-evidence.schema.json",
-        "task_schema": source_root / "schemas" / "task-manifest.schema.json",
-        "gate_schema": source_root / "schemas" / "gate-claim-result.schema.json",
+        "evidence_schema": source_root
+        / "schemas"
+        / "v1"
+        / "trial-evidence.schema.json",
+        "task_schema": source_root
+        / "schemas"
+        / "v1"
+        / "task-manifest.schema.json",
+        "gate_schema": source_root
+        / "schemas"
+        / "v1"
+        / "gate-claim-result.schema.json",
         "attestation_schema": source_root
         / "schemas"
+        / "v1"
         / "instrument-calibration-attestation.schema.json",
     }
 
@@ -756,7 +766,7 @@ def _run_episode_historical_v1(
     gate = _episode_gate(episode_id, evidence_path, evidence, validation)
     require_schema(
         gate,
-        source_root / "schemas" / "gate-claim-result.schema.json",
+        source_root / "schemas" / "v1" / "gate-claim-result.schema.json",
     )
     gate_path = fixture.episode_root / "gate-claim-result.json"
     write_once_json(gate_path, gate)

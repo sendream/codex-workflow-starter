@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.invalid/ghb/v2/instrument-calibration-attestation.schema.json",
+  "title": "GHB v2 local unsigned instrument calibration attestation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "suite_generation",
+    "suite_manifest_digest",
+    "authority_tree_digest",
+    "runtime_closure_digest",
+    "schema_family_digest",
+    "gate_result_digests",
+    "claim_result_digests",
+    "claim_bundle_digest",
+    "bundle_validity",
+    "evidence_closure_status",
+    "source_retention_until",
+    "issued_at",
+    "expiry",
+    "issuer_identity",
+    "signature_mode",
+    "object_digest"
+  ],
+  "properties": {
+    "schema_version": {"const": 2},
+    "suite_generation": {"const": "ghb-calibration-v2"},
+    "suite_manifest_digest": {"$ref": "#/$defs/digest"},
+    "authority_tree_digest": {"$ref": "#/$defs/digest"},
+    "runtime_closure_digest": {"$ref": "#/$defs/digest"},
+    "schema_family_digest": {"$ref": "#/$defs/digest"},
+    "gate_result_digests": {"$ref": "#/$defs/digestList"},
+    "claim_result_digests": {"$ref": "#/$defs/digestList"},
+    "claim_bundle_digest": {"$ref": "#/$defs/digest"},
+    "bundle_validity": {
+      "type": "string",
+      "enum": ["valid", "invalid", "inconclusive"]
+    },
+    "evidence_closure_status": {
+      "type": "string",
+      "enum": ["complete", "incomplete", "expired", "unresolved"]
+    },
+    "source_retention_until": {"$ref": "#/$defs/timestamp"},
+    "issued_at": {"$ref": "#/$defs/timestamp"},
+    "expiry": {"$ref": "#/$defs/timestamp"},
+    "issuer_identity": {"$ref": "#/$defs/nonEmptyString"},
+    "signature_mode": {"const": "local-unsigned"},
+    "object_digest": {"$ref": "#/$defs/digest"}
+  },
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "digestList": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/digest"}
+    },
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    }
+  }
+}

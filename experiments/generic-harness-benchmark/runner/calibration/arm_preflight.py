@@ -286,7 +286,12 @@ def _directory_inventory(root: Path) -> set[str]:
 def _validate_arm_set(task_root: Path, arms_root: Path) -> dict[str, object]:
     manifest_path = _safe_path(task_root, "task-manifest.json")
     manifest = load_object(manifest_path, label="task manifest")
-    schema_path = Path(__file__).resolve().parents[2] / "schemas" / "task-manifest.schema.json"
+    schema_path = (
+        Path(__file__).resolve().parents[2]
+        / "schemas"
+        / "v1"
+        / "task-manifest.schema.json"
+    )
     try:
         require_schema(manifest, schema_path)
     except SchemaValidationError as error:
