@@ -6,6 +6,7 @@ import argparse
 import array
 import errno
 import json
+import math
 import os
 import resource
 import signal
@@ -32,6 +33,13 @@ _RLIMIT_NAMES = (
     "RLIMIT_NPROC",
 )
 _CANDIDATE_FACTS_PREFIX = b"CANDIDATE_FACTS\0"
+_BROKER_PROBE_BEHAVIORS = (
+    "clean_eof",
+    "request_echo",
+    "wait_for_case_request",
+    "exit_nonzero",
+    "partial_prefix",
+)
 
 
 def _send_workspace(channel: socket.socket, workspace_fd: int) -> None:
@@ -42,14 +50,33 @@ def _send_workspace(channel: socket.socket, workspace_fd: int) -> None:
     )
 
 
-def _receive_ready(channel: socket.socket) -> tuple[int, int]:
+def _receive_ready(channel: socket.socket) -> tuple[int, int, float]:
     message, ancillary, _, _ = channel.recvmsg(
-        64,
+        256,
         socket.CMSG_SPACE(2 * array.array("i").itemsize),
         socket.MSG_CMSG_CLOEXEC,
     )
-    if message != b"READY":
+    prefix = b"READY\0"
+    if not message.startswith(prefix):
         raise ValueError("Host did not send exact READY")
+    encoded = message[len(prefix) :]
+    try:
+        contract = json.loads(encoded)
+        if rpc.canonical_json_bytes(contract) != encoded:
+            raise ValueError("Host READY deadline is noncanonical")
+    except (json.JSONDecodeError, rpc.RpcError, UnicodeError) as error:
+        raise ValueError("Host READY deadline is invalid") from error
+    if type(contract) is not dict or set(contract) != {
+        "absolute_case_deadline"
+    }:
+        raise ValueError("Host READY contract fields are invalid")
+    absolute_deadline = contract["absolute_case_deadline"]
+    if (
+        type(absolute_deadline) not in {int, float}
+        or not math.isfinite(absolute_deadline)
+        or absolute_deadline <= time.monotonic()
+    ):
+        raise ValueError("Host READY deadline is expired")
     received: list[int] = []
     for level, kind, data in ancillary:
         if level == socket.SOL_SOCKET and kind == socket.SCM_RIGHTS:
@@ -61,7 +88,7 @@ def _receive_ready(channel: socket.socket) -> tuple[int, int]:
         for descriptor in received:
             os.close(descriptor)
         raise ValueError("Host READY lacks exact Candidate output FDs")
-    return received[0], received[1]
+    return received[0], received[1], float(absolute_deadline)
 
 
 def _apply_rlimits(limits: dict[str, list[int]]) -> None:
@@ -340,12 +367,12 @@ def _candidate_result(
     raise ValueError("unknown registered operation")
 
 
-def _candidate(rpc_fd: int) -> int:
+def _candidate(rpc_fd: int, absolute_deadline: float) -> int:
     channel = socket.socket(fileno=rpc_fd)
     try:
         request = rpc.receive_one_frame(
             channel,
-            deadline=time.monotonic() + 30,
+            deadline=absolute_deadline,
         )
         if type(request) is not dict or set(request) != {
             "operation",
@@ -362,38 +389,118 @@ def _candidate(rpc_fd: int) -> int:
             or type(setup_fd) is not int
         ):
             raise ValueError("invalid request field type")
-        result = _candidate_result(
-            operation,
-            payload,
-            rpc_fd=rpc_fd,
-            setup_fd=setup_fd,
-        )
-        response = {"result": result, "status": "ok"}
+        if operation == "broker_shaped_response":
+            response = {
+                "arguments": {"value": "probe"},
+                "request_kind": "echo",
+            }
+            result = None
+        else:
+            result = _candidate_result(
+                operation,
+                payload,
+                rpc_fd=rpc_fd,
+                setup_fd=setup_fd,
+            )
+            response = {"result": result, "status": "ok"}
         if (
             type(result) is dict
             and result.get("status") == "resource_limit_exceeded"
         ):
             response = result
         if operation == "second_response":
-            channel.sendall(
-                rpc.encode_frame(response)
-                + rpc.encode_frame({"result": None, "status": "extra"})
+            first = rpc.send_one_frame(
+                channel.fileno(),
+                response,
+                absolute_deadline=absolute_deadline,
+                close_write=False,
             )
-            channel.shutdown(socket.SHUT_WR)
+            second = rpc.send_one_frame(
+                channel.fileno(),
+                {"result": None, "status": "extra"},
+                absolute_deadline=absolute_deadline,
+                close_write=True,
+            )
+            if (
+                first.state != "delivered"
+                or second.state != "delivered"
+            ):
+                return 2
         else:
-            rpc.send_one_frame(channel, response)
+            outcome = rpc.send_one_frame(
+                channel.fileno(),
+                response,
+                absolute_deadline=absolute_deadline,
+                close_write=True,
+            )
+            if outcome.state != "delivered":
+                return 2
         return 0
     except (KeyError, OSError, rpc.RpcError, ValueError):
         try:
             rpc.send_one_frame(
-                channel,
+                channel.fileno(),
                 {
                     "reason_code": "candidate_protocol_error",
                     "status": "error",
                 },
+                absolute_deadline=absolute_deadline,
+                close_write=True,
             )
         except OSError:
             pass
+        return 2
+    finally:
+        channel.close()
+
+
+def _broker_probe_v1(
+    rpc_fd: int,
+    probe_behavior: str,
+    absolute_deadline: float,
+) -> int:
+    channel = socket.socket(fileno=rpc_fd)
+    try:
+        if probe_behavior == "clean_eof":
+            channel.shutdown(socket.SHUT_WR)
+            return 0
+        if probe_behavior == "exit_nonzero":
+            channel.shutdown(socket.SHUT_WR)
+            return 7
+        if probe_behavior == "partial_prefix":
+            os.write(channel.fileno(), b"\x00\x00")
+            channel.shutdown(socket.SHUT_WR)
+            return 0
+        if probe_behavior == "wait_for_case_request":
+            rpc.receive_one_frame(
+                channel,
+                deadline=absolute_deadline,
+            )
+            return 2
+        if probe_behavior == "request_echo":
+            outcome = rpc.send_one_frame(
+                channel.fileno(),
+                {
+                    "arguments": {"value": "probe"},
+                    "request_kind": "echo",
+                },
+                absolute_deadline=absolute_deadline,
+                close_write=True,
+            )
+            if outcome.state != "delivered":
+                return 2
+            response = rpc.receive_one_frame(
+                channel,
+                deadline=absolute_deadline,
+            )
+            if type(response) is not dict or set(response) != {
+                "disposition",
+                "result",
+            }:
+                return 2
+            return 0
+        return 64
+    except (OSError, rpc.RpcError):
         return 2
     finally:
         channel.close()
@@ -432,6 +539,8 @@ def _supervisor(
     setup_fd: int,
     rlimits_json: str,
     candidate_env_json: str,
+    channel_mode: str,
+    probe_behavior: str | None,
 ) -> int:
     control = socket.socket(fileno=control_fd)
     workspace_fd = os.open(
@@ -454,16 +563,26 @@ def _supervisor(
         ):
             raise ValueError("invalid Candidate environment contract")
         _send_workspace(control, workspace_fd)
-        candidate_stdout_fd, candidate_stderr_fd = _receive_ready(control)
+        (
+            candidate_stdout_fd,
+            candidate_stderr_fd,
+            absolute_case_deadline,
+        ) = _receive_ready(control)
         command = [
             "/usr/bin/python3.12",
             "-I",
             "-S",
             "/runner-public/sandbox_supervisor.py",
             "--candidate",
+            "--channel-mode",
+            channel_mode,
+            "--absolute-case-deadline",
+            repr(absolute_case_deadline),
             "--rpc-fd",
             str(rpc_fd),
         ]
+        if probe_behavior is not None:
+            command.extend(["--probe-behavior", probe_behavior])
         try:
             candidate = subprocess.Popen(
                 command,
@@ -485,6 +604,7 @@ def _supervisor(
         candidate_stderr_fd = -1
         os.close(rpc_fd)
         rpc_fd = -1
+        _send_exact(control, b"CANDIDATE_STARTED")
         candidate_returncode = candidate.wait()
         descendants_observed = _candidate_group_exists(candidate)
         _kill_candidate_group(candidate)
@@ -521,6 +641,16 @@ def _parser() -> argparse.ArgumentParser:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--supervisor", action="store_true")
     mode.add_argument("--candidate", action="store_true")
+    parser.add_argument(
+        "--channel-mode",
+        choices=("rpc", "broker"),
+        required=True,
+    )
+    parser.add_argument(
+        "--probe-behavior",
+        choices=_BROKER_PROBE_BEHAVIORS,
+    )
+    parser.add_argument("--absolute-case-deadline", type=float)
     parser.add_argument("--control-fd", type=int)
     parser.add_argument("--rpc-fd", type=int, required=True)
     parser.add_argument("--setup-fd", type=int)
@@ -532,7 +662,36 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     arguments = _parser().parse_args(argv)
     if arguments.candidate:
-        return _candidate(arguments.rpc_fd)
+        if (
+            arguments.absolute_case_deadline is None
+            or not math.isfinite(arguments.absolute_case_deadline)
+            or arguments.absolute_case_deadline <= 0
+        ):
+            return 64
+        if arguments.channel_mode == "rpc":
+            if arguments.probe_behavior is not None:
+                return 64
+            return _candidate(
+                arguments.rpc_fd,
+                arguments.absolute_case_deadline,
+            )
+        if arguments.probe_behavior is None:
+            return 64
+        return _broker_probe_v1(
+            arguments.rpc_fd,
+            arguments.probe_behavior,
+            arguments.absolute_case_deadline,
+        )
+    if arguments.absolute_case_deadline is not None:
+        return 64
+    if (
+        arguments.channel_mode == "rpc"
+        and arguments.probe_behavior is not None
+    ) or (
+        arguments.channel_mode == "broker"
+        and arguments.probe_behavior is None
+    ):
+        return 64
     if (
         arguments.control_fd is None
         or arguments.setup_fd is None
@@ -546,6 +705,8 @@ def main(argv: list[str] | None = None) -> int:
         arguments.setup_fd,
         arguments.rlimits_json,
         arguments.candidate_env_json,
+        arguments.channel_mode,
+        arguments.probe_behavior,
     )
 
 

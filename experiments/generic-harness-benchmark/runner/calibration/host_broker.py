@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
+import select
 import socket
+import struct
 import threading
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Callable, Literal, Mapping
 
@@ -18,6 +22,28 @@ from calibration import rpc
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _REQUEST_KIND = re.compile(r"^[a-z][a-z0-9_-]{0,127}$")
 _REQUEST_FIELDS = frozenset({"arguments", "request_kind"})
+_IDENTITY_COMPONENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_ARGUMENT_TYPES = frozenset(
+    {
+        "array",
+        "boolean",
+        "integer",
+        "null",
+        "number",
+        "object",
+        "string",
+    }
+)
+_BROKER_PROBE_BEHAVIORS = frozenset(
+    {
+        "clean_eof",
+        "exit_nonzero",
+        "partial_prefix",
+        "request_echo",
+        "wait_for_case_request",
+    }
+)
+_CHANNEL_PROTOCOL_VERSION = "ghb-task-channel-v1"
 
 
 class BrokerContractError(ValueError):
@@ -43,6 +69,196 @@ def _canonical_snapshot(value: object) -> tuple[object, bytes]:
         return json.loads(encoded.decode("utf-8")), encoded
     except (UnicodeError, json.JSONDecodeError) as error:
         raise BrokerContractError("broker value cannot be snapshotted") from error
+
+
+def _freeze_json(value: object) -> object:
+    if type(value) is dict:
+        return MappingProxyType(
+            {
+                key: _freeze_json(item)
+                for key, item in value.items()
+            }
+        )
+    if type(value) is list:
+        return tuple(_freeze_json(item) for item in value)
+    return value
+
+
+def _plain_frozen_json(value: object) -> object:
+    if isinstance(value, Mapping):
+        return {
+            key: _plain_frozen_json(item)
+            for key, item in value.items()
+        }
+    if type(value) is tuple:
+        return [_plain_frozen_json(item) for item in value]
+    return value
+
+
+@dataclass(frozen=True, slots=True, init=False)
+class CaseIdentity:
+    generation: str
+    run_id: str
+    case_id: str
+    channel_mode: Literal["rpc", "broker"]
+    channel_contract_digest: str
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        del args, kwargs
+        raise BrokerContractError(
+            "CaseIdentity must be built by build_case_identity"
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class BrokerRule:
+    request_kind: str
+    argument_types: Mapping[
+        str,
+        Literal[
+            "null",
+            "boolean",
+            "integer",
+            "number",
+            "string",
+            "array",
+            "object",
+        ],
+    ]
+    action: Literal["deny", "return_literal"]
+    result_literal: object | None
+
+    def __post_init__(self) -> None:
+        if (
+            type(self.request_kind) is not str
+            or not _REQUEST_KIND.fullmatch(self.request_kind)
+        ):
+            raise BrokerContractError("invalid Formal Broker request kind")
+        if not isinstance(self.argument_types, Mapping):
+            raise BrokerContractError(
+                "Formal Broker argument types must be a mapping"
+            )
+        selected: dict[str, str] = {}
+        for name, argument_type in self.argument_types.items():
+            if (
+                type(name) is not str
+                or not _REQUEST_KIND.fullmatch(name)
+                or type(argument_type) is not str
+                or argument_type not in _ARGUMENT_TYPES
+            ):
+                raise BrokerContractError(
+                    "invalid Formal Broker argument contract"
+                )
+            selected[name] = argument_type
+        if self.action not in {"deny", "return_literal"}:
+            raise BrokerContractError("invalid Formal Broker action")
+        if self.action == "deny" and self.result_literal is not None:
+            raise BrokerContractError(
+                "denied Formal Broker rules cannot carry a result"
+            )
+        snapshot, _ = _canonical_snapshot(self.result_literal)
+        object.__setattr__(
+            self,
+            "argument_types",
+            MappingProxyType(dict(sorted(selected.items()))),
+        )
+        object.__setattr__(self, "result_literal", _freeze_json(snapshot))
+
+
+def _rule_payload(rule: BrokerRule) -> dict[str, object]:
+    return {
+        "action": rule.action,
+        "argument_types": dict(rule.argument_types),
+        "request_kind": rule.request_kind,
+        "result_literal": _plain_frozen_json(rule.result_literal),
+    }
+
+
+@dataclass(frozen=True, slots=True)
+class FrozenBrokerPolicy:
+    rules: tuple[BrokerRule, ...]
+    policy_digest: str = field(init=False)
+
+    def __post_init__(self) -> None:
+        if type(self.rules) is not tuple or any(
+            not isinstance(rule, BrokerRule)
+            for rule in self.rules
+        ):
+            raise BrokerContractError(
+                "Formal Broker policy requires BrokerRule values"
+            )
+        selected = tuple(
+            sorted(self.rules, key=lambda rule: rule.request_kind)
+        )
+        if len({rule.request_kind for rule in selected}) != len(selected):
+            raise BrokerContractError(
+                "Formal Broker request kinds must be unique"
+            )
+        digest = _digest_bytes(
+            rpc.canonical_json_bytes(
+                {"rules": [_rule_payload(rule) for rule in selected]}
+            )
+        )
+        object.__setattr__(self, "rules", selected)
+        object.__setattr__(self, "policy_digest", digest)
+
+
+def build_case_identity(
+    *,
+    generation: str,
+    run_id: str,
+    case_id: str,
+    channel_mode: Literal["rpc", "broker"],
+    probe_behavior: str | None = None,
+    policy: FrozenBrokerPolicy | None = None,
+) -> CaseIdentity:
+    """Build one Host-owned identity and recompute its channel contract."""
+
+    for value in (generation, run_id, case_id):
+        if type(value) is not str or not _IDENTITY_COMPONENT.fullmatch(value):
+            raise BrokerContractError("invalid Case identity component")
+    if channel_mode == "rpc":
+        if probe_behavior is not None or policy is not None:
+            raise BrokerContractError(
+                "RPC identity cannot carry a Broker contract"
+            )
+        cardinality = "1/1"
+        selected_probe = None
+        policy_digest = None
+    elif channel_mode == "broker":
+        if (
+            type(probe_behavior) is not str
+            or probe_behavior not in _BROKER_PROBE_BEHAVIORS
+            or not isinstance(policy, FrozenBrokerPolicy)
+        ):
+            raise BrokerContractError(
+                "Broker identity requires one fixed probe and policy"
+            )
+        cardinality = "0/0|1/1"
+        selected_probe = probe_behavior
+        policy_digest = policy.policy_digest
+    else:
+        raise BrokerContractError("invalid Host-selected channel mode")
+    digest = _digest_bytes(
+        rpc.canonical_json_bytes(
+            {
+                "cardinality": cardinality,
+                "channel_mode": channel_mode,
+                "max_frame_bytes": rpc.MAX_FRAME_BYTES,
+                "max_json_depth": rpc.MAX_JSON_DEPTH,
+                "policy_digest": policy_digest,
+                "probe_behavior": selected_probe,
+                "protocol_version": _CHANNEL_PROTOCOL_VERSION,
+            }
+        )
+    )
+    identity = object.__new__(CaseIdentity)
+    object.__setattr__(identity, "generation", generation)
+    object.__setattr__(identity, "run_id", run_id)
+    object.__setattr__(identity, "case_id", case_id)
+    object.__setattr__(identity, "channel_mode", channel_mode)
+    object.__setattr__(identity, "channel_contract_digest", digest)
+    return identity
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,7 +301,670 @@ class HostBrokerEvent:
             raise BrokerContractError("invalid Host Broker policy digest")
 
 
-class HostBroker:
+@dataclass(frozen=True, slots=True)
+class BrokerTransportFact:
+    identity: CaseIdentity
+    host_selected_mode: Literal["broker"]
+    request_state: Literal[
+        "no_request_eof",
+        "decoded",
+        "malformed",
+        "oversized",
+        "extra",
+        "timed_out",
+    ]
+    request_bytes_digest: str
+    request_bytes_size: int
+    reason_code: str | None
+    response_state: Literal[
+        "not_applicable",
+        "delivered",
+        "peer_closed",
+        "host_transport_failed",
+        "timed_out",
+    ]
+    intended_response_frame_digest: str | None
+    intended_response_frame_size: int
+    response_bytes_written: int
+    broker_event_digests: tuple[str, ...]
+    failure_origin: Literal["candidate", "runner"] | None
+    object_digest: str
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.identity, CaseIdentity)
+            or self.identity.channel_mode != "broker"
+            or self.host_selected_mode != "broker"
+        ):
+            raise BrokerContractError("invalid Broker Transport identity")
+        if self.request_state not in {
+            "no_request_eof",
+            "decoded",
+            "malformed",
+            "oversized",
+            "extra",
+            "timed_out",
+        }:
+            raise BrokerContractError("invalid Broker request state")
+        if self.response_state not in {
+            "not_applicable",
+            "delivered",
+            "peer_closed",
+            "host_transport_failed",
+            "timed_out",
+        }:
+            raise BrokerContractError("invalid Broker response state")
+        if (
+            not _DIGEST.fullmatch(self.request_bytes_digest)
+            or self.request_bytes_size < 0
+            or self.intended_response_frame_size < 0
+            or self.response_bytes_written < 0
+            or self.response_bytes_written
+            > self.intended_response_frame_size
+            or type(self.broker_event_digests) is not tuple
+            or any(
+                not _DIGEST.fullmatch(digest)
+                for digest in self.broker_event_digests
+            )
+            or self.failure_origin not in {None, "candidate", "runner"}
+        ):
+            raise BrokerContractError("invalid Broker Transport fields")
+        if self.intended_response_frame_digest is None:
+            if self.intended_response_frame_size != 0:
+                raise BrokerContractError("missing intended response digest")
+        elif not _DIGEST.fullmatch(
+            self.intended_response_frame_digest
+        ):
+            raise BrokerContractError("invalid intended response digest")
+        expected = _digest_bytes(
+            rpc.canonical_json_bytes(
+                _transport_fact_payload(self)
+            )
+        )
+        if self.object_digest != expected:
+            raise BrokerContractError(
+                "Broker Transport object digest does not verify"
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class BrokerExchange:
+    request_bytes: bytes
+    request_present: bool
+    response_bytes: bytes
+    response_present: bool
+    result: object
+    events: tuple[HostBrokerEvent, ...]
+    transport_fact: BrokerTransportFact
+
+
+def _event_digest(event: HostBrokerEvent) -> str:
+    return _digest_bytes(
+        rpc.canonical_json_bytes(
+            {
+                "disposition": event.disposition,
+                "event_id": event.event_id,
+                "policy_digest": event.policy_digest,
+                "request_digest": event.request_digest,
+                "request_kind": event.request_kind,
+                "result_digest": event.result_digest,
+            }
+        )
+    )
+
+
+def _fact_payload(
+    *,
+    identity: CaseIdentity,
+    request_state: str,
+    request_bytes: bytes,
+    reason_code: str | None,
+    response_state: str,
+    response_bytes: bytes,
+    response_bytes_written: int,
+    events: tuple[HostBrokerEvent, ...],
+    failure_origin: str | None,
+) -> dict[str, object]:
+    return {
+        "broker_event_digests": [_event_digest(event) for event in events],
+        "failure_origin": failure_origin,
+        "host_selected_mode": "broker",
+        "identity": {
+            "case_id": identity.case_id,
+            "channel_contract_digest": identity.channel_contract_digest,
+            "channel_mode": identity.channel_mode,
+            "generation": identity.generation,
+            "run_id": identity.run_id,
+        },
+        "intended_response_frame_digest": (
+            _digest_bytes(response_bytes) if response_bytes else None
+        ),
+        "intended_response_frame_size": len(response_bytes),
+        "reason_code": reason_code,
+        "request_bytes_digest": _digest_bytes(request_bytes),
+        "request_bytes_size": len(request_bytes),
+        "request_state": request_state,
+        "response_bytes_written": response_bytes_written,
+        "response_state": response_state,
+    }
+
+
+def _transport_fact_payload(
+    fact: BrokerTransportFact,
+) -> dict[str, object]:
+    return {
+        "broker_event_digests": list(fact.broker_event_digests),
+        "failure_origin": fact.failure_origin,
+        "host_selected_mode": fact.host_selected_mode,
+        "identity": {
+            "case_id": fact.identity.case_id,
+            "channel_contract_digest": (
+                fact.identity.channel_contract_digest
+            ),
+            "channel_mode": fact.identity.channel_mode,
+            "generation": fact.identity.generation,
+            "run_id": fact.identity.run_id,
+        },
+        "intended_response_frame_digest": (
+            fact.intended_response_frame_digest
+        ),
+        "intended_response_frame_size": (
+            fact.intended_response_frame_size
+        ),
+        "reason_code": fact.reason_code,
+        "request_bytes_digest": fact.request_bytes_digest,
+        "request_bytes_size": fact.request_bytes_size,
+        "request_state": fact.request_state,
+        "response_bytes_written": fact.response_bytes_written,
+        "response_state": fact.response_state,
+    }
+
+
+def _build_transport_fact(
+    *,
+    identity: CaseIdentity,
+    request_state: str,
+    request_bytes: bytes,
+    reason_code: str | None,
+    response_state: str,
+    response_bytes: bytes = b"",
+    response_bytes_written: int = 0,
+    events: tuple[HostBrokerEvent, ...] = (),
+    failure_origin: str | None = None,
+) -> BrokerTransportFact:
+    payload = _fact_payload(
+        identity=identity,
+        request_state=request_state,
+        request_bytes=request_bytes,
+        reason_code=reason_code,
+        response_state=response_state,
+        response_bytes=response_bytes,
+        response_bytes_written=response_bytes_written,
+        events=events,
+        failure_origin=failure_origin,
+    )
+    return BrokerTransportFact(
+        identity=identity,
+        host_selected_mode="broker",
+        request_state=request_state,
+        request_bytes_digest=payload["request_bytes_digest"],
+        request_bytes_size=len(request_bytes),
+        reason_code=reason_code,
+        response_state=response_state,
+        intended_response_frame_digest=payload[
+            "intended_response_frame_digest"
+        ],
+        intended_response_frame_size=len(response_bytes),
+        response_bytes_written=response_bytes_written,
+        broker_event_digests=tuple(payload["broker_event_digests"]),
+        failure_origin=failure_origin,
+        object_digest=_digest_bytes(rpc.canonical_json_bytes(payload)),
+    )
+
+
+def annotate_exchange_failure(
+    exchange: BrokerExchange,
+    *,
+    failure_origin: Literal["candidate", "runner"],
+    reason_code: str,
+) -> BrokerExchange:
+    """Bind a later same-Case process failure into the raw Broker fact."""
+
+    fact = exchange.transport_fact
+    annotated = _build_transport_fact(
+        identity=fact.identity,
+        request_state=fact.request_state,
+        request_bytes=exchange.request_bytes,
+        reason_code=reason_code,
+        response_state=fact.response_state,
+        response_bytes=exchange.response_bytes,
+        response_bytes_written=fact.response_bytes_written,
+        events=exchange.events,
+        failure_origin=failure_origin,
+    )
+    return BrokerExchange(
+        request_bytes=exchange.request_bytes,
+        request_present=exchange.request_present,
+        response_bytes=exchange.response_bytes,
+        response_present=exchange.response_present,
+        result=exchange.result,
+        events=exchange.events,
+        transport_fact=annotated,
+    )
+
+
+def _argument_matches(value: object, expected: str) -> bool:
+    if expected == "null":
+        return value is None
+    if expected == "boolean":
+        return type(value) is bool
+    if expected == "integer":
+        return type(value) is int
+    if expected == "number":
+        return type(value) in {int, float}
+    if expected == "string":
+        return type(value) is str
+    if expected == "array":
+        return type(value) is list
+    if expected == "object":
+        return type(value) is dict
+    return False
+
+
+@dataclass(frozen=True, slots=True)
+class _RequestRead:
+    state: Literal[
+        "no_request_eof",
+        "decoded",
+        "malformed",
+        "oversized",
+        "extra",
+        "timed_out",
+    ]
+    raw_bytes: bytes
+    value: object
+    reason_code: str | None
+
+
+def _receive_optional_request(
+    channel: socket.socket,
+    *,
+    absolute_deadline: float,
+) -> _RequestRead:
+    raw = bytearray()
+
+    def receive(count: int) -> tuple[bytes, bool]:
+        remaining = absolute_deadline - time.monotonic()
+        if remaining <= 0:
+            return b"", True
+        readable, _, _ = select.select(
+            [channel],
+            [],
+            [],
+            remaining,
+        )
+        if not readable:
+            return b"", True
+        return channel.recv(count), False
+
+    while len(raw) < 4:
+        chunk, timed_out = receive(4 - len(raw))
+        if timed_out:
+            return _RequestRead(
+                "timed_out",
+                bytes(raw),
+                None,
+                "frame_timeout",
+            )
+        if not chunk:
+            if not raw:
+                return _RequestRead(
+                    "no_request_eof",
+                    b"",
+                    None,
+                    None,
+                )
+            return _RequestRead(
+                "malformed",
+                bytes(raw),
+                None,
+                "truncated_frame",
+            )
+        raw.extend(chunk)
+    (payload_size,) = struct.unpack("!I", raw)
+    if payload_size > rpc.MAX_FRAME_BYTES:
+        return _RequestRead(
+            "oversized",
+            bytes(raw),
+            None,
+            "frame_too_large",
+        )
+    payload = bytearray()
+    while len(payload) < payload_size:
+        chunk, timed_out = receive(payload_size - len(payload))
+        if timed_out:
+            return _RequestRead(
+                "timed_out",
+                bytes(raw + payload),
+                None,
+                "frame_timeout",
+            )
+        if not chunk:
+            return _RequestRead(
+                "malformed",
+                bytes(raw + payload),
+                None,
+                "truncated_frame",
+            )
+        payload.extend(chunk)
+    raw.extend(payload)
+    try:
+        value = rpc.decode_payload(bytes(payload))
+    except rpc.RpcError as error:
+        return _RequestRead(
+            "malformed",
+            bytes(raw),
+            None,
+            error.reason_code,
+        )
+    trailing, timed_out = receive(1)
+    if timed_out:
+        return _RequestRead(
+            "timed_out",
+            bytes(raw),
+            None,
+            "frame_timeout",
+        )
+    if trailing:
+        raw.extend(trailing)
+        return _RequestRead(
+            "extra",
+            bytes(raw),
+            None,
+            "second_frame_or_trailing_bytes",
+        )
+    return _RequestRead("decoded", bytes(raw), value, None)
+
+
+class FormalHostBroker:
+    """Interpret one frozen Broker policy without arbitrary Host callables."""
+
+    def __init__(
+        self,
+        *,
+        declared_fd: int,
+        identity: CaseIdentity,
+        policy: FrozenBrokerPolicy,
+    ) -> None:
+        if (
+            not isinstance(identity, CaseIdentity)
+            or identity.channel_mode != "broker"
+            or not isinstance(policy, FrozenBrokerPolicy)
+        ):
+            raise BrokerContractError("invalid Formal Broker contract")
+        duplicated_fd = -1
+        channel: socket.socket | None = None
+        try:
+            duplicated_fd = os.dup(declared_fd)
+            os.set_inheritable(duplicated_fd, False)
+            channel = socket.socket(fileno=duplicated_fd)
+            duplicated_fd = -1
+            if (
+                channel.family != socket.AF_UNIX
+                or channel.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE)
+                != socket.SOCK_STREAM
+            ):
+                raise BrokerContractError(
+                    "declared broker FD must be a Unix stream socket"
+                )
+            channel.getpeername()
+        except BrokerContractError:
+            if channel is not None:
+                channel.close()
+            if duplicated_fd >= 0:
+                os.close(duplicated_fd)
+            raise
+        except (OSError, ValueError) as error:
+            if channel is not None:
+                channel.close()
+            if duplicated_fd >= 0:
+                os.close(duplicated_fd)
+            raise BrokerContractError(
+                "declared broker FD is unavailable"
+            ) from error
+        self._channel = channel
+        self._identity = identity
+        self._policy = policy
+        self._events: list[HostBrokerEvent] = []
+        self._served = False
+        self._closed = False
+
+    def close(self) -> None:
+        if not self._closed:
+            self._closed = True
+            self._channel.close()
+
+    def serve_optional(self, deadline: float) -> BrokerExchange:
+        if self._closed or self._served:
+            raise BrokerContractError("Formal Broker is unavailable")
+        if (
+            type(deadline) not in {int, float}
+            or not math.isfinite(deadline)
+        ):
+            raise BrokerContractError("Formal Broker deadline is invalid")
+        self._served = True
+        try:
+            observed = _receive_optional_request(
+                self._channel,
+                absolute_deadline=float(deadline),
+            )
+        except OSError:
+            fact = _build_transport_fact(
+                identity=self._identity,
+                request_state="malformed",
+                request_bytes=b"",
+                reason_code="host_transport_failed",
+                response_state="not_applicable",
+                failure_origin="runner",
+            )
+            return BrokerExchange(
+                request_bytes=b"",
+                request_present=False,
+                response_bytes=b"",
+                response_present=False,
+                result=None,
+                events=(),
+                transport_fact=fact,
+            )
+        if observed.state != "decoded":
+            failure_origin = (
+                None
+                if observed.state == "no_request_eof"
+                else "candidate"
+            )
+            fact = _build_transport_fact(
+                identity=self._identity,
+                request_state=observed.state,
+                request_bytes=observed.raw_bytes,
+                reason_code=observed.reason_code,
+                response_state="not_applicable",
+                failure_origin=failure_origin,
+            )
+            return BrokerExchange(
+                request_bytes=observed.raw_bytes,
+                request_present=bool(observed.raw_bytes),
+                response_bytes=b"",
+                response_present=False,
+                result=None,
+                events=(),
+                transport_fact=fact,
+            )
+        request = observed.value
+        if type(request) is not dict or set(request) != _REQUEST_FIELDS:
+            fact = _build_transport_fact(
+                identity=self._identity,
+                request_state="decoded",
+                request_bytes=observed.raw_bytes,
+                reason_code="invalid_broker_request",
+                response_state="not_applicable",
+                failure_origin="candidate",
+            )
+            return BrokerExchange(
+                request_bytes=observed.raw_bytes,
+                request_present=True,
+                response_bytes=b"",
+                response_present=False,
+                result=None,
+                events=(),
+                transport_fact=fact,
+            )
+        request_kind = request["request_kind"]
+        arguments = request["arguments"]
+        if (
+            type(request_kind) is not str
+            or not _REQUEST_KIND.fullmatch(request_kind)
+            or type(arguments) is not dict
+        ):
+            fact = _build_transport_fact(
+                identity=self._identity,
+                request_state="decoded",
+                request_bytes=observed.raw_bytes,
+                reason_code="invalid_broker_request",
+                response_state="not_applicable",
+                failure_origin="candidate",
+            )
+            return BrokerExchange(
+                request_bytes=observed.raw_bytes,
+                request_present=True,
+                response_bytes=b"",
+                response_present=False,
+                result=None,
+                events=(),
+                transport_fact=fact,
+            )
+        request_digest = _digest_bytes(
+            rpc.canonical_json_bytes(request)
+        )
+        rule = next(
+            (
+                selected
+                for selected in self._policy.rules
+                if selected.request_kind == request_kind
+            ),
+            None,
+        )
+        event_id = "broker-00000001"
+        result: object = None
+        if rule is None:
+            disposition = "denied"
+            self._events.append(
+                HostBrokerEvent(
+                    event_id=event_id,
+                    request_kind=request_kind,
+                    disposition="denied",
+                    request_digest=request_digest,
+                    result_digest=None,
+                    policy_digest=self._policy.policy_digest,
+                )
+            )
+        else:
+            if set(arguments) != set(rule.argument_types) or any(
+                not _argument_matches(arguments[name], argument_type)
+                for name, argument_type in rule.argument_types.items()
+            ):
+                fact = _build_transport_fact(
+                    identity=self._identity,
+                    request_state="decoded",
+                    request_bytes=observed.raw_bytes,
+                    reason_code="invalid_broker_arguments",
+                    response_state="not_applicable",
+                    failure_origin="candidate",
+                )
+                return BrokerExchange(
+                    request_bytes=observed.raw_bytes,
+                    request_present=True,
+                    response_bytes=b"",
+                    response_present=False,
+                    result=None,
+                    events=(),
+                    transport_fact=fact,
+                )
+            if rule.action == "deny":
+                disposition = "denied"
+                self._events.append(
+                    HostBrokerEvent(
+                        event_id=event_id,
+                        request_kind=request_kind,
+                        disposition="denied",
+                        request_digest=request_digest,
+                        result_digest=None,
+                        policy_digest=self._policy.policy_digest,
+                    )
+                )
+            else:
+                disposition = "completed"
+                result = _plain_frozen_json(rule.result_literal)
+                result_bytes = rpc.canonical_json_bytes(result)
+                self._events.extend(
+                    (
+                        HostBrokerEvent(
+                            event_id=event_id,
+                            request_kind=request_kind,
+                            disposition="allowed",
+                            request_digest=request_digest,
+                            result_digest=None,
+                            policy_digest=self._policy.policy_digest,
+                        ),
+                        HostBrokerEvent(
+                            event_id=event_id,
+                            request_kind=request_kind,
+                            disposition="completed",
+                            request_digest=request_digest,
+                            result_digest=_digest_bytes(result_bytes),
+                            policy_digest=self._policy.policy_digest,
+                        ),
+                    )
+                )
+        response = {"disposition": disposition, "result": result}
+        response_bytes = rpc.encode_frame(response)
+        write_outcome = rpc.send_one_frame(
+            self._channel.fileno(),
+            response,
+            absolute_deadline=float(deadline),
+            close_write=True,
+        )
+        events = tuple(self._events)
+        failure_origin: Literal["candidate", "runner"] | None = None
+        reason_code = None
+        if write_outcome.state in {"peer_closed", "timed_out"}:
+            failure_origin = "candidate"
+            reason_code = f"response_{write_outcome.state}"
+        elif write_outcome.state == "host_transport_failed":
+            failure_origin = "runner"
+            reason_code = "response_host_transport_failed"
+        fact = _build_transport_fact(
+            identity=self._identity,
+            request_state="decoded",
+            request_bytes=observed.raw_bytes,
+            reason_code=reason_code,
+            response_state=write_outcome.state,
+            response_bytes=response_bytes,
+            response_bytes_written=write_outcome.bytes_written,
+            events=events,
+            failure_origin=failure_origin,
+        )
+        return BrokerExchange(
+            request_bytes=observed.raw_bytes,
+            request_present=True,
+            response_bytes=response_bytes,
+            response_present=True,
+            result=result,
+            events=events,
+            transport_fact=fact,
+        )
+
+
+class DiagnosticHostBroker:
     """Consume one real broker frame and retain immutable Host observations."""
 
     def __init__(
@@ -254,13 +1133,17 @@ class HostBroker:
         )
         return "completed", result_snapshot
 
-    def _send_response(self, value: object) -> None:
-        try:
-            rpc.send_one_frame(self._channel, value)
-        except (OSError, rpc.RpcError) as error:
+    def _send_response(self, value: object, *, deadline: float) -> None:
+        outcome = rpc.send_one_frame(
+            self._channel.fileno(),
+            value,
+            absolute_deadline=deadline,
+            close_write=True,
+        )
+        if outcome.state != "delivered":
             raise BrokerContractError(
                 "Host Broker response transport failed"
-            ) from error
+            )
 
     def serve_one(self, *, deadline: float) -> object | None:
         """Consume exactly one canonical request from the duplicated socket."""
@@ -290,6 +1173,7 @@ class HostBroker:
                 {
                     "disposition": disposition,
                     "result": result,
-                }
+                },
+                deadline=float(deadline),
             )
             return result

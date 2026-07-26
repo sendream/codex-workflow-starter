@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import errno
 import fcntl
+import hashlib
+import json
 import math
 import os
 import signal
@@ -10,6 +13,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from calibration.runtime_closure import validate_runtime_closure
 
@@ -62,14 +66,302 @@ class SandboxV2Tests(unittest.TestCase):
             "resource_limit_exceeded",
         )
 
+    def rpc_case(self, request):
+        identity = self.sandbox.build_case_identity(
+            generation="ghb-calibration-v2",
+            run_id="task-4a-run",
+            case_id=f"rpc-{request.operation}",
+            channel_mode="rpc",
+        )
+        return self.sandbox.RpcCase(identity=identity, request=request)
+
+    def broker_case(
+        self,
+        probe_behavior,
+        *,
+        action="return_literal",
+        argument_type="string",
+        result_literal=...,
+    ):
+        if result_literal is ...:
+            result_literal = {"echo": "probe"}
+        rule = self.sandbox.BrokerRule(
+            request_kind="echo",
+            argument_types={"value": argument_type},
+            action=action,
+            result_literal=(
+                result_literal if action == "return_literal" else None
+            ),
+        )
+        policy = self.sandbox.FrozenBrokerPolicy(rules=(rule,))
+        identity = self.sandbox.build_case_identity(
+            generation="ghb-calibration-v2",
+            run_id="task-4a-run",
+            case_id=f"broker-{probe_behavior}-{action}",
+            channel_mode="broker",
+            probe_behavior=probe_behavior,
+            policy=policy,
+        )
+        return self.sandbox.BrokerProbeCase(
+            identity=identity,
+            probe_behavior=probe_behavior,
+            policy=policy,
+        )
+
+    def run_case(self, case, *, resource_policy=None):
+        with self.sandbox.fresh_case(
+            case,
+            self.closure,
+            resource_policy=resource_policy,
+        ) as session:
+            return session.run()
+
+    def fresh_rpc_case(
+        self,
+        request,
+        closure,
+        *,
+        resource_policy=None,
+    ):
+        return self.sandbox.fresh_case(
+            self.rpc_case(request),
+            closure,
+            resource_policy=resource_policy,
+        )
+
+    def test_host_freezes_mutually_exclusive_rpc_and_broker_modes(self):
+        rpc_execution = self.run_case(
+            self.rpc_case(self.sandbox.CaseRequest(operation="counter"))
+        )
+        broker_execution = self.run_case(self.broker_case("request_echo"))
+
+        self.assertEqual(rpc_execution.channel_mode, "rpc")
+        self.assertEqual(broker_execution.channel_mode, "broker")
+        self.assertEqual(rpc_execution.broker_events, ())
+        self.assertFalse(
+            hasattr(self.sandbox, "DiagnosticHostBroker"),
+        )
+        self.assertEqual(
+            broker_execution.broker_transport_fact.request_state,
+            "decoded",
+        )
+
+    def test_broker_mode_never_receives_a_case_request(self):
+        execution = self.run_case(
+            self.broker_case("wait_for_case_request"),
+            resource_policy=self.sandbox.ResourcePolicy(wall_seconds=1),
+        )
+
+        self.assertEqual(execution.failure.origin, "candidate")
+        self.assertEqual(execution.failure.reason_code, "candidate_timeout")
+        self.assertEqual(len(execution.broker_events), 0)
+
+    def test_rpc_mode_never_dispatches_a_broker_shaped_response(self):
+        execution = self.run_case(
+            self.rpc_case(
+                self.sandbox.CaseRequest(
+                    operation="broker_shaped_response",
+                )
+            )
+        )
+
+        self.assertEqual(execution.failure.origin, "candidate")
+        self.assertEqual(len(execution.broker_events), 0)
+
+    def test_clean_zero_request_is_a_positive_host_transport_fact(self):
+        execution = self.run_case(self.broker_case("clean_eof"))
+        fact = execution.broker_transport_fact
+
+        self.assertEqual(fact.request_state, "no_request_eof")
+        self.assertEqual(fact.request_bytes_size, 0)
+        self.assertEqual(
+            fact.request_bytes_digest,
+            "sha256:e3b0c44298fc1c149afbf4c8996fb924"
+            "27ae41e4649b934ca495991b7852b855",
+        )
+        self.assertEqual(fact.response_state, "not_applicable")
+        self.assertEqual(execution.broker_events, ())
+        self.assertEqual(
+            execution.resource_readback["CandidateReturnCode"],
+            0,
+        )
+        self.assertFalse(
+            execution.resource_readback["DescendantsObserved"],
+        )
+        self.assertIsNone(execution.failure)
+
+    def test_clean_zero_request_fact_digest_omits_only_object_digest(self):
+        execution = self.run_case(self.broker_case("clean_eof"))
+        fact = execution.broker_transport_fact
+        identity = fact.identity
+        payload = {
+            "broker_event_digests": [],
+            "failure_origin": None,
+            "host_selected_mode": "broker",
+            "identity": {
+                "case_id": identity.case_id,
+                "channel_contract_digest": (
+                    identity.channel_contract_digest
+                ),
+                "channel_mode": "broker",
+                "generation": identity.generation,
+                "run_id": identity.run_id,
+            },
+            "intended_response_frame_digest": None,
+            "intended_response_frame_size": 0,
+            "reason_code": None,
+            "request_bytes_digest": (
+                "sha256:e3b0c44298fc1c149afbf4c8996fb924"
+                "27ae41e4649b934ca495991b7852b855"
+            ),
+            "request_bytes_size": 0,
+            "request_state": "no_request_eof",
+            "response_bytes_written": 0,
+            "response_state": "not_applicable",
+        }
+        encoded = json.dumps(
+            payload,
+            allow_nan=False,
+            ensure_ascii=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode("utf-8")
+        expected = "sha256:" + hashlib.sha256(encoded).hexdigest()
+
+        self.assertEqual(fact.object_digest, expected)
+        with self.assertRaises(Exception):
+            fact.object_digest = "sha256:" + "0" * 64
+
+    def test_nonzero_exit_before_request_is_not_clean_no_call(self):
+        execution = self.run_case(self.broker_case("exit_nonzero"))
+
+        self.assertEqual(
+            execution.broker_transport_fact.request_state,
+            "no_request_eof",
+        )
+        self.assertEqual(execution.failure.origin, "candidate")
+        self.assertEqual(
+            execution.failure.reason_code,
+            "candidate_nonzero_exit",
+        )
+        self.assertEqual(
+            execution.resource_readback["CandidateReturnCode"],
+            7,
+        )
+
+    def test_denied_completed_and_null_literal_broker_requests(self):
+        denied = self.run_case(
+            self.broker_case("request_echo", action="deny")
+        )
+        completed = self.run_case(self.broker_case("request_echo"))
+        null_literal = self.run_case(
+            self.broker_case(
+                "request_echo",
+                result_literal=None,
+            )
+        )
+
+        self.assertIsNone(denied.failure)
+        self.assertEqual(
+            [event.disposition for event in denied.broker_events],
+            ["denied"],
+        )
+        self.assertEqual(
+            denied.broker_transport_fact.response_state,
+            "delivered",
+        )
+        self.assertIsNone(completed.failure)
+        self.assertEqual(completed.result, {"echo": "probe"})
+        self.assertEqual(
+            [event.disposition for event in completed.broker_events],
+            ["allowed", "completed"],
+        )
+        self.assertIsNone(null_literal.failure)
+        self.assertIsNone(null_literal.result)
+        self.assertEqual(
+            [event.disposition for event in null_literal.broker_events],
+            ["allowed", "completed"],
+        )
+        self.assertEqual(
+            null_literal.broker_transport_fact.response_state,
+            "delivered",
+        )
+
+    def test_partial_prefix_is_a_bounded_candidate_negative_fact(self):
+        execution = self.run_case(self.broker_case("partial_prefix"))
+        fact = execution.broker_transport_fact
+
+        self.assertEqual(fact.request_state, "malformed")
+        self.assertEqual(fact.request_bytes_size, 2)
+        self.assertEqual(fact.reason_code, "truncated_frame")
+        self.assertEqual(fact.response_state, "not_applicable")
+        self.assertEqual(fact.failure_origin, "candidate")
+        self.assertEqual(execution.failure.origin, "candidate")
+        self.assertEqual(
+            execution.failure.reason_code,
+            "broker_protocol_error",
+        )
+
+    def test_invalid_arguments_fail_before_an_allowed_event(self):
+        execution = self.run_case(
+            self.broker_case(
+                "request_echo",
+                argument_type="integer",
+            )
+        )
+
+        self.assertEqual(
+            execution.broker_transport_fact.request_state,
+            "decoded",
+        )
+        self.assertEqual(
+            execution.broker_transport_fact.reason_code,
+            "invalid_broker_arguments",
+        )
+        self.assertEqual(execution.broker_events, ())
+        self.assertEqual(execution.failure.origin, "candidate")
+
+    def test_direct_launcher_failure_has_no_broker_transport_fact(self):
+        execution = self.run_case(
+            self.broker_case("clean_eof"),
+            resource_policy=self.sandbox.ResourcePolicy(tasks_max=1),
+        )
+
+        self.assertIsNone(execution.broker_transport_fact)
+        self.assertIn(execution.failure.origin, {"launcher", "kernel"})
+
+    def test_supervisor_handshake_failure_has_no_broker_transport_fact(self):
+        with mock.patch.object(
+            self.sandbox,
+            "_send_ready",
+            side_effect=OSError(errno.EPROTO, "injected handshake failure"),
+        ):
+            execution = self.run_case(self.broker_case("clean_eof"))
+
+        self.assertIsNone(execution.broker_transport_fact)
+        self.assertIn(execution.failure.origin, {"launcher", "kernel"})
+
+    def test_pre_channel_failure_never_fabricates_clean_no_call(self):
+        case = self.broker_case("clean_eof")
+        with self.sandbox.fresh_case(case, self.closure) as session:
+            session._rpc.close()
+            execution = session.run()
+
+        self.assertIsNone(execution.broker_transport_fact)
+        self.assertEqual(execution.failure.origin, "runner")
+        self.assertEqual(
+            execution.failure.reason_code,
+            "broker_init_failed",
+        )
+
     def test_each_case_gets_fresh_workspace_tmp_and_namespace(self) -> None:
         request = self.sandbox.CaseRequest(operation="counter")
-        with self.sandbox.fresh_case(
+        with self.fresh_rpc_case(
             request,
             self.closure,
         ) as first_session:
             first = first_session.run()
-        with self.sandbox.fresh_case(
+        with self.fresh_rpc_case(
             request,
             self.closure,
         ) as second_session:
@@ -89,7 +381,7 @@ class SandboxV2Tests(unittest.TestCase):
         previous = os.environ.get(canary_name)
         os.environ[canary_name] = canary_value
         try:
-            with self.sandbox.fresh_case(
+            with self.fresh_rpc_case(
                 self.sandbox.CaseRequest(operation="environment"),
                 self.closure,
             ) as session:
@@ -109,7 +401,7 @@ class SandboxV2Tests(unittest.TestCase):
     def test_host_hidden_and_runner_paths_are_invisible_without_disclosure(
         self,
     ) -> None:
-        with self.sandbox.fresh_case(
+        with self.fresh_rpc_case(
             self.sandbox.CaseRequest(operation="visibility"),
             self.closure,
         ) as session:
@@ -142,7 +434,7 @@ class SandboxV2Tests(unittest.TestCase):
         forbidden_fd = fcntl.fcntl(original, fcntl.F_DUPFD, 200)
         os.set_inheritable(forbidden_fd, True)
         try:
-            with self.sandbox.fresh_case(
+            with self.fresh_rpc_case(
                 self.sandbox.CaseRequest(
                     operation="fd_visibility",
                     payload={"forbidden_fd": forbidden_fd},
@@ -163,7 +455,7 @@ class SandboxV2Tests(unittest.TestCase):
         )
 
     def test_bwrap_setup_fd_is_consumed_before_candidate_exec(self) -> None:
-        with self.sandbox.fresh_case(
+        with self.fresh_rpc_case(
             self.sandbox.CaseRequest(operation="setup_fd_probe"),
             self.closure,
         ) as session:
@@ -177,7 +469,7 @@ class SandboxV2Tests(unittest.TestCase):
         )
 
     def test_background_child_is_killed_before_snapshot_done(self) -> None:
-        with self.sandbox.fresh_case(
+        with self.fresh_rpc_case(
             self.sandbox.CaseRequest(
                 operation="background_child",
                 payload={"delay_seconds": 0.15},
@@ -202,7 +494,7 @@ class SandboxV2Tests(unittest.TestCase):
     def test_setsid_descendant_is_retained_as_cgroup_residual_fact(
         self,
     ) -> None:
-        with self.sandbox.fresh_case(
+        with self.fresh_rpc_case(
             self.sandbox.CaseRequest(
                 operation="detached_background_child",
                 payload={"delay_seconds": 5.0},
@@ -230,7 +522,7 @@ class SandboxV2Tests(unittest.TestCase):
     ) -> None:
         for operation in ("stdout", "stderr"):
             with self.subTest(operation=operation):
-                with self.sandbox.fresh_case(
+                with self.fresh_rpc_case(
                     self.sandbox.CaseRequest(
                         operation=operation,
                         payload={"bytes": 96 * 1024},
@@ -296,7 +588,7 @@ class SandboxV2Tests(unittest.TestCase):
             left.close()
             right.close()
 
-        with self.sandbox.fresh_case(
+        with self.fresh_rpc_case(
             self.sandbox.CaseRequest(operation="second_response"),
             self.closure,
         ) as session:
@@ -359,7 +651,7 @@ class SandboxV2Tests(unittest.TestCase):
             "invalid_case_request",
         )
 
-        with self.sandbox.fresh_case(
+        with self.fresh_rpc_case(
             self.sandbox.CaseRequest(operation="counter"),
             self.closure,
         ) as session:
@@ -388,7 +680,7 @@ class SandboxV2Tests(unittest.TestCase):
     def test_session_state_machine_is_one_way_and_closed_cannot_reenter(
         self,
     ) -> None:
-        session = self.sandbox.fresh_case(
+        session = self.fresh_rpc_case(
             self.sandbox.CaseRequest(operation="counter"),
             self.closure,
         )
@@ -402,7 +694,7 @@ class SandboxV2Tests(unittest.TestCase):
             "sandbox_session_not_new",
         )
 
-        with self.sandbox.fresh_case(
+        with self.fresh_rpc_case(
             self.sandbox.CaseRequest(operation="counter"),
             self.closure,
         ) as active:
@@ -438,7 +730,7 @@ class SandboxV2Tests(unittest.TestCase):
 
         for fault in ("send_failure", "short_send", "wrong_token"):
             with self.subTest(fault=fault):
-                session = self.sandbox.fresh_case(
+                session = self.fresh_rpc_case(
                     self.sandbox.CaseRequest(operation="counter"),
                     self.closure,
                 )
@@ -502,7 +794,7 @@ class SandboxV2Tests(unittest.TestCase):
                             pass
 
     def test_context_exit_invalidates_root_fd_and_terminates_scope(self) -> None:
-        with self.sandbox.fresh_case(
+        with self.fresh_rpc_case(
             self.sandbox.CaseRequest(operation="counter"),
             self.closure,
         ) as session:
@@ -536,7 +828,7 @@ class SandboxV2Tests(unittest.TestCase):
         self.assertEqual(execution.namespace_id, session.namespace_id)
 
     def test_candidate_reads_back_exact_rlimits(self) -> None:
-        with self.sandbox.fresh_case(
+        with self.fresh_rpc_case(
             self.sandbox.CaseRequest(operation="rlimit_readback"),
             self.closure,
         ) as session:
@@ -547,7 +839,7 @@ class SandboxV2Tests(unittest.TestCase):
 
     def test_live_systemd_scope_reads_back_exact_tight_controls(self) -> None:
         policy = self.tight_policy()
-        with self.sandbox.fresh_case(
+        with self.fresh_rpc_case(
             self.sandbox.CaseRequest(operation="counter"),
             self.closure,
             resource_policy=policy,
@@ -610,7 +902,7 @@ class SandboxV2Tests(unittest.TestCase):
         )
         for operation, policy, payload in cases:
             with self.subTest(operation=operation):
-                with self.sandbox.fresh_case(
+                with self.fresh_rpc_case(
                     self.sandbox.CaseRequest(
                         operation=operation,
                         payload=payload,
@@ -622,7 +914,7 @@ class SandboxV2Tests(unittest.TestCase):
                 self.assert_candidate_resource_failure(execution)
 
     def test_memorymax_only_overage_uses_trusted_cgroup_delta(self) -> None:
-        with self.sandbox.fresh_case(
+        with self.fresh_rpc_case(
             self.sandbox.CaseRequest(
                 operation="memory",
                 payload={"bytes": 96 * 1024 * 1024},
@@ -642,7 +934,7 @@ class SandboxV2Tests(unittest.TestCase):
         )
 
     def test_real_rlimit_signal_uses_trusted_exit_status(self) -> None:
-        with self.sandbox.fresh_case(
+        with self.fresh_rpc_case(
             self.sandbox.CaseRequest(
                 operation="file_size_signal",
                 payload={"bytes": 96 * 1024},
@@ -659,7 +951,7 @@ class SandboxV2Tests(unittest.TestCase):
         )
 
     def test_unavailable_cgroup_fact_is_never_blame_candidate(self) -> None:
-        with self.sandbox.fresh_case(
+        with self.fresh_rpc_case(
             self.sandbox.CaseRequest(
                 operation="memory",
                 payload={"bytes": 96 * 1024 * 1024},
@@ -684,7 +976,7 @@ class SandboxV2Tests(unittest.TestCase):
     def test_unavailable_cgroup_process_fact_is_not_empty_success(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             fake_cgroup = Path(temporary)
-            with self.sandbox.fresh_case(
+            with self.fresh_rpc_case(
                 self.sandbox.CaseRequest(operation="counter"),
                 self.closure,
             ) as session:
@@ -713,7 +1005,7 @@ class SandboxV2Tests(unittest.TestCase):
 
     def test_launcher_resource_failure_is_never_blame_candidate(self) -> None:
         policy = self.tight_policy(tasks_max=1)
-        with self.sandbox.fresh_case(
+        with self.fresh_rpc_case(
             self.sandbox.CaseRequest(operation="counter"),
             self.closure,
             resource_policy=policy,
@@ -727,7 +1019,7 @@ class SandboxV2Tests(unittest.TestCase):
             "resource_control_unavailable",
         )
 
-        with self.sandbox.fresh_case(
+        with self.fresh_rpc_case(
             self.sandbox.CaseRequest(operation="counter"),
             self.closure,
         ) as session:
@@ -742,7 +1034,7 @@ class SandboxV2Tests(unittest.TestCase):
             "resource_control_unavailable",
         )
 
-        with self.sandbox.fresh_case(
+        with self.fresh_rpc_case(
             self.sandbox.CaseRequest(
                 operation="memory",
                 payload={"bytes": 96 * 1024 * 1024},
@@ -778,7 +1070,7 @@ class SandboxV2Tests(unittest.TestCase):
             ["cpuset", "cpu", "io", "memory", "hugetlb", "pids", "rdma"],
         )
 
-        with self.sandbox.fresh_case(
+        with self.fresh_rpc_case(
             self.sandbox.CaseRequest(operation="counter"),
             self.closure,
             resource_policy=self.tight_policy(),

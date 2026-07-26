@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import errno
+import inspect
 import os
 import socket
 import stat
@@ -50,7 +51,7 @@ class SnapshotV2Tests(unittest.TestCase):
     def broker_case(self, handlers, *, policy_character: str = "a"):
         host, candidate = socket.socketpair()
         self.addCleanup(candidate.close)
-        broker = self.broker.HostBroker(
+        broker = self.broker.DiagnosticHostBroker(
             declared_fd=host.fileno(),
             policy_digest="sha256:" + policy_character * 64,
             handlers=handlers,
@@ -60,13 +61,22 @@ class SnapshotV2Tests(unittest.TestCase):
         return broker, candidate
 
     def serve_request(self, broker, candidate, request):
-        self.rpc.send_one_frame(candidate, request)
+        self.send_frame(candidate, request)
         result = broker.serve_one(deadline=time.monotonic() + 2)
         response = self.rpc.receive_one_frame(
             candidate,
             deadline=time.monotonic() + 2,
         )
         return result, response
+
+    def send_frame(self, channel, value) -> None:
+        outcome = self.rpc.send_one_frame(
+            channel.fileno(),
+            value,
+            absolute_deadline=time.monotonic() + 2,
+            close_write=True,
+        )
+        self.assertEqual(outcome.state, "delivered")
 
     def assert_snapshot_rejected(
         self,
@@ -92,6 +102,68 @@ class SnapshotV2Tests(unittest.TestCase):
             list(destination.parent.glob(".snapshot-stage-*")),
             [],
         )
+
+    def test_bounded_frame_write_binds_intended_bytes_and_half_close(
+        self,
+    ) -> None:
+        host, peer = socket.socketpair()
+        self.addCleanup(host.close)
+        self.addCleanup(peer.close)
+
+        outcome = self.rpc.send_one_frame(
+            host.fileno(),
+            {"result": None},
+            absolute_deadline=time.monotonic() + 1,
+            close_write=True,
+        )
+
+        self.assertEqual(outcome.state, "delivered")
+        self.assertEqual(outcome.intended_frame_size, 19)
+        self.assertEqual(outcome.bytes_written, 19)
+        self.assertEqual(
+            outcome.intended_frame_digest,
+            "sha256:bd5b33b985c9aabcf2180c5b72ff3074"
+            "b7816b357dbc3d93f92ab9ea9d66f5e8",
+        )
+        self.assertEqual(
+            peer.recv(64),
+            b'\x00\x00\x00\x0f{"result":null}',
+        )
+        self.assertEqual(peer.recv(1), b"")
+
+    def test_bounded_frame_write_uses_the_original_absolute_deadline(
+        self,
+    ) -> None:
+        host, peer = socket.socketpair()
+        self.addCleanup(host.close)
+        self.addCleanup(peer.close)
+        host.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
+        started = time.monotonic()
+
+        outcome = self.rpc.send_one_frame(
+            host.fileno(),
+            {"data": "x" * 900_000},
+            absolute_deadline=started + 0.05,
+            close_write=True,
+        )
+
+        self.assertEqual(outcome.state, "timed_out")
+        self.assertGreater(outcome.bytes_written, 0)
+        self.assertLess(
+            outcome.bytes_written,
+            outcome.intended_frame_size,
+        )
+        self.assertLess(time.monotonic() - started, 0.5)
+
+    def test_formal_broker_has_no_callable_compatibility_alias(self) -> None:
+        self.assertFalse(hasattr(self.broker, "HostBroker"))
+        self.assertTrue(hasattr(self.broker, "DiagnosticHostBroker"))
+        self.assertTrue(hasattr(self.broker, "FormalHostBroker"))
+        parameters = inspect.signature(
+            self.broker.FormalHostBroker
+        ).parameters
+        self.assertNotIn("handlers", parameters)
+        self.assertNotIn("policy_digest", parameters)
 
     def test_regular_tree_is_copied_from_held_root_fd(self) -> None:
         def populate(source: Path) -> None:
@@ -791,7 +863,7 @@ class SnapshotV2Tests(unittest.TestCase):
         os.close(invalid_fd)
         candidate.close()
         with self.assertRaises(self.broker.BrokerContractError):
-            self.broker.HostBroker(
+            self.broker.DiagnosticHostBroker(
                 declared_fd=invalid_fd,
                 policy_digest="sha256:" + "b" * 64,
                 handlers={},
@@ -801,7 +873,7 @@ class SnapshotV2Tests(unittest.TestCase):
         self.addCleanup(os.close, read_fd)
         self.addCleanup(os.close, write_fd)
         with self.assertRaises(self.broker.BrokerContractError):
-            self.broker.HostBroker(
+            self.broker.DiagnosticHostBroker(
                 declared_fd=read_fd,
                 policy_digest="sha256:" + "b" * 64,
                 handlers={},
@@ -844,7 +916,7 @@ class SnapshotV2Tests(unittest.TestCase):
             {"echo": lambda arguments: arguments},
             policy_character="b",
         )
-        self.rpc.send_one_frame(
+        self.send_frame(
             candidate,
             {
                 "request_kind": "echo",
@@ -868,7 +940,7 @@ class SnapshotV2Tests(unittest.TestCase):
             {"controlled": fail},
             policy_character="c",
         )
-        self.rpc.send_one_frame(
+        self.send_frame(
             candidate,
             {"request_kind": "controlled", "arguments": {}},
         )
@@ -889,7 +961,7 @@ class SnapshotV2Tests(unittest.TestCase):
             {"controlled": interrupt},
             policy_character="c",
         )
-        self.rpc.send_one_frame(
+        self.send_frame(
             candidate,
             {"request_kind": "controlled", "arguments": {}},
         )
@@ -917,7 +989,7 @@ class SnapshotV2Tests(unittest.TestCase):
                     {"echo": lambda arguments: arguments},
                     policy_character="d",
                 )
-                self.rpc.send_one_frame(candidate, request)
+                self.send_frame(candidate, request)
                 with self.assertRaises(self.broker.BrokerContractError):
                     broker.serve_one(deadline=time.monotonic() + 2)
                 self.assertEqual(broker.events, ())
@@ -955,7 +1027,7 @@ class SnapshotV2Tests(unittest.TestCase):
             {"echo": lambda arguments: dict(arguments)},
             policy_character="e",
         )
-        self.rpc.send_one_frame(
+        self.send_frame(
             candidate,
             {"request_kind": "echo", "arguments": {"value": "wire"}},
         )

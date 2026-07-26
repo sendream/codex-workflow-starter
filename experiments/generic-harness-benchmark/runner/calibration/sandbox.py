@@ -20,14 +20,28 @@ from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from types import MappingProxyType
+from typing import Literal
 
 from calibration import rpc
+from calibration.host_broker import (
+    BrokerContractError,
+    BrokerExchange,
+    BrokerRule,
+    BrokerTransportFact,
+    CaseIdentity,
+    FormalHostBroker,
+    FrozenBrokerPolicy,
+    HostBrokerEvent,
+    annotate_exchange_failure,
+    build_case_identity,
+)
 from calibration.runtime_closure import RuntimeClosureError, build_bwrap_argv
 
 
 _REGISTERED_OPERATIONS = frozenset(
     {
         "background_child",
+        "broker_shaped_response",
         "counter",
         "detached_background_child",
         "environment",
@@ -101,6 +115,7 @@ def _validate_request_payload(
     payload: dict[str, object],
 ) -> None:
     empty_operations = {
+        "broker_shaped_response",
         "counter",
         "environment",
         "rlimit_readback",
@@ -195,6 +210,76 @@ class CaseRequest:
 
 
 @dataclass(frozen=True, slots=True)
+class RpcCase:
+    identity: CaseIdentity
+    request: CaseRequest
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.identity, CaseIdentity)
+            or not isinstance(self.request, CaseRequest)
+        ):
+            raise _contract_failure(
+                "invalid_rpc_case",
+                "RpcCase requires one Host identity and CaseRequest",
+            )
+        expected = build_case_identity(
+            generation=self.identity.generation,
+            run_id=self.identity.run_id,
+            case_id=self.identity.case_id,
+            channel_mode="rpc",
+        )
+        if self.identity != expected:
+            raise _contract_failure(
+                "invalid_rpc_case",
+                "RpcCase identity does not bind the RPC contract",
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class BrokerProbeCase:
+    identity: CaseIdentity
+    probe_behavior: Literal[
+        "clean_eof",
+        "request_echo",
+        "wait_for_case_request",
+        "exit_nonzero",
+        "partial_prefix",
+    ]
+    policy: FrozenBrokerPolicy
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.identity, CaseIdentity)
+            or type(self.probe_behavior) is not str
+            or not isinstance(self.policy, FrozenBrokerPolicy)
+        ):
+            raise _contract_failure(
+                "invalid_broker_probe_case",
+                "BrokerProbeCase requires one fixed Host contract",
+            )
+        try:
+            expected = build_case_identity(
+                generation=self.identity.generation,
+                run_id=self.identity.run_id,
+                case_id=self.identity.case_id,
+                channel_mode="broker",
+                probe_behavior=self.probe_behavior,
+                policy=self.policy,
+            )
+        except BrokerContractError as error:
+            raise _contract_failure(
+                "invalid_broker_probe_case",
+                "BrokerProbeCase behavior or policy is invalid",
+            ) from error
+        if self.identity != expected:
+            raise _contract_failure(
+                "invalid_broker_probe_case",
+                "BrokerProbeCase identity does not bind its Broker contract",
+            )
+
+
+@dataclass(frozen=True, slots=True)
 class ResourcePolicy:
     wall_seconds: int | float | None = None
     cpu_seconds: int | None = None
@@ -248,7 +333,7 @@ class SandboxFailure:
     detail: str = ""
 
     def __post_init__(self) -> None:
-        if self.origin not in {"candidate", "kernel", "launcher"}:
+        if self.origin not in {"candidate", "kernel", "launcher", "runner"}:
             raise _contract_failure(
                 "invalid_sandbox_failure",
                 "failure origin is not trusted",
@@ -289,6 +374,9 @@ class SandboxExecution:
     stderr: bytes
     resource_readback: Mapping[str, object]
     residual_processes: int
+    channel_mode: Literal["rpc", "broker"]
+    broker_transport_fact: BrokerTransportFact | None
+    broker_events: tuple[HostBrokerEvent, ...]
 
     def __post_init__(self) -> None:
         if type(self.namespace_id) is not str or not self.namespace_id:
@@ -318,6 +406,37 @@ class SandboxExecution:
             raise _contract_failure(
                 "invalid_sandbox_execution",
                 "residual process count must be an integer",
+            )
+        if self.channel_mode not in {"rpc", "broker"}:
+            raise _contract_failure(
+                "invalid_sandbox_execution",
+                "execution channel mode is invalid",
+            )
+        if (
+            self.broker_transport_fact is not None
+            and not isinstance(
+                self.broker_transport_fact,
+                BrokerTransportFact,
+            )
+        ):
+            raise _contract_failure(
+                "invalid_sandbox_execution",
+                "Broker transport fact is invalid",
+            )
+        if type(self.broker_events) is not tuple or any(
+            not isinstance(event, HostBrokerEvent)
+            for event in self.broker_events
+        ):
+            raise _contract_failure(
+                "invalid_sandbox_execution",
+                "Broker events are invalid",
+            )
+        if self.channel_mode == "rpc" and (
+            self.broker_transport_fact is not None or self.broker_events
+        ):
+            raise _contract_failure(
+                "invalid_sandbox_execution",
+                "RPC execution cannot carry Broker observations",
             )
 
 
@@ -499,16 +618,20 @@ def _send_ready(
     channel: socket.socket,
     candidate_stdout_fd: int,
     candidate_stderr_fd: int,
+    absolute_case_deadline: float,
 ) -> None:
     descriptors = array.array(
         "i",
         [candidate_stdout_fd, candidate_stderr_fd],
     )
+    message = b"READY\0" + rpc.canonical_json_bytes(
+        {"absolute_case_deadline": absolute_case_deadline}
+    )
     sent = channel.sendmsg(
-        [b"READY"],
+        [message],
         [(socket.SOL_SOCKET, socket.SCM_RIGHTS, descriptors)],
     )
-    if sent != len(b"READY"):
+    if sent != len(message):
         raise OSError(errno.EIO, "supervisor READY handshake failed")
 
 
@@ -674,18 +797,18 @@ class _ResidualCleanupFacts:
 
 
 class SandboxSession(AbstractContextManager["SandboxSession"]):
-    """One fresh namespace and one single-use Candidate request."""
+    """One fresh namespace and one Host-selected Candidate channel."""
 
     def __init__(
         self,
-        request: CaseRequest,
+        case: RpcCase | BrokerProbeCase,
         closure: Mapping[str, object],
         resource_policy: ResourcePolicy | None,
     ):
-        if not isinstance(request, CaseRequest):
+        if not isinstance(case, (RpcCase, BrokerProbeCase)):
             raise _contract_failure(
                 "invalid_case_request",
-                "fresh_case requires a CaseRequest",
+                "fresh_case requires an RpcCase or BrokerProbeCase",
             )
         if not isinstance(closure, Mapping):
             raise _contract_failure(
@@ -700,7 +823,12 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 "invalid_resource_policy",
                 "resource_policy must be a ResourcePolicy",
             )
-        self._request = request
+        self._case = case
+        self._channel_mode: Literal["rpc", "broker"] = (
+            "rpc" if isinstance(case, RpcCase) else "broker"
+        )
+        self._broker_exchange: BrokerExchange | None = None
+        self._absolute_case_deadline: float | None = None
         self._closure = closure
         self._policy = _resolved_policy(closure, resource_policy)
         token = uuid.uuid4().hex[:12]
@@ -807,6 +935,31 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             candidate_env_json = rpc.canonical_json_bytes(
                 self._closure["environment"]
             ).decode("utf-8")
+            supervisor_args = [
+                "-I",
+                "-S",
+                "/runner-public/sandbox_supervisor.py",
+                "--supervisor",
+                "--channel-mode",
+                self._channel_mode,
+                "--control-fd",
+                str(control_child.fileno()),
+                "--rpc-fd",
+                str(rpc_child.fileno()),
+                "--setup-fd",
+                str(supervisor_fd),
+                "--rlimits-json",
+                rlimits_json,
+                "--candidate-env-json",
+                candidate_env_json,
+            ]
+            if isinstance(self._case, BrokerProbeCase):
+                supervisor_args.extend(
+                    [
+                        "--probe-behavior",
+                        self._case.probe_behavior,
+                    ]
+                )
             bwrap_argv = build_bwrap_argv(
                 self._closure,
                 setup_files=(
@@ -817,22 +970,7 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                     ),
                     (rpc_file_fd, "/runner-public/rpc.py", False),
                 ),
-                command_args=(
-                    "-I",
-                    "-S",
-                    "/runner-public/sandbox_supervisor.py",
-                    "--supervisor",
-                    "--control-fd",
-                    str(control_child.fileno()),
-                    "--rpc-fd",
-                    str(rpc_child.fileno()),
-                    "--setup-fd",
-                    str(supervisor_fd),
-                    "--rlimits-json",
-                    rlimits_json,
-                    "--candidate-env-json",
-                    candidate_env_json,
-                ),
+                command_args=tuple(supervisor_args),
                 candidate_inherited_fds=(
                     0,
                     1,
@@ -921,10 +1059,14 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             )
             self._memory_events_baseline = _memory_events(self._cgroup)
             self._baseline_pids = _cgroup_pids(self._cgroup)
+            self._absolute_case_deadline = (
+                time.monotonic() + self._policy.wall_seconds
+            )
             _send_ready(
                 control_host,
                 candidate_stdout_write,
                 candidate_stderr_write,
+                self._absolute_case_deadline,
             )
             os.close(candidate_stdout_write)
             candidate_stdout_write = -1
@@ -1105,7 +1247,26 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         failure: SandboxFailure | None = None,
         residual_processes: int = 0,
     ) -> SandboxExecution:
-        if failure is not None and failure.origin in {"kernel", "launcher"}:
+        if (
+            failure is not None
+            and self._broker_exchange is not None
+            and self._broker_exchange.transport_fact.failure_origin is None
+        ):
+            fact_origin: Literal["candidate", "runner"] = (
+                "candidate"
+                if failure.origin == "candidate"
+                else "runner"
+            )
+            self._broker_exchange = annotate_exchange_failure(
+                self._broker_exchange,
+                failure_origin=fact_origin,
+                reason_code=failure.reason_code,
+            )
+        if failure is not None and failure.origin in {
+            "kernel",
+            "launcher",
+            "runner",
+        }:
             self._infrastructure_failure_exposed = True
         stdout = self._stdout.value() if self._stdout is not None else b""
         stderr = self._stderr.value() if self._stderr is not None else b""
@@ -1124,6 +1285,16 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             readback["MemoryEventsBaseline"] = self._memory_events_baseline
         if self._memory_events_delta is not None:
             readback["MemoryEventsDelta"] = self._memory_events_delta
+        broker_fact = (
+            self._broker_exchange.transport_fact
+            if self._broker_exchange is not None
+            else None
+        )
+        broker_events = (
+            self._broker_exchange.events
+            if self._broker_exchange is not None
+            else ()
+        )
         return SandboxExecution(
             result=result,
             namespace_id=self.namespace_id,
@@ -1132,6 +1303,9 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             stderr=stderr,
             resource_readback=MappingProxyType(readback),
             residual_processes=residual_processes,
+            channel_mode=self._channel_mode,
+            broker_transport_fact=broker_fact,
+            broker_events=broker_events,
         )
 
     def run(self) -> SandboxExecution:
@@ -1157,7 +1331,25 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 )
             )
 
-        deadline = time.monotonic() + self._policy.wall_seconds
+        deadline = self._absolute_case_deadline
+        if deadline is None:
+            return self._execution(
+                failure=SandboxFailure(
+                    "runner",
+                    "resource_control_unavailable",
+                    "missing_absolute_case_deadline",
+                )
+            )
+        startup_message = self._wait_control(deadline)
+        if startup_message != b"CANDIDATE_STARTED":
+            self._kill_candidate_processes()
+            return self._execution(
+                failure=SandboxFailure(
+                    "launcher",
+                    "resource_control_unavailable",
+                    "candidate_start_handshake_failed",
+                )
+            )
         self._monitor = threading.Thread(
             target=self._monitor_resources,
             daemon=True,
@@ -1165,31 +1357,61 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         self._monitor.start()
         response: object = None
         rpc_error: rpc.RpcError | None = None
+        broker_error: BrokerContractError | None = None
         transport_failure = False
-        try:
-            rpc.send_one_frame(
-                self._rpc,
-                {
-                    "operation": self._request.operation,
-                    "payload": dict(self._request.payload),
-                    "runner_setup_fd": self._setup_fd_number,
-                },
-            )
-            response = rpc.receive_one_frame(
-                self._rpc,
-                deadline=deadline,
-            )
-        except OSError:
-            transport_failure = True
-            self._kill_candidate_processes()
-        except rpc.RpcError as error:
-            rpc_error = error
+        if isinstance(self._case, RpcCase):
+            try:
+                request = self._case.request
+                outcome = rpc.send_one_frame(
+                    self._rpc.fileno(),
+                    {
+                        "operation": request.operation,
+                        "payload": dict(request.payload),
+                        "runner_setup_fd": self._setup_fd_number,
+                    },
+                    absolute_deadline=deadline,
+                    close_write=True,
+                )
+                if outcome.state != "delivered":
+                    transport_failure = True
+                    self._kill_candidate_processes()
+                else:
+                    response = rpc.receive_one_frame(
+                        self._rpc,
+                        deadline=deadline,
+                    )
+            except OSError:
+                transport_failure = True
+                self._kill_candidate_processes()
+            except rpc.RpcError as error:
+                rpc_error = error
+                if (
+                    error.reason_code == "frame_timeout"
+                    and time.monotonic() >= deadline
+                ):
+                    self._resource_violation.set()
+                self._kill_candidate_processes()
+        else:
+            broker: FormalHostBroker | None = None
+            try:
+                broker = FormalHostBroker(
+                    declared_fd=self._rpc.fileno(),
+                    identity=self._case.identity,
+                    policy=self._case.policy,
+                )
+                self._broker_exchange = broker.serve_optional(deadline)
+            except BrokerContractError as error:
+                broker_error = error
+                self._kill_candidate_processes()
+            finally:
+                if broker is not None:
+                    broker.close()
             if (
-                error.reason_code == "frame_timeout"
-                and time.monotonic() >= deadline
+                self._broker_exchange is not None
+                and self._broker_exchange.transport_fact.failure_origin
+                == "candidate"
             ):
-                self._resource_violation.set()
-            self._kill_candidate_processes()
+                self._kill_candidate_processes()
 
         facts_message = self._wait_control(deadline + 2)
         facts_valid = self._accept_candidate_facts(facts_message)
@@ -1349,6 +1571,61 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                     "candidate_resource_signal",
                 )
             )
+        if isinstance(self._case, BrokerProbeCase):
+            if broker_error is not None:
+                return self._execution(
+                    failure=SandboxFailure(
+                        "runner",
+                        "broker_init_failed",
+                        type(broker_error).__name__,
+                    )
+                )
+            if self._broker_exchange is None:
+                return self._execution(
+                    failure=SandboxFailure(
+                        "runner",
+                        "broker_init_failed",
+                        "missing_broker_exchange",
+                    )
+                )
+            broker_fact = self._broker_exchange.transport_fact
+            if broker_fact.request_state == "timed_out" or (
+                self._case.probe_behavior == "wait_for_case_request"
+                and self._candidate_returncode not in {None, 0}
+                and time.monotonic() >= deadline
+            ):
+                return self._execution(
+                    failure=SandboxFailure(
+                        "candidate",
+                        "candidate_timeout",
+                        broker_fact.reason_code or "frame_timeout",
+                    )
+                )
+            if broker_fact.failure_origin == "candidate":
+                return self._execution(
+                    failure=SandboxFailure(
+                        "candidate",
+                        "broker_protocol_error",
+                        broker_fact.reason_code or broker_fact.request_state,
+                    )
+                )
+            if broker_fact.failure_origin == "runner":
+                return self._execution(
+                    failure=SandboxFailure(
+                        "runner",
+                        "broker_transport_failed",
+                        broker_fact.reason_code or broker_fact.request_state,
+                    )
+                )
+            if self._candidate_returncode not in {None, 0}:
+                return self._execution(
+                    failure=SandboxFailure(
+                        "candidate",
+                        "candidate_nonzero_exit",
+                        str(self._candidate_returncode),
+                    )
+                )
+            return self._execution(result=self._broker_exchange.result)
         if rpc_error is not None:
             return self._execution(
                 failure=SandboxFailure(
@@ -1386,8 +1663,9 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 )
             )
         result = response["result"]
+        request = self._case.request
         if (
-            self._request.operation in _RESOURCE_OPERATIONS
+            request.operation in _RESOURCE_OPERATIONS
             and type(result) is dict
             and result.get("status") == "unexpected_success"
         ):
@@ -1492,11 +1770,11 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
 
 
 def fresh_case(
-    request: CaseRequest,
+    case: RpcCase | BrokerProbeCase,
     closure: Mapping[str, object],
     *,
     resource_policy: ResourcePolicy | None = None,
 ) -> SandboxSession:
     """Create a single-use context for one fresh Bubblewrap Candidate."""
 
-    return SandboxSession(request, closure, resource_policy)
+    return SandboxSession(case, closure, resource_policy)
