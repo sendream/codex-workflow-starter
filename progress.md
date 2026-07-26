@@ -5,10 +5,10 @@
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
 - Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
-- Phase 1A v2 implementation: `task-3-fix-round-1`
+- Phase 1A v2 implementation: `task-3-fix-round-2`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 原 Task 3 实现代理按独立审查 6 个 Important 做 TDD 修复；完成后主线程复验并交原 reviewer scoped re-review，Task 4 保持阻塞。
+- Next Action: 原 Task 3 实现代理补 `setsid()` descendant/cgroup historical residual RED→GREEN；主线程复验后交原 reviewer 做第二轮 scoped re-review。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | in_progress | Task 3 初版 `4b778f6` 已提交；主线程回归 201/201，但独立审查复现 6 个 Important，进入 fix round 1 |
+| implementation | in_progress | Task 3 fix round 1 `021ead2` 关闭 5/6 finding；进入 `setsid()`/cgroup residual fix round 2 |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 
@@ -76,13 +76,14 @@
 | Task 2 scoped re-review | pass | I1–I4、M1–M3 全部 addressed；真实动态 setup 与相对路径规范化补充复现通过；无新增 Critical/Important |
 | Task 3 implementation | needs-fixes | `4b778f6`；主线程复验 focused 14/14、full GHB 201/201、无残留 scope/process；独立 reviewer 的 warnings-as-errors 首轮实跑复现 focused 1 failure |
 | Task 3 independent review | blocked | 6 个 Important：output cap 竞态、后台子进程负例丢失、`SNAPSHOT_DONE` 失败被吞、CLOSED→ACTIVE 重入泄漏、MemoryMax-only/信号退出归因不足、NaN wall policy |
+| Task 3 fix round 1 | needs-fixes | `021ead2`；主线程复验 focused 22/22、full GHB 209/209；scoped re-review 判定 5/6 addressed，`setsid()` descendant/cgroup historical residual 仍开放 |
 
 ## Requirement Reconciliation
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
-| P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Tasks 0、2 complete；Task 3 初版 needs-fixes | implementation-task-3-fix-round-1 |
-| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–2 完成并独立复审通过；Task 3 lifecycle/resource facts 待修复 | implementation-task-3-fix-round-1 |
+| P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Tasks 0、2 complete；Task 3 仅 residual history finding 待修复 | implementation-task-3-fix-round-2 |
+| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–2 完成并独立复审通过；Task 3 cgroup residual history 待修复 | implementation-task-3-fix-round-2 |
 | P7 | 保持低税、后置平台和 Phase 1B | 边界持续生效 | enforced |
 | P8 | TDD、文件、接口、命令、预期、commit | 方案 1 已启动 | implementation-in-progress |
 

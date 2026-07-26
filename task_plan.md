@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 实施 | in_progress | Task 3 初版 `4b778f6` 的主线程回归为 201/201，但独立审查复现 6 个 Important；进入原实现代理 fix round 1，Task 4 继续阻塞 |
+| 8. Task 0–11 实施 | in_progress | Task 3 fix round 1 `021ead2` 关闭 5/6 Important；`setsid()` descendant/cgroup historical residual 事实仍开放，进入 fix round 2，Task 4 继续阻塞 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -97,6 +97,7 @@
 | task-2-runtime-closure-review | `73c0c294598c78014688e03fc47012bd276f9fb6` | block | 4 个 Important：stdlib 外部 symlink 可落入可写 namespace、root/symlink metadata 未冻结、`ldd` stderr 被忽略、bwrap 仅检查 help 未执行 exact-argv probe | 原实现代理进入 fix round 1；同时修复 3 个低成本 Minor，完成后 scoped re-review |
 | task-2-fix-round-1-rereview | `8465845a6882889e023d2f1ccec977c680252bb7` | approve | I1–I4、M1–M3 全部 addressed；focused 33/33、full 187/187；无新增 Critical/Important | Task 2 complete；进入 Task 3 |
 | task-3-fresh-executor-review | `4b778f6` | block | 6 个 Important：output cap 竞态、后台子进程负例丢失、`SNAPSHOT_DONE` 失败被吞、CLOSED→ACTIVE 重入泄漏、真实 cgroup/信号资源归因不足、NaN wall policy | 原实现代理按真实复现进入 fix round 1；完成后由同一 reviewer scoped re-review |
+| task-3-fix-round-1-rereview | `021ead236a4b9a3876258051f5799845abfa7f61` | block | 5/6 addressed；原 PGID 事实会漏掉 `setsid()` descendant，Host cgroup cleanup 又只返回清理后的 0 | 原实现代理进入 fix round 2；保存 cgroup `ever_observed` 与最终 residual，读取失败必须归 infrastructure |
 
 ## Final Evidence Ledger
 
@@ -112,4 +113,4 @@
 
 ## Next Action
 
-由 Task 3 原实现代理按独立审查的 6 个 Important 先写失败测试再修复；主线程复验 focused/full、残留 scope/process 和 diff 后，交原 reviewer 做 scoped re-review。Task 4 在审查通过前保持阻塞。
+由 Task 3 原实现代理补 `setsid()` descendant 集成 RED，并将 Host cgroup cleanup 的 `ever_observed`、最终 residual 与读取失败分开建模；主线程复验后交原 reviewer 做第二轮 scoped re-review。
