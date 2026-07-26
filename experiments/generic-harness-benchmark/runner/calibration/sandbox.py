@@ -29,6 +29,7 @@ _REGISTERED_OPERATIONS = frozenset(
     {
         "background_child",
         "counter",
+        "detached_background_child",
         "environment",
         "fd_visibility",
         "file_size_signal",
@@ -111,7 +112,7 @@ def _validate_request_payload(
         expected: dict[str, str] = {}
     elif operation == "fd_visibility":
         expected = {"forbidden_fd": "positive_int"}
-    elif operation == "background_child":
+    elif operation in {"background_child", "detached_background_child"}:
         expected = {"delay_seconds": "positive_number"}
     elif operation in {
         "file_size_signal",
@@ -570,15 +571,19 @@ def _scope_readback(
 
 def _cgroup_pids(cgroup: Path | None) -> set[int]:
     if cgroup is None:
-        return set()
+        raise OSError(errno.ENOTSUP, "cgroup v2 path is unavailable")
     try:
         lines = (cgroup / "cgroup.procs").read_text(encoding="ascii").split()
-    except OSError:
-        return set()
+    except (OSError, UnicodeError) as error:
+        raise OSError(
+            errno.ENOTSUP,
+            "cgroup v2 process facts are unavailable",
+        ) from error
     result: set[int] = set()
     for value in lines:
-        if value.isascii() and value.isdigit():
-            result.add(int(value))
+        if not value.isascii() or not value.isdigit():
+            raise OSError(errno.ENOTSUP, "invalid cgroup process fact")
+        result.add(int(value))
     return result
 
 
@@ -661,6 +666,13 @@ class _SessionState(str, Enum):
     CLOSED = "CLOSED"
 
 
+@dataclass(frozen=True, slots=True)
+class _ResidualCleanupFacts:
+    ever_observed: bool
+    final_count: int
+    available: bool
+
+
 class SandboxSession(AbstractContextManager["SandboxSession"]):
     """One fresh namespace and one single-use Candidate request."""
 
@@ -712,6 +724,8 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         self._launch_failure: SandboxFailure | None = None
         self._candidate_returncode: int | None = None
         self._descendants_observed: bool | None = None
+        self._cgroup_process_facts_available = True
+        self._cgroup_residual_ever_observed = False
         self._snapshot_ready = False
         self._infrastructure_failure_exposed = False
         self._monitor_stop = threading.Event()
@@ -959,14 +973,25 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 if channel is not None:
                     channel.close()
 
-    def _kill_candidate_processes(self) -> None:
-        for process_id in _cgroup_pids(self._cgroup) - self._baseline_pids:
+    def _kill_candidate_processes(
+        self,
+        process_ids: set[int] | None = None,
+    ) -> None:
+        if process_ids is None:
+            try:
+                process_ids = (
+                    _cgroup_pids(self._cgroup) - self._baseline_pids
+                )
+            except OSError:
+                self._cgroup_process_facts_available = False
+                return
+        for process_id in process_ids:
             try:
                 os.kill(process_id, signal.SIGKILL)
             except ProcessLookupError:
                 pass
             except PermissionError:
-                self._resource_violation.set()
+                self._cgroup_process_facts_available = False
 
     def _monitor_resources(self) -> None:
         while not self._monitor_stop.wait(0.01):
@@ -1025,14 +1050,53 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         self._descendants_observed = descendants_observed
         return True
 
-    def _cleanup_residuals(self) -> int:
+    def _cleanup_residuals(self) -> _ResidualCleanupFacts:
+        ever_observed = False
         for _ in range(20):
-            residual = _cgroup_pids(self._cgroup) - self._baseline_pids
+            try:
+                residual = (
+                    _cgroup_pids(self._cgroup) - self._baseline_pids
+                )
+            except OSError:
+                self._cgroup_process_facts_available = False
+                return _ResidualCleanupFacts(
+                    ever_observed=ever_observed,
+                    final_count=0,
+                    available=False,
+                )
             if not residual:
-                return 0
-            self._kill_candidate_processes()
+                self._cgroup_residual_ever_observed |= ever_observed
+                return _ResidualCleanupFacts(
+                    ever_observed=ever_observed,
+                    final_count=0,
+                    available=True,
+                )
+            ever_observed = True
+            self._kill_candidate_processes(residual)
+            if not self._cgroup_process_facts_available:
+                return _ResidualCleanupFacts(
+                    ever_observed=True,
+                    final_count=len(residual),
+                    available=False,
+                )
             time.sleep(0.01)
-        return len(_cgroup_pids(self._cgroup) - self._baseline_pids)
+        try:
+            final_residual = (
+                _cgroup_pids(self._cgroup) - self._baseline_pids
+            )
+        except OSError:
+            self._cgroup_process_facts_available = False
+            return _ResidualCleanupFacts(
+                ever_observed=True,
+                final_count=0,
+                available=False,
+            )
+        self._cgroup_residual_ever_observed = True
+        return _ResidualCleanupFacts(
+            ever_observed=True,
+            final_count=len(final_residual),
+            available=True,
+        )
 
     def _execution(
         self,
@@ -1050,6 +1114,12 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             readback["CandidateReturnCode"] = self._candidate_returncode
         if self._descendants_observed is not None:
             readback["DescendantsObserved"] = self._descendants_observed
+        readback["CgroupProcessFactsAvailable"] = (
+            self._cgroup_process_facts_available
+        )
+        readback["CgroupResidualEverObserved"] = (
+            self._cgroup_residual_ever_observed
+        )
         if self._memory_events_baseline is not None:
             readback["MemoryEventsBaseline"] = self._memory_events_baseline
         if self._memory_events_delta is not None:
@@ -1129,6 +1199,9 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             self._kill_candidate_processes()
         else:
             self._snapshot_ready = True
+        residual = self._cleanup_residuals()
+        self._cgroup_residual_ever_observed |= residual.ever_observed
+        if facts_valid and control_message == b"CLEANED":
             if self._stdout is not None:
                 output_capture_complete &= self._stdout.join()
                 if self._stdout.exceeded.is_set():
@@ -1137,7 +1210,6 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 output_capture_complete &= self._stderr.join()
                 if self._stderr.exceeded.is_set():
                     self._resource_violation.set()
-        residual = self._cleanup_residuals()
         self._monitor_stop.set()
         if self._monitor is not None:
             self._monitor.join(timeout=2)
@@ -1189,7 +1261,19 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                     "resource_control_unavailable",
                     "supervisor_cleanup_handshake_failed",
                 ),
-                residual_processes=residual,
+                residual_processes=residual.final_count,
+            )
+        if (
+            not residual.available
+            or not self._cgroup_process_facts_available
+        ):
+            return self._execution(
+                failure=SandboxFailure(
+                    "kernel",
+                    "resource_control_unavailable",
+                    "cgroup_process_fact_unavailable",
+                ),
+                residual_processes=residual.final_count,
             )
         if not memory_events_available:
             return self._execution(
@@ -1198,7 +1282,7 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                     "resource_control_unavailable",
                     "memory_events_unavailable",
                 ),
-                residual_processes=residual,
+                residual_processes=residual.final_count,
             )
         if transport_failure:
             return self._execution(
@@ -1207,16 +1291,25 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                     "resource_control_unavailable",
                     "task_rpc_transport_failed",
                 ),
-                residual_processes=residual,
+                residual_processes=residual.final_count,
             )
-        if residual:
+        if residual.final_count:
             return self._execution(
                 failure=SandboxFailure(
                     "candidate",
                     "resource_limit_exceeded",
                     "residual_candidate_processes",
                 ),
-                residual_processes=residual,
+                residual_processes=residual.final_count,
+            )
+        if residual.ever_observed:
+            return self._execution(
+                failure=SandboxFailure(
+                    "candidate",
+                    "resource_limit_exceeded",
+                    "cgroup_descendants_observed",
+                ),
+                residual_processes=0,
             )
         if self._descendants_observed:
             return self._execution(

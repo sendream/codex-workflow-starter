@@ -122,11 +122,16 @@ def _open_fds(rpc_fd: int, forbidden_fd: int) -> dict[str, object]:
     }
 
 
-def _background_child(delay_seconds: float) -> dict[str, int]:
+def _background_child(
+    delay_seconds: float,
+    *,
+    detached: bool = False,
+) -> dict[str, int]:
     code = (
         "import pathlib,time,sys;"
         "time.sleep(float(sys.argv[1]));"
-        "pathlib.Path('/workspace/background-survived').write_text('bad')"
+        f"pathlib.Path('/workspace/{'detached-' if detached else ''}"
+        "background-survived').write_text('bad')"
     )
     child = subprocess.Popen(
         [
@@ -139,6 +144,7 @@ def _background_child(delay_seconds: float) -> dict[str, int]:
         ],
         close_fds=True,
         stdin=subprocess.DEVNULL,
+        start_new_session=detached,
     )
     return {"background_pid": child.pid}
 
@@ -293,6 +299,11 @@ def _candidate_result(
         if type(delay) not in {int, float} or delay <= 0:
             raise ValueError("invalid background delay")
         return _background_child(float(delay))
+    if operation == "detached_background_child":
+        delay = payload.get("delay_seconds")
+        if type(delay) not in {int, float} or delay <= 0:
+            raise ValueError("invalid detached background delay")
+        return _background_child(float(delay), detached=True)
     if operation == "rlimit_readback":
         return {
             name: list(resource.getrlimit(getattr(resource, name)))

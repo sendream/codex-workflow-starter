@@ -6,6 +6,7 @@ import os
 import signal
 import socket
 import subprocess
+import tempfile
 import time
 import unittest
 from pathlib import Path
@@ -193,6 +194,32 @@ class SandboxV2Tests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 os.stat(
                     "background-survived",
+                    dir_fd=session.workspace_root_fd,
+                    follow_symlinks=False,
+                )
+            self.assertEqual(execution.residual_processes, 0)
+
+    def test_setsid_descendant_is_retained_as_cgroup_residual_fact(
+        self,
+    ) -> None:
+        with self.sandbox.fresh_case(
+            self.sandbox.CaseRequest(
+                operation="detached_background_child",
+                payload={"delay_seconds": 5.0},
+            ),
+            self.closure,
+        ) as session:
+            execution = session.run()
+            self.assert_candidate_resource_failure(execution)
+            self.assertTrue(
+                execution.resource_readback["CgroupResidualEverObserved"]
+            )
+            self.assertFalse(
+                execution.resource_readback["DescendantsObserved"]
+            )
+            with self.assertRaises(FileNotFoundError):
+                os.stat(
+                    "detached-background-survived",
                     dir_fd=session.workspace_root_fd,
                     follow_symlinks=False,
                 )
@@ -651,7 +678,37 @@ class SandboxV2Tests(unittest.TestCase):
         )
         self.assertEqual(
             execution.failure.detail,
-            "memory_events_unavailable",
+            "cgroup_process_fact_unavailable",
+        )
+
+    def test_unavailable_cgroup_process_fact_is_not_empty_success(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            fake_cgroup = Path(temporary)
+            with self.sandbox.fresh_case(
+                self.sandbox.CaseRequest(operation="counter"),
+                self.closure,
+            ) as session:
+                baseline = session._memory_events_baseline
+                self.assertIsNotNone(baseline)
+                (fake_cgroup / "memory.events").write_text(
+                    "".join(
+                        f"{name} {value}\n"
+                        for name, value in baseline.items()
+                    ),
+                    encoding="ascii",
+                )
+                session._cgroup = fake_cgroup
+                execution = session.run()
+
+        self.assertIsNotNone(execution.failure)
+        self.assertIn(execution.failure.origin, {"launcher", "kernel"})
+        self.assertEqual(
+            execution.failure.reason_code,
+            "resource_control_unavailable",
+        )
+        self.assertEqual(
+            execution.failure.detail,
+            "cgroup_process_fact_unavailable",
         )
 
     def test_launcher_resource_failure_is_never_blame_candidate(self) -> None:
