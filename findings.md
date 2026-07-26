@@ -41,6 +41,9 @@
 | P-F30 | Task 3 初版的 14/14 focused 与 201/201 full 不能证明完整生命周期：独立审查实际复现 output cap 竞态、后台子进程清理后仍记成功、错误 `SNAPSHOT_DONE` 被吞、CLOSED→ACTIVE 可遗留 scope、MemoryMax-only 缺少可信 Candidate 归因，以及 NaN wall policy 绕过 tighten 校验。 | `4b778f6` 独立审查及 warnings-as-errors/定向攻击复现；审查后无残留 scope/process | 6 个 Important 全部进入原实现代理 fix round 1；要求 TDD、结构化 lifecycle/resource 事实和 scoped re-review，Task 4 暂不开始 |
 | P-F31 | Task 3 fix round 1 的普通后台进程 facts 仍只检查原 Candidate PGID；`setsid()` descendant 可逃过该事实，Host 虽在 cgroup 观察并杀净它，但 `_cleanup_residuals()` 只返回最终 0，仍会丢失 Candidate negative。 | `021ead2` scoped re-review；真实 `setsid()` helper 与模拟 cgroup `{pid} → empty` 复现 | `3ebeb5f` 以 `ever_observed/final_count/available` 分离历史与终态；原 reviewer 终审 Finding 2=ADDRESSED |
 | P-F32 | Cgroup cleanup 的“最终为空”不能证明 Candidate 从未创建逃逸后代；进程 membership 不可读也不能等价为空集合。 | Task 3 fix round 2 RED；真实 `start_new_session=True` 后代、unreadable `cgroup.procs`；focused 24/24、full 211/211 和独立运行时复现 | Host 永久保留 `CgroupResidualEverObserved` 并给 Candidate negative；membership fact 不可用时归 kernel infrastructure；Task 3 complete |
+| P-F33 | Task 4 初版把 Broker FD 当作整数标签，未读取 wire；真实 socket 上的 `deploy` 可保持未消费，同时离线 `echo` 被记为 allowed/completed。 | `0948a8c` 独立复审 socketpair 复现 | Critical；Broker 必须持有/验证真实 FD 并直接消费唯一 frame，删除调用方声明的 `source_fd` 证明 |
+| P-F34 | Snapshot 测试使用 `O_RDONLY` root，实际 Task 3 传递 `O_PATH`；复制仅按 precheck size 限额，空目录不计 entry，分别导致集成失败、增长文件先完整写入 staging 和宽目录绕过。 | 独立复审真实 O_PATH、1-byte→65536-byte 增长及 20 空目录复现 | 增加 descriptor-relative root reopen、流式 write-before-limit、总 entry 上限和真实集成负例 |
+| P-F35 | Broker 的 `allowed` 未覆盖 BaseException 终态；Snapshot 在 rename 后才算 digest/fsync 并以 path best-effort 清理；tree digest 不绑定空目录，现有测试未覆盖真实 FD/发布故障边界。 | 独立复审 KeyboardInterrupt、非法 UTF-8 post-publish failure 与相同 tree digest 复现 | 先构造 Fact/digest 再 publish；descriptor/inode-bound cleanup；allowed 必有 completed/failed；目录进入 manifest；补真实 fault injection |
 
 ## Decisions
 
@@ -69,7 +72,7 @@
 ## Deferred Risks
 
 - Task 1 formal directory layout 暂停：同 UID Host tamper 威胁与无特权目录 API 不相容。
-- Task 3 的 Fresh Executor、lifecycle completion、后台/setsid 后代和 cgroup/信号型资源归因已通过两轮修复与原 reviewer 终审；Task 4 Safe Snapshot/Host Broker 尚未完成。
+- Task 3 已完成；Task 4 Safe Snapshot/Host Broker 初版虽通过 225/225，但真实安全边界仍有 8 个审查 finding，修复和 scoped re-review 前不得进入 Task 5。
 - Workspace file-count Host monitor 是本地实验控制，不构成恶意内核或完整 DoS 保证。
 - 四个 Critical Oracle 的 I2 复核仍未发生。
 - Evaluator/Verifier/Sandbox/其余 Task 未获得组织独立审阅，因此全局 M0 固定为 false。

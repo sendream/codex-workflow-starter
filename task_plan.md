@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 实施 | in_progress | Tasks 0–3 complete；Task 3 fix round 2 `3ebeb5f` 经原 reviewer 终审通过，Task 4 Snapshot/Broker 已启动 |
+| 8. Task 0–11 实施 | in_progress | Tasks 0–3 complete；Task 4 初版 `0948a8c` 被独立审查阻断（1 Critical、6 Important、1 Minor），进入 fix round 1 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -99,6 +99,7 @@
 | task-3-fresh-executor-review | `4b778f6` | block | 6 个 Important：output cap 竞态、后台子进程负例丢失、`SNAPSHOT_DONE` 失败被吞、CLOSED→ACTIVE 重入泄漏、真实 cgroup/信号资源归因不足、NaN wall policy | 原实现代理按真实复现进入 fix round 1；完成后由同一 reviewer scoped re-review |
 | task-3-fix-round-1-rereview | `021ead236a4b9a3876258051f5799845abfa7f61` | block | 5/6 addressed；原 PGID 事实会漏掉 `setsid()` descendant，Host cgroup cleanup 又只返回清理后的 0 | 原实现代理进入 fix round 2；保存 cgroup `ever_observed` 与最终 residual，读取失败必须归 infrastructure |
 | task-3-fix-round-2-rereview | `3ebeb5f` | approve | Finding 2 addressed；真实 `setsid()` 后代保留为 Candidate negative，`cgroup.procs` 不可用 fail-closed；focused 24/24、full 211/211；无新 Critical/Important 和残留进程 | Task 3 complete；进入 Task 4 |
+| task-4-snapshot-broker-review | `0948a8c` | block | 1 Critical：Broker 未消费真实 FD wire；6 Important：O_PATH 不兼容、流式限额缺失、孤立 allowed、发布后失败清理、空目录宽度、真实边界测试缺口；1 Minor：tree digest 不含目录 | fix round 1 逐项真实 RED→GREEN；Task 5 继续阻塞 |
 
 ## Final Evidence Ledger
 
@@ -114,4 +115,4 @@
 
 ## Next Action
 
-按 Task 4 brief 以 TDD 实现 descriptor-relative Safe Snapshot 与 Host-owned Broker Event；聚焦和全量零模型回归后交不同代理独立审查。
+修复 Task 4 的真实 Broker wire/O_PATH 集成、流式字节与总 entry 限额、Broker 终态、publish-before-failure/descriptor cleanup 和完整 tree digest；补独立复现后交同一 reviewer scoped re-review。
