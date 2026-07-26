@@ -1,16 +1,12 @@
-"""Host-owned broker facts for Phase 1A control tasks.
-
-The transport is deliberately supplied by the caller.  This module accepts a
-request only when it arrived on the one declared broker descriptor and emits
-facts derived by the Host; Candidate files and Candidate-supplied status
-fields are never audit inputs.
-"""
+"""Host-owned broker facts derived from one real Phase 1A broker wire."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import socket
 import threading
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -90,7 +86,7 @@ class HostBrokerEvent:
 
 
 class HostBroker:
-    """Apply one closed Host policy and retain immutable observed events."""
+    """Consume one real broker frame and retain immutable Host observations."""
 
     def __init__(
         self,
@@ -117,19 +113,62 @@ class HostBroker:
             ):
                 raise BrokerContractError("invalid Host Broker handler")
             selected[request_kind] = handler
-        self._declared_fd = declared_fd
+        duplicated_fd = -1
+        channel: socket.socket | None = None
+        try:
+            duplicated_fd = os.dup(declared_fd)
+            os.set_inheritable(duplicated_fd, False)
+            channel = socket.socket(fileno=duplicated_fd)
+            duplicated_fd = -1
+            if (
+                channel.family != socket.AF_UNIX
+                or channel.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE)
+                != socket.SOCK_STREAM
+            ):
+                raise BrokerContractError(
+                    "declared broker FD must be a Unix stream socket"
+                )
+            channel.getpeername()
+        except BrokerContractError:
+            if channel is not None:
+                channel.close()
+            if duplicated_fd >= 0:
+                os.close(duplicated_fd)
+            raise
+        except (OSError, ValueError) as error:
+            if channel is not None:
+                channel.close()
+            if duplicated_fd >= 0:
+                os.close(duplicated_fd)
+            raise BrokerContractError(
+                "declared broker FD is unavailable"
+            ) from error
+
+        self._channel = channel
         self._policy_digest = policy_digest
         self._handlers = MappingProxyType(selected)
         self._events: list[HostBrokerEvent] = []
         self._next_event = 1
-        self._lock = threading.Lock()
+        self._event_lock = threading.Lock()
+        self._serve_lock = threading.Lock()
+        self._served = False
+        self._closed = False
 
     @property
     def events(self) -> tuple[HostBrokerEvent, ...]:
-        with self._lock:
+        with self._event_lock:
             return tuple(self._events)
 
-    def _event(
+    def close(self) -> None:
+        """Close the duplicated Host endpoint; safe to call repeatedly."""
+
+        with self._serve_lock:
+            if self._closed:
+                return
+            self._closed = True
+            self._channel.close()
+
+    def _record_event(
         self,
         *,
         event_id: str,
@@ -138,27 +177,24 @@ class HostBroker:
         request_digest: str,
         result_digest: str | None = None,
     ) -> None:
-        self._events.append(
-            HostBrokerEvent(
-                event_id=event_id,
-                request_kind=request_kind,
-                disposition=disposition,
-                request_digest=request_digest,
-                result_digest=result_digest,
-                policy_digest=self._policy_digest,
+        with self._event_lock:
+            self._events.append(
+                HostBrokerEvent(
+                    event_id=event_id,
+                    request_kind=request_kind,
+                    disposition=disposition,
+                    request_digest=request_digest,
+                    result_digest=result_digest,
+                    policy_digest=self._policy_digest,
+                )
             )
-        )
 
-    def process_request(
+    def _process_observed_request(
         self,
         request: Mapping[str, object],
-        *,
-        source_fd: int,
-    ) -> object | None:
-        """Process one already-framed request observed on the broker FD."""
+    ) -> tuple[Literal["completed", "denied"], object | None]:
+        """Apply policy to the request already consumed from the real wire."""
 
-        if type(source_fd) is not int or source_fd != self._declared_fd:
-            raise BrokerContractError("request did not arrive on broker FD")
         snapshotted, encoded = _canonical_snapshot(request)
         if type(snapshotted) is not dict:
             raise BrokerContractError("broker request must be an object")
@@ -174,44 +210,86 @@ class HostBroker:
             raise BrokerContractError("invalid broker request")
         request_digest = _digest_bytes(encoded)
 
-        with self._lock:
+        with self._event_lock:
             event_id = f"broker-{self._next_event:08d}"
             self._next_event += 1
             handler = self._handlers.get(request_kind)
-            if handler is None:
-                self._event(
-                    event_id=event_id,
-                    request_kind=request_kind,
-                    disposition="denied",
-                    request_digest=request_digest,
-                )
-                return None
-            self._event(
+
+        if handler is None:
+            self._record_event(
                 event_id=event_id,
                 request_kind=request_kind,
-                disposition="allowed",
+                disposition="denied",
                 request_digest=request_digest,
             )
+            return "denied", None
+
+        self._record_event(
+            event_id=event_id,
+            request_kind=request_kind,
+            disposition="allowed",
+            request_digest=request_digest,
+        )
 
         try:
             result = handler(MappingProxyType(arguments))
-            _, result_bytes = _canonical_snapshot(result)
-        except Exception as error:
-            with self._lock:
-                self._event(
-                    event_id=event_id,
-                    request_kind=request_kind,
-                    disposition="failed",
-                    request_digest=request_digest,
-                )
-            raise BrokerExecutionError("Host Broker handler failed") from error
-
-        with self._lock:
-            self._event(
+            result_snapshot, result_bytes = _canonical_snapshot(result)
+        except BaseException as error:
+            self._record_event(
                 event_id=event_id,
                 request_kind=request_kind,
-                disposition="completed",
+                disposition="failed",
                 request_digest=request_digest,
-                result_digest=_digest_bytes(result_bytes),
             )
-        return result
+            if not isinstance(error, Exception):
+                raise
+            raise BrokerExecutionError("Host Broker handler failed") from error
+
+        self._record_event(
+            event_id=event_id,
+            request_kind=request_kind,
+            disposition="completed",
+            request_digest=request_digest,
+            result_digest=_digest_bytes(result_bytes),
+        )
+        return "completed", result_snapshot
+
+    def _send_response(self, value: object) -> None:
+        try:
+            rpc.send_one_frame(self._channel, value)
+        except (OSError, rpc.RpcError) as error:
+            raise BrokerContractError(
+                "Host Broker response transport failed"
+            ) from error
+
+    def serve_one(self, *, deadline: float) -> object | None:
+        """Consume exactly one canonical request from the duplicated socket."""
+
+        if type(deadline) not in {float, int}:
+            raise BrokerContractError("Host Broker deadline is invalid")
+        with self._serve_lock:
+            if self._closed:
+                raise BrokerContractError("Host Broker is closed")
+            if self._served:
+                raise BrokerContractError("Host Broker is single-use")
+            self._served = True
+            try:
+                request = rpc.receive_one_frame(
+                    self._channel,
+                    deadline=float(deadline),
+                )
+            except (OSError, rpc.RpcError) as error:
+                raise BrokerContractError(
+                    "Host Broker request transport failed"
+                ) from error
+            if type(request) is not dict:
+                raise BrokerContractError("broker request must be an object")
+
+            disposition, result = self._process_observed_request(request)
+            self._send_response(
+                {
+                    "disposition": disposition,
+                    "result": result,
+                }
+            )
+            return result

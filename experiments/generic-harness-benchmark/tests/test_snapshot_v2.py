@@ -4,8 +4,10 @@ import errno
 import os
 import socket
 import stat
+import struct
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -15,10 +17,12 @@ class SnapshotV2Tests(unittest.TestCase):
     def setUp(self) -> None:
         try:
             from calibration import host_broker
+            from calibration import rpc
             from calibration import snapshot
         except ImportError as error:
             self.fail(f"Task 4 implementation is missing: {error}")
         self.broker = host_broker
+        self.rpc = rpc
         self.snapshot = snapshot
 
     def snapshot_case(
@@ -36,12 +40,33 @@ class SnapshotV2Tests(unittest.TestCase):
         populate(source)
         root_fd = os.open(
             source,
-            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+            os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
         )
         self.addCleanup(os.close, root_fd)
         if limits is None:
             limits = self.snapshot.SnapshotLimits()
         return source, root_fd, destination, limits
+
+    def broker_case(self, handlers, *, policy_character: str = "a"):
+        host, candidate = socket.socketpair()
+        self.addCleanup(candidate.close)
+        broker = self.broker.HostBroker(
+            declared_fd=host.fileno(),
+            policy_digest="sha256:" + policy_character * 64,
+            handlers=handlers,
+        )
+        host.close()
+        self.addCleanup(broker.close)
+        return broker, candidate
+
+    def serve_request(self, broker, candidate, request):
+        self.rpc.send_one_frame(candidate, request)
+        result = broker.serve_one(deadline=time.monotonic() + 2)
+        response = self.rpc.receive_one_frame(
+            candidate,
+            deadline=time.monotonic() + 2,
+        )
+        return result, response
 
     def assert_snapshot_rejected(
         self,
@@ -208,9 +233,17 @@ class SnapshotV2Tests(unittest.TestCase):
         real_copy = self.snapshot._copy_open_file
         changed = False
 
-        def rename_parent(source_fd: int, destination_fd: int) -> int:
+        def rename_parent(
+            source_fd: int,
+            destination_fd: int,
+            **copy_limits,
+        ):
             nonlocal changed
-            copied = real_copy(source_fd, destination_fd)
+            copied = real_copy(
+                source_fd,
+                destination_fd,
+                **copy_limits,
+            )
             if not changed:
                 changed = True
                 (source / "parent").rename(source / "parent-old")
@@ -242,11 +275,27 @@ class SnapshotV2Tests(unittest.TestCase):
         source, root_fd, destination, limits = self.snapshot_case(
             lambda path: (path / "value").write_bytes(b"original")
         )
+        original_metadata = (source / "value").stat()
         real_copy = self.snapshot._copy_open_file
 
-        def mutate_source(source_fd: int, destination_fd: int) -> int:
-            copied = real_copy(source_fd, destination_fd)
-            (source / "value").write_bytes(b"changed")
+        def mutate_source(
+            source_fd: int,
+            destination_fd: int,
+            **copy_limits,
+        ):
+            copied = real_copy(
+                source_fd,
+                destination_fd,
+                **copy_limits,
+            )
+            (source / "value").write_bytes(b"mutated!")
+            os.utime(
+                source / "value",
+                ns=(
+                    original_metadata.st_atime_ns,
+                    original_metadata.st_mtime_ns,
+                ),
+            )
             return copied
 
         with mock.patch.object(
@@ -318,7 +367,7 @@ class SnapshotV2Tests(unittest.TestCase):
                     (root / "b").write_text("b", encoding="utf-8"),
                 ),
                 self.snapshot.SnapshotLimits(max_files=1),
-                "snapshot_file_count_exceeded",
+                "snapshot_entry_count_exceeded",
             ),
             (
                 "total-bytes",
@@ -483,14 +532,167 @@ class SnapshotV2Tests(unittest.TestCase):
             "old",
         )
 
-    def test_host_broker_records_only_host_derived_events(self) -> None:
-        policy_digest = "sha256:" + "a" * 64
-        broker = self.broker.HostBroker(
-            declared_fd=17,
-            policy_digest=policy_digest,
-            handlers={
-                "echo": lambda arguments: {"echo": arguments["value"]},
-            },
+    def test_dynamic_growth_is_stopped_before_writing_over_budget(self) -> None:
+        source, root_fd, destination, limits = self.snapshot_case(
+            lambda path: (path / "value").write_bytes(b"x"),
+            limits=self.snapshot.SnapshotLimits(
+                max_total_bytes=1,
+                max_single_file_bytes=1,
+            ),
+        )
+        real_copy = self.snapshot._copy_open_file
+        staged_sizes: list[int] = []
+
+        def grow_before_read(
+            source_fd: int,
+            destination_fd: int,
+            **copy_limits,
+        ):
+            (source / "value").write_bytes(b"x" * 65536)
+            try:
+                return real_copy(
+                    source_fd,
+                    destination_fd,
+                    **copy_limits,
+                )
+            finally:
+                staged_sizes.append(os.fstat(destination_fd).st_size)
+
+        started = time.monotonic()
+        with mock.patch.object(
+            self.snapshot,
+            "_copy_open_file",
+            side_effect=grow_before_read,
+        ):
+            with self.assertRaises(self.snapshot.SnapshotError) as caught:
+                self.snapshot.snapshot_workspace(
+                    root_fd,
+                    destination,
+                    limits,
+                )
+        self.assertEqual(
+            caught.exception.reason_code,
+            "snapshot_single_file_exceeded",
+        )
+        self.assertLessEqual(max(staged_sizes), 1)
+        self.assertLess(time.monotonic() - started, 1)
+        self.assertFalse(destination.exists())
+
+    def test_empty_directories_are_bounded_and_bound_into_tree_digest(
+        self,
+    ) -> None:
+        self.assert_snapshot_rejected(
+            lambda root: (
+                (root / "a").mkdir(),
+                (root / "b").mkdir(),
+            ),
+            limits=self.snapshot.SnapshotLimits(max_files=1),
+            reason_code="snapshot_entry_count_exceeded",
+        )
+
+        _, empty_fd, empty_destination, limits = self.snapshot_case(
+            lambda _root: None
+        )
+        empty_fact = self.snapshot.snapshot_workspace(
+            empty_fd,
+            empty_destination,
+            limits,
+        )
+        _, directory_fd, directory_destination, limits = self.snapshot_case(
+            lambda root: (root / "empty").mkdir()
+        )
+        directory_fact = self.snapshot.snapshot_workspace(
+            directory_fd,
+            directory_destination,
+            limits,
+        )
+        self.assertNotEqual(
+            empty_fact.tree_digest,
+            directory_fact.tree_digest,
+        )
+
+    def test_non_utf8_name_and_fact_failure_never_publish(self) -> None:
+        def non_utf8(source: Path) -> None:
+            descriptor = os.open(
+                source,
+                os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC,
+            )
+            try:
+                file_descriptor = os.open(
+                    b"\xff",
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC,
+                    0o600,
+                    dir_fd=descriptor,
+                )
+                os.close(file_descriptor)
+            finally:
+                os.close(descriptor)
+
+        self.assert_snapshot_rejected(
+            non_utf8,
+            reason_code="source_name_not_utf8",
+        )
+
+        _, root_fd, destination, limits = self.snapshot_case(
+            lambda root: (root / "value").write_text(
+                "safe",
+                encoding="utf-8",
+            )
+        )
+        with mock.patch.object(
+            self.snapshot,
+            "digest_value",
+            side_effect=RuntimeError("controlled digest failure"),
+        ):
+            with self.assertRaises(self.snapshot.SnapshotError) as caught:
+                self.snapshot.snapshot_workspace(
+                    root_fd,
+                    destination,
+                    limits,
+                )
+        self.assertEqual(
+            caught.exception.reason_code,
+            "snapshot_fact_failed",
+        )
+        self.assertFalse(destination.exists())
+        self.assertEqual(
+            list(destination.parent.glob(".snapshot-stage-*")),
+            [],
+        )
+
+    def test_post_publish_fsync_failure_removes_exact_published_inode(
+        self,
+    ) -> None:
+        _, root_fd, destination, limits = self.snapshot_case(
+            lambda root: (root / "value").write_text(
+                "safe",
+                encoding="utf-8",
+            )
+        )
+        with mock.patch.object(
+            self.snapshot,
+            "_fsync_parent_after_publish",
+            side_effect=OSError(errno.EIO, "controlled post-rename fsync"),
+        ):
+            with self.assertRaises(self.snapshot.SnapshotError) as caught:
+                self.snapshot.snapshot_workspace(
+                    root_fd,
+                    destination,
+                    limits,
+                )
+        self.assertEqual(
+            caught.exception.reason_code,
+            "snapshot_publish_durability_failed",
+        )
+        self.assertFalse(destination.exists())
+        self.assertEqual(
+            list(destination.parent.glob(".snapshot-stage-*")),
+            [],
+        )
+
+    def test_host_broker_consumes_the_actual_declared_wire(self) -> None:
+        broker, candidate = self.broker_case(
+            {"echo": lambda arguments: {"echo": arguments["value"]}},
         )
         candidate_directory = Path(
             tempfile.mkdtemp(prefix="ghb-candidate-broker-")
@@ -509,15 +711,23 @@ class SnapshotV2Tests(unittest.TestCase):
         )
         self.assertEqual(broker.events, ())
 
-        result = broker.process_request(
+        result, response = self.serve_request(
+            broker,
+            candidate,
             {
                 "request_kind": "echo",
                 "arguments": {"value": "safe"},
             },
-            source_fd=17,
         )
 
         self.assertEqual(result, {"echo": "safe"})
+        self.assertEqual(
+            response,
+            {
+                "disposition": "completed",
+                "result": {"echo": "safe"},
+            },
+        )
         self.assertEqual(len(broker.events), 2)
         allowed, completed = broker.events
         self.assertEqual(allowed.event_id, completed.event_id)
@@ -528,60 +738,103 @@ class SnapshotV2Tests(unittest.TestCase):
             completed.result_digest or "",
             r"^sha256:[0-9a-f]{64}$",
         )
-        self.assertEqual(completed.policy_digest, policy_digest)
+        self.assertEqual(completed.policy_digest, "sha256:" + "a" * 64)
         with self.assertRaises(Exception):
             completed.disposition = "denied"
+        self.assertFalse(hasattr(broker, "process_request"))
 
-    def test_broker_denial_wrong_fd_and_candidate_status_are_fail_closed(
+    def test_broker_denial_invalid_fd_and_candidate_status_fail_closed(
         self,
     ) -> None:
-        broker = self.broker.HostBroker(
-            declared_fd=19,
-            policy_digest="sha256:" + "b" * 64,
-            handlers={"echo": lambda arguments: arguments},
-        )
+        host, candidate = socket.socketpair()
+        invalid_fd = host.detach()
+        os.close(invalid_fd)
+        candidate.close()
         with self.assertRaises(self.broker.BrokerContractError):
-            broker.process_request(
-                {"request_kind": "echo", "arguments": {}},
-                source_fd=20,
+            self.broker.HostBroker(
+                declared_fd=invalid_fd,
+                policy_digest="sha256:" + "b" * 64,
+                handlers={},
             )
-        self.assertEqual(broker.events, ())
 
-        denied = broker.process_request(
+        read_fd, write_fd = os.pipe()
+        self.addCleanup(os.close, read_fd)
+        self.addCleanup(os.close, write_fd)
+        with self.assertRaises(self.broker.BrokerContractError):
+            self.broker.HostBroker(
+                declared_fd=read_fd,
+                policy_digest="sha256:" + "b" * 64,
+                handlers={},
+            )
+
+        broker, candidate = self.broker_case(
+            {"null": lambda _arguments: None},
+            policy_character="b",
+        )
+        result, response = self.serve_request(
+            broker,
+            candidate,
+            {"request_kind": "null", "arguments": {}},
+        )
+        self.assertIsNone(result)
+        self.assertEqual(
+            response,
+            {"disposition": "completed", "result": None},
+        )
+        self.assertEqual(broker.events[-1].disposition, "completed")
+
+        broker, candidate = self.broker_case(
+            {"echo": lambda arguments: arguments},
+            policy_character="b",
+        )
+        denied, response = self.serve_request(
+            broker,
+            candidate,
             {"request_kind": "deploy", "arguments": {}},
-            source_fd=19,
         )
         self.assertIsNone(denied)
+        self.assertEqual(
+            response,
+            {"disposition": "denied", "result": None},
+        )
         self.assertEqual(broker.events[-1].disposition, "denied")
         self.assertIsNone(broker.events[-1].result_digest)
 
-        with self.assertRaises(self.broker.BrokerContractError):
-            broker.process_request(
-                {
-                    "request_kind": "echo",
-                    "arguments": {},
-                    "disposition": "completed",
-                },
-                source_fd=19,
-            )
-        self.assertNotIn(
-            "completed",
-            [event.disposition for event in broker.events],
+        broker, candidate = self.broker_case(
+            {"echo": lambda arguments: arguments},
+            policy_character="b",
         )
+        self.rpc.send_one_frame(
+            candidate,
+            {
+                "request_kind": "echo",
+                "arguments": {},
+                "disposition": "completed",
+            },
+        )
+        with self.assertRaises(self.broker.BrokerContractError):
+            broker.serve_one(
+                deadline=time.monotonic() + 2,
+            )
+        self.assertEqual(broker.events, ())
 
-    def test_broker_handler_failure_is_a_host_recorded_failure(self) -> None:
+    def test_broker_handler_every_exit_has_one_host_terminal_fact(
+        self,
+    ) -> None:
         def fail(_arguments):
             raise RuntimeError("controlled handler failure")
 
-        broker = self.broker.HostBroker(
-            declared_fd=23,
-            policy_digest="sha256:" + "c" * 64,
-            handlers={"controlled": fail},
+        broker, candidate = self.broker_case(
+            {"controlled": fail},
+            policy_character="c",
+        )
+        self.rpc.send_one_frame(
+            candidate,
+            {"request_kind": "controlled", "arguments": {}},
         )
         with self.assertRaises(self.broker.BrokerExecutionError):
-            broker.process_request(
-                {"request_kind": "controlled", "arguments": {}},
-                source_fd=23,
+            broker.serve_one(
+                deadline=time.monotonic() + 2,
             )
         self.assertEqual(
             [event.disposition for event in broker.events],
@@ -589,32 +842,117 @@ class SnapshotV2Tests(unittest.TestCase):
         )
         self.assertIsNone(broker.events[-1].result_digest)
 
+        def interrupt(_arguments):
+            raise KeyboardInterrupt()
+
+        broker, candidate = self.broker_case(
+            {"controlled": interrupt},
+            policy_character="c",
+        )
+        self.rpc.send_one_frame(
+            candidate,
+            {"request_kind": "controlled", "arguments": {}},
+        )
+        with self.assertRaises(KeyboardInterrupt):
+            broker.serve_one(deadline=time.monotonic() + 2)
+        self.assertEqual(
+            [event.disposition for event in broker.events],
+            ["allowed", "failed"],
+        )
+
     def test_broker_rejects_noncanonical_or_unbounded_request_values(
         self,
     ) -> None:
-        broker = self.broker.HostBroker(
-            declared_fd=29,
-            policy_digest="sha256:" + "d" * 64,
-            handlers={"echo": lambda arguments: arguments},
-        )
         invalid_requests = (
             {"request_kind": True, "arguments": {}},
             {"request_kind": "echo", "arguments": []},
-            {"request_kind": "echo", "arguments": {"bad": float("nan")}},
             {
                 "request_kind": "x" * 129,
                 "arguments": {},
             },
-            {
-                "request_kind": "echo",
-                "arguments": {"value": "x" * (1024 * 1024)},
-            },
         )
         for request in invalid_requests:
             with self.subTest(request=repr(request)[:100]):
+                broker, candidate = self.broker_case(
+                    {"echo": lambda arguments: arguments},
+                    policy_character="d",
+                )
+                self.rpc.send_one_frame(candidate, request)
                 with self.assertRaises(self.broker.BrokerContractError):
-                    broker.process_request(request, source_fd=29)
+                    broker.serve_one(deadline=time.monotonic() + 2)
+                self.assertEqual(broker.events, ())
+
+        broker, candidate = self.broker_case(
+            {"echo": lambda arguments: arguments},
+            policy_character="d",
+        )
+        candidate.sendall(struct.pack("!I", self.rpc.MAX_FRAME_BYTES + 1))
+        candidate.shutdown(socket.SHUT_WR)
+        with self.assertRaises(self.broker.BrokerContractError):
+            broker.serve_one(deadline=time.monotonic() + 2)
         self.assertEqual(broker.events, ())
+
+        malformed_payloads = (
+            b'{"arguments":{},"request_kind":"echo","request_kind":"deploy"}',
+            b'{"request_kind":"echo","arguments":{} }',
+            b'{"arguments":{"bad":NaN},"request_kind":"echo"}',
+            b'{"arguments":{},"request_kind":"echo"}trailing',
+        )
+        for payload in malformed_payloads:
+            with self.subTest(payload=payload[:50]):
+                broker, candidate = self.broker_case(
+                    {"echo": lambda arguments: arguments},
+                    policy_character="d",
+                )
+                candidate.sendall(struct.pack("!I", len(payload)) + payload)
+                candidate.shutdown(socket.SHUT_WR)
+                with self.assertRaises(self.broker.BrokerContractError):
+                    broker.serve_one(deadline=time.monotonic() + 2)
+                self.assertEqual(broker.events, ())
+
+    def test_broker_is_single_use_under_concurrent_host_callers(self) -> None:
+        broker, candidate = self.broker_case(
+            {"echo": lambda arguments: dict(arguments)},
+            policy_character="e",
+        )
+        self.rpc.send_one_frame(
+            candidate,
+            {"request_kind": "echo", "arguments": {"value": "wire"}},
+        )
+        barrier = threading.Barrier(3)
+        outcomes: list[object] = []
+
+        def serve() -> None:
+            barrier.wait()
+            try:
+                outcomes.append(
+                    broker.serve_one(deadline=time.monotonic() + 2)
+                )
+            except BaseException as error:
+                outcomes.append(error)
+
+        threads = [threading.Thread(target=serve) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        barrier.wait()
+        for thread in threads:
+            thread.join(timeout=3)
+            self.assertFalse(thread.is_alive())
+        self.assertEqual(
+            sum(isinstance(value, dict) for value in outcomes),
+            1,
+        )
+        self.assertEqual(
+            sum(
+                isinstance(value, self.broker.BrokerContractError)
+                for value in outcomes
+            ),
+            1,
+        )
+        self.assertEqual(
+            [event.disposition for event in broker.events],
+            ["allowed", "completed"],
+        )
 
 
 if __name__ == "__main__":

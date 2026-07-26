@@ -8,7 +8,6 @@ import hashlib
 import os
 import re
 import secrets
-import shutil
 import stat
 from dataclasses import dataclass
 from pathlib import Path
@@ -102,6 +101,7 @@ class _SnapshotState:
     source_device: int
     file_count: int = 0
     directory_count: int = 0
+    entry_count: int = 0
     total_bytes: int = 0
     manifest: list[dict[str, object]] | None = None
 
@@ -127,6 +127,14 @@ def _metadata(value: os.stat_result) -> _StableMetadata:
     )
 
 
+def _same_inode(left: _StableMetadata, right: _StableMetadata) -> bool:
+    return (
+        left.device == right.device
+        and left.inode == right.inode
+        and stat.S_IFMT(left.mode) == stat.S_IFMT(right.mode)
+    )
+
+
 def _validate_name(name: object) -> str:
     if (
         type(name) is not str
@@ -137,6 +145,13 @@ def _validate_name(name: object) -> str:
             "unsupported_source_entry",
             "Snapshot entries must be one safe path component",
         )
+    try:
+        name.encode("utf-8", errors="strict")
+    except UnicodeEncodeError as error:
+        raise _fail(
+            "source_name_not_utf8",
+            "Snapshot entry names must be valid UTF-8",
+        ) from error
     return name
 
 
@@ -204,13 +219,45 @@ def _open_child_at(
     )
 
 
-def _copy_open_file(source_fd: int, destination_fd: int) -> tuple[int, str]:
+def _open_root_for_read(root_fd: int) -> int:
+    """Open the held O_PATH root as an enumerable descriptor."""
+
+    flags = _child_flags(directory=True)
+    how = _OpenHow(flags=flags, mode=0, resolve=_RESOLVE_FLAGS)
+    result = _LIBC.syscall(
+        ctypes.c_long(_OPENAT2_SYSCALL),
+        ctypes.c_int(root_fd),
+        ctypes.c_char_p(b"."),
+        ctypes.byref(how),
+        ctypes.c_size_t(ctypes.sizeof(how)),
+    )
+    if result >= 0:
+        return int(result)
+    error_number = ctypes.get_errno()
+    if error_number != errno.ENOSYS:
+        raise OSError(error_number, os.strerror(error_number), ".")
+    return os.open(".", flags, dir_fd=root_fd)
+
+
+def _copy_open_file(
+    source_fd: int,
+    destination_fd: int,
+    *,
+    max_bytes: int,
+    limit_reason: str,
+) -> tuple[int, str]:
     total = 0
     digest = hashlib.sha256()
     while True:
-        chunk = os.read(source_fd, _CHUNK_SIZE)
+        remaining = max_bytes - total
+        chunk = os.read(source_fd, min(_CHUNK_SIZE, remaining + 1))
         if not chunk:
             return total, "sha256:" + digest.hexdigest()
+        if len(chunk) > remaining:
+            raise _fail(
+                limit_reason,
+                "Snapshot byte limit exceeded while copying",
+            )
         digest.update(chunk)
         total += len(chunk)
         offset = 0
@@ -219,6 +266,31 @@ def _copy_open_file(source_fd: int, destination_fd: int) -> tuple[int, str]:
             if written <= 0:
                 raise OSError(errno.EIO, "Snapshot write made no progress")
             offset += written
+
+
+def _digest_open_file(
+    source_fd: int,
+    *,
+    max_bytes: int,
+    limit_reason: str,
+) -> tuple[int, str]:
+    """Re-read one opened source to detect same-metadata content races."""
+
+    os.lseek(source_fd, 0, os.SEEK_SET)
+    total = 0
+    digest = hashlib.sha256()
+    while True:
+        remaining = max_bytes - total
+        chunk = os.read(source_fd, min(_CHUNK_SIZE, remaining + 1))
+        if not chunk:
+            return total, "sha256:" + digest.hexdigest()
+        if len(chunk) > remaining:
+            raise _fail(
+                limit_reason,
+                "Snapshot byte limit exceeded while verifying",
+            )
+        digest.update(chunk)
+        total += len(chunk)
 
 
 def _stat_bound(directory_fd: int, name: str) -> _StableMetadata:
@@ -340,7 +412,20 @@ def _copy_regular_entry(
                 "snapshot_staging_failed",
                 f"cannot create Snapshot entry: {relative_path}",
             ) from error
-        copied, digest = _copy_open_file(source_fd, destination_fd)
+        single_remaining = state.limits.max_single_file_bytes
+        total_remaining = state.limits.max_total_bytes - state.total_bytes
+        if single_remaining <= total_remaining:
+            copy_limit = single_remaining
+            limit_reason = "snapshot_single_file_exceeded"
+        else:
+            copy_limit = total_remaining
+            limit_reason = "snapshot_total_bytes_exceeded"
+        copied, digest = _copy_open_file(
+            source_fd,
+            destination_fd,
+            max_bytes=copy_limit,
+            limit_reason=limit_reason,
+        )
         os.fsync(destination_fd)
         final = _metadata(os.fstat(source_fd))
         rebound = _stat_bound(source_directory_fd, name)
@@ -359,6 +444,27 @@ def _copy_regular_entry(
                 "source_metadata_changed",
                 f"source size changed while copying: {relative_path}",
             )
+        verified_size, verified_digest = _digest_open_file(
+            source_fd,
+            max_bytes=copy_limit,
+            limit_reason=limit_reason,
+        )
+        verified_final = _metadata(os.fstat(source_fd))
+        verified_rebound = _stat_bound(source_directory_fd, name)
+        if (
+            verified_size != copied
+            or verified_digest != digest
+            or verified_final != opened
+        ):
+            raise _fail(
+                "source_metadata_changed",
+                f"source content changed while copying: {relative_path}",
+            )
+        if verified_rebound != opened:
+            raise _fail(
+                "source_binding_changed",
+                f"source name changed while verifying: {relative_path}",
+            )
         state.total_bytes += copied
         assert state.manifest is not None
         state.manifest.append(
@@ -366,6 +472,7 @@ def _copy_regular_entry(
                 "digest": digest,
                 "path": relative_path,
                 "size": copied,
+                "type": "file",
             }
         )
     except SnapshotError:
@@ -379,6 +486,34 @@ def _copy_regular_entry(
         if destination_fd >= 0:
             os.close(destination_fd)
         os.close(source_fd)
+
+
+def _bounded_names(
+    directory_fd: int,
+    *,
+    limit: int,
+    overflow_reason: str,
+) -> tuple[str, ...]:
+    """Enumerate at most ``limit`` safe names without materializing overflow."""
+
+    names: list[str] = []
+    try:
+        with os.scandir(directory_fd) as entries:
+            for entry in entries:
+                if len(names) >= limit:
+                    raise _fail(
+                        overflow_reason,
+                        "Snapshot directory entry limit exceeded",
+                    )
+                names.append(_validate_name(entry.name))
+    except SnapshotError:
+        raise
+    except OSError as error:
+        raise _fail(
+            "source_directory_unavailable",
+            "cannot enumerate source directory",
+        ) from error
+    return tuple(sorted(names))
 
 
 def _copy_directory(
@@ -404,8 +539,10 @@ def _copy_directory(
                 "source_mount_crossing",
                 "Snapshot directory left the source filesystem",
             )
-        names_before = tuple(
-            sorted(_validate_name(name) for name in os.listdir(source_directory_fd))
+        names_before = _bounded_names(
+            source_directory_fd,
+            limit=state.limits.max_files - state.entry_count,
+            overflow_reason="snapshot_entry_count_exceeded",
         )
     except SnapshotError:
         raise
@@ -414,6 +551,8 @@ def _copy_directory(
             "source_directory_unavailable",
             "cannot enumerate source directory",
         ) from error
+
+    state.entry_count += len(names_before)
 
     for name in names_before:
         relative_path = (
@@ -473,6 +612,13 @@ def _copy_directory(
                 dir_fd=destination_directory_fd,
             )
             state.directory_count += 1
+            assert state.manifest is not None
+            state.manifest.append(
+                {
+                    "path": relative_path,
+                    "type": "directory",
+                }
+            )
             _copy_directory(
                 child_source_fd,
                 child_destination_fd,
@@ -506,8 +652,10 @@ def _copy_directory(
             os.close(child_source_fd)
 
     try:
-        names_after = tuple(
-            sorted(_validate_name(name) for name in os.listdir(source_directory_fd))
+        names_after = _bounded_names(
+            source_directory_fd,
+            limit=len(names_before),
+            overflow_reason="source_directory_changed",
         )
         directory_after = _metadata(os.fstat(source_directory_fd))
     except (OSError, SnapshotError) as error:
@@ -544,6 +692,123 @@ def _rename_noreplace(
             os.strerror(error_number),
             destination_name,
         )
+
+
+def _fsync_parent_after_publish(parent_fd: int) -> None:
+    """Durably publish a completed rename."""
+
+    os.fsync(parent_fd)
+
+
+def _remove_directory_contents(directory_fd: int) -> None:
+    """Remove one Host-created regular-file tree without following links."""
+
+    names = _bounded_names(
+        directory_fd,
+        limit=1_000_000,
+        overflow_reason="snapshot_cleanup_failed",
+    )
+    for name in names:
+        before = _metadata(
+            os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+        )
+        if stat.S_ISREG(before.mode):
+            opened_fd = _open_child_at(
+                directory_fd,
+                name,
+                directory=False,
+            )
+            try:
+                if _metadata(os.fstat(opened_fd)) != before:
+                    raise _fail(
+                        "snapshot_cleanup_failed",
+                        "published file binding changed before cleanup",
+                    )
+            finally:
+                os.close(opened_fd)
+            if _metadata(
+                os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+            ) != before:
+                raise _fail(
+                    "snapshot_cleanup_failed",
+                    "published file binding changed during cleanup",
+                )
+            os.unlink(name, dir_fd=directory_fd)
+            continue
+        if not stat.S_ISDIR(before.mode):
+            raise _fail(
+                "snapshot_cleanup_failed",
+                "published tree contains an unsupported cleanup entry",
+            )
+        child_fd = _open_child_at(directory_fd, name, directory=True)
+        try:
+            if _metadata(os.fstat(child_fd)) != before:
+                raise _fail(
+                    "snapshot_cleanup_failed",
+                    "published directory binding changed before cleanup",
+                )
+            _remove_directory_contents(child_fd)
+        finally:
+            os.close(child_fd)
+        if not _same_inode(
+            _metadata(
+                os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+            ),
+            before,
+        ):
+            raise _fail(
+                "snapshot_cleanup_failed",
+                "published directory binding changed during cleanup",
+            )
+        os.rmdir(name, dir_fd=directory_fd)
+    os.fsync(directory_fd)
+
+
+def _remove_exact_tree(
+    parent_fd: int,
+    name: str,
+    expected: _StableMetadata,
+) -> None:
+    """Remove only the exact directory inode published by this call."""
+
+    selected = _validate_name(name)
+    current = _metadata(
+        os.stat(selected, dir_fd=parent_fd, follow_symlinks=False)
+    )
+    if not _same_inode(current, expected) or not stat.S_ISDIR(current.mode):
+        raise _fail(
+            "snapshot_cleanup_failed",
+            "published destination no longer names the expected inode",
+        )
+    directory_fd = _open_child_at(parent_fd, selected, directory=True)
+    try:
+        if not _same_inode(_metadata(os.fstat(directory_fd)), expected):
+            raise _fail(
+                "snapshot_cleanup_failed",
+                "published destination changed while opening for cleanup",
+            )
+        _remove_directory_contents(directory_fd)
+    finally:
+        os.close(directory_fd)
+    rebound = _metadata(
+        os.stat(selected, dir_fd=parent_fd, follow_symlinks=False)
+    )
+    if not _same_inode(rebound, expected):
+        raise _fail(
+            "snapshot_cleanup_failed",
+            "published destination changed before final cleanup",
+        )
+    os.rmdir(selected, dir_fd=parent_fd)
+    try:
+        os.stat(selected, dir_fd=parent_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        pass
+    else:
+        raise _fail(
+            "snapshot_cleanup_failed",
+            "published destination remains after cleanup",
+        )
+    os.fsync(parent_fd)
 
 
 def _safe_destination(destination: Path) -> tuple[Path, str]:
@@ -586,6 +851,22 @@ def snapshot_workspace(
             "Workspace root FD is not a directory",
         )
 
+    readable_root_fd = -1
+    try:
+        readable_root_fd = _open_root_for_read(root_fd)
+        readable_root_metadata = _metadata(os.fstat(readable_root_fd))
+    except OSError as error:
+        raise _fail(
+            "invalid_workspace_fd",
+            "Workspace root FD cannot be opened for enumeration",
+        ) from error
+    if readable_root_metadata != root_metadata:
+        os.close(readable_root_fd)
+        raise _fail(
+            "source_binding_changed",
+            "Workspace root changed while opening for enumeration",
+        )
+
     parent, destination_name = _safe_destination(Path(destination))
     try:
         parent_fd = os.open(
@@ -593,14 +874,15 @@ def snapshot_workspace(
             os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
         )
     except OSError as error:
+        os.close(readable_root_fd)
         raise _fail(
             "snapshot_parent_unavailable",
             "Snapshot parent is unavailable",
         ) from error
 
     staging_name = f".snapshot-stage-{secrets.token_hex(16)}"
-    staging_path = parent / staging_name
-    published = False
+    staging_bound = False
+    staging_metadata: _StableMetadata | None = None
     staging_fd = -1
     try:
         try:
@@ -624,6 +906,14 @@ def snapshot_workspace(
 
         try:
             os.mkdir(staging_name, 0o700, dir_fd=parent_fd)
+            staging_bound = True
+            staging_metadata = _metadata(
+                os.stat(
+                    staging_name,
+                    dir_fd=parent_fd,
+                    follow_symlinks=False,
+                )
+            )
             staging_fd = os.open(
                 staging_name,
                 os.O_RDONLY
@@ -643,7 +933,7 @@ def snapshot_workspace(
             source_device=root_metadata.device,
         )
         _copy_directory(
-            root_fd,
+            readable_root_fd,
             staging_fd,
             relative_prefix="",
             depth=0,
@@ -651,6 +941,22 @@ def snapshot_workspace(
         )
         os.fsync(staging_fd)
         os.fsync(parent_fd)
+        assert state.manifest is not None
+        try:
+            fact = SnapshotFact(
+                destination=str(Path(destination)),
+                tree_digest=digest_value(state.manifest),
+                file_count=state.file_count,
+                directory_count=state.directory_count,
+                total_bytes=state.total_bytes,
+                source_device=state.source_device,
+            )
+        except Exception as error:
+            raise _fail(
+                "snapshot_fact_failed",
+                "cannot construct the canonical Snapshot fact",
+            ) from error
+        staging_metadata = _metadata(os.fstat(staging_fd))
         try:
             _rename_noreplace(
                 parent_fd,
@@ -672,28 +978,44 @@ def snapshot_workspace(
                 "snapshot_publish_failed",
                 "cannot publish Snapshot",
             ) from error
-        published = True
-        os.fsync(parent_fd)
-        assert state.manifest is not None
-        return SnapshotFact(
-            destination=str(Path(destination)),
-            tree_digest=digest_value(state.manifest),
-            file_count=state.file_count,
-            directory_count=state.directory_count,
-            total_bytes=state.total_bytes,
-            source_device=state.source_device,
-        )
-    except Exception:
-        if published:
-            shutil.rmtree(Path(destination), ignore_errors=True)
+        staging_bound = False
+        try:
+            _fsync_parent_after_publish(parent_fd)
+        except OSError as error:
             try:
-                os.fsync(parent_fd)
-            except OSError:
-                pass
+                _remove_exact_tree(
+                    parent_fd,
+                    destination_name,
+                    staging_metadata,
+                )
+            except Exception as cleanup_error:
+                raise _fail(
+                    "snapshot_cleanup_failed",
+                    "published Snapshot could not be removed exactly",
+                ) from cleanup_error
+            raise _fail(
+                "snapshot_publish_durability_failed",
+                "published Snapshot could not be made durable",
+            ) from error
+        return fact
+    except BaseException as error:
+        if staging_bound and staging_metadata is not None:
+            try:
+                if staging_fd >= 0:
+                    staging_metadata = _metadata(os.fstat(staging_fd))
+                _remove_exact_tree(
+                    parent_fd,
+                    staging_name,
+                    staging_metadata,
+                )
+            except Exception as cleanup_error:
+                raise _fail(
+                    "snapshot_cleanup_failed",
+                    "Snapshot staging could not be removed exactly",
+                ) from cleanup_error
         raise
     finally:
         if staging_fd >= 0:
             os.close(staging_fd)
-        if not published:
-            shutil.rmtree(staging_path, ignore_errors=True)
+        os.close(readable_root_fd)
         os.close(parent_fd)
