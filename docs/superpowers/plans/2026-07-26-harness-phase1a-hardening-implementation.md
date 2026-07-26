@@ -1519,8 +1519,10 @@ git commit -m "feat(ghb): separate calibration truth authorities"
 - Create: `experiments/generic-harness-benchmark/runner/calibration/evaluator_a.py`
 - Create: `experiments/generic-harness-benchmark/tests/test_evaluator_a_v2.py`
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/evidence.py`
+- Modify: `experiments/generic-harness-benchmark/runner/calibration/sandbox.py`
 - Modify: `experiments/generic-harness-benchmark/schemas/v2/gate-claim-result.schema.json`
 - Modify: `experiments/generic-harness-benchmark/schemas/v2/trial-evidence.schema.json`
+- Modify: `experiments/generic-harness-benchmark/tests/test_sandbox_v2.py`
 
 **Interfaces:**
 - Consumes: one same-identity Case leaf set, enumerated Authority inputs and
@@ -1559,10 +1561,18 @@ positive zero-call Fact. A pre-channel failure has no valid business
 Gate-scoped bundle and remains represented only by `SandboxFailure` for the
 Crosswalk. Clean EOF + dirty process, missing/unsafe Snapshot, absent Transport
 or cross-Case digest is invalid.
-The Snapshot leaf is created only by a Host-side capture function that holds
-the live `SandboxSession`, verifies the exact Case/execution/namespace/input
-binding, and invokes the safe Snapshotter on that session's held Workspace FD.
-The Gate builder never accepts a caller-supplied bare `SnapshotFact`.
+Snapshot handling is a two-stage runtime capability. While the exact
+`SandboxSession` is `RAN` and its Workspace FD is live, a Host-side capture
+function verifies the exact Session-issued execution object plus its private
+issuance seal, invokes the safe Snapshotter, and returns only an opaque pending
+capture bound to that Session/Case/namespace/input. It is not a leaf, cannot be
+passed to Evaluator A and is not a persisted Envelope. The Session records a
+raw close Fact and becomes `closed_clean` only after the Snapshot-done
+handshake, launcher wait, output joins and cleanup all succeed without a body
+exception. Only then may the Gate builder turn the same pending capture into a
+Snapshot leaf and process leaf; RAN, close-failed, copied execution,
+cross-Session or mutated issuance-seal inputs fail closed. The Gate builder
+never accepts a caller-supplied bare `SnapshotFact`.
 Broker Transport/Event media and roles are likewise reserved for leaves
 constructed from the exact `SandboxExecution`; additional leaves cannot
 impersonate them. Zero-call binds the empty request byte digest and zero
@@ -1571,6 +1581,13 @@ events. Event leaf roles include a stable ordinal/disposition so one legal
 `verifier_execution_fact` may support only the
 outer fact that Verifier B completed an independent recomputation and can never
 feed the same business Gate/Claim whose execution it records.
+
+`SandboxSession.run()` has one exact returned `SandboxExecution`; the Session
+keeps a strong reference and a private canonical issuance seal. Equal-value
+copies, `dataclasses.replace()`, cross-Session results and mutation of the exact
+object after issuance are not accepted evidence capabilities. The pending
+capture may be deterministically reused for multiple Gate-scoped leaf bundles
+after one clean close, but it cannot be issued twice or used before close.
 
 Authority inputs are exactly:
 
@@ -1666,9 +1683,11 @@ Expected: PASS; no derived or self-authored status reaches a Gate.
 ```bash
 git add experiments/generic-harness-benchmark/runner/calibration/evaluator_a.py \
   experiments/generic-harness-benchmark/runner/calibration/evidence.py \
+  experiments/generic-harness-benchmark/runner/calibration/sandbox.py \
   experiments/generic-harness-benchmark/schemas/v2/gate-claim-result.schema.json \
   experiments/generic-harness-benchmark/schemas/v2/trial-evidence.schema.json \
-  experiments/generic-harness-benchmark/tests/test_evaluator_a_v2.py
+  experiments/generic-harness-benchmark/tests/test_evaluator_a_v2.py \
+  experiments/generic-harness-benchmark/tests/test_sandbox_v2.py
 git commit -m "feat(ghb): evaluate gates from raw evidence"
 ```
 
