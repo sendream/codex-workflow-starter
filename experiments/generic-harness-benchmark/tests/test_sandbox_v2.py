@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import fcntl
+import math
 import os
+import signal
 import socket
 import subprocess
 import time
@@ -183,6 +185,10 @@ class SandboxV2Tests(unittest.TestCase):
         ) as session:
             execution = session.run()
             self.assertTrue(session.namespace_alive)
+            self.assert_candidate_resource_failure(execution)
+            self.assertTrue(
+                execution.resource_readback["DescendantsObserved"]
+            )
             time.sleep(0.3)
             with self.assertRaises(FileNotFoundError):
                 os.stat(
@@ -191,6 +197,34 @@ class SandboxV2Tests(unittest.TestCase):
                     follow_symlinks=False,
                 )
             self.assertEqual(execution.residual_processes, 0)
+
+    def test_output_limit_fact_is_synchronized_after_capture_join(
+        self,
+    ) -> None:
+        for operation in ("stdout", "stderr"):
+            with self.subTest(operation=operation):
+                with self.sandbox.fresh_case(
+                    self.sandbox.CaseRequest(
+                        operation=operation,
+                        payload={"bytes": 96 * 1024},
+                    ),
+                    self.closure,
+                    resource_policy=self.tight_policy(
+                        stdout_bytes=32 * 1024,
+                        stderr_bytes=32 * 1024,
+                    ),
+                ) as session:
+                    # Stop the polling monitor before run so the assertion
+                    # depends on the synchronous post-join Host fact.
+                    session._monitor_stop.set()
+                    execution = session.run()
+                self.assert_candidate_resource_failure(execution)
+                captured = (
+                    execution.stdout
+                    if operation == "stdout"
+                    else execution.stderr
+                )
+                self.assertEqual(len(captured), 32 * 1024)
 
     def test_rpc_is_canonical_bounded_and_exactly_one_frame(self) -> None:
         encoded = self.rpc.encode_frame({"z": 2, "a": 1})
@@ -312,6 +346,134 @@ class SandboxV2Tests(unittest.TestCase):
             "sandbox_session_already_run",
         )
 
+    def test_resource_policy_rejects_nonfinite_wall_seconds(self) -> None:
+        for value in (math.nan, math.inf, -math.inf):
+            with self.subTest(value=value):
+                with self.assertRaises(
+                    self.sandbox.SandboxContractError
+                ) as rejected:
+                    self.sandbox.ResourcePolicy(wall_seconds=value)
+                self.assertEqual(
+                    rejected.exception.reason_code,
+                    "invalid_resource_policy",
+                )
+
+    def test_session_state_machine_is_one_way_and_closed_cannot_reenter(
+        self,
+    ) -> None:
+        session = self.sandbox.fresh_case(
+            self.sandbox.CaseRequest(operation="counter"),
+            self.closure,
+        )
+        self.assertEqual(getattr(session, "state", None), "NEW")
+        session.__exit__(None, None, None)
+        self.assertEqual(session.state, "CLOSED")
+        with self.assertRaises(self.sandbox.SandboxContractError) as reenter:
+            session.__enter__()
+        self.assertEqual(
+            reenter.exception.reason_code,
+            "sandbox_session_not_new",
+        )
+
+        with self.sandbox.fresh_case(
+            self.sandbox.CaseRequest(operation="counter"),
+            self.closure,
+        ) as active:
+            self.assertEqual(active.state, "ACTIVE")
+            self.assertIsNone(active.run().failure)
+            self.assertEqual(active.state, "RAN")
+        self.assertEqual(active.state, "CLOSED")
+
+    def test_lifecycle_error_carries_structured_launcher_failure(
+        self,
+    ) -> None:
+        failure = self.sandbox.SandboxFailure(
+            "launcher",
+            "sandbox_lifecycle_failed",
+            "test_fact",
+        )
+        lifecycle_error = self.sandbox.SandboxLifecycleError(failure)
+        self.assertIs(lifecycle_error.failure, failure)
+        self.assertIn("sandbox_lifecycle_failed", str(lifecycle_error))
+
+    def test_snapshot_done_failures_raise_only_after_full_cleanup(
+        self,
+    ) -> None:
+        class ShortSendingControl:
+            def __init__(self, channel):
+                self.channel = channel
+
+            def send(self, message: bytes) -> int:
+                return len(message) - 1
+
+            def close(self) -> None:
+                self.channel.close()
+
+        for fault in ("send_failure", "short_send", "wrong_token"):
+            with self.subTest(fault=fault):
+                session = self.sandbox.fresh_case(
+                    self.sandbox.CaseRequest(operation="counter"),
+                    self.closure,
+                )
+                try:
+                    session.__enter__()
+                    self.assertIsNone(session.run().failure)
+                    root_fd = session.workspace_root_fd
+                    scope_unit = session.scope_unit
+                    if fault == "send_failure":
+                        session._control.shutdown(socket.SHUT_WR)
+                    elif fault == "short_send":
+                        session._control = ShortSendingControl(
+                            session._control
+                        )
+                    else:
+                        sent = session._control.send(b"WRONG_SNAPSHOT_DONE")
+                        self.assertEqual(sent, len(b"WRONG_SNAPSHOT_DONE"))
+
+                    with self.assertRaises(
+                        self.sandbox.SandboxLifecycleError
+                    ) as raised:
+                        session.__exit__(None, None, None)
+                    self.assertEqual(
+                        raised.exception.failure.origin,
+                        "launcher",
+                    )
+                    self.assertEqual(
+                        raised.exception.failure.reason_code,
+                        "sandbox_lifecycle_failed",
+                    )
+                    if fault == "wrong_token":
+                        self.assertIn(
+                            "launcher_exit_status:",
+                            raised.exception.failure.detail,
+                        )
+                    self.assertEqual(session.state, "CLOSED")
+                    self.assertEqual(session.workspace_root_fd, -1)
+                    with self.assertRaises(OSError):
+                        os.fstat(root_fd)
+                    shown = subprocess.run(
+                        [
+                            "/usr/bin/systemctl",
+                            "--user",
+                            "show",
+                            scope_unit,
+                            "-p",
+                            "ActiveState",
+                            "--value",
+                        ],
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                        timeout=2,
+                    )
+                    self.assertNotEqual(shown.stdout.strip(), "active")
+                finally:
+                    if session.state != "CLOSED":
+                        try:
+                            session.__exit__(None, None, None)
+                        except self.sandbox.SandboxLifecycleError:
+                            pass
+
     def test_context_exit_invalidates_root_fd_and_terminates_scope(self) -> None:
         with self.sandbox.fresh_case(
             self.sandbox.CaseRequest(operation="counter"),
@@ -431,6 +593,66 @@ class SandboxV2Tests(unittest.TestCase):
                 ) as session:
                     execution = session.run()
                 self.assert_candidate_resource_failure(execution)
+
+    def test_memorymax_only_overage_uses_trusted_cgroup_delta(self) -> None:
+        with self.sandbox.fresh_case(
+            self.sandbox.CaseRequest(
+                operation="memory",
+                payload={"bytes": 96 * 1024 * 1024},
+            ),
+            self.closure,
+            resource_policy=self.sandbox.ResourcePolicy(
+                memory_max_bytes=32 * 1024 * 1024
+            ),
+        ) as session:
+            execution = session.run()
+
+        self.assert_candidate_resource_failure(execution)
+        delta = execution.resource_readback["MemoryEventsDelta"]
+        self.assertGreater(
+            sum(delta[name] for name in ("max", "oom", "oom_kill")),
+            0,
+        )
+
+    def test_real_rlimit_signal_uses_trusted_exit_status(self) -> None:
+        with self.sandbox.fresh_case(
+            self.sandbox.CaseRequest(
+                operation="file_size_signal",
+                payload={"bytes": 96 * 1024},
+            ),
+            self.closure,
+            resource_policy=self.tight_policy(file_size_bytes=32 * 1024),
+        ) as session:
+            execution = session.run()
+
+        self.assert_candidate_resource_failure(execution)
+        self.assertEqual(
+            execution.resource_readback["CandidateReturnCode"],
+            -signal.SIGXFSZ,
+        )
+
+    def test_unavailable_cgroup_fact_is_never_blame_candidate(self) -> None:
+        with self.sandbox.fresh_case(
+            self.sandbox.CaseRequest(
+                operation="memory",
+                payload={"bytes": 96 * 1024 * 1024},
+            ),
+            self.closure,
+            resource_policy=self.tight_policy(),
+        ) as session:
+            session._cgroup = Path("/definitely-missing-ghb-cgroup")
+            execution = session.run()
+
+        self.assertIsNotNone(execution.failure)
+        self.assertIn(execution.failure.origin, {"launcher", "kernel"})
+        self.assertEqual(
+            execution.failure.reason_code,
+            "resource_control_unavailable",
+        )
+        self.assertEqual(
+            execution.failure.detail,
+            "memory_events_unavailable",
+        )
 
     def test_launcher_resource_failure_is_never_blame_candidate(self) -> None:
         policy = self.tight_policy(tasks_max=1)

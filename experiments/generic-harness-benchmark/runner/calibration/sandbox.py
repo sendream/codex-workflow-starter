@@ -5,6 +5,7 @@ from __future__ import annotations
 import array
 import errno
 import json
+import math
 import os
 import signal
 import socket
@@ -16,6 +17,7 @@ import uuid
 from collections.abc import Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
+from enum import Enum
 from pathlib import Path
 from types import MappingProxyType
 
@@ -29,6 +31,7 @@ _REGISTERED_OPERATIONS = frozenset(
         "counter",
         "environment",
         "fd_visibility",
+        "file_size_signal",
         "memory",
         "processes",
         "rlimit_readback",
@@ -45,6 +48,7 @@ _REGISTERED_OPERATIONS = frozenset(
 )
 _RESOURCE_OPERATIONS = frozenset(
     {
+        "file_size_signal",
         "memory",
         "processes",
         "stderr",
@@ -63,6 +67,7 @@ _RLIMIT_FIELDS = {
     "RLIMIT_NOFILE": "open_files",
     "RLIMIT_NPROC": "processes",
 }
+_CANDIDATE_FACTS_PREFIX = b"CANDIDATE_FACTS\0"
 
 
 class SandboxContractError(ValueError):
@@ -109,6 +114,7 @@ def _validate_request_payload(
     elif operation == "background_child":
         expected = {"delay_seconds": "positive_number"}
     elif operation in {
+        "file_size_signal",
         "memory",
         "stderr",
         "stdout",
@@ -211,10 +217,14 @@ class ResourcePolicy:
             if value is None:
                 continue
             if name == "wall_seconds":
-                if type(value) not in {int, float} or value <= 0:
+                if (
+                    type(value) not in {int, float}
+                    or not math.isfinite(value)
+                    or value <= 0
+                ):
                     raise _contract_failure(
                         "invalid_resource_policy",
-                        "wall_seconds must be a positive number",
+                        "wall_seconds must be a finite positive number",
                     )
                 continue
             if type(value) is not int:
@@ -252,6 +262,21 @@ class SandboxFailure:
                 "invalid_sandbox_failure",
                 "failure detail must be a string",
             )
+
+
+class SandboxLifecycleError(RuntimeError):
+    """A launched sandbox could not complete its trusted close handshake."""
+
+    def __init__(self, failure: SandboxFailure):
+        if not isinstance(failure, SandboxFailure):
+            raise _contract_failure(
+                "invalid_sandbox_failure",
+                "lifecycle error requires a structured SandboxFailure",
+            )
+        self.failure = failure
+        super().__init__(
+            f"{failure.reason_code}: {failure.detail or failure.origin}"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -422,10 +447,12 @@ class _PipeCapture:
         with self._lock:
             return bytes(self._buffer)
 
-    def join(self) -> None:
+    def join(self) -> bool:
         self._thread.join(timeout=2)
-        if not self._thread.is_alive() and not self._pipe.closed:
+        complete = not self._thread.is_alive()
+        if complete and not self._pipe.closed:
             self._pipe.close()
+        return complete
 
 
 def _replace_tmpfs_size(argv: list[str], destination: str, size: int) -> None:
@@ -555,6 +582,36 @@ def _cgroup_pids(cgroup: Path | None) -> set[int]:
     return result
 
 
+def _memory_events(cgroup: Path | None) -> Mapping[str, int]:
+    if cgroup is None:
+        raise OSError(errno.ENOTSUP, "cgroup v2 path is unavailable")
+    try:
+        lines = (cgroup / "memory.events").read_text(
+            encoding="ascii"
+        ).splitlines()
+    except (OSError, UnicodeError) as error:
+        raise OSError(
+            errno.ENOTSUP,
+            "cgroup v2 memory.events is unavailable",
+        ) from error
+    events: dict[str, int] = {}
+    for line in lines:
+        fields = line.split()
+        if (
+            len(fields) != 2
+            or not fields[0].isascii()
+            or not fields[0].replace("_", "").isalpha()
+            or not fields[1].isascii()
+            or not fields[1].isdigit()
+            or fields[0] in events
+        ):
+            raise OSError(errno.ENOTSUP, "invalid cgroup memory.events")
+        events[fields[0]] = int(fields[1])
+    if not {"max", "oom", "oom_kill"}.issubset(events):
+        raise OSError(errno.ENOTSUP, "incomplete cgroup memory.events")
+    return MappingProxyType(events)
+
+
 def _workspace_usage(root_fd: int) -> tuple[int, int]:
     readable = os.open(
         ".",
@@ -597,6 +654,13 @@ def _workspace_usage(root_fd: int) -> tuple[int, int]:
     return count, largest
 
 
+class _SessionState(str, Enum):
+    NEW = "NEW"
+    ACTIVE = "ACTIVE"
+    RAN = "RAN"
+    CLOSED = "CLOSED"
+
+
 class SandboxSession(AbstractContextManager["SandboxSession"]):
     """One fresh namespace and one single-use Candidate request."""
 
@@ -634,6 +698,8 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         self.scope_properties: Mapping[str, object] = MappingProxyType({})
         self._cgroup: Path | None = None
         self._baseline_pids: set[int] = set()
+        self._memory_events_baseline: Mapping[str, int] | None = None
+        self._memory_events_delta: Mapping[str, int] | None = None
         self._control: socket.socket | None = None
         self._rpc: socket.socket | None = None
         self._process: subprocess.Popen[bytes] | None = None
@@ -642,19 +708,24 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         self._launcher_stdout: _PipeCapture | None = None
         self._launcher_stderr: _PipeCapture | None = None
         self._setup_fd_number = -1
-        self._entered = False
-        self._run_used = False
-        self._closed = False
+        self._state = _SessionState.NEW
         self._launch_failure: SandboxFailure | None = None
+        self._candidate_returncode: int | None = None
+        self._descendants_observed: bool | None = None
+        self._snapshot_ready = False
+        self._infrastructure_failure_exposed = False
         self._monitor_stop = threading.Event()
         self._resource_violation = threading.Event()
         self._monitor: threading.Thread | None = None
 
     @property
+    def state(self) -> str:
+        return self._state.value
+
+    @property
     def namespace_alive(self) -> bool:
         return (
-            self._entered
-            and not self._closed
+            self._state in {_SessionState.ACTIVE, _SessionState.RAN}
             and self.workspace_root_fd >= 0
             and self._process is not None
             and self._process.poll() is None
@@ -670,13 +741,17 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             return False
 
     def __enter__(self) -> "SandboxSession":
-        if self._entered:
+        if self._state is not _SessionState.NEW:
             raise _contract_failure(
-                "sandbox_session_already_entered",
+                "sandbox_session_not_new",
                 "SandboxSession contexts are single-use",
             )
-        self._entered = True
-        self._launch()
+        self._state = _SessionState.ACTIVE
+        try:
+            self._launch()
+        except BaseException:
+            self.__exit__(None, None, None)
+            raise
         return self
 
     def _launch(self) -> None:
@@ -830,6 +905,7 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 self.scope_unit,
                 self._policy,
             )
+            self._memory_events_baseline = _memory_events(self._cgroup)
             self._baseline_pids = _cgroup_pids(self._cgroup)
             _send_ready(
                 control_host,
@@ -919,9 +995,35 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             return b""
         try:
             self._control.settimeout(remaining)
-            return self._control.recv(64)
+            return self._control.recv(4096)
         except (OSError, TimeoutError):
             return b""
+
+    def _accept_candidate_facts(self, message: bytes) -> bool:
+        if not message.startswith(_CANDIDATE_FACTS_PREFIX):
+            return False
+        encoded = message[len(_CANDIDATE_FACTS_PREFIX) :]
+        try:
+            facts = json.loads(encoded)
+            if rpc.canonical_json_bytes(facts) != encoded:
+                return False
+        except (json.JSONDecodeError, rpc.RpcError, UnicodeError):
+            return False
+        if type(facts) is not dict or set(facts) != {
+            "descendants_observed",
+            "returncode",
+        }:
+            return False
+        returncode = facts["returncode"]
+        descendants_observed = facts["descendants_observed"]
+        if (
+            type(returncode) is not int
+            or type(descendants_observed) is not bool
+        ):
+            return False
+        self._candidate_returncode = returncode
+        self._descendants_observed = descendants_observed
+        return True
 
     def _cleanup_residuals(self) -> int:
         for _ in range(20):
@@ -939,30 +1041,41 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         failure: SandboxFailure | None = None,
         residual_processes: int = 0,
     ) -> SandboxExecution:
+        if failure is not None and failure.origin in {"kernel", "launcher"}:
+            self._infrastructure_failure_exposed = True
         stdout = self._stdout.value() if self._stdout is not None else b""
         stderr = self._stderr.value() if self._stderr is not None else b""
+        readback = dict(self.scope_properties)
+        if self._candidate_returncode is not None:
+            readback["CandidateReturnCode"] = self._candidate_returncode
+        if self._descendants_observed is not None:
+            readback["DescendantsObserved"] = self._descendants_observed
+        if self._memory_events_baseline is not None:
+            readback["MemoryEventsBaseline"] = self._memory_events_baseline
+        if self._memory_events_delta is not None:
+            readback["MemoryEventsDelta"] = self._memory_events_delta
         return SandboxExecution(
             result=result,
             namespace_id=self.namespace_id,
             failure=failure,
             stdout=stdout,
             stderr=stderr,
-            resource_readback=self.scope_properties,
+            resource_readback=MappingProxyType(readback),
             residual_processes=residual_processes,
         )
 
     def run(self) -> SandboxExecution:
-        if not self._entered or self._closed:
-            raise _contract_failure(
-                "sandbox_session_not_active",
-                "SandboxSession.run() requires an active context",
-            )
-        if self._run_used:
+        if self._state is _SessionState.RAN:
             raise _contract_failure(
                 "sandbox_session_already_run",
                 "SandboxSession.run() is single-use",
             )
-        self._run_used = True
+        if self._state is not _SessionState.ACTIVE:
+            raise _contract_failure(
+                "sandbox_session_not_active",
+                "SandboxSession.run() requires an active context",
+            )
+        self._state = _SessionState.RAN
         if self._launch_failure is not None:
             return self._execution(failure=self._launch_failure)
         if self._rpc is None or self._control is None:
@@ -1008,14 +1121,22 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 self._resource_violation.set()
             self._kill_candidate_processes()
 
+        facts_message = self._wait_control(deadline + 2)
+        facts_valid = self._accept_candidate_facts(facts_message)
         control_message = self._wait_control(deadline + 2)
-        if control_message != b"CLEANED":
+        output_capture_complete = True
+        if not facts_valid or control_message != b"CLEANED":
             self._kill_candidate_processes()
         else:
+            self._snapshot_ready = True
             if self._stdout is not None:
-                self._stdout.join()
+                output_capture_complete &= self._stdout.join()
+                if self._stdout.exceeded.is_set():
+                    self._resource_violation.set()
             if self._stderr is not None:
-                self._stderr.join()
+                output_capture_complete &= self._stderr.join()
+                if self._stderr.exceeded.is_set():
+                    self._resource_violation.set()
         residual = self._cleanup_residuals()
         self._monitor_stop.set()
         if self._monitor is not None:
@@ -1030,12 +1151,52 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         except OSError:
             pass
 
-        if control_message != b"CLEANED":
+        memory_events_available = True
+        try:
+            final_memory_events = _memory_events(self._cgroup)
+            baseline_memory_events = self._memory_events_baseline
+            if (
+                baseline_memory_events is None
+                or set(final_memory_events) != set(baseline_memory_events)
+                or any(
+                    final_memory_events[name]
+                    < baseline_memory_events[name]
+                    for name in final_memory_events
+                )
+            ):
+                raise OSError(
+                    errno.ENOTSUP,
+                    "cgroup memory.events counters are inconsistent",
+                )
+            self._memory_events_delta = MappingProxyType(
+                {
+                    name: final_memory_events[name]
+                    - baseline_memory_events[name]
+                    for name in final_memory_events
+                }
+            )
+        except OSError:
+            memory_events_available = False
+
+        if (
+            not facts_valid
+            or control_message != b"CLEANED"
+            or not output_capture_complete
+        ):
             return self._execution(
                 failure=SandboxFailure(
                     "launcher",
                     "resource_control_unavailable",
                     "supervisor_cleanup_handshake_failed",
+                ),
+                residual_processes=residual,
+            )
+        if not memory_events_available:
+            return self._execution(
+                failure=SandboxFailure(
+                    "kernel",
+                    "resource_control_unavailable",
+                    "memory_events_unavailable",
                 ),
                 residual_processes=residual,
             )
@@ -1057,12 +1218,42 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 ),
                 residual_processes=residual,
             )
+        if self._descendants_observed:
+            return self._execution(
+                failure=SandboxFailure(
+                    "candidate",
+                    "resource_limit_exceeded",
+                    "descendant_processes_observed",
+                )
+            )
         if self._resource_violation.is_set():
             return self._execution(
                 failure=SandboxFailure(
                     "candidate",
                     "resource_limit_exceeded",
                     "authoritative_host_limit",
+                )
+            )
+        if self._memory_events_delta is not None and any(
+            self._memory_events_delta.get(name, 0) > 0
+            for name in ("max", "oom", "oom_kill", "oom_group_kill")
+        ):
+            return self._execution(
+                failure=SandboxFailure(
+                    "candidate",
+                    "resource_limit_exceeded",
+                    "memory_events_delta",
+                )
+            )
+        if self._candidate_returncode in {
+            -signal.SIGXCPU,
+            -signal.SIGXFSZ,
+        }:
+            return self._execution(
+                failure=SandboxFailure(
+                    "candidate",
+                    "resource_limit_exceeded",
+                    "candidate_resource_signal",
                 )
             )
         if rpc_error is not None:
@@ -1134,15 +1325,21 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             process.wait(timeout=2)
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
-        if self._closed:
+        if self._state is _SessionState.CLOSED:
             return None
-        self._closed = True
+        previous_state = self._state
+        self._state = _SessionState.CLOSED
         self._monitor_stop.set()
-        if self._control is not None:
+        lifecycle_details: list[str] = []
+        if self._snapshot_ready and self._control is not None:
             try:
-                self._control.send(b"SNAPSHOT_DONE")
-            except OSError:
-                pass
+                sent = self._control.send(b"SNAPSHOT_DONE")
+                if sent != len(b"SNAPSHOT_DONE"):
+                    lifecycle_details.append("snapshot_done_short_send")
+            except OSError as error:
+                lifecycle_details.append(
+                    f"snapshot_done_send_failed:{error.errno}"
+                )
         if self.workspace_root_fd >= 0:
             os.close(self.workspace_root_fd)
             self.workspace_root_fd = -1
@@ -1154,19 +1351,50 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             self._control = None
         process = self._process
         if process is not None:
-            try:
-                process.wait(timeout=3)
-            except subprocess.TimeoutExpired:
+            if self._snapshot_ready:
+                try:
+                    process.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    lifecycle_details.append("launcher_wait_timeout")
+                    self._terminate_launcher()
+            else:
                 self._terminate_launcher()
+            returncode = process.poll()
+            if (
+                self._snapshot_ready
+                and returncode is not None
+                and returncode != 0
+            ):
+                lifecycle_details.append(
+                    f"launcher_exit_status:{returncode}"
+                )
+        if (
+            previous_state is _SessionState.RAN
+            and not self._snapshot_ready
+            and not self._infrastructure_failure_exposed
+        ):
+            lifecycle_details.append("snapshot_handshake_incomplete")
         self._terminate_launcher()
         if self._stdout is not None:
-            self._stdout.join()
+            if not self._stdout.join():
+                lifecycle_details.append("stdout_capture_join_timeout")
         if self._stderr is not None:
-            self._stderr.join()
+            if not self._stderr.join():
+                lifecycle_details.append("stderr_capture_join_timeout")
         if self._launcher_stdout is not None:
-            self._launcher_stdout.join()
+            if not self._launcher_stdout.join():
+                lifecycle_details.append("launcher_stdout_join_timeout")
         if self._launcher_stderr is not None:
-            self._launcher_stderr.join()
+            if not self._launcher_stderr.join():
+                lifecycle_details.append("launcher_stderr_join_timeout")
+        if lifecycle_details and not self._infrastructure_failure_exposed:
+            raise SandboxLifecycleError(
+                SandboxFailure(
+                    "launcher",
+                    "sandbox_lifecycle_failed",
+                    ";".join(lifecycle_details),
+                )
+            )
         return None
 
 

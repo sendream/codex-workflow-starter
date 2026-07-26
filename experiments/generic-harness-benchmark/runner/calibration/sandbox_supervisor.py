@@ -31,6 +31,7 @@ _RLIMIT_NAMES = (
     "RLIMIT_NOFILE",
     "RLIMIT_NPROC",
 )
+_CANDIDATE_FACTS_PREFIX = b"CANDIDATE_FACTS\0"
 
 
 def _send_workspace(channel: socket.socket, workspace_fd: int) -> None:
@@ -159,6 +160,27 @@ def _memory_limit(byte_count: int) -> dict[str, str]:
     return {"resource": "memory", "status": "unexpected_success"}
 
 
+def _file_size_signal(byte_count: int) -> dict[str, str]:
+    signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
+    descriptor = os.open(
+        "/workspace/file-size-signal",
+        os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC,
+        0o600,
+    )
+    try:
+        remaining = byte_count
+        chunk = b"x" * (16 * 1024)
+        while remaining:
+            selected = min(len(chunk), remaining)
+            written = os.write(descriptor, chunk[:selected])
+            if written <= 0:
+                raise OSError(errno.EIO, "Candidate file write made no progress")
+            remaining -= written
+    finally:
+        os.close(descriptor)
+    return {"resource": "file_size", "status": "unexpected_success"}
+
+
 def _process_limit(count: int) -> dict[str, str]:
     children: list[int] = []
     exceeded = False
@@ -276,6 +298,8 @@ def _candidate_result(
             name: list(resource.getrlimit(getattr(resource, name)))
             for name in _RLIMIT_NAMES
         }
+    if operation == "file_size_signal":
+        return _file_size_signal(int(payload["bytes"]))
     if operation == "memory":
         return _memory_limit(int(payload["bytes"]))
     if operation == "processes":
@@ -376,6 +400,21 @@ def _kill_candidate_group(candidate: subprocess.Popen[bytes]) -> None:
         candidate.wait(timeout=2)
 
 
+def _candidate_group_exists(candidate: subprocess.Popen[bytes]) -> bool:
+    try:
+        os.killpg(candidate.pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _send_exact(channel: socket.socket, message: bytes) -> None:
+    if channel.send(message) != len(message):
+        raise OSError(errno.EIO, "short supervisor control send")
+
+
 def _supervisor(
     control_fd: int,
     rpc_fd: int,
@@ -435,9 +474,17 @@ def _supervisor(
         candidate_stderr_fd = -1
         os.close(rpc_fd)
         rpc_fd = -1
-        candidate.wait()
+        candidate_returncode = candidate.wait()
+        descendants_observed = _candidate_group_exists(candidate)
         _kill_candidate_group(candidate)
-        control.send(b"CLEANED")
+        facts = _CANDIDATE_FACTS_PREFIX + rpc.canonical_json_bytes(
+            {
+                "descendants_observed": descendants_observed,
+                "returncode": candidate_returncode,
+            }
+        )
+        _send_exact(control, facts)
+        _send_exact(control, b"CLEANED")
         if control.recv(64) != b"SNAPSHOT_DONE":
             raise ValueError("Host did not send exact SNAPSHOT_DONE")
         return 0
