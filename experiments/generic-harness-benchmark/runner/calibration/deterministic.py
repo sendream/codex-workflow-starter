@@ -34,6 +34,7 @@ from .predicates import (
     evaluate_predicate,
     validate_registry,
 )
+from .revocation import historical_replay_report, require_generation_active
 from .schema_validation import require_schema
 from .task_fixture import (
     GENERATION,
@@ -763,7 +764,7 @@ def run_episode(
     )
 
 
-def preflight_phase1a(
+def _preflight_phase1a_v1(
     *,
     source_root: Path,
     state_root: Path,
@@ -796,6 +797,22 @@ def preflight_phase1a(
         "crosswalk_event_class_count": len(crosswalk),
         "model_call_count": 0,
     }
+
+
+def preflight_phase1a(
+    *,
+    source_root: Path,
+    state_root: Path,
+) -> dict[str, object]:
+    require_generation_active(
+        GENERATION,
+        purpose="preflight",
+        source_root=source_root,
+    )
+    return _preflight_phase1a_v1(
+        source_root=source_root,
+        state_root=state_root,
+    )
 
 
 def _golden_graph_pass(
@@ -1555,7 +1572,7 @@ def _build_phase1a_attestation(
     return attestation
 
 
-def verify_phase1a_attestation(
+def _verify_phase1a_attestation_v1(
     *,
     source_root: Path,
     state_root: Path,
@@ -1571,6 +1588,22 @@ def verify_phase1a_attestation(
     result = verify_attestation(attestation, root)
     result["bundle_validity"] = attestation.get("bundle_validity")
     return result
+
+
+def verify_phase1a_attestation(
+    *,
+    source_root: Path,
+    state_root: Path,
+) -> dict[str, object]:
+    require_generation_active(
+        GENERATION,
+        purpose="verify-attestation",
+        source_root=source_root,
+    )
+    return _verify_phase1a_attestation_v1(
+        source_root=source_root,
+        state_root=state_root,
+    )
 
 
 def _forbidden_phase_objects(source_root: Path) -> list[str]:
@@ -1590,19 +1623,19 @@ def _forbidden_phase_objects(source_root: Path) -> list[str]:
     )
 
 
-def run_phase1a(
+def _run_historical_phase1a_v1(
     *,
     source_root: Path,
     state_root: Path,
 ) -> dict[str, object]:
-    """Run exactly 8 x 5 primary Episodes, mutations and a local M0 rebuild."""
+    """Execute the preserved v1 lane for an explicit historical replay."""
 
     source_root = source_root.resolve()
     state_root = state_root.resolve(strict=False)
     ensure_external_state_root(source_root, state_root)
     if state_root.exists() or state_root.is_symlink():
         raise ContractError("Phase 1A state_root must not already exist")
-    preflight = preflight_phase1a(
+    preflight = _preflight_phase1a_v1(
         source_root=source_root,
         state_root=state_root,
     )
@@ -1685,7 +1718,7 @@ def run_phase1a(
         task_results=task_results,
         mutations=mutations,
     )
-    rebuild = verify_phase1a_attestation(
+    rebuild = _verify_phase1a_attestation_v1(
         source_root=source_root,
         state_root=state_root,
     )
@@ -1760,5 +1793,37 @@ def run_phase1a(
             "production qualification, adoption, or authorization."
         ),
     }
-    write_once_json(state_root / "phase1a" / "report.json", report)
-    return report
+    replay_report = historical_replay_report(report)
+    write_once_json(state_root / "phase1a" / "report.json", replay_report)
+    return replay_report
+
+
+def run_phase1a(
+    *,
+    source_root: Path,
+    state_root: Path,
+) -> dict[str, object]:
+    """Reject the revoked v1 generation from the current Phase 1A entry."""
+
+    require_generation_active(
+        GENERATION,
+        purpose="phase1a",
+        source_root=source_root,
+    )
+    return _run_historical_phase1a_v1(
+        source_root=source_root,
+        state_root=state_root,
+    )
+
+
+def run_historical_replay(
+    *,
+    source_root: Path,
+    state_root: Path,
+) -> dict[str, object]:
+    """Run v1 only as a replay whose report is mechanically non-qualifying."""
+
+    return _run_historical_phase1a_v1(
+        source_root=source_root,
+        state_root=state_root,
+    )

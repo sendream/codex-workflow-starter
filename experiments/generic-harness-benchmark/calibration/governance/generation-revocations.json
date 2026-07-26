@@ -1,0 +1,18 @@
+{
+  "records": [
+    {
+      "evidence_commit": "f0934225dedd4c81fc31d838187a02e26861f4ab",
+      "issuer_identity": "codex-workflow-local-governance",
+      "reason_codes": [
+        "hidden_oracle_not_os_isolated",
+        "attestation_self_proof",
+        "fixture_oracle_common_authority"
+      ],
+      "record_type": "calibration_generation_revocation",
+      "replacement_generation": "ghb-calibration-v2",
+      "revoked_generation": "ghb-calibration-v1",
+      "status": "revoked"
+    }
+  ],
+  "registry_version": 1
+}

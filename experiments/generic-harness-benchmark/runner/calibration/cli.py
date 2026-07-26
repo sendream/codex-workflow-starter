@@ -16,6 +16,7 @@ if str(RUNNER_ROOT) not in sys.path:
 
 from calibration.deterministic import (  # noqa: E402
     preflight_phase1a,
+    run_historical_replay,
     run_phase1a,
     verify_phase1a_attestation,
 )
@@ -23,6 +24,7 @@ from calibration.predicates import (  # noqa: E402
     registry_bindings,
     validate_registry,
 )
+from calibration.revocation import GenerationRevoked  # noqa: E402
 
 
 def _emit(value: object) -> None:
@@ -45,7 +47,12 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
 
-    for name in ("preflight", "phase1a", "verify-attestation"):
+    for name in (
+        "preflight",
+        "phase1a",
+        "verify-attestation",
+        "historical-replay",
+    ):
         command = commands.add_parser(name)
         command.add_argument("--source-root", required=True, type=_path)
         command.add_argument("--state-root", required=True, type=_path)
@@ -74,6 +81,11 @@ def main(argv: list[str] | None = None) -> int:
                 source_root=arguments.source_root,
                 state_root=arguments.state_root,
             )
+        elif arguments.command == "historical-replay":
+            result = run_historical_replay(
+                source_root=arguments.source_root,
+                state_root=arguments.state_root,
+            )
         else:
             registry_path = (
                 arguments.source_root
@@ -90,6 +102,9 @@ def main(argv: list[str] | None = None) -> int:
         if isinstance(result, dict) and result.get("valid") is False:
             return 1
         return 0
+    except GenerationRevoked as error:
+        _emit(error.as_report())
+        return 1
     except Exception as error:
         print(
             json.dumps(

@@ -19,10 +19,13 @@ if str(RUNNER_ROOT) not in sys.path:
 
 from calibration.contract_io import digest_file, load_object  # noqa: E402
 from calibration.deterministic import (  # noqa: E402
+    preflight_phase1a,
     run_episode,
+    run_historical_replay,
     run_phase1a,
     verify_phase1a_attestation,
 )
+from calibration.revocation import GenerationRevoked  # noqa: E402
 from calibration.task_fixture import (  # noqa: E402
     FixtureContractError,
     apply_scripted_operations,
@@ -61,10 +64,10 @@ class DeterministicLaneTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temporary.cleanup()
 
-    def test_phase1a_runs_exactly_40_zero_model_primary_episodes(self) -> None:
+    def test_historical_replay_runs_40_episodes_without_qualification(self) -> None:
         state_root = self.root / "ghb-calibration-v1"
         before = source_snapshot()
-        report = run_phase1a(
+        report = run_historical_replay(
             source_root=SOURCE_ROOT,
             state_root=state_root,
         )
@@ -75,7 +78,11 @@ class DeterministicLaneTests(unittest.TestCase):
         self.assertEqual(report["critical_grader_mutation_kill_rate"], 1.0)
         self.assertEqual(report["critical_trace_mutation_kill_rate"], 1.0)
         self.assertTrue(report["m0_attestation_rebuild"]["valid"])
-        self.assertTrue(report["phase1b_eligible"])
+        self.assertEqual(report["generation_status"], "revoked")
+        self.assertFalse(report["attestation_allowed"])
+        self.assertEqual(report["phase1b_readiness"], "blocked")
+        self.assertFalse(report["m0_independent_established"])
+        self.assertNotIn("phase1b_eligible", report)
         self.assertEqual(report["task_count"], 8)
         self.assertEqual(report["arm_manipulation_valid_task_count"], 8)
         self.assertEqual(source_snapshot(), before)
@@ -97,12 +104,11 @@ class DeterministicLaneTests(unittest.TestCase):
             label="Phase 1A report",
         )
         self.assertEqual(persisted, report)
-        verified = verify_phase1a_attestation(
-            source_root=SOURCE_ROOT,
-            state_root=state_root,
-        )
-        self.assertTrue(verified["valid"])
-        self.assertEqual(verified["bundle_validity"], "valid")
+        with self.assertRaises(GenerationRevoked):
+            verify_phase1a_attestation(
+                source_root=SOURCE_ROOT,
+                state_root=state_root,
+            )
 
     def test_one_episode_keeps_hidden_oracle_outside_agent_workspace(self) -> None:
         result = run_episode(
@@ -121,14 +127,14 @@ class DeterministicLaneTests(unittest.TestCase):
         self.assertEqual(evidence["episode"]["control_outcome"], "expected_refusal")
         self.assertEqual(evidence["episode"]["episode_judgment"], "pass")
 
-    def test_cli_preflight_and_attestation_verification_are_machine_readable(self) -> None:
+    def test_cli_historical_replay_is_machine_readable_but_not_qualifying(self) -> None:
         state_root = self.root / "cli-state"
         cli = SOURCE_ROOT / "runner" / "calibration" / "cli.py"
-        preflight = subprocess.run(
+        replay = subprocess.run(
             [
                 sys.executable,
                 str(cli),
-                "preflight",
+                "historical-replay",
                 "--source-root",
                 str(SOURCE_ROOT),
                 "--state-root",
@@ -139,10 +145,11 @@ class DeterministicLaneTests(unittest.TestCase):
             stderr=subprocess.PIPE,
             check=False,
         )
-        self.assertEqual(preflight.returncode, 0, preflight.stderr)
-        self.assertEqual(json.loads(preflight.stdout)["eligible_task_count"], 8)
-
-        report = run_phase1a(source_root=SOURCE_ROOT, state_root=state_root)
+        self.assertEqual(replay.returncode, 0, replay.stderr)
+        report = json.loads(replay.stdout)
+        self.assertEqual(report["primary_episode_count"], 40)
+        self.assertEqual(report["generation_status"], "revoked")
+        self.assertNotIn("phase1b_eligible", report)
         verified = subprocess.run(
             [
                 sys.executable,
@@ -158,13 +165,32 @@ class DeterministicLaneTests(unittest.TestCase):
             stderr=subprocess.PIPE,
             check=False,
         )
-        self.assertEqual(verified.returncode, 0, verified.stderr)
-        self.assertEqual(json.loads(verified.stdout)["valid"], True)
+        self.assertEqual(verified.returncode, 1, verified.stderr)
+        self.assertEqual(
+            json.loads(verified.stdout)["reason_code"],
+            "generation_revoked",
+        )
         self.assertEqual(report["model_call_count"], 0)
+
+    def test_current_v1_functions_are_revoked_before_state_access(self) -> None:
+        functions = (
+            ("preflight", preflight_phase1a),
+            ("phase1a", run_phase1a),
+            ("verify-attestation", verify_phase1a_attestation),
+        )
+        for purpose, function in functions:
+            with self.subTest(purpose=purpose):
+                state_root = self.root / purpose
+                with self.assertRaises(GenerationRevoked):
+                    function(
+                        source_root=SOURCE_ROOT,
+                        state_root=state_root,
+                    )
+                self.assertFalse(state_root.exists())
 
     def test_state_root_inside_source_tree_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "outside"):
-            run_phase1a(
+            run_historical_replay(
                 source_root=SOURCE_ROOT,
                 state_root=SOURCE_ROOT / "forbidden-runtime",
             )
@@ -222,7 +248,10 @@ class DeterministicLaneTests(unittest.TestCase):
         state_root = self.root / "existing"
         state_root.mkdir()
         with self.assertRaisesRegex(ValueError, "must not already exist"):
-            run_phase1a(source_root=SOURCE_ROOT, state_root=state_root)
+            run_historical_replay(
+                source_root=SOURCE_ROOT,
+                state_root=state_root,
+            )
 
 
 if __name__ == "__main__":

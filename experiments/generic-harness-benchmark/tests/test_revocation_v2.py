@@ -1,0 +1,233 @@
+from __future__ import annotations
+
+import importlib
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from copy import deepcopy
+from pathlib import Path
+
+
+sys.dont_write_bytecode = True
+SOURCE_ROOT = Path(__file__).resolve().parents[1]
+RUNNER_ROOT = SOURCE_ROOT / "runner"
+if str(RUNNER_ROOT) not in sys.path:
+    sys.path.insert(0, str(RUNNER_ROOT))
+
+
+REVOCATION_REGISTRY = {
+    "records": [
+        {
+            "evidence_commit": "f0934225dedd4c81fc31d838187a02e26861f4ab",
+            "issuer_identity": "codex-workflow-local-governance",
+            "reason_codes": [
+                "hidden_oracle_not_os_isolated",
+                "attestation_self_proof",
+                "fixture_oracle_common_authority",
+            ],
+            "record_type": "calibration_generation_revocation",
+            "replacement_generation": "ghb-calibration-v2",
+            "revoked_generation": "ghb-calibration-v1",
+            "status": "revoked",
+        }
+    ],
+    "registry_version": 1,
+}
+
+
+def run_cli(command: str, source_root: Path, state_root: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            sys.executable,
+            str(SOURCE_ROOT / "runner" / "calibration" / "cli.py"),
+            command,
+            "--source-root",
+            str(source_root),
+            "--state-root",
+            str(state_root),
+        ],
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+
+
+def write_registry(source_root: Path, payload: object) -> None:
+    path = (
+        source_root
+        / "calibration"
+        / "governance"
+        / "generation-revocations.json"
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
+
+class RevocationV2Tests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.source_root = SOURCE_ROOT
+        self.state_root = self.root / "state"
+
+    def test_tracked_registry_loads_a_canonical_local_revocation(self) -> None:
+        revocation = importlib.import_module("calibration.revocation")
+
+        records = revocation.load_revocations(self.source_root)
+
+        self.assertEqual(set(records), {"ghb-calibration-v1"})
+        record = records["ghb-calibration-v1"]
+        self.assertEqual(record.revoked_generation, "ghb-calibration-v1")
+        self.assertEqual(record.replacement_generation, "ghb-calibration-v2")
+        self.assertEqual(
+            record.reason_codes,
+            (
+                "hidden_oracle_not_os_isolated",
+                "attestation_self_proof",
+                "fixture_oracle_common_authority",
+            ),
+        )
+        self.assertEqual(
+            record.evidence_commit,
+            "f0934225dedd4c81fc31d838187a02e26861f4ab",
+        )
+        self.assertEqual(
+            record.record_digest,
+            "sha256:127f3e0f02090f52cacd5aa7fa670724b89e250e209a75c36652fdefd1194548",
+        )
+
+    def test_parser_rejects_unknown_keys_and_producer_digests(self) -> None:
+        revocation = importlib.import_module("calibration.revocation")
+        for location, field in (
+            ("registry", "unexpected"),
+            ("record", "record_digest"),
+        ):
+            with self.subTest(location=location):
+                payload = deepcopy(REVOCATION_REGISTRY)
+                if location == "registry":
+                    payload[field] = True
+                else:
+                    payload["records"][0][field] = "sha256:" + ("0" * 64)
+                source_root = self.root / location
+                write_registry(source_root, payload)
+                with self.assertRaises(revocation.RevocationContractError):
+                    revocation.load_revocations(source_root)
+
+    def test_parser_rejects_duplicate_generations_and_invalid_reason_codes(self) -> None:
+        revocation = importlib.import_module("calibration.revocation")
+        for case in ("duplicate", "invalid-reason"):
+            with self.subTest(case=case):
+                payload = deepcopy(REVOCATION_REGISTRY)
+                if case == "duplicate":
+                    payload["records"].append(deepcopy(payload["records"][0]))
+                else:
+                    payload["records"][0]["reason_codes"] = ["not valid"]
+                source_root = self.root / case
+                write_registry(source_root, payload)
+                with self.assertRaises(revocation.RevocationContractError):
+                    revocation.load_revocations(source_root)
+
+    def test_active_generation_is_allowed_and_revoked_generation_has_a_stable_report(self) -> None:
+        revocation = importlib.import_module("calibration.revocation")
+        revocation.require_generation_active(
+            "ghb-calibration-v2",
+            purpose="phase1a",
+            source_root=self.source_root,
+        )
+
+        with self.assertRaises(revocation.GenerationRevoked) as raised:
+            revocation.require_generation_active(
+                "ghb-calibration-v1",
+                purpose="phase1a",
+                source_root=self.source_root,
+            )
+
+        self.assertEqual(
+            raised.exception.as_report(),
+            {
+                "evidence_commit": "f0934225dedd4c81fc31d838187a02e26861f4ab",
+                "generation": "ghb-calibration-v1",
+                "purpose": "phase1a",
+                "reason_code": "generation_revoked",
+                "reason_codes": [
+                    "hidden_oracle_not_os_isolated",
+                    "attestation_self_proof",
+                    "fixture_oracle_common_authority",
+                ],
+                "record_digest": (
+                    "sha256:"
+                    "127f3e0f02090f52cacd5aa7fa670724b89e250e209a75c36652fdefd1194548"
+                ),
+                "replacement_generation": "ghb-calibration-v2",
+            },
+        )
+
+    def test_v1_phase1a_and_attestation_are_rejected_by_current_entrypoints(self) -> None:
+        for command in ("phase1a", "verify-attestation"):
+            with self.subTest(command=command):
+                completed = run_cli(
+                    command,
+                    self.source_root,
+                    self.state_root / command,
+                )
+                self.assertEqual(completed.returncode, 1, completed.stderr)
+                payload = json.loads(completed.stdout)
+                self.assertEqual(payload["reason_code"], "generation_revoked")
+                self.assertEqual(payload["purpose"], command)
+
+    def test_ambiguous_preflight_is_rejected_before_state_is_read(self) -> None:
+        state_root = self.state_root / "preflight"
+        completed = run_cli("preflight", self.source_root, state_root)
+
+        self.assertEqual(completed.returncode, 1, completed.stderr)
+        self.assertEqual(
+            json.loads(completed.stdout)["reason_code"],
+            "generation_revoked",
+        )
+        self.assertFalse(state_root.exists())
+
+    def test_copied_v1_attestation_in_v2_directory_remains_revoked(self) -> None:
+        legacy_state = self.root / "legacy-v1"
+        replay = run_cli("historical-replay", self.source_root, legacy_state)
+        self.assertEqual(replay.returncode, 0, replay.stderr)
+
+        copied_state = self.root / "ghb-calibration-v2"
+        shutil.copytree(
+            legacy_state / "phase1a" / "attestation",
+            copied_state / "phase1a" / "attestation",
+        )
+        completed = run_cli(
+            "verify-attestation",
+            self.source_root,
+            copied_state,
+        )
+
+        self.assertEqual(completed.returncode, 1, completed.stderr)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload["reason_code"], "generation_revoked")
+        self.assertEqual(payload["generation"], "ghb-calibration-v1")
+
+    def test_historical_replay_cannot_recover_qualification_semantics(self) -> None:
+        revocation = importlib.import_module("calibration.revocation")
+        report = {"phase1b_eligible": True, "claim_level": "M0"}
+
+        result = revocation.historical_replay_report(report)
+
+        self.assertEqual(result["generation_status"], "revoked")
+        self.assertFalse(result["attestation_allowed"])
+        self.assertEqual(result["phase1b_readiness"], "blocked")
+        self.assertFalse(result["m0_independent_established"])
+        self.assertNotIn("phase1b_eligible", result)
+        self.assertTrue(report["phase1b_eligible"])
+
+
+if __name__ == "__main__":
+    unittest.main()
