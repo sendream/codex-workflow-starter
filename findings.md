@@ -1,73 +1,55 @@
 # Findings
 
-## Context
+## Active Task
 
-- Active task id: `20260726-harness-phase1a-hardening`
-- Scope：只修订 Phase 1A Hardening 设计和状态权威；不修改实验实现。
+- Active task id: `20260726-harness-phase1a-hardening-plan`
+- 本文件只记录新 implementation plan 的依据、决策和剩余风险。
 
-## Key Findings
+## Verified Findings
 
-| id | finding | implication |
-|---|---|---|
-| H-F1 | Candidate 退出后留下的 Workspace 仍可包含 symlink、hardlink、FIFO 或路径竞态。 | Host 必须从预持有 dirfd 生成 no-follow 安全快照，不能直接重读路径。 |
-| H-F2 | “raw artifact” 若不封闭，`eligible/killed/status/summary` 仍可被伪装成 Gate 输入。 | 建立叶子 Artifact allowlist 与 Claim→Gate→Leaf 单向 DAG。 |
-| H-F3 | 同一业务实现分别包装成 Evaluator 和 Verifier 仍会共同失败。 | A/B 只共享 canonical JSON、Schema 数据、Registry 数据和 digest primitive；可执行 Predicate 分离。 |
-| H-F4 | v1 仅写“历史保留”不会阻止入口继续消费。 | 需要 machine-readable revocation，并让所有资格入口 fail-closed。 |
-| H-F5 | 第三方只复核四个 Critical Oracle，不能证明整个 TCB 的 M0 独立性。 | I1/I2 分栏；本轮全局 `m0_independent_established=false`。 |
-| H-F6 | 根三文件曾使用 `Task id/Lifecycle`，任务解析器返回 task_id=null、risk unknown。 | 恢复精确 `Active task id/Lifecycle state/Next Action`、high risk 和 strict appendices。 |
-| H-F7 | bwrap 只能提供本地实验边界，不能自动提供资源、FD、RPC 或 Host Snapshot 安全。 | 固定 namespace、resource、FD、RPC 和 safe-snapshot 合同；不可验证时禁用对应主张。 |
-| H-F8 | v1 四个 Schema 硬编码 version 1，直接原地扩展会破坏历史语义。 | 保留四个 family，分 `schemas/v1` 与 `schemas/v2`，由 Suite Manifest 选择。 |
-| H-F9 | 红队认可 Base+Delta 减少 Fixture 税，但它与安全修复无因果依赖。 | 生成文件压缩后置，不作为 Phase 1B 解锁条件。 |
-
-## Errors and Failed Approaches
-
-| attempt | result | correction |
-|---|---|---|
-| 用 Candidate 退出替代安全文件读取 | 仍存在 post-exit path reinterpretation | descriptor-relative safe snapshot |
-| 用 Producer 的 pass/status 作为 Gate 证据 | 循环自证 | 叶子事实 + A/B 独立重算 |
-| 用第三方 Critical Oracle 复核代表全局 M0 | 覆盖范围不足 | Review Record 绑定 covered tasks；全局 M0 保持 false |
-| 将根状态压缩为自然语言短摘要 | 机器字段丢失 | 保持薄文档，但恢复严格结构 |
+| id | finding | local evidence | disposition |
+|---|---|---|---|
+| P-F1 | 最新外部审核方向正确但覆盖不完整，不能替代上一轮 I1–I5。 | Hardening 规格、上一轮独立复审与最新反馈交叉核对 | 合并而非覆盖 |
+| P-F2 | v1 CLI 仍直接暴露 `phase1a`、`verify-attestation` 和 `phase1b_eligible`。 | `runner/calibration/cli.py`、`deterministic.py:1711-1756` | Task 0 首先机械撤销 |
+| P-F3 | “只挂载 Python 所需路径”不是机器合同。 | Hardening §4.1 只有原则，尚无 Runtime Closure 文件 | Task 2 冻结完整 Closure |
+| P-F4 | “一次请求一次响应”未明确多个 Hidden Case 是否共用进程。 | Hardening §4.3–4.4 | Task 3 默认一 Case 一 Namespace |
+| P-F5 | 当前 Gate Leaf allowlist 没有独立 Authority Input 类型。 | Hardening §5.1、上一轮复审 I1 | Tasks 1、7、8 分离两类输入 |
+| P-F6 | I2 Record 若绑定承载自身的 HEAD 会自失效。 | Hardening §6.4、上一轮复审 I2 | Task 1 绑定 reviewed authority tree |
+| P-F7 | Formal v2 write-once、Host Audit 和 resource provenance 必须是代码状态机。 | 上一轮复审 I3–I5 | Tasks 1、3–5 |
+| P-F8 | 根状态此前仍写 push/review planned。 | 已归档的根三文件 | 先修正并归档，再建立新任务 |
+| P-F9 | `reviewed` 不是当前 Workflow 接受的 Lifecycle 值。 | `validate-task-closeout.py` 的 VALID_LIFECYCLE_STATES | 当前计划使用 `ready_to_submit` |
 
 ## Decisions
 
-| decision | rationale |
-|---|---|
-| Hardening 作为 v2.4 窄范围安全勘误 | 不新增 v2.5 架构对象，同时给冲突语义唯一优先级。 |
-| v1 标记 revoked | 保留历史可复验性，但阻止其继续承担资格证据。 |
-| 正式 v2 只在全部 Authority 冻结后铸造 | 防止开发运行和正式证据混合。 |
-| Host Snapshot 纳入 TCB | Grader 在 Host 上运行不等于 Candidate 输出可信。 |
-| 最终报告只消费 Verifier B | Producer/Evaluator A 自报只能用于诊断。 |
-| Phase 1B 保持 blocked | 本轮没有 M0 独立性、模型授权或 Phase 1B 授权。 |
+| id | decision | reason |
+|---|---|---|
+| P-D1 | 不发布 v2.5 规格。 | 新发现均是实施合同，不需要扩大理论对象。 |
+| P-D2 | 新计划固定 12 个 Task，Task 0 是 v1 revocation。 | 先消除仍可执行的虚假资格入口。 |
+| P-D3 | Runtime Closure 是 JSON-compatible YAML Authority，不是新领域 Schema。 | 保持四个 Schema family 和低平台税。 |
+| P-D4 | Hidden Case 默认 Fresh Executor；Phase 1A 拒绝 stateful sequence。 | 消除 Module Cache、`/tmp`、顺序和后台进程通道。 |
+| P-D5 | Resource enforcement 选择 user systemd/cgroup + RLIMIT + bwrap tmpfs + Host monitor。 | 当前 WSL2 已有 bwrap、cgroup v2 和运行中的 user systemd；不可验证时 fail-closed。 |
+| P-D6 | Safe Snapshot 优先 `openat2`，只在 `ENOSYS` 时 descriptor-relative fallback。 | 防止 symlink、magic link、mount crossing 和 TOCTOU。 |
+| P-D7 | Control Audit 使用 Host Broker Event；Candidate JSON 永不具权威。 | 关闭 scripted/audit self-report。 |
+| P-D8 | Verifier B 是最终报告唯一来源。 | 避免 Gate Producer、Claim Producer 和 Attestation Writer 循环自证。 |
+| P-D9 | 不在本计划压缩旧 137 个 v1 Fixture。 | 安全语义与机械减法分开，降低同一变更风险。 |
 
-## Reviewer Assessment
+## External Evidence Check
 
-| item | value |
-|---|---|
-| Review source | 用户授权的独立只读设计审核 |
-| Reviewed base | `fc2dfc9937f36d010ae0b096e1f4780199ff8125` |
-| Verdict | not ready for writing-plans |
-| Accepted scope | C1–C5、I1–I4 和 Minor 术语修复 |
-| Explicit defer | Fixture 物理压缩、完整平台、Phase 1B、模型调用 |
+- Bubblewrap 官方说明其不是预制安全策略，保护程度由调用参数决定；支持冻结 Runtime Closure。
+- SLSA v1.2 要求按预定义 Expectations 验证 Artifact/Provenance；支持 Authority Input 与当前 Revocation Policy。
+- `openat2(2)` 的 `RESOLVE_BENEATH/NO_SYMLINKS/NO_MAGICLINKS/NO_XDEV` 支持安全 Snapshot 路径解析。
+- 外部资料只支持设计原则，不证明本仓库实现或 M0。
 
-## Remaining Risks
+## Deferred Risks
 
-- `bwrap`、Kernel 与 WSL2 能力必须在新 generation 中绑定，不能外推跨平台安全。
-- 同一仓库中的双实现仍不是组织级独立验证；I2 Review Record 只描述实际覆盖。
-- 规格通过不等于实现通过，尤其不能证明真正 Hidden Oracle 隔离。
-- 本轮未实现 revocation parser、safe snapshot、Verifier B 或任何新 Mutation。
+- user systemd/cgroup 与额外 RPC FD 的组合必须在 Task 3 用真实集成测试证明；当前只有能力发现。
+- Workspace file-count Host monitor 是本地实验控制，不构成恶意内核或完整 DoS 保证。
+- 四个 Critical Oracle 的 I2 复核仍未发生。
+- Evaluator/Verifier/Sandbox/其余 Task 未获得组织独立审阅，因此全局 M0 固定为 false。
+- Base + Delta 和 tracked Fixture 缩减继续后置。
 
 ## Knowledge Promotion
 
 | target | decision | relation | action | source | trust level | refresh when | landing evidence | reason / owner |
 |---|---|---|---|---|---|---|---|---|
-| `docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md` | none | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | 当前仅是待实现并待复审的任务规格，不提升为 starter-pack 长期知识；owner=lsy |
-
-## Reboot Facts
-
-- Active task id: `20260726-harness-phase1a-hardening`
-- Branch: `main`
-- Revision base: `fc2dfc9937f36d010ae0b096e1f4780199ff8125`
-- Phase 1B: `blocked`
-- Model calls: `0`
-- Next authority gate: 修订验证、提交推送、独立复审；之后才决定是否编写新 writing-plan。
-- Historical Task 0–12：`.agents/tasks/20260725-generic-harness-benchmark-design/`
+| none | none | none | none | current planning task | local-plan-only | implementation evidence exists | none | 本轮没有可提升为长期项目知识的新运行事实；owner=lsy |

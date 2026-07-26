@@ -2,61 +2,59 @@
 
 ## Current Status
 
-- Active task id: `20260726-harness-phase1a-hardening`
-- Lifecycle state: `in_progress`
-- Base: `fc2dfc9937f36d010ae0b096e1f4780199ff8125`
+- Active task id: `20260726-harness-phase1a-hardening-plan`
+- Lifecycle state: `ready_to_submit`
+- Base: `d5fac953af11a64928ee10862ed0434925b413ed`
+- Phase 1A v2 implementation: `not-started`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 提交并推送已验证的 Hardening 修订，然后对新 Head 发起独立复审。
+- Next Action: 完成计划自审与仓库校验，然后等待用户选择执行方式并另行授权。
 
 ## Workflow Trace
 
 | step | status | evidence |
 |---|---|---|
-| review_intake | pass | 独立审核返回 C1–C5、I1–I4；逐项与现有规格和本地解析器核对 |
-| authority_scope | pass | 用户授权“先修订然后再次推送送审”；未授权实现或模型调用 |
-| specification_revision | pass | `docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md` |
-| root_state_repair | pass | `task_plan.md`、`findings.md`、`progress.md` |
-| strict_validation | pass | strict migration、Knowledge Promotion validator、源仓库自检均 exit 0 |
-| commit_push | planned | 仅在验证通过后执行 |
-| independent_rereview | planned | 新 Head 的只读审核 |
+| review_intake | pass | 最新外部审核与上一轮独立复审已逐项交叉验证 |
+| local_reproduction | pass | 旧 CLI/`phase1b_eligible` 和根状态漂移已本地确认 |
+| prior_task_archive | pass | `.agents/tasks/20260726-harness-phase1a-hardening/` |
+| implementation_plan | pass | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` |
+| root_state_rollover | pass | 新 plan-only task id、风险、范围和验收矩阵 |
+| plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
+| repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
+| implementation | not-authorized | 未修改实验实现 |
+| commit_push | not-authorized | 本轮用户只同意 writing-plan |
 
 ## Changed Files Manifest
 
 | path | change | reason |
 |---|---|---|
-| `docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md` | modify | 关闭 safe snapshot、leaf evidence、generation、I2 和 TCB 阻断 |
-| `docs/superpowers/specs/2026-07-25-harness-change-assurance-calibration-design.md` | modify | 声明窄范围安全勘误优先级 |
-| `docs/superpowers/specs/2026-07-25-harness-trajectory-evidence-contract-design.md` | modify | 声明 Evidence 安全勘误边界 |
-| `docs/superpowers/specs/2026-07-22-harness-workflow-final-architecture.md` | modify | 更新权威导航 |
-| `docs/superpowers/plans/2026-07-26-harness-change-assurance-phase-0-2.md` | modify | 标记 v1 计划 historical/superseded |
-| `task_plan.md`、`findings.md`、`progress.md` | modify | 恢复高风险机器状态和可追踪验收 |
+| `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | add | 新的 12-Task TDD 实施计划 |
+| `.agents/tasks/20260726-harness-phase1a-hardening/` | add archive | 保存上一设计任务的参考历史 |
+| `task_plan.md` | replace active state | 新 plan-only Requirement/Scenario/Verification |
+| `findings.md` | replace active findings | 合并审核判断、实施决策和剩余风险 |
+| `progress.md` | replace active progress | 记录计划产出与未授权边界 |
 
 ## Validation
 
 | check | result | evidence |
 |---|---|---|
-| Review findings reproduced | pass | 当前规格确有 post-exit path、自证、v1 撤销和根状态解析缺口 |
-| `bwrap` capability discovery | pass | `/usr/bin/bwrap` 0.9.0 help/man 显示 namespace、userns disable、cap drop、tmpfs size |
-| Strict active-task migration | pass | task id 一致；risk=high；impact=file-linked；strict=true；无 error/warning |
-| Knowledge Promotion validator | pass | decision_rows=1；strict=true；无 error/warning |
-| Markdown/diff checks | pass | `git diff --check` exit 0 |
-| Source workflow self-check | pass | 127 tests、正向/反向 eval、临时 full overlay、源根状态与 archive hygiene 全部完成；仅既有 legacy archive warning |
+| Plan scope | pass | 12 Tasks；无实现写入 |
+| Spec coverage | pass | 14 组 Hardening/审核关键合同全部命中 |
+| Placeholder scan | pass | 无 TBD/TODO/FIXME/模糊占位符 |
+| Interface consistency | pass | Sandbox Context、RPC 前置和 Task consumes/produces 已校正 |
+| Strict active-task migration | pass | task id 一致；risk=high；impact=file-linked；strict=true |
+| Knowledge Promotion validator | pass | self-check 中 strict row=`none` |
+| Source workflow self-check | pass | 127 tests、正反 eval、临时 full overlay 和 archive hygiene；仅既有 legacy warning |
+| Markdown/diff checks | pass | self-check 内 `git diff --check` exit 0 |
 
 ## Requirement Reconciliation
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
-| H1–H4 | 修订核心安全与证据语义 | 规格已写，尚未实现 | design-satisfied |
-| H5–H6 | 收紧 I2、Schema 和 Generation | 规格已写，尚未实现 | design-satisfied |
-| H7 | 不扩张到实现和模型 | 未发生越界写入或调用 | satisfied |
-| H8 | 恢复 high-risk 机器状态 | strict migration 与 self-check 通过 | satisfied |
-
-## Reviewer Assessment
-
-| review_id | verdict | main disposition | next review |
-|---|---|---|---|
-| phase1a-hardening-spec-review-1 | not-ready-for-writing-plans | 接受全部 Critical；按最小修订关闭，不新增平台 | 推送修订 Head 后重新审核 |
+| P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | 已进入 Tasks 0、2、3 | plan-satisfied |
+| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | 已进入 Tasks 1、4、7、8 | plan-satisfied |
+| P7 | 保持低税、后置平台和 Phase 1B | Explicit Deferred Work 已写 | plan-satisfied |
+| P8 | TDD、文件、接口、命令、预期、commit | 12 个 Task 均使用统一结构 | plan-satisfied |
 
 ## Review / Audit Boundary
 
@@ -64,9 +62,9 @@
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user message: 同意先修订然后再次推送送审 |
-| Allowed write scope | Hardening/authority docs and root task state |
-| Prohibited actions | experiment implementation / model call / Phase 1B / starter-pack / business project / deploy |
+| Authorization source | user message: 同意你的建议 |
+| Allowed write scope | implementation plan、根三文件和上一任务 archive |
+| Prohibited actions | experiment implementation / model call / Phase 1A v2 run / Phase 1B / starter-pack / business project / push |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
@@ -76,9 +74,9 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | high-risk specification revision; prior Head was reviewed and the revised Head will be reviewed only after push |
-| Authorization scope | none |
-| Authorization source | user message authorizes post-push review, not a reviewer start on the uncommitted revision |
+| Reason | 本轮只把两份已经完成的独立审核转成实施计划，不产生实验实现或资格状态迁移；计划交付前执行本地规格覆盖和机器校验 |
+| Authorization scope | not-needed |
+| Authorization source | not-needed |
 | Start required | no |
 | Runtime policy status | not-needed |
 | Start result | not-needed |
@@ -92,33 +90,35 @@
 | Packet validator command | not-needed |
 | Packet validator exit code | not-needed |
 | Packet validator artifact | not-needed |
-| Review focus | security |
+| Review focus | plan-coverage |
 | Secret handling | metadata-only |
-| Verdict | needs-more-evidence |
-| Disposition | deferred |
-| Fallback | local deterministic specification checks before post-push independent review |
+| Verdict | not-needed |
+| Disposition | local-self-review |
+| Fallback | 用户授权执行后按任务逐项代码审阅 |
 
 ## Final Evidence Ledger
 
 | acceptance_id | scenario_id | case_class | final_status | artifact | supplemental_evidence | notes |
 |---|---|---|---|---|---|---|
-| H-A1 | H-S1 | positive | PASS | `docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md` | `task_plan.md` | revocation 与 dev/formal generation 合同已写 |
-| H-A2 | H-S2 | negative | PASS | `docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md` | `findings.md` | safe snapshot、FD/mount/RPC/resource 与竞态负例已写 |
-| H-A3 | H-S3 | negative | PASS | `docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md` | `findings.md` | leaf allowlist、派生禁入、A/B 和四态真值表已写 |
-| H-A4 | H-S4 | boundary | PASS | `docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md` | `progress.md` | 三项 Phase 1B blocker 与全局 M0=false 已写 |
-| H-A5 | H-S5 | positive | PASS | `.agent-state/runs/20260726-phase1a-hardening-root-validation-pass/manifest.json` | `progress.md` | strict migration exit 0 的结构化摘要已记录在 Validation |
-| H-A6 | H-S1,H-S5 | positive | PASS | `progress.md` | `starter-pack/scripts/verify-workflow-self-check.sh` | self-check exit 0；范围见 Validation |
+| P-A1 | P-S1 | negative | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `findings.md` | v1 revocation 固定为 Task 0 |
+| P-A2 | P-S2 | boundary | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `findings.md` | Closure/Fresh Executor 已写 |
+| P-A3 | P-S3 | negative | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `task_plan.md` | Authority/A-B/I2/write-once 已写 |
+| P-A4 | P-S4 | negative | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `findings.md` | Snapshot/Broker/RPC/resource 已写 |
+| P-A5 | P-S5 | positive | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `task_plan.md` | Oracle/Mutation/v2 blocked report 已写 |
+| P-A6 | P-S6 | boundary | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `progress.md` | 14 组覆盖与占位符/接口检查通过 |
+| P-A7 | P-S1,P-S6 | positive | PASS | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` | `progress.md` | self-check exit 0；127 tests；Workflow source self-check passed |
 
 ## Diff-to-Plan
 
 | item | disposition | reason |
 |---|---|---|
-| Base+Delta Fixture 压缩 | deferred | 与当前安全修复无因果依赖，避免扩大同一提交 |
-| v2 实现代码 | deferred | 用户本轮只授权修订、推送和送审 |
-| Phase 1B/model trial | prohibited | 全局 M0 未建立且无用户授权 |
+| Runtime implementation | prohibited | 本轮只有 writing-plan 授权 |
+| Base+Delta v1 Fixture migration | deferred | 与安全修复分开 |
+| I2 external review | deferred | v2 Authority 尚未实现 |
+| Phase 1B/model trial | prohibited | M0 未建立且无用户授权 |
 
 ## Handoff
 
-- 当前规格修订不是 M0 证据。
-- 推送后只进行只读审核，不执行 v2 Runner。
-- 新 writing-plan 必须替代 v1 计划，且以本 Hardening 安全勘误为优先权威。
+- Plan completion is not M0 evidence.
+- New execution authorization must name this plan and keep Phase 1B/model calls prohibited.
+- Push and external review are separate later authorizations.
