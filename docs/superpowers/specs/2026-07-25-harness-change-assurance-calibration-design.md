@@ -6,6 +6,8 @@
 >
 > 权威边界：本文件定义 [通用 Harness Benchmark v2.4](2026-07-25-generic-harness-benchmark-design.md) 的首个可实施切片，并由 [Harness Trajectory Evidence Contract v2.4](2026-07-25-harness-trajectory-evidence-contract-design.md) 补充轨迹证据语义。当前只覆盖 Phase 0–2 的科学合同、8 个校准任务和测量系统资格。20 个 GHB-Core 任务、38 个 GHB-Evolve scenario、模型诊断、反事实重放、真实项目 probation 和 SQLite canonical writer 均不属于本切片。
 >
+> 安全勘误：[Phase 1A Hardening](2026-07-26-harness-phase1a-hardening-design.md) 在执行隔离、Gate/Attestation、Oracle 独立性、Generation 生命周期和停止门上优先。`ghb-calibration-v1` 已撤销为历史 Replay Evidence；后续实现不得继续按 v1 operational isolation 或自报 Gate 语义执行。
+>
 > 影响声明：本轮只修改设计、研究和根状态文件；不修改 starter-pack base/full/global，不实现 runner、grader、任务、Evolver、telemetry 或数据库，不安装 Harbor/Docker 等依赖，也不进入业务项目。
 
 ## 1. 决策与定位

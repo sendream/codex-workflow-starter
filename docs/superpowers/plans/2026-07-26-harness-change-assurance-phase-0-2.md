@@ -1,6 +1,8 @@
 # Harness Change Assurance Phase 0–2 Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+>
+> **Historical / superseded:** 本计划已产出 `ghb-calibration-v1`，但该 generation 因 Hidden Oracle 隔离、Attestation 自证和 Fixture/Oracle 同源问题被撤销。不得继续执行本计划的剩余 Task，也不得把 v1 Artifact 用作 M0/M1/Qualification 证据。后续 writing-plan 必须以 [Phase 1A Hardening](../specs/2026-07-26-harness-phase1a-hardening-design.md) 为窄范围安全勘误权威。
 
 **Goal:** 构建一个纯本地、可复算、先校准测量仪器的 Harness Change Assurance 内核，先证明 8 个 `K-*` 任务及其五类 Arm 能可靠识别已知效应，再为固定模型和环境/统计校准提供受控入口。
 

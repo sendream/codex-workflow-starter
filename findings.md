@@ -1,38 +1,73 @@
 # Findings
 
-## Active Findings
+## Context
+
+- Active task id: `20260726-harness-phase1a-hardening`
+- Scope：只修订 Phase 1A Hardening 设计和状态权威；不修改实验实现。
+
+## Key Findings
 
 | id | finding | implication |
 |---|---|---|
-| H-F1 | Public Test 可读取同一 `episode_root` 下的 Hidden Oracle、Runner-private 和 Canary 环境变量。 | v1 目录与 `chmod` 不是安全边界；Phase 1B 保持阻断。 |
-| H-F2 | 负向复现中，0/8 Task 合格且 Critical Mutation 全未杀死，仍得到 valid Attestation 和成功 rebuild。 | `instrument-pass` 与硬编码 Gate status 必须删除；Verifier 必须重算业务 Predicate。 |
-| H-F3 | `TaskSpec` 同时定义 Task、Arm 实现、Public/Hidden Test、Harness 和机制，Evidence 又来自 scripted events。 | v1 只支持 generated-fixture conformance，不支持独立 Instrument Validity。 |
-| H-F4 | 90 个既有测试全部通过仍未发现 H-F1/H-F2。 | 新测试必须验证真实隔离和语义拒绝，不能只验证摘要或固定标签。 |
-| H-F5 | `/usr/bin/bwrap` 在当前 WSL2 主机可用，最小 namespace 自检退出码为 0。 | 可在不安装软件的前提下建立 Phase 1A 实验隔离；缺失时必须 fail-closed。 |
-| H-F6 | Hidden Test 与 Candidate 代码在同一解释器/namespace 中执行，即使 Agent 阶段先退出，Candidate 仍可能读取测试源码。 | Hidden Case/Expected 必须留在 Host Grader，Candidate 只接收调用输入并返回结果。 |
-| H-F7 | 单纯把同一生成器拆成多个文件不会形成独立性。 | 本轮只声称 I1 独立实现路径；I2 仍需第三方审阅。 |
-| H-F8 | 以固定行数约束 Runner 缺乏构念依据。 | 规模治理改用 TCB、generated diff fan-out、重复真值和审阅面。 |
+| H-F1 | Candidate 退出后留下的 Workspace 仍可包含 symlink、hardlink、FIFO 或路径竞态。 | Host 必须从预持有 dirfd 生成 no-follow 安全快照，不能直接重读路径。 |
+| H-F2 | “raw artifact” 若不封闭，`eligible/killed/status/summary` 仍可被伪装成 Gate 输入。 | 建立叶子 Artifact allowlist 与 Claim→Gate→Leaf 单向 DAG。 |
+| H-F3 | 同一业务实现分别包装成 Evaluator 和 Verifier 仍会共同失败。 | A/B 只共享 canonical JSON、Schema 数据、Registry 数据和 digest primitive；可执行 Predicate 分离。 |
+| H-F4 | v1 仅写“历史保留”不会阻止入口继续消费。 | 需要 machine-readable revocation，并让所有资格入口 fail-closed。 |
+| H-F5 | 第三方只复核四个 Critical Oracle，不能证明整个 TCB 的 M0 独立性。 | I1/I2 分栏；本轮全局 `m0_independent_established=false`。 |
+| H-F6 | 根三文件曾使用 `Task id/Lifecycle`，任务解析器返回 task_id=null、risk unknown。 | 恢复精确 `Active task id/Lifecycle state/Next Action`、high risk 和 strict appendices。 |
+| H-F7 | bwrap 只能提供本地实验边界，不能自动提供资源、FD、RPC 或 Host Snapshot 安全。 | 固定 namespace、resource、FD、RPC 和 safe-snapshot 合同；不可验证时禁用对应主张。 |
+| H-F8 | v1 四个 Schema 硬编码 version 1，直接原地扩展会破坏历史语义。 | 保留四个 family，分 `schemas/v1` 与 `schemas/v2`，由 Suite Manifest 选择。 |
+| H-F9 | 红队认可 Base+Delta 减少 Fixture 税，但它与安全修复无因果依赖。 | 生成文件压缩后置，不作为 Phase 1B 解锁条件。 |
+
+## Errors and Failed Approaches
+
+| attempt | result | correction |
+|---|---|---|
+| 用 Candidate 退出替代安全文件读取 | 仍存在 post-exit path reinterpretation | descriptor-relative safe snapshot |
+| 用 Producer 的 pass/status 作为 Gate 证据 | 循环自证 | 叶子事实 + A/B 独立重算 |
+| 用第三方 Critical Oracle 复核代表全局 M0 | 覆盖范围不足 | Review Record 绑定 covered tasks；全局 M0 保持 false |
+| 将根状态压缩为自然语言短摘要 | 机器字段丢失 | 保持薄文档，但恢复严格结构 |
 
 ## Decisions
 
 | decision | rationale |
 |---|---|
-| 新 generation 使用 `ghb-calibration-v2` | Runner、Oracle、Gate 与 Mutation 语义均变化，不能与 v1 合并。 |
-| Phase 1A 使用 `bwrap` fail-closed | 当前路径不披露与权限位不足以隔离真实 Agent/Candidate。 |
-| 不实现通用容器或安全平台 | 本轮只需要一个本地确定性实验边界。 |
-| Independent Oracle 先达到 I1 | 可机械验证独立代码路径；第三方复核后才可能达到 I2。 |
-| 保留 Phase 1B blocked | 用户只授权零模型整改，且外部 Oracle 复核尚未完成。 |
-| 不创建分支/worktree或子 Agent | 仓库规则未授权前两项；当前任务未要求委派。 |
+| Hardening 作为 v2.4 窄范围安全勘误 | 不新增 v2.5 架构对象，同时给冲突语义唯一优先级。 |
+| v1 标记 revoked | 保留历史可复验性，但阻止其继续承担资格证据。 |
+| 正式 v2 只在全部 Authority 冻结后铸造 | 防止开发运行和正式证据混合。 |
+| Host Snapshot 纳入 TCB | Grader 在 Host 上运行不等于 Candidate 输出可信。 |
+| 最终报告只消费 Verifier B | Producer/Evaluator A 自报只能用于诊断。 |
+| Phase 1B 保持 blocked | 本轮没有 M0 独立性、模型授权或 Phase 1B 授权。 |
+
+## Reviewer Assessment
+
+| item | value |
+|---|---|
+| Review source | 用户授权的独立只读设计审核 |
+| Reviewed base | `fc2dfc9937f36d010ae0b096e1f4780199ff8125` |
+| Verdict | not ready for writing-plans |
+| Accepted scope | C1–C5、I1–I4 和 Minor 术语修复 |
+| Explicit defer | Fixture 物理压缩、完整平台、Phase 1B、模型调用 |
 
 ## Remaining Risks
 
-- `bwrap` 是 Linux/WSL2 前置条件，后续跨平台适配不在本轮范围。
-- 独立代码路径仍由同一项目提交，不能替代独立人工复核。
-- 代码型 Hidden Oracle 的窄调用协议需要防止 Candidate 通过进程、文件或输出通道逃逸。
-- Attestation Verifier 若共享过多 Runner 高层逻辑，仍可能产生共同模式故障。
-- Fixture 压缩必须在行为修复之后进行，避免同时改变过多变量。
+- `bwrap`、Kernel 与 WSL2 能力必须在新 generation 中绑定，不能外推跨平台安全。
+- 同一仓库中的双实现仍不是组织级独立验证；I2 Review Record 只描述实际覆盖。
+- 规格通过不等于实现通过，尤其不能证明真正 Hidden Oracle 隔离。
+- 本轮未实现 revocation parser、safe snapshot、Verifier B 或任何新 Mutation。
 
-## Historical Record
+## Knowledge Promotion
 
-- Phase 0–1A v1 的完整计划、发现和进度已归档在 `.agents/tasks/20260725-generic-harness-benchmark-design/`。
-- 当前权威 Hardening 规格：`docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md`。
+| target | decision | relation | action | source | trust level | refresh when | landing evidence | reason / owner |
+|---|---|---|---|---|---|---|---|---|
+| `docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md` | none | not-needed | not-needed | not-needed | not-needed | not-needed | not-needed | 当前仅是待实现并待复审的任务规格，不提升为 starter-pack 长期知识；owner=lsy |
+
+## Reboot Facts
+
+- Active task id: `20260726-harness-phase1a-hardening`
+- Branch: `main`
+- Revision base: `fc2dfc9937f36d010ae0b096e1f4780199ff8125`
+- Phase 1B: `blocked`
+- Model calls: `0`
+- Next authority gate: 修订验证、提交推送、独立复审；之后才决定是否编写新 writing-plan。
+- Historical Task 0–12：`.agents/tasks/20260725-generic-harness-benchmark-design/`

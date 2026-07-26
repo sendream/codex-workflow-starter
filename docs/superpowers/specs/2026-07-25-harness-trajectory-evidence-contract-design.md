@@ -6,6 +6,8 @@
 >
 > 适用范围：本文件是 [Harness Change Assurance Calibration-first v2.4](2026-07-25-harness-change-assurance-calibration-design.md) 的 Phase 0 证据合同，定义如何把受控运行中的失败、恢复、正确拒绝和安全停止转换为可溯源证据，并严格分离事实、归因、主张、资格和授权。
 >
+> 安全勘误：[Phase 1A Hardening](2026-07-26-harness-phase1a-hardening-design.md) 对 v2 后续实现的安全快照、叶子 Artifact、独立 Gate 重算、Schema family 和 generation 撤销语义优先；本文件未被勘误的 Evidence 语义继续有效。
+>
 > 非目标：不实现 HarnessFix 四 Agent Pipeline、OpenTelemetry SDK/Collector 或完整 Assurance Case Runtime，不新增在线自修复、数据库、后台服务或默认全量 trace，不把历史失败直接注入 Task Agent。
 
 ## 1. 决策与命名

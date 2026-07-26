@@ -4,7 +4,7 @@
 >
 > 状态：已获架构确认；本文件是后续改造的**权威目标设计**，不是运行时指令，也不直接改变 `starter-pack/` 行为。
 >
-> 与后续规格的关系：本文件取代 [工作流成本优化目标设计（v2）](2026-07-22-workflow-cost-optimization-design.md) 作为工作流总体架构入口；[通用 Harness Benchmark v2.4](2026-07-25-generic-harness-benchmark-design.md) 负责 Core/Evolve 目标协议，[Harness Change Assurance Calibration-first v2.4](2026-07-25-harness-change-assurance-calibration-design.md) 负责首个 Phase 0–2 实施边界、Predicate Registry、Trial Crosswalk、Arm Manipulation、AssuranceClaimResult 与 Attestation，[Harness Trajectory Evidence Contract v2.4](2026-07-25-harness-trajectory-evidence-contract-design.md) 负责观测事实、覆盖、部分序、失败/恢复/正确拒绝与组件锚点，[Workflow Observability Store](2026-07-25-workflow-observability-store-design.md) 负责项目观测与存储。流程税审计和 48-trial 实验仍保留为不可改写的历史证据。
+> 与后续规格的关系：本文件取代 [工作流成本优化目标设计（v2）](2026-07-22-workflow-cost-optimization-design.md) 作为工作流总体架构入口；[通用 Harness Benchmark v2.4](2026-07-25-generic-harness-benchmark-design.md) 负责 Core/Evolve 目标协议，[Harness Change Assurance Calibration-first v2.4](2026-07-25-harness-change-assurance-calibration-design.md) 负责首个 Phase 0–2 实施边界、Predicate Registry、Trial Crosswalk、Arm Manipulation、AssuranceClaimResult 与 Attestation，[Harness Trajectory Evidence Contract v2.4](2026-07-25-harness-trajectory-evidence-contract-design.md) 负责观测事实、覆盖、部分序、失败/恢复/正确拒绝与组件锚点，[Phase 1A Hardening](2026-07-26-harness-phase1a-hardening-design.md) 作为隔离、Gate/Attestation、Oracle 和 Generation 的窄范围安全勘误，[Workflow Observability Store](2026-07-25-workflow-observability-store-design.md) 负责项目观测与存储。流程税审计和 48-trial 实验仍保留为不可改写的历史证据。
 > 适用范围：仅限本多项目工作流方案仓库。未经逐项目授权，不修改全局 Codex Home、真实业务项目、部署或外部系统。
 
 ## 1. 执行摘要

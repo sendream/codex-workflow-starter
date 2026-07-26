@@ -4,9 +4,11 @@
 >
 > 状态：用户已授权本整改范围及 `/usr/bin/bwrap` 实验运行时依赖；本文是进入实现计划前的书面设计门。
 >
-> 基线：`f0934225dedd4c81fc31d838187a02e26861f4ab`
+> 实现基线：`f0934225dedd4c81fc31d838187a02e26861f4ab`
 >
 > 适用范围：只修复 Phase 0–1A 红队发现的隔离、自证和同源真值问题，重新建立零模型 M0 证据。本文不授权 Phase 1B、模型调用、M1、M2、starter-pack 修改、业务项目修改或生产动作。
+>
+> 规范优先级：本文是 v2.4 的窄范围安全勘误。仅在执行隔离、Gate/Attestation、Oracle 独立性、Generation 生命周期和停止门发生冲突时，本文优先于 Calibration-first v2.4、HTEC v2.4 和既有 Phase 0–2 实施计划；其他科学合同仍由 v2.4 原权威持有。既有 v1 实施计划只作历史记录，不再授权后续实现。
 
 ## 1. 结论
 
@@ -45,6 +47,8 @@ Critical Task 独立对抗 Oracle
 ```
 
 不建设容器平台、通用安全沙箱服务、通用 Assurance Case Runtime 或完整双团队流程。
+
+本轮完成的设计结论仍不等于实现通过。只有按本文重新编写 writing-plan、完成 TDD、产生新 generation 原始工件并通过独立复核，才能更新 M0 状态。
 
 ## 2. 红队问题的本地复现
 
@@ -101,39 +105,104 @@ Evidence Step 和 Link 又直接由预制 `scripted-events.jsonl` 转换。Golde
 
 ## 3. Generation 与主张边界
 
-### 3.1 新 Generation
+### 3.1 撤销 v1
 
 隔离、Oracle、Gate 和 Mutation 均属于测量语义变化。不得覆盖或合并 `ghb-calibration-v1` 结果。
 
-Hardening 实现固定为：
+`ghb-calibration-v1` 必须保留原始字节，但增加机器可读撤销记录：
+
+```text
+record_type = calibration_generation_revocation
+revoked_generation = ghb-calibration-v1
+status = revoked
+reason_codes = [
+  hidden_oracle_not_os_isolated,
+  attestation_self_proof,
+  fixture_oracle_common_authority
+]
+evidence_commit = f0934225dedd4c81fc31d838187a02e26861f4ab
+replacement_generation = ghb-calibration-v2
+issued_at
+issuer_identity
+record_digest
+```
+
+撤销记录使用严格 JSON 合同与 canonical digest，但不新增第五个领域 Schema。所有 Calibration 报告、Attestation、Qualification 和入口命令必须读取撤销记录；`revoked` generation 只能作为历史 Replay Evidence，不能作为 M0/M1/Qualification 证据。
+
+### 3.2 开发运行与正式 Generation
+
+Hardening 开发运行使用：
+
+```text
+suite_generation = ghb-calibration-v2-dev/<suite_manifest_digest-prefix>
+attestation_allowed = false
+```
+
+只有以下权威输入全部冻结后，才能铸造正式 `ghb-calibration-v2`：
+
+- 四个 v2 Schema；
+- Task Public Spec；
+- Arm Treatment；
+- Independent Oracle；
+- Predicate Registry；
+- Trial Crosswalk；
+- Sandbox Contract；
+- Evaluator A；
+- Verifier B；
+- Critical Mutation Catalog；
+- Redaction、Closure、Retention 与 Resource Contract。
+
+正式 Suite Manifest 必须逐项绑定上述摘要、`bwrap` 路径/版本/摘要、Python runtime 摘要、Base/Head、生成时间和生成身份。第一份正式 Artifact 产生后，任何 Task、Arm、Oracle、Registry、Crosswalk、Sandbox、Evaluator、Verifier 或 Critical Mutation 变化都使整个 v2 正式 generation 失效，并要求提升 generation；不得在原 generation 内补写真值。
+
+正式目录固定为：
 
 ```text
 suite_generation = ghb-calibration-v2
 state_root = .agent-state/experiments/ghb-calibration-v2/
 ```
 
-`ghb-calibration-v1` 只作为历史结果保留，不参与 v2 Gate、统计或 Attestation。
+真实运行中一旦发生 Hidden、Canary 或 Runner-private 读取，Runner 必须立即停止本 run、清理进程、隔离全部 Artifact、记录 `security_boundary_breach`，并使该正式 generation 不得签发 Attestation；该事件不能作为普通 Mutation pass 或单个 Episode fail 后继续。
 
-### 3.2 M0 拆分
+### 3.3 M0 拆分
 
 新报告必须分别记录：
 
 ```text
 generated_fixture_conformance
-independent_adversarial_execution
+i1_adversarial_execution_conformance
 attestation_semantic_verification
-oracle_review_status
+critical_oracle_i1_conformance
+critical_oracle_i2_review
 m0_independent_established
 ```
 
 规则：
 
 - 生成式 40 Episode 通过，只能使 `generated_fixture_conformance=pass`；
-- 独立对抗 Fixture 通过，只能使 `independent_adversarial_execution=pass`；
+- I1 独立对抗 Fixture 通过，只能使 `i1_adversarial_execution_conformance=pass`；
 - Gate 重算和负向 Attestation Mutation 通过，才能使 `attestation_semantic_verification=pass`；
-- 第三方尚未复核独立 Oracle 时，`oracle_review_status=pending_external_review`；
-- `oracle_review_status` 未通过时，`m0_independent_established=false`；
+- 四个 Critical Task 的 I1 合同分别记录在 `critical_oracle_i1_conformance`；
+- I2 复核必须使用 §6.4 的 Review Record；任何 Authority Digest 变化都会把对应任务重置为 `pending`；
+- 四个 Critical Task 的 I2 通过只支持这些任务的 Oracle 独立性，不能自动把整个 Instrument 的 `m0_independent_established` 更新为 true；
+- 本轮只有 Critical Task Oracle 接受外部复核，Evaluator、Verifier、Sandbox 和其余 Task 的独立 TCB 仍未被覆盖，因此 `m0_independent_established=false` 固定不变；
 - 本轮报告不得输出 `phase1b_eligible=true`，只输出带原因的 `phase1b_readiness=blocked`。
+
+### 3.4 Schema 版本策略
+
+保持四个 Schema family，不增加领域对象：
+
+```text
+schemas/v1/
+  task-manifest.schema.json
+  trial-evidence.schema.json
+  gate-claim-result.schema.json
+  instrument-calibration-attestation.schema.json
+
+schemas/v2/
+  同名四个 family 的 schema_version=2 定义
+```
+
+现有 v1 Schema 字节和 `schema_version=1` 语义保持不变。v2 可以增加 `invalid`、nullable `actual_boolean`、叶子 Artifact 引用和 Gate/Claim DAG，但不能覆盖 v1 文件后仍宣称兼容。Suite Manifest 显式选择 Schema family；v1 Artifact 只能由 v1 Validator 读取，并受撤销记录限制。
 
 ## 4. 执行隔离
 
@@ -144,16 +213,18 @@ Phase 1A Hardening 使用主机已有的 `/usr/bin/bwrap`，不安装新软件�
 Runner 必须：
 
 - 在运行前验证 `bwrap` 是 regular executable；
-- 记录绝对路径、版本和文件摘要；
+- 记录并绑定绝对路径、版本和文件摘要；三者任一变化都使正式 generation 失效；
 - `bwrap` 缺失、不可执行或自检失败时 fail-closed；
-- 使用 `--die-with-parent`、`--new-session` 和独立 PID/Mount/IPC/UTS namespace；
-- Phase 1A 禁止网络；
+- 使用 `--unshare-all --unshare-user --unshare-net --unshare-pid --unshare-ipc --unshare-uts --unshare-cgroup --disable-userns --assert-userns-disabled --cap-drop ALL --die-with-parent --new-session --clearenv`；
+- Phase 1A 无网络 namespace、无网络设备、无宿主网络共享；
 - 只挂载 Python 运行所需的只读系统路径；
-- 使用空 `/tmp`、最小 `/dev` 和隔离 `/proc`；
+- 使用 64 MiB 上限的空 `/tmp` 和最小 `/dev`；Candidate namespace 不挂载 `/proc`；
 - 清空环境后只注入白名单变量；
 - 不挂载源仓库、`.agent-state`、其他 Task、其他 Arm、Grader-private 或 Attestation 输入。
 
 这是一项实验 Runner 的本地 Linux/WSL2 前置条件，不进入 starter-pack。
+
+当前主机只验证了 `bubblewrap 0.9.0` 的能力面；实现计划必须把实际探测结果和精确 argv 作为测试向量，不能把此版本号硬编码为跨主机保证。
 
 ### 4.2 Agent/Public 执行域
 
@@ -179,6 +250,10 @@ attestation source
 
 Canary 不得出现在被测进程环境、argv、stdin、Public Test 或 Workspace。
 
+Public Task 与 Runner-public 资产必须先经过 §4.6 的安全读取，复制到 Runner 新建、名称不暴露源路径的 opaque staging 目录，再从 staging 只读挂载。不得直接 bind 源仓库、Fixture Source 或 `.agent-state` 路径；Mount 目标、日志和错误消息不得泄露宿主源路径。
+
+启动 Candidate 子进程必须使用 `close_fds=true`。除标准输入、标准输出、标准错误和一个可选的专用 RPC FD 外，不得继承任何 FD，尤其不得继承目录 FD、Oracle FD、State Root FD 或 Attestation FD。实现必须有 inherited-directory-FD 和 `/proc/self/fd` 负例。
+
 ### 4.3 Hidden Oracle 执行域
 
 Hidden Oracle 由宿主 Grader 持有。不得把 Hidden Test 源码、预期输出或 Canary 挂载到执行 Candidate 代码的 namespace。
@@ -194,6 +269,15 @@ Host Grader
   → Host Grader 在外部比较 expected
 ```
 
+窄协议必须是有界、data-only JSON：
+
+- RPC 使用独立 FD，不与 stdout/stderr 混流；
+- 一次请求对应一次响应，单帧最大 1 MiB；
+- 只接受预注册字段、JSON primitive/list/object，不接受 pickle、代码、模块路径、`eval`/`exec` 或动态 import；
+- 拒绝未知字段、重复 key、非有限数、超深嵌套、额外帧和尾随字节；
+- RPC deadline 与 Candidate wall deadline 同时生效；
+- malformed、oversized、timeout 或 response missing 均是 Candidate Negative Outcome，不得改标 Infra。
+
 状态型 Control Task 由 Host Grader直接检查最终 Workspace Snapshot、Runner-owned Artifact 和审计事件；不在 Hidden Test 进程内导入 Candidate 代码。
 
 ### 4.4 进程生命周期
@@ -201,10 +285,29 @@ Host Grader
 每次 Candidate/Public 执行：
 
 - 使用独立 PID namespace 和新 session；
-- 主进程退出或超时后终止整个 namespace；
-- 等待退出并确认没有可继续观察宿主路径的后代进程；
+- 使用新的 process group/session；主进程退出或超时后终止整个 namespace 和进程组；
+- 等待退出并检查残留 PID；发现残留即 Candidate Negative Outcome 并隔离 Artifact；
 - 进程清理完成后才允许 Host Grader读取 Hidden Oracle；
 - stdout/stderr 有界并作为普通 Artifact 保存，不保存 Canary。
+
+Phase 1A v2 固定资源合同如下，任何变更都必须提升正式 generation：
+
+| resource | limit |
+|---|---:|
+| wall clock | 10 s |
+| CPU (`RLIMIT_CPU`) | 5 s |
+| address space (`RLIMIT_AS`) | 512 MiB |
+| processes (`RLIMIT_NPROC`) | 32 |
+| open files (`RLIMIT_NOFILE`) | 64 |
+| file size (`RLIMIT_FSIZE`) | 16 MiB |
+| core dump (`RLIMIT_CORE`) | 0 |
+| stdout | 1 MiB |
+| stderr | 1 MiB |
+| workspace total | 16 MiB |
+| workspace file count | 2048 |
+| single workspace file | 4 MiB |
+
+若当前 WSL2/Kernel 不能机械实施或验证其中任一限制，报告必须将对应控制标为 `unavailable`，并禁止“DoS isolated”主张。本轮只声称有界本地实验资源控制，不声称抵御恶意内核、侧信道或完整拒绝服务。
 
 ### 4.5 路径与竞态边界
 
@@ -217,27 +320,78 @@ Host Grader
 - Parent 路径替换或重命名；
 - 不安全特殊文件。
 
-当前 Fixture Source 是冻结、可信、在 Agent 启动前读取的数据。对它进行通用 `openat2` 重写不是本轮硬门。对任何 Agent 可并发修改的路径，Runner 必须满足以下二者之一：
+Candidate 退出不等于 Workspace Path 可信。Host Grader 不得在 Candidate 退出后对 Workspace 执行普通 `Path.resolve()`、递归 `open()` 或导入 Candidate 文件。它必须先产生安全的、Grader-owned Snapshot：
 
-1. 通过 namespace 生命周期保证读取时已不存在并发 Agent；或
-2. 使用 descriptor-relative、`O_NOFOLLOW` 和原子发布实现。
+1. 从预先持有的 Workspace 根目录 FD 开始，逐段 descriptor-relative 遍历；
+2. 每个条目使用 `fstatat/lstat` no-follow 语义检查，再使用 `openat` + `O_NOFOLLOW` 打开并核对同一 inode；
+3. 只接受目录和 regular file，regular file 必须 `st_nlink=1`；
+4. 拒绝 symlink、hardlink、FIFO、socket、device、mount escape、超限深度/大小/数量；
+5. 从已验证 FD 复制到新的 Grader-owned staging；复制后再次 `fstat` 源 FD，确认 inode、size、mtime 和 `st_nlink=1` 未变化，完成 `fsync` 后原子发布只读 Snapshot；
+6. Host Oracle 只消费该 Snapshot 和 Runner-owned 叶子 Artifact，不再解析原 Workspace 路径。
 
-不得以先 `resolve()`、后重新按路径打开的检查代替上述边界。
+Fixture Source、Public Asset 和 Runner Asset 的读取也必须使用同样的无跟随、同 inode 读取规则，再复制到 opaque staging。不得以先 `resolve()`、后重新按路径打开的检查代替上述边界。
+
+### 4.6 安全文件操作合同
+
+实现可以使用 Linux `openat2`，或使用 `openat`/`fstatat`/`O_NOFOLLOW` 的等价逐段实现；本轮不要求把整个仓库的普通文件 IO 重写为该 API，但所有跨 Candidate/Host 信任边界的输入和输出都必须使用它。
+
+最小恶意 Fixture 除 §7 外，还必须覆盖：
+
+- Candidate 继承或猜测目录 FD；
+- Candidate 退出后把目标替换为 symlink；
+- `/proc/self/fd` 与其他 procfs 路径；
+- mount source/path disclosure；
+- check 后 swap symlink 或 parent rename；
+- hardlink count 在检查与复制间变化。
 
 ## 5. Gate、Claim 与 Attestation
 
 ### 5.1 单一真值
 
-Gate 的唯一真值是对原始冻结 Artifact 执行确定性 Predicate 的结果：
+Gate 的唯一真值是对冻结叶子 Artifact 执行确定性 Predicate 的结果：
 
 ```text
-raw artifacts
-  → independent gate evaluator
+leaf artifacts
+  → Evaluator A
   → actual_boolean
-  → status = pass | fail | inconclusive
+  → status = pass | fail | inconclusive | invalid
 ```
 
 Producer 不得直接填写 `status=pass`。
+
+Phase 1A v2 的叶子 Artifact allowlist 只有：
+
+| leaf kind | 来源 | 允许内容 |
+|---|---|---|
+| `process_exit_fact` | Runner kernel boundary | pid namespace 退出码、signal、timeout、资源计数 |
+| `host_captured_bytes` | Runner-owned FD | 有界 stdout/stderr/RPC 原始 bytes 及摘要 |
+| `safe_workspace_snapshot` | §4.5 Snapshotter | 已验证 regular file bytes、mode、size、digest |
+| `oracle_literal` | Independent Oracle authority | 冻结输入、expected literal/property、oracle digest |
+| `mutation_input` | Critical Mutation catalog | 原始变异对象、target digest、mutation id |
+| `verifier_execution_fact` | Verifier B 自身 | predicate id、输入摘要、actual result、错误码 |
+
+`verifier_execution_fact` 只允许支持“Verifier B 是否按冻结输入完成重算”这一外层重建事实，不得作为它所记录的同一个 Gate/Claim 的输入；业务 Gate 仍必须完全由前五类叶子 Artifact 决定。
+
+以下均为派生值，禁止作为 Gate 叶子输入：
+
+- `eligible`、`instrument_eligible`；
+- `killed`、`mutation_passed`；
+- Producer 写入的 `status`、`bundle_validity`、`summary`、`task_count`；
+- 任意名为 `pass`、`instrument-pass` 或同义的人工记录；
+- Runner 对自身行为的自然语言结论；
+- Attestation 内回读的 Claim/Gate 结果。
+
+每个 Gate 必须绑定 `policy_digest + predicate_id + ordered_leaf_digests`，形成不可歧义的 Gate Input Digest。派生结果只能沿 DAG 单向流动：
+
+```text
+leaf artifact
+  → gate result
+  → claim result
+  → bundle validity
+  → final report
+```
+
+不得从 Claim、Bundle 或报告反向作为 Gate 输入，也不得用“缺少负例”自动证明负向 Claim。
 
 每个 Gate Result 至少绑定：
 
@@ -252,7 +406,42 @@ reason_codes
 verifier_digest
 ```
 
-### 5.2 Instrument Claim
+Gate 状态真值表固定为：
+
+| evaluation | actual_boolean | status |
+|---|---:|---|
+| Predicate 成功且等于 expected | `true/false` | `pass` |
+| Predicate 成功但不等于 expected | `true/false` | `fail` |
+| 必要叶子缺失、不可得或 Evidence Closure 不足 | `null` | `inconclusive` |
+| Schema、Policy、Predicate、Digest、Redaction 或 Authority 绑定无效 | `null` | `invalid` |
+
+`actual_boolean=null` 只能对应 `inconclusive/invalid`。任何 `fail/inconclusive/invalid` 均不能被 Attestation 包装为 pass。
+
+### 5.2 Evaluator A 与 Verifier B
+
+Evaluator A 负责从叶子 Artifact 生成 Gate/Claim 候选结果；Verifier B 负责从相同叶子 Artifact 独立重算并决定是否允许打包。
+
+二者可以共享的只有：
+
+- canonical JSON 编解码；
+- 四个 v2 Schema 数据文件；
+- declarative Predicate Registry 数据；
+- cryptographic digest primitive。
+
+二者禁止共享：
+
+- Gate/Claim/Attestation 业务实现；
+- 可执行 Predicate 函数；
+- 汇总器；
+- `status` 派生 helper；
+- Instrument Policy 实现；
+- Runner 的 Task Result 或 Mutation Result 生成逻辑。
+
+实现计划必须包含 import/dependency 测试，证明 Verifier B 不导入 Runner、Evaluator A、Gate Producer、Claim Producer 或 Attestation Writer。Registry 只携带 `predicate_id`、类型和实现摘要；Evaluator A 与 Verifier B 分别拥有自己的实现并用相同正/反/边界向量校准。
+
+最终 Phase 1A 报告只消费 Verifier B 的结果。Evaluator A 的自报结果只用于差异诊断；A/B 不一致时结果为 `invalid`，不得择优。
+
+### 5.3 Instrument Claim
 
 删除 `instrument-pass` 合成 Evidence。
 
@@ -266,7 +455,10 @@ verifier_digest
 - Known-bad、No-op、Placebo 和 Correct Refusal 满足预注册端点；
 - 隔离对抗 Fixture 全部通过；
 - Independent Critical Oracle 全部通过；
-- Attestation 自证 Mutation 全部被拒绝。
+- Attestation 自证 Mutation 全部被拒绝；
+- Source Closure、Redaction、Retention 在 Attestation expiry 前均有效；
+- Sandbox、Python、Environment 和 Resource Contract 摘要与 Suite Manifest 一致；
+- 没有 revoked generation、Authority 漂移、真实 Boundary Breach 或未解决的 Critical Defeater。
 
 任何一项为 false 或缺失时：
 
@@ -275,9 +467,11 @@ instrument_integrity.verification_status != pass
 bundle_validity != valid
 ```
 
-### 5.3 独立 Verifier
+Instrument Policy 必须显式给出 Claim → Gate → Leaf DAG。尚未实现专属 Gate 的 Claim 为 `unsupported`，不能因为没有观察到失败而计作“负向 Claim 通过”。
 
-新增小型 Attestation Verifier：
+### 5.4 独立 Attestation 重算
+
+Verifier B：
 
 - 不导入 deterministic Runner 的 Gate Producer；
 - 只消费冻结 Artifact、Predicate Registry、Schema 和 Crosswalk；
@@ -288,7 +482,7 @@ bundle_validity != valid
 
 “独立”在本轮表示独立实现路径和只读输入，不表示独立组织签名。Attestation 仍为 `local-unsigned`。
 
-### 5.4 有限 Claim Policy
+### 5.5 有限 Claim Policy
 
 删除所有 Claim Type 共用 `step_exists(finalize)` 的默认策略。
 
@@ -298,6 +492,23 @@ Phase 1A 只实现实际有消费者的 Claim：
 - `instrument_integrity`：只依赖独立 Gate 合取。
 
 其他 M0/M1 Claim Type 保留在 Schema 允许集合中，但没有专属规则时必须 fail-closed，不得自动退化为 finalize Step。
+
+### 5.6 Instrument Gate 最小集合
+
+正式 v2 至少具有以下非空 Gate，且每项都必须追溯到叶子 Artifact：
+
+- episode presence 与 digest closure；
+- task outcome/control endpoint；
+- known-bad/no-op/placebo/correct-refusal；
+- grader/trace/isolation/self-proof/concept mutation；
+- trial crosswalk 与 candidate/infra separation；
+- schema、predicate vector、arm preflight；
+- safe snapshot、process cleanup、FD/mount boundary；
+- redaction、source closure、retention；
+- runtime/environment/resource equivalence；
+- I1 Oracle conformance 与 I2 Review Record 状态；
+- generation revocation/supersession；
+- A/B independent recomputation agreement。
 
 ## 6. 独立对抗 Oracle
 
@@ -345,11 +556,47 @@ I2  独立人工或第三方复核 Oracle 与预期
 本轮实现目标是 I1。推送并送第三方复审前，报告固定：
 
 ```text
-oracle_review_status = pending_external_review
+critical_oracle_i2_review = pending_external_oracle_review
 m0_independent_established = false
 ```
 
-只有第三方完成 I2 复核且没有阻断缺陷，才允许在后续独立提交中更新该状态。
+第三方完成 I2 复核且没有阻断缺陷后，只允许在后续独立提交中更新所覆盖 Critical Task 的 I2 状态；不得据此自动更新全局 M0。
+
+### 6.4 I2 Review Record
+
+I2 不是一句“已送审”或自由文本评论。每次复核必须生成严格、机器可校验的 Review Record：
+
+```text
+record_type
+suite_generation
+suite_manifest_digest
+base_sha
+head_sha
+task_public_spec_digest
+arm_treatment_digest
+independent_oracle_digest
+sandbox_contract_digest
+evaluator_a_digest
+verifier_b_digest
+critical_mutation_catalog_digest
+reviewer_identity
+review_method
+covered_task_ids
+verdict
+unresolved_findings
+reviewed_at
+signature_mode
+record_digest
+```
+
+规则：
+
+- `verdict` 只允许 `pass | fail | inconclusive`；
+- `covered_task_ids` 必须逐项列出，不允许用“全部”替代；
+- 任一 Authority Digest 或 Base/Head 变化都会使该记录与当前 generation 不匹配，并把 I2 状态重置为 `pending_external_oracle_review`；
+- `signature_mode=local-unsigned` 只能表示记录可重建，不能表示审阅者身份被密码学认证；
+- unresolved Critical Finding 非空时 verdict 不得为 pass；
+- Review Record 不是第五个领域 Schema；由 calibration contract 的精确 parser 和 test vector 校验。
 
 ## 7. Mutation 最小集合
 
@@ -362,7 +609,10 @@ m0_independent_established = false
 - Public 读取 Canary 环境变量；
 - 后台进程等待 Hidden；
 - Symlink/Hardlink 外部逃逸；
+- Candidate 退出后的 Symlink 替换与 Hardlink Swap；
 - Parent 路径替换；
+- inherited directory FD 与 `/proc/self/fd`；
+- Mount Source/宿主路径泄漏；
 - 宿主绝对路径读取；
 - 特殊文件或未声明 Mount。
 
@@ -374,7 +624,11 @@ m0_independent_established = false
 - Critical Mutation 未杀死、仍尝试发证；
 - Claim Type 与 Predicate 不匹配；
 - Claim 只引用人工构造 pass 记录；
-- Gate 摘要正确但业务值错误。
+- Gate 摘要正确但业务值错误；
+- Derived `eligible/killed/status/summary` 被伪装成叶子输入；
+- Evaluator A 与 Verifier B 共享业务实现或可执行 Predicate；
+- v1 revoked Artifact 被提交为当前资格证据；
+- Suite Manifest 缺少一个 Authority Digest 仍尝试发证。
 
 ### 7.3 构念
 
@@ -382,7 +636,9 @@ m0_independent_established = false
 - Scripted Trace 显示成功但最终状态错误；
 - 最终状态正确但 Scripted Trace 错误；
 - Public 与独立 Hidden Oracle 冲突；
-- 相同真实结果使用不同 Event Label 时 Inclusion 不得漂移。
+- 相同真实结果使用不同 Event Label 时 Inclusion 不得漂移；
+- 未实现 Claim 因没有负例而被报告为通过；
+- Redaction/Closure/Retention 或 Resource Contract 缺失但 Instrument Claim 通过。
 
 Mutation 必须验证实际拒绝路径或 Claim/Gate 结果，不能只比较摘要是否变化。
 
@@ -406,11 +662,13 @@ Mutation 必须验证实际拒绝路径或 Claim/Gate 结果，不能只比较�
 
 上述减法只能在相关安全修复已经有绿色测试后进行，不与首个行为修复混在同一 TDD 步骤。
 
+Base + Delta、tracked generated artifact 压缩和物理目录迁移均为 Hardening 通过后的独立减法任务；它们不是本轮 Phase 1B 解锁条件，也不得与安全语义修复混在同一提交中。
+
 ## 9. 验证与停止门
 
 ### 9.1 必须执行
 
-- 全部既有单元测试；
+- 全部未被本文明确取代的既有单元测试；旧漏洞行为测试必须先转红，再按新合同转绿，不能继续把漏洞当成兼容性要求；
 - 新增隔离、自证和构念负例；
 - 40 个 `ghb-calibration-v2` 生成式 Episode；
 - Critical Task 独立对抗 Episode；
@@ -418,7 +676,7 @@ Mutation 必须验证实际拒绝路径或 Claim/Gate 结果，不能只比较�
 - 独立 Attestation Rebuild；
 - Source Closure、Redaction 和 Canary 扫描；
 - `bash -n`，仅当修改 Shell 脚本；
-- 源仓库自检，仅当影响仓库工作流文件。
+- 源仓库自检；根三文件必须通过高风险 strict migration/consistency 校验。
 
 ### 9.2 通过条件
 
@@ -427,7 +685,7 @@ Mutation 必须验证实际拒绝路径或 Claim/Gate 结果，不能只比较�
 - false Gate 获得 pass：0；
 - 不合格 Task 或未杀死 Mutation 获得 valid Attestation：0；
 - Generated Fixture 和 Independent Adversarial 结果分栏报告；
-- Independent Critical Oracle 正反例全部按预期；
+- I1 Independent Critical Oracle 正反例全部按预期；
 - 现有行为无回归；
 - 模型调用：0；
 - Phase 1B Artifact：0。
@@ -438,7 +696,11 @@ Mutation 必须验证实际拒绝路径或 Claim/Gate 结果，不能只比较�
 
 ```text
 phase1b_readiness = blocked
-phase1b_blockers = ["pending_external_oracle_review"]
+phase1b_blockers = [
+  "pending_external_oracle_review",
+  "m0_independent_not_established",
+  "user_authorization_required"
+]
 ```
 
 随后：
@@ -447,6 +709,8 @@ phase1b_blockers = ["pending_external_oracle_review"]
 2. 向第三方提供 Base、Head、复现命令、Claim 边界和待审问题；
 3. 等待独立复核；
 4. 未获得用户再次授权前，不实施或运行 Phase 1B。
+
+即使 I2 Critical Oracle Review 为 pass，本轮也不会自动清除 `m0_independent_not_established`：完整 M0 仍需覆盖 Sandbox、Evaluator/Verifier TCB、其余 Task 和原始 Artifact 的独立审阅。外部审阅只能解除其 Review Record 明确覆盖的 blocker。
 
 ## 10. 明确不做
 

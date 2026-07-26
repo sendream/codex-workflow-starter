@@ -1,49 +1,99 @@
 # Task Plan
 
-## Active Task
+## Current phase
 
-- Task id：`20260726-harness-phase1a-hardening`
-- 用户目标：修复 Phase 0–1A 红队发现的隔离、Attestation 自证和同源 Oracle 问题。
-- 当前状态：`design_review`
-- 当前阶段：Hardening 规格已写，尚未开始实现。
-- 历史 Task 0–12：见 `.agents/tasks/20260725-generic-harness-benchmark-design/`。
+- Active task id: `20260726-harness-phase1a-hardening`
+- Lifecycle state: `in_progress`
+- 阶段：根据独立红队意见修订 Phase 1A Hardening 规格；尚未编写或执行 v2 实施计划。
 
-## Authorization
+## Workflow Routing
 
-- 允许修改：`experiments/generic-harness-benchmark/`、Hardening 规格/计划、根三文件和本实验运行工件。
-- 允许依赖：主机已有 `/usr/bin/bwrap`，仅作为实验 Runner 的 fail-closed 运行时。
-- 允许提交与推送：整改、零模型复验和第三方复审材料。
-- 禁止：Phase 1B、模型调用、starter-pack、业务项目、Codex Home、部署、生产写入、数据库和在线自进化。
-- 分支/Worktree：未授权创建；继续使用当前 `main` 工作区。
+| field | value |
+|---|---|
+| Risk Tier | high |
+| Impact Scope | file-linked |
+| Repo Class | workflow-source-repo |
+| Task path | complex-task path |
+| Reason | 规格控制实验隔离、隐藏 Oracle、Gate/Attestation 和 generation 撤销；错误合同会使后续模型评测失真。 |
 
-## Requirements
+## Requirement Contract
 
 | id | requirement | acceptance |
 |---|---|---|
-| H1 | Agent/Public 与 Hidden/Runner-private 形成真实文件系统隔离。 | 对抗代码无法读取 Hidden、Canary、宿主仓库或其他 Episode；后台后代无法跨阶段存活。 |
-| H2 | Gate 与 Attestation 不得循环自证。 | Gate 状态由原始 Artifact 机械派生；false Gate、缺失 Episode、未杀死 Mutation 均不能获得 valid Bundle。 |
-| H3 | Critical Task 引入独立对抗 Oracle。 | `K-O04/K-C02/K-C03/K-C04` 使用不导入生成器的 literal/vector Oracle，并分栏报告。 |
-| H4 | 旧结果不与新测量语义混合。 | 使用 `ghb-calibration-v2` 和新 state root；v1 只保留历史。 |
-| H5 | 主张保持克制。 | 外部复核前 `m0_independent_established=false`，`phase1b_readiness=blocked`。 |
-| H6 | 保持低流程税。 | 不新增 Schema、数据库、平台服务、Evolver 或 Phase 1B 实现。 |
+| H1 | Candidate 与 Hidden/Runner-private 形成 OS 级文件和进程隔离。 | Candidate namespace 只含 opaque public staging；无宿主路径、Oracle、Canary、继承目录 FD 或残留进程。 |
+| H2 | Host 只消费安全快照。 | Workspace 使用 descriptor-relative、no-follow、same-inode 读取；拒绝 symlink、hardlink 和特殊文件。 |
+| H3 | Gate 不循环自证。 | Gate 只消费白名单叶子 Artifact；Evaluator A 与 Verifier B 独立重算，最终报告只消费 B。 |
+| H4 | v1 被机械撤销。 | 保留 v1 原始字节和撤销记录；资格入口拒绝 v1；正式 v2 绑定冻结 Suite Manifest。 |
+| H5 | Oracle 独立性有明确等级。 | I1 与 I2 分开；I2 Review Record 绑定 Authority Digest；本轮全局 M0 固定为 false。 |
+| H6 | Schema 与 Generation 不静默漂移。 | 四个 Schema family 分 v1/v2；正式 Artifact 后任一权威摘要变化都提升 generation。 |
+| H7 | 保持范围克制。 | 不实现 Phase 1B、模型调用、数据库、Evolver、Repair、starter-pack 或业务项目修改。 |
+| H8 | 高风险状态可机械恢复。 | 根三文件包含一致 task id、risk/impact、场景、验证矩阵、审阅判断和证据账本。 |
 
-## Execution Gates
+## Scope
 
-1. 书面规格复核。
-2. 使用 `superpowers:writing-plans` 生成 TDD 实施计划。
-3. Attestation 红测 → 最小修复 → 复验。
-4. Sandbox 红测 → 最小修复 → 复验。
-5. Independent Oracle 红测 → 最小修复 → 复验。
-6. 运行全部单测和 `ghb-calibration-v2` Phase 1A。
-7. 提交、推送并停止，等待第三方复核。
+- 修改 Hardening 规格及其权威导航。
+- 标记旧 v1 实施计划为 historical/superseded。
+- 修复根三文件的高风险机器字段。
+- 运行文档差异、迁移一致性和源仓库自检。
+- 通过后提交、推送并发起新的只读独立审核。
+
+## Negative Constraints
+
+- 不修改 `experiments/generic-harness-benchmark/` 实现或测试。
+- 不执行 Phase 1A v2、Phase 1B 或任何模型 Trial。
+- 不新增分支、worktree、依赖、服务或数据库。
+- 不修改 starter-pack、业务项目、Codex Home、部署或生产数据。
+- 不把外部审阅或 `local-unsigned` Artifact 表述为第三方认证。
+
+## Behavior Scenarios
+
+| scenario_id | acceptance_id | given | when | then / observable outcome | evidence_method | case_class |
+|---|---|---|---|---|---|---|
+| H-S1 | H-A1 | v1 具有已复现隔离与自证缺陷 | 读取修订后规格 | v1 被机械撤销，v2 只有冻结权威后可正式铸造 | 文档断言与链接检查 | positive |
+| H-S2 | H-A2 | Candidate 可制造路径和进程竞态 | 检查隔离合同 | Host 只读安全快照，FD、mount、资源和 RPC 边界均有确定性负例 | 规格覆盖审计 | negative |
+| H-S3 | H-A3 | Producer 可伪造 pass 派生字段 | 检查 Gate DAG | 派生字段不能成为叶子，Verifier B 独立重算且有四态真值表 | 规格覆盖审计 | negative |
+| H-S4 | H-A4 | Critical Oracle 仅达到 I1/I2 局部复核 | 生成阶段报告 | `m0_independent_established=false` 且 Phase 1B 保持三项 blocker | 停止门文本检查 | boundary |
+| H-S5 | H-A5 | 高风险根状态被任务恢复器读取 | 运行 strict migration validator | 三文件 task id 一致，Risk Tier=high，严格校验启用 | 机器校验 | positive |
+
+## Verification Matrix
+
+| acceptance / risk | scenario_id | case_class | evidence method | oracle / expected observable | status |
+|---|---|---|---|---|---|
+| H-A1 | H-S1 | positive | `rg`/文档审阅 | 存在 revocation、dev/formal generation 和 v1 入口拒绝合同 | pass |
+| H-A2 | H-S2 | negative | `rg`/文档审阅 | 存在 safe snapshot、FD/mount/RPC/resource 及竞态负例 | pass |
+| H-A3 | H-S3 | negative | `rg`/文档审阅 | 存在 leaf allowlist、forbidden derived input、A/B 边界和 truth table | pass |
+| H-A4 | H-S4 | boundary | `rg`/文档审阅 | 停止门同时含 external review、global M0 和 user authorization | pass |
+| H-A5 | H-S5 | positive | `validate-active-task-migration.py` | `status=pass`、`risk_tier=high`、`strict_required=true` | pass |
+| H-A6 | H-S1,H-S5 | positive | 源仓库自检与 `git diff --check` | 命令退出 0 | pass |
+
+## Execution Table
+
+| step | status | output |
+|---|---|---|
+| 1. 逐项验证红队意见 | complete | 5 个 Critical 和 4 组 implementation-important 边界已确认 |
+| 2. 修订 Hardening 与权威链 | in_progress | 规格、Calibration/HTEC 导航、旧计划状态 |
+| 3. 修复根状态机器字段 | in_progress | `task_plan.md`、`findings.md`、`progress.md` |
+| 4. 运行严格校验和自检 | planned | 可复验命令输出 |
+| 5. 提交并推送 | planned | HEAD 与 origin/main 一致 |
+| 6. 独立复审 | planned | 新 Base/Head 的结构化审核结论 |
+
+## Reviewer Assessment
+
+| review_id | base | verdict | accepted_findings | disposition |
+|---|---|---|---|---|
+| phase1a-hardening-spec-review-1 | `fc2dfc9937f36d010ae0b096e1f4780199ff8125` | not-ready-for-writing-plans | C1–C5、I1–I4 | 全部纳入本轮有限修订；不扩展实现范围 |
+
+## Final Evidence Ledger
+
+该账本的可执行状态由 `progress.md` 持有；本文件只定义 acceptance 与 scenario。
 
 ## Authority
 
-- Hardening 设计：`docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md`
+- 当前安全勘误：`docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md`
 - Phase 0–2 科学合同：`docs/superpowers/specs/2026-07-25-harness-change-assurance-calibration-design.md`
 - Evidence 语义：`docs/superpowers/specs/2026-07-25-harness-trajectory-evidence-contract-design.md`
-- v1 实施计划：`docs/superpowers/plans/2026-07-26-harness-change-assurance-phase-0-2.md`
+- 已撤销的历史 v1 计划：`docs/superpowers/plans/2026-07-26-harness-change-assurance-phase-0-2.md`
 
 ## Next Action
 
-用户复核 Hardening 书面规格；通过后编写实施计划，不直接进入代码。
+完成规格和根状态修订，运行严格迁移校验与源仓库自检；全部通过后提交、推送并发起独立复审。
