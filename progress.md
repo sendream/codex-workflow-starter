@@ -5,10 +5,10 @@
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
 - Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
-- Phase 1A v2 implementation: `task-1-fix-round-1`
+- Phase 1A v2 implementation: `task-1-fix-round-2`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 原 Task 1 实现代理按方案 1 修复 7 个 Important；每项先取得 RED，再最小修复并追加报告。
+- Next Action: 原 Task 1 实现代理修复 fix round 1 复审遗留的 fork-held-mutex recovery 与 Suite 结构漂移 invalidation；先取得两个 RED，再最小修复并追加报告。
 
 ## Workflow Trace
 
@@ -67,13 +67,14 @@
 | Formal Namespace plan review round 3 | pass | `1becac3` 无上下文审查 APPROVE；无 Critical/Important 阻断项，可恢复 Task 1 TDD |
 | Task 1 implementation | needs-fixes | `44d4c68`；主线程复验 focused 40/40、migration 14/14、full GHB 143/143，但独立 review 发现 7 Important、1 Minor |
 | Task 1 review decision | pass | 用户选择方案 1；允许公共 facade + `_formal_records/_formal_io/_formal_closure` 三个私有内部模块 |
+| Task 1 fix round 1 | needs-fixes | `b2045ed`；主线程复验 focused 49/49、migration 14/14、full GHB 152/152；scoped re-review 判定 5/7 addressed，2 个生命周期 finding 仍开放 |
 
 ## Requirement Reconciliation
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
 | P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Task 0 complete；Tasks 2–3 pending | implementation-in-progress |
-| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Task 1 已实现并全量回归，但独立审查发现 load-bearing findings；方案 1 已批准，进入 fix round 1 | implementation-fix-round-1 |
+| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Task 1 fix round 1 已修复 5/7 Important；fork recovery mutex 与 Suite drift invalidation 进入 fix round 2 | implementation-fix-round-2 |
 | P7 | 保持低税、后置平台和 Phase 1B | 边界持续生效 | enforced |
 | P8 | TDD、文件、接口、命令、预期、commit | 方案 1 已启动 | implementation-in-progress |
 

@@ -33,6 +33,7 @@
 | P-F22 | I2 虽然不能进入已冻结的 Suite Authority，但若六字段 Attestation 只绑定 Verifier B 实现摘要，合法 I2 Record 可被替换而 Attestation 不变。 | 第二轮修订后的跨对象闭包复核 | 将六字段末项明确为 `verified_generation_result_digest`；该结果摘要传递绑定 I2、Authority、Closure、Verifier 实现及有序 Gate/Claim 结果，并增加替换与错用实现摘要负例 |
 | P-F23 | 计划修订是否仍存在接口不可达、状态循环或 Phase 1B 越界，不能由主线程自评替代。 | HEAD `1becac3` 第三轮无上下文计划审查 | Verdict=APPROVE；无 Critical/Important，允许恢复 Task 1 TDD；实施必须保持 reviewer 列出的六项停止条件 |
 | P-F24 | Task 1 行为测试全绿仍不足以证明 Formal Namespace 安全：独立审查复现 fork 子进程可复用父 RunLease，并发现 replacement 环漏检、close/publish 竞态、poison 误分类、Crosswalk TOCTOU 与边界测试缺口；2674 行 TCB 还导致写入/恢复语义漂移。 | `44d4c68` Task 1 diff、独立 task review、主线程 143/143 复验 | 用户选择方案 1：公共 facade 不变，新增 `_formal_records/_formal_io/_formal_closure` 三个内部模块；全部 7 个 Important 进入原实现代理 fix round 1 |
+| P-F25 | Fix round 1 的测试全绿仍漏掉两个生命周期边界：fork 时其他线程持有 inode 对应 `RLock`，子进程 recovery 会复用继承锁而永久阻塞；Suite stable verification 的结构错误发生在 invalidating 区域外，恢复文件属性后同一 handle 仍可继续写。 | `b2045ed` scoped re-review；主线程独立复验 focused 49/49、migration 14/14、full GHB 152/152 | 其余 5 个 Important 已 addressed；原实现代理 fix round 2 先增加两个真实并发/结构漂移 RED，再最小修复；Task 2 保持阻塞 |
 
 ## Decisions
 
