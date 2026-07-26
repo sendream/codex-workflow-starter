@@ -1,11 +1,8 @@
-"""Sealed calibration generations and strict I2 review bindings."""
+"""Frozen Suite Manifest and post-Suite I2 review bindings."""
 
 from __future__ import annotations
 
-import ctypes
-import os
 import re
-import secrets
 import stat
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,16 +12,12 @@ from typing import Mapping
 from shared.canonical import (
     CanonicalContractError,
     digest_file_with_identity,
-    digest_file_at,
     digest_value,
-    load_object_at,
-    write_once_json_at,
 )
 
 
 _DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 _GENERATION_PATTERN = re.compile(r"^ghb-calibration-v[1-9][0-9]*$")
-_IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _AUTHORITY_NAME_PATTERN = re.compile(
     r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*_digest$"
 )
@@ -45,7 +38,6 @@ _REVIEW_AUTHORITY_FIELDS = (
 _FORMAL_V2_AUTHORITY_FIELDS = frozenset(
     {
         *_REVIEW_AUTHORITY_FIELDS,
-        # calibration-contract.yaml has exactly this one Authority role.
         "instrument_policy_digest",
         "predicate_registry_digest",
         "trial_crosswalk_digest",
@@ -55,29 +47,41 @@ _FORMAL_V2_AUTHORITY_FIELDS = frozenset(
 _FORMAL_AUTHORITY_PROFILES = MappingProxyType(
     {"ghb-calibration-v2": _FORMAL_V2_AUTHORITY_FIELDS}
 )
-_RENAME_NOREPLACE = 1
-_LIBC = ctypes.CDLL(None, use_errno=True)
-try:
-    _RENAMEAT2 = _LIBC.renameat2
-except AttributeError:
-    _RENAMEAT2 = None
-else:
-    _RENAMEAT2.argtypes = (
-        ctypes.c_int,
-        ctypes.c_char_p,
-        ctypes.c_int,
-        ctypes.c_char_p,
-        ctypes.c_uint,
-    )
-    _RENAMEAT2.restype = ctypes.c_int
-_I2_REVIEW_FIELDS = frozenset(
+
+SUITE_MANIFEST_FIELDS = frozenset(
+    {
+        "manifest_version",
+        "generation",
+        "authority_tree_digest",
+        "authority_digests",
+        "runtime_closure_digest",
+        "schema_family_digest",
+        "benchmark_base_commit",
+        "benchmark_head_commit",
+        "generated_at",
+        "generator_identity",
+        "bwrap_path",
+        "bwrap_version",
+        "bwrap_digest",
+        "python_executable_path",
+        "python_executable_digest",
+        "formal_namespace_limits",
+    }
+)
+FORMAL_NAMESPACE_LIMIT_FIELDS = frozenset(
+    {
+        "max_root_entries",
+        "max_total_bytes",
+        "max_single_artifact_bytes",
+    }
+)
+I2_REVIEW_RECORD_FIELDS = frozenset(
     {
         "record_type",
         "suite_generation",
         "suite_manifest_digest",
-        "reviewed_authority_head_sha",
-        "reviewed_authority_tree_digest",
-        "record_commit_sha",
+        "base_sha",
+        "head_sha",
         *_REVIEW_AUTHORITY_FIELDS,
         "reviewer_identity",
         "review_method",
@@ -90,9 +94,38 @@ _I2_REVIEW_FIELDS = frozenset(
     }
 )
 
+_MAX_ROOT_ENTRIES = 1024
+_MAX_TOTAL_BYTES = 268435456
+_MAX_SINGLE_ARTIFACT_BYTES = 4194304
+
 
 class FormalGenerationError(ValueError):
-    """A formal generation operation is unsafe or would reuse state."""
+    """A formal generation contract is invalid or cannot be published safely."""
+
+    def __init__(self, message: str, *, code: str = "formal_generation_error"):
+        super().__init__(message)
+        self.code = code
+
+
+def _require_exact_keys(
+    value: Mapping[object, object],
+    expected: frozenset[str],
+    label: str,
+) -> None:
+    supplied = set(value)
+    if any(not isinstance(key, str) for key in supplied):
+        raise FormalGenerationError(f"{label} keys must be strings")
+    missing = sorted(expected - supplied)
+    unknown = sorted(supplied - expected)
+    if missing or unknown:
+        details: list[str] = []
+        if missing:
+            details.append("missing=" + ",".join(missing))
+        if unknown:
+            details.append("unknown=" + ",".join(unknown))
+        raise FormalGenerationError(
+            f"{label} must have exact keys: " + "; ".join(details)
+        )
 
 
 def _require_digest(value: object, label: str) -> str:
@@ -112,14 +145,33 @@ def _require_generation(value: object) -> str:
     return value
 
 
-def _require_identifier(value: object, label: str) -> str:
+def _require_commit(value: object, label: str) -> str:
+    if not isinstance(value, str) or _COMMIT_PATTERN.fullmatch(value) is None:
+        raise FormalGenerationError(f"{label} must be 40 lowercase hex")
+    return value
+
+
+def _require_timestamp(value: object, label: str) -> str:
+    if not isinstance(value, str) or _TIMESTAMP_PATTERN.fullmatch(value) is None:
+        raise FormalGenerationError(f"{label} must use the UTC seconds contract")
+    return value
+
+
+def _require_nonempty_string(value: object, label: str) -> str:
     if (
         not isinstance(value, str)
-        or value in {".", ".."}
-        or _IDENTIFIER_PATTERN.fullmatch(value) is None
+        or not value
+        or value.strip() != value
     ):
-        raise FormalGenerationError(f"{label} must be a safe identifier")
+        raise FormalGenerationError(f"{label} must be a normalized string")
     return value
+
+
+def _require_absolute_path(value: object, label: str) -> str:
+    selected = _require_nonempty_string(value, label)
+    if "\x00" in selected or not Path(selected).is_absolute():
+        raise FormalGenerationError(f"{label} must be an absolute path")
+    return selected
 
 
 def _require_authority_roles(
@@ -152,14 +204,79 @@ def _require_authority_roles(
 
 
 @dataclass(frozen=True)
+class FormalNamespaceLimits:
+    max_root_entries: int = _MAX_ROOT_ENTRIES
+    max_total_bytes: int = _MAX_TOTAL_BYTES
+    max_single_artifact_bytes: int = _MAX_SINGLE_ARTIFACT_BYTES
+
+    def __post_init__(self) -> None:
+        actual = (
+            self.max_root_entries,
+            self.max_total_bytes,
+            self.max_single_artifact_bytes,
+        )
+        expected = (
+            _MAX_ROOT_ENTRIES,
+            _MAX_TOTAL_BYTES,
+            _MAX_SINGLE_ARTIFACT_BYTES,
+        )
+        if any(type(item) is not int for item in actual) or actual != expected:
+            raise FormalGenerationError(
+                "formal_namespace_limits must equal the frozen v2 limits"
+            )
+
+    @classmethod
+    def from_json(
+        cls,
+        value: Mapping[str, object],
+    ) -> FormalNamespaceLimits:
+        if not isinstance(value, Mapping):
+            raise FormalGenerationError(
+                "formal_namespace_limits must be an object"
+            )
+        _require_exact_keys(
+            value,
+            FORMAL_NAMESPACE_LIMIT_FIELDS,
+            "formal_namespace_limits",
+        )
+        return cls(
+            max_root_entries=value["max_root_entries"],  # type: ignore[arg-type]
+            max_total_bytes=value["max_total_bytes"],  # type: ignore[arg-type]
+            max_single_artifact_bytes=value[  # type: ignore[arg-type]
+                "max_single_artifact_bytes"
+            ],
+        )
+
+    def to_json(self) -> dict[str, int]:
+        return {
+            "max_root_entries": self.max_root_entries,
+            "max_total_bytes": self.max_total_bytes,
+            "max_single_artifact_bytes": self.max_single_artifact_bytes,
+        }
+
+
+@dataclass(frozen=True)
 class SuiteManifest:
+    manifest_version: int
     generation: str
     authority_tree_digest: str
     authority_digests: Mapping[str, str]
     runtime_closure_digest: str
     schema_family_digest: str
+    benchmark_base_commit: str
+    benchmark_head_commit: str
+    generated_at: str
+    generator_identity: str
+    bwrap_path: str
+    bwrap_version: str
+    bwrap_digest: str
+    python_executable_path: str
+    python_executable_digest: str
+    formal_namespace_limits: FormalNamespaceLimits
 
     def __post_init__(self) -> None:
+        if type(self.manifest_version) is not int or self.manifest_version != 2:
+            raise FormalGenerationError("manifest_version must be exactly 2")
         selected_generation = _require_generation(self.generation)
         if not isinstance(self.authority_digests, Mapping):
             raise FormalGenerationError("authority_digests must be an object")
@@ -197,19 +314,76 @@ class SuiteManifest:
             self.schema_family_digest,
             "schema_family_digest",
         )
+        _require_commit(self.benchmark_base_commit, "benchmark_base_commit")
+        _require_commit(self.benchmark_head_commit, "benchmark_head_commit")
+        _require_timestamp(self.generated_at, "generated_at")
+        _require_nonempty_string(self.generator_identity, "generator_identity")
+        _require_absolute_path(self.bwrap_path, "bwrap_path")
+        _require_nonempty_string(self.bwrap_version, "bwrap_version")
+        _require_digest(self.bwrap_digest, "bwrap_digest")
+        _require_absolute_path(
+            self.python_executable_path,
+            "python_executable_path",
+        )
+        _require_digest(
+            self.python_executable_digest,
+            "python_executable_digest",
+        )
+        if not isinstance(self.formal_namespace_limits, FormalNamespaceLimits):
+            raise FormalGenerationError(
+                "formal_namespace_limits must be FormalNamespaceLimits"
+            )
         object.__setattr__(
             self,
             "authority_digests",
             MappingProxyType(normalized),
         )
 
+    @classmethod
+    def from_json(cls, value: Mapping[str, object]) -> SuiteManifest:
+        if not isinstance(value, Mapping):
+            raise FormalGenerationError("Suite Manifest must be an object")
+        _require_exact_keys(value, SUITE_MANIFEST_FIELDS, "Suite Manifest")
+        limits = FormalNamespaceLimits.from_json(
+            value["formal_namespace_limits"]  # type: ignore[arg-type]
+        )
+        return cls(
+            manifest_version=value["manifest_version"],  # type: ignore[arg-type]
+            generation=value["generation"],  # type: ignore[arg-type]
+            authority_tree_digest=value["authority_tree_digest"],  # type: ignore[arg-type]
+            authority_digests=value["authority_digests"],  # type: ignore[arg-type]
+            runtime_closure_digest=value["runtime_closure_digest"],  # type: ignore[arg-type]
+            schema_family_digest=value["schema_family_digest"],  # type: ignore[arg-type]
+            benchmark_base_commit=value["benchmark_base_commit"],  # type: ignore[arg-type]
+            benchmark_head_commit=value["benchmark_head_commit"],  # type: ignore[arg-type]
+            generated_at=value["generated_at"],  # type: ignore[arg-type]
+            generator_identity=value["generator_identity"],  # type: ignore[arg-type]
+            bwrap_path=value["bwrap_path"],  # type: ignore[arg-type]
+            bwrap_version=value["bwrap_version"],  # type: ignore[arg-type]
+            bwrap_digest=value["bwrap_digest"],  # type: ignore[arg-type]
+            python_executable_path=value["python_executable_path"],  # type: ignore[arg-type]
+            python_executable_digest=value["python_executable_digest"],  # type: ignore[arg-type]
+            formal_namespace_limits=limits,
+        )
+
     def to_json(self) -> dict[str, object]:
         return {
+            "manifest_version": self.manifest_version,
             "generation": self.generation,
             "authority_tree_digest": self.authority_tree_digest,
             "authority_digests": dict(self.authority_digests),
             "runtime_closure_digest": self.runtime_closure_digest,
             "schema_family_digest": self.schema_family_digest,
+            "benchmark_base_commit": self.benchmark_base_commit,
+            "benchmark_head_commit": self.benchmark_head_commit,
+            "generated_at": self.generated_at,
+            "generator_identity": self.generator_identity,
+            "bwrap_path": self.bwrap_path,
+            "bwrap_version": self.bwrap_version,
+            "bwrap_digest": self.bwrap_digest,
+            "python_executable_path": self.python_executable_path,
+            "python_executable_digest": self.python_executable_digest,
+            "formal_namespace_limits": self.formal_namespace_limits.to_json(),
         }
 
     @property
@@ -220,6 +394,7 @@ class SuiteManifest:
 @dataclass(frozen=True)
 class I2ReviewValidation:
     valid: bool
+    status: str
     reason_codes: tuple[str, ...]
 
 
@@ -228,8 +403,17 @@ def build_suite_manifest(
     authority_files: Mapping[str, Path],
     runtime_closure_digest: str,
     schema_family_digest: str,
+    benchmark_base_commit: str,
+    benchmark_head_commit: str,
+    generated_at: str,
+    generator_identity: str,
+    bwrap_path: str,
+    bwrap_version: str,
+    bwrap_digest: str,
+    python_executable_path: str,
+    python_executable_digest: str,
 ) -> SuiteManifest:
-    """Hash frozen Authority files without binding their host root paths."""
+    """Hash frozen Authority files without binding their Host root paths."""
 
     selected_generation = _require_generation(generation)
     if not isinstance(authority_files, Mapping) or not authority_files:
@@ -286,489 +470,25 @@ def build_suite_manifest(
             raise FormalGenerationError(
                 f"authority file binding changed after hashing: {name}"
             )
-    authority_digests = dict(sorted(authority_digests.items()))
+    normalized_digests = dict(sorted(authority_digests.items()))
     return SuiteManifest(
-        generation=generation,
-        authority_tree_digest=digest_value(authority_digests),
-        authority_digests=authority_digests,
+        manifest_version=2,
+        generation=selected_generation,
+        authority_tree_digest=digest_value(normalized_digests),
+        authority_digests=normalized_digests,
         runtime_closure_digest=runtime_closure_digest,
         schema_family_digest=schema_family_digest,
+        benchmark_base_commit=benchmark_base_commit,
+        benchmark_head_commit=benchmark_head_commit,
+        generated_at=generated_at,
+        generator_identity=generator_identity,
+        bwrap_path=bwrap_path,
+        bwrap_version=bwrap_version,
+        bwrap_digest=bwrap_digest,
+        python_executable_path=python_executable_path,
+        python_executable_digest=python_executable_digest,
+        formal_namespace_limits=FormalNamespaceLimits(),
     )
-
-
-def _directory_flags() -> int:
-    flags = os.O_RDONLY
-    if hasattr(os, "O_DIRECTORY"):
-        flags |= os.O_DIRECTORY
-    if hasattr(os, "O_CLOEXEC"):
-        flags |= os.O_CLOEXEC
-    if hasattr(os, "O_NOFOLLOW"):
-        flags |= os.O_NOFOLLOW
-    return flags
-
-
-def _safe_path_components(path: Path) -> tuple[str, tuple[str, ...]]:
-    if path.is_absolute():
-        start = path.anchor
-        components = path.parts[1:]
-    else:
-        start = "."
-        components = path.parts
-    if any(
-        not component
-        or component in {".", ".."}
-        or os.sep in component
-        or (os.altsep is not None and os.altsep in component)
-        for component in components
-    ):
-        raise FormalGenerationError(
-            "formal_root must contain only safe path components"
-        )
-    return start, tuple(components)
-
-
-def _require_directory_metadata(
-    metadata: os.stat_result,
-    label: str,
-) -> None:
-    if not stat.S_ISDIR(metadata.st_mode):
-        raise FormalGenerationError(f"{label} is not a safe directory")
-
-
-def _bound_directory_metadata(
-    parent_descriptor: int,
-    name: str,
-    child_descriptor: int,
-    label: str,
-) -> os.stat_result:
-    try:
-        opened = os.fstat(child_descriptor)
-        bound = os.stat(
-            name,
-            dir_fd=parent_descriptor,
-            follow_symlinks=False,
-        )
-    except OSError as error:
-        raise FormalGenerationError(
-            f"{label} is unavailable or unsafe"
-        ) from error
-    _require_directory_metadata(opened, label)
-    _require_directory_metadata(bound, label)
-    if (
-        bound.st_dev != opened.st_dev
-        or bound.st_ino != opened.st_ino
-    ):
-        raise FormalGenerationError(f"{label} changed while opening")
-    return opened
-
-
-@dataclass(frozen=True)
-class _DirectoryBinding:
-    parent_descriptor: int
-    name: str
-    child_descriptor: int
-    device: int
-    inode: int
-    label: str
-
-
-class _DirectoryChain:
-    def __init__(self, start: str) -> None:
-        try:
-            descriptor = os.open(start, _directory_flags())
-        except OSError as error:
-            raise FormalGenerationError(
-                f"trusted path root is unavailable: {start}"
-            ) from error
-        try:
-            _require_directory_metadata(
-                os.fstat(descriptor),
-                "trusted path root",
-            )
-        except Exception:
-            os.close(descriptor)
-            raise
-        self._descriptors = [descriptor]
-        self._bindings: list[_DirectoryBinding] = []
-
-    @property
-    def descriptor(self) -> int:
-        return self._descriptors[-1]
-
-    def open_child(self, name: str, label: str) -> int:
-        try:
-            descriptor = os.open(
-                name,
-                _directory_flags(),
-                dir_fd=self.descriptor,
-            )
-        except OSError as error:
-            raise FormalGenerationError(
-                f"{label} is unavailable or unsafe"
-            ) from error
-        try:
-            return self.adopt_open_child(name, descriptor, label)
-        except Exception:
-            os.close(descriptor)
-            raise
-
-    def adopt_open_child(
-        self,
-        name: str,
-        descriptor: int,
-        label: str,
-    ) -> int:
-        parent_descriptor = self.descriptor
-        opened = _bound_directory_metadata(
-            parent_descriptor,
-            name,
-            descriptor,
-            label,
-        )
-        self._descriptors.append(descriptor)
-        self._bindings.append(
-            _DirectoryBinding(
-                parent_descriptor=parent_descriptor,
-                name=name,
-                child_descriptor=descriptor,
-                device=opened.st_dev,
-                inode=opened.st_ino,
-                label=label,
-            )
-        )
-        return descriptor
-
-    def verify(self) -> None:
-        for binding in self._bindings:
-            try:
-                opened = os.fstat(binding.child_descriptor)
-                bound = os.stat(
-                    binding.name,
-                    dir_fd=binding.parent_descriptor,
-                    follow_symlinks=False,
-                )
-            except OSError as error:
-                raise FormalGenerationError(
-                    f"{binding.label} binding changed"
-                ) from error
-            _require_directory_metadata(opened, binding.label)
-            _require_directory_metadata(bound, binding.label)
-            if (
-                opened.st_dev != binding.device
-                or opened.st_ino != binding.inode
-                or bound.st_dev != binding.device
-                or bound.st_ino != binding.inode
-            ):
-                raise FormalGenerationError(
-                    f"{binding.label} binding changed"
-                )
-
-    def close(self) -> None:
-        while self._descriptors:
-            os.close(self._descriptors.pop())
-
-    def __enter__(self) -> _DirectoryChain:
-        return self
-
-    def __exit__(
-        self,
-        exception_type: object,
-        exception: object,
-        traceback: object,
-    ) -> None:
-        self.close()
-
-
-def _open_formal_root(
-    formal_root: Path,
-    *,
-    create: bool,
-) -> _DirectoryChain:
-    start, components = _safe_path_components(formal_root)
-    chain = _DirectoryChain(start)
-    try:
-        for index, component in enumerate(components):
-            label = (
-                "formal root"
-                if index == len(components) - 1
-                else "formal root ancestor"
-            )
-            try:
-                os.stat(
-                    component,
-                    dir_fd=chain.descriptor,
-                    follow_symlinks=False,
-                )
-            except FileNotFoundError:
-                if not create:
-                    raise FormalGenerationError(
-                        f"{label} is unavailable"
-                    ) from None
-                try:
-                    os.mkdir(component, 0o700, dir_fd=chain.descriptor)
-                    os.fsync(chain.descriptor)
-                except FileExistsError:
-                    pass
-                except OSError as error:
-                    raise FormalGenerationError(
-                        f"cannot create {label}"
-                    ) from error
-            except OSError as error:
-                raise FormalGenerationError(
-                    f"{label} is unavailable"
-                ) from error
-            chain.open_child(component, label)
-        return chain
-    except Exception:
-        chain.close()
-        raise
-
-
-def _create_bound_directory(
-    chain: _DirectoryChain,
-    name: str,
-    label: str,
-) -> int:
-    parent_descriptor = chain.descriptor
-    staging_name: str | None = None
-    staging_identity: tuple[int, int] | None = None
-    descriptor: int | None = None
-    published = False
-    try:
-        for _ in range(16):
-            candidate = f".{name}.{secrets.token_hex(16)}.staging"
-            try:
-                os.mkdir(candidate, 0o700, dir_fd=parent_descriptor)
-            except FileExistsError:
-                continue
-            staging_name = candidate
-            break
-        if staging_name is None:
-            raise FormalGenerationError(
-                f"cannot allocate staging directory for {label}"
-            )
-        descriptor = os.open(
-            staging_name,
-            _directory_flags(),
-            dir_fd=parent_descriptor,
-        )
-        opened = _bound_directory_metadata(
-            parent_descriptor,
-            staging_name,
-            descriptor,
-            label,
-        )
-        staging_identity = (opened.st_dev, opened.st_ino)
-        os.fsync(descriptor)
-        _rename_directory_noreplace(
-            parent_descriptor,
-            staging_name,
-            parent_descriptor,
-            name,
-        )
-        published = True
-        os.fsync(parent_descriptor)
-        adopted = chain.adopt_open_child(name, descriptor, label)
-        descriptor = None
-        return adopted
-    except FormalGenerationError:
-        raise
-    except OSError as error:
-        raise FormalGenerationError(
-            f"{label} already exists or is unavailable"
-        ) from error
-    finally:
-        if descriptor is not None:
-            os.close(descriptor)
-        if (
-            staging_name is not None
-            and staging_identity is not None
-            and not published
-        ):
-            try:
-                metadata = os.stat(
-                    staging_name,
-                    dir_fd=parent_descriptor,
-                    follow_symlinks=False,
-                )
-                if (
-                    metadata.st_dev == staging_identity[0]
-                    and metadata.st_ino == staging_identity[1]
-                ):
-                    os.rmdir(staging_name, dir_fd=parent_descriptor)
-                    os.fsync(parent_descriptor)
-            except OSError:
-                pass
-
-
-def _rename_directory_noreplace(
-    source_directory_fd: int,
-    source_name: str,
-    destination_directory_fd: int,
-    destination_name: str,
-) -> None:
-    if _RENAMEAT2 is None:
-        raise FormalGenerationError(
-            "atomic no-replace directory publication is unavailable"
-        )
-    ctypes.set_errno(0)
-    result = _RENAMEAT2(
-        source_directory_fd,
-        os.fsencode(source_name),
-        destination_directory_fd,
-        os.fsencode(destination_name),
-        _RENAME_NOREPLACE,
-    )
-    if result != 0:
-        error_number = ctypes.get_errno()
-        raise OSError(
-            error_number,
-            os.strerror(error_number),
-            destination_name,
-        )
-
-
-def seal_generation(
-    formal_root: Path,
-    manifest: SuiteManifest,
-) -> Path:
-    """Create a generation exactly once; interrupted roots stay poisoned."""
-
-    if not isinstance(formal_root, Path):
-        raise FormalGenerationError("formal_root must be a Path")
-    if not isinstance(manifest, SuiteManifest):
-        raise FormalGenerationError("manifest must be a SuiteManifest")
-    _require_authority_roles(
-        manifest.generation,
-        manifest.authority_digests,
-        label="authority_digests",
-    )
-    generation_root = formal_root / manifest.generation
-    with _open_formal_root(formal_root, create=True) as chain:
-        generation_descriptor = _create_bound_directory(
-            chain,
-            manifest.generation,
-            "generation root",
-        )
-        try:
-            chain.verify()
-            write_once_json_at(
-                generation_descriptor,
-                "suite-manifest.json",
-                manifest.to_json(),
-            )
-            runs_descriptor = _create_bound_directory(
-                chain,
-                "runs",
-                "runs root",
-            )
-            os.fsync(runs_descriptor)
-            chain.verify()
-        except FormalGenerationError:
-            raise
-        except (CanonicalContractError, OSError) as error:
-            raise FormalGenerationError(
-                "generation sealing failed and cannot be resumed: "
-                f"{generation_root}"
-            ) from error
-    return generation_root
-
-
-def _open_sealed_generation(
-    chain: _DirectoryChain,
-    generation: str,
-    manifest: SuiteManifest,
-) -> tuple[int, int]:
-    generation_descriptor = chain.open_child(
-        generation,
-        "generation root",
-    )
-    chain.verify()
-    try:
-        entries = set(os.listdir(generation_descriptor))
-    except OSError as error:
-        raise FormalGenerationError(
-            "cannot inspect generation root"
-        ) from error
-    if entries != {"suite-manifest.json", "runs"}:
-        raise FormalGenerationError(
-            "generation root is partial or contains non-formal state"
-        )
-    try:
-        stored = load_object_at(
-            generation_descriptor,
-            "suite-manifest.json",
-            label="sealed suite manifest",
-        )
-        stored_digest = digest_file_at(
-            generation_descriptor,
-            "suite-manifest.json",
-        )
-    except CanonicalContractError as error:
-        raise FormalGenerationError("sealed suite manifest is invalid") from error
-    if stored != manifest.to_json() or stored_digest != manifest.digest:
-        raise FormalGenerationError("sealed suite manifest drift")
-    runs_descriptor = chain.open_child("runs", "runs root")
-    chain.verify()
-    return generation_descriptor, runs_descriptor
-
-
-def create_formal_run(
-    formal_root: Path,
-    generation: str,
-    run_id: str,
-    manifest: SuiteManifest,
-) -> Path:
-    """Create a fresh run root; any prior directory permanently blocks reuse."""
-
-    if not isinstance(formal_root, Path):
-        raise FormalGenerationError("formal_root must be a Path")
-    selected_generation = _require_generation(generation)
-    selected_run = _require_identifier(run_id, "run_id")
-    if not isinstance(manifest, SuiteManifest):
-        raise FormalGenerationError("manifest must be a SuiteManifest")
-    if selected_generation != manifest.generation:
-        raise FormalGenerationError("run generation does not match manifest")
-    _require_authority_roles(
-        manifest.generation,
-        manifest.authority_digests,
-        label="authority_digests",
-    )
-    runs_root = formal_root / selected_generation / "runs"
-    run_root = runs_root / selected_run
-    with _open_formal_root(formal_root, create=False) as chain:
-        generation_descriptor, _ = _open_sealed_generation(
-            chain,
-            selected_generation,
-            manifest,
-        )
-        run_descriptor = _create_bound_directory(
-            chain,
-            selected_run,
-            "run root",
-        )
-        try:
-            chain.verify()
-            write_once_json_at(
-                run_descriptor,
-                "suite-manifest.json",
-                manifest.to_json(),
-            )
-            chain.verify()
-            if set(os.listdir(generation_descriptor)) != {
-                "suite-manifest.json",
-                "runs",
-            }:
-                raise FormalGenerationError(
-                    "generation root changed during run creation"
-                )
-        except FormalGenerationError:
-            raise
-        except (CanonicalContractError, OSError) as error:
-            raise FormalGenerationError(
-                f"run creation failed and cannot be resumed: {run_root}"
-            ) from error
-    return run_root
 
 
 def _normalized_strings(
@@ -792,22 +512,30 @@ def _normalized_strings(
 
 def validate_i2_review_record(
     record: Mapping[str, object],
-    frozen_authority: SuiteManifest,
+    manifest: SuiteManifest,
 ) -> I2ReviewValidation:
-    """Validate an exact I2 record against one frozen Authority tree."""
+    """Validate post-Suite I2 evidence without changing the frozen Suite."""
 
-    reasons: list[str] = []
+    if not isinstance(manifest, SuiteManifest):
+        raise FormalGenerationError("manifest must be a SuiteManifest")
+    if record is None:
+        return I2ReviewValidation(False, "pending", ("record_missing",))
     if not isinstance(record, Mapping):
-        return I2ReviewValidation(False, ("record_not_object",))
+        return I2ReviewValidation(
+            False,
+            "inconclusive",
+            ("record_not_object",),
+        )
     if any(not isinstance(key, str) for key in record):
-        return I2ReviewValidation(False, ("record_key_not_string",))
-    if not isinstance(frozen_authority, SuiteManifest):
-        raise FormalGenerationError(
-            "frozen_authority must be a SuiteManifest"
+        return I2ReviewValidation(
+            False,
+            "inconclusive",
+            ("record_key_not_string",),
         )
 
-    missing = sorted(_I2_REVIEW_FIELDS - set(record))
-    unknown = sorted(set(record) - _I2_REVIEW_FIELDS)
+    reasons: list[str] = []
+    missing = sorted(I2_REVIEW_RECORD_FIELDS - set(record))
+    unknown = sorted(set(record) - I2_REVIEW_RECORD_FIELDS)
     reasons.extend(f"missing_field:{field}" for field in missing)
     reasons.extend(f"unknown_field:{field}" for field in unknown)
 
@@ -818,25 +546,23 @@ def validate_i2_review_record(
         reasons.append("unsupported_record_type")
     if (
         present("suite_generation")
-        and record["suite_generation"] != frozen_authority.generation
+        and record["suite_generation"] != manifest.generation
     ):
         reasons.append("suite_generation_mismatch")
     if (
         present("suite_manifest_digest")
-        and record["suite_manifest_digest"] != frozen_authority.digest
+        and record["suite_manifest_digest"] != manifest.digest
     ):
         reasons.append("suite_manifest_digest_mismatch")
-    if (
-        present("reviewed_authority_tree_digest")
-        and record["reviewed_authority_tree_digest"]
-        != frozen_authority.authority_tree_digest
-    ):
-        reasons.append("authority_tree_digest_mismatch")
+    if present("base_sha") and record["base_sha"] != manifest.benchmark_base_commit:
+        reasons.append("base_sha_mismatch")
+    if present("head_sha") and record["head_sha"] != manifest.benchmark_head_commit:
+        reasons.append("head_sha_mismatch")
 
     for field in _REVIEW_AUTHORITY_FIELDS:
         if not present(field):
             continue
-        expected = frozen_authority.authority_digests.get(field)
+        expected = manifest.authority_digests.get(field)
         if expected is None:
             reasons.append(f"current_authority_missing:{field}")
         elif record[field] != expected:
@@ -844,7 +570,6 @@ def validate_i2_review_record(
 
     for field in (
         "suite_manifest_digest",
-        "reviewed_authority_tree_digest",
         *_REVIEW_AUTHORITY_FIELDS,
         "record_digest",
     ):
@@ -854,7 +579,7 @@ def validate_i2_review_record(
         ):
             reasons.append(f"invalid_digest:{field}")
 
-    for field in ("reviewed_authority_head_sha", "record_commit_sha"):
+    for field in ("base_sha", "head_sha"):
         if present(field) and (
             not isinstance(record[field], str)
             or _COMMIT_PATTERN.fullmatch(record[field]) is None
@@ -916,4 +641,6 @@ def validate_i2_review_record(
                 reasons.append("record_digest_mismatch")
 
     unique_reasons = tuple(dict.fromkeys(reasons))
-    return I2ReviewValidation(not unique_reasons, unique_reasons)
+    valid = not unique_reasons
+    status = verdict if valid and isinstance(verdict, str) else "inconclusive"
+    return I2ReviewValidation(valid, status, unique_reasons)
