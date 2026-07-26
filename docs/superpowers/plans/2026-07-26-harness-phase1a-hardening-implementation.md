@@ -268,6 +268,7 @@ publish_run_artifact(
     handle: FormalRootHandle,
     lease: RunLease,
     artifact_id: str,
+    artifact_role: Literal["run_artifact", "crosswalk_decision"],
     value: object,
 ) -> PublishedFormalEntry
 seal_run(
@@ -336,7 +337,34 @@ def test_suite_manifest_rejects_unknown_or_missing_key(self):
             SuiteManifest.from_json(payload)
 ```
 
-Retain the existing tests that v1 Schema bytes are unchanged, v2 has exactly four Schema families, `actual_boolean` accepts only `boolean|null`, I2 `record_commit_sha` does not self-invalidate the reviewed Authority tree, duplicate Authority inode roles fail and Authority replacement during hashing fails.
+Retain the existing tests that v1 Schema bytes are unchanged, v2 has exactly four Schema families, `actual_boolean` accepts only `boolean|null`, duplicate Authority inode roles fail and Authority replacement during hashing fails. Replace the provisional I2 record contract with the design-owned exact-key set:
+
+```python
+I2_REVIEW_RECORD_FIELDS = {
+    "record_type",
+    "suite_generation",
+    "suite_manifest_digest",
+    "base_sha",
+    "head_sha",
+    "task_public_spec_digest",
+    "arm_treatment_digest",
+    "independent_oracle_digest",
+    "sandbox_contract_digest",
+    "evaluator_a_digest",
+    "verifier_b_digest",
+    "critical_mutation_catalog_digest",
+    "reviewer_identity",
+    "review_method",
+    "covered_task_ids",
+    "verdict",
+    "unresolved_findings",
+    "reviewed_at",
+    "signature_mode",
+    "record_digest",
+}
+```
+
+`record_commit_sha`, `reviewed_authority_head_sha` and `reviewed_authority_tree_digest` are rejected as unknown v2 keys. `record_digest` is the canonical digest of the exact record body excluding only `record_digest`; `base_sha` and `head_sha` bind the reviewed source interval without requiring a self-referential review-record commit.
 
 - [ ] **Step 2: Run the Suite tests and confirm RED**
 
@@ -382,7 +410,7 @@ class SuiteManifest:
     formal_namespace_limits: FormalNamespaceLimits
 ```
 
-Add `SuiteManifest.from_json(value: Mapping[str, object]) -> SuiteManifest`. The implementation uses one frozen `SUITE_MANIFEST_FIELDS` set and exact-key equality before reading any value. `manifest_version` is exactly `2`; commit fields are 40 lowercase hex; timestamps use the existing UTC contract; paths are absolute; all digests use `sha256:<64 hex>`. Remove `_DirectoryChain`, `_create_bound_directory`, `_rename_directory_noreplace`, `seal_generation()` and `create_formal_run()` from `generation.py`; no compatibility wrapper may recreate the directory state machine.
+Add `SuiteManifest.from_json(value: Mapping[str, object]) -> SuiteManifest`. The implementation uses one frozen `SUITE_MANIFEST_FIELDS` set and exact-key equality before reading any value. `manifest_version` is exactly `2`; commit fields are 40 lowercase hex; timestamps use the existing UTC contract; paths are absolute; all digests use `sha256:<64 hex>`. Implement the exact I2 record parser above with the same unknown/missing-key discipline. Remove `_DirectoryChain`, `_create_bound_directory`, `_rename_directory_noreplace`, `seal_generation()` and `create_formal_run()` from `generation.py`; no compatibility wrapper may recreate the directory state machine.
 
 - [ ] **Step 4: Write the failing Formal Namespace behavior tests**
 
@@ -391,13 +419,16 @@ Create independent literal fixtures with these exact observables:
 | test | setup | required observable |
 |---|---|---|
 | `test_formal_kernel_never_creates_generation_or_run_directories` | provision root, then patch `formal_namespace.os.mkdir` to raise | Suite→reservation→Artifact→run index performs no `mkdir` |
-| `test_same_name_same_bytes_second_publish_fails` | publish identical Suite twice | second call raises `FormalNamespaceError("formal_name_exists")` |
-| `test_two_processes_cannot_both_publish_the_same_name` | two independent processes open the same root and publish one Suite name | exactly one success; other is `formal_root_busy` or `formal_name_exists` |
+| `test_every_formal_role_rejects_same_content_duplicate` | repeat byte-identical Suite, reservation, Run Artifact, crosswalk decision, run index and generation index publication | every second call fails; no role has same-content idempotency |
+| `test_two_processes_cannot_both_reserve_the_same_run` | parent provisions root and publishes Suite; two independent processes call `recover_formal_root()` and reserve the same Run | exactly one `RunLease`; other is `formal_root_busy` or `formal_name_exists` |
 | `test_created_fd_and_final_name_must_keep_the_same_inode` | pause after final-name `openat`, replace name from Host test process | operation and campaign become invalid |
 | `test_root_or_lock_binding_drift_invalidates_the_campaign` | rename root path or lock name after handle acquisition | next write fails before returning success |
 | `test_lock_is_regular_host_owned_mode_0600_single_link` | replace lock with wrong owner/mode/type/link count | provisioning/recovery rejects each literal case |
 | `test_identifier_keys_are_unambiguous_and_fit_name_max` | use IDs containing every allowed delimiter | keys differ; longest name is exactly 150 bytes |
-| `test_name_max_or_root_limits_unavailable_fail_closed` | return `name_max=149`, add entry 1025, bytes 268435457 or file 4194305 | each case is invalid |
+| `test_name_max_or_root_limits_unavailable_fail_closed` | return `name_max=149`, produce prospective entry 1025, bytes 268435457 or file 4194305 | each case is invalid |
+| `test_entry_limit_counts_lock_and_generation_index` | build the exact 1024-entry boundary, then one over-boundary case | lock and generation index count; 1024 is accepted and 1025 rejected |
+| `test_total_bytes_excludes_only_lock_and_external_attestation` | vary lock, generation-index and external-report sizes independently | lock/report do not count; generation index and every Formal business file count |
+| `test_single_file_limit_applies_to_every_business_role` | test Suite, reservation, Run Artifact, crosswalk decision, run index and generation index at 4194304/4194305 bytes | exact bound accepted; one byte over rejected |
 | `test_partial_suite_or_generation_index_invalidates_campaign` | create stable empty/partial final file | recovery rejects campaign |
 | `test_partial_reservation_artifact_or_run_index_is_poisoned` | create stable partial run-level final file | run cannot enter completed set or produce a Lease |
 | `test_recovered_handle_cannot_rebuild_an_old_run_lease` | reserve, close handle, recover root | old reservation cannot be used by publish/seal |
@@ -406,7 +437,7 @@ Create independent literal fixtures with these exact observables:
 | `test_generation_index_closure_formula_excludes_lock_and_itself` | complete one valid and one poisoned Run | actual names equal the frozen formula |
 | `test_generation_index_prevents_all_later_writes` | seal generation index, call each writer | every writer returns `generation_sealed` |
 
-The concurrency test uses two independent processes opening the same pre-provisioned root and expects exactly one `PublishedFormalEntry`; the other process must report `formal_root_busy` or `formal_name_exists`. The inode test pauses after `openat`, renames/replaces the final name from the Host test process and expects campaign invalid, never success. Crash fixtures create the exact stable byte states that remain after each direct-final crash point; they do not assert against a mock or scripted label.
+The concurrency test first publishes a valid Suite, then uses two independent processes to call `recover_formal_root()` with the same expected generation/Suite digest and reserve the same `run_id`; it expects exactly one `RunLease`, while the other process reports `formal_root_busy` or `formal_name_exists`. This exercises the public API without introducing an unverified pre-Suite attach path. The inode test pauses after `openat`, renames/replaces the final name from the Host test process and expects campaign invalid, never success. Crash fixtures create the exact stable byte states that remain after each direct-final crash point; they do not assert against a mock or scripted label.
 
 The longest synthesized filename is derived by hand:
 
@@ -468,7 +499,7 @@ class GenerationClosurePlan:
 
 `RunReservation.task_id` matches `^K-[OC][0-9]{2}$`; `arm` is exactly one of `incumbent|known_good|known_bad|no_op|placebo`; `attempt` is an integer from 1 through 999; the descriptor is a SHA-256 digest. `RunValidity.execution_validity` and `.outcome_validity` are `valid|invalid|inconclusive`; `.trajectory_evidence_validity` is `complete|partial|conflicted|tampered|unavailable`. Completion reason matches `^[a-z][a-z0-9_]{0,63}$`.
 
-`provision_formal_root()` runs before Candidate execution. It creates one `0700` Host-owned campaign root and a `0600`, Host-owned, regular, `st_nlink=1` `formal-root.lock`, then opens both with `O_NOFOLLOW|O_CLOEXEC`. It obtains `_PC_NAME_MAX` through `os.fpathconf(root_fd, "PC_NAME_MAX")` and rejects unavailable/non-integer values or anything below the 150-byte longest template. `recover_formal_root()` only opens an existing root, verifies the expected Suite/generation and starts with no active lease.
+`provision_formal_root()` runs before Candidate execution. It creates one `0700` Host-owned campaign root, opens it with `O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC`, creates a `0600`, Host-owned, regular, `st_nlink=1` `formal-root.lock`, then opens the lock with `O_NOFOLLOW|O_CLOEXEC`. It obtains `_PC_NAME_MAX` through `os.fpathconf(root_fd, "PC_NAME_MAX")` and rejects unavailable/non-integer values or anything below the 150-byte longest template. `recover_formal_root()` only opens an existing root, verifies the expected Suite/generation and starts with no active lease.
 
 The private publisher performs only:
 
@@ -489,7 +520,7 @@ It never calls `mkdir` after provisioning, never creates temp names or links, ne
 
 - [ ] **Step 7: Implement session-bound RunLease and exact Closure**
 
-`publish_suite_manifest()` is the only Suite writer and rejects every pre-existing final name, including byte-identical content. `reserve_run()` first verifies the published Suite, confirms that no generation index exists, publishes the reservation, and only then issues a fresh session-bound lease. `publish_run_artifact()` accepts only an exact active lease and records each published entry in that lease's in-memory ledger; callers cannot supply final names or bypass the ledger.
+`publish_suite_manifest()` is the only Suite writer and rejects every pre-existing final name, including byte-identical content. `reserve_run()` first verifies the published Suite, confirms that no generation index exists, publishes the reservation, and only then issues a fresh session-bound lease. `publish_run_artifact()` accepts only an exact active lease and records each published entry in that lease's in-memory ledger; callers cannot supply final names or bypass the ledger. Its `artifact_role` is a closed enum: ordinary evidence uses `run_artifact`, while the exact canonical `CrosswalkDecision` returned by Task 5 uses `crosswalk_decision`. The role is stored in the Artifact payload, returned `PublishedFormalEntry`, run index and generation Closure; arbitrary role strings are rejected.
 
 `RunLease` has no public constructor and is not serializable. A write/seal call succeeds only when the exact object is present in `handle`’s active-lease map and its private session nonce matches. Successful `seal_run()` or handle close revokes it permanently.
 
@@ -1017,10 +1048,12 @@ Observational leaves are exactly:
 process_exit_fact
 host_captured_bytes
 safe_workspace_snapshot
-oracle_observation
+oracle_literal
 mutation_input
-host_broker_event
+verifier_execution_fact
 ```
+
+An authoritative `HostBrokerEvent` is serialized under `host_captured_bytes` with a frozen media/role discriminator; it does not create a seventh leaf kind. `verifier_execution_fact` may support only the outer fact that Verifier B completed an independent recomputation and can never feed the same business Gate/Claim whose execution it records.
 
 Authority inputs are exactly:
 
@@ -1050,12 +1083,15 @@ Gate Input Digest is:
 digest_value({
     "policy_digest": policy_digest,
     "predicate_id": predicate_id,
-    "observational_leaf_digests": sorted(leaf_digests),
-    "authority_input_digests": sorted(authority_digests),
+    "ordered_leaf_digests": list(policy_ordered_leaf_digests),
+    "authority_input_digests": {
+        role: authority_digests[role]
+        for role in sorted(authority_digests)
+    },
 })
 ```
 
-Evaluator A records its implementation digest separately from the Gate object digest.
+The Instrument Policy fixes the semantic order of `ordered_leaf_digests`; the implementation must not sort, deduplicate or reorder this list. Authority inputs use an exact-key role map whose canonical JSON key order is deterministic. Evaluator A records its implementation digest separately from the Gate object digest.
 
 - [ ] **Step 4: Implement finite v2 Claim policy**
 
@@ -1112,6 +1148,13 @@ verify_generation_closure(
     expected_generation: str,
     expected_suite_digest: str,
 ) -> VerifiedGenerationClosure
+verify_generation_evidence(
+    handle: FormalRootView,
+    expected_generation: str,
+    expected_suite_digest: str,
+    authority_inputs: FrozenAuthorityInputs,
+    evaluator_a_candidate: object | None = None,
+) -> VerifiedGenerationResult
 verify_and_build_attestation(
     handle: FormalRootView,
     authority_inputs: FrozenAuthorityInputs,
@@ -1119,7 +1162,7 @@ verify_and_build_attestation(
 ) -> Attestation
 ```
 
-`verify_and_build_attestation()` must call the held-root rebuild internally. It has no overload accepting Raw Artifact, root `Path`, Producer listing or caller-built `VerifiedGenerationClosure`.
+`verify_generation_closure()`, `verify_generation_evidence()` and `verify_and_build_attestation()` each own one nonblocking held-lock critical section covering their complete operation. The latter two invoke a private under-lock Closure rebuild rather than calling a public function that releases and reacquires the lock. Neither has an overload accepting Raw Artifact, root `Path`, Producer listing or caller-built `VerifiedGenerationClosure`; a public pure “issue from closure” API is forbidden.
 
 `verifier_b.py` defines the data-only inputs:
 
@@ -1134,18 +1177,26 @@ class FormalRootView(Protocol):
     report_path: Path
 
 @dataclass(frozen=True)
+class FrozenAuthorityArtifact:
+    role: str
+    canonical_bytes: bytes
+    digest: str
+
+@dataclass(frozen=True)
 class FrozenAuthorityInputs:
-    digests: Mapping[str, str]
-    policy_digest: str
+    artifacts: tuple[FrozenAuthorityArtifact, ...]
+    authority_tree_digest: str
 
 @dataclass(frozen=True)
 class ExternalAttestationSink:
     directory_fd: int
-    root_identity: tuple[int, int]
+    directory_identity: tuple[int, int]
     name: str = "instrument-calibration-attestation.json"
 ```
 
-The sink directory must be a different inode from the Formal root, Host-owned and opened with `CLOEXEC`; an existing Attestation name is an error even when bytes match.
+The Authority bundle contains the canonical bytes for the exact frozen roles named by the Suite. Verifier B recomputes each digest and the Authority tree digest, compares both to the Suite, parses Policy/Registry/Crosswalk/Runtime inputs itself and rejects missing, duplicate or extra roles. It never treats the caller-provided digest fields as sufficient evidence.
+
+The sink directory must be a different `(st_dev, st_ino)` from the Formal root—not merely a different FD number—Host-owned and opened with `O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC`; an existing Attestation name is an error even when bytes match.
 
 - [ ] **Step 1: Write import-boundary tests**
 
@@ -1174,8 +1225,13 @@ Use a real Task 1 Formal root and independently hand-derived expected digests:
 | `test_closure_rejects_run_index_without_bound_reservation` | remove/change reservation ref | invalid |
 | `test_closure_rejects_artifact_set_drift` | alter Artifact bytes or run-index Artifact set | invalid |
 | `test_closure_rejects_suite_generation_digest_or_limit_drift` | mutate each value independently | every mutation is invalid |
+| `test_verifier_recomputes_authority_bytes_and_tree` | change one Authority byte while retaining claimed digests | invalid before Gate evaluation |
+| `test_verifier_rejects_busy_or_rebound_lock` | another process holds the lock, then replace the lock/root path binding | busy and drift both fail closed |
+| `test_verifier_rechecks_root_and_lock_metadata_before_and_after` | vary root owner/mode/type/CLOEXEC and lock owner/mode/type/nlink/CLOEXEC at each boundary | every mismatch is invalid |
 | `test_attestation_api_has_no_raw_artifact_or_path_bypass` | inspect public signatures and call with dict/list/Path | no call can issue Attestation |
-| `test_attestation_is_outside_formal_root_and_binds_index_digest` | issue valid external Attestation | root set unchanged and all six binding fields match literals |
+| `test_attestation_is_outside_formal_root_and_binds_index_digest` | issue valid external Attestation | root set unchanged; exact six-key set and every literal binding match |
+| `test_attestation_sink_rejects_dup_of_formal_root_fd` | pass `dup(root_fd)` as the output directory | rejected because inode identity matches despite a different FD number |
+| `test_attestation_rejects_missing_or_extra_key` | remove or add one field before independent validation | both records are invalid |
 
 The bypass test uses `inspect.signature()` and a real invalid root; it must prove no public Verifier API can issue an Attestation from a dict/list/Path or from a caller-constructed closure.
 
@@ -1214,7 +1270,7 @@ class VerifiedGenerationClosure:
     entries: tuple[VerifiedFormalEntry, ...]
 ```
 
-The module duplicates no Publisher business logic. It opens every referenced file descriptor-relative from the held root, recalculates canonical bytes/digest/size and enforces:
+The module duplicates no Publisher business logic. Each public verification operation first acquires `flock(LOCK_EX|LOCK_NB)` on the held `lock_fd`; lock busy is an immediate invalid result. Under that same uninterrupted lock it verifies held root/lock FD identity, owner, exact mode, type and `CLOEXEC`, verifies that `report_path` and `formal-root.lock` still bind to the held inodes, performs Closure/Authority/Gate work, and repeats the complete binding check before returning. It opens every referenced file descriptor-relative from the held root, recalculates canonical bytes/digest/size and enforces:
 
 ```text
 actual_root_names
@@ -1222,11 +1278,11 @@ actual_root_names
      ∪ generation_index.closure_names
 ```
 
-It independently checks key recomputation, Suite exact keys, Root limits, run-index→reservation/Artifact bindings, poisoned entries, Crosswalk decision refs and absence of self-reference. Directory listing can only reject an unequal set; it cannot promote a Run without a valid run index.
+It independently checks key recomputation, Suite exact keys, Root limits (including the role-specific entry/byte rules), run-index→reservation/Artifact bindings, poisoned entries, Crosswalk decision refs and absence of self-reference. Directory listing can only reject an unequal set; it cannot promote a Run without a valid run index. A private `_verify_generation_closure_under_lock()` helper may share parsing inside Verifier B, but it cannot be imported by Producer code. The operation releases the same lock inode only after the final root/lock binding check.
 
 - [ ] **Step 5: Independently implement v2 Predicate and truth table**
 
-Verifier B ignores Producer `status`, outer `expected_boolean` and Evaluator A’s actual value. It reloads Policy, reconstructs expected, executes its own Predicate and returns:
+Verifier B ignores Producer `status`, outer `expected_boolean` and Evaluator A’s actual value. It recomputes and parses every `FrozenAuthorityArtifact`, proves the exact role/digest/tree binding against the verified Suite, reloads Policy from those bytes, reconstructs expected, executes its own Predicate and returns:
 
 ```text
 pass          actual is boolean and equals expected
@@ -1241,7 +1297,7 @@ invalid       schema/policy/digest/authority/redaction binding invalid
 
 Gate Result records `evaluator_a_digest`, `verifier_b_digest` and `object_digest` separately. The final report consumes only Verifier B.
 
-The external Attestation is direct-final/write-once in its Host-owned output sink and contains exactly:
+The external Attestation is direct-final/write-once in its Host-owned output sink and contains the exact-key set:
 
 ```text
 generation
@@ -1252,7 +1308,7 @@ verified_closure_digest
 verifier_b_digest
 ```
 
-It is written only after `verify_generation_closure()` and all required Gate/Claim checks pass. Its output directory FD must not equal the Formal root FD; the Formal root entry set must be unchanged before and after issuance.
+It is written only after an internal `verify_generation_evidence()` run and all required Gate/Claim checks pass. Its output directory identity must differ from the Formal root identity; comparing only FD integers is forbidden. The Formal root entry set must be unchanged before and after issuance.
 
 - [ ] **Step 7: Run Verifier B tests**
 
@@ -1367,25 +1423,28 @@ Before orchestration exists, the test must fail.
 
 - [ ] **Step 2: Implement preflight and fresh Formal root**
 
-Preflight validates revocation, four v2 Schema, Authority split, Runtime Closure, systemd/cgroup/bwrap capability, Predicate vectors, Crosswalk, Broker policy, Mutation catalog and Source Closure. `state_root` must not exist; `provision_formal_root()` creates the single-campaign `0700` root and held `formal-root.lock`. A partial previous campaign is never resumed by the normal lane; the explicit recovery API is used only by Task 1 crash tests and Verifier B reconstruction.
+Preflight validates revocation, four v2 Schema, Authority split, Runtime Closure, systemd/cgroup/bwrap capability, Predicate vectors, Crosswalk, Broker policy, Mutation catalog and Source Closure. It freezes the exact Authority canonical bytes into `FrozenAuthorityInputs`, builds the exact Suite Manifest from those recomputed digests and publishes that Suite before any reservation or Candidate execution.
+
+`state_root` must not exist; `provision_formal_root()` creates the single-campaign `0700` root and held `formal-root.lock`. The normal lane keeps this same `FormalRootHandle` open through Suite publication, every Run, generation-index seal and the first Verifier B rebuild. A partial previous campaign is never resumed by the normal lane; `recover_formal_root()` is used only by Task 1 crash tests and Task 11's explicitly post-campaign read-only rebuild.
 
 - [ ] **Step 3: Run 8 × 5 Generated Episode**
 
 For every Task/Arm:
 
-1. materialize opaque public/treatment input;
-2. execute Public/Hidden cases in fresh namespaces;
-3. snapshot before namespace teardown;
-4. collect process/bytes/snapshot/oracle/broker leaves;
-5. classify Outcome through Crosswalk;
-6. run Evaluator A and Verifier B;
-7. reserve a RunLease, publish canonical direct-final Artifact, seal the run index, and revoke the Lease.
+1. reserve a fresh `RunLease` against the already published Suite;
+2. materialize opaque public/treatment input;
+3. execute Public/Hidden cases in fresh namespaces;
+4. snapshot before namespace teardown;
+5. collect process/bytes/snapshot/oracle/broker leaves;
+6. classify Outcome through Crosswalk and run Evaluator A only;
+7. publish every raw leaf, the exact `crosswalk_decision` Artifact and the Evaluator A candidate result through that Lease;
+8. seal the run index from the Lease ledger and revoke the Lease.
 
-Generated Fixture and I1 Adversarial results remain separate.
+Generated Fixture and I1 Adversarial results remain separate. Verifier B does not run against unsealed per-Run Producer input; its first business verification occurs only after the generation index exists.
 
 - [ ] **Step 4: Run Critical Adversarial cases and all v2 Mutations**
 
-Execute K-O04, K-C02, K-C03 and K-C04 independent positive/negative/isomorphic/adversarial vectors. Then run the full catalog against immutable copies.
+Execute K-O04, K-C02, K-C03 and K-C04 independent positive/negative/isomorphic/adversarial vectors. Then run the full catalog against immutable copies. Each result follows the same reservation→Artifact→run-index path and is present in the planned generation Closure before sealing.
 
 - [ ] **Step 5: Emit the bounded Hardening report**
 
@@ -1408,7 +1467,16 @@ Before I2 Review, report:
 
 No valid Instrument Bundle is issued while the I2 Gate is pending. The report may state that local Gate semantics and A/B rebuild passed, but cannot call that independent M0.
 
-After all runs, the lane publishes the generation index, closes the writable handle, reopens the Formal root for Verifier B and writes the report outside Formal root. The report binds the generation-index digest and verified-closure digest even though `attestation_allowed=false`.
+After all expected Run/Mutation indices exist, the lane performs this exact order:
+
+```text
+seal_generation_index(same_handle, closure_plan)
+→ verify_generation_evidence(same_handle, generation, suite_digest, authority_bytes, evaluator_candidate)
+→ write the bounded report outside Formal root
+→ close the original FormalRootHandle
+```
+
+The first Verifier B rebuild therefore uses the same continuously held root/lock FDs that existed before Candidate execution. Any Closure, Authority, root/lock binding or A/B failure makes the command fail closed and prevents report success. Because I2 remains pending, `verify_and_build_attestation()` is not called and no Attestation is emitted. The external bounded report still binds the generation-index and verified-closure digests while explicitly recording `attestation_allowed=false`.
 
 - [ ] **Step 6: Run the focused v2 lane test**
 
@@ -1493,9 +1561,15 @@ python3 experiments/generic-harness-benchmark/runner/calibration/cli.py \
   --report-root .agent-state/experiments/ghb-calibration-v2-dev-reports/plan-run
 ```
 
-Expected: Verifier B independently rebuilds the held-root Closure, its generation-index/closure digests match the external report, A/B business results agree, I2 remains pending and no valid Bundle is emitted.
+`verify-phase1a-v2` uses `recover_formal_root()` to obtain a new read-only post-campaign held root/lock handle, recomputes Authority bytes from the frozen source contract and independently rebuilds the sealed Closure. This is a second replay check; it does not replace Task 10's first verification on the original continuously held Handle and cannot issue an Attestation.
 
-- [ ] **Step 4: Run repository validation**
+Expected: the post-campaign generation-index/closure digests match the external report, A/B business results agree, I2 remains pending and no valid Bundle is emitted.
+
+- [ ] **Step 4: Update root evidence and prepare the review packet**
+
+Record Base/Head, TCB boundary, Suite Manifest digest, Runtime Closure digest, generation-index/verified-closure digests, Root limits, four Schema digests, Oracle/Mutation/A/B digests, exact commands, model calls 0, generated/adversarial results and the three Phase 1B blockers. Do not call the packet an external certification.
+
+- [ ] **Step 5: Run final repository validation after all tracked evidence is updated**
 
 Run:
 
@@ -1508,10 +1582,6 @@ git status --short
 ```
 
 Expected: validators and self-check exit 0; status contains only intended implementation/docs; runtime Artifact remains ignored.
-
-- [ ] **Step 5: Update root evidence and prepare the review packet**
-
-Record Base/Head, TCB boundary, Suite Manifest digest, Runtime Closure digest, generation-index/verified-closure digests, Root limits, four Schema digests, Oracle/Mutation/A/B digests, exact commands, model calls 0, generated/adversarial results and the three Phase 1B blockers. Do not call the packet an external certification.
 
 - [ ] **Step 6: Commit the verified implementation**
 

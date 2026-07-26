@@ -61,7 +61,7 @@
 |---|---|---|---|---|---|
 | P-A1 | P-S1 | negative | `rg`/计划审阅 | Task 0 为 v1 revocation，旧入口 fail-closed | pass |
 | P-A2 | P-S2 | boundary | `rg`/计划审阅 | Runtime Closure 与 one-case-one-namespace 均有精确合同 | pass |
-| P-A3 | P-S3 | negative | 规格复审 + 计划一致性审查 | 规格已闭合；Tasks 1/8 的接口、RED、Closure-only Attestation 仍待独立计划审查 | pending |
+| P-A3 | P-S3 | negative | 规格复审 + 计划一致性审查 | 第一轮计划审查 BLOCK；执行顺序、Authority/lock 输入、并发与 Crosswalk 角色已修订，等待第二轮独立复审 | blocked |
 | P-A4 | P-S4 | negative | `rg`/计划审阅 | Snapshot/Broker/RPC/resource provenance 有测试与停止语义 | pass |
 | P-A5 | P-S5 | positive | `rg`/计划审阅 | Critical Oracle、Mutation 和 v2 report 均保持 M0=false/Phase 1B blocked | pass |
 | P-A6 | P-S6 | boundary | placeholder/interface/range scan | 无计划失败占位符；不实施越界组件 | pass |
@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 实施 | paused | Task 0 完成；方案 1A 规格已 APPROVE，Tasks 1/8 已改写并等待无上下文计划审查 |
+| 8. Task 0–11 实施 | paused | Task 0 完成；方案 1A 规格已 APPROVE；首轮计划审查 BLOCK，修订后等待第二轮无上下文审查 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -89,6 +89,7 @@
 | external-hardening-review-3 | `d5fac953af11a64928ee10862ed0434925b413ed` | conditional-pass | Runtime Closure、Fresh Executor、v1 Task 0、root drift | Tasks 0、2–3；根状态归档切换 |
 | formal-namespace-fresh-review | `6e90ad15fdd6da22a181e1dfe4376783a095fdc8` | block | threat boundary、publisher/crash、Closure、Run Lease、Task 1/8 | 等待用户选择 Host TCB 或 privileged broker 边界 |
 | formal-namespace-1a-spec-rereview | `58227d7e1e953afa76b5d3e70c88277b1a9f35be` | approve | 8 个规格 finding 全部 addressed；无新 Critical/Important | writing-plans 改写 Tasks 1/8 |
+| formal-namespace-plan-review-1 | `73a7be36504a88b973c4e94cfa55d9f69bad7c8f` | block | Task 10 顺序、Verifier Authority/lock、并发入口、Crosswalk role、Gate/limit/Attestation/I2/最终验证精度 | 已最小修订计划，等待新无上下文复审 |
 
 ## Final Evidence Ledger
 
@@ -104,4 +105,4 @@
 
 ## Next Action
 
-对改写后的 Tasks 1/8 和方案 1A 规格做新的无上下文计划一致性审核；APPROVE 后恢复 Task 1 TDD。
+对首轮 BLOCK 修订后的 Tasks 1/7/8/10/11 做第二轮无上下文计划一致性审核；APPROVE 后恢复 Task 1 TDD。

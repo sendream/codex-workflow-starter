@@ -14,7 +14,7 @@
 | P-F3 | “只挂载 Python 所需路径”不是机器合同。 | Hardening §4.1 只有原则，尚无 Runtime Closure 文件 | Task 2 冻结完整 Closure |
 | P-F4 | “一次请求一次响应”未明确多个 Hidden Case 是否共用进程。 | Hardening §4.3–4.4 | Task 3 默认一 Case 一 Namespace |
 | P-F5 | 当前 Gate Leaf allowlist 没有独立 Authority Input 类型。 | Hardening §5.1、上一轮复审 I1 | Tasks 1、7、8 分离两类输入 |
-| P-F6 | I2 Record 若绑定承载自身的 HEAD 会自失效。 | Hardening §6.4、上一轮复审 I2 | Task 1 绑定 reviewed authority tree |
+| P-F6 | I2 Record 若绑定承载自身的 HEAD 会自失效。 | Hardening §6.4、上一轮复审 I2 | Task 1 使用规格 exact-key `base_sha/head_sha` 与排除 `record_digest` 后的正文摘要；拒绝旧 provisional key |
 | P-F7 | Formal v2 write-once、Host Audit 和 resource provenance 必须是代码状态机。 | 上一轮复审 I3–I5 | Tasks 1、3–5 |
 | P-F8 | 根状态此前仍写 push/review planned。 | 已归档的根三文件 | 先修正并归档，再建立新任务 |
 | P-F9 | `reviewed` 不是当前 Workflow 接受的 Lifecycle 值。 | `validate-task-closeout.py` 的 VALID_LIFECYCLE_STATES | 当前计划使用 `ready_to_submit` |
@@ -28,6 +28,7 @@
 | P-F17 | Closure 未明确 lock、generation index 自身、reservation、外部 Attestation 的精确集合关系，Task 8 仍可绕过 generation index。 | Hardening §3.2.2、实施计划 Tasks 1/8 | §3.2.3 已冻结集合公式；Tasks 1/8 已改为 held-root rebuild 与外部 Attestation，待计划复审 |
 | P-F18 | 磁盘上的 reservation 无法区分原进程续跑与重启恢复，“中断后不得恢复”缺少不可重建的进程内能力。 | Hardening §3.2.2 状态机审查 | §3.2.2 已加入 session-bound `RunLease`；重启仅可归为 poisoned |
 | P-F19 | 允许标识符包含分隔符会产生文件名碰撞，组合长度也可超过常见 `NAME_MAX`。 | Formal Namespace 文件名合同的构造性反例 | §3.2.1 已改为完整 SHA-256 key，并要求 `_PC_NAME_MAX` 预检 |
+| P-F20 | 首版 Formal Namespace writing-plan 仍有执行顺序、Verifier Authority/lock 输入、并发入口和 Crosswalk Artifact 角色四类不可达合同。 | HEAD `73a7be3` 无上下文计划一致性审查 | Task 1 改为已发布 Suite 后竞争 reservation 并加入闭集 Artifact role；Task 8 加入 Authority bytes/held-lock 重算；Task 10 固定 Suite→Runs→generation index→same-handle Verifier→close；等待复审 |
 
 ## Decisions
 
