@@ -20,6 +20,7 @@ from shared.canonical import CanonicalContractError, canonical_bytes
 
 
 _RUN_LEASE_TOKEN = object()
+_PROCESS_MUTEX_REGISTRY_PID = os.getpid()
 _PROCESS_MUTEX_REGISTRY_LOCK = threading.Lock()
 _PROCESS_MUTEX_REGISTRY: dict[tuple[int, int], threading.RLock] = {}
 
@@ -201,7 +202,23 @@ class _StableEntry:
     encoded: bytes
 
 
+def _reset_process_mutex_registry() -> None:
+    global _PROCESS_MUTEX_REGISTRY_PID
+    global _PROCESS_MUTEX_REGISTRY_LOCK
+    global _PROCESS_MUTEX_REGISTRY
+
+    _PROCESS_MUTEX_REGISTRY_PID = os.getpid()
+    _PROCESS_MUTEX_REGISTRY_LOCK = threading.Lock()
+    _PROCESS_MUTEX_REGISTRY = {}
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_reset_process_mutex_registry)
+
+
 def _shared_process_mutex(identity: tuple[int, int]) -> threading.RLock:
+    if _PROCESS_MUTEX_REGISTRY_PID != os.getpid():
+        _reset_process_mutex_registry()
     with _PROCESS_MUTEX_REGISTRY_LOCK:
         mutex = _PROCESS_MUTEX_REGISTRY.get(identity)
         if mutex is None:

@@ -29,7 +29,14 @@ def _verify_suite_locked(handle: formal_io.FormalRootHandle) -> None:
             "suite_not_published",
             "Suite Manifest must be published first",
         )
-    stable = formal_io._verify_published_entry(handle, handle._suite_entry)
+    try:
+        stable = formal_io._verify_published_entry(
+            handle,
+            handle._suite_entry,
+        )
+    except FormalGenerationError:
+        handle._invalid = True
+        raise
     value = records._decode_canonical_object(
         stable.encoded,
         handle._suite_entry.name,

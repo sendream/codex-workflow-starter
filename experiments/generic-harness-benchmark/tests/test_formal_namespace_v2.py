@@ -8,10 +8,13 @@ import json
 import multiprocessing
 import os
 import queue
+import select
+import signal
 import sys
 import tempfile
 import threading
 import unittest
+import warnings
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable
@@ -742,6 +745,128 @@ class FormalNamespaceV2Tests(unittest.TestCase):
             ),
         )
 
+    def test_suite_structural_drift_permanently_invalidates_handle(self) -> None:
+        for drift, operation in (
+            ("mode", "reserve"),
+            ("inode", "reserve"),
+            ("name_unavailable", "seal"),
+            ("link_metadata", "reserve"),
+            ("size_limit", "reserve"),
+        ):
+            with self.subTest(drift=drift, operation=operation):
+                handle = self.published_campaign(f"suite-{drift}")
+                active_lease = formal_namespace.reserve_run(
+                    handle,
+                    GENERATION,
+                    f"active-{drift}",
+                    reservation(),
+                )
+                suite_path = handle.report_path / suite_name()
+                original_bytes = suite_path.read_bytes()
+                displaced = self.base / f"{drift}-displaced-suite"
+                alias = self.base / f"{drift}-suite-alias"
+
+                if drift == "mode":
+                    suite_path.chmod(0o640)
+
+                    def restore() -> None:
+                        suite_path.chmod(0o600)
+
+                elif drift == "inode":
+                    suite_path.rename(displaced)
+                    suite_path.write_bytes(original_bytes)
+                    suite_path.chmod(0o600)
+
+                    def restore() -> None:
+                        suite_path.unlink()
+                        displaced.rename(suite_path)
+
+                elif drift == "name_unavailable":
+                    suite_path.rename(displaced)
+
+                    def restore() -> None:
+                        displaced.rename(suite_path)
+
+                elif drift == "link_metadata":
+                    os.link(suite_path, alias)
+
+                    def restore() -> None:
+                        alias.unlink()
+
+                else:
+                    descriptor = os.open(suite_path, os.O_WRONLY)
+                    try:
+                        os.ftruncate(descriptor, MAX_SINGLE_BYTES + 1)
+                    finally:
+                        os.close(descriptor)
+
+                    def restore() -> None:
+                        suite_path.write_bytes(original_bytes)
+
+                try:
+                    with self.assertRaises(FormalGenerationError):
+                        if operation == "seal":
+                            formal_namespace.seal_generation_index(
+                                handle,
+                                empty_plan(),
+                            )
+                        else:
+                            formal_namespace.reserve_run(
+                                handle,
+                                GENERATION,
+                                f"probe-{drift}",
+                                reservation(),
+                            )
+                finally:
+                    restore()
+
+                blocked_operations = (
+                    (
+                        "reserve",
+                        lambda: formal_namespace.reserve_run(
+                            handle,
+                            GENERATION,
+                            f"after-{drift}",
+                            reservation(),
+                        ),
+                    ),
+                    (
+                        "publish",
+                        lambda: formal_namespace.publish_run_artifact(
+                            handle,
+                            active_lease,
+                            f"after-{drift}",
+                            "run_artifact",
+                            {"unexpected": True},
+                        ),
+                    ),
+                    (
+                        "seal_run",
+                        lambda: formal_namespace.seal_run(
+                            handle,
+                            active_lease,
+                            validity(),
+                            "completed",
+                        ),
+                    ),
+                    (
+                        "seal_generation",
+                        lambda: formal_namespace.seal_generation_index(
+                            handle,
+                            empty_plan(),
+                        ),
+                    ),
+                )
+                for blocked_name, blocked in blocked_operations:
+                    with self.subTest(
+                        drift=drift,
+                        blocked_operation=blocked_name,
+                    ):
+                        self.assert_error_code(
+                            {"campaign_invalid"},
+                            blocked,
+                        )
+
     def test_close_waits_for_inflight_publication_before_revoking_leases(
         self,
     ) -> None:
@@ -1450,6 +1575,93 @@ class FormalNamespaceV2Tests(unittest.TestCase):
                 "forked-artifact",
             )).exists()
         )
+
+    def test_fork_recovery_rebuilds_registry_when_parent_mutex_is_locked(
+        self,
+    ) -> None:
+        if not hasattr(os, "fork"):
+            self.skipTest("requires fork")
+        handle = self.published_campaign("forked-locked-mutex")
+        same_process = formal_namespace.recover_formal_root(
+            handle.report_path,
+            GENERATION,
+            self.manifest.digest,
+        )
+        self.assertIs(same_process.process_mutex, handle.process_mutex)
+        same_process.close()
+
+        mutex_held = threading.Event()
+        release_mutex = threading.Event()
+
+        def hold_mutex() -> None:
+            with handle.process_mutex:
+                mutex_held.set()
+                release_mutex.wait(10)
+
+        holder = threading.Thread(target=hold_mutex)
+        holder.start()
+        self.assertTrue(mutex_held.wait(5))
+
+        read_fd, write_fd = os.pipe()
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "ignore",
+                message=r"This process .* is multi-threaded, use of fork",
+                category=DeprecationWarning,
+            )
+            child_pid = os.fork()
+        if child_pid == 0:
+            os.close(read_fd)
+            try:
+                recovered = formal_namespace.recover_formal_root(
+                    handle.report_path,
+                    GENERATION,
+                    self.manifest.digest,
+                )
+                outcome = (
+                    "process-local"
+                    if recovered.process_mutex is not handle.process_mutex
+                    else "inherited-mutex"
+                )
+            except BaseException as error:
+                outcome = f"error:{type(error).__name__}:{error}"
+            try:
+                os.write(write_fd, outcome.encode("utf-8"))
+            finally:
+                os.close(write_fd)
+            os._exit(0)
+
+        os.close(write_fd)
+        child_reaped = False
+        try:
+            readable, _, _ = select.select([read_fd], [], [], 5)
+            completed_in_time = bool(readable)
+            if completed_in_time:
+                encoded = os.read(read_fd, 4096)
+            else:
+                encoded = b""
+                os.kill(child_pid, signal.SIGKILL)
+            _, status = os.waitpid(child_pid, 0)
+            child_reaped = True
+        finally:
+            if not child_reaped:
+                try:
+                    os.kill(child_pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                os.waitpid(child_pid, 0)
+            os.close(read_fd)
+            release_mutex.set()
+            holder.join(5)
+
+        self.assertFalse(holder.is_alive())
+        self.assertTrue(
+            completed_in_time,
+            "child recovery blocked on the inherited locked mutex",
+        )
+        self.assertTrue(os.WIFEXITED(status))
+        self.assertEqual(os.WEXITSTATUS(status), 0)
+        self.assertEqual(encoded.decode("utf-8"), "process-local")
 
     def test_run_index_binds_reservation_and_complete_artifact_set(self) -> None:
         def completed(label: str) -> tuple[
