@@ -38,6 +38,7 @@
 | P-F27 | Task 2 初版的结构测试和真实 Python probe 全绿仍未形成严格 Runtime Closure：stdlib 外部 `sitecustomize.py` symlink 可指向 Candidate 在空 namespace 创建的可写目标；stdlib root/symlink metadata 未摘要；`ldd` stderr 被忽略；fake bwrap 只要伪造 help 即可通过 capability discovery。 | `73c0c29` 独立审查及机械复现；`8465845` 的 RED/GREEN 与 scoped re-review | `--remount-ro /`、writable-target 拒绝、metadata digest、strict stderr 和 exact launch probe 已实现；I1–I4 全部 addressed |
 | P-F28 | Task 2 还存在三个不单独阻断但修复成本低的接口缺口：动态 FD 接受 bool/float 等值类型、malformed mount 可能泄露裸 `TypeError`、freeze 生命周期未锁定重复/冲突发布语义。 | Task 2 独立审查 M1–M3；`8465845` scoped re-review | exact int、结构化错误和 API/CLI 生命周期测试已补齐；M1–M3 全部 addressed |
 | P-F29 | stdlib writable-target 测试已覆盖绝对路径和双斜杠；相对 `../../..` 穿越尚未作为独立仓库用例，但 scoped reviewer 的临时机械复现确认会规范化并以 `unsafe_stdlib_symlink_target` 拒绝。 | `8465845` scoped re-review | 不阻塞 Task 2；记入最终整分支审查，若测试矩阵仍缺口则补一个低成本回归用例 |
+| P-F30 | Task 3 初版的 14/14 focused 与 201/201 full 不能证明完整生命周期：独立审查实际复现 output cap 竞态、后台子进程清理后仍记成功、错误 `SNAPSHOT_DONE` 被吞、CLOSED→ACTIVE 可遗留 scope、MemoryMax-only 缺少可信 Candidate 归因，以及 NaN wall policy 绕过 tighten 校验。 | `4b778f6` 独立审查及 warnings-as-errors/定向攻击复现；审查后无残留 scope/process | 6 个 Important 全部进入原实现代理 fix round 1；要求 TDD、结构化 lifecycle/resource 事实和 scoped re-review，Task 4 暂不开始 |
 
 ## Decisions
 
@@ -66,7 +67,7 @@
 ## Deferred Risks
 
 - Task 1 formal directory layout 暂停：同 UID Host tamper 威胁与无特权目录 API 不相容。
-- user systemd/cgroup 与额外 RPC FD 的组合必须在 Task 3 用真实集成测试证明；当前只有能力发现。
+- Task 3 的基础隔离与 RPC 已真实运行，但 lifecycle completion、后台进程负例和 cgroup/信号型资源归因尚待 6 个 Important 修复及 scoped re-review。
 - Workspace file-count Host monitor 是本地实验控制，不构成恶意内核或完整 DoS 保证。
 - 四个 Critical Oracle 的 I2 复核仍未发生。
 - Evaluator/Verifier/Sandbox/其余 Task 未获得组织独立审阅，因此全局 M0 固定为 false。
