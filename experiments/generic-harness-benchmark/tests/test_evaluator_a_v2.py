@@ -270,6 +270,49 @@ class EvaluatorAV2Tests(unittest.TestCase):
                         {"value": True},
                     )
 
+    def test_v2_trial_schema_matches_runtime_leaf_whitelist(self) -> None:
+        schema = json.loads(
+            (
+                ROOT / "schemas/v2/trial-evidence.schema.json"
+            ).read_text(encoding="utf-8")
+        )
+        leaf_schema = {
+            "$defs": schema["$defs"],
+            "$ref": "#/$defs/observationalLeaf",
+        }
+        for leaf_kind in evidence.OBSERVATIONAL_LEAF_KINDS:
+            with self.subTest(runtime_leaf_kind=leaf_kind):
+                self.assertEqual(
+                    validate_schema(
+                        {
+                            "leaf_kind": leaf_kind,
+                            "leaf_digest": canonical_digest(leaf_kind),
+                        },
+                        leaf_schema,
+                    ),
+                    (),
+                )
+        for obsolete_leaf_kind in (
+            "oracle_observation",
+            "host_broker_event",
+        ):
+            with self.subTest(obsolete_leaf_kind=obsolete_leaf_kind):
+                self.assertIn(
+                    "enum",
+                    {
+                        issue.code
+                        for issue in validate_schema(
+                            {
+                                "leaf_kind": obsolete_leaf_kind,
+                                "leaf_digest": canonical_digest(
+                                    obsolete_leaf_kind
+                                ),
+                            },
+                            leaf_schema,
+                        )
+                    },
+                )
+
     def test_bundle_recomputes_leaf_digests_and_binds_case_input(self) -> None:
         bundle = self.rpc_bundle(self.oracle_leaf())
         self.assertNotIn(

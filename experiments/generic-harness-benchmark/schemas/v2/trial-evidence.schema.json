@@ -68,9 +68,9 @@
             "process_exit_fact",
             "host_captured_bytes",
             "safe_workspace_snapshot",
-            "oracle_observation",
+            "oracle_literal",
             "mutation_input",
-            "host_broker_event"
+            "verifier_execution_fact"
           ]
         },
         "leaf_digest": {"$ref": "#/$defs/digest"}
