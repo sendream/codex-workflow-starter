@@ -223,7 +223,13 @@ git commit -m "fix(ghb): revoke unsafe calibration v1"
 - Create: `experiments/generic-harness-benchmark/runner/shared/canonical.py`
 - Create: `experiments/generic-harness-benchmark/runner/calibration/generation.py`
 - Create: `experiments/generic-harness-benchmark/tests/test_generation_v2.py`
-- Modify: v1 Schema path users in `runner/calibration/claims.py` and existing Schema tests.
+- Modify: v1 Schema path users in:
+  - `experiments/generic-harness-benchmark/runner/calibration/claims.py`
+  - `experiments/generic-harness-benchmark/runner/calibration/deterministic.py`
+  - `experiments/generic-harness-benchmark/runner/calibration/task_fixture.py`
+  - `experiments/generic-harness-benchmark/runner/calibration/arm_preflight.py`
+  - `experiments/generic-harness-benchmark/runner/calibration/evidence.py`
+  - existing Schema tests and test helpers.
 
 **Interfaces:**
 - Consumes: frozen Authority files, generation id, run id and governance records.
