@@ -29,6 +29,8 @@
 | P-F18 | 磁盘上的 reservation 无法区分原进程续跑与重启恢复，“中断后不得恢复”缺少不可重建的进程内能力。 | Hardening §3.2.2 状态机审查 | §3.2.2 已加入 session-bound `RunLease`；重启仅可归为 poisoned |
 | P-F19 | 允许标识符包含分隔符会产生文件名碰撞，组合长度也可超过常见 `NAME_MAX`。 | Formal Namespace 文件名合同的构造性反例 | §3.2.1 已改为完整 SHA-256 key，并要求 `_PC_NAME_MAX` 预检 |
 | P-F20 | 首版 Formal Namespace writing-plan 仍有执行顺序、Verifier Authority/lock 输入、并发入口和 Crosswalk Artifact 角色四类不可达合同。 | HEAD `73a7be3` 无上下文计划一致性审查 | Task 1 改为已发布 Suite 后竞争 reservation 并加入闭集 Artifact role；Task 8 加入 Authority bytes/held-lock 重算；Task 10 固定 Suite→Runs→generation index→same-handle Verifier→close；等待复审 |
+| P-F21 | I2 是 Suite 发布后的复核证据，若同时被列为 Suite Authority role，则缺失和存在两种状态都无法合法发证；Verifier 还必须共享同进程 mutex，Gate Policy 只能冻结 leaf selector 而非运行后 digest。 | HEAD `885c44c` 第二轮无上下文计划审查 | I2 从 Authority tree 移出并以独立 post-Suite bytes 验证；Task 8 加 `process_mutex`；limits/I2 Base-Head/Gate selector RED 已补齐；等待第三轮复审 |
+| P-F22 | I2 虽然不能进入已冻结的 Suite Authority，但若六字段 Attestation 只绑定 Verifier B 实现摘要，合法 I2 Record 可被替换而 Attestation 不变。 | 第二轮修订后的跨对象闭包复核 | 将六字段末项明确为 `verified_generation_result_digest`；该结果摘要传递绑定 I2、Authority、Closure、Verifier 实现及有序 Gate/Claim 结果，并增加替换与错用实现摘要负例 |
 
 ## Decisions
 

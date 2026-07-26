@@ -332,8 +332,23 @@ suite_manifest_digest
 generation_index_name
 generation_index_digest
 verified_closure_digest
-verifier_b_digest
+verified_generation_result_digest
 ```
+
+`verified_generation_result_digest` 不是 Verifier B 可执行文件或实现源码的摘要，而是 Verifier B 对一次完整验证结果 Envelope 的 canonical digest。该 Envelope 至少绑定：
+
+```text
+generation
+suite_manifest_digest
+verified_closure_digest
+authority_tree_digest
+i2_review_record_digest
+verifier_b_implementation_digest
+ordered_gate_result_digests
+ordered_claim_result_digests
+```
+
+其中 `i2_review_record_digest` 是独立 post-Suite I2 Review Record 的自排除正文摘要；I2 缺失、无效或未通过时可以产生 pending/invalid 的验证结果，但不得签发 Attestation。这样 I2 不进入已冻结的 Suite Authority tree，也不能在不改变 Attestation 的情况下被替换。`verified_generation_result_digest` 必须由 Verifier B 从上述原始绑定重算，Producer 提供的结果摘要或状态字符串不得作为叶子。
 
 Attestation 不得向 Formal root 增加条目，也不得把自身纳入 generation index。
 

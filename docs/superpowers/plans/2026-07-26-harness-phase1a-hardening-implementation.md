@@ -287,7 +287,7 @@ validate_i2_review_record(
 ) -> I2ReviewValidation
 ```
 
-`FormalRootHandle` owns held root/lock FD, both inode identities, Host owner, report path, `name_max`, in-process mutex, session nonce and active leases. Kernel write APIs accept this handle, never a root `Path`, final filename or arbitrary suffix.
+`FormalRootHandle` owns held root/lock FD, both inode identities, Host owner, report path, `name_max`, the exact shared `process_mutex`, session nonce and active leases. Kernel write APIs and Verifier B structurally consume that same mutex capability; they never accept a root `Path`, final filename or arbitrary suffix.
 
 - [ ] **Step 1: Write the failing exact Suite Manifest tests**
 
@@ -335,6 +335,23 @@ def test_suite_manifest_rejects_unknown_or_missing_key(self):
         mutate(payload)
         with self.assertRaises(FormalGenerationError):
             SuiteManifest.from_json(payload)
+
+def test_formal_namespace_limits_are_exact_and_not_overridable(self):
+    for mutate in (
+        lambda value: value["formal_namespace_limits"].pop("max_root_entries"),
+        lambda value: value["formal_namespace_limits"].__setitem__("extra", 1),
+        lambda value: value["formal_namespace_limits"].__setitem__("max_total_bytes", 1),
+    ):
+        payload = valid_suite_payload()
+        mutate(payload)
+        with self.assertRaises(FormalGenerationError):
+            SuiteManifest.from_json(payload)
+    with self.assertRaises(FormalGenerationError):
+        FormalNamespaceLimits(
+            max_root_entries=1024,
+            max_total_bytes=1,
+            max_single_artifact_bytes=4194304,
+        )
 ```
 
 Retain the existing tests that v1 Schema bytes are unchanged, v2 has exactly four Schema families, `actual_boolean` accepts only `boolean|null`, duplicate Authority inode roles fail and Authority replacement during hashing fails. Replace the provisional I2 record contract with the design-owned exact-key set:
@@ -364,7 +381,7 @@ I2_REVIEW_RECORD_FIELDS = {
 }
 ```
 
-`record_commit_sha`, `reviewed_authority_head_sha` and `reviewed_authority_tree_digest` are rejected as unknown v2 keys. `record_digest` is the canonical digest of the exact record body excluding only `record_digest`; `base_sha` and `head_sha` bind the reviewed source interval without requiring a self-referential review-record commit.
+`record_commit_sha`, `reviewed_authority_head_sha` and `reviewed_authority_tree_digest` are rejected as unknown v2 keys. `record_digest` is the canonical digest of the exact record body excluding only `record_digest`; `base_sha` and `head_sha` must respectively equal the Suite's `benchmark_base_commit` and `benchmark_head_commit`, binding the reviewed source interval without requiring a self-referential review-record commit. Add separate negative vectors for Base drift, Head drift, Suite digest drift, Authority digest drift and unresolved Critical Finding with `verdict=pass`.
 
 - [ ] **Step 2: Run the Suite tests and confirm RED**
 
@@ -410,7 +427,9 @@ class SuiteManifest:
     formal_namespace_limits: FormalNamespaceLimits
 ```
 
-Add `SuiteManifest.from_json(value: Mapping[str, object]) -> SuiteManifest`. The implementation uses one frozen `SUITE_MANIFEST_FIELDS` set and exact-key equality before reading any value. `manifest_version` is exactly `2`; commit fields are 40 lowercase hex; timestamps use the existing UTC contract; paths are absolute; all digests use `sha256:<64 hex>`. Implement the exact I2 record parser above with the same unknown/missing-key discipline. Remove `_DirectoryChain`, `_create_bound_directory`, `_rename_directory_noreplace`, `seal_generation()` and `create_formal_run()` from `generation.py`; no compatibility wrapper may recreate the directory state machine.
+Add `SuiteManifest.from_json(value: Mapping[str, object]) -> SuiteManifest`. The implementation uses one frozen `SUITE_MANIFEST_FIELDS` set and exact-key equality before reading any value. `formal_namespace_limits` has its own frozen three-key set; missing/extra keys or any non-frozen value are rejected. `FormalNamespaceLimits.__post_init__()` enforces the same constants so direct construction cannot bypass parsing. `manifest_version` is exactly `2`; commit fields are 40 lowercase hex; timestamps use the existing UTC contract; paths are absolute; all digests use `sha256:<64 hex>`.
+
+Implement the exact I2 record parser above with the same unknown/missing-key discipline. The Review Record is explicitly post-Suite review evidence: it is not a Suite Authority role and does not enter `authority_tree_digest`. Validation recomputes `record_digest`, binds `suite_generation`/`suite_manifest_digest`, compares `base_sha/head_sha` and every named component digest against the already published Suite, then returns pending/pass/fail/inconclusive without mutating the Suite. Remove `_DirectoryChain`, `_create_bound_directory`, `_rename_directory_noreplace`, `seal_generation()` and `create_formal_run()` from `generation.py`; no compatibility wrapper may recreate the directory state machine.
 
 - [ ] **Step 4: Write the failing Formal Namespace behavior tests**
 
@@ -1065,11 +1084,10 @@ predicate_registry
 trial_crosswalk
 generation_revocation_registry
 runtime_closure
-i2_review_record
 critical_mutation_catalog
 ```
 
-Test that `eligible`, `killed`, Producer `status`, `bundle_validity`, `summary`, `task_count`, `instrument-pass` and Runner prose are rejected as both leaf and authority.
+I2 Review Record is not an Authority input: it is optional post-Suite review evidence whose fields bind back to the frozen Suite. Test that `i2_review_record`, `eligible`, `killed`, Producer `status`, `bundle_validity`, `summary`, `task_count`, `instrument-pass` and Runner prose are rejected as Suite Authority roles.
 
 - [ ] **Step 2: Write expected-boolean injection tests**
 
@@ -1080,10 +1098,15 @@ Gate payloads containing their own `expected_boolean` are invalid. Evaluator A l
 Gate Input Digest is:
 
 ```python
+ordered_leaf_digests = [
+    leaf_index.resolve_exactly_one(selector).digest
+    for selector in instrument_policy["ordered_leaf_selectors"]
+]
+
 digest_value({
     "policy_digest": policy_digest,
     "predicate_id": predicate_id,
-    "ordered_leaf_digests": list(policy_ordered_leaf_digests),
+    "ordered_leaf_digests": ordered_leaf_digests,
     "authority_input_digests": {
         role: authority_digests[role]
         for role in sorted(authority_digests)
@@ -1091,7 +1114,9 @@ digest_value({
 })
 ```
 
-The Instrument Policy fixes the semantic order of `ordered_leaf_digests`; the implementation must not sort, deduplicate or reorder this list. Authority inputs use an exact-key role map whose canonical JSON key order is deterministic. Evaluator A records its implementation digest separately from the Gate object digest.
+The frozen Instrument Policy stores ordered leaf roles/selectors, never run-specific digests. Evaluator A resolves each selector against the current immutable leaf set in that exact order. Every selector must match exactly one leaf, and every provided business leaf must be selected exactly once; missing, multiply matched or unselected extra leaves fail closed. The resulting digest list must not be sorted, deduplicated or reordered: swapping two selectors changes the Gate Input Digest, and two distinct selected leaves with identical digest bytes remain two ordered entries. Add literal RED vectors for all four cases. Authority inputs use an exact-key role map whose canonical JSON key order is deterministic. Evaluator A records its implementation digest separately from the Gate object digest.
+
+Here, “provided business leaf” means the exact Gate-scoped input bundle declared for that Gate, not every unrelated leaf in the Episode or generation. Constructing that Gate-scoped bundle is itself fail-closed: a leaf whose role is allowed for the Gate but is not selected, or a selected role that resolves outside the bundle, is invalid; unrelated evidence is never silently pulled into the Gate.
 
 - [ ] **Step 4: Implement finite v2 Claim policy**
 
@@ -1153,11 +1178,13 @@ verify_generation_evidence(
     expected_generation: str,
     expected_suite_digest: str,
     authority_inputs: FrozenAuthorityInputs,
+    i2_review_record: FrozenI2ReviewRecord | None,
     evaluator_a_candidate: object | None = None,
 ) -> VerifiedGenerationResult
 verify_and_build_attestation(
     handle: FormalRootView,
     authority_inputs: FrozenAuthorityInputs,
+    i2_review_record: FrozenI2ReviewRecord,
     external_output: ExternalAttestationSink,
 ) -> Attestation
 ```
@@ -1167,6 +1194,10 @@ verify_and_build_attestation(
 `verifier_b.py` defines the data-only inputs:
 
 ```python
+class LockLike(Protocol):
+    def acquire(self, blocking: bool = True) -> bool: ...
+    def release(self) -> None: ...
+
 class FormalRootView(Protocol):
     root_fd: int
     lock_fd: int
@@ -1175,6 +1206,7 @@ class FormalRootView(Protocol):
     owner_uid: int
     name_max: int
     report_path: Path
+    process_mutex: LockLike
 
 @dataclass(frozen=True)
 class FrozenAuthorityArtifact:
@@ -1188,13 +1220,34 @@ class FrozenAuthorityInputs:
     authority_tree_digest: str
 
 @dataclass(frozen=True)
+class FrozenI2ReviewRecord:
+    canonical_bytes: bytes
+    digest: str
+
+@dataclass(frozen=True)
+class VerifiedGenerationResult:
+    generation: str
+    suite_manifest_digest: str
+    verified_closure_digest: str
+    authority_tree_digest: str
+    i2_review_record_digest: str
+    verifier_b_implementation_digest: str
+    ordered_gate_result_digests: tuple[str, ...]
+    ordered_claim_result_digests: tuple[str, ...]
+    object_digest: str
+
+@dataclass(frozen=True)
 class ExternalAttestationSink:
     directory_fd: int
     directory_identity: tuple[int, int]
     name: str = "instrument-calibration-attestation.json"
 ```
 
-The Authority bundle contains the canonical bytes for the exact frozen roles named by the Suite. Verifier B recomputes each digest and the Authority tree digest, compares both to the Suite, parses Policy/Registry/Crosswalk/Runtime inputs itself and rejects missing, duplicate or extra roles. It never treats the caller-provided digest fields as sufficient evidence.
+The Authority bundle contains the canonical bytes for the exact frozen roles named by the Suite. Verifier B recomputes each digest and the Authority tree digest, compares both to the Suite, parses Policy/Registry/Crosswalk/Runtime inputs itself and rejects missing, duplicate or extra roles. `i2_review_record` is forbidden inside this bundle.
+
+`FrozenI2ReviewRecord` is a separate, optional post-Suite input. Verifier B recomputes its self-excluding record digest and independently enforces the Task 1 exact parser semantics against the verified Suite. `None` yields `pending_external_oracle_review` and prevents Attestation; a valid `pass` record can satisfy only the covered I2 Gate. Suite/Base/Head/component-digest mismatch, unknown keys, unresolved Critical Findings, `fail` or `inconclusive` all prevent Attestation. It never treats caller-provided digest fields as sufficient evidence.
+
+`VerifiedGenerationResult.object_digest` is the canonical digest of the exact fields shown above excluding only `object_digest`. The ordered Gate/Claim digest tuples preserve Policy order and are neither sorted nor deduplicated. The I2 digest is therefore bound after Suite publication without becoming Suite Authority. A pending result uses the frozen null marker defined by the v2 Schema, but `verify_and_build_attestation()` accepts only a result rebuilt in the same uninterrupted held-lock operation with a valid `pass` I2 record.
 
 The sink directory must be a different `(st_dev, st_ino)` from the Formal root—not merely a different FD number—Host-owned and opened with `O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC`; an existing Attestation name is an error even when bytes match.
 
@@ -1226,7 +1279,14 @@ Use a real Task 1 Formal root and independently hand-derived expected digests:
 | `test_closure_rejects_artifact_set_drift` | alter Artifact bytes or run-index Artifact set | invalid |
 | `test_closure_rejects_suite_generation_digest_or_limit_drift` | mutate each value independently | every mutation is invalid |
 | `test_verifier_recomputes_authority_bytes_and_tree` | change one Authority byte while retaining claimed digests | invalid before Gate evaluation |
+| `test_i2_pending_blocks_attestation_without_changing_authority_tree` | pass `i2_review_record=None` | local verification reports pending; no Attestation |
+| `test_valid_post_suite_i2_record_reaches_attestation_gate` | provide independently hand-built exact pass record after Suite seal | I2 Gate can pass without adding an Authority role |
+| `test_i2_record_rejects_suite_base_head_or_component_drift` | mutate each binding independently | every record invalid; no Attestation |
+| `test_i2_record_is_rejected_as_extra_suite_authority_role` | insert I2 bytes into `FrozenAuthorityInputs` | extra Authority role invalid |
+| `test_verified_result_digest_binds_post_suite_i2_record` | replace a valid I2 record with another validly re-digested record that changes reviewer/method/time | Authority tree stays fixed, but VerifiedGenerationResult and Attestation digest change |
+| `test_attestation_rejects_implementation_digest_as_verified_result_digest` | put the frozen Verifier B implementation digest in the Attestation result field | independent Attestation validation rejects it |
 | `test_verifier_rejects_busy_or_rebound_lock` | another process holds the lock, then replace the lock/root path binding | busy and drift both fail closed |
+| `test_verifier_and_publisher_share_the_same_process_mutex` | pause Publisher while holding `process_mutex`, start Verifier in another thread | Verifier cannot enter `flock`/read Closure until the exact mutex is released |
 | `test_verifier_rechecks_root_and_lock_metadata_before_and_after` | vary root owner/mode/type/CLOEXEC and lock owner/mode/type/nlink/CLOEXEC at each boundary | every mismatch is invalid |
 | `test_attestation_api_has_no_raw_artifact_or_path_bypass` | inspect public signatures and call with dict/list/Path | no call can issue Attestation |
 | `test_attestation_is_outside_formal_root_and_binds_index_digest` | issue valid external Attestation | root set unchanged; exact six-key set and every literal binding match |
@@ -1270,7 +1330,7 @@ class VerifiedGenerationClosure:
     entries: tuple[VerifiedFormalEntry, ...]
 ```
 
-The module duplicates no Publisher business logic. Each public verification operation first acquires `flock(LOCK_EX|LOCK_NB)` on the held `lock_fd`; lock busy is an immediate invalid result. Under that same uninterrupted lock it verifies held root/lock FD identity, owner, exact mode, type and `CLOEXEC`, verifies that `report_path` and `formal-root.lock` still bind to the held inodes, performs Closure/Authority/Gate work, and repeats the complete binding check before returning. It opens every referenced file descriptor-relative from the held root, recalculates canonical bytes/digest/size and enforces:
+The module duplicates no Publisher business logic. Each public verification operation first acquires the exact `handle.process_mutex` shared with Publisher state transitions and then executes `flock(LOCK_EX|LOCK_NB)` on the held `lock_fd`; reversing the order is forbidden and lock busy is an immediate invalid result. Under that same uninterrupted mutex→flock critical section it verifies held root/lock FD identity, owner, exact mode, type and `CLOEXEC`, verifies that `report_path` and `formal-root.lock` still bind to the held inodes, performs Closure/Authority/Gate work, and repeats the complete binding check before returning. It opens every referenced file descriptor-relative from the held root, recalculates canonical bytes/digest/size and enforces:
 
 ```text
 actual_root_names
@@ -1278,7 +1338,7 @@ actual_root_names
      ∪ generation_index.closure_names
 ```
 
-It independently checks key recomputation, Suite exact keys, Root limits (including the role-specific entry/byte rules), run-index→reservation/Artifact bindings, poisoned entries, Crosswalk decision refs and absence of self-reference. Directory listing can only reject an unequal set; it cannot promote a Run without a valid run index. A private `_verify_generation_closure_under_lock()` helper may share parsing inside Verifier B, but it cannot be imported by Producer code. The operation releases the same lock inode only after the final root/lock binding check.
+It independently checks key recomputation, Suite exact keys, Root limits (including the role-specific entry/byte rules), run-index→reservation/Artifact bindings, poisoned entries, Crosswalk decision refs and absence of self-reference. Directory listing can only reject an unequal set; it cannot promote a Run without a valid run index. A private `_verify_generation_closure_under_lock()` helper may share parsing inside Verifier B, but it cannot be imported by Producer code. The operation releases the lock inode and then the same process mutex only after the final root/lock binding check.
 
 - [ ] **Step 5: Independently implement v2 Predicate and truth table**
 
@@ -1295,7 +1355,7 @@ invalid       schema/policy/digest/authority/redaction binding invalid
 
 `instrument_integrity` is the conjunction of every non-empty required Gate, including revocation, runtime/resource, safe snapshot, Broker, Crosswalk, independent Oracle, Mutation, source closure, redaction, retention and A/B agreement. Any false/missing/inconclusive/invalid Gate prevents a valid Bundle.
 
-Gate Result records `evaluator_a_digest`, `verifier_b_digest` and `object_digest` separately. The final report consumes only Verifier B.
+Gate Result records `evaluator_a_implementation_digest`, `verifier_b_implementation_digest` and `object_digest` separately. `VerifiedGenerationResult` then binds the frozen Verifier B implementation digest, post-Suite I2 Review Record digest and ordered Gate/Claim result digests into its own canonical `object_digest`. The final report consumes only this Verifier B result.
 
 The external Attestation is direct-final/write-once in its Host-owned output sink and contains the exact-key set:
 
@@ -1305,10 +1365,10 @@ suite_manifest_digest
 generation_index_name
 generation_index_digest
 verified_closure_digest
-verifier_b_digest
+verified_generation_result_digest
 ```
 
-It is written only after an internal `verify_generation_evidence()` run and all required Gate/Claim checks pass. Its output directory identity must differ from the Formal root identity; comparing only FD integers is forbidden. The Formal root entry set must be unchanged before and after issuance.
+`verified_generation_result_digest` is exactly `VerifiedGenerationResult.object_digest`; it is not the Verifier B implementation digest. Verifier B recomputes that result Envelope from Closure, Authority bytes, the separately supplied I2 record and ordered Gate/Claim results during the same uninterrupted held-lock operation. It is written only after all required Gate/Claim checks and I2 pass. Its output directory identity must differ from the Formal root identity; comparing only FD integers is forbidden. The Formal root entry set must be unchanged before and after issuance.
 
 - [ ] **Step 7: Run Verifier B tests**
 
@@ -1423,7 +1483,7 @@ Before orchestration exists, the test must fail.
 
 - [ ] **Step 2: Implement preflight and fresh Formal root**
 
-Preflight validates revocation, four v2 Schema, Authority split, Runtime Closure, systemd/cgroup/bwrap capability, Predicate vectors, Crosswalk, Broker policy, Mutation catalog and Source Closure. It freezes the exact Authority canonical bytes into `FrozenAuthorityInputs`, builds the exact Suite Manifest from those recomputed digests and publishes that Suite before any reservation or Candidate execution.
+Preflight validates revocation, four v2 Schema, Authority split, Runtime Closure, systemd/cgroup/bwrap capability, Predicate vectors, Crosswalk, Broker policy, Mutation catalog and Source Closure. It freezes only the pre-Suite Authority canonical bytes into `FrozenAuthorityInputs`, builds the exact Suite Manifest from those recomputed digests and publishes that Suite before any reservation or Candidate execution. No I2 Review Record exists in, or contributes to, this Authority tree.
 
 `state_root` must not exist; `provision_formal_root()` creates the single-campaign `0700` root and held `formal-root.lock`. The normal lane keeps this same `FormalRootHandle` open through Suite publication, every Run, generation-index seal and the first Verifier B rebuild. A partial previous campaign is never resumed by the normal lane; `recover_formal_root()` is used only by Task 1 crash tests and Task 11's explicitly post-campaign read-only rebuild.
 
@@ -1471,12 +1531,19 @@ After all expected Run/Mutation indices exist, the lane performs this exact orde
 
 ```text
 seal_generation_index(same_handle, closure_plan)
-→ verify_generation_evidence(same_handle, generation, suite_digest, authority_bytes, evaluator_candidate)
+→ verify_generation_evidence(
+    same_handle,
+    generation,
+    suite_digest,
+    authority_bytes,
+    i2_review_record=None,
+    evaluator_a_candidate=evaluator_candidate,
+  )
 → write the bounded report outside Formal root
 → close the original FormalRootHandle
 ```
 
-The first Verifier B rebuild therefore uses the same continuously held root/lock FDs that existed before Candidate execution. Any Closure, Authority, root/lock binding or A/B failure makes the command fail closed and prevents report success. Because I2 remains pending, `verify_and_build_attestation()` is not called and no Attestation is emitted. The external bounded report still binds the generation-index and verified-closure digests while explicitly recording `attestation_allowed=false`.
+The first Verifier B rebuild therefore uses the same continuously held root/lock FDs that existed before Candidate execution. Any Closure, Authority, root/lock binding or A/B failure makes the command fail closed and prevents report success. The explicit absent post-Suite I2 input yields `pending_external_oracle_review`; `verify_and_build_attestation()` is not called and no Attestation is emitted. The external bounded report still binds the generation-index and verified-closure digests while explicitly recording `attestation_allowed=false`.
 
 - [ ] **Step 6: Run the focused v2 lane test**
 

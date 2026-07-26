@@ -5,10 +5,10 @@
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
 - Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
-- Phase 1A v2 implementation: `task-1a-plan-rereview-round-2`
+- Phase 1A v2 implementation: `task-1a-plan-rereview-round-3`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 对首轮 BLOCK 修订后的 Tasks 1/7/8/10/11 做第二轮无上下文计划一致性审核；APPROVE 后恢复 Task 1 TDD。
+- Next Action: 对第二轮 BLOCK 修订后的 Tasks 1/7/8/10 做第三轮无上下文计划一致性审核；APPROVE 后恢复 Task 1 TDD。
 
 ## Workflow Trace
 
@@ -31,6 +31,7 @@
 | path | change | reason |
 |---|---|---|
 | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | add | 新的 12-Task TDD 实施计划 |
+| `docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md` | clarify | 明确 post-Suite I2 经 `VerifiedGenerationResult` 传递绑定到六字段 Attestation |
 | `.agents/tasks/20260726-harness-phase1a-hardening/` | add archive | 保存上一设计任务的参考历史 |
 | `task_plan.md` | replace active state | 新 plan-only Requirement/Scenario/Verification |
 | `findings.md` | replace active findings | 合并审核判断、实施决策和剩余风险 |
@@ -60,13 +61,16 @@
 | Tasks 1/8 writing-plans | pass | direct-final Formal Namespace 与 held-root Closure-only Attestation 已改写 |
 | Formal Namespace plan review round 1 | blocked | Task 10 顺序、Verifier Authority/lock、并发入口、Crosswalk role 及 5 个精度问题 |
 | Formal Namespace plan remediation | pass | Tasks 1/7/8/10/11 已按可达 public API、same-handle verification 和 exact contracts 修订 |
+| Formal Namespace plan review round 2 | blocked | I2 post-Suite/Authority 循环、同进程 mutex、limits/I2 exact binding、Gate selector 时序 |
+| Formal Namespace plan remediation round 2 | pass | I2 独立输入、共享 mutex、exact inner limits/Base-Head 与 ordered selector RED 已补齐 |
+| Formal Namespace plan remediation round 2 closure | pass | 六字段 Attestation 改为传递绑定 `VerifiedGenerationResult`，从而覆盖 post-Suite I2 Record、Authority、Closure 与 Gate/Claim 结果 |
 
 ## Requirement Reconciliation
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
 | P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Task 0 complete；Tasks 2–3 pending | implementation-in-progress |
-| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | 方案 1A 规格 APPROVE；首轮计划审查 BLOCK 已修订，待第二轮无上下文审查 | plan-rereview-round-2 |
+| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | 方案 1A 规格 APPROVE；两轮计划审查 BLOCK 已修订，待第三轮无上下文审查 | plan-rereview-round-3 |
 | P7 | 保持低税、后置平台和 Phase 1B | 边界持续生效 | enforced |
 | P8 | TDD、文件、接口、命令、预期、commit | 方案 1 已启动 | implementation-in-progress |
 
@@ -106,7 +110,7 @@
 | Packet validator artifact | not-needed |
 | Review focus | per-task-spec-and-quality |
 | Secret handling | metadata-only |
-| Verdict | formal-namespace-plan-review-round-1-blocked |
+| Verdict | formal-namespace-plan-review-round-2-blocked |
 | Disposition | revise-plan-and-rereview-before-implementation |
 | Fallback | 每个 Task 的审查记录进入 SDD ledger；审查未通过则由新的实现回合修复后重审 |
 
@@ -116,7 +120,7 @@
 |---|---|---|---|---|---|---|
 | P-A1 | P-S1 | negative | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `findings.md` | v1 revocation 固定为 Task 0 |
 | P-A2 | P-S2 | boundary | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `findings.md` | Closure/Fresh Executor 已写 |
-| P-A3 | P-S3 | negative | BLOCKED | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `findings.md` | 首轮计划审查 BLOCK 已修订；等待第二轮独立计划一致性审核 |
+| P-A3 | P-S3 | negative | BLOCKED | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `findings.md` | 两轮计划审查 BLOCK 已修订；等待第三轮独立计划一致性审核 |
 | P-A4 | P-S4 | negative | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `findings.md` | Snapshot/Broker/RPC/resource 已写 |
 | P-A5 | P-S5 | positive | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `task_plan.md` | Oracle/Mutation/v2 blocked report 已写 |
 | P-A6 | P-S6 | boundary | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `progress.md` | 14 组覆盖与占位符/接口检查通过 |
