@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 实施 | in_progress | Task 1 在 `abbbf88` 完成；两轮修复后 7/7 Important 均经 scoped re-review addressed，进入 Task 2 |
+| 8. Task 0–11 实施 | in_progress | Task 2 初版在 `73c0c29` 完成并通过 177/177 回归，但独立审查发现 4 个 Important；进入原实现代理 fix round 1，Task 3 继续阻塞 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -94,6 +94,7 @@
 | formal-namespace-plan-review-3 | `1becac3e6568b664b444dec1548a7c426411fbec` | approve | 无 Critical/Important；保持 process_mutex→flock、post-Suite I2、same-handle Verifier、零模型/Phase 1B blocked | 恢复 Task 1 TDD |
 | task-1-fix-round-1-rereview | `b2045eda15fe9214b3219f3705e903b26cf46e11` | block | 5/7 addressed；fork 子进程 recovery 仍可能复用继承的 locked `RLock`，Suite 结构漂移仍未永久 invalidate handle | 原实现代理进入 fix round 2；Task 2 继续阻塞 |
 | task-1-fix-round-2-rereview | `abbbf88e9c46b067d8fdf8d99ac4d74027013280` | approve | 2/2 剩余 finding addressed；fix diff 无新 Critical/Important | Task 1 complete；进入 Task 2 |
+| task-2-runtime-closure-review | `73c0c294598c78014688e03fc47012bd276f9fb6` | block | 4 个 Important：stdlib 外部 symlink 可落入可写 namespace、root/symlink metadata 未冻结、`ldd` stderr 被忽略、bwrap 仅检查 help 未执行 exact-argv probe | 原实现代理进入 fix round 1；同时修复 3 个低成本 Minor，完成后 scoped re-review |
 
 ## Final Evidence Ledger
 
@@ -109,4 +110,4 @@
 
 ## Next Action
 
-生成 Task 2 brief，由全新实现代理按 TDD 冻结 Sandbox Runtime Closure；完成后交由不同代理独立审查。
+由 Task 2 原实现代理按 TDD 修复独立审查的 4 个 Important，并一并收口 3 个低成本 Minor；主线程复验后交原 reviewer 做 scoped re-review。Task 3 在 Task 2 无 Critical/Important 前保持阻塞。

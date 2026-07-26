@@ -35,6 +35,8 @@
 | P-F24 | Task 1 行为测试全绿仍不足以证明 Formal Namespace 安全：独立审查复现 fork 子进程可复用父 RunLease，并发现 replacement 环漏检、close/publish 竞态、poison 误分类、Crosswalk TOCTOU 与边界测试缺口；2674 行 TCB 还导致写入/恢复语义漂移。 | `44d4c68` Task 1 diff、独立 task review、主线程 143/143 复验 | 用户选择方案 1：公共 facade 不变，新增 `_formal_records/_formal_io/_formal_closure` 三个内部模块；全部 7 个 Important 进入原实现代理 fix round 1 |
 | P-F25 | Fix round 1 的测试全绿仍漏掉两个生命周期边界：fork 时其他线程持有 inode 对应 `RLock`，子进程 recovery 会复用继承锁而永久阻塞；Suite stable verification 的结构错误发生在 invalidating 区域外，恢复文件属性后同一 handle 仍可继续写。 | `b2045ed` scoped re-review；fix round 2 的真实 RED；主线程独立复验 focused 51/51、migration 14/14、full GHB 154/154 | `abbbf88` 以 PID epoch/at-fork registry 重建和 Suite stable verification 永久 invalidation 修复；第二次 scoped re-review 判定 2/2 addressed |
 | P-F26 | Task 1 原始审查的 1 个 Minor（process mutex registry 长期保留）不破坏当前安全合同，但可能在长期多 Campaign Host 中增长。 | 原 Task 1 独立审查；两轮 scoped re-review 未将其升级为 Critical/Important | 不在 finding 修复循环扩张范围；记入最终整分支审查，若仍成立再统一处理 |
+| P-F27 | Task 2 初版的结构测试和真实 Python probe 全绿仍未形成严格 Runtime Closure：stdlib 外部 `sitecustomize.py` symlink 可指向 Candidate 在空 namespace 创建的可写目标；stdlib root/symlink metadata 未摘要；`ldd` stderr 被忽略；fake bwrap 只要伪造 help 即可通过 capability discovery。 | `73c0c29` 独立审查及机械复现；主线程此前复验 focused 23/23、full GHB 177/177 | 4 个 Important 全部进入原实现代理 fix round 1；必须加入真实 bwrap 外部 symlink 负例、metadata drift、unknown stderr 和 help-pass/launch-fail 测试，Task 3 继续阻塞 |
+| P-F28 | Task 2 还存在三个不单独阻断但修复成本低的接口缺口：动态 FD 接受 bool/float 等值类型、malformed mount 可能泄露裸 `TypeError`、freeze 生命周期未锁定重复/冲突发布语义。 | Task 2 独立审查 M1–M3 | 与 fix round 1 一并按 TDD 收口；若实现需要扩大四文件范围则先停止并回报 |
 
 ## Decisions
 
