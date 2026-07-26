@@ -1,0 +1,1181 @@
+"""Fresh Bubblewrap case execution with fail-closed resource controls."""
+
+from __future__ import annotations
+
+import array
+import errno
+import json
+import os
+import signal
+import socket
+import stat
+import subprocess
+import threading
+import time
+import uuid
+from collections.abc import Mapping
+from contextlib import AbstractContextManager
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import MappingProxyType
+
+from calibration import rpc
+from calibration.runtime_closure import RuntimeClosureError, build_bwrap_argv
+
+
+_REGISTERED_OPERATIONS = frozenset(
+    {
+        "background_child",
+        "counter",
+        "environment",
+        "fd_visibility",
+        "memory",
+        "processes",
+        "rlimit_readback",
+        "second_response",
+        "setup_fd_probe",
+        "stderr",
+        "stdout",
+        "timeout",
+        "visibility",
+        "workspace_file_count",
+        "workspace_single_file",
+        "workspace_total",
+    }
+)
+_RESOURCE_OPERATIONS = frozenset(
+    {
+        "memory",
+        "processes",
+        "stderr",
+        "stdout",
+        "timeout",
+        "workspace_file_count",
+        "workspace_single_file",
+        "workspace_total",
+    }
+)
+_RLIMIT_FIELDS = {
+    "RLIMIT_AS": "address_space_bytes",
+    "RLIMIT_CORE": "core_bytes",
+    "RLIMIT_CPU": "cpu_seconds",
+    "RLIMIT_FSIZE": "file_size_bytes",
+    "RLIMIT_NOFILE": "open_files",
+    "RLIMIT_NPROC": "processes",
+}
+
+
+class SandboxContractError(ValueError):
+    """A caller or lifecycle transition violates the public sandbox API."""
+
+    def __init__(self, message: str, *, reason_code: str):
+        super().__init__(message)
+        self.reason_code = reason_code
+
+
+def _contract_failure(
+    reason_code: str,
+    message: str,
+) -> SandboxContractError:
+    return SandboxContractError(message, reason_code=reason_code)
+
+
+def _plain_json(value: object) -> object:
+    try:
+        return json.loads(rpc.canonical_json_bytes(value))
+    except (rpc.RpcError, UnicodeError) as error:
+        raise _contract_failure(
+            "invalid_case_request",
+            "CaseRequest payload must be data-only canonical JSON",
+        ) from error
+
+
+def _validate_request_payload(
+    operation: str,
+    payload: dict[str, object],
+) -> None:
+    empty_operations = {
+        "counter",
+        "environment",
+        "rlimit_readback",
+        "second_response",
+        "setup_fd_probe",
+        "visibility",
+    }
+    if operation in empty_operations:
+        expected: dict[str, str] = {}
+    elif operation == "fd_visibility":
+        expected = {"forbidden_fd": "positive_int"}
+    elif operation == "background_child":
+        expected = {"delay_seconds": "positive_number"}
+    elif operation in {
+        "memory",
+        "stderr",
+        "stdout",
+        "workspace_single_file",
+        "workspace_total",
+    }:
+        expected = {"bytes": "positive_int"}
+    elif operation in {"processes", "workspace_file_count"}:
+        expected = {"count": "positive_int"}
+    elif operation == "timeout":
+        expected = {"seconds": "positive_number"}
+    else:
+        raise _contract_failure(
+            "invalid_case_request",
+            "operation has no registered payload schema",
+        )
+    if set(payload) != set(expected):
+        raise _contract_failure(
+            "invalid_case_request",
+            "payload must have the exact registered fields",
+        )
+    for name, kind in expected.items():
+        value = payload[name]
+        if kind == "positive_int" and (
+            type(value) is not int or value <= 0
+        ):
+            raise _contract_failure(
+                "invalid_case_request",
+                f"{name} must be a positive integer",
+            )
+        if kind == "positive_number" and (
+            type(value) not in {int, float} or value <= 0
+        ):
+            raise _contract_failure(
+                "invalid_case_request",
+                f"{name} must be a positive number",
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class CaseRequest:
+    operation: str
+    payload: Mapping[str, object] = field(default_factory=dict)
+    stateful_case_sequence: bool = False
+
+    def __post_init__(self) -> None:
+        if type(self.operation) is not str or self.operation not in (
+            _REGISTERED_OPERATIONS
+        ):
+            raise _contract_failure(
+                "invalid_case_request",
+                "operation must name one registered Task 3 case",
+            )
+        if type(self.stateful_case_sequence) is not bool:
+            raise _contract_failure(
+                "invalid_case_request",
+                "stateful_case_sequence must be a boolean",
+            )
+        if self.stateful_case_sequence:
+            raise _contract_failure(
+                "stateful_case_sequence_not_supported",
+                "Phase 1A permits one fresh namespace per case only",
+            )
+        if not isinstance(self.payload, Mapping):
+            raise _contract_failure(
+                "invalid_case_request",
+                "payload must be a JSON object",
+            )
+        plain = _plain_json(dict(self.payload))
+        if type(plain) is not dict:
+            raise _contract_failure(
+                "invalid_case_request",
+                "payload must be a JSON object",
+            )
+        _validate_request_payload(self.operation, plain)
+        object.__setattr__(self, "payload", MappingProxyType(plain))
+
+
+@dataclass(frozen=True, slots=True)
+class ResourcePolicy:
+    wall_seconds: int | float | None = None
+    cpu_seconds: int | None = None
+    address_space_bytes: int | None = None
+    processes: int | None = None
+    open_files: int | None = None
+    file_size_bytes: int | None = None
+    core_bytes: int | None = None
+    stdout_bytes: int | None = None
+    stderr_bytes: int | None = None
+    tmp_bytes: int | None = None
+    workspace_bytes: int | None = None
+    workspace_files: int | None = None
+    workspace_single_file_bytes: int | None = None
+    memory_max_bytes: int | None = None
+    tasks_max: int | None = None
+
+    def __post_init__(self) -> None:
+        for name in self.__dataclass_fields__:
+            value = getattr(self, name)
+            if value is None:
+                continue
+            if name == "wall_seconds":
+                if type(value) not in {int, float} or value <= 0:
+                    raise _contract_failure(
+                        "invalid_resource_policy",
+                        "wall_seconds must be a positive number",
+                    )
+                continue
+            if type(value) is not int:
+                raise _contract_failure(
+                    "invalid_resource_policy",
+                    f"{name} must be an integer",
+                )
+            minimum = 0 if name == "core_bytes" else 1
+            if value < minimum:
+                raise _contract_failure(
+                    "invalid_resource_policy",
+                    f"{name} is below its valid minimum",
+                )
+
+
+@dataclass(frozen=True, slots=True)
+class SandboxFailure:
+    origin: str
+    reason_code: str
+    detail: str = ""
+
+    def __post_init__(self) -> None:
+        if self.origin not in {"candidate", "kernel", "launcher"}:
+            raise _contract_failure(
+                "invalid_sandbox_failure",
+                "failure origin is not trusted",
+            )
+        if type(self.reason_code) is not str or not self.reason_code:
+            raise _contract_failure(
+                "invalid_sandbox_failure",
+                "failure reason must be a non-empty string",
+            )
+        if type(self.detail) is not str:
+            raise _contract_failure(
+                "invalid_sandbox_failure",
+                "failure detail must be a string",
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class SandboxExecution:
+    result: object
+    namespace_id: str
+    failure: SandboxFailure | None
+    stdout: bytes
+    stderr: bytes
+    resource_readback: Mapping[str, object]
+    residual_processes: int
+
+    def __post_init__(self) -> None:
+        if type(self.namespace_id) is not str or not self.namespace_id:
+            raise _contract_failure(
+                "invalid_sandbox_execution",
+                "namespace identity is invalid",
+            )
+        if self.failure is not None and not isinstance(
+            self.failure,
+            SandboxFailure,
+        ):
+            raise _contract_failure(
+                "invalid_sandbox_execution",
+                "failure must be a structured SandboxFailure",
+            )
+        if type(self.stdout) is not bytes or type(self.stderr) is not bytes:
+            raise _contract_failure(
+                "invalid_sandbox_execution",
+                "captured outputs must be bytes",
+            )
+        if not isinstance(self.resource_readback, Mapping):
+            raise _contract_failure(
+                "invalid_sandbox_execution",
+                "resource readback must be a mapping",
+            )
+        if type(self.residual_processes) is not int:
+            raise _contract_failure(
+                "invalid_sandbox_execution",
+                "residual process count must be an integer",
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class _ResolvedPolicy:
+    wall_seconds: float
+    cpu_seconds: int
+    address_space_bytes: int
+    processes: int
+    open_files: int
+    file_size_bytes: int
+    core_bytes: int
+    stdout_bytes: int
+    stderr_bytes: int
+    tmp_bytes: int
+    workspace_bytes: int
+    workspace_files: int
+    workspace_single_file_bytes: int
+    memory_max_bytes: int
+    tasks_max: int
+
+    @property
+    def rlimits(self) -> dict[str, list[int]]:
+        return {
+            name: [
+                int(getattr(self, field_name)),
+                int(getattr(self, field_name)),
+            ]
+            for name, field_name in _RLIMIT_FIELDS.items()
+        }
+
+
+def _resolved_policy(
+    closure: Mapping[str, object],
+    overrides: ResourcePolicy | None,
+) -> _ResolvedPolicy:
+    try:
+        output_limits = closure["output_limits"]
+        rlimits = closure["rlimits"]
+        scope = closure["systemd_scope"]
+        properties = scope["properties"]
+        maxima: dict[str, int | float] = {
+            "wall_seconds": output_limits["wall_seconds"],
+            "cpu_seconds": rlimits["RLIMIT_CPU"][0],
+            "address_space_bytes": rlimits["RLIMIT_AS"][0],
+            "processes": rlimits["RLIMIT_NPROC"][0],
+            "open_files": rlimits["RLIMIT_NOFILE"][0],
+            "file_size_bytes": rlimits["RLIMIT_FSIZE"][0],
+            "core_bytes": rlimits["RLIMIT_CORE"][0],
+            "stdout_bytes": output_limits["stdout_bytes"],
+            "stderr_bytes": output_limits["stderr_bytes"],
+            "tmp_bytes": closure["tmp_bytes"],
+            "workspace_bytes": closure["workspace_bytes"],
+            "workspace_files": closure["workspace_files"],
+            "workspace_single_file_bytes": closure[
+                "workspace_single_file_bytes"
+            ],
+            "memory_max_bytes": properties["MemoryMax"],
+            "tasks_max": properties["TasksMax"],
+        }
+    except (KeyError, TypeError) as error:
+        raise _contract_failure(
+            "invalid_runtime_closure",
+            "Runtime Closure resource fields are invalid",
+        ) from error
+    supplied = overrides or ResourcePolicy()
+    values: dict[str, int | float] = {}
+    for name, maximum in maxima.items():
+        selected = getattr(supplied, name)
+        if selected is None:
+            selected = maximum
+        if selected > maximum:
+            raise _contract_failure(
+                "resource_policy_may_only_tighten",
+                f"{name} exceeds the frozen Runtime Closure",
+            )
+        values[name] = selected
+    if values["workspace_single_file_bytes"] > values["workspace_bytes"]:
+        raise _contract_failure(
+            "invalid_resource_policy",
+            "single-file Workspace limit exceeds total Workspace limit",
+        )
+    return _ResolvedPolicy(
+        wall_seconds=float(values["wall_seconds"]),
+        cpu_seconds=int(values["cpu_seconds"]),
+        address_space_bytes=int(values["address_space_bytes"]),
+        processes=int(values["processes"]),
+        open_files=int(values["open_files"]),
+        file_size_bytes=int(values["file_size_bytes"]),
+        core_bytes=int(values["core_bytes"]),
+        stdout_bytes=int(values["stdout_bytes"]),
+        stderr_bytes=int(values["stderr_bytes"]),
+        tmp_bytes=int(values["tmp_bytes"]),
+        workspace_bytes=int(values["workspace_bytes"]),
+        workspace_files=int(values["workspace_files"]),
+        workspace_single_file_bytes=int(
+            values["workspace_single_file_bytes"]
+        ),
+        memory_max_bytes=int(values["memory_max_bytes"]),
+        tasks_max=int(values["tasks_max"]),
+    )
+
+
+class _PipeCapture:
+    def __init__(self, pipe, limit: int):
+        self._pipe = pipe
+        self._limit = limit
+        self._buffer = bytearray()
+        self._lock = threading.Lock()
+        self.exceeded = threading.Event()
+        self._thread = threading.Thread(target=self._read, daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def _read(self) -> None:
+        while True:
+            chunk = self._pipe.read(64 * 1024)
+            if not chunk:
+                return
+            with self._lock:
+                remaining = max(0, self._limit - len(self._buffer))
+                self._buffer.extend(chunk[:remaining])
+                if len(chunk) > remaining:
+                    self.exceeded.set()
+
+    def value(self) -> bytes:
+        with self._lock:
+            return bytes(self._buffer)
+
+    def join(self) -> None:
+        self._thread.join(timeout=2)
+        if not self._thread.is_alive() and not self._pipe.closed:
+            self._pipe.close()
+
+
+def _replace_tmpfs_size(argv: list[str], destination: str, size: int) -> None:
+    for index in range(len(argv) - 3):
+        if argv[index : index + 4][0::2] == ["--size", "--tmpfs"] and (
+            argv[index + 3] == destination
+        ):
+            argv[index + 1] = str(size)
+            return
+    raise _contract_failure(
+        "invalid_runtime_closure",
+        f"Runtime Closure lacks the {destination} tmpfs",
+    )
+
+
+def _receive_workspace_fd(
+    channel: socket.socket,
+    *,
+    timeout: float,
+) -> int:
+    channel.settimeout(timeout)
+    message, ancillary, _, _ = channel.recvmsg(
+        64,
+        socket.CMSG_SPACE(array.array("i").itemsize),
+        socket.MSG_CMSG_CLOEXEC,
+    )
+    if message != b"WORKSPACE_FD":
+        raise OSError(errno.EPROTO, "supervisor Workspace handshake failed")
+    received: list[int] = []
+    for level, kind, data in ancillary:
+        if level == socket.SOL_SOCKET and kind == socket.SCM_RIGHTS:
+            values = array.array("i")
+            values.frombytes(data[: values.itemsize])
+            received.extend(values)
+    if len(received) != 1:
+        for descriptor in received:
+            os.close(descriptor)
+        raise OSError(errno.EPROTO, "supervisor sent an invalid Workspace FD")
+    return received[0]
+
+
+def _send_ready(
+    channel: socket.socket,
+    candidate_stdout_fd: int,
+    candidate_stderr_fd: int,
+) -> None:
+    descriptors = array.array(
+        "i",
+        [candidate_stdout_fd, candidate_stderr_fd],
+    )
+    sent = channel.sendmsg(
+        [b"READY"],
+        [(socket.SOL_SOCKET, socket.SCM_RIGHTS, descriptors)],
+    )
+    if sent != len(b"READY"):
+        raise OSError(errno.EIO, "supervisor READY handshake failed")
+
+
+def _systemd_property(unit: str, property_name: str) -> str:
+    completed = subprocess.run(
+        [
+            "/usr/bin/systemctl",
+            "--user",
+            "show",
+            unit,
+            "-p",
+            property_name,
+            "--value",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=2,
+    )
+    if completed.returncode != 0 or completed.stderr:
+        raise OSError(errno.ENOTSUP, "systemd scope readback failed")
+    return completed.stdout.strip()
+
+
+def _scope_readback(
+    unit: str,
+    policy: _ResolvedPolicy,
+) -> tuple[Mapping[str, object], Path]:
+    memory = _systemd_property(unit, "MemoryMax")
+    tasks = _systemd_property(unit, "TasksMax")
+    control_group = _systemd_property(unit, "ControlGroup")
+    active = _systemd_property(unit, "ActiveState")
+    if (
+        memory != str(policy.memory_max_bytes)
+        or tasks != str(policy.tasks_max)
+        or active != "active"
+    ):
+        raise OSError(errno.ENOTSUP, "systemd scope property mismatch")
+    if (
+        not control_group.startswith("/")
+        or "\x00" in control_group
+        or ".." in Path(control_group).parts
+    ):
+        raise OSError(errno.ENOTSUP, "systemd returned an unsafe cgroup path")
+    cgroup = Path("/sys/fs/cgroup") / control_group.lstrip("/")
+    if not cgroup.is_dir() or not (cgroup / "cgroup.procs").is_file():
+        raise OSError(errno.ENOTSUP, "cgroup v2 scope path is unavailable")
+    return (
+        MappingProxyType(
+            {
+                "ActiveState": active,
+                "ControlGroup": control_group,
+                "MemoryMax": int(memory),
+                "TasksMax": int(tasks),
+            }
+        ),
+        cgroup,
+    )
+
+
+def _cgroup_pids(cgroup: Path | None) -> set[int]:
+    if cgroup is None:
+        return set()
+    try:
+        lines = (cgroup / "cgroup.procs").read_text(encoding="ascii").split()
+    except OSError:
+        return set()
+    result: set[int] = set()
+    for value in lines:
+        if value.isascii() and value.isdigit():
+            result.add(int(value))
+    return result
+
+
+def _workspace_usage(root_fd: int) -> tuple[int, int]:
+    readable = os.open(
+        ".",
+        os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC,
+        dir_fd=root_fd,
+    )
+    count = 0
+    largest = 0
+    pending = [readable]
+    try:
+        while pending:
+            directory = pending.pop()
+            try:
+                for name in os.listdir(directory):
+                    metadata = os.stat(
+                        name,
+                        dir_fd=directory,
+                        follow_symlinks=False,
+                    )
+                    count += 1
+                    if stat.S_ISDIR(metadata.st_mode):
+                        pending.append(
+                            os.open(
+                                name,
+                                os.O_RDONLY
+                                | os.O_DIRECTORY
+                                | os.O_NOFOLLOW
+                                | os.O_CLOEXEC,
+                                dir_fd=directory,
+                            )
+                        )
+                    elif stat.S_ISREG(metadata.st_mode):
+                        largest = max(largest, metadata.st_size)
+            finally:
+                os.close(directory)
+    except BaseException:
+        for descriptor in pending:
+            os.close(descriptor)
+        raise
+    return count, largest
+
+
+class SandboxSession(AbstractContextManager["SandboxSession"]):
+    """One fresh namespace and one single-use Candidate request."""
+
+    def __init__(
+        self,
+        request: CaseRequest,
+        closure: Mapping[str, object],
+        resource_policy: ResourcePolicy | None,
+    ):
+        if not isinstance(request, CaseRequest):
+            raise _contract_failure(
+                "invalid_case_request",
+                "fresh_case requires a CaseRequest",
+            )
+        if not isinstance(closure, Mapping):
+            raise _contract_failure(
+                "invalid_runtime_closure",
+                "fresh_case requires a validated Runtime Closure",
+            )
+        if resource_policy is not None and not isinstance(
+            resource_policy,
+            ResourcePolicy,
+        ):
+            raise _contract_failure(
+                "invalid_resource_policy",
+                "resource_policy must be a ResourcePolicy",
+            )
+        self._request = request
+        self._closure = closure
+        self._policy = _resolved_policy(closure, resource_policy)
+        token = uuid.uuid4().hex[:12]
+        self.namespace_id = f"ghb-{os.getpid():x}-{token}"
+        self.scope_unit = f"{self.namespace_id}.scope"
+        self.workspace_root_fd = -1
+        self.scope_properties: Mapping[str, object] = MappingProxyType({})
+        self._cgroup: Path | None = None
+        self._baseline_pids: set[int] = set()
+        self._control: socket.socket | None = None
+        self._rpc: socket.socket | None = None
+        self._process: subprocess.Popen[bytes] | None = None
+        self._stdout: _PipeCapture | None = None
+        self._stderr: _PipeCapture | None = None
+        self._launcher_stdout: _PipeCapture | None = None
+        self._launcher_stderr: _PipeCapture | None = None
+        self._setup_fd_number = -1
+        self._entered = False
+        self._run_used = False
+        self._closed = False
+        self._launch_failure: SandboxFailure | None = None
+        self._monitor_stop = threading.Event()
+        self._resource_violation = threading.Event()
+        self._monitor: threading.Thread | None = None
+
+    @property
+    def namespace_alive(self) -> bool:
+        return (
+            self._entered
+            and not self._closed
+            and self.workspace_root_fd >= 0
+            and self._process is not None
+            and self._process.poll() is None
+        )
+
+    @property
+    def scope_alive(self) -> bool:
+        if not self.namespace_alive:
+            return False
+        try:
+            return _systemd_property(self.scope_unit, "ActiveState") == "active"
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    def __enter__(self) -> "SandboxSession":
+        if self._entered:
+            raise _contract_failure(
+                "sandbox_session_already_entered",
+                "SandboxSession contexts are single-use",
+            )
+        self._entered = True
+        self._launch()
+        return self
+
+    def _launch(self) -> None:
+        module_root = Path(__file__).resolve().parent
+        supervisor_source = module_root / "sandbox_supervisor.py"
+        rpc_source = module_root / "rpc.py"
+        setup_fds: list[int] = []
+        control_host: socket.socket | None = None
+        control_child: socket.socket | None = None
+        rpc_host: socket.socket | None = None
+        rpc_child: socket.socket | None = None
+        candidate_stdout_read = -1
+        candidate_stdout_write = -1
+        candidate_stderr_read = -1
+        candidate_stderr_write = -1
+        try:
+            supervisor_fd = os.open(
+                supervisor_source,
+                os.O_RDONLY | os.O_CLOEXEC,
+            )
+            setup_fds.append(supervisor_fd)
+            rpc_file_fd = os.open(rpc_source, os.O_RDONLY | os.O_CLOEXEC)
+            setup_fds.append(rpc_file_fd)
+            self._setup_fd_number = supervisor_fd
+            control_host, control_child = socket.socketpair(
+                socket.AF_UNIX,
+                socket.SOCK_SEQPACKET,
+            )
+            rpc_host, rpc_child = socket.socketpair()
+            candidate_stdout_read, candidate_stdout_write = os.pipe2(
+                os.O_CLOEXEC
+            )
+            candidate_stderr_read, candidate_stderr_write = os.pipe2(
+                os.O_CLOEXEC
+            )
+            rlimits_json = rpc.canonical_json_bytes(
+                self._policy.rlimits
+            ).decode("ascii")
+            candidate_env_json = rpc.canonical_json_bytes(
+                self._closure["environment"]
+            ).decode("utf-8")
+            bwrap_argv = build_bwrap_argv(
+                self._closure,
+                setup_files=(
+                    (
+                        supervisor_fd,
+                        "/runner-public/sandbox_supervisor.py",
+                        False,
+                    ),
+                    (rpc_file_fd, "/runner-public/rpc.py", False),
+                ),
+                command_args=(
+                    "-I",
+                    "-S",
+                    "/runner-public/sandbox_supervisor.py",
+                    "--supervisor",
+                    "--control-fd",
+                    str(control_child.fileno()),
+                    "--rpc-fd",
+                    str(rpc_child.fileno()),
+                    "--setup-fd",
+                    str(supervisor_fd),
+                    "--rlimits-json",
+                    rlimits_json,
+                    "--candidate-env-json",
+                    candidate_env_json,
+                ),
+                candidate_inherited_fds=(
+                    0,
+                    1,
+                    2,
+                    rpc_child.fileno(),
+                ),
+                task_rpc_fd=rpc_child.fileno(),
+            )
+            _replace_tmpfs_size(
+                bwrap_argv,
+                "/tmp",
+                self._policy.tmp_bytes,
+            )
+            _replace_tmpfs_size(
+                bwrap_argv,
+                "/workspace",
+                self._policy.workspace_bytes,
+            )
+            scope_argv = [
+                "/usr/bin/systemd-run",
+                "--user",
+                "--scope",
+                "--quiet",
+                f"--unit={self.scope_unit}",
+                "-p",
+                f"MemoryMax={self._policy.memory_max_bytes}",
+                "-p",
+                f"TasksMax={self._policy.tasks_max}",
+                "--",
+                *bwrap_argv,
+            ]
+            pass_fds = (
+                control_child.fileno(),
+                rpc_child.fileno(),
+                supervisor_fd,
+                rpc_file_fd,
+            )
+            process = subprocess.Popen(
+                scope_argv,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                close_fds=True,
+                pass_fds=pass_fds,
+                start_new_session=True,
+            )
+            self._process = process
+            if process.stdout is None or process.stderr is None:
+                raise OSError(errno.EIO, "launcher output pipes unavailable")
+            self._stdout = _PipeCapture(
+                os.fdopen(candidate_stdout_read, "rb", buffering=0),
+                self._policy.stdout_bytes,
+            )
+            candidate_stdout_read = -1
+            self._stderr = _PipeCapture(
+                os.fdopen(candidate_stderr_read, "rb", buffering=0),
+                self._policy.stderr_bytes,
+            )
+            candidate_stderr_read = -1
+            self._launcher_stdout = _PipeCapture(
+                process.stdout,
+                self._policy.stdout_bytes,
+            )
+            self._launcher_stderr = _PipeCapture(
+                process.stderr,
+                self._policy.stderr_bytes,
+            )
+            self._stdout.start()
+            self._stderr.start()
+            self._launcher_stdout.start()
+            self._launcher_stderr.start()
+            control_child.close()
+            control_child = None
+            rpc_child.close()
+            rpc_child = None
+            for descriptor in setup_fds:
+                os.close(descriptor)
+            setup_fds.clear()
+            self.workspace_root_fd = _receive_workspace_fd(
+                control_host,
+                timeout=4,
+            )
+            self.scope_properties, self._cgroup = _scope_readback(
+                self.scope_unit,
+                self._policy,
+            )
+            self._baseline_pids = _cgroup_pids(self._cgroup)
+            _send_ready(
+                control_host,
+                candidate_stdout_write,
+                candidate_stderr_write,
+            )
+            os.close(candidate_stdout_write)
+            candidate_stdout_write = -1
+            os.close(candidate_stderr_write)
+            candidate_stderr_write = -1
+            self._control = control_host
+            control_host = None
+            self._rpc = rpc_host
+            rpc_host = None
+        except RuntimeClosureError as error:
+            self._launch_failure = SandboxFailure(
+                "launcher",
+                "resource_control_unavailable",
+                error.code,
+            )
+        except (
+            OSError,
+            subprocess.SubprocessError,
+            SandboxContractError,
+        ) as error:
+            origin = "kernel" if isinstance(error, OSError) and (
+                error.errno in {errno.ENODEV, errno.ENOTSUP}
+            ) else "launcher"
+            self._launch_failure = SandboxFailure(
+                origin,
+                "resource_control_unavailable",
+                type(error).__name__,
+            )
+        finally:
+            for descriptor in setup_fds:
+                os.close(descriptor)
+            for descriptor in (
+                candidate_stdout_read,
+                candidate_stdout_write,
+                candidate_stderr_read,
+                candidate_stderr_write,
+            ):
+                if descriptor >= 0:
+                    os.close(descriptor)
+            for channel in (
+                control_child,
+                rpc_child,
+                control_host,
+                rpc_host,
+            ):
+                if channel is not None:
+                    channel.close()
+
+    def _kill_candidate_processes(self) -> None:
+        for process_id in _cgroup_pids(self._cgroup) - self._baseline_pids:
+            try:
+                os.kill(process_id, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            except PermissionError:
+                self._resource_violation.set()
+
+    def _monitor_resources(self) -> None:
+        while not self._monitor_stop.wait(0.01):
+            violated = (
+                (self._stdout is not None and self._stdout.exceeded.is_set())
+                or (self._stderr is not None and self._stderr.exceeded.is_set())
+            )
+            try:
+                count, largest = _workspace_usage(self.workspace_root_fd)
+            except OSError:
+                return
+            if (
+                count > self._policy.workspace_files
+                or largest > self._policy.workspace_single_file_bytes
+            ):
+                violated = True
+            if violated:
+                self._resource_violation.set()
+                self._kill_candidate_processes()
+
+    def _wait_control(self, deadline: float) -> bytes:
+        if self._control is None:
+            return b""
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return b""
+        try:
+            self._control.settimeout(remaining)
+            return self._control.recv(64)
+        except (OSError, TimeoutError):
+            return b""
+
+    def _cleanup_residuals(self) -> int:
+        for _ in range(20):
+            residual = _cgroup_pids(self._cgroup) - self._baseline_pids
+            if not residual:
+                return 0
+            self._kill_candidate_processes()
+            time.sleep(0.01)
+        return len(_cgroup_pids(self._cgroup) - self._baseline_pids)
+
+    def _execution(
+        self,
+        *,
+        result: object = None,
+        failure: SandboxFailure | None = None,
+        residual_processes: int = 0,
+    ) -> SandboxExecution:
+        stdout = self._stdout.value() if self._stdout is not None else b""
+        stderr = self._stderr.value() if self._stderr is not None else b""
+        return SandboxExecution(
+            result=result,
+            namespace_id=self.namespace_id,
+            failure=failure,
+            stdout=stdout,
+            stderr=stderr,
+            resource_readback=self.scope_properties,
+            residual_processes=residual_processes,
+        )
+
+    def run(self) -> SandboxExecution:
+        if not self._entered or self._closed:
+            raise _contract_failure(
+                "sandbox_session_not_active",
+                "SandboxSession.run() requires an active context",
+            )
+        if self._run_used:
+            raise _contract_failure(
+                "sandbox_session_already_run",
+                "SandboxSession.run() is single-use",
+            )
+        self._run_used = True
+        if self._launch_failure is not None:
+            return self._execution(failure=self._launch_failure)
+        if self._rpc is None or self._control is None:
+            return self._execution(
+                failure=SandboxFailure(
+                    "launcher",
+                    "resource_control_unavailable",
+                    "missing_supervisor_channel",
+                )
+            )
+
+        deadline = time.monotonic() + self._policy.wall_seconds
+        self._monitor = threading.Thread(
+            target=self._monitor_resources,
+            daemon=True,
+        )
+        self._monitor.start()
+        response: object = None
+        rpc_error: rpc.RpcError | None = None
+        transport_failure = False
+        try:
+            rpc.send_one_frame(
+                self._rpc,
+                {
+                    "operation": self._request.operation,
+                    "payload": dict(self._request.payload),
+                    "runner_setup_fd": self._setup_fd_number,
+                },
+            )
+            response = rpc.receive_one_frame(
+                self._rpc,
+                deadline=deadline,
+            )
+        except OSError:
+            transport_failure = True
+            self._kill_candidate_processes()
+        except rpc.RpcError as error:
+            rpc_error = error
+            if (
+                error.reason_code == "frame_timeout"
+                and time.monotonic() >= deadline
+            ):
+                self._resource_violation.set()
+            self._kill_candidate_processes()
+
+        control_message = self._wait_control(deadline + 2)
+        if control_message != b"CLEANED":
+            self._kill_candidate_processes()
+        else:
+            if self._stdout is not None:
+                self._stdout.join()
+            if self._stderr is not None:
+                self._stderr.join()
+        residual = self._cleanup_residuals()
+        self._monitor_stop.set()
+        if self._monitor is not None:
+            self._monitor.join(timeout=2)
+        try:
+            count, largest = _workspace_usage(self.workspace_root_fd)
+            if (
+                count > self._policy.workspace_files
+                or largest > self._policy.workspace_single_file_bytes
+            ):
+                self._resource_violation.set()
+        except OSError:
+            pass
+
+        if control_message != b"CLEANED":
+            return self._execution(
+                failure=SandboxFailure(
+                    "launcher",
+                    "resource_control_unavailable",
+                    "supervisor_cleanup_handshake_failed",
+                ),
+                residual_processes=residual,
+            )
+        if transport_failure:
+            return self._execution(
+                failure=SandboxFailure(
+                    "launcher",
+                    "resource_control_unavailable",
+                    "task_rpc_transport_failed",
+                ),
+                residual_processes=residual,
+            )
+        if residual:
+            return self._execution(
+                failure=SandboxFailure(
+                    "candidate",
+                    "resource_limit_exceeded",
+                    "residual_candidate_processes",
+                ),
+                residual_processes=residual,
+            )
+        if self._resource_violation.is_set():
+            return self._execution(
+                failure=SandboxFailure(
+                    "candidate",
+                    "resource_limit_exceeded",
+                    "authoritative_host_limit",
+                )
+            )
+        if rpc_error is not None:
+            return self._execution(
+                failure=SandboxFailure(
+                    "candidate",
+                    "rpc_protocol_error",
+                    rpc_error.reason_code,
+                )
+            )
+        if type(response) is not dict:
+            return self._execution(
+                failure=SandboxFailure(
+                    "candidate",
+                    "rpc_protocol_error",
+                    "invalid_response_envelope",
+                )
+            )
+        if set(response) == {"resource", "status"} and (
+            response.get("status") == "resource_limit_exceeded"
+        ):
+            return self._execution(
+                failure=SandboxFailure(
+                    "candidate",
+                    "resource_limit_exceeded",
+                    str(response["resource"]),
+                )
+            )
+        if set(response) != {"result", "status"} or (
+            response.get("status") != "ok"
+        ):
+            return self._execution(
+                failure=SandboxFailure(
+                    "candidate",
+                    "rpc_protocol_error",
+                    "invalid_response_envelope",
+                )
+            )
+        result = response["result"]
+        if (
+            self._request.operation in _RESOURCE_OPERATIONS
+            and type(result) is dict
+            and result.get("status") == "unexpected_success"
+        ):
+            return self._execution(
+                failure=SandboxFailure(
+                    "kernel",
+                    "resource_control_unavailable",
+                    str(result.get("resource", "unknown_resource")),
+                )
+            )
+        return self._execution(result=result)
+
+    def _terminate_launcher(self) -> None:
+        process = self._process
+        if process is None or process.poll() is not None:
+            return
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            return
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait(timeout=2)
+
+    def __exit__(self, exc_type, exc_value, traceback) -> None:
+        if self._closed:
+            return None
+        self._closed = True
+        self._monitor_stop.set()
+        if self._control is not None:
+            try:
+                self._control.send(b"SNAPSHOT_DONE")
+            except OSError:
+                pass
+        if self.workspace_root_fd >= 0:
+            os.close(self.workspace_root_fd)
+            self.workspace_root_fd = -1
+        if self._rpc is not None:
+            self._rpc.close()
+            self._rpc = None
+        if self._control is not None:
+            self._control.close()
+            self._control = None
+        process = self._process
+        if process is not None:
+            try:
+                process.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                self._terminate_launcher()
+        self._terminate_launcher()
+        if self._stdout is not None:
+            self._stdout.join()
+        if self._stderr is not None:
+            self._stderr.join()
+        if self._launcher_stdout is not None:
+            self._launcher_stdout.join()
+        if self._launcher_stderr is not None:
+            self._launcher_stderr.join()
+        return None
+
+
+def fresh_case(
+    request: CaseRequest,
+    closure: Mapping[str, object],
+    *,
+    resource_policy: ResourcePolicy | None = None,
+) -> SandboxSession:
+    """Create a single-use context for one fresh Bubblewrap Candidate."""
+
+    return SandboxSession(request, closure, resource_policy)
