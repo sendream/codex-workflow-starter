@@ -1,0 +1,981 @@
+"""Run publication, Closure analysis and recovery semantics."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal, Mapping
+
+from calibration import _formal_io as formal_io
+from calibration import _formal_records as records
+from calibration.generation import (
+    FormalGenerationError,
+    SuiteManifest,
+)
+
+
+@dataclass
+class _ClosureAnalysis:
+    entries: dict[str, records.PublishedFormalEntry]
+    completed_run_indices: dict[str, records.PublishedFormalEntry]
+    poisoned_runs: dict[str, tuple[records.PublishedFormalEntry, ...]]
+    orphaned_entries: tuple[records.PublishedFormalEntry, ...]
+    crosswalk_values: dict[str, tuple[str, Mapping[str, object]]]
+
+
+def _verify_suite_locked(handle: formal_io.FormalRootHandle) -> None:
+    if handle._manifest is None or handle._suite_entry is None:
+        raise records._formal_error(
+            "suite_not_published",
+            "Suite Manifest must be published first",
+        )
+    stable = formal_io._verify_published_entry(handle, handle._suite_entry)
+    value = records._decode_canonical_object(
+        stable.encoded,
+        handle._suite_entry.name,
+    )
+    try:
+        manifest = SuiteManifest.from_json(value)
+    except FormalGenerationError as error:
+        raise records._formal_error(
+            "invalid_suite_manifest",
+            "published Suite Manifest is invalid",
+        ) from error
+    if (
+        manifest.to_json() != handle._manifest.to_json()
+        or manifest.digest != handle._manifest.digest
+    ):
+        raise records._formal_error(
+            "suite_manifest_drift",
+            "published Suite Manifest drifted",
+        )
+
+
+def publish_suite_manifest(
+    handle: formal_io.FormalRootHandle,
+    manifest: SuiteManifest,
+) -> records.PublishedFormalEntry:
+    if not isinstance(manifest, SuiteManifest):
+        raise records._formal_error(
+            "invalid_suite_manifest",
+            "manifest must be a SuiteManifest",
+        )
+    with formal_io._exclusive_handle(handle):
+        formal_io._require_unsealed(handle)
+        if handle._manifest is None:
+            usage = formal_io._root_usage(handle)
+            if usage.entry_count != 1:
+                raise records._formal_error(
+                    "suite_not_first",
+                    "Suite Manifest must be the first business entry",
+                )
+        elif handle._manifest.digest != manifest.digest:
+            raise records._formal_error(
+                "suite_already_published",
+                "a different Suite Manifest is already published",
+            )
+        intent = records._PublicationIntent(
+            role="suite_manifest",
+            generation=manifest.generation,
+            value=manifest.to_json(),
+        )
+        entry = formal_io._publish_direct_final_locked(handle, intent)
+        handle._manifest = manifest
+        handle._suite_entry = entry
+        return entry
+
+
+def reserve_run(
+    handle: formal_io.FormalRootHandle,
+    generation: str,
+    run_id: str,
+    reservation: records.RunReservation,
+) -> formal_io.RunLease:
+    selected_generation = records._require_generation(generation)
+    selected_run = records._require_identifier(run_id, "run_id")
+    if not isinstance(reservation, records.RunReservation):
+        raise records._formal_error(
+            "invalid_run_reservation",
+            "reservation must be a RunReservation",
+        )
+    with formal_io._exclusive_handle(handle):
+        formal_io._require_unsealed(handle)
+        _verify_suite_locked(handle)
+        manifest = handle._manifest
+        assert manifest is not None
+        if selected_generation != manifest.generation:
+            raise records._formal_error(
+                "generation_mismatch",
+                "reservation generation does not match Suite",
+            )
+        run_key = records._identifier_key(selected_run)
+        existing = formal_io._run_prefix_names(handle, run_key)
+        reservation_filename = records._reservation_name(selected_run)
+        if reservation_filename in existing:
+            raise records._formal_error(
+                "formal_name_exists",
+                "Run reservation final name already exists",
+            )
+        if existing:
+            raise records._formal_error(
+                "run_poisoned",
+                "Run prefix already contains partial state",
+            )
+        intent = records._PublicationIntent(
+            role="run_reservation",
+            generation=selected_generation,
+            run_id=selected_run,
+            value=records._reservation_payload(
+                manifest,
+                selected_generation,
+                selected_run,
+                reservation,
+            ),
+        )
+        entry = formal_io._publish_direct_final_locked(handle, intent)
+        lease = formal_io._issue_run_lease(
+            handle,
+            selected_generation,
+            selected_run,
+            reservation,
+            entry,
+        )
+        handle._active_leases[run_key] = lease
+        return lease
+
+
+def publish_run_artifact(
+    handle: formal_io.FormalRootHandle,
+    lease: formal_io.RunLease,
+    artifact_id: str,
+    artifact_role: Literal["run_artifact", "crosswalk_decision"],
+    value: object,
+) -> records.PublishedFormalEntry:
+    selected_artifact = records._require_identifier(
+        artifact_id,
+        "artifact_id",
+    )
+    if artifact_role not in records._ARTIFACT_ROLES:
+        raise records._formal_error(
+            "invalid_artifact_role",
+            "artifact_role must be run_artifact or crosswalk_decision",
+        )
+    with formal_io._exclusive_handle(handle):
+        selected_value = value
+        if artifact_role == "crosswalk_decision":
+            selected_value = records._snapshot_crosswalk_decision(value)
+        formal_io._require_unsealed(handle)
+        _verify_suite_locked(handle)
+        selected_lease = formal_io._require_active_lease(handle, lease)
+        manifest = handle._manifest
+        assert manifest is not None
+        artifact_key = records._identifier_key(selected_artifact)
+        if artifact_key in selected_lease._artifact_entries:
+            raise records._formal_error(
+                "formal_name_exists",
+                "Artifact final name already exists",
+            )
+        expected_names = {
+            selected_lease._reservation_entry.name,
+            *(
+                entry.name
+                for entry in selected_lease._artifact_entries.values()
+            ),
+        }
+        if (
+            formal_io._run_prefix_names(handle, selected_lease._run_key)
+            != expected_names
+        ):
+            raise records._formal_error(
+                "run_poisoned",
+                "Run prefix contains state outside the active ledger",
+            )
+        intent = records._PublicationIntent(
+            role=artifact_role,
+            generation=selected_lease._generation,
+            run_id=selected_lease._run_id,
+            artifact_id=selected_artifact,
+            value=records._artifact_payload(
+                manifest,
+                selected_lease._generation,
+                selected_lease._run_id,
+                selected_artifact,
+                artifact_role,
+                selected_value,
+            ),
+        )
+        entry = formal_io._publish_direct_final_locked(handle, intent)
+        selected_lease._artifact_entries[artifact_key] = entry
+        selected_lease._artifact_values[artifact_key] = selected_value
+        return entry
+
+
+def seal_run(
+    handle: formal_io.FormalRootHandle,
+    lease: formal_io.RunLease,
+    validity: records.RunValidity,
+    completion_reason: str,
+) -> records.PublishedFormalEntry:
+    if not isinstance(validity, records.RunValidity):
+        raise records._formal_error(
+            "invalid_run_validity",
+            "validity must be RunValidity",
+        )
+    if (
+        not isinstance(completion_reason, str)
+        or records._COMPLETION_REASON_PATTERN.fullmatch(completion_reason)
+        is None
+    ):
+        raise records._formal_error(
+            "invalid_completion_reason",
+            "completion_reason is not normalized",
+        )
+    with formal_io._exclusive_handle(handle):
+        formal_io._require_unsealed(handle)
+        _verify_suite_locked(handle)
+        selected_lease = formal_io._require_active_lease(handle, lease)
+        expected_names = {
+            selected_lease._reservation_entry.name,
+            *(
+                entry.name
+                for entry in selected_lease._artifact_entries.values()
+            ),
+        }
+        if (
+            formal_io._run_prefix_names(handle, selected_lease._run_key)
+            != expected_names
+        ):
+            raise records._formal_error(
+                "run_artifact_set_mismatch",
+                "Run root names do not match the active publication ledger",
+            )
+        formal_io._verify_published_entry(
+            handle,
+            selected_lease._reservation_entry,
+        )
+        for entry in selected_lease._artifact_entries.values():
+            formal_io._verify_published_entry(handle, entry)
+        manifest = handle._manifest
+        assert manifest is not None
+        intent = records._PublicationIntent(
+            role="run_index",
+            generation=selected_lease._generation,
+            run_id=selected_lease._run_id,
+            value=records._run_index_payload(
+                manifest,
+                selected_lease._generation,
+                selected_lease._run_id,
+                selected_lease._reservation_entry,
+                selected_lease._artifact_entries,
+                validity,
+                completion_reason,
+            ),
+        )
+        entry = formal_io._publish_direct_final_locked(handle, intent)
+        selected_lease._revoked = True
+        del handle._active_leases[selected_lease._run_key]
+        return entry
+
+
+def _analyze_closure_locked(
+    handle: formal_io.FormalRootHandle,
+) -> _ClosureAnalysis:
+    _verify_suite_locked(handle)
+    manifest = handle._manifest
+    suite_entry = handle._suite_entry
+    assert manifest is not None and suite_entry is not None
+    generation_name = records._generation_index_name(manifest.generation)
+    expected_suite_name = records._suite_name(manifest.generation)
+    entries: dict[str, records.PublishedFormalEntry] = {
+        suite_entry.name: suite_entry
+    }
+    run_groups: dict[str, list[str]] = {}
+    stable_entries: dict[str, formal_io._StableEntry] = {}
+    try:
+        usage = formal_io._root_usage(handle)
+        formal_io._enforce_root_limits(handle, usage)
+        names = formal_io._list_root_names(handle)
+        names.discard(records._LOCK_NAME)
+        names.discard(generation_name)
+        if expected_suite_name not in names:
+            raise records._formal_error(
+                "invalid_suite_manifest",
+                "Suite Manifest is absent from Closure",
+            )
+        for name in sorted(names):
+            role = records._role_for_name(name)
+            if role == "suite_manifest":
+                if name != expected_suite_name:
+                    raise records._formal_error(
+                        "unknown_formal_name",
+                        "Closure contains another Suite name",
+                    )
+                continue
+            if role == "generation_index":
+                raise records._formal_error(
+                    "generation_index_self_reference",
+                    "generation index cannot enter Closure",
+                )
+            match = (
+                records._RESERVATION_NAME_PATTERN.fullmatch(name)
+                or records._ARTIFACT_NAME_PATTERN.fullmatch(name)
+                or records._RUN_INDEX_NAME_PATTERN.fullmatch(name)
+            )
+            if match is None:
+                raise records._formal_error(
+                    "unknown_formal_name",
+                    f"unknown Closure name: {name}",
+                )
+            run_groups.setdefault(match.group(1), []).append(name)
+            stable_entries[name] = formal_io._read_stable_entry(
+                handle,
+                name,
+                role,
+            )
+    except FormalGenerationError:
+        handle._invalid = True
+        raise
+    completed: dict[str, records.PublishedFormalEntry] = {}
+    poisoned: dict[
+        str,
+        tuple[records.PublishedFormalEntry, ...],
+    ] = {}
+    orphaned: list[records.PublishedFormalEntry] = []
+    crosswalk_values: dict[
+        str,
+        tuple[str, Mapping[str, object]],
+    ] = {}
+
+    for run_key, group_names in sorted(run_groups.items()):
+        group_entries: dict[str, records.PublishedFormalEntry] = {}
+        reservation_result: tuple[
+            str,
+            records.RunReservation,
+        ] | None = None
+        artifact_results: dict[
+            str,
+            tuple[records.PublishedFormalEntry, str, object],
+        ] = {}
+        run_index_result: tuple[
+            records.PublishedFormalEntry,
+            str,
+            dict[str, object],
+            tuple[dict[str, object], ...],
+        ] | None = None
+        parse_failed = False
+
+        for name in sorted(group_names):
+            role = records._role_for_name(name)
+            stable = stable_entries[name]
+            entry = stable.published
+            try:
+                value = records._decode_canonical_object(
+                    stable.encoded,
+                    name,
+                )
+                if role == "run_reservation":
+                    reservation_result = records._parse_reservation_payload(
+                        value,
+                        manifest,
+                        run_key,
+                    )
+                elif role == "run_artifact":
+                    match = records._ARTIFACT_NAME_PATTERN.fullmatch(name)
+                    assert match is not None
+                    run_id, artifact_role, artifact_value = (
+                        records._parse_artifact_payload(
+                            value,
+                            manifest,
+                            run_key,
+                            match.group(2),
+                        )
+                    )
+                    entry = records.PublishedFormalEntry(
+                        name=entry.name,
+                        digest=entry.digest,
+                        size=entry.size,
+                        role=artifact_role,
+                        device=entry.device,
+                        inode=entry.inode,
+                    )
+                    artifact_results[name] = (
+                        entry,
+                        run_id,
+                        artifact_value,
+                    )
+                    if artifact_role == "crosswalk_decision":
+                        assert isinstance(artifact_value, Mapping)
+                        crosswalk_values[name] = (
+                            run_id,
+                            artifact_value,
+                        )
+                else:
+                    run_id, reservation_ref, artifact_refs = (
+                        records._parse_run_index_payload(
+                            value,
+                            manifest,
+                            run_key,
+                        )
+                    )
+                    run_index_result = (
+                        entry,
+                        run_id,
+                        reservation_ref,
+                        artifact_refs,
+                    )
+                group_entries[name] = entry
+            except FormalGenerationError:
+                group_entries[name] = stable.published
+                parse_failed = True
+
+        entries.update(group_entries)
+        run_id = (
+            reservation_result[0]
+            if reservation_result is not None
+            else None
+        )
+        valid_completed = (
+            not parse_failed
+            and run_id is not None
+            and run_index_result is not None
+            and all(
+                artifact_run_id == run_id
+                for _, artifact_run_id, _ in artifact_results.values()
+            )
+        )
+        if valid_completed:
+            assert run_id is not None and run_index_result is not None
+            (
+                index_entry,
+                index_run_id,
+                reservation_ref,
+                artifact_refs,
+            ) = run_index_result
+            reservation_entry = group_entries.get(
+                records._reservation_name(run_id)
+            )
+            artifact_entries = {
+                name: item[0]
+                for name, item in artifact_results.items()
+            }
+            expected_group_names = {
+                records._reservation_name(run_id),
+                records._run_index_name(run_id),
+                *artifact_entries,
+            }
+            valid_completed = (
+                index_run_id == run_id
+                and reservation_entry is not None
+                and records._reference_matches(
+                    reservation_ref,
+                    reservation_entry,
+                )
+                and {
+                    item["name"]: item
+                    for item in artifact_refs
+                }
+                == {
+                    name: records._entry_reference(entry)
+                    for name, entry in artifact_entries.items()
+                }
+                and set(group_names) == expected_group_names
+            )
+            if valid_completed:
+                completed[run_id] = index_entry
+        if not valid_completed:
+            ordered_entries = tuple(
+                group_entries[name]
+                for name in sorted(group_entries)
+            )
+            if run_id is None:
+                orphaned.extend(ordered_entries)
+            else:
+                poisoned[run_id] = ordered_entries
+
+    return _ClosureAnalysis(
+        entries=entries,
+        completed_run_indices=completed,
+        poisoned_runs=poisoned,
+        orphaned_entries=tuple(
+            sorted(orphaned, key=lambda item: item.name)
+        ),
+        crosswalk_values=crosswalk_values,
+    )
+
+
+def _validate_replacement_graph(
+    replacements: tuple[tuple[str, str], ...],
+) -> None:
+    sources = tuple(source for source, _ in replacements)
+    if len(sources) != len(set(sources)):
+        raise records._formal_error(
+            "invalid_closure_plan",
+            "replacement graph contains duplicate source edges",
+        )
+    edges = dict(replacements)
+    for start in edges:
+        seen: set[str] = set()
+        current = start
+        while current in edges:
+            if current in seen:
+                raise records._formal_error(
+                    "invalid_closure_plan",
+                    "replacement graph contains a cycle",
+                )
+            seen.add(current)
+            current = edges[current]
+
+
+def _validate_closure_plan(
+    handle: formal_io.FormalRootHandle,
+    plan: records.GenerationClosurePlan,
+    analysis: _ClosureAnalysis,
+) -> None:
+    completed_ids = set(analysis.completed_run_indices)
+    included = set(plan.included_run_ids)
+    excluded = set(plan.excluded_run_ids)
+    if included | excluded != completed_ids:
+        raise records._formal_error(
+            "invalid_closure_plan",
+            "included/excluded Run IDs must exactly cover completed Runs",
+        )
+    if (included | excluded) & set(analysis.poisoned_runs):
+        raise records._formal_error(
+            "invalid_closure_plan",
+            "poisoned Runs cannot be completed or excluded",
+        )
+    actual_entries = analysis.entries
+    declared_crosswalk_names: set[str] = set()
+    decisions_by_run: dict[str, Mapping[str, object]] = {}
+    for declared in plan.crosswalk_decision_entries:
+        actual = actual_entries.get(declared.name)
+        if (
+            actual is None
+            or actual.role != "crosswalk_decision"
+            or actual != declared
+            or declared.name in declared_crosswalk_names
+        ):
+            raise records._formal_error(
+                "invalid_closure_plan",
+                "Crosswalk decision entry no longer matches root state",
+            )
+        declared_crosswalk_names.add(declared.name)
+        binding = analysis.crosswalk_values.get(declared.name)
+        if binding is None:
+            raise records._formal_error(
+                "invalid_closure_plan",
+                "Crosswalk decision payload is unavailable",
+            )
+        run_id, decision = binding
+        if run_id in decisions_by_run:
+            raise records._formal_error(
+                "invalid_closure_plan",
+                "one Run cannot contribute multiple Crosswalk decisions",
+            )
+        decisions_by_run[run_id] = decision
+    if not excluded <= set(decisions_by_run):
+        raise records._formal_error(
+            "invalid_closure_plan",
+            "excluded Runs lack Crosswalk binding",
+        )
+    if any(
+        decisions_by_run[run_id]["outcome_inclusion"] != "excluded"
+        for run_id in excluded
+    ):
+        raise records._formal_error(
+            "invalid_closure_plan",
+            "excluded Run has a non-excluded Crosswalk decision",
+        )
+    existing = completed_ids | set(analysis.poisoned_runs)
+    for source, target in plan.replacements:
+        if (
+            source in included
+            or source not in existing
+            or target not in existing
+            or source not in decisions_by_run
+            or target not in decisions_by_run
+            or decisions_by_run[source]["replacement_allowed"] is not True
+        ):
+            raise records._formal_error(
+                "invalid_closure_plan",
+                "replacement lacks valid existing Run/Crosswalk bindings",
+            )
+    _validate_replacement_graph(plan.replacements)
+
+
+def seal_generation_index(
+    handle: formal_io.FormalRootHandle,
+    closure_plan: records.GenerationClosurePlan,
+) -> records.PublishedFormalEntry:
+    if not isinstance(closure_plan, records.GenerationClosurePlan):
+        raise records._formal_error(
+            "invalid_closure_plan",
+            "closure_plan must be a GenerationClosurePlan",
+        )
+    with formal_io._exclusive_handle(handle):
+        formal_io._require_unsealed(handle)
+        _verify_suite_locked(handle)
+        analysis = _analyze_closure_locked(handle)
+        _validate_closure_plan(handle, closure_plan, analysis)
+        manifest = handle._manifest
+        assert manifest is not None
+        intent = records._PublicationIntent(
+            role="generation_index",
+            generation=manifest.generation,
+            value=records._generation_index_payload(
+                manifest,
+                closure_plan,
+                analysis.entries,
+                analysis.completed_run_indices,
+                analysis.poisoned_runs,
+                analysis.orphaned_entries,
+            ),
+        )
+        entry = formal_io._publish_direct_final_locked(handle, intent)
+        handle._generation_sealed = True
+        for lease in handle._active_leases.values():
+            lease._revoked = True
+        handle._active_leases.clear()
+        return entry
+
+
+def _validate_generation_index_payload(
+    handle: formal_io.FormalRootHandle,
+    value: object,
+    analysis: _ClosureAnalysis,
+) -> None:
+    manifest = handle._manifest
+    assert manifest is not None
+    if not isinstance(value, Mapping):
+        raise records._formal_error(
+            "invalid_generation_index",
+            "generation index must be an object",
+        )
+    records._require_exact_keys(
+        value,
+        records._GENERATION_INDEX_FIELDS,
+        "generation index",
+    )
+    if (
+        value["record_type"] != "generation_index"
+        or value["generation"] != manifest.generation
+        or value["generation_key"]
+        != records._identifier_key(manifest.generation)
+        or value["suite_manifest_digest"] != manifest.digest
+        or value["formal_namespace_limits"]
+        != manifest.formal_namespace_limits.to_json()
+    ):
+        raise records._formal_error(
+            "invalid_generation_index",
+            "generation index Suite binding mismatch",
+        )
+    included = records._sorted_unique_identifiers(
+        value["included_run_ids"],
+        "included_run_ids",
+    )
+    excluded = records._sorted_unique_identifiers(
+        value["excluded_run_ids"],
+        "excluded_run_ids",
+    )
+    if set(included) & set(excluded):
+        raise records._formal_error(
+            "invalid_generation_index",
+            "included and excluded Runs overlap",
+        )
+    completed_refs = records._parse_reference_list(
+        value["completed_run_indices"],
+        "completed_run_indices",
+    )
+    expected_completed = tuple(
+        records._entry_reference(entry)
+        for entry in sorted(
+            analysis.completed_run_indices.values(),
+            key=lambda item: item.name,
+        )
+    )
+    if completed_refs != expected_completed:
+        raise records._formal_error(
+            "invalid_generation_index",
+            "completed Run index relation mismatch",
+        )
+    if set(included) | set(excluded) != set(
+        analysis.completed_run_indices
+    ):
+        raise records._formal_error(
+            "invalid_generation_index",
+            "Run coverage relation mismatch",
+        )
+
+    poisoned_value = value["poisoned_runs"]
+    if not isinstance(poisoned_value, list):
+        raise records._formal_error(
+            "invalid_generation_index",
+            "poisoned_runs must be a list",
+        )
+    expected_poisoned = [
+        {
+            "run_id": run_id,
+            "run_key": records._identifier_key(run_id),
+            "entries": [
+                records._entry_reference(entry)
+                for entry in analysis.poisoned_runs[run_id]
+            ],
+        }
+        for run_id in sorted(analysis.poisoned_runs)
+    ]
+    for item in poisoned_value:
+        if not isinstance(item, Mapping):
+            raise records._formal_error(
+                "invalid_generation_index",
+                "poisoned Run must be an object",
+            )
+        records._require_exact_keys(
+            item,
+            records._POISONED_RUN_FIELDS,
+            "poisoned Run",
+        )
+    if poisoned_value != expected_poisoned:
+        raise records._formal_error(
+            "invalid_generation_index",
+            "poisoned Run relation mismatch",
+        )
+    orphaned_refs = records._parse_reference_list(
+        value["orphaned_poisoned_entries"],
+        "orphaned_poisoned_entries",
+    )
+    expected_orphaned = tuple(
+        records._entry_reference(entry)
+        for entry in analysis.orphaned_entries
+    )
+    if orphaned_refs != expected_orphaned:
+        raise records._formal_error(
+            "invalid_generation_index",
+            "orphaned poisoned relation mismatch",
+        )
+    crosswalk_refs = records._parse_reference_list(
+        value["crosswalk_decision_entries"],
+        "crosswalk_decision_entries",
+    )
+    if any(item["role"] != "crosswalk_decision" for item in crosswalk_refs):
+        raise records._formal_error(
+            "invalid_generation_index",
+            "Crosswalk relation has a non-Crosswalk role",
+        )
+    crosswalk_entries: list[records.PublishedFormalEntry] = []
+    for reference in crosswalk_refs:
+        actual = analysis.entries.get(reference["name"])  # type: ignore[arg-type]
+        if (
+            actual is None
+            or actual.role != "crosswalk_decision"
+            or not records._reference_matches(reference, actual)
+        ):
+            raise records._formal_error(
+                "invalid_generation_index",
+                "Crosswalk relation does not match Closure state",
+            )
+        crosswalk_entries.append(actual)
+
+    replacements_value = value["replacements"]
+    if not isinstance(replacements_value, list):
+        raise records._formal_error(
+            "invalid_generation_index",
+            "replacements must be a list",
+        )
+    replacements: list[tuple[str, str]] = []
+    for item in replacements_value:
+        if not isinstance(item, Mapping):
+            raise records._formal_error(
+                "invalid_generation_index",
+                "replacement must be an object",
+            )
+        records._require_exact_keys(
+            item,
+            records._REPLACEMENT_FIELDS,
+            "replacement",
+        )
+        replacements.append(
+            (
+                records._require_identifier(
+                    item["source_run_id"],
+                    "replacement source",
+                ),
+                records._require_identifier(
+                    item["replacement_run_id"],
+                    "replacement target",
+                ),
+            )
+        )
+    if tuple(replacements) != tuple(sorted(set(replacements))):
+        raise records._formal_error(
+            "invalid_generation_index",
+            "replacement relation is not sorted and unique",
+        )
+    _validate_replacement_graph(tuple(replacements))
+    recovered_plan = records.GenerationClosurePlan(
+        included_run_ids=included,
+        excluded_run_ids=excluded,
+        crosswalk_decision_entries=tuple(crosswalk_entries),
+        replacements=tuple(replacements),
+    )
+    _validate_closure_plan(handle, recovered_plan, analysis)
+
+    closure_refs = records._parse_reference_list(
+        value["closure_entries"],
+        "closure_entries",
+    )
+    closure_names_value = value["closure_names"]
+    if not isinstance(closure_names_value, list) or any(
+        not isinstance(name, str)
+        for name in closure_names_value
+    ):
+        raise records._formal_error(
+            "invalid_generation_index",
+            "closure_names must be a string list",
+        )
+    closure_names = tuple(closure_names_value)
+    generation_name = records._generation_index_name(manifest.generation)
+    if (
+        closure_names != tuple(sorted(set(closure_names)))
+        or records._LOCK_NAME in closure_names
+        or generation_name in closure_names
+        or closure_names
+        != tuple(item["name"] for item in closure_refs)
+    ):
+        raise records._formal_error(
+            "invalid_generation_index",
+            "Closure names are missing, extra, or self-referential",
+        )
+    expected_closure = tuple(
+        records._entry_reference(entry)
+        for entry in sorted(
+            analysis.entries.values(),
+            key=lambda item: item.name,
+        )
+    )
+    if closure_refs != expected_closure:
+        raise records._formal_error(
+            "invalid_generation_index",
+            "Closure entry relation mismatch",
+        )
+    actual_names = formal_io._list_root_names(handle)
+    if actual_names != {
+        records._LOCK_NAME,
+        generation_name,
+        *closure_names,
+    }:
+        raise records._formal_error(
+            "invalid_generation_index",
+            "actual root names do not equal frozen Closure",
+        )
+
+
+def _recover_state_locked(
+    handle: formal_io.FormalRootHandle,
+    expected_generation: str,
+    expected_suite_digest: str,
+) -> None:
+    usage = formal_io._root_usage(handle)
+    formal_io._enforce_root_limits(handle, usage)
+    names = formal_io._list_root_names(handle)
+    suite_filename = records._suite_name(expected_generation)
+    generation_filename = records._generation_index_name(
+        expected_generation
+    )
+    foreign_suites = {
+        name
+        for name in names
+        if records._SUITE_NAME_PATTERN.fullmatch(name)
+        and name != suite_filename
+    }
+    foreign_generation_indices = {
+        name
+        for name in names
+        if records._GENERATION_INDEX_NAME_PATTERN.fullmatch(name)
+        and name != generation_filename
+    }
+    if foreign_suites or foreign_generation_indices:
+        raise records._formal_error(
+            "unknown_formal_name",
+            "campaign contains a foreign Suite or generation index name",
+        )
+    if suite_filename not in names:
+        raise records._formal_error(
+            "invalid_suite_manifest",
+            "expected Suite Manifest is missing",
+        )
+    suite_stable = formal_io._read_stable_entry(
+        handle,
+        suite_filename,
+        "suite_manifest",
+    )
+    suite_value = records._decode_canonical_object(
+        suite_stable.encoded,
+        suite_filename,
+    )
+    try:
+        manifest = SuiteManifest.from_json(suite_value)
+    except FormalGenerationError as error:
+        raise records._formal_error(
+            "invalid_suite_manifest",
+            "published Suite Manifest is partial or invalid",
+        ) from error
+    if (
+        manifest.generation != expected_generation
+        or manifest.digest != expected_suite_digest
+    ):
+        raise records._formal_error(
+            "suite_manifest_mismatch",
+            "recovered Suite does not match expected generation/digest",
+        )
+    handle._manifest = manifest
+    handle._suite_entry = suite_stable.published
+    if generation_filename in names:
+        generation_stable = formal_io._read_stable_entry(
+            handle,
+            generation_filename,
+            "generation_index",
+        )
+        generation_value = records._decode_canonical_object(
+            generation_stable.encoded,
+            generation_filename,
+        )
+        analysis = _analyze_closure_locked(handle)
+        _validate_generation_index_payload(
+            handle,
+            generation_value,
+            analysis,
+        )
+        handle._generation_sealed = True
+
+
+def recover_formal_root(
+    report_path: Path,
+    expected_generation: str,
+    expected_suite_digest: str,
+) -> formal_io.FormalRootHandle:
+    """Open a campaign, verify its Suite/Closure and start with no RunLease."""
+
+    if not isinstance(report_path, Path):
+        raise records._formal_error(
+            "invalid_formal_root",
+            "report_path must be a Path",
+        )
+    selected_generation = records._require_generation(expected_generation)
+    selected_digest = records._require_digest(
+        expected_suite_digest,
+        "expected_suite_digest",
+    )
+    handle: formal_io.FormalRootHandle | None = None
+    try:
+        handle = formal_io._open_recovery_handle(report_path)
+        with formal_io._exclusive_handle(handle):
+            _recover_state_locked(
+                handle,
+                selected_generation,
+                selected_digest,
+            )
+        return handle
+    except Exception:
+        if handle is not None:
+            handle.close()
+        raise

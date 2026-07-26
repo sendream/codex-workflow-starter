@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import errno
 import hashlib
+import importlib
+import importlib.util
 import json
 import multiprocessing
 import os
@@ -9,6 +12,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable
 from unittest.mock import patch
@@ -17,7 +21,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "runner"))
 
-from calibration import formal_namespace  # noqa: E402
+from calibration import _formal_io, _formal_records, formal_namespace  # noqa: E402
 from calibration.generation import (  # noqa: E402
     FormalGenerationError,
     SuiteManifest,
@@ -308,6 +312,61 @@ class FormalNamespaceV2Tests(unittest.TestCase):
         )
         return lease, tuple(entries)
 
+    def completed_crosswalk_run(
+        self,
+        handle: formal_namespace.FormalRootHandle,
+        run_id: str,
+        decision: dict[str, object],
+    ) -> formal_namespace.PublishedFormalEntry:
+        lease = formal_namespace.reserve_run(
+            handle,
+            GENERATION,
+            run_id,
+            reservation(),
+        )
+        entry = formal_namespace.publish_run_artifact(
+            handle,
+            lease,
+            "crosswalk-decision",
+            "crosswalk_decision",
+            decision,
+        )
+        formal_namespace.seal_run(
+            handle,
+            lease,
+            validity(),
+            "completed",
+        )
+        return entry
+
+    def replacement_campaign_entries(
+        self,
+        handle: formal_namespace.FormalRootHandle,
+    ) -> tuple[formal_namespace.PublishedFormalEntry, ...]:
+        return (
+            self.completed_crosswalk_run(
+                handle,
+                "replacement-a",
+                crosswalk_decision(
+                    excluded=True,
+                    replacement_allowed=True,
+                ),
+            ),
+            self.completed_crosswalk_run(
+                handle,
+                "replacement-b",
+                crosswalk_decision(
+                    excluded=True,
+                    replacement_allowed=True,
+                ),
+            ),
+            self.completed_crosswalk_run(
+                handle,
+                "replacement-z",
+                crosswalk_decision(),
+            ),
+        )
+
     def assert_error_code(
         self,
         expected: set[str],
@@ -318,11 +377,58 @@ class FormalNamespaceV2Tests(unittest.TestCase):
         self.assertIn(caught.exception.code, expected)
         return caught.exception
 
+    def test_public_facade_has_exact_exports_owned_by_private_units(self) -> None:
+        module_names = (
+            "calibration._formal_records",
+            "calibration._formal_io",
+            "calibration._formal_closure",
+        )
+        self.assertTrue(
+            all(importlib.util.find_spec(name) is not None for name in module_names),
+            "approved private ownership modules are missing",
+        )
+        records = importlib.import_module("calibration._formal_records")
+        formal_io = importlib.import_module("calibration._formal_io")
+        closure = importlib.import_module("calibration._formal_closure")
+        ownership = {
+            "PublishedFormalEntry": records,
+            "RunReservation": records,
+            "RunValidity": records,
+            "GenerationClosurePlan": records,
+            "RunLease": formal_io,
+            "FormalRootHandle": formal_io,
+            "provision_formal_root": formal_io,
+            "recover_formal_root": closure,
+            "publish_suite_manifest": closure,
+            "reserve_run": closure,
+            "publish_run_artifact": closure,
+            "seal_run": closure,
+            "seal_generation_index": closure,
+        }
+        self.assertEqual(
+            set(formal_namespace.__all__),
+            set(ownership),
+        )
+        self.assertEqual(
+            {
+                name
+                for name in vars(formal_namespace)
+                if not name.startswith("_")
+            },
+            set(ownership),
+        )
+        for name, owner in ownership.items():
+            with self.subTest(name=name):
+                self.assertIs(
+                    getattr(formal_namespace, name),
+                    getattr(owner, name),
+                )
+
     def test_formal_kernel_never_creates_generation_or_run_directories(self) -> None:
         handle = self.provision("no-dynamic-directories")
 
         with patch.object(
-            formal_namespace.os,
+            _formal_io.os,
             "mkdir",
             side_effect=AssertionError("formal writer attempted mkdir"),
         ):
@@ -449,6 +555,75 @@ class FormalNamespaceV2Tests(unittest.TestCase):
             lambda: formal_namespace.seal_generation_index(handle, plan),
         )
 
+    def test_crosswalk_value_is_snapshotted_and_validated_after_lock_wait(
+        self,
+    ) -> None:
+        handle = self.published_campaign("crosswalk-lock-snapshot")
+        lease = formal_namespace.reserve_run(
+            handle,
+            GENERATION,
+            "crosswalk-lock-run",
+            reservation(),
+        )
+        decision = crosswalk_decision()
+        lock_attempted = threading.Event()
+        errors: list[BaseException] = []
+        real_exclusive = _formal_io._exclusive_handle
+
+        @contextmanager
+        def barrier_exclusive(
+            selected: formal_namespace.FormalRootHandle,
+        ):
+            lock_attempted.set()
+            with real_exclusive(selected):
+                yield
+
+        def publish() -> None:
+            try:
+                formal_namespace.publish_run_artifact(
+                    handle,
+                    lease,
+                    "mutable-crosswalk",
+                    "crosswalk_decision",
+                    decision,
+                )
+            except BaseException as error:
+                errors.append(error)
+
+        handle.process_mutex.acquire()
+        mutex_released = False
+        try:
+            with patch.object(
+                _formal_io,
+                "_exclusive_handle",
+                barrier_exclusive,
+            ):
+                worker = threading.Thread(target=publish)
+                worker.start()
+                reached_barrier = lock_attempted.wait(5)
+                decision["replacement_allowed"] = True
+                handle.process_mutex.release()
+                mutex_released = True
+                worker.join(5)
+        finally:
+            if not mutex_released:
+                handle.process_mutex.release()
+
+        self.assertTrue(reached_barrier)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(len(errors), 1)
+        self.assertIsInstance(errors[0], FormalGenerationError)
+        self.assertEqual(
+            errors[0].code,  # type: ignore[union-attr]
+            "invalid_crosswalk_decision",
+        )
+        self.assertFalse(
+            (
+                handle.report_path
+                / artifact_name("crosswalk-lock-run", "mutable-crosswalk")
+            ).exists()
+        )
+
     def test_two_processes_cannot_both_reserve_the_same_run(self) -> None:
         handle = self.published_campaign("concurrent")
         root = handle.report_path
@@ -509,7 +684,7 @@ class FormalNamespaceV2Tests(unittest.TestCase):
                 errors.append(error)
 
         with patch.object(
-            formal_namespace.os,
+            _formal_io.os,
             "write",
             side_effect=pause_first_write,
         ):
@@ -567,6 +742,116 @@ class FormalNamespaceV2Tests(unittest.TestCase):
             ),
         )
 
+    def test_close_waits_for_inflight_publication_before_revoking_leases(
+        self,
+    ) -> None:
+        handle = self.published_campaign("close-publication-race")
+        lease = formal_namespace.reserve_run(
+            handle,
+            GENERATION,
+            "close-race-run",
+            reservation(),
+        )
+        write_started = threading.Event()
+        allow_write = threading.Event()
+        close_started = threading.Event()
+        close_returned = threading.Event()
+        publications: list[formal_namespace.PublishedFormalEntry] = []
+        errors: list[BaseException] = []
+        real_write = os.write
+
+        def blocked_write(descriptor: int, value: bytes) -> int:
+            if not write_started.is_set():
+                write_started.set()
+                if not allow_write.wait(5):
+                    raise RuntimeError("close/publication barrier timed out")
+            return real_write(descriptor, value)
+
+        def publish() -> None:
+            try:
+                publications.append(
+                    formal_namespace.publish_run_artifact(
+                        handle,
+                        lease,
+                        "close-race-artifact",
+                        "run_artifact",
+                        {"observed": True},
+                    )
+                )
+            except BaseException as error:
+                errors.append(error)
+
+        def close() -> None:
+            close_started.set()
+            handle.close()
+            close_returned.set()
+
+        with patch.object(
+            _formal_io.os,
+            "write",
+            side_effect=blocked_write,
+        ):
+            publisher = threading.Thread(target=publish)
+            publisher.start()
+            self.assertTrue(write_started.wait(5))
+            closer = threading.Thread(target=close)
+            closer.start()
+            self.assertTrue(close_started.wait(5))
+            closed_before_publication_finished = close_returned.wait(0.25)
+            allow_write.set()
+            publisher.join(5)
+            closer.join(5)
+
+        self.assertFalse(publisher.is_alive())
+        self.assertFalse(closer.is_alive())
+        self.assertFalse(closed_before_publication_finished)
+        self.assertEqual(errors, [])
+        self.assertEqual(len(publications), 1)
+        self.assertTrue(close_returned.is_set())
+        self.assert_error_code(
+            {"handle_closed"},
+            lambda: formal_namespace.publish_run_artifact(
+                handle,
+                lease,
+                "after-close",
+                "run_artifact",
+                {"observed": False},
+            ),
+        )
+
+    def test_unlock_failure_after_publication_cannot_return_success(self) -> None:
+        handle = self.published_campaign("unlock-failure")
+        real_flock = _formal_io.fcntl.flock
+
+        def fail_unlock(descriptor: int, operation: int) -> object:
+            if operation == _formal_io.fcntl.LOCK_UN:
+                raise OSError(errno.EIO, "injected unlock failure")
+            return real_flock(descriptor, operation)
+
+        with patch.object(
+            _formal_io.fcntl,
+            "flock",
+            side_effect=fail_unlock,
+        ):
+            with self.assertRaises(FormalGenerationError) as caught:
+                formal_namespace.reserve_run(
+                    handle,
+                    GENERATION,
+                    "unlock-failure-run",
+                    reservation(),
+                )
+
+        self.assertEqual(caught.exception.code, "campaign_invalid")
+        self.assert_error_code(
+            {"campaign_invalid"},
+            lambda: formal_namespace.reserve_run(
+                handle,
+                GENERATION,
+                "after-unlock-failure",
+                reservation(),
+            ),
+        )
+
     def test_lock_is_regular_host_owned_mode_0600_single_link(self) -> None:
         def recover(path: Path) -> object:
             return formal_namespace.recover_formal_root(
@@ -604,7 +889,7 @@ class FormalNamespaceV2Tests(unittest.TestCase):
         owner_path = owner_handle.report_path
         owner_handle.close()
         with patch.object(
-            formal_namespace.os,
+            _formal_io.os,
             "getuid",
             return_value=os.getuid() + 1,
         ):
@@ -654,13 +939,13 @@ class FormalNamespaceV2Tests(unittest.TestCase):
         self.assertGreaterEqual(handle.name_max, 150)
 
     def test_name_max_or_root_limits_unavailable_fail_closed(self) -> None:
-        with patch.object(formal_namespace.os, "fpathconf", return_value=149):
+        with patch.object(_formal_io.os, "fpathconf", return_value=149):
             with self.assertRaises(FormalGenerationError):
                 formal_namespace.provision_formal_root(
                     self.campaign_path("name-max")
                 )
         with patch.object(
-            formal_namespace.os,
+            _formal_io.os,
             "fpathconf",
             side_effect=OSError("unavailable"),
         ):
@@ -747,17 +1032,17 @@ class FormalNamespaceV2Tests(unittest.TestCase):
 
     def test_total_bytes_excludes_only_lock_and_external_attestation(self) -> None:
         handle = self.published_campaign("byte-accounting")
-        before = formal_namespace._root_usage(handle)
+        before = _formal_io._root_usage(handle)
         lock_path = handle.report_path / "formal-root.lock"
         lock_path.write_bytes(b"L" * 8192)
         external_report = handle.report_path.with_suffix(".report.json")
         external_report.write_bytes(b"R" * 16384)
-        after_external = formal_namespace._root_usage(handle)
+        after_external = _formal_io._root_usage(handle)
         self.assertEqual(after_external.business_bytes, before.business_bytes)
 
         partial_name = artifact_name("poisoned", "partial")
         create_sparse_entry(handle.report_path, partial_name, 257)
-        after_business = formal_namespace._root_usage(handle)
+        after_business = _formal_io._root_usage(handle)
         self.assertEqual(
             after_business.business_bytes,
             before.business_bytes + 257,
@@ -766,10 +1051,72 @@ class FormalNamespaceV2Tests(unittest.TestCase):
             handle,
             empty_plan(),
         )
-        sealed_usage = formal_namespace._root_usage(handle)
+        sealed_usage = _formal_io._root_usage(handle)
         self.assertEqual(
             sealed_usage.business_bytes,
             before.business_bytes + 257 + generation_entry.size,
+        )
+
+    def test_total_byte_limit_accepts_exact_boundary_and_rejects_next_byte(
+        self,
+    ) -> None:
+        handle = self.published_campaign("exact-total-byte-boundary")
+        suite_size = (
+            handle.report_path / suite_name()
+        ).stat().st_size
+        full_entry_count = 63
+        remaining = (
+            MAX_TOTAL_BYTES
+            - suite_size
+            - full_entry_count * MAX_SINGLE_BYTES
+        )
+        self.assertGreater(remaining, 0)
+        self.assertLessEqual(remaining, MAX_SINGLE_BYTES)
+        for index in range(full_entry_count):
+            create_sparse_entry(
+                handle.report_path,
+                artifact_name(f"exact-total-{index}", "partial"),
+                MAX_SINGLE_BYTES,
+            )
+        remainder_path = (
+            handle.report_path
+            / artifact_name("exact-total-remainder", "partial")
+        )
+        create_sparse_entry(
+            handle.report_path,
+            remainder_path.name,
+            remaining,
+        )
+        business_total = sum(
+            path.stat().st_size
+            for path in handle.report_path.iterdir()
+            if path.name != "formal-root.lock"
+        )
+        self.assertEqual(business_total, MAX_TOTAL_BYTES)
+        root = handle.report_path
+        handle.close()
+
+        accepted = formal_namespace.recover_formal_root(
+            root,
+            GENERATION,
+            self.manifest.digest,
+        )
+        accepted.close()
+
+        descriptor = os.open(remainder_path, os.O_WRONLY)
+        try:
+            os.ftruncate(descriptor, remaining + 1)
+        finally:
+            os.close(descriptor)
+        with self.assertRaises(FormalGenerationError) as caught:
+            formal_namespace.recover_formal_root(
+                root,
+                GENERATION,
+                self.manifest.digest,
+            )
+        self.assertEqual(
+            caught.exception.code,
+            "root_total_bytes_exceeded",
         )
 
     def test_single_file_limit_applies_to_every_business_role(self) -> None:
@@ -782,19 +1129,71 @@ class FormalNamespaceV2Tests(unittest.TestCase):
             "generation_index",
         ):
             with self.subTest(role=role, boundary="accepted"):
-                formal_namespace._validate_business_size(
-                    role,
-                    MAX_SINGLE_BYTES,
+                accepted = self.provision(f"{role}-single-exact")
+                accepted_intent = _formal_records._PublicationIntent(
+                    role=role,
+                    generation=GENERATION,
+                    run_id=(
+                        f"{role}-exact-run"
+                        if role
+                        in {
+                            "run_reservation",
+                            "run_artifact",
+                            "crosswalk_decision",
+                            "run_index",
+                        }
+                        else None
+                    ),
+                    artifact_id=(
+                        f"{role}-exact-artifact"
+                        if role in {"run_artifact", "crosswalk_decision"}
+                        else None
+                    ),
+                    value="x" * (MAX_SINGLE_BYTES - 3),
                 )
-            with self.subTest(role=role, boundary="rejected"):
-                with self.assertRaises(FormalGenerationError) as caught:
-                    formal_namespace._validate_business_size(
-                        role,
-                        MAX_SINGLE_BYTES + 1,
+                with _formal_io._exclusive_handle(accepted):
+                    entry = _formal_io._publish_direct_final_locked(
+                        accepted,
+                        accepted_intent,
                     )
+                self.assertEqual(entry.role, role)
+                self.assertEqual(entry.size, MAX_SINGLE_BYTES)
+            with self.subTest(role=role, boundary="rejected"):
+                rejected = self.provision(f"{role}-single-over")
+                rejected_intent = _formal_records._PublicationIntent(
+                    role=role,
+                    generation=GENERATION,
+                    run_id=(
+                        f"{role}-over-run"
+                        if role
+                        in {
+                            "run_reservation",
+                            "run_artifact",
+                            "crosswalk_decision",
+                            "run_index",
+                        }
+                        else None
+                    ),
+                    artifact_id=(
+                        f"{role}-over-artifact"
+                        if role in {"run_artifact", "crosswalk_decision"}
+                        else None
+                    ),
+                    value="x" * (MAX_SINGLE_BYTES - 2),
+                )
+                with _formal_io._exclusive_handle(rejected):
+                    with self.assertRaises(FormalGenerationError) as caught:
+                        _formal_io._publish_direct_final_locked(
+                            rejected,
+                            rejected_intent,
+                        )
                 self.assertEqual(
                     caught.exception.code,
                     "single_file_limit_exceeded",
+                )
+                self.assertEqual(
+                    set(path.name for path in rejected.report_path.iterdir()),
+                    {"formal-root.lock"},
                 )
 
     def test_partial_suite_or_generation_index_invalidates_campaign(self) -> None:
@@ -868,6 +1267,69 @@ class FormalNamespaceV2Tests(unittest.TestCase):
                     empty_plan(),
                 )
 
+    def test_structural_drift_during_closure_read_invalidates_campaign(
+        self,
+    ) -> None:
+        handle = self.published_campaign("closure-structural-drift")
+        run_id = "drifting-run"
+        self.completed_run(handle, run_id)
+        target = handle.report_path / reservation_name(run_id)
+        displaced = self.base / "displaced-reservation"
+        target_inode = target.stat().st_ino
+        read_started = threading.Event()
+        allow_read = threading.Event()
+        errors: list[BaseException] = []
+        real_read = os.read
+
+        def blocked_read(descriptor: int, size: int) -> bytes:
+            if (
+                os.fstat(descriptor).st_ino == target_inode
+                and not read_started.is_set()
+            ):
+                read_started.set()
+                if not allow_read.wait(5):
+                    raise RuntimeError("closure read barrier timed out")
+            return real_read(descriptor, size)
+
+        def seal() -> None:
+            try:
+                formal_namespace.seal_generation_index(
+                    handle,
+                    empty_plan(),
+                )
+            except BaseException as error:
+                errors.append(error)
+
+        with patch.object(
+            _formal_io.os,
+            "read",
+            side_effect=blocked_read,
+        ):
+            worker = threading.Thread(target=seal)
+            worker.start()
+            self.assertTrue(read_started.wait(5))
+            target.rename(displaced)
+            target.write_bytes(canonical_bytes({"host": "replacement"}))
+            target.chmod(0o600)
+            allow_read.set()
+            worker.join(5)
+
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(len(errors), 1)
+        self.assertIsInstance(errors[0], FormalGenerationError)
+        self.assertFalse(
+            (handle.report_path / generation_index_name()).exists()
+        )
+        self.assert_error_code(
+            {"campaign_invalid"},
+            lambda: formal_namespace.reserve_run(
+                handle,
+                GENERATION,
+                "after-structural-drift",
+                reservation(),
+            ),
+        )
+
     def test_recovered_handle_cannot_rebuild_an_old_run_lease(self) -> None:
         original = self.published_campaign("old-lease")
         root = original.report_path
@@ -912,6 +1374,81 @@ class FormalNamespaceV2Tests(unittest.TestCase):
                 "old-run",
                 reservation(),
             ),
+        )
+
+    def test_forked_process_must_recover_instead_of_using_inherited_lease(
+        self,
+    ) -> None:
+        if not hasattr(os, "fork"):
+            self.skipTest("requires fork")
+        handle = self.published_campaign("forked-lease")
+        lease = formal_namespace.reserve_run(
+            handle,
+            GENERATION,
+            "parent-run",
+            reservation(),
+        )
+        read_fd, write_fd = os.pipe()
+        child_pid = os.fork()
+        if child_pid == 0:
+            os.close(read_fd)
+            outcome: list[str] = []
+            try:
+                formal_namespace.publish_run_artifact(
+                    handle,
+                    lease,
+                    "forked-artifact",
+                    "run_artifact",
+                    {"child": True},
+                )
+                outcome.append("inherited-published")
+            except FormalGenerationError as error:
+                outcome.append(error.code)
+                recovered = None
+                try:
+                    recovered = formal_namespace.recover_formal_root(
+                        handle.report_path,
+                        GENERATION,
+                        self.manifest.digest,
+                    )
+                    child_lease = formal_namespace.reserve_run(
+                        recovered,
+                        GENERATION,
+                        "child-recovered-run",
+                        reservation(),
+                    )
+                    outcome.append(
+                        "recovered"
+                        if isinstance(child_lease, formal_namespace.RunLease)
+                        else "wrong-lease-type"
+                    )
+                except FormalGenerationError as recovery_error:
+                    outcome.append("recovery-" + recovery_error.code)
+                finally:
+                    if recovered is not None:
+                        recovered.close()
+            try:
+                os.write(write_fd, "|".join(outcome).encode("utf-8"))
+            finally:
+                os.close(write_fd)
+            os._exit(0)
+
+        os.close(write_fd)
+        _, status = os.waitpid(child_pid, 0)
+        encoded = os.read(read_fd, 4096)
+        os.close(read_fd)
+
+        self.assertTrue(os.WIFEXITED(status))
+        self.assertEqual(os.WEXITSTATUS(status), 0)
+        self.assertEqual(
+            encoded.decode("utf-8"),
+            "process_identity_mismatch|recovered",
+        )
+        self.assertFalse(
+            (handle.report_path / artifact_name(
+                "parent-run",
+                "forked-artifact",
+            )).exists()
         )
 
     def test_run_index_binds_reservation_and_complete_artifact_set(self) -> None:
@@ -1025,6 +1562,79 @@ class FormalNamespaceV2Tests(unittest.TestCase):
                         GENERATION,
                         self.manifest.digest,
                     )
+
+    def test_generation_seal_rejects_duplicate_replacement_source_edges(
+        self,
+    ) -> None:
+        handle = self.published_campaign("duplicate-replacement-source")
+        crosswalk_entries = self.replacement_campaign_entries(handle)
+        plan = empty_plan(
+            included=("replacement-z",),
+            excluded=("replacement-a", "replacement-b"),
+            crosswalk=crosswalk_entries,
+            replacements=(
+                ("replacement-a", "replacement-b"),
+                ("replacement-a", "replacement-z"),
+                ("replacement-b", "replacement-a"),
+            ),
+        )
+
+        self.assert_error_code(
+            {"invalid_closure_plan"},
+            lambda: formal_namespace.seal_generation_index(handle, plan),
+        )
+        self.assertFalse(
+            (handle.report_path / generation_index_name()).exists()
+        )
+
+    def test_generation_recovery_rejects_duplicate_replacement_source_edges(
+        self,
+    ) -> None:
+        handle = self.published_campaign(
+            "duplicate-replacement-source-recovery"
+        )
+        crosswalk_entries = self.replacement_campaign_entries(handle)
+        valid_plan = empty_plan(
+            included=("replacement-z",),
+            excluded=("replacement-a", "replacement-b"),
+            crosswalk=crosswalk_entries,
+            replacements=(
+                ("replacement-a", "replacement-z"),
+                ("replacement-b", "replacement-z"),
+            ),
+        )
+        generation_entry = formal_namespace.seal_generation_index(
+            handle,
+            valid_plan,
+        )
+        root = handle.report_path
+        index_path = root / generation_entry.name
+        payload = json.loads(index_path.read_text(encoding="utf-8"))
+        payload["replacements"] = [
+            {
+                "source_run_id": "replacement-a",
+                "replacement_run_id": "replacement-b",
+            },
+            {
+                "source_run_id": "replacement-a",
+                "replacement_run_id": "replacement-z",
+            },
+            {
+                "source_run_id": "replacement-b",
+                "replacement_run_id": "replacement-a",
+            },
+        ]
+        index_path.write_bytes(canonical_bytes(payload))
+        index_path.chmod(0o600)
+        handle.close()
+
+        with self.assertRaises(FormalGenerationError) as caught:
+            formal_namespace.recover_formal_root(
+                root,
+                GENERATION,
+                self.manifest.digest,
+            )
+        self.assertEqual(caught.exception.code, "invalid_closure_plan")
 
     def test_generation_index_closure_formula_excludes_lock_and_itself(self) -> None:
         handle = self.published_campaign("closure-formula")
