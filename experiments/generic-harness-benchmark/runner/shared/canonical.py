@@ -72,6 +72,17 @@ class _RegularSnapshot:
     changed_ns: int
 
 
+@dataclass(frozen=True)
+class FileDigest:
+    digest: str
+    device: int
+    inode: int
+
+    @property
+    def identity(self) -> tuple[int, int]:
+        return self.device, self.inode
+
+
 def _snapshot_regular(
     metadata: os.stat_result,
     *,
@@ -309,12 +320,23 @@ def _digest_open_regular(
 def digest_file(path: Path) -> str:
     """Hash exact bytes from a non-symlink regular file."""
 
+    return digest_file_with_identity(path).digest
+
+
+def digest_file_with_identity(path: Path) -> FileDigest:
+    """Hash exact bytes and report identity from the hashed descriptor."""
+
     descriptor, opened_snapshot = _open_regular(path)
     try:
-        return _digest_open_regular(
+        digest = _digest_open_regular(
             descriptor,
             opened_snapshot,
             path=path,
+        )
+        return FileDigest(
+            digest=digest,
+            device=opened_snapshot.device,
+            inode=opened_snapshot.inode,
         )
     finally:
         os.close(descriptor)

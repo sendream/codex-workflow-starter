@@ -11,6 +11,7 @@ import unittest
 from copy import deepcopy
 from pathlib import Path
 from types import ModuleType
+from typing import Callable
 from unittest.mock import patch
 
 
@@ -256,6 +257,83 @@ class FormalGenerationTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
+    def assert_child_substitution_is_rejected(
+        self,
+        generation: ModuleType,
+        target: Path,
+        displaced: Path,
+        operation: Callable[[], object],
+    ) -> None:
+        real_mkdir = os.mkdir
+        real_publish = getattr(
+            generation,
+            "_rename_directory_noreplace",
+            None,
+        )
+        attacked = False
+        error: BaseException | None = None
+
+        def substitute_final_directory() -> None:
+            nonlocal attacked
+            if attacked:
+                return
+            target.rename(displaced)
+            real_mkdir(target, 0o700)
+            attacked = True
+
+        def mkdir_then_substitute(
+            path: os.PathLike[str] | str | bytes,
+            mode: int = 0o777,
+            *,
+            dir_fd: int | None = None,
+        ) -> None:
+            if dir_fd is None:
+                real_mkdir(path, mode)
+            else:
+                real_mkdir(path, mode, dir_fd=dir_fd)
+            if Path(os.fsdecode(path)).name == target.name:
+                substitute_final_directory()
+
+        def publish_then_substitute(
+            source_directory_fd: int,
+            source_name: str,
+            destination_directory_fd: int,
+            destination_name: str,
+        ) -> None:
+            if real_publish is None:
+                raise AssertionError("no-replace publisher is unavailable")
+            real_publish(
+                source_directory_fd,
+                source_name,
+                destination_directory_fd,
+                destination_name,
+            )
+            if destination_name == target.name:
+                substitute_final_directory()
+
+        with (
+            patch.object(
+                generation.os,
+                "mkdir",
+                side_effect=mkdir_then_substitute,
+            ),
+            patch.object(
+                generation,
+                "_rename_directory_noreplace",
+                side_effect=publish_then_substitute,
+                create=True,
+            ),
+        ):
+            try:
+                operation()
+            except BaseException as caught:
+                error = caught
+
+        self.assertTrue(attacked, f"{target.name} substitution did not execute")
+        self.assertIsInstance(error, generation.FormalGenerationError)
+        self.assertFalse((target / "suite-manifest.json").exists())
+        self.assertTrue(displaced.is_dir())
+
     def test_build_manifest_binds_bytes_and_logical_names_not_root_path(self) -> None:
         generation = load_module("calibration.generation")
         first_root = self.root / "first"
@@ -349,6 +427,11 @@ class FormalGenerationTests(unittest.TestCase):
         proceed = threading.Event()
         errors: list[BaseException] = []
         real_mkdir = os.mkdir
+        real_publish = getattr(
+            generation,
+            "_rename_directory_noreplace",
+            None,
+        )
 
         def mkdir_with_barrier(
             path: os.PathLike[str] | str | bytes,
@@ -365,13 +448,46 @@ class FormalGenerationTests(unittest.TestCase):
                 if not proceed.wait(5):
                     raise RuntimeError("generation parent-swap barrier timed out")
 
+        def publish_with_barrier(
+            source_directory_fd: int,
+            source_name: str,
+            destination_directory_fd: int,
+            destination_name: str,
+        ) -> None:
+            if real_publish is None:
+                raise AssertionError("no-replace publisher is unavailable")
+            real_publish(
+                source_directory_fd,
+                source_name,
+                destination_directory_fd,
+                destination_name,
+            )
+            if destination_name == manifest.generation:
+                created.set()
+                if not proceed.wait(5):
+                    raise RuntimeError(
+                        "generation publish barrier timed out"
+                    )
+
         def seal() -> None:
             try:
                 generation.seal_generation(formal_root, manifest)
             except BaseException as error:
                 errors.append(error)
 
-        with patch.object(generation.os, "mkdir", side_effect=mkdir_with_barrier):
+        with (
+            patch.object(
+                generation.os,
+                "mkdir",
+                side_effect=mkdir_with_barrier,
+            ),
+            patch.object(
+                generation,
+                "_rename_directory_noreplace",
+                side_effect=publish_with_barrier,
+                create=True,
+            ),
+        ):
             worker = threading.Thread(target=seal)
             worker.start()
             self.assertTrue(created.wait(5), "generation mkdir was not reached")
@@ -386,6 +502,20 @@ class FormalGenerationTests(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertIsInstance(errors[0], generation.FormalGenerationError)
         self.assertFalse((outside / manifest.generation).exists())
+
+    def test_generation_child_substitution_cannot_receive_manifest(self) -> None:
+        generation = load_module("calibration.generation")
+        manifest = suite_manifest(generation)
+        formal_root = self.root / "formal"
+        generation_root = formal_root / manifest.generation
+        displaced = formal_root / f"{manifest.generation}.created"
+
+        self.assert_child_substitution_is_rejected(
+            generation,
+            generation_root,
+            displaced,
+            lambda: generation.seal_generation(formal_root, manifest),
+        )
 
     def test_formal_run_directory_cannot_be_reused(self) -> None:
         generation = load_module("calibration.generation")
@@ -421,6 +551,11 @@ class FormalGenerationTests(unittest.TestCase):
         proceed = threading.Event()
         errors: list[BaseException] = []
         real_mkdir = os.mkdir
+        real_publish = getattr(
+            generation,
+            "_rename_directory_noreplace",
+            None,
+        )
 
         def mkdir_with_barrier(
             path: os.PathLike[str] | str | bytes,
@@ -437,6 +572,25 @@ class FormalGenerationTests(unittest.TestCase):
                 if not proceed.wait(5):
                     raise RuntimeError("run parent-swap barrier timed out")
 
+        def publish_with_barrier(
+            source_directory_fd: int,
+            source_name: str,
+            destination_directory_fd: int,
+            destination_name: str,
+        ) -> None:
+            if real_publish is None:
+                raise AssertionError("no-replace publisher is unavailable")
+            real_publish(
+                source_directory_fd,
+                source_name,
+                destination_directory_fd,
+                destination_name,
+            )
+            if destination_name == run_id:
+                created.set()
+                if not proceed.wait(5):
+                    raise RuntimeError("run publish barrier timed out")
+
         def create_run() -> None:
             try:
                 generation.create_formal_run(
@@ -448,7 +602,19 @@ class FormalGenerationTests(unittest.TestCase):
             except BaseException as error:
                 errors.append(error)
 
-        with patch.object(generation.os, "mkdir", side_effect=mkdir_with_barrier):
+        with (
+            patch.object(
+                generation.os,
+                "mkdir",
+                side_effect=mkdir_with_barrier,
+            ),
+            patch.object(
+                generation,
+                "_rename_directory_noreplace",
+                side_effect=publish_with_barrier,
+                create=True,
+            ),
+        ):
             worker = threading.Thread(target=create_run)
             worker.start()
             self.assertTrue(created.wait(5), "run mkdir was not reached")
@@ -463,6 +629,28 @@ class FormalGenerationTests(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertIsInstance(errors[0], generation.FormalGenerationError)
         self.assertFalse((outside / run_id).exists())
+
+    def test_run_child_substitution_cannot_receive_manifest(self) -> None:
+        generation = load_module("calibration.generation")
+        manifest = suite_manifest(generation)
+        formal_root = self.root / "formal"
+        generation.seal_generation(formal_root, manifest)
+        runs_root = formal_root / manifest.generation / "runs"
+        run_id = "run-child-substitution"
+        run_root = runs_root / run_id
+        displaced = runs_root / f"{run_id}.created"
+
+        self.assert_child_substitution_is_rejected(
+            generation,
+            run_root,
+            displaced,
+            lambda: generation.create_formal_run(
+                formal_root,
+                manifest.generation,
+                run_id,
+                manifest,
+            ),
+        )
 
     def test_partial_run_directory_is_never_resumed(self) -> None:
         generation = load_module("calibration.generation")
@@ -598,6 +786,23 @@ class FormalGenerationTests(unittest.TestCase):
             with self.assertRaises(canonical.CanonicalContractError):
                 canonical.digest_file(target)
 
+    def test_authority_digest_reports_hashed_inode_identity(self) -> None:
+        canonical = load_module("shared.canonical")
+        target = self.root / "authority.json"
+        content = b'{"authority":"stable"}\n'
+        target.write_bytes(content)
+        expected_identity = (target.stat().st_dev, target.stat().st_ino)
+        primitive = getattr(canonical, "digest_file_with_identity", None)
+
+        self.assertIsNotNone(primitive)
+        result = primitive(target)
+
+        self.assertEqual(
+            result.digest,
+            "sha256:" + hashlib.sha256(content).hexdigest(),
+        )
+        self.assertEqual(result.identity, expected_identity)
+
     def test_concurrent_same_value_publication_leaves_single_link(self) -> None:
         canonical = load_module("shared.canonical")
         target = self.root / "concurrent.json"
@@ -676,6 +881,77 @@ class FormalGenerationTests(unittest.TestCase):
                 digest("runtime-closure"),
                 digest("schema-family"),
             )
+
+    def test_authority_swap_uses_identity_from_hashed_descriptor(self) -> None:
+        generation = load_module("calibration.generation")
+        canonical = load_module("shared.canonical")
+        authority_root = self.root / "authority-swap"
+        authority_root.mkdir()
+        authority_files: dict[str, Path] = {}
+        for field in AUTHORITY_FIELDS:
+            path = authority_root / f"{field}.json"
+            path.write_text(f'{{"role":"{field}"}}\n', encoding="utf-8")
+            authority_files[field] = path
+
+        first_role, second_role = AUTHORITY_FIELDS[:2]
+        first_path = authority_files[first_role]
+        second_path = authority_files[second_role]
+        displaced_second = authority_root / "second-original.json"
+        first_identity = (first_path.stat().st_dev, first_path.stat().st_ino)
+        real_digest = canonical.digest_file
+        real_stable_digest = getattr(
+            canonical,
+            "digest_file_with_identity",
+            None,
+        )
+        attacked = False
+
+        def substitute_first_inode(path: Path) -> None:
+            nonlocal attacked
+            if attacked or path != second_path:
+                return
+            second_path.rename(displaced_second)
+            first_path.rename(second_path)
+            attacked = True
+
+        def digest_after_substitution(path: Path) -> str:
+            substitute_first_inode(path)
+            return real_digest(path)
+
+        def stable_digest_after_substitution(path: Path) -> object:
+            substitute_first_inode(path)
+            if real_stable_digest is None:
+                raise AssertionError("stable digest primitive is unavailable")
+            return real_stable_digest(path)
+
+        with (
+            patch.object(
+                generation,
+                "digest_file",
+                side_effect=digest_after_substitution,
+                create=True,
+            ),
+            patch.object(
+                generation,
+                "digest_file_with_identity",
+                side_effect=stable_digest_after_substitution,
+                create=True,
+            ),
+        ):
+            with self.assertRaises(generation.FormalGenerationError):
+                generation.build_suite_manifest(
+                    "ghb-calibration-v2",
+                    authority_files,
+                    digest("runtime-closure"),
+                    digest("schema-family"),
+                )
+
+        self.assertTrue(attacked, "Authority substitution did not execute")
+        self.assertFalse(first_path.exists())
+        self.assertEqual(
+            (second_path.stat().st_dev, second_path.stat().st_ino),
+            first_identity,
+        )
 
 
 class I2ReviewRecordTests(unittest.TestCase):

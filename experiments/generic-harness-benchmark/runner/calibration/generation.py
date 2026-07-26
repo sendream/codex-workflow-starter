@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import ctypes
 import os
 import re
+import secrets
 import stat
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,7 +14,7 @@ from typing import Mapping
 
 from shared.canonical import (
     CanonicalContractError,
-    digest_file,
+    digest_file_with_identity,
     digest_file_at,
     digest_value,
     load_object_at,
@@ -53,6 +55,21 @@ _FORMAL_V2_AUTHORITY_FIELDS = frozenset(
 _FORMAL_AUTHORITY_PROFILES = MappingProxyType(
     {"ghb-calibration-v2": _FORMAL_V2_AUTHORITY_FIELDS}
 )
+_RENAME_NOREPLACE = 1
+_LIBC = ctypes.CDLL(None, use_errno=True)
+try:
+    _RENAMEAT2 = _LIBC.renameat2
+except AttributeError:
+    _RENAMEAT2 = None
+else:
+    _RENAMEAT2.argtypes = (
+        ctypes.c_int,
+        ctypes.c_char_p,
+        ctypes.c_int,
+        ctypes.c_char_p,
+        ctypes.c_uint,
+    )
+    _RENAMEAT2.restype = ctypes.c_int
 _I2_REVIEW_FIELDS = frozenset(
     {
         "record_type",
@@ -224,6 +241,7 @@ def build_suite_manifest(
     )
     authority_digests: dict[str, str] = {}
     identities: dict[tuple[int, int], str] = {}
+    bindings: dict[str, tuple[Path, tuple[int, int]]] = {}
     for name, path in authority_files.items():
         if (
             not isinstance(name, str)
@@ -237,12 +255,12 @@ def build_suite_manifest(
                 f"authority_files.{name} must be a Path"
             )
         try:
-            metadata = path.lstat()
-        except OSError as error:
+            file_digest = digest_file_with_identity(path)
+        except CanonicalContractError as error:
             raise FormalGenerationError(
                 f"authority file is unavailable or unsafe: {name}"
             ) from error
-        identity = (metadata.st_dev, metadata.st_ino)
+        identity = file_digest.identity
         prior_role = identities.get(identity)
         if prior_role is not None:
             raise FormalGenerationError(
@@ -250,12 +268,24 @@ def build_suite_manifest(
                 f"{prior_role},{name}"
             )
         identities[identity] = name
+        bindings[name] = (path, identity)
+        authority_digests[name] = file_digest.digest
+
+    for name, (path, identity) in bindings.items():
         try:
-            authority_digests[name] = digest_file(path)
-        except CanonicalContractError as error:
+            metadata = path.lstat()
+        except OSError as error:
             raise FormalGenerationError(
-                f"authority file is unavailable or unsafe: {name}"
+                f"authority file binding changed after hashing: {name}"
             ) from error
+        if (
+            not stat.S_ISREG(metadata.st_mode)
+            or metadata.st_nlink != 1
+            or (metadata.st_dev, metadata.st_ino) != identity
+        ):
+            raise FormalGenerationError(
+                f"authority file binding changed after hashing: {name}"
+            )
     authority_digests = dict(sorted(authority_digests.items()))
     return SuiteManifest(
         generation=generation,
@@ -305,6 +335,33 @@ def _require_directory_metadata(
         raise FormalGenerationError(f"{label} is not a safe directory")
 
 
+def _bound_directory_metadata(
+    parent_descriptor: int,
+    name: str,
+    child_descriptor: int,
+    label: str,
+) -> os.stat_result:
+    try:
+        opened = os.fstat(child_descriptor)
+        bound = os.stat(
+            name,
+            dir_fd=parent_descriptor,
+            follow_symlinks=False,
+        )
+    except OSError as error:
+        raise FormalGenerationError(
+            f"{label} is unavailable or unsafe"
+        ) from error
+    _require_directory_metadata(opened, label)
+    _require_directory_metadata(bound, label)
+    if (
+        bound.st_dev != opened.st_dev
+        or bound.st_ino != opened.st_ino
+    ):
+        raise FormalGenerationError(f"{label} changed while opening")
+    return opened
+
+
 @dataclass(frozen=True)
 class _DirectoryBinding:
     parent_descriptor: int
@@ -339,36 +396,35 @@ class _DirectoryChain:
         return self._descriptors[-1]
 
     def open_child(self, name: str, label: str) -> int:
-        parent_descriptor = self.descriptor
         try:
             descriptor = os.open(
                 name,
                 _directory_flags(),
-                dir_fd=parent_descriptor,
+                dir_fd=self.descriptor,
             )
         except OSError as error:
             raise FormalGenerationError(
                 f"{label} is unavailable or unsafe"
             ) from error
         try:
-            opened = os.fstat(descriptor)
-            _require_directory_metadata(opened, label)
-            bound = os.stat(
-                name,
-                dir_fd=parent_descriptor,
-                follow_symlinks=False,
-            )
-            _require_directory_metadata(bound, label)
-            if (
-                bound.st_dev != opened.st_dev
-                or bound.st_ino != opened.st_ino
-            ):
-                raise FormalGenerationError(
-                    f"{label} changed while opening"
-                )
+            return self.adopt_open_child(name, descriptor, label)
         except Exception:
             os.close(descriptor)
             raise
+
+    def adopt_open_child(
+        self,
+        name: str,
+        descriptor: int,
+        label: str,
+    ) -> int:
+        parent_descriptor = self.descriptor
+        opened = _bound_directory_metadata(
+            parent_descriptor,
+            name,
+            descriptor,
+            label,
+        )
         self._descriptors.append(descriptor)
         self._bindings.append(
             _DirectoryBinding(
@@ -474,14 +530,102 @@ def _create_bound_directory(
     label: str,
 ) -> int:
     parent_descriptor = chain.descriptor
+    staging_name: str | None = None
+    staging_identity: tuple[int, int] | None = None
+    descriptor: int | None = None
+    published = False
     try:
-        os.mkdir(name, 0o700, dir_fd=parent_descriptor)
+        for _ in range(16):
+            candidate = f".{name}.{secrets.token_hex(16)}.staging"
+            try:
+                os.mkdir(candidate, 0o700, dir_fd=parent_descriptor)
+            except FileExistsError:
+                continue
+            staging_name = candidate
+            break
+        if staging_name is None:
+            raise FormalGenerationError(
+                f"cannot allocate staging directory for {label}"
+            )
+        descriptor = os.open(
+            staging_name,
+            _directory_flags(),
+            dir_fd=parent_descriptor,
+        )
+        opened = _bound_directory_metadata(
+            parent_descriptor,
+            staging_name,
+            descriptor,
+            label,
+        )
+        staging_identity = (opened.st_dev, opened.st_ino)
+        os.fsync(descriptor)
+        _rename_directory_noreplace(
+            parent_descriptor,
+            staging_name,
+            parent_descriptor,
+            name,
+        )
+        published = True
         os.fsync(parent_descriptor)
+        adopted = chain.adopt_open_child(name, descriptor, label)
+        descriptor = None
+        return adopted
+    except FormalGenerationError:
+        raise
     except OSError as error:
         raise FormalGenerationError(
             f"{label} already exists or is unavailable"
         ) from error
-    return chain.open_child(name, label)
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+        if (
+            staging_name is not None
+            and staging_identity is not None
+            and not published
+        ):
+            try:
+                metadata = os.stat(
+                    staging_name,
+                    dir_fd=parent_descriptor,
+                    follow_symlinks=False,
+                )
+                if (
+                    metadata.st_dev == staging_identity[0]
+                    and metadata.st_ino == staging_identity[1]
+                ):
+                    os.rmdir(staging_name, dir_fd=parent_descriptor)
+                    os.fsync(parent_descriptor)
+            except OSError:
+                pass
+
+
+def _rename_directory_noreplace(
+    source_directory_fd: int,
+    source_name: str,
+    destination_directory_fd: int,
+    destination_name: str,
+) -> None:
+    if _RENAMEAT2 is None:
+        raise FormalGenerationError(
+            "atomic no-replace directory publication is unavailable"
+        )
+    ctypes.set_errno(0)
+    result = _RENAMEAT2(
+        source_directory_fd,
+        os.fsencode(source_name),
+        destination_directory_fd,
+        os.fsencode(destination_name),
+        _RENAME_NOREPLACE,
+    )
+    if result != 0:
+        error_number = ctypes.get_errno()
+        raise OSError(
+            error_number,
+            os.strerror(error_number),
+            destination_name,
+        )
 
 
 def seal_generation(
