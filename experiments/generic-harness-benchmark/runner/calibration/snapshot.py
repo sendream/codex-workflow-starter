@@ -851,6 +851,7 @@ def snapshot_workspace(
             "Workspace root FD is not a directory",
         )
 
+    parent, destination_name = _safe_destination(Path(destination))
     readable_root_fd = -1
     try:
         readable_root_fd = _open_root_for_read(root_fd)
@@ -867,7 +868,6 @@ def snapshot_workspace(
             "Workspace root changed while opening for enumeration",
         )
 
-    parent, destination_name = _safe_destination(Path(destination))
     try:
         parent_fd = os.open(
             parent,
@@ -981,7 +981,7 @@ def snapshot_workspace(
         staging_bound = False
         try:
             _fsync_parent_after_publish(parent_fd)
-        except OSError as error:
+        except BaseException as error:
             try:
                 _remove_exact_tree(
                     parent_fd,
@@ -993,10 +993,12 @@ def snapshot_workspace(
                     "snapshot_cleanup_failed",
                     "published Snapshot could not be removed exactly",
                 ) from cleanup_error
-            raise _fail(
-                "snapshot_publish_durability_failed",
-                "published Snapshot could not be made durable",
-            ) from error
+            if isinstance(error, OSError):
+                raise _fail(
+                    "snapshot_publish_durability_failed",
+                    "published Snapshot could not be made durable",
+                ) from error
+            raise
         return fact
     except BaseException as error:
         if staging_bound and staging_metadata is not None:

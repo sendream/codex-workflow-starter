@@ -690,6 +690,46 @@ class SnapshotV2Tests(unittest.TestCase):
             [],
         )
 
+    def test_post_publish_base_exception_removes_published_inode(self) -> None:
+        _, root_fd, destination, limits = self.snapshot_case(
+            lambda root: (root / "value").write_text(
+                "safe",
+                encoding="utf-8",
+            )
+        )
+        with mock.patch.object(
+            self.snapshot,
+            "_fsync_parent_after_publish",
+            side_effect=KeyboardInterrupt(),
+        ):
+            with self.assertRaises(KeyboardInterrupt):
+                self.snapshot.snapshot_workspace(
+                    root_fd,
+                    destination,
+                    limits,
+                )
+        self.assertFalse(destination.exists())
+        self.assertEqual(
+            list(destination.parent.glob(".snapshot-stage-*")),
+            [],
+        )
+
+    def test_invalid_destination_does_not_leak_readable_root_fd(self) -> None:
+        _, root_fd, _, limits = self.snapshot_case(lambda _root: None)
+        before = len(os.listdir("/proc/self/fd"))
+        for _ in range(5):
+            with self.assertRaises(self.snapshot.SnapshotError) as caught:
+                self.snapshot.snapshot_workspace(
+                    root_fd,
+                    Path("relative-snapshot"),
+                    limits,
+                )
+            self.assertEqual(
+                caught.exception.reason_code,
+                "invalid_snapshot_destination",
+            )
+        self.assertEqual(len(os.listdir("/proc/self/fd")), before)
+
     def test_host_broker_consumes_the_actual_declared_wire(self) -> None:
         broker, candidate = self.broker_case(
             {"echo": lambda arguments: {"echo": arguments["value"]}},
