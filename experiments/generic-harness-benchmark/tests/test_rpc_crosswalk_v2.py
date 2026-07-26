@@ -14,15 +14,86 @@ from calibration import crosswalk, host_broker, rpc, sandbox
 
 ROOT = Path(__file__).resolve().parents[1]
 CROSSWALK = ROOT / "calibration" / "trial-crosswalk.yaml"
-EXECUTION_EVENT_CLASSES = {
-    "execution_candidate_exit_or_protocol",
-    "execution_candidate_resource_limit",
-    "execution_candidate_timeout",
-    "execution_launcher_start_failure",
-    "execution_pending_oracle",
-    "execution_required_resource_control_unavailable",
-    "execution_runner_transport_failure",
+EXPECTED_EXECUTION_DECISIONS = {
+    "execution_candidate_exit_or_protocol": {
+        "trial_status": "agent_error",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "valid",
+        "episode_judgment": "fail",
+        "outcome_inclusion": "primary",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "profile_dependent",
+        "replacement_allowed": False,
+    },
+    "execution_candidate_resource_limit": {
+        "trial_status": "agent_error",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "valid",
+        "episode_judgment": "fail",
+        "outcome_inclusion": "primary",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "profile_dependent",
+        "replacement_allowed": False,
+    },
+    "execution_candidate_timeout": {
+        "trial_status": "timeout",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "valid",
+        "episode_judgment": "fail",
+        "outcome_inclusion": "primary",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "profile_dependent",
+        "replacement_allowed": False,
+    },
+    "execution_launcher_start_failure": {
+        "trial_status": "infra_invalid",
+        "invalidity_reason": "infrastructure_invalid",
+        "execution_validity": "invalid",
+        "outcome_validity": "invalid",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "diagnostic_only",
+        "trajectory_inclusion": "excluded",
+        "replacement_allowed": True,
+    },
+    "execution_runner_transport_failure": {
+        "trial_status": "infra_invalid",
+        "invalidity_reason": "runner_invalid",
+        "execution_validity": "invalid",
+        "outcome_validity": "invalid",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "diagnostic_only",
+        "trajectory_inclusion": "excluded",
+        "replacement_allowed": True,
+    },
+    "execution_required_resource_control_unavailable": {
+        "trial_status": "inconclusive",
+        "invalidity_reason": "infrastructure_invalid",
+        "execution_validity": "inconclusive",
+        "outcome_validity": "inconclusive",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "diagnostic_only",
+        "trajectory_inclusion": "excluded",
+        "replacement_allowed": False,
+    },
+    "execution_pending_oracle": {
+        "trial_status": "inconclusive",
+        "invalidity_reason": "none",
+        "execution_validity": "valid",
+        "outcome_validity": "inconclusive",
+        "episode_judgment": "inconclusive",
+        "outcome_inclusion": "excluded",
+        "cost_inclusion": "primary",
+        "trajectory_inclusion": "profile_dependent",
+        "replacement_allowed": False,
+    },
 }
+EXECUTION_EVENT_CLASSES = set(EXPECTED_EXECUTION_DECISIONS)
 
 
 class RpcCrosswalkV2Tests(unittest.TestCase):
@@ -169,6 +240,16 @@ class RpcCrosswalkV2Tests(unittest.TestCase):
         self,
     ) -> None:
         payload = (b"[" * 10_000) + b"0" + (b"]" * 10_000)
+
+        self._assert_receive_rejected(
+            self._frame(payload),
+            "invalid_json_data",
+        )
+
+    def test_receive_converts_oversized_integer_to_bounded_rejection(
+        self,
+    ) -> None:
+        payload = b'{"value":' + (b"1" * 5_000) + b"}"
 
         self._assert_receive_rejected(
             self._frame(payload),
@@ -518,6 +599,43 @@ class RpcCrosswalkV2Tests(unittest.TestCase):
         )
         self.assertEqual(outcome.response_bytes_written, 0)
 
+    def test_write_ignores_oob_readiness_on_established_peer(self) -> None:
+        host, peer = socket.socketpair()
+        self.addCleanup(host.close)
+        self.addCleanup(peer.close)
+        peer.send(b"!", socket.MSG_OOB)
+
+        outcome = rpc.send_one_frame(
+            host.fileno(),
+            {"result": None},
+            absolute_deadline=time.monotonic() + 1,
+            close_write=True,
+        )
+
+        self.assertEqual(outcome.state, "delivered")
+        self.assertEqual(outcome.response_bytes_written, 19)
+        self.assertEqual(
+            peer.recv(64),
+            b'\x00\x00\x00\x0f{"result":null}',
+        )
+        self.assertEqual(peer.recv(1), b"")
+        self.assertEqual(host.recv(1, socket.MSG_OOB), b"!")
+
+    def test_write_unconnected_host_socket_is_not_peer_closed(self) -> None:
+        host = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.addCleanup(host.close)
+
+        outcome = rpc.send_one_frame(
+            host.fileno(),
+            {"result": None},
+            absolute_deadline=time.monotonic() + 1,
+            close_write=True,
+        )
+
+        self.assertEqual(outcome.state, "host_transport_failed")
+        self.assertEqual(outcome.intended_frame_size, 19)
+        self.assertEqual(outcome.response_bytes_written, 0)
+
     def test_classify_execution_uses_immutable_candidate_origin(self) -> None:
         classify_execution = getattr(crosswalk, "classify_execution", None)
         self.assertIsNotNone(classify_execution)
@@ -559,6 +677,13 @@ class RpcCrosswalkV2Tests(unittest.TestCase):
 
         self.assertEqual(set(rows), EXECUTION_EVENT_CLASSES)
         self.assertEqual(len(rows), len(EXECUTION_EVENT_CLASSES))
+        self.assertEqual(
+            {
+                event_class: row["decision"]
+                for event_class, row in rows.items()
+            },
+            EXPECTED_EXECUTION_DECISIONS,
+        )
 
     def test_execution_crosswalk_rejects_replaceable_candidate_failure(
         self,
@@ -593,6 +718,56 @@ class RpcCrosswalkV2Tests(unittest.TestCase):
                 "candidate failure cannot be replaced",
             ):
                 crosswalk.load_execution_crosswalk(path)
+
+    def test_execution_crosswalk_rejects_valid_but_wrong_row_semantics(
+        self,
+    ) -> None:
+        borrowed_decisions = {
+            "execution_candidate_exit_or_protocol": (
+                "execution_pending_oracle"
+            ),
+            "execution_candidate_resource_limit": (
+                "execution_pending_oracle"
+            ),
+            "execution_candidate_timeout": "execution_pending_oracle",
+            "execution_launcher_start_failure": (
+                "execution_runner_transport_failure"
+            ),
+            "execution_runner_transport_failure": (
+                "execution_launcher_start_failure"
+            ),
+            "execution_required_resource_control_unavailable": (
+                "execution_pending_oracle"
+            ),
+            "execution_pending_oracle": (
+                "execution_required_resource_control_unavailable"
+            ),
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "crosswalk.json"
+            for event_class, borrowed_event in borrowed_decisions.items():
+                with self.subTest(event_class=event_class):
+                    payload = json.loads(
+                        CROSSWALK.read_text(encoding="utf-8")
+                    )
+                    row = next(
+                        item
+                        for item in payload["execution_rows"]
+                        if item["event_class"] == event_class
+                    )
+                    row["decision"] = dict(
+                        EXPECTED_EXECUTION_DECISIONS[borrowed_event]
+                    )
+                    path.write_text(
+                        json.dumps(payload, sort_keys=True),
+                        encoding="utf-8",
+                    )
+
+                    with self.assertRaisesRegex(
+                        crosswalk.CrosswalkContractError,
+                        "frozen execution semantics",
+                    ):
+                        crosswalk.load_execution_crosswalk(path)
 
     def test_classify_execution_separates_launcher_runner_and_kernel(
         self,

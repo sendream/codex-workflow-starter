@@ -1249,17 +1249,13 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
     ) -> SandboxExecution:
         if (
             failure is not None
+            and failure.origin == "candidate"
             and self._broker_exchange is not None
             and self._broker_exchange.transport_fact.failure_origin is None
         ):
-            fact_origin: Literal["candidate", "runner"] = (
-                "candidate"
-                if failure.origin == "candidate"
-                else "runner"
-            )
             self._broker_exchange = annotate_exchange_failure(
                 self._broker_exchange,
-                failure_origin=fact_origin,
+                failure_origin="candidate",
                 reason_code=failure.reason_code,
             )
         if failure is not None and failure.origin in {

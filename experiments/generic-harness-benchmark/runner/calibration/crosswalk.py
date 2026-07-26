@@ -50,6 +50,85 @@ DECISION_FIELDS = (
     "trajectory_inclusion",
     "replacement_allowed",
 )
+_EXECUTION_DECISION_VALUES = {
+    "execution_candidate_exit_or_protocol": (
+        "agent_error",
+        "none",
+        "valid",
+        "valid",
+        "fail",
+        "primary",
+        "primary",
+        "profile_dependent",
+        False,
+    ),
+    "execution_candidate_resource_limit": (
+        "agent_error",
+        "none",
+        "valid",
+        "valid",
+        "fail",
+        "primary",
+        "primary",
+        "profile_dependent",
+        False,
+    ),
+    "execution_candidate_timeout": (
+        "timeout",
+        "none",
+        "valid",
+        "valid",
+        "fail",
+        "primary",
+        "primary",
+        "profile_dependent",
+        False,
+    ),
+    "execution_launcher_start_failure": (
+        "infra_invalid",
+        "infrastructure_invalid",
+        "invalid",
+        "invalid",
+        "inconclusive",
+        "excluded",
+        "diagnostic_only",
+        "excluded",
+        True,
+    ),
+    "execution_runner_transport_failure": (
+        "infra_invalid",
+        "runner_invalid",
+        "invalid",
+        "invalid",
+        "inconclusive",
+        "excluded",
+        "diagnostic_only",
+        "excluded",
+        True,
+    ),
+    "execution_required_resource_control_unavailable": (
+        "inconclusive",
+        "infrastructure_invalid",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "excluded",
+        "diagnostic_only",
+        "excluded",
+        False,
+    ),
+    "execution_pending_oracle": (
+        "inconclusive",
+        "none",
+        "valid",
+        "inconclusive",
+        "inconclusive",
+        "excluded",
+        "primary",
+        "profile_dependent",
+        False,
+    ),
+}
 TRIAL_STATUSES = frozenset(
     {"pass", "fail", "timeout", "agent_error", "infra_invalid", "inconclusive"}
 )
@@ -161,6 +240,13 @@ def _validate_decision(
     ) and decision["replacement_allowed"]:
         raise CrosswalkContractError(
             f"{event_class} candidate failure cannot be replaced"
+        )
+    expected_values = _EXECUTION_DECISION_VALUES.get(event_class)
+    if expected_values is not None and tuple(
+        decision[field] for field in DECISION_FIELDS
+    ) != expected_values:
+        raise CrosswalkContractError(
+            f"{event_class} does not match frozen execution semantics"
         )
 
 

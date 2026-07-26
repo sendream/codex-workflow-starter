@@ -235,6 +235,38 @@ class SandboxV2Tests(unittest.TestCase):
         with self.assertRaises(Exception):
             fact.object_digest = "sha256:" + "0" * 64
 
+    def test_post_broker_kernel_failure_preserves_clean_eof_fact(
+        self,
+    ) -> None:
+        case = self.broker_case("clean_eof")
+        with self.sandbox.fresh_case(case, self.closure) as session:
+            positive = session.run()
+            positive_fact = positive.broker_transport_fact
+            execution = session._execution(
+                failure=self.sandbox.SandboxFailure(
+                    "kernel",
+                    "resource_control_unavailable",
+                    "memory_events_unavailable",
+                )
+            )
+
+        self.assertIsNone(positive_fact.failure_origin)
+        self.assertEqual(
+            execution.broker_transport_fact.object_digest,
+            positive_fact.object_digest,
+        )
+        self.assertIsNone(
+            execution.broker_transport_fact.failure_origin,
+        )
+        self.assertIsNone(execution.broker_transport_fact.reason_code)
+        decision = self.crosswalk.classify_execution(execution)
+        self.assertEqual(decision.trial_status, "inconclusive")
+        self.assertEqual(
+            decision.execution_validity,
+            "inconclusive",
+        )
+        self.assertFalse(decision.replacement_allowed)
+
     def test_nonzero_exit_before_request_is_not_clean_no_call(self):
         execution = self.run_case(self.broker_case("exit_nonzero"))
 
@@ -245,6 +277,14 @@ class SandboxV2Tests(unittest.TestCase):
         self.assertEqual(execution.failure.origin, "candidate")
         self.assertEqual(
             execution.failure.reason_code,
+            "candidate_nonzero_exit",
+        )
+        self.assertEqual(
+            execution.broker_transport_fact.failure_origin,
+            "candidate",
+        )
+        self.assertEqual(
+            execution.broker_transport_fact.reason_code,
             "candidate_nonzero_exit",
         )
         self.assertEqual(
@@ -289,6 +329,38 @@ class SandboxV2Tests(unittest.TestCase):
             null_literal.broker_transport_fact.response_state,
             "delivered",
         )
+
+    def test_post_broker_launcher_failure_preserves_denial_fact(
+        self,
+    ) -> None:
+        case = self.broker_case("request_echo", action="deny")
+        with self.sandbox.fresh_case(case, self.closure) as session:
+            positive = session.run()
+            positive_fact = positive.broker_transport_fact
+            execution = session._execution(
+                failure=self.sandbox.SandboxFailure(
+                    "launcher",
+                    "resource_control_unavailable",
+                    "supervisor_cleanup_handshake_failed",
+                )
+            )
+
+        self.assertIsNone(positive_fact.failure_origin)
+        self.assertEqual(
+            execution.broker_transport_fact.object_digest,
+            positive_fact.object_digest,
+        )
+        self.assertIsNone(
+            execution.broker_transport_fact.failure_origin,
+        )
+        self.assertIsNone(execution.broker_transport_fact.reason_code)
+        decision = self.crosswalk.classify_execution(execution)
+        self.assertEqual(decision.trial_status, "infra_invalid")
+        self.assertEqual(
+            decision.invalidity_reason,
+            "infrastructure_invalid",
+        )
+        self.assertTrue(decision.replacement_allowed)
 
     def test_partial_prefix_is_a_bounded_candidate_negative_fact(self):
         case = self.broker_case("partial_prefix")

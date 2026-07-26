@@ -161,7 +161,7 @@ def decode_payload(payload: bytes) -> object:
         )
     except RpcError:
         raise
-    except (UnicodeError, json.JSONDecodeError, RecursionError) as error:
+    except (UnicodeError, RecursionError, ValueError) as error:
         raise _fail("invalid_json_data", "RPC payload is not valid JSON") from error
     _validate_data(decoded)
     if canonical_json_bytes(decoded) != payload:
@@ -247,6 +247,7 @@ def send_one_frame(
         os.set_inheritable(duplicated, False)
         channel = socket.socket(fileno=duplicated)
         duplicated = -1
+        channel.getpeername()
         send_flags = getattr(socket, "MSG_DONTWAIT", 0) | getattr(
             socket,
             "MSG_NOSIGNAL",
@@ -257,23 +258,12 @@ def send_one_frame(
             if remaining <= 0:
                 state = "timed_out"
                 break
-            _, writable, exceptional = select.select(
+            _, writable, _ = select.select(
                 [],
                 [channel],
-                [channel],
+                [],
                 remaining,
             )
-            if exceptional:
-                socket_error = channel.getsockopt(
-                    socket.SOL_SOCKET,
-                    socket.SO_ERROR,
-                )
-                state = (
-                    "peer_closed"
-                    if socket_error in {errno.EPIPE, errno.ECONNRESET}
-                    else "host_transport_failed"
-                )
-                break
             if not writable:
                 state = "timed_out"
                 break
