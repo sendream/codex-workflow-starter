@@ -2,8 +2,8 @@
 
 ## Active Task
 
-- Active task id: `20260726-harness-phase1a-hardening-plan`
-- 本文件只记录新 implementation plan 的依据、决策和剩余风险。
+- Active task id: `20260726-harness-phase1a-hardening-implementation`
+- 本文件记录 Task 0–11 实施中的已验证事实、决策、失败尝试和剩余风险。
 
 ## Verified Findings
 

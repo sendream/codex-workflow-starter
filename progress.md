@@ -2,13 +2,13 @@
 
 ## Current Status
 
-- Active task id: `20260726-harness-phase1a-hardening-plan`
-- Lifecycle state: `ready_to_submit`
-- Base: `d5fac953af11a64928ee10862ed0434925b413ed`
-- Phase 1A v2 implementation: `not-started`
+- Active task id: `20260726-harness-phase1a-hardening-implementation`
+- Lifecycle state: `in_progress`
+- Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
+- Phase 1A v2 implementation: `task-0-starting`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 完成计划自审与仓库校验，然后等待用户选择执行方式并另行授权。
+- Next Action: 按方案 1 执行 Task 0；通过 TDD 和独立审查后继续 Task 1。
 
 ## Workflow Trace
 
@@ -21,8 +21,10 @@
 | root_state_rollover | pass | 新 plan-only task id、风险、范围和验收矩阵 |
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
-| implementation | not-authorized | 未修改实验实现 |
-| commit_push | not-authorized | 本轮用户只同意 writing-plan |
+| execution_selection | pass | 用户选择方案 1：subagent-driven development |
+| implementation | in_progress | Task 0–11 已获授权，Task 0 启动中 |
+| local_commit | authorized | 仅计划内本地检查点 commit |
+| push | prohibited | 需要用户后续单独授权 |
 
 ## Changed Files Manifest
 
@@ -33,6 +35,7 @@
 | `task_plan.md` | replace active state | 新 plan-only Requirement/Scenario/Verification |
 | `findings.md` | replace active findings | 合并审核判断、实施决策和剩余风险 |
 | `progress.md` | replace active progress | 记录计划产出与未授权边界 |
+| `experiments/generic-harness-benchmark/` | pending implementation | 按 Task 0–11 逐步修改并逐任务审查 |
 
 ## Validation
 
@@ -51,10 +54,10 @@
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
-| P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | 已进入 Tasks 0、2、3 | plan-satisfied |
-| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | 已进入 Tasks 1、4、7、8 | plan-satisfied |
-| P7 | 保持低税、后置平台和 Phase 1B | Explicit Deferred Work 已写 | plan-satisfied |
-| P8 | TDD、文件、接口、命令、预期、commit | 12 个 Task 均使用统一结构 | plan-satisfied |
+| P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Tasks 0、2、3 | implementation-in-progress |
+| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1、4、7、8 | pending |
+| P7 | 保持低税、后置平台和 Phase 1B | 边界持续生效 | enforced |
+| P8 | TDD、文件、接口、命令、预期、commit | 方案 1 已启动 | implementation-in-progress |
 
 ## Review / Audit Boundary
 
@@ -62,9 +65,9 @@
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user message: 同意你的建议 |
-| Allowed write scope | implementation plan、根三文件和上一任务 archive |
-| Prohibited actions | experiment implementation / model call / Phase 1A v2 run / Phase 1B / starter-pack / business project / push |
+| Authorization source | user message: 选择方案1 |
+| Allowed write scope | implementation plan Task 0–11、根三文件、零模型 Phase 1A v2 Artifact |
+| Prohibited actions | Phase 1B / benchmark model trial / starter-pack / business project / push |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
@@ -74,9 +77,9 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | 本轮只把两份已经完成的独立审核转成实施计划，不产生实验实现或资格状态迁移；计划交付前执行本地规格覆盖和机器校验 |
-| Authorization scope | not-needed |
-| Authorization source | not-needed |
+| Reason | 高风险实现按任务生成代码差异后，由不同代理执行规格与质量审查；当前 Task 0 尚未形成待审 diff |
+| Authorization scope | task |
+| Authorization source | user message: 选择方案1 |
 | Start required | no |
 | Runtime policy status | not-needed |
 | Start result | not-needed |
@@ -94,7 +97,7 @@
 | Secret handling | metadata-only |
 | Verdict | not-needed |
 | Disposition | local-self-review |
-| Fallback | 用户授权执行后按任务逐项代码审阅 |
+| Fallback | 每个 Task 的审查记录进入 SDD ledger；审查未通过则由新的实现回合修复后重审 |
 
 ## Final Evidence Ledger
 
@@ -112,7 +115,7 @@
 
 | item | disposition | reason |
 |---|---|---|
-| Runtime implementation | prohibited | 本轮只有 writing-plan 授权 |
+| Runtime implementation | authorized | 仅限计划 Task 0–11 |
 | Base+Delta v1 Fixture migration | deferred | 与安全修复分开 |
 | I2 external review | deferred | v2 Authority 尚未实现 |
 | Phase 1B/model trial | prohibited | M0 未建立且无用户授权 |
@@ -120,5 +123,5 @@
 ## Handoff
 
 - Plan completion is not M0 evidence.
-- New execution authorization must name this plan and keep Phase 1B/model calls prohibited.
-- Push and external review are separate later authorizations.
+- 当前执行授权固定指向本计划，并保持 Phase 1B/模型 Trial 禁止。
+- Push 和外部第三方复核仍需后续单独授权。

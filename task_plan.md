@@ -2,9 +2,9 @@
 
 ## Current phase
 
-- Active task id: `20260726-harness-phase1a-hardening-plan`
-- Lifecycle state: `ready_to_submit`
-- 阶段：根据两轮独立复审和补充外部审核，编写新的 Phase 1A Hardening implementation plan；尚未开始实现。
+- Active task id: `20260726-harness-phase1a-hardening-implementation`
+- Lifecycle state: `in_progress`
+- 阶段：按已批准的 implementation plan 执行 Task 0–11；逐任务 TDD、独立实现和独立审查，最终停在 Phase 1A v2 零模型校准报告。
 
 ## Workflow Routing
 
@@ -31,21 +31,18 @@
 
 ## Scope
 
-- 新增 `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md`。
-- 合并上一轮 I1–I5 与最新 Runtime Closure、Fresh Executor、v1 Task 0 和根状态结论。
-- 归档已完成的 `20260726-harness-phase1a-hardening` 设计任务。
-- 更新根三文件为 plan-only 状态。
-- 运行计划自审、根状态校验和源仓库自检。
+- 执行 `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` 中 Task 0–11。
+- 修改范围限于 `experiments/generic-harness-benchmark/`、本计划和根三文件。
+- 每个 Task 先写失败测试，再实现最小修复、运行聚焦与回归测试，并由不同代理审查。
+- 运行 Phase 1A v2 零模型校准和最终源仓库自检，固化可重算证据。
 
 ## Negative Constraints
 
-- 不修改 `experiments/generic-harness-benchmark/` 实现、测试、Fixture 或 Schema。
-- 不执行计划中的 Task 0–11。
-- 不运行 v1/v2 Phase 1A、Phase 1B 或模型 Trial。
+- 不运行 Phase 1B 或任何模型 Trial。
 - 不创建分支、worktree、依赖、服务、数据库或生产 Artifact。
 - 不修改 starter-pack、业务项目、Codex Home、部署或生产数据。
-- 不提交或推送，除非用户另行授权。
-- 不把 writing-plan 表述为 M0/M1、Qualification 或安全认证。
+- 允许计划内本地 commit；不推送，除非用户另行授权。
+- 不把 Phase 1A v2 结果表述为 M1/M2、Qualification 或安全认证；全局 M0 仍固定为 false。
 
 ## Behavior Scenarios
 
@@ -80,7 +77,9 @@
 | 4. 编写 implementation plan | complete | 12 个独立 TDD 任务 |
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
-| 7. 实施选择 | planned | 用户另行选择执行方式并授权 |
+| 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
+| 8. Task 0–11 实施 | in_progress | 当前从 Task 0 的 v1 机械撤销开始 |
+| 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
 
@@ -103,4 +102,4 @@
 
 ## Next Action
 
-完成计划自审和仓库验证后，向用户提供执行选择；未获新授权前不修改实验实现。
+执行 Task 0，完成 TDD、独立代码审查和本地 commit 后继续 Task 1；遇到真实阻断才停下。
