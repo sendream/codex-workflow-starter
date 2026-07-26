@@ -229,6 +229,7 @@ git commit -m "fix(ghb): revoke unsafe calibration v1"
   - `experiments/generic-harness-benchmark/runner/calibration/task_fixture.py`
   - `experiments/generic-harness-benchmark/runner/calibration/arm_preflight.py`
   - `experiments/generic-harness-benchmark/runner/calibration/evidence.py`
+  - `experiments/generic-harness-benchmark/runner/calibration/schema_validation.py`
   - existing Schema tests and test helpers.
 
 **Interfaces:**

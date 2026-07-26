@@ -51,7 +51,7 @@
 | Markdown/diff checks | pass | self-check 内 `git diff --check` exit 0 |
 | Task 0 TDD | pass | RED 4 failures + 5 errors；修复轮 RED 11 failures；GREEN 103/103 |
 | Task 0 independent review | pass | 2 Important 在 round 1 全部 addressed；无新 finding |
-| Task 1 preflight | pass | 发现并补齐四个 v1 Schema 路径消费者，避免 Move 后回归失效 |
+| Task 1 preflight | pass | 补齐四个 v1 Schema 路径消费者及 type-union 验证器直接依赖 |
 
 ## Requirement Reconciliation
 

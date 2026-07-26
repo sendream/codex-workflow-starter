@@ -21,6 +21,7 @@
 | P-F10 | 只撤销 CLI/deterministic wrapper 仍会留下 public Claim/Attestation/Episode 绕过。 | Task 0 独立审查实际复现 public verifier 对旧 M0 bundle 返回 valid | public v1 API fail-closed，historical helper 私有化 |
 | P-F11 | historical replay 若继续暴露 `claim_level=M0`、valid bundle，会形成互相矛盾的撤销输出。 | Task 0 独立审查与 targeted replay 复现 | 公开输出改为白名单 revoked audit envelope，原始字节隔离 |
 | P-F12 | Schema v1 迁移的计划漏列四个直接生产路径消费者；仅修改 `claims.py` 会破坏历史回放和现有回归。 | Task 1 写入前 `rg`/代码定位：`deterministic.py`、`task_fixture.py`、`arm_preflight.py`、`evidence.py` | 作为 v1 Schema Move 的直接依赖补入 Task 1，不保留根副本或软链 |
+| P-F13 | v2 `actual_boolean` 要求 JSON Schema `type=["boolean","null"]`，现有窄验证器只接受单一 string type。 | `schema_validation.py` 的 `_audit_schema()` 与 `_validate()` | Task 1 仅扩展唯一字符串 type union，并补正反/unknown-field 测试 |
 
 ## Decisions
 
