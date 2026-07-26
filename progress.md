@@ -5,10 +5,10 @@
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
 - Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
-- Phase 1A v2 implementation: `task-2`
+- Phase 1A v2 implementation: `task-3`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: Task 2 原实现代理执行 fix round 1，修复 4 个 Important 和 3 个低成本 Minor；主线程复验后 scoped re-review，Task 3 继续阻塞。
+- Next Action: 生成 Task 3 brief，由新的实现代理按 TDD 实现 Fresh Executor、资源边界和进程组清理；完成后由不同代理独立审查。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | in_progress | Task 2 初版 `73c0c29` 已提交；独立审查判定 Needs fixes，进入 fix round 1 |
+| implementation | in_progress | Task 2 在 `8465845` 完成并通过 scoped re-review；进入 Task 3 |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 
@@ -72,13 +72,15 @@
 | Task 1 scoped re-review | pass | 7/7 Important 经两轮修复全部 addressed；无新 Critical/Important；1 个原始 Minor 延后到最终整分支审查 |
 | Task 2 implementation | needs-fixes | `73c0c29`；主线程复验 focused 23/23、full GHB 177/177、冻结 digest 与真实 Python bwrap probe均通过 |
 | Task 2 independent review | blocked | 4 个 Important：stdlib 外部 symlink 可落入可写 namespace、root/symlink metadata 漂移不可见、`ldd` stderr 未 fail-closed、bwrap capability 未做真实启动；另有 FD 类型、malformed mount、freeze 生命周期 3 个 Minor |
+| Task 2 fix round 1 | pass | `8465845`；RED 32 tests/10 failures；GREEN focused 33/33、full GHB 187/187；冻结 digest `sha256:f7dc3947ee5b794a8dc6652ac02afa2fe1c5cc1b9e45e63ca0f4bfac7492299f` |
+| Task 2 scoped re-review | pass | I1–I4、M1–M3 全部 addressed；真实动态 setup 与相对路径规范化补充复现通过；无新增 Critical/Important |
 
 ## Requirement Reconciliation
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
-| P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Task 0 complete；Task 2 needs-fixes；Task 3 pending | implementation-task-2-fix-round-1 |
-| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Task 1 direct-final Formal Namespace 完成并独立复审通过；Task 2 Runtime Closure 初版待修复 | implementation-task-2-fix-round-1 |
+| P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Tasks 0、2 complete；Task 3 pending | implementation-task-3 |
+| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–2 完成并独立复审通过；Task 3 Fresh Executor 待实施 | implementation-task-3 |
 | P7 | 保持低税、后置平台和 Phase 1B | 边界持续生效 | enforced |
 | P8 | TDD、文件、接口、命令、预期、commit | 方案 1 已启动 | implementation-in-progress |
 
