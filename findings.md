@@ -22,7 +22,7 @@
 | P-F11 | historical replay 若继续暴露 `claim_level=M0`、valid bundle，会形成互相矛盾的撤销输出。 | Task 0 独立审查与 targeted replay 复现 | 公开输出改为白名单 revoked audit envelope，原始字节隔离 |
 | P-F12 | Schema v1 迁移的计划漏列四个直接生产路径消费者；仅修改 `claims.py` 会破坏历史回放和现有回归。 | Task 1 写入前 `rg`/代码定位：`deterministic.py`、`task_fixture.py`、`arm_preflight.py`、`evidence.py` | 作为 v1 Schema Move 的直接依赖补入 Task 1，不保留根副本或软链 |
 | P-F13 | v2 `actual_boolean` 要求 JSON Schema `type=["boolean","null"]`，现有窄验证器只接受单一 string type。 | `schema_validation.py` 的 `_audit_schema()` 与 `_validate()` | Task 1 仅扩展唯一字符串 type union，并补正反/unknown-field 测试 |
-| P-F14 | 在同 UID 攻击者可修改 held parent 的前提下，Linux 普通目录不存在可证明的原子 `mkdir+fd`；随机 staging 仍有 `mkdirat→openat` identity bootstrap 竞态。 | Round 3：generation/run 确定性替换复现；WSL2 6.6/glibc 2.39 对 `mkdirat`、`openat2`、`O_TMPFILE`、`open_tree`、namespace/EXDEV 的机械探测 | 停止伪修；等待在 regular-file bundle、不同 UID broker、或显式收窄 threat boundary 中选择 |
+| P-F14 | 在同 UID 攻击者可修改 held parent 的前提下，Linux 普通目录不存在可证明的原子 `mkdir+fd`；随机 staging 仍有 `mkdirat→openat` identity bootstrap 竞态。 | Round 3：generation/run 确定性替换复现；WSL2 6.6/glibc 2.39 对 `mkdirat`、`openat2`、`O_TMPFILE`、`open_tree`、namespace/EXDEV 的机械探测 | 用户选择 regular-file Formal Namespace；规格 §3.2.1–3.2.3 已沉淀 |
 
 ## Decisions
 
@@ -38,6 +38,7 @@
 | P-D8 | Verifier B 是最终报告唯一来源。 | 避免 Gate Producer、Claim Producer 和 Attestation Writer 循环自证。 |
 | P-D9 | 不在本计划压缩旧 137 个 v1 Fixture。 | 安全语义与机械减法分开，降低同一变更风险。 |
 | P-D10 | v1 原始证据仅能存在于摘要绑定的 `historical-evidence/`，公共 API 和报告一律 fail-closed。 | 防止绕过 CLI 恢复 M0/Phase 1B 资格语义。 |
+| P-D11 | Formal Campaign 使用 held trusted root 下的 immutable regular-file namespace，不再动态创建 generation/run 子目录。 | 以无特权、可机械证明的 regular-file create/publish primitive关闭目录 identity bootstrap，同时避免 privileged broker 流程税。 |
 
 ## External Evidence Check
 

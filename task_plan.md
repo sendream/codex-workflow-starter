@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 实施 | blocked | Task 0 完成；Task 1 需先选择 formal Artifact 替代设计 |
+| 8. Task 0–11 实施 | paused | Task 0 完成；Task 1 regular-file 设计已批准，等待书面规格复核 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -102,4 +102,4 @@
 
 ## Next Action
 
-等待用户确认 formal Artifact 设计：推荐以 held trusted root 下的 write-once regular-file namespace/bundle 替代动态 generation/run 子目录；确认后先修订规格和实施计划，再恢复 Task 1。
+请用户复核 `docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md` 的 §3.2.1–3.2.3；确认后使用 writing-plans 修订 Task 1，再恢复 TDD。
