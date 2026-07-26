@@ -39,7 +39,8 @@
 | P-F28 | Task 2 还存在三个不单独阻断但修复成本低的接口缺口：动态 FD 接受 bool/float 等值类型、malformed mount 可能泄露裸 `TypeError`、freeze 生命周期未锁定重复/冲突发布语义。 | Task 2 独立审查 M1–M3；`8465845` scoped re-review | exact int、结构化错误和 API/CLI 生命周期测试已补齐；M1–M3 全部 addressed |
 | P-F29 | stdlib writable-target 测试已覆盖绝对路径和双斜杠；相对 `../../..` 穿越尚未作为独立仓库用例，但 scoped reviewer 的临时机械复现确认会规范化并以 `unsafe_stdlib_symlink_target` 拒绝。 | `8465845` scoped re-review | 不阻塞 Task 2；记入最终整分支审查，若测试矩阵仍缺口则补一个低成本回归用例 |
 | P-F30 | Task 3 初版的 14/14 focused 与 201/201 full 不能证明完整生命周期：独立审查实际复现 output cap 竞态、后台子进程清理后仍记成功、错误 `SNAPSHOT_DONE` 被吞、CLOSED→ACTIVE 可遗留 scope、MemoryMax-only 缺少可信 Candidate 归因，以及 NaN wall policy 绕过 tighten 校验。 | `4b778f6` 独立审查及 warnings-as-errors/定向攻击复现；审查后无残留 scope/process | 6 个 Important 全部进入原实现代理 fix round 1；要求 TDD、结构化 lifecycle/resource 事实和 scoped re-review，Task 4 暂不开始 |
-| P-F31 | Task 3 fix round 1 的普通后台进程 facts 仍只检查原 Candidate PGID；`setsid()` descendant 可逃过该事实，Host 虽在 cgroup 观察并杀净它，但 `_cleanup_residuals()` 只返回最终 0，仍会丢失 Candidate negative。 | `021ead2` scoped re-review；真实 `setsid()` helper 与模拟 cgroup `{pid} → empty` 复现 | 其余 5 个 finding addressed；fix round 2 保存 `ever_observed` 与最终 residual，并将 `cgroup.procs` 读取失败归 infrastructure，补真实集成负例 |
+| P-F31 | Task 3 fix round 1 的普通后台进程 facts 仍只检查原 Candidate PGID；`setsid()` descendant 可逃过该事实，Host 虽在 cgroup 观察并杀净它，但 `_cleanup_residuals()` 只返回最终 0，仍会丢失 Candidate negative。 | `021ead2` scoped re-review；真实 `setsid()` helper 与模拟 cgroup `{pid} → empty` 复现 | `3ebeb5f` 以 `ever_observed/final_count/available` 分离历史与终态；原 reviewer 终审 Finding 2=ADDRESSED |
+| P-F32 | Cgroup cleanup 的“最终为空”不能证明 Candidate 从未创建逃逸后代；进程 membership 不可读也不能等价为空集合。 | Task 3 fix round 2 RED；真实 `start_new_session=True` 后代、unreadable `cgroup.procs`；focused 24/24、full 211/211 和独立运行时复现 | Host 永久保留 `CgroupResidualEverObserved` 并给 Candidate negative；membership fact 不可用时归 kernel infrastructure；Task 3 complete |
 
 ## Decisions
 
@@ -68,7 +69,7 @@
 ## Deferred Risks
 
 - Task 1 formal directory layout 暂停：同 UID Host tamper 威胁与无特权目录 API 不相容。
-- Task 3 的基础隔离与 RPC 已真实运行，但 lifecycle completion、后台进程负例和 cgroup/信号型资源归因尚待 6 个 Important 修复及 scoped re-review。
+- Task 3 的 Fresh Executor、lifecycle completion、后台/setsid 后代和 cgroup/信号型资源归因已通过两轮修复与原 reviewer 终审；Task 4 Safe Snapshot/Host Broker 尚未完成。
 - Workspace file-count Host monitor 是本地实验控制，不构成恶意内核或完整 DoS 保证。
 - 四个 Critical Oracle 的 I2 复核仍未发生。
 - Evaluator/Verifier/Sandbox/其余 Task 未获得组织独立审阅，因此全局 M0 固定为 false。

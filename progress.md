@@ -5,10 +5,10 @@
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
 - Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
-- Phase 1A v2 implementation: `task-3-fix-round-2`
+- Phase 1A v2 implementation: `task-4-snapshot-broker`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 原 Task 3 实现代理补 `setsid()` descendant/cgroup historical residual RED→GREEN；主线程复验后交原 reviewer 做第二轮 scoped re-review。
+- Next Action: Task 4 实现代理按 brief 完成 Safe Snapshot/Host Broker 的 RED→GREEN、全量零模型回归和独立审查。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | in_progress | Task 3 fix round 1 `021ead2` 关闭 5/6 finding；进入 `setsid()`/cgroup residual fix round 2 |
+| implementation | in_progress | Tasks 0–3 complete；Task 3 fix round 2 `3ebeb5f` 通过原 reviewer 终审；Task 4 已启动 |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 
@@ -36,7 +36,7 @@
 | `task_plan.md` | replace active state | 新 plan-only Requirement/Scenario/Verification |
 | `findings.md` | replace active findings | 合并审核判断、实施决策和剩余风险 |
 | `progress.md` | replace active progress | 记录计划产出与未授权边界 |
-| `experiments/generic-harness-benchmark/` | in-progress implementation | Tasks 0–2 完成；Task 3 初版待 finding 修复；Tasks 4–11 阻塞 |
+| `experiments/generic-harness-benchmark/` | in-progress implementation | Tasks 0–3 完成；Task 4 Snapshot/Broker 实施中；Tasks 5–11 顺序等待 |
 
 ## Validation
 
@@ -77,13 +77,15 @@
 | Task 3 implementation | needs-fixes | `4b778f6`；主线程复验 focused 14/14、full GHB 201/201、无残留 scope/process；独立 reviewer 的 warnings-as-errors 首轮实跑复现 focused 1 failure |
 | Task 3 independent review | blocked | 6 个 Important：output cap 竞态、后台子进程负例丢失、`SNAPSHOT_DONE` 失败被吞、CLOSED→ACTIVE 重入泄漏、MemoryMax-only/信号退出归因不足、NaN wall policy |
 | Task 3 fix round 1 | needs-fixes | `021ead2`；主线程复验 focused 22/22、full GHB 209/209；scoped re-review 判定 5/6 addressed，`setsid()` descendant/cgroup historical residual 仍开放 |
+| Task 3 fix round 2 | pass | `3ebeb5f`；新 RED 捕获 detached operation 缺失和 unreadable `cgroup.procs` 空成功；GREEN focused 24/24、full GHB 211/211 |
+| Task 3 scoped re-review | pass | 原 reviewer 独立复现 setsid/cgroup 两条路径；Finding 2 addressed，无新 Critical/Important，无 scope/cgroup/supervisor/bwrap 残留 |
 
 ## Requirement Reconciliation
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
-| P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Tasks 0、2 complete；Task 3 仅 residual history finding 待修复 | implementation-task-3-fix-round-2 |
-| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–2 完成并独立复审通过；Task 3 cgroup residual history 待修复 | implementation-task-3-fix-round-2 |
+| P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Tasks 0、2、3 complete，Fresh Executor 及 residual history 经独立复审通过 | satisfied-through-task-3 |
+| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–3 完成并独立复审通过；Safe Snapshot/Host Broker 进入 Task 4 | implementation-task-4 |
 | P7 | 保持低税、后置平台和 Phase 1B | 边界持续生效 | enforced |
 | P8 | TDD、文件、接口、命令、预期、commit | 方案 1 已启动 | implementation-in-progress |
 
@@ -105,13 +107,13 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | 每个 Task 的实现差异由 SDD 独立审查代理复核；Task 0 已完成一轮 finding 修复与 scoped re-review |
+| Reason | 每个 Task 的实现差异由 SDD 独立审查代理复核；Task 3 已完成两轮 finding 修复与同一 reviewer scoped re-review |
 | Authorization scope | task |
 | Authorization source | user message: 选择方案1 |
-| Start required | no |
-| Runtime policy status | not-needed |
-| Start result | not-needed |
-| Reviewer tool | not-needed |
+| Start required | yes |
+| Runtime policy status | per-task review |
+| Start result | Task 3 complete；Task 4 review pending |
+| Reviewer tool | collaboration subagent |
 | Model policy | not-needed |
 | Reasoning effort | not-needed |
 | Timeout policy | not-needed |
@@ -123,8 +125,8 @@
 | Packet validator artifact | not-needed |
 | Review focus | per-task-spec-and-quality |
 | Secret handling | metadata-only |
-| Verdict | formal-namespace-plan-review-round-2-blocked |
-| Disposition | revise-plan-and-rereview-before-implementation |
+| Verdict | task-3-fix-round-2-approved |
+| Disposition | Task 3 complete；Task 4 实施后进入独立 review |
 | Fallback | 每个 Task 的审查记录进入 SDD ledger；审查未通过则由新的实现回合修复后重审 |
 
 ## Final Evidence Ledger
@@ -133,7 +135,7 @@
 |---|---|---|---|---|---|---|
 | P-A1 | P-S1 | negative | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `findings.md` | v1 revocation 固定为 Task 0 |
 | P-A2 | P-S2 | boundary | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `findings.md` | Closure/Fresh Executor 已写 |
-| P-A3 | P-S3 | negative | BLOCKED | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `findings.md` | 两轮计划审查 BLOCK 已修订；等待第三轮独立计划一致性审核 |
+| P-A3 | P-S3 | negative | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `findings.md` | 第三轮独立计划审查 `1becac3` 已批准；Tasks 1–3 继续按独立审查门执行 |
 | P-A4 | P-S4 | negative | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `findings.md` | Snapshot/Broker/RPC/resource 已写 |
 | P-A5 | P-S5 | positive | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `task_plan.md` | Oracle/Mutation/v2 blocked report 已写 |
 | P-A6 | P-S6 | boundary | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `progress.md` | 14 组覆盖与占位符/接口检查通过 |
