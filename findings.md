@@ -22,6 +22,7 @@
 | P-F11 | historical replay 若继续暴露 `claim_level=M0`、valid bundle，会形成互相矛盾的撤销输出。 | Task 0 独立审查与 targeted replay 复现 | 公开输出改为白名单 revoked audit envelope，原始字节隔离 |
 | P-F12 | Schema v1 迁移的计划漏列四个直接生产路径消费者；仅修改 `claims.py` 会破坏历史回放和现有回归。 | Task 1 写入前 `rg`/代码定位：`deterministic.py`、`task_fixture.py`、`arm_preflight.py`、`evidence.py` | 作为 v1 Schema Move 的直接依赖补入 Task 1，不保留根副本或软链 |
 | P-F13 | v2 `actual_boolean` 要求 JSON Schema `type=["boolean","null"]`，现有窄验证器只接受单一 string type。 | `schema_validation.py` 的 `_audit_schema()` 与 `_validate()` | Task 1 仅扩展唯一字符串 type union，并补正反/unknown-field 测试 |
+| P-F14 | 在同 UID 攻击者可修改 held parent 的前提下，Linux 普通目录不存在可证明的原子 `mkdir+fd`；随机 staging 仍有 `mkdirat→openat` identity bootstrap 竞态。 | Round 3：generation/run 确定性替换复现；WSL2 6.6/glibc 2.39 对 `mkdirat`、`openat2`、`O_TMPFILE`、`open_tree`、namespace/EXDEV 的机械探测 | 停止伪修；等待在 regular-file bundle、不同 UID broker、或显式收窄 threat boundary 中选择 |
 
 ## Decisions
 
@@ -47,6 +48,7 @@
 
 ## Deferred Risks
 
+- Task 1 formal directory layout 暂停：同 UID Host tamper 威胁与无特权目录 API 不相容。
 - user systemd/cgroup 与额外 RPC FD 的组合必须在 Task 3 用真实集成测试证明；当前只有能力发现。
 - Workspace file-count Host monitor 是本地实验控制，不构成恶意内核或完整 DoS 保证。
 - 四个 Critical Oracle 的 I2 复核仍未发生。

@@ -5,10 +5,10 @@
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
 - Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
-- Phase 1A v2 implementation: `task-0-complete-task-1-starting`
+- Phase 1A v2 implementation: `task-1-design-decision-required`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 执行 Task 1：版本化四个 Schema family，并实现 formal generation write-once 状态机。
+- Next Action: 用户确认 formal Artifact 的替代设计后，修订规格/计划并完成 Task 1；Task 2 暂停。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | in_progress | Task 0 已通过修复轮与独立复审；Task 1 启动中 |
+| implementation | blocked | Task 1 的目录 create+fd 原子性在冻结威胁边界下不可实现；无伪修提交 |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 
@@ -52,13 +52,14 @@
 | Task 0 TDD | pass | RED 4 failures + 5 errors；修复轮 RED 11 failures；GREEN 103/103 |
 | Task 0 independent review | pass | 2 Important 在 round 1 全部 addressed；无新 finding |
 | Task 1 preflight | pass | 补齐四个 v1 Schema 路径消费者及 type-union 验证器直接依赖 |
+| Task 1 round 3 feasibility | blocked | Linux/WSL 无 unprivileged atomic directory create+fd；两个确定性替换负例仍 RED |
 
 ## Requirement Reconciliation
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
 | P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Task 0 complete；Tasks 2–3 pending | implementation-in-progress |
-| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1、4、7、8 | pending |
+| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Task 1 design decision required；Tasks 4、7、8 pending | blocked |
 | P7 | 保持低税、后置平台和 Phase 1B | 边界持续生效 | enforced |
 | P8 | TDD、文件、接口、命令、预期、commit | 方案 1 已启动 | implementation-in-progress |
 
