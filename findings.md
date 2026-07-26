@@ -49,6 +49,7 @@
 | P-F38 | 全量测试在前序 OOM 探针遗留 failed transient scope 时会看到 user systemd=`degraded`；清除该测试残留后 232/232 通过。 | scoped reviewer 1 次 230/231；主线程 `systemctl --user reset-failed <ghb-scope>` 后 clean full 232/232 | 不是 Task 4 产品回归；记录为最终整分支测试卫生项，不在 Snapshot/Broker 修复中改 Task 3 |
 | P-F39 | 三路独立审核确认单 FD 双模式在协议上可达，但只能是 Host 在 spawn 前冻结的互斥 Case 模式；最大证据风险是把“Broker 未运行/异常退出后的空 Event”误证明为“无工具调用”。 | 协议、Assurance、范围税三个隔离 reviewer 对 `sandbox.py`、`sandbox_supervisor.py`、`rpc.py`、`host_broker.py`、Tasks 3–10 的交叉审计 | 用户批准 Task 4A：`rpc=1/1`、`broker=0/0|1/1`；新增 Host-owned `BrokerTransportFact`、统一 deadline/provenance 和五 Arm mode/policy 等价门；不引入第二 FD 或多帧复用 |
 | P-F40 | Task 4A 初稿仍把 runtime FD 当稳定证据、提前加入通用 Workspace Candidate/Envelope，并让 callable Broker、response taxonomy 与后续 Task 职责重叠；这些问题会造成不可重算证据和新的流程税。 | Task 4A 协议、Assurance、范围成本三路定向复审及两轮 scoped re-review | 最终合同拆为 `BrokerProbeCase`、Task 6 `WorkspaceBrokerCase`、publishable `MaterializedEpisodeInputFact` 和 Task 7 Gate-scoped raw-leaf bundle；Formal/Diagnostic Broker 分离，三路终审均 PASS |
+| P-F41 | Task 4A 初始实现虽然 247/247 全绿，仍允许 partial/semantic-invalid Broker 请求形成 `1/0`，且只校验 literal 本身而非 completed response envelope；测试通过不能替代协议不变量审查。 | `68a758c` 独立实现审查；Fix RED 为 Sandbox 2 failures + 1 error、Snapshot 1 failure；`036ded7` 后 249/249 | `BrokerExchange` 强制 `0/0|1/1`；完整非法请求写规范 deny response；completed envelope 构造期拒绝超限、运行期异常形成 runner-owned Fact；原 reviewer 复审 APPROVED |
 
 ## Decisions
 
@@ -79,7 +80,7 @@
 ## Deferred Risks
 
 - Task 1 formal directory layout 暂停：同 UID Host tamper 威胁与无特权目录 API 不相容。
-- Task 3 已完成；Task 4 primitive 的原 8 项已修复；Task 4A 决议已批准但尚未完成 TDD 和独立复核，完成前不得进入 Task 5。
+- Task 3、Task 4 primitive 和 Task 4A 已完成；Task 4A 的两个 Important 经一轮 TDD 修复并独立复审通过，Task 5 可开始。
 - Workspace file-count Host monitor 是本地实验控制，不构成恶意内核或完整 DoS 保证。
 - 四个 Critical Oracle 的 I2 复核仍未发生。
 - Evaluator/Verifier/Sandbox/其余 Task 未获得组织独立审阅，因此全局 M0 固定为 false。

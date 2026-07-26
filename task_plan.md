@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–3 complete；Task 4 primitive 完成；Task 4A 规格/计划经协议、证据保证、范围成本三路复审通过，下一步按 TDD 实施 |
+| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–4A complete；Task 4A 两个 Important 经一轮 TDD 修复并由原 reviewer 批准；下一步 Task 5 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -105,6 +105,8 @@
 | task-4-integration-audit | `ae6d617` | block | Snapshot 与真实 Task 3 O_PATH 集成通过；Broker 的 Candidate→Host 请求方向无法复用 Task 3 已被 Host→Candidate CaseRequest 消耗的一次性单 FD | 不偷渡 Task 3/5 范围；用户选择单 FD broker-mode integration 或降级 primitive 主张 |
 | task-4a-single-fd-multi-agent-review | `6396cf4` | conditional-approve | 协议、安全证据、范围税三路一致支持 Host 预选互斥 `rpc|broker`；要求正面零调用 Transport Fact、统一 deadline/provenance、五 Arm mode/policy 等价 | 用户批准新增 Task 4A；按 TDD 实施并独立复核后才启动 Task 5 |
 | task-4a-spec-plan-rereview | `6396cf4 + plan diff` | approve | 三轮定向复审关闭 Formal callable、FD/input fact、pre-channel、response provenance、setup 时序、Envelope 重复和 Task 4A/5/6/7 范围冲突 | 规格/计划可冻结；Task 4A 仅实现 fixed probe 单 FD 生命周期，Workspace 输入和 Gate bundle 分别由 Task 6/7 持有 |
+| task-4a-implementation-review | `68a758c` | block | 2 个 Important：partial/semantic-invalid 可形成 `1/0`；completed envelope 上限未在 policy 构造期闭合 | 原实现代理以真实 RED 进入 fix round 1 |
+| task-4a-fix-round-1-rereview | `036ded7` | approve | 两项均 addressed；Broker 强制 `0/0|1/1`，超限 policy 构造期拒绝且运行期结构化闭合；无新 Critical/Important | Task 4A complete；进入 Task 5 |
 
 ## Final Evidence Ledger
 
@@ -120,4 +122,4 @@
 
 ## Next Action
 
-按已批准的 Task 4A 规格执行单 FD 双模式 TDD；Task 4A 独立复核通过后直接进入 Task 5，Phase 1B 和模型 Trial 继续禁止。
+按已批准计划以 TDD 实施 Task 5 的 bounded RPC 与 provenance Crosswalk；Task 4A 已完成并通过独立复核，Phase 1B 和模型 Trial 继续禁止。

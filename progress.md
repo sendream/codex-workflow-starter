@@ -5,10 +5,10 @@
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
 - Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
-- Phase 1A v2 implementation: `task-4a-single-fd-dual-mode`
+- Phase 1A v2 implementation: `task-5-rpc-crosswalk`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: Task 4A 规格/计划三路复审已通过；先提交文档基线，再按 TDD 实现 Host-frozen 单 FD 双模式并独立复核，随后直接进入 Task 5。
+- Next Action: Task 4A 已在 `036ded7` 完成并通过独立复审；按 TDD 实施 Task 5 bounded RPC 与 provenance-based Trial Crosswalk。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | in_progress | Tasks 0–3 complete；Task 4 primitive fixed，focused 21/21、clean full 232/232；Task 4A 规格/计划三路复审通过，待 RED→GREEN |
+| implementation | in_progress | Tasks 0–4A complete；Task 4A fix round 1 后 focused 37/37 + 25/25、主线程 full 249/249，原 reviewer APPROVED；进入 Task 5 |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 
@@ -36,7 +36,7 @@
 | `task_plan.md` | replace active state | 新 plan-only Requirement/Scenario/Verification |
 | `findings.md` | replace active findings | 合并审核判断、实施决策和剩余风险 |
 | `progress.md` | replace active progress | 记录计划产出与未授权边界 |
-| `experiments/generic-harness-benchmark/` | authorized implementation | Tasks 0–3 完成；Task 4 primitive 两轮修复完成；Task 4A 已授权，Tasks 5–11 在前置门通过后顺序执行 |
+| `experiments/generic-harness-benchmark/` | authorized implementation | Tasks 0–4A 完成；Tasks 5–11 在逐任务 TDD 与独立审查门后顺序执行 |
 
 ## Validation
 
@@ -86,13 +86,16 @@
 | Task 4 integration audit | blocked | Snapshot→Task 3 O_PATH 实际探针通过；Broker 仅有独立 socketpair，Task 3 单 FD 的现有请求方向无法接入 |
 | Task 4A design review | pass | 协议、安全证据、范围税三路 reviewer 均 conditional approve；Host 预选互斥模式、正面零调用 Fact、统一 deadline/provenance 和 Arm 等价进入规格/计划 |
 | Task 4A specification and plan rereview | pass | protocol、assurance、scope/cost 三路 scoped re-review 全部 PASS；无第二 FD、无通用 Broker 平台、无第二 Evidence Envelope |
+| Task 4A implementation | needs-fixes | `68a758c`；实现代理 focused 36/36 + 24/24、full 247/247；独立 reviewer 发现 2 个 Important：Broker `1/0` 与 completed envelope 上限 |
+| Task 4A fix round 1 | pass | `036ded7`；RED 精确复现 4 个失败；GREEN focused 37/37 + 25/25、implementer full 249/249、主线程 full 249/249 |
+| Task 4A scoped re-review | pass | 原 reviewer 判定两项 ADDRESSED，无新 Critical/Important，最终 APPROVED |
 
 ## Requirement Reconciliation
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
 | P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Tasks 0、2、3 complete，Fresh Executor 及 residual history 经独立复审通过 | satisfied-through-task-3 |
-| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–3 完成；Safe Snapshot primitive 已修复；Task 4A 已获授权并开始闭合 Broker lifecycle | in-progress-task-4a |
+| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–4A 完成；单 FD Broker lifecycle 与 Host Fact 已独立复核，Crosswalk/Gate 仍由 Tasks 5/7 完成 | in-progress-task-5 |
 | P7 | 保持低税、后置平台和 Phase 1B | 边界持续生效 | enforced |
 | P8 | TDD、文件、接口、命令、预期、commit | 方案 1 已启动 | implementation-in-progress |
 
@@ -114,7 +117,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | 当前只冻结 Task 4A 规格/计划；用户授权的三路架构咨询已单独记入 Validation，正式 SDD Task Reviewer 在实现 diff 产生后启动 |
+| Reason | Task 4A 已按 SDD 由独立 Reviewer 审查并完成一轮 scoped re-review；当前转入 Task 5，正式 Reviewer 将在其实现 diff 产生后启动 |
 | Authorization scope | task |
 | Authorization source | user message: 选择方案1 |
 | Start required | no |
