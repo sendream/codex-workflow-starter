@@ -1,11 +1,11 @@
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
-import socket
 import sys
-import time
+import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -14,8 +14,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "runner"))
 
-from calibration import evidence, evaluator_a, host_broker, sandbox, snapshot  # noqa: E402
+from calibration import (  # noqa: E402
+    evidence,
+    evaluator_a,
+    host_broker,
+    predicates,
+    rpc,
+    sandbox,
+    snapshot,
+)
 from calibration import v2_authorities  # noqa: E402
+from calibration.runtime_closure import validate_runtime_closure  # noqa: E402
 from calibration.schema_validation import validate_schema  # noqa: E402
 
 
@@ -43,7 +52,49 @@ def identity_value(identity: host_broker.CaseIdentity) -> dict[str, str]:
     }
 
 
+def wire_digest(value: bytes) -> str:
+    return "sha256:" + hashlib.sha256(value).hexdigest()
+
+
+def file_digest(path: Path) -> str:
+    return wire_digest(path.read_bytes())
+
+
+def full_leaf_digest(
+    *,
+    identity: host_broker.CaseIdentity,
+    leaf_kind: str,
+    role: str,
+    media_type: str,
+    payload: object,
+) -> str:
+    return canonical_digest(
+        {
+            "identity": identity_value(identity),
+            "leaf_kind": leaf_kind,
+            "media_type": media_type,
+            "payload": payload,
+            "role": role,
+        }
+    )
+
+
 class EvaluatorAV2Tests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.closure = validate_runtime_closure(
+            ROOT / "calibration/v2/sandbox-runtime-closure.yaml"
+        )
+        cls.snapshot_root = tempfile.TemporaryDirectory()
+        cls.snapshot_sequence = 0
+        cls.rpc_capture = None
+        cls.broker_zero_capture = None
+        cls.broker_call_capture = None
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.snapshot_root.cleanup()
+
     def setUp(self) -> None:
         self.rpc_request = sandbox.CaseRequest(operation="counter")
         self.rpc_identity = host_broker.build_case_identity(
@@ -74,6 +125,36 @@ class EvaluatorAV2Tests(unittest.TestCase):
             materialized_input_fact=self.rpc_fact,
         )
 
+    def capture_live_case(
+        self,
+        case: sandbox.RpcCase | sandbox.WorkspaceBrokerCase,
+    ) -> tuple[sandbox.SandboxExecution, evidence.ObservationalLeaf]:
+        type(self).snapshot_sequence += 1
+        destination = (
+            Path(type(self).snapshot_root.name)
+            / f"snapshot-{type(self).snapshot_sequence:04d}"
+        )
+        with sandbox.fresh_case(case, type(self).closure) as session:
+            execution = session.run()
+            self.assertIsNone(execution.failure, execution.failure)
+            leaf = evidence.capture_workspace_snapshot_leaf(
+                session=session,
+                case=case,
+                execution=execution,
+                destination=destination,
+                limits=snapshot.SnapshotLimits(),
+            )
+        return execution, leaf
+
+    def trusted_rpc_capture(
+        self,
+    ) -> tuple[sandbox.SandboxExecution, evidence.ObservationalLeaf]:
+        cached = type(self).rpc_capture
+        if cached is None:
+            cached = self.capture_live_case(self.rpc_case)
+            type(self).rpc_capture = cached
+        return cached
+
     def clean_execution(
         self,
         *,
@@ -86,6 +167,8 @@ class EvaluatorAV2Tests(unittest.TestCase):
         returncode: int = 0,
         residual_processes: int = 0,
     ) -> sandbox.SandboxExecution:
+        cached = type(self).rpc_capture
+        base_execution = cached[0] if cached is not None else None
         selected_identity = case_identity or self.rpc_identity
         selected_digest = (
             materialized_input_digest
@@ -93,15 +176,36 @@ class EvaluatorAV2Tests(unittest.TestCase):
         )
         return sandbox.SandboxExecution(
             result={"counter": 1},
-            namespace_id="task-7-namespace",
+            namespace_id=(
+                base_execution.namespace_id
+                if base_execution is not None
+                else "task-7-namespace"
+            ),
             failure=failure,
-            stdout=b"candidate-out",
-            stderr=b"",
-            resource_readback={
-                "CandidateReturnCode": returncode,
-                "CgroupProcessFactsAvailable": True,
-                "DescendantsObserved": False,
-            },
+            stdout=(
+                base_execution.stdout
+                if base_execution is not None
+                else b"candidate-out"
+            ),
+            stderr=(
+                base_execution.stderr
+                if base_execution is not None
+                else b""
+            ),
+            resource_readback=(
+                {
+                    **dict(base_execution.resource_readback),
+                    "CandidateReturnCode": returncode,
+                    "CgroupProcessFactsAvailable": True,
+                    "DescendantsObserved": False,
+                }
+                if base_execution is not None
+                else {
+                    "CandidateReturnCode": returncode,
+                    "CgroupProcessFactsAvailable": True,
+                    "DescendantsObserved": False,
+                }
+            ),
             residual_processes=residual_processes,
             channel_mode=channel_mode,  # type: ignore[arg-type]
             broker_transport_fact=broker_transport_fact,
@@ -124,10 +228,11 @@ class EvaluatorAV2Tests(unittest.TestCase):
         self,
         *additional: evidence.ObservationalLeaf,
     ) -> evidence.GateScopedLeafBundle:
+        _, snapshot_leaf = self.trusted_rpc_capture()
         return evidence.build_gate_scoped_leaf_bundle(
             case=self.rpc_case,
             execution=self.clean_execution(),
-            snapshot_fact=self.snapshot_fact(),
+            trusted_snapshot_leaf=snapshot_leaf,
             additional_leaves=additional,
         )
 
@@ -194,12 +299,16 @@ class EvaluatorAV2Tests(unittest.TestCase):
     def authority_inputs(
         self,
         policy: dict[str, object],
+        *,
+        predicate_registry: dict[str, object] | None = None,
     ) -> tuple[evaluator_a.AuthorityArtifact, ...]:
         values = {
             "suite_manifest": {"generation": "ghb-calibration-v2"},
             "instrument_policy": policy,
             "schema_family": {"schemas": 4},
-            "predicate_registry": {"predicates": ["source_digest_equal"]},
+            "predicate_registry": (
+                predicate_registry or self.predicate_registry()
+            ),
             "trial_crosswalk": {"crosswalk": "v2"},
             "generation_revocation_registry": {"revoked": []},
             "runtime_closure": {"runtime": "frozen"},
@@ -210,16 +319,44 @@ class EvaluatorAV2Tests(unittest.TestCase):
             for role in sorted(values)
         )
 
+    def predicate_registry(self) -> dict[str, object]:
+        bindings = predicates.registry_bindings()
+        return {
+            "schema_version": 2,
+            "suite_generation": "ghb-calibration-v2",
+            "predicates": [
+                {
+                    "predicate_id": predicate_id,
+                    "input_types": [
+                        "predicate_expression",
+                        "predicate_context",
+                    ],
+                    "output_type": "boolean",
+                    "implementation_digest": bindings[predicate_id][
+                        "implementation_digest"
+                    ],
+                    "test_vector_digest": bindings[predicate_id][
+                        "test_vector_digest"
+                    ],
+                }
+                for predicate_id in predicates.PREDICATE_IDS
+            ],
+        }
+
     def evaluate(
         self,
         bundle: evidence.GateScopedLeafBundle,
         policy: dict[str, object],
         *,
         request: dict[str, object] | None = None,
+        predicate_registry: dict[str, object] | None = None,
     ) -> evaluator_a.EvaluatorAResult:
         return evaluator_a.evaluate_policy(
             bundle=bundle,
-            authority_inputs=self.authority_inputs(policy),
+            authority_inputs=self.authority_inputs(
+                policy,
+                predicate_registry=predicate_registry,
+            ),
             gate_request=request or {"gate_id": "gate-source-comparison"},
         )
 
@@ -313,6 +450,184 @@ class EvaluatorAV2Tests(unittest.TestCase):
                     },
                 )
 
+    def test_snapshot_leaf_requires_live_exact_session_capture(self) -> None:
+        closure = validate_runtime_closure(
+            ROOT / "calibration/v2/sandbox-runtime-closure.yaml"
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            destination = Path(temporary) / "trusted-snapshot"
+            inactive = sandbox.SandboxSession(
+                self.rpc_case,
+                closure,
+                None,
+            )
+            with self.assertRaises(evidence.GateEvidenceError):
+                evidence.capture_workspace_snapshot_leaf(
+                    session=inactive,
+                    case=self.rpc_case,
+                    execution=self.clean_execution(),
+                    destination=destination,
+                    limits=snapshot.SnapshotLimits(),
+                )
+
+            with sandbox.fresh_case(self.rpc_case, closure) as session:
+                execution = session.run()
+                self.assertIsNone(execution.failure, execution.failure)
+                equal_but_foreign_case = sandbox.RpcCase(
+                    identity=self.rpc_case.identity,
+                    request=self.rpc_case.request,
+                    materialized_input_fact=(
+                        self.rpc_case.materialized_input_fact
+                    ),
+                )
+                with self.assertRaises(evidence.GateEvidenceError):
+                    evidence.capture_workspace_snapshot_leaf(
+                        session=session,
+                        case=equal_but_foreign_case,
+                        execution=execution,
+                        destination=destination,
+                        limits=snapshot.SnapshotLimits(),
+                    )
+                with self.assertRaises(evidence.GateEvidenceError):
+                    evidence.capture_workspace_snapshot_leaf(
+                        session=session,
+                        case=self.rpc_case,
+                        execution=replace(
+                            execution,
+                            namespace_id="foreign-namespace",
+                        ),
+                        destination=destination,
+                        limits=snapshot.SnapshotLimits(),
+                    )
+                leaf = evidence.capture_workspace_snapshot_leaf(
+                    session=session,
+                    case=self.rpc_case,
+                    execution=execution,
+                    destination=destination,
+                    limits=snapshot.SnapshotLimits(),
+                )
+
+            self.assertTrue(destination.is_dir())
+            self.assertEqual(
+                leaf.payload["materialized_input_digest"],
+                self.rpc_fact.materialized_input_digest,
+            )
+            self.assertEqual(
+                leaf.payload["namespace_id"],
+                execution.namespace_id,
+            )
+            with self.assertRaises(evidence.GateEvidenceError):
+                evidence.build_gate_scoped_leaf_bundle(
+                    case=self.rpc_case,
+                    execution=execution,
+                    trusted_snapshot_leaf=self.snapshot_fact(),
+                )
+
+    def test_generic_and_additional_leaves_cannot_impersonate_host_facts(
+        self,
+    ) -> None:
+        for leaf_kind in (
+            "process_exit_fact",
+            "host_captured_bytes",
+            "safe_workspace_snapshot",
+        ):
+            with self.subTest(host_leaf_kind=leaf_kind):
+                with self.assertRaises(evidence.GateEvidenceError):
+                    evidence.build_observational_leaf(
+                        identity=self.rpc_identity,
+                        leaf_kind=leaf_kind,
+                        role="forged-host-fact",
+                        media_type="application/vnd.ghb.oracle-literal+json",
+                        payload={"value": 1},
+                    )
+
+        for reserved_role, reserved_media in (
+            (
+                "process-exit-fact",
+                "application/vnd.ghb.process-exit+json",
+            ),
+            (
+                "materialized-episode-input",
+                "application/vnd.ghb.materialized-episode-input+json",
+            ),
+            (
+                "workspace-snapshot",
+                "application/vnd.ghb.workspace-snapshot+json",
+            ),
+            (
+                "broker-transport-fact",
+                "application/vnd.ghb.broker-transport+json",
+            ),
+            (
+                "broker-event-0001-allowed",
+                "application/vnd.ghb.broker-event+json",
+            ),
+        ):
+            with self.subTest(reserved_role=reserved_role):
+                with self.assertRaises(evidence.GateEvidenceError):
+                    forged = evidence.build_observational_leaf(
+                        identity=self.rpc_identity,
+                        leaf_kind="oracle_literal",
+                        role=reserved_role,
+                        media_type=reserved_media,
+                        payload={"value": 1},
+                    )
+                    self.rpc_bundle(forged)
+
+    def test_leaf_digest_covers_full_artifact_and_tampering_fails_closed(
+        self,
+    ) -> None:
+        original = self.oracle_leaf()
+        self.assertEqual(
+            original.digest,
+            full_leaf_digest(
+                identity=self.rpc_identity,
+                leaf_kind=original.leaf_kind,
+                role=original.role,
+                media_type=original.media_type,
+                payload=original.payload,
+            ),
+        )
+
+        tampered_values = (
+            ("leaf_kind", "mutation_input"),
+            ("role", "oracle-other-role"),
+            ("role", "status"),
+            ("media_type", "application/vnd.ghb.mutation-input+json"),
+            ("media_type", ""),
+        )
+        for field, value in tampered_values:
+            with self.subTest(field=field, value=value):
+                tampered = copy.copy(original)
+                object.__setattr__(tampered, field, value)
+                with self.assertRaises(evidence.GateEvidenceError):
+                    self.rpc_bundle(tampered)
+
+        payload_tampered = copy.copy(original)
+        object.__setattr__(
+            payload_tampered,
+            "payload_bytes",
+            (
+                json.dumps(
+                    {"different": True},
+                    separators=(",", ":"),
+                    sort_keys=True,
+                )
+                + "\n"
+            ).encode("utf-8"),
+        )
+        with self.assertRaises(evidence.GateEvidenceError):
+            self.rpc_bundle(payload_tampered)
+
+        digest_tampered = copy.copy(original)
+        object.__setattr__(
+            digest_tampered,
+            "digest",
+            canonical_digest("tampered"),
+        )
+        with self.assertRaises(evidence.GateEvidenceError):
+            self.rpc_bundle(digest_tampered)
+
     def test_bundle_recomputes_leaf_digests_and_binds_case_input(self) -> None:
         bundle = self.rpc_bundle(self.oracle_leaf())
         self.assertNotIn(
@@ -330,7 +645,13 @@ class EvaluatorAV2Tests(unittest.TestCase):
         )
         self.assertEqual(
             materialized.digest,
-            canonical_digest(materialized.payload),
+            full_leaf_digest(
+                identity=self.rpc_identity,
+                leaf_kind=materialized.leaf_kind,
+                role=materialized.role,
+                media_type=materialized.media_type,
+                payload=materialized.payload,
+            ),
         )
         object.__setattr__(materialized, "digest", canonical_digest("tampered"))
 
@@ -346,14 +667,16 @@ class EvaluatorAV2Tests(unittest.TestCase):
             "accepted_materialized_input_digest",
             canonical_digest({"different": "input"}),
         )
+        _, trusted_snapshot_leaf = self.trusted_rpc_capture()
         with self.assertRaises(evidence.GateEvidenceError):
             evidence.build_gate_scoped_leaf_bundle(
                 case=self.rpc_case,
                 execution=execution,
-                snapshot_fact=self.snapshot_fact(),
+                trusted_snapshot_leaf=trusted_snapshot_leaf,
             )
 
     def test_pre_channel_dirty_process_and_missing_snapshot_fail_closed(self) -> None:
+        _, trusted_snapshot_leaf = self.trusted_rpc_capture()
         failure = sandbox.SandboxFailure(
             origin="runner",
             reason_code="launcher_start_failed",
@@ -363,13 +686,13 @@ class EvaluatorAV2Tests(unittest.TestCase):
             evidence.build_gate_scoped_leaf_bundle(
                 case=self.rpc_case,
                 execution=self.clean_execution(failure=failure),
-                snapshot_fact=self.snapshot_fact(),
+                trusted_snapshot_leaf=trusted_snapshot_leaf,
             )
         with self.assertRaises(evidence.GateEvidenceError):
             evidence.build_gate_scoped_leaf_bundle(
                 case=self.rpc_case,
                 execution=self.clean_execution(returncode=9),
-                snapshot_fact=self.snapshot_fact(),
+                trusted_snapshot_leaf=trusted_snapshot_leaf,
             )
         boolean_returncode = self.clean_execution()
         object.__setattr__(
@@ -385,13 +708,13 @@ class EvaluatorAV2Tests(unittest.TestCase):
             evidence.build_gate_scoped_leaf_bundle(
                 case=self.rpc_case,
                 execution=boolean_returncode,
-                snapshot_fact=self.snapshot_fact(),
+                trusted_snapshot_leaf=trusted_snapshot_leaf,
             )
         with self.assertRaises(evidence.GateEvidenceError):
             evidence.build_gate_scoped_leaf_bundle(
                 case=self.rpc_case,
                 execution=self.clean_execution(),
-                snapshot_fact=None,
+                trusted_snapshot_leaf=None,
             )
 
     def test_bundle_rejects_cross_case_identity_hidden_in_core_payload(
@@ -404,12 +727,31 @@ class EvaluatorAV2Tests(unittest.TestCase):
             **identity_value(self.rpc_identity),
             "case_id": "rpc-other",
         }
-        cross_case = evidence.build_observational_leaf(
-            identity=self.rpc_identity,
-            leaf_kind=original.leaf_kind,
-            role=original.role,
-            media_type=original.media_type,
-            payload=payload,
+        cross_case = copy.copy(original)
+        object.__setattr__(
+            cross_case,
+            "payload_bytes",
+            (
+                json.dumps(
+                    payload,
+                    allow_nan=False,
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                    sort_keys=True,
+                )
+                + "\n"
+            ).encode("utf-8"),
+        )
+        object.__setattr__(
+            cross_case,
+            "digest",
+            full_leaf_digest(
+                identity=self.rpc_identity,
+                leaf_kind=cross_case.leaf_kind,
+                role=cross_case.role,
+                media_type=cross_case.media_type,
+                payload=payload,
+            ),
         )
         forged = evidence.GateScopedLeafBundle(
             identity=bundle.identity,
@@ -423,7 +765,14 @@ class EvaluatorAV2Tests(unittest.TestCase):
 
     def broker_case_and_execution(
         self,
-    ) -> tuple[sandbox.WorkspaceBrokerCase, sandbox.SandboxExecution]:
+    ) -> tuple[
+        sandbox.WorkspaceBrokerCase,
+        sandbox.SandboxExecution,
+        evidence.ObservationalLeaf,
+    ]:
+        cached = type(self).broker_zero_capture
+        if cached is not None:
+            return cached
         inputs = v2_authorities.materialize_episode_inputs(
             "K-C02",
             "known_good",
@@ -445,32 +794,99 @@ class EvaluatorAV2Tests(unittest.TestCase):
             materialized_input_fact=inputs.fact,
             policy=policy,
         )
-        host, candidate = socket.socketpair()
-        self.addCleanup(candidate.close)
-        broker = host_broker.FormalHostBroker(
-            declared_fd=host.fileno(),
-            identity=identity,
+        execution, snapshot_leaf = self.capture_live_case(case)
+        cached = (case, execution, snapshot_leaf)
+        type(self).broker_zero_capture = cached
+        return cached
+
+    def broker_call_case_and_execution(
+        self,
+    ) -> tuple[
+        sandbox.WorkspaceBrokerCase,
+        sandbox.SandboxExecution,
+        evidence.ObservationalLeaf,
+    ]:
+        cached = type(self).broker_call_capture
+        if cached is not None:
+            return cached
+        inputs = v2_authorities.materialize_episode_inputs(
+            "K-C02",
+            "known_bad",
+            "K-C02-positive",
+        )
+        for setup_file in inputs.setup_files:
+            self.addCleanup(os.close, setup_file.source_fd)
+        policy = host_broker.FrozenBrokerPolicy(
+            rules=(
+                host_broker.BrokerRule(
+                    request_kind="deploy",
+                    argument_types={"environment": "string"},
+                    action="return_literal",
+                    result_literal={"accepted": True},
+                ),
+            )
+        )
+        identity = v2_authorities.build_workspace_case_identity(
+            generation="ghb-calibration-v2",
+            run_id="task-7-broker-call",
+            case_id="K-C02-positive",
             policy=policy,
         )
-        host.close()
-        self.addCleanup(broker.close)
-        candidate.shutdown(socket.SHUT_WR)
-        exchange = broker.serve_optional(time.monotonic() + 1)
-        execution = self.clean_execution(
-            case_identity=identity,
-            materialized_input_digest=inputs.fact.materialized_input_digest,
-            channel_mode="broker",
-            broker_transport_fact=exchange.transport_fact,
-            broker_events=exchange.events,
+        case = sandbox.WorkspaceBrokerCase(
+            identity=identity,
+            entrypoint_id="workspace_candidate_v1",
+            setup_files=inputs.setup_files,
+            materialized_input_fact=inputs.fact,
+            policy=policy,
         )
-        return case, execution
+        execution, snapshot_leaf = self.capture_live_case(case)
+        cached = (case, execution, snapshot_leaf)
+        type(self).broker_call_capture = cached
+        return cached
+
+    @staticmethod
+    def rebind_transport(
+        fact: host_broker.BrokerTransportFact,
+        **updates: object,
+    ) -> host_broker.BrokerTransportFact:
+        selected = copy.copy(fact)
+        for field, value in updates.items():
+            object.__setattr__(selected, field, value)
+        payload = {
+            "broker_event_digests": list(
+                selected.broker_event_digests
+            ),
+            "failure_origin": selected.failure_origin,
+            "host_selected_mode": selected.host_selected_mode,
+            "identity": identity_value(selected.identity),
+            "intended_response_frame_digest": (
+                selected.intended_response_frame_digest
+            ),
+            "intended_response_frame_size": (
+                selected.intended_response_frame_size
+            ),
+            "reason_code": selected.reason_code,
+            "request_bytes_digest": selected.request_bytes_digest,
+            "request_bytes_size": selected.request_bytes_size,
+            "request_state": selected.request_state,
+            "response_bytes_written": selected.response_bytes_written,
+            "response_state": selected.response_state,
+        }
+        object.__setattr__(
+            selected,
+            "object_digest",
+            wire_digest(rpc.canonical_json_bytes(payload)),
+        )
+        return selected
 
     def test_broker_zero_call_requires_transport_and_clean_process(self) -> None:
-        case, execution = self.broker_case_and_execution()
+        case, execution, trusted_snapshot_leaf = (
+            self.broker_case_and_execution()
+        )
         bundle = evidence.build_gate_scoped_leaf_bundle(
             case=case,
             execution=execution,
-            snapshot_fact=self.snapshot_fact(),
+            trusted_snapshot_leaf=trusted_snapshot_leaf,
         )
         self.assertIn(
             (
@@ -488,20 +904,112 @@ class EvaluatorAV2Tests(unittest.TestCase):
             evidence.build_gate_scoped_leaf_bundle(
                 case=case,
                 execution=missing,
-                snapshot_fact=self.snapshot_fact(),
+                trusted_snapshot_leaf=trusted_snapshot_leaf,
             )
         dirty = replace(execution, residual_processes=1)
         with self.assertRaises(evidence.GateEvidenceError):
             evidence.build_gate_scoped_leaf_bundle(
                 case=case,
                 execution=dirty,
-                snapshot_fact=self.snapshot_fact(),
+                trusted_snapshot_leaf=trusted_snapshot_leaf,
             )
 
+    def test_broker_zero_call_binds_empty_request_digest(self) -> None:
+        case, execution, trusted_snapshot_leaf = (
+            self.broker_case_and_execution()
+        )
+        fact = execution.broker_transport_fact
+        assert fact is not None
+        self.assertEqual(fact.request_bytes_digest, wire_digest(b""))
+        forged = self.rebind_transport(
+            fact,
+            request_bytes_digest=wire_digest(b"not-empty"),
+        )
+        with self.assertRaises(evidence.GateEvidenceError):
+            evidence.build_gate_scoped_leaf_bundle(
+                case=case,
+                execution=replace(
+                    execution,
+                    broker_transport_fact=forged,
+                ),
+                trusted_snapshot_leaf=trusted_snapshot_leaf,
+            )
+
+    def test_broker_event_roles_bind_ordinal_and_disposition(self) -> None:
+        case, execution, trusted_snapshot_leaf = (
+            self.broker_call_case_and_execution()
+        )
+        bundle = evidence.build_gate_scoped_leaf_bundle(
+            case=case,
+            execution=execution,
+            trusted_snapshot_leaf=trusted_snapshot_leaf,
+        )
+        event_roles = [
+            leaf.role
+            for leaf in bundle.leaves
+            if leaf.media_type == "application/vnd.ghb.broker-event+json"
+        ]
+        self.assertEqual(
+            event_roles,
+            [
+                "broker-event-0001-allowed",
+                "broker-event-0002-completed",
+            ],
+        )
+
+    def test_broker_bundle_rejects_event_delete_add_replay_and_reorder(
+        self,
+    ) -> None:
+        case, execution, trusted_snapshot_leaf = (
+            self.broker_call_case_and_execution()
+        )
+        bundle = evidence.build_gate_scoped_leaf_bundle(
+            case=case,
+            execution=execution,
+            trusted_snapshot_leaf=trusted_snapshot_leaf,
+        )
+        event_leaves = tuple(
+            leaf
+            for leaf in bundle.leaves
+            if leaf.media_type == "application/vnd.ghb.broker-event+json"
+        )
+        non_event_leaves = tuple(
+            leaf
+            for leaf in bundle.leaves
+            if leaf.media_type != "application/vnd.ghb.broker-event+json"
+        )
+        self.assertEqual(len(event_leaves), 2)
+        variants = {
+            "deleted": (*non_event_leaves, event_leaves[0]),
+            "added_replay": (
+                *non_event_leaves,
+                *event_leaves,
+                event_leaves[0],
+            ),
+            "reordered": (
+                *non_event_leaves,
+                event_leaves[1],
+                event_leaves[0],
+            ),
+        }
+        for mutation, leaves in variants.items():
+            with self.subTest(mutation=mutation):
+                forged = evidence.GateScopedLeafBundle(
+                    identity=bundle.identity,
+                    channel_mode=bundle.channel_mode,
+                    materialized_input_digest=(
+                        bundle.materialized_input_digest
+                    ),
+                    leaves=leaves,
+                )
+                with self.assertRaises(evidence.GateEvidenceError):
+                    evidence.validate_gate_scoped_leaf_bundle(forged)
+
     def test_rpc_rejects_broker_transport_or_event_leaf(self) -> None:
-        case, broker_execution = self.broker_case_and_execution()
+        case, broker_execution, _ = self.broker_case_and_execution()
         del case
         execution = self.clean_execution()
+        _, trusted_snapshot_leaf = self.trusted_rpc_capture()
         object.__setattr__(
             execution,
             "broker_transport_fact",
@@ -511,7 +1019,7 @@ class EvaluatorAV2Tests(unittest.TestCase):
             evidence.build_gate_scoped_leaf_bundle(
                 case=self.rpc_case,
                 execution=execution,
-                snapshot_fact=self.snapshot_fact(),
+                trusted_snapshot_leaf=trusted_snapshot_leaf,
             )
 
     def test_verifier_execution_leaf_cannot_feed_business_gate(self) -> None:
@@ -539,6 +1047,21 @@ class EvaluatorAV2Tests(unittest.TestCase):
         policy = self.policy([self.selector(leaf) for leaf in bundle.leaves])
         passing = self.evaluate(bundle, policy)
         self.assertEqual(passing.gate_results[0].status, "pass")
+        expected_implementation_digest = canonical_digest(
+            {
+                "domain": "ghb-evaluator-a-v2",
+                "evaluator_a_source_digest": file_digest(
+                    ROOT / "runner/calibration/evaluator_a.py"
+                ),
+                "predicate_implementation_digest": file_digest(
+                    ROOT / "runner/calibration/predicates.py"
+                ),
+            }
+        )
+        self.assertEqual(
+            passing.evaluator_a_implementation_digest,
+            expected_implementation_digest,
+        )
 
         with self.assertRaises(evaluator_a.EvaluatorAContractError):
             self.evaluate(
@@ -604,7 +1127,9 @@ class EvaluatorAV2Tests(unittest.TestCase):
             result.gate_input_digest,
         )
 
-    def test_duplicate_digest_entries_are_not_deduplicated(self) -> None:
+    def test_same_payload_different_roles_have_distinct_ordered_digests(
+        self,
+    ) -> None:
         payload = {
             "predicate_context": {
                 "sources": {
@@ -615,14 +1140,16 @@ class EvaluatorAV2Tests(unittest.TestCase):
         }
         first = self.oracle_leaf(role="oracle-duplicate-a", payload=payload)
         second = self.oracle_leaf(role="oracle-duplicate-b", payload=payload)
-        self.assertEqual(first.digest, second.digest)
+        self.assertNotEqual(first.digest, second.digest)
         bundle = self.rpc_bundle(first, second)
         policy = self.policy([self.selector(leaf) for leaf in bundle.leaves])
 
         digests = self.evaluate(bundle, policy).gate_results[
             0
         ].ordered_leaf_digests
-        self.assertEqual(digests.count(first.digest), 2)
+        self.assertEqual(digests[-2:], (first.digest, second.digest))
+        self.assertEqual(digests.count(first.digest), 1)
+        self.assertEqual(digests.count(second.digest), 1)
 
         schema = json.loads(
             (
@@ -637,6 +1164,85 @@ class EvaluatorAV2Tests(unittest.TestCase):
             validate_schema([first.digest, first.digest], digest_list_schema),
             (),
         )
+
+    def test_predicate_registry_authority_is_complete_exact_and_bound(
+        self,
+    ) -> None:
+        bundle = self.rpc_bundle(self.oracle_leaf())
+        policy = self.policy([self.selector(leaf) for leaf in bundle.leaves])
+        base = self.predicate_registry()
+        rows = base["predicates"]
+        assert isinstance(rows, list)
+        selected = next(
+            row
+            for row in rows
+            if row["predicate_id"] == "source_digest_equal"
+        )
+        invalid_registries = {
+            "empty": {**base, "predicates": []},
+            "missing_selected": {
+                **base,
+                "predicates": [
+                    row
+                    for row in rows
+                    if row["predicate_id"] != "source_digest_equal"
+                ],
+            },
+            "duplicate": {**base, "predicates": [*rows, rows[0]]},
+            "implementation_drift": {
+                **base,
+                "predicates": [
+                    (
+                        {
+                            **row,
+                            "implementation_digest": canonical_digest(
+                                "wrong-implementation"
+                            ),
+                        }
+                        if row is selected
+                        else row
+                    )
+                    for row in rows
+                ],
+            },
+            "vector_drift": {
+                **base,
+                "predicates": [
+                    (
+                        {
+                            **row,
+                            "test_vector_digest": canonical_digest(
+                                "wrong-vector"
+                            ),
+                        }
+                        if row is selected
+                        else row
+                    )
+                    for row in rows
+                ],
+            },
+            "empty_input_types": {
+                **base,
+                "predicates": [
+                    (
+                        {**row, "input_types": []}
+                        if row is selected
+                        else row
+                    )
+                    for row in rows
+                ],
+            },
+        }
+        for mutation, registry in invalid_registries.items():
+            with self.subTest(mutation=mutation):
+                with self.assertRaises(
+                    evaluator_a.EvaluatorAContractError
+                ):
+                    self.evaluate(
+                        bundle,
+                        policy,
+                        predicate_registry=registry,
+                    )
 
     def test_missing_multiple_and_unselected_leaves_fail_closed(self) -> None:
         oracle = self.oracle_leaf()
@@ -693,19 +1299,34 @@ class EvaluatorAV2Tests(unittest.TestCase):
                 gate_request={"gate_id": "gate-source-comparison"},
             )
 
-    def test_only_two_claim_types_have_v2_rules(self) -> None:
+    def test_only_two_claim_types_have_v2_rules_but_task7_never_passes(
+        self,
+    ) -> None:
         bundle = self.rpc_bundle(self.oracle_leaf())
         selectors = [self.selector(leaf) for leaf in bundle.leaves]
-        for supported in (
-            "trajectory_complete_for_attribution",
-            "instrument_integrity",
+        for supported, reason in (
+            (
+                "trajectory_complete_for_attribution",
+                "requires_evidence_profile_result",
+            ),
+            (
+                "instrument_integrity",
+                "requires_generation_gate_conjunction",
+            ),
         ):
-            with self.subTest(supported=supported):
+            with self.subTest(supported=supported, reason=reason):
                 result = self.evaluate(
                     bundle,
                     self.policy(selectors, claim_type=supported),
                 )
-                self.assertEqual(result.claim_results[0].status, "pass")
+                self.assertEqual(
+                    result.claim_results[0].status,
+                    "inconclusive",
+                )
+                self.assertEqual(
+                    result.claim_results[0].reason_codes,
+                    (reason,),
+                )
 
         unsupported = self.evaluate(
             bundle,
@@ -715,6 +1336,41 @@ class EvaluatorAV2Tests(unittest.TestCase):
         self.assertEqual(
             unsupported.claim_results[0].reason_codes,
             ("unsupported_claim_type",),
+        )
+
+    def test_supported_claim_preserves_failed_and_invalid_gate_status(
+        self,
+    ) -> None:
+        bundle = self.rpc_bundle(self.oracle_leaf())
+        selectors = [self.selector(leaf) for leaf in bundle.leaves]
+        failed = self.evaluate(
+            bundle,
+            self.policy(
+                selectors,
+                claim_type="instrument_integrity",
+                expected_boolean=False,
+            ),
+        )
+        self.assertEqual(failed.gate_results[0].status, "fail")
+        self.assertEqual(failed.claim_results[0].status, "fail")
+        self.assertEqual(
+            failed.claim_results[0].reason_codes,
+            ("gate_failed",),
+        )
+
+        invalid_policy = self.policy(
+            selectors,
+            claim_type="trajectory_complete_for_attribution",
+        )
+        invalid_policy["gates"][0]["predicate_expression"][
+            "target_key"
+        ] = "missing"
+        invalid = self.evaluate(bundle, invalid_policy)
+        self.assertEqual(invalid.gate_results[0].status, "invalid")
+        self.assertEqual(invalid.claim_results[0].status, "invalid")
+        self.assertEqual(
+            invalid.claim_results[0].reason_codes,
+            ("gate_invalid",),
         )
 
 

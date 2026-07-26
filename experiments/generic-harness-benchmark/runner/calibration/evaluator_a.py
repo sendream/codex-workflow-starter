@@ -65,6 +65,18 @@ _GATE_POLICY_FIELDS = frozenset(
     }
 )
 _GATE_REQUEST_FIELDS = frozenset({"gate_id"})
+_PREDICATE_REGISTRY_FIELDS = frozenset(
+    {"schema_version", "suite_generation", "predicates"}
+)
+_PREDICATE_ROW_FIELDS = frozenset(
+    {
+        "predicate_id",
+        "input_types",
+        "output_type",
+        "implementation_digest",
+        "test_vector_digest",
+    }
+)
 _IDENTIFIER = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 
@@ -249,6 +261,93 @@ def _validate_policy(
     return matching[0]
 
 
+def _validate_predicate_registry(
+    raw_registry: object,
+) -> frozenset[str]:
+    registry = _mapping(raw_registry, "predicate registry")
+    _exact_keys(
+        registry,
+        _PREDICATE_REGISTRY_FIELDS,
+        "predicate registry",
+    )
+    if (
+        registry["schema_version"] != 2
+        or registry["suite_generation"] != "ghb-calibration-v2"
+    ):
+        raise _fail("predicate registry version or generation mismatch")
+    rows = registry["predicates"]
+    if not isinstance(rows, list) or not rows:
+        raise _fail("predicate registry requires non-empty predicates")
+
+    expected_bindings = predicates.registry_bindings()
+    loaded: set[str] = set()
+    for index, raw_row in enumerate(rows):
+        row = _mapping(raw_row, f"predicate registry row[{index}]")
+        _exact_keys(
+            row,
+            _PREDICATE_ROW_FIELDS,
+            f"predicate registry row[{index}]",
+        )
+        predicate_id = row["predicate_id"]
+        if (
+            not isinstance(predicate_id, str)
+            or predicate_id not in predicates.PREDICATE_IDS
+        ):
+            raise _fail("predicate registry contains an unknown predicate")
+        if predicate_id in loaded:
+            raise _fail(
+                f"predicate registry contains duplicate predicate: {predicate_id}"
+            )
+        input_types = row["input_types"]
+        if (
+            not isinstance(input_types, list)
+            or not input_types
+            or any(
+                not isinstance(value, str) or not value
+                for value in input_types
+            )
+            or len(set(input_types)) != len(input_types)
+        ):
+            raise _fail(
+                f"{predicate_id}.input_types must be unique non-empty strings"
+            )
+        if row["output_type"] != "boolean":
+            raise _fail(f"{predicate_id}.output_type must be boolean")
+        for field in ("implementation_digest", "test_vector_digest"):
+            value = row[field]
+            if (
+                not isinstance(value, str)
+                or _DIGEST.fullmatch(value) is None
+                or value != expected_bindings[predicate_id][field]
+            ):
+                raise _fail(f"{predicate_id}.{field} mismatch")
+        loaded.add(predicate_id)
+
+    expected_ids = frozenset(predicates.PREDICATE_IDS)
+    if frozenset(loaded) != expected_ids:
+        missing = sorted(expected_ids - loaded)
+        raise _fail(
+            "predicate registry is not complete: "
+            f"missing={','.join(missing)}"
+        )
+    return expected_ids
+
+
+def _implementation_digest() -> str:
+    predicate_source = getattr(predicates, "__file__", None)
+    if not isinstance(predicate_source, str) or not predicate_source:
+        raise _fail("predicate implementation source is unavailable")
+    return digest_value(
+        {
+            "domain": "ghb-evaluator-a-v2",
+            "evaluator_a_source_digest": digest_file(Path(__file__).resolve()),
+            "predicate_implementation_digest": digest_file(
+                Path(predicate_source).resolve()
+            ),
+        }
+    )
+
+
 def _selector(value: object, index: int) -> Mapping[str, str]:
     selector = _mapping(value, f"ordered_leaf_selectors[{index}]")
     _exact_keys(
@@ -365,12 +464,14 @@ def _gate_result(
     bundle: evidence.GateScopedLeafBundle,
     policy_digest: str,
     authority_digests: Mapping[str, str],
+    registered_predicates: frozenset[str],
 ) -> EvaluatorAGateResult:
     gate_id = _identifier(gate["gate_id"], "gate_id")
     predicate_id = gate["predicate_id"]
     if (
         not isinstance(predicate_id, str)
         or predicate_id not in predicates.PREDICATE_IDS
+        or predicate_id not in registered_predicates
     ):
         raise _fail("predicate_id is not registered")
     expression = _mapping(
@@ -398,7 +499,7 @@ def _gate_result(
             },
         }
     )
-    implementation_digest = digest_file(Path(__file__).resolve())
+    implementation_digest = _implementation_digest()
     try:
         actual = predicates.evaluate_predicate(
             expression,
@@ -466,8 +567,14 @@ def _claim_result(
         status = "fail"
         reasons = ("gate_failed",)
     else:
-        status = "pass"
-        reasons = ()
+        status = "inconclusive"
+        reasons = (
+            (
+                "requires_evidence_profile_result",
+            )
+            if claim_type == "trajectory_complete_for_attribution"
+            else ("requires_generation_gate_conjunction",)
+        )
     payload = {
         "claim_id": selected_id,
         "claim_type": claim_type,
@@ -503,12 +610,16 @@ def evaluate_policy(
         authority_inputs
     )
     policy_artifact = authorities["instrument_policy"]
+    registered_predicates = _validate_predicate_registry(
+        authorities["predicate_registry"].payload
+    )
     gate = _validate_policy(policy_artifact.payload, gate_id)
     gate_result = _gate_result(
         gate=gate,
         bundle=bundle,
         policy_digest=policy_artifact.digest,
         authority_digests=authority_digests,
+        registered_predicates=registered_predicates,
     )
     claim_result = _claim_result(
         claim_id=gate["claim_id"],

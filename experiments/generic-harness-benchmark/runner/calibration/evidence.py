@@ -62,6 +62,47 @@ OBSERVATIONAL_LEAF_KINDS = frozenset(
         "verifier_execution_fact",
     }
 )
+_HOST_LEAF_KINDS = frozenset(
+    {
+        "process_exit_fact",
+        "host_captured_bytes",
+        "safe_workspace_snapshot",
+    }
+)
+_GENERIC_LEAF_MEDIA = {
+    "oracle_literal": "application/vnd.ghb.oracle-literal+json",
+    "mutation_input": "application/vnd.ghb.mutation-input+json",
+    "verifier_execution_fact": (
+        "application/vnd.ghb.verifier-execution+json"
+    ),
+}
+_PROCESS_MEDIA = "application/vnd.ghb.process-exit+json"
+_MATERIALIZED_MEDIA = (
+    "application/vnd.ghb.materialized-episode-input+json"
+)
+_SNAPSHOT_MEDIA = "application/vnd.ghb.workspace-snapshot+json"
+_BROKER_TRANSPORT_MEDIA = "application/vnd.ghb.broker-transport+json"
+_BROKER_EVENT_MEDIA = "application/vnd.ghb.broker-event+json"
+_RESERVED_HOST_MEDIA = frozenset(
+    {
+        _PROCESS_MEDIA,
+        _MATERIALIZED_MEDIA,
+        _SNAPSHOT_MEDIA,
+        _BROKER_TRANSPORT_MEDIA,
+        _BROKER_EVENT_MEDIA,
+    }
+)
+_RESERVED_HOST_ROLES = frozenset(
+    {
+        "process-exit-fact",
+        "materialized-episode-input",
+        "workspace-snapshot",
+        "broker-transport-fact",
+    }
+)
+_BROKER_EVENT_ROLE = re.compile(
+    r"^broker-event-[0-9]{4}-(?:allowed|denied|completed|failed)$"
+)
 _LEAF_ROLE = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _DERIVED_LEAF_ROLES = frozenset(
@@ -153,15 +194,20 @@ def _same_identity(left: object, right: object) -> bool:
         return False
 
 
-def _new_leaf(
+def _reserved_host_role(role: str) -> bool:
+    return (
+        role in _RESERVED_HOST_ROLES
+        or _BROKER_EVENT_ROLE.fullmatch(role) is not None
+    )
+
+
+def _validate_leaf_metadata(
     *,
-    identity: object,
     leaf_kind: str,
     role: str,
     media_type: str,
-    payload: object,
-) -> ObservationalLeaf:
-    _identity_value(identity)
+    host_owned: bool,
+) -> None:
     if leaf_kind not in OBSERVATIONAL_LEAF_KINDS:
         raise GateEvidenceError(f"unsupported observational leaf: {leaf_kind}")
     if (
@@ -175,7 +221,89 @@ def _new_leaf(
         or not media_type
         or media_type.strip() != media_type
     ):
-        raise GateEvidenceError("leaf media type must be a normalized string")
+        raise GateEvidenceError(
+            "leaf media type must be a normalized string"
+        )
+
+    if host_owned:
+        if leaf_kind == "process_exit_fact":
+            valid = (
+                role == "process-exit-fact"
+                and media_type == _PROCESS_MEDIA
+            )
+        elif leaf_kind == "safe_workspace_snapshot":
+            valid = (
+                role == "workspace-snapshot"
+                and media_type == _SNAPSHOT_MEDIA
+            )
+        elif leaf_kind == "host_captured_bytes":
+            valid = (
+                (
+                    role == "materialized-episode-input"
+                    and media_type == _MATERIALIZED_MEDIA
+                )
+                or (
+                    role == "broker-transport-fact"
+                    and media_type == _BROKER_TRANSPORT_MEDIA
+                )
+                or (
+                    _BROKER_EVENT_ROLE.fullmatch(role) is not None
+                    and media_type == _BROKER_EVENT_MEDIA
+                )
+            )
+        else:
+            valid = False
+        if not valid:
+            raise GateEvidenceError(
+                "Host leaf kind/media/role combination is not registered"
+            )
+        return
+
+    if (
+        leaf_kind in _HOST_LEAF_KINDS
+        or leaf_kind not in _GENERIC_LEAF_MEDIA
+        or media_type != _GENERIC_LEAF_MEDIA[leaf_kind]
+        or media_type in _RESERVED_HOST_MEDIA
+        or _reserved_host_role(role)
+    ):
+        raise GateEvidenceError(
+            "generic leaf cannot impersonate Host-captured evidence"
+        )
+
+
+def _leaf_artifact_value(
+    *,
+    identity: object,
+    leaf_kind: str,
+    role: str,
+    media_type: str,
+    payload: object,
+) -> dict[str, object]:
+    return {
+        "identity": _identity_value(identity),
+        "leaf_kind": leaf_kind,
+        "media_type": media_type,
+        "payload": payload,
+        "role": role,
+    }
+
+
+def _new_leaf(
+    *,
+    identity: object,
+    leaf_kind: str,
+    role: str,
+    media_type: str,
+    payload: object,
+    host_owned: bool,
+) -> ObservationalLeaf:
+    _identity_value(identity)
+    _validate_leaf_metadata(
+        leaf_kind=leaf_kind,
+        role=role,
+        media_type=media_type,
+        host_owned=host_owned,
+    )
     try:
         encoded = canonical_bytes(payload)
         normalized = json.loads(encoded)
@@ -187,7 +315,19 @@ def _new_leaf(
     object.__setattr__(leaf, "role", role)
     object.__setattr__(leaf, "media_type", media_type)
     object.__setattr__(leaf, "payload_bytes", canonical_bytes(normalized))
-    object.__setattr__(leaf, "digest", digest_value(normalized))
+    object.__setattr__(
+        leaf,
+        "digest",
+        digest_value(
+            _leaf_artifact_value(
+                identity=identity,
+                leaf_kind=leaf_kind,
+                role=role,
+                media_type=media_type,
+                payload=normalized,
+            )
+        ),
+    )
     return leaf
 
 
@@ -207,6 +347,7 @@ def build_observational_leaf(
         role=role,
         media_type=media_type,
         payload=payload,
+        host_owned=False,
     )
 
 
@@ -215,13 +356,30 @@ def _validate_leaf(leaf: ObservationalLeaf, identity: object) -> None:
         raise GateEvidenceError("Gate input contains a non-leaf value")
     if not _same_identity(leaf.identity, identity):
         raise GateEvidenceError("Gate input contains cross-Case evidence")
+    _validate_leaf_metadata(
+        leaf_kind=leaf.leaf_kind,
+        role=leaf.role,
+        media_type=leaf.media_type,
+        host_owned=leaf.leaf_kind in _HOST_LEAF_KINDS,
+    )
     try:
         normalized = json.loads(leaf.payload_bytes)
     except (UnicodeError, ValueError, json.JSONDecodeError) as error:
         raise GateEvidenceError("leaf canonical payload cannot be decoded") from error
     if canonical_bytes(normalized) != leaf.payload_bytes:
         raise GateEvidenceError("leaf payload bytes are not canonical")
-    if digest_value(normalized) != leaf.digest:
+    if (
+        digest_value(
+            _leaf_artifact_value(
+                identity=leaf.identity,
+                leaf_kind=leaf.leaf_kind,
+                role=leaf.role,
+                media_type=leaf.media_type,
+                payload=normalized,
+            )
+        )
+        != leaf.digest
+    ):
         raise GateEvidenceError("leaf digest does not verify")
 
 
@@ -288,6 +446,35 @@ def _snapshot_value(value: object) -> dict[str, object]:
     }
 
 
+def _validated_snapshot_mapping(value: object) -> Mapping[str, object]:
+    if not isinstance(value, Mapping) or set(value) != {
+        "destination",
+        "directory_count",
+        "file_count",
+        "source_device",
+        "total_bytes",
+        "tree_digest",
+    }:
+        raise GateEvidenceError("Snapshot leaf payload fields are not exact")
+    if (
+        not isinstance(value["destination"], str)
+        or not value["destination"]
+        or not isinstance(value["tree_digest"], str)
+        or _DIGEST.fullmatch(value["tree_digest"]) is None
+        or any(
+            type(value[field]) is not int or value[field] < 0
+            for field in (
+                "directory_count",
+                "file_count",
+                "source_device",
+                "total_bytes",
+            )
+        )
+    ):
+        raise GateEvidenceError("Snapshot leaf payload is invalid")
+    return value
+
+
 def _event_value(event: object) -> dict[str, object]:
     from .host_broker import HostBrokerEvent
 
@@ -304,7 +491,8 @@ def _event_value(event: object) -> dict[str, object]:
 
 
 def _wire_digest(value: object) -> str:
-    return "sha256:" + hashlib.sha256(rpc.canonical_json_bytes(value)).hexdigest()
+    raw = value if type(value) is bytes else rpc.canonical_json_bytes(value)
+    return "sha256:" + hashlib.sha256(raw).hexdigest()
 
 
 def _transport_value(fact: object) -> dict[str, object]:
@@ -355,8 +543,19 @@ def _clean_process_value(execution: object, identity: object) -> dict[str, objec
         raise GateEvidenceError(
             "dirty or unavailable process facts cannot support a business Gate"
         )
+
+    def plain_value(value: object) -> object:
+        if isinstance(value, Mapping):
+            return {
+                key: plain_value(item)
+                for key, item in value.items()
+            }
+        if type(value) in {list, tuple}:
+            return [plain_value(item) for item in value]
+        return value
+
     try:
-        resource_readback = json.loads(canonical_bytes(dict(readback)))
+        resource_readback = json.loads(canonical_bytes(plain_value(readback)))
     except (ContractError, TypeError, ValueError) as error:
         raise GateEvidenceError("process readback is not canonical data") from error
     return {
@@ -366,6 +565,95 @@ def _clean_process_value(execution: object, identity: object) -> dict[str, objec
         "residual_processes": execution.residual_processes,
         "resource_readback": resource_readback,
     }
+
+
+def _case_execution_context(
+    case: object,
+    execution: object,
+) -> tuple[object, object, dict[str, object]]:
+    from .sandbox import RpcCase, SandboxExecution, WorkspaceBrokerCase
+
+    if not isinstance(case, (RpcCase, WorkspaceBrokerCase)):
+        raise GateEvidenceError(
+            "only materialized RPC or Workspace Broker Cases support Gates"
+        )
+    if not isinstance(execution, SandboxExecution):
+        raise GateEvidenceError("Gate bundle requires a SandboxExecution")
+    identity = case.identity
+    fact = case.materialized_input_fact
+    if (
+        execution.case_identity is None
+        or not _same_identity(execution.case_identity, identity)
+        or execution.channel_mode != identity.channel_mode
+        or execution.accepted_materialized_input_digest
+        != fact.materialized_input_digest
+        or fact.case_id != identity.case_id
+        or fact.channel_mode != identity.channel_mode
+    ):
+        raise GateEvidenceError(
+            "Case, execution and materialized input identity disagree"
+        )
+    return identity, fact, _clean_process_value(execution, identity)
+
+
+def capture_workspace_snapshot_leaf(
+    *,
+    session: object,
+    case: object,
+    execution: object,
+    destination: Path,
+    limits: object,
+) -> ObservationalLeaf:
+    """Capture one Host-only Snapshot leaf from the still-live Case session."""
+
+    from .sandbox import SandboxSession
+    from .snapshot import SnapshotError, SnapshotLimits, snapshot_workspace
+
+    if (
+        not isinstance(session, SandboxSession)
+        or session.state != "RAN"
+        or session.workspace_root_fd < 0
+        or not session.namespace_alive
+        or session._case is not case
+    ):
+        raise GateEvidenceError(
+            "Snapshot capture requires the exact live RAN SandboxSession"
+        )
+    if type(limits) is not SnapshotLimits:
+        raise GateEvidenceError("Snapshot capture requires exact limits")
+    identity, fact, process = _case_execution_context(case, execution)
+    if (
+        session.namespace_id != execution.namespace_id
+        or not _same_identity(session._case.identity, identity)
+    ):
+        raise GateEvidenceError(
+            "Snapshot session, Case and execution namespace disagree"
+        )
+    try:
+        snapshot_fact = snapshot_workspace(
+            session.workspace_root_fd,
+            Path(destination),
+            limits,
+        )
+    except SnapshotError as error:
+        raise GateEvidenceError(
+            f"safe Workspace Snapshot failed: {error.reason_code}"
+        ) from error
+    payload = {
+        "identity": _identity_value(identity),
+        "materialized_input_digest": fact.materialized_input_digest,
+        "namespace_id": execution.namespace_id,
+        "process_binding_digest": digest_value(process),
+        "snapshot": _snapshot_value(snapshot_fact),
+    }
+    return _new_leaf(
+        identity=identity,
+        leaf_kind="safe_workspace_snapshot",
+        role="workspace-snapshot",
+        media_type=_SNAPSHOT_MEDIA,
+        payload=payload,
+        host_owned=True,
+    )
 
 
 def _validate_broker_execution(execution: object, identity: object) -> None:
@@ -389,7 +677,8 @@ def _validate_broker_execution(execution: object, identity: object) -> None:
         raise GateEvidenceError("Broker Event set does not match Transport Fact")
     if fact.request_state == "no_request_eof":
         if (
-            fact.request_bytes_size != 0
+            fact.request_bytes_digest != _wire_digest(b"")
+            or fact.request_bytes_size != 0
             or fact.response_state != "not_applicable"
             or fact.intended_response_frame_digest is not None
             or fact.intended_response_frame_size != 0
@@ -417,39 +706,42 @@ def build_gate_scoped_leaf_bundle(
     *,
     case: object,
     execution: object,
-    snapshot_fact: object,
+    trusted_snapshot_leaf: ObservationalLeaf,
     additional_leaves: Sequence[ObservationalLeaf] = (),
 ) -> GateScopedLeafBundle:
     """Validate and select one exact same-Case raw business-leaf bundle."""
 
-    from .sandbox import RpcCase, SandboxExecution, WorkspaceBrokerCase
-
-    if not isinstance(case, (RpcCase, WorkspaceBrokerCase)):
+    identity, fact, process = _case_execution_context(case, execution)
+    if not isinstance(trusted_snapshot_leaf, ObservationalLeaf):
         raise GateEvidenceError(
-            "only materialized RPC or Workspace Broker Cases support Gates"
+            "Gate bundle requires a trusted Host Snapshot leaf"
         )
-    if not isinstance(execution, SandboxExecution):
-        raise GateEvidenceError("Gate bundle requires a SandboxExecution")
-    identity = case.identity
-    fact = case.materialized_input_fact
+    _validate_leaf(trusted_snapshot_leaf, identity)
+    snapshot_payload = trusted_snapshot_leaf.payload
     if (
-        execution.case_identity is None
-        or not _same_identity(execution.case_identity, identity)
-        or execution.channel_mode != identity.channel_mode
-        or execution.accepted_materialized_input_digest
+        trusted_snapshot_leaf.leaf_kind != "safe_workspace_snapshot"
+        or trusted_snapshot_leaf.role != "workspace-snapshot"
+        or trusted_snapshot_leaf.media_type != _SNAPSHOT_MEDIA
+        or not isinstance(snapshot_payload, Mapping)
+        or set(snapshot_payload)
+        != {
+            "identity",
+            "materialized_input_digest",
+            "namespace_id",
+            "process_binding_digest",
+            "snapshot",
+        }
+        or snapshot_payload["identity"] != _identity_value(identity)
+        or snapshot_payload["materialized_input_digest"]
         != fact.materialized_input_digest
-        or fact.case_id != identity.case_id
-        or fact.channel_mode != identity.channel_mode
+        or snapshot_payload["namespace_id"] != execution.namespace_id
+        or snapshot_payload["process_binding_digest"]
+        != digest_value(process)
     ):
         raise GateEvidenceError(
-            "Case, execution and materialized input identity disagree"
+            "trusted Snapshot leaf does not bind the exact execution"
         )
-
-    process = _clean_process_value(execution, identity)
-    snapshot_value = {
-        "identity": _identity_value(identity),
-        "snapshot": _snapshot_value(snapshot_fact),
-    }
+    _validated_snapshot_mapping(snapshot_payload["snapshot"])
     materialized_value = {
         "fact": _materialized_fact_value(fact),
         "identity": _identity_value(identity),
@@ -459,25 +751,19 @@ def build_gate_scoped_leaf_bundle(
             identity=identity,
             leaf_kind="process_exit_fact",
             role="process-exit-fact",
-            media_type="application/vnd.ghb.process-exit+json",
+            media_type=_PROCESS_MEDIA,
             payload=process,
+            host_owned=True,
         ),
         _new_leaf(
             identity=identity,
             leaf_kind="host_captured_bytes",
             role="materialized-episode-input",
-            media_type=(
-                "application/vnd.ghb.materialized-episode-input+json"
-            ),
+            media_type=_MATERIALIZED_MEDIA,
             payload=materialized_value,
+            host_owned=True,
         ),
-        _new_leaf(
-            identity=identity,
-            leaf_kind="safe_workspace_snapshot",
-            role="workspace-snapshot",
-            media_type="application/vnd.ghb.workspace-snapshot+json",
-            payload=snapshot_value,
-        ),
+        trusted_snapshot_leaf,
     ]
 
     if identity.channel_mode == "rpc":
@@ -495,21 +781,26 @@ def build_gate_scoped_leaf_bundle(
                 identity=identity,
                 leaf_kind="host_captured_bytes",
                 role="broker-transport-fact",
-                media_type="application/vnd.ghb.broker-transport+json",
+                media_type=_BROKER_TRANSPORT_MEDIA,
                 payload=_transport_value(transport),
+                host_owned=True,
             )
         )
-        for event in execution.broker_events:
+        for ordinal, event in enumerate(execution.broker_events, start=1):
             leaves.append(
                 _new_leaf(
                     identity=identity,
                     leaf_kind="host_captured_bytes",
-                    role=f"broker-event-{event.event_id}",
-                    media_type="application/vnd.ghb.broker-event+json",
+                    role=(
+                        f"broker-event-{ordinal:04d}-"
+                        f"{event.disposition}"
+                    ),
+                    media_type=_BROKER_EVENT_MEDIA,
                     payload={
                         "event": _event_value(event),
                         "identity": _identity_value(identity),
                     },
+                    host_owned=True,
                 )
             )
 
@@ -517,6 +808,16 @@ def build_gate_scoped_leaf_bundle(
         extra = tuple(additional_leaves)
     except TypeError as error:
         raise GateEvidenceError("additional leaves must be finite") from error
+    for leaf in extra:
+        _validate_leaf(leaf, identity)
+        if (
+            leaf.leaf_kind in _HOST_LEAF_KINDS
+            or leaf.media_type in _RESERVED_HOST_MEDIA
+            or _reserved_host_role(leaf.role)
+        ):
+            raise GateEvidenceError(
+                "additional leaf impersonates reserved Host evidence"
+            )
     leaves.extend(extra)
     for leaf in leaves:
         _validate_leaf(leaf, identity)
@@ -529,6 +830,167 @@ def build_gate_scoped_leaf_bundle(
     )
 
 
+def _broker_event_from_leaf(
+    leaf: ObservationalLeaf,
+    *,
+    ordinal: int,
+    identity: object,
+) -> Mapping[str, object]:
+    payload = leaf.payload
+    if (
+        not isinstance(payload, Mapping)
+        or set(payload) != {"event", "identity"}
+        or payload["identity"] != _identity_value(identity)
+        or not isinstance(payload["event"], Mapping)
+    ):
+        raise GateEvidenceError("Broker Event leaf payload is not exact")
+    event = payload["event"]
+    if set(event) != {
+        "disposition",
+        "event_id",
+        "policy_digest",
+        "request_digest",
+        "request_kind",
+        "result_digest",
+    }:
+        raise GateEvidenceError("Broker Event fields are not exact")
+    disposition = event["disposition"]
+    expected_role = f"broker-event-{ordinal:04d}-{disposition}"
+    if (
+        disposition not in {"allowed", "denied", "completed", "failed"}
+        or leaf.role != expected_role
+        or not isinstance(event["event_id"], str)
+        or re.fullmatch(r"broker-[0-9]{8}", event["event_id"]) is None
+        or not isinstance(event["request_kind"], str)
+        or not event["request_kind"]
+        or not isinstance(event["request_digest"], str)
+        or _DIGEST.fullmatch(event["request_digest"]) is None
+        or not isinstance(event["policy_digest"], str)
+        or _DIGEST.fullmatch(event["policy_digest"]) is None
+        or (
+            event["result_digest"] is not None
+            and (
+                not isinstance(event["result_digest"], str)
+                or _DIGEST.fullmatch(event["result_digest"]) is None
+            )
+        )
+        or (
+            disposition == "completed"
+            and event["result_digest"] is None
+        )
+        or (
+            disposition != "completed"
+            and event["result_digest"] is not None
+        )
+    ):
+        raise GateEvidenceError(
+            "Broker Event role, ordinal or fields are invalid"
+        )
+    return event
+
+
+def _validate_broker_leaf_closure(
+    *,
+    identity: object,
+    transport_payload: object,
+    event_leaves: Sequence[ObservationalLeaf],
+) -> None:
+    if not isinstance(transport_payload, Mapping):
+        raise GateEvidenceError("Broker Transport leaf payload is invalid")
+    expected_fields = {
+        "broker_event_digests",
+        "failure_origin",
+        "host_selected_mode",
+        "identity",
+        "intended_response_frame_digest",
+        "intended_response_frame_size",
+        "object_digest",
+        "reason_code",
+        "request_bytes_digest",
+        "request_bytes_size",
+        "request_state",
+        "response_bytes_written",
+        "response_state",
+    }
+    if (
+        set(transport_payload) != expected_fields
+        or transport_payload["identity"] != _identity_value(identity)
+        or transport_payload["host_selected_mode"] != "broker"
+        or not isinstance(
+            transport_payload["broker_event_digests"],
+            list,
+        )
+    ):
+        raise GateEvidenceError("Broker Transport fields are not exact")
+    unsigned = {
+        key: transport_payload[key]
+        for key in expected_fields
+        if key != "object_digest"
+    }
+    if (
+        not isinstance(transport_payload["object_digest"], str)
+        or _wire_digest(unsigned) != transport_payload["object_digest"]
+    ):
+        raise GateEvidenceError(
+            "Broker Transport payload digest does not verify"
+        )
+
+    events = tuple(
+        _broker_event_from_leaf(
+            leaf,
+            ordinal=index,
+            identity=identity,
+        )
+        for index, leaf in enumerate(event_leaves, start=1)
+    )
+    actual_digests = tuple(_wire_digest(event) for event in events)
+    expected_digests = tuple(
+        transport_payload["broker_event_digests"]
+    )
+    if (
+        actual_digests != expected_digests
+        or len(set(actual_digests)) != len(actual_digests)
+    ):
+        raise GateEvidenceError(
+            "Broker Event leaves do not close over Transport order"
+        )
+
+    request_state = transport_payload["request_state"]
+    if request_state == "no_request_eof":
+        if (
+            transport_payload["request_bytes_digest"] != _wire_digest(b"")
+            or transport_payload["request_bytes_size"] != 0
+            or events
+        ):
+            raise GateEvidenceError(
+                "Broker zero-call leaf closure is not empty"
+            )
+        return
+    if request_state != "decoded" or not events:
+        raise GateEvidenceError(
+            "Broker business leaf closure has no positive request"
+        )
+    dispositions = tuple(event["disposition"] for event in events)
+    if dispositions == ("denied",):
+        return
+    if dispositions not in {
+        ("allowed", "completed"),
+        ("allowed", "failed"),
+    }:
+        raise GateEvidenceError("Broker Event lifecycle is invalid")
+    first, second = events
+    for field in (
+        "event_id",
+        "policy_digest",
+        "request_digest",
+        "request_kind",
+    ):
+        if first[field] != second[field]:
+            raise GateEvidenceError(
+                "Broker Event lifecycle identity is inconsistent"
+            )
+
+
 def validate_gate_scoped_leaf_bundle(
     bundle: GateScopedLeafBundle,
 ) -> None:
@@ -539,21 +1001,22 @@ def validate_gate_scoped_leaf_bundle(
     required = {
         (
             "process_exit_fact",
-            "application/vnd.ghb.process-exit+json",
+            _PROCESS_MEDIA,
             "process-exit-fact",
         ): 0,
         (
             "host_captured_bytes",
-            "application/vnd.ghb.materialized-episode-input+json",
+            _MATERIALIZED_MEDIA,
             "materialized-episode-input",
         ): 0,
         (
             "safe_workspace_snapshot",
-            "application/vnd.ghb.workspace-snapshot+json",
+            _SNAPSHOT_MEDIA,
             "workspace-snapshot",
         ): 0,
     }
-    broker_transport_count = 0
+    broker_transport_payloads: list[object] = []
+    broker_event_leaves: list[ObservationalLeaf] = []
     for leaf in bundle.leaves:
         _validate_leaf(leaf, bundle.identity)
         payload = leaf.payload
@@ -567,11 +1030,15 @@ def validate_gate_scoped_leaf_bundle(
             required[key] += 1
         if (
             leaf.leaf_kind == "host_captured_bytes"
-            and leaf.media_type
-            == "application/vnd.ghb.broker-transport+json"
+            and leaf.media_type == _BROKER_TRANSPORT_MEDIA
             and leaf.role == "broker-transport-fact"
         ):
-            broker_transport_count += 1
+            broker_transport_payloads.append(payload)
+        if (
+            leaf.leaf_kind == "host_captured_bytes"
+            and leaf.media_type == _BROKER_EVENT_MEDIA
+        ):
+            broker_event_leaves.append(leaf)
         if leaf.role == "materialized-episode-input":
             if (
                 not isinstance(payload, Mapping)
@@ -586,15 +1053,49 @@ def validate_gate_scoped_leaf_bundle(
                 raise GateEvidenceError(
                     "materialized leaf and bundle input digest disagree"
                 )
+        if leaf.role == "workspace-snapshot":
+            if (
+                not isinstance(payload, Mapping)
+                or set(payload)
+                != {
+                    "identity",
+                    "materialized_input_digest",
+                    "namespace_id",
+                    "process_binding_digest",
+                    "snapshot",
+                }
+                or payload["identity"] != _identity_value(bundle.identity)
+                or payload["materialized_input_digest"]
+                != bundle.materialized_input_digest
+                or not isinstance(payload["namespace_id"], str)
+                or not payload["namespace_id"]
+                or not isinstance(payload["process_binding_digest"], str)
+                or _DIGEST.fullmatch(payload["process_binding_digest"])
+                is None
+            ):
+                raise GateEvidenceError(
+                    "Snapshot leaf and bundle binding disagree"
+                )
+            _validated_snapshot_mapping(payload["snapshot"])
     if any(count != 1 for count in required.values()):
         raise GateEvidenceError(
             "Gate bundle lacks one exact process/input/Snapshot leaf"
         )
-    if bundle.channel_mode == "rpc" and broker_transport_count != 0:
-        raise GateEvidenceError("RPC bundle contains Broker Transport")
-    if bundle.channel_mode == "broker" and broker_transport_count != 1:
+    if bundle.channel_mode == "rpc" and (
+        broker_transport_payloads or broker_event_leaves
+    ):
+        raise GateEvidenceError("RPC bundle contains Broker evidence")
+    if bundle.channel_mode == "broker" and len(
+        broker_transport_payloads
+    ) != 1:
         raise GateEvidenceError(
             "Broker bundle requires one exact Transport Fact"
+        )
+    if bundle.channel_mode == "broker":
+        _validate_broker_leaf_closure(
+            identity=bundle.identity,
+            transport_payload=broker_transport_payloads[0],
+            event_leaves=broker_event_leaves,
         )
 
 
