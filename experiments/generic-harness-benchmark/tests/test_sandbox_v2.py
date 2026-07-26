@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -288,9 +289,18 @@ class SandboxV2Tests(unittest.TestCase):
         )
 
     def test_partial_prefix_is_a_bounded_candidate_negative_fact(self):
-        execution = self.run_case(self.broker_case("partial_prefix"))
+        case = self.broker_case("partial_prefix")
+        with self.sandbox.fresh_case(case, self.closure) as session:
+            execution = session.run()
+            exchange = session._broker_exchange
         fact = execution.broker_transport_fact
 
+        self.assertEqual(
+            (exchange.request_present, exchange.response_present),
+            (False, False),
+        )
+        with self.assertRaises(self.sandbox.BrokerContractError):
+            replace(exchange, request_present=True)
         self.assertEqual(fact.request_state, "malformed")
         self.assertEqual(fact.request_bytes_size, 2)
         self.assertEqual(fact.reason_code, "truncated_frame")
@@ -303,13 +313,18 @@ class SandboxV2Tests(unittest.TestCase):
         )
 
     def test_invalid_arguments_fail_before_an_allowed_event(self):
-        execution = self.run_case(
-            self.broker_case(
-                "request_echo",
-                argument_type="integer",
-            )
+        case = self.broker_case(
+            "request_echo",
+            argument_type="integer",
         )
+        with self.sandbox.fresh_case(case, self.closure) as session:
+            execution = session.run()
+            exchange = session._broker_exchange
 
+        self.assertEqual(
+            (exchange.request_present, exchange.response_present),
+            (True, True),
+        )
         self.assertEqual(
             execution.broker_transport_fact.request_state,
             "decoded",
@@ -318,8 +333,46 @@ class SandboxV2Tests(unittest.TestCase):
             execution.broker_transport_fact.reason_code,
             "invalid_broker_arguments",
         )
+        self.assertEqual(
+            execution.broker_transport_fact.response_state,
+            "delivered",
+        )
         self.assertEqual(execution.broker_events, ())
         self.assertEqual(execution.failure.origin, "candidate")
+
+    def test_unexpected_response_encoding_failure_is_a_runner_fact(self):
+        case = self.broker_case("request_echo")
+        object.__setattr__(
+            case.policy.rules[0],
+            "result_literal",
+            "x" * 1_048_538,
+        )
+
+        with self.sandbox.fresh_case(case, self.closure) as session:
+            execution = session.run()
+            exchange = session._broker_exchange
+
+        self.assertEqual(
+            (exchange.request_present, exchange.response_present),
+            (True, True),
+        )
+        self.assertEqual(
+            execution.broker_transport_fact.reason_code,
+            "response_encoding_failed",
+        )
+        self.assertEqual(
+            execution.broker_transport_fact.failure_origin,
+            "runner",
+        )
+        self.assertEqual(
+            execution.broker_transport_fact.response_state,
+            "delivered",
+        )
+        self.assertEqual(execution.failure.origin, "runner")
+        self.assertEqual(
+            execution.failure.reason_code,
+            "broker_transport_failed",
+        )
 
     def test_direct_launcher_failure_has_no_broker_transport_fact(self):
         execution = self.run_case(

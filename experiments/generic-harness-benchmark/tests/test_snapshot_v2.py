@@ -165,6 +165,24 @@ class SnapshotV2Tests(unittest.TestCase):
         self.assertNotIn("handlers", parameters)
         self.assertNotIn("policy_digest", parameters)
 
+    def test_completed_literal_limit_applies_to_the_full_response(self) -> None:
+        accepted = self.broker.BrokerRule(
+            request_kind="boundary",
+            argument_types={},
+            action="return_literal",
+            result_literal="x" * 1_048_537,
+        )
+        policy = self.broker.FrozenBrokerPolicy(rules=(accepted,))
+
+        self.assertEqual(policy.rules, (accepted,))
+        with self.assertRaises(self.broker.BrokerContractError):
+            self.broker.BrokerRule(
+                request_kind="boundary",
+                argument_types={},
+                action="return_literal",
+                result_literal="x" * 1_048_538,
+            )
+
     def test_regular_tree_is_copied_from_held_root_fd(self) -> None:
         def populate(source: Path) -> None:
             (source / "a").mkdir()

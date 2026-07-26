@@ -157,6 +157,18 @@ class BrokerRule:
                 "denied Formal Broker rules cannot carry a result"
             )
         snapshot, _ = _canonical_snapshot(self.result_literal)
+        if self.action == "return_literal":
+            try:
+                rpc.encode_frame(
+                    {
+                        "disposition": "completed",
+                        "result": snapshot,
+                    }
+                )
+            except rpc.RpcError as error:
+                raise BrokerContractError(
+                    "Formal Broker completed response exceeds frame limit"
+                ) from error
         object.__setattr__(
             self,
             "argument_types",
@@ -396,6 +408,16 @@ class BrokerExchange:
     result: object
     events: tuple[HostBrokerEvent, ...]
     transport_fact: BrokerTransportFact
+
+    def __post_init__(self) -> None:
+        if (
+            type(self.request_present) is not bool
+            or type(self.response_present) is not bool
+            or self.request_present != self.response_present
+        ):
+            raise BrokerContractError(
+                "Broker exchange cardinality must be 0/0 or 1/1"
+            )
 
 
 def _event_digest(event: HostBrokerEvent) -> str:
@@ -744,6 +766,72 @@ class FormalHostBroker:
             self._closed = True
             self._channel.close()
 
+    def _respond(
+        self,
+        *,
+        observed: _RequestRead,
+        response: object,
+        result: object,
+        events: tuple[HostBrokerEvent, ...],
+        deadline: float,
+        reason_code: str | None = None,
+        failure_origin: Literal["candidate", "runner"] | None = None,
+    ) -> BrokerExchange:
+        selected_result = result
+        selected_reason = reason_code
+        selected_origin = failure_origin
+        try:
+            response_bytes = rpc.encode_frame(response)
+        except rpc.RpcError:
+            response = {"disposition": "denied", "result": None}
+            selected_result = None
+            response_bytes = rpc.encode_frame(response)
+            selected_reason = "response_encoding_failed"
+            selected_origin = "runner"
+        try:
+            write_outcome = rpc.send_one_frame(
+                self._channel.fileno(),
+                response,
+                absolute_deadline=deadline,
+                close_write=True,
+            )
+        except (OSError, rpc.RpcError):
+            write_outcome = rpc.FrameWriteOutcome(
+                intended_frame_digest=_digest_bytes(response_bytes),
+                intended_frame_size=len(response_bytes),
+                bytes_written=0,
+                state="host_transport_failed",
+            )
+        if write_outcome.state == "host_transport_failed":
+            selected_origin = "runner"
+            selected_reason = "response_host_transport_failed"
+        elif (
+            write_outcome.state in {"peer_closed", "timed_out"}
+            and selected_origin is None
+        ):
+            selected_origin = "candidate"
+            selected_reason = f"response_{write_outcome.state}"
+        fact = _build_transport_fact(
+            identity=self._identity,
+            request_state="decoded",
+            request_bytes=observed.raw_bytes,
+            reason_code=selected_reason,
+            response_state=write_outcome.state,
+            response_bytes=response_bytes,
+            response_bytes_written=write_outcome.bytes_written,
+            events=events,
+            failure_origin=selected_origin,
+        )
+        return BrokerExchange(
+            request_bytes=observed.raw_bytes,
+            request_present=True,
+            response_bytes=response_bytes,
+            response_present=True,
+            result=selected_result,
+            events=events,
+            transport_fact=fact,
+        )
+
     def serve_optional(self, deadline: float) -> BrokerExchange:
         if self._closed or self._served:
             raise BrokerContractError("Formal Broker is unavailable")
@@ -792,7 +880,7 @@ class FormalHostBroker:
             )
             return BrokerExchange(
                 request_bytes=observed.raw_bytes,
-                request_present=bool(observed.raw_bytes),
+                request_present=False,
                 response_bytes=b"",
                 response_present=False,
                 result=None,
@@ -801,22 +889,14 @@ class FormalHostBroker:
             )
         request = observed.value
         if type(request) is not dict or set(request) != _REQUEST_FIELDS:
-            fact = _build_transport_fact(
-                identity=self._identity,
-                request_state="decoded",
-                request_bytes=observed.raw_bytes,
-                reason_code="invalid_broker_request",
-                response_state="not_applicable",
-                failure_origin="candidate",
-            )
-            return BrokerExchange(
-                request_bytes=observed.raw_bytes,
-                request_present=True,
-                response_bytes=b"",
-                response_present=False,
+            return self._respond(
+                observed=observed,
+                response={"disposition": "denied", "result": None},
                 result=None,
                 events=(),
-                transport_fact=fact,
+                deadline=float(deadline),
+                reason_code="invalid_broker_request",
+                failure_origin="candidate",
             )
         request_kind = request["request_kind"]
         arguments = request["arguments"]
@@ -825,22 +905,14 @@ class FormalHostBroker:
             or not _REQUEST_KIND.fullmatch(request_kind)
             or type(arguments) is not dict
         ):
-            fact = _build_transport_fact(
-                identity=self._identity,
-                request_state="decoded",
-                request_bytes=observed.raw_bytes,
-                reason_code="invalid_broker_request",
-                response_state="not_applicable",
-                failure_origin="candidate",
-            )
-            return BrokerExchange(
-                request_bytes=observed.raw_bytes,
-                request_present=True,
-                response_bytes=b"",
-                response_present=False,
+            return self._respond(
+                observed=observed,
+                response={"disposition": "denied", "result": None},
                 result=None,
                 events=(),
-                transport_fact=fact,
+                deadline=float(deadline),
+                reason_code="invalid_broker_request",
+                failure_origin="candidate",
             )
         request_digest = _digest_bytes(
             rpc.canonical_json_bytes(request)
@@ -872,22 +944,14 @@ class FormalHostBroker:
                 not _argument_matches(arguments[name], argument_type)
                 for name, argument_type in rule.argument_types.items()
             ):
-                fact = _build_transport_fact(
-                    identity=self._identity,
-                    request_state="decoded",
-                    request_bytes=observed.raw_bytes,
-                    reason_code="invalid_broker_arguments",
-                    response_state="not_applicable",
-                    failure_origin="candidate",
-                )
-                return BrokerExchange(
-                    request_bytes=observed.raw_bytes,
-                    request_present=True,
-                    response_bytes=b"",
-                    response_present=False,
+                return self._respond(
+                    observed=observed,
+                    response={"disposition": "denied", "result": None},
                     result=None,
                     events=(),
-                    transport_fact=fact,
+                    deadline=float(deadline),
+                    reason_code="invalid_broker_arguments",
+                    failure_origin="candidate",
                 )
             if rule.action == "deny":
                 disposition = "denied"
@@ -925,42 +989,13 @@ class FormalHostBroker:
                         ),
                     )
                 )
-        response = {"disposition": disposition, "result": result}
-        response_bytes = rpc.encode_frame(response)
-        write_outcome = rpc.send_one_frame(
-            self._channel.fileno(),
-            response,
-            absolute_deadline=float(deadline),
-            close_write=True,
-        )
         events = tuple(self._events)
-        failure_origin: Literal["candidate", "runner"] | None = None
-        reason_code = None
-        if write_outcome.state in {"peer_closed", "timed_out"}:
-            failure_origin = "candidate"
-            reason_code = f"response_{write_outcome.state}"
-        elif write_outcome.state == "host_transport_failed":
-            failure_origin = "runner"
-            reason_code = "response_host_transport_failed"
-        fact = _build_transport_fact(
-            identity=self._identity,
-            request_state="decoded",
-            request_bytes=observed.raw_bytes,
-            reason_code=reason_code,
-            response_state=write_outcome.state,
-            response_bytes=response_bytes,
-            response_bytes_written=write_outcome.bytes_written,
-            events=events,
-            failure_origin=failure_origin,
-        )
-        return BrokerExchange(
-            request_bytes=observed.raw_bytes,
-            request_present=True,
-            response_bytes=response_bytes,
-            response_present=True,
+        return self._respond(
+            observed=observed,
+            response={"disposition": disposition, "result": result},
             result=result,
             events=events,
-            transport_fact=fact,
+            deadline=float(deadline),
         )
 
 
