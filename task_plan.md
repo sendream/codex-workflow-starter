@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 实施 | in_progress | Task 0 完成；方案 1A 规格与第三轮无上下文计划审查均 APPROVE；恢复 Task 1 TDD |
+| 8. Task 0–11 实施 | blocked | Task 1 `44d4c68` 全量回归通过但独立 review 发现 7 Important；行为修复明确，模块拆分与 brief 文件清单冲突，等待用户裁决 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -107,4 +107,4 @@
 
 ## Next Action
 
-按第三轮 APPROVE 结论恢复 Task 1 TDD；先生成 Task 1 brief，由全新实现代理完成 RED→GREEN，再由不同代理审查。
+裁决 Task 1 是否允许新增 codec/FD-I/O/Closure 内部模块；确认后原实现代理修复 review findings，重新测试并做 scoped re-review。

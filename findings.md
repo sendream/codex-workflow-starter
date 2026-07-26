@@ -32,6 +32,7 @@
 | P-F21 | I2 是 Suite 发布后的复核证据，若同时被列为 Suite Authority role，则缺失和存在两种状态都无法合法发证；Verifier 还必须共享同进程 mutex，Gate Policy 只能冻结 leaf selector 而非运行后 digest。 | HEAD `885c44c` 第二轮无上下文计划审查 | I2 从 Authority tree 移出并以独立 post-Suite bytes 验证；Task 8 加 `process_mutex`；limits/I2 Base-Head/Gate selector RED 已补齐；等待第三轮复审 |
 | P-F22 | I2 虽然不能进入已冻结的 Suite Authority，但若六字段 Attestation 只绑定 Verifier B 实现摘要，合法 I2 Record 可被替换而 Attestation 不变。 | 第二轮修订后的跨对象闭包复核 | 将六字段末项明确为 `verified_generation_result_digest`；该结果摘要传递绑定 I2、Authority、Closure、Verifier 实现及有序 Gate/Claim 结果，并增加替换与错用实现摘要负例 |
 | P-F23 | 计划修订是否仍存在接口不可达、状态循环或 Phase 1B 越界，不能由主线程自评替代。 | HEAD `1becac3` 第三轮无上下文计划审查 | Verdict=APPROVE；无 Critical/Important，允许恢复 Task 1 TDD；实施必须保持 reviewer 列出的六项停止条件 |
+| P-F24 | Task 1 行为测试全绿仍不足以证明 Formal Namespace 安全：独立审查复现 fork 子进程可复用父 RunLease，并发现 replacement 环漏检、close/publish 竞态、poison 误分类、Crosswalk TOCTOU 与边界测试缺口；2674 行 TCB 还导致写入/恢复语义漂移。 | `44d4c68` Task 1 diff、独立 task review、主线程 143/143 复验 | 6 个行为/测试缺陷进入原实现代理 fix loop；“拆成 codec/FD-I/O/Closure 内部模块”与 Task 1 单生产文件清单冲突，先由用户裁决 |
 
 ## Decisions
 
