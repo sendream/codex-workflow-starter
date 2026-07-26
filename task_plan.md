@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 实施 | in_progress | Task 1 fix round 1 提交 `b2045ed`；独立复审确认 5/7 addressed，fork 后 mutex recovery 与 Suite 结构漂移 invalidation 仍开放，进入 fix round 2 |
+| 8. Task 0–11 实施 | in_progress | Task 1 在 `abbbf88` 完成；两轮修复后 7/7 Important 均经 scoped re-review addressed，进入 Task 2 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -93,6 +93,7 @@
 | formal-namespace-plan-review-2 | `885c44c53fe84bcc97796bd7e2c8138d385b2f4c` | block | I2 Authority 循环、同进程 mutex、limits/I2 exact binding、Gate selector/digest 时序 | 已最小修订计划，等待第三轮无上下文复审 |
 | formal-namespace-plan-review-3 | `1becac3e6568b664b444dec1548a7c426411fbec` | approve | 无 Critical/Important；保持 process_mutex→flock、post-Suite I2、same-handle Verifier、零模型/Phase 1B blocked | 恢复 Task 1 TDD |
 | task-1-fix-round-1-rereview | `b2045eda15fe9214b3219f3705e903b26cf46e11` | block | 5/7 addressed；fork 子进程 recovery 仍可能复用继承的 locked `RLock`，Suite 结构漂移仍未永久 invalidate handle | 原实现代理进入 fix round 2；Task 2 继续阻塞 |
+| task-1-fix-round-2-rereview | `abbbf88e9c46b067d8fdf8d99ac4d74027013280` | approve | 2/2 剩余 finding addressed；fix diff 无新 Critical/Important | Task 1 complete；进入 Task 2 |
 
 ## Final Evidence Ledger
 
@@ -108,4 +109,4 @@
 
 ## Next Action
 
-原 Task 1 实现代理进入 fix round 2：先固化 fork-with-held-mutex recovery 和 Suite 结构漂移两个 RED，再做最小修复、追加报告并提交；随后再次 scoped re-review。
+生成 Task 2 brief，由全新实现代理按 TDD 冻结 Sandbox Runtime Closure；完成后交由不同代理独立审查。
