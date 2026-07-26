@@ -52,7 +52,10 @@
 - `runner/shared/canonical.py`：A/B 唯一允许共享的 canonical JSON 与 SHA-256 primitive。
 - `runner/calibration/revocation.py`：撤销解析、入口拒绝和 historical replay 降级。
 - `runner/calibration/generation.py`：Authority Digest、exact-key Suite Manifest 和 I2 Review 绑定；不再包含目录状态机。
-- `runner/calibration/formal_namespace.py`：Host-owned root/lock handle、direct-final publisher、RunLease、Run/Generation Index 和 bounded Closure。
+- `runner/calibration/formal_namespace.py`：Task 1 的稳定公共 facade、Host-owned handle/RunLease 生命周期和公开 API；不承载重复的 record、FD-I/O 或 Closure 实现。
+- `runner/calibration/_formal_records.py`：Formal reservation、Artifact、run/generation index 的 exact record codec 与单一契约定义。
+- `runner/calibration/_formal_io.py`：held root/lock、`process_mutex→flock`、direct-final FD I/O、stable read 和 Root limit 原语。
+- `runner/calibration/_formal_closure.py`：Run/Generation Closure、poison 分类、replacement graph 和 recovery 分析。
 - `runner/calibration/runtime_closure.py`：发现、冻结和验证 Sandbox Runtime Closure。
 - `runner/calibration/rpc.py`：Sandbox 所需的单帧 JSON；Task 5 完成全部畸形输入与 provenance 语义。
 - `runner/calibration/sandbox.py`：systemd scope、Bubblewrap argv、Fresh Executor、进程清理和资源事实。
@@ -223,10 +226,15 @@ git commit -m "fix(ghb): revoke unsafe calibration v1"
 
 **Files:**
 - Create: `experiments/generic-harness-benchmark/runner/calibration/formal_namespace.py`
+- Create: `experiments/generic-harness-benchmark/runner/calibration/_formal_records.py`
+- Create: `experiments/generic-harness-benchmark/runner/calibration/_formal_io.py`
+- Create: `experiments/generic-harness-benchmark/runner/calibration/_formal_closure.py`
 - Create: `experiments/generic-harness-benchmark/tests/test_formal_namespace_v2.py`
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/generation.py`
 - Modify: `experiments/generic-harness-benchmark/tests/test_generation_v2.py`
 - Keep unchanged: `experiments/generic-harness-benchmark/runner/shared/canonical.py` for v1/general idempotent artifacts; Formal v2 must not call its `write_once_json_at()`.
+
+`formal_namespace.py` remains the only public import surface and re-exports only the interfaces listed below. The three `_formal_*` modules are private implementation units, may not add public API or new domain Schema, and must not duplicate codec/validation logic between write and recovery paths. This decomposition is the user-approved resolution of the Task 1 review finding that the 2674-line security TCB was not independently reviewable.
 
 **Interfaces:**
 - Consumes: frozen Authority files, exact Runtime/Schema/Suite values and a Host-provisioned single-campaign root.

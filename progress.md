@@ -5,10 +5,10 @@
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
 - Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
-- Phase 1A v2 implementation: `task-1-review-fix-decision`
+- Phase 1A v2 implementation: `task-1-fix-round-1`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 用户裁决 Task 1 是否允许新增 codec/FD-I/O/Closure 内部模块；随后原实现代理按 review findings 进入 fix round 1。
+- Next Action: 原 Task 1 实现代理按方案 1 修复 7 个 Important；每项先取得 RED，再最小修复并追加报告。
 
 ## Workflow Trace
 
@@ -66,14 +66,14 @@
 | Formal Namespace plan remediation round 2 closure | pass | 六字段 Attestation 改为传递绑定 `VerifiedGenerationResult`，从而覆盖 post-Suite I2 Record、Authority、Closure 与 Gate/Claim 结果 |
 | Formal Namespace plan review round 3 | pass | `1becac3` 无上下文审查 APPROVE；无 Critical/Important 阻断项，可恢复 Task 1 TDD |
 | Task 1 implementation | needs-fixes | `44d4c68`；主线程复验 focused 40/40、migration 14/14、full GHB 143/143，但独立 review 发现 7 Important、1 Minor |
-| Task 1 review decision | blocked | 6 个行为缺陷可直接修；2674 行 TCB 拆分要求与 Task 1 单生产文件清单冲突，等待用户裁决 |
+| Task 1 review decision | pass | 用户选择方案 1；允许公共 facade + `_formal_records/_formal_io/_formal_closure` 三个私有内部模块 |
 
 ## Requirement Reconciliation
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
 | P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Task 0 complete；Tasks 2–3 pending | implementation-in-progress |
-| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Task 1 已实现并全量回归，但独立审查发现 load-bearing findings；等待模块边界裁决后修复 | review-fix-decision |
+| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Task 1 已实现并全量回归，但独立审查发现 load-bearing findings；方案 1 已批准，进入 fix round 1 | implementation-fix-round-1 |
 | P7 | 保持低税、后置平台和 Phase 1B | 边界持续生效 | enforced |
 | P8 | TDD、文件、接口、命令、预期、commit | 方案 1 已启动 | implementation-in-progress |
 
