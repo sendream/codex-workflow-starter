@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–5 complete；Task 5 的 1 Critical + 3 Important 经一轮 TDD 修复并由原 reviewer 批准；下一步 Task 6 |
+| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–6 complete；Task 6 经两轮 TDD 修复关闭真实输入/Oracle、Workspace Snapshot、可写 seed、I0 语义和 FD identity；原 reviewer 批准，主线程 full 344/344；下一步 Task 7 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -109,6 +109,9 @@
 | task-4a-fix-round-1-rereview | `036ded7` | approve | 两项均 addressed；Broker 强制 `0/0|1/1`，超限 policy 构造期拒绝且运行期结构化闭合；无新 Critical/Important | Task 4A complete；进入 Task 5 |
 | task-5-implementation-review | `c00659a` | block | 1 Critical + 3 Important：OOB/未连接 endpoint 双向误归因、超长整数裸异常、execution row 语义可篡改、正向 Broker fact 被非 transport failure 污染 | 原实现代理以真实 socket/变异/组合 RED 进入 fix round 1 |
 | task-5-fix-round-1-rereview | `ee9c4e7` | approve | 四项全部 ADDRESSED；无新 Critical/Important；主线程 full 286/286 | Task 5 complete；进入 Task 6 |
+| task-6-implementation-review | `bf2afe3` | block | 2 Critical + 4 Important + 1 Minor：真实 Case 输入未进入 Candidate、Critical controls 同源硬编码、sealed FD/path/provenance/identity 与 AST 边界不完整 | 原实现代理进入 fix round 1；Task 7 继续阻塞 |
+| task-6-fix-round-1-rereview | `de44f14` | block | 主体 finding 已关闭，但 K-C02 Snapshot 与 Candidate workspace 断开、workspace seed 被反向改成只读、四个 I0 Public/Oracle 语义失配 | 多视角审核冻结最小边界，原实现代理进入 fix round 2 |
+| task-6-fix-round-2-rereview | `0b0c307` | approve | 同 Case/Popen 前 seed 摘要与 cleanup 后 Snapshot、只读 Public/treatment + 可写 seed、I0 good/bad、K-C03 config、FD/dev/inode/offset 均闭合；focused 101/101、主线程 full 344/344 | Task 6 complete；进入 Task 7 |
 
 ## Final Evidence Ledger
 
@@ -124,4 +127,4 @@
 
 ## Next Action
 
-按已批准计划以 TDD 实施 Task 6 的 Authority 拆分与独立 Critical Oracle；Tasks 0–5 已完成，Phase 1B 和模型 Trial 继续禁止。
+按已批准计划以 TDD 实施 Task 7 的 Gate-scoped raw-leaf bundle 与 Evaluator A；Tasks 0–6 已完成，Phase 1B 和模型 Trial 继续禁止。

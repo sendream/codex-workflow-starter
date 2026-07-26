@@ -51,6 +51,7 @@
 | P-F40 | Task 4A 初稿仍把 runtime FD 当稳定证据、提前加入通用 Workspace Candidate/Envelope，并让 callable Broker、response taxonomy 与后续 Task 职责重叠；这些问题会造成不可重算证据和新的流程税。 | Task 4A 协议、Assurance、范围成本三路定向复审及两轮 scoped re-review | 最终合同拆为 `BrokerProbeCase`、Task 6 `WorkspaceBrokerCase`、publishable `MaterializedEpisodeInputFact` 和 Task 7 Gate-scoped raw-leaf bundle；Formal/Diagnostic Broker 分离，三路终审均 PASS |
 | P-F41 | Task 4A 初始实现虽然 247/247 全绿，仍允许 partial/semantic-invalid Broker 请求形成 `1/0`，且只校验 literal 本身而非 completed response envelope；测试通过不能替代协议不变量审查。 | `68a758c` 独立实现审查；Fix RED 为 Sandbox 2 failures + 1 error、Snapshot 1 failure；`036ded7` 后 249/249 | `BrokerExchange` 强制 `0/0|1/1`；完整非法请求写规范 deny response；completed envelope 构造期拒绝超限、运行期异常形成 runner-owned Fact；原 reviewer 复审 APPROVED |
 | P-F42 | Task 5 初始实现 280/280 全绿仍可被 Candidate OOB 洗成 Runner infra/replacement，也能把 Candidate row 篡改为 excluded/inconclusive；超长整数与非 transport Broker 后置失败还会绕过结构化归因。 | `c00659a` 独立审查；真实 OOB/unconnected socket、5000 位整数、7-row mutation、正向 Fact + kernel/launcher 组合 RED | `ee9c4e7` 以 endpoint establishment、parser 归一、九字段精确语义和 Candidate-only post-process annotation 修复；原 reviewer复审 APPROVED，主线程 full 286/286 |
+| P-F43 | Task 6 初稿和首轮修复即使全量测试全绿，仍可能只重放同源真值：真实输入未进入 Candidate、Critical controls 由测试字典造数、K-C02 Snapshot 与 Candidate workspace 断开、workspace seed 被误设只读、I0 Public/Oracle 失配；同字节替代 memfd 还可绕过 accepted FD identity。 | `bf2afe3`、`de44f14` 两轮独立审查；32 个真实 sandbox episode、same-workspace snapshot、I0 good/bad、FD/dev/inode/offset swap RED；最终主线程 full 344/344 | `0b0c307` 将 Public/treatment 只读与 seed 可写分离，before 绑定 Popen 前 sealed seed、after 绑定 cleanup 后同 session workspace，Critical/I0 均由真实 observation 判定；原 reviewer最终 APPROVED |
 
 ## Decisions
 
@@ -70,6 +71,7 @@
 | P-D12 | 方案 1A 将 Host writer 纳入 TCB，业务文件采用 direct-final `O_EXCL`，并以 RunLease + exact Closure 隔离部分运行。 | 用户确认后闭合无特权实现和威胁主张，不引入 privileged broker。 |
 | P-D13 | 在 Task 4 与 Task 5 之间新增 Task 4A，采用 Host-frozen 单 FD 双模式；Task 4A 只闭合 transport/lifecycle/evidence，不建设通用工具平台。 | 保持现有 Runtime Closure 和单帧+EOF；真实接入 Host Broker，同时把运行时与维护税控制在 Sandbox/Supervisor/RPC/Broker 的有限改动。 |
 | P-D14 | Task 4A 只实现 fixed `BrokerProbeCase`；`WorkspaceBrokerCase`/materialized input 与 Gate bundle 分别后置到 Tasks 6/7。 | 关闭当前集成阻断，同时避免为尚无消费者的通用 Candidate 和第二层 Evidence Envelope 提前缴税。 |
+| P-D15 | Task 6 只产出 Case-bound raw facts、真实 observation 和 test-local Critical snapshot；正式 `host_captured_bytes`、Gate-scoped leaf bundle 和 Claim 仍由 Task 7 持有。 | 修复 Oracle/Workspace 真实性时不提前复制 Task 7 Evidence/Gate 责任，保持单一 Authority 链和低流程税。 |
 
 ## External Evidence Check
 
@@ -81,7 +83,7 @@
 ## Deferred Risks
 
 - Task 1 formal directory layout 暂停：同 UID Host tamper 威胁与无特权目录 API 不相容。
-- Tasks 0–5 已完成；Task 5 的 1 Critical + 3 Important 经一轮 TDD 修复并独立复审通过，Task 6 可开始。
+- Tasks 0–6 已完成；Task 6 经两轮 TDD 修复和原 reviewer 终审通过，主线程 full 344/344；Task 7 可开始。
 - Workspace file-count Host monitor 是本地实验控制，不构成恶意内核或完整 DoS 保证。
 - 四个 Critical Oracle 的 I2 复核仍未发生。
 - Evaluator/Verifier/Sandbox/其余 Task 未获得组织独立审阅，因此全局 M0 固定为 false。
