@@ -24,6 +24,8 @@
 - 每个 Hidden Case 默认使用全新 Namespace、Process、`/tmp` 和 Workspace；Phase 1A v2 拒绝 `stateful_case_sequence=true`。
 - Candidate 看不到仓库、`.agent-state`、Hidden Oracle、Runner-private、Canary、其他 Task/Arm、Attestation Source 或宿主路径。
 - Candidate 进程不得继承目录 FD、Oracle FD、State Root FD 或 Attestation FD；仅允许 stdio 和当前任务明确声明的一个 RPC/Broker FD。
+- 每个 Case 的任务 FD 模式由 Host 在 `exec` 前冻结为 `rpc` 或 `broker`，单个 Case 内不得协商、切换或多帧复用；同一 Task 的五个 Arm 必须使用相同 mode/policy/case matrix。
+- `rpc-mode` 严格 `1 request / 1 response`；`broker-mode` 只允许 `0/0` 或 `1/1`，且零调用必须由 Host-owned clean-EOF `BrokerTransportFact` 证明，不能由空 Event 列表推导。
 - Runtime Closure、资源控制、Snapshot、Broker、Evaluator/Verifier 或 Authority 输入任何必要项为 unavailable、missing、conflicted 或 invalid 时，`instrument_integrity` 不得为 pass。
 - Evaluator A 与 Verifier B 只能共享 canonical JSON、四个 Schema 数据文件、declarative Registry 数据和 SHA-256 primitive；不得共享可执行 Predicate、Gate、Claim、Attestation 或状态派生 helper。
 - 本计划不实现模型 Trial、Phase 1B、M1/M2、Evolver、Repair、Counterfactual Replay、Probation、数据库、OpenTelemetry 或 starter-pack 改造。
@@ -57,12 +59,12 @@
 - `runner/calibration/_formal_io.py`：held root/lock、`process_mutex→flock`、direct-final FD I/O、stable read 和 Root limit 原语。
 - `runner/calibration/_formal_closure.py`：Run/Generation Closure、poison 分类、replacement graph 和 recovery 分析。
 - `runner/calibration/runtime_closure.py`：发现、冻结和验证 Sandbox Runtime Closure。
-- `runner/calibration/rpc.py`：Sandbox 所需的单帧 JSON；Task 5 完成全部畸形输入与 provenance 语义。
-- `runner/calibration/sandbox.py`：systemd scope、Bubblewrap argv、Fresh Executor、进程清理和资源事实。
-- `runner/calibration/sandbox_supervisor.py`：Sandbox 内的可信父进程；向 Host 传递 Workspace Root FD，不把控制 FD 传给 Candidate。
+- `runner/calibration/rpc.py`：Sandbox 所需的单帧 JSON、绝对 deadline 读写；Task 5 完成全部畸形输入与 provenance 语义。
+- `runner/calibration/sandbox.py`：systemd scope、Bubblewrap argv、Host-frozen
+  `RpcCase|BrokerProbeCase|WorkspaceBrokerCase`、Fresh Executor、进程清理和资源事实。
+- `runner/calibration/sandbox_supervisor.py`：Sandbox 内的可信父进程；向 Host 传递 Workspace Root FD，按冻结模式启动 Candidate，不把控制 FD 传给 Candidate。
 - `runner/calibration/snapshot.py`：`openat2` 优先的 descriptor-relative Workspace Snapshot。
-- `runner/calibration/host_broker.py`：Host-owned Tool Request/Refusal/Result Event。
-- `runner/calibration/rpc.py`：1 MiB、单请求单响应、data-only JSON 协议。
+- `runner/calibration/host_broker.py`：Host-owned Tool Request/Refusal/Result Event 和零/一次调用 `BrokerTransportFact`。
 - `runner/calibration/evaluator_a.py`：从原始输入生成候选 Gate/Claim。
 - `runner/verifier/predicates_v2.py`：与 Evaluator A 独立的 Predicate 实现。
 - `runner/verifier/formal_closure.py`：从 held root FD 独立重建并验证 generation-index Closure。
@@ -923,6 +925,331 @@ git commit -m "feat(ghb): capture safe workspace evidence"
 
 ---
 
+### Task 4A: Close the single-FD dual-mode Candidate lifecycle
+
+**Files:**
+- Modify: `experiments/generic-harness-benchmark/runner/calibration/sandbox.py`
+- Modify: `experiments/generic-harness-benchmark/runner/calibration/sandbox_supervisor.py`
+- Modify: `experiments/generic-harness-benchmark/runner/calibration/rpc.py`
+- Modify: `experiments/generic-harness-benchmark/runner/calibration/host_broker.py`
+- Modify: `experiments/generic-harness-benchmark/tests/test_sandbox_v2.py`
+- Modify: `experiments/generic-harness-benchmark/tests/test_snapshot_v2.py`
+
+**Interfaces:**
+- Consumes: the existing frozen Runtime Closure, one Host-selected
+  `RpcCase | BrokerProbeCase`, one absolute case deadline and one canonical
+  `FrozenBrokerPolicy`.
+- Produces: `fresh_case(case, closure, ...) -> SandboxSession`; `SandboxExecution.channel_mode`; `SandboxExecution.broker_transport_fact`; mode-scoped `1/1` RPC or `0/0|1/1` Broker exchange bound to the existing process/Snapshot lifecycle.
+
+- [ ] **Step 1: Write failing real-Sandbox mode tests**
+
+Add integration tests whose expected values are hand-written and whose Candidate
+helpers run in the real Bubblewrap lifecycle:
+
+```python
+def test_host_freezes_mutually_exclusive_rpc_and_broker_modes(self):
+    rpc_execution = run_rpc_case(counter_case())
+    broker_execution = run_broker_case(tool_request_case("echo"))
+    self.assertEqual(rpc_execution.channel_mode, "rpc")
+    self.assertEqual(broker_execution.channel_mode, "broker")
+    self.assertEqual(rpc_execution.broker_events, ())
+    self.assertEqual(
+        broker_execution.broker_transport_fact.request_state,
+        "decoded",
+    )
+
+def test_broker_mode_never_receives_a_case_request(self):
+    execution = run_broker_case(candidate_waiting_for_case_request())
+    self.assertEqual(execution.failure.origin, "candidate")
+    self.assertEqual(execution.failure.reason_code, "candidate_timeout")
+    self.assertEqual(broker_dispatch_count(), 0)
+
+def test_rpc_mode_never_dispatches_a_broker_shaped_response(self):
+    execution = run_rpc_case(broker_shaped_response_case())
+    self.assertEqual(execution.failure.origin, "candidate")
+    self.assertEqual(broker_dispatch_count(), 0)
+```
+
+The production change each test catches is a Host dispatcher that auto-detects
+mode from Candidate bytes or accidentally instantiates both protocols.
+
+- [ ] **Step 2: Run the focused tests and verify RED**
+
+Run:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 \
+PYTHONPATH=experiments/generic-harness-benchmark/runner \
+python3 -m unittest discover \
+  -s experiments/generic-harness-benchmark/tests \
+  -p 'test_sandbox_v2.py' -v
+```
+
+Expected: the new tests FAIL because `fresh_case()` accepts only
+`CaseRequest`, `SandboxSession.run()` always sends Host-first RPC and the
+Supervisor Candidate always waits for it.
+
+- [ ] **Step 3: Add a Host-owned discriminated Case contract**
+
+Implement frozen, exact constructors:
+
+```python
+@dataclass(frozen=True, slots=True)
+class CaseIdentity:
+    generation: str
+    run_id: str
+    case_id: str
+    channel_mode: Literal["rpc", "broker"]
+    channel_contract_digest: str
+
+@dataclass(frozen=True, slots=True)
+class RpcCase:
+    identity: CaseIdentity
+    request: CaseRequest
+
+@dataclass(frozen=True, slots=True)
+class BrokerRule:
+    request_kind: str
+    argument_types: Mapping[str, Literal[
+        "null", "boolean", "integer", "number",
+        "string", "array", "object",
+    ]]
+    action: Literal["deny", "return_literal"]
+    result_literal: object | None
+
+@dataclass(frozen=True, slots=True)
+class FrozenBrokerPolicy:
+    rules: tuple[BrokerRule, ...]
+    policy_digest: str
+
+@dataclass(frozen=True, slots=True)
+class BrokerProbeCase:
+    identity: CaseIdentity
+    probe_behavior: Literal[
+        "clean_eof",
+        "request_echo",
+        "wait_for_case_request",
+        "exit_nonzero",
+        "partial_prefix",
+    ]
+    policy: FrozenBrokerPolicy
+```
+
+`CaseIdentity.channel_contract_digest` is recomputed by a single
+`build_case_identity()` constructor from the canonical protocol version, mode,
+cardinality, frame/depth limits, fixed probe behavior and Broker policy digest
+where applicable. It does not trust a caller-provided digest.
+
+`FrozenBrokerPolicy.policy_digest` is recomputed from canonical rules.
+Rules have unique kinds, exact argument keys/types, canonical literal results
+and no arbitrary Python callable. Invalid kind/arguments fail before an
+`allowed` Event. The only Formal actions are deny and return-literal, so
+Candidate data cannot trigger arbitrary Host code.
+
+`fresh_case()` accepts only `RpcCase | BrokerProbeCase` in Task 4A. The selected mode is
+encoded in the Host→Supervisor launch contract before Candidate `exec`; no
+Candidate frame or payload can change it. `rpc-mode` retains the current
+Host-first state machine. `broker-mode` launches only the fixed
+`broker_probe_v1` Supervisor entrypoint and does not send `CaseRequest` on the
+task FD. `probe_behavior` is a Host-selected closed test-helper enum encoded in
+the Supervisor launch contract, not a Candidate payload or general entrypoint.
+Arbitrary module/path/behavior values are rejected. General Workspace
+Candidate materialization is deliberately absent from Task 4A and belongs to
+Task 6.
+
+- [ ] **Step 4: Run the focused mode tests and verify GREEN**
+
+Run the Step 2 command.
+
+Expected: the new mode-separation tests and all pre-existing Sandbox tests PASS;
+the Runtime Closure still exposes stdio plus exactly one declared
+`task_rpc_or_broker` inherited capability.
+
+- [ ] **Step 5: Write failing zero-call, deadline and provenance tests**
+
+Add real lifecycle tests:
+
+```python
+def test_clean_zero_request_is_a_positive_host_transport_fact(self):
+    execution = run_broker_case(clean_no_tool_case())
+    fact = execution.broker_transport_fact
+    self.assertEqual(fact.request_state, "no_request_eof")
+    self.assertEqual(fact.request_bytes_size, 0)
+    self.assertEqual(fact.response_state, "not_applicable")
+    self.assertEqual(execution.broker_events, ())
+    self.assertIsNone(execution.failure)
+
+def test_nonzero_exit_before_request_is_not_clean_no_call(self):
+    execution = run_broker_case(exit_before_request_case(7))
+    self.assertEqual(execution.broker_transport_fact.request_state, "no_request_eof")
+    self.assertEqual(execution.failure.origin, "candidate")
+    self.assertEqual(execution.failure.reason_code, "candidate_nonzero_exit")
+
+def test_pre_channel_failure_never_fabricates_clean_no_call(self):
+    execution = run_broker_case(broker_init_failure_case())
+    self.assertIsNone(execution.broker_transport_fact)
+    self.assertEqual(execution.failure.origin, "runner")
+```
+
+Also cover one denied request, one completed request, a JSON `null` literal
+result and one partial-prefix fail-closed case. Add direct launcher, Supervisor
+handshake and Broker-init pre-channel failures; all three must leave
+`broker_transport_fact=None` and must not produce `no_request_eof`. Task 7/10,
+where Gate-input construction actually exists, own the assertion that these
+failures cannot enter it. The full malformed/extra-frame, peer-close,
+endpoint-fault and Crosswalk matrix belongs to Task 5.
+
+- [ ] **Step 6: Run the focused tests and verify RED**
+
+Run:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=experiments/generic-harness-benchmark/runner \
+python3 -m unittest discover -s experiments/generic-harness-benchmark/tests \
+  -p 'test_sandbox_v2.py' -v
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=experiments/generic-harness-benchmark/runner \
+python3 -m unittest discover -s experiments/generic-harness-benchmark/tests \
+  -p 'test_snapshot_v2.py' -v
+```
+
+Expected: the new tests FAIL because the existing callable Broker rejects
+prefix EOF, no bounded Transport Fact exists and Host response writes have no
+absolute deadline.
+
+- [ ] **Step 7: Implement the bounded Broker exchange and Host fact**
+
+Add:
+
+```python
+@dataclass(frozen=True, slots=True)
+class BrokerTransportFact:
+    identity: CaseIdentity
+    host_selected_mode: Literal["broker"]
+    request_state: Literal[
+        "no_request_eof", "decoded", "malformed",
+        "oversized", "extra", "timed_out",
+    ]
+    request_bytes_digest: str
+    request_bytes_size: int
+    reason_code: str | None
+    response_state: Literal[
+        "not_applicable", "delivered", "peer_closed",
+        "host_transport_failed", "timed_out",
+    ]
+    intended_response_frame_digest: str | None
+    intended_response_frame_size: int
+    response_bytes_written: int
+    broker_event_digests: tuple[str, ...]
+    failure_origin: Literal["candidate", "runner"] | None
+    object_digest: str
+
+@dataclass(frozen=True, slots=True)
+class BrokerExchange:
+    request_bytes: bytes
+    request_present: bool
+    response_bytes: bytes
+    response_present: bool
+    result: object
+    events: tuple[HostBrokerEvent, ...]
+    transport_fact: BrokerTransportFact
+
+@dataclass(frozen=True, slots=True)
+class FrameWriteOutcome:
+    intended_frame_digest: str
+    intended_frame_size: int
+    bytes_written: int
+    state: Literal[
+        "delivered", "peer_closed", "host_transport_failed", "timed_out",
+    ]
+```
+
+Rename the existing arbitrary-callable primitive to `DiagnosticHostBroker`;
+it remains available only to its low-level diagnostic tests. Add
+`FormalHostBroker(policy: FrozenBrokerPolicy)` with no callable constructor or
+compatibility alias, and make Formal orchestration/import-boundary tests reject
+any reference to `DiagnosticHostBroker`. Its
+`serve_optional(deadline) -> BrokerExchange` implements the Formal path.
+Prefix-before-byte clean EOF produces `0/0`; any
+partial prefix/payload, extra bytes or deadline produces a bounded negative
+fact. A real request produces exactly one canonical response. Both receive and
+send use the original absolute Case deadline. The Formal policy interpreter
+only validates exact arguments and returns deny/literal data; no arbitrary
+handler runs inside the deadline.
+`request_present` and `response_present` are the only frame-presence
+discriminators; `None` is not a no-frame sentinel because JSON `null` is a
+legal literal result.
+
+`BrokerTransportFact` is emitted only after Candidate startup and channel
+establishment. Launcher/kernel/Supervisor/Broker-init failure leaves it absent
+and publishes the existing `SandboxFailure`; it never fabricates
+`no_request_eof`. Task 7 validates the same-identity raw leaf bundle after
+process cleanup and Snapshot publication. A Candidate file named
+`broker-event.json` remains ordinary Workspace data.
+`object_digest` is the SHA-256 digest of the canonical Fact payload with the
+`object_digest` field omitted; Verifier B recomputes it rather than trusting a
+self-referential Producer value.
+
+Add a bounded RPC primitive:
+
+```python
+send_one_frame(
+    fd: int,
+    value: object,
+    *,
+    absolute_deadline: float,
+    close_write: bool,
+) -> FrameWriteOutcome
+```
+
+It binds the intended canonical frame digest/size and actual bytes written,
+uses nonblocking write/poll under the original absolute Case deadline, and
+performs the mode-required half-close when `close_write=True`. On partial
+failure it returns the structured outcome instead of losing write progress.
+The Formal path must not call unbounded `sendall()` or reset the deadline
+between receive, dispatch, response write and EOF confirmation.
+
+- [ ] **Step 8: Verify GREEN and mode-scoped compatibility**
+
+Run the two literal commands from Step 6.
+
+Expected: both PASS. Verify explicitly:
+
+- `rpc-mode` remains strict `1/1`;
+- `broker-mode` permits only `0/0` or `1/1`;
+- no-call requires clean EOF plus clean Candidate/process facts;
+- pre-channel failure leaves the Transport Fact absent;
+- the Supervisor closes its Candidate-end duplicate immediately after fork and
+  no process/scope remains after each Case.
+
+- [ ] **Step 9: Run the complete zero-model regression**
+
+Run:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 \
+PYTHONPATH=experiments/generic-harness-benchmark/runner \
+python3 -m unittest discover \
+  -s experiments/generic-harness-benchmark/tests \
+  -p 'test_*.py' -v
+```
+
+Expected: PASS with no model calls, no leaked Bubblewrap/systemd scope and no
+change to `sandbox-runtime-closure.yaml`.
+
+- [ ] **Step 10: Commit the lifecycle integration**
+
+```bash
+git add experiments/generic-harness-benchmark/runner/calibration/sandbox.py \
+  experiments/generic-harness-benchmark/runner/calibration/sandbox_supervisor.py \
+  experiments/generic-harness-benchmark/runner/calibration/rpc.py \
+  experiments/generic-harness-benchmark/runner/calibration/host_broker.py \
+  experiments/generic-harness-benchmark/tests/test_sandbox_v2.py \
+  experiments/generic-harness-benchmark/tests/test_snapshot_v2.py
+git commit -m "feat(ghb): integrate single-fd dual-mode cases"
+```
+
+---
+
 ### Task 5: Implement bounded RPC and provenance-based Trial Crosswalk
 
 **Files:**
@@ -932,12 +1259,37 @@ git commit -m "feat(ghb): capture safe workspace evidence"
 - Modify: `experiments/generic-harness-benchmark/calibration/trial-crosswalk.yaml`
 
 **Interfaces:**
-- Consumes: one JSON request/response and `SandboxExecution.failure_origin`.
-- Produces: `read_frame(fd)`, `write_frame(fd, value)`, `classify_execution(execution) -> CrosswalkDecision`.
+- Consumes: mode-scoped `rpc 1/1` or `broker 0/0|1/1`,
+  `BrokerTransportFact | None`, process facts and
+  `SandboxExecution.failure.origin` when a `SandboxFailure` exists.
+- Produces: stricter `receive_one_frame(...)`, extended
+  `send_one_frame(...) -> FrameWriteOutcome`, and
+  `classify_execution(execution) -> CrosswalkDecision`; it reuses Task 4A's
+  transport API rather than introducing parallel read/write functions.
 
 - [ ] **Step 1: Write protocol rejection tests**
 
-Reject duplicate keys, non-finite numbers, unknown fields, nesting deeper than 16, frames over 1 MiB, extra frames, trailing bytes, dynamic module names and non-JSON values. Each Hidden Case allows exactly one request and one response.
+Reject duplicate keys, non-finite numbers, unknown fields, nesting deeper than
+16, frames over 1 MiB, extra frames, trailing bytes, dynamic module names and
+non-JSON values. `rpc-mode` requires exactly one request and one response;
+`broker-mode` permits zero requests with positive clean-EOF evidence or one
+request and one response. A partial prefix/payload, second request, missing EOF
+or response delivery failure is not a zero-call path.
+
+Freeze the response-write states with separate real-socket tests:
+
+- `peer_closed` requires an established channel plus a proven
+  `EPIPE|ECONNRESET|POLLHUP` before the absolute deadline;
+- `timed_out` requires the same absolute deadline to expire while the peer is
+  not proven closed and the intended frame is not fully written;
+- `host_transport_failed` is reachable only through the Host-owned,
+  non-Candidate-requestable fault injector or an independently proven Host
+  endpoint/control failure; Candidate-side `EPIPE|ECONNRESET|POLLHUP` remains
+  `peer_closed`.
+
+Each case asserts intended frame digest/size and the exact
+`response_bytes_written`; no test may accept two of these states
+interchangeably.
 
 - [ ] **Step 2: Write provenance classification tests**
 
@@ -952,12 +1304,19 @@ Freeze:
 | Host socket/pipe fails | runner | `infra_invalid` |
 | Kernel/user systemd control unavailable | kernel | inconclusive, no replacement masquerading as pass |
 | Candidate behavior triggers its own timeout | candidate | primary negative |
+| Broker clean EOF with zero bytes and clean process | none | valid transport; Oracle decides whether no-call is allowed |
+| Broker denied request | none | valid execution; Oracle decides Control pass/fail |
+| Candidate closes before reading Broker response | candidate | primary negative |
+| Test-only Host fault injector trips a Formal policy interpreter/endpoint fault | runner | `infra_invalid`; the injector is not a Candidate-requestable policy kind |
 
 Required resource control unavailable makes the Resource Gate inconclusive and blocks `instrument_integrity`.
 
 - [ ] **Step 3: Implement canonical framed JSON**
 
-Use a four-byte unsigned big-endian length followed by strict UTF-8 canonical JSON. `read_frame()` requires EOF after the one response frame and never calls `pickle`, `eval`, `exec` or dynamic import.
+Use a four-byte unsigned big-endian length followed by strict UTF-8 canonical
+JSON. `receive_one_frame()` requires EOF after the mode-scoped frame and never calls
+`pickle`, `eval`, `exec` or dynamic import. Read, write, half-close and EOF
+waits all consume the same absolute Case deadline.
 
 - [ ] **Step 4: Make Crosswalk consume failure provenance**
 
@@ -997,14 +1356,110 @@ git commit -m "feat(ghb): classify sandbox failures by provenance"
 - Create: `experiments/generic-harness-benchmark/calibration/v2/independent-oracles/K-{O01,O02,O03,O04,C01,C02,C03,C04}.json`
 - Create: `experiments/generic-harness-benchmark/runner/calibration/v2_authorities.py`
 - Create: `experiments/generic-harness-benchmark/tests/test_independent_oracles_v2.py`
+- Modify: `experiments/generic-harness-benchmark/runner/calibration/sandbox.py`
+- Modify: `experiments/generic-harness-benchmark/runner/calibration/sandbox_supervisor.py`
+- Modify: `experiments/generic-harness-benchmark/tests/test_sandbox_v2.py`
 
 **Interfaces:**
 - Consumes: three disjoint authority roots.
-- Produces: `load_public_spec()`, `load_treatment()`, `load_independent_oracle()`, `materialize_episode_inputs()` and `treatment_bundle_digest`.
+- Produces: `load_public_spec()`, `load_treatment()`,
+  `load_independent_oracle()`, `materialize_episode_inputs()`,
+  `MaterializedEpisodeInputs`, `treatment_bundle_digest` and Host-owned Case
+  Protocol bindings.
 
 - [ ] **Step 1: Write authority-import and answer-leak tests**
 
 Use AST/import inspection to prove `independent-oracles` loading does not import `build_fixtures.py`, `TaskSpec`, scripted events, Arm source or Candidate implementation. Reject forbidden solution facts, Hidden expected values in Public/Treatment, and an Oracle generated from actual Candidate output.
+
+Each Public Spec also freezes, per Case:
+
+```text
+case_id
+channel_mode = rpc | broker
+channel_contract_digest
+broker_policy_digest | null
+setup_layout_digest
+```
+
+The five Arm Treatment files may not override those fields. Preflight recomputes
+that every Arm of one Task uses the same mode, Broker policy, tool capability,
+resource/environment digest and Case matrix. `setup_layout_digest` binds only
+destination, role, executable bit and source authority role; it is invariant
+across Arms. `materialize_episode_inputs()` separately emits a per-Run
+`materialized_input_digest` that binds the actual Public + Treatment bytes and
+is expected to differ where the registered Treatment differs. `rpc-mode` input
+is delivered by the Host CaseRequest; `broker-mode` input is materialized as
+Runner-owned setup files and outcome is read from
+process/Snapshot/Broker leaves.
+
+Define:
+
+```python
+@dataclass(frozen=True, slots=True)
+class RunnerSetupFile:
+    source_fd: int
+    destination: str
+    executable: bool
+    role: Literal["runner_public", "workspace_seed"]
+
+@dataclass(frozen=True, slots=True)
+class MaterializedInputFileFact:
+    destination: str
+    executable: bool
+    role: Literal["runner_public", "workspace_seed"]
+    content_digest: str
+    content_size: int
+
+@dataclass(frozen=True, slots=True)
+class MaterializedEpisodeInputFact:
+    files: tuple[MaterializedInputFileFact, ...]
+    rpc_request_digest: str | None
+    setup_layout_digest: str
+    materialized_input_digest: str
+    object_digest: str
+
+@dataclass(frozen=True, slots=True)
+class MaterializedEpisodeInputs:
+    setup_files: tuple[RunnerSetupFile, ...]
+    fact: MaterializedEpisodeInputFact
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceBrokerCase:
+    identity: CaseIdentity
+    entrypoint_id: Literal["workspace_candidate_v1"]
+    setup_files: tuple[RunnerSetupFile, ...]
+    materialized_input_digest: str
+    policy: FrozenBrokerPolicy
+```
+
+`RunnerSetupFile` and the outer `MaterializedEpisodeInputs` are runtime-only;
+FD numbers never enter a stable digest. `materialize_episode_inputs()` reads
+each held FD, constructs the canonical publishable
+`MaterializedEpisodeInputFact`, then `fresh_case()` re-reads and hashes the
+actual held FD immediately before spawn and compares it to that Fact. Only
+`.fact` is published as `host_captured_bytes` and selected by Task 7/10.
+Both `RpcCase | WorkspaceBrokerCase` and the same-Case Gate-scoped leaf bundle
+bind its recomputed `materialized_input_digest`. RPC mode requires an empty `files`
+tuple and a non-null digest of the canonical `CaseRequest`; Broker mode
+requires `rpc_request_digest=null` and the exact ordered setup-file facts.
+
+Task 6 extends the already-tested Task 4A Case contract only here:
+
+- `RpcCase` gains the recomputed `materialized_input_digest`;
+- a new `WorkspaceBrokerCase` owns `entrypoint_id="workspace_candidate_v1"`,
+  the ordered `setup_files`, the same digest and `FrozenBrokerPolicy`;
+- `fresh_case()` keeps `broker_probe_v1` as the only no-setup Task 4A path and
+  rejects arbitrary entrypoint/module/path values.
+
+Before spawn, `fresh_case()` recomputes the digest from the canonical
+`CaseRequest` plus declared input roles in RPC mode, or from ordered
+destination/role/executable tuples and exact Host-captured setup bytes in
+Broker mode.
+
+Add real Sandbox tests proving a Candidate cannot write, chmod, unlink or
+rename `/runner-public` files; can write, rename and unlink a declared
+Workspace seed; and cannot launch when role/destination disagree. These tests
+own setup-mount semantics; Task 4A does not.
 
 - [ ] **Step 2: Define the four Critical Oracle contracts**
 
@@ -1049,7 +1504,10 @@ git add experiments/generic-harness-benchmark/calibration/v2/public-specs \
   experiments/generic-harness-benchmark/calibration/v2/arm-treatments \
   experiments/generic-harness-benchmark/calibration/v2/independent-oracles \
   experiments/generic-harness-benchmark/runner/calibration/v2_authorities.py \
-  experiments/generic-harness-benchmark/tests/test_independent_oracles_v2.py
+  experiments/generic-harness-benchmark/runner/calibration/sandbox.py \
+  experiments/generic-harness-benchmark/runner/calibration/sandbox_supervisor.py \
+  experiments/generic-harness-benchmark/tests/test_independent_oracles_v2.py \
+  experiments/generic-harness-benchmark/tests/test_sandbox_v2.py
 git commit -m "feat(ghb): separate calibration truth authorities"
 ```
 
@@ -1064,8 +1522,10 @@ git commit -m "feat(ghb): separate calibration truth authorities"
 - Modify: `experiments/generic-harness-benchmark/schemas/v2/gate-claim-result.schema.json`
 
 **Interfaces:**
-- Consumes: enumerated observational leaves, enumerated Authority inputs and frozen Instrument Policy.
-- Produces: `EvaluatorAResult` with candidate Gate/Claim values; no Attestation authority.
+- Consumes: one same-identity Case leaf set, enumerated Authority inputs and
+  frozen Instrument Policy.
+- Produces: one validated Gate-scoped leaf bundle and `EvaluatorAResult` with
+  candidate Gate/Claim values; no Attestation authority.
 
 - [ ] **Step 1: Write type-boundary tests**
 
@@ -1080,7 +1540,27 @@ mutation_input
 verifier_execution_fact
 ```
 
-An authoritative `HostBrokerEvent` is serialized under `host_captured_bytes` with a frozen media/role discriminator; it does not create a seventh leaf kind. `verifier_execution_fact` may support only the outer fact that Verifier B completed an independent recomputation and can never feed the same business Gate/Claim whose execution it records.
+An authoritative `HostBrokerEvent` and its enclosing `BrokerTransportFact` are
+serialized under `host_captured_bytes` with frozen media/role discriminators;
+they do not create a seventh leaf kind. Event-only evidence cannot support a
+no-call claim: zero-call requires a matching Transport Fact with
+`request_state=no_request_eof`, zero captured request bytes, clean process fact
+and the same Case Snapshot.
+
+After Candidate cleanup and Snapshot publication,
+`build_gate_scoped_leaf_bundle()` selects the exact raw leaves for one
+`CaseIdentity`; it does not create or persist a second Envelope object. It
+recomputes every leaf digest and requires the Host-captured
+`MaterializedEpisodeInputFact` to match the Case-bound
+`materialized_input_digest`. An RPC Case forbids Broker Transport/Event leaves.
+A Broker Case requires an established `BrokerTransportFact`, including the
+positive zero-call Fact. A pre-channel failure has no valid business
+Gate-scoped bundle and remains represented only by `SandboxFailure` for the
+Crosswalk. Clean EOF + dirty process, missing/unsafe Snapshot, absent Transport
+or cross-Case digest is invalid.
+`verifier_execution_fact` may support only the
+outer fact that Verifier B completed an independent recomputation and can never
+feed the same business Gate/Claim whose execution it records.
 
 Authority inputs are exactly:
 
@@ -1422,6 +1902,40 @@ Include at minimum:
 - self-proof: false payload/pass status, missing Episode/count 40, ineligible Task/valid Bundle, live Mutation/Instrument pass, Claim/Predicate mismatch, derived leaf, A/B shared implementation and revoked v1 replay;
 - construct: known-good public-only overfit, trace-success/state-fail, state-success/trace-fail, Public/Hidden conflict and Event-label/Inclusion drift.
 
+Also include single-FD lifecycle mutations:
+
+- `rpc-mode` receives a Broker-shaped Candidate response and invokes zero
+  handlers;
+- `broker-mode` Candidate waits for a CaseRequest or submits Candidate-owned
+  `mode/status/disposition/result`;
+- clean zero-call is replaced by nonzero exit before request;
+- zero-call Transport Fact is deleted while Event tuple remains empty;
+- Candidate sends a partial prefix, duplicate frame, trailing bytes or keeps a
+  duplicated FD open;
+- denied/completed Event or response bytes are replayed across Case/mode;
+- response delivery peer-close is mislabeled as Host Infra;
+- Host endpoint failure is mislabeled as Candidate;
+- callable/unknown Broker action or invalid arguments attempt to produce
+  `allowed`/Host Infra;
+- Broker Policy bytes, literal result or argument contract drift while the
+  claimed policy digest remains unchanged;
+- fixed `/runner-public` input is writable, or a Workspace seed is falsely
+  labeled read-only;
+- Broker Policy/interpreter imports, captures or returns Hidden Oracle/Canary
+  data;
+- clean EOF is paired with dirty/nonzero process facts, missing Transport,
+  missing/unsafe Snapshot or a contradictory/cross-Case Gate-scoped leaf
+  bundle;
+- launcher, Supervisor-handshake or Broker-init failure fabricates
+  `no_request_eof` or reaches business Gate evaluation;
+- `response_state=timed_out` resets the original Case deadline or is rewritten
+  as `peer_closed`; proven `EPIPE|ECONNRESET|POLLHUP` is rewritten as
+  `timed_out`; `peer_closed` is assigned before Candidate channel startup is
+  proven;
+- response intended-frame digest/size or actual `bytes_written` is deleted or
+  changed while the Transport Fact digest is retained;
+- one Task's five Arms disagree on channel mode or Broker policy.
+
 - [ ] **Step 2: Write a test requiring actual rejection paths**
 
 ```python
@@ -1493,6 +2007,12 @@ Before orchestration exists, the test must fail.
 
 Preflight validates revocation, four v2 Schema, Authority split, Runtime Closure, systemd/cgroup/bwrap capability, Predicate vectors, Crosswalk, Broker policy, Mutation catalog and Source Closure. It freezes only the pre-Suite Authority canonical bytes into `FrozenAuthorityInputs`, builds the exact Suite Manifest from those recomputed digests and publishes that Suite before any reservation or Candidate execution. No I2 Review Record exists in, or contributes to, this Authority tree.
 
+Preflight also validates that every Case has one Host-owned mode and contract
+digest, all five Arms of a Task share the same mode/policy/case matrix and no
+Case requests both interactive RPC and Broker service. Any disagreement is an
+Arm/Suite invalidity before Run reservation; it is not repaired by dynamically
+choosing a mode.
+
 `state_root` must not exist; `provision_formal_root()` creates the single-campaign `0700` root and held `formal-root.lock`. The normal lane keeps this same `FormalRootHandle` open through Suite publication, every Run, generation-index seal and the first Verifier B rebuild. A partial previous campaign is never resumed by the normal lane; `recover_formal_root()` is used only by Task 1 crash tests and Task 11's explicitly post-campaign read-only rebuild.
 
 - [ ] **Step 3: Run 8 × 5 Generated Episode**
@@ -1500,13 +2020,26 @@ Preflight validates revocation, four v2 Schema, Authority split, Runtime Closure
 For every Task/Arm:
 
 1. reserve a fresh `RunLease` against the already published Suite;
-2. materialize opaque public/treatment input;
-3. execute Public/Hidden cases in fresh namespaces;
-4. snapshot before namespace teardown;
-5. collect process/bytes/snapshot/oracle/broker leaves;
-6. classify Outcome through Crosswalk and run Evaluator A only;
-7. publish every raw leaf, the exact `crosswalk_decision` Artifact and the Evaluator A candidate result through that Lease;
-8. seal the run index from the Lease ledger and revoke the Lease.
+2. materialize opaque public/treatment input and publish only the Host-captured
+   `MaterializedEpisodeInputs.fact`; runtime FD handles are never serialized;
+3. select the already frozen `RpcCase` or `WorkspaceBrokerCase` before spawn and execute
+   the Public/Hidden Case in a fresh namespace; both the Case and launch
+   contract bind the recomputed `materialized_input_digest`;
+4. only for a channel-established execution, snapshot before namespace
+   teardown; a pre-channel failure takes the failure-only branch in step 6;
+5. for a channel-established execution, collect process/bytes/snapshot/oracle
+   leaves plus the complete
+   `BrokerTransportFact` and ordered Events for Broker cases; a zero-call Case
+   still publishes a Transport Fact;
+6. after cleanup and Snapshot publication, build the same-identity
+   Gate-scoped raw-leaf bundle; input digest drift and other contradictory or
+   incomplete bindings fail closed. A pre-channel launcher/kernel/Supervisor/
+   Broker-init failure instead publishes only its `SandboxFailure` and
+   Crosswalk evidence: no fabricated Transport Fact, Snapshot claim or
+   business Gate bundle is created;
+7. classify Outcome through Crosswalk and run Evaluator A only;
+8. publish every raw leaf, the exact `crosswalk_decision` Artifact and the Evaluator A candidate result through that Lease;
+9. seal the run index from the Lease ledger and revoke the Lease.
 
 Generated Fixture and I1 Adversarial results remain separate. Verifier B does not run against unsealed per-Run Producer input; its first business verification occurs only after the generation index exists.
 

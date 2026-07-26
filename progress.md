@@ -5,10 +5,10 @@
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
 - Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
-- Phase 1A v2 implementation: `task-4-integration-decision`
+- Phase 1A v2 implementation: `task-4a-single-fd-dual-mode`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 用户选择是否新增单-FD broker-mode integration。`7c8682c` 已 scoped 终审通过；Task 5 在接口闭合前不启动。
+- Next Action: Task 4A 规格/计划三路复审已通过；先提交文档基线，再按 TDD 实现 Host-frozen 单 FD 双模式并独立复核，随后直接进入 Task 5。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | blocked | Tasks 0–3 complete；Task 4 primitive fixed，focused 21/21、clean full 232/232；Broker 与 Task 3 Candidate 生命周期缺少 integration owner |
+| implementation | in_progress | Tasks 0–3 complete；Task 4 primitive fixed，focused 21/21、clean full 232/232；Task 4A 规格/计划三路复审通过，待 RED→GREEN |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 
@@ -30,13 +30,13 @@
 
 | path | change | reason |
 |---|---|---|
-| `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | add | 新的 12-Task TDD 实施计划 |
+| `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | update | 原 12 Tasks 加 Task 4A，共 13 个 TDD 任务单元 |
 | `docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md` | clarify | 明确 post-Suite I2 经 `VerifiedGenerationResult` 传递绑定到六字段 Attestation |
 | `.agents/tasks/20260726-harness-phase1a-hardening/` | add archive | 保存上一设计任务的参考历史 |
 | `task_plan.md` | replace active state | 新 plan-only Requirement/Scenario/Verification |
 | `findings.md` | replace active findings | 合并审核判断、实施决策和剩余风险 |
 | `progress.md` | replace active progress | 记录计划产出与未授权边界 |
-| `experiments/generic-harness-benchmark/` | blocked implementation | Tasks 0–3 完成；Task 4 primitive 两轮修复完成；Tasks 5–11 等待 Broker integration 决策 |
+| `experiments/generic-harness-benchmark/` | authorized implementation | Tasks 0–3 完成；Task 4 primitive 两轮修复完成；Task 4A 已授权，Tasks 5–11 在前置门通过后顺序执行 |
 
 ## Validation
 
@@ -84,13 +84,15 @@
 | Task 4 fix round 1 | needs-fixes | `ae6d617`；原 8 项主体关闭；focused 19/19、主线程 clean full 230/230；scoped re-review 新发现 2 个生命周期缺口 |
 | Task 4 fix round 2 | pass | `7c8682c`；2 条 RED→focused 21/21；clean full 232/232；scoped 终审 2/2 addressed、无新 correctness finding |
 | Task 4 integration audit | blocked | Snapshot→Task 3 O_PATH 实际探针通过；Broker 仅有独立 socketpair，Task 3 单 FD 的现有请求方向无法接入 |
+| Task 4A design review | pass | 协议、安全证据、范围税三路 reviewer 均 conditional approve；Host 预选互斥模式、正面零调用 Fact、统一 deadline/provenance 和 Arm 等价进入规格/计划 |
+| Task 4A specification and plan rereview | pass | protocol、assurance、scope/cost 三路 scoped re-review 全部 PASS；无第二 FD、无通用 Broker 平台、无第二 Evidence Envelope |
 
 ## Requirement Reconciliation
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
 | P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Tasks 0、2、3 complete，Fresh Executor 及 residual history 经独立复审通过 | satisfied-through-task-3 |
-| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–3 完成；Safe Snapshot primitive 已修复，Broker lifecycle integration 尚未闭合 | blocked-task-4-integration-decision |
+| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–3 完成；Safe Snapshot primitive 已修复；Task 4A 已获授权并开始闭合 Broker lifecycle | in-progress-task-4a |
 | P7 | 保持低税、后置平台和 Phase 1B | 边界持续生效 | enforced |
 | P8 | TDD、文件、接口、命令、预期、commit | 方案 1 已启动 | implementation-in-progress |
 
@@ -101,7 +103,7 @@
 | Mode | implementation-authorized |
 | Write authorization | task |
 | Authorization source | user message: 选择方案1 |
-| Allowed write scope | implementation plan Task 0–11、根三文件、零模型 Phase 1A v2 Artifact |
+| Allowed write scope | implementation plan Task 0–11、Task 4A、根三文件、零模型 Phase 1A v2 Artifact |
 | Prohibited actions | Phase 1B / benchmark model trial / starter-pack / business project / push |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
@@ -112,13 +114,13 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | 每个 Task 的实现差异由 SDD 独立审查代理复核；Task 3 已完成两轮 finding 修复与同一 reviewer scoped re-review |
+| Reason | 当前只冻结 Task 4A 规格/计划；用户授权的三路架构咨询已单独记入 Validation，正式 SDD Task Reviewer 在实现 diff 产生后启动 |
 | Authorization scope | task |
 | Authorization source | user message: 选择方案1 |
-| Start required | yes |
-| Runtime policy status | per-task review |
-| Start result | Task 4 primitive fix round 2 approved；integration blocked |
-| Reviewer tool | collaboration subagent |
+| Start required | no |
+| Runtime policy status | not-needed |
+| Start result | not-needed |
+| Reviewer tool | not-needed |
 | Model policy | not-needed |
 | Reasoning effort | not-needed |
 | Timeout policy | not-needed |
@@ -130,9 +132,9 @@
 | Packet validator artifact | not-needed |
 | Review focus | per-task-spec-and-quality |
 | Secret handling | metadata-only |
-| Verdict | task-4-primitive-fixed-integration-blocked |
-| Disposition | scoped 终审通过；等待用户接口选择；Task 5 blocked |
-| Fallback | 每个 Task 的审查记录进入 SDD ledger；审查未通过则由新的实现回合修复后重审 |
+| Verdict | not-needed |
+| Disposition | not-needed |
+| Fallback | not-needed |
 
 ## Final Evidence Ledger
 
@@ -150,7 +152,7 @@
 
 | item | disposition | reason |
 |---|---|---|
-| Runtime implementation | authorized | 仅限计划 Task 0–11 |
+| Runtime implementation | authorized | 仅限计划 Task 0–11 与新增 Task 4A |
 | Base+Delta v1 Fixture migration | deferred | 与安全修复分开 |
 | I2 external review | deferred | v2 Authority 尚未实现 |
 | Phase 1B/model trial | prohibited | M0 未建立且无用户授权 |
@@ -158,5 +160,5 @@
 ## Handoff
 
 - Plan completion is not M0 evidence.
-- 当前执行授权固定指向本计划，并保持 Phase 1B/模型 Trial 禁止。
+- 当前执行授权固定指向本计划 Task 0–11 及新增 Task 4A，并保持 Phase 1B/模型 Trial 禁止。
 - Push 和外部第三方复核仍需后续单独授权。

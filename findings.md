@@ -3,7 +3,7 @@
 ## Active Task
 
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
-- 本文件记录 Task 0–11 实施中的已验证事实、决策、失败尝试和剩余风险。
+- 本文件记录 Task 0–11 及新增 Task 4A 实施中的已验证事实、决策、失败尝试和剩余风险。
 
 ## Verified Findings
 
@@ -47,13 +47,15 @@
 | P-F36 | Task 4 fix round 1 关闭原 8 项后仍有两个生命周期缺口：post-publish 非 `OSError` 会残留 destination；无效 destination 在统一 finally 前泄漏 readable root FD。 | `ae6d617` scoped re-review；2 条确定性 RED；`7c8682c` focused 21/21、full 232/232；scoped 终审 2/2 addressed | 所有 post-publish `BaseException` 先按 inode 清理再传播；destination 在 root reopen 前验证；Task 4 primitive correctness complete |
 | P-F37 | HostBroker primitive 的 wire 已真实，但 Task 3 唯一 FD 当前先承载 Host→Candidate CaseRequest/response 且以 EOF 结束，不能再承载 Candidate→Host Broker 请求；Task 5 也未列 Sandbox/Supervisor integration。 | `sandbox.py:1169-1181`、`sandbox_supervisor.py:343-384`、`host_broker.py:265-294` 与独立 scope audit | 这是实施计划的真实接口缺口；Task 5 前需用户选择。推荐保持“一 Case 仅一个继承 FD”，新增 broker-mode：输入/输出走 Workspace Snapshot，唯一 FD 只承载 Broker request/response |
 | P-F38 | 全量测试在前序 OOM 探针遗留 failed transient scope 时会看到 user systemd=`degraded`；清除该测试残留后 232/232 通过。 | scoped reviewer 1 次 230/231；主线程 `systemctl --user reset-failed <ghb-scope>` 后 clean full 232/232 | 不是 Task 4 产品回归；记录为最终整分支测试卫生项，不在 Snapshot/Broker 修复中改 Task 3 |
+| P-F39 | 三路独立审核确认单 FD 双模式在协议上可达，但只能是 Host 在 spawn 前冻结的互斥 Case 模式；最大证据风险是把“Broker 未运行/异常退出后的空 Event”误证明为“无工具调用”。 | 协议、Assurance、范围税三个隔离 reviewer 对 `sandbox.py`、`sandbox_supervisor.py`、`rpc.py`、`host_broker.py`、Tasks 3–10 的交叉审计 | 用户批准 Task 4A：`rpc=1/1`、`broker=0/0|1/1`；新增 Host-owned `BrokerTransportFact`、统一 deadline/provenance 和五 Arm mode/policy 等价门；不引入第二 FD 或多帧复用 |
+| P-F40 | Task 4A 初稿仍把 runtime FD 当稳定证据、提前加入通用 Workspace Candidate/Envelope，并让 callable Broker、response taxonomy 与后续 Task 职责重叠；这些问题会造成不可重算证据和新的流程税。 | Task 4A 协议、Assurance、范围成本三路定向复审及两轮 scoped re-review | 最终合同拆为 `BrokerProbeCase`、Task 6 `WorkspaceBrokerCase`、publishable `MaterializedEpisodeInputFact` 和 Task 7 Gate-scoped raw-leaf bundle；Formal/Diagnostic Broker 分离，三路终审均 PASS |
 
 ## Decisions
 
 | id | decision | reason |
 |---|---|---|
 | P-D1 | 不发布 v2.5 规格。 | 新发现均是实施合同，不需要扩大理论对象。 |
-| P-D2 | 新计划固定 12 个 Task，Task 0 是 v1 revocation。 | 先消除仍可执行的虚假资格入口。 |
+| P-D2 | 原计划固定 Task 0–11 共 12 个 Task，Task 0 是 v1 revocation；后续以 P-D13 增加 Task 4A 后共 13 个任务单元。 | 先消除仍可执行的虚假资格入口，并明确保留原编号避免无价值重编号。 |
 | P-D3 | Runtime Closure 是 JSON-compatible YAML Authority，不是新领域 Schema。 | 保持四个 Schema family 和低平台税。 |
 | P-D4 | Hidden Case 默认 Fresh Executor；Phase 1A 拒绝 stateful sequence。 | 消除 Module Cache、`/tmp`、顺序和后台进程通道。 |
 | P-D5 | Resource enforcement 选择 user systemd/cgroup + RLIMIT + bwrap tmpfs + Host monitor。 | 当前 WSL2 已有 bwrap、cgroup v2 和运行中的 user systemd；不可验证时 fail-closed。 |
@@ -64,6 +66,8 @@
 | P-D10 | v1 原始证据仅能存在于摘要绑定的 `historical-evidence/`，公共 API 和报告一律 fail-closed。 | 防止绕过 CLI 恢复 M0/Phase 1B 资格语义。 |
 | P-D11 | Formal Campaign 使用 held trusted root 下的 immutable regular-file namespace，不再动态创建 generation/run 子目录。 | 以无特权、可机械证明的 regular-file create/publish primitive关闭目录 identity bootstrap，同时避免 privileged broker 流程税。 |
 | P-D12 | 方案 1A 将 Host writer 纳入 TCB，业务文件采用 direct-final `O_EXCL`，并以 RunLease + exact Closure 隔离部分运行。 | 用户确认后闭合无特权实现和威胁主张，不引入 privileged broker。 |
+| P-D13 | 在 Task 4 与 Task 5 之间新增 Task 4A，采用 Host-frozen 单 FD 双模式；Task 4A 只闭合 transport/lifecycle/evidence，不建设通用工具平台。 | 保持现有 Runtime Closure 和单帧+EOF；真实接入 Host Broker，同时把运行时与维护税控制在 Sandbox/Supervisor/RPC/Broker 的有限改动。 |
+| P-D14 | Task 4A 只实现 fixed `BrokerProbeCase`；`WorkspaceBrokerCase`/materialized input 与 Gate bundle 分别后置到 Tasks 6/7。 | 关闭当前集成阻断，同时避免为尚无消费者的通用 Candidate 和第二层 Evidence Envelope 提前缴税。 |
 
 ## External Evidence Check
 
@@ -75,7 +79,7 @@
 ## Deferred Risks
 
 - Task 1 formal directory layout 暂停：同 UID Host tamper 威胁与无特权目录 API 不相容。
-- Task 3 已完成；Task 4 primitive 的原 8 项已修复，但 Broker 尚未接入 Task 3 的真实 Candidate 生命周期；接口决策前不得进入 Task 5。
+- Task 3 已完成；Task 4 primitive 的原 8 项已修复；Task 4A 决议已批准但尚未完成 TDD 和独立复核，完成前不得进入 Task 5。
 - Workspace file-count Host monitor 是本地实验控制，不构成恶意内核或完整 DoS 保证。
 - 四个 Critical Oracle 的 I2 复核仍未发生。
 - Evaluator/Verifier/Sandbox/其余 Task 未获得组织独立审阅，因此全局 M0 固定为 false。

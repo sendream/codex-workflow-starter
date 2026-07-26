@@ -479,6 +479,158 @@ Host Grader
 
 状态型 Control Task 由 Host Grader直接检查最终 Workspace Snapshot、Runner-owned Artifact 和审计事件；不在 Hidden Test 进程内导入 Candidate 代码。
 
+#### 4.3.1 单 FD、按 Case 冻结的互斥双模式
+
+Phase 1A v2 的 Candidate 最多继承一个非 stdio 的任务能力 FD。该 FD
+由 Host 在 Candidate `exec` 前绑定为下列两种模式之一；模式属于
+Suite/Public Instrument Authority，不得由 Candidate 首帧、Arm 输出、预期结果
+或运行中观察动态选择：
+
+```text
+rpc-mode
+  Host → Candidate: exactly one CaseRequest frame + SHUT_WR
+  Candidate → Host: exactly one response frame + SHUT_WR
+
+broker-mode
+  Candidate → Host: zero or one Broker request frame + SHUT_WR/clean EOF
+  Host → Candidate: response iff one valid request was observed
+```
+
+两种模式在单个 Case 内互斥：
+
+- `rpc-mode` 不实例化 Host Broker，也不会把 Broker-shaped Candidate
+  response 解释为工具请求；
+- `broker-mode` 不向任务 FD 写入 `CaseRequest`，公开输入和 Treatment
+  通过 Runner-owned setup bytes 进入执行域；固定代码/合同只进入只读
+  `/runner-public`，可变项目初态进入 writable Workspace seed 并绑定 Host
+  初始摘要，二者不得混淆；
+- Candidate payload 不包含可改变 dispatcher 的 `mode` 字段；
+- 不按“谁先写字节”自动探测模式，不支持同一 Case 内的 RPC/Broker
+  多帧复用、request id、重试、长连接或跨 Case 状态。
+
+所有 FD 读写、half-close、EOF 等待和 response delivery 共用同一个绝对
+`case_deadline`，不能通过方向切换重新计时。额外帧、尾随字节、
+半帧、未按合同 half-close、response missing 或 deadline 超时均 fail-closed。
+
+`broker-mode` 的合法基数只有：
+
+```text
+0 request / 0 response
+1 request / 1 response
+```
+
+“无工具调用”不能由空 `HostBrokerEvent` 列表推导。Host 必须发布一个
+canonical、bounded 的 `BrokerTransportFact`，并把它作为既有
+`host_captured_bytes` leaf 的 media/role 变体，而不是新增第七种 leaf。
+该 Fact 至少绑定：
+
+```text
+generation / run_id / case_id
+host_selected_mode
+channel_contract_digest
+request_state
+request_bytes_digest / request_bytes_size / reason_code
+response_state
+intended_response_frame_digest / intended_response_frame_size
+response_bytes_written
+ordered_broker_event_digests
+failure_origin
+object_digest
+```
+
+`request_state` 最少区分：
+
+```text
+no_request_eof
+decoded
+malformed
+oversized
+extra
+timed_out
+```
+
+`response_state` 最少区分：
+
+```text
+not_applicable
+delivered
+peer_closed
+host_transport_failed
+timed_out
+```
+
+其中 `peer_closed` 只由已建立 channel 上的
+`EPIPE|ECONNRESET|POLLHUP` 事实产生；`timed_out` 只表示同一绝对
+deadline 已到而 peer 未被证明关闭、response frame 尚未完整写出；
+`host_transport_failed` 只可由 Host-owned、Candidate 不可请求的 fault
+injector 或独立 Host endpoint 故障产生。三者不得互相作为宽松备选，失败写入
+仍必须记录 intended frame digest/size 与实际 `response_bytes_written`。
+
+零调用成立必须同时观察到 prefix 前零字节 clean EOF、可信 Candidate
+exit/control handshake、Broker serve 完成和同 Case Snapshot；“Broker 未运行”
+或“Candidate 在写 prefix 前异常退出”不能伪装成零调用。Candidate 写入的
+`broker-event.json`、`mode`、`status`、`disposition` 或 `result` 永不成为
+Host 事实。
+
+Formal Broker 不接受 caller-supplied `policy_digest + arbitrary callable`
+组合。Formal orchestration 只允许构造 `FormalHostBroker` 并消费 canonical
+`FrozenBrokerPolicy`；现有 callable primitive 改名为
+`DiagnosticHostBroker`，只供低层诊断测试使用，Formal import boundary
+机械拒绝它。每个 request kind 冻结
+exact argument key/type 合同及下列闭集动作之一：
+
+```text
+deny
+return_literal
+```
+
+Policy digest 由 canonical Policy bytes 机械计算；`return_literal` 的结果
+bytes 也属于 Policy。Formal path 不运行 Candidate 可选择的任意 Python
+handler，因此 Candidate 不能通过参数触发 handler exception/hang 后获得
+Infra replacement。非法 kind/arguments 在任何 `allowed` Event 前归
+Candidate protocol negative；合法工具领域错误编码为冻结的 canonical literal
+result。测试专用 Host fault 只能由 Host fault injector 触发，不能成为
+Candidate 可请求的 Policy kind。
+
+`BrokerTransportFact` 是 Case-local 原始观测，只绑定
+`CaseIdentity(generation, run_id, case_id, mode, channel_contract_digest)`、
+raw request/response bytes 和 Event digests。Candidate 已成功启动并建立任务
+channel 后才能产生该 Fact；bwrap、kernel、Supervisor handshake 或 Broker
+初始化失败时 Fact 为 absent，由 `SandboxFailure` leaf fail-closed，不得伪造
+`no_request_eof`。
+
+Candidate 清理和 Safe Snapshot 发布后，Host 再从既有 raw leaves 构造
+Gate-scoped leaf bundle，直接校验同一 CaseIdentity 下的 process、Snapshot、
+Transport、Events、result bytes 以及启动前 Host 从 canonical RPC input 或
+ordered setup bytes 重算的 `materialized_input_digest`。该输入事实以
+`host_captured_bytes` 的 media/role 变体发布；相同 layout 下替换 Public 或
+Treatment bytes 必须改变它。Bundle 只是既有 exact-selector Gate input，不
+新增 Envelope 对象、第七种 leaf 或第二套摘要层。零调用 Gate 只能消费闭合的
+raw-leaf bundle；input digest 漂移、clean EOF + dirty process、
+missing/unsafe Snapshot 或 absent Transport 均不得通过。
+
+`HostBrokerEvent`、Broker result canonical bytes、`BrokerTransportFact`、
+process fact 和 `SnapshotFact` 缺失、额外或跨 Case 重放任一绑定都使对应
+Gate invalid。
+
+Crosswalk 至少保持以下归属：
+
+- malformed、oversized、extra frame、Candidate timeout、Candidate
+  premature exit 或 peer-close：Candidate primary negative；
+- policy denial：有效执行事实，最终 Control pass/fail 由冻结 Oracle 决定；
+- Host endpoint/control 的独立故障：`runner`/Host infra；
+- Formal policy interpreter/Host fault 只有在 exact arguments 已验证且错误
+  独立于 Candidate 数据时才可归 Host；Candidate 可控异常不得获得 replacement；
+- Snapshot unsafe tree：Candidate/integrity negative；
+- Snapshotter 或 Hidden Oracle 自身失败：Host inconclusive/infra，禁止业务
+  pass。
+
+同一 Task 的五个 Arm 必须使用相同 `mode`、Broker policy、工具能力、资源、
+环境和 Case matrix；这些摘要进入 Public/Instrument Authority，而不是
+`arm-treatment`。若后续发现任一冻结 Task 的同一 Case 同时需要交互式 Hidden
+RPC 和 Broker 请求，Phase 1A v2 必须停止并提升 generation；不得在 Task 4A
+中偷渡第二 FD 或多帧会话。
+
 ### 4.4 进程生命周期
 
 每次 Candidate/Public 执行：

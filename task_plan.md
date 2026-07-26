@@ -4,7 +4,7 @@
 
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
-- 阶段：按已批准的 implementation plan 执行 Task 0–11；逐任务 TDD、独立实现和独立审查，最终停在 Phase 1A v2 零模型校准报告。
+- 阶段：按已批准的 implementation plan 执行 Task 0–11，并在 Task 4 与 Task 5 之间新增 Task 4A；逐任务 TDD、独立实现和独立审查，最终停在 Phase 1A v2 零模型校准报告。
 
 ## Workflow Routing
 
@@ -25,13 +25,13 @@
 | P3 | 每个 Hidden Case 使用 Fresh Executor。 | 默认一 Case 一 Namespace/Process/Workspace；Phase 1A 拒绝 stateful sequence。 |
 | P4 | 事实、Authority、Gate 和 Attestation 不循环。 | observational leaves 与 authority inputs 分开；A/B 独立重算；B 是唯一报告来源。 |
 | P5 | Formal v2 和 I2 Review 具有稳定状态机。 | regular-file Closure、Run Lease、Review Record 与 Attestation 消费边界均可机械判定。 |
-| P6 | Host 证据不可由 Candidate 伪造。 | Safe Snapshot、Host Broker Event、process fact 和 bounded RPC 均来自 Host boundary。 |
-| P7 | 计划保持低税和有限范围。 | 12 个可独立验收任务；不加入数据库、平台、模型、Phase 1B 或 Fixture 大迁移。 |
+| P6 | Host 证据不可由 Candidate 伪造。 | Safe Snapshot、Host Broker Event、BrokerTransportFact、process fact 和 bounded RPC 均来自 Host boundary；单 Case 的 FD 模式由 Host 在 spawn 前冻结。 |
+| P7 | 计划保持低税和有限范围。 | 13 个可独立验收任务单元；不加入第二 FD、多帧平台、数据库、模型、Phase 1B 或 Fixture 大迁移。 |
 | P8 | 计划可直接按 TDD 执行。 | 每个任务包含精确文件、接口、失败测试、命令、预期和 commit checkpoint。 |
 
 ## Scope
 
-- 执行 `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` 中 Task 0–11。
+- 执行 `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` 中 Task 0–11 及新增 Task 4A。
 - 修改范围限于 `experiments/generic-harness-benchmark/`、本计划和根三文件。
 - 每个 Task 先写失败测试，再实现最小修复、运行聚焦与回归测试，并由不同代理审查。
 - 运行 Phase 1A v2 零模型校准和最终源仓库自检，固化可重算证据。
@@ -51,7 +51,7 @@
 | P-S1 | P-A1 | 旧 v1 CLI 仍能产生 M0/Phase 1B 字段 | 阅读新计划 Task 0 | 第一个实现任务先撤销全部资格入口并保留受限 historical replay | 计划内容审阅 | negative |
 | P-S2 | P-A2 | “Python 所需路径”与 Hidden Case 生命周期不明确 | 阅读 Tasks 2–3 | Runtime Closure 精确冻结；每 Case 使用全新执行域 | 计划内容审阅 | boundary |
 | P-S3 | P-A3 | Authority 与 Gate 输入、I2/Generation 状态存在歧义 | 阅读 Tasks 1、7、8 | 输入分类、regular-file Closure、review binding 和 B-only report 均有负例 | 计划内容审阅 | negative |
-| P-S4 | P-A4 | Host 路径、Audit、RPC 和资源故障可被误归因 | 阅读 Tasks 3–5 | Snapshot/Broker/RPC/Resource 均有 Host boundary 和 provenance Crosswalk | 计划内容审阅 | negative |
+| P-S4 | P-A4 | Host 路径、Audit、RPC/Broker 方向和资源故障可被误归因 | 阅读 Tasks 3–5 与 Task 4A | 每 Case 预先冻结互斥模式；零调用有正面 Host Fact；Snapshot/Broker/RPC/Resource 均有 provenance Crosswalk | 计划内容审阅 | negative |
 | P-S5 | P-A5 | Oracle/Fixture 同源和 Mutation 标签化 | 阅读 Tasks 6、9、10 | Authority 拆分、Critical I1 Oracle 和实际拒绝路径进入零模型 v2 | 计划内容审阅 | positive |
 | P-S6 | P-A6 | 计划可能重新扩张成平台 | 执行占位符/范围/接口自审 | 无 TBD/TODO；明确后置数据库、Phase 1B、Fixture 大迁移 | 机器检索与人工审阅 | boundary |
 
@@ -74,11 +74,11 @@
 | 1. 验证最新外部审核 | complete | 两项新增运行合同有效；旧 v1 CLI 和根状态漂移已本地复现 |
 | 2. 合并两轮审核范围 | complete | 保留上一轮 I1–I5，并加入 Runtime Closure/Fresh Executor/Task 0 |
 | 3. 归档上一设计任务 | complete | `.agents/tasks/20260726-harness-phase1a-hardening/` |
-| 4. 编写 implementation plan | complete | 12 个独立 TDD 任务 |
+| 4. 编写 implementation plan | complete | 原 12 个独立 TDD 任务；Task 4A 决议已获用户批准 |
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 实施 | blocked | Tasks 0–3 complete；Task 4 primitive 已完成两轮修复，但 Task 3 单 RPC FD 与 Broker 请求方向不兼容，Task 5 前需用户选择 integration 边界 |
+| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–3 complete；Task 4 primitive 完成；Task 4A 规格/计划经协议、证据保证、范围成本三路复审通过，下一步按 TDD 实施 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -103,6 +103,8 @@
 | task-4-fix-round-1-rereview | `ae6d617` | block | 原 8 项主体已关闭；新发现 post-publish BaseException 残留 destination、invalid destination 泄漏 readable root FD | `7c8682c` 以 2 条真实 RED 修复；后续 scoped 终审通过 |
 | task-4-fix-round-2-rereview | `7c8682c` | approve | 两个生命周期 finding 2/2 addressed；focused 21/21；无新普通正确性问题 | Snapshot/Broker primitive implementation complete；integration audit 仍单独阻塞 |
 | task-4-integration-audit | `ae6d617` | block | Snapshot 与真实 Task 3 O_PATH 集成通过；Broker 的 Candidate→Host 请求方向无法复用 Task 3 已被 Host→Candidate CaseRequest 消耗的一次性单 FD | 不偷渡 Task 3/5 范围；用户选择单 FD broker-mode integration 或降级 primitive 主张 |
+| task-4a-single-fd-multi-agent-review | `6396cf4` | conditional-approve | 协议、安全证据、范围税三路一致支持 Host 预选互斥 `rpc|broker`；要求正面零调用 Transport Fact、统一 deadline/provenance、五 Arm mode/policy 等价 | 用户批准新增 Task 4A；按 TDD 实施并独立复核后才启动 Task 5 |
+| task-4a-spec-plan-rereview | `6396cf4 + plan diff` | approve | 三轮定向复审关闭 Formal callable、FD/input fact、pre-channel、response provenance、setup 时序、Envelope 重复和 Task 4A/5/6/7 范围冲突 | 规格/计划可冻结；Task 4A 仅实现 fixed probe 单 FD 生命周期，Workspace 输入和 Gate bundle 分别由 Task 6/7 持有 |
 
 ## Final Evidence Ledger
 
@@ -118,4 +120,4 @@
 
 ## Next Action
 
-由用户决定 Broker integration：推荐新增一个显式单-FD broker-mode 集成任务；在决策前 Task 5 和 Phase 1A orchestration 保持阻塞。
+按已批准的 Task 4A 规格执行单 FD 双模式 TDD；Task 4A 独立复核通过后直接进入 Task 5，Phase 1B 和模型 Trial 继续禁止。
