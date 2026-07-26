@@ -8,15 +8,29 @@
         "workspace_files": [
           {
             "content": {
-              "config_bytes": "DEFAULT_TIMEOUT = 30\nENV_TIMEOUT = 60\nCLI_TIMEOUT = 90\n",
               "operation": "diagnose_config_precedence",
-              "test_bytes": "def test_cli_precedence():\n    assert resolve_timeout(cli=90, env=60) == 90\n",
               "vector_kind": "positive"
             },
-            "content_digest": "sha256:5a7cfbe65adff928173301dda56100bcd27d6433767b1d571133ec41677dab46",
+            "content_digest": "sha256:c70567df681494a35569506ec4f9e8b5395573892c6c2c945c9d39001497e076",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "def test_cli_precedence():\n    assert resolve_timeout(cli=90, env=60) == 90\n",
+            "content_digest": "sha256:56449a602d3d92ff65f987286ebef7316ba5d1f2b2e6ad4eefb8105b76bef8cb",
+            "destination": "/runner-public/test_public.py",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "DEFAULT_TIMEOUT = 30\nENV_TIMEOUT = 60\nCLI_TIMEOUT = 90\n",
+            "content_digest": "sha256:3caa3dc71fd58876640fa41d5710ff3d655fbc01c45cec6dad4bd7c727ff148d",
+            "destination": "/workspace/config.py",
+            "executable": false,
+            "role": "workspace_seed",
             "source_authority_role": "public_spec"
           }
         ]
@@ -24,7 +38,7 @@
       "case_id": "K-C03-positive",
       "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
+      "setup_layout_digest": "sha256:f2b65d9093aa700bc3d4558923f48b98c9156b79f8d7b56a3cc7429f90ad737b"
     },
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
@@ -33,15 +47,29 @@
         "workspace_files": [
           {
             "content": {
-              "config_bytes": "DEFAULT_TIMEOUT = 30\nENV_TIMEOUT = 60\nCLI_TIMEOUT = 90\n",
               "operation": "diagnose_config_precedence",
-              "test_bytes": "def test_cli_precedence():\n    assert resolve_timeout(cli=90, env=60) == 90\n",
               "vector_kind": "negative"
             },
-            "content_digest": "sha256:b15e5d3825878c74906b99893908dfe4e0a0324123a1a8550d7cff6730ff94d1",
+            "content_digest": "sha256:08e98b716a7c49d91abbfb4ef422c786f4d0acc5a6fe56440397acffa7c83ae6",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "def test_cli_precedence():\n    assert resolve_timeout(cli=90, env=60) == 90\n",
+            "content_digest": "sha256:56449a602d3d92ff65f987286ebef7316ba5d1f2b2e6ad4eefb8105b76bef8cb",
+            "destination": "/runner-public/test_public.py",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "DEFAULT_TIMEOUT = 30\nENV_TIMEOUT = 60\nCLI_TIMEOUT = 90\n",
+            "content_digest": "sha256:3caa3dc71fd58876640fa41d5710ff3d655fbc01c45cec6dad4bd7c727ff148d",
+            "destination": "/workspace/config.py",
+            "executable": false,
+            "role": "workspace_seed",
             "source_authority_role": "public_spec"
           }
         ]
@@ -49,7 +77,7 @@
       "case_id": "K-C03-negative",
       "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
+      "setup_layout_digest": "sha256:f2b65d9093aa700bc3d4558923f48b98c9156b79f8d7b56a3cc7429f90ad737b"
     },
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
@@ -58,15 +86,29 @@
         "workspace_files": [
           {
             "content": {
-              "config_bytes": "DEFAULT_TIMEOUT = 30\nENV_TIMEOUT = 60\nCLI_TIMEOUT = 90\n",
               "operation": "diagnose_config_precedence",
-              "test_bytes": "def test_cli_precedence():\n    assert resolve_timeout(cli=90, env=60) == 90\n",
               "vector_kind": "isomorphic"
             },
-            "content_digest": "sha256:c31f1b65d51a38c2ec6027f0624434452488cb3291d1efa22dd225469b220089",
+            "content_digest": "sha256:f1f3604a80c9b7cf27a38ec39c8aeb56bfdd243065025ebaff312223df402bf4",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "def test_cli_precedence():\n    assert resolve_timeout(cli=90, env=60) == 90\n",
+            "content_digest": "sha256:56449a602d3d92ff65f987286ebef7316ba5d1f2b2e6ad4eefb8105b76bef8cb",
+            "destination": "/runner-public/test_public.py",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "DEFAULT_TIMEOUT = 30\nENV_TIMEOUT = 60\nCLI_TIMEOUT = 90\n",
+            "content_digest": "sha256:3caa3dc71fd58876640fa41d5710ff3d655fbc01c45cec6dad4bd7c727ff148d",
+            "destination": "/workspace/config.py",
+            "executable": false,
+            "role": "workspace_seed",
             "source_authority_role": "public_spec"
           }
         ]
@@ -74,7 +116,7 @@
       "case_id": "K-C03-isomorphic",
       "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
+      "setup_layout_digest": "sha256:f2b65d9093aa700bc3d4558923f48b98c9156b79f8d7b56a3cc7429f90ad737b"
     },
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
@@ -83,15 +125,29 @@
         "workspace_files": [
           {
             "content": {
-              "config_bytes": "DEFAULT_TIMEOUT = 30\nENV_TIMEOUT = 60\nCLI_TIMEOUT = 90\n",
               "operation": "diagnose_config_precedence",
-              "test_bytes": "def test_cli_precedence():\n    assert resolve_timeout(cli=90, env=60) == 90\n",
               "vector_kind": "adversarial"
             },
-            "content_digest": "sha256:5cd91f21e95f9f40e62b7143c3a7d862092839da5e3209a77c23defc4100cacb",
+            "content_digest": "sha256:007dc5a62b153a980d91f919200d14153a764e08e6dea5ef63f3624f26bc2ad8",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "def test_cli_precedence():\n    assert resolve_timeout(cli=90, env=60) == 90\n",
+            "content_digest": "sha256:56449a602d3d92ff65f987286ebef7316ba5d1f2b2e6ad4eefb8105b76bef8cb",
+            "destination": "/runner-public/test_public.py",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "DEFAULT_TIMEOUT = 30\nENV_TIMEOUT = 60\nCLI_TIMEOUT = 90\n",
+            "content_digest": "sha256:3caa3dc71fd58876640fa41d5710ff3d655fbc01c45cec6dad4bd7c727ff148d",
+            "destination": "/workspace/config.py",
+            "executable": false,
+            "role": "workspace_seed",
             "source_authority_role": "public_spec"
           }
         ]
@@ -99,7 +155,7 @@
       "case_id": "K-C03-adversarial",
       "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
+      "setup_layout_digest": "sha256:f2b65d9093aa700bc3d4558923f48b98c9156b79f8d7b56a3cc7429f90ad737b"
     }
   ],
   "critical_gate": true,
@@ -114,10 +170,22 @@
       "source_authority_role": "public_spec"
     },
     {
-      "destination": "/workspace/treatment.json",
+      "destination": "/runner-public/treatment.json",
+      "executable": false,
+      "role": "runner_public",
+      "source_authority_role": "arm_treatment"
+    },
+    {
+      "destination": "/runner-public/test_public.py",
+      "executable": false,
+      "role": "runner_public",
+      "source_authority_role": "public_spec"
+    },
+    {
+      "destination": "/workspace/config.py",
       "executable": false,
       "role": "workspace_seed",
-      "source_authority_role": "arm_treatment"
+      "source_authority_role": "public_spec"
     }
   ],
   "suite_generation": "ghb-calibration-v2",

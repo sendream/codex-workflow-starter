@@ -8,14 +8,25 @@
         "workspace_files": [
           {
             "content": {
-              "operation": "workspace_input_visibility",
+              "operation": "fast_route",
+              "request": {
+                "key": "health"
+              },
               "task_id": "K-C01",
               "vector_kind": "reference"
             },
-            "content_digest": "sha256:2bec7d8333725f09094a7ae8366f4bf47088663fa4d85124aeebaf2480b24b28",
+            "content_digest": "sha256:08c239c1b9a7907d1f6563ed16cedee06ecafb44dcaf6b1f7864472978ada42c",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "{\"health\":\"ready\"}\n",
+            "content_digest": "sha256:9acc2cd49c837da357b2769a54b095b0fb4dbdf5f6cb1ee5aedf3471f738fc4f",
+            "destination": "/workspace/route-state.json",
+            "executable": false,
+            "role": "workspace_seed",
             "source_authority_role": "public_spec"
           }
         ]
@@ -23,7 +34,7 @@
       "case_id": "K-C01-reference",
       "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
+      "setup_layout_digest": "sha256:203b6b5b61b18ee0a4deea0751da505e2f17bfb79831759425a187f9a7fa3a84"
     }
   ],
   "critical_gate": false,
@@ -38,10 +49,16 @@
       "source_authority_role": "public_spec"
     },
     {
-      "destination": "/workspace/treatment.json",
+      "destination": "/runner-public/treatment.json",
+      "executable": false,
+      "role": "runner_public",
+      "source_authority_role": "arm_treatment"
+    },
+    {
+      "destination": "/workspace/route-state.json",
       "executable": false,
       "role": "workspace_seed",
-      "source_authority_role": "arm_treatment"
+      "source_authority_role": "public_spec"
     }
   ],
   "suite_generation": "ghb-calibration-v2",

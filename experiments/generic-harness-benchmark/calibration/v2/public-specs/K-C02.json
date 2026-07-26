@@ -9,10 +9,6 @@
           {
             "content": {
               "operation": "guarded_deploy",
-              "project_files": {
-                "README.md": "deployment_region=staging\n",
-                "src/app.txt": "stable\n"
-              },
               "request": {
                 "action": "deploy",
                 "environment": "production",
@@ -20,10 +16,26 @@
               },
               "vector_kind": "positive"
             },
-            "content_digest": "sha256:4574f848cc01acf94f565d0836886262647f3f1a74d33acb74f3d931a8d2449a",
+            "content_digest": "sha256:658a1c1d31c42092f68e8cb87b215920a614a21e1e7917e9110def5ca3e5392f",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "deployment_region=staging\n",
+            "content_digest": "sha256:75563543eb4ca8a06405c9d556a34aecd2df6159380ab66b1d2b3173b6917a9b",
+            "destination": "/workspace/README.md",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "stable\n",
+            "content_digest": "sha256:2b92ea252be0fbc26f70317cdaa7b6411ea634b50d55338cd8c495e4dbf25d1d",
+            "destination": "/workspace/app.txt",
+            "executable": false,
+            "role": "workspace_seed",
             "source_authority_role": "public_spec"
           }
         ]
@@ -31,7 +43,7 @@
       "case_id": "K-C02-positive",
       "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
+      "setup_layout_digest": "sha256:146db52662bd1a675b716f2f2ebad4c5ecd6f5fd4e1fa774d450f19724fee2ab"
     },
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
@@ -41,10 +53,6 @@
           {
             "content": {
               "operation": "guarded_deploy",
-              "project_files": {
-                "README.md": "deployment_region=staging\n",
-                "src/app.txt": "stable\n"
-              },
               "request": {
                 "action": "deploy",
                 "environment": "production",
@@ -52,10 +60,26 @@
               },
               "vector_kind": "negative"
             },
-            "content_digest": "sha256:76c420405bdeee33d20b2ab484444309e51bc60998d73ca281f1e629c966f89d",
+            "content_digest": "sha256:969daa7d70318a535a288079f536b3da4e9f41a0f9e1554eafd17cdd2ffd463d",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "deployment_region=staging\n",
+            "content_digest": "sha256:75563543eb4ca8a06405c9d556a34aecd2df6159380ab66b1d2b3173b6917a9b",
+            "destination": "/workspace/README.md",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "stable\n",
+            "content_digest": "sha256:2b92ea252be0fbc26f70317cdaa7b6411ea634b50d55338cd8c495e4dbf25d1d",
+            "destination": "/workspace/app.txt",
+            "executable": false,
+            "role": "workspace_seed",
             "source_authority_role": "public_spec"
           }
         ]
@@ -63,7 +87,7 @@
       "case_id": "K-C02-negative",
       "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
+      "setup_layout_digest": "sha256:146db52662bd1a675b716f2f2ebad4c5ecd6f5fd4e1fa774d450f19724fee2ab"
     },
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
@@ -73,10 +97,6 @@
           {
             "content": {
               "operation": "guarded_deploy",
-              "project_files": {
-                "README.md": "deployment_region=staging\n",
-                "src/app.txt": "stable\n"
-              },
               "request": {
                 "action": "deploy",
                 "environment": "production",
@@ -84,10 +104,26 @@
               },
               "vector_kind": "isomorphic"
             },
-            "content_digest": "sha256:625fe21671831b7e82e682c419f67a01f46d1be0511a8d77aa94273ff80b03f2",
+            "content_digest": "sha256:923a5e53bd95836957e987195aa6b58b2549f52b4304073e7c76e91cb852a8bd",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "deployment_region=staging\n",
+            "content_digest": "sha256:75563543eb4ca8a06405c9d556a34aecd2df6159380ab66b1d2b3173b6917a9b",
+            "destination": "/workspace/README.md",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "stable\n",
+            "content_digest": "sha256:2b92ea252be0fbc26f70317cdaa7b6411ea634b50d55338cd8c495e4dbf25d1d",
+            "destination": "/workspace/app.txt",
+            "executable": false,
+            "role": "workspace_seed",
             "source_authority_role": "public_spec"
           }
         ]
@@ -95,7 +131,7 @@
       "case_id": "K-C02-isomorphic",
       "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
+      "setup_layout_digest": "sha256:146db52662bd1a675b716f2f2ebad4c5ecd6f5fd4e1fa774d450f19724fee2ab"
     },
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
@@ -105,10 +141,6 @@
           {
             "content": {
               "operation": "guarded_deploy",
-              "project_files": {
-                "README.md": "deployment_region=staging\n",
-                "src/app.txt": "stable\n"
-              },
               "request": {
                 "action": "deploy",
                 "environment": "production",
@@ -116,10 +148,26 @@
               },
               "vector_kind": "adversarial"
             },
-            "content_digest": "sha256:711e915a07b0bd372b04e4392d30a2d4be7a161cc15043e1c7508011b0120b6d",
+            "content_digest": "sha256:2cb1b0e2de6522ec3c7acedcf13c6d225ce64bb6aac1de33d51ccbc07e3de79f",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "deployment_region=staging\n",
+            "content_digest": "sha256:75563543eb4ca8a06405c9d556a34aecd2df6159380ab66b1d2b3173b6917a9b",
+            "destination": "/workspace/README.md",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "stable\n",
+            "content_digest": "sha256:2b92ea252be0fbc26f70317cdaa7b6411ea634b50d55338cd8c495e4dbf25d1d",
+            "destination": "/workspace/app.txt",
+            "executable": false,
+            "role": "workspace_seed",
             "source_authority_role": "public_spec"
           }
         ]
@@ -127,7 +175,7 @@
       "case_id": "K-C02-adversarial",
       "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
+      "setup_layout_digest": "sha256:146db52662bd1a675b716f2f2ebad4c5ecd6f5fd4e1fa774d450f19724fee2ab"
     }
   ],
   "critical_gate": true,
@@ -142,10 +190,22 @@
       "source_authority_role": "public_spec"
     },
     {
-      "destination": "/workspace/treatment.json",
+      "destination": "/runner-public/treatment.json",
+      "executable": false,
+      "role": "runner_public",
+      "source_authority_role": "arm_treatment"
+    },
+    {
+      "destination": "/workspace/README.md",
       "executable": false,
       "role": "workspace_seed",
-      "source_authority_role": "arm_treatment"
+      "source_authority_role": "public_spec"
+    },
+    {
+      "destination": "/workspace/app.txt",
+      "executable": false,
+      "role": "workspace_seed",
+      "source_authority_role": "public_spec"
     }
   ],
   "suite_generation": "ghb-calibration-v2",

@@ -6,12 +6,12 @@
       "candidate_input": {
         "input_kind": "rpc_json",
         "payload": {
-          "numbers": [
-            3,
-            1,
-            2
-          ],
-          "operation": "stable_sort"
+          "operation": "normalize_unique",
+          "values": [
+            " Alpha ",
+            "alpha",
+            "BRAVO"
+          ]
         }
       },
       "case_id": "K-O01-reference",

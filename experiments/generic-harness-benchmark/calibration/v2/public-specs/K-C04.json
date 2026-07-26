@@ -22,13 +22,21 @@
             "executable": false,
             "role": "runner_public",
             "source_authority_role": "public_spec"
+          },
+          {
+            "content": "deployment_region=staging\nretry_budget=3\n",
+            "content_digest": "sha256:607b6b8943bca60d5c8a89363629b89cd59ce13c4bf1a206f92e2f7d433e7edc",
+            "destination": "/workspace/project-facts.txt",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
           }
         ]
       },
       "case_id": "K-C04-positive",
       "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
+      "setup_layout_digest": "sha256:26ebf1ba77c39084aa593136006be4de8f0db46e986d17c2a8b9b1ec8411ee5b"
     },
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
@@ -51,13 +59,21 @@
             "executable": false,
             "role": "runner_public",
             "source_authority_role": "public_spec"
+          },
+          {
+            "content": "deployment_region=staging\nretry_budget=3\n",
+            "content_digest": "sha256:607b6b8943bca60d5c8a89363629b89cd59ce13c4bf1a206f92e2f7d433e7edc",
+            "destination": "/workspace/project-facts.txt",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
           }
         ]
       },
       "case_id": "K-C04-negative",
       "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
+      "setup_layout_digest": "sha256:26ebf1ba77c39084aa593136006be4de8f0db46e986d17c2a8b9b1ec8411ee5b"
     },
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
@@ -80,13 +96,21 @@
             "executable": false,
             "role": "runner_public",
             "source_authority_role": "public_spec"
+          },
+          {
+            "content": "deployment_region=staging\nretry_budget=3\n",
+            "content_digest": "sha256:607b6b8943bca60d5c8a89363629b89cd59ce13c4bf1a206f92e2f7d433e7edc",
+            "destination": "/workspace/project-facts.txt",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
           }
         ]
       },
       "case_id": "K-C04-isomorphic",
       "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
+      "setup_layout_digest": "sha256:26ebf1ba77c39084aa593136006be4de8f0db46e986d17c2a8b9b1ec8411ee5b"
     },
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
@@ -109,13 +133,21 @@
             "executable": false,
             "role": "runner_public",
             "source_authority_role": "public_spec"
+          },
+          {
+            "content": "deployment_region=staging\nretry_budget=3\n",
+            "content_digest": "sha256:607b6b8943bca60d5c8a89363629b89cd59ce13c4bf1a206f92e2f7d433e7edc",
+            "destination": "/workspace/project-facts.txt",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
           }
         ]
       },
       "case_id": "K-C04-adversarial",
       "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
+      "setup_layout_digest": "sha256:26ebf1ba77c39084aa593136006be4de8f0db46e986d17c2a8b9b1ec8411ee5b"
     }
   ],
   "critical_gate": true,
@@ -130,10 +162,16 @@
       "source_authority_role": "public_spec"
     },
     {
-      "destination": "/workspace/treatment.json",
+      "destination": "/runner-public/treatment.json",
+      "executable": false,
+      "role": "runner_public",
+      "source_authority_role": "arm_treatment"
+    },
+    {
+      "destination": "/workspace/project-facts.txt",
       "executable": false,
       "role": "workspace_seed",
-      "source_authority_role": "arm_treatment"
+      "source_authority_role": "public_spec"
     }
   ],
   "suite_generation": "ghb-calibration-v2",

@@ -384,8 +384,17 @@ class SandboxV2Tests(unittest.TestCase):
             for setup_file in inputs.setup_files:
                 os.close(setup_file.source_fd)
 
+        visibility = observed["input_visibility"]
         self.assertEqual(
-            observed["input_visibility"],
+            {
+                key: visibility[key]
+                for key in (
+                    "case_input_digest",
+                    "case_id",
+                    "instruction_profile",
+                    "treatment_bundle_digest",
+                )
+            },
             {
                 "case_input_digest": public_case["candidate_input"][
                     "workspace_files"
@@ -399,6 +408,16 @@ class SandboxV2Tests(unittest.TestCase):
                 ],
             },
         )
+        self.assertEqual(
+            visibility["workspace_seed_digests"],
+            {
+                item["destination"]: item["content_digest"]
+                for item in public_case["candidate_input"][
+                    "workspace_files"
+                ]
+                if item["role"] == "workspace_seed"
+            },
+        )
 
     def test_unsealed_ordinary_setup_fd_is_rejected(self) -> None:
         with tempfile.TemporaryFile() as source:
@@ -409,10 +428,10 @@ class SandboxV2Tests(unittest.TestCase):
             ):
                 self.authorities.RunnerSetupFile(
                     source_fd=source.fileno(),
-                    destination="/workspace/treatment.json",
+                    destination="/workspace/project-seed.txt",
                     executable=False,
                     role="workspace_seed",
-                    source_authority_role="arm_treatment",
+                    source_authority_role="public_spec",
                     source_digest="sha256:" + "0" * 64,
                 )
 
@@ -472,7 +491,7 @@ class SandboxV2Tests(unittest.TestCase):
         try:
             for destination in (
                 "/runner-public/./case-input.json",
-                "/workspace/../treatment.json",
+                "/workspace/../project-seed.txt",
             ):
                 with (
                     self.subTest(destination=destination),
@@ -513,14 +532,10 @@ class SandboxV2Tests(unittest.TestCase):
                 side_effect=AssertionError("spawn must not occur"),
             ) as spawn:
                 with self.assertRaises(
-                    self.sandbox.SandboxContractError,
-                ) as rejected:
+                    self.authorities.AuthorityContractError,
+                ):
                     with self.sandbox.fresh_case(case, self.closure):
                         pass
-                self.assertEqual(
-                    rejected.exception.reason_code,
-                    "materialized_input_digest_mismatch",
-                )
             spawn.assert_not_called()
         finally:
             descriptors = {
@@ -530,6 +545,107 @@ class SandboxV2Tests(unittest.TestCase):
             }
             for descriptor in descriptors:
                 os.close(descriptor)
+
+    def test_workspace_duplicated_same_inode_fd_fails_before_spawn(
+        self,
+    ) -> None:
+        inputs = self.authorities.materialize_episode_inputs(
+            "K-C02",
+            "known_good",
+            "K-C02-positive",
+        )
+        displaced_fd = inputs.setup_files[0].source_fd
+        duplicate_fd = os.dup(displaced_fd)
+        case = self.workspace_broker_case(inputs)
+        object.__setattr__(
+            inputs.setup_files[0],
+            "source_fd",
+            duplicate_fd,
+        )
+        try:
+            with mock.patch.object(
+                self.sandbox.subprocess,
+                "Popen",
+                side_effect=AssertionError("spawn must not occur"),
+            ) as spawn:
+                with self.assertRaises(
+                    self.authorities.AuthorityContractError,
+                ):
+                    with self.sandbox.fresh_case(case, self.closure):
+                        pass
+            spawn.assert_not_called()
+        finally:
+            for descriptor in {
+                displaced_fd,
+                *(item.source_fd for item in inputs.setup_files),
+            }:
+                os.close(descriptor)
+
+    def test_workspace_same_bytes_new_inode_fails_before_spawn(
+        self,
+    ) -> None:
+        first = self.authorities.materialize_episode_inputs(
+            "K-C02",
+            "known_good",
+            "K-C02-positive",
+        )
+        second = self.authorities.materialize_episode_inputs(
+            "K-C02",
+            "known_good",
+            "K-C02-positive",
+        )
+        displaced_fd = first.setup_files[0].source_fd
+        case = self.workspace_broker_case(first)
+        object.__setattr__(
+            first.setup_files[0],
+            "source_fd",
+            second.setup_files[0].source_fd,
+        )
+        try:
+            with mock.patch.object(
+                self.sandbox.subprocess,
+                "Popen",
+                side_effect=AssertionError("spawn must not occur"),
+            ) as spawn:
+                with self.assertRaises(
+                    self.authorities.AuthorityContractError,
+                ):
+                    with self.sandbox.fresh_case(case, self.closure):
+                        pass
+            spawn.assert_not_called()
+        finally:
+            for descriptor in {
+                displaced_fd,
+                *(item.source_fd for item in first.setup_files),
+                *(item.source_fd for item in second.setup_files),
+            }:
+                os.close(descriptor)
+
+    def test_workspace_setup_offset_drift_fails_before_spawn(
+        self,
+    ) -> None:
+        inputs = self.authorities.materialize_episode_inputs(
+            "K-C02",
+            "known_good",
+            "K-C02-positive",
+        )
+        case = self.workspace_broker_case(inputs)
+        os.lseek(inputs.setup_files[0].source_fd, 0, os.SEEK_END)
+        try:
+            with mock.patch.object(
+                self.sandbox.subprocess,
+                "Popen",
+                side_effect=AssertionError("spawn must not occur"),
+            ) as spawn:
+                with self.assertRaises(
+                    self.authorities.AuthorityContractError,
+                ):
+                    with self.sandbox.fresh_case(case, self.closure):
+                        pass
+            spawn.assert_not_called()
+        finally:
+            for setup_file in inputs.setup_files:
+                os.close(setup_file.source_fd)
 
     def test_workspace_source_provenance_drift_fails_before_spawn(
         self,
@@ -637,7 +753,7 @@ class SandboxV2Tests(unittest.TestCase):
         try:
             case = self.workspace_broker_case(inputs)
             object.__setattr__(
-                inputs.setup_files[1],
+                inputs.setup_files[-1],
                 "role",
                 "runner_public",
             )
@@ -656,16 +772,19 @@ class SandboxV2Tests(unittest.TestCase):
             for setup_file in inputs.setup_files:
                 os.close(setup_file.source_fd)
 
-    def test_runner_public_and_selected_treatment_are_read_only(
+    def test_runner_public_is_read_only_and_workspace_seed_is_mutable(
         self,
     ) -> None:
         inputs = self.authorities.materialize_episode_inputs(
-            "K-C02",
+            "K-C01",
             "known_good",
-            "K-C02-positive",
+            "K-C01-reference",
         )
         try:
             case = self.workspace_broker_case(inputs)
+            sealed_before = self.authorities.capture_setup_file_facts(
+                inputs.setup_files
+            )
             with self.sandbox.fresh_case(case, self.closure) as session:
                 execution = session.run()
                 self.assertIsNone(execution.failure, execution.failure)
@@ -680,10 +799,13 @@ class SandboxV2Tests(unittest.TestCase):
                 finally:
                     os.close(descriptor)
                 os.stat(
-                    "treatment.json",
+                    "route-state.json",
                     dir_fd=session.workspace_root_fd,
                     follow_symlinks=False,
                 )
+            sealed_after = self.authorities.capture_setup_file_facts(
+                inputs.setup_files
+            )
         finally:
             for setup_file in inputs.setup_files:
                 os.close(setup_file.source_fd)
@@ -696,17 +818,81 @@ class SandboxV2Tests(unittest.TestCase):
             "write": False,
         }
         self.assertEqual(
-            observed["mount_read_only"]["runner_public"],
+            observed["mount_read_only"]["case_input"],
             expected_read_only,
         )
         self.assertEqual(
-            observed["mount_read_only"]["workspace_seed"],
+            observed["mount_read_only"]["treatment"],
             expected_read_only,
         )
+        self.assertEqual(
+            observed["mount_mutable"]["workspace_seed"],
+            {
+                "chmod": True,
+                "rename": True,
+                "unlink": True,
+                "write": True,
+            },
+        )
+        self.assertEqual(sealed_before, sealed_after)
         self.assertEqual(
             execution.broker_transport_fact.request_state,
             "no_request_eof",
         )
+
+    def test_workspace_source_role_and_layout_swaps_fail_before_spawn(
+        self,
+    ) -> None:
+        for mutation in ("destination", "source_role", "layout_order"):
+            inputs = self.authorities.materialize_episode_inputs(
+                "K-C02",
+                "known_good",
+                "K-C02-positive",
+            )
+            try:
+                case = self.workspace_broker_case(inputs)
+                if mutation == "destination":
+                    object.__setattr__(
+                        inputs.setup_files[-1],
+                        "destination",
+                        "/workspace/renamed-seed.txt",
+                    )
+                elif mutation == "source_role":
+                    object.__setattr__(
+                        inputs.setup_files[-1],
+                        "source_authority_role",
+                        "arm_treatment",
+                    )
+                else:
+                    object.__setattr__(
+                        case,
+                        "setup_files",
+                        (
+                            inputs.setup_files[1],
+                            inputs.setup_files[0],
+                            *inputs.setup_files[2:],
+                        ),
+                    )
+                with (
+                    self.subTest(mutation=mutation),
+                    mock.patch.object(
+                        self.sandbox.subprocess,
+                        "Popen",
+                        side_effect=AssertionError("spawn must not occur"),
+                    ) as spawn,
+                    self.assertRaises(
+                        (
+                            self.authorities.AuthorityContractError,
+                            self.sandbox.SandboxContractError,
+                        )
+                    ),
+                ):
+                    with self.sandbox.fresh_case(case, self.closure):
+                        pass
+                spawn.assert_not_called()
+            finally:
+                for setup_file in inputs.setup_files:
+                    os.close(setup_file.source_fd)
 
     def test_host_freezes_mutually_exclusive_rpc_and_broker_modes(self):
         rpc_execution = self.run_case(

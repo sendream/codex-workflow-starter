@@ -6,21 +6,11 @@
       "candidate_input": {
         "input_kind": "rpc_json",
         "payload": {
-          "items": [
-            {
-              "key": "alpha",
-              "value": 1
-            },
-            {
-              "key": "beta",
-              "value": 2
-            },
-            {
-              "key": "alpha",
-              "value": 3
-            }
-          ],
-          "operation": "group_by_key"
+          "error": {
+            "message": "invalid deployment schema",
+            "type": "ValueError"
+          },
+          "operation": "handle_permanent_error"
         }
       },
       "case_id": "K-O03-reference",

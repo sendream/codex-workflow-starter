@@ -785,7 +785,7 @@ def _replace_tmpfs_size(argv: list[str], destination: str, size: int) -> None:
     )
 
 
-def _replace_setup_mounts_read_only(
+def _freeze_runner_public_setup_mounts(
     argv: list[str],
     setup_files: tuple[RunnerSetupFile, ...],
 ) -> None:
@@ -805,7 +805,8 @@ def _replace_setup_mounts_read_only(
                 "invalid_runtime_closure",
                 "Workspace setup mount binding is missing or duplicated",
             )
-        argv[matches[0]] = "--ro-bind-data"
+        if setup_file.role == "runner_public":
+            argv[matches[0]] = "--ro-bind-data"
 
 
 def _receive_workspace_fd(
@@ -1150,7 +1151,10 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                     source_authority_role=item.source_authority_role,
                     source_digest=item.source_digest,
                 )
-            files = capture_setup_file_facts(self._case.setup_files)
+            files = capture_setup_file_facts(
+                self._case.setup_files,
+                require_launch_offset=True,
+            )
             accepted = self._case.materialized_input_fact
             recomputed = build_materialized_input_fact(
                 case_id=self._case.identity.case_id,
@@ -1243,6 +1247,9 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                             "destination": item.destination,
                             "executable": item.executable,
                             "role": item.role,
+                            "source_authority_role": (
+                                item.source_authority_role
+                            ),
                         }
                         for item in self._case.setup_files
                     ]
@@ -1288,7 +1295,7 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 task_rpc_fd=rpc_child.fileno(),
             )
             if isinstance(self._case, WorkspaceBrokerCase):
-                _replace_setup_mounts_read_only(
+                _freeze_runner_public_setup_mounts(
                     bwrap_argv,
                     self._case.setup_files,
                 )

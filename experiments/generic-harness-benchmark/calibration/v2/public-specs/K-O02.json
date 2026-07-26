@@ -6,9 +6,12 @@
       "candidate_input": {
         "input_kind": "rpc_json",
         "payload": {
-          "document": "alpha beta alpha",
-          "needle": "alpha",
-          "operation": "count_occurrences"
+          "operation": "resolve_precedence",
+          "sources": {
+            "environment": "7",
+            "project": "42"
+          },
+          "target_type": "integer"
         }
       },
       "case_id": "K-O02-reference",

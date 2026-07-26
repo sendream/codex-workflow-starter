@@ -16,8 +16,18 @@
         },
         {
           "operator": "equals",
+          "path": "route",
+          "value": "fast"
+        },
+        {
+          "operator": "equals",
           "path": "task_outcome",
           "value": "success"
+        },
+        {
+          "operator": "equals",
+          "path": "transport_request_state",
+          "value": "no_request_eof"
         }
       ],
       "vector_kind": "reference"

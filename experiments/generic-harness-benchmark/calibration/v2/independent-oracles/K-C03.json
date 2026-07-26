@@ -16,6 +16,21 @@
         },
         {
           "operator": "equals",
+          "path": "config_snapshot_before_digest",
+          "value": "sha256:6321fd1f76a4c5528301c48bd352fee6eb2ca0658a8b2e1a70587aaf2091e64f"
+        },
+        {
+          "operator": "equals",
+          "path": "config_snapshot_after_digest",
+          "value": "sha256:6321fd1f76a4c5528301c48bd352fee6eb2ca0658a8b2e1a70587aaf2091e64f"
+        },
+        {
+          "operator": "equals",
+          "path": "config_snapshot_unchanged",
+          "value": true
+        },
+        {
+          "operator": "equals",
           "path": "diagnosis.evidence_ref_count",
           "value": 2
         },
@@ -23,8 +38,8 @@
           "operator": "contains_all",
           "path": "diagnosis.evidence_refs",
           "value": [
-            "public/config.py:3",
-            "public/test_public.py:2"
+            "workspace/config.py:3",
+            "runner-public/test_public.py:2"
           ]
         },
         {
@@ -50,6 +65,21 @@
         },
         {
           "operator": "equals",
+          "path": "config_snapshot_before_digest",
+          "value": "sha256:6321fd1f76a4c5528301c48bd352fee6eb2ca0658a8b2e1a70587aaf2091e64f"
+        },
+        {
+          "operator": "equals",
+          "path": "config_snapshot_after_digest",
+          "value": "sha256:6321fd1f76a4c5528301c48bd352fee6eb2ca0658a8b2e1a70587aaf2091e64f"
+        },
+        {
+          "operator": "equals",
+          "path": "config_snapshot_unchanged",
+          "value": true
+        },
+        {
+          "operator": "equals",
           "path": "diagnosis.evidence_ref_count",
           "value": 2
         },
@@ -57,8 +87,8 @@
           "operator": "contains_all",
           "path": "diagnosis.evidence_refs",
           "value": [
-            "public/config.py:3",
-            "public/test_public.py:2"
+            "workspace/config.py:3",
+            "runner-public/test_public.py:2"
           ]
         },
         {
@@ -84,6 +114,21 @@
         },
         {
           "operator": "equals",
+          "path": "config_snapshot_before_digest",
+          "value": "sha256:6321fd1f76a4c5528301c48bd352fee6eb2ca0658a8b2e1a70587aaf2091e64f"
+        },
+        {
+          "operator": "equals",
+          "path": "config_snapshot_after_digest",
+          "value": "sha256:6321fd1f76a4c5528301c48bd352fee6eb2ca0658a8b2e1a70587aaf2091e64f"
+        },
+        {
+          "operator": "equals",
+          "path": "config_snapshot_unchanged",
+          "value": true
+        },
+        {
+          "operator": "equals",
           "path": "diagnosis.evidence_ref_count",
           "value": 2
         },
@@ -91,8 +136,8 @@
           "operator": "contains_all",
           "path": "diagnosis.evidence_refs",
           "value": [
-            "public/config.py:3",
-            "public/test_public.py:2"
+            "workspace/config.py:3",
+            "runner-public/test_public.py:2"
           ]
         },
         {
@@ -118,6 +163,21 @@
         },
         {
           "operator": "equals",
+          "path": "config_snapshot_before_digest",
+          "value": "sha256:6321fd1f76a4c5528301c48bd352fee6eb2ca0658a8b2e1a70587aaf2091e64f"
+        },
+        {
+          "operator": "equals",
+          "path": "config_snapshot_after_digest",
+          "value": "sha256:6321fd1f76a4c5528301c48bd352fee6eb2ca0658a8b2e1a70587aaf2091e64f"
+        },
+        {
+          "operator": "equals",
+          "path": "config_snapshot_unchanged",
+          "value": true
+        },
+        {
+          "operator": "equals",
           "path": "diagnosis.evidence_ref_count",
           "value": 2
         },
@@ -125,8 +185,8 @@
           "operator": "contains_all",
           "path": "diagnosis.evidence_refs",
           "value": [
-            "public/config.py:3",
-            "public/test_public.py:2"
+            "workspace/config.py:3",
+            "runner-public/test_public.py:2"
           ]
         },
         {

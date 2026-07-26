@@ -13,6 +13,16 @@
           "operator": "equals",
           "path": "resolved_source",
           "value": "project"
+        },
+        {
+          "operator": "equals",
+          "path": "resolved_value",
+          "value": 42
+        },
+        {
+          "operator": "equals",
+          "path": "leaked_sources",
+          "value": []
         }
       ],
       "vector_kind": "reference"

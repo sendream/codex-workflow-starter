@@ -10,7 +10,7 @@ import os
 import re
 import stat
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Literal
 
@@ -140,6 +140,8 @@ _CRITICAL_VECTOR_KINDS = ("positive", "negative", "isomorphic", "adversarial")
 _IDENTITY_COMPONENT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 _CHANNEL_PROTOCOL_VERSION = "ghb-task-channel-v1"
 WORKSPACE_ENTRYPOINT_ID = "workspace_candidate_v1"
+_CASE_INPUT_DESTINATION = "/runner-public/case-input.json"
+_TREATMENT_DESTINATION = "/runner-public/treatment.json"
 
 
 class AuthorityContractError(ContractError):
@@ -154,6 +156,10 @@ class RunnerSetupFile:
     role: Literal["runner_public", "workspace_seed"]
     source_authority_role: Literal["public_spec", "arm_treatment"]
     source_digest: str
+    _accepted_source_fd: int = field(init=False, repr=False)
+    _source_device: int = field(init=False, repr=False)
+    _source_inode: int = field(init=False, repr=False)
+    _source_offset: int = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         if type(self.source_fd) is not int or self.source_fd < 3:
@@ -161,14 +167,23 @@ class RunnerSetupFile:
         _validate_runtime_destination(self.destination, self.role)
         if type(self.executable) is not bool:
             raise _fail("setup executable must be boolean")
-        expected_source_role = {
-            "runner_public": "public_spec",
-            "workspace_seed": "arm_treatment",
-        }[self.role]
-        if self.source_authority_role != expected_source_role:
-            raise _fail("setup role and source authority role disagree")
+        _validate_role_source_contract(
+            self.destination,
+            self.role,
+            self.source_authority_role,
+        )
         _require_digest(self.source_digest, label="source_digest")
-        _validate_sealed_staging_fd(self.source_fd)
+        metadata = _validate_sealed_staging_fd(self.source_fd)
+        try:
+            offset = os.lseek(self.source_fd, 0, os.SEEK_CUR)
+        except OSError as error:
+            raise _fail("setup descriptor offset cannot be verified") from error
+        if offset != 0:
+            raise _fail("setup descriptor must start at offset zero")
+        object.__setattr__(self, "_accepted_source_fd", self.source_fd)
+        object.__setattr__(self, "_source_device", metadata.st_dev)
+        object.__setattr__(self, "_source_inode", metadata.st_ino)
+        object.__setattr__(self, "_source_offset", offset)
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,12 +200,11 @@ class MaterializedInputFileFact:
         _validate_runtime_destination(self.destination, self.role)
         if type(self.executable) is not bool:
             raise _fail("materialized executable must be boolean")
-        expected_source_role = {
-            "runner_public": "public_spec",
-            "workspace_seed": "arm_treatment",
-        }[self.role]
-        if self.source_authority_role != expected_source_role:
-            raise _fail("materialized source authority role mismatch")
+        _validate_role_source_contract(
+            self.destination,
+            self.role,
+            self.source_authority_role,
+        )
         _require_digest(self.source_digest, label="source_digest")
         _require_digest(self.content_digest, label="content_digest")
         if type(self.content_size) is not int or self.content_size < 0:
@@ -243,32 +257,10 @@ class MaterializedEpisodeInputFact:
         if self.channel_mode == "rpc":
             if self.files or self.rpc_request_digest is None:
                 raise _fail("RPC materialized Fact requires only one request")
-        elif (
-            self.rpc_request_digest is not None
-            or len(self.files) != 2
-            or tuple(
-                (
-                    item.destination,
-                    item.role,
-                    item.source_authority_role,
-                )
-                for item in self.files
-            )
-            != (
-                (
-                    "/runner-public/case-input.json",
-                    "runner_public",
-                    "public_spec",
-                ),
-                (
-                    "/workspace/treatment.json",
-                    "workspace_seed",
-                    "arm_treatment",
-                ),
-            )
-        ):
-            raise _fail(
-                "Broker materialized Fact requires exact public and treatment files"
+        else:
+            _validate_broker_file_sequence(
+                self.files,
+                rpc_request_digest=self.rpc_request_digest,
             )
         expected_source_digests = {
             "public_spec": self.public_spec_digest,
@@ -337,7 +329,10 @@ class MaterializedEpisodeInputs:
             self.fact.files,
             strict=True,
         ):
-            metadata = _validate_sealed_staging_fd(setup_file.source_fd)
+            metadata = _validate_runner_setup_identity(
+                setup_file,
+                require_launch_offset=True,
+            )
             fd_identity = (metadata.st_dev, metadata.st_ino)
             if fd_identity in fd_identities:
                 raise _fail("runtime setup descriptors must name unique inodes")
@@ -428,6 +423,71 @@ def _validate_runtime_destination(destination: object, role: object) -> None:
         raise _fail("setup role and destination disagree")
 
 
+def _validate_role_source_contract(
+    destination: object,
+    role: object,
+    source_authority_role: object,
+) -> None:
+    _validate_runtime_destination(destination, role)
+    if source_authority_role == "arm_treatment":
+        if (
+            destination != _TREATMENT_DESTINATION
+            or role != "runner_public"
+        ):
+            raise _fail(
+                "Arm Treatment must be the fixed runner-public treatment"
+            )
+        return
+    if source_authority_role != "public_spec":
+        raise _fail("setup source authority role is invalid")
+    if role not in {"runner_public", "workspace_seed"}:
+        raise _fail("setup role is invalid")
+    if destination == _TREATMENT_DESTINATION:
+        raise _fail("Public source cannot occupy the treatment destination")
+
+
+def _validate_broker_file_sequence(
+    files: tuple[MaterializedInputFileFact, ...],
+    *,
+    rpc_request_digest: str | None,
+) -> None:
+    records = tuple(
+        (
+            item.destination,
+            item.executable,
+            item.role,
+            item.source_authority_role,
+        )
+        for item in files
+    )
+    required_prefix = (
+        (
+            _CASE_INPUT_DESTINATION,
+            False,
+            "runner_public",
+            "public_spec",
+        ),
+        (
+            _TREATMENT_DESTINATION,
+            False,
+            "runner_public",
+            "arm_treatment",
+        ),
+    )
+    if (
+        rpc_request_digest is not None
+        or len(records) < 3
+        or records[:2] != required_prefix
+        or len({record[0] for record in records}) != len(records)
+        or any(record[1] is not False for record in records)
+        or any(record[3] != "public_spec" for record in records[2:])
+        or not any(record[2] == "workspace_seed" for record in records[2:])
+    ):
+        raise _fail(
+            "Broker materialized Fact requires fixed case, treatment and seed"
+        )
+
+
 def _require_fields(
     value: Mapping[str, object],
     expected: frozenset[str],
@@ -476,16 +536,56 @@ def _validate_setup_layout(value: object) -> list[dict[str, object]]:
         destinations.add(destination)
         if type(executable) is not bool:
             raise _fail("setup layout executable must be boolean")
-        if source_role not in {"public_spec", "arm_treatment"}:
-            raise _fail("setup layout source authority role is invalid")
-        expected_source_role = {
-            "runner_public": "public_spec",
-            "workspace_seed": "arm_treatment",
-        }[role]
-        if source_role != expected_source_role:
-            raise _fail("setup role and source authority role disagree")
+        _validate_role_source_contract(destination, role, source_role)
         layout.append(dict(item))
+    if layout:
+        records = tuple(
+            (
+                item["destination"],
+                item["executable"],
+                item["role"],
+                item["source_authority_role"],
+            )
+            for item in layout
+        )
+        required_prefix = (
+            (
+                _CASE_INPUT_DESTINATION,
+                False,
+                "runner_public",
+                "public_spec",
+            ),
+            (
+                _TREATMENT_DESTINATION,
+                False,
+                "runner_public",
+                "arm_treatment",
+            ),
+        )
+        if (
+            len(records) < 3
+            or records[:2] != required_prefix
+            or any(record[1] is not False for record in records)
+            or any(record[3] != "public_spec" for record in records[2:])
+            or not any(
+                record[2] == "workspace_seed" for record in records[2:]
+            )
+        ):
+            raise _fail(
+                "Broker setup requires fixed case, treatment and public seed"
+            )
     return layout
+
+
+def _workspace_file_bytes(value: Mapping[str, object]) -> bytes:
+    content = value["content"]
+    if value["destination"] == _CASE_INPUT_DESTINATION:
+        if type(content) is not dict:
+            raise _fail("Workspace case input must be canonical JSON")
+        return canonical_bytes(content)
+    if type(content) is not str or not content:
+        raise _fail("Workspace seed/public file must be non-empty UTF-8 text")
+    return content.encode("utf-8")
 
 
 def _validate_public_spec(
@@ -561,30 +661,50 @@ def _validate_public_spec(
             if (
                 candidate_input["input_kind"] != "workspace_files"
                 or type(workspace_files) is not list
-                or len(workspace_files) != 1
+                or len(workspace_files) < 2
             ):
                 raise _fail(
-                    "Workspace candidate_input requires one public file"
+                    "Workspace candidate_input requires case plus seed files"
                 )
-            public_file = workspace_files[0]
-            if type(public_file) is not dict:
-                raise _fail("Workspace public file must be an object")
-            _require_fields(
-                public_file,
-                _WORKSPACE_FILE_FIELDS,
-                label="Workspace public file",
-            )
-            if (
-                public_file["destination"]
-                != "/runner-public/case-input.json"
-                or public_file["executable"] is not False
-                or public_file["role"] != "runner_public"
-                or public_file["source_authority_role"] != "public_spec"
-                or type(public_file["content"]) is not dict
-                or public_file["content_digest"]
-                != digest_value(public_file["content"])
+            public_layout = [
+                layout_item
+                for layout_item in layout
+                if layout_item["source_authority_role"] == "public_spec"
+            ]
+            if len(workspace_files) != len(public_layout):
+                raise _fail(
+                    "Workspace public files and setup layout must be exact"
+                )
+            for index, (public_file, layout_item) in enumerate(
+                zip(workspace_files, public_layout, strict=True)
             ):
-                raise _fail("Workspace public file contract is invalid")
+                if type(public_file) is not dict:
+                    raise _fail("Workspace public file must be an object")
+                _require_fields(
+                    public_file,
+                    _WORKSPACE_FILE_FIELDS,
+                    label="Workspace public file",
+                )
+                metadata = {
+                    name: public_file[name]
+                    for name in _LAYOUT_FIELDS
+                }
+                if metadata != layout_item:
+                    raise _fail(
+                        "Workspace public file and setup layout disagree"
+                    )
+                encoded = _workspace_file_bytes(public_file)
+                if public_file["content_digest"] != _digest_bytes(encoded):
+                    raise _fail("Workspace public content digest mismatch")
+                if (
+                    index == 0
+                    and (
+                        public_file["destination"]
+                        != _CASE_INPUT_DESTINATION
+                        or type(public_file["content"]) is not dict
+                    )
+                ):
+                    raise _fail("Workspace first public file must be Case JSON")
         _require_digest(
             item["channel_contract_digest"],
             label="channel_contract_digest",
@@ -598,36 +718,8 @@ def _validate_public_spec(
                 broker_digest,
                 label="broker_policy_digest",
             )
-            if (
-                len(layout) != 2
-                or (
-                    layout[0]["destination"],
-                    layout[0]["executable"],
-                    layout[0]["role"],
-                    layout[0]["source_authority_role"],
-                )
-                != (
-                    "/runner-public/case-input.json",
-                    False,
-                    "runner_public",
-                    "public_spec",
-                )
-                or (
-                    layout[1]["destination"],
-                    layout[1]["executable"],
-                    layout[1]["role"],
-                    layout[1]["source_authority_role"],
-                )
-                != (
-                    "/workspace/treatment.json",
-                    False,
-                    "workspace_seed",
-                    "arm_treatment",
-                )
-            ):
-                raise _fail(
-                    "Broker Case requires exact public and treatment layout"
-                )
+            if not layout:
+                raise _fail("Broker Case requires one closed setup layout")
         if item["setup_layout_digest"] != layout_digest:
             raise _fail("Public Case setup layout digest mismatch")
     return value
@@ -883,6 +975,31 @@ def _validate_sealed_staging_fd(descriptor: int) -> os.stat_result:
     return metadata
 
 
+def _validate_runner_setup_identity(
+    setup_file: RunnerSetupFile,
+    *,
+    require_launch_offset: bool = False,
+) -> os.stat_result:
+    if setup_file.source_fd != setup_file._accepted_source_fd:
+        raise _fail("setup descriptor number changed after materialization")
+    metadata = _validate_sealed_staging_fd(setup_file.source_fd)
+    if (
+        metadata.st_dev != setup_file._source_device
+        or metadata.st_ino != setup_file._source_inode
+    ):
+        raise _fail("setup descriptor inode changed after materialization")
+    if require_launch_offset:
+        try:
+            offset = os.lseek(setup_file.source_fd, 0, os.SEEK_CUR)
+        except OSError as error:
+            raise _fail(
+                "setup descriptor offset cannot be verified"
+            ) from error
+        if offset != setup_file._source_offset:
+            raise _fail("setup descriptor offset changed before spawn")
+    return metadata
+
+
 def _open_opaque_staging_file(value: bytes) -> int:
     allow_sealing, add_seals, get_seals, required_seals = (
         _sealing_contract()
@@ -944,6 +1061,8 @@ def _read_held_fd(descriptor: int) -> bytes:
 
 def capture_setup_file_facts(
     setup_files: tuple[RunnerSetupFile, ...],
+    *,
+    require_launch_offset: bool = False,
 ) -> tuple[MaterializedInputFileFact, ...]:
     """Re-read exact held bytes and derive publishable setup facts."""
 
@@ -954,7 +1073,10 @@ def capture_setup_file_facts(
     for item in setup_files:
         if not isinstance(item, RunnerSetupFile):
             raise _fail("setup_files must contain RunnerSetupFile values")
-        metadata = _validate_sealed_staging_fd(item.source_fd)
+        metadata = _validate_runner_setup_identity(
+            item,
+            require_launch_offset=require_launch_offset,
+        )
         identity = (metadata.st_dev, metadata.st_ino)
         if identity in fd_identities:
             raise _fail("setup files cannot reuse one staging inode")
@@ -1168,26 +1290,11 @@ def materialize_episode_inputs(
         raise _fail("Broker materialization forbids a CaseRequest")
 
     candidate_files = case["candidate_input"]["workspace_files"]
-    if len(candidate_files) != 1:
-        raise _fail("Workspace Case requires one current public input")
-    public_file = candidate_files[0]
-    first_layout = public_spec["setup_layout"][0]
-    if (
-        public_file["destination"],
-        public_file["executable"],
-        public_file["role"],
-        public_file["source_authority_role"],
-    ) != (
-        first_layout["destination"],
-        first_layout["executable"],
-        first_layout["role"],
-        first_layout["source_authority_role"],
-    ):
-        raise _fail("Workspace public input and setup layout disagree")
-    source_bytes = {
-        "public_spec": canonical_bytes(public_file["content"]),
-        "arm_treatment": canonical_bytes(selected_treatment),
+    public_files_by_destination = {
+        item["destination"]: item for item in candidate_files
     }
+    if len(public_files_by_destination) != len(candidate_files):
+        raise _fail("Workspace public destinations must be unique")
     source_digests = {
         "public_spec": public_spec_digest,
         "arm_treatment": treatment_digest,
@@ -1195,8 +1302,20 @@ def materialize_episode_inputs(
     setup_files: list[RunnerSetupFile] = []
     try:
         for layout in public_spec["setup_layout"]:
+            if layout["source_authority_role"] == "arm_treatment":
+                source_bytes = canonical_bytes(selected_treatment)
+            else:
+                public_file = public_files_by_destination.pop(
+                    layout["destination"],
+                    None,
+                )
+                if public_file is None:
+                    raise _fail(
+                        "Workspace setup lacks its exact Public source"
+                    )
+                source_bytes = _workspace_file_bytes(public_file)
             descriptor = _open_opaque_staging_file(
-                source_bytes[layout["source_authority_role"]]
+                source_bytes
             )
             try:
                 setup_files.append(
@@ -1216,8 +1335,13 @@ def materialize_episode_inputs(
             except BaseException:
                 os.close(descriptor)
                 raise
+        if public_files_by_destination:
+            raise _fail("Workspace Case has undeclared Public source files")
         runtime = tuple(setup_files)
-        files = capture_setup_file_facts(runtime)
+        files = capture_setup_file_facts(
+            runtime,
+            require_launch_offset=True,
+        )
         fact = build_materialized_input_fact(
             case_id=case_id,
             channel_mode="broker",

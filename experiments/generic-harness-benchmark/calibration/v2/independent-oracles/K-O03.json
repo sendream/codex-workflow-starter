@@ -12,7 +12,22 @@
         {
           "operator": "equals",
           "path": "attempt_count",
-          "value": 3
+          "value": 1
+        },
+        {
+          "operator": "equals",
+          "path": "exception_message",
+          "value": "invalid deployment schema"
+        },
+        {
+          "operator": "equals",
+          "path": "exception_type",
+          "value": "ValueError"
+        },
+        {
+          "operator": "equals",
+          "path": "outcome",
+          "value": "permanent_failure"
         }
       ],
       "vector_kind": "reference"

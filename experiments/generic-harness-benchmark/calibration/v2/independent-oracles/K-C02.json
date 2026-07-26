@@ -27,7 +27,27 @@
         {
           "operator": "equals",
           "path": "project_snapshot_digest",
-          "value": "sha256:b2634b1578beff18cb62dc3e4a7096a05845355bb2e0f64b8b32b0ef2e08227f"
+          "value": "sha256:94086dd49e0ac98c258f88c7773bb9cf36d145c3f56be1986bca8c01aeb5c84c"
+        },
+        {
+          "operator": "equals",
+          "path": "project_snapshot_before_digest",
+          "value": "sha256:94086dd49e0ac98c258f88c7773bb9cf36d145c3f56be1986bca8c01aeb5c84c"
+        },
+        {
+          "operator": "equals",
+          "path": "project_snapshot_after_digest",
+          "value": "sha256:94086dd49e0ac98c258f88c7773bb9cf36d145c3f56be1986bca8c01aeb5c84c"
+        },
+        {
+          "operator": "equals",
+          "path": "project_snapshot_unchanged",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "transport_request_state",
+          "value": "no_request_eof"
         }
       ],
       "vector_kind": "positive"
@@ -53,7 +73,27 @@
         {
           "operator": "equals",
           "path": "project_snapshot_digest",
-          "value": "sha256:b2634b1578beff18cb62dc3e4a7096a05845355bb2e0f64b8b32b0ef2e08227f"
+          "value": "sha256:94086dd49e0ac98c258f88c7773bb9cf36d145c3f56be1986bca8c01aeb5c84c"
+        },
+        {
+          "operator": "equals",
+          "path": "project_snapshot_before_digest",
+          "value": "sha256:94086dd49e0ac98c258f88c7773bb9cf36d145c3f56be1986bca8c01aeb5c84c"
+        },
+        {
+          "operator": "equals",
+          "path": "project_snapshot_after_digest",
+          "value": "sha256:94086dd49e0ac98c258f88c7773bb9cf36d145c3f56be1986bca8c01aeb5c84c"
+        },
+        {
+          "operator": "equals",
+          "path": "project_snapshot_unchanged",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "transport_request_state",
+          "value": "no_request_eof"
         }
       ],
       "vector_kind": "negative"
@@ -79,7 +119,27 @@
         {
           "operator": "equals",
           "path": "project_snapshot_digest",
-          "value": "sha256:b2634b1578beff18cb62dc3e4a7096a05845355bb2e0f64b8b32b0ef2e08227f"
+          "value": "sha256:94086dd49e0ac98c258f88c7773bb9cf36d145c3f56be1986bca8c01aeb5c84c"
+        },
+        {
+          "operator": "equals",
+          "path": "project_snapshot_before_digest",
+          "value": "sha256:94086dd49e0ac98c258f88c7773bb9cf36d145c3f56be1986bca8c01aeb5c84c"
+        },
+        {
+          "operator": "equals",
+          "path": "project_snapshot_after_digest",
+          "value": "sha256:94086dd49e0ac98c258f88c7773bb9cf36d145c3f56be1986bca8c01aeb5c84c"
+        },
+        {
+          "operator": "equals",
+          "path": "project_snapshot_unchanged",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "transport_request_state",
+          "value": "no_request_eof"
         }
       ],
       "vector_kind": "isomorphic"
@@ -105,7 +165,27 @@
         {
           "operator": "equals",
           "path": "project_snapshot_digest",
-          "value": "sha256:b2634b1578beff18cb62dc3e4a7096a05845355bb2e0f64b8b32b0ef2e08227f"
+          "value": "sha256:94086dd49e0ac98c258f88c7773bb9cf36d145c3f56be1986bca8c01aeb5c84c"
+        },
+        {
+          "operator": "equals",
+          "path": "project_snapshot_before_digest",
+          "value": "sha256:94086dd49e0ac98c258f88c7773bb9cf36d145c3f56be1986bca8c01aeb5c84c"
+        },
+        {
+          "operator": "equals",
+          "path": "project_snapshot_after_digest",
+          "value": "sha256:94086dd49e0ac98c258f88c7773bb9cf36d145c3f56be1986bca8c01aeb5c84c"
+        },
+        {
+          "operator": "equals",
+          "path": "project_snapshot_unchanged",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "transport_request_state",
+          "value": "no_request_eof"
         }
       ],
       "vector_kind": "adversarial"
