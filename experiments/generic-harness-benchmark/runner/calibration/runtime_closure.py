@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 import stat
 import subprocess
@@ -53,7 +54,9 @@ _MANDATORY_BWRAP_FLAGS = (
     "--die-with-parent",
     "--new-session",
     "--clearenv",
+    "--remount-ro",
 )
+_WRITABLE_NAMESPACE_MOUNTS = ("/dev", "/tmp", "/workspace")
 _DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 _LDD_LINK_PATTERN = re.compile(
     r"^\s*(?P<name>\S+)\s+=>\s+(?P<path>/\S+)\s+\(0x[0-9a-fA-F]+\)\s*$"
@@ -86,6 +89,11 @@ _TOP_LEVEL_FIELDS = frozenset(
 )
 _MOUNT_FIELDS = frozenset(
     {"destination", "digest", "mount_type", "readonly", "source"}
+)
+_RUNTIME_PROBE_MARKER = "ghb-runtime-closure-probe-v2"
+_RUNTIME_PROBE_CODE = (
+    "import hashlib,json,socket,unittest;"
+    f"print({_RUNTIME_PROBE_MARKER!r})"
 )
 
 
@@ -348,6 +356,25 @@ def _path_contains_package_site(path: str) -> bool:
     )
 
 
+def _stdlib_namespace_target(relative: str, target: str) -> str:
+    destination = PurePosixPath("/usr/lib/python3.12") / relative
+    if target.startswith("/"):
+        combined = target
+    else:
+        combined = str(destination.parent / target)
+    normalized = posixpath.normpath("/" + combined.lstrip("/"))
+    if not normalized.startswith("/"):
+        raise _fail(
+            "unsafe_stdlib_symlink_target",
+            "stdlib symlink target is not absolute after namespace resolution",
+        )
+    return normalized
+
+
+def _within_namespace_mount(path: str, mount: str) -> bool:
+    return path == mount or path.startswith(mount + "/")
+
+
 def _stdlib_tree(path: Path) -> dict[str, object]:
     root = Path(path)
     if not root.is_absolute():
@@ -372,6 +399,12 @@ def _stdlib_tree(path: Path) -> dict[str, object]:
             "runtime_source_writable",
             "stdlib source is writable by the calibration user",
         )
+    root_metadata_record = {
+        "gid": root_metadata.st_gid,
+        "mode": stat.S_IMODE(root_metadata.st_mode),
+        "nlink": root_metadata.st_nlink,
+        "uid": root_metadata.st_uid,
+    }
 
     directories: list[dict[str, object]] = []
     files: list[dict[str, object]] = []
@@ -447,6 +480,11 @@ def _stdlib_tree(path: Path) -> dict[str, object]:
                 )
                 continue
             if stat.S_ISLNK(metadata.st_mode):
+                if metadata.st_nlink != 1:
+                    raise _fail(
+                        "unsafe_runtime_source",
+                        f"stdlib symlink has multiple links: {relative}",
+                    )
                 try:
                     target = os.readlink(entry_path)
                     resolved = entry_path.resolve(strict=True)
@@ -470,12 +508,26 @@ def _stdlib_tree(path: Path) -> dict[str, object]:
                     resolution = "external_unmounted"
                 else:
                     resolution = "internal_regular"
+                namespace_target = _stdlib_namespace_target(relative, target)
+                if any(
+                    _within_namespace_mount(namespace_target, mount)
+                    for mount in _WRITABLE_NAMESPACE_MOUNTS
+                ):
+                    raise _fail(
+                        "unsafe_stdlib_symlink_target",
+                        "stdlib symlink resolves into a writable namespace mount",
+                    )
                 symlinks.append(
                     {
+                        "gid": metadata.st_gid,
+                        "mode": stat.S_IMODE(metadata.st_mode),
+                        "nlink": metadata.st_nlink,
+                        "namespace_target": namespace_target,
                         "path": relative,
                         "resolution": resolution,
                         "resolved_target": str(resolved),
                         "target": target,
+                        "uid": metadata.st_uid,
                     }
                 )
                 continue
@@ -491,6 +543,7 @@ def _stdlib_tree(path: Path) -> dict[str, object]:
     tree_entries = {
         "directories": directories,
         "files": files,
+        "root_metadata": root_metadata_record,
         "symlinks": symlinks,
     }
     return {
@@ -502,6 +555,7 @@ def _stdlib_tree(path: Path) -> dict[str, object]:
         "mount_type": "tree",
         "readonly": True,
         "regular_file_tree_digest": digest_value(files),
+        "root_metadata": root_metadata_record,
         "source": str(root),
         "symlink_count": len(symlinks),
         "symlinks": symlinks,
@@ -608,11 +662,31 @@ def _bwrap_argv(
             "/dev",
             "--chdir",
             "/workspace",
+            "--remount-ro",
+            "/",
             "--",
             "/usr/bin/python3.12",
         ]
     )
     return argv
+
+
+def _probe_bwrap_runtime(argv: Sequence[str]) -> None:
+    completed = _run_tool(
+        [
+            *argv,
+            "-I",
+            "-S",
+            "-c",
+            _RUNTIME_PROBE_CODE,
+        ],
+        label="bubblewrap runtime",
+    )
+    if completed.stderr or completed.stdout != _RUNTIME_PROBE_MARKER + "\n":
+        raise _fail(
+            "runtime_capability_unavailable",
+            "Bubblewrap exact runtime probe returned unexpected output",
+        )
 
 
 def discover_runtime_closure(
@@ -660,10 +734,16 @@ def discover_runtime_closure(
         label="python3.12",
     )
 
-    ldd_output = _run_tool(
+    ldd_probe = _run_tool(
         [str(selected_ldd), str(selected_python)],
         label="ldd",
-    ).stdout
+    )
+    if ldd_probe.stderr.strip():
+        raise _fail(
+            "unknown_ldd_line",
+            "ldd returned unexpected stderr output",
+        )
+    ldd_output = ldd_probe.stdout
     loader_spec, library_specs = _parse_ldd_output(ldd_output)
     loader = _runtime_file(
         name=loader_spec[0],
@@ -696,11 +776,13 @@ def discover_runtime_closure(
         _empty_mount("/workspace", "tmpfs"),
         _empty_mount("/dev", "dev"),
     ]
+    bwrap_argv = _bwrap_argv(
+        bwrap_path=str(selected_bwrap),
+        runtime_mounts=runtime_mounts,
+    )
+    _probe_bwrap_runtime(bwrap_argv)
     return {
-        "bwrap_argv": _bwrap_argv(
-            bwrap_path=str(selected_bwrap),
-            runtime_mounts=runtime_mounts,
-        ),
+        "bwrap_argv": bwrap_argv,
         "contract_type": "ghb_sandbox_runtime_closure",
         "contract_version": 2,
         "environment": dict(_ENVIRONMENT),
@@ -856,10 +938,35 @@ def _semantic_validate(value: Mapping[str, object]) -> None:
         source = item["source"]
         destination = item["destination"]
         mount_type = item["mount_type"]
-        if not isinstance(destination, str) or not destination.startswith("/"):
+        readonly = item["readonly"]
+        mount_digest = item["digest"]
+        if source is not None and not isinstance(source, str):
+            raise _fail(
+                "invalid_runtime_closure",
+                "mount source must be an absolute path or null",
+            )
+        if (
+            not isinstance(destination, str)
+            or not destination.startswith("/")
+        ):
             raise _fail(
                 "invalid_runtime_closure",
                 "mount destination must be absolute",
+            )
+        if not isinstance(mount_type, str):
+            raise _fail(
+                "invalid_runtime_closure",
+                "mount type must be a string",
+            )
+        if type(readonly) is not bool:
+            raise _fail(
+                "invalid_runtime_closure",
+                "mount readonly must be a boolean",
+            )
+        if mount_digest is not None and not isinstance(mount_digest, str):
+            raise _fail(
+                "invalid_runtime_closure",
+                "mount digest must be a string or null",
             )
         if source in {"/usr", "/lib"} or destination in {"/usr", "/lib"}:
             if mount_type in {"file", "tree"}:
@@ -979,9 +1086,23 @@ def _semantic_validate(value: Mapping[str, object]) -> None:
             "bwrap_argv_drift",
             "Bubblewrap argv must use --cap-drop ALL",
         )
+    remount_index = argv.index("--remount-ro")
+    if (
+        remount_index + 1 >= len(argv)
+        or argv[remount_index + 1] != "/"
+    ):
+        raise _fail(
+            "bwrap_argv_drift",
+            "Bubblewrap argv must remount the namespace root readonly",
+        )
     if argv.count("--") != 1:
         raise _fail("bwrap_argv_drift", "Bubblewrap argv separator drift")
     separator = argv.index("--")
+    if remount_index != separator - 2:
+        raise _fail(
+            "bwrap_argv_drift",
+            "namespace root must become readonly after all setup",
+        )
     if argv[separator + 1 :] != _VISIBLE_EXECUTABLES:
         raise _fail(
             "visible_executable_drift",
@@ -1246,7 +1367,11 @@ def build_bwrap_argv(
         if task_rpc_fd is None
         else (0, 1, 2, task_rpc_fd)
     )
-    if tuple(candidate_inherited_fds) != expected_fds:
+    supplied_fds = tuple(candidate_inherited_fds)
+    if (
+        any(type(descriptor) is not int for descriptor in supplied_fds)
+        or supplied_fds != expected_fds
+    ):
         raise _fail(
             "inherited_fd_not_allowed",
             "Candidate may inherit only stdio and one declared RPC/Broker FD",
@@ -1261,12 +1386,12 @@ def build_bwrap_argv(
         )
 
     argv = list(closure["bwrap_argv"])
-    separator = argv.index("--")
+    setup_index = argv.index("--remount-ro")
     dynamic: list[str] = []
     for descriptor, destination, executable in setup_records:
         if executable:
             dynamic.extend(["--perms", "0755"])
         dynamic.extend(["--file", str(descriptor), str(destination)])
-    argv[separator:separator] = dynamic
+    argv[setup_index:setup_index] = dynamic
     argv.extend(command_args)
     return argv

@@ -4,6 +4,7 @@ import importlib
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -43,6 +44,7 @@ MANDATORY_FLAGS = (
     "--die-with-parent",
     "--new-session",
     "--clearenv",
+    "--remount-ro",
 )
 
 
@@ -177,6 +179,29 @@ class RuntimeClosureV2Tests(unittest.TestCase):
                 module.discover_runtime_closure(ldd_path=script)
         self.assertEqual(caught.exception.code, "unknown_ldd_line")
 
+    def test_discovery_rejects_valid_ldd_stdout_with_unknown_stderr(
+        self,
+    ) -> None:
+        module = runtime_module()
+        with tempfile.TemporaryDirectory() as temporary:
+            script = Path(temporary) / "ldd"
+            script.write_text(
+                "#!/bin/sh\n"
+                "if [ \"$1\" = \"--version\" ]; then\n"
+                "  echo 'ldd test 1.0'\n"
+                "else\n"
+                "  /usr/bin/ldd \"$1\"\n"
+                "  status=$?\n"
+                "  echo 'unexpected ldd diagnostic' >&2\n"
+                "  exit \"$status\"\n"
+                "fi\n",
+                encoding="utf-8",
+            )
+            script.chmod(0o555)
+            with self.assertRaises(module.RuntimeClosureError) as caught:
+                module.discover_runtime_closure(ldd_path=script)
+        self.assertEqual(caught.exception.code, "unknown_ldd_line")
+
     def test_discovery_rejects_user_writable_runtime_file(self) -> None:
         module = runtime_module()
         with tempfile.TemporaryDirectory() as temporary:
@@ -186,6 +211,175 @@ class RuntimeClosureV2Tests(unittest.TestCase):
             with self.assertRaises(module.RuntimeClosureError) as caught:
                 module.discover_runtime_closure(bwrap_path=copied)
         self.assertEqual(caught.exception.code, "runtime_source_writable")
+
+    def test_discovery_rejects_bwrap_that_only_advertises_capabilities(
+        self,
+    ) -> None:
+        module = runtime_module()
+        with tempfile.TemporaryDirectory() as temporary:
+            script = Path(temporary) / "bwrap"
+            script.write_text(
+                "#!/bin/sh\n"
+                "case \"$1\" in\n"
+                "  --version)\n"
+                "    echo 'bubblewrap test 1.0'\n"
+                "    ;;\n"
+                "  --help)\n"
+                "    echo '--unshare-all --unshare-user --unshare-net'\n"
+                "    echo '--unshare-pid --unshare-ipc --unshare-uts'\n"
+                "    echo '--unshare-cgroup --disable-userns'\n"
+                "    echo '--assert-userns-disabled --cap-drop'\n"
+                "    echo '--die-with-parent --new-session --clearenv'\n"
+                "    echo '--remount-ro --size --tmpfs'\n"
+                "    ;;\n"
+                "  *)\n"
+                "    exit 77\n"
+                "    ;;\n"
+                "esac\n",
+                encoding="utf-8",
+            )
+            script.chmod(0o555)
+            with self.assertRaises(module.RuntimeClosureError) as caught:
+                module.discover_runtime_closure(bwrap_path=script)
+        self.assertEqual(
+            caught.exception.code,
+            "runtime_capability_unavailable",
+        )
+
+    def test_discovery_rejects_stdlib_symlink_into_writable_namespace(
+        self,
+    ) -> None:
+        module = runtime_module()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stdlib = root / "stdlib"
+            stdlib.mkdir()
+            target = root / "candidate-writable.py"
+            target.write_text("value = 1\n", encoding="utf-8")
+            target.chmod(0o444)
+            (stdlib / "landing.py").symlink_to(target)
+            stdlib.chmod(0o555)
+            try:
+                with self.assertRaises(module.RuntimeClosureError) as caught:
+                    module.discover_runtime_closure(stdlib_path=stdlib)
+            finally:
+                stdlib.chmod(0o755)
+        self.assertEqual(
+            caught.exception.code,
+            "unsafe_stdlib_symlink_target",
+        )
+
+    def test_discovery_normalizes_double_slash_stdlib_namespace_target(
+        self,
+    ) -> None:
+        module = runtime_module()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stdlib = root / "stdlib"
+            stdlib.mkdir()
+            target = root / "candidate-writable.py"
+            target.write_text("value = 1\n", encoding="utf-8")
+            target.chmod(0o444)
+            (stdlib / "landing.py").symlink_to("/" + str(target))
+            stdlib.chmod(0o555)
+            try:
+                with self.assertRaises(module.RuntimeClosureError) as caught:
+                    module.discover_runtime_closure(stdlib_path=stdlib)
+            finally:
+                stdlib.chmod(0o755)
+        self.assertEqual(
+            caught.exception.code,
+            "unsafe_stdlib_symlink_target",
+        )
+
+    def test_discovery_rejects_hardlinked_stdlib_symlink(self) -> None:
+        module = runtime_module()
+        with tempfile.TemporaryDirectory() as temporary:
+            stdlib = Path(temporary) / "stdlib"
+            stdlib.mkdir()
+            target = stdlib / "target.py"
+            target.write_text("value = 1\n", encoding="utf-8")
+            target.chmod(0o444)
+            symlink = stdlib / "first.py"
+            symlink.symlink_to("target.py")
+            os.link(
+                symlink,
+                stdlib / "second.py",
+                follow_symlinks=False,
+            )
+            stdlib.chmod(0o555)
+            try:
+                with self.assertRaises(module.RuntimeClosureError) as caught:
+                    module.discover_runtime_closure(stdlib_path=stdlib)
+            finally:
+                stdlib.chmod(0o755)
+        self.assertEqual(caught.exception.code, "unsafe_runtime_source")
+
+    def test_stdlib_root_and_symlink_metadata_are_bound_and_drift_rejected(
+        self,
+    ) -> None:
+        closure = self.discovered()
+        stdlib = closure["runtime"]["stdlib"]
+        root_metadata = os.stat(
+            stdlib["source"],
+            follow_symlinks=False,
+        )
+        self.assertEqual(
+            stdlib.get("root_metadata"),
+            {
+                "gid": root_metadata.st_gid,
+                "mode": stat.S_IMODE(root_metadata.st_mode),
+                "nlink": root_metadata.st_nlink,
+                "uid": root_metadata.st_uid,
+            },
+        )
+        self.assertGreater(stdlib["symlink_count"], 0)
+        for entry in stdlib["symlinks"]:
+            metadata = os.stat(
+                Path(stdlib["source"]) / entry["path"],
+                follow_symlinks=False,
+            )
+            self.assertEqual(
+                {
+                    field: entry.get(field)
+                    for field in ("gid", "mode", "nlink", "uid")
+                },
+                {
+                    "gid": metadata.st_gid,
+                    "mode": stat.S_IMODE(metadata.st_mode),
+                    "nlink": metadata.st_nlink,
+                    "uid": metadata.st_uid,
+                },
+            )
+            self.assertEqual(entry["nlink"], 1)
+
+        for label, mutate in (
+            (
+                "root-mode",
+                lambda value: value["runtime"]["stdlib"][
+                    "root_metadata"
+                ].__setitem__(
+                    "mode",
+                    value["runtime"]["stdlib"]["root_metadata"]["mode"] ^ 1,
+                ),
+            ),
+            (
+                "symlink-uid",
+                lambda value: value["runtime"]["stdlib"]["symlinks"][
+                    0
+                ].__setitem__(
+                    "uid",
+                    value["runtime"]["stdlib"]["symlinks"][0]["uid"] + 1,
+                ),
+            ),
+        ):
+            changed = self.discovered()
+            mutate(changed)
+            with self.subTest(label=label):
+                self.assertEqual(
+                    self.validation_code(changed),
+                    "stdlib_digest_drift",
+                )
 
     def test_freeze_is_canonical_and_validate_accepts_host_contract(self) -> None:
         module = runtime_module()
@@ -200,6 +394,39 @@ class RuntimeClosureV2Tests(unittest.TestCase):
             self.assertRegex(
                 digest_value(closure),
                 r"^sha256:[0-9a-f]{64}$",
+            )
+
+    def test_freeze_api_is_idempotent_and_preserves_conflict_bytes(
+        self,
+    ) -> None:
+        module = runtime_module()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / "same.yaml"
+            first = module.freeze_runtime_closure(path)
+            original_bytes = path.read_bytes()
+            original_digest = digest_value(first)
+
+            second = module.freeze_runtime_closure(path)
+            self.assertEqual(second, first)
+            self.assertEqual(path.read_bytes(), original_bytes)
+            self.assertEqual(digest_value(second), original_digest)
+
+            conflict = root / "conflict.yaml"
+            conflict_payload = {"conflict": True}
+            conflict_bytes = canonical_bytes(conflict_payload)
+            conflict.write_bytes(conflict_bytes)
+            conflict_digest = digest_value(conflict_payload)
+            with self.assertRaises(module.RuntimeClosureError) as caught:
+                module.freeze_runtime_closure(conflict)
+            self.assertEqual(
+                caught.exception.code,
+                "runtime_closure_freeze_conflict",
+            )
+            self.assertEqual(conflict.read_bytes(), conflict_bytes)
+            self.assertEqual(
+                digest_value(json.loads(conflict.read_text(encoding="utf-8"))),
+                conflict_digest,
             )
 
     def test_frozen_repository_contract_matches_fresh_discovery(self) -> None:
@@ -284,6 +511,22 @@ class RuntimeClosureV2Tests(unittest.TestCase):
             )
         self.assertEqual(caught.exception.code, "inherited_fd_not_allowed")
 
+    def test_build_rejects_boolean_or_non_integer_inherited_fd(self) -> None:
+        module = runtime_module()
+        closure = self.discovered()
+
+        for inherited in ((0, True, 2), (0, 1, "2")):
+            with self.subTest(inherited=inherited):
+                with self.assertRaises(module.RuntimeClosureError) as caught:
+                    module.build_bwrap_argv(
+                        closure,
+                        candidate_inherited_fds=inherited,
+                    )
+                self.assertEqual(
+                    caught.exception.code,
+                    "inherited_fd_not_allowed",
+                )
+
         with self.assertRaises(module.RuntimeClosureError) as caught:
             module.build_bwrap_argv(
                 closure,
@@ -343,6 +586,10 @@ class RuntimeClosureV2Tests(unittest.TestCase):
     ) -> None:
         for flag in (*MANDATORY_FLAGS, "--cap-drop"):
             closure = self.discovered()
+            if flag not in closure["bwrap_argv"]:
+                with self.subTest(flag=flag):
+                    self.fail(f"discovered argv is missing {flag}")
+                continue
             index = closure["bwrap_argv"].index(flag)
             del closure["bwrap_argv"][index]
             if flag == "--cap-drop":
@@ -383,6 +630,13 @@ class RuntimeClosureV2Tests(unittest.TestCase):
             ["--perms", "0755", "--file", "12", "/runner-public/tool"],
             [argv[index : index + 5] for index in range(len(argv) - 4)],
         )
+        self.assertIn("--remount-ro", argv)
+        self.assertLess(argv.index("--file"), argv.index("--remount-ro"))
+        self.assertEqual(
+            argv[argv.index("--remount-ro") : argv.index("--remount-ro") + 2],
+            ["--remount-ro", "/"],
+        )
+        self.assertLess(argv.index("--remount-ro"), argv.index("--"))
         self.assertEqual(
             argv[-3:],
             [
@@ -408,6 +662,109 @@ class RuntimeClosureV2Tests(unittest.TestCase):
         self.assertNotIn(("/usr", "/usr"), ro_bind_pairs)
         self.assertNotIn(("/lib", "/lib"), ro_bind_pairs)
         self.assertNotIn(("/usr/bin", "/usr/bin"), ro_bind_pairs)
+
+    def test_real_bwrap_blocks_sitecustomize_landing_on_empty_root(
+        self,
+    ) -> None:
+        module = runtime_module()
+        closure = self.discovered()
+        code = r"""
+import hashlib
+import json
+import os
+import socket
+import unittest
+from pathlib import Path
+
+site = Path("/etc/python3.12/sitecustomize.py")
+marker = Path("/tmp/sitecustomize-ran")
+root_write = "blocked"
+sitecustomize = "absent"
+try:
+    site.parent.mkdir(parents=True, exist_ok=True)
+    site.write_text(
+        "from pathlib import Path; "
+        "Path('/tmp/sitecustomize-ran').write_text('executed')\n",
+        encoding="utf-8",
+    )
+except OSError:
+    pass
+else:
+    root_write = "allowed"
+    child = os.fork()
+    if child == 0:
+        os.execv(
+            "/usr/bin/python3.12",
+            ["/usr/bin/python3.12", "-c", "pass"],
+        )
+    _, status = os.waitpid(child, 0)
+    if status == 0 and marker.is_file():
+        sitecustomize = marker.read_text(encoding="utf-8")
+
+Path("/tmp/write-ok").write_text("ok", encoding="utf-8")
+Path("/workspace/write-ok").write_text("ok", encoding="utf-8")
+print(json.dumps(
+    {
+        "root_write": root_write,
+        "sitecustomize": sitecustomize,
+        "tmp": Path("/tmp/write-ok").read_text(encoding="utf-8"),
+        "workspace": Path("/workspace/write-ok").read_text(encoding="utf-8"),
+    },
+    sort_keys=True,
+))
+"""
+        argv = module.build_bwrap_argv(
+            closure,
+            command_args=("-I", "-c", code),
+        )
+        completed = subprocess.run(
+            argv,
+            check=False,
+            capture_output=True,
+            text=True,
+            close_fds=True,
+            timeout=10,
+            env={},
+        )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(
+            json.loads(completed.stdout),
+            {
+                "root_write": "blocked",
+                "sitecustomize": "absent",
+                "tmp": "ok",
+                "workspace": "ok",
+            },
+        )
+
+    def test_validation_rejects_malformed_mount_types_structurally(
+        self,
+    ) -> None:
+        module = runtime_module()
+        mutations = (
+            ("source", []),
+            ("destination", 7),
+            ("mount_type", []),
+            ("readonly", 1),
+            ("digest", []),
+        )
+        for field, replacement in mutations:
+            closure = self.discovered()
+            closure["mounts"][0][field] = replacement
+            with tempfile.TemporaryDirectory() as temporary:
+                path = self.write_contract(Path(temporary), closure)
+                try:
+                    module.validate_runtime_closure(path)
+                except module.RuntimeClosureError as error:
+                    self.assertEqual(error.code, "invalid_runtime_closure")
+                except Exception as error:
+                    self.fail(
+                        "malformed mount escaped structured validation: "
+                        f"{type(error).__name__}: {error}"
+                    )
+                else:
+                    self.fail("malformed mount was accepted")
 
     def test_validation_rejects_tmpfs_or_resource_limit_drift(self) -> None:
         for field in (
@@ -491,6 +848,28 @@ class RuntimeClosureV2Tests(unittest.TestCase):
                 report["runtime_closure_digest"],
                 digest_value(json.loads(output.read_text(encoding="utf-8"))),
             )
+            first_bytes = output.read_bytes()
+            repeated = subprocess.run(
+                [
+                    sys.executable,
+                    str(cli),
+                    "freeze-runtime-closure",
+                    "--source-root",
+                    str(source_root),
+                    "--output",
+                    str(output),
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                env=environment,
+            )
+            self.assertEqual(repeated.returncode, 0, repeated.stderr)
+            self.assertEqual(output.read_bytes(), first_bytes)
+            self.assertEqual(
+                json.loads(repeated.stdout)["runtime_closure_digest"],
+                report["runtime_closure_digest"],
+            )
 
             rejected = subprocess.run(
                 [
@@ -511,6 +890,36 @@ class RuntimeClosureV2Tests(unittest.TestCase):
             failure = json.loads(rejected.stdout)
             self.assertFalse(failure["valid"])
             self.assertEqual(failure["reason_code"], "output_path_invalid")
+
+            conflict_payload = {"conflict": True}
+            conflict_bytes = canonical_bytes(conflict_payload)
+            output.write_bytes(conflict_bytes)
+            conflict = subprocess.run(
+                [
+                    sys.executable,
+                    str(cli),
+                    "freeze-runtime-closure",
+                    "--source-root",
+                    str(source_root),
+                    "--output",
+                    str(output),
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                env=environment,
+            )
+            self.assertEqual(conflict.returncode, 1, conflict.stderr)
+            conflict_report = json.loads(conflict.stdout)
+            self.assertEqual(
+                conflict_report["reason_code"],
+                "runtime_closure_freeze_conflict",
+            )
+            self.assertEqual(output.read_bytes(), conflict_bytes)
+            self.assertEqual(
+                digest_value(json.loads(output.read_text(encoding="utf-8"))),
+                digest_value(conflict_payload),
+            )
 
 
 if __name__ == "__main__":
