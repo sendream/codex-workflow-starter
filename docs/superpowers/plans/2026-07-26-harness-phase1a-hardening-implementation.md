@@ -1520,6 +1520,7 @@ git commit -m "feat(ghb): separate calibration truth authorities"
 - Create: `experiments/generic-harness-benchmark/tests/test_evaluator_a_v2.py`
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/evidence.py`
 - Modify: `experiments/generic-harness-benchmark/schemas/v2/gate-claim-result.schema.json`
+- Modify: `experiments/generic-harness-benchmark/schemas/v2/trial-evidence.schema.json`
 
 **Interfaces:**
 - Consumes: one same-identity Case leaf set, enumerated Authority inputs and
@@ -1576,6 +1577,11 @@ critical_mutation_catalog
 ```
 
 I2 Review Record is not an Authority input: it is optional post-Suite review evidence whose fields bind back to the frozen Suite. Test that `i2_review_record`, `eligible`, `killed`, Producer `status`, `bundle_validity`, `summary`, `task_count`, `instrument-pass` and Runner prose are rejected as Suite Authority roles.
+
+The v2 Trial Evidence Schema and the runtime leaf-kind allowlist are one exact
+six-value contract. Add a parity test that accepts every frozen observational
+leaf kind and rejects the obsolete `oracle_observation` and
+`host_broker_event` names. Do not add compatibility aliases or modify v1.
 
 - [ ] **Step 2: Write expected-boolean injection tests**
 
@@ -1635,6 +1641,7 @@ Expected: PASS; no derived or self-authored status reaches a Gate.
 git add experiments/generic-harness-benchmark/runner/calibration/evaluator_a.py \
   experiments/generic-harness-benchmark/runner/calibration/evidence.py \
   experiments/generic-harness-benchmark/schemas/v2/gate-claim-result.schema.json \
+  experiments/generic-harness-benchmark/schemas/v2/trial-evidence.schema.json \
   experiments/generic-harness-benchmark/tests/test_evaluator_a_v2.py
 git commit -m "feat(ghb): evaluate gates from raw evidence"
 ```
