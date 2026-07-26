@@ -25,6 +25,11 @@ from calibration.predicates import (  # noqa: E402
     validate_registry,
 )
 from calibration.revocation import GenerationRevoked  # noqa: E402
+from calibration.runtime_closure import (  # noqa: E402
+    RuntimeClosureError,
+    freeze_runtime_closure,
+)
+from shared.canonical import digest_value  # noqa: E402
 
 
 def _emit(value: object) -> None:
@@ -60,6 +65,10 @@ def _parser() -> argparse.ArgumentParser:
     binding = commands.add_parser("bind-predicate-registry")
     binding.add_argument("--source-root", required=True, type=_path)
     binding.add_argument("--check", action="store_true", required=True)
+
+    freeze_runtime = commands.add_parser("freeze-runtime-closure")
+    freeze_runtime.add_argument("--source-root", required=True, type=_path)
+    freeze_runtime.add_argument("--output", required=True, type=_path)
     return parser
 
 
@@ -86,6 +95,27 @@ def main(argv: list[str] | None = None) -> int:
                 source_root=arguments.source_root,
                 state_root=arguments.state_root,
             )
+        elif arguments.command == "freeze-runtime-closure":
+            source_root = arguments.source_root.resolve()
+            output = arguments.output.resolve()
+            expected_output = (
+                source_root
+                / "calibration"
+                / "v2"
+                / "sandbox-runtime-closure.yaml"
+            )
+            if output != expected_output:
+                raise RuntimeClosureError(
+                    "runtime closure output must be the v2 calibration path",
+                    code="output_path_invalid",
+                )
+            closure = freeze_runtime_closure(arguments.output)
+            result = {
+                "output": str(arguments.output),
+                "runtime_closure_digest": digest_value(closure),
+                "valid": True,
+                "visible_executables": closure["visible_executables"],
+            }
         else:
             registry_path = (
                 arguments.source_root
@@ -103,6 +133,9 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         return 0
     except GenerationRevoked as error:
+        _emit(error.as_report())
+        return 1
+    except RuntimeClosureError as error:
         _emit(error.as_report())
         return 1
     except Exception as error:
