@@ -30,6 +30,15 @@ EVENT_CLASSES = (
     "screen_interrupted",
     "user_cancelled",
 )
+EXECUTION_EVENT_CLASSES = (
+    "execution_candidate_exit_or_protocol",
+    "execution_candidate_resource_limit",
+    "execution_candidate_timeout",
+    "execution_launcher_start_failure",
+    "execution_pending_oracle",
+    "execution_required_resource_control_unavailable",
+    "execution_runner_transport_failure",
+)
 DECISION_FIELDS = (
     "trial_status",
     "invalidity_reason",
@@ -147,51 +156,123 @@ def _validate_decision(
             raise CrosswalkContractError(
                 f"{event_class} replacement mapping is contradictory"
             )
-    if event_class.startswith("candidate_") and decision["replacement_allowed"]:
-        raise CrosswalkContractError(f"{event_class} candidate failure cannot be replaced")
+    if event_class.startswith(
+        ("candidate_", "execution_candidate_")
+    ) and decision["replacement_allowed"]:
+        raise CrosswalkContractError(
+            f"{event_class} candidate failure cannot be replaced"
+        )
 
 
-def load_crosswalk(path: Path | None = None) -> dict[str, Mapping[str, object]]:
-    """Load and validate the one exhaustive Crosswalk table."""
-
+def _load_crosswalk_payload(path: Path | None) -> Mapping[str, object]:
     payload = load_object(path or _default_path(), label="trial crosswalk")
     _exact_keys(
         payload,
-        {"schema_version", "suite_generation", "rows"},
+        {
+            "schema_version",
+            "suite_generation",
+            "execution_rows",
+            "rows",
+        },
         "trial crosswalk",
     )
-    if payload["schema_version"] != 1 or payload["suite_generation"] != "ghb-calibration-v1":
+    if (
+        payload["schema_version"] != 2
+        or payload["suite_generation"] != "ghb-calibration-v1"
+    ):
         raise CrosswalkContractError("trial crosswalk version/generation mismatch")
-    rows = payload["rows"]
-    if not isinstance(rows, list):
-        raise CrosswalkContractError("trial crosswalk rows must be an array")
+    return payload
+
+
+def _load_rows(
+    raw_rows: object,
+    *,
+    event_classes: Sequence[str],
+    label: str,
+    has_requires_original: bool,
+) -> dict[str, Mapping[str, object]]:
+    if not isinstance(raw_rows, list):
+        raise CrosswalkContractError(f"{label} must be an array")
+    allowed = set(event_classes)
+    row_fields = {"event_class", "decision"}
+    if has_requires_original:
+        row_fields.add("requires_original")
     result: dict[str, Mapping[str, object]] = {}
-    for index, raw_row in enumerate(rows):
-        row = _mapping(raw_row, f"rows[{index}]")
-        _exact_keys(
-            row,
-            {"event_class", "requires_original", "decision"},
-            f"rows[{index}]",
-        )
+    for index, raw_row in enumerate(raw_rows):
+        row = _mapping(raw_row, f"{label}[{index}]")
+        _exact_keys(row, row_fields, f"{label}[{index}]")
         event_class = row["event_class"]
-        if not isinstance(event_class, str) or event_class not in EVENT_CLASSES:
-            raise CrosswalkContractError(f"unknown event class in row: {event_class!r}")
+        if not isinstance(event_class, str) or event_class not in allowed:
+            raise CrosswalkContractError(
+                f"unknown event class in {label}: {event_class!r}"
+            )
         if event_class in result:
-            raise CrosswalkContractError(f"duplicate event class: {event_class}")
-        requires_original = row["requires_original"]
+            raise CrosswalkContractError(
+                f"duplicate event class: {event_class}"
+            )
+        requires_original = (
+            row["requires_original"] if has_requires_original else False
+        )
         if not isinstance(requires_original, bool):
-            raise CrosswalkContractError(f"{event_class}.requires_original must be boolean")
+            raise CrosswalkContractError(
+                f"{event_class}.requires_original must be boolean"
+            )
         decision = _mapping(row["decision"], f"{event_class}.decision")
         _validate_decision(event_class, decision, requires_original)
         result[event_class] = row
 
-    missing = sorted(set(EVENT_CLASSES) - set(result))
-    extra = sorted(set(result) - set(EVENT_CLASSES))
+    missing = sorted(allowed - set(result))
+    extra = sorted(set(result) - allowed)
     if missing:
-        raise CrosswalkContractError(f"trial crosswalk is missing event classes: {', '.join(missing)}")
+        raise CrosswalkContractError(
+            f"{label} is missing event classes: {', '.join(missing)}"
+        )
     if extra:
-        raise CrosswalkContractError(f"trial crosswalk has extra event classes: {', '.join(extra)}")
+        raise CrosswalkContractError(
+            f"{label} has extra event classes: {', '.join(extra)}"
+        )
     return result
+
+
+def load_crosswalk(path: Path | None = None) -> dict[str, Mapping[str, object]]:
+    """Load and validate the exhaustive outcome/control Crosswalk rows."""
+
+    payload = _load_crosswalk_payload(path)
+    rows = payload["rows"]
+    result = _load_rows(
+        rows,
+        event_classes=EVENT_CLASSES,
+        label="trial crosswalk rows",
+        has_requires_original=True,
+    )
+    _load_rows(
+        payload["execution_rows"],
+        event_classes=EXECUTION_EVENT_CLASSES,
+        label="execution crosswalk rows",
+        has_requires_original=False,
+    )
+    return result
+
+
+def load_execution_crosswalk(
+    path: Path | None = None,
+) -> dict[str, Mapping[str, object]]:
+    """Load the exhaustive immutable-provenance execution rows."""
+
+    payload = _load_crosswalk_payload(path)
+    rows = _load_rows(
+        payload["execution_rows"],
+        event_classes=EXECUTION_EVENT_CLASSES,
+        label="execution crosswalk rows",
+        has_requires_original=False,
+    )
+    _load_rows(
+        payload["rows"],
+        event_classes=EVENT_CLASSES,
+        label="trial crosswalk rows",
+        has_requires_original=True,
+    )
+    return rows
 
 
 def classify_event(
@@ -232,6 +313,190 @@ def classify_event(
     if values["episode_judgment"] == "$original_judgment":
         values["episode_judgment"] = original_judgment
     return CrosswalkDecision(**values)  # type: ignore[arg-type]
+
+
+def _execution_decision(
+    event_class: str,
+    *,
+    crosswalk_path: Path | None,
+) -> CrosswalkDecision:
+    rows = load_execution_crosswalk(crosswalk_path)
+    row = rows[event_class]
+    decision = row["decision"]
+    assert isinstance(decision, Mapping)
+    return CrosswalkDecision(**dict(decision))  # type: ignore[arg-type]
+
+
+def _candidate_execution_event(
+    reason_code: str | None,
+    *,
+    request_state: str | None,
+    response_state: str | None,
+) -> str:
+    if (
+        reason_code == "candidate_timeout"
+        or request_state == "timed_out"
+        or response_state == "timed_out"
+    ):
+        return "execution_candidate_timeout"
+    if reason_code == "resource_limit_exceeded":
+        return "execution_candidate_resource_limit"
+    return "execution_candidate_exit_or_protocol"
+
+
+def classify_execution(
+    execution: object,
+    *,
+    crosswalk_path: Path | None = None,
+) -> CrosswalkDecision:
+    """Classify one sandbox execution from immutable provenance facts."""
+
+    from .sandbox import SandboxExecution
+
+    if not isinstance(execution, SandboxExecution):
+        raise CrosswalkContractError(
+            "classify_execution requires a SandboxExecution"
+        )
+
+    failure = execution.failure
+    fact = execution.broker_transport_fact
+    failure_origin = failure.origin if failure is not None else None
+    fact_origin = fact.failure_origin if fact is not None else None
+    if (
+        failure_origin is not None
+        and fact_origin is not None
+        and failure_origin != fact_origin
+    ):
+        raise CrosswalkContractError(
+            "Sandbox failure and Broker transport provenance conflict"
+        )
+
+    origin = failure_origin or fact_origin
+    reason_code = (
+        failure.reason_code
+        if failure is not None
+        else fact.reason_code if fact is not None else None
+    )
+    request_state = fact.request_state if fact is not None else None
+    response_state = fact.response_state if fact is not None else None
+
+    if origin == "candidate":
+        event_class = _candidate_execution_event(
+            reason_code,
+            request_state=request_state,
+            response_state=response_state,
+        )
+        return _execution_decision(
+            event_class,
+            crosswalk_path=crosswalk_path,
+        )
+    if origin == "launcher":
+        return _execution_decision(
+            "execution_launcher_start_failure",
+            crosswalk_path=crosswalk_path,
+        )
+    if origin == "runner":
+        return _execution_decision(
+            "execution_runner_transport_failure",
+            crosswalk_path=crosswalk_path,
+        )
+    if origin == "kernel":
+        return _execution_decision(
+            "execution_required_resource_control_unavailable",
+            crosswalk_path=crosswalk_path,
+        )
+    if origin is not None:
+        raise CrosswalkContractError(
+            f"unknown immutable failure origin: {origin}"
+        )
+
+    readback = execution.resource_readback
+    residual_processes = execution.residual_processes
+    if residual_processes < 0:
+        raise CrosswalkContractError(
+            "residual process fact must be non-negative"
+        )
+    descendants = readback.get("DescendantsObserved")
+    returncode = readback.get("CandidateReturnCode")
+    control_available = readback.get("CgroupProcessFactsAvailable")
+    if descendants is not None and type(descendants) is not bool:
+        raise CrosswalkContractError(
+            "DescendantsObserved process fact is invalid"
+        )
+    if (
+        returncode is not None
+        and (type(returncode) is not int)
+    ):
+        raise CrosswalkContractError(
+            "CandidateReturnCode process fact is invalid"
+        )
+    if (
+        control_available is not None
+        and type(control_available) is not bool
+    ):
+        raise CrosswalkContractError(
+            "CgroupProcessFactsAvailable fact is invalid"
+        )
+
+    if residual_processes > 0 or descendants is True:
+        return _execution_decision(
+            "execution_candidate_resource_limit",
+            crosswalk_path=crosswalk_path,
+        )
+    if type(returncode) is int and returncode != 0:
+        return _execution_decision(
+            "execution_candidate_exit_or_protocol",
+            crosswalk_path=crosswalk_path,
+        )
+    if (
+        control_available is not True
+        or type(returncode) is not int
+        or descendants is not False
+    ):
+        return _execution_decision(
+            "execution_required_resource_control_unavailable",
+            crosswalk_path=crosswalk_path,
+        )
+
+    if execution.channel_mode == "broker":
+        if fact is None:
+            return _execution_decision(
+                "execution_runner_transport_failure",
+                crosswalk_path=crosswalk_path,
+            )
+        if fact.request_state == "no_request_eof":
+            if (
+                fact.request_bytes_size != 0
+                or fact.response_state != "not_applicable"
+                or fact.intended_response_frame_digest is not None
+                or fact.intended_response_frame_size != 0
+                or fact.response_bytes_written != 0
+                or fact.broker_event_digests
+                or execution.broker_events
+            ):
+                raise CrosswalkContractError(
+                    "Broker zero-call fact is not positive clean EOF"
+                )
+        elif fact.request_state == "decoded":
+            if (
+                fact.response_state != "delivered"
+                or fact.intended_response_frame_digest is None
+                or fact.intended_response_frame_size <= 0
+                or fact.response_bytes_written
+                != fact.intended_response_frame_size
+            ):
+                raise CrosswalkContractError(
+                    "Broker one-call response was not delivered"
+                )
+        else:
+            raise CrosswalkContractError(
+                "Broker negative transport fact lacks failure provenance"
+            )
+
+    return _execution_decision(
+        "execution_pending_oracle",
+        crosswalk_path=crosswalk_path,
+    )
 
 
 def _validate_freeze(value: Mapping[str, str], label: str) -> None:

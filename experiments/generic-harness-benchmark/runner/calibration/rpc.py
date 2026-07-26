@@ -16,7 +16,7 @@ from typing import Literal
 
 
 MAX_FRAME_BYTES = 1_048_576
-MAX_JSON_DEPTH = 64
+MAX_JSON_DEPTH = 16
 
 
 class RpcError(ValueError):
@@ -90,6 +90,12 @@ class FrameWriteOutcome:
         "timed_out",
     ]
 
+    @property
+    def response_bytes_written(self) -> int:
+        """Return the exact Broker-facing response byte count."""
+
+        return self.bytes_written
+
 
 def _wait_readable(channel: socket.socket, deadline: float) -> None:
     remaining = deadline - time.monotonic()
@@ -111,7 +117,14 @@ def _receive_exact(
     received = 0
     while received < count:
         _wait_readable(channel, deadline)
-        chunk = channel.recv(count - received)
+        try:
+            chunk = channel.recv(count - received)
+        except ConnectionResetError as error:
+            reason = empty_code if received == 0 else "truncated_frame"
+            raise _fail(
+                reason,
+                "RPC peer reset before completing its frame",
+            ) from error
         if not chunk:
             reason = empty_code if received == 0 else "truncated_frame"
             raise _fail(reason, "RPC frame ended before its declared length")
@@ -148,7 +161,7 @@ def decode_payload(payload: bytes) -> object:
         )
     except RpcError:
         raise
-    except (UnicodeError, json.JSONDecodeError) as error:
+    except (UnicodeError, json.JSONDecodeError, RecursionError) as error:
         raise _fail("invalid_json_data", "RPC payload is not valid JSON") from error
     _validate_data(decoded)
     if canonical_json_bytes(decoded) != payload:
@@ -179,7 +192,14 @@ def receive_one_frame(
         empty_code="truncated_frame",
     )
     _wait_readable(channel, deadline)
-    if channel.recv(1):
+    try:
+        trailing = channel.recv(1)
+    except ConnectionResetError as error:
+        raise _fail(
+            "truncated_frame",
+            "RPC peer reset before clean EOF",
+        ) from error
+    if trailing:
         raise _fail(
             "second_frame_or_trailing_bytes",
             "RPC accepts exactly one frame",

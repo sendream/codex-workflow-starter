@@ -1358,7 +1358,7 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         response: object = None
         rpc_error: rpc.RpcError | None = None
         broker_error: BrokerContractError | None = None
-        transport_failure = False
+        rpc_write_failure: SandboxFailure | None = None
         if isinstance(self._case, RpcCase):
             try:
                 request = self._case.request
@@ -1372,16 +1372,38 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                     absolute_deadline=deadline,
                     close_write=True,
                 )
-                if outcome.state != "delivered":
-                    transport_failure = True
+                if outcome.state == "peer_closed":
+                    rpc_write_failure = SandboxFailure(
+                        "candidate",
+                        "rpc_protocol_error",
+                        "request_peer_closed",
+                    )
+                    self._kill_candidate_processes()
+                elif outcome.state == "timed_out":
+                    rpc_write_failure = SandboxFailure(
+                        "candidate",
+                        "candidate_timeout",
+                        "request_write_timed_out",
+                    )
+                    self._kill_candidate_processes()
+                elif outcome.state == "host_transport_failed":
+                    rpc_write_failure = SandboxFailure(
+                        "runner",
+                        "rpc_transport_failed",
+                        "host_transport_failed",
+                    )
                     self._kill_candidate_processes()
                 else:
                     response = rpc.receive_one_frame(
                         self._rpc,
                         deadline=deadline,
                     )
-            except OSError:
-                transport_failure = True
+            except OSError as error:
+                rpc_write_failure = SandboxFailure(
+                    "runner",
+                    "rpc_transport_failed",
+                    type(error).__name__,
+                )
                 self._kill_candidate_processes()
             except rpc.RpcError as error:
                 rpc_error = error
@@ -1506,13 +1528,9 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 ),
                 residual_processes=residual.final_count,
             )
-        if transport_failure:
+        if rpc_write_failure is not None:
             return self._execution(
-                failure=SandboxFailure(
-                    "launcher",
-                    "resource_control_unavailable",
-                    "task_rpc_transport_failed",
-                ),
+                failure=rpc_write_failure,
                 residual_processes=residual.final_count,
             )
         if residual.final_count:

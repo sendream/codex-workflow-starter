@@ -34,10 +34,12 @@ class SandboxV2Tests(unittest.TestCase):
 
     def setUp(self) -> None:
         try:
+            from calibration import crosswalk
             from calibration import rpc
             from calibration import sandbox
         except ImportError as error:
             self.fail(f"Task 3 sandbox implementation is missing: {error}")
+        self.crosswalk = crosswalk
         self.rpc = rpc
         self.sandbox = sandbox
 
@@ -652,6 +654,136 @@ class SandboxV2Tests(unittest.TestCase):
             "rpc_protocol_error",
         )
 
+    def test_rpc_peer_closed_write_preserves_candidate_provenance(
+        self,
+    ) -> None:
+        outcome = self.rpc.FrameWriteOutcome(
+            intended_frame_digest="sha256:" + "1" * 64,
+            intended_frame_size=64,
+            bytes_written=0,
+            state="peer_closed",
+        )
+        with self.fresh_rpc_case(
+            self.sandbox.CaseRequest(operation="counter"),
+            self.closure,
+            resource_policy=self.sandbox.ResourcePolicy(wall_seconds=1),
+        ) as session:
+            with mock.patch.object(
+                self.rpc,
+                "send_one_frame",
+                return_value=outcome,
+            ):
+                execution = session.run()
+
+        self.assertIsNotNone(execution.failure)
+        self.assertEqual(execution.failure.origin, "candidate")
+        self.assertEqual(
+            execution.failure.reason_code,
+            "rpc_protocol_error",
+        )
+        self.assertEqual(execution.failure.detail, "request_peer_closed")
+        decision = self.crosswalk.classify_execution(execution)
+        self.assertEqual(decision.trial_status, "agent_error")
+        self.assertEqual(decision.outcome_inclusion, "primary")
+        self.assertFalse(decision.replacement_allowed)
+
+    def test_rpc_timed_out_write_preserves_candidate_timeout(
+        self,
+    ) -> None:
+        outcome = self.rpc.FrameWriteOutcome(
+            intended_frame_digest="sha256:" + "2" * 64,
+            intended_frame_size=64,
+            bytes_written=32,
+            state="timed_out",
+        )
+        with self.fresh_rpc_case(
+            self.sandbox.CaseRequest(operation="counter"),
+            self.closure,
+            resource_policy=self.sandbox.ResourcePolicy(wall_seconds=1),
+        ) as session:
+            with mock.patch.object(
+                self.rpc,
+                "send_one_frame",
+                return_value=outcome,
+            ):
+                execution = session.run()
+
+        self.assertIsNotNone(execution.failure)
+        self.assertEqual(execution.failure.origin, "candidate")
+        self.assertEqual(
+            execution.failure.reason_code,
+            "candidate_timeout",
+        )
+        self.assertEqual(
+            execution.failure.detail,
+            "request_write_timed_out",
+        )
+        decision = self.crosswalk.classify_execution(execution)
+        self.assertEqual(decision.trial_status, "timeout")
+        self.assertEqual(decision.outcome_inclusion, "primary")
+        self.assertFalse(decision.replacement_allowed)
+
+    def test_rpc_host_transport_failure_preserves_runner_provenance(
+        self,
+    ) -> None:
+        outcome = self.rpc.FrameWriteOutcome(
+            intended_frame_digest="sha256:" + "3" * 64,
+            intended_frame_size=64,
+            bytes_written=0,
+            state="host_transport_failed",
+        )
+        with self.fresh_rpc_case(
+            self.sandbox.CaseRequest(operation="counter"),
+            self.closure,
+            resource_policy=self.sandbox.ResourcePolicy(wall_seconds=1),
+        ) as session:
+            with mock.patch.object(
+                self.rpc,
+                "send_one_frame",
+                return_value=outcome,
+            ):
+                execution = session.run()
+
+        self.assertIsNotNone(execution.failure)
+        self.assertEqual(execution.failure.origin, "runner")
+        self.assertEqual(
+            execution.failure.reason_code,
+            "rpc_transport_failed",
+        )
+        self.assertEqual(
+            execution.failure.detail,
+            "host_transport_failed",
+        )
+        decision = self.crosswalk.classify_execution(execution)
+        self.assertEqual(decision.trial_status, "infra_invalid")
+        self.assertEqual(decision.invalidity_reason, "runner_invalid")
+        self.assertTrue(decision.replacement_allowed)
+
+    def test_rpc_send_oserror_preserves_runner_provenance(self) -> None:
+        with self.fresh_rpc_case(
+            self.sandbox.CaseRequest(operation="counter"),
+            self.closure,
+            resource_policy=self.sandbox.ResourcePolicy(wall_seconds=1),
+        ) as session:
+            with mock.patch.object(
+                self.rpc,
+                "send_one_frame",
+                side_effect=OSError(errno.EIO, "host endpoint failed"),
+            ):
+                execution = session.run()
+
+        self.assertIsNotNone(execution.failure)
+        self.assertEqual(execution.failure.origin, "runner")
+        self.assertEqual(
+            execution.failure.reason_code,
+            "rpc_transport_failed",
+        )
+        self.assertEqual(execution.failure.detail, "OSError")
+        decision = self.crosswalk.classify_execution(execution)
+        self.assertEqual(decision.trial_status, "infra_invalid")
+        self.assertEqual(decision.invalidity_reason, "runner_invalid")
+        self.assertTrue(decision.replacement_allowed)
+
     def test_single_use_stateful_and_public_record_contracts_fail_closed(
         self,
     ) -> None:
@@ -1079,27 +1211,6 @@ class SandboxV2Tests(unittest.TestCase):
             # Real control-channel fault: Candidate RPC remains intact and
             # returns a valid response, but exact CLEANED cannot arrive.
             session._control.shutdown(socket.SHUT_RD)
-            execution = session.run()
-        self.assertIsNotNone(execution.failure)
-        self.assertIn(execution.failure.origin, {"launcher", "kernel"})
-        self.assertEqual(
-            execution.failure.reason_code,
-            "resource_control_unavailable",
-        )
-
-        with self.fresh_rpc_case(
-            self.sandbox.CaseRequest(
-                operation="memory",
-                payload={"bytes": 96 * 1024 * 1024},
-            ),
-            self.closure,
-            resource_policy=self.tight_policy(
-                address_space_bytes=32 * 1024 * 1024
-            ),
-        ) as session:
-            # A Host-side RPC break is infrastructure even when the selected
-            # operation would otherwise exercise a Candidate resource limit.
-            session._rpc.shutdown(socket.SHUT_RDWR)
             execution = session.run()
         self.assertIsNotNone(execution.failure)
         self.assertIn(execution.failure.origin, {"launcher", "kernel"})
