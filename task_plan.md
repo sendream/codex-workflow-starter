@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 实施 | in_progress | Tasks 0–3 complete；Task 4 初版 `0948a8c` 被独立审查阻断（1 Critical、6 Important、1 Minor），进入 fix round 1 |
+| 8. Task 0–11 实施 | blocked | Tasks 0–3 complete；Task 4 primitive 已完成两轮修复，但 Task 3 单 RPC FD 与 Broker 请求方向不兼容，Task 5 前需用户选择 integration 边界 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -100,6 +100,9 @@
 | task-3-fix-round-1-rereview | `021ead236a4b9a3876258051f5799845abfa7f61` | block | 5/6 addressed；原 PGID 事实会漏掉 `setsid()` descendant，Host cgroup cleanup 又只返回清理后的 0 | 原实现代理进入 fix round 2；保存 cgroup `ever_observed` 与最终 residual，读取失败必须归 infrastructure |
 | task-3-fix-round-2-rereview | `3ebeb5f` | approve | Finding 2 addressed；真实 `setsid()` 后代保留为 Candidate negative，`cgroup.procs` 不可用 fail-closed；focused 24/24、full 211/211；无新 Critical/Important 和残留进程 | Task 3 complete；进入 Task 4 |
 | task-4-snapshot-broker-review | `0948a8c` | block | 1 Critical：Broker 未消费真实 FD wire；6 Important：O_PATH 不兼容、流式限额缺失、孤立 allowed、发布后失败清理、空目录宽度、真实边界测试缺口；1 Minor：tree digest 不含目录 | fix round 1 逐项真实 RED→GREEN；Task 5 继续阻塞 |
+| task-4-fix-round-1-rereview | `ae6d617` | block | 原 8 项主体已关闭；新发现 post-publish BaseException 残留 destination、invalid destination 泄漏 readable root FD | `7c8682c` 以 2 条真实 RED 修复；后续 scoped 终审通过 |
+| task-4-fix-round-2-rereview | `7c8682c` | approve | 两个生命周期 finding 2/2 addressed；focused 21/21；无新普通正确性问题 | Snapshot/Broker primitive implementation complete；integration audit 仍单独阻塞 |
+| task-4-integration-audit | `ae6d617` | block | Snapshot 与真实 Task 3 O_PATH 集成通过；Broker 的 Candidate→Host 请求方向无法复用 Task 3 已被 Host→Candidate CaseRequest 消耗的一次性单 FD | 不偷渡 Task 3/5 范围；用户选择单 FD broker-mode integration 或降级 primitive 主张 |
 
 ## Final Evidence Ledger
 
@@ -115,4 +118,4 @@
 
 ## Next Action
 
-修复 Task 4 的真实 Broker wire/O_PATH 集成、流式字节与总 entry 限额、Broker 终态、publish-before-failure/descriptor cleanup 和完整 tree digest；补独立复现后交同一 reviewer scoped re-review。
+由用户决定 Broker integration：推荐新增一个显式单-FD broker-mode 集成任务；在决策前 Task 5 和 Phase 1A orchestration 保持阻塞。

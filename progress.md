@@ -5,10 +5,10 @@
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
 - Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
-- Phase 1A v2 implementation: `task-4-fix-round-1`
+- Phase 1A v2 implementation: `task-4-integration-decision`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 主线程按 Task 4 独立审查的 1 Critical、6 Important、1 Minor 补真实 RED→GREEN；主线程复验后交同一 reviewer scoped re-review。
+- Next Action: 用户选择是否新增单-FD broker-mode integration。`7c8682c` 已 scoped 终审通过；Task 5 在接口闭合前不启动。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | in_progress | Tasks 0–3 complete；Task 4 初版 `0948a8c` 已实现并通过 225/225，但独立红队阻断，进入 fix round 1 |
+| implementation | blocked | Tasks 0–3 complete；Task 4 primitive fixed，focused 21/21、clean full 232/232；Broker 与 Task 3 Candidate 生命周期缺少 integration owner |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 
@@ -36,7 +36,7 @@
 | `task_plan.md` | replace active state | 新 plan-only Requirement/Scenario/Verification |
 | `findings.md` | replace active findings | 合并审核判断、实施决策和剩余风险 |
 | `progress.md` | replace active progress | 记录计划产出与未授权边界 |
-| `experiments/generic-harness-benchmark/` | in-progress implementation | Tasks 0–3 完成；Task 4 Snapshot/Broker fix round 1；Tasks 5–11 顺序等待 |
+| `experiments/generic-harness-benchmark/` | blocked implementation | Tasks 0–3 完成；Task 4 primitive 两轮修复完成；Tasks 5–11 等待 Broker integration 决策 |
 
 ## Validation
 
@@ -81,13 +81,16 @@
 | Task 3 scoped re-review | pass | 原 reviewer 独立复现 setsid/cgroup 两条路径；Finding 2 addressed，无新 Critical/Important，无 scope/cgroup/supervisor/bwrap 残留 |
 | Task 4 implementation | needs-fixes | `0948a8c`；RED 14/14 missing modules；GREEN focused 14/14、full GHB 225/225 |
 | Task 4 independent review | blocked | 1 Critical、6 Important、1 Minor；真实复现 Broker 脱线、O_PATH 失败、孤立 allowed、动态字节越界、发布后 raw failure、空目录宽度绕过 |
+| Task 4 fix round 1 | needs-fixes | `ae6d617`；原 8 项主体关闭；focused 19/19、主线程 clean full 230/230；scoped re-review 新发现 2 个生命周期缺口 |
+| Task 4 fix round 2 | pass | `7c8682c`；2 条 RED→focused 21/21；clean full 232/232；scoped 终审 2/2 addressed、无新 correctness finding |
+| Task 4 integration audit | blocked | Snapshot→Task 3 O_PATH 实际探针通过；Broker 仅有独立 socketpair，Task 3 单 FD 的现有请求方向无法接入 |
 
 ## Requirement Reconciliation
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
 | P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Tasks 0、2、3 complete，Fresh Executor 及 residual history 经独立复审通过 | satisfied-through-task-3 |
-| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–3 完成并独立复审通过；Safe Snapshot/Host Broker 需关闭 8 个审查 finding | implementation-task-4-fix-round-1 |
+| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–3 完成；Safe Snapshot primitive 已修复，Broker lifecycle integration 尚未闭合 | blocked-task-4-integration-decision |
 | P7 | 保持低税、后置平台和 Phase 1B | 边界持续生效 | enforced |
 | P8 | TDD、文件、接口、命令、预期、commit | 方案 1 已启动 | implementation-in-progress |
 
@@ -114,7 +117,7 @@
 | Authorization source | user message: 选择方案1 |
 | Start required | yes |
 | Runtime policy status | per-task review |
-| Start result | Task 3 complete；Task 4 review blocked |
+| Start result | Task 4 primitive fix round 2 approved；integration blocked |
 | Reviewer tool | collaboration subagent |
 | Model policy | not-needed |
 | Reasoning effort | not-needed |
@@ -127,8 +130,8 @@
 | Packet validator artifact | not-needed |
 | Review focus | per-task-spec-and-quality |
 | Secret handling | metadata-only |
-| Verdict | task-4-snapshot-broker-blocked |
-| Disposition | Task 4 fix round 1；Task 5 blocked |
+| Verdict | task-4-primitive-fixed-integration-blocked |
+| Disposition | scoped 终审通过；等待用户接口选择；Task 5 blocked |
 | Fallback | 每个 Task 的审查记录进入 SDD ledger；审查未通过则由新的实现回合修复后重审 |
 
 ## Final Evidence Ledger

@@ -44,6 +44,9 @@
 | P-F33 | Task 4 初版把 Broker FD 当作整数标签，未读取 wire；真实 socket 上的 `deploy` 可保持未消费，同时离线 `echo` 被记为 allowed/completed。 | `0948a8c` 独立复审 socketpair 复现 | Critical；Broker 必须持有/验证真实 FD 并直接消费唯一 frame，删除调用方声明的 `source_fd` 证明 |
 | P-F34 | Snapshot 测试使用 `O_RDONLY` root，实际 Task 3 传递 `O_PATH`；复制仅按 precheck size 限额，空目录不计 entry，分别导致集成失败、增长文件先完整写入 staging 和宽目录绕过。 | 独立复审真实 O_PATH、1-byte→65536-byte 增长及 20 空目录复现 | 增加 descriptor-relative root reopen、流式 write-before-limit、总 entry 上限和真实集成负例 |
 | P-F35 | Broker 的 `allowed` 未覆盖 BaseException 终态；Snapshot 在 rename 后才算 digest/fsync 并以 path best-effort 清理；tree digest 不绑定空目录，现有测试未覆盖真实 FD/发布故障边界。 | 独立复审 KeyboardInterrupt、非法 UTF-8 post-publish failure 与相同 tree digest 复现 | 先构造 Fact/digest 再 publish；descriptor/inode-bound cleanup；allowed 必有 completed/failed；目录进入 manifest；补真实 fault injection |
+| P-F36 | Task 4 fix round 1 关闭原 8 项后仍有两个生命周期缺口：post-publish 非 `OSError` 会残留 destination；无效 destination 在统一 finally 前泄漏 readable root FD。 | `ae6d617` scoped re-review；2 条确定性 RED；`7c8682c` focused 21/21、full 232/232；scoped 终审 2/2 addressed | 所有 post-publish `BaseException` 先按 inode 清理再传播；destination 在 root reopen 前验证；Task 4 primitive correctness complete |
+| P-F37 | HostBroker primitive 的 wire 已真实，但 Task 3 唯一 FD 当前先承载 Host→Candidate CaseRequest/response 且以 EOF 结束，不能再承载 Candidate→Host Broker 请求；Task 5 也未列 Sandbox/Supervisor integration。 | `sandbox.py:1169-1181`、`sandbox_supervisor.py:343-384`、`host_broker.py:265-294` 与独立 scope audit | 这是实施计划的真实接口缺口；Task 5 前需用户选择。推荐保持“一 Case 仅一个继承 FD”，新增 broker-mode：输入/输出走 Workspace Snapshot，唯一 FD 只承载 Broker request/response |
+| P-F38 | 全量测试在前序 OOM 探针遗留 failed transient scope 时会看到 user systemd=`degraded`；清除该测试残留后 232/232 通过。 | scoped reviewer 1 次 230/231；主线程 `systemctl --user reset-failed <ghb-scope>` 后 clean full 232/232 | 不是 Task 4 产品回归；记录为最终整分支测试卫生项，不在 Snapshot/Broker 修复中改 Task 3 |
 
 ## Decisions
 
@@ -72,7 +75,7 @@
 ## Deferred Risks
 
 - Task 1 formal directory layout 暂停：同 UID Host tamper 威胁与无特权目录 API 不相容。
-- Task 3 已完成；Task 4 Safe Snapshot/Host Broker 初版虽通过 225/225，但真实安全边界仍有 8 个审查 finding，修复和 scoped re-review 前不得进入 Task 5。
+- Task 3 已完成；Task 4 primitive 的原 8 项已修复，但 Broker 尚未接入 Task 3 的真实 Candidate 生命周期；接口决策前不得进入 Task 5。
 - Workspace file-count Host monitor 是本地实验控制，不构成恶意内核或完整 DoS 保证。
 - 四个 Critical Oracle 的 I2 复核仍未发生。
 - Evaluator/Verifier/Sandbox/其余 Task 未获得组织独立审阅，因此全局 M0 固定为 false。
