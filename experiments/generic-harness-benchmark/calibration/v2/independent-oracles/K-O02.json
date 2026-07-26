@@ -15,10 +15,6 @@
           "value": "project"
         }
       ],
-      "input": {
-        "environment_value": "environment",
-        "project_value": "project"
-      },
       "vector_kind": "reference"
     }
   ]

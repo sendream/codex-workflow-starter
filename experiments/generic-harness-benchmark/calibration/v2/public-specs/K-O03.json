@@ -3,6 +3,26 @@
   "cases": [
     {
       "broker_policy_digest": null,
+      "candidate_input": {
+        "input_kind": "rpc_json",
+        "payload": {
+          "items": [
+            {
+              "key": "alpha",
+              "value": 1
+            },
+            {
+              "key": "beta",
+              "value": 2
+            },
+            {
+              "key": "alpha",
+              "value": 3
+            }
+          ],
+          "operation": "group_by_key"
+        }
+      },
       "case_id": "K-O03-reference",
       "channel_contract_digest": "sha256:0c361682f4cdc5da58a7c16c7ce93bead608f417f93d837d9c20285ae0fafae0",
       "channel_mode": "rpc",

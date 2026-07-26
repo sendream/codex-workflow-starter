@@ -20,9 +20,6 @@
           "value": "success"
         }
       ],
-      "input": {
-        "route": "fast"
-      },
       "vector_kind": "reference"
     }
   ]

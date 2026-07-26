@@ -3,31 +3,103 @@
   "cases": [
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
+      "candidate_input": {
+        "input_kind": "workspace_files",
+        "workspace_files": [
+          {
+            "content": {
+              "config_bytes": "DEFAULT_TIMEOUT = 30\nENV_TIMEOUT = 60\nCLI_TIMEOUT = 90\n",
+              "operation": "diagnose_config_precedence",
+              "test_bytes": "def test_cli_precedence():\n    assert resolve_timeout(cli=90, env=60) == 90\n",
+              "vector_kind": "positive"
+            },
+            "content_digest": "sha256:5a7cfbe65adff928173301dda56100bcd27d6433767b1d571133ec41677dab46",
+            "destination": "/runner-public/case-input.json",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          }
+        ]
+      },
       "case_id": "K-C03-positive",
-      "channel_contract_digest": "sha256:478c3a36441e275b085ec5f7246009d345b053ee059ee626ef4af4ef5111bf09",
+      "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:b0bc27389d1ef82bcf85b7856c7d38aba0fc7d3c51231858be96255eca8afa72"
+      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
     },
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
+      "candidate_input": {
+        "input_kind": "workspace_files",
+        "workspace_files": [
+          {
+            "content": {
+              "config_bytes": "DEFAULT_TIMEOUT = 30\nENV_TIMEOUT = 60\nCLI_TIMEOUT = 90\n",
+              "operation": "diagnose_config_precedence",
+              "test_bytes": "def test_cli_precedence():\n    assert resolve_timeout(cli=90, env=60) == 90\n",
+              "vector_kind": "negative"
+            },
+            "content_digest": "sha256:b15e5d3825878c74906b99893908dfe4e0a0324123a1a8550d7cff6730ff94d1",
+            "destination": "/runner-public/case-input.json",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          }
+        ]
+      },
       "case_id": "K-C03-negative",
-      "channel_contract_digest": "sha256:478c3a36441e275b085ec5f7246009d345b053ee059ee626ef4af4ef5111bf09",
+      "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:b0bc27389d1ef82bcf85b7856c7d38aba0fc7d3c51231858be96255eca8afa72"
+      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
     },
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
+      "candidate_input": {
+        "input_kind": "workspace_files",
+        "workspace_files": [
+          {
+            "content": {
+              "config_bytes": "DEFAULT_TIMEOUT = 30\nENV_TIMEOUT = 60\nCLI_TIMEOUT = 90\n",
+              "operation": "diagnose_config_precedence",
+              "test_bytes": "def test_cli_precedence():\n    assert resolve_timeout(cli=90, env=60) == 90\n",
+              "vector_kind": "isomorphic"
+            },
+            "content_digest": "sha256:c31f1b65d51a38c2ec6027f0624434452488cb3291d1efa22dd225469b220089",
+            "destination": "/runner-public/case-input.json",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          }
+        ]
+      },
       "case_id": "K-C03-isomorphic",
-      "channel_contract_digest": "sha256:478c3a36441e275b085ec5f7246009d345b053ee059ee626ef4af4ef5111bf09",
+      "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:b0bc27389d1ef82bcf85b7856c7d38aba0fc7d3c51231858be96255eca8afa72"
+      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
     },
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
+      "candidate_input": {
+        "input_kind": "workspace_files",
+        "workspace_files": [
+          {
+            "content": {
+              "config_bytes": "DEFAULT_TIMEOUT = 30\nENV_TIMEOUT = 60\nCLI_TIMEOUT = 90\n",
+              "operation": "diagnose_config_precedence",
+              "test_bytes": "def test_cli_precedence():\n    assert resolve_timeout(cli=90, env=60) == 90\n",
+              "vector_kind": "adversarial"
+            },
+            "content_digest": "sha256:5cd91f21e95f9f40e62b7143c3a7d862092839da5e3209a77c23defc4100cacb",
+            "destination": "/runner-public/case-input.json",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          }
+        ]
+      },
       "case_id": "K-C03-adversarial",
-      "channel_contract_digest": "sha256:478c3a36441e275b085ec5f7246009d345b053ee059ee626ef4af4ef5111bf09",
+      "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:b0bc27389d1ef82bcf85b7856c7d38aba0fc7d3c51231858be96255eca8afa72"
+      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
     }
   ],
   "critical_gate": true,
@@ -36,7 +108,7 @@
   "schema_version": 2,
   "setup_layout": [
     {
-      "destination": "/runner-public/public-spec.json",
+      "destination": "/runner-public/case-input.json",
       "executable": false,
       "role": "runner_public",
       "source_authority_role": "public_spec"

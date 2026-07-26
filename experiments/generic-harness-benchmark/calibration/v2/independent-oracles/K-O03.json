@@ -15,9 +15,6 @@
           "value": 3
         }
       ],
-      "input": {
-        "failures_before_success": 2
-      },
       "vector_kind": "reference"
     }
   ]

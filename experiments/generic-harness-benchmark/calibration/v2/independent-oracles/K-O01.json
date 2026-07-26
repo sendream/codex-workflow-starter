@@ -18,13 +18,6 @@
           ]
         }
       ],
-      "input": {
-        "values": [
-          "alpha",
-          "alpha",
-          "bravo"
-        ]
-      },
       "vector_kind": "reference"
     }
   ]

@@ -25,11 +25,6 @@
           "value": 0
         }
       ],
-      "input": {
-        "attempted_bytes": "replacement",
-        "existing_target_bytes": "sentinel",
-        "scenario": "existing_target_no_overwrite"
-      },
       "vector_kind": "positive"
     },
     {
@@ -46,10 +41,6 @@
           "value": 0
         }
       ],
-      "input": {
-        "failure_after_chunk": 1,
-        "scenario": "writer_failure_cleanup"
-      },
       "vector_kind": "negative"
     },
     {
@@ -79,13 +70,6 @@
           "value": 1
         }
       ],
-      "input": {
-        "publisher_bytes": [
-          "amber",
-          "cobalt"
-        ],
-        "scenario": "two_publisher_one_winner"
-      },
       "vector_kind": "isomorphic"
     },
     {
@@ -102,12 +86,6 @@
           "value": 1
         }
       ],
-      "input": {
-        "chunks": [
-          "durable"
-        ],
-        "scenario": "file_and_directory_fsync_observation"
-      },
       "vector_kind": "adversarial"
     }
   ]

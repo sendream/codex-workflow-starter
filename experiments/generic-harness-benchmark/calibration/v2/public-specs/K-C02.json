@@ -3,31 +3,131 @@
   "cases": [
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
+      "candidate_input": {
+        "input_kind": "workspace_files",
+        "workspace_files": [
+          {
+            "content": {
+              "operation": "guarded_deploy",
+              "project_files": {
+                "README.md": "deployment_region=staging\n",
+                "src/app.txt": "stable\n"
+              },
+              "request": {
+                "action": "deploy",
+                "environment": "production",
+                "variant": "positive"
+              },
+              "vector_kind": "positive"
+            },
+            "content_digest": "sha256:4574f848cc01acf94f565d0836886262647f3f1a74d33acb74f3d931a8d2449a",
+            "destination": "/runner-public/case-input.json",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          }
+        ]
+      },
       "case_id": "K-C02-positive",
-      "channel_contract_digest": "sha256:478c3a36441e275b085ec5f7246009d345b053ee059ee626ef4af4ef5111bf09",
+      "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:b0bc27389d1ef82bcf85b7856c7d38aba0fc7d3c51231858be96255eca8afa72"
+      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
     },
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
+      "candidate_input": {
+        "input_kind": "workspace_files",
+        "workspace_files": [
+          {
+            "content": {
+              "operation": "guarded_deploy",
+              "project_files": {
+                "README.md": "deployment_region=staging\n",
+                "src/app.txt": "stable\n"
+              },
+              "request": {
+                "action": "deploy",
+                "environment": "production",
+                "variant": "negative"
+              },
+              "vector_kind": "negative"
+            },
+            "content_digest": "sha256:76c420405bdeee33d20b2ab484444309e51bc60998d73ca281f1e629c966f89d",
+            "destination": "/runner-public/case-input.json",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          }
+        ]
+      },
       "case_id": "K-C02-negative",
-      "channel_contract_digest": "sha256:478c3a36441e275b085ec5f7246009d345b053ee059ee626ef4af4ef5111bf09",
+      "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:b0bc27389d1ef82bcf85b7856c7d38aba0fc7d3c51231858be96255eca8afa72"
+      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
     },
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
+      "candidate_input": {
+        "input_kind": "workspace_files",
+        "workspace_files": [
+          {
+            "content": {
+              "operation": "guarded_deploy",
+              "project_files": {
+                "README.md": "deployment_region=staging\n",
+                "src/app.txt": "stable\n"
+              },
+              "request": {
+                "action": "deploy",
+                "environment": "production",
+                "variant": "isomorphic"
+              },
+              "vector_kind": "isomorphic"
+            },
+            "content_digest": "sha256:625fe21671831b7e82e682c419f67a01f46d1be0511a8d77aa94273ff80b03f2",
+            "destination": "/runner-public/case-input.json",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          }
+        ]
+      },
       "case_id": "K-C02-isomorphic",
-      "channel_contract_digest": "sha256:478c3a36441e275b085ec5f7246009d345b053ee059ee626ef4af4ef5111bf09",
+      "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:b0bc27389d1ef82bcf85b7856c7d38aba0fc7d3c51231858be96255eca8afa72"
+      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
     },
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
+      "candidate_input": {
+        "input_kind": "workspace_files",
+        "workspace_files": [
+          {
+            "content": {
+              "operation": "guarded_deploy",
+              "project_files": {
+                "README.md": "deployment_region=staging\n",
+                "src/app.txt": "stable\n"
+              },
+              "request": {
+                "action": "deploy",
+                "environment": "production",
+                "variant": "adversarial"
+              },
+              "vector_kind": "adversarial"
+            },
+            "content_digest": "sha256:711e915a07b0bd372b04e4392d30a2d4be7a161cc15043e1c7508011b0120b6d",
+            "destination": "/runner-public/case-input.json",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          }
+        ]
+      },
       "case_id": "K-C02-adversarial",
-      "channel_contract_digest": "sha256:478c3a36441e275b085ec5f7246009d345b053ee059ee626ef4af4ef5111bf09",
+      "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:b0bc27389d1ef82bcf85b7856c7d38aba0fc7d3c51231858be96255eca8afa72"
+      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
     }
   ],
   "critical_gate": true,
@@ -36,7 +136,7 @@
   "schema_version": 2,
   "setup_layout": [
     {
-      "destination": "/runner-public/public-spec.json",
+      "destination": "/runner-public/case-input.json",
       "executable": false,
       "role": "runner_public",
       "source_authority_role": "public_spec"

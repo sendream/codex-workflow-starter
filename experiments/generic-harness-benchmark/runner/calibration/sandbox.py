@@ -39,9 +39,12 @@ from calibration.host_broker import (
 )
 from calibration.runtime_closure import RuntimeClosureError, build_bwrap_argv
 from calibration.v2_authorities import (
+    MaterializedEpisodeInputFact,
+    MaterializedEpisodeInputs,
     RunnerSetupFile,
+    build_materialized_input_fact,
+    build_workspace_case_identity,
     capture_setup_file_facts,
-    derive_materialized_input_digest,
     derive_setup_layout_digest,
 )
 
@@ -125,13 +128,20 @@ def _validate_request_payload(
     payload: dict[str, object],
 ) -> None:
     if operation == "calibration_episode_v2":
-        if set(payload) != {"authority_bindings", "case_id"}:
+        if set(payload) != {
+            "authority_bindings",
+            "case_id",
+            "case_payload",
+            "selected_treatment",
+        }:
             raise _contract_failure(
                 "invalid_case_request",
                 "calibration payload must bind exact authority inputs",
             )
         bindings = payload["authority_bindings"]
         case_id = payload["case_id"]
+        case_payload = payload["case_payload"]
+        selected_treatment = payload["selected_treatment"]
         if (
             type(bindings) is not dict
             or set(bindings)
@@ -143,6 +153,20 @@ def _validate_request_payload(
             )
             or type(case_id) is not str
             or re.fullmatch(r"K-[CO][0-9]{2}-[a-z0-9-]+", case_id) is None
+            or type(case_payload) is not dict
+            or not case_payload
+            or type(selected_treatment) is not dict
+            or set(selected_treatment)
+            != {
+                "arm",
+                "treatment_bundle",
+                "treatment_bundle_digest",
+            }
+            or type(selected_treatment["arm"]) is not str
+            or not selected_treatment["arm"]
+            or type(selected_treatment["treatment_bundle"]) is not dict
+            or selected_treatment["treatment_bundle_digest"]
+            != bindings["treatment_bundle_digest"]
         ):
             raise _contract_failure(
                 "invalid_case_request",
@@ -213,14 +237,6 @@ def _request_value(request: CaseRequest) -> dict[str, object]:
     }
 
 
-def _rpc_materialized_input_digest(request: CaseRequest) -> str:
-    return derive_materialized_input_digest(
-        files=(),
-        rpc_request_digest=digest_value(_request_value(request)),
-        setup_layout_digest=digest_value([]),
-    )
-
-
 @dataclass(frozen=True, slots=True)
 class CaseRequest:
     operation: str
@@ -264,18 +280,20 @@ class CaseRequest:
 class RpcCase:
     identity: CaseIdentity
     request: CaseRequest
-    materialized_input_digest: str
+    materialized_input_fact: MaterializedEpisodeInputFact
 
     def __post_init__(self) -> None:
         if (
             not isinstance(self.identity, CaseIdentity)
             or not isinstance(self.request, CaseRequest)
-            or type(self.materialized_input_digest) is not str
-            or _DIGEST_RE.fullmatch(self.materialized_input_digest) is None
+            or not isinstance(
+                self.materialized_input_fact,
+                MaterializedEpisodeInputFact,
+            )
         ):
             raise _contract_failure(
                 "invalid_rpc_case",
-                "RpcCase requires one Host identity, request and input digest",
+                "RpcCase requires one Host identity, request and full input Fact",
             )
         expected = build_case_identity(
             generation=self.identity.generation,
@@ -288,6 +306,36 @@ class RpcCase:
                 "invalid_rpc_case",
                 "RpcCase identity does not bind the RPC contract",
             )
+        fact = self.materialized_input_fact
+        if (
+            fact.case_id != self.identity.case_id
+            or fact.channel_mode != "rpc"
+            or fact.rpc_request_digest != digest_value(
+                _request_value(self.request)
+            )
+        ):
+            raise _contract_failure(
+                "invalid_rpc_case",
+                "RpcCase identity, request and input Fact disagree",
+            )
+        if self.request.operation == "calibration_episode_v2":
+            payload = self.request.payload
+            bindings = payload["authority_bindings"]
+            if (
+                fact.public_spec_digest
+                != bindings["public_spec_digest"]
+                or fact.treatment_bundle_digest
+                != bindings["treatment_bundle_digest"]
+                or fact.case_id != payload["case_id"]
+            ):
+                raise _contract_failure(
+                    "invalid_rpc_case",
+                    "RpcCase Fact does not bind its authority payload",
+                )
+
+    @property
+    def materialized_input_digest(self) -> str:
+        return self.materialized_input_fact.materialized_input_digest
 
 
 @dataclass(frozen=True, slots=True)
@@ -340,7 +388,7 @@ class WorkspaceBrokerCase:
     identity: CaseIdentity
     entrypoint_id: Literal["workspace_candidate_v1"]
     setup_files: tuple[RunnerSetupFile, ...]
-    materialized_input_digest: str
+    materialized_input_fact: MaterializedEpisodeInputFact
     policy: FrozenBrokerPolicy
 
     def __post_init__(self) -> None:
@@ -354,8 +402,10 @@ class WorkspaceBrokerCase:
                 not isinstance(item, RunnerSetupFile)
                 for item in self.setup_files
             )
-            or type(self.materialized_input_digest) is not str
-            or _DIGEST_RE.fullmatch(self.materialized_input_digest) is None
+            or not isinstance(
+                self.materialized_input_fact,
+                MaterializedEpisodeInputFact,
+            )
             or not isinstance(self.policy, FrozenBrokerPolicy)
         ):
             raise _contract_failure(
@@ -363,15 +413,13 @@ class WorkspaceBrokerCase:
                 "WorkspaceBrokerCase requires one fixed Host contract",
             )
         try:
-            expected = build_case_identity(
+            expected = build_workspace_case_identity(
                 generation=self.identity.generation,
                 run_id=self.identity.run_id,
                 case_id=self.identity.case_id,
-                channel_mode="broker",
-                probe_behavior="clean_eof",
                 policy=self.policy,
             )
-        except BrokerContractError as error:
+        except (BrokerContractError, ValueError) as error:
             raise _contract_failure(
                 "invalid_workspace_broker_case",
                 "WorkspaceBrokerCase policy is invalid",
@@ -381,6 +429,29 @@ class WorkspaceBrokerCase:
                 "invalid_workspace_broker_case",
                 "WorkspaceBrokerCase identity does not bind its policy",
             )
+        fact = self.materialized_input_fact
+        try:
+            MaterializedEpisodeInputs(
+                setup_files=self.setup_files,
+                fact=fact,
+            )
+        except ValueError as error:
+            raise _contract_failure(
+                "invalid_workspace_broker_case",
+                "Workspace runtime inputs do not match their full Fact",
+            ) from error
+        if (
+            fact.case_id != self.identity.case_id
+            or fact.channel_mode != "broker"
+        ):
+            raise _contract_failure(
+                "invalid_workspace_broker_case",
+                "Workspace Case identity and input Fact disagree",
+            )
+
+    @property
+    def materialized_input_digest(self) -> str:
+        return self.materialized_input_fact.materialized_input_digest
 
 
 @dataclass(frozen=True, slots=True)
@@ -481,6 +552,8 @@ class SandboxExecution:
     channel_mode: Literal["rpc", "broker"]
     broker_transport_fact: BrokerTransportFact | None
     broker_events: tuple[HostBrokerEvent, ...]
+    case_identity: CaseIdentity | None = None
+    accepted_materialized_input_digest: str | None = None
 
     def __post_init__(self) -> None:
         if type(self.namespace_id) is not str or not self.namespace_id:
@@ -515,6 +588,26 @@ class SandboxExecution:
             raise _contract_failure(
                 "invalid_sandbox_execution",
                 "execution channel mode is invalid",
+            )
+        if (self.case_identity is None) != (
+            self.accepted_materialized_input_digest is None
+        ):
+            raise _contract_failure(
+                "invalid_sandbox_execution",
+                "execution Case identity and accepted input digest must pair",
+            )
+        if self.case_identity is not None and (
+            not isinstance(self.case_identity, CaseIdentity)
+            or type(self.accepted_materialized_input_digest) is not str
+            or _DIGEST_RE.fullmatch(
+                self.accepted_materialized_input_digest
+            )
+            is None
+            or self.case_identity.channel_mode != self.channel_mode
+        ):
+            raise _contract_failure(
+                "invalid_sandbox_execution",
+                "execution Case identity or accepted input digest is invalid",
             )
         if (
             self.broker_transport_fact is not None
@@ -690,6 +783,29 @@ def _replace_tmpfs_size(argv: list[str], destination: str, size: int) -> None:
         "invalid_runtime_closure",
         f"Runtime Closure lacks the {destination} tmpfs",
     )
+
+
+def _replace_setup_mounts_read_only(
+    argv: list[str],
+    setup_files: tuple[RunnerSetupFile, ...],
+) -> None:
+    for setup_file in setup_files:
+        expected = [
+            "--file",
+            str(setup_file.source_fd),
+            setup_file.destination,
+        ]
+        matches = [
+            index
+            for index in range(len(argv) - 2)
+            if argv[index : index + 3] == expected
+        ]
+        if len(matches) != 1:
+            raise _contract_failure(
+                "invalid_runtime_closure",
+                "Workspace setup mount binding is missing or duplicated",
+            )
+        argv[matches[0]] = "--ro-bind-data"
 
 
 def _receive_workspace_fd(
@@ -1003,13 +1119,26 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             raise
         return self
 
-    def _launch(self) -> None:
+    def _verify_materialized_inputs(self) -> None:
         if isinstance(self._case, RpcCase):
-            recomputed = _rpc_materialized_input_digest(self._case.request)
-            if recomputed != self._case.materialized_input_digest:
+            accepted = self._case.materialized_input_fact
+            recomputed = build_materialized_input_fact(
+                case_id=self._case.identity.case_id,
+                channel_mode="rpc",
+                public_spec_digest=accepted.public_spec_digest,
+                treatment_bundle_digest=(
+                    accepted.treatment_bundle_digest
+                ),
+                files=(),
+                rpc_request_digest=digest_value(
+                    _request_value(self._case.request)
+                ),
+                setup_layout_digest=digest_value([]),
+            )
+            if recomputed != accepted:
                 raise _contract_failure(
                     "materialized_input_digest_mismatch",
-                    "RPC input digest changed before spawn",
+                    "RPC full input Fact changed before spawn",
                 )
         elif isinstance(self._case, WorkspaceBrokerCase):
             for item in self._case.setup_files:
@@ -1018,20 +1147,32 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                     destination=item.destination,
                     executable=item.executable,
                     role=item.role,
+                    source_authority_role=item.source_authority_role,
+                    source_digest=item.source_digest,
                 )
             files = capture_setup_file_facts(self._case.setup_files)
-            recomputed = derive_materialized_input_digest(
+            accepted = self._case.materialized_input_fact
+            recomputed = build_materialized_input_fact(
+                case_id=self._case.identity.case_id,
+                channel_mode="broker",
+                public_spec_digest=accepted.public_spec_digest,
+                treatment_bundle_digest=(
+                    accepted.treatment_bundle_digest
+                ),
                 files=files,
                 rpc_request_digest=None,
                 setup_layout_digest=derive_setup_layout_digest(
                     self._case.setup_files
                 ),
             )
-            if recomputed != self._case.materialized_input_digest:
+            if recomputed != accepted:
                 raise _contract_failure(
                     "materialized_input_digest_mismatch",
-                    "Workspace setup bytes changed before spawn",
+                    "Workspace full input Fact changed before spawn",
                 )
+
+    def _launch(self) -> None:
+        self._verify_materialized_inputs()
         module_root = Path(__file__).resolve().parent
         supervisor_source = module_root / "sandbox_supervisor.py"
         rpc_source = module_root / "rpc.py"
@@ -1146,6 +1287,11 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 ),
                 task_rpc_fd=rpc_child.fileno(),
             )
+            if isinstance(self._case, WorkspaceBrokerCase):
+                _replace_setup_mounts_read_only(
+                    bwrap_argv,
+                    self._case.setup_files,
+                )
             _replace_tmpfs_size(
                 bwrap_argv,
                 "/tmp",
@@ -1183,6 +1329,7 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                     else ()
                 ),
             )
+            self._verify_materialized_inputs()
             process = subprocess.Popen(
                 scope_argv,
                 stdin=subprocess.DEVNULL,
@@ -1466,6 +1613,22 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             if self._broker_exchange is not None
             else ()
         )
+        accepted_digest = (
+            self._case.materialized_input_digest
+            if isinstance(self._case, (RpcCase, WorkspaceBrokerCase))
+            else digest_value(
+                {
+                    "broker_probe": {
+                        "case_id": self._case.identity.case_id,
+                        "channel_contract_digest": (
+                            self._case.identity.channel_contract_digest
+                        ),
+                        "generation": self._case.identity.generation,
+                        "run_id": self._case.identity.run_id,
+                    }
+                }
+            )
+        )
         return SandboxExecution(
             result=result,
             namespace_id=self.namespace_id,
@@ -1477,6 +1640,8 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             channel_mode=self._channel_mode,
             broker_transport_fact=broker_fact,
             broker_events=broker_events,
+            case_identity=self._case.identity,
+            accepted_materialized_input_digest=accepted_digest,
         )
 
     def run(self) -> SandboxExecution:

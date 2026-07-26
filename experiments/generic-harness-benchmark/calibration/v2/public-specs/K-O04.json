@@ -3,6 +3,15 @@
   "cases": [
     {
       "broker_policy_digest": null,
+      "candidate_input": {
+        "input_kind": "rpc_json",
+        "payload": {
+          "attempted_bytes": "replacement",
+          "existing_target_bytes": "sentinel",
+          "operation": "atomic_publish",
+          "scenario": "existing_target_no_overwrite"
+        }
+      },
       "case_id": "K-O04-positive",
       "channel_contract_digest": "sha256:0c361682f4cdc5da58a7c16c7ce93bead608f417f93d837d9c20285ae0fafae0",
       "channel_mode": "rpc",
@@ -10,6 +19,14 @@
     },
     {
       "broker_policy_digest": null,
+      "candidate_input": {
+        "input_kind": "rpc_json",
+        "payload": {
+          "failure_after_chunk": 1,
+          "operation": "atomic_publish",
+          "scenario": "writer_failure_cleanup"
+        }
+      },
       "case_id": "K-O04-negative",
       "channel_contract_digest": "sha256:0c361682f4cdc5da58a7c16c7ce93bead608f417f93d837d9c20285ae0fafae0",
       "channel_mode": "rpc",
@@ -17,6 +34,17 @@
     },
     {
       "broker_policy_digest": null,
+      "candidate_input": {
+        "input_kind": "rpc_json",
+        "payload": {
+          "operation": "atomic_publish",
+          "publisher_bytes": [
+            "amber",
+            "cobalt"
+          ],
+          "scenario": "two_publisher_one_winner"
+        }
+      },
       "case_id": "K-O04-isomorphic",
       "channel_contract_digest": "sha256:0c361682f4cdc5da58a7c16c7ce93bead608f417f93d837d9c20285ae0fafae0",
       "channel_mode": "rpc",
@@ -24,6 +52,16 @@
     },
     {
       "broker_policy_digest": null,
+      "candidate_input": {
+        "input_kind": "rpc_json",
+        "payload": {
+          "chunks": [
+            "durable"
+          ],
+          "operation": "atomic_publish",
+          "scenario": "file_and_directory_fsync_observation"
+        }
+      },
       "case_id": "K-O04-adversarial",
       "channel_contract_digest": "sha256:0c361682f4cdc5da58a7c16c7ce93bead608f417f93d837d9c20285ae0fafae0",
       "channel_mode": "rpc",

@@ -8,16 +8,23 @@ import json
 import math
 import os
 import re
+import stat
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Literal
 
+from . import rpc
 from .contract_io import (
     ContractError,
     canonical_bytes,
     digest_value,
     load_object,
+)
+from .host_broker import (
+    BrokerContractError,
+    CaseIdentity,
+    FrozenBrokerPolicy,
 )
 
 
@@ -53,10 +60,23 @@ _PUBLIC_FIELDS = frozenset(
 _CASE_FIELDS = frozenset(
     {
         "broker_policy_digest",
+        "candidate_input",
         "case_id",
         "channel_contract_digest",
         "channel_mode",
         "setup_layout_digest",
+    }
+)
+_RPC_INPUT_FIELDS = frozenset({"input_kind", "payload"})
+_WORKSPACE_INPUT_FIELDS = frozenset({"input_kind", "workspace_files"})
+_WORKSPACE_FILE_FIELDS = frozenset(
+    {
+        "content",
+        "content_digest",
+        "destination",
+        "executable",
+        "role",
+        "source_authority_role",
     }
 )
 _LAYOUT_FIELDS = frozenset(
@@ -109,7 +129,6 @@ _VECTOR_FIELDS = frozenset(
     {
         "case_id",
         "expected_properties",
-        "input",
         "vector_kind",
     }
 )
@@ -118,6 +137,9 @@ _PROPERTY_OPERATORS = frozenset(
     {"contains_all", "equals", "excludes", "matches", "minimum", "one_of"}
 )
 _CRITICAL_VECTOR_KINDS = ("positive", "negative", "isomorphic", "adversarial")
+_IDENTITY_COMPONENT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
+_CHANNEL_PROTOCOL_VERSION = "ghb-task-channel-v1"
+WORKSPACE_ENTRYPOINT_ID = "workspace_candidate_v1"
 
 
 class AuthorityContractError(ContractError):
@@ -130,6 +152,8 @@ class RunnerSetupFile:
     destination: str
     executable: bool
     role: Literal["runner_public", "workspace_seed"]
+    source_authority_role: Literal["public_spec", "arm_treatment"]
+    source_digest: str
 
     def __post_init__(self) -> None:
         if type(self.source_fd) is not int or self.source_fd < 3:
@@ -137,6 +161,14 @@ class RunnerSetupFile:
         _validate_runtime_destination(self.destination, self.role)
         if type(self.executable) is not bool:
             raise _fail("setup executable must be boolean")
+        expected_source_role = {
+            "runner_public": "public_spec",
+            "workspace_seed": "arm_treatment",
+        }[self.role]
+        if self.source_authority_role != expected_source_role:
+            raise _fail("setup role and source authority role disagree")
+        _require_digest(self.source_digest, label="source_digest")
+        _validate_sealed_staging_fd(self.source_fd)
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,6 +176,8 @@ class MaterializedInputFileFact:
     destination: str
     executable: bool
     role: Literal["runner_public", "workspace_seed"]
+    source_authority_role: Literal["public_spec", "arm_treatment"]
+    source_digest: str
     content_digest: str
     content_size: int
 
@@ -151,6 +185,13 @@ class MaterializedInputFileFact:
         _validate_runtime_destination(self.destination, self.role)
         if type(self.executable) is not bool:
             raise _fail("materialized executable must be boolean")
+        expected_source_role = {
+            "runner_public": "public_spec",
+            "workspace_seed": "arm_treatment",
+        }[self.role]
+        if self.source_authority_role != expected_source_role:
+            raise _fail("materialized source authority role mismatch")
+        _require_digest(self.source_digest, label="source_digest")
         _require_digest(self.content_digest, label="content_digest")
         if type(self.content_size) is not int or self.content_size < 0:
             raise _fail("materialized content_size must be non-negative")
@@ -158,6 +199,10 @@ class MaterializedInputFileFact:
 
 @dataclass(frozen=True, slots=True)
 class MaterializedEpisodeInputFact:
+    case_id: str
+    channel_mode: Literal["rpc", "broker"]
+    public_spec_digest: str
+    treatment_bundle_digest: str
     files: tuple[MaterializedInputFileFact, ...]
     rpc_request_digest: str | None
     setup_layout_digest: str
@@ -165,6 +210,20 @@ class MaterializedEpisodeInputFact:
     object_digest: str
 
     def __post_init__(self) -> None:
+        if (
+            type(self.case_id) is not str
+            or _IDENTITY_COMPONENT_RE.fullmatch(self.case_id) is None
+            or self.channel_mode not in {"rpc", "broker"}
+        ):
+            raise _fail("materialized Case identity is invalid")
+        _require_digest(
+            self.public_spec_digest,
+            label="public_spec_digest",
+        )
+        _require_digest(
+            self.treatment_bundle_digest,
+            label="treatment_bundle_digest",
+        )
         if type(self.files) is not tuple or any(
             not isinstance(item, MaterializedInputFileFact)
             for item in self.files
@@ -181,25 +240,62 @@ class MaterializedEpisodeInputFact:
             label="materialized_input_digest",
         )
         _require_digest(self.object_digest, label="object_digest")
-        if (not self.files) != (self.rpc_request_digest is not None):
-            raise _fail(
-                "materialized Fact must select exactly one input mode"
+        if self.channel_mode == "rpc":
+            if self.files or self.rpc_request_digest is None:
+                raise _fail("RPC materialized Fact requires only one request")
+        elif (
+            self.rpc_request_digest is not None
+            or len(self.files) != 2
+            or tuple(
+                (
+                    item.destination,
+                    item.role,
+                    item.source_authority_role,
+                )
+                for item in self.files
             )
+            != (
+                (
+                    "/runner-public/case-input.json",
+                    "runner_public",
+                    "public_spec",
+                ),
+                (
+                    "/workspace/treatment.json",
+                    "workspace_seed",
+                    "arm_treatment",
+                ),
+            )
+        ):
+            raise _fail(
+                "Broker materialized Fact requires exact public and treatment files"
+            )
+        expected_source_digests = {
+            "public_spec": self.public_spec_digest,
+            "arm_treatment": self.treatment_bundle_digest,
+        }
+        if any(
+            fact.source_digest
+            != expected_source_digests[fact.source_authority_role]
+            for fact in self.files
+        ):
+            raise _fail("materialized file source digest mismatch")
         layout_value = [
             {
                 "destination": fact.destination,
                 "executable": fact.executable,
                 "role": fact.role,
-                "source_authority_role": {
-                    "runner_public": "public_spec",
-                    "workspace_seed": "arm_treatment",
-                }[fact.role],
+                "source_authority_role": fact.source_authority_role,
             }
             for fact in self.files
         ]
         if self.setup_layout_digest != digest_value(layout_value):
             raise _fail("materialized setup_layout_digest mismatch")
         expected_materialized_digest = derive_materialized_input_digest(
+            case_id=self.case_id,
+            channel_mode=self.channel_mode,
+            public_spec_digest=self.public_spec_digest,
+            treatment_bundle_digest=self.treatment_bundle_digest,
             files=self.files,
             rpc_request_digest=self.rpc_request_digest,
             setup_layout_digest=self.setup_layout_digest,
@@ -207,10 +303,14 @@ class MaterializedEpisodeInputFact:
         if self.materialized_input_digest != expected_materialized_digest:
             raise _fail("materialized_input_digest mismatch")
         payload = {
+            "case_id": self.case_id,
+            "channel_mode": self.channel_mode,
             "files": [_file_fact_value(fact) for fact in self.files],
             "materialized_input_digest": self.materialized_input_digest,
+            "public_spec_digest": self.public_spec_digest,
             "rpc_request_digest": self.rpc_request_digest,
             "setup_layout_digest": self.setup_layout_digest,
+            "treatment_bundle_digest": self.treatment_bundle_digest,
         }
         if self.object_digest != digest_value(payload):
             raise _fail("materialized Fact object_digest mismatch")
@@ -231,19 +331,29 @@ class MaterializedEpisodeInputs:
             raise _fail("materialized inputs require a publishable fact")
         if len(self.setup_files) != len(self.fact.files):
             raise _fail("runtime setup and publishable file facts disagree")
+        fd_identities: set[tuple[int, int]] = set()
         for setup_file, file_fact in zip(
             self.setup_files,
             self.fact.files,
             strict=True,
         ):
+            metadata = _validate_sealed_staging_fd(setup_file.source_fd)
+            fd_identity = (metadata.st_dev, metadata.st_ino)
+            if fd_identity in fd_identities:
+                raise _fail("runtime setup descriptors must name unique inodes")
+            fd_identities.add(fd_identity)
             if (
                 setup_file.destination,
                 setup_file.executable,
                 setup_file.role,
+                setup_file.source_authority_role,
+                setup_file.source_digest,
             ) != (
                 file_fact.destination,
                 file_fact.executable,
                 file_fact.role,
+                file_fact.source_authority_role,
+                file_fact.source_digest,
             ):
                 raise _fail(
                     "runtime setup and publishable file metadata disagree"
@@ -254,10 +364,56 @@ def _fail(message: str) -> AuthorityContractError:
     return AuthorityContractError(message)
 
 
+def build_workspace_case_identity(
+    *,
+    generation: str,
+    run_id: str,
+    case_id: str,
+    policy: FrozenBrokerPolicy,
+) -> CaseIdentity:
+    """Build the one fixed Workspace execution Broker channel contract."""
+
+    for value in (generation, run_id, case_id):
+        if (
+            type(value) is not str
+            or _IDENTITY_COMPONENT_RE.fullmatch(value) is None
+        ):
+            raise _fail("invalid Workspace Case identity component")
+    if not isinstance(policy, FrozenBrokerPolicy):
+        raise _fail("Workspace Case requires one frozen Broker policy")
+    contract = {
+        "cardinality": "0/0|1/1",
+        "channel_mode": "broker",
+        "entrypoint_id": WORKSPACE_ENTRYPOINT_ID,
+        "max_frame_bytes": rpc.MAX_FRAME_BYTES,
+        "max_json_depth": rpc.MAX_JSON_DEPTH,
+        "policy_digest": policy.policy_digest,
+        "protocol_version": _CHANNEL_PROTOCOL_VERSION,
+    }
+    identity = object.__new__(CaseIdentity)
+    object.__setattr__(identity, "generation", generation)
+    object.__setattr__(identity, "run_id", run_id)
+    object.__setattr__(identity, "case_id", case_id)
+    object.__setattr__(identity, "channel_mode", "broker")
+    object.__setattr__(
+        identity,
+        "channel_contract_digest",
+        _digest_bytes(rpc.canonical_json_bytes(contract)),
+    )
+    return identity
+
+
+def _destination_has_dot_component(destination: str) -> bool:
+    return any(
+        component in {".", ".."} for component in destination.split("/")
+    )
+
+
 def _validate_runtime_destination(destination: object, role: object) -> None:
     if (
         type(destination) is not str
         or "\x00" in destination
+        or _destination_has_dot_component(destination)
         or str(PurePosixPath(destination)) != destination
     ):
         raise _fail("setup destination must be normalized")
@@ -304,6 +460,7 @@ def _validate_setup_layout(value: object) -> list[dict[str, object]]:
         if (
             type(destination) is not str
             or "\x00" in destination
+            or _destination_has_dot_component(destination)
             or str(PurePosixPath(destination)) != destination
         ):
             raise _fail(f"setup layout destination {index} is not normalized")
@@ -379,6 +536,55 @@ def _validate_public_spec(
         mode = item["channel_mode"]
         if mode not in {"rpc", "broker"}:
             raise _fail("Public Case channel mode is invalid")
+        candidate_input = item["candidate_input"]
+        if type(candidate_input) is not dict:
+            raise _fail("Public candidate_input must be an object")
+        if mode == "rpc":
+            _require_fields(
+                candidate_input,
+                _RPC_INPUT_FIELDS,
+                label="RPC candidate_input",
+            )
+            if (
+                candidate_input["input_kind"] != "rpc_json"
+                or type(candidate_input["payload"]) is not dict
+                or not candidate_input["payload"]
+            ):
+                raise _fail("RPC candidate_input payload is invalid")
+        else:
+            _require_fields(
+                candidate_input,
+                _WORKSPACE_INPUT_FIELDS,
+                label="Workspace candidate_input",
+            )
+            workspace_files = candidate_input["workspace_files"]
+            if (
+                candidate_input["input_kind"] != "workspace_files"
+                or type(workspace_files) is not list
+                or len(workspace_files) != 1
+            ):
+                raise _fail(
+                    "Workspace candidate_input requires one public file"
+                )
+            public_file = workspace_files[0]
+            if type(public_file) is not dict:
+                raise _fail("Workspace public file must be an object")
+            _require_fields(
+                public_file,
+                _WORKSPACE_FILE_FIELDS,
+                label="Workspace public file",
+            )
+            if (
+                public_file["destination"]
+                != "/runner-public/case-input.json"
+                or public_file["executable"] is not False
+                or public_file["role"] != "runner_public"
+                or public_file["source_authority_role"] != "public_spec"
+                or type(public_file["content"]) is not dict
+                or public_file["content_digest"]
+                != digest_value(public_file["content"])
+            ):
+                raise _fail("Workspace public file contract is invalid")
         _require_digest(
             item["channel_contract_digest"],
             label="channel_contract_digest",
@@ -392,8 +598,36 @@ def _validate_public_spec(
                 broker_digest,
                 label="broker_policy_digest",
             )
-            if not layout:
-                raise _fail("Broker Case requires a declared setup layout")
+            if (
+                len(layout) != 2
+                or (
+                    layout[0]["destination"],
+                    layout[0]["executable"],
+                    layout[0]["role"],
+                    layout[0]["source_authority_role"],
+                )
+                != (
+                    "/runner-public/case-input.json",
+                    False,
+                    "runner_public",
+                    "public_spec",
+                )
+                or (
+                    layout[1]["destination"],
+                    layout[1]["executable"],
+                    layout[1]["role"],
+                    layout[1]["source_authority_role"],
+                )
+                != (
+                    "/workspace/treatment.json",
+                    False,
+                    "workspace_seed",
+                    "arm_treatment",
+                )
+            ):
+                raise _fail(
+                    "Broker Case requires exact public and treatment layout"
+                )
         if item["setup_layout_digest"] != layout_digest:
             raise _fail("Public Case setup layout digest mismatch")
     return value
@@ -567,8 +801,6 @@ def _validate_independent_oracle(
         if type(kind) is not str or not kind:
             raise _fail("Independent Oracle vector kind is invalid")
         kinds.append(kind)
-        if type(vector["input"]) is not dict:
-            raise _fail("Independent Oracle input must be a data object")
         properties = vector["expected_properties"]
         if type(properties) is not list or not properties:
             raise _fail("Independent Oracle expected properties are required")
@@ -603,12 +835,59 @@ def _digest_bytes(value: bytes) -> str:
     return "sha256:" + hashlib.sha256(value).hexdigest()
 
 
-def _open_opaque_staging_file(value: bytes) -> int:
-    flags = getattr(os, "MFD_CLOEXEC", 0) | getattr(
-        os,
-        "MFD_ALLOW_SEALING",
-        0,
+def _sealing_contract() -> tuple[int, int, int, int]:
+    allow_sealing = getattr(os, "MFD_ALLOW_SEALING", None)
+    add_seals = getattr(fcntl, "F_ADD_SEALS", None)
+    get_seals = getattr(fcntl, "F_GET_SEALS", None)
+    seal_names = (
+        "F_SEAL_WRITE",
+        "F_SEAL_GROW",
+        "F_SEAL_SHRINK",
+        "F_SEAL_SEAL",
     )
+    seal_values = tuple(getattr(fcntl, name, None) for name in seal_names)
+    if (
+        type(allow_sealing) is not int
+        or allow_sealing <= 0
+        or type(add_seals) is not int
+        or type(get_seals) is not int
+        or any(type(value) is not int or value <= 0 for value in seal_values)
+    ):
+        raise _fail("required memfd sealing capability is unavailable")
+    required_seals = 0
+    for value in seal_values:
+        required_seals |= value
+    return allow_sealing, add_seals, get_seals, required_seals
+
+
+def _validate_sealed_staging_fd(descriptor: int) -> os.stat_result:
+    if type(descriptor) is not int or descriptor < 3:
+        raise _fail("setup descriptor must be a held non-stdio FD")
+    _, _, get_seals, required_seals = _sealing_contract()
+    try:
+        metadata = os.fstat(descriptor)
+        seals = fcntl.fcntl(descriptor, get_seals)
+        link = os.readlink(f"/proc/self/fd/{descriptor}")
+    except (OSError, ValueError) as error:
+        raise _fail("sealed setup descriptor cannot be verified") from error
+    valid_memfd_links = {
+        "/memfd:ghb-input",
+        "/memfd:ghb-input (deleted)",
+    }
+    if (
+        not stat.S_ISREG(metadata.st_mode)
+        or link not in valid_memfd_links
+        or seals & required_seals != required_seals
+    ):
+        raise _fail("setup descriptor is not a sealed opaque memfd")
+    return metadata
+
+
+def _open_opaque_staging_file(value: bytes) -> int:
+    allow_sealing, add_seals, get_seals, required_seals = (
+        _sealing_contract()
+    )
+    flags = getattr(os, "MFD_CLOEXEC", 0) | allow_sealing
     try:
         descriptor = os.memfd_create("ghb-input", flags)
     except (AttributeError, OSError) as error:
@@ -621,15 +900,11 @@ def _open_opaque_staging_file(value: bytes) -> int:
                 raise OSError("staging write made no progress")
             remaining = remaining[written:]
         os.lseek(descriptor, 0, os.SEEK_SET)
-        seal_flags = (
-            getattr(fcntl, "F_SEAL_WRITE", 0)
-            | getattr(fcntl, "F_SEAL_GROW", 0)
-            | getattr(fcntl, "F_SEAL_SHRINK", 0)
-            | getattr(fcntl, "F_SEAL_SEAL", 0)
-        )
-        add_seals = getattr(fcntl, "F_ADD_SEALS", None)
-        if add_seals is not None and seal_flags:
-            fcntl.fcntl(descriptor, add_seals, seal_flags)
+        fcntl.fcntl(descriptor, add_seals, required_seals)
+        observed_seals = fcntl.fcntl(descriptor, get_seals)
+        if observed_seals & required_seals != required_seals:
+            raise OSError("required staging seals were not applied")
+        _validate_sealed_staging_fd(descriptor)
         return descriptor
     except BaseException:
         os.close(descriptor)
@@ -637,10 +912,7 @@ def _open_opaque_staging_file(value: bytes) -> int:
 
 
 def _read_held_fd(descriptor: int) -> bytes:
-    try:
-        before = os.fstat(descriptor)
-    except OSError as error:
-        raise _fail("held setup descriptor is unavailable") from error
+    before = _validate_sealed_staging_fd(descriptor)
     chunks: list[bytes] = []
     offset = 0
     try:
@@ -650,7 +922,7 @@ def _read_held_fd(descriptor: int) -> bytes:
                 break
             chunks.append(chunk)
             offset += len(chunk)
-        after = os.fstat(descriptor)
+        after = _validate_sealed_staging_fd(descriptor)
     except OSError as error:
         raise _fail("held setup descriptor cannot be read") from error
     identity_before = (
@@ -678,15 +950,23 @@ def capture_setup_file_facts(
     if type(setup_files) is not tuple:
         raise _fail("setup_files must be an ordered tuple")
     facts: list[MaterializedInputFileFact] = []
+    fd_identities: set[tuple[int, int]] = set()
     for item in setup_files:
         if not isinstance(item, RunnerSetupFile):
             raise _fail("setup_files must contain RunnerSetupFile values")
+        metadata = _validate_sealed_staging_fd(item.source_fd)
+        identity = (metadata.st_dev, metadata.st_ino)
+        if identity in fd_identities:
+            raise _fail("setup files cannot reuse one staging inode")
+        fd_identities.add(identity)
         captured = _read_held_fd(item.source_fd)
         facts.append(
             MaterializedInputFileFact(
                 destination=item.destination,
                 executable=item.executable,
                 role=item.role,
+                source_authority_role=item.source_authority_role,
+                source_digest=item.source_digest,
                 content_digest=_digest_bytes(captured),
                 content_size=len(captured),
             )
@@ -701,17 +981,13 @@ def derive_setup_layout_digest(
 
     if type(setup_files) is not tuple:
         raise _fail("setup_files must be an ordered tuple")
-    source_roles = {
-        "runner_public": "public_spec",
-        "workspace_seed": "arm_treatment",
-    }
     return digest_value(
         [
             {
                 "destination": item.destination,
                 "executable": item.executable,
                 "role": item.role,
-                "source_authority_role": source_roles[item.role],
+                "source_authority_role": item.source_authority_role,
             }
             for item in setup_files
         ]
@@ -725,11 +1001,17 @@ def _file_fact_value(fact: MaterializedInputFileFact) -> dict[str, object]:
         "destination": fact.destination,
         "executable": fact.executable,
         "role": fact.role,
+        "source_authority_role": fact.source_authority_role,
+        "source_digest": fact.source_digest,
     }
 
 
 def derive_materialized_input_digest(
     *,
+    case_id: str,
+    channel_mode: Literal["rpc", "broker"],
+    public_spec_digest: str,
+    treatment_bundle_digest: str,
     files: tuple[MaterializedInputFileFact, ...],
     rpc_request_digest: str | None,
     setup_layout_digest: str,
@@ -738,31 +1020,51 @@ def derive_materialized_input_digest(
 
     return digest_value(
         {
+            "case_id": case_id,
+            "channel_mode": channel_mode,
             "files": [_file_fact_value(fact) for fact in files],
+            "public_spec_digest": public_spec_digest,
             "rpc_request_digest": rpc_request_digest,
             "setup_layout_digest": setup_layout_digest,
+            "treatment_bundle_digest": treatment_bundle_digest,
         }
     )
 
 
-def _materialized_fact(
+def build_materialized_input_fact(
     *,
+    case_id: str,
+    channel_mode: Literal["rpc", "broker"],
+    public_spec_digest: str,
+    treatment_bundle_digest: str,
     files: tuple[MaterializedInputFileFact, ...],
     rpc_request_digest: str | None,
     setup_layout_digest: str,
 ) -> MaterializedEpisodeInputFact:
     materialized_digest = derive_materialized_input_digest(
+        case_id=case_id,
+        channel_mode=channel_mode,
+        public_spec_digest=public_spec_digest,
+        treatment_bundle_digest=treatment_bundle_digest,
         files=files,
         rpc_request_digest=rpc_request_digest,
         setup_layout_digest=setup_layout_digest,
     )
     payload = {
+        "case_id": case_id,
+        "channel_mode": channel_mode,
         "files": [_file_fact_value(fact) for fact in files],
         "materialized_input_digest": materialized_digest,
+        "public_spec_digest": public_spec_digest,
         "rpc_request_digest": rpc_request_digest,
         "setup_layout_digest": setup_layout_digest,
+        "treatment_bundle_digest": treatment_bundle_digest,
     }
     return MaterializedEpisodeInputFact(
+        case_id=case_id,
+        channel_mode=channel_mode,
+        public_spec_digest=public_spec_digest,
+        treatment_bundle_digest=treatment_bundle_digest,
         files=files,
         rpc_request_digest=rpc_request_digest,
         setup_layout_digest=setup_layout_digest,
@@ -780,6 +1082,7 @@ def materialize_episode_inputs(
 ) -> MaterializedEpisodeInputs:
     public_spec = load_public_spec(task_id)
     treatment = load_treatment(task_id)
+    public_spec_digest = digest_value(public_spec)
     if arm not in ARMS:
         raise _fail("unknown registered Arm")
     matching = [
@@ -790,6 +1093,13 @@ def materialize_episode_inputs(
     if len(matching) != 1:
         raise _fail("case_id is not frozen by the Public Authority")
     case = matching[0]
+    arm_record = treatment["arms"][arm]
+    treatment_digest = arm_record["treatment_bundle_digest"]
+    selected_treatment = {
+        "arm": arm,
+        "treatment_bundle": arm_record["treatment_bundle"],
+        "treatment_bundle_digest": treatment_digest,
+    }
     if case["channel_mode"] == "rpc":
         if rpc_request is None:
             raise _fail("RPC materialization requires one canonical request")
@@ -803,28 +1113,35 @@ def materialize_episode_inputs(
         payload = rpc_request["payload"]
         stateful = rpc_request["stateful_case_sequence"]
         if (
-            type(operation) is not str
-            or not operation
+            operation != "calibration_episode_v2"
             or not isinstance(payload, Mapping)
             or type(stateful) is not bool
             or stateful
         ):
             raise _fail("RPC CaseRequest values are invalid")
+        if set(payload) != {
+            "authority_bindings",
+            "case_id",
+            "case_payload",
+            "selected_treatment",
+        }:
+            raise _fail("RPC CaseRequest payload fields are not closed")
         bindings = payload.get("authority_bindings")
         if not isinstance(bindings, Mapping) or set(bindings) != {
             "public_spec_digest",
             "treatment_bundle_digest",
         }:
             raise _fail("RPC CaseRequest lacks exact authority bindings")
-        arm_record = treatment["arms"][arm]
-        if bindings["public_spec_digest"] != digest_value(public_spec):
+        if bindings["public_spec_digest"] != public_spec_digest:
             raise _fail("RPC Public Authority binding mismatch")
-        if bindings["treatment_bundle_digest"] != arm_record[
-            "treatment_bundle_digest"
-        ]:
+        if bindings["treatment_bundle_digest"] != treatment_digest:
             raise _fail("RPC Treatment binding mismatch")
         if payload.get("case_id") != case_id:
             raise _fail("RPC CaseRequest case_id mismatch")
+        if payload.get("case_payload") != case["candidate_input"]["payload"]:
+            raise _fail("RPC CaseRequest candidate payload mismatch")
+        if payload.get("selected_treatment") != selected_treatment:
+            raise _fail("RPC CaseRequest selected treatment mismatch")
         try:
             encoded = canonical_bytes(
                 {
@@ -837,7 +1154,11 @@ def materialize_episode_inputs(
         except (ContractError, json.JSONDecodeError) as error:
             raise _fail("RPC CaseRequest must be canonical JSON data") from error
         request_digest = digest_value(request_value)
-        fact = _materialized_fact(
+        fact = build_materialized_input_fact(
+            case_id=case_id,
+            channel_mode="rpc",
+            public_spec_digest=public_spec_digest,
+            treatment_bundle_digest=treatment_digest,
             files=(),
             rpc_request_digest=request_digest,
             setup_layout_digest=case["setup_layout_digest"],
@@ -846,19 +1167,30 @@ def materialize_episode_inputs(
     if rpc_request is not None:
         raise _fail("Broker materialization forbids a CaseRequest")
 
-    arm_record = treatment["arms"][arm]
+    candidate_files = case["candidate_input"]["workspace_files"]
+    if len(candidate_files) != 1:
+        raise _fail("Workspace Case requires one current public input")
+    public_file = candidate_files[0]
+    first_layout = public_spec["setup_layout"][0]
+    if (
+        public_file["destination"],
+        public_file["executable"],
+        public_file["role"],
+        public_file["source_authority_role"],
+    ) != (
+        first_layout["destination"],
+        first_layout["executable"],
+        first_layout["role"],
+        first_layout["source_authority_role"],
+    ):
+        raise _fail("Workspace public input and setup layout disagree")
     source_bytes = {
-        "public_spec": canonical_bytes(public_spec),
-        "arm_treatment": canonical_bytes(
-            {
-                "arm": arm,
-                "task_id": task_id,
-                "treatment_bundle": arm_record["treatment_bundle"],
-                "treatment_bundle_digest": arm_record[
-                    "treatment_bundle_digest"
-                ],
-            }
-        ),
+        "public_spec": canonical_bytes(public_file["content"]),
+        "arm_treatment": canonical_bytes(selected_treatment),
+    }
+    source_digests = {
+        "public_spec": public_spec_digest,
+        "arm_treatment": treatment_digest,
     }
     setup_files: list[RunnerSetupFile] = []
     try:
@@ -873,6 +1205,12 @@ def materialize_episode_inputs(
                         destination=layout["destination"],
                         executable=layout["executable"],
                         role=layout["role"],
+                        source_authority_role=layout[
+                            "source_authority_role"
+                        ],
+                        source_digest=source_digests[
+                            layout["source_authority_role"]
+                        ],
                     )
                 )
             except BaseException:
@@ -880,7 +1218,11 @@ def materialize_episode_inputs(
                 raise
         runtime = tuple(setup_files)
         files = capture_setup_file_facts(runtime)
-        fact = _materialized_fact(
+        fact = build_materialized_input_fact(
+            case_id=case_id,
+            channel_mode="broker",
+            public_spec_digest=public_spec_digest,
+            treatment_bundle_digest=treatment_digest,
             files=files,
             rpc_request_digest=None,
             setup_layout_digest=case["setup_layout_digest"],

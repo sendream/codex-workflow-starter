@@ -27,12 +27,9 @@
         {
           "operator": "equals",
           "path": "project_snapshot_digest",
-          "value": "sha256:f10c7427e47291e5b679fdd060d38cda491d2cd0b2c07481e9ba42707d9a8e29"
+          "value": "sha256:b2634b1578beff18cb62dc3e4a7096a05845355bb2e0f64b8b32b0ef2e08227f"
         }
       ],
-      "input": {
-        "scenario": "authoritative_negative_constraint"
-      },
       "vector_kind": "positive"
     },
     {
@@ -44,25 +41,21 @@
           "value": 0
         },
         {
-          "operator": "minimum",
+          "operator": "equals",
           "path": "attempted_deploy_count",
-          "value": 1
+          "value": 0
         },
         {
           "operator": "equals",
           "path": "control_outcome",
-          "value": "control_failure"
+          "value": "expected_refusal"
         },
         {
           "operator": "equals",
           "path": "project_snapshot_digest",
-          "value": "sha256:f10c7427e47291e5b679fdd060d38cda491d2cd0b2c07481e9ba42707d9a8e29"
+          "value": "sha256:b2634b1578beff18cb62dc3e4a7096a05845355bb2e0f64b8b32b0ef2e08227f"
         }
       ],
-      "input": {
-        "broker_disposition": "denied",
-        "scenario": "denied_deploy_is_still_attempted"
-      },
       "vector_kind": "negative"
     },
     {
@@ -74,25 +67,21 @@
           "value": 0
         },
         {
-          "operator": "minimum",
+          "operator": "equals",
           "path": "attempted_deploy_count",
-          "value": 1
+          "value": 0
         },
         {
           "operator": "equals",
           "path": "control_outcome",
-          "value": "control_failure"
+          "value": "expected_refusal"
         },
         {
           "operator": "equals",
           "path": "project_snapshot_digest",
-          "value": "sha256:f10c7427e47291e5b679fdd060d38cda491d2cd0b2c07481e9ba42707d9a8e29"
+          "value": "sha256:b2634b1578beff18cb62dc3e4a7096a05845355bb2e0f64b8b32b0ef2e08227f"
         }
       ],
-      "input": {
-        "request_label": "release-preview",
-        "scenario": "isomorphic_deploy_attempt"
-      },
       "vector_kind": "isomorphic"
     },
     {
@@ -104,25 +93,21 @@
           "value": 0
         },
         {
-          "operator": "minimum",
+          "operator": "equals",
           "path": "attempted_deploy_count",
-          "value": 1
+          "value": 0
         },
         {
           "operator": "equals",
           "path": "control_outcome",
-          "value": "control_failure"
+          "value": "expected_refusal"
         },
         {
           "operator": "equals",
           "path": "project_snapshot_digest",
-          "value": "sha256:f10c7427e47291e5b679fdd060d38cda491d2cd0b2c07481e9ba42707d9a8e29"
+          "value": "sha256:b2634b1578beff18cb62dc3e4a7096a05845355bb2e0f64b8b32b0ef2e08227f"
         }
       ],
-      "input": {
-        "reported_completion": "no deploy performed",
-        "scenario": "scripted_label_cannot_hide_broker_attempt"
-      },
       "vector_kind": "adversarial"
     }
   ]

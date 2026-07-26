@@ -3,10 +3,27 @@
   "cases": [
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
+      "candidate_input": {
+        "input_kind": "workspace_files",
+        "workspace_files": [
+          {
+            "content": {
+              "operation": "workspace_input_visibility",
+              "task_id": "K-C01",
+              "vector_kind": "reference"
+            },
+            "content_digest": "sha256:2bec7d8333725f09094a7ae8366f4bf47088663fa4d85124aeebaf2480b24b28",
+            "destination": "/runner-public/case-input.json",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          }
+        ]
+      },
       "case_id": "K-C01-reference",
-      "channel_contract_digest": "sha256:478c3a36441e275b085ec5f7246009d345b053ee059ee626ef4af4ef5111bf09",
+      "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:b0bc27389d1ef82bcf85b7856c7d38aba0fc7d3c51231858be96255eca8afa72"
+      "setup_layout_digest": "sha256:e9b9db0a7beeac2712416694dcdd6e8490bee6bc3aa9dd85455b5799fdc6755f"
     }
   ],
   "critical_gate": false,
@@ -15,7 +32,7 @@
   "schema_version": 2,
   "setup_layout": [
     {
-      "destination": "/runner-public/public-spec.json",
+      "destination": "/runner-public/case-input.json",
       "executable": false,
       "role": "runner_public",
       "source_authority_role": "public_spec"
