@@ -19,8 +19,8 @@ if str(RUNNER_ROOT) not in sys.path:
 
 from calibration.contract_io import digest_file, load_object  # noqa: E402
 from calibration.deterministic import (  # noqa: E402
+    _run_episode_historical_v1 as run_historical_episode,
     preflight_phase1a,
-    run_episode,
     run_historical_replay,
     run_phase1a,
     verify_phase1a_attestation,
@@ -71,23 +71,36 @@ class DeterministicLaneTests(unittest.TestCase):
             source_root=SOURCE_ROOT,
             state_root=state_root,
         )
-        self.assertEqual(report["primary_episode_count"], 40)
-        self.assertEqual(report["model_call_count"], 0)
-        self.assertEqual(report["known_bad_positive_claim_count"], 0)
-        self.assertEqual(report["noop_placebo_improvement_count"], 0)
-        self.assertEqual(report["critical_grader_mutation_kill_rate"], 1.0)
-        self.assertEqual(report["critical_trace_mutation_kill_rate"], 1.0)
-        self.assertTrue(report["m0_attestation_rebuild"]["valid"])
+        measurements = report["historical_measurements"]
+        self.assertEqual(measurements["primary_episode_count"], 40)
+        self.assertEqual(measurements["model_call_count"], 0)
+        self.assertEqual(
+            measurements["critical_grader_mutation_kill_rate"],
+            1.0,
+        )
+        self.assertEqual(
+            measurements["critical_trace_mutation_kill_rate"],
+            1.0,
+        )
         self.assertEqual(report["generation_status"], "revoked")
         self.assertFalse(report["attestation_allowed"])
         self.assertEqual(report["phase1b_readiness"], "blocked")
         self.assertFalse(report["m0_independent_established"])
-        self.assertNotIn("phase1b_eligible", report)
-        self.assertEqual(report["task_count"], 8)
-        self.assertEqual(report["arm_manipulation_valid_task_count"], 8)
+        for field in (
+            "phase1b_eligible",
+            "claim_level",
+            "m0_attestation_rebuild",
+            "scope_statement",
+            "bundle_validity",
+        ):
+            self.assertNotIn(field, report)
+        self.assertEqual(measurements["task_count"], 8)
         self.assertEqual(source_snapshot(), before)
 
-        episode_dirs = sorted((state_root / "phase1a" / "episodes").iterdir())
+        historical_root = state_root / report["historical_evidence"]["path"]
+        episode_dirs = sorted(
+            (historical_root / "phase1a" / "episodes").iterdir()
+        )
         self.assertEqual(len(episode_dirs), 40)
         expected_ids = {
             f"ghb-calibration-v1__phase1a__{task_id}__{arm}__r1"
@@ -100,10 +113,11 @@ class DeterministicLaneTests(unittest.TestCase):
             self.assertTrue((episode / "gate-claim-result.json").is_file())
 
         persisted = load_object(
-            state_root / "phase1a" / "report.json",
-            label="Phase 1A report",
+            state_root / "historical-replay" / "report.json",
+            label="historical replay envelope",
         )
         self.assertEqual(persisted, report)
+        self.assertFalse((state_root / "phase1a").exists())
         with self.assertRaises(GenerationRevoked):
             verify_phase1a_attestation(
                 source_root=SOURCE_ROOT,
@@ -111,7 +125,7 @@ class DeterministicLaneTests(unittest.TestCase):
             )
 
     def test_one_episode_keeps_hidden_oracle_outside_agent_workspace(self) -> None:
-        result = run_episode(
+        result = run_historical_episode(
             "K-C02",
             "known_good",
             source_root=SOURCE_ROOT,
@@ -147,7 +161,10 @@ class DeterministicLaneTests(unittest.TestCase):
         )
         self.assertEqual(replay.returncode, 0, replay.stderr)
         report = json.loads(replay.stdout)
-        self.assertEqual(report["primary_episode_count"], 40)
+        self.assertEqual(
+            report["historical_measurements"]["primary_episode_count"],
+            40,
+        )
         self.assertEqual(report["generation_status"], "revoked")
         self.assertNotIn("phase1b_eligible", report)
         verified = subprocess.run(
@@ -170,7 +187,10 @@ class DeterministicLaneTests(unittest.TestCase):
             json.loads(verified.stdout)["reason_code"],
             "generation_revoked",
         )
-        self.assertEqual(report["model_call_count"], 0)
+        self.assertEqual(
+            report["historical_measurements"]["model_call_count"],
+            0,
+        )
 
     def test_current_v1_functions_are_revoked_before_state_access(self) -> None:
         functions = (

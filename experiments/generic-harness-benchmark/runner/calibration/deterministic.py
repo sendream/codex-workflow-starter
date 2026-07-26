@@ -16,9 +16,9 @@ from .arm_preflight import ARMS, validate_arm_set
 from .claims import (
     CLAIM_TYPES,
     ClaimContractError,
-    build_attestation,
-    evaluate_claim,
-    verify_attestation,
+    _build_attestation_historical_v1,
+    _evaluate_claim_historical_v1,
+    _verify_attestation_historical_v1,
 )
 from .contract_io import (
     ContractError,
@@ -34,7 +34,11 @@ from .predicates import (
     evaluate_predicate,
     validate_registry,
 )
-from .revocation import historical_replay_report, require_generation_active
+from .revocation import (
+    historical_replay_report,
+    load_revocations,
+    require_generation_active,
+)
 from .schema_validation import require_schema
 from .task_fixture import (
     GENERATION,
@@ -632,7 +636,7 @@ def _episode_gate(
         "attribution_eligibility": validation["attribution_eligibility"],
         "eligibility_reasons": validation["reason_codes"],
     }
-    claim_result = evaluate_claim(
+    claim_result = _evaluate_claim_historical_v1(
         claim,
         {
             "profile_result": profile,
@@ -667,7 +671,7 @@ def _episode_gate(
     }
 
 
-def run_episode(
+def _run_episode_historical_v1(
     task_id: str,
     arm: str,
     *,
@@ -761,6 +765,28 @@ def run_episode(
         trial_status=decision.trial_status,
         evidence_path=evidence_path,
         gate_result_path=gate_path,
+    )
+
+
+def run_episode(
+    task_id: str,
+    arm: str,
+    *,
+    source_root: Path,
+    state_root: Path,
+) -> EpisodeResult:
+    """Reject current execution through the revoked v1 Episode API."""
+
+    require_generation_active(
+        GENERATION,
+        purpose="episode",
+        source_root=source_root,
+    )
+    return _run_episode_historical_v1(
+        task_id,
+        arm,
+        source_root=source_root,
+        state_root=state_root,
     )
 
 
@@ -1335,7 +1361,7 @@ def _build_instrument_claim(
         "attribution_eligibility": "eligible",
         "eligibility_reasons": [],
     }
-    return evaluate_claim(
+    return _evaluate_claim_historical_v1(
         claim,
         {
             "profile_result": profile,
@@ -1564,7 +1590,10 @@ def _build_phase1a_attestation(
     )
     runtime_inputs = dict(frozen_inputs)
     runtime_inputs["artifact_root"] = attestation_root
-    attestation = build_attestation(runtime_inputs, [claim_result])
+    attestation = _build_attestation_historical_v1(
+        runtime_inputs,
+        [claim_result],
+    )
     write_once_json(
         attestation_root / "instrument-calibration-attestation.json",
         attestation,
@@ -1585,7 +1614,7 @@ def _verify_phase1a_attestation_v1(
         root / "instrument-calibration-attestation.json",
         label="instrument calibration attestation",
     )
-    result = verify_attestation(attestation, root)
+    result = _verify_attestation_historical_v1(attestation, root)
     result["bundle_validity"] = attestation.get("bundle_validity")
     return result
 
@@ -1650,7 +1679,7 @@ def _run_historical_phase1a_v1(
     by_task_arm: dict[tuple[str, str], EpisodeResult] = {}
     for task_id in TASK_IDS:
         for arm in ARMS:
-            result = run_episode(
+            result = _run_episode_historical_v1(
                 task_id,
                 arm,
                 source_root=source_root,
@@ -1793,9 +1822,8 @@ def _run_historical_phase1a_v1(
             "production qualification, adoption, or authorization."
         ),
     }
-    replay_report = historical_replay_report(report)
-    write_once_json(state_root / "phase1a" / "report.json", replay_report)
-    return replay_report
+    write_once_json(state_root / "phase1a" / "report.json", report)
+    return report
 
 
 def run_phase1a(
@@ -1821,9 +1849,39 @@ def run_historical_replay(
     source_root: Path,
     state_root: Path,
 ) -> dict[str, object]:
-    """Run v1 only as a replay whose report is mechanically non-qualifying."""
+    """Publish a revocation-bound envelope around isolated v1 evidence."""
 
-    return _run_historical_phase1a_v1(
+    source_root = source_root.resolve()
+    state_root = state_root.resolve(strict=False)
+    ensure_external_state_root(source_root, state_root)
+    if state_root.exists() or state_root.is_symlink():
+        raise ContractError("Historical replay state_root must not already exist")
+    record = load_revocations(source_root).get(GENERATION)
+    if record is None:
+        raise ContractError(
+            "Historical replay requires a tracked generation revocation"
+        )
+
+    historical_relative = Path("historical-evidence") / GENERATION
+    historical_root = state_root / historical_relative
+    raw_report = _run_historical_phase1a_v1(
         source_root=source_root,
-        state_root=state_root,
+        state_root=historical_root,
     )
+    envelope = historical_replay_report(raw_report)
+    envelope["revocation"] = {
+        "evidence_commit": record.evidence_commit,
+        "reason_codes": list(record.reason_codes),
+        "record_digest": record.record_digest,
+        "replacement_generation": record.replacement_generation,
+        "revoked_generation": record.revoked_generation,
+    }
+    envelope["historical_evidence"] = {
+        "path": historical_relative.as_posix(),
+        "tree_digest": tree_digest(historical_root),
+    }
+    write_once_json(
+        state_root / "historical-replay" / "report.json",
+        envelope,
+    )
+    return envelope

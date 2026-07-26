@@ -15,9 +15,11 @@ from .contract_io import (
     load_object,
 )
 from .predicates import PredicateContractError, evaluate_predicate
+from .revocation import require_generation_active
 from .schema_validation import SchemaValidationError, require_schema
 
 
+_GENERATION = "ghb-calibration-v1"
 CLAIM_TYPES = {
     "instrument_integrity",
     "known_good_detected",
@@ -210,6 +212,10 @@ def _claim_schema_path() -> Path:
     )
 
 
+def _experiment_root() -> Path:
+    return Path(__file__).resolve().parents[2]
+
+
 def _attestation_schema_path() -> Path:
     return (
         Path(__file__).resolve().parents[2]
@@ -241,7 +247,7 @@ def _require_claim_result(result: Mapping[str, object]) -> None:
         raise ClaimContractError("claim result digest mismatch")
 
 
-def evaluate_claim(
+def _evaluate_claim_historical_v1(
     claim: Mapping[str, object],
     evidence: Mapping[str, object],
     policy: Mapping[str, object],
@@ -418,6 +424,21 @@ def evaluate_claim(
     return result
 
 
+def evaluate_claim(
+    claim: Mapping[str, object],
+    evidence: Mapping[str, object],
+    policy: Mapping[str, object],
+) -> dict[str, object]:
+    """Reject current evaluation through the revoked v1 Claim API."""
+
+    require_generation_active(
+        _GENERATION,
+        purpose="evaluate-claim",
+        source_root=_experiment_root(),
+    )
+    return _evaluate_claim_historical_v1(claim, evidence, policy)
+
+
 def _validate_source_manifest(
     root: Path,
     relative: object,
@@ -505,7 +526,7 @@ def _frozen_inputs_without_runtime(
     }
 
 
-def build_attestation(
+def _build_attestation_historical_v1(
     frozen_inputs: Mapping[str, object],
     claim_results: Sequence[Mapping[str, object]],
 ) -> dict[str, object]:
@@ -664,6 +685,20 @@ def build_attestation(
     return attestation
 
 
+def build_attestation(
+    frozen_inputs: Mapping[str, object],
+    claim_results: Sequence[Mapping[str, object]],
+) -> dict[str, object]:
+    """Reject current construction through the revoked v1 Attestation API."""
+
+    require_generation_active(
+        _GENERATION,
+        purpose="build-attestation",
+        source_root=_experiment_root(),
+    )
+    return _build_attestation_historical_v1(frozen_inputs, claim_results)
+
+
 def _verification_failure(
     mismatches: Sequence[str],
     rebuilt: Mapping[str, object] | None = None,
@@ -675,7 +710,7 @@ def _verification_failure(
     }
 
 
-def verify_attestation(
+def _verify_attestation_historical_v1(
     attestation: Mapping[str, object],
     artifact_root: Path,
 ) -> dict[str, object]:
@@ -752,7 +787,10 @@ def verify_attestation(
         ]
         runtime_inputs = dict(frozen_inputs)
         runtime_inputs["artifact_root"] = artifact_root
-        rebuilt = build_attestation(runtime_inputs, claim_results)
+        rebuilt = _build_attestation_historical_v1(
+            runtime_inputs,
+            claim_results,
+        )
     except (ClaimContractError, ContractError):
         return _verification_failure(["attestation_rebuild_failed"])
     if canonical_bytes(rebuilt) != canonical_bytes(attestation):
@@ -762,3 +800,17 @@ def verify_attestation(
         "mismatches": [],
         "rebuilt_attestation": rebuilt,
     }
+
+
+def verify_attestation(
+    attestation: Mapping[str, object],
+    artifact_root: Path,
+) -> dict[str, object]:
+    """Reject current verification through the revoked v1 Attestation API."""
+
+    require_generation_active(
+        _GENERATION,
+        purpose="verify-attestation",
+        source_root=_experiment_root(),
+    )
+    return _verify_attestation_historical_v1(attestation, artifact_root)

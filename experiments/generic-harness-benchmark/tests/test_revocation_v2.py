@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib
 import json
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,15 @@ SOURCE_ROOT = Path(__file__).resolve().parents[1]
 RUNNER_ROOT = SOURCE_ROOT / "runner"
 if str(RUNNER_ROOT) not in sys.path:
     sys.path.insert(0, str(RUNNER_ROOT))
+
+from calibration.claims import verify_attestation  # noqa: E402
+from calibration.contract_io import (  # noqa: E402
+    digest_file,
+    digest_value,
+    load_object,
+)
+from calibration.deterministic import run_episode  # noqa: E402
+from calibration.revocation import GenerationRevoked  # noqa: E402
 
 
 REVOCATION_REGISTRY = {
@@ -199,11 +209,31 @@ class RevocationV2Tests(unittest.TestCase):
         replay = run_cli("historical-replay", self.source_root, legacy_state)
         self.assertEqual(replay.returncode, 0, replay.stderr)
 
+        attestation_paths = list(
+            legacy_state.rglob("instrument-calibration-attestation.json")
+        )
+        self.assertEqual(len(attestation_paths), 1)
+        attestation_root = attestation_paths[0].parent
+        with self.subTest(boundary="historical-path"):
+            self.assertEqual(
+                attestation_root.relative_to(legacy_state).parts[:2],
+                ("historical-evidence", "ghb-calibration-v1"),
+            )
+
         copied_state = self.root / "ghb-calibration-v2"
         shutil.copytree(
-            legacy_state / "phase1a" / "attestation",
+            attestation_root,
             copied_state / "phase1a" / "attestation",
         )
+        copied_root = copied_state / "phase1a" / "attestation"
+        attestation = load_object(
+            copied_root / "instrument-calibration-attestation.json",
+            label="copied historical attestation",
+        )
+        with self.subTest(boundary="public-verifier"):
+            with self.assertRaises(GenerationRevoked):
+                verify_attestation(attestation, copied_root)
+
         completed = run_cli(
             "verify-attestation",
             self.source_root,
@@ -215,9 +245,28 @@ class RevocationV2Tests(unittest.TestCase):
         self.assertEqual(payload["reason_code"], "generation_revoked")
         self.assertEqual(payload["generation"], "ghb-calibration-v1")
 
+    def test_public_episode_api_is_revoked_before_creating_state(self) -> None:
+        state_root = self.root / "public-episode"
+        with self.assertRaises(GenerationRevoked):
+            run_episode(
+                "K-C02",
+                "known_good",
+                source_root=self.source_root,
+                state_root=state_root,
+            )
+        self.assertFalse(state_root.exists())
+
     def test_historical_replay_cannot_recover_qualification_semantics(self) -> None:
         revocation = importlib.import_module("calibration.revocation")
-        report = {"phase1b_eligible": True, "claim_level": "M0"}
+        report = {
+            "phase1b_eligible": True,
+            "claim_level": "M0",
+            "m0_attestation_rebuild": {
+                "valid": True,
+                "bundle_validity": "valid",
+            },
+            "scope_statement": "This report supports local M0 integrity.",
+        }
 
         result = revocation.historical_replay_report(report)
 
@@ -225,8 +274,99 @@ class RevocationV2Tests(unittest.TestCase):
         self.assertFalse(result["attestation_allowed"])
         self.assertEqual(result["phase1b_readiness"], "blocked")
         self.assertFalse(result["m0_independent_established"])
-        self.assertNotIn("phase1b_eligible", result)
+        for field in (
+            "phase1b_eligible",
+            "claim_level",
+            "m0_attestation_rebuild",
+            "scope_statement",
+            "bundle_validity",
+        ):
+            with self.subTest(field=field):
+                self.assertNotIn(field, result)
         self.assertTrue(report["phase1b_eligible"])
+
+    def test_historical_measurements_cannot_smuggle_claim_semantics(self) -> None:
+        revocation = importlib.import_module("calibration.revocation")
+        with self.assertRaises(revocation.RevocationContractError):
+            revocation.historical_replay_report(
+                {
+                    "primary_episode_count": {
+                        "claim_level": "M0",
+                        "bundle_validity": "valid",
+                    }
+                }
+            )
+
+    def test_historical_replay_publishes_only_a_revocation_bound_envelope(self) -> None:
+        state_root = self.root / "historical-envelope"
+        replay = run_cli("historical-replay", self.source_root, state_root)
+        self.assertEqual(replay.returncode, 0, replay.stderr)
+        report = json.loads(replay.stdout)
+
+        for field in (
+            "suite_generation",
+            "claim_level",
+            "m0_attestation_rebuild",
+            "scope_statement",
+            "phase1b_eligible",
+            "bundle_validity",
+        ):
+            with self.subTest(surface="stdout", field=field):
+                self.assertNotIn(field, report)
+        self.assertEqual(
+            report.get("artifact_type"),
+            "revoked_generation_historical_replay",
+        )
+        self.assertEqual(report.get("revoked_generation"), "ghb-calibration-v1")
+
+        envelope_path = state_root / "historical-replay" / "report.json"
+        with self.subTest(surface="persisted-envelope"):
+            self.assertTrue(envelope_path.is_file())
+        with self.subTest(surface="current-attestation-path"):
+            self.assertFalse((state_root / "phase1a" / "attestation").exists())
+        if not envelope_path.is_file():
+            return
+
+        persisted = load_object(
+            envelope_path,
+            label="historical replay envelope",
+        )
+        self.assertEqual(persisted, report)
+        binding = persisted["revocation"]
+        self.assertEqual(
+            binding,
+            {
+                "evidence_commit": "f0934225dedd4c81fc31d838187a02e26861f4ab",
+                "reason_codes": [
+                    "hidden_oracle_not_os_isolated",
+                    "attestation_self_proof",
+                    "fixture_oracle_common_authority",
+                ],
+                "record_digest": (
+                    "sha256:"
+                    "127f3e0f02090f52cacd5aa7fa670724b89e250e209a75c36652fdefd1194548"
+                ),
+                "replacement_generation": "ghb-calibration-v2",
+                "revoked_generation": "ghb-calibration-v1",
+            },
+        )
+
+        historical = persisted["historical_evidence"]
+        self.assertEqual(
+            historical["path"],
+            "historical-evidence/ghb-calibration-v1",
+        )
+        historical_root = state_root / historical["path"]
+        entries = [
+            {
+                "path": path.relative_to(historical_root).as_posix(),
+                "digest": digest_file(path),
+                "mode": stat.S_IMODE(path.lstat().st_mode),
+            }
+            for path in sorted(historical_root.rglob("*"))
+            if path.is_file()
+        ]
+        self.assertEqual(historical["tree_digest"], digest_value(entries))
 
 
 if __name__ == "__main__":

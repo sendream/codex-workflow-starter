@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +26,25 @@ _RECORD_FIELDS = frozenset(
 _COMMIT_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 _GENERATION_PATTERN = re.compile(r"^ghb-calibration-v[1-9][0-9]*$")
 _REASON_CODE_PATTERN = re.compile(r"^[a-z0-9]+(?:_[a-z0-9]+)*$")
+_HISTORICAL_MEASUREMENT_FIELDS = (
+    "primary_episode_count",
+    "task_count",
+    "arm_count",
+    "model_call_count",
+    "critical_grader_mutation_count",
+    "critical_grader_mutation_killed",
+    "critical_grader_mutation_kill_rate",
+    "critical_trace_mutation_count",
+    "critical_trace_mutation_killed",
+    "critical_trace_mutation_kill_rate",
+    "measured_wall_ms",
+)
+_HISTORICAL_RATE_FIELDS = frozenset(
+    {
+        "critical_grader_mutation_kill_rate",
+        "critical_trace_mutation_kill_rate",
+    }
+)
 
 
 class RevocationContractError(ContractError):
@@ -212,18 +232,41 @@ def require_generation_active(
 def historical_replay_report(
     report: Mapping[str, object],
 ) -> dict[str, object]:
-    """Remove current qualification semantics from a preserved v1 report."""
+    """Build a non-qualifying envelope from a preserved v1 report."""
 
     if any(not isinstance(key, str) for key in report):
         raise RevocationContractError("historical report keys must be strings")
-    result = dict(report)
-    result.pop("phase1b_eligible", None)
-    result.update(
-        {
-            "generation_status": "revoked",
-            "attestation_allowed": False,
-            "phase1b_readiness": "blocked",
-            "m0_independent_established": False,
-        }
-    )
-    return result
+    measurements: dict[str, object] = {}
+    for field in _HISTORICAL_MEASUREMENT_FIELDS:
+        if field not in report:
+            continue
+        value = report[field]
+        if field in _HISTORICAL_RATE_FIELDS:
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+                or not 0 <= value <= 1
+            ):
+                raise RevocationContractError(
+                    f"historical measurement {field} must be a finite rate"
+                )
+        elif type(value) is not int or value < 0:
+            raise RevocationContractError(
+                f"historical measurement {field} must be a non-negative integer"
+            )
+        measurements[field] = value
+    return {
+        "schema_version": 1,
+        "artifact_type": "revoked_generation_historical_replay",
+        "revoked_generation": "ghb-calibration-v1",
+        "generation_status": "revoked",
+        "attestation_allowed": False,
+        "phase1b_readiness": "blocked",
+        "m0_independent_established": False,
+        "audit_scope": (
+            "revoked-generation historical execution evidence only; "
+            "not an attestation or qualification"
+        ),
+        "historical_measurements": measurements,
+    }

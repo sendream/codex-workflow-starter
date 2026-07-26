@@ -15,6 +15,9 @@ sys.path.insert(0, str(TEST_ROOT))
 from calibration.claims import (  # noqa: E402
     CLAIM_TYPES,
     ClaimContractError,
+    _build_attestation_historical_v1 as build_historical_attestation,
+    _evaluate_claim_historical_v1 as evaluate_historical_claim,
+    _verify_attestation_historical_v1 as verify_historical_attestation,
     build_attestation,
     evaluate_claim,
     verify_attestation,
@@ -25,6 +28,7 @@ from calibration.contract_io import (  # noqa: E402
     digest_value,
     write_once_json,
 )
+from calibration.revocation import GenerationRevoked  # noqa: E402
 from calibration.schema_validation import require_schema  # noqa: E402
 from helpers import ARMS, DIGESTS, LATER, NOW  # noqa: E402
 
@@ -114,7 +118,11 @@ class ClaimFixture:
         }
 
     def result(self, claim_type: str = "instrument_integrity") -> dict[str, object]:
-        return evaluate_claim(self.claim(claim_type), self.evidence, self.policy)
+        return evaluate_historical_claim(
+            self.claim(claim_type),
+            self.evidence,
+            self.policy,
+        )
 
 
 class AttestationFixture:
@@ -222,7 +230,10 @@ class AttestationFixture:
     def build(self) -> dict[str, object]:
         runtime_inputs = dict(self.frozen_inputs)
         runtime_inputs["artifact_root"] = self.root
-        return build_attestation(runtime_inputs, [self.claim_result])
+        return build_historical_attestation(
+            runtime_inputs,
+            [self.claim_result],
+        )
 
 
 class FiniteClaimTests(unittest.TestCase):
@@ -268,7 +279,7 @@ class FiniteClaimTests(unittest.TestCase):
     def test_fail_inconclusive_and_other_claim_results_are_independent(self) -> None:
         failing_evidence = dict(self.fixture.evidence)
         failing_evidence["predicate_context"] = {"steps": [], "links": []}
-        failed = evaluate_claim(
+        failed = evaluate_historical_claim(
             self.fixture.claim("known_bad_rejected"),
             failing_evidence,
             self.fixture.policy,
@@ -280,7 +291,7 @@ class FiniteClaimTests(unittest.TestCase):
         profile = dict(self.fixture.evidence["profile_result"])
         profile["attribution_eligibility"] = "inconclusive"
         inconclusive_evidence["profile_result"] = profile
-        inconclusive = evaluate_claim(
+        inconclusive = evaluate_historical_claim(
             self.fixture.claim("trajectory_complete_for_attribution"),
             inconclusive_evidence,
             self.fixture.policy,
@@ -292,14 +303,18 @@ class FiniteClaimTests(unittest.TestCase):
     def test_unresolved_defeater_blocks_only_that_claim(self) -> None:
         claim = self.fixture.claim()
         claim["known_defeaters"] = ["predicate-registry-drift"]
-        blocked = evaluate_claim(claim, self.fixture.evidence, self.fixture.policy)
+        blocked = evaluate_historical_claim(
+            claim,
+            self.fixture.evidence,
+            self.fixture.policy,
+        )
         self.assertEqual(blocked["evidence_eligibility"], "ineligible")
         self.assertEqual(blocked["verification_status"], "invalid")
         self.assertIn("unresolved_defeater", blocked["eligibility_reasons"])
 
     def test_forbidden_claim_type_and_m2_or_adoption_wording_are_rejected(self) -> None:
         with self.assertRaisesRegex(ClaimContractError, "claim type"):
-            evaluate_claim(
+            evaluate_historical_claim(
                 self.fixture.claim("harness_qualification"),
                 self.fixture.evidence,
                 self.fixture.policy,
@@ -309,7 +324,11 @@ class FiniteClaimTests(unittest.TestCase):
             claim["claim_statement"] = wording
             with self.subTest(wording=wording):
                 with self.assertRaisesRegex(ClaimContractError, "forbidden claim wording"):
-                    evaluate_claim(claim, self.fixture.evidence, self.fixture.policy)
+                    evaluate_historical_claim(
+                        claim,
+                        self.fixture.evidence,
+                        self.fixture.policy,
+                    )
 
     def test_missing_or_expired_sources_make_only_the_claim_ineligible(self) -> None:
         missing = dict(self.fixture.evidence)
@@ -318,13 +337,17 @@ class FiniteClaimTests(unittest.TestCase):
         }
         claim = self.fixture.claim()
         claim["evidence_refs"] = ["artifacts/missing.json"]
-        missing_result = evaluate_claim(claim, missing, self.fixture.policy)
+        missing_result = evaluate_historical_claim(
+            claim,
+            missing,
+            self.fixture.policy,
+        )
         self.assertEqual(missing_result["evidence_eligibility"], "ineligible")
         self.assertIn("evidence_source_missing", missing_result["eligibility_reasons"])
 
         expired = dict(self.fixture.evidence)
         expired["source_retention_until"] = NOW
-        expired_result = evaluate_claim(
+        expired_result = evaluate_historical_claim(
             self.fixture.claim(),
             expired,
             self.fixture.policy,
@@ -343,7 +366,10 @@ class FiniteClaimTests(unittest.TestCase):
             attestation,
             ROOT / "schemas" / "instrument-calibration-attestation.schema.json",
         )
-        verification = verify_attestation(attestation, bundle.root)
+        verification = verify_historical_attestation(
+            attestation,
+            bundle.root,
+        )
         self.assertTrue(verification["valid"])
         self.assertEqual(verification["mismatches"], [])
         self.assertEqual(
@@ -360,7 +386,10 @@ class FiniteClaimTests(unittest.TestCase):
                 attestation = bundle.build()
                 source = case_root / "frozen" / f"{role}.json"
                 source.write_text('{"tampered":true}\n', encoding="utf-8")
-                verification = verify_attestation(attestation, case_root)
+                verification = verify_historical_attestation(
+                    attestation,
+                    case_root,
+                )
                 self.assertFalse(verification["valid"])
                 self.assertIn(
                     f"source_digest_mismatch:{source.relative_to(case_root).as_posix()}",
@@ -395,6 +424,35 @@ class FiniteClaimTests(unittest.TestCase):
                 bundle.frozen_inputs[field] = value
                 with self.assertRaises(ClaimContractError):
                     bundle.build()
+
+    def test_public_v1_claim_and_attestation_apis_are_revoked(self) -> None:
+        claim_result = self.fixture.result()
+        bundle = AttestationFixture(self.root / "public-revocation", claim_result)
+        attestation = bundle.build()
+        runtime_inputs = dict(bundle.frozen_inputs)
+        runtime_inputs["artifact_root"] = bundle.root
+        calls = (
+            (
+                "evaluate-claim",
+                lambda: evaluate_claim(
+                    self.fixture.claim(),
+                    self.fixture.evidence,
+                    self.fixture.policy,
+                ),
+            ),
+            (
+                "build-attestation",
+                lambda: build_attestation(runtime_inputs, [claim_result]),
+            ),
+            (
+                "verify-attestation",
+                lambda: verify_attestation(attestation, bundle.root),
+            ),
+        )
+        for purpose, call in calls:
+            with self.subTest(purpose=purpose):
+                with self.assertRaises(GenerationRevoked):
+                    call()
 
 
 if __name__ == "__main__":
