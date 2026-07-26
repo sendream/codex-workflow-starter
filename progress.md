@@ -5,10 +5,10 @@
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
 - Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
-- Phase 1A v2 implementation: `task-1-design-spec-review-required`
+- Phase 1A v2 implementation: `task-1a-spec-rereview`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 用户复核 Hardening §3.2.1–3.2.3；确认书面规格后修订 Task 1 实施计划。
+- Next Action: 对方案 1A 修订后的 §3.2.1–3.2.3 做 scoped 无上下文复审；通过后修订 Tasks 1/8。
 
 ## Workflow Trace
 
@@ -54,13 +54,15 @@
 | Task 1 preflight | pass | 补齐四个 v1 Schema 路径消费者及 type-union 验证器直接依赖 |
 | Task 1 round 3 feasibility | blocked | Linux/WSL 无 unprivileged atomic directory create+fd；两个确定性替换负例仍 RED |
 | Formal Namespace decision | pass | 用户批准 regular-file namespace；设计已写入 Hardening §3.2.1–3.2.3 |
+| Formal Namespace fresh review | blocked | 5 个规格/计划阻断项：threat boundary、publisher/crash、Closure、Run Lease、Tasks 1/8 |
+| Formal Namespace 1A decision | pass | 用户确认 Host TCB + direct-final publisher + RunLease + exact Closure |
 
 ## Requirement Reconciliation
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
 | P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Task 0 complete；Tasks 2–3 pending | implementation-in-progress |
-| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Task 1 design approved/spec review required；Tasks 4、7、8 pending | paused-at-design-gate |
+| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | 方案 1A 规格已修订、待 scoped 复审；Tasks 1/8 计划仍 blocked | design-rereview |
 | P7 | 保持低税、后置平台和 Phase 1B | 边界持续生效 | enforced |
 | P8 | TDD、文件、接口、命令、预期、commit | 方案 1 已启动 | implementation-in-progress |
 
@@ -100,8 +102,8 @@
 | Packet validator artifact | not-needed |
 | Review focus | per-task-spec-and-quality |
 | Secret handling | metadata-only |
-| Verdict | task-0-approved |
-| Disposition | continue-task-1 |
+| Verdict | task-1-formal-namespace-blocked |
+| Disposition | revise-design-before-implementation |
 | Fallback | 每个 Task 的审查记录进入 SDD ledger；审查未通过则由新的实现回合修复后重审 |
 
 ## Final Evidence Ledger
@@ -110,7 +112,7 @@
 |---|---|---|---|---|---|---|
 | P-A1 | P-S1 | negative | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `findings.md` | v1 revocation 固定为 Task 0 |
 | P-A2 | P-S2 | boundary | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `findings.md` | Closure/Fresh Executor 已写 |
-| P-A3 | P-S3 | negative | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `task_plan.md` | Authority/A-B/I2/write-once 已写 |
+| P-A3 | P-S3 | negative | BLOCKED | `docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md` | `findings.md` | 威胁边界、发布崩溃语义、Closure、Run Lease 和 Tasks 1/8 尚未闭合 |
 | P-A4 | P-S4 | negative | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `findings.md` | Snapshot/Broker/RPC/resource 已写 |
 | P-A5 | P-S5 | positive | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `task_plan.md` | Oracle/Mutation/v2 blocked report 已写 |
 | P-A6 | P-S6 | boundary | PASS | `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | `progress.md` | 14 组覆盖与占位符/接口检查通过 |

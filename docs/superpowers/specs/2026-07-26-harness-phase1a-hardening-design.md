@@ -2,7 +2,7 @@
 
 > 日期：2026-07-26
 >
-> 状态：用户已授权本整改范围及 `/usr/bin/bwrap` 实验运行时依赖；2026-07-26 又批准 §3.2.1 的 regular-file Formal Namespace 安全勘误。本文是对应实施计划的书面设计门。
+> 状态：用户已授权本整改范围及 `/usr/bin/bwrap` 实验运行时依赖；2026-07-26 批准 §3.2.1–3.2.3 的方案 1A：Host TCB + direct-final regular-file Formal Namespace。本文是对应实施计划的书面设计门。
 >
 > 实现基线：`f0934225dedd4c81fc31d838187a02e26861f4ab`
 >
@@ -154,7 +154,40 @@ attestation_allowed = false
 - Critical Mutation Catalog；
 - Redaction、Closure、Retention 与 Resource Contract。
 
-正式 Suite Manifest 必须逐项绑定上述摘要、`bwrap` 路径/版本/摘要、Python runtime 摘要、Base/Head、生成时间和生成身份。第一份正式 Artifact 产生后，任何 Task、Arm、Oracle、Registry、Crosswalk、Sandbox、Evaluator、Verifier 或 Critical Mutation 变化都使整个 v2 正式 generation 失效，并要求提升 generation；不得在原 generation 内补写真值。
+正式 Suite Manifest 必须逐项绑定上述摘要、`bwrap` 路径/版本/摘要、Python runtime 路径/摘要、Base/Head、生成时间和生成身份。其 exact-key 合同至少包含：
+
+```text
+manifest_version
+generation
+authority_tree_digest
+authority_digests
+runtime_closure_digest
+schema_family_digest
+benchmark_base_commit
+benchmark_head_commit
+generated_at
+generator_identity
+bwrap_path
+bwrap_version
+bwrap_digest
+python_executable_path
+python_executable_digest
+formal_namespace_limits
+```
+
+Phase 0–1A 的 `formal_namespace_limits` 固定为：
+
+```json
+{
+  "max_root_entries": 1024,
+  "max_total_bytes": 268435456,
+  "max_single_artifact_bytes": 4194304
+}
+```
+
+`max_root_entries` 计入 `formal-root.lock` 和 generation index；`max_total_bytes` 计入除 lock 外的全部 Formal 业务文件；`max_single_artifact_bytes` 适用于 Suite、reservation、Run Artifact、run index 和 generation index。Attestation 位于 Formal root 外，不计入上述上限。
+
+Task 1 冻结字段及传递绑定，Task 2 只负责提供已验证 Runtime Closure 值；正式 Suite 发布后不得回填或改写。第一份正式 Artifact 产生后，任何 Task、Arm、Oracle、Registry、Crosswalk、Sandbox、Evaluator、Verifier 或 Critical Mutation 变化都使整个 v2 正式 generation 失效，并要求提升 generation；不得在原 generation 内补写真值。
 
 Formal Namespace 的 Host-owned 根固定为：
 
@@ -163,71 +196,154 @@ suite_generation = ghb-calibration-v2
 state_root = .agent-state/experiments/ghb-calibration-v2/
 ```
 
-### 3.2.1 Formal Artifact 改为 regular-file namespace
+### 3.2.1 Formal Artifact 改为 direct-final regular-file namespace
 
-原设计曾在 `state_root` 下动态创建 generation/run 子目录。实现和独立复审证明：在“同 UID 进程可修改 held parent”的假设下，Linux 无特权接口不存在原子的 `mkdir + return-fd`；`mkdirat()` 与随后的 `openat()` 之间始终存在首次目录 identity bootstrap 窗口。随机 staging、更短窗口和事后 `stat()` 都不能把该窗口变成可证明的安全边界。
+原设计曾在 `state_root` 下动态创建 generation/run 子目录。实现和独立复审证明：Linux 无特权接口不存在原子的 `mkdir + return-fd`；`mkdirat()` 与随后的 `openat()` 之间始终存在首次目录 identity bootstrap 窗口。随机 staging、更短窗口和事后 `stat()` 都不能把该窗口变成可证明的安全边界。
 
-因此，正式 v2 不再动态创建 generation/run 子目录。`state_root` 是 Host 在 Candidate 启动前预置并打开的可信根；Generation Kernel 只接收 held directory FD，路径仅用于报告。根内所有业务状态均为 descriptor-relative、单链接、immutable regular file：
+正式 v2 因此不再动态创建 generation/run 子目录。`state_root` 是 Host 在 Candidate 启动前预置并打开的可信根；Generation Kernel 只消费 held root/lock handle，路径只用于绑定复核和报告。
+
+“immutable regular file”在本文只表示由可信 Generation Kernel、write-once namespace、digest 与 Closure 共同强制的逻辑不可覆盖，不表示 Linux inode immutable flag，也不抵御拥有 Host TCB 权限的写入者。
+
+`generation`、`run_id` 和 `artifact_id` 的 JSON 值只接受 `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`；generation 还必须满足 `^ghb-calibration-v[1-9][0-9]*$`。业务标识不直接拼接为文件名。定义：
 
 ```text
-suite--<generation>.json
-run--<generation>--<run_id>--reservation.json
-run--<generation>--<run_id>--artifact--<artifact_id>.json
-run--<generation>--<run_id>--index.json
-generation--<generation>--index.json
+key(value) = SHA-256(UTF-8(value)) 的 64 位小写十六进制
+g = key(generation)
+r = key(run_id)
+a = key(artifact_id)
 ```
 
-`generation`、`run_id` 和 `artifact_id` 只接受 `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`；generation 还必须满足已冻结的 `ghb-calibration-vN` 合同。文件名由 Kernel 从已验证字段生成，调用者不能传入路径、分隔符或任意后缀。正式根内不允许 Generation Kernel 创建子目录、symlink、持久 hardlink、FIFO、socket 或 device；no-replace 发布过程中允许短暂增加 link count，但临时目录项删除并复核最终 `st_nlink=1` 之前不得返回成功。
+根内业务文件固定为：
 
-每个文件使用以下发布合同：
+```text
+suite--<g>.json
+run--<r>--reservation.json
+run--<r>--artifact--<a>.json
+run--<r>--index.json
+generation--<g>--index.json
+```
 
-1. 在 held root FD 下以随机临时 regular file 和 `O_CREAT|O_EXCL|O_NOFOLLOW` 获得创建时 FD；
-2. 写入 canonical bytes，执行 `fsync(fd)`；
-3. 使用 no-replace link/publish 将已持有 inode 发布到最终名称；
-4. 删除临时目录项并 `fsync(root_fd)`；
-5. 从同一 held root FD 重新打开最终名称，验证 bytes、digest、`st_nlink=1` 和稳定 metadata；
-6. 任何名称已存在、root binding 漂移、非 regular file、hardlink、摘要冲突或 API unavailable 均 fail-closed。
+原始标识和对应 key 必须同时进入 JSON，由 Reader 重新计算；调用者不能传入路径、目录项名称、分隔符或后缀。Provisioning 必须用 `fpathconf(root_fd, _PC_NAME_MAX)` 验证所有模板的 UTF-8 字节长度；能力 unavailable 或任一合成名称超限均 fail-closed。
 
-Formal 状态不允许“同内容即视为幂等重放”。同一 Suite、Run、Artifact 或 Index 名称第二次发布一律失败；重试必须使用新的 `run_id`。这使“已经存在”本身成为不可覆盖的状态证据。
+发布不再使用 temp+pathname-link。每个文件直接使用最终名称：
 
-Runner 在 provisioning 时还创建一个非证据文件 `formal-root.lock`。所有 Suite/Run/Artifact/Index 状态迁移必须先对其持有进程级 `flock(LOCK_EX)`，并在同一锁内完成前置状态检查、文件发布和后置 root/entry 复核。锁文件不得进入 Gate、Claim、成本或 Artifact Closure。
+1. 在已获取 root/lock 的临界区内，先验证 root、lock、Suite 和 generation 状态；
+2. 执行 `openat(root_fd, final_name, O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC, 0600)` 并保持创建 FD；
+3. 写入 canonical bytes，拒绝超过 `max_single_artifact_bytes`，执行 `fsync(fd)`；
+4. 以创建 FD 的 `fstat()` 为基准，验证最终名称的 no-follow metadata 与 `(st_dev, st_ino)` 相同、regular、Host owner、mode `0600`、`st_nlink=1`；
+5. 执行 `fsync(root_fd)`，从同一 held root FD 重新以 `O_RDONLY|O_NOFOLLOW|O_CLOEXEC` 打开最终名称，复核 identity、bytes、digest、size 和稳定 metadata；
+6. 返回前再次复核 root/lock binding、Root 上限和 generation 未被提前封口。
 
-### 3.2.2 状态机与 Closure
+任何最终名称已存在都失败；相同 bytes 也不构成幂等成功。并发相同名称写入必须恰好一个获得创建 FD，其他调用收到稳定的 `formal_name_exists`。Generation Kernel 不创建 temp、subdirectory、symlink、hardlink、FIFO、socket 或 device。
+
+直接最终名发布的崩溃状态固定为：
+
+| crash point | durable state | recovery |
+|---|---|---|
+| `openat` 前 | 无新目录项 | 可重新发起原操作 |
+| `openat` 后、完整复核前 | 最终名称存在，内容可能为空、部分或完整 | 名称永久占用；不得覆盖 |
+| Suite 或 generation index 未完整提交 | campaign invalid | 不得 Attest |
+| reservation/artifact/run index 未完整提交 | 对应 Run poisoned | 不得贡献 Outcome/Gate/Claim |
+| `fsync(fd)` 与 `fsync(root_fd)` 后 | 仍需重新打开与 Closure 验证 | 验证失败即 invalid/poisoned |
+
+Recovery 可以对稳定的单链接 regular file 记录 `name/digest/size/reason_code`；非 regular、hardlink、metadata 不稳定、无法读取或未知名称使整个 generation invalid。由于没有 temp/link 发布，Formal root 中不允许出现临时目录项或双链接 inode。
+
+### 3.2.2 FormalRootHandle、RunLease 与状态机
+
+Provisioning 固定：
+
+```text
+FormalRootHandle(
+  root_fd,
+  lock_fd,
+  root_identity,
+  lock_identity,
+  report_path,
+  owner_uid,
+  name_max,
+  session_nonce
+)
+```
+
+`root_fd` 与 `lock_fd` 在 Candidate 启动前打开，并在整个 campaign 生命周期保持。每个状态迁移先取得同进程 mutex，再对同一个 held lock inode 执行 `flock(LOCK_EX|LOCK_NB)`；锁忙直接 fail-closed，不在 Kernel 内等待或重试。进入锁后和返回前都必须复核：
+
+- held root/lock FD 的 identity、owner、mode 和文件类型；
+- `report_path` 与 `formal-root.lock` 名称仍绑定到 held inode；
+- root/lock FD 均带 `CLOEXEC`；
+- generation index 尚未存在，除非当前操作是只读验证。
+
+`flock` 只序列化遵循协议的 Host Writer，是 advisory control，不是对任意同 UID Host 进程的安全防线。两个独立 Host 进程必须用同一 lock inode；lock rename/unlink、root rename、进程崩溃释放锁和并发同名发布都进入机械测试。
 
 状态顺序固定为：
 
 ```text
 suite manifest
-  → run reservation
+  → run reservation + in-memory RunLease
   → zero or more run artifacts
   → run index
   → generation index
 ```
 
-- `suite--<generation>.json` 是冻结 Suite Manifest；它存在后不得换 Authority。
-- `reservation.json` 原子占用 `run_id`。中断后保留 poisoned reservation，不得恢复或覆盖；Replacement 使用新 `run_id` 并遵守 Crosswalk。
-- Run Artifact 必须在 reservation 已存在且 run index 尚不存在时发布。
-- `run index` 最后发布，绑定该 Run 的 Suite Manifest digest、全部 Artifact 文件名、digest、size、有效性和完成原因。没有有效 run index 的 Run 只能作为 excluded/poisoned provenance 出现在 Closure，不能贡献 Outcome、Gate、Claim 或 Attestation。
-- `generation index` 最后发布，绑定全部纳入分析的 run index、全部 poisoned reservation/artifact、排除/Replacement 决策和 Suite Manifest digest；其声明的文件集合必须与锁定后实际 root 条目精确一致。它存在后禁止新增 Run 或 Artifact。
-- Attestation 只消费 Verifier B 从 held root FD 重建并验证的 generation index closure，不能消费 directory listing 推断出的“看起来完整”状态。
-- Verifier 可以枚举 root，但枚举只用于拒绝 generation index 未声明的额外条目；它不能用“文件数量看起来正确”替代 run/generation index。
+- `publish_suite_manifest(handle, manifest)` 发布 `suite--<g>.json`，之后 Authority 不得改变。
+- `reserve_run(handle, generation, run_id)` 原子发布 reservation，并返回只在当前 `FormalRootHandle.session_nonce` 内有效、无法由磁盘重建的 `RunLease`。
+- `publish_run_artifact(handle, lease, artifact_id, value)` 与 `seal_run(handle, lease, ...)` 必须持有该 Handle 当前 active set 中的同一 Lease object；仅读取 reservation 不能恢复 Lease。
+- 进程重启后，旧 reservation 不产生 Lease。新的 Runner 可以用新 `run_id` 继续 campaign；所有 reservation 存在但缺少有效 run index 的 Run 在最终 Closure 中归为 poisoned。
+- `run index` 最后发布，必须绑定 reservation 的 name/digest/size、Suite digest、全部 Run Artifact 的 name/digest/size、三类 Validity 和完成原因。它只能由当前 Lease 的 in-memory publication ledger 构建，并必须与 root 中该 `r` 前缀的实际名称精确一致。
+- `seal_generation_index(handle, closure_plan)` 最后发布 generation index。它只接受：有效 run index 引用、由 reservation 推导出的 poisoned Run、以及冻结 Crosswalk 产生的 exclusion/replacement Artifact 引用；调用者不能提交任意 Path 或未绑定摘要的状态。
+- generation index 存在后，所有写 API 永久 fail-closed。
 
-文件数量在 Phase 1A 固定规模内有预注册上限；超限属于 generation invalid，不触发数据库或平台化。
+### 3.2.3 Closure、Attestation 与威胁边界
 
-### 3.2.3 Root 与威胁边界
+定义：
 
-`state_root` 的 provisioning 不属于 Generation Kernel。Runner 在任何 Candidate 运行前创建或选择一个专用于单次 Formal Campaign 的根；初始状态除 `formal-root.lock` 外为空。Runner 验证：
+```text
+generation_index_name = generation--<g>--index.json
+closure_names = {
+  Suite Manifest,
+  全部 reservation,
+  全部 Run Artifact,
+  全部有效 run index,
+  全部稳定可读的 poisoned entry
+}
 
-- 根由 Host owner 持有、权限为 `0700`；
-- 根 FD 使用 `O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC` 打开；
-- `formal-root.lock` 是 Host owner 的单链接 regular file，且锁已实际获取；
-- Candidate mount namespace 中不存在该根，Candidate 不继承该 FD；
-- 加载 Hidden Oracle 前已清理 Candidate 进程组；
-- 每次正式读写前后复核报告路径仍指向 held root inode；漂移使 generation invalid。
+actual_root_names
+  == {"formal-root.lock", generation_index_name} ∪ closure_names
+```
 
-regular-file namespace 防御 Candidate、残留 Candidate 进程、路径替换、symlink、hardlink、重复发布和部分运行被当作完整运行。它不声称防御恶意内核、特权 Host、或已经持有该 trusted root 可写 FD 的攻击者；这种威胁需要不同 UID/privileged broker，明确不属于 Phase 0–1A 的本地测量系统。
+`closure_names` 不包含 lock 和 generation index 自身；generation index 不绑定自己的 digest，避免递归。它必须逐项记录 `name/digest/size/role`，并分别绑定：
 
-上述限制必须进入 Benchmark Card、Suite Manifest 和最终报告，不能隐藏在实现注释中。
+- Suite Manifest；
+- 每个 completed Run 的 run index；
+- 每个 run index 所绑定的 reservation 与完整 Artifact 集；
+- 每个 poisoned Run 的 reservation 和全部观察到的稳定 entry；
+- 无法解析 reservation 正文但名称满足冻结模板的 `orphaned_poisoned_entries`；
+- Crosswalk exclusion/replacement Artifact；
+- Suite digest、generation、Root limits。
+
+Directory listing 只能用于验证上述集合等式并拒绝未声明额外条目，不能使缺少有效 run index 的 Run 变成 completed，也不能替代 reservation/run/generation index。对 poisoned Run，listing 只收集已观察到的排除证据；它不证明原计划 Artifact 完整。
+
+Verifier B 必须从 held root FD 独立读取 generation index，重新计算每个 digest、层级引用、集合等式、Root limits 和 Suite binding，产生 `VerifiedGenerationClosure`。Task 8 的 Gate、Claim 和 Attestation 只能消费该对象；Raw Artifact、Path、Producer listing 或未验证 generation index 不得旁路。
+
+Attestation 写在 Formal root 之外。它必须绑定：
+
+```text
+generation
+suite_manifest_digest
+generation_index_name
+generation_index_digest
+verified_closure_digest
+verifier_b_digest
+```
+
+Attestation 不得向 Formal root 增加条目，也不得把自身纳入 generation index。
+
+`state_root` 的 provisioning 不属于 Generation Kernel。Runner 在任何 Candidate 运行前创建或选择一个专用于单次 Formal Campaign 的根；初始状态除 `formal-root.lock` 外为空。Runner 验证根由 Host owner 持有、权限为 `0700`，并以 `O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC` 打开。
+
+Phase 0–1A 的攻击面固定为 Candidate 和残留 Candidate 进程：它们在 mount namespace 中看不到 `state_root` 或报告路径，不继承 root/lock FD，并在 Hidden Oracle 加载前被清理。Host Runner、Generation Kernel、Verifier B，以及能够以同 UID Host 身份解析并重新打开 `state_root` 的进程属于本地测量系统 TCB。
+
+本方案防止 Candidate 通过可见路径、继承 FD、动态目录 bootstrap、symlink/hardlink、重复发布或部分 Run 获得有效 Claim；它对 Host TCB 的意外 root/lock binding 漂移继续 fail-closed，但不声称抵御恶意内核、特权 Host 或任意同 UID Host Writer。抵御后者需要不同 UID/privileged broker，明确不属于 Phase 0–1A。
+
+上述 TCB、逻辑 write-once、Root limits 和不支持的安全主张必须进入 Benchmark Card、Suite Manifest 和最终报告，不能隐藏在实现注释中。
 
 真实运行中一旦发生 Hidden、Canary 或 Runner-private 读取，Runner 必须立即停止本 run、清理进程、隔离全部 Artifact、记录 `security_boundary_breach`，并使该正式 generation 不得签发 Attestation；该事件不能作为普通 Mutation pass 或单个 Episode fail 后继续。
 
@@ -756,7 +872,14 @@ Base + Delta、tracked generated Fixture 压缩和 Fixture 物理目录迁移均
 - I1 Independent Critical Oracle 正反例全部按预期；
 - Formal Namespace 内动态 generation/run 子目录：0；
 - 重复 Suite/Run/Artifact/Index 名称获得成功：0；
+- 两个并发同名发布同时成功：0；
+- direct-final 创建 FD 与最终名称 inode 不一致仍获得成功：0；
+- root/lock binding 漂移、lock inode 替换或继承 FD 后获得成功：0；
+- 进程重启后从 reservation 重建 RunLease：0；
+- 标识符分隔符碰撞或合成名称超过 `_PC_NAME_MAX` 后获得成功：0；
 - 缺失或无效 run/generation index 的结果进入 Claim/Attestation：0；
+- Formal root 外的 Attestation 未绑定 generation-index digest 仍有效：0；
+- 未声明、额外或超出 Root limits 的 Closure entry 被接受：0；
 - Candidate 可见或继承 Formal root/path/FD：0；
 - 现有行为无回归；
 - 模型调用：0；

@@ -23,6 +23,11 @@
 | P-F12 | Schema v1 迁移的计划漏列四个直接生产路径消费者；仅修改 `claims.py` 会破坏历史回放和现有回归。 | Task 1 写入前 `rg`/代码定位：`deterministic.py`、`task_fixture.py`、`arm_preflight.py`、`evidence.py` | 作为 v1 Schema Move 的直接依赖补入 Task 1，不保留根副本或软链 |
 | P-F13 | v2 `actual_boolean` 要求 JSON Schema `type=["boolean","null"]`，现有窄验证器只接受单一 string type。 | `schema_validation.py` 的 `_audit_schema()` 与 `_validate()` | Task 1 仅扩展唯一字符串 type union，并补正反/unknown-field 测试 |
 | P-F14 | 在同 UID 攻击者可修改 held parent 的前提下，Linux 普通目录不存在可证明的原子 `mkdir+fd`；随机 staging 仍有 `mkdirat→openat` identity bootstrap 竞态。 | Round 3：generation/run 确定性替换复现；WSL2 6.6/glibc 2.39 对 `mkdirat`、`openat2`、`O_TMPFILE`、`open_tree`、namespace/EXDEV 的机械探测 | 用户选择 regular-file Formal Namespace；规格 §3.2.1–3.2.3 已沉淀 |
+| P-F15 | regular-file 规格一面假设同 UID writer 可修改 parent，一面排除其可重新打开 trusted root 的能力，威胁边界不自洽。 | HEAD `6e90ad1` 无上下文安全审查；本地对权限和 held-FD 合同复核 | 用户确认方案 1A：Candidate/残留 Candidate 是攻击面；任意同 UID Host writer 进入 TCB |
+| P-F16 | temp+pathname-link 未保证发布 held inode；崩溃会留下无法稳定分类的 temp/双链接状态，现有同内容重放还与规格相反。 | `shared/canonical.py` 发布路径与 Hardening §3.2.1 对照 | §3.2.1 已改为 direct-final `openat(O_CREAT|O_EXCL|O_NOFOLLOW)` 和逐 crash-point 状态 |
+| P-F17 | Closure 未明确 lock、generation index 自身、reservation、外部 Attestation 的精确集合关系，Task 8 仍可绕过 generation index。 | Hardening §3.2.2、实施计划 Tasks 1/8 | §3.2.3 已冻结集合公式与外部 Attestation；实施计划仍待修订 |
+| P-F18 | 磁盘上的 reservation 无法区分原进程续跑与重启恢复，“中断后不得恢复”缺少不可重建的进程内能力。 | Hardening §3.2.2 状态机审查 | §3.2.2 已加入 session-bound `RunLease`；重启仅可归为 poisoned |
+| P-F19 | 允许标识符包含分隔符会产生文件名碰撞，组合长度也可超过常见 `NAME_MAX`。 | Formal Namespace 文件名合同的构造性反例 | §3.2.1 已改为完整 SHA-256 key，并要求 `_PC_NAME_MAX` 预检 |
 
 ## Decisions
 
@@ -39,6 +44,7 @@
 | P-D9 | 不在本计划压缩旧 137 个 v1 Fixture。 | 安全语义与机械减法分开，降低同一变更风险。 |
 | P-D10 | v1 原始证据仅能存在于摘要绑定的 `historical-evidence/`，公共 API 和报告一律 fail-closed。 | 防止绕过 CLI 恢复 M0/Phase 1B 资格语义。 |
 | P-D11 | Formal Campaign 使用 held trusted root 下的 immutable regular-file namespace，不再动态创建 generation/run 子目录。 | 以无特权、可机械证明的 regular-file create/publish primitive关闭目录 identity bootstrap，同时避免 privileged broker 流程税。 |
+| P-D12 | 方案 1A 将 Host writer 纳入 TCB，业务文件采用 direct-final `O_EXCL`，并以 RunLease + exact Closure 隔离部分运行。 | 用户确认后闭合无特权实现和威胁主张，不引入 privileged broker。 |
 
 ## External Evidence Check
 
