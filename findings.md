@@ -18,6 +18,8 @@
 | P-F7 | Formal v2 write-once、Host Audit 和 resource provenance 必须是代码状态机。 | 上一轮复审 I3–I5 | Tasks 1、3–5 |
 | P-F8 | 根状态此前仍写 push/review planned。 | 已归档的根三文件 | 先修正并归档，再建立新任务 |
 | P-F9 | `reviewed` 不是当前 Workflow 接受的 Lifecycle 值。 | `validate-task-closeout.py` 的 VALID_LIFECYCLE_STATES | 当前计划使用 `ready_to_submit` |
+| P-F10 | 只撤销 CLI/deterministic wrapper 仍会留下 public Claim/Attestation/Episode 绕过。 | Task 0 独立审查实际复现 public verifier 对旧 M0 bundle 返回 valid | public v1 API fail-closed，historical helper 私有化 |
+| P-F11 | historical replay 若继续暴露 `claim_level=M0`、valid bundle，会形成互相矛盾的撤销输出。 | Task 0 独立审查与 targeted replay 复现 | 公开输出改为白名单 revoked audit envelope，原始字节隔离 |
 
 ## Decisions
 
@@ -32,6 +34,7 @@
 | P-D7 | Control Audit 使用 Host Broker Event；Candidate JSON 永不具权威。 | 关闭 scripted/audit self-report。 |
 | P-D8 | Verifier B 是最终报告唯一来源。 | 避免 Gate Producer、Claim Producer 和 Attestation Writer 循环自证。 |
 | P-D9 | 不在本计划压缩旧 137 个 v1 Fixture。 | 安全语义与机械减法分开，降低同一变更风险。 |
+| P-D10 | v1 原始证据仅能存在于摘要绑定的 `historical-evidence/`，公共 API 和报告一律 fail-closed。 | 防止绕过 CLI 恢复 M0/Phase 1B 资格语义。 |
 
 ## External Evidence Check
 

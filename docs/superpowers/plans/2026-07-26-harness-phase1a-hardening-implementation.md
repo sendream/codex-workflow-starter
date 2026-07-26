@@ -92,7 +92,7 @@ Generated Episode、展开 Arm Metadata 和 Snapshot 不进入 tracked source；
 - Consumes: strict JSON revocation registry and requested generation/purpose.
 - Produces: `load_revocations(source_root) -> dict[str, RevocationRecord]`, `require_generation_active(...) -> None`, `historical_replay_report(report) -> dict[str, object]`.
 
-- [ ] **Step 1: Write failing revocation and copied-attestation tests**
+- [x] **Step 1: Write failing revocation and copied-attestation tests**
 
 ```python
 def test_v1_phase1a_and_attestation_are_rejected_by_current_entrypoints(self):
@@ -110,7 +110,7 @@ def test_historical_replay_cannot_recover_qualification_semantics(self):
     self.assertNotIn("phase1b_eligible", result)
 ```
 
-- [ ] **Step 2: Run the focused tests and confirm the old behavior fails**
+- [x] **Step 2: Run the focused tests and confirm the old behavior fails**
 
 Run:
 
@@ -124,7 +124,7 @@ python3 -m unittest discover \
 
 Expected: FAIL because no revocation parser exists and current CLI still permits v1.
 
-- [ ] **Step 3: Add the strict revocation record and fail-closed parser**
+- [x] **Step 3: Add the strict revocation record and fail-closed parser**
 
 The registry contains exactly:
 
@@ -173,7 +173,7 @@ def require_generation_active(
 
 The parser computes `record_digest` from the record without that field; it does not trust a Producer-provided digest.
 
-- [ ] **Step 4: Make old commands fail closed and add explicit historical replay**
+- [x] **Step 4: Make old commands fail closed and add explicit historical replay**
 
 `phase1a`, `verify-attestation` and ambiguous `preflight` call `require_generation_active("ghb-calibration-v1", ...)` before reading state. Add:
 
@@ -183,7 +183,7 @@ historical-replay --source-root PATH --state-root PATH
 
 Historical replay may execute the preserved v1 code but always wraps its output through `historical_replay_report()`. Copying a v1 Attestation into a v2 directory must still return `generation_revoked`.
 
-- [ ] **Step 5: Run v1/v2 revocation tests**
+- [x] **Step 5: Run v1/v2 revocation tests**
 
 Run:
 
@@ -197,7 +197,7 @@ python3 -m unittest \
 
 Expected: PASS; no current command emits `phase1b_eligible` for v1.
 
-- [ ] **Step 6: Commit the mechanical revocation**
+- [x] **Step 6: Commit the mechanical revocation**
 
 ```bash
 git add experiments/generic-harness-benchmark/calibration/governance \

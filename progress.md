@@ -5,10 +5,10 @@
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
 - Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
-- Phase 1A v2 implementation: `task-0-starting`
+- Phase 1A v2 implementation: `task-0-complete-task-1-starting`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 按方案 1 执行 Task 0；通过 TDD 和独立审查后继续 Task 1。
+- Next Action: 执行 Task 1：版本化四个 Schema family，并实现 formal generation write-once 状态机。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | in_progress | Task 0–11 已获授权，Task 0 启动中 |
+| implementation | in_progress | Task 0 已通过修复轮与独立复审；Task 1 启动中 |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 
@@ -35,7 +35,7 @@
 | `task_plan.md` | replace active state | 新 plan-only Requirement/Scenario/Verification |
 | `findings.md` | replace active findings | 合并审核判断、实施决策和剩余风险 |
 | `progress.md` | replace active progress | 记录计划产出与未授权边界 |
-| `experiments/generic-harness-benchmark/` | pending implementation | 按 Task 0–11 逐步修改并逐任务审查 |
+| `experiments/generic-harness-benchmark/` | in-progress implementation | Task 0 v1 revocation 完成；Task 1–11 待执行 |
 
 ## Validation
 
@@ -49,12 +49,14 @@
 | Knowledge Promotion validator | pass | self-check 中 strict row=`none` |
 | Source workflow self-check | pass | 127 tests、正反 eval、临时 full overlay 和 archive hygiene；仅既有 legacy warning |
 | Markdown/diff checks | pass | self-check 内 `git diff --check` exit 0 |
+| Task 0 TDD | pass | RED 4 failures + 5 errors；修复轮 RED 11 failures；GREEN 103/103 |
+| Task 0 independent review | pass | 2 Important 在 round 1 全部 addressed；无新 finding |
 
 ## Requirement Reconciliation
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
-| P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Tasks 0、2、3 | implementation-in-progress |
+| P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Task 0 complete；Tasks 2–3 pending | implementation-in-progress |
 | P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1、4、7、8 | pending |
 | P7 | 保持低税、后置平台和 Phase 1B | 边界持续生效 | enforced |
 | P8 | TDD、文件、接口、命令、预期、commit | 方案 1 已启动 | implementation-in-progress |
@@ -77,7 +79,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | 高风险实现按任务生成代码差异后，由不同代理执行规格与质量审查；当前 Task 0 尚未形成待审 diff |
+| Reason | 每个 Task 的实现差异由 SDD 独立审查代理复核；Task 0 已完成一轮 finding 修复与 scoped re-review |
 | Authorization scope | task |
 | Authorization source | user message: 选择方案1 |
 | Start required | no |
@@ -93,10 +95,10 @@
 | Packet validator command | not-needed |
 | Packet validator exit code | not-needed |
 | Packet validator artifact | not-needed |
-| Review focus | plan-coverage |
+| Review focus | per-task-spec-and-quality |
 | Secret handling | metadata-only |
-| Verdict | not-needed |
-| Disposition | local-self-review |
+| Verdict | task-0-approved |
+| Disposition | continue-task-1 |
 | Fallback | 每个 Task 的审查记录进入 SDD ledger；审查未通过则由新的实现回合修复后重审 |
 
 ## Final Evidence Ledger

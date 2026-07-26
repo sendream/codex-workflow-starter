@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 实施 | in_progress | 当前从 Task 0 的 v1 机械撤销开始 |
+| 8. Task 0–11 实施 | in_progress | Task 0 完成并通过独立复审；Task 1 启动 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -102,4 +102,4 @@
 
 ## Next Action
 
-执行 Task 0，完成 TDD、独立代码审查和本地 commit 后继续 Task 1；遇到真实阻断才停下。
+执行 Task 1，完成 Schema v2、formal generation write-once 的 TDD、独立代码审查和本地 commit；遇到真实阻断才停下。
