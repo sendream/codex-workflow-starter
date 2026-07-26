@@ -61,7 +61,7 @@
 |---|---|---|---|---|---|
 | P-A1 | P-S1 | negative | `rg`/计划审阅 | Task 0 为 v1 revocation，旧入口 fail-closed | pass |
 | P-A2 | P-S2 | boundary | `rg`/计划审阅 | Runtime Closure 与 one-case-one-namespace 均有精确合同 | pass |
-| P-A3 | P-S3 | negative | 无上下文安全审查 | 威胁边界、发布崩溃语义、Closure、Run Lease 与 Attestation 消费合同闭合 | blocked |
+| P-A3 | P-S3 | negative | 规格复审 + 计划一致性审查 | 规格已闭合；Tasks 1/8 的接口、RED、Closure-only Attestation 仍待独立计划审查 | pending |
 | P-A4 | P-S4 | negative | `rg`/计划审阅 | Snapshot/Broker/RPC/resource provenance 有测试与停止语义 | pass |
 | P-A5 | P-S5 | positive | `rg`/计划审阅 | Critical Oracle、Mutation 和 v2 report 均保持 M0=false/Phase 1B blocked | pass |
 | P-A6 | P-S6 | boundary | placeholder/interface/range scan | 无计划失败占位符；不实施越界组件 | pass |
@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 实施 | paused | Task 0 完成；方案 1A 规格已修订，等待 scoped 无上下文复审和 Tasks 1/8 改写 |
+| 8. Task 0–11 实施 | paused | Task 0 完成；方案 1A 规格已 APPROVE，Tasks 1/8 已改写并等待无上下文计划审查 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -88,6 +88,7 @@
 | phase1a-hardening-spec-review-2 | `d5fac953af11a64928ee10862ed0434925b413ed` | conditional-pass | Authority/Leaf、I2、write-once、Host Audit、resource provenance | Tasks 1、3–5、7–8 |
 | external-hardening-review-3 | `d5fac953af11a64928ee10862ed0434925b413ed` | conditional-pass | Runtime Closure、Fresh Executor、v1 Task 0、root drift | Tasks 0、2–3；根状态归档切换 |
 | formal-namespace-fresh-review | `6e90ad15fdd6da22a181e1dfe4376783a095fdc8` | block | threat boundary、publisher/crash、Closure、Run Lease、Task 1/8 | 等待用户选择 Host TCB 或 privileged broker 边界 |
+| formal-namespace-1a-spec-rereview | `58227d7e1e953afa76b5d3e70c88277b1a9f35be` | approve | 8 个规格 finding 全部 addressed；无新 Critical/Important | writing-plans 改写 Tasks 1/8 |
 
 ## Final Evidence Ledger
 
@@ -103,4 +104,4 @@
 
 ## Next Action
 
-对方案 1A 修订后的 Hardening §3.2.1–3.2.3 做 scoped 无上下文复审；规格通过后使用 writing-plans 改写 Tasks 1/8，并再次做计划一致性审核。
+对改写后的 Tasks 1/8 和方案 1A 规格做新的无上下文计划一致性审核；APPROVE 后恢复 Task 1 TDD。

@@ -25,7 +25,7 @@
 | P-F14 | 在同 UID 攻击者可修改 held parent 的前提下，Linux 普通目录不存在可证明的原子 `mkdir+fd`；随机 staging 仍有 `mkdirat→openat` identity bootstrap 竞态。 | Round 3：generation/run 确定性替换复现；WSL2 6.6/glibc 2.39 对 `mkdirat`、`openat2`、`O_TMPFILE`、`open_tree`、namespace/EXDEV 的机械探测 | 用户选择 regular-file Formal Namespace；规格 §3.2.1–3.2.3 已沉淀 |
 | P-F15 | regular-file 规格一面假设同 UID writer 可修改 parent，一面排除其可重新打开 trusted root 的能力，威胁边界不自洽。 | HEAD `6e90ad1` 无上下文安全审查；本地对权限和 held-FD 合同复核 | 用户确认方案 1A：Candidate/残留 Candidate 是攻击面；任意同 UID Host writer 进入 TCB |
 | P-F16 | temp+pathname-link 未保证发布 held inode；崩溃会留下无法稳定分类的 temp/双链接状态，现有同内容重放还与规格相反。 | `shared/canonical.py` 发布路径与 Hardening §3.2.1 对照 | §3.2.1 已改为 direct-final `openat(O_CREAT|O_EXCL|O_NOFOLLOW)` 和逐 crash-point 状态 |
-| P-F17 | Closure 未明确 lock、generation index 自身、reservation、外部 Attestation 的精确集合关系，Task 8 仍可绕过 generation index。 | Hardening §3.2.2、实施计划 Tasks 1/8 | §3.2.3 已冻结集合公式与外部 Attestation；实施计划仍待修订 |
+| P-F17 | Closure 未明确 lock、generation index 自身、reservation、外部 Attestation 的精确集合关系，Task 8 仍可绕过 generation index。 | Hardening §3.2.2、实施计划 Tasks 1/8 | §3.2.3 已冻结集合公式；Tasks 1/8 已改为 held-root rebuild 与外部 Attestation，待计划复审 |
 | P-F18 | 磁盘上的 reservation 无法区分原进程续跑与重启恢复，“中断后不得恢复”缺少不可重建的进程内能力。 | Hardening §3.2.2 状态机审查 | §3.2.2 已加入 session-bound `RunLease`；重启仅可归为 poisoned |
 | P-F19 | 允许标识符包含分隔符会产生文件名碰撞，组合长度也可超过常见 `NAME_MAX`。 | Formal Namespace 文件名合同的构造性反例 | §3.2.1 已改为完整 SHA-256 key，并要求 `_PC_NAME_MAX` 预检 |
 

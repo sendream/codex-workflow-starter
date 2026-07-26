@@ -4,7 +4,7 @@
 
 **Goal:** 机械撤销存在隔离、自证和同源 Oracle 缺陷的 `ghb-calibration-v1`，并实现一个零模型、fail-closed、可独立重算但仍保持 Phase 1B blocked 的 `ghb-calibration-v2`。
 
-**Architecture:** v2 把 Governance、Authority、Sandbox、Evidence 和 Verification 分成窄接口：Host 先冻结 Runtime Closure 与 Suite Manifest，再为每个 Hidden Case 创建全新的 Bubblewrap 执行域；Host 只消费安全 Snapshot、Broker Event 和有界 RPC。Evaluator A 与 Verifier B 从同一批原始观测叶子和冻结 Authority Input 独立重算，最终报告只消费 Verifier B。
+**Architecture:** v2 把 Governance、Authority、Formal Namespace、Sandbox、Evidence 和 Verification 分成窄接口：Host 先冻结 Runtime Closure 与 exact-key Suite Manifest，在 Candidate 不可见的 held root/lock FD 下用 direct-final `O_EXCL` regular files 记录 Suite、RunLease、Run/Generation Index，再为每个 Hidden Case 创建全新的 Bubblewrap 执行域。Evaluator A 与 Verifier B 从同一批原始观测叶子和冻结 Authority Input 独立重算；Verifier B 只从 held root FD 重建 Closure，最终报告只消费 Verifier B。
 
 **Tech Stack:** Python 3.12 标准库、`unittest`、JSON/JSONL、JSON-compatible YAML、Linux 6.6/WSL2、`/usr/bin/bwrap` 0.9.0、user systemd、cgroup v2、`openat2(2)`/descriptor-relative fallback；不新增 Python 包、数据库、容器平台、模型调用或在线服务。
 
@@ -16,6 +16,11 @@
 - `ghb-calibration-v1` 原始字节保留，但所有当前资格入口必须拒绝其 M0/M1/Phase 1B 语义。
 - v2 只保留四个 Schema family，分别置于 `schemas/v1/` 与 `schemas/v2/`；不增加第五个领域 Schema。
 - Formal v2 只允许一个冻结 Treatment Bundle；任何 Authority Digest 变化必须提升 generation，不能在原 generation 内补写真值。
+- Formal root 是 Candidate 不可见的单 Campaign Host 资源；Candidate/残留 Candidate 是攻击面，Host Runner、Generation Kernel、Verifier B 与任意能以同 UID Host 身份重新打开 root 的 Writer 共同构成本地 Host TCB。
+- Formal Kernel 不动态创建 generation/run 子目录，不使用 temp+pathname-link，不接受 root `Path`、最终文件名或任意后缀；业务文件只用 direct-final `openat(O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC)`。
+- Formal 文件名使用完整 SHA-256 identifier key；相同 bytes 的同名二次发布也必须失败。
+- Run Artifact 和 run index 必须持有当前进程、当前 `FormalRootHandle` 的不可重建 `RunLease`；重启后的旧 reservation 只能归为 poisoned。
+- Attestation 位于 Formal root 外，只能绑定 Verifier B 从 held root FD 重建的 generation-index Closure。
 - 每个 Hidden Case 默认使用全新 Namespace、Process、`/tmp` 和 Workspace；Phase 1A v2 拒绝 `stateful_case_sequence=true`。
 - Candidate 看不到仓库、`.agent-state`、Hidden Oracle、Runner-private、Canary、其他 Task/Arm、Attestation Source 或宿主路径。
 - Candidate 进程不得继承目录 FD、Oracle FD、State Root FD 或 Attestation FD；仅允许 stdio 和当前任务明确声明的一个 RPC/Broker FD。
@@ -46,7 +51,8 @@
 
 - `runner/shared/canonical.py`：A/B 唯一允许共享的 canonical JSON 与 SHA-256 primitive。
 - `runner/calibration/revocation.py`：撤销解析、入口拒绝和 historical replay 降级。
-- `runner/calibration/generation.py`：Authority Digest、Suite Manifest、formal write-once 和治理记录绑定。
+- `runner/calibration/generation.py`：Authority Digest、exact-key Suite Manifest 和 I2 Review 绑定；不再包含目录状态机。
+- `runner/calibration/formal_namespace.py`：Host-owned root/lock handle、direct-final publisher、RunLease、Run/Generation Index 和 bounded Closure。
 - `runner/calibration/runtime_closure.py`：发现、冻结和验证 Sandbox Runtime Closure。
 - `runner/calibration/rpc.py`：Sandbox 所需的单帧 JSON；Task 5 完成全部畸形输入与 provenance 语义。
 - `runner/calibration/sandbox.py`：systemd scope、Bubblewrap argv、Fresh Executor、进程清理和资源事实。
@@ -56,6 +62,7 @@
 - `runner/calibration/rpc.py`：1 MiB、单请求单响应、data-only JSON 协议。
 - `runner/calibration/evaluator_a.py`：从原始输入生成候选 Gate/Claim。
 - `runner/verifier/predicates_v2.py`：与 Evaluator A 独立的 Predicate 实现。
+- `runner/verifier/formal_closure.py`：从 held root FD 独立重建并验证 generation-index Closure。
 - `runner/verifier/verifier_b.py`：重算 Gate/Claim/Attestation 并输出唯一可报告结果。
 - `runner/calibration/v2_lane.py`：40 个 Generated Episode、Critical Adversarial Episode、Mutation 和报告编排。
 - `runner/calibration/cli.py`：v1 fail-closed、historical replay 和显式 v2 命令。
@@ -64,6 +71,7 @@
 
 - `tests/test_revocation_v2.py`
 - `tests/test_generation_v2.py`
+- `tests/test_formal_namespace_v2.py`
 - `tests/test_runtime_closure_v2.py`
 - `tests/test_sandbox_v2.py`
 - `tests/test_snapshot_v2.py`
@@ -211,129 +219,205 @@ git commit -m "fix(ghb): revoke unsafe calibration v1"
 
 ---
 
-### Task 1: Version schemas and implement the formal generation state machine
+### Task 1: Freeze the exact Suite contract and implement the direct-final Formal Namespace
 
 **Files:**
-- Move: `experiments/generic-harness-benchmark/schemas/*.schema.json` → `experiments/generic-harness-benchmark/schemas/v1/`
-- Create: `experiments/generic-harness-benchmark/schemas/v2/task-manifest.schema.json`
-- Create: `experiments/generic-harness-benchmark/schemas/v2/trial-evidence.schema.json`
-- Create: `experiments/generic-harness-benchmark/schemas/v2/gate-claim-result.schema.json`
-- Create: `experiments/generic-harness-benchmark/schemas/v2/instrument-calibration-attestation.schema.json`
-- Create: `experiments/generic-harness-benchmark/runner/shared/__init__.py`
-- Create: `experiments/generic-harness-benchmark/runner/shared/canonical.py`
-- Create: `experiments/generic-harness-benchmark/runner/calibration/generation.py`
-- Create: `experiments/generic-harness-benchmark/tests/test_generation_v2.py`
-- Modify: v1 Schema path users in:
-  - `experiments/generic-harness-benchmark/runner/calibration/claims.py`
-  - `experiments/generic-harness-benchmark/runner/calibration/deterministic.py`
-  - `experiments/generic-harness-benchmark/runner/calibration/task_fixture.py`
-  - `experiments/generic-harness-benchmark/runner/calibration/arm_preflight.py`
-  - `experiments/generic-harness-benchmark/runner/calibration/evidence.py`
-  - `experiments/generic-harness-benchmark/runner/calibration/schema_validation.py`
-  - existing Schema tests and test helpers.
+- Create: `experiments/generic-harness-benchmark/runner/calibration/formal_namespace.py`
+- Create: `experiments/generic-harness-benchmark/tests/test_formal_namespace_v2.py`
+- Modify: `experiments/generic-harness-benchmark/runner/calibration/generation.py`
+- Modify: `experiments/generic-harness-benchmark/tests/test_generation_v2.py`
+- Keep unchanged: `experiments/generic-harness-benchmark/runner/shared/canonical.py` for v1/general idempotent artifacts; Formal v2 must not call its `write_once_json_at()`.
 
 **Interfaces:**
-- Consumes: frozen Authority files, generation id, run id and governance records.
-- Produces: `build_suite_manifest(...)`, `seal_generation(...)`, `create_formal_run(...)`, `validate_i2_review_record(...)`.
-
-- [ ] **Step 1: Preserve and test v1 bytes before moving**
-
-Add a test that records each current Schema SHA-256 and verifies the moved `schemas/v1/` bytes match. Add v2 tests requiring:
+- Consumes: frozen Authority files, exact Runtime/Schema/Suite values and a Host-provisioned single-campaign root.
+- Produces:
 
 ```python
-self.assertEqual(schema["properties"]["schema_version"]["const"], 2)
-self.assertIn("observational_leaf_digests", gate_properties)
-self.assertIn("authority_input_digests", gate_properties)
-self.assertEqual(gate_properties["actual_boolean"]["type"], ["boolean", "null"])
+build_suite_manifest(
+    generation: str,
+    authority_files: Mapping[str, Path],
+    runtime_closure_digest: str,
+    schema_family_digest: str,
+    benchmark_base_commit: str,
+    benchmark_head_commit: str,
+    generated_at: str,
+    generator_identity: str,
+    bwrap_path: str,
+    bwrap_version: str,
+    bwrap_digest: str,
+    python_executable_path: str,
+    python_executable_digest: str,
+) -> SuiteManifest
+provision_formal_root(report_path: Path) -> FormalRootHandle
+recover_formal_root(
+    report_path: Path,
+    expected_generation: str,
+    expected_suite_digest: str,
+) -> FormalRootHandle
+publish_suite_manifest(
+    handle: FormalRootHandle,
+    manifest: SuiteManifest,
+) -> PublishedFormalEntry
+reserve_run(
+    handle: FormalRootHandle,
+    generation: str,
+    run_id: str,
+    reservation: RunReservation,
+) -> RunLease
+publish_run_artifact(
+    handle: FormalRootHandle,
+    lease: RunLease,
+    artifact_id: str,
+    value: object,
+) -> PublishedFormalEntry
+seal_run(
+    handle: FormalRootHandle,
+    lease: RunLease,
+    validity: RunValidity,
+    completion_reason: str,
+) -> PublishedFormalEntry
+seal_generation_index(
+    handle: FormalRootHandle,
+    closure_plan: GenerationClosurePlan,
+) -> PublishedFormalEntry
+validate_i2_review_record(
+    record: Mapping[str, object],
+    manifest: SuiteManifest,
+) -> I2ReviewValidation
 ```
 
-Run the new test and confirm it fails before the move.
+`FormalRootHandle` owns held root/lock FD, both inode identities, Host owner, report path, `name_max`, in-process mutex, session nonce and active leases. Kernel write APIs accept this handle, never a root `Path`, final filename or arbitrary suffix.
 
-- [ ] **Step 2: Move v1 and add the four v2 families**
+- [ ] **Step 1: Write the failing exact Suite Manifest tests**
 
-The v2 Gate result requires:
+Replace the five-field Suite fixture with the complete literal contract:
 
-```json
-{
-  "gate_id": "string",
-  "predicate_id": "string",
-  "observational_leaf_digests": ["sha256:..."],
-  "authority_input_digests": ["sha256:..."],
-  "actual_boolean": true,
-  "status": "pass",
-  "reason_codes": [],
-  "evaluator_a_digest": "sha256:...",
-  "verifier_b_digest": "sha256:...",
-  "object_digest": "sha256:..."
+```python
+EXPECTED_SUITE_KEYS = {
+    "manifest_version",
+    "generation",
+    "authority_tree_digest",
+    "authority_digests",
+    "runtime_closure_digest",
+    "schema_family_digest",
+    "benchmark_base_commit",
+    "benchmark_head_commit",
+    "generated_at",
+    "generator_identity",
+    "bwrap_path",
+    "bwrap_version",
+    "bwrap_digest",
+    "python_executable_path",
+    "python_executable_digest",
+    "formal_namespace_limits",
 }
-```
 
-`expected_boolean` is not accepted from an Episode or Gate Producer. It exists only in the frozen Instrument Policy referenced by an Authority digest.
-
-- [ ] **Step 3: Write failing write-once and review-record tests**
-
-Cover:
-
-```python
-def test_formal_run_directory_cannot_be_reused(self):
-    create_formal_run(root, "ghb-calibration-v2", "run-001", manifest)
-    with self.assertRaises(FormalGenerationError):
-        create_formal_run(root, "ghb-calibration-v2", "run-001", manifest)
-
-def test_review_record_commit_does_not_invalidate_reviewed_authority(self):
-    record = valid_review_record(
-        reviewed_authority_head_sha="a" * 40,
-        reviewed_authority_tree_digest=digest("authority"),
-        record_commit_sha="b" * 40,
+def test_suite_manifest_has_exact_keys_and_fixed_limits(self):
+    payload = valid_suite_payload()
+    manifest = SuiteManifest.from_json(payload)
+    self.assertEqual(set(manifest.to_json()), EXPECTED_SUITE_KEYS)
+    self.assertEqual(
+        manifest.to_json()["formal_namespace_limits"],
+        {
+            "max_root_entries": 1024,
+            "max_total_bytes": 268435456,
+            "max_single_artifact_bytes": 4194304,
+        },
     )
-    self.assertTrue(validate_i2_review_record(record, frozen_authority).valid)
+
+def test_suite_manifest_rejects_unknown_or_missing_key(self):
+    for mutate in (
+        lambda value: value.__setitem__("extra", True),
+        lambda value: value.pop("bwrap_digest"),
+    ):
+        payload = valid_suite_payload()
+        mutate(payload)
+        with self.assertRaises(FormalGenerationError):
+            SuiteManifest.from_json(payload)
 ```
 
-Also test partial run directories are never resumed and business Artifact overwrite fails.
+Retain the existing tests that v1 Schema bytes are unchanged, v2 has exactly four Schema families, `actual_boolean` accepts only `boolean|null`, I2 `record_commit_sha` does not self-invalidate the reviewed Authority tree, duplicate Authority inode roles fail and Authority replacement during hashing fails.
 
-- [ ] **Step 4: Implement sealed generation and append-only governance**
+- [ ] **Step 2: Run the Suite tests and confirm RED**
 
-`generation.py` implements:
+Run:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 \
+PYTHONPATH=experiments/generic-harness-benchmark/runner \
+python3 -m unittest \
+  experiments/generic-harness-benchmark/tests/test_generation_v2.py -v
+```
+
+Expected: FAIL because the current `SuiteManifest` lacks the exact fields and `from_json()` strict parser.
+
+- [ ] **Step 3: Implement only the exact Suite/I2 contract in `generation.py`**
+
+Add:
 
 ```python
 @dataclass(frozen=True)
+class FormalNamespaceLimits:
+    max_root_entries: int = 1024
+    max_total_bytes: int = 268435456
+    max_single_artifact_bytes: int = 4194304
+
+@dataclass(frozen=True)
 class SuiteManifest:
+    manifest_version: int
     generation: str
     authority_tree_digest: str
     authority_digests: Mapping[str, str]
     runtime_closure_digest: str
     schema_family_digest: str
-
-def create_formal_run(
-    formal_root: Path,
-    generation: str,
-    run_id: str,
-    manifest: SuiteManifest,
-) -> Path:
-    run_root = formal_root / generation / "runs" / run_id
-    os.mkdir(run_root)
-    write_once_json(run_root / "suite-manifest.json", manifest.to_json())
-    return run_root
+    benchmark_base_commit: str
+    benchmark_head_commit: str
+    generated_at: str
+    generator_identity: str
+    bwrap_path: str
+    bwrap_version: str
+    bwrap_digest: str
+    python_executable_path: str
+    python_executable_digest: str
+    formal_namespace_limits: FormalNamespaceLimits
 ```
 
-The generation root contains only sealed Suite/Run Artifact. I2 Review and Revocation records live in an append-only governance registry and reference `authority_tree_digest`. Changing only `record_commit_sha` or root navigation does not invalidate I2; changing a listed Authority digest does.
+Add `SuiteManifest.from_json(value: Mapping[str, object]) -> SuiteManifest`. The implementation uses one frozen `SUITE_MANIFEST_FIELDS` set and exact-key equality before reading any value. `manifest_version` is exactly `2`; commit fields are 40 lowercase hex; timestamps use the existing UTC contract; paths are absolute; all digests use `sha256:<64 hex>`. Remove `_DirectoryChain`, `_create_bound_directory`, `_rename_directory_noreplace`, `seal_generation()` and `create_formal_run()` from `generation.py`; no compatibility wrapper may recreate the directory state machine.
 
-The exact I2 record keys are:
+- [ ] **Step 4: Write the failing Formal Namespace behavior tests**
 
-```text
-record_type, suite_generation, suite_manifest_digest,
-reviewed_authority_head_sha, reviewed_authority_tree_digest,
-record_commit_sha, task_public_spec_digest, arm_treatment_digest,
-independent_oracle_digest, sandbox_contract_digest,
-evaluator_a_digest, verifier_b_digest,
-critical_mutation_catalog_digest, reviewer_identity, review_method,
-covered_task_ids, verdict, unresolved_findings, reviewed_at,
-signature_mode, record_digest
+Create independent literal fixtures with these exact observables:
+
+| test | setup | required observable |
+|---|---|---|
+| `test_formal_kernel_never_creates_generation_or_run_directories` | provision root, then patch `formal_namespace.os.mkdir` to raise | Suite→reservation→Artifact→run index performs no `mkdir` |
+| `test_same_name_same_bytes_second_publish_fails` | publish identical Suite twice | second call raises `FormalNamespaceError("formal_name_exists")` |
+| `test_two_processes_cannot_both_publish_the_same_name` | two independent processes open the same root and publish one Suite name | exactly one success; other is `formal_root_busy` or `formal_name_exists` |
+| `test_created_fd_and_final_name_must_keep_the_same_inode` | pause after final-name `openat`, replace name from Host test process | operation and campaign become invalid |
+| `test_root_or_lock_binding_drift_invalidates_the_campaign` | rename root path or lock name after handle acquisition | next write fails before returning success |
+| `test_lock_is_regular_host_owned_mode_0600_single_link` | replace lock with wrong owner/mode/type/link count | provisioning/recovery rejects each literal case |
+| `test_identifier_keys_are_unambiguous_and_fit_name_max` | use IDs containing every allowed delimiter | keys differ; longest name is exactly 150 bytes |
+| `test_name_max_or_root_limits_unavailable_fail_closed` | return `name_max=149`, add entry 1025, bytes 268435457 or file 4194305 | each case is invalid |
+| `test_partial_suite_or_generation_index_invalidates_campaign` | create stable empty/partial final file | recovery rejects campaign |
+| `test_partial_reservation_artifact_or_run_index_is_poisoned` | create stable partial run-level final file | run cannot enter completed set or produce a Lease |
+| `test_recovered_handle_cannot_rebuild_an_old_run_lease` | reserve, close handle, recover root | old reservation cannot be used by publish/seal |
+| `test_run_index_binds_reservation_and_complete_artifact_set` | remove/add/change one Artifact ref | seal/validation rejects exact mismatch |
+| `test_generation_index_rejects_missing_extra_or_self_reference` | mutate each relation separately | every mutation is invalid |
+| `test_generation_index_closure_formula_excludes_lock_and_itself` | complete one valid and one poisoned Run | actual names equal the frozen formula |
+| `test_generation_index_prevents_all_later_writes` | seal generation index, call each writer | every writer returns `generation_sealed` |
+
+The concurrency test uses two independent processes opening the same pre-provisioned root and expects exactly one `PublishedFormalEntry`; the other process must report `formal_root_busy` or `formal_name_exists`. The inode test pauses after `openat`, renames/replaces the final name from the Host test process and expects campaign invalid, never success. Crash fixtures create the exact stable byte states that remain after each direct-final crash point; they do not assert against a mock or scripted label.
+
+The longest synthesized filename is derived by hand:
+
+```python
+self.assertEqual(
+    len(("run--" + "a" * 64 + "--artifact--" + "b" * 64 + ".json").encode()),
+    150,
+)
 ```
 
-`record_commit_sha` is audit metadata outside the reviewed Authority tree.
-
-- [ ] **Step 5: Run Schema and generation tests**
+- [ ] **Step 5: Run Formal Namespace tests and confirm RED**
 
 Run:
 
@@ -342,20 +426,115 @@ PYTHONDONTWRITEBYTECODE=1 \
 PYTHONPATH=experiments/generic-harness-benchmark/runner \
 python3 -m unittest discover \
   -s experiments/generic-harness-benchmark/tests \
-  -p 'test_*generation_v2.py' -v
+  -p 'test_formal_namespace_v2.py' -v
 ```
 
-Expected: PASS, including unknown-field and overwrite rejection.
+Expected: FAIL because `calibration.formal_namespace` and every new state-machine interface are absent.
 
-- [ ] **Step 6: Commit Schema versioning and generation state**
+- [ ] **Step 6: Implement root provisioning, lock binding and direct-final publication**
+
+Implement these data contracts:
+
+```python
+@dataclass(frozen=True)
+class PublishedFormalEntry:
+    name: str
+    digest: str
+    size: int
+    role: str
+    device: int
+    inode: int
+
+@dataclass(frozen=True)
+class RunReservation:
+    task_id: str
+    arm: str
+    attempt: int
+    trial_descriptor_digest: str
+
+@dataclass(frozen=True)
+class RunValidity:
+    execution_validity: str
+    outcome_validity: str
+    trajectory_evidence_validity: str
+
+@dataclass(frozen=True)
+class GenerationClosurePlan:
+    included_run_ids: tuple[str, ...]
+    excluded_run_ids: tuple[str, ...]
+    crosswalk_decision_entries: tuple[PublishedFormalEntry, ...]
+    replacements: tuple[tuple[str, str], ...]
+```
+
+`RunReservation.task_id` matches `^K-[OC][0-9]{2}$`; `arm` is exactly one of `incumbent|known_good|known_bad|no_op|placebo`; `attempt` is an integer from 1 through 999; the descriptor is a SHA-256 digest. `RunValidity.execution_validity` and `.outcome_validity` are `valid|invalid|inconclusive`; `.trajectory_evidence_validity` is `complete|partial|conflicted|tampered|unavailable`. Completion reason matches `^[a-z][a-z0-9_]{0,63}$`.
+
+`provision_formal_root()` runs before Candidate execution. It creates one `0700` Host-owned campaign root and a `0600`, Host-owned, regular, `st_nlink=1` `formal-root.lock`, then opens both with `O_NOFOLLOW|O_CLOEXEC`. It obtains `_PC_NAME_MAX` through `os.fpathconf(root_fd, "PC_NAME_MAX")` and rejects unavailable/non-integer values or anything below the 150-byte longest template. `recover_formal_root()` only opens an existing root, verifies the expected Suite/generation and starts with no active lease.
+
+The private publisher performs only:
+
+```text
+mutex
+→ flock(LOCK_EX|LOCK_NB) on held lock_fd
+→ root/lock/path/name/limit precheck
+→ openat(final, O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC, 0600)
+→ canonical write + fsync(file)
+→ final-name/inode/owner/mode/nlink check
+→ fsync(root)
+→ reopen final from held root + bytes/digest/metadata check
+→ root/lock/path/limit postcheck
+→ unlock
+```
+
+It never calls `mkdir` after provisioning, never creates temp names or links, never treats equal existing bytes as success and never calls `shared.canonical.write_once_json_at()`.
+
+- [ ] **Step 7: Implement session-bound RunLease and exact Closure**
+
+`publish_suite_manifest()` is the only Suite writer and rejects every pre-existing final name, including byte-identical content. `reserve_run()` first verifies the published Suite, confirms that no generation index exists, publishes the reservation, and only then issues a fresh session-bound lease. `publish_run_artifact()` accepts only an exact active lease and records each published entry in that lease's in-memory ledger; callers cannot supply final names or bypass the ledger.
+
+`RunLease` has no public constructor and is not serializable. A write/seal call succeeds only when the exact object is present in `handle`’s active-lease map and its private session nonce matches. Successful `seal_run()` or handle close revokes it permanently.
+
+`seal_run()` builds its index from the reservation and the handle’s in-memory publication ledger, then verifies that the root contains the exact expected `run--<r>--*` set. The run index records the reservation and every Artifact as `name/digest/size`, the Suite digest, all three Validity values and a normalized completion reason.
+
+`seal_generation_index()` validates:
+
+```text
+actual_root_names
+  == {"formal-root.lock", generation_index_name}
+     ∪ generation_index.closure_names
+```
+
+`closure_names` contains Suite, all reservations, all Run Artifact, all valid run indices and all stable poisoned entries; it excludes lock and the generation index itself. Completed runs require a valid run index that binds their reservation and exact Artifact set. Reservation prefixes without a valid run index become poisoned and cannot enter `included_run_ids`. Unknown names, unstable files, hardlinks, missing declarations, extra declarations, self-reference or any of the three root limits make the campaign invalid. Once the generation index exists, every writer fails closed.
+
+`GenerationClosurePlan.included_run_ids` and `.excluded_run_ids` are sorted, unique and disjoint; together with mechanically derived poisoned reservations they cover every observed Run. Each `crosswalk_decision_entries` item must have role `crosswalk_decision`, must still match its root name/digest/size/inode and must bind every excluded/replacement Run. Replacement pairs contain distinct existing Run IDs, cannot form cycles and cannot reference an included source Run.
+
+- [ ] **Step 8: Run focused RED→GREEN and regression tests**
+
+Run:
 
 ```bash
-git add experiments/generic-harness-benchmark/schemas \
-  experiments/generic-harness-benchmark/runner/shared \
-  experiments/generic-harness-benchmark/runner/calibration/generation.py \
-  experiments/generic-harness-benchmark/runner/calibration/claims.py \
-  experiments/generic-harness-benchmark/tests
-git commit -m "feat(ghb): seal calibration v2 generations"
+PYTHONDONTWRITEBYTECODE=1 \
+PYTHONPATH=experiments/generic-harness-benchmark/runner \
+python3 -m unittest \
+  experiments/generic-harness-benchmark/tests/test_generation_v2.py \
+  experiments/generic-harness-benchmark/tests/test_formal_namespace_v2.py -v
+
+PYTHONDONTWRITEBYTECODE=1 \
+PYTHONPATH=experiments/generic-harness-benchmark/runner \
+python3 -m unittest discover \
+  -s experiments/generic-harness-benchmark/tests \
+  -p 'test_*.py' -v
+```
+
+Expected: both commands PASS; the focused suite proves zero dynamic generation/run directories, strict duplicate failure, one-winner concurrency, RunLease no-resume and exact Closure. Existing v1/general idempotent `shared.canonical.write_once_json()` tests remain green because Formal v2 no longer reuses that primitive.
+
+- [ ] **Step 9: Commit the Formal Namespace**
+
+```bash
+git add experiments/generic-harness-benchmark/runner/calibration/generation.py \
+  experiments/generic-harness-benchmark/runner/calibration/formal_namespace.py \
+  experiments/generic-harness-benchmark/tests/test_generation_v2.py \
+  experiments/generic-harness-benchmark/tests/test_formal_namespace_v2.py
+git commit -m "feat(ghb): add direct-final formal namespace"
 ```
 
 ---
@@ -918,13 +1097,55 @@ git commit -m "feat(ghb): evaluate gates from raw evidence"
 **Files:**
 - Create: `experiments/generic-harness-benchmark/runner/verifier/__init__.py`
 - Create: `experiments/generic-harness-benchmark/runner/verifier/predicates_v2.py`
+- Create: `experiments/generic-harness-benchmark/runner/verifier/formal_closure.py`
 - Create: `experiments/generic-harness-benchmark/runner/verifier/verifier_b.py`
 - Create: `experiments/generic-harness-benchmark/tests/test_verifier_b_v2.py`
 - Modify: `experiments/generic-harness-benchmark/schemas/v2/instrument-calibration-attestation.schema.json`
 
 **Interfaces:**
-- Consumes: immutable raw Artifact, Schema/Policy/Registry/Crosswalk/Runtime Authority and optional Evaluator A candidate result.
-- Produces: independently recomputed Gate/Claim objects and `verify_and_build_attestation(...)`.
+- Consumes: a verifier-local `FormalRootView` structurally satisfied by the held `FormalRootHandle`, expected generation/Suite digest, Schema/Policy/Registry/Crosswalk/Runtime Authority and optional Evaluator A candidate result.
+- Produces:
+
+```python
+verify_generation_closure(
+    handle: FormalRootView,
+    expected_generation: str,
+    expected_suite_digest: str,
+) -> VerifiedGenerationClosure
+verify_and_build_attestation(
+    handle: FormalRootView,
+    authority_inputs: FrozenAuthorityInputs,
+    external_output: ExternalAttestationSink,
+) -> Attestation
+```
+
+`verify_and_build_attestation()` must call the held-root rebuild internally. It has no overload accepting Raw Artifact, root `Path`, Producer listing or caller-built `VerifiedGenerationClosure`.
+
+`verifier_b.py` defines the data-only inputs:
+
+```python
+class FormalRootView(Protocol):
+    root_fd: int
+    lock_fd: int
+    root_identity: tuple[int, int]
+    lock_identity: tuple[int, int]
+    owner_uid: int
+    name_max: int
+    report_path: Path
+
+@dataclass(frozen=True)
+class FrozenAuthorityInputs:
+    digests: Mapping[str, str]
+    policy_digest: str
+
+@dataclass(frozen=True)
+class ExternalAttestationSink:
+    directory_fd: int
+    root_identity: tuple[int, int]
+    name: str = "instrument-calibration-attestation.json"
+```
+
+The sink directory must be a different inode from the Formal root, Host-owned and opened with `CLOEXEC`; an existing Attestation name is an error even when bytes match.
 
 - [ ] **Step 1: Write import-boundary tests**
 
@@ -936,11 +1157,29 @@ calibration.evaluator_a
 calibration.claims
 calibration.v2_lane
 calibration.predicates
+calibration.formal_namespace
 ```
 
-Both sides may import only `shared.canonical` and data-only files from the allowed shared set.
+Both sides may import only `shared.canonical` and data-only files from the allowed shared set. Verifier defines its own `FormalRootView` Protocol and never imports `FormalRootHandle`, Publisher, RunLease, state transitions or Producer validation.
 
-- [ ] **Step 2: Write self-proof rejection tests**
+- [ ] **Step 2: Write held-root Closure and bypass rejection tests**
+
+Use a real Task 1 Formal root and independently hand-derived expected digests:
+
+| test | mutation | required observable |
+|---|---|---|
+| `test_verified_closure_requires_generation_index` | omit generation index | `verify_generation_closure()` returns invalid |
+| `test_closure_rejects_missing_or_extra_root_entry` | delete one declared entry, then add one undeclared entry | both roots are invalid |
+| `test_closure_rejects_generation_index_self_reference` | add generation index to `closure_names` | invalid without digest recursion |
+| `test_closure_rejects_run_index_without_bound_reservation` | remove/change reservation ref | invalid |
+| `test_closure_rejects_artifact_set_drift` | alter Artifact bytes or run-index Artifact set | invalid |
+| `test_closure_rejects_suite_generation_digest_or_limit_drift` | mutate each value independently | every mutation is invalid |
+| `test_attestation_api_has_no_raw_artifact_or_path_bypass` | inspect public signatures and call with dict/list/Path | no call can issue Attestation |
+| `test_attestation_is_outside_formal_root_and_binds_index_digest` | issue valid external Attestation | root set unchanged and all six binding fields match literals |
+
+The bypass test uses `inspect.signature()` and a real invalid root; it must prove no public Verifier API can issue an Attestation from a dict/list/Path or from a caller-constructed closure.
+
+- [ ] **Step 3: Write self-proof rejection tests**
 
 Cover:
 
@@ -953,7 +1192,39 @@ Cover:
 - correct digest but incorrect business value;
 - Evaluator A/Verifier B mismatch.
 
-- [ ] **Step 3: Independently implement v2 Predicate and truth table**
+- [ ] **Step 4: Independently implement held-root Closure reconstruction**
+
+`formal_closure.py` defines:
+
+```python
+@dataclass(frozen=True)
+class VerifiedFormalEntry:
+    name: str
+    digest: str
+    size: int
+    role: str
+
+@dataclass(frozen=True)
+class VerifiedGenerationClosure:
+    generation: str
+    suite_manifest_digest: str
+    generation_index_name: str
+    generation_index_digest: str
+    verified_closure_digest: str
+    entries: tuple[VerifiedFormalEntry, ...]
+```
+
+The module duplicates no Publisher business logic. It opens every referenced file descriptor-relative from the held root, recalculates canonical bytes/digest/size and enforces:
+
+```text
+actual_root_names
+  == {"formal-root.lock", generation_index_name}
+     ∪ generation_index.closure_names
+```
+
+It independently checks key recomputation, Suite exact keys, Root limits, run-index→reservation/Artifact bindings, poisoned entries, Crosswalk decision refs and absence of self-reference. Directory listing can only reject an unequal set; it cannot promote a Run without a valid run index.
+
+- [ ] **Step 5: Independently implement v2 Predicate and truth table**
 
 Verifier B ignores Producer `status`, outer `expected_boolean` and Evaluator A’s actual value. It reloads Policy, reconstructs expected, executes its own Predicate and returns:
 
@@ -964,13 +1235,26 @@ inconclusive  required evidence/control unavailable
 invalid       schema/policy/digest/authority/redaction binding invalid
 ```
 
-- [ ] **Step 4: Rebuild Claim and Bundle from B only**
+- [ ] **Step 6: Rebuild Claim and external Attestation from B only**
 
 `instrument_integrity` is the conjunction of every non-empty required Gate, including revocation, runtime/resource, safe snapshot, Broker, Crosswalk, independent Oracle, Mutation, source closure, redaction, retention and A/B agreement. Any false/missing/inconclusive/invalid Gate prevents a valid Bundle.
 
 Gate Result records `evaluator_a_digest`, `verifier_b_digest` and `object_digest` separately. The final report consumes only Verifier B.
 
-- [ ] **Step 5: Run Verifier B tests**
+The external Attestation is direct-final/write-once in its Host-owned output sink and contains exactly:
+
+```text
+generation
+suite_manifest_digest
+generation_index_name
+generation_index_digest
+verified_closure_digest
+verifier_b_digest
+```
+
+It is written only after `verify_generation_closure()` and all required Gate/Claim checks pass. Its output directory FD must not equal the Formal root FD; the Formal root entry set must be unchanged before and after issuance.
+
+- [ ] **Step 7: Run Verifier B tests**
 
 Run:
 
@@ -982,9 +1266,9 @@ python3 -m unittest discover \
   -p 'test_verifier_b_v2.py' -v
 ```
 
-Expected: PASS; every self-proof vector is rejected for the expected reason.
+Expected: PASS; every Closure bypass and self-proof vector is rejected for the expected reason, and only a held-root independently rebuilt Closure can reach Attestation construction.
 
-- [ ] **Step 6: Commit Verifier B**
+- [ ] **Step 8: Commit Verifier B**
 
 ```bash
 git add experiments/generic-harness-benchmark/runner/verifier \
@@ -1062,7 +1346,7 @@ git commit -m "test(ghb): harden calibration mutation coverage"
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/cli.py`
 
 **Interfaces:**
-- Consumes: frozen v2 contracts and an unused external `state_root`.
+- Consumes: frozen v2 contracts, a non-existent external campaign `state_root` and a separate external report/Attestation root.
 - Produces: `run_phase1a_v2(...) -> Phase1AHardeningReport` and `verify_phase1a_v2(...)`.
 
 - [ ] **Step 1: Write end-to-end failure-first tests**
@@ -1081,9 +1365,9 @@ self.assertNotIn("phase1b_eligible", report)
 
 Before orchestration exists, the test must fail.
 
-- [ ] **Step 2: Implement preflight and fresh run root**
+- [ ] **Step 2: Implement preflight and fresh Formal root**
 
-Preflight validates revocation, four v2 Schema, Authority split, Runtime Closure, systemd/cgroup/bwrap capability, Predicate vectors, Crosswalk, Broker policy, Mutation catalog and Source Closure. `state_root` must not exist; a partial or previous run is never resumed.
+Preflight validates revocation, four v2 Schema, Authority split, Runtime Closure, systemd/cgroup/bwrap capability, Predicate vectors, Crosswalk, Broker policy, Mutation catalog and Source Closure. `state_root` must not exist; `provision_formal_root()` creates the single-campaign `0700` root and held `formal-root.lock`. A partial previous campaign is never resumed by the normal lane; the explicit recovery API is used only by Task 1 crash tests and Verifier B reconstruction.
 
 - [ ] **Step 3: Run 8 × 5 Generated Episode**
 
@@ -1095,7 +1379,7 @@ For every Task/Arm:
 4. collect process/bytes/snapshot/oracle/broker leaves;
 5. classify Outcome through Crosswalk;
 6. run Evaluator A and Verifier B;
-7. write only canonical, write-once Artifact.
+7. reserve a RunLease, publish canonical direct-final Artifact, seal the run index, and revoke the Lease.
 
 Generated Fixture and I1 Adversarial results remain separate.
 
@@ -1123,6 +1407,8 @@ Before I2 Review, report:
 ```
 
 No valid Instrument Bundle is issued while the I2 Gate is pending. The report may state that local Gate semantics and A/B rebuild passed, but cannot call that independent M0.
+
+After all runs, the lane publishes the generation index, closes the writable handle, reopens the Formal root for Verifier B and writes the report outside Formal root. The report binds the generation-index digest and verified-closure digest even though `attestation_allowed=false`.
 
 - [ ] **Step 6: Run the focused v2 lane test**
 
@@ -1156,6 +1442,7 @@ git commit -m "feat(ghb): run hardened zero-model calibration v2"
 - Modify: `findings.md`
 - Modify: `progress.md`
 - Runtime only: `.agent-state/experiments/ghb-calibration-v2-dev/<manifest-prefix>/`
+- Runtime only: `.agent-state/experiments/ghb-calibration-v2-dev-reports/<manifest-prefix>/`
 
 **Interfaces:**
 - Consumes: completed Tasks 0–10.
@@ -1186,10 +1473,11 @@ PYTHONPATH=experiments/generic-harness-benchmark/runner \
 python3 experiments/generic-harness-benchmark/runner/calibration/cli.py \
   phase1a-v2 \
   --source-root experiments/generic-harness-benchmark \
-  --state-root .agent-state/experiments/ghb-calibration-v2-dev-plan-run
+  --state-root .agent-state/experiments/ghb-calibration-v2-dev-plan-run \
+  --report-root .agent-state/experiments/ghb-calibration-v2-dev-reports/plan-run
 ```
 
-Expected: command exits 0 for the Hardening run, but the report says `attestation_allowed=false`, `m0_independent_established=false` and `phase1b_readiness=blocked`.
+Expected: command exits 0 for the Hardening run; Formal root contains only lock + frozen Closure, report root is separate, and the report says `attestation_allowed=false`, `m0_independent_established=false` and `phase1b_readiness=blocked`.
 
 - [ ] **Step 3: Independently rebuild with Verifier B**
 
@@ -1201,10 +1489,11 @@ PYTHONPATH=experiments/generic-harness-benchmark/runner \
 python3 experiments/generic-harness-benchmark/runner/calibration/cli.py \
   verify-phase1a-v2 \
   --source-root experiments/generic-harness-benchmark \
-  --state-root .agent-state/experiments/ghb-calibration-v2-dev-plan-run
+  --state-root .agent-state/experiments/ghb-calibration-v2-dev-plan-run \
+  --report-root .agent-state/experiments/ghb-calibration-v2-dev-reports/plan-run
 ```
 
-Expected: A/B business results agree; I2 remains pending and no valid Bundle is emitted.
+Expected: Verifier B independently rebuilds the held-root Closure, its generation-index/closure digests match the external report, A/B business results agree, I2 remains pending and no valid Bundle is emitted.
 
 - [ ] **Step 4: Run repository validation**
 
@@ -1222,7 +1511,7 @@ Expected: validators and self-check exit 0; status contains only intended implem
 
 - [ ] **Step 5: Update root evidence and prepare the review packet**
 
-Record Base/Head, Suite Manifest digest, Runtime Closure digest, four Schema digests, Oracle/Mutation/A/B digests, exact commands, model calls 0, generated/adversarial results and the three Phase 1B blockers. Do not call the packet an external certification.
+Record Base/Head, TCB boundary, Suite Manifest digest, Runtime Closure digest, generation-index/verified-closure digests, Root limits, four Schema digests, Oracle/Mutation/A/B digests, exact commands, model calls 0, generated/adversarial results and the three Phase 1B blockers. Do not call the packet an external certification.
 
 - [ ] **Step 6: Commit the verified implementation**
 
@@ -1243,7 +1532,7 @@ Report the local commit and validation evidence. Push, I2 external review and an
 | Requirement | Implementing task | Blocking negative evidence |
 |---|---:|---|
 | v1 mechanical revocation | 0 | copied v1 Attestation rejected |
-| v1/v2 Schema and write-once generation | 1 | run reuse/overwrite/authority drift rejected |
+| v1/v2 Schema and direct-final Formal Namespace | 1 | dynamic dir、duplicate、inode drift、Lease resume、Closure mismatch rejected |
 | observational leaves vs Authority inputs | 1, 7, 8 | expected/status injection rejected |
 | I2 record without self-invalidating commit | 1 | record commit changes but authority tree stable |
 | complete Runtime Closure | 2 | `/usr` root mount/env/FD/digest drift rejected |
@@ -1254,7 +1543,7 @@ Report the local commit and validation evidence. Push, I2 external review and an
 | bounded RPC | 5 | malformed/extra/oversized frame rejected |
 | independent Critical Oracle | 6 | public-only overfit and scripted-label success rejected |
 | non-circular Gate/Claim | 7, 8 | false payload/pass status and derived leaf rejected |
-| independent A/B recomputation | 8 | shared import and A/B mismatch invalid |
+| independent held-root Closure and A/B recomputation | 8 | raw Artifact bypass、shared import、Closure/A-B mismatch invalid |
 | actual Mutation rejection paths | 9 | digest-only “kill” rejected |
 | zero-model v2 run | 10, 11 | M0 false and Phase 1B blocked |
 
