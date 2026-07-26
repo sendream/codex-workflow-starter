@@ -173,6 +173,25 @@ class GateScopedLeafBundle:
             raise GateEvidenceError("Gate-scoped leaf bundle is invalid")
 
 
+class PendingSnapshotCapture:
+    """Opaque runtime capability: captured live, promotable only after close."""
+
+    __slots__ = (
+        "_case",
+        "_execution",
+        "_materialized_input_digest",
+        "_namespace_id",
+        "_session",
+        "_snapshot_fact",
+    )
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        del args, kwargs
+        raise GateEvidenceError(
+            "PendingSnapshotCapture is issued by one live SandboxSession"
+        )
+
+
 def _identity_value(identity: object) -> dict[str, str]:
     from .host_broker import CaseIdentity
 
@@ -446,6 +465,19 @@ def _snapshot_value(value: object) -> dict[str, object]:
     }
 
 
+def _pending_snapshot_seal(pending: PendingSnapshotCapture) -> str:
+    return digest_value(
+        {
+            "identity": _identity_value(pending._case.identity),
+            "materialized_input_digest": (
+                pending._materialized_input_digest
+            ),
+            "namespace_id": pending._namespace_id,
+            "snapshot": _snapshot_value(pending._snapshot_fact),
+        }
+    )
+
+
 def _validated_snapshot_mapping(value: object) -> Mapping[str, object]:
     if not isinstance(value, Mapping) or set(value) != {
         "destination",
@@ -472,6 +504,66 @@ def _validated_snapshot_mapping(value: object) -> Mapping[str, object]:
         )
     ):
         raise GateEvidenceError("Snapshot leaf payload is invalid")
+    return value
+
+
+def _validated_close_mapping(
+    value: object,
+    *,
+    identity: object,
+    materialized_input_digest: str,
+    namespace_id: str,
+) -> Mapping[str, object]:
+    if not isinstance(value, Mapping):
+        raise GateEvidenceError("process close Fact is not an object")
+    unsigned_fields = {
+        "body_exception",
+        "case_identity",
+        "cleanup_completed",
+        "closed_clean",
+        "details",
+        "launcher_returncode",
+        "launcher_stderr_join_completed",
+        "launcher_stdout_join_completed",
+        "launcher_wait_completed",
+        "materialized_input_digest",
+        "namespace_id",
+        "snapshot_done",
+        "snapshot_done_bytes_sent",
+        "stderr_join_completed",
+        "stdout_join_completed",
+    }
+    if (
+        set(value) != {*unsigned_fields, "object_digest"}
+        or value["case_identity"] != _identity_value(identity)
+        or value["materialized_input_digest"]
+        != materialized_input_digest
+        or value["namespace_id"] != namespace_id
+        or value["closed_clean"] is not True
+        or value["cleanup_completed"] is not True
+        or value["snapshot_done"] is not True
+        or value["launcher_wait_completed"] is not True
+        or value["launcher_returncode"] != 0
+        or value["body_exception"] is not None
+        or value["details"] != []
+        or value["snapshot_done_bytes_sent"] != len(b"SNAPSHOT_DONE")
+        or any(
+            value[field] is not True
+            for field in (
+                "launcher_stderr_join_completed",
+                "launcher_stdout_join_completed",
+                "stderr_join_completed",
+                "stdout_join_completed",
+            )
+        )
+    ):
+        raise GateEvidenceError("process close Fact is not clean and exact")
+    unsigned = {field: value[field] for field in unsigned_fields}
+    if (
+        not isinstance(value["object_digest"], str)
+        or digest_value(unsigned) != value["object_digest"]
+    ):
+        raise GateEvidenceError("process close Fact digest does not verify")
     return value
 
 
@@ -523,7 +615,46 @@ def _transport_value(fact: object) -> dict[str, object]:
     return {**value, "object_digest": fact.object_digest}
 
 
-def _clean_process_value(execution: object, identity: object) -> dict[str, object]:
+def _close_fact_value(value: object) -> dict[str, object]:
+    from .sandbox import SessionCloseFact
+
+    if not isinstance(value, SessionCloseFact):
+        raise GateEvidenceError("clean Session close Fact is unavailable")
+    unsigned = {
+        "body_exception": value.body_exception,
+        "case_identity": _identity_value(value.case_identity),
+        "cleanup_completed": value.cleanup_completed,
+        "closed_clean": value.closed_clean,
+        "details": list(value.details),
+        "launcher_returncode": value.launcher_returncode,
+        "launcher_stderr_join_completed": (
+            value.launcher_stderr_join_completed
+        ),
+        "launcher_stdout_join_completed": (
+            value.launcher_stdout_join_completed
+        ),
+        "launcher_wait_completed": value.launcher_wait_completed,
+        "materialized_input_digest": value.materialized_input_digest,
+        "namespace_id": value.namespace_id,
+        "snapshot_done": value.snapshot_done,
+        "snapshot_done_bytes_sent": value.snapshot_done_bytes_sent,
+        "stderr_join_completed": value.stderr_join_completed,
+        "stdout_join_completed": value.stdout_join_completed,
+    }
+    if (
+        digest_value(unsigned) != value.object_digest
+        or not value.closed_clean
+    ):
+        raise GateEvidenceError("Session close Fact is dirty or changed")
+    return {**unsigned, "object_digest": value.object_digest}
+
+
+def _clean_process_value(
+    execution: object,
+    identity: object,
+    *,
+    close_fact: object | None = None,
+) -> dict[str, object]:
     from .sandbox import SandboxExecution
 
     if not isinstance(execution, SandboxExecution):
@@ -558,13 +689,16 @@ def _clean_process_value(execution: object, identity: object) -> dict[str, objec
         resource_readback = json.loads(canonical_bytes(plain_value(readback)))
     except (ContractError, TypeError, ValueError) as error:
         raise GateEvidenceError("process readback is not canonical data") from error
-    return {
+    process = {
         "failure": None,
         "identity": _identity_value(identity),
         "namespace_id": execution.namespace_id,
         "residual_processes": execution.residual_processes,
         "resource_readback": resource_readback,
     }
+    if close_fact is not None:
+        process["session_close"] = _close_fact_value(close_fact)
+    return process
 
 
 def _case_execution_context(
@@ -596,17 +730,17 @@ def _case_execution_context(
     return identity, fact, _clean_process_value(execution, identity)
 
 
-def capture_workspace_snapshot_leaf(
+def capture_pending_workspace_snapshot(
     *,
     session: object,
     case: object,
     execution: object,
     destination: Path,
     limits: object,
-) -> ObservationalLeaf:
-    """Capture one Host-only Snapshot leaf from the still-live Case session."""
+) -> PendingSnapshotCapture:
+    """Capture live bytes as an opaque capability pending trusted close."""
 
-    from .sandbox import SandboxSession
+    from .sandbox import SandboxContractError, SandboxSession
     from .snapshot import SnapshotError, SnapshotLimits, snapshot_workspace
 
     if (
@@ -621,10 +755,17 @@ def capture_workspace_snapshot_leaf(
         )
     if type(limits) is not SnapshotLimits:
         raise GateEvidenceError("Snapshot capture requires exact limits")
-    identity, fact, process = _case_execution_context(case, execution)
-    if (
-        session.namespace_id != execution.namespace_id
-        or not _same_identity(session._case.identity, identity)
+    try:
+        session._require_issued_execution(execution)
+        session._require_pending_snapshot_slot()
+    except SandboxContractError as error:
+        raise GateEvidenceError(
+            "Snapshot execution capability is not exact"
+        ) from error
+    identity, fact, _ = _case_execution_context(case, execution)
+    if session.namespace_id != execution.namespace_id or not _same_identity(
+        session._case.identity,
+        identity,
     ):
         raise GateEvidenceError(
             "Snapshot session, Case and execution namespace disagree"
@@ -639,21 +780,27 @@ def capture_workspace_snapshot_leaf(
         raise GateEvidenceError(
             f"safe Workspace Snapshot failed: {error.reason_code}"
         ) from error
-    payload = {
-        "identity": _identity_value(identity),
-        "materialized_input_digest": fact.materialized_input_digest,
-        "namespace_id": execution.namespace_id,
-        "process_binding_digest": digest_value(process),
-        "snapshot": _snapshot_value(snapshot_fact),
-    }
-    return _new_leaf(
-        identity=identity,
-        leaf_kind="safe_workspace_snapshot",
-        role="workspace-snapshot",
-        media_type=_SNAPSHOT_MEDIA,
-        payload=payload,
-        host_owned=True,
+    pending = object.__new__(PendingSnapshotCapture)
+    object.__setattr__(pending, "_session", session)
+    object.__setattr__(pending, "_case", case)
+    object.__setattr__(pending, "_execution", execution)
+    object.__setattr__(
+        pending,
+        "_materialized_input_digest",
+        fact.materialized_input_digest,
     )
+    object.__setattr__(pending, "_namespace_id", execution.namespace_id)
+    object.__setattr__(pending, "_snapshot_fact", snapshot_fact)
+    try:
+        session._bind_pending_snapshot(
+            pending,
+            _pending_snapshot_seal(pending),
+        )
+    except SandboxContractError as error:
+        raise GateEvidenceError(
+            "Snapshot pending capability could not be issued"
+        ) from error
+    return pending
 
 
 def _validate_broker_execution(execution: object, identity: object) -> None:
@@ -704,25 +851,54 @@ def _validate_broker_execution(execution: object, identity: object) -> None:
 
 def build_gate_scoped_leaf_bundle(
     *,
+    session: object,
     case: object,
     execution: object,
-    trusted_snapshot_leaf: ObservationalLeaf,
+    pending_snapshot: PendingSnapshotCapture,
     additional_leaves: Sequence[ObservationalLeaf] = (),
 ) -> GateScopedLeafBundle:
     """Validate and select one exact same-Case raw business-leaf bundle."""
 
-    identity, fact, process = _case_execution_context(case, execution)
-    if not isinstance(trusted_snapshot_leaf, ObservationalLeaf):
-        raise GateEvidenceError(
-            "Gate bundle requires a trusted Host Snapshot leaf"
-        )
-    _validate_leaf(trusted_snapshot_leaf, identity)
-    snapshot_payload = trusted_snapshot_leaf.payload
+    from .sandbox import SandboxContractError, SandboxSession
+
     if (
-        trusted_snapshot_leaf.leaf_kind != "safe_workspace_snapshot"
-        or trusted_snapshot_leaf.role != "workspace-snapshot"
-        or trusted_snapshot_leaf.media_type != _SNAPSHOT_MEDIA
-        or not isinstance(snapshot_payload, Mapping)
+        not isinstance(session, SandboxSession)
+        or not isinstance(pending_snapshot, PendingSnapshotCapture)
+        or pending_snapshot._session is not session
+        or pending_snapshot._case is not case
+        or pending_snapshot._execution is not execution
+        or session._case is not case
+    ):
+        raise GateEvidenceError(
+            "Gate bundle requires one exact Session pending capability"
+        )
+    try:
+        session._require_pending_snapshot(
+            pending_snapshot,
+            _pending_snapshot_seal(pending_snapshot),
+        )
+        close_fact = session._require_clean_close(execution)
+    except SandboxContractError as error:
+        raise GateEvidenceError(
+            "Gate bundle requires an unchanged execution and clean close"
+        ) from error
+    identity, fact, _ = _case_execution_context(case, execution)
+    process = _clean_process_value(
+        execution,
+        identity,
+        close_fact=close_fact,
+    )
+    snapshot_payload = {
+        "identity": _identity_value(identity),
+        "materialized_input_digest": fact.materialized_input_digest,
+        "namespace_id": execution.namespace_id,
+        "process_binding_digest": digest_value(process),
+        "snapshot": _snapshot_value(pending_snapshot._snapshot_fact),
+    }
+    if (
+        pending_snapshot._materialized_input_digest
+        != fact.materialized_input_digest
+        or pending_snapshot._namespace_id != execution.namespace_id
         or set(snapshot_payload)
         != {
             "identity",
@@ -739,9 +915,17 @@ def build_gate_scoped_leaf_bundle(
         != digest_value(process)
     ):
         raise GateEvidenceError(
-            "trusted Snapshot leaf does not bind the exact execution"
+            "pending Snapshot does not bind the exact closed execution"
         )
     _validated_snapshot_mapping(snapshot_payload["snapshot"])
+    trusted_snapshot_leaf = _new_leaf(
+        identity=identity,
+        leaf_kind="safe_workspace_snapshot",
+        role="workspace-snapshot",
+        media_type=_SNAPSHOT_MEDIA,
+        payload=snapshot_payload,
+        host_owned=True,
+    )
     materialized_value = {
         "fact": _materialized_fact_value(fact),
         "identity": _identity_value(identity),
@@ -1017,6 +1201,8 @@ def validate_gate_scoped_leaf_bundle(
     }
     broker_transport_payloads: list[object] = []
     broker_event_leaves: list[ObservationalLeaf] = []
+    process_payloads: list[Mapping[str, object]] = []
+    snapshot_payloads: list[Mapping[str, object]] = []
     for leaf in bundle.leaves:
         _validate_leaf(leaf, bundle.identity)
         payload = leaf.payload
@@ -1077,9 +1263,48 @@ def validate_gate_scoped_leaf_bundle(
                     "Snapshot leaf and bundle binding disagree"
                 )
             _validated_snapshot_mapping(payload["snapshot"])
+            snapshot_payloads.append(payload)
+        if leaf.role == "process-exit-fact":
+            if (
+                not isinstance(payload, Mapping)
+                or set(payload)
+                != {
+                    "failure",
+                    "identity",
+                    "namespace_id",
+                    "residual_processes",
+                    "resource_readback",
+                    "session_close",
+                }
+                or payload["failure"] is not None
+                or payload["identity"] != _identity_value(bundle.identity)
+                or not isinstance(payload["namespace_id"], str)
+                or not payload["namespace_id"]
+                or payload["residual_processes"] != 0
+                or not isinstance(payload["resource_readback"], Mapping)
+            ):
+                raise GateEvidenceError("process leaf is not clean and exact")
+            _validated_close_mapping(
+                payload["session_close"],
+                identity=bundle.identity,
+                materialized_input_digest=bundle.materialized_input_digest,
+                namespace_id=payload["namespace_id"],
+            )
+            process_payloads.append(payload)
     if any(count != 1 for count in required.values()):
         raise GateEvidenceError(
             "Gate bundle lacks one exact process/input/Snapshot leaf"
+        )
+    if (
+        len(process_payloads) != 1
+        or len(snapshot_payloads) != 1
+        or snapshot_payloads[0]["namespace_id"]
+        != process_payloads[0]["namespace_id"]
+        or snapshot_payloads[0]["process_binding_digest"]
+        != digest_value(process_payloads[0])
+    ):
+        raise GateEvidenceError(
+            "Snapshot and process leaves do not bind the same clean close"
         )
     if bundle.channel_mode == "rpc" and (
         broker_transport_payloads or broker_event_leaves

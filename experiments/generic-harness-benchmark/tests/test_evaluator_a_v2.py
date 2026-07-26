@@ -124,95 +124,47 @@ class EvaluatorAV2Tests(unittest.TestCase):
             request=self.rpc_request,
             materialized_input_fact=self.rpc_fact,
         )
+        self.rpc_capture = None
 
     def capture_live_case(
         self,
         case: sandbox.RpcCase | sandbox.WorkspaceBrokerCase,
-    ) -> tuple[sandbox.SandboxExecution, evidence.ObservationalLeaf]:
+    ) -> tuple[
+        sandbox.SandboxSession,
+        sandbox.SandboxExecution,
+        evidence.PendingSnapshotCapture,
+    ]:
         type(self).snapshot_sequence += 1
         destination = (
             Path(type(self).snapshot_root.name)
             / f"snapshot-{type(self).snapshot_sequence:04d}"
         )
-        with sandbox.fresh_case(case, type(self).closure) as session:
+        session = sandbox.fresh_case(case, type(self).closure)
+        with session:
             execution = session.run()
             self.assertIsNone(execution.failure, execution.failure)
-            leaf = evidence.capture_workspace_snapshot_leaf(
+            pending = evidence.capture_pending_workspace_snapshot(
                 session=session,
                 case=case,
                 execution=execution,
                 destination=destination,
                 limits=snapshot.SnapshotLimits(),
             )
-        return execution, leaf
+        self.assertTrue(session.closed_clean)
+        return session, execution, pending
 
     def trusted_rpc_capture(
         self,
-    ) -> tuple[sandbox.SandboxExecution, evidence.ObservationalLeaf]:
-        cached = type(self).rpc_capture
+    ) -> tuple[
+        sandbox.SandboxSession,
+        sandbox.SandboxExecution,
+        evidence.PendingSnapshotCapture,
+    ]:
+        cached = self.rpc_capture
         if cached is None:
             cached = self.capture_live_case(self.rpc_case)
-            type(self).rpc_capture = cached
+            self.rpc_capture = cached
         return cached
-
-    def clean_execution(
-        self,
-        *,
-        case_identity: host_broker.CaseIdentity | None = None,
-        materialized_input_digest: str | None = None,
-        channel_mode: str = "rpc",
-        broker_transport_fact: host_broker.BrokerTransportFact | None = None,
-        broker_events: tuple[host_broker.HostBrokerEvent, ...] = (),
-        failure: sandbox.SandboxFailure | None = None,
-        returncode: int = 0,
-        residual_processes: int = 0,
-    ) -> sandbox.SandboxExecution:
-        cached = type(self).rpc_capture
-        base_execution = cached[0] if cached is not None else None
-        selected_identity = case_identity or self.rpc_identity
-        selected_digest = (
-            materialized_input_digest
-            or self.rpc_fact.materialized_input_digest
-        )
-        return sandbox.SandboxExecution(
-            result={"counter": 1},
-            namespace_id=(
-                base_execution.namespace_id
-                if base_execution is not None
-                else "task-7-namespace"
-            ),
-            failure=failure,
-            stdout=(
-                base_execution.stdout
-                if base_execution is not None
-                else b"candidate-out"
-            ),
-            stderr=(
-                base_execution.stderr
-                if base_execution is not None
-                else b""
-            ),
-            resource_readback=(
-                {
-                    **dict(base_execution.resource_readback),
-                    "CandidateReturnCode": returncode,
-                    "CgroupProcessFactsAvailable": True,
-                    "DescendantsObserved": False,
-                }
-                if base_execution is not None
-                else {
-                    "CandidateReturnCode": returncode,
-                    "CgroupProcessFactsAvailable": True,
-                    "DescendantsObserved": False,
-                }
-            ),
-            residual_processes=residual_processes,
-            channel_mode=channel_mode,  # type: ignore[arg-type]
-            broker_transport_fact=broker_transport_fact,
-            broker_events=broker_events,
-            case_identity=selected_identity,
-            accepted_materialized_input_digest=selected_digest,
-        )
 
     def snapshot_fact(self) -> snapshot.SnapshotFact:
         return snapshot.SnapshotFact(
@@ -228,11 +180,12 @@ class EvaluatorAV2Tests(unittest.TestCase):
         self,
         *additional: evidence.ObservationalLeaf,
     ) -> evidence.GateScopedLeafBundle:
-        _, snapshot_leaf = self.trusted_rpc_capture()
+        session, execution, pending = self.trusted_rpc_capture()
         return evidence.build_gate_scoped_leaf_bundle(
+            session=session,
             case=self.rpc_case,
-            execution=self.clean_execution(),
-            trusted_snapshot_leaf=snapshot_leaf,
+            execution=execution,
+            pending_snapshot=pending,
             additional_leaves=additional,
         )
 
@@ -450,27 +403,37 @@ class EvaluatorAV2Tests(unittest.TestCase):
                     },
                 )
 
-    def test_snapshot_leaf_requires_live_exact_session_capture(self) -> None:
+    def test_pending_snapshot_requires_live_exact_issued_execution(self) -> None:
         closure = validate_runtime_closure(
             ROOT / "calibration/v2/sandbox-runtime-closure.yaml"
         )
         with tempfile.TemporaryDirectory() as temporary:
-            destination = Path(temporary) / "trusted-snapshot"
+            root = Path(temporary)
             inactive = sandbox.SandboxSession(
                 self.rpc_case,
                 closure,
                 None,
             )
+            _, foreign_execution, _ = self.trusted_rpc_capture()
             with self.assertRaises(evidence.GateEvidenceError):
-                evidence.capture_workspace_snapshot_leaf(
+                evidence.capture_pending_workspace_snapshot(
                     session=inactive,
                     case=self.rpc_case,
-                    execution=self.clean_execution(),
-                    destination=destination,
+                    execution=foreign_execution,
+                    destination=root / "inactive",
                     limits=snapshot.SnapshotLimits(),
                 )
 
-            with sandbox.fresh_case(self.rpc_case, closure) as session:
+            session = sandbox.fresh_case(self.rpc_case, closure)
+            with session:
+                with self.assertRaises(evidence.GateEvidenceError):
+                    evidence.capture_pending_workspace_snapshot(
+                        session=session,
+                        case=self.rpc_case,
+                        execution=foreign_execution,
+                        destination=root / "before-run",
+                        limits=snapshot.SnapshotLimits(),
+                    )
                 execution = session.run()
                 self.assertIsNone(execution.failure, execution.failure)
                 equal_but_foreign_case = sandbox.RpcCase(
@@ -481,47 +444,296 @@ class EvaluatorAV2Tests(unittest.TestCase):
                     ),
                 )
                 with self.assertRaises(evidence.GateEvidenceError):
-                    evidence.capture_workspace_snapshot_leaf(
+                    evidence.capture_pending_workspace_snapshot(
                         session=session,
                         case=equal_but_foreign_case,
                         execution=execution,
-                        destination=destination,
+                        destination=root / "foreign-case",
                         limits=snapshot.SnapshotLimits(),
                     )
-                with self.assertRaises(evidence.GateEvidenceError):
-                    evidence.capture_workspace_snapshot_leaf(
-                        session=session,
-                        case=self.rpc_case,
-                        execution=replace(
-                            execution,
-                            namespace_id="foreign-namespace",
+                clones = (
+                    copy.copy(execution),
+                    replace(execution),
+                    sandbox.SandboxExecution(
+                        result=execution.result,
+                        namespace_id=execution.namespace_id,
+                        failure=execution.failure,
+                        stdout=execution.stdout,
+                        stderr=execution.stderr,
+                        resource_readback=execution.resource_readback,
+                        residual_processes=execution.residual_processes,
+                        channel_mode=execution.channel_mode,
+                        broker_transport_fact=(
+                            execution.broker_transport_fact
                         ),
-                        destination=destination,
-                        limits=snapshot.SnapshotLimits(),
-                    )
-                leaf = evidence.capture_workspace_snapshot_leaf(
+                        broker_events=execution.broker_events,
+                        case_identity=execution.case_identity,
+                        accepted_materialized_input_digest=(
+                            execution.accepted_materialized_input_digest
+                        ),
+                    ),
+                    replace(
+                        execution,
+                        namespace_id="foreign-namespace",
+                    ),
+                )
+                for index, cloned in enumerate(clones):
+                    with (
+                        self.subTest(clone=index),
+                        self.assertRaises(evidence.GateEvidenceError),
+                    ):
+                        evidence.capture_pending_workspace_snapshot(
+                            session=session,
+                            case=self.rpc_case,
+                            execution=cloned,
+                            destination=root / f"clone-{index}",
+                            limits=snapshot.SnapshotLimits(),
+                        )
+                pending = evidence.capture_pending_workspace_snapshot(
                     session=session,
                     case=self.rpc_case,
                     execution=execution,
-                    destination=destination,
+                    destination=root / "trusted-snapshot",
                     limits=snapshot.SnapshotLimits(),
                 )
+                self.assertIsInstance(
+                    pending,
+                    evidence.PendingSnapshotCapture,
+                )
+                self.assertNotIsInstance(
+                    pending,
+                    evidence.ObservationalLeaf,
+                )
+                with self.assertRaises(TypeError):
+                    json.dumps(pending)
+                with self.assertRaises(evidence.GateEvidenceError):
+                    evidence.capture_pending_workspace_snapshot(
+                        session=session,
+                        case=self.rpc_case,
+                        execution=execution,
+                        destination=root / "second-issue",
+                        limits=snapshot.SnapshotLimits(),
+                    )
+                with self.assertRaises(evidence.GateEvidenceError):
+                    evidence.build_gate_scoped_leaf_bundle(
+                        session=session,
+                        case=self.rpc_case,
+                        execution=execution,
+                        pending_snapshot=pending,
+                    )
 
-            self.assertTrue(destination.is_dir())
-            self.assertEqual(
-                leaf.payload["materialized_input_digest"],
-                self.rpc_fact.materialized_input_digest,
+            self.assertTrue(session.closed_clean)
+            first = evidence.build_gate_scoped_leaf_bundle(
+                session=session,
+                case=self.rpc_case,
+                execution=execution,
+                pending_snapshot=pending,
+            )
+            second = evidence.build_gate_scoped_leaf_bundle(
+                session=session,
+                case=self.rpc_case,
+                execution=execution,
+                pending_snapshot=pending,
             )
             self.assertEqual(
-                leaf.payload["namespace_id"],
-                execution.namespace_id,
+                tuple(leaf.digest for leaf in first.leaves),
+                tuple(leaf.digest for leaf in second.leaves),
             )
             with self.assertRaises(evidence.GateEvidenceError):
-                evidence.build_gate_scoped_leaf_bundle(
+                evidence.capture_pending_workspace_snapshot(
+                    session=session,
                     case=self.rpc_case,
                     execution=execution,
-                    trusted_snapshot_leaf=self.snapshot_fact(),
+                    destination=root / "after-close",
+                    limits=snapshot.SnapshotLimits(),
                 )
+            with self.assertRaises(evidence.GateEvidenceError):
+                evidence.build_gate_scoped_leaf_bundle(
+                    session=session,
+                    case=self.rpc_case,
+                    execution=execution,
+                    pending_snapshot=self.snapshot_fact(),
+                )
+
+    def test_execution_mutation_dirty_forgery_and_cross_session_fail_closed(
+        self,
+    ) -> None:
+        closure = type(self).closure
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            dirty_case = sandbox.RpcCase(
+                identity=host_broker.build_case_identity(
+                    generation="ghb-calibration-v2",
+                    run_id="task-7-dirty",
+                    case_id="rpc-broker-shaped-response",
+                    channel_mode="rpc",
+                ),
+                request=sandbox.CaseRequest(
+                    operation="broker_shaped_response"
+                ),
+                materialized_input_fact=v2_authorities.build_materialized_input_fact(
+                    case_id="rpc-broker-shaped-response",
+                    channel_mode="rpc",
+                    public_spec_digest=canonical_digest(
+                        {"authority": "public"}
+                    ),
+                    treatment_bundle_digest=canonical_digest(
+                        {"authority": "treatment"}
+                    ),
+                    files=(),
+                    rpc_request_digest=canonical_digest(
+                        {
+                            "operation": "broker_shaped_response",
+                            "payload": {},
+                            "stateful_case_sequence": False,
+                        }
+                    ),
+                    setup_layout_digest=canonical_digest([]),
+                ),
+            )
+            with sandbox.fresh_case(dirty_case, closure) as dirty_session:
+                dirty = dirty_session.run()
+                self.assertIsNotNone(dirty.failure)
+                with self.assertRaises(evidence.GateEvidenceError):
+                    evidence.capture_pending_workspace_snapshot(
+                        session=dirty_session,
+                        case=dirty_case,
+                        execution=dirty,
+                        destination=root / "dirty",
+                        limits=snapshot.SnapshotLimits(),
+                    )
+                forged_clean = replace(dirty, failure=None)
+                with self.assertRaises(evidence.GateEvidenceError):
+                    evidence.capture_pending_workspace_snapshot(
+                        session=dirty_session,
+                        case=dirty_case,
+                        execution=forged_clean,
+                        destination=root / "forged-clean",
+                        limits=snapshot.SnapshotLimits(),
+                    )
+
+            first_session = sandbox.fresh_case(self.rpc_case, closure)
+            first_session.__enter__()
+            first_execution = first_session.run()
+            object.__setattr__(
+                first_execution,
+                "result",
+                {"counter": 999},
+            )
+            with self.assertRaises(evidence.GateEvidenceError):
+                evidence.capture_pending_workspace_snapshot(
+                    session=first_session,
+                    case=self.rpc_case,
+                    execution=first_execution,
+                    destination=root / "mutated-exact",
+                    limits=snapshot.SnapshotLimits(),
+                )
+            with self.assertRaises(sandbox.SandboxLifecycleError):
+                first_session.__exit__(None, None, None)
+
+            second_session = sandbox.fresh_case(self.rpc_case, closure)
+            with second_session:
+                second_execution = second_session.run()
+                with self.assertRaises(evidence.GateEvidenceError):
+                    evidence.capture_pending_workspace_snapshot(
+                        session=second_session,
+                        case=self.rpc_case,
+                        execution=first_execution,
+                        destination=root / "cross-session",
+                        limits=snapshot.SnapshotLimits(),
+                    )
+                second_pending = (
+                    evidence.capture_pending_workspace_snapshot(
+                        session=second_session,
+                        case=self.rpc_case,
+                        execution=second_execution,
+                        destination=root / "second-session",
+                        limits=snapshot.SnapshotLimits(),
+                    )
+                )
+            with self.assertRaises(evidence.GateEvidenceError):
+                evidence.build_gate_scoped_leaf_bundle(
+                    session=first_session,
+                    case=self.rpc_case,
+                    execution=second_execution,
+                    pending_snapshot=second_pending,
+                )
+
+    def test_pending_swap_and_close_fact_drift_fail_closed(self) -> None:
+        first_session, first_execution, first_pending = (
+            self.capture_live_case(self.rpc_case)
+        )
+        second_session, second_execution, second_pending = (
+            self.capture_live_case(self.rpc_case)
+        )
+        with self.assertRaises(evidence.GateEvidenceError):
+            evidence.build_gate_scoped_leaf_bundle(
+                session=first_session,
+                case=self.rpc_case,
+                execution=first_execution,
+                pending_snapshot=second_pending,
+            )
+        with self.assertRaises(evidence.GateEvidenceError):
+            evidence.build_gate_scoped_leaf_bundle(
+                session=second_session,
+                case=self.rpc_case,
+                execution=second_execution,
+                pending_snapshot=first_pending,
+            )
+
+        for field, value in (
+            ("closed_clean", False),
+            ("object_digest", canonical_digest("close-fact-drift")),
+        ):
+            with self.subTest(field=field):
+                session, execution, pending = self.capture_live_case(
+                    self.rpc_case
+                )
+                fact = session.close_fact
+                self.assertIsNotNone(fact)
+                object.__setattr__(fact, field, value)
+                with self.assertRaises(evidence.GateEvidenceError):
+                    evidence.build_gate_scoped_leaf_bundle(
+                        session=session,
+                        case=self.rpc_case,
+                        execution=execution,
+                        pending_snapshot=pending,
+                    )
+
+        session, execution, pending = self.capture_live_case(self.rpc_case)
+        object.__setattr__(
+            pending,
+            "_namespace_id",
+            "pending-seal-drift",
+        )
+        with self.assertRaises(evidence.GateEvidenceError):
+            evidence.build_gate_scoped_leaf_bundle(
+                session=session,
+                case=self.rpc_case,
+                execution=execution,
+                pending_snapshot=pending,
+            )
+
+        for field, value in (
+            ("stdout", b"changed-after-issuance"),
+            ("stderr", b"changed-after-issuance"),
+            (
+                "resource_readback",
+                {"CandidateReturnCode": 7},
+            ),
+        ):
+            with self.subTest(execution_seal_field=field):
+                session, execution, pending = self.capture_live_case(
+                    self.rpc_case
+                )
+                object.__setattr__(execution, field, value)
+                with self.assertRaises(evidence.GateEvidenceError):
+                    evidence.build_gate_scoped_leaf_bundle(
+                        session=session,
+                        case=self.rpc_case,
+                        execution=execution,
+                        pending_snapshot=pending,
+                    )
 
     def test_generic_and_additional_leaves_cannot_impersonate_host_facts(
         self,
@@ -661,60 +873,43 @@ class EvaluatorAV2Tests(unittest.TestCase):
                 self.policy([self.selector(leaf) for leaf in bundle.leaves]),
             )
 
-        execution = self.clean_execution()
-        object.__setattr__(
+        session, execution, pending = self.trusted_rpc_capture()
+        forged = replace(
             execution,
-            "accepted_materialized_input_digest",
-            canonical_digest({"different": "input"}),
+            accepted_materialized_input_digest=(
+                canonical_digest({"different": "input"})
+            ),
         )
-        _, trusted_snapshot_leaf = self.trusted_rpc_capture()
         with self.assertRaises(evidence.GateEvidenceError):
             evidence.build_gate_scoped_leaf_bundle(
+                session=session,
                 case=self.rpc_case,
-                execution=execution,
-                trusted_snapshot_leaf=trusted_snapshot_leaf,
+                execution=forged,
+                pending_snapshot=pending,
             )
 
-    def test_pre_channel_dirty_process_and_missing_snapshot_fail_closed(self) -> None:
-        _, trusted_snapshot_leaf = self.trusted_rpc_capture()
-        failure = sandbox.SandboxFailure(
-            origin="runner",
-            reason_code="launcher_start_failed",
-            detail="pre-channel failure",
-        )
+    def test_pending_capture_is_not_a_leaf_or_evaluator_input(self) -> None:
+        session, execution, pending = self.trusted_rpc_capture()
         with self.assertRaises(evidence.GateEvidenceError):
             evidence.build_gate_scoped_leaf_bundle(
+                session=session,
                 case=self.rpc_case,
-                execution=self.clean_execution(failure=failure),
-                trusted_snapshot_leaf=trusted_snapshot_leaf,
+                execution=execution,
+                pending_snapshot=None,
             )
         with self.assertRaises(evidence.GateEvidenceError):
             evidence.build_gate_scoped_leaf_bundle(
+                session=session,
                 case=self.rpc_case,
-                execution=self.clean_execution(returncode=9),
-                trusted_snapshot_leaf=trusted_snapshot_leaf,
+                execution=execution,
+                pending_snapshot=pending,
+                additional_leaves=(pending,),  # type: ignore[arg-type]
             )
-        boolean_returncode = self.clean_execution()
-        object.__setattr__(
-            boolean_returncode,
-            "resource_readback",
-            {
-                "CandidateReturnCode": False,
-                "CgroupProcessFactsAvailable": True,
-                "DescendantsObserved": False,
-            },
-        )
-        with self.assertRaises(evidence.GateEvidenceError):
-            evidence.build_gate_scoped_leaf_bundle(
-                case=self.rpc_case,
-                execution=boolean_returncode,
-                trusted_snapshot_leaf=trusted_snapshot_leaf,
-            )
-        with self.assertRaises(evidence.GateEvidenceError):
-            evidence.build_gate_scoped_leaf_bundle(
-                case=self.rpc_case,
-                execution=self.clean_execution(),
-                trusted_snapshot_leaf=None,
+        with self.assertRaises(evaluator_a.EvaluatorAContractError):
+            evaluator_a.evaluate_policy(
+                bundle=pending,  # type: ignore[arg-type]
+                authority_inputs=(),
+                gate_request={"gate_id": "gate-source-comparison"},
             )
 
     def test_bundle_rejects_cross_case_identity_hidden_in_core_payload(
@@ -766,9 +961,10 @@ class EvaluatorAV2Tests(unittest.TestCase):
     def broker_case_and_execution(
         self,
     ) -> tuple[
+        sandbox.SandboxSession,
         sandbox.WorkspaceBrokerCase,
         sandbox.SandboxExecution,
-        evidence.ObservationalLeaf,
+        evidence.PendingSnapshotCapture,
     ]:
         cached = type(self).broker_zero_capture
         if cached is not None:
@@ -794,17 +990,18 @@ class EvaluatorAV2Tests(unittest.TestCase):
             materialized_input_fact=inputs.fact,
             policy=policy,
         )
-        execution, snapshot_leaf = self.capture_live_case(case)
-        cached = (case, execution, snapshot_leaf)
+        session, execution, pending = self.capture_live_case(case)
+        cached = (session, case, execution, pending)
         type(self).broker_zero_capture = cached
         return cached
 
     def broker_call_case_and_execution(
         self,
     ) -> tuple[
+        sandbox.SandboxSession,
         sandbox.WorkspaceBrokerCase,
         sandbox.SandboxExecution,
-        evidence.ObservationalLeaf,
+        evidence.PendingSnapshotCapture,
     ]:
         cached = type(self).broker_call_capture
         if cached is not None:
@@ -839,8 +1036,8 @@ class EvaluatorAV2Tests(unittest.TestCase):
             materialized_input_fact=inputs.fact,
             policy=policy,
         )
-        execution, snapshot_leaf = self.capture_live_case(case)
-        cached = (case, execution, snapshot_leaf)
+        session, execution, pending = self.capture_live_case(case)
+        cached = (session, case, execution, pending)
         type(self).broker_call_capture = cached
         return cached
 
@@ -880,13 +1077,14 @@ class EvaluatorAV2Tests(unittest.TestCase):
         return selected
 
     def test_broker_zero_call_requires_transport_and_clean_process(self) -> None:
-        case, execution, trusted_snapshot_leaf = (
+        session, case, execution, pending = (
             self.broker_case_and_execution()
         )
         bundle = evidence.build_gate_scoped_leaf_bundle(
+            session=session,
             case=case,
             execution=execution,
-            trusted_snapshot_leaf=trusted_snapshot_leaf,
+            pending_snapshot=pending,
         )
         self.assertIn(
             (
@@ -902,20 +1100,22 @@ class EvaluatorAV2Tests(unittest.TestCase):
         missing = replace(execution, broker_transport_fact=None)
         with self.assertRaises(evidence.GateEvidenceError):
             evidence.build_gate_scoped_leaf_bundle(
+                session=session,
                 case=case,
                 execution=missing,
-                trusted_snapshot_leaf=trusted_snapshot_leaf,
+                pending_snapshot=pending,
             )
         dirty = replace(execution, residual_processes=1)
         with self.assertRaises(evidence.GateEvidenceError):
             evidence.build_gate_scoped_leaf_bundle(
+                session=session,
                 case=case,
                 execution=dirty,
-                trusted_snapshot_leaf=trusted_snapshot_leaf,
+                pending_snapshot=pending,
             )
 
     def test_broker_zero_call_binds_empty_request_digest(self) -> None:
-        case, execution, trusted_snapshot_leaf = (
+        session, case, execution, pending = (
             self.broker_case_and_execution()
         )
         fact = execution.broker_transport_fact
@@ -927,22 +1127,24 @@ class EvaluatorAV2Tests(unittest.TestCase):
         )
         with self.assertRaises(evidence.GateEvidenceError):
             evidence.build_gate_scoped_leaf_bundle(
+                session=session,
                 case=case,
                 execution=replace(
                     execution,
                     broker_transport_fact=forged,
                 ),
-                trusted_snapshot_leaf=trusted_snapshot_leaf,
+                pending_snapshot=pending,
             )
 
     def test_broker_event_roles_bind_ordinal_and_disposition(self) -> None:
-        case, execution, trusted_snapshot_leaf = (
+        session, case, execution, pending = (
             self.broker_call_case_and_execution()
         )
         bundle = evidence.build_gate_scoped_leaf_bundle(
+            session=session,
             case=case,
             execution=execution,
-            trusted_snapshot_leaf=trusted_snapshot_leaf,
+            pending_snapshot=pending,
         )
         event_roles = [
             leaf.role
@@ -960,13 +1162,14 @@ class EvaluatorAV2Tests(unittest.TestCase):
     def test_broker_bundle_rejects_event_delete_add_replay_and_reorder(
         self,
     ) -> None:
-        case, execution, trusted_snapshot_leaf = (
+        session, case, execution, pending = (
             self.broker_call_case_and_execution()
         )
         bundle = evidence.build_gate_scoped_leaf_bundle(
+            session=session,
             case=case,
             execution=execution,
-            trusted_snapshot_leaf=trusted_snapshot_leaf,
+            pending_snapshot=pending,
         )
         event_leaves = tuple(
             leaf
@@ -1006,20 +1209,20 @@ class EvaluatorAV2Tests(unittest.TestCase):
                     evidence.validate_gate_scoped_leaf_bundle(forged)
 
     def test_rpc_rejects_broker_transport_or_event_leaf(self) -> None:
-        case, broker_execution, _ = self.broker_case_and_execution()
-        del case
-        execution = self.clean_execution()
-        _, trusted_snapshot_leaf = self.trusted_rpc_capture()
+        _, _, broker_execution, _ = self.broker_case_and_execution()
+        session, execution, pending = self.trusted_rpc_capture()
+        forged = copy.copy(execution)
         object.__setattr__(
-            execution,
+            forged,
             "broker_transport_fact",
             broker_execution.broker_transport_fact,
         )
         with self.assertRaises(evidence.GateEvidenceError):
             evidence.build_gate_scoped_leaf_bundle(
+                session=session,
                 case=self.rpc_case,
-                execution=execution,
-                trusted_snapshot_leaf=trusted_snapshot_leaf,
+                execution=forged,
+                pending_snapshot=pending,
             )
 
     def test_verifier_execution_leaf_cannot_feed_business_gate(self) -> None:

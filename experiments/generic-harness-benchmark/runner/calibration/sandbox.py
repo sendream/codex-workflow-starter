@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import array
 import errno
+import hashlib
 import json
 import math
 import os
@@ -17,7 +18,7 @@ import time
 import uuid
 from collections.abc import Mapping
 from contextlib import AbstractContextManager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, is_dataclass
 from enum import Enum
 from pathlib import Path
 from types import MappingProxyType
@@ -637,6 +638,180 @@ class SandboxExecution:
             )
 
 
+def _identity_value(identity: CaseIdentity) -> dict[str, str]:
+    return {
+        "case_id": identity.case_id,
+        "channel_contract_digest": identity.channel_contract_digest,
+        "channel_mode": identity.channel_mode,
+        "generation": identity.generation,
+        "run_id": identity.run_id,
+    }
+
+
+def _seal_value(value: object) -> object:
+    if value is None or type(value) in {bool, int, float, str}:
+        return value
+    if type(value) is bytes:
+        return {
+            "digest": "sha256:" + hashlib.sha256(value).hexdigest(),
+            "size": len(value),
+        }
+    if isinstance(value, Mapping):
+        if any(type(key) is not str for key in value):
+            raise _contract_failure(
+                "invalid_sandbox_execution",
+                "execution seal mappings require string keys",
+            )
+        return {
+            key: _seal_value(item)
+            for key, item in value.items()
+        }
+    if type(value) in {list, tuple}:
+        return [_seal_value(item) for item in value]
+    if is_dataclass(value) and not isinstance(value, type):
+        return {
+            item.name: _seal_value(getattr(value, item.name))
+            for item in fields(value)
+        }
+    raise _contract_failure(
+        "invalid_sandbox_execution",
+        "execution contains a value outside the canonical issuance seal",
+    )
+
+
+def _execution_seal(execution: SandboxExecution) -> str:
+    return digest_value(
+        {
+            "accepted_materialized_input_digest": (
+                execution.accepted_materialized_input_digest
+            ),
+            "broker_events": _seal_value(execution.broker_events),
+            "broker_transport_fact": _seal_value(
+                execution.broker_transport_fact
+            ),
+            "case_identity": (
+                _identity_value(execution.case_identity)
+                if execution.case_identity is not None
+                else None
+            ),
+            "channel_mode": execution.channel_mode,
+            "failure": _seal_value(execution.failure),
+            "namespace_id": execution.namespace_id,
+            "residual_processes": execution.residual_processes,
+            "resource_readback": _seal_value(execution.resource_readback),
+            "result": _seal_value(execution.result),
+            "stderr": _seal_value(execution.stderr),
+            "stdout": _seal_value(execution.stdout),
+        }
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class SessionCloseFact:
+    """Host-observed close handshake bound to one exact sandbox issuance."""
+
+    case_identity: CaseIdentity
+    namespace_id: str
+    materialized_input_digest: str
+    snapshot_done: bool
+    snapshot_done_bytes_sent: int
+    launcher_wait_completed: bool
+    launcher_returncode: int | None
+    stdout_join_completed: bool
+    stderr_join_completed: bool
+    launcher_stdout_join_completed: bool
+    launcher_stderr_join_completed: bool
+    cleanup_completed: bool
+    body_exception: str | None
+    details: tuple[str, ...]
+    closed_clean: bool
+    object_digest: str
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.case_identity, CaseIdentity)
+            or type(self.namespace_id) is not str
+            or not self.namespace_id
+            or type(self.materialized_input_digest) is not str
+            or _DIGEST_RE.fullmatch(self.materialized_input_digest) is None
+            or any(
+                type(value) is not bool
+                for value in (
+                    self.snapshot_done,
+                    self.launcher_wait_completed,
+                    self.stdout_join_completed,
+                    self.stderr_join_completed,
+                    self.launcher_stdout_join_completed,
+                    self.launcher_stderr_join_completed,
+                    self.cleanup_completed,
+                    self.closed_clean,
+                )
+            )
+            or type(self.snapshot_done_bytes_sent) is not int
+            or self.snapshot_done_bytes_sent < 0
+            or (
+                self.launcher_returncode is not None
+                and type(self.launcher_returncode) is not int
+            )
+            or (
+                self.body_exception is not None
+                and (
+                    type(self.body_exception) is not str
+                    or not self.body_exception
+                )
+            )
+            or type(self.details) is not tuple
+            or any(type(detail) is not str for detail in self.details)
+            or type(self.object_digest) is not str
+            or _DIGEST_RE.fullmatch(self.object_digest) is None
+        ):
+            raise _contract_failure(
+                "invalid_session_close_fact",
+                "SessionCloseFact fields are invalid",
+            )
+        if digest_value(_session_close_value(self)) != self.object_digest:
+            raise _contract_failure(
+                "invalid_session_close_fact",
+                "SessionCloseFact digest does not verify",
+            )
+
+
+def _session_close_value(fact: SessionCloseFact) -> dict[str, object]:
+    return {
+        "body_exception": fact.body_exception,
+        "case_identity": _identity_value(fact.case_identity),
+        "cleanup_completed": fact.cleanup_completed,
+        "closed_clean": fact.closed_clean,
+        "details": list(fact.details),
+        "launcher_returncode": fact.launcher_returncode,
+        "launcher_stderr_join_completed": (
+            fact.launcher_stderr_join_completed
+        ),
+        "launcher_stdout_join_completed": (
+            fact.launcher_stdout_join_completed
+        ),
+        "launcher_wait_completed": fact.launcher_wait_completed,
+        "materialized_input_digest": fact.materialized_input_digest,
+        "namespace_id": fact.namespace_id,
+        "snapshot_done": fact.snapshot_done,
+        "snapshot_done_bytes_sent": fact.snapshot_done_bytes_sent,
+        "stderr_join_completed": fact.stderr_join_completed,
+        "stdout_join_completed": fact.stdout_join_completed,
+    }
+
+
+def _new_session_close_fact(**values: object) -> SessionCloseFact:
+    unsigned = {
+        **values,
+        "case_identity": _identity_value(values["case_identity"]),
+        "details": list(values["details"]),
+    }
+    return SessionCloseFact(
+        **values,
+        object_digest=digest_value(unsigned),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class _ResolvedPolicy:
     wall_seconds: float
@@ -1083,10 +1258,25 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         self._monitor_stop = threading.Event()
         self._resource_violation = threading.Event()
         self._monitor: threading.Thread | None = None
+        self._issued_execution: SandboxExecution | None = None
+        self._issued_execution_seal: str | None = None
+        self._pending_snapshot: object | None = None
+        self._pending_snapshot_seal: str | None = None
+        self._close_fact: SessionCloseFact | None = None
+        self._close_fact_seal: str | None = None
+        self._closed_clean = False
 
     @property
     def state(self) -> str:
         return self._state.value
+
+    @property
+    def close_fact(self) -> SessionCloseFact | None:
+        return self._close_fact
+
+    @property
+    def closed_clean(self) -> bool:
+        return self._closed_clean
 
     @property
     def namespace_alive(self) -> bool:
@@ -1105,6 +1295,111 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             return _systemd_property(self.scope_unit, "ActiveState") == "active"
         except (OSError, subprocess.SubprocessError):
             return False
+
+    def _issue_execution(
+        self,
+        execution: SandboxExecution,
+    ) -> SandboxExecution:
+        if self._issued_execution is not None:
+            raise _contract_failure(
+                "sandbox_execution_already_issued",
+                "SandboxSession can issue one execution only",
+            )
+        self._issued_execution = execution
+        self._issued_execution_seal = _execution_seal(execution)
+        return execution
+
+    def _require_issued_execution(
+        self,
+        execution: object,
+    ) -> SandboxExecution:
+        if (
+            not isinstance(execution, SandboxExecution)
+            or execution is not self._issued_execution
+            or self._issued_execution_seal is None
+            or _execution_seal(execution) != self._issued_execution_seal
+        ):
+            raise _contract_failure(
+                "sandbox_execution_not_issued",
+                "execution is not the exact unchanged Session issuance",
+            )
+        return execution
+
+    def _bind_pending_snapshot(
+        self,
+        pending: object,
+        seal: str,
+    ) -> None:
+        if self._state is not _SessionState.RAN:
+            raise _contract_failure(
+                "sandbox_snapshot_not_live",
+                "pending Snapshot requires the live RAN Session",
+            )
+        if self._pending_snapshot is not None:
+            raise _contract_failure(
+                "sandbox_snapshot_already_issued",
+                "SandboxSession can issue one pending Snapshot only",
+            )
+        if type(seal) is not str or _DIGEST_RE.fullmatch(seal) is None:
+            raise _contract_failure(
+                "sandbox_snapshot_not_issued",
+                "pending Snapshot seal is invalid",
+            )
+        self._pending_snapshot = pending
+        self._pending_snapshot_seal = seal
+
+    def _require_pending_snapshot_slot(self) -> None:
+        if self._pending_snapshot is not None:
+            raise _contract_failure(
+                "sandbox_snapshot_already_issued",
+                "SandboxSession can issue one pending Snapshot only",
+            )
+
+    def _require_pending_snapshot(
+        self,
+        pending: object,
+        seal: str,
+    ) -> None:
+        if (
+            pending is not self._pending_snapshot
+            or seal != self._pending_snapshot_seal
+        ):
+            raise _contract_failure(
+                "sandbox_snapshot_not_issued",
+                "pending Snapshot is not the exact Session issuance",
+            )
+
+    def _require_clean_close(
+        self,
+        execution: object,
+    ) -> SessionCloseFact:
+        self._require_issued_execution(execution)
+        fact = self._close_fact
+        if (
+            self._state is not _SessionState.CLOSED
+            or not self._closed_clean
+            or not isinstance(fact, SessionCloseFact)
+            or not fact.closed_clean
+            or fact.case_identity != self._case.identity
+            or fact.namespace_id != self.namespace_id
+            or fact.materialized_input_digest
+            != execution.accepted_materialized_input_digest
+            or digest_value(_session_close_value(fact))
+            != fact.object_digest
+            or self._close_fact_seal is None
+            or digest_value(
+                {
+                    **_session_close_value(fact),
+                    "object_digest": fact.object_digest,
+                }
+            )
+            != self._close_fact_seal
+        ):
+            raise _contract_failure(
+                "sandbox_close_not_clean",
+                "Session close Fact is absent, dirty or changed",
+            )
+        return fact
 
     def __enter__(self) -> "SandboxSession":
         if self._state is not _SessionState.NEW:
@@ -1663,6 +1958,9 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 "SandboxSession.run() requires an active context",
             )
         self._state = _SessionState.RAN
+        return self._issue_execution(self._run_once())
+
+    def _run_once(self) -> SandboxExecution:
         if self._launch_failure is not None:
             return self._execution(failure=self._launch_failure)
         if self._rpc is None or self._control is None:
@@ -2061,48 +2359,112 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             process.wait(timeout=2)
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
+        del traceback
         if self._state is _SessionState.CLOSED:
             return None
         previous_state = self._state
         self._state = _SessionState.CLOSED
+        self._closed_clean = False
         self._monitor_stop.set()
         lifecycle_details: list[str] = []
+        snapshot_done = False
+        snapshot_done_bytes_sent = 0
+        launcher_wait_completed = False
+        launcher_returncode: int | None = None
+        stdout_join_completed = self._stdout is None
+        stderr_join_completed = self._stderr is None
+        launcher_stdout_join_completed = self._launcher_stdout is None
+        launcher_stderr_join_completed = self._launcher_stderr is None
+        cleanup_completed = True
+        body_exception = (
+            exc_type.__name__
+            if isinstance(exc_type, type)
+            else None
+        )
+
         if self._snapshot_ready and self._control is not None:
             try:
                 sent = self._control.send(b"SNAPSHOT_DONE")
+                snapshot_done_bytes_sent = max(0, sent)
                 if sent != len(b"SNAPSHOT_DONE"):
                     lifecycle_details.append("snapshot_done_short_send")
+                else:
+                    snapshot_done = True
             except OSError as error:
                 lifecycle_details.append(
                     f"snapshot_done_send_failed:{error.errno}"
                 )
         if self.workspace_root_fd >= 0:
-            os.close(self.workspace_root_fd)
-            self.workspace_root_fd = -1
+            try:
+                os.close(self.workspace_root_fd)
+            except OSError as error:
+                cleanup_completed = False
+                lifecycle_details.append(
+                    f"workspace_close_failed:{error.errno}"
+                )
+            finally:
+                self.workspace_root_fd = -1
         if self._rpc is not None:
-            self._rpc.close()
-            self._rpc = None
+            try:
+                self._rpc.close()
+            except OSError as error:
+                cleanup_completed = False
+                lifecycle_details.append(f"rpc_close_failed:{error.errno}")
+            finally:
+                self._rpc = None
         if self._control is not None:
-            self._control.close()
-            self._control = None
+            try:
+                self._control.close()
+            except OSError as error:
+                cleanup_completed = False
+                lifecycle_details.append(
+                    f"control_close_failed:{error.errno}"
+                )
+            finally:
+                self._control = None
         process = self._process
         if process is not None:
             if self._snapshot_ready:
                 try:
                     process.wait(timeout=3)
+                    launcher_wait_completed = True
                 except subprocess.TimeoutExpired:
                     lifecycle_details.append("launcher_wait_timeout")
-                    self._terminate_launcher()
+                    try:
+                        self._terminate_launcher()
+                    except (OSError, subprocess.SubprocessError) as error:
+                        cleanup_completed = False
+                        lifecycle_details.append(
+                            f"launcher_terminate_failed:{type(error).__name__}"
+                        )
+                except (OSError, subprocess.SubprocessError) as error:
+                    lifecycle_details.append(
+                        f"launcher_wait_failed:{type(error).__name__}"
+                    )
+                    try:
+                        self._terminate_launcher()
+                    except (OSError, subprocess.SubprocessError) as terminate:
+                        cleanup_completed = False
+                        lifecycle_details.append(
+                            "launcher_terminate_failed:"
+                            f"{type(terminate).__name__}"
+                        )
             else:
-                self._terminate_launcher()
-            returncode = process.poll()
+                try:
+                    self._terminate_launcher()
+                except (OSError, subprocess.SubprocessError) as error:
+                    cleanup_completed = False
+                    lifecycle_details.append(
+                        f"launcher_terminate_failed:{type(error).__name__}"
+                    )
+            launcher_returncode = process.poll()
             if (
                 self._snapshot_ready
-                and returncode is not None
-                and returncode != 0
+                and launcher_returncode is not None
+                and launcher_returncode != 0
             ):
                 lifecycle_details.append(
-                    f"launcher_exit_status:{returncode}"
+                    f"launcher_exit_status:{launcher_returncode}"
                 )
         if (
             previous_state is _SessionState.RAN
@@ -2110,20 +2472,128 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             and not self._infrastructure_failure_exposed
         ):
             lifecycle_details.append("snapshot_handshake_incomplete")
-        self._terminate_launcher()
+        try:
+            self._terminate_launcher()
+        except (OSError, subprocess.SubprocessError) as error:
+            cleanup_completed = False
+            lifecycle_details.append(
+                f"launcher_terminate_failed:{type(error).__name__}"
+            )
         if self._stdout is not None:
-            if not self._stdout.join():
+            try:
+                stdout_join_completed = self._stdout.join()
+            except (OSError, RuntimeError) as error:
+                stdout_join_completed = False
+                lifecycle_details.append(
+                    f"stdout_capture_join_failed:{type(error).__name__}"
+                )
+            if not stdout_join_completed:
                 lifecycle_details.append("stdout_capture_join_timeout")
         if self._stderr is not None:
-            if not self._stderr.join():
+            try:
+                stderr_join_completed = self._stderr.join()
+            except (OSError, RuntimeError) as error:
+                stderr_join_completed = False
+                lifecycle_details.append(
+                    f"stderr_capture_join_failed:{type(error).__name__}"
+                )
+            if not stderr_join_completed:
                 lifecycle_details.append("stderr_capture_join_timeout")
         if self._launcher_stdout is not None:
-            if not self._launcher_stdout.join():
+            try:
+                launcher_stdout_join_completed = (
+                    self._launcher_stdout.join()
+                )
+            except (OSError, RuntimeError) as error:
+                launcher_stdout_join_completed = False
+                lifecycle_details.append(
+                    "launcher_stdout_join_failed:"
+                    f"{type(error).__name__}"
+                )
+            if not launcher_stdout_join_completed:
                 lifecycle_details.append("launcher_stdout_join_timeout")
         if self._launcher_stderr is not None:
-            if not self._launcher_stderr.join():
+            try:
+                launcher_stderr_join_completed = (
+                    self._launcher_stderr.join()
+                )
+            except (OSError, RuntimeError) as error:
+                launcher_stderr_join_completed = False
+                lifecycle_details.append(
+                    "launcher_stderr_join_failed:"
+                    f"{type(error).__name__}"
+                )
+            if not launcher_stderr_join_completed:
                 lifecycle_details.append("launcher_stderr_join_timeout")
-        if lifecycle_details and not self._infrastructure_failure_exposed:
+
+        issued = self._issued_execution
+        issued_intact = False
+        if issued is not None:
+            try:
+                self._require_issued_execution(issued)
+                issued_intact = True
+            except SandboxContractError:
+                lifecycle_details.append("issued_execution_seal_drift")
+        self._closed_clean = (
+            previous_state is _SessionState.RAN
+            and issued_intact
+            and self._snapshot_ready
+            and snapshot_done
+            and launcher_wait_completed
+            and launcher_returncode == 0
+            and stdout_join_completed
+            and stderr_join_completed
+            and launcher_stdout_join_completed
+            and launcher_stderr_join_completed
+            and cleanup_completed
+            and body_exception is None
+            and not lifecycle_details
+        )
+        materialized_input_digest = (
+            issued.accepted_materialized_input_digest
+            if issued is not None
+            else None
+        )
+        if materialized_input_digest is None:
+            materialized_input_digest = digest_value(
+                {
+                    "unissued_case": _identity_value(
+                        self._case.identity
+                    )
+                }
+            )
+        self._close_fact = _new_session_close_fact(
+            body_exception=body_exception,
+            case_identity=self._case.identity,
+            cleanup_completed=cleanup_completed,
+            closed_clean=self._closed_clean,
+            details=tuple(lifecycle_details),
+            launcher_returncode=launcher_returncode,
+            launcher_stderr_join_completed=(
+                launcher_stderr_join_completed
+            ),
+            launcher_stdout_join_completed=(
+                launcher_stdout_join_completed
+            ),
+            launcher_wait_completed=launcher_wait_completed,
+            materialized_input_digest=materialized_input_digest,
+            namespace_id=self.namespace_id,
+            snapshot_done=snapshot_done,
+            snapshot_done_bytes_sent=snapshot_done_bytes_sent,
+            stderr_join_completed=stderr_join_completed,
+            stdout_join_completed=stdout_join_completed,
+        )
+        self._close_fact_seal = digest_value(
+            {
+                **_session_close_value(self._close_fact),
+                "object_digest": self._close_fact.object_digest,
+            }
+        )
+        if (
+            lifecycle_details
+            and not self._infrastructure_failure_exposed
+            and exc_type is None
+        ):
             raise SandboxLifecycleError(
                 SandboxFailure(
                     "launcher",

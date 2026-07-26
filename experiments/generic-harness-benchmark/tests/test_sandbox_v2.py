@@ -70,14 +70,18 @@ class SandboxV2Tests(unittest.TestCase):
     def setUp(self) -> None:
         try:
             from calibration import crosswalk
+            from calibration import evidence
             from calibration import rpc
             from calibration import sandbox
+            from calibration import snapshot
             from calibration import v2_authorities
         except ImportError as error:
             self.fail(f"Task 3 sandbox implementation is missing: {error}")
         self.crosswalk = crosswalk
+        self.evidence = evidence
         self.rpc = rpc
         self.sandbox = sandbox
+        self.snapshot = snapshot
         self.authorities = v2_authorities
 
     def tight_policy(self, **overrides: object):
@@ -191,6 +195,22 @@ class SandboxV2Tests(unittest.TestCase):
             self.rpc_case(request),
             closure,
             resource_policy=resource_policy,
+        )
+
+    def capture_pending(
+        self,
+        *,
+        session,
+        case,
+        execution,
+        destination: Path,
+    ):
+        return self.evidence.capture_pending_workspace_snapshot(
+            session=session,
+            case=case,
+            execution=execution,
+            destination=destination,
+            limits=self.snapshot.SnapshotLimits(),
         )
 
     def test_rpc_case_binds_materialized_request_digest(self) -> None:
@@ -1734,6 +1754,77 @@ class SandboxV2Tests(unittest.TestCase):
         self.assertIs(lifecycle_error.failure, failure)
         self.assertIn("sandbox_lifecycle_failed", str(lifecycle_error))
 
+    def test_close_fact_is_issued_only_after_clean_two_stage_close(
+        self,
+    ) -> None:
+        request = self.sandbox.CaseRequest(operation="counter")
+        case = self.rpc_case(request)
+        session = self.sandbox.fresh_case(case, self.closure)
+        with tempfile.TemporaryDirectory() as temporary:
+            self.assertFalse(session.closed_clean)
+            self.assertIsNone(session.close_fact)
+            with session:
+                execution = session.run()
+                pending = self.capture_pending(
+                    session=session,
+                    case=case,
+                    execution=execution,
+                    destination=Path(temporary) / "snapshot",
+                )
+                self.assertFalse(session.closed_clean)
+                self.assertIsNone(session.close_fact)
+
+            self.assertTrue(session.closed_clean)
+            fact = session.close_fact
+            self.assertIsInstance(fact, self.sandbox.SessionCloseFact)
+            expected_value = {
+                "body_exception": None,
+                "case_identity": {
+                    "case_id": case.identity.case_id,
+                    "channel_contract_digest": (
+                        case.identity.channel_contract_digest
+                    ),
+                    "channel_mode": case.identity.channel_mode,
+                    "generation": case.identity.generation,
+                    "run_id": case.identity.run_id,
+                },
+                "cleanup_completed": True,
+                "closed_clean": True,
+                "details": [],
+                "launcher_returncode": 0,
+                "launcher_stderr_join_completed": True,
+                "launcher_stdout_join_completed": True,
+                "launcher_wait_completed": True,
+                "materialized_input_digest": (
+                    case.materialized_input_digest
+                ),
+                "namespace_id": execution.namespace_id,
+                "snapshot_done": True,
+                "snapshot_done_bytes_sent": len(b"SNAPSHOT_DONE"),
+                "stderr_join_completed": True,
+                "stdout_join_completed": True,
+            }
+            self.assertEqual(fact.object_digest, canonical_digest(expected_value))
+            bundle = self.evidence.build_gate_scoped_leaf_bundle(
+                session=session,
+                case=case,
+                execution=execution,
+                pending_snapshot=pending,
+            )
+            process_leaf = next(
+                leaf
+                for leaf in bundle.leaves
+                if leaf.role == "process-exit-fact"
+            )
+            self.assertEqual(
+                process_leaf.payload["session_close"]["object_digest"],
+                fact.object_digest,
+            )
+            self.assertEqual(
+                process_leaf.payload["session_close"]["closed_clean"],
+                True,
+            )
+
     def test_snapshot_done_failures_raise_only_after_full_cleanup(
         self,
     ) -> None:
@@ -1749,68 +1840,178 @@ class SandboxV2Tests(unittest.TestCase):
 
         for fault in ("send_failure", "short_send", "wrong_token"):
             with self.subTest(fault=fault):
-                session = self.fresh_rpc_case(
-                    self.sandbox.CaseRequest(operation="counter"),
-                    self.closure,
-                )
-                try:
+                with tempfile.TemporaryDirectory() as temporary:
+                    case = self.rpc_case(
+                        self.sandbox.CaseRequest(operation="counter")
+                    )
+                    session = self.sandbox.fresh_case(case, self.closure)
+                    try:
+                        session.__enter__()
+                        execution = session.run()
+                        self.assertIsNone(execution.failure)
+                        pending = self.capture_pending(
+                            session=session,
+                            case=case,
+                            execution=execution,
+                            destination=Path(temporary) / "snapshot",
+                        )
+                        root_fd = session.workspace_root_fd
+                        scope_unit = session.scope_unit
+                        if fault == "send_failure":
+                            session._control.shutdown(socket.SHUT_WR)
+                        elif fault == "short_send":
+                            session._control = ShortSendingControl(
+                                session._control
+                            )
+                        else:
+                            sent = session._control.send(
+                                b"WRONG_SNAPSHOT_DONE"
+                            )
+                            self.assertEqual(
+                                sent,
+                                len(b"WRONG_SNAPSHOT_DONE"),
+                            )
+
+                        with self.assertRaises(
+                            self.sandbox.SandboxLifecycleError
+                        ) as raised:
+                            session.__exit__(None, None, None)
+                        self.assertEqual(
+                            raised.exception.failure.origin,
+                            "launcher",
+                        )
+                        self.assertEqual(
+                            raised.exception.failure.reason_code,
+                            "sandbox_lifecycle_failed",
+                        )
+                        if fault == "wrong_token":
+                            self.assertIn(
+                                "launcher_exit_status:",
+                                raised.exception.failure.detail,
+                            )
+                        self.assertFalse(session.closed_clean)
+                        self.assertFalse(session.close_fact.closed_clean)
+                        with self.assertRaises(
+                            self.evidence.GateEvidenceError
+                        ):
+                            self.evidence.build_gate_scoped_leaf_bundle(
+                                session=session,
+                                case=case,
+                                execution=execution,
+                                pending_snapshot=pending,
+                            )
+                        self.assertEqual(session.state, "CLOSED")
+                        self.assertEqual(session.workspace_root_fd, -1)
+                        with self.assertRaises(OSError):
+                            os.fstat(root_fd)
+                        shown = subprocess.run(
+                            [
+                                "/usr/bin/systemctl",
+                                "--user",
+                                "show",
+                                scope_unit,
+                                "-p",
+                                "ActiveState",
+                                "--value",
+                            ],
+                            check=False,
+                            capture_output=True,
+                            text=True,
+                            timeout=2,
+                        )
+                        self.assertNotEqual(shown.stdout.strip(), "active")
+                    finally:
+                        if session.state != "CLOSED":
+                            try:
+                                session.__exit__(None, None, None)
+                            except self.sandbox.SandboxLifecycleError:
+                                pass
+
+    def test_wait_join_and_body_exception_make_pending_unbuildable(
+        self,
+    ) -> None:
+        for fault in ("wait", "join", "body_exception"):
+            with self.subTest(fault=fault):
+                with tempfile.TemporaryDirectory() as temporary:
+                    case = self.rpc_case(
+                        self.sandbox.CaseRequest(operation="counter")
+                    )
+                    session = self.sandbox.fresh_case(case, self.closure)
                     session.__enter__()
-                    self.assertIsNone(session.run().failure)
-                    root_fd = session.workspace_root_fd
-                    scope_unit = session.scope_unit
-                    if fault == "send_failure":
-                        session._control.shutdown(socket.SHUT_WR)
-                    elif fault == "short_send":
-                        session._control = ShortSendingControl(
-                            session._control
+                    execution = session.run()
+                    pending = self.capture_pending(
+                        session=session,
+                        case=case,
+                        execution=execution,
+                        destination=Path(temporary) / "snapshot",
+                    )
+                    if fault == "wait":
+                        process = session._process
+                        assert process is not None
+                        original_wait = process.wait
+                        calls = 0
+
+                        def fail_first_wait(*, timeout=None):
+                            nonlocal calls
+                            calls += 1
+                            if calls == 1:
+                                raise subprocess.TimeoutExpired(
+                                    process.args,
+                                    timeout,
+                                )
+                            return original_wait(timeout=timeout)
+
+                        patch = mock.patch.object(
+                            process,
+                            "wait",
+                            side_effect=fail_first_wait,
+                        )
+                    elif fault == "join":
+                        patch = mock.patch.object(
+                            session._stdout,
+                            "join",
+                            return_value=False,
                         )
                     else:
-                        sent = session._control.send(b"WRONG_SNAPSHOT_DONE")
-                        self.assertEqual(sent, len(b"WRONG_SNAPSHOT_DONE"))
-
-                    with self.assertRaises(
-                        self.sandbox.SandboxLifecycleError
-                    ) as raised:
-                        session.__exit__(None, None, None)
-                    self.assertEqual(
-                        raised.exception.failure.origin,
-                        "launcher",
-                    )
-                    self.assertEqual(
-                        raised.exception.failure.reason_code,
-                        "sandbox_lifecycle_failed",
-                    )
-                    if fault == "wrong_token":
-                        self.assertIn(
-                            "launcher_exit_status:",
-                            raised.exception.failure.detail,
+                        patch = mock.patch.object(
+                            session._stdout,
+                            "join",
+                            wraps=session._stdout.join,
                         )
-                    self.assertEqual(session.state, "CLOSED")
-                    self.assertEqual(session.workspace_root_fd, -1)
-                    with self.assertRaises(OSError):
-                        os.fstat(root_fd)
-                    shown = subprocess.run(
-                        [
-                            "/usr/bin/systemctl",
-                            "--user",
-                            "show",
-                            scope_unit,
-                            "-p",
-                            "ActiveState",
-                            "--value",
-                        ],
-                        check=False,
-                        capture_output=True,
-                        text=True,
-                        timeout=2,
-                    )
-                    self.assertNotEqual(shown.stdout.strip(), "active")
-                finally:
-                    if session.state != "CLOSED":
-                        try:
-                            session.__exit__(None, None, None)
-                        except self.sandbox.SandboxLifecycleError:
-                            pass
+
+                    with patch:
+                        if fault == "body_exception":
+                            marker = RuntimeError("with-body-failed")
+                            with self.assertRaisesRegex(
+                                RuntimeError,
+                                "with-body-failed",
+                            ):
+                                try:
+                                    raise marker
+                                except RuntimeError as error:
+                                    session.__exit__(
+                                        type(error),
+                                        error,
+                                        error.__traceback__,
+                                    )
+                                    raise
+                        else:
+                            with self.assertRaises(
+                                self.sandbox.SandboxLifecycleError
+                            ):
+                                session.__exit__(None, None, None)
+
+                    self.assertFalse(session.closed_clean)
+                    self.assertIsNotNone(session.close_fact)
+                    with self.assertRaises(
+                        self.evidence.GateEvidenceError
+                    ):
+                        self.evidence.build_gate_scoped_leaf_bundle(
+                            session=session,
+                            case=case,
+                            execution=execution,
+                            pending_snapshot=pending,
+                        )
 
     def test_context_exit_invalidates_root_fd_and_terminates_scope(self) -> None:
         with self.fresh_rpc_case(
