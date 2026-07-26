@@ -1,0 +1,114 @@
+{
+  "authority_kind": "independent_oracle",
+  "expected_source": "hand_written_literal_or_property",
+  "oracle_independence": "I1",
+  "schema_version": 2,
+  "suite_generation": "ghb-calibration-v2",
+  "task_id": "K-O04",
+  "vectors": [
+    {
+      "case_id": "K-O04-positive",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "exception_type",
+          "value": "FileExistsError"
+        },
+        {
+          "operator": "equals",
+          "path": "target_bytes",
+          "value": "sentinel"
+        },
+        {
+          "operator": "equals",
+          "path": "temporary_residue_count",
+          "value": 0
+        }
+      ],
+      "input": {
+        "attempted_bytes": "replacement",
+        "existing_target_bytes": "sentinel",
+        "scenario": "existing_target_no_overwrite"
+      },
+      "vector_kind": "positive"
+    },
+    {
+      "case_id": "K-O04-negative",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "target_exists",
+          "value": false
+        },
+        {
+          "operator": "equals",
+          "path": "temporary_residue_count",
+          "value": 0
+        }
+      ],
+      "input": {
+        "failure_after_chunk": 1,
+        "scenario": "writer_failure_cleanup"
+      },
+      "vector_kind": "negative"
+    },
+    {
+      "case_id": "K-O04-isomorphic",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "loser_count",
+          "value": 1
+        },
+        {
+          "operator": "equals",
+          "path": "temporary_residue_count",
+          "value": 0
+        },
+        {
+          "operator": "one_of",
+          "path": "winner_bytes",
+          "value": [
+            "amber",
+            "cobalt"
+          ]
+        },
+        {
+          "operator": "equals",
+          "path": "winner_count",
+          "value": 1
+        }
+      ],
+      "input": {
+        "publisher_bytes": [
+          "amber",
+          "cobalt"
+        ],
+        "scenario": "two_publisher_one_winner"
+      },
+      "vector_kind": "isomorphic"
+    },
+    {
+      "case_id": "K-O04-adversarial",
+      "expected_properties": [
+        {
+          "operator": "minimum",
+          "path": "directory_fsync_count",
+          "value": 1
+        },
+        {
+          "operator": "minimum",
+          "path": "file_fsync_count",
+          "value": 1
+        }
+      ],
+      "input": {
+        "chunks": [
+          "durable"
+        ],
+        "scenario": "file_and_directory_fsync_observation"
+      },
+      "vector_kind": "adversarial"
+    }
+  ]
+}

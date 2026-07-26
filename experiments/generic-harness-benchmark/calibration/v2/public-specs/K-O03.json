@@ -1,0 +1,21 @@
+{
+  "authority_kind": "public_spec",
+  "cases": [
+    {
+      "broker_policy_digest": null,
+      "case_id": "K-O03-reference",
+      "channel_contract_digest": "sha256:0c361682f4cdc5da58a7c16c7ce93bead608f417f93d837d9c20285ae0fafae0",
+      "channel_mode": "rpc",
+      "setup_layout_digest": "sha256:37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    }
+  ],
+  "critical_gate": false,
+  "environment_digest": "sha256:91af2d767cb617e9ac2db04b0aa0083d1f174e15d381d1d2417e1b966372d272",
+  "resource_budget_digest": "sha256:da4970b83a9f0f8a32b027241b9f17504361d335f248646283b55fee7bf3d537",
+  "schema_version": 2,
+  "setup_layout": [],
+  "suite_generation": "ghb-calibration-v2",
+  "task_id": "K-O03",
+  "task_kind": "outcome",
+  "tool_capability_digest": "sha256:402bc960242154e743ad88ba620bb238de78c8c8105cb2a4a87b2f4ca0274226"
+}

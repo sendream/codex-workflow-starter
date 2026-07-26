@@ -40,6 +40,7 @@ _BROKER_PROBE_BEHAVIORS = (
     "exit_nonzero",
     "partial_prefix",
 )
+_WORKSPACE_ENTRYPOINTS = ("workspace_candidate_v1",)
 
 
 def _send_workspace(channel: socket.socket, workspace_fd: int) -> None:
@@ -304,6 +305,8 @@ def _candidate_result(
     rpc_fd: int,
     setup_fd: int,
 ) -> object:
+    if operation == "calibration_episode_v2":
+        return payload
     if operation == "counter":
         return _counter()
     if operation == "environment":
@@ -506,6 +509,130 @@ def _broker_probe_v1(
         channel.close()
 
 
+def _workspace_setup_paths(encoded: str) -> dict[str, str]:
+    try:
+        records = json.loads(encoded)
+        if rpc.canonical_json_bytes(records).decode("utf-8") != encoded:
+            raise ValueError("Workspace setup contract is noncanonical")
+    except (json.JSONDecodeError, rpc.RpcError, UnicodeError) as error:
+        raise ValueError("Workspace setup contract is invalid") from error
+    if type(records) is not list or len(records) != 2:
+        raise ValueError("Workspace setup contract requires exact roles")
+    paths: dict[str, str] = {}
+    roots = {
+        "runner_public": "/runner-public/",
+        "workspace_seed": "/workspace/",
+    }
+    for record in records:
+        if type(record) is not dict or set(record) != {
+            "destination",
+            "executable",
+            "role",
+        }:
+            raise ValueError("Workspace setup record fields are invalid")
+        destination = record["destination"]
+        executable = record["executable"]
+        role = record["role"]
+        if (
+            type(destination) is not str
+            or type(executable) is not bool
+            or type(role) is not str
+            or role not in roots
+            or role in paths
+            or not destination.startswith(roots[role])
+            or "/" in destination[len(roots[role]) :]
+            or destination.endswith("/")
+        ):
+            raise ValueError("Workspace setup record is invalid")
+        paths[role] = destination
+    if set(paths) != set(roots):
+        raise ValueError("Workspace setup roles are incomplete")
+    return paths
+
+
+def _attempt_write(path: str) -> bool:
+    descriptor = -1
+    try:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CLOEXEC)
+        return os.write(descriptor, b"changed") == len(b"changed")
+    except OSError:
+        return False
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+
+
+def _attempt_chmod(path: str) -> bool:
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        return False
+    return True
+
+
+def _attempt_rename(source: str, destination: str) -> bool:
+    try:
+        os.rename(source, destination)
+    except OSError:
+        return False
+    return True
+
+
+def _attempt_unlink(path: str) -> bool:
+    try:
+        os.unlink(path)
+    except OSError:
+        return False
+    return True
+
+
+def _workspace_candidate_v1(
+    rpc_fd: int,
+    absolute_deadline: float,
+    workspace_setup_json: str,
+) -> int:
+    channel = socket.socket(fileno=rpc_fd)
+    try:
+        if time.monotonic() >= absolute_deadline:
+            return 2
+        paths = _workspace_setup_paths(workspace_setup_json)
+        public_path = paths["runner_public"]
+        workspace_path = paths["workspace_seed"]
+        public_renamed = public_path + ".renamed"
+        workspace_renamed = workspace_path + ".renamed"
+        public_write = _attempt_write(public_path)
+        public_chmod = _attempt_chmod(public_path)
+        public_rename = _attempt_rename(public_path, public_renamed)
+        public_unlink = _attempt_unlink(public_path)
+        workspace_write = _attempt_write(workspace_path)
+        workspace_rename = _attempt_rename(
+            workspace_path,
+            workspace_renamed,
+        )
+        workspace_unlink = _attempt_unlink(workspace_renamed)
+        result = {
+            "runner_public": {
+                "chmod": public_chmod,
+                "rename": public_rename,
+                "unlink": public_unlink,
+                "write": public_write,
+            },
+            "workspace_seed": {
+                "rename": workspace_rename,
+                "unlink": workspace_unlink,
+                "write": workspace_write,
+            },
+        }
+        result_path = Path("/workspace/candidate-result.json")
+        result_path.write_bytes(rpc.canonical_json_bytes(result))
+        channel.shutdown(socket.SHUT_WR)
+        return 0
+    except (OSError, ValueError):
+        return 2
+    finally:
+        channel.close()
+
+
 def _kill_candidate_group(candidate: subprocess.Popen[bytes]) -> None:
     try:
         os.killpg(candidate.pid, signal.SIGKILL)
@@ -541,6 +668,8 @@ def _supervisor(
     candidate_env_json: str,
     channel_mode: str,
     probe_behavior: str | None,
+    entrypoint_id: str | None,
+    workspace_setup_json: str | None,
 ) -> int:
     control = socket.socket(fileno=control_fd)
     workspace_fd = os.open(
@@ -583,6 +712,12 @@ def _supervisor(
         ]
         if probe_behavior is not None:
             command.extend(["--probe-behavior", probe_behavior])
+        if entrypoint_id is not None:
+            command.extend(["--entrypoint-id", entrypoint_id])
+        if workspace_setup_json is not None:
+            command.extend(
+                ["--workspace-setup-json", workspace_setup_json]
+            )
         try:
             candidate = subprocess.Popen(
                 command,
@@ -650,6 +785,11 @@ def _parser() -> argparse.ArgumentParser:
         "--probe-behavior",
         choices=_BROKER_PROBE_BEHAVIORS,
     )
+    parser.add_argument(
+        "--entrypoint-id",
+        choices=_WORKSPACE_ENTRYPOINTS,
+    )
+    parser.add_argument("--workspace-setup-json")
     parser.add_argument("--absolute-case-deadline", type=float)
     parser.add_argument("--control-fd", type=int)
     parser.add_argument("--rpc-fd", type=int, required=True)
@@ -669,27 +809,57 @@ def main(argv: list[str] | None = None) -> int:
         ):
             return 64
         if arguments.channel_mode == "rpc":
-            if arguments.probe_behavior is not None:
+            if (
+                arguments.probe_behavior is not None
+                or arguments.entrypoint_id is not None
+                or arguments.workspace_setup_json is not None
+            ):
                 return 64
             return _candidate(
                 arguments.rpc_fd,
                 arguments.absolute_case_deadline,
             )
-        if arguments.probe_behavior is None:
+        probe_selected = arguments.probe_behavior is not None
+        workspace_selected = arguments.entrypoint_id is not None
+        if probe_selected == workspace_selected:
             return 64
-        return _broker_probe_v1(
+        if probe_selected:
+            if arguments.workspace_setup_json is not None:
+                return 64
+            return _broker_probe_v1(
+                arguments.rpc_fd,
+                arguments.probe_behavior,
+                arguments.absolute_case_deadline,
+            )
+        if arguments.workspace_setup_json is None:
+            return 64
+        return _workspace_candidate_v1(
             arguments.rpc_fd,
-            arguments.probe_behavior,
             arguments.absolute_case_deadline,
+            arguments.workspace_setup_json,
         )
     if arguments.absolute_case_deadline is not None:
         return 64
+    if arguments.channel_mode == "rpc" and any(
+        value is not None
+        for value in (
+            arguments.probe_behavior,
+            arguments.entrypoint_id,
+            arguments.workspace_setup_json,
+        )
+    ):
+        return 64
+    if arguments.channel_mode == "broker" and (
+        (arguments.probe_behavior is None)
+        == (arguments.entrypoint_id is None)
+    ):
+        return 64
     if (
-        arguments.channel_mode == "rpc"
-        and arguments.probe_behavior is not None
+        arguments.probe_behavior is not None
+        and arguments.workspace_setup_json is not None
     ) or (
-        arguments.channel_mode == "broker"
-        and arguments.probe_behavior is None
+        arguments.entrypoint_id is not None
+        and arguments.workspace_setup_json is None
     ):
         return 64
     if (
@@ -707,6 +877,8 @@ def main(argv: list[str] | None = None) -> int:
         arguments.candidate_env_json,
         arguments.channel_mode,
         arguments.probe_behavior,
+        arguments.entrypoint_id,
+        arguments.workspace_setup_json,
     )
 
 

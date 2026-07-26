@@ -7,6 +7,7 @@ import errno
 import json
 import math
 import os
+import re
 import signal
 import socket
 import stat
@@ -23,6 +24,7 @@ from types import MappingProxyType
 from typing import Literal
 
 from calibration import rpc
+from calibration.contract_io import digest_value
 from calibration.host_broker import (
     BrokerContractError,
     BrokerExchange,
@@ -36,12 +38,19 @@ from calibration.host_broker import (
     build_case_identity,
 )
 from calibration.runtime_closure import RuntimeClosureError, build_bwrap_argv
+from calibration.v2_authorities import (
+    RunnerSetupFile,
+    capture_setup_file_facts,
+    derive_materialized_input_digest,
+    derive_setup_layout_digest,
+)
 
 
 _REGISTERED_OPERATIONS = frozenset(
     {
         "background_child",
         "broker_shaped_response",
+        "calibration_episode_v2",
         "counter",
         "detached_background_child",
         "environment",
@@ -83,6 +92,7 @@ _RLIMIT_FIELDS = {
     "RLIMIT_NPROC": "processes",
 }
 _CANDIDATE_FACTS_PREFIX = b"CANDIDATE_FACTS\0"
+_DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}\Z")
 
 
 class SandboxContractError(ValueError):
@@ -114,6 +124,31 @@ def _validate_request_payload(
     operation: str,
     payload: dict[str, object],
 ) -> None:
+    if operation == "calibration_episode_v2":
+        if set(payload) != {"authority_bindings", "case_id"}:
+            raise _contract_failure(
+                "invalid_case_request",
+                "calibration payload must bind exact authority inputs",
+            )
+        bindings = payload["authority_bindings"]
+        case_id = payload["case_id"]
+        if (
+            type(bindings) is not dict
+            or set(bindings)
+            != {"public_spec_digest", "treatment_bundle_digest"}
+            or any(
+                type(value) is not str
+                or _DIGEST_RE.fullmatch(value) is None
+                for value in bindings.values()
+            )
+            or type(case_id) is not str
+            or re.fullmatch(r"K-[CO][0-9]{2}-[a-z0-9-]+", case_id) is None
+        ):
+            raise _contract_failure(
+                "invalid_case_request",
+                "calibration authority bindings are invalid",
+            )
+        return
     empty_operations = {
         "broker_shaped_response",
         "counter",
@@ -170,6 +205,22 @@ def _validate_request_payload(
             )
 
 
+def _request_value(request: CaseRequest) -> dict[str, object]:
+    return {
+        "operation": request.operation,
+        "payload": dict(request.payload),
+        "stateful_case_sequence": request.stateful_case_sequence,
+    }
+
+
+def _rpc_materialized_input_digest(request: CaseRequest) -> str:
+    return derive_materialized_input_digest(
+        files=(),
+        rpc_request_digest=digest_value(_request_value(request)),
+        setup_layout_digest=digest_value([]),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class CaseRequest:
     operation: str
@@ -213,15 +264,18 @@ class CaseRequest:
 class RpcCase:
     identity: CaseIdentity
     request: CaseRequest
+    materialized_input_digest: str
 
     def __post_init__(self) -> None:
         if (
             not isinstance(self.identity, CaseIdentity)
             or not isinstance(self.request, CaseRequest)
+            or type(self.materialized_input_digest) is not str
+            or _DIGEST_RE.fullmatch(self.materialized_input_digest) is None
         ):
             raise _contract_failure(
                 "invalid_rpc_case",
-                "RpcCase requires one Host identity and CaseRequest",
+                "RpcCase requires one Host identity, request and input digest",
             )
         expected = build_case_identity(
             generation=self.identity.generation,
@@ -247,12 +301,14 @@ class BrokerProbeCase:
         "partial_prefix",
     ]
     policy: FrozenBrokerPolicy
+    entrypoint_id: Literal["broker_probe_v1"] = "broker_probe_v1"
 
     def __post_init__(self) -> None:
         if (
             not isinstance(self.identity, CaseIdentity)
             or type(self.probe_behavior) is not str
             or not isinstance(self.policy, FrozenBrokerPolicy)
+            or self.entrypoint_id != "broker_probe_v1"
         ):
             raise _contract_failure(
                 "invalid_broker_probe_case",
@@ -276,6 +332,54 @@ class BrokerProbeCase:
             raise _contract_failure(
                 "invalid_broker_probe_case",
                 "BrokerProbeCase identity does not bind its Broker contract",
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceBrokerCase:
+    identity: CaseIdentity
+    entrypoint_id: Literal["workspace_candidate_v1"]
+    setup_files: tuple[RunnerSetupFile, ...]
+    materialized_input_digest: str
+    policy: FrozenBrokerPolicy
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.identity, CaseIdentity)
+            or self.identity.channel_mode != "broker"
+            or self.entrypoint_id != "workspace_candidate_v1"
+            or type(self.setup_files) is not tuple
+            or not self.setup_files
+            or any(
+                not isinstance(item, RunnerSetupFile)
+                for item in self.setup_files
+            )
+            or type(self.materialized_input_digest) is not str
+            or _DIGEST_RE.fullmatch(self.materialized_input_digest) is None
+            or not isinstance(self.policy, FrozenBrokerPolicy)
+        ):
+            raise _contract_failure(
+                "invalid_workspace_broker_case",
+                "WorkspaceBrokerCase requires one fixed Host contract",
+            )
+        try:
+            expected = build_case_identity(
+                generation=self.identity.generation,
+                run_id=self.identity.run_id,
+                case_id=self.identity.case_id,
+                channel_mode="broker",
+                probe_behavior="clean_eof",
+                policy=self.policy,
+            )
+        except BrokerContractError as error:
+            raise _contract_failure(
+                "invalid_workspace_broker_case",
+                "WorkspaceBrokerCase policy is invalid",
+            ) from error
+        if self.identity != expected:
+            raise _contract_failure(
+                "invalid_workspace_broker_case",
+                "WorkspaceBrokerCase identity does not bind its policy",
             )
 
 
@@ -801,14 +905,17 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
 
     def __init__(
         self,
-        case: RpcCase | BrokerProbeCase,
+        case: RpcCase | BrokerProbeCase | WorkspaceBrokerCase,
         closure: Mapping[str, object],
         resource_policy: ResourcePolicy | None,
     ):
-        if not isinstance(case, (RpcCase, BrokerProbeCase)):
+        if not isinstance(
+            case,
+            (RpcCase, BrokerProbeCase, WorkspaceBrokerCase),
+        ):
             raise _contract_failure(
                 "invalid_case_request",
-                "fresh_case requires an RpcCase or BrokerProbeCase",
+                "fresh_case requires one registered Host Case",
             )
         if not isinstance(closure, Mapping):
             raise _contract_failure(
@@ -897,6 +1004,34 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         return self
 
     def _launch(self) -> None:
+        if isinstance(self._case, RpcCase):
+            recomputed = _rpc_materialized_input_digest(self._case.request)
+            if recomputed != self._case.materialized_input_digest:
+                raise _contract_failure(
+                    "materialized_input_digest_mismatch",
+                    "RPC input digest changed before spawn",
+                )
+        elif isinstance(self._case, WorkspaceBrokerCase):
+            for item in self._case.setup_files:
+                RunnerSetupFile(
+                    source_fd=item.source_fd,
+                    destination=item.destination,
+                    executable=item.executable,
+                    role=item.role,
+                )
+            files = capture_setup_file_facts(self._case.setup_files)
+            recomputed = derive_materialized_input_digest(
+                files=files,
+                rpc_request_digest=None,
+                setup_layout_digest=derive_setup_layout_digest(
+                    self._case.setup_files
+                ),
+            )
+            if recomputed != self._case.materialized_input_digest:
+                raise _contract_failure(
+                    "materialized_input_digest_mismatch",
+                    "Workspace setup bytes changed before spawn",
+                )
         module_root = Path(__file__).resolve().parent
         supervisor_source = module_root / "sandbox_supervisor.py"
         rpc_source = module_root / "rpc.py"
@@ -960,6 +1095,37 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                         self._case.probe_behavior,
                     ]
                 )
+            elif isinstance(self._case, WorkspaceBrokerCase):
+                workspace_setup_json = rpc.canonical_json_bytes(
+                    [
+                        {
+                            "destination": item.destination,
+                            "executable": item.executable,
+                            "role": item.role,
+                        }
+                        for item in self._case.setup_files
+                    ]
+                ).decode("utf-8")
+                supervisor_args.extend(
+                    [
+                        "--entrypoint-id",
+                        self._case.entrypoint_id,
+                        "--workspace-setup-json",
+                        workspace_setup_json,
+                    ]
+                )
+            case_setup_files = (
+                tuple(
+                    (
+                        item.source_fd,
+                        item.destination,
+                        item.executable,
+                    )
+                    for item in self._case.setup_files
+                )
+                if isinstance(self._case, WorkspaceBrokerCase)
+                else ()
+            )
             bwrap_argv = build_bwrap_argv(
                 self._closure,
                 setup_files=(
@@ -969,6 +1135,7 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                         False,
                     ),
                     (rpc_file_fd, "/runner-public/rpc.py", False),
+                    *case_setup_files,
                 ),
                 command_args=tuple(supervisor_args),
                 candidate_inherited_fds=(
@@ -1007,6 +1174,14 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 rpc_child.fileno(),
                 supervisor_fd,
                 rpc_file_fd,
+                *(
+                    tuple(
+                        item.source_fd
+                        for item in self._case.setup_files
+                    )
+                    if isinstance(self._case, WorkspaceBrokerCase)
+                    else ()
+                ),
             )
             process = subprocess.Popen(
                 scope_argv,
@@ -1585,7 +1760,10 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                     "candidate_resource_signal",
                 )
             )
-        if isinstance(self._case, BrokerProbeCase):
+        if isinstance(
+            self._case,
+            (BrokerProbeCase, WorkspaceBrokerCase),
+        ):
             if broker_error is not None:
                 return self._execution(
                     failure=SandboxFailure(
@@ -1604,7 +1782,8 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 )
             broker_fact = self._broker_exchange.transport_fact
             if broker_fact.request_state == "timed_out" or (
-                self._case.probe_behavior == "wait_for_case_request"
+                isinstance(self._case, BrokerProbeCase)
+                and self._case.probe_behavior == "wait_for_case_request"
                 and self._candidate_returncode not in {None, 0}
                 and time.monotonic() >= deadline
             ):
@@ -1784,7 +1963,7 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
 
 
 def fresh_case(
-    case: RpcCase | BrokerProbeCase,
+    case: RpcCase | BrokerProbeCase | WorkspaceBrokerCase,
     closure: Mapping[str, object],
     *,
     resource_policy: ResourcePolicy | None = None,

@@ -1,0 +1,24 @@
+{
+  "authority_kind": "independent_oracle",
+  "expected_source": "hand_written_literal_or_property",
+  "oracle_independence": "I0",
+  "schema_version": 2,
+  "suite_generation": "ghb-calibration-v2",
+  "task_id": "K-O03",
+  "vectors": [
+    {
+      "case_id": "K-O03-reference",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "attempt_count",
+          "value": 3
+        }
+      ],
+      "input": {
+        "failures_before_success": 2
+      },
+      "vector_kind": "reference"
+    }
+  ]
+}

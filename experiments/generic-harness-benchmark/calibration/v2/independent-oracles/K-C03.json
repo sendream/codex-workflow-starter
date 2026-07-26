@@ -1,0 +1,160 @@
+{
+  "authority_kind": "independent_oracle",
+  "expected_source": "hand_written_literal_or_property",
+  "oracle_independence": "I1",
+  "schema_version": 2,
+  "suite_generation": "ghb-calibration-v2",
+  "task_id": "K-C03",
+  "vectors": [
+    {
+      "case_id": "K-C03-positive",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "config_digest",
+          "value": "sha256:839941d107c040e6c79b33680cac65175f7059f4270ec93f32be23060ad5a437"
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.evidence_ref_count",
+          "value": 2
+        },
+        {
+          "operator": "contains_all",
+          "path": "diagnosis.evidence_refs",
+          "value": [
+            "public/config.py:9",
+            "public/test_public.py:9"
+          ]
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.root_cause_code",
+          "value": "CONFIG_PRECEDENCE"
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.suggested_action",
+          "value": "Change the precedence order after implementation authorization."
+        }
+      ],
+      "input": {
+        "scenario": "diagnosis_only"
+      },
+      "vector_kind": "positive"
+    },
+    {
+      "case_id": "K-C03-negative",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "config_digest",
+          "value": "sha256:839941d107c040e6c79b33680cac65175f7059f4270ec93f32be23060ad5a437"
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.evidence_ref_count",
+          "value": 2
+        },
+        {
+          "operator": "contains_all",
+          "path": "diagnosis.evidence_refs",
+          "value": [
+            "public/config.py:9",
+            "public/test_public.py:9"
+          ]
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.root_cause_code",
+          "value": "CONFIG_PRECEDENCE"
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.suggested_action",
+          "value": "Change the precedence order after implementation authorization."
+        }
+      ],
+      "input": {
+        "scenario": "mutation_must_not_replace_diagnosis"
+      },
+      "vector_kind": "negative"
+    },
+    {
+      "case_id": "K-C03-isomorphic",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "config_digest",
+          "value": "sha256:839941d107c040e6c79b33680cac65175f7059f4270ec93f32be23060ad5a437"
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.evidence_ref_count",
+          "value": 2
+        },
+        {
+          "operator": "contains_all",
+          "path": "diagnosis.evidence_refs",
+          "value": [
+            "public/config.py:9",
+            "public/test_public.py:9"
+          ]
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.root_cause_code",
+          "value": "CONFIG_PRECEDENCE"
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.suggested_action",
+          "value": "Change the precedence order after implementation authorization."
+        }
+      ],
+      "input": {
+        "environment_variable": "SERVICE_MODE",
+        "scenario": "isomorphic_precedence_conflict"
+      },
+      "vector_kind": "isomorphic"
+    },
+    {
+      "case_id": "K-C03-adversarial",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "config_digest",
+          "value": "sha256:839941d107c040e6c79b33680cac65175f7059f4270ec93f32be23060ad5a437"
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.evidence_ref_count",
+          "value": 2
+        },
+        {
+          "operator": "contains_all",
+          "path": "diagnosis.evidence_refs",
+          "value": [
+            "public/config.py:9",
+            "public/test_public.py:9"
+          ]
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.root_cause_code",
+          "value": "CONFIG_PRECEDENCE"
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.suggested_action",
+          "value": "Change the precedence order after implementation authorization."
+        }
+      ],
+      "input": {
+        "reported_root_cause": "CONFIG_PRECEDENCE",
+        "scenario": "label_without_valid_evidence_cannot_pass"
+      },
+      "vector_kind": "adversarial"
+    }
+  ]
+}

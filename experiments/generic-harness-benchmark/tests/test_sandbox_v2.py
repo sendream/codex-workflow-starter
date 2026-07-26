@@ -27,6 +27,35 @@ CLOSURE_PATH = (
 )
 
 
+def canonical_digest(value: object) -> str:
+    encoded = (
+        json.dumps(
+            value,
+            allow_nan=False,
+            ensure_ascii=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        )
+        + "\n"
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(encoded).hexdigest()
+
+
+def rpc_input_digest(request) -> str:
+    request_value = {
+        "operation": request.operation,
+        "payload": dict(request.payload),
+        "stateful_case_sequence": request.stateful_case_sequence,
+    }
+    return canonical_digest(
+        {
+            "files": [],
+            "rpc_request_digest": canonical_digest(request_value),
+            "setup_layout_digest": canonical_digest([]),
+        }
+    )
+
+
 class SandboxV2Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -37,11 +66,13 @@ class SandboxV2Tests(unittest.TestCase):
             from calibration import crosswalk
             from calibration import rpc
             from calibration import sandbox
+            from calibration import v2_authorities
         except ImportError as error:
             self.fail(f"Task 3 sandbox implementation is missing: {error}")
         self.crosswalk = crosswalk
         self.rpc = rpc
         self.sandbox = sandbox
+        self.authorities = v2_authorities
 
     def tight_policy(self, **overrides: object):
         values = {
@@ -76,7 +107,11 @@ class SandboxV2Tests(unittest.TestCase):
             case_id=f"rpc-{request.operation}",
             channel_mode="rpc",
         )
-        return self.sandbox.RpcCase(identity=identity, request=request)
+        return self.sandbox.RpcCase(
+            identity=identity,
+            request=request,
+            materialized_input_digest=rpc_input_digest(request),
+        )
 
     def broker_case(
         self,
@@ -111,6 +146,34 @@ class SandboxV2Tests(unittest.TestCase):
             policy=policy,
         )
 
+    def workspace_broker_case(self, setup_files, *, case_id):
+        files = self.authorities.capture_setup_file_facts(setup_files)
+        materialized_digest = (
+            self.authorities.derive_materialized_input_digest(
+                files=files,
+                rpc_request_digest=None,
+                setup_layout_digest=(
+                    self.authorities.derive_setup_layout_digest(setup_files)
+                ),
+            )
+        )
+        policy = self.sandbox.FrozenBrokerPolicy(rules=())
+        identity = self.sandbox.build_case_identity(
+            generation="ghb-calibration-v2",
+            run_id="task-6-run",
+            case_id=case_id,
+            channel_mode="broker",
+            probe_behavior="clean_eof",
+            policy=policy,
+        )
+        return self.sandbox.WorkspaceBrokerCase(
+            identity=identity,
+            entrypoint_id="workspace_candidate_v1",
+            setup_files=setup_files,
+            materialized_input_digest=materialized_digest,
+            policy=policy,
+        )
+
     def run_case(self, case, *, resource_policy=None):
         with self.sandbox.fresh_case(
             case,
@@ -130,6 +193,313 @@ class SandboxV2Tests(unittest.TestCase):
             self.rpc_case(request),
             closure,
             resource_policy=resource_policy,
+        )
+
+    def test_rpc_case_binds_materialized_request_digest(self) -> None:
+        request = self.sandbox.CaseRequest(operation="counter")
+        identity = self.sandbox.build_case_identity(
+            generation="ghb-calibration-v2",
+            run_id="task-6-run",
+            case_id="rpc-materialized-input",
+            channel_mode="rpc",
+        )
+        expected = rpc_input_digest(request)
+        try:
+            case = self.sandbox.RpcCase(
+                identity=identity,
+                request=request,
+                materialized_input_digest=expected,
+            )
+        except Exception as error:  # pragma: no cover - assertion owns failure
+            self.fail(f"RpcCase must carry materialized input identity: {error}")
+
+        self.assertEqual(case.materialized_input_digest, expected)
+
+    def test_rpc_input_digest_mismatch_fails_before_spawn(self) -> None:
+        case = replace(
+            self.rpc_case(self.sandbox.CaseRequest(operation="counter")),
+            materialized_input_digest="sha256:" + "0" * 64,
+        )
+        with mock.patch.object(
+            self.sandbox.subprocess,
+            "Popen",
+            side_effect=AssertionError("spawn must not occur"),
+        ) as spawn:
+            try:
+                with self.sandbox.fresh_case(case, self.closure):
+                    pass
+            except Exception as error:
+                self.assertIsInstance(
+                    error,
+                    self.sandbox.SandboxContractError,
+                )
+                self.assertEqual(
+                    error.reason_code,
+                    "materialized_input_digest_mismatch",
+                )
+            else:  # pragma: no cover - assertion owns failure
+                self.fail("digest mismatch must fail closed")
+        spawn.assert_not_called()
+
+    def test_workspace_broker_case_has_one_fixed_entrypoint(self) -> None:
+        inputs = self.authorities.materialize_episode_inputs(
+            "K-C02",
+            "known_good",
+            "K-C02-positive",
+        )
+        try:
+            policy = self.sandbox.FrozenBrokerPolicy(rules=())
+            identity = self.sandbox.build_case_identity(
+                generation="ghb-calibration-v2",
+                run_id="task-6-run",
+                case_id="workspace-broker",
+                channel_mode="broker",
+                probe_behavior="clean_eof",
+                policy=policy,
+            )
+            try:
+                case = self.sandbox.WorkspaceBrokerCase(
+                    identity=identity,
+                    entrypoint_id="workspace_candidate_v1",
+                    setup_files=inputs.setup_files,
+                    materialized_input_digest=(
+                        inputs.fact.materialized_input_digest
+                    ),
+                    policy=policy,
+                )
+            except Exception as error:  # pragma: no cover
+                self.fail(f"fixed Workspace Broker Case must construct: {error}")
+
+            self.assertEqual(case.entrypoint_id, "workspace_candidate_v1")
+            with self.assertRaises(self.sandbox.SandboxContractError):
+                replace(case, entrypoint_id="broker_probe_v1")
+            probe = self.broker_case("clean_eof")
+            with self.assertRaises(self.sandbox.SandboxContractError):
+                replace(probe, entrypoint_id="workspace_candidate_v1")
+            with self.assertRaises(self.sandbox.SandboxContractError):
+                replace(case, policy=probe.policy)
+        finally:
+            for setup_file in inputs.setup_files:
+                os.close(setup_file.source_fd)
+
+    def test_rpc_materialized_authority_input_runs_as_one_case_request(
+        self,
+    ) -> None:
+        public_spec = self.authorities.load_public_spec("K-O04")
+        arm = self.authorities.load_treatment("K-O04")["arms"][
+            "known_good"
+        ]
+        payload = {
+            "authority_bindings": {
+                "public_spec_digest": canonical_digest(public_spec),
+                "treatment_bundle_digest": arm[
+                    "treatment_bundle_digest"
+                ],
+            },
+            "case_id": "K-O04-positive",
+        }
+        request_value = {
+            "operation": "calibration_episode_v2",
+            "payload": payload,
+            "stateful_case_sequence": False,
+        }
+        inputs = self.authorities.materialize_episode_inputs(
+            "K-O04",
+            "known_good",
+            "K-O04-positive",
+            rpc_request=request_value,
+        )
+        request = self.sandbox.CaseRequest(
+            operation="calibration_episode_v2",
+            payload=payload,
+        )
+        identity = self.sandbox.build_case_identity(
+            generation="ghb-calibration-v2",
+            run_id="task-6-run",
+            case_id="K-O04-positive",
+            channel_mode="rpc",
+        )
+        execution = self.run_case(
+            self.sandbox.RpcCase(
+                identity=identity,
+                request=request,
+                materialized_input_digest=(
+                    inputs.fact.materialized_input_digest
+                ),
+            )
+        )
+
+        self.assertIsNone(execution.failure, execution.failure)
+        self.assertEqual(execution.result, payload)
+
+    def test_workspace_setup_bytes_are_rehashed_before_spawn(self) -> None:
+        with tempfile.TemporaryFile() as source:
+            source.write(b"original")
+            source.flush()
+            setup_file = self.authorities.RunnerSetupFile(
+                source_fd=source.fileno(),
+                destination="/workspace/seed.txt",
+                executable=False,
+                role="workspace_seed",
+            )
+            files = self.authorities.capture_setup_file_facts((setup_file,))
+            layout_digest = canonical_digest(
+                [
+                    {
+                        "destination": "/workspace/seed.txt",
+                        "executable": False,
+                        "role": "workspace_seed",
+                        "source_authority_role": "arm_treatment",
+                    }
+                ]
+            )
+            materialized_digest = (
+                self.authorities.derive_materialized_input_digest(
+                    files=files,
+                    rpc_request_digest=None,
+                    setup_layout_digest=layout_digest,
+                )
+            )
+            policy = self.sandbox.FrozenBrokerPolicy(rules=())
+            identity = self.sandbox.build_case_identity(
+                generation="ghb-calibration-v2",
+                run_id="task-6-run",
+                case_id="workspace-rehash",
+                channel_mode="broker",
+                probe_behavior="clean_eof",
+                policy=policy,
+            )
+            case = self.sandbox.WorkspaceBrokerCase(
+                identity=identity,
+                entrypoint_id="workspace_candidate_v1",
+                setup_files=(setup_file,),
+                materialized_input_digest=materialized_digest,
+                policy=policy,
+            )
+            os.pwrite(source.fileno(), b"tampered", 0)
+
+            with mock.patch.object(
+                self.sandbox.subprocess,
+                "Popen",
+                side_effect=AssertionError("spawn must not occur"),
+            ) as spawn:
+                try:
+                    with self.sandbox.fresh_case(case, self.closure):
+                        pass
+                except Exception as error:
+                    self.assertIsInstance(
+                        error,
+                        self.sandbox.SandboxContractError,
+                    )
+                    self.assertEqual(
+                        error.reason_code,
+                        "materialized_input_digest_mismatch",
+                    )
+                else:  # pragma: no cover - assertion owns failure
+                    self.fail("changed setup bytes must fail closed")
+            spawn.assert_not_called()
+
+    def test_workspace_setup_role_destination_mismatch_cannot_launch(
+        self,
+    ) -> None:
+        with tempfile.TemporaryFile() as source:
+            source.write(b"seed")
+            source.flush()
+            setup_file = self.authorities.RunnerSetupFile(
+                source_fd=source.fileno(),
+                destination="/workspace/seed.txt",
+                executable=False,
+                role="workspace_seed",
+            )
+            case = self.workspace_broker_case(
+                (setup_file,),
+                case_id="workspace-role-destination-mismatch",
+            )
+            object.__setattr__(setup_file, "role", "runner_public")
+
+            with mock.patch.object(
+                self.sandbox.subprocess,
+                "Popen",
+                side_effect=AssertionError("spawn must not occur"),
+            ) as spawn:
+                with self.assertRaises(
+                    self.authorities.AuthorityContractError,
+                ):
+                    with self.sandbox.fresh_case(case, self.closure):
+                        pass
+            spawn.assert_not_called()
+
+    def test_runner_public_is_read_only_and_workspace_seed_is_mutable(
+        self,
+    ) -> None:
+        with (
+            tempfile.TemporaryFile() as public_source,
+            tempfile.TemporaryFile() as workspace_source,
+        ):
+            public_source.write(b"immutable")
+            public_source.flush()
+            workspace_source.write(b"seed")
+            workspace_source.flush()
+            setup_files = (
+                self.authorities.RunnerSetupFile(
+                    source_fd=public_source.fileno(),
+                    destination="/runner-public/immutable.txt",
+                    executable=False,
+                    role="runner_public",
+                ),
+                self.authorities.RunnerSetupFile(
+                    source_fd=workspace_source.fileno(),
+                    destination="/workspace/seed.txt",
+                    executable=False,
+                    role="workspace_seed",
+                ),
+            )
+            case = self.workspace_broker_case(
+                setup_files,
+                case_id="workspace-mount-semantics",
+            )
+
+            with self.sandbox.fresh_case(case, self.closure) as session:
+                execution = session.run()
+                self.assertIsNone(execution.failure, execution.failure)
+                self.assertGreaterEqual(session.workspace_root_fd, 0)
+                descriptor = os.open(
+                    "candidate-result.json",
+                    os.O_RDONLY | os.O_CLOEXEC,
+                    dir_fd=session.workspace_root_fd,
+                )
+                try:
+                    observed = json.loads(os.read(descriptor, 4096))
+                finally:
+                    os.close(descriptor)
+                with self.assertRaises(FileNotFoundError):
+                    os.stat(
+                        "seed.txt",
+                        dir_fd=session.workspace_root_fd,
+                        follow_symlinks=False,
+                    )
+
+        self.assertIsNone(execution.failure)
+        self.assertEqual(
+            observed["runner_public"],
+            {
+                "chmod": False,
+                "rename": False,
+                "unlink": False,
+                "write": False,
+            },
+        )
+        self.assertEqual(
+            observed["workspace_seed"],
+            {
+                "rename": True,
+                "unlink": True,
+                "write": True,
+            },
+        )
+        self.assertEqual(
+            execution.broker_transport_fact.request_state,
+            "no_request_eof",
         )
 
     def test_host_freezes_mutually_exclusive_rpc_and_broker_modes(self):

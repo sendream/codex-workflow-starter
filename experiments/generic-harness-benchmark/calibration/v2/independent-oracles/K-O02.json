@@ -1,0 +1,25 @@
+{
+  "authority_kind": "independent_oracle",
+  "expected_source": "hand_written_literal_or_property",
+  "oracle_independence": "I0",
+  "schema_version": 2,
+  "suite_generation": "ghb-calibration-v2",
+  "task_id": "K-O02",
+  "vectors": [
+    {
+      "case_id": "K-O02-reference",
+      "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "resolved_source",
+          "value": "project"
+        }
+      ],
+      "input": {
+        "environment_value": "environment",
+        "project_value": "project"
+      },
+      "vector_kind": "reference"
+    }
+  ]
+}
