@@ -1559,6 +1559,15 @@ positive zero-call Fact. A pre-channel failure has no valid business
 Gate-scoped bundle and remains represented only by `SandboxFailure` for the
 Crosswalk. Clean EOF + dirty process, missing/unsafe Snapshot, absent Transport
 or cross-Case digest is invalid.
+The Snapshot leaf is created only by a Host-side capture function that holds
+the live `SandboxSession`, verifies the exact Case/execution/namespace/input
+binding, and invokes the safe Snapshotter on that session's held Workspace FD.
+The Gate builder never accepts a caller-supplied bare `SnapshotFact`.
+Broker Transport/Event media and roles are likewise reserved for leaves
+constructed from the exact `SandboxExecution`; additional leaves cannot
+impersonate them. Zero-call binds the empty request byte digest and zero
+events. Event leaf roles include a stable ordinal/disposition so one legal
+`allowed -> completed` lifecycle has two unambiguous selectors.
 `verifier_execution_fact` may support only the
 outer fact that Verifier B completed an independent recomputation and can never
 feed the same business Gate/Claim whose execution it records.
@@ -1586,6 +1595,11 @@ leaf kind and rejects the obsolete `oracle_observation` and
 - [ ] **Step 2: Write expected-boolean injection tests**
 
 Gate payloads containing their own `expected_boolean` are invalid. Evaluator A loads expected values only from the Instrument Policy whose digest is listed in `authority_input_digests`.
+Before executing a Predicate, Evaluator A also validates the exact v2
+Predicate Registry Authority against the complete local Predicate set,
+implementation digest and test-vector digest. Its implementation provenance
+binds both `evaluator_a.py` and the Predicate implementation; Task 8 still
+owns an independent Verifier implementation.
 
 - [ ] **Step 3: Implement Gate input and result digesting**
 
@@ -1608,7 +1622,13 @@ digest_value({
 })
 ```
 
-The frozen Instrument Policy stores ordered leaf roles/selectors, never run-specific digests. Evaluator A resolves each selector against the current immutable leaf set in that exact order. Every selector must match exactly one leaf, and every provided business leaf must be selected exactly once; missing, multiply matched or unselected extra leaves fail closed. The resulting digest list must not be sorted, deduplicated or reordered: swapping two selectors changes the Gate Input Digest, and two distinct selected leaves with identical digest bytes remain two ordered entries. Add literal RED vectors for all four cases. Authority inputs use an exact-key role map whose canonical JSON key order is deterministic. Evaluator A records its implementation digest separately from the Gate object digest.
+The frozen Instrument Policy stores ordered leaf roles/selectors, never run-specific digests. Evaluator A resolves each selector against the current immutable leaf set in that exact order. Every selector must match exactly one leaf, and every provided business leaf must be selected exactly once; missing, multiply matched or unselected extra leaves fail closed. The resulting digest list must not be sorted, deduplicated or reordered: swapping two selectors changes the Gate Input Digest, and two selected leaves with the same payload but different metadata remain two ordered entries with distinct full Artifact digests. Add literal RED vectors for these boundaries. Authority inputs use an exact-key role map whose canonical JSON key order is deterministic. Evaluator A records its implementation digest separately from the Gate object digest.
+Each leaf's sole digest covers its canonical full Artifact value:
+`identity`, `leaf_kind`, `role`, `media_type` and payload. Consumption repeats
+the complete metadata, canonical-payload and digest validation. Therefore two
+leaves with the same payload but different legal roles have different digests;
+tests must still prove selector order is preserved and no sorting or
+deduplication occurs. Do not introduce a second payload/binding digest layer.
 
 Here, “provided business leaf” means the exact Gate-scoped input bundle declared for that Gate, not every unrelated leaf in the Episode or generation. Constructing that Gate-scoped bundle is itself fail-closed: a leaf whose role is allowed for the Gate but is not selected, or a selected role that resolves outside the bundle, is invalid; unrelated evidence is never silently pulled into the Gate.
 
@@ -1619,7 +1639,13 @@ Only:
 - `trajectory_complete_for_attribution`;
 - `instrument_integrity`;
 
-have v2 rules. Every other Claim Type returns `invalid` with `reason_code=unsupported_claim_type`; no new Schema enum is needed.
+have finite v2 rules. A single Case/Gate result cannot establish either
+generation-level Claim: `trajectory_complete_for_attribution` requires its
+Evidence Profile result and `instrument_integrity` requires the full
+generation Gate conjunction, so Task 7 returns a stable fail-closed
+`inconclusive` reason. Task 8 owns the independent positive aggregation. Every
+other Claim Type returns `invalid` with
+`reason_code=unsupported_claim_type`; no new Schema enum is needed.
 
 - [ ] **Step 5: Run Evaluator A tests**
 
