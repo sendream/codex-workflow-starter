@@ -13,9 +13,10 @@ from typing import Mapping
 from shared.canonical import (
     CanonicalContractError,
     digest_file,
+    digest_file_at,
     digest_value,
-    load_object,
-    write_once_json,
+    load_object_at,
+    write_once_json_at,
 )
 
 
@@ -38,6 +39,19 @@ _REVIEW_AUTHORITY_FIELDS = (
     "evaluator_a_digest",
     "verifier_b_digest",
     "critical_mutation_catalog_digest",
+)
+_FORMAL_V2_AUTHORITY_FIELDS = frozenset(
+    {
+        *_REVIEW_AUTHORITY_FIELDS,
+        # calibration-contract.yaml has exactly this one Authority role.
+        "instrument_policy_digest",
+        "predicate_registry_digest",
+        "trial_crosswalk_digest",
+        "generation_revocation_registry_digest",
+    }
+)
+_FORMAL_AUTHORITY_PROFILES = MappingProxyType(
+    {"ghb-calibration-v2": _FORMAL_V2_AUTHORITY_FIELDS}
 )
 _I2_REVIEW_FIELDS = frozenset(
     {
@@ -91,6 +105,35 @@ def _require_identifier(value: object, label: str) -> str:
     return value
 
 
+def _require_authority_roles(
+    generation: str,
+    authority: Mapping[object, object],
+    *,
+    label: str,
+) -> None:
+    try:
+        expected = _FORMAL_AUTHORITY_PROFILES[generation]
+    except KeyError as error:
+        raise FormalGenerationError(
+            f"no formal Authority profile is registered for {generation}"
+        ) from error
+    supplied = set(authority)
+    if any(not isinstance(name, str) for name in supplied):
+        raise FormalGenerationError(f"{label} role names must be strings")
+    missing = sorted(expected - supplied)
+    unknown = sorted(supplied - expected)
+    if missing or unknown:
+        details: list[str] = []
+        if missing:
+            details.append("missing=" + ",".join(missing))
+        if unknown:
+            details.append("unknown=" + ",".join(unknown))
+        raise FormalGenerationError(
+            f"{label} must match the registered Authority roles: "
+            + "; ".join(details)
+        )
+
+
 @dataclass(frozen=True)
 class SuiteManifest:
     generation: str
@@ -100,9 +143,14 @@ class SuiteManifest:
     schema_family_digest: str
 
     def __post_init__(self) -> None:
-        _require_generation(self.generation)
+        selected_generation = _require_generation(self.generation)
         if not isinstance(self.authority_digests, Mapping):
             raise FormalGenerationError("authority_digests must be an object")
+        _require_authority_roles(
+            selected_generation,
+            self.authority_digests,
+            label="authority_digests",
+        )
         normalized: dict[str, str] = {}
         for name, value in self.authority_digests.items():
             if (
@@ -116,8 +164,6 @@ class SuiteManifest:
                 value,
                 f"authority_digests.{name}",
             )
-        if not normalized:
-            raise FormalGenerationError("authority_digests cannot be empty")
         normalized = dict(sorted(normalized.items()))
         expected_tree_digest = digest_value(normalized)
         declared_tree_digest = _require_digest(
@@ -168,10 +214,16 @@ def build_suite_manifest(
 ) -> SuiteManifest:
     """Hash frozen Authority files without binding their host root paths."""
 
-    _require_generation(generation)
+    selected_generation = _require_generation(generation)
     if not isinstance(authority_files, Mapping) or not authority_files:
         raise FormalGenerationError("authority_files must be a non-empty mapping")
+    _require_authority_roles(
+        selected_generation,
+        authority_files,
+        label="authority_files",
+    )
     authority_digests: dict[str, str] = {}
+    identities: dict[tuple[int, int], str] = {}
     for name, path in authority_files.items():
         if (
             not isinstance(name, str)
@@ -184,6 +236,20 @@ def build_suite_manifest(
             raise FormalGenerationError(
                 f"authority_files.{name} must be a Path"
             )
+        try:
+            metadata = path.lstat()
+        except OSError as error:
+            raise FormalGenerationError(
+                f"authority file is unavailable or unsafe: {name}"
+            ) from error
+        identity = (metadata.st_dev, metadata.st_ino)
+        prior_role = identities.get(identity)
+        if prior_role is not None:
+            raise FormalGenerationError(
+                "one Authority file cannot fill multiple roles: "
+                f"{prior_role},{name}"
+            )
+        identities[identity] = name
         try:
             authority_digests[name] = digest_file(path)
         except CanonicalContractError as error:
@@ -200,24 +266,222 @@ def build_suite_manifest(
     )
 
 
-def _directory(path: Path, label: str) -> None:
-    try:
-        metadata = path.lstat()
-    except OSError as error:
-        raise FormalGenerationError(f"{label} is unavailable: {path}") from error
-    if stat.S_ISLNK(metadata.st_mode) or not stat.S_ISDIR(metadata.st_mode):
-        raise FormalGenerationError(f"{label} is not a safe directory: {path}")
+def _directory_flags() -> int:
+    flags = os.O_RDONLY
+    if hasattr(os, "O_DIRECTORY"):
+        flags |= os.O_DIRECTORY
+    if hasattr(os, "O_CLOEXEC"):
+        flags |= os.O_CLOEXEC
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    return flags
 
 
-def _prepare_formal_root(formal_root: Path) -> None:
+def _safe_path_components(path: Path) -> tuple[str, tuple[str, ...]]:
+    if path.is_absolute():
+        start = path.anchor
+        components = path.parts[1:]
+    else:
+        start = "."
+        components = path.parts
+    if any(
+        not component
+        or component in {".", ".."}
+        or os.sep in component
+        or (os.altsep is not None and os.altsep in component)
+        for component in components
+    ):
+        raise FormalGenerationError(
+            "formal_root must contain only safe path components"
+        )
+    return start, tuple(components)
+
+
+def _require_directory_metadata(
+    metadata: os.stat_result,
+    label: str,
+) -> None:
+    if not stat.S_ISDIR(metadata.st_mode):
+        raise FormalGenerationError(f"{label} is not a safe directory")
+
+
+@dataclass(frozen=True)
+class _DirectoryBinding:
+    parent_descriptor: int
+    name: str
+    child_descriptor: int
+    device: int
+    inode: int
+    label: str
+
+
+class _DirectoryChain:
+    def __init__(self, start: str) -> None:
+        try:
+            descriptor = os.open(start, _directory_flags())
+        except OSError as error:
+            raise FormalGenerationError(
+                f"trusted path root is unavailable: {start}"
+            ) from error
+        try:
+            _require_directory_metadata(
+                os.fstat(descriptor),
+                "trusted path root",
+            )
+        except Exception:
+            os.close(descriptor)
+            raise
+        self._descriptors = [descriptor]
+        self._bindings: list[_DirectoryBinding] = []
+
+    @property
+    def descriptor(self) -> int:
+        return self._descriptors[-1]
+
+    def open_child(self, name: str, label: str) -> int:
+        parent_descriptor = self.descriptor
+        try:
+            descriptor = os.open(
+                name,
+                _directory_flags(),
+                dir_fd=parent_descriptor,
+            )
+        except OSError as error:
+            raise FormalGenerationError(
+                f"{label} is unavailable or unsafe"
+            ) from error
+        try:
+            opened = os.fstat(descriptor)
+            _require_directory_metadata(opened, label)
+            bound = os.stat(
+                name,
+                dir_fd=parent_descriptor,
+                follow_symlinks=False,
+            )
+            _require_directory_metadata(bound, label)
+            if (
+                bound.st_dev != opened.st_dev
+                or bound.st_ino != opened.st_ino
+            ):
+                raise FormalGenerationError(
+                    f"{label} changed while opening"
+                )
+        except Exception:
+            os.close(descriptor)
+            raise
+        self._descriptors.append(descriptor)
+        self._bindings.append(
+            _DirectoryBinding(
+                parent_descriptor=parent_descriptor,
+                name=name,
+                child_descriptor=descriptor,
+                device=opened.st_dev,
+                inode=opened.st_ino,
+                label=label,
+            )
+        )
+        return descriptor
+
+    def verify(self) -> None:
+        for binding in self._bindings:
+            try:
+                opened = os.fstat(binding.child_descriptor)
+                bound = os.stat(
+                    binding.name,
+                    dir_fd=binding.parent_descriptor,
+                    follow_symlinks=False,
+                )
+            except OSError as error:
+                raise FormalGenerationError(
+                    f"{binding.label} binding changed"
+                ) from error
+            _require_directory_metadata(opened, binding.label)
+            _require_directory_metadata(bound, binding.label)
+            if (
+                opened.st_dev != binding.device
+                or opened.st_ino != binding.inode
+                or bound.st_dev != binding.device
+                or bound.st_ino != binding.inode
+            ):
+                raise FormalGenerationError(
+                    f"{binding.label} binding changed"
+                )
+
+    def close(self) -> None:
+        while self._descriptors:
+            os.close(self._descriptors.pop())
+
+    def __enter__(self) -> _DirectoryChain:
+        return self
+
+    def __exit__(
+        self,
+        exception_type: object,
+        exception: object,
+        traceback: object,
+    ) -> None:
+        self.close()
+
+
+def _open_formal_root(
+    formal_root: Path,
+    *,
+    create: bool,
+) -> _DirectoryChain:
+    start, components = _safe_path_components(formal_root)
+    chain = _DirectoryChain(start)
     try:
-        formal_root.mkdir(parents=True, exist_ok=False)
-    except FileExistsError:
-        _directory(formal_root, "formal root")
+        for index, component in enumerate(components):
+            label = (
+                "formal root"
+                if index == len(components) - 1
+                else "formal root ancestor"
+            )
+            try:
+                os.stat(
+                    component,
+                    dir_fd=chain.descriptor,
+                    follow_symlinks=False,
+                )
+            except FileNotFoundError:
+                if not create:
+                    raise FormalGenerationError(
+                        f"{label} is unavailable"
+                    ) from None
+                try:
+                    os.mkdir(component, 0o700, dir_fd=chain.descriptor)
+                    os.fsync(chain.descriptor)
+                except FileExistsError:
+                    pass
+                except OSError as error:
+                    raise FormalGenerationError(
+                        f"cannot create {label}"
+                    ) from error
+            except OSError as error:
+                raise FormalGenerationError(
+                    f"{label} is unavailable"
+                ) from error
+            chain.open_child(component, label)
+        return chain
+    except Exception:
+        chain.close()
+        raise
+
+
+def _create_bound_directory(
+    chain: _DirectoryChain,
+    name: str,
+    label: str,
+) -> int:
+    parent_descriptor = chain.descriptor
+    try:
+        os.mkdir(name, 0o700, dir_fd=parent_descriptor)
+        os.fsync(parent_descriptor)
     except OSError as error:
         raise FormalGenerationError(
-            f"cannot create formal root: {formal_root}"
+            f"{label} already exists or is unavailable"
         ) from error
+    return chain.open_child(name, label)
 
 
 def seal_generation(
@@ -230,60 +494,79 @@ def seal_generation(
         raise FormalGenerationError("formal_root must be a Path")
     if not isinstance(manifest, SuiteManifest):
         raise FormalGenerationError("manifest must be a SuiteManifest")
-    _prepare_formal_root(formal_root)
+    _require_authority_roles(
+        manifest.generation,
+        manifest.authority_digests,
+        label="authority_digests",
+    )
     generation_root = formal_root / manifest.generation
-    try:
-        os.mkdir(generation_root, 0o700)
-    except OSError as error:
-        raise FormalGenerationError(
-            f"generation root already exists or is unavailable: {generation_root}"
-        ) from error
-
-    try:
-        write_once_json(
-            generation_root / "suite-manifest.json",
-            manifest.to_json(),
+    with _open_formal_root(formal_root, create=True) as chain:
+        generation_descriptor = _create_bound_directory(
+            chain,
+            manifest.generation,
+            "generation root",
         )
-        os.mkdir(generation_root / "runs", 0o700)
-    except (CanonicalContractError, OSError) as error:
-        raise FormalGenerationError(
-            f"generation sealing failed and cannot be resumed: {generation_root}"
-        ) from error
+        try:
+            chain.verify()
+            write_once_json_at(
+                generation_descriptor,
+                "suite-manifest.json",
+                manifest.to_json(),
+            )
+            runs_descriptor = _create_bound_directory(
+                chain,
+                "runs",
+                "runs root",
+            )
+            os.fsync(runs_descriptor)
+            chain.verify()
+        except FormalGenerationError:
+            raise
+        except (CanonicalContractError, OSError) as error:
+            raise FormalGenerationError(
+                "generation sealing failed and cannot be resumed: "
+                f"{generation_root}"
+            ) from error
     return generation_root
 
 
-def _validate_sealed_generation(
-    formal_root: Path,
+def _open_sealed_generation(
+    chain: _DirectoryChain,
     generation: str,
     manifest: SuiteManifest,
-) -> Path:
-    _directory(formal_root, "formal root")
-    generation_root = formal_root / generation
-    _directory(generation_root, "generation root")
+) -> tuple[int, int]:
+    generation_descriptor = chain.open_child(
+        generation,
+        "generation root",
+    )
+    chain.verify()
     try:
-        entries = {entry.name for entry in generation_root.iterdir()}
+        entries = set(os.listdir(generation_descriptor))
     except OSError as error:
         raise FormalGenerationError(
-            f"cannot inspect generation root: {generation_root}"
+            "cannot inspect generation root"
         ) from error
     if entries != {"suite-manifest.json", "runs"}:
         raise FormalGenerationError(
             "generation root is partial or contains non-formal state"
         )
-    runs_root = generation_root / "runs"
-    _directory(runs_root, "runs root")
-    manifest_path = generation_root / "suite-manifest.json"
     try:
-        stored = load_object(
-            manifest_path,
+        stored = load_object_at(
+            generation_descriptor,
+            "suite-manifest.json",
             label="sealed suite manifest",
         )
-        stored_digest = digest_file(manifest_path)
+        stored_digest = digest_file_at(
+            generation_descriptor,
+            "suite-manifest.json",
+        )
     except CanonicalContractError as error:
         raise FormalGenerationError("sealed suite manifest is invalid") from error
     if stored != manifest.to_json() or stored_digest != manifest.digest:
         raise FormalGenerationError("sealed suite manifest drift")
-    return runs_root
+    runs_descriptor = chain.open_child("runs", "runs root")
+    chain.verify()
+    return generation_descriptor, runs_descriptor
 
 
 def create_formal_run(
@@ -294,33 +577,53 @@ def create_formal_run(
 ) -> Path:
     """Create a fresh run root; any prior directory permanently blocks reuse."""
 
+    if not isinstance(formal_root, Path):
+        raise FormalGenerationError("formal_root must be a Path")
     selected_generation = _require_generation(generation)
     selected_run = _require_identifier(run_id, "run_id")
     if not isinstance(manifest, SuiteManifest):
         raise FormalGenerationError("manifest must be a SuiteManifest")
     if selected_generation != manifest.generation:
         raise FormalGenerationError("run generation does not match manifest")
-    runs_root = _validate_sealed_generation(
-        formal_root,
-        selected_generation,
-        manifest,
+    _require_authority_roles(
+        manifest.generation,
+        manifest.authority_digests,
+        label="authority_digests",
     )
+    runs_root = formal_root / selected_generation / "runs"
     run_root = runs_root / selected_run
-    try:
-        os.mkdir(run_root, 0o700)
-    except OSError as error:
-        raise FormalGenerationError(
-            f"run root already exists or is unavailable: {run_root}"
-        ) from error
-    try:
-        write_once_json(
-            run_root / "suite-manifest.json",
-            manifest.to_json(),
+    with _open_formal_root(formal_root, create=False) as chain:
+        generation_descriptor, _ = _open_sealed_generation(
+            chain,
+            selected_generation,
+            manifest,
         )
-    except CanonicalContractError as error:
-        raise FormalGenerationError(
-            f"run creation failed and cannot be resumed: {run_root}"
-        ) from error
+        run_descriptor = _create_bound_directory(
+            chain,
+            selected_run,
+            "run root",
+        )
+        try:
+            chain.verify()
+            write_once_json_at(
+                run_descriptor,
+                "suite-manifest.json",
+                manifest.to_json(),
+            )
+            chain.verify()
+            if set(os.listdir(generation_descriptor)) != {
+                "suite-manifest.json",
+                "runs",
+            }:
+                raise FormalGenerationError(
+                    "generation root changed during run creation"
+                )
+        except FormalGenerationError:
+            raise
+        except (CanonicalContractError, OSError) as error:
+            raise FormalGenerationError(
+                f"run creation failed and cannot be resumed: {run_root}"
+            ) from error
     return run_root
 
 

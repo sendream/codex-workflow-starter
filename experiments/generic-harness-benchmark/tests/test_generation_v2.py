@@ -3,12 +3,15 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+import os
 import sys
 import tempfile
+import threading
 import unittest
 from copy import deepcopy
 from pathlib import Path
 from types import ModuleType
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,7 +44,7 @@ V1_SCHEMA_SHA256 = {
         "ad752550d207342c602dfb31fc962a2848425f28548f170ab722609e5dba614e"
     ),
 }
-AUTHORITY_FIELDS = (
+REVIEW_AUTHORITY_FIELDS = (
     "task_public_spec_digest",
     "arm_treatment_digest",
     "independent_oracle_digest",
@@ -49,6 +52,13 @@ AUTHORITY_FIELDS = (
     "evaluator_a_digest",
     "verifier_b_digest",
     "critical_mutation_catalog_digest",
+)
+AUTHORITY_FIELDS = (
+    *REVIEW_AUTHORITY_FIELDS,
+    "instrument_policy_digest",
+    "predicate_registry_digest",
+    "trial_crosswalk_digest",
+    "generation_revocation_registry_digest",
 )
 
 
@@ -149,7 +159,10 @@ def valid_review_record(
         "reviewed_authority_head_sha": reviewed_authority_head_sha,
         "reviewed_authority_tree_digest": manifest["authority_tree_digest"],
         "record_commit_sha": record_commit_sha,
-        **selected,
+        **{
+            field: selected[field]
+            for field in REVIEW_AUTHORITY_FIELDS
+        },
         "reviewer_identity": "independent-reviewer",
         "review_method": "manual-literal-and-vector-review",
         "covered_task_ids": ["K-O04", "K-C02", "K-C03", "K-C04"],
@@ -311,6 +324,69 @@ class FormalGenerationTests(unittest.TestCase):
             generation.seal_generation(partial_root, manifest)
         self.assertFalse((poisoned / "suite-manifest.json").exists())
 
+    def test_ancestor_symlink_cannot_redirect_generation_root(self) -> None:
+        generation = load_module("calibration.generation")
+        manifest = suite_manifest(generation)
+        outside = self.root / "outside"
+        outside.mkdir()
+        alias = self.root / "alias"
+        alias.symlink_to(outside, target_is_directory=True)
+        formal_root = alias / "formal"
+
+        with self.assertRaises(generation.FormalGenerationError):
+            generation.seal_generation(formal_root, manifest)
+
+        self.assertFalse((outside / "formal").exists())
+
+    def test_parent_swap_cannot_redirect_generation_writer(self) -> None:
+        generation = load_module("calibration.generation")
+        manifest = suite_manifest(generation)
+        formal_root = self.root / "formal"
+        outside = self.root / "outside"
+        outside.mkdir()
+        displaced = self.root / "formal-displaced"
+        created = threading.Event()
+        proceed = threading.Event()
+        errors: list[BaseException] = []
+        real_mkdir = os.mkdir
+
+        def mkdir_with_barrier(
+            path: os.PathLike[str] | str | bytes,
+            mode: int = 0o777,
+            *,
+            dir_fd: int | None = None,
+        ) -> None:
+            if dir_fd is None:
+                real_mkdir(path, mode)
+            else:
+                real_mkdir(path, mode, dir_fd=dir_fd)
+            if Path(os.fsdecode(path)).name == manifest.generation:
+                created.set()
+                if not proceed.wait(5):
+                    raise RuntimeError("generation parent-swap barrier timed out")
+
+        def seal() -> None:
+            try:
+                generation.seal_generation(formal_root, manifest)
+            except BaseException as error:
+                errors.append(error)
+
+        with patch.object(generation.os, "mkdir", side_effect=mkdir_with_barrier):
+            worker = threading.Thread(target=seal)
+            worker.start()
+            self.assertTrue(created.wait(5), "generation mkdir was not reached")
+            try:
+                formal_root.rename(displaced)
+                formal_root.symlink_to(outside, target_is_directory=True)
+            finally:
+                proceed.set()
+            worker.join(5)
+
+        self.assertFalse(worker.is_alive(), "generation writer did not finish")
+        self.assertEqual(len(errors), 1)
+        self.assertIsInstance(errors[0], generation.FormalGenerationError)
+        self.assertFalse((outside / manifest.generation).exists())
+
     def test_formal_run_directory_cannot_be_reused(self) -> None:
         generation = load_module("calibration.generation")
         manifest = suite_manifest(generation)
@@ -330,6 +406,63 @@ class FormalGenerationTests(unittest.TestCase):
                 "run-001",
                 manifest,
             )
+
+    def test_parent_swap_cannot_redirect_run_writer(self) -> None:
+        generation = load_module("calibration.generation")
+        manifest = suite_manifest(generation)
+        formal_root = self.root / "formal"
+        generation.seal_generation(formal_root, manifest)
+        runs_root = formal_root / manifest.generation / "runs"
+        displaced = formal_root / manifest.generation / "runs-displaced"
+        outside = self.root / "outside-runs"
+        outside.mkdir()
+        run_id = "run-parent-swap"
+        created = threading.Event()
+        proceed = threading.Event()
+        errors: list[BaseException] = []
+        real_mkdir = os.mkdir
+
+        def mkdir_with_barrier(
+            path: os.PathLike[str] | str | bytes,
+            mode: int = 0o777,
+            *,
+            dir_fd: int | None = None,
+        ) -> None:
+            if dir_fd is None:
+                real_mkdir(path, mode)
+            else:
+                real_mkdir(path, mode, dir_fd=dir_fd)
+            if Path(os.fsdecode(path)).name == run_id:
+                created.set()
+                if not proceed.wait(5):
+                    raise RuntimeError("run parent-swap barrier timed out")
+
+        def create_run() -> None:
+            try:
+                generation.create_formal_run(
+                    formal_root,
+                    manifest.generation,
+                    run_id,
+                    manifest,
+                )
+            except BaseException as error:
+                errors.append(error)
+
+        with patch.object(generation.os, "mkdir", side_effect=mkdir_with_barrier):
+            worker = threading.Thread(target=create_run)
+            worker.start()
+            self.assertTrue(created.wait(5), "run mkdir was not reached")
+            try:
+                runs_root.rename(displaced)
+                runs_root.symlink_to(outside, target_is_directory=True)
+            finally:
+                proceed.set()
+            worker.join(5)
+
+        self.assertFalse(worker.is_alive(), "run writer did not finish")
+        self.assertEqual(len(errors), 1)
+        self.assertIsInstance(errors[0], generation.FormalGenerationError)
+        self.assertFalse((outside / run_id).exists())
 
     def test_partial_run_directory_is_never_resumed(self) -> None:
         generation = load_module("calibration.generation")
@@ -411,6 +544,138 @@ class FormalGenerationTests(unittest.TestCase):
             target.read_bytes(),
             b'{"value":1}\n',
         )
+        self.assertEqual(target.stat().st_nlink, 1)
+        self.assertEqual(
+            {entry.name for entry in self.root.iterdir()},
+            {target.name},
+        )
+
+    def test_preexisting_hardlink_cannot_be_claimed_as_write_once(self) -> None:
+        canonical = load_module("shared.canonical")
+        source = self.root / "source.json"
+        target = self.root / "business-artifact.json"
+        source.write_bytes(b'{"value":1}\n')
+        os.link(source, target)
+
+        with self.assertRaises(canonical.CanonicalContractError):
+            canonical.write_once_json(target, {"value": 1})
+
+        self.assertEqual(source.stat().st_nlink, 2)
+        self.assertEqual(target.stat().st_ino, source.stat().st_ino)
+
+    def test_hardlinked_authority_is_rejected_by_digest_and_loader(self) -> None:
+        canonical = load_module("shared.canonical")
+        source = self.root / "authority-source.json"
+        alias = self.root / "authority-alias.json"
+        source.write_bytes(b'{"authority":"shared"}\n')
+        os.link(source, alias)
+
+        with self.assertRaises(canonical.CanonicalContractError):
+            canonical.digest_file(alias)
+        with self.assertRaises(canonical.CanonicalContractError):
+            canonical.load_object(alias, label="Authority")
+
+    def test_authority_read_rejects_metadata_change_during_hash(self) -> None:
+        canonical = load_module("shared.canonical")
+        target = self.root / "large-authority.json"
+        target.write_bytes(b"x" * (canonical._CHUNK_SIZE + 17))
+        real_read = os.read
+        read_count = 0
+
+        def mutate_after_first_chunk(descriptor: int, size: int) -> bytes:
+            nonlocal read_count
+            chunk = real_read(descriptor, size)
+            read_count += 1
+            if read_count == 1:
+                target.write_bytes(b"changed")
+            return chunk
+
+        with patch.object(
+            canonical.os,
+            "read",
+            side_effect=mutate_after_first_chunk,
+        ):
+            with self.assertRaises(canonical.CanonicalContractError):
+                canonical.digest_file(target)
+
+    def test_concurrent_same_value_publication_leaves_single_link(self) -> None:
+        canonical = load_module("shared.canonical")
+        target = self.root / "concurrent.json"
+        errors: list[BaseException] = []
+        start = threading.Barrier(3)
+
+        def publish() -> None:
+            start.wait()
+            try:
+                canonical.write_once_json(target, {"value": 1})
+            except BaseException as error:
+                errors.append(error)
+
+        workers = [threading.Thread(target=publish) for _ in range(2)]
+        for worker in workers:
+            worker.start()
+        start.wait()
+        for worker in workers:
+            worker.join(5)
+
+        self.assertTrue(all(not worker.is_alive() for worker in workers))
+        self.assertEqual(errors, [])
+        self.assertEqual(target.read_bytes(), b'{"value":1}\n')
+        self.assertEqual(target.stat().st_nlink, 1)
+        self.assertEqual(
+            {entry.name for entry in self.root.iterdir()},
+            {target.name},
+        )
+
+    def test_formal_v2_requires_exact_authority_role_set_before_write(self) -> None:
+        generation = load_module("calibration.generation")
+
+        invalid_authorities: list[tuple[str, dict[str, str]]] = []
+        for missing in AUTHORITY_FIELDS:
+            selected = authority_digests()
+            del selected[missing]
+            invalid_authorities.append((f"missing-{missing}", selected))
+        unknown = authority_digests()
+        unknown["placeholder_digest"] = digest("placeholder")
+        invalid_authorities.append(("unknown-placeholder", unknown))
+        aliased = authority_digests()
+        del aliased["instrument_policy_digest"]
+        aliased["calibration_contract_digest"] = digest(
+            "calibration-contract"
+        )
+        invalid_authorities.append(("instrument-policy-role-alias", aliased))
+
+        for label, selected in invalid_authorities:
+            with self.subTest(case=label):
+                formal_root = self.root / label
+                with self.assertRaises(generation.FormalGenerationError):
+                    manifest = suite_manifest(
+                        generation,
+                        authorities=selected,
+                    )
+                    generation.seal_generation(formal_root, manifest)
+                self.assertFalse(formal_root.exists())
+
+    def test_one_authority_file_cannot_fill_multiple_roles(self) -> None:
+        generation = load_module("calibration.generation")
+        authority_root = self.root / "authority"
+        authority_root.mkdir()
+        authority_files: dict[str, Path] = {}
+        for field in AUTHORITY_FIELDS:
+            path = authority_root / f"{field}.json"
+            path.write_text(f'{{"role":"{field}"}}\n', encoding="utf-8")
+            authority_files[field] = path
+        authority_files["predicate_registry_digest"] = authority_files[
+            "instrument_policy_digest"
+        ]
+
+        with self.assertRaises(generation.FormalGenerationError):
+            generation.build_suite_manifest(
+                "ghb-calibration-v2",
+                authority_files,
+                digest("runtime-closure"),
+                digest("schema-family"),
+            )
 
 
 class I2ReviewRecordTests(unittest.TestCase):
