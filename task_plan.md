@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–8、Task 9A 与 Task 10P complete；实现顺序冻结为 `9B1→10M→9B2→10 remainder→11`，9B 只产内存观察、10M 只产不可发证 SeedSet、Task 10 才发布 Formal Mutation 事实 |
+| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–8、Task 9A、Task 10P、Task 9B1 与 Task 10M complete；当前进入 Task 9B2，Task 10 才发布 Formal Mutation 事实 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -138,4 +138,4 @@
 
 ## Next Action
 
-执行 Task 10M-C：10M-B 已将真实 target 推进到 7/10；继续闭合 `critical_mutation_catalog`、`independent_oracle`、`instrument_policy`。Oracle 必须绑定冻结 Suite Authority 与真实 execution provenance；Instrument 必须绑定 Host-issued forbidden source 与真实 Broker exchange。39 rows/65 vectors 的 exact mutation/observe 仍归 Task 9B2。
+执行 Task 9B2：Task 10M-C 已闭合 10/10 baseline role；按真实 SUT 分批补齐剩余 39 rows/65 vectors，不能用 Catalog expected code、scripted label 或摘要变化冒充 native rejection。

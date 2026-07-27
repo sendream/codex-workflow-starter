@@ -93,6 +93,7 @@
 | P-D28 | Task 10M 冻结无状态 recipe，不复用 live SeedSet；只闭合剩余十类 target factory 与 baseline acceptance，39 rows/65 vectors 的 exact mutation/observe 归 Task 9B2。 | FD/socket/process/namespace/temp root 是一次性能力；false flags 不能提供非发证隔离，role-level profile 也不能证明 vector coverage。revocation role 已由 9B1 覆盖，不在 10M 重复建设。 |
 | P-D29 | Task 10M-A 仅批准 `single_fd_transport` 与 root-bound `trial_crosswalk` 两个真实 recipe；其余 8 role 以精确 prerequisite fail-closed，10M-B 继续补接缝。 | 全量 406 项回归通过仍未证明 Oracle 反向合成、Snapshot/Evidence 投影或 secret 摘要拼接具有构念效度；两路终审成功阻止 7 个静态/投影 recipe 被误报为 available。 |
 | P-D30 | Task 10M-B 通过 held Sandbox/Snapshot capability 与 Outer 实际消费的 assurance pure validators 把 materializer 推进到 7/10；Catalog、Oracle、Instrument 留给 10M-C。 | Live baseline 必须是 clean counter success，不能把 mutation probe 的预期失败当正基线；A/B target 必须绑定真实源码摘要，不能使用占位 digest。 |
+| P-D31 | Task 10M-C 以 Verifier B 冻结 Catalog 权威、真实 K-O04 Sandbox execution + 独立 B comparator、Host-issued forbidden source + 真实 Broker exchange 闭合 10/10 baseline role。 | 三类 receipt 均不可发证；Catalog 不代表 39/65 已执行，Oracle 不复制 expected，Instrument 只支持安全 baseline，exact disclosure 留给 9B2，transformed-secret 明确 unsupported。 |
 | P-D22 | “exact argv/source digest”必须解释为对独立冻结语义的精确验证，而不是对调用方同时改写后的声明做自洽检查。 | 同步修改 mount+argv 或 inner+outer digest 会绕过仅做摘要闭包的实现；Verifier B 必须持有独立解析与 expected topology，A/B canonical candidate 必须覆盖规格列出的全部绑定。 |
 | P-D23 | Runtime 最终门采用“Task 2 live Host discovery + Suite 完整 Closure digest + Verifier B 安全形状/内部 exactness”三层合同；不在 B 硬编码当前机器动态库全表，也不把恶意 Host TCB 重新签发安全系统根内任意 Closure 纳入威胁模型。 | 既阻断 Candidate/配置漂移和明显越权路径，又避免把项目所有者误当攻击者、把 Host 差异固化为代码常量或引入新 Schema/Authority。 |
 | P-D24 | Catalog `schema_version` 在 loader、Evaluator A 与 Verifier B 三条独立链均采用 exact integer，而不是宽松数值相等。 | 让三条 Authority 路径共享同一可观察语义而不共享实现，防止 `2.0` 等 JSON 类型漂移形成旁路。 |
@@ -108,7 +109,7 @@
 ## Deferred Risks
 
 - Task 1 formal directory layout 暂停：同 UID Host tamper 威胁与无特权目录 API 不相容。
-- Tasks 0–8、Task 9A 与 Task 10P 已完成；Task 10P 以 focused 67/67、full 483/483 和三路无 blocker/major 复核冻结 Crosswalk、122-slot preflight 与 985-entry legal-max capacity。实现预审发现现有 Verifier 仍可能只比较标签，且完整 Campaign 与 Mutation 存在递归；现已冻结 `9B1→10M→9B2→10 remainder→11` 的 seed/outer 低税闭环。
+- Tasks 0–8、Task 9A、Task 10P、Task 9B1 与 Task 10M 已完成；Task 10M 的 10/10 仅证明 fresh baseline target 可由真实 SUT/B authority 接受，不代表 39/65 Mutation 或 Formal Gate 已完成。当前按 `9B2→10 remainder→11` 推进。
 - Workspace file-count Host monitor 是本地实验控制，不构成恶意内核或完整 DoS 保证。
 - 四个 Critical Oracle 的 I2 复核仍未发生。
 - Evaluator/Verifier/Sandbox/其余 Task 未获得组织独立审阅，因此全局 M0 固定为 false。

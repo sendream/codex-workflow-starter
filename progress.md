@@ -5,10 +5,10 @@
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
 - Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
-- Phase 1A v2 implementation: `task-10m-mutation-target-materialization`
+- Phase 1A v2 implementation: `task-9b2-real-mutation-observation`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 执行 Task 10M-C；10M-B 已闭合 7/10 role，剩余 Catalog、Oracle、Instrument 三类真实 prerequisite。
+- Next Action: 执行 Task 9B2；Task 10M-C 已闭合 10/10 baseline role，剩余 39 rows/65 vectors 必须逐项走真实 SUT/native rejection。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | in_progress | Tasks 0–8、Task 9A、Task 10P、Task 9B1 complete；Task 10M-B partial 7/10 ready，当前按 `10M-C→9B2→10 remainder→11` 推进 |
+| implementation | in_progress | Tasks 0–8、Task 9A、Task 10P、Task 9B1、Task 10M complete；当前按 `9B2→10 remainder→11` 推进 |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 
@@ -57,6 +57,7 @@
 | Task 10M-A dual review | pass-partial | 构念与范围两路均 APPROVE 诚实 partial；明确禁止据此声称 39/65 或 Task 10M 完成 |
 | Task 10M-B TDD | pass-partial | 7/10 real roles；28 focused、Verifier B 72/72、相邻 Sandbox/Snapshot 回归通过 |
 | Task 10M-B independent review | pass-partial | 两个 Important（失败 baseline、占位 A/B digest）修复后 APPROVE；Oracle/Instrument/Catalog 继续 blocked |
+| Task 10M-C TDD | pass | Catalog 绑定 Verifier B 冻结权威；Oracle 真实 Sandbox execution + B comparator；Instrument Host-issued source + 真实 Broker exchange；10/10 baseline role |
 | Task 0 independent review | pass | 2 Important 在 round 1 全部 addressed；无新 finding |
 | Task 1 preflight | pass | 补齐四个 v1 Schema 路径消费者及 type-union 验证器直接依赖 |
 | Task 1 round 3 feasibility | blocked | Linux/WSL 无 unprivileged atomic directory create+fd；两个确定性替换负例仍 RED |

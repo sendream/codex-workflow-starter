@@ -2662,6 +2662,20 @@ receipt digest. After 10M-B, the honest state is `available=7/10`; only
 `critical_mutation_catalog`, `independent_oracle` and `instrument_policy`
 remain blocked. Task 10M-C owns those final three prerequisites.
 
+Implementation checkpoint 10M-C closes the final three baseline roles:
+
+```text
+critical_mutation_catalog -> frozen Verifier B row authority
+independent_oracle        -> real K-O04 Sandbox execution + B comparator
+instrument_policy         -> Host-issued source + real Broker exchange
+```
+
+This yields `available=10/10` only for fresh baseline materialization. It does
+not execute the remaining 39 rows / 65 vectors, publish a Mutation fact, pass
+a Gate or issue an Attestation. The Instrument baseline proves
+non-disclosure only; exact forbidden disclosure remains a Task 9B2 paired
+exchange, and transformed-secret detection remains unsupported.
+
 Commit the materializer as an intermediate Task 10 checkpoint before returning
 to Task 9B2:
 

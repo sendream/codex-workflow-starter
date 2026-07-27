@@ -2725,9 +2725,19 @@ def _validate_nonpolicy_authority(
     )
     _validate_runtime_authority(values["runtime_closure"], suite)
     _validate_schema_family_authority(values["schema_family"])
+    validate_critical_mutation_catalog_authority(
+        values["critical_mutation_catalog"]
+    )
+
+
+def validate_critical_mutation_catalog_authority(
+    value: object,
+) -> None:
+    """Validate the Catalog against Verifier B's frozen expected rows."""
+
     try:
         assurance_targets_v2.validate_critical_mutation_catalog_target(
-            values["critical_mutation_catalog"],
+            value,
             expected_rows=_EXPECTED_MUTATION_ROWS,
         )
     except assurance_targets_v2.AssuranceTargetError as error:
@@ -4387,6 +4397,7 @@ __all__ = (
     "VerifiedGenerationClosure",
     "VerifiedGenerationResult",
     "VerifierContractError",
+    "validate_critical_mutation_catalog_authority",
     "validate_attestation",
     "verifier_b_implementation_digest",
     "verify_and_build_attestation",

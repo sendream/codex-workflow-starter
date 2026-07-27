@@ -14,9 +14,15 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Callable, Iterator, Mapping
 
-from calibration import crosswalk_v2, rpc, target_live_fs
+from calibration import (
+    crosswalk_v2,
+    independent_oracle_runtime,
+    instrument_policy_target,
+    rpc,
+    target_live_fs,
+)
 from shared.canonical import canonical_bytes, digest_file, digest_value
-from verifier import assurance_targets_v2
+from verifier import assurance_targets_v2, verifier_b
 
 
 _ROLES = (
@@ -31,19 +37,21 @@ _ROLES = (
     "generation_closure",
     "critical_mutation_catalog",
 )
-_BLOCKED_REQUIREMENTS: Mapping[str, str] = MappingProxyType(
+_BLOCKED_REQUIREMENTS: Mapping[str, str] = MappingProxyType({})
+_LIVE_ROLES = frozenset(
     {
-        "critical_mutation_catalog": "outer_catalog_validator_receipt",
-        "independent_oracle": "real_observation_and_outer_comparator_receipt",
-        "instrument_policy": "host_source_and_broker_result_receipt",
+        "independent_oracle",
+        "instrument_policy",
+        "sandbox_runtime",
+        "workspace_snapshot",
     }
 )
-_LIVE_ROLES = frozenset({"sandbox_runtime", "workspace_snapshot"})
 _ISSUED: set[int] = set()
 _EVALUATOR_A_SOURCE = Path(__file__).with_name("evaluator_a.py")
 _VERIFIER_B_SOURCE = Path(assurance_targets_v2.__file__).with_name(
     "verifier_b.py"
 )
+_CATALOG_VALIDATOR_SOURCE = Path(assurance_targets_v2.__file__)
 
 
 class TargetMaterializationError(ValueError):
@@ -215,12 +223,35 @@ def _generation_closure_recipe(
     }, ()
 
 
+def _catalog_recipe(
+    root: Path,
+) -> tuple[dict[str, object], tuple[str, ...]]:
+    path = root / "critical-mutations.json"
+    source_bytes = path.read_bytes()
+    source_digest = _source_digest(path)
+    validator_digest = _source_digest(_CATALOG_VALIDATOR_SOURCE)
+    authority_digest = _source_digest(_VERIFIER_B_SOURCE)
+    try:
+        catalog = json.loads(source_bytes)
+    except json.JSONDecodeError as error:
+        raise _fail("Mutation Catalog is not valid JSON") from error
+    verifier_b.validate_critical_mutation_catalog_authority(catalog)
+    return {
+        "b_authority_source_digest": authority_digest,
+        "catalog": catalog,
+        "catalog_source_digest": source_digest,
+        "catalog_source_hex": source_bytes.hex(),
+        "catalog_validator_source_digest": validator_digest,
+    }, (source_digest, validator_digest, authority_digest)
+
+
 _RECIPES: Mapping[
     str,
     Callable[[Path], tuple[dict[str, object], tuple[str, ...]]],
 ] = MappingProxyType(
     {
         "attestation_bundle": _attestation_recipe,
+        "critical_mutation_catalog": _catalog_recipe,
         "generation_closure": _generation_closure_recipe,
         "single_fd_transport": _transport_recipe,
         "trial_evidence": _trial_evidence_recipe,
@@ -304,12 +335,48 @@ def _accept_generation_closure(payload: Mapping[str, object]) -> bool:
     return True
 
 
+def _accept_catalog(payload: Mapping[str, object]) -> bool:
+    if set(payload) != {
+        "b_authority_source_digest",
+        "catalog",
+        "catalog_source_digest",
+        "catalog_source_hex",
+        "catalog_validator_source_digest",
+    }:
+        return False
+    source_hex = payload.get("catalog_source_hex")
+    source_digest = payload.get("catalog_source_digest")
+    catalog = payload.get("catalog")
+    if not isinstance(source_hex, str) or not isinstance(
+        source_digest, str
+    ):
+        return False
+    try:
+        source_bytes = bytes.fromhex(source_hex)
+        parsed = json.loads(source_bytes)
+    except (ValueError, json.JSONDecodeError):
+        return False
+    if (
+        parsed != catalog
+        or "sha256:" + hashlib.sha256(source_bytes).hexdigest()
+        != source_digest
+        or payload.get("catalog_validator_source_digest")
+        != _source_digest(_CATALOG_VALIDATOR_SOURCE)
+        or payload.get("b_authority_source_digest")
+        != _source_digest(_VERIFIER_B_SOURCE)
+    ):
+        return False
+    verifier_b.validate_critical_mutation_catalog_authority(catalog)
+    return True
+
+
 _ACCEPTORS: Mapping[
     str,
     Callable[[Mapping[str, object]], bool],
 ] = MappingProxyType(
     {
         "attestation_bundle": _accept_attestation,
+        "critical_mutation_catalog": _accept_catalog,
         "generation_closure": _accept_generation_closure,
         "single_fd_transport": _accept_transport,
         "trial_evidence": _accept_trial_evidence,
@@ -338,6 +405,17 @@ def materialize_target_profile(
                     probe="counter",
                 ) as live_receipt:
                     yield live_receipt
+            elif target_role == "independent_oracle":
+                with independent_oracle_runtime.hold_live_k_o04_oracle(
+                    Path(v2_root)
+                ) as live_receipt:
+                    yield live_receipt
+            elif target_role == "instrument_policy":
+                with (
+                    instrument_policy_target
+                    .hold_instrument_policy_target()
+                ) as live_receipt:
+                    yield live_receipt
             else:
                 with tempfile.TemporaryDirectory() as temporary:
                     with target_live_fs.hold_live_workspace_snapshot(
@@ -345,7 +423,11 @@ def materialize_target_profile(
                         destination=Path(temporary) / "snapshot",
                     ) as live_receipt:
                         yield live_receipt
-        except target_live_fs.LiveTargetError as error:
+        except (
+            independent_oracle_runtime.IndependentOracleRuntimeError,
+            instrument_policy_target.InstrumentTargetError,
+            target_live_fs.LiveTargetError,
+        ) as error:
             raise _fail(
                 "target-profile live prerequisite is unavailable"
             ) from error
@@ -389,6 +471,17 @@ def materialize_target_profile(
 
 
 def validate_baseline_acceptance(receipt: object) -> bool:
+    if isinstance(
+        receipt,
+        independent_oracle_runtime.LiveIndependentOracleTarget,
+    ):
+        try:
+            independent_oracle_runtime.require_live_k_o04_oracle(receipt)
+        except independent_oracle_runtime.IndependentOracleRuntimeError as error:
+            raise _fail(
+                "target-profile receipt is invalid or closed"
+            ) from error
+        return True
     if isinstance(receipt, target_live_fs.LiveSandboxTarget):
         try:
             _, _, execution = target_live_fs.require_live_sandbox(receipt)
@@ -424,6 +517,24 @@ def validate_baseline_acceptance(receipt: object) -> bool:
         ):
             raise _fail(
                 "Workspace target is not a clean accepted baseline"
+            )
+        return True
+    if isinstance(
+        receipt,
+        instrument_policy_target.HostInstrumentPolicyTarget,
+    ):
+        try:
+            view = (
+                instrument_policy_target
+                .require_instrument_policy_target(receipt)
+            )
+        except instrument_policy_target.InstrumentTargetError as error:
+            raise _fail(
+                "target-profile receipt is invalid or closed"
+            ) from error
+        if view.forbidden_source_digest == view.baseline_result_digest:
+            raise _fail(
+                "Instrument Policy baseline disclosed the forbidden source"
             )
         return True
     if (

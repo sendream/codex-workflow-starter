@@ -3,10 +3,12 @@ from __future__ import annotations
 import ast
 import contextlib
 import dataclasses
+import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,6 +17,8 @@ V2_ROOT = ROOT / "calibration" / "v2"
 sys.path.insert(0, str(RUNNER_ROOT))
 
 from calibration import formal_namespace  # noqa: E402
+from calibration import independent_oracle_runtime  # noqa: E402
+from calibration import instrument_policy_target  # noqa: E402
 from calibration import target_live_fs  # noqa: E402
 from calibration import v2_lane  # noqa: E402
 from shared.canonical import (  # noqa: E402
@@ -38,19 +42,23 @@ EXPECTED_ROLES = (
 )
 EXPECTED_AVAILABLE_ROLES = (
     "sandbox_runtime",
+    "instrument_policy",
     "trial_evidence",
     "single_fd_transport",
     "workspace_snapshot",
     "attestation_bundle",
     "trial_crosswalk",
+    "independent_oracle",
     "generation_closure",
+    "critical_mutation_catalog",
 )
-EXPECTED_BLOCKED_REQUIREMENTS = {
-    "critical_mutation_catalog": "outer_catalog_validator_receipt",
-    "independent_oracle": "real_observation_and_outer_comparator_receipt",
-    "instrument_policy": "host_source_and_broker_result_receipt",
-}
-LIVE_ROLES = ("sandbox_runtime", "workspace_snapshot")
+EXPECTED_BLOCKED_REQUIREMENTS = {}
+LIVE_ROLES = (
+    "independent_oracle",
+    "sandbox_runtime",
+    "instrument_policy",
+    "workspace_snapshot",
+)
 PURE_ROLES = tuple(
     role for role in EXPECTED_AVAILABLE_ROLES if role not in LIVE_ROLES
 )
@@ -84,8 +92,11 @@ class Phase1AV2MaterializerTests(unittest.TestCase):
                 "calibration.claims",
                 "calibration.evaluator_a",
                 "calibration.mutations_v2",
-                "verifier.verifier_b",
             }
+        )
+        self.assertIn(
+            "verifier_b.validate_critical_mutation_catalog_authority",
+            source,
         )
 
     def test_pure_recipes_issue_fresh_context_bound_receipts(self) -> None:
@@ -143,6 +154,33 @@ class Phase1AV2MaterializerTests(unittest.TestCase):
                         self.assertIs(receipt._session, session)
                         self.assertIs(receipt._case, case)
                         self.assertIs(receipt._execution, execution)
+                    elif role == "instrument_policy":
+                        self.assertIsInstance(
+                            receipt,
+                            instrument_policy_target.HostInstrumentPolicyTarget,
+                        )
+                        view = (
+                            instrument_policy_target
+                            .require_instrument_policy_target(receipt)
+                        )
+                        self.assertNotEqual(
+                            view.forbidden_source_digest,
+                            view.baseline_result_digest,
+                        )
+                    elif role == "independent_oracle":
+                        self.assertIsInstance(
+                            receipt,
+                            independent_oracle_runtime
+                            .LiveIndependentOracleTarget,
+                        )
+                        verified = (
+                            independent_oracle_runtime
+                            .require_live_k_o04_oracle(receipt)
+                        )
+                        self.assertEqual(verified.task_id, "K-O04")
+                        self.assertIs(receipt.session._case.identity, (
+                            receipt.execution.case_identity
+                        ))
                     else:
                         self.assertIsInstance(
                             receipt,
@@ -343,6 +381,24 @@ class Phase1AV2MaterializerTests(unittest.TestCase):
             with self.assertRaises(v2_lane.TargetMaterializationError):
                 v2_lane.validate_baseline_acceptance(receipt)
 
+    def test_live_prerequisite_errors_are_normalized(self) -> None:
+        with mock.patch.object(
+            instrument_policy_target,
+            "hold_instrument_policy_target",
+            side_effect=instrument_policy_target.InstrumentTargetError(
+                "unavailable"
+            ),
+        ):
+            with self.assertRaisesRegex(
+                v2_lane.TargetMaterializationError,
+                "live prerequisite is unavailable",
+            ):
+                with v2_lane.materialize_target_profile(
+                    V2_ROOT,
+                    "instrument_policy",
+                ):
+                    self.fail("unavailable live target must not yield")
+
     def test_attestation_profile_binds_actual_independent_sources(
         self,
     ) -> None:
@@ -397,6 +453,97 @@ class Phase1AV2MaterializerTests(unittest.TestCase):
             )
             with self.assertRaises(v2_lane.TargetMaterializationError):
                 v2_lane.validate_baseline_acceptance(receipt)
+
+    def test_catalog_profile_is_bound_to_b_authority_without_results(
+        self,
+    ) -> None:
+        catalog_source = V2_ROOT / "critical-mutations.json"
+        assurance_source = (
+            RUNNER_ROOT / "verifier" / "assurance_targets_v2.py"
+        )
+        verifier_source = RUNNER_ROOT / "verifier" / "verifier_b.py"
+        expected_sources = (
+            digest_file(catalog_source),
+            digest_file(assurance_source),
+            digest_file(verifier_source),
+        )
+        with v2_lane.materialize_target_profile(
+            V2_ROOT,
+            "critical_mutation_catalog",
+        ) as receipt:
+            self.assertEqual(receipt.source_digests, expected_sources)
+            payload = receipt.payload
+            self.assertEqual(
+                payload["catalog"],
+                json.loads(catalog_source.read_bytes()),
+            )
+            self.assertEqual(
+                set(payload),
+                {
+                    "b_authority_source_digest",
+                    "catalog",
+                    "catalog_source_digest",
+                    "catalog_source_hex",
+                    "catalog_validator_source_digest",
+                },
+            )
+            flattened = json.dumps(payload, sort_keys=True)
+            for forbidden in (
+                '"killed"',
+                '"pass"',
+                '"status"',
+                "39/65",
+            ):
+                self.assertNotIn(forbidden, flattened)
+
+    def test_catalog_profile_rejects_catalog_or_b_source_drift(
+        self,
+    ) -> None:
+        for mutation in ("catalog", "b_source"):
+            with self.subTest(mutation=mutation):
+                with v2_lane.materialize_target_profile(
+                    V2_ROOT,
+                    "critical_mutation_catalog",
+                ) as receipt:
+                    payload = receipt.payload
+                    if mutation == "catalog":
+                        payload["catalog"]["mutations"][0][
+                            "expected_rejection_code"
+                        ] = "forged"
+                    else:
+                        payload["b_authority_source_digest"] = (
+                            "sha256:" + "d" * 64
+                        )
+                    encoded = canonical_bytes(payload)
+                    payload_digest = digest_value(payload)
+                    object.__setattr__(
+                        receipt,
+                        "canonical_payload_bytes",
+                        encoded,
+                    )
+                    object.__setattr__(
+                        receipt,
+                        "canonical_payload_digest",
+                        payload_digest,
+                    )
+                    object.__setattr__(
+                        receipt,
+                        "acceptance_receipt_digest",
+                        digest_value(
+                            {
+                                "payload_digest": payload_digest,
+                                "source_digests": list(
+                                    receipt.source_digests
+                                ),
+                                "target_role": receipt.target_role,
+                                "validator_id": receipt.validator_id,
+                            }
+                        ),
+                    )
+                    with self.assertRaises(
+                        v2_lane.TargetMaterializationError
+                    ):
+                        v2_lane.validate_baseline_acceptance(receipt)
 
 
 if __name__ == "__main__":
