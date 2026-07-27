@@ -619,8 +619,8 @@ class FormalNamespaceV2Tests(unittest.TestCase):
             handle,
             lease,
             (
-                "mutation-rejection-"
-                f"{atomic_receipt.vector_ordinal:03d}-{atomic_key}"
+                "mutation-"
+                f"{atomic_receipt.vector_ordinal:03d}-rejection-{atomic_key}"
             ),
             "run_artifact",
             {"leaf_kind": "preexisting-conflict"},

@@ -54,6 +54,17 @@ KERNEL_INCONCLUSIVE = {
     "trajectory_inclusion": "excluded",
     "replacement_allowed": False,
 }
+PRIMARY_PASS = {
+    "trial_status": "pass",
+    "invalidity_reason": "none",
+    "execution_validity": "valid",
+    "outcome_validity": "valid",
+    "episode_judgment": "pass",
+    "outcome_inclusion": "primary",
+    "cost_inclusion": "primary",
+    "trajectory_inclusion": "primary",
+    "replacement_allowed": False,
+}
 
 EXPECTED_ROWS = (
     (
@@ -121,6 +132,12 @@ EXPECTED_ROWS = (
         "runner",
         ("broker_transport_failed",),
         RUNNER_REPLACEMENT,
+    ),
+    (
+        "runner-mutation-evidence-verified",
+        "runner",
+        ("mutation_evidence_verified",),
+        PRIMARY_PASS,
     ),
     (
         "kernel-resource-control",

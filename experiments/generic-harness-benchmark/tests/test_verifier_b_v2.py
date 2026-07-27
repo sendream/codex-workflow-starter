@@ -26,7 +26,9 @@ from verifier import verifier_b  # noqa: E402
 from calibration import (  # noqa: E402
     campaign_contracts,
     formal_namespace,
+    mutation_campaign_executor,
     mutations_v2,
+    preflight_v2,
 )
 from calibration.generation import SuiteManifest  # noqa: E402
 from calibration.schema_validation import validate_schema  # noqa: E402
@@ -3149,6 +3151,34 @@ class VerifierBV2Tests(unittest.TestCase):
             + len(REQUIRED_GENERATION_GATE_IDS),
         )
 
+    def test_production_mutation_executor_is_accepted_by_full_verifier(
+        self,
+    ) -> None:
+        specs, replacements = self.full_campaign_specs()
+        handle = self.make_campaign_from_specs(
+            specs,
+            replacements=replacements,
+            production_mutations=True,
+        )
+
+        status = verifier_b.verify_local_generation_gates(
+            handle,
+            GENERATION,
+            self.manifest.digest,
+            self.make_authorities(),
+            None,
+        )
+
+        self.assertTrue(
+            status.local_required_gates_passed,
+            status,
+        )
+        self.assertEqual(status.failed_gate_ids, ())
+        self.assertEqual(
+            status.pending_gate_ids,
+            ("post-suite-i2-review",),
+        )
+
     def test_missing_mutation_results_block_instrument_attestation(
         self,
     ) -> None:
@@ -3283,6 +3313,7 @@ class VerifierBV2Tests(unittest.TestCase):
         specs: tuple[dict[str, object], ...],
         *,
         replacements: tuple[tuple[str, str], ...] = (),
+        production_mutations: bool = False,
     ) -> formal_namespace.FormalRootHandle:
         root = self.base / f"campaign-{time.monotonic_ns()}"
         handle = formal_namespace.provision_formal_root(root)
@@ -3298,6 +3329,25 @@ class VerifierBV2Tests(unittest.TestCase):
             for gate in self.payloads["instrument_policy"][  # type: ignore[index]
                 "gates"
             ]
+        ]
+        planned_mutations: list[
+            tuple[
+                preflight_v2.LogicalSlot,
+                formal_namespace.RunLease,
+            ]
+        ] = []
+        mutation_slots = [
+            slot
+            for slot in preflight_v2.compile_campaign_contract(
+                authority_root=ROOT / "calibration" / "v2",
+                mutation_catalog_path=(
+                    ROOT
+                    / "calibration"
+                    / "v2"
+                    / "critical-mutations.json"
+                ),
+            ).logical_slots
+            if slot.cohort == "critical_mutation"
         ]
         for default_attempt, spec in enumerate(specs, 1):
             run_id = str(spec["run_id"])
@@ -3320,6 +3370,19 @@ class VerifierBV2Tests(unittest.TestCase):
                     trial_descriptor_digest=descriptor,
                 ),
             )
+            if (
+                production_mutations
+                and spec.get("cohort") == "critical_mutation"
+            ):
+                slot = mutation_slots[len(planned_mutations)]
+                self.assertEqual(slot.task_id, spec["task_id"])
+                self.assertEqual(
+                    slot.trial_descriptor_digest,
+                    descriptor,
+                )
+                planned_mutations.append((slot, lease))
+                included.append(run_id)
+                continue
             run_leaves: list[dict[str, object]] = []
             for leaf_index, raw_leaf in enumerate(
                 spec.get("raw_leaves", [])
@@ -3501,6 +3564,24 @@ class VerifierBV2Tests(unittest.TestCase):
             )
             crosswalk_entries.append(crosswalk)
             (included if is_included else excluded).append(run_id)
+        if production_mutations:
+            mutation_result = (
+                mutation_campaign_executor.execute_mutation_campaign(
+                    handle,
+                    tuple(planned_mutations),
+                    instrument_policy=self.payloads[
+                        "instrument_policy"
+                    ],
+                    mutation_catalog=self.payloads[
+                        "critical_mutation_catalog"
+                    ],
+                    v2_root=ROOT / "calibration" / "v2",
+                )
+            )
+            crosswalk_entries.extend(
+                slot.crosswalk_entry
+                for slot in mutation_result.slots
+            )
         formal_namespace.seal_generation_index(
             handle,
             formal_namespace.GenerationClosurePlan(

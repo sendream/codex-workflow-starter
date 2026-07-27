@@ -419,8 +419,10 @@ def compile_campaign_requirements(
     contract: preflight_v2.CampaignContract,
     *,
     business_gate_ids: tuple[str, ...] = (
-        "oracle-fact-present",
-        "trajectory-profile-present",
+        "rpc-oracle-fact-present",
+        "rpc-trajectory-evidence-present",
+        "broker-oracle-fact-present",
+        "broker-trajectory-evidence-present",
     ),
 ) -> dict[str, object]:
     """Compile preflight Authorities into the one executable campaign shape."""
@@ -454,7 +456,28 @@ def compile_campaign_requirements(
             "required_gate_ids": (
                 []
                 if slot["cohort"] == "critical_mutation"
-                else list(business_gate_ids)
+                else (
+                    list(business_gate_ids[2:])
+                    if business_gate_ids
+                    == (
+                        "rpc-oracle-fact-present",
+                        "rpc-trajectory-evidence-present",
+                        "broker-oracle-fact-present",
+                        "broker-trajectory-evidence-present",
+                    )
+                    and str(slot["task_id"]).startswith("K-C")
+                    else (
+                        list(business_gate_ids[:2])
+                        if business_gate_ids
+                        == (
+                            "rpc-oracle-fact-present",
+                            "rpc-trajectory-evidence-present",
+                            "broker-oracle-fact-present",
+                            "broker-trajectory-evidence-present",
+                        )
+                        else list(business_gate_ids)
+                    )
+                )
             ),
         }
         for slot in raw_slots

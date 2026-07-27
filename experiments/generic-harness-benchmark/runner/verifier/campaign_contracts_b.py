@@ -123,6 +123,21 @@ _ORACLE_RECEIPTS: dict[int, OracleOutcomeReceipt] = {}
 
 
 @dataclass(frozen=True, slots=True, init=False)
+class MutationOutcomeReceipt:
+    run_id: str
+    vector_id: str
+    source_digest: str
+    receipt_digest: str
+
+    def __init__(self, *_args: object, **_kwargs: object) -> None:
+        raise TypeError("MutationOutcomeReceipt is B-issued only")
+
+
+_MUTATION_OUTCOME_RECEIPTS: dict[int, MutationOutcomeReceipt] = {}
+_MUTATION_FACTS: dict[int, tuple[object, str, str]] = {}
+
+
+@dataclass(frozen=True, slots=True, init=False)
 class CatalogVectorReceipt:
     mutation_id: str
     category: str
@@ -163,7 +178,6 @@ _VECTOR_APPLICATIONS: dict[
     int,
     tuple[VectorApplicationReceipt, object, str],
 ] = {}
-_MUTATION_SEED_CACHE: dict[str, object] = {}
 
 
 def issue_catalog_vector_receipts(
@@ -340,16 +354,12 @@ def issue_vector_application_receipt(
             "Mutation Catalog vector receipt is not issued"
         )
     root = Path(v2_root).resolve()
-    cache_key = str(root)
-    seed = _MUTATION_SEED_CACHE.get(cache_key)
-    if seed is None:
-        try:
-            seed = mutations_v2.build_task9b1_seed_set(root)
-        except Exception as error:
-            raise CampaignVerifierError(
-                "Mutation application Authorities are unavailable"
-            ) from error
-        _MUTATION_SEED_CACHE[cache_key] = seed
+    try:
+        seed = mutations_v2.build_task9b1_seed_set(root)
+    except Exception as error:
+        raise CampaignVerifierError(
+            "Mutation application Authorities are unavailable"
+        ) from error
     try:
         applications = mutations_v2.apply_closed_mutation(
             catalog_receipt.mutation_id,
@@ -613,7 +623,7 @@ class MutationSink:
             "observer_implementation_digest": (
                 rejection.observer_implementation_digest
             ),
-            "observer_result_digest": rejection.object_digest,
+            "observer_result_digest": independently_observed.object_digest,
             "run_lease_digest": current.binding_digest,
         }
         validate_mutation_leaf_payload("verifier_execution_fact", fact)
@@ -627,29 +637,77 @@ class MutationSink:
                 "vector_ordinal": vector_ordinal,
             }
         )[7:31]
+        identity = {
+            "case_id": expected_vector_id,
+            "channel_contract_digest": digest_value(
+                {"contract": "phase1a-mutation-observer-v2"}
+            ),
+            "channel_mode": "rpc",
+            "generation": current.generation,
+            "run_id": current.run_id,
+        }
+        input_body = {
+            "identity": identity,
+            "leaf_kind": "mutation_input",
+            "media_type": "application/vnd.ghb.mutation-input+json",
+            "payload": validated,
+            "role": f"mutation-input-{vector_ordinal:03d}",
+        }
+        input_leaf = {
+            "record_type": "observational_leaf",
+            **input_body,
+            "leaf_digest": digest_value(input_body),
+        }
+        rejection_body = {
+            "identity": identity,
+            "leaf_kind": "verifier_execution_fact",
+            "media_type": (
+                "application/vnd.ghb.verifier-execution+json"
+            ),
+            "payload": fact,
+            "role": f"mutation-rejection-{vector_ordinal:03d}",
+        }
+        rejection_leaf = {
+            "record_type": "observational_leaf",
+            **rejection_body,
+            "leaf_digest": digest_value(rejection_body),
+        }
         formal_namespace.publish_run_artifact_pair(
             handle,
             lease,
             (
                 (
-                    f"mutation-input-{vector_ordinal:03d}-{vector_key}",
+                    f"mutation-{vector_ordinal:03d}-input-{vector_key}",
                     "run_artifact",
                     {
-                        "leaf_kind": "mutation_input",
-                        "role": "mutation-input",
-                        "payload": validated,
+                        **input_leaf,
                     },
                 ),
                 (
-                    f"mutation-rejection-{vector_ordinal:03d}-{vector_key}",
+                    f"mutation-{vector_ordinal:03d}-rejection-{vector_key}",
                     "run_artifact",
                     {
-                        "leaf_kind": "verifier_execution_fact",
-                        "role": "mutation-rejection",
-                        "payload": fact,
+                        **rejection_leaf,
                     },
                 ),
             ),
+        )
+        unsigned_receipt = {
+            "run_id": current.run_id,
+            "vector_id": expected_vector_id,
+            "source_digest": rejection_leaf["leaf_digest"],
+        }
+        receipt = object.__new__(MutationOutcomeReceipt)
+        for name, value in (
+            *unsigned_receipt.items(),
+            ("receipt_digest", digest_value(unsigned_receipt)),
+        ):
+            object.__setattr__(receipt, name, value)
+        _MUTATION_OUTCOME_RECEIPTS[id(receipt)] = receipt
+        _MUTATION_FACTS[id(fact)] = (
+            fact,
+            receipt.receipt_digest,
+            expected_vector_id,
         )
         self._consumed = True
         _MUTATION_SINKS.pop(self._sink_nonce, None)
@@ -702,6 +760,82 @@ _MUTATION_SINKS: dict[
     str,
     tuple[object, object, str, str, str, str, str, str, int, str],
 ] = {}
+
+
+def issue_mutation_outcome_receipt(
+    fact: object,
+) -> MutationOutcomeReceipt:
+    """Issue the one-use B receipt bound to a persisted rejection fact."""
+
+    registered = _MUTATION_FACTS.pop(id(fact), None)
+    if registered is None or registered[0] is not fact:
+        raise CampaignVerifierError(
+            "Mutation outcome source is not privately observed"
+        )
+    expected_digest = registered[1]
+    matches = [
+        receipt
+        for receipt in _MUTATION_OUTCOME_RECEIPTS.values()
+        if receipt.receipt_digest == expected_digest
+    ]
+    if len(matches) != 1 or matches[0].vector_id != registered[2]:
+        raise CampaignVerifierError("Mutation outcome receipt is invalid")
+    return matches[0]
+
+
+def recompute_mutation_crosswalk(
+    authority: Path | Mapping[str, object],
+    receipts: Sequence[MutationOutcomeReceipt],
+    *,
+    expected_run_id: str,
+    expected_vector_ids: Sequence[str],
+) -> Mapping[str, object]:
+    """Consume the exact B receipts and derive one included Decision."""
+
+    decisions = _decisions(authority)
+    expected_vectors = tuple(expected_vector_ids)
+    if (
+        not expected_run_id
+        or not expected_vectors
+        or len(set(expected_vectors)) != len(expected_vectors)
+        or len(receipts) != len(expected_vectors)
+    ):
+        raise CampaignVerifierError(
+            "Mutation outcome receipt set is not exact"
+        )
+    consumed: list[MutationOutcomeReceipt] = []
+    for expected_vector, receipt in zip(
+        expected_vectors,
+        receipts,
+        strict=True,
+    ):
+        issued = _MUTATION_OUTCOME_RECEIPTS.get(id(receipt))
+        unsigned = {
+            "run_id": receipt.run_id,
+            "vector_id": receipt.vector_id,
+            "source_digest": receipt.source_digest,
+        }
+        if (
+            issued is not receipt
+            or receipt.run_id != expected_run_id
+            or receipt.vector_id != expected_vector
+            or receipt.receipt_digest != digest_value(unsigned)
+            or not receipt.source_digest.startswith("sha256:")
+        ):
+            raise CampaignVerifierError(
+                "Mutation outcome receipt is invalid or cross-Run"
+            )
+        consumed.append(receipt)
+    for receipt in consumed:
+        _MUTATION_OUTCOME_RECEIPTS.pop(id(receipt), None)
+    try:
+        return dict(
+            decisions[("runner", "mutation_evidence_verified")]
+        )
+    except KeyError as error:
+        raise CampaignVerifierError(
+            "Mutation success provenance is absent"
+        ) from error
 
 
 def _payload(source: Path | Mapping[str, object]) -> Mapping[str, object]:
@@ -1052,13 +1186,16 @@ __all__ = (
     "CampaignVerifierError",
     "CatalogVectorReceipt",
     "CrosswalkSummary",
+    "MutationOutcomeReceipt",
     "MutationSink",
     "OracleOutcomeReceipt",
     "VectorApplicationReceipt",
     "issue_catalog_vector_receipts",
+    "issue_mutation_outcome_receipt",
     "issue_oracle_outcome_receipt",
     "issue_vector_application_receipt",
     "open_mutation_sink",
+    "recompute_mutation_crosswalk",
     "recompute_crosswalk_summary",
     "reobserve_mutation_input",
     "require_artifact_value_within_cap",

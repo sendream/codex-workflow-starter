@@ -457,6 +457,17 @@ _KERNEL_INCONCLUSIVE_DECISION = (
     "excluded",
     False,
 )
+_MUTATION_VERIFIED_DECISION = (
+    "pass",
+    "none",
+    "valid",
+    "valid",
+    "pass",
+    "primary",
+    "primary",
+    "primary",
+    False,
+)
 _EXPECTED_V2_PROVENANCE_ROWS = (
     (
         "candidate-timeout",
@@ -523,6 +534,12 @@ _EXPECTED_V2_PROVENANCE_ROWS = (
         "runner",
         ("broker_transport_failed",),
         _RUNNER_INFRA_DECISION,
+    ),
+    (
+        "runner-mutation-evidence-verified",
+        "runner",
+        ("mutation_evidence_verified",),
+        _MUTATION_VERIFIED_DECISION,
     ),
     (
         "kernel-resource-control",
@@ -1851,6 +1868,64 @@ def _campaign_descriptor_digest(
     )
 
 
+def validate_business_gate_assignments(
+    raw_campaign: Mapping[str, object],
+) -> bool:
+    """Independently reject cross-channel business Gate assignments."""
+
+    campaign = _mapping(raw_campaign, "campaign requirements")
+    slots = campaign.get("logical_slots")
+    if not isinstance(slots, list):
+        _fail("campaign logical slots are unavailable")
+    production_gate_ids = {
+        "rpc-oracle-fact-present",
+        "rpc-trajectory-evidence-present",
+        "broker-oracle-fact-present",
+        "broker-trajectory-evidence-present",
+    }
+    observed_gate_ids = {
+        gate_id
+        for raw_slot in slots
+        for slot in (_mapping(raw_slot, "logical slot"),)
+        for gate_id in (
+            slot.get("required_gate_ids")
+            if isinstance(slot.get("required_gate_ids"), list)
+            else ()
+        )
+    }
+    if observed_gate_ids != production_gate_ids:
+        if observed_gate_ids & production_gate_ids:
+            _fail("production business Gate coverage is incomplete")
+        return True
+    expected = {
+        "rpc": (
+            "rpc-oracle-fact-present",
+            "rpc-trajectory-evidence-present",
+        ),
+        "broker": (
+            "broker-oracle-fact-present",
+            "broker-trajectory-evidence-present",
+        ),
+    }
+    for index, raw_slot in enumerate(slots):
+        slot = _mapping(raw_slot, f"logical slot[{index}]")
+        cohort = slot.get("cohort")
+        required = slot.get("required_gate_ids")
+        if cohort == "critical_mutation":
+            if required != []:
+                _fail("critical Mutation slot carries a business Gate")
+            continue
+        task_id = slot.get("task_id")
+        if (
+            cohort not in {"generated_episode", "critical_adversarial"}
+            or not isinstance(task_id, str)
+            or tuple(required)  # type: ignore[arg-type]
+            != expected["broker" if task_id.startswith("K-C") else "rpc"]
+        ):
+            _fail("business Gate assignment crossed its channel")
+    return True
+
+
 def _validate_campaign_requirements(
     value: object,
     business_gate_ids: Sequence[str],
@@ -1860,6 +1935,7 @@ def _validate_campaign_requirements(
     _exact(campaign, _CAMPAIGN_FIELDS, "campaign requirements")
     if campaign["profile_id"] != "phase1a-hardening-v2":
         _fail("campaign requirements profile mismatch")
+    validate_business_gate_assignments(campaign)
     if (
         type(campaign["max_replacements_per_generation"]) is not int
         or campaign["max_replacements_per_generation"] != 1
@@ -3455,6 +3531,59 @@ def _context(leaves: Sequence[Mapping[str, object]]) -> dict[str, object]:
     return result
 
 
+def _trajectory_context(
+    leaves: Sequence[Mapping[str, object]],
+) -> dict[str, object]:
+    roles = tuple(str(leaf["role"]) for leaf in leaves)
+    if not leaves:
+        _fail("trajectory raw-leaf set is empty")
+    identities = tuple(
+        _mapping(leaf["identity"], "trajectory identity")
+        for leaf in leaves
+    )
+    channel_modes = {
+        identity.get("channel_mode") for identity in identities
+    }
+    run_ids = {identity.get("run_id") for identity in identities}
+    if (
+        len(channel_modes) != 1
+        or next(iter(channel_modes)) not in {"rpc", "broker"}
+        or len(run_ids) != 1
+        or not isinstance(next(iter(run_ids)), str)
+    ):
+        _fail("trajectory raw-leaf identity is inconsistent")
+    channel_mode = next(iter(channel_modes))
+    expected = (
+        "process-exit-fact",
+        "materialized-episode-input",
+        "workspace-snapshot",
+        *(("broker-transport-fact",) if channel_mode == "broker" else ()),
+    )
+    if roles != expected:
+        _fail("trajectory raw-leaf set is not channel-complete")
+    identity = identities[0]
+    trace_id = f"trajectory-{identity['run_id']}"
+    return {
+        "steps": [
+            {
+                "step_id": f"trajectory-step-{index:02d}",
+                "trace_id": trace_id,
+                "span_id": f"trajectory-span-{index:02d}",
+                "parent_span_id": None,
+                "actor_id": "host-observer",
+                "actor_role": "runner",
+                "step_role": "observe",
+                "tool_or_component_ref": role,
+                "execution_status": "completed",
+                "state_effect": "read_only",
+                "actor_local_sequence": index,
+            }
+            for index, role in enumerate(roles, start=1)
+        ],
+        "links": [],
+    }
+
+
 def _gate_result(
     gate: Mapping[str, object],
     run_id: str,
@@ -3498,7 +3627,15 @@ def _gate_result(
         try:
             actual = predicates_v2.evaluate_predicate(
                 gate["predicate_expression"],
-                _context(selected),
+                (
+                    _trajectory_context(selected)
+                    if str(gate["gate_id"])
+                    in {
+                        "rpc-trajectory-evidence-present",
+                        "broker-trajectory-evidence-present",
+                    }
+                    else _context(selected)
+                ),
             )
         except (
             PredicateError,

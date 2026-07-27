@@ -58,6 +58,11 @@
       "decision": {"trial_status": "infra_invalid", "invalidity_reason": "runner_invalid", "execution_validity": "invalid", "outcome_validity": "invalid", "episode_judgment": "inconclusive", "outcome_inclusion": "excluded", "cost_inclusion": "diagnostic_only", "trajectory_inclusion": "excluded", "replacement_allowed": true}
     },
     {
+      "row_id": "runner-mutation-evidence-verified",
+      "match": {"origin": "runner", "reason_codes": ["mutation_evidence_verified"]},
+      "decision": {"trial_status": "pass", "invalidity_reason": "none", "execution_validity": "valid", "outcome_validity": "valid", "episode_judgment": "pass", "outcome_inclusion": "primary", "cost_inclusion": "primary", "trajectory_inclusion": "primary", "replacement_allowed": false}
+    },
+    {
       "row_id": "kernel-resource-control",
       "match": {"origin": "kernel", "reason_codes": ["resource_control_unavailable"]},
       "decision": {"trial_status": "inconclusive", "invalidity_reason": "infrastructure_invalid", "execution_validity": "inconclusive", "outcome_validity": "inconclusive", "episode_judgment": "inconclusive", "outcome_inclusion": "excluded", "cost_inclusion": "diagnostic_only", "trajectory_inclusion": "excluded", "replacement_allowed": false}

@@ -36,6 +36,12 @@ SUPPORTED_CLAIM_TYPES = frozenset(
         "instrument_integrity",
     }
 )
+_RAW_TRAJECTORY_GATE_IDS = frozenset(
+    {
+        "rpc-trajectory-evidence-present",
+        "broker-trajectory-evidence-present",
+    }
+)
 _CAMPAIGN_CANONICAL_VALUE_CAPS = {
     "process_exit_fact": 65_536,
     "materialized_input_fact": 131_072,
@@ -838,6 +844,34 @@ def _validate_campaign_requirements(
             or not set(required) <= gate_ids
         ):
             raise _fail(f"logical slot[{index}] is invalid")
+        production_gates = frozenset(
+            {
+                "rpc-oracle-fact-present",
+                "rpc-trajectory-evidence-present",
+                "broker-oracle-fact-present",
+                "broker-trajectory-evidence-present",
+            }
+        )
+        if gate_ids == production_gates:
+            expected_required = (
+                []
+                if slot["cohort"] == "critical_mutation"
+                else list(
+                    (
+                        "broker-oracle-fact-present",
+                        "broker-trajectory-evidence-present",
+                    )
+                    if str(slot["task_id"]).startswith("K-C")
+                    else (
+                        "rpc-oracle-fact-present",
+                        "rpc-trajectory-evidence-present",
+                    )
+                )
+            )
+            if required != expected_required:
+                raise _fail(
+                    f"logical slot[{index}] business Gate channel drifted"
+                )
         seen_slots.add(slot_id)
         covered_gates.update(required)
         if slot["cohort"] == "critical_mutation" and required:
@@ -1116,6 +1150,46 @@ def _predicate_context(
     return result
 
 
+def _trajectory_predicate_context(
+    leaves: Sequence[evidence.ObservationalLeaf],
+) -> dict[str, object]:
+    roles = tuple(leaf.role for leaf in leaves)
+    expected = {
+        "rpc": (
+            "process-exit-fact",
+            "materialized-episode-input",
+            "workspace-snapshot",
+        ),
+        "broker": (
+            "process-exit-fact",
+            "materialized-episode-input",
+            "workspace-snapshot",
+            "broker-transport-fact",
+        ),
+    }
+    channel = leaves[0].identity.channel_mode if leaves else ""
+    if channel not in expected or roles != expected[channel]:
+        raise _fail("trajectory raw-leaf set is not channel-complete")
+    trace_id = f"trajectory-{leaves[0].identity.run_id}"
+    steps = [
+        {
+            "step_id": f"trajectory-step-{index:02d}",
+            "trace_id": trace_id,
+            "span_id": f"trajectory-span-{index:02d}",
+            "parent_span_id": None,
+            "actor_id": "host-observer",
+            "actor_role": "runner",
+            "step_role": "observe",
+            "tool_or_component_ref": leaf.role,
+            "execution_status": "completed",
+            "state_effect": "read_only",
+            "actor_local_sequence": index,
+        }
+        for index, leaf in enumerate(leaves, start=1)
+    ]
+    return {"steps": steps, "links": []}
+
+
 def _gate_result(
     *,
     gate: Mapping[str, object],
@@ -1161,7 +1235,11 @@ def _gate_result(
         }
     )
     implementation_digest = _implementation_digest()
-    context = _predicate_context(selected)
+    context = (
+        _trajectory_predicate_context(selected)
+        if gate_id in _RAW_TRAJECTORY_GATE_IDS
+        else _predicate_context(selected)
+    )
     if predicate_id in _GRAPH_PREDICATE_IDS and (
         "steps" not in context or "links" not in context
     ):

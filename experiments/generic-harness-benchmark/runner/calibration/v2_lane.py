@@ -53,6 +53,12 @@ _VERIFIER_B_SOURCE = Path(assurance_targets_v2.__file__).with_name(
     "verifier_b.py"
 )
 _CATALOG_VALIDATOR_SOURCE = Path(assurance_targets_v2.__file__)
+_RAW_TRAJECTORY_GATE_IDS = frozenset(
+    {
+        "rpc-trajectory-evidence-present",
+        "broker-trajectory-evidence-present",
+    }
+)
 
 
 class TargetMaterializationError(ValueError):
@@ -64,6 +70,50 @@ class Phase1ASuiteBuild:
     manifest: object
     campaign_digest: str
     instrument_policy_digest: str
+
+
+@dataclass(frozen=True, slots=True)
+class BusinessRunPublication:
+    run_id: str
+    slot_id: str
+    channel_mode: str
+    raw_leaf_roles: tuple[str, ...]
+    artifact_roles: tuple[str, ...]
+    gate_statuses: tuple[str, ...]
+    claim_prerequisite_statuses: tuple[str, ...]
+    formal_claim_statuses: tuple[str, ...]
+    sealed: bool
+
+
+@dataclass(slots=True)
+class PreparedCampaign:
+    v2_root: Path
+    handle: object
+    suite_build: Phase1ASuiteBuild
+    campaign: Mapping[str, object]
+    slots: Mapping[str, object]
+    authority_inputs: tuple[object, ...]
+    artifact_value_limits: object
+    snapshot_directory: tempfile.TemporaryDirectory[str]
+    _closed: bool = False
+
+    def __enter__(self) -> "PreparedCampaign":
+        if self._closed:
+            raise _fail("prepared campaign is already closed")
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        del exc_info
+        self.close()
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            self.handle.close()
+        finally:
+            self.snapshot_directory.cleanup()
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,54 +175,93 @@ def compile_phase1a_campaign(v2_root: Path) -> dict[str, object]:
         authority_root=root,
         mutation_catalog_path=root / "critical-mutations.json",
     )
-    return campaign_contracts.compile_campaign_requirements(contract)
+    rpc_gates = (
+        "rpc-oracle-fact-present",
+        "rpc-trajectory-evidence-present",
+    )
+    broker_gates = (
+        "broker-oracle-fact-present",
+        "broker-trajectory-evidence-present",
+    )
+    return campaign_contracts.compile_campaign_requirements(
+        contract,
+        business_gate_ids=(*rpc_gates, *broker_gates),
+    )
 
 
 def _phase1a_business_gates() -> list[dict[str, object]]:
-    return [
+    common = [
         {
-            "gate_id": "oracle-fact-present",
-            "claim_id": "instrument-integrity",
-            "claim_type": "instrument_integrity",
-            "predicate_id": "step_exists",
-            "predicate_expression": {
-                "predicate_id": "step_exists",
-                "selector": {"tool_or_component_ref": "oracle-fact"},
-            },
-            "expected_boolean": True,
-            "ordered_leaf_selectors": [
-                {
-                    "leaf_kind": "oracle_literal",
-                    "media_type": (
-                        "application/vnd.ghb.oracle-literal+json"
-                    ),
-                    "role": "oracle-fact",
-                }
-            ],
+            "leaf_kind": "process_exit_fact",
+            "media_type": "application/vnd.ghb.process-exit+json",
+            "role": "process-exit-fact",
         },
         {
-            "gate_id": "trajectory-profile-present",
-            "claim_id": "trajectory-complete-for-attribution",
-            "claim_type": "trajectory_complete_for_attribution",
-            "predicate_id": "step_exists",
-            "predicate_expression": {
-                "predicate_id": "step_exists",
-                "selector": {
-                    "tool_or_component_ref": "trajectory-profile"
-                },
-            },
-            "expected_boolean": True,
-            "ordered_leaf_selectors": [
-                {
-                    "leaf_kind": "oracle_literal",
-                    "media_type": (
-                        "application/vnd.ghb.oracle-literal+json"
-                    ),
-                    "role": "trajectory-profile",
-                }
-            ],
+            "leaf_kind": "host_captured_bytes",
+            "media_type": (
+                "application/vnd.ghb.materialized-episode-input+json"
+            ),
+            "role": "materialized-episode-input",
+        },
+        {
+            "leaf_kind": "safe_workspace_snapshot",
+            "media_type": "application/vnd.ghb.workspace-snapshot+json",
+            "role": "workspace-snapshot",
         },
     ]
+    oracle = {
+        "leaf_kind": "oracle_literal",
+        "media_type": "application/vnd.ghb.oracle-literal+json",
+        "role": "oracle-fact",
+    }
+    broker = {
+        "leaf_kind": "host_captured_bytes",
+        "media_type": "application/vnd.ghb.broker-transport+json",
+        "role": "broker-transport-fact",
+    }
+    gates: list[dict[str, object]] = []
+    for channel, selectors in (
+        ("rpc", [*common, oracle]),
+        ("broker", [*common, broker, oracle]),
+    ):
+        for suffix, claim_id, claim_type in (
+            (
+                "oracle-fact-present",
+                "instrument-integrity",
+                "instrument_integrity",
+            ),
+            (
+                "trajectory-evidence-present",
+                "trajectory-complete-for-attribution",
+                "trajectory_complete_for_attribution",
+            ),
+        ):
+            selected_leaves = (
+                selectors[:-1]
+                if suffix == "trajectory-evidence-present"
+                else selectors
+            )
+            gates.append(
+                {
+                    "gate_id": f"{channel}-{suffix}",
+                    "claim_id": claim_id,
+                    "claim_type": claim_type,
+                    "predicate_id": "step_exists",
+                    "predicate_expression": {
+                        "predicate_id": "step_exists",
+                        "selector": {
+                            "tool_or_component_ref": (
+                                "workspace-snapshot"
+                                if suffix == "trajectory-evidence-present"
+                                else "oracle-fact"
+                            )
+                        },
+                    },
+                    "expected_boolean": True,
+                    "ordered_leaf_selectors": selected_leaves,
+                }
+            )
+    return gates
 
 
 def build_phase1a_suite_manifest(
@@ -243,6 +332,361 @@ def build_phase1a_suite_manifest(
         campaign_digest=digest_value(campaign),
         instrument_policy_digest=policy_digest,
     )
+
+
+def prepare_campaign(
+    v2_root: Path,
+    *,
+    state_root: Path,
+    suite_build: Phase1ASuiteBuild,
+    authority_inputs: tuple[object, ...],
+    artifact_value_limits: object,
+) -> PreparedCampaign:
+    """Publish one compiled Suite while retaining its exact Formal handle."""
+
+    from calibration import evaluator_a, formal_namespace
+
+    if not isinstance(suite_build, Phase1ASuiteBuild):
+        raise _fail("prepared campaign requires a Phase1ASuiteBuild")
+    campaign = compile_phase1a_campaign(v2_root)
+    if digest_value(campaign) != suite_build.campaign_digest:
+        raise _fail("Suite build does not bind the compiled campaign")
+    authorities = tuple(authority_inputs)
+    if (
+        len(authorities) != len(evaluator_a.AUTHORITY_INPUT_ROLES)
+        or any(
+            not isinstance(artifact, evaluator_a.AuthorityArtifact)
+            for artifact in authorities
+        )
+        or len({artifact.role for artifact in authorities})  # type: ignore[union-attr]
+        != len(authorities)
+    ):
+        raise _fail(
+            "Evaluator Authorities must be exactly eight unique artifacts"
+        )
+    by_role = {
+        artifact.role: artifact
+        for artifact in authorities
+    }
+    manifest = suite_build.manifest
+    expected_authority_digests = {
+        "suite_manifest": manifest.digest,
+        "instrument_policy": manifest.authority_digests[
+            "instrument_policy_digest"
+        ],
+        "schema_family": manifest.schema_family_digest,
+        "predicate_registry": manifest.authority_digests[
+            "predicate_registry_digest"
+        ],
+        "trial_crosswalk": manifest.authority_digests[
+            "trial_crosswalk_digest"
+        ],
+        "generation_revocation_registry": manifest.authority_digests[
+            "generation_revocation_registry_digest"
+        ],
+        "runtime_closure": manifest.authority_digests[
+            "sandbox_contract_digest"
+        ],
+        "critical_mutation_catalog": manifest.authority_digests[
+            "critical_mutation_catalog_digest"
+        ],
+    }
+    if (
+        set(by_role) != evaluator_a.AUTHORITY_INPUT_ROLES
+        or any(
+            digest_value(by_role[role].payload) != by_role[role].digest
+            or by_role[role].digest != expected
+            for role, expected in expected_authority_digests.items()
+        )
+    ):
+        raise _fail("Evaluator Authorities do not bind the Suite build")
+    handle = formal_namespace.provision_formal_root(Path(state_root))
+    snapshots = tempfile.TemporaryDirectory(
+        prefix="ghb-business-snapshots-"
+    )
+    try:
+        formal_namespace.publish_suite_manifest(
+            handle, suite_build.manifest
+        )
+        slots = {
+            str(slot["slot_id"]): MappingProxyType(dict(slot))
+            for slot in campaign["logical_slots"]
+        }
+        return PreparedCampaign(
+            v2_root=Path(v2_root).resolve(),
+            handle=handle,
+            suite_build=suite_build,
+            campaign=MappingProxyType(campaign),
+            slots=MappingProxyType(slots),
+            authority_inputs=authorities,
+            artifact_value_limits=artifact_value_limits,
+            snapshot_directory=snapshots,
+        )
+    except BaseException:
+        handle.close()
+        snapshots.cleanup()
+        raise
+
+
+def _leaf_semantic_role(role: str) -> str:
+    mapping = {
+        "process-exit-fact": "process_exit_fact",
+        "materialized-episode-input": "materialized_input_fact",
+        "workspace-snapshot": "safe_snapshot_fact",
+        "broker-transport-fact": "broker_transport_fact",
+        "oracle-fact": "independent_oracle_result",
+    }
+    try:
+        return mapping[role]
+    except KeyError as error:
+        raise _fail(f"unsupported business leaf role: {role}") from error
+
+
+def _execute_business_slot_unprotected(
+    campaign: PreparedCampaign,
+    slot_id: str,
+    *,
+    run_id: str,
+) -> BusinessRunPublication:
+    """Execute and seal one generated/adversarial zero-model business slot."""
+
+    from calibration import (
+        business_cases_v2,
+        campaign_contracts,
+        evidence,
+        evaluator_a,
+        formal_namespace,
+        preflight_v2,
+    )
+    from verifier import campaign_contracts_b
+
+    if not isinstance(campaign, PreparedCampaign) or campaign._closed:
+        raise _fail("business run requires an active prepared campaign")
+    raw_slot = campaign.slots.get(slot_id)
+    if not isinstance(raw_slot, Mapping):
+        raise _fail("business slot is not in the compiled campaign")
+    cohort = str(raw_slot["cohort"])
+    if cohort not in {"generated_episode", "critical_adversarial"}:
+        raise _fail("mutation slots are outside the business executor")
+    contract = preflight_v2.compile_campaign_contract(
+        authority_root=campaign.v2_root,
+        mutation_catalog_path=campaign.v2_root / "critical-mutations.json",
+    )
+    exact = next(
+        (
+            slot
+            for slot in contract.logical_slots
+            if slot.slot_id == slot_id
+        ),
+        None,
+    )
+    if exact is None:
+        raise _fail("compiled business slot lost its exact Case binding")
+    lease = formal_namespace.reserve_run(
+        campaign.handle,
+        "ghb-calibration-v2",
+        run_id,
+        formal_namespace.RunReservation(
+            task_id=exact.task_id,
+            arm=exact.arm,
+            attempt=1,
+            trial_descriptor_digest=exact.trial_descriptor_digest,
+        ),
+    )
+    result = business_cases_v2.execute_business_case(
+        campaign.v2_root,
+        task_id=exact.task_id,
+        case_id=exact.case_id,
+        arm=exact.arm,
+        run_id=run_id,
+        snapshot_root=(
+            Path(campaign.snapshot_directory.name) / run_id
+        ),
+    )
+    raw_leaf_values: list[tuple[object, dict[str, object]]] = []
+    for index, leaf in enumerate(result.gate_bundle.leaves, start=1):
+        value = business_cases_v2.serialize_observational_leaf(leaf)
+        raw_leaf_values.append((leaf, value))
+    gate_ids = (
+        (
+            "broker-oracle-fact-present",
+            "broker-trajectory-evidence-present",
+        )
+        if result.channel_mode == "broker"
+        else (
+            "rpc-oracle-fact-present",
+            "rpc-trajectory-evidence-present",
+        )
+    )
+    evaluated = tuple(
+        evaluator_a.evaluate_policy(
+            bundle=(
+                evidence.GateScopedLeafBundle(
+                    identity=result.gate_bundle.identity,
+                    channel_mode=result.gate_bundle.channel_mode,
+                    materialized_input_digest=(
+                        result.gate_bundle.materialized_input_digest
+                    ),
+                    leaves=tuple(
+                        leaf
+                        for leaf in result.gate_bundle.leaves
+                        if leaf.role != "oracle-fact"
+                    ),
+                )
+                if gate_id in _RAW_TRAJECTORY_GATE_IDS
+                else result.gate_bundle
+            ),
+            authority_inputs=campaign.authority_inputs,
+            gate_request={"gate_id": gate_id},
+        )
+        for gate_id in gate_ids
+    )
+    gate_statuses = tuple(
+        gate.status
+        for evaluation in evaluated
+        for gate in evaluation.gate_results
+    )
+    formal_claim_statuses = tuple(
+        claim.status
+        for evaluation in evaluated
+        for claim in evaluation.claim_results
+    )
+    expected_claim_reasons = (
+        ("requires_generation_gate_conjunction",),
+        ("requires_evidence_profile_result",),
+    )
+    actual_claim_reasons = tuple(
+        claim.reason_codes
+        for evaluation in evaluated
+        for claim in evaluation.claim_results
+    )
+    claim_prerequisite_statuses = tuple(
+        "pass"
+        if status == "inconclusive" and reasons == expected
+        else "fail"
+        for status, reasons, expected in zip(
+            formal_claim_statuses,
+            actual_claim_reasons,
+            expected_claim_reasons,
+            strict=True,
+        )
+    )
+    if gate_statuses != ("pass", "pass") or (
+        claim_prerequisite_statuses != ("pass", "pass")
+    ):
+        raise _fail("business Gate or Claim did not pass")
+    artifact_roles: list[str] = []
+    for index, (leaf, value) in enumerate(raw_leaf_values, start=1):
+        campaign_contracts.publish_capped_run_artifact(
+            handle=campaign.handle,
+            lease=lease,
+            artifact_id=f"raw-leaf-{index:04d}",
+            artifact_role="run_artifact",
+            semantic_role=_leaf_semantic_role(leaf.role),
+            value=value,
+            artifact_value_limits=campaign.artifact_value_limits,
+        )
+        artifact_roles.append("run_artifact")
+    authority_digests = {
+        artifact.role: artifact.digest
+        for artifact in campaign.authority_inputs
+    }
+    candidate = evaluator_a.serialize_candidate_results(
+        results=evaluated,
+        run_id=run_id,
+        slot_id=slot_id,
+        trial_descriptor_digest=exact.trial_descriptor_digest,
+        suite_manifest_digest=campaign.suite_build.manifest.digest,
+        instrument_policy_digest=(
+            campaign.suite_build.instrument_policy_digest
+        ),
+        authority_tree_digest=(
+            campaign.suite_build.manifest.authority_tree_digest
+        ),
+        authority_input_digests=authority_digests,
+    )
+    campaign_contracts.publish_capped_run_artifact(
+        handle=campaign.handle,
+        lease=lease,
+        artifact_id="evaluator-a-candidate",
+        artifact_role="run_artifact",
+        semantic_role="evaluator_a_candidate",
+        value=candidate,
+        artifact_value_limits=campaign.artifact_value_limits,
+    )
+    artifact_roles.append("evaluator_a_candidate")
+    outcome_receipt = campaign_contracts_b.issue_oracle_outcome_receipt(
+        result
+    )
+    summary = campaign_contracts_b.recompute_crosswalk_summary(
+        campaign.v2_root / "trial-crosswalk.yaml",
+        (outcome_receipt,),
+        expected_run_ids=(run_id,),
+    )
+    decision = crosswalk_v2.classify_included_summary_v2(
+        {
+            "included_successes": summary.included_successes,
+            "included_correct_refusals": (
+                summary.included_correct_refusals
+            ),
+            "included_failures": summary.included_failures,
+            "excluded_failures": summary.excluded_failures,
+        },
+        campaign.v2_root / "trial-crosswalk.yaml",
+    ).to_json()
+    campaign_contracts.publish_capped_run_artifact(
+        handle=campaign.handle,
+        lease=lease,
+        artifact_id="trial-crosswalk",
+        artifact_role="crosswalk_decision",
+        semantic_role="crosswalk_decision",
+        value=decision,
+        artifact_value_limits=campaign.artifact_value_limits,
+    )
+    artifact_roles.append("crosswalk_decision")
+    formal_namespace.seal_run(
+        campaign.handle,
+        lease,
+        formal_namespace.RunValidity(
+            execution_validity="valid",
+            outcome_validity="valid",
+            trajectory_evidence_validity="complete",
+        ),
+        "completed",
+    )
+    return BusinessRunPublication(
+        run_id=run_id,
+        slot_id=slot_id,
+        channel_mode=result.channel_mode,
+        raw_leaf_roles=tuple(
+            leaf.role for leaf in result.gate_bundle.leaves
+        ),
+        artifact_roles=tuple(artifact_roles),
+        gate_statuses=gate_statuses,
+        claim_prerequisite_statuses=claim_prerequisite_statuses,
+        formal_claim_statuses=formal_claim_statuses,
+        sealed=True,
+    )
+
+
+def execute_business_slot(
+    campaign: PreparedCampaign,
+    slot_id: str,
+    *,
+    run_id: str,
+) -> BusinessRunPublication:
+    """Fail-close the held campaign after any incomplete business run."""
+
+    try:
+        return _execute_business_slot_unprotected(
+            campaign,
+            slot_id,
+            run_id=run_id,
+        )
+    except BaseException:
+        if isinstance(campaign, PreparedCampaign):
+            campaign.close()
+        raise
 
 
 def _source_digest(path: Path) -> str:

@@ -75,6 +75,17 @@ _KERNEL_INCONCLUSIVE = (
     "excluded",
     False,
 )
+_PRIMARY_PASS = (
+    "pass",
+    "none",
+    "valid",
+    "valid",
+    "pass",
+    "primary",
+    "primary",
+    "primary",
+    False,
+)
 _FROZEN_ROWS = (
     (
         "candidate-timeout",
@@ -141,6 +152,12 @@ _FROZEN_ROWS = (
         "runner",
         ("broker_transport_failed",),
         _RUNNER_REPLACEMENT,
+    ),
+    (
+        "runner-mutation-evidence-verified",
+        "runner",
+        ("mutation_evidence_verified",),
+        _PRIMARY_PASS,
     ),
     (
         "kernel-resource-control",
@@ -338,11 +355,54 @@ def validate_stored_decision_v2(
     return derived
 
 
+def classify_included_summary_v2(
+    raw_summary: Mapping[str, object],
+    crosswalk_path: Path | None = None,
+) -> CrosswalkDecision:
+    """Classify one B-verified included outcome under the frozen Authority."""
+
+    load_crosswalk_v2(crosswalk_path)
+    expected_fields = {
+        "included_successes",
+        "included_correct_refusals",
+        "included_failures",
+        "excluded_failures",
+    }
+    if (
+        set(raw_summary) != expected_fields
+        or any(
+            type(raw_summary[field]) is not int
+            or raw_summary[field] < 0
+            for field in expected_fields
+        )
+        or raw_summary["included_failures"] != 0
+        or raw_summary["excluded_failures"] != 0
+        or (
+            raw_summary["included_successes"]
+            + raw_summary["included_correct_refusals"]
+        )
+        != 1
+    ):
+        raise _fail("included outcome summary is not exactly one B fact")
+    return CrosswalkDecision(
+        trial_status="pass",
+        invalidity_reason="none",
+        execution_validity="valid",
+        outcome_validity="valid",
+        episode_judgment="pass",
+        outcome_inclusion="primary",
+        cost_inclusion="primary",
+        trajectory_inclusion="primary",
+        replacement_allowed=False,
+    )
+
+
 __all__ = (
     "CrosswalkDecision",
     "CrosswalkV2Error",
     "ProvenanceRow",
     "classify_execution_v2",
+    "classify_included_summary_v2",
     "load_crosswalk_v2",
     "validate_stored_decision_v2",
 )
