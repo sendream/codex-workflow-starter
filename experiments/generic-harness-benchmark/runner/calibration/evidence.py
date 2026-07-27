@@ -705,7 +705,11 @@ def _transport_value(fact: object) -> dict[str, object]:
     return {**value, "object_digest": fact.object_digest}
 
 
-def _close_fact_value(value: object) -> dict[str, object]:
+def _close_fact_value(
+    value: object,
+    *,
+    require_clean: bool = True,
+) -> dict[str, object]:
     from .sandbox import SessionCloseFact
 
     if not isinstance(value, SessionCloseFact):
@@ -733,7 +737,7 @@ def _close_fact_value(value: object) -> dict[str, object]:
     }
     if (
         digest_value(unsigned) != value.object_digest
-        or not value.closed_clean
+        or (require_clean and not value.closed_clean)
     ):
         raise GateEvidenceError("Session close Fact is dirty or changed")
     return {**unsigned, "object_digest": value.object_digest}
@@ -818,6 +822,71 @@ def _case_execution_context(
             "Case, execution and materialized input identity disagree"
         )
     return identity, fact, _clean_process_value(execution, identity)
+
+
+def build_prechannel_failure_leaf(
+    *,
+    session: object,
+    case: object,
+    execution: object,
+) -> ObservationalLeaf:
+    """Issue the sole Host negative Fact from an exact closed execution."""
+
+    from . import sandbox
+
+    if not isinstance(session, sandbox.SandboxSession):
+        raise GateEvidenceError(
+            "pre-channel failure requires an exact SandboxSession"
+        )
+    selected = session._require_issued_execution(execution)
+    if (
+        session._case is not case
+        or selected.failure is None
+        or selected.case_identity != case.identity
+        or selected.broker_transport_fact is not None
+        or selected.broker_events
+    ):
+        raise GateEvidenceError(
+            "pre-channel failure execution is not exact and channel-free"
+        )
+    close_fact = sandbox.require_exact_closed_execution(session, selected)
+
+    def plain(value: object) -> object:
+        if isinstance(value, Mapping):
+            return {str(key): plain(item) for key, item in value.items()}
+        if type(value) in {list, tuple}:
+            return [plain(item) for item in value]
+        return value
+
+    resource_readback = json.loads(
+        canonical_bytes(plain(selected.resource_readback))
+    )
+    failure = selected.failure
+    payload = {
+        "failure": {
+            "origin": failure.origin,
+            "reason_code": failure.reason_code,
+            "detail_digest": digest_value({"detail": failure.detail}),
+        },
+        "identity": _identity_value(case.identity),
+        "namespace_id": selected.namespace_id,
+        "observation_source": "issued_execution",
+        "residual_processes": selected.residual_processes,
+        "resource_readback": resource_readback,
+        "session_close": _close_fact_value(
+            close_fact,
+            require_clean=False,
+        ),
+        "transport_fact_digest": None,
+    }
+    return _new_leaf(
+        identity=case.identity,
+        leaf_kind="process_exit_fact",
+        role="process-exit-fact",
+        media_type=_PROCESS_MEDIA,
+        payload=payload,
+        host_owned=True,
+    )
 
 
 def capture_pending_workspace_snapshot(

@@ -76,6 +76,7 @@ class Phase1ASuiteBuild:
 class BusinessRunPublication:
     run_id: str
     slot_id: str
+    attempt: int
     channel_mode: str
     raw_leaf_roles: tuple[str, ...]
     artifact_roles: tuple[str, ...]
@@ -83,8 +84,28 @@ class BusinessRunPublication:
     claim_prerequisite_statuses: tuple[str, ...]
     formal_claim_statuses: tuple[str, ...]
     crosswalk_entry: object
+    crosswalk_decision: Mapping[str, object]
     evaluator_candidate: Mapping[str, object]
     sealed: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ExcludedInfraPublication:
+    run_id: str
+    slot_id: str
+    attempt: int
+    raw_leaf_roles: tuple[str, ...]
+    artifact_roles: tuple[str, ...]
+    crosswalk_entry: object
+    crosswalk_decision: Mapping[str, object]
+    sealed: bool
+
+
+@dataclass(frozen=True, slots=True)
+class PrechannelReplacementPublication:
+    source: ExcludedInfraPublication
+    replacement: BusinessRunPublication
+    replacement_relation: tuple[str, str]
 
 
 @dataclass(slots=True)
@@ -449,6 +470,7 @@ def _execute_business_slot_unprotected(
     slot_id: str,
     *,
     run_id: str,
+    attempt: int = 1,
 ) -> BusinessRunPublication:
     """Execute and seal one generated/adversarial zero-model business slot."""
 
@@ -491,7 +513,7 @@ def _execute_business_slot_unprotected(
         formal_namespace.RunReservation(
             task_id=exact.task_id,
             arm=exact.arm,
-            attempt=1,
+            attempt=attempt,
             trial_descriptor_digest=exact.trial_descriptor_digest,
         ),
     )
@@ -681,6 +703,7 @@ def _execute_business_slot_unprotected(
     return BusinessRunPublication(
         run_id=run_id,
         slot_id=slot_id,
+        attempt=attempt,
         channel_mode=result.channel_mode,
         raw_leaf_roles=tuple(
             leaf.role for leaf in result.gate_bundle.leaves
@@ -690,6 +713,7 @@ def _execute_business_slot_unprotected(
         claim_prerequisite_statuses=claim_prerequisite_statuses,
         formal_claim_statuses=formal_claim_statuses,
         crosswalk_entry=crosswalk_entry,
+        crosswalk_decision=MappingProxyType(dict(decision)),
         evaluator_candidate=candidate,
         sealed=True,
     )
@@ -708,6 +732,128 @@ def execute_business_slot(
             campaign,
             slot_id,
             run_id=run_id,
+        )
+    except BaseException:
+        if isinstance(campaign, PreparedCampaign):
+            campaign.close()
+        raise
+
+
+def execute_prechannel_replacement(
+    campaign: PreparedCampaign,
+    slot_id: str,
+    *,
+    source_run_id: str,
+    replacement_run_id: str,
+) -> PrechannelReplacementPublication:
+    """Run the fixed Host pre-channel negative and its same-slot retry."""
+
+    from calibration import (
+        business_cases_v2,
+        campaign_contracts,
+        formal_namespace,
+        preflight_v2,
+    )
+
+    try:
+        if not isinstance(campaign, PreparedCampaign) or campaign._closed:
+            raise _fail("pre-channel replacement requires an active campaign")
+        raw_slot = campaign.slots.get(slot_id)
+        if not isinstance(raw_slot, Mapping):
+            raise _fail("replacement slot is not in the compiled campaign")
+        contract = preflight_v2.compile_campaign_contract(
+            authority_root=campaign.v2_root,
+            mutation_catalog_path=(
+                campaign.v2_root / "critical-mutations.json"
+            ),
+        )
+        exact = next(
+            (
+                slot
+                for slot in contract.logical_slots
+                if slot.slot_id == slot_id
+            ),
+            None,
+        )
+        if exact is None or exact.channel_mode != "rpc":
+            raise _fail("fixed pre-channel replacement requires an RPC slot")
+        lease = formal_namespace.reserve_run(
+            campaign.handle,
+            _GENERATION,
+            source_run_id,
+            formal_namespace.RunReservation(
+                task_id=exact.task_id,
+                arm=exact.arm,
+                attempt=1,
+                trial_descriptor_digest=exact.trial_descriptor_digest,
+            ),
+        )
+        result = business_cases_v2.execute_prechannel_failure_case(
+            campaign.v2_root,
+            task_id=exact.task_id,
+            case_id=exact.case_id,
+            arm=exact.arm,
+            run_id=source_run_id,
+        )
+        leaf_value = business_cases_v2.serialize_observational_leaf(
+            result.leaf
+        )
+        campaign_contracts.publish_capped_run_artifact(
+            handle=campaign.handle,
+            lease=lease,
+            artifact_id="raw-leaf-0001",
+            artifact_role="run_artifact",
+            semantic_role="process_exit_fact",
+            value=leaf_value,
+            artifact_value_limits=campaign.artifact_value_limits,
+        )
+        failure = result.leaf.payload["failure"]
+        decision = crosswalk_v2.classify_execution_v2(
+            {
+                "origin": failure["origin"],
+                "reason_code": failure["reason_code"],
+            },
+            campaign.v2_root / "trial-crosswalk.yaml",
+        ).to_json()
+        crosswalk_entry = campaign_contracts.publish_capped_run_artifact(
+            handle=campaign.handle,
+            lease=lease,
+            artifact_id="trial-crosswalk",
+            artifact_role="crosswalk_decision",
+            semantic_role="crosswalk_decision",
+            value=decision,
+            artifact_value_limits=campaign.artifact_value_limits,
+        )
+        formal_namespace.seal_run(
+            campaign.handle,
+            lease,
+            formal_namespace.RunValidity(
+                execution_validity="invalid",
+                outcome_validity="invalid",
+                trajectory_evidence_validity="unavailable",
+            ),
+            "completed",
+        )
+        source = ExcludedInfraPublication(
+            run_id=source_run_id,
+            slot_id=slot_id,
+            attempt=1,
+            raw_leaf_roles=("process-exit-fact",),
+            artifact_roles=("run_artifact", "crosswalk_decision"),
+            crosswalk_entry=crosswalk_entry,
+            crosswalk_decision=MappingProxyType(dict(decision)),
+            sealed=True,
+        )
+        replacement = _execute_business_slot_unprotected(
+            campaign,
+            slot_id,
+            run_id=replacement_run_id,
+            attempt=2,
+        )
+        return PrechannelReplacementPublication(
+            source=source,
+            replacement=replacement,
+            replacement_relation=(source_run_id, replacement_run_id),
         )
     except BaseException:
         if isinstance(campaign, PreparedCampaign):
@@ -973,15 +1119,40 @@ def _write_bounded_report(
     if len(encoded) > 65_536:
         raise _fail("Phase 1A Hardening report exceeds its bound")
     root = Path(report_root)
+    path = root / _REPORT_NAME
+    temporary = root / (
+        f".{_REPORT_NAME}.{secrets.token_hex(16)}.tmp"
+    )
     try:
         root.mkdir(mode=0o700, parents=True, exist_ok=False)
-        path = root / _REPORT_NAME
-        with path.open("xb") as stream:
+        with temporary.open("xb") as stream:
             stream.write(encoded)
             stream.flush()
             os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        directory_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
     except OSError as error:
+        for partial in (temporary, path):
+            try:
+                partial.unlink()
+            except FileNotFoundError:
+                pass
         raise _fail("Phase 1A Hardening report could not be published") from error
+
+
+def _finalize_phase1a_report(
+    campaign: object,
+    report_root: Path,
+    report: Phase1AHardeningReport,
+) -> None:
+    """Publish only after the held campaign and snapshot cleanup close."""
+
+    campaign.close()
+    _write_bounded_report(report_root, report)
 
 
 def _bounded_report(
@@ -1025,6 +1196,7 @@ def run_phase1a_v2(
     *,
     state_root: Path,
     report_root: Path,
+    _prechannel_fault_slot_id: str | None = None,
 ) -> Phase1AHardeningReport:
     """Run, seal and locally rebuild the exact zero-model Phase 1A lane."""
 
@@ -1057,6 +1229,8 @@ def run_phase1a_v2(
     ) as campaign:
         crosswalk_entries = []
         included_run_ids = []
+        excluded_run_ids = []
+        replacements = []
         mutation_plans = []
         for ordinal, slot in enumerate(authorities.logical_slots, start=1):
             run_id = f"phase1a-{ordinal:04d}"
@@ -1075,6 +1249,25 @@ def run_phase1a_v2(
                     ),
                 )
                 mutation_plans.append((slot, lease))
+                included_run_ids.append(run_id)
+            elif slot.slot_id == _prechannel_fault_slot_id:
+                replacement_run_id = f"{run_id}-replacement"
+                pair = execute_prechannel_replacement(
+                    campaign,
+                    slot.slot_id,
+                    source_run_id=run_id,
+                    replacement_run_id=replacement_run_id,
+                )
+                business.append(pair.replacement)
+                crosswalk_entries.extend(
+                    (
+                        pair.source.crosswalk_entry,
+                        pair.replacement.crosswalk_entry,
+                    )
+                )
+                excluded_run_ids.append(run_id)
+                included_run_ids.append(replacement_run_id)
+                replacements.append(pair.replacement_relation)
             else:
                 publication = execute_business_slot(
                     campaign,
@@ -1083,7 +1276,7 @@ def run_phase1a_v2(
                 )
                 business.append(publication)
                 crosswalk_entries.append(publication.crosswalk_entry)
-            included_run_ids.append(run_id)
+                included_run_ids.append(run_id)
         mutation_result = (
             mutation_campaign_executor.execute_mutation_campaign(
                 campaign.handle,
@@ -1098,11 +1291,11 @@ def run_phase1a_v2(
         )
         closure_plan = formal_namespace.GenerationClosurePlan(
             included_run_ids=tuple(sorted(included_run_ids)),
-            excluded_run_ids=(),
+            excluded_run_ids=tuple(sorted(excluded_run_ids)),
             crosswalk_decision_entries=tuple(
                 sorted(crosswalk_entries, key=lambda entry: entry.name)
             ),
-            replacements=(),
+            replacements=tuple(sorted(replacements)),
         )
         generation_entry = formal_namespace.seal_generation_index(
             campaign.handle,
@@ -1141,7 +1334,7 @@ def run_phase1a_v2(
             generation_index_digest=generation_entry.digest,
             verified=verified,
         )
-        _write_bounded_report(reports, report)
+    _finalize_phase1a_report(campaign, reports, report)
     return report
 
 

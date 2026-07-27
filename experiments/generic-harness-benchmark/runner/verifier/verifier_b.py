@@ -42,6 +42,11 @@ _TASK = re.compile(r"^K-[OC][0-9]{2}$")
 _SLOT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 _ARM = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$")
 _LEAF_ROLE = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
+_BROKER_EVENT_ROLE = re.compile(
+    r"^broker-event-([0-9]{4})-(allowed|denied|completed|failed)$"
+)
+_BROKER_TRANSPORT_MEDIA = "application/vnd.ghb.broker-transport+json"
+_BROKER_EVENT_MEDIA = "application/vnd.ghb.broker-event+json"
 _AUTHORITY_ROLES = frozenset(
     {
         "suite_manifest",
@@ -3686,6 +3691,200 @@ def _gate_result(
     )
 
 
+def _broker_wire_digest(value: object) -> str:
+    encoded = json.dumps(
+        value,
+        allow_nan=False,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        sort_keys=True,
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(encoded).hexdigest()
+
+
+def _validate_persisted_broker_closure(
+    run_id: str,
+    leaves: Sequence[Mapping[str, object]],
+) -> None:
+    """Independently close every persisted Broker Transport/Event set."""
+
+    transports = [
+        leaf
+        for leaf in leaves
+        if leaf.get("role") == "broker-transport-fact"
+        or leaf.get("media_type") == _BROKER_TRANSPORT_MEDIA
+    ]
+    events = [
+        leaf
+        for leaf in leaves
+        if (
+            isinstance(leaf.get("role"), str)
+            and _BROKER_EVENT_ROLE.fullmatch(str(leaf["role"])) is not None
+        )
+        or leaf.get("media_type") == _BROKER_EVENT_MEDIA
+    ]
+    if not transports and not events:
+        return
+    if len(transports) != 1:
+        _fail("Persisted Broker closure requires one Transport Fact")
+    transport_leaf = transports[0]
+    if (
+        transport_leaf.get("leaf_kind") != "host_captured_bytes"
+        or transport_leaf.get("role") != "broker-transport-fact"
+        or transport_leaf.get("media_type") != _BROKER_TRANSPORT_MEDIA
+    ):
+        _fail("Persisted Broker Transport leaf is not exact")
+    identity = _mapping(
+        transport_leaf.get("identity"),
+        "persisted Broker identity",
+    )
+    if (
+        identity.get("run_id") != run_id
+        or identity.get("channel_mode") != "broker"
+    ):
+        _fail("Persisted Broker Transport identity is invalid")
+    transport = _mapping(
+        transport_leaf.get("payload"),
+        "persisted Broker Transport payload",
+    )
+    transport_fields = frozenset(
+        {
+            "broker_event_digests",
+            "failure_origin",
+            "frame_write_binding_digest",
+            "frame_write_invocation_nonce",
+            "frame_write_provenance_digest",
+            "host_selected_mode",
+            "identity",
+            "intended_response_frame_digest",
+            "intended_response_frame_size",
+            "object_digest",
+            "reason_code",
+            "request_bytes_digest",
+            "request_bytes_size",
+            "request_state",
+            "response_bytes_written",
+            "response_state",
+        }
+    )
+    _exact(transport, transport_fields, "persisted Broker Transport")
+    if (
+        transport["identity"] != identity
+        or transport["host_selected_mode"] != "broker"
+        or not isinstance(transport["broker_event_digests"], list)
+    ):
+        _fail("Persisted Broker Transport binding is invalid")
+    unsigned_transport = {
+        field: transport[field]
+        for field in transport_fields
+        if field != "object_digest"
+    }
+    if (
+        not isinstance(transport["object_digest"], str)
+        or _broker_wire_digest(unsigned_transport)
+        != transport["object_digest"]
+    ):
+        _fail("Persisted Broker Transport digest does not verify")
+
+    event_values: list[Mapping[str, object]] = []
+    event_fields = frozenset(
+        {
+            "disposition",
+            "event_id",
+            "policy_digest",
+            "request_digest",
+            "request_kind",
+            "result_digest",
+        }
+    )
+    for ordinal, leaf in enumerate(events, start=1):
+        role_match = (
+            _BROKER_EVENT_ROLE.fullmatch(str(leaf.get("role", "")))
+        )
+        if (
+            leaf.get("leaf_kind") != "host_captured_bytes"
+            or leaf.get("media_type") != _BROKER_EVENT_MEDIA
+            or role_match is None
+            or int(role_match.group(1)) != ordinal
+            or leaf.get("identity") != identity
+        ):
+            _fail("Persisted Broker Event leaf is not exact or ordered")
+        payload = _mapping(
+            leaf.get("payload"),
+            f"persisted Broker Event[{ordinal}] payload",
+        )
+        _exact(
+            payload,
+            frozenset({"event", "identity"}),
+            f"persisted Broker Event[{ordinal}] payload",
+        )
+        event = _mapping(
+            payload["event"],
+            f"persisted Broker Event[{ordinal}]",
+        )
+        _exact(
+            event,
+            event_fields,
+            f"persisted Broker Event[{ordinal}]",
+        )
+        disposition = event["disposition"]
+        result_digest = event["result_digest"]
+        if (
+            payload["identity"] != identity
+            or disposition != role_match.group(2)
+            or not isinstance(event["event_id"], str)
+            or re.fullmatch(r"broker-[0-9]{8}", event["event_id"]) is None
+            or not isinstance(event["request_kind"], str)
+            or not event["request_kind"]
+            or not isinstance(event["policy_digest"], str)
+            or _DIGEST.fullmatch(event["policy_digest"]) is None
+            or not isinstance(event["request_digest"], str)
+            or _DIGEST.fullmatch(event["request_digest"]) is None
+            or (
+                result_digest is not None
+                and (
+                    not isinstance(result_digest, str)
+                    or _DIGEST.fullmatch(result_digest) is None
+                )
+            )
+            or ((disposition == "completed") != (result_digest is not None))
+        ):
+            _fail("Persisted Broker Event fields are invalid")
+        event_values.append(event)
+
+    actual_digests = tuple(
+        _broker_wire_digest(event) for event in event_values
+    )
+    expected_digests = tuple(transport["broker_event_digests"])
+    if (
+        actual_digests != expected_digests
+        or len(set(actual_digests)) != len(actual_digests)
+    ):
+        _fail("Persisted Broker Events do not close over Transport order")
+    request_state = transport["request_state"]
+    dispositions = tuple(event["disposition"] for event in event_values)
+    if request_state == "no_request_eof":
+        if event_values:
+            _fail("Persisted zero-call Broker closure contains Events")
+        return
+    if request_state != "decoded" or dispositions not in {
+        ("denied",),
+        ("allowed", "completed"),
+        ("allowed", "failed"),
+    }:
+        _fail("Persisted Broker Event lifecycle is invalid")
+    if len(event_values) == 2:
+        first, second = event_values
+        for field in (
+            "event_id",
+            "policy_digest",
+            "request_digest",
+            "request_kind",
+        ):
+            if first[field] != second[field]:
+                _fail("Persisted Broker Event lifecycle identity drifted")
+
+
 PredicateError = predicates_v2.PredicateContractError
 
 
@@ -4058,6 +4257,11 @@ def _evaluate_under_lock(
 
     gate_by_id = {str(gate["gate_id"]): gate for gate in gates}
     ordered_gates: list[_GateResult] = []
+    for run_id in sorted(business_runs):
+        _validate_persisted_broker_closure(
+            run_id,
+            leaves_by_run[run_id],
+        )
     for gate in gates:
         gate_id = str(gate["gate_id"])
         applicable_runs = sorted(

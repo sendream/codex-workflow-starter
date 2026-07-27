@@ -77,6 +77,15 @@ class BusinessCaseResult:
         raise TypeError("BusinessCaseResult is issued only by execution")
 
 
+@dataclass(frozen=True, slots=True)
+class PrechannelFailureResult:
+    task_id: str
+    case_id: str
+    arm: str
+    channel_mode: str
+    leaf: evidence.ObservationalLeaf
+
+
 def _issue_business_case_result(**values: object) -> BusinessCaseResult:
     result = object.__new__(BusinessCaseResult)
     for field_name in BusinessCaseResult.__dataclass_fields__:
@@ -802,12 +811,66 @@ def execute_business_case(
     )
 
 
+def execute_prechannel_failure_case(
+    v2_root: Path,
+    *,
+    task_id: str,
+    case_id: str,
+    arm: str,
+    run_id: str,
+) -> PrechannelFailureResult:
+    """Execute the fixed privately-issued pre-READY Host failure."""
+
+    root = _frozen_root(v2_root)
+    selected_case = _selected_case(task_id, case_id)
+    if selected_case["channel_mode"] != "rpc":
+        raise _fail("fixed pre-channel campaign vector requires RPC")
+    payload, inputs = _rpc_payload(task_id, case_id, arm)
+    identity = build_case_identity(
+        generation=_GENERATION,
+        run_id=run_id,
+        case_id=case_id,
+        channel_mode="rpc",
+    )
+    case = sandbox.RpcCase(
+        identity=identity,
+        request=sandbox.CaseRequest(
+            operation="calibration_episode_v2",
+            payload=payload,
+        ),
+        materialized_input_fact=inputs.fact,
+    )
+    closure = validate_runtime_closure(
+        root / "sandbox-runtime-closure.yaml"
+    )
+    session = sandbox._fresh_zero_model_supervisor_fault_case(
+        case,
+        closure,
+    )
+    with session:
+        execution = session.run()
+    leaf = evidence.build_prechannel_failure_leaf(
+        session=session,
+        case=case,
+        execution=execution,
+    )
+    return PrechannelFailureResult(
+        task_id=task_id,
+        case_id=case_id,
+        arm=arm,
+        channel_mode="rpc",
+        leaf=leaf,
+    )
+
+
 __all__ = (
     "BusinessCaseError",
     "BusinessCaseResult",
     "BusinessCaseSpec",
+    "PrechannelFailureResult",
     "critical_adversarial_cases",
     "execute_business_case",
+    "execute_prechannel_failure_case",
     "generated_reference_cases",
     "is_privately_issued_business_case",
     "serialize_observational_leaf",

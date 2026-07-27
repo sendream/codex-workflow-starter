@@ -2315,13 +2315,23 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         self,
         execution: object,
     ) -> SessionCloseFact:
+        fact = self._require_exact_close(execution)
+        if not self._closed_clean or not fact.closed_clean:
+            raise _contract_failure(
+                "sandbox_close_not_clean",
+                "Session close Fact is absent, dirty or changed",
+            )
+        return fact
+
+    def _require_exact_close(
+        self,
+        execution: object,
+    ) -> SessionCloseFact:
         self._require_issued_execution(execution)
         fact = self._close_fact
         if (
             self._state is not _SessionState.CLOSED
-            or not self._closed_clean
             or not isinstance(fact, SessionCloseFact)
-            or not fact.closed_clean
             or fact.case_identity != self._case.identity
             or fact.namespace_id != self.namespace_id
             or fact.materialized_input_digest
@@ -3884,6 +3894,20 @@ def require_closed_execution(
             "closed execution requires one Host SandboxSession",
         )
     return session._require_clean_close(execution)
+
+
+def require_exact_closed_execution(
+    session: object,
+    execution: object,
+) -> SessionCloseFact:
+    """Bind an unchanged execution to its sealed (possibly dirty) close."""
+
+    if not isinstance(session, SandboxSession):
+        raise _contract_failure(
+            "sandbox_session_not_issued",
+            "closed execution requires one Host SandboxSession",
+        )
+    return session._require_exact_close(execution)
 
 
 def require_closed_visibility_binding(

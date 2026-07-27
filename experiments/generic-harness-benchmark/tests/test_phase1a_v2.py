@@ -638,6 +638,44 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
         )
         self.assertNotIn("phase1b_eligible", report)
 
+    def test_report_is_not_published_when_campaign_close_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            report_root = Path(temporary) / "reports"
+
+            class CloseFailure:
+                def close(self) -> None:
+                    raise OSError("injected close failure")
+
+            with self.assertRaisesRegex(OSError, "injected close failure"):
+                v2_lane._finalize_phase1a_report(
+                    CloseFailure(),
+                    report_root,
+                    {"phase1b_readiness": "blocked"},
+                )
+            self.assertFalse(
+                (report_root / "phase1a-hardening-report.json").exists()
+            )
+
+    def test_report_publication_failure_leaves_no_partial_final_file(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            report_root = Path(temporary) / "reports"
+            with mock.patch.object(
+                v2_lane.os,
+                "replace",
+                side_effect=OSError("injected rename failure"),
+            ):
+                with self.assertRaises(v2_lane.TargetMaterializationError):
+                    v2_lane._write_bounded_report(
+                        report_root,
+                        {"phase1b_readiness": "blocked"},
+                    )
+            self.assertFalse(
+                (report_root / "phase1a-hardening-report.json").exists()
+            )
+            self.assertEqual(tuple(report_root.glob("*.tmp")), ())
+
 
 if __name__ == "__main__":
     unittest.main()

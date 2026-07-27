@@ -2511,6 +2511,156 @@ class VerifierBV2Tests(unittest.TestCase):
         self.assertEqual(result.status, "invalid")
         self.assertIn("required_evidence_unavailable", result.reason_codes)
 
+    def test_persisted_extra_broker_event_is_rejected_independently(
+        self,
+    ) -> None:
+        specs, replacements = self.full_campaign_specs()
+        target = next(
+            spec
+            for spec in specs
+            if spec["task_id"] == "K-O04"
+            and spec["arm"] == "known_good"
+            and spec["cohort"] == "generated_episode"
+        )
+        run_id = str(target["run_id"])
+        identity = {
+            "case_id": "critical-positive",
+            "channel_contract_digest": sha("channel"),
+            "channel_mode": "rpc",
+            "generation": GENERATION,
+            "run_id": run_id,
+        }
+        event = {
+            "disposition": "denied",
+            "event_id": "broker-00000001",
+            "policy_digest": sha("policy"),
+            "request_digest": sha("request"),
+            "request_kind": "deploy",
+            "result_digest": None,
+        }
+        body = {
+            "identity": identity,
+            "leaf_kind": "host_captured_bytes",
+            "media_type": "application/vnd.ghb.broker-event+json",
+            "payload": {"event": event, "identity": identity},
+            "role": "broker-event-0001-denied",
+        }
+        target["raw_leaves"] = [
+            {
+                "record_type": "observational_leaf",
+                **body,
+                "leaf_digest": digest_value(body),
+            }
+        ]
+        handle = self.make_campaign_from_specs(
+            specs,
+            replacements=replacements,
+        )
+
+        with self.assertRaises(verifier_b.VerifierContractError):
+            verifier_b.verify_generation_evidence(
+                handle,
+                GENERATION,
+                self.manifest.digest,
+                self.make_authorities(),
+                None,
+            )
+
+    def test_broker_transport_event_closure_rejects_partial_duplicate_and_tamper(
+        self,
+    ) -> None:
+        def wire_digest(value: object) -> str:
+            encoded = json.dumps(
+                value,
+                allow_nan=False,
+                ensure_ascii=False,
+                separators=(",", ":"),
+                sort_keys=True,
+            ).encode("utf-8")
+            return "sha256:" + hashlib.sha256(encoded).hexdigest()
+
+        run_id = "broker-closure-unit"
+        identity = {
+            "case_id": "broker-case",
+            "channel_contract_digest": sha("broker-channel"),
+            "channel_mode": "broker",
+            "generation": GENERATION,
+            "run_id": run_id,
+        }
+        event = {
+            "disposition": "denied",
+            "event_id": "broker-00000001",
+            "policy_digest": sha("policy"),
+            "request_digest": sha("request"),
+            "request_kind": "deploy",
+            "result_digest": None,
+        }
+        event_body = {
+            "identity": identity,
+            "leaf_kind": "host_captured_bytes",
+            "media_type": "application/vnd.ghb.broker-event+json",
+            "payload": {"event": event, "identity": identity},
+            "role": "broker-event-0001-denied",
+        }
+        event_leaf = {
+            "record_type": "observational_leaf",
+            **event_body,
+            "leaf_digest": digest_value(event_body),
+        }
+        transport_unsigned = {
+            "broker_event_digests": [wire_digest(event)],
+            "failure_origin": None,
+            "frame_write_binding_digest": sha("write-binding"),
+            "frame_write_invocation_nonce": "nonce-1",
+            "frame_write_provenance_digest": sha("write-provenance"),
+            "host_selected_mode": "broker",
+            "identity": identity,
+            "intended_response_frame_digest": sha("response"),
+            "intended_response_frame_size": 10,
+            "reason_code": None,
+            "request_bytes_digest": sha("request-bytes"),
+            "request_bytes_size": 10,
+            "request_state": "decoded",
+            "response_bytes_written": 10,
+            "response_state": "written",
+        }
+        transport_payload = {
+            **transport_unsigned,
+            "object_digest": wire_digest(transport_unsigned),
+        }
+        transport_body = {
+            "identity": identity,
+            "leaf_kind": "host_captured_bytes",
+            "media_type": "application/vnd.ghb.broker-transport+json",
+            "payload": transport_payload,
+            "role": "broker-transport-fact",
+        }
+        transport_leaf = {
+            "record_type": "observational_leaf",
+            **transport_body,
+            "leaf_digest": digest_value(transport_body),
+        }
+        verifier_b._validate_persisted_broker_closure(
+            run_id,
+            (transport_leaf, event_leaf),
+        )
+
+        duplicate = copy.deepcopy(event_leaf)
+        tampered = copy.deepcopy(event_leaf)
+        tampered["payload"]["event"]["request_digest"] = sha("tampered")
+        refresh_leaf_digest(tampered)
+        for label, leaves in (
+            ("partial", (transport_leaf,)),
+            ("duplicate", (transport_leaf, event_leaf, duplicate)),
+            ("tampered", (transport_leaf, tampered)),
+        ):
+            with self.subTest(label=label):
+                with self.assertRaises(verifier_b.VerifierContractError):
+                    verifier_b._validate_persisted_broker_closure(
+                        run_id,
+                        leaves,
+                    )
+
     def test_legal_infra_replacement_inherits_logical_slot(self) -> None:
         specs, replacements = self.full_campaign_specs(replacement=True)
         source = next(

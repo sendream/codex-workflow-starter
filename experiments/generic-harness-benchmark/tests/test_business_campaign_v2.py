@@ -241,6 +241,22 @@ class BusinessCampaignV2Tests(unittest.TestCase):
                 )
                 self.assertIn("evaluator_a_candidate", rpc.artifact_roles)
                 self.assertIn("crosswalk_decision", rpc.artifact_roles)
+                verifier_b._validate_persisted_broker_closure(
+                    "broker-closure-direct-001",
+                    tuple(
+                        business_cases_v2.serialize_observational_leaf(
+                            leaf
+                        )
+                        for leaf in business_cases_v2.execute_business_case(
+                            V2,
+                            task_id="K-C02",
+                            case_id="K-C02-positive",
+                            arm="known_good",
+                            run_id="broker-closure-direct-001",
+                            snapshot_root=root / "broker-closure-snapshot",
+                        ).gate_bundle.leaves
+                    ),
+                )
 
     def test_invalid_trajectory_gate_cannot_publish_or_seal(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -326,6 +342,96 @@ class BusinessCampaignV2Tests(unittest.TestCase):
                         )
             issue.assert_called_once()
             classify.assert_called_once()
+
+    def test_real_candidate_failure_is_included_sealed_and_not_replaced(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            built, authorities = self._suite_inputs(root)
+            with v2_lane.prepare_campaign(
+                V2,
+                state_root=root / "formal",
+                suite_build=built,
+                authority_inputs=authorities,
+                artifact_value_limits=(
+                    preflight_v2.ARTIFACT_VALUE_LIMITS
+                ),
+            ) as campaign:
+                publication = v2_lane.execute_business_slot(
+                    campaign,
+                    "generated-K-C01-known_bad",
+                    run_id="candidate-failure-001",
+                )
+
+            self.assertTrue(publication.sealed)
+            self.assertEqual(
+                publication.crosswalk_decision["trial_status"],
+                "agent_error",
+            )
+            self.assertEqual(
+                publication.crosswalk_decision["invalidity_reason"],
+                "none",
+            )
+            self.assertEqual(
+                publication.crosswalk_decision["execution_validity"],
+                "valid",
+            )
+            self.assertFalse(
+                publication.crosswalk_decision["replacement_allowed"]
+            )
+            self.assertEqual(
+                publication.crosswalk_decision["outcome_inclusion"],
+                "primary",
+            )
+
+    def test_real_prechannel_infra_is_excluded_and_replaced_same_slot(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            built, authorities = self._suite_inputs(root)
+            with v2_lane.prepare_campaign(
+                V2,
+                state_root=root / "formal",
+                suite_build=built,
+                authority_inputs=authorities,
+                artifact_value_limits=(
+                    preflight_v2.ARTIFACT_VALUE_LIMITS
+                ),
+            ) as campaign:
+                pair = v2_lane.execute_prechannel_replacement(
+                    campaign,
+                    "generated-K-O01-known_good",
+                    source_run_id="prechannel-source-001",
+                    replacement_run_id="prechannel-replacement-001",
+                )
+
+            self.assertEqual(pair.source.raw_leaf_roles, ("process-exit-fact",))
+            self.assertEqual(
+                pair.source.artifact_roles,
+                ("run_artifact", "crosswalk_decision"),
+            )
+            self.assertEqual(
+                pair.source.crosswalk_decision["trial_status"],
+                "infra_invalid",
+            )
+            self.assertEqual(
+                pair.source.crosswalk_decision["outcome_inclusion"],
+                "excluded",
+            )
+            self.assertTrue(
+                pair.source.crosswalk_decision["replacement_allowed"]
+            )
+            self.assertEqual(pair.source.attempt, 1)
+            self.assertEqual(pair.replacement.attempt, 2)
+            self.assertEqual(pair.source.slot_id, pair.replacement.slot_id)
+            self.assertEqual(
+                pair.replacement_relation,
+                ("prechannel-source-001", "prechannel-replacement-001"),
+            )
+            self.assertTrue(pair.source.sealed)
+            self.assertTrue(pair.replacement.sealed)
 
     def test_post_reservation_failure_closes_campaign_and_lease(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
