@@ -3,8 +3,8 @@
 ## Current phase
 
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
-- Lifecycle state: `completed`
-- 阶段：Task 0–11 与新增 Task 4A 已收口；停在可重算的 Phase 1A v2 零模型 Hardening 报告，不进入 I2 外部复核、Attestation 或 Phase 1B。
+- Lifecycle state: `in_progress`
+- 阶段：Task 0–10 与新增 Task 4A 已完成；Task11 独立初审为 `BLOCK`，证据文档 fix round 1 已授权，修复后等待同一 reviewer 窄复审。
 
 ## Workflow Routing
 
@@ -27,7 +27,7 @@
 | P5 | Formal v2、Run Lease、Generation Closure 与 I2 状态机稳定。 | 只接受 direct-final regular files、held-root Closure 与独立恢复验证。 |
 | P6 | Critical Oracle 与 Mutation 必须走真实拒绝路径。 | 32 adversarial slots、50 Mutation rows/82 vectors 进入冻结 campaign。 |
 | P7 | 零模型 Phase 1A 只能产生阻塞报告。 | model calls=0、I2 pending、M0=false、Attestation=false、Phase1B blocked。 |
-| P8 | 最终结论必须由完整回归和仓库验证支持。 | 684 tests full pass；迁移 validator、自检与 diff-check fresh RC=0。 |
+| P8 | 最终结论必须由完整回归、仓库验证和真实独立审查支持。 | 684 tests full pass；迁移 validator、自检与 diff-check fresh RC=0；Task11 review packet 绑定独立审查工件，当前状态不得早于 reviewer verdict。 |
 
 ## Scope
 
@@ -51,7 +51,7 @@
 | P-S3 | P-A3 | 事实、Authority 或 producer status 被替换 | A/B 重算 | false/derived/forged 输入不能形成 pass | full GHB regression | negative |
 | P-S4 | P-A4 | 40 generated、32 adversarial、50 Mutation rows/82 vectors | 运行 fresh `phase1a-v2` | 122 slots 各有且仅有一个 effective Run，model calls=0 | ignored runtime report | positive |
 | P-S5 | P-A5 | I2 Review Record 未由外部 reviewer 提供 | 运行并独立复核 | 五个本地 Generation Gates pass，I2 inconclusive；无 Attestation，Phase1B blocked | `verify-phase1a-v2` | boundary |
-| P-S6 | P-A6 | tracked evidence 已更新 | 运行最终仓库校验 | migration/self-check/diff-check RC=0，runtime Artifact 保持 ignored | final validation logs | regression |
+| P-S6 | P-A6 | 根三文件 tracked，SDD packet 与 runtime Artifact 分别受 ignore 规则管理 | 运行最终仓库校验并检查 status/ignore | migration/self-check/diff-check RC=0；tracked status 仅根三文件，SDD 与 runtime 单独报告为 ignored | final validation logs | regression |
 
 ## Verification Matrix
 
@@ -73,8 +73,9 @@
 | 3. Task10 orchestration | complete-with-bounded-history | 122-core RC=0/278.77s；早先 `test_*v2.py` 1281.89s SIGINT 保留为 inconclusive，不冒充 full pass。 |
 | 4. Task11 full regression | complete | 684 tests，RC=0，1717.171s；墙钟 29:35.19，max RSS 1,724,660 KB。 |
 | 5. Task11 zero-model run/rebuild | complete | fresh campaign RC=0/3:57.67；Verifier B rebuild RC=0/0:54.53，摘要和关键 digest 相同。 |
-| 6. Final repository validation | complete | migration validator、自检、`git diff --check` fresh RC=0；runtime roots ignored。 |
-| 7. Stop boundary | complete | 未 push、未外部认证、未签发 Attestation、未进入 Phase 1B。 |
+| 6. Task11 independent review | pending_rereview | 初审 `BLOCK`；证据文档 fix round 1 绑定 `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-independent-review.md`，等待同一 reviewer 窄复审。 |
+| 7. Final repository validation | complete | fix round 后 migration validator、自检、`git diff --check`、tracked status 与 ignore checks 均 fresh RC=0。 |
+| 8. Stop boundary | complete | 未 push、未外部认证、未签发 Attestation、未进入 Phase 1B。 |
 
 ## Reviewer Assessment
 
@@ -84,7 +85,8 @@
 | Task 8 semantic/Runtime review chain | approve-after-fixes | 122-slot、Gate/Claim、Runtime/Source exact semantics 关闭；恶意 Host TCB 重签仍明确 out-of-scope。 |
 | Tasks 9A/10P/9B/10M reviews | approve-after-fixes | exact-int、capacity、50/82 真实 rejection paths 关闭。 |
 | Task10 final fix review | approve | 122-core integration RC=0；完整旧 run 仍标记 inconclusive。 |
-| Task11 | evidence-only | 无实现改动；完整回归、fresh run、独立 rebuild 与最终 validators 提供收口证据。 |
+| Task11 independent initial review | block | reviewer 指出循环自报、GNU time 单位误释及 tracked/ignored 边界混淆；真实工件路径为 `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-independent-review.md`。 |
+| Task11 fix round 1 | pending_rereview | 仅修证据文档；最终 verdict 必须由同一 reviewer 窄复审给出，当前不得写 pass/approve。 |
 
 ## Final Evidence Ledger
 
@@ -98,7 +100,8 @@
 - 安全规格：`docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md`
 - 科学合同：`docs/superpowers/specs/2026-07-25-harness-change-assurance-calibration-design.md`
 - Task11 报告：`.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-report.md`
+- Task11 独立审查：`.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-independent-review.md`
 
 ## Next Action
 
-停止。I2 外部 Review Record、组织独立签名/信任根、全局 M0、Phase 1B 与 push 都需要新的明确授权。
+提交 Task11 证据文档 fix round 1 后，由同一独立 reviewer 窄复审；在真实 APPROVE 前保持 `pending_rereview`。I2 外部 Review Record、组织独立签名/信任根、全局 M0、Phase 1B 与 push 仍需新的明确授权。

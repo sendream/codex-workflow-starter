@@ -18,8 +18,9 @@
 | P-F7 | 零模型边界真实生效：`model_call_count=0`，I1 pass，I2 pending，M0=false，Attestation=false，Phase1B blocked。 | external bounded report + verifier stdout | stop boundary |
 | P-F8 | Task10 的旧完整 `test_*v2.py` 运行在 1281.89s/RSS≈895MB 被有界 SIGINT，结论只能是 inconclusive。 | `task-10-report.md` | retained, not overwritten |
 | P-F9 | Task11 新的全 GHB run 完整结束：684 tests/RC=0/1717.171s，墙钟 29:35.19，max RSS 1,724,660 KB。 | `.agent-state/experiments/task11-zero-model-evidence-20260728/full-ghb.log` | full-pass evidence |
-| P-F10 | 全套高峰内存约为 Task10 122-core 的 5.0 倍，墙钟约为 6.2 倍；反复全量 Verifier B 重算是主要流程税。 | 1,724,660/345,816 KB；1775.19/287.66s | quantify and optimize later |
+| P-F10 | 全套高峰内存约为 Task10 122-core 的 5.0 倍，墙钟约为 6.2 倍；从测试结构与进度观察推断，Verifier B 重观察与文件物化可能是主要流程税，尚需 profiling 验证。 | 1,724,660/345,816 KB；1775.19/287.66s；无 profiler attribution | hypothesis, profile before optimizing |
 | P-F11 | 审阅包提取脚本首次因将 CLI source-root 错接为不存在的 `spec/v2` 而 RC=1；按 CLI 的 `calibration/v2` 路由重跑 RC=0。 | ignored `review-packet-extract*.log` | tooling mistake, not regression |
+| P-F12 | Task11 独立初审为 `BLOCK`：根状态曾以自身报告/validator 循环自报 reviewer pass，并混淆 GNU time 输出计数与字节、tracked 与 ignored packet。 | `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-independent-review.md` | fix round 1；修复后 `pending_rereview` |
 
 ## Decisions
 
@@ -33,12 +34,13 @@
 | P-D6 | Task11 不改实现；发现真实回归即 BLOCK。 | 将证据收口与实现变化隔离。 |
 | P-D7 | 旧 bounded run 保留 inconclusive，新 full run 单独登记 pass。 | 避免以分区或后续运行改写历史事实。 |
 | P-D8 | Task11 报告是本地可重算 review packet，不是外部认证。 | I2、组织独立 trust root 与 Attestation 均不存在。 |
+| P-D9 | Task11 总体 verdict 只接受真实独立 reviewer 工件；作者校验与报告不能充当审查结论。 | 消除循环自证；初审 BLOCK，修复后只标 `pending_rereview`。 |
 
 ## Process Tax and Optimizations
 
 | tax | measured cost | optimization boundary |
 |---|---|---|
-| Full GHB | 29:35.19 wall；1.65 GiB max RSS；约 5.0 GiB filesystem output | CI 按稳定分区并行调度，但发布门仍保留一次有界 full aggregate。 |
+| Full GHB | 29:35.19 wall；1.65 GiB max RSS；GNU time `File system outputs: 5125616`，即 5,125,616 个 file-system output events/counter（unit unspecified） | CI 按稳定分区并行调度，但发布门仍保留一次有界 full aggregate。 |
 | Fresh Phase1A | 3:57.67 wall；272 MiB max RSS；122 slots/82 vectors | 将不可变 source/materialization 校验预计算为内容寻址输入；不得缓存 B 的最终语义判断。 |
 | Post-campaign verify | 0:54.53 wall；121 MiB max RSS | 复用只读文件摘要扫描结果需绑定 inode/size/mtime/bytes，不能弱化 held-root 重算。 |
 | Evidence bookkeeping | 三份根状态 + SDD ledger/report 容易重复膨胀 | 根三文件只保留当前合同、最终证据与风险；逐轮历史留在 task reports。 |

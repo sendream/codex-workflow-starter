@@ -3,8 +3,8 @@
 ## Current Status
 
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
-- Lifecycle state: `completed`
-- Phase 1A v2 implementation Tasks 0–11 与 Task 4A 已收口。
+- Lifecycle state: `in_progress`
+- Phase 1A v2 implementation Tasks 0–10 与 Task 4A 已完成；Task11 独立初审 `BLOCK`，证据文档 fix round 1 后等待同一 reviewer 窄复审。
 - Task11 只更新证据/状态：没有实现改动，没有模型调用，没有 Attestation，没有 Phase 1B。
 - Task10 历史 full-focused run 保留 `inconclusive`；Task11 新 full GHB run 独立记录为 PASS。
 
@@ -29,6 +29,7 @@
 | `progress.md` | 固化 Task11 命令、digest、资源和最终 evidence ledger |
 | `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/progress.md` | SDD ledger 收口 |
 | `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-report.md` | 可审阅的零模型本地报告 |
+| `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-independent-review.md` | 真实独立审查工件；初审 verdict=`BLOCK`，fix 后由同一 reviewer 更新 |
 
 ## Run Evidence
 
@@ -102,11 +103,13 @@
 
 | check | command/result |
 |---|---|
-| Active migration | `python3 starter-pack/project/.agents/scripts/validate-active-task-migration.py --root . --require-existing-artifacts --format json` → fresh RC=0 |
-| Source self-check | `bash starter-pack/scripts/verify-workflow-self-check.sh` → fresh RC=0 |
-| Diff whitespace | `git diff --check` → fresh RC=0 |
+| Active migration | `python3 starter-pack/project/.agents/scripts/validate-active-task-migration.py --root . --require-existing-artifacts --format json` → fix-round fresh RC=0 |
+| Source self-check | `bash starter-pack/scripts/verify-workflow-self-check.sh` → fix-round fresh RC=0 |
+| Diff whitespace | `git diff --check` → fix-round fresh RC=0 |
 | Runtime ignore | `git check-ignore -v` on state/report/log roots → `.gitignore:2:/.agent-state/` |
-| Status | only intended tracked evidence/docs；runtime Artifact ignored |
+| Tracked status | 仅根三文件 `task_plan.md`、`findings.md`、`progress.md` |
+| Ignored SDD packet | `.superpowers/sdd/.../progress.md`、`task-11-report.md`、`task-11-independent-review.md` 由 `.superpowers/sdd/.gitignore:1:*` 单独忽略 |
+| Ignored runtime | `.agent-state/...` Artifact 由 `.gitignore:2:/.agent-state/` 单独忽略 |
 
 ## Requirement Reconciliation
 
@@ -129,6 +132,19 @@
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
 
+## Reviewer Start Authority
+
+| item | value |
+|---|---|
+| Authority mode | task-authorized |
+| Authority source | user-selected implementation workflow and Task11 evidence/closeout delegation |
+| Scope | read-only reviewer |
+| Run ID | 20260728-task11-independent-review |
+| Repo path | `/home/lsy/code/codex-workflow` |
+| Max reviewers | 1 |
+| External model allowed | no |
+| Expires | after Task11 same-reviewer closeout rereview |
+
 ## Isolated Reviewer
 
 | item | value |
@@ -138,30 +154,31 @@
 | Reason | Tasks 0–10 已逐任务独立复核；Task11 仅收集证据且禁止修改实现 |
 | Authorization scope | task |
 | Authorization source | user-selected implementation workflow and Task11 delegation |
-| Start required | no |
-| Runtime policy status | not-needed |
-| Start result | not-needed |
-| Reviewer tool | not-needed |
-| Model policy | not-needed |
-| Reasoning effort | not-needed |
-| Timeout policy | hard-timeout 2400s for full GHB |
-| Runtime-enforced budget | 2400s hard timeout + 60s kill-after |
-| Input package | `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-brief.md` |
+| Start required | yes |
+| Runtime policy status | allowed |
+| Start result | task-authorized-started |
+| Reviewer tool | `collaboration.spawn_agent` independent subagent |
+| Model policy | inherit-main-model |
+| Reasoning effort | inherited |
+| Timeout policy | review-incomplete after 20 minutes; do not reconstruct from interrupt context |
+| Runtime-enforced budget | hard-file-limit 12 + prompt-soft-limit 20 minutes |
+| Input package | `.agent-state/runs/20260728-task11-independent-review/role-review/qa` |
 | Packet validator status | pass |
-| Packet validator command | final migration validator and source self-check |
+| Packet validator command | `python3 starter-pack/project/.agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/20260728-task11-independent-review/role-review/qa --risk-tier high --require-result --format json` |
 | Packet validator exit code | 0 |
-| Packet validator artifact | `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-report.md` |
+| Packet validator artifact | `.agent-state/runs/20260728-task11-independent-review/role-review/qa/packet-validator.json` |
+| Review Artifact digest | `sha256:3273b0772874f3c5bdd3ee236002b2a27f0861a8ffebaa565059ca9da9c700b5` |
 | Review focus | zero-model evidence accuracy and stop boundary |
 | Secret handling | metadata-only |
-| Verdict | pass |
-| Disposition | accepted |
-| Fallback | not-needed |
+| Verdict | BLOCK |
+| Disposition | changes-required；fix round 1 完成后状态为 `pending_rereview` |
+| Fallback | do not claim Task11 complete before same reviewer verdict |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| qa | Task11 evidence-only closeout after Tasks 0–10 independent review chain | `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-report.md` | test-coverage | pass | accepted | I2 external review remains pending; no Attestation or Phase 1B |
+| qa | Task11 evidence-only closeout after Tasks 0–10 independent review chain | `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-independent-review.md` | evidence accuracy, reviewer independence, metric units, tracked/ignored boundary | BLOCK | accepted | findings accepted into evidence-doc fix round 1；fix 后 pending_rereview；I2/no Attestation/Phase1B remain blocked |
 
 ## Final Evidence Ledger
 
@@ -187,4 +204,5 @@
 
 - 本地 commit 后停止，不 push。
 - 该 packet 是本地可重算证据，不是外部认证。
+- Task11 当前为 `pending_rereview`；只有同一独立 reviewer 的真实后续 verdict 才能更新最终结论。
 - 下一步若继续，必须单独授权 I2 external review；只有合法 Review Record 和后续信任边界满足后，才可讨论 Attestation 或 Phase 1B。
