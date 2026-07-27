@@ -273,6 +273,75 @@ _RUNTIME_FIELDS = frozenset(
         "workspace_single_file_bytes",
     }
 )
+_RUNTIME_FILE_FIELDS = frozenset(
+    {
+        "destination",
+        "digest",
+        "gid",
+        "mode",
+        "mount_type",
+        "name",
+        "readonly",
+        "size",
+        "source",
+        "uid",
+    }
+)
+_RUNTIME_PYTHON_FIELDS = _RUNTIME_FILE_FIELDS | {"version"}
+_RUNTIME_STDLIB_FIELDS = frozenset(
+    {
+        "destination",
+        "directories",
+        "directory_count",
+        "file_count",
+        "files",
+        "mount_type",
+        "readonly",
+        "regular_file_tree_digest",
+        "root_metadata",
+        "source",
+        "symlink_count",
+        "symlinks",
+        "tree_digest",
+    }
+)
+_RUNTIME_STDLIB_ROOT_METADATA_FIELDS = frozenset(
+    {"gid", "mode", "nlink", "uid"}
+)
+_RUNTIME_STDLIB_DIRECTORY_FIELDS = frozenset(
+    {"gid", "mode", "path", "uid"}
+)
+_RUNTIME_STDLIB_FILE_FIELDS = frozenset(
+    {"digest", "gid", "mode", "path", "size", "uid"}
+)
+_RUNTIME_STDLIB_SYMLINK_FIELDS = frozenset(
+    {
+        "gid",
+        "mode",
+        "namespace_target",
+        "nlink",
+        "path",
+        "resolution",
+        "resolved_target",
+        "target",
+        "uid",
+    }
+)
+_RUNTIME_TOOL_FIELDS = frozenset(
+    {
+        "digest",
+        "executable",
+        "gid",
+        "mode",
+        "name",
+        "readonly",
+        "size",
+        "source",
+        "source_type",
+        "uid",
+        "version",
+    }
+)
 _RUNTIME_ENVIRONMENT = {
     "HOME": "/nonexistent",
     "LANG": "C",
@@ -2146,12 +2215,157 @@ def _compile_runtime_argv(
     return argv
 
 
+def _runtime_system_file_path(
+    value: object,
+    *,
+    label: str,
+    roots: tuple[str, ...],
+) -> str:
+    if not isinstance(value, str):
+        _fail(f"{label} must be an absolute system file path")
+    selected = PurePosixPath(value)
+    if (
+        not selected.is_absolute()
+        or str(selected) != value
+        or ".." in selected.parts
+        or any(
+            part in {".agent-state", "grader", "runner-private"}
+            for part in selected.parts
+        )
+        or not any(PurePosixPath(root) in selected.parents for root in roots)
+    ):
+        _fail(f"{label} is outside the allowed system file roots")
+    return value
+
+
+def _validate_runtime_file_record(
+    value: Mapping[str, object],
+    *,
+    label: str,
+    fields: frozenset[str],
+    source_roots: tuple[str, ...],
+    destination_roots: tuple[str, ...],
+) -> None:
+    _exact(value, fields, label)
+    source = _runtime_system_file_path(
+        value.get("source"),
+        label=f"{label} source",
+        roots=source_roots,
+    )
+    destination = _runtime_system_file_path(
+        value.get("destination"),
+        label=f"{label} destination",
+        roots=destination_roots,
+    )
+    if (
+        value.get("mount_type") != "file"
+        or value.get("readonly") is not True
+        or not isinstance(value.get("digest"), str)
+        or _DIGEST.fullmatch(str(value.get("digest"))) is None
+        or not isinstance(value.get("name"), str)
+        or not value.get("name")
+        or PurePosixPath(destination).name != value.get("name")
+        or any(
+            type(value.get(field)) is not int
+            or int(value[field]) < 0
+            for field in ("gid", "mode", "size", "uid")
+        )
+    ):
+        _fail(f"{label} file binding is invalid")
+    if "version" in fields and (
+        not isinstance(value.get("version"), str)
+        or not value.get("version")
+    ):
+        _fail(f"{label} version is invalid")
+    if source == "/" or destination == "/":
+        _fail(f"{label} cannot bind a filesystem root")
+
+
+def _validate_runtime_stdlib_record(
+    value: Mapping[str, object],
+) -> None:
+    _exact(value, _RUNTIME_STDLIB_FIELDS, "Runtime stdlib")
+    source = value.get("source")
+    destination = value.get("destination")
+    stdlib_root = re.compile(r"^/usr/lib/python[0-9]+[.][0-9]+$")
+    if (
+        not isinstance(source, str)
+        or not isinstance(destination, str)
+        or source != destination
+        or stdlib_root.fullmatch(source) is None
+        or value.get("mount_type") != "tree"
+        or value.get("readonly") is not True
+        or not isinstance(value.get("tree_digest"), str)
+        or _DIGEST.fullmatch(str(value.get("tree_digest"))) is None
+        or not isinstance(value.get("regular_file_tree_digest"), str)
+        or _DIGEST.fullmatch(
+            str(value.get("regular_file_tree_digest"))
+        )
+        is None
+    ):
+        _fail("Runtime stdlib tree binding is invalid")
+
+    root_metadata = _mapping(
+        value["root_metadata"],
+        "Runtime stdlib root_metadata",
+    )
+    _exact(
+        root_metadata,
+        _RUNTIME_STDLIB_ROOT_METADATA_FIELDS,
+        "Runtime stdlib root_metadata",
+    )
+    for field in _RUNTIME_STDLIB_ROOT_METADATA_FIELDS:
+        if type(root_metadata[field]) is not int:
+            _fail("Runtime stdlib root_metadata is invalid")
+
+    collections = (
+        (
+            "directories",
+            _RUNTIME_STDLIB_DIRECTORY_FIELDS,
+            "directory_count",
+        ),
+        ("files", _RUNTIME_STDLIB_FILE_FIELDS, "file_count"),
+        ("symlinks", _RUNTIME_STDLIB_SYMLINK_FIELDS, "symlink_count"),
+    )
+    for collection, fields, count_field in collections:
+        rows = value[collection]
+        if (
+            not isinstance(rows, list)
+            or type(value[count_field]) is not int
+            or value[count_field] != len(rows)
+        ):
+            _fail(f"Runtime stdlib {collection} inventory is invalid")
+        for index, raw_row in enumerate(rows):
+            row = _mapping(
+                raw_row,
+                f"Runtime stdlib {collection}[{index}]",
+            )
+            _exact(
+                row,
+                fields,
+                f"Runtime stdlib {collection}[{index}]",
+            )
+
+
 def _validate_runtime_authority(
     value: object,
     suite: Mapping[str, object] | None = None,
 ) -> None:
     runtime = _mapping(value, "Runtime Closure Authority")
     _exact(runtime, _RUNTIME_FIELDS, "Runtime Closure Authority")
+    if (
+        not isinstance(suite, Mapping)
+        or not isinstance(suite.get("runtime_closure_digest"), str)
+        or _DIGEST.fullmatch(str(suite.get("runtime_closure_digest")))
+        is None
+    ):
+        _fail("Runtime Closure requires a frozen Suite digest")
+    try:
+        runtime_digest = digest_value(runtime)
+    except CanonicalContractError:
+        _fail("Runtime Closure Authority is not canonical data")
+    if runtime_digest != suite["runtime_closure_digest"]:
+        _fail("Runtime Closure Authority does not match the frozen Suite")
     argv = runtime["bwrap_argv"]
     environment = runtime["environment"]
     fd_policy = _mapping(runtime["fd_policy"], "Runtime fd_policy")
@@ -2258,6 +2472,29 @@ def _validate_runtime_authority(
         _mapping(item, f"Runtime library[{index}]")
         for index, item in enumerate(libraries)
     ]
+    _validate_runtime_file_record(
+        python,
+        label="Runtime Python",
+        fields=_RUNTIME_PYTHON_FIELDS,
+        source_roots=("/usr/bin",),
+        destination_roots=("/usr/bin",),
+    )
+    _validate_runtime_file_record(
+        loader,
+        label="Runtime loader",
+        fields=_RUNTIME_FILE_FIELDS,
+        source_roots=("/usr/lib", "/lib", "/lib64"),
+        destination_roots=("/usr/lib", "/lib", "/lib64"),
+    )
+    for index, library in enumerate(library_rows):
+        _validate_runtime_file_record(
+            library,
+            label=f"Runtime library[{index}]",
+            fields=_RUNTIME_FILE_FIELDS,
+            source_roots=("/usr/lib", "/lib", "/lib64"),
+            destination_roots=("/usr/lib", "/lib", "/lib64"),
+        )
+    _validate_runtime_stdlib_record(stdlib)
 
     def expected_mount(
         item: Mapping[str, object],
@@ -2379,7 +2616,12 @@ def _validate_runtime_authority(
         ("systemd-run", "/usr/bin/systemd-run"),
     )
     actual_tool_identities: list[tuple[object, object]] = []
-    for tool in tool_rows:
+    for index, tool in enumerate(tool_rows):
+        _exact(
+            tool,
+            _RUNTIME_TOOL_FIELDS,
+            f"Runtime tool[{index}]",
+        )
         actual_tool_identities.append((tool.get("name"), tool.get("source")))
         if (
             tool.get("executable") is not True

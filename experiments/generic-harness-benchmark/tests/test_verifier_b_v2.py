@@ -14,7 +14,7 @@ import threading
 import time
 import types
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from unittest.mock import patch
 
 
@@ -1140,6 +1140,54 @@ def runtime_closure_payload() -> dict[str, object]:
     )
 
 
+def suite_with_runtime_digest(
+    manifest: SuiteManifest,
+    runtime: dict[str, object],
+) -> dict[str, object]:
+    value = manifest.to_json()
+    value["runtime_closure_digest"] = digest_value(runtime)
+    return value
+
+
+def append_runtime_library_binding(
+    runtime: dict[str, object],
+    *,
+    source: str,
+    destination: str,
+) -> dict[str, object]:
+    changed = copy.deepcopy(runtime)
+    library = copy.deepcopy(changed["runtime"]["libraries"][0])
+    library.update(
+        {
+            "destination": destination,
+            "digest": sha(f"{source}->{destination}"),
+            "name": PurePosixPath(destination).name,
+            "source": source,
+        }
+    )
+    changed["runtime"]["libraries"].append(library)
+    mount = {
+        field: library[field]
+        for field in (
+            "source",
+            "destination",
+            "mount_type",
+            "readonly",
+            "digest",
+        )
+    }
+    stdlib_index = 1 + len(changed["runtime"]["libraries"])
+    changed["mounts"].insert(stdlib_index, mount)
+    changed["bwrap_argv"] = verifier_b._compile_runtime_argv(
+        environment=changed["environment"],
+        mounts=changed["mounts"],
+        python_destination=changed["runtime"]["python"]["destination"],
+        tmp_bytes=changed["tmp_bytes"],
+        workspace_bytes=changed["workspace_bytes"],
+    )
+    return changed
+
+
 def authority_payloads() -> dict[str, object]:
     return {
         "instrument_policy": policy_payload(),
@@ -1831,12 +1879,139 @@ class VerifierBV2Tests(unittest.TestCase):
 
         for mutation, changed in mutations.items():
             with self.subTest(mutation=mutation):
+                resigned_suite = suite_with_runtime_digest(
+                    self.manifest,
+                    changed,
+                )
+                self.assertEqual(
+                    resigned_suite["runtime_closure_digest"],
+                    digest_value(changed),
+                )
                 with self.assertRaises(
                     verifier_b.VerifierContractError
                 ):
                     verifier_b._validate_runtime_authority(
                         changed,
-                        self.manifest.to_json(),
+                        resigned_suite,
+                    )
+
+    def test_runtime_authority_requires_held_suite_digest(self) -> None:
+        runtime = runtime_closure_payload()
+        expanded = append_runtime_library_binding(
+            runtime,
+            source="/",
+            destination="/host-root",
+        )
+
+        with self.assertRaises(verifier_b.VerifierContractError):
+            verifier_b._validate_runtime_authority(runtime, None)
+        with self.assertRaises(verifier_b.VerifierContractError):
+            verifier_b._validate_runtime_authority(
+                expanded,
+                self.manifest.to_json(),
+            )
+        with self.assertRaisesRegex(
+            verifier_b.VerifierContractError,
+            "Authority role does not match Suite binding: runtime_closure",
+        ):
+            verifier_b._validated_authorities(
+                self.make_authorities(
+                    mutate=("runtime_closure", expanded),
+                ),
+                self.manifest.to_json(),
+                self.manifest.digest,
+            )
+
+    def test_runtime_rejects_resigned_unsafe_binding_expansions(self) -> None:
+        runtime = runtime_closure_payload()
+        expansions = {
+            "host_root": append_runtime_library_binding(
+                runtime,
+                source="/",
+                destination="/host-root",
+            ),
+            "etc_passwd": append_runtime_library_binding(
+                runtime,
+                source="/etc/passwd",
+                destination="/host-passwd",
+            ),
+            "repository_file": append_runtime_library_binding(
+                runtime,
+                source="/home/lsy/code/codex-workflow/AGENTS.md",
+                destination="/lib/ghb-repository.so",
+            ),
+            "agent_state": append_runtime_library_binding(
+                runtime,
+                source="/tmp/.agent-state/secret",
+                destination="/lib/ghb-agent-state.so",
+            ),
+        }
+
+        for mutation, changed in expansions.items():
+            with self.subTest(mutation=mutation):
+                resigned_suite = suite_with_runtime_digest(
+                    self.manifest,
+                    changed,
+                )
+                self.assertEqual(
+                    resigned_suite["runtime_closure_digest"],
+                    digest_value(changed),
+                )
+                with self.assertRaises(
+                    verifier_b.VerifierContractError
+                ):
+                    verifier_b._validate_runtime_authority(
+                        changed,
+                        resigned_suite,
+                    )
+
+    def test_runtime_nested_records_require_exact_keys(self) -> None:
+        runtime = runtime_closure_payload()
+        mutations: dict[str, dict[str, object]] = {}
+
+        for role in ("python", "elf_loader", "stdlib"):
+            changed = copy.deepcopy(runtime)
+            changed["runtime"][role]["unexpected"] = True
+            mutations[f"{role}_extra_key"] = changed
+
+        library = copy.deepcopy(runtime)
+        library["runtime"]["libraries"][0]["unexpected"] = True
+        mutations["library_extra_key"] = library
+
+        for tool_index, tool_name in enumerate(
+            ("bubblewrap", "ldd", "systemd-run")
+        ):
+            changed = copy.deepcopy(runtime)
+            changed["tools"][tool_index]["unexpected"] = True
+            mutations[f"{tool_name}_extra_key"] = changed
+
+        for collection in ("directories", "files", "symlinks"):
+            changed = copy.deepcopy(runtime)
+            changed["runtime"]["stdlib"][collection][0]["unexpected"] = True
+            mutations[f"stdlib_{collection}_row_extra_key"] = changed
+
+        root_metadata = copy.deepcopy(runtime)
+        root_metadata["runtime"]["stdlib"]["root_metadata"][
+            "unexpected"
+        ] = True
+        mutations["stdlib_root_metadata_extra_key"] = root_metadata
+
+        for mutation, changed in mutations.items():
+            with self.subTest(mutation=mutation):
+                resigned_suite = suite_with_runtime_digest(
+                    self.manifest,
+                    changed,
+                )
+                self.assertEqual(
+                    resigned_suite["runtime_closure_digest"],
+                    digest_value(changed),
+                )
+                with self.assertRaises(
+                    verifier_b.VerifierContractError
+                ):
+                    verifier_b._validate_runtime_authority(
+                        changed,
+                        resigned_suite,
                     )
 
     def test_source_authorities_reject_self_consistent_nested_semantic_drift(
@@ -1966,7 +2141,10 @@ class VerifierBV2Tests(unittest.TestCase):
     ) -> None:
         self.assertEqual(len(EXPECTED_MUTATION_ROWS), 50)
         try:
-            verifier_b._validate_nonpolicy_authority(self.payloads)
+            verifier_b._validate_nonpolicy_authority(
+                self.payloads,
+                self.manifest.to_json(),
+            )
         except verifier_b.VerifierBContractError as error:
             self.fail(f"valid frozen Mutation Catalog was rejected: {error}")
 
@@ -1994,7 +2172,10 @@ class VerifierBV2Tests(unittest.TestCase):
                 with self.assertRaises(
                     verifier_b.VerifierContractError
                 ):
-                    verifier_b._validate_nonpolicy_authority(changed)
+                    verifier_b._validate_nonpolicy_authority(
+                        changed,
+                        self.manifest.to_json(),
+                    )
 
     def test_mutation_vectors_are_exact_fifty_rows_eighty_two_vectors(
         self,
@@ -2839,7 +3020,10 @@ class VerifierBV2Tests(unittest.TestCase):
         self,
     ) -> None:
         try:
-            verifier_b._validate_nonpolicy_authority(self.payloads)
+            verifier_b._validate_nonpolicy_authority(
+                self.payloads,
+                self.manifest.to_json(),
+            )
         except verifier_b.VerifierContractError as error:
             self.fail(f"valid semantic Authorities were rejected: {error}")
 
@@ -2872,7 +3056,10 @@ class VerifierBV2Tests(unittest.TestCase):
                 with self.assertRaises(
                     verifier_b.VerifierContractError
                 ):
-                    verifier_b._validate_nonpolicy_authority(changed)
+                    verifier_b._validate_nonpolicy_authority(
+                        changed,
+                        self.manifest.to_json(),
+                    )
 
     def test_predicate_registry_executes_b_owned_vectors(self) -> None:
         verifier_b._validate_registry(registry_payload())
