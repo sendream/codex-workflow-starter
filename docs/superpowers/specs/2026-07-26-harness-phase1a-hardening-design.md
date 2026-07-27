@@ -1418,15 +1418,22 @@ mutation_input:
   category
   mutation_id
   vector_id
-  mutated_value_digest
-  target_digest
   target_role
+  target_envelope
+  baseline_target_digest
+  mutated_target_digest
+  delta_digest
+  observer_input_digest
+  sut_implementation_digest
 
 verifier_execution_fact:
-  actual_rejection_code
   mutation_id
   vector_id
   mutation_input_digest
+  actual_rejection_code
+  observer_implementation_digest
+  observer_result_digest
+  run_lease_digest
 ```
 
 `actual_rejection_code` 必须来自不接收 expected code 的真实 Validator/
@@ -1435,6 +1442,9 @@ Catalog expected 值回填的结果均无效。Verifier B 按实施计划 Task 8
 冻结的 vector 顺序独立配对和重算；缺失、重复、额外、重排、跨 ID 绑定或
 任一 vector non-pass 都使整行及 `mutation-integrity` non-pass。
 `trial_descriptor_digest` 必须绑定 `mutation_id + ordered vector_ids`。
+`target_envelope` 是封闭 tagged union 的规范化值，使 Verifier B 能在持久
+化后重跑同一 Observer/SUT；仅保存摘要和 `actual_rejection_code` 不足以
+支持 Mutation Gate。
 
 Task 9 依赖真实 v2 Crosswalk 和 Case/Arm 等价性 Validator。为避免 Task 9
 用手工标签伪造拒绝事实，同时避免 10P 消费一个尚不存在的 Mutation
@@ -1443,11 +1453,71 @@ Authority，Task 9 拆为两个不新增顶层编号的 checkpoint：
 ```text
 Task 9A: 只冻结 50-row/82-vector data-only Catalog
 Task 10P: 消费并独立校验该 Catalog，落地 Crosswalk/Case/Arm/capacity
-Task 9B: 实现真实 mutator/observer
+Task 9B1: 实现 COW mutator、B-owned expected-blind observer 内核，并对
+          当前已有真实 seam 的 25 rows / 32 vectors 建立拒绝证据
+Task 10M: 物化同一冻结 Suite 下、显式绑定 source/target Case/Run 的
+          accepted non-attestable target-profile SeedSet，补 Oracle comparator、
+          A/B implementation independence 与 secret-dataflow seam
+Task 9B2: 补齐 50 rows / 82 vectors 的真实拒绝路径
+Task 10 remainder: 发布零模型 Campaign 并独立重算
 ```
 
 9A 不运行 Mutation、不消费 10P、不生成 Gate/Claim/Attestation；10P
 不得从 Verifier B 私有常量生成或替代 Catalog。
+
+该拆分不增加顶层 Task。它关闭一个在实现预审中发现的循环：现有
+`_recompute_mutation_gate()` 只能比较
+`actual_rejection_code == expected_rejection_code`，而多数拒绝码在底层
+Validator 中没有同名结构化输出；若 mutator 与 observer 都按 Mutation ID
+读取 Catalog，就会重新退化成标签自证。
+
+`runner/verifier/mutation_observer.py` 是 Verifier B-owned 的唯一 Observer
+内核。它不得导入 Catalog、`mutations_v2`、Evaluator A、Claim 或
+Attestation 汇总逻辑，也不得接收 `mutation_id`、`vector_id`、category、
+target role 参数或 expected code。输入必须是封闭 typed target envelope；
+类型由 exact payload schema 判定，不由调用者字符串选择。Observer 可以
+精确 allowlist 调用现有 calibration Validator 作为被测 SUT，再从其
+结构化返回或 exact native failure 归一化 actual code。任意无关异常、多重
+违规、baseline 已失败或无法唯一归因均返回 invalid，不得自动变成有利代码。
+
+每个向量必须机械证明：
+
+```text
+held baseline 被同一 seam 接受
+原 target bytes 保持不变
+copy-on-write target 只有一个声明 delta
+mutated target 被同一 seam 拒绝
+ObservedRejection 由 B-owned observer 私有发行
+```
+
+`mutations_v2.py` 只保存 `(mutation_id, vector_id) → closed mutator`，
+不得保存 expected code、category 或 target role 的副本。Observer 源摘要
+及其 allowlisted SUT/归一化依赖闭包必须进入 Verifier B implementation
+digest。`ObservedRejection` 只存在于内存中；Task 10 的 B-owned
+`VerifierMutationSink` 是唯一持久化入口，它只接受一次性 Observer 私有
+发行值和 held `RunLease`，并同时绑定
+target/base/mutated/delta/observer-input/observer-result/implementation/
+run/vector digest 后直接构造 exact
+`mutation_input + verifier_execution_fact`。Producer 不获得可写 fact
+payload；复制、重放、跨 Run、旧 implementation digest、调用者构造的对象、
+字典或直接填写 `actual_rejection_code` 均不能进入 Formal root；
+Producer `killed/status/pass` 始终无效。该私有发行防止实现误接线，不声称
+防御恶意 Host；Host/Kernel 仍是本实验明确可信边界。
+
+需要真实 Namespace/FD/Socket/Snapshot、Public/Hidden Oracle 或完整
+Formal 数据结构的向量，必须消费 Task 10M 产生的
+`MutationTargetSeedSet`，禁止在 Task 9 私造天然失败对象。SeedSet 只包含
+由对应真实 Validator/SUT 接受的 target-profile baseline；它不是 Campaign、
+不写 Formal root、不含 passing `mutation-integrity`、不能产生
+Claim/Attestation，也不能进入正式结果。六个自证类目标可使用独立临时根
+中的 test-only `FormalMutationSeed` scaffold 到达真实正向 seam，但该
+scaffold 及其摘要不得进入 Outer Campaign。Task 9B2 先用这些 seed 完成
+82/82 expected-blind 观察；Task 10 随后重新物化相同目标 profile、通过唯一
+Sink 发布全部 raw facts，再由 Outer Campaign 独立重算所有 Gate。这样不存在
+“先有完整通过 Campaign 才能证明 Mutation、又先证明 Mutation 才能有完整
+Campaign”的递归。Task 9B1 完成后
+全局 `mutation-integrity` 仍为 blocked；只有 Task 10 outer Campaign 消费
+Task 9B2 的 82/82 真实路径并重算通过后，才可能进入最终报告。
 
 ### 7.5 Formal Campaign 容量合同
 

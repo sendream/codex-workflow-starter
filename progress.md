@@ -8,7 +8,7 @@
 - Phase 1A v2 implementation: `task-9b-mutation-execution`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 执行 Task 9B，按冻结的 50-row/82-vector Catalog 实现真实 mutator/observer；通过复核后进入 Task 10 remainder。
+- Next Action: 执行 Task 9B1，按 TDD 建立 25 rows/32 vectors 的真实、expected-blind、私有发行内存观察；随后按 `10M→9B2→10 remainder→11` 推进。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | in_progress | Tasks 0–8、Task 9A、Task 10P complete；10P 三路复核无 blocker/major，当前按 `9B→10→11` 推进 |
+| implementation | in_progress | Tasks 0–8、Task 9A、Task 10P complete；Mutation 实现预审已收口 seed/outer 递归与持久化自证边界，当前按 `9B1→10M→9B2→10 remainder→11` 推进 |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 

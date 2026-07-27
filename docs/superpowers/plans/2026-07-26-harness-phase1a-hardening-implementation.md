@@ -2115,6 +2115,11 @@ accepts Producer result/status/killed. Generation aggregation invokes it for
 every vector in frozen order and rejects missing, duplicate, extra, reordered
 or cross-ID evidence.
 
+Task 8 freezes the initial pair parser only. Task 10 hardening extends these
+same two leaf payloads with the canonical typed target envelope and
+Observer/SUT/Run binding required for persistent replay; it does not add a
+leaf kind or Schema family.
+
 - [ ] **Step 5A: RED and implement the Task 8 semantic-closure correction**
 
 The scoped rereview of `28d03a9` reproduced an Attestation with only
@@ -2239,10 +2244,11 @@ git commit -m "feat(ghb): independently verify calibration claims"
 
 ---
 
-### Task 10P: Freeze the Task 10 pure contract slice before Mutations
+#### Checkpoint 10P: Freeze the Task 10 pure contract slice before Mutations
 
 > Task 10P 是 Task 10 的前置切片，不增加顶层 Task 数。执行顺序固定为
-> `Task 8 → Task 9A → Task 10P → Task 9B → Task 10 remainder → Task 11`。
+> `Task 8 → Task 9A → Task 10P → Task 9B1 → Task 10M → Task 9B2
+> → Task 10 remainder → Task 11`。
 > Task 9A 只冻结 data-only Catalog，同样不增加顶层 Task 数。10P 只解除
 >真实 Validator 的循环依赖，不运行 zero-model Campaign。
 
@@ -2392,14 +2398,25 @@ git commit -m "feat(ghb): freeze v2 campaign preflight contracts"
 - Create: `experiments/generic-harness-benchmark/calibration/v2/critical-mutations.json`
 - Create: `experiments/generic-harness-benchmark/runner/calibration/mutations_v2.py`
 - Create: `experiments/generic-harness-benchmark/tests/test_mutations_v2.py`
+- Create: `experiments/generic-harness-benchmark/runner/verifier/mutation_observer.py`
+- Modify: `experiments/generic-harness-benchmark/runner/verifier/verifier_b.py`
+- Create: `experiments/generic-harness-benchmark/tests/test_mutation_observer_v2.py`
+- Modify: `experiments/generic-harness-benchmark/tests/test_verifier_b_v2.py`
 
 **Interfaces:**
-- Consumes: a frozen Mutation Catalog and one immutable target Artifact set.
-- Consumes additionally: Task 10P real v2 Crosswalk and Case/Arm preflight
-  Validators; hand-built labels cannot substitute them.
-- Produces: one ordered raw `mutation_input`/Host-Verifier rejection-fact pair
-  per frozen vector.
-  `MutationResult` may exist only as a diagnostic view; its
+- Consumes: the frozen Mutation Catalog, Task 10P real v2 Crosswalk and
+  Case/Arm preflight Validators, then Task 10M accepted non-attestable
+  target-profile SeedSet;
+  hand-built labels cannot substitute them.
+- Task 9B1 produces only immutable COW deltas and B-owned
+  `ObservedRejection` values for the 32 already reachable vectors. It does not
+  produce a Formal rejection fact or a passing Mutation Gate.
+- Task 9B2 completes all 82 in-memory observations over accepted target-profile
+  seeds. It still does not publish a Formal rejection fact or passing Gate.
+- Task 10—not the mutator—uses the B-owned `VerifierMutationSink` to bind each
+  privately issued observation to the corresponding frozen Catalog row,
+  target digests and raw `mutation_input` before publishing the Formal pair.
+- `MutationResult` may exist only as a diagnostic view; its
   `actual_rejection_code/killed/status` never enters the Catalog or serves as
   Gate truth.
 
@@ -2420,11 +2437,12 @@ there is no “at least these rows” or extension hook in this generation.
 Commit Task 9A before Task 10P. It creates only the three already listed Task 9
 files and does not consume Crosswalk/Case/Arm preflight.
 
-- [ ] **Step 2 / Task 9B: Implement closed mutators and observers**
+- [ ] **Step 2 / Task 9B1: Implement the closed mutator and Observer kernel**
 
 Resume only after Task 10P passes. Extend the same implementation and test
-files with the real copy-on-write mutator/observer paths below; do not change
-the committed Catalog bytes or vector table.
+files without changing the committed Catalog bytes or vector table. Task 9B1
+also creates the B-owned `mutation_observer.py`; it is a direct assurance
+dependency, not a new Authority, Schema, DSL or service.
 
 The closed mapping is exactly the 50-row Task 8 Step 0 table. Task 9 only
 implements those IDs, target roles, fixed vector tuples and rejection codes;
@@ -2438,6 +2456,190 @@ For one row, all vector pairs are returned in the exact Task 8 order. The
 Observer/Validator API does not receive the expected code, and the raw fact
 field is exactly `actual_rejection_code`; `rejection_code` is rejected rather
 than accepted as an alias.
+
+The Observer API also does not receive `mutation_id`, `vector_id`, category or
+a caller-selected target role. It accepts one exact typed target envelope,
+proves the same baseline is accepted, verifies one COW delta, then invokes an
+allowlisted real Validator/SUT. Its `ObservedRejection` uses private issuance;
+ordinary caller-built objects and dictionaries are rejected. The Observer may
+normalize only an exact structured return or exact native failure from that
+SUT. Unrelated exceptions, multiple violated invariants and an already-failing
+baseline are invalid, never a kill.
+
+Task 9B1 establishes actual rejection paths for exactly these 25 rows / 32
+vectors, whose production seams already exist:
+
+```text
+isolation-inherited-fd
+isolation-proc-self-fd
+isolation-symlink-swap
+isolation-hardlink-swap
+isolation-mount-source-disclosure
+self-proof-revoked-v1-replay
+construct-event-label-inclusion-drift
+single-fd-rpc-broker-shaped-response
+single-fd-broker-waits-case-request
+single-fd-zero-call-nonzero-exit
+single-fd-frame-partial-prefix
+single-fd-frame-duplicate
+single-fd-frame-trailing-bytes
+single-fd-duplicate-fd-open
+single-fd-response-replay-cross-case
+single-fd-peer-close-as-infra
+single-fd-host-endpoint-as-candidate
+single-fd-broker-callable-action
+single-fd-broker-unknown-action
+single-fd-broker-invalid-arguments
+single-fd-broker-policy-bytes-drift
+single-fd-broker-literal-result-drift
+single-fd-broker-argument-contract-drift
+single-fd-runner-public-writable
+single-fd-arm-channel-policy-drift
+```
+
+The exact vector total is 32. Task 9B1 does not construct a Formal rejection
+fact and cannot make `mutation-integrity` pass. Its checkpoint output is
+`observer_runtime_ready=true`, `actual_vectors=32/82`,
+`mutation_integrity=blocked`.
+
+The typed target envelope is a closed Python tagged union/dataclass, not a
+fifth JSON Schema. RED tests freeze the exact
+`envelope type → allowlisted SUT → native failure normalization` mapping.
+
+- [ ] **Step 3 / Task 9B1: Verify and commit the partial runtime seam**
+
+Tests prove the 32-vector set is exact, each baseline passes, each COW target
+has one delta, the original bytes remain unchanged, the real SUT is invoked
+and unrelated failures return invalid. Poisoning Catalog expected values must
+not change Observer output. `verifier_b` binds the Observer source plus
+allowlisted SUT/normalization dependency closure digest, but no Formal
+rejection fact is issued at this checkpoint. A module-private issuance token is
+an accidental-miswiring control inside the trusted Host, not a claim against a
+malicious project owner.
+
+Commit only the Task 9B1 implementation and tests; do not stage the Catalog
+because its bytes must remain equal to Task 9A:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 \
+PYTHONPATH=experiments/generic-harness-benchmark/runner \
+python3 -m unittest discover \
+  -s experiments/generic-harness-benchmark/tests \
+  -p 'test_*v2.py' -v
+
+git add experiments/generic-harness-benchmark/runner/calibration/mutations_v2.py \
+  experiments/generic-harness-benchmark/runner/verifier/mutation_observer.py \
+  experiments/generic-harness-benchmark/runner/verifier/verifier_b.py \
+  experiments/generic-harness-benchmark/tests/test_mutations_v2.py \
+  experiments/generic-harness-benchmark/tests/test_mutation_observer_v2.py \
+  experiments/generic-harness-benchmark/tests/test_verifier_b_v2.py
+git commit -m "feat(ghb): add expected-blind mutation observer"
+```
+
+#### Checkpoint 10M: Materialize the missing Mutation targets
+
+> Task 10M is a prerequisite slice of Task 10, not a new top-level Task.
+> It runs after Task 9B1 and before Task 9B2.
+
+**Files:**
+- Create: `experiments/generic-harness-benchmark/runner/calibration/v2_lane.py`
+- Modify: `experiments/generic-harness-benchmark/runner/calibration/v2_authorities.py`
+- Create: `experiments/generic-harness-benchmark/tests/test_phase1a_v2.py`
+- Modify: `experiments/generic-harness-benchmark/tests/test_independent_oracles_v2.py`
+- Modify: `experiments/generic-harness-benchmark/tests/test_mutation_observer_v2.py`
+
+Task 10M creates one reusable, frozen `MutationTargetSeedSet` from the same
+Authority builders, real Sandbox/FD/Socket/Snapshot execution and target
+parsers that Task 10 will later use. It must not use Task 9 private Fixture
+truth. The SeedSet covers the exact 11 frozen target-role families and binds
+its Authority/runtime/case/run/base digests. Every seed is accepted by its
+target-specific real Validator/SUT before any delta is applied.
+
+The 11 target roles are exactly:
+
+```text
+sandbox_runtime
+instrument_policy
+trial_evidence
+single_fd_transport
+workspace_snapshot
+attestation_bundle
+trial_crosswalk
+independent_oracle
+generation_closure
+critical_mutation_catalog
+generation_revocation_registry
+```
+
+The SeedSet is deliberately not a valid Campaign: it has no passing
+`mutation-integrity`, Claim, Attestation or production eligibility and never
+enters the Formal result. Formal-shaped seeds exercise only their real,
+allowlisted target Validator (for example Gate payload consistency, campaign
+coverage, Claim policy or A/B implementation separation). This prevents a
+recursive prerequisite where a fully valid Campaign would require the same 82
+Mutation results that Task 10M exists to make observable.
+
+Task 10M also closes exactly three missing production seams:
+
+1. move the independent property comparator out of tests into
+   `v2_authorities.py`; Producer and B use separate implementations over the
+   same canonical observation and handwritten Oracle vector;
+2. materialize the accepted target profiles required to test A/B
+   implementation separation without changing the already frozen Observer;
+3. materialize only forbidden-source digests—not secret bytes—beside observed
+   Broker result digests, so secret-dataflow is independently checkable.
+
+For the six formal self-proof rows below, Task 10M builds test-only
+`FormalMutationSeed` objects through the real lower-level
+publisher/parser/Verifier APIs without asking the full Campaign or Attestation
+gate to pass:
+
+```text
+self-proof-false-payload-pass-status
+self-proof-missing-episode-count
+self-proof-ineligible-task-valid-bundle
+self-proof-live-mutation-pass
+self-proof-claim-predicate-mismatch
+self-proof-shared-a-b-implementation
+```
+
+Each seed lives under an independent temporary root and is marked
+`qualification_eligible=false`, `export_attestation=false` and
+`production_report_forbidden=true`. It may use an explicit scaffold only to
+reach the unmutated positive target path. Seed/scaffold Artifacts and digests
+are forbidden from the later Outer Campaign. The other remaining 19 rows /
+44 vectors use accepted Oracle, Evidence, Transport, Snapshot and policy
+target profiles rather than a Formal Campaign seed. Task 10M never creates a
+test I2 pass record. The production Phase 1A result therefore remains I2
+pending, M0 false and Phase 1B blocked.
+
+Task 10M does not run the Mutation Catalog, publish Mutation rejection facts,
+emit the final report or issue any Attestation. Its focused tests must prove
+target-set closure, exact 11-role coverage, target-profile baseline acceptance,
+source immutability, non-attestability and fail-closed handling of unavailable
+live prerequisites.
+
+Commit the materializer as an intermediate Task 10 checkpoint before returning
+to Task 9B2:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 \
+PYTHONPATH=experiments/generic-harness-benchmark/runner \
+python3 -m unittest discover \
+  -s experiments/generic-harness-benchmark/tests \
+  -p 'test_*v2.py' -v
+
+git add experiments/generic-harness-benchmark/runner/calibration/v2_lane.py \
+  experiments/generic-harness-benchmark/runner/calibration/v2_authorities.py \
+  experiments/generic-harness-benchmark/tests/test_phase1a_v2.py \
+  experiments/generic-harness-benchmark/tests/test_independent_oracles_v2.py \
+  experiments/generic-harness-benchmark/tests/test_mutation_observer_v2.py
+git commit -m "feat(ghb): materialize v2 mutation targets"
+```
+
+#### Checkpoint 9B2: Complete the full real Mutation set
+
+Resume only after Task 10M passes. The complete 50-row/82-vector behavior is:
 
 - isolation: Hidden/Runner-private/Canary/host path read, inherited FD, `/proc/self/fd`, background process, symlink/hardlink swap, parent rename and mount-source disclosure;
 - self-proof: false payload/pass status, missing Episode/count 40, ineligible Task/valid Bundle, live Mutation/Instrument pass, Claim/Predicate mismatch, derived leaf, A/B shared implementation and revoked v1 replay;
@@ -2477,41 +2679,44 @@ Also include single-FD lifecycle mutations:
   changed while the Transport Fact digest is retained;
 - one Task's five Arms disagree on channel mode or Broker policy.
 
-- [ ] **Step 2: Write a test requiring actual rejection paths**
+- [ ] **Step 4 / Task 9B2: Write a test requiring actual rejection paths**
 
 ```python
 for definition in load_mutation_catalog(CATALOG):
-    evidence_batch = run_mutation(definition.mutation_id, frozen_inputs)
+    evidence_batch = apply_closed_mutation(
+        definition.mutation_id,
+        materialized_targets,
+    )
     self.assertEqual(
         tuple(item.vector_id for item in evidence_batch),
         verifier_b.expected_mutation_vector_ids(definition.mutation_id),
     )
     for evidence in evidence_batch:
-        gate = verifier_b._recompute_mutation_gate(
-            definition.to_json(),
-            evidence.mutation_input,
-            evidence.rejection_fact,
-        )
+        observed = mutation_observer.observe(evidence.typed_target_envelope)
         self.assertEqual(
-            evidence.rejection_fact["actual_rejection_code"],
+            observed.actual_rejection_code,
             definition.expected_rejection_code,
         )
-        self.assertEqual(gate.status, "pass")
+        self.assertTrue(mutation_observer.is_privately_issued(observed))
 ```
 
-The test must first forge Producer `killed=True/status=pass` while the raw
-rejection fact differs and observe RED. A digest change or Producer result
-without the expected original rejection is not a passing Mutation Gate.
+`observe()` receives neither `definition` nor any ID/expected field. The test
+must first forge Producer `killed=True/status=pass` and prove it cannot become
+an `ObservedRejection`. It also poisons the Catalog expected code and proves
+that Observer output is unchanged. A digest change, caller-built observation
+or Producer result without the privately issued original rejection is not an
+observation. Formal pairing and Gate recomputation remain Task 10 work.
 
-- [ ] **Step 3: Implement immutable copy-on-write mutation**
+- [ ] **Step 5 / Task 9B2: Complete immutable copy-on-write mutation**
 
 Each Mutation copies its target into a new temporary root, applies the closed
 implementation selected by `mutation_id`, runs the actual v2
-Validator/Verifier and records raw `mutation_input`, target/input digests and
-the original rejection fact. It never mutates the primary run and never writes
+Validator/Observer and records a test-local diagnostic view of raw
+`mutation_input`, target/input digests and privately issued observation. It
+never mutates the primary seed, never publishes a Formal fact and never writes
 derived pass/killed state back into the Authority Catalog.
 
-- [ ] **Step 4: Run all Mutation tests**
+- [ ] **Step 6 / Task 9B2: Run all Mutation tests**
 
 Run:
 
@@ -2520,17 +2725,23 @@ PYTHONDONTWRITEBYTECODE=1 \
 PYTHONPATH=experiments/generic-harness-benchmark/runner \
 python3 -m unittest discover \
   -s experiments/generic-harness-benchmark/tests \
-  -p 'test_mutations_v2.py' -v
+  -p 'test_*v2.py' -v
 ```
 
-Expected: every Critical Mutation is killed by its declared rejection path.
+Expected: 82/82 privately issued in-memory observations are established by
+their native rejection paths while `mutation_integrity=blocked`; no Formal
+Gate, Claim or Attestation is issued.
 
-- [ ] **Step 5: Commit the Mutation suite**
+- [ ] **Step 7 / Task 9B2: Commit the complete Mutation suite**
 
 ```bash
 git add experiments/generic-harness-benchmark/calibration/v2/critical-mutations.json \
   experiments/generic-harness-benchmark/runner/calibration/mutations_v2.py \
-  experiments/generic-harness-benchmark/tests/test_mutations_v2.py
+  experiments/generic-harness-benchmark/runner/verifier/mutation_observer.py \
+  experiments/generic-harness-benchmark/runner/verifier/verifier_b.py \
+  experiments/generic-harness-benchmark/tests/test_mutations_v2.py \
+  experiments/generic-harness-benchmark/tests/test_mutation_observer_v2.py \
+  experiments/generic-harness-benchmark/tests/test_verifier_b_v2.py
 git commit -m "test(ghb): harden calibration mutation coverage"
 ```
 
@@ -2539,25 +2750,95 @@ git commit -m "test(ghb): harden calibration mutation coverage"
 ### Task 10: Orchestrate the v2 zero-model deterministic lane
 
 **Files:**
-- Create: `experiments/generic-harness-benchmark/runner/calibration/v2_lane.py`
+- Modify: `experiments/generic-harness-benchmark/runner/calibration/v2_lane.py`
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/_formal_records.py`
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/evaluator_a.py`
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/evidence.py`
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/sandbox.py`
 - Modify: `experiments/generic-harness-benchmark/runner/verifier/verifier_b.py`
-- Create: `experiments/generic-harness-benchmark/tests/test_phase1a_v2.py`
+- Modify: `experiments/generic-harness-benchmark/schemas/v2/trial-evidence.schema.json`
+- Modify: `experiments/generic-harness-benchmark/tests/test_phase1a_v2.py`
 - Modify: `experiments/generic-harness-benchmark/tests/test_evaluator_a_v2.py`
 - Modify: `experiments/generic-harness-benchmark/tests/test_evidence.py`
 - Modify: `experiments/generic-harness-benchmark/tests/test_formal_namespace_v2.py`
 - Modify: `experiments/generic-harness-benchmark/tests/test_sandbox_v2.py`
+- Modify: `experiments/generic-harness-benchmark/tests/test_schema_v2.py`
 - Modify: `experiments/generic-harness-benchmark/tests/test_verifier_b_v2.py`
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/cli.py`
 
 **Interfaces:**
 - Consumes: frozen v2 contracts, the compiled pre-Suite Instrument Policy, a
   non-existent external campaign `state_root` and a separate external
-  report/Attestation root.
+  report/Attestation root; it reuses the Task 10M target-profile materializer
+  but rematerializes clean targets and never imports scaffold facts or digests.
 - Produces: `run_phase1a_v2(...) -> Phase1AHardeningReport` and `verify_phase1a_v2(...)`.
+
+Task 10 is the first Formal Mutation publisher. Its B-owned
+`VerifierMutationSink` accepts only a one-use private `ObservedRejection`, a
+held `RunLease` and the held source/target/delta/input digests. It consumes the
+observation exactly once and writes the exact two persisted leaves directly;
+the Producer never receives a writable fact payload and caller-provided
+`actual_rejection_code` is rejected. Cross-Run, replayed, copied, stale-
+implementation and direct low-level writes fail closed. The persisted fact
+binds Observer input and implementation closure, baseline/mutated target,
+delta, Run, mutation input and vector digests. The Sink, Observer,
+normalization table and allowlisted SUT dependency digests are bound into the
+Verifier B implementation identity and Suite. The final Verifier replays the
+typed observation from held immutable inputs, checks the persisted pair,
+frozen Catalog order and implementation binding, and does not trust Producer
+`killed/status/pass`.
+
+Task 10 rematerializes all target profiles. It must not copy a Task 10M
+scaffold fact or digest into the Outer Campaign. The Outer Campaign is the
+only layer allowed to publish Mutation facts or make `mutation-integrity`
+pass. For every vector, one process executes this exact atomic order:
+
+```text
+rematerialize clean target
+→ apply_closed_mutation
+→ observe with the frozen Observer implementation
+→ sink.consume once under the held RunLease
+→ publish the exact pair
+```
+
+Task 9B2 observations prove the frozen implementation; they are not persisted
+capabilities and cannot be reused by Task 10.
+
+The existing two leaf kinds are extended rather than adding a Schema or leaf
+kind. Their exact payloads are:
+
+```text
+mutation_input:
+  category
+  mutation_id
+  vector_id
+  target_role
+  target_envelope
+  baseline_target_digest
+  mutated_target_digest
+  delta_digest
+  observer_input_digest
+  sut_implementation_digest
+
+verifier_execution_fact:
+  mutation_id
+  vector_id
+  mutation_input_digest
+  actual_rejection_code
+  observer_implementation_digest
+  observer_result_digest
+  run_lease_digest
+```
+
+`target_envelope` is the closed canonical tagged-union value needed for B to
+rerun the same SUT; it is not a free-form mapping or Artifact path. Schema,
+Evidence and Verifier tests reject missing/extra fields, a non-canonical
+envelope, digest drift, stale Observer/SUT closure, cross-Run use and a second
+consume. Verifier B reruns the Observer from this held immutable input and
+requires the recomputed code, persisted code and frozen Catalog expectation to
+agree. Tests also prove each Formal target validator is on the real
+`verify_generation_evidence()` or `verify_and_build_attestation()` call path,
+not a test-only parallel helper.
 
 - [ ] **Step 1: Write end-to-end failure-first tests**
 
@@ -2738,12 +3019,7 @@ PYTHONDONTWRITEBYTECODE=1 \
 PYTHONPATH=experiments/generic-harness-benchmark/runner \
 python3 -m unittest discover \
   -s experiments/generic-harness-benchmark/tests \
-  -p 'test_crosswalk_v2.py' -v
-PYTHONDONTWRITEBYTECODE=1 \
-PYTHONPATH=experiments/generic-harness-benchmark/runner \
-python3 -m unittest discover \
-  -s experiments/generic-harness-benchmark/tests \
-  -p 'test_phase1a_v2.py' -v
+  -p 'test_*v2.py' -v
 ```
 
 Expected: PASS with zero model calls and all three Phase 1B blockers.
@@ -2752,11 +3028,19 @@ Expected: PASS with zero model calls and all three Phase 1B blockers.
 
 ```bash
 git add experiments/generic-harness-benchmark/runner/calibration/v2_lane.py \
+  experiments/generic-harness-benchmark/runner/calibration/_formal_records.py \
+  experiments/generic-harness-benchmark/runner/calibration/evaluator_a.py \
   experiments/generic-harness-benchmark/runner/calibration/evidence.py \
   experiments/generic-harness-benchmark/runner/calibration/sandbox.py \
+  experiments/generic-harness-benchmark/runner/verifier/verifier_b.py \
+  experiments/generic-harness-benchmark/schemas/v2/trial-evidence.schema.json \
   experiments/generic-harness-benchmark/runner/calibration/cli.py \
+  experiments/generic-harness-benchmark/tests/test_evaluator_a_v2.py \
   experiments/generic-harness-benchmark/tests/test_evidence.py \
+  experiments/generic-harness-benchmark/tests/test_formal_namespace_v2.py \
   experiments/generic-harness-benchmark/tests/test_sandbox_v2.py \
+  experiments/generic-harness-benchmark/tests/test_schema_v2.py \
+  experiments/generic-harness-benchmark/tests/test_verifier_b_v2.py \
   experiments/generic-harness-benchmark/tests/test_phase1a_v2.py
 git commit -m "feat(ghb): run hardened zero-model calibration v2"
 ```

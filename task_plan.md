@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–8、Task 9A 与 Task 10P complete；10P 冻结 12-row Crosswalk、122-slot Case Matrix、985-entry legal-max capacity 与 exact Authority 版本，并经三路复核无 blocker/major；当前进入 9B→10→11 |
+| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–8、Task 9A 与 Task 10P complete；实现顺序冻结为 `9B1→10M→9B2→10 remainder→11`，9B 只产内存观察、10M 只产不可发证 SeedSet、Task 10 才发布 Formal Mutation 事实 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -138,4 +138,4 @@
 
 ## Next Action
 
-执行 Task 9B：在已冻结的 50-row/82-vector Catalog 和 Task 10P Validator 上按 TDD 实现真实 mutator/observer；每个向量必须到达实际拒绝路径，不生成 Gate/Claim/Attestation。完成独立复核后进入 `Task 10 remainder→11`，Phase 1B 和模型 Trial 继续禁止。
+执行 Task 9B1：先覆盖已有真实 seam 的 25 rows/32 vectors；再由 Task 10M 物化不可发证 target-profile SeedSet，Task 9B2 补齐 82/82 内存观察，Task 10 remainder 才经 B-owned Sink 发布 Formal 事实。Phase 1B 和模型 Trial 继续禁止。
