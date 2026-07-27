@@ -269,6 +269,7 @@ class MutationCatalogV2Tests(unittest.TestCase):
         malformed: list[tuple[str, object]] = []
         for field_name, value in (
             ("schema_version", 1),
+            ("schema_version", 2.0),
             ("suite_generation", "ghb-calibration-v1"),
         ):
             changed = deepcopy(payload)

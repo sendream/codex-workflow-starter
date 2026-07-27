@@ -181,7 +181,10 @@ def load_mutation_catalog(path: Path) -> tuple[MutationDefinition, ...]:
     if frozenset(raw) != _CATALOG_FIELDS:
         raise _fail("Critical Mutation Catalog keys are not exact")
     if (
-        raw["schema_version"] != _SCHEMA_VERSION
+        not (
+            type(raw["schema_version"]) is int
+            and raw["schema_version"] == _SCHEMA_VERSION
+        )
         or raw["suite_generation"] != _SUITE_GENERATION
     ):
         raise _fail("Critical Mutation Catalog generation is invalid")

@@ -680,7 +680,10 @@ def _validate_mutation_catalog(
     )
     rows = catalog["mutations"]
     if (
-        catalog["schema_version"] != 2
+        not (
+            type(catalog["schema_version"]) is int
+            and catalog["schema_version"] == 2
+        )
         or catalog["suite_generation"] != "ghb-calibration-v2"
         or not isinstance(rows, list)
         or len(rows) != 50

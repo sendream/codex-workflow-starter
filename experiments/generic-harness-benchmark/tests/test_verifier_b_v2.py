@@ -2164,6 +2164,9 @@ class VerifierBV2Tests(unittest.TestCase):
         result_bearing = mutation_catalog_payload()
         result_bearing["mutations"][0]["killed"] = True
         invalid_catalogs["result_bearing_row"] = result_bearing
+        float_schema_version = mutation_catalog_payload()
+        float_schema_version["schema_version"] = 2.0
+        invalid_catalogs["float_schema_version"] = float_schema_version
 
         for mutation, catalog in invalid_catalogs.items():
             with self.subTest(mutation=mutation):

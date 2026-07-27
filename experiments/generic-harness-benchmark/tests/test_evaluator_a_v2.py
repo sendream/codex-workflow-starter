@@ -750,6 +750,12 @@ class EvaluatorAV2Tests(unittest.TestCase):
             for role in sorted(values)
         )
 
+    def test_mutation_catalog_requires_integer_schema_version(self) -> None:
+        catalog = mutation_catalog()
+        catalog["schema_version"] = 2.0
+        with self.assertRaises(evaluator_a.EvaluatorAContractError):
+            evaluator_a._validate_mutation_catalog(catalog)
+
     def predicate_registry(self) -> dict[str, object]:
         bindings = predicates.registry_bindings()
         return {

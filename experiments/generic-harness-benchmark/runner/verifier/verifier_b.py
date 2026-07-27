@@ -2780,7 +2780,10 @@ def _validate_nonpolicy_authority(
     catalog = values["critical_mutation_catalog"]
     _exact(catalog, _MUTATION_CATALOG_FIELDS, "Critical Mutation catalog")
     if (
-        catalog["schema_version"] != 2
+        not (
+            type(catalog["schema_version"]) is int
+            and catalog["schema_version"] == 2
+        )
         or catalog["suite_generation"] != "ghb-calibration-v2"
         or not isinstance(catalog["mutations"], list)
     ):
