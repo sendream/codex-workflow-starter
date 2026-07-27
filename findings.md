@@ -56,6 +56,7 @@
 | P-F45 | Task 8 即使修复后 403/403 全绿，仍可用单 Run/任意 Gate、未杀死 Mutation、被撤销 v2 或 placeholder Runtime 获得 Attestation；同时所有 Gate×Run 的笛卡尔积没有可执行 applicability，且 Evidence 层错误拒绝合法 excluded/replacement。 | `b51a0d1/cfdc9dd` 两轮独立审查；原 reviewer 的真实 Attestation/Closure 复现；Assurance 与 scope/cost 两路 blocker reviewer 交叉核验 | Task 4A 单 FD协议不变；Hardening 新增 §3.2.4、§5.7、§7.4 和 §9.1.1，Policy 内嵌 pre-Suite logical slots 与 exact Generation Gate；Tasks 8–10 按新 RED 矩阵继续 |
 | P-F46 | 9 字段 CrosswalkDecision 只保存派生结论；若 excluded source 没有同 Run 原始失败事实，Producer 可把 Candidate failure 伪装成 Infra 并获取 replacement，Verifier B 无法独立重算。 | Task 8 Batch 5 RED 设计阻塞；Assurance 与 scope/cost 两路多 Agent 复核 | 不改 Decision/Schema/leaf/Authority；复用 Host-owned negative `process_exit_fact` 普通 Run Artifact，B 按 `raw fact → v2 provenance row → event class → 9-field Decision` 重算；Task 8 手工 Fixture，Task 10 实现 exact Session-issued Producer |
 | P-F47 | 50-row Mutation 表未冻结 row 内 vector，Task 8 又只接受每 Run 一对证据；Task 9 的 Crosswalk/Arm-policy vectors 还依赖 Task 10 才有的真实 Validator，直接执行会造成 subset 自证和 9→10 循环。 | Task 9/10 两路预审 + Task 8 实现者接口复核 | 保持 50 rows/slots，冻结 82 ordered vectors 并在同 Run 逐对重算；把 Task 10 纯 Crosswalk/Case-Arm/capacity 合同拆为 10P 前置，之后再实施 Task 9 |
+| P-F48 | `28d03a9` 虽有 432/432 回归证据，仍可用 `40 generated + 0 critical adversarial + 50 mutation` 签发 Attestation，Runtime 还能夹带 `--ro-bind / /host-root`；B 只比较 A 自报 status，opaque source digest 也无法证明 Case/Arm/Oracle 语义。 | Task 8 assurance、scope/cost 与合同综合三路只读审查；两路实际复现 90-Run Attestation 与扩权 argv | 不新增 Authority role/Schema/FD/DSL；把四类 canonical source 收敛到 Host-only Instrument Policy，B 重建 40+32+50 与 descriptor；Runtime argv exact compile；A 保存完整 canonical result，B 全量重算比较；补 graph/schema exactness |
 
 ## Decisions
 
@@ -80,6 +81,7 @@
 | P-D17 | Task 8 applicability 只进入既有 Instrument Policy 的 `campaign_requirements`，以无未来 `run_id` 的 logical slot 和 reservation descriptor 映射；六个 Generation Gate 由 B 固定，completed/included/excluded/replacement 单独建模。 | 关闭 Producer 缩小合取、空 Gate 真空通过和合法 Infra replacement 被误拒，同时不新增 leaf、Authority、Schema、FD、DSL 或 v2.5。 |
 | P-D18 | replacement provenance 复用既有 `process_exit_fact` 的负向 exact payload，并作为 source Run 的普通 Artifact；CrosswalkDecision 保持 9 字段，Task 10 的 Host builder 不接受调用方自填 failure。 | 同时满足原始 Host 证据、低迁移成本与单 FD/四 Schema/六叶子冻结边界；正常无替换 Campaign 不增加运行税。 |
 | P-D19 | Mutation Campaign 固定 50 logical slots/82 vectors；Task 10P 是 Task 10 的纯合同切片而非新增顶层 Task，执行顺序改为 8→10P→9→10 remainder→11。 | 既逐向量保留真实拒绝证据，又避免 82 个 Run/文件和 Task 9 手工伪造 Crosswalk/Arm 判定；不新增 Schema、Authority、leaf 或模型调用。 |
+| P-D20 | Task 8 的最终语义闭包采用“既有 Policy 内嵌 source authorities + B-owned Case/descriptor/runtime/A-result 重算”，不把 Task 10P 列为新的可信黑盒。 | 摘要闭包只能证明 Producer 声明自洽；把 canonical data-only bytes交给 B 可在不扩展平台对象的前提下证明 Case/Arm/Oracle 与 Sandbox 语义。 |
 
 ## External Evidence Check
 
@@ -91,7 +93,7 @@
 ## Deferred Risks
 
 - Task 1 formal directory layout 暂停：同 UID Host tamper 威胁与无特权目录 API 不相容。
-- Tasks 0–7 已完成；Task 8 两轮实现均被独立审查阻塞，Campaign/Generation Gate/Authority/replacement 勘误已沉淀，下一步按新 RED 矩阵继续 Task 8。
+- Tasks 0–7 已完成；Task 8 第三轮实现 `28d03a9` 仍被 90-Run Attestation、Runtime 扩权 argv、A status 自报与 source opaque digest 阻塞，P-D20 已冻结最小语义闭包，下一步继续 RED→GREEN。
 - Workspace file-count Host monitor 是本地实验控制，不构成恶意内核或完整 DoS 保证。
 - 四个 Critical Oracle 的 I2 复核仍未发生。
 - Evaluator/Verifier/Sandbox/其余 Task 未获得组织独立审阅，因此全局 M0 固定为 false。

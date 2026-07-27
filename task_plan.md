@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–7 complete；Task 8 正关闭 replacement provenance 与 50-row/82-vector Gate；Task 9/10 预审发现循环依赖，已将 Task 10 纯合同切片 10P 前置，顶层 Task 数不变 |
+| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–7 complete；Task 8 第三轮复核发现 90-Run Attestation、Runtime argv 扩权、A status 自报与 opaque source digest，正按 P-D20 做语义闭包；随后执行 10P→9→10→11 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -117,6 +117,7 @@
 | task-7-fix-round-3-rereview | `a1f67d0` | approve | exact execution + private seal、Pending Snapshot、SessionCloseFact、closed-clean finalization 与所有 close failure 均闭合；focused 88/88、主线程 full 370/370 | Task 7 complete；进入 Task 8 |
 | task-8-implementation-review | `b51a0d1` | block | 2 Critical + 4 Important：部分 Run/空 trajectory 自证、Closure parity、Predicate/I2/Claim identity 漂移；独立快照 full 393/393 仍未覆盖这些语义漏洞 | 原实现代理按真实 RED 修复 |
 | task-8-fix-round-1-rereview | `cfdc9dd` | block | 原六项主体关闭，但任意单 Run/Gate、`killed=false`、revoked v2、placeholder Runtime 仍可 Attest；Policy 无 Gate applicability，合法 excluded/replacement 被误挡 | 两路多 Agent blocker review 后窄修 Hardening §3.2.4/§5.7/§7.4 与 Tasks 8–10；继续 Task 8 TDD |
+| task-8-fix-round-2-rereview | `28d03a9` | block | 432/432 仍未覆盖 exact 32 adversarial、Runtime argv 完整闭包、A/B canonical result 与 source semantic Authority；实际可用 90 Runs 或额外 Host root bind 到达 Attestation | 三路复核后冻结 §3.2.5/Task 8 Step 5A；继续同 Task TDD，不进入 Task 10P |
 
 ## Final Evidence Ledger
 
@@ -132,4 +133,4 @@
 
 ## Next Action
 
-继续 Task 8 TDD，闭合 Host negative provenance、50-row/82-vector exact Gate 和 data-only mutation seam；随后按 `10P→9→10 remainder→11` 执行，Phase 1B 和模型 Trial 继续禁止。
+继续 Task 8 Step 5A TDD：闭合 exact 122-slot、Policy source Authority、Runtime argv、A/B canonical result 与 graph/schema exactness；复核通过后按 `10P→9→10 remainder→11` 执行，Phase 1B 和模型 Trial 继续禁止。

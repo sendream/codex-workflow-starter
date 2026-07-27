@@ -2111,6 +2111,54 @@ accepts Producer result/status/killed. Generation aggregation invokes it for
 every vector in frozen order and rejects missing, duplicate, extra, reordered
 or cross-ID evidence.
 
+- [ ] **Step 5A: RED and implement the Task 8 semantic-closure correction**
+
+The scoped rereview of `28d03a9` reproduced an Attestation with only
+`40 generated + 50 mutation` Runs and accepted an injected
+`--ro-bind / /host-root`. It also proved that stored Evaluator A candidates
+only compare Producer-written status lists. Before Step 6, add RED tests for:
+
+- missing/duplicate/extra/reordered `4×4×2` Critical Adversarial slots;
+- arbitrary generated/adversarial descriptor with a matching Reservation;
+- missing, duplicate, reordered or digest-drifted `source_authorities`;
+- Public/Arm/Oracle Case mismatch, Arm mode/policy/resource drift and hidden
+  Oracle Case mismatch;
+- Runtime extra bind/flag/setenv/executable, missing `--cap-drop ALL`,
+  Suite bwrap/python mismatch, resource/systemd drift;
+- fabricated Schema Family digest or Schema bytes;
+- graph Predicate input missing `steps` or `links`;
+- stored A result with changed actual boolean, leaf order, Authority digest,
+  reason, Claim result, object digest or only a forged `status=pass`.
+
+Keep `source_authorities` inside the existing Host-only Instrument Policy.
+Do not add an Authority role, Schema, leaf kind, FD, DSL or Candidate mount.
+Both sides parse the same data-only shape independently. Verifier B recomputes
+the exact Case Matrix and descriptors defined by design §3.2.5; Task 10P later
+produces these bytes but is not trusted to prove them.
+
+This correction may additionally modify only
+`runner/calibration/predicates.py` and `tests/test_predicates.py` to make the
+A-side graph parser reject missing `steps/links`; it must not change the
+closed Predicate ID set or expression language.
+
+Verifier B independently compiles the complete `bwrap_argv` from Runtime
+Closure fields and requires token-for-token equality. It binds Suite
+`bwrap_path/bwrap_digest/python_executable_path/python_executable_digest` to
+the corresponding Runtime records and validates exact resource constants.
+
+Evaluator A gains a canonical full-result serializer. The Formal candidate
+Artifact stores the complete ordered Gate/Claim result plus Run/slot/Suite/
+Policy/Authority bindings. Verifier B rebuilds the A-side canonical values
+from held raw leaves and Authority bytes; `gate_statuses` and `claim_statuses`
+are removed as a trust source.
+
+Task 8 may unit-test replacement Crosswalk recomputation with hand-built exact
+raw facts. No public lane Producer exists until Task 10; production
+orchestration therefore cannot create a replacement Campaign yet. Do not add
+a Task-stage switch to Verifier B: it accepts only complete exact evidence and
+fails closed when that evidence is absent. Likewise, Task 8 mutation helpers
+are calibration seams, not evidence that Task 9 observers have executed.
+
 - [ ] **Step 6: Rebuild Claim and external Attestation from B only**
 
 `instrument_integrity` is the conjunction of every non-empty required Gate, including revocation, runtime/resource, safe snapshot, Broker, Crosswalk, independent Oracle, Mutation, source closure, redaction, retention and A/B agreement. Any false/missing/inconclusive/invalid Gate prevents a valid Bundle.
@@ -2190,7 +2238,8 @@ git commit -m "feat(ghb): independently verify calibration claims"
 - Consumes: frozen Public Specs、Arm Treatments、Independent Oracles、
   Runtime/Policy/Schema/Predicate/Mutation Authority and Formal limits.
 - Produces: data-only v2 Crosswalk classifier、Case Matrix、Arm-equivalence
-  result、Authority aggregate digests and capacity result.
+  result、the exact existing-Policy `source_authorities` aggregates and
+  capacity result.
 - Prohibits: Run reservation、Candidate/Sandbox execution、Formal publish、
   report、Claim or Attestation.
 
@@ -2224,6 +2273,9 @@ The Case Matrix is deterministic:
   resource and environment contracts except the declared treatment;
 - missing/duplicate/extra Case, Arm mode/policy drift and digest mismatch fail
   before reservation.
+- Task 10P serializes the canonical source aggregates but does not define
+  their truth: Evaluator A and Verifier B independently parse the same
+  Policy bytes, and B recomputes all 122 slot descriptors.
 
 - [ ] **Step 3: Implement pure Authority digest and capacity preflight**
 

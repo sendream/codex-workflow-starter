@@ -8,7 +8,7 @@
 - Phase 1A v2 implementation: `task-8-verifier-b`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 完成 Task 8 provenance + 82-vector Gate；随后执行 Task 10P 纯合同切片，再进入 Task 9。
+- Next Action: 完成 Task 8 Step 5A 语义闭包并独立复核；随后执行 Task 10P 纯合同切片，再进入 Task 9。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | in_progress | Tasks 0–7 complete；Task 8 正关闭 replacement raw provenance 与 50-row/82-vector Gate；Task 10P 已前置解除 Task 9 真实 Validator 循环 |
+| implementation | in_progress | Tasks 0–7 complete；Task 8 `28d03a9` 复核阻塞，正关闭 exact 122-slot、Runtime argv、A/B canonical result 与 source semantics；Task 10P/9/10/11 继续后置 |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 
@@ -107,13 +107,15 @@
 | Task 8 campaign amendment | pass | Hardening §3.2.4/§5.7/§7.4/§9.1.1 与计划 Tasks 8–10 已同步；下一步按 reviewer RED 矩阵实现 |
 | Task 8 replacement provenance amendment | pass | 不改 9 字段 Decision、Schema、leaf 或单 FD；Host negative `process_exit_fact` 作为同 Run 原始 provenance，B 独立重算 v2 row/event/Decision；Task 10 实现 exact Session-issued Producer |
 | Task 9/10 dependency review | pass | 两路只读预审 + Task 8 实现接口复核一致：50 rows 下冻结 82 vectors；Task 10P 先落真实 Crosswalk/Case-Arm/capacity 合同，再实施 Task 9 |
+| Task 8 fix round 2 | needs-fixes | `28d03a9`；focused 25/25 + 61/61、full 432/432；独立复核仍实际复现 90-Run Attestation、额外 Host root bind，并识别 A status 自报与 source opaque digest |
+| Task 8 semantic-closure review | pass | assurance、scope/cost、合同综合三路完成；采用既有 Policy 内嵌四类 canonical source、B-owned 122-slot/descriptor、exact Runtime argv 与完整 A/B canonical result，不新增 Schema/Authority role/FD/DSL |
 
 ## Requirement Reconciliation
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
 | P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Tasks 0、2、3 complete，Fresh Executor 及 residual history 经独立复审通过 | satisfied-through-task-3 |
-| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–7 完成；Task 8 需按 Campaign 勘误关闭 Authority/Generation Gate/applicability/replacement 后才可完成 | in-progress-task-8 |
+| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–7 完成；Task 8 需按 P-D20 关闭 source semantics、122-slot、Runtime argv 与 A/B complete result 后才可完成 | in-progress-task-8 |
 | P7 | 保持低税、后置平台和 Phase 1B | 边界持续生效 | enforced |
 | P8 | TDD、文件、接口、命令、预期、commit | 方案 1 已启动 | implementation-in-progress |
 

@@ -477,6 +477,105 @@ Candidate-caused timeout、crash、resource bloat、非法输出或 Candidate
 诱发的 infra-shaped failure 必须保留为 primary negative outcome，禁止
 进入 excluded/replacement。
 
+### 3.2.5 Task 8 语义闭包勘误
+
+Task 8 的独立复核证明：只在 Suite 中保存四个 opaque aggregate digest，
+仍不足以让 Verifier B 独立证明 Case、Arm、Oracle 与 Sandbox 合同。为避免
+把 Task 10P 变成新的不可审计 TCB，本 generation 将四类 canonical、
+data-only source 收敛到既有、Host-only 的 Instrument Policy：
+
+```text
+source_authorities
+  task_public_spec
+  arm_treatment
+  independent_oracle
+  sandbox_contract
+```
+
+这不是新的 Authority role、Schema、leaf kind 或 Candidate 输入。每一类
+source 使用相同 exact-key 聚合：
+
+```text
+aggregate_version = 1
+entries = [
+  {
+    relative_path,
+    content_digest,
+    content
+  }
+]
+```
+
+`entries` 必须按 `relative_path` 字节序严格排序且非空；路径必须是规范化
+相对路径，禁止绝对路径、`..`、重复和别名。Verifier B 独立验证：
+
+```text
+content_digest == canonical_digest(content)
+aggregate_digest
+  == canonical_digest({
+       aggregate_version,
+       entries: [{relative_path, content_digest}, ...]
+     })
+```
+
+四个 `aggregate_digest` 分别逐字等于 Suite 已有的
+`task_public_spec_digest`、`arm_treatment_digest`、
+`independent_oracle_digest` 与 `sandbox_contract_digest`。Sandbox entry
+的 `content` 还必须与独立 `runtime_closure` Authority canonical bytes
+完全相同。Instrument Policy 与这些 source 均不得挂载进 Candidate 域。
+
+Verifier B 从 source bytes 独立重建唯一 Case Matrix：
+
+- Public Spec 与 Arm Treatment 各精确覆盖 8 个 Task；
+- Critical Task 精确为 `K-O04/K-C02/K-C03/K-C04`，每个具有
+  `positive/negative/isomorphic/adversarial` 四个 Case；
+- 其余 Task 只具有 `reference` Case；
+- 每个 Arm Treatment 精确覆盖五个 Arm，并重新计算
+  `treatment_bundle_digest`；
+- Independent Oracle 的 Task、Case、vector kind 必须与 Public Spec
+  一一对应；
+- 同 Task 五个 generated Arm 使用同一个 Case、channel mode、Broker
+  policy、tool/resource/environment/Sandbox 合同，只有声明的 treatment
+  bundle 可以不同。
+
+`generated_episode` 的 Case 选择固定为：Critical Task 使用 `positive`，
+其他 Task 使用 `reference`。`critical_adversarial` 的有序集合固定为：
+
+```text
+K-O04, K-C02, K-C03, K-C04
+× positive, negative, isomorphic, adversarial
+× known_good, known_bad
+= 32 slots
+```
+
+前两类 slot 的 descriptor 均由 Verifier B 用下列 canonical 对象独立
+重算；Policy 与 Run Reservation 只能提供待比较值：
+
+```text
+descriptor_version
+cohort
+task_id
+case_id
+arm
+public_spec_content_digest
+arm_treatment_content_digest
+treatment_bundle_digest
+independent_oracle_content_digest
+sandbox_contract_digest
+```
+
+因此正式 primary Campaign 精确为 `40 + 32 + 50 = 122` logical slots；
+缺失、重复、额外、错 Case/Arm、opaque 任意 descriptor 或 source aggregate
+漂移均使 `campaign-completeness` non-pass。
+
+Runtime Closure 也必须是 exact closure。Verifier B 从 canonical mount、
+environment、FD、runtime 与 resource 模型独立编译完整 `bwrap_argv`，
+逐 token 比较声明值，并把 Suite 的 bwrap/python path 与 digest 绑定到
+Runtime inventory。额外挂载、额外 `--setenv`、重复目标、命令前缀、
+缺失 `--cap-drop ALL` 或资源字段漂移一律无效。Schema Family row 必须
+携带 canonical Schema bytes，Verifier B 重新计算 digest 并与本 generation
+冻结的四个 Schema 摘要比较；仅有格式正确的任意摘要不构成 Authority。
+
 ### 3.3 M0 拆分
 
 新报告必须分别记录：
@@ -912,6 +1011,34 @@ Evaluator A 负责从叶子 Artifact 生成 Gate/Claim 候选结果；Verifier B
 
 最终 Phase 1A 报告只消费 Verifier B 的结果。Evaluator A 的自报结果只用于差异诊断；A/B 不一致时结果为 `invalid`，不得择优。
 
+Formal 中的 Evaluator A candidate 不得再压缩为
+`gate_ids + gate_statuses`。每个 effective included Run 必须保存 A 的完整
+canonical data-only result，至少绑定：
+
+```text
+run_id
+slot_id
+trial_descriptor_digest
+suite_manifest_digest
+instrument_policy_digest
+authority_tree_digest
+ordered Gate results
+ordered Claim results
+evaluator_a_implementation_digest
+object_digest
+```
+
+每个 Gate result 必须包含 predicate/expression、ordered raw leaf digest、
+Authority input digest、actual boolean、status、reason 与自身摘要；Claim
+必须包含有序 Gate refs、status、reason 与摘要。Verifier B 从 held raw
+leaves 和 Authority bytes 独立重建上述全部字段，再做 canonical equality；
+只比较 Producer 自报的 ID 或 status 列表不能使
+`evaluator-verifier-agreement` 通过。
+
+图类 Predicate 的输入必须显式具有 `steps` 和 `links`；显式空图合法，
+缺失字段只能是 invalid，不能被解释成“证明不存在”。Evaluator A 与
+Verifier B 均遵守该规则。
+
 ### 5.3 Instrument Claim
 
 删除 `instrument-pass` 合成 Evidence。
@@ -1030,7 +1157,10 @@ CrosswalkDecision。对每个 excluded source，Verifier B 必须从同 Run 唯�
 零行/多行匹配、raw Fact 与 Decision 漂移，或 Candidate/Kernel origin 被
 标为可 replacement，均使 Gate non-pass。没有 excluded/replacement 的普通
 Campaign 不需要负向 Fact，并可独立通过本 Gate。Task 10 的 Host Producer
-尚未落地前，任何非空 excluded/replacement Campaign 必须 fail-closed。
+尚未落地前，正式 lane 编排不得构造非空 excluded/replacement Campaign。
+Task 8 的 Verifier contract 单元测试可以使用手工 exact raw fact 校准重算
+和 Run 代数，但它不构成可运行的公共 Producer；缺少 exact raw fact 的正式
+Campaign 仍必须 fail-closed。
 
 `mutation-integrity` 的实际结果必须由 `mutation_input` 与 Host/Verifier
 捕获的原始拒绝事实重新计算，再与 Catalog 的 expected rejection
