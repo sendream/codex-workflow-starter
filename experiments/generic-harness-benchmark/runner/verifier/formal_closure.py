@@ -572,7 +572,7 @@ def _run_binding(
     return run_id
 
 
-def _validate_crosswalk(value: object) -> None:
+def _validate_crosswalk(value: object) -> Mapping[str, object]:
     mapping = _mapping(value, "CrosswalkDecision")
     _exact(mapping, _CROSSWALK_FIELDS, "CrosswalkDecision")
     if (
@@ -585,13 +585,55 @@ def _validate_crosswalk(value: object) -> None:
             "infra_invalid",
             "inconclusive",
         }
+        or mapping["invalidity_reason"]
+        not in {
+            "none",
+            "task_fixture_invalid",
+            "oracle_invalid",
+            "grader_invalid",
+            "runner_invalid",
+            "provider_invalid",
+            "infrastructure_invalid",
+            "integrity_invalid",
+            "unresolved",
+        }
         or mapping["execution_validity"]
         not in {"valid", "invalid", "inconclusive"}
         or mapping["outcome_validity"]
         not in {"valid", "invalid", "inconclusive"}
+        or mapping["episode_judgment"]
+        not in {"pass", "fail", "infra_invalid", "inconclusive"}
+        or mapping["outcome_inclusion"]
+        not in {
+            "primary",
+            "excluded",
+            "diagnostic_only",
+            "profile_dependent",
+        }
+        or mapping["cost_inclusion"]
+        not in {
+            "primary",
+            "excluded",
+            "diagnostic_only",
+            "profile_dependent",
+        }
+        or mapping["trajectory_inclusion"]
+        not in {
+            "primary",
+            "excluded",
+            "diagnostic_only",
+            "profile_dependent",
+        }
         or type(mapping["replacement_allowed"]) is not bool
     ):
         _fail("CrosswalkDecision values are invalid")
+    if mapping["replacement_allowed"] and (
+        mapping["trial_status"] != "infra_invalid"
+        or mapping["outcome_inclusion"] != "excluded"
+        or mapping["cost_inclusion"] != "diagnostic_only"
+    ):
+        _fail("replacement-eligible CrosswalkDecision is contradictory")
+    return mapping
 
 
 def _validate_records(
@@ -605,6 +647,10 @@ def _validate_records(
     artifacts_by_run: dict[str, dict[str, _ReadEntry]] = {}
     run_indices: dict[str, _ReadEntry] = {}
     crosswalks: dict[str, _ReadEntry] = {}
+    crosswalks_by_run: dict[
+        str,
+        tuple[_ReadEntry, Mapping[str, object]],
+    ] = {}
     for name, read in entries.items():
         value = read.value
         reservation_match = _RESERVATION_NAME.fullmatch(name)
@@ -647,8 +693,11 @@ def _validate_records(
             ):
                 _fail("run Artifact id binding mismatch")
             if read.entry.role == "crosswalk_decision":
-                _validate_crosswalk(value["value"])
+                decision = _validate_crosswalk(value["value"])
+                if run_id in crosswalks_by_run:
+                    _fail("Run contains duplicate CrosswalkDecision Artifacts")
                 crosswalks[name] = read
+                crosswalks_by_run[run_id] = (read, decision)
             artifacts_by_run.setdefault(run_id, {})[name] = read
             continue
         if run_index_match:
@@ -735,10 +784,44 @@ def _validate_records(
         index["crosswalk_decision_entries"],
         "crosswalk_decision_entries",
     )
+    if tuple(ref["name"] for ref in crosswalk_refs) != tuple(
+        sorted(crosswalks)
+    ):
+        _fail("generation Crosswalk set does not match Closure")
     for ref in crosswalk_refs:
         actual = crosswalks.get(str(ref["name"]))
         if actual is None or not _ref_matches(ref, actual.entry):
             _fail("generation Crosswalk relation drifted")
+    if set(crosswalks_by_run) != set(run_indices):
+        _fail("generation Crosswalk Run coverage is not exact")
+    for run_id in included:
+        decision = crosswalks_by_run[run_id][1]
+        validity = _mapping(
+            run_indices[run_id].value["validity"],
+            "included Run validity",
+        )
+        if (
+            decision["outcome_inclusion"] != "primary"
+            or decision["execution_validity"]
+            != validity["execution_validity"]
+            or decision["outcome_validity"]
+            != validity["outcome_validity"]
+        ):
+            _fail("included Run and CrosswalkDecision disagree")
+    for run_id in excluded:
+        decision = crosswalks_by_run[run_id][1]
+        validity = _mapping(
+            run_indices[run_id].value["validity"],
+            "excluded Run validity",
+        )
+        if (
+            decision["outcome_inclusion"] != "excluded"
+            or decision["execution_validity"]
+            != validity["execution_validity"]
+            or decision["outcome_validity"]
+            != validity["outcome_validity"]
+        ):
+            _fail("excluded Run and CrosswalkDecision disagree")
 
     replacements = index["replacements"]
     if not isinstance(replacements, list):
@@ -760,6 +843,23 @@ def _validate_records(
         pairs.append((source, target))
     if tuple(pairs) != tuple(sorted(set(pairs))):
         _fail("replacement relation is not sorted and unique")
+    if len({source for source, _ in pairs}) != len(pairs):
+        _fail("replacement source Run is duplicated")
+    replacement_graph = {source: target for source, target in pairs}
+    for source, target in pairs:
+        if (
+            source not in excluded
+            or target not in included
+            or not crosswalks_by_run[source][1]["replacement_allowed"]
+        ):
+            _fail("replacement relation is not bound to eligible Runs")
+        seen: set[str] = set()
+        current = source
+        while current in replacement_graph:
+            if current in seen:
+                _fail("replacement relation contains a cycle")
+            seen.add(current)
+            current = replacement_graph[current]
 
     poisoned = index["poisoned_runs"]
     if not isinstance(poisoned, list):
@@ -806,7 +906,12 @@ def _verify_generation_closure_under_lock(
     handle: object,
     expected_generation: str,
     expected_suite_digest: str,
-) -> tuple[VerifiedGenerationClosure, dict[str, object], dict[str, object]]:
+) -> tuple[
+    VerifiedGenerationClosure,
+    dict[str, object],
+    dict[str, object],
+    dict[str, object],
+]:
     if (
         not isinstance(expected_generation, str)
         or _GENERATION.fullmatch(expected_generation) is None
@@ -877,6 +982,13 @@ def _verify_generation_closure_under_lock(
     if business_bytes > _LIMITS["max_total_bytes"]:
         _fail("Formal root business byte limit exceeded")
 
+    suite_roles = [
+        name
+        for name, read in reads.items()
+        if read.entry.role == "suite_manifest"
+    ]
+    if suite_roles != [suite_name]:
+        _fail("generation Closure must contain exactly one bound Suite")
     suite_read = reads[suite_name]
     if suite_read.entry.role != "suite_manifest":
         _fail("Suite entry role mismatch")
@@ -918,9 +1030,12 @@ def _verify_generation_closure_under_lock(
         verified_closure_digest=digest_value(payload),
         entries=entries,
     )
-    return closure, suite_read.value, {
-        name: read.value for name, read in reads.items()
-    }
+    return (
+        closure,
+        suite_read.value,
+        {name: read.value for name, read in reads.items()},
+        dict(index),
+    )
 
 
 def verify_generation_closure(
@@ -929,7 +1044,7 @@ def verify_generation_closure(
     expected_suite_digest: str,
 ) -> VerifiedGenerationClosure:
     with held_verification(handle):
-        closure, _, _ = _verify_generation_closure_under_lock(
+        closure, _, _, _ = _verify_generation_closure_under_lock(
             handle,
             expected_generation,
             expected_suite_digest,

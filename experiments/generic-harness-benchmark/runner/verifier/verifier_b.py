@@ -128,6 +128,12 @@ _FORBIDDEN_AUTHORITY_ROLES = frozenset(
 _POLICY_FIELDS = frozenset(
     {"schema_version", "suite_generation", "gates"}
 )
+_CLAIM_IDS_BY_TYPE = {
+    "instrument_integrity": "instrument-integrity",
+    "trajectory_complete_for_attribution": (
+        "trajectory-complete-for-attribution"
+    ),
+}
 _GATE_FIELDS = frozenset(
     {
         "gate_id",
@@ -397,6 +403,7 @@ class _GateResult:
     actual_boolean: bool | None
     status: str
     reason_codes: tuple[str, ...]
+    ordered_leaf_digests: tuple[str, ...]
     object_digest: str
 
 
@@ -508,11 +515,9 @@ def _validated_policy(value: object) -> tuple[Mapping[str, object], ...]:
             or gate_id in seen
             or not isinstance(gate["claim_id"], str)
             or not gate["claim_id"]
-            or gate["claim_type"]
-            not in {
-                "trajectory_complete_for_attribution",
-                "instrument_integrity",
-            }
+            or gate["claim_type"] not in _CLAIM_IDS_BY_TYPE
+            or gate["claim_id"]
+            != _CLAIM_IDS_BY_TYPE.get(gate["claim_type"])
             or gate["predicate_id"] not in predicates_v2.PREDICATE_IDS
             or type(gate["expected_boolean"]) is not bool
         ):
@@ -685,10 +690,12 @@ def _artifact_values(
     dict[str, list[dict[str, object]]],
     dict[str, Mapping[str, object]],
     dict[str, Mapping[str, object]],
+    dict[str, Mapping[str, object]],
 ]:
     leaves: dict[str, list[dict[str, object]]] = {}
     candidates: dict[str, Mapping[str, object]] = {}
     run_indices: dict[str, Mapping[str, object]] = {}
+    crosswalks: dict[str, Mapping[str, object]] = {}
     for raw in closure_values.values():
         value = _mapping(raw, "Formal record")
         record_type = value.get("record_type")
@@ -696,6 +703,20 @@ def _artifact_values(
             run_id = value.get("run_id")
             if isinstance(run_id, str):
                 run_indices[run_id] = value
+            continue
+        if (
+            record_type == "run_artifact"
+            and value.get("artifact_role") == "crosswalk_decision"
+        ):
+            run_id = value.get("run_id")
+            payload = value.get("value")
+            if (
+                not isinstance(run_id, str)
+                or not isinstance(payload, Mapping)
+                or run_id in crosswalks
+            ):
+                _fail("Run CrosswalkDecision binding is invalid or duplicate")
+            crosswalks[run_id] = payload
             continue
         if (
             record_type != "run_artifact"
@@ -718,7 +739,7 @@ def _artifact_values(
             candidates[run_id] = payload
         else:
             _fail("Run Artifact is not a raw leaf or Evaluator A candidate")
-    return leaves, candidates, run_indices
+    return leaves, candidates, run_indices, crosswalks
 
 
 def _selector_match(
@@ -829,6 +850,7 @@ def _gate_result(
         actual_boolean=actual,
         status=status,
         reason_codes=reasons,
+        ordered_leaf_digests=tuple(ordered_digests),
         object_digest=digest_value(payload),
     )
 
@@ -869,8 +891,11 @@ def _i2(
         or value["unresolved_findings"] != []
         or not isinstance(value["reviewer_identity"], str)
         or not value["reviewer_identity"]
+        or value["reviewer_identity"].strip()
+        != value["reviewer_identity"]
         or not isinstance(value["review_method"], str)
         or not value["review_method"]
+        or value["review_method"].strip() != value["review_method"]
         or not isinstance(value["reviewed_at"], str)
         or _TIMESTAMP.fullmatch(value["reviewed_at"]) is None
     ):
@@ -953,7 +978,12 @@ def _evaluate_under_lock(
     i2_review_record: object | None,
     evaluator_a_candidate: object | None,
 ) -> tuple[_EvidenceEvaluation, VerifiedGenerationClosure]:
-    closure, suite, closure_values = _verify_generation_closure_under_lock(
+    (
+        closure,
+        suite,
+        closure_values,
+        generation_index,
+    ) = _verify_generation_closure_under_lock(
         handle,
         expected_generation,
         expected_suite_digest,
@@ -977,24 +1007,29 @@ def _evaluate_under_lock(
         suite_authority.get("evaluator_a_digest"),
         "Suite evaluator_a_digest",
     )
-    leaves_by_run, stored_candidates, run_indices = _artifact_values(
-        closure_values
-    )
+    (
+        leaves_by_run,
+        stored_candidates,
+        run_indices,
+        crosswalks,
+    ) = _artifact_values(closure_values)
+    raw_included = generation_index["included_run_ids"]
+    if not isinstance(raw_included, list) or not raw_included:
+        _fail("Verifier requires a non-empty included Run set")
+    included_runs = set(raw_included)
+    run_sets = {
+        "completed": set(run_indices),
+        "observational leaf": set(leaves_by_run),
+        "Evaluator A candidate": set(stored_candidates),
+        "CrosswalkDecision": set(crosswalks),
+    }
+    for label, run_set in run_sets.items():
+        if run_set != included_runs:
+            _fail(f"{label} Run set does not exactly match included Runs")
     ordered_gates: list[_GateResult] = []
     for gate in gates:
-        matched = 0
-        for run_id in sorted(leaves_by_run):
+        for run_id in sorted(included_runs):
             leaves = leaves_by_run[run_id]
-            selectors = gate["ordered_leaf_selectors"]
-            if not all(
-                sum(
-                    _selector_match(leaf, _mapping(selector, "selector"))
-                    for leaf in leaves
-                )
-                == 1
-                for selector in selectors  # type: ignore[union-attr]
-            ):
-                continue
             ordered_gates.append(
                 _gate_result(
                     gate,
@@ -1005,13 +1040,10 @@ def _evaluate_under_lock(
                     own_digest,
                 )
             )
-            matched += 1
-        if matched == 0:
-            _fail(f"required Gate has no exact evidence bundle: {gate['gate_id']}")
 
     agreement_status = "pass"
     agreement_reasons: tuple[str, ...] = ()
-    for run_id in sorted(leaves_by_run):
+    for run_id in sorted(included_runs):
         run_gates = [
             gate for gate in ordered_gates if gate.run_id == run_id
         ]
@@ -1127,13 +1159,31 @@ def _evaluate_under_lock(
         for gate in ordered_gates
         if gate.claim_type == "trajectory_complete_for_attribution"
     ]
-    trajectory_pass = bool(run_indices) and all(
-        _mapping(value["validity"], "run validity").get(
-            "trajectory_evidence_validity"
+    instrument_leaf_digests = {
+        digest
+        for gate in instrument_gates
+        for digest in gate.ordered_leaf_digests
+    }
+    trajectory_leaf_digests = {
+        digest
+        for gate in trajectory_gates
+        for digest in gate.ordered_leaf_digests
+    }
+    trajectory_run_ids = {gate.run_id for gate in trajectory_gates}
+    trajectory_pass = (
+        bool(trajectory_gates)
+        and trajectory_run_ids == included_runs
+        and bool(trajectory_leaf_digests)
+        and trajectory_leaf_digests.isdisjoint(instrument_leaf_digests)
+        and all(gate.status == "pass" for gate in trajectory_gates)
+        and all(
+            _mapping(value["validity"], "run validity").get(
+                "trajectory_evidence_validity"
+            )
+            == "complete"
+            for value in run_indices.values()
         )
-        == "complete"
-        for value in run_indices.values()
-    ) and all(gate.status == "pass" for gate in trajectory_gates)
+    )
     trajectory_claim = digest_value(
         {
             "claim_id": "trajectory-complete-for-attribution",
@@ -1145,7 +1195,16 @@ def _evaluate_under_lock(
             "status": "pass" if trajectory_pass else "inconclusive",
         }
     )
-    claim_digests = (instrument_claim, trajectory_claim)
+    claim_digest_by_type = {
+        "instrument_integrity": instrument_claim,
+        "trajectory_complete_for_attribution": trajectory_claim,
+    }
+    claim_order = tuple(
+        dict.fromkeys(str(gate["claim_type"]) for gate in gates)
+    )
+    claim_digests = tuple(
+        claim_digest_by_type[claim_type] for claim_type in claim_order
+    )
     payload = {
         "authority_tree_digest": suite["authority_tree_digest"],
         "generation": expected_generation,

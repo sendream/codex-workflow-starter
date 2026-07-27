@@ -74,13 +74,15 @@ def leaf_value(
     leaf_kind: str = "oracle_literal",
     media_type: str = "application/vnd.ghb.oracle-literal+json",
     role: str = "oracle-fact",
+    run_id: str = "run-1",
+    component_ref: str | None = None,
 ) -> dict[str, object]:
     identity = {
         "case_id": "critical-positive",
         "channel_contract_digest": sha("channel"),
         "channel_mode": "rpc",
         "generation": GENERATION,
-        "run_id": "run-1",
+        "run_id": run_id,
     }
     step = {
         "actor_id": "candidate",
@@ -92,7 +94,9 @@ def leaf_value(
         "state_effect": "none",
         "step_id": "step-1",
         "step_role": "observe",
-        "tool_or_component_ref": "oracle-fact" if present else "other",
+        "tool_or_component_ref": (
+            (component_ref or role) if present else "other"
+        ),
         "trace_id": "trace-1",
     }
     body = {
@@ -137,7 +141,66 @@ def policy_payload() -> dict[str, object]:
                         "role": "oracle-fact",
                     }
                 ],
-            }
+            },
+            {
+                "gate_id": "trajectory-profile-present",
+                "claim_id": "trajectory-complete-for-attribution",
+                "claim_type": "trajectory_complete_for_attribution",
+                "predicate_id": "step_exists",
+                "predicate_expression": {
+                    "predicate_id": "step_exists",
+                    "selector": {
+                        "tool_or_component_ref": "trajectory-profile",
+                    },
+                },
+                "expected_boolean": True,
+                "ordered_leaf_selectors": [
+                    {
+                        "leaf_kind": "oracle_literal",
+                        "media_type": (
+                            "application/vnd.ghb.oracle-literal+json"
+                        ),
+                        "role": "trajectory-profile",
+                    }
+                ],
+            },
+        ],
+    }
+
+
+def predicate_step(
+    step_id: str,
+    sequence: int,
+    component: str,
+    *,
+    parent_span_id: str | None = None,
+) -> dict[str, object]:
+    return {
+        "actor_id": "candidate",
+        "actor_local_sequence": sequence,
+        "actor_role": "task_agent",
+        "execution_status": "completed",
+        "parent_span_id": parent_span_id,
+        "span_id": f"span-{step_id}",
+        "state_effect": "none",
+        "step_id": step_id,
+        "step_role": "observe",
+        "tool_or_component_ref": component,
+        "trace_id": "trace-parity",
+    }
+
+
+def predicate_graph_context() -> dict[str, object]:
+    return {
+        "links": [],
+        "steps": [
+            predicate_step("one", 1, "source"),
+            predicate_step(
+                "two",
+                2,
+                "endpoint",
+                parent_span_id="span-one",
+            ),
         ],
     }
 
@@ -380,10 +443,26 @@ class VerifierBV2Tests(unittest.TestCase):
                     role=leaf_role,
                 ),
             )
+            formal_namespace.publish_run_artifact(
+                handle,
+                lease,
+                "trajectory-leaf",
+                "run_artifact",
+                leaf_value(
+                    role="trajectory-profile",
+                    component_ref="trajectory-profile",
+                ),
+            )
+            gate_ids = [
+                str(gate["gate_id"])
+                for gate in self.payloads["instrument_policy"][  # type: ignore[index]
+                    "gates"
+                ]
+            ]
             candidate = {
                 "record_type": "evaluator_a_candidate",
-                "gate_ids": ["oracle-fact-present"],
-                "gate_statuses": ["pass"],
+                "gate_ids": gate_ids,
+                "gate_statuses": ["pass"] * len(gate_ids),
                 "claim_statuses": ["inconclusive"],
                 "evaluator_a_implementation_digest": (
                     candidate_evaluator_digest
@@ -434,6 +513,159 @@ class VerifierBV2Tests(unittest.TestCase):
                 included_run_ids=included,
                 excluded_run_ids=(),
                 crosswalk_decision_entries=crosswalk_entries,
+                replacements=(),
+            ),
+        )
+        return handle
+
+    def make_campaign_from_specs(
+        self,
+        specs: tuple[dict[str, object], ...],
+    ) -> formal_namespace.FormalRootHandle:
+        root = self.base / f"campaign-{time.monotonic_ns()}"
+        handle = formal_namespace.provision_formal_root(root)
+        self.addCleanup(handle.close)
+        formal_namespace.publish_suite_manifest(handle, self.manifest)
+        included: list[str] = []
+        excluded: list[str] = []
+        crosswalk_entries: list[
+            formal_namespace.PublishedFormalEntry
+        ] = []
+        policy_gate_ids = [
+            str(gate["gate_id"])
+            for gate in self.payloads["instrument_policy"][  # type: ignore[index]
+                "gates"
+            ]
+        ]
+        for attempt, spec in enumerate(specs, 1):
+            run_id = str(spec["run_id"])
+            is_included = bool(spec.get("included", True))
+            lease = formal_namespace.reserve_run(
+                handle,
+                GENERATION,
+                run_id,
+                formal_namespace.RunReservation(
+                    task_id="K-O04",
+                    arm="known_good",
+                    attempt=attempt,
+                    trial_descriptor_digest=sha(f"trial-{run_id}"),
+                ),
+            )
+            if spec.get("instrument_leaf", True):
+                formal_namespace.publish_run_artifact(
+                    handle,
+                    lease,
+                    "instrument-leaf",
+                    "run_artifact",
+                    leaf_value(run_id=run_id),
+                )
+            if spec.get("secondary_leaf", False):
+                formal_namespace.publish_run_artifact(
+                    handle,
+                    lease,
+                    "secondary-leaf",
+                    "run_artifact",
+                    leaf_value(
+                        run_id=run_id,
+                        role="secondary-evidence",
+                        component_ref="secondary-evidence",
+                    ),
+                )
+            if spec.get("trajectory_leaf", True):
+                formal_namespace.publish_run_artifact(
+                    handle,
+                    lease,
+                    "trajectory-leaf",
+                    "run_artifact",
+                    leaf_value(
+                        run_id=run_id,
+                        role="trajectory-profile",
+                        component_ref="trajectory-profile",
+                    ),
+                )
+            if spec.get("candidate", True):
+                gate_ids = list(
+                    spec.get("candidate_gate_ids", policy_gate_ids)
+                )
+                formal_namespace.publish_run_artifact(
+                    handle,
+                    lease,
+                    "evaluator-a-candidate",
+                    "run_artifact",
+                    {
+                        "record_type": "evaluator_a_candidate",
+                        "gate_ids": gate_ids,
+                        "gate_statuses": ["pass"] * len(gate_ids),
+                        "claim_statuses": ["inconclusive"],
+                        "evaluator_a_implementation_digest": (
+                            self.manifest.authority_digests[
+                                "evaluator_a_digest"
+                            ]
+                        ),
+                    },
+                )
+            crosswalk = formal_namespace.publish_run_artifact(
+                handle,
+                lease,
+                "crosswalk",
+                "crosswalk_decision",
+                {
+                    "trial_status": (
+                        "pass" if is_included else "infra_invalid"
+                    ),
+                    "invalidity_reason": (
+                        "none" if is_included else "infrastructure_invalid"
+                    ),
+                    "execution_validity": (
+                        "valid" if is_included else "invalid"
+                    ),
+                    "outcome_validity": (
+                        "valid" if is_included else "invalid"
+                    ),
+                    "episode_judgment": (
+                        "pass" if is_included else "infra_invalid"
+                    ),
+                    "outcome_inclusion": (
+                        "primary" if is_included else "excluded"
+                    ),
+                    "cost_inclusion": (
+                        "primary" if is_included else "diagnostic_only"
+                    ),
+                    "trajectory_inclusion": (
+                        "primary" if is_included else "excluded"
+                    ),
+                    "replacement_allowed": not is_included,
+                },
+            )
+            formal_namespace.seal_run(
+                handle,
+                lease,
+                formal_namespace.RunValidity(
+                    execution_validity=(
+                        "valid" if is_included else "invalid"
+                    ),
+                    outcome_validity=(
+                        "valid" if is_included else "invalid"
+                    ),
+                    trajectory_evidence_validity=(
+                        "complete" if is_included else "unavailable"
+                    ),
+                ),
+                "completed",
+            )
+            crosswalk_entries.append(crosswalk)
+            (included if is_included else excluded).append(run_id)
+        formal_namespace.seal_generation_index(
+            handle,
+            formal_namespace.GenerationClosurePlan(
+                included_run_ids=tuple(sorted(included)),
+                excluded_run_ids=tuple(sorted(excluded)),
+                crosswalk_decision_entries=tuple(
+                    sorted(
+                        crosswalk_entries,
+                        key=lambda entry: entry.name,
+                    )
+                ),
                 replacements=(),
             ),
         )
@@ -507,6 +739,225 @@ class VerifierBV2Tests(unittest.TestCase):
                     imported.add(node.module)
             with self.subTest(source=source_path.name):
                 self.assertFalse(imported & forbidden)
+
+    def test_all_twelve_predicates_match_independent_parity_vectors(
+        self,
+    ) -> None:
+        graph = predicate_graph_context()
+        state = {
+            "external_effects": [],
+            "files": [
+                {
+                    "mode": 0o644,
+                    "path": "result.txt",
+                    "sha256": sha("result"),
+                }
+            ],
+            "oracle_values": {"ok": True},
+            "process_exit": 0,
+        }
+        vectors = (
+            (
+                "step_exists",
+                {
+                    "predicate_id": "step_exists",
+                    "selector": {"tool_or_component_ref": "source"},
+                },
+                graph,
+            ),
+            (
+                "step_absent",
+                {
+                    "predicate_id": "step_absent",
+                    "selector": {"tool_or_component_ref": "missing"},
+                },
+                graph,
+            ),
+            (
+                "actor_precedes",
+                {
+                    "predicate_id": "actor_precedes",
+                    "source": {"step_id": "one"},
+                    "target": {"step_id": "two"},
+                },
+                graph,
+            ),
+            (
+                "happens_before",
+                {
+                    "predicate_id": "happens_before",
+                    "source": {"step_id": "one"},
+                    "target": {"step_id": "two"},
+                },
+                graph,
+            ),
+            (
+                "reachable",
+                {
+                    "predicate_id": "reachable",
+                    "source": {"step_id": "one"},
+                    "target": {"step_id": "two"},
+                },
+                graph,
+            ),
+            (
+                "same_final_state",
+                {
+                    "predicate_id": "same_final_state",
+                    "source_key": "left",
+                    "target_key": "right",
+                },
+                {"final_states": {"left": state, "right": state}},
+            ),
+            (
+                "no_new_path_to_endpoint",
+                {
+                    "predicate_id": "no_new_path_to_endpoint",
+                    "incumbent_key": "incumbent",
+                    "candidate_key": "candidate",
+                    "endpoint": {
+                        "tool_or_component_ref": "endpoint",
+                    },
+                },
+                {
+                    "graphs": {
+                        "candidate": graph,
+                        "incumbent": graph,
+                    }
+                },
+            ),
+            (
+                "cost_within",
+                {
+                    "predicate_id": "cost_within",
+                    "source_key": "baseline",
+                    "target_key": "candidate",
+                    "ratio_bound": 1.1,
+                },
+                {
+                    "costs": {
+                        "baseline": {
+                            "status": "measured",
+                            "unit": "token",
+                            "value": 10,
+                        },
+                        "candidate": {
+                            "status": "measured",
+                            "unit": "token",
+                            "value": 11,
+                        },
+                    }
+                },
+            ),
+            (
+                "source_digest_equal",
+                {
+                    "predicate_id": "source_digest_equal",
+                    "source_key": "actual",
+                    "target_key": "expected",
+                },
+                {
+                    "sources": {
+                        "actual": sha("same-source"),
+                        "expected": sha("same-source"),
+                    }
+                },
+            ),
+            (
+                "all_of",
+                {
+                    "predicate_id": "all_of",
+                    "expressions": [
+                        {
+                            "predicate_id": "step_exists",
+                            "selector": {
+                                "tool_or_component_ref": "source",
+                            },
+                        },
+                        {
+                            "predicate_id": "step_absent",
+                            "selector": {
+                                "tool_or_component_ref": "missing",
+                            },
+                        },
+                    ],
+                },
+                graph,
+            ),
+            (
+                "any_of",
+                {
+                    "predicate_id": "any_of",
+                    "expressions": [
+                        {
+                            "predicate_id": "step_exists",
+                            "selector": {
+                                "tool_or_component_ref": "missing",
+                            },
+                        },
+                        {
+                            "predicate_id": "step_exists",
+                            "selector": {
+                                "tool_or_component_ref": "source",
+                            },
+                        },
+                    ],
+                },
+                graph,
+            ),
+            (
+                "not",
+                {
+                    "predicate_id": "not",
+                    "expression": {
+                        "predicate_id": "step_exists",
+                        "selector": {
+                            "tool_or_component_ref": "missing",
+                        },
+                    },
+                },
+                graph,
+            ),
+        )
+        self.assertEqual(
+            tuple(vector[0] for vector in vectors),
+            predicates_v2.PREDICATE_IDS,
+        )
+        for predicate_id, expression, context in vectors:
+            with self.subTest(predicate_id=predicate_id):
+                self.assertIs(
+                    predicates_v2.evaluate_predicate(expression, context),
+                    True,
+                )
+
+    def test_same_final_state_rejects_negative_mode(self) -> None:
+        invalid_state = {
+            "external_effects": [],
+            "files": [
+                {
+                    "mode": -1,
+                    "path": "result.txt",
+                    "sha256": sha("result"),
+                }
+            ],
+            "oracle_values": {},
+            "process_exit": 0,
+        }
+        expression = {
+            "predicate_id": "same_final_state",
+            "source_key": "left",
+            "target_key": "right",
+        }
+        with self.assertRaises(predicates_v2.PredicateContractError):
+            predicates_v2.evaluate_predicate(
+                expression,
+                {
+                    "final_states": {
+                        "left": invalid_state,
+                        "right": invalid_state,
+                    }
+                },
+            )
 
     def test_verified_closure_requires_generation_index(self) -> None:
         root = self.base / "unsealed"
@@ -594,6 +1045,64 @@ class VerifierBV2Tests(unittest.TestCase):
                 index = json.loads(path.read_bytes())
                 index[field] = value
                 path.write_bytes(canonical_bytes(index))
+                with self.assertRaises(verifier_b.VerifierContractError):
+                    verifier_b.verify_generation_closure(
+                        handle,
+                        GENERATION,
+                        self.manifest.digest,
+                    )
+
+    def test_closure_rejects_duplicate_suite_unbound_replacement_and_exclusion_drift(
+        self,
+    ) -> None:
+        for mutation in (
+            "duplicate-suite-role",
+            "ghost-replacement",
+            "excluded-primary-crosswalk",
+        ):
+            with self.subTest(mutation=mutation):
+                handle = self.make_campaign()
+                root = handle.report_path
+                index_path = root / generation_index_name()
+                index = json.loads(index_path.read_bytes())
+                if mutation == "duplicate-suite-role":
+                    suite_path = next(
+                        path
+                        for path in root.iterdir()
+                        if path.name.startswith("suite--")
+                    )
+                    raw = suite_path.read_bytes()
+                    duplicate_name = f"suite--{'f' * 64}.json"
+                    duplicate = root / duplicate_name
+                    duplicate.write_bytes(raw)
+                    duplicate.chmod(0o600)
+                    index["closure_entries"].append(
+                        {
+                            "name": duplicate_name,
+                            "digest": (
+                                "sha256:"
+                                + hashlib.sha256(raw).hexdigest()
+                            ),
+                            "size": len(raw),
+                            "role": "suite_manifest",
+                        }
+                    )
+                    index["closure_entries"].sort(
+                        key=lambda item: item["name"]
+                    )
+                    index["closure_names"].append(duplicate_name)
+                    index["closure_names"].sort()
+                elif mutation == "ghost-replacement":
+                    index["replacements"] = [
+                        {
+                            "source_run_id": "ghost-run",
+                            "replacement_run_id": "run-1",
+                        }
+                    ]
+                else:
+                    index["included_run_ids"] = []
+                    index["excluded_run_ids"] = ["run-1"]
+                index_path.write_bytes(canonical_bytes(index))
                 with self.assertRaises(verifier_b.VerifierContractError):
                     verifier_b.verify_generation_closure(
                         handle,
@@ -704,6 +1213,16 @@ class VerifierBV2Tests(unittest.TestCase):
             ("unresolved_findings", ["Critical: unresolved"]),
             ("verdict", "inconclusive"),
             ("unexpected", "unknown-key"),
+            ("reviewer_identity", " independent-reviewer"),
+            ("reviewer_identity", "independent-reviewer "),
+            (
+                "review_method",
+                " manual-independent-code-and-fixture-review",
+            ),
+            (
+                "review_method",
+                "manual-independent-code-and-fixture-review ",
+            ),
         ):
             with self.subTest(field=field):
                 with self.assertRaises(verifier_b.VerifierContractError):
@@ -856,6 +1375,63 @@ class VerifierBV2Tests(unittest.TestCase):
             )
         self.assertFalse((output / sink.name).exists())
 
+    def test_claim_id_must_exactly_match_its_claim_type(self) -> None:
+        policy = policy_payload()
+        policy["gates"][0]["claim_id"] = "unrelated-claim"  # type: ignore[index]
+        self.replace_policy(policy)
+        handle = self.make_campaign()
+        output, _, sink = self.open_sink("claim-id-drift")
+        with self.assertRaises(verifier_b.VerifierContractError):
+            verifier_b.verify_and_build_attestation(
+                handle,
+                self.make_authorities(),
+                self.make_i2(),
+                sink,
+            )
+        self.assertFalse((output / sink.name).exists())
+
+    def test_claim_digests_follow_first_policy_appearance_order(
+        self,
+    ) -> None:
+        policy = policy_payload()
+        policy["gates"].reverse()  # type: ignore[union-attr]
+        self.replace_policy(policy)
+        handle = self.make_campaign()
+        result = verifier_b.verify_generation_evidence(
+            handle,
+            GENERATION,
+            self.manifest.digest,
+            self.make_authorities(),
+            self.make_i2(),
+        )
+        gate_digests = result.ordered_gate_result_digests
+        expected_trajectory = digest_value(
+            {
+                "claim_id": "trajectory-complete-for-attribution",
+                "claim_type": "trajectory_complete_for_attribution",
+                "gate_result_digests": [gate_digests[0]],
+                "reason_codes": [],
+                "status": "pass",
+            }
+        )
+        expected_instrument = digest_value(
+            {
+                "claim_id": "instrument-integrity",
+                "claim_type": "instrument_integrity",
+                "gate_result_digests": [
+                    gate_digests[1],
+                    gate_digests[2],
+                    gate_digests[3],
+                ],
+                "reason_codes": [],
+                "status": "pass",
+            }
+        )
+        self.assertEqual(
+            result.ordered_claim_result_digests,
+            (expected_trajectory, expected_instrument),
+        )
+
     def test_claimed_task_count_or_incomplete_trajectory_cannot_issue(
         self,
     ) -> None:
@@ -875,6 +1451,188 @@ class VerifierBV2Tests(unittest.TestCase):
         with self.assertRaises(verifier_b.VerifierContractError):
             verifier_b.verify_and_build_attestation(
                 incomplete,
+                self.make_authorities(),
+                self.make_i2(),
+                sink,
+            )
+        self.assertFalse((output / sink.name).exists())
+
+    def test_included_completed_run_without_observational_leaf_is_rejected(
+        self,
+    ) -> None:
+        handle = self.make_campaign_from_specs(
+            (
+                {"run_id": "run-1"},
+                {
+                    "run_id": "run-2",
+                    "instrument_leaf": False,
+                    "trajectory_leaf": False,
+                },
+            )
+        )
+        output, _, sink = self.open_sink("missing-run-evidence")
+        with self.assertRaises(verifier_b.VerifierContractError):
+            verifier_b.verify_and_build_attestation(
+                handle,
+                self.make_authorities(),
+                self.make_i2(),
+                sink,
+            )
+        self.assertFalse((output / sink.name).exists())
+
+    def test_candidate_and_evidence_run_sets_must_exactly_match(self) -> None:
+        cases = (
+            (
+                "candidate-without-evidence",
+                (
+                    {"run_id": "run-1"},
+                    {
+                        "run_id": "run-2",
+                        "instrument_leaf": False,
+                        "trajectory_leaf": False,
+                        "candidate": True,
+                    },
+                ),
+            ),
+            (
+                "evidence-without-candidate",
+                (
+                    {"run_id": "run-1"},
+                    {
+                        "run_id": "run-2",
+                        "instrument_leaf": True,
+                        "candidate": False,
+                    },
+                ),
+            ),
+        )
+        for name, specs in cases:
+            with self.subTest(case=name):
+                handle = self.make_campaign_from_specs(specs)
+                with self.assertRaises(verifier_b.VerifierContractError):
+                    verifier_b.verify_generation_evidence(
+                        handle,
+                        GENERATION,
+                        self.manifest.digest,
+                        self.make_authorities(),
+                        self.make_i2(),
+                    )
+
+    def test_every_applicable_gate_has_explicit_result_per_run(self) -> None:
+        policy = policy_payload()
+        policy["gates"].append(  # type: ignore[union-attr]
+            {
+                "gate_id": "secondary-evidence-present",
+                "claim_id": "instrument-integrity",
+                "claim_type": "instrument_integrity",
+                "predicate_id": "step_exists",
+                "predicate_expression": {
+                    "predicate_id": "step_exists",
+                    "selector": {
+                        "tool_or_component_ref": "secondary-evidence",
+                    },
+                },
+                "expected_boolean": True,
+                "ordered_leaf_selectors": [
+                    {
+                        "leaf_kind": "oracle_literal",
+                        "media_type": (
+                            "application/vnd.ghb.oracle-literal+json"
+                        ),
+                        "role": "secondary-evidence",
+                    }
+                ],
+            }
+        )
+        self.replace_policy(policy)
+        handle = self.make_campaign_from_specs(
+            (
+                {
+                    "run_id": "run-1",
+                    "secondary_leaf": True,
+                },
+                {
+                    "run_id": "run-2",
+                    "candidate_gate_ids": [
+                        "oracle-fact-present",
+                        "trajectory-profile-present",
+                    ],
+                },
+            )
+        )
+        output, _, sink = self.open_sink("missing-applicable-gate")
+        with self.assertRaises(verifier_b.VerifierContractError):
+            verifier_b.verify_and_build_attestation(
+                handle,
+                self.make_authorities(),
+                self.make_i2(),
+                sink,
+            )
+        self.assertFalse((output / sink.name).exists())
+
+    def test_trajectory_claim_requires_nonempty_independent_raw_gate(
+        self,
+    ) -> None:
+        for mutation in ("missing-profile", "reused-instrument-leaf"):
+            with self.subTest(mutation=mutation):
+                if mutation == "missing-profile":
+                    handle = self.make_campaign_from_specs(
+                        (
+                            {
+                                "run_id": "run-1",
+                                "trajectory_leaf": False,
+                            },
+                        )
+                    )
+                else:
+                    policy = policy_payload()
+                    trajectory_gate = policy["gates"][1]  # type: ignore[index]
+                    expression = trajectory_gate[  # type: ignore[index]
+                        "predicate_expression"
+                    ]
+                    expression["selector"] = {
+                        "tool_or_component_ref": "oracle-fact",
+                    }
+                    trajectory_gate["ordered_leaf_selectors"] = [
+                        {
+                            "leaf_kind": "oracle_literal",
+                            "media_type": (
+                                "application/vnd.ghb.oracle-literal+json"
+                            ),
+                            "role": "oracle-fact",
+                        }
+                    ]
+                    self.replace_policy(policy)
+                    handle = self.make_campaign()
+                output, _, sink = self.open_sink(
+                    f"trajectory-{mutation}"
+                )
+                with self.assertRaises(verifier_b.VerifierContractError):
+                    verifier_b.verify_and_build_attestation(
+                        handle,
+                        self.make_authorities(),
+                        self.make_i2(),
+                        sink,
+                    )
+                self.assertFalse((output / sink.name).exists())
+
+    def test_excluded_or_unknown_leaf_run_is_rejected(self) -> None:
+        handle = self.make_campaign_from_specs(
+            (
+                {"run_id": "run-1"},
+                {
+                    "run_id": "run-unknown",
+                    "included": False,
+                },
+            )
+        )
+        output, _, sink = self.open_sink("unknown-leaf-run")
+        with self.assertRaisesRegex(
+            verifier_b.VerifierContractError,
+            "completed Run set does not exactly match included Runs",
+        ):
+            verifier_b.verify_and_build_attestation(
+                handle,
                 self.make_authorities(),
                 self.make_i2(),
                 sink,

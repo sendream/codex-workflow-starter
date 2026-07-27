@@ -287,6 +287,7 @@ def _normalized_state(value: object, label: str) -> dict[str, object]:
             or _DIGEST.fullmatch(str(item["sha256"])) is None
             or isinstance(item["mode"], bool)
             or not isinstance(item["mode"], int)
+            or item["mode"] < 0
         ):
             raise PredicateContractError("final-state file is invalid")
         paths.add(path)
@@ -470,7 +471,7 @@ def evaluate_predicate(
         return absolute_pass and ratio_pass
     if predicate_id == "source_digest_equal":
         _atomic(selected, {"source_key", "target_key"})
-        values = _mapping(evidence.get("source_digests"), "source_digests")
+        values = _mapping(evidence.get("sources"), "sources")
         source = selected["source_key"]
         target = selected["target_key"]
         if (
