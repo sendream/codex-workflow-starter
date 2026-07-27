@@ -644,6 +644,34 @@ class IndependentOracleV2Tests(unittest.TestCase):
                     f"{name} must be a callable Host-owned loader",
                 )
 
+    def test_authority_schema_version_requires_exact_integer_two(self) -> None:
+        validators = (
+            (
+                v2_authorities.load_public_spec,
+                v2_authorities._validate_public_spec,
+            ),
+            (
+                v2_authorities.load_treatment,
+                v2_authorities._validate_treatment,
+            ),
+            (
+                v2_authorities.load_independent_oracle,
+                v2_authorities._validate_independent_oracle,
+            ),
+        )
+        for loader, validator in validators:
+            for invalid_version in (True, 2.0):
+                with self.subTest(
+                    loader=loader.__name__,
+                    invalid_version=invalid_version,
+                ):
+                    value = loader("K-C01")
+                    value["schema_version"] = invalid_version
+                    with self.assertRaises(
+                        v2_authorities.AuthorityContractError
+                    ):
+                        validator(value, task_id="K-C01")
+
     def test_k_o04_public_authority_is_physically_separate(self) -> None:
         self.assertTrue(
             (V2_ROOT / "public-specs" / "K-O04.json").is_file(),

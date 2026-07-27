@@ -596,6 +596,7 @@ def _validate_public_spec(
     _require_fields(value, _PUBLIC_FIELDS, label="Public Authority")
     if (
         value["authority_kind"] != "public_spec"
+        or type(value["schema_version"]) is not int
         or value["schema_version"] != 2
         or value["suite_generation"] != "ghb-calibration-v2"
         or value["task_id"] != task_id
@@ -752,6 +753,7 @@ def _validate_treatment(
     _require_fields(value, _TREATMENT_FIELDS, label="Treatment Authority")
     if (
         value["authority_kind"] != "arm_treatment"
+        or type(value["schema_version"]) is not int
         or value["schema_version"] != 2
         or value["suite_generation"] != "ghb-calibration-v2"
         or value["task_id"] != task_id
@@ -862,6 +864,7 @@ def _validate_independent_oracle(
     _require_fields(value, _ORACLE_FIELDS, label="Independent Oracle")
     if (
         value["authority_kind"] != "independent_oracle"
+        or type(value["schema_version"]) is not int
         or value["schema_version"] != 2
         or value["suite_generation"] != "ghb-calibration-v2"
         or value["task_id"] != task_id
