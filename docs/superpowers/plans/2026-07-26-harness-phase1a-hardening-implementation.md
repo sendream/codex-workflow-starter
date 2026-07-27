@@ -2569,7 +2569,7 @@ revocation target and is not duplicated in the remaining-target materializer.
 Task 9B2 combines that existing profile with these ten families when it proves
 the full 11-role closure.
 
-The materializer and its one-shot targets are structurally incapable of being
+The materializer and its fresh context-bound targets are structurally incapable of being
 a valid Campaign: they receive no Formal root handle, RunLease, publisher,
 Gate, Claim, Attestation or production-report capability. Diagnostic flags are
 not an authorization boundary. Formal-shaped recipes exercise only the real,
@@ -2622,6 +2622,28 @@ acceptance, source immutability, structural non-attestability and fail-closed
 handling of unavailable live prerequisites. Production seams that do not yet
 exist remain explicitly blocked; Task 10M must not replace them with static
 labels.
+
+Implementation checkpoint 10M-A is intentionally partial. It admits only
+`single_fd_transport` and caller-root-bound `trial_crosswalk`, because those
+two recipes can already replay the same production SUT on an accepted
+baseline. The other eight roles remain fail-closed with an exact prerequisite:
+
+```text
+sandbox_runtime          -> live_namespace_and_process_receipt
+instrument_policy        -> host_source_and_broker_result_receipt
+trial_evidence            -> live_gate_bundle_receipt
+workspace_snapshot        -> held_workspace_root_receipt
+attestation_bundle        -> outer_attestation_validator_receipt
+independent_oracle        -> real_observation_and_outer_comparator_receipt
+generation_closure        -> outer_closure_validator_receipt
+critical_mutation_catalog -> outer_catalog_validator_receipt
+```
+
+10M-A uses fresh context-bound receipts, not one-use Formal facts. Task 10M-B
+must close the eight prerequisites before Task 9B2 may claim full target
+closure. A transport receipt cannot be persisted as a Mutation fact until the
+B-owned Observer/Sink also binds the RPC SUT and Observer implementation
+digests.
 
 Commit the materializer as an intermediate Task 10 checkpoint before returning
 to Task 9B2:

@@ -1458,8 +1458,8 @@ Task 9B1: 实现 COW mutator、B-owned expected-blind observer 内核，并对
           建立拒绝证据；静态替代、错误语义或 Observer 本地判定的
           14 rows / 15 vectors 移入 10M
 Task 10M: 物化同一冻结 Suite 下、显式绑定 source/target Case/Run 的
-          无状态 target-profile recipe；每次观察使用 fresh one-shot live
-          materialization，补 Oracle comparator、A/B implementation
+          无状态 target-profile recipe；每次观察使用 fresh context-bound
+          live materialization，补 Oracle comparator、A/B implementation
           independence 与 secret-dataflow seam
 Task 9B2: 补齐 50 rows / 82 vectors 的真实拒绝路径
 Task 10 remainder: 发布零模型 Campaign 并独立重算

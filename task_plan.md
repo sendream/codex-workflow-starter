@@ -138,4 +138,4 @@
 
 ## Next Action
 
-执行 Task 10M：实现剩余十类 target 的无状态 recipe 和 fresh one-shot live materialization，只验证 baseline acceptance、cleanup 与结构性不可发证；39 rows/65 vectors 的 exact mutation/observe 归 Task 9B2。Task 10 remainder 才经 B-owned Sink 发布 Formal 事实。Phase 1B 和模型 Trial 继续禁止。
+执行 Task 10M-B：在 10M-A 已真实闭合 2/10 role 的基础上，补齐其余 8 个 live/Outer prerequisite；不得用 Oracle 反向合成、执行后投影或摘要拼接替代真实 SUT receipt。39 rows/65 vectors 的 exact mutation/observe 归 Task 9B2。Phase 1B 和模型 Trial 继续禁止。

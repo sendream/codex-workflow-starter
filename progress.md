@@ -8,7 +8,7 @@
 - Phase 1A v2 implementation: `task-10m-mutation-target-materialization`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 执行 Task 10M，闭合剩余十类 target 的无状态 recipe、fresh one-shot materialization、baseline acceptance 与结构性不可发证；39 rows/65 vectors 的 exact mutation/observe 留给 9B2。
+- Next Action: 执行 Task 10M-B；10M-A 已闭合 2/10 role，其余 8 role 必须取得真实 live/Outer receipt 后才能进入 9B2。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | in_progress | Tasks 0–8、Task 9A、Task 10P、Task 9B1 complete；当前按 `10M→9B2→10 remainder→11` 推进 |
+| implementation | in_progress | Tasks 0–8、Task 9A、Task 10P、Task 9B1 complete；Task 10M-A partial 2/10 ready，当前按 `10M-B→9B2→10 remainder→11` 推进 |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 
@@ -53,6 +53,8 @@
 | Task 0 TDD | pass | RED 4 failures + 5 errors；修复轮 RED 11 failures；GREEN 103/103 |
 | Task 9B1 TDD | pass | 11 rows/17 vectors；focused 15/15、Verifier digest 1/1、完整 v2 399/399 |
 | Task 9B1 independent review | pass | 三处构念替换移入 10M；最终真实 SUT/native rejection、expected-blind、private-issued、COW 与 blocked checkpoint 均 APPROVE |
+| Task 10M-A partial TDD | pass | 2/10 real recipes、8 exact blocked prerequisites；focused 6/6、完整 v2 406/406、diff check pass |
+| Task 10M-A dual review | pass-partial | 构念与范围两路均 APPROVE 诚实 partial；明确禁止据此声称 39/65 或 Task 10M 完成 |
 | Task 0 independent review | pass | 2 Important 在 round 1 全部 addressed；无新 finding |
 | Task 1 preflight | pass | 补齐四个 v1 Schema 路径消费者及 type-union 验证器直接依赖 |
 | Task 1 round 3 feasibility | blocked | Linux/WSL 无 unprivileged atomic directory create+fd；两个确定性替换负例仍 RED |
