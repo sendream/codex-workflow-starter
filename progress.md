@@ -5,10 +5,10 @@
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
 - Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
-- Phase 1A v2 implementation: `task-8-verifier-b`
+- Phase 1A v2 implementation: `task-9a-mutation-catalog`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 完成 Task 8 Step 5A 语义闭包并独立复核；随后执行 Task 10P 纯合同切片，再进入 Task 9。
+- Next Action: 执行 Task 9A，只冻结 50-row/82-vector data-only Mutation Catalog；通过复核后执行 Task 10P。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | in_progress | Tasks 0–7 complete；Task 8 `28d03a9` 复核阻塞，正关闭 exact 122-slot、Runtime argv、A/B canonical result 与 source semantics；Task 10P/9/10/11 继续后置 |
+| implementation | in_progress | Tasks 0–8 complete；Task 8 `89114d9` 经两路 scoped review APPROVE；当前按 `9A→10P→9B→10→11` 推进 |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 
@@ -36,7 +36,7 @@
 | `task_plan.md` | replace active state | 新 plan-only Requirement/Scenario/Verification |
 | `findings.md` | replace active findings | 合并审核判断、实施决策和剩余风险 |
 | `progress.md` | replace active progress | 记录计划产出与未授权边界 |
-| `experiments/generic-harness-benchmark/` | authorized implementation | Tasks 0–7 完成；Task 8 修复中；Tasks 9–11 在逐任务 TDD 与独立审查门后顺序执行 |
+| `experiments/generic-harness-benchmark/` | authorized implementation | Tasks 0–8 完成；Task 9A 启动；9B/10/11 仍在逐任务 TDD 与独立审查门后顺序执行 |
 
 ## Validation
 
@@ -111,13 +111,15 @@
 | Task 8 semantic-closure review | pass | assurance、scope/cost、合同综合三路完成；采用既有 Policy 内嵌四类 canonical source、B-owned 122-slot/descriptor、exact Runtime argv 与完整 A/B canonical result，不新增 Schema/Authority role/FD/DSL |
 | Task 9A/10P dependency and capacity review | pass | readiness 与 assurance 两路确认 Catalog 循环及 1024-entry 冲突；冻结 `9A→10P→9B` 与 generation-global replacement=1，不新增顶层 Task/Schema/Authority |
 | Task 8 semantic fix round 3 | needs-fixes | `a431fa1`；implementer focused 109/109、full 441/441，主线程 targeted 9/9、full 441/441；两路 scoped review 仍复现 self-consistent Runtime mount 扩权与 Source 内层漂移，进入 P-D22 fix round |
+| Task 8 semantic fix round 4 | needs-fixes | `0a82ebc`；focused 112/112、冻结源 full 444/444；Source/Candidate/Graph/122-order 已闭合，但 readiness 复现重签 Suite 后伪 library Runtime 扩权 |
+| Task 8 final Runtime binding fix | pass | `89114d9`；RED 4 methods/15 failures，targeted 6/6、Verifier 71/71、full 447/447；两路 scoped review APPROVE，Task 8 complete |
 
 ## Requirement Reconciliation
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
 | P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Tasks 0、2、3 complete，Fresh Executor 及 residual history 经独立复审通过 | satisfied-through-task-3 |
-| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–7 完成；Task 8 需按 P-D20–P-D22 关闭独立 Runtime/Source semantics、122-slot、A/B complete result 与 replacement=1 后才可完成 | in-progress-task-8 |
+| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–8 完成；Runtime/Source exact semantics、122-slot、A/B complete result 与 replacement=1 已由 `89114d9` 和两路复审关闭 | pass-through-task-8 |
 | P7 | 保持低税、后置平台和 Phase 1B | 边界持续生效 | enforced |
 | P8 | TDD、文件、接口、命令、预期、commit | 方案 1 已启动 | implementation-in-progress |
 

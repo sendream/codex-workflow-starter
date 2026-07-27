@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–7 complete；Task 8 的 `a431fa1` 虽 441/441，但两路 scoped review 仍复现 mount+argv 自洽扩权与 Source 内层语义漂移，正按 P-D22 继续 TDD；后续为 9A→10P→9B→10→11 |
+| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–8 complete；Task 8 最终以 `89114d9` 关闭 Runtime/Suite、Source、A/B Candidate、组合图和全局 122-slot 语义，两路 scoped review 均 APPROVE；当前进入 9A→10P→9B→10→11 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -118,6 +118,8 @@
 | task-8-implementation-review | `b51a0d1` | block | 2 Critical + 4 Important：部分 Run/空 trajectory 自证、Closure parity、Predicate/I2/Claim identity 漂移；独立快照 full 393/393 仍未覆盖这些语义漏洞 | 原实现代理按真实 RED 修复 |
 | task-8-fix-round-1-rereview | `cfdc9dd` | block | 原六项主体关闭，但任意单 Run/Gate、`killed=false`、revoked v2、placeholder Runtime 仍可 Attest；Policy 无 Gate applicability，合法 excluded/replacement 被误挡 | 两路多 Agent blocker review 后窄修 Hardening §3.2.4/§5.7/§7.4 与 Tasks 8–10；继续 Task 8 TDD |
 | task-8-fix-round-2-rereview | `28d03a9` | block | 432/432 仍未覆盖 exact 32 adversarial、Runtime argv 完整闭包、A/B canonical result 与 source semantic Authority；实际可用 90 Runs 或额外 Host root bind 到达 Attestation | 三路复核后冻结 §3.2.5/Task 8 Step 5A；继续同 Task TDD，不进入 Task 10P |
+| task-8-fix-round-3-rereview | `0a82ebc` | split | 444/444；Source、Candidate、组合图和全局顺序已关闭；一侧按 held Suite/Host TCB 边界 APPROVE，另一侧复现重签 Suite 后伪 library Runtime 扩权 | 采用不扩展威胁模型的 scoped correctness 修复：绑定完整 Runtime digest、拒绝明显越界系统路径并 strict nested keys |
+| task-8-fix-round-4-rereview | `89114d9` | approve | RED 4 methods/15 failures；targeted 6/6、Verifier 71/71、full 447/447；两路复审确认重签 `/`、`/etc`、repo source 与 nested drift 均拒绝，正向动态 closure 不被硬编码 | Task 8 complete；恶意 Host TCB 对安全系统根内新 Closure 的重签仍是显式 out-of-scope；进入 Task 9A |
 
 ## Final Evidence Ledger
 
@@ -133,4 +135,4 @@
 
 ## Next Action
 
-继续 Task 8 Step 5A fix round：闭合 Runtime mount/tool exact topology、Source 内层语义、完整 A candidate、组合图输入与全局 122-slot 顺序；复核通过后按 `9A→10P→9B→10 remainder→11` 执行，Phase 1B 和模型 Trial 继续禁止。
+执行 Task 9A：仅冻结 data-only 的 50-row/82-vector Mutation Catalog、loader 和 literal exact mapping；不实现 mutator/result，不提前消费 Task 10P。完成 TDD 与独立复核后进入 `10P→9B→10 remainder→11`，Phase 1B 和模型 Trial 继续禁止。
