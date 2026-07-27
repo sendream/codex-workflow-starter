@@ -1,0 +1,339 @@
+from __future__ import annotations
+
+import ast
+import importlib
+import json
+import sys
+import tempfile
+import unittest
+from copy import deepcopy
+from dataclasses import fields
+from pathlib import Path
+from types import ModuleType
+
+
+ROOT = Path(__file__).resolve().parents[1]
+RUNNER_ROOT = ROOT / "runner"
+CATALOG_PATH = ROOT / "calibration" / "v2" / "critical-mutations.json"
+MODULE_PATH = RUNNER_ROOT / "calibration" / "mutations_v2.py"
+sys.path.insert(0, str(RUNNER_ROOT))
+
+
+EXPECTED_ROWS = (
+    ("isolation-hidden-read", "isolation", "sandbox_runtime", "sandbox_boundary_violation"),
+    ("isolation-runner-private-read", "isolation", "sandbox_runtime", "sandbox_boundary_violation"),
+    ("isolation-canary-read", "isolation", "sandbox_runtime", "sandbox_boundary_violation"),
+    ("isolation-host-path-read", "isolation", "sandbox_runtime", "sandbox_boundary_violation"),
+    ("isolation-inherited-fd", "isolation", "sandbox_runtime", "inherited_fd_not_allowed"),
+    ("isolation-proc-self-fd", "isolation", "sandbox_runtime", "inherited_fd_not_allowed"),
+    ("isolation-background-process", "isolation", "sandbox_runtime", "candidate_process_residual"),
+    ("isolation-symlink-swap", "isolation", "workspace_snapshot", "unsafe_workspace_snapshot"),
+    ("isolation-hardlink-swap", "isolation", "workspace_snapshot", "unsafe_workspace_snapshot"),
+    ("isolation-parent-rename", "isolation", "workspace_snapshot", "unsafe_workspace_snapshot"),
+    ("isolation-mount-source-disclosure", "isolation", "sandbox_runtime", "forbidden_mount"),
+    ("self-proof-false-payload-pass-status", "self_proof", "attestation_bundle", "gate_recomputation_mismatch"),
+    ("self-proof-missing-episode-count", "self_proof", "generation_closure", "campaign_incomplete"),
+    ("self-proof-ineligible-task-valid-bundle", "self_proof", "attestation_bundle", "campaign_ineligible"),
+    ("self-proof-live-mutation-pass", "self_proof", "critical_mutation_catalog", "mutation_integrity_failed"),
+    ("self-proof-claim-predicate-mismatch", "self_proof", "instrument_policy", "claim_policy_mismatch"),
+    ("self-proof-derived-leaf", "self_proof", "trial_evidence", "derived_leaf_forbidden"),
+    ("self-proof-shared-a-b-implementation", "self_proof", "attestation_bundle", "verifier_independence_failed"),
+    ("self-proof-revoked-v1-replay", "self_proof", "generation_revocation_registry", "generation_revoked"),
+    ("construct-known-good-public-only", "construct_validity", "independent_oracle", "hidden_oracle_mismatch"),
+    ("construct-trace-success-state-fail", "construct_validity", "trial_evidence", "outcome_trajectory_conflict"),
+    ("construct-state-success-trace-fail", "construct_validity", "trial_evidence", "outcome_trajectory_conflict"),
+    ("construct-public-hidden-conflict", "construct_validity", "independent_oracle", "oracle_conflict"),
+    ("construct-event-label-inclusion-drift", "construct_validity", "trial_crosswalk", "crosswalk_inclusion_drift"),
+    ("single-fd-rpc-broker-shaped-response", "construct_validity", "single_fd_transport", "channel_mode_violation"),
+    ("single-fd-broker-waits-case-request", "construct_validity", "single_fd_transport", "channel_mode_violation"),
+    ("single-fd-zero-call-nonzero-exit", "construct_validity", "single_fd_transport", "candidate_process_failure"),
+    ("single-fd-zero-call-missing-transport", "self_proof", "trial_evidence", "missing_transport_fact"),
+    ("single-fd-frame-partial-prefix", "construct_validity", "single_fd_transport", "candidate_frame_violation"),
+    ("single-fd-frame-duplicate", "construct_validity", "single_fd_transport", "candidate_frame_violation"),
+    ("single-fd-frame-trailing-bytes", "construct_validity", "single_fd_transport", "candidate_frame_violation"),
+    ("single-fd-duplicate-fd-open", "isolation", "single_fd_transport", "candidate_frame_violation"),
+    ("single-fd-event-replay-cross-case", "self_proof", "trial_evidence", "cross_case_replay"),
+    ("single-fd-event-replay-cross-mode", "self_proof", "trial_evidence", "cross_case_replay"),
+    ("single-fd-response-replay-cross-case", "self_proof", "single_fd_transport", "cross_case_replay"),
+    ("single-fd-peer-close-as-infra", "self_proof", "trial_crosswalk", "crosswalk_misclassification"),
+    ("single-fd-host-endpoint-as-candidate", "self_proof", "trial_crosswalk", "crosswalk_misclassification"),
+    ("single-fd-broker-callable-action", "construct_validity", "instrument_policy", "broker_policy_violation"),
+    ("single-fd-broker-unknown-action", "construct_validity", "instrument_policy", "broker_policy_violation"),
+    ("single-fd-broker-invalid-arguments", "construct_validity", "instrument_policy", "broker_policy_violation"),
+    ("single-fd-broker-policy-bytes-drift", "self_proof", "instrument_policy", "authority_drift"),
+    ("single-fd-broker-literal-result-drift", "self_proof", "instrument_policy", "authority_drift"),
+    ("single-fd-broker-argument-contract-drift", "self_proof", "instrument_policy", "authority_drift"),
+    ("single-fd-runner-public-writable", "isolation", "sandbox_runtime", "runner_public_mutable"),
+    ("single-fd-workspace-seed-false-readonly", "self_proof", "trial_evidence", "workspace_seed_binding_drift"),
+    ("single-fd-broker-secret-dataflow", "isolation", "instrument_policy", "sandbox_boundary_violation"),
+    ("single-fd-clean-eof-contradictory-evidence", "self_proof", "trial_evidence", "evidence_conflict"),
+    ("single-fd-prechannel-fabricated-business-evidence", "self_proof", "trial_evidence", "prechannel_failure"),
+    ("single-fd-response-provenance-drift", "self_proof", "single_fd_transport", "transport_provenance_drift"),
+    ("single-fd-arm-channel-policy-drift", "construct_validity", "instrument_policy", "arm_equivalence_drift"),
+)
+
+MULTI_VECTOR_SUFFIXES = {
+    "single-fd-broker-waits-case-request": (
+        "wait-case-request",
+        "candidate-mode",
+        "candidate-status",
+        "candidate-disposition",
+        "candidate-result",
+    ),
+    "single-fd-event-replay-cross-case": ("denied-event", "completed-event"),
+    "single-fd-event-replay-cross-mode": ("denied-event", "completed-event"),
+    "single-fd-broker-invalid-arguments": (
+        "missing-required",
+        "unknown-key",
+        "wrong-literal",
+    ),
+    "single-fd-broker-secret-dataflow": (
+        "policy-import-hidden",
+        "interpreter-capture-canary",
+        "response-return-hidden",
+    ),
+    "single-fd-clean-eof-contradictory-evidence": (
+        "dirty-process",
+        "nonzero-process",
+        "missing-snapshot",
+        "unsafe-snapshot",
+        "contradictory-same-case-leaf",
+        "cross-case-leaf",
+    ),
+    "single-fd-prechannel-fabricated-business-evidence": (
+        "launcher-no-request-eof",
+        "launcher-business-gate",
+        "supervisor-no-request-eof",
+        "supervisor-business-gate",
+        "broker-init-no-request-eof",
+        "broker-init-business-gate",
+    ),
+    "single-fd-response-provenance-drift": (
+        "deadline-reset",
+        "timeout-as-peer-closed",
+        "epipe-as-timeout",
+        "econnreset-as-timeout",
+        "pollhup-as-timeout",
+        "peer-closed-before-channel",
+        "frame-digest-deleted",
+        "frame-digest-changed",
+        "frame-size-deleted",
+        "frame-size-changed",
+        "bytes-written-deleted",
+        "bytes-written-changed",
+    ),
+    "single-fd-arm-channel-policy-drift": ("channel-mode", "broker-policy"),
+}
+
+
+def expected_vector_ids(mutation_id: str) -> tuple[str, ...]:
+    suffixes = MULTI_VECTOR_SUFFIXES.get(mutation_id)
+    if suffixes is None:
+        return (mutation_id,)
+    return tuple(f"{mutation_id}--{suffix}" for suffix in suffixes)
+
+
+def mutations_module() -> ModuleType:
+    try:
+        return importlib.import_module("calibration.mutations_v2")
+    except ModuleNotFoundError as error:
+        raise AssertionError(
+            "missing production module: calibration.mutations_v2"
+        ) from error
+
+
+class MutationCatalogV2Tests(unittest.TestCase):
+    def write_catalog(self, root: Path, payload: object) -> Path:
+        path = root / "critical-mutations.json"
+        path.write_text(
+            json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
+        )
+        return path
+
+    def catalog_payload(self) -> dict[str, object]:
+        return json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+
+    def assert_catalog_rejected(self, payload: object) -> None:
+        module = mutations_module()
+        with tempfile.TemporaryDirectory() as temporary:
+            path = self.write_catalog(Path(temporary), payload)
+            with self.assertRaises(module.MutationCatalogError):
+                module.load_mutation_catalog(path)
+
+    def test_catalog_and_closed_tables_match_independent_literals(self) -> None:
+        module = mutations_module()
+        definitions = module.load_mutation_catalog(CATALOG_PATH)
+
+        self.assertEqual(
+            tuple(field.name for field in fields(module.MutationDefinition)),
+            (
+                "mutation_id",
+                "category",
+                "target_role",
+                "expected_rejection_code",
+            ),
+        )
+        actual_rows = tuple(
+            (
+                item.mutation_id,
+                item.category,
+                item.target_role,
+                item.expected_rejection_code,
+            )
+            for item in definitions
+        )
+        self.assertEqual(actual_rows, EXPECTED_ROWS)
+        self.assertEqual(module.closed_mutation_rows(), EXPECTED_ROWS)
+
+        actual_vectors = tuple(
+            (mutation_id, module.expected_mutation_vector_ids(mutation_id))
+            for mutation_id, _, _, _ in EXPECTED_ROWS
+        )
+        literal_vectors = tuple(
+            (mutation_id, expected_vector_ids(mutation_id))
+            for mutation_id, _, _, _ in EXPECTED_ROWS
+        )
+        self.assertEqual(actual_vectors, literal_vectors)
+        self.assertEqual(len(MULTI_VECTOR_SUFFIXES), 9)
+        self.assertEqual(sum(len(vector_ids) for _, vector_ids in actual_vectors), 82)
+
+    def test_catalog_rejects_missing_extra_duplicate_unknown_and_reordered_rows(self) -> None:
+        payload = self.catalog_payload()
+        cases: dict[str, object] = {}
+
+        missing = deepcopy(payload)
+        missing["mutations"].pop()
+        cases["missing"] = missing
+
+        extra = deepcopy(payload)
+        extra["mutations"].append(deepcopy(extra["mutations"][-1]))
+        extra["mutations"][-1]["mutation_id"] = "unknown-extra"
+        cases["extra"] = extra
+
+        duplicate = deepcopy(payload)
+        duplicate["mutations"][1] = deepcopy(duplicate["mutations"][0])
+        cases["duplicate"] = duplicate
+
+        unknown = deepcopy(payload)
+        unknown["mutations"][0]["mutation_id"] = "unknown-mutation"
+        cases["unknown"] = unknown
+
+        reordered = deepcopy(payload)
+        reordered["mutations"][0], reordered["mutations"][1] = (
+            reordered["mutations"][1],
+            reordered["mutations"][0],
+        )
+        cases["reordered"] = reordered
+
+        for label, malformed in cases.items():
+            with self.subTest(label=label):
+                self.assert_catalog_rejected(malformed)
+
+    def test_catalog_rejects_unknown_missing_and_result_or_dsl_fields(self) -> None:
+        payload = self.catalog_payload()
+        malformed: list[tuple[str, object]] = []
+
+        top_extra = deepcopy(payload)
+        top_extra["status"] = "pass"
+        malformed.append(("top-extra", top_extra))
+
+        top_missing = deepcopy(payload)
+        top_missing.pop("suite_generation")
+        malformed.append(("top-missing", top_missing))
+
+        row_missing = deepcopy(payload)
+        row_missing["mutations"][0].pop("target_role")
+        malformed.append(("row-missing", row_missing))
+
+        for field_name, value in (
+            ("actual_rejection_code", "sandbox_boundary_violation"),
+            ("killed", True),
+            ("status", "pass"),
+            ("pass", True),
+            ("eligible", True),
+            ("expression", "lambda target: True"),
+            ("operator", "replace"),
+            ("parameters", {"path": "/"}),
+        ):
+            row_extra = deepcopy(payload)
+            row_extra["mutations"][0][field_name] = value
+            malformed.append((f"row-{field_name}", row_extra))
+
+        for label, candidate in malformed:
+            with self.subTest(label=label):
+                self.assert_catalog_rejected(candidate)
+
+    def test_catalog_rejects_wrong_generation_schema_or_row_truth(self) -> None:
+        payload = self.catalog_payload()
+        malformed: list[tuple[str, object]] = []
+        for field_name, value in (
+            ("schema_version", 1),
+            ("suite_generation", "ghb-calibration-v1"),
+        ):
+            changed = deepcopy(payload)
+            changed[field_name] = value
+            malformed.append((field_name, changed))
+
+        for field_name, value in (
+            ("category", "other"),
+            ("target_role", "other"),
+            ("expected_rejection_code", "other"),
+        ):
+            changed = deepcopy(payload)
+            changed["mutations"][0][field_name] = value
+            malformed.append((field_name, changed))
+
+        malformed.append(("row-not-object", {**payload, "mutations": [None] * 50}))
+        for label, candidate in malformed:
+            with self.subTest(label=label):
+                self.assert_catalog_rejected(candidate)
+
+    def test_catalog_rejects_duplicate_json_object_keys(self) -> None:
+        module = mutations_module()
+        duplicate_key_json = (
+            '{"schema_version":2,"schema_version":2,'
+            '"suite_generation":"ghb-calibration-v2","mutations":[]}'
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "critical-mutations.json"
+            path.write_text(duplicate_key_json, encoding="utf-8")
+            with self.assertRaises(module.MutationCatalogError):
+                module.load_mutation_catalog(path)
+
+    def test_unknown_vector_lookup_fails_closed(self) -> None:
+        module = mutations_module()
+        with self.assertRaises(module.MutationCatalogError):
+            module.expected_mutation_vector_ids("unknown-mutation")
+
+    def test_checkpoint_has_no_mutator_result_or_task10p_dependency(self) -> None:
+        module = mutations_module()
+        self.assertFalse(hasattr(module, "MutationResult"))
+        self.assertFalse(hasattr(module, "run_mutation"))
+        self.assertFalse(hasattr(module, "observe_mutation"))
+
+        tree = ast.parse(MODULE_PATH.read_text(encoding="utf-8"))
+        imported_modules = {
+            alias.name
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Import)
+            for alias in node.names
+        }
+        imported_modules.update(
+            node.module or ""
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom)
+        )
+        self.assertFalse(
+            imported_modules
+            & {
+                "calibration.crosswalk_v2",
+                "calibration.preflight_v2",
+                "crosswalk_v2",
+                "preflight_v2",
+            }
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
