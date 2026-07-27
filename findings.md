@@ -20,7 +20,8 @@
 | P-F9 | Task11 新的全 GHB run 完整结束：684 tests/RC=0/1717.171s，墙钟 29:35.19，max RSS 1,724,660 KB。 | `.agent-state/experiments/task11-zero-model-evidence-20260728/full-ghb.log` | full-pass evidence |
 | P-F10 | 全套高峰内存约为 Task10 122-core 的 5.0 倍，墙钟约为 6.2 倍；从测试结构与进度观察推断，Verifier B 重观察与文件物化可能是主要流程税，尚需 profiling 验证。 | 1,724,660/345,816 KB；1775.19/287.66s；无 profiler attribution | hypothesis, profile before optimizing |
 | P-F11 | 审阅包提取脚本首次因将 CLI source-root 错接为不存在的 `spec/v2` 而 RC=1；按 CLI 的 `calibration/v2` 路由重跑 RC=0。 | ignored `review-packet-extract*.log` | tooling mistake, not regression |
-| P-F12 | Task11 独立初审为 `BLOCK`：根状态曾以自身报告/validator 循环自报 reviewer pass，并混淆 GNU time 输出计数与字节、tracked 与 ignored packet。 | `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-independent-review.md` | fix round 1；修复后 `pending_rereview` |
+| P-F12 | Task11 独立初审为 `BLOCK`：根状态曾以自身报告/validator 循环自报 reviewer pass，并混淆 GNU time 输出计数与字节、tracked 与 ignored packet。 | 初审 `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-independent-review.md` | fix round 1 closed |
+| P-F13 | 同一 reviewer 窄复审确认 T11-R1、T11-R2 与 tracked/ignored finding 均已关闭；初审 BLOCK 历史未被覆盖。 | `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-fix-round-1-rereview.md`；`sha256:f7f4c2cc80d501608a72d816e614dbd541362068b585ddba7cf5e33b81736802` | APPROVE |
 
 ## Decisions
 
@@ -34,7 +35,7 @@
 | P-D6 | Task11 不改实现；发现真实回归即 BLOCK。 | 将证据收口与实现变化隔离。 |
 | P-D7 | 旧 bounded run 保留 inconclusive，新 full run 单独登记 pass。 | 避免以分区或后续运行改写历史事实。 |
 | P-D8 | Task11 报告是本地可重算 review packet，不是外部认证。 | I2、组织独立 trust root 与 Attestation 均不存在。 |
-| P-D9 | Task11 总体 verdict 只接受真实独立 reviewer 工件；作者校验与报告不能充当审查结论。 | 消除循环自证；初审 BLOCK，修复后只标 `pending_rereview`。 |
+| P-D9 | Task11 总体 verdict 只接受真实独立 reviewer 工件；作者校验与报告不能充当审查结论。 | 消除循环自证；初审 BLOCK，修复后先标 `pending_rereview`，仅在同 reviewer 真正 APPROVE 后完成。 |
 
 ## Process Tax and Optimizations
 
@@ -50,6 +51,7 @@
 
 - 无外部 I2 Review Record、外部签名、第三方认证或组织独立 trust root。
 - Task10 独立修复审查为本地实施质量证据，不等同外部认证。
+- Task11 fix round 1 的同 reviewer 窄复审为本地证据治理 `APPROVE`，不等同 I2 或外部认证。
 - Task11 没有调用模型、push、发布或改变外部系统。
 
 ## Deferred Risks

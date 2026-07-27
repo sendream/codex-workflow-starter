@@ -3,8 +3,8 @@
 ## Current Status
 
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
-- Lifecycle state: `in_progress`
-- Phase 1A v2 implementation Tasks 0–10 与 Task 4A 已完成；Task11 独立初审 `BLOCK`，证据文档 fix round 1 后等待同一 reviewer 窄复审。
+- Lifecycle state: `completed`
+- Phase 1A v2 implementation Tasks 0–11 与 Task 4A 已完成；Task11 独立初审 `BLOCK` 保留，证据文档 fix round 1 经同一 reviewer 窄复审 `APPROVE`。
 - Task11 只更新证据/状态：没有实现改动，没有模型调用，没有 Attestation，没有 Phase 1B。
 - Task10 历史 full-focused run 保留 `inconclusive`；Task11 新 full GHB run 独立记录为 PASS。
 
@@ -30,6 +30,7 @@
 | `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/progress.md` | SDD ledger 收口 |
 | `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-report.md` | 可审阅的零模型本地报告 |
 | `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-independent-review.md` | 真实独立审查工件；初审 verdict=`BLOCK`，fix 后由同一 reviewer 更新 |
+| `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-fix-round-1-rereview.md` | 同一 reviewer 的独立窄复审；verdict=`APPROVE` |
 
 ## Run Evidence
 
@@ -143,7 +144,7 @@
 | Repo path | `/home/lsy/code/codex-workflow` |
 | Max reviewers | 1 |
 | External model allowed | no |
-| Expires | after Task11 same-reviewer closeout rereview |
+| Expires | completed after Task11 same-reviewer closeout rereview |
 
 ## Isolated Reviewer
 
@@ -167,18 +168,23 @@
 | Packet validator command | `python3 starter-pack/project/.agents/scripts/validate-role-review-packet.py --root . --packet .agent-state/runs/20260728-task11-independent-review/role-review/qa --risk-tier high --require-result --format json` |
 | Packet validator exit code | 0 |
 | Packet validator artifact | `.agent-state/runs/20260728-task11-independent-review/role-review/qa/packet-validator.json` |
-| Review Artifact digest | `sha256:3273b0772874f3c5bdd3ee236002b2a27f0861a8ffebaa565059ca9da9c700b5` |
+| Initial Review Artifact digest | `sha256:3273b0772874f3c5bdd3ee236002b2a27f0861a8ffebaa565059ca9da9c700b5` |
+| Updated independent review digest | `sha256:61c561437bc49284e9e9874fe3452dad0e05da85557a218f352cbb70fb3767b8` |
+| Rereview Artifact | `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-fix-round-1-rereview.md` |
+| Rereview Artifact digest | `sha256:f7f4c2cc80d501608a72d816e614dbd541362068b585ddba7cf5e33b81736802` |
+| Machine result digest | `sha256:62d3ec092f05dbb51eff948088dfb5c78c846935f32f03d22fbac618112b8111` |
+| Packet validator digest | `sha256:f5c1e9a5385cd76518ec4b442d50ce1346dede2e77f7f155be5ff49c364a0691` |
 | Review focus | zero-model evidence accuracy and stop boundary |
 | Secret handling | metadata-only |
-| Verdict | BLOCK |
-| Disposition | changes-required；fix round 1 完成后状态为 `pending_rereview` |
-| Fallback | do not claim Task11 complete before same reviewer verdict |
+| Verdict | APPROVE |
+| Disposition | accepted；初审 BLOCK 与 changes-required 历史保留，fix round 1 findings closed |
+| Fallback | not-needed |
 
 ## Role Review Summary
 
 | role | trigger | packet | focus | verdict | disposition | unresolved risk |
 |---|---|---|---|---|---|---|
-| qa | Task11 evidence-only closeout after Tasks 0–10 independent review chain | `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-independent-review.md` | evidence accuracy, reviewer independence, metric units, tracked/ignored boundary | BLOCK | accepted | findings accepted into evidence-doc fix round 1；fix 后 pending_rereview；I2/no Attestation/Phase1B remain blocked |
+| qa | Task11 initial BLOCK plus same-reviewer fix round 1 closeout | `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-fix-round-1-rereview.md` | evidence accuracy, reviewer independence, metric units, tracked/ignored boundary | APPROVE | accepted | initial BLOCK retained；I2/no M0/no Attestation/Phase1B remain blocked |
 
 ## Final Evidence Ledger
 
@@ -204,5 +210,5 @@
 
 - 本地 commit 后停止，不 push。
 - 该 packet 是本地可重算证据，不是外部认证。
-- Task11 当前为 `pending_rereview`；只有同一独立 reviewer 的真实后续 verdict 才能更新最终结论。
+- Task11 fix round 1 已由同一独立 reviewer `APPROVE`；初审 BLOCK 历史与工件继续保留。
 - 下一步若继续，必须单独授权 I2 external review；只有合法 Review Record 和后续信任边界满足后，才可讨论 Attestation 或 Phase 1B。

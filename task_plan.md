@@ -3,8 +3,8 @@
 ## Current phase
 
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
-- Lifecycle state: `in_progress`
-- 阶段：Task 0–10 与新增 Task 4A 已完成；Task11 独立初审为 `BLOCK`，证据文档 fix round 1 已授权，修复后等待同一 reviewer 窄复审。
+- Lifecycle state: `completed`
+- 阶段：Task 0–11 与新增 Task 4A 已完成；Task11 初审 `BLOCK` 经证据文档 fix round 1 关闭，同一 reviewer 窄复审 `APPROVE`。停在零模型 Phase 1A v2，不进入 I2、Attestation 或 Phase 1B。
 
 ## Workflow Routing
 
@@ -73,7 +73,7 @@
 | 3. Task10 orchestration | complete-with-bounded-history | 122-core RC=0/278.77s；早先 `test_*v2.py` 1281.89s SIGINT 保留为 inconclusive，不冒充 full pass。 |
 | 4. Task11 full regression | complete | 684 tests，RC=0，1717.171s；墙钟 29:35.19，max RSS 1,724,660 KB。 |
 | 5. Task11 zero-model run/rebuild | complete | fresh campaign RC=0/3:57.67；Verifier B rebuild RC=0/0:54.53，摘要和关键 digest 相同。 |
-| 6. Task11 independent review | pending_rereview | 初审 `BLOCK`；证据文档 fix round 1 绑定 `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-independent-review.md`，等待同一 reviewer 窄复审。 |
+| 6. Task11 independent review | complete | 初审 `BLOCK` 历史保留；fix commit `790c693` 后同一 reviewer 窄复审 `APPROVE`，工件为 `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-fix-round-1-rereview.md`。 |
 | 7. Final repository validation | complete | fix round 后 migration validator、自检、`git diff --check`、tracked status 与 ignore checks 均 fresh RC=0。 |
 | 8. Stop boundary | complete | 未 push、未外部认证、未签发 Attestation、未进入 Phase 1B。 |
 
@@ -86,7 +86,7 @@
 | Tasks 9A/10P/9B/10M reviews | approve-after-fixes | exact-int、capacity、50/82 真实 rejection paths 关闭。 |
 | Task10 final fix review | approve | 122-core integration RC=0；完整旧 run 仍标记 inconclusive。 |
 | Task11 independent initial review | block | reviewer 指出循环自报、GNU time 单位误释及 tracked/ignored 边界混淆；真实工件路径为 `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-independent-review.md`。 |
-| Task11 fix round 1 | pending_rereview | 仅修证据文档；最终 verdict 必须由同一 reviewer 窄复审给出，当前不得写 pass/approve。 |
+| Task11 fix round 1 rereview | approve | 同一 reviewer 确认 T11-R1、T11-R2 与 tracked/ignored finding 均关闭；不改写初审 BLOCK，不扩大到 I2/M0/Attestation/Phase1B。 |
 
 ## Final Evidence Ledger
 
@@ -101,7 +101,8 @@
 - 科学合同：`docs/superpowers/specs/2026-07-25-harness-change-assurance-calibration-design.md`
 - Task11 报告：`.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-report.md`
 - Task11 独立审查：`.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-independent-review.md`
+- Task11 fix round 1 窄复审：`.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-fix-round-1-rereview.md`
 
 ## Next Action
 
-提交 Task11 证据文档 fix round 1 后，由同一独立 reviewer 窄复审；在真实 APPROVE 前保持 `pending_rereview`。I2 外部 Review Record、组织独立签名/信任根、全局 M0、Phase 1B 与 push 仍需新的明确授权。
+停止。Task11 本地证据收口已获同一 reviewer `APPROVE`；I2 外部 Review Record、组织独立签名/信任根、全局 M0、Phase 1B 与 push 仍需新的明确授权。
