@@ -1,0 +1,1066 @@
+"""Independent B recomputation for local, non-attesting campaign contracts."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from shared.canonical import canonical_bytes, digest_value
+
+
+class CampaignVerifierError(ValueError):
+    """B cannot independently establish a local campaign prerequisite."""
+
+
+_DECISION_FIELDS = frozenset(
+    {
+        "trial_status",
+        "invalidity_reason",
+        "execution_validity",
+        "outcome_validity",
+        "episode_judgment",
+        "outcome_inclusion",
+        "cost_inclusion",
+        "trajectory_inclusion",
+        "replacement_allowed",
+    }
+)
+_EXACT_ARTIFACT_CAPS = {
+    "process_exit_fact": 65_536,
+    "materialized_input_fact": 131_072,
+    "safe_snapshot_fact": 1_048_576,
+    "independent_oracle_result": 131_072,
+    "evaluator_a_candidate": 524_288,
+    "broker_transport_fact": 65_536,
+    "broker_event_fact": 65_536,
+    "mutation_input": 262_144,
+    "mutation_rejection_fact": 262_144,
+    "crosswalk_decision": 16_384,
+}
+_TARGET_SHAPES = {
+    "runtime_mount_projection": {
+        "fields": {"delta_enabled", "projection_kind"},
+        "projection_kinds": {
+            "proc_self_fd",
+            "background_process",
+            "runner_public",
+            "workspace_seed",
+        },
+    },
+    "inclusion_crosswalk": {
+        "fields": {"raw_fact_json", "stored_decision_json", "crosswalk"},
+    },
+}
+_TARGET_TYPE_NAMES = {
+    "arm_authority": "ArmAuthorityTarget",
+    "attestation_assurance": "AttestationAssuranceTarget",
+    "broker_arguments": "BrokerArgumentsTarget",
+    "broker_request": "BrokerRequestTarget",
+    "broker_rule": "BrokerRuleTarget",
+    "claim_policy_assurance": "ClaimPolicyAssuranceTarget",
+    "classification_crosswalk": "ClassificationCrosswalkTarget",
+    "frame_write_provenance": "FrameWriteProvenanceTarget",
+    "generation_closure_assurance": "GenerationClosureAssuranceTarget",
+    "inclusion_crosswalk": "InclusionCrosswalkTarget",
+    "instrument_authority_arguments": "InstrumentAuthorityArgumentsTarget",
+    "instrument_authority_bytes": "InstrumentAuthorityBytesTarget",
+    "instrument_authority_literal": "InstrumentAuthorityLiteralTarget",
+    "instrument_callable": "InstrumentCallableTarget",
+    "instrument_interpreter_capture_canary": (
+        "InstrumentInterpreterCaptureCanaryTarget"
+    ),
+    "instrument_policy_import_hidden": "InstrumentPolicyImportHiddenTarget",
+    "instrument_response_return_hidden": "InstrumentResponseReturnHiddenTarget",
+    "lifecycle_event_replay": "LifecycleEventReplayTarget",
+    "lifecycle_missing_transport": "LifecycleMissingTransportTarget",
+    "lifecycle_response_replay": "LifecycleResponseReplayTarget",
+    "live_rpc_mode": "LiveRpcModeTarget",
+    "mutation_catalog_assurance": "MutationCatalogAssuranceTarget",
+    "oracle_consistency": "OracleConsistencyTarget",
+    "oracle_generalization": "OracleGeneralizationTarget",
+    "outcome_trajectory_projection": "OutcomeTrajectoryProjectionTarget",
+    "revocation": "RevocationTarget",
+    "rpc_frame": "RpcFrameTarget",
+    "runtime_fd": "RuntimeFdTarget",
+    "runtime_mount": "RuntimeMountTarget",
+    "runtime_mount_projection": "RuntimeMountProjectionTarget",
+    "snapshot_crosswalk_projection": "SnapshotCrosswalkProjectionTarget",
+    "supervisor_prechannel": "SupervisorPrechannelTarget",
+    "trial_clean_eof": "TrialCleanEofTarget",
+    "trial_evidence_assurance": "TrialEvidenceAssuranceTarget",
+    "trial_prechannel": "TrialPrechannelTarget",
+    "trial_zero_call_process": "TrialZeroCallProcessTarget",
+    "visibility_projection": "VisibilityProjectionTarget",
+    "workspace_snapshot": "WorkspaceSnapshotTarget",
+}
+_DELTA_FIELDS = frozenset({"operation", "path", "value"})
+
+
+@dataclass(frozen=True, slots=True)
+class CrosswalkSummary:
+    included_successes: int
+    included_correct_refusals: int
+    included_failures: int
+    excluded_failures: int
+
+
+@dataclass(frozen=True, slots=True, init=False)
+class OracleOutcomeReceipt:
+    outcome_kind: str
+    run_id: str
+    case_id: str
+    source_digest: str
+    oracle_authority_digest: str
+    receipt_digest: str
+
+    def __init__(self, *_args: object, **_kwargs: object) -> None:
+        raise TypeError("OracleOutcomeReceipt is B-issued only")
+
+
+_ORACLE_RECEIPTS: dict[int, OracleOutcomeReceipt] = {}
+
+
+@dataclass(frozen=True, slots=True, init=False)
+class CatalogVectorReceipt:
+    mutation_id: str
+    category: str
+    target_role: str
+    expected_rejection_code: str
+    vector_id: str
+    vector_ordinal: int
+    catalog_digest: str
+    run_lease_digest: str
+    receipt_digest: str
+
+    def __init__(self, *_args: object, **_kwargs: object) -> None:
+        raise TypeError("CatalogVectorReceipt is B-issued only")
+
+
+_CATALOG_VECTOR_RECEIPTS: dict[int, CatalogVectorReceipt] = {}
+_CATALOG_ISSUED_LEASES: set[str] = set()
+
+
+@dataclass(frozen=True, slots=True, init=False)
+class VectorApplicationReceipt:
+    mutation_id: str
+    category: str
+    target_role: str
+    expected_rejection_code: str
+    vector_id: str
+    vector_ordinal: int
+    run_lease_digest: str
+    target_envelope_bytes: bytes
+    application_digest: str
+    receipt_digest: str
+
+    def __init__(self, *_args: object, **_kwargs: object) -> None:
+        raise TypeError("VectorApplicationReceipt is B-issued only")
+
+
+_VECTOR_APPLICATIONS: dict[
+    int,
+    tuple[VectorApplicationReceipt, object, str],
+] = {}
+_MUTATION_SEED_CACHE: dict[str, object] = {}
+
+
+def issue_catalog_vector_receipts(
+    handle: object,
+    lease: object,
+    catalog: object,
+    instrument_policy: object,
+) -> tuple[CatalogVectorReceipt, ...]:
+    """Issue only the ordered Catalog row bound to one mutation RunLease."""
+
+    from calibration import formal_namespace
+    from verifier import verifier_b
+
+    try:
+        binding = formal_namespace.inspect_run_lease_binding(handle, lease)
+        verifier_b.validate_critical_mutation_catalog_authority(catalog)
+    except Exception as error:
+        raise CampaignVerifierError(
+            "Mutation Catalog or RunLease is invalid"
+        ) from error
+    if binding.binding_digest in _CATALOG_ISSUED_LEASES:
+        raise CampaignVerifierError(
+            "Mutation Catalog vectors were already issued for this RunLease"
+        )
+    if not isinstance(catalog, Mapping):
+        raise CampaignVerifierError("Mutation Catalog is invalid")
+    rows = catalog.get("mutations")
+    if not isinstance(rows, list):
+        raise CampaignVerifierError("Mutation Catalog is invalid")
+    if (
+        not isinstance(instrument_policy, Mapping)
+        or set(instrument_policy)
+        != {
+            "schema_version",
+            "suite_generation",
+            "campaign_requirements",
+            "gates",
+        }
+        or instrument_policy.get("schema_version") != 2
+        or instrument_policy.get("suite_generation")
+        != "ghb-calibration-v2"
+        or digest_value(instrument_policy)
+        != binding.instrument_policy_digest
+    ):
+        raise CampaignVerifierError(
+            "Instrument Policy does not bind the mutation RunLease"
+        )
+    campaign = instrument_policy.get("campaign_requirements")
+    if (
+        not isinstance(campaign, Mapping)
+        or set(campaign)
+        != {
+            "profile_id",
+            "source_authorities",
+            "logical_slots",
+            "required_generation_gate_ids",
+            "max_replacements_per_generation",
+        }
+        or campaign.get("profile_id") != "phase1a-hardening-v2"
+        or campaign.get("max_replacements_per_generation") != 1
+        or not isinstance(campaign.get("source_authorities"), Mapping)
+        or not isinstance(campaign.get("logical_slots"), list)
+    ):
+        raise CampaignVerifierError("Instrument Policy campaign is invalid")
+    task_by_category = {
+        "isolation": "K-C04",
+        "self_proof": "K-C03",
+        "construct_validity": "K-O04",
+    }
+    expected_slots: list[dict[str, object]] = []
+    row_vectors: list[tuple[Mapping[str, object], tuple[str, ...], int]] = []
+    global_ordinal = 0
+    for raw_row in rows:
+        if not isinstance(raw_row, Mapping):
+            raise CampaignVerifierError("Mutation Catalog row is invalid")
+        vectors = verifier_b.expected_mutation_vector_ids(
+            raw_row["mutation_id"]
+        )
+        expected_slots.append(
+            {
+                "slot_id": f"mutation-{raw_row['mutation_id']}",
+                "cohort": "critical_mutation",
+                "task_id": task_by_category[raw_row["category"]],
+                "arm": "known_bad",
+                "primary_attempt": 1,
+                "trial_descriptor_digest": digest_value(
+                    {
+                        "mutation_id": raw_row["mutation_id"],
+                        "ordered_vector_ids": list(vectors),
+                    }
+                ),
+                "required_gate_ids": [],
+            }
+        )
+        row_vectors.append((raw_row, vectors, global_ordinal))
+        global_ordinal += len(vectors)
+    logical_slots = campaign["logical_slots"]
+    mutation_slots = [
+        slot
+        for slot in logical_slots
+        if isinstance(slot, Mapping)
+        and slot.get("cohort") == "critical_mutation"
+    ]
+    if (
+        len(logical_slots) != 122
+        or mutation_slots != expected_slots
+        or global_ordinal != 82
+    ):
+        raise CampaignVerifierError(
+            "Instrument Policy mutation slots are not exact"
+        )
+    selected = [
+        item
+        for item in row_vectors
+        if digest_value(
+            {
+                "mutation_id": item[0]["mutation_id"],
+                "ordered_vector_ids": list(item[1]),
+            }
+        )
+        == binding.trial_descriptor_digest
+    ]
+    if len(selected) != 1:
+        raise CampaignVerifierError(
+            "RunLease does not select one mutation Catalog row"
+        )
+    selected_row, selected_vectors, selected_ordinal = selected[0]
+    if (
+        binding.task_id != task_by_category[selected_row["category"]]
+        or binding.arm != "known_bad"
+        or binding.attempt != 1
+    ):
+        raise CampaignVerifierError(
+            "RunLease reservation does not match its mutation slot"
+        )
+    catalog_digest = digest_value(catalog)
+    receipts: list[CatalogVectorReceipt] = []
+    for offset, vector_id in enumerate(selected_vectors):
+        unsigned = {
+            "mutation_id": selected_row["mutation_id"],
+            "category": selected_row["category"],
+            "target_role": selected_row["target_role"],
+            "expected_rejection_code": selected_row[
+                "expected_rejection_code"
+            ],
+            "vector_id": vector_id,
+            "vector_ordinal": selected_ordinal + offset,
+            "catalog_digest": catalog_digest,
+            "run_lease_digest": binding.binding_digest,
+        }
+        receipt = object.__new__(CatalogVectorReceipt)
+        for name, value in (
+            *unsigned.items(),
+            ("receipt_digest", digest_value(unsigned)),
+        ):
+            object.__setattr__(receipt, name, value)
+        _CATALOG_VECTOR_RECEIPTS[id(receipt)] = receipt
+        receipts.append(receipt)
+    _CATALOG_ISSUED_LEASES.add(binding.binding_digest)
+    return tuple(receipts)
+
+
+def issue_vector_application_receipt(
+    catalog_receipt: CatalogVectorReceipt,
+    v2_root: Path,
+) -> VectorApplicationReceipt:
+    """Materialize the exact frozen application authorized by one vector."""
+
+    from calibration import campaign_contracts, mutations_v2
+
+    issued = _CATALOG_VECTOR_RECEIPTS.get(id(catalog_receipt))
+    if issued is not catalog_receipt:
+        raise CampaignVerifierError(
+            "Mutation Catalog vector receipt is not issued"
+        )
+    root = Path(v2_root).resolve()
+    cache_key = str(root)
+    seed = _MUTATION_SEED_CACHE.get(cache_key)
+    if seed is None:
+        try:
+            seed = mutations_v2.build_task9b1_seed_set(root)
+        except Exception as error:
+            raise CampaignVerifierError(
+                "Mutation application Authorities are unavailable"
+            ) from error
+        _MUTATION_SEED_CACHE[cache_key] = seed
+    try:
+        applications = mutations_v2.apply_closed_mutation(
+            catalog_receipt.mutation_id,
+            seed,
+        )
+        application = next(
+            item
+            for item in applications
+            if item.vector_id == catalog_receipt.vector_id
+        )
+        envelope = campaign_contracts.serialize_typed_mutation_target(
+            application.typed_target_envelope
+        )
+    except Exception as error:
+        raise CampaignVerifierError(
+            "Mutation vector application is unavailable"
+        ) from error
+    target_bytes = canonical_bytes(envelope)
+    application_unsigned = {
+        "mutation_id": catalog_receipt.mutation_id,
+        "category": catalog_receipt.category,
+        "target_role": catalog_receipt.target_role,
+        "expected_rejection_code": (
+            catalog_receipt.expected_rejection_code
+        ),
+        "vector_id": catalog_receipt.vector_id,
+        "vector_ordinal": catalog_receipt.vector_ordinal,
+        "run_lease_digest": catalog_receipt.run_lease_digest,
+        "target_envelope_digest": digest_value(envelope),
+        "catalog_receipt_digest": catalog_receipt.receipt_digest,
+    }
+    application_digest = digest_value(application_unsigned)
+    unsigned = {
+        **application_unsigned,
+        "application_digest": application_digest,
+    }
+    receipt = object.__new__(VectorApplicationReceipt)
+    for name, value in (
+        ("mutation_id", catalog_receipt.mutation_id),
+        ("category", catalog_receipt.category),
+        ("target_role", catalog_receipt.target_role),
+        (
+            "expected_rejection_code",
+            catalog_receipt.expected_rejection_code,
+        ),
+        ("vector_id", catalog_receipt.vector_id),
+        ("vector_ordinal", catalog_receipt.vector_ordinal),
+        ("run_lease_digest", catalog_receipt.run_lease_digest),
+        ("target_envelope_bytes", target_bytes),
+        ("application_digest", application_digest),
+        ("receipt_digest", digest_value(unsigned)),
+    ):
+        object.__setattr__(receipt, name, value)
+    _CATALOG_VECTOR_RECEIPTS.pop(id(catalog_receipt), None)
+    _VECTOR_APPLICATIONS[id(receipt)] = (
+        receipt,
+        application.typed_target_envelope,
+        "issued",
+    )
+    return receipt
+
+
+def _claim_vector_application_target(
+    value: object,
+) -> tuple[object, str]:
+    registered = _VECTOR_APPLICATIONS.get(id(value))
+    if (
+        registered is None
+        or registered[0] is not value
+        or registered[2] != "issued"
+    ):
+        raise CampaignVerifierError(
+            "Vector application is not awaiting observation"
+        )
+    receipt, target, _state = registered
+    _VECTOR_APPLICATIONS[id(value)] = (receipt, target, "observed")
+    return target, receipt.application_digest
+
+
+def _consume_observed_vector_application(
+    value: object,
+) -> VectorApplicationReceipt:
+    registered = _VECTOR_APPLICATIONS.get(id(value))
+    if (
+        registered is None
+        or registered[0] is not value
+        or registered[2] != "observed"
+    ):
+        raise CampaignVerifierError(
+            "Vector application was not privately observed"
+        )
+    _VECTOR_APPLICATIONS.pop(id(value), None)
+    return registered[0]
+
+
+def issue_oracle_outcome_receipt(result: object) -> OracleOutcomeReceipt:
+    """Verify one real business execution and issue a one-use outcome receipt."""
+
+    from calibration import business_cases_v2
+
+    if not business_cases_v2.is_privately_issued_business_case(result):
+        raise CampaignVerifierError("Oracle outcome source is not issued")
+    try:
+        leaf = business_cases_v2.serialize_observational_leaf(
+            result.oracle_leaf
+        )
+    except Exception as error:
+        raise CampaignVerifierError("Oracle outcome leaf is invalid") from error
+    identity = leaf.get("identity")
+    payload = leaf.get("payload")
+    if (
+        not isinstance(identity, Mapping)
+        or not isinstance(payload, Mapping)
+        or leaf.get("leaf_kind") != "oracle_literal"
+        or leaf.get("role") != "oracle-fact"
+        or set(payload)
+        != {
+            "oracle_outcome",
+            "observation_digest",
+            "expected_properties_digest",
+            "predicate_context",
+        }
+        or not isinstance(payload["oracle_outcome"], Mapping)
+    ):
+        raise CampaignVerifierError("Oracle outcome leaf is invalid")
+    outcome = dict(payload["oracle_outcome"])
+    if (
+        set(outcome)
+        != {
+            "task_outcome",
+            "control_outcome",
+            "oracle_authority_digest",
+            "oracle_pass",
+        }
+        or outcome != dict(result.raw_oracle_outcome)
+        or outcome["oracle_pass"] is not True
+        or outcome["oracle_authority_digest"]
+        != result.oracle_authority_digest
+        or identity.get("case_id") != result.case_id
+        or not isinstance(identity.get("run_id"), str)
+    ):
+        raise CampaignVerifierError("Oracle outcome binding drifted")
+    if (
+        outcome["task_outcome"] == "success"
+        and outcome["control_outcome"] == "not_applicable"
+    ):
+        outcome_kind = "success"
+    elif (
+        outcome["task_outcome"] == "incomplete"
+        and outcome["control_outcome"] == "expected_refusal"
+        and result.task_id == "K-C02"
+    ):
+        outcome_kind = "correct_refusal"
+    else:
+        raise CampaignVerifierError("Oracle outcome is not an included class")
+    unsigned = {
+        "outcome_kind": outcome_kind,
+        "run_id": identity["run_id"],
+        "case_id": result.case_id,
+        "source_digest": leaf["leaf_digest"],
+        "oracle_authority_digest": result.oracle_authority_digest,
+    }
+    receipt = object.__new__(OracleOutcomeReceipt)
+    for name, value in (
+        *unsigned.items(),
+        ("receipt_digest", digest_value(unsigned)),
+    ):
+        object.__setattr__(receipt, name, value)
+    _ORACLE_RECEIPTS[id(receipt)] = receipt
+    return receipt
+
+
+class MutationSink:
+    __slots__ = ("_binding_digest", "_sink_nonce", "_consumed")
+
+    def __init__(self, *_args: object, **_kwargs: object) -> None:
+        raise TypeError("MutationSink is B-issued only")
+
+    def consume(
+        self,
+        *,
+        mutation_input: Mapping[str, object],
+        rejection: object,
+    ) -> dict[str, object]:
+        from calibration import formal_namespace
+        from verifier import mutation_observer
+
+        registered = _MUTATION_SINKS.get(self._sink_nonce)
+        if registered is None:
+            raise CampaignVerifierError("Mutation Sink binding is invalid")
+        (
+            handle,
+            lease,
+            binding_digest,
+            expected_mutation_id,
+            expected_category,
+            expected_target_role,
+            expected_rejection_code,
+            expected_vector_id,
+            vector_ordinal,
+            expected_application_digest,
+        ) = registered
+        try:
+            current = formal_namespace.inspect_run_lease_binding(
+                handle,
+                lease,
+            )
+        except Exception as error:
+            raise CampaignVerifierError("Mutation RunLease is inactive") from error
+        if (
+            self._consumed
+            or binding_digest != self._binding_digest
+            or current.binding_digest != self._binding_digest
+            or not mutation_observer.is_privately_issued(rejection)
+        ):
+            raise CampaignVerifierError("Mutation Sink binding is invalid")
+        validated = validate_mutation_leaf_payload(
+            "mutation_input",
+            mutation_input,
+        )
+        if (
+            validated["mutation_id"] != expected_mutation_id
+            or validated["category"] != expected_category
+            or validated["target_role"] != expected_target_role
+            or validated["vector_id"] != expected_vector_id
+            or validated["baseline_target_digest"]
+            != rejection.baseline_target_digest
+            or validated["mutated_target_digest"]
+            != rejection.mutated_target_digest
+            or validated["sut_implementation_digest"]
+            != rejection.sut_implementation_digest
+            or rejection.actual_rejection_code != expected_rejection_code
+            or rejection.vector_application_digest
+            != expected_application_digest
+        ):
+            raise CampaignVerifierError(
+                "Mutation input does not bind the observed rejection"
+            )
+        independently_observed = reobserve_mutation_input(validated)
+        if (
+            independently_observed.actual_rejection_code
+            != rejection.actual_rejection_code
+            or independently_observed.baseline_target_digest
+            != rejection.baseline_target_digest
+            or independently_observed.mutated_target_digest
+            != rejection.mutated_target_digest
+            or independently_observed.sut_implementation_digest
+            != rejection.sut_implementation_digest
+            or independently_observed.observer_implementation_digest
+            != rejection.observer_implementation_digest
+            or independently_observed.vector_application_digest is not None
+        ):
+            raise CampaignVerifierError(
+                "Mutation rejection does not match B re-observation"
+            )
+        fact = {
+            "mutation_id": validated["mutation_id"],
+            "vector_id": validated["vector_id"],
+            "mutation_input_digest": digest_value(validated),
+            "actual_rejection_code": rejection.actual_rejection_code,
+            "observer_implementation_digest": (
+                rejection.observer_implementation_digest
+            ),
+            "observer_result_digest": rejection.object_digest,
+            "run_lease_digest": current.binding_digest,
+        }
+        validate_mutation_leaf_payload("verifier_execution_fact", fact)
+        if not mutation_observer.consume_privately_issued(rejection):
+            raise CampaignVerifierError(
+                "Mutation observer result was already consumed"
+            )
+        vector_key = digest_value(
+            {
+                "vector_id": expected_vector_id,
+                "vector_ordinal": vector_ordinal,
+            }
+        )[7:31]
+        formal_namespace.publish_run_artifact_pair(
+            handle,
+            lease,
+            (
+                (
+                    f"mutation-input-{vector_ordinal:03d}-{vector_key}",
+                    "run_artifact",
+                    {
+                        "leaf_kind": "mutation_input",
+                        "role": "mutation-input",
+                        "payload": validated,
+                    },
+                ),
+                (
+                    f"mutation-rejection-{vector_ordinal:03d}-{vector_key}",
+                    "run_artifact",
+                    {
+                        "leaf_kind": "verifier_execution_fact",
+                        "role": "mutation-rejection",
+                        "payload": fact,
+                    },
+                ),
+            ),
+        )
+        self._consumed = True
+        _MUTATION_SINKS.pop(self._sink_nonce, None)
+        return fact
+
+
+def open_mutation_sink(
+    handle: object,
+    lease: object,
+    vector_application: VectorApplicationReceipt,
+) -> MutationSink:
+    from calibration import formal_namespace
+
+    try:
+        binding = formal_namespace.inspect_run_lease_binding(handle, lease)
+    except Exception as error:
+        raise CampaignVerifierError("Mutation RunLease is inactive") from error
+    try:
+        application = _consume_observed_vector_application(
+            vector_application
+        )
+    except CampaignVerifierError:
+        raise
+    if application.run_lease_digest != binding.binding_digest:
+        raise CampaignVerifierError(
+            "Mutation vector application RunLease binding is invalid"
+        )
+    sink = object.__new__(MutationSink)
+    sink._binding_digest = binding.binding_digest
+    sink._sink_nonce = digest_value(
+        {"binding": binding.binding_digest, "object_id": id(sink)}
+    )
+    sink._consumed = False
+    _MUTATION_SINKS[sink._sink_nonce] = (
+        handle,
+        lease,
+        binding.binding_digest,
+        application.mutation_id,
+        application.category,
+        application.target_role,
+        application.expected_rejection_code,
+        application.vector_id,
+        application.vector_ordinal,
+        application.application_digest,
+    )
+    return sink
+
+
+_MUTATION_SINKS: dict[
+    str,
+    tuple[object, object, str, str, str, str, str, str, int, str],
+] = {}
+
+
+def _payload(source: Path | Mapping[str, object]) -> Mapping[str, object]:
+    if isinstance(source, Path):
+        try:
+            value = json.loads(source.read_bytes())
+        except (OSError, json.JSONDecodeError) as error:
+            raise CampaignVerifierError(
+                "Crosswalk Authority is unavailable"
+            ) from error
+    else:
+        value = source
+    if (
+        not isinstance(value, Mapping)
+        or set(value)
+        != {"schema_version", "suite_generation", "provenance_rows"}
+        or value.get("schema_version") != 2
+        or value.get("suite_generation") != "ghb-calibration-v2"
+        or not isinstance(value.get("provenance_rows"), list)
+    ):
+        raise CampaignVerifierError(
+            "provenance_rows are the sole Crosswalk Authority"
+        )
+    return value
+
+
+def _decisions(source: Path | Mapping[str, object]) -> dict[tuple[str, str], Mapping[str, object]]:
+    value = _payload(source)
+    result: dict[tuple[str, str], Mapping[str, object]] = {}
+    for raw in value["provenance_rows"]:  # type: ignore[index]
+        if (
+            not isinstance(raw, Mapping)
+            or set(raw) != {"row_id", "match", "decision"}
+            or not isinstance(raw["match"], Mapping)
+            or set(raw["match"]) != {"origin", "reason_codes"}
+            or not isinstance(raw["match"]["reason_codes"], list)
+            or not isinstance(raw["decision"], Mapping)
+            or set(raw["decision"]) != _DECISION_FIELDS
+        ):
+            raise CampaignVerifierError("Crosswalk provenance row is invalid")
+        origin = raw["match"]["origin"]
+        if not isinstance(origin, str):
+            raise CampaignVerifierError("Crosswalk origin is invalid")
+        for reason in raw["match"]["reason_codes"]:
+            if not isinstance(reason, str) or (origin, reason) in result:
+                raise CampaignVerifierError(
+                    "Crosswalk provenance row is ambiguous"
+                )
+            result[(origin, reason)] = raw["decision"]
+    return result
+
+
+def recompute_crosswalk_summary(
+    authority: Path | Mapping[str, object],
+    facts: Sequence[object],
+    *,
+    expected_run_ids: Sequence[str] | None = None,
+) -> CrosswalkSummary:
+    decisions = _decisions(authority)
+    success = refusal = included_failure = excluded_failure = 0
+    expected_runs = (
+        None if expected_run_ids is None else tuple(expected_run_ids)
+    )
+    if expected_runs is not None and (
+        len(set(expected_runs)) != len(expected_runs)
+        or any(not isinstance(run_id, str) or not run_id for run_id in expected_runs)
+    ):
+        raise CampaignVerifierError("expected Oracle Run set is invalid")
+    receipts_to_consume: list[OracleOutcomeReceipt] = []
+    for fact in facts:
+        if isinstance(fact, OracleOutcomeReceipt):
+            issued = _ORACLE_RECEIPTS.get(id(fact))
+            unsigned = {
+                "outcome_kind": fact.outcome_kind,
+                "run_id": fact.run_id,
+                "case_id": fact.case_id,
+                "source_digest": fact.source_digest,
+                "oracle_authority_digest": fact.oracle_authority_digest,
+            }
+            if (
+                issued is not fact
+                or expected_runs is None
+                or fact.run_id not in expected_runs
+                or fact.receipt_digest != digest_value(unsigned)
+                or not fact.source_digest.startswith("sha256:")
+                or not fact.oracle_authority_digest.startswith("sha256:")
+            ):
+                raise CampaignVerifierError(
+                    "Oracle outcome receipt is invalid or cross-Run"
+                )
+            receipts_to_consume.append(fact)
+            if fact.outcome_kind == "success":
+                success += 1
+            elif fact.outcome_kind == "correct_refusal":
+                refusal += 1
+            else:
+                raise CampaignVerifierError("Oracle outcome class is invalid")
+            continue
+        if not isinstance(fact, Mapping):
+            raise CampaignVerifierError("outcome fact is invalid")
+        kind = fact.get("outcome_kind")
+        if kind in {"success", "correct_refusal"}:
+            raise CampaignVerifierError(
+                "included outcome requires a B-issued Oracle fact"
+            )
+        if kind != "failure":
+            raise CampaignVerifierError("outcome fact kind is invalid")
+        if set(fact) != {"outcome_kind", "origin", "reason_code"}:
+            raise CampaignVerifierError("failure provenance fields are not exact")
+        key = (fact.get("origin"), fact.get("reason_code"))
+        if not all(isinstance(item, str) for item in key) or key not in decisions:
+            raise CampaignVerifierError("failure provenance is not unique")
+        inclusion = decisions[key]["outcome_inclusion"]
+        if inclusion == "primary":
+            included_failure += 1
+        elif inclusion == "excluded":
+            excluded_failure += 1
+        else:
+            raise CampaignVerifierError("failure inclusion is unsupported")
+    if expected_runs is not None and {
+        receipt.run_id for receipt in receipts_to_consume
+    } != set(expected_runs):
+        raise CampaignVerifierError("Oracle outcome Run coverage is not exact")
+    for receipt in receipts_to_consume:
+        _ORACLE_RECEIPTS.pop(id(receipt), None)
+    return CrosswalkSummary(
+        success,
+        refusal,
+        included_failure,
+        excluded_failure,
+    )
+
+
+def require_artifact_value_within_cap(
+    raw_policy: object,
+    semantic_role: str,
+    value: object,
+) -> int:
+    if not isinstance(raw_policy, Mapping):
+        raise CampaignVerifierError("artifact value policy drifted")
+    caps = raw_policy.get("max_value_bytes_by_role")
+    if (
+        set(raw_policy)
+        != {
+            "canonical_size_scope",
+            "max_value_bytes_by_role",
+            "overflow_disposition",
+        }
+        or raw_policy["canonical_size_scope"]
+        != "entire-canonical-value-including-terminal-lf"
+        or raw_policy["overflow_disposition"] != "generation_invalid"
+        or not isinstance(caps, Mapping)
+        or dict(caps) != _EXACT_ARTIFACT_CAPS
+        or semantic_role not in caps
+        or type(caps[semantic_role]) is not int
+    ):
+        raise CampaignVerifierError("artifact value policy drifted")
+    size = len(canonical_bytes(value))
+    if size > caps[semantic_role]:
+        raise CampaignVerifierError(
+            f"artifact_value_overflow:{semantic_role}:{size}"
+        )
+    return size
+
+
+def _apply_target_delta(baseline: object, raw_delta: object) -> object:
+    if (
+        not isinstance(raw_delta, Mapping)
+        or set(raw_delta) != _DELTA_FIELDS
+        or raw_delta.get("operation") not in {"add", "remove", "replace"}
+        or not isinstance(raw_delta.get("path"), list)
+        or not raw_delta["path"]
+        or any(type(item) not in {str, int} for item in raw_delta["path"])
+    ):
+        raise CampaignVerifierError("Mutation target delta is invalid")
+    value = json.loads(canonical_bytes(baseline))
+    parent = value
+    for component in raw_delta["path"][:-1]:
+        if isinstance(parent, dict) and type(component) is str:
+            parent = parent[component]
+        elif isinstance(parent, list) and type(component) is int:
+            parent = parent[component]
+        else:
+            raise CampaignVerifierError("Mutation target delta path is invalid")
+    final = raw_delta["path"][-1]
+    operation = raw_delta["operation"]
+    if isinstance(parent, dict) and type(final) is str:
+        if operation == "add" and final not in parent:
+            parent[final] = raw_delta["value"]
+        elif operation == "remove" and final in parent:
+            del parent[final]
+        elif operation == "replace" and final in parent:
+            parent[final] = raw_delta["value"]
+        else:
+            raise CampaignVerifierError("Mutation target delta is invalid")
+    elif isinstance(parent, list) and type(final) is int:
+        if operation == "add" and final == len(parent):
+            parent.append(raw_delta["value"])
+        elif operation == "remove" and 0 <= final < len(parent):
+            parent.pop(final)
+        elif operation == "replace" and 0 <= final < len(parent):
+            parent[final] = raw_delta["value"]
+        else:
+            raise CampaignVerifierError("Mutation target delta is invalid")
+    else:
+        raise CampaignVerifierError("Mutation target delta path is invalid")
+    return value
+
+
+def validate_mutation_leaf_payload(
+    leaf_kind: str,
+    raw_payload: object,
+) -> dict[str, object]:
+    """B-owned exact validation without importing Producer Evidence code."""
+
+    if not isinstance(raw_payload, Mapping):
+        raise CampaignVerifierError("Mutation leaf payload must be an object")
+    payload = dict(raw_payload)
+    if leaf_kind == "verifier_execution_fact":
+        expected = {
+            "mutation_id",
+            "vector_id",
+            "mutation_input_digest",
+            "actual_rejection_code",
+            "observer_implementation_digest",
+            "observer_result_digest",
+            "run_lease_digest",
+        }
+        if set(payload) != expected or any(
+            not isinstance(payload[field], str) or not payload[field]
+            for field in expected
+        ):
+            raise CampaignVerifierError(
+                "Verifier execution fact binding drifted"
+            )
+        for field in (
+            "mutation_input_digest",
+            "observer_implementation_digest",
+            "observer_result_digest",
+            "run_lease_digest",
+        ):
+            value = payload[field]
+            if (
+                not value.startswith("sha256:")
+                or len(value) != 71
+                or any(character not in "0123456789abcdef" for character in value[7:])
+            ):
+                raise CampaignVerifierError(
+                    "Verifier execution fact digest drifted"
+                )
+        return payload
+    envelope = payload.get("target_envelope")
+    if (
+        leaf_kind != "mutation_input"
+        or set(payload)
+        != {
+            "category",
+            "mutation_id",
+            "vector_id",
+            "target_role",
+            "target_envelope",
+            "baseline_target_digest",
+            "mutated_target_digest",
+            "delta_digest",
+            "observer_input_digest",
+            "sut_implementation_digest",
+        }
+        or not isinstance(envelope, Mapping)
+        or set(envelope)
+        != {"tag", "baseline", "mutated", "declared_delta_count"}
+        or not isinstance(envelope.get("baseline"), Mapping)
+        or not isinstance(envelope.get("mutated"), Mapping)
+        or envelope.get("declared_delta_count") != 1
+    ):
+        raise CampaignVerifierError("Mutation input fields are not exact")
+    baseline = dict(envelope["baseline"])
+    mutated = _apply_target_delta(baseline, envelope["mutated"])
+    tag = envelope.get("tag")
+    shape = _TARGET_SHAPES.get(tag)
+    if tag not in _TARGET_TYPE_NAMES or (
+        shape is not None
+        and (
+            set(baseline) != shape["fields"]
+            or not isinstance(mutated, Mapping)
+            or set(mutated) != shape["fields"]
+        )
+    ):
+        raise CampaignVerifierError("Mutation target tag or shape drifted")
+    if envelope.get("tag") == "runtime_mount_projection" and (
+        baseline.get("projection_kind")
+        not in shape["projection_kinds"]
+        or mutated.get("projection_kind")
+        != baseline.get("projection_kind")
+        or type(baseline.get("delta_enabled")) is not bool
+        or type(mutated.get("delta_enabled")) is not bool
+    ):
+        raise CampaignVerifierError("Mutation target tag or shape drifted")
+    baseline_digest = digest_value(baseline)
+    mutated_digest = digest_value(mutated)
+    if (
+        payload["baseline_target_digest"] != baseline_digest
+        or payload["mutated_target_digest"] != mutated_digest
+        or payload["delta_digest"]
+        != digest_value(
+            {
+                "baseline_target_digest": baseline_digest,
+                "mutated_target_digest": mutated_digest,
+            }
+        )
+        or payload["observer_input_digest"] != digest_value(dict(envelope))
+    ):
+        raise CampaignVerifierError("Mutation input binding drifted")
+    return payload
+
+
+def reobserve_mutation_input(raw_payload: object) -> object:
+    """Re-run the B-owned native observer from one closed typed envelope."""
+
+    from verifier import mutation_observer
+
+    payload = validate_mutation_leaf_payload("mutation_input", raw_payload)
+    envelope = payload["target_envelope"]
+    assert isinstance(envelope, Mapping)
+    target_type_name = _TARGET_TYPE_NAMES[envelope["tag"]]
+    target_type = getattr(mutation_observer, target_type_name, None)
+    if target_type is None:
+        raise CampaignVerifierError("Mutation target observer is unavailable")
+    try:
+        target = target_type(
+            dict(envelope["baseline"]),
+            _apply_target_delta(
+                envelope["baseline"],
+                envelope["mutated"],
+            ),
+            envelope["declared_delta_count"],
+        )
+        rejection = mutation_observer.observe(target)
+    except Exception as error:
+        raise CampaignVerifierError(
+            "Mutation target could not be independently re-observed"
+        ) from error
+    if not mutation_observer.is_privately_issued(rejection):
+        raise CampaignVerifierError("Mutation observer result is not issued")
+    return rejection
+
+
+__all__ = (
+    "CampaignVerifierError",
+    "CatalogVectorReceipt",
+    "CrosswalkSummary",
+    "MutationSink",
+    "OracleOutcomeReceipt",
+    "VectorApplicationReceipt",
+    "issue_catalog_vector_receipts",
+    "issue_oracle_outcome_receipt",
+    "issue_vector_application_receipt",
+    "open_mutation_sink",
+    "recompute_crosswalk_summary",
+    "reobserve_mutation_input",
+    "require_artifact_value_within_cap",
+    "validate_mutation_leaf_payload",
+)

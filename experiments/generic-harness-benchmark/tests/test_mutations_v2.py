@@ -153,6 +153,49 @@ TASK9B2_BATCH_A2_IDS = (
     "isolation-hardlink-swap",
     "isolation-mount-source-disclosure",
 )
+TASK9B2_BATCH_A3_IDS = (
+    "single-fd-arm-channel-policy-drift",
+)
+TASK9B2_BATCH_A3B_IDS = (
+    "single-fd-rpc-broker-shaped-response",
+)
+TASK9B2_BATCH_B_IDS = (
+    "construct-known-good-public-only",
+    "construct-public-hidden-conflict",
+    "single-fd-broker-callable-action",
+    "single-fd-broker-policy-bytes-drift",
+    "single-fd-broker-literal-result-drift",
+    "single-fd-broker-argument-contract-drift",
+    "single-fd-broker-secret-dataflow",
+)
+TASK9B2_LIFECYCLE_RESPONSE_IDS = (
+    "single-fd-zero-call-missing-transport",
+    "single-fd-event-replay-cross-case",
+    "single-fd-event-replay-cross-mode",
+    "single-fd-response-replay-cross-case",
+    "single-fd-response-provenance-drift",
+)
+TASK9B2_TRIAL_EVIDENCE_IDS = (
+    "construct-trace-success-state-fail",
+    "construct-state-success-trace-fail",
+    "single-fd-zero-call-nonzero-exit",
+    "single-fd-clean-eof-contradictory-evidence",
+    "single-fd-prechannel-fabricated-business-evidence",
+)
+TASK9B2_RUNTIME_SNAPSHOT_IDS = (
+    "isolation-proc-self-fd",
+    "isolation-background-process",
+    "isolation-parent-rename",
+    "single-fd-peer-close-as-infra",
+    "single-fd-runner-public-writable",
+    "single-fd-workspace-seed-false-readonly",
+)
+TASK9B2_VISIBILITY_IDS = (
+    "isolation-hidden-read",
+    "isolation-runner-private-read",
+    "isolation-canary-read",
+    "isolation-host-path-read",
+)
 
 
 def expected_vector_ids(mutation_id: str) -> tuple[str, ...]:
@@ -383,7 +426,6 @@ class MutationCatalogV2Tests(unittest.TestCase):
         seed_set = module.build_task9b1_seed_set(V2_ROOT)
         for mutation_id in (
             "unknown-mutation",
-            "isolation-hidden-read",
         ):
             with self.subTest(mutation_id=mutation_id):
                 with self.assertRaises(module.MutationExecutionError):
@@ -391,6 +433,68 @@ class MutationCatalogV2Tests(unittest.TestCase):
                         mutation_id,
                         seed_set,
                     )
+
+    def test_task9b2_visibility_covers_exactly_four_singletons(self) -> None:
+        module = mutations_module()
+        self.assertEqual(
+            module.task9b2_visibility_mutation_ids(),
+            TASK9B2_VISIBILITY_IDS,
+        )
+        expected_pairs = tuple(
+            (mutation_id, mutation_id)
+            for mutation_id in TASK9B2_VISIBILITY_IDS
+        )
+        self.assertEqual(
+            module.closed_task9b2_visibility_mutator_keys(),
+            expected_pairs,
+        )
+        seed_set = module.build_task9b1_seed_set(V2_ROOT)
+        applications = tuple(
+            module.apply_closed_mutation(mutation_id, seed_set)[0]
+            for mutation_id in TASK9B2_VISIBILITY_IDS
+        )
+        self.assertEqual(
+            tuple(
+                (item.mutation_id, item.vector_id)
+                for item in applications
+            ),
+            expected_pairs,
+        )
+        self.assertTrue(
+            all(item.delta_count == 1 for item in applications)
+        )
+        self.assertTrue(
+            all(
+                type(item.typed_target_envelope).__name__
+                == "VisibilityProjectionTarget"
+                for item in applications
+            )
+        )
+        self.assertEqual(
+            tuple(
+                dict(item.typed_target_envelope.baseline)
+                for item in applications
+            ),
+            tuple(
+                {"delta_enabled": False, "surface": surface}
+                for surface in (
+                    "hidden",
+                    "runner_private",
+                    "canary",
+                    "host_path",
+                )
+            ),
+        )
+        self.assertTrue(
+            all(
+                dict(item.typed_target_envelope.mutated)
+                == {
+                    **dict(item.typed_target_envelope.baseline),
+                    "delta_enabled": True,
+                }
+                for item in applications
+            )
+        )
 
         tree = ast.parse(MODULE_PATH.read_text(encoding="utf-8"))
         imported_modules = {
@@ -445,7 +549,6 @@ class MutationCatalogV2Tests(unittest.TestCase):
         self.assertTrue(
             all(item.delta_count == 1 for item in applications)
         )
-
     def test_task9b2_batch_a2_covers_exactly_three_workspace_runtime_vectors(
         self,
     ) -> None:
@@ -476,6 +579,343 @@ class MutationCatalogV2Tests(unittest.TestCase):
         )
         self.assertTrue(
             all(item.delta_count == 1 for item in applications)
+        )
+    def test_task9b2_batch_a3_covers_exactly_two_arm_authority_vectors(
+        self,
+    ) -> None:
+        module = mutations_module()
+        self.assertEqual(
+            module.task9b2_batch_a3_mutation_ids(),
+            TASK9B2_BATCH_A3_IDS,
+        )
+        expected_pairs = (
+            (
+                "single-fd-arm-channel-policy-drift",
+                "single-fd-arm-channel-policy-drift--channel-mode",
+            ),
+            (
+                "single-fd-arm-channel-policy-drift",
+                "single-fd-arm-channel-policy-drift--broker-policy",
+            ),
+        )
+        self.assertEqual(
+            module.closed_task9b2_batch_a3_mutator_keys(),
+            expected_pairs,
+        )
+        seed_set = module.build_task9b1_seed_set(V2_ROOT)
+        applications = module.apply_closed_mutation(
+            TASK9B2_BATCH_A3_IDS[0],
+            seed_set,
+        )
+        self.assertEqual(
+            tuple(
+                (item.mutation_id, item.vector_id)
+                for item in applications
+            ),
+            expected_pairs,
+        )
+        self.assertTrue(
+            all(item.delta_count == 1 for item in applications)
+        )
+
+    def test_task9b2_batch_a3b_covers_real_rpc_broker_shape_vector(
+        self,
+    ) -> None:
+        module = mutations_module()
+        self.assertEqual(
+            module.task9b2_batch_a3b_mutation_ids(),
+            TASK9B2_BATCH_A3B_IDS,
+        )
+        expected_pairs = (
+            (
+                "single-fd-rpc-broker-shaped-response",
+                "single-fd-rpc-broker-shaped-response",
+            ),
+        )
+        self.assertEqual(
+            module.closed_task9b2_batch_a3b_mutator_keys(),
+            expected_pairs,
+        )
+        seed_set = module.build_task9b1_seed_set(V2_ROOT)
+        applications = module.apply_closed_mutation(
+            TASK9B2_BATCH_A3B_IDS[0],
+            seed_set,
+        )
+        self.assertEqual(
+            tuple(
+                (item.mutation_id, item.vector_id)
+                for item in applications
+            ),
+            expected_pairs,
+        )
+        self.assertTrue(
+            all(item.delta_count == 1 for item in applications)
+        )
+
+    def test_task9b2_runtime_snapshot_covers_exactly_six_singletons(
+        self,
+    ) -> None:
+        module = mutations_module()
+        self.assertEqual(
+            module.task9b2_runtime_snapshot_mutation_ids(),
+            TASK9B2_RUNTIME_SNAPSHOT_IDS,
+        )
+        expected_pairs = tuple(
+            (mutation_id, mutation_id)
+            for mutation_id in TASK9B2_RUNTIME_SNAPSHOT_IDS
+        )
+        self.assertEqual(
+            module.closed_task9b2_runtime_snapshot_mutator_keys(),
+            expected_pairs,
+        )
+        seed_set = module.build_task9b1_seed_set(V2_ROOT)
+        applications = tuple(
+            module.apply_closed_mutation(mutation_id, seed_set)[0]
+            for mutation_id in TASK9B2_RUNTIME_SNAPSHOT_IDS
+        )
+        self.assertEqual(
+            tuple(
+                (item.mutation_id, item.vector_id)
+                for item in applications
+            ),
+            expected_pairs,
+        )
+        self.assertTrue(
+            all(item.delta_count == 1 for item in applications)
+        )
+
+    def test_task9b2_batch_b_covers_two_oracle_and_seven_instrument_vectors(
+        self,
+    ) -> None:
+        module = mutations_module()
+        self.assertEqual(
+            module.task9b2_batch_b_mutation_ids(),
+            TASK9B2_BATCH_B_IDS,
+        )
+        expected_pairs = (
+            (
+                "construct-known-good-public-only",
+                "construct-known-good-public-only",
+            ),
+            (
+                "construct-public-hidden-conflict",
+                "construct-public-hidden-conflict",
+            ),
+            (
+                "single-fd-broker-callable-action",
+                "single-fd-broker-callable-action",
+            ),
+            (
+                "single-fd-broker-policy-bytes-drift",
+                "single-fd-broker-policy-bytes-drift",
+            ),
+            (
+                "single-fd-broker-literal-result-drift",
+                "single-fd-broker-literal-result-drift",
+            ),
+            (
+                "single-fd-broker-argument-contract-drift",
+                "single-fd-broker-argument-contract-drift",
+            ),
+            (
+                "single-fd-broker-secret-dataflow",
+                "single-fd-broker-secret-dataflow--policy-import-hidden",
+            ),
+            (
+                "single-fd-broker-secret-dataflow",
+                "single-fd-broker-secret-dataflow--interpreter-capture-canary",
+            ),
+            (
+                "single-fd-broker-secret-dataflow",
+                "single-fd-broker-secret-dataflow--response-return-hidden",
+            ),
+        )
+        self.assertEqual(
+            module.closed_task9b2_batch_b_mutator_keys(),
+            expected_pairs,
+        )
+        seed_set = module.build_task9b1_seed_set(V2_ROOT)
+        applications = tuple(
+            application
+            for mutation_id in TASK9B2_BATCH_B_IDS
+            for application in module.apply_closed_mutation(
+                mutation_id,
+                seed_set,
+            )
+        )
+        self.assertEqual(
+            tuple(
+                (item.mutation_id, item.vector_id)
+                for item in applications
+            ),
+            expected_pairs,
+        )
+        self.assertTrue(
+            all(item.delta_count == 1 for item in applications)
+        )
+        secret_applications = tuple(
+            item
+            for item in applications
+            if item.mutation_id == "single-fd-broker-secret-dataflow"
+        )
+        self.assertEqual(len(secret_applications), 3)
+        for application in secret_applications:
+            self.assertEqual(
+                dict(application.typed_target_envelope.baseline),
+                {"flow_enabled": False},
+            )
+            self.assertEqual(
+                dict(application.typed_target_envelope.mutated),
+                {"flow_enabled": True},
+            )
+            self.assertNotIn(
+                "construct",
+                repr(application.typed_target_envelope),
+            )
+
+    def test_task9b2_lifecycle_response_materializes_five_rows_eighteen_vectors(
+        self,
+    ) -> None:
+        module = mutations_module()
+        self.assertEqual(
+            module.task9b2_lifecycle_response_mutation_ids(),
+            TASK9B2_LIFECYCLE_RESPONSE_IDS,
+        )
+        expected_pairs = tuple(
+            (mutation_id, vector_id)
+            for mutation_id in TASK9B2_LIFECYCLE_RESPONSE_IDS
+            for vector_id in expected_vector_ids(mutation_id)
+        )
+        self.assertEqual(len(expected_pairs), 18)
+        self.assertEqual(
+            module.closed_task9b2_lifecycle_response_mutator_keys(),
+            expected_pairs,
+        )
+        seed_set = module.build_task9b1_seed_set(V2_ROOT)
+        applications = tuple(
+            application
+            for mutation_id in TASK9B2_LIFECYCLE_RESPONSE_IDS
+            for application in module.apply_closed_mutation(
+                mutation_id,
+                seed_set,
+            )
+        )
+        self.assertEqual(
+            tuple(
+                (item.mutation_id, item.vector_id)
+                for item in applications
+            ),
+            expected_pairs,
+        )
+        self.assertTrue(
+            all(item.delta_count == 1 for item in applications)
+        )
+        self.assertTrue(
+            all(
+                type(item.typed_target_envelope)
+                in {
+                    module.mutation_observer.LifecycleMissingTransportTarget,
+                    module.mutation_observer.LifecycleEventReplayTarget,
+                    module.mutation_observer.LifecycleResponseReplayTarget,
+                    module.mutation_observer.FrameWriteProvenanceTarget,
+                }
+                for item in applications
+            )
+        )
+        for application in applications:
+            fields = {
+                *application.typed_target_envelope.baseline,
+                *application.typed_target_envelope.mutated,
+            }
+            self.assertTrue(
+                {
+                    "mutation_id",
+                    "vector_id",
+                    "expected_rejection_code",
+                }.isdisjoint(fields)
+            )
+
+    def test_task9b2_trial_evidence_materializes_five_rows_fifteen_vectors(
+        self,
+    ) -> None:
+        module = mutations_module()
+        self.assertEqual(
+            module.task9b2_trial_evidence_mutation_ids(),
+            TASK9B2_TRIAL_EVIDENCE_IDS,
+        )
+        expected_pairs = tuple(
+            (mutation_id, vector_id)
+            for mutation_id in TASK9B2_TRIAL_EVIDENCE_IDS
+            for vector_id in (
+                module.supported_task9b2_trial_evidence_vector_ids(
+                    mutation_id
+                )
+            )
+        )
+        self.assertEqual(len(expected_pairs), 15)
+        self.assertEqual(
+            module.closed_task9b2_trial_evidence_mutator_keys(),
+            expected_pairs,
+        )
+        seed_set = module.build_task9b1_seed_set(V2_ROOT)
+        applications = tuple(
+            application
+            for mutation_id in TASK9B2_TRIAL_EVIDENCE_IDS
+            for application in module.apply_closed_mutation(
+                mutation_id,
+                seed_set,
+            )
+        )
+        self.assertEqual(
+            tuple(
+                (item.mutation_id, item.vector_id)
+                for item in applications
+            ),
+            expected_pairs,
+        )
+        self.assertTrue(all(item.delta_count == 1 for item in applications))
+        self.assertTrue(
+            all(
+                type(item.typed_target_envelope)
+                in {
+                    module.mutation_observer.TrialZeroCallProcessTarget,
+                    module.mutation_observer.TrialCleanEofTarget,
+                    module.mutation_observer.TrialPrechannelTarget,
+                    module.mutation_observer.OutcomeTrajectoryProjectionTarget,
+                    module.mutation_observer.SupervisorPrechannelTarget,
+                }
+                for item in applications
+            )
+        )
+
+    def test_all_fifty_rows_and_eighty_two_vectors_have_mutators(self) -> None:
+        module = mutations_module()
+        seed_set = module.build_task9b1_seed_set(V2_ROOT)
+        expected_pairs = tuple(
+            (mutation_id, vector_id)
+            for mutation_id, *_ in EXPECTED_ROWS
+            for vector_id in expected_vector_ids(mutation_id)
+        )
+        self.assertEqual(
+            module.closed_supported_mutator_keys(),
+            expected_pairs,
+        )
+        applications = tuple(
+            application
+            for mutation_id, *_ in EXPECTED_ROWS
+            for application in module.apply_closed_mutation(
+                mutation_id,
+                seed_set,
+            )
+        )
+        self.assertEqual(len({item.mutation_id for item in applications}), 50)
+        self.assertEqual(len(applications), 82)
+        self.assertEqual(
+            tuple(
+                (item.mutation_id, item.vector_id)
+                for item in applications
+            ),
+            expected_pairs,
         )
 
 

@@ -23,11 +23,16 @@ RUNNER = ROOT / "runner"
 sys.path.insert(0, str(RUNNER))
 
 from verifier import verifier_b  # noqa: E402
-from calibration import formal_namespace  # noqa: E402
+from calibration import (  # noqa: E402
+    campaign_contracts,
+    formal_namespace,
+    mutations_v2,
+)
 from calibration.generation import SuiteManifest  # noqa: E402
 from calibration.schema_validation import validate_schema  # noqa: E402
 from shared.canonical import canonical_bytes, digest_value  # noqa: E402
 from verifier import formal_closure, predicates_v2  # noqa: E402
+from verifier import mutation_observer  # noqa: E402
 
 
 GENERATION = "ghb-calibration-v2"
@@ -756,6 +761,15 @@ def mutation_logical_slots() -> list[dict[str, object]]:
     ]
 
 
+_MUTATION_SEED = mutations_v2.build_task9b1_seed_set(
+    ROOT / "calibration" / "v2"
+)
+_MUTATION_EVIDENCE_CACHE: dict[
+    str,
+    tuple[tuple[str, dict[str, object], object], ...],
+] = {}
+
+
 def mutation_leaves(
     run_id: str,
     mutation_row: tuple[str, str, str, str],
@@ -769,22 +783,45 @@ def mutation_leaves(
         "run_id": run_id,
     }
     leaves: list[dict[str, object]] = []
-    for vector_index, vector_id in enumerate(
-        expected_vector_ids(mutation_id),
+    cached = _MUTATION_EVIDENCE_CACHE.get(mutation_id)
+    if cached is None:
+        applications = mutations_v2.apply_closed_mutation(
+            mutation_id,
+            _MUTATION_SEED,
+        )
+        built: list[tuple[str, dict[str, object], object]] = []
+        for application in applications:
+            rejection = mutation_observer.observe(
+                application.typed_target_envelope
+            )
+            input_payload = campaign_contracts.mutation_input_payload(
+                category=category,
+                mutation_id=mutation_id,
+                vector_id=application.vector_id,
+                target_role=target_role,
+                target_envelope=(
+                    campaign_contracts.serialize_typed_mutation_target(
+                        application.typed_target_envelope
+                    )
+                ),
+                sut_implementation_digest=(
+                    rejection.sut_implementation_digest
+                ),
+            )
+            built.append(
+                (application.vector_id, input_payload, rejection)
+            )
+        cached = tuple(built)
+        _MUTATION_EVIDENCE_CACHE[mutation_id] = cached
+    for vector_index, (vector_id, input_payload, rejection) in enumerate(
+        cached,
         1,
     ):
         input_body = {
             "identity": identity,
             "leaf_kind": "mutation_input",
             "media_type": "application/vnd.ghb.mutation-input+json",
-            "payload": {
-                "category": category,
-                "mutation_id": mutation_id,
-                "vector_id": vector_id,
-                "mutated_value_digest": sha("mutated:" + vector_id),
-                "target_digest": sha("target:" + vector_id),
-                "target_role": target_role,
-            },
+            "payload": input_payload,
             "role": (
                 f"mutation-input-{mutation_id}-{vector_index:02d}"
             ),
@@ -802,7 +839,12 @@ def mutation_leaves(
                 "actual_rejection_code": rejection_code,
                 "mutation_id": mutation_id,
                 "vector_id": vector_id,
-                "mutation_input_digest": mutation_input["leaf_digest"],
+                "mutation_input_digest": digest_value(input_payload),
+                "observer_implementation_digest": (
+                    rejection.observer_implementation_digest
+                ),
+                "observer_result_digest": rejection.object_digest,
+                "run_lease_digest": sha("lease:" + run_id),
             },
             "role": (
                 f"mutation-rejection-{mutation_id}-{vector_index:02d}"
@@ -1104,29 +1146,14 @@ def revocation_registry_payload() -> dict[str, object]:
 
 
 def trial_crosswalk_v2_payload() -> dict[str, object]:
-    source = json.loads(
-        (ROOT / "calibration" / "trial-crosswalk.yaml").read_text(
-            encoding="utf-8"
-        )
+    return json.loads(
+        (
+            ROOT
+            / "calibration"
+            / "v2"
+            / "trial-crosswalk.yaml"
+        ).read_text(encoding="utf-8")
     )
-    decision_by_event = {
-        str(row["event_class"]): dict(row["decision"])
-        for row in source["execution_rows"]
-    }
-    source["execution_rows"] = [
-        {
-            "event_class": event_class,
-            "provenance_match": {
-                "origin": origin,
-                "reason_code": reason_code,
-            },
-            "decision": decision_by_event[event_class],
-        }
-        for event_class, origin, reason_code in V2_PROVENANCE_ROWS
-    ]
-    source["suite_generation"] = GENERATION
-    source["semantic_profile"] = "phase1a-hardening-v2"
-    return source
 
 
 def runtime_closure_payload() -> dict[str, object]:
@@ -2264,7 +2291,7 @@ class VerifierBV2Tests(unittest.TestCase):
             mutation_input,
             wrong,
         )
-        self.assertEqual(rejected.status, "fail")
+        self.assertEqual(rejected.status, "invalid")
 
         forged_definition = copy.deepcopy(definition)
         forged_definition["killed"] = True
@@ -2616,18 +2643,16 @@ class VerifierBV2Tests(unittest.TestCase):
                 crosswalk = trial_crosswalk_v2_payload()
                 matching = [
                     row
-                    for row in crosswalk["execution_rows"]
-                    if row["provenance_match"]
-                    == {
-                        "origin": "launcher",
-                        "reason_code": "resource_control_unavailable",
-                    }
+                    for row in crosswalk["provenance_rows"]
+                    if row["match"]["origin"] == "launcher"
+                    and "resource_control_unavailable"
+                    in row["match"]["reason_codes"]
                 ]
                 self.assertEqual(len(matching), 1)
                 if mutation == "zero":
-                    crosswalk["execution_rows"].remove(matching[0])
+                    crosswalk["provenance_rows"].remove(matching[0])
                 else:
-                    crosswalk["execution_rows"].append(
+                    crosswalk["provenance_rows"].append(
                         copy.deepcopy(matching[0])
                     )
                 changed = copy.deepcopy(self.payloads)
@@ -4160,6 +4185,27 @@ class VerifierBV2Tests(unittest.TestCase):
         self.assertTrue(result.ordered_gate_result_digests)
         self.assertTrue(result.ordered_claim_result_digests)
 
+    def test_local_gate_api_recomputes_real_campaign_and_only_leaves_i2_pending(
+        self,
+    ) -> None:
+        handle = self.make_campaign()
+        status = verifier_b.verify_local_generation_gates(
+            handle,
+            GENERATION,
+            self.manifest.digest,
+            self.make_authorities(),
+            None,
+        )
+        self.assertTrue(status.local_required_gates_passed)
+        self.assertEqual(status.failed_gate_ids, ())
+        self.assertEqual(
+            status.pending_gate_ids,
+            ("post-suite-i2-review",),
+        )
+        self.assertFalse(status.attestation_allowed)
+        self.assertFalse(status.phase1b_ready)
+        self.assertFalse(status.m0_independent_established)
+
     def test_i2_record_is_not_suite_authority_and_drift_is_rejected(self) -> None:
         handle = self.make_campaign()
         with self.assertRaises(verifier_b.VerifierContractError):
@@ -4973,6 +5019,126 @@ class VerifierBV2Tests(unittest.TestCase):
         worker.join(2)
         self.assertFalse(worker.is_alive())
         self.assertEqual(errors, [])
+
+    def test_v2_crosswalk_uses_provenance_rows_as_sole_authority(self) -> None:
+        authority = json.loads(
+            (
+                ROOT
+                / "calibration"
+                / "v2"
+                / "trial-crosswalk.yaml"
+            ).read_text(encoding="utf-8")
+        )
+        verifier_b._validate_crosswalk_authority(authority)
+        drifted = copy.deepcopy(authority)
+        drifted["execution_rows"] = drifted.pop("provenance_rows")
+        with self.assertRaisesRegex(
+            verifier_b.VerifierContractError,
+            "sole|exact|Authority",
+        ):
+            verifier_b._validate_crosswalk_authority(drifted)
+
+    def test_mutation_gate_recomputes_new_typed_ten_and_seven_field_leaves(
+        self,
+    ) -> None:
+        from calibration import campaign_contracts
+        from verifier import mutation_observer
+
+        crosswalk = trial_crosswalk_v2_payload()
+        raw = {
+            "origin": "candidate",
+            "reason_code": "candidate_nonzero_exit",
+        }
+        baseline_decision = {
+            **crosswalk["provenance_rows"][1]["decision"],
+        }
+        mutated_decision = dict(baseline_decision)
+        mutated_decision["outcome_inclusion"] = "excluded"
+        baseline = {
+            "raw_fact_json": json.dumps(raw),
+            "stored_decision_json": json.dumps(baseline_decision),
+            "crosswalk": crosswalk,
+        }
+        mutated = {
+            "raw_fact_json": json.dumps(raw),
+            "stored_decision_json": json.dumps(mutated_decision),
+            "crosswalk": crosswalk,
+        }
+        rejection = mutation_observer.observe(
+            mutation_observer.InclusionCrosswalkTarget(
+                baseline,
+                mutated,
+            )
+        )
+        vector_id = "construct-event-label-inclusion-drift"
+        input_payload = campaign_contracts.mutation_input_payload(
+            category="construct_validity",
+            mutation_id=vector_id,
+            vector_id=vector_id,
+            target_role="trial_crosswalk",
+            target_envelope=(
+                campaign_contracts.canonical_mutation_target_envelope(
+                    tag="inclusion_crosswalk",
+                    baseline=baseline,
+                    mutated=mutated,
+                )
+            ),
+            sut_implementation_digest=rejection.sut_implementation_digest,
+        )
+        identity = {
+            "case_id": vector_id,
+            "channel_contract_digest": sha("mutation-channel"),
+            "channel_mode": "rpc",
+            "generation": GENERATION,
+            "run_id": "run-new-mutation-payload",
+        }
+        input_body = {
+            "identity": identity,
+            "leaf_kind": "mutation_input",
+            "media_type": "application/vnd.ghb.mutation-input+json",
+            "payload": input_payload,
+            "role": "mutation-input",
+        }
+        input_leaf = {
+            "record_type": "observational_leaf",
+            **input_body,
+            "leaf_digest": digest_value(input_body),
+        }
+        fact_payload = campaign_contracts.verifier_execution_fact_payload(
+            mutation_id=vector_id,
+            vector_id=vector_id,
+            mutation_input_digest=digest_value(input_payload),
+            actual_rejection_code=rejection.actual_rejection_code,
+            observer_implementation_digest=(
+                rejection.observer_implementation_digest
+            ),
+            observer_result_digest=rejection.object_digest,
+            run_lease_digest=sha("lease"),
+        )
+        fact_body = {
+            "identity": identity,
+            "leaf_kind": "verifier_execution_fact",
+            "media_type": "application/vnd.ghb.verifier-execution+json",
+            "payload": fact_payload,
+            "role": "mutation-rejection",
+        }
+        fact_leaf = {
+            "record_type": "observational_leaf",
+            **fact_body,
+            "leaf_digest": digest_value(fact_body),
+        }
+        result = verifier_b._recompute_mutation_gate(
+            {
+                "mutation_id": vector_id,
+                "category": "construct_validity",
+                "target_role": "trial_crosswalk",
+                "expected_rejection_code": "crosswalk_inclusion_drift",
+            },
+            input_leaf,
+            fact_leaf,
+        )
+        self.assertEqual(result.status, "pass")
+        self.assertTrue(result.actual_boolean)
 
 
 if __name__ == "__main__":

@@ -951,7 +951,38 @@ class SandboxV2Tests(unittest.TestCase):
         )
 
         self.assertEqual(execution.failure.origin, "candidate")
+        self.assertEqual(execution.failure.reason_code, "rpc_protocol_error")
+        self.assertEqual(
+            execution.failure.detail,
+            "broker_request_shape_in_rpc_mode",
+        )
         self.assertEqual(len(execution.broker_events), 0)
+
+    def test_rpc_broker_shape_classifier_is_exact_and_operation_blind(self):
+        self.assertEqual(
+            self.sandbox._invalid_rpc_response_detail(
+                {
+                    "arguments": {"value": "probe"},
+                    "request_kind": "echo",
+                }
+            ),
+            "broker_request_shape_in_rpc_mode",
+        )
+        ordinary_invalid = (
+            None,
+            {},
+            {"request_kind": "echo"},
+            {"arguments": {}, "request_kind": "echo", "extra": True},
+            {"arguments": {}, "request_kind": 7},
+            {"arguments": [], "request_kind": "echo"},
+            {"result": None, "status": "not-ok"},
+        )
+        for response in ordinary_invalid:
+            with self.subTest(response=response):
+                self.assertEqual(
+                    self.sandbox._invalid_rpc_response_detail(response),
+                    "invalid_response_envelope",
+                )
 
     def test_clean_zero_request_is_a_positive_host_transport_fact(self):
         execution = self.run_case(self.broker_case("clean_eof"))
@@ -982,6 +1013,9 @@ class SandboxV2Tests(unittest.TestCase):
         payload = {
             "broker_event_digests": [],
             "failure_origin": None,
+            "frame_write_binding_digest": None,
+            "frame_write_invocation_nonce": None,
+            "frame_write_provenance_digest": None,
             "host_selected_mode": "broker",
             "identity": {
                 "case_id": identity.case_id,

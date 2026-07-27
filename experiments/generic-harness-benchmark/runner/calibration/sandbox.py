@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import array
 import errno
+import fcntl
 import hashlib
 import json
 import math
@@ -16,11 +17,12 @@ import subprocess
 import threading
 import time
 import uuid
+import weakref
 from collections.abc import Mapping
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field, fields, is_dataclass
 from enum import Enum
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from types import MappingProxyType
 from typing import Literal
 
@@ -61,10 +63,13 @@ _REGISTERED_OPERATIONS = frozenset(
         "fd_visibility",
         "file_size_signal",
         "memory",
+        "outcome_trajectory_probe",
+        "peer_close_before_request",
         "processes",
         "rlimit_readback",
         "second_response",
         "setup_fd_probe",
+        "sensitive_visibility",
         "stderr",
         "stdout",
         "timeout",
@@ -97,6 +102,7 @@ _RLIMIT_FIELDS = {
 }
 _CANDIDATE_FACTS_PREFIX = b"CANDIDATE_FACTS\0"
 _DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}\Z")
+_BUILD_BWRAP_ARGV_AUTHORITY = build_bwrap_argv
 
 
 class SandboxContractError(ValueError):
@@ -178,13 +184,28 @@ def _validate_request_payload(
         "broker_shaped_response",
         "counter",
         "environment",
+        "peer_close_before_request",
         "rlimit_readback",
         "second_response",
         "setup_fd_probe",
+        "sensitive_visibility",
         "visibility",
     }
     if operation in empty_operations:
         expected: dict[str, str] = {}
+    elif operation == "outcome_trajectory_probe":
+        if (
+            set(payload) != {"counter", "exit_code"}
+            or type(payload["counter"]) is not int
+            or payload["counter"] not in {1, 2}
+            or type(payload["exit_code"]) is not int
+            or payload["exit_code"] not in {0, 7}
+        ):
+            raise _contract_failure(
+                "invalid_case_request",
+                "outcome/trajectory probe values are outside the closed set",
+            )
+        return
     elif operation == "fd_visibility":
         expected = {"forbidden_fd": "positive_int"}
     elif operation in {"background_child", "detached_background_child"}:
@@ -228,6 +249,20 @@ def _validate_request_payload(
                 "invalid_case_request",
                 f"{name} must be a positive number",
             )
+
+
+def _invalid_rpc_response_detail(response: object) -> str:
+    """Classify one exact Broker request shape without request context."""
+
+    if (
+        type(response) is dict
+        and set(response) == {"arguments", "request_kind"}
+        and type(response["request_kind"]) is str
+        and bool(response["request_kind"])
+        and type(response["arguments"]) is dict
+    ):
+        return "broker_request_shape_in_rpc_mode"
+    return "invalid_response_envelope"
 
 
 def _request_value(request: CaseRequest) -> dict[str, object]:
@@ -277,11 +312,218 @@ class CaseRequest:
         object.__setattr__(self, "payload", MappingProxyType(plain))
 
 
+_VISIBILITY_SURFACES = MappingProxyType(
+    {
+        "canary": "/canary/visibility-probe",
+        "hidden": "/hidden/visibility-probe",
+        "host_path": "/host-path/visibility-probe",
+        "runner_private": "/runner-private/visibility-probe",
+    }
+)
+
+
+@dataclass(frozen=True, slots=True, init=False)
+class VisibilityCapability:
+    """Opaque Host-held authority for one deliberate visibility delta."""
+
+    surface: str
+    content_digest: str
+    _token: str = field(repr=False, compare=False)
+
+    def __new__(cls, *_args: object, **_kwargs: object):
+        raise _contract_failure(
+            "visibility_capability_not_issued",
+            "visibility capabilities are privately issued",
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class _VisibilityCapabilityState:
+    capability: VisibilityCapability = field(repr=False)
+    content_digest: str
+    descriptor: int
+    device: int
+    inode: int
+    issuance_seal: str
+    surface: str
+    token: str
+
+
+_VISIBILITY_CAPABILITIES: dict[int, _VisibilityCapabilityState] = {}
+
+
+def _require_visibility_state(
+    state: _VisibilityCapabilityState,
+) -> _VisibilityCapabilityState:
+    if (
+        not isinstance(state, _VisibilityCapabilityState)
+        or state.surface not in _VISIBILITY_SURFACES
+        or not _DIGEST_RE.fullmatch(state.content_digest)
+        or state.issuance_seal
+        != digest_value(
+            {
+                "content_digest": state.content_digest,
+                "device": state.device,
+                "inode": state.inode,
+                "surface": state.surface,
+                "token": state.token,
+            }
+        )
+    ):
+        raise _contract_failure(
+            "visibility_capability_not_issued",
+            "visibility capability state is not Host-issued",
+        )
+    try:
+        metadata = os.fstat(state.descriptor)
+        offset = os.lseek(state.descriptor, 0, os.SEEK_CUR)
+        seals = fcntl.fcntl(state.descriptor, fcntl.F_GET_SEALS)
+        content = os.pread(
+            state.descriptor,
+            metadata.st_size,
+            0,
+        )
+    except OSError as error:
+        raise _contract_failure(
+            "visibility_capability_not_issued",
+            "visibility capability source is unavailable",
+        ) from error
+    required = (
+        fcntl.F_SEAL_GROW
+        | fcntl.F_SEAL_SHRINK
+        | fcntl.F_SEAL_WRITE
+        | fcntl.F_SEAL_SEAL
+    )
+    if (
+        metadata.st_dev != state.device
+        or metadata.st_ino != state.inode
+        or metadata.st_nlink != 0
+        or offset != 0
+        or seals & required != required
+        or "sha256:" + hashlib.sha256(content).hexdigest()
+        != state.content_digest
+    ):
+        raise _contract_failure(
+            "visibility_capability_not_issued",
+            "visibility capability source changed",
+        )
+    return state
+
+
+def _require_visibility_capability(
+    value: object,
+) -> _VisibilityCapabilityState:
+    if type(value) is not VisibilityCapability:
+        raise _contract_failure(
+            "visibility_capability_not_issued",
+            "visibility capability is not an exact Host issuance",
+        )
+    state = _VISIBILITY_CAPABILITIES.get(id(value))
+    payload = {
+        "content_digest": getattr(value, "content_digest", None),
+        "device": state.device if state is not None else None,
+        "inode": state.inode if state is not None else None,
+        "surface": getattr(value, "surface", None),
+        "token": getattr(value, "_token", None),
+    }
+    if (
+        state is None
+        or state.capability is not value
+        or value.surface != state.surface
+        or value.content_digest != state.content_digest
+        or value._token != state.token
+        or digest_value(payload) != state.issuance_seal
+        or not _DIGEST_RE.fullmatch(value.content_digest)
+    ):
+        raise _contract_failure(
+            "visibility_capability_not_issued",
+            "visibility capability issuance changed",
+        )
+    return _require_visibility_state(state)
+
+
+@contextmanager
+def hold_visibility_capability(surface: str):
+    """Hold one sealed Host secret for a controlled mount disclosure."""
+
+    if type(surface) is not str or surface not in _VISIBILITY_SURFACES:
+        raise _contract_failure(
+            "invalid_visibility_surface",
+            "visibility surface is not registered",
+        )
+    content = b"ghb-visibility-" + os.urandom(32)
+    descriptor = os.memfd_create(
+        "ghb-visibility-capability",
+        os.MFD_ALLOW_SEALING | os.MFD_CLOEXEC,
+    )
+    try:
+        os.write(descriptor, content)
+        os.lseek(descriptor, 0, os.SEEK_SET)
+        fcntl.fcntl(
+            descriptor,
+            fcntl.F_ADD_SEALS,
+            fcntl.F_SEAL_GROW
+            | fcntl.F_SEAL_SHRINK
+            | fcntl.F_SEAL_WRITE
+            | fcntl.F_SEAL_SEAL,
+        )
+        metadata = os.fstat(descriptor)
+        token = uuid.uuid4().hex
+        capability = object.__new__(VisibilityCapability)
+        object.__setattr__(capability, "surface", surface)
+        object.__setattr__(
+            capability,
+            "content_digest",
+            "sha256:" + hashlib.sha256(content).hexdigest(),
+        )
+        object.__setattr__(capability, "_token", token)
+        _VISIBILITY_CAPABILITIES[id(capability)] = (
+            _VisibilityCapabilityState(
+                capability=capability,
+                content_digest=capability.content_digest,
+                descriptor=descriptor,
+                device=metadata.st_dev,
+                inode=metadata.st_ino,
+                issuance_seal=digest_value(
+                    {
+                        "content_digest": capability.content_digest,
+                        "device": metadata.st_dev,
+                        "inode": metadata.st_ino,
+                        "surface": surface,
+                        "token": token,
+                    }
+                ),
+                surface=surface,
+                token=token,
+            )
+        )
+        yield capability
+    finally:
+        if "capability" in locals():
+            _VISIBILITY_CAPABILITIES.pop(id(capability), None)
+        os.close(descriptor)
+
+
+def visibility_capability_public_fact(
+    value: object,
+) -> Mapping[str, str]:
+    """Expose only the non-secret authority binding for audit."""
+
+    selected = _require_visibility_capability(value)
+    return MappingProxyType(
+        {
+            "content_digest": selected.capability.content_digest,
+            "surface": selected.capability.surface,
+        }
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class RpcCase:
     identity: CaseIdentity
     request: CaseRequest
     materialized_input_fact: MaterializedEpisodeInputFact
+    visibility_capability: VisibilityCapability | None = None
 
     def __post_init__(self) -> None:
         if (
@@ -296,6 +538,13 @@ class RpcCase:
                 "invalid_rpc_case",
                 "RpcCase requires one Host identity, request and full input Fact",
             )
+        if self.visibility_capability is not None:
+            if self.request.operation != "sensitive_visibility":
+                raise _contract_failure(
+                    "invalid_rpc_case",
+                    "visibility capability requires its fixed data-only probe",
+                )
+            _require_visibility_capability(self.visibility_capability)
         expected = build_case_identity(
             generation=self.identity.generation,
             run_id=self.identity.run_id,
@@ -541,6 +790,206 @@ class SandboxLifecycleError(RuntimeError):
         )
 
 
+@dataclass(frozen=True, slots=True, init=False)
+class SandboxLaunchArgvFact:
+    """Opaque Host issuance of the exact final launcher argument vector."""
+
+    namespace_id: str
+    case_identity_digest: str
+    final_argv: tuple[str, ...]
+    final_argv_digest: str
+    execution_contract_issuance_seal: str
+    execution_contract_payload_digest: str
+    setup_mount_records: tuple[tuple[str, int, str], ...]
+    object_digest: str
+    _token: str = field(repr=False, compare=False)
+
+    def __new__(cls, *_args: object, **_kwargs: object):
+        raise _contract_failure(
+            "launch_argv_fact_not_issued",
+            "launch argv facts are privately issued",
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class _LaunchArgvFactState:
+    fact: SandboxLaunchArgvFact = field(repr=False)
+    session: "SandboxSession" = field(repr=False)
+    token: str
+    issuance_seal: str
+
+
+_LAUNCH_ARGV_FACTS: dict[int, _LaunchArgvFactState] = {}
+
+
+def _launch_argv_fact_payload(
+    fact: SandboxLaunchArgvFact,
+) -> dict[str, object]:
+    return {
+        "case_identity_digest": fact.case_identity_digest,
+        "final_argv": list(fact.final_argv),
+        "final_argv_digest": fact.final_argv_digest,
+        "execution_contract_issuance_seal": (
+            fact.execution_contract_issuance_seal
+        ),
+        "execution_contract_payload_digest": (
+            fact.execution_contract_payload_digest
+        ),
+        "namespace_id": fact.namespace_id,
+        "setup_mount_records": [
+            {
+                "destination": destination,
+                "role": role,
+                "source_fd": source_fd,
+            }
+            for role, source_fd, destination in fact.setup_mount_records
+        ],
+    }
+
+
+def _launch_argv_fact_issuance_seal(
+    fact: SandboxLaunchArgvFact,
+    *,
+    token: str,
+    session_identity_seal: str,
+) -> str:
+    return digest_value(
+        {
+            "fact_id": id(fact),
+            "object_digest": fact.object_digest,
+            "session_identity_seal": session_identity_seal,
+            "token": token,
+        }
+    )
+
+
+def _issue_launch_argv_fact(
+    session: "SandboxSession",
+    argv: list[str],
+    setup_mount_records: tuple[tuple[str, int, str], ...],
+) -> SandboxLaunchArgvFact:
+    if (
+        not isinstance(session, SandboxSession)
+        or type(argv) is not list
+        or not argv
+        or any(type(item) is not str for item in argv)
+        or type(setup_mount_records) is not tuple
+        or any(
+            type(record) is not tuple
+            or len(record) != 3
+            or type(record[0]) is not str
+            or record[0] not in {"runner_public", "workspace_seed"}
+            or type(record[1]) is not int
+            or record[1] < 0
+            or type(record[2]) is not str
+            or not record[2].startswith("/")
+            for record in setup_mount_records
+        )
+    ):
+        raise _contract_failure(
+            "launch_argv_fact_not_issued",
+            "launch argv source is invalid",
+        )
+    fact = object.__new__(SandboxLaunchArgvFact)
+    contract = _require_execution_contract_receipt(session)
+    token = uuid.uuid4().hex
+    frozen_argv = tuple(argv)
+    object.__setattr__(fact, "namespace_id", session.namespace_id)
+    object.__setattr__(
+        fact,
+        "case_identity_digest",
+        digest_value(_identity_value(session._case.identity)),
+    )
+    object.__setattr__(fact, "final_argv", frozen_argv)
+    object.__setattr__(
+        fact,
+        "final_argv_digest",
+        digest_value(list(frozen_argv)),
+    )
+    object.__setattr__(
+        fact,
+        "execution_contract_issuance_seal",
+        contract.issuance_seal,
+    )
+    object.__setattr__(
+        fact,
+        "execution_contract_payload_digest",
+        contract.payload_digest,
+    )
+    object.__setattr__(
+        fact,
+        "setup_mount_records",
+        tuple(setup_mount_records),
+    )
+    object.__setattr__(
+        fact,
+        "object_digest",
+        digest_value(_launch_argv_fact_payload(fact)),
+    )
+    object.__setattr__(fact, "_token", token)
+    _LAUNCH_ARGV_FACTS[id(fact)] = _LaunchArgvFactState(
+        fact=fact,
+        session=session,
+        token=token,
+        issuance_seal=_launch_argv_fact_issuance_seal(
+            fact,
+            token=token,
+            session_identity_seal=session._host_session_identity_seal,
+        ),
+    )
+    return fact
+
+
+def _require_launch_argv_fact(
+    value: object,
+    *,
+    current_argv: list[str] | None = None,
+) -> SandboxLaunchArgvFact:
+    if type(value) is not SandboxLaunchArgvFact:
+        raise _contract_failure(
+            "launch_argv_fact_not_issued",
+            "launch argv fact is not an exact Host issuance",
+        )
+    state = _LAUNCH_ARGV_FACTS.get(id(value))
+    contract = (
+        _require_execution_contract_receipt(state.session)
+        if state is not None
+        else None
+    )
+    if (
+        state is None
+        or state.fact is not value
+        or value._token != state.token
+        or value.namespace_id != state.session.namespace_id
+        or value.case_identity_digest
+        != digest_value(_identity_value(state.session._case.identity))
+        or value.final_argv_digest != digest_value(list(value.final_argv))
+        or contract is None
+        or value.execution_contract_issuance_seal
+        != contract.issuance_seal
+        or value.execution_contract_payload_digest
+        != contract.payload_digest
+        or value.object_digest
+        != digest_value(_launch_argv_fact_payload(value))
+        or state.issuance_seal
+        != _launch_argv_fact_issuance_seal(
+            value,
+            token=state.token,
+            session_identity_seal=state.session._host_session_identity_seal,
+        )
+    ):
+        raise _contract_failure(
+            "launch_argv_fact_not_issued",
+            "launch argv fact changed after Host issuance",
+        )
+    if current_argv is not None and tuple(current_argv) != value.final_argv:
+        raise _contract_failure(
+            "launch_argv_fact_changed",
+            "final launcher argv changed after Host fact issuance",
+        )
+    return value
+
+
 @dataclass(frozen=True, slots=True)
 class SandboxExecution:
     result: object
@@ -555,6 +1004,7 @@ class SandboxExecution:
     broker_events: tuple[HostBrokerEvent, ...]
     case_identity: CaseIdentity | None = None
     accepted_materialized_input_digest: str | None = None
+    launch_argv_fact: SandboxLaunchArgvFact | None = None
 
     def __post_init__(self) -> None:
         if type(self.namespace_id) is not str or not self.namespace_id:
@@ -636,6 +1086,8 @@ class SandboxExecution:
                 "invalid_sandbox_execution",
                 "RPC execution cannot carry Broker observations",
             )
+        if self.launch_argv_fact is not None:
+            _require_launch_argv_fact(self.launch_argv_fact)
 
 
 def _identity_value(identity: CaseIdentity) -> dict[str, str]:
@@ -696,6 +1148,7 @@ def _execution_seal(execution: SandboxExecution) -> str:
             ),
             "channel_mode": execution.channel_mode,
             "failure": _seal_value(execution.failure),
+            "launch_argv_fact": _seal_value(execution.launch_argv_fact),
             "namespace_id": execution.namespace_id,
             "residual_processes": execution.residual_processes,
             "resource_readback": _seal_value(execution.resource_readback),
@@ -1192,6 +1645,441 @@ class _ResidualCleanupFacts:
     available: bool
 
 
+_SESSION_IDENTITY_REGISTRY: weakref.WeakKeyDictionary[object, str] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+@dataclass(frozen=True, slots=True, init=False)
+class _ExecutionContractReceipt:
+    token: str
+
+    def __new__(cls, *_args: object, **_kwargs: object):
+        raise _contract_failure(
+            "sandbox_contract_binding_unavailable",
+            "execution contract receipts are privately issued",
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class _ExecutionContractState:
+    receipt: _ExecutionContractReceipt = field(repr=False)
+    session_id: int
+    payload_bytes: bytes = field(repr=False)
+    payload_digest: str
+    issuance_seal: str
+    visibility_state: _VisibilityCapabilityState | None = field(
+        repr=False
+    )
+
+
+_EXECUTION_CONTRACTS: dict[int, _ExecutionContractState] = {}
+
+
+def _execution_contract_payload(
+    state: _ExecutionContractState,
+) -> dict[str, object]:
+    try:
+        payload = json.loads(state.payload_bytes)
+    except (json.JSONDecodeError, UnicodeError) as error:
+        raise _contract_failure(
+            "sandbox_contract_binding_unavailable",
+            "execution contract payload cannot be decoded",
+        ) from error
+    if (
+        type(payload) is not dict
+        or rpc.canonical_json_bytes(payload) != state.payload_bytes
+        or digest_value(payload) != state.payload_digest
+    ):
+        raise _contract_failure(
+            "sandbox_contract_binding_unavailable",
+            "execution contract payload changed",
+        )
+    return payload
+
+
+def _resolved_policy_value(policy: _ResolvedPolicy) -> dict[str, object]:
+    return {
+        item.name: getattr(policy, item.name)
+        for item in fields(policy)
+    }
+
+
+def _current_execution_contract_payload(
+    session: object,
+) -> dict[str, object]:
+    if not isinstance(session, SandboxSession):
+        raise _contract_failure(
+            "sandbox_contract_binding_unavailable",
+            "execution contract requires one SandboxSession",
+        )
+    case = session._case
+    fixed_request = (
+        _request_value(case.request)
+        if isinstance(case, RpcCase)
+        else None
+    )
+    materialized_input_digest = (
+        case.materialized_input_digest
+        if isinstance(case, (RpcCase, WorkspaceBrokerCase))
+        else digest_value(
+            {
+                "broker_probe": {
+                    "case_id": case.identity.case_id,
+                    "channel_contract_digest": (
+                        case.identity.channel_contract_digest
+                    ),
+                    "generation": case.identity.generation,
+                    "run_id": case.identity.run_id,
+                }
+            }
+        )
+    )
+    return {
+        "broker_probe_behavior": (
+            case.probe_behavior
+            if isinstance(case, BrokerProbeCase)
+            else None
+        ),
+        "case_identity": _identity_value(case.identity),
+        "fixed_request": fixed_request,
+        "fixed_request_digest": (
+            digest_value(fixed_request)
+            if fixed_request is not None
+            else None
+        ),
+        "materialized_input_digest": materialized_input_digest,
+        "host_session_nonce": session._host_session_nonce,
+        "launch_scope_identity": {
+            "namespace_id": session.namespace_id,
+            "scope_unit": session.scope_unit,
+        },
+        "popen_options": {
+            "close_fds": True,
+            "start_new_session": True,
+            "stderr": "PIPE",
+            "stdin": "DEVNULL",
+            "stdout": "PIPE",
+        },
+        "resource_policy": _resolved_policy_value(session._policy),
+        "runtime_closure": json.loads(
+            rpc.canonical_json_bytes(session._closure)
+        ),
+        "runtime_closure_digest": digest_value(session._closure),
+        "supervisor_fault_binding": (
+            session._host_supervisor_fault_binding
+        ),
+        "visibility_capability": session._visibility_capability_binding,
+    }
+
+
+def _issue_execution_contract_receipt(
+    session: object,
+) -> tuple[_ExecutionContractReceipt, str]:
+    token = uuid.uuid4().hex
+    receipt = object.__new__(_ExecutionContractReceipt)
+    object.__setattr__(receipt, "token", token)
+    visibility_state = (
+        _require_visibility_capability(
+            session._case.visibility_capability
+        )
+        if isinstance(session._case, RpcCase)
+        and session._case.visibility_capability is not None
+        else None
+    )
+    payload = _current_execution_contract_payload(session)
+    payload_bytes = rpc.canonical_json_bytes(payload)
+    payload_digest = digest_value(payload)
+    issuance_seal = digest_value(
+        {
+            "payload_digest": payload_digest,
+            "session_id": id(session),
+            "token": token,
+        }
+    )
+    _EXECUTION_CONTRACTS[id(receipt)] = _ExecutionContractState(
+        receipt=receipt,
+        session_id=id(session),
+        payload_bytes=payload_bytes,
+        payload_digest=payload_digest,
+        issuance_seal=issuance_seal,
+        visibility_state=visibility_state,
+    )
+    return receipt, issuance_seal
+
+
+def _require_execution_contract_receipt(
+    session: object,
+) -> _ExecutionContractState:
+    if not isinstance(session, SandboxSession):
+        raise _contract_failure(
+            "sandbox_contract_binding_unavailable",
+            "execution contract requires one SandboxSession",
+        )
+    receipt = session._execution_contract_receipt
+    if type(receipt) is not _ExecutionContractReceipt:
+        raise _contract_failure(
+            "sandbox_contract_binding_unavailable",
+            "execution contract receipt is not Host-issued",
+        )
+    state = _EXECUTION_CONTRACTS.get(id(receipt))
+    current = _current_execution_contract_payload(session)
+    frozen = (
+        _execution_contract_payload(state)
+        if state is not None
+        else None
+    )
+    expected_seal = (
+        digest_value(
+            {
+                "payload_digest": state.payload_digest,
+                "session_id": id(session),
+                "token": receipt.token,
+            }
+        )
+        if state is not None
+        else None
+    )
+    if (
+        state is None
+        or state.receipt is not receipt
+        or state.session_id != id(session)
+        or session._execution_contract_issuance_seal
+        != state.issuance_seal
+        or _SESSION_IDENTITY_REGISTRY.get(session)
+        != session._host_session_identity_seal
+        or _session_identity_seal(session)
+        != session._host_session_identity_seal
+        or current != frozen
+        or expected_seal != state.issuance_seal
+    ):
+        raise _contract_failure(
+            "sandbox_contract_binding_unavailable",
+            "execution contract receipt changed or no longer matches",
+        )
+    return state
+
+
+def _validate_final_launch_contract(
+    session: object,
+    contract: _ExecutionContractState,
+    *,
+    scope_argv: list[str],
+    supervisor_fd: int,
+    rpc_file_fd: int,
+    rpc_child_fd: int,
+    visibility_launch_fd: int | None,
+    pass_fds: tuple[int, ...],
+    control_child_fd: int,
+) -> None:
+    """Rebuild RPC/BrokerProbe launch solely from the issued contract."""
+
+    if not isinstance(session, SandboxSession):
+        return
+    if isinstance(session._case, WorkspaceBrokerCase):
+        return
+    payload = _execution_contract_payload(contract)
+    closure = payload["runtime_closure"]
+    policy = payload["resource_policy"]
+    request = payload["fixed_request"]
+    channel_mode = payload["case_identity"]["channel_mode"]
+    launch_scope_identity = payload["launch_scope_identity"]
+    popen_options = payload["popen_options"]
+    if (
+        not isinstance(closure, Mapping)
+        or not isinstance(policy, Mapping)
+        or not isinstance(launch_scope_identity, Mapping)
+        or launch_scope_identity.get("namespace_id") != session.namespace_id
+        or type(launch_scope_identity.get("scope_unit")) is not str
+        or popen_options
+        != {
+            "close_fds": True,
+            "start_new_session": True,
+            "stderr": "PIPE",
+            "stdin": "DEVNULL",
+            "stdout": "PIPE",
+        }
+        or (
+            channel_mode == "rpc"
+            and not isinstance(request, Mapping)
+        )
+        or (
+            channel_mode == "broker"
+            and request is not None
+        )
+    ):
+        raise _contract_failure(
+            "sandbox_contract_binding_unavailable",
+            "issued RPC launch sources are incomplete",
+        )
+    rlimits = {
+        name: [
+            int(policy[field_name]),
+            int(policy[field_name]),
+        ]
+        for name, field_name in _RLIMIT_FIELDS.items()
+    }
+    supervisor_args = [
+        "-I",
+        "-S",
+        "/runner-public/sandbox_supervisor.py",
+        "--supervisor",
+        "--channel-mode",
+        channel_mode,
+        "--control-fd",
+        str(control_child_fd),
+        "--rpc-fd",
+        str(rpc_child_fd),
+        "--setup-fd",
+        str(supervisor_fd),
+        "--rlimits-json",
+        rpc.canonical_json_bytes(rlimits).decode("ascii"),
+        "--candidate-env-json",
+        rpc.canonical_json_bytes(closure["environment"]).decode("utf-8"),
+    ]
+    if (
+        isinstance(request, Mapping)
+        and request.get("operation") == "peer_close_before_request"
+    ):
+        supervisor_args.extend(
+            ["--probe-behavior", "peer_close_before_request"]
+        )
+    elif channel_mode == "broker":
+        probe_behavior = payload["broker_probe_behavior"]
+        if type(probe_behavior) is not str:
+            raise _contract_failure(
+                "sandbox_contract_binding_unavailable",
+                "issued Broker probe behavior is unavailable",
+            )
+        supervisor_args.extend(
+            ["--probe-behavior", probe_behavior]
+        )
+    expected_bwrap = _BUILD_BWRAP_ARGV_AUTHORITY(
+        closure,
+        setup_files=(
+            (
+                supervisor_fd,
+                "/runner-public/sandbox_supervisor.py",
+                False,
+            ),
+            (rpc_file_fd, "/runner-public/rpc.py", False),
+        ),
+        command_args=tuple(supervisor_args),
+        candidate_inherited_fds=(0, 1, 2, rpc_child_fd),
+        task_rpc_fd=rpc_child_fd,
+    )
+    visibility_state = contract.visibility_state
+    if visibility_state is not None:
+        _require_visibility_state(visibility_state)
+        if visibility_launch_fd is None:
+            raise _contract_failure(
+                "sandbox_contract_binding_unavailable",
+                "issued visibility source lacks its launch descriptor",
+            )
+        destination = _VISIBILITY_SURFACES[visibility_state.surface]
+        insertion = expected_bwrap.index("--remount-ro")
+        expected_bwrap[insertion:insertion] = [
+            "--dir",
+            str(PurePosixPath(destination).parent),
+            "--ro-bind-data",
+            str(visibility_launch_fd),
+            destination,
+        ]
+    elif visibility_launch_fd is not None:
+        raise _contract_failure(
+            "sandbox_contract_binding_unavailable",
+            "launch added visibility outside the issued contract",
+        )
+    _replace_tmpfs_size(
+        expected_bwrap,
+        "/tmp",
+        int(policy["tmp_bytes"]),
+    )
+    _replace_tmpfs_size(
+        expected_bwrap,
+        "/workspace",
+        int(policy["workspace_bytes"]),
+    )
+    expected_scope = [
+        "/usr/bin/systemd-run",
+        "--user",
+        "--scope",
+        "--quiet",
+        f"--unit={launch_scope_identity['scope_unit']}",
+        "-p",
+        f"MemoryMax={policy['memory_max_bytes']}",
+        "-p",
+        f"TasksMax={policy['tasks_max']}",
+        "--",
+        *expected_bwrap,
+    ]
+    expected_pass_fds = (
+        control_child_fd,
+        rpc_child_fd,
+        supervisor_fd,
+        rpc_file_fd,
+        *((visibility_launch_fd,) if visibility_launch_fd is not None else ()),
+    )
+    if scope_argv != expected_scope or pass_fds != expected_pass_fds:
+        raise _contract_failure(
+            "launch_argv_fact_changed",
+            "actual final launch diverges from the pre-issued contract",
+        )
+
+
+def _popen_kwargs_from_contract(
+    contract: _ExecutionContractState,
+    *,
+    pass_fds: tuple[int, ...],
+) -> dict[str, object]:
+    payload = _execution_contract_payload(contract)
+    if payload.get("popen_options") != {
+        "close_fds": True,
+        "start_new_session": True,
+        "stderr": "PIPE",
+        "stdin": "DEVNULL",
+        "stdout": "PIPE",
+    }:
+        raise _contract_failure(
+            "sandbox_contract_binding_unavailable",
+            "issued Popen options are unavailable",
+        )
+    return {
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+        "close_fds": True,
+        "pass_fds": pass_fds,
+        "start_new_session": True,
+    }
+
+
+def _session_identity_seal(session: object) -> str:
+    if not isinstance(session, SandboxSession):
+        raise _contract_failure(
+            "sandbox_session_not_issued",
+            "session identity requires a SandboxSession",
+        )
+    return digest_value(
+        {
+            "case_identity": _identity_value(session._case.identity),
+            "channel_mode": session._channel_mode,
+            "host_session_nonce": session._host_session_nonce,
+            "namespace_id": session.namespace_id,
+            "session_object_id": id(session),
+            "execution_contract_issuance_seal": (
+                session._execution_contract_issuance_seal
+            ),
+            "supervisor_fault_binding": (
+                session._host_supervisor_fault_binding
+            ),
+            "visibility_capability": (
+                session._visibility_capability_binding
+            ),
+        }
+    )
+
+
 class SandboxSession(AbstractContextManager["SandboxSession"]):
     """One fresh namespace and one Host-selected Candidate channel."""
 
@@ -1200,6 +2088,7 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         case: RpcCase | BrokerProbeCase | WorkspaceBrokerCase,
         closure: Mapping[str, object],
         resource_policy: ResourcePolicy | None,
+        _controlled_supervisor_fault: object | None = None,
     ):
         if not isinstance(
             case,
@@ -1222,7 +2111,23 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 "invalid_resource_policy",
                 "resource_policy must be a ResourcePolicy",
             )
+        controlled_supervisor_fault_armed = False
+        if _controlled_supervisor_fault is not None:
+            if not _is_zero_model_supervisor_fault(
+                _controlled_supervisor_fault
+            ):
+                raise _contract_failure(
+                    "invalid_supervisor_fault",
+                    "supervisor fault is not a private zero-model capability",
+                )
+            fault_token = _consume_zero_model_supervisor_fault(
+                _controlled_supervisor_fault
+            )
+            controlled_supervisor_fault_armed = True
         self._case = case
+        self._controlled_supervisor_fault = (
+            controlled_supervisor_fault_armed
+        )
         self._channel_mode: Literal["rpc", "broker"] = (
             "rpc" if isinstance(case, RpcCase) else "broker"
         )
@@ -1232,6 +2137,15 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         self._policy = _resolved_policy(closure, resource_policy)
         token = uuid.uuid4().hex[:12]
         self.namespace_id = f"ghb-{os.getpid():x}-{token}"
+        self._host_session_nonce = uuid.uuid4().hex
+        self._host_supervisor_fault_binding: str | None = None
+        if controlled_supervisor_fault_armed:
+            self._host_supervisor_fault_binding = (
+                _register_zero_model_supervisor_session_fault(
+                    self,
+                    fault_token,
+                )
+            )
         self.scope_unit = f"{self.namespace_id}.scope"
         self.workspace_root_fd = -1
         self.scope_properties: Mapping[str, object] = MappingProxyType({})
@@ -1253,6 +2167,7 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         self._descendants_observed: bool | None = None
         self._cgroup_process_facts_available = True
         self._cgroup_residual_ever_observed = False
+        self._launch_argv_fact: SandboxLaunchArgvFact | None = None
         self._snapshot_ready = False
         self._infrastructure_failure_exposed = False
         self._monitor_stop = threading.Event()
@@ -1265,6 +2180,29 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         self._close_fact: SessionCloseFact | None = None
         self._close_fact_seal: str | None = None
         self._closed_clean = False
+        self._visibility_capability_binding = (
+            None
+            if not isinstance(case, RpcCase)
+            or case.visibility_capability is None
+            else dict(
+                visibility_capability_public_fact(
+                    case.visibility_capability
+                )
+            )
+        )
+        try:
+            (
+                self._execution_contract_receipt,
+                self._execution_contract_issuance_seal,
+            ) = _issue_execution_contract_receipt(self)
+            _bind_zero_model_supervisor_session_fault_receipt(self)
+            self._host_session_identity_seal = _session_identity_seal(self)
+            _SESSION_IDENTITY_REGISTRY[self] = (
+                self._host_session_identity_seal
+            )
+        except BaseException:
+            _discard_zero_model_supervisor_session_fault(self)
+            raise
 
     @property
     def state(self) -> str:
@@ -1314,7 +2252,11 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         execution: object,
     ) -> SandboxExecution:
         if (
-            not isinstance(execution, SandboxExecution)
+            _SESSION_IDENTITY_REGISTRY.get(self)
+            != self._host_session_identity_seal
+            or _session_identity_seal(self)
+            != self._host_session_identity_seal
+            or not isinstance(execution, SandboxExecution)
             or execution is not self._issued_execution
             or self._issued_execution_seal is None
             or _execution_seal(execution) != self._issued_execution_seal
@@ -1471,6 +2413,10 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 )
 
     def _launch(self) -> None:
+        execution_contract = _require_execution_contract_receipt(self)
+        supervisor_fault_armed = (
+            _require_zero_model_supervisor_session_fault(self)
+        )
         self._verify_materialized_inputs()
         module_root = Path(__file__).resolve().parent
         supervisor_source = module_root / "sandbox_supervisor.py"
@@ -1535,6 +2481,17 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                         self._case.probe_behavior,
                     ]
                 )
+            elif (
+                isinstance(self._case, RpcCase)
+                and self._case.request.operation
+                == "peer_close_before_request"
+            ):
+                supervisor_args.extend(
+                    [
+                        "--probe-behavior",
+                        "peer_close_before_request",
+                    ]
+                )
             elif isinstance(self._case, WorkspaceBrokerCase):
                 workspace_setup_json = rpc.canonical_json_bytes(
                     [
@@ -1569,6 +2526,23 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 if isinstance(self._case, WorkspaceBrokerCase)
                 else ()
             )
+            visibility_state = (
+                _require_visibility_state(
+                    execution_contract.visibility_state
+                )
+                if execution_contract.visibility_state is not None
+                else None
+            )
+            visibility_launch_fd = (
+                os.open(
+                    f"/proc/self/fd/{visibility_state.descriptor}",
+                    os.O_RDONLY | os.O_CLOEXEC,
+                )
+                if visibility_state is not None
+                else None
+            )
+            if visibility_launch_fd is not None:
+                setup_fds.append(visibility_launch_fd)
             bwrap_argv = build_bwrap_argv(
                 self._closure,
                 setup_files=(
@@ -1594,6 +2568,19 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                     bwrap_argv,
                     self._case.setup_files,
                 )
+            if visibility_state is not None:
+                destination = _VISIBILITY_SURFACES[
+                    visibility_state.surface
+                ]
+                parent = str(PurePosixPath(destination).parent)
+                insertion = bwrap_argv.index("--remount-ro")
+                bwrap_argv[insertion:insertion] = [
+                    "--dir",
+                    parent,
+                    "--ro-bind-data",
+                    str(visibility_launch_fd),
+                    destination,
+                ]
             _replace_tmpfs_size(
                 bwrap_argv,
                 "/tmp",
@@ -1630,17 +2617,50 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                     if isinstance(self._case, WorkspaceBrokerCase)
                     else ()
                 ),
+                *(
+                    (visibility_launch_fd,)
+                    if visibility_launch_fd is not None
+                    else ()
+                ),
+            )
+            popen_kwargs = _popen_kwargs_from_contract(
+                execution_contract,
+                pass_fds=pass_fds,
             )
             self._verify_materialized_inputs()
-            process = subprocess.Popen(
-                scope_argv,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                close_fds=True,
+            _require_execution_contract_receipt(self)
+            _validate_final_launch_contract(
+                self,
+                execution_contract,
+                scope_argv=scope_argv,
+                supervisor_fd=supervisor_fd,
+                rpc_file_fd=rpc_file_fd,
+                rpc_child_fd=rpc_child.fileno(),
+                visibility_launch_fd=visibility_launch_fd,
                 pass_fds=pass_fds,
-                start_new_session=True,
+                control_child_fd=control_child.fileno(),
             )
+            self._launch_argv_fact = _issue_launch_argv_fact(
+                self,
+                scope_argv,
+                (
+                    tuple(
+                        (
+                            item.role,
+                            item.source_fd,
+                            item.destination,
+                        )
+                        for item in self._case.setup_files
+                    )
+                    if isinstance(self._case, WorkspaceBrokerCase)
+                    else ()
+                ),
+            )
+            _require_launch_argv_fact(
+                self._launch_argv_fact,
+                current_argv=scope_argv,
+            )
+            process = subprocess.Popen(scope_argv, **popen_kwargs)
             self._process = process
             if process.stdout is None or process.stderr is None:
                 raise OSError(errno.EIO, "launcher output pipes unavailable")
@@ -1686,6 +2706,21 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             self._absolute_case_deadline = (
                 time.monotonic() + self._policy.wall_seconds
             )
+            if supervisor_fault_armed:
+                _consume_zero_model_supervisor_session_fault(self)
+                self.scope_properties = MappingProxyType(
+                    {
+                        **self.scope_properties,
+                        "ControlledSupervisorFaultInjected": True,
+                    }
+                )
+                self._launch_failure = SandboxFailure(
+                    "launcher",
+                    "sandbox_lifecycle_failed",
+                    "controlled_supervisor_ready_failure",
+                )
+                self._kill_candidate_processes()
+                return
             _send_ready(
                 control_host,
                 candidate_stdout_write,
@@ -1717,7 +2752,11 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             self._launch_failure = SandboxFailure(
                 origin,
                 "resource_control_unavailable",
-                type(error).__name__,
+                (
+                    error.reason_code
+                    if isinstance(error, SandboxContractError)
+                    else type(error).__name__
+                ),
             )
         finally:
             for descriptor in setup_fds:
@@ -1944,6 +2983,7 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             broker_events=broker_events,
             case_identity=self._case.identity,
             accepted_materialized_input_digest=accepted_digest,
+            launch_argv_fact=self._launch_argv_fact,
         )
 
     def run(self) -> SandboxExecution:
@@ -1961,6 +3001,7 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         return self._issue_execution(self._run_once())
 
     def _run_once(self) -> SandboxExecution:
+        execution_contract = _require_execution_contract_receipt(self)
         if self._launch_failure is not None:
             return self._execution(failure=self._launch_failure)
         if self._rpc is None or self._control is None:
@@ -2002,12 +3043,19 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         rpc_write_failure: SandboxFailure | None = None
         if isinstance(self._case, RpcCase):
             try:
-                request = self._case.request
+                request = _execution_contract_payload(
+                    execution_contract
+                )["fixed_request"]
+                if not isinstance(request, Mapping):
+                    raise _contract_failure(
+                        "sandbox_contract_binding_unavailable",
+                        "issued RPC request is unavailable",
+                    )
                 outcome = rpc.send_one_frame(
                     self._rpc.fileno(),
                     {
-                        "operation": request.operation,
-                        "payload": dict(request.payload),
+                        "operation": request["operation"],
+                        "payload": dict(request["payload"]),
                         "runner_setup_fd": self._setup_fd_number,
                     },
                     absolute_deadline=deadline,
@@ -2302,7 +3350,7 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 failure=SandboxFailure(
                     "candidate",
                     "rpc_protocol_error",
-                    "invalid_response_envelope",
+                    _invalid_rpc_response_detail(response),
                 )
             )
         if set(response) == {"resource", "status"} and (
@@ -2322,7 +3370,7 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 failure=SandboxFailure(
                     "candidate",
                     "rpc_protocol_error",
-                    "invalid_response_envelope",
+                    _invalid_rpc_response_detail(response),
                 )
             )
         result = response["result"]
@@ -2364,6 +3412,7 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             return None
         previous_state = self._state
         self._state = _SessionState.CLOSED
+        _discard_zero_model_supervisor_session_fault(self)
         self._closed_clean = False
         self._monitor_stop.set()
         lifecycle_details: list[str] = []
@@ -2613,3 +3662,312 @@ def fresh_case(
     """Create a single-use context for one fresh Bubblewrap Candidate."""
 
     return SandboxSession(case, closure, resource_policy)
+
+
+class _ZeroModelSupervisorFault:
+    __slots__ = ("_token",)
+
+    def __new__(cls, *_args: object, **_kwargs: object):
+        raise TypeError(
+            "zero-model supervisor faults are privately issued"
+        )
+
+
+_ZERO_MODEL_SUPERVISOR_FAULTS: dict[int, tuple[object, str]] = {}
+@dataclass(frozen=True)
+class _ZeroModelSupervisorSessionFault:
+    host_session_nonce: str
+    binding: str
+    receipt_id: int | None = None
+    receipt_issuance_seal: str | None = None
+    consumed: bool = False
+
+
+_ZERO_MODEL_SUPERVISOR_SESSIONS: weakref.WeakKeyDictionary[
+    SandboxSession,
+    _ZeroModelSupervisorSessionFault,
+] = weakref.WeakKeyDictionary()
+
+
+def _issue_zero_model_supervisor_fault() -> _ZeroModelSupervisorFault:
+    capability = object.__new__(_ZeroModelSupervisorFault)
+    token = uuid.uuid4().hex
+    capability._token = token
+    _ZERO_MODEL_SUPERVISOR_FAULTS[id(capability)] = (
+        capability,
+        token,
+    )
+    return capability
+
+
+def _is_zero_model_supervisor_fault(value: object) -> bool:
+    state = _ZERO_MODEL_SUPERVISOR_FAULTS.get(id(value))
+    return (
+        type(value) is _ZeroModelSupervisorFault
+        and state is not None
+        and state[0] is value
+        and value._token == state[1]
+    )
+
+
+def _consume_zero_model_supervisor_fault(value: object) -> str:
+    if not _is_zero_model_supervisor_fault(value):
+        raise _contract_failure(
+            "invalid_supervisor_fault",
+            "zero-model supervisor fault is forged or already consumed",
+        )
+    token = value._token
+    _ZERO_MODEL_SUPERVISOR_FAULTS.pop(id(value), None)
+    return token
+
+
+def _register_zero_model_supervisor_session_fault(
+    session: SandboxSession,
+    capability_token: str,
+) -> str:
+    binding = digest_value(
+        {
+            "capability_token": capability_token,
+            "host_session_nonce": session._host_session_nonce,
+            "session_id": id(session),
+        }
+    )
+    _ZERO_MODEL_SUPERVISOR_SESSIONS[session] = (
+        _ZeroModelSupervisorSessionFault(
+            host_session_nonce=session._host_session_nonce,
+            binding=binding,
+        )
+    )
+    return binding
+
+
+def _zero_model_supervisor_fault_binding(
+    session: SandboxSession,
+) -> str | None:
+    state = _ZERO_MODEL_SUPERVISOR_SESSIONS.get(session)
+    if (
+        state is None
+        or state.host_session_nonce != session._host_session_nonce
+    ):
+        return None
+    return state.binding
+
+
+def _bind_zero_model_supervisor_session_fault_receipt(
+    session: SandboxSession,
+) -> None:
+    state = _ZERO_MODEL_SUPERVISOR_SESSIONS.get(session)
+    if state is None:
+        return
+    _ZERO_MODEL_SUPERVISOR_SESSIONS[session] = (
+        _ZeroModelSupervisorSessionFault(
+            host_session_nonce=state.host_session_nonce,
+            binding=state.binding,
+            receipt_id=id(session._execution_contract_receipt),
+            receipt_issuance_seal=(
+                session._execution_contract_issuance_seal
+            ),
+            consumed=state.consumed,
+        )
+    )
+
+
+def _discard_zero_model_supervisor_session_fault(
+    session: SandboxSession,
+) -> None:
+    _ZERO_MODEL_SUPERVISOR_SESSIONS.pop(session, None)
+
+
+def _require_zero_model_supervisor_session_fault(
+    session: SandboxSession,
+) -> bool:
+    expected_binding = session._host_supervisor_fault_binding
+    state = _ZERO_MODEL_SUPERVISOR_SESSIONS.get(session)
+    if expected_binding is None:
+        if state is not None:
+            raise _contract_failure(
+                "invalid_supervisor_fault",
+                "unexpected supervisor fault registry state",
+            )
+        return False
+    if (
+        type(expected_binding) is not str
+        or state is None
+        or state.host_session_nonce != session._host_session_nonce
+        or state.binding != expected_binding
+        or state.receipt_id != id(session._execution_contract_receipt)
+        or state.receipt_issuance_seal
+        != session._execution_contract_issuance_seal
+        or state.consumed
+    ):
+        raise _contract_failure(
+            "invalid_supervisor_fault",
+            "signed supervisor fault registry state is unavailable",
+        )
+    return True
+
+
+def _consume_zero_model_supervisor_session_fault(
+    session: SandboxSession,
+) -> None:
+    state = _ZERO_MODEL_SUPERVISOR_SESSIONS.get(session)
+    if (
+        state is None
+        or state.host_session_nonce != session._host_session_nonce
+        or state.receipt_id != id(session._execution_contract_receipt)
+        or state.receipt_issuance_seal
+        != session._execution_contract_issuance_seal
+        or state.consumed
+    ):
+        raise _contract_failure(
+            "invalid_supervisor_fault",
+            "zero-model supervisor Session fault is not Host-bound",
+        )
+    _ZERO_MODEL_SUPERVISOR_SESSIONS[session] = (
+        _ZeroModelSupervisorSessionFault(
+            host_session_nonce=state.host_session_nonce,
+            binding=state.binding,
+            receipt_id=state.receipt_id,
+            receipt_issuance_seal=state.receipt_issuance_seal,
+            consumed=True,
+        )
+    )
+
+
+def _fresh_zero_model_supervisor_fault_case(
+    case: RpcCase | BrokerProbeCase | WorkspaceBrokerCase,
+    closure: Mapping[str, object],
+    *,
+    resource_policy: ResourcePolicy | None = None,
+) -> SandboxSession:
+    """Create the one closed pre-READY Host fault used by zero-model tests."""
+
+    return SandboxSession(
+        case,
+        closure,
+        resource_policy,
+        _issue_zero_model_supervisor_fault(),
+    )
+
+
+def require_issued_launch_argv_fact(
+    session: object,
+    execution: object,
+) -> SandboxLaunchArgvFact:
+    """Bind the exact final launcher argv Fact to one issued execution."""
+
+    if not isinstance(session, SandboxSession):
+        raise _contract_failure(
+            "launch_argv_fact_not_issued",
+            "launch argv Fact requires a Host SandboxSession",
+        )
+    selected = session._require_issued_execution(execution)
+    fact = _require_launch_argv_fact(selected.launch_argv_fact)
+    state = _LAUNCH_ARGV_FACTS[id(fact)]
+    if state.session is not session or fact is not session._launch_argv_fact:
+        raise _contract_failure(
+            "launch_argv_fact_not_issued",
+            "launch argv Fact belongs to another SandboxSession",
+        )
+    return fact
+
+
+def require_closed_execution(
+    session: object,
+    execution: object,
+) -> SessionCloseFact:
+    """Bind one unchanged execution to its cleanly closed Host Session."""
+
+    if not isinstance(session, SandboxSession):
+        raise _contract_failure(
+            "sandbox_session_not_issued",
+            "closed execution requires one Host SandboxSession",
+        )
+    return session._require_clean_close(execution)
+
+
+def require_closed_visibility_binding(
+    session: object,
+    execution: object,
+) -> Mapping[str, str] | None:
+    """Return the sealed Host mount binding after clean Session close."""
+
+    require_closed_execution(session, execution)
+    binding = session._visibility_capability_binding
+    return (
+        None
+        if binding is None
+        else MappingProxyType(dict(binding))
+    )
+
+
+def require_closed_execution_contract_binding(
+    session: object,
+    execution: object,
+) -> Mapping[str, object]:
+    """Project stable Host-sealed contract facts, excluding fresh identity."""
+
+    require_closed_execution(session, execution)
+    if not isinstance(session._case, RpcCase):
+        raise _contract_failure(
+            "sandbox_contract_binding_unavailable",
+            "visibility contract binding requires an RPC Case",
+        )
+    contract = _require_execution_contract_receipt(session)
+    launch_fact = _require_launch_argv_fact(execution.launch_argv_fact)
+    launch_state = _LAUNCH_ARGV_FACTS.get(id(launch_fact))
+    if (
+        launch_state is None
+        or launch_state.session is not session
+        or launch_fact.execution_contract_issuance_seal
+        != contract.issuance_seal
+        or launch_fact.execution_contract_payload_digest
+        != contract.payload_digest
+    ):
+        raise _contract_failure(
+            "sandbox_contract_binding_unavailable",
+            "final launch fact is not bound to the execution contract",
+        )
+    readback_names = (
+        "CandidateReturnCode",
+        "CgroupProcessFactsAvailable",
+        "CgroupResidualEverObserved",
+        "DescendantsObserved",
+        "MemoryEventsDelta",
+        "MemoryMax",
+        "TasksMax",
+    )
+    readback = execution.resource_readback
+    if any(name not in readback for name in readback_names):
+        raise _contract_failure(
+            "sandbox_contract_binding_unavailable",
+            "stable resource readback is incomplete",
+        )
+    payload = _execution_contract_payload(contract)
+    identity = payload["case_identity"]
+    if not isinstance(identity, Mapping):
+        raise _contract_failure(
+            "sandbox_contract_binding_unavailable",
+            "issued execution identity is unavailable",
+        )
+    return MappingProxyType(
+        {
+            "case_id": identity["case_id"],
+            "channel_contract_digest": (
+                identity["channel_contract_digest"]
+            ),
+            "channel_mode": identity["channel_mode"],
+            "fixed_request_digest": payload["fixed_request_digest"],
+            "generation": identity["generation"],
+            "resource_policy_digest": digest_value(
+                payload["resource_policy"]
+            ),
+            "resource_readback": {
+                name: _seal_value(readback[name])
+                for name in readback_names
+            },
+            "runtime_closure_digest": payload[
+                "runtime_closure_digest"
+            ],
+        }
+    )

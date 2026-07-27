@@ -2742,7 +2742,7 @@ Also include single-FD lifecycle mutations:
   changed while the Transport Fact digest is retained;
 - one Task's five Arms disagree on channel mode or Broker policy.
 
-- [ ] **Step 4 / Task 9B2: Write a test requiring actual rejection paths**
+- [x] **Step 4 / Task 9B2: Write a test requiring actual rejection paths**
 
 ```python
 for definition in load_mutation_catalog(CATALOG):
@@ -2770,7 +2770,7 @@ that Observer output is unchanged. A digest change, caller-built observation
 or Producer result without the privately issued original rejection is not an
 observation. Formal pairing and Gate recomputation remain Task 10 work.
 
-- [ ] **Step 5 / Task 9B2: Complete immutable copy-on-write mutation**
+- [x] **Step 5 / Task 9B2: Complete immutable copy-on-write mutation**
 
 Each Mutation copies its target into a new temporary root, applies the closed
 implementation selected by `mutation_id`, runs the actual v2
@@ -2779,7 +2779,7 @@ Validator/Observer and records a test-local diagnostic view of raw
 never mutates the primary seed, never publishes a Formal fact and never writes
 derived pass/killed state back into the Authority Catalog.
 
-- [ ] **Step 6 / Task 9B2: Run all Mutation tests**
+- [x] **Step 6 / Task 9B2: Run all Mutation tests**
 
 Run:
 
@@ -2795,7 +2795,7 @@ Expected: 82/82 privately issued in-memory observations are established by
 their native rejection paths while `mutation_integrity=blocked`; no Formal
 Gate, Claim or Attestation is issued.
 
-- [ ] **Step 7 / Task 9B2: Commit the complete Mutation suite**
+- [x] **Step 7 / Task 9B2: Commit the complete Mutation suite**
 
 ```bash
 git add experiments/generic-harness-benchmark/calibration/v2/critical-mutations.json \

@@ -127,6 +127,13 @@ def _transport_value(
     return {
         "broker_event_digests": list(fact.broker_event_digests),
         "failure_origin": fact.failure_origin,
+        "frame_write_binding_digest": fact.frame_write_binding_digest,
+        "frame_write_invocation_nonce": (
+            fact.frame_write_invocation_nonce
+        ),
+        "frame_write_provenance_digest": (
+            fact.frame_write_provenance_digest
+        ),
         "host_selected_mode": fact.host_selected_mode,
         "identity": _identity_value(fact.identity),
         "intended_response_frame_digest": (

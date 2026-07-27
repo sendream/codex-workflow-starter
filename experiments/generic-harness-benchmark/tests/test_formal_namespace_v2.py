@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import errno
 import hashlib
 import importlib
@@ -24,11 +25,22 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "runner"))
 
-from calibration import _formal_io, _formal_records, formal_namespace  # noqa: E402
+from calibration import (  # noqa: E402
+    _formal_io,
+    _formal_records,
+    campaign_contracts,
+    crosswalk_v2,
+    formal_namespace,
+    mutations_v2,
+    preflight_v2,
+    v2_lane,
+)
 from calibration.generation import (  # noqa: E402
     FormalGenerationError,
     SuiteManifest,
 )
+from shared.canonical import digest_value  # noqa: E402
+from verifier import campaign_contracts_b, mutation_observer  # noqa: E402
 
 
 AUTHORITY_FIELDS = (
@@ -98,11 +110,14 @@ def run_index_name(run_id: str) -> str:
     return f"run--{identifier_key(run_id)}--index.json"
 
 
-def suite_manifest() -> SuiteManifest:
+def suite_manifest(
+    authority_overrides: dict[str, str] | None = None,
+) -> SuiteManifest:
     authorities = {
         field: digest(field)
         for field in AUTHORITY_FIELDS
     }
+    authorities.update(authority_overrides or {})
     return SuiteManifest.from_json(
         {
             "manifest_version": 2,
@@ -342,6 +357,379 @@ class FormalNamespaceV2Tests(unittest.TestCase):
         )
         return entry
 
+    def test_run_lease_binding_receipt_is_narrow_read_only_and_session_bound(
+        self,
+    ) -> None:
+        handle = self.published_campaign("lease-binding")
+        lease = formal_namespace.reserve_run(
+            handle,
+            GENERATION,
+            "lease-binding-run",
+            reservation(),
+        )
+
+        receipt = formal_namespace.inspect_run_lease_binding(handle, lease)
+
+        self.assertEqual(receipt.generation, GENERATION)
+        self.assertEqual(receipt.run_id, "lease-binding-run")
+        self.assertEqual(receipt.task_id, "K-O04")
+        self.assertEqual(receipt.arm, "known_good")
+        self.assertEqual(receipt.attempt, 1)
+        self.assertEqual(
+            receipt.trial_descriptor_digest,
+            digest("trial-descriptor"),
+        )
+        self.assertEqual(
+            receipt.instrument_policy_digest,
+            digest("instrument_policy_digest"),
+        )
+        self.assertRegex(receipt.binding_digest, r"^sha256:[0-9a-f]{64}$")
+        self.assertFalse(hasattr(receipt, "artifact_entries"))
+        self.assertFalse(hasattr(receipt, "artifact_values"))
+        with self.assertRaises((AttributeError, TypeError)):
+            receipt.run_id = "other"  # type: ignore[misc]
+        with self.assertRaises(TypeError):
+            formal_namespace.RunLeaseBindingReceipt()  # type: ignore[call-arg]
+
+        handle.close()
+        with self.assertRaises(FormalGenerationError) as caught:
+            formal_namespace.inspect_run_lease_binding(handle, lease)
+        self.assertEqual(caught.exception.code, "handle_closed")
+
+    def test_campaign_publisher_enforces_semantic_cap_before_formal_write(
+        self,
+    ) -> None:
+        handle = self.published_campaign("semantic-cap")
+        lease = formal_namespace.reserve_run(
+            handle,
+            GENERATION,
+            "semantic-cap-run",
+            reservation(),
+        )
+        cap = preflight_v2.CAMPAIGN_CANONICAL_VALUE_CAPS[
+            "crosswalk_decision"
+        ]
+        with self.assertRaisesRegex(
+            campaign_contracts.CampaignContractError,
+            "artifact_value_overflow",
+        ):
+            campaign_contracts.publish_capped_run_artifact(
+                handle=handle,
+                lease=lease,
+                artifact_id="oversized-crosswalk",
+                artifact_role="run_artifact",
+                semantic_role="crosswalk_decision",
+                value={"payload": "x" * cap},
+                artifact_value_limits=preflight_v2.ARTIFACT_VALUE_LIMITS,
+            )
+        self.assertNotIn(
+            artifact_name("semantic-cap-run", "oversized-crosswalk"),
+            {path.name for path in handle.report_path.iterdir()},
+        )
+        with self.assertRaisesRegex(
+            FormalGenerationError,
+            "artifact_value_overflow",
+        ) as caught:
+            formal_namespace.publish_run_artifact(
+                handle,
+                lease,
+                "direct-oversized",
+                "run_artifact",
+                {"payload": "x" * 524_288},
+            )
+        self.assertEqual(caught.exception.code, "artifact_value_overflow")
+
+    def test_mutation_sink_binds_active_lease_and_is_one_use(self) -> None:
+        campaign = v2_lane.compile_phase1a_campaign(
+            ROOT / "calibration/v2"
+        )
+        policy = {
+            "schema_version": 2,
+            "suite_generation": GENERATION,
+            "campaign_requirements": campaign,
+            "gates": [],
+        }
+        self.manifest = suite_manifest(
+            {"instrument_policy_digest": digest_value(policy)}
+        )
+        handle = self.published_campaign("mutation-sink")
+        slot = next(
+            row
+            for row in campaign["logical_slots"]
+            if row["slot_id"]
+            == "mutation-single-fd-broker-secret-dataflow"
+        )
+        lease = formal_namespace.reserve_run(
+            handle,
+            GENERATION,
+            "mutation-sink-run",
+            formal_namespace.RunReservation(
+                task_id=slot["task_id"],
+                arm=slot["arm"],
+                attempt=slot["primary_attempt"],
+                trial_descriptor_digest=slot[
+                    "trial_descriptor_digest"
+                ],
+            ),
+        )
+        catalog = json.loads(
+            (ROOT / "calibration/v2/critical-mutations.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        receipts = campaign_contracts_b.issue_catalog_vector_receipts(
+            handle,
+            lease,
+            catalog,
+            policy,
+        )
+        self.assertEqual(
+            tuple(receipt.vector_id for receipt in receipts),
+            (
+                "single-fd-broker-secret-dataflow--policy-import-hidden",
+                (
+                    "single-fd-broker-secret-dataflow--"
+                    "interpreter-capture-canary"
+                ),
+                (
+                    "single-fd-broker-secret-dataflow--"
+                    "response-return-hidden"
+                ),
+            ),
+        )
+
+        def inputs_for(
+            receipt: campaign_contracts_b.CatalogVectorReceipt,
+        ) -> tuple[
+            campaign_contracts_b.VectorApplicationReceipt,
+            dict[str, object],
+            object,
+        ]:
+            application_receipt = (
+                campaign_contracts_b.issue_vector_application_receipt(
+                    receipt,
+                    ROOT / "calibration/v2",
+                )
+            )
+            observed = mutation_observer.observe(
+                application_receipt
+            )
+            payload = campaign_contracts.mutation_input_payload(
+                category=application_receipt.category,
+                mutation_id=application_receipt.mutation_id,
+                vector_id=application_receipt.vector_id,
+                target_role=application_receipt.target_role,
+                target_envelope=json.loads(
+                    application_receipt.target_envelope_bytes
+                ),
+                sut_implementation_digest=observed.sut_implementation_digest,
+            )
+            return application_receipt, payload, observed
+
+        first_receipt = receipts[0]
+        first_application, mutation_input, rejection = inputs_for(
+            first_receipt
+        )
+        second_receipt = receipts[1]
+        second_application, second_input, second_rejection = inputs_for(
+            second_receipt
+        )
+        second = campaign_contracts_b.open_mutation_sink(
+            handle,
+            lease,
+            second_application,
+        )
+        before_cross_vector = {
+            path.name for path in handle.report_path.iterdir()
+        }
+        with self.assertRaises(campaign_contracts_b.CampaignVerifierError):
+            second.consume(
+                mutation_input=second_input,
+                rejection=rejection,
+            )
+        self.assertEqual(
+            {path.name for path in handle.report_path.iterdir()},
+            before_cross_vector,
+        )
+        sink = campaign_contracts_b.open_mutation_sink(
+            handle,
+            lease,
+            first_application,
+        )
+        fact = sink.consume(
+            mutation_input=mutation_input,
+            rejection=rejection,
+        )
+        self.assertEqual(
+            fact["run_lease_digest"],
+            formal_namespace.inspect_run_lease_binding(
+                handle,
+                lease,
+            ).binding_digest,
+        )
+        with self.assertRaises(campaign_contracts_b.CampaignVerifierError):
+            sink.consume(
+                mutation_input=mutation_input,
+                rejection=rejection,
+            )
+
+        with self.assertRaises(campaign_contracts_b.CampaignVerifierError):
+            campaign_contracts_b.open_mutation_sink(
+                handle,
+                lease,
+                first_application,
+            )
+        with self.assertRaises(campaign_contracts_b.CampaignVerifierError):
+            campaign_contracts_b.issue_vector_application_receipt(
+                copy.copy(receipts[1]),
+                ROOT / "calibration/v2",
+            )
+
+        second_fact = second.consume(
+            mutation_input=second_input,
+            rejection=second_rejection,
+        )
+        self.assertEqual(second_fact["vector_id"], second_receipt.vector_id)
+        published_names = {
+            path.name for path in handle.report_path.iterdir()
+        }
+        self.assertEqual(
+            len(
+                [
+                    name
+                    for name in published_names
+                    if "--artifact--" in name
+                ]
+            ),
+            4,
+        )
+        atomic_receipt = receipts[2]
+        (
+            atomic_application,
+            atomic_input,
+            atomic_rejection,
+        ) = inputs_for(atomic_receipt)
+        atomic_key = digest_value(
+            {
+                "vector_id": atomic_receipt.vector_id,
+                "vector_ordinal": atomic_receipt.vector_ordinal,
+            }
+        )[7:31]
+        formal_namespace.publish_run_artifact(
+            handle,
+            lease,
+            (
+                "mutation-rejection-"
+                f"{atomic_receipt.vector_ordinal:03d}-{atomic_key}"
+            ),
+            "run_artifact",
+            {"leaf_kind": "preexisting-conflict"},
+        )
+        before_atomic = {
+            path.name for path in handle.report_path.iterdir()
+        }
+        atomic_sink = campaign_contracts_b.open_mutation_sink(
+            handle,
+            lease,
+            atomic_application,
+        )
+        with self.assertRaises(FormalGenerationError):
+            atomic_sink.consume(
+                mutation_input=atomic_input,
+                rejection=atomic_rejection,
+            )
+        self.assertEqual(
+            {path.name for path in handle.report_path.iterdir()},
+            before_atomic,
+        )
+        handle.close()
+        with self.assertRaises(campaign_contracts_b.CampaignVerifierError):
+            campaign_contracts_b.open_mutation_sink(
+                handle,
+                lease,
+                atomic_application,
+            )
+
+    def test_catalog_receipts_map_exactly_to_fifty_mutation_runs(self) -> None:
+        campaign = v2_lane.compile_phase1a_campaign(
+            ROOT / "calibration/v2"
+        )
+        policy = {
+            "schema_version": 2,
+            "suite_generation": GENERATION,
+            "campaign_requirements": campaign,
+            "gates": [],
+        }
+        self.manifest = suite_manifest(
+            {"instrument_policy_digest": digest_value(policy)}
+        )
+        handle = self.published_campaign("mutation-slot-mapping")
+        catalog = json.loads(
+            (ROOT / "calibration/v2/critical-mutations.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        mutation_slots = [
+            slot
+            for slot in campaign["logical_slots"]
+            if slot["cohort"] == "critical_mutation"
+        ]
+        self.assertEqual(len(mutation_slots), 50)
+        total_vectors = 0
+        for index, slot in enumerate(mutation_slots):
+            lease = formal_namespace.reserve_run(
+                handle,
+                GENERATION,
+                f"mutation-mapping-{index:02d}",
+                formal_namespace.RunReservation(
+                    task_id=slot["task_id"],
+                    arm=slot["arm"],
+                    attempt=slot["primary_attempt"],
+                    trial_descriptor_digest=slot[
+                        "trial_descriptor_digest"
+                    ],
+                ),
+            )
+            receipts = (
+                campaign_contracts_b.issue_catalog_vector_receipts(
+                    handle,
+                    lease,
+                    catalog,
+                    policy,
+                )
+            )
+            mutation_id = slot["slot_id"].removeprefix("mutation-")
+            self.assertEqual(
+                {receipt.mutation_id for receipt in receipts},
+                {mutation_id},
+            )
+            total_vectors += len(receipts)
+        self.assertEqual(total_vectors, 82)
+
+        selected = mutation_slots[0]
+        wrong_lease = formal_namespace.reserve_run(
+            handle,
+            GENERATION,
+            "mutation-wrong-task",
+            formal_namespace.RunReservation(
+                task_id="K-O04"
+                if selected["task_id"] != "K-O04"
+                else "K-C04",
+                arm=selected["arm"],
+                attempt=selected["primary_attempt"],
+                trial_descriptor_digest=selected[
+                    "trial_descriptor_digest"
+                ],
+            ),
+        )
+        with self.assertRaises(campaign_contracts_b.CampaignVerifierError):
+            campaign_contracts_b.issue_catalog_vector_receipts(
+                handle,
+                wrong_lease,
+                catalog,
+                policy,
+            )
+
     def replacement_campaign_entries(
         self,
         handle: formal_namespace.FormalRootHandle,
@@ -399,12 +787,15 @@ class FormalNamespaceV2Tests(unittest.TestCase):
             "RunValidity": records,
             "GenerationClosurePlan": records,
             "RunLease": formal_io,
+            "RunLeaseBindingReceipt": formal_io,
             "FormalRootHandle": formal_io,
             "provision_formal_root": formal_io,
+            "inspect_run_lease_binding": formal_io,
             "recover_formal_root": closure,
             "publish_suite_manifest": closure,
             "reserve_run": closure,
             "publish_run_artifact": closure,
+            "publish_run_artifact_pair": closure,
             "seal_run": closure,
             "seal_generation_index": closure,
         }

@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import secrets
 import select
 import socket
 import struct
@@ -340,6 +341,9 @@ class BrokerTransportFact:
     response_bytes_written: int
     broker_event_digests: tuple[str, ...]
     failure_origin: Literal["candidate", "runner"] | None
+    frame_write_provenance_digest: str | None
+    frame_write_invocation_nonce: str | None
+    frame_write_binding_digest: str | None
     object_digest: str
 
     def __post_init__(self) -> None:
@@ -379,6 +383,30 @@ class BrokerTransportFact:
                 for digest in self.broker_event_digests
             )
             or self.failure_origin not in {None, "candidate", "runner"}
+            or (
+                self.frame_write_provenance_digest is None
+                and (
+                    self.frame_write_invocation_nonce is not None
+                    or self.frame_write_binding_digest is not None
+                )
+            )
+            or (
+                self.frame_write_provenance_digest is not None
+                and (
+                    not _DIGEST.fullmatch(
+                        self.frame_write_provenance_digest
+                    )
+                    or type(self.frame_write_invocation_nonce) is not str
+                    or not re.fullmatch(
+                        r"[0-9a-f]{64}",
+                        self.frame_write_invocation_nonce,
+                    )
+                    or type(self.frame_write_binding_digest) is not str
+                    or not _DIGEST.fullmatch(
+                        self.frame_write_binding_digest
+                    )
+                )
+            )
         ):
             raise BrokerContractError("invalid Broker Transport fields")
         if self.intended_response_frame_digest is None:
@@ -397,6 +425,34 @@ class BrokerTransportFact:
             raise BrokerContractError(
                 "Broker Transport object digest does not verify"
             )
+        if self.frame_write_provenance_digest is not None:
+            expected_binding = _digest_bytes(
+                rpc.canonical_json_bytes(
+                    _frame_write_binding_payload(
+                        identity=self.identity,
+                        provenance_digest=(
+                            self.frame_write_provenance_digest
+                        ),
+                        invocation_nonce=(
+                            self.frame_write_invocation_nonce
+                        ),
+                        response_state=self.response_state,
+                        intended_response_frame_digest=(
+                            self.intended_response_frame_digest
+                        ),
+                        intended_response_frame_size=(
+                            self.intended_response_frame_size
+                        ),
+                        response_bytes_written=(
+                            self.response_bytes_written
+                        ),
+                    )
+                )
+            )
+            if self.frame_write_binding_digest != expected_binding:
+                raise BrokerContractError(
+                    "Broker frame-write binding does not verify"
+                )
 
 
 @dataclass(frozen=True, slots=True)
@@ -408,6 +464,7 @@ class BrokerExchange:
     result: object
     events: tuple[HostBrokerEvent, ...]
     transport_fact: BrokerTransportFact
+    frame_write_provenance: rpc.FrameWriteProvenance | None = None
 
     def __post_init__(self) -> None:
         if (
@@ -418,6 +475,82 @@ class BrokerExchange:
             raise BrokerContractError(
                 "Broker exchange cardinality must be 0/0 or 1/1"
             )
+
+
+@dataclass(frozen=True, slots=True, init=False)
+class FrameWriteVerificationLease:
+    """One-use Host receipt for the exchange in the current session."""
+
+    generation: str
+    run_id: str
+    case_id: str
+    channel_mode: Literal["broker"]
+    channel_contract_digest: str
+    host_session_nonce: str
+    lease_nonce: str
+    transport_fact_digest: str
+    frame_write_provenance_digest: str
+    frame_write_invocation_nonce: str
+    object_digest: str
+    _issuance: object
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        del args, kwargs
+        raise BrokerContractError(
+            "FrameWriteVerificationLease is Host-issued"
+        )
+
+
+_LEASE_ISSUANCE = object()
+_ISSUED_FRAME_WRITE_LEASES: dict[
+    int,
+    tuple[FrameWriteVerificationLease, str, bool],
+] = {}
+
+
+def _lease_payload(
+    lease: FrameWriteVerificationLease,
+) -> dict[str, object]:
+    return {
+        "case_id": lease.case_id,
+        "channel_contract_digest": lease.channel_contract_digest,
+        "channel_mode": lease.channel_mode,
+        "frame_write_invocation_nonce": (
+            lease.frame_write_invocation_nonce
+        ),
+        "frame_write_provenance_digest": (
+            lease.frame_write_provenance_digest
+        ),
+        "generation": lease.generation,
+        "host_session_nonce": lease.host_session_nonce,
+        "lease_nonce": lease.lease_nonce,
+        "run_id": lease.run_id,
+        "transport_fact_digest": lease.transport_fact_digest,
+    }
+
+
+def consume_frame_write_verification_lease(
+    value: object,
+) -> FrameWriteVerificationLease:
+    """Validate and consume an exact current Host lease."""
+
+    if type(value) is not FrameWriteVerificationLease:
+        raise BrokerContractError("frame-write lease is not Host-issued")
+    issued = _ISSUED_FRAME_WRITE_LEASES.get(id(value))
+    seal = _digest_bytes(rpc.canonical_json_bytes(_lease_payload(value)))
+    if (
+        issued is None
+        or issued[0] is not value
+        or issued[1] != seal
+        or issued[2]
+        or value._issuance is not _LEASE_ISSUANCE
+        or value.object_digest != seal
+    ):
+        raise BrokerContractError(
+            "frame-write lease is forged, changed, or already consumed"
+        )
+    _ISSUED_FRAME_WRITE_LEASES[id(value)] = (value, seal, True)
+    return value
 
 
 def _event_digest(event: HostBrokerEvent) -> str:
@@ -477,6 +610,13 @@ def _transport_fact_payload(
     return {
         "broker_event_digests": list(fact.broker_event_digests),
         "failure_origin": fact.failure_origin,
+        "frame_write_binding_digest": fact.frame_write_binding_digest,
+        "frame_write_invocation_nonce": (
+            fact.frame_write_invocation_nonce
+        ),
+        "frame_write_provenance_digest": (
+            fact.frame_write_provenance_digest
+        ),
         "host_selected_mode": fact.host_selected_mode,
         "identity": {
             "case_id": fact.identity.case_id,
@@ -502,6 +642,33 @@ def _transport_fact_payload(
     }
 
 
+def _frame_write_binding_payload(
+    *,
+    identity: CaseIdentity,
+    provenance_digest: str,
+    invocation_nonce: str,
+    response_state: str,
+    intended_response_frame_digest: str | None,
+    intended_response_frame_size: int,
+    response_bytes_written: int,
+) -> dict[str, object]:
+    return {
+        "identity": {
+            "case_id": identity.case_id,
+            "channel_contract_digest": identity.channel_contract_digest,
+            "channel_mode": identity.channel_mode,
+            "generation": identity.generation,
+            "run_id": identity.run_id,
+        },
+        "intended_response_frame_digest": intended_response_frame_digest,
+        "intended_response_frame_size": intended_response_frame_size,
+        "invocation_nonce": invocation_nonce,
+        "provenance_digest": provenance_digest,
+        "response_bytes_written": response_bytes_written,
+        "response_state": response_state,
+    }
+
+
 def _build_transport_fact(
     *,
     identity: CaseIdentity,
@@ -513,6 +680,7 @@ def _build_transport_fact(
     response_bytes_written: int = 0,
     events: tuple[HostBrokerEvent, ...] = (),
     failure_origin: str | None = None,
+    frame_write_provenance: rpc.FrameWriteProvenance | None = None,
 ) -> BrokerTransportFact:
     payload = _fact_payload(
         identity=identity,
@@ -524,6 +692,41 @@ def _build_transport_fact(
         response_bytes_written=response_bytes_written,
         events=events,
         failure_origin=failure_origin,
+    )
+    provenance = (
+        None
+        if frame_write_provenance is None
+        else rpc.require_frame_write_provenance(frame_write_provenance)
+    )
+    binding_digest = (
+        None
+        if provenance is None
+        else _digest_bytes(
+            rpc.canonical_json_bytes(
+                _frame_write_binding_payload(
+                    identity=identity,
+                    provenance_digest=provenance.object_digest,
+                    invocation_nonce=provenance.invocation_nonce,
+                    response_state=response_state,
+                    intended_response_frame_digest=payload[
+                        "intended_response_frame_digest"
+                    ],
+                    intended_response_frame_size=len(response_bytes),
+                    response_bytes_written=response_bytes_written,
+                )
+            )
+        )
+    )
+    payload.update(
+        {
+            "frame_write_binding_digest": binding_digest,
+            "frame_write_invocation_nonce": (
+                None if provenance is None else provenance.invocation_nonce
+            ),
+            "frame_write_provenance_digest": (
+                None if provenance is None else provenance.object_digest
+            ),
+        }
     )
     return BrokerTransportFact(
         identity=identity,
@@ -540,6 +743,13 @@ def _build_transport_fact(
         response_bytes_written=response_bytes_written,
         broker_event_digests=tuple(payload["broker_event_digests"]),
         failure_origin=failure_origin,
+        frame_write_provenance_digest=(
+            None if provenance is None else provenance.object_digest
+        ),
+        frame_write_invocation_nonce=(
+            None if provenance is None else provenance.invocation_nonce
+        ),
+        frame_write_binding_digest=binding_digest,
         object_digest=_digest_bytes(rpc.canonical_json_bytes(payload)),
     )
 
@@ -563,6 +773,7 @@ def annotate_exchange_failure(
         response_bytes_written=fact.response_bytes_written,
         events=exchange.events,
         failure_origin=failure_origin,
+        frame_write_provenance=exchange.frame_write_provenance,
     )
     return BrokerExchange(
         request_bytes=exchange.request_bytes,
@@ -572,6 +783,7 @@ def annotate_exchange_failure(
         result=exchange.result,
         events=exchange.events,
         transport_fact=annotated,
+        frame_write_provenance=exchange.frame_write_provenance,
     )
 
 
@@ -760,11 +972,67 @@ class FormalHostBroker:
         self._events: list[HostBrokerEvent] = []
         self._served = False
         self._closed = False
+        self._session_nonce = secrets.token_hex(32)
+        self._frame_write_lease_issued = False
 
     def close(self) -> None:
         if not self._closed:
             self._closed = True
             self._channel.close()
+
+    def issue_frame_write_verification_lease(
+        self,
+        exchange: BrokerExchange,
+    ) -> FrameWriteVerificationLease:
+        """Issue a one-use receipt for this session's exact exchange."""
+
+        if (
+            self._closed
+            or not self._served
+            or self._frame_write_lease_issued
+            or not isinstance(exchange, BrokerExchange)
+            or exchange.transport_fact.identity is not self._identity
+            or exchange.frame_write_provenance is None
+        ):
+            raise BrokerContractError(
+                "exchange does not belong to the current Host session"
+            )
+        provenance = rpc.require_frame_write_provenance(
+            exchange.frame_write_provenance
+        )
+        fact = exchange.transport_fact
+        if (
+            fact.frame_write_provenance_digest
+            != provenance.object_digest
+            or fact.frame_write_invocation_nonce
+            != provenance.invocation_nonce
+        ):
+            raise BrokerContractError(
+                "exchange frame-write binding is inconsistent"
+            )
+        value = object.__new__(FrameWriteVerificationLease)
+        fields = {
+            "case_id": self._identity.case_id,
+            "channel_contract_digest": (
+                self._identity.channel_contract_digest
+            ),
+            "channel_mode": self._identity.channel_mode,
+            "frame_write_invocation_nonce": provenance.invocation_nonce,
+            "frame_write_provenance_digest": provenance.object_digest,
+            "generation": self._identity.generation,
+            "host_session_nonce": self._session_nonce,
+            "lease_nonce": secrets.token_hex(32),
+            "run_id": self._identity.run_id,
+            "transport_fact_digest": fact.object_digest,
+        }
+        for name, item in fields.items():
+            object.__setattr__(value, name, item)
+        seal = _digest_bytes(rpc.canonical_json_bytes(fields))
+        object.__setattr__(value, "object_digest", seal)
+        object.__setattr__(value, "_issuance", _LEASE_ISSUANCE)
+        _ISSUED_FRAME_WRITE_LEASES[id(value)] = (value, seal, False)
+        self._frame_write_lease_issued = True
+        return value
 
     def _respond(
         self,
@@ -789,7 +1057,16 @@ class FormalHostBroker:
             selected_reason = "response_encoding_failed"
             selected_origin = "runner"
         try:
-            write_outcome = rpc.send_one_frame(
+            writer = rpc.open_host_frame_writer(
+                generation=self._identity.generation,
+                run_id=self._identity.run_id,
+                case_id=self._identity.case_id,
+                channel_mode=self._identity.channel_mode,
+                channel_contract_digest=(
+                    self._identity.channel_contract_digest
+                ),
+            )
+            write_outcome = writer.send_one_frame(
                 self._channel.fileno(),
                 response,
                 absolute_deadline=deadline,
@@ -821,6 +1098,7 @@ class FormalHostBroker:
             response_bytes_written=write_outcome.bytes_written,
             events=events,
             failure_origin=selected_origin,
+            frame_write_provenance=write_outcome.provenance,
         )
         return BrokerExchange(
             request_bytes=observed.raw_bytes,
@@ -830,6 +1108,7 @@ class FormalHostBroker:
             result=selected_result,
             events=events,
             transport_fact=fact,
+            frame_write_provenance=write_outcome.provenance,
         )
 
     def serve_optional(self, deadline: float) -> BrokerExchange:

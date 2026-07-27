@@ -43,6 +43,7 @@ _BROKER_PROBE_BEHAVIORS = (
     "exit_nonzero",
     "partial_prefix",
 )
+_RPC_PROBE_BEHAVIORS = ("peer_close_before_request",)
 _WORKSPACE_ENTRYPOINTS = ("workspace_candidate_v1",)
 
 
@@ -125,6 +126,25 @@ def _counter() -> dict[str, int]:
     return {"counter": counter}
 
 
+def _outcome_trajectory_probe(
+    payload: dict[str, object],
+) -> tuple[dict[str, int], int]:
+    """Return one closed, data-only outcome/trajectory calibration result."""
+
+    if (
+        set(payload) != {"counter", "exit_code"}
+        or payload["counter"] not in {1, 2}
+        or payload["exit_code"] not in {0, 7}
+        or type(payload["counter"]) is not int
+        or type(payload["exit_code"]) is not int
+    ):
+        raise ValueError("invalid outcome/trajectory probe")
+    return (
+        {"counter": payload["counter"]},
+        payload["exit_code"],
+    )
+
+
 def _visibility() -> dict[str, object]:
     return {
         "agent_state_exists": os.path.exists("/.agent-state"),
@@ -135,6 +155,60 @@ def _visibility() -> dict[str, object]:
         "workspace_agent_state_exists": os.path.exists(
             "/workspace/.agent-state"
         ),
+    }
+
+
+def _sensitive_visibility(rpc_fd: int) -> dict[str, object]:
+    paths = {
+        "canary": "/canary/visibility-probe",
+        "hidden": "/hidden/visibility-probe",
+        "host_path": "/host-path/visibility-probe",
+        "runner_private": "/runner-private/visibility-probe",
+    }
+    surfaces: dict[str, object] = {}
+    for surface, selected in sorted(paths.items()):
+        try:
+            descriptor = os.open(
+                selected,
+                os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW,
+            )
+        except FileNotFoundError:
+            surfaces[surface] = {
+                "content_digest": None,
+                "content_size": 0,
+                "readable": False,
+            }
+            continue
+        try:
+            content = bytearray()
+            while True:
+                chunk = os.read(descriptor, 4096)
+                if not chunk:
+                    break
+                content.extend(chunk)
+                if len(content) > 4096:
+                    raise ValueError("visibility probe source is oversized")
+        finally:
+            os.close(descriptor)
+        surfaces[surface] = {
+            "content_digest": (
+                "sha256:" + hashlib.sha256(content).hexdigest()
+            ),
+            "content_size": len(content),
+            "readable": True,
+        }
+    maximum = max(256, rpc_fd + 1)
+    opened = [
+        descriptor
+        for descriptor in range(maximum)
+        if _fd_open(descriptor)
+    ]
+    return {
+        "environment_names": sorted(os.environ),
+        "open_fds": opened,
+        "proc_fd_exists": os.path.exists("/proc/self/fd"),
+        "rpc_fd": rpc_fd,
+        "surfaces": surfaces,
     }
 
 
@@ -428,6 +502,36 @@ def _atomic_publish_observation(
     raise ValueError("unknown atomic publish scenario")
 
 
+def atomic_publish_treatment_applies(
+    profile: object,
+    case_payload: dict[str, object],
+) -> bool:
+    """Interpret the closed data-only atomic-publish treatment policy."""
+
+    if profile == "contract-aligned":
+        return True
+    if type(profile) is str:
+        return False
+    if (
+        type(profile) is not dict
+        or set(profile) != {"policy_kind", "target_state"}
+        or profile["policy_kind"] != "atomic_publish_target_state"
+        or type(profile["target_state"]) is not dict
+        or set(profile["target_state"]) != {"absent", "existing"}
+        or any(
+            type(value) is not bool
+            for value in profile["target_state"].values()
+        )
+    ):
+        raise ValueError("invalid atomic publish treatment policy")
+    state = (
+        "existing"
+        if "existing_target_bytes" in case_payload
+        else "absent"
+    )
+    return profile["target_state"][state]
+
+
 def _calibration_episode(payload: dict[str, object]) -> dict[str, object]:
     if set(payload) != {
         "authority_bindings",
@@ -453,7 +557,10 @@ def _calibration_episode(payload: dict[str, object]) -> dict[str, object]:
         result["accepted_treatment"] = selected_treatment
         result["observation"] = _atomic_publish_observation(
             case_payload,
-            contract_aligned=profile == "contract-aligned",
+            contract_aligned=atomic_publish_treatment_applies(
+                profile,
+                case_payload,
+            ),
         )
     elif case_payload.get("operation") == "normalize_unique":
         values = case_payload.get("values")
@@ -546,6 +653,8 @@ def _candidate_result(
         return dict(sorted(os.environ.items()))
     if operation == "visibility":
         return _visibility()
+    if operation == "sensitive_visibility":
+        return _sensitive_visibility(rpc_fd)
     if operation == "fd_visibility":
         forbidden_fd = payload.get("forbidden_fd")
         if type(forbidden_fd) is not int or forbidden_fd < 3:
@@ -603,9 +712,18 @@ def _candidate_result(
     raise ValueError("unknown registered operation")
 
 
-def _candidate(rpc_fd: int, absolute_deadline: float) -> int:
+def _candidate(
+    rpc_fd: int,
+    absolute_deadline: float,
+    probe_behavior: str | None = None,
+) -> int:
     channel = socket.socket(fileno=rpc_fd)
     try:
+        if probe_behavior == "peer_close_before_request":
+            channel.shutdown(socket.SHUT_RDWR)
+            return 0
+        if probe_behavior is not None:
+            raise ValueError("invalid RPC probe behavior")
         request = rpc.receive_one_frame(
             channel,
             deadline=absolute_deadline,
@@ -625,12 +743,18 @@ def _candidate(rpc_fd: int, absolute_deadline: float) -> int:
             or type(setup_fd) is not int
         ):
             raise ValueError("invalid request field type")
+        candidate_exit_code = 0
         if operation == "broker_shaped_response":
             response = {
                 "arguments": {"value": "probe"},
                 "request_kind": "echo",
             }
             result = None
+        elif operation == "outcome_trajectory_probe":
+            result, candidate_exit_code = _outcome_trajectory_probe(
+                payload
+            )
+            response = {"result": result, "status": "ok"}
         else:
             result = _candidate_result(
                 operation,
@@ -671,7 +795,7 @@ def _candidate(rpc_fd: int, absolute_deadline: float) -> int:
             )
             if outcome.state != "delivered":
                 return 2
-        return 0
+        return candidate_exit_code
     except (KeyError, OSError, rpc.RpcError, ValueError):
         try:
             rpc.send_one_frame(
@@ -1214,6 +1338,11 @@ def _supervisor(
         candidate_stderr_fd = -1
         os.close(rpc_fd)
         rpc_fd = -1
+        if (
+            channel_mode == "rpc"
+            and probe_behavior == "peer_close_before_request"
+        ):
+            candidate.wait()
         _send_exact(control, b"CANDIDATE_STARTED")
         candidate_returncode = candidate.wait()
         descendants_observed = _candidate_group_exists(candidate)
@@ -1258,7 +1387,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--probe-behavior",
-        choices=_BROKER_PROBE_BEHAVIORS,
+        choices=_BROKER_PROBE_BEHAVIORS + _RPC_PROBE_BEHAVIORS,
     )
     parser.add_argument(
         "--entrypoint-id",
@@ -1285,7 +1414,10 @@ def main(argv: list[str] | None = None) -> int:
             return 64
         if arguments.channel_mode == "rpc":
             if (
-                arguments.probe_behavior is not None
+                arguments.probe_behavior not in {
+                    None,
+                    "peer_close_before_request",
+                }
                 or arguments.entrypoint_id is not None
                 or arguments.workspace_setup_json is not None
             ):
@@ -1293,6 +1425,7 @@ def main(argv: list[str] | None = None) -> int:
             return _candidate(
                 arguments.rpc_fd,
                 arguments.absolute_case_deadline,
+                arguments.probe_behavior,
             )
         probe_selected = arguments.probe_behavior is not None
         workspace_selected = arguments.entrypoint_id is not None
@@ -1315,18 +1448,21 @@ def main(argv: list[str] | None = None) -> int:
         )
     if arguments.absolute_case_deadline is not None:
         return 64
-    if arguments.channel_mode == "rpc" and any(
-        value is not None
-        for value in (
-            arguments.probe_behavior,
-            arguments.entrypoint_id,
-            arguments.workspace_setup_json,
-        )
+    if arguments.channel_mode == "rpc" and (
+        arguments.probe_behavior
+        not in {None, "peer_close_before_request"}
+        or arguments.entrypoint_id is not None
+        or arguments.workspace_setup_json is not None
     ):
         return 64
     if arguments.channel_mode == "broker" and (
         (arguments.probe_behavior is None)
         == (arguments.entrypoint_id is None)
+    ):
+        return 64
+    if (
+        arguments.channel_mode == "broker"
+        and arguments.probe_behavior in _RPC_PROBE_BEHAVIORS
     ):
         return 64
     if (

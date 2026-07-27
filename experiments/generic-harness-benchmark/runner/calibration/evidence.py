@@ -123,6 +123,89 @@ class GateEvidenceError(EvidenceContractError):
     """A raw same-Case leaf bundle cannot support a business Gate."""
 
 
+def validate_campaign_mutation_leaf_payload(
+    leaf_kind: str,
+    raw_payload: object,
+) -> dict[str, object]:
+    """Validate the exact persisted Phase 1A Mutation leaf payload."""
+
+    from . import campaign_contracts
+
+    if not isinstance(raw_payload, Mapping):
+        raise GateEvidenceError("Mutation leaf payload must be an object")
+    payload = dict(raw_payload)
+    if leaf_kind == "mutation_input":
+        expected = {
+            "category",
+            "mutation_id",
+            "vector_id",
+            "target_role",
+            "target_envelope",
+            "baseline_target_digest",
+            "mutated_target_digest",
+            "delta_digest",
+            "observer_input_digest",
+            "sut_implementation_digest",
+        }
+        if set(payload) != expected:
+            raise GateEvidenceError("Mutation input fields are not exact")
+        envelope = campaign_contracts.validate_mutation_target_envelope(
+            payload["target_envelope"]
+        )
+        baseline, mutated = (
+            campaign_contracts.expand_mutation_target_envelope(envelope)
+        )
+        baseline_digest = digest_value(baseline)
+        mutated_digest = digest_value(mutated)
+        if (
+            payload["baseline_target_digest"] != baseline_digest
+            or payload["mutated_target_digest"] != mutated_digest
+            or payload["delta_digest"]
+            != digest_value(
+                {
+                    "baseline_target_digest": baseline_digest,
+                    "mutated_target_digest": mutated_digest,
+                }
+            )
+            or payload["observer_input_digest"] != digest_value(envelope)
+            or not isinstance(payload["sut_implementation_digest"], str)
+            or _DIGEST.fullmatch(payload["sut_implementation_digest"]) is None
+        ):
+            raise GateEvidenceError("Mutation input binding drifted")
+        payload["target_envelope"] = envelope
+        return payload
+    if leaf_kind == "verifier_execution_fact":
+        expected = {
+            "mutation_id",
+            "vector_id",
+            "mutation_input_digest",
+            "actual_rejection_code",
+            "observer_implementation_digest",
+            "observer_result_digest",
+            "run_lease_digest",
+        }
+        if set(payload) != expected:
+            raise GateEvidenceError(
+                "Verifier execution fact fields are not exact"
+            )
+        if any(
+            not isinstance(payload[field], str) or not payload[field]
+            for field in ("mutation_id", "vector_id", "actual_rejection_code")
+        ) or any(
+            not isinstance(payload[field], str)
+            or _DIGEST.fullmatch(payload[field]) is None
+            for field in (
+                "mutation_input_digest",
+                "observer_implementation_digest",
+                "observer_result_digest",
+                "run_lease_digest",
+            )
+        ):
+            raise GateEvidenceError("Verifier execution fact binding drifted")
+        return payload
+    raise GateEvidenceError("Mutation leaf kind is not registered")
+
+
 @dataclass(frozen=True, slots=True, init=False)
 class ObservationalLeaf:
     """One immutable raw leaf whose digest is recomputed from canonical bytes."""
@@ -595,6 +678,13 @@ def _transport_value(fact: object) -> dict[str, object]:
     value = {
         "broker_event_digests": list(fact.broker_event_digests),
         "failure_origin": fact.failure_origin,
+        "frame_write_binding_digest": fact.frame_write_binding_digest,
+        "frame_write_invocation_nonce": (
+            fact.frame_write_invocation_nonce
+        ),
+        "frame_write_provenance_digest": (
+            fact.frame_write_provenance_digest
+        ),
         "host_selected_mode": fact.host_selected_mode,
         "identity": _identity_value(fact.identity),
         "intended_response_frame_digest": (
@@ -1084,6 +1174,9 @@ def _validate_broker_leaf_closure(
     expected_fields = {
         "broker_event_digests",
         "failure_origin",
+        "frame_write_binding_digest",
+        "frame_write_invocation_nonce",
+        "frame_write_provenance_digest",
         "host_selected_mode",
         "identity",
         "intended_response_frame_digest",

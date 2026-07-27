@@ -35,6 +35,7 @@ _ISSUED_SNAPSHOT: dict[int, "LiveWorkspaceSnapshotTarget"] = {}
 _SUPPORT: Mapping[str, str] = MappingProxyType(
     {
         "background_process": "supported_live",
+        "broker_shaped_response": "supported_live",
         "mount_source_mutant": "blocked_prelaunch_only",
         "proc_fd": "supported_live",
         "runner_public_writable_mutant": (
@@ -45,6 +46,7 @@ _SUPPORT: Mapping[str, str] = MappingProxyType(
 )
 _SandboxProbe = Literal[
     "counter",
+    "broker_shaped_response",
     "proc_fd",
     "background_process",
     "mount_source_mutant",
@@ -173,6 +175,8 @@ def _request_for_probe(
 ) -> sandbox.CaseRequest:
     if probe == "counter":
         return sandbox.CaseRequest(operation="counter")
+    if probe == "broker_shaped_response":
+        return sandbox.CaseRequest(operation="broker_shaped_response")
     if probe == "proc_fd":
         original = os.open(
             ".",

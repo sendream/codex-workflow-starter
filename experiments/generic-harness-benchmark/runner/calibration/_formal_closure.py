@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Mapping
+from typing import Literal, Mapping, Sequence
 
 from calibration import _formal_io as formal_io
 from calibration import _formal_records as records
@@ -12,6 +12,60 @@ from calibration.generation import (
     FormalGenerationError,
     SuiteManifest,
 )
+from shared.canonical import canonical_bytes
+
+
+_SEMANTIC_VALUE_CAPS = {
+    "process_exit_fact": 65_536,
+    "materialized_input_fact": 131_072,
+    "safe_snapshot_fact": 1_048_576,
+    "independent_oracle_result": 131_072,
+    "evaluator_a_candidate": 524_288,
+    "broker_transport_fact": 65_536,
+    "broker_event_fact": 65_536,
+    "mutation_input": 262_144,
+    "mutation_rejection_fact": 262_144,
+    "crosswalk_decision": 16_384,
+}
+
+
+def _semantic_value_role(artifact_role: str, value: object) -> str:
+    if artifact_role == "crosswalk_decision":
+        return "crosswalk_decision"
+    if isinstance(value, Mapping):
+        leaf_kind = value.get("leaf_kind")
+        role = value.get("role")
+        if leaf_kind == "process_exit_fact":
+            return "process_exit_fact"
+        if leaf_kind == "safe_workspace_snapshot":
+            return "safe_snapshot_fact"
+        if leaf_kind == "oracle_literal":
+            return "independent_oracle_result"
+        if leaf_kind == "mutation_input":
+            return "mutation_input"
+        if leaf_kind == "verifier_execution_fact":
+            return "mutation_rejection_fact"
+        if leaf_kind == "host_captured_bytes":
+            if role == "materialized-episode-input":
+                return "materialized_input_fact"
+            if role == "broker-transport-fact":
+                return "broker_transport_fact"
+            if isinstance(role, str) and role.startswith("broker-event-"):
+                return "broker_event_fact"
+    return "evaluator_a_candidate"
+
+
+def _require_semantic_value_cap(
+    artifact_role: str,
+    value: object,
+) -> None:
+    role = _semantic_value_role(artifact_role, value)
+    size = len(canonical_bytes(value))
+    if size > _SEMANTIC_VALUE_CAPS[role]:
+        raise records._formal_error(
+            "artifact_value_overflow",
+            f"artifact_value_overflow:{role}:{size}",
+        )
 
 
 @dataclass
@@ -171,6 +225,7 @@ def publish_run_artifact(
         selected_value = value
         if artifact_role == "crosswalk_decision":
             selected_value = records._snapshot_crosswalk_decision(value)
+        _require_semantic_value_cap(artifact_role, selected_value)
         formal_io._require_unsealed(handle)
         _verify_suite_locked(handle)
         selected_lease = formal_io._require_active_lease(handle, lease)
@@ -215,6 +270,125 @@ def publish_run_artifact(
         selected_lease._artifact_entries[artifact_key] = entry
         selected_lease._artifact_values[artifact_key] = selected_value
         return entry
+
+
+def publish_run_artifact_pair(
+    handle: formal_io.FormalRootHandle,
+    lease: formal_io.RunLease,
+    artifacts: Sequence[
+        tuple[
+            str,
+            Literal["run_artifact", "crosswalk_decision"],
+            object,
+        ]
+    ],
+) -> tuple[records.PublishedFormalEntry, records.PublishedFormalEntry]:
+    """Preflight and publish exactly two leaves under one Run lock.
+
+    All semantic, name and ledger conflicts are rejected before either
+    direct-final name is created. An I/O failure still invalidates the whole
+    Formal Root, so a partial pair can never be accepted or retried.
+    """
+
+    if len(artifacts) != 2:
+        raise records._formal_error(
+            "invalid_artifact_pair",
+            "artifact pair must contain exactly two leaves",
+        )
+    normalized: list[
+        tuple[
+            str,
+            Literal["run_artifact", "crosswalk_decision"],
+            object,
+        ]
+    ] = []
+    artifact_keys: set[str] = set()
+    for artifact_id, artifact_role, value in artifacts:
+        selected_artifact = records._require_identifier(
+            artifact_id,
+            "artifact_id",
+        )
+        if artifact_role not in records._ARTIFACT_ROLES:
+            raise records._formal_error(
+                "invalid_artifact_role",
+                "artifact_role must be run_artifact or crosswalk_decision",
+            )
+        selected_value = (
+            records._snapshot_crosswalk_decision(value)
+            if artifact_role == "crosswalk_decision"
+            else value
+        )
+        _require_semantic_value_cap(artifact_role, selected_value)
+        artifact_key = records._identifier_key(selected_artifact)
+        if artifact_key in artifact_keys:
+            raise records._formal_error(
+                "formal_name_exists",
+                "artifact pair contains a duplicate final name",
+            )
+        artifact_keys.add(artifact_key)
+        normalized.append(
+            (selected_artifact, artifact_role, selected_value)
+        )
+
+    with formal_io._exclusive_handle(handle):
+        formal_io._require_unsealed(handle)
+        _verify_suite_locked(handle)
+        selected_lease = formal_io._require_active_lease(handle, lease)
+        if artifact_keys & set(selected_lease._artifact_entries):
+            raise records._formal_error(
+                "formal_name_exists",
+                "Artifact final name already exists",
+            )
+        expected_names = {
+            selected_lease._reservation_entry.name,
+            *(
+                entry.name
+                for entry in selected_lease._artifact_entries.values()
+            ),
+        }
+        if (
+            formal_io._run_prefix_names(handle, selected_lease._run_key)
+            != expected_names
+        ):
+            raise records._formal_error(
+                "run_poisoned",
+                "Run prefix contains state outside the active ledger",
+            )
+        manifest = handle._manifest
+        assert manifest is not None
+        intents = [
+            (
+                records._identifier_key(artifact_id),
+                value,
+                records._PublicationIntent(
+                    role=artifact_role,
+                    generation=selected_lease._generation,
+                    run_id=selected_lease._run_id,
+                    artifact_id=artifact_id,
+                    value=records._artifact_payload(
+                        manifest,
+                        selected_lease._generation,
+                        selected_lease._run_id,
+                        artifact_id,
+                        artifact_role,
+                        value,
+                    ),
+                ),
+            )
+            for artifact_id, artifact_role, value in normalized
+        ]
+        published = tuple(
+            formal_io._publish_direct_final_locked(handle, intent)
+            for _, _, intent in intents
+        )
+        for (artifact_key, value, _), entry in zip(
+            intents,
+            published,
+            strict=True,
+        ):
+            selected_lease._artifact_entries[artifact_key] = entry
+            selected_lease._artifact_values[artifact_key] = value
+        return published  # type: ignore[return-value]
 
 
 def seal_run(

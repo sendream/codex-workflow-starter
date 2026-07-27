@@ -36,6 +36,18 @@ SUPPORTED_CLAIM_TYPES = frozenset(
         "instrument_integrity",
     }
 )
+_CAMPAIGN_CANONICAL_VALUE_CAPS = {
+    "process_exit_fact": 65_536,
+    "materialized_input_fact": 131_072,
+    "safe_snapshot_fact": 1_048_576,
+    "independent_oracle_result": 131_072,
+    "evaluator_a_candidate": 524_288,
+    "broker_transport_fact": 65_536,
+    "broker_event_fact": 65_536,
+    "mutation_input": 262_144,
+    "mutation_rejection_fact": 262_144,
+    "crosswalk_decision": 16_384,
+}
 _FORBIDDEN_AUTHORITY_ROLES = frozenset(
     {
         "i2_review_record",
@@ -246,6 +258,40 @@ _MULTI_VECTOR_SUFFIXES = {
 
 class EvaluatorAContractError(ContractError):
     """Evaluator A input is not one frozen, raw, same-Case Gate input."""
+
+
+def require_artifact_value_within_cap(
+    raw_policy: object,
+    semantic_role: str,
+    value: object,
+) -> int:
+    """Evaluator A independently enforces the canonical semantic-role cap."""
+
+    if not isinstance(raw_policy, Mapping):
+        raise EvaluatorAContractError("artifact value policy drifted")
+    caps = raw_policy.get("max_value_bytes_by_role")
+    if (
+        set(raw_policy)
+        != {
+            "canonical_size_scope",
+            "max_value_bytes_by_role",
+            "overflow_disposition",
+        }
+        or raw_policy["canonical_size_scope"]
+        != "entire-canonical-value-including-terminal-lf"
+        or raw_policy["overflow_disposition"] != "generation_invalid"
+        or not isinstance(caps, Mapping)
+        or dict(caps) != _CAMPAIGN_CANONICAL_VALUE_CAPS
+        or semantic_role not in caps
+        or type(caps[semantic_role]) is not int
+    ):
+        raise EvaluatorAContractError("artifact value policy drifted")
+    size = len(canonical_bytes(value))
+    if size > caps[semantic_role]:
+        raise EvaluatorAContractError(
+            f"artifact_value_overflow:{semantic_role}:{size}"
+        )
+    return size
 
 
 def _fail(message: str) -> EvaluatorAContractError:

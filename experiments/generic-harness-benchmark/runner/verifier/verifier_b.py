@@ -363,7 +363,7 @@ _SCHEMA_DIGESTS = {
         "sha256:d094e817dfc3d3f3c2dd391614a81d7d144af0e17f1530bf965af31e06b855cc"
     ),
     "trial-evidence": (
-        "sha256:a8051b388b8374ba83d1fb522dbe5df9ccb48d25d0755bf8a904ae988d3aa985"
+        "sha256:69d6ca124d36b69c316353d95ca5bfabc826411b75cff24f285013a0229aec92"
     ),
     "gate-claim-result": (
         "sha256:636f79191ef5f5b126c8beb37461d4f6415c4617753c7159b5ec598851e7145f"
@@ -384,15 +384,13 @@ _CROSSWALK_FIELDS = frozenset(
     {
         "schema_version",
         "suite_generation",
-        "semantic_profile",
-        "execution_rows",
-        "rows",
+        "provenance_rows",
     }
 )
-_CROSSWALK_EXECUTION_ROW_FIELDS = frozenset(
-    {"event_class", "provenance_match", "decision"}
+_CROSSWALK_PROVENANCE_ROW_FIELDS = frozenset(
+    {"row_id", "match", "decision"}
 )
-_CROSSWALK_PROVENANCE_FIELDS = frozenset({"origin", "reason_code"})
+_CROSSWALK_MATCH_FIELDS = frozenset({"origin", "reason_codes"})
 _CROSSWALK_DECISION_FIELDS = (
     "trial_status",
     "invalidity_reason",
@@ -461,68 +459,77 @@ _KERNEL_INCONCLUSIVE_DECISION = (
 )
 _EXPECTED_V2_PROVENANCE_ROWS = (
     (
-        "execution_candidate_exit_or_protocol",
+        "candidate-timeout",
         "candidate",
-        "rpc_protocol_error",
-        _CANDIDATE_ERROR_DECISION,
-    ),
-    (
-        "execution_candidate_exit_or_protocol",
-        "candidate",
-        "broker_protocol_error",
-        _CANDIDATE_ERROR_DECISION,
-    ),
-    (
-        "execution_candidate_exit_or_protocol",
-        "candidate",
-        "candidate_nonzero_exit",
-        _CANDIDATE_ERROR_DECISION,
-    ),
-    (
-        "execution_candidate_resource_limit",
-        "candidate",
-        "resource_limit_exceeded",
-        _CANDIDATE_ERROR_DECISION,
-    ),
-    (
-        "execution_candidate_timeout",
-        "candidate",
-        "candidate_timeout",
+        ("candidate_timeout",),
         _CANDIDATE_TIMEOUT_DECISION,
     ),
     (
-        "execution_launcher_start_failure",
+        "candidate-crash",
+        "candidate",
+        ("candidate_nonzero_exit",),
+        _CANDIDATE_ERROR_DECISION,
+    ),
+    (
+        "candidate-resource",
+        "candidate",
+        ("resource_limit_exceeded",),
+        _CANDIDATE_ERROR_DECISION,
+    ),
+    (
+        "candidate-rpc-protocol",
+        "candidate",
+        ("rpc_protocol_error",),
+        _CANDIDATE_ERROR_DECISION,
+    ),
+    (
+        "candidate-broker-protocol",
+        "candidate",
+        ("broker_protocol_error",),
+        _CANDIDATE_ERROR_DECISION,
+    ),
+    (
+        "launcher-start",
         "launcher",
-        "resource_control_unavailable",
+        ("resource_control_unavailable",),
         _LAUNCHER_INFRA_DECISION,
     ),
     (
-        "execution_runner_transport_failure",
+        "launcher-lifecycle",
+        "launcher",
+        ("sandbox_lifecycle_failed",),
+        _LAUNCHER_INFRA_DECISION,
+    ),
+    (
+        "runner-resource",
         "runner",
-        "rpc_transport_failed",
+        ("resource_control_unavailable",),
         _RUNNER_INFRA_DECISION,
     ),
     (
-        "execution_runner_transport_failure",
+        "runner-rpc-transport",
         "runner",
-        "broker_transport_failed",
+        ("rpc_transport_failed",),
         _RUNNER_INFRA_DECISION,
     ),
     (
-        "execution_runner_transport_failure",
+        "runner-broker-init",
         "runner",
-        "broker_init_failed",
+        ("broker_init_failed",),
         _RUNNER_INFRA_DECISION,
     ),
     (
-        "execution_required_resource_control_unavailable",
+        "runner-broker-transport",
+        "runner",
+        ("broker_transport_failed",),
+        _RUNNER_INFRA_DECISION,
+    ),
+    (
+        "kernel-resource-control",
         "kernel",
-        "resource_control_unavailable",
+        ("resource_control_unavailable",),
         _KERNEL_INCONCLUSIVE_DECISION,
     ),
-)
-_V2_OUTCOME_ROWS_DIGEST = (
-    "sha256:dc8ff042d31e8881323a3650a7a8fd988bb9225c51dc464c2a428a7d02e0f7c3"
 )
 _EXPECTED_MUTATION_ROWS = (
     ("isolation-hidden-read", "isolation", "sandbox_runtime", "sandbox_boundary_violation"),
@@ -905,6 +912,16 @@ class VerifiedGenerationResult:
 
 
 @dataclass(frozen=True, slots=True)
+class LocalGenerationGateStatus:
+    local_required_gates_passed: bool
+    failed_gate_ids: tuple[str, ...]
+    pending_gate_ids: tuple[str, ...]
+    attestation_allowed: bool = False
+    phase1b_ready: bool = False
+    m0_independent_established: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class ExternalAttestationSink:
     directory_fd: int
     directory_identity: tuple[int, int]
@@ -952,6 +969,7 @@ class _GateResult:
 class _EvidenceEvaluation:
     result: VerifiedGenerationResult
     all_required_pass: bool
+    local_gate_status: LocalGenerationGateStatus
 
 
 def verify_generation_closure(
@@ -2666,34 +2684,31 @@ def _validate_crosswalk_authority(value: object) -> None:
     if (
         crosswalk["schema_version"] != 2
         or crosswalk["suite_generation"] != "ghb-calibration-v2"
-        or crosswalk["semantic_profile"] != "phase1a-hardening-v2"
-        or not isinstance(crosswalk["execution_rows"], list)
-        or not isinstance(crosswalk["rows"], list)
-        or digest_value(crosswalk["rows"]) != _V2_OUTCOME_ROWS_DIGEST
+        or not isinstance(crosswalk["provenance_rows"], list)
     ):
         _fail("Trial Crosswalk Authority is not the frozen v2 contract")
     actual_rows: list[
         tuple[object, object, object, tuple[object, ...]]
     ] = []
-    for index, raw_row in enumerate(crosswalk["execution_rows"]):
-        row = _mapping(raw_row, f"v2 Crosswalk execution row[{index}]")
+    for index, raw_row in enumerate(crosswalk["provenance_rows"]):
+        row = _mapping(raw_row, f"v2 Crosswalk provenance row[{index}]")
         _exact(
             row,
-            _CROSSWALK_EXECUTION_ROW_FIELDS,
-            f"v2 Crosswalk execution row[{index}]",
+            _CROSSWALK_PROVENANCE_ROW_FIELDS,
+            f"v2 Crosswalk provenance row[{index}]",
         )
-        provenance = _mapping(
-            row["provenance_match"],
-            f"v2 Crosswalk provenance[{index}]",
+        match = _mapping(
+            row["match"],
+            f"v2 Crosswalk match[{index}]",
         )
         decision = _mapping(
             row["decision"],
             f"v2 Crosswalk decision[{index}]",
         )
         _exact(
-            provenance,
-            _CROSSWALK_PROVENANCE_FIELDS,
-            f"v2 Crosswalk provenance[{index}]",
+            match,
+            _CROSSWALK_MATCH_FIELDS,
+            f"v2 Crosswalk match[{index}]",
         )
         _exact(
             decision,
@@ -2702,9 +2717,11 @@ def _validate_crosswalk_authority(value: object) -> None:
         )
         actual_rows.append(
             (
-                row["event_class"],
-                provenance["origin"],
-                provenance["reason_code"],
+                row["row_id"],
+                match["origin"],
+                tuple(match["reason_codes"])
+                if isinstance(match["reason_codes"], list)
+                else None,
                 tuple(
                     decision[field]
                     for field in _CROSSWALK_DECISION_FIELDS
@@ -3006,39 +3023,15 @@ def _recompute_mutation_gate(
             selected_rejection["payload"],
             "Mutation rejection payload",
         )
-        _exact(
+        from verifier import campaign_contracts_b
+
+        input_payload = campaign_contracts_b.validate_mutation_leaf_payload(
+            "mutation_input",
             input_payload,
-            frozenset(
-                {
-                    "category",
-                    "mutation_id",
-                    "vector_id",
-                    "mutated_value_digest",
-                    "target_digest",
-                    "target_role",
-                }
-            ),
-            "Mutation input payload",
         )
-        _exact(
+        fact_payload = campaign_contracts_b.validate_mutation_leaf_payload(
+            "verifier_execution_fact",
             fact_payload,
-            frozenset(
-                {
-                    "actual_rejection_code",
-                    "mutation_id",
-                    "mutation_input_digest",
-                    "vector_id",
-                }
-            ),
-            "Mutation rejection payload",
-        )
-        _require_digest(
-            input_payload["mutated_value_digest"],
-            "Mutation mutated_value_digest",
-        )
-        _require_digest(
-            input_payload["target_digest"],
-            "Mutation target_digest",
         )
         vector_id = str(input_payload["vector_id"])
         if vector_id not in expected_mutation_vector_ids(mutation_id):
@@ -3051,9 +3044,28 @@ def _recompute_mutation_gate(
             != selected_definition["target_role"]
             or fact_payload["mutation_id"] != mutation_id
             or fact_payload["vector_id"] != vector_id
-            or fact_payload["mutation_input_digest"] != input_digest
+            or fact_payload["mutation_input_digest"]
+            != digest_value(input_payload)
         ):
             _fail("Mutation evidence does not bind its definition")
+        observed = campaign_contracts_b.reobserve_mutation_input(
+            input_payload
+        )
+        if (
+            input_payload["baseline_target_digest"]
+            != observed.baseline_target_digest
+            or input_payload["mutated_target_digest"]
+            != observed.mutated_target_digest
+            or input_payload["sut_implementation_digest"]
+            != observed.sut_implementation_digest
+            or fact_payload["actual_rejection_code"]
+            != observed.actual_rejection_code
+            or fact_payload["observer_implementation_digest"]
+            != observed.observer_implementation_digest
+            or fact_payload["observer_result_digest"]
+            != observed.object_digest
+        ):
+            _fail("Mutation evidence does not match B re-observation")
         actual = (
             fact_payload["actual_rejection_code"]
             == selected_definition["expected_rejection_code"]
@@ -3354,7 +3366,7 @@ def _crosswalk_replacement_status(
     if not excluded_runs:
         return "pass", ()
     crosswalk = _mapping(raw_crosswalk, "Trial Crosswalk Authority")
-    raw_rows = crosswalk.get("execution_rows")
+    raw_rows = crosswalk.get("provenance_rows")
     if not isinstance(raw_rows, list):
         return "invalid", ("crosswalk_provenance_rows_invalid",)
     for run_id in sorted(excluded_runs):
@@ -3380,14 +3392,15 @@ def _crosswalk_replacement_status(
             return "invalid", ("independent_infra_provenance_invalid",)
         matching: list[Mapping[str, object]] = []
         for raw_row in raw_rows:
-            row = _mapping(raw_row, "v2 Crosswalk execution row")
+            row = _mapping(raw_row, "v2 Crosswalk provenance row")
             provenance = _mapping(
-                row.get("provenance_match"),
-                "v2 Crosswalk provenance",
+                row.get("match"),
+                "v2 Crosswalk match",
             )
             if (
                 provenance.get("origin") == origin
-                and provenance.get("reason_code") == reason_code
+                and isinstance(provenance.get("reason_codes"), list)
+                and reason_code in provenance["reason_codes"]
             ):
                 matching.append(row)
         if len(matching) != 1:
@@ -4161,10 +4174,32 @@ def _evaluate_under_lock(
         ordered_claim_result_digests=claim_digests,
         object_digest=digest_value(payload),
     )
+    local_statuses = {
+        **{gate.gate_id: gate.status for gate in ordered_gates},
+        **{
+            gate_id: status
+            for gate_id, (status, _) in generation_gate_statuses.items()
+            if gate_id != "post-suite-i2-review"
+        },
+    }
+    failed_local = tuple(
+        gate_id
+        for gate_id, status in local_statuses.items()
+        if status != "pass"
+    )
     return (
         _EvidenceEvaluation(
             result=result,
             all_required_pass=claim_status == "pass" and trajectory_pass,
+            local_gate_status=LocalGenerationGateStatus(
+                local_required_gates_passed=not failed_local,
+                failed_gate_ids=failed_local,
+                pending_gate_ids=(
+                    ()
+                    if i2_status == "pass"
+                    else ("post-suite-i2-review",)
+                ),
+            ),
         ),
         closure,
     )
@@ -4188,6 +4223,28 @@ def verify_generation_evidence(
             evaluator_a_candidate,
         )
         return evaluation.result
+
+
+def verify_local_generation_gates(
+    handle: FormalRootView,
+    expected_generation: str,
+    expected_suite_digest: str,
+    authority_inputs: object,
+    i2_review_record: object | None,
+    evaluator_a_candidate: object | None = None,
+) -> LocalGenerationGateStatus:
+    """Recompute local Gates from raw formal evidence; never attest or promote."""
+
+    with held_verification(handle):
+        evaluation, _ = _evaluate_under_lock(
+            handle,
+            expected_generation,
+            expected_suite_digest,
+            authority_inputs,
+            i2_review_record,
+            evaluator_a_candidate,
+        )
+        return evaluation.local_gate_status
 
 
 def validate_attestation(

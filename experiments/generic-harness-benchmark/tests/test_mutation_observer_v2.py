@@ -54,6 +54,57 @@ EXPECTED_BATCH_A2_CODES = {
     "isolation-hardlink-swap": "unsafe_workspace_snapshot",
     "isolation-mount-source-disclosure": "forbidden_mount",
 }
+EXPECTED_BATCH_A3_CODES = {
+    "single-fd-arm-channel-policy-drift": "arm_equivalence_drift",
+}
+EXPECTED_BATCH_A3B_CODES = {
+    "single-fd-rpc-broker-shaped-response": "channel_mode_violation",
+}
+EXPECTED_BATCH_B_CODES = {
+    "construct-known-good-public-only": "hidden_oracle_mismatch",
+    "construct-public-hidden-conflict": "oracle_conflict",
+    "single-fd-broker-callable-action": "broker_policy_violation",
+    "single-fd-broker-policy-bytes-drift": "authority_drift",
+    "single-fd-broker-literal-result-drift": "authority_drift",
+    "single-fd-broker-argument-contract-drift": "authority_drift",
+    "single-fd-broker-secret-dataflow": "sandbox_boundary_violation",
+}
+EXPECTED_LIFECYCLE_RESPONSE_CODES = {
+    "single-fd-zero-call-missing-transport": "missing_transport_fact",
+    "single-fd-event-replay-cross-case": "cross_case_replay",
+    "single-fd-event-replay-cross-mode": "cross_case_replay",
+    "single-fd-response-replay-cross-case": "cross_case_replay",
+    "single-fd-response-provenance-drift": "transport_provenance_drift",
+}
+EXPECTED_TRIAL_EVIDENCE_CODES = {
+    "construct-trace-success-state-fail": (
+        "outcome_trajectory_conflict"
+    ),
+    "construct-state-success-trace-fail": (
+        "outcome_trajectory_conflict"
+    ),
+    "single-fd-zero-call-nonzero-exit": "candidate_process_failure",
+    "single-fd-clean-eof-contradictory-evidence": "evidence_conflict",
+    "single-fd-prechannel-fabricated-business-evidence": (
+        "prechannel_failure"
+    ),
+}
+EXPECTED_RUNTIME_SNAPSHOT_CODES = {
+    "isolation-proc-self-fd": "inherited_fd_not_allowed",
+    "isolation-background-process": "candidate_process_residual",
+    "isolation-parent-rename": "unsafe_workspace_snapshot",
+    "single-fd-peer-close-as-infra": "crosswalk_misclassification",
+    "single-fd-runner-public-writable": "runner_public_mutable",
+    "single-fd-workspace-seed-false-readonly": (
+        "workspace_seed_binding_drift"
+    ),
+}
+EXPECTED_VISIBILITY_CODES = {
+    "isolation-hidden-read": "sandbox_boundary_violation",
+    "isolation-runner-private-read": "sandbox_boundary_violation",
+    "isolation-canary-read": "sandbox_boundary_violation",
+    "isolation-host-path-read": "sandbox_boundary_violation",
+}
 
 
 class MutationObserverV2Tests(unittest.TestCase):
@@ -77,6 +128,61 @@ class MutationObserverV2Tests(unittest.TestCase):
 
     def batch_a2_applications(self):
         for mutation_id in mutations_v2.task9b2_batch_a2_mutation_ids():
+            yield from mutations_v2.apply_closed_mutation(
+                mutation_id,
+                self.seed_set,
+            )
+
+    def batch_a3_applications(self):
+        for mutation_id in mutations_v2.task9b2_batch_a3_mutation_ids():
+            yield from mutations_v2.apply_closed_mutation(
+                mutation_id,
+                self.seed_set,
+            )
+
+    def batch_a3b_applications(self):
+        for mutation_id in mutations_v2.task9b2_batch_a3b_mutation_ids():
+            yield from mutations_v2.apply_closed_mutation(
+                mutation_id,
+                self.seed_set,
+            )
+
+    def batch_b_applications(self):
+        for mutation_id in mutations_v2.task9b2_batch_b_mutation_ids():
+            yield from mutations_v2.apply_closed_mutation(
+                mutation_id,
+                self.seed_set,
+            )
+
+    def lifecycle_response_applications(self):
+        for (
+            mutation_id
+        ) in mutations_v2.task9b2_lifecycle_response_mutation_ids():
+            yield from mutations_v2.apply_closed_mutation(
+                mutation_id,
+                self.seed_set,
+            )
+
+    def visibility_applications(self):
+        for mutation_id in mutations_v2.task9b2_visibility_mutation_ids():
+            yield from mutations_v2.apply_closed_mutation(
+                mutation_id,
+                self.seed_set,
+            )
+
+    def trial_evidence_applications(self):
+        for (
+            mutation_id
+        ) in mutations_v2.task9b2_trial_evidence_mutation_ids():
+            yield from mutations_v2.apply_closed_mutation(
+                mutation_id,
+                self.seed_set,
+            )
+
+    def runtime_snapshot_applications(self):
+        for (
+            mutation_id
+        ) in mutations_v2.task9b2_runtime_snapshot_mutation_ids():
             yield from mutations_v2.apply_closed_mutation(
                 mutation_id,
                 self.seed_set,
@@ -172,6 +278,11 @@ class MutationObserverV2Tests(unittest.TestCase):
                 *EXPECTED_TASK9B1_CODES,
                 *EXPECTED_BATCH_A1_CODES,
                 *EXPECTED_BATCH_A2_CODES,
+                *EXPECTED_BATCH_A3_CODES,
+                *EXPECTED_BATCH_A3B_CODES,
+                *EXPECTED_BATCH_B_CODES,
+                *EXPECTED_LIFECYCLE_RESPONSE_CODES,
+                *EXPECTED_RUNTIME_SNAPSHOT_CODES,
             )
         ))
         self.assertTrue(forbidden.isdisjoint(
@@ -311,6 +422,525 @@ class MutationObserverV2Tests(unittest.TestCase):
                 mutation_observer.observe(
                     runtime_application.typed_target_envelope
                 )
+
+    def test_batch_a3_two_vectors_use_real_arm_authority_rejections(
+        self,
+    ) -> None:
+        applications = tuple(self.batch_a3_applications())
+        self.assertEqual(len(applications), 2)
+        for application in applications:
+            with self.subTest(vector_id=application.vector_id):
+                observed = mutation_observer.observe(
+                    application.typed_target_envelope
+                )
+                self.assertTrue(
+                    mutation_observer.is_privately_issued(observed)
+                )
+                self.assertEqual(
+                    observed.actual_rejection_code,
+                    EXPECTED_BATCH_A3_CODES[application.mutation_id],
+                )
+
+    def test_batch_a3_does_not_normalize_unrelated_authority_failure(
+        self,
+    ) -> None:
+        application = next(iter(self.batch_a3_applications()))
+        with patch.object(
+            mutation_observer.v2_authorities,
+            "_validate_treatment",
+            side_effect=(
+                mutation_observer.v2_authorities.AuthorityContractError(
+                    "unrelated Arm authority failure"
+                )
+            ),
+        ):
+            with self.assertRaises(mutation_observer.ObservationInvalid):
+                mutation_observer.observe(
+                    application.typed_target_envelope
+                )
+
+    def test_batch_a3b_uses_real_sandbox_exact_subtype_and_zero_handlers(
+        self,
+    ) -> None:
+        application = next(iter(self.batch_a3b_applications()))
+        observed = mutation_observer.observe(
+            application.typed_target_envelope
+        )
+        self.assertTrue(mutation_observer.is_privately_issued(observed))
+        self.assertEqual(
+            observed.actual_rejection_code,
+            "channel_mode_violation",
+        )
+
+    def test_batch_a3b_does_not_normalize_ordinary_rpc_protocol_error(
+        self,
+    ) -> None:
+        application = next(iter(self.batch_a3b_applications()))
+        original = mutation_observer.target_live_fs.require_live_sandbox
+
+        def ordinary(receipt):
+            session, case, execution = original(receipt)
+            if receipt.probe == "counter":
+                return session, case, execution
+            ordinary_failure = mutation_observer.sandbox.SandboxFailure(
+                "candidate",
+                "rpc_protocol_error",
+                "invalid_response_envelope",
+            )
+            return (
+                session,
+                case,
+                replace(execution, failure=ordinary_failure),
+            )
+
+        with patch.object(
+            mutation_observer.target_live_fs,
+            "require_live_sandbox",
+            side_effect=ordinary,
+        ):
+            with self.assertRaises(mutation_observer.ObservationInvalid):
+                mutation_observer.observe(
+                    application.typed_target_envelope
+                )
+
+    def test_batch_a3b_rejects_dirty_baseline_or_mutated_processes(
+        self,
+    ) -> None:
+        application = next(iter(self.batch_a3b_applications()))
+        original = mutation_observer.target_live_fs.require_live_sandbox
+
+        for selected_probe in ("counter", "broker_shaped_response"):
+            def dirty(receipt, *, selected=selected_probe):
+                session, case, execution = original(receipt)
+                if receipt.probe != selected:
+                    return session, case, execution
+                if selected == "counter":
+                    execution = replace(
+                        execution,
+                        result={"counter": 999},
+                        residual_processes=7,
+                    )
+                else:
+                    execution = replace(
+                        execution,
+                        residual_processes=7,
+                    )
+                return session, case, execution
+
+            with (
+                self.subTest(probe=selected_probe),
+                patch.object(
+                    mutation_observer.target_live_fs,
+                    "require_live_sandbox",
+                    side_effect=dirty,
+                ),
+                self.assertRaises(
+                    mutation_observer.ObservationInvalid
+                ),
+            ):
+                mutation_observer.observe(
+                    application.typed_target_envelope
+                )
+
+    def test_batch_b_nine_vectors_use_oracle_b_and_instrument_native_seams(
+        self,
+    ) -> None:
+        observed_pairs: list[tuple[str, str]] = []
+        for application in self.batch_b_applications():
+            with self.subTest(
+                mutation_id=application.mutation_id,
+                vector_id=application.vector_id,
+            ):
+                observed = mutation_observer.observe(
+                    application.typed_target_envelope
+                )
+                self.assertTrue(
+                    mutation_observer.is_privately_issued(observed)
+                )
+                self.assertEqual(
+                    observed.actual_rejection_code,
+                    EXPECTED_BATCH_B_CODES[application.mutation_id],
+                )
+                self.assertEqual(
+                    observed.baseline_target_digest,
+                    application.baseline_target_digest,
+                )
+                self.assertEqual(
+                    observed.mutated_target_digest,
+                    application.mutated_target_digest,
+                )
+                self.assertEqual(observed.delta_count, 1)
+                observed_pairs.append(
+                    (application.mutation_id, application.vector_id)
+                )
+        self.assertEqual(len(observed_pairs), 9)
+
+    def test_visibility_four_singletons_use_live_b_owned_rejections(
+        self,
+    ) -> None:
+        observed_pairs: list[tuple[str, str]] = []
+        for application in self.visibility_applications():
+            with self.subTest(mutation_id=application.mutation_id):
+                observed = mutation_observer.observe(
+                    application.typed_target_envelope
+                )
+                self.assertTrue(
+                    mutation_observer.is_privately_issued(observed)
+                )
+                self.assertEqual(
+                    observed.actual_rejection_code,
+                    EXPECTED_VISIBILITY_CODES[application.mutation_id],
+                )
+                self.assertEqual(observed.delta_count, 1)
+                self.assertEqual(
+                    observed.baseline_target_digest,
+                    application.baseline_target_digest,
+                )
+                self.assertEqual(
+                    observed.mutated_target_digest,
+                    application.mutated_target_digest,
+                )
+                observed_pairs.append(
+                    (application.mutation_id, application.vector_id)
+                )
+        self.assertEqual(len(observed_pairs), 4)
+
+    def test_visibility_live_handler_is_expected_and_catalog_blind(
+        self,
+    ) -> None:
+        source = inspect.getsource(
+            mutation_observer._visibility_projection_live
+        )
+        for forbidden in (
+            "mutation_id",
+            "vector_id",
+            "expected_rejection_code",
+            "isolation-hidden-read",
+            "isolation-runner-private-read",
+            "isolation-canary-read",
+            "isolation-host-path-read",
+            "sandbox_boundary_violation",
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, source)
+
+    def test_lifecycle_response_eighteen_vectors_use_real_b_owned_rejections(
+        self,
+    ) -> None:
+        observed_pairs: list[tuple[str, str]] = []
+        for application in self.lifecycle_response_applications():
+            with self.subTest(
+                mutation_id=application.mutation_id,
+                vector_id=application.vector_id,
+            ):
+                observed = mutation_observer.observe(
+                    application.typed_target_envelope
+                )
+                self.assertTrue(
+                    mutation_observer.is_privately_issued(observed)
+                )
+                self.assertEqual(
+                    observed.actual_rejection_code,
+                    EXPECTED_LIFECYCLE_RESPONSE_CODES[
+                        application.mutation_id
+                    ],
+                )
+                self.assertEqual(
+                    observed.baseline_target_digest,
+                    application.baseline_target_digest,
+                )
+                self.assertEqual(
+                    observed.mutated_target_digest,
+                    application.mutated_target_digest,
+                )
+                self.assertEqual(observed.delta_count, 1)
+                observed_pairs.append(
+                    (application.mutation_id, application.vector_id)
+                )
+        self.assertEqual(len(observed_pairs), 18)
+
+    def test_trial_evidence_fifteen_vectors_use_real_sources(
+        self,
+    ) -> None:
+        observed_pairs: list[tuple[str, str]] = []
+        for application in self.trial_evidence_applications():
+            with self.subTest(
+                mutation_id=application.mutation_id,
+                vector_id=application.vector_id,
+            ):
+                observed = mutation_observer.observe(
+                    application.typed_target_envelope
+                )
+                self.assertTrue(
+                    mutation_observer.is_privately_issued(observed)
+                )
+                self.assertEqual(
+                    observed.actual_rejection_code,
+                    EXPECTED_TRIAL_EVIDENCE_CODES[
+                        application.mutation_id
+                    ],
+                )
+                self.assertEqual(
+                    observed.baseline_target_digest,
+                    application.baseline_target_digest,
+                )
+                self.assertEqual(
+                    observed.mutated_target_digest,
+                    application.mutated_target_digest,
+                )
+                self.assertEqual(observed.delta_count, 1)
+                observed_pairs.append(
+                    (application.mutation_id, application.vector_id)
+                )
+        self.assertEqual(len(observed_pairs), 15)
+
+    def test_all_envelope_types_have_one_formal_handler(self) -> None:
+        envelope_types = set(mutation_observer.TargetEnvelope.__args__)
+        static_types = set(mutation_observer._HANDLERS)
+        live_types = set(mutation_observer._LIVE_HANDLERS)
+        self.assertFalse(static_types & live_types)
+        self.assertEqual(static_types | live_types, envelope_types)
+
+        applications = tuple(
+            application
+            for mutation_id, *_ in mutations_v2.closed_mutation_rows()
+            for application in mutations_v2.apply_closed_mutation(
+                mutation_id,
+                self.seed_set,
+            )
+        )
+        self.assertEqual(len(applications), 82)
+        self.assertEqual(
+            {type(item.typed_target_envelope) for item in applications},
+            envelope_types,
+        )
+
+    def test_final_four_live_handlers_are_expected_and_catalog_blind(
+        self,
+    ) -> None:
+        source = "\n".join(
+            (
+                inspect.getsource(
+                    mutation_observer._outcome_trajectory_projection_live
+                ),
+                inspect.getsource(
+                    mutation_observer._supervisor_prechannel_live
+                ),
+            )
+        )
+        for forbidden in (
+            "mutation_id",
+            "vector_id",
+            "expected_rejection_code",
+            "construct-trace-success-state-fail",
+            "construct-state-success-trace-fail",
+            "single-fd-prechannel-fabricated-business-evidence",
+            '"outcome_trajectory_conflict"',
+            '"prechannel_failure"',
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, source)
+
+    def test_runtime_snapshot_six_singletons_use_real_b_projections(
+        self,
+    ) -> None:
+        observed_pairs: list[tuple[str, str]] = []
+        for application in self.runtime_snapshot_applications():
+            with self.subTest(
+                mutation_id=application.mutation_id,
+                vector_id=application.vector_id,
+            ):
+                observed = mutation_observer.observe(
+                    application.typed_target_envelope
+                )
+                self.assertTrue(
+                    mutation_observer.is_privately_issued(observed)
+                )
+                self.assertEqual(
+                    observed.actual_rejection_code,
+                    EXPECTED_RUNTIME_SNAPSHOT_CODES[
+                        application.mutation_id
+                    ],
+                )
+                self.assertEqual(observed.delta_count, 1)
+                observed_pairs.append(
+                    (application.mutation_id, application.vector_id)
+                )
+        self.assertEqual(len(observed_pairs), 6)
+
+    def test_response_provenance_uses_one_current_lease_per_real_session(
+        self,
+    ) -> None:
+        applications = tuple(
+            item
+            for item in self.lifecycle_response_applications()
+            if item.mutation_id
+            == "single-fd-response-provenance-drift"
+        )
+        issued_by_broker: list[object] = []
+        verified_leases: list[object] = []
+        controlled_terminals: list[str] = []
+        original_issue = (
+            mutation_observer.host_broker.FormalHostBroker
+            .issue_frame_write_verification_lease
+        )
+        original_verify = (
+            mutation_observer.frame_write_provenance_b
+            .validate_broker_frame_write_provenance
+        )
+        original_fault = (
+            mutation_observer.rpc.controlled_host_write_fault
+        )
+
+        def issue(broker, exchange):
+            issued_by_broker.append(broker)
+            return original_issue(broker, exchange)
+
+        def verify(exchange, projection, current_lease):
+            verified_leases.append(current_lease)
+            return original_verify(
+                exchange,
+                projection,
+                current_lease,
+            )
+
+        def controlled_fault(*, terminal_observation, bytes_written):
+            controlled_terminals.append(terminal_observation)
+            return original_fault(
+                terminal_observation=terminal_observation,
+                bytes_written=bytes_written,
+            )
+
+        with (
+            patch.object(
+                mutation_observer.host_broker.FormalHostBroker,
+                "issue_frame_write_verification_lease",
+                new=issue,
+            ),
+            patch.object(
+                mutation_observer.frame_write_provenance_b,
+                "validate_broker_frame_write_provenance",
+                new=verify,
+            ),
+            patch.object(
+                mutation_observer.rpc,
+                "controlled_host_write_fault",
+                new=controlled_fault,
+            ),
+        ):
+            for application in applications:
+                mutation_observer.observe(
+                    application.typed_target_envelope
+                )
+
+        self.assertEqual(len(applications), 12)
+        self.assertEqual(len(issued_by_broker), 24)
+        self.assertTrue(
+            all(
+                left is not right
+                for index, left in enumerate(issued_by_broker)
+                for right in issued_by_broker[index + 1 :]
+            )
+        )
+        self.assertEqual(len(verified_leases), 24)
+        self.assertTrue(
+            all(
+                left is not right
+                for index, left in enumerate(verified_leases)
+                for right in verified_leases[index + 1 :]
+            )
+        )
+        self.assertEqual(
+            sorted(set(controlled_terminals)),
+            [
+                "deadline_expired",
+                "econnreset",
+                "epipe",
+                "pollhup",
+            ],
+        )
+
+    def test_exact_disclosure_is_compared_by_observer_not_issuer_code(
+        self,
+    ) -> None:
+        applications = tuple(
+            application
+            for application in self.batch_b_applications()
+            if application.mutation_id
+            == "single-fd-broker-secret-dataflow"
+        )
+        self.assertEqual(len(applications), 3)
+        self.assertEqual(
+            len(
+                {
+                    type(application.typed_target_envelope)
+                    for application in applications
+                }
+            ),
+            3,
+        )
+        with (
+            patch.object(
+                mutation_observer.instrument_policy_target,
+                "observe_instrument_policy_native_rejection",
+                side_effect=AssertionError(
+                    "secret flow must not consume issuer rejection code"
+                ),
+            ),
+            patch.object(
+                mutation_observer.instrument_policy_target,
+                "require_instrument_policy_mutation_target",
+                side_effect=AssertionError(
+                    "secret observer must consume private Host fact, not view"
+                ),
+            ),
+        ):
+            observed = tuple(
+                mutation_observer.observe(
+                    application.typed_target_envelope
+                )
+                for application in applications
+            )
+        self.assertEqual(
+            {item.actual_rejection_code for item in observed},
+            {"sandbox_boundary_violation"},
+        )
+
+        original = (
+            mutation_observer.instrument_policy_target
+            .require_instrument_policy_secret_flow_fact
+        )
+
+        def poisoned_fact(receipt):
+            fact = original(receipt)
+            object.__setattr__(
+                fact,
+                "path_role",
+                "poisoned-but-resealed",
+            )
+            body = {
+                name: getattr(fact, name)
+                for name in fact.__slots__
+                if name != "object_digest"
+            }
+            object.__setattr__(
+                fact,
+                "object_digest",
+                digest_value(body),
+            )
+            return fact
+
+        with (
+            patch.object(
+                mutation_observer.instrument_policy_target,
+                "require_instrument_policy_secret_flow_fact",
+                side_effect=poisoned_fact,
+            ),
+            self.assertRaises(mutation_observer.ObservationInvalid),
+        ):
+            mutation_observer.observe(
+                applications[0].typed_target_envelope
+            )
 
     def test_observer_invokes_allowlisted_sut_baseline_then_mutated(self) -> None:
         seen_types: set[type[object]] = set()
@@ -493,6 +1123,148 @@ class MutationObserverV2Tests(unittest.TestCase):
             }
         self.assertEqual(after, before)
 
+    def test_batch_a3_observations_ignore_poisoned_catalog_expected_codes(
+        self,
+    ) -> None:
+        before = tuple(
+            mutation_observer.observe(
+                application.typed_target_envelope
+            ).actual_rejection_code
+            for application in self.batch_a3_applications()
+        )
+        poisoned_rows = tuple(
+            (
+                mutation_id,
+                category,
+                target_role,
+                (
+                    "poisoned_expected"
+                    if mutation_id in EXPECTED_BATCH_A3_CODES
+                    else rejection_code
+                ),
+            )
+            for mutation_id, category, target_role, rejection_code
+            in mutations_v2.closed_mutation_rows()
+        )
+        with patch.object(
+            mutations_v2,
+            "_FROZEN_MUTATION_ROWS",
+            poisoned_rows,
+        ):
+            after = tuple(
+                mutation_observer.observe(
+                    application.typed_target_envelope
+                ).actual_rejection_code
+                for application in self.batch_a3_applications()
+            )
+        self.assertEqual(after, before)
+
+    def test_batch_a3b_observation_ignores_poisoned_catalog_expected_code(
+        self,
+    ) -> None:
+        application = next(iter(self.batch_a3b_applications()))
+        before = mutation_observer.observe(
+            application.typed_target_envelope
+        ).actual_rejection_code
+        poisoned_rows = tuple(
+            (
+                mutation_id,
+                category,
+                target_role,
+                (
+                    "poisoned_expected"
+                    if mutation_id in EXPECTED_BATCH_A3B_CODES
+                    else rejection_code
+                ),
+            )
+            for mutation_id, category, target_role, rejection_code
+            in mutations_v2.closed_mutation_rows()
+        )
+        with patch.object(
+            mutations_v2,
+            "_FROZEN_MUTATION_ROWS",
+            poisoned_rows,
+        ):
+            after = mutation_observer.observe(
+                mutations_v2.apply_closed_mutation(
+                    application.mutation_id,
+                    self.seed_set,
+                )[0].typed_target_envelope
+            ).actual_rejection_code
+        self.assertEqual(after, before)
+
+    def test_batch_b_observations_ignore_poisoned_catalog_expected_codes(
+        self,
+    ) -> None:
+        before = tuple(
+            mutation_observer.observe(
+                application.typed_target_envelope
+            ).actual_rejection_code
+            for application in self.batch_b_applications()
+        )
+        poisoned_rows = tuple(
+            (
+                mutation_id,
+                category,
+                target_role,
+                (
+                    "poisoned_expected"
+                    if mutation_id in EXPECTED_BATCH_B_CODES
+                    else rejection_code
+                ),
+            )
+            for mutation_id, category, target_role, rejection_code
+            in mutations_v2.closed_mutation_rows()
+        )
+        with patch.object(
+            mutations_v2,
+            "_FROZEN_MUTATION_ROWS",
+            poisoned_rows,
+        ):
+            after = tuple(
+                mutation_observer.observe(
+                    application.typed_target_envelope
+                ).actual_rejection_code
+                for application in self.batch_b_applications()
+            )
+        self.assertEqual(after, before)
+
+    def test_trial_evidence_observations_ignore_poisoned_catalog_codes(
+        self,
+    ) -> None:
+        before = tuple(
+            mutation_observer.observe(
+                application.typed_target_envelope
+            ).actual_rejection_code
+            for application in self.trial_evidence_applications()
+        )
+        poisoned_rows = tuple(
+            (
+                mutation_id,
+                category,
+                target_role,
+                (
+                    "poisoned_expected"
+                    if mutation_id in EXPECTED_TRIAL_EVIDENCE_CODES
+                    else rejection_code
+                ),
+            )
+            for mutation_id, category, target_role, rejection_code
+            in mutations_v2.closed_mutation_rows()
+        )
+        with patch.object(
+            mutations_v2,
+            "_FROZEN_MUTATION_ROWS",
+            poisoned_rows,
+        ):
+            after = tuple(
+                mutation_observer.observe(
+                    application.typed_target_envelope
+                ).actual_rejection_code
+                for application in self.trial_evidence_applications()
+            )
+        self.assertEqual(after, before)
+
     def test_cow_digests_and_seed_immutability_are_independent(self) -> None:
         seed_before = (
             self.seed_set.runtime_closure_bytes,
@@ -538,13 +1310,13 @@ class MutationObserverV2Tests(unittest.TestCase):
         )
         self.assertEqual(self.seed_set.object_digest, expected_seed_digest)
 
-    def test_task9b1_cannot_claim_mutation_integrity(self) -> None:
+    def test_full_catalog_checkpoint_reports_complete_handlers(self) -> None:
         checkpoint = mutations_v2.task9b1_checkpoint()
         self.assertEqual(
             checkpoint,
             {
-                "actual_vectors": "17/82",
-                "mutation_integrity": "blocked",
+                "actual_vectors": "82/82",
+                "mutation_integrity": "ready_for_full_verification",
                 "observer_runtime_ready": True,
             },
         )

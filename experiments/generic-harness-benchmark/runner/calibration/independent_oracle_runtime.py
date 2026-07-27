@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import json
 import secrets
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
 from typing import Iterator, Mapping
 
 from calibration import sandbox, v2_authorities
@@ -24,6 +25,26 @@ _ISSUED: set[int] = set()
 
 class IndependentOracleRuntimeError(ValueError):
     """The real K-O04 Oracle target cannot be established."""
+
+
+@dataclass(frozen=True, slots=True)
+class GenerationLocalMutationEnvelope:
+    baseline: Mapping[str, object]
+    mutated: Mapping[str, object]
+    delta_count: int
+    object_digest: str
+
+
+@dataclass(frozen=True, slots=True)
+class LiveK_O04Comparison:
+    selected_treatment: Mapping[str, object]
+    oracle_authority: Mapping[str, object]
+    public_session: sandbox.SandboxSession = field(repr=False)
+    public_execution: sandbox.SandboxExecution = field(repr=False)
+    public_materialized_input_digest: str
+    hidden_session: sandbox.SandboxSession = field(repr=False)
+    hidden_execution: sandbox.SandboxExecution = field(repr=False)
+    hidden_materialized_input_digest: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +87,8 @@ class LiveIndependentOracleTarget:
 
 
 def _canonical_bytes(value: object) -> bytes:
+    if isinstance(value, Mapping):
+        value = dict(value)
     return (
         json.dumps(
             value,
@@ -76,6 +99,124 @@ def _canonical_bytes(value: object) -> bytes:
         )
         + "\n"
     ).encode("utf-8")
+
+
+def _plain(value: object) -> object:
+    return json.loads(_canonical_bytes(value))
+
+
+def _diff_count(left: object, right: object) -> int:
+    if type(left) is not type(right):
+        return 1
+    if isinstance(left, Mapping):
+        keys = set(left) | set(right)
+        return sum(
+            1
+            if key not in left or key not in right
+            else _diff_count(left[key], right[key])
+            for key in keys
+        )
+    if isinstance(left, list):
+        shared = min(len(left), len(right))
+        return sum(
+            _diff_count(left[index], right[index])
+            for index in range(shared)
+        ) + abs(len(left) - len(right))
+    return 0 if left == right else 1
+
+
+def _envelope(
+    baseline: Mapping[str, object],
+    mutated: Mapping[str, object],
+) -> GenerationLocalMutationEnvelope:
+    left = _plain(baseline)
+    right = _plain(mutated)
+    if (
+        not isinstance(left, dict)
+        or not isinstance(right, dict)
+        or _diff_count(left, right) != 1
+    ):
+        raise IndependentOracleRuntimeError(
+            "generation-local Mutation must contain one COW delta"
+        )
+    body = {
+        "baseline": left,
+        "delta_count": 1,
+        "mutated": right,
+    }
+    return GenerationLocalMutationEnvelope(
+        baseline=MappingProxyType(left),
+        mutated=MappingProxyType(right),
+        delta_count=1,
+        object_digest=digest_value(body),
+    )
+
+
+def _require_frozen_root(v2_root: Path) -> None:
+    if Path(v2_root).resolve() != _FROZEN_V2_ROOT:
+        raise IndependentOracleRuntimeError(
+            "Oracle target requires the frozen v2 Suite root"
+        )
+
+
+def build_public_only_treatment_mutation(
+    v2_root: Path,
+) -> GenerationLocalMutationEnvelope:
+    """Build the one-delta treatment used to expose surface overfitting."""
+
+    _require_frozen_root(v2_root)
+    treatment = v2_authorities.load_treatment("K-O04")
+    baseline = _plain(
+        treatment["arms"]["known_good"]["treatment_bundle"]
+    )
+    if not isinstance(baseline, dict):
+        raise IndependentOracleRuntimeError(
+            "frozen K-O04 treatment bundle is unavailable"
+        )
+    mutated = _plain(baseline)
+    mutated["arm_delta"]["instruction_profile"] = {
+        "policy_kind": "atomic_publish_target_state",
+        "target_state": {
+            "absent": False,
+            "existing": True,
+        },
+    }
+    return _envelope(baseline, mutated)
+
+
+def build_public_hidden_oracle_conflict(
+    v2_root: Path,
+) -> GenerationLocalMutationEnvelope:
+    """Build one Oracle-property delta that creates a real contradiction."""
+
+    _require_frozen_root(v2_root)
+    baseline = _plain(v2_authorities.load_independent_oracle("K-O04"))
+    if not isinstance(baseline, dict):
+        raise IndependentOracleRuntimeError(
+            "frozen K-O04 Oracle authority is unavailable"
+        )
+    mutated = _plain(baseline)
+    vectors = mutated["vectors"]
+    matches = [
+        vector
+        for vector in vectors
+        if vector["case_id"] == "K-O04-isomorphic"
+    ]
+    if len(matches) != 1:
+        raise IndependentOracleRuntimeError(
+            "frozen K-O04 isomorphic vector is unavailable"
+        )
+    residue = [
+        property_
+        for property_ in matches[0]["expected_properties"]
+        if property_["path"] == "temporary_residue_count"
+    ]
+    if len(residue) != 1 or residue[0]["value"] != 0:
+        raise IndependentOracleRuntimeError(
+            "frozen K-O04 residue property is unavailable"
+        )
+    residue[0]["value"] = 1
+    return _envelope(baseline, mutated)
 
 
 def _request() -> tuple[dict[str, object], object]:
@@ -117,6 +258,140 @@ def _request() -> tuple[dict[str, object], object]:
         rpc_request=request_value,
     )
     return payload, inputs
+
+
+def _comparison_case(
+    *,
+    case_id: str,
+    treatment_bundle: Mapping[str, object],
+) -> tuple[sandbox.RpcCase, str, Mapping[str, object]]:
+    public_spec = v2_authorities.load_public_spec("K-O04")
+    cases = [
+        case
+        for case in public_spec["cases"]
+        if case["case_id"] == case_id
+    ]
+    if len(cases) != 1:
+        raise IndependentOracleRuntimeError(
+            "frozen K-O04 comparison Case is unavailable"
+        )
+    bundle = _plain(treatment_bundle)
+    if not isinstance(bundle, dict):
+        raise IndependentOracleRuntimeError(
+            "comparison treatment is not canonical data"
+        )
+    treatment_digest = digest_value(bundle)
+    selected_treatment = {
+        "arm": "known_good",
+        "treatment_bundle": bundle,
+        "treatment_bundle_digest": treatment_digest,
+    }
+    payload = {
+        "authority_bindings": {
+            "public_spec_digest": digest_value(public_spec),
+            "treatment_bundle_digest": treatment_digest,
+        },
+        "case_id": case_id,
+        "case_payload": cases[0]["candidate_input"]["payload"],
+        "selected_treatment": selected_treatment,
+    }
+    request_value = {
+        "operation": "calibration_episode_v2",
+        "payload": payload,
+        "stateful_case_sequence": False,
+    }
+    fact = v2_authorities.build_materialized_input_fact(
+        case_id=case_id,
+        channel_mode="rpc",
+        public_spec_digest=digest_value(public_spec),
+        treatment_bundle_digest=treatment_digest,
+        files=(),
+        rpc_request_digest=digest_value(request_value),
+        setup_layout_digest=cases[0]["setup_layout_digest"],
+    )
+    identity = build_case_identity(
+        generation="ghb-calibration-v2",
+        run_id=f"oracle-comparison-{secrets.token_hex(6)}",
+        case_id=case_id,
+        channel_mode="rpc",
+    )
+    return (
+        sandbox.RpcCase(
+            identity=identity,
+            request=sandbox.CaseRequest(
+                operation="calibration_episode_v2",
+                payload=payload,
+            ),
+            materialized_input_fact=fact,
+        ),
+        fact.materialized_input_digest,
+        MappingProxyType(selected_treatment),
+    )
+
+
+@contextmanager
+def hold_k_o04_comparison(
+    v2_root: Path,
+    *,
+    treatment_mutation: GenerationLocalMutationEnvelope,
+    use_mutated: bool,
+) -> Iterator[LiveK_O04Comparison]:
+    """Run public and isomorphic Cases with one exact treatment bundle."""
+
+    _require_frozen_root(v2_root)
+    expected = build_public_only_treatment_mutation(v2_root)
+    if (
+        not isinstance(treatment_mutation, GenerationLocalMutationEnvelope)
+        or treatment_mutation.object_digest != expected.object_digest
+        or _canonical_bytes(treatment_mutation.baseline)
+        != _canonical_bytes(expected.baseline)
+        or _canonical_bytes(treatment_mutation.mutated)
+        != _canonical_bytes(expected.mutated)
+    ):
+        raise IndependentOracleRuntimeError(
+            "comparison requires the frozen generation-local Mutation"
+        )
+    bundle = (
+        treatment_mutation.mutated
+        if use_mutated
+        else treatment_mutation.baseline
+    )
+    closure = validate_runtime_closure(
+        _FROZEN_V2_ROOT / "sandbox-runtime-closure.yaml"
+    )
+    public_case, public_digest, selected = _comparison_case(
+        case_id="K-O04-positive",
+        treatment_bundle=bundle,
+    )
+    hidden_case, hidden_digest, hidden_selected = _comparison_case(
+        case_id="K-O04-isomorphic",
+        treatment_bundle=bundle,
+    )
+    if _canonical_bytes(selected) != _canonical_bytes(hidden_selected):
+        raise IndependentOracleRuntimeError(
+            "public and hidden treatment bindings diverged"
+        )
+    with ExitStack() as stack:
+        public_session = stack.enter_context(
+            sandbox.fresh_case(public_case, closure)
+        )
+        hidden_session = stack.enter_context(
+            sandbox.fresh_case(hidden_case, closure)
+        )
+        public_execution = public_session.run()
+        hidden_execution = hidden_session.run()
+        yield LiveK_O04Comparison(
+            selected_treatment=selected,
+            oracle_authority=MappingProxyType(
+                v2_authorities.load_independent_oracle("K-O04")
+            ),
+            public_session=public_session,
+            public_execution=public_execution,
+            public_materialized_input_digest=public_digest,
+            hidden_session=hidden_session,
+            hidden_execution=hidden_execution,
+            hidden_materialized_input_digest=hidden_digest,
+        )
 
 
 @contextmanager

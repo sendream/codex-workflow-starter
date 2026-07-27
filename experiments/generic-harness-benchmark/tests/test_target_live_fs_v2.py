@@ -84,6 +84,23 @@ class LiveFilesystemTargetTests(unittest.TestCase):
             )
             self.assertEqual(execution.residual_processes, 0)
 
+        with target_live_fs.hold_live_sandbox_target(
+            V2_ROOT,
+            probe="broker_shaped_response",
+        ) as receipt:
+            _, _, execution = target_live_fs.require_live_sandbox(receipt)
+            self.assertIsNotNone(execution.failure)
+            self.assertEqual(execution.failure.origin, "candidate")
+            self.assertEqual(
+                execution.failure.reason_code,
+                "rpc_protocol_error",
+            )
+            self.assertEqual(
+                execution.failure.detail,
+                "broker_request_shape_in_rpc_mode",
+            )
+            self.assertEqual(execution.broker_events, ())
+
     def test_snapshot_receipt_holds_exact_root_and_pending_capability(
         self,
     ) -> None:
@@ -149,6 +166,10 @@ class LiveFilesystemTargetTests(unittest.TestCase):
         )
         self.assertEqual(
             support["workspace_snapshot"],
+            "supported_live",
+        )
+        self.assertEqual(
+            support["broker_shaped_response"],
             "supported_live",
         )
         self.assertEqual(

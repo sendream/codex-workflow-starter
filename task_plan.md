@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–8、Task 9A、Task 10P、Task 9B1 与 Task 10M complete；当前进入 Task 9B2，Task 10 才发布 Formal Mutation 事实 |
+| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–8、Task 9A、Task 10P、Task 9B1、Task 10M 与 Task 9B2 complete；Task 9B2 的 50 rows/82 vectors 均已绑定唯一真实 SUT/Verifier B 拒绝路径并通过独立终审；Task 10R0 仍在关闭生产路径旁路 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -138,4 +138,4 @@
 
 ## Next Action
 
-执行 Task 9B2：Task 10M-C 已闭合 10/10 baseline role；按真实 SUT 分批补齐剩余 39 rows/65 vectors，不能用 Catalog expected code、scripted label 或摘要变化冒充 native rejection。
+继续 Task 10R0：关闭 direct Formal publish cap、B-owned Gate、RunLease-bound Mutation Sink 与真实 Independent Oracle Fact 四条生产路径；Task 9B2 已完成 50 rows/82 vectors，不再保留 unsupported 缺口。

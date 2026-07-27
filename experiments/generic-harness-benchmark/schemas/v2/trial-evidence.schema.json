@@ -57,6 +57,80 @@
       "type": "string",
       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
     },
+    "mutationTargetEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tag", "baseline", "mutated", "declared_delta_count"],
+      "properties": {
+        "tag": {
+          "type": "string",
+          "enum": [
+            "arm_authority", "attestation_assurance", "broker_arguments",
+            "broker_request", "broker_rule", "claim_policy_assurance",
+            "classification_crosswalk", "generation_closure_assurance",
+            "inclusion_crosswalk", "instrument_authority_arguments",
+            "instrument_authority_bytes", "instrument_authority_literal",
+            "instrument_callable", "instrument_interpreter_capture_canary",
+            "instrument_policy_import_hidden",
+            "instrument_response_return_hidden", "lifecycle_event_replay",
+            "lifecycle_missing_transport", "lifecycle_response_replay",
+            "live_rpc_mode",
+            "mutation_catalog_assurance", "oracle_consistency",
+            "oracle_generalization", "outcome_trajectory_projection",
+            "revocation", "rpc_frame",
+            "runtime_fd", "runtime_mount", "runtime_mount_projection",
+            "snapshot_crosswalk_projection", "supervisor_prechannel",
+            "trial_clean_eof", "trial_evidence_assurance",
+            "trial_prechannel", "trial_zero_call_process",
+            "frame_write_provenance", "visibility_projection",
+            "workspace_snapshot"
+          ]
+        },
+        "baseline": {"type": "object"},
+        "mutated": {"type": "object"},
+        "declared_delta_count": {"const": 1}
+      }
+    },
+    "mutationInputPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "category", "mutation_id", "vector_id", "target_role",
+        "target_envelope", "baseline_target_digest",
+        "mutated_target_digest", "delta_digest", "observer_input_digest",
+        "sut_implementation_digest"
+      ],
+      "properties": {
+        "category": {"$ref": "#/$defs/nonEmptyString"},
+        "mutation_id": {"$ref": "#/$defs/nonEmptyString"},
+        "vector_id": {"$ref": "#/$defs/nonEmptyString"},
+        "target_role": {"$ref": "#/$defs/nonEmptyString"},
+        "target_envelope": {"$ref": "#/$defs/mutationTargetEnvelope"},
+        "baseline_target_digest": {"$ref": "#/$defs/digest"},
+        "mutated_target_digest": {"$ref": "#/$defs/digest"},
+        "delta_digest": {"$ref": "#/$defs/digest"},
+        "observer_input_digest": {"$ref": "#/$defs/digest"},
+        "sut_implementation_digest": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "verifierExecutionFactPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mutation_id", "vector_id", "mutation_input_digest",
+        "actual_rejection_code", "observer_implementation_digest",
+        "observer_result_digest", "run_lease_digest"
+      ],
+      "properties": {
+        "mutation_id": {"$ref": "#/$defs/nonEmptyString"},
+        "vector_id": {"$ref": "#/$defs/nonEmptyString"},
+        "mutation_input_digest": {"$ref": "#/$defs/digest"},
+        "actual_rejection_code": {"$ref": "#/$defs/nonEmptyString"},
+        "observer_implementation_digest": {"$ref": "#/$defs/digest"},
+        "observer_result_digest": {"$ref": "#/$defs/digest"},
+        "run_lease_digest": {"$ref": "#/$defs/digest"}
+      }
+    },
     "observationalLeaf": {
       "type": "object",
       "additionalProperties": false,

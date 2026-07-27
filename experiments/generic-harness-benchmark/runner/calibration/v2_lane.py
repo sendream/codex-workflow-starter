@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import os
 import secrets
 import socket
 import tempfile
@@ -59,6 +60,13 @@ class TargetMaterializationError(ValueError):
 
 
 @dataclass(frozen=True, slots=True)
+class Phase1ASuiteBuild:
+    manifest: object
+    campaign_digest: str
+    instrument_policy_digest: str
+
+
+@dataclass(frozen=True, slots=True)
 class TargetProfileReceipt:
     target_role: str
     validator_id: str
@@ -105,6 +113,136 @@ def available_target_profile_roles() -> tuple[str, ...]:
 
 def blocked_target_profile_requirements() -> Mapping[str, str]:
     return _BLOCKED_REQUIREMENTS
+
+
+def compile_phase1a_campaign(v2_root: Path) -> dict[str, object]:
+    """Build the sole executable 40+32+50 campaign from frozen Authorities."""
+
+    from calibration import campaign_contracts, preflight_v2
+
+    root = Path(v2_root)
+    contract = preflight_v2.compile_campaign_contract(
+        authority_root=root,
+        mutation_catalog_path=root / "critical-mutations.json",
+    )
+    return campaign_contracts.compile_campaign_requirements(contract)
+
+
+def _phase1a_business_gates() -> list[dict[str, object]]:
+    return [
+        {
+            "gate_id": "oracle-fact-present",
+            "claim_id": "instrument-integrity",
+            "claim_type": "instrument_integrity",
+            "predicate_id": "step_exists",
+            "predicate_expression": {
+                "predicate_id": "step_exists",
+                "selector": {"tool_or_component_ref": "oracle-fact"},
+            },
+            "expected_boolean": True,
+            "ordered_leaf_selectors": [
+                {
+                    "leaf_kind": "oracle_literal",
+                    "media_type": (
+                        "application/vnd.ghb.oracle-literal+json"
+                    ),
+                    "role": "oracle-fact",
+                }
+            ],
+        },
+        {
+            "gate_id": "trajectory-profile-present",
+            "claim_id": "trajectory-complete-for-attribution",
+            "claim_type": "trajectory_complete_for_attribution",
+            "predicate_id": "step_exists",
+            "predicate_expression": {
+                "predicate_id": "step_exists",
+                "selector": {
+                    "tool_or_component_ref": "trajectory-profile"
+                },
+            },
+            "expected_boolean": True,
+            "ordered_leaf_selectors": [
+                {
+                    "leaf_kind": "oracle_literal",
+                    "media_type": (
+                        "application/vnd.ghb.oracle-literal+json"
+                    ),
+                    "role": "trajectory-profile",
+                }
+            ],
+        },
+    ]
+
+
+def build_phase1a_suite_manifest(
+    v2_root: Path,
+    *,
+    authority_files: Mapping[str, Path],
+    instrument_policy_path: Path,
+    runtime_closure_digest: str,
+    schema_family_digest: str,
+    benchmark_base_commit: str,
+    benchmark_head_commit: str,
+    generated_at: str,
+    generator_identity: str,
+    bwrap_path: str,
+    bwrap_version: str,
+    bwrap_digest: str,
+    python_executable_path: str,
+    python_executable_digest: str,
+) -> Phase1ASuiteBuild:
+    """Build the Suite Manifest from the sole compiled Phase 1A campaign."""
+
+    from calibration import generation
+
+    campaign = compile_phase1a_campaign(v2_root)
+    policy = {
+        "schema_version": 2,
+        "suite_generation": "ghb-calibration-v2",
+        "campaign_requirements": campaign,
+        "gates": _phase1a_business_gates(),
+    }
+    policy_bytes = canonical_bytes(policy)
+    try:
+        with instrument_policy_path.open("xb") as stream:
+            stream.write(policy_bytes)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except OSError as error:
+        raise TargetMaterializationError(
+            "instrument policy could not be materialized"
+        ) from error
+    bound_authorities = dict(authority_files)
+    bound_authorities["instrument_policy_digest"] = instrument_policy_path
+    manifest = generation.build_suite_manifest(
+        generation="ghb-calibration-v2",
+        authority_files=bound_authorities,
+        runtime_closure_digest=runtime_closure_digest,
+        schema_family_digest=schema_family_digest,
+        benchmark_base_commit=benchmark_base_commit,
+        benchmark_head_commit=benchmark_head_commit,
+        generated_at=generated_at,
+        generator_identity=generator_identity,
+        bwrap_path=bwrap_path,
+        bwrap_version=bwrap_version,
+        bwrap_digest=bwrap_digest,
+        python_executable_path=python_executable_path,
+        python_executable_digest=python_executable_digest,
+    )
+    policy_digest = digest_value(policy)
+    if (
+        manifest.authority_digests["instrument_policy_digest"]
+        != policy_digest
+    ):
+        raise TargetMaterializationError(
+            "Suite Manifest did not bind the compiled instrument policy"
+        )
+    return Phase1ASuiteBuild(
+        manifest=manifest,
+        campaign_digest=digest_value(campaign),
+        instrument_policy_digest=policy_digest,
+    )
 
 
 def _source_digest(path: Path) -> str:

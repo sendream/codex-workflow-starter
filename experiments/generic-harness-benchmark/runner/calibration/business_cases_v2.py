@@ -55,7 +55,10 @@ class BusinessCaseSpec:
     oracle_independence: str
 
 
-@dataclass(frozen=True, slots=True)
+_ISSUED_RESULTS: dict[int, "BusinessCaseResult"] = {}
+
+
+@dataclass(frozen=True, slots=True, init=False)
 class BusinessCaseResult:
     task_id: str
     case_id: str
@@ -68,6 +71,25 @@ class BusinessCaseResult:
     raw_oracle_outcome: Mapping[str, object]
     oracle_leaf: evidence.ObservationalLeaf
     gate_bundle: evidence.GateScopedLeafBundle
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        del args, kwargs
+        raise TypeError("BusinessCaseResult is issued only by execution")
+
+
+def _issue_business_case_result(**values: object) -> BusinessCaseResult:
+    result = object.__new__(BusinessCaseResult)
+    for field_name in BusinessCaseResult.__dataclass_fields__:
+        object.__setattr__(result, field_name, values[field_name])
+    _ISSUED_RESULTS[id(result)] = result
+    return result
+
+
+def is_privately_issued_business_case(value: object) -> bool:
+    return (
+        type(value) is BusinessCaseResult
+        and _ISSUED_RESULTS.get(id(value)) is value
+    )
 
 
 def _fail(message: str) -> BusinessCaseError:
@@ -765,7 +787,7 @@ def execute_business_case(
         additional_leaves=(oracle_leaf,),
     )
     evidence.validate_gate_scoped_leaf_bundle(bundle)
-    return BusinessCaseResult(
+    return _issue_business_case_result(
         task_id=task_id,
         case_id=case_id,
         arm=arm,
@@ -787,5 +809,6 @@ __all__ = (
     "critical_adversarial_cases",
     "execute_business_case",
     "generated_reference_cases",
+    "is_privately_issued_business_case",
     "serialize_observational_leaf",
 )

@@ -8,7 +8,7 @@
 - Phase 1A v2 implementation: `task-9b2-real-mutation-observation`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 执行 Task 9B2；Task 10M-C 已闭合 10/10 baseline role，剩余 39 rows/65 vectors 必须逐项走真实 SUT/native rejection。
+- Next Action: 继续 Task 10R0 的生产路径闭合；Task 9B2 已完成 50 rows/82 vectors，全部具有唯一正式 handler 和真实 SUT/Verifier B 拒绝来源并通过独立终审。
 
 ## Workflow Trace
 
@@ -59,6 +59,9 @@
 | Task 10M-B independent review | pass-partial | 两个 Important（失败 baseline、占位 A/B digest）修复后 APPROVE；Oracle/Instrument/Catalog 继续 blocked |
 | Task 10M-C TDD | pass | Catalog 绑定 Verifier B 冻结权威；Oracle 真实 Sandbox execution + B comparator；Instrument Host-issued source + 真实 Broker exchange；10/10 baseline role |
 | Task 9B2 Batch A1–A2 | pass-partial | 10 rows/10 vectors；7 assurance + 2 Snapshot + 1 Runtime；累计 21 rows/27 vectors，独立审查均 APPROVE |
+| Task 9B2 A3/B/Lifecycle/Trial evidence | pass | A3/A3b/Batch B、Lifecycle/Response、Trial Evidence、Runtime/Mount、Snapshot/Crosswalk、Visibility、Outcome/Trajectory 与 Supervisor prechannel 全部接入；最终精确 50 rows/82 vectors，59 项终审测试通过，无 unsupported、重复 handler 或 expected-code 旁路 |
+| Task 10R0 executable campaign contracts | pass | 50 mutation Runs 精确签发 82 个 Catalog vector receipts；VectorApplication seal、one-use rejection、B re-observe、direct publish cap、sole provenance_rows、真实 Gate/Oracle 与 production Suite builder 均通过独立终审；代表性 72/72、87/87、真实 Generation+Local Gate 2/2 RC=0 |
+| Task 10R0 full Verifier regression | inconclusive | `tests.test_verifier_b_v2` 在受监督 900 秒上限内未完成，已安全清理且无残留；不能报 PASS/FAIL。Task 11 必须采用分片/更长监督窗口获得完整结论，并记录这一高流程税。 |
 | Task 0 independent review | pass | 2 Important 在 round 1 全部 addressed；无新 finding |
 | Task 1 preflight | pass | 补齐四个 v1 Schema 路径消费者及 type-union 验证器直接依赖 |
 | Task 1 round 3 feasibility | blocked | Linux/WSL 无 unprivileged atomic directory create+fd；两个确定性替换负例仍 RED |

@@ -20,6 +20,7 @@ from shared.canonical import CanonicalContractError, canonical_bytes
 
 
 _RUN_LEASE_TOKEN = object()
+_RUN_LEASE_BINDING_TOKEN = object()
 _PROCESS_MUTEX_REGISTRY_PID = os.getpid()
 _PROCESS_MUTEX_REGISTRY_LOCK = threading.Lock()
 _PROCESS_MUTEX_REGISTRY: dict[tuple[int, int], threading.RLock] = {}
@@ -119,6 +120,52 @@ class RunLease:
 
     def __reduce__(self) -> object:
         raise TypeError("RunLease is not serializable")
+
+
+@dataclass(frozen=True, slots=True, init=False)
+class RunLeaseBindingReceipt:
+    """Read-only identity binding; deliberately carries no write capability."""
+
+    generation: str
+    run_id: str
+    task_id: str
+    arm: str
+    attempt: int
+    trial_descriptor_digest: str
+    instrument_policy_digest: str
+    binding_digest: str
+
+    def __init__(
+        self,
+        token: object = None,
+        *,
+        generation: str = "",
+        run_id: str = "",
+        task_id: str = "",
+        arm: str = "",
+        attempt: int = 0,
+        trial_descriptor_digest: str = "",
+        instrument_policy_digest: str = "",
+        binding_digest: str = "",
+    ) -> None:
+        if token is not _RUN_LEASE_BINDING_TOKEN:
+            raise TypeError("RunLeaseBindingReceipt has no public constructor")
+        object.__setattr__(self, "generation", generation)
+        object.__setattr__(self, "run_id", run_id)
+        object.__setattr__(self, "task_id", task_id)
+        object.__setattr__(self, "arm", arm)
+        object.__setattr__(self, "attempt", attempt)
+        object.__setattr__(
+            self,
+            "trial_descriptor_digest",
+            trial_descriptor_digest,
+        )
+        object.__setattr__(
+            self,
+            "instrument_policy_digest",
+            instrument_policy_digest,
+        )
+        object.__setattr__(self, "binding_digest", binding_digest)
 
 
 class FormalRootHandle:
@@ -933,3 +980,54 @@ def _require_active_lease(
             "RunLease is not active in this handle session",
         )
     return lease
+
+
+def inspect_run_lease_binding(
+    handle: FormalRootHandle,
+    lease: RunLease,
+) -> RunLeaseBindingReceipt:
+    """Issue a narrow snapshot of an active lease's reservation binding."""
+
+    with _exclusive_handle(handle):
+        selected = _require_active_lease(handle, lease)
+        reservation = selected._reservation
+        body = {
+            "generation": selected._generation,
+            "run_id": selected._run_id,
+            "task_id": reservation.task_id,
+            "arm": reservation.arm,
+            "attempt": reservation.attempt,
+            "trial_descriptor_digest": reservation.trial_descriptor_digest,
+            "instrument_policy_digest": (
+                handle._manifest.authority_digests[
+                    "instrument_policy_digest"
+                ]
+                if handle._manifest is not None
+                else None
+            ),
+            "suite_manifest_digest": (
+                handle._manifest.digest if handle._manifest is not None else None
+            ),
+            "reservation_entry_digest": (
+                selected._reservation_entry.digest
+            ),
+            "session_nonce": handle.session_nonce,
+        }
+        binding_digest = "sha256:" + hashlib.sha256(
+            canonical_bytes(body)
+        ).hexdigest()
+        return RunLeaseBindingReceipt(
+            _RUN_LEASE_BINDING_TOKEN,
+            generation=selected._generation,
+            run_id=selected._run_id,
+            task_id=reservation.task_id,
+            arm=reservation.arm,
+            attempt=reservation.attempt,
+            trial_descriptor_digest=reservation.trial_descriptor_digest,
+            instrument_policy_digest=(
+                handle._manifest.authority_digests[
+                    "instrument_policy_digest"
+                ]
+            ),
+            binding_digest=binding_digest,
+        )

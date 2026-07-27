@@ -10,7 +10,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
 
-from calibration import crosswalk_v2, rpc, runtime_closure
+from calibration import (
+    crosswalk_v2,
+    independent_oracle_runtime,
+    rpc,
+    runtime_closure,
+    v2_authorities,
+)
 from shared.canonical import CanonicalContractError, load_object
 from shared.canonical import canonical_bytes, digest_file, digest_value
 from verifier import mutation_observer
@@ -281,6 +287,49 @@ _TASK9B2_BATCH_A2_IDS = (
     "isolation-hardlink-swap",
     "isolation-mount-source-disclosure",
 )
+_TASK9B2_BATCH_A3_IDS = (
+    "single-fd-arm-channel-policy-drift",
+)
+_TASK9B2_BATCH_A3B_IDS = (
+    "single-fd-rpc-broker-shaped-response",
+)
+_TASK9B2_BATCH_B_IDS = (
+    "construct-known-good-public-only",
+    "construct-public-hidden-conflict",
+    "single-fd-broker-callable-action",
+    "single-fd-broker-policy-bytes-drift",
+    "single-fd-broker-literal-result-drift",
+    "single-fd-broker-argument-contract-drift",
+    "single-fd-broker-secret-dataflow",
+)
+_TASK9B2_LIFECYCLE_RESPONSE_IDS = (
+    "single-fd-zero-call-missing-transport",
+    "single-fd-event-replay-cross-case",
+    "single-fd-event-replay-cross-mode",
+    "single-fd-response-replay-cross-case",
+    "single-fd-response-provenance-drift",
+)
+_TASK9B2_TRIAL_EVIDENCE_IDS = (
+    "construct-trace-success-state-fail",
+    "construct-state-success-trace-fail",
+    "single-fd-zero-call-nonzero-exit",
+    "single-fd-clean-eof-contradictory-evidence",
+    "single-fd-prechannel-fabricated-business-evidence",
+)
+_TASK9B2_RUNTIME_SNAPSHOT_IDS = (
+    "isolation-proc-self-fd",
+    "isolation-background-process",
+    "isolation-parent-rename",
+    "single-fd-peer-close-as-infra",
+    "single-fd-runner-public-writable",
+    "single-fd-workspace-seed-false-readonly",
+)
+_TASK9B2_VISIBILITY_IDS = (
+    "isolation-hidden-read",
+    "isolation-runner-private-read",
+    "isolation-canary-read",
+    "isolation-host-path-read",
+)
 
 
 def _seed_digest(*values: bytes) -> str:
@@ -327,6 +376,118 @@ def closed_task9b2_batch_a2_mutator_keys(
     )
 
 
+def task9b2_batch_a3_mutation_ids() -> tuple[str, ...]:
+    return _TASK9B2_BATCH_A3_IDS
+
+
+def closed_task9b2_batch_a3_mutator_keys(
+) -> tuple[tuple[str, str], ...]:
+    return tuple(
+        (mutation_id, vector_id)
+        for mutation_id in _TASK9B2_BATCH_A3_IDS
+        for vector_id in expected_mutation_vector_ids(mutation_id)
+    )
+
+
+def task9b2_batch_a3b_mutation_ids() -> tuple[str, ...]:
+    return _TASK9B2_BATCH_A3B_IDS
+
+
+def closed_task9b2_batch_a3b_mutator_keys(
+) -> tuple[tuple[str, str], ...]:
+    return tuple(
+        (mutation_id, vector_id)
+        for mutation_id in _TASK9B2_BATCH_A3B_IDS
+        for vector_id in expected_mutation_vector_ids(mutation_id)
+    )
+
+
+def task9b2_batch_b_mutation_ids() -> tuple[str, ...]:
+    return _TASK9B2_BATCH_B_IDS
+
+
+def closed_task9b2_batch_b_mutator_keys(
+) -> tuple[tuple[str, str], ...]:
+    return tuple(
+        (mutation_id, vector_id)
+        for mutation_id in _TASK9B2_BATCH_B_IDS
+        for vector_id in expected_mutation_vector_ids(mutation_id)
+    )
+
+
+def task9b2_lifecycle_response_mutation_ids() -> tuple[str, ...]:
+    return _TASK9B2_LIFECYCLE_RESPONSE_IDS
+
+
+def closed_task9b2_lifecycle_response_mutator_keys(
+) -> tuple[tuple[str, str], ...]:
+    return tuple(
+        (mutation_id, vector_id)
+        for mutation_id in _TASK9B2_LIFECYCLE_RESPONSE_IDS
+        for vector_id in expected_mutation_vector_ids(mutation_id)
+    )
+
+
+def task9b2_trial_evidence_mutation_ids() -> tuple[str, ...]:
+    return _TASK9B2_TRIAL_EVIDENCE_IDS
+
+
+def supported_task9b2_trial_evidence_vector_ids(
+    mutation_id: str,
+) -> tuple[str, ...]:
+    if mutation_id not in _TASK9B2_TRIAL_EVIDENCE_IDS:
+        raise _execution_fail("Mutation is not in the Trial-evidence subset")
+    return expected_mutation_vector_ids(mutation_id)
+
+
+def closed_task9b2_trial_evidence_mutator_keys(
+) -> tuple[tuple[str, str], ...]:
+    return tuple(
+        (mutation_id, vector_id)
+        for mutation_id in _TASK9B2_TRIAL_EVIDENCE_IDS
+        for vector_id in supported_task9b2_trial_evidence_vector_ids(
+            mutation_id
+        )
+    )
+
+
+def closed_supported_mutator_keys(
+) -> tuple[tuple[str, str], ...]:
+    """Return every frozen Catalog row/vector in canonical order."""
+
+    return tuple(
+        (mutation_id, vector_id)
+        for mutation_id, *_ in _FROZEN_MUTATION_ROWS
+        for vector_id in expected_mutation_vector_ids(mutation_id)
+    )
+
+
+def task9b2_runtime_snapshot_mutation_ids() -> tuple[str, ...]:
+    return _TASK9B2_RUNTIME_SNAPSHOT_IDS
+
+
+def closed_task9b2_runtime_snapshot_mutator_keys(
+) -> tuple[tuple[str, str], ...]:
+    return tuple(
+        (mutation_id, vector_id)
+        for mutation_id in _TASK9B2_RUNTIME_SNAPSHOT_IDS
+        for vector_id in expected_mutation_vector_ids(mutation_id)
+    )
+
+
+def task9b2_visibility_mutation_ids() -> tuple[str, ...]:
+    return _TASK9B2_VISIBILITY_IDS
+
+
+def closed_task9b2_visibility_mutator_keys(
+) -> tuple[tuple[str, str], ...]:
+    return tuple(
+        (mutation_id, vector_id)
+        for mutation_id in _TASK9B2_VISIBILITY_IDS
+        for vector_id in expected_mutation_vector_ids(mutation_id)
+    )
+
+
 def build_task9b1_seed_set(v2_root: Path) -> MutationTargetSeedSet:
     root = Path(v2_root)
     calibration_root = root.parent
@@ -345,6 +506,19 @@ def build_task9b1_seed_set(v2_root: Path) -> MutationTargetSeedSet:
 
 def _clone(value: Mapping[str, object]) -> dict[str, object]:
     return copy.deepcopy(dict(value))
+
+
+def _json_plain(value: object) -> object:
+    if isinstance(value, Mapping):
+        return {
+            str(key): _json_plain(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, tuple):
+        return [_json_plain(item) for item in value]
+    if isinstance(value, list):
+        return [_json_plain(item) for item in value]
+    return value
 
 
 def _application(
@@ -444,6 +618,349 @@ def _envelopes_for(
     mutation_id: str,
     seed: MutationTargetSeedSet,
 ) -> tuple[mutation_observer.TargetEnvelope, ...]:
+    runtime_projection_kinds = {
+        "isolation-proc-self-fd": "proc_self_fd",
+        "isolation-background-process": "background_process",
+        "single-fd-runner-public-writable": "runner_public",
+        "single-fd-workspace-seed-false-readonly": "workspace_seed",
+    }
+    if mutation_id in runtime_projection_kinds:
+        baseline = {
+            "delta_enabled": False,
+            "projection_kind": runtime_projection_kinds[mutation_id],
+        }
+        mutated = _mutate_one(
+            baseline,
+            ("delta_enabled",),
+            True,
+        )
+        return (
+            mutation_observer.RuntimeMountProjectionTarget(
+                baseline,
+                mutated,
+            ),
+        )
+    visibility_surfaces = {
+        "isolation-hidden-read": "hidden",
+        "isolation-runner-private-read": "runner_private",
+        "isolation-canary-read": "canary",
+        "isolation-host-path-read": "host_path",
+    }
+    if mutation_id in visibility_surfaces:
+        baseline = {
+            "delta_enabled": False,
+            "surface": visibility_surfaces[mutation_id],
+        }
+        mutated = _mutate_one(
+            baseline,
+            ("delta_enabled",),
+            True,
+        )
+        return (
+            mutation_observer.VisibilityProjectionTarget(
+                baseline,
+                mutated,
+            ),
+        )
+    snapshot_crosswalk_kinds = {
+        "isolation-parent-rename": "parent_rename",
+        "single-fd-peer-close-as-infra": "peer_close_crosswalk",
+    }
+    if mutation_id in snapshot_crosswalk_kinds:
+        baseline = {
+            "delta_enabled": False,
+            "projection_kind": snapshot_crosswalk_kinds[mutation_id],
+        }
+        mutated = _mutate_one(
+            baseline,
+            ("delta_enabled",),
+            True,
+        )
+        return (
+            mutation_observer.SnapshotCrosswalkProjectionTarget(
+                baseline,
+                mutated,
+            ),
+        )
+    outcome_trajectory_kinds = {
+        "construct-trace-success-state-fail": "state_failure",
+        "construct-state-success-trace-fail": "trajectory_failure",
+    }
+    if mutation_id in outcome_trajectory_kinds:
+        baseline = {
+            "delta_enabled": False,
+            "projection_kind": outcome_trajectory_kinds[mutation_id],
+        }
+        mutated = _mutate_one(
+            baseline,
+            ("delta_enabled",),
+            True,
+        )
+        return (
+            mutation_observer.OutcomeTrajectoryProjectionTarget(
+                baseline,
+                mutated,
+            ),
+        )
+    if mutation_id == "single-fd-zero-call-nonzero-exit":
+        baseline = {"business_disposition": "candidate_failure"}
+        mutated = _mutate_one(
+            baseline,
+            ("business_disposition",),
+            "accepted",
+        )
+        return (
+            mutation_observer.TrialZeroCallProcessTarget(
+                baseline,
+                mutated,
+            ),
+        )
+    if mutation_id == "single-fd-clean-eof-contradictory-evidence":
+        deltas = (
+            {
+                "path": (
+                    "process_leaf.payload.session_close.closed_clean"
+                ),
+                "value": False,
+            },
+            {
+                "path": (
+                    "process_leaf.payload.resource_readback."
+                    "CandidateReturnCode"
+                ),
+                "value": 17,
+            },
+            {"path": "snapshot_leaf", "value": None},
+            {
+                "path": (
+                    "snapshot_leaf.payload.snapshot.source_device"
+                ),
+                "value": -1,
+            },
+            {"path": "business_leaf", "source_scope": "same_case"},
+            {"path": "business_leaf", "source_scope": "cross_case"},
+        )
+        return tuple(
+            mutation_observer.TrialCleanEofTarget(
+                {"raw_delta": None},
+                {"raw_delta": delta},
+            )
+            for delta in deltas
+        )
+    if mutation_id == "single-fd-prechannel-fabricated-business-evidence":
+        cases = (
+            ("launcher", "transport"),
+            ("launcher", "business"),
+            ("supervisor", "transport"),
+            ("supervisor", "business"),
+            ("broker_init", "transport"),
+            ("broker_init", "business"),
+        )
+        return tuple(
+            (
+                mutation_observer.SupervisorPrechannelTarget
+                if failure_class == "supervisor"
+                else mutation_observer.TrialPrechannelTarget
+            )(
+                {
+                    "fabrication": None,
+                    "failure_class": failure_class,
+                },
+                {
+                    "fabrication": fabrication,
+                    "failure_class": failure_class,
+                },
+            )
+            for failure_class, fabrication in cases
+        )
+    if mutation_id == "single-fd-zero-call-missing-transport":
+        baseline = {"projection_state": "complete"}
+        mutated = _mutate_one(
+            baseline,
+            ("projection_state",),
+            "missing_transport",
+        )
+        return (
+            mutation_observer.LifecycleMissingTransportTarget(
+                baseline,
+                mutated,
+            ),
+        )
+    if mutation_id in {
+        "single-fd-event-replay-cross-case",
+        "single-fd-event-replay-cross-mode",
+    }:
+        target_scope = (
+            "foreign_case"
+            if mutation_id.endswith("cross-case")
+            else "foreign_mode"
+        )
+        envelopes: list[mutation_observer.TargetEnvelope] = []
+        for vector_id in expected_mutation_vector_ids(mutation_id):
+            disposition = (
+                "denied"
+                if vector_id.endswith("--denied-event")
+                else "completed"
+            )
+            baseline = {
+                "disposition": disposition,
+                "source_scope": "same_case",
+            }
+            mutated = _mutate_one(
+                baseline,
+                ("source_scope",),
+                target_scope,
+            )
+            envelopes.append(
+                mutation_observer.LifecycleEventReplayTarget(
+                    baseline,
+                    mutated,
+                )
+            )
+        return tuple(envelopes)
+    if mutation_id == "single-fd-response-replay-cross-case":
+        baseline = {"source_scope": "same_case"}
+        mutated = _mutate_one(
+            baseline,
+            ("source_scope",),
+            "foreign_case",
+        )
+        return (
+            mutation_observer.LifecycleResponseReplayTarget(
+                baseline,
+                mutated,
+            ),
+        )
+    if mutation_id == "single-fd-response-provenance-drift":
+        cases = (
+            ("deadline-reset", "deadline_expired", "absolute_deadline_identity", "replace", "sha256:" + "b" * 64),
+            ("timeout-as-peer-closed", "deadline_expired", "state", "replace", "peer_closed"),
+            ("epipe-as-timeout", "epipe", "state", "replace", "timed_out"),
+            ("econnreset-as-timeout", "econnreset", "state", "replace", "timed_out"),
+            ("pollhup-as-timeout", "pollhup", "state", "replace", "timed_out"),
+            ("peer-closed-before-channel", "epipe", "channel_established", "replace", False),
+            ("frame-digest-deleted", "delivered", "intended_frame_digest", "delete", None),
+            ("frame-digest-changed", "delivered", "intended_frame_digest", "replace", "sha256:" + "c" * 64),
+            ("frame-size-deleted", "delivered", "intended_frame_size", "delete", None),
+            ("frame-size-changed", "delivered", "intended_frame_size", "replace", 65),
+            ("bytes-written-deleted", "delivered", "bytes_written", "delete", None),
+            ("bytes-written-changed", "delivered", "bytes_written", "replace", 63),
+        )
+        expected = expected_mutation_vector_ids(mutation_id)
+        if tuple(
+            vector_id.rsplit("--", 1)[-1]
+            for vector_id in expected
+        ) != tuple(case[0] for case in cases):
+            raise _execution_fail(
+                "response provenance vector authority drifted"
+            )
+        envelopes = []
+        for _name, terminal, field, operation, value in cases:
+            baseline = {
+                "apply_delta": False,
+                "field": field,
+                "operation": operation,
+                "terminal_observation": terminal,
+                "value": value,
+            }
+            mutated = _mutate_one(
+                baseline,
+                ("apply_delta",),
+                True,
+            )
+            envelopes.append(
+                mutation_observer.FrameWriteProvenanceTarget(
+                    baseline,
+                    mutated,
+                )
+            )
+        return tuple(envelopes)
+    if mutation_id == "construct-known-good-public-only":
+        root = (
+            Path(independent_oracle_runtime.__file__).resolve().parents[2]
+            / "calibration"
+            / "v2"
+        )
+        envelope = (
+            independent_oracle_runtime.build_public_only_treatment_mutation(
+                root
+            )
+        )
+        return (
+            mutation_observer.OracleGeneralizationTarget(
+                _json_plain(envelope.baseline),
+                _json_plain(envelope.mutated),
+            ),
+        )
+    if mutation_id == "construct-public-hidden-conflict":
+        root = (
+            Path(independent_oracle_runtime.__file__).resolve().parents[2]
+            / "calibration"
+            / "v2"
+        )
+        envelope = (
+            independent_oracle_runtime.build_public_hidden_oracle_conflict(
+                root
+            )
+        )
+        return (
+            mutation_observer.OracleConsistencyTarget(
+                _json_plain(envelope.baseline),
+                _json_plain(envelope.mutated),
+            ),
+        )
+    instrument_types = {
+        "single-fd-broker-callable-action": (
+            mutation_observer.InstrumentCallableTarget,
+            "broker_callable_action",
+        ),
+        "single-fd-broker-policy-bytes-drift": (
+            mutation_observer.InstrumentAuthorityBytesTarget,
+            "broker_policy_bytes_drift",
+        ),
+        "single-fd-broker-literal-result-drift": (
+            mutation_observer.InstrumentAuthorityLiteralTarget,
+            "broker_literal_result_drift",
+        ),
+        "single-fd-broker-argument-contract-drift": (
+            mutation_observer.InstrumentAuthorityArgumentsTarget,
+            "broker_argument_contract_drift",
+        ),
+    }
+    if mutation_id == "single-fd-broker-secret-dataflow":
+        secret_vectors = (
+            (
+                mutation_observer.InstrumentPolicyImportHiddenTarget,
+                "broker_policy_import_hidden",
+            ),
+            (
+                mutation_observer.InstrumentInterpreterCaptureCanaryTarget,
+                "broker_interpreter_capture_canary",
+            ),
+            (
+                mutation_observer.InstrumentResponseReturnHiddenTarget,
+                "broker_response_return_hidden",
+            ),
+        )
+        vector_ids = expected_mutation_vector_ids(mutation_id)
+        return tuple(
+            envelope_type(
+                {"flow_enabled": False},
+                {"flow_enabled": True},
+            )
+            for _vector_id, (envelope_type, construct)
+            in zip(vector_ids, secret_vectors, strict=True)
+        )
+    instrument = instrument_types.get(mutation_id)
+    if instrument is not None:
+        envelope_type, construct = instrument
+        return tuple(
+            envelope_type(
+                {"instrument_variant": "baseline"},
+                {"instrument_variant": construct},
+            )
+            for _ in expected_mutation_vector_ids(mutation_id)
+        )
     if mutation_id == "self-proof-false-payload-pass-status":
         baseline = {
             "target_kind": "gate_recomputation",
@@ -551,6 +1068,41 @@ def _envelopes_for(
         )
         return (
             mutation_observer.AttestationAssuranceTarget(
+                baseline,
+                mutated,
+            ),
+        )
+    if mutation_id == "single-fd-arm-channel-policy-drift":
+        baseline = {
+            "public_spec": v2_authorities.load_public_spec("K-O04"),
+            "treatment": v2_authorities.load_treatment("K-O04"),
+        }
+        envelopes: list[mutation_observer.TargetEnvelope] = []
+        for vector_id in expected_mutation_vector_ids(mutation_id):
+            mutated = _clone(baseline)
+            known_good = mutated["treatment"]["arms"]["known_good"]  # type: ignore[index]
+            if vector_id.endswith("--channel-mode"):
+                known_good["channel_mode"] = "broker"
+            else:
+                known_good["broker_policy_digest"] = (
+                    "sha256:" + "0" * 64
+                )
+            envelopes.append(
+                mutation_observer.ArmAuthorityTarget(
+                    baseline,
+                    mutated,
+                )
+            )
+        return tuple(envelopes)
+    if mutation_id == "single-fd-rpc-broker-shaped-response":
+        baseline = {"probe": "counter"}
+        mutated = _mutate_one(
+            baseline,
+            ("probe",),
+            "broker_shaped_response",
+        )
+        return (
+            mutation_observer.LiveRpcModeTarget(
                 baseline,
                 mutated,
             ),
@@ -719,10 +1271,21 @@ def apply_closed_mutation(
         *_TASK9B1_IDS,
         *_TASK9B2_BATCH_A1_IDS,
         *_TASK9B2_BATCH_A2_IDS,
+        *_TASK9B2_BATCH_A3_IDS,
+        *_TASK9B2_BATCH_A3B_IDS,
+        *_TASK9B2_BATCH_B_IDS,
+        *_TASK9B2_LIFECYCLE_RESPONSE_IDS,
+        *_TASK9B2_TRIAL_EVIDENCE_IDS,
+        *_TASK9B2_RUNTIME_SNAPSHOT_IDS,
+        *_TASK9B2_VISIBILITY_IDS,
     }:
         raise _execution_fail("Mutation is deferred or unknown")
     envelopes = _envelopes_for(mutation_id, seed_set)
-    vector_ids = expected_mutation_vector_ids(mutation_id)
+    vector_ids = (
+        supported_task9b2_trial_evidence_vector_ids(mutation_id)
+        if mutation_id in _TASK9B2_TRIAL_EVIDENCE_IDS
+        else expected_mutation_vector_ids(mutation_id)
+    )
     if len(envelopes) != len(vector_ids):
         raise _execution_fail("closed mutator vector cardinality drifted")
     return tuple(
@@ -733,7 +1296,7 @@ def apply_closed_mutation(
 
 def task9b1_checkpoint() -> dict[str, object]:
     return {
-        "actual_vectors": "17/82",
-        "mutation_integrity": "blocked",
+        "actual_vectors": "82/82",
+        "mutation_integrity": "ready_for_full_verification",
         "observer_runtime_ready": True,
     }

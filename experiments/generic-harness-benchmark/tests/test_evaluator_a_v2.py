@@ -1538,6 +1538,15 @@ class EvaluatorAV2Tests(unittest.TestCase):
                 selected.broker_event_digests
             ),
             "failure_origin": selected.failure_origin,
+            "frame_write_binding_digest": (
+                selected.frame_write_binding_digest
+            ),
+            "frame_write_invocation_nonce": (
+                selected.frame_write_invocation_nonce
+            ),
+            "frame_write_provenance_digest": (
+                selected.frame_write_provenance_digest
+            ),
             "host_selected_mode": selected.host_selected_mode,
             "identity": identity_value(selected.identity),
             "intended_response_frame_digest": (
