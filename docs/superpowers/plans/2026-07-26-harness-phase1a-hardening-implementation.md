@@ -2540,14 +2540,16 @@ git commit -m "feat(ghb): add expected-blind mutation observer"
 - Modify: `experiments/generic-harness-benchmark/tests/test_independent_oracles_v2.py`
 - Modify: `experiments/generic-harness-benchmark/tests/test_mutation_observer_v2.py`
 
-Task 10M creates one reusable, frozen `MutationTargetSeedSet` from the same
-Authority builders, real Sandbox/FD/Socket/Snapshot execution and target
-parsers that Task 10 will later use. It must not use Task 9 private Fixture
-truth. The SeedSet covers the exact 11 frozen target-role families and binds
-its Authority/runtime/case/run/base digests. Every seed is accepted by its
-target-specific real Validator/SUT before any delta is applied.
+Task 10M creates a frozen, stateless `MutationTargetMaterializer` recipe
+registry from the same Authority builders, real Sandbox/FD/Socket/Snapshot
+execution and target parsers that Task 10 will later use. It must not use Task
+9 private Fixture truth. A recipe is reusable; a live namespace, FD, socket,
+process, temporary root, snapshot lease or target instance is not. Each
+materialization uses a fresh context-managed owner lease, proves baseline
+acceptance through its target-specific real Validator/SUT, and destroys the
+live resources when the context exits.
 
-The 11 target roles are exactly:
+Task 10M closes the ten target-role families still missing after Task 9B1:
 
 ```text
 sandbox_runtime
@@ -2560,16 +2562,22 @@ trial_crosswalk
 independent_oracle
 generation_closure
 critical_mutation_catalog
-generation_revocation_registry
 ```
 
-The SeedSet is deliberately not a valid Campaign: it has no passing
-`mutation-integrity`, Claim, Attestation or production eligibility and never
-enters the Formal result. Formal-shaped seeds exercise only their real,
-allowlisted target Validator (for example Gate payload consistency, campaign
-coverage, Claim policy or A/B implementation separation). This prevents a
-recursive prerequisite where a fully valid Campaign would require the same 82
-Mutation results that Task 10M exists to make observable.
+`generation_revocation_registry` is already exercised by the Task 9B1
+revocation target and is not duplicated in the remaining-target materializer.
+Task 9B2 combines that existing profile with these ten families when it proves
+the full 11-role closure.
+
+The materializer and its one-shot targets are structurally incapable of being
+a valid Campaign: they receive no Formal root handle, RunLease, publisher,
+Gate, Claim, Attestation or production-report capability. Diagnostic flags are
+not an authorization boundary. Formal-shaped recipes exercise only the real,
+allowlisted lower-level Validator used by the Outer Verifier (for example Gate
+payload consistency, campaign coverage, Claim policy or A/B implementation
+separation). This prevents a recursive prerequisite where a fully valid
+Campaign would require the same 82 Mutation results that Task 10M exists to
+make observable.
 
 Task 10M also closes exactly three missing production seams:
 
@@ -2582,9 +2590,9 @@ Task 10M also closes exactly three missing production seams:
    Broker result digests, so secret-dataflow is independently checkable.
 
 For the six formal self-proof rows below, Task 10M builds test-only
-`FormalMutationSeed` objects through the real lower-level
-publisher/parser/Verifier APIs without asking the full Campaign or Attestation
-gate to pass:
+`FormalTargetRecipe` objects around the real lower-level pure
+parser/Verifier APIs without asking the full Campaign or Attestation gate to
+pass:
 
 ```text
 self-proof-false-payload-pass-status
@@ -2595,21 +2603,25 @@ self-proof-claim-predicate-mismatch
 self-proof-shared-a-b-implementation
 ```
 
-Each seed lives under an independent temporary root and is marked
-`qualification_eligible=false`, `export_attestation=false` and
-`production_report_forbidden=true`. It may use an explicit scaffold only to
-reach the unmutated positive target path. Seed/scaffold Artifacts and digests
-are forbidden from the later Outer Campaign. The other remaining 33 rows /
-59 vectors use accepted Sandbox, Snapshot, Oracle, Evidence, Transport and policy
-target profiles rather than a Formal Campaign seed. Task 10M never creates a
-test I2 pass record. The production Phase 1A result therefore remains I2
-pending, M0 false and Phase 1B blocked.
+Each materialization lives under an independent temporary owner context. It
+may use an explicit scaffold only to reach the unmutated positive target path,
+but it cannot return a path, RunLease or publisher capability and cannot be
+serialized as a Formal result. The seed root identity, lease, scaffold
+provenance and scaffold-only digests are forbidden from the later Outer
+Campaign. A newly materialized canonical target payload may have the same
+digest; this is expected deterministic rematerialization, not seed reuse.
+Task 10M never creates a test I2 pass record. The production Phase 1A result
+therefore remains I2 pending, M0 false and Phase 1B blocked.
 
 Task 10M does not run the Mutation Catalog, publish Mutation rejection facts,
-emit the final report or issue any Attestation. Its focused tests must prove
-target-set closure, exact 11-role coverage, target-profile baseline acceptance,
-source immutability, non-attestability and fail-closed handling of unavailable
-live prerequisites.
+emit the final report or issue any Attestation. It does not claim the remaining
+39 rows / 65 vectors: exact vector-to-recipe mapping, mutation application and
+native rejection belong to Task 9B2. Its focused tests prove exact ten-role
+factory closure, fresh live identity, cleanup, target-profile baseline
+acceptance, source immutability, structural non-attestability and fail-closed
+handling of unavailable live prerequisites. Production seams that do not yet
+exist remain explicitly blocked; Task 10M must not replace them with static
+labels.
 
 Commit the materializer as an intermediate Task 10 checkpoint before returning
 to Task 9B2:

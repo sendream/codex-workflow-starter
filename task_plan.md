@@ -138,4 +138,4 @@
 
 ## Next Action
 
-执行 Task 10M：物化剩余 39 rows/65 vectors 的 accepted non-attestable target-profile SeedSet，其中 6 个 formal self-proof seeds 仅用于测试且禁止进入 Outer Campaign。Task 9B2 仍须达到 82/82，Task 10 remainder 才经 B-owned Sink 发布 Formal 事实。Phase 1B 和模型 Trial 继续禁止。
+执行 Task 10M：实现剩余十类 target 的无状态 recipe 和 fresh one-shot live materialization，只验证 baseline acceptance、cleanup 与结构性不可发证；39 rows/65 vectors 的 exact mutation/observe 归 Task 9B2。Task 10 remainder 才经 B-owned Sink 发布 Formal 事实。Phase 1B 和模型 Trial 继续禁止。

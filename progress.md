@@ -8,7 +8,7 @@
 - Phase 1A v2 implementation: `task-10m-mutation-target-materialization`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 执行 Task 10M，物化剩余 39 rows/65 vectors 的 accepted non-attestable target-profile SeedSet；随后由 `9B2→10 remainder→11` 补齐并发布零模型结果。
+- Next Action: 执行 Task 10M，闭合剩余十类 target 的无状态 recipe、fresh one-shot materialization、baseline acceptance 与结构性不可发证；39 rows/65 vectors 的 exact mutation/observe 留给 9B2。
 
 ## Workflow Trace
 
