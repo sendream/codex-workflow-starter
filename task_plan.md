@@ -138,4 +138,4 @@
 
 ## Next Action
 
-执行 Task 10M-B：在 10M-A 已真实闭合 2/10 role 的基础上，补齐其余 8 个 live/Outer prerequisite；不得用 Oracle 反向合成、执行后投影或摘要拼接替代真实 SUT receipt。39 rows/65 vectors 的 exact mutation/observe 归 Task 9B2。Phase 1B 和模型 Trial 继续禁止。
+执行 Task 10M-C：10M-B 已将真实 target 推进到 7/10；继续闭合 `critical_mutation_catalog`、`independent_oracle`、`instrument_policy`。Oracle 必须绑定冻结 Suite Authority 与真实 execution provenance；Instrument 必须绑定 Host-issued forbidden source 与真实 Broker exchange。39 rows/65 vectors 的 exact mutation/observe 仍归 Task 9B2。

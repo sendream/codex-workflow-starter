@@ -2645,6 +2645,23 @@ closure. A transport receipt cannot be persisted as a Mutation fact until the
 B-owned Observer/Sink also binds the RPC SUT and Observer implementation
 digests.
 
+Implementation checkpoint 10M-B closes five more roles:
+
+```text
+sandbox_runtime    -> held live SandboxSession / clean counter baseline
+workspace_snapshot -> held root FD + PendingSnapshotCapture
+trial_evidence     -> Outer-consumed trial Evidence pure validator
+attestation_bundle -> Outer-consumed gate/eligibility/implementation validator
+generation_closure -> Outer-consumed logical-slot closure validator
+```
+
+The live receipts are never projected into serialized target dictionaries.
+The assurance targets bind their actual implementation sources, and a
+semantic delta remains rejected even if a caller recomputes the surrounding
+receipt digest. After 10M-B, the honest state is `available=7/10`; only
+`critical_mutation_catalog`, `independent_oracle` and `instrument_policy`
+remain blocked. Task 10M-C owns those final three prerequisites.
+
 Commit the materializer as an intermediate Task 10 checkpoint before returning
 to Task 9B2:
 

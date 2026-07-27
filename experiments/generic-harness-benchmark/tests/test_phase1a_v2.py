@@ -15,8 +15,13 @@ V2_ROOT = ROOT / "calibration" / "v2"
 sys.path.insert(0, str(RUNNER_ROOT))
 
 from calibration import formal_namespace  # noqa: E402
+from calibration import target_live_fs  # noqa: E402
 from calibration import v2_lane  # noqa: E402
-from shared.canonical import digest_file  # noqa: E402
+from shared.canonical import (  # noqa: E402
+    canonical_bytes,
+    digest_file,
+    digest_value,
+)
 
 
 EXPECTED_ROLES = (
@@ -32,19 +37,23 @@ EXPECTED_ROLES = (
     "critical_mutation_catalog",
 )
 EXPECTED_AVAILABLE_ROLES = (
+    "sandbox_runtime",
+    "trial_evidence",
     "single_fd_transport",
+    "workspace_snapshot",
+    "attestation_bundle",
     "trial_crosswalk",
+    "generation_closure",
 )
 EXPECTED_BLOCKED_REQUIREMENTS = {
-    "attestation_bundle": "outer_attestation_validator_receipt",
     "critical_mutation_catalog": "outer_catalog_validator_receipt",
-    "generation_closure": "outer_closure_validator_receipt",
     "independent_oracle": "real_observation_and_outer_comparator_receipt",
     "instrument_policy": "host_source_and_broker_result_receipt",
-    "sandbox_runtime": "live_namespace_and_process_receipt",
-    "trial_evidence": "live_gate_bundle_receipt",
-    "workspace_snapshot": "held_workspace_root_receipt",
 }
+LIVE_ROLES = ("sandbox_runtime", "workspace_snapshot")
+PURE_ROLES = tuple(
+    role for role in EXPECTED_AVAILABLE_ROLES if role not in LIVE_ROLES
+)
 
 
 class Phase1AV2MaterializerTests(unittest.TestCase):
@@ -79,8 +88,8 @@ class Phase1AV2MaterializerTests(unittest.TestCase):
             }
         )
 
-    def test_available_recipes_issue_fresh_context_bound_receipts(self) -> None:
-        for role in EXPECTED_AVAILABLE_ROLES:
+    def test_pure_recipes_issue_fresh_context_bound_receipts(self) -> None:
+        for role in PURE_ROLES:
             with self.subTest(role=role):
                 first_context = v2_lane.materialize_target_profile(
                     V2_ROOT, role
@@ -112,6 +121,43 @@ class Phase1AV2MaterializerTests(unittest.TestCase):
                 self.assertFalse(second.active)
                 with self.assertRaises(v2_lane.TargetMaterializationError):
                     v2_lane.validate_baseline_acceptance(first)
+
+    def test_live_recipes_preserve_exact_held_capability(self) -> None:
+        for role in LIVE_ROLES:
+            with self.subTest(role=role):
+                with v2_lane.materialize_target_profile(
+                    V2_ROOT, role
+                ) as receipt:
+                    self.assertTrue(
+                        v2_lane.validate_baseline_acceptance(receipt)
+                    )
+                    if role == "sandbox_runtime":
+                        self.assertIsInstance(
+                            receipt,
+                            target_live_fs.LiveSandboxTarget,
+                        )
+                        session, case, execution = (
+                            target_live_fs.require_live_sandbox(receipt)
+                        )
+                        self.assertIs(session._case, case)
+                        self.assertIs(receipt._session, session)
+                        self.assertIs(receipt._case, case)
+                        self.assertIs(receipt._execution, execution)
+                    else:
+                        self.assertIsInstance(
+                            receipt,
+                            target_live_fs.LiveWorkspaceSnapshotTarget,
+                        )
+                        session, case, execution, pending = (
+                            target_live_fs.require_live_workspace_snapshot(
+                                receipt
+                            )
+                        )
+                        self.assertIs(pending._session, session)
+                        self.assertIs(pending._case, case)
+                        self.assertIs(pending._execution, execution)
+                with self.assertRaises(v2_lane.TargetMaterializationError):
+                    v2_lane.validate_baseline_acceptance(receipt)
 
     def test_receipt_has_no_formal_or_export_capability(self) -> None:
         with v2_lane.materialize_target_profile(
@@ -192,6 +238,165 @@ class Phase1AV2MaterializerTests(unittest.TestCase):
                     payload["crosswalk_source_hex"],
                     source.hex(),
                 )
+
+    def test_assurance_profiles_are_accepted_by_their_pure_validators(
+        self,
+    ) -> None:
+        for role in (
+            "trial_evidence",
+            "attestation_bundle",
+            "generation_closure",
+        ):
+            with self.subTest(role=role):
+                with v2_lane.materialize_target_profile(
+                    V2_ROOT, role
+                ) as receipt:
+                    self.assertIsInstance(
+                        receipt,
+                        v2_lane.TargetProfileReceipt,
+                    )
+                    self.assertTrue(
+                        v2_lane.validate_baseline_acceptance(receipt)
+                    )
+
+    def test_assurance_profile_revalidation_rejects_semantic_drift(
+        self,
+    ) -> None:
+        replacements = {
+            "trial_evidence": lambda payload: {
+                **payload,
+                "role": "status",
+            },
+            "attestation_bundle": lambda payload: {
+                "targets": [
+                    {
+                        **payload["targets"][0],
+                        "actual_boolean": False,
+                    },
+                    *payload["targets"][1:],
+                ]
+            },
+            "generation_closure": lambda payload: {
+                **payload,
+                "effective_slot_ids": [],
+            },
+        }
+        for role, replace in replacements.items():
+            with self.subTest(role=role):
+                with v2_lane.materialize_target_profile(
+                    V2_ROOT, role
+                ) as receipt:
+                    payload = replace(receipt.payload)
+                    encoded = canonical_bytes(payload)
+                    payload_digest = digest_value(payload)
+                    acceptance_digest = digest_value(
+                        {
+                            "payload_digest": payload_digest,
+                            "source_digests": list(
+                                receipt.source_digests
+                            ),
+                            "target_role": receipt.target_role,
+                            "validator_id": receipt.validator_id,
+                        }
+                    )
+                    object.__setattr__(
+                        receipt,
+                        "canonical_payload_bytes",
+                        encoded,
+                    )
+                    object.__setattr__(
+                        receipt,
+                        "canonical_payload_digest",
+                        payload_digest,
+                    )
+                    object.__setattr__(
+                        receipt,
+                        "acceptance_receipt_digest",
+                        acceptance_digest,
+                    )
+                    with self.assertRaises(
+                        v2_lane.TargetMaterializationError
+                    ):
+                        v2_lane.validate_baseline_acceptance(receipt)
+
+    def test_live_roles_are_not_projected_into_serialized_payloads(
+        self,
+    ) -> None:
+        for role in LIVE_ROLES:
+            with self.subTest(role=role):
+                with v2_lane.materialize_target_profile(
+                    V2_ROOT, role
+                ) as receipt:
+                    self.assertNotIsInstance(
+                        receipt,
+                        v2_lane.TargetProfileReceipt,
+                    )
+                    self.assertFalse(hasattr(receipt, "payload"))
+
+    def test_generic_sandbox_baseline_rejects_mutation_probe_failure(
+        self,
+    ) -> None:
+        with target_live_fs.hold_live_sandbox_target(
+            V2_ROOT,
+            probe="background_process",
+        ) as receipt:
+            with self.assertRaises(v2_lane.TargetMaterializationError):
+                v2_lane.validate_baseline_acceptance(receipt)
+
+    def test_attestation_profile_binds_actual_independent_sources(
+        self,
+    ) -> None:
+        evaluator_source = RUNNER_ROOT / "calibration" / "evaluator_a.py"
+        verifier_source = RUNNER_ROOT / "verifier" / "verifier_b.py"
+        expected = (
+            digest_file(evaluator_source),
+            digest_file(verifier_source),
+        )
+        with v2_lane.materialize_target_profile(
+            V2_ROOT,
+            "attestation_bundle",
+        ) as receipt:
+            self.assertEqual(receipt.source_digests, expected)
+            implementation_target = receipt.payload["targets"][2]
+            self.assertEqual(
+                implementation_target["evaluator_a_digest"],
+                expected[0],
+            )
+            self.assertEqual(
+                implementation_target["verifier_b_digest"],
+                expected[1],
+            )
+
+            drifted = receipt.payload
+            drifted["targets"][2]["evaluator_a_digest"] = (
+                "sha256:" + "c" * 64
+            )
+            encoded = canonical_bytes(drifted)
+            payload_digest = digest_value(drifted)
+            object.__setattr__(
+                receipt,
+                "canonical_payload_bytes",
+                encoded,
+            )
+            object.__setattr__(
+                receipt,
+                "canonical_payload_digest",
+                payload_digest,
+            )
+            object.__setattr__(
+                receipt,
+                "acceptance_receipt_digest",
+                digest_value(
+                    {
+                        "payload_digest": payload_digest,
+                        "source_digests": list(receipt.source_digests),
+                        "target_role": receipt.target_role,
+                        "validator_id": receipt.validator_id,
+                    }
+                ),
+            )
+            with self.assertRaises(v2_lane.TargetMaterializationError):
+                v2_lane.validate_baseline_acceptance(receipt)
 
 
 if __name__ == "__main__":

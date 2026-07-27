@@ -24,7 +24,7 @@ from shared.canonical import (
     digest_value,
 )
 
-from . import predicates_v2
+from . import assurance_targets_v2, predicates_v2
 from .formal_closure import (
     VerifiedGenerationClosure,
     VerifierContractError,
@@ -42,58 +42,6 @@ _TASK = re.compile(r"^K-[OC][0-9]{2}$")
 _SLOT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 _ARM = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$")
 _LEAF_ROLE = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
-_BROKER_EVENT_ROLE = re.compile(
-    r"^broker-event-[0-9]{4}-(?:allowed|denied|completed|failed)$"
-)
-_LEAF_KINDS = frozenset(
-    {
-        "process_exit_fact",
-        "host_captured_bytes",
-        "safe_workspace_snapshot",
-        "oracle_literal",
-        "mutation_input",
-        "verifier_execution_fact",
-    }
-)
-_HOST_LEAF_KINDS = frozenset(
-    {
-        "process_exit_fact",
-        "host_captured_bytes",
-        "safe_workspace_snapshot",
-    }
-)
-_GENERIC_LEAF_MEDIA = {
-    "oracle_literal": "application/vnd.ghb.oracle-literal+json",
-    "mutation_input": "application/vnd.ghb.mutation-input+json",
-    "verifier_execution_fact": (
-        "application/vnd.ghb.verifier-execution+json"
-    ),
-}
-_DERIVED_LEAF_ROLES = frozenset(
-    {
-        "bundle-validity",
-        "eligible",
-        "instrument-pass",
-        "killed",
-        "mutation-passed",
-        "status",
-        "summary",
-        "task-count",
-    }
-)
-_RESERVED_HOST_ROLES = frozenset(
-    {
-        "process-exit-fact",
-        "materialized-episode-input",
-        "workspace-snapshot",
-        "broker-transport-fact",
-    }
-)
-_PROCESS_MEDIA = "application/vnd.ghb.process-exit+json"
-_MATERIALIZED_MEDIA = "application/vnd.ghb.materialized-episode-input+json"
-_SNAPSHOT_MEDIA = "application/vnd.ghb.workspace-snapshot+json"
-_BROKER_TRANSPORT_MEDIA = "application/vnd.ghb.broker-transport+json"
-_BROKER_EVENT_MEDIA = "application/vnd.ghb.broker-event+json"
 _AUTHORITY_ROLES = frozenset(
     {
         "suite_manifest",
@@ -241,9 +189,6 @@ _REGISTRY_ROW_FIELDS = frozenset(
         "implementation_digest",
         "test_vector_digest",
     }
-)
-_MUTATION_CATALOG_FIELDS = frozenset(
-    {"schema_version", "suite_generation", "mutations"}
 )
 _MUTATION_ROW_FIELDS = frozenset(
     {
@@ -692,20 +637,6 @@ _MULTI_VECTOR_SUFFIXES = {
         "broker-policy",
     ),
 }
-_LEAF_FIELDS = frozenset(
-    {
-        "record_type",
-        "identity",
-        "leaf_kind",
-        "media_type",
-        "payload",
-        "role",
-        "leaf_digest",
-    }
-)
-_LEAF_BODY_FIELDS = frozenset(
-    {"identity", "leaf_kind", "media_type", "payload", "role"}
-)
 _IDENTITY_FIELDS = frozenset(
     {
         "case_id",
@@ -909,6 +840,9 @@ def _implementation_digest() -> str:
             ),
             "mutation_observer_source_digest": digest_file(
                 Path(__file__).with_name("mutation_observer.py").resolve()
+            ),
+            "assurance_target_validator_digest": digest_file(
+                Path(assurance_targets_v2.__file__).resolve()
             ),
             "verifier_b_source_digest": digest_file(Path(__file__).resolve()),
         }
@@ -1140,8 +1074,19 @@ def _validated_policy(value: object) -> tuple[Mapping[str, object], ...]:
             gate["predicate_expression"],
             f"Gate[{index}].predicate_expression",
         )
-        if expression.get("predicate_id") != gate["predicate_id"]:
-            _fail("Gate expression/predicate mismatch")
+        try:
+            assurance_targets_v2.validate_claim_policy_target(
+                {
+                    "claim_id": gate["claim_id"],
+                    "claim_type": gate["claim_type"],
+                    "predicate_id": gate["predicate_id"],
+                    "expression_predicate_id": expression.get(
+                        "predicate_id"
+                    ),
+                }
+            )
+        except assurance_targets_v2.AssuranceTargetError as error:
+            _fail(str(error), code=error.code)
         selectors = gate["ordered_leaf_selectors"]
         if not isinstance(selectors, list) or not selectors:
             _fail("Gate requires ordered leaf selectors")
@@ -2780,100 +2725,23 @@ def _validate_nonpolicy_authority(
     )
     _validate_runtime_authority(values["runtime_closure"], suite)
     _validate_schema_family_authority(values["schema_family"])
-    catalog = values["critical_mutation_catalog"]
-    _exact(catalog, _MUTATION_CATALOG_FIELDS, "Critical Mutation catalog")
-    if (
-        not (
-            type(catalog["schema_version"]) is int
-            and catalog["schema_version"] == 2
+    try:
+        assurance_targets_v2.validate_critical_mutation_catalog_target(
+            values["critical_mutation_catalog"],
+            expected_rows=_EXPECTED_MUTATION_ROWS,
         )
-        or catalog["suite_generation"] != "ghb-calibration-v2"
-        or not isinstance(catalog["mutations"], list)
-    ):
-        _fail("Critical Mutation catalog is invalid")
-    actual_rows: list[tuple[object, object, object, object]] = []
-    for index, raw_row in enumerate(catalog["mutations"]):
-        row = _mapping(raw_row, f"Critical Mutation row[{index}]")
-        _exact(
-            row,
-            _MUTATION_ROW_FIELDS,
-            f"Critical Mutation row[{index}]",
-        )
-        actual_rows.append(
-            (
-                row["mutation_id"],
-                row["category"],
-                row["target_role"],
-                row["expected_rejection_code"],
-            )
-        )
-    if tuple(actual_rows) != _EXPECTED_MUTATION_ROWS:
-        _fail("Critical Mutation catalog is not the frozen ordered catalog")
-
-
-def _validate_leaf_metadata(
-    *,
-    leaf_kind: object,
-    media_type: object,
-    role: object,
-) -> None:
-    if (
-        leaf_kind not in _LEAF_KINDS
-        or not isinstance(media_type, str)
-        or not media_type
-        or media_type.strip() != media_type
-        or not isinstance(role, str)
-        or _LEAF_ROLE.fullmatch(role) is None
-        or role in _DERIVED_LEAF_ROLES
-    ):
-        _fail("observational leaf metadata is invalid")
-    if leaf_kind == "process_exit_fact":
-        valid = role == "process-exit-fact" and media_type == _PROCESS_MEDIA
-    elif leaf_kind == "safe_workspace_snapshot":
-        valid = role == "workspace-snapshot" and media_type == _SNAPSHOT_MEDIA
-    elif leaf_kind == "host_captured_bytes":
-        valid = (
-            role == "materialized-episode-input"
-            and media_type == _MATERIALIZED_MEDIA
-        ) or (
-            role == "broker-transport-fact"
-            and media_type == _BROKER_TRANSPORT_MEDIA
-        ) or (
-            _BROKER_EVENT_ROLE.fullmatch(role) is not None
-            and media_type == _BROKER_EVENT_MEDIA
-        )
-    else:
-        valid = (
-            leaf_kind in _GENERIC_LEAF_MEDIA
-            and media_type == _GENERIC_LEAF_MEDIA[leaf_kind]
-            and role not in _RESERVED_HOST_ROLES
-            and _BROKER_EVENT_ROLE.fullmatch(role) is None
-        )
-    if not valid:
-        _fail("observational leaf kind/media/role binding is invalid")
+    except assurance_targets_v2.AssuranceTargetError as error:
+        _fail(str(error), code=error.code)
 
 
 def _leaf(value: object, expected_run_id: str) -> dict[str, object]:
-    leaf = _mapping(value, "observational leaf")
-    _exact(leaf, _LEAF_FIELDS, "observational leaf")
-    if leaf["record_type"] != "observational_leaf":
-        _fail("observational leaf record_type is invalid")
-    _validate_leaf_metadata(
-        leaf_kind=leaf["leaf_kind"],
-        media_type=leaf["media_type"],
-        role=leaf["role"],
-    )
-    body = {field: leaf[field] for field in _LEAF_BODY_FIELDS}
-    if digest_value(body) != leaf["leaf_digest"]:
-        _fail("observational leaf digest mismatch")
-    identity = _mapping(leaf["identity"], "leaf identity")
-    _exact(identity, _IDENTITY_FIELDS, "leaf identity")
-    if (
-        identity["generation"] != "ghb-calibration-v2"
-        or identity["run_id"] != expected_run_id
-        or identity["channel_mode"] not in {"rpc", "broker"}
-    ):
-        _fail("observational leaf identity mismatch")
+    try:
+        leaf = assurance_targets_v2.validate_trial_evidence_target(
+            value,
+            expected_run_id=expected_run_id,
+        )
+    except assurance_targets_v2.AssuranceTargetError as error:
+        _fail(str(error), code=error.code)
     return dict(leaf)
 
 
@@ -3049,8 +2917,16 @@ def _campaign_effective_runs(
         str(_mapping(slot, "logical slot").get("slot_id"))
         for slot in slots
     }
-    if set(effective_by_slot) != expected_slot_ids:
-        _fail("Campaign logical-slot coverage is incomplete")
+    try:
+        assurance_targets_v2.validate_generation_closure_target(
+            {
+                "expected_slot_ids": sorted(expected_slot_ids),
+                "effective_slot_ids": sorted(effective_by_slot),
+                "included_run_count": len(included_runs),
+            }
+        )
+    except assurance_targets_v2.AssuranceTargetError as error:
+        _fail(str(error), code=error.code)
     if set(effective_by_slot.values()) != included_runs:
         _fail("Effective included Run set is not exact")
     return effective_by_slot
@@ -3178,7 +3054,23 @@ def _recompute_mutation_gate(
         else:
             status = "fail"
             reasons = ("mutation_rejection_mismatch",)
-    except (VerifierContractError, TypeError, ValueError):
+        assurance_targets_v2.validate_live_mutation_target(
+            {
+                "expected_rejection_code": selected_definition[
+                    "expected_rejection_code"
+                ],
+                "actual_rejection_code": fact_payload[
+                    "actual_rejection_code"
+                ],
+                "claimed_status": status,
+            }
+        )
+    except (
+        assurance_targets_v2.AssuranceTargetError,
+        VerifierContractError,
+        TypeError,
+        ValueError,
+    ):
         actual = None
         status = "invalid"
         reasons = ("mutation_evidence_invalid",)
@@ -3187,6 +3079,16 @@ def _recompute_mutation_gate(
         "predicate_id": "mutation_rejection_matches"
     }
     mutation_expression_digest = digest_value(mutation_expression)
+    try:
+        assurance_targets_v2.validate_attestation_target(
+            {
+                "target_kind": "gate_recomputation",
+                "actual_boolean": actual,
+                "status": status,
+            }
+        )
+    except assurance_targets_v2.AssuranceTargetError as error:
+        _fail(str(error), code=error.code)
     payload = {
         "actual_boolean": actual,
         "gate_id": (
@@ -3918,6 +3820,16 @@ def _evaluate_under_lock(
         suite_authority.get("evaluator_a_digest"),
         "Suite evaluator_a_digest",
     )
+    try:
+        assurance_targets_v2.validate_attestation_target(
+            {
+                "target_kind": "implementation_independence",
+                "evaluator_a_digest": evaluator_digest,
+                "verifier_b_digest": own_digest,
+            }
+        )
+    except assurance_targets_v2.AssuranceTargetError as error:
+        _fail(str(error), code=error.code)
     (
         leaves_by_run,
         stored_candidates,
@@ -4435,8 +4347,16 @@ def verify_and_build_attestation(
             i2_review_record,
             None,
         )
-        if not evaluation.all_required_pass:
-            _fail("required Gate/Claim conjunction did not pass")
+        try:
+            assurance_targets_v2.validate_attestation_target(
+                {
+                    "target_kind": "campaign_eligibility",
+                    "all_required_pass": evaluation.all_required_pass,
+                    "attestation_requested": True,
+                }
+            )
+        except assurance_targets_v2.AssuranceTargetError as error:
+            _fail(str(error), code=error.code)
         _sink_metadata(handle, external_output)
         attestation = Attestation(
             generation=generation,

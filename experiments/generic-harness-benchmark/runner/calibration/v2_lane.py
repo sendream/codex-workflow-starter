@@ -14,8 +14,9 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Callable, Iterator, Mapping
 
-from calibration import crosswalk_v2, rpc
+from calibration import crosswalk_v2, rpc, target_live_fs
 from shared.canonical import canonical_bytes, digest_file, digest_value
+from verifier import assurance_targets_v2
 
 
 _ROLES = (
@@ -32,17 +33,17 @@ _ROLES = (
 )
 _BLOCKED_REQUIREMENTS: Mapping[str, str] = MappingProxyType(
     {
-        "attestation_bundle": "outer_attestation_validator_receipt",
         "critical_mutation_catalog": "outer_catalog_validator_receipt",
-        "generation_closure": "outer_closure_validator_receipt",
         "independent_oracle": "real_observation_and_outer_comparator_receipt",
         "instrument_policy": "host_source_and_broker_result_receipt",
-        "sandbox_runtime": "live_namespace_and_process_receipt",
-        "trial_evidence": "live_gate_bundle_receipt",
-        "workspace_snapshot": "held_workspace_root_receipt",
     }
 )
+_LIVE_ROLES = frozenset({"sandbox_runtime", "workspace_snapshot"})
 _ISSUED: set[int] = set()
+_EVALUATOR_A_SOURCE = Path(__file__).with_name("evaluator_a.py")
+_VERIFIER_B_SOURCE = Path(assurance_targets_v2.__file__).with_name(
+    "verifier_b.py"
+)
 
 
 class TargetMaterializationError(ValueError):
@@ -87,7 +88,11 @@ def target_profile_roles() -> tuple[str, ...]:
 
 
 def available_target_profile_roles() -> tuple[str, ...]:
-    return tuple(role for role in _ROLES if role in _RECIPES)
+    return tuple(
+        role
+        for role in _ROLES
+        if role in _LIVE_ROLES or role in _RECIPES
+    )
 
 
 def blocked_target_profile_requirements() -> Mapping[str, str]:
@@ -145,12 +150,80 @@ def _crosswalk_recipe(root: Path) -> tuple[dict[str, object], tuple[str, ...]]:
     }, (source_digest,)
 
 
+def _trial_evidence_recipe(
+    root: Path,
+) -> tuple[dict[str, object], tuple[str, ...]]:
+    del root
+    identity = {
+        "case_id": "target-profile-case",
+        "channel_contract_digest": digest_value(
+            {"channel": "target-profile"}
+        ),
+        "channel_mode": "rpc",
+        "generation": "ghb-calibration-v2",
+        "run_id": "target-profile-run",
+    }
+    body: dict[str, object] = {
+        "identity": identity,
+        "leaf_kind": "oracle_literal",
+        "media_type": "application/vnd.ghb.oracle-literal+json",
+        "payload": {"observed": True},
+        "role": "oracle-observation",
+    }
+    return {
+        "record_type": "observational_leaf",
+        **body,
+        "leaf_digest": digest_value(body),
+    }, ()
+
+
+def _attestation_recipe(
+    root: Path,
+) -> tuple[dict[str, object], tuple[str, ...]]:
+    del root
+    evaluator_digest = _source_digest(_EVALUATOR_A_SOURCE)
+    verifier_digest = _source_digest(_VERIFIER_B_SOURCE)
+    return {
+        "targets": [
+            {
+                "target_kind": "gate_recomputation",
+                "actual_boolean": True,
+                "status": "pass",
+            },
+            {
+                "target_kind": "campaign_eligibility",
+                "all_required_pass": True,
+                "attestation_requested": True,
+            },
+            {
+                "target_kind": "implementation_independence",
+                "evaluator_a_digest": evaluator_digest,
+                "verifier_b_digest": verifier_digest,
+            },
+        ]
+    }, (evaluator_digest, verifier_digest)
+
+
+def _generation_closure_recipe(
+    root: Path,
+) -> tuple[dict[str, object], tuple[str, ...]]:
+    del root
+    return {
+        "expected_slot_ids": ["target-profile-slot"],
+        "effective_slot_ids": ["target-profile-slot"],
+        "included_run_count": 1,
+    }, ()
+
+
 _RECIPES: Mapping[
     str,
     Callable[[Path], tuple[dict[str, object], tuple[str, ...]]],
 ] = MappingProxyType(
     {
+        "attestation_bundle": _attestation_recipe,
+        "generation_closure": _generation_closure_recipe,
         "single_fd_transport": _transport_recipe,
+        "trial_evidence": _trial_evidence_recipe,
         "trial_crosswalk": _crosswalk_recipe,
     }
 )
@@ -199,12 +272,47 @@ def _accept_crosswalk(payload: Mapping[str, object]) -> bool:
     return decision == payload.get("decision")
 
 
+def _accept_trial_evidence(payload: Mapping[str, object]) -> bool:
+    assurance_targets_v2.validate_trial_evidence_target(
+        payload,
+        expected_run_id="target-profile-run",
+    )
+    return True
+
+
+def _accept_attestation(payload: Mapping[str, object]) -> bool:
+    targets = payload.get("targets")
+    if not isinstance(targets, list) or len(targets) != 3:
+        return False
+    for target in targets:
+        assurance_targets_v2.validate_attestation_target(target)
+    implementation = targets[2]
+    if not isinstance(implementation, Mapping):
+        return False
+    return (
+        implementation.get("target_kind")
+        == "implementation_independence"
+        and implementation.get("evaluator_a_digest")
+        == _source_digest(_EVALUATOR_A_SOURCE)
+        and implementation.get("verifier_b_digest")
+        == _source_digest(_VERIFIER_B_SOURCE)
+    )
+
+
+def _accept_generation_closure(payload: Mapping[str, object]) -> bool:
+    assurance_targets_v2.validate_generation_closure_target(payload)
+    return True
+
+
 _ACCEPTORS: Mapping[
     str,
     Callable[[Mapping[str, object]], bool],
 ] = MappingProxyType(
     {
+        "attestation_bundle": _accept_attestation,
+        "generation_closure": _accept_generation_closure,
         "single_fd_transport": _accept_transport,
+        "trial_evidence": _accept_trial_evidence,
         "trial_crosswalk": _accept_crosswalk,
     }
 )
@@ -214,14 +322,34 @@ _ACCEPTORS: Mapping[
 def materialize_target_profile(
     v2_root: Path,
     target_role: str,
-) -> Iterator[TargetProfileReceipt]:
+) -> Iterator[object]:
     if target_role in _BLOCKED_REQUIREMENTS:
         raise _fail(
             "target profile is blocked: "
             + _BLOCKED_REQUIREMENTS[target_role]
         )
     if target_role not in _RECIPES:
-        raise _fail("unknown target-profile role")
+        if target_role not in _LIVE_ROLES:
+            raise _fail("unknown target-profile role")
+        try:
+            if target_role == "sandbox_runtime":
+                with target_live_fs.hold_live_sandbox_target(
+                    Path(v2_root),
+                    probe="counter",
+                ) as live_receipt:
+                    yield live_receipt
+            else:
+                with tempfile.TemporaryDirectory() as temporary:
+                    with target_live_fs.hold_live_workspace_snapshot(
+                        Path(v2_root),
+                        destination=Path(temporary) / "snapshot",
+                    ) as live_receipt:
+                        yield live_receipt
+        except target_live_fs.LiveTargetError as error:
+            raise _fail(
+                "target-profile live prerequisite is unavailable"
+            ) from error
+        return
     try:
         payload, source_digests = _RECIPES[target_role](Path(v2_root))
     except TargetMaterializationError:
@@ -260,7 +388,44 @@ def materialize_target_profile(
         object.__setattr__(receipt, "_active", False)
 
 
-def validate_baseline_acceptance(receipt: TargetProfileReceipt) -> bool:
+def validate_baseline_acceptance(receipt: object) -> bool:
+    if isinstance(receipt, target_live_fs.LiveSandboxTarget):
+        try:
+            _, _, execution = target_live_fs.require_live_sandbox(receipt)
+        except target_live_fs.LiveTargetError as error:
+            raise _fail(
+                "target-profile receipt is invalid or closed"
+            ) from error
+        if (
+            receipt.probe != "counter"
+            or execution.failure is not None
+            or execution.result != {"counter": 1}
+            or execution.residual_processes != 0
+            or execution.channel_mode != "rpc"
+        ):
+            raise _fail(
+                "sandbox target is not a clean accepted baseline"
+            )
+        return True
+    if isinstance(receipt, target_live_fs.LiveWorkspaceSnapshotTarget):
+        try:
+            _, _, execution, _ = (
+                target_live_fs.require_live_workspace_snapshot(receipt)
+            )
+        except target_live_fs.LiveTargetError as error:
+            raise _fail(
+                "target-profile receipt is invalid or closed"
+            ) from error
+        if (
+            execution.failure is not None
+            or execution.result != {"counter": 1}
+            or execution.residual_processes != 0
+            or execution.channel_mode != "rpc"
+        ):
+            raise _fail(
+                "Workspace target is not a clean accepted baseline"
+            )
+        return True
     if (
         not isinstance(receipt, TargetProfileReceipt)
         or not receipt.active
@@ -277,12 +442,21 @@ def validate_baseline_acceptance(receipt: TargetProfileReceipt) -> bool:
             "validator_id": receipt.validator_id,
         }
     )
+    try:
+        accepted = _ACCEPTORS[receipt.target_role](payload)
+    except (
+        assurance_targets_v2.AssuranceTargetError,
+        KeyError,
+        TypeError,
+        ValueError,
+    ) as error:
+        raise _fail("target-profile baseline acceptance drifted") from error
     if (
         receipt.canonical_payload_bytes != canonical_bytes(payload)
         or receipt.canonical_payload_digest != expected_digest
         or receipt.acceptance_receipt_digest != expected_acceptance
         or receipt.validator_id != _ACCEPTORS[receipt.target_role].__name__
-        or not _ACCEPTORS[receipt.target_role](payload)
+        or not accepted
     ):
         raise _fail("target-profile baseline acceptance drifted")
     return True
