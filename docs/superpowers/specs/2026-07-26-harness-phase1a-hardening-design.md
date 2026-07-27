@@ -438,6 +438,38 @@ effective included Run 必须具有完整 business leaves、Evaluator A candidat
 source 只保留原始执行 provenance、CrosswalkDecision 和 replacement
 binding，不得伪造 business Gate pass。
 
+这里的“原始执行 provenance”不是新的 Schema、leaf kind 或
+CrosswalkDecision 字段，而是既有 `process_exit_fact` 的负向变体，并作为
+该 source Run 的普通 `run_artifact` 持久化。负向 payload 的 exact-key
+合同为：
+
+```text
+failure
+identity
+namespace_id
+observation_source
+residual_processes
+resource_readback
+session_close
+transport_fact_digest
+```
+
+其中 `failure` 只允许
+`origin,reason_code,detail_digest`；`detail_digest` 仅保留诊断绑定，不参与
+分类。`observation_source` 只允许 `issued_execution | session_lifecycle`；
+`session_close` 必须是同 Case、同 namespace 的完整 Host close Fact，
+`transport_fact_digest` 只在确有 Host Transport Fact 时为摘要，否则为
+`null`。该负向 Fact 必须由 Host 从 exact `SandboxSession` 持有的原始
+execution/launch/close 状态构造，构造 API 不接受调用方自填
+`SandboxFailure`。手工实例化的 `SandboxExecution`、Candidate 输出、
+Workspace 文件或 Producer 派生状态均不能成为 Formal provenance。
+
+每个 excluded source 必须恰好有一个同 Run 负向 `process_exit_fact`；
+included Run 不得用负向 Fact 替代 business leaf bundle。负向 Fact 只支持
+failure origin/Crosswalk/replacement 校验，不支持 Outcome pass、business
+Gate、trajectory complete 或 Instrument Claim。Task 8 先用手工冻结的
+正反 Artifact 校准 Verifier；Task 10 才实现 Host-only Producer。
+
 replacement 只允许独立 Infra/Runner/Provider 故障：source Crosswalk 必须
 明确 `outcome_inclusion=excluded` 且 `replacement_allowed=true`，target
 必须与 source 同 slot、同 Task/Arm/descriptor、attempt 递增且唯一。
@@ -802,7 +834,7 @@ Phase 1A v2 的叶子 Artifact allowlist 只有：
 
 | leaf kind | 来源 | 允许内容 |
 |---|---|---|
-| `process_exit_fact` | Runner kernel boundary | pid namespace 退出码、signal、timeout、资源计数 |
+| `process_exit_fact` | Runner kernel boundary | 正向 clean-exit Fact，或 §3.2.4 exact negative payload；pid namespace 退出码、signal、timeout、资源计数及 Host lifecycle 绑定 |
 | `host_captured_bytes` | Runner-owned FD | 有界 stdout/stderr/RPC 原始 bytes 及摘要 |
 | `safe_workspace_snapshot` | §4.5 Snapshotter | 已验证 regular file bytes、mode、size、digest |
 | `oracle_literal` | Independent Oracle authority | 冻结输入、expected literal/property、oracle digest |
@@ -989,6 +1021,16 @@ valid。它必须用独立实现逐项验证：
   rows 与 replacement 规则；把历史 v1 Crosswalk 改标签后复用无效；
 - Critical Mutation Catalog 只包含冻结定义与 expected rejection，不得
   携带 `killed/status/pass/eligible` 或实际结果。
+
+`crosswalk-replacement-integrity` 不得信任存储的 9 字段
+CrosswalkDecision。对每个 excluded source，Verifier B 必须从同 Run 唯一的
+负向 `process_exit_fact` 读取 `origin + reason_code` 及必要 Transport/close
+约束，在 v2 Crosswalk 中得到唯一 provenance row，重算 event class 与完整
+9 字段 Decision，再与 Formal Artifact 逐字段比较。缺失、重复、跨 Run、
+零行/多行匹配、raw Fact 与 Decision 漂移，或 Candidate/Kernel origin 被
+标为可 replacement，均使 Gate non-pass。没有 excluded/replacement 的普通
+Campaign 不需要负向 Fact，并可独立通过本 Gate。Task 10 的 Host Producer
+尚未落地前，任何非空 excluded/replacement Campaign 必须 fail-closed。
 
 `mutation-integrity` 的实际结果必须由 `mutation_input` 与 Host/Verifier
 捕获的原始拒绝事实重新计算，再与 Catalog 的 expected rejection
@@ -1221,6 +1263,14 @@ Base + Delta、tracked generated Fixture 压缩和 Fixture 物理目录迁移均
 | Legal replacement | 独立 Infra source excluded、同 slot target attempt 递增 | source 可 excluded，target 成为唯一 effective Run |
 | Replacement drift | target 跨 Task/Arm/descriptor、重复 target、attempt 不递增 | replacement invalid |
 | Candidate laundering | Candidate-caused failure 标为 excluded/replaceable | Crosswalk Gate fail |
+| Replacement provenance missing | excluded source 无负向 `process_exit_fact` 或出现两份 | Crosswalk Gate fail |
+| Replacement provenance replay | Fact identity/run 与 source 不一致或跨 Run 重放 | Crosswalk Gate fail |
+| Replacement provenance laundering | raw origin 为 Candidate/Kernel，Decision 声称 Infra 可替换 | Crosswalk Gate fail |
+| Replacement provenance ambiguity | v2 provenance row 零匹配或多匹配 | Crosswalk Gate fail |
+| Replacement decision drift | 修改 raw origin/reason 并重算 Artifact digest，但保留旧 Decision | Crosswalk Gate fail |
+| Replacement transport conflict | failure reason 与同 Run Host Transport/close 事实冲突 | Crosswalk Gate fail |
+| Replacement host issuance | 调用方手工构造 failure/execution 或 Candidate 写伪 Fact | Formal Producer 拒绝 |
+| No-replacement campaign | 无 excluded/replacement 且无负向 Fact | Crosswalk Gate 可通过 |
 | Authority runtime | 使用 placeholder Runtime Closure | `authority-integrity` fail |
 | Authority revocation | 当前 generation revoked/superseded | `authority-integrity` fail |
 | Authority schema | 缺/混用 v1/v2 Schema Family | `authority-integrity` fail |
@@ -1241,6 +1291,8 @@ Base + Delta、tracked generated Fixture 压缩和 Fixture 物理目录迁移均
 - required Generation Gate 缺失/缩小或 business Gate 无 slot coverage：0；
 - completed Run 缺 run index/Crosswalk，或 replacement 跨 slot：0；
 - Candidate-caused failure 被 excluded/replaced：0；
+- excluded source 缺失/重复/跨 Run/非 Host-issued 负向 provenance：0；
+- raw failure provenance 与 v2 row/9 字段 Decision 不一致仍获 replacement：0；
 - placeholder/revoked/v1-as-v2 Authority 通过 Verifier B：0；
 - Generated Fixture 和 Independent Adversarial 结果分栏报告；
 - I1 Independent Critical Oracle 正反例全部按预期；

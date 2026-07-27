@@ -1969,6 +1969,13 @@ GREEN change:
 | `test_legal_infra_replacement_inherits_slot` | excluded Infra source plus same-slot target | accepted only with unique incremented attempt |
 | `test_replacement_cannot_cross_slot_or_reuse_target` | task/arm/descriptor/target drift | replacement Gate fails |
 | `test_candidate_failure_cannot_be_excluded` | Candidate timeout/crash marked replaceable | Crosswalk Gate fails |
+| `test_excluded_source_requires_one_negative_process_fact` | omit/duplicate same-Run negative `process_exit_fact` | Crosswalk Gate fails |
+| `test_negative_process_fact_cannot_cross_run` | replay Fact under another source Run/identity | Crosswalk Gate fails |
+| `test_candidate_or_kernel_origin_cannot_be_replaced` | raw origin Candidate/Kernel but Decision says replaceable Infra | Crosswalk Gate fails |
+| `test_failure_provenance_requires_unique_v2_row` | zero/multiple `origin+reason_code` matches | Crosswalk Gate fails |
+| `test_crosswalk_decision_is_recomputed_from_failure_fact` | change raw provenance and digest, retain old Decision | Crosswalk Gate fails |
+| `test_failure_transport_and_close_must_agree` | raw failure conflicts with same-Run Host transport/close observations | Crosswalk Gate fails |
+| `test_no_replacement_campaign_needs_no_negative_fact` | no excluded/replacement source | Crosswalk Gate can pass |
 | `test_effective_run_sets_are_exact` | effective included Run lacks leaves/A candidate/applicable result/trajectory | Instrument non-pass |
 | `test_excluded_source_requires_only_raw_provenance` | require synthetic business pass on excluded source | B rejects laundering |
 | `test_runtime_placeholder_is_not_authority` | shape-valid placeholder Runtime | authority Gate fails |
@@ -2020,6 +2027,25 @@ every completed Run has index + Crosswalk, each slot has one effective
 included Run, and excluded Infra sources need only raw provenance,
 Crosswalk/replacement binding. Business evidence is required only for the
 effective Run; Candidate-caused failures cannot enter the excluded set.
+
+For Task 8, raw replacement provenance is a hand-built Formal
+`run_artifact` containing the exact negative `process_exit_fact` payload from
+design §3.2.4. Verifier B requires exactly one such Artifact for each excluded
+source and independently recomputes:
+
+```text
+negative process fact
+  → unique v2 provenance row
+  → event class
+  → exact nine-field CrosswalkDecision
+```
+
+Missing, duplicate, cross-Run, ambiguous, Candidate/Kernel-laundered or
+Decision-drifted evidence is non-pass. The actual Host-only Fact producer is
+Task 10 scope; Task 8 must therefore fail closed for a replacement Campaign
+that has no hand-built raw Fact. It must not change the nine-field Decision,
+the six-leaf allowlist, Schema families, Authority roles or Task 4A single-FD
+protocol.
 
 - [ ] **Step 5: Independently implement v2 Predicate and truth table**
 
@@ -2235,8 +2261,12 @@ git commit -m "test(ghb): harden calibration mutation coverage"
 - Create: `experiments/generic-harness-benchmark/calibration/v2/trial-crosswalk.yaml`
 - Create: `experiments/generic-harness-benchmark/runner/calibration/crosswalk_v2.py`
 - Create: `experiments/generic-harness-benchmark/runner/calibration/v2_lane.py`
+- Modify: `experiments/generic-harness-benchmark/runner/calibration/evidence.py`
+- Modify: `experiments/generic-harness-benchmark/runner/calibration/sandbox.py`
 - Create: `experiments/generic-harness-benchmark/tests/test_crosswalk_v2.py`
 - Create: `experiments/generic-harness-benchmark/tests/test_phase1a_v2.py`
+- Modify: `experiments/generic-harness-benchmark/tests/test_evidence.py`
+- Modify: `experiments/generic-harness-benchmark/tests/test_sandbox_v2.py`
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/cli.py`
 
 **Interfaces:**
@@ -2271,6 +2301,12 @@ Create `calibration/v2/trial-crosswalk.yaml` as a new exact v2 Authority.
 candidate-negative inclusion, Infra exclusion and replacement rules without
 importing the v1 loader or relabeling the root historical file. The focused
 test must reject v1 bytes with only `suite_generation` changed.
+
+Each execution row has an exact, closed `provenance_match` over the Host
+negative `process_exit_fact` fields required to derive its event class.
+Zero/multiple matches are invalid. The persisted CrosswalkDecision remains the
+existing exact nine-field object; it does not gain `event_class` or
+`provenance_ref`.
 
 Preflight validates revocation, four v2 Schema, Authority split, Runtime
 Closure, systemd/cgroup/bwrap capability, Predicate vectors, the new v2
@@ -2320,9 +2356,12 @@ adversarial/Mutation slot:
 6. after cleanup and Snapshot publication, build the same-identity
    Gate-scoped raw-leaf bundle; input digest drift and other contradictory or
    incomplete bindings fail closed. A pre-channel launcher/kernel/Supervisor/
-   Broker-init failure instead publishes only its `SandboxFailure` and
-   Crosswalk evidence: no fabricated Transport Fact, Snapshot claim or
-   business Gate bundle is created;
+   Broker-init failure instead publishes one Host-owned negative
+   `process_exit_fact` and Crosswalk evidence: no fabricated Transport Fact,
+   Snapshot claim or business Gate bundle is created. Its builder accepts an
+   exact `SandboxSession` plus its held execution/lifecycle state, requires
+   the private issuance/close binding and never accepts a caller-supplied
+   `SandboxFailure`; an ordinary hand-built `SandboxExecution` is rejected;
 7. classify Outcome through Crosswalk and run Evaluator A only;
 8. publish every raw leaf, the exact `crosswalk_decision` Artifact and the Evaluator A candidate result through that Lease;
 9. seal the run index from the Lease ledger and revoke the Lease.
@@ -2341,6 +2380,12 @@ failure provenance, Crosswalk and replacement binding, without synthetic
 business pass evidence. Generated Fixture and I1 Adversarial results remain
 separate. Verifier B does not run against unsealed per-Run Producer input; its
 first business verification occurs only after the generation index exists.
+
+The Task 10 RED suite additionally proves: missing/duplicate/cross-Run negative
+Fact is rejected; Candidate/Kernel origin cannot become replacement-eligible;
+Host provenance must uniquely match one v2 row; Decision drift is rejected;
+Candidate-written or caller-constructed failure objects cannot enter the
+Formal root; and a no-replacement Campaign needs no negative Fact.
 
 - [ ] **Step 4: Run Critical Adversarial cases and all v2 Mutations**
 
@@ -2409,9 +2454,13 @@ Expected: PASS with zero model calls and all three Phase 1B blockers.
 ```bash
 git add experiments/generic-harness-benchmark/runner/calibration/v2_lane.py \
   experiments/generic-harness-benchmark/runner/calibration/crosswalk_v2.py \
+  experiments/generic-harness-benchmark/runner/calibration/evidence.py \
+  experiments/generic-harness-benchmark/runner/calibration/sandbox.py \
   experiments/generic-harness-benchmark/runner/calibration/cli.py \
   experiments/generic-harness-benchmark/calibration/v2/trial-crosswalk.yaml \
   experiments/generic-harness-benchmark/tests/test_crosswalk_v2.py \
+  experiments/generic-harness-benchmark/tests/test_evidence.py \
+  experiments/generic-harness-benchmark/tests/test_sandbox_v2.py \
   experiments/generic-harness-benchmark/tests/test_phase1a_v2.py
 git commit -m "feat(ghb): run hardened zero-model calibration v2"
 ```

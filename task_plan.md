@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–7 complete；Task 8 初稿与首轮修复分别通过 393/393、403/403，但原 reviewer 和两路 blocker reviewer 证明 Campaign 完整合取、Gate applicability、Authority 语义及 excluded/replacement 仍未闭合；安全勘误和计划已窄修，下一步继续 Task 8 TDD |
+| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–7 complete；Task 8 已关闭 Policy/Campaign/Authority 主体，Batch 5 发现 replacement 缺 raw provenance；两路多 Agent 决议复用 Host negative `process_exit_fact`，规格与计划已窄修，继续 Task 8 TDD |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -132,4 +132,4 @@
 
 ## Next Action
 
-按 2026-07-27 Campaign 勘误继续 Task 8 TDD：冻结 logical slot applicability、六个 Generation Gate、Authority 语义闭包和 excluded/replacement Run 代数；Tasks 0–7 已完成，Task 9 继续阻塞，Phase 1B 和模型 Trial 继续禁止。
+按 2026-07-27 Campaign/provenance 勘误继续 Task 8 TDD：Verifier B 从同 Run Host negative `process_exit_fact` 独立重算 v2 Crosswalk 与 9 字段 Decision；Tasks 0–7 已完成，Task 9 继续阻塞，Phase 1B 和模型 Trial 继续禁止。

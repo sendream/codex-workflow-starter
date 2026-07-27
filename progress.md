@@ -8,7 +8,7 @@
 - Phase 1A v2 implementation: `task-8-verifier-b`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 按 2026-07-27 Campaign 勘误继续 Task 8 TDD，关闭完整合取、Gate applicability、Authority 语义和 excluded/replacement；Task 9 继续阻塞。
+- Next Action: 按 2026-07-27 Campaign/provenance 勘误继续 Task 8 TDD；B 从 Host negative `process_exit_fact` 重算 v2 Crosswalk/Decision，Task 9 继续阻塞。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | in_progress | Tasks 0–7 complete；Task 8 初稿 `b51a0d1` 与首修 `cfdc9dd` 均被原 reviewer 阻塞；两路多 Agent blocker review 已完成并沉淀窄规格勘误，继续 Task 8 TDD |
+| implementation | in_progress | Tasks 0–7 complete；Task 8 Campaign/Authority 批次已转绿，replacement raw provenance 阻塞经两路多 Agent 收敛为复用 negative `process_exit_fact`；继续 Task 8 TDD |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 
@@ -105,6 +105,7 @@
 | Task 8 fix round 1 | needs-fixes | `cfdc9dd`；focused 33/33、full 403/403；review 仍复现单 Run/任意 Gate、未杀死 Mutation、revoked v2、placeholder Runtime 可 Attest，并发现 applicability 与 excluded/replacement 合同缺口 |
 | Task 8 blocker multi-agent review | pass | Assurance 与 scope/cost 两路一致：Task 4A 不变；不新增 leaf/Authority/Schema/DSL；用 Policy logical slots、B-owned Generation Gates、Authority exact semantics 和 replacement Run 代数窄修 |
 | Task 8 campaign amendment | pass | Hardening §3.2.4/§5.7/§7.4/§9.1.1 与计划 Tasks 8–10 已同步；下一步按 reviewer RED 矩阵实现 |
+| Task 8 replacement provenance amendment | pass | 不改 9 字段 Decision、Schema、leaf 或单 FD；Host negative `process_exit_fact` 作为同 Run 原始 provenance，B 独立重算 v2 row/event/Decision；Task 10 实现 exact Session-issued Producer |
 
 ## Requirement Reconciliation
 

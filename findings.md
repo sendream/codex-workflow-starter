@@ -54,6 +54,7 @@
 | P-F43 | Task 6 初稿和首轮修复即使全量测试全绿，仍可能只重放同源真值：真实输入未进入 Candidate、Critical controls 由测试字典造数、K-C02 Snapshot 与 Candidate workspace 断开、workspace seed 被误设只读、I0 Public/Oracle 失配；同字节替代 memfd 还可绕过 accepted FD identity。 | `bf2afe3`、`de44f14` 两轮独立审查；32 个真实 sandbox episode、same-workspace snapshot、I0 good/bad、FD/dev/inode/offset swap RED；最终主线程 full 344/344 | `0b0c307` 将 Public/treatment 只读与 seed 可写分离，before 绑定 Popen 前 sealed seed、after 绑定 cleanup 后同 session workspace，Critical/I0 均由真实 observation 判定；原 reviewer最终 APPROVED |
 | P-F44 | Task 7 初稿即使 358/358 全绿，仍可由单 Gate 误发 `instrument_integrity`、跨 Case 重贴 Snapshot、向 RPC 注入 Broker leaf、让合法 completed 事件 selector 冲突、篡改 leaf metadata 而摘要不变，以及用空 Registry 执行本地 Predicate；首轮修复后又可把真实 dirty execution 复制成 clean 对象，或在 Sandbox close 失败前保留已构造 Bundle。 | `ac75b3b/f89c082` 独立审查、三路范围/Assurance 审核；25+1 RED、两阶段 lifecycle 33 RED；最终 focused 88/88、主线程 full 370/370 | `0162160` 关闭 Claim/leaf/Broker/Registry 六项；`a1f67d0` 以 exact issuance seal、Pending capture、SessionCloseFact 和 clean-close barrier 关闭来源/时序漏洞；原 reviewer 最终 APPROVED |
 | P-F45 | Task 8 即使修复后 403/403 全绿，仍可用单 Run/任意 Gate、未杀死 Mutation、被撤销 v2 或 placeholder Runtime 获得 Attestation；同时所有 Gate×Run 的笛卡尔积没有可执行 applicability，且 Evidence 层错误拒绝合法 excluded/replacement。 | `b51a0d1/cfdc9dd` 两轮独立审查；原 reviewer 的真实 Attestation/Closure 复现；Assurance 与 scope/cost 两路 blocker reviewer 交叉核验 | Task 4A 单 FD协议不变；Hardening 新增 §3.2.4、§5.7、§7.4 和 §9.1.1，Policy 内嵌 pre-Suite logical slots 与 exact Generation Gate；Tasks 8–10 按新 RED 矩阵继续 |
+| P-F46 | 9 字段 CrosswalkDecision 只保存派生结论；若 excluded source 没有同 Run 原始失败事实，Producer 可把 Candidate failure 伪装成 Infra 并获取 replacement，Verifier B 无法独立重算。 | Task 8 Batch 5 RED 设计阻塞；Assurance 与 scope/cost 两路多 Agent 复核 | 不改 Decision/Schema/leaf/Authority；复用 Host-owned negative `process_exit_fact` 普通 Run Artifact，B 按 `raw fact → v2 provenance row → event class → 9-field Decision` 重算；Task 8 手工 Fixture，Task 10 实现 exact Session-issued Producer |
 
 ## Decisions
 
@@ -76,6 +77,7 @@
 | P-D15 | Task 6 只产出 Case-bound raw facts、真实 observation 和 test-local Critical snapshot；正式 `host_captured_bytes`、Gate-scoped leaf bundle 和 Claim 仍由 Task 7 持有。 | 修复 Oracle/Workspace 真实性时不提前复制 Task 7 Evidence/Gate 责任，保持单一 Authority 链和低流程税。 |
 | P-D16 | Task 7 的 Snapshot 采用 runtime-only 两阶段 `RAN capture → CLOSED-clean finalize`；单 Case 的两类支持 Claim 均 fail-closed，完整正向 Gate 合取只由 Task 8 独立重算。 | 防止把执行复制、后置 close failure 或 A 侧自报变成资格证据，同时不把 Formal 发布和 Attestation 提前到 Evidence 层。 |
 | P-D17 | Task 8 applicability 只进入既有 Instrument Policy 的 `campaign_requirements`，以无未来 `run_id` 的 logical slot 和 reservation descriptor 映射；六个 Generation Gate 由 B 固定，completed/included/excluded/replacement 单独建模。 | 关闭 Producer 缩小合取、空 Gate 真空通过和合法 Infra replacement 被误拒，同时不新增 leaf、Authority、Schema、FD、DSL 或 v2.5。 |
+| P-D18 | replacement provenance 复用既有 `process_exit_fact` 的负向 exact payload，并作为 source Run 的普通 Artifact；CrosswalkDecision 保持 9 字段，Task 10 的 Host builder 不接受调用方自填 failure。 | 同时满足原始 Host 证据、低迁移成本与单 FD/四 Schema/六叶子冻结边界；正常无替换 Campaign 不增加运行税。 |
 
 ## External Evidence Check
 
