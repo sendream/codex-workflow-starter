@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–7 complete；Task 8 已关闭 Policy/Campaign/Authority 主体，Batch 5 发现 replacement 缺 raw provenance；两路多 Agent 决议复用 Host negative `process_exit_fact`，规格与计划已窄修，继续 Task 8 TDD |
+| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–7 complete；Task 8 正关闭 replacement provenance 与 50-row/82-vector Gate；Task 9/10 预审发现循环依赖，已将 Task 10 纯合同切片 10P 前置，顶层 Task 数不变 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -132,4 +132,4 @@
 
 ## Next Action
 
-按 2026-07-27 Campaign/provenance 勘误继续 Task 8 TDD：Verifier B 从同 Run Host negative `process_exit_fact` 独立重算 v2 Crosswalk 与 9 字段 Decision；Tasks 0–7 已完成，Task 9 继续阻塞，Phase 1B 和模型 Trial 继续禁止。
+继续 Task 8 TDD，闭合 Host negative provenance、50-row/82-vector exact Gate 和 data-only mutation seam；随后按 `10P→9→10 remainder→11` 执行，Phase 1B 和模型 Trial 继续禁止。

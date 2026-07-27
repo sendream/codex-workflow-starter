@@ -1209,6 +1209,38 @@ Catalog、任意子集/超集、重排或未知 ID 均不能到达正向 Attesta
 Verifier B 分别重算 actual/expected 是否一致。Catalog 本身永远不能证明
 Mutation 已被杀死。
 
+Phase 1A v2 固定为 50 个 Mutation logical slot、82 个有序 vector。每个
+`mutation_id` 仍只对应一个 slot 和一个 effective Run；多 vector 不增加
+Catalog row、slot、Schema 或 Authority 字段。该 Run 对每个冻结
+`vector_id` 恰好持有一对：
+
+```text
+mutation_input:
+  category
+  mutation_id
+  vector_id
+  mutated_value_digest
+  target_digest
+  target_role
+
+verifier_execution_fact:
+  actual_rejection_code
+  mutation_id
+  vector_id
+  mutation_input_digest
+```
+
+`actual_rejection_code` 必须来自不接收 expected code 的真实 Validator/
+Observer；`rejection_code` 兼容别名、Producer `killed/status/pass` 或由
+Catalog expected 值回填的结果均无效。Verifier B 按实施计划 Task 8
+冻结的 vector 顺序独立配对和重算；缺失、重复、额外、重排、跨 ID 绑定或
+任一 vector non-pass 都使整行及 `mutation-integrity` non-pass。
+`trial_descriptor_digest` 必须绑定 `mutation_id + ordered vector_ids`。
+
+Task 9 依赖真实 v2 Crosswalk 和 Case/Arm 等价性 Validator。为避免 Task 9
+用手工标签伪造拒绝事实，Task 10 的纯合同切片 `10P` 必须在 Task 9 前
+落地；10P 不创建 Run、不执行 Candidate、不生成报告或 Attestation。
+
 ## 8. 规模控制
 
 本轮不以文件行数作为硬 Gate。流程税通过以下指标控制：

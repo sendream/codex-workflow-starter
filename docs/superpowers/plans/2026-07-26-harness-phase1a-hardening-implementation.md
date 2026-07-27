@@ -1895,6 +1895,35 @@ hook、subset/superset 或重排 Catalog 均不允许。
 | `single-fd-response-provenance-drift` | self_proof | single_fd_transport | `transport_provenance_drift` |
 | `single-fd-arm-channel-policy-drift` | construct_validity | instrument_policy | `arm_equivalence_drift` |
 
+Vector truth 由 Verifier B 持有，不进入四字段 Catalog。未列入下表的 41
+行，其 ordered tuple 精确为 `(<mutation_id>,)`。以下 9 行是唯一的
+multi-vector 例外；完整 `vector_id` 为
+`<mutation_id>--<suffix>`，顺序不可改变：
+
+| mutation_id | ordered suffix tuple |
+|---|---|
+| `single-fd-broker-waits-case-request` | `wait-case-request, candidate-mode, candidate-status, candidate-disposition, candidate-result` |
+| `single-fd-event-replay-cross-case` | `denied-event, completed-event` |
+| `single-fd-event-replay-cross-mode` | `denied-event, completed-event` |
+| `single-fd-broker-invalid-arguments` | `missing-required, unknown-key, wrong-literal` |
+| `single-fd-broker-secret-dataflow` | `policy-import-hidden, interpreter-capture-canary, response-return-hidden` |
+| `single-fd-clean-eof-contradictory-evidence` | `dirty-process, nonzero-process, missing-snapshot, unsafe-snapshot, contradictory-same-case-leaf, cross-case-leaf` |
+| `single-fd-prechannel-fabricated-business-evidence` | `launcher-no-request-eof, launcher-business-gate, supervisor-no-request-eof, supervisor-business-gate, broker-init-no-request-eof, broker-init-business-gate` |
+| `single-fd-response-provenance-drift` | `deadline-reset, timeout-as-peer-closed, epipe-as-timeout, econnreset-as-timeout, pollhup-as-timeout, peer-closed-before-channel, frame-digest-deleted, frame-digest-changed, frame-size-deleted, frame-size-changed, bytes-written-deleted, bytes-written-changed` |
+| `single-fd-arm-channel-policy-drift` | `channel-mode, broker-policy` |
+
+总量必须机械等于 `50 rows / 82 vectors`。归属排他：
+
+- missing Transport 只属于
+  `single-fd-zero-call-missing-transport`，不进入 clean-EOF umbrella；
+- peer-close/Host-endpoint 分类只属于两个专属 Crosswalk row，不进入
+  response-provenance；
+- direct Hidden/Canary read 只测 Sandbox reachability；Broker secret
+  dataflow 只测 Policy/Interpreter dataflow；
+- callable/unknown action 使用专属 row；invalid-arguments 只覆盖缺字段、
+  未知字段和错误 literal；
+- pre-channel 与 clean-EOF 互斥。
+
 - [ ] **Step 1: Write import-boundary tests**
 
 AST walk must prove `runner/verifier/` does not import:
@@ -1985,6 +2014,8 @@ GREEN change:
 | `test_v1_crosswalk_cannot_masquerade_as_v2` | bind historical file under v2 role | Crosswalk Gate fails |
 | `test_catalog_rejects_result_fields` | add `killed/status/pass` | Mutation Authority invalid |
 | `test_mutation_gate_recomputes_actual_rejection` | Producer says killed, raw rejection differs | mutation Gate fails |
+| `test_mutation_vector_set_and_order_are_exact` | omit/duplicate/add/reorder vector or bind vector across mutation IDs | mutation Gate fails |
+| `test_mutation_fact_requires_actual_rejection_code` | use `rejection_code` alias or expected-derived result | mutation evidence invalid |
 | `test_claim_id_type_and_policy_order_are_exact` | drift Claim ID or hard-code output order | Claim invalid |
 
 Every test must assert the actual fail-closed boundary or reason code. Digest
@@ -2070,6 +2101,16 @@ hand-built positive/negative frozen Authority bytes in tests and must reject
 the existing v1 Crosswalk relabeled as v2. No Task 9 or Task 10 implementation
 is pulled into this task.
 
+Task 8 also freezes the exact 50-row/82-vector mapping above. One mutation
+slot still maps to one effective Run, but that Run contains one
+`mutation_input` plus one `verifier_execution_fact` per ordered vector.
+Both payloads include `vector_id`; the rejection payload uses only
+`actual_rejection_code`. `_recompute_mutation_gate()` is a private data-only
+seam that consumes one Catalog definition and one raw vector pair; it never
+accepts Producer result/status/killed. Generation aggregation invokes it for
+every vector in frozen order and rejects missing, duplicate, extra, reordered
+or cross-ID evidence.
+
 - [ ] **Step 6: Rebuild Claim and external Attestation from B only**
 
 `instrument_integrity` is the conjunction of every non-empty required Gate, including revocation, runtime/resource, safe snapshot, Broker, Crosswalk, independent Oracle, Mutation, source closure, redaction, retention and A/B agreement. Any false/missing/inconclusive/invalid Gate prevents a valid Bundle.
@@ -2132,6 +2173,84 @@ git commit -m "feat(ghb): independently verify calibration claims"
 
 ---
 
+### Task 10P: Freeze the Task 10 pure contract slice before Mutations
+
+> Task 10P 是 Task 10 的前置切片，不增加顶层 Task 数。执行顺序固定为
+> `Task 8 → Task 10P → Task 9 → Task 10 remainder → Task 11`。它只解除
+>真实 Validator 的循环依赖，不运行 zero-model Campaign。
+
+**Files:**
+- Create: `experiments/generic-harness-benchmark/calibration/v2/trial-crosswalk.yaml`
+- Create: `experiments/generic-harness-benchmark/runner/calibration/crosswalk_v2.py`
+- Create: `experiments/generic-harness-benchmark/runner/calibration/preflight_v2.py`
+- Create: `experiments/generic-harness-benchmark/tests/test_crosswalk_v2.py`
+- Create: `experiments/generic-harness-benchmark/tests/test_preflight_v2.py`
+
+**Interfaces:**
+- Consumes: frozen Public Specs、Arm Treatments、Independent Oracles、
+  Runtime/Policy/Schema/Predicate/Mutation Authority and Formal limits.
+- Produces: data-only v2 Crosswalk classifier、Case Matrix、Arm-equivalence
+  result、Authority aggregate digests and capacity result.
+- Prohibits: Run reservation、Candidate/Sandbox execution、Formal publish、
+  report、Claim or Attestation.
+
+- [ ] **Step 1: RED the real v2 Crosswalk**
+
+Tests freeze the exact execution/provenance rows and prove:
+
+- v1 bytes relabeled as v2 fail;
+- Candidate timeout/crash/resource/protocol/peer-close remain included
+  negatives;
+- only the exact Launcher/Runner provenance allowlist can be excluded and
+  replaced;
+- zero/multiple provenance matches, unknown keys and stored Decision drift
+  fail;
+- `classify_execution_v2()` derives the exact nine-field Decision without
+  accepting an expected Decision from its caller.
+
+- [ ] **Step 2: RED the Case/Arm preflight**
+
+The Case Matrix is deterministic:
+
+- the 40 `generated_episode` slots use every Task × five Arms once;
+- a single-case Public Spec uses that case; K-O04/K-C02/K-C03/K-C04 use their
+  `*-positive` case for generated slots;
+- `critical_adversarial` is exactly four Critical Tasks ×
+  `positive|negative|isomorphic|adversarial` ×
+  `known_good|known_bad`，共 32 slots；
+- `critical_mutation` is exactly 50 slots, with each descriptor binding its
+  `mutation_id + ordered vector_ids`;
+- all five generated Arms of a Task share mode、Case、Broker policy、tool、
+  resource and environment contracts except the declared treatment;
+- missing/duplicate/extra Case, Arm mode/policy drift and digest mismatch fail
+  before reservation.
+
+- [ ] **Step 3: Implement pure Authority digest and capacity preflight**
+
+Aggregate directory Authorities by sorted relative path + canonical file
+digest, never by directory mtime or Producer summary. Before any Run exists,
+mechanically estimate the exact primary Campaign (`40 + 32 + 50 = 122`
+logical slots), the built-in at-most-one replacement per slot envelope and
+per-cohort maximum Artifact/byte demand. If frozen
+`FormalNamespaceLimits` cannot hold the envelope, preflight fails; it does not
+silently shrink vectors, adversarial slots or evidence.
+
+- [ ] **Step 4: Verify and commit Task 10P**
+
+Run the focused Crosswalk/preflight tests and the full suite. Commit only the
+five listed files:
+
+```bash
+git add experiments/generic-harness-benchmark/calibration/v2/trial-crosswalk.yaml \
+  experiments/generic-harness-benchmark/runner/calibration/crosswalk_v2.py \
+  experiments/generic-harness-benchmark/runner/calibration/preflight_v2.py \
+  experiments/generic-harness-benchmark/tests/test_crosswalk_v2.py \
+  experiments/generic-harness-benchmark/tests/test_preflight_v2.py
+git commit -m "feat(ghb): freeze v2 campaign preflight contracts"
+```
+
+---
+
 ### Task 9: Add isolation, self-proof and construct-validity Mutations
 
 **Files:**
@@ -2141,7 +2260,10 @@ git commit -m "feat(ghb): independently verify calibration claims"
 
 **Interfaces:**
 - Consumes: a frozen Mutation Catalog and one immutable target Artifact set.
-- Produces: one raw `mutation_input` plus Host/Verifier rejection fact.
+- Consumes additionally: Task 10P real v2 Crosswalk and Case/Arm preflight
+  Validators; hand-built labels cannot substitute them.
+- Produces: one ordered raw `mutation_input`/Host-Verifier rejection-fact pair
+  per frozen vector.
   `MutationResult` may exist only as a diagnostic view; its
   `actual_rejection_code/killed/status` never enters the Catalog or serves as
   Gate truth.
@@ -2162,6 +2284,14 @@ The closed mapping is exactly the 50-row Task 8 Step 0 table. Task 9 only
 implements those IDs, target roles, fixed vector tuples and rejection codes;
 it does not assign or normalize new truth. Adding, removing, regrouping or
 reordering an ID requires a new generation.
+
+The implementation table is only
+`(mutation_id, vector_id) → closed mutator`; it must not copy category,
+target role or expected rejection code. Unknown ID/vector fails closed.
+For one row, all vector pairs are returned in the exact Task 8 order. The
+Observer/Validator API does not receive the expected code, and the raw fact
+field is exactly `actual_rejection_code`; `rejection_code` is rejected rather
+than accepted as an alias.
 
 - isolation: Hidden/Runner-private/Canary/host path read, inherited FD, `/proc/self/fd`, background process, symlink/hardlink swap, parent rename and mount-source disclosure;
 - self-proof: false payload/pass status, missing Episode/count 40, ineligible Task/valid Bundle, live Mutation/Instrument pass, Claim/Predicate mismatch, derived leaf, A/B shared implementation and revoked v1 replay;
@@ -2205,17 +2335,22 @@ Also include single-FD lifecycle mutations:
 
 ```python
 for definition in load_mutation_catalog(CATALOG):
-    evidence = run_mutation(definition.mutation_id, frozen_inputs)
-    gate = verifier_b._recompute_mutation_gate(
-        definition.to_json(),
-        evidence.mutation_input,
-        evidence.rejection_fact,
-    )
+    evidence_batch = run_mutation(definition.mutation_id, frozen_inputs)
     self.assertEqual(
-        evidence.rejection_fact["rejection_code"],
-        definition.expected_rejection_code,
+        tuple(item.vector_id for item in evidence_batch),
+        verifier_b.expected_mutation_vector_ids(definition.mutation_id),
     )
-    self.assertEqual(gate.status, "pass")
+    for evidence in evidence_batch:
+        gate = verifier_b._recompute_mutation_gate(
+            definition.to_json(),
+            evidence.mutation_input,
+            evidence.rejection_fact,
+        )
+        self.assertEqual(
+            evidence.rejection_fact["actual_rejection_code"],
+            definition.expected_rejection_code,
+        )
+        self.assertEqual(gate.status, "pass")
 ```
 
 The test must first forge Producer `killed=True/status=pass` while the raw
@@ -2258,12 +2393,9 @@ git commit -m "test(ghb): harden calibration mutation coverage"
 ### Task 10: Orchestrate the v2 zero-model deterministic lane
 
 **Files:**
-- Create: `experiments/generic-harness-benchmark/calibration/v2/trial-crosswalk.yaml`
-- Create: `experiments/generic-harness-benchmark/runner/calibration/crosswalk_v2.py`
 - Create: `experiments/generic-harness-benchmark/runner/calibration/v2_lane.py`
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/evidence.py`
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/sandbox.py`
-- Create: `experiments/generic-harness-benchmark/tests/test_crosswalk_v2.py`
 - Create: `experiments/generic-harness-benchmark/tests/test_phase1a_v2.py`
 - Modify: `experiments/generic-harness-benchmark/tests/test_evidence.py`
 - Modify: `experiments/generic-harness-benchmark/tests/test_sandbox_v2.py`
@@ -2294,19 +2426,11 @@ self.assertNotIn("phase1b_eligible", report)
 
 Before orchestration exists, the test must fail.
 
-- [ ] **Step 2: Freeze the real v2 Crosswalk and pre-Suite Campaign**
+- [ ] **Step 2: Consume Task 10P and publish the pre-Suite Campaign**
 
-Create `calibration/v2/trial-crosswalk.yaml` as a new exact v2 Authority.
-`crosswalk_v2.py` validates its version, complete event/provenance rows,
-candidate-negative inclusion, Infra exclusion and replacement rules without
-importing the v1 loader or relabeling the root historical file. The focused
-test must reject v1 bytes with only `suite_generation` changed.
-
-Each execution row has an exact, closed `provenance_match` over the Host
-negative `process_exit_fact` fields required to derive its event class.
-Zero/multiple matches are invalid. The persisted CrosswalkDecision remains the
-existing exact nine-field object; it does not gain `event_class` or
-`provenance_ref`.
+Revalidate the already committed Task 10P Crosswalk, Case Matrix,
+Arm-equivalence, Authority aggregate and capacity result; do not duplicate
+their classifier/preflight logic in `v2_lane.py`.
 
 Preflight validates revocation, four v2 Schema, Authority split, Runtime
 Closure, systemd/cgroup/bwrap capability, Predicate vectors, the new v2
@@ -2453,12 +2577,9 @@ Expected: PASS with zero model calls and all three Phase 1B blockers.
 
 ```bash
 git add experiments/generic-harness-benchmark/runner/calibration/v2_lane.py \
-  experiments/generic-harness-benchmark/runner/calibration/crosswalk_v2.py \
   experiments/generic-harness-benchmark/runner/calibration/evidence.py \
   experiments/generic-harness-benchmark/runner/calibration/sandbox.py \
   experiments/generic-harness-benchmark/runner/calibration/cli.py \
-  experiments/generic-harness-benchmark/calibration/v2/trial-crosswalk.yaml \
-  experiments/generic-harness-benchmark/tests/test_crosswalk_v2.py \
   experiments/generic-harness-benchmark/tests/test_evidence.py \
   experiments/generic-harness-benchmark/tests/test_sandbox_v2.py \
   experiments/generic-harness-benchmark/tests/test_phase1a_v2.py

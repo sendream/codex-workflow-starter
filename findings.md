@@ -55,6 +55,7 @@
 | P-F44 | Task 7 初稿即使 358/358 全绿，仍可由单 Gate 误发 `instrument_integrity`、跨 Case 重贴 Snapshot、向 RPC 注入 Broker leaf、让合法 completed 事件 selector 冲突、篡改 leaf metadata 而摘要不变，以及用空 Registry 执行本地 Predicate；首轮修复后又可把真实 dirty execution 复制成 clean 对象，或在 Sandbox close 失败前保留已构造 Bundle。 | `ac75b3b/f89c082` 独立审查、三路范围/Assurance 审核；25+1 RED、两阶段 lifecycle 33 RED；最终 focused 88/88、主线程 full 370/370 | `0162160` 关闭 Claim/leaf/Broker/Registry 六项；`a1f67d0` 以 exact issuance seal、Pending capture、SessionCloseFact 和 clean-close barrier 关闭来源/时序漏洞；原 reviewer 最终 APPROVED |
 | P-F45 | Task 8 即使修复后 403/403 全绿，仍可用单 Run/任意 Gate、未杀死 Mutation、被撤销 v2 或 placeholder Runtime 获得 Attestation；同时所有 Gate×Run 的笛卡尔积没有可执行 applicability，且 Evidence 层错误拒绝合法 excluded/replacement。 | `b51a0d1/cfdc9dd` 两轮独立审查；原 reviewer 的真实 Attestation/Closure 复现；Assurance 与 scope/cost 两路 blocker reviewer 交叉核验 | Task 4A 单 FD协议不变；Hardening 新增 §3.2.4、§5.7、§7.4 和 §9.1.1，Policy 内嵌 pre-Suite logical slots 与 exact Generation Gate；Tasks 8–10 按新 RED 矩阵继续 |
 | P-F46 | 9 字段 CrosswalkDecision 只保存派生结论；若 excluded source 没有同 Run 原始失败事实，Producer 可把 Candidate failure 伪装成 Infra 并获取 replacement，Verifier B 无法独立重算。 | Task 8 Batch 5 RED 设计阻塞；Assurance 与 scope/cost 两路多 Agent 复核 | 不改 Decision/Schema/leaf/Authority；复用 Host-owned negative `process_exit_fact` 普通 Run Artifact，B 按 `raw fact → v2 provenance row → event class → 9-field Decision` 重算；Task 8 手工 Fixture，Task 10 实现 exact Session-issued Producer |
+| P-F47 | 50-row Mutation 表未冻结 row 内 vector，Task 8 又只接受每 Run 一对证据；Task 9 的 Crosswalk/Arm-policy vectors 还依赖 Task 10 才有的真实 Validator，直接执行会造成 subset 自证和 9→10 循环。 | Task 9/10 两路预审 + Task 8 实现者接口复核 | 保持 50 rows/slots，冻结 82 ordered vectors 并在同 Run 逐对重算；把 Task 10 纯 Crosswalk/Case-Arm/capacity 合同拆为 10P 前置，之后再实施 Task 9 |
 
 ## Decisions
 
@@ -78,6 +79,7 @@
 | P-D16 | Task 7 的 Snapshot 采用 runtime-only 两阶段 `RAN capture → CLOSED-clean finalize`；单 Case 的两类支持 Claim 均 fail-closed，完整正向 Gate 合取只由 Task 8 独立重算。 | 防止把执行复制、后置 close failure 或 A 侧自报变成资格证据，同时不把 Formal 发布和 Attestation 提前到 Evidence 层。 |
 | P-D17 | Task 8 applicability 只进入既有 Instrument Policy 的 `campaign_requirements`，以无未来 `run_id` 的 logical slot 和 reservation descriptor 映射；六个 Generation Gate 由 B 固定，completed/included/excluded/replacement 单独建模。 | 关闭 Producer 缩小合取、空 Gate 真空通过和合法 Infra replacement 被误拒，同时不新增 leaf、Authority、Schema、FD、DSL 或 v2.5。 |
 | P-D18 | replacement provenance 复用既有 `process_exit_fact` 的负向 exact payload，并作为 source Run 的普通 Artifact；CrosswalkDecision 保持 9 字段，Task 10 的 Host builder 不接受调用方自填 failure。 | 同时满足原始 Host 证据、低迁移成本与单 FD/四 Schema/六叶子冻结边界；正常无替换 Campaign 不增加运行税。 |
+| P-D19 | Mutation Campaign 固定 50 logical slots/82 vectors；Task 10P 是 Task 10 的纯合同切片而非新增顶层 Task，执行顺序改为 8→10P→9→10 remainder→11。 | 既逐向量保留真实拒绝证据，又避免 82 个 Run/文件和 Task 9 手工伪造 Crosswalk/Arm 判定；不新增 Schema、Authority、leaf 或模型调用。 |
 
 ## External Evidence Check
 

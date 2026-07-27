@@ -8,7 +8,7 @@
 - Phase 1A v2 implementation: `task-8-verifier-b`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 按 2026-07-27 Campaign/provenance 勘误继续 Task 8 TDD；B 从 Host negative `process_exit_fact` 重算 v2 Crosswalk/Decision，Task 9 继续阻塞。
+- Next Action: 完成 Task 8 provenance + 82-vector Gate；随后执行 Task 10P 纯合同切片，再进入 Task 9。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | in_progress | Tasks 0–7 complete；Task 8 Campaign/Authority 批次已转绿，replacement raw provenance 阻塞经两路多 Agent 收敛为复用 negative `process_exit_fact`；继续 Task 8 TDD |
+| implementation | in_progress | Tasks 0–7 complete；Task 8 正关闭 replacement raw provenance 与 50-row/82-vector Gate；Task 10P 已前置解除 Task 9 真实 Validator 循环 |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 
@@ -106,6 +106,7 @@
 | Task 8 blocker multi-agent review | pass | Assurance 与 scope/cost 两路一致：Task 4A 不变；不新增 leaf/Authority/Schema/DSL；用 Policy logical slots、B-owned Generation Gates、Authority exact semantics 和 replacement Run 代数窄修 |
 | Task 8 campaign amendment | pass | Hardening §3.2.4/§5.7/§7.4/§9.1.1 与计划 Tasks 8–10 已同步；下一步按 reviewer RED 矩阵实现 |
 | Task 8 replacement provenance amendment | pass | 不改 9 字段 Decision、Schema、leaf 或单 FD；Host negative `process_exit_fact` 作为同 Run 原始 provenance，B 独立重算 v2 row/event/Decision；Task 10 实现 exact Session-issued Producer |
+| Task 9/10 dependency review | pass | 两路只读预审 + Task 8 实现接口复核一致：50 rows 下冻结 82 vectors；Task 10P 先落真实 Crosswalk/Case-Arm/capacity 合同，再实施 Task 9 |
 
 ## Requirement Reconciliation
 
