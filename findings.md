@@ -60,6 +60,7 @@
 | P-F49 | 原顺序 `8→10P→9` 存在 Authority 循环：10P 要消费 50-row Mutation Catalog，而该 Catalog 到 Task 9 才创建；同时“122 个 slot 各可 replacement”仅条目下界就超过 Formal root 的 1024-entry 上限。 | Task 9/10 readiness 与 Assurance 两路独立只读复核；按 reservation/crosswalk/index、82×2 Mutation evidence 和 replacement source 的保守下界重算 | 不新增顶层任务或 Schema：拆成 9A Catalog→10P→9B executor；冻结 generation-global replacement=1，第二次独立 Infra 故障使 generation inconclusive；Task10P 按精确条目/字节公式 fail-closed |
 | P-F50 | `a431fa1` 的 441/441 回归仍无法证明 exact Runtime/Source 语义：攻击者把 Host-root mount 与 argv 一起重编可通过；重算 outer aggregate/descriptor 后，畸形 candidate input、错误 critical gate 等内层 Source 漂移也可通过。A candidate 还少 descriptor/Authority tree/predicate expression，组合图 Predicate 和全局 slot block 顺序存在 A/B 分歧。 | 两路 scoped review 独立复现 `/ -> /host-root`；第二路复现 `critical_gate=false`、`read_hidden_oracle` + 陈旧 inner digest 及 mutation block 前移；主线程复现 extra-root-bind ACCEPTED | Task 8 继续 RED→GREEN：Runtime mount/tool topology 从 binding 独立重建并 exact equality；B 独立解析内层 Source；A candidate 补全显式绑定；A/B 拒绝嵌套缺图和全局顺序漂移 |
 | P-F51 | `0a82ebc` 已关闭 P-F50 主体，但私有 Runtime 语义仍可把 `/` 或 `/etc/passwd` 伪装为新增 library，并在同步重签 Runtime/Suite/Authority 后形成自洽的新 generation；固定 held Suite 会拒绝，因此它不是 Candidate 穿透，却暴露了预冻结配置漂移和 helper 误用边界。 | readiness 全链重签复现；assurance 按 held Suite/Host TCB 边界判定原提交可接受；Task 8 final TDD 首次 4 methods 产生 15 个 RED | `89114d9` 要求 Runtime bytes 精确绑定 held Suite digest，限制 file/tree 到规范系统根并 strict 校验 runtime/tool/stdlib nested keys；`/`、`/etc`、repo 与 `.agent-state` 均拒绝，不硬编码动态 library 全表；两路最终复审 APPROVE |
+| P-F52 | Task 9A 初版的 Catalog、50/82 truth 和范围均正确，但 JSON `2.0` 与整数 `2` 在 Python 中数值相等，导致 loader、Evaluator A、Verifier B 三条 Catalog parser 接受错误的 `schema_version` 类型。 | readiness 自写反例；三条独立 TDD 首次精确 3 failures | `22c6e83` 三处统一要求 `type(schema_version) is int and schema_version == 2`；full 455/455，两路最终复审 APPROVE |
 
 ## Decisions
 
@@ -88,6 +89,7 @@
 | P-D21 | Task 9 拆为 9A/9B checkpoint，执行顺序改为 `8→9A→10P→9B→10→11`；全局 replacement 预算固定为 1。 | 解除 Catalog/Validator 循环；不提高 Formal root 上限，不为罕见 Infra 重跑预留 122 份流程税，并防止选择性重试掩盖不稳定环境。 |
 | P-D22 | “exact argv/source digest”必须解释为对独立冻结语义的精确验证，而不是对调用方同时改写后的声明做自洽检查。 | 同步修改 mount+argv 或 inner+outer digest 会绕过仅做摘要闭包的实现；Verifier B 必须持有独立解析与 expected topology，A/B canonical candidate 必须覆盖规格列出的全部绑定。 |
 | P-D23 | Runtime 最终门采用“Task 2 live Host discovery + Suite 完整 Closure digest + Verifier B 安全形状/内部 exactness”三层合同；不在 B 硬编码当前机器动态库全表，也不把恶意 Host TCB 重新签发安全系统根内任意 Closure 纳入威胁模型。 | 既阻断 Candidate/配置漂移和明显越权路径，又避免把项目所有者误当攻击者、把 Host 差异固化为代码常量或引入新 Schema/Authority。 |
+| P-D24 | Catalog `schema_version` 在 loader、Evaluator A 与 Verifier B 三条独立链均采用 exact integer，而不是宽松数值相等。 | 让三条 Authority 路径共享同一可观察语义而不共享实现，防止 `2.0` 等 JSON 类型漂移形成旁路。 |
 
 ## External Evidence Check
 
@@ -99,7 +101,7 @@
 ## Deferred Risks
 
 - Task 1 formal directory layout 暂停：同 UID Host tamper 威胁与无特权目录 API 不相容。
-- Tasks 0–8 已完成；Task 8 最终提交 `89114d9` 以 447/447 全量回归和两路 scoped APPROVE 关闭 P-F50/P-F51。当前进入 Task 9A，仅冻结 data-only Catalog，Task 10P/9B/10/11 继续按门推进。
+- Tasks 0–8 与 Task 9A 已完成；Task 9A 以 `aa7a36b/22c6e83`、455/455 全量回归和两路 scoped APPROVE 冻结 50-row/82-vector data-only Catalog。当前进入 Task 10P；9B/10/11 继续按门推进。
 - Workspace file-count Host monitor 是本地实验控制，不构成恶意内核或完整 DoS 保证。
 - 四个 Critical Oracle 的 I2 复核仍未发生。
 - Evaluator/Verifier/Sandbox/其余 Task 未获得组织独立审阅，因此全局 M0 固定为 false。

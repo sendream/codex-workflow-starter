@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–8 complete；Task 8 最终以 `89114d9` 关闭 Runtime/Suite、Source、A/B Candidate、组合图和全局 122-slot 语义，两路 scoped review 均 APPROVE；当前进入 9A→10P→9B→10→11 |
+| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–8 与 Task 9A checkpoint complete；`aa7a36b/22c6e83` 冻结 50-row/82-vector Catalog，并以两路 scoped APPROVE 关闭三条 parser 的 exact-int 语义；当前进入 10P→9B→10→11 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -120,6 +120,8 @@
 | task-8-fix-round-2-rereview | `28d03a9` | block | 432/432 仍未覆盖 exact 32 adversarial、Runtime argv 完整闭包、A/B canonical result 与 source semantic Authority；实际可用 90 Runs 或额外 Host root bind 到达 Attestation | 三路复核后冻结 §3.2.5/Task 8 Step 5A；继续同 Task TDD，不进入 Task 10P |
 | task-8-fix-round-3-rereview | `0a82ebc` | split | 444/444；Source、Candidate、组合图和全局顺序已关闭；一侧按 held Suite/Host TCB 边界 APPROVE，另一侧复现重签 Suite 后伪 library Runtime 扩权 | 采用不扩展威胁模型的 scoped correctness 修复：绑定完整 Runtime digest、拒绝明显越界系统路径并 strict nested keys |
 | task-8-fix-round-4-rereview | `89114d9` | approve | RED 4 methods/15 failures；targeted 6/6、Verifier 71/71、full 447/447；两路复审确认重签 `/`、`/etc`、repo source 与 nested drift 均拒绝，正向动态 closure 不被硬编码 | Task 8 complete；恶意 Host TCB 对安全系统根内新 Closure 的重签仍是显式 out-of-scope；进入 Task 9A |
+| task-9a-catalog-review | `aa7a36b` | needs-fixes | exact 50 rows/82 vectors、三文件 data-only 范围均正确；一侧复审发现 JSON `schema_version=2.0` 可沿 loader/A/B 三条数值等值路径通过 | 原实现代理以三条独立 RED 做 exact-int scoped fix |
+| task-9a-exact-int-rereview | `22c6e83` | approve | RED 3 failures；targeted 3/3、focused 108/108、full 455/455；两路复审确认 Catalog 与 API 无漂移 | Task 9A complete；Task 10P ready |
 
 ## Final Evidence Ledger
 
@@ -135,4 +137,4 @@
 
 ## Next Action
 
-执行 Task 9A：仅冻结 data-only 的 50-row/82-vector Mutation Catalog、loader 和 literal exact mapping；不实现 mutator/result，不提前消费 Task 10P。完成 TDD 与独立复核后进入 `10P→9B→10 remainder→11`，Phase 1B 和模型 Trial 继续禁止。
+执行 Task 10P：消费已冻结的 Task 9A Catalog，落地 data-only v2 Crosswalk、Case/Arm preflight 与 Formal Campaign 精确容量计算；不运行 Mutation、不生成正式 Suite/Claim/Attestation。完成 TDD 与独立复核后进入 `9B→10 remainder→11`，Phase 1B 和模型 Trial 继续禁止。

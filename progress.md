@@ -5,10 +5,10 @@
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
 - Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
-- Phase 1A v2 implementation: `task-9a-mutation-catalog`
+- Phase 1A v2 implementation: `task-10p-contract-preflight`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 执行 Task 9A，只冻结 50-row/82-vector data-only Mutation Catalog；通过复核后执行 Task 10P。
+- Next Action: 执行 Task 10P，落地 v2 Crosswalk、Case/Arm preflight 与精确容量合同；通过复核后进入 Task 9B。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | in_progress | Tasks 0–8 complete；Task 8 `89114d9` 经两路 scoped review APPROVE；当前按 `9A→10P→9B→10→11` 推进 |
+| implementation | in_progress | Tasks 0–8 与 Task 9A complete；`aa7a36b/22c6e83` 经两路 scoped review APPROVE；当前按 `10P→9B→10→11` 推进 |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 
@@ -36,7 +36,7 @@
 | `task_plan.md` | replace active state | 新 plan-only Requirement/Scenario/Verification |
 | `findings.md` | replace active findings | 合并审核判断、实施决策和剩余风险 |
 | `progress.md` | replace active progress | 记录计划产出与未授权边界 |
-| `experiments/generic-harness-benchmark/` | authorized implementation | Tasks 0–8 完成；Task 9A 启动；9B/10/11 仍在逐任务 TDD 与独立审查门后顺序执行 |
+| `experiments/generic-harness-benchmark/` | authorized implementation | Tasks 0–8 与 Task 9A 完成；Task 10P 启动；9B/10/11 仍在逐任务 TDD 与独立审查门后顺序执行 |
 
 ## Validation
 
@@ -113,6 +113,8 @@
 | Task 8 semantic fix round 3 | needs-fixes | `a431fa1`；implementer focused 109/109、full 441/441，主线程 targeted 9/9、full 441/441；两路 scoped review 仍复现 self-consistent Runtime mount 扩权与 Source 内层漂移，进入 P-D22 fix round |
 | Task 8 semantic fix round 4 | needs-fixes | `0a82ebc`；focused 112/112、冻结源 full 444/444；Source/Candidate/Graph/122-order 已闭合，但 readiness 复现重签 Suite 后伪 library Runtime 扩权 |
 | Task 8 final Runtime binding fix | pass | `89114d9`；RED 4 methods/15 failures，targeted 6/6、Verifier 71/71、full 447/447；两路 scoped review APPROVE，Task 8 complete |
+| Task 9A Catalog implementation | needs-fixes | `aa7a36b`；RED 7、focused 7/7、full 454/454；50 rows/82 vectors 与 data-only 范围正确，复审发现 `schema_version=2.0` 等值绕过 |
+| Task 9A exact-int fix | pass | `22c6e83`；三条 parser RED 3 failures、targeted 3/3、focused 108/108、full 455/455；两路 scoped review APPROVE，Task 10P ready |
 
 ## Requirement Reconciliation
 
