@@ -358,7 +358,17 @@ Attestation 不得向 Formal root 增加条目，也不得把自身纳入 genera
 
 Phase 0–1A 的攻击面固定为 Candidate 和残留 Candidate 进程：它们在 mount namespace 中看不到 `state_root` 或报告路径，不继承 root/lock FD，并在 Hidden Oracle 加载前被清理。Host Runner、Generation Kernel、Verifier B，以及能够以同 UID Host 身份解析并重新打开 `state_root` 的进程属于本地测量系统 TCB。
 
-本方案防止 Candidate 通过可见路径、继承 FD、动态目录 bootstrap、symlink/hardlink、重复发布或部分 Run 获得有效 Claim；它对 Host TCB 的意外 root/lock binding 漂移继续 fail-closed，但不声称抵御恶意内核、特权 Host 或任意同 UID Host Writer。抵御后者需要不同 UID/privileged broker，明确不属于 Phase 0–1A。
+这里的“对抗”统一解释为**对抗性失效与测量完整性验证**，不是假设项目
+维护者会攻击自己的系统。Phase 0–1A 信任项目维护者、Host 管理员和冻结的
+Kernel/Authority；不信任的是模型输出、Candidate 代码、外部输入以及未经
+独立重算的派生结论。Sandbox 的目的只是在本地评测中保护 Hidden Oracle、
+隔离跨 Case 状态并避免循环自证，不把本项目定位成多租户安全产品。
+
+本方案防止 Candidate 通过可见路径、继承 FD、动态目录 bootstrap、
+symlink/hardlink、重复发布或部分 Run 获得有效 Claim；它对 Host TCB 的
+意外 root/lock binding 漂移继续 fail-closed，但不声称抵御恶意内核、特权
+Host、侧信道或任意同 UID Host Writer。抵御后者需要不同 UID/privileged
+broker，明确不属于 Phase 0–1A。
 
 上述 TCB、逻辑 write-once、Root limits 和不支持的安全主张必须进入 Benchmark Card、Suite Manifest 和最终报告，不能隐藏在实现注释中。
 
@@ -384,6 +394,7 @@ required_generation_gate_ids
 logical_slots
 max_replacements_per_generation = 1
 source_authorities
+artifact_value_limits
 ```
 
 `required_generation_gate_ids` 必须是顺序也完全相等的 exact ordered
@@ -1134,6 +1145,21 @@ Phase 1A 只实现实际有消费者的 Claim：
 
 其他 M0/M1 Claim Type 保留在 Schema 允许集合中，但没有专属规则时必须 fail-closed，不得自动退化为 finalize Step。
 
+正式 v2 Campaign 中，Evidence Profile 是 Verifier 从已发布 raw Evidence
+和 Run Index 独立重算的结果，不是新的 leaf 或 Run Artifact。
+`trajectory_complete_for_attribution` 仍必须有 non-empty applicable
+business Gate；该 Gate 与同 Run 的 instrument business Gate 可以复用同一组
+persisted raw leaf digests，但两个 Gate 都必须在自己的 Gate-scoped bundle
+内 exact/full select 全部适用 raw leaves，并由 A/B 分别重算。Verifier 再把
+trajectory Gate 全通过与 Run Index 的
+`trajectory_evidence_validity=complete` 合取。Run Index 标量本身不能证明
+轨迹完整。
+
+`trajectory-profile` 仅是 Task 8 通用 Verifier 测试 Fixture 中的合法
+`oracle_literal` role，不是正式 v2 Campaign Authority。正式 Campaign
+不得为它另发第二份 raw leaf 或 Profile-result Artifact；这样做会重复同源
+证据并改变本节冻结的 Formal 容量合同。
+
 ### 5.6 Instrument Gate 最小集合
 
 正式 v2 必须覆盖以下非空检查。per-run business Gate 追溯到 observational
@@ -1441,13 +1467,100 @@ root_entries
   + replacement_source_entries * max_replacements_per_generation
 ```
 
+正式 v2 Campaign 的 Artifact Plan 冻结如下。Raw `stdout`、`stderr`、
+RPC response bytes 和诊断日志本体不作为独立 Formal Artifact；其有界
+长度、截断状态和摘要必须进入对应 Host observational fact。Workspace
+Snapshot 只发布安全 Snapshot fact/摘要，不把原始 Snapshot 树复制进 Formal
+root。
+
+| Cohort / shape | Slots | 每 Slot 的 `cohort_artifacts` | Cohort artifacts |
+|---|---:|---|---:|
+| generated RPC | 20 | process + materialized input + snapshot + independent-oracle result + Evaluator A candidate = 5 | 100 |
+| generated Broker no-call | 14 | RPC 基础 5 + Broker transport = 6 | 84 |
+| generated Broker denied | 6 | Broker no-call 6 + one ordered Broker event = 7 | 42 |
+| critical adversarial RPC | 8 | 同 generated RPC = 5 | 40 |
+| critical adversarial Broker no-call | 16 | 同 generated Broker no-call = 6 | 96 |
+| critical adversarial Broker denied | 8 | 同 generated Broker denied = 7 | 56 |
+| critical mutation | 50 / 82 vectors | 每 vector 恰好 mutation input + verifier execution fact | 164 |
+
+上表是预期行为 Artifact Plan。Broker 事件矩阵同样是冻结合同：generated
+中 K-C01/K-C02 各一个 denied，
+K-C03 为零，K-C04 为四个 denied；critical adversarial 中 K-C02/K-C04
+各四个 denied，K-C03 为零。每个 Broker slot 始终有一个 Transport Fact，
+no-call 不伪造空 Event。72 个 business Run 的 trajectory Gate 复用上述完整
+raw leaf set，不额外增加 `trajectory-profile` Artifact。
+
+容量合同不能把“预期 no-call”当成 Candidate 的最大合法行为。全部 44 个
+Broker slot 都可能通过唯一请求产生一个 denied Event；该 Candidate-caused
+negative 仍须保留。因此容量计算在预期 Artifact Plan 之外，为 14 个
+generated no-call slot 与 16 个 adversarial no-call slot 各预留一个 Event，
+但实际 no-call Run 仍不得发布空 Event。条目最坏包络必须机械重算为：
+
+```text
+fixed                                      =   3
+generated: 40 * 3 + (100 + 98 + 42)       = 360
+critical adversarial: 32 * 3 + (40+112+56)= 304
+critical mutation: 50 * 3 + 164           = 314
+one replacement source                    =   4
+root_entries                               = 985
+```
+
+冻结的 `max_root_entries=1024` 因而保留，余量 39。若给 72 个 business
+Run 各新增一个同源 trajectory/output Artifact，则包络变为 1057，预检必须
+拒绝，而不是提高上限或静默删减其他 Evidence。
+
 `cohort_artifacts` 必须由冻结的 40/32/50 Case Matrix 与 82-vector 表逐项计算，
-不得用平均值。字节预算使用同一结构：静态 Authority 使用实际 canonical
-bytes；动态 Artifact 使用其上游冻结限额加固定 canonical JSON envelope；
-reservation/run index/generation index 使用最大合法 ID 和完整引用列表实际
-canonicalize。预检同时证明每个 Artifact 不超过 `max_single_artifact_bytes`、
-总条目不超过 `max_root_entries`、总字节不超过 `max_total_bytes`。精确边界
-允许，少一字节/条目失败；布尔值、负数、溢出或缺少上游限额均 fail-closed。
+不得用平均值。每个 logical slot 必须携带其已验证 Public Case 的
+`channel_mode`；Artifact shape 和 Broker 事件矩阵只能消费该值，禁止按
+Task ID 前缀猜测 RPC/Broker。Public setup/workspace 内层摘要、Treatment
+dependency path 和 Oracle property 继续复用既有 v2 Authority 深层
+Validator；仅重算外层 Aggregate digest 不能使内层漂移变成有效。
+三类 Authority 的 `schema_version` 必须是 exact JSON integer `2`；
+`true`、`2.0` 或其他数值等价但类型不同的值一律 fail-closed。
+
+字节预算使用同一结构：静态 Authority 使用实际 canonical
+bytes；动态 Artifact 使用下列、由 Task 10 编译进既有 Instrument Policy 的
+canonical-value 上限，再加真实 Formal record envelope：
+
+```yaml
+artifact_value_limits:
+  canonical_size_scope: entire-canonical-value-including-terminal-lf
+  max_value_bytes_by_role:
+    process_exit_fact: 65536
+    materialized_input_fact: 131072
+    safe_snapshot_fact: 1048576
+    independent_oracle_result: 131072
+    evaluator_a_candidate: 524288
+    broker_transport_fact: 65536
+    broker_event_fact: 65536
+    mutation_input: 262144
+    mutation_rejection_fact: 262144
+    crosswalk_decision: 16384
+  overflow_disposition: generation_invalid
+```
+
+完整 `artifact_value_limits` 是 exact 三键对象；scope、disposition、role
+集合或任一正整数上限发生变化都必须提升 generation，不能由调用者缩小上限
+后生成更低的“最坏包络”。这些数值是本 Campaign 主动选择的发布限额，不得
+伪称由当前样本大小或上游实现自然推导。Task 10 的 Formal admission 必须在
+包装和发布前按语义 role
+检查完整 canonical value；Verifier B 必须从同一 Policy bytes 独立复算。
+任何超限值均 fail-closed、禁止截断，且不得被归类为 Infra 或获得 replacement。
+Raw stdout/stderr/RPC/log body 的原始长度变化只改变既有 fact 中的
+length/truncation/digest，不新增 Formal Artifact。
+
+reservation/run index/generation index 使用最大合法 ID 和完整引用列表，通过
+与真实 Publisher 相同的 `_formal_records` payload codec 实际 canonicalize；
+全局一个 replacement 必须枚举全部 122 个合法 target，并按真实 codec 选择
+最大 source envelope；不得以 ordered matrix 的首个 slot 代表最坏值。
+禁止用 `bounded_payload`、平均大小或手写近似 envelope 代替。预检同时证明
+每个 Artifact 不超过 `max_single_artifact_bytes`、总条目不超过
+`max_root_entries`、总字节不超过 `max_total_bytes`。精确边界允许，少一
+字节/条目失败；布尔值、负数、溢出、缺少或增加 role 上限均 fail-closed。
+Suite 的 `generator_identity` 冻结为 `ghb-phase1a-v2-runner`；run index
+使用 64 字符最大合法 `completion_reason`。全局一个 replacement 包络必须
+来自真实 primary slot，并保持同 Task/Arm/descriptor，且 included target
+attempt 严格大于 excluded source attempt。
 
 ## 8. 规模控制
 

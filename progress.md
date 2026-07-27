@@ -5,10 +5,10 @@
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
 - Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
-- Phase 1A v2 implementation: `task-10p-contract-preflight`
+- Phase 1A v2 implementation: `task-9b-mutation-execution`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 执行 Task 10P，落地 v2 Crosswalk、Case/Arm preflight 与精确容量合同；通过复核后进入 Task 9B。
+- Next Action: 执行 Task 9B，按冻结的 50-row/82-vector Catalog 实现真实 mutator/observer；通过复核后进入 Task 10 remainder。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | in_progress | Tasks 0–8 与 Task 9A complete；`aa7a36b/22c6e83` 经两路 scoped review APPROVE；当前按 `10P→9B→10→11` 推进 |
+| implementation | in_progress | Tasks 0–8、Task 9A、Task 10P complete；10P 三路复核无 blocker/major，当前按 `9B→10→11` 推进 |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 
@@ -36,7 +36,7 @@
 | `task_plan.md` | replace active state | 新 plan-only Requirement/Scenario/Verification |
 | `findings.md` | replace active findings | 合并审核判断、实施决策和剩余风险 |
 | `progress.md` | replace active progress | 记录计划产出与未授权边界 |
-| `experiments/generic-harness-benchmark/` | authorized implementation | Tasks 0–8 与 Task 9A 完成；Task 10P 启动；9B/10/11 仍在逐任务 TDD 与独立审查门后顺序执行 |
+| `experiments/generic-harness-benchmark/` | authorized implementation | Tasks 0–8、Task 9A、Task 10P 完成；9B/10/11 仍在逐任务 TDD 与独立审查门后顺序执行 |
 
 ## Validation
 
@@ -115,6 +115,7 @@
 | Task 8 final Runtime binding fix | pass | `89114d9`；RED 4 methods/15 failures，targeted 6/6、Verifier 71/71、full 447/447；两路 scoped review APPROVE，Task 8 complete |
 | Task 9A Catalog implementation | needs-fixes | `aa7a36b`；RED 7、focused 7/7、full 454/454；50 rows/82 vectors 与 data-only 范围正确，复审发现 `schema_version=2.0` 等值绕过 |
 | Task 9A exact-int fix | pass | `22c6e83`；三条 parser RED 3 failures、targeted 3/3、focused 108/108、full 455/455；两路 scoped review APPROVE，Task 10P ready |
+| Task 10P implementation and review | pass | Crosswalk/Preflight/Authority exact-int RED 5 failures；focused 67/67、full 483/483；三路复核确认 985-entry legal-max、122 replacement 枚举和 Task 10 caps handoff，无 blocker/major |
 
 ## Requirement Reconciliation
 

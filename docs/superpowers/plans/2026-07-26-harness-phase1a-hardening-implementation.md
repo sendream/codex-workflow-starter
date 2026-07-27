@@ -2250,7 +2250,9 @@ git commit -m "feat(ghb): independently verify calibration claims"
 - Create: `experiments/generic-harness-benchmark/calibration/v2/trial-crosswalk.yaml`
 - Create: `experiments/generic-harness-benchmark/runner/calibration/crosswalk_v2.py`
 - Create: `experiments/generic-harness-benchmark/runner/calibration/preflight_v2.py`
+- Modify: `experiments/generic-harness-benchmark/runner/calibration/v2_authorities.py`
 - Create: `experiments/generic-harness-benchmark/tests/test_crosswalk_v2.py`
+- Modify: `experiments/generic-harness-benchmark/tests/test_independent_oracles_v2.py`
 - Create: `experiments/generic-harness-benchmark/tests/test_preflight_v2.py`
 
 **Interfaces:**
@@ -2293,6 +2295,14 @@ The Case Matrix is deterministic:
   resource and environment contracts except the declared treatment;
 - missing/duplicate/extra Case, Arm mode/policy drift and digest mismatch fail
   before reservation.
+- Every logical slot carries the `channel_mode` read from its already validated
+  Public Case. Artifact shape and Broker cardinality consume that value; they
+  must never infer RPC/Broker from a Task ID prefix. The frozen shape totals
+  therefore reject a self-consistent but generation-drifted Public mode.
+- Preflight reuses the existing pure v2 Authority validators for Public setup
+  layout/workspace content digests, Treatment dependency paths and Oracle
+  property shape/uniqueness. A shallow outer digest recomputation cannot make
+  stale nested bytes eligible.
 - Task 10P serializes the canonical source aggregates but does not define
   their truth: Evaluator A and Verifier B independently parse the same
   Policy bytes, and B recomputes all 122 slot descriptors.
@@ -2310,16 +2320,66 @@ largest legal reservation/run/generation indexes. If frozen
 `FormalNamespaceLimits` cannot hold the envelope, preflight fails; it does not
 silently shrink vectors, adversarial slots or evidence.
 
+The expected-behavior Artifact Plan and the capacity-only maximum must remain
+separate. Capacity reserves one denied Broker Event for every Broker slot even
+when its expected path is no-call. The resulting envelope is
+`generated=360`, `critical_adversarial=304`,
+`critical_mutation=314`, one replacement source `=4`, fixed entries `=3`,
+and `root_entries=985`. It records raw leaves once even when the instrument
+and trajectory Gates independently reuse the same complete Gate-scoped leaf
+set. `trajectory-profile` remains a Task 8 fixture-only role and is not a
+second production Artifact. Raw stdout/stderr/RPC response/log bodies are
+diagnostic-only outside the Formal root; their bounded length/truncation/digest
+facts remain inside the existing observational leaves. Tests must prove that
+injecting one additional Formal trajectory/output Artifact into each of the
+72 business Runs yields `1057 > 1024` and fails closed. Actual no-call Runs
+still publish no synthetic empty Event.
+
+Task 10P also freezes the ten exact per-role canonical-value limits from
+design §7.5 as part of its capacity result. They are Campaign policy limits,
+not measurements of the current Fixture and not alleged upstream natural
+bounds. Capacity uses a value witness whose canonical byte length is exactly
+the selected limit and the real `_formal_records` payload codec for Artifact,
+reservation, run index and generation index. A focused parity test must compare
+the calculated record size with an entry written by the real Formal publisher;
+escaped and nested JSON values must preserve the same envelope arithmetic.
+`bounded_payload` or a second hand-written record codec is prohibited.
+
+The full three-key `artifact_value_limits` object is exact: missing/extra
+keys, a changed scope/disposition, or even a different positive per-role limit
+fails. The capacity Suite uses the frozen
+`generator_identity=ghb-phase1a-v2-runner`; Task 10 must publish that same
+identity. Every run-index witness uses the maximum legal 64-character
+`completion_reason`. The one replacement envelope must be a semantically legal
+retry of one real primary slot: same Task/Arm/descriptor, excluded source
+attempt lower than its included target attempt. Capacity enumerates all 122
+legal replacement targets with the real payload codec and retains the largest
+source envelope instead of assuming the first ordered slot is maximal.
+
+Public Spec, Arm Treatment and Independent Oracle `schema_version` must have
+exact JSON integer type and value `2`; booleans and numerically equal floats
+such as `2.0` fail before reservation.
+
+Task 10 later compiles the same exact limit map into Instrument Policy and
+enforces it before Formal admission; Verifier B independently rechecks the
+published value against the Policy. Any missing/extra limit, boolean-as-int,
+negative/overflow value or value beyond its semantic role limit makes the
+generation invalid. It is never truncated, classified as Infra, or made
+replaceable. The injected `+72` diagnostic uses a test-only limit parameter
+and must not add an eleventh production role.
+
 - [ ] **Step 4: Verify and commit Task 10P**
 
 Run the focused Crosswalk/preflight tests and the full suite. Commit only the
-five listed files:
+seven listed files:
 
 ```bash
 git add experiments/generic-harness-benchmark/calibration/v2/trial-crosswalk.yaml \
   experiments/generic-harness-benchmark/runner/calibration/crosswalk_v2.py \
   experiments/generic-harness-benchmark/runner/calibration/preflight_v2.py \
+  experiments/generic-harness-benchmark/runner/calibration/v2_authorities.py \
   experiments/generic-harness-benchmark/tests/test_crosswalk_v2.py \
+  experiments/generic-harness-benchmark/tests/test_independent_oracles_v2.py \
   experiments/generic-harness-benchmark/tests/test_preflight_v2.py
 git commit -m "feat(ghb): freeze v2 campaign preflight contracts"
 ```
@@ -2480,11 +2540,17 @@ git commit -m "test(ghb): harden calibration mutation coverage"
 
 **Files:**
 - Create: `experiments/generic-harness-benchmark/runner/calibration/v2_lane.py`
+- Modify: `experiments/generic-harness-benchmark/runner/calibration/_formal_records.py`
+- Modify: `experiments/generic-harness-benchmark/runner/calibration/evaluator_a.py`
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/evidence.py`
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/sandbox.py`
+- Modify: `experiments/generic-harness-benchmark/runner/verifier/verifier_b.py`
 - Create: `experiments/generic-harness-benchmark/tests/test_phase1a_v2.py`
+- Modify: `experiments/generic-harness-benchmark/tests/test_evaluator_a_v2.py`
 - Modify: `experiments/generic-harness-benchmark/tests/test_evidence.py`
+- Modify: `experiments/generic-harness-benchmark/tests/test_formal_namespace_v2.py`
 - Modify: `experiments/generic-harness-benchmark/tests/test_sandbox_v2.py`
+- Modify: `experiments/generic-harness-benchmark/tests/test_verifier_b_v2.py`
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/cli.py`
 
 **Interfaces:**
@@ -2512,6 +2578,12 @@ self.assertNotIn("phase1b_eligible", report)
 
 Before orchestration exists, the test must fail.
 
+The RED suite also freezes the Artifact cap seam for every semantic role:
+an exact-cap canonical value passes, `cap + 1` fails before any Formal name is
+published, Evaluator A rejects missing/extra/drifted Policy caps, and Verifier B
+rejects an oversized or tampered persisted value even if Producer output says
+pass. Each overflow remains `generation_invalid`, never Infra or replaceable.
+
 - [ ] **Step 2: Consume Task 10P and publish the pre-Suite Campaign**
 
 Revalidate the already committed Task 10P Crosswalk, Case Matrix,
@@ -2536,6 +2608,16 @@ only those bytes into `FrozenAuthorityInputs`, builds the exact Suite Manifest
 from independently recomputed Authority digests and publishes the Suite before
 any reservation or Candidate execution. No I2 Review Record exists in, or
 contributes to, this Authority tree.
+
+The same Policy must carry the exact Task 10P
+`campaign_requirements.artifact_value_limits` object. Evaluator A validates
+that object independently of the preflight result. Formal admission computes
+the complete canonical `value` bytes for the semantic role before wrapping or
+publishing and rejects any overflow as `generation_invalid`; it never
+truncates, reclassifies the overflow as Infra, or grants a replacement.
+Verifier B parses the frozen Policy bytes independently and recomputes every
+published value length against the role cap. Producer status, the capacity
+summary and a matching digest cannot substitute for these checks.
 
 Preflight also validates that every Case has one Host-owned mode and contract
 digest, all five Arms of a Task share the same mode/policy/case matrix and no
@@ -2590,6 +2672,13 @@ failure provenance, Crosswalk and replacement binding, without synthetic
 business pass evidence. Generated Fixture and I1 Adversarial results remain
 separate. Verifier B does not run against unsealed per-Run Producer input; its
 first business verification occurs only after the generation index exists.
+
+Here, “trajectory profile” is a derived Verifier result, not an additional
+raw leaf or Run Artifact. The trajectory business Gate independently reuses
+the same complete persisted raw-leaf set as the applicable instrument Gate,
+and Verifier B conjoins that Gate result with the Run Index trajectory
+validity. Both Gates still exact/full select their own Gate-scoped bundle;
+neither may trust the Run Index scalar alone.
 
 The Task 10 RED suite additionally proves: missing/duplicate/cross-Run negative
 Fact is rejected; Candidate/Kernel origin cannot become replacement-eligible;
