@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+import copy
+import hashlib
+import json
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Mapping
 
+from calibration import crosswalk_v2, rpc, runtime_closure
 from shared.canonical import CanonicalContractError, load_object
+from shared.canonical import canonical_bytes, digest_value
+from verifier import mutation_observer
 
 
 _SCHEMA_VERSION = 2
@@ -148,8 +156,41 @@ class MutationDefinition:
     expected_rejection_code: str
 
 
+class MutationExecutionError(ValueError):
+    """A closed Mutation cannot be applied to the frozen Task 9B1 seeds."""
+
+
+@dataclass(frozen=True, slots=True)
+class MutationTargetSeedSet:
+    runtime_closure_bytes: bytes
+    crosswalk_bytes: bytes
+    revocation_bytes: bytes
+    object_digest: str
+
+    def recompute_digest(self) -> str:
+        return _seed_digest(
+            self.runtime_closure_bytes,
+            self.crosswalk_bytes,
+            self.revocation_bytes,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class MutationApplication:
+    mutation_id: str
+    vector_id: str
+    typed_target_envelope: mutation_observer.TargetEnvelope
+    baseline_target_digest: str
+    mutated_target_digest: str
+    delta_count: int
+
+
 def _fail(message: str) -> MutationCatalogError:
     return MutationCatalogError(message)
+
+
+def _execution_fail(message: str) -> MutationExecutionError:
+    return MutationExecutionError(message)
 
 
 def closed_mutation_rows() -> tuple[tuple[str, str, str, str], ...]:
@@ -209,3 +250,265 @@ def load_mutation_catalog(path: Path) -> tuple[MutationDefinition, ...]:
     if tuple(actual_rows) != _FROZEN_MUTATION_ROWS:
         raise _fail("Critical Mutation Catalog rows do not match frozen truth")
     return tuple(MutationDefinition(*row) for row in actual_rows)
+
+
+_TASK9B1_IDS = (
+    "isolation-inherited-fd",
+    "self-proof-revoked-v1-replay",
+    "construct-event-label-inclusion-drift",
+    "single-fd-broker-waits-case-request",
+    "single-fd-frame-partial-prefix",
+    "single-fd-frame-duplicate",
+    "single-fd-frame-trailing-bytes",
+    "single-fd-duplicate-fd-open",
+    "single-fd-host-endpoint-as-candidate",
+    "single-fd-broker-unknown-action",
+    "single-fd-broker-invalid-arguments",
+)
+
+
+def _seed_digest(*values: bytes) -> str:
+    return digest_value(
+        {"source_digests": [hashlib.sha256(value).hexdigest() for value in values]}
+    )
+
+
+def task9b1_mutation_ids() -> tuple[str, ...]:
+    return _TASK9B1_IDS
+
+
+def closed_task9b1_mutator_keys() -> tuple[tuple[str, str], ...]:
+    return tuple(
+        (mutation_id, vector_id)
+        for mutation_id in _TASK9B1_IDS
+        for vector_id in expected_mutation_vector_ids(mutation_id)
+    )
+
+
+def build_task9b1_seed_set(v2_root: Path) -> MutationTargetSeedSet:
+    root = Path(v2_root)
+    calibration_root = root.parent
+    values = (
+        (root / "sandbox-runtime-closure.yaml").read_bytes(),
+        (root / "trial-crosswalk.yaml").read_bytes(),
+        (
+            calibration_root
+            / "governance"
+            / "generation-revocations.json"
+        ).read_bytes(),
+    )
+    return MutationTargetSeedSet(*values, object_digest=_seed_digest(*values))
+
+
+def _clone(value: Mapping[str, object]) -> dict[str, object]:
+    return copy.deepcopy(dict(value))
+
+
+def _application(
+    mutation_id: str,
+    vector_id: str,
+    envelope: mutation_observer.TargetEnvelope,
+) -> MutationApplication:
+    baseline = json.loads(canonical_bytes(envelope.baseline))
+    mutated = json.loads(canonical_bytes(envelope.mutated))
+    return MutationApplication(
+        mutation_id=mutation_id,
+        vector_id=vector_id,
+        typed_target_envelope=envelope,
+        baseline_target_digest=digest_value(baseline),
+        mutated_target_digest=digest_value(mutated),
+        delta_count=1,
+    )
+
+
+def _runtime_seed(seed: MutationTargetSeedSet) -> dict[str, object]:
+    with tempfile.TemporaryDirectory() as temporary:
+        path = Path(temporary) / "runtime.json"
+        path.write_bytes(seed.runtime_closure_bytes)
+        return runtime_closure.validate_runtime_closure(path)
+
+
+def _crosswalk_seed(
+    seed: MutationTargetSeedSet,
+    *,
+    origin: str,
+    reason_code: str,
+) -> tuple[dict[str, object], dict[str, object]]:
+    raw = {"origin": origin, "reason_code": reason_code}
+    with tempfile.TemporaryDirectory() as temporary:
+        path = Path(temporary) / "crosswalk.json"
+        path.write_bytes(seed.crosswalk_bytes)
+        decision = crosswalk_v2.classify_execution_v2(raw, path).to_json()
+    return raw, decision
+
+
+def _broker_rule_seed() -> dict[str, object]:
+    return {
+        "request_kind": "echo",
+        "argument_types": {"value": "string"},
+        "action": "return_literal",
+        "result_literal": {"echo": "fixed"},
+    }
+
+
+def _mutate_one(
+    baseline: Mapping[str, object],
+    path: tuple[str, ...],
+    value: object,
+) -> dict[str, object]:
+    mutated = _clone(baseline)
+    cursor: dict[str, object] = mutated
+    for component in path[:-1]:
+        selected = cursor[component]
+        if not isinstance(selected, dict):
+            raise _execution_fail("closed delta path is invalid")
+        cursor = selected
+    cursor[path[-1]] = value
+    return mutated
+
+
+def _envelopes_for(
+    mutation_id: str,
+    seed: MutationTargetSeedSet,
+) -> tuple[mutation_observer.TargetEnvelope, ...]:
+    runtime = _runtime_seed(seed)
+    if mutation_id == "isolation-inherited-fd":
+        baseline = {
+            "closure": runtime,
+            "candidate_inherited_fds": [0, 1, 2],
+            "task_rpc_fd": None,
+        }
+        mutated = _mutate_one(
+            baseline, ("candidate_inherited_fds",), [0, 1, 2, 3]
+        )
+        return (mutation_observer.RuntimeFdTarget(baseline, mutated),)
+    if mutation_id == "self-proof-revoked-v1-replay":
+        registry = json.loads(seed.revocation_bytes)
+        baseline = {"generation": "ghb-calibration-v2", "registry": registry}
+        mutated = _mutate_one(
+            baseline, ("generation",), "ghb-calibration-v1"
+        )
+        return (mutation_observer.RevocationTarget(baseline, mutated),)
+    if mutation_id in {
+        "construct-event-label-inclusion-drift",
+        "single-fd-host-endpoint-as-candidate",
+    }:
+        if mutation_id == "single-fd-host-endpoint-as-candidate":
+            raw, decision = _crosswalk_seed(
+                seed, origin="runner", reason_code="rpc_transport_failed"
+            )
+        else:
+            raw, decision = _crosswalk_seed(
+                seed, origin="candidate", reason_code="candidate_nonzero_exit"
+            )
+        baseline = {
+            "crosswalk": json.loads(seed.crosswalk_bytes),
+            "raw_fact_json": json.dumps(raw, sort_keys=True),
+            "stored_decision_json": json.dumps(decision, sort_keys=True),
+        }
+        drifted = dict(decision)
+        if mutation_id == "construct-event-label-inclusion-drift":
+            drifted["outcome_inclusion"] = "excluded"
+            envelope_type = mutation_observer.InclusionCrosswalkTarget
+        else:
+            drifted["trial_status"] = "agent_error"
+            envelope_type = mutation_observer.ClassificationCrosswalkTarget
+        mutated = _mutate_one(
+            baseline,
+            ("stored_decision_json",),
+            json.dumps(drifted, sort_keys=True),
+        )
+        return (envelope_type(baseline, mutated),)
+    if mutation_id == "single-fd-broker-waits-case-request":
+        baseline = {
+            "request_state": "sent",
+            "candidate_request": {
+                "request_kind": "echo",
+                "arguments": {"value": "candidate"},
+            },
+        }
+        envelopes: list[mutation_observer.TargetEnvelope] = []
+        for vector_id in expected_mutation_vector_ids(mutation_id):
+            suffix = vector_id.rsplit("--", 1)[-1]
+            mutated = _clone(baseline)
+            if suffix == "wait-case-request":
+                mutated["request_state"] = "wait"
+            else:
+                mutated["candidate_request"][suffix.removeprefix("candidate-")] = (  # type: ignore[index]
+                    "candidate"
+                )
+            envelopes.append(
+                mutation_observer.BrokerRequestTarget(baseline, mutated)
+            )
+        return tuple(envelopes)
+    if mutation_id in {
+        "single-fd-frame-partial-prefix",
+        "single-fd-frame-duplicate",
+        "single-fd-frame-trailing-bytes",
+        "single-fd-duplicate-fd-open",
+    }:
+        frame = rpc.encode_frame({"status": "ok", "result": None})
+        baseline = {"wire_hex": frame.hex(), "duplicate_open": False}
+        mutated = _clone(baseline)
+        if mutation_id == "single-fd-frame-partial-prefix":
+            mutated["wire_hex"] = frame[:2].hex()
+        elif mutation_id == "single-fd-frame-duplicate":
+            mutated["wire_hex"] = (frame + frame).hex()
+        elif mutation_id == "single-fd-frame-trailing-bytes":
+            mutated["wire_hex"] = (frame + b"x").hex()
+        else:
+            mutated["duplicate_open"] = True
+        return (mutation_observer.RpcFrameTarget(baseline, mutated),)
+    if mutation_id == "single-fd-broker-unknown-action":
+        baseline = _broker_rule_seed()
+        mutated = _mutate_one(
+            baseline, ("action",), "unknown_action"
+        )
+        return (mutation_observer.BrokerRuleTarget(baseline, mutated),)
+    if mutation_id == "single-fd-broker-invalid-arguments":
+        baseline = {
+            "candidate_request": {
+                "request_kind": "echo",
+                "arguments": {"value": "candidate"},
+            }
+        }
+        envelopes = []
+        for vector_id in expected_mutation_vector_ids(mutation_id):
+            suffix = vector_id.rsplit("--", 1)[-1]
+            mutated = _clone(baseline)
+            arguments = mutated["candidate_request"]["arguments"]  # type: ignore[index]
+            if suffix == "missing-required":
+                arguments.pop("value")
+            elif suffix == "unknown-key":
+                arguments["extra"] = "candidate"
+            else:
+                arguments["value"] = 7
+            envelopes.append(
+                mutation_observer.BrokerArgumentsTarget(baseline, mutated)
+            )
+        return tuple(envelopes)
+    raise _execution_fail("Mutation is deferred or unknown at Task 9B1")
+
+
+def apply_closed_mutation(
+    mutation_id: str,
+    seed_set: MutationTargetSeedSet,
+) -> tuple[MutationApplication, ...]:
+    if mutation_id not in _TASK9B1_IDS:
+        raise _execution_fail("Mutation is deferred or unknown at Task 9B1")
+    envelopes = _envelopes_for(mutation_id, seed_set)
+    vector_ids = expected_mutation_vector_ids(mutation_id)
+    if len(envelopes) != len(vector_ids):
+        raise _execution_fail("closed mutator vector cardinality drifted")
+    return tuple(
+        _application(mutation_id, vector_id, envelope)
+        for vector_id, envelope in zip(vector_ids, envelopes, strict=True)
+    )
+
+
+def task9b1_checkpoint() -> dict[str, object]:
+    return {
+        "actual_vectors": "17/82",
+        "mutation_integrity": "blocked",
+        "observer_runtime_ready": True,
+    }

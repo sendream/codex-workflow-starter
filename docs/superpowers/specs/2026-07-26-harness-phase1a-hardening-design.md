@@ -1454,7 +1454,9 @@ Authority，Task 9 拆为两个不新增顶层编号的 checkpoint：
 Task 9A: 只冻结 50-row/82-vector data-only Catalog
 Task 10P: 消费并独立校验该 Catalog，落地 Crosswalk/Case/Arm/capacity
 Task 9B1: 实现 COW mutator、B-owned expected-blind observer 内核，并对
-          当前已有真实 seam 的 25 rows / 32 vectors 建立拒绝证据
+          当前已证明存在真实 production seam 的 11 rows / 17 vectors
+          建立拒绝证据；静态替代、错误语义或 Observer 本地判定的
+          14 rows / 15 vectors 移入 10M
 Task 10M: 物化同一冻结 Suite 下、显式绑定 source/target Case/Run 的
           accepted non-attestable target-profile SeedSet，补 Oracle comparator、
           A/B implementation independence 与 secret-dataflow seam

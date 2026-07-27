@@ -14,6 +14,7 @@ from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER_ROOT = ROOT / "runner"
+V2_ROOT = ROOT / "calibration" / "v2"
 CATALOG_PATH = ROOT / "calibration" / "v2" / "critical-mutations.json"
 MODULE_PATH = RUNNER_ROOT / "calibration" / "mutations_v2.py"
 sys.path.insert(0, str(RUNNER_ROOT))
@@ -124,6 +125,20 @@ MULTI_VECTOR_SUFFIXES = {
     ),
     "single-fd-arm-channel-policy-drift": ("channel-mode", "broker-policy"),
 }
+
+TASK9B1_IDS = (
+    "isolation-inherited-fd",
+    "self-proof-revoked-v1-replay",
+    "construct-event-label-inclusion-drift",
+    "single-fd-broker-waits-case-request",
+    "single-fd-frame-partial-prefix",
+    "single-fd-frame-duplicate",
+    "single-fd-frame-trailing-bytes",
+    "single-fd-duplicate-fd-open",
+    "single-fd-host-endpoint-as-candidate",
+    "single-fd-broker-unknown-action",
+    "single-fd-broker-invalid-arguments",
+)
 
 
 def expected_vector_ids(mutation_id: str) -> tuple[str, ...]:
@@ -307,11 +322,62 @@ class MutationCatalogV2Tests(unittest.TestCase):
         with self.assertRaises(module.MutationCatalogError):
             module.expected_mutation_vector_ids("unknown-mutation")
 
-    def test_checkpoint_has_no_mutator_result_or_task10p_dependency(self) -> None:
+    def test_task9b1_closed_mutators_cover_exactly_11_rows_and_17_vectors(
+        self,
+    ) -> None:
         module = mutations_module()
         self.assertFalse(hasattr(module, "MutationResult"))
-        self.assertFalse(hasattr(module, "run_mutation"))
-        self.assertFalse(hasattr(module, "observe_mutation"))
+        self.assertEqual(
+            module.task9b1_mutation_ids(),
+            TASK9B1_IDS,
+        )
+        expected_pairs = tuple(
+            (mutation_id, vector_id)
+            for mutation_id in TASK9B1_IDS
+            for vector_id in expected_vector_ids(mutation_id)
+        )
+        self.assertEqual(module.closed_task9b1_mutator_keys(), expected_pairs)
+        self.assertEqual(len(expected_pairs), 17)
+
+        seed_set = module.build_task9b1_seed_set(V2_ROOT)
+        applications = tuple(
+            application
+            for mutation_id in TASK9B1_IDS
+            for application in module.apply_closed_mutation(
+                mutation_id,
+                seed_set,
+            )
+        )
+        self.assertEqual(
+            tuple(
+                (item.mutation_id, item.vector_id)
+                for item in applications
+            ),
+            expected_pairs,
+        )
+        self.assertTrue(
+            all(item.baseline_target_digest != item.mutated_target_digest
+                for item in applications)
+        )
+        self.assertTrue(
+            all(item.delta_count == 1 for item in applications)
+        )
+        self.assertEqual(seed_set.object_digest, seed_set.recompute_digest())
+
+    def test_task9b1_rejects_unknown_or_deferred_mutations(self) -> None:
+        module = mutations_module()
+        seed_set = module.build_task9b1_seed_set(V2_ROOT)
+        for mutation_id in (
+            "unknown-mutation",
+            "isolation-hidden-read",
+            "self-proof-false-payload-pass-status",
+        ):
+            with self.subTest(mutation_id=mutation_id):
+                with self.assertRaises(module.MutationExecutionError):
+                    module.apply_closed_mutation(
+                        mutation_id,
+                        seed_set,
+                    )
 
         tree = ast.parse(MODULE_PATH.read_text(encoding="utf-8"))
         imported_modules = {
@@ -328,10 +394,10 @@ class MutationCatalogV2Tests(unittest.TestCase):
         self.assertFalse(
             imported_modules
             & {
-                "calibration.crosswalk_v2",
-                "calibration.preflight_v2",
-                "crosswalk_v2",
-                "preflight_v2",
+                "calibration.evaluator_a",
+                "calibration.claims",
+                "calibration.v2_lane",
+                "verifier.verifier_b",
             }
         )
 

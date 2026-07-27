@@ -1532,6 +1532,22 @@ def rehash_evaluator_candidate(
 
 
 class VerifierBV2Tests(unittest.TestCase):
+    def test_verifier_implementation_digest_binds_observer_source(self) -> None:
+        calls: list[Path] = []
+
+        def fake_digest(path: Path) -> str:
+            calls.append(Path(path))
+            return "sha256:" + "0" * 64
+
+        with patch.object(verifier_b, "digest_file", side_effect=fake_digest):
+            verifier_b.verifier_b_implementation_digest()
+        self.assertIn(
+            Path(verifier_b.__file__).with_name(
+                "mutation_observer.py"
+            ).resolve(),
+            calls,
+        )
+
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)

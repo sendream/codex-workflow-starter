@@ -2466,49 +2466,41 @@ normalize only an exact structured return or exact native failure from that
 SUT. Unrelated exceptions, multiple violated invariants and an already-failing
 baseline are invalid, never a kill.
 
-Task 9B1 establishes actual rejection paths for exactly these 25 rows / 32
+Task 9B1 establishes actual rejection paths for exactly these 11 rows / 17
 vectors, whose production seams already exist:
 
 ```text
 isolation-inherited-fd
-isolation-proc-self-fd
-isolation-symlink-swap
-isolation-hardlink-swap
-isolation-mount-source-disclosure
 self-proof-revoked-v1-replay
 construct-event-label-inclusion-drift
-single-fd-rpc-broker-shaped-response
 single-fd-broker-waits-case-request
-single-fd-zero-call-nonzero-exit
 single-fd-frame-partial-prefix
 single-fd-frame-duplicate
 single-fd-frame-trailing-bytes
 single-fd-duplicate-fd-open
-single-fd-response-replay-cross-case
-single-fd-peer-close-as-infra
 single-fd-host-endpoint-as-candidate
-single-fd-broker-callable-action
 single-fd-broker-unknown-action
 single-fd-broker-invalid-arguments
-single-fd-broker-policy-bytes-drift
-single-fd-broker-literal-result-drift
-single-fd-broker-argument-contract-drift
-single-fd-runner-public-writable
-single-fd-arm-channel-policy-drift
 ```
 
-The exact vector total is 32. Task 9B1 does not construct a Formal rejection
+The exact vector total is 17. Task 9B1 does not construct a Formal rejection
 fact and cannot make `mutation-integrity` pass. Its checkpoint output is
-`observer_runtime_ready=true`, `actual_vectors=32/82`,
+`observer_runtime_ready=true`, `actual_vectors=17/82`,
 `mutation_integrity=blocked`.
+
+Implementation review moved 14 rows / 15 vectors to Task 10M because their
+first draft used a static substitute, wrong target semantics, caller label or
+Observer-local condition rather than the actual live
+Sandbox/Snapshot/Authority seam. This is a construct-validity correction, not
+a reduction of the final 50/82 goal.
 
 The typed target envelope is a closed Python tagged union/dataclass, not a
 fifth JSON Schema. RED tests freeze the exact
 `envelope type → allowlisted SUT → native failure normalization` mapping.
 
-- [ ] **Step 3 / Task 9B1: Verify and commit the partial runtime seam**
+- [x] **Step 3 / Task 9B1: Verify and commit the partial runtime seam**
 
-Tests prove the 32-vector set is exact, each baseline passes, each COW target
+Tests prove the 17-vector set is exact, each baseline passes, each COW target
 has one delta, the original bytes remain unchanged, the real SUT is invoked
 and unrelated failures return invalid. Poisoning Catalog expected values must
 not change Observer output. `verifier_b` binds the Observer source plus
@@ -2607,8 +2599,8 @@ Each seed lives under an independent temporary root and is marked
 `qualification_eligible=false`, `export_attestation=false` and
 `production_report_forbidden=true`. It may use an explicit scaffold only to
 reach the unmutated positive target path. Seed/scaffold Artifacts and digests
-are forbidden from the later Outer Campaign. The other remaining 19 rows /
-44 vectors use accepted Oracle, Evidence, Transport, Snapshot and policy
+are forbidden from the later Outer Campaign. The other remaining 33 rows /
+59 vectors use accepted Sandbox, Snapshot, Oracle, Evidence, Transport and policy
 target profiles rather than a Formal Campaign seed. Task 10M never creates a
 test I2 pass record. The production Phase 1A result therefore remains I2
 pending, M0 false and Phase 1B blocked.

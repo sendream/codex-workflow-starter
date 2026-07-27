@@ -907,6 +907,9 @@ def _implementation_digest() -> str:
             "predicate_implementation_digest": digest_file(
                 Path(predicates_v2.__file__).resolve()
             ),
+            "mutation_observer_source_digest": digest_file(
+                Path(__file__).with_name("mutation_observer.py").resolve()
+            ),
             "verifier_b_source_digest": digest_file(Path(__file__).resolve()),
         }
     )

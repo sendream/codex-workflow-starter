@@ -5,10 +5,10 @@
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
 - Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
-- Phase 1A v2 implementation: `task-9b-mutation-execution`
+- Phase 1A v2 implementation: `task-10m-mutation-target-materialization`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: 执行 Task 9B1，按 TDD 建立 25 rows/32 vectors 的真实、expected-blind、私有发行内存观察；随后按 `10M→9B2→10 remainder→11` 推进。
+- Next Action: 执行 Task 10M，物化剩余 39 rows/65 vectors 的 accepted non-attestable target-profile SeedSet；随后由 `9B2→10 remainder→11` 补齐并发布零模型结果。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | in_progress | Tasks 0–8、Task 9A、Task 10P complete；Mutation 实现预审已收口 seed/outer 递归与持久化自证边界，当前按 `9B1→10M→9B2→10 remainder→11` 推进 |
+| implementation | in_progress | Tasks 0–8、Task 9A、Task 10P、Task 9B1 complete；当前按 `10M→9B2→10 remainder→11` 推进 |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 
@@ -51,6 +51,8 @@
 | Source workflow self-check | pass | 127 tests、正反 eval、临时 full overlay 和 archive hygiene；仅既有 legacy warning |
 | Markdown/diff checks | pass | self-check 内 `git diff --check` exit 0 |
 | Task 0 TDD | pass | RED 4 failures + 5 errors；修复轮 RED 11 failures；GREEN 103/103 |
+| Task 9B1 TDD | pass | 11 rows/17 vectors；focused 15/15、Verifier digest 1/1、完整 v2 399/399 |
+| Task 9B1 independent review | pass | 三处构念替换移入 10M；最终真实 SUT/native rejection、expected-blind、private-issued、COW 与 blocked checkpoint 均 APPROVE |
 | Task 0 independent review | pass | 2 Important 在 round 1 全部 addressed；无新 finding |
 | Task 1 preflight | pass | 补齐四个 v1 Schema 路径消费者及 type-union 验证器直接依赖 |
 | Task 1 round 3 feasibility | blocked | Linux/WSL 无 unprivileged atomic directory create+fd；两个确定性替换负例仍 RED |
