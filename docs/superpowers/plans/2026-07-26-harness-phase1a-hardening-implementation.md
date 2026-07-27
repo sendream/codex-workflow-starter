@@ -2812,6 +2812,29 @@ git commit -m "test(ghb): harden calibration mutation coverage"
 
 ### Task 10: Orchestrate the v2 zero-model deterministic lane
 
+#### Checkpoint 10R0: Close the executable campaign contracts
+
+Before orchestration code, Task 10 must close these production gaps with
+failure-first tests:
+
+1. expose a narrow read-only RunLease binding receipt for the B-owned
+   Mutation Sink;
+2. freeze a canonical tagged-union Mutation target envelope and align the
+   persisted mutation leaf fields across Schema, Evidence and Verifier B;
+3. make the real `provenance_rows` v2 Crosswalk the sole authority and let B
+   recompute included success/correct-refusal as well as excluded failures;
+4. compile the exact 122 logical slots—40 generated, 32 critical adversarial
+   and 50 critical mutation—into production Instrument Policy, frozen
+   Authority inputs and Suite Manifest;
+5. enforce semantic-role Artifact caps at publish time and independently in
+   Evaluator A and Verifier B;
+6. expose a B-owned non-attesting result that states whether every required
+   local Gate except the explicitly pending I2 Gate passed.
+
+The 50 Mutation slots contain 82 ordered vectors; they are not 82 separate
+Runs. No CLI may treat “Verifier returned without raising” as proof that the
+local required Gates passed.
+
 **Files:**
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/v2_lane.py`
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/_formal_records.py`
