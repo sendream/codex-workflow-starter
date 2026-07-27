@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import contextlib
 import dataclasses
+import io
 import json
 import sys
 import tempfile
@@ -17,6 +18,7 @@ V2_ROOT = ROOT / "calibration" / "v2"
 sys.path.insert(0, str(RUNNER_ROOT))
 
 from calibration import formal_namespace  # noqa: E402
+from calibration import cli  # noqa: E402
 from calibration import independent_oracle_runtime  # noqa: E402
 from calibration import instrument_policy_target  # noqa: E402
 from calibration import target_live_fs  # noqa: E402
@@ -544,6 +546,97 @@ class Phase1AV2MaterializerTests(unittest.TestCase):
                         v2_lane.TargetMaterializationError
                     ):
                         v2_lane.validate_baseline_acceptance(receipt)
+
+
+class Phase1AV2OrchestrationTests(unittest.TestCase):
+    def test_cli_routes_run_and_read_only_verify_v2_commands(self) -> None:
+        expected = {
+            "attestation_allowed": False,
+            "phase1b_readiness": "blocked",
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for command, function_name in (
+                ("phase1a-v2", "run_phase1a_v2"),
+                ("verify-phase1a-v2", "verify_phase1a_v2"),
+            ):
+                with self.subTest(command=command):
+                    state_root = root / f"{command}-state"
+                    report_root = root / f"{command}-reports"
+                    with mock.patch.object(
+                        v2_lane,
+                        function_name,
+                        return_value=expected,
+                    ) as invoked:
+                        output = io.StringIO()
+                        with contextlib.redirect_stdout(output):
+                            rc = cli.main(
+                                [
+                                    command,
+                                    "--source-root",
+                                    str(ROOT),
+                                    "--state-root",
+                                    str(state_root),
+                                    "--report-root",
+                                    str(report_root),
+                                ]
+                            )
+                    self.assertEqual(rc, 0)
+                    self.assertEqual(json.loads(output.getvalue()), expected)
+                    invoked.assert_called_once_with(
+                        V2_ROOT,
+                        state_root=state_root,
+                        report_root=report_root,
+                    )
+
+    def test_zero_model_lane_emits_only_bounded_blocked_report(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            state_root = root / "state"
+            report_root = root / "reports"
+            report = v2_lane.run_phase1a_v2(
+                V2_ROOT,
+                state_root=state_root,
+                report_root=report_root,
+            )
+            report_path = report_root / "phase1a-hardening-report.json"
+            self.assertTrue(report_path.is_file())
+            self.assertFalse(
+                (state_root / "phase1a-hardening-report.json").exists()
+            )
+            rebuilt = v2_lane.verify_phase1a_v2(
+                V2_ROOT,
+                state_root=state_root,
+                report_root=report_root,
+            )
+            self.assertEqual(rebuilt, report)
+
+        self.assertEqual(report["generated_episode_count"], 40)
+        self.assertEqual(report["generated_logical_slot_count"], 40)
+        self.assertEqual(report["critical_adversarial_slot_count"], 32)
+        self.assertEqual(report["critical_mutation_slot_count"], 50)
+        self.assertEqual(report["critical_mutation_vector_count"], 82)
+        self.assertEqual(report["total_logical_slot_count"], 122)
+        self.assertEqual(report["unmapped_completed_run_count"], 0)
+        self.assertEqual(report["effective_run_per_slot"], "exactly_one")
+        self.assertEqual(report["model_call_count"], 0)
+        self.assertEqual(report["critical_oracle_i1_conformance"], "pass")
+        self.assertEqual(
+            report["critical_oracle_i2_review"],
+            "pending_external_oracle_review",
+        )
+        self.assertFalse(report["m0_independent_established"])
+        self.assertFalse(report["attestation_allowed"])
+        self.assertEqual(report["phase1b_readiness"], "blocked")
+        self.assertEqual(
+            report["phase1b_blockers"],
+            [
+                "pending_external_oracle_review",
+                "m0_independent_not_established",
+                "user_authorization_required",
+            ],
+        )
+        self.assertNotIn("phase1b_eligible", report)
 
 
 if __name__ == "__main__":

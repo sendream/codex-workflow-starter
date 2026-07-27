@@ -29,6 +29,7 @@ from calibration.runtime_closure import (  # noqa: E402
     RuntimeClosureError,
     freeze_runtime_closure,
 )
+from calibration import v2_lane  # noqa: E402
 from shared.canonical import digest_value  # noqa: E402
 
 
@@ -62,6 +63,12 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--source-root", required=True, type=_path)
         command.add_argument("--state-root", required=True, type=_path)
 
+    for name in ("phase1a-v2", "verify-phase1a-v2"):
+        command = commands.add_parser(name)
+        command.add_argument("--source-root", required=True, type=_path)
+        command.add_argument("--state-root", required=True, type=_path)
+        command.add_argument("--report-root", required=True, type=_path)
+
     binding = commands.add_parser("bind-predicate-registry")
     binding.add_argument("--source-root", required=True, type=_path)
     binding.add_argument("--check", action="store_true", required=True)
@@ -94,6 +101,18 @@ def main(argv: list[str] | None = None) -> int:
             result = run_historical_replay(
                 source_root=arguments.source_root,
                 state_root=arguments.state_root,
+            )
+        elif arguments.command == "phase1a-v2":
+            result = v2_lane.run_phase1a_v2(
+                arguments.source_root / "calibration" / "v2",
+                state_root=arguments.state_root,
+                report_root=arguments.report_root,
+            )
+        elif arguments.command == "verify-phase1a-v2":
+            result = v2_lane.verify_phase1a_v2(
+                arguments.source_root / "calibration" / "v2",
+                state_root=arguments.state_root,
+                report_root=arguments.report_root,
             )
         elif arguments.command == "freeze-runtime-closure":
             source_root = arguments.source_root.resolve()

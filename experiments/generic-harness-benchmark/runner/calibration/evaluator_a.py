@@ -1097,9 +1097,24 @@ def _resolve_ordered_leaves(
             )
         selected_indices.append(matches[0][0])
         selected.append(matches[0][1])
+    selected_index_set = set(selected_indices)
+    unselected = [
+        leaf
+        for index, leaf in enumerate(bundle.leaves)
+        if index not in selected_index_set
+    ]
+    selected_broker_event = any(
+        leaf.media_type == "application/vnd.ghb.broker-event+json"
+        for leaf in selected
+    )
     if (
-        len(selected_indices) != len(bundle.leaves)
-        or sorted(selected_indices) != list(range(len(bundle.leaves)))
+        len(selected_index_set) != len(selected_indices)
+        or any(
+            leaf.media_type
+            != "application/vnd.ghb.broker-event+json"
+            for leaf in unselected
+        )
+        or (selected_broker_event and unselected)
     ):
         raise _fail(
             "every Gate-scoped business leaf must be selected exactly once"

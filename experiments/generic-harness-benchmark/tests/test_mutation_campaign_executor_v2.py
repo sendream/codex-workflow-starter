@@ -18,7 +18,7 @@ from calibration.generation import FormalGenerationError
 from shared.canonical import digest_value
 from verifier import assurance_targets_v2, campaign_contracts_b, verifier_b
 
-from tests.test_formal_namespace_v2 import (
+from test_formal_namespace_v2 import (
     GENERATION,
     artifact_name,
     suite_manifest,
