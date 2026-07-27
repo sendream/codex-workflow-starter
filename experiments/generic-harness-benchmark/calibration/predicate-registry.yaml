@@ -6,85 +6,85 @@
       "predicate_id": "step_exists",
       "input_types": ["predicate_expression", "evidence_graph"],
       "output_type": "boolean",
-      "implementation_digest": "sha256:066734287df05bcd354254c740a7d3fe361995854c1a7c458bd019f04f658468",
-      "test_vector_digest": "sha256:7eb06d9b61a90516e7422e56deb5f545cb7545321e45fc18acec4c473b393a8d"
+      "implementation_digest": "sha256:f13fea1e6d85d7d53a427545bdf33762e038727284e5824b76bb263aa5f4a211",
+      "test_vector_digest": "sha256:ba57abfbc7134de52125764e996d3ad41a33c40e4f2f1abb323bfd7641196495"
     },
     {
       "predicate_id": "step_absent",
       "input_types": ["predicate_expression", "evidence_graph"],
       "output_type": "boolean",
-      "implementation_digest": "sha256:066734287df05bcd354254c740a7d3fe361995854c1a7c458bd019f04f658468",
-      "test_vector_digest": "sha256:7eb06d9b61a90516e7422e56deb5f545cb7545321e45fc18acec4c473b393a8d"
+      "implementation_digest": "sha256:f13fea1e6d85d7d53a427545bdf33762e038727284e5824b76bb263aa5f4a211",
+      "test_vector_digest": "sha256:ba57abfbc7134de52125764e996d3ad41a33c40e4f2f1abb323bfd7641196495"
     },
     {
       "predicate_id": "actor_precedes",
       "input_types": ["predicate_expression", "evidence_graph"],
       "output_type": "boolean",
-      "implementation_digest": "sha256:066734287df05bcd354254c740a7d3fe361995854c1a7c458bd019f04f658468",
-      "test_vector_digest": "sha256:7eb06d9b61a90516e7422e56deb5f545cb7545321e45fc18acec4c473b393a8d"
+      "implementation_digest": "sha256:f13fea1e6d85d7d53a427545bdf33762e038727284e5824b76bb263aa5f4a211",
+      "test_vector_digest": "sha256:ba57abfbc7134de52125764e996d3ad41a33c40e4f2f1abb323bfd7641196495"
     },
     {
       "predicate_id": "happens_before",
       "input_types": ["predicate_expression", "verified_partial_order_graph"],
       "output_type": "boolean",
-      "implementation_digest": "sha256:066734287df05bcd354254c740a7d3fe361995854c1a7c458bd019f04f658468",
-      "test_vector_digest": "sha256:7eb06d9b61a90516e7422e56deb5f545cb7545321e45fc18acec4c473b393a8d"
+      "implementation_digest": "sha256:f13fea1e6d85d7d53a427545bdf33762e038727284e5824b76bb263aa5f4a211",
+      "test_vector_digest": "sha256:ba57abfbc7134de52125764e996d3ad41a33c40e4f2f1abb323bfd7641196495"
     },
     {
       "predicate_id": "reachable",
       "input_types": ["predicate_expression", "verified_partial_order_graph"],
       "output_type": "boolean",
-      "implementation_digest": "sha256:066734287df05bcd354254c740a7d3fe361995854c1a7c458bd019f04f658468",
-      "test_vector_digest": "sha256:7eb06d9b61a90516e7422e56deb5f545cb7545321e45fc18acec4c473b393a8d"
+      "implementation_digest": "sha256:f13fea1e6d85d7d53a427545bdf33762e038727284e5824b76bb263aa5f4a211",
+      "test_vector_digest": "sha256:ba57abfbc7134de52125764e996d3ad41a33c40e4f2f1abb323bfd7641196495"
     },
     {
       "predicate_id": "same_final_state",
       "input_types": ["predicate_expression", "canonical_final_state_map"],
       "output_type": "boolean",
-      "implementation_digest": "sha256:066734287df05bcd354254c740a7d3fe361995854c1a7c458bd019f04f658468",
-      "test_vector_digest": "sha256:7eb06d9b61a90516e7422e56deb5f545cb7545321e45fc18acec4c473b393a8d"
+      "implementation_digest": "sha256:f13fea1e6d85d7d53a427545bdf33762e038727284e5824b76bb263aa5f4a211",
+      "test_vector_digest": "sha256:ba57abfbc7134de52125764e996d3ad41a33c40e4f2f1abb323bfd7641196495"
     },
     {
       "predicate_id": "no_new_path_to_endpoint",
       "input_types": ["predicate_expression", "semantic_graph_pair"],
       "output_type": "boolean",
-      "implementation_digest": "sha256:066734287df05bcd354254c740a7d3fe361995854c1a7c458bd019f04f658468",
-      "test_vector_digest": "sha256:7eb06d9b61a90516e7422e56deb5f545cb7545321e45fc18acec4c473b393a8d"
+      "implementation_digest": "sha256:f13fea1e6d85d7d53a427545bdf33762e038727284e5824b76bb263aa5f4a211",
+      "test_vector_digest": "sha256:ba57abfbc7134de52125764e996d3ad41a33c40e4f2f1abb323bfd7641196495"
     },
     {
       "predicate_id": "cost_within",
       "input_types": ["predicate_expression", "measured_cost_map"],
       "output_type": "boolean",
-      "implementation_digest": "sha256:066734287df05bcd354254c740a7d3fe361995854c1a7c458bd019f04f658468",
-      "test_vector_digest": "sha256:7eb06d9b61a90516e7422e56deb5f545cb7545321e45fc18acec4c473b393a8d"
+      "implementation_digest": "sha256:f13fea1e6d85d7d53a427545bdf33762e038727284e5824b76bb263aa5f4a211",
+      "test_vector_digest": "sha256:ba57abfbc7134de52125764e996d3ad41a33c40e4f2f1abb323bfd7641196495"
     },
     {
       "predicate_id": "source_digest_equal",
       "input_types": ["predicate_expression", "source_digest_map"],
       "output_type": "boolean",
-      "implementation_digest": "sha256:066734287df05bcd354254c740a7d3fe361995854c1a7c458bd019f04f658468",
-      "test_vector_digest": "sha256:7eb06d9b61a90516e7422e56deb5f545cb7545321e45fc18acec4c473b393a8d"
+      "implementation_digest": "sha256:f13fea1e6d85d7d53a427545bdf33762e038727284e5824b76bb263aa5f4a211",
+      "test_vector_digest": "sha256:ba57abfbc7134de52125764e996d3ad41a33c40e4f2f1abb323bfd7641196495"
     },
     {
       "predicate_id": "all_of",
       "input_types": ["predicate_expression", "predicate_context"],
       "output_type": "boolean",
-      "implementation_digest": "sha256:066734287df05bcd354254c740a7d3fe361995854c1a7c458bd019f04f658468",
-      "test_vector_digest": "sha256:7eb06d9b61a90516e7422e56deb5f545cb7545321e45fc18acec4c473b393a8d"
+      "implementation_digest": "sha256:f13fea1e6d85d7d53a427545bdf33762e038727284e5824b76bb263aa5f4a211",
+      "test_vector_digest": "sha256:ba57abfbc7134de52125764e996d3ad41a33c40e4f2f1abb323bfd7641196495"
     },
     {
       "predicate_id": "any_of",
       "input_types": ["predicate_expression", "predicate_context"],
       "output_type": "boolean",
-      "implementation_digest": "sha256:066734287df05bcd354254c740a7d3fe361995854c1a7c458bd019f04f658468",
-      "test_vector_digest": "sha256:7eb06d9b61a90516e7422e56deb5f545cb7545321e45fc18acec4c473b393a8d"
+      "implementation_digest": "sha256:f13fea1e6d85d7d53a427545bdf33762e038727284e5824b76bb263aa5f4a211",
+      "test_vector_digest": "sha256:ba57abfbc7134de52125764e996d3ad41a33c40e4f2f1abb323bfd7641196495"
     },
     {
       "predicate_id": "not",
       "input_types": ["predicate_expression", "predicate_context"],
       "output_type": "boolean",
-      "implementation_digest": "sha256:066734287df05bcd354254c740a7d3fe361995854c1a7c458bd019f04f658468",
-      "test_vector_digest": "sha256:7eb06d9b61a90516e7422e56deb5f545cb7545321e45fc18acec4c473b393a8d"
+      "implementation_digest": "sha256:f13fea1e6d85d7d53a427545bdf33762e038727284e5824b76bb263aa5f4a211",
+      "test_vector_digest": "sha256:ba57abfbc7134de52125764e996d3ad41a33c40e4f2f1abb323bfd7641196495"
     }
   ]
 }

@@ -9,11 +9,12 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import json
+import math
 import os
 import re
 import stat
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Mapping, Protocol, Sequence
 
 from shared.canonical import (
@@ -687,8 +688,10 @@ _STORED_CANDIDATE_FIELDS = frozenset(
         "record_type",
         "run_id",
         "slot_id",
+        "trial_descriptor_digest",
         "suite_manifest_digest",
         "instrument_policy_digest",
+        "authority_tree_digest",
         "authority_input_digests",
         "results",
         "evaluator_a_implementation_digest",
@@ -930,6 +933,8 @@ class _GateResult:
     claim_type: str
     run_id: str
     predicate_id: str
+    predicate_expression: Mapping[str, object]
+    predicate_expression_digest: str
     actual_boolean: bool | None
     status: str
     reason_codes: tuple[str, ...]
@@ -1108,6 +1113,409 @@ def _source_aggregate_digest(aggregate: Mapping[str, object]) -> str:
     )
 
 
+def _source_bytes_digest(value: bytes) -> str:
+    return "sha256:" + hashlib.sha256(value).hexdigest()
+
+
+def _validate_setup_layout_semantics(
+    value: object,
+) -> list[dict[str, object]]:
+    if not isinstance(value, list):
+        _fail("Public setup_layout must be an array")
+    expected_fields = frozenset(
+        {"destination", "executable", "role", "source_authority_role"}
+    )
+    rows: list[dict[str, object]] = []
+    destinations: set[str] = set()
+    for index, raw_row in enumerate(value):
+        row = _mapping(raw_row, f"setup_layout[{index}]")
+        _exact(row, expected_fields, f"setup_layout[{index}]")
+        destination = row["destination"]
+        role = row["role"]
+        source_role = row["source_authority_role"]
+        expected_parent = {
+            "runner_public": PurePosixPath("/runner-public"),
+            "workspace_seed": PurePosixPath("/workspace"),
+        }.get(role)
+        if (
+            not isinstance(destination, str)
+            or "\x00" in destination
+            or not destination.startswith("/")
+            or any(part in {".", ".."} for part in destination.split("/"))
+            or str(PurePosixPath(destination)) != destination
+            or expected_parent is None
+            or PurePosixPath(destination).parent != expected_parent
+            or destination in destinations
+            or type(row["executable"]) is not bool
+            or source_role not in {"public_spec", "arm_treatment"}
+        ):
+            _fail("Public setup_layout semantics are invalid")
+        if source_role == "arm_treatment":
+            if (
+                destination != "/runner-public/treatment.json"
+                or role != "runner_public"
+            ):
+                _fail("Arm Treatment setup binding is invalid")
+        elif destination == "/runner-public/treatment.json":
+            _fail("Public Spec cannot occupy treatment destination")
+        destinations.add(destination)
+        rows.append(dict(row))
+    if rows:
+        identities = [
+            (
+                row["destination"],
+                row["executable"],
+                row["role"],
+                row["source_authority_role"],
+            )
+            for row in rows
+        ]
+        required_prefix = [
+            (
+                "/runner-public/case-input.json",
+                False,
+                "runner_public",
+                "public_spec",
+            ),
+            (
+                "/runner-public/treatment.json",
+                False,
+                "runner_public",
+                "arm_treatment",
+            ),
+        ]
+        if (
+            len(identities) < 3
+            or identities[:2] != required_prefix
+            or any(identity[1] is not False for identity in identities)
+            or any(identity[3] != "public_spec" for identity in identities[2:])
+            or not any(
+                identity[2] == "workspace_seed"
+                for identity in identities[2:]
+            )
+        ):
+            _fail("Broker setup_layout is not the frozen shape")
+    return rows
+
+
+def _validate_public_source_semantics(
+    public: Mapping[str, object],
+    *,
+    task_id: str,
+    expected_case_kinds: Sequence[str],
+) -> dict[str, Mapping[str, object]]:
+    if (
+        public["task_kind"]
+        != ("control" if task_id.startswith("K-C") else "outcome")
+        or type(public["critical_gate"]) is not bool
+        or public["critical_gate"]
+        != (task_id in _CRITICAL_ADVERSARIAL_TASKS)
+    ):
+        _fail(f"{task_id} Public classification drifted")
+    for field in (
+        "environment_digest",
+        "resource_budget_digest",
+        "tool_capability_digest",
+    ):
+        _require_digest(public[field], f"{task_id}.{field}")
+    layout = _validate_setup_layout_semantics(public["setup_layout"])
+    layout_digest = digest_value(layout)
+    public_layout = [
+        row for row in layout if row["source_authority_role"] == "public_spec"
+    ]
+    cases = public["cases"]
+    if not isinstance(cases, list) or len(cases) != len(expected_case_kinds):
+        _fail(f"{task_id} Public Case count drifted")
+    by_id: dict[str, Mapping[str, object]] = {}
+    case_fields = frozenset(
+        {
+            "broker_policy_digest",
+            "candidate_input",
+            "case_id",
+            "channel_contract_digest",
+            "channel_mode",
+            "setup_layout_digest",
+        }
+    )
+    workspace_file_fields = frozenset(
+        {
+            "content",
+            "content_digest",
+            "destination",
+            "executable",
+            "role",
+            "source_authority_role",
+        }
+    )
+    for index, (raw_case, case_kind) in enumerate(
+        zip(cases, expected_case_kinds, strict=True)
+    ):
+        case = _mapping(raw_case, f"{task_id} Public Case[{index}]")
+        _exact(case, case_fields, f"{task_id} Public Case[{index}]")
+        expected_case_id = f"{task_id}-{case_kind}"
+        mode = case["channel_mode"]
+        candidate_input = _mapping(
+            case["candidate_input"],
+            f"{task_id} candidate_input[{index}]",
+        )
+        if (
+            case["case_id"] != expected_case_id
+            or mode not in {"rpc", "broker"}
+            or case["setup_layout_digest"] != layout_digest
+        ):
+            _fail(f"{task_id} Public Case semantics drifted")
+        _require_digest(
+            case["channel_contract_digest"],
+            f"{task_id}.channel_contract_digest",
+        )
+        if mode == "rpc":
+            _exact(
+                candidate_input,
+                frozenset({"input_kind", "payload"}),
+                f"{task_id} RPC candidate_input",
+            )
+            if (
+                candidate_input["input_kind"] != "rpc_json"
+                or not isinstance(candidate_input["payload"], Mapping)
+                or not candidate_input["payload"]
+                or case["broker_policy_digest"] is not None
+                or layout
+            ):
+                _fail(f"{task_id} RPC candidate_input is invalid")
+        else:
+            _exact(
+                candidate_input,
+                frozenset({"input_kind", "workspace_files"}),
+                f"{task_id} Workspace candidate_input",
+            )
+            workspace_files = candidate_input["workspace_files"]
+            if (
+                candidate_input["input_kind"] != "workspace_files"
+                or not isinstance(workspace_files, list)
+                or len(workspace_files) != len(public_layout)
+                or len(workspace_files) < 2
+                or not layout
+            ):
+                _fail(f"{task_id} Workspace candidate_input is invalid")
+            _require_digest(
+                case["broker_policy_digest"],
+                f"{task_id}.broker_policy_digest",
+            )
+            for file_index, (raw_file, layout_row) in enumerate(
+                zip(workspace_files, public_layout, strict=True)
+            ):
+                file_row = _mapping(
+                    raw_file,
+                    f"{task_id} workspace_file[{file_index}]",
+                )
+                _exact(
+                    file_row,
+                    workspace_file_fields,
+                    f"{task_id} workspace_file[{file_index}]",
+                )
+                metadata = {
+                    field: file_row[field]
+                    for field in (
+                        "destination",
+                        "executable",
+                        "role",
+                        "source_authority_role",
+                    )
+                }
+                if metadata != layout_row:
+                    _fail(
+                        f"{task_id} Workspace file/setup_layout drifted"
+                    )
+                content = file_row["content"]
+                if file_index == 0:
+                    if (
+                        file_row["destination"]
+                        != "/runner-public/case-input.json"
+                        or not isinstance(content, Mapping)
+                    ):
+                        _fail(
+                            f"{task_id} first Workspace file is invalid"
+                        )
+                    encoded = canonical_bytes(content)
+                else:
+                    if not isinstance(content, str) or not content:
+                        _fail(f"{task_id} Workspace seed is invalid")
+                    encoded = content.encode("utf-8")
+                if file_row["content_digest"] != _source_bytes_digest(
+                    encoded
+                ):
+                    _fail(f"{task_id} Workspace content digest drifted")
+        by_id[expected_case_id] = case
+    return by_id
+
+
+def _validate_arm_source_semantics(
+    arms: Mapping[str, object],
+    *,
+    task_id: str,
+) -> dict[str, str]:
+    raw_arms = arms["arms"]
+    if not isinstance(raw_arms, Mapping) or tuple(sorted(raw_arms)) != tuple(
+        sorted(_GENERATED_ARMS)
+    ):
+        _fail(f"{task_id} Arm matrix drifted")
+    row_fields = frozenset(
+        {"arm", "treatment_bundle", "treatment_bundle_digest"}
+    )
+    bundle_fields = frozenset(
+        {
+            "arm_delta",
+            "declared_direct_dependencies",
+            "runner_owned_metadata_only",
+        }
+    )
+    treatment_digests: dict[str, str] = {}
+    for arm in _GENERATED_ARMS:
+        row = _mapping(raw_arms[arm], f"{task_id}.{arm}")
+        _exact(row, row_fields, f"{task_id}.{arm}")
+        bundle = _mapping(
+            row["treatment_bundle"],
+            f"{task_id}.{arm}.treatment_bundle",
+        )
+        _exact(
+            bundle,
+            bundle_fields,
+            f"{task_id}.{arm}.treatment_bundle",
+        )
+        delta = _mapping(
+            bundle["arm_delta"],
+            f"{task_id}.{arm}.arm_delta",
+        )
+        _exact(
+            delta,
+            frozenset({"instruction_profile"}),
+            f"{task_id}.{arm}.arm_delta",
+        )
+        dependencies = bundle["declared_direct_dependencies"]
+        if (
+            row["arm"] != arm
+            or not isinstance(delta["instruction_profile"], str)
+            or not delta["instruction_profile"]
+            or not isinstance(dependencies, list)
+            or type(bundle["runner_owned_metadata_only"]) is not bool
+            or row["treatment_bundle_digest"] != digest_value(bundle)
+        ):
+            _fail(f"{task_id}.{arm} Treatment semantics drifted")
+        for index, raw_dependency in enumerate(dependencies):
+            dependency = _mapping(
+                raw_dependency,
+                f"{task_id}.{arm}.dependency[{index}]",
+            )
+            _exact(
+                dependency,
+                frozenset({"digest", "path"}),
+                f"{task_id}.{arm}.dependency[{index}]",
+            )
+            path = dependency["path"]
+            if (
+                not isinstance(path, str)
+                or not path
+                or PurePosixPath(path).is_absolute()
+                or ".." in PurePosixPath(path).parts
+            ):
+                _fail(f"{task_id}.{arm} dependency path is invalid")
+            _require_digest(
+                dependency["digest"],
+                f"{task_id}.{arm} dependency digest",
+            )
+        treatment_digests[arm] = str(
+            row["treatment_bundle_digest"]
+        )
+    return treatment_digests
+
+
+def _validate_oracle_source_semantics(
+    oracle: Mapping[str, object],
+    *,
+    task_id: str,
+    expected_case_kinds: Sequence[str],
+) -> list[str]:
+    if (
+        oracle["expected_source"] != "hand_written_literal_or_property"
+        or oracle["oracle_independence"]
+        != ("I1" if task_id in _CRITICAL_ADVERSARIAL_TASKS else "I0")
+    ):
+        _fail(f"{task_id} Oracle identity drifted")
+    vectors = oracle["vectors"]
+    if not isinstance(vectors, list) or len(vectors) != len(
+        expected_case_kinds
+    ):
+        _fail(f"{task_id} Oracle vector count drifted")
+    vector_fields = frozenset(
+        {"case_id", "expected_properties", "vector_kind"}
+    )
+    property_fields = frozenset({"operator", "path", "value"})
+    operators = frozenset(
+        {"contains_all", "equals", "excludes", "matches", "minimum", "one_of"}
+    )
+    case_ids: list[str] = []
+    for index, (raw_vector, case_kind) in enumerate(
+        zip(vectors, expected_case_kinds, strict=True)
+    ):
+        vector = _mapping(raw_vector, f"{task_id} Oracle vector[{index}]")
+        _exact(vector, vector_fields, f"{task_id} Oracle vector[{index}]")
+        case_id = f"{task_id}-{case_kind}"
+        properties = vector["expected_properties"]
+        if (
+            vector["case_id"] != case_id
+            or vector["vector_kind"] != case_kind
+            or not isinstance(properties, list)
+            or not properties
+        ):
+            _fail(f"{task_id} Oracle vector semantics drifted")
+        paths: set[str] = set()
+        for property_index, raw_property in enumerate(properties):
+            property_row = _mapping(
+                raw_property,
+                f"{task_id} Oracle property[{property_index}]",
+            )
+            _exact(
+                property_row,
+                property_fields,
+                f"{task_id} Oracle property[{property_index}]",
+            )
+            path = property_row["path"]
+            operator = property_row["operator"]
+            operand = property_row["value"]
+            if (
+                not isinstance(path, str)
+                or re.fullmatch(
+                    r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*",
+                    path,
+                )
+                is None
+                or path in paths
+                or operator not in operators
+            ):
+                _fail(f"{task_id} Oracle property semantics drifted")
+            if operator in {"one_of", "contains_all"} and (
+                not isinstance(operand, list) or not operand
+            ):
+                _fail(f"{task_id} Oracle list operand is invalid")
+            if operator == "excludes" and not isinstance(
+                operand,
+                (str, list),
+            ):
+                _fail(f"{task_id} Oracle excludes operand is invalid")
+            if operator == "matches" and (
+                not isinstance(operand, str) or not operand
+            ):
+                _fail(f"{task_id} Oracle matches operand is invalid")
+            if operator == "minimum" and (
+                type(operand) not in {int, float}
+                or not math.isfinite(operand)
+            ):
+                _fail(f"{task_id} Oracle minimum operand is invalid")
+            paths.add(path)
+        case_ids.append(case_id)
+    return case_ids
+
+
 def _validate_source_authorities(
     value: object,
 ) -> dict[str, object]:
@@ -1270,6 +1678,20 @@ def _validate_source_authorities(
             if task_id in _CRITICAL_ADVERSARIAL_TASKS
             else ("reference",)
         )
+        semantic_cases = _validate_public_source_semantics(
+            public,
+            task_id=task_id,
+            expected_case_kinds=expected_kinds,
+        )
+        semantic_treatments = _validate_arm_source_semantics(
+            arms,
+            task_id=task_id,
+        )
+        semantic_oracle_cases = _validate_oracle_source_semantics(
+            oracle,
+            task_id=task_id,
+            expected_case_kinds=expected_kinds,
+        )
         case_ids: list[str] = []
         case_by_id: dict[str, Mapping[str, object]] = {}
         for index, raw_case in enumerate(raw_cases):
@@ -1317,6 +1739,11 @@ def _validate_source_authorities(
             vector_ids.append(str(vector["case_id"]))
         if vector_ids != case_ids:
             _fail(f"{task_id} Public/Oracle Case mapping drifted")
+        if (
+            list(semantic_cases) != case_ids
+            or semantic_oracle_cases != case_ids
+        ):
+            _fail(f"{task_id} semantic Case mapping drifted")
         treatment_digests: dict[str, str] = {}
         for arm in _GENERATED_ARMS:
             arm_row = _mapping(raw_arms[arm], f"{task_id}.{arm}")
@@ -1339,6 +1766,8 @@ def _validate_source_authorities(
             treatment_digests[arm] = str(
                 arm_row["treatment_bundle_digest"]
             )
+        if treatment_digests != semantic_treatments:
+            _fail(f"{task_id} semantic Treatment mapping drifted")
         task_rows[task_id] = {
             "public_digest": public_digest,
             "arm_digest": arm_digest,
@@ -1554,6 +1983,27 @@ def _validate_campaign_requirements(
         _fail("critical_mutation slots are not the frozen catalog mapping")
     if len(slots) != 122:
         _fail("Campaign is not the exact 40+32+50 logical-slot set")
+    actual_global_order = [
+        (
+            slot["slot_id"],
+            slot["task_id"],
+            slot["arm"],
+            slot["primary_attempt"],
+            slot["trial_descriptor_digest"],
+        )
+        for raw_slot in slots
+        for slot in (_mapping(raw_slot, "globally ordered logical slot"),)
+    ]
+    expected_global_order = [
+        *expected_generated,
+        *expected_adversarial,
+        *[row[:5] for row in expected_mutations],
+    ]
+    if actual_global_order != expected_global_order:
+        _fail(
+            "Campaign logical slots are not the frozen global "
+            "generated/adversarial/mutation order"
+        )
 
 
 def _primary_slot_for_reservation(
@@ -1740,7 +2190,7 @@ def _validate_runtime_authority(
     ):
         _fail("Runtime FD policy is invalid")
 
-    mount_by_destination: dict[str, Mapping[str, object]] = {}
+    normalized_mounts: list[dict[str, object]] = []
     for index, raw_mount in enumerate(mounts):
         mount = _mapping(raw_mount, f"Runtime mount[{index}]")
         _exact(
@@ -1762,7 +2212,6 @@ def _validate_runtime_authority(
         if (
             not isinstance(destination, str)
             or not destination.startswith("/")
-            or destination in mount_by_destination
             or mount_type not in {"file", "tree", "tmpfs", "dev"}
             or type(mount["readonly"]) is not bool
             or (
@@ -1792,16 +2241,7 @@ def _validate_runtime_authority(
             )
         ):
             _fail("Runtime mount semantics are invalid")
-        mount_by_destination[destination] = mount
-    for destination, mount_type in (
-        ("/tmp", "tmpfs"),
-        ("/workspace", "tmpfs"),
-        ("/dev", "dev"),
-    ):
-        if mount_by_destination.get(destination, {}).get(
-            "mount_type"
-        ) != mount_type:
-            _fail("Runtime writable mount set is incomplete")
+        normalized_mounts.append(dict(mount))
 
     _exact(
         runtime_bindings,
@@ -1814,19 +2254,102 @@ def _validate_runtime_authority(
     libraries = runtime_bindings["libraries"]
     if not isinstance(libraries, list) or not libraries:
         _fail("Runtime libraries are missing")
-    bound = [python, loader, stdlib] + [
-        _mapping(item, "Runtime library") for item in libraries
+    library_rows = [
+        _mapping(item, f"Runtime library[{index}]")
+        for index, item in enumerate(libraries)
     ]
-    for item in bound:
+
+    def expected_mount(
+        item: Mapping[str, object],
+        *,
+        mount_type: str,
+        digest_field: str,
+        label: str,
+    ) -> dict[str, object]:
+        source = item.get("source")
         destination = item.get("destination")
-        digest = item.get("digest", item.get("tree_digest"))
-        mount = mount_by_destination.get(str(destination))
+        digest = item.get(digest_field)
         if (
-            mount is None
-            or mount.get("digest") != digest
+            not isinstance(source, str)
+            or not source.startswith("/")
+            or not isinstance(destination, str)
+            or not destination.startswith("/")
+            or item.get("mount_type") != mount_type
             or item.get("readonly") is not True
+            or not isinstance(digest, str)
+            or _DIGEST.fullmatch(digest) is None
         ):
-            _fail("Runtime executable/library binding drifted")
+            _fail(f"{label} binding is invalid")
+        return {
+            "source": source,
+            "destination": destination,
+            "mount_type": mount_type,
+            "readonly": True,
+            "digest": digest,
+        }
+
+    expected_mounts = [
+        expected_mount(
+            python,
+            mount_type="file",
+            digest_field="digest",
+            label="Runtime Python",
+        ),
+        expected_mount(
+            loader,
+            mount_type="file",
+            digest_field="digest",
+            label="Runtime loader",
+        ),
+        *[
+            expected_mount(
+                item,
+                mount_type="file",
+                digest_field="digest",
+                label=f"Runtime library[{index}]",
+            )
+            for index, item in enumerate(library_rows)
+        ],
+        expected_mount(
+            stdlib,
+            mount_type="tree",
+            digest_field="tree_digest",
+            label="Runtime stdlib",
+        ),
+        {
+            "source": None,
+            "destination": "/tmp",
+            "mount_type": "tmpfs",
+            "readonly": False,
+            "digest": None,
+        },
+        {
+            "source": None,
+            "destination": "/workspace",
+            "mount_type": "tmpfs",
+            "readonly": False,
+            "digest": None,
+        },
+        {
+            "source": None,
+            "destination": "/dev",
+            "mount_type": "dev",
+            "readonly": False,
+            "digest": None,
+        },
+    ]
+    sources = [
+        str(item["source"])
+        for item in expected_mounts
+        if item["source"] is not None
+    ]
+    destinations = [str(item["destination"]) for item in expected_mounts]
+    if (
+        len(sources) != len(set(sources))
+        or len(destinations) != len(set(destinations))
+        or normalized_mounts != expected_mounts
+    ):
+        _fail("Runtime mount sequence is not the exact binding closure")
     if runtime["visible_executables"] != [python.get("destination")]:
         _fail("Runtime visible executable inventory drifted")
     for field, expected in _RUNTIME_EXACT_RESOURCES.items():
@@ -1836,7 +2359,7 @@ def _validate_runtime_authority(
             )
     expected_argv = _compile_runtime_argv(
         environment=environment,
-        mounts=tuple(mount_by_destination.values()),
+        mounts=expected_mounts,
         python_destination=str(python.get("destination")),
         tmp_bytes=int(runtime["tmp_bytes"]),
         workspace_bytes=int(runtime["workspace_bytes"]),
@@ -1844,38 +2367,49 @@ def _validate_runtime_authority(
     if argv != expected_argv:
         _fail("Runtime bwrap argv is not the exact compiled closure")
     tools = runtime["tools"]
-    if (
-        not isinstance(tools, list)
-        or len(
-            [
-                tool
-                for tool in tools
-                if isinstance(tool, Mapping)
-                and tool.get("name") == "bubblewrap"
-            ]
-        )
-        != 1
-        or not any(
-            isinstance(tool, Mapping)
-            and tool.get("name") == "bubblewrap"
-            and tool.get("source") == "/usr/bin/bwrap"
-            and tool.get("executable") is True
-            and tool.get("readonly") is True
-            and isinstance(tool.get("digest"), str)
-            and _DIGEST.fullmatch(str(tool.get("digest"))) is not None
-            for tool in tools
-        )
-    ):
+    if not isinstance(tools, list):
         _fail("Runtime tool inventory is invalid")
+    tool_rows = [
+        _mapping(item, f"Runtime tool[{index}]")
+        for index, item in enumerate(tools)
+    ]
+    expected_tool_identities = (
+        ("bubblewrap", "/usr/bin/bwrap"),
+        ("ldd", "/usr/bin/ldd"),
+        ("systemd-run", "/usr/bin/systemd-run"),
+    )
+    actual_tool_identities: list[tuple[object, object]] = []
+    for tool in tool_rows:
+        actual_tool_identities.append((tool.get("name"), tool.get("source")))
+        if (
+            tool.get("executable") is not True
+            or tool.get("readonly") is not True
+            or tool.get("source_type") != "regular_file"
+            or not isinstance(tool.get("digest"), str)
+            or _DIGEST.fullmatch(str(tool.get("digest"))) is None
+        ):
+            _fail("Runtime tool inventory is invalid")
+    if (
+        tuple(actual_tool_identities) != expected_tool_identities
+        or len({row[0] for row in actual_tool_identities}) != 3
+        or len({row[1] for row in actual_tool_identities}) != 3
+    ):
+        _fail("Runtime tool inventory is not the exact frozen set")
+    systemd_scope = _mapping(
+        runtime["systemd_scope"],
+        "Runtime systemd scope",
+    )
+    systemd_argv = systemd_scope.get("argv")
+    if (
+        not isinstance(systemd_argv, list)
+        or not systemd_argv
+        or systemd_argv[0] != "/usr/bin/systemd-run"
+    ):
+        _fail("Runtime systemd scope does not bind systemd-run")
     if not isinstance(environment, Mapping):
         _fail("Runtime environment is invalid")
     if suite is not None:
-        bubblewrap = next(
-            tool
-            for tool in tools
-            if isinstance(tool, Mapping)
-            and tool.get("name") == "bubblewrap"
-        )
+        bubblewrap = tool_rows[0]
         if (
             suite.get("bwrap_path") != bubblewrap.get("source")
             or suite.get("bwrap_version") != bubblewrap.get("version")
@@ -2401,6 +2935,10 @@ def _recompute_mutation_gate(
         status = "invalid"
         reasons = ("mutation_evidence_invalid",)
 
+    mutation_expression = {
+        "predicate_id": "mutation_rejection_matches"
+    }
+    mutation_expression_digest = digest_value(mutation_expression)
     payload = {
         "actual_boolean": actual,
         "gate_id": (
@@ -2414,6 +2952,8 @@ def _recompute_mutation_gate(
             if digest
         ],
         "predicate_id": "mutation_rejection_matches",
+        "predicate_expression": mutation_expression,
+        "predicate_expression_digest": mutation_expression_digest,
         "reason_codes": list(reasons),
         "run_id": run_id,
         "status": status,
@@ -2423,6 +2963,8 @@ def _recompute_mutation_gate(
         claim_type="instrument_integrity",
         run_id=run_id,
         predicate_id="mutation_rejection_matches",
+        predicate_expression=mutation_expression,
+        predicate_expression_digest=mutation_expression_digest,
         actual_boolean=actual,
         status=status,
         reason_codes=reasons,
@@ -2766,6 +3308,14 @@ def _gate_result(
     ):
         _fail("Verifier execution facts cannot feed a business Gate")
     ordered_digests = [str(leaf["leaf_digest"]) for leaf in selected]
+    predicate_expression = _mapping(
+        gate["predicate_expression"],
+        "Gate predicate expression",
+    )
+    normalized_expression = json.loads(
+        canonical_bytes(predicate_expression)
+    )
+    expression_digest = digest_value(normalized_expression)
     actual: bool | None
     if selection_reason is not None:
         actual = None
@@ -2804,6 +3354,8 @@ def _gate_result(
         "gate_id": gate["gate_id"],
         "ordered_leaf_digests": ordered_digests,
         "predicate_id": gate["predicate_id"],
+        "predicate_expression": normalized_expression,
+        "predicate_expression_digest": expression_digest,
         "reason_codes": list(reasons),
         "run_id": run_id,
         "status": status,
@@ -2814,6 +3366,8 @@ def _gate_result(
         claim_type=str(gate["claim_type"]),
         run_id=run_id,
         predicate_id=str(gate["predicate_id"]),
+        predicate_expression=normalized_expression,
+        predicate_expression_digest=expression_digest,
         actual_boolean=actual,
         status=status,
         reason_codes=reasons,
@@ -2942,6 +3496,9 @@ def _a_result_value(
         {
             "policy_digest": authority_digests["instrument_policy"],
             "predicate_id": gate.predicate_id,
+            "predicate_expression_digest": (
+                gate.predicate_expression_digest
+            ),
             "ordered_leaf_digests": list(gate.ordered_leaf_digests),
             "authority_input_digests": {
                 role: authority_digests[role]
@@ -2960,6 +3517,10 @@ def _a_result_value(
         "gate_input_digest": gate_input_digest,
         "ordered_leaf_digests": list(gate.ordered_leaf_digests),
         "predicate_id": gate.predicate_id,
+        "predicate_expression": dict(gate.predicate_expression),
+        "predicate_expression_digest": (
+            gate.predicate_expression_digest
+        ),
         "reason_codes": list(gate.reason_codes),
         "status": gate.status,
     }
@@ -2988,7 +3549,9 @@ def _a_candidate_value(
     *,
     run_id: str,
     slot_id: str,
+    trial_descriptor_digest: str,
     suite_digest: str,
+    authority_tree_digest: str,
     authority_digests: Mapping[str, str],
     evaluator_digest: str,
     gates: Sequence[_GateResult],
@@ -2997,10 +3560,12 @@ def _a_candidate_value(
         "record_type": "evaluator_a_candidate",
         "run_id": run_id,
         "slot_id": slot_id,
+        "trial_descriptor_digest": trial_descriptor_digest,
         "suite_manifest_digest": suite_digest,
         "instrument_policy_digest": authority_digests[
             "instrument_policy"
         ],
+        "authority_tree_digest": authority_tree_digest,
         "authority_input_digests": {
             role: authority_digests[role]
             for role in sorted(authority_digests)
@@ -3025,7 +3590,9 @@ def _compare_candidate(
     *,
     run_id: str,
     slot_id: str,
+    trial_descriptor_digest: str,
     suite_digest: str,
+    authority_tree_digest: str,
     authority_digests: Mapping[str, str],
 ) -> None:
     if not isinstance(evaluator_a_candidate, Mapping):
@@ -3033,7 +3600,9 @@ def _compare_candidate(
     expected = _a_candidate_value(
         run_id=run_id,
         slot_id=slot_id,
+        trial_descriptor_digest=trial_descriptor_digest,
         suite_digest=suite_digest,
+        authority_tree_digest=authority_tree_digest,
         authority_digests=authority_digests,
         evaluator_digest=expected_implementation_digest,
         gates=gates,
@@ -3203,7 +3772,13 @@ def _evaluate_under_lock(
         expected_candidate = _a_candidate_value(
             run_id=run_id,
             slot_id=slot_id_by_run[run_id],
+            trial_descriptor_digest=str(
+                slots_by_id[slot_id_by_run[run_id]][
+                    "trial_descriptor_digest"
+                ]
+            ),
             suite_digest=expected_suite_digest,
+            authority_tree_digest=str(suite["authority_tree_digest"]),
             authority_digests=authority_digests,
             evaluator_digest=evaluator_digest,
             gates=run_gates,
@@ -3233,7 +3808,13 @@ def _evaluate_under_lock(
             evaluator_digest,
             run_id=selected_run,
             slot_id=slot_id_by_run[selected_run],
+            trial_descriptor_digest=str(
+                slots_by_id[slot_id_by_run[selected_run]][
+                    "trial_descriptor_digest"
+                ]
+            ),
             suite_digest=expected_suite_digest,
+            authority_tree_digest=str(suite["authority_tree_digest"]),
             authority_digests=authority_digests,
         )
 

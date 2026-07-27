@@ -250,6 +250,53 @@ class DeterministicPredicateTests(unittest.TestCase):
                 duplicate,
             )
 
+    def test_graph_predicates_require_explicit_graph_under_composition(self) -> None:
+        expressions = (
+            {
+                "predicate_id": "step_absent",
+                "selector": {"step_role": "retry"},
+            },
+            {
+                "predicate_id": "all_of",
+                "expressions": [
+                    {
+                        "predicate_id": "step_absent",
+                        "selector": {"step_role": "retry"},
+                    }
+                ],
+            },
+            {
+                "predicate_id": "any_of",
+                "expressions": [
+                    {
+                        "predicate_id": "step_absent",
+                        "selector": {"step_role": "retry"},
+                    }
+                ],
+            },
+            {
+                "predicate_id": "not",
+                "expression": {
+                    "predicate_id": "step_exists",
+                    "selector": {"step_role": "retry"},
+                },
+            },
+        )
+        for expression in expressions:
+            for missing, context in (
+                ("steps", {"links": []}),
+                ("links", {"steps": []}),
+            ):
+                with self.subTest(
+                    predicate=expression["predicate_id"],
+                    missing=missing,
+                ):
+                    with self.assertRaisesRegex(
+                        PredicateContractError,
+                        rf"explicit {missing}",
+                    ):
+                        evaluate_predicate(expression, context)
+
     def test_same_final_state_uses_canonical_domain_state(self) -> None:
         context = {
             "final_states": {

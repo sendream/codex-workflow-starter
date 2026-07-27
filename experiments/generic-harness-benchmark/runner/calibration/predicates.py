@@ -129,8 +129,12 @@ def _matches(step: Mapping[str, object], selector: Mapping[str, object]) -> bool
 
 class _Graph:
     def __init__(self, context: Mapping[str, object]) -> None:
-        steps_value = _sequence(context.get("steps", []), "steps")
-        links_value = _sequence(context.get("links", []), "links")
+        if "steps" not in context:
+            raise PredicateContractError("graph requires explicit steps")
+        if "links" not in context:
+            raise PredicateContractError("graph requires explicit links")
+        steps_value = _sequence(context["steps"], "steps")
+        links_value = _sequence(context["links"], "links")
         if len(steps_value) > _MAX_NODES:
             raise PredicateContractError(f"graph exceeds {_MAX_NODES} nodes")
         if len(links_value) > _MAX_LINKS:

@@ -52,6 +52,8 @@ SOURCE_AUTHORITY_KINDS = (
     ("arm_treatment", "arm-treatments"),
     ("independent_oracle", "independent-oracles"),
 )
+CRITICAL_TASK_IDS = ("K-O04", "K-C02", "K-C03", "K-C04")
+CASE_KINDS = ("positive", "negative", "isomorphic", "adversarial")
 
 
 def canonical_digest(value: object) -> str:
@@ -140,6 +142,107 @@ def policy_source_authorities() -> dict[str, object]:
             ],
         }
     }
+
+
+def source_aggregate_digest(aggregate: dict[str, object]) -> str:
+    return canonical_digest(
+        {
+            "aggregate_version": aggregate["aggregate_version"],
+            "entries": [
+                {
+                    "relative_path": row["relative_path"],
+                    "content_digest": row["content_digest"],
+                }
+                for row in aggregate["entries"]
+            ],
+        }
+    )
+
+
+def source_entry(
+    sources: dict[str, object],
+    kind: str,
+    task_id: str,
+) -> dict[str, object]:
+    return next(
+        row
+        for row in sources[kind]["entries"]
+        if row["relative_path"] == f"{task_id}.json"
+    )
+
+
+def campaign_descriptor_digest(
+    *,
+    sources: dict[str, object],
+    cohort: str,
+    task_id: str,
+    case_id: str,
+    arm: str,
+) -> str:
+    treatment = source_entry(
+        sources,
+        "arm_treatment",
+        task_id,
+    )["content"]["arms"][arm]
+    return canonical_digest(
+        {
+            "descriptor_version": 1,
+            "cohort": cohort,
+            "task_id": task_id,
+            "case_id": case_id,
+            "arm": arm,
+            "public_spec_content_digest": source_entry(
+                sources,
+                "task_public_spec",
+                task_id,
+            )["content_digest"],
+            "arm_treatment_content_digest": source_entry(
+                sources,
+                "arm_treatment",
+                task_id,
+            )["content_digest"],
+            "treatment_bundle_digest": treatment[
+                "treatment_bundle_digest"
+            ],
+            "independent_oracle_content_digest": source_entry(
+                sources,
+                "independent_oracle",
+                task_id,
+            )["content_digest"],
+            "sandbox_contract_digest": source_aggregate_digest(
+                sources["sandbox_contract"]
+            ),
+        }
+    )
+
+
+def mutation_catalog() -> dict[str, object]:
+    rows = []
+    categories = ("isolation", "self_proof", "construct_validity")
+    for index in range(50):
+        category = categories[index % len(categories)]
+        rows.append(
+            {
+                "mutation_id": f"task8-mutation-{index + 1:02d}",
+                "category": category,
+                "target_role": "sandbox_runtime",
+                "expected_rejection_code": "synthetic_rejection",
+            }
+        )
+    return {
+        "schema_version": 2,
+        "suite_generation": "ghb-calibration-v2",
+        "mutations": rows,
+    }
+
+
+def mutation_descriptor_digest(mutation_id: str) -> str:
+    return canonical_digest(
+        {
+            "mutation_id": mutation_id,
+            "ordered_vector_ids": [mutation_id],
+        }
+    )
 
 
 class EvaluatorAV2Tests(unittest.TestCase):
@@ -284,6 +387,71 @@ class EvaluatorAV2Tests(unittest.TestCase):
         claim_type: str = "trajectory_complete_for_attribution",
         expected_boolean: bool = True,
     ) -> dict[str, object]:
+        sources = policy_source_authorities()
+        generated_slots = [
+            {
+                "slot_id": f"generated-{task_id}-{arm}",
+                "cohort": "generated_episode",
+                "task_id": task_id,
+                "arm": arm,
+                "primary_attempt": 1,
+                "trial_descriptor_digest": campaign_descriptor_digest(
+                    sources=sources,
+                    cohort="generated_episode",
+                    task_id=task_id,
+                    case_id=(
+                        f"{task_id}-positive"
+                        if task_id in CRITICAL_TASK_IDS
+                        else f"{task_id}-reference"
+                    ),
+                    arm=arm,
+                ),
+                "required_gate_ids": ["gate-source-comparison"],
+            }
+            for task_id in TASK_IDS
+            for arm in ARMS
+        ]
+        adversarial_slots = [
+            {
+                "slot_id": (
+                    f"adversarial-{task_id}-{case_kind}-{arm}"
+                ),
+                "cohort": "critical_adversarial",
+                "task_id": task_id,
+                "arm": arm,
+                "primary_attempt": 1,
+                "trial_descriptor_digest": campaign_descriptor_digest(
+                    sources=sources,
+                    cohort="critical_adversarial",
+                    task_id=task_id,
+                    case_id=f"{task_id}-{case_kind}",
+                    arm=arm,
+                ),
+                "required_gate_ids": ["gate-source-comparison"],
+            }
+            for task_id in CRITICAL_TASK_IDS
+            for case_kind in CASE_KINDS
+            for arm in ("known_good", "known_bad")
+        ]
+        task_by_category = {
+            "isolation": "K-C04",
+            "self_proof": "K-C03",
+            "construct_validity": "K-O04",
+        }
+        mutation_slots = [
+            {
+                "slot_id": f"mutation-{row['mutation_id']}",
+                "cohort": "critical_mutation",
+                "task_id": task_by_category[row["category"]],
+                "arm": "known_bad",
+                "primary_attempt": 1,
+                "trial_descriptor_digest": mutation_descriptor_digest(
+                    row["mutation_id"]
+                ),
+                "required_gate_ids": [],
+            }
+            for row in mutation_catalog()["mutations"]
+        ]
         return {
             "schema_version": 2,
             "suite_generation": "ghb-calibration-v2",
@@ -294,27 +462,11 @@ class EvaluatorAV2Tests(unittest.TestCase):
                     REQUIRED_GENERATION_GATE_IDS
                 ),
                 "logical_slots": [
-                    {
-                        "slot_id": f"generated-{task_id}-{arm}",
-                        "cohort": "generated_episode",
-                        "task_id": task_id,
-                        "arm": arm,
-                        "primary_attempt": 1,
-                        "trial_descriptor_digest": canonical_digest(
-                            {
-                                "arm": arm,
-                                "cohort": "generated_episode",
-                                "task_id": task_id,
-                            }
-                        ),
-                        "required_gate_ids": [
-                            "gate-source-comparison"
-                        ],
-                    }
-                    for task_id in TASK_IDS
-                    for arm in ARMS
+                    *generated_slots,
+                    *adversarial_slots,
+                    *mutation_slots,
                 ],
-                "source_authorities": policy_source_authorities(),
+                "source_authorities": sources,
             },
             "gates": [
                 {
@@ -385,17 +537,43 @@ class EvaluatorAV2Tests(unittest.TestCase):
                 ):
                     self.evaluate(bundle, changed)
 
+    def test_policy_requires_exact_global_122_slot_order(self) -> None:
+        bundle = self.rpc_bundle(self.oracle_leaf())
+        policy = self.policy(
+            [self.selector(leaf) for leaf in bundle.leaves]
+        )
+        self.evaluate(bundle, policy)
+        slots = policy["campaign_requirements"]["logical_slots"]
+        self.assertEqual(len(slots), 122)
+
+        changed = copy.deepcopy(policy)
+        reordered = changed["campaign_requirements"]["logical_slots"]
+        reordered.insert(0, reordered.pop(72))
+        with self.assertRaises(evaluator_a.EvaluatorAContractError):
+            self.evaluate(bundle, changed)
+
     def test_evaluator_serializes_complete_candidate_result(self) -> None:
         bundle = self.rpc_bundle(self.oracle_leaf())
         policy = self.policy([self.selector(leaf) for leaf in bundle.leaves])
         result = self.evaluate(bundle, policy)
         inputs = self.authority_inputs(policy)
+        trial_descriptor_digest = canonical_digest(
+            {"trial": "generated-K-O04-known_good"}
+        )
+        authority_tree_digest = canonical_digest(
+            {
+                artifact.role: artifact.digest
+                for artifact in inputs
+            }
+        )
         candidate = evaluator_a.serialize_candidate_results(
             results=(result,),
             run_id="task-7-run",
             slot_id="generated-K-O04-known_good",
+            trial_descriptor_digest=trial_descriptor_digest,
             suite_manifest_digest=canonical_digest({"suite": "v2"}),
             instrument_policy_digest=canonical_digest(policy),
+            authority_tree_digest=authority_tree_digest,
             authority_input_digests={
                 artifact.role: artifact.digest for artifact in inputs
             },
@@ -406,8 +584,10 @@ class EvaluatorAV2Tests(unittest.TestCase):
                 "record_type",
                 "run_id",
                 "slot_id",
+                "trial_descriptor_digest",
                 "suite_manifest_digest",
                 "instrument_policy_digest",
+                "authority_tree_digest",
                 "authority_input_digests",
                 "results",
                 "evaluator_a_implementation_digest",
@@ -419,6 +599,15 @@ class EvaluatorAV2Tests(unittest.TestCase):
                 "actual_boolean"
             ],
             True,
+        )
+        gate = candidate["results"][0]["gate_results"][0]
+        self.assertEqual(
+            gate["predicate_expression"],
+            policy["gates"][0]["predicate_expression"],
+        )
+        self.assertEqual(
+            gate["predicate_expression_digest"],
+            canonical_digest(gate["predicate_expression"]),
         )
         body = {
             key: value
@@ -554,7 +743,7 @@ class EvaluatorAV2Tests(unittest.TestCase):
             "trial_crosswalk": {"crosswalk": "v2"},
             "generation_revocation_registry": {"revoked": []},
             "runtime_closure": {"runtime": "frozen"},
-            "critical_mutation_catalog": {"mutations": ["m-001"]},
+            "critical_mutation_catalog": mutation_catalog(),
         }
         return tuple(
             evaluator_a.build_authority_artifact(role, values[role])
@@ -1594,6 +1783,9 @@ class EvaluatorAV2Tests(unittest.TestCase):
             {
                 "policy_digest": authority_digests["instrument_policy"],
                 "predicate_id": "source_digest_equal",
+                "predicate_expression_digest": canonical_digest(
+                    policy["gates"][0]["predicate_expression"]
+                ),
                 "ordered_leaf_digests": [
                     leaf.digest for leaf in bundle.leaves
                 ],

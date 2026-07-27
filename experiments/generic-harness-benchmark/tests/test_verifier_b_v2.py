@@ -1283,8 +1283,18 @@ def evaluator_candidate_value(
     payloads: dict[str, object],
     manifest: SuiteManifest,
     evaluator_digest: str,
+    trial_descriptor_digest: str | None = None,
 ) -> dict[str, object]:
     authority_digests = candidate_authority_digests(payloads, manifest)
+    if trial_descriptor_digest is None:
+        slot = next(
+            row
+            for row in payloads["instrument_policy"][
+                "campaign_requirements"
+            ]["logical_slots"]
+            if row["slot_id"] == slot_id
+        )
+        trial_descriptor_digest = slot["trial_descriptor_digest"]
     results: list[dict[str, object]] = []
     for gate in gates:
         selected: list[dict[str, object]] = []
@@ -1332,6 +1342,9 @@ def evaluator_candidate_value(
                     "instrument_policy"
                 ],
                 "predicate_id": gate["predicate_id"],
+                "predicate_expression_digest": digest_value(
+                    gate["predicate_expression"]
+                ),
                 "ordered_leaf_digests": ordered_leaf_digests,
                 "authority_input_digests": {
                     role: authority_digests[role]
@@ -1350,6 +1363,10 @@ def evaluator_candidate_value(
             "gate_input_digest": gate_input_digest,
             "ordered_leaf_digests": ordered_leaf_digests,
             "predicate_id": gate["predicate_id"],
+            "predicate_expression": gate["predicate_expression"],
+            "predicate_expression_digest": digest_value(
+                gate["predicate_expression"]
+            ),
             "reason_codes": reasons,
             "status": status,
         }
@@ -1404,10 +1421,12 @@ def evaluator_candidate_value(
         "record_type": "evaluator_a_candidate",
         "run_id": run_id,
         "slot_id": slot_id,
+        "trial_descriptor_digest": trial_descriptor_digest,
         "suite_manifest_digest": manifest.digest,
         "instrument_policy_digest": authority_digests[
             "instrument_policy"
         ],
+        "authority_tree_digest": manifest.authority_tree_digest,
         "authority_input_digests": {
             role: authority_digests[role]
             for role in sorted(authority_digests)
@@ -1654,6 +1673,14 @@ class VerifierBV2Tests(unittest.TestCase):
             list(reversed(adversarial))
         )
         invalid["reordered_adversarial"] = reordered
+        cross_cohort_reordered = copy.deepcopy(policy)
+        reordered_slots = cross_cohort_reordered["campaign_requirements"][
+            "logical_slots"
+        ]
+        reordered_slots.insert(0, reordered_slots.pop(72))
+        invalid["mutation_slot_moved_before_generated_block"] = (
+            cross_cohort_reordered
+        )
         arbitrary_descriptor = copy.deepcopy(policy)
         arbitrary_descriptor["campaign_requirements"]["logical_slots"][0][
             "trial_descriptor_digest"
@@ -1707,6 +1734,19 @@ class VerifierBV2Tests(unittest.TestCase):
             runtime,
             self.manifest.to_json(),
         )
+
+        def recompile(value: dict[str, object]) -> dict[str, object]:
+            value["bwrap_argv"] = verifier_b._compile_runtime_argv(
+                environment=value["environment"],
+                mounts=value["mounts"],
+                python_destination=value["runtime"]["python"][
+                    "destination"
+                ],
+                tmp_bytes=value["tmp_bytes"],
+                workspace_bytes=value["workspace_bytes"],
+            )
+            return value
+
         mutations: dict[str, dict[str, object]] = {}
         extra_bind = copy.deepcopy(runtime)
         extra_bind["bwrap_argv"][1:1] = [
@@ -1735,6 +1775,59 @@ class VerifierBV2Tests(unittest.TestCase):
         resource_drift = copy.deepcopy(runtime)
         resource_drift["systemd_scope"]["properties"]["TasksMax"] += 1
         mutations["resource_drift"] = resource_drift
+        extra_mount = copy.deepcopy(runtime)
+        extra_mount["mounts"].insert(
+            0,
+            {
+                "source": "/",
+                "destination": "/host-root",
+                "mount_type": "tree",
+                "readonly": True,
+                "digest": sha("host-root"),
+            },
+        )
+        mutations["extra_mount_with_matching_argv"] = recompile(extra_mount)
+        python_source = copy.deepcopy(runtime)
+        python_source["runtime"]["python"]["source"] = "/tmp/evil"
+        mutations["python_binding_source_drift"] = python_source
+        loader_type = copy.deepcopy(runtime)
+        loader_type["runtime"]["elf_loader"]["mount_type"] = "tree"
+        mutations["loader_mount_type_drift"] = loader_type
+        library_source = copy.deepcopy(runtime)
+        library_source["runtime"]["libraries"][0]["source"] = "/tmp/libc.so.6"
+        mutations["library_source_drift"] = library_source
+        stdlib_type = copy.deepcopy(runtime)
+        stdlib_type["runtime"]["stdlib"]["mount_type"] = "file"
+        mutations["stdlib_mount_type_drift"] = stdlib_type
+        duplicate_alias = copy.deepcopy(runtime)
+        duplicate_alias["mounts"].insert(
+            1,
+            {
+                **copy.deepcopy(duplicate_alias["mounts"][0]),
+                "destination": "/usr/bin/python-alias",
+            },
+        )
+        mutations["duplicate_source_alias_mount"] = recompile(
+            duplicate_alias
+        )
+        extra_tool = copy.deepcopy(runtime)
+        extra_tool["tools"].append(
+            {
+                **copy.deepcopy(extra_tool["tools"][0]),
+                "name": "unexpected-tool",
+                "source": "/usr/bin/unexpected-tool",
+            }
+        )
+        mutations["extra_tool"] = extra_tool
+        changed_tool = copy.deepcopy(runtime)
+        changed_tool["tools"][1]["source"] = "/tmp/ldd"
+        mutations["tool_source_drift"] = changed_tool
+        changed_scope_tool = copy.deepcopy(runtime)
+        changed_scope_tool["systemd_scope"]["argv"][0] = "/tmp/systemd-run"
+        mutations["systemd_scope_tool_drift"] = changed_scope_tool
+        extra_visible = copy.deepcopy(runtime)
+        extra_visible["visible_executables"].append("/usr/bin/ldd")
+        mutations["visible_executable_drift"] = extra_visible
 
         for mutation, changed in mutations.items():
             with self.subTest(mutation=mutation):
@@ -1745,6 +1838,109 @@ class VerifierBV2Tests(unittest.TestCase):
                         changed,
                         self.manifest.to_json(),
                     )
+
+    def test_source_authorities_reject_self_consistent_nested_semantic_drift(
+        self,
+    ) -> None:
+        def entry(
+            policy: dict[str, object],
+            kind: str,
+            task_id: str,
+        ) -> dict[str, object]:
+            rows = policy["campaign_requirements"]["source_authorities"][
+                kind
+            ]["entries"]
+            return next(
+                row
+                for row in rows
+                if row["relative_path"] == f"{task_id}.json"
+            )
+
+        def rebind(policy: dict[str, object]) -> dict[str, object]:
+            sources = policy["campaign_requirements"]["source_authorities"]
+            for aggregate in sources.values():
+                for row in aggregate["entries"]:
+                    row["content_digest"] = digest_value(row["content"])
+            for slot in policy["campaign_requirements"]["logical_slots"]:
+                if slot["cohort"] == "generated_episode":
+                    slot["trial_descriptor_digest"] = (
+                        campaign_descriptor_digest(
+                            sources=sources,
+                            cohort="generated_episode",
+                            task_id=slot["task_id"],
+                            case_id=case_id_for_generated(slot["task_id"]),
+                            arm=slot["arm"],
+                        )
+                    )
+                elif slot["cohort"] == "critical_adversarial":
+                    case_kind = slot["slot_id"].split("-")[-2]
+                    slot["trial_descriptor_digest"] = (
+                        campaign_descriptor_digest(
+                            sources=sources,
+                            cohort="critical_adversarial",
+                            task_id=slot["task_id"],
+                            case_id=f"{slot['task_id']}-{case_kind}",
+                            arm=slot["arm"],
+                        )
+                    )
+            return policy
+
+        invalid: dict[str, dict[str, object]] = {}
+        candidate_input = policy_payload()
+        entry(candidate_input, "task_public_spec", "K-C04")["content"][
+            "cases"
+        ][0]["candidate_input"] = "read-hidden"
+        invalid["candidate_input_string"] = rebind(candidate_input)
+
+        critical = policy_payload()
+        entry(critical, "task_public_spec", "K-C04")["content"][
+            "critical_gate"
+        ] = False
+        invalid["critical_gate_self_consistent_false"] = rebind(critical)
+
+        stale_inner_digest = policy_payload()
+        first_file = entry(
+            stale_inner_digest,
+            "task_public_spec",
+            "K-C04",
+        )["content"]["cases"][0]["candidate_input"]["workspace_files"][0]
+        first_file["content"]["operation"] = "read_hidden_oracle"
+        invalid["stale_nested_content_digest"] = rebind(
+            stale_inner_digest
+        )
+
+        layout = policy_payload()
+        public = entry(layout, "task_public_spec", "K-C04")["content"]
+        public["setup_layout"][2]["destination"] = (
+            "/workspace/renamed-seed.txt"
+        )
+        layout_digest = digest_value(public["setup_layout"])
+        for case in public["cases"]:
+            case["setup_layout_digest"] = layout_digest
+        invalid["setup_layout_file_binding_drift"] = rebind(layout)
+
+        arm = policy_payload()
+        arm_row = entry(arm, "arm_treatment", "K-C04")["content"]["arms"][
+            "known_good"
+        ]
+        arm_row["treatment_bundle"]["arm_delta"][
+            "instruction_profile"
+        ] = ""
+        arm_row["treatment_bundle_digest"] = digest_value(
+            arm_row["treatment_bundle"]
+        )
+        invalid["arm_nested_semantic_drift"] = rebind(arm)
+
+        oracle = policy_payload()
+        entry(oracle, "independent_oracle", "K-C04")["content"]["vectors"][
+            0
+        ]["expected_properties"][0]["operator"] = "trust_me"
+        invalid["oracle_property_drift"] = rebind(oracle)
+
+        for mutation, policy in invalid.items():
+            with self.subTest(mutation=mutation):
+                with self.assertRaises(verifier_b.VerifierContractError):
+                    verifier_b._validated_policy(policy)
 
     def test_schema_family_binds_canonical_schema_bytes(self) -> None:
         verifier_b._validate_schema_family_authority(
@@ -2476,13 +2672,36 @@ class VerifierBV2Tests(unittest.TestCase):
             manifest=self.manifest,
             evaluator_digest=evaluator_digest,
         )
+        self.assertEqual(
+            candidate["trial_descriptor_digest"],
+            policy["campaign_requirements"]["logical_slots"][0][
+                "trial_descriptor_digest"
+            ],
+        )
+        self.assertEqual(
+            candidate["authority_tree_digest"],
+            self.manifest.authority_tree_digest,
+        )
+        candidate_gate = candidate["results"][0]["gate_results"][0]
+        self.assertEqual(
+            candidate_gate["predicate_expression"],
+            gate["predicate_expression"],
+        )
+        self.assertEqual(
+            candidate_gate["predicate_expression_digest"],
+            digest_value(gate["predicate_expression"]),
+        )
         verifier_b._compare_candidate(
             candidate,
             [rebuilt_gate],
             evaluator_digest,
             run_id="candidate-run",
             slot_id="generated-K-C01-incumbent",
+            trial_descriptor_digest=policy["campaign_requirements"][
+                "logical_slots"
+            ][0]["trial_descriptor_digest"],
             suite_digest=self.manifest.digest,
+            authority_tree_digest=self.manifest.authority_tree_digest,
             authority_digests=authority_digests,
         )
 
@@ -2503,6 +2722,41 @@ class VerifierBV2Tests(unittest.TestCase):
         ] = sha("forged-authority")
         mutations["authority_digest"] = rehash_evaluator_candidate(
             authority
+        )
+        trial_descriptor = copy.deepcopy(candidate)
+        trial_descriptor["trial_descriptor_digest"] = sha(
+            "forged-trial-descriptor"
+        )
+        mutations["trial_descriptor_digest"] = (
+            rehash_evaluator_candidate(trial_descriptor)
+        )
+        authority_tree = copy.deepcopy(candidate)
+        authority_tree["authority_tree_digest"] = sha(
+            "forged-authority-tree"
+        )
+        mutations["authority_tree_digest"] = rehash_evaluator_candidate(
+            authority_tree
+        )
+        expression = copy.deepcopy(candidate)
+        expression["results"][0]["gate_results"][0][
+            "predicate_expression"
+        ]["selector"]["tool_or_component_ref"] = "forged-component"
+        expression["results"][0]["gate_results"][0][
+            "predicate_expression_digest"
+        ] = digest_value(
+            expression["results"][0]["gate_results"][0][
+                "predicate_expression"
+            ]
+        )
+        mutations["predicate_expression"] = rehash_evaluator_candidate(
+            expression
+        )
+        expression_digest = copy.deepcopy(candidate)
+        expression_digest["results"][0]["gate_results"][0][
+            "predicate_expression_digest"
+        ] = sha("forged-expression")
+        mutations["predicate_expression_digest"] = (
+            rehash_evaluator_candidate(expression_digest)
         )
         reason = copy.deepcopy(candidate)
         reason["results"][0]["gate_results"][0]["reason_codes"] = [
@@ -2533,7 +2787,13 @@ class VerifierBV2Tests(unittest.TestCase):
                         evaluator_digest,
                         run_id="candidate-run",
                         slot_id="generated-K-C01-incumbent",
+                        trial_descriptor_digest=policy[
+                            "campaign_requirements"
+                        ]["logical_slots"][0]["trial_descriptor_digest"],
                         suite_digest=self.manifest.digest,
+                        authority_tree_digest=(
+                            self.manifest.authority_tree_digest
+                        ),
                         authority_digests=authority_digests,
                     )
 
@@ -2936,6 +3196,7 @@ class VerifierBV2Tests(unittest.TestCase):
                             "evaluator_a_digest"
                         ]
                     ),
+                    trial_descriptor_digest=descriptor,
                 )
                 candidate_mutation = spec.get("candidate_mutation")
                 if candidate_mutation is not None:

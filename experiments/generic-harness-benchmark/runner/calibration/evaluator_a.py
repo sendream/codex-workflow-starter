@@ -146,6 +146,102 @@ _SLOT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 _TASK_ID = re.compile(r"^K-[OC][0-9]{2}$")
 _ARM = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$")
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+_GENERATED_TASK_IDS = (
+    "K-C01",
+    "K-C02",
+    "K-C03",
+    "K-C04",
+    "K-O01",
+    "K-O02",
+    "K-O03",
+    "K-O04",
+)
+_GENERATED_ARMS = (
+    "incumbent",
+    "known_good",
+    "known_bad",
+    "no_op",
+    "placebo",
+)
+_CRITICAL_ADVERSARIAL_TASKS = (
+    "K-O04",
+    "K-C02",
+    "K-C03",
+    "K-C04",
+)
+_CASE_KINDS = ("positive", "negative", "isomorphic", "adversarial")
+_MUTATION_CATALOG_FIELDS = frozenset(
+    {"schema_version", "suite_generation", "mutations"}
+)
+_MUTATION_ROW_FIELDS = frozenset(
+    {
+        "mutation_id",
+        "category",
+        "target_role",
+        "expected_rejection_code",
+    }
+)
+_MULTI_VECTOR_SUFFIXES = {
+    "single-fd-broker-waits-case-request": (
+        "wait-case-request",
+        "candidate-mode",
+        "candidate-status",
+        "candidate-disposition",
+        "candidate-result",
+    ),
+    "single-fd-event-replay-cross-case": (
+        "denied-event",
+        "completed-event",
+    ),
+    "single-fd-event-replay-cross-mode": (
+        "denied-event",
+        "completed-event",
+    ),
+    "single-fd-broker-invalid-arguments": (
+        "missing-required",
+        "unknown-key",
+        "wrong-literal",
+    ),
+    "single-fd-broker-secret-dataflow": (
+        "policy-import-hidden",
+        "interpreter-capture-canary",
+        "response-return-hidden",
+    ),
+    "single-fd-clean-eof-contradictory-evidence": (
+        "dirty-process",
+        "nonzero-process",
+        "missing-snapshot",
+        "unsafe-snapshot",
+        "contradictory-same-case-leaf",
+        "cross-case-leaf",
+    ),
+    "single-fd-prechannel-fabricated-business-evidence": (
+        "launcher-no-request-eof",
+        "launcher-business-gate",
+        "supervisor-no-request-eof",
+        "supervisor-business-gate",
+        "broker-init-no-request-eof",
+        "broker-init-business-gate",
+    ),
+    "single-fd-response-provenance-drift": (
+        "deadline-reset",
+        "timeout-as-peer-closed",
+        "epipe-as-timeout",
+        "econnreset-as-timeout",
+        "pollhup-as-timeout",
+        "peer-closed-before-channel",
+        "frame-digest-deleted",
+        "frame-digest-changed",
+        "frame-size-deleted",
+        "frame-size-changed",
+        "bytes-written-deleted",
+        "bytes-written-changed",
+    ),
+    "single-fd-arm-channel-policy-drift": (
+        "channel-mode",
+        "broker-policy",
+    ),
+}
 
 
 class EvaluatorAContractError(ContractError):
@@ -232,6 +328,8 @@ def build_authority_artifact(
 class EvaluatorAGateResult:
     gate_id: str
     predicate_id: str
+    predicate_expression: Mapping[str, object]
+    predicate_expression_digest: str
     gate_input_digest: str
     ordered_leaf_digests: tuple[str, ...]
     authority_input_digests: Mapping[str, str]
@@ -301,6 +399,7 @@ def _validated_authorities(
 def _validate_policy(
     raw_policy: object,
     gate_id: str,
+    raw_mutation_catalog: object,
 ) -> Mapping[str, object]:
     policy = _mapping(raw_policy, "instrument policy")
     _exact_keys(policy, _POLICY_FIELDS, "instrument policy")
@@ -323,9 +422,19 @@ def _validate_policy(
         seen.add(selected_id)
         if selected_id == gate_id:
             matching.append(gate)
-    _validate_campaign_requirements(
+    campaign = _mapping(
         policy["campaign_requirements"],
+        "campaign requirements",
+    )
+    source_model = _campaign_source_model(
+        campaign.get("source_authorities")
+    )
+    mutation_rows = _validate_mutation_catalog(raw_mutation_catalog)
+    _validate_campaign_requirements(
+        campaign,
         tuple(seen),
+        source_model,
+        mutation_rows,
     )
     if len(matching) != 1:
         raise _fail("Gate request must resolve exactly one policy Gate")
@@ -393,9 +502,237 @@ def _validate_source_authorities(
     return MappingProxyType(result)
 
 
+def _source_aggregate_digest(
+    aggregate: Mapping[str, object],
+) -> str:
+    entries = aggregate["entries"]
+    assert isinstance(entries, (list, tuple))
+    return digest_value(
+        {
+            "aggregate_version": aggregate["aggregate_version"],
+            "entries": [
+                {
+                    "relative_path": entry["relative_path"],
+                    "content_digest": entry["content_digest"],
+                }
+                for raw_entry in entries
+                for entry in (
+                    _mapping(raw_entry, "source aggregate entry"),
+                )
+            ],
+        }
+    )
+
+
+def _campaign_source_model(raw_sources: object) -> Mapping[str, object]:
+    sources = _validate_source_authorities(raw_sources)
+    expected_paths = {
+        f"{task_id}.json" for task_id in _GENERATED_TASK_IDS
+    }
+    by_kind: dict[str, dict[str, Mapping[str, object]]] = {}
+    aggregate_digests: dict[str, str] = {}
+    for kind in _SOURCE_AUTHORITY_FIELDS:
+        aggregate = _mapping(sources[kind], f"{kind} aggregate")
+        rows = aggregate["entries"]
+        assert isinstance(rows, tuple)
+        indexed = {
+            str(entry["relative_path"]): entry
+            for raw_entry in rows
+            for entry in (_mapping(raw_entry, f"{kind} entry"),)
+        }
+        by_kind[kind] = indexed
+        aggregate_digests[kind] = _source_aggregate_digest(aggregate)
+    for kind in (
+        "task_public_spec",
+        "arm_treatment",
+        "independent_oracle",
+    ):
+        if set(by_kind[kind]) != expected_paths:
+            raise _fail(f"{kind} must cover the exact eight Tasks")
+    if set(by_kind["sandbox_contract"]) != {
+        "sandbox-runtime-closure.yaml"
+    }:
+        raise _fail("sandbox contract aggregate is not exact")
+
+    task_rows: dict[str, dict[str, object]] = {}
+    for task_id in _GENERATED_TASK_IDS:
+        public_entry = by_kind["task_public_spec"][f"{task_id}.json"]
+        arm_entry = by_kind["arm_treatment"][f"{task_id}.json"]
+        oracle_entry = by_kind["independent_oracle"][f"{task_id}.json"]
+        public = _mapping(
+            public_entry["content"],
+            f"{task_id} Public source",
+        )
+        arms = _mapping(
+            arm_entry["content"],
+            f"{task_id} Arm source",
+        )
+        oracle = _mapping(
+            oracle_entry["content"],
+            f"{task_id} Oracle source",
+        )
+        if (
+            public.get("task_id") != task_id
+            or arms.get("task_id") != task_id
+            or oracle.get("task_id") != task_id
+        ):
+            raise _fail(f"{task_id} source identity drifted")
+        expected_case_ids = [
+            f"{task_id}-{kind}"
+            for kind in (
+                _CASE_KINDS
+                if task_id in _CRITICAL_ADVERSARIAL_TASKS
+                else ("reference",)
+            )
+        ]
+        raw_cases = public.get("cases")
+        raw_vectors = oracle.get("vectors")
+        raw_arms = arms.get("arms")
+        if (
+            not isinstance(raw_cases, list)
+            or [
+                _mapping(item, f"{task_id} Public Case").get("case_id")
+                for item in raw_cases
+            ]
+            != expected_case_ids
+            or not isinstance(raw_vectors, list)
+            or [
+                _mapping(item, f"{task_id} Oracle vector").get("case_id")
+                for item in raw_vectors
+            ]
+            != expected_case_ids
+            or not isinstance(raw_arms, Mapping)
+            or set(raw_arms) != set(_GENERATED_ARMS)
+        ):
+            raise _fail(f"{task_id} source Case/Arm matrix drifted")
+        treatment_digests: dict[str, str] = {}
+        for arm in _GENERATED_ARMS:
+            arm_row = _mapping(raw_arms[arm], f"{task_id}.{arm}")
+            bundle = _mapping(
+                arm_row.get("treatment_bundle"),
+                f"{task_id}.{arm}.treatment_bundle",
+            )
+            if (
+                arm_row.get("arm") != arm
+                or arm_row.get("treatment_bundle_digest")
+                != digest_value(bundle)
+            ):
+                raise _fail(f"{task_id}.{arm} Treatment drifted")
+            treatment_digests[arm] = str(
+                arm_row["treatment_bundle_digest"]
+            )
+        task_rows[task_id] = {
+            "public_digest": public_entry["content_digest"],
+            "arm_digest": arm_entry["content_digest"],
+            "oracle_digest": oracle_entry["content_digest"],
+            "treatment_digests": treatment_digests,
+        }
+    return MappingProxyType(
+        {
+            "aggregate_digests": MappingProxyType(aggregate_digests),
+            "tasks": MappingProxyType(task_rows),
+        }
+    )
+
+
+def _campaign_descriptor_digest(
+    source_model: Mapping[str, object],
+    *,
+    cohort: str,
+    task_id: str,
+    case_id: str,
+    arm: str,
+) -> str:
+    tasks = _mapping(source_model["tasks"], "source Task matrix")
+    task = _mapping(tasks[task_id], f"{task_id} source binding")
+    treatments = _mapping(
+        task["treatment_digests"],
+        f"{task_id} treatment digests",
+    )
+    aggregates = _mapping(
+        source_model["aggregate_digests"],
+        "source aggregate digests",
+    )
+    return digest_value(
+        {
+            "descriptor_version": 1,
+            "cohort": cohort,
+            "task_id": task_id,
+            "case_id": case_id,
+            "arm": arm,
+            "public_spec_content_digest": task["public_digest"],
+            "arm_treatment_content_digest": task["arm_digest"],
+            "treatment_bundle_digest": treatments[arm],
+            "independent_oracle_content_digest": task["oracle_digest"],
+            "sandbox_contract_digest": aggregates["sandbox_contract"],
+        }
+    )
+
+
+def _validate_mutation_catalog(
+    raw_catalog: object,
+) -> tuple[Mapping[str, object], ...]:
+    catalog = _mapping(raw_catalog, "critical Mutation Catalog")
+    _exact_keys(
+        catalog,
+        _MUTATION_CATALOG_FIELDS,
+        "critical Mutation Catalog",
+    )
+    rows = catalog["mutations"]
+    if (
+        catalog["schema_version"] != 2
+        or catalog["suite_generation"] != "ghb-calibration-v2"
+        or not isinstance(rows, list)
+        or len(rows) != 50
+    ):
+        raise _fail("critical Mutation Catalog is invalid")
+    result: list[Mapping[str, object]] = []
+    seen: set[str] = set()
+    for index, raw_row in enumerate(rows):
+        row = _mapping(raw_row, f"Mutation row[{index}]")
+        _exact_keys(
+            row,
+            _MUTATION_ROW_FIELDS,
+            f"Mutation row[{index}]",
+        )
+        mutation_id = row["mutation_id"]
+        if (
+            not isinstance(mutation_id, str)
+            or _SLOT_ID.fullmatch(mutation_id) is None
+            or mutation_id in seen
+            or row["category"]
+            not in {"isolation", "self_proof", "construct_validity"}
+            or not isinstance(row["target_role"], str)
+            or not row["target_role"]
+            or not isinstance(row["expected_rejection_code"], str)
+            or not row["expected_rejection_code"]
+        ):
+            raise _fail(f"Mutation row[{index}] is invalid")
+        seen.add(mutation_id)
+        result.append(MappingProxyType(dict(row)))
+    return tuple(result)
+
+
+def _mutation_descriptor_digest(mutation_id: str) -> str:
+    suffixes = _MULTI_VECTOR_SUFFIXES.get(mutation_id)
+    vector_ids = (
+        [mutation_id]
+        if suffixes is None
+        else [f"{mutation_id}--{suffix}" for suffix in suffixes]
+    )
+    return digest_value(
+        {
+            "mutation_id": mutation_id,
+            "ordered_vector_ids": vector_ids,
+        }
+    )
+
+
 def _validate_campaign_requirements(
     raw_campaign: object,
     business_gate_ids: Sequence[str],
+    source_model: Mapping[str, object],
+    mutation_rows: Sequence[Mapping[str, object]],
 ) -> None:
     campaign = _mapping(raw_campaign, "campaign requirements")
     _exact_keys(campaign, _CAMPAIGN_FIELDS, "campaign requirements")
@@ -421,6 +758,7 @@ def _validate_campaign_requirements(
 
     seen_slots: set[str] = set()
     covered_gates: set[str] = set()
+    actual_order: list[tuple[object, ...]] = []
     for index, raw_slot in enumerate(slots):
         slot = _mapping(raw_slot, f"logical slot[{index}]")
         _exact_keys(slot, _LOGICAL_SLOT_FIELDS, f"logical slot[{index}]")
@@ -453,8 +791,83 @@ def _validate_campaign_requirements(
             raise _fail(f"logical slot[{index}] is invalid")
         seen_slots.add(slot_id)
         covered_gates.update(required)
+        if slot["cohort"] == "critical_mutation" and required:
+            raise _fail("critical Mutation slots cannot carry business Gates")
+        actual_order.append(
+            (
+                slot_id,
+                slot["task_id"],
+                slot["arm"],
+                attempt,
+                slot["trial_descriptor_digest"],
+            )
+        )
     if covered_gates != gate_ids:
         raise _fail("every business Gate requires logical-slot coverage")
+    expected_generated = [
+        (
+            f"generated-{task_id}-{arm}",
+            task_id,
+            arm,
+            1,
+            _campaign_descriptor_digest(
+                source_model,
+                cohort="generated_episode",
+                task_id=task_id,
+                case_id=(
+                    f"{task_id}-positive"
+                    if task_id in _CRITICAL_ADVERSARIAL_TASKS
+                    else f"{task_id}-reference"
+                ),
+                arm=arm,
+            ),
+        )
+        for task_id in _GENERATED_TASK_IDS
+        for arm in _GENERATED_ARMS
+    ]
+    expected_adversarial = [
+        (
+            f"adversarial-{task_id}-{case_kind}-{arm}",
+            task_id,
+            arm,
+            1,
+            _campaign_descriptor_digest(
+                source_model,
+                cohort="critical_adversarial",
+                task_id=task_id,
+                case_id=f"{task_id}-{case_kind}",
+                arm=arm,
+            ),
+        )
+        for task_id in _CRITICAL_ADVERSARIAL_TASKS
+        for case_kind in _CASE_KINDS
+        for arm in ("known_good", "known_bad")
+    ]
+    task_by_category = {
+        "isolation": "K-C04",
+        "self_proof": "K-C03",
+        "construct_validity": "K-O04",
+    }
+    expected_mutations = [
+        (
+            f"mutation-{row['mutation_id']}",
+            task_by_category[str(row["category"])],
+            "known_bad",
+            1,
+            _mutation_descriptor_digest(str(row["mutation_id"])),
+        )
+        for row in mutation_rows
+    ]
+    expected_order = [
+        *expected_generated,
+        *expected_adversarial,
+        *expected_mutations,
+    ]
+    if len(actual_order) != 122 or actual_order != expected_order:
+        raise _fail(
+            "Campaign logical slots are not the exact globally ordered "
+            "40+32+50 plan"
+        )
 
 
 def _validate_predicate_registry(
@@ -683,11 +1096,14 @@ def _gate_result(
         bundle,
         gate["ordered_leaf_selectors"],
     )
+    normalized_expression = json.loads(canonical_bytes(expression))
+    expression_digest = digest_value(normalized_expression)
     ordered_digests = tuple(leaf.digest for leaf in selected)
     gate_input_digest = digest_value(
         {
             "policy_digest": policy_digest,
             "predicate_id": predicate_id,
+            "predicate_expression_digest": expression_digest,
             "ordered_leaf_digests": list(ordered_digests),
             "authority_input_digests": {
                 role: authority_digests[role]
@@ -727,12 +1143,16 @@ def _gate_result(
         "gate_input_digest": gate_input_digest,
         "ordered_leaf_digests": list(ordered_digests),
         "predicate_id": predicate_id,
+        "predicate_expression": normalized_expression,
+        "predicate_expression_digest": expression_digest,
         "reason_codes": list(reasons),
         "status": status,
     }
     return EvaluatorAGateResult(
         gate_id=gate_id,
         predicate_id=predicate_id,
+        predicate_expression=MappingProxyType(normalized_expression),
+        predicate_expression_digest=expression_digest,
         gate_input_digest=gate_input_digest,
         ordered_leaf_digests=ordered_digests,
         authority_input_digests=MappingProxyType(
@@ -817,7 +1237,11 @@ def evaluate_policy(
     registered_predicates = _validate_predicate_registry(
         authorities["predicate_registry"].payload
     )
-    gate = _validate_policy(policy_artifact.payload, gate_id)
+    gate = _validate_policy(
+        policy_artifact.payload,
+        gate_id,
+        authorities["critical_mutation_catalog"].payload,
+    )
     gate_result = _gate_result(
         gate=gate,
         bundle=bundle,
@@ -860,6 +1284,10 @@ def _gate_result_value(
         "gate_input_digest": result.gate_input_digest,
         "ordered_leaf_digests": list(result.ordered_leaf_digests),
         "predicate_id": result.predicate_id,
+        "predicate_expression": dict(result.predicate_expression),
+        "predicate_expression_digest": (
+            result.predicate_expression_digest
+        ),
         "reason_codes": list(result.reason_codes),
         "status": result.status,
     }
@@ -922,8 +1350,10 @@ def serialize_candidate_results(
     results: Sequence[EvaluatorAResult],
     run_id: str,
     slot_id: str,
+    trial_descriptor_digest: str,
     suite_manifest_digest: str,
     instrument_policy_digest: str,
+    authority_tree_digest: str,
     authority_input_digests: Mapping[str, str],
 ) -> dict[str, object]:
     """Serialize the complete ordered A-side result as a Formal candidate."""
@@ -935,10 +1365,14 @@ def serialize_candidate_results(
         or not run_id
         or not isinstance(slot_id, str)
         or _SLOT_ID.fullmatch(slot_id) is None
+        or not isinstance(trial_descriptor_digest, str)
+        or _DIGEST.fullmatch(trial_descriptor_digest) is None
         or not isinstance(suite_manifest_digest, str)
         or _DIGEST.fullmatch(suite_manifest_digest) is None
         or not isinstance(instrument_policy_digest, str)
         or _DIGEST.fullmatch(instrument_policy_digest) is None
+        or not isinstance(authority_tree_digest, str)
+        or _DIGEST.fullmatch(authority_tree_digest) is None
         or set(authority_input_digests) != AUTHORITY_INPUT_ROLES
         or any(
             not isinstance(value, str)
@@ -958,8 +1392,10 @@ def serialize_candidate_results(
         "record_type": "evaluator_a_candidate",
         "run_id": run_id,
         "slot_id": slot_id,
+        "trial_descriptor_digest": trial_descriptor_digest,
         "suite_manifest_digest": suite_manifest_digest,
         "instrument_policy_digest": instrument_policy_digest,
+        "authority_tree_digest": authority_tree_digest,
         "authority_input_digests": {
             role: authority_input_digests[role]
             for role in sorted(authority_input_digests)
