@@ -135,11 +135,27 @@ _POLICY_FIELDS = frozenset(
         "gates",
     }
 )
+_SOURCE_AUTHORITY_FIELDS = frozenset(
+    {
+        "task_public_spec",
+        "arm_treatment",
+        "independent_oracle",
+        "sandbox_contract",
+    }
+)
+_SOURCE_AGGREGATE_FIELDS = frozenset(
+    {"aggregate_version", "entries"}
+)
+_SOURCE_ENTRY_FIELDS = frozenset(
+    {"relative_path", "content_digest", "content"}
+)
 _CAMPAIGN_FIELDS = frozenset(
     {
         "profile_id",
+        "max_replacements_per_generation",
         "required_generation_gate_ids",
         "logical_slots",
+        "source_authorities",
     }
 )
 _LOGICAL_SLOT_FIELDS = frozenset(
@@ -185,6 +201,13 @@ _GENERATED_ARMS = (
     "no_op",
     "placebo",
 )
+_CRITICAL_ADVERSARIAL_TASKS = (
+    "K-O04",
+    "K-C02",
+    "K-C03",
+    "K-C04",
+)
+_CASE_KINDS = ("positive", "negative", "isomorphic", "adversarial")
 _RESERVATION_BODY_FIELDS = frozenset(
     {"task_id", "arm", "attempt", "trial_descriptor_digest"}
 )
@@ -275,11 +298,44 @@ _RUNTIME_REQUIRED_BWRAP_FLAGS = frozenset(
         "--remount-ro",
     }
 )
+_RUNTIME_EXACT_RESOURCES = {
+    "tmp_bytes": 67108864,
+    "workspace_bytes": 16777216,
+    "workspace_files": 2048,
+    "workspace_single_file_bytes": 4194304,
+    "output_limits": {
+        "stderr_bytes": 1048576,
+        "stdout_bytes": 1048576,
+        "wall_seconds": 10,
+    },
+    "rlimits": {
+        "RLIMIT_AS": [536870912, 536870912],
+        "RLIMIT_CORE": [0, 0],
+        "RLIMIT_CPU": [5, 5],
+        "RLIMIT_FSIZE": [16777216, 16777216],
+        "RLIMIT_NOFILE": [64, 64],
+        "RLIMIT_NPROC": [32, 32],
+    },
+    "systemd_scope": {
+        "argv": [
+            "/usr/bin/systemd-run",
+            "--user",
+            "--scope",
+            "--quiet",
+            "-p",
+            "MemoryMax=536870912",
+            "-p",
+            "TasksMax=32",
+            "--",
+        ],
+        "properties": {"MemoryMax": 536870912, "TasksMax": 32},
+    },
+}
 _SCHEMA_FAMILY_FIELDS = frozenset(
     {"schema_version", "suite_generation", "schemas"}
 )
 _SCHEMA_ROW_FIELDS = frozenset(
-    {"family", "schema_version", "digest"}
+    {"family", "schema_version", "schema", "digest"}
 )
 _SCHEMA_FAMILIES = (
     "task-manifest",
@@ -287,6 +343,20 @@ _SCHEMA_FAMILIES = (
     "gate-claim-result",
     "instrument-calibration-attestation",
 )
+_SCHEMA_DIGESTS = {
+    "task-manifest": (
+        "sha256:d094e817dfc3d3f3c2dd391614a81d7d144af0e17f1530bf965af31e06b855cc"
+    ),
+    "trial-evidence": (
+        "sha256:a8051b388b8374ba83d1fb522dbe5df9ccb48d25d0755bf8a904ae988d3aa985"
+    ),
+    "gate-claim-result": (
+        "sha256:636f79191ef5f5b126c8beb37461d4f6415c4617753c7159b5ec598851e7145f"
+    ),
+    "instrument-calibration-attestation": (
+        "sha256:e9e68788de0489472e7f16b48a0e1a6db1d4d2c8584f5443495a116926c563e1"
+    ),
+}
 _REVOCATION_FIELDS = frozenset({"registry_version", "records"})
 _REVOCATION_ROW_FIELDS = frozenset(
     {"generation", "status", "replacement_generation"}
@@ -615,10 +685,14 @@ _SESSION_CLOSE_FIELDS = (
 _STORED_CANDIDATE_FIELDS = frozenset(
     {
         "record_type",
-        "gate_ids",
-        "gate_statuses",
-        "claim_statuses",
+        "run_id",
+        "slot_id",
+        "suite_manifest_digest",
+        "instrument_policy_digest",
+        "authority_input_digests",
+        "results",
         "evaluator_a_implementation_digest",
+        "object_digest",
     }
 )
 _I2_AUTHORITY_FIELDS = (
@@ -956,6 +1030,13 @@ def _validated_policy(value: object) -> tuple[Mapping[str, object], ...]:
         or policy["suite_generation"] != "ghb-calibration-v2"
     ):
         _fail("instrument policy generation/version mismatch")
+    campaign = _mapping(
+        policy["campaign_requirements"],
+        "campaign requirements",
+    )
+    source_model = _validate_source_authorities(
+        campaign.get("source_authorities")
+    )
     raw_gates = policy["gates"]
     if not isinstance(raw_gates, list) or not raw_gates:
         _fail("instrument policy requires non-empty Gates")
@@ -1002,20 +1083,324 @@ def _validated_policy(value: object) -> tuple[Mapping[str, object], ...]:
         seen.add(gate_id)
         gates.append(gate)
     _validate_campaign_requirements(
-        policy["campaign_requirements"],
+        campaign,
         tuple(seen),
+        source_model,
     )
     return tuple(gates)
+
+
+def _source_aggregate_digest(aggregate: Mapping[str, object]) -> str:
+    entries = aggregate["entries"]
+    assert isinstance(entries, list)
+    return digest_value(
+        {
+            "aggregate_version": aggregate["aggregate_version"],
+            "entries": [
+                {
+                    "relative_path": row["relative_path"],
+                    "content_digest": row["content_digest"],
+                }
+                for raw_row in entries
+                for row in (_mapping(raw_row, "source entry"),)
+            ],
+        }
+    )
+
+
+def _validate_source_authorities(
+    value: object,
+) -> dict[str, object]:
+    sources = _mapping(value, "source Authorities")
+    _exact(sources, _SOURCE_AUTHORITY_FIELDS, "source Authorities")
+    by_kind: dict[str, dict[str, tuple[Mapping[str, object], str]]] = {}
+    aggregate_digests: dict[str, str] = {}
+    sandbox_content: Mapping[str, object] | None = None
+    for kind in sorted(_SOURCE_AUTHORITY_FIELDS):
+        aggregate = _mapping(sources[kind], f"{kind} aggregate")
+        _exact(
+            aggregate,
+            _SOURCE_AGGREGATE_FIELDS,
+            f"{kind} aggregate",
+        )
+        raw_entries = aggregate["entries"]
+        if (
+            aggregate["aggregate_version"] != 1
+            or not isinstance(raw_entries, list)
+            or not raw_entries
+        ):
+            _fail(f"{kind} aggregate is invalid")
+        paths: list[str] = []
+        contents: dict[str, tuple[Mapping[str, object], str]] = {}
+        for index, raw_entry in enumerate(raw_entries):
+            entry = _mapping(raw_entry, f"{kind} entry[{index}]")
+            _exact(entry, _SOURCE_ENTRY_FIELDS, f"{kind} entry[{index}]")
+            path = entry["relative_path"]
+            content = _mapping(entry["content"], f"{kind} content[{index}]")
+            content_digest = entry["content_digest"]
+            if (
+                not isinstance(path, str)
+                or not path
+                or path.startswith("/")
+                or "/" in path
+                or "\\" in path
+                or path in {".", ".."}
+                or not isinstance(content_digest, str)
+                or _DIGEST.fullmatch(content_digest) is None
+                or digest_value(content) != content_digest
+            ):
+                _fail(f"{kind} source entry is invalid")
+            paths.append(path)
+            contents[path] = (content, content_digest)
+        if paths != sorted(paths) or len(paths) != len(set(paths)):
+            _fail(f"{kind} source entries are not ordered and unique")
+        aggregate_digests[kind] = _source_aggregate_digest(aggregate)
+        by_kind[kind] = contents
+
+    expected_paths = {f"{task_id}.json" for task_id in _GENERATED_TASK_IDS}
+    for kind in (
+        "task_public_spec",
+        "arm_treatment",
+        "independent_oracle",
+    ):
+        if set(by_kind[kind]) != expected_paths:
+            _fail(f"{kind} does not cover the exact eight Tasks")
+    if set(by_kind["sandbox_contract"]) != {
+        "sandbox-runtime-closure.yaml"
+    }:
+        _fail("sandbox contract aggregate is not exact")
+    sandbox_content = by_kind["sandbox_contract"][
+        "sandbox-runtime-closure.yaml"
+    ][0]
+
+    public_fields = frozenset(
+        {
+            "authority_kind",
+            "cases",
+            "critical_gate",
+            "environment_digest",
+            "resource_budget_digest",
+            "schema_version",
+            "setup_layout",
+            "suite_generation",
+            "task_id",
+            "task_kind",
+            "tool_capability_digest",
+        }
+    )
+    public_case_fields = frozenset(
+        {
+            "broker_policy_digest",
+            "candidate_input",
+            "case_id",
+            "channel_contract_digest",
+            "channel_mode",
+            "setup_layout_digest",
+        }
+    )
+    arm_fields = frozenset(
+        {
+            "arms",
+            "authority_kind",
+            "schema_version",
+            "suite_generation",
+            "task_id",
+        }
+    )
+    arm_row_fields = frozenset(
+        {"arm", "treatment_bundle", "treatment_bundle_digest"}
+    )
+    treatment_fields = frozenset(
+        {
+            "arm_delta",
+            "declared_direct_dependencies",
+            "runner_owned_metadata_only",
+        }
+    )
+    oracle_fields = frozenset(
+        {
+            "authority_kind",
+            "expected_source",
+            "oracle_independence",
+            "schema_version",
+            "suite_generation",
+            "task_id",
+            "vectors",
+        }
+    )
+    oracle_vector_fields = frozenset(
+        {"case_id", "expected_properties", "vector_kind"}
+    )
+    task_rows: dict[str, dict[str, object]] = {}
+    for task_id in _GENERATED_TASK_IDS:
+        public, public_digest = by_kind["task_public_spec"][
+            f"{task_id}.json"
+        ]
+        arms, arm_digest = by_kind["arm_treatment"][f"{task_id}.json"]
+        oracle, oracle_digest = by_kind["independent_oracle"][
+            f"{task_id}.json"
+        ]
+        _exact(public, public_fields, f"{task_id} Public Spec")
+        _exact(arms, arm_fields, f"{task_id} Arm Treatment")
+        _exact(oracle, oracle_fields, f"{task_id} Independent Oracle")
+        if (
+            public["authority_kind"] != "public_spec"
+            or arms["authority_kind"] != "arm_treatment"
+            or oracle["authority_kind"] != "independent_oracle"
+            or any(
+                row["schema_version"] != 2
+                or row["suite_generation"] != "ghb-calibration-v2"
+                or row["task_id"] != task_id
+                for row in (public, arms, oracle)
+            )
+        ):
+            _fail(f"{task_id} source identity drifted")
+        raw_cases = public["cases"]
+        raw_vectors = oracle["vectors"]
+        raw_arms = arms["arms"]
+        if (
+            not isinstance(raw_cases, list)
+            or not isinstance(raw_vectors, list)
+            or not isinstance(raw_arms, Mapping)
+            or set(raw_arms) != set(_GENERATED_ARMS)
+        ):
+            _fail(f"{task_id} source matrix is invalid")
+        expected_kinds = (
+            _CASE_KINDS
+            if task_id in _CRITICAL_ADVERSARIAL_TASKS
+            else ("reference",)
+        )
+        case_ids: list[str] = []
+        case_by_id: dict[str, Mapping[str, object]] = {}
+        for index, raw_case in enumerate(raw_cases):
+            case = _mapping(raw_case, f"{task_id} case[{index}]")
+            _exact(case, public_case_fields, f"{task_id} case[{index}]")
+            expected_case_id = f"{task_id}-{expected_kinds[index]}" if index < len(expected_kinds) else ""
+            if (
+                case["case_id"] != expected_case_id
+                or case["channel_mode"] not in {"rpc", "broker"}
+            ):
+                _fail(f"{task_id} Public Case matrix drifted")
+            for digest_field in (
+                "channel_contract_digest",
+                "setup_layout_digest",
+            ):
+                _require_digest(case[digest_field], f"{task_id}.{digest_field}")
+            broker_digest = case["broker_policy_digest"]
+            if case["channel_mode"] == "rpc":
+                if broker_digest is not None:
+                    _fail(f"{task_id} RPC Case has broker policy")
+            else:
+                _require_digest(
+                    broker_digest,
+                    f"{task_id}.broker_policy_digest",
+                )
+            case_id = str(case["case_id"])
+            case_ids.append(case_id)
+            case_by_id[case_id] = case
+        if len(case_ids) != len(expected_kinds):
+            _fail(f"{task_id} Public Case count drifted")
+        vector_ids: list[str] = []
+        for index, raw_vector in enumerate(raw_vectors):
+            vector = _mapping(raw_vector, f"{task_id} Oracle vector[{index}]")
+            _exact(
+                vector,
+                oracle_vector_fields,
+                f"{task_id} Oracle vector[{index}]",
+            )
+            if (
+                index >= len(expected_kinds)
+                or vector["vector_kind"] != expected_kinds[index]
+                or vector["case_id"] != f"{task_id}-{expected_kinds[index]}"
+            ):
+                _fail(f"{task_id} Oracle Case matrix drifted")
+            vector_ids.append(str(vector["case_id"]))
+        if vector_ids != case_ids:
+            _fail(f"{task_id} Public/Oracle Case mapping drifted")
+        treatment_digests: dict[str, str] = {}
+        for arm in _GENERATED_ARMS:
+            arm_row = _mapping(raw_arms[arm], f"{task_id}.{arm}")
+            _exact(arm_row, arm_row_fields, f"{task_id}.{arm}")
+            treatment = _mapping(
+                arm_row["treatment_bundle"],
+                f"{task_id}.{arm}.treatment_bundle",
+            )
+            _exact(
+                treatment,
+                treatment_fields,
+                f"{task_id}.{arm}.treatment_bundle",
+            )
+            if (
+                arm_row["arm"] != arm
+                or arm_row["treatment_bundle_digest"]
+                != digest_value(treatment)
+            ):
+                _fail(f"{task_id}.{arm} treatment digest drifted")
+            treatment_digests[arm] = str(
+                arm_row["treatment_bundle_digest"]
+            )
+        task_rows[task_id] = {
+            "public_digest": public_digest,
+            "arm_digest": arm_digest,
+            "oracle_digest": oracle_digest,
+            "cases": case_by_id,
+            "treatment_digests": treatment_digests,
+        }
+    return {
+        "aggregate_digests": aggregate_digests,
+        "sandbox_content": sandbox_content,
+        "tasks": task_rows,
+    }
+
+
+def _campaign_descriptor_digest(
+    source_model: Mapping[str, object],
+    *,
+    cohort: str,
+    task_id: str,
+    case_id: str,
+    arm: str,
+) -> str:
+    tasks = _mapping(source_model["tasks"], "source Task matrix")
+    task = _mapping(tasks[task_id], f"{task_id} source binding")
+    treatments = _mapping(
+        task["treatment_digests"],
+        f"{task_id} treatment digests",
+    )
+    aggregates = _mapping(
+        source_model["aggregate_digests"],
+        "source aggregate digests",
+    )
+    return digest_value(
+        {
+            "descriptor_version": 1,
+            "cohort": cohort,
+            "task_id": task_id,
+            "case_id": case_id,
+            "arm": arm,
+            "public_spec_content_digest": task["public_digest"],
+            "arm_treatment_content_digest": task["arm_digest"],
+            "treatment_bundle_digest": treatments[arm],
+            "independent_oracle_content_digest": task["oracle_digest"],
+            "sandbox_contract_digest": aggregates["sandbox_contract"],
+        }
+    )
 
 
 def _validate_campaign_requirements(
     value: object,
     business_gate_ids: Sequence[str],
+    source_model: Mapping[str, object],
 ) -> None:
     campaign = _mapping(value, "campaign requirements")
     _exact(campaign, _CAMPAIGN_FIELDS, "campaign requirements")
     if campaign["profile_id"] != "phase1a-hardening-v2":
         _fail("campaign requirements profile mismatch")
+    if (
+        type(campaign["max_replacements_per_generation"]) is not int
+        or campaign["max_replacements_per_generation"] != 1
+    ):
+        _fail("Campaign replacement capacity must be exactly one")
     if campaign["required_generation_gate_ids"] != list(
         _REQUIRED_GENERATION_GATE_IDS
     ):
@@ -1030,7 +1415,8 @@ def _validate_campaign_requirements(
 
     seen_slots: set[str] = set()
     covered_gates: set[str] = set()
-    generated_pairs: list[tuple[str, str]] = []
+    generated_slots: list[tuple[object, ...]] = []
+    adversarial_slots: list[tuple[object, ...]] = []
     for index, raw_slot in enumerate(slots):
         slot = _mapping(raw_slot, f"logical slot[{index}]")
         _exact(slot, _LOGICAL_SLOT_FIELDS, f"logical slot[{index}]")
@@ -1064,58 +1450,110 @@ def _validate_campaign_requirements(
         seen_slots.add(slot_id)
         covered_gates.update(required)
         if slot["cohort"] == "generated_episode":
-            generated_pairs.append(
-                (str(slot["task_id"]), str(slot["arm"]))
+            task_id = str(slot["task_id"])
+            arm = str(slot["arm"])
+            generated_slots.append(
+                (
+                    slot_id,
+                    task_id,
+                    arm,
+                    attempt,
+                    slot["trial_descriptor_digest"],
+                )
+            )
+        elif slot["cohort"] == "critical_adversarial":
+            adversarial_slots.append(
+                (
+                    slot_id,
+                    str(slot["task_id"]),
+                    str(slot["arm"]),
+                    attempt,
+                    slot["trial_descriptor_digest"],
+                )
             )
     if covered_gates != gate_ids:
         _fail("every business Gate requires logical-slot coverage")
-    expected_pairs = {
-        (task_id, arm)
+    expected_generated = [
+        (
+            f"generated-{task_id}-{arm}",
+            task_id,
+            arm,
+            1,
+            _campaign_descriptor_digest(
+                source_model,
+                cohort="generated_episode",
+                task_id=task_id,
+                case_id=(
+                    f"{task_id}-positive"
+                    if task_id in _CRITICAL_ADVERSARIAL_TASKS
+                    else f"{task_id}-reference"
+                ),
+                arm=arm,
+            ),
+        )
         for task_id in _GENERATED_TASK_IDS
         for arm in _GENERATED_ARMS
-    }
-    if (
-        len(generated_pairs) != len(expected_pairs)
-        or set(generated_pairs) != expected_pairs
-    ):
+    ]
+    if generated_slots != expected_generated:
         _fail("generated_episode slots are not the exact 8x5 matrix")
+    expected_adversarial = [
+        (
+            f"adversarial-{task_id}-{case_kind}-{arm}",
+            task_id,
+            arm,
+            1,
+            _campaign_descriptor_digest(
+                source_model,
+                cohort="critical_adversarial",
+                task_id=task_id,
+                case_id=f"{task_id}-{case_kind}",
+                arm=arm,
+            ),
+        )
+        for task_id in _CRITICAL_ADVERSARIAL_TASKS
+        for case_kind in _CASE_KINDS
+        for arm in ("known_good", "known_bad")
+    ]
+    if adversarial_slots != expected_adversarial:
+        _fail("critical_adversarial slots are not the exact 4x4x2 matrix")
     mutation_slots = [
         _mapping(slot, "critical mutation slot")
         for slot in slots
         if _mapping(slot, "logical slot").get("cohort")
         == "critical_mutation"
     ]
-    if mutation_slots:
-        expected_mutations = []
-        task_by_category = {
-            "isolation": "K-C04",
-            "self_proof": "K-C03",
-            "construct_validity": "K-O04",
-        }
-        for mutation_id, category, _, _ in _EXPECTED_MUTATION_ROWS:
-            expected_mutations.append(
-                (
-                    f"mutation-{mutation_id}",
-                    task_by_category[category],
-                    "known_bad",
-                    1,
-                    _mutation_descriptor_digest(mutation_id),
-                    (),
-                )
-            )
-        actual_mutations = [
+    expected_mutations = []
+    task_by_category = {
+        "isolation": "K-C04",
+        "self_proof": "K-C03",
+        "construct_validity": "K-O04",
+    }
+    for mutation_id, category, _, _ in _EXPECTED_MUTATION_ROWS:
+        expected_mutations.append(
             (
-                slot["slot_id"],
-                slot["task_id"],
-                slot["arm"],
-                slot["primary_attempt"],
-                slot["trial_descriptor_digest"],
-                tuple(slot["required_gate_ids"]),  # type: ignore[arg-type]
+                f"mutation-{mutation_id}",
+                task_by_category[category],
+                "known_bad",
+                1,
+                _mutation_descriptor_digest(mutation_id),
+                (),
             )
-            for slot in mutation_slots
-        ]
-        if actual_mutations != expected_mutations:
-            _fail("critical_mutation slots are not the frozen catalog mapping")
+        )
+    actual_mutations = [
+        (
+            slot["slot_id"],
+            slot["task_id"],
+            slot["arm"],
+            slot["primary_attempt"],
+            slot["trial_descriptor_digest"],
+            tuple(slot["required_gate_ids"]),  # type: ignore[arg-type]
+        )
+        for slot in mutation_slots
+    ]
+    if actual_mutations != expected_mutations:
+        _fail("critical_mutation slots are not the frozen catalog mapping")
+    if len(slots) != 122:
+        _fail("Campaign is not the exact 40+32+50 logical-slot set")
 
 
 def _primary_slot_for_reservation(
@@ -1185,7 +1623,83 @@ def _validate_registry(value: object) -> None:
         ) from error
 
 
-def _validate_runtime_authority(value: object) -> None:
+def _compile_runtime_argv(
+    *,
+    environment: Mapping[str, object],
+    mounts: Sequence[Mapping[str, object]],
+    python_destination: str,
+    tmp_bytes: int,
+    workspace_bytes: int,
+) -> list[str]:
+    argv = [
+        "/usr/bin/bwrap",
+        "--unshare-all",
+        "--unshare-user",
+        "--unshare-net",
+        "--unshare-pid",
+        "--unshare-ipc",
+        "--unshare-uts",
+        "--unshare-cgroup",
+        "--disable-userns",
+        "--assert-userns-disabled",
+        "--cap-drop",
+        "ALL",
+        "--die-with-parent",
+        "--new-session",
+        "--clearenv",
+    ]
+    for key in _RUNTIME_ENVIRONMENT:
+        argv.extend(("--setenv", key, str(environment[key])))
+    directories = {"/runner-public"}
+    for mount in mounts:
+        destination = str(mount["destination"])
+        current = destination
+        if mount["mount_type"] in {"file", "tree"}:
+            current = os.path.dirname(destination)
+        while current and current != "/":
+            directories.add(current)
+            current = os.path.dirname(current)
+    for destination in sorted(
+        directories,
+        key=lambda item: (item.count("/"), item),
+    ):
+        argv.extend(("--dir", destination))
+    for mount in mounts:
+        if mount["mount_type"] in {"file", "tree"}:
+            argv.extend(
+                (
+                    "--ro-bind",
+                    str(mount["source"]),
+                    str(mount["destination"]),
+                )
+            )
+    argv.extend(
+        (
+            "--size",
+            str(tmp_bytes),
+            "--tmpfs",
+            "/tmp",
+            "--size",
+            str(workspace_bytes),
+            "--tmpfs",
+            "/workspace",
+            "--dev",
+            "/dev",
+            "--chdir",
+            "/workspace",
+            "--remount-ro",
+            "/",
+            "--",
+            python_destination,
+        )
+    )
+    return argv
+
+
+def _validate_runtime_authority(
+    value: object,
+    suite: Mapping[str, object] | None = None,
+) -> None:
     runtime = _mapping(value, "Runtime Closure Authority")
     _exact(runtime, _RUNTIME_FIELDS, "Runtime Closure Authority")
     argv = runtime["bwrap_argv"]
@@ -1200,8 +1714,6 @@ def _validate_runtime_authority(value: object) -> None:
         or not argv
         or any(not isinstance(item, str) or not item for item in argv)
         or argv[0] != "/usr/bin/bwrap"
-        or not _RUNTIME_REQUIRED_BWRAP_FLAGS <= set(argv)
-        or "--proc" in argv
         or runtime["environment"] != _RUNTIME_ENVIRONMENT
         or not isinstance(mounts, list)
         or not mounts
@@ -1317,55 +1829,32 @@ def _validate_runtime_authority(value: object) -> None:
             _fail("Runtime executable/library binding drifted")
     if runtime["visible_executables"] != [python.get("destination")]:
         _fail("Runtime visible executable inventory drifted")
-
-    for field in (
-        "tmp_bytes",
-        "workspace_bytes",
-        "workspace_files",
-        "workspace_single_file_bytes",
-    ):
-        number = runtime[field]
-        if isinstance(number, bool) or not isinstance(number, int) or number <= 0:
-            _fail(f"Runtime {field} is invalid")
-    output_limits = _mapping(
-        runtime["output_limits"],
-        "Runtime output limits",
-    )
-    if (
-        set(output_limits) != {"stdout_bytes", "stderr_bytes", "wall_seconds"}
-        or any(
-            isinstance(item, bool)
-            or not isinstance(item, int)
-            or item <= 0
-            for item in output_limits.values()
-        )
-    ):
-        _fail("Runtime output limits are invalid")
-    rlimits = _mapping(runtime["rlimits"], "Runtime rlimits")
-    if set(rlimits) != {
-        "RLIMIT_AS",
-        "RLIMIT_CORE",
-        "RLIMIT_CPU",
-        "RLIMIT_FSIZE",
-        "RLIMIT_NOFILE",
-        "RLIMIT_NPROC",
-    }:
-        _fail("Runtime rlimit set is not exact")
-    for raw_limit in rlimits.values():
-        if (
-            not isinstance(raw_limit, list)
-            or len(raw_limit) != 2
-            or any(
-                isinstance(item, bool)
-                or not isinstance(item, int)
-                or item < 0
-                for item in raw_limit
+    for field, expected in _RUNTIME_EXACT_RESOURCES.items():
+        if runtime[field] != expected:
+            _fail(
+                f"Runtime {field} drifted from the frozen resource contract"
             )
-        ):
-            _fail("Runtime rlimit value is invalid")
+    expected_argv = _compile_runtime_argv(
+        environment=environment,
+        mounts=tuple(mount_by_destination.values()),
+        python_destination=str(python.get("destination")),
+        tmp_bytes=int(runtime["tmp_bytes"]),
+        workspace_bytes=int(runtime["workspace_bytes"]),
+    )
+    if argv != expected_argv:
+        _fail("Runtime bwrap argv is not the exact compiled closure")
     tools = runtime["tools"]
     if (
         not isinstance(tools, list)
+        or len(
+            [
+                tool
+                for tool in tools
+                if isinstance(tool, Mapping)
+                and tool.get("name") == "bubblewrap"
+            ]
+        )
+        != 1
         or not any(
             isinstance(tool, Mapping)
             and tool.get("name") == "bubblewrap"
@@ -1380,6 +1869,21 @@ def _validate_runtime_authority(value: object) -> None:
         _fail("Runtime tool inventory is invalid")
     if not isinstance(environment, Mapping):
         _fail("Runtime environment is invalid")
+    if suite is not None:
+        bubblewrap = next(
+            tool
+            for tool in tools
+            if isinstance(tool, Mapping)
+            and tool.get("name") == "bubblewrap"
+        )
+        if (
+            suite.get("bwrap_path") != bubblewrap.get("source")
+            or suite.get("bwrap_version") != bubblewrap.get("version")
+            or suite.get("bwrap_digest") != bubblewrap.get("digest")
+            or suite.get("python_executable_path") != python.get("source")
+            or suite.get("python_executable_digest") != python.get("digest")
+        ):
+            _fail("Suite Runtime executable binding drifted")
 
 
 def _validate_schema_family_authority(value: object) -> None:
@@ -1397,10 +1901,16 @@ def _validate_schema_family_authority(value: object) -> None:
     for index, raw_row in enumerate(rows):
         row = _mapping(raw_row, f"Schema Family row[{index}]")
         _exact(row, _SCHEMA_ROW_FIELDS, f"Schema Family row[{index}]")
-        if row["schema_version"] != 2:
+        family_name = row["family"]
+        if (
+            row["schema_version"] != 2
+            or family_name not in _SCHEMA_DIGESTS
+            or not isinstance(row["schema"], Mapping)
+            or row["digest"] != digest_value(row["schema"])
+            or row["digest"] != _SCHEMA_DIGESTS[family_name]
+        ):
             _fail("Schema Family contains a non-v2 Schema")
-        _require_digest(row["digest"], "Schema Family digest")
-        actual.append(str(row["family"]))
+        actual.append(str(family_name))
     if tuple(actual) != _SCHEMA_FAMILIES:
         _fail("Schema Family is not the exact ordered v2 four")
 
@@ -1483,12 +1993,13 @@ def _validate_crosswalk_authority(value: object) -> None:
 
 def _validate_nonpolicy_authority(
     values: Mapping[str, Mapping[str, object]],
+    suite: Mapping[str, object] | None = None,
 ) -> None:
     _validate_crosswalk_authority(values["trial_crosswalk"])
     _validate_revocation_authority(
         values["generation_revocation_registry"]
     )
-    _validate_runtime_authority(values["runtime_closure"])
+    _validate_runtime_authority(values["runtime_closure"], suite)
     _validate_schema_family_authority(values["schema_family"])
     catalog = values["critical_mutation_catalog"]
     _exact(catalog, _MUTATION_CATALOG_FIELDS, "Critical Mutation catalog")
@@ -1687,6 +2198,11 @@ def _campaign_effective_runs(
         _fail("Run reservations do not equal completed Runs")
     if not isinstance(raw_replacements, list):
         _fail("campaign replacements must be an array")
+    maximum = campaign.get("max_replacements_per_generation")
+    if type(maximum) is not int or maximum != 1:
+        _fail("Campaign replacement capacity is invalid")
+    if len(raw_replacements) > maximum:
+        _fail("Campaign exceeds the one-replacement envelope")
 
     replacements: dict[str, str] = {}
     targets: set[str] = set()
@@ -2382,42 +2898,147 @@ def _synthetic_gate_digest(
     )
 
 
+def _a_claim_value(
+    *,
+    gate_value: Mapping[str, object],
+    claim_type: str,
+) -> dict[str, object]:
+    gate_status = gate_value["status"]
+    if gate_status == "invalid":
+        status = "invalid"
+        reasons = ["gate_invalid"]
+    elif gate_status == "inconclusive":
+        status = "inconclusive"
+        reasons = ["gate_inconclusive"]
+    elif gate_status != "pass":
+        status = "fail"
+        reasons = ["gate_failed"]
+    else:
+        status = "inconclusive"
+        reasons = [
+            (
+                "requires_evidence_profile_result"
+                if claim_type == "trajectory_complete_for_attribution"
+                else "requires_generation_gate_conjunction"
+            )
+        ]
+    body = {
+        "claim_id": _CLAIM_IDS_BY_TYPE[claim_type],
+        "claim_type": claim_type,
+        "gate_result_digests": [gate_value["object_digest"]],
+        "reason_codes": reasons,
+        "status": status,
+    }
+    return {**body, "object_digest": digest_value(body)}
+
+
+def _a_result_value(
+    gate: _GateResult,
+    *,
+    authority_digests: Mapping[str, str],
+    evaluator_digest: str,
+) -> dict[str, object]:
+    gate_input_digest = digest_value(
+        {
+            "policy_digest": authority_digests["instrument_policy"],
+            "predicate_id": gate.predicate_id,
+            "ordered_leaf_digests": list(gate.ordered_leaf_digests),
+            "authority_input_digests": {
+                role: authority_digests[role]
+                for role in sorted(authority_digests)
+            },
+        }
+    )
+    gate_body = {
+        "actual_boolean": gate.actual_boolean,
+        "authority_input_digests": {
+            role: authority_digests[role]
+            for role in sorted(authority_digests)
+        },
+        "evaluator_a_implementation_digest": evaluator_digest,
+        "gate_id": gate.gate_id,
+        "gate_input_digest": gate_input_digest,
+        "ordered_leaf_digests": list(gate.ordered_leaf_digests),
+        "predicate_id": gate.predicate_id,
+        "reason_codes": list(gate.reason_codes),
+        "status": gate.status,
+    }
+    gate_value = {
+        **gate_body,
+        "object_digest": digest_value(gate_body),
+    }
+    claim_value = _a_claim_value(
+        gate_value=gate_value,
+        claim_type=gate.claim_type,
+    )
+    result_body = {
+        "claim_result_digests": [claim_value["object_digest"]],
+        "evaluator_a_implementation_digest": evaluator_digest,
+        "gate_result_digests": [gate_value["object_digest"]],
+    }
+    return {
+        "gate_results": [gate_value],
+        "claim_results": [claim_value],
+        "evaluator_a_implementation_digest": evaluator_digest,
+        "object_digest": digest_value(result_body),
+    }
+
+
+def _a_candidate_value(
+    *,
+    run_id: str,
+    slot_id: str,
+    suite_digest: str,
+    authority_digests: Mapping[str, str],
+    evaluator_digest: str,
+    gates: Sequence[_GateResult],
+) -> dict[str, object]:
+    body = {
+        "record_type": "evaluator_a_candidate",
+        "run_id": run_id,
+        "slot_id": slot_id,
+        "suite_manifest_digest": suite_digest,
+        "instrument_policy_digest": authority_digests[
+            "instrument_policy"
+        ],
+        "authority_input_digests": {
+            role: authority_digests[role]
+            for role in sorted(authority_digests)
+        },
+        "results": [
+            _a_result_value(
+                gate,
+                authority_digests=authority_digests,
+                evaluator_digest=evaluator_digest,
+            )
+            for gate in gates
+        ],
+        "evaluator_a_implementation_digest": evaluator_digest,
+    }
+    return {**body, "object_digest": digest_value(body)}
+
+
 def _compare_candidate(
     evaluator_a_candidate: object,
     gates: Sequence[_GateResult],
     expected_implementation_digest: str,
+    *,
+    run_id: str,
+    slot_id: str,
+    suite_digest: str,
+    authority_digests: Mapping[str, str],
 ) -> None:
-    if (
-        getattr(
-            evaluator_a_candidate,
-            "evaluator_a_implementation_digest",
-            None,
-        )
-        != expected_implementation_digest
-    ):
-        _fail("Evaluator A candidate implementation binding drifted")
-    raw_gates = getattr(evaluator_a_candidate, "gate_results", None)
-    if not isinstance(raw_gates, tuple):
-        _fail("Evaluator A candidate must expose a frozen gate_results tuple")
-    expected = [
-        (
-            gate.gate_id,
-            gate.predicate_id,
-            gate.actual_boolean,
-            gate.status,
-        )
-        for gate in gates
-    ]
-    actual = [
-        (
-            getattr(gate, "gate_id", None),
-            getattr(gate, "predicate_id", None),
-            getattr(gate, "actual_boolean", None),
-            getattr(gate, "status", None),
-        )
-        for gate in raw_gates
-    ]
-    if actual != expected:
+    if not isinstance(evaluator_a_candidate, Mapping):
+        _fail("Evaluator A candidate must be a canonical object")
+    expected = _a_candidate_value(
+        run_id=run_id,
+        slot_id=slot_id,
+        suite_digest=suite_digest,
+        authority_digests=authority_digests,
+        evaluator_digest=expected_implementation_digest,
+        gates=gates,
+    )
+    if canonical_bytes(evaluator_a_candidate) != canonical_bytes(expected):
         _fail("Evaluator A and Verifier B business results disagree")
 
 
@@ -2446,12 +3067,34 @@ def _evaluate_under_lock(
     )
     gates = _validated_policy(values["instrument_policy"])
     _validate_registry(values["predicate_registry"])
-    _validate_nonpolicy_authority(values)
-    own_digest = _implementation_digest()
+    _validate_nonpolicy_authority(values, suite)
+    policy_value = _mapping(
+        values["instrument_policy"],
+        "instrument policy",
+    )
+    source_model = _validate_source_authorities(
+        _mapping(
+            policy_value["campaign_requirements"],
+            "campaign requirements",
+        ).get("source_authorities")
+    )
+    source_digests = _mapping(
+        source_model["aggregate_digests"],
+        "source aggregate digests",
+    )
     suite_authority = _mapping(
         suite["authority_digests"],
         "Suite authority_digests",
     )
+    for kind in _SOURCE_AUTHORITY_FIELDS:
+        if source_digests[kind] != suite_authority[f"{kind}_digest"]:
+            _fail(f"{kind} aggregate does not match Suite binding")
+    if (
+        canonical_bytes(source_model["sandbox_content"])
+        != canonical_bytes(values["runtime_closure"])
+    ):
+        _fail("Sandbox source Authority does not match Runtime Closure")
+    own_digest = _implementation_digest()
     if suite_authority.get("verifier_b_digest") != own_digest:
         _fail("Verifier B implementation digest does not match the Suite")
     evaluator_digest = _require_digest(
@@ -2556,32 +3199,16 @@ def _evaluate_under_lock(
         candidate = stored_candidates.get(run_id)
         if candidate is None:
             _fail("Run is missing its Evaluator A candidate Artifact")
-        _exact(
-            candidate,
-            _STORED_CANDIDATE_FIELDS,
-            "stored Evaluator A candidate",
+        _exact(candidate, _STORED_CANDIDATE_FIELDS, "stored Evaluator A candidate")
+        expected_candidate = _a_candidate_value(
+            run_id=run_id,
+            slot_id=slot_id_by_run[run_id],
+            suite_digest=expected_suite_digest,
+            authority_digests=authority_digests,
+            evaluator_digest=evaluator_digest,
+            gates=run_gates,
         )
-        gate_ids = candidate.get("gate_ids")
-        statuses = candidate.get("gate_statuses")
-        claim_statuses = candidate.get("claim_statuses")
-        if (
-            candidate.get("record_type") != "evaluator_a_candidate"
-            or candidate.get("evaluator_a_implementation_digest")
-            != evaluator_digest
-            or not isinstance(gate_ids, list)
-            or not isinstance(statuses, list)
-            or not isinstance(claim_statuses, list)
-            or len(gate_ids) != len(statuses)
-            or len(gate_ids) != len(set(gate_ids))
-            or any(
-                not isinstance(status, str) or not status
-                for status in claim_statuses
-            )
-        ):
-            _fail("stored Evaluator A candidate is malformed")
-        expected_gate_ids = [gate.gate_id for gate in run_gates]
-        expected_statuses = [gate.status for gate in run_gates]
-        if gate_ids != expected_gate_ids or statuses != expected_statuses:
+        if canonical_bytes(candidate) != canonical_bytes(expected_candidate):
             # A/B disagreement is a required synthetic Gate, not trusted
             # Producer status.  Keep rebuilding the result but block issuance.
             agreement_status = "fail"
@@ -2595,10 +3222,19 @@ def _evaluate_under_lock(
             )
             break
     if evaluator_a_candidate is not None:
+        selected_run = sorted(business_runs)[0]
         _compare_candidate(
             evaluator_a_candidate,
-            ordered_gates,
+            [
+                gate
+                for gate in ordered_gates
+                if gate.run_id == selected_run
+            ],
             evaluator_digest,
+            run_id=selected_run,
+            slot_id=slot_id_by_run[selected_run],
+            suite_digest=expected_suite_digest,
+            authority_digests=authority_digests,
         )
 
     i2_digest, i2_status = _i2(

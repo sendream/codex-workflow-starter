@@ -47,6 +47,11 @@ REQUIRED_GENERATION_GATE_IDS = (
     "evaluator-verifier-agreement",
     "post-suite-i2-review",
 )
+SOURCE_AUTHORITY_KINDS = (
+    ("task_public_spec", "public-specs"),
+    ("arm_treatment", "arm-treatments"),
+    ("independent_oracle", "independent-oracles"),
+)
 
 
 def canonical_digest(value: object) -> str:
@@ -98,6 +103,43 @@ def full_leaf_digest(
             "role": role,
         }
     )
+
+
+def source_aggregate(directory: str) -> dict[str, object]:
+    entries = []
+    for path in sorted((ROOT / "calibration/v2" / directory).glob("*.json")):
+        content = json.loads(path.read_text(encoding="utf-8"))
+        entries.append(
+            {
+                "relative_path": path.name,
+                "content_digest": canonical_digest(content),
+                "content": content,
+            }
+        )
+    return {"aggregate_version": 1, "entries": entries}
+
+
+def policy_source_authorities() -> dict[str, object]:
+    runtime = json.loads(
+        (ROOT / "calibration/v2/sandbox-runtime-closure.yaml").read_text(
+            encoding="utf-8"
+        )
+    )
+    return {
+        kind: source_aggregate(directory)
+        for kind, directory in SOURCE_AUTHORITY_KINDS
+    } | {
+        "sandbox_contract": {
+            "aggregate_version": 1,
+            "entries": [
+                {
+                    "relative_path": "sandbox-runtime-closure.yaml",
+                    "content_digest": canonical_digest(runtime),
+                    "content": runtime,
+                }
+            ],
+        }
+    }
 
 
 class EvaluatorAV2Tests(unittest.TestCase):
@@ -247,6 +289,7 @@ class EvaluatorAV2Tests(unittest.TestCase):
             "suite_generation": "ghb-calibration-v2",
             "campaign_requirements": {
                 "profile_id": "phase1a-hardening-v2",
+                "max_replacements_per_generation": 1,
                 "required_generation_gate_ids": list(
                     REQUIRED_GENERATION_GATE_IDS
                 ),
@@ -271,6 +314,7 @@ class EvaluatorAV2Tests(unittest.TestCase):
                     for task_id in TASK_IDS
                     for arm in ARMS
                 ],
+                "source_authorities": policy_source_authorities(),
             },
             "gates": [
                 {
@@ -288,6 +332,144 @@ class EvaluatorAV2Tests(unittest.TestCase):
                 }
             ],
         }
+
+    def test_policy_source_authorities_are_ordered_complete_and_bound(
+        self,
+    ) -> None:
+        bundle = self.rpc_bundle(self.oracle_leaf())
+        policy = self.policy([self.selector(leaf) for leaf in bundle.leaves])
+        try:
+            self.evaluate(bundle, policy)
+        except evaluator_a.EvaluatorAContractError as error:
+            self.fail(f"valid source Authorities were rejected: {error}")
+
+        invalid: dict[str, dict[str, object]] = {}
+        top_level = copy.deepcopy(policy)
+        top_level["source_authorities"] = top_level[
+            "campaign_requirements"
+        ]["source_authorities"]
+        invalid["top_level_source_authority"] = top_level
+        missing = copy.deepcopy(policy)
+        missing["campaign_requirements"]["source_authorities"].pop(
+            "independent_oracle"
+        )
+        invalid["missing_source"] = missing
+        duplicate = copy.deepcopy(policy)
+        duplicate["campaign_requirements"]["source_authorities"][
+            "task_public_spec"
+        ]["entries"].append(
+            copy.deepcopy(
+                duplicate["campaign_requirements"]["source_authorities"][
+                    "task_public_spec"
+                ]["entries"][0]
+            )
+        )
+        invalid["duplicate_entry"] = duplicate
+        reordered = copy.deepcopy(policy)
+        reordered["campaign_requirements"]["source_authorities"][
+            "arm_treatment"
+        ]["entries"].reverse()
+        invalid["reordered_entries"] = reordered
+        digest_drift = copy.deepcopy(policy)
+        digest_drift["campaign_requirements"]["source_authorities"][
+            "independent_oracle"
+        ]["entries"][0]["content_digest"] = canonical_digest(
+            {"drift": True}
+        )
+        invalid["content_digest_drift"] = digest_drift
+
+        for mutation, changed in invalid.items():
+            with self.subTest(mutation=mutation):
+                with self.assertRaises(
+                    evaluator_a.EvaluatorAContractError
+                ):
+                    self.evaluate(bundle, changed)
+
+    def test_evaluator_serializes_complete_candidate_result(self) -> None:
+        bundle = self.rpc_bundle(self.oracle_leaf())
+        policy = self.policy([self.selector(leaf) for leaf in bundle.leaves])
+        result = self.evaluate(bundle, policy)
+        inputs = self.authority_inputs(policy)
+        candidate = evaluator_a.serialize_candidate_results(
+            results=(result,),
+            run_id="task-7-run",
+            slot_id="generated-K-O04-known_good",
+            suite_manifest_digest=canonical_digest({"suite": "v2"}),
+            instrument_policy_digest=canonical_digest(policy),
+            authority_input_digests={
+                artifact.role: artifact.digest for artifact in inputs
+            },
+        )
+        self.assertEqual(
+            set(candidate),
+            {
+                "record_type",
+                "run_id",
+                "slot_id",
+                "suite_manifest_digest",
+                "instrument_policy_digest",
+                "authority_input_digests",
+                "results",
+                "evaluator_a_implementation_digest",
+                "object_digest",
+            },
+        )
+        self.assertEqual(
+            candidate["results"][0]["gate_results"][0][
+                "actual_boolean"
+            ],
+            True,
+        )
+        body = {
+            key: value
+            for key, value in candidate.items()
+            if key != "object_digest"
+        }
+        self.assertEqual(candidate["object_digest"], canonical_digest(body))
+
+    def test_graph_gate_requires_explicit_steps_and_links(self) -> None:
+        for missing in ("steps", "links"):
+            with self.subTest(missing=missing):
+                graph = {
+                    "steps": [
+                        {
+                            "actor_id": "candidate",
+                            "actor_local_sequence": 1,
+                            "actor_role": "task_agent",
+                            "execution_status": "completed",
+                            "parent_span_id": None,
+                            "span_id": "span-1",
+                            "state_effect": "none",
+                            "step_id": "step-1",
+                            "step_role": "observe",
+                            "tool_or_component_ref": "oracle-fact",
+                            "trace_id": "trace-1",
+                        }
+                    ],
+                    "links": [],
+                }
+                graph.pop(missing)
+                bundle = self.rpc_bundle(
+                    self.oracle_leaf(
+                        payload={"predicate_context": graph}
+                    )
+                )
+                policy = self.policy(
+                    [self.selector(leaf) for leaf in bundle.leaves]
+                )
+                gate = policy["gates"][0]
+                gate["predicate_id"] = "step_exists"
+                gate["predicate_expression"] = {
+                    "predicate_id": "step_exists",
+                    "selector": {
+                        "tool_or_component_ref": "oracle-fact"
+                    },
+                }
+                result = self.evaluate(bundle, policy)
+                self.assertEqual(
+                    result.gate_results[0].status,
+                    "invalid",
+                )
 
     def test_policy_requires_exact_campaign_requirements(self) -> None:
         bundle = self.rpc_bundle(self.oracle_leaf())
@@ -308,6 +490,17 @@ class EvaluatorAV2Tests(unittest.TestCase):
         wrong_profile = copy.deepcopy(policy)
         wrong_profile["campaign_requirements"]["profile_id"] = "other"
         invalid["wrong_profile"] = wrong_profile
+        missing_replacement_limit = copy.deepcopy(policy)
+        missing_replacement_limit["campaign_requirements"].pop(
+            "max_replacements_per_generation"
+        )
+        invalid["missing_replacement_limit"] = missing_replacement_limit
+        for name, value in (("wrong_replacement_limit", 2), ("bool_limit", True)):
+            changed = copy.deepcopy(policy)
+            changed["campaign_requirements"][
+                "max_replacements_per_generation"
+            ] = value
+            invalid[name] = changed
         reordered = copy.deepcopy(policy)
         reordered["campaign_requirements"][
             "required_generation_gate_ids"

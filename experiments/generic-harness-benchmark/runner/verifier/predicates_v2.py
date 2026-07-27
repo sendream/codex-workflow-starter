@@ -132,8 +132,12 @@ def _semantic(step: Mapping[str, object]) -> tuple[str, ...]:
 
 class _Graph:
     def __init__(self, context: Mapping[str, object]) -> None:
-        raw_steps = _array(context.get("steps", []), "steps")
-        raw_links = _array(context.get("links", []), "links")
+        if "steps" not in context or "links" not in context:
+            raise PredicateContractError(
+                "graph context requires explicit steps and links"
+            )
+        raw_steps = _array(context["steps"], "steps")
+        raw_links = _array(context["links"], "links")
         if len(raw_steps) > 64 or len(raw_links) > 256:
             raise PredicateContractError("graph exceeds frozen bounds")
         self.steps: list[Mapping[str, object]] = []

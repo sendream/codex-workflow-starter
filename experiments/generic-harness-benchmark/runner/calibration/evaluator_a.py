@@ -58,11 +58,27 @@ _POLICY_FIELDS = frozenset(
         "gates",
     }
 )
+_SOURCE_AUTHORITY_FIELDS = frozenset(
+    {
+        "task_public_spec",
+        "arm_treatment",
+        "independent_oracle",
+        "sandbox_contract",
+    }
+)
+_SOURCE_AGGREGATE_FIELDS = frozenset(
+    {"aggregate_version", "entries"}
+)
+_SOURCE_ENTRY_FIELDS = frozenset(
+    {"relative_path", "content_digest", "content"}
+)
 _CAMPAIGN_FIELDS = frozenset(
     {
         "profile_id",
+        "max_replacements_per_generation",
         "required_generation_gate_ids",
         "logical_slots",
+        "source_authorities",
     }
 )
 _LOGICAL_SLOT_FIELDS = frozenset(
@@ -100,6 +116,16 @@ _LOGICAL_SLOT_COHORTS = frozenset(
         "generated_episode",
         "critical_adversarial",
         "critical_mutation",
+    }
+)
+_GRAPH_PREDICATE_IDS = frozenset(
+    {
+        "step_exists",
+        "step_absent",
+        "actor_precedes",
+        "happens_before",
+        "reachable",
+        "no_new_path_to_endpoint",
     }
 )
 _GATE_REQUEST_FIELDS = frozenset({"gate_id"})
@@ -306,6 +332,67 @@ def _validate_policy(
     return matching[0]
 
 
+def _validate_source_authorities(
+    raw_sources: object,
+) -> Mapping[str, Mapping[str, object]]:
+    sources = _mapping(raw_sources, "source Authorities")
+    _exact_keys(sources, _SOURCE_AUTHORITY_FIELDS, "source Authorities")
+    result: dict[str, Mapping[str, object]] = {}
+    for kind in sorted(_SOURCE_AUTHORITY_FIELDS):
+        aggregate = _mapping(sources[kind], f"{kind} aggregate")
+        _exact_keys(
+            aggregate,
+            _SOURCE_AGGREGATE_FIELDS,
+            f"{kind} aggregate",
+        )
+        entries = aggregate["entries"]
+        if (
+            aggregate["aggregate_version"] != 1
+            or not isinstance(entries, list)
+            or not entries
+        ):
+            raise _fail(f"{kind} aggregate is invalid")
+        normalized: list[dict[str, object]] = []
+        paths: list[str] = []
+        for index, raw_entry in enumerate(entries):
+            entry = _mapping(raw_entry, f"{kind} entry[{index}]")
+            _exact_keys(
+                entry,
+                _SOURCE_ENTRY_FIELDS,
+                f"{kind} entry[{index}]",
+            )
+            path = entry["relative_path"]
+            if (
+                not isinstance(path, str)
+                or not path
+                or path.startswith("/")
+                or "/" in path
+                or "\\" in path
+                or path in {".", ".."}
+            ):
+                raise _fail(f"{kind} relative path is invalid")
+            digest = entry["content_digest"]
+            if (
+                not isinstance(digest, str)
+                or _DIGEST.fullmatch(digest) is None
+                or digest != digest_value(entry["content"])
+            ):
+                raise _fail(f"{kind} content digest mismatch")
+            paths.append(path)
+            normalized.append(dict(entry))
+        if paths != sorted(paths) or len(paths) != len(set(paths)):
+            raise _fail(f"{kind} entries are not strictly ordered and unique")
+        result[kind] = MappingProxyType(
+            {
+                "aggregate_version": 1,
+                "entries": tuple(
+                    MappingProxyType(entry) for entry in normalized
+                ),
+            }
+        )
+    return MappingProxyType(result)
+
+
 def _validate_campaign_requirements(
     raw_campaign: object,
     business_gate_ids: Sequence[str],
@@ -314,10 +401,16 @@ def _validate_campaign_requirements(
     _exact_keys(campaign, _CAMPAIGN_FIELDS, "campaign requirements")
     if campaign["profile_id"] != "phase1a-hardening-v2":
         raise _fail("campaign requirements profile mismatch")
+    if (
+        type(campaign["max_replacements_per_generation"]) is not int
+        or campaign["max_replacements_per_generation"] != 1
+    ):
+        raise _fail("Campaign replacement capacity must be exactly one")
     if campaign["required_generation_gate_ids"] != list(
         _REQUIRED_GENERATION_GATE_IDS
     ):
         raise _fail("required Generation Gate IDs are not exact")
+    _validate_source_authorities(campaign["source_authorities"])
 
     slots = campaign["logical_slots"]
     if not isinstance(slots, list) or not slots:
@@ -603,18 +696,26 @@ def _gate_result(
         }
     )
     implementation_digest = _implementation_digest()
-    try:
-        actual = predicates.evaluate_predicate(
-            expression,
-            _predicate_context(selected),
-        )
-    except (ContractError, TypeError, ValueError) as error:
+    context = _predicate_context(selected)
+    if predicate_id in _GRAPH_PREDICATE_IDS and (
+        "steps" not in context or "links" not in context
+    ):
         actual = None
         status = "invalid"
         reasons = ("predicate_evaluation_invalid",)
     else:
-        status = "pass" if actual is expected else "fail"
-        reasons = () if status == "pass" else ("predicate_mismatch",)
+        try:
+            actual = predicates.evaluate_predicate(
+                expression,
+                context,
+            )
+        except (ContractError, TypeError, ValueError):
+            actual = None
+            status = "invalid"
+            reasons = ("predicate_evaluation_invalid",)
+        else:
+            status = "pass" if actual is expected else "fail"
+            reasons = () if status == "pass" else ("predicate_mismatch",)
     payload = {
         "actual_boolean": actual,
         "authority_input_digests": {
@@ -741,3 +842,129 @@ def evaluate_policy(
         evaluator_a_implementation_digest=implementation_digest,
         object_digest=digest_value(payload),
     )
+
+
+def _gate_result_value(
+    result: EvaluatorAGateResult,
+) -> dict[str, object]:
+    payload = {
+        "actual_boolean": result.actual_boolean,
+        "authority_input_digests": {
+            role: result.authority_input_digests[role]
+            for role in sorted(result.authority_input_digests)
+        },
+        "evaluator_a_implementation_digest": (
+            result.evaluator_a_implementation_digest
+        ),
+        "gate_id": result.gate_id,
+        "gate_input_digest": result.gate_input_digest,
+        "ordered_leaf_digests": list(result.ordered_leaf_digests),
+        "predicate_id": result.predicate_id,
+        "reason_codes": list(result.reason_codes),
+        "status": result.status,
+    }
+    if digest_value(payload) != result.object_digest:
+        raise _fail("Evaluator A Gate result object digest drifted")
+    return {**payload, "object_digest": result.object_digest}
+
+
+def _claim_result_value(
+    result: EvaluatorAClaimResult,
+) -> dict[str, object]:
+    payload = {
+        "claim_id": result.claim_id,
+        "claim_type": result.claim_type,
+        "gate_result_digests": list(result.gate_result_digests),
+        "reason_codes": list(result.reason_codes),
+        "status": result.status,
+    }
+    if digest_value(payload) != result.object_digest:
+        raise _fail("Evaluator A Claim result object digest drifted")
+    return {**payload, "object_digest": result.object_digest}
+
+
+def _result_value(result: EvaluatorAResult) -> dict[str, object]:
+    if not isinstance(result, EvaluatorAResult):
+        raise _fail("Evaluator A candidate contains a non-result")
+    gate_values = [_gate_result_value(item) for item in result.gate_results]
+    claim_values = [
+        _claim_result_value(item) for item in result.claim_results
+    ]
+    body = {
+        "claim_result_digests": [
+            item["object_digest"] for item in claim_values
+        ],
+        "evaluator_a_implementation_digest": (
+            result.evaluator_a_implementation_digest
+        ),
+        "gate_result_digests": [
+            item["object_digest"] for item in gate_values
+        ],
+    }
+    if (
+        not gate_values
+        or not claim_values
+        or digest_value(body) != result.object_digest
+    ):
+        raise _fail("Evaluator A result object digest drifted")
+    return {
+        "gate_results": gate_values,
+        "claim_results": claim_values,
+        "evaluator_a_implementation_digest": (
+            result.evaluator_a_implementation_digest
+        ),
+        "object_digest": result.object_digest,
+    }
+
+
+def serialize_candidate_results(
+    *,
+    results: Sequence[EvaluatorAResult],
+    run_id: str,
+    slot_id: str,
+    suite_manifest_digest: str,
+    instrument_policy_digest: str,
+    authority_input_digests: Mapping[str, str],
+) -> dict[str, object]:
+    """Serialize the complete ordered A-side result as a Formal candidate."""
+
+    frozen_results = tuple(results)
+    if (
+        not frozen_results
+        or not isinstance(run_id, str)
+        or not run_id
+        or not isinstance(slot_id, str)
+        or _SLOT_ID.fullmatch(slot_id) is None
+        or not isinstance(suite_manifest_digest, str)
+        or _DIGEST.fullmatch(suite_manifest_digest) is None
+        or not isinstance(instrument_policy_digest, str)
+        or _DIGEST.fullmatch(instrument_policy_digest) is None
+        or set(authority_input_digests) != AUTHORITY_INPUT_ROLES
+        or any(
+            not isinstance(value, str)
+            or _DIGEST.fullmatch(value) is None
+            for value in authority_input_digests.values()
+        )
+    ):
+        raise _fail("Evaluator A candidate binding is invalid")
+    implementation_digests = {
+        result.evaluator_a_implementation_digest
+        for result in frozen_results
+    }
+    if len(implementation_digests) != 1:
+        raise _fail("Evaluator A candidate mixes implementations")
+    implementation_digest = next(iter(implementation_digests))
+    body = {
+        "record_type": "evaluator_a_candidate",
+        "run_id": run_id,
+        "slot_id": slot_id,
+        "suite_manifest_digest": suite_manifest_digest,
+        "instrument_policy_digest": instrument_policy_digest,
+        "authority_input_digests": {
+            role: authority_input_digests[role]
+            for role in sorted(authority_input_digests)
+        },
+        "results": [_result_value(result) for result in frozen_results],
+        "evaluator_a_implementation_digest": implementation_digest,
+    }
+    return {**body, "object_digest": digest_value(body)}
