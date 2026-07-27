@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–6 complete；Task 6 经两轮 TDD 修复关闭真实输入/Oracle、Workspace Snapshot、可写 seed、I0 语义和 FD identity；原 reviewer 批准，主线程 full 344/344；下一步 Task 7 |
+| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–7 complete；Task 7 经三轮 TDD 修复关闭 Schema 分叉、Claim/leaf/Registry 自证和 Sandbox clean-close 来源绑定；原 reviewer 批准，主线程 full 370/370；下一步 Task 8 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -112,6 +112,9 @@
 | task-6-implementation-review | `bf2afe3` | block | 2 Critical + 4 Important + 1 Minor：真实 Case 输入未进入 Candidate、Critical controls 同源硬编码、sealed FD/path/provenance/identity 与 AST 边界不完整 | 原实现代理进入 fix round 1；Task 7 继续阻塞 |
 | task-6-fix-round-1-rereview | `de44f14` | block | 主体 finding 已关闭，但 K-C02 Snapshot 与 Candidate workspace 断开、workspace seed 被反向改成只读、四个 I0 Public/Oracle 语义失配 | 多视角审核冻结最小边界，原实现代理进入 fix round 2 |
 | task-6-fix-round-2-rereview | `0b0c307` | approve | 同 Case/Popen 前 seed 摘要与 cleanup 后 Snapshot、只读 Public/treatment + 可写 seed、I0 good/bad、K-C03 config、FD/dev/inode/offset 均闭合；focused 101/101、主线程 full 344/344 | Task 6 complete；进入 Task 7 |
+| task-7-implementation-review | `ac75b3b + f89c082` | block | v2 Trial Schema leaf enum 与 runtime 六类分叉；修正后 review 又发现 2 Critical + 4 Important：单 Gate Claim、自贴 Snapshot、Broker 注入/role、leaf metadata digest、Registry 实现绑定 | 两次多视角范围审核和计划勘误；原实现代理进入 fix round 2 |
+| task-7-fix-round-2-rereview | `0162160` | block | 原六项主体关闭，但真实 dirty execution 可被等值 clean copy 替换后获得 Snapshot/Gate 证据；证据还可能先于 Sandbox close failure 形成 | 两阶段 Pending capture 与 Session-issued execution/clean-close 进入 fix round 3 |
+| task-7-fix-round-3-rereview | `a1f67d0` | approve | exact execution + private seal、Pending Snapshot、SessionCloseFact、closed-clean finalization 与所有 close failure 均闭合；focused 88/88、主线程 full 370/370 | Task 7 complete；进入 Task 8 |
 
 ## Final Evidence Ledger
 
@@ -127,4 +130,4 @@
 
 ## Next Action
 
-按已批准计划以 TDD 实施 Task 7 的 Gate-scoped raw-leaf bundle 与 Evaluator A；Tasks 0–6 已完成，Phase 1B 和模型 Trial 继续禁止。
+按已批准计划以 TDD 实施 Task 8 的独立 Verifier B、held-root Closure 重建与非循环 Attestation；Tasks 0–7 已完成，Phase 1B 和模型 Trial 继续禁止。

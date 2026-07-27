@@ -5,10 +5,10 @@
 - Active task id: `20260726-harness-phase1a-hardening-implementation`
 - Lifecycle state: `in_progress`
 - Base: `957058bc0d0b0d5367a9571af21e84924445c7a5`
-- Phase 1A v2 implementation: `task-7-evaluator-a`
+- Phase 1A v2 implementation: `task-8-verifier-b`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: Task 6 已在 `0b0c307` 完成并通过原 reviewer 终审；按 TDD 实施 Task 7 Gate-scoped raw-leaf bundle 与 Evaluator A。
+- Next Action: Task 7 已在 `a1f67d0` 完成并通过原 reviewer 终审；按 TDD 实施 Task 8 独立 Verifier B 与非循环 Attestation。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | in_progress | Tasks 0–6 complete；Task 6 fix round 2 后 focused 101/101、主线程 full 344/344，原 reviewer APPROVED；进入 Task 7 |
+| implementation | in_progress | Tasks 0–7 complete；Task 7 fix round 3 后 focused 88/88、主线程 full 370/370，原 reviewer APPROVED；进入 Task 8 |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 
@@ -36,7 +36,7 @@
 | `task_plan.md` | replace active state | 新 plan-only Requirement/Scenario/Verification |
 | `findings.md` | replace active findings | 合并审核判断、实施决策和剩余风险 |
 | `progress.md` | replace active progress | 记录计划产出与未授权边界 |
-| `experiments/generic-harness-benchmark/` | authorized implementation | Tasks 0–6 完成；Tasks 7–11 在逐任务 TDD 与独立审查门后顺序执行 |
+| `experiments/generic-harness-benchmark/` | authorized implementation | Tasks 0–7 完成；Tasks 8–11 在逐任务 TDD 与独立审查门后顺序执行 |
 
 ## Validation
 
@@ -96,13 +96,18 @@
 | Task 6 fix round 1 | needs-fixes | `de44f14`；真实输入、32 个 Critical episode 和 FD/path/provenance 主体闭合，但 scoped re-review 发现 K-C02 假 Snapshot、workspace seed 只读和四个 I0 失配 |
 | Task 6 fix round 2 | pass | `0b0c307`；同 workspace seed/snapshot、K-C03 config、I0 good/bad、runtime FD identity RED→GREEN；focused 101/101、implementer full 344/344、主线程 full 344/344 |
 | Task 6 scoped re-review | pass | 原 reviewer 确认全部 finding addressed；无 Critical/Important，未越界 Task 7 |
+| Task 7 implementation | needs-fixes | `ac75b3b`；focused 13/13、full 357/357；v2 Trial Schema/runtime leaf 分叉经多视角审核确认为直接依赖 |
+| Task 7 schema fix | needs-fixes | `f89c082`；4 个精确 enum RED→focused 14/14、full 358/358；独立 review 发现 2 Critical + 4 Important Evidence/Claim/Registry 缺口 |
+| Task 7 fix round 2 | needs-fixes | `0162160`；25+1 RED 关闭原六项，focused 22/22、full 366/366；scoped review 发现 execution copy 与 close 时序来源缺口 |
+| Task 7 fix round 3 | pass | `a1f67d0`；exact issuance seal、Pending/CloseFact/closed-clean RED→GREEN；focused 88/88、implementer full 370/370、主线程 full 370/370 |
+| Task 7 scoped re-review | pass | 原 reviewer 重放 execution copy、cross-session、mutation 与全部 close failure；无 Critical/Important，最终 APPROVED |
 
 ## Requirement Reconciliation
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
 | P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Tasks 0、2、3 complete，Fresh Executor 及 residual history 经独立复审通过 | satisfied-through-task-3 |
-| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–6 完成；Authority、单 FD lifecycle、Host Fact、provenance Crosswalk 与 Critical Oracle 已复核，Gate/A-B 由 Tasks 7/8 完成 | in-progress-task-7 |
+| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–7 完成；Authority、Host Fact、Critical Oracle、raw leaf 与 Evaluator A 已复核，Verifier B/Attestation 由 Task 8 完成 | in-progress-task-8 |
 | P7 | 保持低税、后置平台和 Phase 1B | 边界持续生效 | enforced |
 | P8 | TDD、文件、接口、命令、预期、commit | 方案 1 已启动 | implementation-in-progress |
 
@@ -124,7 +129,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | Task 6 已按 SDD 完成两轮修复和原 Reviewer 终审；当前转入 Task 7，正式 Reviewer 将在其实现 diff 产生后启动 |
+| Reason | Task 7 已按 SDD 完成三轮修复和原 Reviewer 终审；当前转入 Task 8，正式 Reviewer 将在其实现 diff 产生后启动 |
 | Authorization scope | task |
 | Authorization source | user message: 选择方案1 |
 | Start required | no |
