@@ -36,6 +36,24 @@ EXPECTED_TASK9B1_CODES = {
     "single-fd-broker-unknown-action": "broker_policy_violation",
     "single-fd-broker-invalid-arguments": "broker_policy_violation",
 }
+EXPECTED_BATCH_A1_CODES = {
+    "self-proof-false-payload-pass-status": (
+        "gate_recomputation_mismatch"
+    ),
+    "self-proof-missing-episode-count": "campaign_incomplete",
+    "self-proof-ineligible-task-valid-bundle": "campaign_ineligible",
+    "self-proof-live-mutation-pass": "mutation_integrity_failed",
+    "self-proof-claim-predicate-mismatch": "claim_policy_mismatch",
+    "self-proof-derived-leaf": "derived_leaf_forbidden",
+    "self-proof-shared-a-b-implementation": (
+        "verifier_independence_failed"
+    ),
+}
+EXPECTED_BATCH_A2_CODES = {
+    "isolation-symlink-swap": "unsafe_workspace_snapshot",
+    "isolation-hardlink-swap": "unsafe_workspace_snapshot",
+    "isolation-mount-source-disclosure": "forbidden_mount",
+}
 
 
 class MutationObserverV2Tests(unittest.TestCase):
@@ -45,6 +63,20 @@ class MutationObserverV2Tests(unittest.TestCase):
 
     def applications(self):
         for mutation_id in mutations_v2.task9b1_mutation_ids():
+            yield from mutations_v2.apply_closed_mutation(
+                mutation_id,
+                self.seed_set,
+            )
+
+    def batch_a1_applications(self):
+        for mutation_id in mutations_v2.task9b2_batch_a1_mutation_ids():
+            yield from mutations_v2.apply_closed_mutation(
+                mutation_id,
+                self.seed_set,
+            )
+
+    def batch_a2_applications(self):
+        for mutation_id in mutations_v2.task9b2_batch_a2_mutation_ids():
             yield from mutations_v2.apply_closed_mutation(
                 mutation_id,
                 self.seed_set,
@@ -127,11 +159,21 @@ class MutationObserverV2Tests(unittest.TestCase):
                 "calibration.mutations_v2",
                 "calibration.v2_lane",
                 "mutations_v2",
-                "verifier.verifier_b",
             }
         )
         source = Path(mutation_observer.__file__).read_text(encoding="utf-8")
-        self.assertTrue(all(mutation_id not in source for mutation_id in EXPECTED_TASK9B1_CODES))
+        self.assertIn(
+            "verifier_b.validate_critical_mutation_catalog_authority",
+            source,
+        )
+        self.assertTrue(all(
+            mutation_id not in source
+            for mutation_id in (
+                *EXPECTED_TASK9B1_CODES,
+                *EXPECTED_BATCH_A1_CODES,
+                *EXPECTED_BATCH_A2_CODES,
+            )
+        ))
         self.assertTrue(forbidden.isdisjoint(
             {item.name for envelope_type in mutation_observer.TargetEnvelope.__args__
              for item in fields(envelope_type)}
@@ -186,6 +228,89 @@ class MutationObserverV2Tests(unittest.TestCase):
                     (application.mutation_id, application.vector_id)
                 )
         self.assertEqual(len(observed_pairs), 17)
+
+    def test_batch_a1_seven_vectors_use_native_assurance_rejections(
+        self,
+    ) -> None:
+        observed_pairs: list[tuple[str, str]] = []
+        for application in self.batch_a1_applications():
+            with self.subTest(mutation_id=application.mutation_id):
+                observed = mutation_observer.observe(
+                    application.typed_target_envelope
+                )
+                self.assertTrue(
+                    mutation_observer.is_privately_issued(observed)
+                )
+                self.assertEqual(
+                    observed.actual_rejection_code,
+                    EXPECTED_BATCH_A1_CODES[application.mutation_id],
+                )
+                observed_pairs.append(
+                    (application.mutation_id, application.vector_id)
+                )
+        self.assertEqual(len(observed_pairs), 7)
+
+    def test_batch_a2_three_vectors_use_native_snapshot_runtime_rejections(
+        self,
+    ) -> None:
+        observed_pairs: list[tuple[str, str]] = []
+        for application in self.batch_a2_applications():
+            with self.subTest(mutation_id=application.mutation_id):
+                observed = mutation_observer.observe(
+                    application.typed_target_envelope
+                )
+                self.assertTrue(
+                    mutation_observer.is_privately_issued(observed)
+                )
+                self.assertEqual(
+                    observed.actual_rejection_code,
+                    EXPECTED_BATCH_A2_CODES[application.mutation_id],
+                )
+                observed_pairs.append(
+                    (application.mutation_id, application.vector_id)
+                )
+        self.assertEqual(len(observed_pairs), 3)
+
+    def test_batch_a2_does_not_normalize_unrelated_sut_failures(
+        self,
+    ) -> None:
+        snapshot_application = next(
+            application
+            for application in self.batch_a2_applications()
+            if type(application.typed_target_envelope)
+            is mutation_observer.WorkspaceSnapshotTarget
+        )
+        with patch.object(
+            mutation_observer.snapshot,
+            "snapshot_workspace",
+            side_effect=mutation_observer.snapshot.SnapshotError(
+                "source_binding_changed",
+                "unrelated snapshot failure",
+            ),
+        ):
+            with self.assertRaises(mutation_observer.ObservationInvalid):
+                mutation_observer.observe(
+                    snapshot_application.typed_target_envelope
+                )
+
+        runtime_application = next(
+            application
+            for application in self.batch_a2_applications()
+            if type(application.typed_target_envelope)
+            is mutation_observer.RuntimeMountTarget
+        )
+        with patch.object(
+            mutation_observer.runtime_closure,
+            "validate_runtime_closure",
+            side_effect=mutation_observer.runtime_closure.RuntimeClosureError(
+                "unrelated runtime failure",
+                code="runtime_closure_drift",
+            ),
+        ):
+            with self.assertRaises(mutation_observer.ObservationInvalid):
+                mutation_observer.observe(
+                    runtime_application.typed_target_envelope
+                )
 
     def test_observer_invokes_allowlisted_sut_baseline_then_mutated(self) -> None:
         seen_types: set[type[object]] = set()
@@ -290,11 +415,90 @@ class MutationObserverV2Tests(unittest.TestCase):
             }),
         )
 
+    def test_batch_a1_observations_ignore_poisoned_catalog_expected_codes(
+        self,
+    ) -> None:
+        before = {
+            application.mutation_id: mutation_observer.observe(
+                application.typed_target_envelope
+            ).actual_rejection_code
+            for application in self.batch_a1_applications()
+        }
+        poisoned_rows = tuple(
+            (
+                mutation_id,
+                category,
+                target_role,
+                (
+                    "poisoned_expected"
+                    if mutation_id in EXPECTED_BATCH_A1_CODES
+                    else rejection_code
+                ),
+            )
+            for mutation_id, category, target_role, rejection_code
+            in mutations_v2.closed_mutation_rows()
+        )
+        with patch.object(
+            mutations_v2,
+            "_FROZEN_MUTATION_ROWS",
+            poisoned_rows,
+        ):
+            after = {
+                mutation_id: mutation_observer.observe(
+                    mutations_v2.apply_closed_mutation(
+                        mutation_id,
+                        self.seed_set,
+                    )[0].typed_target_envelope
+                ).actual_rejection_code
+                for mutation_id in EXPECTED_BATCH_A1_CODES
+            }
+        self.assertEqual(after, before)
+
+    def test_batch_a2_observations_ignore_poisoned_catalog_expected_codes(
+        self,
+    ) -> None:
+        before = {
+            application.mutation_id: mutation_observer.observe(
+                application.typed_target_envelope
+            ).actual_rejection_code
+            for application in self.batch_a2_applications()
+        }
+        poisoned_rows = tuple(
+            (
+                mutation_id,
+                category,
+                target_role,
+                (
+                    "poisoned_expected"
+                    if mutation_id in EXPECTED_BATCH_A2_CODES
+                    else rejection_code
+                ),
+            )
+            for mutation_id, category, target_role, rejection_code
+            in mutations_v2.closed_mutation_rows()
+        )
+        with patch.object(
+            mutations_v2,
+            "_FROZEN_MUTATION_ROWS",
+            poisoned_rows,
+        ):
+            after = {
+                mutation_id: mutation_observer.observe(
+                    mutations_v2.apply_closed_mutation(
+                        mutation_id,
+                        self.seed_set,
+                    )[0].typed_target_envelope
+                ).actual_rejection_code
+                for mutation_id in EXPECTED_BATCH_A2_CODES
+            }
+        self.assertEqual(after, before)
+
     def test_cow_digests_and_seed_immutability_are_independent(self) -> None:
         seed_before = (
             self.seed_set.runtime_closure_bytes,
             self.seed_set.crosswalk_bytes,
             self.seed_set.revocation_bytes,
+            self.seed_set.critical_mutation_catalog_bytes,
         )
         for application in self.applications():
             baseline = json.loads(canonical_bytes(
@@ -321,6 +525,7 @@ class MutationObserverV2Tests(unittest.TestCase):
                 self.seed_set.runtime_closure_bytes,
                 self.seed_set.crosswalk_bytes,
                 self.seed_set.revocation_bytes,
+                self.seed_set.critical_mutation_catalog_bytes,
             ),
         )
         expected_seed_digest = digest_value(

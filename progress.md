@@ -58,6 +58,7 @@
 | Task 10M-B TDD | pass-partial | 7/10 real roles；28 focused、Verifier B 72/72、相邻 Sandbox/Snapshot 回归通过 |
 | Task 10M-B independent review | pass-partial | 两个 Important（失败 baseline、占位 A/B digest）修复后 APPROVE；Oracle/Instrument/Catalog 继续 blocked |
 | Task 10M-C TDD | pass | Catalog 绑定 Verifier B 冻结权威；Oracle 真实 Sandbox execution + B comparator；Instrument Host-issued source + 真实 Broker exchange；10/10 baseline role |
+| Task 9B2 Batch A1–A2 | pass-partial | 10 rows/10 vectors；7 assurance + 2 Snapshot + 1 Runtime；累计 21 rows/27 vectors，独立审查均 APPROVE |
 | Task 0 independent review | pass | 2 Important 在 round 1 全部 addressed；无新 finding |
 | Task 1 preflight | pass | 补齐四个 v1 Schema 路径消费者及 type-union 验证器直接依赖 |
 | Task 1 round 3 feasibility | blocked | Linux/WSL 无 unprivileged atomic directory create+fd；两个确定性替换负例仍 RED |

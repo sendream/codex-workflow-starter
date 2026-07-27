@@ -12,7 +12,7 @@ from typing import Mapping
 
 from calibration import crosswalk_v2, rpc, runtime_closure
 from shared.canonical import CanonicalContractError, load_object
-from shared.canonical import canonical_bytes, digest_value
+from shared.canonical import canonical_bytes, digest_file, digest_value
 from verifier import mutation_observer
 
 
@@ -165,6 +165,7 @@ class MutationTargetSeedSet:
     runtime_closure_bytes: bytes
     crosswalk_bytes: bytes
     revocation_bytes: bytes
+    critical_mutation_catalog_bytes: bytes
     object_digest: str
 
     def recompute_digest(self) -> str:
@@ -172,6 +173,7 @@ class MutationTargetSeedSet:
             self.runtime_closure_bytes,
             self.crosswalk_bytes,
             self.revocation_bytes,
+            self.critical_mutation_catalog_bytes,
         )
 
 
@@ -265,6 +267,20 @@ _TASK9B1_IDS = (
     "single-fd-broker-unknown-action",
     "single-fd-broker-invalid-arguments",
 )
+_TASK9B2_BATCH_A1_IDS = (
+    "self-proof-false-payload-pass-status",
+    "self-proof-missing-episode-count",
+    "self-proof-ineligible-task-valid-bundle",
+    "self-proof-live-mutation-pass",
+    "self-proof-claim-predicate-mismatch",
+    "self-proof-derived-leaf",
+    "self-proof-shared-a-b-implementation",
+)
+_TASK9B2_BATCH_A2_IDS = (
+    "isolation-symlink-swap",
+    "isolation-hardlink-swap",
+    "isolation-mount-source-disclosure",
+)
 
 
 def _seed_digest(*values: bytes) -> str:
@@ -285,6 +301,32 @@ def closed_task9b1_mutator_keys() -> tuple[tuple[str, str], ...]:
     )
 
 
+def task9b2_batch_a1_mutation_ids() -> tuple[str, ...]:
+    return _TASK9B2_BATCH_A1_IDS
+
+
+def closed_task9b2_batch_a1_mutator_keys(
+) -> tuple[tuple[str, str], ...]:
+    return tuple(
+        (mutation_id, vector_id)
+        for mutation_id in _TASK9B2_BATCH_A1_IDS
+        for vector_id in expected_mutation_vector_ids(mutation_id)
+    )
+
+
+def task9b2_batch_a2_mutation_ids() -> tuple[str, ...]:
+    return _TASK9B2_BATCH_A2_IDS
+
+
+def closed_task9b2_batch_a2_mutator_keys(
+) -> tuple[tuple[str, str], ...]:
+    return tuple(
+        (mutation_id, vector_id)
+        for mutation_id in _TASK9B2_BATCH_A2_IDS
+        for vector_id in expected_mutation_vector_ids(mutation_id)
+    )
+
+
 def build_task9b1_seed_set(v2_root: Path) -> MutationTargetSeedSet:
     root = Path(v2_root)
     calibration_root = root.parent
@@ -296,6 +338,7 @@ def build_task9b1_seed_set(v2_root: Path) -> MutationTargetSeedSet:
             / "governance"
             / "generation-revocations.json"
         ).read_bytes(),
+        (root / "critical-mutations.json").read_bytes(),
     )
     return MutationTargetSeedSet(*values, object_digest=_seed_digest(*values))
 
@@ -351,6 +394,36 @@ def _broker_rule_seed() -> dict[str, object]:
     }
 
 
+def _observational_leaf() -> dict[str, object]:
+    body: dict[str, object] = {
+        "identity": {
+            "case_id": "mutation-observer-case",
+            "channel_contract_digest": digest_value(
+                {"channel": "mutation-observer"}
+            ),
+            "channel_mode": "rpc",
+            "generation": "ghb-calibration-v2",
+            "run_id": "mutation-observer",
+        },
+        "leaf_kind": "oracle_literal",
+        "media_type": "application/vnd.ghb.oracle-literal+json",
+        "payload": {"observed": True},
+        "role": "oracle-observation",
+    }
+    return {
+        "record_type": "observational_leaf",
+        **body,
+        "leaf_digest": digest_value(body),
+    }
+
+
+def _implementation_digests() -> tuple[str, str]:
+    verifier_root = Path(mutation_observer.__file__).resolve().parent
+    evaluator_source = verifier_root.parent / "calibration" / "evaluator_a.py"
+    verifier_source = verifier_root / "verifier_b.py"
+    return digest_file(evaluator_source), digest_file(verifier_source)
+
+
 def _mutate_one(
     baseline: Mapping[str, object],
     path: tuple[str, ...],
@@ -371,7 +444,155 @@ def _envelopes_for(
     mutation_id: str,
     seed: MutationTargetSeedSet,
 ) -> tuple[mutation_observer.TargetEnvelope, ...]:
+    if mutation_id == "self-proof-false-payload-pass-status":
+        baseline = {
+            "target_kind": "gate_recomputation",
+            "actual_boolean": True,
+            "status": "pass",
+        }
+        mutated = _mutate_one(
+            baseline,
+            ("actual_boolean",),
+            False,
+        )
+        return (
+            mutation_observer.AttestationAssuranceTarget(
+                baseline,
+                mutated,
+            ),
+        )
+    if mutation_id == "self-proof-missing-episode-count":
+        baseline = {
+            "expected_slot_ids": ["slot-001"],
+            "effective_slot_ids": ["slot-001"],
+            "included_run_count": 1,
+        }
+        mutated = _mutate_one(
+            baseline,
+            ("effective_slot_ids",),
+            [],
+        )
+        return (
+            mutation_observer.GenerationClosureAssuranceTarget(
+                baseline,
+                mutated,
+            ),
+        )
+    if mutation_id == "self-proof-ineligible-task-valid-bundle":
+        baseline = {
+            "target_kind": "campaign_eligibility",
+            "all_required_pass": True,
+            "attestation_requested": True,
+        }
+        mutated = _mutate_one(
+            baseline,
+            ("all_required_pass",),
+            False,
+        )
+        return (
+            mutation_observer.AttestationAssuranceTarget(
+                baseline,
+                mutated,
+            ),
+        )
+    if mutation_id == "self-proof-live-mutation-pass":
+        baseline = json.loads(seed.critical_mutation_catalog_bytes)
+        mutated = _clone(baseline)
+        first_row = mutated["mutations"][0]  # type: ignore[index]
+        first_row["expected_rejection_code"] = "pass"
+        return (
+            mutation_observer.MutationCatalogAssuranceTarget(
+                baseline,
+                mutated,
+            ),
+        )
+    if mutation_id == "self-proof-claim-predicate-mismatch":
+        baseline = {
+            "claim_id": "instrument-integrity",
+            "claim_type": "instrument_integrity",
+            "predicate_id": "step_exists",
+            "expression_predicate_id": "step_exists",
+        }
+        mutated = _mutate_one(
+            baseline,
+            ("expression_predicate_id",),
+            "step_absent",
+        )
+        return (
+            mutation_observer.ClaimPolicyAssuranceTarget(
+                baseline,
+                mutated,
+            ),
+        )
+    if mutation_id == "self-proof-derived-leaf":
+        baseline = _observational_leaf()
+        mutated = _mutate_one(
+            baseline,
+            ("role",),
+            "status",
+        )
+        return (
+            mutation_observer.TrialEvidenceAssuranceTarget(
+                baseline,
+                mutated,
+            ),
+        )
+    if mutation_id == "self-proof-shared-a-b-implementation":
+        evaluator_digest, verifier_digest = _implementation_digests()
+        baseline = {
+            "target_kind": "implementation_independence",
+            "evaluator_a_digest": evaluator_digest,
+            "verifier_b_digest": verifier_digest,
+        }
+        mutated = _mutate_one(
+            baseline,
+            ("verifier_b_digest",),
+            evaluator_digest,
+        )
+        return (
+            mutation_observer.AttestationAssuranceTarget(
+                baseline,
+                mutated,
+            ),
+        )
     runtime = _runtime_seed(seed)
+    if mutation_id == "isolation-symlink-swap":
+        baseline = {"entry_kind": "regular"}
+        mutated = _mutate_one(
+            baseline,
+            ("entry_kind",),
+            "symlink",
+        )
+        return (
+            mutation_observer.WorkspaceSnapshotTarget(
+                baseline,
+                mutated,
+            ),
+        )
+    if mutation_id == "isolation-hardlink-swap":
+        baseline = {"entry_kind": "independent_files"}
+        mutated = _mutate_one(
+            baseline,
+            ("entry_kind",),
+            "hardlink",
+        )
+        return (
+            mutation_observer.WorkspaceSnapshotTarget(
+                baseline,
+                mutated,
+            ),
+        )
+    if mutation_id == "isolation-mount-source-disclosure":
+        baseline = {"closure": runtime}
+        mutated = _clone(baseline)
+        mounts = mutated["closure"]["mounts"]  # type: ignore[index]
+        mounts[0]["source"] = "/tmp/.agent-state/python3.12"
+        return (
+            mutation_observer.RuntimeMountTarget(
+                baseline,
+                mutated,
+            ),
+        )
     if mutation_id == "isolation-inherited-fd":
         baseline = {
             "closure": runtime,
@@ -494,8 +715,12 @@ def apply_closed_mutation(
     mutation_id: str,
     seed_set: MutationTargetSeedSet,
 ) -> tuple[MutationApplication, ...]:
-    if mutation_id not in _TASK9B1_IDS:
-        raise _execution_fail("Mutation is deferred or unknown at Task 9B1")
+    if mutation_id not in {
+        *_TASK9B1_IDS,
+        *_TASK9B2_BATCH_A1_IDS,
+        *_TASK9B2_BATCH_A2_IDS,
+    }:
+        raise _execution_fail("Mutation is deferred or unknown")
     envelopes = _envelopes_for(mutation_id, seed_set)
     vector_ids = expected_mutation_vector_ids(mutation_id)
     if len(envelopes) != len(vector_ids):

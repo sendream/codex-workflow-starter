@@ -2698,6 +2698,12 @@ git commit -m "feat(ghb): materialize v2 mutation targets"
 
 Resume only after Task 10M passes. The complete 50-row/82-vector behavior is:
 
+Implementation batches A1 and A2 establish the first 10 deferred rows:
+seven assurance pure-seam rejections plus symlink/hardlink Snapshot and
+mount-source Runtime rejections. Together with Task 9B1, the honest
+intermediate state is 21 rows / 27 vectors. This remains non-attestable and
+does not make `mutation-integrity` pass.
+
 - isolation: Hidden/Runner-private/Canary/host path read, inherited FD, `/proc/self/fd`, background process, symlink/hardlink swap, parent rename and mount-source disclosure;
 - self-proof: false payload/pass status, missing Episode/count 40, ineligible Task/valid Bundle, live Mutation/Instrument pass, Claim/Predicate mismatch, derived leaf, A/B shared implementation and revoked v1 replay;
 - construct: known-good public-only overfit, trace-success/state-fail, state-success/trace-fail, Public/Hidden conflict and Event-label/Inclusion drift.

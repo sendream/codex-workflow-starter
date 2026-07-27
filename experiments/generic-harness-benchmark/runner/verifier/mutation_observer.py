@@ -23,8 +23,10 @@ from calibration import (
     revocation,
     rpc,
     runtime_closure,
+    snapshot,
 )
 from shared.canonical import canonical_bytes, digest_file, digest_value
+from verifier import assurance_targets_v2, verifier_b
 
 
 class ObservationInvalid(ValueError):
@@ -33,6 +35,20 @@ class ObservationInvalid(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class RuntimeFdTarget:
+    baseline: Mapping[str, object]
+    mutated: Mapping[str, object]
+    declared_delta_count: int = 1
+
+
+@dataclass(frozen=True, slots=True)
+class RuntimeMountTarget:
+    baseline: Mapping[str, object]
+    mutated: Mapping[str, object]
+    declared_delta_count: int = 1
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceSnapshotTarget:
     baseline: Mapping[str, object]
     mutated: Mapping[str, object]
     declared_delta_count: int = 1
@@ -87,8 +103,45 @@ class BrokerArgumentsTarget:
     declared_delta_count: int = 1
 
 
+@dataclass(frozen=True, slots=True)
+class AttestationAssuranceTarget:
+    baseline: Mapping[str, object]
+    mutated: Mapping[str, object]
+    declared_delta_count: int = 1
+
+
+@dataclass(frozen=True, slots=True)
+class GenerationClosureAssuranceTarget:
+    baseline: Mapping[str, object]
+    mutated: Mapping[str, object]
+    declared_delta_count: int = 1
+
+
+@dataclass(frozen=True, slots=True)
+class MutationCatalogAssuranceTarget:
+    baseline: Mapping[str, object]
+    mutated: Mapping[str, object]
+    declared_delta_count: int = 1
+
+
+@dataclass(frozen=True, slots=True)
+class ClaimPolicyAssuranceTarget:
+    baseline: Mapping[str, object]
+    mutated: Mapping[str, object]
+    declared_delta_count: int = 1
+
+
+@dataclass(frozen=True, slots=True)
+class TrialEvidenceAssuranceTarget:
+    baseline: Mapping[str, object]
+    mutated: Mapping[str, object]
+    declared_delta_count: int = 1
+
+
 TargetEnvelope: TypeAlias = (
     RuntimeFdTarget
+    | RuntimeMountTarget
+    | WorkspaceSnapshotTarget
     | RevocationTarget
     | InclusionCrosswalkTarget
     | ClassificationCrosswalkTarget
@@ -96,6 +149,11 @@ TargetEnvelope: TypeAlias = (
     | BrokerRequestTarget
     | BrokerRuleTarget
     | BrokerArgumentsTarget
+    | AttestationAssuranceTarget
+    | GenerationClosureAssuranceTarget
+    | MutationCatalogAssuranceTarget
+    | ClaimPolicyAssuranceTarget
+    | TrialEvidenceAssuranceTarget
 )
 
 
@@ -186,6 +244,81 @@ def _runtime_fd(value: Mapping[str, object]) -> _NativeRejection | None:
         if error.code == "inherited_fd_not_allowed":
             return _NativeRejection(error.code)
         raise ObservationInvalid("unrelated Runtime failure") from error
+    return None
+
+
+def _runtime_mount(
+    value: Mapping[str, object],
+) -> _NativeRejection | None:
+    if set(value) != {"closure"} or not isinstance(
+        value["closure"], Mapping
+    ):
+        raise ObservationInvalid("Runtime mount target is malformed")
+    with tempfile.TemporaryDirectory() as temporary:
+        path = Path(temporary) / "runtime.json"
+        path.write_bytes(canonical_bytes(value["closure"]))
+        try:
+            runtime_closure.validate_runtime_closure(path)
+        except runtime_closure.RuntimeClosureError as error:
+            if error.code == "forbidden_mount":
+                return _NativeRejection(error.code)
+            raise ObservationInvalid(
+                "unrelated Runtime mount failure"
+            ) from error
+    return None
+
+
+def _materialize_snapshot_source(
+    root: Path,
+    entry_kind: object,
+) -> None:
+    if entry_kind == "regular":
+        (root / "escape").write_bytes(b"workspace-payload")
+        return
+    if entry_kind == "symlink":
+        os.symlink("/etc/passwd", root / "escape")
+        return
+    if entry_kind == "independent_files":
+        (root / "source").write_bytes(b"workspace-payload")
+        (root / "alias").write_bytes(b"workspace-payload")
+        return
+    if entry_kind == "hardlink":
+        (root / "source").write_bytes(b"workspace-payload")
+        os.link(root / "source", root / "alias")
+        return
+    raise ObservationInvalid("unknown Workspace entry kind")
+
+
+def _workspace_snapshot(
+    value: Mapping[str, object],
+) -> _NativeRejection | None:
+    if set(value) != {"entry_kind"}:
+        raise ObservationInvalid("Workspace Snapshot target is malformed")
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary) / "workspace"
+        root.mkdir()
+        _materialize_snapshot_source(root, value["entry_kind"])
+        root_fd = os.open(
+            root,
+            os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC,
+        )
+        try:
+            snapshot.snapshot_workspace(
+                root_fd,
+                Path(temporary) / "snapshot",
+                snapshot.SnapshotLimits(),
+            )
+        except snapshot.SnapshotError as error:
+            if error.reason_code in {
+                "unsupported_source_entry",
+                "source_link_count_invalid",
+            }:
+                return _NativeRejection("unsafe_workspace_snapshot")
+            raise ObservationInvalid(
+                "unrelated Workspace Snapshot failure"
+            ) from error
+        finally:
+            os.close(root_fd)
     return None
 
 
@@ -378,8 +511,87 @@ def _broker_arguments(
     raise ObservationInvalid("unrelated Broker argument failure")
 
 
+def _attestation_assurance(
+    value: Mapping[str, object],
+) -> _NativeRejection | None:
+    try:
+        assurance_targets_v2.validate_attestation_target(value)
+    except assurance_targets_v2.AssuranceTargetError as error:
+        if error.code in {
+            "campaign_ineligible",
+            "gate_recomputation_mismatch",
+            "verifier_independence_failed",
+        }:
+            return _NativeRejection(error.code)
+        raise ObservationInvalid(
+            "unrelated Attestation target failure"
+        ) from error
+    return None
+
+
+def _generation_closure_assurance(
+    value: Mapping[str, object],
+) -> _NativeRejection | None:
+    try:
+        assurance_targets_v2.validate_generation_closure_target(value)
+    except assurance_targets_v2.AssuranceTargetError as error:
+        if error.code == "campaign_incomplete":
+            return _NativeRejection(error.code)
+        raise ObservationInvalid(
+            "unrelated generation Closure failure"
+        ) from error
+    return None
+
+
+def _mutation_catalog_assurance(
+    value: Mapping[str, object],
+) -> _NativeRejection | None:
+    try:
+        verifier_b.validate_critical_mutation_catalog_authority(value)
+    except verifier_b.VerifierContractError as error:
+        if error.code == "mutation_integrity_failed":
+            return _NativeRejection(error.code)
+        raise ObservationInvalid(
+            "unrelated Mutation Catalog failure"
+        ) from error
+    return None
+
+
+def _claim_policy_assurance(
+    value: Mapping[str, object],
+) -> _NativeRejection | None:
+    try:
+        assurance_targets_v2.validate_claim_policy_target(value)
+    except assurance_targets_v2.AssuranceTargetError as error:
+        if error.code == "claim_policy_mismatch":
+            return _NativeRejection(error.code)
+        raise ObservationInvalid(
+            "unrelated Claim policy failure"
+        ) from error
+    return None
+
+
+def _trial_evidence_assurance(
+    value: Mapping[str, object],
+) -> _NativeRejection | None:
+    try:
+        assurance_targets_v2.validate_trial_evidence_target(
+            value,
+            expected_run_id="mutation-observer",
+        )
+    except assurance_targets_v2.AssuranceTargetError as error:
+        if error.code == "derived_leaf_forbidden":
+            return _NativeRejection(error.code)
+        raise ObservationInvalid(
+            "unrelated Trial Evidence failure"
+        ) from error
+    return None
+
+
 _HANDLERS = MappingProxyType({
     RuntimeFdTarget: (_runtime_fd, (runtime_closure,)),
+    RuntimeMountTarget: (_runtime_mount, (runtime_closure,)),
+    WorkspaceSnapshotTarget: (_workspace_snapshot, (snapshot,)),
     RevocationTarget: (_revocation, (revocation,)),
     InclusionCrosswalkTarget: (
         lambda value: _crosswalk(
@@ -399,6 +611,26 @@ _HANDLERS = MappingProxyType({
     BrokerRequestTarget: (_broker_request, (host_broker, rpc)),
     BrokerRuleTarget: (_broker_rule, (host_broker,)),
     BrokerArgumentsTarget: (_broker_arguments, (host_broker, rpc)),
+    AttestationAssuranceTarget: (
+        _attestation_assurance,
+        (assurance_targets_v2,),
+    ),
+    GenerationClosureAssuranceTarget: (
+        _generation_closure_assurance,
+        (assurance_targets_v2,),
+    ),
+    MutationCatalogAssuranceTarget: (
+        _mutation_catalog_assurance,
+        (assurance_targets_v2, verifier_b),
+    ),
+    ClaimPolicyAssuranceTarget: (
+        _claim_policy_assurance,
+        (assurance_targets_v2,),
+    ),
+    TrialEvidenceAssuranceTarget: (
+        _trial_evidence_assurance,
+        (assurance_targets_v2,),
+    ),
 })
 
 
@@ -478,17 +710,24 @@ def is_privately_issued(value: object) -> bool:
 
 
 __all__ = (
+    "AttestationAssuranceTarget",
     "BrokerArgumentsTarget",
     "BrokerRequestTarget",
     "BrokerRuleTarget",
+    "ClaimPolicyAssuranceTarget",
     "ClassificationCrosswalkTarget",
     "InclusionCrosswalkTarget",
+    "GenerationClosureAssuranceTarget",
     "ObservationInvalid",
     "ObservedRejection",
+    "MutationCatalogAssuranceTarget",
     "RevocationTarget",
     "RpcFrameTarget",
     "RuntimeFdTarget",
+    "RuntimeMountTarget",
     "TargetEnvelope",
+    "TrialEvidenceAssuranceTarget",
+    "WorkspaceSnapshotTarget",
     "is_privately_issued",
     "observe",
     "observer_implementation_digest",

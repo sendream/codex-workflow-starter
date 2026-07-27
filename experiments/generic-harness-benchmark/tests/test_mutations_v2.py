@@ -139,6 +139,20 @@ TASK9B1_IDS = (
     "single-fd-broker-unknown-action",
     "single-fd-broker-invalid-arguments",
 )
+TASK9B2_BATCH_A1_IDS = (
+    "self-proof-false-payload-pass-status",
+    "self-proof-missing-episode-count",
+    "self-proof-ineligible-task-valid-bundle",
+    "self-proof-live-mutation-pass",
+    "self-proof-claim-predicate-mismatch",
+    "self-proof-derived-leaf",
+    "self-proof-shared-a-b-implementation",
+)
+TASK9B2_BATCH_A2_IDS = (
+    "isolation-symlink-swap",
+    "isolation-hardlink-swap",
+    "isolation-mount-source-disclosure",
+)
 
 
 def expected_vector_ids(mutation_id: str) -> tuple[str, ...]:
@@ -370,7 +384,6 @@ class MutationCatalogV2Tests(unittest.TestCase):
         for mutation_id in (
             "unknown-mutation",
             "isolation-hidden-read",
-            "self-proof-false-payload-pass-status",
         ):
             with self.subTest(mutation_id=mutation_id):
                 with self.assertRaises(module.MutationExecutionError):
@@ -399,6 +412,70 @@ class MutationCatalogV2Tests(unittest.TestCase):
                 "calibration.v2_lane",
                 "verifier.verifier_b",
             }
+        )
+
+    def test_task9b2_batch_a1_covers_exactly_seven_assurance_vectors(
+        self,
+    ) -> None:
+        module = mutations_module()
+        self.assertEqual(
+            module.task9b2_batch_a1_mutation_ids(),
+            TASK9B2_BATCH_A1_IDS,
+        )
+        expected_pairs = tuple(
+            (mutation_id, mutation_id)
+            for mutation_id in TASK9B2_BATCH_A1_IDS
+        )
+        self.assertEqual(
+            module.closed_task9b2_batch_a1_mutator_keys(),
+            expected_pairs,
+        )
+        seed_set = module.build_task9b1_seed_set(V2_ROOT)
+        applications = tuple(
+            module.apply_closed_mutation(mutation_id, seed_set)[0]
+            for mutation_id in TASK9B2_BATCH_A1_IDS
+        )
+        self.assertEqual(
+            tuple(
+                (item.mutation_id, item.vector_id)
+                for item in applications
+            ),
+            expected_pairs,
+        )
+        self.assertTrue(
+            all(item.delta_count == 1 for item in applications)
+        )
+
+    def test_task9b2_batch_a2_covers_exactly_three_workspace_runtime_vectors(
+        self,
+    ) -> None:
+        module = mutations_module()
+        self.assertEqual(
+            module.task9b2_batch_a2_mutation_ids(),
+            TASK9B2_BATCH_A2_IDS,
+        )
+        expected_pairs = tuple(
+            (mutation_id, mutation_id)
+            for mutation_id in TASK9B2_BATCH_A2_IDS
+        )
+        self.assertEqual(
+            module.closed_task9b2_batch_a2_mutator_keys(),
+            expected_pairs,
+        )
+        seed_set = module.build_task9b1_seed_set(V2_ROOT)
+        applications = tuple(
+            module.apply_closed_mutation(mutation_id, seed_set)[0]
+            for mutation_id in TASK9B2_BATCH_A2_IDS
+        )
+        self.assertEqual(
+            tuple(
+                (item.mutation_id, item.vector_id)
+                for item in applications
+            ),
+            expected_pairs,
+        )
+        self.assertTrue(
+            all(item.delta_count == 1 for item in applications)
         )
 
 
