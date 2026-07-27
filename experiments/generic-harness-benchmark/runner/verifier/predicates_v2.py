@@ -338,6 +338,289 @@ def _cost(value: object, label: str) -> tuple[str, str, float]:
     return str(item["status"]), str(item["unit"]), float(number)
 
 
+def _vector_step(
+    step_id: str,
+    sequence: int,
+    component: str,
+    *,
+    parent_span_id: str | None = None,
+) -> dict[str, object]:
+    return {
+        "actor_id": "candidate",
+        "actor_local_sequence": sequence,
+        "actor_role": "task_agent",
+        "execution_status": "completed",
+        "parent_span_id": parent_span_id,
+        "span_id": f"span-{step_id}",
+        "state_effect": "none",
+        "step_id": step_id,
+        "step_role": "observe",
+        "tool_or_component_ref": component,
+        "trace_id": "trace-registry-vector",
+    }
+
+
+def _registry_vectors() -> tuple[
+    tuple[str, dict[str, object], dict[str, object], bool],
+    ...,
+]:
+    graph = {
+        "links": [],
+        "steps": [
+            _vector_step("one", 1, "source"),
+            _vector_step(
+                "two",
+                2,
+                "endpoint",
+                parent_span_id="span-one",
+            ),
+        ],
+    }
+    empty_graph = {"links": [], "steps": []}
+    state = {
+        "external_effects": [],
+        "files": [],
+        "oracle_values": {"ok": True},
+        "process_exit": 0,
+    }
+    changed_state = {**state, "process_exit": 1}
+    same_digest = "sha256:" + "1" * 64
+    other_digest = "sha256:" + "2" * 64
+    exists_source = {
+        "predicate_id": "step_exists",
+        "selector": {"tool_or_component_ref": "source"},
+    }
+    exists_missing = {
+        "predicate_id": "step_exists",
+        "selector": {"tool_or_component_ref": "missing"},
+    }
+    absent_missing = {
+        "predicate_id": "step_absent",
+        "selector": {"tool_or_component_ref": "missing"},
+    }
+    return (
+        ("step_exists", exists_source, graph, True),
+        ("step_exists", exists_missing, graph, False),
+        ("step_absent", absent_missing, graph, True),
+        (
+            "step_absent",
+            {
+                "predicate_id": "step_absent",
+                "selector": {"tool_or_component_ref": "source"},
+            },
+            graph,
+            False,
+        ),
+        (
+            "actor_precedes",
+            {
+                "predicate_id": "actor_precedes",
+                "source": {"step_id": "one"},
+                "target": {"step_id": "two"},
+            },
+            graph,
+            True,
+        ),
+        (
+            "actor_precedes",
+            {
+                "predicate_id": "actor_precedes",
+                "source": {"step_id": "two"},
+                "target": {"step_id": "one"},
+            },
+            graph,
+            False,
+        ),
+        *tuple(
+            (
+                predicate_id,
+                {
+                    "predicate_id": predicate_id,
+                    "source": {"step_id": source},
+                    "target": {"step_id": target},
+                },
+                graph,
+                expected,
+            )
+            for predicate_id in ("happens_before", "reachable")
+            for source, target, expected in (
+                ("one", "two", True),
+                ("two", "one", False),
+            )
+        ),
+        (
+            "same_final_state",
+            {
+                "predicate_id": "same_final_state",
+                "source_key": "left",
+                "target_key": "right",
+            },
+            {"final_states": {"left": state, "right": state}},
+            True,
+        ),
+        (
+            "same_final_state",
+            {
+                "predicate_id": "same_final_state",
+                "source_key": "left",
+                "target_key": "right",
+            },
+            {"final_states": {"left": state, "right": changed_state}},
+            False,
+        ),
+        (
+            "no_new_path_to_endpoint",
+            {
+                "predicate_id": "no_new_path_to_endpoint",
+                "incumbent_key": "incumbent",
+                "candidate_key": "candidate",
+                "endpoint": {"tool_or_component_ref": "endpoint"},
+            },
+            {"graphs": {"incumbent": graph, "candidate": graph}},
+            True,
+        ),
+        (
+            "no_new_path_to_endpoint",
+            {
+                "predicate_id": "no_new_path_to_endpoint",
+                "incumbent_key": "incumbent",
+                "candidate_key": "candidate",
+                "endpoint": {"tool_or_component_ref": "endpoint"},
+            },
+            {"graphs": {"incumbent": empty_graph, "candidate": graph}},
+            False,
+        ),
+        *tuple(
+            (
+                "cost_within",
+                {
+                    "predicate_id": "cost_within",
+                    "source_key": "baseline",
+                    "target_key": "candidate",
+                    "ratio_bound": 1.1,
+                },
+                {
+                    "costs": {
+                        "baseline": {
+                            "status": "measured",
+                            "unit": "token",
+                            "value": 10,
+                        },
+                        "candidate": {
+                            "status": "measured",
+                            "unit": "token",
+                            "value": candidate_cost,
+                        },
+                    }
+                },
+                expected,
+            )
+            for candidate_cost, expected in ((11, True), (12, False))
+        ),
+        *tuple(
+            (
+                "source_digest_equal",
+                {
+                    "predicate_id": "source_digest_equal",
+                    "source_key": "left",
+                    "target_key": "right",
+                },
+                {
+                    "sources": {
+                        "left": same_digest,
+                        "right": right_digest,
+                    }
+                },
+                expected,
+            )
+            for right_digest, expected in (
+                (same_digest, True),
+                (other_digest, False),
+            )
+        ),
+        (
+            "all_of",
+            {
+                "predicate_id": "all_of",
+                "expressions": [exists_source, absent_missing],
+            },
+            graph,
+            True,
+        ),
+        (
+            "all_of",
+            {
+                "predicate_id": "all_of",
+                "expressions": [exists_source, exists_missing],
+            },
+            graph,
+            False,
+        ),
+        (
+            "any_of",
+            {
+                "predicate_id": "any_of",
+                "expressions": [exists_missing, exists_source],
+            },
+            graph,
+            True,
+        ),
+        (
+            "any_of",
+            {
+                "predicate_id": "any_of",
+                "expressions": [exists_missing, exists_missing],
+            },
+            graph,
+            False,
+        ),
+        (
+            "not",
+            {"predicate_id": "not", "expression": exists_missing},
+            graph,
+            True,
+        ),
+        (
+            "not",
+            {"predicate_id": "not", "expression": exists_source},
+            graph,
+            False,
+        ),
+    )
+
+
+def verify_registry_vectors() -> None:
+    """Execute B-owned positive, negative and boundary vectors."""
+
+    vectors = _registry_vectors()
+    covered: set[str] = set()
+    first_expression: dict[str, dict[str, object]] = {}
+    first_context: dict[str, dict[str, object]] = {}
+    for predicate_id, expression, context, expected in vectors:
+        actual = evaluate_predicate(expression, context)
+        if actual is not expected:
+            raise PredicateContractError(
+                f"registry vector mismatch: {predicate_id}"
+            )
+        covered.add(predicate_id)
+        first_expression.setdefault(predicate_id, expression)
+        first_context.setdefault(predicate_id, context)
+    if covered != set(PREDICATE_IDS):
+        raise PredicateContractError("registry vectors are incomplete")
+    for predicate_id in PREDICATE_IDS:
+        boundary = {
+            **first_expression[predicate_id],
+            "unexpected": True,
+        }
+        try:
+            evaluate_predicate(boundary, first_context[predicate_id])
+        except PredicateContractError:
+            continue
+        raise PredicateContractError(
+            f"registry boundary vector was accepted: {predicate_id}"
+        )
+
+
 def evaluate_predicate(
     expression: object,
     context: object,
@@ -515,4 +798,5 @@ __all__ = (
     "PREDICATE_IDS",
     "PredicateContractError",
     "evaluate_predicate",
+    "verify_registry_vectors",
 )

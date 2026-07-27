@@ -51,7 +51,30 @@ _FORBIDDEN_AUTHORITY_ROLES = frozenset(
 )
 _SELECTOR_FIELDS = frozenset({"leaf_kind", "media_type", "role"})
 _POLICY_FIELDS = frozenset(
-    {"schema_version", "suite_generation", "gates"}
+    {
+        "schema_version",
+        "suite_generation",
+        "campaign_requirements",
+        "gates",
+    }
+)
+_CAMPAIGN_FIELDS = frozenset(
+    {
+        "profile_id",
+        "required_generation_gate_ids",
+        "logical_slots",
+    }
+)
+_LOGICAL_SLOT_FIELDS = frozenset(
+    {
+        "slot_id",
+        "cohort",
+        "task_id",
+        "arm",
+        "primary_attempt",
+        "trial_descriptor_digest",
+        "required_gate_ids",
+    }
 )
 _GATE_POLICY_FIELDS = frozenset(
     {
@@ -62,6 +85,21 @@ _GATE_POLICY_FIELDS = frozenset(
         "predicate_expression",
         "expected_boolean",
         "ordered_leaf_selectors",
+    }
+)
+_REQUIRED_GENERATION_GATE_IDS = (
+    "authority-integrity",
+    "campaign-completeness",
+    "crosswalk-replacement-integrity",
+    "mutation-integrity",
+    "evaluator-verifier-agreement",
+    "post-suite-i2-review",
+)
+_LOGICAL_SLOT_COHORTS = frozenset(
+    {
+        "generated_episode",
+        "critical_adversarial",
+        "critical_mutation",
     }
 )
 _GATE_REQUEST_FIELDS = frozenset({"gate_id"})
@@ -78,6 +116,9 @@ _PREDICATE_ROW_FIELDS = frozenset(
     }
 )
 _IDENTIFIER = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
+_SLOT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+_TASK_ID = re.compile(r"^K-[OC][0-9]{2}$")
+_ARM = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$")
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 
@@ -256,9 +297,71 @@ def _validate_policy(
         seen.add(selected_id)
         if selected_id == gate_id:
             matching.append(gate)
+    _validate_campaign_requirements(
+        policy["campaign_requirements"],
+        tuple(seen),
+    )
     if len(matching) != 1:
         raise _fail("Gate request must resolve exactly one policy Gate")
     return matching[0]
+
+
+def _validate_campaign_requirements(
+    raw_campaign: object,
+    business_gate_ids: Sequence[str],
+) -> None:
+    campaign = _mapping(raw_campaign, "campaign requirements")
+    _exact_keys(campaign, _CAMPAIGN_FIELDS, "campaign requirements")
+    if campaign["profile_id"] != "phase1a-hardening-v2":
+        raise _fail("campaign requirements profile mismatch")
+    if campaign["required_generation_gate_ids"] != list(
+        _REQUIRED_GENERATION_GATE_IDS
+    ):
+        raise _fail("required Generation Gate IDs are not exact")
+
+    slots = campaign["logical_slots"]
+    if not isinstance(slots, list) or not slots:
+        raise _fail("campaign requirements require logical slots")
+    gate_ids = frozenset(business_gate_ids)
+    if gate_ids & frozenset(_REQUIRED_GENERATION_GATE_IDS):
+        raise _fail("Generation Gate cannot be redefined as a business Gate")
+
+    seen_slots: set[str] = set()
+    covered_gates: set[str] = set()
+    for index, raw_slot in enumerate(slots):
+        slot = _mapping(raw_slot, f"logical slot[{index}]")
+        _exact_keys(slot, _LOGICAL_SLOT_FIELDS, f"logical slot[{index}]")
+        slot_id = slot["slot_id"]
+        required = slot["required_gate_ids"]
+        attempt = slot["primary_attempt"]
+        if (
+            not isinstance(slot_id, str)
+            or _SLOT_ID.fullmatch(slot_id) is None
+            or slot_id in seen_slots
+            or slot["cohort"] not in _LOGICAL_SLOT_COHORTS
+            or not isinstance(slot["task_id"], str)
+            or _TASK_ID.fullmatch(slot["task_id"]) is None
+            or not isinstance(slot["arm"], str)
+            or _ARM.fullmatch(slot["arm"]) is None
+            or isinstance(attempt, bool)
+            or not isinstance(attempt, int)
+            or attempt < 1
+            or not isinstance(slot["trial_descriptor_digest"], str)
+            or _DIGEST.fullmatch(slot["trial_descriptor_digest"]) is None
+            or not isinstance(required, list)
+            or any(
+                not isinstance(item, str)
+                or _IDENTIFIER.fullmatch(item) is None
+                for item in required
+            )
+            or len(required) != len(set(required))
+            or not set(required) <= gate_ids
+        ):
+            raise _fail(f"logical slot[{index}] is invalid")
+        seen_slots.add(slot_id)
+        covered_gates.update(required)
+    if covered_gates != gate_ids:
+        raise _fail("every business Gate requires logical-slot coverage")
 
 
 def _validate_predicate_registry(

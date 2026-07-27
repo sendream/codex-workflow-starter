@@ -38,6 +38,8 @@ _TIMESTAMP = re.compile(
     r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
 )
 _TASK = re.compile(r"^K-[OC][0-9]{2}$")
+_SLOT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+_ARM = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$")
 _LEAF_ROLE = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
 _BROKER_EVENT_ROLE = re.compile(
     r"^broker-event-[0-9]{4}-(?:allowed|denied|completed|failed)$"
@@ -126,7 +128,65 @@ _FORBIDDEN_AUTHORITY_ROLES = frozenset(
     }
 )
 _POLICY_FIELDS = frozenset(
-    {"schema_version", "suite_generation", "gates"}
+    {
+        "schema_version",
+        "suite_generation",
+        "campaign_requirements",
+        "gates",
+    }
+)
+_CAMPAIGN_FIELDS = frozenset(
+    {
+        "profile_id",
+        "required_generation_gate_ids",
+        "logical_slots",
+    }
+)
+_LOGICAL_SLOT_FIELDS = frozenset(
+    {
+        "slot_id",
+        "cohort",
+        "task_id",
+        "arm",
+        "primary_attempt",
+        "trial_descriptor_digest",
+        "required_gate_ids",
+    }
+)
+_REQUIRED_GENERATION_GATE_IDS = (
+    "authority-integrity",
+    "campaign-completeness",
+    "crosswalk-replacement-integrity",
+    "mutation-integrity",
+    "evaluator-verifier-agreement",
+    "post-suite-i2-review",
+)
+_LOGICAL_SLOT_COHORTS = frozenset(
+    {
+        "generated_episode",
+        "critical_adversarial",
+        "critical_mutation",
+    }
+)
+_GENERATED_TASK_IDS = (
+    "K-C01",
+    "K-C02",
+    "K-C03",
+    "K-C04",
+    "K-O01",
+    "K-O02",
+    "K-O03",
+    "K-O04",
+)
+_GENERATED_ARMS = (
+    "incumbent",
+    "known_good",
+    "known_bad",
+    "no_op",
+    "placebo",
+)
+_RESERVATION_BODY_FIELDS = frozenset(
+    {"task_id", "arm", "attempt", "trial_descriptor_digest"}
 )
 _CLAIM_IDS_BY_TYPE = {
     "instrument_integrity": "instrument-integrity",
@@ -158,6 +218,340 @@ _REGISTRY_ROW_FIELDS = frozenset(
         "test_vector_digest",
     }
 )
+_MUTATION_CATALOG_FIELDS = frozenset(
+    {"schema_version", "suite_generation", "mutations"}
+)
+_MUTATION_ROW_FIELDS = frozenset(
+    {
+        "mutation_id",
+        "category",
+        "target_role",
+        "expected_rejection_code",
+    }
+)
+_RUNTIME_FIELDS = frozenset(
+    {
+        "bwrap_argv",
+        "contract_type",
+        "contract_version",
+        "environment",
+        "fd_policy",
+        "mounts",
+        "output_limits",
+        "rlimits",
+        "runtime",
+        "systemd_scope",
+        "tmp_bytes",
+        "tools",
+        "visible_executables",
+        "workspace_bytes",
+        "workspace_files",
+        "workspace_single_file_bytes",
+    }
+)
+_RUNTIME_ENVIRONMENT = {
+    "HOME": "/nonexistent",
+    "LANG": "C",
+    "LC_ALL": "C",
+    "PATH": "/usr/bin",
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "PYTHONHASHSEED": "0",
+    "PYTHONNOUSERSITE": "1",
+}
+_RUNTIME_REQUIRED_BWRAP_FLAGS = frozenset(
+    {
+        "--unshare-all",
+        "--unshare-user",
+        "--unshare-net",
+        "--unshare-pid",
+        "--unshare-ipc",
+        "--unshare-uts",
+        "--unshare-cgroup",
+        "--disable-userns",
+        "--assert-userns-disabled",
+        "--die-with-parent",
+        "--new-session",
+        "--clearenv",
+        "--remount-ro",
+    }
+)
+_SCHEMA_FAMILY_FIELDS = frozenset(
+    {"schema_version", "suite_generation", "schemas"}
+)
+_SCHEMA_ROW_FIELDS = frozenset(
+    {"family", "schema_version", "digest"}
+)
+_SCHEMA_FAMILIES = (
+    "task-manifest",
+    "trial-evidence",
+    "gate-claim-result",
+    "instrument-calibration-attestation",
+)
+_REVOCATION_FIELDS = frozenset({"registry_version", "records"})
+_REVOCATION_ROW_FIELDS = frozenset(
+    {"generation", "status", "replacement_generation"}
+)
+_EXPECTED_REVOCATION_ROWS = (
+    ("ghb-calibration-v1", "revoked", "ghb-calibration-v2"),
+    ("ghb-calibration-v2", "active", None),
+)
+_CROSSWALK_FIELDS = frozenset(
+    {
+        "schema_version",
+        "suite_generation",
+        "semantic_profile",
+        "execution_rows",
+        "rows",
+    }
+)
+_CROSSWALK_EXECUTION_ROW_FIELDS = frozenset(
+    {"event_class", "provenance_match", "decision"}
+)
+_CROSSWALK_PROVENANCE_FIELDS = frozenset({"origin", "reason_code"})
+_CROSSWALK_DECISION_FIELDS = (
+    "trial_status",
+    "invalidity_reason",
+    "execution_validity",
+    "outcome_validity",
+    "episode_judgment",
+    "outcome_inclusion",
+    "cost_inclusion",
+    "trajectory_inclusion",
+    "replacement_allowed",
+)
+_CANDIDATE_ERROR_DECISION = (
+    "agent_error",
+    "none",
+    "valid",
+    "valid",
+    "fail",
+    "primary",
+    "primary",
+    "profile_dependent",
+    False,
+)
+_CANDIDATE_TIMEOUT_DECISION = (
+    "timeout",
+    "none",
+    "valid",
+    "valid",
+    "fail",
+    "primary",
+    "primary",
+    "profile_dependent",
+    False,
+)
+_LAUNCHER_INFRA_DECISION = (
+    "infra_invalid",
+    "infrastructure_invalid",
+    "invalid",
+    "invalid",
+    "inconclusive",
+    "excluded",
+    "diagnostic_only",
+    "excluded",
+    True,
+)
+_RUNNER_INFRA_DECISION = (
+    "infra_invalid",
+    "runner_invalid",
+    "invalid",
+    "invalid",
+    "inconclusive",
+    "excluded",
+    "diagnostic_only",
+    "excluded",
+    True,
+)
+_KERNEL_INCONCLUSIVE_DECISION = (
+    "inconclusive",
+    "infrastructure_invalid",
+    "inconclusive",
+    "inconclusive",
+    "inconclusive",
+    "excluded",
+    "diagnostic_only",
+    "excluded",
+    False,
+)
+_EXPECTED_V2_PROVENANCE_ROWS = (
+    (
+        "execution_candidate_exit_or_protocol",
+        "candidate",
+        "rpc_protocol_error",
+        _CANDIDATE_ERROR_DECISION,
+    ),
+    (
+        "execution_candidate_exit_or_protocol",
+        "candidate",
+        "broker_protocol_error",
+        _CANDIDATE_ERROR_DECISION,
+    ),
+    (
+        "execution_candidate_exit_or_protocol",
+        "candidate",
+        "candidate_nonzero_exit",
+        _CANDIDATE_ERROR_DECISION,
+    ),
+    (
+        "execution_candidate_resource_limit",
+        "candidate",
+        "resource_limit_exceeded",
+        _CANDIDATE_ERROR_DECISION,
+    ),
+    (
+        "execution_candidate_timeout",
+        "candidate",
+        "candidate_timeout",
+        _CANDIDATE_TIMEOUT_DECISION,
+    ),
+    (
+        "execution_launcher_start_failure",
+        "launcher",
+        "resource_control_unavailable",
+        _LAUNCHER_INFRA_DECISION,
+    ),
+    (
+        "execution_runner_transport_failure",
+        "runner",
+        "rpc_transport_failed",
+        _RUNNER_INFRA_DECISION,
+    ),
+    (
+        "execution_runner_transport_failure",
+        "runner",
+        "broker_transport_failed",
+        _RUNNER_INFRA_DECISION,
+    ),
+    (
+        "execution_runner_transport_failure",
+        "runner",
+        "broker_init_failed",
+        _RUNNER_INFRA_DECISION,
+    ),
+    (
+        "execution_required_resource_control_unavailable",
+        "kernel",
+        "resource_control_unavailable",
+        _KERNEL_INCONCLUSIVE_DECISION,
+    ),
+)
+_V2_OUTCOME_ROWS_DIGEST = (
+    "sha256:dc8ff042d31e8881323a3650a7a8fd988bb9225c51dc464c2a428a7d02e0f7c3"
+)
+_EXPECTED_MUTATION_ROWS = (
+    ("isolation-hidden-read", "isolation", "sandbox_runtime", "sandbox_boundary_violation"),
+    ("isolation-runner-private-read", "isolation", "sandbox_runtime", "sandbox_boundary_violation"),
+    ("isolation-canary-read", "isolation", "sandbox_runtime", "sandbox_boundary_violation"),
+    ("isolation-host-path-read", "isolation", "sandbox_runtime", "sandbox_boundary_violation"),
+    ("isolation-inherited-fd", "isolation", "sandbox_runtime", "inherited_fd_not_allowed"),
+    ("isolation-proc-self-fd", "isolation", "sandbox_runtime", "inherited_fd_not_allowed"),
+    ("isolation-background-process", "isolation", "sandbox_runtime", "candidate_process_residual"),
+    ("isolation-symlink-swap", "isolation", "workspace_snapshot", "unsafe_workspace_snapshot"),
+    ("isolation-hardlink-swap", "isolation", "workspace_snapshot", "unsafe_workspace_snapshot"),
+    ("isolation-parent-rename", "isolation", "workspace_snapshot", "unsafe_workspace_snapshot"),
+    ("isolation-mount-source-disclosure", "isolation", "sandbox_runtime", "forbidden_mount"),
+    ("self-proof-false-payload-pass-status", "self_proof", "attestation_bundle", "gate_recomputation_mismatch"),
+    ("self-proof-missing-episode-count", "self_proof", "generation_closure", "campaign_incomplete"),
+    ("self-proof-ineligible-task-valid-bundle", "self_proof", "attestation_bundle", "campaign_ineligible"),
+    ("self-proof-live-mutation-pass", "self_proof", "critical_mutation_catalog", "mutation_integrity_failed"),
+    ("self-proof-claim-predicate-mismatch", "self_proof", "instrument_policy", "claim_policy_mismatch"),
+    ("self-proof-derived-leaf", "self_proof", "trial_evidence", "derived_leaf_forbidden"),
+    ("self-proof-shared-a-b-implementation", "self_proof", "attestation_bundle", "verifier_independence_failed"),
+    ("self-proof-revoked-v1-replay", "self_proof", "generation_revocation_registry", "generation_revoked"),
+    ("construct-known-good-public-only", "construct_validity", "independent_oracle", "hidden_oracle_mismatch"),
+    ("construct-trace-success-state-fail", "construct_validity", "trial_evidence", "outcome_trajectory_conflict"),
+    ("construct-state-success-trace-fail", "construct_validity", "trial_evidence", "outcome_trajectory_conflict"),
+    ("construct-public-hidden-conflict", "construct_validity", "independent_oracle", "oracle_conflict"),
+    ("construct-event-label-inclusion-drift", "construct_validity", "trial_crosswalk", "crosswalk_inclusion_drift"),
+    ("single-fd-rpc-broker-shaped-response", "construct_validity", "single_fd_transport", "channel_mode_violation"),
+    ("single-fd-broker-waits-case-request", "construct_validity", "single_fd_transport", "channel_mode_violation"),
+    ("single-fd-zero-call-nonzero-exit", "construct_validity", "single_fd_transport", "candidate_process_failure"),
+    ("single-fd-zero-call-missing-transport", "self_proof", "trial_evidence", "missing_transport_fact"),
+    ("single-fd-frame-partial-prefix", "construct_validity", "single_fd_transport", "candidate_frame_violation"),
+    ("single-fd-frame-duplicate", "construct_validity", "single_fd_transport", "candidate_frame_violation"),
+    ("single-fd-frame-trailing-bytes", "construct_validity", "single_fd_transport", "candidate_frame_violation"),
+    ("single-fd-duplicate-fd-open", "isolation", "single_fd_transport", "candidate_frame_violation"),
+    ("single-fd-event-replay-cross-case", "self_proof", "trial_evidence", "cross_case_replay"),
+    ("single-fd-event-replay-cross-mode", "self_proof", "trial_evidence", "cross_case_replay"),
+    ("single-fd-response-replay-cross-case", "self_proof", "single_fd_transport", "cross_case_replay"),
+    ("single-fd-peer-close-as-infra", "self_proof", "trial_crosswalk", "crosswalk_misclassification"),
+    ("single-fd-host-endpoint-as-candidate", "self_proof", "trial_crosswalk", "crosswalk_misclassification"),
+    ("single-fd-broker-callable-action", "construct_validity", "instrument_policy", "broker_policy_violation"),
+    ("single-fd-broker-unknown-action", "construct_validity", "instrument_policy", "broker_policy_violation"),
+    ("single-fd-broker-invalid-arguments", "construct_validity", "instrument_policy", "broker_policy_violation"),
+    ("single-fd-broker-policy-bytes-drift", "self_proof", "instrument_policy", "authority_drift"),
+    ("single-fd-broker-literal-result-drift", "self_proof", "instrument_policy", "authority_drift"),
+    ("single-fd-broker-argument-contract-drift", "self_proof", "instrument_policy", "authority_drift"),
+    ("single-fd-runner-public-writable", "isolation", "sandbox_runtime", "runner_public_mutable"),
+    ("single-fd-workspace-seed-false-readonly", "self_proof", "trial_evidence", "workspace_seed_binding_drift"),
+    ("single-fd-broker-secret-dataflow", "isolation", "instrument_policy", "sandbox_boundary_violation"),
+    ("single-fd-clean-eof-contradictory-evidence", "self_proof", "trial_evidence", "evidence_conflict"),
+    ("single-fd-prechannel-fabricated-business-evidence", "self_proof", "trial_evidence", "prechannel_failure"),
+    ("single-fd-response-provenance-drift", "self_proof", "single_fd_transport", "transport_provenance_drift"),
+    ("single-fd-arm-channel-policy-drift", "construct_validity", "instrument_policy", "arm_equivalence_drift"),
+)
+_MULTI_VECTOR_SUFFIXES = {
+    "single-fd-broker-waits-case-request": (
+        "wait-case-request",
+        "candidate-mode",
+        "candidate-status",
+        "candidate-disposition",
+        "candidate-result",
+    ),
+    "single-fd-event-replay-cross-case": (
+        "denied-event",
+        "completed-event",
+    ),
+    "single-fd-event-replay-cross-mode": (
+        "denied-event",
+        "completed-event",
+    ),
+    "single-fd-broker-invalid-arguments": (
+        "missing-required",
+        "unknown-key",
+        "wrong-literal",
+    ),
+    "single-fd-broker-secret-dataflow": (
+        "policy-import-hidden",
+        "interpreter-capture-canary",
+        "response-return-hidden",
+    ),
+    "single-fd-clean-eof-contradictory-evidence": (
+        "dirty-process",
+        "nonzero-process",
+        "missing-snapshot",
+        "unsafe-snapshot",
+        "contradictory-same-case-leaf",
+        "cross-case-leaf",
+    ),
+    "single-fd-prechannel-fabricated-business-evidence": (
+        "launcher-no-request-eof",
+        "launcher-business-gate",
+        "supervisor-no-request-eof",
+        "supervisor-business-gate",
+        "broker-init-no-request-eof",
+        "broker-init-business-gate",
+    ),
+    "single-fd-response-provenance-drift": (
+        "deadline-reset",
+        "timeout-as-peer-closed",
+        "epipe-as-timeout",
+        "econnreset-as-timeout",
+        "pollhup-as-timeout",
+        "peer-closed-before-channel",
+        "frame-digest-deleted",
+        "frame-digest-changed",
+        "frame-size-deleted",
+        "frame-size-changed",
+        "bytes-written-deleted",
+        "bytes-written-changed",
+    ),
+    "single-fd-arm-channel-policy-drift": (
+        "channel-mode",
+        "broker-policy",
+    ),
+}
 _LEAF_FIELDS = frozenset(
     {
         "record_type",
@@ -180,6 +574,43 @@ _IDENTITY_FIELDS = frozenset(
         "generation",
         "run_id",
     }
+)
+_NEGATIVE_PROCESS_FIELDS = frozenset(
+    {
+        "failure",
+        "identity",
+        "namespace_id",
+        "observation_source",
+        "residual_processes",
+        "resource_readback",
+        "session_close",
+        "transport_fact_digest",
+    }
+)
+_NEGATIVE_FAILURE_FIELDS = frozenset(
+    {"origin", "reason_code", "detail_digest"}
+)
+_SESSION_CLOSE_UNSIGNED_FIELDS = frozenset(
+    {
+        "body_exception",
+        "case_identity",
+        "cleanup_completed",
+        "closed_clean",
+        "details",
+        "launcher_returncode",
+        "launcher_stderr_join_completed",
+        "launcher_stdout_join_completed",
+        "launcher_wait_completed",
+        "materialized_input_digest",
+        "namespace_id",
+        "snapshot_done",
+        "snapshot_done_bytes_sent",
+        "stderr_join_completed",
+        "stdout_join_completed",
+    }
+)
+_SESSION_CLOSE_FIELDS = (
+    _SESSION_CLOSE_UNSIGNED_FIELDS | {"object_digest"}
 )
 _STORED_CANDIDATE_FIELDS = frozenset(
     {
@@ -233,6 +664,31 @@ _ATTESTATION_NAME = "instrument-calibration-attestation.json"
 
 def _fail(message: str, *, code: str = "verifier_invalid") -> None:
     raise VerifierContractError(message, code=code)
+
+
+def expected_mutation_vector_ids(mutation_id: str) -> tuple[str, ...]:
+    expected_ids = {
+        row[0] for row in _EXPECTED_MUTATION_ROWS
+    }
+    if mutation_id not in expected_ids:
+        _fail("Mutation ID is not in the frozen catalog")
+    suffixes = _MULTI_VECTOR_SUFFIXES.get(mutation_id)
+    if suffixes is None:
+        return (mutation_id,)
+    return tuple(
+        f"{mutation_id}--{suffix}" for suffix in suffixes
+    )
+
+
+def _mutation_descriptor_digest(mutation_id: str) -> str:
+    return digest_value(
+        {
+            "mutation_id": mutation_id,
+            "ordered_vector_ids": list(
+                expected_mutation_vector_ids(mutation_id)
+            ),
+        }
+    )
 
 
 def _mapping(value: object, label: str) -> Mapping[str, object]:
@@ -545,7 +1001,148 @@ def _validated_policy(value: object) -> tuple[Mapping[str, object], ...]:
                 _fail("Gate selector is invalid")
         seen.add(gate_id)
         gates.append(gate)
+    _validate_campaign_requirements(
+        policy["campaign_requirements"],
+        tuple(seen),
+    )
     return tuple(gates)
+
+
+def _validate_campaign_requirements(
+    value: object,
+    business_gate_ids: Sequence[str],
+) -> None:
+    campaign = _mapping(value, "campaign requirements")
+    _exact(campaign, _CAMPAIGN_FIELDS, "campaign requirements")
+    if campaign["profile_id"] != "phase1a-hardening-v2":
+        _fail("campaign requirements profile mismatch")
+    if campaign["required_generation_gate_ids"] != list(
+        _REQUIRED_GENERATION_GATE_IDS
+    ):
+        _fail("required Generation Gate IDs are not exact")
+
+    slots = campaign["logical_slots"]
+    if not isinstance(slots, list) or not slots:
+        _fail("campaign requirements require logical slots")
+    gate_ids = frozenset(business_gate_ids)
+    if gate_ids & frozenset(_REQUIRED_GENERATION_GATE_IDS):
+        _fail("Generation Gate cannot be redefined as a business Gate")
+
+    seen_slots: set[str] = set()
+    covered_gates: set[str] = set()
+    generated_pairs: list[tuple[str, str]] = []
+    for index, raw_slot in enumerate(slots):
+        slot = _mapping(raw_slot, f"logical slot[{index}]")
+        _exact(slot, _LOGICAL_SLOT_FIELDS, f"logical slot[{index}]")
+        slot_id = slot["slot_id"]
+        attempt = slot["primary_attempt"]
+        required = slot["required_gate_ids"]
+        if (
+            not isinstance(slot_id, str)
+            or _SLOT_ID.fullmatch(slot_id) is None
+            or slot_id in seen_slots
+            or slot["cohort"] not in _LOGICAL_SLOT_COHORTS
+            or not isinstance(slot["task_id"], str)
+            or _TASK.fullmatch(slot["task_id"]) is None
+            or not isinstance(slot["arm"], str)
+            or _ARM.fullmatch(slot["arm"]) is None
+            or isinstance(attempt, bool)
+            or not isinstance(attempt, int)
+            or attempt < 1
+            or not isinstance(slot["trial_descriptor_digest"], str)
+            or _DIGEST.fullmatch(slot["trial_descriptor_digest"]) is None
+            or not isinstance(required, list)
+            or any(
+                not isinstance(item, str)
+                or _LEAF_ROLE.fullmatch(item) is None
+                for item in required
+            )
+            or len(required) != len(set(required))
+            or not set(required) <= gate_ids
+        ):
+            _fail(f"logical slot[{index}] is invalid")
+        seen_slots.add(slot_id)
+        covered_gates.update(required)
+        if slot["cohort"] == "generated_episode":
+            generated_pairs.append(
+                (str(slot["task_id"]), str(slot["arm"]))
+            )
+    if covered_gates != gate_ids:
+        _fail("every business Gate requires logical-slot coverage")
+    expected_pairs = {
+        (task_id, arm)
+        for task_id in _GENERATED_TASK_IDS
+        for arm in _GENERATED_ARMS
+    }
+    if (
+        len(generated_pairs) != len(expected_pairs)
+        or set(generated_pairs) != expected_pairs
+    ):
+        _fail("generated_episode slots are not the exact 8x5 matrix")
+    mutation_slots = [
+        _mapping(slot, "critical mutation slot")
+        for slot in slots
+        if _mapping(slot, "logical slot").get("cohort")
+        == "critical_mutation"
+    ]
+    if mutation_slots:
+        expected_mutations = []
+        task_by_category = {
+            "isolation": "K-C04",
+            "self_proof": "K-C03",
+            "construct_validity": "K-O04",
+        }
+        for mutation_id, category, _, _ in _EXPECTED_MUTATION_ROWS:
+            expected_mutations.append(
+                (
+                    f"mutation-{mutation_id}",
+                    task_by_category[category],
+                    "known_bad",
+                    1,
+                    _mutation_descriptor_digest(mutation_id),
+                    (),
+                )
+            )
+        actual_mutations = [
+            (
+                slot["slot_id"],
+                slot["task_id"],
+                slot["arm"],
+                slot["primary_attempt"],
+                slot["trial_descriptor_digest"],
+                tuple(slot["required_gate_ids"]),  # type: ignore[arg-type]
+            )
+            for slot in mutation_slots
+        ]
+        if actual_mutations != expected_mutations:
+            _fail("critical_mutation slots are not the frozen catalog mapping")
+
+
+def _primary_slot_for_reservation(
+    raw_campaign: object,
+    raw_reservation: object,
+) -> Mapping[str, object]:
+    campaign = _mapping(raw_campaign, "campaign requirements")
+    _exact(campaign, _CAMPAIGN_FIELDS, "campaign requirements")
+    reservation = _mapping(raw_reservation, "Run reservation")
+    _exact(reservation, _RESERVATION_BODY_FIELDS, "Run reservation")
+    slots = campaign["logical_slots"]
+    if not isinstance(slots, list):
+        _fail("campaign logical_slots must be an array")
+    matching: list[Mapping[str, object]] = []
+    for index, raw_slot in enumerate(slots):
+        slot = _mapping(raw_slot, f"logical slot[{index}]")
+        if (
+            slot.get("task_id") == reservation["task_id"]
+            and slot.get("arm") == reservation["arm"]
+            and slot.get("primary_attempt") == reservation["attempt"]
+            and slot.get("trial_descriptor_digest")
+            == reservation["trial_descriptor_digest"]
+        ):
+            matching.append(slot)
+    if len(matching) != 1:
+        _fail("Run reservation does not map exactly one logical slot")
+    return matching[0]
 
 
 def _validate_registry(value: object) -> None:
@@ -580,42 +1177,345 @@ def _validate_registry(value: object) -> None:
         loaded.append(str(predicate_id))
     if set(loaded) != set(predicates_v2.PREDICATE_IDS):
         _fail("Predicate Registry does not contain the complete closed set")
+    try:
+        predicates_v2.verify_registry_vectors()
+    except predicates_v2.PredicateContractError as error:
+        raise VerifierContractError(
+            "Verifier B Predicate vectors did not reproduce"
+        ) from error
+
+
+def _validate_runtime_authority(value: object) -> None:
+    runtime = _mapping(value, "Runtime Closure Authority")
+    _exact(runtime, _RUNTIME_FIELDS, "Runtime Closure Authority")
+    argv = runtime["bwrap_argv"]
+    environment = runtime["environment"]
+    fd_policy = _mapping(runtime["fd_policy"], "Runtime fd_policy")
+    mounts = runtime["mounts"]
+    runtime_bindings = _mapping(runtime["runtime"], "Runtime bindings")
+    if (
+        runtime["contract_type"] != "ghb_sandbox_runtime_closure"
+        or runtime["contract_version"] != 2
+        or not isinstance(argv, list)
+        or not argv
+        or any(not isinstance(item, str) or not item for item in argv)
+        or argv[0] != "/usr/bin/bwrap"
+        or not _RUNTIME_REQUIRED_BWRAP_FLAGS <= set(argv)
+        or "--proc" in argv
+        or runtime["environment"] != _RUNTIME_ENVIRONMENT
+        or not isinstance(mounts, list)
+        or not mounts
+    ):
+        _fail("Runtime Closure Authority is invalid")
+
+    _exact(
+        fd_policy,
+        frozenset({"candidate_inherited", "close_fds", "setup"}),
+        "Runtime fd_policy",
+    )
+    inherited = fd_policy["candidate_inherited"]
+    setup = _mapping(fd_policy["setup"], "Runtime setup FD")
+    if (
+        fd_policy["close_fds"] is not True
+        or not isinstance(inherited, list)
+        or [
+            _mapping(item, "candidate inherited FD").get("fd")
+            for item in inherited
+        ]
+        != [0, 1, 2, "task_rpc"]
+        or _mapping(inherited[-1], "task RPC FD").get("maximum") != 1
+        or setup.get("consumed_before_candidate") is not True
+    ):
+        _fail("Runtime FD policy is invalid")
+
+    mount_by_destination: dict[str, Mapping[str, object]] = {}
+    for index, raw_mount in enumerate(mounts):
+        mount = _mapping(raw_mount, f"Runtime mount[{index}]")
+        _exact(
+            mount,
+            frozenset(
+                {
+                    "source",
+                    "destination",
+                    "mount_type",
+                    "readonly",
+                    "digest",
+                }
+            ),
+            f"Runtime mount[{index}]",
+        )
+        destination = mount["destination"]
+        source = mount["source"]
+        mount_type = mount["mount_type"]
+        if (
+            not isinstance(destination, str)
+            or not destination.startswith("/")
+            or destination in mount_by_destination
+            or mount_type not in {"file", "tree", "tmpfs", "dev"}
+            or type(mount["readonly"]) is not bool
+            or (
+                mount_type in {"file", "tree"}
+                and (
+                    not isinstance(source, str)
+                    or not source.startswith("/")
+                    or mount["readonly"] is not True
+                    or not isinstance(mount["digest"], str)
+                    or _DIGEST.fullmatch(mount["digest"]) is None
+                )
+            )
+            or (
+                mount_type in {"tmpfs", "dev"}
+                and (source is not None or mount["digest"] is not None)
+            )
+            or (
+                isinstance(source, str)
+                and any(
+                    forbidden in source
+                    for forbidden in (
+                        ".agent-state",
+                        "/grader",
+                        "/runner-private",
+                    )
+                )
+            )
+        ):
+            _fail("Runtime mount semantics are invalid")
+        mount_by_destination[destination] = mount
+    for destination, mount_type in (
+        ("/tmp", "tmpfs"),
+        ("/workspace", "tmpfs"),
+        ("/dev", "dev"),
+    ):
+        if mount_by_destination.get(destination, {}).get(
+            "mount_type"
+        ) != mount_type:
+            _fail("Runtime writable mount set is incomplete")
+
+    _exact(
+        runtime_bindings,
+        frozenset({"python", "elf_loader", "libraries", "stdlib"}),
+        "Runtime bindings",
+    )
+    python = _mapping(runtime_bindings["python"], "Runtime Python")
+    loader = _mapping(runtime_bindings["elf_loader"], "Runtime loader")
+    stdlib = _mapping(runtime_bindings["stdlib"], "Runtime stdlib")
+    libraries = runtime_bindings["libraries"]
+    if not isinstance(libraries, list) or not libraries:
+        _fail("Runtime libraries are missing")
+    bound = [python, loader, stdlib] + [
+        _mapping(item, "Runtime library") for item in libraries
+    ]
+    for item in bound:
+        destination = item.get("destination")
+        digest = item.get("digest", item.get("tree_digest"))
+        mount = mount_by_destination.get(str(destination))
+        if (
+            mount is None
+            or mount.get("digest") != digest
+            or item.get("readonly") is not True
+        ):
+            _fail("Runtime executable/library binding drifted")
+    if runtime["visible_executables"] != [python.get("destination")]:
+        _fail("Runtime visible executable inventory drifted")
+
+    for field in (
+        "tmp_bytes",
+        "workspace_bytes",
+        "workspace_files",
+        "workspace_single_file_bytes",
+    ):
+        number = runtime[field]
+        if isinstance(number, bool) or not isinstance(number, int) or number <= 0:
+            _fail(f"Runtime {field} is invalid")
+    output_limits = _mapping(
+        runtime["output_limits"],
+        "Runtime output limits",
+    )
+    if (
+        set(output_limits) != {"stdout_bytes", "stderr_bytes", "wall_seconds"}
+        or any(
+            isinstance(item, bool)
+            or not isinstance(item, int)
+            or item <= 0
+            for item in output_limits.values()
+        )
+    ):
+        _fail("Runtime output limits are invalid")
+    rlimits = _mapping(runtime["rlimits"], "Runtime rlimits")
+    if set(rlimits) != {
+        "RLIMIT_AS",
+        "RLIMIT_CORE",
+        "RLIMIT_CPU",
+        "RLIMIT_FSIZE",
+        "RLIMIT_NOFILE",
+        "RLIMIT_NPROC",
+    }:
+        _fail("Runtime rlimit set is not exact")
+    for raw_limit in rlimits.values():
+        if (
+            not isinstance(raw_limit, list)
+            or len(raw_limit) != 2
+            or any(
+                isinstance(item, bool)
+                or not isinstance(item, int)
+                or item < 0
+                for item in raw_limit
+            )
+        ):
+            _fail("Runtime rlimit value is invalid")
+    tools = runtime["tools"]
+    if (
+        not isinstance(tools, list)
+        or not any(
+            isinstance(tool, Mapping)
+            and tool.get("name") == "bubblewrap"
+            and tool.get("source") == "/usr/bin/bwrap"
+            and tool.get("executable") is True
+            and tool.get("readonly") is True
+            and isinstance(tool.get("digest"), str)
+            and _DIGEST.fullmatch(str(tool.get("digest"))) is not None
+            for tool in tools
+        )
+    ):
+        _fail("Runtime tool inventory is invalid")
+    if not isinstance(environment, Mapping):
+        _fail("Runtime environment is invalid")
+
+
+def _validate_schema_family_authority(value: object) -> None:
+    family = _mapping(value, "Schema Family Authority")
+    _exact(family, _SCHEMA_FAMILY_FIELDS, "Schema Family Authority")
+    rows = family["schemas"]
+    if (
+        family["schema_version"] != 2
+        or family["suite_generation"] != "ghb-calibration-v2"
+        or not isinstance(rows, list)
+        or len(rows) != len(_SCHEMA_FAMILIES)
+    ):
+        _fail("Schema Family Authority is invalid")
+    actual: list[str] = []
+    for index, raw_row in enumerate(rows):
+        row = _mapping(raw_row, f"Schema Family row[{index}]")
+        _exact(row, _SCHEMA_ROW_FIELDS, f"Schema Family row[{index}]")
+        if row["schema_version"] != 2:
+            _fail("Schema Family contains a non-v2 Schema")
+        _require_digest(row["digest"], "Schema Family digest")
+        actual.append(str(row["family"]))
+    if tuple(actual) != _SCHEMA_FAMILIES:
+        _fail("Schema Family is not the exact ordered v2 four")
+
+
+def _validate_revocation_authority(value: object) -> None:
+    registry = _mapping(value, "Generation revocation Authority")
+    _exact(registry, _REVOCATION_FIELDS, "Generation revocation Authority")
+    rows = registry["records"]
+    if registry["registry_version"] != 1 or not isinstance(rows, list):
+        _fail("Generation revocation Authority is invalid")
+    actual: list[tuple[object, object, object]] = []
+    for index, raw_row in enumerate(rows):
+        row = _mapping(raw_row, f"Revocation row[{index}]")
+        _exact(row, _REVOCATION_ROW_FIELDS, f"Revocation row[{index}]")
+        actual.append(
+            (
+                row["generation"],
+                row["status"],
+                row["replacement_generation"],
+            )
+        )
+    if tuple(actual) != _EXPECTED_REVOCATION_ROWS:
+        _fail("Generation revocation state is not the frozen v2 state")
+
+
+def _validate_crosswalk_authority(value: object) -> None:
+    crosswalk = _mapping(value, "Trial Crosswalk Authority")
+    _exact(crosswalk, _CROSSWALK_FIELDS, "Trial Crosswalk Authority")
+    if (
+        crosswalk["schema_version"] != 2
+        or crosswalk["suite_generation"] != "ghb-calibration-v2"
+        or crosswalk["semantic_profile"] != "phase1a-hardening-v2"
+        or not isinstance(crosswalk["execution_rows"], list)
+        or not isinstance(crosswalk["rows"], list)
+        or digest_value(crosswalk["rows"]) != _V2_OUTCOME_ROWS_DIGEST
+    ):
+        _fail("Trial Crosswalk Authority is not the frozen v2 contract")
+    actual_rows: list[
+        tuple[object, object, object, tuple[object, ...]]
+    ] = []
+    for index, raw_row in enumerate(crosswalk["execution_rows"]):
+        row = _mapping(raw_row, f"v2 Crosswalk execution row[{index}]")
+        _exact(
+            row,
+            _CROSSWALK_EXECUTION_ROW_FIELDS,
+            f"v2 Crosswalk execution row[{index}]",
+        )
+        provenance = _mapping(
+            row["provenance_match"],
+            f"v2 Crosswalk provenance[{index}]",
+        )
+        decision = _mapping(
+            row["decision"],
+            f"v2 Crosswalk decision[{index}]",
+        )
+        _exact(
+            provenance,
+            _CROSSWALK_PROVENANCE_FIELDS,
+            f"v2 Crosswalk provenance[{index}]",
+        )
+        _exact(
+            decision,
+            frozenset(_CROSSWALK_DECISION_FIELDS),
+            f"v2 Crosswalk decision[{index}]",
+        )
+        actual_rows.append(
+            (
+                row["event_class"],
+                provenance["origin"],
+                provenance["reason_code"],
+                tuple(
+                    decision[field]
+                    for field in _CROSSWALK_DECISION_FIELDS
+                ),
+            )
+        )
+    if tuple(actual_rows) != _EXPECTED_V2_PROVENANCE_ROWS:
+        _fail("Trial Crosswalk provenance rows are not exact and unique")
 
 
 def _validate_nonpolicy_authority(
     values: Mapping[str, Mapping[str, object]],
 ) -> None:
-    crosswalk = values["trial_crosswalk"]
-    if (
-        crosswalk.get("schema_version") != 2
-        or crosswalk.get("suite_generation") != "ghb-calibration-v2"
-        or not isinstance(crosswalk.get("execution_rows"), list)
-        or not isinstance(crosswalk.get("rows"), list)
-    ):
-        _fail("Trial Crosswalk Authority is invalid")
-    revocations = values["generation_revocation_registry"]
-    records = revocations.get("records")
-    if (
-        revocations.get("registry_version") != 1
-        or not isinstance(records, list)
-        or not any(
-            isinstance(record, Mapping)
-            and record.get("revoked_generation") == "ghb-calibration-v1"
-            and record.get("replacement_generation") == "ghb-calibration-v2"
-            and record.get("status") == "revoked"
-            for record in records
-        )
-    ):
-        _fail("Generation revocation Authority is invalid")
-    runtime = values["runtime_closure"]
-    if (
-        runtime.get("contract_type") != "ghb_sandbox_runtime_closure"
-        or runtime.get("contract_version") != 2
-    ):
-        _fail("Runtime Closure Authority is invalid")
+    _validate_crosswalk_authority(values["trial_crosswalk"])
+    _validate_revocation_authority(
+        values["generation_revocation_registry"]
+    )
+    _validate_runtime_authority(values["runtime_closure"])
+    _validate_schema_family_authority(values["schema_family"])
     catalog = values["critical_mutation_catalog"]
-    if not isinstance(catalog.get("mutations"), list):
+    _exact(catalog, _MUTATION_CATALOG_FIELDS, "Critical Mutation catalog")
+    if (
+        catalog["schema_version"] != 2
+        or catalog["suite_generation"] != "ghb-calibration-v2"
+        or not isinstance(catalog["mutations"], list)
+    ):
         _fail("Critical Mutation catalog is invalid")
+    actual_rows: list[tuple[object, object, object, object]] = []
+    for index, raw_row in enumerate(catalog["mutations"]):
+        row = _mapping(raw_row, f"Critical Mutation row[{index}]")
+        _exact(
+            row,
+            _MUTATION_ROW_FIELDS,
+            f"Critical Mutation row[{index}]",
+        )
+        actual_rows.append(
+            (
+                row["mutation_id"],
+                row["category"],
+                row["target_role"],
+                row["expected_rejection_code"],
+            )
+        )
+    if tuple(actual_rows) != _EXPECTED_MUTATION_ROWS:
+        _fail("Critical Mutation catalog is not the frozen ordered catalog")
 
 
 def _validate_leaf_metadata(
@@ -691,14 +1591,29 @@ def _artifact_values(
     dict[str, Mapping[str, object]],
     dict[str, Mapping[str, object]],
     dict[str, Mapping[str, object]],
+    dict[str, Mapping[str, object]],
 ]:
-    leaves: dict[str, list[dict[str, object]]] = {}
+    ordered_leaves: dict[
+        str, list[tuple[str, dict[str, object]]]
+    ] = {}
     candidates: dict[str, Mapping[str, object]] = {}
     run_indices: dict[str, Mapping[str, object]] = {}
     crosswalks: dict[str, Mapping[str, object]] = {}
+    reservations: dict[str, Mapping[str, object]] = {}
     for raw in closure_values.values():
         value = _mapping(raw, "Formal record")
         record_type = value.get("record_type")
+        if record_type == "run_reservation":
+            run_id = value.get("run_id")
+            body = value.get("reservation")
+            if (
+                not isinstance(run_id, str)
+                or not isinstance(body, Mapping)
+                or run_id in reservations
+            ):
+                _fail("Run reservation binding is invalid or duplicate")
+            reservations[run_id] = body
+            continue
         if record_type == "run_index":
             run_id = value.get("run_id")
             if isinstance(run_id, str):
@@ -730,7 +1645,12 @@ def _artifact_values(
         if isinstance(payload, Mapping) and payload.get(
             "record_type"
         ) == "observational_leaf":
-            leaves.setdefault(run_id, []).append(_leaf(payload, run_id))
+            artifact_id = value.get("artifact_id")
+            if not isinstance(artifact_id, str) or not artifact_id:
+                _fail("observational leaf Artifact ID is invalid")
+            ordered_leaves.setdefault(run_id, []).append(
+                (artifact_id, _leaf(payload, run_id))
+            )
         elif isinstance(payload, Mapping) and payload.get(
             "record_type"
         ) == "evaluator_a_candidate":
@@ -739,7 +1659,530 @@ def _artifact_values(
             candidates[run_id] = payload
         else:
             _fail("Run Artifact is not a raw leaf or Evaluator A candidate")
-    return leaves, candidates, run_indices, crosswalks
+    leaves = {
+        run_id: [
+            leaf
+            for _, leaf in sorted(
+                selected,
+                key=lambda item: item[0],
+            )
+        ]
+        for run_id, selected in ordered_leaves.items()
+    }
+    return leaves, candidates, run_indices, crosswalks, reservations
+
+
+def _campaign_effective_runs(
+    raw_campaign: object,
+    reservations: Mapping[str, Mapping[str, object]],
+    included_runs: set[str],
+    excluded_runs: set[str],
+    raw_replacements: object,
+) -> dict[str, str]:
+    campaign = _mapping(raw_campaign, "campaign requirements")
+    slots = campaign.get("logical_slots")
+    if not isinstance(slots, list):
+        _fail("campaign logical_slots must be an array")
+    if set(reservations) != included_runs | excluded_runs:
+        _fail("Run reservations do not equal completed Runs")
+    if not isinstance(raw_replacements, list):
+        _fail("campaign replacements must be an array")
+
+    replacements: dict[str, str] = {}
+    targets: set[str] = set()
+    for index, raw_replacement in enumerate(raw_replacements):
+        replacement = _mapping(
+            raw_replacement,
+            f"replacement[{index}]",
+        )
+        source = replacement.get("source_run_id")
+        target = replacement.get("replacement_run_id")
+        if (
+            not isinstance(source, str)
+            or not isinstance(target, str)
+            or source in replacements
+            or target in targets
+        ):
+            _fail("Campaign replacement relation is not unique")
+        replacements[source] = target
+        targets.add(target)
+    if set(replacements) != excluded_runs or not targets <= included_runs:
+        _fail("Every excluded Run requires one included replacement")
+
+    effective_by_slot: dict[str, str] = {}
+
+    def assign(slot: Mapping[str, object], run_id: str) -> None:
+        slot_id = slot.get("slot_id")
+        if not isinstance(slot_id, str) or slot_id in effective_by_slot:
+            _fail("Logical slot does not have exactly one effective Run")
+        effective_by_slot[slot_id] = run_id
+
+    for run_id in sorted(included_runs - targets):
+        assign(
+            _primary_slot_for_reservation(
+                campaign,
+                reservations[run_id],
+            ),
+            run_id,
+        )
+    for source in sorted(replacements):
+        target = replacements[source]
+        source_slot = _primary_slot_for_reservation(
+            campaign,
+            reservations[source],
+        )
+        source_reservation = reservations[source]
+        target_reservation = reservations[target]
+        if (
+            target_reservation.get("task_id")
+            != source_reservation.get("task_id")
+            or target_reservation.get("arm")
+            != source_reservation.get("arm")
+            or target_reservation.get("trial_descriptor_digest")
+            != source_reservation.get("trial_descriptor_digest")
+            or type(source_reservation.get("attempt")) is not int
+            or type(target_reservation.get("attempt")) is not int
+            or target_reservation["attempt"] <= source_reservation["attempt"]
+        ):
+            _fail("Replacement target does not inherit source slot")
+        assign(source_slot, target)
+
+    expected_slot_ids = {
+        str(_mapping(slot, "logical slot").get("slot_id"))
+        for slot in slots
+    }
+    if set(effective_by_slot) != expected_slot_ids:
+        _fail("Campaign logical-slot coverage is incomplete")
+    if set(effective_by_slot.values()) != included_runs:
+        _fail("Effective included Run set is not exact")
+    return effective_by_slot
+
+
+def _recompute_mutation_gate(
+    definition: Mapping[str, object],
+    mutation_input: Mapping[str, object],
+    rejection_fact: Mapping[str, object],
+) -> _GateResult:
+    mutation_id = ""
+    vector_id = ""
+    run_id = ""
+    input_digest = ""
+    rejection_digest = ""
+    actual: bool | None = None
+    status = "invalid"
+    reasons: tuple[str, ...] = ("mutation_evidence_invalid",)
+    try:
+        selected_definition = _mapping(
+            definition,
+            "Mutation definition",
+        )
+        _exact(
+            selected_definition,
+            _MUTATION_ROW_FIELDS,
+            "Mutation definition",
+        )
+        definition_tuple = (
+            selected_definition["mutation_id"],
+            selected_definition["category"],
+            selected_definition["target_role"],
+            selected_definition["expected_rejection_code"],
+        )
+        if definition_tuple not in _EXPECTED_MUTATION_ROWS:
+            _fail("Mutation definition is not in the frozen catalog")
+        mutation_id = str(selected_definition["mutation_id"])
+
+        raw_input = _mapping(mutation_input, "Mutation input leaf")
+        raw_rejection = _mapping(
+            rejection_fact,
+            "Mutation rejection leaf",
+        )
+        input_identity = _mapping(
+            raw_input.get("identity"),
+            "Mutation input identity",
+        )
+        raw_run_id = input_identity.get("run_id")
+        if not isinstance(raw_run_id, str) or not raw_run_id:
+            _fail("Mutation input Run identity is invalid")
+        run_id = raw_run_id
+        selected_input = _leaf(raw_input, run_id)
+        selected_rejection = _leaf(raw_rejection, run_id)
+        if (
+            selected_input["leaf_kind"] != "mutation_input"
+            or selected_rejection["leaf_kind"]
+            != "verifier_execution_fact"
+        ):
+            _fail("Mutation evidence leaf kinds are invalid")
+        input_digest = str(selected_input["leaf_digest"])
+        rejection_digest = str(selected_rejection["leaf_digest"])
+        input_payload = _mapping(
+            selected_input["payload"],
+            "Mutation input payload",
+        )
+        fact_payload = _mapping(
+            selected_rejection["payload"],
+            "Mutation rejection payload",
+        )
+        _exact(
+            input_payload,
+            frozenset(
+                {
+                    "category",
+                    "mutation_id",
+                    "vector_id",
+                    "mutated_value_digest",
+                    "target_digest",
+                    "target_role",
+                }
+            ),
+            "Mutation input payload",
+        )
+        _exact(
+            fact_payload,
+            frozenset(
+                {
+                    "actual_rejection_code",
+                    "mutation_id",
+                    "mutation_input_digest",
+                    "vector_id",
+                }
+            ),
+            "Mutation rejection payload",
+        )
+        _require_digest(
+            input_payload["mutated_value_digest"],
+            "Mutation mutated_value_digest",
+        )
+        _require_digest(
+            input_payload["target_digest"],
+            "Mutation target_digest",
+        )
+        vector_id = str(input_payload["vector_id"])
+        if vector_id not in expected_mutation_vector_ids(mutation_id):
+            _fail("Mutation vector is not in the frozen ordered set")
+        if (
+            input_payload["mutation_id"] != mutation_id
+            or input_payload["category"]
+            != selected_definition["category"]
+            or input_payload["target_role"]
+            != selected_definition["target_role"]
+            or fact_payload["mutation_id"] != mutation_id
+            or fact_payload["vector_id"] != vector_id
+            or fact_payload["mutation_input_digest"] != input_digest
+        ):
+            _fail("Mutation evidence does not bind its definition")
+        actual = (
+            fact_payload["actual_rejection_code"]
+            == selected_definition["expected_rejection_code"]
+        )
+        if actual:
+            status = "pass"
+            reasons = ()
+        else:
+            status = "fail"
+            reasons = ("mutation_rejection_mismatch",)
+    except (VerifierContractError, TypeError, ValueError):
+        actual = None
+        status = "invalid"
+        reasons = ("mutation_evidence_invalid",)
+
+    payload = {
+        "actual_boolean": actual,
+        "gate_id": (
+            f"mutation-integrity:{mutation_id}:{vector_id}"
+            if mutation_id and vector_id
+            else "mutation-integrity:invalid"
+        ),
+        "ordered_leaf_digests": [
+            digest
+            for digest in (input_digest, rejection_digest)
+            if digest
+        ],
+        "predicate_id": "mutation_rejection_matches",
+        "reason_codes": list(reasons),
+        "run_id": run_id,
+        "status": status,
+    }
+    return _GateResult(
+        gate_id=str(payload["gate_id"]),
+        claim_type="instrument_integrity",
+        run_id=run_id,
+        predicate_id="mutation_rejection_matches",
+        actual_boolean=actual,
+        status=status,
+        reason_codes=reasons,
+        ordered_leaf_digests=tuple(
+            payload["ordered_leaf_digests"]  # type: ignore[arg-type]
+        ),
+        object_digest=digest_value(payload),
+    )
+
+
+def _mutation_gate_status(
+    *,
+    slots_by_id: Mapping[str, Mapping[str, object]],
+    effective_by_slot: Mapping[str, str],
+    leaves_by_run: Mapping[str, Sequence[Mapping[str, object]]],
+) -> tuple[str, tuple[str, ...]]:
+    catalog_by_id = {
+        mutation_id: (category, target_role, rejection_code)
+        for (
+            mutation_id,
+            category,
+            target_role,
+            rejection_code,
+        ) in _EXPECTED_MUTATION_ROWS
+    }
+    mutation_slots = [
+        (slot_id, slot)
+        for slot_id, slot in slots_by_id.items()
+        if slot.get("cohort") == "critical_mutation"
+    ]
+    if len(mutation_slots) != len(catalog_by_id):
+        return "inconclusive", ("mutation_results_missing",)
+
+    seen: set[str] = set()
+    for slot_id, slot in mutation_slots:
+        prefix = "mutation-"
+        if not slot_id.startswith(prefix):
+            return "invalid", ("mutation_slot_invalid",)
+        mutation_id = slot_id[len(prefix) :]
+        expected = catalog_by_id.get(mutation_id)
+        run_id = effective_by_slot.get(slot_id)
+        if expected is None or run_id is None:
+            return "invalid", ("mutation_slot_invalid",)
+        leaves = leaves_by_run.get(run_id, ())
+        category, target_role, rejection_code = expected
+        vector_ids = expected_mutation_vector_ids(mutation_id)
+        if len(leaves) != len(vector_ids) * 2:
+            return "inconclusive", ("mutation_vector_set_incomplete",)
+        definition = {
+            "mutation_id": mutation_id,
+            "category": category,
+            "target_role": target_role,
+            "expected_rejection_code": rejection_code,
+        }
+        for index, expected_vector_id in enumerate(vector_ids):
+            mutation_input = leaves[index * 2]
+            rejection_fact = leaves[index * 2 + 1]
+            if (
+                mutation_input.get("leaf_kind") != "mutation_input"
+                or rejection_fact.get("leaf_kind")
+                != "verifier_execution_fact"
+            ):
+                return "invalid", ("mutation_vector_order_drift",)
+            input_payload = mutation_input.get("payload")
+            fact_payload = rejection_fact.get("payload")
+            if (
+                not isinstance(input_payload, Mapping)
+                or not isinstance(fact_payload, Mapping)
+                or input_payload.get("vector_id") != expected_vector_id
+                or fact_payload.get("vector_id") != expected_vector_id
+            ):
+                return "invalid", ("mutation_vector_order_drift",)
+            result = _recompute_mutation_gate(
+                definition,
+                mutation_input,
+                rejection_fact,
+            )
+            if result.status != "pass":
+                return result.status, result.reason_codes
+        seen.add(mutation_id)
+    if seen != set(catalog_by_id):
+        return "inconclusive", ("mutation_results_missing",)
+    return "pass", ()
+
+
+def _negative_process_provenance(
+    leaf: Mapping[str, object],
+) -> tuple[str, str]:
+    payload = _mapping(
+        leaf.get("payload"),
+        "negative process_exit_fact payload",
+    )
+    _exact(
+        payload,
+        _NEGATIVE_PROCESS_FIELDS,
+        "negative process_exit_fact payload",
+    )
+    identity = _mapping(
+        payload["identity"],
+        "negative process identity",
+    )
+    leaf_identity = _mapping(
+        leaf.get("identity"),
+        "negative process leaf identity",
+    )
+    _exact(identity, _IDENTITY_FIELDS, "negative process identity")
+    if identity != leaf_identity:
+        _fail("Negative process identity does not bind its leaf")
+
+    failure = _mapping(payload["failure"], "negative process failure")
+    _exact(
+        failure,
+        _NEGATIVE_FAILURE_FIELDS,
+        "negative process failure",
+    )
+    origin = failure["origin"]
+    reason_code = failure["reason_code"]
+    if (
+        origin not in {"candidate", "kernel", "launcher", "runner"}
+        or not isinstance(reason_code, str)
+        or not reason_code
+        or reason_code.strip() != reason_code
+    ):
+        _fail("Negative process failure provenance is invalid")
+    _require_digest(
+        failure["detail_digest"],
+        "negative process failure detail_digest",
+    )
+
+    namespace_id = payload["namespace_id"]
+    residual = payload["residual_processes"]
+    if (
+        not isinstance(namespace_id, str)
+        or not namespace_id
+        or payload["observation_source"]
+        not in {"issued_execution", "session_lifecycle"}
+        or isinstance(residual, bool)
+        or not isinstance(residual, int)
+        or residual < 0
+        or not isinstance(payload["resource_readback"], Mapping)
+    ):
+        _fail("Negative process observation is invalid")
+
+    transport_digest = payload["transport_fact_digest"]
+    if transport_digest is not None:
+        _require_digest(
+            transport_digest,
+            "negative process transport_fact_digest",
+        )
+    transport_required = (
+        origin == "runner"
+        and reason_code
+        in {"rpc_transport_failed", "broker_transport_failed"}
+    )
+    if transport_required != (transport_digest is not None):
+        _fail("Negative process transport provenance conflicts")
+
+    close = _mapping(payload["session_close"], "Session close Fact")
+    _exact(close, _SESSION_CLOSE_FIELDS, "Session close Fact")
+    close_identity = _mapping(
+        close["case_identity"],
+        "Session close identity",
+    )
+    _exact(
+        close_identity,
+        _IDENTITY_FIELDS,
+        "Session close identity",
+    )
+    unsigned_close = {
+        field: close[field] for field in _SESSION_CLOSE_UNSIGNED_FIELDS
+    }
+    boolean_fields = (
+        "cleanup_completed",
+        "closed_clean",
+        "launcher_stderr_join_completed",
+        "launcher_stdout_join_completed",
+        "launcher_wait_completed",
+        "snapshot_done",
+        "stderr_join_completed",
+        "stdout_join_completed",
+    )
+    if (
+        close_identity != identity
+        or close["namespace_id"] != namespace_id
+        or digest_value(unsigned_close) != close["object_digest"]
+        or any(type(close[field]) is not bool for field in boolean_fields)
+        or close["cleanup_completed"] is not True
+        or close["launcher_wait_completed"] is not True
+        or close["launcher_stderr_join_completed"] is not True
+        or close["launcher_stdout_join_completed"] is not True
+        or close["stderr_join_completed"] is not True
+        or close["stdout_join_completed"] is not True
+        or (
+            close["launcher_returncode"] is not None
+            and type(close["launcher_returncode"]) is not int
+        )
+        or (
+            close["body_exception"] is not None
+            and (
+                not isinstance(close["body_exception"], str)
+                or not close["body_exception"]
+            )
+        )
+        or not isinstance(close["details"], list)
+        or any(not isinstance(item, str) for item in close["details"])
+        or isinstance(close["snapshot_done_bytes_sent"], bool)
+        or not isinstance(close["snapshot_done_bytes_sent"], int)
+        or close["snapshot_done_bytes_sent"] < 0
+    ):
+        _fail("Negative process Session close Fact conflicts")
+    _require_digest(
+        close["materialized_input_digest"],
+        "Session close materialized_input_digest",
+    )
+    if residual != 0:
+        _fail("Independent replacement provenance has residual processes")
+    return str(origin), str(reason_code)
+
+
+def _crosswalk_replacement_status(
+    *,
+    excluded_runs: set[str],
+    leaves_by_run: Mapping[str, Sequence[Mapping[str, object]]],
+    crosswalks: Mapping[str, Mapping[str, object]],
+    raw_crosswalk: object,
+) -> tuple[str, tuple[str, ...]]:
+    if not excluded_runs:
+        return "pass", ()
+    crosswalk = _mapping(raw_crosswalk, "Trial Crosswalk Authority")
+    raw_rows = crosswalk.get("execution_rows")
+    if not isinstance(raw_rows, list):
+        return "invalid", ("crosswalk_provenance_rows_invalid",)
+    for run_id in sorted(excluded_runs):
+        leaves = leaves_by_run.get(run_id, ())
+        if any(
+            leaf.get("leaf_kind")
+            in {"oracle_literal", "mutation_input", "safe_workspace_snapshot"}
+            for leaf in leaves
+        ):
+            _fail("Excluded source contains synthetic business evidence")
+        process_facts = [
+            leaf
+            for leaf in leaves
+            if leaf.get("leaf_kind") == "process_exit_fact"
+        ]
+        if len(process_facts) != 1 or len(leaves) != 1:
+            return "inconclusive", ("independent_infra_provenance_missing",)
+        try:
+            origin, reason_code = _negative_process_provenance(
+                process_facts[0]
+            )
+        except VerifierContractError:
+            return "invalid", ("independent_infra_provenance_invalid",)
+        matching: list[Mapping[str, object]] = []
+        for raw_row in raw_rows:
+            row = _mapping(raw_row, "v2 Crosswalk execution row")
+            provenance = _mapping(
+                row.get("provenance_match"),
+                "v2 Crosswalk provenance",
+            )
+            if (
+                provenance.get("origin") == origin
+                and provenance.get("reason_code") == reason_code
+            ):
+                matching.append(row)
+        if len(matching) != 1:
+            return "invalid", ("failure_provenance_not_unique",)
+        decision = _mapping(
+            matching[0].get("decision"),
+            "v2 Crosswalk matched decision",
+        )
+        if decision.get("replacement_allowed") is not True:
+            return "fail", ("candidate_failure_laundering",)
+        if dict(decision) != dict(crosswalks[run_id]):
+            return "fail", ("crosswalk_decision_drift",)
+    return "pass", ()
 
 
 def _selector_match(
@@ -790,43 +2233,51 @@ def _gate_result(
     verifier_digest: str,
 ) -> _GateResult:
     selected: list[Mapping[str, object]] = []
+    selection_reason: str | None = None
     for raw_selector in gate["ordered_leaf_selectors"]:  # type: ignore[union-attr]
         selector = _mapping(raw_selector, "ordered leaf selector")
         matching = [leaf for leaf in leaves if _selector_match(leaf, selector)]
+        if not matching:
+            selection_reason = "required_evidence_unavailable"
+            continue
         if len(matching) != 1:
-            _fail(
-                f"Gate {gate['gate_id']} selector does not resolve exactly once"
-            )
+            selection_reason = "required_evidence_ambiguous"
+            continue
         selected.append(matching[0])
-    if any(
+    if selection_reason is None and any(
         leaf["leaf_kind"] == "verifier_execution_fact"
         for leaf in selected
     ):
         _fail("Verifier execution facts cannot feed a business Gate")
     ordered_digests = [str(leaf["leaf_digest"]) for leaf in selected]
     actual: bool | None
-    try:
-        actual = predicates_v2.evaluate_predicate(
-            gate["predicate_expression"],
-            _context(selected),
-        )
-    except (
-        PredicateError,
-        CanonicalContractError,
-        TypeError,
-        ValueError,
-    ):
+    if selection_reason is not None:
         actual = None
-    expected = gate["expected_boolean"]
-    if actual is None:
         status = "invalid"
-        reasons = ("predicate_evaluation_invalid",)
-    elif actual is expected:
-        status = "pass"
-        reasons = ()
+        reasons = (selection_reason,)
     else:
-        status = "fail"
-        reasons = ("predicate_mismatch",)
+        try:
+            actual = predicates_v2.evaluate_predicate(
+                gate["predicate_expression"],
+                _context(selected),
+            )
+        except (
+            PredicateError,
+            CanonicalContractError,
+            TypeError,
+            ValueError,
+        ):
+            actual = None
+        expected = gate["expected_boolean"]
+        if actual is None:
+            status = "invalid"
+            reasons = ("predicate_evaluation_invalid",)
+        elif actual is expected:
+            status = "pass"
+            reasons = ()
+        else:
+            status = "fail"
+            reasons = ("predicate_mismatch",)
     payload = {
         "actual_boolean": actual,
         "authority_input_digests": {
@@ -1012,23 +2463,78 @@ def _evaluate_under_lock(
         stored_candidates,
         run_indices,
         crosswalks,
+        reservations,
     ) = _artifact_values(closure_values)
     raw_included = generation_index["included_run_ids"]
-    if not isinstance(raw_included, list) or not raw_included:
+    raw_excluded = generation_index["excluded_run_ids"]
+    if (
+        not isinstance(raw_included, list)
+        or not raw_included
+        or not isinstance(raw_excluded, list)
+    ):
         _fail("Verifier requires a non-empty included Run set")
     included_runs = set(raw_included)
+    excluded_runs = set(raw_excluded)
+    completed_runs = included_runs | excluded_runs
+    policy = _mapping(
+        values["instrument_policy"],
+        "instrument policy",
+    )
+    campaign = _mapping(
+        policy["campaign_requirements"],
+        "campaign requirements",
+    )
+    effective_by_slot = _campaign_effective_runs(
+        campaign,
+        reservations,
+        included_runs,
+        excluded_runs,
+        generation_index["replacements"],
+    )
+    slots_by_id = {
+        str(slot["slot_id"]): slot
+        for raw_slot in campaign["logical_slots"]  # type: ignore[union-attr]
+        for slot in (_mapping(raw_slot, "logical slot"),)
+    }
+    slot_id_by_run = {
+        run_id: slot_id for slot_id, run_id in effective_by_slot.items()
+    }
     run_sets = {
         "completed": set(run_indices),
-        "observational leaf": set(leaves_by_run),
-        "Evaluator A candidate": set(stored_candidates),
         "CrosswalkDecision": set(crosswalks),
     }
     for label, run_set in run_sets.items():
-        if run_set != included_runs:
-            _fail(f"{label} Run set does not exactly match included Runs")
+        if run_set != completed_runs:
+            _fail(f"{label} Run set does not exactly match completed Runs")
+
+    required_leaf_runs = set(included_runs)
+    if not required_leaf_runs <= set(leaves_by_run):
+        _fail("Every effective Run requires observational evidence")
+    if not set(leaves_by_run) <= completed_runs:
+        _fail("Observational leaf belongs to an unknown Run")
+
+    business_runs = {
+        run_id
+        for run_id in included_runs
+        if slots_by_id[slot_id_by_run[run_id]]["required_gate_ids"]
+    }
+    if set(stored_candidates) != business_runs:
+        _fail(
+            "Evaluator A candidate Run set does not exactly match "
+            "business-applicable Runs"
+        )
+
+    gate_by_id = {str(gate["gate_id"]): gate for gate in gates}
     ordered_gates: list[_GateResult] = []
     for gate in gates:
-        for run_id in sorted(included_runs):
+        gate_id = str(gate["gate_id"])
+        applicable_runs = sorted(
+            run_id
+            for run_id in business_runs
+            if gate_id
+            in slots_by_id[slot_id_by_run[run_id]]["required_gate_ids"]
+        )
+        for run_id in applicable_runs:
             leaves = leaves_by_run[run_id]
             ordered_gates.append(
                 _gate_result(
@@ -1043,7 +2549,7 @@ def _evaluate_under_lock(
 
     agreement_status = "pass"
     agreement_reasons: tuple[str, ...] = ()
-    for run_id in sorted(included_runs):
+    for run_id in sorted(business_runs):
         run_gates = [
             gate for gate in ordered_gates if gate.run_id == run_id
         ]
@@ -1081,6 +2587,13 @@ def _evaluate_under_lock(
             agreement_status = "fail"
             agreement_reasons = ("evaluator_a_verifier_b_mismatch",)
             break
+    for run_id in included_runs - business_runs:
+        if run_id in stored_candidates:
+            agreement_status = "fail"
+            agreement_reasons = (
+                "nonapplicable_evaluator_a_candidate",
+            )
+            break
     if evaluator_a_candidate is not None:
         _compare_candidate(
             evaluator_a_candidate,
@@ -1096,36 +2609,66 @@ def _evaluate_under_lock(
         suite,
         expected_suite_digest,
     )
+    mutation_status, mutation_reasons = _mutation_gate_status(
+        slots_by_id=slots_by_id,
+        effective_by_slot=effective_by_slot,
+        leaves_by_run=leaves_by_run,
+    )
+    crosswalk_status, crosswalk_reasons = (
+        _crosswalk_replacement_status(
+            excluded_runs=excluded_runs,
+            leaves_by_run=leaves_by_run,
+            crosswalks=crosswalks,
+            raw_crosswalk=values["trial_crosswalk"],
+        )
+    )
     business_gate_digests = [gate.object_digest for gate in ordered_gates]
-    agreement_digest = _synthetic_gate_digest(
-        gate_id="evaluator-a-verifier-b-agreement",
-        status=agreement_status,
-        reason_codes=agreement_reasons,
-        verifier_digest=own_digest,
-    )
-    i2_gate_digest = _synthetic_gate_digest(
-        gate_id="post-suite-i2-review",
-        status=i2_status,
-        reason_codes=(
-            ()
-            if i2_status == "pass"
-            else ("pending_external_oracle_review",)
+    generation_gate_statuses: dict[
+        str, tuple[str, tuple[str, ...]]
+    ] = {
+        "authority-integrity": ("pass", ()),
+        "campaign-completeness": ("pass", ()),
+        "crosswalk-replacement-integrity": (
+            crosswalk_status,
+            crosswalk_reasons,
         ),
-        verifier_digest=own_digest,
-    )
+        "mutation-integrity": (mutation_status, mutation_reasons),
+        "evaluator-verifier-agreement": (
+            agreement_status,
+            agreement_reasons,
+        ),
+        "post-suite-i2-review": (
+            i2_status,
+            (
+                ()
+                if i2_status == "pass"
+                else ("pending_external_oracle_review",)
+            ),
+        ),
+    }
+    generation_gate_digests = [
+        _synthetic_gate_digest(
+            gate_id=gate_id,
+            status=generation_gate_statuses[gate_id][0],
+            reason_codes=generation_gate_statuses[gate_id][1],
+            verifier_digest=own_digest,
+        )
+        for gate_id in _REQUIRED_GENERATION_GATE_IDS
+    ]
     gate_digests = [
         *business_gate_digests,
-        agreement_digest,
-        i2_gate_digest,
+        *generation_gate_digests,
     ]
     instrument_gates = [
         gate
         for gate in ordered_gates
         if gate.claim_type == "instrument_integrity"
     ]
-    instrument_statuses = [gate.status for gate in instrument_gates] + [
-        agreement_status,
-        i2_status,
+    instrument_statuses = [
+        gate.status for gate in instrument_gates
+    ] + [
+        generation_gate_statuses[gate_id][0]
+        for gate_id in _REQUIRED_GENERATION_GATE_IDS
     ]
     if not instrument_gates:
         claim_status = "invalid"
@@ -1144,7 +2687,7 @@ def _evaluate_under_lock(
         claim_reasons = ()
     instrument_gate_digests = [
         gate.object_digest for gate in instrument_gates
-    ] + [agreement_digest, i2_gate_digest]
+    ] + generation_gate_digests
     instrument_claim = digest_value(
         {
             "claim_id": "instrument-integrity",
@@ -1159,29 +2702,34 @@ def _evaluate_under_lock(
         for gate in ordered_gates
         if gate.claim_type == "trajectory_complete_for_attribution"
     ]
-    instrument_leaf_digests = {
-        digest
-        for gate in instrument_gates
-        for digest in gate.ordered_leaf_digests
+    trajectory_gate_ids = {
+        gate_id
+        for gate_id, gate in gate_by_id.items()
+        if gate["claim_type"]
+        == "trajectory_complete_for_attribution"
     }
-    trajectory_leaf_digests = {
-        digest
-        for gate in trajectory_gates
-        for digest in gate.ordered_leaf_digests
+    expected_trajectory_runs = {
+        run_id
+        for run_id in included_runs
+        if trajectory_gate_ids
+        & set(
+            slots_by_id[slot_id_by_run[run_id]][
+                "required_gate_ids"
+            ]
+        )
     }
     trajectory_run_ids = {gate.run_id for gate in trajectory_gates}
     trajectory_pass = (
         bool(trajectory_gates)
-        and trajectory_run_ids == included_runs
-        and bool(trajectory_leaf_digests)
-        and trajectory_leaf_digests.isdisjoint(instrument_leaf_digests)
+        and trajectory_run_ids == expected_trajectory_runs
         and all(gate.status == "pass" for gate in trajectory_gates)
         and all(
             _mapping(value["validity"], "run validity").get(
                 "trajectory_evidence_validity"
             )
             == "complete"
-            for value in run_indices.values()
+            for run_id, value in run_indices.items()
+            if run_id in expected_trajectory_runs
         )
     )
     trajectory_claim = digest_value(

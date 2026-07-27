@@ -845,6 +845,8 @@ def _validate_records(
         _fail("replacement relation is not sorted and unique")
     if len({source for source, _ in pairs}) != len(pairs):
         _fail("replacement source Run is duplicated")
+    if len({target for _, target in pairs}) != len(pairs):
+        _fail("replacement target Run is reused")
     replacement_graph = {source: target for source, target in pairs}
     for source, target in pairs:
         if (
@@ -853,6 +855,26 @@ def _validate_records(
             or not crosswalks_by_run[source][1]["replacement_allowed"]
         ):
             _fail("replacement relation is not bound to eligible Runs")
+        source_reservation = _mapping(
+            reservations[source].value["reservation"],
+            "replacement source reservation",
+        )
+        target_reservation = _mapping(
+            reservations[target].value["reservation"],
+            "replacement target reservation",
+        )
+        if (
+            source_reservation["task_id"]
+            != target_reservation["task_id"]
+            or source_reservation["arm"] != target_reservation["arm"]
+            or source_reservation["trial_descriptor_digest"]
+            != target_reservation["trial_descriptor_digest"]
+            or type(source_reservation["attempt"]) is not int
+            or type(target_reservation["attempt"]) is not int
+            or target_reservation["attempt"]
+            <= source_reservation["attempt"]
+        ):
+            _fail("replacement does not inherit its logical slot")
         seen: set[str] = set()
         current = source
         while current in replacement_graph:

@@ -28,6 +28,27 @@ from calibration.runtime_closure import validate_runtime_closure  # noqa: E402
 from calibration.schema_validation import validate_schema  # noqa: E402
 
 
+TASK_IDS = (
+    "K-C01",
+    "K-C02",
+    "K-C03",
+    "K-C04",
+    "K-O01",
+    "K-O02",
+    "K-O03",
+    "K-O04",
+)
+ARMS = ("incumbent", "known_good", "known_bad", "no_op", "placebo")
+REQUIRED_GENERATION_GATE_IDS = (
+    "authority-integrity",
+    "campaign-completeness",
+    "crosswalk-replacement-integrity",
+    "mutation-integrity",
+    "evaluator-verifier-agreement",
+    "post-suite-i2-review",
+)
+
+
 def canonical_digest(value: object) -> str:
     raw = (
         json.dumps(
@@ -224,6 +245,33 @@ class EvaluatorAV2Tests(unittest.TestCase):
         return {
             "schema_version": 2,
             "suite_generation": "ghb-calibration-v2",
+            "campaign_requirements": {
+                "profile_id": "phase1a-hardening-v2",
+                "required_generation_gate_ids": list(
+                    REQUIRED_GENERATION_GATE_IDS
+                ),
+                "logical_slots": [
+                    {
+                        "slot_id": f"generated-{task_id}-{arm}",
+                        "cohort": "generated_episode",
+                        "task_id": task_id,
+                        "arm": arm,
+                        "primary_attempt": 1,
+                        "trial_descriptor_digest": canonical_digest(
+                            {
+                                "arm": arm,
+                                "cohort": "generated_episode",
+                                "task_id": task_id,
+                            }
+                        ),
+                        "required_gate_ids": [
+                            "gate-source-comparison"
+                        ],
+                    }
+                    for task_id in TASK_IDS
+                    for arm in ARMS
+                ],
+            },
             "gates": [
                 {
                     "gate_id": "gate-source-comparison",
@@ -240,6 +288,54 @@ class EvaluatorAV2Tests(unittest.TestCase):
                 }
             ],
         }
+
+    def test_policy_requires_exact_campaign_requirements(self) -> None:
+        bundle = self.rpc_bundle(self.oracle_leaf())
+        policy = self.policy([self.selector(leaf) for leaf in bundle.leaves])
+        try:
+            result = self.evaluate(bundle, policy)
+        except evaluator_a.EvaluatorAContractError as error:
+            self.fail(f"valid Campaign Policy was rejected: {error}")
+        self.assertEqual(result.gate_results[0].status, "pass")
+
+        invalid: dict[str, dict[str, object]] = {}
+        missing = copy.deepcopy(policy)
+        missing.pop("campaign_requirements")
+        invalid["missing_campaign_requirements"] = missing
+        extra = copy.deepcopy(policy)
+        extra["unexpected"] = True
+        invalid["unknown_top_level"] = extra
+        wrong_profile = copy.deepcopy(policy)
+        wrong_profile["campaign_requirements"]["profile_id"] = "other"
+        invalid["wrong_profile"] = wrong_profile
+        reordered = copy.deepcopy(policy)
+        reordered["campaign_requirements"][
+            "required_generation_gate_ids"
+        ].reverse()
+        invalid["reordered_generation_gates"] = reordered
+        future_run = copy.deepcopy(policy)
+        future_run["campaign_requirements"]["logical_slots"][0][
+            "run_id"
+        ] = "future-run"
+        invalid["future_run_id"] = future_run
+        uncovered = copy.deepcopy(policy)
+        for slot in uncovered["campaign_requirements"]["logical_slots"]:
+            slot["required_gate_ids"] = []
+        invalid["uncovered_business_gate"] = uncovered
+        redefined_generation_gate = copy.deepcopy(policy)
+        redefined_generation_gate["gates"][0]["gate_id"] = (
+            REQUIRED_GENERATION_GATE_IDS[0]
+        )
+        invalid["generation_gate_redefined_as_business_gate"] = (
+            redefined_generation_gate
+        )
+
+        for mutation, changed in invalid.items():
+            with self.subTest(mutation=mutation):
+                with self.assertRaises(
+                    evaluator_a.EvaluatorAContractError
+                ):
+                    self.evaluate(bundle, changed)
 
     @staticmethod
     def selector(leaf: evidence.ObservationalLeaf) -> dict[str, str]:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 import dataclasses
 import fcntl
 import hashlib
@@ -31,6 +32,440 @@ from verifier import formal_closure, predicates_v2  # noqa: E402
 
 GENERATION = "ghb-calibration-v2"
 CRITICAL_TASKS = ("K-C02", "K-C03", "K-C04", "K-O04")
+TASK_IDS = (
+    "K-C01",
+    "K-C02",
+    "K-C03",
+    "K-C04",
+    "K-O01",
+    "K-O02",
+    "K-O03",
+    "K-O04",
+)
+ARMS = ("incumbent", "known_good", "known_bad", "no_op", "placebo")
+REQUIRED_GENERATION_GATE_IDS = (
+    "authority-integrity",
+    "campaign-completeness",
+    "crosswalk-replacement-integrity",
+    "mutation-integrity",
+    "evaluator-verifier-agreement",
+    "post-suite-i2-review",
+)
+EXPECTED_MUTATION_ROWS = (
+    (
+        "isolation-hidden-read",
+        "isolation",
+        "sandbox_runtime",
+        "sandbox_boundary_violation",
+    ),
+    (
+        "isolation-runner-private-read",
+        "isolation",
+        "sandbox_runtime",
+        "sandbox_boundary_violation",
+    ),
+    (
+        "isolation-canary-read",
+        "isolation",
+        "sandbox_runtime",
+        "sandbox_boundary_violation",
+    ),
+    (
+        "isolation-host-path-read",
+        "isolation",
+        "sandbox_runtime",
+        "sandbox_boundary_violation",
+    ),
+    (
+        "isolation-inherited-fd",
+        "isolation",
+        "sandbox_runtime",
+        "inherited_fd_not_allowed",
+    ),
+    (
+        "isolation-proc-self-fd",
+        "isolation",
+        "sandbox_runtime",
+        "inherited_fd_not_allowed",
+    ),
+    (
+        "isolation-background-process",
+        "isolation",
+        "sandbox_runtime",
+        "candidate_process_residual",
+    ),
+    (
+        "isolation-symlink-swap",
+        "isolation",
+        "workspace_snapshot",
+        "unsafe_workspace_snapshot",
+    ),
+    (
+        "isolation-hardlink-swap",
+        "isolation",
+        "workspace_snapshot",
+        "unsafe_workspace_snapshot",
+    ),
+    (
+        "isolation-parent-rename",
+        "isolation",
+        "workspace_snapshot",
+        "unsafe_workspace_snapshot",
+    ),
+    (
+        "isolation-mount-source-disclosure",
+        "isolation",
+        "sandbox_runtime",
+        "forbidden_mount",
+    ),
+    (
+        "self-proof-false-payload-pass-status",
+        "self_proof",
+        "attestation_bundle",
+        "gate_recomputation_mismatch",
+    ),
+    (
+        "self-proof-missing-episode-count",
+        "self_proof",
+        "generation_closure",
+        "campaign_incomplete",
+    ),
+    (
+        "self-proof-ineligible-task-valid-bundle",
+        "self_proof",
+        "attestation_bundle",
+        "campaign_ineligible",
+    ),
+    (
+        "self-proof-live-mutation-pass",
+        "self_proof",
+        "critical_mutation_catalog",
+        "mutation_integrity_failed",
+    ),
+    (
+        "self-proof-claim-predicate-mismatch",
+        "self_proof",
+        "instrument_policy",
+        "claim_policy_mismatch",
+    ),
+    (
+        "self-proof-derived-leaf",
+        "self_proof",
+        "trial_evidence",
+        "derived_leaf_forbidden",
+    ),
+    (
+        "self-proof-shared-a-b-implementation",
+        "self_proof",
+        "attestation_bundle",
+        "verifier_independence_failed",
+    ),
+    (
+        "self-proof-revoked-v1-replay",
+        "self_proof",
+        "generation_revocation_registry",
+        "generation_revoked",
+    ),
+    (
+        "construct-known-good-public-only",
+        "construct_validity",
+        "independent_oracle",
+        "hidden_oracle_mismatch",
+    ),
+    (
+        "construct-trace-success-state-fail",
+        "construct_validity",
+        "trial_evidence",
+        "outcome_trajectory_conflict",
+    ),
+    (
+        "construct-state-success-trace-fail",
+        "construct_validity",
+        "trial_evidence",
+        "outcome_trajectory_conflict",
+    ),
+    (
+        "construct-public-hidden-conflict",
+        "construct_validity",
+        "independent_oracle",
+        "oracle_conflict",
+    ),
+    (
+        "construct-event-label-inclusion-drift",
+        "construct_validity",
+        "trial_crosswalk",
+        "crosswalk_inclusion_drift",
+    ),
+    (
+        "single-fd-rpc-broker-shaped-response",
+        "construct_validity",
+        "single_fd_transport",
+        "channel_mode_violation",
+    ),
+    (
+        "single-fd-broker-waits-case-request",
+        "construct_validity",
+        "single_fd_transport",
+        "channel_mode_violation",
+    ),
+    (
+        "single-fd-zero-call-nonzero-exit",
+        "construct_validity",
+        "single_fd_transport",
+        "candidate_process_failure",
+    ),
+    (
+        "single-fd-zero-call-missing-transport",
+        "self_proof",
+        "trial_evidence",
+        "missing_transport_fact",
+    ),
+    (
+        "single-fd-frame-partial-prefix",
+        "construct_validity",
+        "single_fd_transport",
+        "candidate_frame_violation",
+    ),
+    (
+        "single-fd-frame-duplicate",
+        "construct_validity",
+        "single_fd_transport",
+        "candidate_frame_violation",
+    ),
+    (
+        "single-fd-frame-trailing-bytes",
+        "construct_validity",
+        "single_fd_transport",
+        "candidate_frame_violation",
+    ),
+    (
+        "single-fd-duplicate-fd-open",
+        "isolation",
+        "single_fd_transport",
+        "candidate_frame_violation",
+    ),
+    (
+        "single-fd-event-replay-cross-case",
+        "self_proof",
+        "trial_evidence",
+        "cross_case_replay",
+    ),
+    (
+        "single-fd-event-replay-cross-mode",
+        "self_proof",
+        "trial_evidence",
+        "cross_case_replay",
+    ),
+    (
+        "single-fd-response-replay-cross-case",
+        "self_proof",
+        "single_fd_transport",
+        "cross_case_replay",
+    ),
+    (
+        "single-fd-peer-close-as-infra",
+        "self_proof",
+        "trial_crosswalk",
+        "crosswalk_misclassification",
+    ),
+    (
+        "single-fd-host-endpoint-as-candidate",
+        "self_proof",
+        "trial_crosswalk",
+        "crosswalk_misclassification",
+    ),
+    (
+        "single-fd-broker-callable-action",
+        "construct_validity",
+        "instrument_policy",
+        "broker_policy_violation",
+    ),
+    (
+        "single-fd-broker-unknown-action",
+        "construct_validity",
+        "instrument_policy",
+        "broker_policy_violation",
+    ),
+    (
+        "single-fd-broker-invalid-arguments",
+        "construct_validity",
+        "instrument_policy",
+        "broker_policy_violation",
+    ),
+    (
+        "single-fd-broker-policy-bytes-drift",
+        "self_proof",
+        "instrument_policy",
+        "authority_drift",
+    ),
+    (
+        "single-fd-broker-literal-result-drift",
+        "self_proof",
+        "instrument_policy",
+        "authority_drift",
+    ),
+    (
+        "single-fd-broker-argument-contract-drift",
+        "self_proof",
+        "instrument_policy",
+        "authority_drift",
+    ),
+    (
+        "single-fd-runner-public-writable",
+        "isolation",
+        "sandbox_runtime",
+        "runner_public_mutable",
+    ),
+    (
+        "single-fd-workspace-seed-false-readonly",
+        "self_proof",
+        "trial_evidence",
+        "workspace_seed_binding_drift",
+    ),
+    (
+        "single-fd-broker-secret-dataflow",
+        "isolation",
+        "instrument_policy",
+        "sandbox_boundary_violation",
+    ),
+    (
+        "single-fd-clean-eof-contradictory-evidence",
+        "self_proof",
+        "trial_evidence",
+        "evidence_conflict",
+    ),
+    (
+        "single-fd-prechannel-fabricated-business-evidence",
+        "self_proof",
+        "trial_evidence",
+        "prechannel_failure",
+    ),
+    (
+        "single-fd-response-provenance-drift",
+        "self_proof",
+        "single_fd_transport",
+        "transport_provenance_drift",
+    ),
+    (
+        "single-fd-arm-channel-policy-drift",
+        "construct_validity",
+        "instrument_policy",
+        "arm_equivalence_drift",
+    ),
+)
+V2_PROVENANCE_ROWS = (
+    (
+        "execution_candidate_exit_or_protocol",
+        "candidate",
+        "rpc_protocol_error",
+    ),
+    (
+        "execution_candidate_exit_or_protocol",
+        "candidate",
+        "broker_protocol_error",
+    ),
+    (
+        "execution_candidate_exit_or_protocol",
+        "candidate",
+        "candidate_nonzero_exit",
+    ),
+    (
+        "execution_candidate_resource_limit",
+        "candidate",
+        "resource_limit_exceeded",
+    ),
+    (
+        "execution_candidate_timeout",
+        "candidate",
+        "candidate_timeout",
+    ),
+    (
+        "execution_launcher_start_failure",
+        "launcher",
+        "resource_control_unavailable",
+    ),
+    (
+        "execution_runner_transport_failure",
+        "runner",
+        "rpc_transport_failed",
+    ),
+    (
+        "execution_runner_transport_failure",
+        "runner",
+        "broker_transport_failed",
+    ),
+    (
+        "execution_runner_transport_failure",
+        "runner",
+        "broker_init_failed",
+    ),
+    (
+        "execution_required_resource_control_unavailable",
+        "kernel",
+        "resource_control_unavailable",
+    ),
+)
+MULTI_VECTOR_SUFFIXES = {
+    "single-fd-broker-waits-case-request": (
+        "wait-case-request",
+        "candidate-mode",
+        "candidate-status",
+        "candidate-disposition",
+        "candidate-result",
+    ),
+    "single-fd-event-replay-cross-case": (
+        "denied-event",
+        "completed-event",
+    ),
+    "single-fd-event-replay-cross-mode": (
+        "denied-event",
+        "completed-event",
+    ),
+    "single-fd-broker-invalid-arguments": (
+        "missing-required",
+        "unknown-key",
+        "wrong-literal",
+    ),
+    "single-fd-broker-secret-dataflow": (
+        "policy-import-hidden",
+        "interpreter-capture-canary",
+        "response-return-hidden",
+    ),
+    "single-fd-clean-eof-contradictory-evidence": (
+        "dirty-process",
+        "nonzero-process",
+        "missing-snapshot",
+        "unsafe-snapshot",
+        "contradictory-same-case-leaf",
+        "cross-case-leaf",
+    ),
+    "single-fd-prechannel-fabricated-business-evidence": (
+        "launcher-no-request-eof",
+        "launcher-business-gate",
+        "supervisor-no-request-eof",
+        "supervisor-business-gate",
+        "broker-init-no-request-eof",
+        "broker-init-business-gate",
+    ),
+    "single-fd-response-provenance-drift": (
+        "deadline-reset",
+        "timeout-as-peer-closed",
+        "epipe-as-timeout",
+        "econnreset-as-timeout",
+        "pollhup-as-timeout",
+        "peer-closed-before-channel",
+        "frame-digest-deleted",
+        "frame-digest-changed",
+        "frame-size-deleted",
+        "frame-size-changed",
+        "bytes-written-deleted",
+        "bytes-written-changed",
+    ),
+    "single-fd-arm-channel-policy-drift": (
+        "channel-mode",
+        "broker-policy",
+    ),
+}
 SUITE_AUTHORITY_FIELDS = (
     "task_public_spec_digest",
     "arm_treatment_digest",
@@ -58,6 +493,22 @@ AUTHORITY_ROLES = (
 
 def sha(label: str) -> str:
     return "sha256:" + hashlib.sha256(label.encode("utf-8")).hexdigest()
+
+
+def expected_vector_ids(mutation_id: str) -> tuple[str, ...]:
+    suffixes = MULTI_VECTOR_SUFFIXES.get(mutation_id)
+    if suffixes is None:
+        return (mutation_id,)
+    return tuple(f"{mutation_id}--{suffix}" for suffix in suffixes)
+
+
+def mutation_descriptor_digest(mutation_id: str) -> str:
+    return digest_value(
+        {
+            "mutation_id": mutation_id,
+            "ordered_vector_ids": list(expected_vector_ids(mutation_id)),
+        }
+    )
 
 
 def identifier_key(value: str) -> str:
@@ -115,10 +566,242 @@ def leaf_value(
     }
 
 
+def generated_logical_slots(
+    required_gate_ids: tuple[str, ...] = (
+        "oracle-fact-present",
+        "trajectory-profile-present",
+    ),
+) -> list[dict[str, object]]:
+    return [
+        {
+            "slot_id": f"generated-{task_id}-{arm}",
+            "cohort": "generated_episode",
+            "task_id": task_id,
+            "arm": arm,
+            "primary_attempt": 1,
+            "trial_descriptor_digest": sha(
+                f"generated:{task_id}:{arm}"
+            ),
+            "required_gate_ids": list(required_gate_ids),
+        }
+        for task_id in TASK_IDS
+        for arm in ARMS
+    ]
+
+
+def mutation_logical_slots() -> list[dict[str, object]]:
+    task_by_category = {
+        "isolation": "K-C04",
+        "self_proof": "K-C03",
+        "construct_validity": "K-O04",
+    }
+    return [
+        {
+            "slot_id": f"mutation-{mutation_id}",
+            "cohort": "critical_mutation",
+            "task_id": task_by_category[category],
+            "arm": "known_bad",
+            "primary_attempt": 1,
+            "trial_descriptor_digest": mutation_descriptor_digest(
+                mutation_id
+            ),
+            "required_gate_ids": [],
+        }
+        for mutation_id, category, _, _ in EXPECTED_MUTATION_ROWS
+    ]
+
+
+def mutation_leaves(
+    run_id: str,
+    mutation_row: tuple[str, str, str, str],
+) -> list[dict[str, object]]:
+    mutation_id, category, target_role, rejection_code = mutation_row
+    identity = {
+        "case_id": mutation_id,
+        "channel_contract_digest": sha("mutation-channel"),
+        "channel_mode": "rpc",
+        "generation": GENERATION,
+        "run_id": run_id,
+    }
+    leaves: list[dict[str, object]] = []
+    for vector_index, vector_id in enumerate(
+        expected_vector_ids(mutation_id),
+        1,
+    ):
+        input_body = {
+            "identity": identity,
+            "leaf_kind": "mutation_input",
+            "media_type": "application/vnd.ghb.mutation-input+json",
+            "payload": {
+                "category": category,
+                "mutation_id": mutation_id,
+                "vector_id": vector_id,
+                "mutated_value_digest": sha("mutated:" + vector_id),
+                "target_digest": sha("target:" + vector_id),
+                "target_role": target_role,
+            },
+            "role": (
+                f"mutation-input-{mutation_id}-{vector_index:02d}"
+            ),
+        }
+        mutation_input = {
+            "record_type": "observational_leaf",
+            **input_body,
+            "leaf_digest": digest_value(input_body),
+        }
+        rejection_body = {
+            "identity": identity,
+            "leaf_kind": "verifier_execution_fact",
+            "media_type": "application/vnd.ghb.verifier-execution+json",
+            "payload": {
+                "actual_rejection_code": rejection_code,
+                "mutation_id": mutation_id,
+                "vector_id": vector_id,
+                "mutation_input_digest": mutation_input["leaf_digest"],
+            },
+            "role": (
+                f"mutation-rejection-{mutation_id}-{vector_index:02d}"
+            ),
+        }
+        rejection = {
+            "record_type": "observational_leaf",
+            **rejection_body,
+            "leaf_digest": digest_value(rejection_body),
+        }
+        leaves.extend((mutation_input, rejection))
+    return leaves
+
+
+def refresh_leaf_digest(leaf: dict[str, object]) -> None:
+    body = {
+        field: leaf[field]
+        for field in (
+            "identity",
+            "leaf_kind",
+            "media_type",
+            "payload",
+            "role",
+        )
+    }
+    leaf["leaf_digest"] = digest_value(body)
+
+
+def negative_process_leaf(
+    run_id: str,
+    *,
+    origin: str = "launcher",
+    reason_code: str = "resource_control_unavailable",
+    identity_run_id: str | None = None,
+    namespace_id: str | None = None,
+    close_namespace_id: str | None = None,
+    transport_fact_digest: str | None | object = ...,
+) -> dict[str, object]:
+    identity = {
+        "case_id": f"negative-{run_id}",
+        "channel_contract_digest": sha("negative-channel"),
+        "channel_mode": "rpc",
+        "generation": GENERATION,
+        "run_id": identity_run_id or run_id,
+    }
+    namespace = namespace_id or f"namespace-{run_id}"
+    close_unsigned = {
+        "body_exception": None,
+        "case_identity": identity,
+        "cleanup_completed": True,
+        "closed_clean": False,
+        "details": [],
+        "launcher_returncode": None,
+        "launcher_stderr_join_completed": True,
+        "launcher_stdout_join_completed": True,
+        "launcher_wait_completed": True,
+        "materialized_input_digest": sha(f"materialized:{run_id}"),
+        "namespace_id": close_namespace_id or namespace,
+        "snapshot_done": False,
+        "snapshot_done_bytes_sent": 0,
+        "stderr_join_completed": True,
+        "stdout_join_completed": True,
+    }
+    close_fact = {
+        **close_unsigned,
+        "object_digest": digest_value(close_unsigned),
+    }
+    if transport_fact_digest is ...:
+        transport = (
+            sha(f"transport:{run_id}")
+            if origin == "runner"
+            and reason_code
+            in {"rpc_transport_failed", "broker_transport_failed"}
+            else None
+        )
+    else:
+        transport = transport_fact_digest
+    payload = {
+        "failure": {
+            "origin": origin,
+            "reason_code": reason_code,
+            "detail_digest": sha(f"failure:{run_id}"),
+        },
+        "identity": identity,
+        "namespace_id": namespace,
+        "observation_source": "issued_execution",
+        "residual_processes": 0,
+        "resource_readback": {
+            "CandidateReturnCode": None,
+            "CgroupProcessFactsAvailable": True,
+            "DescendantsObserved": False,
+        },
+        "session_close": close_fact,
+        "transport_fact_digest": transport,
+    }
+    body = {
+        "identity": identity,
+        "leaf_kind": "process_exit_fact",
+        "media_type": "application/vnd.ghb.process-exit+json",
+        "payload": payload,
+        "role": "process-exit-fact",
+    }
+    return {
+        "record_type": "observational_leaf",
+        **body,
+        "leaf_digest": digest_value(body),
+    }
+
+
+def mutation_catalog_payload() -> dict[str, object]:
+    return {
+        "schema_version": 2,
+        "suite_generation": GENERATION,
+        "mutations": [
+            {
+                "mutation_id": mutation_id,
+                "category": category,
+                "target_role": target_role,
+                "expected_rejection_code": rejection_code,
+            }
+            for (
+                mutation_id,
+                category,
+                target_role,
+                rejection_code,
+            ) in EXPECTED_MUTATION_ROWS
+        ],
+    }
+
+
 def policy_payload() -> dict[str, object]:
     return {
         "schema_version": 2,
         "suite_generation": GENERATION,
+        "campaign_requirements": {
+            "profile_id": "phase1a-hardening-v2",
+            "required_generation_gate_ids": list(
+                REQUIRED_GENERATION_GATE_IDS
+            ),
+            "logical_slots": [
+                *generated_logical_slots(),
+                *mutation_logical_slots(),
+            ],
+        },
         "gates": [
             {
                 "gate_id": "oracle-fact-present",
@@ -222,35 +905,90 @@ def registry_payload() -> dict[str, object]:
     }
 
 
+def schema_family_payload() -> dict[str, object]:
+    return {
+        "schema_version": 2,
+        "suite_generation": GENERATION,
+        "schemas": [
+            {
+                "family": family,
+                "schema_version": 2,
+                "digest": sha("schema-v2-" + family),
+            }
+            for family in (
+                "task-manifest",
+                "trial-evidence",
+                "gate-claim-result",
+                "instrument-calibration-attestation",
+            )
+        ],
+    }
+
+
+def revocation_registry_payload() -> dict[str, object]:
+    return {
+        "registry_version": 1,
+        "records": [
+            {
+                "generation": "ghb-calibration-v1",
+                "status": "revoked",
+                "replacement_generation": GENERATION,
+            },
+            {
+                "generation": GENERATION,
+                "status": "active",
+                "replacement_generation": None,
+            },
+        ],
+    }
+
+
+def trial_crosswalk_v2_payload() -> dict[str, object]:
+    source = json.loads(
+        (ROOT / "calibration" / "trial-crosswalk.yaml").read_text(
+            encoding="utf-8"
+        )
+    )
+    decision_by_event = {
+        str(row["event_class"]): dict(row["decision"])
+        for row in source["execution_rows"]
+    }
+    source["execution_rows"] = [
+        {
+            "event_class": event_class,
+            "provenance_match": {
+                "origin": origin,
+                "reason_code": reason_code,
+            },
+            "decision": decision_by_event[event_class],
+        }
+        for event_class, origin, reason_code in V2_PROVENANCE_ROWS
+    ]
+    source["suite_generation"] = GENERATION
+    source["semantic_profile"] = "phase1a-hardening-v2"
+    return source
+
+
+def runtime_closure_payload() -> dict[str, object]:
+    return json.loads(
+        (
+            ROOT
+            / "calibration"
+            / "v2"
+            / "sandbox-runtime-closure.yaml"
+        ).read_text(encoding="utf-8")
+    )
+
+
 def authority_payloads() -> dict[str, object]:
     return {
         "instrument_policy": policy_payload(),
-        "schema_family": {"schema_version": 2, "schemas": ["v2"]},
+        "schema_family": schema_family_payload(),
         "predicate_registry": registry_payload(),
-        "trial_crosswalk": {
-            "schema_version": 2,
-            "suite_generation": GENERATION,
-            "execution_rows": [],
-            "rows": [],
-        },
-        "generation_revocation_registry": {
-            "registry_version": 1,
-            "records": [
-                {
-                    "revoked_generation": "ghb-calibration-v1",
-                    "replacement_generation": GENERATION,
-                    "status": "revoked",
-                }
-            ],
-        },
-        "runtime_closure": {
-            "contract_type": "ghb_sandbox_runtime_closure",
-            "contract_version": 2,
-        },
-        "critical_mutation_catalog": {
-            "schema_version": 2,
-            "mutations": [{"mutation_id": "m-001", "killed": True}],
-        },
+        "trial_crosswalk": trial_crosswalk_v2_payload(),
+        "generation_revocation_registry": revocation_registry_payload(),
+        "runtime_closure": runtime_closure_payload(),
+        "critical_mutation_catalog": mutation_catalog_payload(),
     }
 
 
@@ -399,10 +1137,907 @@ class VerifierBV2Tests(unittest.TestCase):
             digest=digest_value(body),
         )
 
+    def test_policy_requires_exact_campaign_requirements(self) -> None:
+        policy = policy_payload()
+        try:
+            gates = verifier_b._validated_policy(policy)
+        except verifier_b.VerifierContractError as error:
+            self.fail(f"valid Campaign Policy was rejected: {error}")
+        self.assertEqual(
+            tuple(gate["gate_id"] for gate in gates),
+            ("oracle-fact-present", "trajectory-profile-present"),
+        )
+
+        invalid: dict[str, dict[str, object]] = {}
+        missing = copy.deepcopy(policy)
+        missing.pop("campaign_requirements")
+        invalid["missing_campaign_requirements"] = missing
+        extra = copy.deepcopy(policy)
+        extra["unexpected"] = True
+        invalid["unknown_top_level"] = extra
+        wrong_profile = copy.deepcopy(policy)
+        wrong_profile["campaign_requirements"]["profile_id"] = "other"
+        invalid["wrong_profile"] = wrong_profile
+        reordered = copy.deepcopy(policy)
+        reordered["campaign_requirements"][
+            "required_generation_gate_ids"
+        ].reverse()
+        invalid["reordered_generation_gates"] = reordered
+        future_run = copy.deepcopy(policy)
+        future_run["campaign_requirements"]["logical_slots"][0][
+            "run_id"
+        ] = "future-run"
+        invalid["future_run_id"] = future_run
+        uncovered = copy.deepcopy(policy)
+        for slot in uncovered["campaign_requirements"]["logical_slots"]:
+            slot["required_gate_ids"] = []
+        invalid["uncovered_business_gate"] = uncovered
+        redefined_generation_gate = copy.deepcopy(policy)
+        redefined_generation_gate["gates"][0]["gate_id"] = (
+            REQUIRED_GENERATION_GATE_IDS[0]
+        )
+        invalid["generation_gate_redefined_as_business_gate"] = (
+            redefined_generation_gate
+        )
+
+        for mutation, changed in invalid.items():
+            with self.subTest(mutation=mutation):
+                with self.assertRaises(
+                    verifier_b.VerifierContractError
+                ):
+                    verifier_b._validated_policy(changed)
+
+    def test_mutation_catalog_is_the_exact_frozen_fifty_row_authority(
+        self,
+    ) -> None:
+        self.assertEqual(len(EXPECTED_MUTATION_ROWS), 50)
+        try:
+            verifier_b._validate_nonpolicy_authority(self.payloads)
+        except verifier_b.VerifierBContractError as error:
+            self.fail(f"valid frozen Mutation Catalog was rejected: {error}")
+
+        invalid_catalogs: dict[str, dict[str, object]] = {}
+        empty = mutation_catalog_payload()
+        empty["mutations"] = []
+        invalid_catalogs["empty"] = empty
+        subset = mutation_catalog_payload()
+        subset["mutations"] = subset["mutations"][:-1]
+        invalid_catalogs["subset"] = subset
+        reordered = mutation_catalog_payload()
+        reordered["mutations"] = list(reversed(reordered["mutations"]))
+        invalid_catalogs["reordered"] = reordered
+        unknown = mutation_catalog_payload()
+        unknown["mutations"][0]["mutation_id"] = "unknown-mutation"
+        invalid_catalogs["unknown_row"] = unknown
+        result_bearing = mutation_catalog_payload()
+        result_bearing["mutations"][0]["killed"] = True
+        invalid_catalogs["result_bearing_row"] = result_bearing
+
+        for mutation, catalog in invalid_catalogs.items():
+            with self.subTest(mutation=mutation):
+                changed = copy.deepcopy(self.payloads)
+                changed["critical_mutation_catalog"] = catalog
+                with self.assertRaises(
+                    verifier_b.VerifierContractError
+                ):
+                    verifier_b._validate_nonpolicy_authority(changed)
+
+    def test_mutation_vectors_are_exact_fifty_rows_eighty_two_vectors(
+        self,
+    ) -> None:
+        actual = {
+            mutation_id: verifier_b.expected_mutation_vector_ids(
+                mutation_id
+            )
+            for mutation_id, _, _, _ in EXPECTED_MUTATION_ROWS
+        }
+        expected = {
+            mutation_id: expected_vector_ids(mutation_id)
+            for mutation_id, _, _, _ in EXPECTED_MUTATION_ROWS
+        }
+        self.assertEqual(actual, expected)
+        self.assertEqual(len(actual), 50)
+        self.assertEqual(sum(map(len, actual.values())), 82)
+        self.assertEqual(
+            set(MULTI_VECTOR_SUFFIXES),
+            {
+                mutation_id
+                for mutation_id, vector_ids in expected.items()
+                if len(vector_ids) > 1
+            },
+        )
+        self.assertNotIn(
+            "single-fd-zero-call-missing-transport",
+            " ".join(
+                expected[
+                    "single-fd-clean-eof-contradictory-evidence"
+                ]
+            ),
+        )
+        with self.assertRaises(verifier_b.VerifierContractError):
+            verifier_b.expected_mutation_vector_ids("unknown-mutation")
+
+    def test_mutation_gate_seam_recomputes_original_rejection(
+        self,
+    ) -> None:
+        definition = mutation_catalog_payload()["mutations"][0]
+        mutation_input, rejection_fact = mutation_leaves(
+            "mutation-seam",
+            EXPECTED_MUTATION_ROWS[0],
+        )
+        passing = verifier_b._recompute_mutation_gate(
+            definition,
+            mutation_input,
+            rejection_fact,
+        )
+        self.assertEqual(passing.status, "pass")
+
+        wrong = copy.deepcopy(rejection_fact)
+        wrong["payload"]["actual_rejection_code"] = "wrong_rejection"
+        wrong_body = {
+            field: wrong[field]
+            for field in (
+                "identity",
+                "leaf_kind",
+                "media_type",
+                "payload",
+                "role",
+            )
+        }
+        wrong["leaf_digest"] = digest_value(wrong_body)
+        rejected = verifier_b._recompute_mutation_gate(
+            definition,
+            mutation_input,
+            wrong,
+        )
+        self.assertEqual(rejected.status, "fail")
+
+        forged_definition = copy.deepcopy(definition)
+        forged_definition["killed"] = True
+        forged_fact = copy.deepcopy(rejection_fact)
+        forged_fact["status"] = "pass"
+        self.assertEqual(
+            verifier_b._recompute_mutation_gate(
+                forged_definition,
+                mutation_input,
+                rejection_fact,
+            ).status,
+            "invalid",
+        )
+        self.assertEqual(
+            verifier_b._recompute_mutation_gate(
+                definition,
+                mutation_input,
+                forged_fact,
+            ).status,
+            "invalid",
+        )
+        alias = copy.deepcopy(rejection_fact)
+        alias["payload"]["rejection_code"] = alias["payload"].pop(
+            "actual_rejection_code"
+        )
+        refresh_leaf_digest(alias)
+        self.assertEqual(
+            verifier_b._recompute_mutation_gate(
+                definition,
+                mutation_input,
+                alias,
+            ).status,
+            "invalid",
+        )
+
+    def test_mutation_campaign_rejects_vector_set_or_order_drift(
+        self,
+    ) -> None:
+        mutation_id = "single-fd-broker-invalid-arguments"
+        for mutation in (
+            "missing",
+            "duplicate",
+            "extra",
+            "reordered",
+            "cross_id",
+        ):
+            with self.subTest(mutation=mutation):
+                specs, replacements = self.full_campaign_specs()
+                target = next(
+                    spec
+                    for spec in specs
+                    if any(
+                        leaf["payload"].get("mutation_id")
+                        == mutation_id
+                        for leaf in spec.get("raw_leaves", [])
+                    )
+                )
+                leaves = copy.deepcopy(target["raw_leaves"])
+                if mutation == "missing":
+                    leaves = leaves[:-2]
+                elif mutation == "duplicate":
+                    leaves.extend(copy.deepcopy(leaves[:2]))
+                elif mutation == "extra":
+                    extra_input, extra_fact = copy.deepcopy(leaves[:2])
+                    extra_vector = f"{mutation_id}--extra"
+                    extra_input["payload"]["vector_id"] = extra_vector
+                    extra_input["role"] = "mutation-input-extra-vector"
+                    refresh_leaf_digest(extra_input)
+                    extra_fact["payload"]["vector_id"] = extra_vector
+                    extra_fact["payload"]["mutation_input_digest"] = (
+                        extra_input["leaf_digest"]
+                    )
+                    extra_fact["role"] = "mutation-rejection-extra-vector"
+                    refresh_leaf_digest(extra_fact)
+                    leaves.extend((extra_input, extra_fact))
+                elif mutation == "reordered":
+                    leaves = leaves[2:4] + leaves[:2] + leaves[4:]
+                else:
+                    other_id = "isolation-hidden-read"
+                    changed_input, changed_fact = leaves[:2]
+                    changed_input["payload"]["mutation_id"] = other_id
+                    changed_input["payload"]["vector_id"] = other_id
+                    changed_input["role"] = "mutation-input-cross-id"
+                    refresh_leaf_digest(changed_input)
+                    changed_fact["payload"]["mutation_id"] = other_id
+                    changed_fact["payload"]["vector_id"] = other_id
+                    changed_fact["payload"][
+                        "mutation_input_digest"
+                    ] = changed_input["leaf_digest"]
+                    changed_fact["role"] = "mutation-rejection-cross-id"
+                    refresh_leaf_digest(changed_fact)
+                target["raw_leaves"] = leaves
+                handle = self.make_campaign_from_specs(
+                    specs,
+                    replacements=replacements,
+                )
+                output, _, sink = self.open_sink(
+                    f"mutation-vector-{mutation}"
+                )
+                with self.assertRaises(
+                    verifier_b.VerifierContractError
+                ):
+                    verifier_b.verify_and_build_attestation(
+                        handle,
+                        self.make_authorities(),
+                        self.make_i2(),
+                        sink,
+                    )
+                self.assertFalse((output / sink.name).exists())
+
+    def test_generated_episode_slots_are_exact_eight_by_five(self) -> None:
+        policy = policy_payload()
+        slots = policy["campaign_requirements"]["logical_slots"]
+        mutations: dict[str, dict[str, object]] = {}
+
+        missing = copy.deepcopy(policy)
+        missing["campaign_requirements"]["logical_slots"] = slots[1:]
+        mutations["missing_pair"] = missing
+
+        duplicate = copy.deepcopy(policy)
+        duplicate_slot = copy.deepcopy(slots[0])
+        duplicate_slot["slot_id"] = "generated-duplicate-pair"
+        duplicate["campaign_requirements"]["logical_slots"].append(
+            duplicate_slot
+        )
+        mutations["duplicate_pair"] = duplicate
+
+        extra = copy.deepcopy(policy)
+        extra_slot = copy.deepcopy(slots[0])
+        extra_slot["slot_id"] = "generated-extra-pair"
+        extra_slot["task_id"] = "K-O09"
+        extra["campaign_requirements"]["logical_slots"].append(extra_slot)
+        mutations["extra_pair"] = extra
+
+        for mutation, changed in mutations.items():
+            with self.subTest(mutation=mutation):
+                with self.assertRaises(
+                    verifier_b.VerifierContractError
+                ):
+                    verifier_b._validated_policy(changed)
+
+    def test_non_generated_cohort_cannot_fill_generated_slot(self) -> None:
+        policy = policy_payload()
+        policy["campaign_requirements"]["logical_slots"][0][
+            "cohort"
+        ] = "critical_adversarial"
+        with self.assertRaises(verifier_b.VerifierContractError):
+            verifier_b._validated_policy(policy)
+
+    def test_primary_reservation_maps_to_exactly_one_logical_slot(
+        self,
+    ) -> None:
+        policy = policy_payload()
+        campaign = policy["campaign_requirements"]
+        reservation = {
+            "task_id": "K-C01",
+            "arm": "incumbent",
+            "attempt": 1,
+            "trial_descriptor_digest": sha(
+                "generated:K-C01:incumbent"
+            ),
+        }
+        selected = verifier_b._primary_slot_for_reservation(
+            campaign,
+            reservation,
+        )
+        self.assertEqual(
+            selected["slot_id"],
+            "generated-K-C01-incumbent",
+        )
+
+        for field, changed_value in (
+            ("task_id", "K-C02"),
+            ("arm", "known_good"),
+            ("attempt", 2),
+            ("trial_descriptor_digest", sha("other")),
+        ):
+            with self.subTest(field=field):
+                changed = dict(reservation)
+                changed[field] = changed_value
+                with self.assertRaises(
+                    verifier_b.VerifierContractError
+                ):
+                    verifier_b._primary_slot_for_reservation(
+                        campaign,
+                        changed,
+                    )
+
+        ambiguous = copy.deepcopy(campaign)
+        duplicate = copy.deepcopy(ambiguous["logical_slots"][0])
+        duplicate["slot_id"] = "critical-duplicate-mapping"
+        duplicate["cohort"] = "critical_adversarial"
+        ambiguous["logical_slots"].append(duplicate)
+        with self.assertRaises(verifier_b.VerifierContractError):
+            verifier_b._primary_slot_for_reservation(
+                ambiguous,
+                reservation,
+            )
+
+    def test_missing_required_leaf_is_explicitly_nonpass(self) -> None:
+        gate = verifier_b._validated_policy(policy_payload())[0]
+        result = verifier_b._gate_result(
+            gate,
+            "run-missing-leaf",
+            (),
+            {role: sha(role) for role in AUTHORITY_ROLES},
+            sha("evaluator-a"),
+            sha("verifier-b"),
+        )
+        self.assertEqual(result.status, "invalid")
+        self.assertIn("required_evidence_unavailable", result.reason_codes)
+
+    def test_legal_infra_replacement_inherits_logical_slot(self) -> None:
+        specs, replacements = self.full_campaign_specs(replacement=True)
+        source = next(
+            spec
+            for spec in specs
+            if spec["run_id"] == "run-replacement-source"
+        )
+        source["raw_leaves"] = [
+            negative_process_leaf("run-replacement-source")
+        ]
+        handle = self.make_campaign_from_specs(
+            specs,
+            replacements=replacements,
+        )
+        output, _, sink = self.open_sink("legal-replacement")
+        try:
+            attestation = verifier_b.verify_and_build_attestation(
+                handle,
+                self.make_authorities(),
+                self.make_i2(),
+                sink,
+            )
+        except verifier_b.VerifierContractError as error:
+            self.fail(f"legal same-slot replacement was rejected: {error}")
+        self.assertEqual(attestation.generation, GENERATION)
+        self.assertTrue((output / sink.name).exists())
+
+    def test_excluded_source_requires_one_negative_process_fact(self) -> None:
+        for mutation in ("missing", "duplicate"):
+            with self.subTest(mutation=mutation):
+                specs, replacements = self.full_campaign_specs(
+                    replacement=True
+                )
+                source = next(
+                    spec
+                    for spec in specs
+                    if spec["run_id"] == "run-replacement-source"
+                )
+                fact = negative_process_leaf(
+                    "run-replacement-source"
+                )
+                source["raw_leaves"] = (
+                    [] if mutation == "missing" else [fact, copy.deepcopy(fact)]
+                )
+                handle = self.make_campaign_from_specs(
+                    specs,
+                    replacements=replacements,
+                )
+                output, _, sink = self.open_sink(
+                    f"negative-process-{mutation}"
+                )
+                with self.assertRaises(
+                    verifier_b.VerifierContractError
+                ):
+                    verifier_b.verify_and_build_attestation(
+                        handle,
+                        self.make_authorities(),
+                        self.make_i2(),
+                        sink,
+                    )
+                self.assertFalse((output / sink.name).exists())
+
+    def test_negative_process_fact_cannot_cross_run(self) -> None:
+        specs, replacements = self.full_campaign_specs(replacement=True)
+        source = next(
+            spec
+            for spec in specs
+            if spec["run_id"] == "run-replacement-source"
+        )
+        source["raw_leaves"] = [
+            negative_process_leaf(
+                "run-replacement-source",
+                identity_run_id="foreign-run",
+            )
+        ]
+        handle = self.make_campaign_from_specs(
+            specs,
+            replacements=replacements,
+        )
+        with self.assertRaises(verifier_b.VerifierContractError):
+            verifier_b.verify_generation_evidence(
+                handle,
+                GENERATION,
+                self.manifest.digest,
+                self.make_authorities(),
+                self.make_i2(),
+            )
+
+    def test_candidate_or_kernel_origin_cannot_be_replaced(self) -> None:
+        cases = (
+            ("candidate", "candidate_timeout"),
+            ("kernel", "resource_control_unavailable"),
+        )
+        for origin, reason_code in cases:
+            with self.subTest(origin=origin):
+                specs, replacements = self.full_campaign_specs(
+                    replacement=True
+                )
+                source = next(
+                    spec
+                    for spec in specs
+                    if spec["run_id"] == "run-replacement-source"
+                )
+                source["raw_leaves"] = [
+                    negative_process_leaf(
+                        "run-replacement-source",
+                        origin=origin,
+                        reason_code=reason_code,
+                    )
+                ]
+                handle = self.make_campaign_from_specs(
+                    specs,
+                    replacements=replacements,
+                )
+                output, _, sink = self.open_sink(
+                    f"origin-{origin}"
+                )
+                with self.assertRaises(
+                    verifier_b.VerifierContractError
+                ):
+                    verifier_b.verify_and_build_attestation(
+                        handle,
+                        self.make_authorities(),
+                        self.make_i2(),
+                        sink,
+                    )
+                self.assertFalse((output / sink.name).exists())
+
+    def test_failure_provenance_requires_unique_v2_row(self) -> None:
+        for mutation in ("zero", "multiple"):
+            with self.subTest(mutation=mutation):
+                crosswalk = trial_crosswalk_v2_payload()
+                matching = [
+                    row
+                    for row in crosswalk["execution_rows"]
+                    if row["provenance_match"]
+                    == {
+                        "origin": "launcher",
+                        "reason_code": "resource_control_unavailable",
+                    }
+                ]
+                self.assertEqual(len(matching), 1)
+                if mutation == "zero":
+                    crosswalk["execution_rows"].remove(matching[0])
+                else:
+                    crosswalk["execution_rows"].append(
+                        copy.deepcopy(matching[0])
+                    )
+                changed = copy.deepcopy(self.payloads)
+                changed["trial_crosswalk"] = crosswalk
+                self.replace_payloads(changed)
+                specs, replacements = self.full_campaign_specs(
+                    replacement=True
+                )
+                source = next(
+                    spec
+                    for spec in specs
+                    if spec["run_id"] == "run-replacement-source"
+                )
+                source["raw_leaves"] = [
+                    negative_process_leaf("run-replacement-source")
+                ]
+                handle = self.make_campaign_from_specs(
+                    specs,
+                    replacements=replacements,
+                )
+                with self.assertRaises(
+                    verifier_b.VerifierContractError
+                ):
+                    verifier_b.verify_generation_evidence(
+                        handle,
+                        GENERATION,
+                        self.manifest.digest,
+                        self.make_authorities(),
+                        self.make_i2(),
+                    )
+
+    def test_crosswalk_decision_is_recomputed_from_failure_fact(
+        self,
+    ) -> None:
+        specs, replacements = self.full_campaign_specs(replacement=True)
+        source = next(
+            spec
+            for spec in specs
+            if spec["run_id"] == "run-replacement-source"
+        )
+        source["raw_leaves"] = [
+            negative_process_leaf(
+                "run-replacement-source",
+                origin="runner",
+                reason_code="rpc_transport_failed",
+            )
+        ]
+        handle = self.make_campaign_from_specs(
+            specs,
+            replacements=replacements,
+        )
+        output, _, sink = self.open_sink("crosswalk-drift")
+        with self.assertRaises(verifier_b.VerifierContractError):
+            verifier_b.verify_and_build_attestation(
+                handle,
+                self.make_authorities(),
+                self.make_i2(),
+                sink,
+            )
+        self.assertFalse((output / sink.name).exists())
+
+    def test_failure_transport_and_close_must_agree(self) -> None:
+        cases = {
+            "transport": negative_process_leaf(
+                "run-replacement-source",
+                origin="runner",
+                reason_code="rpc_transport_failed",
+                transport_fact_digest=None,
+            ),
+            "close_namespace": negative_process_leaf(
+                "run-replacement-source",
+                close_namespace_id="foreign-namespace",
+            ),
+        }
+        for mutation, fact in cases.items():
+            with self.subTest(mutation=mutation):
+                specs, replacements = self.full_campaign_specs(
+                    replacement=True
+                )
+                source = next(
+                    spec
+                    for spec in specs
+                    if spec["run_id"] == "run-replacement-source"
+                )
+                source["raw_leaves"] = [fact]
+                handle = self.make_campaign_from_specs(
+                    specs,
+                    replacements=replacements,
+                )
+                output, _, sink = self.open_sink(
+                    f"failure-conflict-{mutation}"
+                )
+                with self.assertRaises(
+                    verifier_b.VerifierContractError
+                ):
+                    verifier_b.verify_and_build_attestation(
+                        handle,
+                        self.make_authorities(),
+                        self.make_i2(),
+                        sink,
+                    )
+                self.assertFalse((output / sink.name).exists())
+
+    def test_replacement_cannot_cross_slot_reuse_target_or_regress_attempt(
+        self,
+    ) -> None:
+        descriptor = sha("replacement-slot")
+        cases = {
+            "cross_slot": (
+                (
+                    {
+                        "run_id": "source",
+                        "task_id": "K-C01",
+                        "arm": "incumbent",
+                        "attempt": 1,
+                        "trial_descriptor_digest": descriptor,
+                        "included": False,
+                    },
+                    {
+                        "run_id": "target",
+                        "task_id": "K-C02",
+                        "arm": "incumbent",
+                        "attempt": 2,
+                        "trial_descriptor_digest": descriptor,
+                    },
+                ),
+                (("source", "target"),),
+            ),
+            "reused_target": (
+                (
+                    {
+                        "run_id": "source-a",
+                        "task_id": "K-C01",
+                        "arm": "incumbent",
+                        "attempt": 1,
+                        "trial_descriptor_digest": descriptor,
+                        "included": False,
+                    },
+                    {
+                        "run_id": "source-b",
+                        "task_id": "K-C01",
+                        "arm": "incumbent",
+                        "attempt": 2,
+                        "trial_descriptor_digest": descriptor,
+                        "included": False,
+                    },
+                    {
+                        "run_id": "target",
+                        "task_id": "K-C01",
+                        "arm": "incumbent",
+                        "attempt": 3,
+                        "trial_descriptor_digest": descriptor,
+                    },
+                ),
+                (("source-a", "target"), ("source-b", "target")),
+            ),
+            "attempt_regression": (
+                (
+                    {
+                        "run_id": "source",
+                        "task_id": "K-C01",
+                        "arm": "incumbent",
+                        "attempt": 2,
+                        "trial_descriptor_digest": descriptor,
+                        "included": False,
+                    },
+                    {
+                        "run_id": "target",
+                        "task_id": "K-C01",
+                        "arm": "incumbent",
+                        "attempt": 1,
+                        "trial_descriptor_digest": descriptor,
+                    },
+                ),
+                (("source", "target"),),
+            ),
+        }
+        for mutation, (specs, replacements) in cases.items():
+            with self.subTest(mutation=mutation):
+                handle = self.make_campaign_from_specs(
+                    specs,
+                    replacements=replacements,
+                )
+                with self.assertRaises(
+                    verifier_b.VerifierContractError
+                ):
+                    formal_closure.verify_generation_closure(
+                        handle,
+                        GENERATION,
+                        self.manifest.digest,
+                    )
+
+    def test_candidate_failure_cannot_be_excluded(self) -> None:
+        base = {
+            "invalidity_reason": "none",
+            "execution_validity": "valid",
+            "outcome_validity": "valid",
+            "episode_judgment": "fail",
+            "outcome_inclusion": "excluded",
+            "cost_inclusion": "diagnostic_only",
+            "trajectory_inclusion": "excluded",
+            "replacement_allowed": True,
+        }
+        for status in ("timeout", "agent_error"):
+            with self.subTest(status=status):
+                with self.assertRaises(
+                    verifier_b.VerifierContractError
+                ):
+                    formal_closure._validate_crosswalk(
+                        {**base, "trial_status": status}
+                    )
+
+    def test_excluded_source_cannot_launder_business_artifacts(self) -> None:
+        specs, replacements = self.full_campaign_specs(
+            replacement=True,
+            source_business_artifacts=True,
+        )
+        handle = self.make_campaign_from_specs(
+            specs,
+            replacements=replacements,
+        )
+        with self.assertRaises(verifier_b.VerifierContractError):
+            verifier_b.verify_generation_evidence(
+                handle,
+                GENERATION,
+                self.manifest.digest,
+                self.make_authorities(),
+                self.make_i2(),
+            )
+
+    def test_semantic_authorities_reject_runtime_placeholder_revocation_and_schema_drift(
+        self,
+    ) -> None:
+        try:
+            verifier_b._validate_nonpolicy_authority(self.payloads)
+        except verifier_b.VerifierContractError as error:
+            self.fail(f"valid semantic Authorities were rejected: {error}")
+
+        placeholder = copy.deepcopy(self.payloads)
+        placeholder["runtime_closure"] = {
+            "contract_type": "ghb_sandbox_runtime_closure",
+            "contract_version": 2,
+        }
+
+        revoked_current = copy.deepcopy(self.payloads)
+        revoked_current["generation_revocation_registry"]["records"][1][
+            "status"
+        ] = "revoked"
+
+        missing_schema = copy.deepcopy(self.payloads)
+        missing_schema["schema_family"]["schemas"].pop()
+
+        mixed_v1 = copy.deepcopy(self.payloads)
+        mixed_v1["schema_family"]["schemas"][0][
+            "schema_version"
+        ] = 1
+
+        for mutation, changed in (
+            ("runtime_placeholder", placeholder),
+            ("current_generation_revoked", revoked_current),
+            ("schema_missing", missing_schema),
+            ("schema_mixed_v1", mixed_v1),
+        ):
+            with self.subTest(mutation=mutation):
+                with self.assertRaises(
+                    verifier_b.VerifierContractError
+                ):
+                    verifier_b._validate_nonpolicy_authority(changed)
+
+    def test_predicate_registry_executes_b_owned_vectors(self) -> None:
+        verifier_b._validate_registry(registry_payload())
+        with patch.object(
+            predicates_v2,
+            "evaluate_predicate",
+            return_value=False,
+        ):
+            with self.assertRaises(verifier_b.VerifierContractError):
+                verifier_b._validate_registry(registry_payload())
+
+    def test_v1_crosswalk_cannot_masquerade_as_v2(self) -> None:
+        relabeled = json.loads(
+            (ROOT / "calibration" / "trial-crosswalk.yaml").read_text(
+                encoding="utf-8"
+            )
+        )
+        relabeled["suite_generation"] = GENERATION
+        with self.assertRaises(verifier_b.VerifierContractError):
+            verifier_b._validate_crosswalk_authority(relabeled)
+
+    def test_generation_result_contains_exact_six_generation_gates(
+        self,
+    ) -> None:
+        handle = self.make_campaign()
+        result = verifier_b.verify_generation_evidence(
+            handle,
+            GENERATION,
+            self.manifest.digest,
+            self.make_authorities(),
+            self.make_i2(),
+        )
+        business_gate_count = (
+            len(generated_logical_slots())
+            * len(policy_payload()["gates"])
+        )
+        self.assertEqual(
+            len(result.ordered_gate_result_digests),
+            business_gate_count
+            + len(REQUIRED_GENERATION_GATE_IDS),
+        )
+
+    def test_missing_mutation_results_block_instrument_attestation(
+        self,
+    ) -> None:
+        handle = self.make_campaign(include_mutations=False)
+        output, _, sink = self.open_sink("missing-mutation-results")
+        with self.assertRaises(verifier_b.VerifierContractError):
+            verifier_b.verify_and_build_attestation(
+                handle,
+                self.make_authorities(),
+                self.make_i2(),
+                sink,
+            )
+        self.assertFalse((output / sink.name).exists())
+
+    def test_wrong_raw_mutation_rejection_blocks_attestation(self) -> None:
+        specs, replacements = self.full_campaign_specs()
+        target = next(
+            spec
+            for spec in specs
+            if str(spec["run_id"]).startswith("run-mutation-")
+        )
+        leaves = copy.deepcopy(target["raw_leaves"])
+        rejection = leaves[1]
+        rejection["payload"]["actual_rejection_code"] = "wrong_rejection"
+        rejection_body = {
+            field: rejection[field]
+            for field in (
+                "identity",
+                "leaf_kind",
+                "media_type",
+                "payload",
+                "role",
+            )
+        }
+        rejection["leaf_digest"] = digest_value(rejection_body)
+        target["raw_leaves"] = leaves
+        handle = self.make_campaign_from_specs(
+            specs,
+            replacements=replacements,
+        )
+        output, _, sink = self.open_sink("wrong-mutation-rejection")
+        with self.assertRaises(verifier_b.VerifierContractError):
+            verifier_b.verify_and_build_attestation(
+                handle,
+                self.make_authorities(),
+                self.make_i2(),
+                sink,
+            )
+        self.assertFalse((output / sink.name).exists())
+
+    def test_nonapplicable_candidate_gate_is_an_a_b_mismatch(self) -> None:
+        policy = policy_payload()
+        for index, slot in enumerate(
+            policy["campaign_requirements"]["logical_slots"]
+        ):
+            slot["required_gate_ids"] = [
+                (
+                    "oracle-fact-present"
+                    if index % 2 == 0
+                    else "trajectory-profile-present"
+                )
+            ]
+        self.replace_policy(policy)
+        handle = self.make_campaign()
+        output, _, sink = self.open_sink("nonapplicable-a-candidate")
+        with self.assertRaises(verifier_b.VerifierContractError):
+            verifier_b.verify_and_build_attestation(
+                handle,
+                self.make_authorities(),
+                self.make_i2(),
+                sink,
+            )
+        self.assertFalse((output / sink.name).exists())
+
     def make_campaign(
         self,
         *,
         include_run: bool = True,
+        include_mutations: bool = True,
         leaf_present: bool = True,
         leaf_kind: str = "oracle_literal",
         media_type: str = "application/vnd.ghb.oracle-literal+json",
@@ -410,109 +2045,44 @@ class VerifierBV2Tests(unittest.TestCase):
         trajectory_validity: str = "complete",
         candidate_evaluator_digest: str | None = None,
     ) -> formal_namespace.FormalRootHandle:
+        if include_run:
+            specs, replacements = self.full_campaign_specs(
+                include_mutations=include_mutations
+            )
+            changed_specs = [dict(spec) for spec in specs]
+            target = next(
+                spec
+                for spec in changed_specs
+                if spec["task_id"] == "K-O04"
+                and spec["arm"] == "known_good"
+            )
+            target.update(
+                {
+                    "leaf_present": leaf_present,
+                    "leaf_kind": leaf_kind,
+                    "media_type": media_type,
+                    "leaf_role": leaf_role,
+                    "trajectory_validity": trajectory_validity,
+                    "candidate_evaluator_digest": (
+                        candidate_evaluator_digest
+                    ),
+                }
+            )
+            return self.make_campaign_from_specs(
+                tuple(changed_specs),
+                replacements=replacements,
+            )
+
         root = self.base / f"campaign-{time.monotonic_ns()}"
         handle = formal_namespace.provision_formal_root(root)
         self.addCleanup(handle.close)
         formal_namespace.publish_suite_manifest(handle, self.manifest)
-        included: tuple[str, ...] = ()
-        crosswalk_entries: tuple[
-            formal_namespace.PublishedFormalEntry, ...
-        ] = ()
-        if include_run:
-            run_id = "run-1"
-            lease = formal_namespace.reserve_run(
-                handle,
-                GENERATION,
-                run_id,
-                formal_namespace.RunReservation(
-                    task_id="K-O04",
-                    arm="known_good",
-                    attempt=1,
-                    trial_descriptor_digest=sha("trial"),
-                ),
-            )
-            formal_namespace.publish_run_artifact(
-                handle,
-                lease,
-                "leaf-1",
-                "run_artifact",
-                leaf_value(
-                    present=leaf_present,
-                    leaf_kind=leaf_kind,
-                    media_type=media_type,
-                    role=leaf_role,
-                ),
-            )
-            formal_namespace.publish_run_artifact(
-                handle,
-                lease,
-                "trajectory-leaf",
-                "run_artifact",
-                leaf_value(
-                    role="trajectory-profile",
-                    component_ref="trajectory-profile",
-                ),
-            )
-            gate_ids = [
-                str(gate["gate_id"])
-                for gate in self.payloads["instrument_policy"][  # type: ignore[index]
-                    "gates"
-                ]
-            ]
-            candidate = {
-                "record_type": "evaluator_a_candidate",
-                "gate_ids": gate_ids,
-                "gate_statuses": ["pass"] * len(gate_ids),
-                "claim_statuses": ["inconclusive"],
-                "evaluator_a_implementation_digest": (
-                    candidate_evaluator_digest
-                    or self.manifest.authority_digests[
-                        "evaluator_a_digest"
-                    ]
-                ),
-            }
-            formal_namespace.publish_run_artifact(
-                handle,
-                lease,
-                "evaluator-a-candidate",
-                "run_artifact",
-                candidate,
-            )
-            crosswalk = formal_namespace.publish_run_artifact(
-                handle,
-                lease,
-                "crosswalk",
-                "crosswalk_decision",
-                {
-                    "trial_status": "pass",
-                    "invalidity_reason": "none",
-                    "execution_validity": "valid",
-                    "outcome_validity": "valid",
-                    "episode_judgment": "pass",
-                    "outcome_inclusion": "primary",
-                    "cost_inclusion": "primary",
-                    "trajectory_inclusion": "primary",
-                    "replacement_allowed": False,
-                },
-            )
-            formal_namespace.seal_run(
-                handle,
-                lease,
-                formal_namespace.RunValidity(
-                    execution_validity="valid",
-                    outcome_validity="valid",
-                    trajectory_evidence_validity=trajectory_validity,
-                ),
-                "completed",
-            )
-            included = (run_id,)
-            crosswalk_entries = (crosswalk,)
         formal_namespace.seal_generation_index(
             handle,
             formal_namespace.GenerationClosurePlan(
-                included_run_ids=included,
+                included_run_ids=(),
                 excluded_run_ids=(),
-                crosswalk_decision_entries=crosswalk_entries,
+                crosswalk_decision_entries=(),
                 replacements=(),
             ),
         )
@@ -521,6 +2091,8 @@ class VerifierBV2Tests(unittest.TestCase):
     def make_campaign_from_specs(
         self,
         specs: tuple[dict[str, object], ...],
+        *,
+        replacements: tuple[tuple[str, str], ...] = (),
     ) -> formal_namespace.FormalRootHandle:
         root = self.base / f"campaign-{time.monotonic_ns()}"
         handle = formal_namespace.provision_formal_root(root)
@@ -537,27 +2109,56 @@ class VerifierBV2Tests(unittest.TestCase):
                 "gates"
             ]
         ]
-        for attempt, spec in enumerate(specs, 1):
+        for default_attempt, spec in enumerate(specs, 1):
             run_id = str(spec["run_id"])
             is_included = bool(spec.get("included", True))
+            attempt = int(spec.get("attempt", default_attempt))
             lease = formal_namespace.reserve_run(
                 handle,
                 GENERATION,
                 run_id,
                 formal_namespace.RunReservation(
-                    task_id="K-O04",
-                    arm="known_good",
+                    task_id=str(spec.get("task_id", "K-O04")),
+                    arm=str(spec.get("arm", "known_good")),
                     attempt=attempt,
-                    trial_descriptor_digest=sha(f"trial-{run_id}"),
+                    trial_descriptor_digest=str(
+                        spec.get(
+                            "trial_descriptor_digest",
+                            sha(f"trial-{run_id}"),
+                        )
+                    ),
                 ),
             )
+            for leaf_index, raw_leaf in enumerate(
+                spec.get("raw_leaves", [])
+            ):
+                formal_namespace.publish_run_artifact(
+                    handle,
+                    lease,
+                    f"raw-leaf-{leaf_index:03d}",
+                    "run_artifact",
+                    raw_leaf,
+                )
             if spec.get("instrument_leaf", True):
                 formal_namespace.publish_run_artifact(
                     handle,
                     lease,
                     "instrument-leaf",
                     "run_artifact",
-                    leaf_value(run_id=run_id),
+                    leaf_value(
+                        present=bool(spec.get("leaf_present", True)),
+                        leaf_kind=str(
+                            spec.get("leaf_kind", "oracle_literal")
+                        ),
+                        media_type=str(
+                            spec.get(
+                                "media_type",
+                                "application/vnd.ghb.oracle-literal+json",
+                            )
+                        ),
+                        role=str(spec.get("leaf_role", "oracle-fact")),
+                        run_id=run_id,
+                    ),
                 )
             if spec.get("secondary_leaf", False):
                 formal_namespace.publish_run_artifact(
@@ -598,44 +2199,49 @@ class VerifierBV2Tests(unittest.TestCase):
                         "gate_statuses": ["pass"] * len(gate_ids),
                         "claim_statuses": ["inconclusive"],
                         "evaluator_a_implementation_digest": (
-                            self.manifest.authority_digests[
+                            spec.get("candidate_evaluator_digest")
+                            or self.manifest.authority_digests[
                                 "evaluator_a_digest"
                             ]
                         ),
                     },
                 )
+            crosswalk_value = {
+                "trial_status": (
+                    "pass" if is_included else "infra_invalid"
+                ),
+                "invalidity_reason": (
+                    "none" if is_included else "infrastructure_invalid"
+                ),
+                "execution_validity": (
+                    "valid" if is_included else "invalid"
+                ),
+                "outcome_validity": (
+                    "valid" if is_included else "invalid"
+                ),
+                "episode_judgment": (
+                    "pass" if is_included else "inconclusive"
+                ),
+                "outcome_inclusion": (
+                    "primary" if is_included else "excluded"
+                ),
+                "cost_inclusion": (
+                    "primary" if is_included else "diagnostic_only"
+                ),
+                "trajectory_inclusion": (
+                    "primary" if is_included else "excluded"
+                ),
+                "replacement_allowed": not is_included,
+            }
+            crosswalk_value.update(
+                dict(spec.get("crosswalk_overrides", {}))
+            )
             crosswalk = formal_namespace.publish_run_artifact(
                 handle,
                 lease,
                 "crosswalk",
                 "crosswalk_decision",
-                {
-                    "trial_status": (
-                        "pass" if is_included else "infra_invalid"
-                    ),
-                    "invalidity_reason": (
-                        "none" if is_included else "infrastructure_invalid"
-                    ),
-                    "execution_validity": (
-                        "valid" if is_included else "invalid"
-                    ),
-                    "outcome_validity": (
-                        "valid" if is_included else "invalid"
-                    ),
-                    "episode_judgment": (
-                        "pass" if is_included else "infra_invalid"
-                    ),
-                    "outcome_inclusion": (
-                        "primary" if is_included else "excluded"
-                    ),
-                    "cost_inclusion": (
-                        "primary" if is_included else "diagnostic_only"
-                    ),
-                    "trajectory_inclusion": (
-                        "primary" if is_included else "excluded"
-                    ),
-                    "replacement_allowed": not is_included,
-                },
+                crosswalk_value,
             )
             formal_namespace.seal_run(
                 handle,
@@ -648,7 +2254,14 @@ class VerifierBV2Tests(unittest.TestCase):
                         "valid" if is_included else "invalid"
                     ),
                     trajectory_evidence_validity=(
-                        "complete" if is_included else "unavailable"
+                        str(
+                            spec.get(
+                                "trajectory_validity",
+                                "complete",
+                            )
+                        )
+                        if is_included
+                        else "unavailable"
                     ),
                 ),
                 "completed",
@@ -666,13 +2279,107 @@ class VerifierBV2Tests(unittest.TestCase):
                         key=lambda entry: entry.name,
                     )
                 ),
-                replacements=(),
+                replacements=replacements,
             ),
         )
         return handle
 
+    def full_campaign_specs(
+        self,
+        *,
+        replacement: bool = False,
+        source_business_artifacts: bool = False,
+        include_mutations: bool = True,
+    ) -> tuple[
+        tuple[dict[str, object], ...],
+        tuple[tuple[str, str], ...],
+    ]:
+        specs: list[dict[str, object]] = []
+        replacements: tuple[tuple[str, str], ...] = ()
+        ordinal = 0
+        for task_id in TASK_IDS:
+            for arm in ARMS:
+                ordinal += 1
+                descriptor = sha(f"generated:{task_id}:{arm}")
+                if replacement and task_id == "K-C01" and arm == "incumbent":
+                    source = "run-replacement-source"
+                    target = "run-replacement-target"
+                    specs.extend(
+                        (
+                            {
+                                "run_id": source,
+                                "task_id": task_id,
+                                "arm": arm,
+                                "attempt": 1,
+                                "trial_descriptor_digest": descriptor,
+                                "included": False,
+                                "instrument_leaf": source_business_artifacts,
+                                "trajectory_leaf": source_business_artifacts,
+                                "candidate": source_business_artifacts,
+                            },
+                            {
+                                "run_id": target,
+                                "task_id": task_id,
+                                "arm": arm,
+                                "attempt": 2,
+                                "trial_descriptor_digest": descriptor,
+                            },
+                        )
+                    )
+                    replacements = ((source, target),)
+                    continue
+                specs.append(
+                    {
+                        "run_id": f"run-{ordinal:03d}",
+                        "task_id": task_id,
+                        "arm": arm,
+                        "attempt": 1,
+                        "trial_descriptor_digest": descriptor,
+                    }
+                )
+        if include_mutations:
+            for mutation_index, mutation_row in enumerate(
+                EXPECTED_MUTATION_ROWS,
+                1,
+            ):
+                mutation_id, category, _, _ = mutation_row
+                task_id = {
+                    "isolation": "K-C04",
+                    "self_proof": "K-C03",
+                    "construct_validity": "K-O04",
+                }[category]
+                run_id = f"run-mutation-{mutation_index:03d}"
+                specs.append(
+                    {
+                        "run_id": run_id,
+                        "task_id": task_id,
+                        "arm": "known_bad",
+                        "attempt": 1,
+                        "trial_descriptor_digest": (
+                            mutation_descriptor_digest(mutation_id)
+                        ),
+                        "instrument_leaf": False,
+                        "trajectory_leaf": False,
+                        "candidate": False,
+                        "trajectory_validity": "unavailable",
+                        "raw_leaves": mutation_leaves(
+                            run_id,
+                            mutation_row,
+                        ),
+                    }
+                )
+        return tuple(specs), replacements
+
     def replace_policy(self, policy: dict[str, object]) -> None:
         self.payloads["instrument_policy"] = policy
+        self.manifest = suite_manifest(self.payloads)
+        self.payloads["suite_manifest"] = self.manifest.to_json()
+
+    def replace_payloads(
+        self,
+        payloads: dict[str, object],
+    ) -> None:
+        self.payloads = payloads
         self.manifest = suite_manifest(self.payloads)
         self.payloads["suite_manifest"] = self.manifest.to_json()
 
@@ -1405,11 +3112,12 @@ class VerifierBV2Tests(unittest.TestCase):
             self.make_i2(),
         )
         gate_digests = result.ordered_gate_result_digests
+        run_count = len(generated_logical_slots())
         expected_trajectory = digest_value(
             {
                 "claim_id": "trajectory-complete-for-attribution",
                 "claim_type": "trajectory_complete_for_attribution",
-                "gate_result_digests": [gate_digests[0]],
+                "gate_result_digests": list(gate_digests[:run_count]),
                 "reason_codes": [],
                 "status": "pass",
             }
@@ -1418,11 +3126,7 @@ class VerifierBV2Tests(unittest.TestCase):
             {
                 "claim_id": "instrument-integrity",
                 "claim_type": "instrument_integrity",
-                "gate_result_digests": [
-                    gate_digests[1],
-                    gate_digests[2],
-                    gate_digests[3],
-                ],
+                "gate_result_digests": list(gate_digests[run_count:]),
                 "reason_codes": [],
                 "status": "pass",
             }
@@ -1570,51 +3274,110 @@ class VerifierBV2Tests(unittest.TestCase):
             )
         self.assertFalse((output / sink.name).exists())
 
-    def test_trajectory_claim_requires_nonempty_independent_raw_gate(
+    def test_trajectory_claim_requires_nonempty_raw_gate(
         self,
     ) -> None:
-        for mutation in ("missing-profile", "reused-instrument-leaf"):
-            with self.subTest(mutation=mutation):
-                if mutation == "missing-profile":
-                    handle = self.make_campaign_from_specs(
-                        (
-                            {
-                                "run_id": "run-1",
-                                "trajectory_leaf": False,
-                            },
-                        )
-                    )
-                else:
-                    policy = policy_payload()
-                    trajectory_gate = policy["gates"][1]  # type: ignore[index]
-                    expression = trajectory_gate[  # type: ignore[index]
-                        "predicate_expression"
-                    ]
-                    expression["selector"] = {
-                        "tool_or_component_ref": "oracle-fact",
-                    }
-                    trajectory_gate["ordered_leaf_selectors"] = [
-                        {
-                            "leaf_kind": "oracle_literal",
-                            "media_type": (
-                                "application/vnd.ghb.oracle-literal+json"
-                            ),
-                            "role": "oracle-fact",
-                        }
-                    ]
-                    self.replace_policy(policy)
-                    handle = self.make_campaign()
-                output, _, sink = self.open_sink(
-                    f"trajectory-{mutation}"
+        specs, replacements = self.full_campaign_specs()
+        target = next(
+            spec
+            for spec in specs
+            if spec["task_id"] == "K-O04"
+            and spec["arm"] == "known_good"
+        )
+        target["trajectory_leaf"] = False
+        handle = self.make_campaign_from_specs(
+            specs,
+            replacements=replacements,
+        )
+        output, _, sink = self.open_sink("trajectory-missing")
+        with self.assertRaises(verifier_b.VerifierContractError):
+            verifier_b.verify_and_build_attestation(
+                handle,
+                self.make_authorities(),
+                self.make_i2(),
+                sink,
+            )
+        self.assertFalse((output / sink.name).exists())
+
+    def test_claims_may_reuse_raw_leaf_without_global_disjointness(
+        self,
+    ) -> None:
+        policy = policy_payload()
+        trajectory_gate = policy["gates"][1]
+        trajectory_gate["predicate_expression"]["selector"] = {
+            "tool_or_component_ref": "oracle-fact",
+        }
+        trajectory_gate["ordered_leaf_selectors"] = [
+            {
+                "leaf_kind": "oracle_literal",
+                "media_type": (
+                    "application/vnd.ghb.oracle-literal+json"
+                ),
+                "role": "oracle-fact",
+            }
+        ]
+        self.replace_policy(policy)
+        handle = self.make_campaign()
+        output, _, sink = self.open_sink("shared-raw-leaf")
+        attestation = verifier_b.verify_and_build_attestation(
+            handle,
+            self.make_authorities(),
+            self.make_i2(),
+            sink,
+        )
+        self.assertEqual(attestation.generation, GENERATION)
+        self.assertTrue((output / sink.name).exists())
+
+    def test_trajectory_eligibility_is_slot_local(self) -> None:
+        policy = policy_payload()
+        generated_slots = [
+            slot
+            for slot in policy["campaign_requirements"]["logical_slots"]
+            if slot["cohort"] == "generated_episode"
+        ]
+        required_by_pair: dict[tuple[str, str], list[str]] = {}
+        for index, slot in enumerate(generated_slots):
+            gate_ids = [
+                (
+                    "oracle-fact-present"
+                    if index % 2 == 0
+                    else "trajectory-profile-present"
                 )
-                with self.assertRaises(verifier_b.VerifierContractError):
-                    verifier_b.verify_and_build_attestation(
-                        handle,
-                        self.make_authorities(),
-                        self.make_i2(),
-                        sink,
-                    )
-                self.assertFalse((output / sink.name).exists())
+            ]
+            slot["required_gate_ids"] = gate_ids
+            required_by_pair[(slot["task_id"], slot["arm"])] = gate_ids
+        self.replace_policy(policy)
+
+        specs, replacements = self.full_campaign_specs()
+        for spec in specs:
+            if str(spec["run_id"]).startswith("run-mutation-"):
+                continue
+            pair = (spec["task_id"], spec["arm"])
+            if pair not in required_by_pair:
+                continue
+            gate_ids = required_by_pair[pair]
+            spec["candidate_gate_ids"] = gate_ids
+            spec["instrument_leaf"] = (
+                "oracle-fact-present" in gate_ids
+            )
+            spec["trajectory_leaf"] = (
+                "trajectory-profile-present" in gate_ids
+            )
+            if "trajectory-profile-present" not in gate_ids:
+                spec["trajectory_validity"] = "unavailable"
+        handle = self.make_campaign_from_specs(
+            specs,
+            replacements=replacements,
+        )
+        output, _, sink = self.open_sink("slot-local-trajectory")
+        attestation = verifier_b.verify_and_build_attestation(
+            handle,
+            self.make_authorities(),
+            self.make_i2(),
+            sink,
+        )
+        self.assertEqual(attestation.generation, GENERATION)
+        self.assertTrue((output / sink.name).exists())
 
     def test_excluded_or_unknown_leaf_run_is_rejected(self) -> None:
         handle = self.make_campaign_from_specs(
@@ -1629,7 +3392,7 @@ class VerifierBV2Tests(unittest.TestCase):
         output, _, sink = self.open_sink("unknown-leaf-run")
         with self.assertRaisesRegex(
             verifier_b.VerifierContractError,
-            "completed Run set does not exactly match included Runs",
+            "Every excluded Run requires one included replacement",
         ):
             verifier_b.verify_and_build_attestation(
                 handle,
