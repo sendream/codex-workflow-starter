@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–7 complete；Task 7 经三轮 TDD 修复关闭 Schema 分叉、Claim/leaf/Registry 自证和 Sandbox clean-close 来源绑定；原 reviewer 批准，主线程 full 370/370；下一步 Task 8 |
+| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–7 complete；Task 8 初稿与首轮修复分别通过 393/393、403/403，但原 reviewer 和两路 blocker reviewer 证明 Campaign 完整合取、Gate applicability、Authority 语义及 excluded/replacement 仍未闭合；安全勘误和计划已窄修，下一步继续 Task 8 TDD |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -115,6 +115,8 @@
 | task-7-implementation-review | `ac75b3b + f89c082` | block | v2 Trial Schema leaf enum 与 runtime 六类分叉；修正后 review 又发现 2 Critical + 4 Important：单 Gate Claim、自贴 Snapshot、Broker 注入/role、leaf metadata digest、Registry 实现绑定 | 两次多视角范围审核和计划勘误；原实现代理进入 fix round 2 |
 | task-7-fix-round-2-rereview | `0162160` | block | 原六项主体关闭，但真实 dirty execution 可被等值 clean copy 替换后获得 Snapshot/Gate 证据；证据还可能先于 Sandbox close failure 形成 | 两阶段 Pending capture 与 Session-issued execution/clean-close 进入 fix round 3 |
 | task-7-fix-round-3-rereview | `a1f67d0` | approve | exact execution + private seal、Pending Snapshot、SessionCloseFact、closed-clean finalization 与所有 close failure 均闭合；focused 88/88、主线程 full 370/370 | Task 7 complete；进入 Task 8 |
+| task-8-implementation-review | `b51a0d1` | block | 2 Critical + 4 Important：部分 Run/空 trajectory 自证、Closure parity、Predicate/I2/Claim identity 漂移；独立快照 full 393/393 仍未覆盖这些语义漏洞 | 原实现代理按真实 RED 修复 |
+| task-8-fix-round-1-rereview | `cfdc9dd` | block | 原六项主体关闭，但任意单 Run/Gate、`killed=false`、revoked v2、placeholder Runtime 仍可 Attest；Policy 无 Gate applicability，合法 excluded/replacement 被误挡 | 两路多 Agent blocker review 后窄修 Hardening §3.2.4/§5.7/§7.4 与 Tasks 8–10；继续 Task 8 TDD |
 
 ## Final Evidence Ledger
 
@@ -130,4 +132,4 @@
 
 ## Next Action
 
-按已批准计划以 TDD 实施 Task 8 的独立 Verifier B、held-root Closure 重建与非循环 Attestation；Tasks 0–7 已完成，Phase 1B 和模型 Trial 继续禁止。
+按 2026-07-27 Campaign 勘误继续 Task 8 TDD：冻结 logical slot applicability、六个 Generation Gate、Authority 语义闭包和 excluded/replacement Run 代数；Tasks 0–7 已完成，Task 9 继续阻塞，Phase 1B 和模型 Trial 继续禁止。

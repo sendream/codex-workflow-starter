@@ -8,7 +8,7 @@
 - Phase 1A v2 implementation: `task-8-verifier-b`
 - Phase 1B: `blocked`
 - Model calls: `0`
-- Next Action: Task 7 已在 `a1f67d0` 完成并通过原 reviewer 终审；按 TDD 实施 Task 8 独立 Verifier B 与非循环 Attestation。
+- Next Action: 按 2026-07-27 Campaign 勘误继续 Task 8 TDD，关闭完整合取、Gate applicability、Authority 语义和 excluded/replacement；Task 9 继续阻塞。
 
 ## Workflow Trace
 
@@ -22,7 +22,7 @@
 | plan_self_review | pass | 14 组规格覆盖、placeholder、destructive command 和接口依赖检查 |
 | repository_validation | pass | `.agent-state/runs/20260726-phase1a-hardening-plan-selfcheck/manifest.json` |
 | execution_selection | pass | 用户选择方案 1：subagent-driven development |
-| implementation | in_progress | Tasks 0–7 complete；Task 7 fix round 3 后 focused 88/88、主线程 full 370/370，原 reviewer APPROVED；进入 Task 8 |
+| implementation | in_progress | Tasks 0–7 complete；Task 8 初稿 `b51a0d1` 与首修 `cfdc9dd` 均被原 reviewer 阻塞；两路多 Agent blocker review 已完成并沉淀窄规格勘误，继续 Task 8 TDD |
 | local_commit | authorized | 仅计划内本地检查点 commit |
 | push | prohibited | 需要用户后续单独授权 |
 
@@ -30,13 +30,13 @@
 
 | path | change | reason |
 |---|---|---|
-| `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | update | 原 12 Tasks 加 Task 4A，共 13 个 TDD 任务单元 |
-| `docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md` | clarify | 明确 post-Suite I2 经 `VerifiedGenerationResult` 传递绑定到六字段 Attestation |
+| `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` | update | 原 12 Tasks 加 Task 4A，共 13 个 TDD 任务单元；补 Tasks 8–10 Campaign/Mutation/v2 Crosswalk 修订 |
+| `docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md` | clarify | 明确 post-Suite I2 传递绑定，并补 pre-Suite logical slots、Generation Gate、Authority 与 replacement 合同 |
 | `.agents/tasks/20260726-harness-phase1a-hardening/` | add archive | 保存上一设计任务的参考历史 |
 | `task_plan.md` | replace active state | 新 plan-only Requirement/Scenario/Verification |
 | `findings.md` | replace active findings | 合并审核判断、实施决策和剩余风险 |
 | `progress.md` | replace active progress | 记录计划产出与未授权边界 |
-| `experiments/generic-harness-benchmark/` | authorized implementation | Tasks 0–7 完成；Tasks 8–11 在逐任务 TDD 与独立审查门后顺序执行 |
+| `experiments/generic-harness-benchmark/` | authorized implementation | Tasks 0–7 完成；Task 8 修复中；Tasks 9–11 在逐任务 TDD 与独立审查门后顺序执行 |
 
 ## Validation
 
@@ -101,13 +101,17 @@
 | Task 7 fix round 2 | needs-fixes | `0162160`；25+1 RED 关闭原六项，focused 22/22、full 366/366；scoped review 发现 execution copy 与 close 时序来源缺口 |
 | Task 7 fix round 3 | pass | `a1f67d0`；exact issuance seal、Pending/CloseFact/closed-clean RED→GREEN；focused 88/88、implementer full 370/370、主线程 full 370/370 |
 | Task 7 scoped re-review | pass | 原 reviewer 重放 execution copy、cross-session、mutation 与全部 close failure；无 Critical/Important，最终 APPROVED |
+| Task 8 implementation | needs-fixes | `b51a0d1`；focused 23/23、独立快照 full 393/393；review 发现部分 Run/空 trajectory 自证及 Closure/Predicate/I2/Claim identity 漂移 |
+| Task 8 fix round 1 | needs-fixes | `cfdc9dd`；focused 33/33、full 403/403；review 仍复现单 Run/任意 Gate、未杀死 Mutation、revoked v2、placeholder Runtime 可 Attest，并发现 applicability 与 excluded/replacement 合同缺口 |
+| Task 8 blocker multi-agent review | pass | Assurance 与 scope/cost 两路一致：Task 4A 不变；不新增 leaf/Authority/Schema/DSL；用 Policy logical slots、B-owned Generation Gates、Authority exact semantics 和 replacement Run 代数窄修 |
+| Task 8 campaign amendment | pass | Hardening §3.2.4/§5.7/§7.4/§9.1.1 与计划 Tasks 8–10 已同步；下一步按 reviewer RED 矩阵实现 |
 
 ## Requirement Reconciliation
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
 | P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Tasks 0、2、3 complete，Fresh Executor 及 residual history 经独立复审通过 | satisfied-through-task-3 |
-| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–7 完成；Authority、Host Fact、Critical Oracle、raw leaf 与 Evaluator A 已复核，Verifier B/Attestation 由 Task 8 完成 | in-progress-task-8 |
+| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–7 完成；Task 8 需按 Campaign 勘误关闭 Authority/Generation Gate/applicability/replacement 后才可完成 | in-progress-task-8 |
 | P7 | 保持低税、后置平台和 Phase 1B | 边界持续生效 | enforced |
 | P8 | TDD、文件、接口、命令、预期、commit | 方案 1 已启动 | implementation-in-progress |
 
@@ -129,7 +133,7 @@
 |---|---|
 | Required assessment | yes |
 | Trigger decision | assessment-only |
-| Reason | Task 7 已按 SDD 完成三轮修复和原 Reviewer 终审；当前转入 Task 8，正式 Reviewer 将在其实现 diff 产生后启动 |
+| Reason | Task 8 原 Reviewer 已两轮阻塞并给出可复现 finding；两路 blocker reviewer 已完成协议收敛，修复后仍由原 Reviewer scoped re-review |
 | Authorization scope | task |
 | Authorization source | user message: 选择方案1 |
 | Start required | no |

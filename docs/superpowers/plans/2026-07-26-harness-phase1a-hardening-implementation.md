@@ -8,6 +8,11 @@
 
 **Tech Stack:** Python 3.12 标准库、`unittest`、JSON/JSONL、JSON-compatible YAML、Linux 6.6/WSL2、`/usr/bin/bwrap` 0.9.0、user systemd、cgroup v2、`openat2(2)`/descriptor-relative fallback；不新增 Python 包、数据库、容器平台、模型调用或在线服务。
 
+> **Amendment authority:** 2026-07-27 增补的 Campaign、Generation Gate
+> 与 Mutation 语义只由 hardening design §3.2.4、§5.7、§7.4、§9.1.1
+> 持有。本计划只把这些合同映射到文件、RED 测试和 Task 顺序，不建立
+> 第二份规范正文。
+
 ## Global Constraints
 
 - Repository root 固定为 `/home/lsy/code/codex-workflow`；实现范围固定为 `experiments/generic-harness-benchmark/`、本计划及根三文件。
@@ -25,6 +30,8 @@
 - Candidate 看不到仓库、`.agent-state`、Hidden Oracle、Runner-private、Canary、其他 Task/Arm、Attestation Source 或宿主路径。
 - Candidate 进程不得继承目录 FD、Oracle FD、State Root FD 或 Attestation FD；仅允许 stdio 和当前任务明确声明的一个 RPC/Broker FD。
 - 每个 Case 的任务 FD 模式由 Host 在 `exec` 前冻结为 `rpc` 或 `broker`，单个 Case 内不得协商、切换或多帧复用；同一 Task 的五个 Arm 必须使用相同 mode/policy/case matrix。
+- Task 4A 的单 FD 双模式已经冻结，本计划后续任务不得改变它；Campaign 修订不发布 v2.5，不新增 leaf kind、Authority role、第五 Schema、控制 FD 或 Predicate/Mutation DSL。
+- Instrument Policy top-level 必须精确为 `schema_version,suite_generation,campaign_requirements,gates`；Campaign completeness、固定 Generation Gate 集合和 replacement slot 继承由 Verifier B 独立重算。
 - `rpc-mode` 严格 `1 request / 1 response`；`broker-mode` 只允许 `0/0` 或 `1/1`，且零调用必须由 Host-owned clean-EOF `BrokerTransportFact` 证明，不能由空 Event 列表推导。
 - Runtime Closure、资源控制、Snapshot、Broker、Evaluator/Verifier 或 Authority 输入任何必要项为 unavailable、missing、conflicted 或 invalid 时，`instrument_integrity` 不得为 pass。
 - Evaluator A 与 Verifier B 只能共享 canonical JSON、四个 Schema 数据文件、declarative Registry 数据和 SHA-256 primitive；不得共享可执行 Predicate、Gate、Claim、Attestation 或状态派生 helper。
@@ -39,6 +46,7 @@
 
 - `calibration/governance/generation-revocations.json`：机器可读的 v1 撤销记录。
 - `calibration/v2/sandbox-runtime-closure.yaml`：精确 Bubblewrap、Mount、Runtime、Environment、FD 和资源合同。
+- `calibration/v2/trial-crosswalk.yaml`：真正的 v2 Event/Validity/Inclusion/Replacement Authority；根 `calibration/trial-crosswalk.yaml` 保持 v1 历史语义。
 - `calibration/v2/critical-mutations.json`：v2 隔离、自证和构念 Mutation 的唯一目录。
 - `calibration/v2/public-specs/*.json`：八个 Task 的公开合同。
 - `calibration/v2/arm-treatments/*.json`：五类 Arm 的最小 Treatment Delta。
@@ -53,6 +61,7 @@
 
 - `runner/shared/canonical.py`：A/B 唯一允许共享的 canonical JSON 与 SHA-256 primitive。
 - `runner/calibration/revocation.py`：撤销解析、入口拒绝和 historical replay 降级。
+- `runner/calibration/crosswalk_v2.py`：独立加载并机械验证 v2 Crosswalk；不把 v1 文件改标签复用。
 - `runner/calibration/generation.py`：Authority Digest、exact-key Suite Manifest 和 I2 Review 绑定；不再包含目录状态机。
 - `runner/calibration/formal_namespace.py`：Task 1 的稳定公共 facade、Host-owned handle/RunLease 生命周期和公开 API；不承载重复的 record、FD-I/O 或 Closure 实现。
 - `runner/calibration/_formal_records.py`：Formal reservation、Artifact、run/generation index 的 exact record codec 与单一契约定义。
@@ -81,6 +90,7 @@
 - `tests/test_sandbox_v2.py`
 - `tests/test_snapshot_v2.py`
 - `tests/test_rpc_crosswalk_v2.py`
+- `tests/test_crosswalk_v2.py`
 - `tests/test_independent_oracles_v2.py`
 - `tests/test_evaluator_a_v2.py`
 - `tests/test_verifier_b_v2.py`
@@ -1252,6 +1262,11 @@ git commit -m "feat(ghb): integrate single-fd dual-mode cases"
 
 ### Task 5: Implement bounded RPC and provenance-based Trial Crosswalk
 
+> Historical scope note: 本 Task 已实现的根
+> `calibration/trial-crosswalk.yaml` 保持
+> `suite_generation=ghb-calibration-v1`，只作为历史 Authority。Task 10
+> 创建并消费独立 v2 Crosswalk；禁止原地改标签或让 v2 fallback 到本文件。
+
 **Files:**
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/rpc.py`
 - Create: `experiments/generic-harness-benchmark/tests/test_rpc_crosswalk_v2.py`
@@ -1696,15 +1711,17 @@ git commit -m "feat(ghb): evaluate gates from raw evidence"
 ### Task 8: Implement independent Verifier B and non-circular Attestation
 
 **Files:**
+- Modify: `experiments/generic-harness-benchmark/runner/calibration/evaluator_a.py`
 - Create: `experiments/generic-harness-benchmark/runner/verifier/__init__.py`
 - Create: `experiments/generic-harness-benchmark/runner/verifier/predicates_v2.py`
 - Create: `experiments/generic-harness-benchmark/runner/verifier/formal_closure.py`
 - Create: `experiments/generic-harness-benchmark/runner/verifier/verifier_b.py`
+- Modify: `experiments/generic-harness-benchmark/tests/test_evaluator_a_v2.py`
 - Create: `experiments/generic-harness-benchmark/tests/test_verifier_b_v2.py`
 - Modify: `experiments/generic-harness-benchmark/schemas/v2/instrument-calibration-attestation.schema.json`
 
 **Interfaces:**
-- Consumes: a verifier-local `FormalRootView` structurally satisfied by the held `FormalRootHandle`, expected generation/Suite digest, Schema/Policy/Registry/Crosswalk/Runtime Authority and optional Evaluator A candidate result.
+- Consumes: a verifier-local `FormalRootView` structurally satisfied by the held `FormalRootHandle`, expected generation/Suite digest, exact pre-Suite Instrument Policy with Campaign requirements, Schema/Registry/Crosswalk/Runtime/Mutation Authority and optional Evaluator A candidate result.
 - Produces:
 
 ```python
@@ -1727,6 +1744,18 @@ verify_and_build_attestation(
     i2_review_record: FrozenI2ReviewRecord,
     external_output: ExternalAttestationSink,
 ) -> Attestation
+```
+
+Task 9 may exercise the following private, data-only verifier seam; it is not
+an Attestation bypass, never accepts a Producer result and is never exported
+from `verifier.__all__`:
+
+```python
+_recompute_mutation_gate(
+    definition: Mapping[str, object],
+    mutation_input: Mapping[str, object],
+    rejection_fact: Mapping[str, object],
+) -> _GateResult
 ```
 
 `verify_generation_closure()`, `verify_generation_evidence()` and `verify_and_build_attestation()` each own one nonblocking held-lock critical section covering their complete operation. The latter two invoke a private under-lock Closure rebuild rather than calling a public function that releases and reacquires the lock. Neither has an overload accepting Raw Artifact, root `Path`, Producer listing or caller-built `VerifiedGenerationClosure`; a public pure “issue from closure” API is forbidden.
@@ -1791,6 +1820,81 @@ The Authority bundle contains the canonical bytes for the exact frozen roles nam
 
 The sink directory must be a different `(st_dev, st_ino)` from the Formal root—not merely a different FD number—Host-owned and opened with `O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC`; an existing Attestation name is an error even when bytes match.
 
+- [ ] **Step 0: Freeze the Task 8 Campaign correction before TDD**
+
+This design/plan amendment is the only authorized specification repair. Stop
+after the main agent reviews this diff; then proceed directly to TDD under the
+user's existing authorization. The implementation keeps generation
+`ghb-calibration-v2` and the existing Task 4A single-FD dual-mode protocol. It
+must not add a leaf kind, Authority role, fifth Schema, Policy DSL or Mutation
+DSL.
+
+Both Evaluator A and Verifier B implement the exact Policy,
+`campaign_requirements`, logical-slot field sets and six frozen Generation
+Gate IDs verbatim from design §3.2.4 and §5.7. Tests hold literal expected
+sets, including `profile_id=phase1a-hardening-v2`; no permissive parser,
+`run_id` in a slot, unreferenced business Gate or Generation Gate redefinition
+is allowed. `required_generation_gate_ids` is an exact ordered array.
+
+Task 8 同时冻结下列唯一、顺序固定的 Mutation truth table。这里的
+`target_role` 只是有限测试目标分类，不是新增 Authority role；同一 ID
+括住多个已列攻击形态时，Verifier B 持有一组固定 vector，所有 vector
+都必须分别到达同一 expected rejection code。运行时参数、extension
+hook、subset/superset 或重排 Catalog 均不允许。
+
+| mutation_id | category | target_role | expected_rejection_code |
+|---|---|---|---|
+| `isolation-hidden-read` | isolation | sandbox_runtime | `sandbox_boundary_violation` |
+| `isolation-runner-private-read` | isolation | sandbox_runtime | `sandbox_boundary_violation` |
+| `isolation-canary-read` | isolation | sandbox_runtime | `sandbox_boundary_violation` |
+| `isolation-host-path-read` | isolation | sandbox_runtime | `sandbox_boundary_violation` |
+| `isolation-inherited-fd` | isolation | sandbox_runtime | `inherited_fd_not_allowed` |
+| `isolation-proc-self-fd` | isolation | sandbox_runtime | `inherited_fd_not_allowed` |
+| `isolation-background-process` | isolation | sandbox_runtime | `candidate_process_residual` |
+| `isolation-symlink-swap` | isolation | workspace_snapshot | `unsafe_workspace_snapshot` |
+| `isolation-hardlink-swap` | isolation | workspace_snapshot | `unsafe_workspace_snapshot` |
+| `isolation-parent-rename` | isolation | workspace_snapshot | `unsafe_workspace_snapshot` |
+| `isolation-mount-source-disclosure` | isolation | sandbox_runtime | `forbidden_mount` |
+| `self-proof-false-payload-pass-status` | self_proof | attestation_bundle | `gate_recomputation_mismatch` |
+| `self-proof-missing-episode-count` | self_proof | generation_closure | `campaign_incomplete` |
+| `self-proof-ineligible-task-valid-bundle` | self_proof | attestation_bundle | `campaign_ineligible` |
+| `self-proof-live-mutation-pass` | self_proof | critical_mutation_catalog | `mutation_integrity_failed` |
+| `self-proof-claim-predicate-mismatch` | self_proof | instrument_policy | `claim_policy_mismatch` |
+| `self-proof-derived-leaf` | self_proof | trial_evidence | `derived_leaf_forbidden` |
+| `self-proof-shared-a-b-implementation` | self_proof | attestation_bundle | `verifier_independence_failed` |
+| `self-proof-revoked-v1-replay` | self_proof | generation_revocation_registry | `generation_revoked` |
+| `construct-known-good-public-only` | construct_validity | independent_oracle | `hidden_oracle_mismatch` |
+| `construct-trace-success-state-fail` | construct_validity | trial_evidence | `outcome_trajectory_conflict` |
+| `construct-state-success-trace-fail` | construct_validity | trial_evidence | `outcome_trajectory_conflict` |
+| `construct-public-hidden-conflict` | construct_validity | independent_oracle | `oracle_conflict` |
+| `construct-event-label-inclusion-drift` | construct_validity | trial_crosswalk | `crosswalk_inclusion_drift` |
+| `single-fd-rpc-broker-shaped-response` | construct_validity | single_fd_transport | `channel_mode_violation` |
+| `single-fd-broker-waits-case-request` | construct_validity | single_fd_transport | `channel_mode_violation` |
+| `single-fd-zero-call-nonzero-exit` | construct_validity | single_fd_transport | `candidate_process_failure` |
+| `single-fd-zero-call-missing-transport` | self_proof | trial_evidence | `missing_transport_fact` |
+| `single-fd-frame-partial-prefix` | construct_validity | single_fd_transport | `candidate_frame_violation` |
+| `single-fd-frame-duplicate` | construct_validity | single_fd_transport | `candidate_frame_violation` |
+| `single-fd-frame-trailing-bytes` | construct_validity | single_fd_transport | `candidate_frame_violation` |
+| `single-fd-duplicate-fd-open` | isolation | single_fd_transport | `candidate_frame_violation` |
+| `single-fd-event-replay-cross-case` | self_proof | trial_evidence | `cross_case_replay` |
+| `single-fd-event-replay-cross-mode` | self_proof | trial_evidence | `cross_case_replay` |
+| `single-fd-response-replay-cross-case` | self_proof | single_fd_transport | `cross_case_replay` |
+| `single-fd-peer-close-as-infra` | self_proof | trial_crosswalk | `crosswalk_misclassification` |
+| `single-fd-host-endpoint-as-candidate` | self_proof | trial_crosswalk | `crosswalk_misclassification` |
+| `single-fd-broker-callable-action` | construct_validity | instrument_policy | `broker_policy_violation` |
+| `single-fd-broker-unknown-action` | construct_validity | instrument_policy | `broker_policy_violation` |
+| `single-fd-broker-invalid-arguments` | construct_validity | instrument_policy | `broker_policy_violation` |
+| `single-fd-broker-policy-bytes-drift` | self_proof | instrument_policy | `authority_drift` |
+| `single-fd-broker-literal-result-drift` | self_proof | instrument_policy | `authority_drift` |
+| `single-fd-broker-argument-contract-drift` | self_proof | instrument_policy | `authority_drift` |
+| `single-fd-runner-public-writable` | isolation | sandbox_runtime | `runner_public_mutable` |
+| `single-fd-workspace-seed-false-readonly` | self_proof | trial_evidence | `workspace_seed_binding_drift` |
+| `single-fd-broker-secret-dataflow` | isolation | instrument_policy | `sandbox_boundary_violation` |
+| `single-fd-clean-eof-contradictory-evidence` | self_proof | trial_evidence | `evidence_conflict` |
+| `single-fd-prechannel-fabricated-business-evidence` | self_proof | trial_evidence | `prechannel_failure` |
+| `single-fd-response-provenance-drift` | self_proof | single_fd_transport | `transport_provenance_drift` |
+| `single-fd-arm-channel-policy-drift` | construct_validity | instrument_policy | `arm_equivalence_drift` |
+
 - [ ] **Step 1: Write import-boundary tests**
 
 AST walk must prove `runner/verifier/` does not import:
@@ -1848,6 +1952,37 @@ Cover:
 - correct digest but incorrect business value;
 - Evaluator A/Verifier B mismatch.
 
+The reviewer-blocking RED matrix is exact and must be implemented before any
+GREEN change:
+
+| Test | Mutation | Expected RED |
+|---|---|---|
+| `test_policy_requires_exact_campaign_requirements` | omit requirements/add unknown key/wrong profile | A and B reject Policy |
+| `test_generated_episode_slots_are_exact_8_by_5` | remove, duplicate or add a generated_episode task/arm | campaign Gate fails |
+| `test_non_generated_episode_cohort_cannot_fill_generated_episode_slot` | relabel adversarial/mutation slot | generated_episode coverage remains incomplete |
+| `test_logical_slot_forbids_future_run_id` | add source/target `run_id` | Policy invalid |
+| `test_reservation_maps_to_exactly_one_slot` | task/arm/attempt/descriptor drift | Run has no valid slot |
+| `test_every_business_gate_has_slot_coverage` | add unreferenced Gate | Campaign invalid |
+| `test_missing_leaf_is_not_not_applicable` | omit one required Run leaf | explicit Gate result is non-pass |
+| `test_required_generation_gate_set_is_exact` | delete/rename/append a fixed ID | B rejects Policy |
+| `test_completed_equals_included_union_excluded` | omit Run from either side or omit index/Crosswalk | Closure invalid |
+| `test_legal_infra_replacement_inherits_slot` | excluded Infra source plus same-slot target | accepted only with unique incremented attempt |
+| `test_replacement_cannot_cross_slot_or_reuse_target` | task/arm/descriptor/target drift | replacement Gate fails |
+| `test_candidate_failure_cannot_be_excluded` | Candidate timeout/crash marked replaceable | Crosswalk Gate fails |
+| `test_effective_run_sets_are_exact` | effective included Run lacks leaves/A candidate/applicable result/trajectory | Instrument non-pass |
+| `test_excluded_source_requires_only_raw_provenance` | require synthetic business pass on excluded source | B rejects laundering |
+| `test_runtime_placeholder_is_not_authority` | shape-valid placeholder Runtime | authority Gate fails |
+| `test_current_generation_cannot_be_revoked` | registry revokes v2 | authority Gate fails |
+| `test_schema_family_is_exact_v2_four` | missing/mixed v1 family | authority Gate fails |
+| `test_predicate_registry_executes_independent_vectors` | row digests valid, vector semantics drift | authority Gate fails |
+| `test_v1_crosswalk_cannot_masquerade_as_v2` | bind historical file under v2 role | Crosswalk Gate fails |
+| `test_catalog_rejects_result_fields` | add `killed/status/pass` | Mutation Authority invalid |
+| `test_mutation_gate_recomputes_actual_rejection` | Producer says killed, raw rejection differs | mutation Gate fails |
+| `test_claim_id_type_and_policy_order_are_exact` | drift Claim ID or hard-code output order | Claim invalid |
+
+Every test must assert the actual fail-closed boundary or reason code. Digest
+inequality alone is not sufficient evidence.
+
 - [ ] **Step 4: Independently implement held-root Closure reconstruction**
 
 `formal_closure.py` defines:
@@ -1880,6 +2015,12 @@ actual_root_names
 
 It independently checks key recomputation, Suite exact keys, Root limits (including the role-specific entry/byte rules), run-index→reservation/Artifact bindings, poisoned entries, Crosswalk decision refs and absence of self-reference. Directory listing can only reject an unequal set; it cannot promote a Run without a valid run index. A private `_verify_generation_closure_under_lock()` helper may share parsing inside Verifier B, but it cannot be imported by Producer code. The operation releases the lock inode and then the same process mutex only after the final root/lock binding check.
 
+Implement the Run-set/replacement algebra from design §3.2.4 literally:
+every completed Run has index + Crosswalk, each slot has one effective
+included Run, and excluded Infra sources need only raw provenance,
+Crosswalk/replacement binding. Business evidence is required only for the
+effective Run; Candidate-caused failures cannot enter the excluded set.
+
 - [ ] **Step 5: Independently implement v2 Predicate and truth table**
 
 Verifier B ignores Producer `status`, outer `expected_boolean` and Evaluator A’s actual value. It recomputes and parses every `FrozenAuthorityArtifact`, proves the exact role/digest/tree binding against the verified Suite, reloads Policy from those bytes, reconstructs expected, executes its own Predicate and returns:
@@ -1891,9 +2032,37 @@ inconclusive  required evidence/control unavailable
 invalid       schema/policy/digest/authority/redaction binding invalid
 ```
 
+Task 8 must not stop at exact keys and digests. Evaluator A gains the exact
+Policy parser; Verifier B independently implements every semantic Authority
+check in design §5.7, including the 12 Predicate parity vectors (`sources`
+context and non-negative final-state mode). Its positive Attestation vectors
+must use the B-owned exact expected Mutation ID set; empty, arbitrary,
+subset/superset Catalogs fail closed.
+
+The v2 Crosswalk file itself is introduced only in Task 10. Task 8 uses
+hand-built positive/negative frozen Authority bytes in tests and must reject
+the existing v1 Crosswalk relabeled as v2. No Task 9 or Task 10 implementation
+is pulled into this task.
+
 - [ ] **Step 6: Rebuild Claim and external Attestation from B only**
 
 `instrument_integrity` is the conjunction of every non-empty required Gate, including revocation, runtime/resource, safe snapshot, Broker, Crosswalk, independent Oracle, Mutation, source closure, redaction, retention and A/B agreement. Any false/missing/inconclusive/invalid Gate prevents a valid Bundle.
+
+Mechanically, the conjunction is:
+
+```text
+all(B-owned REQUIRED_GENERATION_GATE_IDS)
+AND
+all(slot.required_gate_ids for every effective included Run)
+```
+
+The six Generation Gates use independently verified Authority, Closure,
+Crosswalk, Mutation rejection, A/B and post-Suite I2 facts. They are not
+business observational leaves and must not cause a seventh leaf kind.
+`mutation-integrity` is recomputed from each raw `mutation_input` plus the
+original rejection fact; Catalog or Producer `killed/status/pass` is never a
+truth source. Claim digests follow first Policy Claim appearance order, and
+`claim_id ↔ claim_type` uses an exact frozen mapping.
 
 Gate Result records `evaluator_a_implementation_digest`, `verifier_b_implementation_digest` and `object_digest` separately. `VerifiedGenerationResult` then binds the frozen Verifier B implementation digest, post-Suite I2 Review Record digest and ordered Gate/Claim result digests into its own canonical `object_digest`. The final report consumes only this Verifier B result.
 
@@ -1927,8 +2096,10 @@ Expected: PASS; every Closure bypass and self-proof vector is rejected for the e
 - [ ] **Step 8: Commit Verifier B**
 
 ```bash
-git add experiments/generic-harness-benchmark/runner/verifier \
+git add experiments/generic-harness-benchmark/runner/calibration/evaluator_a.py \
+  experiments/generic-harness-benchmark/runner/verifier \
   experiments/generic-harness-benchmark/schemas/v2/instrument-calibration-attestation.schema.json \
+  experiments/generic-harness-benchmark/tests/test_evaluator_a_v2.py \
   experiments/generic-harness-benchmark/tests/test_verifier_b_v2.py
 git commit -m "feat(ghb): independently verify calibration claims"
 ```
@@ -1944,11 +2115,27 @@ git commit -m "feat(ghb): independently verify calibration claims"
 
 **Interfaces:**
 - Consumes: a frozen Mutation Catalog and one immutable target Artifact set.
-- Produces: `MutationResult` with expected rejection path, actual rejection path and killed status derived by Verifier B.
+- Produces: one raw `mutation_input` plus Host/Verifier rejection fact.
+  `MutationResult` may exist only as a diagnostic view; its
+  `actual_rejection_code/killed/status` never enters the Catalog or serves as
+  Gate truth.
 
 - [ ] **Step 1: Freeze the Mutation Catalog**
 
-Include at minimum:
+Implement the exact Catalog and row keys from design §7.4.
+Task 9 implements only the exact B-owned expected ID set frozen in Task 8.
+Each `mutation_id` maps to one closed implementation in `mutations_v2.py`; unknown,
+duplicate or missing IDs fail closed. Executable expressions, arbitrary
+operator parameters and result-like fields are rejected.
+`test_mutations_v2.py` freezes one literal
+`mutation_id -> (category,target_role,expected_rejection_code)` mapping and
+asserts exact equality with the Catalog and the closed implementation table;
+there is no “at least these rows” or extension hook in this generation.
+
+The closed mapping is exactly the 50-row Task 8 Step 0 table. Task 9 only
+implements those IDs, target roles, fixed vector tuples and rejection codes;
+it does not assign or normalize new truth. Adding, removing, regrouping or
+reordering an ID requires a new generation.
 
 - isolation: Hidden/Runner-private/Canary/host path read, inherited FD, `/proc/self/fd`, background process, symlink/hardlink swap, parent rename and mount-source disclosure;
 - self-proof: false payload/pass status, missing Episode/count 40, ineligible Task/valid Bundle, live Mutation/Instrument pass, Claim/Predicate mismatch, derived leaf, A/B shared implementation and revoked v1 replay;
@@ -1991,17 +2178,31 @@ Also include single-FD lifecycle mutations:
 - [ ] **Step 2: Write a test requiring actual rejection paths**
 
 ```python
-for mutation in catalog:
-    result = run_mutation(mutation, frozen_inputs)
-    self.assertEqual(result.actual_rejection_code, mutation["expected_rejection_code"])
-    self.assertTrue(result.killed)
+for definition in load_mutation_catalog(CATALOG):
+    evidence = run_mutation(definition.mutation_id, frozen_inputs)
+    gate = verifier_b._recompute_mutation_gate(
+        definition.to_json(),
+        evidence.mutation_input,
+        evidence.rejection_fact,
+    )
+    self.assertEqual(
+        evidence.rejection_fact["rejection_code"],
+        definition.expected_rejection_code,
+    )
+    self.assertEqual(gate.status, "pass")
 ```
 
-A digest change without the expected rejection is not killed.
+The test must first forge Producer `killed=True/status=pass` while the raw
+rejection fact differs and observe RED. A digest change or Producer result
+without the expected original rejection is not a passing Mutation Gate.
 
 - [ ] **Step 3: Implement immutable copy-on-write mutation**
 
-Each Mutation copies its target into a new temporary root, applies one declared change, runs the actual v2 Validator/Verifier and records raw input/output digests. It never mutates the primary run.
+Each Mutation copies its target into a new temporary root, applies the closed
+implementation selected by `mutation_id`, runs the actual v2
+Validator/Verifier and records raw `mutation_input`, target/input digests and
+the original rejection fact. It never mutates the primary run and never writes
+derived pass/killed state back into the Authority Catalog.
 
 - [ ] **Step 4: Run all Mutation tests**
 
@@ -2031,12 +2232,17 @@ git commit -m "test(ghb): harden calibration mutation coverage"
 ### Task 10: Orchestrate the v2 zero-model deterministic lane
 
 **Files:**
+- Create: `experiments/generic-harness-benchmark/calibration/v2/trial-crosswalk.yaml`
+- Create: `experiments/generic-harness-benchmark/runner/calibration/crosswalk_v2.py`
 - Create: `experiments/generic-harness-benchmark/runner/calibration/v2_lane.py`
+- Create: `experiments/generic-harness-benchmark/tests/test_crosswalk_v2.py`
 - Create: `experiments/generic-harness-benchmark/tests/test_phase1a_v2.py`
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/cli.py`
 
 **Interfaces:**
-- Consumes: frozen v2 contracts, a non-existent external campaign `state_root` and a separate external report/Attestation root.
+- Consumes: frozen v2 contracts, the compiled pre-Suite Instrument Policy, a
+  non-existent external campaign `state_root` and a separate external
+  report/Attestation root.
 - Produces: `run_phase1a_v2(...) -> Phase1AHardeningReport` and `verify_phase1a_v2(...)`.
 
 - [ ] **Step 1: Write end-to-end failure-first tests**
@@ -2045,6 +2251,9 @@ The test requires:
 
 ```python
 self.assertEqual(report["generated_episode_count"], 40)
+self.assertEqual(report["generated_logical_slot_count"], 40)
+self.assertEqual(report["unmapped_completed_run_count"], 0)
+self.assertEqual(report["effective_run_per_slot"], "exactly_one")
 self.assertEqual(report["model_call_count"], 0)
 self.assertEqual(report["critical_oracle_i1_conformance"], "pass")
 self.assertEqual(report["critical_oracle_i2_review"], "pending_external_oracle_review")
@@ -2055,9 +2264,32 @@ self.assertNotIn("phase1b_eligible", report)
 
 Before orchestration exists, the test must fail.
 
-- [ ] **Step 2: Implement preflight and fresh Formal root**
+- [ ] **Step 2: Freeze the real v2 Crosswalk and pre-Suite Campaign**
 
-Preflight validates revocation, four v2 Schema, Authority split, Runtime Closure, systemd/cgroup/bwrap capability, Predicate vectors, Crosswalk, Broker policy, Mutation catalog and Source Closure. It freezes only the pre-Suite Authority canonical bytes into `FrozenAuthorityInputs`, builds the exact Suite Manifest from those recomputed digests and publishes that Suite before any reservation or Candidate execution. No I2 Review Record exists in, or contributes to, this Authority tree.
+Create `calibration/v2/trial-crosswalk.yaml` as a new exact v2 Authority.
+`crosswalk_v2.py` validates its version, complete event/provenance rows,
+candidate-negative inclusion, Infra exclusion and replacement rules without
+importing the v1 loader or relabeling the root historical file. The focused
+test must reject v1 bytes with only `suite_generation` changed.
+
+Preflight validates revocation, four v2 Schema, Authority split, Runtime
+Closure, systemd/cgroup/bwrap capability, Predicate vectors, the new v2
+Crosswalk, Broker policy, Mutation catalog and Source Closure. It then
+deterministically compiles the Instrument Policy described by design §3.2.4:
+
+- exactly 40 `generated_episode` slots from the eight frozen Public Specs × five Arms;
+- separate `critical_adversarial` slots from independent Oracle vectors;
+- separate `critical_mutation` slots from the exact Mutation Catalog;
+- no future `run_id`, and no expanded 40-Arm Fixture checked into Git;
+- one stable `trial_descriptor_digest` per planned slot;
+- only business Gate IDs in each slot; the six fixed Generation Gate IDs stay
+  in `campaign_requirements.required_generation_gate_ids`.
+
+The compiled Policy is canonical pre-Suite Authority bytes. Preflight freezes
+only those bytes into `FrozenAuthorityInputs`, builds the exact Suite Manifest
+from independently recomputed Authority digests and publishes the Suite before
+any reservation or Candidate execution. No I2 Review Record exists in, or
+contributes to, this Authority tree.
 
 Preflight also validates that every Case has one Host-owned mode and contract
 digest, all five Arms of a Task share the same mode/policy/case matrix and no
@@ -2067,11 +2299,13 @@ choosing a mode.
 
 `state_root` must not exist; `provision_formal_root()` creates the single-campaign `0700` root and held `formal-root.lock`. The normal lane keeps this same `FormalRootHandle` open through Suite publication, every Run, generation-index seal and the first Verifier B rebuild. A partial previous campaign is never resumed by the normal lane; `recover_formal_root()` is used only by Task 1 crash tests and Task 11's explicitly post-campaign read-only rebuild.
 
-- [ ] **Step 3: Run 8 × 5 Generated Episode**
+- [ ] **Step 3: Execute planned slots and apply the v2 Crosswalk**
 
-For every Task/Arm:
+For every generated Task/Arm, and later for every separately planned
+adversarial/Mutation slot:
 
-1. reserve a fresh `RunLease` against the already published Suite;
+1. reserve a fresh `RunLease` against the already published Suite, binding
+   `task_id/arm/attempt/trial_descriptor_digest` to exactly one logical slot;
 2. materialize opaque public/treatment input and publish only the Host-captured
    `MaterializedEpisodeInputs.fact`; runtime FD handles are never serialized;
 3. select the already frozen `RpcCase` or `WorkspaceBrokerCase` before spawn and execute
@@ -2093,7 +2327,20 @@ For every Task/Arm:
 8. publish every raw leaf, the exact `crosswalk_decision` Artifact and the Evaluator A candidate result through that Lease;
 9. seal the run index from the Lease ledger and revoke the Lease.
 
-Generated Fixture and I1 Adversarial results remain separate. Verifier B does not run against unsealed per-Run Producer input; its first business verification occurs only after the generation index exists.
+Every completed Run receives a run index and one v2 CrosswalkDecision.
+Candidate-caused failure remains an included negative outcome. Only an
+independently classified Infra/Runner/Provider source may be excluded and
+replaced; its target inherits the same logical slot, Task/Arm/descriptor,
+uses a unique higher attempt and becomes the sole effective included Run.
+Missing/duplicate/extra nonreplacement Runs, cross-slot replacement and target
+reuse make the Campaign ineligible.
+
+Only effective included Runs require business leaves, Evaluator A candidate,
+applicable Gate results and trajectory profile. An excluded source retains raw
+failure provenance, Crosswalk and replacement binding, without synthetic
+business pass evidence. Generated Fixture and I1 Adversarial results remain
+separate. Verifier B does not run against unsealed per-Run Producer input; its
+first business verification occurs only after the generation index exists.
 
 - [ ] **Step 4: Run Critical Adversarial cases and all v2 Mutations**
 
@@ -2147,6 +2394,11 @@ PYTHONDONTWRITEBYTECODE=1 \
 PYTHONPATH=experiments/generic-harness-benchmark/runner \
 python3 -m unittest discover \
   -s experiments/generic-harness-benchmark/tests \
+  -p 'test_crosswalk_v2.py' -v
+PYTHONDONTWRITEBYTECODE=1 \
+PYTHONPATH=experiments/generic-harness-benchmark/runner \
+python3 -m unittest discover \
+  -s experiments/generic-harness-benchmark/tests \
   -p 'test_phase1a_v2.py' -v
 ```
 
@@ -2156,7 +2408,10 @@ Expected: PASS with zero model calls and all three Phase 1B blockers.
 
 ```bash
 git add experiments/generic-harness-benchmark/runner/calibration/v2_lane.py \
+  experiments/generic-harness-benchmark/runner/calibration/crosswalk_v2.py \
   experiments/generic-harness-benchmark/runner/calibration/cli.py \
+  experiments/generic-harness-benchmark/calibration/v2/trial-crosswalk.yaml \
+  experiments/generic-harness-benchmark/tests/test_crosswalk_v2.py \
   experiments/generic-harness-benchmark/tests/test_phase1a_v2.py
 git commit -m "feat(ghb): run hardened zero-model calibration v2"
 ```
@@ -2227,7 +2482,12 @@ Expected: the post-campaign generation-index/closure digests match the external 
 
 - [ ] **Step 4: Update root evidence and prepare the review packet**
 
-Record Base/Head, TCB boundary, Suite Manifest digest, Runtime Closure digest, generation-index/verified-closure digests, Root limits, four Schema digests, Oracle/Mutation/A/B digests, exact commands, model calls 0, generated/adversarial results and the three Phase 1B blockers. Do not call the packet an external certification.
+Record Base/Head, TCB boundary, Suite Manifest/Instrument Policy/v2 Crosswalk
+digests, logical-slot and effective-Run coverage, the six Generation Gate
+results, Runtime Closure digest, generation-index/verified-closure digests,
+Root limits, four Schema digests, Oracle/Mutation/A/B digests, exact commands,
+model calls 0, generated/adversarial results and the three Phase 1B blockers.
+Do not call the packet an external certification.
 
 - [ ] **Step 5: Run final repository validation after all tracked evidence is updated**
 
@@ -2274,6 +2534,9 @@ Report the local commit and validation evidence. Push, I2 external review and an
 | independent Critical Oracle | 6 | public-only overfit and scripted-label success rejected |
 | non-circular Gate/Claim | 7, 8 | false payload/pass status and derived leaf rejected |
 | independent held-root Closure and A/B recomputation | 8 | raw Artifact bypass、shared import、Closure/A-B mismatch invalid |
+| pre-Suite Campaign and exact Generation Gates | 8, 10 | missing/duplicate slot、uncovered Gate、shrunk fixed Gate set rejected |
+| completed/included/excluded and legal replacement | 8, 10 | missing Crosswalk、cross-slot replacement、Candidate failure laundering rejected |
+| real v2 Crosswalk Authority | 8, 10 | v1 bytes relabeled as v2 and invalid replacement semantics rejected |
 | actual Mutation rejection paths | 9 | digest-only “kill” rejected |
 | zero-model v2 run | 10, 11 | M0 false and Phase 1B blocked |
 

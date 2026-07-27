@@ -11,6 +11,8 @@
 > 适用范围：只修复 Phase 0–1A 红队发现的隔离、自证和同源真值问题，重新建立零模型 M0 证据。本文不授权 Phase 1B、模型调用、M1、M2、starter-pack 修改、业务项目修改或生产动作。
 >
 > 规范优先级：本文是 v2.4 的窄范围安全勘误。仅在执行隔离、Gate/Attestation、Oracle 独立性、Generation 生命周期和停止门发生冲突时，本文优先于 Calibration-first v2.4、HTEC v2.4 和既有 Phase 0–2 实施计划；其他科学合同仍由 v2.4 原权威持有。既有 v1 实施计划只作历史记录，不再授权后续实现。
+>
+> 2026-07-27 收敛说明：Task 4A 的单 FD、Host 预先冻结 `rpc|broker` 双模式保持不变。本次只补齐 pre-Suite Campaign、Generation Gate、Authority 语义和 replacement 资格合同；不发布 v2.5，不新增 leaf kind、Authority role、第五个 Schema 或 Predicate DSL。
 
 ## 1. 结论
 
@@ -362,6 +364,87 @@ Phase 0–1A 的攻击面固定为 Candidate 和残留 Candidate 进程：它们
 
 真实运行中一旦发生 Hidden、Canary 或 Runner-private 读取，Runner 必须立即停止本 run、清理进程、隔离全部 Artifact、记录 `security_boundary_breach`，并使该正式 generation 不得签发 Attestation；该事件不能作为普通 Mutation pass 或单个 Episode fail 后继续。
 
+### 3.2.4 Pre-Suite Campaign 合同与 Run 代数
+
+Instrument Policy 仍是既有 pre-Suite Authority role，不新增 Authority
+对象。其 top-level exact-key 合同扩展为：
+
+```text
+schema_version
+suite_generation
+campaign_requirements
+gates
+```
+
+`campaign_requirements` 的 exact-key 合同为：
+
+```text
+profile_id = phase1a-hardening-v2
+required_generation_gate_ids
+logical_slots
+```
+
+`required_generation_gate_ids` 必须是顺序也完全相等的 exact ordered
+array，不是集合近似；其顺序与 Verifier B 内置冻结数组一致，不得由
+Producer、Runner 或 Policy 文件删减、追加或重排。`logical_slots` 是 pre-Suite
+逻辑计划，不是未来运行记录；每个元素只允许：
+
+```text
+slot_id
+cohort
+task_id
+arm
+primary_attempt
+trial_descriptor_digest
+required_gate_ids
+```
+
+禁止出现 `run_id`、replacement run id、实际状态、`pass/killed/eligible`
+或运行后摘要。`slot_id` 全局唯一；`cohort` 只允许
+`generated_episode | critical_adversarial | critical_mutation`。初始
+`RunReservation(task_id, arm, attempt, trial_descriptor_digest)` 必须精确映射
+一个 slot 的 `task_id/arm/primary_attempt/trial_descriptor_digest`。合法
+replacement target 继承 source 的 `slot_id/task_id/arm/
+trial_descriptor_digest`，使用唯一新 `run_id`，且 `attempt` 必须相对 source
+严格递增；它不创建新 logical slot。
+
+`generated_episode` cohort 的 `(task_id, arm)` 必须精确覆盖 8 个冻结 Task 与
+`incumbent | known_good | known_bad | no_op | placebo` 的笛卡尔积，共 40
+个唯一 slot。Critical Adversarial 与 Critical Mutation 使用各自 cohort，
+不能替代、增加或重复这 40 个 generated_episode slot。任一缺失、重复、额外
+non-replacement Run、跨 slot replacement 或未映射 Run 都使 Campaign
+无资格；不得通过报告层补写 count 修复。
+
+`gates` 中每个 business Gate 至少被一个 logical slot 的
+`required_gate_ids` 引用。slot 的 `required_gate_ids` 是 business Gate
+applicability 的唯一来源；缺少 leaf 只能产生 `inconclusive/invalid`，
+不能把 Gate 解释为 not-applicable。Generation Gate 只由
+`campaign_requirements.required_generation_gate_ids` 声明并由 Verifier B
+在 generation 层重算一次，不进入 slot，不退化为 Producer 自报的
+per-run pass。
+
+Generation Closure 的 Run 集合关系固定为：
+
+```text
+completed_run_ids = included_run_ids ∪ excluded_run_ids
+included_run_ids ∩ excluded_run_ids = ∅
+```
+
+每个 completed Run 必须具有有效 run index 和唯一 CrosswalkDecision。
+每个 logical slot 最终必须恰好对应一个 effective included Run：没有
+replacement 时为 primary Run；有 replacement 时为唯一 target。只有
+effective included Run 必须具有完整 business leaves、Evaluator A candidate、
+全部 applicable Gate 结果和 trajectory Evidence Profile。合法 excluded
+source 只保留原始执行 provenance、CrosswalkDecision 和 replacement
+binding，不得伪造 business Gate pass。
+
+replacement 只允许独立 Infra/Runner/Provider 故障：source Crosswalk 必须
+明确 `outcome_inclusion=excluded` 且 `replacement_allowed=true`，target
+必须与 source 同 slot、同 Task/Arm/descriptor、attempt 递增且唯一。
+Candidate-caused timeout、crash、resource bloat、非法输出或 Candidate
+诱发的 infra-shaped failure 必须保留为 primary negative outcome，禁止
+进入 excluded/replacement。
+
 ### 3.3 M0 拆分
 
 新报告必须分别记录：
@@ -480,6 +563,11 @@ Host Grader
 状态型 Control Task 由 Host Grader直接检查最终 Workspace Snapshot、Runner-owned Artifact 和审计事件；不在 Hidden Test 进程内导入 Candidate 代码。
 
 #### 4.3.1 单 FD、按 Case 冻结的互斥双模式
+
+§3.2.4 的 Campaign 修订不改变本节协议：一个 Case 仍只继承一个
+Host-owned task FD，且 mode 必须在 `exec` 前冻结为 `rpc` 或 `broker`。
+不得为了 Campaign completeness 再增加控制 FD、模式协商帧、leaf kind、
+Authority role 或新的 Candidate/Oracle 通道。
 
 Phase 1A v2 的 Candidate 最多继承一个非 stdio 的任务能力 FD。该 FD
 由 Host 在 Candidate `exec` 前绑定为下列两种模式之一；模式属于
@@ -846,7 +934,10 @@ Phase 1A 只实现实际有消费者的 Claim：
 
 ### 5.6 Instrument Gate 最小集合
 
-正式 v2 至少具有以下非空 Gate，且每项都必须追溯到叶子 Artifact：
+正式 v2 必须覆盖以下非空检查。per-run business Gate 追溯到 observational
+leaf Artifact；§5.7 的 Generation Gate 追溯到 Verifier B 独立校验的原始
+Authority、Closure、Crosswalk、Mutation rejection、A/B 与 I2 事实。两者
+都不得追溯到 Producer 派生的 pass/status，也不得为此新增 leaf kind：
 
 - episode presence 与 digest closure；
 - task outcome/control endpoint；
@@ -860,6 +951,51 @@ Phase 1A 只实现实际有消费者的 Claim：
 - I1 Oracle conformance 与 I2 Review Record 状态；
 - generation revocation/supersession；
 - A/B independent recomputation agreement。
+
+### 5.7 Generation Gate 与 Authority 语义闭包
+
+Phase 1A v2 的 `required_generation_gate_ids` 由 Verifier B 持有；当前
+generation 的 exact 集合恰好为：
+
+```text
+authority-integrity
+campaign-completeness
+crosswalk-replacement-integrity
+mutation-integrity
+evaluator-verifier-agreement
+post-suite-i2-review
+```
+
+Policy 必须在 `campaign_requirements.required_generation_gate_ids` 中
+逐字声明上述集合；不得删除、改名或缩小其适用 Campaign。其计算规则和
+raw verified inputs 由 Verifier B 持有，Policy `gates` 不得用同名
+business Gate 覆盖它们。`instrument_integrity` 是全部 Generation Gate
+与所有 effective included Run 的 applicable business Gate 的合取。任一
+Generation Gate 缺失，或任一 business Gate 重复、无 slot coverage、
+`fail/inconclusive/invalid`，Instrument Claim 都不得为 pass。
+
+Verifier B 不得把 Authority 的 canonical digest/shape valid 等同于语义
+valid。它必须用独立实现逐项验证：
+
+- Runtime Closure 的真实 executable、mount、environment、FD、resource
+  binding；placeholder 或仅满足 top-level 字段的对象无效；
+- Generation Revocation Registry 中当前 generation 为 active、v1 为
+  revoked；当前 generation 被撤销或 superseded 时无效；
+- Schema Family 精确选择四个 v2 family，并绑定各文件摘要；v1、缺失、
+  重复或混合 family 无效；
+- Predicate Registry 精确覆盖冻结的 12 个 Predicate，并以 Verifier B
+  自己的正、反、边界向量验证其 contract；只核对 row/digest 不够；
+- Trial Crosswalk 必须是独立的 v2 Authority，精确覆盖 v2 event/provenance
+  rows 与 replacement 规则；把历史 v1 Crosswalk 改标签后复用无效；
+- Critical Mutation Catalog 只包含冻结定义与 expected rejection，不得
+  携带 `killed/status/pass/eligible` 或实际结果。
+
+`mutation-integrity` 的实际结果必须由 `mutation_input` 与 Host/Verifier
+捕获的原始拒绝事实重新计算，再与 Catalog 的 expected rejection
+比较；Producer 的 `MutationResult.killed`、外层 status 或摘要不能作为
+Gate 叶子。Evaluator A 与 Verifier B 都解析扩展后的 Instrument Policy，
+但 Campaign completeness、Generation Gate 集合及最终合取必须由
+Verifier B 独立重建。
 
 ## 6. 独立对抗 Oracle
 
@@ -993,6 +1129,44 @@ record_digest
 
 Mutation 必须验证实际拒绝路径或 Claim/Gate 结果，不能只比较摘要是否变化。
 
+### 7.4 Mutation Catalog exact contract
+
+Critical Mutation Catalog 是 pre-Suite data-only Authority，不是结果表或
+可执行 DSL。其 top-level exact-key 合同为：
+
+```text
+schema_version
+suite_generation
+mutations
+```
+
+每个 row 只允许：
+
+```text
+mutation_id
+category
+target_role
+expected_rejection_code
+```
+
+`mutation_id` 全局唯一并映射到 Runner/Verifier 内置的封闭实现；
+`category` 只允许 `isolation | self_proof | construct_validity`；
+`target_role` 必须来自实施计划 Task 8 Step 0 的有限测试目标分类；这些
+分类不是 Suite Authority role。Catalog 不接受调用者代码、自由表达式、
+operator DSL、运行后摘要或
+`actual_rejection_code/killed/status/pass/eligible`。
+
+实施计划 Task 8 Step 0 冻结唯一、顺序固定的
+`mutation_id → (category,target_role,expected_rejection_code)` 表；空
+Catalog、任意子集/超集、重排或未知 ID 均不能到达正向 Attestation
+路径。Task 9 只能实现该表，不得反向分配或改变 ID、粒度和拒绝码。一个
+`mutation_id` 可以拥有计划中明确列出的固定 test-vector tuple，但不能
+接受运行时参数或扩展 hook；每个 vector 仍只实施一个声明变化，并且都
+必须到达该 row 的 expected rejection code。每次运行只把原始
+`mutation_input`、目标摘要和实际拒绝事实写入 evidence；Evaluator A 与
+Verifier B 分别重算 actual/expected 是否一致。Catalog 本身永远不能证明
+Mutation 已被杀死。
+
 ## 8. 规模控制
 
 本轮不以文件行数作为硬 Gate。流程税通过以下指标控制：
@@ -1029,12 +1203,45 @@ Base + Delta、tracked generated Fixture 压缩和 Fixture 物理目录迁移均
 - `bash -n`，仅当修改 Shell 脚本；
 - 源仓库自检；根三文件必须通过高风险 strict migration/consistency 校验。
 
+#### 9.1.1 Reviewer RED 矩阵
+
+以下反例必须先在现实现上得到预期 RED，再实施最小修复；只发生 digest
+变化而未到达指定拒绝路径不算命中：
+
+| RED | 输入变化 | 必须观察到 |
+|---|---|---|
+| Policy shape | 缺少 `campaign_requirements`、增加未知 top-level key | pre-Suite Policy invalid |
+| Generated_episode coverage | 8×5 缺一、重复一或增加 non-replacement Run | `campaign-completeness` fail |
+| Cohort substitution | 用 adversarial/mutation slot 补 generated_episode slot | generated_episode 仍缺失 |
+| Future run binding | logical slot 含 `run_id` 或 reservation 无 slot | Policy/Run binding invalid |
+| Gate applicability | Run 缺 required leaf，Producer 称 not-applicable | Gate `inconclusive/invalid`，不得跳过 |
+| Gate coverage | Policy Gate 未被任何 slot 引用 | Campaign invalid |
+| Required generation Gate | 删除、改名或缩小任一固定 Gate | Policy invalid |
+| Completed algebra | completed 不等于 included∪excluded，或缺 index/Crosswalk | Closure invalid |
+| Legal replacement | 独立 Infra source excluded、同 slot target attempt 递增 | source 可 excluded，target 成为唯一 effective Run |
+| Replacement drift | target 跨 Task/Arm/descriptor、重复 target、attempt 不递增 | replacement invalid |
+| Candidate laundering | Candidate-caused failure 标为 excluded/replaceable | Crosswalk Gate fail |
+| Authority runtime | 使用 placeholder Runtime Closure | `authority-integrity` fail |
+| Authority revocation | 当前 generation revoked/superseded | `authority-integrity` fail |
+| Authority schema | 缺/混用 v1/v2 Schema Family | `authority-integrity` fail |
+| Predicate parity | Registry row 合法但 vector/语义漂移 | `authority-integrity` fail |
+| Crosswalk version | 将历史 v1 Crosswalk 当 v2 Authority | `crosswalk-replacement-integrity` fail |
+| Catalog self-proof | Catalog 含 `killed/status/pass` | Catalog invalid |
+| Mutation self-proof | expected 正确、实际原始拒绝事实不匹配却写 killed | `mutation-integrity` fail |
+| A/B coverage | 某 effective Run 缺 Evaluator candidate 或 applicable Gate | agreement/instrument fail |
+| Claim binding | `claim_id` 与 type 漂移或 Claim 顺序硬编码 | Policy/Claim invalid |
+
 ### 9.2 通过条件
 
 - Public/Candidate 读取 Hidden、Runner-private、宿主路径或 Canary：0；
 - 后台残留可观察 Hidden：0；
 - false Gate 获得 pass：0；
 - 不合格 Task 或未杀死 Mutation 获得 valid Attestation：0；
+- generated logical slots 缺失、重复或多余 non-replacement Run：0；
+- required Generation Gate 缺失/缩小或 business Gate 无 slot coverage：0；
+- completed Run 缺 run index/Crosswalk，或 replacement 跨 slot：0；
+- Candidate-caused failure 被 excluded/replaced：0；
+- placeholder/revoked/v1-as-v2 Authority 通过 Verifier B：0；
 - Generated Fixture 和 Independent Adversarial 结果分栏报告；
 - I1 Independent Critical Oracle 正反例全部按预期；
 - Formal Namespace 内动态 generation/run 子目录：0；
@@ -1076,6 +1283,9 @@ phase1b_blockers = [
 
 ## 10. 明确不做
 
+- 不发布 v2.5；本修订仍属于 `ghb-calibration-v2` 的 pre-Suite 合同修复；
+- 不改变 Task 4A 单 FD 双模式；
+- 不新增 leaf kind、Authority role、第五 Schema 或 Predicate/Mutation DSL；
 - 不调用任何模型；
 - 不实现 Task 13；
 - 不实现 Fixed-model Screen/Formal；
