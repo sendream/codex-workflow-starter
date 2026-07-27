@@ -109,13 +109,15 @@
 | Task 9/10 dependency review | pass | 两路只读预审 + Task 8 实现接口复核一致：50 rows 下冻结 82 vectors；Task 10P 先落真实 Crosswalk/Case-Arm/capacity 合同，再实施 Task 9 |
 | Task 8 fix round 2 | needs-fixes | `28d03a9`；focused 25/25 + 61/61、full 432/432；独立复核仍实际复现 90-Run Attestation、额外 Host root bind，并识别 A status 自报与 source opaque digest |
 | Task 8 semantic-closure review | pass | assurance、scope/cost、合同综合三路完成；采用既有 Policy 内嵌四类 canonical source、B-owned 122-slot/descriptor、exact Runtime argv 与完整 A/B canonical result，不新增 Schema/Authority role/FD/DSL |
+| Task 9A/10P dependency and capacity review | pass | readiness 与 assurance 两路确认 Catalog 循环及 1024-entry 冲突；冻结 `9A→10P→9B` 与 generation-global replacement=1，不新增顶层 Task/Schema/Authority |
+| Task 8 semantic fix round 3 | needs-fixes | `a431fa1`；implementer focused 109/109、full 441/441，主线程 targeted 9/9、full 441/441；两路 scoped review 仍复现 self-consistent Runtime mount 扩权与 Source 内层漂移，进入 P-D22 fix round |
 
 ## Requirement Reconciliation
 
 | check_id | planned | actual | disposition |
 |---|---|---|---|
 | P1–P3 | v1 Task 0、Runtime Closure、Fresh Executor | Tasks 0、2、3 complete，Fresh Executor 及 residual history 经独立复审通过 | satisfied-through-task-3 |
-| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–7 完成；Task 8 需按 P-D20 关闭 source semantics、122-slot、Runtime argv 与 A/B complete result 后才可完成 | in-progress-task-8 |
+| P4–P6 | Authority/Gate/A-B、Generation、Host Evidence | Tasks 1–7 完成；Task 8 需按 P-D20–P-D22 关闭独立 Runtime/Source semantics、122-slot、A/B complete result 与 replacement=1 后才可完成 | in-progress-task-8 |
 | P7 | 保持低税、后置平台和 Phase 1B | 边界持续生效 | enforced |
 | P8 | TDD、文件、接口、命令、预期、commit | 方案 1 已启动 | implementation-in-progress |
 

@@ -78,7 +78,7 @@
 | 5. 更新根三文件 | complete | 当前 plan-only 活动状态 |
 | 6. 计划自审和仓库验证 | complete | 14 组计划自审、strict migration、127 tests、self-check 和 `git diff --check` 通过 |
 | 7. 实施选择 | complete | 用户选择方案 1：subagent-driven development |
-| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–7 complete；Task 8 第三轮复核发现 90-Run Attestation、Runtime argv 扩权、A status 自报与 opaque source digest，正按 P-D20 做语义闭包；随后执行 10P→9→10→11 |
+| 8. Task 0–11 + Task 4A 实施 | in_progress | Tasks 0–7 complete；Task 8 的 `a431fa1` 虽 441/441，但两路 scoped review 仍复现 mount+argv 自洽扩权与 Source 内层语义漂移，正按 P-D22 继续 TDD；后续为 9A→10P→9B→10→11 |
 | 9. Phase 1A v2 零模型报告 | pending | Task 10–11 完成后生成并复核 |
 
 ## Reviewer Assessment
@@ -133,4 +133,4 @@
 
 ## Next Action
 
-继续 Task 8 Step 5A TDD：闭合 exact 122-slot、Policy source Authority、Runtime argv、A/B canonical result 与 graph/schema exactness；复核通过后按 `10P→9→10 remainder→11` 执行，Phase 1B 和模型 Trial 继续禁止。
+继续 Task 8 Step 5A fix round：闭合 Runtime mount/tool exact topology、Source 内层语义、完整 A candidate、组合图输入与全局 122-slot 顺序；复核通过后按 `9A→10P→9B→10 remainder→11` 执行，Phase 1B 和模型 Trial 继续禁止。

@@ -57,6 +57,8 @@
 | P-F46 | 9 字段 CrosswalkDecision 只保存派生结论；若 excluded source 没有同 Run 原始失败事实，Producer 可把 Candidate failure 伪装成 Infra 并获取 replacement，Verifier B 无法独立重算。 | Task 8 Batch 5 RED 设计阻塞；Assurance 与 scope/cost 两路多 Agent 复核 | 不改 Decision/Schema/leaf/Authority；复用 Host-owned negative `process_exit_fact` 普通 Run Artifact，B 按 `raw fact → v2 provenance row → event class → 9-field Decision` 重算；Task 8 手工 Fixture，Task 10 实现 exact Session-issued Producer |
 | P-F47 | 50-row Mutation 表未冻结 row 内 vector，Task 8 又只接受每 Run 一对证据；Task 9 的 Crosswalk/Arm-policy vectors 还依赖 Task 10 才有的真实 Validator，直接执行会造成 subset 自证和 9→10 循环。 | Task 9/10 两路预审 + Task 8 实现者接口复核 | 保持 50 rows/slots，冻结 82 ordered vectors 并在同 Run 逐对重算；把 Task 10 纯 Crosswalk/Case-Arm/capacity 合同拆为 10P 前置，之后再实施 Task 9 |
 | P-F48 | `28d03a9` 虽有 432/432 回归证据，仍可用 `40 generated + 0 critical adversarial + 50 mutation` 签发 Attestation，Runtime 还能夹带 `--ro-bind / /host-root`；B 只比较 A 自报 status，opaque source digest 也无法证明 Case/Arm/Oracle 语义。 | Task 8 assurance、scope/cost 与合同综合三路只读审查；两路实际复现 90-Run Attestation 与扩权 argv | 不新增 Authority role/Schema/FD/DSL；把四类 canonical source 收敛到 Host-only Instrument Policy，B 重建 40+32+50 与 descriptor；Runtime argv exact compile；A 保存完整 canonical result，B 全量重算比较；补 graph/schema exactness |
+| P-F49 | 原顺序 `8→10P→9` 存在 Authority 循环：10P 要消费 50-row Mutation Catalog，而该 Catalog 到 Task 9 才创建；同时“122 个 slot 各可 replacement”仅条目下界就超过 Formal root 的 1024-entry 上限。 | Task 9/10 readiness 与 Assurance 两路独立只读复核；按 reservation/crosswalk/index、82×2 Mutation evidence 和 replacement source 的保守下界重算 | 不新增顶层任务或 Schema：拆成 9A Catalog→10P→9B executor；冻结 generation-global replacement=1，第二次独立 Infra 故障使 generation inconclusive；Task10P 按精确条目/字节公式 fail-closed |
+| P-F50 | `a431fa1` 的 441/441 回归仍无法证明 exact Runtime/Source 语义：攻击者把 Host-root mount 与 argv 一起重编可通过；重算 outer aggregate/descriptor 后，畸形 candidate input、错误 critical gate 等内层 Source 漂移也可通过。A candidate 还少 descriptor/Authority tree/predicate expression，组合图 Predicate 和全局 slot block 顺序存在 A/B 分歧。 | 两路 scoped review 独立复现 `/ -> /host-root`；第二路复现 `critical_gate=false`、`read_hidden_oracle` + 陈旧 inner digest 及 mutation block 前移；主线程复现 extra-root-bind ACCEPTED | Task 8 继续 RED→GREEN：Runtime mount/tool topology 从 binding 独立重建并 exact equality；B 独立解析内层 Source；A candidate 补全显式绑定；A/B 拒绝嵌套缺图和全局顺序漂移 |
 
 ## Decisions
 
@@ -80,8 +82,10 @@
 | P-D16 | Task 7 的 Snapshot 采用 runtime-only 两阶段 `RAN capture → CLOSED-clean finalize`；单 Case 的两类支持 Claim 均 fail-closed，完整正向 Gate 合取只由 Task 8 独立重算。 | 防止把执行复制、后置 close failure 或 A 侧自报变成资格证据，同时不把 Formal 发布和 Attestation 提前到 Evidence 层。 |
 | P-D17 | Task 8 applicability 只进入既有 Instrument Policy 的 `campaign_requirements`，以无未来 `run_id` 的 logical slot 和 reservation descriptor 映射；六个 Generation Gate 由 B 固定，completed/included/excluded/replacement 单独建模。 | 关闭 Producer 缩小合取、空 Gate 真空通过和合法 Infra replacement 被误拒，同时不新增 leaf、Authority、Schema、FD、DSL 或 v2.5。 |
 | P-D18 | replacement provenance 复用既有 `process_exit_fact` 的负向 exact payload，并作为 source Run 的普通 Artifact；CrosswalkDecision 保持 9 字段，Task 10 的 Host builder 不接受调用方自填 failure。 | 同时满足原始 Host 证据、低迁移成本与单 FD/四 Schema/六叶子冻结边界；正常无替换 Campaign 不增加运行税。 |
-| P-D19 | Mutation Campaign 固定 50 logical slots/82 vectors；Task 10P 是 Task 10 的纯合同切片而非新增顶层 Task，执行顺序改为 8→10P→9→10 remainder→11。 | 既逐向量保留真实拒绝证据，又避免 82 个 Run/文件和 Task 9 手工伪造 Crosswalk/Arm 判定；不新增 Schema、Authority、leaf 或模型调用。 |
+| P-D19 | Mutation Campaign 固定 50 logical slots/82 vectors；Task 10P 是 Task 10 的纯合同切片而非新增顶层 Task。原顺序 `8→10P→9` 已由 P-D21 取代。 | 仍保留逐向量真实拒绝证据和 50-slot 低文件税；依赖顺序以后续 P-D21 为准。 |
 | P-D20 | Task 8 的最终语义闭包采用“既有 Policy 内嵌 source authorities + B-owned Case/descriptor/runtime/A-result 重算”，不把 Task 10P 列为新的可信黑盒。 | 摘要闭包只能证明 Producer 声明自洽；把 canonical data-only bytes交给 B 可在不扩展平台对象的前提下证明 Case/Arm/Oracle 与 Sandbox 语义。 |
+| P-D21 | Task 9 拆为 9A/9B checkpoint，执行顺序改为 `8→9A→10P→9B→10→11`；全局 replacement 预算固定为 1。 | 解除 Catalog/Validator 循环；不提高 Formal root 上限，不为罕见 Infra 重跑预留 122 份流程税，并防止选择性重试掩盖不稳定环境。 |
+| P-D22 | “exact argv/source digest”必须解释为对独立冻结语义的精确验证，而不是对调用方同时改写后的声明做自洽检查。 | 同步修改 mount+argv 或 inner+outer digest 会绕过仅做摘要闭包的实现；Verifier B 必须持有独立解析与 expected topology，A/B canonical candidate 必须覆盖规格列出的全部绑定。 |
 
 ## External Evidence Check
 
@@ -93,7 +97,7 @@
 ## Deferred Risks
 
 - Task 1 formal directory layout 暂停：同 UID Host tamper 威胁与无特权目录 API 不相容。
-- Tasks 0–7 已完成；Task 8 第三轮实现 `28d03a9` 仍被 90-Run Attestation、Runtime 扩权 argv、A status 自报与 source opaque digest 阻塞，P-D20 已冻结最小语义闭包，下一步继续 RED→GREEN。
+- Tasks 0–7 已完成；Task 8 的 `a431fa1` 虽有主线程 441/441 复验证据，但 P-F50 的自洽 Runtime/Source 绕过仍阻塞批准，P-D20–P-D22 已冻结修复边界，下一步继续 RED→GREEN。
 - Workspace file-count Host monitor 是本地实验控制，不构成恶意内核或完整 DoS 保证。
 - 四个 Critical Oracle 的 I2 复核仍未发生。
 - Evaluator/Verifier/Sandbox/其余 Task 未获得组织独立审阅，因此全局 M0 固定为 false。

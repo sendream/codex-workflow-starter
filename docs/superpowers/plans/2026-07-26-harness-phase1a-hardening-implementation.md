@@ -1834,7 +1834,11 @@ Both Evaluator A and Verifier B implement the exact Policy,
 Gate IDs verbatim from design §3.2.4 and §5.7. Tests hold literal expected
 sets, including `profile_id=phase1a-hardening-v2`; no permissive parser,
 `run_id` in a slot, unreferenced business Gate or Generation Gate redefinition
-is allowed. `required_generation_gate_ids` is an exact ordered array.
+is allowed. `required_generation_gate_ids` is an exact ordered array;
+`max_replacements_per_generation` is exactly `1`; and
+`source_authorities` is the exact four-group Host-only aggregate from design
+§3.2.5. A second otherwise replaceable failure makes the generation
+inconclusive and cannot create another replacement Run.
 
 Task 8 同时冻结下列唯一、顺序固定的 Mutation truth table。这里的
 `target_role` 只是有限测试目标分类，不是新增 Authority role；同一 ID
@@ -2125,10 +2129,19 @@ only compare Producer-written status lists. Before Step 6, add RED tests for:
   Oracle Case mismatch;
 - Runtime extra bind/flag/setenv/executable, missing `--cap-drop ALL`,
   Suite bwrap/python mismatch, resource/systemd drift;
+- Runtime mount+argv simultaneous drift: extra Host-root bind, changed
+  python/loader/library/stdlib source or type, extra/duplicate mount, changed
+  or extra tool inventory;
+- self-consistent source drift after recomputing outer aggregate and every
+  affected descriptor: malformed candidate input, nested content digest,
+  critical/task kind, setup layout, Arm dependency and Oracle property;
 - fabricated Schema Family digest or Schema bytes;
 - graph Predicate input missing `steps` or `links`;
 - stored A result with changed actual boolean, leaf order, Authority digest,
-  reason, Claim result, object digest or only a forged `status=pass`.
+  predicate expression, trial descriptor, Authority tree, reason, Claim
+  result, object digest or only a forged `status=pass`;
+- global slot-block reorder even when each cohort's internal order remains
+  unchanged.
 
 Keep `source_authorities` inside the existing Host-only Instrument Policy.
 Do not add an Authority role, Schema, leaf kind, FD, DSL or Candidate mount.
@@ -2145,12 +2158,17 @@ Verifier B independently compiles the complete `bwrap_argv` from Runtime
 Closure fields and requires token-for-token equality. It binds Suite
 `bwrap_path/bwrap_digest/python_executable_path/python_executable_digest` to
 the corresponding Runtime records and validates exact resource constants.
+The compiler input is the exact mount topology reconstructed from Runtime
+bindings, never the caller-declared mount list itself; mount and Host-tool
+inventories must equal their frozen expected maps.
 
 Evaluator A gains a canonical full-result serializer. The Formal candidate
 Artifact stores the complete ordered Gate/Claim result plus Run/slot/Suite/
-Policy/Authority bindings. Verifier B rebuilds the A-side canonical values
-from held raw leaves and Authority bytes; `gate_statuses` and `claim_statuses`
-are removed as a trust source.
+Policy/descriptor/Authority-tree bindings and each Gate's predicate
+expression. Verifier B rebuilds the A-side canonical values from held raw
+leaves and Authority bytes; `gate_statuses` and `claim_statuses` are removed
+as a trust source. Both A and B reject missing graph fields even when a graph
+Predicate is nested under a composite expression.
 
 Task 8 may unit-test replacement Crosswalk recomputation with hand-built exact
 raw facts. No public lane Producer exists until Task 10; production
@@ -2224,7 +2242,8 @@ git commit -m "feat(ghb): independently verify calibration claims"
 ### Task 10P: Freeze the Task 10 pure contract slice before Mutations
 
 > Task 10P 是 Task 10 的前置切片，不增加顶层 Task 数。执行顺序固定为
-> `Task 8 → Task 10P → Task 9 → Task 10 remainder → Task 11`。它只解除
+> `Task 8 → Task 9A → Task 10P → Task 9B → Task 10 remainder → Task 11`。
+> Task 9A 只冻结 data-only Catalog，同样不增加顶层 Task 数。10P 只解除
 >真实 Validator 的循环依赖，不运行 zero-model Campaign。
 
 **Files:**
@@ -2236,7 +2255,8 @@ git commit -m "feat(ghb): independently verify calibration claims"
 
 **Interfaces:**
 - Consumes: frozen Public Specs、Arm Treatments、Independent Oracles、
-  Runtime/Policy/Schema/Predicate/Mutation Authority and Formal limits.
+  Runtime/Policy/Schema/Predicate/Task 9A Mutation Authority and Formal
+  limits.
 - Produces: data-only v2 Crosswalk classifier、Case Matrix、Arm-equivalence
   result、the exact existing-Policy `source_authorities` aggregates and
   capacity result.
@@ -2282,8 +2302,11 @@ The Case Matrix is deterministic:
 Aggregate directory Authorities by sorted relative path + canonical file
 digest, never by directory mtime or Producer summary. Before any Run exists,
 mechanically estimate the exact primary Campaign (`40 + 32 + 50 = 122`
-logical slots), the built-in at-most-one replacement per slot envelope and
-per-cohort maximum Artifact/byte demand. If frozen
+logical slots), the generation-global
+`max_replacements_per_generation=1` envelope and per-cohort maximum
+Artifact/byte demand. Use the sole formulas frozen in design §7.5; count all
+82 Mutation vectors rather than averaging by 50 slots, and canonicalize the
+largest legal reservation/run/generation indexes. If frozen
 `FormalNamespaceLimits` cannot hold the envelope, preflight fails; it does not
 silently shrink vectors, adversarial slots or evidence.
 
@@ -2320,17 +2343,28 @@ git commit -m "feat(ghb): freeze v2 campaign preflight contracts"
   `actual_rejection_code/killed/status` never enters the Catalog or serves as
   Gate truth.
 
-- [ ] **Step 1: Freeze the Mutation Catalog**
+- [ ] **Step 1 / Task 9A: Freeze the Mutation Catalog only**
 
 Implement the exact Catalog and row keys from design §7.4.
 Task 9 implements only the exact B-owned expected ID set frozen in Task 8.
-Each `mutation_id` maps to one closed implementation in `mutations_v2.py`; unknown,
-duplicate or missing IDs fail closed. Executable expressions, arbitrary
-operator parameters and result-like fields are rejected.
+At this checkpoint `mutations_v2.py` implements only the exact Catalog loader,
+data type and frozen vector table; it does not implement a mutator, observer
+or result. Unknown, duplicate or missing IDs fail closed. Executable
+expressions, arbitrary operator parameters and result-like fields are
+rejected.
 `test_mutations_v2.py` freezes one literal
 `mutation_id -> (category,target_role,expected_rejection_code)` mapping and
 asserts exact equality with the Catalog and the closed implementation table;
 there is no “at least these rows” or extension hook in this generation.
+
+Commit Task 9A before Task 10P. It creates only the three already listed Task 9
+files and does not consume Crosswalk/Case/Arm preflight.
+
+- [ ] **Step 2 / Task 9B: Implement closed mutators and observers**
+
+Resume only after Task 10P passes. Extend the same implementation and test
+files with the real copy-on-write mutator/observer paths below; do not change
+the committed Catalog bytes or vector table.
 
 The closed mapping is exactly the 50-row Task 8 Step 0 table. Task 9 only
 implements those IDs, target roles, fixed vector tuples and rejection codes;

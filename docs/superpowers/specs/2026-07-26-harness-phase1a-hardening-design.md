@@ -382,6 +382,8 @@ gates
 profile_id = phase1a-hardening-v2
 required_generation_gate_ids
 logical_slots
+max_replacements_per_generation = 1
+source_authorities
 ```
 
 `required_generation_gate_ids` 必须是顺序也完全相等的 exact ordered
@@ -407,6 +409,14 @@ required_gate_ids
 replacement target 继承 source 的 `slot_id/task_id/arm/
 trial_descriptor_digest`，使用唯一新 `run_id`，且 `attempt` 必须相对 source
 严格递增；它不创建新 logical slot。
+
+本 generation 的全局 replacement 预算固定为
+`max_replacements_per_generation=1`。它不是“每个 slot 各一次”的容量承诺：
+任一 slot 最多一个 replacement，且整个 generation 最多一个。第二个独立
+Infra/Runner/Provider 故障仍按原始 Crosswalk 记录，但 generation 必须
+`inconclusive`，不得继续替换、删样本或提高预算。这个低预算同时限制选择性
+重试和 Formal Namespace 流程税；若未来需要更高预算，必须提升 Suite
+generation，不能在运行后调整。
 
 `generated_episode` cohort 的 `(task_id, arm)` 必须精确覆盖 8 个冻结 Task 与
 `incumbent | known_good | known_bad | no_op | placebo` 的笛卡尔积，共 40
@@ -552,7 +562,7 @@ K-O04, K-C02, K-C03, K-C04
 重算；Policy 与 Run Reservation 只能提供待比较值：
 
 ```text
-descriptor_version
+descriptor_version = 1
 cohort
 task_id
 case_id
@@ -564,6 +574,24 @@ independent_oracle_content_digest
 sandbox_contract_digest
 ```
 
+三类 slot 的 ID 与顺序同样冻结：
+
+```text
+generated-<task_id>-<arm>
+  order = K-C01..K-C04,K-O01..K-O04 × incumbent,known_good,known_bad,no_op,placebo
+
+adversarial-<task_id>-<case_kind>-<arm>
+  order = K-O04,K-C02,K-C03,K-C04
+          × positive,negative,isomorphic,adversarial
+          × known_good,known_bad
+
+mutation-<mutation_id>
+  order = frozen 50-row Mutation Catalog order
+```
+
+大小写、分隔符、顺序或 descriptor version 漂移均使
+`campaign-completeness` non-pass。
+
 因此正式 primary Campaign 精确为 `40 + 32 + 50 = 122` logical slots；
 缺失、重复、额外、错 Case/Arm、opaque 任意 descriptor 或 source aggregate
 漂移均使 `campaign-completeness` non-pass。
@@ -572,7 +600,22 @@ Runtime Closure 也必须是 exact closure。Verifier B 从 canonical mount、
 environment、FD、runtime 与 resource 模型独立编译完整 `bwrap_argv`，
 逐 token 比较声明值，并把 Suite 的 bwrap/python path 与 digest 绑定到
 Runtime inventory。额外挂载、额外 `--setenv`、重复目标、命令前缀、
-缺失 `--cap-drop ALL` 或资源字段漂移一律无效。Schema Family row 必须
+缺失 `--cap-drop ALL` 或资源字段漂移一律无效。这里的 mount 真值必须由
+`runtime.python/elf_loader/libraries/stdlib` 反向构造，而不能由声明的
+`mounts` 自己提供：file/tree 项的 source、destination、mount_type、
+readonly、digest 必须逐项相等，另加且只能加入 `/tmp`、`/workspace`、
+`/dev` 三个冻结 writable mount；完整集合和顺序都必须相等。`tools`
+同样精确为当前冻结的 `bubblewrap/ldd/systemd-run` Host 工具集，不能以
+同步修改 argv/mount/tool 声明的方式自洽扩权。
+
+Source Authority 的语义校验也不能止于外层摘要。Verifier B 必须独立校验
+Public Spec、Case candidate input/setup layout/inner content digest、
+critical/task kind、Arm treatment/direct dependencies、Independent Oracle
+vector/properties/independence 及其交叉关系。测试必须在重算 outer aggregate
+和全部受影响 descriptor 后仍拒绝内层语义漂移；只靠陈旧摘要提前失败不算
+覆盖该边界。
+
+Schema Family row 必须
 携带 canonical Schema bytes，Verifier B 重新计算 digest 并与本 generation
 冻结的四个 Schema 摘要比较；仅有格式正确的任意摘要不构成 Authority。
 
@@ -1368,8 +1411,43 @@ Catalog expected 值回填的结果均无效。Verifier B 按实施计划 Task 8
 `trial_descriptor_digest` 必须绑定 `mutation_id + ordered vector_ids`。
 
 Task 9 依赖真实 v2 Crosswalk 和 Case/Arm 等价性 Validator。为避免 Task 9
-用手工标签伪造拒绝事实，Task 10 的纯合同切片 `10P` 必须在 Task 9 前
-落地；10P 不创建 Run、不执行 Candidate、不生成报告或 Attestation。
+用手工标签伪造拒绝事实，同时避免 10P 消费一个尚不存在的 Mutation
+Authority，Task 9 拆为两个不新增顶层编号的 checkpoint：
+
+```text
+Task 9A: 只冻结 50-row/82-vector data-only Catalog
+Task 10P: 消费并独立校验该 Catalog，落地 Crosswalk/Case/Arm/capacity
+Task 9B: 实现真实 mutator/observer
+```
+
+9A 不运行 Mutation、不消费 10P、不生成 Gate/Claim/Attestation；10P
+不得从 Verifier B 私有常量生成或替代 Catalog。
+
+### 7.5 Formal Campaign 容量合同
+
+Task 10P 必须对 primary 122 slots 和全局最多一个 replacement 做最坏包络
+预检。条目数使用唯一公式：
+
+```text
+fixed_entries = 3  # formal-root.lock + Suite + generation index
+effective_run_entries(cohort)
+  = reservation + crosswalk + cohort_artifacts + run_index
+replacement_source_entries
+  = reservation + negative_process_fact + crosswalk + run_index
+
+root_entries
+  = fixed_entries
+  + Σ effective_run_entries(cohort)
+  + replacement_source_entries * max_replacements_per_generation
+```
+
+`cohort_artifacts` 必须由冻结的 40/32/50 Case Matrix 与 82-vector 表逐项计算，
+不得用平均值。字节预算使用同一结构：静态 Authority 使用实际 canonical
+bytes；动态 Artifact 使用其上游冻结限额加固定 canonical JSON envelope；
+reservation/run index/generation index 使用最大合法 ID 和完整引用列表实际
+canonicalize。预检同时证明每个 Artifact 不超过 `max_single_artifact_bytes`、
+总条目不超过 `max_root_entries`、总字节不超过 `max_total_bytes`。精确边界
+允许，少一字节/条目失败；布尔值、负数、溢出或缺少上游限额均 fail-closed。
 
 ## 8. 规模控制
 
