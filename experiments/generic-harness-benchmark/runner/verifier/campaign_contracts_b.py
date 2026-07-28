@@ -207,16 +207,20 @@ def issue_catalog_vector_receipts(
     rows = catalog.get("mutations")
     if not isinstance(rows, list):
         raise CampaignVerifierError("Mutation Catalog is invalid")
+    policy_fields = {
+        "schema_version",
+        "suite_generation",
+        "campaign_requirements",
+        "gates",
+    }
+    if (
+        isinstance(instrument_policy, Mapping)
+        and "source_binding" in instrument_policy
+    ):
+        policy_fields.add("source_binding")
     if (
         not isinstance(instrument_policy, Mapping)
-        or set(instrument_policy)
-        != {
-            "schema_version",
-            "suite_generation",
-            "campaign_requirements",
-            "gates",
-            "source_binding",
-        }
+        or set(instrument_policy) != policy_fields
         or instrument_policy.get("schema_version") != 2
         or instrument_policy.get("suite_generation")
         != "ghb-calibration-v2"
