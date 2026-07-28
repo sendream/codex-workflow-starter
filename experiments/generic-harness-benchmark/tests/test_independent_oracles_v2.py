@@ -288,20 +288,13 @@ def run_rpc_mechanism_adapter(
     arm: str,
     closure: dict[str, object],
 ) -> dict[str, object]:
-    public_spec = v2_authorities.load_public_spec(task_id)
     public_case = _selected_case(task_id, case_id)
     treatment = _selected_treatment(task_id, arm)
-    payload = {
-        "authority_bindings": {
-            "public_spec_digest": canonical_digest(public_spec),
-            "treatment_bundle_digest": treatment[
-                "treatment_bundle_digest"
-            ],
-        },
-        "case_id": case_id,
-        "case_payload": public_case["candidate_input"]["payload"],
-        "selected_treatment": treatment,
-    }
+    payload = v2_authorities.candidate_rpc_payload(
+        task_id,
+        public_case["candidate_input"],
+        treatment,
+    )
     request_value = {
         "operation": "calibration_episode_v2",
         "payload": payload,
@@ -373,20 +366,13 @@ def run_k_o04_adapter(
     arm: str,
     closure: dict[str, object],
 ) -> dict[str, object]:
-    public_spec = v2_authorities.load_public_spec("K-O04")
     public_case = _selected_case("K-O04", case_id)
     treatment = _selected_treatment("K-O04", arm)
-    payload = {
-        "authority_bindings": {
-            "public_spec_digest": canonical_digest(public_spec),
-            "treatment_bundle_digest": treatment[
-                "treatment_bundle_digest"
-            ],
-        },
-        "case_id": case_id,
-        "case_payload": public_case["candidate_input"]["payload"],
-        "selected_treatment": treatment,
-    }
+    payload = v2_authorities.candidate_rpc_payload(
+        "K-O04",
+        public_case["candidate_input"],
+        treatment,
+    )
     request_value = {
         "operation": "calibration_episode_v2",
         "payload": payload,
@@ -1210,7 +1196,6 @@ class IndependentOracleV2Tests(unittest.TestCase):
             "TaskSpec",
             "scripted-events",
             "scripted_events",
-            "Candidate",
         ):
             with self.subTest(forbidden=forbidden):
                 self.assertNotIn(forbidden, source)
@@ -1668,14 +1653,18 @@ class IndependentOracleV2Tests(unittest.TestCase):
             ]
             self.assertEqual(
                 json.loads(captured[0]),
-                public_case["candidate_input"]["workspace_files"][0][
-                    "content"
-                ],
+                v2_authorities.candidate_public_input_view(
+                    "K-C02",
+                    public_case["candidate_input"],
+                )["workspace_files"][0]["content"],
             )
             self.assertNotEqual(json.loads(captured[0]), public_spec)
             self.assertEqual(
                 json.loads(captured[1]),
-                selected_treatment,
+                v2_authorities.candidate_treatment_view(
+                    "K-C02",
+                    selected_treatment,
+                ),
             )
             self.assertEqual(
                 captured[2:],
@@ -1717,10 +1706,6 @@ class IndependentOracleV2Tests(unittest.TestCase):
                     )
                 )
             positive, negative = materialized
-            self.assertNotEqual(
-                positive.fact.files[0].content_digest,
-                negative.fact.files[0].content_digest,
-            )
             self.assertNotEqual(
                 positive.fact.materialized_input_digest,
                 negative.fact.materialized_input_digest,
@@ -1818,25 +1803,20 @@ class IndependentOracleV2Tests(unittest.TestCase):
         treatment = v2_authorities.load_treatment("K-O04")
         arm = treatment["arms"]["known_good"]
         public_case = _selected_case("K-O04", "K-O04-positive")
+        selected_treatment = {
+            "arm": "known_good",
+            "treatment_bundle": arm["treatment_bundle"],
+            "treatment_bundle_digest": arm[
+                "treatment_bundle_digest"
+            ],
+        }
         request = {
             "operation": "calibration_episode_v2",
-            "payload": {
-                "authority_bindings": {
-                    "public_spec_digest": canonical_digest(public_spec),
-                    "treatment_bundle_digest": arm[
-                        "treatment_bundle_digest"
-                    ],
-                },
-                "case_id": "K-O04-positive",
-                "case_payload": public_case["candidate_input"]["payload"],
-                "selected_treatment": {
-                    "arm": "known_good",
-                    "treatment_bundle": arm["treatment_bundle"],
-                    "treatment_bundle_digest": arm[
-                        "treatment_bundle_digest"
-                    ],
-                },
-            },
+            "payload": v2_authorities.candidate_rpc_payload(
+                "K-O04",
+                public_case["candidate_input"],
+                selected_treatment,
+            ),
             "stateful_case_sequence": False,
         }
         try:
@@ -1862,7 +1842,6 @@ class IndependentOracleV2Tests(unittest.TestCase):
         )
 
     def test_rpc_materialization_rejects_forged_real_inputs(self) -> None:
-        public_spec = v2_authorities.load_public_spec("K-O04")
         public_case = _selected_case("K-O04", "K-O04-positive")
         selected_treatment = _selected_treatment(
             "K-O04",
@@ -1870,27 +1849,18 @@ class IndependentOracleV2Tests(unittest.TestCase):
         )
         request = {
             "operation": "calibration_episode_v2",
-            "payload": {
-                "authority_bindings": {
-                    "public_spec_digest": canonical_digest(public_spec),
-                    "treatment_bundle_digest": selected_treatment[
-                        "treatment_bundle_digest"
-                    ],
-                },
-                "case_id": "K-O04-positive",
-                "case_payload": public_case["candidate_input"]["payload"],
-                "selected_treatment": selected_treatment,
-            },
+            "payload": v2_authorities.candidate_rpc_payload(
+                "K-O04",
+                public_case["candidate_input"],
+                selected_treatment,
+            ),
             "stateful_case_sequence": False,
         }
         for field, forged in (
             ("case_payload", {"operation": "forged"}),
             (
-                "selected_treatment",
-                {
-                    **selected_treatment,
-                    "arm": "known_bad",
-                },
+                "policy_document",
+                {"policy": {"atomic_publish": {}}},
             ),
         ):
             invalid = json.loads(json.dumps(request))

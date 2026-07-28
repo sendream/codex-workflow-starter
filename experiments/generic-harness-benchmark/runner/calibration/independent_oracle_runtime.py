@@ -237,15 +237,11 @@ def _request() -> tuple[dict[str, object], object]:
         "treatment_bundle": arm["treatment_bundle"],
         "treatment_bundle_digest": arm["treatment_bundle_digest"],
     }
-    payload = {
-        "authority_bindings": {
-            "public_spec_digest": digest_value(public_spec),
-            "treatment_bundle_digest": arm["treatment_bundle_digest"],
-        },
-        "case_id": "K-O04-positive",
-        "case_payload": cases[0]["candidate_input"]["payload"],
-        "selected_treatment": selected_treatment,
-    }
+    payload = v2_authorities.candidate_rpc_payload(
+        "K-O04",
+        cases[0]["candidate_input"],
+        selected_treatment,
+    )
     request_value = {
         "operation": "calibration_episode_v2",
         "payload": payload,
@@ -286,15 +282,11 @@ def _comparison_case(
         "treatment_bundle": bundle,
         "treatment_bundle_digest": treatment_digest,
     }
-    payload = {
-        "authority_bindings": {
-            "public_spec_digest": digest_value(public_spec),
-            "treatment_bundle_digest": treatment_digest,
-        },
-        "case_id": case_id,
-        "case_payload": cases[0]["candidate_input"]["payload"],
-        "selected_treatment": selected_treatment,
-    }
+    payload = v2_authorities.candidate_rpc_payload(
+        "K-O04",
+        cases[0]["candidate_input"],
+        selected_treatment,
+    )
     request_value = {
         "operation": "calibration_episode_v2",
         "payload": payload,

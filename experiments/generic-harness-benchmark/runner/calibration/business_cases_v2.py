@@ -192,20 +192,13 @@ def _rpc_payload(
     case_id: str,
     arm: str,
 ) -> tuple[dict[str, object], object]:
-    public = v2_authorities.load_public_spec(task_id)
     selected_case = _selected_case(task_id, case_id)
-    treatment = _selected_treatment(task_id, arm)
-    payload = {
-        "authority_bindings": {
-            "public_spec_digest": digest_value(public),
-            "treatment_bundle_digest": treatment[
-                "treatment_bundle_digest"
-            ],
-        },
-        "case_id": case_id,
-        "case_payload": selected_case["candidate_input"]["payload"],
-        "selected_treatment": treatment,
-    }
+    arm_record = v2_authorities.load_treatment(task_id)["arms"][arm]
+    payload = v2_authorities.candidate_rpc_payload(
+        task_id,
+        selected_case["candidate_input"],
+        arm_record,
+    )
     request_value = {
         "operation": "calibration_episode_v2",
         "payload": payload,

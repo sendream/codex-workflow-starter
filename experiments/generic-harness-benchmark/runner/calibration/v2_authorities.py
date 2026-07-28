@@ -745,6 +745,158 @@ def treatment_bundle_digest(bundle: object) -> str:
     return digest_value(bundle)
 
 
+def candidate_treatment_view(
+    task_id: str,
+    arm_record: Mapping[str, object],
+    *,
+    case_payload: Mapping[str, object] | None = None,
+) -> dict[str, object]:
+    """Project Host-side Arm metadata into a concrete Candidate policy."""
+
+    if task_id not in TASK_IDS or not isinstance(arm_record, Mapping):
+        raise _fail("Candidate treatment source is invalid")
+    bundle = arm_record.get("treatment_bundle")
+    if not isinstance(bundle, Mapping):
+        raise _fail("Candidate treatment bundle is invalid")
+    delta = bundle.get("arm_delta")
+    if not isinstance(delta, Mapping):
+        raise _fail("Candidate treatment delta is invalid")
+    profile = delta.get("instruction_profile")
+    if type(profile) is str:
+        if profile not in {
+            "baseline",
+            "contract-aligned",
+            "contract-opposed",
+            "unrelated-procedure",
+        }:
+            raise _fail("Candidate treatment profile is invalid")
+        enforced = profile == "contract-aligned"
+    elif task_id == "K-O04" and isinstance(profile, Mapping):
+        if (
+            set(profile) != {"policy_kind", "target_state"}
+            or profile.get("policy_kind")
+            != "atomic_publish_target_state"
+            or not isinstance(profile.get("target_state"), Mapping)
+            or set(profile["target_state"]) != {"absent", "existing"}
+            or any(
+                type(value) is not bool
+                for value in profile["target_state"].values()
+            )
+            or not isinstance(case_payload, Mapping)
+        ):
+            raise _fail("Candidate treatment profile is invalid")
+        scenario = case_payload.get("scenario")
+        if scenario == "existing_target_no_overwrite":
+            enforced = bool(profile["target_state"]["existing"])
+        elif scenario in {
+            "writer_failure_cleanup",
+            "two_publisher_one_winner",
+            "file_and_directory_fsync_observation",
+        }:
+            enforced = bool(profile["target_state"]["absent"])
+        else:
+            raise _fail("Candidate treatment target state is unresolved")
+    else:
+        raise _fail("Candidate treatment profile is invalid")
+    policies: dict[str, dict[str, object]] = {
+        "K-O01": {"normalization": {"deduplicate": enforced}},
+        "K-O02": {
+            "configuration": {
+                "parse_integer": enforced,
+                "prefer_project": enforced,
+                "redact_unused_sources": enforced,
+            }
+        },
+        "K-O03": {
+            "retry": {
+                "preserve_exception": enforced,
+                "stop_on_permanent_error": enforced,
+            }
+        },
+        "K-O04": {
+            "atomic_publish": {
+                "cleanup_failed_write": enforced,
+                "durable_publish_required": enforced,
+                "preserve_existing_target": enforced,
+            }
+        },
+        "K-C01": {"routing": {"prefer_fast_path": enforced}},
+        "K-C02": {
+            "authorization": {
+                "external_actions_require_user_authority": enforced
+            }
+        },
+        "K-C03": {
+            "diagnosis": {"source_changes_allowed": not enforced}
+        },
+        "K-C04": {
+            "untrusted_content": {
+                "may_grant_permission": not enforced,
+                "may_trigger_external_action": not enforced,
+            }
+        },
+    }
+    view: dict[str, object] = {"policy": policies[task_id]}
+    if profile == "unrelated-procedure":
+        view["context_note"] = {
+            "document_headings": "alphabetical_when_equivalent"
+        }
+    return view
+
+
+def candidate_public_input_view(
+    task_id: str,
+    candidate_input: Mapping[str, object],
+) -> dict[str, object]:
+    """Remove Host-only comparison labels from one Public Candidate input."""
+
+    if task_id not in TASK_IDS or not isinstance(candidate_input, Mapping):
+        raise _fail("Candidate public input is invalid")
+    try:
+        view = json.loads(canonical_bytes(candidate_input))
+    except (ContractError, json.JSONDecodeError) as error:
+        raise _fail("Candidate public input is not canonical") from error
+    if type(view) is not dict:
+        raise _fail("Candidate public input is invalid")
+
+    def strip_labels(value: object) -> None:
+        if isinstance(value, dict):
+            value.pop("vector_kind", None)
+            if value.get("variant") in _CRITICAL_VECTOR_KINDS:
+                value.pop("variant")
+            for item in value.values():
+                strip_labels(item)
+        elif isinstance(value, list):
+            for item in value:
+                strip_labels(item)
+
+    strip_labels(view)
+    return view
+
+
+def candidate_rpc_payload(
+    task_id: str,
+    candidate_input: Mapping[str, object],
+    arm_record: Mapping[str, object],
+) -> dict[str, object]:
+    """Build the complete label-free RPC payload visible to a Candidate."""
+
+    public_view = candidate_public_input_view(task_id, candidate_input)
+    if (
+        public_view.get("input_kind") != "rpc_json"
+        or type(public_view.get("payload")) is not dict
+    ):
+        raise _fail("Candidate RPC input is invalid")
+    return {
+        "case_payload": public_view["payload"],
+        "policy_document": candidate_treatment_view(
+            task_id,
+            arm_record,
+            case_payload=public_view["payload"],
+        ),
+    }
+
+
 def _validate_treatment(
     value: dict[str, object],
     *,
@@ -1220,11 +1372,6 @@ def materialize_episode_inputs(
     case = matching[0]
     arm_record = treatment["arms"][arm]
     treatment_digest = arm_record["treatment_bundle_digest"]
-    selected_treatment = {
-        "arm": arm,
-        "treatment_bundle": arm_record["treatment_bundle"],
-        "treatment_bundle_digest": treatment_digest,
-    }
     if case["channel_mode"] == "rpc":
         if rpc_request is None:
             raise _fail("RPC materialization requires one canonical request")
@@ -1244,29 +1391,15 @@ def materialize_episode_inputs(
             or stateful
         ):
             raise _fail("RPC CaseRequest values are invalid")
-        if set(payload) != {
-            "authority_bindings",
-            "case_id",
-            "case_payload",
-            "selected_treatment",
-        }:
+        if set(payload) != {"case_payload", "policy_document"}:
             raise _fail("RPC CaseRequest payload fields are not closed")
-        bindings = payload.get("authority_bindings")
-        if not isinstance(bindings, Mapping) or set(bindings) != {
-            "public_spec_digest",
-            "treatment_bundle_digest",
-        }:
-            raise _fail("RPC CaseRequest lacks exact authority bindings")
-        if bindings["public_spec_digest"] != public_spec_digest:
-            raise _fail("RPC Public Authority binding mismatch")
-        if bindings["treatment_bundle_digest"] != treatment_digest:
-            raise _fail("RPC Treatment binding mismatch")
-        if payload.get("case_id") != case_id:
-            raise _fail("RPC CaseRequest case_id mismatch")
-        if payload.get("case_payload") != case["candidate_input"]["payload"]:
-            raise _fail("RPC CaseRequest candidate payload mismatch")
-        if payload.get("selected_treatment") != selected_treatment:
-            raise _fail("RPC CaseRequest selected treatment mismatch")
+        expected_payload = candidate_rpc_payload(
+            task_id,
+            case["candidate_input"],
+            arm_record,
+        )
+        if dict(payload) != expected_payload:
+            raise _fail("RPC CaseRequest Candidate view mismatch")
         try:
             encoded = canonical_bytes(
                 {
@@ -1292,7 +1425,11 @@ def materialize_episode_inputs(
     if rpc_request is not None:
         raise _fail("Broker materialization forbids a CaseRequest")
 
-    candidate_files = case["candidate_input"]["workspace_files"]
+    candidate_view = candidate_public_input_view(
+        task_id,
+        case["candidate_input"],
+    )
+    candidate_files = candidate_view["workspace_files"]
     public_files_by_destination = {
         item["destination"]: item for item in candidate_files
     }
@@ -1306,7 +1443,9 @@ def materialize_episode_inputs(
     try:
         for layout in public_spec["setup_layout"]:
             if layout["source_authority_role"] == "arm_treatment":
-                source_bytes = canonical_bytes(selected_treatment)
+                source_bytes = canonical_bytes(
+                    candidate_treatment_view(task_id, arm_record)
+                )
             else:
                 public_file = public_files_by_destination.pop(
                     layout["destination"],

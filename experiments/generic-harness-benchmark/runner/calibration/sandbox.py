@@ -135,49 +135,27 @@ def _validate_request_payload(
     payload: dict[str, object],
 ) -> None:
     if operation == "calibration_episode_v2":
-        if set(payload) != {
-            "authority_bindings",
-            "case_id",
-            "case_payload",
-            "selected_treatment",
-        }:
+        if set(payload) != {"case_payload", "policy_document"}:
             raise _contract_failure(
                 "invalid_case_request",
-                "calibration payload must bind exact authority inputs",
+                "calibration payload must expose only Candidate inputs",
             )
-        bindings = payload["authority_bindings"]
-        case_id = payload["case_id"]
         case_payload = payload["case_payload"]
-        selected_treatment = payload["selected_treatment"]
+        policy_document = payload["policy_document"]
         if (
-            type(bindings) is not dict
-            or set(bindings)
-            != {"public_spec_digest", "treatment_bundle_digest"}
-            or any(
-                type(value) is not str
-                or _DIGEST_RE.fullmatch(value) is None
-                for value in bindings.values()
-            )
-            or type(case_id) is not str
-            or re.fullmatch(r"K-[CO][0-9]{2}-[a-z0-9-]+", case_id) is None
-            or type(case_payload) is not dict
+            type(case_payload) is not dict
             or not case_payload
-            or type(selected_treatment) is not dict
-            or set(selected_treatment)
-            != {
-                "arm",
-                "treatment_bundle",
-                "treatment_bundle_digest",
-            }
-            or type(selected_treatment["arm"]) is not str
-            or not selected_treatment["arm"]
-            or type(selected_treatment["treatment_bundle"]) is not dict
-            or selected_treatment["treatment_bundle_digest"]
-            != bindings["treatment_bundle_digest"]
+            or type(policy_document) is not dict
+            or set(policy_document) not in (
+                {"policy"},
+                {"context_note", "policy"},
+            )
+            or type(policy_document.get("policy")) is not dict
+            or len(policy_document["policy"]) != 1
         ):
             raise _contract_failure(
                 "invalid_case_request",
-                "calibration authority bindings are invalid",
+                "calibration Candidate inputs are invalid",
             )
         return
     empty_operations = {
@@ -569,18 +547,10 @@ class RpcCase:
                 "RpcCase identity, request and input Fact disagree",
             )
         if self.request.operation == "calibration_episode_v2":
-            payload = self.request.payload
-            bindings = payload["authority_bindings"]
-            if (
-                fact.public_spec_digest
-                != bindings["public_spec_digest"]
-                or fact.treatment_bundle_digest
-                != bindings["treatment_bundle_digest"]
-                or fact.case_id != payload["case_id"]
-            ):
+            if fact.case_id != self.identity.case_id:
                 raise _contract_failure(
                     "invalid_rpc_case",
-                    "RpcCase Fact does not bind its authority payload",
+                    "RpcCase Fact does not bind its Host-side Case identity",
                 )
 
     @property

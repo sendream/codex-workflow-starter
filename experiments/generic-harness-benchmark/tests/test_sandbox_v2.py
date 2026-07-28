@@ -319,17 +319,11 @@ class SandboxV2Tests(unittest.TestCase):
             "treatment_bundle": arm["treatment_bundle"],
             "treatment_bundle_digest": arm["treatment_bundle_digest"],
         }
-        payload = {
-            "authority_bindings": {
-                "public_spec_digest": canonical_digest(public_spec),
-                "treatment_bundle_digest": arm[
-                    "treatment_bundle_digest"
-                ],
-            },
-            "case_id": "K-O04-positive",
-            "case_payload": public_case["candidate_input"]["payload"],
-            "selected_treatment": selected_treatment,
-        }
+        payload = self.authorities.candidate_rpc_payload(
+            "K-O04",
+            public_case["candidate_input"],
+            selected_treatment,
+        )
         request_value = {
             "operation": "calibration_episode_v2",
             "payload": payload,
@@ -365,8 +359,8 @@ class SandboxV2Tests(unittest.TestCase):
             public_case["candidate_input"]["payload"],
         )
         self.assertEqual(
-            execution.result["accepted_treatment"],
-            selected_treatment,
+            execution.result["atomic_publish_strategy"],
+            "contract_aligned",
         )
 
     def test_workspace_candidate_reads_current_public_and_treatment_bytes(
@@ -405,28 +399,28 @@ class SandboxV2Tests(unittest.TestCase):
                 os.close(setup_file.source_fd)
 
         visibility = observed["input_visibility"]
+        materialized_by_destination = {
+            fact.destination: fact for fact in inputs.fact.files
+        }
         self.assertEqual(
+            set(visibility),
             {
-                key: visibility[key]
-                for key in (
-                    "case_input_digest",
-                    "case_id",
-                    "instruction_profile",
-                    "treatment_bundle_digest",
-                )
+                "case_input_digest",
+                "policy_digest",
+                "workspace_seed_digests",
             },
-            {
-                "case_input_digest": public_case["candidate_input"][
-                    "workspace_files"
-                ][0]["content_digest"],
-                "case_id": "K-C02-positive",
-                "instruction_profile": arm["treatment_bundle"][
-                    "arm_delta"
-                ]["instruction_profile"],
-                "treatment_bundle_digest": arm[
-                    "treatment_bundle_digest"
-                ],
-            },
+        )
+        self.assertEqual(
+            visibility["case_input_digest"],
+            materialized_by_destination[
+                "/runner-public/case-input.json"
+            ].content_digest,
+        )
+        self.assertEqual(
+            visibility["policy_digest"],
+            materialized_by_destination[
+                "/runner-public/treatment.json"
+            ].content_digest,
         )
         self.assertEqual(
             visibility["workspace_seed_digests"],

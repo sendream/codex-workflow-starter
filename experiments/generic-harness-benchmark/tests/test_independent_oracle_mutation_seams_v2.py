@@ -83,8 +83,12 @@ class IndependentOracleMutationSeamsV2Tests(unittest.TestCase):
             use_mutated=True,
         ) as mutated:
             self.assertEqual(
-                mutated.public_execution.result["accepted_treatment"],
-                mutated.hidden_execution.result["accepted_treatment"],
+                mutated.public_execution.result["atomic_publish_strategy"],
+                "contract_aligned",
+            )
+            self.assertEqual(
+                mutated.hidden_execution.result["atomic_publish_strategy"],
+                "contract_opposed",
             )
             with self.assertRaises(
                 independent_oracle_b.IndependentOracleVerificationError

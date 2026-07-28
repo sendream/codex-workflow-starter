@@ -193,7 +193,6 @@ def _host_observation(
         or set(issued.result)
         != {
             "accepted_case_payload",
-            "accepted_treatment",
             "atomic_publish_strategy",
         }
         or canonical_bytes(issued.result["accepted_case_payload"])
@@ -349,8 +348,6 @@ def _issued_case_observation(
         or issued.accepted_materialized_input_digest
         != materialized_input_digest
         or type(issued.result) is not dict
-        or canonical_bytes(issued.result["accepted_treatment"])
-        != canonical_bytes(selected_treatment)
         or canonical_bytes(issued.result["accepted_case_payload"])
         != canonical_bytes(_frozen_case_payload(case_id))
     ):
