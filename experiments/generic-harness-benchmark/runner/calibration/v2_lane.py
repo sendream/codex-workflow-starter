@@ -866,7 +866,6 @@ Phase1AHardeningReport = dict[str, object]
 _GENERATION = "ghb-calibration-v2"
 _REPORT_NAME = "phase1a-hardening-report.json"
 _BENCHMARK_BASE_COMMIT = "8bfc83e07ddc2554c35fe97a7417be0445bfedb7"
-_BENCHMARK_HEAD_COMMIT = "d358ff174957f9be8f13f567c1e504a58818f59f"
 _SCHEMA_FILES = (
     ("task-manifest", "task-manifest.schema.json"),
     ("trial-evidence", "trial-evidence.schema.json"),
@@ -951,10 +950,16 @@ def _freeze_phase1a_authorities(v2_root: Path) -> _Phase1AAuthorities:
         generation,
         preflight_v2,
         revocation,
+        source_binding_v2,
     )
 
     root = Path(v2_root).resolve()
     benchmark_root = root.parents[1]
+    repository_root = benchmark_root.parents[1]
+    source_binding = source_binding_v2.observe_benchmark_source_binding(
+        repository_root,
+        benchmark_root,
+    )
     contract = preflight_v2.compile_campaign_contract(
         authority_root=root,
         mutation_catalog_path=root / "critical-mutations.json",
@@ -971,6 +976,16 @@ def _freeze_phase1a_authorities(v2_root: Path) -> _Phase1AAuthorities:
         "suite_generation": _GENERATION,
         "campaign_requirements": campaign,
         "gates": _phase1a_business_gates(),
+        "source_binding": {
+            "head_commit": source_binding.head_commit,
+            "implementation_tree_digest": (
+                source_binding.implementation_tree_digest
+            ),
+            "tracked_paths": list(source_binding.tracked_paths),
+            "unrelated_untracked_paths": list(
+                source_binding.unrelated_untracked_paths
+            ),
+        },
     }
     runtime_closure = _json_object(
         root / "sandbox-runtime-closure.yaml",
@@ -1055,7 +1070,7 @@ def _freeze_phase1a_authorities(v2_root: Path) -> _Phase1AAuthorities:
         runtime_closure_digest=digest_value(runtime_closure),
         schema_family_digest=digest_value(schema_family),
         benchmark_base_commit=_BENCHMARK_BASE_COMMIT,
-        benchmark_head_commit=_BENCHMARK_HEAD_COMMIT,
+        benchmark_head_commit=source_binding.head_commit,
         generated_at="2026-07-27T00:00:00Z",
         generator_identity=preflight_v2.SUITE_GENERATOR_IDENTITY,
         bwrap_path=str(bwrap["source"]),
