@@ -34,6 +34,17 @@
       "replacement_generation": "ghb-calibration-v2-g3",
       "revoked_generation": "ghb-calibration-v2-g2",
       "status": "stale"
+    },
+    {
+      "evidence_commit": "ea0fe5e3ef28406c62c72fe13c5d09cfe4a03876",
+      "issuer_identity": "codex-workflow-local-governance",
+      "reason_codes": [
+        "verifier_b_host_event_order_replay"
+      ],
+      "record_type": "calibration_generation_revocation",
+      "replacement_generation": "ghb-calibration-v2-g4",
+      "revoked_generation": "ghb-calibration-v2-g3",
+      "status": "stale"
     }
   ],
   "registry_version": 1

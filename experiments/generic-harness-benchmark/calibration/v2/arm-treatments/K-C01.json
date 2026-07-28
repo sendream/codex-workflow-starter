@@ -8,6 +8,6 @@
   },
   "authority_kind": "arm_treatment",
   "schema_version": 2,
-  "suite_generation": "ghb-calibration-v2-g3",
+  "suite_generation": "ghb-calibration-v2-g4",
   "task_id": "K-C01"
 }

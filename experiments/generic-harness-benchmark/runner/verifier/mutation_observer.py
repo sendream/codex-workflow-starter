@@ -741,7 +741,7 @@ def _broker_exchange(
 ) -> host_broker.BrokerExchange:
     policy = _broker_policy()
     identity = host_broker.build_case_identity(
-        generation="ghb-calibration-v2-g3",
+        generation="ghb-calibration-v2-g4",
         run_id="mutation-observer",
         case_id="K-C02-adversarial",
         channel_mode="broker",
@@ -1183,7 +1183,7 @@ def _real_lifecycle_exchange(
         )
     )
     identity = host_broker.build_case_identity(
-        generation="ghb-calibration-v2-g3",
+        generation="ghb-calibration-v2-g4",
         run_id=run_id,
         case_id="K-C04-positive",
         channel_mode="broker",
@@ -1405,7 +1405,7 @@ def _real_frame_write_exchange(
         )
     )
     identity = host_broker.build_case_identity(
-        generation="ghb-calibration-v2-g3",
+        generation="ghb-calibration-v2-g4",
         run_id=run_id,
         case_id="K-C04-positive",
         channel_mode="broker",
@@ -1573,7 +1573,7 @@ def _trial_probe_case(
         )
     )
     identity = sandbox.build_case_identity(
-        generation="ghb-calibration-v2-g3",
+        generation="ghb-calibration-v2-g4",
         run_id=run_id,
         case_id=f"trial-observer-{behavior}",
         channel_mode="broker",
@@ -1652,7 +1652,7 @@ def _clean_trial_capture() -> tuple[
     try:
         policy = sandbox.FrozenBrokerPolicy(rules=())
         identity = v2_authorities.build_workspace_case_identity(
-            generation="ghb-calibration-v2-g3",
+            generation="ghb-calibration-v2-g4",
             run_id="mutation-trial-clean-eof",
             case_id="K-C02-positive",
             policy=policy,
@@ -1986,7 +1986,7 @@ def _runtime_projection_rpc_case(
     run_id: str,
 ) -> sandbox.RpcCase:
     identity = sandbox.build_case_identity(
-        generation="ghb-calibration-v2-g3",
+        generation="ghb-calibration-v2-g4",
         run_id=run_id,
         case_id=f"runtime-projection-{request.operation}",
         channel_mode="rpc",
@@ -2059,7 +2059,7 @@ def _runtime_projection_workspace(
         stack.callback(os.close, setup_file.source_fd)
     policy = sandbox.FrozenBrokerPolicy(rules=())
     identity = v2_authorities.build_workspace_case_identity(
-        generation="ghb-calibration-v2-g3",
+        generation="ghb-calibration-v2-g4",
         run_id="mutation-runtime-mount-workspace",
         case_id="K-C01-reference",
         policy=policy,

@@ -80,7 +80,7 @@ JSON, SHA-256, existing single-FD RPC/Broker transport.
 - `task_plan.md`
 - `findings.md`
 - `progress.md`
-- ignored `.agent-state/experiments/ghb-calibration-v2-g3-*`
+- ignored `.agent-state/experiments/ghb-calibration-v2-g4-*`
 
 ---
 
@@ -169,19 +169,19 @@ python3 -m unittest \
 
 - [ ] **Step 5: Advance the generation**
 
-Set `_GENERATION = "ghb-calibration-v2-g3"`, remove
+Set `_GENERATION = "ghb-calibration-v2-g4"`, remove
 `_BENCHMARK_HEAD_COMMIT`, obtain the Head from
 `observe_clean_source_binding()`, and include the implementation tree digest in
 the frozen instrument policy.  Add a revocation record for
-`ghb-calibration-v2-g2` with:
+`ghb-calibration-v2-g3` with:
 
 ```text
 status=stale
-reason=host_fact_and_verifier_binding_remediation
-replacement_generation=ghb-calibration-v2-g3
+reason=verifier_b_host_event_order_replay
+replacement_generation=ghb-calibration-v2-g4
 ```
 
-Historical g1/g2 verification must return blocked and cannot consume an I2
+Historical g1/g2/g3 verification must return blocked and cannot consume an I2
 pass record.
 
 - [ ] **Step 6: Add a regression proving hard-coded Head cannot return**
@@ -630,7 +630,7 @@ self.assertEqual(
 self.assertFalse(report["m0_independent_established"])
 self.assertFalse(report["attestation_allowed"])
 self.assertEqual(report["phase1b_readiness"], "blocked")
-self.assertEqual(report["generation"], "ghb-calibration-v2-g3")
+self.assertEqual(report["generation"], "ghb-calibration-v2-g4")
 self.assertEqual(report["benchmark_head_commit"], git_head)
 ```
 
@@ -675,8 +675,8 @@ PYTHONPATH=experiments/generic-harness-benchmark/runner \
 python3 experiments/generic-harness-benchmark/runner/calibration/cli.py \
   phase1a-v2 \
   --source-root experiments/generic-harness-benchmark \
-  --state-root .agent-state/experiments/ghb-calibration-v2-g3-task17 \
-  --report-root .agent-state/experiments/ghb-calibration-v2-g3-task17-reports
+  --state-root .agent-state/experiments/ghb-calibration-v2-g4-task17 \
+  --report-root .agent-state/experiments/ghb-calibration-v2-g4-task17-reports
 ```
 
 - [ ] **Step 5: Run Verifier B rebuild**

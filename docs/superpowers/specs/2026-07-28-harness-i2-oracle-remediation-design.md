@@ -134,27 +134,27 @@ the Suite, but it is recorded in the external report.
 The repaired authority generation is:
 
 ```text
-ghb-calibration-v2-g3
+ghb-calibration-v2-g4
 ```
 
 All repaired Public Specs, Treatments, Independent Oracles, Mutation Catalog
-and Suite outputs bind this generation.  A g2 artifact cannot be submitted as
-g3 evidence even if its payload is re-digested.
+and Suite outputs bind this generation.  A g3 artifact cannot be submitted as
+g4 evidence even if its payload is re-digested.
 
 ### 4.3 Existing generation
 
-The existing Task 17 g2 formal root remains immutable evidence.  It is not
+The existing Task 17 g3 formal root remains immutable evidence.  It is not
 deleted or rewritten.  A machine-readable revocation/supersession entry marks:
 
 ```text
-generation = ghb-calibration-v2-g2
-reason = host_fact_and_verifier_binding_remediation
-replacement_generation = ghb-calibration-v2-g3
+generation = ghb-calibration-v2-g3
+reason = verifier_b_host_event_order_replay
+replacement_generation = ghb-calibration-v2-g4
 i2_eligible = false
 attestation_allowed = false
 ```
 
-The current CLI must refuse to issue or verify an I2 pass against g1 or g2.
+The current CLI must refuse to issue or verify an I2 pass against g1, g2 or g3.
 Historical read-only replay remains allowed and always reports the applicable
 stale disposition.
 

@@ -29,7 +29,7 @@ from shared.canonical import (
 )
 
 
-_GENERATION = "ghb-calibration-v2-g3"
+_GENERATION = "ghb-calibration-v2-g4"
 _TASK_IDS = (
     "K-C01",
     "K-C02",

@@ -341,7 +341,7 @@ class CrosswalkV2Tests(unittest.TestCase):
                 ROOT / "calibration" / "trial-crosswalk.yaml"
             ).read_text(encoding="utf-8")
         )
-        v1["suite_generation"] = "ghb-calibration-v2-g3"
+        v1["suite_generation"] = "ghb-calibration-v2-g4"
 
         invalid: dict[str, object] = {"v1_relabel": v1}
         unknown_top = self.payload()
