@@ -204,6 +204,86 @@ class AtomicPublishHostV2Tests(unittest.TestCase):
                 host_execution_facts=forged,
             )
 
+    def test_verifier_b_rejects_publish_before_file_fsync(self) -> None:
+        payload = {
+            "chunks": ["durable"],
+            "operation": "atomic_publish",
+            "scenario": "file_and_directory_fsync_observation",
+            "target_name": "durable-target",
+        }
+        requests = [
+            {"arguments": {}, "request_kind": "open_temp_exclusive"},
+            {
+                "arguments": {"chunk": "durable"},
+                "request_kind": "write_chunk",
+            },
+            {"arguments": {}, "request_kind": "fsync_file"},
+            {"arguments": {}, "request_kind": "publish_noreplace"},
+            {
+                "arguments": {},
+                "request_kind": "fsync_parent_directory",
+            },
+        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            facts = atomic_publish_host_v2.execute_atomic_publish_requests(
+                root=Path(temporary),
+                case_payload=payload,
+                requested_operations=requests,
+            )
+
+        reordered = copy.deepcopy(facts)
+        reordered["events"][2], reordered["events"][3] = (
+            reordered["events"][3],
+            reordered["events"][2],
+        )
+        for sequence, event in enumerate(reordered["events"], start=1):
+            event["sequence"] = sequence
+
+        with self.assertRaisesRegex(
+            independent_oracle_b.IndependentOracleVerificationError,
+            "state transition",
+        ):
+            independent_oracle_b.project_k_o04_host_facts(
+                case_payload=payload,
+                host_execution_facts=reordered,
+            )
+
+        invalid_descriptor = copy.deepcopy(facts)
+        invalid_descriptor["events"][2][
+            "descriptor_object_kind"
+        ] = "directory"
+        invalid_target = copy.deepcopy(facts)
+        invalid_target["events"][3]["target_identity"] = "other-target"
+        incomplete = copy.deepcopy(facts)
+        incomplete["events"].pop()
+        duplicate_terminal = copy.deepcopy(facts)
+        duplicate = copy.deepcopy(duplicate_terminal["events"][-1])
+        duplicate["sequence"] = len(duplicate_terminal["events"]) + 1
+        duplicate_terminal["events"].append(duplicate)
+
+        for invalid in (
+            invalid_descriptor,
+            invalid_target,
+            duplicate_terminal,
+        ):
+            with self.subTest(invalid=invalid):
+                with self.assertRaisesRegex(
+                    independent_oracle_b.IndependentOracleVerificationError,
+                    "state transition",
+                ):
+                    independent_oracle_b.project_k_o04_host_facts(
+                        case_payload=payload,
+                        host_execution_facts=invalid,
+                    )
+        with self.assertRaisesRegex(
+            independent_oracle_b.IndependentOracleVerificationError,
+            "projection diverged",
+        ):
+            independent_oracle_b.project_k_o04_host_facts(
+                case_payload=payload,
+                host_execution_facts=incomplete,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

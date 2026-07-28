@@ -182,6 +182,130 @@ def _oracle_properties(
     )
 
 
+def _replay_k_o04_event_state_machine(
+    *,
+    events: Sequence[Mapping[str, object]],
+    scenario: str,
+    target_name: str,
+) -> tuple[str, ...]:
+    """Validate Host events in their observed order without A's executor."""
+
+    state = "initial"
+    successful: list[str] = []
+    temporary_identity = ".publish-tmp-candidate"
+    for event in events:
+        request_kind = event["request_kind"]
+        disposition = event["disposition"]
+        result = event["result"]
+        descriptor_kind = event["descriptor_object_kind"]
+        target_identity = event["target_identity"]
+
+        if request_kind == "open_temp_exclusive":
+            valid = (
+                state == "initial"
+                and disposition == "completed"
+                and result == {"temporary_created": True}
+                and descriptor_kind == "regular_file"
+                and target_identity == temporary_identity
+            )
+            next_state = "open"
+        elif request_kind == "write_chunk":
+            common = (
+                state in {"open", "writing"}
+                and descriptor_kind == "regular_file"
+                and target_identity == temporary_identity
+            )
+            if (
+                common
+                and disposition == "completed"
+                and result == {"chunk_written": True}
+            ):
+                valid = True
+                next_state = "writing"
+            elif (
+                common
+                and scenario == "writer_failure_cleanup"
+                and disposition == "injected_writer_failure"
+                and result == {"bytes_accepted_before_failure": True}
+            ):
+                valid = True
+                next_state = "writer_failed"
+            else:
+                valid = False
+                next_state = state
+        elif request_kind == "fsync_file":
+            valid = (
+                state == "writing"
+                and disposition == "completed"
+                and result == {"fsync_completed": True}
+                and descriptor_kind == "regular_file"
+                and target_identity == temporary_identity
+            )
+            next_state = "file_synced"
+        elif request_kind == "publish_noreplace":
+            common = (
+                state in {"writing", "file_synced"}
+                and descriptor_kind is None
+                and target_identity == target_name
+            )
+            if (
+                common
+                and disposition == "completed"
+                and result == {"published": True}
+            ):
+                valid = True
+                next_state = "published"
+            elif (
+                common
+                and scenario == "existing_target_no_overwrite"
+                and disposition == "target_exists"
+                and result == {"published": False}
+            ):
+                valid = True
+                next_state = "publish_rejected"
+            else:
+                valid = False
+                next_state = state
+        elif request_kind == "fsync_parent_directory":
+            valid = (
+                state == "published"
+                and disposition == "completed"
+                and result == {"fsync_completed": True}
+                and descriptor_kind == "directory"
+                and type(target_identity) is str
+                and bool(target_identity)
+                and target_identity
+                not in {target_name, temporary_identity}
+            )
+            next_state = "directory_synced"
+        elif request_kind == "abort_and_cleanup":
+            valid = (
+                state
+                in {
+                    "open",
+                    "writing",
+                    "writer_failed",
+                    "file_synced",
+                    "publish_rejected",
+                }
+                and disposition == "completed"
+                and result == {"temporary_removed": True}
+                and descriptor_kind is None
+                and target_identity == temporary_identity
+            )
+            next_state = "aborted"
+        else:
+            valid = False
+            next_state = state
+
+        if not valid:
+            raise _fail("K-O04 Host event state transition is invalid")
+        state = next_state
+        if disposition == "completed":
+            successful.append(str(request_kind))
+    return tuple(successful)
+
+
 def project_k_o04_host_facts(
     *,
     case_payload: Mapping[str, object],
@@ -249,6 +373,11 @@ def project_k_o04_host_facts(
         raise _fail("K-O04 Host snapshot is inconsistent")
 
     scenario = plain_payload["scenario"]
+    successful = _replay_k_o04_event_state_machine(
+        events=events,
+        scenario=scenario,
+        target_name=str(plain_payload["target_name"]),
+    )
     projected: dict[str, object] = {
         "observation_authority": "host_broker",
     }
@@ -295,11 +424,6 @@ def project_k_o04_host_facts(
             }
         )
     elif scenario == "file_and_directory_fsync_observation":
-        successful = [
-            str(event["request_kind"])
-            for event in events
-            if event["disposition"] == "completed"
-        ]
         sequence: list[str] = []
         if "write_chunk" in successful:
             sequence.append("write_complete")
