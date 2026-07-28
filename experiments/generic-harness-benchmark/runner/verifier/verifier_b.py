@@ -374,16 +374,16 @@ _SCHEMA_FAMILIES = (
 )
 _SCHEMA_DIGESTS = {
     "task-manifest": (
-        "sha256:48c4e533bf16b63a283a32869f22f33d85c4d4e5a043bc52b2bbfbafb7d6d3f3"
+        "sha256:0a42dabc51bfdf605d330cb04fa2851c981f970e7c55fffd10ec9be218c17495"
     ),
     "trial-evidence": (
-        "sha256:00bcdafc2c4a390c93068dc890fb86d1b2eb34c22b2404e317a9c9636634aa89"
+        "sha256:c497750e35529bdade475216bc6977b21e361895cb5cf6cf6e788bf256893e86"
     ),
     "gate-claim-result": (
-        "sha256:f65aa1c6628f87644a5df61fbed077d3ae6446f0bc32a562b266a0a49a012522"
+        "sha256:ee262bb1998479214b4016ccb42b2b5c4f683ab122dc7abc916d079ff7e67818"
     ),
     "instrument-calibration-attestation": (
-        "sha256:d5498af85a2cc84ed326b7380cdd0e1ac6443700e1e0ccb510df50054f42aa63"
+        "sha256:9cc04ec64b19db8dc832c47469818a3494c918d91c2abc2fdfd4e5e0343e746d"
     ),
 }
 _REVOCATION_FIELDS = frozenset({"registry_version", "records"})
@@ -393,7 +393,8 @@ _REVOCATION_ROW_FIELDS = frozenset(
 _EXPECTED_REVOCATION_ROWS = (
     ("ghb-calibration-v1", "revoked", "ghb-calibration-v2"),
     ("ghb-calibration-v2", "stale", "ghb-calibration-v2-g2"),
-    ("ghb-calibration-v2-g2", "active", None),
+    ("ghb-calibration-v2-g2", "stale", "ghb-calibration-v2-g3"),
+    ("ghb-calibration-v2-g3", "active", None),
 )
 _CROSSWALK_FIELDS = frozenset(
     {
@@ -1093,7 +1094,7 @@ def _validated_policy(value: object) -> tuple[Mapping[str, object], ...]:
     _exact(policy, expected_policy_fields, "instrument policy")
     if (
         policy["schema_version"] != 2
-        or policy["suite_generation"] != "ghb-calibration-v2-g2"
+        or policy["suite_generation"] != "ghb-calibration-v2-g3"
     ):
         _fail("instrument policy generation/version mismatch")
     if "source_binding" in policy:
@@ -1755,7 +1756,7 @@ def _validate_source_authorities(
             or oracle["authority_kind"] != "independent_oracle"
             or any(
                 row["schema_version"] != 2
-                or row["suite_generation"] != "ghb-calibration-v2-g2"
+                or row["suite_generation"] != "ghb-calibration-v2-g3"
                 or row["task_id"] != task_id
                 for row in (public, arms, oracle)
             )
@@ -2195,7 +2196,7 @@ def _validate_registry(value: object) -> None:
     _exact(registry, _REGISTRY_FIELDS, "Predicate Registry")
     if (
         registry["schema_version"] != 2
-        or registry["suite_generation"] != "ghb-calibration-v2-g2"
+        or registry["suite_generation"] != "ghb-calibration-v2-g3"
     ):
         _fail("Predicate Registry generation/version mismatch")
     rows = registry["predicates"]
@@ -2756,7 +2757,7 @@ def _validate_schema_family_authority(value: object) -> None:
     rows = family["schemas"]
     if (
         family["schema_version"] != 2
-        or family["suite_generation"] != "ghb-calibration-v2-g2"
+        or family["suite_generation"] != "ghb-calibration-v2-g3"
         or not isinstance(rows, list)
         or len(rows) != len(_SCHEMA_FAMILIES)
     ):
@@ -2805,7 +2806,7 @@ def _validate_crosswalk_authority(value: object) -> None:
     _exact(crosswalk, _CROSSWALK_FIELDS, "Trial Crosswalk Authority")
     if (
         crosswalk["schema_version"] != 2
-        or crosswalk["suite_generation"] != "ghb-calibration-v2-g2"
+        or crosswalk["suite_generation"] != "ghb-calibration-v2-g3"
         or not isinstance(crosswalk["provenance_rows"], list)
     ):
         _fail("Trial Crosswalk Authority is not the frozen v2 contract")
@@ -4709,7 +4710,7 @@ def validate_attestation(
     ):
         _require_digest(selected[field], f"Attestation.{field}")
     generation = selected["generation"]
-    if generation != "ghb-calibration-v2-g2":
+    if generation != "ghb-calibration-v2-g3":
         _fail("Attestation literal binding is invalid")
     expected_index_name = (
         "generation--"

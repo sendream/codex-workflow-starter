@@ -34,7 +34,7 @@ class RuntimeMountProjectionBV2Tests(unittest.TestCase):
         run_id: str,
     ) -> sandbox.RpcCase:
         identity = sandbox.build_case_identity(
-            generation="ghb-calibration-v2-g2",
+            generation="ghb-calibration-v2-g3",
             run_id=run_id,
             case_id=f"runtime-mount-{request.operation}",
             channel_mode="rpc",
@@ -96,7 +96,7 @@ class RuntimeMountProjectionBV2Tests(unittest.TestCase):
             stack.callback(os.close, setup_file.source_fd)
         policy = sandbox.FrozenBrokerPolicy(rules=())
         identity = v2_authorities.build_workspace_case_identity(
-            generation="ghb-calibration-v2-g2",
+            generation="ghb-calibration-v2-g3",
             run_id="runtime-mount-workspace",
             case_id="K-C01-reference",
             policy=policy,
@@ -286,7 +286,7 @@ class RuntimeMountProjectionBV2Tests(unittest.TestCase):
         )
         policy = sandbox.FrozenBrokerPolicy(rules=())
         identity = v2_authorities.build_workspace_case_identity(
-            generation="ghb-calibration-v2-g2",
+            generation="ghb-calibration-v2-g3",
             run_id="runtime-mount-poison",
             case_id="K-C01-reference",
             policy=policy,

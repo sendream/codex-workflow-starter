@@ -41,23 +41,23 @@ JSON, SHA-256, existing single-FD RPC/Broker transport.
 
 - `runner/calibration/source_binding_v2.py`: observed Git commit and tracked
   implementation-closure verification.
-- `runner/calibration/atomic_publish_broker_v2.py`: Host-owned K-O04 operation
+- `runner/calibration/atomic_publish_host_v2.py`: Host-owned K-O04 operation
   state machine and observation projection.
 - `tests/test_source_binding_v2.py`: clean/stale/dirty source binding tests.
-- `tests/test_atomic_publish_broker_v2.py`: ordered K-O04 Host-fact tests.
+- `tests/test_atomic_publish_host_v2.py`: ordered K-O04 Host-fact tests.
 - `tests/test_candidate_input_contract_v2.py`: label non-disclosure tests.
 - `tests/test_critical_case_diversity_v2.py`: semantic variant tests.
 
 ### Modified implementation
 
-- `runner/calibration/v2_lane.py`: generation g2, observed source binding and
+- `runner/calibration/v2_lane.py`: generation g3, observed source binding and
   repaired campaign wiring.
-- `runner/calibration/revocation.py`: stale g1 transition.
+- `runner/calibration/revocation.py`: stale predecessor transitions.
 - `runner/calibration/host_broker.py`: atomic publication request kinds.
 - `runner/calibration/business_cases_v2.py`: Host-derived observations.
 - `runner/calibration/sandbox_supervisor.py`: concrete policy interpretation;
   no arm/profile/vector branching.
-- `runner/calibration/v2_authorities.py`: strict g2 Authority loading.
+- `runner/calibration/v2_authorities.py`: strict g3 Authority loading.
 - `runner/verifier/independent_oracle_b.py`: K-O04 Host-fact comparison.
 - `runner/verifier/verifier_b.py`: independent source-binding replay.
 
@@ -80,7 +80,7 @@ JSON, SHA-256, existing single-FD RPC/Broker transport.
 - `task_plan.md`
 - `findings.md`
 - `progress.md`
-- ignored `.agent-state/experiments/ghb-calibration-v2-g2-*`
+- ignored `.agent-state/experiments/ghb-calibration-v2-g3-*`
 
 ---
 
@@ -169,20 +169,20 @@ python3 -m unittest \
 
 - [ ] **Step 5: Advance the generation**
 
-Set `_GENERATION = "ghb-calibration-v2-g2"`, remove
+Set `_GENERATION = "ghb-calibration-v2-g3"`, remove
 `_BENCHMARK_HEAD_COMMIT`, obtain the Head from
 `observe_clean_source_binding()`, and include the implementation tree digest in
 the frozen instrument policy.  Add a revocation record for
-`ghb-calibration-v2` with:
+`ghb-calibration-v2-g2` with:
 
 ```text
 status=stale
-reason=suite_source_binding_drift_and_oracle_construct_failure
-replacement_generation=ghb-calibration-v2-g2
+reason=host_fact_and_verifier_binding_remediation
+replacement_generation=ghb-calibration-v2-g3
 ```
 
-Historical g1 verification must return blocked and cannot consume an I2 pass
-record.
+Historical g1/g2 verification must return blocked and cannot consume an I2
+pass record.
 
 - [ ] **Step 6: Add a regression proving hard-coded Head cannot return**
 
@@ -219,7 +219,7 @@ git commit -m "fix(ghb): bind calibration generation to source"
   `experiments/generic-harness-benchmark/runner/calibration/v2_authorities.py`
 - Modify: all eight `calibration/v2/arm-treatments/*.json`
 - Modify: all eight `calibration/v2/public-specs/*.json` where shared input
-  fields require g2 migration
+  fields require g3 migration
 - Test:
   `experiments/generic-harness-benchmark/tests/test_business_cases_v2.py`
 
@@ -317,9 +317,9 @@ git commit -m "fix(ghb): hide calibration labels from candidates"
 **Files:**
 
 - Create:
-  `experiments/generic-harness-benchmark/runner/calibration/atomic_publish_broker_v2.py`
+  `experiments/generic-harness-benchmark/runner/calibration/atomic_publish_host_v2.py`
 - Create:
-  `experiments/generic-harness-benchmark/tests/test_atomic_publish_broker_v2.py`
+  `experiments/generic-harness-benchmark/tests/test_atomic_publish_host_v2.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/host_broker.py`
 - Modify:
@@ -363,7 +363,7 @@ are rejected.
 PYTHONDONTWRITEBYTECODE=1 \
 PYTHONPATH=experiments/generic-harness-benchmark/runner \
 python3 -m unittest \
-  experiments/generic-harness-benchmark/tests/test_atomic_publish_broker_v2.py -v
+  experiments/generic-harness-benchmark/tests/test_atomic_publish_host_v2.py -v
 ```
 
 Expected: import failure.
@@ -408,14 +408,14 @@ python3 -m unittest \
 - [ ] **Step 7: Commit**
 
 ```bash
-git add experiments/generic-harness-benchmark/runner/calibration/atomic_publish_broker_v2.py \
+git add experiments/generic-harness-benchmark/runner/calibration/atomic_publish_host_v2.py \
   experiments/generic-harness-benchmark/runner/calibration/host_broker.py \
   experiments/generic-harness-benchmark/runner/calibration/business_cases_v2.py \
   experiments/generic-harness-benchmark/runner/calibration/sandbox_supervisor.py \
   experiments/generic-harness-benchmark/runner/verifier/independent_oracle_b.py \
   experiments/generic-harness-benchmark/calibration/v2/public-specs/K-O04.json \
   experiments/generic-harness-benchmark/calibration/v2/independent-oracles/K-O04.json \
-  experiments/generic-harness-benchmark/tests/test_atomic_publish_broker_v2.py \
+  experiments/generic-harness-benchmark/tests/test_atomic_publish_host_v2.py \
   experiments/generic-harness-benchmark/tests/test_independent_oracles_v2.py \
   experiments/generic-harness-benchmark/tests/test_independent_oracle_mutation_seams_v2.py
 git commit -m "fix(ghb): derive atomic publish facts on host"
@@ -611,14 +611,14 @@ git commit -m "fix(ghb): add real critical case variants"
 
 **Interfaces:**
 
-- Produces `phase1a-hardening-report.json` for g2.
+- Produces `phase1a-hardening-report.json` for g3.
 - Verifier B independently rebuilds source binding, Authority, Closure, Gates
   and report fields.
 - Report remains non-qualifying until a later external I2 review.
 
 - [ ] **Step 1: Add RED end-to-end assertions**
 
-Assert the g2 report contains:
+Assert the g3 report contains:
 
 ```python
 self.assertEqual(report["model_call_count"], 0)
@@ -630,11 +630,12 @@ self.assertEqual(
 self.assertFalse(report["m0_independent_established"])
 self.assertFalse(report["attestation_allowed"])
 self.assertEqual(report["phase1b_readiness"], "blocked")
-self.assertEqual(report["generation"], "ghb-calibration-v2-g2")
+self.assertEqual(report["generation"], "ghb-calibration-v2-g3")
 self.assertEqual(report["benchmark_head_commit"], git_head)
 ```
 
-Also assert no g1 Artifact is included and the source-binding digest is present.
+Also assert no stale predecessor Artifact is included and the source-binding
+digest is present.
 
 - [ ] **Step 2: Run the focused pre-campaign suite**
 
@@ -644,7 +645,7 @@ PYTHONPATH=experiments/generic-harness-benchmark/runner \
 python3 -m unittest \
   experiments/generic-harness-benchmark/tests/test_source_binding_v2.py \
   experiments/generic-harness-benchmark/tests/test_candidate_input_contract_v2.py \
-  experiments/generic-harness-benchmark/tests/test_atomic_publish_broker_v2.py \
+  experiments/generic-harness-benchmark/tests/test_atomic_publish_host_v2.py \
   experiments/generic-harness-benchmark/tests/test_critical_case_diversity_v2.py \
   experiments/generic-harness-benchmark/tests/test_business_cases_v2.py \
   experiments/generic-harness-benchmark/tests/test_independent_oracles_v2.py \
@@ -664,7 +665,7 @@ python3 -m unittest discover \
 
 Record exit code, tests, wall time, peak RSS and raw-log SHA-256.
 
-- [ ] **Step 4: Run a fresh g2 zero-model campaign**
+- [ ] **Step 4: Run a fresh g3 zero-model campaign**
 
 Use new empty ignored roots:
 
@@ -674,8 +675,8 @@ PYTHONPATH=experiments/generic-harness-benchmark/runner \
 python3 experiments/generic-harness-benchmark/runner/calibration/cli.py \
   phase1a-v2 \
   --source-root experiments/generic-harness-benchmark \
-  --state-root .agent-state/experiments/ghb-calibration-v2-g2-task17 \
-  --report-root .agent-state/experiments/ghb-calibration-v2-g2-task17-reports
+  --state-root .agent-state/experiments/ghb-calibration-v2-g3-task17 \
+  --report-root .agent-state/experiments/ghb-calibration-v2-g3-task17-reports
 ```
 
 - [ ] **Step 5: Run Verifier B rebuild**
@@ -697,8 +698,8 @@ git status --short
 
 Record:
 
-- g1 stale disposition and external review findings;
-- g2 commit and implementation closure;
+- g1/g2 stale dispositions and external review findings;
+- g3 commit and implementation closure;
 - exact test and campaign commands;
 - measured resources;
 - I2 pending, M0 false, no Attestation, Phase 1B blocked;
@@ -706,7 +707,7 @@ Record:
 
 - [ ] **Step 8: Request independent code and evidence review**
 
-The reviewer must verify Tasks 12–16 against the design and inspect the g2
+The reviewer must verify Tasks 12–16 against the design and inspect the g3
 packet.  A local implementation review may approve code quality but may not
 create an I2 pass record.
 

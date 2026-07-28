@@ -38,7 +38,7 @@ class LifecycleProjectionBV2Tests(unittest.TestCase):
         )
         policy = host_broker.FrozenBrokerPolicy(rules=(rule,))
         identity = host_broker.build_case_identity(
-            generation="ghb-calibration-v2-g2",
+            generation="ghb-calibration-v2-g3",
             run_id=run_id,
             case_id="K-C04-positive",
             channel_mode="broker",

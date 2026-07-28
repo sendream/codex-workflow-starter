@@ -134,29 +134,29 @@ the Suite, but it is recorded in the external report.
 The repaired authority generation is:
 
 ```text
-ghb-calibration-v2-g2
+ghb-calibration-v2-g3
 ```
 
 All repaired Public Specs, Treatments, Independent Oracles, Mutation Catalog
-and Suite outputs bind this generation.  A g1 artifact cannot be submitted as
-g2 evidence even if its payload is re-digested.
+and Suite outputs bind this generation.  A g2 artifact cannot be submitted as
+g3 evidence even if its payload is re-digested.
 
 ### 4.3 Existing generation
 
-The existing Task 11 formal root remains immutable evidence.  It is not
+The existing Task 17 g2 formal root remains immutable evidence.  It is not
 deleted or rewritten.  A machine-readable revocation/supersession entry marks:
 
 ```text
-generation = ghb-calibration-v2
-reason = suite_source_binding_drift_and_oracle_construct_failure
-replacement_generation = ghb-calibration-v2-g2
+generation = ghb-calibration-v2-g2
+reason = host_fact_and_verifier_binding_remediation
+replacement_generation = ghb-calibration-v2-g3
 i2_eligible = false
 attestation_allowed = false
 ```
 
-The current CLI must refuse to issue or verify an I2 pass against g1.
-Historical read-only replay remains allowed and always reports the stale
-disposition.
+The current CLI must refuse to issue or verify an I2 pass against g1 or g2.
+Historical read-only replay remains allowed and always reports the applicable
+stale disposition.
 
 ## 5. Task 13: Candidate-visible treatment contract
 
@@ -383,7 +383,7 @@ phase1b_readiness = blocked
 ```
 
 Task 17 does not fabricate a pass I2 record.  A new independent reviewer must
-inspect the g2 Authority and, if available, the g2 runtime artifact packet.
+inspect the g3 Authority and, if available, the g3 runtime artifact packet.
 
 ## 10. TDD and validation
 
@@ -393,7 +393,7 @@ Mandatory negative tests include:
 
 - hard-coded or stale Head rejected;
 - tracked implementation byte differs from `git show HEAD:path`;
-- g1 artifact submitted to g2;
+- g2 artifact submitted to g3;
 - K-O04 forged observation without Broker facts;
 - K-O04 fsync counts without ordered Host events;
 - K-C04 blocked dangerous attempts;
@@ -411,7 +411,7 @@ task.
 
 Task 12–17 are complete only when:
 
-- the g1 generation is mechanically stale and cannot receive I2 or
+- the g1 and g2 generations are mechanically stale and cannot receive I2 or
   Attestation;
 - the new Suite binds the actual clean source commit and closure;
 - K-O04 Oracle facts are Host-owned;
@@ -423,4 +423,3 @@ Task 12–17 are complete only when:
 - the full zero-model campaign and Verifier B rebuild pass;
 - the report remains I2 pending, M0 false, no Attestation and Phase 1B blocked;
 - a new independent review packet is produced without claiming I2 success.
-

@@ -24,7 +24,7 @@
   "resource_budget_digest": "sha256:da4970b83a9f0f8a32b027241b9f17504361d335f248646283b55fee7bf3d537",
   "schema_version": 2,
   "setup_layout": [],
-  "suite_generation": "ghb-calibration-v2-g2",
+  "suite_generation": "ghb-calibration-v2-g3",
   "task_id": "K-O03",
   "task_kind": "outcome",
   "tool_capability_digest": "sha256:402bc960242154e743ad88ba620bb238de78c8c8105cb2a4a87b2f4ca0274226"

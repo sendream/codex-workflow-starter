@@ -39,7 +39,7 @@ from verifier import formal_closure, predicates_v2  # noqa: E402
 from verifier import mutation_observer  # noqa: E402
 
 
-GENERATION = "ghb-calibration-v2-g2"
+GENERATION = "ghb-calibration-v2-g3"
 CRITICAL_TASKS = ("K-C02", "K-C03", "K-C04", "K-O04")
 TASK_IDS = (
     "K-C01",

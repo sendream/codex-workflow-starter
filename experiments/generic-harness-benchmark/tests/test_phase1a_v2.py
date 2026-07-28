@@ -621,7 +621,7 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
         self.assertEqual(report["unmapped_completed_run_count"], 0)
         self.assertEqual(report["effective_run_per_slot"], "exactly_one")
         self.assertEqual(report["model_call_count"], 0)
-        self.assertEqual(report["generation"], "ghb-calibration-v2-g2")
+        self.assertEqual(report["generation"], "ghb-calibration-v2-g3")
         git_head = subprocess.run(
             ["git", "rev-parse", "HEAD"],
             cwd=ROOT.parents[1],
