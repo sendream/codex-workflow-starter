@@ -215,6 +215,7 @@ def issue_catalog_vector_receipts(
             "suite_generation",
             "campaign_requirements",
             "gates",
+            "source_binding",
         }
         or instrument_policy.get("schema_version") != 2
         or instrument_policy.get("suite_generation")
