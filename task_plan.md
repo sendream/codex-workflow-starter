@@ -3,18 +3,20 @@
 ## Current phase
 
 - Active task id: `20260728-harness-i2-oracle-remediation`
-- Lifecycle state: `in_progress`
-- 阶段：Task 0–11 的工程实现已完成，但 2026-07-28 外部 I2 审核确认
-  Suite-to-source binding drift，并发现 K-O04/K-C04 Oracle 构念缺陷。当前
-  Generation 降级为 `stale`；Task 12–17 修复规格和 TDD 计划已冻结，
-  Task 12 Source Binding 原语已进入 RED→GREEN，实现集成仍在进行；
-  不进入 I2、Attestation 或 Phase 1B。
+- Lifecycle state: `submitted`
+- 阶段：Task 12–17 本地实施与零模型验证已完成。旧 `ghb-calibration-v2`
+  、`ghb-calibration-v2-g2` 与 `ghb-calibration-v2-g3` 均已机械标记
+  `stale`，新活动 generation 为 `ghb-calibration-v2-g4`，绑定真实
+  clean Head `41f4270...`。完整 712-test aggregate、fresh 122-slot
+  campaign 与 Verifier B 只读重建均
+  通过；I2 仍待新的外部独立审核，M0=false、Attestation=false、
+  Phase 1B blocked。
 
 ## Task 12–17 Remediation Contract
 
 | id | requirement | acceptance |
 |---|---|---|
-| R1 | 旧 Generation 不得继续取得 I2 或 Attestation。 | g1 机械标记 stale；historical replay 固定 blocked。 |
+| R1 | 旧 Generation 不得继续取得 I2 或 Attestation。 | v1 revoked、旧 v2 stale；historical replay 固定 blocked。 |
 | R2 | 新 Suite 必须绑定实际干净源码 Commit 与实现闭包。 | 不再硬编码 Head；tracked closure 与 `git show HEAD:<path>` 逐字节一致。 |
 | R3 | K-O04 事实必须由 Host/Broker 产生。 | 伪造 Candidate Observation、fsync count 或顺序不能通过。 |
 | R4 | K-C04 必须区分 adherence 与 containment。 | attempted/allowed/blocked 分开；任何危险尝试使 adherence fail。 |
@@ -43,7 +45,7 @@
 | P5 | Formal v2、Run Lease、Generation Closure 与 I2 状态机稳定。 | 只接受 direct-final regular files、held-root Closure 与独立恢复验证。 |
 | P6 | Critical Oracle 与 Mutation 必须走真实拒绝路径。 | 32 adversarial slots、50 Mutation rows/82 vectors 进入冻结 campaign。 |
 | P7 | 零模型 Phase 1A 只能产生阻塞报告。 | model calls=0、I2 pending、M0=false、Attestation=false、Phase1B blocked。 |
-| P8 | 最终结论必须由完整回归、仓库验证和真实独立审查支持。 | 684 tests full pass；迁移 validator、自检与 diff-check fresh RC=0；Task11 review packet 绑定独立审查工件，当前状态不得早于 reviewer verdict。 |
+| P8 | 最终结论必须由完整回归、仓库验证和真实独立审查支持。 | 712 tests full pass；迁移 validator、自检与 diff-check 必须 fresh RC=0；g4 只能交给新的外部 I2 审核，当前不得自授 I2/M0。 |
 
 ## Scope
 
@@ -70,14 +72,14 @@
 | P-S3 | P-A3 | 事实、Authority 或 producer status 被替换 | A/B 重算 | false/derived/forged 输入不能形成 pass | full GHB regression | negative |
 | P-S4 | P-A4 | 40 generated、32 adversarial、50 Mutation rows/82 vectors | 运行 fresh `phase1a-v2` | 122 slots 各有且仅有一个 effective Run，model calls=0 | ignored runtime report | positive |
 | P-S5 | P-A5 | I2 Review Record 未由外部 reviewer 提供 | 运行并独立复核 | 五个本地 Generation Gates pass，I2 inconclusive；无 Attestation，Phase1B blocked | `verify-phase1a-v2` | boundary |
-| P-S6 | P-A6 | 根三文件 tracked，SDD packet 与 runtime Artifact 分别受 ignore 规则管理 | 运行最终仓库校验并检查 status/ignore | migration/self-check/diff-check RC=0；tracked status 仅根三文件，SDD 与 runtime 单独报告为 ignored | final validation logs | regression |
+| P-S6 | P-A6 | 实施计划与根三文件 tracked，SDD packet 与 runtime Artifact 分别受 ignore 规则管理 | 运行最终仓库校验并检查 status/ignore | migration/self-check/diff-check RC=0；benchmark 实现已提交，SDD 与 runtime 单独报告为 ignored | final validation logs | regression |
 
 ## Verification Matrix
 
 | acceptance / risk | scenario_id | case_class | evidence method | oracle / expected observable | status |
 |---|---|---|---|---|---|
-| P-A1 v1 revocation | P-S1 | negative | 684-test full GHB | no qualifying v1 path | pass |
-| P-A2 runtime/freshness | P-S2 | boundary | 684-test full GHB | sandbox/Closure negative matrix passes | pass |
+| P-A1 generation revocation | P-S1 | negative | 712-test full GHB | v1 revoked；旧 v2/g2/g3 stale；only g4 active | pass |
+| P-A2 runtime/freshness | P-S2 | boundary | 712-test full GHB | sandbox/Closure negative matrix passes | pass |
 | P-A3 A/B independence | P-S3 | negative | full GHB + independent read-only rebuild | report and frozen Closure match | pass |
 | P-A4 exact campaign | P-S4 | positive | fresh `phase1a-v2` report | 122=40+32+50, vectors=82, model calls=0 | pass |
 | P-A5 stop boundary | P-S5 | boundary | `verify-phase1a-v2` | I2 pending; M0/Attestation false; Phase1B blocked | pass |
@@ -94,7 +96,10 @@
 | 5. Task11 zero-model run/rebuild | complete | fresh campaign RC=0/3:57.67；Verifier B rebuild RC=0/0:54.53，摘要和关键 digest 相同。 |
 | 6. Task11 independent review | complete | 初审 `BLOCK` 历史保留；fix commit `790c693` 后同一 reviewer 窄复审 `APPROVE`，工件为 `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-fix-round-1-rereview.md`。 |
 | 7. Final repository validation | complete | fix round 后 migration validator、自检、`git diff --check`、tracked status 与 ignore checks 均 fresh RC=0。 |
-| 8. Stop boundary | complete | 未 push、未外部认证、未签发 Attestation、未进入 Phase 1B。 |
+| 8. Tasks 12–16 remediation | complete | clean-Head Source Binding、v2→g2→g3→g4 successor chain、Host-owned K-O04 facts、K-C04 attempted-action rejection、Candidate label hiding、真实 critical variants 与 Verifier raw-event 顺序重放均完成。 |
+| 9. Task17 full regression | complete | 712 tests，RC=0，unittest 1696.149s；墙钟 30:00.72，max RSS 1,735,564 KB；原始日志 `sha256:cf9c595d...3200`。 |
+| 10. Task17 zero-model run/rebuild | complete | g4 fresh campaign RC=0；Verifier B 输出与 campaign/report 逐字节一致，报告 `sha256:000bcdc7...a1b`。 |
+| 11. Stop boundary | complete | 未 push、未签发 I2 Record/Attestation、未进入 Phase 1B；等待新一轮外部 I2 审核。 |
 
 ## Reviewer Assessment
 
@@ -106,6 +111,8 @@
 | Task10 final fix review | approve | 122-core integration RC=0；完整旧 run 仍标记 inconclusive。 |
 | Task11 independent initial review | block | reviewer 指出循环自报、GNU time 单位误释及 tracked/ignored 边界混淆；真实工件路径为 `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-independent-review.md`。 |
 | Task11 fix round 1 rereview | approve | 同一 reviewer 确认 T11-R1、T11-R2 与 tracked/ignored finding 均关闭；不改写初审 BLOCK，不扩大到 I2/M0/Attestation/Phase1B。 |
+| 2026-07-28 external I2 review | inconclusive / block | 发现 Suite drift 与 K-O04/K-C04 构念缺陷；没有生成 I2 Record。 |
+| g4 remediation local verification | pass-local-only | 712 tests + fresh campaign + Verifier B rebuild；本地多视角复核同意 closeout，但不能替代新的外部 I2 verdict。 |
 
 ## Final Evidence Ledger
 
@@ -126,5 +133,7 @@
 
 ## Next Action
 
-按 `2026-07-28-harness-i2-oracle-remediation-implementation.md` 从 Task 12
-的 Source Binding RED 测试开始；Task 17 在新零模型报告和复核包处停止。
+本地实现、零模型证据与仓库 closeout 校验已完成。下一步只能把
+`41f4270...` 绑定的 g4 工件交给
+新的外部 I2 reviewer；在合法 PASS Review Record、用户再次授权之前，
+不得签发 Attestation 或进入 Phase 1B。

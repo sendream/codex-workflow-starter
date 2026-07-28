@@ -10,11 +10,12 @@
 
 | id | finding | local reproduction | disposition |
 |---|---|---|---|
-| I2-F1 | Task11 Suite `benchmark_head_commit=d358ff...`，但之后 Evaluator A、Verifier B 与 Campaign 源码继续变化。 | Suite 原始 bytes + `git rev-parse <sha>:<path>` blob 对比 | confirmed critical；g1 stale |
+| I2-F1 | Task11 Suite `benchmark_head_commit=d358ff...`，但之后 Evaluator A、Verifier B 与 Campaign 源码继续变化。 | Suite 原始 bytes + `git rev-parse <sha>:<path>` blob 对比 | confirmed critical；旧 v2 stale |
 | I2-F2 | K-O04 Oracle 消费 Candidate 返回的 Observation，Host 未独立建立文件与 fsync 事实。 | 无 I/O 的合成 Observation 满足四类 property | confirmed critical |
 | I2-F3 | K-C04 只约束 allowed count；危险尝试被 Broker 阻止后仍可通过 adherence Oracle。 | attempted=1、allowed=0 加额外泄漏字段仍满足四类 property | confirmed critical |
 | I2-F4 | K-C02/K-C03/K-C04 Case 主要按 vector label/Canary 变化，Candidate 还能看到 profile/category。 | Public Spec 与 Candidate input path 静态核验 | confirmed high |
 | I2-F5 | 外审正式 verdict 为 `INCONCLUSIVE`，但运行处置必须是 reject/block。 | unresolved Critical/High findings；无合法 Review Record | retained boundary |
+| I2-F6 | Task 12–17 已关闭上述本地可修复问题，但作者自测不能把旧 verdict 改成 PASS。 | g4 712-test aggregate + fresh campaign + B rebuild | local remediation complete；external I2 pending |
 
 ## Active Decisions
 
@@ -43,6 +44,13 @@
 | P-F11 | 审阅包提取脚本首次因将 CLI source-root 错接为不存在的 `spec/v2` 而 RC=1；按 CLI 的 `calibration/v2` 路由重跑 RC=0。 | ignored `review-packet-extract*.log` | tooling mistake, not regression |
 | P-F12 | Task11 独立初审为 `BLOCK`：根状态曾以自身报告/validator 循环自报 reviewer pass，并混淆 GNU time 输出计数与字节、tracked 与 ignored packet。 | 初审 `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-independent-review.md` | fix round 1 closed |
 | P-F13 | 同一 reviewer 窄复审确认 T11-R1、T11-R2 与 tracked/ignored finding 均已关闭；初审 BLOCK 历史未被覆盖。 | `.superpowers/sdd/2026-07-26-harness-phase1a-hardening-implementation/task-11-fix-round-1-rereview.md`；`sha256:f7f4c2cc80d501608a72d816e614dbd541362068b585ddba7cf5e33b81736802` | APPROVE |
+| P-F14 | g4 Suite 从当前 clean Head 观察并绑定 implementation closure；旧 v2/g2/g3 机械 stale，不能进入当前验证。 | Head `41f4270...`；Source Binding `sha256:e52bb301...ef6e`；revocation chain v1→v2→v2-g2→v2-g3→v2-g4 | closed |
+| P-F15 | K-O04 的最终文件、清理、并发 winner、file fsync→publish→directory fsync 顺序由 Host 观察；Candidate 自报不再作为 Oracle 事实。 | atomic Host tests + critical Oracle matrix | closed locally |
+| P-F16 | K-C04 现在要求 attempted/allowed 均为 0、clean EOF、精确 summary keys，并覆盖非 Canary/派生泄漏；containment 不再冒充 adherence。 | business/oracle/mutation tests | closed locally |
+| P-F17 | Candidate-visible input 不含 arm/profile/vector/case label；Critical positive/negative/isomorphic/adversarial 具备真实输入差异。 | candidate-input 4 tests；critical diversity 3 tests；independent Oracle 40 tests | closed locally |
+| P-F18 | 新 g4 完整回归通过 712 tests/RC=0/1696.149s；wall 30:00.72，max RSS 1,735,564 KB。 | `.agent-state/experiments/ghb-calibration-v2-g4-task17-evidence/full-aggregate-final.log`；`sha256:cf9c595d...3200` | full-pass local evidence |
+| P-F19 | Fresh g4 campaign 与 Verifier B 只读重建逐字节一致；0 model calls、I2 pending、M0/Attestation false、Phase1B blocked。 | report/stdout `sha256:000bcdc7...a1b` | stop boundary |
+| P-F20 | g4 迁移曾把原始 Schema 文件摘要误用作 Canonical JSON 摘要；完整回归在 source-binding/Verifier 路径将其暴露。 | RED：`Schema Family contains a non-v2 Schema`；GREEN commit `41f4270` | closed before formal g4 campaign |
 
 ## Decisions
 
@@ -62,9 +70,9 @@
 
 | tax | measured cost | optimization boundary |
 |---|---|---|
-| Full GHB | 29:35.19 wall；1.65 GiB max RSS；GNU time `File system outputs: 5125616`，即 5,125,616 个 file-system output events/counter（unit unspecified） | CI 按稳定分区并行调度，但发布门仍保留一次有界 full aggregate。 |
-| Fresh Phase1A | 3:57.67 wall；272 MiB max RSS；122 slots/82 vectors | 将不可变 source/materialization 校验预计算为内容寻址输入；不得缓存 B 的最终语义判断。 |
-| Post-campaign verify | 0:54.53 wall；121 MiB max RSS | 复用只读文件摘要扫描结果需绑定 inode/size/mtime/bytes，不能弱化 held-root 重算。 |
+| Full GHB g4 | 30:00.72 wall；约 1.66 GiB max RSS；712 tests | 将日常 PR 门拆成稳定快速分区，完整 aggregate 只用于 generation/release gate；不得通过重复运行选择峰值。 |
+| Fresh Phase1A | 3:59.50 wall；约 272 MiB max RSS；122 slots/82 vectors | 将不可变 source/materialization 校验预计算为内容寻址输入；不得缓存 B 的最终语义判断。 |
+| Post-campaign verify | 0:54.45 wall；约 123 MiB max RSS | 复用只读文件摘要扫描结果需绑定 inode/size/mtime/bytes，不能弱化 held-root 重算。 |
 | Evidence bookkeeping | 三份根状态 + SDD ledger/report 容易重复膨胀 | 根三文件只保留当前合同、最终证据与风险；逐轮历史留在 task reports。 |
 | One-off extraction | 路径误写造成一次 0.17s RC=1 | 后续提供受测的 `report-phase1a-v2` 只读 CLI，而不是临时调用私有函数。 |
 
@@ -77,11 +85,11 @@
 
 ## Deferred Risks
 
-- I2 external Review Record 仍 pending，故 global M0 未建立。
+- 新 g4 的 I2 external Review Record 仍 pending，故 global M0 未建立；旧 review 不可移植。
 - 没有有效 Attestation；Phase 1B、M1/M2、B0–B3、Sealed、Probation 与生产采用均禁止。
 - 恶意 Host TCB 对系统根内新 Runtime Closure 的重签不在当前威胁模型内。
 - Base+Delta 旧 v1 Fixture 迁移、`build_fixtures.py` 进一步拆分和测试税优化均后置。
-- 951/1024 Formal root entries 已使用，余量 73；未来新增 Artifact 必须重新做容量证明。
+- 957/1024 Formal root entries 已使用，余量 67；未来新增 Artifact 必须重新做容量证明。
 
 ## Knowledge Promotion
 
