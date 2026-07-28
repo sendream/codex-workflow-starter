@@ -76,6 +76,15 @@ _POLICY_FIELDS = frozenset(
         "gates",
     }
 )
+_POLICY_FIELDS_WITH_SOURCE = _POLICY_FIELDS | {"source_binding"}
+_SOURCE_BINDING_FIELDS = frozenset(
+    {
+        "head_commit",
+        "implementation_tree_digest",
+        "tracked_paths",
+        "unrelated_untracked_paths",
+    }
+)
 _SOURCE_AUTHORITY_FIELDS = frozenset(
     {
         "task_public_spec",
@@ -454,12 +463,43 @@ def _validate_policy(
     raw_mutation_catalog: object,
 ) -> Mapping[str, object]:
     policy = _mapping(raw_policy, "instrument policy")
-    _exact_keys(policy, _POLICY_FIELDS, "instrument policy")
+    expected_policy_fields = (
+        _POLICY_FIELDS_WITH_SOURCE
+        if "source_binding" in policy
+        else _POLICY_FIELDS
+    )
+    _exact_keys(policy, expected_policy_fields, "instrument policy")
     if (
         policy["schema_version"] != 2
         or policy["suite_generation"] != "ghb-calibration-v2"
     ):
         raise _fail("instrument policy version or generation mismatch")
+    if "source_binding" in policy:
+        binding = _mapping(policy["source_binding"], "source binding")
+        _exact_keys(binding, _SOURCE_BINDING_FIELDS, "source binding")
+        head = binding["head_commit"]
+        tree = binding["implementation_tree_digest"]
+        tracked = binding["tracked_paths"]
+        unrelated = binding["unrelated_untracked_paths"]
+        if (
+            not isinstance(head, str)
+            or len(head) != 40
+            or any(value not in "0123456789abcdef" for value in head)
+            or not isinstance(tree, str)
+            or not tree.startswith("sha256:")
+            or len(tree) != 71
+            or not isinstance(tracked, list)
+            or not tracked
+            or any(not isinstance(value, str) or not value for value in tracked)
+            or tracked != sorted(set(tracked))
+            or not isinstance(unrelated, list)
+            or any(
+                not isinstance(value, str) or not value
+                for value in unrelated
+            )
+            or unrelated != sorted(set(unrelated))
+        ):
+            raise _fail("source binding is invalid")
     gates = policy["gates"]
     if not isinstance(gates, list) or not gates:
         raise _fail("instrument policy requires non-empty gates")
