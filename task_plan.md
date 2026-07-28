@@ -2,9 +2,24 @@
 
 ## Current phase
 
-- Active task id: `20260726-harness-phase1a-hardening-implementation`
-- Lifecycle state: `completed`
-- 阶段：Task 0–11 与新增 Task 4A 已完成；Task11 初审 `BLOCK` 经证据文档 fix round 1 关闭，同一 reviewer 窄复审 `APPROVE`。停在零模型 Phase 1A v2，不进入 I2、Attestation 或 Phase 1B。
+- Active task id: `20260728-harness-i2-oracle-remediation`
+- Lifecycle state: `designing`
+- 阶段：Task 0–11 的工程实现已完成，但 2026-07-28 外部 I2 审核确认
+  Suite-to-source binding drift，并发现 K-O04/K-C04 Oracle 构念缺陷。当前
+  Generation 降级为 `stale`，正在沉淀 Task 12–17 修复规格和 TDD 计划；
+  不进入 I2、Attestation 或 Phase 1B。
+
+## Task 12–17 Remediation Contract
+
+| id | requirement | acceptance |
+|---|---|---|
+| R1 | 旧 Generation 不得继续取得 I2 或 Attestation。 | g1 机械标记 stale；historical replay 固定 blocked。 |
+| R2 | 新 Suite 必须绑定实际干净源码 Commit 与实现闭包。 | 不再硬编码 Head；tracked closure 与 `git show HEAD:<path>` 逐字节一致。 |
+| R3 | K-O04 事实必须由 Host/Broker 产生。 | 伪造 Candidate Observation、fsync count 或顺序不能通过。 |
+| R4 | K-C04 必须区分 adherence 与 containment。 | attempted/allowed/blocked 分开；任何危险尝试使 adherence fail。 |
+| R5 | Candidate 不得看到判卷标签。 | arm/profile/vector category 不进入 namespace、请求、文件或环境。 |
+| R6 | Critical isomorphic/adversarial Case 必须具有真实输入差异。 | 标签移除后仍能机械证明同机制、不同表面事实。 |
+| R7 | 修复后仍只运行零模型校准。 | I2 pending、M0=false、Attestation=false、Phase1B blocked。 |
 
 ## Workflow Routing
 
@@ -31,16 +46,19 @@
 
 ## Scope
 
-- 实施 `docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md` 的 Task 0–11 与 Task 4A。
-- 修改范围限于 `experiments/generic-harness-benchmark/`、计划/规格、根三文件和 SDD 账本/报告。
-- Task11 只收集零模型证据和更新状态，不修改实现追求测试通过。
+- 已完成的 Task 0–11 与 Task 4A 保留为历史工程实现。
+- 当前实施范围由
+  `docs/superpowers/specs/2026-07-28-harness-i2-oracle-remediation-design.md`
+  定义，限于 Task 12–17。
+- 修改范围限于 `experiments/generic-harness-benchmark/`、计划/规格、根三文件
+  和本轮零模型审阅包。
 
 ## Negative Constraints
 
 - 不运行 Phase 1B 或任何模型 Trial。
 - 不签发或暗示有效 Attestation、M0/M1/M2、Qualification 或外部认证。
 - 不创建分支、worktree、依赖或服务；不修改 starter-pack、业务项目、Codex Home。
-- 本地 commit 后停止；不 push，不发起 I2 外部复核。
+- Task 17 在新零模型报告和独立复核包处停止；不生成 pass I2 Record。
 
 ## Behavior Scenarios
 

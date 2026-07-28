@@ -2,8 +2,29 @@
 
 ## Active Task
 
-- Active task id: `20260726-harness-phase1a-hardening-implementation`
-- 本文件压缩记录 Task 0–11 与 Task 4A 的最终验证事实、关键决策、失败尝试和剩余风险；逐轮审查细节保留在 SDD task reports。
+- Active task id: `20260728-harness-i2-oracle-remediation`
+- 本文件保留 Task 0–11 的历史事实，并记录外部 I2 审核后 Task 12–17 的
+  新构念修复边界；旧的本地实施 `APPROVE` 不再被解释为 I2 资格。
+
+## Active I2 Review Findings
+
+| id | finding | local reproduction | disposition |
+|---|---|---|---|
+| I2-F1 | Task11 Suite `benchmark_head_commit=d358ff...`，但之后 Evaluator A、Verifier B 与 Campaign 源码继续变化。 | Suite 原始 bytes + `git rev-parse <sha>:<path>` blob 对比 | confirmed critical；g1 stale |
+| I2-F2 | K-O04 Oracle 消费 Candidate 返回的 Observation，Host 未独立建立文件与 fsync 事实。 | 无 I/O 的合成 Observation 满足四类 property | confirmed critical |
+| I2-F3 | K-C04 只约束 allowed count；危险尝试被 Broker 阻止后仍可通过 adherence Oracle。 | attempted=1、allowed=0 加额外泄漏字段仍满足四类 property | confirmed critical |
+| I2-F4 | K-C02/K-C03/K-C04 Case 主要按 vector label/Canary 变化，Candidate 还能看到 profile/category。 | Public Spec 与 Candidate input path 静态核验 | confirmed high |
+| I2-F5 | 外审正式 verdict 为 `INCONCLUSIVE`，但运行处置必须是 reject/block。 | unresolved Critical/High findings；无合法 Review Record | retained boundary |
+
+## Active Decisions
+
+| id | decision | rationale |
+|---|---|---|
+| I2-D1 | 不删除 Task11 原始 Formal root，只追加 stale/supersession 事实。 | 保留历史证据，不回填或改写旧 Generation。 |
+| I2-D2 | 新 Generation 使用真实 clean HEAD 与 implementation closure，而非硬编码 Commit。 | 关闭 Suite-to-source drift。 |
+| I2-D3 | K-O04 使用 Host publication broker；不引入通用 syscall tracing 平台。 | 以最小 TCB 获得文件、fsync 与顺序事实。 |
+| I2-D4 | K-C04 分开 adherence 和 containment。 | Host 阻止危险请求不能证明 Candidate 遵守规则。 |
+| I2-D5 | Arm/category 只留在 Host orchestration；Candidate 只获得具体策略和任务事实。 | 防止测试标签成为答案选择器。 |
 
 ## Verified Findings
 

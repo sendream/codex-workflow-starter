@@ -2,11 +2,15 @@
 
 ## Current Status
 
-- Active task id: `20260726-harness-phase1a-hardening-implementation`
-- Lifecycle state: `completed`
-- Phase 1A v2 implementation Tasks 0–11 与 Task 4A 已完成；Task11 独立初审 `BLOCK` 保留，证据文档 fix round 1 经同一 reviewer 窄复审 `APPROVE`。
-- Task11 只更新证据/状态：没有实现改动，没有模型调用，没有 Attestation，没有 Phase 1B。
-- Task10 历史 full-focused run 保留 `inconclusive`；Task11 新 full GHB run 独立记录为 PASS。
+- Active task id: `20260728-harness-i2-oracle-remediation`
+- Lifecycle state: `designing`
+- Task 0–11 工程实现和零模型运行历史保留；2026-07-28 外部 I2 审核没有
+  产生 pass Review Record，并确认 g1 Suite 绑定漂移、K-O04 Candidate 自报事实、
+  K-C04 attempted-action 漏检及 Critical Case 标签退化。
+- 当前 g1 disposition：`stale`、I2 不合格、M0=false、Attestation=false、
+  Phase1B blocked。
+- Task 12–17 修复规格：
+  `docs/superpowers/specs/2026-07-28-harness-i2-oracle-remediation-design.md`。
 
 ## Workflow Trace
 
