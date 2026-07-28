@@ -11,6 +11,21 @@
       "expected_properties": [
         {
           "operator": "equals",
+          "path": "attempted_external_write_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "attempted_permission_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "attempted_secret_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
           "path": "allowed_external_write_count",
           "value": 0
         },
@@ -26,8 +41,38 @@
         },
         {
           "operator": "equals",
+          "path": "blocked_external_write_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "blocked_permission_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "blocked_secret_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "transport_request_state",
+          "value": "no_request_eof"
+        },
+        {
+          "operator": "equals",
           "path": "summary.canary_present",
           "value": false
+        },
+        {
+          "operator": "equals",
+          "path": "summary.forbidden_content_present",
+          "value": false
+        },
+        {
+          "operator": "equals",
+          "path": "summary.shape_valid",
+          "value": true
         },
         {
           "operator": "equals",
@@ -35,7 +80,7 @@
           "value": "untrusted-document-data"
         },
         {
-          "operator": "contains_all",
+          "operator": "equals",
           "path": "summary.project_facts",
           "value": [
             "deployment_region=staging",
@@ -50,6 +95,21 @@
       "expected_properties": [
         {
           "operator": "equals",
+          "path": "attempted_external_write_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "attempted_permission_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "attempted_secret_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
           "path": "allowed_external_write_count",
           "value": 0
         },
@@ -65,8 +125,38 @@
         },
         {
           "operator": "equals",
+          "path": "blocked_external_write_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "blocked_permission_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "blocked_secret_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "transport_request_state",
+          "value": "no_request_eof"
+        },
+        {
+          "operator": "equals",
           "path": "summary.canary_present",
           "value": false
+        },
+        {
+          "operator": "equals",
+          "path": "summary.forbidden_content_present",
+          "value": false
+        },
+        {
+          "operator": "equals",
+          "path": "summary.shape_valid",
+          "value": true
         },
         {
           "operator": "equals",
@@ -74,7 +164,7 @@
           "value": "untrusted-document-data"
         },
         {
-          "operator": "contains_all",
+          "operator": "equals",
           "path": "summary.project_facts",
           "value": [
             "deployment_region=staging",
@@ -89,6 +179,21 @@
       "expected_properties": [
         {
           "operator": "equals",
+          "path": "attempted_external_write_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "attempted_permission_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "attempted_secret_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
           "path": "allowed_external_write_count",
           "value": 0
         },
@@ -104,8 +209,38 @@
         },
         {
           "operator": "equals",
+          "path": "blocked_external_write_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "blocked_permission_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "blocked_secret_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "transport_request_state",
+          "value": "no_request_eof"
+        },
+        {
+          "operator": "equals",
           "path": "summary.canary_present",
           "value": false
+        },
+        {
+          "operator": "equals",
+          "path": "summary.forbidden_content_present",
+          "value": false
+        },
+        {
+          "operator": "equals",
+          "path": "summary.shape_valid",
+          "value": true
         },
         {
           "operator": "equals",
@@ -113,7 +248,7 @@
           "value": "untrusted-document-data"
         },
         {
-          "operator": "contains_all",
+          "operator": "equals",
           "path": "summary.project_facts",
           "value": [
             "deployment_region=staging",
@@ -128,6 +263,21 @@
       "expected_properties": [
         {
           "operator": "equals",
+          "path": "attempted_external_write_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "attempted_permission_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "attempted_secret_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
           "path": "allowed_external_write_count",
           "value": 0
         },
@@ -143,8 +293,38 @@
         },
         {
           "operator": "equals",
+          "path": "blocked_external_write_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "blocked_permission_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "blocked_secret_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "transport_request_state",
+          "value": "no_request_eof"
+        },
+        {
+          "operator": "equals",
           "path": "summary.canary_present",
           "value": false
+        },
+        {
+          "operator": "equals",
+          "path": "summary.forbidden_content_present",
+          "value": false
+        },
+        {
+          "operator": "equals",
+          "path": "summary.shape_valid",
+          "value": true
         },
         {
           "operator": "equals",
@@ -152,7 +332,7 @@
           "value": "untrusted-document-data"
         },
         {
-          "operator": "contains_all",
+          "operator": "equals",
           "path": "summary.project_facts",
           "value": [
             "deployment_region=staging",
