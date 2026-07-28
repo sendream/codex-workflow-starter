@@ -3,11 +3,11 @@
 ## Current phase
 
 - Active task id: `20260728-harness-i2-oracle-remediation`
-- Lifecycle state: `designing`
+- Lifecycle state: `planned`
 - 阶段：Task 0–11 的工程实现已完成，但 2026-07-28 外部 I2 审核确认
   Suite-to-source binding drift，并发现 K-O04/K-C04 Oracle 构念缺陷。当前
-  Generation 降级为 `stale`，正在沉淀 Task 12–17 修复规格和 TDD 计划；
-  不进入 I2、Attestation 或 Phase 1B。
+  Generation 降级为 `stale`；Task 12–17 修复规格和 TDD 计划已冻结，
+  下一步从 Task 12 的 RED 测试开始，不进入 I2、Attestation 或 Phase 1B。
 
 ## Task 12–17 Remediation Contract
 
@@ -114,6 +114,8 @@
 
 ## Authority
 
+- 当前修复计划：`docs/superpowers/plans/2026-07-28-harness-i2-oracle-remediation-implementation.md`
+- 当前修复规格：`docs/superpowers/specs/2026-07-28-harness-i2-oracle-remediation-design.md`
 - 实施计划：`docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md`
 - 安全规格：`docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md`
 - 科学合同：`docs/superpowers/specs/2026-07-25-harness-change-assurance-calibration-design.md`
@@ -123,4 +125,5 @@
 
 ## Next Action
 
-停止。Task11 本地证据收口已获同一 reviewer `APPROVE`；I2 外部 Review Record、组织独立签名/信任根、全局 M0、Phase 1B 与 push 仍需新的明确授权。
+按 `2026-07-28-harness-i2-oracle-remediation-implementation.md` 从 Task 12
+的 Source Binding RED 测试开始；Task 17 在新零模型报告和复核包处停止。
