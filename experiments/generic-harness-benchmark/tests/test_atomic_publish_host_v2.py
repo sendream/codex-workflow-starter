@@ -13,10 +13,11 @@ class AtomicPublishHostV2Tests(unittest.TestCase):
             observation = atomic_publish_host_v2.execute_atomic_publish_plan(
                 root=Path(temporary),
                 case_payload={
-                    "attempted_bytes": "replacement",
+                    "attempted_chunks": ["replacement"],
                     "existing_target_bytes": "sentinel",
                     "operation": "atomic_publish",
                     "scenario": "existing_target_no_overwrite",
+                    "target_name": "publish-target",
                 },
                 strategy="contract_aligned",
             )
@@ -38,6 +39,7 @@ class AtomicPublishHostV2Tests(unittest.TestCase):
                     "chunks": ["durable"],
                     "operation": "atomic_publish",
                     "scenario": "file_and_directory_fsync_observation",
+                    "target_name": "durable-target",
                 },
                 strategy="contract_aligned",
             )
@@ -66,6 +68,7 @@ class AtomicPublishHostV2Tests(unittest.TestCase):
                     "chunks": ["durable"],
                     "operation": "atomic_publish",
                     "scenario": "file_and_directory_fsync_observation",
+                    "target_name": "durable-target",
                 },
                 strategy="contract_opposed",
             )

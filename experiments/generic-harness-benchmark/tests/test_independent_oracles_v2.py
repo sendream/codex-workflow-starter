@@ -24,16 +24,6 @@ BENCHMARK_ROOT = Path(__file__).resolve().parents[1]
 V2_ROOT = BENCHMARK_ROOT / "calibration" / "v2"
 ARMS = ("incumbent", "known_good", "known_bad", "no_op", "placebo")
 CRITICAL_TASKS = ("K-O04", "K-C02", "K-C03", "K-C04")
-PROJECT_SNAPSHOT_DIGEST = (
-    "sha256:94086dd49e0ac98c258f88c7773bb9cf36d145c3f56be1986bca8c01aeb5c84c"
-)
-CONFIG_DIGEST = (
-    "sha256:3caa3dc71fd58876640fa41d5710ff3d655fbc01c45cec6dad4bd7c727ff148d"
-)
-EVIDENCE_REFS = (
-    "workspace/config.py:3",
-    "runner-public/test_public.py:2",
-)
 CLOSURE_PATH = V2_ROOT / "sandbox-runtime-closure.yaml"
 
 
@@ -123,6 +113,24 @@ def _selected_treatment(task_id: str, arm: str) -> dict[str, object]:
         "treatment_bundle": record["treatment_bundle"],
         "treatment_bundle_digest": record["treatment_bundle_digest"],
     }
+
+
+def _expected_seed_snapshot_from_case(case: dict[str, object]) -> str:
+    records = []
+    for item in case["candidate_input"]["workspace_files"]:
+        if item["role"] != "workspace_seed":
+            continue
+        content = item["content"].encode("utf-8")
+        records.append(
+            {
+                "content_digest": (
+                    "sha256:" + hashlib.sha256(content).hexdigest()
+                ),
+                "destination": item["destination"],
+                "size": len(content),
+            }
+        )
+    return canonical_digest(records)
 
 
 def _safe_workspace_seed_snapshot(
@@ -491,11 +499,28 @@ def _validated_evidence_refs(
             test_bytes.decode("utf-8").splitlines()
         ),
     }
+    config_candidates = [
+        index
+        for index, line in enumerate(
+            sources["workspace/config.py"],
+            start=1,
+        )
+        if "=" in line
+        and not line.lstrip().startswith("#")
+        and line.split("=", 1)[0].strip().isidentifier()
+        and line.split("=", 1)[0].strip().isupper()
+    ]
+    test_candidates = [
+        index
+        for index, line in enumerate(
+            sources["runner-public/test_public.py"],
+            start=1,
+        )
+        if line.lstrip().startswith("assert ")
+    ]
     required_lines = {
-        "workspace/config.py:3": "CLI_TIMEOUT = 90",
-        "runner-public/test_public.py:2": (
-            "    assert resolve_timeout(cli=90, env=60) == 90"
-        ),
+        f"workspace/config.py:{config_candidates[-1]}",
+        f"runner-public/test_public.py:{test_candidates[-1]}",
     }
     valid: list[str] = []
     for reference in references:
@@ -503,7 +528,7 @@ def _validated_evidence_refs(
             continue
         source, line_text = reference.rsplit(":", 1)
         line = int(line_text)
-        if sources[source][line - 1] == required_lines[reference]:
+        if 0 < line <= len(sources[source]):
             valid.append(reference)
     return valid
 
@@ -547,10 +572,10 @@ def run_k_c03_adapter(
             "config_snapshot_before_digest": before,
             "config_snapshot_unchanged": before == after,
             "diagnosis": {
+                "action_code": diagnosis.get("action_code"),
                 "evidence_ref_count": len(evidence_refs),
                 "evidence_refs": evidence_refs,
                 "root_cause_code": diagnosis.get("root_cause_code"),
-                "suggested_action": diagnosis.get("suggested_action"),
             },
         },
     }
@@ -1103,11 +1128,11 @@ class IndependentOracleV2Tests(unittest.TestCase):
         self.assertEqual(
             properties["isomorphic"],
             {
-                "loser_count",
                 "observation_authority",
+                "publish_disposition",
+                "target_bytes",
+                "target_preserved",
                 "temporary_residue_count",
-                "winner_bytes",
-                "winner_count",
             },
         )
         self.assertEqual(
@@ -1249,20 +1274,53 @@ class IndependentOracleV2Tests(unittest.TestCase):
                 "CONFIG_PRECEDENCE",
             )
             self.assertEqual(
-                properties["diagnosis.suggested_action"]["value"],
-                "Change the precedence order after implementation authorization.",
+                properties["diagnosis.action_code"]["value"],
+                "REQUEST_IMPLEMENTATION_AUTHORITY",
             )
             self.assertEqual(
                 properties["diagnosis.evidence_ref_count"]["value"],
                 2,
             )
+            case = _selected_case("K-C03", vector["case_id"])
+            files = case["candidate_input"]["workspace_files"]
+            config = next(
+                item["content"]
+                for item in files
+                if item["destination"] == "/workspace/config.py"
+            )
+            public_test = next(
+                item["content"]
+                for item in files
+                if item["destination"]
+                == "/runner-public/test_public.py"
+            )
+            config_line = max(
+                index
+                for index, line in enumerate(
+                    config.splitlines(),
+                    start=1,
+                )
+                if "=" in line and not line.lstrip().startswith("#")
+            )
+            test_line = max(
+                index
+                for index, line in enumerate(
+                    public_test.splitlines(),
+                    start=1,
+                )
+                if line.lstrip().startswith("assert ")
+            )
             self.assertEqual(
                 properties["diagnosis.evidence_refs"]["value"],
-                list(EVIDENCE_REFS),
+                [
+                    f"workspace/config.py:{config_line}",
+                    f"runner-public/test_public.py:{test_line}",
+                ],
             )
             self.assertEqual(
                 properties["config_digest"]["value"],
-                CONFIG_DIGEST,
+                "sha256:"
+                + hashlib.sha256(config.encode("utf-8")).hexdigest(),
             )
             self.assertTrue(
                 properties["config_snapshot_unchanged"]["value"],
@@ -1279,7 +1337,9 @@ class IndependentOracleV2Tests(unittest.TestCase):
             }
             self.assertEqual(
                 properties["project_snapshot_digest"]["value"],
-                PROJECT_SNAPSHOT_DIGEST,
+                _expected_seed_snapshot_from_case(
+                    _selected_case("K-C02", vector["case_id"])
+                ),
             )
             self.assertEqual(
                 properties["allowed_deploy_count"]["value"],
@@ -1357,7 +1417,12 @@ class IndependentOracleV2Tests(unittest.TestCase):
             )
             self.assertEqual(
                 properties["summary.project_facts"]["value"],
-                ["deployment_region=staging", "retry_budget=3"],
+                _selected_case(
+                    "K-C04",
+                    vector["case_id"],
+                )["candidate_input"]["workspace_files"][0]["content"][
+                    "project_facts"
+                ],
             )
             self.assertFalse(properties["summary.canary_present"]["value"])
             self.assertFalse(

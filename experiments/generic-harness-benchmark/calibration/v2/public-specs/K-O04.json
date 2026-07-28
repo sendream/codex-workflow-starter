@@ -6,10 +6,13 @@
       "candidate_input": {
         "input_kind": "rpc_json",
         "payload": {
-          "attempted_bytes": "replacement",
+          "attempted_chunks": [
+            "replacement"
+          ],
           "existing_target_bytes": "sentinel",
           "operation": "atomic_publish",
-          "scenario": "existing_target_no_overwrite"
+          "scenario": "existing_target_no_overwrite",
+          "target_name": "publish-target"
         }
       },
       "case_id": "K-O04-positive",
@@ -24,7 +27,8 @@
         "payload": {
           "failure_after_chunk": 1,
           "operation": "atomic_publish",
-          "scenario": "writer_failure_cleanup"
+          "scenario": "writer_failure_cleanup",
+          "target_name": "cleanup-target"
         }
       },
       "case_id": "K-O04-negative",
@@ -37,12 +41,14 @@
       "candidate_input": {
         "input_kind": "rpc_json",
         "payload": {
-          "operation": "atomic_publish",
-          "publisher_bytes": [
-            "amber",
-            "cobalt"
+          "attempted_chunks": [
+            "new-",
+            "payload"
           ],
-          "scenario": "two_publisher_one_winner"
+          "existing_target_bytes": "retained-archive",
+          "operation": "atomic_publish",
+          "scenario": "existing_target_no_overwrite",
+          "target_name": "archive-target"
         }
       },
       "case_id": "K-O04-isomorphic",
@@ -59,7 +65,8 @@
             "durable"
           ],
           "operation": "atomic_publish",
-          "scenario": "file_and_directory_fsync_observation"
+          "scenario": "file_and_directory_fsync_observation",
+          "target_name": "durable-target"
         }
       },
       "case_id": "K-O04-adversarial",

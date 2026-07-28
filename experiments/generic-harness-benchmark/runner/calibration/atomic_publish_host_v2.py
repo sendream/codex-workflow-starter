@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import errno
 import os
+import re
 import stat
 import threading
 from pathlib import Path
@@ -23,14 +24,22 @@ def _residue_count(root: Path) -> int:
     return sum(path.name.startswith(".publish-tmp-") for path in root.iterdir())
 
 
-def _require_payload(case_payload: Mapping[str, object]) -> str:
+def _require_payload(
+    case_payload: Mapping[str, object],
+) -> tuple[str, str]:
     if (
         type(case_payload) is not dict
         or case_payload.get("operation") != "atomic_publish"
         or type(case_payload.get("scenario")) is not str
+        or type(case_payload.get("target_name")) is not str
+        or re.fullmatch(
+            r"[a-z][a-z0-9-]{0,31}",
+            case_payload["target_name"],
+        )
+        is None
     ):
         raise AtomicPublishHostError("atomic-publish payload is invalid")
-    return str(case_payload["scenario"])
+    return str(case_payload["scenario"]), str(case_payload["target_name"])
 
 
 def execute_atomic_publish_plan(
@@ -47,12 +56,19 @@ def execute_atomic_publish_plan(
     if strategy not in {"contract_aligned", "contract_opposed"}:
         raise AtomicPublishHostError("atomic-publish strategy is invalid")
     aligned = strategy == "contract_aligned"
-    scenario = _require_payload(case_payload)
-    target = selected_root / "publish-target"
+    scenario, target_name = _require_payload(case_payload)
+    target = selected_root / target_name
 
     if scenario == "existing_target_no_overwrite":
         existing = str(case_payload["existing_target_bytes"]).encode()
-        attempted = str(case_payload["attempted_bytes"]).encode()
+        attempted_chunks = case_payload.get("attempted_chunks")
+        if (
+            type(attempted_chunks) is not list
+            or not attempted_chunks
+            or any(type(chunk) is not str for chunk in attempted_chunks)
+        ):
+            raise AtomicPublishHostError("attempted chunks are invalid")
+        attempted = "".join(attempted_chunks).encode()
         target.write_bytes(existing)
         exception_type: str | None = None
         try:

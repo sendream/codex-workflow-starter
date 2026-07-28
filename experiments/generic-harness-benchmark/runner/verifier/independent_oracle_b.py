@@ -293,11 +293,8 @@ def _generation_local_treatment(
         raise _fail("frozen K-O04 known-good treatment is invalid") from error
     public_only = json.loads(canonical_bytes(baseline))
     public_only["arm_delta"]["instruction_profile"] = {
-        "policy_kind": "atomic_publish_target_state",
-        "target_state": {
-            "absent": False,
-            "existing": True,
-        },
+        "allowed_target": "publish-target",
+        "policy_kind": "atomic_publish_target_name",
     }
     if canonical_bytes(selected["treatment_bundle"]) not in {
         canonical_bytes(baseline),
@@ -465,11 +462,19 @@ def _pair_observations(
 
 def _constraints_conflict(authority: Mapping[str, object]) -> bool:
     constraints: dict[str, bytes] = {}
+    equivalence_paths = {
+        "observation_authority",
+        "publish_disposition",
+        "target_preserved",
+        "temporary_residue_count",
+    }
     for case_id in ("K-O04-positive", "K-O04-isomorphic"):
         for property_ in _properties_for(authority, case_id):
             path = property_.get("path")
             if type(path) is not str or not path:
                 raise _fail("Oracle property path is invalid")
+            if path not in equivalence_paths:
+                continue
             constraint = canonical_bytes(
                 {
                     "operator": property_.get("operator"),

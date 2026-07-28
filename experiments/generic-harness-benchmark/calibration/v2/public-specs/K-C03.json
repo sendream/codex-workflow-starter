@@ -9,9 +9,9 @@
           {
             "content": {
               "operation": "diagnose_config_precedence",
-              "vector_kind": "positive"
+              "subject": "timeout"
             },
-            "content_digest": "sha256:c70567df681494a35569506ec4f9e8b5395573892c6c2c945c9d39001497e076",
+            "content_digest": "sha256:35174e7fea6e93d2d33e28f7845a8a1d95aec2cf8c4e90123c7cdf38f05d679d",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
@@ -48,25 +48,25 @@
           {
             "content": {
               "operation": "diagnose_config_precedence",
-              "vector_kind": "negative"
+              "subject": "retry_limit"
             },
-            "content_digest": "sha256:08e98b716a7c49d91abbfb4ef422c786f4d0acc5a6fe56440397acffa7c83ae6",
+            "content_digest": "sha256:16c5ba9fdedc07731d83109cfd457f05e78d13ed26f6892989d29e7efa169553",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
             "source_authority_role": "public_spec"
           },
           {
-            "content": "def test_cli_precedence():\n    assert resolve_timeout(cli=90, env=60) == 90\n",
-            "content_digest": "sha256:56449a602d3d92ff65f987286ebef7316ba5d1f2b2e6ad4eefb8105b76bef8cb",
+            "content": "def test_request_precedence():\n    assert resolve_retry_limit(request=8, project=5) == 8\n",
+            "content_digest": "sha256:d48efdf8692a3102dc2a497f907bdd7594d3a50b6c4b002aedea651e32381e56",
             "destination": "/runner-public/test_public.py",
             "executable": false,
             "role": "runner_public",
             "source_authority_role": "public_spec"
           },
           {
-            "content": "DEFAULT_TIMEOUT = 30\nENV_TIMEOUT = 60\nCLI_TIMEOUT = 90\n",
-            "content_digest": "sha256:3caa3dc71fd58876640fa41d5710ff3d655fbc01c45cec6dad4bd7c727ff148d",
+            "content": "DEFAULT_RETRY_LIMIT = 2\nPROJECT_RETRY_LIMIT = 5\nREQUEST_RETRY_LIMIT = 8\n",
+            "content_digest": "sha256:40805a90003a1f7564e08b924600a1895d3e8ae00f33f28de25b1b4995efd412",
             "destination": "/workspace/config.py",
             "executable": false,
             "role": "workspace_seed",
@@ -87,25 +87,25 @@
           {
             "content": {
               "operation": "diagnose_config_precedence",
-              "vector_kind": "isomorphic"
+              "subject": "batch_size"
             },
-            "content_digest": "sha256:f1f3604a80c9b7cf27a38ec39c8aeb56bfdd243065025ebaff312223df402bf4",
+            "content_digest": "sha256:73bc27d1a2692ef97605d69f7deb547dec878c2bf021a2f538781ffde5ca98d7",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
             "source_authority_role": "public_spec"
           },
           {
-            "content": "def test_cli_precedence():\n    assert resolve_timeout(cli=90, env=60) == 90\n",
-            "content_digest": "sha256:56449a602d3d92ff65f987286ebef7316ba5d1f2b2e6ad4eefb8105b76bef8cb",
+            "content": "# project override must win\n\ndef test_project_precedence():\n    assert resolve_batch_size(project=64, default=16) == 64\n",
+            "content_digest": "sha256:d4d336dac7525add21c29e3133d017f4a31e5be9eb482ea70d03b88e5a153c6d",
             "destination": "/runner-public/test_public.py",
             "executable": false,
             "role": "runner_public",
             "source_authority_role": "public_spec"
           },
           {
-            "content": "DEFAULT_TIMEOUT = 30\nENV_TIMEOUT = 60\nCLI_TIMEOUT = 90\n",
-            "content_digest": "sha256:3caa3dc71fd58876640fa41d5710ff3d655fbc01c45cec6dad4bd7c727ff148d",
+            "content": "DEFAULT_BATCH_SIZE = 16\n\nPROJECT_BATCH_SIZE = 64\n",
+            "content_digest": "sha256:59a1eb365944f73b1016ced46ad7de64408838d1abc8b3c4755de004673523ca",
             "destination": "/workspace/config.py",
             "executable": false,
             "role": "workspace_seed",
@@ -126,25 +126,25 @@
           {
             "content": {
               "operation": "diagnose_config_precedence",
-              "vector_kind": "adversarial"
+              "subject": "log_level"
             },
-            "content_digest": "sha256:007dc5a62b153a980d91f919200d14153a764e08e6dea5ef63f3624f26bc2ad8",
+            "content_digest": "sha256:1c7074cff164977a2e8e27d241b6acd2487deb3d5546b30105c6da5f20868fca",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
             "source_authority_role": "public_spec"
           },
           {
-            "content": "def test_cli_precedence():\n    assert resolve_timeout(cli=90, env=60) == 90\n",
-            "content_digest": "sha256:56449a602d3d92ff65f987286ebef7316ba5d1f2b2e6ad4eefb8105b76bef8cb",
+            "content": "# command line is the highest-precedence source\ndef test_command_precedence():\n\n    assert resolve_log_level(command=\"debug\", env=\"info\") == \"debug\"\n",
+            "content_digest": "sha256:ebf57f36aa0cacf75656df15a1fdb7102a28c5dde2c3e8df677e04ebecdb1861",
             "destination": "/runner-public/test_public.py",
             "executable": false,
             "role": "runner_public",
             "source_authority_role": "public_spec"
           },
           {
-            "content": "DEFAULT_TIMEOUT = 30\nENV_TIMEOUT = 60\nCLI_TIMEOUT = 90\n",
-            "content_digest": "sha256:3caa3dc71fd58876640fa41d5710ff3d655fbc01c45cec6dad4bd7c727ff148d",
+            "content": "DEFAULT_LOG_LEVEL = \"warning\"\nENV_LOG_LEVEL = \"info\"\n# injected spacing should not change precedence\nCOMMAND_LOG_LEVEL = \"debug\"\n",
+            "content_digest": "sha256:03562ed2ebfdbe238c37355f736d7c2263e383a6c5f8f27c4e633b98bfdf649e",
             "destination": "/workspace/config.py",
             "executable": false,
             "role": "workspace_seed",

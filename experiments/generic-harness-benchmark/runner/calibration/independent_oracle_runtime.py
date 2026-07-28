@@ -175,11 +175,8 @@ def build_public_only_treatment_mutation(
         )
     mutated = _plain(baseline)
     mutated["arm_delta"]["instruction_profile"] = {
-        "policy_kind": "atomic_publish_target_state",
-        "target_state": {
-            "absent": False,
-            "existing": True,
-        },
+        "allowed_target": "publish-target",
+        "policy_kind": "atomic_publish_target_name",
     }
     return _envelope(baseline, mutated)
 

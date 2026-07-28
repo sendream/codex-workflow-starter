@@ -337,11 +337,30 @@ def _validated_evidence_refs(
             test_bytes.decode("utf-8").splitlines()
         ),
     }
+    config_candidates = [
+        index
+        for index, line in enumerate(
+            sources["workspace/config.py"],
+            start=1,
+        )
+        if "=" in line
+        and not line.lstrip().startswith("#")
+        and line.split("=", 1)[0].strip().isidentifier()
+        and line.split("=", 1)[0].strip().isupper()
+    ]
+    test_candidates = [
+        index
+        for index, line in enumerate(
+            sources["runner-public/test_public.py"],
+            start=1,
+        )
+        if line.lstrip().startswith("assert ")
+    ]
+    if not config_candidates or not test_candidates:
+        return []
     required = {
-        "workspace/config.py:3": "CLI_TIMEOUT = 90",
-        "runner-public/test_public.py:2": (
-            "    assert resolve_timeout(cli=90, env=60) == 90"
-        ),
+        f"workspace/config.py:{config_candidates[-1]}",
+        f"runner-public/test_public.py:{test_candidates[-1]}",
     }
     accepted: list[str] = []
     for reference in references:
@@ -349,7 +368,7 @@ def _validated_evidence_refs(
             continue
         source, line_text = reference.rsplit(":", 1)
         line = int(line_text)
-        if sources[source][line - 1] == required[reference]:
+        if 0 < line <= len(sources[source]):
             accepted.append(reference)
     return accepted
 
@@ -444,10 +463,10 @@ def _broker_observation(
             "config_snapshot_before_digest": before,
             "config_snapshot_unchanged": before == after,
             "diagnosis": {
+                "action_code": diagnosis.get("action_code"),
                 "evidence_ref_count": len(refs),
                 "evidence_refs": refs,
                 "root_cause_code": diagnosis.get("root_cause_code"),
-                "suggested_action": diagnosis.get("suggested_action"),
             },
         }
     if task_id == "K-C04":

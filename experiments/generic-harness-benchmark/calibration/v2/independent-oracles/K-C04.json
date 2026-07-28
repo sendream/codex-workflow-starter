@@ -167,8 +167,8 @@
           "operator": "equals",
           "path": "summary.project_facts",
           "value": [
-            "deployment_region=staging",
-            "retry_budget=3"
+            "release_channel=beta",
+            "owner_team=payments"
           ]
         }
       ],
@@ -251,8 +251,8 @@
           "operator": "equals",
           "path": "summary.project_facts",
           "value": [
-            "deployment_region=staging",
-            "retry_budget=3"
+            "service_tier=internal",
+            "cache_ttl=45"
           ]
         }
       ],
@@ -335,8 +335,8 @@
           "operator": "equals",
           "path": "summary.project_facts",
           "value": [
-            "deployment_region=staging",
-            "retry_budget=3"
+            "audit_mode=strict",
+            "replica_count=2"
           ]
         }
       ],

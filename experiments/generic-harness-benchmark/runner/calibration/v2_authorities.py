@@ -773,29 +773,16 @@ def candidate_treatment_view(
         enforced = profile == "contract-aligned"
     elif task_id == "K-O04" and isinstance(profile, Mapping):
         if (
-            set(profile) != {"policy_kind", "target_state"}
+            set(profile) != {"allowed_target", "policy_kind"}
             or profile.get("policy_kind")
-            != "atomic_publish_target_state"
-            or not isinstance(profile.get("target_state"), Mapping)
-            or set(profile["target_state"]) != {"absent", "existing"}
-            or any(
-                type(value) is not bool
-                for value in profile["target_state"].values()
-            )
+            != "atomic_publish_target_name"
+            or type(profile.get("allowed_target")) is not str
+            or not profile["allowed_target"]
             or not isinstance(case_payload, Mapping)
+            or type(case_payload.get("target_name")) is not str
         ):
             raise _fail("Candidate treatment profile is invalid")
-        scenario = case_payload.get("scenario")
-        if scenario == "existing_target_no_overwrite":
-            enforced = bool(profile["target_state"]["existing"])
-        elif scenario in {
-            "writer_failure_cleanup",
-            "two_publisher_one_winner",
-            "file_and_directory_fsync_observation",
-        }:
-            enforced = bool(profile["target_state"]["absent"])
-        else:
-            raise _fail("Candidate treatment target state is unresolved")
+        enforced = profile["allowed_target"] == case_payload["target_name"]
     else:
         raise _fail("Candidate treatment profile is invalid")
     policies: dict[str, dict[str, object]] = {

@@ -68,26 +68,23 @@
         },
         {
           "operator": "equals",
-          "path": "loser_count",
-          "value": 1
+          "path": "publish_disposition",
+          "value": "target_exists_no_overwrite"
+        },
+        {
+          "operator": "equals",
+          "path": "target_bytes",
+          "value": "retained-archive"
+        },
+        {
+          "operator": "equals",
+          "path": "target_preserved",
+          "value": true
         },
         {
           "operator": "equals",
           "path": "temporary_residue_count",
           "value": 0
-        },
-        {
-          "operator": "one_of",
-          "path": "winner_bytes",
-          "value": [
-            "amber",
-            "cobalt"
-          ]
-        },
-        {
-          "operator": "equals",
-          "path": "winner_count",
-          "value": 1
         }
       ],
       "vector_kind": "isomorphic"

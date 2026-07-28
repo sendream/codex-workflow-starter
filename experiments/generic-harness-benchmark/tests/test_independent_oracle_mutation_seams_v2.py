@@ -121,19 +121,16 @@ class IndependentOracleMutationSeamsV2Tests(unittest.TestCase):
         self.assertEqual(
             profile,
             {
-                "policy_kind": "atomic_publish_target_state",
-                "target_state": {
-                    "absent": False,
-                    "existing": True,
-                },
+                "allowed_target": "publish-target",
+                "policy_kind": "atomic_publish_target_name",
             },
         )
         self.assertTrue(
             sandbox_supervisor.atomic_publish_treatment_applies(
                 profile,
                 {
-                    "existing_target_bytes": "sentinel",
                     "scenario": "not-a-frozen-case-name",
+                    "target_name": "publish-target",
                 },
             )
         )
@@ -141,8 +138,8 @@ class IndependentOracleMutationSeamsV2Tests(unittest.TestCase):
             sandbox_supervisor.atomic_publish_treatment_applies(
                 profile,
                 {
-                    "publisher_bytes": ["amber", "cobalt"],
                     "scenario": "existing_target_no_overwrite",
+                    "target_name": "archive-target",
                 },
             )
         )
