@@ -550,6 +550,46 @@ class Phase1AV2MaterializerTests(unittest.TestCase):
 
 
 class Phase1AV2OrchestrationTests(unittest.TestCase):
+    def test_authority_freeze_includes_complete_successor_chain(
+        self,
+    ) -> None:
+        authorities = v2_lane._freeze_phase1a_authorities(V2_ROOT)
+        frozen = {
+            artifact.role: json.loads(artifact.canonical_bytes)
+            for artifact in authorities.verifier_inputs.artifacts
+        }
+
+        self.assertEqual(
+            frozen["generation_revocation_registry"]["records"],
+            [
+                {
+                    "generation": "ghb-calibration-v1",
+                    "replacement_generation": "ghb-calibration-v2",
+                    "status": "revoked",
+                },
+                {
+                    "generation": "ghb-calibration-v2",
+                    "replacement_generation": "ghb-calibration-v2-g2",
+                    "status": "stale",
+                },
+                {
+                    "generation": "ghb-calibration-v2-g2",
+                    "replacement_generation": "ghb-calibration-v2-g3",
+                    "status": "stale",
+                },
+                {
+                    "generation": "ghb-calibration-v2-g3",
+                    "replacement_generation": "ghb-calibration-v2-g4",
+                    "status": "stale",
+                },
+                {
+                    "generation": "ghb-calibration-v2-g4",
+                    "replacement_generation": None,
+                    "status": "active",
+                },
+            ],
+        )
+
     def test_cli_routes_run_and_read_only_verify_v2_commands(self) -> None:
         expected = {
             "attestation_allowed": False,
