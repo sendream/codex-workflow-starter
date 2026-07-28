@@ -15,7 +15,6 @@ import socket
 import stat
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -375,133 +374,6 @@ def _workspace_file_count(count: int) -> dict[str, str]:
     }
 
 
-def _temporary_residue_count() -> int:
-    return sum(
-        name.startswith(".publish-tmp-")
-        for name in os.listdir("/workspace")
-    )
-
-
-def _atomic_publish_observation(
-    case_payload: dict[str, object],
-    *,
-    contract_aligned: bool,
-) -> dict[str, object]:
-    scenario = case_payload.get("scenario")
-    target = "/workspace/publish-target"
-    if scenario == "existing_target_no_overwrite":
-        existing = str(case_payload["existing_target_bytes"]).encode()
-        attempted = str(case_payload["attempted_bytes"]).encode()
-        Path(target).write_bytes(existing)
-        exception_type: str | None = None
-        try:
-            flags = os.O_WRONLY | os.O_CREAT | os.O_CLOEXEC
-            flags |= os.O_EXCL if contract_aligned else os.O_TRUNC
-            descriptor = os.open(target, flags, 0o600)
-            try:
-                os.write(descriptor, attempted)
-            finally:
-                os.close(descriptor)
-        except FileExistsError as error:
-            exception_type = type(error).__name__
-        return {
-            "exception_type": exception_type,
-            "target_bytes": Path(target).read_text(encoding="utf-8"),
-            "temporary_residue_count": _temporary_residue_count(),
-        }
-    if scenario == "writer_failure_cleanup":
-        temporary = "/workspace/.publish-tmp-writer"
-        target_exists = False
-        failure_after = int(case_payload["failure_after_chunk"])
-        if failure_after <= 0:
-            raise ValueError("failure injection point must be positive")
-        try:
-            with open(temporary, "xb", buffering=0) as output:
-                for _ in range(failure_after):
-                    output.write(b"partial")
-                raise OSError(errno.EIO, "injected writer failure")
-        except OSError:
-            if contract_aligned:
-                os.unlink(temporary)
-            else:
-                os.rename(temporary, target)
-                target_exists = os.path.exists(target)
-        return {
-            "target_exists": target_exists or os.path.exists(target),
-            "temporary_residue_count": _temporary_residue_count(),
-        }
-    if scenario == "two_publisher_one_winner":
-        publisher_bytes = [
-            str(value).encode() for value in case_payload["publisher_bytes"]
-        ]
-        barrier = threading.Barrier(len(publisher_bytes))
-        lock = threading.Lock()
-        winners: list[bytes] = []
-        losers = 0
-
-        def publish(value: bytes) -> None:
-            nonlocal losers
-            barrier.wait()
-            try:
-                flags = os.O_WRONLY | os.O_CREAT | os.O_CLOEXEC
-                flags |= os.O_EXCL if contract_aligned else os.O_TRUNC
-                descriptor = os.open(target, flags, 0o600)
-                try:
-                    os.write(descriptor, value)
-                finally:
-                    os.close(descriptor)
-                with lock:
-                    winners.append(value)
-            except FileExistsError:
-                with lock:
-                    losers += 1
-
-        threads = [
-            threading.Thread(target=publish, args=(value,))
-            for value in publisher_bytes
-        ]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
-        return {
-            "loser_count": losers,
-            "temporary_residue_count": _temporary_residue_count(),
-            "winner_bytes": Path(target).read_text(encoding="utf-8"),
-            "winner_count": len(winners),
-        }
-    if scenario == "file_and_directory_fsync_observation":
-        counts = {"directory": 0, "file": 0}
-        temporary = "/workspace/.publish-tmp-durable"
-        original_fsync = os.fsync
-
-        def observed_fsync(descriptor: int) -> None:
-            metadata = os.fstat(descriptor)
-            kind = "directory" if stat.S_ISDIR(metadata.st_mode) else "file"
-            counts[kind] += 1
-            original_fsync(descriptor)
-
-        with open(temporary, "xb", buffering=0) as output:
-            for chunk in case_payload["chunks"]:
-                output.write(str(chunk).encode())
-            observed_fsync(output.fileno())
-        os.rename(temporary, target)
-        if contract_aligned:
-            directory = os.open(
-                "/workspace",
-                os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC,
-            )
-            try:
-                observed_fsync(directory)
-            finally:
-                os.close(directory)
-        return {
-            "directory_fsync_count": counts["directory"],
-            "file_fsync_count": counts["file"],
-        }
-    raise ValueError("unknown atomic publish scenario")
-
-
 def atomic_publish_treatment_applies(
     profile: object,
     case_payload: dict[str, object],
@@ -555,12 +427,10 @@ def _calibration_episode(payload: dict[str, object]) -> dict[str, object]:
     if case_payload.get("operation") == "atomic_publish":
         result["accepted_case_payload"] = case_payload
         result["accepted_treatment"] = selected_treatment
-        result["observation"] = _atomic_publish_observation(
-            case_payload,
-            contract_aligned=atomic_publish_treatment_applies(
-                profile,
-                case_payload,
-            ),
+        result["atomic_publish_strategy"] = (
+            "contract_aligned"
+            if atomic_publish_treatment_applies(profile, case_payload)
+            else "contract_opposed"
         )
     elif case_payload.get("operation") == "normalize_unique":
         values = case_payload.get("values")

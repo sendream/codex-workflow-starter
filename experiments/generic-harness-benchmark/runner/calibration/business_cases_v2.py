@@ -14,12 +14,19 @@ import json
 import os
 import re
 import stat
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping
 
-from calibration import evidence, sandbox, snapshot, v2_authorities
+from calibration import (
+    atomic_publish_host_v2,
+    evidence,
+    sandbox,
+    snapshot,
+    v2_authorities,
+)
 from calibration.host_broker import FrozenBrokerPolicy, build_case_identity
 from calibration.runtime_closure import validate_runtime_closure
 from shared.canonical import canonical_bytes, digest_value
@@ -737,12 +744,33 @@ def execute_business_case(
                 raise _fail("business Case Candidate execution failed")
             if channel_mode == "rpc":
                 result = execution.result
-                if (
-                    not isinstance(result, Mapping)
-                    or not isinstance(result.get("observation"), Mapping)
-                ):
-                    raise _fail("RPC Candidate observation is invalid")
-                observation = dict(result["observation"])
+                if not isinstance(result, Mapping):
+                    raise _fail("RPC Candidate result is invalid")
+                if task_id == "K-O04":
+                    strategy = result.get("atomic_publish_strategy")
+                    if type(strategy) is not str:
+                        raise _fail(
+                            "K-O04 Candidate strategy is invalid"
+                        )
+                    case_payload = selected_case["candidate_input"][
+                        "payload"
+                    ]
+                    with tempfile.TemporaryDirectory(
+                        prefix="ghb-k-o04-host-"
+                    ) as host_root:
+                        observation = (
+                            atomic_publish_host_v2
+                            .execute_atomic_publish_plan(
+                                root=Path(host_root),
+                                case_payload=case_payload,
+                                strategy=strategy,
+                            )
+                        )
+                else:
+                    candidate_observation = result.get("observation")
+                    if not isinstance(candidate_observation, Mapping):
+                        raise _fail("RPC Candidate observation is invalid")
+                    observation = dict(candidate_observation)
             else:
                 generated_value = json.loads(
                     _read_workspace_file(

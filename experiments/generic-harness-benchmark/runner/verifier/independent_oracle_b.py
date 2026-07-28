@@ -5,12 +5,13 @@ from __future__ import annotations
 import json
 import math
 import re
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping
 
-from calibration import sandbox
+from calibration import atomic_publish_host_v2, sandbox
 from shared.canonical import canonical_bytes, digest_file, digest_value
 
 
@@ -182,6 +183,34 @@ def _oracle_properties(
     )
 
 
+def _host_observation(
+    issued: sandbox.SandboxExecution,
+    *,
+    case_id: str,
+) -> dict[str, object]:
+    if (
+        type(issued.result) is not dict
+        or set(issued.result)
+        != {
+            "accepted_case_payload",
+            "accepted_treatment",
+            "atomic_publish_strategy",
+        }
+        or canonical_bytes(issued.result["accepted_case_payload"])
+        != canonical_bytes(_frozen_case_payload(case_id))
+        or type(issued.result["atomic_publish_strategy"]) is not str
+    ):
+        raise _fail("K-O04 Candidate plan provenance is invalid")
+    with tempfile.TemporaryDirectory(
+        prefix="ghb-k-o04-verifier-"
+    ) as host_root:
+        return atomic_publish_host_v2.execute_atomic_publish_plan(
+            root=Path(host_root),
+            case_payload=issued.result["accepted_case_payload"],
+            strategy=issued.result["atomic_publish_strategy"],
+        )
+
+
 def verify_k_o04_execution(
     *,
     session: sandbox.SandboxSession,
@@ -206,18 +235,9 @@ def verify_k_o04_execution(
         or identity.case_id != "K-O04-positive"
         or issued.accepted_materialized_input_digest
         != materialized_input_digest
-        or type(issued.result) is not dict
-        or set(issued.result)
-        != {
-            "accepted_case_payload",
-            "accepted_treatment",
-            "observation",
-        }
     ):
         raise _fail("K-O04 execution provenance is invalid")
-    observation = _plain(issued.result["observation"])
-    if type(observation) is not dict:
-        raise _fail("K-O04 observation is not a JSON object")
+    observation = _host_observation(issued, case_id="K-O04-positive")
     properties = _oracle_properties(oracle_authority)
     mismatches = tuple(
         str(property_["path"])
@@ -329,22 +349,13 @@ def _issued_case_observation(
         or issued.accepted_materialized_input_digest
         != materialized_input_digest
         or type(issued.result) is not dict
-        or set(issued.result)
-        != {
-            "accepted_case_payload",
-            "accepted_treatment",
-            "observation",
-        }
         or canonical_bytes(issued.result["accepted_treatment"])
         != canonical_bytes(selected_treatment)
         or canonical_bytes(issued.result["accepted_case_payload"])
         != canonical_bytes(_frozen_case_payload(case_id))
     ):
         raise _fail("K-O04 comparison execution provenance is invalid")
-    observation = _plain(issued.result["observation"])
-    if type(observation) is not dict:
-        raise _fail("K-O04 comparison observation is invalid")
-    return observation
+    return _host_observation(issued, case_id=case_id)
 
 
 def _validated_oracle(

@@ -101,6 +101,32 @@ class BusinessCaseExecutionV2Tests(unittest.TestCase):
             },
         )
 
+    def test_atomic_publish_uses_host_owned_observation(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            result = business_cases_v2.execute_business_case(
+                V2_ROOT,
+                task_id="K-O04",
+                case_id="K-O04-adversarial",
+                arm="known_good",
+                run_id="business-atomic-host-observation",
+                snapshot_root=Path(temporary) / "snapshot",
+            )
+
+        self.assertTrue(result.oracle_pass)
+        self.assertEqual(
+            result.observation["observation_authority"],
+            "host_executor",
+        )
+        self.assertEqual(
+            result.observation["durability_sequence"],
+            [
+                "write_complete",
+                "temporary_file_fsync",
+                "atomic_publish",
+                "parent_directory_fsync",
+            ],
+        )
+
     def test_broker_control_uses_real_execution_and_i1_oracle(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             result = business_cases_v2.execute_business_case(

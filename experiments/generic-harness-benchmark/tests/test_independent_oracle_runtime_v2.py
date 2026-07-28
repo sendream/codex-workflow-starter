@@ -44,8 +44,10 @@ class IndependentOracleRuntimeV2Tests(unittest.TestCase):
             self.assertEqual(
                 dict(target.observation),
                 {
-                    "exception_type": "FileExistsError",
+                    "observation_authority": "host_executor",
+                    "publish_disposition": "target_exists_no_overwrite",
                     "target_bytes": "sentinel",
+                    "target_preserved": True,
                     "temporary_residue_count": 0,
                 },
             )

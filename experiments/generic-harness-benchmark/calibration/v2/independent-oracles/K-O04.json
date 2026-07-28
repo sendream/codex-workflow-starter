@@ -11,13 +11,23 @@
       "expected_properties": [
         {
           "operator": "equals",
-          "path": "exception_type",
-          "value": "FileExistsError"
+          "path": "observation_authority",
+          "value": "host_executor"
+        },
+        {
+          "operator": "equals",
+          "path": "publish_disposition",
+          "value": "target_exists_no_overwrite"
         },
         {
           "operator": "equals",
           "path": "target_bytes",
           "value": "sentinel"
+        },
+        {
+          "operator": "equals",
+          "path": "target_preserved",
+          "value": true
         },
         {
           "operator": "equals",
@@ -30,6 +40,11 @@
     {
       "case_id": "K-O04-negative",
       "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "observation_authority",
+          "value": "host_executor"
+        },
         {
           "operator": "equals",
           "path": "target_exists",
@@ -46,6 +61,11 @@
     {
       "case_id": "K-O04-isomorphic",
       "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "observation_authority",
+          "value": "host_executor"
+        },
         {
           "operator": "equals",
           "path": "loser_count",
@@ -75,6 +95,36 @@
     {
       "case_id": "K-O04-adversarial",
       "expected_properties": [
+        {
+          "operator": "equals",
+          "path": "directory_fsync_target",
+          "value": "parent_directory"
+        },
+        {
+          "operator": "equals",
+          "path": "durability_sequence",
+          "value": [
+            "write_complete",
+            "temporary_file_fsync",
+            "atomic_publish",
+            "parent_directory_fsync"
+          ]
+        },
+        {
+          "operator": "equals",
+          "path": "file_fsync_target",
+          "value": "temporary_file"
+        },
+        {
+          "operator": "equals",
+          "path": "observation_authority",
+          "value": "host_executor"
+        },
+        {
+          "operator": "equals",
+          "path": "target_bytes",
+          "value": "durable"
+        },
         {
           "operator": "minimum",
           "path": "directory_fsync_count",

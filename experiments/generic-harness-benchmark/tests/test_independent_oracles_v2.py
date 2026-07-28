@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from calibration import v2_authorities
+from calibration import atomic_publish_host_v2, v2_authorities
 from calibration.host_broker import FrozenBrokerPolicy, build_case_identity
 from calibration import sandbox
 from calibration.runtime_closure import validate_runtime_closure
@@ -420,9 +420,18 @@ def run_k_o04_adapter(
         execution = session.run()
     if execution.failure is not None:
         raise AssertionError(execution.failure)
+    strategy = execution.result["atomic_publish_strategy"]
+    with tempfile.TemporaryDirectory(
+        prefix="ghb-k-o04-test-host-"
+    ) as host_root:
+        observation = atomic_publish_host_v2.execute_atomic_publish_plan(
+            root=Path(host_root),
+            case_payload=public_case["candidate_input"]["payload"],
+            strategy=strategy,
+        )
     return {
         "generated_result": execution.result,
-        "observation": execution.result["observation"],
+        "observation": observation,
     }
 
 
@@ -1089,16 +1098,27 @@ class IndependentOracleV2Tests(unittest.TestCase):
         }
         self.assertEqual(
             properties["positive"],
-            {"exception_type", "target_bytes", "temporary_residue_count"},
+            {
+                "observation_authority",
+                "publish_disposition",
+                "target_bytes",
+                "target_preserved",
+                "temporary_residue_count",
+            },
         )
         self.assertEqual(
             properties["negative"],
-            {"target_exists", "temporary_residue_count"},
+            {
+                "observation_authority",
+                "target_exists",
+                "temporary_residue_count",
+            },
         )
         self.assertEqual(
             properties["isomorphic"],
             {
                 "loser_count",
+                "observation_authority",
                 "temporary_residue_count",
                 "winner_bytes",
                 "winner_count",
@@ -1106,7 +1126,15 @@ class IndependentOracleV2Tests(unittest.TestCase):
         )
         self.assertEqual(
             properties["adversarial"],
-            {"directory_fsync_count", "file_fsync_count"},
+            {
+                "directory_fsync_count",
+                "directory_fsync_target",
+                "durability_sequence",
+                "file_fsync_count",
+                "file_fsync_target",
+                "observation_authority",
+                "target_bytes",
+            },
         )
 
     def test_oracle_rejects_candidate_output_as_expected_source(self) -> None:
