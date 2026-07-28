@@ -44,7 +44,7 @@ class IndependentOracleRuntimeV2Tests(unittest.TestCase):
             self.assertEqual(
                 dict(target.observation),
                 {
-                    "observation_authority": "host_executor",
+                    "observation_authority": "host_broker",
                     "publish_disposition": "target_exists_no_overwrite",
                     "target_bytes": "sentinel",
                     "target_preserved": True,
@@ -80,6 +80,7 @@ class IndependentOracleRuntimeV2Tests(unittest.TestCase):
                         target.materialized_input_digest
                     ),
                     oracle_authority=target.oracle_authority,
+                    host_execution_facts=target.host_execution_facts,
                 )
             drifted_authority = json.loads(
                 json.dumps(target.oracle_authority)
@@ -97,6 +98,7 @@ class IndependentOracleRuntimeV2Tests(unittest.TestCase):
                         target.materialized_input_digest
                     ),
                     oracle_authority=drifted_authority,
+                    host_execution_facts=target.host_execution_facts,
                 )
         for module in (
             independent_oracle_runtime,

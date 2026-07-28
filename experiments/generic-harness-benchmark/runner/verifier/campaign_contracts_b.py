@@ -475,21 +475,34 @@ def issue_oracle_outcome_receipt(result: object) -> OracleOutcomeReceipt:
         raise CampaignVerifierError("Oracle outcome leaf is invalid") from error
     identity = leaf.get("identity")
     payload = leaf.get("payload")
+    expected_payload_fields = {
+        "oracle_outcome",
+        "observation_digest",
+        "expected_properties_digest",
+        "predicate_context",
+    }
+    if result.task_id == "K-O04":
+        expected_payload_fields.add("host_execution_facts")
     if (
         not isinstance(identity, Mapping)
         or not isinstance(payload, Mapping)
         or leaf.get("leaf_kind") != "oracle_literal"
         or leaf.get("role") != "oracle-fact"
-        or set(payload)
-        != {
-            "oracle_outcome",
-            "observation_digest",
-            "expected_properties_digest",
-            "predicate_context",
-        }
+        or set(payload) != expected_payload_fields
         or not isinstance(payload["oracle_outcome"], Mapping)
     ):
         raise CampaignVerifierError("Oracle outcome leaf is invalid")
+    if result.task_id == "K-O04":
+        host_facts = payload["host_execution_facts"]
+        if (
+            not isinstance(host_facts, Mapping)
+            or not isinstance(host_facts.get("observation"), Mapping)
+            or digest_value(dict(host_facts["observation"]))
+            != payload["observation_digest"]
+        ):
+            raise CampaignVerifierError(
+                "K-O04 raw Host facts do not bind the observation"
+            )
     outcome = dict(payload["oracle_outcome"])
     if (
         set(outcome)

@@ -12,7 +12,7 @@
         {
           "operator": "equals",
           "path": "observation_authority",
-          "value": "host_executor"
+          "value": "host_broker"
         },
         {
           "operator": "equals",
@@ -43,7 +43,7 @@
         {
           "operator": "equals",
           "path": "observation_authority",
-          "value": "host_executor"
+          "value": "host_broker"
         },
         {
           "operator": "equals",
@@ -64,7 +64,7 @@
         {
           "operator": "equals",
           "path": "observation_authority",
-          "value": "host_executor"
+          "value": "host_broker"
         },
         {
           "operator": "equals",
@@ -115,7 +115,7 @@
         {
           "operator": "equals",
           "path": "observation_authority",
-          "value": "host_executor"
+          "value": "host_broker"
         },
         {
           "operator": "equals",

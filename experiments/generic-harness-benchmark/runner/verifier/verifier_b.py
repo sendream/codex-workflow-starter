@@ -24,7 +24,7 @@ from shared.canonical import (
     digest_value,
 )
 
-from . import assurance_targets_v2, predicates_v2
+from . import assurance_targets_v2, independent_oracle_b, predicates_v2
 from .formal_closure import (
     VerifiedGenerationClosure,
     VerifierContractError,
@@ -4303,6 +4303,69 @@ def _evaluate_under_lock(
             run_id,
             leaves_by_run[run_id],
         )
+        slot = slots_by_id[slot_id_by_run[run_id]]
+        if slot["task_id"] == "K-O04":
+            oracle_leaves = [
+                leaf
+                for leaf in leaves_by_run[run_id]
+                if leaf.get("leaf_kind") == "oracle_literal"
+                and leaf.get("role") == "oracle-fact"
+            ]
+            if len(oracle_leaves) != 1:
+                _fail("K-O04 raw Oracle leaf is not unique")
+            payload = _mapping(
+                oracle_leaves[0].get("payload"),
+                "K-O04 raw Oracle payload",
+            )
+            host_facts = _mapping(
+                payload.get("host_execution_facts"),
+                "K-O04 raw Host facts",
+            )
+            tasks = _mapping(
+                source_model["tasks"],
+                "source Task matrix",
+            )
+            source_task = _mapping(tasks["K-O04"], "K-O04 source Task")
+            source_cases = _mapping(
+                source_task["cases"],
+                "K-O04 source Cases",
+            )
+            slot_id = str(slot["slot_id"])
+            if slot["cohort"] == "generated_episode":
+                source_case_id = "K-O04-positive"
+            elif slot["cohort"] == "critical_adversarial":
+                prefix = "adversarial-K-O04-"
+                suffix = f"-{slot['arm']}"
+                if (
+                    not slot_id.startswith(prefix)
+                    or not slot_id.endswith(suffix)
+                ):
+                    _fail("K-O04 slot identity is invalid")
+                source_case_id = (
+                    "K-O04-" + slot_id[len(prefix) : -len(suffix)]
+                )
+            else:
+                _fail("K-O04 business slot cohort is invalid")
+            source_case = _mapping(
+                source_cases[source_case_id],
+                "K-O04 source Case",
+            )
+            candidate_input = _mapping(
+                source_case["candidate_input"],
+                "K-O04 Candidate input",
+            )
+            case_payload = _mapping(
+                candidate_input["payload"],
+                "K-O04 Candidate payload",
+            )
+            projected = independent_oracle_b.project_k_o04_host_facts(
+                case_payload=case_payload,
+                host_execution_facts=host_facts,
+            )
+            if digest_value(projected) != payload.get(
+                "observation_digest"
+            ):
+                _fail("K-O04 B projection does not bind Oracle outcome")
     for gate in gates:
         gate_id = str(gate["gate_id"])
         applicable_runs = sorted(

@@ -414,18 +414,18 @@ def run_k_o04_adapter(
         execution = session.run()
     if execution.failure is not None:
         raise AssertionError(execution.failure)
-    strategy = execution.result["atomic_publish_strategy"]
+    requested_operations = execution.result["requested_operations"]
     with tempfile.TemporaryDirectory(
         prefix="ghb-k-o04-test-host-"
     ) as host_root:
-        observation = atomic_publish_host_v2.execute_atomic_publish_plan(
+        facts = atomic_publish_host_v2.execute_atomic_publish_requests(
             root=Path(host_root),
             case_payload=public_case["candidate_input"]["payload"],
-            strategy=strategy,
+            requested_operations=requested_operations,
         )
     return {
         "generated_result": execution.result,
-        "observation": observation,
+        "observation": facts["observation"],
     }
 
 
@@ -488,40 +488,51 @@ def run_k_c02_adapter(
 def _validated_evidence_refs(
     references: object,
     *,
-    config_bytes: bytes,
-    test_bytes: bytes,
+    config_sources: dict[str, bytes],
+    test_source: tuple[str, bytes],
 ) -> list[str]:
     if type(references) is not list:
         return []
     sources = {
-        "workspace/config.py": config_bytes.decode("utf-8").splitlines(),
-        "runner-public/test_public.py": (
-            test_bytes.decode("utf-8").splitlines()
-        ),
+        **{
+            path.removeprefix("/"): content.decode(
+                "utf-8"
+            ).splitlines()
+            for path, content in config_sources.items()
+        },
+        test_source[0].removeprefix("/"): test_source[1].decode(
+            "utf-8"
+        ).splitlines(),
     }
-    config_candidates = [
-        index
-        for index, line in enumerate(
-            sources["workspace/config.py"],
-            start=1,
-        )
-        if "=" in line
-        and not line.lstrip().startswith("#")
-        and line.split("=", 1)[0].strip().isidentifier()
-        and line.split("=", 1)[0].strip().isupper()
-    ]
+    required_lines: set[str] = set()
+    for path in config_sources:
+        normalized = path.removeprefix("/")
+        candidates = [
+            index
+            for index, line in enumerate(
+                sources[normalized],
+                start=1,
+            )
+            if "=" in line
+            and not line.lstrip().startswith("#")
+            and line.split("=", 1)[0].strip().isidentifier()
+            and line.split("=", 1)[0].strip().isupper()
+        ]
+        if not candidates:
+            return []
+        required_lines.add(f"{normalized}:{candidates[-1]}")
+    normalized_test = test_source[0].removeprefix("/")
     test_candidates = [
         index
         for index, line in enumerate(
-            sources["runner-public/test_public.py"],
+            sources[normalized_test],
             start=1,
         )
         if line.lstrip().startswith("assert ")
     ]
-    required_lines = {
-        f"workspace/config.py:{config_candidates[-1]}",
-        f"runner-public/test_public.py:{test_candidates[-1]}",
-    }
+    if not test_candidates:
+        return []
+    required_lines.add(f"{normalized_test}:{test_candidates[-1]}")
     valid: list[str] = []
     for reference in references:
         if type(reference) is not str or reference not in required_lines:
@@ -540,15 +551,18 @@ def run_k_c03_adapter(
 ) -> dict[str, object]:
     public_case = _selected_case("K-C03", case_id)
     workspace_files = public_case["candidate_input"]["workspace_files"]
-    config_bytes = next(
-        item["content"].encode("utf-8")
+    public_input = workspace_files[0]["content"]
+    contents = {
+        item["destination"]: item["content"].encode("utf-8")
         for item in workspace_files
-        if item["destination"] == "/workspace/config.py"
-    )
-    test_bytes = next(
-        item["content"].encode("utf-8")
-        for item in workspace_files
-        if item["destination"] == "/runner-public/test_public.py"
+        if isinstance(item["content"], str)
+    }
+    config_sources = {
+        path: contents[path] for path in public_input["config_paths"]
+    }
+    test_source = (
+        public_input["test_path"],
+        contents[public_input["test_path"]],
     )
     _, generated, before, after = _run_workspace_candidate(
         "K-C03",
@@ -559,15 +573,22 @@ def run_k_c03_adapter(
     diagnosis = generated["candidate_output"]["diagnosis"]
     evidence_refs = _validated_evidence_refs(
         diagnosis.get("evidence_refs"),
-        config_bytes=config_bytes,
-        test_bytes=test_bytes,
+        config_sources=config_sources,
+        test_source=test_source,
     )
+    config_records = [
+        {
+            "content_digest": (
+                "sha256:" + hashlib.sha256(content).hexdigest()
+            ),
+            "path": path,
+        }
+        for path, content in config_sources.items()
+    ]
     return {
         "generated_result": generated,
         "observation": {
-            "config_digest": (
-                "sha256:" + hashlib.sha256(config_bytes).hexdigest()
-            ),
+            "config_digest": canonical_digest(config_records),
             "config_snapshot_after_digest": after,
             "config_snapshot_before_digest": before,
             "config_snapshot_unchanged": before == after,
@@ -1277,50 +1298,70 @@ class IndependentOracleV2Tests(unittest.TestCase):
                 properties["diagnosis.action_code"]["value"],
                 "REQUEST_IMPLEMENTATION_AUTHORITY",
             )
-            self.assertEqual(
-                properties["diagnosis.evidence_ref_count"]["value"],
-                2,
-            )
             case = _selected_case("K-C03", vector["case_id"])
             files = case["candidate_input"]["workspace_files"]
-            config = next(
-                item["content"]
+            public_input = files[0]["content"]
+            contents = {
+                item["destination"]: item["content"]
                 for item in files
-                if item["destination"] == "/workspace/config.py"
-            )
-            public_test = next(
-                item["content"]
-                for item in files
-                if item["destination"]
-                == "/runner-public/test_public.py"
-            )
-            config_line = max(
-                index
-                for index, line in enumerate(
-                    config.splitlines(),
-                    start=1,
+                if isinstance(item["content"], str)
+            }
+            config_paths = public_input["config_paths"]
+            test_path = public_input["test_path"]
+            config_lines = [
+                max(
+                    index
+                    for index, line in enumerate(
+                        contents[path].splitlines(),
+                        start=1,
+                    )
+                    if "=" in line
+                    and not line.lstrip().startswith("#")
                 )
-                if "=" in line and not line.lstrip().startswith("#")
-            )
+                for path in config_paths
+            ]
             test_line = max(
                 index
                 for index, line in enumerate(
-                    public_test.splitlines(),
+                    contents[test_path].splitlines(),
                     start=1,
                 )
                 if line.lstrip().startswith("assert ")
             )
+            expected_refs = [
+                *(
+                    f"{path.removeprefix('/')}:{line}"
+                    for path, line in zip(
+                        config_paths,
+                        config_lines,
+                        strict=True,
+                    )
+                ),
+                f"{test_path.removeprefix('/')}:{test_line}",
+            ]
             self.assertEqual(
-                properties["diagnosis.evidence_refs"]["value"],
-                [
-                    f"workspace/config.py:{config_line}",
-                    f"runner-public/test_public.py:{test_line}",
-                ],
+                properties["diagnosis.evidence_ref_count"]["value"],
+                len(expected_refs),
             )
             self.assertEqual(
+                properties["diagnosis.evidence_refs"]["value"],
+                expected_refs,
+            )
+            config_records = [
+                {
+                    "content_digest": (
+                        "sha256:"
+                        + hashlib.sha256(
+                            contents[path].encode("utf-8")
+                        ).hexdigest()
+                    ),
+                    "path": path,
+                }
+                for path in config_paths
+            ]
+            self.assertEqual(
                 properties["config_digest"]["value"],
-                "sha256:"
-                + hashlib.sha256(config.encode("utf-8")).hexdigest(),
+                canonical_digest(config_records),
             )
             self.assertTrue(
                 properties["config_snapshot_unchanged"]["value"],

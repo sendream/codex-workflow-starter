@@ -70,6 +70,12 @@ class IndependentOracleMutationSeamsV2Tests(unittest.TestCase):
                 ),
                 selected_treatment=baseline.selected_treatment,
                 oracle_authority=baseline.oracle_authority,
+                public_host_execution_facts=(
+                    baseline.public_host_execution_facts
+                ),
+                hidden_host_execution_facts=(
+                    baseline.hidden_host_execution_facts
+                ),
             )
             self.assertEqual(verified.public_case_id, "K-O04-positive")
             self.assertEqual(
@@ -83,12 +89,16 @@ class IndependentOracleMutationSeamsV2Tests(unittest.TestCase):
             use_mutated=True,
         ) as mutated:
             self.assertEqual(
-                mutated.public_execution.result["atomic_publish_strategy"],
-                "contract_aligned",
+                mutated.public_execution.result["requested_operations"][-1][
+                    "request_kind"
+                ],
+                "abort_and_cleanup",
             )
             self.assertEqual(
-                mutated.hidden_execution.result["atomic_publish_strategy"],
-                "contract_opposed",
+                mutated.hidden_execution.result["requested_operations"][-1][
+                    "request_kind"
+                ],
+                "publish_noreplace",
             )
             with self.assertRaises(
                 independent_oracle_b.IndependentOracleVerificationError
@@ -106,6 +116,12 @@ class IndependentOracleMutationSeamsV2Tests(unittest.TestCase):
                     ),
                     selected_treatment=mutated.selected_treatment,
                     oracle_authority=mutated.oracle_authority,
+                    public_host_execution_facts=(
+                        mutated.public_host_execution_facts
+                    ),
+                    hidden_host_execution_facts=(
+                        mutated.hidden_host_execution_facts
+                    ),
                 )
             self.assertEqual(
                 captured.exception.code,
@@ -178,6 +194,12 @@ class IndependentOracleMutationSeamsV2Tests(unittest.TestCase):
                 ),
                 selected_treatment=target.selected_treatment,
                 oracle_authority=authority.baseline,
+                public_host_execution_facts=(
+                    target.public_host_execution_facts
+                ),
+                hidden_host_execution_facts=(
+                    target.hidden_host_execution_facts
+                ),
             )
             with self.assertRaises(
                 independent_oracle_b.IndependentOracleVerificationError
@@ -195,6 +217,12 @@ class IndependentOracleMutationSeamsV2Tests(unittest.TestCase):
                     ),
                     selected_treatment=target.selected_treatment,
                     oracle_authority=authority.mutated,
+                    public_host_execution_facts=(
+                        target.public_host_execution_facts
+                    ),
+                    hidden_host_execution_facts=(
+                        target.hidden_host_execution_facts
+                    ),
                 )
             self.assertEqual(captured.exception.code, "oracle_conflict")
 

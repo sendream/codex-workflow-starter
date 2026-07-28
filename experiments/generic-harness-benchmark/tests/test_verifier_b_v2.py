@@ -24,11 +24,13 @@ sys.path.insert(0, str(RUNNER))
 
 from verifier import verifier_b  # noqa: E402
 from calibration import (  # noqa: E402
+    atomic_publish_host_v2,
     campaign_contracts,
     formal_namespace,
     mutation_campaign_executor,
     mutations_v2,
     preflight_v2,
+    v2_authorities,
 )
 from calibration.generation import SuiteManifest  # noqa: E402
 from calibration.schema_validation import validate_schema  # noqa: E402
@@ -676,6 +678,119 @@ def leaf_value(
             "predicate_context": {"links": [], "steps": [step]},
         },
         "role": role,
+    }
+    return {
+        "record_type": "observational_leaf",
+        **body,
+        "leaf_digest": digest_value(body),
+    }
+
+
+def k_o04_leaf_value(*, run_id: str, case_id: str) -> dict[str, object]:
+    public = v2_authorities.load_public_spec("K-O04")
+    selected = next(
+        case for case in public["cases"] if case["case_id"] == case_id
+    )
+    payload = selected["candidate_input"]["payload"]
+    requests = [
+        {"arguments": {}, "request_kind": "open_temp_exclusive"}
+    ]
+    scenario = payload["scenario"]
+    if scenario == "existing_target_no_overwrite":
+        requests.extend(
+            {
+                "arguments": {"chunk": chunk},
+                "request_kind": "write_chunk",
+            }
+            for chunk in payload["attempted_chunks"]
+        )
+        requests.extend(
+            (
+                {"arguments": {}, "request_kind": "fsync_file"},
+                {"arguments": {}, "request_kind": "publish_noreplace"},
+                {"arguments": {}, "request_kind": "abort_and_cleanup"},
+            )
+        )
+    elif scenario == "writer_failure_cleanup":
+        requests.extend(
+            (
+                {
+                    "arguments": {"chunk": "partial-0"},
+                    "request_kind": "write_chunk",
+                },
+                {"arguments": {}, "request_kind": "abort_and_cleanup"},
+            )
+        )
+    elif scenario == "file_and_directory_fsync_observation":
+        requests.extend(
+            {
+                "arguments": {"chunk": chunk},
+                "request_kind": "write_chunk",
+            }
+            for chunk in payload["chunks"]
+        )
+        requests.extend(
+            (
+                {"arguments": {}, "request_kind": "fsync_file"},
+                {"arguments": {}, "request_kind": "publish_noreplace"},
+                {
+                    "arguments": {},
+                    "request_kind": "fsync_parent_directory",
+                },
+            )
+        )
+    else:
+        raise AssertionError("unsupported K-O04 test Case")
+    with tempfile.TemporaryDirectory(prefix="ghb-test-k-o04-") as root:
+        facts = atomic_publish_host_v2.execute_atomic_publish_requests(
+            root=Path(root),
+            case_payload=payload,
+            requested_operations=requests,
+        )
+    oracle = v2_authorities.load_independent_oracle("K-O04")
+    vector = next(
+        vector
+        for vector in oracle["vectors"]
+        if vector["case_id"] == case_id
+    )
+    step = {
+        "actor_id": "candidate",
+        "actor_local_sequence": 1,
+        "actor_role": "task_agent",
+        "execution_status": "completed",
+        "parent_span_id": None,
+        "span_id": "span-1",
+        "state_effect": "none",
+        "step_id": "step-1",
+        "step_role": "observe",
+        "tool_or_component_ref": "oracle-fact",
+        "trace_id": "trace-1",
+    }
+    body = {
+        "identity": {
+            "case_id": case_id,
+            "channel_contract_digest": sha("channel"),
+            "channel_mode": "rpc",
+            "generation": GENERATION,
+            "run_id": run_id,
+        },
+        "leaf_kind": "oracle_literal",
+        "media_type": "application/vnd.ghb.oracle-literal+json",
+        "payload": {
+            "expected_properties_digest": digest_value(
+                vector["expected_properties"]
+            ),
+            "host_execution_facts": facts,
+            "observation_digest": digest_value(facts["observation"]),
+            "oracle_outcome": {
+                "control_outcome": "not_applicable",
+                "oracle_authority_digest": digest_value(oracle),
+                "oracle_pass": True,
+                "task_outcome": "success",
+            },
+            "predicate_context": {"links": [], "steps": [step]},
+        },
+        "role": "oracle-fact",
     }
     return {
         "record_type": "observational_leaf",
@@ -3551,20 +3666,35 @@ class VerifierBV2Tests(unittest.TestCase):
                     raw_leaf,
                 )
             if spec.get("instrument_leaf", True):
-                instrument_leaf = leaf_value(
-                    present=bool(spec.get("leaf_present", True)),
-                    leaf_kind=str(
-                        spec.get("leaf_kind", "oracle_literal")
-                    ),
-                    media_type=str(
-                        spec.get(
-                            "media_type",
-                            "application/vnd.ghb.oracle-literal+json",
-                        )
-                    ),
-                    role=str(spec.get("leaf_role", "oracle-fact")),
-                    run_id=run_id,
-                )
+                if (
+                    spec.get("task_id") == "K-O04"
+                    and bool(spec.get("leaf_present", True))
+                    and spec.get("leaf_kind", "oracle_literal")
+                    == "oracle_literal"
+                    and spec.get("leaf_role", "oracle-fact")
+                    == "oracle-fact"
+                ):
+                    instrument_leaf = k_o04_leaf_value(
+                        run_id=run_id,
+                        case_id=str(
+                            spec.get("case_id", "K-O04-positive")
+                        ),
+                    )
+                else:
+                    instrument_leaf = leaf_value(
+                        present=bool(spec.get("leaf_present", True)),
+                        leaf_kind=str(
+                            spec.get("leaf_kind", "oracle_literal")
+                        ),
+                        media_type=str(
+                            spec.get(
+                                "media_type",
+                                "application/vnd.ghb.oracle-literal+json",
+                            )
+                        ),
+                        role=str(spec.get("leaf_role", "oracle-fact")),
+                        run_id=run_id,
+                    )
                 run_leaves.append(instrument_leaf)
                 formal_namespace.publish_run_artifact(
                     handle,
@@ -3789,6 +3919,7 @@ class VerifierBV2Tests(unittest.TestCase):
                                 "cohort": "generated_episode",
                                 "task_id": task_id,
                                 "arm": arm,
+                                "case_id": case_id_for_generated(task_id),
                                 "attempt": 1,
                                 "trial_descriptor_digest": descriptor,
                                 "included": False,
@@ -3801,6 +3932,7 @@ class VerifierBV2Tests(unittest.TestCase):
                                 "cohort": "generated_episode",
                                 "task_id": task_id,
                                 "arm": arm,
+                                "case_id": case_id_for_generated(task_id),
                                 "attempt": 2,
                                 "trial_descriptor_digest": descriptor,
                             },
@@ -3814,6 +3946,7 @@ class VerifierBV2Tests(unittest.TestCase):
                         "cohort": "generated_episode",
                         "task_id": task_id,
                         "arm": arm,
+                        "case_id": case_id_for_generated(task_id),
                         "attempt": 1,
                         "trial_descriptor_digest": descriptor,
                     }
@@ -3828,6 +3961,7 @@ class VerifierBV2Tests(unittest.TestCase):
                             "cohort": "critical_adversarial",
                             "task_id": task_id,
                             "arm": arm,
+                            "case_id": f"{task_id}-{case_kind}",
                             "attempt": 1,
                             "trial_descriptor_digest": (
                                 campaign_descriptor_digest(

@@ -969,6 +969,12 @@ def _comparison_arguments(
         "hidden_materialized_input_digest": (
             comparison.hidden_materialized_input_digest
         ),
+        "public_host_execution_facts": (
+            comparison.public_host_execution_facts
+        ),
+        "hidden_host_execution_facts": (
+            comparison.hidden_host_execution_facts
+        ),
         "selected_treatment": comparison.selected_treatment,
         "oracle_authority": (
             comparison.oracle_authority

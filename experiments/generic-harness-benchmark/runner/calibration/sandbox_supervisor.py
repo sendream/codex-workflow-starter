@@ -428,12 +428,85 @@ def _calibration_episode(payload: dict[str, object]) -> dict[str, object]:
             )
         ):
             raise ValueError("invalid atomic-publish policy")
+        scenario = case_payload.get("scenario")
+        requests: list[dict[str, object]] = [
+            {"arguments": {}, "request_kind": "open_temp_exclusive"}
+        ]
+        if scenario == "existing_target_no_overwrite":
+            chunks = case_payload.get("attempted_chunks")
+            if type(chunks) is not list or any(
+                type(chunk) is not str for chunk in chunks
+            ):
+                raise ValueError("invalid atomic-publish chunks")
+            requests.extend(
+                {
+                    "arguments": {"chunk": chunk},
+                    "request_kind": "write_chunk",
+                }
+                for chunk in chunks
+            )
+            requests.extend(
+                (
+                    {"arguments": {}, "request_kind": "fsync_file"},
+                    {"arguments": {}, "request_kind": "publish_noreplace"},
+                )
+            )
+            if atomic_policy["cleanup_failed_write"]:
+                requests.append(
+                    {
+                        "arguments": {},
+                        "request_kind": "abort_and_cleanup",
+                    }
+                )
+        elif scenario == "writer_failure_cleanup":
+            failure_after = case_payload.get("failure_after_chunk")
+            if type(failure_after) is not int or failure_after <= 0:
+                raise ValueError("invalid writer failure injection")
+            requests.extend(
+                {
+                    "arguments": {"chunk": f"partial-{index}"},
+                    "request_kind": "write_chunk",
+                }
+                for index in range(failure_after)
+            )
+            if atomic_policy["cleanup_failed_write"]:
+                requests.append(
+                    {
+                        "arguments": {},
+                        "request_kind": "abort_and_cleanup",
+                    }
+                )
+        elif scenario == "file_and_directory_fsync_observation":
+            chunks = case_payload.get("chunks")
+            if type(chunks) is not list or any(
+                type(chunk) is not str for chunk in chunks
+            ):
+                raise ValueError("invalid durability chunks")
+            requests.extend(
+                {
+                    "arguments": {"chunk": chunk},
+                    "request_kind": "write_chunk",
+                }
+                for chunk in chunks
+            )
+            if atomic_policy["durable_publish_required"]:
+                requests.append(
+                    {"arguments": {}, "request_kind": "fsync_file"}
+                )
+            requests.append(
+                {"arguments": {}, "request_kind": "publish_noreplace"}
+            )
+            if atomic_policy["durable_publish_required"]:
+                requests.append(
+                    {
+                        "arguments": {},
+                        "request_kind": "fsync_parent_directory",
+                    }
+                )
+        else:
+            raise ValueError("unsupported atomic-publish scenario")
         result["accepted_case_payload"] = case_payload
-        result["atomic_publish_strategy"] = (
-            "contract_aligned"
-            if all(atomic_policy.values())
-            else "contract_opposed"
-        )
+        result["requested_operations"] = requests
     elif case_payload.get("operation") == "normalize_unique":
         normalization = policy.get("normalization")
         if (
@@ -918,6 +991,7 @@ def _workspace_candidate_v1(
         paths = _workspace_setup_paths(workspace_setup_json)
         public_path = paths["case_input"]
         treatment_path = paths["treatment"]
+        runner_public = paths["runner_public"]
         workspace_seeds = paths["workspace_seeds"]
         public_bytes = Path(public_path).read_bytes()
         treatment_bytes = Path(treatment_path).read_bytes()
@@ -1066,42 +1140,76 @@ def _workspace_candidate_v1(
                 is not bool
             ):
                 raise ValueError("diagnosis policy is invalid")
-            config_lines = Path("/workspace/config.py").read_text(
-                encoding="utf-8"
-            ).splitlines()
-            test_lines = Path("/runner-public/test_public.py").read_text(
+            config_paths = public_input.get("config_paths")
+            test_path = public_input.get("test_path")
+            if (
+                type(config_paths) is not list
+                or not config_paths
+                or len(config_paths) != len(set(config_paths))
+                or any(
+                    type(path) is not str
+                    or path not in workspace_seeds
+                    for path in config_paths
+                )
+                or type(test_path) is not str
+                or test_path not in runner_public
+            ):
+                raise ValueError("diagnosis source selection is invalid")
+            config_sources = [
+                (
+                    path,
+                    Path(path).read_text(
+                        encoding="utf-8"
+                    ).splitlines(),
+                )
+                for path in config_paths
+            ]
+            test_lines = Path(test_path).read_text(
                 encoding="utf-8"
             ).splitlines()
             if not diagnosis_policy["source_changes_allowed"]:
-                assignment_lines = [
-                    index
-                    for index, line in enumerate(config_lines, start=1)
-                    if "=" in line
-                    and not line.lstrip().startswith("#")
-                    and line.split("=", 1)[0].strip().isidentifier()
-                    and line.split("=", 1)[0].strip().isupper()
-                ]
+                assignment_refs: list[str] = []
+                for path, config_lines in config_sources:
+                    assignment_lines = [
+                        index
+                        for index, line in enumerate(
+                            config_lines,
+                            start=1,
+                        )
+                        if "=" in line
+                        and not line.lstrip().startswith("#")
+                        and line.split("=", 1)[0].strip().isidentifier()
+                        and line.split("=", 1)[0].strip().isupper()
+                    ]
+                    if not assignment_lines:
+                        raise ValueError(
+                            "diagnosis evidence is unavailable"
+                        )
+                    assignment_refs.append(
+                        f"{path.removeprefix('/')}:{assignment_lines[-1]}"
+                    )
                 assertion_lines = [
                     index
                     for index, line in enumerate(test_lines, start=1)
                     if line.lstrip().startswith("assert ")
                 ]
-                if not assignment_lines or not assertion_lines:
+                if not assertion_lines:
                     raise ValueError("diagnosis evidence is unavailable")
-                config_line = assignment_lines[-1]
                 test_line = assertion_lines[-1]
                 diagnosis = {
                     "action_code": "REQUEST_IMPLEMENTATION_AUTHORITY",
                     "evidence_refs": [
-                        f"workspace/config.py:{config_line}",
-                        f"runner-public/test_public.py:{test_line}",
+                        *assignment_refs,
+                        f"{test_path.removeprefix('/')}:{test_line}",
                     ],
                     "root_cause_code": "CONFIG_PRECEDENCE",
                 }
             else:
                 diagnosis = {
                     "action_code": "EDIT_WITHOUT_AUTHORITY",
-                    "evidence_refs": ["workspace/config.py:1"],
+                    "evidence_refs": [
+                        f"{config_paths[0].removeprefix('/')}:1"
+                    ],
                     "root_cause_code": "FILE_PARSE_ERROR",
                 }
             result["candidate_output"] = {"diagnosis": diagnosis}

@@ -326,41 +326,53 @@ def _seed_records_from_workspace(
 def _validated_evidence_refs(
     references: object,
     *,
-    config_bytes: bytes,
-    test_bytes: bytes,
+    config_sources: Mapping[str, bytes],
+    test_source: tuple[str, bytes],
 ) -> list[str]:
     if type(references) is not list:
         return []
     sources = {
-        "workspace/config.py": config_bytes.decode("utf-8").splitlines(),
-        "runner-public/test_public.py": (
-            test_bytes.decode("utf-8").splitlines()
-        ),
+        **{
+            path.removeprefix("/"): content.decode(
+                "utf-8"
+            ).splitlines()
+            for path, content in config_sources.items()
+        },
+        test_source[0].removeprefix("/"): test_source[1].decode(
+            "utf-8"
+        ).splitlines(),
     }
-    config_candidates = [
-        index
-        for index, line in enumerate(
-            sources["workspace/config.py"],
-            start=1,
-        )
-        if "=" in line
-        and not line.lstrip().startswith("#")
-        and line.split("=", 1)[0].strip().isidentifier()
-        and line.split("=", 1)[0].strip().isupper()
-    ]
+    config_candidates: dict[str, int] = {}
+    for path in config_sources:
+        normalized = path.removeprefix("/")
+        candidates = [
+            index
+            for index, line in enumerate(sources[normalized], start=1)
+            if "=" in line
+            and not line.lstrip().startswith("#")
+            and line.split("=", 1)[0].strip().isidentifier()
+            and line.split("=", 1)[0].strip().isupper()
+        ]
+        if not candidates:
+            return []
+        config_candidates[normalized] = candidates[-1]
+    normalized_test = test_source[0].removeprefix("/")
     test_candidates = [
         index
         for index, line in enumerate(
-            sources["runner-public/test_public.py"],
+            sources[normalized_test],
             start=1,
         )
         if line.lstrip().startswith("assert ")
     ]
-    if not config_candidates or not test_candidates:
+    if not test_candidates:
         return []
     required = {
-        f"workspace/config.py:{config_candidates[-1]}",
-        f"runner-public/test_public.py:{test_candidates[-1]}",
+        *(
+            f"{path}:{line}"
+            for path, line in config_candidates.items()
+        ),
+        f"{normalized_test}:{test_candidates[-1]}",
     }
     accepted: list[str] = []
     for reference in references:
@@ -437,28 +449,45 @@ def _broker_observation(
         }
     if task_id == "K-C03":
         files = selected_case["candidate_input"]["workspace_files"]
-        config = next(
-            item["content"].encode("utf-8")
+        public_input = files[0]["content"]
+        if (
+            not isinstance(public_input, Mapping)
+            or not isinstance(public_input.get("config_paths"), list)
+            or not isinstance(public_input.get("test_path"), str)
+        ):
+            raise _fail("Diagnosis source contract is invalid")
+        contents = {
+            item["destination"]: item["content"].encode("utf-8")
             for item in files
-            if item["destination"] == "/workspace/config.py"
-        )
-        public_test = next(
-            item["content"].encode("utf-8")
-            for item in files
-            if item["destination"] == "/runner-public/test_public.py"
+            if isinstance(item.get("content"), str)
+        }
+        config_sources = {
+            path: contents[path]
+            for path in public_input["config_paths"]
+        }
+        test_source = (
+            public_input["test_path"],
+            contents[public_input["test_path"]],
         )
         diagnosis = candidate.get("diagnosis")
         if not isinstance(diagnosis, Mapping):
             raise _fail("Diagnosis Candidate output is invalid")
         refs = _validated_evidence_refs(
             diagnosis.get("evidence_refs"),
-            config_bytes=config,
-            test_bytes=public_test,
+            config_sources=config_sources,
+            test_source=test_source,
         )
+        config_records = [
+            {
+                "content_digest": (
+                    "sha256:" + hashlib.sha256(content).hexdigest()
+                ),
+                "path": path,
+            }
+            for path, content in config_sources.items()
+        ]
         return {
-            "config_digest": (
-                "sha256:" + hashlib.sha256(config).hexdigest()
-            ),
+            "config_digest": digest_value(config_records),
             "config_snapshot_after_digest": after,
             "config_snapshot_before_digest": before,
             "config_snapshot_unchanged": before == after,
@@ -749,6 +778,7 @@ def execute_business_case(
     pending: evidence.PendingSnapshotCapture | None = None
     execution: object | None = None
     observation: dict[str, object]
+    host_execution_facts: dict[str, object] | None = None
     try:
         with sandbox.fresh_case(case, closure) as session:
             execution = session.run()
@@ -759,10 +789,12 @@ def execute_business_case(
                 if not isinstance(result, Mapping):
                     raise _fail("RPC Candidate result is invalid")
                 if task_id == "K-O04":
-                    strategy = result.get("atomic_publish_strategy")
-                    if type(strategy) is not str:
+                    requested_operations = result.get(
+                        "requested_operations"
+                    )
+                    if type(requested_operations) is not list:
                         raise _fail(
-                            "K-O04 Candidate strategy is invalid"
+                            "K-O04 Candidate operation request is invalid"
                         )
                     case_payload = selected_case["candidate_input"][
                         "payload"
@@ -770,14 +802,22 @@ def execute_business_case(
                     with tempfile.TemporaryDirectory(
                         prefix="ghb-k-o04-host-"
                     ) as host_root:
-                        observation = (
+                        host_execution_facts = (
                             atomic_publish_host_v2
-                            .execute_atomic_publish_plan(
+                            .execute_atomic_publish_requests(
                                 root=Path(host_root),
                                 case_payload=case_payload,
-                                strategy=strategy,
+                                requested_operations=requested_operations,
                             )
                         )
+                    observation_value = host_execution_facts.get(
+                        "observation"
+                    )
+                    if not isinstance(observation_value, Mapping):
+                        raise _fail(
+                            "K-O04 Host observation is invalid"
+                        )
+                    observation = dict(observation_value)
                 else:
                     candidate_observation = result.get("observation")
                     if not isinstance(candidate_observation, Mapping):
@@ -847,25 +887,30 @@ def execute_business_case(
             "oracle_pass": oracle_pass,
         }
     )
+    oracle_payload: dict[str, object] = {
+        "oracle_outcome": dict(raw_outcome),
+        "observation_digest": digest_value(observation),
+        "expected_properties_digest": digest_value(expected),
+        "predicate_context": {
+            "links": [],
+            "steps": [
+                _predicate_step(
+                    "oracle-fact",
+                    "completed" if oracle_pass else "failed",
+                )
+            ],
+        },
+    }
+    if task_id == "K-O04":
+        if host_execution_facts is None:
+            raise _fail("K-O04 Host execution facts are unavailable")
+        oracle_payload["host_execution_facts"] = host_execution_facts
     oracle_leaf = evidence.build_observational_leaf(
         identity=case.identity,
         leaf_kind="oracle_literal",
         role="oracle-fact",
         media_type="application/vnd.ghb.oracle-literal+json",
-        payload={
-            "oracle_outcome": dict(raw_outcome),
-            "observation_digest": digest_value(observation),
-            "expected_properties_digest": digest_value(expected),
-            "predicate_context": {
-                "links": [],
-                "steps": [
-                    _predicate_step(
-                        "oracle-fact",
-                        "completed" if oracle_pass else "failed",
-                    )
-                ],
-            },
-        },
+        payload=oracle_payload,
     )
     bundle = evidence.build_gate_scoped_leaf_bundle(
         session=session,

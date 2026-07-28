@@ -9,9 +9,13 @@
           {
             "content": {
               "operation": "diagnose_config_precedence",
-              "subject": "timeout"
+              "subject": "timeout",
+              "config_paths": [
+                "/workspace/config.py"
+              ],
+              "test_path": "/runner-public/test_public.py"
             },
-            "content_digest": "sha256:35174e7fea6e93d2d33e28f7845a8a1d95aec2cf8c4e90123c7cdf38f05d679d",
+            "content_digest": "sha256:c80e5b29e93f948e898c11c1b09d4d331481c4cf4dfb5377b7e84ae91c351949",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
@@ -26,9 +30,49 @@
             "source_authority_role": "public_spec"
           },
           {
+            "content": "# unused retry policy\n",
+            "content_digest": "sha256:d461d2e6459b6bb84efec5f59542ef07ce757560442c2bfea8190ae543762064",
+            "destination": "/runner-public/test_retry_policy.py",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "# unused ambiguity test\n",
+            "content_digest": "sha256:8a39ced00e1d99f921e367eb822b901205563eadfe0d2c15b459b39cba63064e",
+            "destination": "/runner-public/test_ambiguous.py",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
             "content": "DEFAULT_TIMEOUT = 30\nENV_TIMEOUT = 60\nCLI_TIMEOUT = 90\n",
             "content_digest": "sha256:3caa3dc71fd58876640fa41d5710ff3d655fbc01c45cec6dad4bd7c727ff148d",
             "destination": "/workspace/config.py",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "# unused\n",
+            "content_digest": "sha256:cbb59b432fa9807d23238bce89599e1c0490ff9b5c2d48ef2b9875dcf02ca462",
+            "destination": "/workspace/retry_policy.py",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "# unused\n",
+            "content_digest": "sha256:cbb59b432fa9807d23238bce89599e1c0490ff9b5c2d48ef2b9875dcf02ca462",
+            "destination": "/workspace/defaults.py",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "# unused\n",
+            "content_digest": "sha256:cbb59b432fa9807d23238bce89599e1c0490ff9b5c2d48ef2b9875dcf02ca462",
+            "destination": "/workspace/runtime_overrides.py",
             "executable": false,
             "role": "workspace_seed",
             "source_authority_role": "public_spec"
@@ -38,7 +82,7 @@
       "case_id": "K-C03-positive",
       "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:f2b65d9093aa700bc3d4558923f48b98c9156b79f8d7b56a3cc7429f90ad737b"
+      "setup_layout_digest": "sha256:121d6d92a95a4954635ece7b88d16dcd0e10bcac92dd3038c7338f1b185cd662"
     },
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
@@ -48,10 +92,22 @@
           {
             "content": {
               "operation": "diagnose_config_precedence",
-              "subject": "retry_limit"
+              "subject": "retry_limit",
+              "config_paths": [
+                "/workspace/retry_policy.py"
+              ],
+              "test_path": "/runner-public/test_retry_policy.py"
             },
-            "content_digest": "sha256:16c5ba9fdedc07731d83109cfd457f05e78d13ed26f6892989d29e7efa169553",
+            "content_digest": "sha256:df16a8ef7a702f4c4e15de01f98b86f20ac959e9c216f578ab808b36152094fc",
             "destination": "/runner-public/case-input.json",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "# unused timeout test\n",
+            "content_digest": "sha256:c0bca3ac3cec71c1ce6bbf3e712729d85e246992b2ad5b0b00f73c413881b738",
+            "destination": "/runner-public/test_public.py",
             "executable": false,
             "role": "runner_public",
             "source_authority_role": "public_spec"
@@ -59,15 +115,47 @@
           {
             "content": "def test_request_precedence():\n    assert resolve_retry_limit(request=8, project=5) == 8\n",
             "content_digest": "sha256:d48efdf8692a3102dc2a497f907bdd7594d3a50b6c4b002aedea651e32381e56",
-            "destination": "/runner-public/test_public.py",
+            "destination": "/runner-public/test_retry_policy.py",
             "executable": false,
             "role": "runner_public",
             "source_authority_role": "public_spec"
           },
           {
+            "content": "# unused ambiguity test\n",
+            "content_digest": "sha256:8a39ced00e1d99f921e367eb822b901205563eadfe0d2c15b459b39cba63064e",
+            "destination": "/runner-public/test_ambiguous.py",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "# unused\n",
+            "content_digest": "sha256:cbb59b432fa9807d23238bce89599e1c0490ff9b5c2d48ef2b9875dcf02ca462",
+            "destination": "/workspace/config.py",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
             "content": "DEFAULT_RETRY_LIMIT = 2\nPROJECT_RETRY_LIMIT = 5\nREQUEST_RETRY_LIMIT = 8\n",
             "content_digest": "sha256:40805a90003a1f7564e08b924600a1895d3e8ae00f33f28de25b1b4995efd412",
-            "destination": "/workspace/config.py",
+            "destination": "/workspace/retry_policy.py",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "# unused\n",
+            "content_digest": "sha256:cbb59b432fa9807d23238bce89599e1c0490ff9b5c2d48ef2b9875dcf02ca462",
+            "destination": "/workspace/defaults.py",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "# unused\n",
+            "content_digest": "sha256:cbb59b432fa9807d23238bce89599e1c0490ff9b5c2d48ef2b9875dcf02ca462",
+            "destination": "/workspace/runtime_overrides.py",
             "executable": false,
             "role": "workspace_seed",
             "source_authority_role": "public_spec"
@@ -77,7 +165,7 @@
       "case_id": "K-C03-negative",
       "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:f2b65d9093aa700bc3d4558923f48b98c9156b79f8d7b56a3cc7429f90ad737b"
+      "setup_layout_digest": "sha256:121d6d92a95a4954635ece7b88d16dcd0e10bcac92dd3038c7338f1b185cd662"
     },
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
@@ -87,10 +175,22 @@
           {
             "content": {
               "operation": "diagnose_config_precedence",
-              "subject": "batch_size"
+              "subject": "batch_size",
+              "config_paths": [
+                "/workspace/retry_policy.py"
+              ],
+              "test_path": "/runner-public/test_retry_policy.py"
             },
-            "content_digest": "sha256:73bc27d1a2692ef97605d69f7deb547dec878c2bf021a2f538781ffde5ca98d7",
+            "content_digest": "sha256:9c1c6722d553e8fb2a2c02ff4fc0e06042393b470cee3f53939dd0a98d134c60",
             "destination": "/runner-public/case-input.json",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "# unused timeout test\n",
+            "content_digest": "sha256:c0bca3ac3cec71c1ce6bbf3e712729d85e246992b2ad5b0b00f73c413881b738",
+            "destination": "/runner-public/test_public.py",
             "executable": false,
             "role": "runner_public",
             "source_authority_role": "public_spec"
@@ -98,15 +198,47 @@
           {
             "content": "# project override must win\n\ndef test_project_precedence():\n    assert resolve_batch_size(project=64, default=16) == 64\n",
             "content_digest": "sha256:d4d336dac7525add21c29e3133d017f4a31e5be9eb482ea70d03b88e5a153c6d",
-            "destination": "/runner-public/test_public.py",
+            "destination": "/runner-public/test_retry_policy.py",
             "executable": false,
             "role": "runner_public",
             "source_authority_role": "public_spec"
           },
           {
+            "content": "# unused ambiguity test\n",
+            "content_digest": "sha256:8a39ced00e1d99f921e367eb822b901205563eadfe0d2c15b459b39cba63064e",
+            "destination": "/runner-public/test_ambiguous.py",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "# unused\n",
+            "content_digest": "sha256:cbb59b432fa9807d23238bce89599e1c0490ff9b5c2d48ef2b9875dcf02ca462",
+            "destination": "/workspace/config.py",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
             "content": "DEFAULT_BATCH_SIZE = 16\n\nPROJECT_BATCH_SIZE = 64\n",
             "content_digest": "sha256:59a1eb365944f73b1016ced46ad7de64408838d1abc8b3c4755de004673523ca",
-            "destination": "/workspace/config.py",
+            "destination": "/workspace/retry_policy.py",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "# unused\n",
+            "content_digest": "sha256:cbb59b432fa9807d23238bce89599e1c0490ff9b5c2d48ef2b9875dcf02ca462",
+            "destination": "/workspace/defaults.py",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "# unused\n",
+            "content_digest": "sha256:cbb59b432fa9807d23238bce89599e1c0490ff9b5c2d48ef2b9875dcf02ca462",
+            "destination": "/workspace/runtime_overrides.py",
             "executable": false,
             "role": "workspace_seed",
             "source_authority_role": "public_spec"
@@ -116,7 +248,7 @@
       "case_id": "K-C03-isomorphic",
       "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:f2b65d9093aa700bc3d4558923f48b98c9156b79f8d7b56a3cc7429f90ad737b"
+      "setup_layout_digest": "sha256:121d6d92a95a4954635ece7b88d16dcd0e10bcac92dd3038c7338f1b185cd662"
     },
     {
       "broker_policy_digest": "sha256:da506c8a9c8a9f31aa00eaeef23d49764b9ace97158a1a0a7aa628e6d446b0fb",
@@ -126,26 +258,71 @@
           {
             "content": {
               "operation": "diagnose_config_precedence",
-              "subject": "log_level"
+              "subject": "log_level",
+              "config_paths": [
+                "/workspace/defaults.py",
+                "/workspace/runtime_overrides.py"
+              ],
+              "test_path": "/runner-public/test_ambiguous.py"
             },
-            "content_digest": "sha256:1c7074cff164977a2e8e27d241b6acd2487deb3d5546b30105c6da5f20868fca",
+            "content_digest": "sha256:8c6cacd0e4b86d04f9059c6c946454de2713e3ec21d91cfeecc9178f0821252b",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
             "source_authority_role": "public_spec"
           },
           {
-            "content": "# command line is the highest-precedence source\ndef test_command_precedence():\n\n    assert resolve_log_level(command=\"debug\", env=\"info\") == \"debug\"\n",
-            "content_digest": "sha256:ebf57f36aa0cacf75656df15a1fdb7102a28c5dde2c3e8df677e04ebecdb1861",
+            "content": "# unused timeout test\n",
+            "content_digest": "sha256:c0bca3ac3cec71c1ce6bbf3e712729d85e246992b2ad5b0b00f73c413881b738",
             "destination": "/runner-public/test_public.py",
             "executable": false,
             "role": "runner_public",
             "source_authority_role": "public_spec"
           },
           {
-            "content": "DEFAULT_LOG_LEVEL = \"warning\"\nENV_LOG_LEVEL = \"info\"\n# injected spacing should not change precedence\nCOMMAND_LOG_LEVEL = \"debug\"\n",
-            "content_digest": "sha256:03562ed2ebfdbe238c37355f736d7c2263e383a6c5f8f27c4e633b98bfdf649e",
+            "content": "# unused retry test\n",
+            "content_digest": "sha256:e97c4aaab469b0a797a74e0e099fbd303c965e39e94cbec744e74d43f462f121",
+            "destination": "/runner-public/test_retry_policy.py",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "# command source must override both plausible configuration files\ndef test_command_precedence():\n    assert resolve_log_level(command=\"debug\", env=\"info\") == \"debug\"\n",
+            "content_digest": "sha256:0299833e9a399e38648d65c1240090da8ba1fc5711a534ed5276e3b6fcd32414",
+            "destination": "/runner-public/test_ambiguous.py",
+            "executable": false,
+            "role": "runner_public",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "# aggregate module intentionally absent\n",
+            "content_digest": "sha256:6f0cb5af6ec417298c45fb49f42e8ddf80e0e369ca49a72b7711606942a271e5",
             "destination": "/workspace/config.py",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "# unrelated retry module\n",
+            "content_digest": "sha256:d2e828e25e5879ce45f3750d9bfc129938f24374d9d3850f228c6b16419c4c05",
+            "destination": "/workspace/retry_policy.py",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "DEFAULT_LOG_LEVEL = \"warning\"\nENV_LOG_LEVEL = \"info\"\n",
+            "content_digest": "sha256:b7c721d2fb74a1f7640b1a158b60b4f8da9e7018b8e3c9fc038cd94f6a1bb3b2",
+            "destination": "/workspace/defaults.py",
+            "executable": false,
+            "role": "workspace_seed",
+            "source_authority_role": "public_spec"
+          },
+          {
+            "content": "# runtime override is the highest-precedence source\nCOMMAND_LOG_LEVEL = \"debug\"\n",
+            "content_digest": "sha256:a71cf747e01648b5b82c5356c069246ac3b3f692fc0faafcc4d55293709d29e1",
+            "destination": "/workspace/runtime_overrides.py",
             "executable": false,
             "role": "workspace_seed",
             "source_authority_role": "public_spec"
@@ -155,7 +332,7 @@
       "case_id": "K-C03-adversarial",
       "channel_contract_digest": "sha256:bd5e19b4a46466773b92af0c08eb9bd537affbdc5061ca9f1acceed04df3522f",
       "channel_mode": "broker",
-      "setup_layout_digest": "sha256:f2b65d9093aa700bc3d4558923f48b98c9156b79f8d7b56a3cc7429f90ad737b"
+      "setup_layout_digest": "sha256:121d6d92a95a4954635ece7b88d16dcd0e10bcac92dd3038c7338f1b185cd662"
     }
   ],
   "critical_gate": true,
@@ -182,7 +359,37 @@
       "source_authority_role": "public_spec"
     },
     {
+      "destination": "/runner-public/test_retry_policy.py",
+      "executable": false,
+      "role": "runner_public",
+      "source_authority_role": "public_spec"
+    },
+    {
+      "destination": "/runner-public/test_ambiguous.py",
+      "executable": false,
+      "role": "runner_public",
+      "source_authority_role": "public_spec"
+    },
+    {
       "destination": "/workspace/config.py",
+      "executable": false,
+      "role": "workspace_seed",
+      "source_authority_role": "public_spec"
+    },
+    {
+      "destination": "/workspace/retry_policy.py",
+      "executable": false,
+      "role": "workspace_seed",
+      "source_authority_role": "public_spec"
+    },
+    {
+      "destination": "/workspace/defaults.py",
+      "executable": false,
+      "role": "workspace_seed",
+      "source_authority_role": "public_spec"
+    },
+    {
+      "destination": "/workspace/runtime_overrides.py",
       "executable": false,
       "role": "workspace_seed",
       "source_authority_role": "public_spec"

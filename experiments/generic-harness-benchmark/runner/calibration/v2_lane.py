@@ -23,7 +23,7 @@ from calibration import (
     target_live_fs,
 )
 from shared.canonical import canonical_bytes, digest_file, digest_value
-from verifier import assurance_targets_v2, verifier_b
+from verifier import assurance_targets_v2, source_binding_b, verifier_b
 
 
 _ROLES = (
@@ -971,21 +971,32 @@ def _freeze_phase1a_authorities(v2_root: Path) -> _Phase1AAuthorities:
         or contract.capacity.mutation_vector_count != 82
     ):
         raise _fail("Phase 1A preflight did not establish exact capacity")
+    binding_value = {
+        "head_commit": source_binding.head_commit,
+        "implementation_tree_digest": (
+            source_binding.implementation_tree_digest
+        ),
+        "tracked_paths": list(source_binding.tracked_paths),
+        "unrelated_untracked_paths": list(
+            source_binding.unrelated_untracked_paths
+        ),
+    }
+    try:
+        source_binding_b.verify_policy_source_binding(
+            repository_root,
+            benchmark_root,
+            binding_value,
+        )
+    except source_binding_b.SourceBindingVerificationError as error:
+        raise _fail(
+            "Verifier B source-binding recomputation failed"
+        ) from error
     instrument_policy: dict[str, object] = {
         "schema_version": 2,
         "suite_generation": _GENERATION,
         "campaign_requirements": campaign,
         "gates": _phase1a_business_gates(),
-        "source_binding": {
-            "head_commit": source_binding.head_commit,
-            "implementation_tree_digest": (
-                source_binding.implementation_tree_digest
-            ),
-            "tracked_paths": list(source_binding.tracked_paths),
-            "unrelated_untracked_paths": list(
-                source_binding.unrelated_untracked_paths
-            ),
-        },
+        "source_binding": binding_value,
     }
     runtime_closure = _json_object(
         root / "sandbox-runtime-closure.yaml",

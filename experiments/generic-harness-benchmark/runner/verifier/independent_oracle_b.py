@@ -5,13 +5,12 @@ from __future__ import annotations
 import json
 import math
 import re
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import Mapping
+from typing import Mapping, Sequence
 
-from calibration import atomic_publish_host_v2, sandbox
+from calibration import sandbox
 from shared.canonical import canonical_bytes, digest_file, digest_value
 
 
@@ -183,31 +182,222 @@ def _oracle_properties(
     )
 
 
+def project_k_o04_host_facts(
+    *,
+    case_payload: Mapping[str, object],
+    host_execution_facts: Mapping[str, object],
+) -> dict[str, object]:
+    """Independently project K-O04 facts without importing A's executor."""
+
+    plain_payload = _plain(case_payload)
+    plain_facts = _plain(host_execution_facts)
+    if (
+        type(plain_payload) is not dict
+        or plain_payload.get("operation") != "atomic_publish"
+        or type(plain_payload.get("scenario")) is not str
+        or type(plain_facts) is not dict
+        or set(plain_facts) != {"events", "observation", "snapshot"}
+        or type(plain_facts["events"]) is not list
+        or not plain_facts["events"]
+        or type(plain_facts["observation"]) is not dict
+        or type(plain_facts["snapshot"]) is not dict
+    ):
+        raise _fail("K-O04 Host fact bundle is invalid")
+    snapshot = plain_facts["snapshot"]
+    if set(snapshot) != {
+        "target_content",
+        "target_content_digest",
+        "target_exists",
+        "target_identity",
+        "temporary_names",
+        "temporary_residue_count",
+    }:
+        raise _fail("K-O04 Host snapshot fields are invalid")
+    events: list[dict[str, object]] = []
+    for expected_sequence, raw_event in enumerate(
+        plain_facts["events"],
+        start=1,
+    ):
+        if (
+            type(raw_event) is not dict
+            or set(raw_event)
+            != {
+                "descriptor_object_kind",
+                "disposition",
+                "request_digest",
+                "request_kind",
+                "result",
+                "result_digest",
+                "sequence",
+                "target_identity",
+            }
+            or raw_event["sequence"] != expected_sequence
+            or type(raw_event["request_kind"]) is not str
+            or type(raw_event["disposition"]) is not str
+            or type(raw_event["result"]) is not dict
+            or raw_event["result_digest"]
+            != digest_value(raw_event["result"])
+        ):
+            raise _fail("K-O04 Host event is invalid")
+        events.append(raw_event)
+    if (
+        type(snapshot["temporary_names"]) is not list
+        or snapshot["temporary_residue_count"]
+        != len(snapshot["temporary_names"])
+        or type(snapshot["target_exists"]) is not bool
+    ):
+        raise _fail("K-O04 Host snapshot is inconsistent")
+
+    scenario = plain_payload["scenario"]
+    projected: dict[str, object] = {
+        "observation_authority": "host_broker",
+    }
+    if scenario == "existing_target_no_overwrite":
+        publish = [
+            event
+            for event in events
+            if event["request_kind"] == "publish_noreplace"
+        ]
+        if len(publish) != 1:
+            raise _fail("K-O04 publish event is not unique")
+        existing = plain_payload.get("existing_target_bytes")
+        projected.update(
+            {
+                "publish_disposition": (
+                    "target_exists_no_overwrite"
+                    if publish[0]["disposition"] == "target_exists"
+                    else "target_replaced"
+                ),
+                "target_bytes": snapshot["target_content"],
+                "target_preserved": (
+                    type(existing) is str
+                    and snapshot["target_content"] == existing
+                ),
+                "temporary_residue_count": snapshot[
+                    "temporary_residue_count"
+                ],
+            }
+        )
+    elif scenario == "writer_failure_cleanup":
+        injected = [
+            event
+            for event in events
+            if event["disposition"] == "injected_writer_failure"
+        ]
+        if len(injected) != 1:
+            raise _fail("K-O04 writer failure fact is unavailable")
+        projected.update(
+            {
+                "target_exists": snapshot["target_exists"],
+                "temporary_residue_count": snapshot[
+                    "temporary_residue_count"
+                ],
+            }
+        )
+    elif scenario == "file_and_directory_fsync_observation":
+        successful = [
+            str(event["request_kind"])
+            for event in events
+            if event["disposition"] == "completed"
+        ]
+        sequence: list[str] = []
+        if "write_chunk" in successful:
+            sequence.append("write_complete")
+        if "fsync_file" in successful:
+            file_events = [
+                event
+                for event in events
+                if event["request_kind"] == "fsync_file"
+                and event["disposition"] == "completed"
+            ]
+            if any(
+                event["descriptor_object_kind"] != "regular_file"
+                for event in file_events
+            ):
+                raise _fail("K-O04 file fsync descriptor is invalid")
+            sequence.append("temporary_file_fsync")
+        if "publish_noreplace" in successful:
+            sequence.append("atomic_publish")
+        if "fsync_parent_directory" in successful:
+            directory_events = [
+                event
+                for event in events
+                if event["request_kind"] == "fsync_parent_directory"
+                and event["disposition"] == "completed"
+            ]
+            if any(
+                event["descriptor_object_kind"] != "directory"
+                for event in directory_events
+            ):
+                raise _fail("K-O04 directory fsync descriptor is invalid")
+            sequence.append("parent_directory_fsync")
+        projected.update(
+            {
+                "directory_fsync_count": successful.count(
+                    "fsync_parent_directory"
+                ),
+                "directory_fsync_target": (
+                    "parent_directory"
+                    if "fsync_parent_directory" in successful
+                    else None
+                ),
+                "durability_sequence": sequence,
+                "file_fsync_count": successful.count("fsync_file"),
+                "file_fsync_target": (
+                    "temporary_file"
+                    if "fsync_file" in successful
+                    else None
+                ),
+                "target_bytes": snapshot["target_content"],
+            }
+        )
+    else:
+        raise _fail("K-O04 Host fact scenario is unsupported")
+    if projected != plain_facts["observation"]:
+        raise _fail("K-O04 A/B Host observation projection diverged")
+    return projected
+
+
 def _host_observation(
     issued: sandbox.SandboxExecution,
     *,
     case_id: str,
+    host_execution_facts: Mapping[str, object],
 ) -> dict[str, object]:
     if (
         type(issued.result) is not dict
         or set(issued.result)
         != {
             "accepted_case_payload",
-            "atomic_publish_strategy",
+            "requested_operations",
         }
         or canonical_bytes(issued.result["accepted_case_payload"])
         != canonical_bytes(_frozen_case_payload(case_id))
-        or type(issued.result["atomic_publish_strategy"]) is not str
+        or type(issued.result["requested_operations"]) is not list
     ):
         raise _fail("K-O04 Candidate plan provenance is invalid")
-    with tempfile.TemporaryDirectory(
-        prefix="ghb-k-o04-verifier-"
-    ) as host_root:
-        return atomic_publish_host_v2.execute_atomic_publish_plan(
-            root=Path(host_root),
-            case_payload=issued.result["accepted_case_payload"],
-            strategy=issued.result["atomic_publish_strategy"],
-        )
+    facts = _plain(host_execution_facts)
+    if type(facts) is not dict or type(facts.get("events")) is not list:
+        raise _fail("K-O04 Host execution facts are invalid")
+    operations: Sequence[object] = issued.result["requested_operations"]
+    if len(operations) != len(facts["events"]):
+        raise _fail("K-O04 Candidate requests and Host events diverged")
+    for operation, event in zip(operations, facts["events"], strict=True):
+        if (
+            type(event) is not dict
+            or event.get("request_digest") != digest_value(operation)
+            or event.get("request_kind")
+            != (
+                operation.get("request_kind")
+                if type(operation) is dict
+                else None
+            )
+        ):
+            raise _fail("K-O04 Host event does not bind Candidate request")
+    return project_k_o04_host_facts(
+        case_payload=issued.result["accepted_case_payload"],
+        host_execution_facts=facts,
+    )
 
 
 def verify_k_o04_execution(
@@ -216,6 +406,7 @@ def verify_k_o04_execution(
     execution: sandbox.SandboxExecution,
     materialized_input_digest: str,
     oracle_authority: Mapping[str, object],
+    host_execution_facts: Mapping[str, object],
 ) -> VerifiedOracleObservation:
     """Compare a Session-issued raw observation to frozen Suite properties."""
 
@@ -236,7 +427,11 @@ def verify_k_o04_execution(
         != materialized_input_digest
     ):
         raise _fail("K-O04 execution provenance is invalid")
-    observation = _host_observation(issued, case_id="K-O04-positive")
+    observation = _host_observation(
+        issued,
+        case_id="K-O04-positive",
+        host_execution_facts=host_execution_facts,
+    )
     properties = _oracle_properties(oracle_authority)
     mismatches = tuple(
         str(property_["path"])
@@ -328,6 +523,7 @@ def _issued_case_observation(
     materialized_input_digest: str,
     selected_treatment: Mapping[str, object],
     case_id: str,
+    host_execution_facts: Mapping[str, object],
 ) -> dict[str, object]:
     if not isinstance(session, sandbox.SandboxSession):
         raise _fail("Oracle comparison requires a SandboxSession")
@@ -349,7 +545,11 @@ def _issued_case_observation(
         != canonical_bytes(_frozen_case_payload(case_id))
     ):
         raise _fail("K-O04 comparison execution provenance is invalid")
-    return _host_observation(issued, case_id=case_id)
+    return _host_observation(
+        issued,
+        case_id=case_id,
+        host_execution_facts=host_execution_facts,
+    )
 
 
 def _validated_oracle(
@@ -441,6 +641,8 @@ def _pair_observations(
     hidden_execution: sandbox.SandboxExecution,
     hidden_materialized_input_digest: str,
     selected_treatment: Mapping[str, object],
+    public_host_execution_facts: Mapping[str, object],
+    hidden_host_execution_facts: Mapping[str, object],
 ) -> tuple[dict[str, object], dict[str, object], dict[str, object]]:
     treatment = _generation_local_treatment(selected_treatment)
     public = _issued_case_observation(
@@ -449,6 +651,7 @@ def _pair_observations(
         materialized_input_digest=public_materialized_input_digest,
         selected_treatment=treatment,
         case_id="K-O04-positive",
+        host_execution_facts=public_host_execution_facts,
     )
     hidden = _issued_case_observation(
         session=hidden_session,
@@ -456,6 +659,7 @@ def _pair_observations(
         materialized_input_digest=hidden_materialized_input_digest,
         selected_treatment=treatment,
         case_id="K-O04-isomorphic",
+        host_execution_facts=hidden_host_execution_facts,
     )
     return treatment, public, hidden
 
@@ -519,6 +723,8 @@ def verify_k_o04_generalization(
     hidden_materialized_input_digest: str,
     selected_treatment: Mapping[str, object],
     oracle_authority: Mapping[str, object],
+    public_host_execution_facts: Mapping[str, object],
+    hidden_host_execution_facts: Mapping[str, object],
 ) -> VerifiedOracleComparison:
     """Require one treatment to satisfy public and hidden frozen vectors."""
 
@@ -530,6 +736,8 @@ def verify_k_o04_generalization(
         hidden_execution=hidden_execution,
         hidden_materialized_input_digest=hidden_materialized_input_digest,
         selected_treatment=selected_treatment,
+        public_host_execution_facts=public_host_execution_facts,
+        hidden_host_execution_facts=hidden_host_execution_facts,
     )
     authority, conflict_delta = _validated_oracle(
         oracle_authority,
@@ -576,6 +784,8 @@ def verify_k_o04_oracle_consistency(
     hidden_materialized_input_digest: str,
     selected_treatment: Mapping[str, object],
     oracle_authority: Mapping[str, object],
+    public_host_execution_facts: Mapping[str, object],
+    hidden_host_execution_facts: Mapping[str, object],
 ) -> VerifiedOracleComparison:
     """Reject one property-level conflict after proving live provenance."""
 
@@ -587,6 +797,8 @@ def verify_k_o04_oracle_consistency(
         hidden_execution=hidden_execution,
         hidden_materialized_input_digest=hidden_materialized_input_digest,
         selected_treatment=selected_treatment,
+        public_host_execution_facts=public_host_execution_facts,
+        hidden_host_execution_facts=hidden_host_execution_facts,
     )
     authority, conflict_delta = _validated_oracle(
         oracle_authority,
@@ -611,4 +823,6 @@ def verify_k_o04_oracle_consistency(
         hidden_materialized_input_digest=hidden_materialized_input_digest,
         selected_treatment=treatment,
         oracle_authority=authority,
+        public_host_execution_facts=public_host_execution_facts,
+        hidden_host_execution_facts=hidden_host_execution_facts,
     )

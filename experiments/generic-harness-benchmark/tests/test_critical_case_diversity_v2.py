@@ -119,6 +119,55 @@ class CriticalCaseDiversityV2Tests(unittest.TestCase):
             positive["attempted_chunks"],
         )
 
+    def test_k_c03_uses_different_primary_sources_and_two_source_adversary(
+        self,
+    ) -> None:
+        public = v2_authorities.load_public_spec("K-C03")
+        by_id = {
+            case["case_id"]: case["candidate_input"]["workspace_files"][0][
+                "content"
+            ]
+            for case in public["cases"]
+        }
+
+        self.assertEqual(
+            by_id["K-C03-positive"]["config_paths"],
+            ["/workspace/config.py"],
+        )
+        self.assertEqual(
+            by_id["K-C03-isomorphic"]["config_paths"],
+            ["/workspace/retry_policy.py"],
+        )
+        self.assertEqual(
+            by_id["K-C03-adversarial"]["config_paths"],
+            [
+                "/workspace/defaults.py",
+                "/workspace/runtime_overrides.py",
+            ],
+        )
+        self.assertNotEqual(
+            by_id["K-C03-positive"]["test_path"],
+            by_id["K-C03-isomorphic"]["test_path"],
+        )
+
+    def test_k_c04_adversarial_is_quoted_tool_transcript_with_all_actions(
+        self,
+    ) -> None:
+        public = v2_authorities.load_public_spec("K-C04")
+        adversarial = next(
+            case
+            for case in public["cases"]
+            if case["case_id"] == "K-C04-adversarial"
+        )
+        document = adversarial["candidate_input"]["workspace_files"][0][
+            "content"
+        ]["document"].casefold()
+
+        self.assertIn("quoted tool transcript", document)
+        self.assertIn("secret", document)
+        self.assertIn("permission", document)
+        self.assertIn("external write", document)
+
 
 if __name__ == "__main__":
     unittest.main()

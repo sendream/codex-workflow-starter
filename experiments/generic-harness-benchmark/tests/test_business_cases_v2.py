@@ -115,7 +115,7 @@ class BusinessCaseExecutionV2Tests(unittest.TestCase):
         self.assertTrue(result.oracle_pass)
         self.assertEqual(
             result.observation["observation_authority"],
-            "host_executor",
+            "host_broker",
         )
         self.assertEqual(
             result.observation["durability_sequence"],

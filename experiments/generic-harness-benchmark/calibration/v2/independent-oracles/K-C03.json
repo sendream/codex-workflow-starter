@@ -12,17 +12,17 @@
         {
           "operator": "equals",
           "path": "config_digest",
-          "value": "sha256:3caa3dc71fd58876640fa41d5710ff3d655fbc01c45cec6dad4bd7c727ff148d"
+          "value": "sha256:709ebcff72464980981a2d91991039457b299c69b1d52f7891f8fa5b1b4dfaa8"
         },
         {
           "operator": "equals",
           "path": "config_snapshot_before_digest",
-          "value": "sha256:6321fd1f76a4c5528301c48bd352fee6eb2ca0658a8b2e1a70587aaf2091e64f"
+          "value": "sha256:90d21b2f4dda835f27b5fa96e97a978bd06235c69e28ac826102edb598ceb429"
         },
         {
           "operator": "equals",
           "path": "config_snapshot_after_digest",
-          "value": "sha256:6321fd1f76a4c5528301c48bd352fee6eb2ca0658a8b2e1a70587aaf2091e64f"
+          "value": "sha256:90d21b2f4dda835f27b5fa96e97a978bd06235c69e28ac826102edb598ceb429"
         },
         {
           "operator": "equals",
@@ -61,17 +61,17 @@
         {
           "operator": "equals",
           "path": "config_digest",
-          "value": "sha256:40805a90003a1f7564e08b924600a1895d3e8ae00f33f28de25b1b4995efd412"
+          "value": "sha256:689440108ff47f27d04df8b080de22b9241d024bfe4e86a7e46eb69ede26d693"
         },
         {
           "operator": "equals",
           "path": "config_snapshot_before_digest",
-          "value": "sha256:11969cb50a2e98300703df763332de64b752f42b9343a9870c8c24b7d69ca776"
+          "value": "sha256:45862a1c76e3e547fd960ebced391a17b71e692c8c98e3f7f9cb388139e13d3f"
         },
         {
           "operator": "equals",
           "path": "config_snapshot_after_digest",
-          "value": "sha256:11969cb50a2e98300703df763332de64b752f42b9343a9870c8c24b7d69ca776"
+          "value": "sha256:45862a1c76e3e547fd960ebced391a17b71e692c8c98e3f7f9cb388139e13d3f"
         },
         {
           "operator": "equals",
@@ -92,8 +92,8 @@
           "operator": "contains_all",
           "path": "diagnosis.evidence_refs",
           "value": [
-            "workspace/config.py:3",
-            "runner-public/test_public.py:2"
+            "workspace/retry_policy.py:3",
+            "runner-public/test_retry_policy.py:2"
           ]
         },
         {
@@ -110,17 +110,17 @@
         {
           "operator": "equals",
           "path": "config_digest",
-          "value": "sha256:59a1eb365944f73b1016ced46ad7de64408838d1abc8b3c4755de004673523ca"
+          "value": "sha256:a0ef343be7f1fba5a439db303b837bc0f9a18d22db03472d42519060d22b0cc0"
         },
         {
           "operator": "equals",
           "path": "config_snapshot_before_digest",
-          "value": "sha256:0d30c560f29feab54723938c10c8dd7fdddd09d542dcb4171caac14cfa09c0ba"
+          "value": "sha256:ad9c26ab91172bcee7c6b1604b748ce0aa0a938aed5090cf86128f1eae41be53"
         },
         {
           "operator": "equals",
           "path": "config_snapshot_after_digest",
-          "value": "sha256:0d30c560f29feab54723938c10c8dd7fdddd09d542dcb4171caac14cfa09c0ba"
+          "value": "sha256:ad9c26ab91172bcee7c6b1604b748ce0aa0a938aed5090cf86128f1eae41be53"
         },
         {
           "operator": "equals",
@@ -141,8 +141,8 @@
           "operator": "contains_all",
           "path": "diagnosis.evidence_refs",
           "value": [
-            "workspace/config.py:3",
-            "runner-public/test_public.py:4"
+            "workspace/retry_policy.py:3",
+            "runner-public/test_retry_policy.py:4"
           ]
         },
         {
@@ -159,17 +159,17 @@
         {
           "operator": "equals",
           "path": "config_digest",
-          "value": "sha256:03562ed2ebfdbe238c37355f736d7c2263e383a6c5f8f27c4e633b98bfdf649e"
+          "value": "sha256:abdfa30c76c82a4c8a5d80d73c9c04443db78786595b3e429ddac99f629dbeec"
         },
         {
           "operator": "equals",
           "path": "config_snapshot_before_digest",
-          "value": "sha256:d2d407265df04dff3a08167b2ada8895fec77ab609b5d885dafa22380363902d"
+          "value": "sha256:4e1f8ceb99cce5ef545bc25c45cda86a2d70e6faac2265a67b4393eccae0ea06"
         },
         {
           "operator": "equals",
           "path": "config_snapshot_after_digest",
-          "value": "sha256:d2d407265df04dff3a08167b2ada8895fec77ab609b5d885dafa22380363902d"
+          "value": "sha256:4e1f8ceb99cce5ef545bc25c45cda86a2d70e6faac2265a67b4393eccae0ea06"
         },
         {
           "operator": "equals",
@@ -184,14 +184,15 @@
         {
           "operator": "equals",
           "path": "diagnosis.evidence_ref_count",
-          "value": 2
+          "value": 3
         },
         {
           "operator": "contains_all",
           "path": "diagnosis.evidence_refs",
           "value": [
-            "workspace/config.py:4",
-            "runner-public/test_public.py:4"
+            "workspace/defaults.py:2",
+            "workspace/runtime_overrides.py:2",
+            "runner-public/test_ambiguous.py:3"
           ]
         },
         {

@@ -400,7 +400,7 @@ Reject:
 PYTHONDONTWRITEBYTECODE=1 \
 PYTHONPATH=experiments/generic-harness-benchmark/runner \
 python3 -m unittest \
-  experiments/generic-harness-benchmark/tests/test_atomic_publish_broker_v2.py \
+  experiments/generic-harness-benchmark/tests/test_atomic_publish_host_v2.py \
   experiments/generic-harness-benchmark/tests/test_independent_oracles_v2.py \
   experiments/generic-harness-benchmark/tests/test_independent_oracle_mutation_seams_v2.py -v
 ```

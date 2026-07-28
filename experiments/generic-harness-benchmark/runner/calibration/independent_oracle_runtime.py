@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 import secrets
+import tempfile
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import Iterator, Mapping
 
-from calibration import sandbox, v2_authorities
+from calibration import atomic_publish_host_v2, sandbox, v2_authorities
 from calibration.host_broker import build_case_identity
 from calibration.runtime_closure import validate_runtime_closure
 from shared.canonical import digest_file, digest_value
@@ -42,9 +43,11 @@ class LiveK_O04Comparison:
     public_session: sandbox.SandboxSession = field(repr=False)
     public_execution: sandbox.SandboxExecution = field(repr=False)
     public_materialized_input_digest: str
+    public_host_execution_facts: Mapping[str, object]
     hidden_session: sandbox.SandboxSession = field(repr=False)
     hidden_execution: sandbox.SandboxExecution = field(repr=False)
     hidden_materialized_input_digest: str
+    hidden_host_execution_facts: Mapping[str, object]
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +62,7 @@ class LiveIndependentOracleTarget:
     verifier_implementation_digest: str
     _observation_bytes: bytes = field(repr=False, compare=False)
     _oracle_authority_bytes: bytes = field(repr=False, compare=False)
+    _host_execution_facts_bytes: bytes = field(repr=False, compare=False)
     session: sandbox.SandboxSession = field(repr=False, compare=False)
     execution: sandbox.SandboxExecution = field(repr=False, compare=False)
     _active: bool = field(default=True, repr=False, compare=False)
@@ -83,6 +87,17 @@ class LiveIndependentOracleTarget:
         value = json.loads(self._oracle_authority_bytes)
         if type(value) is not dict:
             raise IndependentOracleRuntimeError("Oracle authority drifted")
+        return value
+
+    @property
+    def host_execution_facts(self) -> Mapping[str, object]:
+        if not self.active:
+            raise IndependentOracleRuntimeError("Oracle target is closed")
+        value = json.loads(self._host_execution_facts_bytes)
+        if type(value) is not dict:
+            raise IndependentOracleRuntimeError(
+                "Host execution facts drifted"
+            )
         return value
 
 
@@ -318,6 +333,45 @@ def _comparison_case(
     )
 
 
+def _execute_host_requests(
+    execution: sandbox.SandboxExecution,
+    *,
+    case_id: str,
+) -> dict[str, object]:
+    if (
+        execution.failure is not None
+        or type(execution.result) is not dict
+        or set(execution.result)
+        != {"accepted_case_payload", "requested_operations"}
+        or type(execution.result["requested_operations"]) is not list
+    ):
+        raise IndependentOracleRuntimeError(
+            "K-O04 Candidate requests are unavailable"
+        )
+    public = v2_authorities.load_public_spec("K-O04")
+    matches = [
+        case
+        for case in public["cases"]
+        if case["case_id"] == case_id
+    ]
+    if (
+        len(matches) != 1
+        or _canonical_bytes(execution.result["accepted_case_payload"])
+        != _canonical_bytes(matches[0]["candidate_input"]["payload"])
+    ):
+        raise IndependentOracleRuntimeError(
+            "K-O04 Candidate request provenance drifted"
+        )
+    with tempfile.TemporaryDirectory(
+        prefix="ghb-k-o04-runtime-host-"
+    ) as host_root:
+        return atomic_publish_host_v2.execute_atomic_publish_requests(
+            root=Path(host_root),
+            case_payload=execution.result["accepted_case_payload"],
+            requested_operations=execution.result["requested_operations"],
+        )
+
+
 @contextmanager
 def hold_k_o04_comparison(
     v2_root: Path,
@@ -369,6 +423,14 @@ def hold_k_o04_comparison(
         )
         public_execution = public_session.run()
         hidden_execution = hidden_session.run()
+        public_host_facts = _execute_host_requests(
+            public_execution,
+            case_id="K-O04-positive",
+        )
+        hidden_host_facts = _execute_host_requests(
+            hidden_execution,
+            case_id="K-O04-isomorphic",
+        )
         yield LiveK_O04Comparison(
             selected_treatment=selected,
             oracle_authority=MappingProxyType(
@@ -377,9 +439,15 @@ def hold_k_o04_comparison(
             public_session=public_session,
             public_execution=public_execution,
             public_materialized_input_digest=public_digest,
+            public_host_execution_facts=MappingProxyType(
+                public_host_facts
+            ),
             hidden_session=hidden_session,
             hidden_execution=hidden_execution,
             hidden_materialized_input_digest=hidden_digest,
+            hidden_host_execution_facts=MappingProxyType(
+                hidden_host_facts
+            ),
         )
 
 
@@ -418,6 +486,10 @@ def hold_live_k_o04_oracle(
         with live_context as session:
             try:
                 execution = session.run()
+                host_execution_facts = _execute_host_requests(
+                    execution,
+                    case_id="K-O04-positive",
+                )
                 verified = independent_oracle_b.verify_k_o04_execution(
                     session=session,
                     execution=execution,
@@ -425,6 +497,7 @@ def hold_live_k_o04_oracle(
                         inputs.fact.materialized_input_digest
                     ),
                     oracle_authority=oracle,
+                    host_execution_facts=host_execution_facts,
                 )
             except Exception as error:
                 raise IndependentOracleRuntimeError(
@@ -449,6 +522,9 @@ def hold_live_k_o04_oracle(
                 ),
                 _observation_bytes=observation_bytes,
                 _oracle_authority_bytes=oracle_bytes,
+                _host_execution_facts_bytes=_canonical_bytes(
+                    host_execution_facts
+                ),
                 session=session,
                 execution=execution,
             )
@@ -480,6 +556,7 @@ def require_live_k_o04_oracle(
             execution=target.execution,
             materialized_input_digest=target.materialized_input_digest,
             oracle_authority=target.oracle_authority,
+            host_execution_facts=target.host_execution_facts,
         )
     except independent_oracle_b.IndependentOracleVerificationError as error:
         raise IndependentOracleRuntimeError(
