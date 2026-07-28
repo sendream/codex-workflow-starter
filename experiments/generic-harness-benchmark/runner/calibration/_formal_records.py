@@ -13,7 +13,9 @@ from shared.canonical import CanonicalContractError, canonical_bytes
 
 
 _IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
-_GENERATION_PATTERN = re.compile(r"^ghb-calibration-v[1-9][0-9]*$")
+_GENERATION_PATTERN = re.compile(
+    r"^ghb-calibration-v[1-9][0-9]*(?:-g[1-9][0-9]*)?$"
+)
 _TASK_PATTERN = re.compile(r"^K-[OC][0-9]{2}$")
 _DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
 _COMPLETION_REASON_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,63}$")

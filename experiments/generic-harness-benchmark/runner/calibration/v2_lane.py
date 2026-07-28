@@ -311,7 +311,7 @@ def build_phase1a_suite_manifest(
     campaign = compile_phase1a_campaign(v2_root)
     policy = {
         "schema_version": 2,
-        "suite_generation": "ghb-calibration-v2",
+        "suite_generation": "ghb-calibration-v2-g2",
         "campaign_requirements": campaign,
         "gates": _phase1a_business_gates(),
     }
@@ -328,7 +328,7 @@ def build_phase1a_suite_manifest(
     bound_authorities = dict(authority_files)
     bound_authorities["instrument_policy_digest"] = instrument_policy_path
     manifest = generation.build_suite_manifest(
-        generation="ghb-calibration-v2",
+        generation="ghb-calibration-v2-g2",
         authority_files=bound_authorities,
         runtime_closure_digest=runtime_closure_digest,
         schema_family_digest=schema_family_digest,
@@ -508,7 +508,7 @@ def _execute_business_slot_unprotected(
         raise _fail("compiled business slot lost its exact Case binding")
     lease = formal_namespace.reserve_run(
         campaign.handle,
-        "ghb-calibration-v2",
+        "ghb-calibration-v2-g2",
         run_id,
         formal_namespace.RunReservation(
             task_id=exact.task_id,
@@ -863,7 +863,7 @@ def execute_prechannel_replacement(
 
 Phase1AHardeningReport = dict[str, object]
 
-_GENERATION = "ghb-calibration-v2"
+_GENERATION = "ghb-calibration-v2-g2"
 _REPORT_NAME = "phase1a-hardening-report.json"
 _BENCHMARK_BASE_COMMIT = "8bfc83e07ddc2554c35fe97a7417be0445bfedb7"
 _SCHEMA_FILES = (
@@ -1004,15 +1004,28 @@ def _freeze_phase1a_authorities(v2_root: Path) -> _Phase1AAuthorities:
         source_root=benchmark_root,
     )
     v1 = revoked.get("ghb-calibration-v1")
-    if v1 is None or v1.replacement_generation != _GENERATION:
+    v2 = revoked.get("ghb-calibration-v2")
+    if (
+        v1 is None
+        or v1.status != "revoked"
+        or v1.replacement_generation != "ghb-calibration-v2"
+        or v2 is None
+        or v2.status != "stale"
+        or v2.replacement_generation != _GENERATION
+    ):
         raise _fail("Generation revocation transition is not frozen")
     revocations = {
         "registry_version": 1,
         "records": [
             {
                 "generation": v1.revoked_generation,
-                "status": "revoked",
+                "status": v1.status,
                 "replacement_generation": v1.replacement_generation,
+            },
+            {
+                "generation": v2.revoked_generation,
+                "status": v2.status,
+                "replacement_generation": v2.replacement_generation,
             },
             {
                 "generation": _GENERATION,
@@ -1172,7 +1185,10 @@ def _finalize_phase1a_report(
 
 def _bounded_report(
     *,
+    benchmark_head_commit: str,
+    generation: str,
     suite_digest: str,
+    source_binding_digest: str,
     generation_index_digest: str,
     verified: object,
 ) -> Phase1AHardeningReport:
@@ -1189,7 +1205,9 @@ def _bounded_report(
         "effective_run_per_slot": "exactly_one",
         "generated_episode_count": 40,
         "generated_logical_slot_count": 40,
+        "generation": generation,
         "generation_index_digest": generation_index_digest,
+        "benchmark_head_commit": benchmark_head_commit,
         "m0_independent_established": False,
         "model_call_count": 0,
         "phase1b_blockers": [
@@ -1199,6 +1217,7 @@ def _bounded_report(
         ],
         "phase1b_readiness": "blocked",
         "suite_manifest_digest": suite_digest,
+        "source_binding_digest": source_binding_digest,
         "total_logical_slot_count": 122,
         "unmapped_completed_run_count": 0,
         "verified_closure_digest": verified.verified_closure_digest,
@@ -1345,7 +1364,12 @@ def run_phase1a_v2(
         ):
             raise _fail("required local Phase 1A Gates did not pass")
         report = _bounded_report(
+            benchmark_head_commit=suite.benchmark_head_commit,
+            generation=suite.generation,
             suite_digest=suite.digest,
+            source_binding_digest=digest_value(
+                authorities.instrument_policy["source_binding"]
+            ),
             generation_index_digest=generation_entry.digest,
             verified=verified,
         )
@@ -1398,7 +1422,12 @@ def verify_phase1a_v2(
             suite.digest,
         )
     expected = _bounded_report(
+        benchmark_head_commit=suite.benchmark_head_commit,
+        generation=suite.generation,
         suite_digest=suite.digest,
+        source_binding_digest=digest_value(
+            authorities.instrument_policy["source_binding"]
+        ),
         generation_index_digest=closure.generation_index_digest,
         verified=verified,
     )
@@ -1478,7 +1507,7 @@ def _trial_evidence_recipe(
             {"channel": "target-profile"}
         ),
         "channel_mode": "rpc",
-        "generation": "ghb-calibration-v2",
+        "generation": "ghb-calibration-v2-g2",
         "run_id": "target-profile-run",
     }
     body: dict[str, object] = {

@@ -366,7 +366,7 @@ class MutationCatalogV2Tests(unittest.TestCase):
         module = mutations_module()
         duplicate_key_json = (
             '{"schema_version":2,"schema_version":2,'
-            '"suite_generation":"ghb-calibration-v2","mutations":[]}'
+            '"suite_generation":"ghb-calibration-v2-g2","mutations":[]}'
         )
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "critical-mutations.json"

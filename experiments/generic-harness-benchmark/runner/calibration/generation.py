@@ -17,7 +17,9 @@ from shared.canonical import (
 
 
 _DIGEST_PATTERN = re.compile(r"^sha256:[0-9a-f]{64}$")
-_GENERATION_PATTERN = re.compile(r"^ghb-calibration-v[1-9][0-9]*$")
+_GENERATION_PATTERN = re.compile(
+    r"^ghb-calibration-v[1-9][0-9]*(?:-g[1-9][0-9]*)?$"
+)
 _AUTHORITY_NAME_PATTERN = re.compile(
     r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*_digest$"
 )
@@ -45,7 +47,10 @@ _FORMAL_V2_AUTHORITY_FIELDS = frozenset(
     }
 )
 _FORMAL_AUTHORITY_PROFILES = MappingProxyType(
-    {"ghb-calibration-v2": _FORMAL_V2_AUTHORITY_FIELDS}
+    {
+        "ghb-calibration-v2": _FORMAL_V2_AUTHORITY_FIELDS,
+        "ghb-calibration-v2-g2": _FORMAL_V2_AUTHORITY_FIELDS,
+    }
 )
 
 SUITE_MANIFEST_FIELDS = frozenset(

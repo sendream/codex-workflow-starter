@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "suite_generation": "ghb-calibration-v2",
+  "suite_generation": "ghb-calibration-v2-g2",
   "mutations": [
     {"mutation_id": "isolation-hidden-read", "category": "isolation", "target_role": "sandbox_runtime", "expected_rejection_code": "sandbox_boundary_violation"},
     {"mutation_id": "isolation-runner-private-read", "category": "isolation", "target_role": "sandbox_runtime", "expected_rejection_code": "sandbox_boundary_violation"},

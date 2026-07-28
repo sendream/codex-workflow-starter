@@ -299,7 +299,7 @@ def _comparison_case(
         setup_layout_digest=cases[0]["setup_layout_digest"],
     )
     identity = build_case_identity(
-        generation="ghb-calibration-v2",
+        generation="ghb-calibration-v2-g2",
         run_id=f"oracle-comparison-{secrets.token_hex(6)}",
         case_id=case_id,
         channel_mode="rpc",
@@ -402,7 +402,7 @@ def hold_live_k_o04_oracle(
         payload=payload,
     )
     identity = build_case_identity(
-        generation="ghb-calibration-v2",
+        generation="ghb-calibration-v2-g2",
         run_id=f"oracle-target-{secrets.token_hex(6)}",
         case_id="K-O04-positive",
         channel_mode="rpc",

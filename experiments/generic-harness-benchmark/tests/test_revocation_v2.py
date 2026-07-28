@@ -42,6 +42,17 @@ REVOCATION_REGISTRY = {
             "replacement_generation": "ghb-calibration-v2",
             "revoked_generation": "ghb-calibration-v1",
             "status": "revoked",
+        },
+        {
+            "evidence_commit": "57fc6ab70b9e6ef702d7e049e87cead164c1cfaa",
+            "issuer_identity": "codex-workflow-local-governance",
+            "reason_codes": [
+                "suite_source_binding_drift_and_oracle_construct_failure"
+            ],
+            "record_type": "calibration_generation_revocation",
+            "replacement_generation": "ghb-calibration-v2-g2",
+            "revoked_generation": "ghb-calibration-v2",
+            "status": "stale",
         }
     ],
     "registry_version": 1,
@@ -93,7 +104,10 @@ class RevocationV2Tests(unittest.TestCase):
 
         records = revocation.load_revocations(self.source_root)
 
-        self.assertEqual(set(records), {"ghb-calibration-v1"})
+        self.assertEqual(
+            set(records),
+            {"ghb-calibration-v1", "ghb-calibration-v2"},
+        )
         record = records["ghb-calibration-v1"]
         self.assertEqual(record.revoked_generation, "ghb-calibration-v1")
         self.assertEqual(record.replacement_generation, "ghb-calibration-v2")
@@ -112,6 +126,16 @@ class RevocationV2Tests(unittest.TestCase):
         self.assertEqual(
             record.record_digest,
             "sha256:127f3e0f02090f52cacd5aa7fa670724b89e250e209a75c36652fdefd1194548",
+        )
+        stale = records["ghb-calibration-v2"]
+        self.assertEqual(stale.status, "stale")
+        self.assertEqual(
+            stale.replacement_generation,
+            "ghb-calibration-v2-g2",
+        )
+        self.assertEqual(
+            stale.reason_codes,
+            ("suite_source_binding_drift_and_oracle_construct_failure",),
         )
 
     def test_parser_rejects_unknown_keys_and_producer_digests(self) -> None:
@@ -148,10 +172,22 @@ class RevocationV2Tests(unittest.TestCase):
     def test_active_generation_is_allowed_and_revoked_generation_has_a_stable_report(self) -> None:
         revocation = importlib.import_module("calibration.revocation")
         revocation.require_generation_active(
-            "ghb-calibration-v2",
+            "ghb-calibration-v2-g2",
             purpose="phase1a",
             source_root=self.source_root,
         )
+
+        for inactive_generation in (
+            "ghb-calibration-v1",
+            "ghb-calibration-v2",
+        ):
+            with self.subTest(generation=inactive_generation):
+                with self.assertRaises(revocation.GenerationRevoked):
+                    revocation.require_generation_active(
+                        inactive_generation,
+                        purpose="phase1a",
+                        source_root=self.source_root,
+                    )
 
         with self.assertRaises(revocation.GenerationRevoked) as raised:
             revocation.require_generation_active(

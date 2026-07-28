@@ -20,7 +20,9 @@ from shared.canonical import (
 )
 
 
-_GENERATION = re.compile(r"^ghb-calibration-v[1-9][0-9]*$")
+_GENERATION = re.compile(
+    r"^ghb-calibration-v[1-9][0-9]*(?:-g[1-9][0-9]*)?$"
+)
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _KEY = r"[0-9a-f]{64}"
 _SUITE_NAME = re.compile(rf"^suite--({_KEY})\.json$")

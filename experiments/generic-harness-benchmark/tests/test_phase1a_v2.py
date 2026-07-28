@@ -5,6 +5,7 @@ import contextlib
 import dataclasses
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -620,6 +621,19 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
         self.assertEqual(report["unmapped_completed_run_count"], 0)
         self.assertEqual(report["effective_run_per_slot"], "exactly_one")
         self.assertEqual(report["model_call_count"], 0)
+        self.assertEqual(report["generation"], "ghb-calibration-v2-g2")
+        git_head = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=ROOT.parents[1],
+            check=True,
+            text=True,
+            stdout=subprocess.PIPE,
+        ).stdout.strip()
+        self.assertEqual(report["benchmark_head_commit"], git_head)
+        self.assertRegex(
+            report["source_binding_digest"],
+            r"^sha256:[0-9a-f]{64}$",
+        )
         self.assertEqual(report["critical_oracle_i1_conformance"], "pass")
         self.assertEqual(
             report["critical_oracle_i2_review"],
@@ -637,6 +651,7 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
             ],
         )
         self.assertNotIn("phase1b_eligible", report)
+        self.assertNotIn("ghb-calibration-v1", json.dumps(report))
 
     def test_report_is_not_published_when_campaign_close_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

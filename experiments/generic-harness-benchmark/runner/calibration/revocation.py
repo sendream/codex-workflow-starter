@@ -24,7 +24,9 @@ _RECORD_FIELDS = frozenset(
     }
 )
 _COMMIT_PATTERN = re.compile(r"^[0-9a-f]{40}$")
-_GENERATION_PATTERN = re.compile(r"^ghb-calibration-v[1-9][0-9]*$")
+_GENERATION_PATTERN = re.compile(
+    r"^ghb-calibration-v[1-9][0-9]*(?:-g[1-9][0-9]*)?$"
+)
 _REASON_CODE_PATTERN = re.compile(r"^[a-z0-9]+(?:_[a-z0-9]+)*$")
 _HISTORICAL_MEASUREMENT_FIELDS = (
     "primary_episode_count",
@@ -55,6 +57,7 @@ class RevocationContractError(ContractError):
 class RevocationRecord:
     revoked_generation: str
     replacement_generation: str
+    status: str
     reason_codes: tuple[str, ...]
     evidence_commit: str
     record_digest: str
@@ -178,8 +181,11 @@ def load_revocations(source_root: Path) -> dict[str, RevocationRecord]:
             raise RevocationContractError(
                 f"{label}.record_type is unsupported"
             )
-        if payload["status"] != "revoked":
-            raise RevocationContractError(f"{label}.status must be revoked")
+        status = payload["status"]
+        if status not in {"revoked", "stale"}:
+            raise RevocationContractError(
+                f"{label}.status must be revoked or stale"
+            )
         _string(payload["issuer_identity"], f"{label}.issuer_identity")
         evidence_commit = _string(
             payload["evidence_commit"],
@@ -208,6 +214,7 @@ def load_revocations(source_root: Path) -> dict[str, RevocationRecord]:
         records[revoked] = RevocationRecord(
             revoked_generation=revoked,
             replacement_generation=replacement,
+            status=status,
             reason_codes=_reason_codes(
                 payload["reason_codes"],
                 f"{label}.reason_codes",

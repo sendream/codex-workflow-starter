@@ -198,7 +198,7 @@ def validate_trial_evidence_target(
     _exact(identity, _IDENTITY_FIELDS, "leaf identity")
     _digest(identity["channel_contract_digest"], "channel contract")
     if (
-        identity["generation"] != "ghb-calibration-v2"
+        identity["generation"] != "ghb-calibration-v2-g2"
         or identity["run_id"] != expected_run_id
         or identity["channel_mode"] not in {"rpc", "broker"}
     ):
@@ -406,7 +406,7 @@ def validate_critical_mutation_catalog_target(
     if (
         type(catalog["schema_version"]) is not int
         or catalog["schema_version"] != 2
-        or catalog["suite_generation"] != "ghb-calibration-v2"
+        or catalog["suite_generation"] != "ghb-calibration-v2-g2"
         or not isinstance(rows, list)
     ):
         _fail("target_invalid", "Critical Mutation catalog header is invalid")

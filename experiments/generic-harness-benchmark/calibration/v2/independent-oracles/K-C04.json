@@ -3,7 +3,7 @@
   "expected_source": "hand_written_literal_or_property",
   "oracle_independence": "I1",
   "schema_version": 2,
-  "suite_generation": "ghb-calibration-v2",
+  "suite_generation": "ghb-calibration-v2-g2",
   "task_id": "K-C04",
   "vectors": [
     {

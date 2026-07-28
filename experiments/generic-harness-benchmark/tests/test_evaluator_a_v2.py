@@ -231,7 +231,7 @@ def mutation_catalog() -> dict[str, object]:
         )
     return {
         "schema_version": 2,
-        "suite_generation": "ghb-calibration-v2",
+        "suite_generation": "ghb-calibration-v2-g2",
         "mutations": rows,
     }
 
@@ -264,7 +264,7 @@ class EvaluatorAV2Tests(unittest.TestCase):
     def setUp(self) -> None:
         self.rpc_request = sandbox.CaseRequest(operation="counter")
         self.rpc_identity = host_broker.build_case_identity(
-            generation="ghb-calibration-v2",
+            generation="ghb-calibration-v2-g2",
             run_id="task-7-run",
             case_id="rpc-counter",
             channel_mode="rpc",
@@ -454,7 +454,7 @@ class EvaluatorAV2Tests(unittest.TestCase):
         ]
         return {
             "schema_version": 2,
-            "suite_generation": "ghb-calibration-v2",
+            "suite_generation": "ghb-calibration-v2-g2",
             "campaign_requirements": {
                 "profile_id": "phase1a-hardening-v2",
                 "max_replacements_per_generation": 1,
@@ -734,7 +734,7 @@ class EvaluatorAV2Tests(unittest.TestCase):
         predicate_registry: dict[str, object] | None = None,
     ) -> tuple[evaluator_a.AuthorityArtifact, ...]:
         values = {
-            "suite_manifest": {"generation": "ghb-calibration-v2"},
+            "suite_manifest": {"generation": "ghb-calibration-v2-g2"},
             "instrument_policy": policy,
             "schema_family": {"schemas": 4},
             "predicate_registry": (
@@ -760,7 +760,7 @@ class EvaluatorAV2Tests(unittest.TestCase):
         bindings = predicates.registry_bindings()
         return {
             "schema_version": 2,
-            "suite_generation": "ghb-calibration-v2",
+            "suite_generation": "ghb-calibration-v2-g2",
             "predicates": [
                 {
                     "predicate_id": predicate_id,
@@ -1047,7 +1047,7 @@ class EvaluatorAV2Tests(unittest.TestCase):
             root = Path(temporary)
             dirty_case = sandbox.RpcCase(
                 identity=host_broker.build_case_identity(
-                    generation="ghb-calibration-v2",
+                    generation="ghb-calibration-v2-g2",
                     run_id="task-7-dirty",
                     case_id="rpc-broker-shaped-response",
                     channel_mode="rpc",
@@ -1462,7 +1462,7 @@ class EvaluatorAV2Tests(unittest.TestCase):
             self.addCleanup(os.close, setup_file.source_fd)
         policy = host_broker.FrozenBrokerPolicy(rules=())
         identity = v2_authorities.build_workspace_case_identity(
-            generation="ghb-calibration-v2",
+            generation="ghb-calibration-v2-g2",
             run_id="task-7-broker",
             case_id="K-C02-positive",
             policy=policy,
@@ -1508,7 +1508,7 @@ class EvaluatorAV2Tests(unittest.TestCase):
             )
         )
         identity = v2_authorities.build_workspace_case_identity(
-            generation="ghb-calibration-v2",
+            generation="ghb-calibration-v2-g2",
             run_id="task-7-broker-call",
             case_id="K-C02-positive",
             policy=policy,

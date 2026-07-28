@@ -37,7 +37,7 @@ from verifier import formal_closure, predicates_v2  # noqa: E402
 from verifier import mutation_observer  # noqa: E402
 
 
-GENERATION = "ghb-calibration-v2"
+GENERATION = "ghb-calibration-v2-g2"
 CRITICAL_TASKS = ("K-C02", "K-C03", "K-C04", "K-O04")
 TASK_IDS = (
     "K-C01",
@@ -1136,6 +1136,11 @@ def revocation_registry_payload() -> dict[str, object]:
             {
                 "generation": "ghb-calibration-v1",
                 "status": "revoked",
+                "replacement_generation": "ghb-calibration-v2",
+            },
+            {
+                "generation": "ghb-calibration-v2",
+                "status": "stale",
                 "replacement_generation": GENERATION,
             },
             {
