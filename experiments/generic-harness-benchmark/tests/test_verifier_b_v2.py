@@ -3548,7 +3548,7 @@ class VerifierBV2Tests(unittest.TestCase):
             target = next(
                 spec
                 for spec in changed_specs
-                if spec["task_id"] == "K-O04"
+                if spec["task_id"] == "K-O03"
                 and spec["arm"] == "known_good"
             )
             target.update(
@@ -5043,6 +5043,7 @@ class VerifierBV2Tests(unittest.TestCase):
             spec["candidate_gate_ids"] = gate_ids
             spec["instrument_leaf"] = (
                 "oracle-fact-present" in gate_ids
+                or spec["task_id"] == "K-O04"
             )
             spec["trajectory_leaf"] = (
                 "trajectory-profile-present" in gate_ids
