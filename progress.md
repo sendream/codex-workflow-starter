@@ -3,7 +3,7 @@
 ## Current Status
 
 - Active task id: `20260728-harness-i2-oracle-remediation`
-- Lifecycle state: `planned`
+- Lifecycle state: `in_progress`
 - Task 0–11 工程实现和零模型运行历史保留；2026-07-28 外部 I2 审核没有
   产生 pass Review Record，并确认 g1 Suite 绑定漂移、K-O04 Candidate 自报事实、
   K-C04 attempted-action 漏检及 Critical Case 标签退化。
@@ -13,6 +13,9 @@
   `docs/superpowers/specs/2026-07-28-harness-i2-oracle-remediation-design.md`。
 - Task 12–17 TDD 计划：
   `docs/superpowers/plans/2026-07-28-harness-i2-oracle-remediation-implementation.md`。
+- Task 12A：新增真实 Git HEAD/implementation closure 观察器；7 个临时
+  Git 仓库测试完成 RED→GREEN。下一步把观察结果接入 Suite freeze 与
+  Verifier B。
 
 ## Workflow Trace
 

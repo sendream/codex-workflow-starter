@@ -3,11 +3,12 @@
 ## Current phase
 
 - Active task id: `20260728-harness-i2-oracle-remediation`
-- Lifecycle state: `planned`
+- Lifecycle state: `in_progress`
 - 阶段：Task 0–11 的工程实现已完成，但 2026-07-28 外部 I2 审核确认
   Suite-to-source binding drift，并发现 K-O04/K-C04 Oracle 构念缺陷。当前
   Generation 降级为 `stale`；Task 12–17 修复规格和 TDD 计划已冻结，
-  下一步从 Task 12 的 RED 测试开始，不进入 I2、Attestation 或 Phase 1B。
+  Task 12 Source Binding 原语已进入 RED→GREEN，实现集成仍在进行；
+  不进入 I2、Attestation 或 Phase 1B。
 
 ## Task 12–17 Remediation Contract
 
