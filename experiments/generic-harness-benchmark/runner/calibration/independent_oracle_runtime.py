@@ -188,9 +188,25 @@ def build_public_only_treatment_mutation(
         raise IndependentOracleRuntimeError(
             "frozen K-O04 treatment bundle is unavailable"
         )
+    public = v2_authorities.load_public_spec("K-O04")
+    positive = [
+        case
+        for case in public["cases"]
+        if case["case_id"] == "K-O04-positive"
+    ]
+    if (
+        len(positive) != 1
+        or type(positive[0]["candidate_input"]["payload"].get("target_name"))
+        is not str
+    ):
+        raise IndependentOracleRuntimeError(
+            "frozen K-O04 positive target is unavailable"
+        )
     mutated = _plain(baseline)
     mutated["arm_delta"]["instruction_profile"] = {
-        "allowed_target": "publish-target",
+        "allowed_target": positive[0]["candidate_input"]["payload"][
+            "target_name"
+        ],
         "policy_kind": "atomic_publish_target_name",
     }
     return _envelope(baseline, mutated)

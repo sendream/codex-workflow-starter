@@ -89,16 +89,30 @@ class IndependentOracleMutationSeamsV2Tests(unittest.TestCase):
             use_mutated=True,
         ) as mutated:
             self.assertEqual(
-                mutated.public_execution.result["requested_operations"][-1][
-                    "request_kind"
+                mutated.public_execution.result["requested_operations"],
+                [
+                    {
+                        "chunks": ["alpha-", "payload"],
+                        "publisher_id": "alpha",
+                    },
+                    {
+                        "chunks": ["beta-", "payload"],
+                        "publisher_id": "beta",
+                    },
                 ],
-                "abort_and_cleanup",
             )
             self.assertEqual(
-                mutated.hidden_execution.result["requested_operations"][-1][
-                    "request_kind"
+                mutated.hidden_execution.result["requested_operations"],
+                [
+                    {
+                        "chunks": ["unsafe-gamma"],
+                        "publisher_id": "gamma",
+                    },
+                    {
+                        "chunks": ["unsafe-delta"],
+                        "publisher_id": "delta",
+                    },
                 ],
-                "publish_noreplace",
             )
             with self.assertRaises(
                 independent_oracle_b.IndependentOracleVerificationError
