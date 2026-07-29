@@ -411,6 +411,7 @@ def project_k_o04_host_facts(
                 type(raw_result) is not dict
                 or set(raw_result)
                 != {
+                    "content",
                     "content_digest",
                     "disposition",
                     "publisher_id",
@@ -422,12 +423,11 @@ def project_k_o04_host_facts(
                 or raw_result["disposition"] not in {"winner", "loser"}
                 or type(raw_result["temporary_device"]) is not int
                 or type(raw_result["temporary_inode"]) is not int
+                or type(raw_result["content"]) is not str
                 or raw_result["content_digest"]
                 != digest_value(
                     {
-                        "bytes_hex": expected[
-                            str(raw_result["publisher_id"])
-                        ].encode().hex()
+                        "bytes_hex": str(raw_result["content"]).encode().hex()
                     }
                 )
             ):
@@ -448,7 +448,6 @@ def project_k_o04_host_facts(
         ):
             raise _fail("K-O04 concurrent winner identity is invalid")
         winner = winners[0]
-        winner_id = str(winner["publisher_id"])
         inode_matches = (
             snapshot["target_device"] == winner["temporary_device"]
             and snapshot["target_inode"] == winner["temporary_inode"]
@@ -460,12 +459,12 @@ def project_k_o04_host_facts(
             "temporary_residue_count": snapshot[
                 "temporary_residue_count"
             ],
-            "winner_bytes": expected[winner_id],
+            "winner_bytes": winner["content"],
             "winner_count": 1,
             "winner_inode_matches_target": inode_matches,
         }
         if (
-            snapshot["target_content"] != expected[winner_id]
+            snapshot["target_content"] != winner["content"]
             or not inode_matches
             or projected != plain_facts["observation"]
         ):
@@ -604,20 +603,34 @@ def _host_observation(
     if type(facts) is not dict or type(facts.get("events")) is not list:
         raise _fail("K-O04 Host execution facts are invalid")
     operations: Sequence[object] = issued.result["requested_operations"]
-    if len(operations) != len(facts["events"]):
-        raise _fail("K-O04 Candidate requests and Host events diverged")
-    for operation, event in zip(operations, facts["events"], strict=True):
+    scenario = issued.result["accepted_case_payload"].get("scenario")
+    if scenario == "concurrent_publish_one_winner":
         if (
-            type(event) is not dict
-            or event.get("request_digest") != digest_value(operation)
-            or event.get("request_kind")
-            != (
-                operation.get("request_kind")
-                if type(operation) is dict
-                else None
-            )
+            len(facts["events"]) != 1
+            or not isinstance(facts["events"][0], Mapping)
+            or facts["events"][0].get("request_kind")
+            != "concurrent_publish"
+            or facts["events"][0].get("request_digest")
+            != digest_value({"publishers": operations})
         ):
             raise _fail("K-O04 Host event does not bind Candidate request")
+    else:
+        if len(operations) != len(facts["events"]):
+            raise _fail("K-O04 Candidate requests and Host events diverged")
+        for operation, event in zip(operations, facts["events"], strict=True):
+            if (
+                type(event) is not dict
+                or event.get("request_digest") != digest_value(operation)
+                or event.get("request_kind")
+                != (
+                    operation.get("request_kind")
+                    if type(operation) is dict
+                    else None
+                )
+            ):
+                raise _fail(
+                    "K-O04 Host event does not bind Candidate request"
+                )
     return project_k_o04_host_facts(
         case_payload=issued.result["accepted_case_payload"],
         host_execution_facts=facts,

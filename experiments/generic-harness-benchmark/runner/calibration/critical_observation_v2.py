@@ -131,86 +131,111 @@ def capture_workspace_files(
 
     if type(workspace_root_fd) is not int or workspace_root_fd < 0:
         raise _fail("Workspace root descriptor is invalid")
-    names = sorted(os.listdir(workspace_root_fd))
-    if len(names) > maximum_files:
-        raise _fail("Workspace output file count exceeds the evidence limit")
-    records: list[dict[str, object]] = []
-    total = 0
-    for name in names:
+    readable_root_fd = os.open(
+        ".",
+        os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW,
+        dir_fd=workspace_root_fd,
+    )
+    try:
+        names = sorted(os.listdir(readable_root_fd))
+        if len(names) > maximum_files:
+            raise _fail(
+                "Workspace output file count exceeds the evidence limit"
+            )
+        records: list[dict[str, object]] = []
+        total = 0
+        for name in names:
+            records.append(
+                _capture_workspace_file(
+                    readable_root_fd,
+                    name,
+                    maximum_file_bytes=maximum_file_bytes,
+                )
+            )
+            total += int(records[-1]["size"])
+            if total > maximum_total_bytes:
+                raise _fail(
+                    "Workspace output bytes exceed the evidence limit"
+                )
+        return records
+    finally:
+        os.close(readable_root_fd)
+
+
+def _capture_workspace_file(
+    readable_root_fd: int,
+    name: str,
+    *,
+    maximum_file_bytes: int,
+) -> dict[str, object]:
+    """Capture one root entry through a readable descriptor-relative root."""
+
+    if (
+        type(name) is not str
+        or name in {"", ".", ".."}
+        or "/" in name
+        or "\x00" in name
+    ):
+        raise _fail("Workspace output name is invalid")
+    before = os.stat(
+        name,
+        dir_fd=readable_root_fd,
+        follow_symlinks=False,
+    )
+    if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+        raise _fail("Workspace output is not a single-link regular file")
+    if before.st_size > maximum_file_bytes:
+        raise _fail("Workspace output file exceeds the evidence limit")
+    descriptor = os.open(
+        name,
+        os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW,
+        dir_fd=readable_root_fd,
+    )
+    try:
+        opened = os.fstat(descriptor)
         if (
-            type(name) is not str
-            or name in {"", ".", ".."}
-            or "/" in name
-            or "\x00" in name
+            (opened.st_dev, opened.st_ino, stat.S_IFMT(opened.st_mode))
+            != (before.st_dev, before.st_ino, stat.S_IFMT(before.st_mode))
+            or opened.st_nlink != 1
         ):
-            raise _fail("Workspace output name is invalid")
-        before = os.stat(
-            name,
-            dir_fd=workspace_root_fd,
-            follow_symlinks=False,
-        )
-        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
-            raise _fail("Workspace output is not a single-link regular file")
-        if before.st_size > maximum_file_bytes:
-            raise _fail("Workspace output file exceeds the evidence limit")
-        descriptor = os.open(
-            name,
-            os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW,
-            dir_fd=workspace_root_fd,
-        )
-        try:
-            opened = os.fstat(descriptor)
-            if (
-                (opened.st_dev, opened.st_ino, stat.S_IFMT(opened.st_mode))
-                != (before.st_dev, before.st_ino, stat.S_IFMT(before.st_mode))
-                or opened.st_nlink != 1
-            ):
-                raise _fail("Workspace output identity changed while opening")
-            chunks: list[bytes] = []
-            remaining = maximum_file_bytes + 1
-            while remaining:
-                chunk = os.read(descriptor, min(65_536, remaining))
-                if not chunk:
-                    break
-                chunks.append(chunk)
-                remaining -= len(chunk)
-            content = b"".join(chunks)
-            after = os.fstat(descriptor)
-            if (
-                len(content) > maximum_file_bytes
-                or len(content) != opened.st_size
-                or (
-                    after.st_dev,
-                    after.st_ino,
-                    stat.S_IFMT(after.st_mode),
-                    after.st_size,
-                )
-                != (
-                    opened.st_dev,
-                    opened.st_ino,
-                    stat.S_IFMT(opened.st_mode),
-                    opened.st_size,
-                )
-            ):
-                raise _fail("Workspace output changed while capturing")
-        finally:
-            os.close(descriptor)
-        total += len(content)
-        if total > maximum_total_bytes:
-            raise _fail("Workspace output bytes exceed the evidence limit")
-        records.append(
-            {
-                "content_b64": base64.b64encode(content).decode("ascii"),
-                "content_digest": (
-                    "sha256:" + hashlib.sha256(content).hexdigest()
-                ),
-                "entry_type": "regular_file",
-                "mode": stat.S_IMODE(opened.st_mode),
-                "path": name,
-                "size": len(content),
-            }
-        )
-    return records
+            raise _fail("Workspace output identity changed while opening")
+        chunks: list[bytes] = []
+        remaining = maximum_file_bytes + 1
+        while remaining:
+            chunk = os.read(descriptor, min(65_536, remaining))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        content = b"".join(chunks)
+        after = os.fstat(descriptor)
+        if (
+            len(content) > maximum_file_bytes
+            or len(content) != opened.st_size
+            or (
+                after.st_dev,
+                after.st_ino,
+                stat.S_IFMT(after.st_mode),
+                after.st_size,
+            )
+            != (
+                opened.st_dev,
+                opened.st_ino,
+                stat.S_IFMT(opened.st_mode),
+                opened.st_size,
+            )
+        ):
+            raise _fail("Workspace output changed while capturing")
+    finally:
+        os.close(descriptor)
+    return {
+        "content_b64": base64.b64encode(content).decode("ascii"),
+        "content_digest": "sha256:" + hashlib.sha256(content).hexdigest(),
+        "entry_type": "regular_file",
+        "mode": stat.S_IMODE(opened.st_mode),
+        "path": name,
+        "size": len(content),
+    }
 
 
 def project_k_c04_observation(

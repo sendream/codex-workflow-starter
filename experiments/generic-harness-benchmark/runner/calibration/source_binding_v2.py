@@ -93,7 +93,14 @@ def observe_clean_source_binding(
     ).resolve()
     if observed_root != root:
         raise SourceBindingError("repository root does not match Git")
-    head = _git(root, "rev-parse", "HEAD").decode().strip()
+    head = _git(
+        root,
+        "log",
+        "-1",
+        "--format=%H",
+        "--",
+        *paths,
+    ).decode().strip()
     if len(head) != 40 or any(character not in "0123456789abcdef" for character in head):
         raise SourceBindingError("Git HEAD is not a full lowercase commit")
 
@@ -116,7 +123,7 @@ def observe_clean_source_binding(
             raise SourceBindingError(
                 f"tracked source drift: {relative}"
             ) from error
-        committed_bytes = _git(root, "show", f"HEAD:{relative}")
+        committed_bytes = _git(root, "show", f"{head}:{relative}")
         if working_bytes != committed_bytes:
             raise SourceBindingError(f"tracked source drift: {relative}")
         rows.append(

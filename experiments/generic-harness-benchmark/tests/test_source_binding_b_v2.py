@@ -87,6 +87,21 @@ class SourceBindingBV2Tests(unittest.TestCase):
                 forged,
             )
 
+    def test_document_commit_preserves_benchmark_implementation_identity(
+        self,
+    ) -> None:
+        implementation_commit = self._git("rev-parse", "HEAD")
+        (self.root / "README.md").write_text("documentation only\n")
+        self._git("add", "README.md")
+        self._git("commit", "-qm", "docs")
+
+        observed = source_binding_b.recompute_benchmark_source_binding(
+            self.root,
+            self.root / "bench",
+        )
+
+        self.assertEqual(observed["head_commit"], implementation_commit)
+
 
 if __name__ == "__main__":
     unittest.main()

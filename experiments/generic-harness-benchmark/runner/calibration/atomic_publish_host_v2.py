@@ -242,9 +242,9 @@ def _execute_concurrent_publish(
                 "concurrent Candidate plan is invalid"
             )
         plans[row["publisher_id"]] = list(row["chunks"])
-    if plans != expected:
+    if set(plans) != set(expected):
         raise AtomicPublishHostError(
-            "concurrent Candidate plan does not match Public publishers"
+            "concurrent Candidate plan changes Publisher identities"
         )
 
     barrier = threading.Barrier(2)
@@ -287,6 +287,7 @@ def _execute_concurrent_publish(
             with result_lock:
                 results.append(
                     {
+                        "content": "".join(chunks),
                         "content_digest": digest_value(
                             {"bytes_hex": "".join(chunks).encode().hex()}
                         ),

@@ -47,6 +47,7 @@ class IndependentOracleRuntimeV2Tests(unittest.TestCase):
                 {
                     "loser_count": 1,
                     "observation_authority": "host_broker",
+                    "target_bytes": mock.ANY,
                     "temporary_residue_count": 0,
                     "winner_bytes": mock.ANY,
                     "winner_count": 1,

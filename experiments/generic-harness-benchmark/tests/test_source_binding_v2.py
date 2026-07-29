@@ -51,6 +51,18 @@ class SourceBindingV2Tests(unittest.TestCase):
         )
         self.assertEqual(binding.unrelated_untracked_paths, ())
 
+    def test_unrelated_document_commit_does_not_change_implementation_commit(
+        self,
+    ) -> None:
+        implementation_commit = self._git("rev-parse", "HEAD")
+        (self.root / "README.md").write_text("documentation only\n")
+        self._git("add", "README.md")
+        self._git("commit", "-qm", "docs")
+
+        binding = observe_clean_source_binding(self.root, self.paths)
+
+        self.assertEqual(binding.head_commit, implementation_commit)
+
     def test_modified_tracked_source_is_rejected(self) -> None:
         (self.root / "bench" / "a.py").write_text("VALUE = 2\n")
 

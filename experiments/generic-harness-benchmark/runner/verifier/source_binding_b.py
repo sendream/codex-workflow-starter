@@ -103,6 +103,24 @@ def recompute_benchmark_source_binding(
         raise SourceBindingVerificationError(
             "independent implementation closure is empty"
         )
+    head = (
+        _git(
+            repository,
+            "log",
+            "-1",
+            "--format=%H",
+            "--",
+            *tracked,
+        )
+        .decode("utf-8")
+        .strip()
+    )
+    if len(head) != 40 or any(
+        character not in "0123456789abcdef" for character in head
+    ):
+        raise SourceBindingVerificationError(
+            "Git implementation commit is not a full lowercase commit"
+        )
 
     tracked_set = set(tracked)
     unrelated_untracked: list[str] = []
@@ -126,7 +144,7 @@ def recompute_benchmark_source_binding(
             raise SourceBindingVerificationError(
                 f"tracked benchmark source drift: {relative_path}"
             ) from error
-        committed = _git(repository, "show", f"HEAD:{relative_path}")
+        committed = _git(repository, "show", f"{head}:{relative_path}")
         if working != committed:
             raise SourceBindingVerificationError(
                 f"tracked benchmark source drift: {relative_path}"
@@ -140,13 +158,6 @@ def recompute_benchmark_source_binding(
             }
         )
 
-    head = _git(repository, "rev-parse", "HEAD").decode("utf-8").strip()
-    if len(head) != 40 or any(
-        character not in "0123456789abcdef" for character in head
-    ):
-        raise SourceBindingVerificationError(
-            "Git HEAD is not a full lowercase commit"
-        )
     return {
         "head_commit": head,
         "implementation_tree_digest": digest_value(content_rows),
