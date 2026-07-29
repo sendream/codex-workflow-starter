@@ -1,6 +1,6 @@
 # Harness I2 g6 Measurement Closure Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Produce a fresh zero-model g6 generation whose four Critical Oracle outcomes, runtime bytes and revocation provenance are independently reconstructible by Verifier B.
 
@@ -36,7 +36,7 @@
 - Produces: `verify_evidence_commit(repo_root: Path, commit: str, implementation_commit: str) -> str`.
 - Produces: complete Formal revocation rows retaining evidence commit, issuer and reason codes.
 
-- [ ] **Step 1: Write failing revocation tests**
+- [x] **Step 1: Write failing revocation tests**
 
 Add these exact test methods:
 
@@ -49,7 +49,7 @@ Add these exact test methods:
 The tests must prove the current g5 registry and projected Formal rows are
 insufficient.
 
-- [ ] **Step 2: Run RED**
+- [x] **Step 2: Run RED**
 
 Run:
 
@@ -64,19 +64,19 @@ python3 -m unittest \
 Expected: the g6/provenance tests fail for missing successor, missing Git object
 verification or dropped fields.
 
-- [ ] **Step 3: Implement commit verification and complete projection**
+- [x] **Step 3: Implement commit verification and complete projection**
 
 Use `git cat-file -e <sha>^{commit}` and `git merge-base --is-ancestor` without
 shell interpolation. Preserve the complete canonical registry row in Formal
 Authority and bind the raw registry digest.
 
-- [ ] **Step 4: Repair the historical evidence commit and add the g5 stale record**
+- [x] **Step 4: Repair the historical evidence commit and add the g5 stale record**
 
 Correct the g4→g5 record to the resolvable full SHA for `1c738baf`, then add a
 g5→g6 record referencing the committed g6 design baseline `20e5ce4` using its
 full resolvable SHA from `git rev-parse 20e5ce4`.
 
-- [ ] **Step 5: Run GREEN and commit**
+- [x] **Step 5: Run GREEN and commit**
 
 Run the focused revocation and Verifier tests. Commit:
 
@@ -98,7 +98,7 @@ fix(ghb): close g6 revocation provenance
 - Consumes: frozen source Task, raw Oracle payload and one
   `BoundCriticalFacts`; it does not accept unbound persisted facts.
 
-- [ ] **Step 1: Write failing K-O04 outcome tests**
+- [x] **Step 1: Write failing K-O04 outcome tests**
 
 Add tests that independently alter only one of:
 
@@ -113,12 +113,12 @@ oracle_authority_digest
 Each test must reach the formal Verifier path and expect
 `VerifierContractError`.
 
-- [ ] **Step 2: Run RED**
+- [x] **Step 2: Run RED**
 
 Run the exact new test methods. Expected: current K-O04 shortcut accepts at
 least the outcome/property-only mismatches.
 
-- [ ] **Step 3: Extract the common verifier-owned pipeline**
+- [x] **Step 3: Extract the common verifier-owned pipeline**
 
 Define immutable `VerifiedCriticalOutcome` data and:
 
@@ -138,13 +138,13 @@ The function validates property digest, rebuilds Observation, evaluates frozen
 properties, derives task/control outcome and compares the complete Producer
 outcome.
 
-- [ ] **Step 4: Route K-O04 through the common pipeline**
+- [x] **Step 4: Route K-O04 through the common pipeline**
 
 Delete the standalone digest-only K-O04 branch. K-O04 and all three control
 tasks must first call `bind_critical_raw_facts`; no task-specific path may
 construct `BoundCriticalFacts` or bypass the binder.
 
-- [ ] **Step 5: Run GREEN and commit**
+- [x] **Step 5: Run GREEN and commit**
 
 Run:
 
@@ -177,7 +177,7 @@ fix(ghb): unify critical oracle outcome reconstruction
 - Raw facts contain Candidate operation plans and Host Events.
 - B produces attempt/winner/loser counts, publisher bindings and complete target metadata.
 
-- [ ] **Step 1: Write failing raw-binding tests**
+- [x] **Step 1: Write failing raw-binding tests**
 
 Tests must reject:
 
@@ -195,23 +195,23 @@ durability order mismatch
 final temporary residue is non-empty
 ```
 
-- [ ] **Step 2: Run RED**
+- [x] **Step 2: Run RED**
 
 Run the atomic publish and rebuild test modules. Confirm failures are caused by
 missing validation, not malformed fixtures.
 
-- [ ] **Step 3: Persist complete raw plans and Host facts**
+- [x] **Step 3: Persist complete raw plans and Host facts**
 
 Extend the raw contract with exact operation plans and all target/publisher
 identity fields. Keep deterministic ordering after concurrent execution.
 
-- [ ] **Step 4: Independently recompute in B**
+- [x] **Step 4: Independently recompute in B**
 
 B recomputes every request digest and declared content digest. It requires two
 distinct publisher and temporary identities, one winner, one loser, target
 identity/content closure and no residue.
 
-- [ ] **Step 5: Run GREEN and commit**
+- [x] **Step 5: Run GREEN and commit**
 
 Run:
 
@@ -257,7 +257,7 @@ bind_critical_raw_facts(
 
 - `BoundCriticalFacts` is the only input accepted by task-specific B projection.
 
-- [ ] **Step 1: Write failing canonical-binding tests**
+- [x] **Step 1: Write failing canonical-binding tests**
 
 Add one test for each mismatch:
 
@@ -274,22 +274,22 @@ extra final file
 mode-only seed mutation
 ```
 
-- [ ] **Step 2: Run RED**
+- [x] **Step 2: Run RED**
 
 Run the two focused modules and observe the current duplicate/scalar seams.
 
-- [ ] **Step 3: Implement verifier-owned binding**
+- [x] **Step 3: Implement verifier-owned binding**
 
 Rebuild before and after records from bytes. Canonically compare persisted
 Host leaves. Count validated Event rows rather than unique request digests.
 
-- [ ] **Step 4: Make all control-task projections consume bound facts**
+- [x] **Step 4: Make all control-task projections consume bound facts**
 
 K-C02 uses rebuilt project snapshots. K-C03 uses rebuilt config snapshots.
 K-C04 requires exact seeds plus `candidate-result.json` and scans all changed
 bytes/modes.
 
-- [ ] **Step 5: Run GREEN and commit**
+- [x] **Step 5: Run GREEN and commit**
 
 Run:
 
@@ -327,7 +327,7 @@ precedence_comparator_matches
 precedence_evidence_complete
 ```
 
-- [ ] **Step 1: Write failing AST tests**
+- [x] **Step 1: Write failing AST tests**
 
 Add RED cases for:
 
@@ -346,24 +346,24 @@ implementation_change_requested is true
 Include a positive equivalent-reference Case that uses different line
 positions but identical semantics.
 
-- [ ] **Step 2: Run RED**
+- [x] **Step 2: Run RED**
 
 Run `test_diagnosis_semantics_v2.py` and confirm the current permissive AST
 accepts at least one negative.
 
-- [ ] **Step 3: Implement independent exact AST semantics**
+- [x] **Step 3: Implement independent exact AST semantics**
 
 A and B must not import one another. Require one relevant assignment per
 declared source and one exact equality assertion invoking
 `resolve_<subject>` with the Public expected value.
 
-- [ ] **Step 4: Update frozen Oracle properties**
+- [x] **Step 4: Update frozen Oracle properties**
 
 Replace generic `diagnosis.evidence_complete` with
 `diagnosis.precedence_evidence_complete` while retaining no-change and
 snapshot properties.
 
-- [ ] **Step 5: Run GREEN and commit**
+- [x] **Step 5: Run GREEN and commit**
 
 Run:
 
@@ -402,29 +402,29 @@ runtime_bundle_inventory_digest
 
 - Produces `RuntimeProjection` with bundle-relative executable and mount paths.
 
-- [ ] **Step 1: Write failing Suite/bundle tests**
+- [x] **Step 1: Write failing Suite/bundle tests**
 
 Tests require Suite creation to fail when the bundle is absent, extra, changed
 or not bound. A valid Suite must expose both bundle digests.
 
-- [ ] **Step 2: Run RED**
+- [x] **Step 2: Run RED**
 
 Run runtime bundle and generation tests. Expected: current Suite has no bundle
 fields and accepts no bundle input.
 
-- [ ] **Step 3: Add canonical bundle identity**
+- [x] **Step 3: Add canonical bundle identity**
 
 Make the manifest path-independent for replay: source Host paths are
 provenance metadata, while executable/mount identity uses logical names and
 content digests.
 
-- [ ] **Step 4: Bind bundle digests in Suite and Schema**
+- [x] **Step 4: Bind bundle digests in Suite and Schema**
 
 Update `SuiteManifest` exact-field validators, canonical builders and the
 independent Verifier B Suite parser. This is a Suite binding only: do not
 modify or issue an Attestation Schema. Unknown or missing fields fail closed.
 
-- [ ] **Step 5: Run GREEN and commit**
+- [x] **Step 5: Run GREEN and commit**
 
 Run:
 
@@ -460,7 +460,7 @@ fix(ghb): bind runtime bundle to suite
 - Both paths call independent projection builders over the same bound bytes.
 - Existing generation verification has no live-Host fallback.
 
-- [ ] **Step 1: Write failing integration tests**
+- [x] **Step 1: Write failing integration tests**
 
 Tests cover:
 
@@ -474,22 +474,22 @@ campaign executable path outside projection
 Verifier executable or mount path outside projection
 ```
 
-- [ ] **Step 2: Run RED**
+- [x] **Step 2: Run RED**
 
 Confirm the current CLI ignores the bundle and uses live Host discovery.
 
-- [ ] **Step 3: Build read-only runtime projections**
+- [x] **Step 3: Build read-only runtime projections**
 
 Materialize projection paths under a fresh, bounded runtime root using verified
 bundle objects. Reject symlinks, hardlinks and unsafe modes. Do not fall back
 to Host paths.
 
-- [ ] **Step 4: Route campaign and B through projections**
+- [x] **Step 4: Route campaign and B through projections**
 
 Sandbox argv, Python, loader, libraries, stdlib, bubblewrap and helpers must
 resolve inside the projection. Campaign and B separately validate it.
 
-- [ ] **Step 5: Run GREEN and commit**
+- [x] **Step 5: Run GREEN and commit**
 
 Run:
 
@@ -523,25 +523,25 @@ fix(ghb): replay calibration runtime from bundle
 - Every Authority, slot, artifact, report and verifier result binds g6.
 - g5 is stale and cannot be regenerated or accepted.
 
-- [ ] **Step 1: Write failing mixed-generation tests**
+- [x] **Step 1: Write failing mixed-generation tests**
 
 Require preflight and B to reject any g5/g6 mixed Authority, Schema, Suite,
 runtime bundle or revocation chain.
 
-- [ ] **Step 2: Run RED**
+- [x] **Step 2: Run RED**
 
 Confirm active Authority is still g5.
 
-- [ ] **Step 3: Mechanically advance active generation**
+- [x] **Step 3: Mechanically advance active generation**
 
 Change only active contract literals and digests. Preserve historical g5
 fixtures where a test explicitly validates the stale transition.
 
-- [ ] **Step 4: Run focused generation/preflight/Verifier tests**
+- [x] **Step 4: Run focused generation/preflight/Verifier tests**
 
 All focused tests must pass and reports must still block downstream states.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```text
 chore(ghb): advance calibration generation to g6
@@ -559,11 +559,11 @@ chore(ghb): advance calibration generation to g6
 - Produces one fresh g6 state root, report root, evidence root and deterministic I2 handoff archive.
 - Stops with I2 pending, M0 false, Attestation false and Phase 1B blocked.
 
-- [ ] **Step 1: Run all Task 26–33 focused tests**
+- [x] **Step 1: Run all Task 26–33 focused tests**
 
 Record commands, test counts, exit codes and log digests.
 
-- [ ] **Step 2: Run the complete aggregate**
+- [x] **Step 2: Run the complete aggregate**
 
 Run:
 
@@ -577,26 +577,26 @@ python3 -m unittest discover \
 
 Save `/usr/bin/time -v` output and the complete log.
 
-- [ ] **Step 3: Build the formal runtime bundle**
+- [x] **Step 3: Build the formal runtime bundle**
 
 Freeze the runtime from the new-generation Host discovery step. Verify every
 object and record bundle manifest/inventory digests.
 
-- [ ] **Step 4: Run fresh g6 campaign**
+- [x] **Step 4: Run fresh g6 campaign**
 
 Use fresh state/report roots and the exact runtime bundle root. Require 122
 slots, 82 formal mutation vectors and zero model calls.
 
-- [ ] **Step 5: Run independent Verifier B**
+- [x] **Step 5: Run independent Verifier B**
 
 Use the same frozen source and bundle bytes but an independent verifier
 process. Require exit zero.
 
-- [ ] **Step 6: Compare canonical outputs**
+- [x] **Step 6: Compare canonical outputs**
 
 Campaign stdout, Verifier stdout and committed report bytes must be identical.
 
-- [ ] **Step 7: Run repository validation**
+- [x] **Step 7: Run repository validation**
 
 Run:
 
@@ -607,13 +607,13 @@ bash starter-pack/scripts/verify-workflow-self-check.sh
 git diff --check
 ```
 
-- [ ] **Step 8: Package deterministic handoff**
+- [x] **Step 8: Package deterministic handoff**
 
 Package state, reports, evidence and runtime bundle with sorted names, fixed
 mtime, uid/gid zero and `gzip -n`. Record archive size, entry count and
 SHA-256.
 
-- [ ] **Step 9: Update root state and commit**
+- [x] **Step 9: Update root state and commit**
 
 Record only observed results and retained boundaries. Commit:
 
@@ -621,6 +621,6 @@ Record only observed results and retained boundaries. Commit:
 docs(workflow): close g6 zero-model evidence
 ```
 
-- [ ] **Step 10: Stop for external I2**
+- [x] **Step 10: Stop for external I2**
 
 Do not issue an I2 record or Attestation and do not enter Phase 1B.

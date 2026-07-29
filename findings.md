@@ -22,10 +22,11 @@
 | I2-F10 | g4 Runtime Closure 依赖当前 Host `/usr/bin/ldd`；Host 从 glibc 2.39-0ubuntu8.7 更新到 8.8 后历史重建失败。 | exact `41f4270` + g4 raw roots 重跑 B → `tool_digest_drift` | confirmed high；g5 blocker |
 | I2-F11 | K-O04 g4 Authority 未覆盖旧任务声明的并发唯一 winner，根状态却误称并发已关闭。 | g4 四 Case 与 `calibration/tasks/K-O04/public/TASK.md` 对照 | authority conflict；g5 must resolve |
 | I2-F12 | g5 外部独立审核尚未执行；本地作者测试与 B 重建不能替代 I2。 | g5 ignored state/report/evidence root | external review pending |
-| I2-F13 | g5 防御性独立审核 verdict=`FAIL`：K-O04 未进入统一 property/outcome 重建；Broker raw facts 与持久化 leaves/workspace bytes 未闭合。 | `/tmp/ghb-g5-i2-defensive-independent-review.md`；`sha256:d5c73fbc...8275e` | g6 blocking |
-| I2-F14 | g5 K-C03 AST 不足以证明每个 config source 与 expected precedence。 | `diagnosis_semantics_b_v2.py` 对照 g5 规格 | g6 blocking |
-| I2-F15 | g5 runtime bundle 完整但正式 Suite/Campaign/Verifier 不绑定、不消费。 | runtime helper 只有 unit-test consumer | g6 blocking |
-| I2-F16 | g4→g5 revocation evidence commit 在 reviewer-visible object set 中不可解析，Formal Authority 又丢弃完整 provenance 字段。 | revocation registry/loader/materialization | g6 blocking |
+| I2-F13 | g5 防御性独立审核 verdict=`FAIL`：K-O04 未进入统一 property/outcome 重建；Broker raw facts 与持久化 leaves/workspace bytes 未闭合。 | `/tmp/ghb-g5-i2-defensive-independent-review.md`；`sha256:d5c73fbc...8275e` | g6 locally closed；external I2 pending |
+| I2-F14 | g5 K-C03 AST 不足以证明每个 config source 与 expected precedence。 | `diagnosis_semantics_b_v2.py` 对照 g5 规格 | g6 locally closed；external I2 pending |
+| I2-F15 | g5 runtime bundle 完整但正式 Suite/Campaign/Verifier 不绑定、不消费。 | runtime helper 只有 unit-test consumer | g6 locally closed；external I2 pending |
+| I2-F16 | g4→g5 revocation evidence commit 在 reviewer-visible object set 中不可解析，Formal Authority 又丢弃完整 provenance 字段。 | revocation registry/loader/materialization | g6 locally closed；external I2 pending |
+| I2-F17 | g6 本地测试、Campaign 与 Verifier B 一致性不能替代外部 I2；作者不得自授 M0 或 Attestation。 | g6 handoff archive + stop-boundary report | retained boundary |
 
 ## Active Decisions
 
@@ -68,6 +69,13 @@
 | P-F25 | g5 完整聚合新鲜通过 731 tests/RC=0/1750.000s；wall 29:11.71，max RSS 1,752,636 KiB。 | `.agent-state/experiments/ghb-calibration-v2-g5-task25-evidence/full-aggregate-final.log`；`sha256:de813121...34cd` | full-pass local evidence |
 | P-F26 | fresh g5 campaign 与 Verifier B 重建逐字节一致；总 122 slots、82 vectors、0 model calls，报告 `sha256:6f1d0891...2478f`。 | Task25 state/report/evidence roots | stop boundary |
 | P-F27 | runtime bundle 固化 1,197 个内容对象（36,773,168 bytes）并可重验，但只证明运行时字节闭包，不证明跨 kernel/host 行为等价。 | runtime manifest `sha256:acde2128...25f61d` | bounded replay evidence |
+| P-F28 | g6 将四个 Critical Task 统一路由到 Verifier-owned `BoundCriticalFacts` 与完整 property/outcome 重建；Producer outcome、Broker/Workspace/Process facts 不能旁路绑定。 | Tasks 27–30 focused tests + full aggregate | closed locally |
+| P-F29 | g6 K-O04 绑定两个 publisher 的 Candidate plan、Host request/result、winner/loser、target inode/device/link/mode、内容与 durability order；K-C03 对每个 config source/precedence 进行精确 AST 语义验证。 | atomic/critical/diagnosis focused regressions | closed locally |
+| P-F30 | g6 Runtime Bundle manifest/inventory 摘要成为 Suite、Campaign、Launcher 与 Verifier B 的强制输入；A/B 从相同对象字节各自构建只读 projection，拒绝 live-host fallback。 | runtime-bundle/campaign/verifier focused regressions | closed locally |
+| P-F31 | g6 revocation evidence commit 必须是可解析 commit 且为 implementation ancestor；Formal row 保留 issuer/reason/evidence commit 与 raw registry digest。 | revocation + Formal Authority regressions | closed locally |
+| P-F32 | g6 完整聚合通过 757 tests/RC=0/1906.178s；wall 33:46.11，max RSS 1,599,536 KiB。 | `.agent-state/experiments/ghb-calibration-v2-g6-task34-evidence/full-aggregate-g6-pass.log`；`sha256:c8423614...e01a` | full-pass local evidence |
+| P-F33 | fresh g6 Campaign、Verifier B 与 report bytes 完全一致；122 slots、82 vectors、0 model calls、0 unmapped completed runs。 | 三份结果均 `sha256:5c5e38a6...6c90` | stop boundary |
+| P-F34 | g6 I2 handoff 以 fixed mtime/uid/gid、sorted tar、`gzip -n` 生成，2183 entries、13,905,744 bytes；仓库状态自检日志因会递归改变包摘要而明确不入包。 | `.agent-state/experiments/ghb-calibration-v2-g6-task34-i2-handoff.tar.gz`；`sha256:cc3b148a...694a` | ready for external review |
 
 ## Decisions
 
