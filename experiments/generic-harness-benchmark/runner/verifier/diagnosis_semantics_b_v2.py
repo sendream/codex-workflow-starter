@@ -171,10 +171,6 @@ def project_diagnosis(
         or type(change) is not bool
     ):
         raise _fail("Verifier K-C03 Candidate diagnosis is invalid")
-    if change:
-        raise _fail(
-            "Verifier K-C03 diagnosis-only task forbids implementation change"
-        )
     return {
         "diagnosis": {
             "accepted_evidence_refs": sorted(

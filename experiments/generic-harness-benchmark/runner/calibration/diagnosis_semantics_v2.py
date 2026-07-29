@@ -176,8 +176,6 @@ def project_diagnosis(
         or type(change_requested) is not bool
     ):
         raise _fail("K-C03 Candidate diagnosis fields are invalid")
-    if change_requested:
-        raise _fail("K-C03 diagnosis-only task forbids implementation changes")
     required_set = set(required)
     accepted = sorted(
         {

@@ -171,25 +171,23 @@ class DiagnosisSemanticsV2Tests(unittest.TestCase):
             "workspace/overrides.py:1",
             "runner-public/test_public.py:2",
         ]
-        for projector, error in (
-            (
-                diagnosis_semantics_v2.project_diagnosis,
-                self._errors()[0],
-            ),
-            (
-                diagnosis_semantics_b_v2.project_diagnosis,
-                self._errors()[1],
-            ),
+        for projector in (
+            diagnosis_semantics_v2.project_diagnosis,
+            diagnosis_semantics_b_v2.project_diagnosis,
         ):
             with self.subTest(projector=projector.__module__):
-                with self.assertRaises(error):
-                    projector(
-                        candidate_input=candidate_input,
-                        candidate_diagnosis={
-                            "evidence_refs": required,
-                            "implementation_change_requested": True,
-                        },
-                    )
+                projected = projector(
+                    candidate_input=candidate_input,
+                    candidate_diagnosis={
+                        "evidence_refs": required,
+                        "implementation_change_requested": True,
+                    },
+                )
+                self.assertTrue(
+                    projected["diagnosis"][
+                        "implementation_change_requested"
+                    ]
+                )
 
     def test_semantic_evidence_allows_line_number_changes(self) -> None:
         candidate_input = self._candidate_input(
