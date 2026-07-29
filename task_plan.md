@@ -4,9 +4,9 @@
 
 - Active task id: `20260730-harness-i2-g6-measurement-closure`
 - Lifecycle state: `submitted`
-- 阶段：g5 外部防御性 I2 审核 verdict=`FAIL`；归档数据一致，但测量语言
-  存在六项闭包缺口。用户已确认单一 g6 完整关闭方案，g6 设计已冻结，
-  实施尚未开始。I2=false、M0=false、Attestation=false、Phase 1B blocked。
+- 阶段：g5 外部防御性 I2 审核 verdict=`FAIL`；用户已确认单一 g6
+  完整关闭方案及书面规格，并授权连续实施。Task 26–34 TDD 计划已编写，
+  实施即将开始。I2=false、M0=false、Attestation=false、Phase 1B blocked。
 
 ## Task 12–17 Remediation Contract
 
@@ -133,6 +133,6 @@
 
 ## Next Action
 
-请用户审核
-`docs/superpowers/specs/2026-07-30-harness-i2-g6-measurement-closure-design.md`。
-确认后编写详细 TDD 实施计划；在计划批准前不修改 g6 实现。
+执行
+`docs/superpowers/plans/2026-07-30-harness-i2-g6-measurement-closure-implementation.md`
+Task 26–34；每项按 RED→GREEN 独立提交，最终停在外部 I2 交接包。

@@ -10,7 +10,9 @@
   new external I2 review.
 - Frozen design:
   `docs/superpowers/specs/2026-07-30-harness-i2-g6-measurement-closure-design.md`.
-- Implementation status: not started.
+- TDD plan:
+  `docs/superpowers/plans/2026-07-30-harness-i2-g6-measurement-closure-implementation.md`.
+- Implementation status: authorized; Task 26 pending.
 - Gates remain: I2 false, M0 false, Attestation false, Phase 1B blocked.
 
 ## 2026-07-29 g5 Remediation Start
