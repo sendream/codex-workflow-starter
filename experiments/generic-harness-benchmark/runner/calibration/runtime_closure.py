@@ -1422,15 +1422,27 @@ def _validate_against_projection(
             source = mount.get("source")
             if source is None:
                 continue
-            Path(str(source)).resolve(strict=True).relative_to(root)
+            try:
+                Path(str(source)).resolve(strict=True).relative_to(root)
+            except (OSError, ValueError) as error:
+                raise _fail(
+                    "forbidden_mount",
+                    "runtime projection mount source escapes its root",
+                ) from error
         index = 0
         while index < len(argv):
             if argv[index] == "--ro-bind":
                 if index + 2 >= len(argv):
                     raise ValueError
-                Path(str(argv[index + 1])).resolve(strict=True).relative_to(
-                    root
-                )
+                try:
+                    Path(str(argv[index + 1])).resolve(
+                        strict=True
+                    ).relative_to(root)
+                except (OSError, ValueError) as error:
+                    raise _fail(
+                        "forbidden_mount",
+                        "runtime projection argv mount escapes its root",
+                    ) from error
                 index += 3
             else:
                 index += 1

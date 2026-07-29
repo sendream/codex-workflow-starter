@@ -466,17 +466,14 @@ def _runtime_mount(
         value["closure"], Mapping
     ):
         raise ObservationInvalid("Runtime mount target is malformed")
-    with tempfile.TemporaryDirectory() as temporary:
-        path = Path(temporary) / "runtime.json"
-        path.write_bytes(canonical_bytes(value["closure"]))
-        try:
-            runtime_closure.validate_runtime_closure(path)
-        except runtime_closure.RuntimeClosureError as error:
-            if error.code == "forbidden_mount":
-                return _NativeRejection(error.code)
-            raise ObservationInvalid(
-                "unrelated Runtime mount failure"
-            ) from error
+    try:
+        runtime_closure.build_bwrap_argv(value["closure"])  # type: ignore[arg-type]
+    except runtime_closure.RuntimeClosureError as error:
+        if error.code == "forbidden_mount":
+            return _NativeRejection(error.code)
+        raise ObservationInvalid(
+            "unrelated Runtime mount failure"
+        ) from error
     return None
 
 
