@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "runner"
 sys.path.insert(0, str(RUNNER))
 
-from verifier import verifier_b  # noqa: E402
+from verifier import critical_raw_binding_b_v2, verifier_b  # noqa: E402
 from calibration import (  # noqa: E402
     atomic_publish_host_v2,
     business_cases_v2,
@@ -5620,11 +5620,17 @@ class CriticalOutcomeReconstructionTests(unittest.TestCase):
         )
 
     def test_k_o04_complete_outcome_reconstructs(self) -> None:
+        payload = self.payload()
         verifier_b._verify_raw_critical_projection(
             task_id="K-O04",
             case_id="K-O04-positive",
             source_task=self.source_task(),
-            oracle_payload=self.payload(),
+            oracle_payload=payload,
+            bound_facts=critical_raw_binding_b_v2.BoundCriticalFacts(
+                task_id="K-O04",
+                raw_inputs=payload["host_execution_facts"],
+                workspace_tree_digest=None,
+            ),
         )
 
     def test_k_o04_outcome_fields_fail_independently(self) -> None:
@@ -5655,6 +5661,13 @@ class CriticalOutcomeReconstructionTests(unittest.TestCase):
                         case_id="K-O04-positive",
                         source_task=self.source_task(),
                         oracle_payload=payload,
+                        bound_facts=(
+                            critical_raw_binding_b_v2.BoundCriticalFacts(
+                                task_id="K-O04",
+                                raw_inputs=payload["host_execution_facts"],
+                                workspace_tree_digest=None,
+                            )
+                        ),
                     )
 
 
