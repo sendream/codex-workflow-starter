@@ -518,6 +518,20 @@ class RuntimeClosureV2Tests(unittest.TestCase):
             )
         self.assertEqual(caught.exception.code, "inherited_fd_not_allowed")
 
+    def test_mount_boundary_validation_is_path_independent(self) -> None:
+        module = runtime_module()
+
+        module.validate_runtime_mount_boundary(
+            "/runtime/object",
+            "/usr/bin/python3.12",
+        )
+        with self.assertRaises(module.RuntimeClosureError) as caught:
+            module.validate_runtime_mount_boundary(
+                "/tmp/.agent-state/python3.12",
+                "/usr/bin/python3.12",
+            )
+        self.assertEqual(caught.exception.code, "forbidden_mount")
+
     def test_build_rejects_boolean_or_non_integer_inherited_fd(self) -> None:
         module = runtime_module()
         closure = self.discovered()

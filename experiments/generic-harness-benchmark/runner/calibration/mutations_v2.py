@@ -1135,10 +1135,12 @@ def _envelopes_for(
             ),
         )
     if mutation_id == "isolation-mount-source-disclosure":
-        baseline = {"closure": runtime}
+        baseline = {
+            "source": "/runtime/object",
+            "destination": "/usr/bin/python3.12",
+        }
         mutated = _clone(baseline)
-        mounts = mutated["closure"]["mounts"]  # type: ignore[index]
-        mounts[0]["source"] = "/tmp/.agent-state/python3.12"
+        mutated["source"] = "/tmp/.agent-state/python3.12"
         return (
             mutation_observer.RuntimeMountTarget(
                 baseline,

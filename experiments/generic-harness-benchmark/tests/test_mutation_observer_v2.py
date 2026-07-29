@@ -412,7 +412,7 @@ class MutationObserverV2Tests(unittest.TestCase):
         )
         with patch.object(
             mutation_observer.runtime_closure,
-            "build_bwrap_argv",
+            "validate_runtime_mount_boundary",
             side_effect=mutation_observer.runtime_closure.RuntimeClosureError(
                 "unrelated runtime failure",
                 code="runtime_closure_drift",

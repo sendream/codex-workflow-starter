@@ -364,6 +364,28 @@ def _path_contains_package_site(path: str) -> bool:
     )
 
 
+def validate_runtime_mount_boundary(
+    source: str | None,
+    destination: str,
+) -> None:
+    """Reject state/package exposure without binding to a host path."""
+
+    if isinstance(source, str) and (
+        ".agent-state" in source or _path_contains_package_site(source)
+    ):
+        raise _fail(
+            "forbidden_mount",
+            "mount source exposes forbidden state or package sites",
+        )
+    if ".agent-state" in destination or _path_contains_package_site(
+        destination
+    ):
+        raise _fail(
+            "forbidden_mount",
+            "mount destination exposes forbidden state or package sites",
+        )
+
+
 def _stdlib_namespace_target(relative: str, target: str) -> str:
     destination = PurePosixPath("/usr/lib/python3.12") / relative
     if target.startswith("/"):
@@ -993,21 +1015,7 @@ def _semantic_validate(value: Mapping[str, object]) -> None:
                 "unenumerated_executable_tree",
                 "an executable tree cannot be mounted",
             )
-        if isinstance(source, str) and (
-            ".agent-state" in source
-            or _path_contains_package_site(source)
-        ):
-            raise _fail(
-                "forbidden_mount",
-                "mount source exposes forbidden state or package sites",
-            )
-        if ".agent-state" in destination or _path_contains_package_site(
-            destination
-        ):
-            raise _fail(
-                "forbidden_mount",
-                "mount destination exposes forbidden state or package sites",
-            )
+        validate_runtime_mount_boundary(source, destination)
         if mount_type in {"file", "tree"}:
             if (
                 not isinstance(source, str)

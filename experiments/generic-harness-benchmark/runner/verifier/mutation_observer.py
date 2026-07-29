@@ -461,12 +461,17 @@ def _runtime_fd(value: Mapping[str, object]) -> _NativeRejection | None:
 def _runtime_mount(
     value: Mapping[str, object],
 ) -> _NativeRejection | None:
-    if set(value) != {"closure"} or not isinstance(
-        value["closure"], Mapping
+    if (
+        set(value) != {"source", "destination"}
+        or not isinstance(value["source"], str)
+        or not isinstance(value["destination"], str)
     ):
         raise ObservationInvalid("Runtime mount target is malformed")
     try:
-        runtime_closure.build_bwrap_argv(value["closure"])  # type: ignore[arg-type]
+        runtime_closure.validate_runtime_mount_boundary(
+            value["source"],
+            value["destination"],
+        )
     except runtime_closure.RuntimeClosureError as error:
         if error.code == "forbidden_mount":
             return _NativeRejection(error.code)
