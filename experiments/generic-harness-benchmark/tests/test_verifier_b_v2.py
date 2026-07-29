@@ -1268,6 +1268,11 @@ def revocation_registry_payload() -> dict[str, object]:
             {
                 "generation": "ghb-calibration-v2-g3",
                 "status": "stale",
+                "replacement_generation": "ghb-calibration-v2-g4",
+            },
+            {
+                "generation": "ghb-calibration-v2-g4",
+                "status": "stale",
                 "replacement_generation": GENERATION,
             },
             {
