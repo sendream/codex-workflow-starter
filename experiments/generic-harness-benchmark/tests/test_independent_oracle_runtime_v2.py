@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,12 +45,17 @@ class IndependentOracleRuntimeV2Tests(unittest.TestCase):
             self.assertEqual(
                 dict(target.observation),
                 {
+                    "loser_count": 1,
                     "observation_authority": "host_broker",
-                    "publish_disposition": "target_exists_no_overwrite",
-                    "target_bytes": "sentinel",
-                    "target_preserved": True,
                     "temporary_residue_count": 0,
+                    "winner_bytes": mock.ANY,
+                    "winner_count": 1,
+                    "winner_inode_matches_target": True,
                 },
+            )
+            self.assertIn(
+                target.observation["winner_bytes"],
+                {"alpha-payload", "beta-payload"},
             )
             self.assertTrue(v2_lane.validate_baseline_acceptance(target))
             self.assertTrue(v2_lane.validate_baseline_acceptance(target))

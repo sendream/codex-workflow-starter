@@ -10,6 +10,58 @@ from verifier import independent_oracle_b
 
 
 class AtomicPublishHostV2Tests(unittest.TestCase):
+    def test_concurrent_publish_has_exactly_one_inode_bound_winner(
+        self,
+    ) -> None:
+        payload = {
+            "operation": "atomic_publish",
+            "publishers": [
+                {"chunks": ["alpha-", "payload"], "publisher_id": "alpha"},
+                {"chunks": ["beta-", "payload"], "publisher_id": "beta"},
+            ],
+            "scenario": "concurrent_publish_one_winner",
+            "target_name": "race-target",
+        }
+        plans = [
+            {"chunks": ["alpha-", "payload"], "publisher_id": "alpha"},
+            {"chunks": ["beta-", "payload"], "publisher_id": "beta"},
+        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            facts = atomic_publish_host_v2.execute_atomic_publish_requests(
+                root=Path(temporary),
+                case_payload=payload,
+                requested_operations=plans,
+            )
+
+        observation = facts["observation"]
+        self.assertEqual(observation["winner_count"], 1)
+        self.assertEqual(observation["loser_count"], 1)
+        self.assertEqual(observation["temporary_residue_count"], 0)
+        self.assertIn(observation["winner_bytes"], {"alpha-payload", "beta-payload"})
+        self.assertTrue(observation["winner_inode_matches_target"])
+        self.assertIsInstance(facts["snapshot"]["target_device"], int)
+        self.assertIsInstance(facts["snapshot"]["target_inode"], int)
+        projected = independent_oracle_b.project_k_o04_host_facts(
+            case_payload=payload,
+            host_execution_facts=facts,
+        )
+        self.assertEqual(projected, observation)
+        forged = copy.deepcopy(facts)
+        winner = next(
+            row
+            for row in forged["publisher_results"]
+            if row["disposition"] == "winner"
+        )
+        winner["temporary_inode"] += 1
+        with self.assertRaisesRegex(
+            independent_oracle_b.IndependentOracleVerificationError,
+            "diverged|identity",
+        ):
+            independent_oracle_b.project_k_o04_host_facts(
+                case_payload=payload,
+                host_execution_facts=forged,
+            )
+
     def test_candidate_requested_operations_drive_host_state_machine(
         self,
     ) -> None:

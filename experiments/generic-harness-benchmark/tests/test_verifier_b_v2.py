@@ -696,7 +696,9 @@ def k_o04_leaf_value(*, run_id: str, case_id: str) -> dict[str, object]:
         {"arguments": {}, "request_kind": "open_temp_exclusive"}
     ]
     scenario = payload["scenario"]
-    if scenario == "existing_target_no_overwrite":
+    if scenario == "concurrent_publish_one_winner":
+        requests = payload["publishers"]
+    elif scenario == "existing_target_no_overwrite":
         requests.extend(
             {
                 "arguments": {"chunk": chunk},

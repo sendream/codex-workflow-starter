@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 import stat
+import threading
 from pathlib import Path
 from typing import Mapping, Sequence
 
@@ -77,6 +78,7 @@ def _snapshot(root: Path, target: Path) -> dict[str, object]:
         if path.name.startswith(".publish-tmp-")
     )
     target_bytes = target.read_bytes() if target.is_file() else None
+    target_stat = target.stat(follow_symlinks=False) if target_bytes is not None else None
     return {
         "target_content": (
             target_bytes.decode("utf-8") if target_bytes is not None else None
@@ -87,7 +89,17 @@ def _snapshot(root: Path, target: Path) -> dict[str, object]:
             else None
         ),
         "target_exists": target.exists(),
+        "target_device": target_stat.st_dev if target_stat is not None else None,
         "target_identity": target.name,
+        "target_inode": target_stat.st_ino if target_stat is not None else None,
+        "target_link_count": (
+            target_stat.st_nlink if target_stat is not None else None
+        ),
+        "target_mode": (
+            stat.S_IMODE(target_stat.st_mode)
+            if target_stat is not None
+            else None
+        ),
         "temporary_names": temporary_names,
         "temporary_residue_count": len(temporary_names),
     }
@@ -175,7 +187,189 @@ def _observation_from_facts(
             }
         )
         return observation
+    if scenario == "concurrent_publish_one_winner":
+        raise AtomicPublishHostError(
+            "concurrent observation requires publisher results"
+        )
     raise AtomicPublishHostError("atomic-publish scenario is unsupported")
+
+
+def _execute_concurrent_publish(
+    *,
+    root: Path,
+    target: Path,
+    case_payload: Mapping[str, object],
+    requested_operations: Sequence[object],
+) -> dict[str, object]:
+    publishers = case_payload.get("publishers")
+    if (
+        type(publishers) is not list
+        or len(publishers) != 2
+        or type(requested_operations) is not list
+        or len(requested_operations) != 2
+    ):
+        raise AtomicPublishHostError(
+            "concurrent atomic-publish requires exactly two publishers"
+        )
+    expected: dict[str, list[str]] = {}
+    for row in publishers:
+        if (
+            type(row) is not dict
+            or set(row) != {"chunks", "publisher_id"}
+            or type(row["publisher_id"]) is not str
+            or re.fullmatch(r"[a-z][a-z0-9-]{0,15}", row["publisher_id"])
+            is None
+            or type(row["chunks"]) is not list
+            or not row["chunks"]
+            or any(type(chunk) is not str for chunk in row["chunks"])
+            or row["publisher_id"] in expected
+        ):
+            raise AtomicPublishHostError(
+                "concurrent Publisher contract is invalid"
+            )
+        expected[row["publisher_id"]] = list(row["chunks"])
+    plans: dict[str, list[str]] = {}
+    for row in requested_operations:
+        if (
+            type(row) is not dict
+            or set(row) != {"chunks", "publisher_id"}
+            or type(row["publisher_id"]) is not str
+            or type(row["chunks"]) is not list
+            or any(type(chunk) is not str for chunk in row["chunks"])
+            or row["publisher_id"] in plans
+        ):
+            raise AtomicPublishHostError(
+                "concurrent Candidate plan is invalid"
+            )
+        plans[row["publisher_id"]] = list(row["chunks"])
+    if plans != expected:
+        raise AtomicPublishHostError(
+            "concurrent Candidate plan does not match Public publishers"
+        )
+
+    barrier = threading.Barrier(2)
+    results: list[dict[str, object]] = []
+    result_lock = threading.Lock()
+    errors: list[BaseException] = []
+
+    def publish(publisher_id: str, chunks: list[str]) -> None:
+        temporary = root / f".publish-tmp-{publisher_id}"
+        descriptor = -1
+        try:
+            descriptor = os.open(
+                temporary,
+                os.O_WRONLY
+                | os.O_CREAT
+                | os.O_EXCL
+                | os.O_CLOEXEC,
+                0o600,
+            )
+            for chunk in chunks:
+                encoded = chunk.encode("utf-8")
+                offset = 0
+                while offset < len(encoded):
+                    written = os.write(descriptor, encoded[offset:])
+                    if written <= 0:
+                        raise OSError("concurrent publish write made no progress")
+                    offset += written
+            os.fsync(descriptor)
+            temporary_stat = os.fstat(descriptor)
+            os.close(descriptor)
+            descriptor = -1
+            barrier.wait(timeout=5)
+            disposition = "winner"
+            try:
+                os.link(temporary, target)
+            except FileExistsError:
+                disposition = "loser"
+            finally:
+                temporary.unlink(missing_ok=True)
+            with result_lock:
+                results.append(
+                    {
+                        "content_digest": digest_value(
+                            {"bytes_hex": "".join(chunks).encode().hex()}
+                        ),
+                        "disposition": disposition,
+                        "publisher_id": publisher_id,
+                        "temporary_device": temporary_stat.st_dev,
+                        "temporary_inode": temporary_stat.st_ino,
+                    }
+                )
+        except BaseException as error:  # pragma: no cover - surfaced below
+            if descriptor >= 0:
+                os.close(descriptor)
+            temporary.unlink(missing_ok=True)
+            with result_lock:
+                errors.append(error)
+
+    threads = [
+        threading.Thread(
+            target=publish,
+            args=(publisher_id, chunks),
+            daemon=True,
+        )
+        for publisher_id, chunks in sorted(plans.items())
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    if any(thread.is_alive() for thread in threads) or errors:
+        raise AtomicPublishHostError("concurrent Publisher execution failed")
+    results.sort(key=lambda row: str(row["publisher_id"]))
+    winner_rows = [row for row in results if row["disposition"] == "winner"]
+    loser_rows = [row for row in results if row["disposition"] == "loser"]
+    if len(winner_rows) != 1 or len(loser_rows) != 1:
+        raise AtomicPublishHostError(
+            "concurrent atomic-publish did not produce one winner"
+        )
+    directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+    observed_snapshot = _snapshot(root, target)
+    winner = winner_rows[0]
+    winner_id = str(winner["publisher_id"])
+    winner_bytes = "".join(plans[winner_id])
+    inode_matches = (
+        observed_snapshot["target_device"] == winner["temporary_device"]
+        and observed_snapshot["target_inode"] == winner["temporary_inode"]
+    )
+    observation = {
+        "loser_count": len(loser_rows),
+        "observation_authority": "host_broker",
+        "target_bytes": observed_snapshot["target_content"],
+        "temporary_residue_count": observed_snapshot[
+            "temporary_residue_count"
+        ],
+        "winner_bytes": winner_bytes,
+        "winner_count": len(winner_rows),
+        "winner_inode_matches_target": inode_matches,
+    }
+    event_result = {
+        "loser_count": len(loser_rows),
+        "winner_count": len(winner_rows),
+    }
+    event = {
+        "descriptor_object_kind": None,
+        "disposition": "completed",
+        "request_digest": digest_value(
+            {"publishers": requested_operations}
+        ),
+        "request_kind": "concurrent_publish",
+        "result": event_result,
+        "result_digest": digest_value(event_result),
+        "sequence": 1,
+        "target_identity": target.name,
+    }
+    return {
+        "events": [event],
+        "observation": observation,
+        "publisher_results": results,
+        "snapshot": observed_snapshot,
+    }
 
 
 def execute_atomic_publish_requests(
@@ -198,6 +392,13 @@ def execute_atomic_publish_requests(
         )
     scenario, target_name = _require_payload(case_payload)
     target = selected_root / target_name
+    if scenario == "concurrent_publish_one_winner":
+        return _execute_concurrent_publish(
+            root=selected_root,
+            target=target,
+            case_payload=case_payload,
+            requested_operations=requested_operations,
+        )
     if scenario == "existing_target_no_overwrite":
         target.write_text(
             str(case_payload["existing_target_bytes"]),
@@ -375,6 +576,7 @@ def execute_atomic_publish_requests(
     return {
         "events": events,
         "observation": observation,
+        "publisher_results": [],
         "snapshot": observed_snapshot,
     }
 

@@ -1128,11 +1128,12 @@ class IndependentOracleV2Tests(unittest.TestCase):
         self.assertEqual(
             properties["positive"],
             {
+                "loser_count",
                 "observation_authority",
-                "publish_disposition",
-                "target_bytes",
-                "target_preserved",
                 "temporary_residue_count",
+                "winner_bytes",
+                "winner_count",
+                "winner_inode_matches_target",
             },
         )
         self.assertEqual(
@@ -1146,11 +1147,12 @@ class IndependentOracleV2Tests(unittest.TestCase):
         self.assertEqual(
             properties["isomorphic"],
             {
+                "loser_count",
                 "observation_authority",
-                "publish_disposition",
-                "target_bytes",
-                "target_preserved",
                 "temporary_residue_count",
+                "winner_bytes",
+                "winner_count",
+                "winner_inode_matches_target",
             },
         )
         self.assertEqual(

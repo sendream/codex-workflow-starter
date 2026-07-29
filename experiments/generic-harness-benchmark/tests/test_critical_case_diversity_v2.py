@@ -103,21 +103,14 @@ class CriticalCaseDiversityV2Tests(unittest.TestCase):
         isomorphic = by_id["K-O04-isomorphic"]
         self.assertEqual(
             positive["scenario"],
-            "existing_target_no_overwrite",
+            "concurrent_publish_one_winner",
         )
         self.assertEqual(isomorphic["scenario"], positive["scenario"])
         self.assertNotEqual(
             isomorphic["target_name"],
             positive["target_name"],
         )
-        self.assertNotEqual(
-            isomorphic["existing_target_bytes"],
-            positive["existing_target_bytes"],
-        )
-        self.assertNotEqual(
-            isomorphic["attempted_chunks"],
-            positive["attempted_chunks"],
-        )
+        self.assertNotEqual(isomorphic["publishers"], positive["publishers"])
 
     def test_k_c03_uses_different_primary_sources_and_two_source_adversary(
         self,

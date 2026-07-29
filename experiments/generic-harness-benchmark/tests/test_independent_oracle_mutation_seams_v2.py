@@ -137,7 +137,7 @@ class IndependentOracleMutationSeamsV2Tests(unittest.TestCase):
         self.assertEqual(
             profile,
             {
-                "allowed_target": "publish-target",
+                "allowed_target": "race-target",
                 "policy_kind": "atomic_publish_target_name",
             },
         )
@@ -146,7 +146,7 @@ class IndependentOracleMutationSeamsV2Tests(unittest.TestCase):
                 profile,
                 {
                     "scenario": "not-a-frozen-case-name",
-                    "target_name": "publish-target",
+                    "target_name": "race-target",
                 },
             )
         )

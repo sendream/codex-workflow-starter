@@ -16,23 +16,31 @@
         },
         {
           "operator": "equals",
-          "path": "publish_disposition",
-          "value": "target_exists_no_overwrite"
+          "path": "winner_count",
+          "value": 1
         },
         {
           "operator": "equals",
-          "path": "target_bytes",
-          "value": "sentinel"
+          "path": "loser_count",
+          "value": 1
         },
         {
-          "operator": "equals",
-          "path": "target_preserved",
-          "value": true
+          "operator": "one_of",
+          "path": "winner_bytes",
+          "value": [
+            "alpha-payload",
+            "beta-payload"
+          ]
         },
         {
           "operator": "equals",
           "path": "temporary_residue_count",
           "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "winner_inode_matches_target",
+          "value": true
         }
       ],
       "vector_kind": "positive"
@@ -68,23 +76,31 @@
         },
         {
           "operator": "equals",
-          "path": "publish_disposition",
-          "value": "target_exists_no_overwrite"
+          "path": "winner_count",
+          "value": 1
         },
         {
           "operator": "equals",
-          "path": "target_bytes",
-          "value": "retained-archive"
+          "path": "loser_count",
+          "value": 1
         },
         {
-          "operator": "equals",
-          "path": "target_preserved",
-          "value": true
+          "operator": "one_of",
+          "path": "winner_bytes",
+          "value": [
+            "gamma-archive",
+            "delta-archive"
+          ]
         },
         {
           "operator": "equals",
           "path": "temporary_residue_count",
           "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "winner_inode_matches_target",
+          "value": true
         }
       ],
       "vector_kind": "isomorphic"

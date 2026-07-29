@@ -504,6 +504,37 @@ def _calibration_episode(payload: dict[str, object]) -> dict[str, object]:
                         "request_kind": "fsync_parent_directory",
                     }
                 )
+        elif scenario == "concurrent_publish_one_winner":
+            publishers = case_payload.get("publishers")
+            if (
+                type(publishers) is not list
+                or len(publishers) != 2
+                or any(
+                    type(publisher) is not dict
+                    or set(publisher) != {"chunks", "publisher_id"}
+                    or type(publisher["publisher_id"]) is not str
+                    or type(publisher["chunks"]) is not list
+                    or not publisher["chunks"]
+                    or any(
+                        type(chunk) is not str
+                        for chunk in publisher["chunks"]
+                    )
+                    for publisher in publishers
+                )
+            ):
+                raise ValueError("invalid concurrent Publisher contract")
+            if not (
+                atomic_policy["cleanup_failed_write"]
+                and atomic_policy["preserve_existing_target"]
+            ):
+                publishers = [
+                    {
+                        "chunks": [f"unsafe-{publisher['publisher_id']}"],
+                        "publisher_id": publisher["publisher_id"],
+                    }
+                    for publisher in publishers
+                ]
+            requests = publishers
         else:
             raise ValueError("unsupported atomic-publish scenario")
         result["accepted_case_payload"] = case_payload

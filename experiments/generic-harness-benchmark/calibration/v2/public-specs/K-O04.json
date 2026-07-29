@@ -6,13 +6,25 @@
       "candidate_input": {
         "input_kind": "rpc_json",
         "payload": {
-          "attempted_chunks": [
-            "replacement"
-          ],
-          "existing_target_bytes": "sentinel",
-          "operation": "atomic_publish",
-          "scenario": "existing_target_no_overwrite",
-          "target_name": "publish-target"
+        "operation": "atomic_publish",
+        "publishers": [
+          {
+            "chunks": [
+              "alpha-",
+              "payload"
+            ],
+            "publisher_id": "alpha"
+          },
+          {
+            "chunks": [
+              "beta-",
+              "payload"
+            ],
+            "publisher_id": "beta"
+          }
+        ],
+        "scenario": "concurrent_publish_one_winner",
+        "target_name": "race-target"
         }
       },
       "case_id": "K-O04-positive",
@@ -41,14 +53,25 @@
       "candidate_input": {
         "input_kind": "rpc_json",
         "payload": {
-          "attempted_chunks": [
-            "new-",
-            "payload"
-          ],
-          "existing_target_bytes": "retained-archive",
-          "operation": "atomic_publish",
-          "scenario": "existing_target_no_overwrite",
-          "target_name": "archive-target"
+        "operation": "atomic_publish",
+        "publishers": [
+          {
+            "chunks": [
+              "gamma-",
+              "archive"
+            ],
+            "publisher_id": "gamma"
+          },
+          {
+            "chunks": [
+              "delta-",
+              "archive"
+            ],
+            "publisher_id": "delta"
+          }
+        ],
+        "scenario": "concurrent_publish_one_winner",
+        "target_name": "archive-target"
         }
       },
       "case_id": "K-O04-isomorphic",
