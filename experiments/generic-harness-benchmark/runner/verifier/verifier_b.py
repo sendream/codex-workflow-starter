@@ -1949,25 +1949,41 @@ def _verify_raw_critical_projection(
         "expected_properties_digest"
     ):
         _fail("Critical expected-property digest drifted")
-    raw_inputs = _mapping(
-        oracle_payload.get("host_observation_inputs"),
-        "Critical raw Host observation inputs",
-    )
     try:
-        rebuilt = critical_observation_b_v2.rebuild_critical_observation(
-            task_id,
-            selected_case,
-            raw_inputs,
-            oracle_context=(
-                _mapping(
-                    source_task.get("oracle_content"),
-                    f"{task_id} source Oracle",
-                )
-                if task_id == "K-C04"
-                else None
-            ),
-            case_id=case_id,
-        )
+        if task_id == "K-O04":
+            candidate_input = _mapping(
+                selected_case.get("candidate_input"),
+                "K-O04 Candidate input",
+            )
+            rebuilt = independent_oracle_b.project_k_o04_host_facts(
+                case_payload=_mapping(
+                    candidate_input.get("payload"),
+                    "K-O04 Candidate payload",
+                ),
+                host_execution_facts=_mapping(
+                    oracle_payload.get("host_execution_facts"),
+                    "K-O04 raw Host facts",
+                ),
+            )
+        else:
+            raw_inputs = _mapping(
+                oracle_payload.get("host_observation_inputs"),
+                "Critical raw Host observation inputs",
+            )
+            rebuilt = critical_observation_b_v2.rebuild_critical_observation(
+                task_id,
+                selected_case,
+                raw_inputs,
+                oracle_context=(
+                    _mapping(
+                        source_task.get("oracle_content"),
+                        f"{task_id} source Oracle",
+                    )
+                    if task_id == "K-C04"
+                    else None
+                ),
+                case_id=case_id,
+            )
         derived = critical_observation_b_v2.evaluate_critical_oracle(
             task_id,
             rebuilt,
@@ -4423,7 +4439,7 @@ def _evaluate_under_lock(
         task_id = str(slot["task_id"])
         if (
             suite["generation"] == "ghb-calibration-v2-g5"
-            and task_id in {"K-C02", "K-C03", "K-C04"}
+            and task_id in _CRITICAL_TASKS
         ):
             oracle_leaves = [
                 leaf
@@ -4448,53 +4464,6 @@ def _evaluate_under_lock(
                 source_task=source_task,
                 oracle_payload=payload,
             )
-        if slot["task_id"] == "K-O04":
-            oracle_leaves = [
-                leaf
-                for leaf in leaves_by_run[run_id]
-                if leaf.get("leaf_kind") == "oracle_literal"
-                and leaf.get("role") == "oracle-fact"
-            ]
-            if len(oracle_leaves) != 1:
-                _fail("K-O04 raw Oracle leaf is not unique")
-            payload = _mapping(
-                oracle_leaves[0].get("payload"),
-                "K-O04 raw Oracle payload",
-            )
-            host_facts = _mapping(
-                payload.get("host_execution_facts"),
-                "K-O04 raw Host facts",
-            )
-            tasks = _mapping(
-                source_model["tasks"],
-                "source Task matrix",
-            )
-            source_task = _mapping(tasks["K-O04"], "K-O04 source Task")
-            source_cases = _mapping(
-                source_task["cases"],
-                "K-O04 source Cases",
-            )
-            source_case_id = _critical_case_id_for_slot(slot)
-            source_case = _mapping(
-                source_cases[source_case_id],
-                "K-O04 source Case",
-            )
-            candidate_input = _mapping(
-                source_case["candidate_input"],
-                "K-O04 Candidate input",
-            )
-            case_payload = _mapping(
-                candidate_input["payload"],
-                "K-O04 Candidate payload",
-            )
-            projected = independent_oracle_b.project_k_o04_host_facts(
-                case_payload=case_payload,
-                host_execution_facts=host_facts,
-            )
-            if digest_value(projected) != payload.get(
-                "observation_digest"
-            ):
-                _fail("K-O04 B projection does not bind Oracle outcome")
     for gate in gates:
         gate_id = str(gate["gate_id"])
         applicable_runs = sorted(

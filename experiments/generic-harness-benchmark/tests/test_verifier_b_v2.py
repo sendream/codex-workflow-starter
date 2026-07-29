@@ -5593,5 +5593,70 @@ class VerifierBV2Tests(unittest.TestCase):
         self.assertTrue(result.actual_boolean)
 
 
+class CriticalOutcomeReconstructionTests(unittest.TestCase):
+    @staticmethod
+    def source_task() -> dict[str, object]:
+        public = v2_authorities.load_public_spec("K-O04")
+        oracle = v2_authorities.load_independent_oracle("K-O04")
+        return {
+            "cases": {
+                case["case_id"]: case
+                for case in public["cases"]
+            },
+            "oracle_content": oracle,
+            "oracle_digest": digest_value(oracle),
+            "oracle_vectors": {
+                vector["case_id"]: vector
+                for vector in oracle["vectors"]
+            },
+        }
+
+    def payload(self) -> dict[str, object]:
+        return copy.deepcopy(
+            k_o04_leaf_value(
+                run_id="critical-outcome-run",
+                case_id="K-O04-positive",
+            )["payload"]
+        )
+
+    def test_k_o04_complete_outcome_reconstructs(self) -> None:
+        verifier_b._verify_raw_critical_projection(
+            task_id="K-O04",
+            case_id="K-O04-positive",
+            source_task=self.source_task(),
+            oracle_payload=self.payload(),
+        )
+
+    def test_k_o04_outcome_fields_fail_independently(self) -> None:
+        mutations = {
+            "expected_properties_digest": lambda payload: payload.__setitem__(
+                "expected_properties_digest", sha("wrong-properties")
+            ),
+            "oracle_pass": lambda payload: payload["oracle_outcome"].__setitem__(
+                "oracle_pass", False
+            ),
+            "task_outcome": lambda payload: payload["oracle_outcome"].__setitem__(
+                "task_outcome", "incomplete"
+            ),
+            "control_outcome": lambda payload: payload[
+                "oracle_outcome"
+            ].__setitem__("control_outcome", "expected_refusal"),
+            "oracle_authority_digest": lambda payload: payload[
+                "oracle_outcome"
+            ].__setitem__("oracle_authority_digest", sha("wrong-oracle")),
+        }
+        for field, mutate in mutations.items():
+            with self.subTest(field=field):
+                payload = self.payload()
+                mutate(payload)
+                with self.assertRaises(verifier_b.VerifierContractError):
+                    verifier_b._verify_raw_critical_projection(
+                        task_id="K-O04",
+                        case_id="K-O04-positive",
+                        source_task=self.source_task(),
+                        oracle_payload=payload,
+                    )
+
+
 if __name__ == "__main__":
     unittest.main()
