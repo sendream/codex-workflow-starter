@@ -3752,7 +3752,14 @@ class VerifierBV2Tests(unittest.TestCase):
                     instrument_leaf = critical_control_leaf_value(
                         task_id=str(spec["task_id"]),
                         run_id=run_id,
-                        case_id=str(spec["case_id"]),
+                        case_id=str(
+                            spec.get(
+                                "case_id",
+                                case_id_for_generated(
+                                    str(spec["task_id"])
+                                ),
+                            )
+                        ),
                     )
                 else:
                     instrument_leaf = leaf_value(
