@@ -359,8 +359,8 @@ class SandboxV2Tests(unittest.TestCase):
             public_case["candidate_input"]["payload"],
         )
         self.assertEqual(
-            execution.result["requested_operations"][-1]["request_kind"],
-            "abort_and_cleanup",
+            execution.result["requested_operations"],
+            public_case["candidate_input"]["payload"]["publishers"],
         )
 
     def test_workspace_candidate_reads_current_public_and_treatment_bytes(
