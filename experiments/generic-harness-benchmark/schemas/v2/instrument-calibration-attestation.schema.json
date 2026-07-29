@@ -13,7 +13,7 @@
     "verified_generation_result_digest"
   ],
   "properties": {
-    "generation": {"const": "ghb-calibration-v2-g5"},
+    "generation": {"const": "ghb-calibration-v2-g6"},
     "suite_manifest_digest": {"$ref": "#/$defs/digest"},
     "generation_index_name": {
       "const": "generation--0eda3b8e497667c15d34e7c2a720773f42db9cbbdf8f2ff0b3ef9e5d2e10613b--index.json"

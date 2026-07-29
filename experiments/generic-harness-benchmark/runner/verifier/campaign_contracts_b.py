@@ -223,7 +223,7 @@ def issue_catalog_vector_receipts(
         or set(instrument_policy) != policy_fields
         or instrument_policy.get("schema_version") != 2
         or instrument_policy.get("suite_generation")
-        != "ghb-calibration-v2-g5"
+        != "ghb-calibration-v2-g6"
         or digest_value(instrument_policy)
         != binding.instrument_policy_digest
     ):
@@ -880,7 +880,7 @@ def _payload(source: Path | Mapping[str, object]) -> Mapping[str, object]:
         or set(value)
         != {"schema_version", "suite_generation", "provenance_rows"}
         or value.get("schema_version") != 2
-        or value.get("suite_generation") != "ghb-calibration-v2-g5"
+        or value.get("suite_generation") != "ghb-calibration-v2-g6"
         or not isinstance(value.get("provenance_rows"), list)
     ):
         raise CampaignVerifierError(

@@ -167,7 +167,7 @@ def _authority_rows(path: Path) -> tuple[dict[str, object], ...]:
         or set(payload)
         != {"schema_version", "suite_generation", "provenance_rows"}
         or payload["schema_version"] != 2
-        or payload["suite_generation"] != "ghb-calibration-v2-g5"
+        or payload["suite_generation"] != "ghb-calibration-v2-g6"
         or type(payload["provenance_rows"]) is not list
     ):
         _fail("v2 Crosswalk Authority identity is invalid")

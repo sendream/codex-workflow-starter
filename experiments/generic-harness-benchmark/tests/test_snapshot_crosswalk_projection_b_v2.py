@@ -34,7 +34,7 @@ class SnapshotCrosswalkProjectionBV2Tests(unittest.TestCase):
             operation="peer_close_before_request",
         )
         identity = sandbox.build_case_identity(
-            generation="ghb-calibration-v2-g5",
+            generation="ghb-calibration-v2-g6",
             run_id="snapshot-crosswalk-peer-close",
             case_id="snapshot-crosswalk-peer-close",
             channel_mode="rpc",

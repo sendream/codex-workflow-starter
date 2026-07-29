@@ -56,7 +56,7 @@ AUTHORITY_FIELDS = (
     "trial_crosswalk_digest",
     "generation_revocation_registry_digest",
 )
-GENERATION = "ghb-calibration-v2-g5"
+GENERATION = "ghb-calibration-v2-g6"
 MAX_ROOT_ENTRIES = 1024
 MAX_TOTAL_BYTES = 268435456
 MAX_SINGLE_BYTES = 4194304

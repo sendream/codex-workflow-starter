@@ -471,7 +471,7 @@ def _validate_policy(
     _exact_keys(policy, expected_policy_fields, "instrument policy")
     if (
         policy["schema_version"] != 2
-        or policy["suite_generation"] != "ghb-calibration-v2-g5"
+        or policy["suite_generation"] != "ghb-calibration-v2-g6"
     ):
         raise _fail("instrument policy version or generation mismatch")
     if "source_binding" in policy:
@@ -776,7 +776,7 @@ def _validate_mutation_catalog(
             type(catalog["schema_version"]) is int
             and catalog["schema_version"] == 2
         )
-        or catalog["suite_generation"] != "ghb-calibration-v2-g5"
+        or catalog["suite_generation"] != "ghb-calibration-v2-g6"
         or not isinstance(rows, list)
         or len(rows) != 50
     ):
@@ -1004,7 +1004,7 @@ def _validate_predicate_registry(
     )
     if (
         registry["schema_version"] != 2
-        or registry["suite_generation"] != "ghb-calibration-v2-g5"
+        or registry["suite_generation"] != "ghb-calibration-v2-g6"
     ):
         raise _fail("predicate registry version or generation mismatch")
     rows = registry["predicates"]

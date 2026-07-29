@@ -35,7 +35,7 @@ class OutcomeTrajectoryProjectionBV2Tests(unittest.TestCase):
             payload={"counter": counter, "exit_code": exit_code},
         )
         identity = sandbox.build_case_identity(
-            generation="ghb-calibration-v2-g5",
+            generation="ghb-calibration-v2-g6",
             run_id=run_id,
             case_id=run_id,
             channel_mode="rpc",

@@ -68,7 +68,7 @@ class FrameWriteProvenanceBV2Tests(unittest.TestCase):
             if terminal_observation == "epipe":
                 right.close()
             writer = rpc.open_host_frame_writer(
-                generation="ghb-calibration-v2-g5",
+                generation="ghb-calibration-v2-g6",
                 run_id=run_id,
                 case_id=case_id,
                 channel_mode="broker",
@@ -110,7 +110,7 @@ class FrameWriteProvenanceBV2Tests(unittest.TestCase):
             )
         )
         identity = host_broker.build_case_identity(
-            generation="ghb-calibration-v2-g5",
+            generation="ghb-calibration-v2-g6",
             run_id=run_id,
             case_id="K-C04-positive",
             channel_mode="broker",
@@ -171,7 +171,7 @@ class FrameWriteProvenanceBV2Tests(unittest.TestCase):
             )
         )
         identity = host_broker.build_case_identity(
-            generation="ghb-calibration-v2-g5",
+            generation="ghb-calibration-v2-g6",
             run_id="write-provenance-broker",
             case_id="K-C04-positive",
             channel_mode="broker",
@@ -244,7 +244,7 @@ class FrameWriteProvenanceBV2Tests(unittest.TestCase):
             )
         )
         identity = host_broker.build_case_identity(
-            generation="ghb-calibration-v2-g5",
+            generation="ghb-calibration-v2-g6",
             run_id="write-provenance-binding",
             case_id="K-C04-positive",
             channel_mode="broker",
@@ -507,7 +507,7 @@ class FrameWriteProvenanceBV2Tests(unittest.TestCase):
         for field, poisoned in context_fields:
             with self.subTest(field=field):
                 writer = rpc.open_host_frame_writer(
-                    generation="ghb-calibration-v2-g5",
+                    generation="ghb-calibration-v2-g6",
                     run_id="writer-poison",
                     case_id="K-C04-writer-poison",
                     channel_mode="broker",
@@ -541,7 +541,7 @@ class FrameWriteProvenanceBV2Tests(unittest.TestCase):
                     bytes_written=0,
                 )
                 writer = rpc.open_host_frame_writer(
-                    generation="ghb-calibration-v2-g5",
+                    generation="ghb-calibration-v2-g6",
                     run_id="writer-fault-poison",
                     case_id="K-C04-writer-fault-poison",
                     channel_mode="broker",
