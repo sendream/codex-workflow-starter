@@ -399,7 +399,8 @@ _EXPECTED_REVOCATION_ROWS = (
     ("ghb-calibration-v1", "revoked", "ghb-calibration-v2"),
     ("ghb-calibration-v2", "stale", "ghb-calibration-v2-g2"),
     ("ghb-calibration-v2-g2", "stale", "ghb-calibration-v2-g3"),
-    ("ghb-calibration-v2-g3", "stale", "ghb-calibration-v2-g5"),
+    ("ghb-calibration-v2-g3", "stale", "ghb-calibration-v2-g4"),
+    ("ghb-calibration-v2-g4", "stale", "ghb-calibration-v2-g5"),
     ("ghb-calibration-v2-g5", "active", None),
 )
 _CROSSWALK_FIELDS = frozenset(
