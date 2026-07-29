@@ -81,6 +81,10 @@ class RuntimeBundleV2Tests(unittest.TestCase):
                     CLOSURE_PATH
                 )
                 argv = runtime_closure.build_bwrap_argv(selected)
+                copied_argv = runtime_closure.build_bwrap_argv(
+                    json.loads(json.dumps(selected))
+                )
+                self.assertEqual(copied_argv, argv)
                 self.assertEqual(Path(argv[0]), projection.bwrap_path)
                 self.assertEqual(
                     sandbox._runtime_tool_path(

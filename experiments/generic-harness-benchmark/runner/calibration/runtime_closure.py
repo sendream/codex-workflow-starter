@@ -1339,7 +1339,11 @@ def _validate_against_projection(
 ) -> None:
     root_value = getattr(projection, "root", None)
     frozen_closure = getattr(projection, "closure", None)
-    if not isinstance(root_value, Path) or frozen_closure is not closure:
+    if (
+        not isinstance(root_value, Path)
+        or not isinstance(frozen_closure, Mapping)
+        or canonical_bytes(frozen_closure) != canonical_bytes(closure)
+    ):
         raise _fail(
             "invalid_runtime_projection",
             "runtime projection scope does not own this closure",
