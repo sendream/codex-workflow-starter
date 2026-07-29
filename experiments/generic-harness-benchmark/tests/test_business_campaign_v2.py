@@ -86,6 +86,12 @@ class BusinessCampaignV2Tests(unittest.TestCase):
             authority_files=authority_files,
             instrument_policy_path=policy_path,
             runtime_closure_digest=digest_value(runtime),
+            runtime_bundle_manifest_digest=digest_value(
+                {"runtime_bundle": "manifest"}
+            ),
+            runtime_bundle_inventory_digest=digest_value(
+                {"runtime_bundle": "inventory"}
+            ),
             schema_family_digest=digest_value(schema_family),
             benchmark_base_commit="1" * 40,
             benchmark_head_commit="2" * 40,
