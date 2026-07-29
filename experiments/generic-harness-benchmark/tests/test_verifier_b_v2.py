@@ -819,13 +819,17 @@ def critical_control_leaf_value(
     cache_key = (task_id, case_id)
     cached = _CRITICAL_CONTROL_LEAF_CACHE.get(cache_key)
     if cached is None:
-        result = business_cases_v2.execute_business_case(
-            ROOT / "calibration" / "v2",
-            task_id=task_id,
-            case_id=case_id,
-            arm="known_good",
-            run_id=f"verifier-fixture-{task_id}-{case_id}",
-        )
+        with tempfile.TemporaryDirectory(
+            prefix="ghb-verifier-critical-leaf-"
+        ) as temporary:
+            result = business_cases_v2.execute_business_case(
+                ROOT / "calibration" / "v2",
+                task_id=task_id,
+                case_id=case_id,
+                arm="known_good",
+                run_id=f"verifier-fixture-{task_id}-{case_id}",
+                snapshot_root=Path(temporary),
+            )
         cached = business_cases_v2.serialize_observational_leaf(
             result.oracle_leaf
         )
