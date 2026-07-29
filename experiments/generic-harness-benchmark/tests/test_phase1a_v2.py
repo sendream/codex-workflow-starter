@@ -25,6 +25,7 @@ from calibration import source_binding_v2  # noqa: E402
 from calibration import target_live_fs  # noqa: E402
 from calibration import v2_lane  # noqa: E402
 from calibration import runtime_bundle_v2  # noqa: E402
+from calibration import revocation  # noqa: E402
 from shared.canonical import (  # noqa: E402
     canonical_bytes,
     digest_file,
@@ -573,40 +574,30 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
             for artifact in authorities.verifier_inputs.artifacts
         }
 
+        expected_revocations = revocation.project_revocation_authority(
+            ROOT,
+            active_generation="ghb-calibration-v2-g6",
+        )
         self.assertEqual(
-            frozen["generation_revocation_registry"]["records"],
-            [
+            frozen["generation_revocation_registry"],
+            expected_revocations,
+        )
+        for row in frozen["generation_revocation_registry"]["records"]:
+            self.assertEqual(
+                set(row),
                 {
-                    "generation": "ghb-calibration-v1",
-                    "replacement_generation": "ghb-calibration-v2",
-                    "status": "revoked",
+                    "evidence_commit",
+                    "issuer_identity",
+                    "reason_codes",
+                    "record_type",
+                    "replacement_generation",
+                    "revoked_generation",
+                    "status",
                 },
-                {
-                    "generation": "ghb-calibration-v2",
-                    "replacement_generation": "ghb-calibration-v2-g2",
-                    "status": "stale",
-                },
-                {
-                    "generation": "ghb-calibration-v2-g2",
-                    "replacement_generation": "ghb-calibration-v2-g3",
-                    "status": "stale",
-                },
-                {
-                    "generation": "ghb-calibration-v2-g3",
-                    "replacement_generation": "ghb-calibration-v2-g4",
-                    "status": "stale",
-                },
-                {
-                    "generation": "ghb-calibration-v2-g4",
-                    "replacement_generation": "ghb-calibration-v2-g5",
-                    "status": "stale",
-                },
-                {
-                    "generation": "ghb-calibration-v2-g5",
-                    "replacement_generation": None,
-                    "status": "active",
-                },
-            ],
+            )
+        self.assertEqual(
+            frozen["generation_revocation_registry"]["active_generation"],
+            "ghb-calibration-v2-g6",
         )
 
     def test_cli_routes_run_and_read_only_verify_v2_commands(self) -> None:
@@ -712,7 +703,7 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
         self.assertEqual(report["unmapped_completed_run_count"], 0)
         self.assertEqual(report["effective_run_per_slot"], "exactly_one")
         self.assertEqual(report["model_call_count"], 0)
-        self.assertEqual(report["generation"], "ghb-calibration-v2-g5")
+        self.assertEqual(report["generation"], "ghb-calibration-v2-g6")
         source_binding = source_binding_v2.observe_benchmark_source_binding(
             ROOT.parents[1],
             ROOT,

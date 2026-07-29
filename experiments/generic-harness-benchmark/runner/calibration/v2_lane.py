@@ -311,7 +311,7 @@ def build_phase1a_suite_manifest(
     campaign = compile_phase1a_campaign(v2_root)
     policy = {
         "schema_version": 2,
-        "suite_generation": "ghb-calibration-v2-g5",
+        "suite_generation": "ghb-calibration-v2-g6",
         "campaign_requirements": campaign,
         "gates": _phase1a_business_gates(),
     }
@@ -328,7 +328,7 @@ def build_phase1a_suite_manifest(
     bound_authorities = dict(authority_files)
     bound_authorities["instrument_policy_digest"] = instrument_policy_path
     manifest = generation.build_suite_manifest(
-        generation="ghb-calibration-v2-g5",
+        generation="ghb-calibration-v2-g6",
         authority_files=bound_authorities,
         runtime_closure_digest=runtime_closure_digest,
         schema_family_digest=schema_family_digest,
@@ -508,7 +508,7 @@ def _execute_business_slot_unprotected(
         raise _fail("compiled business slot lost its exact Case binding")
     lease = formal_namespace.reserve_run(
         campaign.handle,
-        "ghb-calibration-v2-g5",
+        "ghb-calibration-v2-g6",
         run_id,
         formal_namespace.RunReservation(
             task_id=exact.task_id,
@@ -863,7 +863,7 @@ def execute_prechannel_replacement(
 
 Phase1AHardeningReport = dict[str, object]
 
-_GENERATION = "ghb-calibration-v2-g5"
+_GENERATION = "ghb-calibration-v2-g6"
 _REPORT_NAME = "phase1a-hardening-report.json"
 _BENCHMARK_BASE_COMMIT = "8bfc83e07ddc2554c35fe97a7417be0445bfedb7"
 _SCHEMA_FILES = (
@@ -1013,6 +1013,11 @@ def _freeze_phase1a_authorities(
         "Trial Crosswalk",
     )
     revoked = revocation.load_revocations(benchmark_root)
+    revocation.verify_registry_evidence(
+        benchmark_root,
+        repo_root=benchmark_root.parents[1],
+        implementation_commit=source_binding.head_commit,
+    )
     revocation.require_generation_active(
         _GENERATION,
         purpose="phase1a-v2-hardening",
@@ -1023,6 +1028,7 @@ def _freeze_phase1a_authorities(
     g2 = revoked.get("ghb-calibration-v2-g2")
     g3 = revoked.get("ghb-calibration-v2-g3")
     g4 = revoked.get("ghb-calibration-v2-g4")
+    g5 = revoked.get("ghb-calibration-v2-g5")
     if (
         v1 is None
         or v1.status != "revoked"
@@ -1038,44 +1044,16 @@ def _freeze_phase1a_authorities(
         or g3.replacement_generation != "ghb-calibration-v2-g4"
         or g4 is None
         or g4.status != "stale"
-        or g4.replacement_generation != _GENERATION
+        or g4.replacement_generation != "ghb-calibration-v2-g5"
+        or g5 is None
+        or g5.status != "stale"
+        or g5.replacement_generation != _GENERATION
     ):
         raise _fail("Generation revocation transition is not frozen")
-    revocations = {
-        "registry_version": 1,
-        "records": [
-            {
-                "generation": v1.revoked_generation,
-                "status": v1.status,
-                "replacement_generation": v1.replacement_generation,
-            },
-            {
-                "generation": v2.revoked_generation,
-                "status": v2.status,
-                "replacement_generation": v2.replacement_generation,
-            },
-            {
-                "generation": g2.revoked_generation,
-                "status": g2.status,
-                "replacement_generation": g2.replacement_generation,
-            },
-            {
-                "generation": g3.revoked_generation,
-                "status": g3.status,
-                "replacement_generation": g3.replacement_generation,
-            },
-            {
-                "generation": g4.revoked_generation,
-                "status": g4.status,
-                "replacement_generation": g4.replacement_generation,
-            },
-            {
-                "generation": _GENERATION,
-                "status": "active",
-                "replacement_generation": None,
-            },
-        ],
-    }
+    revocations = revocation.project_revocation_authority(
+        benchmark_root,
+        active_generation=_GENERATION,
+    )
     mutation_catalog = _json_object(
         root / "critical-mutations.json",
         "Critical Mutation Catalog",
@@ -1632,7 +1610,7 @@ def _trial_evidence_recipe(
             {"channel": "target-profile"}
         ),
         "channel_mode": "rpc",
-        "generation": "ghb-calibration-v2-g5",
+        "generation": "ghb-calibration-v2-g6",
         "run_id": "target-profile-run",
     }
     body: dict[str, object] = {
