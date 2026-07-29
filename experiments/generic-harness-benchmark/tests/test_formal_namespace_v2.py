@@ -125,6 +125,12 @@ def suite_manifest(
             "authority_tree_digest": canonical_digest(authorities),
             "authority_digests": authorities,
             "runtime_closure_digest": digest("runtime-closure"),
+            "runtime_bundle_manifest_digest": digest(
+                "runtime-bundle-manifest"
+            ),
+            "runtime_bundle_inventory_digest": digest(
+                "runtime-bundle-inventory"
+            ),
             "schema_family_digest": digest("schema-family"),
             "benchmark_base_commit": "1" * 40,
             "benchmark_head_commit": "2" * 40,
