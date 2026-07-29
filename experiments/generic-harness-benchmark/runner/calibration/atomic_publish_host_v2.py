@@ -7,6 +7,7 @@ directory and derives every Oracle field from actual system state and calls.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import stat
@@ -14,7 +15,7 @@ import threading
 from pathlib import Path
 from typing import Mapping, Sequence
 
-from shared.canonical import digest_value
+from shared.canonical import canonical_bytes, digest_value
 
 
 class AtomicPublishHostError(ValueError):
@@ -366,6 +367,7 @@ def _execute_concurrent_publish(
         "target_identity": target.name,
     }
     return {
+        "candidate_plan": json.loads(canonical_bytes(requested_operations)),
         "events": [event],
         "observation": observation,
         "publisher_results": results,
@@ -575,6 +577,7 @@ def execute_atomic_publish_requests(
         snapshot=observed_snapshot,
     )
     return {
+        "candidate_plan": json.loads(canonical_bytes(requested_operations)),
         "events": events,
         "observation": observation,
         "publisher_results": [],

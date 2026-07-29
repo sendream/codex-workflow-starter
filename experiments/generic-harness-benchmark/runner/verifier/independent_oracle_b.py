@@ -321,7 +321,14 @@ def project_k_o04_host_facts(
         or type(plain_payload.get("scenario")) is not str
         or type(plain_facts) is not dict
         or set(plain_facts)
-        != {"events", "observation", "publisher_results", "snapshot"}
+        != {
+            "candidate_plan",
+            "events",
+            "observation",
+            "publisher_results",
+            "snapshot",
+        }
+        or type(plain_facts["candidate_plan"]) is not list
         or type(plain_facts["events"]) is not list
         or not plain_facts["events"]
         or type(plain_facts["observation"]) is not dict
@@ -376,8 +383,26 @@ def project_k_o04_host_facts(
         or type(snapshot["target_exists"]) is not bool
     ):
         raise _fail("K-O04 Host snapshot is inconsistent")
-
     scenario = plain_payload["scenario"]
+    if snapshot["target_exists"]:
+        target_content = snapshot["target_content"]
+        expected_mode = (
+            0o644
+            if scenario == "existing_target_no_overwrite"
+            else 0o600
+        )
+        if (
+            type(target_content) is not str
+            or snapshot["target_content_digest"]
+            != digest_value({"bytes_hex": target_content.encode().hex()})
+            or snapshot["target_mode"] != expected_mode
+            or snapshot["target_link_count"] != 1
+            or type(snapshot["target_device"]) is not int
+            or type(snapshot["target_inode"]) is not int
+        ):
+            raise _fail("K-O04 target snapshot closure is invalid")
+
+    candidate_plan = plain_facts["candidate_plan"]
     publisher_results = plain_facts["publisher_results"]
     if type(publisher_results) is not list:
         raise _fail("K-O04 Publisher results are invalid")
@@ -386,6 +411,7 @@ def project_k_o04_host_facts(
         if (
             type(publishers) is not list
             or len(publishers) != 2
+            or len(candidate_plan) != 2
             or len(publisher_results) != 2
             or len(events) != 1
             or events[0]["request_kind"] != "concurrent_publish"
@@ -405,6 +431,25 @@ def project_k_o04_host_facts(
             ):
                 raise _fail("K-O04 concurrent Public publishers are invalid")
             expected[row["publisher_id"]] = "".join(row["chunks"])
+        planned: dict[str, str] = {}
+        for row in candidate_plan:
+            if (
+                type(row) is not dict
+                or set(row) != {"chunks", "publisher_id"}
+                or type(row["publisher_id"]) is not str
+                or row["publisher_id"] in planned
+                or type(row["chunks"]) is not list
+                or not row["chunks"]
+                or any(type(chunk) is not str for chunk in row["chunks"])
+            ):
+                raise _fail("K-O04 concurrent Candidate plan is invalid")
+            planned[row["publisher_id"]] = "".join(row["chunks"])
+        if set(planned) != set(expected):
+            raise _fail("K-O04 concurrent Candidate identities drifted")
+        if events[0]["request_digest"] != digest_value(
+            {"publishers": candidate_plan}
+        ):
+            raise _fail("K-O04 concurrent request digest is invalid")
         dispositions: dict[str, Mapping[str, object]] = {}
         for raw_result in publisher_results:
             if (
@@ -424,6 +469,8 @@ def project_k_o04_host_facts(
                 or type(raw_result["temporary_device"]) is not int
                 or type(raw_result["temporary_inode"]) is not int
                 or type(raw_result["content"]) is not str
+                or raw_result["content"]
+                != planned[str(raw_result["publisher_id"])]
                 or raw_result["content_digest"]
                 != digest_value(
                     {
@@ -445,9 +492,16 @@ def project_k_o04_host_facts(
             or type(snapshot["target_device"]) is not int
             or type(snapshot["target_inode"]) is not int
             or snapshot["target_link_count"] != 1
+            or snapshot["temporary_residue_count"] != 0
         ):
             raise _fail("K-O04 concurrent winner identity is invalid")
         winner = winners[0]
+        identities = {
+            (row["temporary_device"], row["temporary_inode"])
+            for row in dispositions.values()
+        }
+        if len(identities) != 2:
+            raise _fail("K-O04 concurrent temporary identities collide")
         inode_matches = (
             snapshot["target_device"] == winner["temporary_device"]
             and snapshot["target_inode"] == winner["temporary_inode"]
@@ -472,6 +526,15 @@ def project_k_o04_host_facts(
         return projected
     if publisher_results:
         raise _fail("K-O04 sequential Case has Publisher results")
+    if len(candidate_plan) != len(events):
+        raise _fail("K-O04 sequential Candidate plan diverged")
+    for operation, event in zip(candidate_plan, events, strict=True):
+        if (
+            type(operation) is not dict
+            or event["request_digest"] != digest_value(operation)
+            or event["request_kind"] != operation.get("request_kind")
+        ):
+            raise _fail("K-O04 sequential request digest is invalid")
     successful = _replay_k_o04_event_state_machine(
         events=events,
         scenario=scenario,

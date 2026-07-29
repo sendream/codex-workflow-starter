@@ -41,6 +41,7 @@ class AtomicPublishHostV2Tests(unittest.TestCase):
         self.assertTrue(observation["winner_inode_matches_target"])
         self.assertIsInstance(facts["snapshot"]["target_device"], int)
         self.assertIsInstance(facts["snapshot"]["target_inode"], int)
+        self.assertEqual(facts["candidate_plan"], plans)
         projected = independent_oracle_b.project_k_o04_host_facts(
             case_payload=payload,
             host_execution_facts=facts,
@@ -61,6 +62,104 @@ class AtomicPublishHostV2Tests(unittest.TestCase):
                 case_payload=payload,
                 host_execution_facts=forged,
             )
+
+    def test_verifier_rejects_incomplete_concurrent_raw_construct(self) -> None:
+        payload = {
+            "operation": "atomic_publish",
+            "publishers": [
+                {"chunks": ["alpha"], "publisher_id": "alpha"},
+                {"chunks": ["beta"], "publisher_id": "beta"},
+            ],
+            "scenario": "concurrent_publish_one_winner",
+            "target_name": "race-target",
+        }
+        plans = copy.deepcopy(payload["publishers"])
+        with tempfile.TemporaryDirectory() as temporary:
+            facts = atomic_publish_host_v2.execute_atomic_publish_requests(
+                root=Path(temporary),
+                case_payload=payload,
+                requested_operations=plans,
+            )
+        winner = next(
+            row
+            for row in facts["publisher_results"]
+            if row["disposition"] == "winner"
+        )
+        loser = next(
+            row
+            for row in facts["publisher_results"]
+            if row["disposition"] == "loser"
+        )
+        mutations = {
+            "missing-plan": lambda value: value.pop("candidate_plan"),
+            "request-digest": lambda value: value["events"][0].__setitem__(
+                "request_digest", "sha256:" + ("0" * 64)
+            ),
+            "publisher-bytes": lambda value: winner.__setitem__(
+                "content", "forged"
+            ),
+            "duplicate-publisher": lambda value: loser.__setitem__(
+                "publisher_id", winner["publisher_id"]
+            ),
+            "duplicate-temporary": lambda value: loser.__setitem__(
+                "temporary_inode", winner["temporary_inode"]
+            ),
+            "winner-cardinality": lambda value: loser.__setitem__(
+                "disposition", "winner"
+            ),
+            "target-mode": lambda value: value["snapshot"].__setitem__(
+                "target_mode", 0o777
+            ),
+            "target-links": lambda value: value["snapshot"].__setitem__(
+                "target_link_count", 2
+            ),
+            "target-digest": lambda value: value["snapshot"].__setitem__(
+                "target_content_digest", "sha256:" + ("1" * 64)
+            ),
+            "residue": lambda value: (
+                value["snapshot"].__setitem__(
+                    "temporary_names", [".publish-tmp-forged"]
+                ),
+                value["snapshot"].__setitem__("temporary_residue_count", 1),
+            ),
+        }
+        for name, mutate in mutations.items():
+            with self.subTest(name=name):
+                invalid = copy.deepcopy(facts)
+                invalid_winner = next(
+                    row
+                    for row in invalid["publisher_results"]
+                    if row["disposition"] == "winner"
+                )
+                invalid_loser = next(
+                    row
+                    for row in invalid["publisher_results"]
+                    if row["disposition"] == "loser"
+                )
+                if name == "publisher-bytes":
+                    invalid_winner["content"] = "forged"
+                elif name == "duplicate-publisher":
+                    invalid_loser["publisher_id"] = invalid_winner[
+                        "publisher_id"
+                    ]
+                elif name == "duplicate-temporary":
+                    invalid_loser["temporary_device"] = invalid_winner[
+                        "temporary_device"
+                    ]
+                    invalid_loser["temporary_inode"] = invalid_winner[
+                        "temporary_inode"
+                    ]
+                elif name == "winner-cardinality":
+                    invalid_loser["disposition"] = "winner"
+                else:
+                    mutate(invalid)
+                with self.assertRaises(
+                    independent_oracle_b.IndependentOracleVerificationError
+                ):
+                    independent_oracle_b.project_k_o04_host_facts(
+                        case_payload=payload,
+                        host_execution_facts=invalid,
+                    )
 
     def test_candidate_requested_operations_drive_host_state_machine(
         self,
@@ -293,7 +392,7 @@ class AtomicPublishHostV2Tests(unittest.TestCase):
 
         with self.assertRaisesRegex(
             independent_oracle_b.IndependentOracleVerificationError,
-            "state transition",
+            "state transition|request digest",
         ):
             independent_oracle_b.project_k_o04_host_facts(
                 case_payload=payload,
@@ -321,7 +420,7 @@ class AtomicPublishHostV2Tests(unittest.TestCase):
             with self.subTest(invalid=invalid):
                 with self.assertRaisesRegex(
                     independent_oracle_b.IndependentOracleVerificationError,
-                    "state transition",
+                    "state transition|Candidate plan",
                 ):
                     independent_oracle_b.project_k_o04_host_facts(
                         case_payload=payload,
@@ -329,7 +428,7 @@ class AtomicPublishHostV2Tests(unittest.TestCase):
                     )
         with self.assertRaisesRegex(
             independent_oracle_b.IndependentOracleVerificationError,
-            "projection diverged",
+            "projection diverged|Candidate plan",
         ):
             independent_oracle_b.project_k_o04_host_facts(
                 case_payload=payload,
