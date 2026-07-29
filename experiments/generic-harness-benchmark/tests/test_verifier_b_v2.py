@@ -5119,7 +5119,7 @@ class VerifierBV2Tests(unittest.TestCase):
             spec["candidate_gate_ids"] = gate_ids
             spec["instrument_leaf"] = (
                 "oracle-fact-present" in gate_ids
-                or spec["task_id"] == "K-O04"
+                or spec["task_id"] in CRITICAL_TASKS
             )
             spec["trajectory_leaf"] = (
                 "trajectory-profile-present" in gate_ids
