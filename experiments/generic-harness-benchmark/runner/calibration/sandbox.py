@@ -1994,7 +1994,7 @@ def _validate_final_launch_contract(
         int(policy["workspace_bytes"]),
     )
     expected_scope = [
-        "/usr/bin/systemd-run",
+        str(_runtime_tool_path(closure, "systemd-run")),
         "--user",
         "--scope",
         "--quiet",
