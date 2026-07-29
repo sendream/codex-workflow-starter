@@ -1247,7 +1247,19 @@ def _bounded_report(
         "total_logical_slot_count": 122,
         "unmapped_completed_run_count": 0,
         "verified_closure_digest": verified.verified_closure_digest,
+        "verified_claim_result_set_digest": digest_value(
+            list(verified.ordered_claim_result_digests)
+        ),
+        "verified_gate_result_set_digest": digest_value(
+            list(verified.ordered_gate_result_digests)
+        ),
         "verified_generation_result_digest": verified.object_digest,
+        "verified_i2_review_record_digest": (
+            verified.i2_review_record_digest
+        ),
+        "verifier_b_implementation_digest": (
+            verified.verifier_b_implementation_digest
+        ),
     }
 
 
