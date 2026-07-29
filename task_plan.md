@@ -2,13 +2,11 @@
 
 ## Current phase
 
-- Active task id: `20260729-harness-i2-g5-remediation`
+- Active task id: `20260730-harness-i2-g6-measurement-closure`
 - Lifecycle state: `submitted`
-- 阶段：Task 18–25 的 g5 构念修复和零模型证据运行已完成。旧
-  `ghb-calibration-v2-g4` 已机械标记 `stale`，当前 generation 为
-  `ghb-calibration-v2-g5`。完整 731-test aggregate、fresh 122-slot
-  campaign、Verifier B 只读重建与 runtime byte bundle 复核均已完成；
-  I2 仍待外部独立审核，M0=false、Attestation=false、Phase 1B blocked。
+- 阶段：g5 外部防御性 I2 审核 verdict=`FAIL`；归档数据一致，但测量语言
+  存在六项闭包缺口。用户已确认单一 g6 完整关闭方案，g6 设计已冻结，
+  实施尚未开始。I2=false、M0=false、Attestation=false、Phase 1B blocked。
 
 ## Task 12–17 Remediation Contract
 
@@ -135,6 +133,6 @@
 
 ## Next Action
 
-g5 本地实现与零模型证据已完成。下一步只能把 Task25 的 g5 只读工件包
-交给新的外部 I2 reviewer；在合法 PASS Review Record、全局 M0 条件与
-用户再次授权之前，不得签发 Attestation 或进入 Phase 1B。
+请用户审核
+`docs/superpowers/specs/2026-07-30-harness-i2-g6-measurement-closure-design.md`。
+确认后编写详细 TDD 实施计划；在计划批准前不修改 g6 实现。

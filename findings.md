@@ -2,7 +2,7 @@
 
 ## Active Task
 
-- Active task id: `20260729-harness-i2-g5-remediation`
+- Active task id: `20260730-harness-i2-g6-measurement-closure`
 - 本文件保留 Task 0–11 的历史事实，并记录外部 I2 审核后 Task 12–17 的
   新构念修复边界；旧的本地实施 `APPROVE` 不再被解释为 I2 资格。
 
@@ -22,6 +22,10 @@
 | I2-F10 | g4 Runtime Closure 依赖当前 Host `/usr/bin/ldd`；Host 从 glibc 2.39-0ubuntu8.7 更新到 8.8 后历史重建失败。 | exact `41f4270` + g4 raw roots 重跑 B → `tool_digest_drift` | confirmed high；g5 blocker |
 | I2-F11 | K-O04 g4 Authority 未覆盖旧任务声明的并发唯一 winner，根状态却误称并发已关闭。 | g4 四 Case 与 `calibration/tasks/K-O04/public/TASK.md` 对照 | authority conflict；g5 must resolve |
 | I2-F12 | g5 外部独立审核尚未执行；本地作者测试与 B 重建不能替代 I2。 | g5 ignored state/report/evidence root | external review pending |
+| I2-F13 | g5 防御性独立审核 verdict=`FAIL`：K-O04 未进入统一 property/outcome 重建；Broker raw facts 与持久化 leaves/workspace bytes 未闭合。 | `/tmp/ghb-g5-i2-defensive-independent-review.md`；`sha256:d5c73fbc...8275e` | g6 blocking |
+| I2-F14 | g5 K-C03 AST 不足以证明每个 config source 与 expected precedence。 | `diagnosis_semantics_b_v2.py` 对照 g5 规格 | g6 blocking |
+| I2-F15 | g5 runtime bundle 完整但正式 Suite/Campaign/Verifier 不绑定、不消费。 | runtime helper 只有 unit-test consumer | g6 blocking |
+| I2-F16 | g4→g5 revocation evidence commit 在 reviewer-visible object set 中不可解析，Formal Authority 又丢弃完整 provenance 字段。 | revocation registry/loader/materialization | g6 blocking |
 
 ## Active Decisions
 

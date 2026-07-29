@@ -1,5 +1,18 @@
 # Progress
 
+## 2026-07-30 g6 Measurement Closure Design
+
+- g5 defensive independent I2 verdict: `FAIL`.
+- Review report:
+  `/tmp/ghb-g5-i2-defensive-independent-review.md`
+  (`sha256:d5c73fbc49f2860daf48e94d4d397b6e1892e74c0a8a7ea578e94aff7ed8275e`).
+- User-approved approach: one g6 successor closes all six findings before a
+  new external I2 review.
+- Frozen design:
+  `docs/superpowers/specs/2026-07-30-harness-i2-g6-measurement-closure-design.md`.
+- Implementation status: not started.
+- Gates remain: I2 false, M0 false, Attestation false, Phase 1B blocked.
+
 ## 2026-07-29 g5 Remediation Start
 
 - Combined I2 disposition: g4 external record remains `INCONCLUSIVE`, while
@@ -12,7 +25,7 @@
 
 ## Current Status
 
-- Active task id: `20260729-harness-i2-g5-remediation`
+- Active task id: `20260730-harness-i2-g6-measurement-closure`
 - Lifecycle state: `submitted`
 - Task 18–25 g5 本地修复与零模型运行完成：g4 已 stale；四个 Critical
   Oracle 均由 raw Host facts 重建，K-C04 输出通道、K-C03 语义诊断和
