@@ -1436,19 +1436,29 @@ def validate_gate_scoped_leaf_bundle(
                 not isinstance(payload, Mapping)
                 or set(payload)
                 != {
+                    "candidate_result_digest",
                     "failure",
                     "identity",
                     "namespace_id",
                     "residual_processes",
                     "resource_readback",
                     "session_close",
+                    "stderr_digest",
+                    "stdout_digest",
                 }
+                or not isinstance(payload["candidate_result_digest"], str)
+                or _DIGEST.fullmatch(payload["candidate_result_digest"])
+                is None
                 or payload["failure"] is not None
                 or payload["identity"] != _identity_value(bundle.identity)
                 or not isinstance(payload["namespace_id"], str)
                 or not payload["namespace_id"]
                 or payload["residual_processes"] != 0
                 or not isinstance(payload["resource_readback"], Mapping)
+                or not isinstance(payload["stderr_digest"], str)
+                or _DIGEST.fullmatch(payload["stderr_digest"]) is None
+                or not isinstance(payload["stdout_digest"], str)
+                or _DIGEST.fullmatch(payload["stdout_digest"]) is None
             ):
                 raise GateEvidenceError("process leaf is not clean and exact")
             _validated_close_mapping(
