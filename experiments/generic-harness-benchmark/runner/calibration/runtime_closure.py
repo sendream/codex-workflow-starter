@@ -1517,6 +1517,37 @@ def _safe_setup_destination(destination: str) -> PurePosixPath:
     return selected
 
 
+def validate_candidate_inherited_fds(
+    candidate_inherited_fds: Sequence[int] = (0, 1, 2),
+    task_rpc_fd: int | None = None,
+) -> tuple[int, ...]:
+    """Validate the path-independent Candidate descriptor contract."""
+
+    if task_rpc_fd is not None and (
+        type(task_rpc_fd) is not int
+        or task_rpc_fd < 3
+    ):
+        raise _fail(
+            "inherited_fd_not_allowed",
+            "task RPC/Broker FD is invalid",
+        )
+    expected_fds = (
+        (0, 1, 2)
+        if task_rpc_fd is None
+        else (0, 1, 2, task_rpc_fd)
+    )
+    supplied_fds = tuple(candidate_inherited_fds)
+    if (
+        any(type(descriptor) is not int for descriptor in supplied_fds)
+        or supplied_fds != expected_fds
+    ):
+        raise _fail(
+            "inherited_fd_not_allowed",
+            "Candidate may inherit only stdio and one declared RPC/Broker FD",
+        )
+    return supplied_fds
+
+
 def build_bwrap_argv(
     closure: Mapping[str, object],
     *,
@@ -1559,30 +1590,15 @@ def build_bwrap_argv(
         setup_records.append(
             (descriptor, selected_destination, executable)
         )
-
-    if task_rpc_fd is not None and (
-        type(task_rpc_fd) is not int
-        or task_rpc_fd < 3
-        or task_rpc_fd in setup_fds
-    ):
+    if task_rpc_fd is not None and task_rpc_fd in setup_fds:
         raise _fail(
             "inherited_fd_not_allowed",
-            "task RPC/Broker FD is invalid or conflicts with setup",
+            "task RPC/Broker FD conflicts with setup",
         )
-    expected_fds = (
-        (0, 1, 2)
-        if task_rpc_fd is None
-        else (0, 1, 2, task_rpc_fd)
+    validate_candidate_inherited_fds(
+        candidate_inherited_fds,
+        task_rpc_fd,
     )
-    supplied_fds = tuple(candidate_inherited_fds)
-    if (
-        any(type(descriptor) is not int for descriptor in supplied_fds)
-        or supplied_fds != expected_fds
-    ):
-        raise _fail(
-            "inherited_fd_not_allowed",
-            "Candidate may inherit only stdio and one declared RPC/Broker FD",
-        )
     if any(
         not isinstance(argument, str) or "\x00" in argument
         for argument in command_args

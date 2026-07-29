@@ -412,7 +412,7 @@ class MutationObserverV2Tests(unittest.TestCase):
         )
         with patch.object(
             mutation_observer.runtime_closure,
-            "validate_runtime_closure",
+            "build_bwrap_argv",
             side_effect=mutation_observer.runtime_closure.RuntimeClosureError(
                 "unrelated runtime failure",
                 code="runtime_closure_drift",
@@ -975,7 +975,7 @@ class MutationObserverV2Tests(unittest.TestCase):
         )
         with patch.object(
             mutation_observer.runtime_closure,
-            "build_bwrap_argv",
+            "validate_candidate_inherited_fds",
             side_effect=RuntimeError("unrelated"),
         ):
             with self.assertRaises(mutation_observer.ObservationInvalid):

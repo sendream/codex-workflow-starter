@@ -1147,7 +1147,6 @@ def _envelopes_for(
         )
     if mutation_id == "isolation-inherited-fd":
         baseline = {
-            "closure": runtime,
             "candidate_inherited_fds": [0, 1, 2],
             "task_rpc_fd": None,
         }

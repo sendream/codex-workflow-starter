@@ -445,8 +445,7 @@ def observer_implementation_digest() -> str:
 
 def _runtime_fd(value: Mapping[str, object]) -> _NativeRejection | None:
     try:
-        runtime_closure.build_bwrap_argv(
-            value["closure"],  # type: ignore[arg-type]
+        runtime_closure.validate_candidate_inherited_fds(
             candidate_inherited_fds=tuple(
                 value["candidate_inherited_fds"]  # type: ignore[arg-type]
             ),

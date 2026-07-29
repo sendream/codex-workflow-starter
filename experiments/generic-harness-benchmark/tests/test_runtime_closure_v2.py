@@ -504,6 +504,13 @@ class RuntimeClosureV2Tests(unittest.TestCase):
         module = runtime_module()
         closure = self.discovered()
 
+        self.assertEqual(
+            module.validate_candidate_inherited_fds(
+                (0, 1, 2),
+                task_rpc_fd=None,
+            ),
+            (0, 1, 2),
+        )
         with self.assertRaises(module.RuntimeClosureError) as caught:
             module.build_bwrap_argv(
                 closure,
