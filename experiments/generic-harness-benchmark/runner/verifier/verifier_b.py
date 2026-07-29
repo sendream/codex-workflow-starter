@@ -30,6 +30,7 @@ from . import (
     critical_raw_binding_b_v2,
     independent_oracle_b,
     predicates_v2,
+    runtime_projection_b_v2,
 )
 from .formal_closure import (
     VerifiedGenerationClosure,
@@ -74,6 +75,72 @@ _AUTHORITY_SUITE_BINDINGS = {
     ),
     "critical_mutation_catalog": "critical_mutation_catalog_digest",
 }
+
+
+def build_verifier_runtime_projection(
+    *,
+    closure: dict[str, object],
+    bundle_root: Path,
+    projection_root: Path,
+    expected_manifest_digest: str,
+    expected_inventory_digest: str,
+) -> object:
+    """Build and independently confine Verifier B's fresh replay view."""
+
+    try:
+        projection = runtime_projection_b_v2.build_projection(
+            closure=closure,
+            bundle_root=bundle_root,
+            projection_root=projection_root,
+            expected_manifest_digest=expected_manifest_digest,
+            expected_inventory_digest=expected_inventory_digest,
+        )
+    except runtime_projection_b_v2.RuntimeProjectionBError as error:
+        _fail(str(error), code="runtime_projection_invalid")
+    try:
+        root = projection.root.resolve(strict=True)
+        closure_value = projection.closure
+        tools = closure_value["tools"]
+        runtime = closure_value["runtime"]
+        mounts = closure_value["mounts"]
+        if (
+            not isinstance(tools, list)
+            or not isinstance(runtime, Mapping)
+            or not isinstance(mounts, list)
+        ):
+            raise ValueError
+        projected_paths = [
+            *(Path(str(row["source"])) for row in tools),
+            Path(str(runtime["python"]["source"])),
+            Path(str(runtime["elf_loader"]["source"])),
+            *(
+                Path(str(row["source"]))
+                for row in runtime["libraries"]
+            ),
+            Path(str(runtime["stdlib"]["source"])),
+            *(
+                Path(str(row["source"]))
+                for row in mounts
+                if isinstance(row, Mapping) and row.get("source") is not None
+            ),
+        ]
+        for path in projected_paths:
+            path.resolve(strict=True).relative_to(root)
+        if (
+            projection.bwrap_path.resolve(strict=True)
+            not in {path.resolve(strict=True) for path in projected_paths}
+            or projection.systemd_run_path.resolve(strict=True)
+            not in {path.resolve(strict=True) for path in projected_paths}
+            or projection.python_path.resolve(strict=True)
+            not in {path.resolve(strict=True) for path in projected_paths}
+        ):
+            raise ValueError
+    except (KeyError, OSError, TypeError, ValueError) as error:
+        _fail(
+            "Verifier runtime projection escapes its verified root",
+            code="runtime_projection_invalid",
+        )
+    return projection
 _FORBIDDEN_AUTHORITY_ROLES = frozenset(
     {
         "i2_review_record",
@@ -888,6 +955,9 @@ def _implementation_digest() -> str:
             ),
             "mutation_observer_source_digest": digest_file(
                 Path(__file__).with_name("mutation_observer.py").resolve()
+            ),
+            "runtime_projection_source_digest": digest_file(
+                Path(runtime_projection_b_v2.__file__).resolve()
             ),
             "assurance_target_validator_digest": digest_file(
                 Path(assurance_targets_v2.__file__).resolve()

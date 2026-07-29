@@ -944,7 +944,11 @@ def _predicate_registry() -> dict[str, object]:
     }
 
 
-def _freeze_phase1a_authorities(v2_root: Path) -> _Phase1AAuthorities:
+def _freeze_phase1a_authorities(
+    v2_root: Path,
+    *,
+    runtime_bundle_identity: Mapping[str, str],
+) -> _Phase1AAuthorities:
     from calibration import (
         evaluator_a,
         generation,
@@ -1119,6 +1123,12 @@ def _freeze_phase1a_authorities(v2_root: Path) -> _Phase1AAuthorities:
         ),
         authority_digests=dict(sorted(authority_digests.items())),
         runtime_closure_digest=digest_value(runtime_closure),
+        runtime_bundle_manifest_digest=runtime_bundle_identity[
+            "runtime_bundle_manifest_digest"
+        ],
+        runtime_bundle_inventory_digest=runtime_bundle_identity[
+            "runtime_bundle_inventory_digest"
+        ],
         schema_family_digest=digest_value(schema_family),
         benchmark_base_commit=_BENCHMARK_BASE_COMMIT,
         benchmark_head_commit=source_binding.head_commit,
@@ -1268,6 +1278,7 @@ def run_phase1a_v2(
     *,
     state_root: Path,
     report_root: Path,
+    runtime_bundle_root: Path,
     _prechannel_fault_slot_id: str | None = None,
 ) -> Phase1AHardeningReport:
     """Run, seal and locally rebuild the exact zero-model Phase 1A lane."""
@@ -1276,6 +1287,8 @@ def run_phase1a_v2(
         formal_namespace,
         mutation_campaign_executor,
         preflight_v2,
+        runtime_bundle_v2,
+        runtime_closure,
     )
 
     root = Path(v2_root).resolve()
@@ -1284,133 +1297,173 @@ def run_phase1a_v2(
     _validate_report_location(state, reports)
     if state.exists() or reports.exists():
         raise _fail("Phase 1A requires fresh state_root and report_root")
-    for role in available_target_profile_roles():
-        with materialize_target_profile(root, role) as receipt:
-            if not validate_baseline_acceptance(receipt):
-                raise _fail(f"target profile did not accept: {role}")
-    authorities = _freeze_phase1a_authorities(root)
-    suite = authorities.suite_build.manifest
-    business: list[BusinessRunPublication] = []
-    mutation_result: object | None = None
-    with prepare_campaign(
-        root,
-        state_root=state,
-        suite_build=authorities.suite_build,
-        authority_inputs=authorities.evaluator_inputs,
-        artifact_value_limits=preflight_v2.ARTIFACT_VALUE_LIMITS,
-    ) as campaign:
-        crosswalk_entries = []
-        included_run_ids = []
-        excluded_run_ids = []
-        replacements = []
-        mutation_plans = []
-        for ordinal, slot in enumerate(authorities.logical_slots, start=1):
-            run_id = f"phase1a-{ordinal:04d}"
-            if slot.cohort == "critical_mutation":
-                lease = formal_namespace.reserve_run(
-                    campaign.handle,
-                    _GENERATION,
-                    run_id,
-                    formal_namespace.RunReservation(
-                        task_id=slot.task_id,
-                        arm=slot.arm,
-                        attempt=1,
-                        trial_descriptor_digest=(
-                            slot.trial_descriptor_digest
-                        ),
-                    ),
-                )
-                mutation_plans.append((slot, lease))
-                included_run_ids.append(run_id)
-            elif slot.slot_id == _prechannel_fault_slot_id:
-                replacement_run_id = f"{run_id}-replacement"
-                pair = execute_prechannel_replacement(
-                    campaign,
-                    slot.slot_id,
-                    source_run_id=run_id,
-                    replacement_run_id=replacement_run_id,
-                )
-                business.append(pair.replacement)
-                crosswalk_entries.extend(
-                    (
-                        pair.source.crosswalk_entry,
-                        pair.replacement.crosswalk_entry,
+    frozen_closure = _json_object(
+        root / "sandbox-runtime-closure.yaml",
+        "Runtime Closure",
+    )
+    bundle_manifest = runtime_bundle_v2.verify_runtime_bundle(
+        frozen_closure,
+        runtime_bundle_root,
+    )
+    bundle_identity = runtime_bundle_v2.runtime_bundle_identity(
+        bundle_manifest
+    )
+    with tempfile.TemporaryDirectory(
+        prefix="ghb-campaign-runtime-projection-"
+    ) as projection_parent:
+        projection = runtime_bundle_v2.build_campaign_runtime_projection(
+            closure=frozen_closure,
+            bundle_root=runtime_bundle_root,
+            projection_root=Path(projection_parent) / "runtime",
+            expected_manifest_digest=bundle_identity[
+                "runtime_bundle_manifest_digest"
+            ],
+            expected_inventory_digest=bundle_identity[
+                "runtime_bundle_inventory_digest"
+            ],
+        )
+        with runtime_closure.use_runtime_projection(projection):
+            for role in available_target_profile_roles():
+                with materialize_target_profile(root, role) as receipt:
+                    if not validate_baseline_acceptance(receipt):
+                        raise _fail(f"target profile did not accept: {role}")
+            authorities = _freeze_phase1a_authorities(
+                root,
+                runtime_bundle_identity=bundle_identity,
+            )
+            suite = authorities.suite_build.manifest
+            business: list[BusinessRunPublication] = []
+            mutation_result: object | None = None
+            with prepare_campaign(
+                root,
+                state_root=state,
+                suite_build=authorities.suite_build,
+                authority_inputs=authorities.evaluator_inputs,
+                artifact_value_limits=preflight_v2.ARTIFACT_VALUE_LIMITS,
+            ) as campaign:
+                crosswalk_entries = []
+                included_run_ids = []
+                excluded_run_ids = []
+                replacements = []
+                mutation_plans = []
+                for ordinal, slot in enumerate(
+                    authorities.logical_slots,
+                    start=1,
+                ):
+                    run_id = f"phase1a-{ordinal:04d}"
+                    if slot.cohort == "critical_mutation":
+                        lease = formal_namespace.reserve_run(
+                            campaign.handle,
+                            _GENERATION,
+                            run_id,
+                            formal_namespace.RunReservation(
+                                task_id=slot.task_id,
+                                arm=slot.arm,
+                                attempt=1,
+                                trial_descriptor_digest=(
+                                    slot.trial_descriptor_digest
+                                ),
+                            ),
+                        )
+                        mutation_plans.append((slot, lease))
+                        included_run_ids.append(run_id)
+                    elif slot.slot_id == _prechannel_fault_slot_id:
+                        replacement_run_id = f"{run_id}-replacement"
+                        pair = execute_prechannel_replacement(
+                            campaign,
+                            slot.slot_id,
+                            source_run_id=run_id,
+                            replacement_run_id=replacement_run_id,
+                        )
+                        business.append(pair.replacement)
+                        crosswalk_entries.extend(
+                            (
+                                pair.source.crosswalk_entry,
+                                pair.replacement.crosswalk_entry,
+                            )
+                        )
+                        excluded_run_ids.append(run_id)
+                        included_run_ids.append(replacement_run_id)
+                        replacements.append(pair.replacement_relation)
+                    else:
+                        publication = execute_business_slot(
+                            campaign,
+                            slot.slot_id,
+                            run_id=run_id,
+                        )
+                        business.append(publication)
+                        crosswalk_entries.append(
+                            publication.crosswalk_entry
+                        )
+                        included_run_ids.append(run_id)
+                mutation_result = (
+                    mutation_campaign_executor.execute_mutation_campaign(
+                        campaign.handle,
+                        tuple(mutation_plans),
+                        instrument_policy=authorities.instrument_policy,
+                        mutation_catalog=authorities.mutation_catalog,
+                        v2_root=root,
                     )
                 )
-                excluded_run_ids.append(run_id)
-                included_run_ids.append(replacement_run_id)
-                replacements.append(pair.replacement_relation)
-            else:
-                publication = execute_business_slot(
-                    campaign,
-                    slot.slot_id,
-                    run_id=run_id,
+                crosswalk_entries.extend(
+                    slot.crosswalk_entry for slot in mutation_result.slots
                 )
-                business.append(publication)
-                crosswalk_entries.append(publication.crosswalk_entry)
-                included_run_ids.append(run_id)
-        mutation_result = (
-            mutation_campaign_executor.execute_mutation_campaign(
-                campaign.handle,
-                tuple(mutation_plans),
-                instrument_policy=authorities.instrument_policy,
-                mutation_catalog=authorities.mutation_catalog,
-                v2_root=root,
-            )
-        )
-        crosswalk_entries.extend(
-            slot.crosswalk_entry for slot in mutation_result.slots
-        )
-        closure_plan = formal_namespace.GenerationClosurePlan(
-            included_run_ids=tuple(sorted(included_run_ids)),
-            excluded_run_ids=tuple(sorted(excluded_run_ids)),
-            crosswalk_decision_entries=tuple(
-                sorted(crosswalk_entries, key=lambda entry: entry.name)
-            ),
-            replacements=tuple(sorted(replacements)),
-        )
-        generation_entry = formal_namespace.seal_generation_index(
-            campaign.handle,
-            closure_plan,
-        )
-        verified = verifier_b.verify_generation_evidence(
-            campaign.handle,
-            _GENERATION,
-            suite.digest,
-            authorities.verifier_inputs,
-            None,
-            evaluator_a_candidate=business[0].evaluator_candidate,
-        )
-        local = verifier_b.verify_local_generation_gates(
-            campaign.handle,
-            _GENERATION,
-            suite.digest,
-            authorities.verifier_inputs,
-            None,
-            evaluator_a_candidate=business[0].evaluator_candidate,
-        )
-        if (
-            not local.local_required_gates_passed
-            or local.failed_gate_ids
-            or local.pending_gate_ids != ("post-suite-i2-review",)
-            or local.attestation_allowed
-            or local.phase1b_ready
-            or local.m0_independent_established
-            or len(business) != 72
-            or mutation_result.slot_count != 50
-            or mutation_result.vector_count != 82
-        ):
-            raise _fail("required local Phase 1A Gates did not pass")
-        report = _bounded_report(
-            benchmark_head_commit=suite.benchmark_head_commit,
-            generation=suite.generation,
-            suite_digest=suite.digest,
-            source_binding_digest=digest_value(
-                authorities.instrument_policy["source_binding"]
-            ),
-            generation_index_digest=generation_entry.digest,
-            verified=verified,
-        )
+                closure_plan = formal_namespace.GenerationClosurePlan(
+                    included_run_ids=tuple(sorted(included_run_ids)),
+                    excluded_run_ids=tuple(sorted(excluded_run_ids)),
+                    crosswalk_decision_entries=tuple(
+                        sorted(
+                            crosswalk_entries,
+                            key=lambda entry: entry.name,
+                        ),
+                    ),
+                    replacements=tuple(sorted(replacements)),
+                )
+                generation_entry = formal_namespace.seal_generation_index(
+                    campaign.handle,
+                    closure_plan,
+                )
+                verified = verifier_b.verify_generation_evidence(
+                    campaign.handle,
+                    _GENERATION,
+                    suite.digest,
+                    authorities.verifier_inputs,
+                    None,
+                    evaluator_a_candidate=business[0].evaluator_candidate,
+                )
+                local = verifier_b.verify_local_generation_gates(
+                    campaign.handle,
+                    _GENERATION,
+                    suite.digest,
+                    authorities.verifier_inputs,
+                    None,
+                    evaluator_a_candidate=business[0].evaluator_candidate,
+                )
+                if (
+                    not local.local_required_gates_passed
+                    or local.failed_gate_ids
+                    or local.pending_gate_ids
+                    != ("post-suite-i2-review",)
+                    or local.attestation_allowed
+                    or local.phase1b_ready
+                    or local.m0_independent_established
+                    or len(business) != 72
+                    or mutation_result.slot_count != 50
+                    or mutation_result.vector_count != 82
+                ):
+                    raise _fail(
+                        "required local Phase 1A Gates did not pass"
+                    )
+                report = _bounded_report(
+                    benchmark_head_commit=suite.benchmark_head_commit,
+                    generation=suite.generation,
+                    suite_digest=suite.digest,
+                    source_binding_digest=digest_value(
+                        authorities.instrument_policy["source_binding"]
+                    ),
+                    generation_index_digest=generation_entry.digest,
+                    verified=verified,
+                )
     _finalize_phase1a_report(campaign, reports, report)
     return report
 
@@ -1420,45 +1473,79 @@ def verify_phase1a_v2(
     *,
     state_root: Path,
     report_root: Path,
+    runtime_bundle_root: Path,
 ) -> Phase1AHardeningReport:
     """Independently rebuild a sealed lane without issuing Attestation."""
 
-    from calibration import formal_namespace
+    from calibration import (
+        formal_namespace,
+        runtime_bundle_v2,
+        runtime_closure,
+    )
 
     root = Path(v2_root).resolve()
     state = Path(state_root)
     reports = Path(report_root)
     _validate_report_location(state, reports)
-    authorities = _freeze_phase1a_authorities(root)
-    suite = authorities.suite_build.manifest
-    report = _json_object(
-        reports / _REPORT_NAME,
-        "Phase 1A Hardening report",
+    frozen_closure = _json_object(
+        root / "sandbox-runtime-closure.yaml",
+        "Runtime Closure",
     )
-    with formal_namespace.recover_formal_root(
-        state,
-        _GENERATION,
-        suite.digest,
-    ) as handle:
-        verified = verifier_b.verify_generation_evidence(
-            handle,
-            _GENERATION,
-            suite.digest,
-            authorities.verifier_inputs,
-            None,
+    bundle_manifest = runtime_bundle_v2.verify_runtime_bundle(
+        frozen_closure,
+        runtime_bundle_root,
+    )
+    bundle_identity = runtime_bundle_v2.runtime_bundle_identity(
+        bundle_manifest
+    )
+    with tempfile.TemporaryDirectory(
+        prefix="ghb-verifier-runtime-projection-"
+    ) as projection_parent:
+        projection = verifier_b.build_verifier_runtime_projection(
+            closure=frozen_closure,
+            bundle_root=runtime_bundle_root,
+            projection_root=Path(projection_parent) / "runtime",
+            expected_manifest_digest=bundle_identity[
+                "runtime_bundle_manifest_digest"
+            ],
+            expected_inventory_digest=bundle_identity[
+                "runtime_bundle_inventory_digest"
+            ],
         )
-        local = verifier_b.verify_local_generation_gates(
-            handle,
-            _GENERATION,
-            suite.digest,
-            authorities.verifier_inputs,
-            None,
-        )
-        closure = verifier_b.verify_generation_closure(
-            handle,
-            _GENERATION,
-            suite.digest,
-        )
+        with runtime_closure.use_runtime_projection(projection):
+            authorities = _freeze_phase1a_authorities(
+                root,
+                runtime_bundle_identity=bundle_identity,
+            )
+            suite = authorities.suite_build.manifest
+            report = _json_object(
+                reports / _REPORT_NAME,
+                "Phase 1A Hardening report",
+            )
+            with formal_namespace.recover_formal_root(
+                state,
+                _GENERATION,
+                suite.digest,
+            ) as handle:
+                verified = verifier_b.verify_generation_evidence(
+                    handle,
+                    _GENERATION,
+                    suite.digest,
+                    authorities.verifier_inputs,
+                    None,
+                )
+                local = verifier_b.verify_local_generation_gates(
+                    handle,
+                    _GENERATION,
+                    suite.digest,
+                    authorities.verifier_inputs,
+                    None,
+                )
+                closure = verifier_b.verify_generation_closure(
+                    handle,
+                    _GENERATION,
+                    suite.digest,
+                )
     expected = _bounded_report(
         benchmark_head_commit=suite.benchmark_head_commit,
         generation=suite.generation,

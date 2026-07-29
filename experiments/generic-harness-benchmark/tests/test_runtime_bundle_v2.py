@@ -5,9 +5,13 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 from calibration import runtime_bundle_v2
+from calibration import runtime_closure
+from calibration import sandbox
 from shared.canonical import canonical_bytes, digest_value
+from verifier import verifier_b
 
 
 BENCHMARK_ROOT = Path(__file__).resolve().parents[1]
@@ -17,6 +21,275 @@ CLOSURE_PATH = (
 
 
 class RuntimeBundleV2Tests(unittest.TestCase):
+    def test_campaign_projection_materializes_only_verified_bundle_bytes(
+        self,
+    ) -> None:
+        closure = json.loads(CLOSURE_PATH.read_bytes())
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            bundle = root / "runtime-bundle"
+            manifest = runtime_bundle_v2.build_runtime_bundle(
+                closure,
+                bundle,
+            )
+            identity = runtime_bundle_v2.runtime_bundle_identity(manifest)
+
+            with mock.patch.object(
+                runtime_closure,
+                "discover_runtime_closure",
+                side_effect=AssertionError("live Host discovery is forbidden"),
+            ):
+                projection = (
+                    runtime_bundle_v2.build_campaign_runtime_projection(
+                        closure=closure,
+                        bundle_root=bundle,
+                        projection_root=root / "campaign-projection",
+                        expected_manifest_digest=identity[
+                            "runtime_bundle_manifest_digest"
+                        ],
+                        expected_inventory_digest=identity[
+                            "runtime_bundle_inventory_digest"
+                        ],
+                    )
+                )
+
+            self.assertTrue(projection.root.is_dir())
+            self.assertTrue(
+                projection.bwrap_path.is_relative_to(projection.root)
+            )
+            self.assertTrue(
+                projection.systemd_run_path.is_relative_to(projection.root)
+            )
+            self.assertTrue(
+                projection.python_path.is_relative_to(projection.root)
+            )
+            self.assertEqual(
+                projection.manifest_digest,
+                identity["runtime_bundle_manifest_digest"],
+            )
+            self.assertEqual(
+                projection.inventory_digest,
+                identity["runtime_bundle_inventory_digest"],
+            )
+            for path in projection.materialized_paths:
+                metadata = path.stat()
+                self.assertEqual(metadata.st_nlink, 1)
+                self.assertEqual(metadata.st_mode & 0o222, 0)
+                self.assertTrue(path.is_relative_to(projection.root))
+            with runtime_closure.use_runtime_projection(projection):
+                selected = runtime_closure.validate_runtime_closure(
+                    CLOSURE_PATH
+                )
+                argv = runtime_closure.build_bwrap_argv(selected)
+                self.assertEqual(Path(argv[0]), projection.bwrap_path)
+                self.assertEqual(
+                    sandbox._runtime_tool_path(
+                        selected,
+                        "systemd-run",
+                    ),
+                    projection.systemd_run_path,
+                )
+                self.assertEqual(
+                    Path(argv[-1]),
+                    Path("/usr/bin/python3.12"),
+                )
+                for index, argument in enumerate(argv[:-2]):
+                    if argument == "--ro-bind":
+                        self.assertTrue(
+                            Path(argv[index + 1]).is_relative_to(
+                                projection.root
+                            )
+                        )
+
+    def test_projection_rejects_existing_or_unsafe_destination(self) -> None:
+        closure = json.loads(CLOSURE_PATH.read_bytes())
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            bundle = root / "runtime-bundle"
+            manifest = runtime_bundle_v2.build_runtime_bundle(
+                closure,
+                bundle,
+            )
+            identity = runtime_bundle_v2.runtime_bundle_identity(manifest)
+            projection_root = root / "projection"
+            projection_root.mkdir()
+
+            with self.assertRaisesRegex(
+                runtime_bundle_v2.RuntimeBundleError,
+                "destination",
+            ):
+                runtime_bundle_v2.build_campaign_runtime_projection(
+                    closure=closure,
+                    bundle_root=bundle,
+                    projection_root=projection_root,
+                    expected_manifest_digest=identity[
+                        "runtime_bundle_manifest_digest"
+                    ],
+                    expected_inventory_digest=identity[
+                        "runtime_bundle_inventory_digest"
+                    ],
+                )
+
+    def test_projection_rejects_suite_bundle_identity_mismatch(self) -> None:
+        closure = json.loads(CLOSURE_PATH.read_bytes())
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            bundle = root / "runtime-bundle"
+            runtime_bundle_v2.build_runtime_bundle(closure, bundle)
+
+            with self.assertRaisesRegex(
+                runtime_bundle_v2.RuntimeBundleError,
+                "Suite binding",
+            ):
+                runtime_bundle_v2.build_campaign_runtime_projection(
+                    closure=closure,
+                    bundle_root=bundle,
+                    projection_root=root / "projection",
+                    expected_manifest_digest="sha256:" + ("a" * 64),
+                    expected_inventory_digest="sha256:" + ("b" * 64),
+                )
+
+    def test_campaign_rejects_executable_or_mount_outside_projection(
+        self,
+    ) -> None:
+        closure = json.loads(CLOSURE_PATH.read_bytes())
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            bundle = root / "runtime-bundle"
+            manifest = runtime_bundle_v2.build_runtime_bundle(
+                closure,
+                bundle,
+            )
+            identity = runtime_bundle_v2.runtime_bundle_identity(manifest)
+            projection = (
+                runtime_bundle_v2.build_campaign_runtime_projection(
+                    closure=closure,
+                    bundle_root=bundle,
+                    projection_root=root / "projection",
+                    expected_manifest_digest=identity[
+                        "runtime_bundle_manifest_digest"
+                    ],
+                    expected_inventory_digest=identity[
+                        "runtime_bundle_inventory_digest"
+                    ],
+                )
+            )
+            for mutation in ("executable", "mount"):
+                changed = json.loads(json.dumps(projection.closure))
+                if mutation == "executable":
+                    changed["bwrap_argv"][0] = "/usr/bin/bwrap"
+                else:
+                    first_bound = next(
+                        row
+                        for row in changed["mounts"]
+                        if row["source"] is not None
+                    )
+                    first_bound["source"] = "/usr/lib/host-leak.so"
+                forged = runtime_bundle_v2.RuntimeProjection(
+                    root=projection.root,
+                    closure=changed,
+                    bwrap_path=projection.bwrap_path,
+                    systemd_run_path=projection.systemd_run_path,
+                    python_path=projection.python_path,
+                    manifest_digest=projection.manifest_digest,
+                    inventory_digest=projection.inventory_digest,
+                    materialized_paths=projection.materialized_paths,
+                )
+                with self.subTest(mutation=mutation):
+                    with self.assertRaisesRegex(
+                        runtime_closure.RuntimeClosureError,
+                        "projection",
+                    ):
+                        with runtime_closure.use_runtime_projection(forged):
+                            pass
+
+    def test_verifier_projection_does_not_call_campaign_builder(
+        self,
+    ) -> None:
+        closure = json.loads(CLOSURE_PATH.read_bytes())
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            bundle = root / "runtime-bundle"
+            manifest = runtime_bundle_v2.build_runtime_bundle(
+                closure,
+                bundle,
+            )
+            identity = runtime_bundle_v2.runtime_bundle_identity(manifest)
+            with mock.patch.object(
+                runtime_bundle_v2,
+                "build_campaign_runtime_projection",
+                side_effect=AssertionError(
+                    "Verifier B must not call the campaign builder"
+                ),
+            ):
+                projection = verifier_b.build_verifier_runtime_projection(
+                    closure=closure,
+                    bundle_root=bundle,
+                    projection_root=root / "verifier-projection",
+                    expected_manifest_digest=identity[
+                        "runtime_bundle_manifest_digest"
+                    ],
+                    expected_inventory_digest=identity[
+                        "runtime_bundle_inventory_digest"
+                    ],
+                )
+            self.assertTrue(
+                projection.bwrap_path.is_relative_to(projection.root)
+            )
+
+    def test_verifier_rejects_missing_extra_or_changed_tool_rows(
+        self,
+    ) -> None:
+        closure = json.loads(CLOSURE_PATH.read_bytes())
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            original = root / "runtime-bundle"
+            manifest = runtime_bundle_v2.build_runtime_bundle(
+                closure,
+                original,
+            )
+            identity = runtime_bundle_v2.runtime_bundle_identity(manifest)
+            mutations = {
+                "missing": lambda value: value["tools"].pop(),
+                "extra": lambda value: value["tools"].append(
+                    {
+                        "digest": value["tools"][0]["digest"],
+                        "name": "extra-tool",
+                        "source": "/usr/bin/extra-tool",
+                    }
+                ),
+                "changed": lambda value: value["tools"][0].__setitem__(
+                    "name",
+                    "renamed-tool",
+                ),
+            }
+            for name, mutate in mutations.items():
+                selected = root / f"bundle-{name}"
+                shutil.copytree(original, selected)
+                changed = json.loads(
+                    (selected / "manifest.json").read_bytes()
+                )
+                mutate(changed)
+                (selected / "manifest.json").write_bytes(
+                    canonical_bytes(changed)
+                )
+                with self.subTest(mutation=name):
+                    with self.assertRaisesRegex(
+                        verifier_b.VerifierContractError,
+                        "tool",
+                    ):
+                        verifier_b.build_verifier_runtime_projection(
+                            closure=closure,
+                            bundle_root=selected,
+                            projection_root=root / f"projection-{name}",
+                            expected_manifest_digest=identity[
+                                "runtime_bundle_manifest_digest"
+                            ],
+                            expected_inventory_digest=identity[
+                                "runtime_bundle_inventory_digest"
+                            ],
+                        )
+
     def test_content_addressed_bundle_captures_and_reverifies_runtime(
         self,
     ) -> None:

@@ -7,8 +7,10 @@ import posixpath
 import re
 import stat
 import subprocess
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path, PurePosixPath
-from typing import Mapping, Sequence
+from typing import Iterator, Mapping, Sequence
 
 from shared.canonical import (
     CanonicalContractError,
@@ -110,6 +112,12 @@ class RuntimeClosureError(ValueError):
             "reason_code": self.code,
             "error": str(self),
         }
+
+
+_ACTIVE_RUNTIME_PROJECTION: ContextVar[object | None] = ContextVar(
+    "ghb_active_runtime_projection",
+    default=None,
+)
 
 
 def _fail(code: str, message: str) -> RuntimeClosureError:
@@ -1253,6 +1261,17 @@ def _validate_against_host(value: Mapping[str, object]) -> None:
 def validate_runtime_closure(path: Path) -> dict[str, object]:
     """Load a canonical frozen closure and match it to current Host facts."""
 
+    active = _ACTIVE_RUNTIME_PROJECTION.get()
+    if active is not None:
+        closure = getattr(active, "closure", None)
+        if not isinstance(closure, dict):
+            raise _fail(
+                "invalid_runtime_projection",
+                "active runtime projection has no closure",
+            )
+        _validate_against_projection(closure, active)
+        return closure
+
     selected = Path(path)
     try:
         value = load_object(selected, label="runtime closure")
@@ -1269,6 +1288,171 @@ def validate_runtime_closure(path: Path) -> dict[str, object]:
         )
     _validate_against_host(value)
     return value
+
+
+def _projection_regular_file(
+    path: Path,
+    *,
+    root: Path,
+    expected_digest: str,
+    expected_size: int,
+    executable: bool,
+) -> None:
+    try:
+        selected = path.resolve(strict=True)
+        selected.relative_to(root)
+        metadata = os.stat(selected, follow_symlinks=False)
+    except (OSError, ValueError) as error:
+        raise _fail(
+            "invalid_runtime_projection",
+            "runtime projection path escapes or is unavailable",
+        ) from error
+    if (
+        selected != path
+        or not stat.S_ISREG(metadata.st_mode)
+        or metadata.st_nlink != 1
+        or metadata.st_mode & 0o222
+        or metadata.st_size != expected_size
+        or (executable and not metadata.st_mode & 0o111)
+    ):
+        raise _fail(
+            "invalid_runtime_projection",
+            "runtime projection object is unsafe",
+        )
+    try:
+        actual = digest_file(selected)
+    except CanonicalContractError as error:
+        raise _fail(
+            "invalid_runtime_projection",
+            "runtime projection object cannot be digested",
+        ) from error
+    if actual != expected_digest:
+        raise _fail(
+            "invalid_runtime_projection",
+            "runtime projection object digest drift",
+        )
+
+
+def _validate_against_projection(
+    closure: Mapping[str, object],
+    projection: object,
+) -> None:
+    root_value = getattr(projection, "root", None)
+    frozen_closure = getattr(projection, "closure", None)
+    if not isinstance(root_value, Path) or frozen_closure is not closure:
+        raise _fail(
+            "invalid_runtime_projection",
+            "runtime projection scope does not own this closure",
+        )
+    try:
+        root = root_value.resolve(strict=True)
+        if (
+            not root.is_dir()
+            or root.stat().st_mode & 0o222
+            or set(closure) != _TOP_LEVEL_FIELDS
+        ):
+            raise ValueError
+        runtime = closure["runtime"]
+        tools = closure["tools"]
+        if not isinstance(runtime, Mapping) or not isinstance(tools, list):
+            raise ValueError
+        rows = [
+            *tools,
+            runtime["python"],
+            runtime["elf_loader"],
+            *runtime["libraries"],
+        ]
+        for row in rows:
+            if not isinstance(row, Mapping):
+                raise ValueError
+            _projection_regular_file(
+                Path(str(row["source"])),
+                root=root,
+                expected_digest=str(row["digest"]),
+                expected_size=int(row["size"]),
+                executable=bool(row.get("executable", False)),
+            )
+        stdlib = runtime["stdlib"]
+        if not isinstance(stdlib, Mapping):
+            raise ValueError
+        stdlib_root = Path(str(stdlib["source"]))
+        for row in stdlib["files"]:
+            if not isinstance(row, Mapping):
+                raise ValueError
+            _projection_regular_file(
+                stdlib_root / str(row["path"]),
+                root=root,
+                expected_digest=str(row["digest"]),
+                expected_size=int(row["size"]),
+                executable=False,
+            )
+        projected_bwrap = getattr(projection, "bwrap_path", None)
+        projected_systemd = getattr(projection, "systemd_run_path", None)
+        projected_python = getattr(projection, "python_path", None)
+        if (
+            not isinstance(projected_bwrap, Path)
+            or not isinstance(projected_systemd, Path)
+            or not isinstance(projected_python, Path)
+        ):
+            raise ValueError
+        tool_sources = {
+            str(row["name"]): Path(str(row["source"]))
+            for row in tools
+            if isinstance(row, Mapping)
+        }
+        if (
+            tool_sources.get("bubblewrap") != projected_bwrap
+            or tool_sources.get("systemd-run") != projected_systemd
+            or Path(str(runtime["python"]["source"])) != projected_python
+        ):
+            raise ValueError
+        mounts = closure["mounts"]
+        argv = closure["bwrap_argv"]
+        if not isinstance(mounts, list) or not isinstance(argv, list) or not argv:
+            raise ValueError
+        if argv[0] != str(projected_bwrap):
+            raise ValueError
+        for mount in mounts:
+            if not isinstance(mount, Mapping):
+                raise ValueError
+            source = mount.get("source")
+            if source is None:
+                continue
+            Path(str(source)).resolve(strict=True).relative_to(root)
+        index = 0
+        while index < len(argv):
+            if argv[index] == "--ro-bind":
+                if index + 2 >= len(argv):
+                    raise ValueError
+                Path(str(argv[index + 1])).resolve(strict=True).relative_to(
+                    root
+                )
+                index += 3
+            else:
+                index += 1
+    except (KeyError, OSError, TypeError, ValueError) as error:
+        raise _fail(
+            "invalid_runtime_projection",
+            "runtime projection closure is malformed",
+        ) from error
+
+
+@contextmanager
+def use_runtime_projection(projection: object) -> Iterator[None]:
+    """Activate one already verified projection with no live-Host fallback."""
+
+    closure = getattr(projection, "closure", None)
+    if not isinstance(closure, dict):
+        raise _fail(
+            "invalid_runtime_projection",
+            "runtime projection has no canonical closure",
+        )
+    _validate_against_projection(closure, projection)
+    token = _ACTIVE_RUNTIME_PROJECTION.set(projection)
+    try:
+        yield
+    finally:
+        _ACTIVE_RUNTIME_PROJECTION.reset(token)
 
 
 def freeze_runtime_closure(path: Path) -> dict[str, object]:
@@ -1324,7 +1508,11 @@ def build_bwrap_argv(
 ) -> list[str]:
     """Build exact Bubblewrap argv while enforcing setup and Candidate FDs."""
 
-    _validate_against_host(closure)
+    active = _ACTIVE_RUNTIME_PROJECTION.get()
+    if active is None:
+        _validate_against_host(closure)
+    else:
+        _validate_against_projection(closure, active)
     setup_records: list[tuple[int, PurePosixPath, bool]] = []
     setup_fds: set[int] = set()
     destinations: set[str] = set()

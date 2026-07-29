@@ -68,6 +68,11 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--source-root", required=True, type=_path)
         command.add_argument("--state-root", required=True, type=_path)
         command.add_argument("--report-root", required=True, type=_path)
+        command.add_argument(
+            "--runtime-bundle-root",
+            required=True,
+            type=_path,
+        )
 
     binding = commands.add_parser("bind-predicate-registry")
     binding.add_argument("--source-root", required=True, type=_path)
@@ -107,12 +112,14 @@ def main(argv: list[str] | None = None) -> int:
                 arguments.source_root / "calibration" / "v2",
                 state_root=arguments.state_root,
                 report_root=arguments.report_root,
+                runtime_bundle_root=arguments.runtime_bundle_root,
             )
         elif arguments.command == "verify-phase1a-v2":
             result = v2_lane.verify_phase1a_v2(
                 arguments.source_root / "calibration" / "v2",
                 state_root=arguments.state_root,
                 report_root=arguments.report_root,
+                runtime_bundle_root=arguments.runtime_bundle_root,
             )
         elif arguments.command == "freeze-runtime-closure":
             source_root = arguments.source_root.resolve()

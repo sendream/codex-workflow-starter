@@ -24,6 +24,7 @@ from calibration import instrument_policy_target  # noqa: E402
 from calibration import source_binding_v2  # noqa: E402
 from calibration import target_live_fs  # noqa: E402
 from calibration import v2_lane  # noqa: E402
+from calibration import runtime_bundle_v2  # noqa: E402
 from shared.canonical import (  # noqa: E402
     canonical_bytes,
     digest_file,
@@ -553,7 +554,20 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
     def test_authority_freeze_includes_complete_successor_chain(
         self,
     ) -> None:
-        authorities = v2_lane._freeze_phase1a_authorities(V2_ROOT)
+        closure = json.loads(
+            (V2_ROOT / "sandbox-runtime-closure.yaml").read_bytes()
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            manifest = runtime_bundle_v2.build_runtime_bundle(
+                closure,
+                Path(temporary) / "runtime-bundle",
+            )
+            authorities = v2_lane._freeze_phase1a_authorities(
+                V2_ROOT,
+                runtime_bundle_identity=(
+                    runtime_bundle_v2.runtime_bundle_identity(manifest)
+                ),
+            )
         frozen = {
             artifact.role: json.loads(artifact.canonical_bytes)
             for artifact in authorities.verifier_inputs.artifacts
@@ -609,6 +623,7 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
                 with self.subTest(command=command):
                     state_root = root / f"{command}-state"
                     report_root = root / f"{command}-reports"
+                    runtime_bundle_root = root / "runtime-bundle"
                     with mock.patch.object(
                         v2_lane,
                         function_name,
@@ -625,6 +640,8 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
                                     str(state_root),
                                     "--report-root",
                                     str(report_root),
+                                    "--runtime-bundle-root",
+                                    str(runtime_bundle_root),
                                 ]
                             )
                     self.assertEqual(rc, 0)
@@ -633,17 +650,45 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
                         V2_ROOT,
                         state_root=state_root,
                         report_root=report_root,
+                        runtime_bundle_root=runtime_bundle_root,
                     )
+
+    def test_cli_requires_runtime_bundle_root_for_both_v2_commands(
+        self,
+    ) -> None:
+        for command in ("phase1a-v2", "verify-phase1a-v2"):
+            with self.subTest(command=command):
+                with self.assertRaises(SystemExit) as raised:
+                    cli._parser().parse_args(
+                        [
+                            command,
+                            "--source-root",
+                            str(ROOT),
+                            "--state-root",
+                            "/tmp/state",
+                            "--report-root",
+                            "/tmp/reports",
+                        ]
+                    )
+                self.assertEqual(raised.exception.code, 2)
 
     def test_zero_model_lane_emits_only_bounded_blocked_report(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             state_root = root / "state"
             report_root = root / "reports"
+            runtime_bundle_root = root / "runtime-bundle"
+            runtime_bundle_v2.build_runtime_bundle(
+                json.loads(
+                    (V2_ROOT / "sandbox-runtime-closure.yaml").read_bytes()
+                ),
+                runtime_bundle_root,
+            )
             report = v2_lane.run_phase1a_v2(
                 V2_ROOT,
                 state_root=state_root,
                 report_root=report_root,
+                runtime_bundle_root=runtime_bundle_root,
             )
             report_path = report_root / "phase1a-hardening-report.json"
             self.assertTrue(report_path.is_file())
@@ -654,6 +699,7 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
                 V2_ROOT,
                 state_root=state_root,
                 report_root=report_root,
+                runtime_bundle_root=runtime_bundle_root,
             )
             self.assertEqual(rebuilt, report)
 

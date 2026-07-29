@@ -113,6 +113,29 @@ class SandboxContractError(ValueError):
         self.reason_code = reason_code
 
 
+def _runtime_tool_path(
+    closure: Mapping[str, object],
+    name: str,
+) -> Path:
+    tools = closure.get("tools")
+    if not isinstance(tools, list):
+        raise _contract_failure(
+            "runtime_tool_unavailable",
+            "runtime tool inventory is unavailable",
+        )
+    matches = [
+        row
+        for row in tools
+        if isinstance(row, Mapping) and row.get("name") == name
+    ]
+    if len(matches) != 1 or not isinstance(matches[0].get("source"), str):
+        raise _contract_failure(
+            "runtime_tool_unavailable",
+            f"runtime tool is not uniquely bound: {name}",
+        )
+    return Path(str(matches[0]["source"]))
+
+
 def _contract_failure(
     reason_code: str,
     message: str,
@@ -2572,7 +2595,7 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 self._policy.workspace_bytes,
             )
             scope_argv = [
-                "/usr/bin/systemd-run",
+                str(_runtime_tool_path(self._closure, "systemd-run")),
                 "--user",
                 "--scope",
                 "--quiet",

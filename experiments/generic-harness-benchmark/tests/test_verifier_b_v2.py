@@ -22,7 +22,11 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "runner"
 sys.path.insert(0, str(RUNNER))
 
-from verifier import critical_raw_binding_b_v2, verifier_b  # noqa: E402
+from verifier import (  # noqa: E402
+    critical_raw_binding_b_v2,
+    runtime_projection_b_v2,
+    verifier_b,
+)
 from calibration import (  # noqa: E402
     atomic_publish_host_v2,
     business_cases_v2,
@@ -1741,7 +1745,7 @@ def rehash_evaluator_candidate(
     return candidate
 
 
-class VerifierBV2Tests(unittest.TestCase):
+class VerifierImplementationDigestTests(unittest.TestCase):
     def test_verifier_implementation_digest_binds_observer_source(self) -> None:
         calls: list[Path] = []
 
@@ -1757,7 +1761,13 @@ class VerifierBV2Tests(unittest.TestCase):
             ).resolve(),
             calls,
         )
+        self.assertIn(
+            Path(runtime_projection_b_v2.__file__).resolve(),
+            calls,
+        )
 
+
+class VerifierBV2Tests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
