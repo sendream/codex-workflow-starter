@@ -483,6 +483,8 @@ def issue_oracle_outcome_receipt(result: object) -> OracleOutcomeReceipt:
     }
     if result.task_id == "K-O04":
         expected_payload_fields.add("host_execution_facts")
+    elif result.task_id in {"K-C02", "K-C03", "K-C04"}:
+        expected_payload_fields.add("host_observation_inputs")
     if (
         not isinstance(identity, Mapping)
         or not isinstance(payload, Mapping)
@@ -503,6 +505,13 @@ def issue_oracle_outcome_receipt(result: object) -> OracleOutcomeReceipt:
             raise CampaignVerifierError(
                 "K-O04 raw Host facts do not bind the observation"
             )
+    elif result.task_id in {"K-C02", "K-C03", "K-C04"} and not isinstance(
+        payload["host_observation_inputs"],
+        Mapping,
+    ):
+        raise CampaignVerifierError(
+            "Critical raw Host observation inputs are invalid"
+        )
     outcome = dict(payload["oracle_outcome"])
     if (
         set(outcome)
