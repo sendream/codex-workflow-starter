@@ -1342,7 +1342,6 @@ def _validate_against_projection(
     if (
         not isinstance(root_value, Path)
         or not isinstance(frozen_closure, Mapping)
-        or canonical_bytes(frozen_closure) != canonical_bytes(closure)
     ):
         raise _fail(
             "invalid_runtime_projection",
@@ -1446,6 +1445,10 @@ def _validate_against_projection(
                 index += 3
             else:
                 index += 1
+        if canonical_bytes(frozen_closure) != canonical_bytes(closure):
+            raise ValueError
+    except RuntimeClosureError:
+        raise
     except (KeyError, OSError, TypeError, ValueError) as error:
         raise _fail(
             "invalid_runtime_projection",
