@@ -209,18 +209,6 @@ def verify_evidence_commit(
     return commit
 
 
-def _repository_context(source_root: Path) -> tuple[Path, str]:
-    repository_root = Path(
-        _git(source_root, "rev-parse", "--show-toplevel").stdout.strip()
-    )
-    implementation_commit = _git(
-        repository_root,
-        "rev-parse",
-        "HEAD",
-    ).stdout.strip()
-    return repository_root, implementation_commit
-
-
 def load_revocations(source_root: Path) -> dict[str, RevocationRecord]:
     """Load the strict tracked registry and compute canonical record digests."""
 
@@ -243,7 +231,6 @@ def load_revocations(source_root: Path) -> dict[str, RevocationRecord]:
             "revocation registry.records must be a non-empty array"
         )
 
-    repository_root, implementation_commit = _repository_context(source_root)
     records: dict[str, RevocationRecord] = {}
     for index, value in enumerate(values):
         label = f"revocation registry.records[{index}]"
@@ -262,14 +249,14 @@ def load_revocations(source_root: Path) -> dict[str, RevocationRecord]:
             payload["issuer_identity"],
             f"{label}.issuer_identity",
         )
-        evidence_commit = verify_evidence_commit(
-            repository_root,
-            _string(
-                payload["evidence_commit"],
-                f"{label}.evidence_commit",
-            ),
-            implementation_commit,
+        evidence_commit = _string(
+            payload["evidence_commit"],
+            f"{label}.evidence_commit",
         )
+        if _COMMIT_PATTERN.fullmatch(evidence_commit) is None:
+            raise RevocationContractError(
+                f"{label}.evidence_commit must be a full lowercase commit"
+            )
         revoked = _generation(
             payload["revoked_generation"],
             f"{label}.revoked_generation",
@@ -300,6 +287,25 @@ def load_revocations(source_root: Path) -> dict[str, RevocationRecord]:
             record_digest=digest_value(dict(payload)),
         )
     return records
+
+
+def verify_registry_evidence(
+    source_root: Path,
+    *,
+    repo_root: Path,
+    implementation_commit: str,
+) -> tuple[str, ...]:
+    """Verify every parsed registry evidence commit against one implementation."""
+
+    records = load_revocations(source_root)
+    return tuple(
+        verify_evidence_commit(
+            repo_root,
+            record.evidence_commit,
+            implementation_commit,
+        )
+        for record in records.values()
+    )
 
 
 def require_generation_active(

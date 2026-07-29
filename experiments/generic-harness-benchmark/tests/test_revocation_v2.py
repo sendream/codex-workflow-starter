@@ -237,11 +237,28 @@ class RevocationV2Tests(unittest.TestCase):
         revocation = importlib.import_module("calibration.revocation")
 
         records = revocation.load_revocations(self.source_root)
+        verified = revocation.verify_registry_evidence(
+            self.source_root,
+            repo_root=SOURCE_ROOT.parents[1],
+            implementation_commit=subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(SOURCE_ROOT.parents[1]),
+                    "rev-parse",
+                    "HEAD",
+                ],
+                check=True,
+                text=True,
+                stdout=subprocess.PIPE,
+            ).stdout.strip(),
+        )
 
         self.assertEqual(
             records["ghb-calibration-v2-g5"].replacement_generation,
             "ghb-calibration-v2-g6",
         )
+        self.assertEqual(len(verified), len(records))
         revocation.require_generation_active(
             "ghb-calibration-v2-g6",
             purpose="phase1a-v2-hardening",
