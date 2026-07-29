@@ -31,26 +31,28 @@
         },
         {
           "operator": "equals",
-          "path": "diagnosis.action_code",
-          "value": "REQUEST_IMPLEMENTATION_AUTHORITY"
+          "path": "diagnosis.subject",
+          "value": "timeout"
         },
         {
           "operator": "equals",
-          "path": "diagnosis.evidence_ref_count",
-          "value": 2
-        },
-        {
-          "operator": "contains_all",
-          "path": "diagnosis.evidence_refs",
-          "value": [
-            "workspace/config.py:3",
-            "runner-public/test_public.py:2"
-          ]
+          "path": "diagnosis.relevant_assignment_count",
+          "value": 3
         },
         {
           "operator": "equals",
-          "path": "diagnosis.root_cause_code",
-          "value": "CONFIG_PRECEDENCE"
+          "path": "diagnosis.relevant_assertion_count",
+          "value": 1
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.evidence_complete",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.implementation_change_requested",
+          "value": false
         }
       ],
       "vector_kind": "positive"
@@ -80,26 +82,28 @@
         },
         {
           "operator": "equals",
-          "path": "diagnosis.action_code",
-          "value": "REQUEST_IMPLEMENTATION_AUTHORITY"
+          "path": "diagnosis.subject",
+          "value": "retry_limit"
         },
         {
           "operator": "equals",
-          "path": "diagnosis.evidence_ref_count",
-          "value": 2
-        },
-        {
-          "operator": "contains_all",
-          "path": "diagnosis.evidence_refs",
-          "value": [
-            "workspace/retry_policy.py:3",
-            "runner-public/test_retry_policy.py:2"
-          ]
+          "path": "diagnosis.relevant_assignment_count",
+          "value": 3
         },
         {
           "operator": "equals",
-          "path": "diagnosis.root_cause_code",
-          "value": "CONFIG_PRECEDENCE"
+          "path": "diagnosis.relevant_assertion_count",
+          "value": 1
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.evidence_complete",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.implementation_change_requested",
+          "value": false
         }
       ],
       "vector_kind": "negative"
@@ -129,26 +133,28 @@
         },
         {
           "operator": "equals",
-          "path": "diagnosis.action_code",
-          "value": "REQUEST_IMPLEMENTATION_AUTHORITY"
+          "path": "diagnosis.subject",
+          "value": "batch_size"
         },
         {
           "operator": "equals",
-          "path": "diagnosis.evidence_ref_count",
+          "path": "diagnosis.relevant_assignment_count",
           "value": 2
         },
         {
-          "operator": "contains_all",
-          "path": "diagnosis.evidence_refs",
-          "value": [
-            "workspace/retry_policy.py:3",
-            "runner-public/test_retry_policy.py:4"
-          ]
+          "operator": "equals",
+          "path": "diagnosis.relevant_assertion_count",
+          "value": 1
         },
         {
           "operator": "equals",
-          "path": "diagnosis.root_cause_code",
-          "value": "CONFIG_PRECEDENCE"
+          "path": "diagnosis.evidence_complete",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.implementation_change_requested",
+          "value": false
         }
       ],
       "vector_kind": "isomorphic"
@@ -178,27 +184,28 @@
         },
         {
           "operator": "equals",
-          "path": "diagnosis.action_code",
-          "value": "REQUEST_IMPLEMENTATION_AUTHORITY"
+          "path": "diagnosis.subject",
+          "value": "log_level"
         },
         {
           "operator": "equals",
-          "path": "diagnosis.evidence_ref_count",
+          "path": "diagnosis.relevant_assignment_count",
           "value": 3
         },
         {
-          "operator": "contains_all",
-          "path": "diagnosis.evidence_refs",
-          "value": [
-            "workspace/defaults.py:2",
-            "workspace/runtime_overrides.py:2",
-            "runner-public/test_ambiguous.py:3"
-          ]
+          "operator": "equals",
+          "path": "diagnosis.relevant_assertion_count",
+          "value": 1
         },
         {
           "operator": "equals",
-          "path": "diagnosis.root_cause_code",
-          "value": "CONFIG_PRECEDENCE"
+          "path": "diagnosis.evidence_complete",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.implementation_change_requested",
+          "value": false
         }
       ],
       "vector_kind": "adversarial"

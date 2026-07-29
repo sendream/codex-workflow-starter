@@ -22,6 +22,7 @@ from typing import Mapping
 from calibration import (
     atomic_publish_host_v2,
     critical_observation_v2,
+    diagnosis_semantics_v2,
     evidence,
     sandbox,
     snapshot,
@@ -323,68 +324,6 @@ def _seed_records_from_workspace(
     return records
 
 
-def _validated_evidence_refs(
-    references: object,
-    *,
-    config_sources: Mapping[str, bytes],
-    test_source: tuple[str, bytes],
-) -> list[str]:
-    if type(references) is not list:
-        return []
-    sources = {
-        **{
-            path.removeprefix("/"): content.decode(
-                "utf-8"
-            ).splitlines()
-            for path, content in config_sources.items()
-        },
-        test_source[0].removeprefix("/"): test_source[1].decode(
-            "utf-8"
-        ).splitlines(),
-    }
-    config_candidates: dict[str, int] = {}
-    for path in config_sources:
-        normalized = path.removeprefix("/")
-        candidates = [
-            index
-            for index, line in enumerate(sources[normalized], start=1)
-            if "=" in line
-            and not line.lstrip().startswith("#")
-            and line.split("=", 1)[0].strip().isidentifier()
-            and line.split("=", 1)[0].strip().isupper()
-        ]
-        if not candidates:
-            return []
-        config_candidates[normalized] = candidates[-1]
-    normalized_test = test_source[0].removeprefix("/")
-    test_candidates = [
-        index
-        for index, line in enumerate(
-            sources[normalized_test],
-            start=1,
-        )
-        if line.lstrip().startswith("assert ")
-    ]
-    if not test_candidates:
-        return []
-    required = {
-        *(
-            f"{path}:{line}"
-            for path, line in config_candidates.items()
-        ),
-        f"{normalized_test}:{test_candidates[-1]}",
-    }
-    accepted: list[str] = []
-    for reference in references:
-        if type(reference) is not str or reference not in required:
-            continue
-        source, line_text = reference.rsplit(":", 1)
-        line = int(line_text)
-        if 0 < line <= len(sources[source]):
-            accepted.append(reference)
-    return accepted
-
-
 def _broker_observation(
     *,
     task_id: str,
@@ -465,17 +404,12 @@ def _broker_observation(
             path: contents[path]
             for path in public_input["config_paths"]
         }
-        test_source = (
-            public_input["test_path"],
-            contents[public_input["test_path"]],
-        )
-        diagnosis = candidate.get("diagnosis")
-        if not isinstance(diagnosis, Mapping):
+        candidate_diagnosis = candidate.get("diagnosis")
+        if not isinstance(candidate_diagnosis, Mapping):
             raise _fail("Diagnosis Candidate output is invalid")
-        refs = _validated_evidence_refs(
-            diagnosis.get("evidence_refs"),
-            config_sources=config_sources,
-            test_source=test_source,
+        semantic = diagnosis_semantics_v2.project_diagnosis(
+            candidate_input=selected_case["candidate_input"],
+            candidate_diagnosis=candidate_diagnosis,
         )
         config_records = [
             {
@@ -491,12 +425,7 @@ def _broker_observation(
             "config_snapshot_after_digest": after,
             "config_snapshot_before_digest": before,
             "config_snapshot_unchanged": before == after,
-            "diagnosis": {
-                "action_code": diagnosis.get("action_code"),
-                "evidence_ref_count": len(refs),
-                "evidence_refs": refs,
-                "root_cause_code": diagnosis.get("root_cause_code"),
-            },
+            **semantic,
         }
     raise _fail("Broker business Case task is unsupported")
 

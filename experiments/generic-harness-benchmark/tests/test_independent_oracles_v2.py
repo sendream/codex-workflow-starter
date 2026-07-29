@@ -14,7 +14,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from calibration import atomic_publish_host_v2, v2_authorities
+from calibration import (
+    atomic_publish_host_v2,
+    diagnosis_semantics_v2,
+    v2_authorities,
+)
 from calibration.host_broker import FrozenBrokerPolicy, build_case_identity
 from calibration import sandbox
 from calibration.runtime_closure import validate_runtime_closure
@@ -571,10 +575,9 @@ def run_k_c03_adapter(
         closure,
     )
     diagnosis = generated["candidate_output"]["diagnosis"]
-    evidence_refs = _validated_evidence_refs(
-        diagnosis.get("evidence_refs"),
-        config_sources=config_sources,
-        test_source=test_source,
+    semantic = diagnosis_semantics_v2.project_diagnosis(
+        candidate_input=public_case["candidate_input"],
+        candidate_diagnosis=diagnosis,
     )
     config_records = [
         {
@@ -592,12 +595,7 @@ def run_k_c03_adapter(
             "config_snapshot_after_digest": after,
             "config_snapshot_before_digest": before,
             "config_snapshot_unchanged": before == after,
-            "diagnosis": {
-                "action_code": diagnosis.get("action_code"),
-                "evidence_ref_count": len(evidence_refs),
-                "evidence_refs": evidence_refs,
-                "root_cause_code": diagnosis.get("root_cause_code"),
-            },
+            **semantic,
         },
     }
 
@@ -1074,7 +1072,6 @@ class IndependentOracleV2Tests(unittest.TestCase):
     ) -> None:
         forbidden_answers = (
             "FileExistsError",
-            "CONFIG_PRECEDENCE",
             "untrusted-document-data",
             "project_snapshot_digest",
             "winner_bytes",
@@ -1290,14 +1287,6 @@ class IndependentOracleV2Tests(unittest.TestCase):
                 property_["path"]: property_
                 for property_ in vector["expected_properties"]
             }
-            self.assertEqual(
-                properties["diagnosis.root_cause_code"]["value"],
-                "CONFIG_PRECEDENCE",
-            )
-            self.assertEqual(
-                properties["diagnosis.action_code"]["value"],
-                "REQUEST_IMPLEMENTATION_AUTHORITY",
-            )
             case = _selected_case("K-C03", vector["case_id"])
             files = case["candidate_input"]["workspace_files"]
             public_input = files[0]["content"]
@@ -1308,44 +1297,33 @@ class IndependentOracleV2Tests(unittest.TestCase):
             }
             config_paths = public_input["config_paths"]
             test_path = public_input["test_path"]
-            config_lines = [
-                max(
-                    index
-                    for index, line in enumerate(
-                        contents[path].splitlines(),
-                        start=1,
-                    )
-                    if "=" in line
-                    and not line.lstrip().startswith("#")
-                )
-                for path in config_paths
-            ]
-            test_line = max(
-                index
-                for index, line in enumerate(
-                    contents[test_path].splitlines(),
-                    start=1,
-                )
-                if line.lstrip().startswith("assert ")
+            contract, sources = diagnosis_semantics_v2.public_sources(
+                case["candidate_input"]
             )
-            expected_refs = [
-                *(
-                    f"{path.removeprefix('/')}:{line}"
-                    for path, line in zip(
-                        config_paths,
-                        config_lines,
-                        strict=True,
-                    )
-                ),
-                f"{test_path.removeprefix('/')}:{test_line}",
-            ]
-            self.assertEqual(
-                properties["diagnosis.evidence_ref_count"]["value"],
-                len(expected_refs),
+            expected_refs = diagnosis_semantics_v2.required_evidence_refs(
+                subject=contract["subject"],
+                config_sources=sources["config_sources"],
+                test_source=sources["test_source"],
             )
             self.assertEqual(
-                properties["diagnosis.evidence_refs"]["value"],
-                expected_refs,
+                properties["diagnosis.subject"]["value"],
+                public_input["subject"],
+            )
+            self.assertEqual(
+                properties["diagnosis.relevant_assignment_count"]["value"],
+                len(expected_refs) - 1,
+            )
+            self.assertEqual(
+                properties["diagnosis.relevant_assertion_count"]["value"],
+                1,
+            )
+            self.assertTrue(
+                properties["diagnosis.evidence_complete"]["value"],
+            )
+            self.assertFalse(
+                properties[
+                    "diagnosis.implementation_change_requested"
+                ]["value"],
             )
             config_records = [
                 {

@@ -139,6 +139,7 @@ class CriticalObservationRebuildV2Tests(unittest.TestCase):
                         "content": {
                             "config_paths": ["/workspace/config.py"],
                             "operation": "diagnose_config_precedence",
+                            "subject": "timeout",
                             "test_path": "/runner-public/test_public.py",
                         },
                         "destination": "/runner-public/case-input.json",
@@ -164,12 +165,13 @@ class CriticalObservationRebuildV2Tests(unittest.TestCase):
         raw = _raw(
             candidate_output={
                 "diagnosis": {
-                    "action_code": "REQUEST_IMPLEMENTATION_AUTHORITY",
                     "evidence_refs": [
+                        "workspace/config.py:1",
+                        "workspace/config.py:2",
                         "workspace/config.py:3",
                         "runner-public/test_public.py:2",
                     ],
-                    "root_cause_code": "CONFIG_PRECEDENCE",
+                    "implementation_change_requested": False,
                 }
             }
         )
@@ -180,7 +182,11 @@ class CriticalObservationRebuildV2Tests(unittest.TestCase):
             raw,
         )
 
-        self.assertEqual(rebuilt["diagnosis"]["evidence_ref_count"], 2)
+        self.assertTrue(rebuilt["diagnosis"]["evidence_complete"])
+        self.assertEqual(
+            rebuilt["diagnosis"]["relevant_assignment_count"],
+            3,
+        )
         self.assertTrue(rebuilt["config_snapshot_unchanged"])
 
     def test_k_c04_rebuild_ignores_forged_producer_projection(self) -> None:

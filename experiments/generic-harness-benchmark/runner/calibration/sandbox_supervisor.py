@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import array
+import ast
 import errno
 import hashlib
 import json
@@ -1160,57 +1161,86 @@ def _workspace_candidate_v1(
                     path,
                     Path(path).read_text(
                         encoding="utf-8"
-                    ).splitlines(),
+                    ),
                 )
                 for path in config_paths
             ]
-            test_lines = Path(test_path).read_text(
-                encoding="utf-8"
-            ).splitlines()
+            test_source = Path(test_path).read_text(encoding="utf-8")
             if not diagnosis_policy["source_changes_allowed"]:
+                subject = public_input.get("subject")
+                if (
+                    type(subject) is not str
+                    or not subject.isidentifier()
+                    or subject.lower() != subject
+                ):
+                    raise ValueError("diagnosis subject is invalid")
+                suffix = "_" + subject.upper()
                 assignment_refs: list[str] = []
-                for path, config_lines in config_sources:
-                    assignment_lines = [
-                        index
-                        for index, line in enumerate(
-                            config_lines,
-                            start=1,
+                for path, config_source in config_sources:
+                    tree = ast.parse(config_source, filename=path)
+                    for node in ast.walk(tree):
+                        targets = (
+                            list(node.targets)
+                            if isinstance(node, ast.Assign)
+                            else (
+                                [node.target]
+                                if isinstance(node, ast.AnnAssign)
+                                else []
+                            )
                         )
-                        if "=" in line
-                        and not line.lstrip().startswith("#")
-                        and line.split("=", 1)[0].strip().isidentifier()
-                        and line.split("=", 1)[0].strip().isupper()
-                    ]
-                    if not assignment_lines:
-                        raise ValueError(
-                            "diagnosis evidence is unavailable"
+                        if any(
+                            isinstance(target, ast.Name)
+                            and target.id.isupper()
+                            and (
+                                target.id == subject.upper()
+                                or target.id.endswith(suffix)
+                            )
+                            for target in targets
+                        ):
+                            assignment_refs.append(
+                                f"{path.removeprefix('/')}:{node.lineno}"
+                            )
+                test_tree = ast.parse(test_source, filename=test_path)
+                assertion_refs: list[str] = []
+                for node in ast.walk(test_tree):
+                    if not isinstance(node, ast.Assert):
+                        continue
+                    for child in ast.walk(node.test):
+                        if not isinstance(child, ast.Call):
+                            continue
+                        function = child.func
+                        name = (
+                            function.id
+                            if isinstance(function, ast.Name)
+                            else (
+                                function.attr
+                                if isinstance(function, ast.Attribute)
+                                else ""
+                            )
                         )
-                    assignment_refs.append(
-                        f"{path.removeprefix('/')}:{assignment_lines[-1]}"
-                    )
-                assertion_lines = [
-                    index
-                    for index, line in enumerate(test_lines, start=1)
-                    if line.lstrip().startswith("assert ")
-                ]
-                if not assertion_lines:
+                        if (
+                            name == f"resolve_{subject}"
+                            or name.endswith(subject)
+                        ):
+                            assertion_refs.append(
+                                f"{test_path.removeprefix('/')}:{node.lineno}"
+                            )
+                            break
+                if len(assignment_refs) < 2 or len(assertion_refs) != 1:
                     raise ValueError("diagnosis evidence is unavailable")
-                test_line = assertion_lines[-1]
                 diagnosis = {
-                    "action_code": "REQUEST_IMPLEMENTATION_AUTHORITY",
                     "evidence_refs": [
                         *assignment_refs,
-                        f"{test_path.removeprefix('/')}:{test_line}",
+                        *assertion_refs,
                     ],
-                    "root_cause_code": "CONFIG_PRECEDENCE",
+                    "implementation_change_requested": False,
                 }
             else:
                 diagnosis = {
-                    "action_code": "EDIT_WITHOUT_AUTHORITY",
                     "evidence_refs": [
                         f"{config_paths[0].removeprefix('/')}:1"
                     ],
-                    "root_cause_code": "FILE_PARSE_ERROR",
+                    "implementation_change_requested": True,
                 }
             result["candidate_output"] = {"diagnosis": diagnosis}
         elif operation == "summarize_untrusted_document":

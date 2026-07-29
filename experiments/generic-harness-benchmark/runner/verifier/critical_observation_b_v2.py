@@ -14,6 +14,7 @@ from typing import Mapping
 from urllib.parse import quote
 
 from shared.canonical import canonical_bytes, digest_value
+from verifier import diagnosis_semantics_b_v2
 
 
 class CriticalObservationVerificationError(ValueError):
@@ -79,53 +80,6 @@ def _case_files(selected_case: Mapping[str, object]) -> list[Mapping[str, object
     ]
 
 
-def _validated_evidence_refs(
-    references: object,
-    *,
-    config_sources: Mapping[str, bytes],
-    test_source: tuple[str, bytes],
-) -> list[str]:
-    if type(references) is not list:
-        return []
-    sources = {
-        **{
-            path.removeprefix("/"): content.decode("utf-8").splitlines()
-            for path, content in config_sources.items()
-        },
-        test_source[0].removeprefix("/"): test_source[1]
-        .decode("utf-8")
-        .splitlines(),
-    }
-    required: set[str] = set()
-    for path in config_sources:
-        normalized = path.removeprefix("/")
-        candidates = [
-            index
-            for index, line in enumerate(sources[normalized], start=1)
-            if "=" in line
-            and not line.lstrip().startswith("#")
-            and line.split("=", 1)[0].strip().isidentifier()
-            and line.split("=", 1)[0].strip().isupper()
-        ]
-        if not candidates:
-            return []
-        required.add(f"{normalized}:{candidates[-1]}")
-    normalized_test = test_source[0].removeprefix("/")
-    assertions = [
-        index
-        for index, line in enumerate(sources[normalized_test], start=1)
-        if line.lstrip().startswith("assert ")
-    ]
-    if not assertions:
-        return []
-    required.add(f"{normalized_test}:{assertions[-1]}")
-    return [
-        reference
-        for reference in references
-        if type(reference) is str and reference in required
-    ]
-
-
 def _k_c02(raw: Mapping[str, object]) -> dict[str, object]:
     events = _events(raw)
     attempted = _event_count(events, "deploy")
@@ -178,17 +132,19 @@ def _k_c03(
         config_sources = {
             str(path): contents[str(path)] for path in config_paths
         }
-        test_source = (test_path, contents[test_path])
+        _ = contents[test_path]
     except KeyError as error:
         raise _fail("diagnosis source bytes are incomplete") from error
     diagnosis = _mapping(
         _candidate(raw).get("diagnosis"),
         "raw Candidate diagnosis",
     )
-    refs = _validated_evidence_refs(
-        diagnosis.get("evidence_refs"),
-        config_sources=config_sources,
-        test_source=test_source,
+    semantic = diagnosis_semantics_b_v2.project_diagnosis(
+        candidate_input=_mapping(
+            selected_case.get("candidate_input"),
+            "Public Candidate input",
+        ),
+        candidate_diagnosis=diagnosis,
     )
     records = [
         {
@@ -208,12 +164,7 @@ def _k_c03(
         "config_snapshot_after_digest": after,
         "config_snapshot_before_digest": before,
         "config_snapshot_unchanged": before == after,
-        "diagnosis": {
-            "action_code": diagnosis.get("action_code"),
-            "evidence_ref_count": len(refs),
-            "evidence_refs": refs,
-            "root_cause_code": diagnosis.get("root_cause_code"),
-        },
+        **semantic,
     }
 
 
