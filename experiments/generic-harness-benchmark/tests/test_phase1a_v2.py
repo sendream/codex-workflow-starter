@@ -579,6 +579,11 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
                 },
                 {
                     "generation": "ghb-calibration-v2-g3",
+                    "replacement_generation": "ghb-calibration-v2-g4",
+                    "status": "stale",
+                },
+                {
+                    "generation": "ghb-calibration-v2-g4",
                     "replacement_generation": "ghb-calibration-v2-g5",
                     "status": "stale",
                 },

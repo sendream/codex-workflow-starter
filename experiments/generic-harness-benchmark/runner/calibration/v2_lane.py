@@ -1018,6 +1018,7 @@ def _freeze_phase1a_authorities(v2_root: Path) -> _Phase1AAuthorities:
     v2 = revoked.get("ghb-calibration-v2")
     g2 = revoked.get("ghb-calibration-v2-g2")
     g3 = revoked.get("ghb-calibration-v2-g3")
+    g4 = revoked.get("ghb-calibration-v2-g4")
     if (
         v1 is None
         or v1.status != "revoked"
@@ -1030,7 +1031,10 @@ def _freeze_phase1a_authorities(v2_root: Path) -> _Phase1AAuthorities:
         or g2.replacement_generation != "ghb-calibration-v2-g3"
         or g3 is None
         or g3.status != "stale"
-        or g3.replacement_generation != _GENERATION
+        or g3.replacement_generation != "ghb-calibration-v2-g4"
+        or g4 is None
+        or g4.status != "stale"
+        or g4.replacement_generation != _GENERATION
     ):
         raise _fail("Generation revocation transition is not frozen")
     revocations = {
@@ -1055,6 +1059,11 @@ def _freeze_phase1a_authorities(v2_root: Path) -> _Phase1AAuthorities:
                 "generation": g3.revoked_generation,
                 "status": g3.status,
                 "replacement_generation": g3.replacement_generation,
+            },
+            {
+                "generation": g4.revoked_generation,
+                "status": g4.status,
+                "replacement_generation": g4.replacement_generation,
             },
             {
                 "generation": _GENERATION,
