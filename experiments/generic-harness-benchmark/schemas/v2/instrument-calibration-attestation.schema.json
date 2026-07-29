@@ -16,7 +16,7 @@
     "generation": {"const": "ghb-calibration-v2-g5"},
     "suite_manifest_digest": {"$ref": "#/$defs/digest"},
     "generation_index_name": {
-      "const": "generation--b83a55f8acfe6372c1496da664f5598479ae5c4686175e28cb6db40dde4b1216--index.json"
+      "const": "generation--0eda3b8e497667c15d34e7c2a720773f42db9cbbdf8f2ff0b3ef9e5d2e10613b--index.json"
     },
     "generation_index_digest": {"$ref": "#/$defs/digest"},
     "verified_closure_digest": {"$ref": "#/$defs/digest"},

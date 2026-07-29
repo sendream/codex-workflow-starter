@@ -388,7 +388,7 @@ _SCHEMA_DIGESTS = {
         "sha256:2088e056a50a29339b01f8cebf2d49768e958ee89ca6245320b5a074f1115715"
     ),
     "instrument-calibration-attestation": (
-        "sha256:22121d7e9a5297b3578391ff1a2b0a5fc6d464d54a69383a2d0db78a9da6fd2f"
+        "sha256:6165641cbf4739088f22ed048ed935fcb45b78b930a198a384d3423fb2e911f7"
     ),
 }
 _REVOCATION_FIELDS = frozenset({"registry_version", "records"})
