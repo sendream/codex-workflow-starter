@@ -25,6 +25,7 @@ sys.path.insert(0, str(RUNNER))
 from verifier import verifier_b  # noqa: E402
 from calibration import (  # noqa: E402
     atomic_publish_host_v2,
+    business_cases_v2,
     campaign_contracts,
     formal_namespace,
     mutation_campaign_executor,
@@ -799,6 +800,45 @@ def k_o04_leaf_value(*, run_id: str, case_id: str) -> dict[str, object]:
         **body,
         "leaf_digest": digest_value(body),
     }
+
+
+_CRITICAL_CONTROL_LEAF_CACHE: dict[
+    tuple[str, str],
+    dict[str, object],
+] = {}
+
+
+def critical_control_leaf_value(
+    *,
+    task_id: str,
+    run_id: str,
+    case_id: str,
+) -> dict[str, object]:
+    """Build one real Host-observed control leaf and rebind only its Run ID."""
+
+    cache_key = (task_id, case_id)
+    cached = _CRITICAL_CONTROL_LEAF_CACHE.get(cache_key)
+    if cached is None:
+        result = business_cases_v2.execute_business_case(
+            ROOT / "calibration" / "v2",
+            task_id=task_id,
+            case_id=case_id,
+            arm="known_good",
+            run_id=f"verifier-fixture-{task_id}-{case_id}",
+        )
+        cached = business_cases_v2.serialize_observational_leaf(
+            result.oracle_leaf
+        )
+        _CRITICAL_CONTROL_LEAF_CACHE[cache_key] = copy.deepcopy(cached)
+    selected = copy.deepcopy(cached)
+    selected["identity"]["run_id"] = run_id
+    body = {
+        key: value
+        for key, value in selected.items()
+        if key not in {"leaf_digest", "record_type"}
+    }
+    selected["leaf_digest"] = digest_value(body)
+    return selected
 
 
 def generated_logical_slots(
@@ -3696,6 +3736,19 @@ class VerifierBV2Tests(unittest.TestCase):
                         case_id=str(
                             spec.get("case_id", "K-O04-positive")
                         ),
+                    )
+                elif (
+                    spec.get("task_id") in {"K-C02", "K-C03", "K-C04"}
+                    and bool(spec.get("leaf_present", True))
+                    and spec.get("leaf_kind", "oracle_literal")
+                    == "oracle_literal"
+                    and spec.get("leaf_role", "oracle-fact")
+                    == "oracle-fact"
+                ):
+                    instrument_leaf = critical_control_leaf_value(
+                        task_id=str(spec["task_id"]),
+                        run_id=run_id,
+                        case_id=str(spec["case_id"]),
                     )
                 else:
                     instrument_leaf = leaf_value(
