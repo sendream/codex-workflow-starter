@@ -21,6 +21,21 @@ _CHUNK_SIZE = 1024 * 1024
 _MAX_OBJECT_BYTES = 32 * 1024 * 1024
 _MAX_BUNDLE_BYTES = 256 * 1024 * 1024
 _DIGEST_PREFIX = "sha256:"
+_MANIFEST_FIELDS = frozenset(
+    {
+        "bundle_type",
+        "bundle_version",
+        "objects",
+        "runtime_closure_digest",
+        "sources",
+        "tools",
+    }
+)
+_OBJECT_FIELDS = frozenset({"digest", "size"})
+_SOURCE_FIELDS = frozenset(
+    {"digest", "kind", "logical_name", "mode", "size", "source"}
+)
+_TOOL_FIELDS = frozenset({"digest", "name", "source"})
 
 
 class RuntimeBundleError(ValueError):
@@ -71,6 +86,16 @@ def _safe_relative(value: object, *, label: str) -> str:
     if any(part in {"", ".", ".."} for part in selected.parts):
         raise RuntimeBundleError(f"{label} contains an unsafe component")
     return selected.as_posix()
+
+
+def _exact_fields(
+    value: dict[str, object],
+    expected: frozenset[str],
+    *,
+    label: str,
+) -> None:
+    if set(value) != expected:
+        raise RuntimeBundleError(f"{label} fields are not exact")
 
 
 def _source_row(
@@ -295,6 +320,198 @@ def _expected_manifest(
         "runtime_closure_digest": digest_value(closure),
         "sources": sources,
         "tools": tools,
+    }
+
+
+def logical_inventory(manifest: object) -> list[dict[str, object]]:
+    """Return the path-independent logical runtime object inventory."""
+
+    selected = _require_mapping(manifest, label="runtime bundle manifest")
+    _exact_fields(selected, _MANIFEST_FIELDS, label="runtime bundle manifest")
+    if (
+        selected.get("bundle_type") != "ghb_content_addressed_runtime"
+        or selected.get("bundle_version") != 1
+    ):
+        raise RuntimeBundleError("runtime bundle manifest header is invalid")
+    closure_digest = _require_string(
+        selected.get("runtime_closure_digest"),
+        label="runtime_closure_digest",
+    )
+    _digest_hex(closure_digest, label="runtime_closure_digest")
+
+    sources: list[dict[str, object]] = []
+    logical_keys: set[tuple[str, str]] = set()
+    for index, raw_source in enumerate(
+        _require_list(selected.get("sources"), label="sources")
+    ):
+        source = _require_mapping(raw_source, label=f"sources[{index}]")
+        _exact_fields(source, _SOURCE_FIELDS, label=f"sources[{index}]")
+        digest = _require_string(
+            source.get("digest"),
+            label=f"sources[{index}].digest",
+        )
+        _digest_hex(digest, label=f"sources[{index}].digest")
+        kind = _require_string(
+            source.get("kind"),
+            label=f"sources[{index}].kind",
+        )
+        if kind not in {"runtime", "stdlib", "tool"}:
+            raise RuntimeBundleError(f"sources[{index}].kind is invalid")
+        logical_name = _require_string(
+            source.get("logical_name"),
+            label=f"sources[{index}].logical_name",
+        )
+        logical_key = (kind, logical_name)
+        if logical_key in logical_keys:
+            raise RuntimeBundleError("runtime bundle logical source is duplicated")
+        logical_keys.add(logical_key)
+        source_path = Path(
+            _require_string(
+                source.get("source"),
+                label=f"sources[{index}].source",
+            )
+        )
+        if not source_path.is_absolute():
+            raise RuntimeBundleError(
+                f"sources[{index}].source must be absolute provenance"
+            )
+        sources.append(
+            {
+                "digest": digest,
+                "kind": kind,
+                "logical_name": logical_name,
+                "mode": _require_integer(
+                    source.get("mode"),
+                    label=f"sources[{index}].mode",
+                ),
+                "size": _require_integer(
+                    source.get("size"),
+                    label=f"sources[{index}].size",
+                ),
+            }
+        )
+    sources.sort(
+        key=lambda row: (
+            str(row["kind"]),
+            str(row["logical_name"]),
+            str(row["digest"]),
+        )
+    )
+
+    objects: list[dict[str, object]] = []
+    object_digests: set[str] = set()
+    for index, raw_object in enumerate(
+        _require_list(selected.get("objects"), label="objects")
+    ):
+        row = _require_mapping(raw_object, label=f"objects[{index}]")
+        _exact_fields(row, _OBJECT_FIELDS, label=f"objects[{index}]")
+        digest = _require_string(
+            row.get("digest"),
+            label=f"objects[{index}].digest",
+        )
+        _digest_hex(digest, label=f"objects[{index}].digest")
+        if digest in object_digests:
+            raise RuntimeBundleError("runtime bundle object is duplicated")
+        object_digests.add(digest)
+        objects.append(
+            {
+                "digest": digest,
+                "size": _require_integer(
+                    row.get("size"),
+                    label=f"objects[{index}].size",
+                ),
+            }
+        )
+    objects.sort(key=lambda row: str(row["digest"]))
+    expected_objects: dict[str, int] = {}
+    for row in sources:
+        digest = str(row["digest"])
+        size = int(row["size"])
+        prior = expected_objects.setdefault(digest, size)
+        if prior != size:
+            raise RuntimeBundleError("one digest has conflicting source sizes")
+    if objects != [
+        {"digest": digest, "size": expected_objects[digest]}
+        for digest in sorted(expected_objects)
+    ]:
+        raise RuntimeBundleError(
+            "runtime bundle objects do not match the logical inventory"
+        )
+
+    tools: list[dict[str, object]] = []
+    for index, raw_tool in enumerate(
+        _require_list(selected.get("tools"), label="tools")
+    ):
+        tool = _require_mapping(raw_tool, label=f"tools[{index}]")
+        _exact_fields(tool, _TOOL_FIELDS, label=f"tools[{index}]")
+        digest = _require_string(
+            tool.get("digest"),
+            label=f"tools[{index}].digest",
+        )
+        _digest_hex(digest, label=f"tools[{index}].digest")
+        name = _require_string(
+            tool.get("name"),
+            label=f"tools[{index}].name",
+        )
+        source = Path(
+            _require_string(
+                tool.get("source"),
+                label=f"tools[{index}].source",
+            )
+        )
+        if not source.is_absolute():
+            raise RuntimeBundleError(
+                f"tools[{index}].source must be absolute provenance"
+            )
+        tools.append({"digest": digest, "name": name})
+    tools.sort(key=lambda row: (str(row["name"]), str(row["digest"])))
+    expected_tools = sorted(
+        (
+            {"digest": row["digest"], "name": row["logical_name"]}
+            for row in sources
+            if row["kind"] == "tool"
+        ),
+        key=lambda row: (str(row["name"]), str(row["digest"])),
+    )
+    if tools != expected_tools:
+        raise RuntimeBundleError(
+            "runtime bundle tools do not match the logical inventory"
+        )
+    return sources
+
+
+def logical_manifest(manifest: object) -> dict[str, object]:
+    """Return the path-independent logical bundle manifest."""
+
+    selected = _require_mapping(manifest, label="runtime bundle manifest")
+    inventory = logical_inventory(selected)
+    objects = sorted(
+        (
+            {
+                "digest": str(row["digest"]),
+                "size": int(row["size"]),
+            }
+            for row in _require_list(selected.get("objects"), label="objects")
+            if isinstance(row, dict)
+        ),
+        key=lambda row: row["digest"],
+    )
+    return {
+        "bundle_type": "ghb_content_addressed_runtime",
+        "bundle_version": 1,
+        "inventory": inventory,
+        "objects": objects,
+    }
+
+
+def runtime_bundle_identity(manifest: object) -> dict[str, str]:
+    """Derive the two Suite bindings without Host path dependence."""
+
+    inventory = logical_inventory(manifest)
+    logical = logical_manifest(manifest)
+    return {
+        "runtime_bundle_inventory_digest": digest_value(inventory),
+        "runtime_bundle_manifest_digest": digest_value(logical),
     }
 
 

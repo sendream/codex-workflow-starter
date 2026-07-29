@@ -1055,6 +1055,12 @@ def _capacity_manifest(
         authority_tree_digest=digest_value(authority),
         authority_digests=authority,
         runtime_closure_digest=source_digests["sandbox_contract"],
+        runtime_bundle_manifest_digest=digest_value(
+            {"capacity_authority": "runtime_bundle_manifest"}
+        ),
+        runtime_bundle_inventory_digest=digest_value(
+            {"capacity_authority": "runtime_bundle_inventory"}
+        ),
         schema_family_digest=digest_value(
             {"capacity_authority": "schema_family"}
         ),
