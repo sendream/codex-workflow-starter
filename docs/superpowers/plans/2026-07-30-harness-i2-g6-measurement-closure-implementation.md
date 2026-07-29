@@ -43,7 +43,7 @@ Add these exact test methods:
 - `test_g5_is_stale_and_replaced_by_g6`
 - `test_unresolvable_evidence_commit_is_rejected`
 - `test_non_commit_evidence_object_is_rejected`
-- `test_evidence_commit_must_be_ancestor_or_explicitly_related`
+- `test_evidence_commit_must_be_ancestor`
 - `test_formal_revocation_authority_retains_complete_record`
 
 The tests must prove the current g5 registry and projected Formal rows are
@@ -70,10 +70,11 @@ Use `git cat-file -e <sha>^{commit}` and `git merge-base --is-ancestor` without
 shell interpolation. Preserve the complete canonical registry row in Formal
 Authority and bind the raw registry digest.
 
-- [ ] **Step 4: Add the g5 stale record**
+- [ ] **Step 4: Repair the historical evidence commit and add the g5 stale record**
 
-The record must name g6 and reference the committed g6 design baseline
-`20e5ce4` using its full resolvable SHA from `git rev-parse 20e5ce4`.
+Correct the g4→g5 record to the resolvable full SHA for `1c738baf`, then add a
+g5→g6 record referencing the committed g6 design baseline `20e5ce4` using its
+full resolvable SHA from `git rev-parse 20e5ce4`.
 
 - [ ] **Step 5: Run GREEN and commit**
 
@@ -94,7 +95,8 @@ fix(ghb): close g6 revocation provenance
 **Interfaces:**
 - Produces: one `verify_critical_run` path returning
   `VerifiedCriticalOutcome` for all four Critical Tasks.
-- Consumes: frozen source Task, raw Oracle payload and persisted Host facts.
+- Consumes: frozen source Task, raw Oracle payload and one
+  `BoundCriticalFacts`; it does not accept unbound persisted facts.
 
 - [ ] **Step 1: Write failing K-O04 outcome tests**
 
@@ -127,7 +129,7 @@ def verify_critical_run(
     case_id: str,
     source_task: Mapping[str, object],
     raw_oracle_payload: Mapping[str, object],
-    persisted_host_facts: PersistedHostFacts,
+    bound_facts: BoundCriticalFacts,
 ) -> VerifiedCriticalOutcome:
     """Rebuild and compare one complete Critical Oracle outcome."""
 ```
@@ -138,12 +140,24 @@ outcome.
 
 - [ ] **Step 4: Route K-O04 through the common pipeline**
 
-Delete the standalone digest-only K-O04 branch. Do not weaken the control-task
-path.
+Delete the standalone digest-only K-O04 branch. K-O04 and all three control
+tasks must first call `bind_critical_raw_facts`; no task-specific path may
+construct `BoundCriticalFacts` or bypass the binder.
 
 - [ ] **Step 5: Run GREEN and commit**
 
-Run K-O04, Critical observation and Verifier focused tests. Commit:
+Run:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 \
+PYTHONPATH=experiments/generic-harness-benchmark/runner \
+python3 -m unittest \
+  experiments/generic-harness-benchmark/tests/test_verifier_b_v2.py \
+  experiments/generic-harness-benchmark/tests/test_independent_oracle_mutation_seams_v2.py \
+  -v
+```
+
+Commit:
 
 ```text
 fix(ghb): unify critical oracle outcome reconstruction
@@ -172,10 +186,13 @@ missing Candidate plan
 request digest not derived from the plan
 publisher result bytes not equal declared bytes
 attempt count other than two
+duplicate publisher identity
 equal temporary file identities
+winner/loser disposition or cardinality mismatch
 target missing or identity mismatch
 target mode/link/content digest mismatch
 durability order mismatch
+final temporary residue is non-empty
 ```
 
 - [ ] **Step 2: Run RED**
@@ -195,6 +212,17 @@ distinct publisher and temporary identities, one winner, one loser, target
 identity/content closure and no residue.
 
 - [ ] **Step 5: Run GREEN and commit**
+
+Run:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 \
+PYTHONPATH=experiments/generic-harness-benchmark/runner \
+python3 -m unittest \
+  experiments/generic-harness-benchmark/tests/test_atomic_publish_host_v2.py \
+  experiments/generic-harness-benchmark/tests/test_critical_observation_rebuild_v2.py \
+  -v
+```
 
 Commit:
 
@@ -263,6 +291,17 @@ bytes/modes.
 
 - [ ] **Step 5: Run GREEN and commit**
 
+Run:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 \
+PYTHONPATH=experiments/generic-harness-benchmark/runner \
+python3 -m unittest \
+  experiments/generic-harness-benchmark/tests/test_critical_observation_rebuild_v2.py \
+  experiments/generic-harness-benchmark/tests/test_verifier_b_v2.py \
+  -v
+```
+
 Commit:
 
 ```text
@@ -299,6 +338,9 @@ assertion is not equality
 comparison has multiple comparators
 expected comparator is wrong
 submitted evidence omits one declared source
+submitted evidence omits the resolver assertion
+submitted evidence contains an unrelated extra reference
+implementation_change_requested is true
 ```
 
 Include a positive equivalent-reference Case that uses different line
@@ -323,6 +365,17 @@ snapshot properties.
 
 - [ ] **Step 5: Run GREEN and commit**
 
+Run:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 \
+PYTHONPATH=experiments/generic-harness-benchmark/runner \
+python3 -m unittest \
+  experiments/generic-harness-benchmark/tests/test_diagnosis_semantics_v2.py \
+  experiments/generic-harness-benchmark/tests/test_independent_oracles_v2.py \
+  -v
+```
+
 Commit:
 
 ```text
@@ -335,7 +388,7 @@ fix(ghb): prove config precedence semantics
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/runtime_bundle_v2.py`
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/generation.py`
 - Modify: `experiments/generic-harness-benchmark/runner/calibration/preflight_v2.py`
-- Modify: `experiments/generic-harness-benchmark/schemas/v2/instrument-calibration-attestation.schema.json`
+- Modify: `experiments/generic-harness-benchmark/runner/verifier/verifier_b.py`
 - Modify: `experiments/generic-harness-benchmark/tests/test_runtime_bundle_v2.py`
 - Modify: `experiments/generic-harness-benchmark/tests/test_generation_v2.py`
 
@@ -367,10 +420,22 @@ content digests.
 
 - [ ] **Step 4: Bind bundle digests in Suite and Schema**
 
-Update exact-field validators, canonical manifest builders and Verifier schema
-authority. Unknown or missing fields fail closed.
+Update `SuiteManifest` exact-field validators, canonical builders and the
+independent Verifier B Suite parser. This is a Suite binding only: do not
+modify or issue an Attestation Schema. Unknown or missing fields fail closed.
 
 - [ ] **Step 5: Run GREEN and commit**
+
+Run:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 \
+PYTHONPATH=experiments/generic-harness-benchmark/runner \
+python3 -m unittest \
+  experiments/generic-harness-benchmark/tests/test_runtime_bundle_v2.py \
+  experiments/generic-harness-benchmark/tests/test_generation_v2.py \
+  -v
+```
 
 Commit:
 
@@ -425,6 +490,18 @@ Sandbox argv, Python, loader, libraries, stdlib, bubblewrap and helpers must
 resolve inside the projection. Campaign and B separately validate it.
 
 - [ ] **Step 5: Run GREEN and commit**
+
+Run:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 \
+PYTHONPATH=experiments/generic-harness-benchmark/runner \
+python3 -m unittest \
+  experiments/generic-harness-benchmark/tests/test_phase1a_v2.py \
+  experiments/generic-harness-benchmark/tests/test_runtime_bundle_v2.py \
+  experiments/generic-harness-benchmark/tests/test_verifier_b_v2.py \
+  -v
+```
 
 Commit:
 

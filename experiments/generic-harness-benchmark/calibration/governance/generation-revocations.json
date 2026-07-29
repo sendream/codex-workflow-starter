@@ -47,7 +47,7 @@
       "status": "stale"
     },
     {
-      "evidence_commit": "1c738ba6037d62b4fa5455e4818019ff0e288880",
+      "evidence_commit": "1c738baf2daec3ebf4a5a60a8b9b389f079519b6",
       "issuer_identity": "codex-workflow-local-governance",
       "reason_codes": [
         "independent_i2_construct_and_replay_failure"
@@ -55,6 +55,17 @@
       "record_type": "calibration_generation_revocation",
       "replacement_generation": "ghb-calibration-v2-g5",
       "revoked_generation": "ghb-calibration-v2-g4",
+      "status": "stale"
+    },
+    {
+      "evidence_commit": "20e5ce4bc9f05e1286305a15733031d90bfede80",
+      "issuer_identity": "codex-workflow-local-governance",
+      "reason_codes": [
+        "i2_measurement_language_and_runtime_binding_failure"
+      ],
+      "record_type": "calibration_generation_revocation",
+      "replacement_generation": "ghb-calibration-v2-g6",
+      "revoked_generation": "ghb-calibration-v2-g5",
       "status": "stale"
     }
   ],

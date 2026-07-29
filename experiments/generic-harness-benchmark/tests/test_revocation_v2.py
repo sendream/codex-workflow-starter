@@ -28,6 +28,9 @@ from calibration.deterministic import run_episode  # noqa: E402
 from calibration.revocation import GenerationRevoked  # noqa: E402
 
 
+G6_DESIGN_COMMIT = "20e5ce4bc9f05e1286305a15733031d90bfede80"
+
+
 REVOCATION_REGISTRY = {
     "records": [
         {
@@ -77,7 +80,7 @@ REVOCATION_REGISTRY = {
             "status": "stale",
         },
         {
-            "evidence_commit": "1c738ba6037d62b4fa5455e4818019ff0e288880",
+            "evidence_commit": "1c738baf2daec3ebf4a5a60a8b9b389f079519b6",
             "issuer_identity": "codex-workflow-local-governance",
             "reason_codes": [
                 "independent_i2_construct_and_replay_failure"
@@ -85,6 +88,17 @@ REVOCATION_REGISTRY = {
             "record_type": "calibration_generation_revocation",
             "replacement_generation": "ghb-calibration-v2-g5",
             "revoked_generation": "ghb-calibration-v2-g4",
+            "status": "stale",
+        },
+        {
+            "evidence_commit": G6_DESIGN_COMMIT,
+            "issuer_identity": "codex-workflow-local-governance",
+            "reason_codes": [
+                "i2_measurement_language_and_runtime_binding_failure"
+            ],
+            "record_type": "calibration_generation_revocation",
+            "replacement_generation": "ghb-calibration-v2-g6",
+            "revoked_generation": "ghb-calibration-v2-g5",
             "status": "stale",
         },
     ],
@@ -145,6 +159,7 @@ class RevocationV2Tests(unittest.TestCase):
                 "ghb-calibration-v2-g2",
                 "ghb-calibration-v2-g3",
                 "ghb-calibration-v2-g4",
+                "ghb-calibration-v2-g5",
             },
         )
         record = records["ghb-calibration-v1"]
@@ -206,6 +221,114 @@ class RevocationV2Tests(unittest.TestCase):
             rejected.reason_codes,
             ("independent_i2_construct_and_replay_failure",),
         )
+        g5 = records["ghb-calibration-v2-g5"]
+        self.assertEqual(g5.status, "stale")
+        self.assertEqual(
+            g5.replacement_generation,
+            "ghb-calibration-v2-g6",
+        )
+        self.assertEqual(g5.evidence_commit, G6_DESIGN_COMMIT)
+        self.assertEqual(
+            g5.issuer_identity,
+            "codex-workflow-local-governance",
+        )
+
+    def test_g5_is_stale_and_replaced_by_g6(self) -> None:
+        revocation = importlib.import_module("calibration.revocation")
+
+        records = revocation.load_revocations(self.source_root)
+
+        self.assertEqual(
+            records["ghb-calibration-v2-g5"].replacement_generation,
+            "ghb-calibration-v2-g6",
+        )
+        revocation.require_generation_active(
+            "ghb-calibration-v2-g6",
+            purpose="phase1a-v2-hardening",
+            source_root=self.source_root,
+        )
+        with self.assertRaises(revocation.GenerationRevoked):
+            revocation.require_generation_active(
+                "ghb-calibration-v2-g5",
+                purpose="phase1a-v2-hardening",
+                source_root=self.source_root,
+            )
+
+    def test_unresolvable_evidence_commit_is_rejected(self) -> None:
+        revocation = importlib.import_module("calibration.revocation")
+
+        with self.assertRaises(revocation.RevocationContractError):
+            revocation.verify_evidence_commit(
+                SOURCE_ROOT.parents[1],
+                "0" * 40,
+                G6_DESIGN_COMMIT,
+            )
+
+    def test_non_commit_evidence_object_is_rejected(self) -> None:
+        revocation = importlib.import_module("calibration.revocation")
+        blob = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(SOURCE_ROOT.parents[1]),
+                "rev-parse",
+                "HEAD:task_plan.md",
+            ],
+            check=True,
+            text=True,
+            stdout=subprocess.PIPE,
+        ).stdout.strip()
+
+        with self.assertRaises(revocation.RevocationContractError):
+            revocation.verify_evidence_commit(
+                SOURCE_ROOT.parents[1],
+                blob,
+                G6_DESIGN_COMMIT,
+            )
+
+    def test_evidence_commit_must_be_ancestor_or_explicitly_related(self) -> None:
+        revocation = importlib.import_module("calibration.revocation")
+        head = subprocess.run(
+            ["git", "-C", str(SOURCE_ROOT.parents[1]), "rev-parse", "HEAD"],
+            check=True,
+            text=True,
+            stdout=subprocess.PIPE,
+        ).stdout.strip()
+
+        with self.assertRaises(revocation.RevocationContractError):
+            revocation.verify_evidence_commit(
+                SOURCE_ROOT.parents[1],
+                head,
+                G6_DESIGN_COMMIT,
+            )
+
+    def test_formal_revocation_authority_retains_complete_record(self) -> None:
+        revocation = importlib.import_module("calibration.revocation")
+
+        authority = revocation.project_revocation_authority(
+            self.source_root,
+            active_generation="ghb-calibration-v2-g6",
+        )
+
+        self.assertEqual(
+            set(authority),
+            {
+                "active_generation",
+                "records",
+                "registry_digest",
+                "registry_version",
+            },
+        )
+        self.assertEqual(
+            authority["registry_digest"],
+            digest_value(REVOCATION_REGISTRY),
+        )
+        g5 = next(
+            row
+            for row in authority["records"]
+            if row["revoked_generation"] == "ghb-calibration-v2-g5"
+        )
+        self.assertEqual(g5, REVOCATION_REGISTRY["records"][-1])
 
     def test_parser_rejects_unknown_keys_and_producer_digests(self) -> None:
         revocation = importlib.import_module("calibration.revocation")
@@ -241,7 +364,7 @@ class RevocationV2Tests(unittest.TestCase):
     def test_active_generation_is_allowed_and_revoked_generation_has_a_stable_report(self) -> None:
         revocation = importlib.import_module("calibration.revocation")
         revocation.require_generation_active(
-            "ghb-calibration-v2-g5",
+            "ghb-calibration-v2-g6",
             purpose="phase1a",
             source_root=self.source_root,
         )
@@ -252,6 +375,7 @@ class RevocationV2Tests(unittest.TestCase):
             "ghb-calibration-v2-g2",
             "ghb-calibration-v2-g3",
             "ghb-calibration-v2-g4",
+            "ghb-calibration-v2-g5",
         ):
             with self.subTest(generation=inactive_generation):
                 with self.assertRaises(revocation.GenerationRevoked):

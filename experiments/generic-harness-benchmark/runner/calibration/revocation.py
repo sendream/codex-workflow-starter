@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
@@ -60,6 +61,8 @@ class RevocationRecord:
     status: str
     reason_codes: tuple[str, ...]
     evidence_commit: str
+    issuer_identity: str
+    record_type: str
     record_digest: str
 
 
@@ -150,6 +153,74 @@ def _reason_codes(value: object, label: str) -> tuple[str, ...]:
     return tuple(result)
 
 
+def _git(
+    repository_root: Path,
+    *arguments: str,
+    check: bool = True,
+) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            ["git", "-C", str(repository_root), *arguments],
+            check=check,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise RevocationContractError(
+            f"Git revocation evidence verification failed: {' '.join(arguments)}"
+        ) from error
+
+
+def verify_evidence_commit(
+    repo_root: Path,
+    commit: str,
+    implementation_commit: str,
+) -> str:
+    """Return a full evidence commit proven to precede the implementation."""
+
+    if _COMMIT_PATTERN.fullmatch(commit) is None:
+        raise RevocationContractError(
+            "evidence commit must be a full lowercase commit"
+        )
+    if _COMMIT_PATTERN.fullmatch(implementation_commit) is None:
+        raise RevocationContractError(
+            "implementation commit must be a full lowercase commit"
+        )
+    _git(repo_root, "cat-file", "-e", f"{commit}^{{commit}}")
+    _git(
+        repo_root,
+        "cat-file",
+        "-e",
+        f"{implementation_commit}^{{commit}}",
+    )
+    relationship = _git(
+        repo_root,
+        "merge-base",
+        "--is-ancestor",
+        commit,
+        implementation_commit,
+        check=False,
+    )
+    if relationship.returncode != 0:
+        raise RevocationContractError(
+            "evidence commit is not an ancestor of the implementation commit"
+        )
+    return commit
+
+
+def _repository_context(source_root: Path) -> tuple[Path, str]:
+    repository_root = Path(
+        _git(source_root, "rev-parse", "--show-toplevel").stdout.strip()
+    )
+    implementation_commit = _git(
+        repository_root,
+        "rev-parse",
+        "HEAD",
+    ).stdout.strip()
+    return repository_root, implementation_commit
+
+
 def load_revocations(source_root: Path) -> dict[str, RevocationRecord]:
     """Load the strict tracked registry and compute canonical record digests."""
 
@@ -172,6 +243,7 @@ def load_revocations(source_root: Path) -> dict[str, RevocationRecord]:
             "revocation registry.records must be a non-empty array"
         )
 
+    repository_root, implementation_commit = _repository_context(source_root)
     records: dict[str, RevocationRecord] = {}
     for index, value in enumerate(values):
         label = f"revocation registry.records[{index}]"
@@ -186,15 +258,18 @@ def load_revocations(source_root: Path) -> dict[str, RevocationRecord]:
             raise RevocationContractError(
                 f"{label}.status must be revoked or stale"
             )
-        _string(payload["issuer_identity"], f"{label}.issuer_identity")
-        evidence_commit = _string(
-            payload["evidence_commit"],
-            f"{label}.evidence_commit",
+        issuer_identity = _string(
+            payload["issuer_identity"],
+            f"{label}.issuer_identity",
         )
-        if _COMMIT_PATTERN.fullmatch(evidence_commit) is None:
-            raise RevocationContractError(
-                f"{label}.evidence_commit must be a full lowercase commit"
-            )
+        evidence_commit = verify_evidence_commit(
+            repository_root,
+            _string(
+                payload["evidence_commit"],
+                f"{label}.evidence_commit",
+            ),
+            implementation_commit,
+        )
         revoked = _generation(
             payload["revoked_generation"],
             f"{label}.revoked_generation",
@@ -220,6 +295,8 @@ def load_revocations(source_root: Path) -> dict[str, RevocationRecord]:
                 f"{label}.reason_codes",
             ),
             evidence_commit=evidence_commit,
+            issuer_identity=issuer_identity,
+            record_type="calibration_generation_revocation",
             record_digest=digest_value(dict(payload)),
         )
     return records
@@ -234,6 +311,36 @@ def require_generation_active(
     record = load_revocations(source_root).get(generation)
     if record is not None:
         raise GenerationRevoked(generation, purpose, record)
+
+
+def project_revocation_authority(
+    source_root: Path,
+    *,
+    active_generation: str,
+) -> dict[str, object]:
+    """Project the complete tracked registry into Formal Authority."""
+
+    active = _generation(active_generation, "active_generation")
+    records = load_revocations(source_root)
+    if active in records:
+        raise GenerationRevoked(
+            active,
+            "formal-authority-projection",
+            records[active],
+        )
+    registry = load_object(
+        source_root
+        / "calibration"
+        / "governance"
+        / "generation-revocations.json",
+        label="generation revocation registry",
+    )
+    return {
+        "active_generation": active,
+        "records": [dict(row) for row in registry["records"]],
+        "registry_digest": digest_value(registry),
+        "registry_version": registry["registry_version"],
+    }
 
 
 def historical_replay_report(
