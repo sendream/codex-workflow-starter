@@ -828,7 +828,7 @@ def critical_control_leaf_value(
                 case_id=case_id,
                 arm="known_good",
                 run_id=f"verifier-fixture-{task_id}-{case_id}",
-                snapshot_root=Path(temporary),
+                snapshot_root=Path(temporary) / "snapshot",
             )
         cached = business_cases_v2.serialize_observational_leaf(
             result.oracle_leaf
