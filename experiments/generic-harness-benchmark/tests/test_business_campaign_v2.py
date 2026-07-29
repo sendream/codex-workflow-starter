@@ -38,7 +38,7 @@ class BusinessCampaignV2Tests(unittest.TestCase):
         predicate_bindings = predicates.registry_bindings()
         predicate_registry = {
             "schema_version": 2,
-            "suite_generation": "ghb-calibration-v2-g4",
+            "suite_generation": "ghb-calibration-v2-g5",
             "predicates": [
                 {
                     "predicate_id": predicate_id,

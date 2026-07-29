@@ -158,7 +158,7 @@ def _oracle_properties(
         != "hand_written_literal_or_property"
         or plain["oracle_independence"] != "I1"
         or plain["schema_version"] != 2
-        or plain["suite_generation"] != "ghb-calibration-v2-g4"
+        or plain["suite_generation"] != "ghb-calibration-v2-g5"
         or plain["task_id"] != "K-O04"
         or type(plain["vectors"]) is not list
     ):
@@ -658,7 +658,7 @@ def verify_k_o04_execution(
         issued.failure is not None
         or issued.channel_mode != "rpc"
         or identity is None
-        or identity.generation != "ghb-calibration-v2-g4"
+        or identity.generation != "ghb-calibration-v2-g5"
         or identity.case_id != "K-O04-positive"
         or issued.accepted_materialized_input_digest
         != materialized_input_digest
@@ -773,7 +773,7 @@ def _issued_case_observation(
         issued.failure is not None
         or issued.channel_mode != "rpc"
         or identity is None
-        or identity.generation != "ghb-calibration-v2-g4"
+        or identity.generation != "ghb-calibration-v2-g5"
         or identity.case_id != case_id
         or issued.accepted_materialized_input_digest
         != materialized_input_digest
@@ -840,7 +840,7 @@ def _validated_oracle(
         }
         or authority["authority_kind"] != "independent_oracle"
         or authority["schema_version"] != 2
-        or authority["suite_generation"] != "ghb-calibration-v2-g4"
+        or authority["suite_generation"] != "ghb-calibration-v2-g5"
         or authority["task_id"] != "K-O04"
         or type(authority["vectors"]) is not list
     ):

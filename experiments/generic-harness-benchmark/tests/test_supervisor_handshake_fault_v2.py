@@ -28,7 +28,7 @@ class SupervisorHandshakeFaultV2Tests(unittest.TestCase):
     def case() -> sandbox.BrokerProbeCase:
         policy = sandbox.FrozenBrokerPolicy(rules=())
         identity = sandbox.build_case_identity(
-            generation="ghb-calibration-v2-g4",
+            generation="ghb-calibration-v2-g5",
             run_id="supervisor-handshake-fault",
             case_id="supervisor-handshake-fault",
             channel_mode="broker",

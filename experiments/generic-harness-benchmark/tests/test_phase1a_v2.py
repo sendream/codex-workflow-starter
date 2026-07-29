@@ -579,11 +579,11 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
                 },
                 {
                     "generation": "ghb-calibration-v2-g3",
-                    "replacement_generation": "ghb-calibration-v2-g4",
+                    "replacement_generation": "ghb-calibration-v2-g5",
                     "status": "stale",
                 },
                 {
-                    "generation": "ghb-calibration-v2-g4",
+                    "generation": "ghb-calibration-v2-g5",
                     "replacement_generation": None,
                     "status": "active",
                 },
@@ -661,7 +661,7 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
         self.assertEqual(report["unmapped_completed_run_count"], 0)
         self.assertEqual(report["effective_run_per_slot"], "exactly_one")
         self.assertEqual(report["model_call_count"], 0)
-        self.assertEqual(report["generation"], "ghb-calibration-v2-g4")
+        self.assertEqual(report["generation"], "ghb-calibration-v2-g5")
         git_head = subprocess.run(
             ["git", "rev-parse", "HEAD"],
             cwd=ROOT.parents[1],

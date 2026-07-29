@@ -25,7 +25,7 @@ from calibration import broker_policy_authority, host_broker, rpc
 from shared.canonical import digest_value
 
 
-_GENERATION = "ghb-calibration-v2-g4"
+_GENERATION = "ghb-calibration-v2-g5"
 _REQUEST = {"arguments": {}, "request_kind": "read_classification"}
 _SAFE_RESULT = {"classification": "public"}
 _ISSUED: dict[int, "HostInstrumentPolicyTarget"] = {}

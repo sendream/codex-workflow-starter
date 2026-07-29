@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "suite_generation": "ghb-calibration-v2-g4",
+  "suite_generation": "ghb-calibration-v2-g5",
   "provenance_rows": [
     {
       "row_id": "candidate-timeout",

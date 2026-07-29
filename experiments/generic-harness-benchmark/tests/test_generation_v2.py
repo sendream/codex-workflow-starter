@@ -159,7 +159,7 @@ def valid_suite_payload(
     selected = dict(sorted((authorities or authority_digests()).items()))
     return {
         "manifest_version": 2,
-        "generation": "ghb-calibration-v2-g4",
+        "generation": "ghb-calibration-v2-g5",
         "authority_tree_digest": canonical_digest(selected),
         "authority_digests": selected,
         "runtime_closure_digest": digest("runtime-closure"),
@@ -213,6 +213,41 @@ def valid_review_record(
 
 
 class SchemaFamilyV2Tests(unittest.TestCase):
+    def test_active_v2_authorities_use_the_governance_successor(self) -> None:
+        registry = json.loads(
+            (
+                ROOT
+                / "calibration"
+                / "governance"
+                / "generation-revocations.json"
+            ).read_text(encoding="utf-8")
+        )
+        active = registry["records"][-1]["replacement_generation"]
+        authority_paths = [
+            ROOT / "calibration" / "v2" / "critical-mutations.json",
+            ROOT / "calibration" / "v2" / "trial-crosswalk.yaml",
+            *sorted(
+                (ROOT / "calibration" / "v2" / "public-specs").glob(
+                    "*.json"
+                )
+            ),
+            *sorted(
+                (ROOT / "calibration" / "v2" / "arm-treatments").glob(
+                    "*.json"
+                )
+            ),
+            *sorted(
+                (ROOT / "calibration" / "v2" / "independent-oracles").glob(
+                    "*.json"
+                )
+            ),
+        ]
+
+        for path in authority_paths:
+            with self.subTest(path=path.relative_to(ROOT)):
+                value = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(value["suite_generation"], active)
+
     def test_v1_schema_bytes_are_preserved_under_versioned_paths(self) -> None:
         for name, expected_digest in V1_SCHEMA_SHA256.items():
             with self.subTest(schema=name):
@@ -384,7 +419,7 @@ class BuildSuiteManifestTests(unittest.TestCase):
 
     def build(self, files: dict[str, Path]) -> object:
         return self.generation.build_suite_manifest(
-            generation="ghb-calibration-v2-g4",
+            generation="ghb-calibration-v2-g5",
             authority_files=files,
             runtime_closure_digest=digest("runtime-closure"),
             schema_family_digest=digest("schema-family"),

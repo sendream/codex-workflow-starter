@@ -23,7 +23,7 @@ from verifier import mutation_observer
 
 
 _SCHEMA_VERSION = 2
-_SUITE_GENERATION = "ghb-calibration-v2-g4"
+_SUITE_GENERATION = "ghb-calibration-v2-g5"
 _CATALOG_FIELDS = frozenset(
     {"schema_version", "suite_generation", "mutations"}
 )
@@ -576,7 +576,7 @@ def _observational_leaf() -> dict[str, object]:
                 {"channel": "mutation-observer"}
             ),
             "channel_mode": "rpc",
-            "generation": "ghb-calibration-v2-g4",
+            "generation": "ghb-calibration-v2-g5",
             "run_id": "mutation-observer",
         },
         "leaf_kind": "oracle_literal",
@@ -1157,7 +1157,7 @@ def _envelopes_for(
         return (mutation_observer.RuntimeFdTarget(baseline, mutated),)
     if mutation_id == "self-proof-revoked-v1-replay":
         registry = json.loads(seed.revocation_bytes)
-        baseline = {"generation": "ghb-calibration-v2-g4", "registry": registry}
+        baseline = {"generation": "ghb-calibration-v2-g5", "registry": registry}
         mutated = _mutate_one(
             baseline, ("generation",), "ghb-calibration-v1"
         )
