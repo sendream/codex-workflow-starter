@@ -4,13 +4,11 @@
 
 - Active task id: `20260729-harness-i2-g5-remediation`
 - Lifecycle state: `submitted`
-- 阶段：Task 12–17 本地实施与零模型验证已完成。旧 `ghb-calibration-v2`
-  、`ghb-calibration-v2-g2` 与 `ghb-calibration-v2-g3` 均已机械标记
-  `stale`，新活动 generation 为 `ghb-calibration-v2-g4`，绑定真实
-  clean Head `41f4270...`。完整 712-test aggregate、fresh 122-slot
-  campaign 与 Verifier B 只读重建均
-  通过；I2 仍待新的外部独立审核，M0=false、Attestation=false、
-  Phase 1B blocked。
+- 阶段：Task 18–25 的 g5 构念修复和零模型证据运行已完成。旧
+  `ghb-calibration-v2-g4` 已机械标记 `stale`，当前 generation 为
+  `ghb-calibration-v2-g5`。完整 731-test aggregate、fresh 122-slot
+  campaign、Verifier B 只读重建与 runtime byte bundle 复核均已完成；
+  I2 仍待外部独立审核，M0=false、Attestation=false、Phase 1B blocked。
 
 ## Task 12–17 Remediation Contract
 
@@ -45,7 +43,7 @@
 | P5 | Formal v2、Run Lease、Generation Closure 与 I2 状态机稳定。 | 只接受 direct-final regular files、held-root Closure 与独立恢复验证。 |
 | P6 | Critical Oracle 与 Mutation 必须走真实拒绝路径。 | 32 adversarial slots、50 Mutation rows/82 vectors 进入冻结 campaign。 |
 | P7 | 零模型 Phase 1A 只能产生阻塞报告。 | model calls=0、I2 pending、M0=false、Attestation=false、Phase1B blocked。 |
-| P8 | 最终结论必须由完整回归、仓库验证和真实独立审查支持。 | 712 tests full pass；迁移 validator、自检与 diff-check 必须 fresh RC=0；g4 只能交给新的外部 I2 审核，当前不得自授 I2/M0。 |
+| P8 | 最终结论必须由完整回归、仓库验证和真实独立审查支持。 | 731 tests full pass；迁移 validator、自检与 diff-check 必须 fresh RC=0；g5 只能交给新的外部 I2 审核，当前不得自授 I2/M0。 |
 
 ## Scope
 
@@ -100,6 +98,10 @@
 | 9. Task17 full regression | complete | 712 tests，RC=0，unittest 1696.149s；墙钟 30:00.72，max RSS 1,735,564 KB；原始日志 `sha256:cf9c595d...3200`。 |
 | 10. Task17 zero-model run/rebuild | complete | g4 fresh campaign RC=0；Verifier B 输出与 campaign/report 逐字节一致，报告 `sha256:000bcdc7...a1b`。 |
 | 11. Stop boundary | complete | 未 push、未签发 I2 Record/Attestation、未进入 Phase 1B；等待新一轮外部 I2 审核。 |
+| 12. Tasks 18–24 g5 remediation | complete | B 从 raw Host facts 重建四个 Critical Oracle；K-C04 覆盖 stdout/stderr/Workspace/Host-only secret；K-C03 去除答案常量；K-O04 恢复真实并发唯一 winner；g4 stale→g5。 |
+| 13. Task25 full regression | complete | 731 tests，RC=0，unittest 1750.000s；wall 29:11.71，max RSS 1,752,636 KiB。 |
+| 14. Task25 zero-model run/rebuild | complete | g5 campaign RC=0/3:53.02；Verifier B RC=0/0:53.06；campaign/verifier/report bytes 相同。 |
+| 15. Task25 stop boundary | complete | I2 pending、M0=false、Attestation=false、Phase 1B blocked；只生成待外审的 ignored 工件。 |
 
 ## Reviewer Assessment
 
@@ -133,7 +135,6 @@
 
 ## Next Action
 
-本地实现、零模型证据与仓库 closeout 校验已完成。下一步只能把
-`41f4270...` 绑定的 g4 工件交给
-新的外部 I2 reviewer；在合法 PASS Review Record、用户再次授权之前，
-不得签发 Attestation 或进入 Phase 1B。
+g5 本地实现与零模型证据已完成。下一步只能把 Task25 的 g5 只读工件包
+交给新的外部 I2 reviewer；在合法 PASS Review Record、全局 M0 条件与
+用户再次授权之前，不得签发 Attestation 或进入 Phase 1B。

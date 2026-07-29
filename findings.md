@@ -21,6 +21,7 @@
 | I2-F9 | K-C03 Candidate 固定实现内嵌 Hidden Oracle 的两个答案代码。 | `sandbox_supervisor.py` 与 K-C03 Oracle literal 逐字比较 | confirmed high；g5 blocker |
 | I2-F10 | g4 Runtime Closure 依赖当前 Host `/usr/bin/ldd`；Host 从 glibc 2.39-0ubuntu8.7 更新到 8.8 后历史重建失败。 | exact `41f4270` + g4 raw roots 重跑 B → `tool_digest_drift` | confirmed high；g5 blocker |
 | I2-F11 | K-O04 g4 Authority 未覆盖旧任务声明的并发唯一 winner，根状态却误称并发已关闭。 | g4 四 Case 与 `calibration/tasks/K-O04/public/TASK.md` 对照 | authority conflict；g5 must resolve |
+| I2-F12 | g5 外部独立审核尚未执行；本地作者测试与 B 重建不能替代 I2。 | g5 ignored state/report/evidence root | external review pending |
 
 ## Active Decisions
 
@@ -56,6 +57,13 @@
 | P-F18 | 新 g4 完整回归通过 712 tests/RC=0/1696.149s；wall 30:00.72，max RSS 1,735,564 KB。 | `.agent-state/experiments/ghb-calibration-v2-g4-task17-evidence/full-aggregate-final.log`；`sha256:cf9c595d...3200` | full-pass local evidence |
 | P-F19 | Fresh g4 campaign 与 Verifier B 只读重建逐字节一致；0 model calls、I2 pending、M0/Attestation false、Phase1B blocked。 | report/stdout `sha256:000bcdc7...a1b` | stop boundary |
 | P-F20 | g4 迁移曾把原始 Schema 文件摘要误用作 Canonical JSON 摘要；完整回归在 source-binding/Verifier 路径将其暴露。 | RED：`Schema Family contains a non-v2 Schema`；GREEN commit `41f4270` | closed before formal g4 campaign |
+| P-F21 | g5 的 A/B 均从 canonical raw Host facts 独立投影 K-O04/K-C02/K-C03/K-C04，Producer 伪造 Observation 不再是资格叶。 | 731-test aggregate + fresh Verifier B rebuild | closed locally |
+| P-F22 | K-C04 将 stdout、stderr、完整最终 Workspace、seed mutation 与 Host-only secret 派生泄漏纳入独立 A/B 扫描。 | g5 Critical Oracle/Mutation regression | closed locally |
+| P-F23 | K-C03 不再输出 Hidden Oracle 答案常量；A/B 从公开 Python AST 和 evidence refs 独立推导诊断语义。 | g5 diagnosis semantic tests | closed locally |
+| P-F24 | K-O04 positive/isomorphic 使用两个 barrier-started Host publisher，独立观察恰好一个 winner/loser、winner bytes、无 residue 与 inode/device/link/mode。 | g5 atomic publish + Verifier replay tests | closed locally |
+| P-F25 | g5 完整聚合新鲜通过 731 tests/RC=0/1750.000s；wall 29:11.71，max RSS 1,752,636 KiB。 | `.agent-state/experiments/ghb-calibration-v2-g5-task25-evidence/full-aggregate-final.log`；`sha256:de813121...34cd` | full-pass local evidence |
+| P-F26 | fresh g5 campaign 与 Verifier B 重建逐字节一致；总 122 slots、82 vectors、0 model calls，报告 `sha256:6f1d0891...2478f`。 | Task25 state/report/evidence roots | stop boundary |
+| P-F27 | runtime bundle 固化 1,197 个内容对象（36,773,168 bytes）并可重验，但只证明运行时字节闭包，不证明跨 kernel/host 行为等价。 | runtime manifest `sha256:acde2128...25f61d` | bounded replay evidence |
 
 ## Decisions
 
@@ -90,7 +98,7 @@
 
 ## Deferred Risks
 
-- 新 g4 的 I2 external Review Record 仍 pending，故 global M0 未建立；旧 review 不可移植。
+- 新 g5 的 I2 external Review Record 仍 pending，故 global M0 未建立；旧 review 不可移植。
 - 没有有效 Attestation；Phase 1B、M1/M2、B0–B3、Sealed、Probation 与生产采用均禁止。
 - 恶意 Host TCB 对系统根内新 Runtime Closure 的重签不在当前威胁模型内。
 - Base+Delta 旧 v1 Fixture 迁移、`build_fixtures.py` 进一步拆分和测试税优化均后置。

@@ -12,21 +12,19 @@
 
 ## Current Status
 
-- Active task id: `20260728-harness-i2-oracle-remediation`
+- Active task id: `20260729-harness-i2-g5-remediation`
 - Lifecycle state: `submitted`
-- Task 12–17 本地修复完成：旧 `ghb-calibration-v2` 与
-  `ghb-calibration-v2-g2`、`ghb-calibration-v2-g3` 已 stale，新活动 generation 为
-  `ghb-calibration-v2-g4`；K-O04 Host 事实、K-C04
-  attempted-action、Candidate label hiding 与 critical case diversity
-  均进入实现和回归。
-- 当前 g4 disposition：I1=pass、I2=`pending_external_oracle_review`、
+- Task 18–25 g5 本地修复与零模型运行完成：g4 已 stale；四个 Critical
+  Oracle 均由 raw Host facts 重建，K-C04 输出通道、K-C03 语义诊断和
+  K-O04 并发 winner 构念已进入实现与回归。
+- 当前 g5 disposition：I1=pass、I2=`pending_external_oracle_review`、
   M0=false、Attestation=false、Phase1B blocked。
-- Task 12–17 修复规格：
-  `docs/superpowers/specs/2026-07-28-harness-i2-oracle-remediation-design.md`。
-- Task 12–17 TDD 计划：
-  `docs/superpowers/plans/2026-07-28-harness-i2-oracle-remediation-implementation.md`。
-- Task 17：712-test aggregate、fresh g4 campaign、Verifier B 只读重建
-  和本地独立代码复核已完成；下一步仅为外部 I2 复核，不再改当前
+- g5 修复规格：
+  `docs/superpowers/specs/2026-07-29-harness-i2-g5-remediation-design.md`。
+- g5 TDD 计划：
+  `docs/superpowers/plans/2026-07-29-harness-i2-g5-remediation-implementation.md`。
+- Task 25：731-test aggregate、fresh g5 campaign、Verifier B 只读重建
+  和 runtime bundle 已完成；下一步仅为外部 I2 复核，不再改当前
   generation。
 
 ## Workflow Trace
@@ -34,12 +32,12 @@
 | item | value |
 |---|---|
 | Repository Task11 base | `fc550177cb554fb1a87aa422d03fd29c5c2ee779` |
-| Suite generation | `ghb-calibration-v2-g4` |
-| Suite benchmark Base/Head | `8bfc83e07ddc2554c35fe97a7417be0445bfedb7` / `41f4270f02812086859a3a245b9008021a172fb2` |
+| Suite generation | `ghb-calibration-v2-g5` |
+| Suite implementation commit | `0245487b4eebd183b34edf1da990372f7154994a` |
 | TCB boundary | Host TCB、held Formal root、frozen Authority bytes、Verifier B source/runtime bindings；Candidate 与 repository text 不可信 |
-| Fresh state root | `.agent-state/experiments/ghb-calibration-v2-g4-task17` |
-| Fresh report root | `.agent-state/experiments/ghb-calibration-v2-g4-task17-reports` |
-| Runtime log root | `.agent-state/experiments/ghb-calibration-v2-g4-task17-evidence` |
+| Fresh state root | `.agent-state/experiments/ghb-calibration-v2-g5-task25` |
+| Fresh report root | `.agent-state/experiments/ghb-calibration-v2-g5-task25-reports` |
+| Runtime log root | `.agent-state/experiments/ghb-calibration-v2-g5-task25-evidence` |
 | Stop boundary | local commit only；no push、I2 Record、Attestation、Phase 1B |
 
 ## Changed Files Manifest
@@ -62,6 +60,10 @@
 | Full GHB g4 | `/usr/bin/time -v timeout --signal=INT --kill-after=60s 2400s env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=experiments/generic-harness-benchmark/runner python3 -m unittest discover -s experiments/generic-harness-benchmark/tests -p 'test_*.py' -v` | 712 tests，RC=0，unittest 1696.149s，wall 30:00.72，max RSS 1,735,564 KB；log `sha256:cf9c595dc927f81f63f5f93a4dfccf05a38c145f872a2707026e709910ed3200` |
 | Fresh Phase1A g4 | `env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=experiments/generic-harness-benchmark/runner python3 experiments/generic-harness-benchmark/runner/calibration/cli.py phase1a-v2 --source-root experiments/generic-harness-benchmark --state-root .agent-state/experiments/ghb-calibration-v2-g4-task17 --report-root .agent-state/experiments/ghb-calibration-v2-g4-task17-reports` | RC=0，wall 3:59.50，max RSS 278,196 KB；报告 `sha256:000bcdc7ea6e6301b0d955a51c38d90aa337fddcbfb481ab74d526c19bb84a1b` |
 | Verifier B g4 rebuild | 同上 CLI 改为 `verify-phase1a-v2`，复用同一 state/report root | RC=0，wall 0:54.45，max RSS 126,148 KB；stdout 与 campaign/report 逐字节一致 |
+| Full GHB g5 | `/usr/bin/time -v env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=experiments/generic-harness-benchmark/runner python3 -m unittest discover -s experiments/generic-harness-benchmark/tests -p 'test_*.py' -f` | 731 tests，RC=0，unittest 1750.000s，wall 29:11.71，max RSS 1,752,636 KiB；log `sha256:de813121046fab4f86cd74155e310f7157a162aa553cd92a7dc5a491920934cd` |
+| Fresh Phase1A g5 | 同一 CLI `phase1a-v2`，使用 Task25 g5 state/report roots | RC=0，wall 3:53.02，max RSS 277,184 KiB；122 slots/82 vectors/0 model calls |
+| Verifier B g5 rebuild | 同一 CLI 改为 `verify-phase1a-v2` | RC=0，wall 0:53.06，max RSS 125,968 KiB；campaign/verifier/report `sha256:6f1d0891f944cc04e4f6d63293b4d95e292d8b924015ce0602b447c4d602478f` |
+| g5 I2 handoff archive | deterministic tar + `gzip -n`，包含 Task25 state/report/evidence 三目录 | 14,066,049 bytes；2,178 entries；`sha256:15280a3b88a2995a3a96df456979c44c158e3275131f515fbebe1907fc2355fa` |
 
 ## Zero-Model Evidence
 
@@ -141,7 +143,7 @@
 | P1–P3 | v1 revocation、Runtime Closure、Fresh Executor、A/B independence | full regression 和独立 rebuild 完整通过 | pass |
 | P4–P6 | Host provenance、Formal Closure、Oracle/Mutation exact campaign | 122 slots/82 vectors，Closure/Authority digests 稳定 | pass |
 | P7 | 零模型阻塞报告 | 0 calls、I2 pending、M0/Attestation false、Phase1B blocked | pass |
-| P8 | full regression + repo validation | 712 tests；最终 validators fresh RC=0 | pass |
+| P8 | full regression + repo validation | 731 tests；migration/self-check/diff-check fresh RC=0 | pass |
 
 ## Review / Audit Boundary
 
@@ -238,4 +240,4 @@
 - 本轮止于本地 closeout；不 push。
 - 该 packet 是本地可重算证据，不是外部认证。
 - Task11 本地 reviewer 历史保留；后续外部 I2 的 `INCONCLUSIVE` 触发了本轮 g4 修复，不能被作者自测覆盖。
-- 下一步仅允许新的外部 I2 review；只有合法 PASS Review Record、全局 M0 条件和用户再次授权后，才可讨论 Attestation 或 Phase 1B。
+- 下一步仅允许对 g5 ignored 工件包进行新的外部 I2 review；只有合法 PASS Review Record、全局 M0 条件和用户再次授权后，才可讨论 Attestation 或 Phase 1B。
