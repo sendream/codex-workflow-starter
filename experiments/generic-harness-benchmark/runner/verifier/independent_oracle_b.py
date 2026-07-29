@@ -322,6 +322,7 @@ def project_k_o04_host_facts(
         or type(plain_facts) is not dict
         or set(plain_facts)
         != {
+            "accepted_case_payload",
             "candidate_plan",
             "events",
             "observation",
@@ -329,6 +330,8 @@ def project_k_o04_host_facts(
             "snapshot",
         }
         or type(plain_facts["candidate_plan"]) is not list
+        or canonical_bytes(plain_facts["accepted_case_payload"])
+        != canonical_bytes(plain_payload)
         or type(plain_facts["events"]) is not list
         or not plain_facts["events"]
         or type(plain_facts["observation"]) is not dict

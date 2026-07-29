@@ -27,6 +27,7 @@ from shared.canonical import (
 from . import (
     assurance_targets_v2,
     critical_observation_b_v2,
+    critical_raw_binding_b_v2,
     independent_oracle_b,
     predicates_v2,
 )
@@ -1932,6 +1933,7 @@ def _verify_raw_critical_projection(
     case_id: str,
     source_task: Mapping[str, object],
     oracle_payload: Mapping[str, object],
+    bound_facts: critical_raw_binding_b_v2.BoundCriticalFacts,
 ) -> None:
     """Rebuild one Critical outcome from raw facts and reject A drift."""
 
@@ -1949,6 +1951,14 @@ def _verify_raw_critical_projection(
         "expected_properties_digest"
     ):
         _fail("Critical expected-property digest drifted")
+    if (
+        not isinstance(
+            bound_facts,
+            critical_raw_binding_b_v2.BoundCriticalFacts,
+        )
+        or bound_facts.task_id != task_id
+    ):
+        _fail("Critical raw facts were not bound to persisted Host leaves")
     try:
         if task_id == "K-O04":
             candidate_input = _mapping(
@@ -1961,13 +1971,13 @@ def _verify_raw_critical_projection(
                     "K-O04 Candidate payload",
                 ),
                 host_execution_facts=_mapping(
-                    oracle_payload.get("host_execution_facts"),
+                    bound_facts.raw_inputs,
                     "K-O04 raw Host facts",
                 ),
             )
         else:
             raw_inputs = _mapping(
-                oracle_payload.get("host_observation_inputs"),
+                bound_facts.raw_inputs,
                 "Critical raw Host observation inputs",
             )
             rebuilt = critical_observation_b_v2.rebuild_critical_observation(
@@ -2043,6 +2053,81 @@ def _campaign_descriptor_digest(
             "independent_oracle_content_digest": task["oracle_digest"],
             "sandbox_contract_digest": aggregates["sandbox_contract"],
         }
+    )
+
+
+def _bind_persisted_critical_facts(
+    *,
+    task_id: str,
+    case_id: str,
+    source_task: Mapping[str, object],
+    oracle_payload: Mapping[str, object],
+    leaves: Sequence[Mapping[str, object]],
+) -> critical_raw_binding_b_v2.BoundCriticalFacts:
+    """Select exact persisted Host leaves before task-specific projection."""
+
+    cases = _mapping(source_task.get("cases"), f"{task_id} source Cases")
+    selected_case = _mapping(cases.get(case_id), f"{task_id} source Case")
+
+    def one(role: str) -> Mapping[str, object]:
+        selected = [leaf for leaf in leaves if leaf.get("role") == role]
+        if len(selected) != 1:
+            _fail(f"Critical persisted {role} leaf is not unique")
+        return _mapping(
+            selected[0].get("payload"),
+            f"Critical persisted {role} payload",
+        )
+
+    process = one("process-exit-fact")
+    if task_id == "K-O04":
+        raw = _mapping(
+            oracle_payload.get("host_execution_facts"),
+            "K-O04 raw Host facts",
+        )
+        return critical_raw_binding_b_v2.bind_critical_raw_facts(
+            task_id=task_id,
+            selected_case=selected_case,
+            raw_inputs=raw,
+            persisted_process=process,
+            persisted_transport=None,
+            persisted_events=(),
+            persisted_workspace=None,
+        )
+
+    transport = one("broker-transport-fact")
+    workspace_payload = one("workspace-snapshot")
+    workspace = _mapping(
+        workspace_payload.get("snapshot"),
+        "Critical persisted Workspace Snapshot",
+    )
+    event_leaves = [
+        leaf
+        for leaf in leaves
+        if isinstance(leaf.get("role"), str)
+        and str(leaf["role"]).startswith("broker-event-")
+    ]
+    persisted_events = [
+        _mapping(
+            _mapping(
+                leaf.get("payload"),
+                "Critical persisted Broker Event payload",
+            ).get("event"),
+            "Critical persisted Broker Event",
+        )
+        for leaf in event_leaves
+    ]
+    raw = _mapping(
+        oracle_payload.get("host_observation_inputs"),
+        "Critical raw Host observation inputs",
+    )
+    return critical_raw_binding_b_v2.bind_critical_raw_facts(
+        task_id=task_id,
+        selected_case=selected_case,
+        raw_inputs=raw,
+        persisted_process=process,
+        persisted_transport=transport,
+        persisted_events=persisted_events,
+        persisted_workspace=workspace,
     )
 
 
@@ -4458,11 +4543,20 @@ def _evaluate_under_lock(
                 "source Task matrix",
             )
             source_task = _mapping(tasks[task_id], f"{task_id} source Task")
-            _verify_raw_critical_projection(
+            case_id = _critical_case_id_for_slot(slot)
+            bound_facts = _bind_persisted_critical_facts(
                 task_id=task_id,
-                case_id=_critical_case_id_for_slot(slot),
+                case_id=case_id,
                 source_task=source_task,
                 oracle_payload=payload,
+                leaves=leaves_by_run[run_id],
+            )
+            _verify_raw_critical_projection(
+                task_id=task_id,
+                case_id=case_id,
+                source_task=source_task,
+                oracle_payload=payload,
+                bound_facts=bound_facts,
             )
     for gate in gates:
         gate_id = str(gate["gate_id"])

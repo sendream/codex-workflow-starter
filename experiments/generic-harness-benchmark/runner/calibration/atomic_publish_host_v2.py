@@ -367,6 +367,7 @@ def _execute_concurrent_publish(
         "target_identity": target.name,
     }
     return {
+        "accepted_case_payload": json.loads(canonical_bytes(case_payload)),
         "candidate_plan": json.loads(canonical_bytes(requested_operations)),
         "events": [event],
         "observation": observation,
@@ -577,6 +578,7 @@ def execute_atomic_publish_requests(
         snapshot=observed_snapshot,
     )
     return {
+        "accepted_case_payload": json.loads(canonical_bytes(case_payload)),
         "candidate_plan": json.loads(canonical_bytes(requested_operations)),
         "events": events,
         "observation": observation,

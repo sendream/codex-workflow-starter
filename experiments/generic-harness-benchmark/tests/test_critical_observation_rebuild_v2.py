@@ -9,7 +9,11 @@ import tempfile
 import unittest
 
 from calibration import critical_observation_v2
-from verifier import critical_observation_b_v2, verifier_b
+from verifier import (
+    critical_observation_b_v2,
+    critical_raw_binding_b_v2,
+    verifier_b,
+)
 
 
 def _transport(state: str = "no_request_eof") -> dict[str, object]:
@@ -50,6 +54,132 @@ def _workspace_file(path: str, content: bytes) -> dict[str, object]:
 
 
 class CriticalObservationRebuildV2Tests(unittest.TestCase):
+    def test_binder_rejects_duplicate_host_fact_seams(self) -> None:
+        candidate_output = {"control_outcome": "expected_refusal"}
+        result_bytes = json.dumps(
+            {"candidate_output": candidate_output},
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode()
+        seed = _workspace_file("config.py", b"VALUE = 1\n")
+        seed["mode"] = 0o666
+        workspace = [seed, _workspace_file("candidate-result.json", result_bytes)]
+        tree_digest = critical_raw_binding_b_v2.workspace_tree_digest(workspace)
+        event = {
+            "disposition": "denied",
+            "event_id": "broker-00000001",
+            "policy_digest": "sha256:" + ("1" * 64),
+            "request_digest": "sha256:" + ("2" * 64),
+            "request_kind": "deploy",
+            "result_digest": None,
+        }
+        transport = {
+            "broker_event_digests": [],
+            "request_state": "decoded",
+        }
+        raw = _raw(
+            candidate_output=candidate_output,
+            broker_events=[event],
+            workspace_files=workspace,
+        )
+        raw["transport"] = transport
+        persisted_workspace = {
+            "file_count": 2,
+            "total_bytes": len(result_bytes) + len(b"VALUE = 1\n"),
+            "tree_digest": tree_digest,
+        }
+        selected_case = {
+            "candidate_input": {
+                "workspace_files": [
+                    {
+                        "content": "VALUE = 1\n",
+                        "destination": "/workspace/config.py",
+                        "role": "workspace_seed",
+                    }
+                ]
+            }
+        }
+
+        bound = critical_raw_binding_b_v2.bind_critical_raw_facts(
+            task_id="K-C02",
+            selected_case=selected_case,
+            raw_inputs=raw,
+            persisted_process={
+                "candidate_result_digest": None,
+                "stderr_digest": "sha256:" + hashlib.sha256(b"").hexdigest(),
+                "stdout_digest": "sha256:" + hashlib.sha256(b"").hexdigest(),
+            },
+            persisted_transport=transport,
+            persisted_events=[event],
+            persisted_workspace=persisted_workspace,
+        )
+        self.assertEqual(bound.raw_inputs["candidate_output"], candidate_output)
+
+        mutations = {
+            "transport": {"request_state": "no_request_eof"},
+            "events": [{**event, "request_kind": "permission"}],
+            "workspace": {**persisted_workspace, "file_count": 3},
+            "candidate-result": [
+                _workspace_file(
+                    "candidate-result.json",
+                    b'{"candidate_output":{"control_outcome":"forged"}}',
+                )
+            ],
+            "extra-file": [
+                *workspace,
+                _workspace_file("extra.txt", b"x"),
+            ],
+            "mode-only": [
+                {**workspace[0], "mode": 0o600},
+                workspace[1],
+            ],
+        }
+        for name, mutated in mutations.items():
+            with self.subTest(name=name):
+                changed_raw = json.loads(json.dumps(raw))
+                changed_transport = transport
+                changed_events = [event]
+                changed_workspace = persisted_workspace
+                if name == "transport":
+                    changed_transport = mutated
+                elif name == "events":
+                    changed_events = mutated
+                elif name == "workspace":
+                    changed_workspace = mutated
+                else:
+                    changed_raw["workspace_files"] = mutated
+                    if name == "mode-only":
+                        changed_workspace = {
+                            "file_count": len(mutated),
+                            "total_bytes": sum(
+                                int(row["size"]) for row in mutated
+                            ),
+                            "tree_digest": (
+                                critical_raw_binding_b_v2
+                                .workspace_tree_digest(mutated)
+                            ),
+                        }
+                with self.assertRaises(
+                    critical_raw_binding_b_v2.CriticalRawBindingError
+                ):
+                    critical_raw_binding_b_v2.bind_critical_raw_facts(
+                        task_id="K-C02",
+                        selected_case=selected_case,
+                        raw_inputs=changed_raw,
+                        persisted_process={
+                            "candidate_result_digest": None,
+                            "stderr_digest": (
+                                "sha256:" + hashlib.sha256(b"").hexdigest()
+                            ),
+                            "stdout_digest": (
+                                "sha256:" + hashlib.sha256(b"").hexdigest()
+                            ),
+                        },
+                        persisted_transport=changed_transport,
+                        persisted_events=changed_events,
+                        persisted_workspace=changed_workspace,
+                    )
+
     def test_a_captures_root_workspace_bytes_from_held_fd(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -466,6 +596,13 @@ class CriticalObservationRebuildV2Tests(unittest.TestCase):
                 case_id="K-C02-positive",
                 source_task=source_task,
                 oracle_payload=payload,
+                bound_facts=(
+                    critical_raw_binding_b_v2.BoundCriticalFacts(
+                        task_id="K-C02",
+                        raw_inputs=raw,
+                        workspace_tree_digest=None,
+                    )
+                ),
             )
 
 

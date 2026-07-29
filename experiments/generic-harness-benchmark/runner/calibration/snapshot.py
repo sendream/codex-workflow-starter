@@ -470,6 +470,7 @@ def _copy_regular_entry(
         state.manifest.append(
             {
                 "digest": digest,
+                "mode": stat.S_IMODE(opened.mode),
                 "path": relative_path,
                 "size": copied,
                 "type": "file",

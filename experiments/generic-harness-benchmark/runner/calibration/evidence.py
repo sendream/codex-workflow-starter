@@ -784,11 +784,16 @@ def _clean_process_value(
     except (ContractError, TypeError, ValueError) as error:
         raise GateEvidenceError("process readback is not canonical data") from error
     process = {
+        "candidate_result_digest": digest_value(
+            plain_value(execution.result)
+        ),
         "failure": None,
         "identity": _identity_value(identity),
         "namespace_id": execution.namespace_id,
         "residual_processes": execution.residual_processes,
         "resource_readback": resource_readback,
+        "stderr_digest": _wire_digest(execution.stderr),
+        "stdout_digest": _wire_digest(execution.stdout),
     }
     if close_fact is not None:
         process["session_close"] = _close_fact_value(close_fact)

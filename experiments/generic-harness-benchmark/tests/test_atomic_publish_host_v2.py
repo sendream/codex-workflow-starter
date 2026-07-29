@@ -56,7 +56,7 @@ class AtomicPublishHostV2Tests(unittest.TestCase):
         winner["temporary_inode"] += 1
         with self.assertRaisesRegex(
             independent_oracle_b.IndependentOracleVerificationError,
-            "diverged|identity",
+            "diverged|identity|identities",
         ):
             independent_oracle_b.project_k_o04_host_facts(
                 case_payload=payload,
