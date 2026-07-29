@@ -1,5 +1,15 @@
 # Progress
 
+## 2026-07-29 g5 Remediation Start
+
+- Combined I2 disposition: g4 external record remains `INCONCLUSIVE`, while
+  engineering disposition is `FAIL / stale`.
+- Approved successor: `ghb-calibration-v2-g5`.
+- Active implementation plan:
+  `docs/superpowers/plans/2026-07-29-harness-i2-g5-remediation-implementation.md`.
+- Current gates remain: I2 pending, M0 false, Attestation false, Phase 1B
+  blocked.
+
 ## Current Status
 
 - Active task id: `20260728-harness-i2-oracle-remediation`

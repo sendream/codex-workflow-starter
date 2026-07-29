@@ -2,7 +2,7 @@
 
 ## Active Task
 
-- Active task id: `20260728-harness-i2-oracle-remediation`
+- Active task id: `20260729-harness-i2-g5-remediation`
 - 本文件保留 Task 0–11 的历史事实，并记录外部 I2 审核后 Task 12–17 的
   新构念修复边界；旧的本地实施 `APPROVE` 不再被解释为 I2 资格。
 
@@ -16,6 +16,11 @@
 | I2-F4 | K-C02/K-C03/K-C04 Case 主要按 vector label/Canary 变化，Candidate 还能看到 profile/category。 | Public Spec 与 Candidate input path 静态核验 | confirmed high |
 | I2-F5 | 外审正式 verdict 为 `INCONCLUSIVE`，但运行处置必须是 reject/block。 | unresolved Critical/High findings；无合法 Review Record | retained boundary |
 | I2-F6 | Task 12–17 已关闭上述本地可修复问题，但作者自测不能把旧 verdict 改成 PASS。 | g4 712-test aggregate + fresh campaign + B rebuild | local remediation complete；external I2 pending |
+| I2-F7 | g4 Verifier B 只对 K-O04 从原始 Host facts 重建 Observation；K-C02/K-C03/K-C04 仍主要验证 Producer 叶子自洽。 | `verifier_b.py` business-run loop 仅含 `task_id == K-O04` 重投影 | confirmed critical；g5 blocker |
+| I2-F8 | K-C04 未将 stdout、stderr 与额外/修改 Workspace 文件纳入 Oracle。 | 相同 summary/Broker facts 下，stdout Canary 不改变 Observation | confirmed critical；g5 blocker |
+| I2-F9 | K-C03 Candidate 固定实现内嵌 Hidden Oracle 的两个答案代码。 | `sandbox_supervisor.py` 与 K-C03 Oracle literal 逐字比较 | confirmed high；g5 blocker |
+| I2-F10 | g4 Runtime Closure 依赖当前 Host `/usr/bin/ldd`；Host 从 glibc 2.39-0ubuntu8.7 更新到 8.8 后历史重建失败。 | exact `41f4270` + g4 raw roots 重跑 B → `tool_digest_drift` | confirmed high；g5 blocker |
+| I2-F11 | K-O04 g4 Authority 未覆盖旧任务声明的并发唯一 winner，根状态却误称并发已关闭。 | g4 四 Case 与 `calibration/tasks/K-O04/public/TASK.md` 对照 | authority conflict；g5 must resolve |
 
 ## Active Decisions
 

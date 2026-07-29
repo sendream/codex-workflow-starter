@@ -2,7 +2,7 @@
 
 ## Current phase
 
-- Active task id: `20260728-harness-i2-oracle-remediation`
+- Active task id: `20260729-harness-i2-g5-remediation`
 - Lifecycle state: `submitted`
 - 阶段：Task 12–17 本地实施与零模型验证已完成。旧 `ghb-calibration-v2`
   、`ghb-calibration-v2-g2` 与 `ghb-calibration-v2-g3` 均已机械标记
