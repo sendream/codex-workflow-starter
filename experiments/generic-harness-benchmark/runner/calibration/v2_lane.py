@@ -1534,8 +1534,13 @@ def verify_phase1a_v2(
         generation_index_digest=closure.generation_index_digest,
         verified=verified,
     )
+    report_mismatches = sorted(
+        key
+        for key in set(report) | set(expected)
+        if report.get(key) != expected.get(key)
+    )
     if (
-        report != expected
+        report_mismatches
         or closure.verified_closure_digest
         != verified.verified_closure_digest
         or not local.local_required_gates_passed
@@ -1545,7 +1550,14 @@ def verify_phase1a_v2(
         or local.phase1b_ready
         or local.m0_independent_established
     ):
-        raise _fail("sealed Phase 1A report did not independently rebuild")
+        suffix = (
+            f": {','.join(report_mismatches)}"
+            if report_mismatches
+            else ""
+        )
+        raise _fail(
+            "sealed Phase 1A report did not independently rebuild" + suffix
+        )
     return expected
 
 
