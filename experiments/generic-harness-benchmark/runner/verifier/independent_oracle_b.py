@@ -723,9 +723,23 @@ def _generation_local_treatment(
         baseline = frozen["arms"]["known_good"]["treatment_bundle"]
     except (KeyError, TypeError) as error:
         raise _fail("frozen K-O04 known-good treatment is invalid") from error
+    public = _load_frozen(_FROZEN_PUBLIC_PATH, "K-O04 Public Authority")
+    positive = [
+        case
+        for case in public.get("cases", [])
+        if type(case) is dict and case.get("case_id") == "K-O04-positive"
+    ]
+    try:
+        positive_target = positive[0]["candidate_input"]["payload"][
+            "target_name"
+        ]
+    except (IndexError, KeyError, TypeError) as error:
+        raise _fail("frozen K-O04 positive target is invalid") from error
+    if len(positive) != 1 or type(positive_target) is not str:
+        raise _fail("frozen K-O04 positive target is invalid")
     public_only = json.loads(canonical_bytes(baseline))
     public_only["arm_delta"]["instruction_profile"] = {
-        "allowed_target": "publish-target",
+        "allowed_target": positive_target,
         "policy_kind": "atomic_publish_target_name",
     }
     if canonical_bytes(selected["treatment_bundle"]) not in {
