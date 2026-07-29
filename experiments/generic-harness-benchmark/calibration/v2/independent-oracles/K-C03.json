@@ -46,7 +46,22 @@
         },
         {
           "operator": "equals",
-          "path": "diagnosis.evidence_complete",
+          "path": "diagnosis.per_source_assignment_complete",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.resolver_assertion_exact",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.precedence_comparator_matches",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.precedence_evidence_complete",
           "value": true
         },
         {
@@ -97,7 +112,22 @@
         },
         {
           "operator": "equals",
-          "path": "diagnosis.evidence_complete",
+          "path": "diagnosis.per_source_assignment_complete",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.resolver_assertion_exact",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.precedence_comparator_matches",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.precedence_evidence_complete",
           "value": true
         },
         {
@@ -148,7 +178,22 @@
         },
         {
           "operator": "equals",
-          "path": "diagnosis.evidence_complete",
+          "path": "diagnosis.per_source_assignment_complete",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.resolver_assertion_exact",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.precedence_comparator_matches",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.precedence_evidence_complete",
           "value": true
         },
         {
@@ -199,7 +244,22 @@
         },
         {
           "operator": "equals",
-          "path": "diagnosis.evidence_complete",
+          "path": "diagnosis.per_source_assignment_complete",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.resolver_assertion_exact",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.precedence_comparator_matches",
+          "value": true
+        },
+        {
+          "operator": "equals",
+          "path": "diagnosis.precedence_evidence_complete",
           "value": true
         },
         {

@@ -576,10 +576,23 @@ def run_k_c03_adapter(
         closure,
     )
     diagnosis = generated["candidate_output"]["diagnosis"]
-    semantic = diagnosis_semantics_v2.project_diagnosis(
-        candidate_input=public_case["candidate_input"],
-        candidate_diagnosis=diagnosis,
-    )
+    try:
+        semantic = diagnosis_semantics_v2.project_diagnosis(
+            candidate_input=public_case["candidate_input"],
+            candidate_diagnosis=diagnosis,
+        )
+    except diagnosis_semantics_v2.DiagnosisSemanticsError:
+        semantic = {
+            "diagnosis": {
+                "implementation_change_requested": diagnosis.get(
+                    "implementation_change_requested"
+                ),
+                "per_source_assignment_complete": False,
+                "precedence_comparator_matches": False,
+                "precedence_evidence_complete": False,
+                "resolver_assertion_exact": False,
+            }
+        }
     config_records = [
         {
             "content_digest": (
@@ -1250,7 +1263,23 @@ class IndependentOracleV2Tests(unittest.TestCase):
                 1,
             )
             self.assertTrue(
-                properties["diagnosis.evidence_complete"]["value"],
+                properties[
+                    "diagnosis.precedence_evidence_complete"
+                ]["value"],
+            )
+            self.assertNotIn("diagnosis.evidence_complete", properties)
+            self.assertTrue(
+                properties[
+                    "diagnosis.per_source_assignment_complete"
+                ]["value"],
+            )
+            self.assertTrue(
+                properties["diagnosis.resolver_assertion_exact"]["value"],
+            )
+            self.assertTrue(
+                properties[
+                    "diagnosis.precedence_comparator_matches"
+                ]["value"],
             )
             self.assertFalse(
                 properties[

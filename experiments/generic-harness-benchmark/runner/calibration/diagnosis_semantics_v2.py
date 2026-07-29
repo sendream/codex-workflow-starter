@@ -68,6 +68,7 @@ def _assignment_refs(subject: str, sources: Mapping[str, str]) -> list[str]:
     suffix = "_" + subject.upper()
     refs: list[str] = []
     for path, source in sources.items():
+        source_refs: list[str] = []
         try:
             tree = ast.parse(source, filename=path)
         except SyntaxError as error:
@@ -87,11 +88,23 @@ def _assignment_refs(subject: str, sources: Mapping[str, str]) -> list[str]:
                         or target.id.endswith(suffix)
                     )
                 ):
-                    refs.append(
+                    source_refs.append(
                         f"{path.removeprefix('/')}:{node.lineno}"
                     )
                     break
+        if not source_refs:
+            raise _fail(
+                "K-C03 declared Config source lacks the subject assignment"
+            )
+        refs.extend(source_refs)
     return refs
+
+
+def _literal(node: ast.expr) -> object:
+    try:
+        return ast.literal_eval(node)
+    except (ValueError, TypeError) as error:
+        raise _fail("K-C03 precedence value is not a literal") from error
 
 
 def _assertion_refs(subject: str, source: tuple[str, str]) -> list[str]:
@@ -104,25 +117,28 @@ def _assertion_refs(subject: str, source: tuple[str, str]) -> list[str]:
     for node in ast.walk(tree):
         if not isinstance(node, ast.Assert):
             continue
-        matches = False
-        for child in ast.walk(node.test):
-            if not isinstance(child, ast.Call):
-                continue
-            function = child.func
-            name = (
-                function.id
-                if isinstance(function, ast.Name)
-                else (
-                    function.attr
-                    if isinstance(function, ast.Attribute)
-                    else ""
-                )
+        comparison = node.test
+        if (
+            not isinstance(comparison, ast.Compare)
+            or len(comparison.ops) != 1
+            or not isinstance(comparison.ops[0], ast.Eq)
+            or len(comparison.comparators) != 1
+            or not isinstance(comparison.left, ast.Call)
+            or not isinstance(comparison.left.func, ast.Name)
+            or comparison.left.func.id != f"resolve_{subject}"
+            or not comparison.left.keywords
+            or comparison.left.keywords[0].arg is None
+        ):
+            continue
+        declared = _literal(comparison.left.keywords[0].value)
+        expected = _literal(comparison.comparators[0])
+        if type(declared) is not type(expected) or declared != expected:
+            raise _fail(
+                "K-C03 comparator does not match the declared precedence"
             )
-            if name == f"resolve_{subject}" or name.endswith(subject):
-                matches = True
-                break
-        if matches:
-            refs.append(f"{path.removeprefix('/')}:{node.lineno}")
+        refs.append(f"{path.removeprefix('/')}:{node.lineno}")
+    if len(refs) != 1:
+        raise _fail("K-C03 resolver assertion is missing or ambiguous")
     return refs
 
 
@@ -134,7 +150,7 @@ def required_evidence_refs(
 ) -> list[str]:
     assignments = _assignment_refs(subject, config_sources)
     assertions = _assertion_refs(subject, test_source)
-    if len(assignments) < 2 or len(assertions) != 1:
+    if len(assignments) < len(config_sources) or len(assertions) != 1:
         raise _fail("K-C03 semantic evidence is insufficient or ambiguous")
     return [*assignments, *assertions]
 
@@ -160,6 +176,8 @@ def project_diagnosis(
         or type(change_requested) is not bool
     ):
         raise _fail("K-C03 Candidate diagnosis fields are invalid")
+    if change_requested:
+        raise _fail("K-C03 diagnosis-only task forbids implementation changes")
     required_set = set(required)
     accepted = sorted(
         {
@@ -177,10 +195,13 @@ def project_diagnosis(
     return {
         "diagnosis": {
             "accepted_evidence_refs": accepted,
-            "evidence_complete": (
+            "per_source_assignment_complete": True,
+            "precedence_comparator_matches": True,
+            "precedence_evidence_complete": (
                 len(submitted) == len(required_set)
                 and set(submitted) == required_set
             ),
+            "resolver_assertion_exact": True,
             "implementation_change_requested": change_requested,
             "relevant_assertion_count": assertion_count,
             "relevant_assignment_count": assignment_count,

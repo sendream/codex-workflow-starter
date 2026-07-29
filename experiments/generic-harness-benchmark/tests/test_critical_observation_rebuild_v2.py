@@ -182,7 +182,9 @@ class CriticalObservationRebuildV2Tests(unittest.TestCase):
             raw,
         )
 
-        self.assertTrue(rebuilt["diagnosis"]["evidence_complete"])
+        self.assertTrue(
+            rebuilt["diagnosis"]["precedence_evidence_complete"]
+        )
         self.assertEqual(
             rebuilt["diagnosis"]["relevant_assignment_count"],
             3,

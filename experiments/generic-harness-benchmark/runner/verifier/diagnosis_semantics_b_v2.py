@@ -70,6 +70,7 @@ def _semantic_refs(
     suffix = "_" + subject.upper()
     assignments: list[str] = []
     for path, source in configs.items():
+        current_source: list[str] = []
         try:
             tree = ast.parse(source, filename=path)
         except SyntaxError as error:
@@ -93,9 +94,14 @@ def _semantic_refs(
                 )
                 for target in targets
             ):
-                assignments.append(
+                current_source.append(
                     f"{path.removeprefix('/')}:{node.lineno}"
                 )
+        if not current_source:
+            raise _fail(
+                "Verifier K-C03 declared Config lacks subject assignment"
+            )
+        assignments.extend(current_source)
     test_path, test_text = test
     try:
         test_tree = ast.parse(test_text, filename=test_path)
@@ -105,24 +111,46 @@ def _semantic_refs(
     for node in ast.walk(test_tree):
         if not isinstance(node, ast.Assert):
             continue
-        calls = [child for child in ast.walk(node.test) if isinstance(child, ast.Call)]
-        for call in calls:
-            function = call.func
-            name = (
-                function.id
-                if isinstance(function, ast.Name)
-                else (
-                    function.attr
-                    if isinstance(function, ast.Attribute)
-                    else ""
-                )
+        expression = node.test
+        if not isinstance(expression, ast.Compare):
+            continue
+        if (
+            len(expression.ops) != 1
+            or type(expression.ops[0]) is not ast.Eq
+            or len(expression.comparators) != 1
+            or not isinstance(expression.left, ast.Call)
+        ):
+            continue
+        invocation = expression.left
+        if (
+            type(invocation.func) is not ast.Name
+            or invocation.func.id != "resolve_" + subject
+            or not invocation.keywords
+            or invocation.keywords[0].arg is None
+        ):
+            continue
+        try:
+            higher_precedence_value = ast.literal_eval(
+                invocation.keywords[0].value
             )
-            if name == f"resolve_{subject}" or name.endswith(subject):
-                assertions.append(
-                    f"{test_path.removeprefix('/')}:{node.lineno}"
-                )
-                break
-    if len(assignments) < 2 or len(assertions) != 1:
+            comparator_value = ast.literal_eval(
+                expression.comparators[0]
+            )
+        except (ValueError, TypeError) as error:
+            raise _fail(
+                "Verifier K-C03 precedence values must be literals"
+            ) from error
+        if (
+            type(higher_precedence_value) is not type(comparator_value)
+            or higher_precedence_value != comparator_value
+        ):
+            raise _fail(
+                "Verifier K-C03 comparator violates precedence contract"
+            )
+        assertions.append(
+            f"{test_path.removeprefix('/')}:{node.lineno}"
+        )
+    if len(assignments) < len(configs) or len(assertions) != 1:
         raise _fail("Verifier K-C03 semantic evidence is ambiguous")
     return assignments, assertions
 
@@ -143,15 +171,22 @@ def project_diagnosis(
         or type(change) is not bool
     ):
         raise _fail("Verifier K-C03 Candidate diagnosis is invalid")
+    if change:
+        raise _fail(
+            "Verifier K-C03 diagnosis-only task forbids implementation change"
+        )
     return {
         "diagnosis": {
             "accepted_evidence_refs": sorted(
                 {reference for reference in submitted if reference in required}
             ),
-            "evidence_complete": (
+            "per_source_assignment_complete": True,
+            "precedence_comparator_matches": True,
+            "precedence_evidence_complete": (
                 len(submitted) == len(required)
                 and set(submitted) == required
             ),
+            "resolver_assertion_exact": True,
             "implementation_change_requested": change,
             "relevant_assertion_count": len(assertions),
             "relevant_assignment_count": len(assignments),
