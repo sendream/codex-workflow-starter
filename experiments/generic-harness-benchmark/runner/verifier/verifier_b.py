@@ -2056,13 +2056,13 @@ def _verify_raw_critical_projection(
                     "K-O04 Candidate payload",
                 ),
                 host_execution_facts=_mapping(
-                    bound_facts.raw_inputs,
+                    dict(bound_facts.raw_inputs),
                     "K-O04 raw Host facts",
                 ),
             )
         else:
             raw_inputs = _mapping(
-                bound_facts.raw_inputs,
+                dict(bound_facts.raw_inputs),
                 "Critical raw Host observation inputs",
             )
             rebuilt = critical_observation_b_v2.rebuild_critical_observation(

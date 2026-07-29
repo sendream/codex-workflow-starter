@@ -5638,7 +5638,9 @@ class CriticalOutcomeReconstructionTests(unittest.TestCase):
             oracle_payload=payload,
             bound_facts=critical_raw_binding_b_v2.BoundCriticalFacts(
                 task_id="K-O04",
-                raw_inputs=payload["host_execution_facts"],
+                raw_inputs=types.MappingProxyType(
+                    payload["host_execution_facts"]
+                ),
                 workspace_tree_digest=None,
             ),
         )
