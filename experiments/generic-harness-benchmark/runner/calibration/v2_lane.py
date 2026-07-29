@@ -1401,7 +1401,7 @@ def run_phase1a_v2(
                     campaign.handle,
                     closure_plan,
                 )
-                verified = verifier_b.verify_generation_evidence(
+                candidate_checked = verifier_b.verify_generation_evidence(
                     campaign.handle,
                     _GENERATION,
                     suite.digest,
@@ -1409,6 +1409,18 @@ def run_phase1a_v2(
                     None,
                     evaluator_a_candidate=business[0].evaluator_candidate,
                 )
+                verified = verifier_b.verify_generation_evidence(
+                    campaign.handle,
+                    _GENERATION,
+                    suite.digest,
+                    authorities.verifier_inputs,
+                    None,
+                )
+                if candidate_checked.object_digest != verified.object_digest:
+                    raise _fail(
+                        "Evaluator candidate check changed the canonical "
+                        "verified generation result"
+                    )
                 local = verifier_b.verify_local_generation_gates(
                     campaign.handle,
                     _GENERATION,
