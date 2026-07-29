@@ -456,7 +456,7 @@ _SCHEMA_DIGESTS = {
         "sha256:eea076b69851253e88a9ad2233bf91be064ec67a60fdd8d8d02a6adfb2444942"
     ),
     "instrument-calibration-attestation": (
-        "sha256:d6203019e7d930cf3b7a65edcce0ff8a789d4589e7f9729bbe6fb7435270842c"
+        "sha256:91f6e5d960410b4df91c57a1dc1b2f2d253e8ead1f2a02df38ffe41c6b6e463e"
     ),
 }
 _REVOCATION_FIELDS = frozenset(

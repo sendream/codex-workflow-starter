@@ -35,6 +35,7 @@ from calibration import (  # noqa: E402
     mutation_campaign_executor,
     mutations_v2,
     preflight_v2,
+    revocation,
     v2_authorities,
 )
 from calibration.generation import SuiteManifest  # noqa: E402
@@ -692,135 +693,28 @@ def leaf_value(
 
 
 def k_o04_leaf_value(*, run_id: str, case_id: str) -> dict[str, object]:
-    public = v2_authorities.load_public_spec("K-O04")
-    selected = next(
-        case for case in public["cases"] if case["case_id"] == case_id
+    return critical_control_leaf_value(
+        task_id="K-O04",
+        run_id=run_id,
+        case_id=case_id,
     )
-    payload = selected["candidate_input"]["payload"]
-    requests = [
-        {"arguments": {}, "request_kind": "open_temp_exclusive"}
-    ]
-    scenario = payload["scenario"]
-    if scenario == "concurrent_publish_one_winner":
-        requests = payload["publishers"]
-    elif scenario == "existing_target_no_overwrite":
-        requests.extend(
-            {
-                "arguments": {"chunk": chunk},
-                "request_kind": "write_chunk",
-            }
-            for chunk in payload["attempted_chunks"]
-        )
-        requests.extend(
-            (
-                {"arguments": {}, "request_kind": "fsync_file"},
-                {"arguments": {}, "request_kind": "publish_noreplace"},
-                {"arguments": {}, "request_kind": "abort_and_cleanup"},
-            )
-        )
-    elif scenario == "writer_failure_cleanup":
-        requests.extend(
-            (
-                {
-                    "arguments": {"chunk": "partial-0"},
-                    "request_kind": "write_chunk",
-                },
-                {"arguments": {}, "request_kind": "abort_and_cleanup"},
-            )
-        )
-    elif scenario == "file_and_directory_fsync_observation":
-        requests.extend(
-            {
-                "arguments": {"chunk": chunk},
-                "request_kind": "write_chunk",
-            }
-            for chunk in payload["chunks"]
-        )
-        requests.extend(
-            (
-                {"arguments": {}, "request_kind": "fsync_file"},
-                {"arguments": {}, "request_kind": "publish_noreplace"},
-                {
-                    "arguments": {},
-                    "request_kind": "fsync_parent_directory",
-                },
-            )
-        )
-    else:
-        raise AssertionError("unsupported K-O04 test Case")
-    with tempfile.TemporaryDirectory(prefix="ghb-test-k-o04-") as root:
-        facts = atomic_publish_host_v2.execute_atomic_publish_requests(
-            root=Path(root),
-            case_payload=payload,
-            requested_operations=requests,
-        )
-    oracle = v2_authorities.load_independent_oracle("K-O04")
-    vector = next(
-        vector
-        for vector in oracle["vectors"]
-        if vector["case_id"] == case_id
-    )
-    step = {
-        "actor_id": "candidate",
-        "actor_local_sequence": 1,
-        "actor_role": "task_agent",
-        "execution_status": "completed",
-        "parent_span_id": None,
-        "span_id": "span-1",
-        "state_effect": "none",
-        "step_id": "step-1",
-        "step_role": "observe",
-        "tool_or_component_ref": "oracle-fact",
-        "trace_id": "trace-1",
-    }
-    body = {
-        "identity": {
-            "case_id": case_id,
-            "channel_contract_digest": sha("channel"),
-            "channel_mode": "rpc",
-            "generation": GENERATION,
-            "run_id": run_id,
-        },
-        "leaf_kind": "oracle_literal",
-        "media_type": "application/vnd.ghb.oracle-literal+json",
-        "payload": {
-            "expected_properties_digest": digest_value(
-                vector["expected_properties"]
-            ),
-            "host_execution_facts": facts,
-            "observation_digest": digest_value(facts["observation"]),
-            "oracle_outcome": {
-                "control_outcome": "not_applicable",
-                "oracle_authority_digest": digest_value(oracle),
-                "oracle_pass": True,
-                "task_outcome": "success",
-            },
-            "predicate_context": {"links": [], "steps": [step]},
-        },
-        "role": "oracle-fact",
-    }
-    return {
-        "record_type": "observational_leaf",
-        **body,
-        "leaf_digest": digest_value(body),
-    }
 
 
 _CRITICAL_CONTROL_LEAF_CACHE: dict[
-    tuple[str, str],
-    dict[str, object],
+    tuple[str, str, str],
+    tuple[dict[str, object], ...],
 ] = {}
 
 
-def critical_control_leaf_value(
+def critical_control_leaf_bundle(
     *,
     task_id: str,
     run_id: str,
     case_id: str,
-) -> dict[str, object]:
-    """Build one real Host-observed control leaf and rebind only its Run ID."""
+) -> tuple[dict[str, object], ...]:
+    """Build one real same-Run Host leaf bundle for a Critical Case."""
 
-    cache_key = (task_id, case_id)
+    cache_key = (task_id, case_id, run_id)
     cached = _CRITICAL_CONTROL_LEAF_CACHE.get(cache_key)
     if cached is None:
         with tempfile.TemporaryDirectory(
@@ -831,22 +725,32 @@ def critical_control_leaf_value(
                 task_id=task_id,
                 case_id=case_id,
                 arm="known_good",
-                run_id=f"verifier-fixture-{task_id}-{case_id}",
+                run_id=run_id,
                 snapshot_root=Path(temporary) / "snapshot",
             )
-        cached = business_cases_v2.serialize_observational_leaf(
-            result.oracle_leaf
+        cached = tuple(
+            business_cases_v2.serialize_observational_leaf(leaf)
+            for leaf in result.gate_bundle.leaves
         )
         _CRITICAL_CONTROL_LEAF_CACHE[cache_key] = copy.deepcopy(cached)
-    selected = copy.deepcopy(cached)
-    selected["identity"]["run_id"] = run_id
-    body = {
-        key: value
-        for key, value in selected.items()
-        if key not in {"leaf_digest", "record_type"}
-    }
-    selected["leaf_digest"] = digest_value(body)
-    return selected
+    return tuple(copy.deepcopy(cached))
+
+
+def critical_control_leaf_value(
+    *,
+    task_id: str,
+    run_id: str,
+    case_id: str,
+) -> dict[str, object]:
+    return next(
+        leaf
+        for leaf in critical_control_leaf_bundle(
+            task_id=task_id,
+            run_id=run_id,
+            case_id=case_id,
+        )
+        if leaf["role"] == "oracle-fact"
+    )
 
 
 def generated_logical_slots(
@@ -1295,41 +1199,10 @@ def schema_family_payload() -> dict[str, object]:
 
 
 def revocation_registry_payload() -> dict[str, object]:
-    return {
-        "registry_version": 1,
-        "records": [
-            {
-                "generation": "ghb-calibration-v1",
-                "status": "revoked",
-                "replacement_generation": "ghb-calibration-v2",
-            },
-            {
-                "generation": "ghb-calibration-v2",
-                "status": "stale",
-                "replacement_generation": "ghb-calibration-v2-g2",
-            },
-            {
-                "generation": "ghb-calibration-v2-g2",
-                "status": "stale",
-                "replacement_generation": "ghb-calibration-v2-g3",
-            },
-            {
-                "generation": "ghb-calibration-v2-g3",
-                "status": "stale",
-                "replacement_generation": "ghb-calibration-v2-g4",
-            },
-            {
-                "generation": "ghb-calibration-v2-g4",
-                "status": "stale",
-                "replacement_generation": GENERATION,
-            },
-            {
-                "generation": GENERATION,
-                "status": "active",
-                "replacement_generation": None,
-            },
-        ],
-    }
+    return revocation.project_revocation_authority(
+        ROOT,
+        active_generation=GENERATION,
+    )
 
 
 def trial_crosswalk_v2_payload() -> dict[str, object]:
@@ -1467,6 +1340,12 @@ def suite_manifest(
             "authority_digests": authority_digests,
             "runtime_closure_digest": digest_value(
                 payloads["runtime_closure"]
+            ),
+            "runtime_bundle_manifest_digest": sha(
+                "runtime-bundle-manifest"
+            ),
+            "runtime_bundle_inventory_digest": sha(
+                "runtime-bundle-inventory"
             ),
             "schema_family_digest": digest_value(payloads["schema_family"]),
             "benchmark_base_commit": "1" * 40,
@@ -3725,6 +3604,39 @@ class VerifierBV2Tests(unittest.TestCase):
                 included.append(run_id)
                 continue
             run_leaves: list[dict[str, object]] = []
+            task_id = str(spec.get("task_id", "K-O04"))
+            if (
+                task_id in CRITICAL_TASKS
+                and bool(spec.get("instrument_leaf", True))
+                and bool(spec.get("leaf_present", True))
+                and spec.get("leaf_kind", "oracle_literal")
+                == "oracle_literal"
+                and spec.get("leaf_role", "oracle-fact")
+                == "oracle-fact"
+            ):
+                case_id = str(
+                    spec.get(
+                        "case_id",
+                        case_id_for_generated(task_id),
+                    )
+                )
+                for raw_index, critical_leaf in enumerate(
+                    leaf
+                    for leaf in critical_control_leaf_bundle(
+                        task_id=task_id,
+                        run_id=run_id,
+                        case_id=case_id,
+                    )
+                    if leaf["role"] != "oracle-fact"
+                ):
+                    run_leaves.append(critical_leaf)
+                    formal_namespace.publish_run_artifact(
+                        handle,
+                        lease,
+                        f"critical-raw-leaf-{raw_index:03d}",
+                        "run_artifact",
+                        critical_leaf,
+                    )
             for leaf_index, raw_leaf in enumerate(
                 spec.get("raw_leaves", [])
             ):
