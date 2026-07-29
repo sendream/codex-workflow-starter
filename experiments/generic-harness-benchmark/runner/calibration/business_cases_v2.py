@@ -22,6 +22,7 @@ from typing import Mapping
 
 from calibration import (
     atomic_publish_host_v2,
+    critical_observation_v2,
     evidence,
     sandbox,
     snapshot,
@@ -779,6 +780,7 @@ def execute_business_case(
     execution: object | None = None
     observation: dict[str, object]
     host_execution_facts: dict[str, object] | None = None
+    host_observation_inputs: dict[str, object] | None = None
     try:
         with sandbox.fresh_case(case, closure) as session:
             execution = session.run()
@@ -849,6 +851,27 @@ def execute_business_case(
                     before=before,
                     after=after,
                 )
+                if execution.broker_transport_fact is None:
+                    raise _fail(
+                        "Broker business Case lacks a Transport Fact"
+                    )
+                candidate_output = generated.get("candidate_output")
+                if not isinstance(candidate_output, Mapping):
+                    raise _fail(
+                        "Broker Candidate result lacks candidate_output"
+                    )
+                host_observation_inputs = (
+                    critical_observation_v2.build_host_observation_inputs(
+                        candidate_output=candidate_output,
+                        broker_events=execution.broker_events,
+                        transport_fact=execution.broker_transport_fact,
+                        stdout=execution.stdout,
+                        stderr=execution.stderr,
+                        workspace_files=(),
+                        snapshot_before_digest=before,
+                        snapshot_after_digest=after,
+                    )
+                )
             pending = evidence.capture_pending_workspace_snapshot(
                 session=session,
                 case=case,
@@ -905,6 +928,10 @@ def execute_business_case(
         if host_execution_facts is None:
             raise _fail("K-O04 Host execution facts are unavailable")
         oracle_payload["host_execution_facts"] = host_execution_facts
+    elif task_id in {"K-C02", "K-C03", "K-C04"}:
+        if host_observation_inputs is None:
+            raise _fail("Critical Host observation inputs are unavailable")
+        oracle_payload["host_observation_inputs"] = host_observation_inputs
     oracle_leaf = evidence.build_observational_leaf(
         identity=case.identity,
         leaf_kind="oracle_literal",

@@ -24,7 +24,12 @@ from shared.canonical import (
     digest_value,
 )
 
-from . import assurance_targets_v2, independent_oracle_b, predicates_v2
+from . import (
+    assurance_targets_v2,
+    critical_observation_b_v2,
+    independent_oracle_b,
+    predicates_v2,
+)
 from .formal_closure import (
     VerifiedGenerationClosure,
     VerifierContractError,
@@ -1823,6 +1828,7 @@ def _validate_source_authorities(
         if len(case_ids) != len(expected_kinds):
             _fail(f"{task_id} Public Case count drifted")
         vector_ids: list[str] = []
+        vector_by_id: dict[str, Mapping[str, object]] = {}
         for index, raw_vector in enumerate(raw_vectors):
             vector = _mapping(raw_vector, f"{task_id} Oracle vector[{index}]")
             _exact(
@@ -1837,6 +1843,7 @@ def _validate_source_authorities(
             ):
                 _fail(f"{task_id} Oracle Case matrix drifted")
             vector_ids.append(str(vector["case_id"]))
+            vector_by_id[str(vector["case_id"])] = vector
         if vector_ids != case_ids:
             _fail(f"{task_id} Public/Oracle Case mapping drifted")
         if (
@@ -1872,6 +1879,7 @@ def _validate_source_authorities(
             "public_digest": public_digest,
             "arm_digest": arm_digest,
             "oracle_digest": oracle_digest,
+            "oracle_vectors": vector_by_id,
             "cases": case_by_id,
             "treatment_digests": treatment_digests,
         }
@@ -1880,6 +1888,96 @@ def _validate_source_authorities(
         "sandbox_content": sandbox_content,
         "tasks": task_rows,
     }
+
+
+def _critical_case_id_for_slot(slot: Mapping[str, object]) -> str:
+    """Resolve one frozen Critical Case without trusting Producer metadata."""
+
+    task_id = slot.get("task_id")
+    cohort = slot.get("cohort")
+    slot_id = slot.get("slot_id")
+    if (
+        type(task_id) is not str
+        or task_id not in _CRITICAL_TASKS
+        or type(slot_id) is not str
+    ):
+        _fail("Critical slot identity is invalid")
+    if cohort == "generated_episode":
+        return f"{task_id}-positive"
+    if cohort != "critical_adversarial":
+        _fail("Critical business slot cohort is invalid")
+    arm = slot.get("arm")
+    if type(arm) is not str:
+        _fail("Critical slot Arm is invalid")
+    prefix = f"adversarial-{task_id}-"
+    suffix = f"-{arm}"
+    if not slot_id.startswith(prefix) or not slot_id.endswith(suffix):
+        _fail("Critical slot identity is invalid")
+    case_kind = slot_id[len(prefix) : -len(suffix)]
+    if case_kind not in _CASE_KINDS:
+        _fail("Critical slot Case kind is invalid")
+    return f"{task_id}-{case_kind}"
+
+
+def _verify_raw_critical_projection(
+    *,
+    task_id: str,
+    case_id: str,
+    source_task: Mapping[str, object],
+    oracle_payload: Mapping[str, object],
+) -> None:
+    """Rebuild one Critical outcome from raw facts and reject A drift."""
+
+    cases = _mapping(source_task.get("cases"), f"{task_id} source Cases")
+    vectors = _mapping(
+        source_task.get("oracle_vectors"),
+        f"{task_id} source Oracle vectors",
+    )
+    selected_case = _mapping(cases.get(case_id), f"{task_id} source Case")
+    vector = _mapping(vectors.get(case_id), f"{task_id} source Oracle vector")
+    properties = vector.get("expected_properties")
+    if not isinstance(properties, list) or not properties:
+        _fail("Critical source Oracle properties are unavailable")
+    if digest_value(properties) != oracle_payload.get(
+        "expected_properties_digest"
+    ):
+        _fail("Critical expected-property digest drifted")
+    raw_inputs = _mapping(
+        oracle_payload.get("host_observation_inputs"),
+        "Critical raw Host observation inputs",
+    )
+    try:
+        rebuilt = critical_observation_b_v2.rebuild_critical_observation(
+            task_id,
+            selected_case,
+            raw_inputs,
+        )
+        derived = critical_observation_b_v2.evaluate_critical_oracle(
+            task_id,
+            rebuilt,
+            properties,
+        )
+    except (
+        critical_observation_b_v2.CriticalObservationVerificationError,
+        TypeError,
+        ValueError,
+    ) as error:
+        raise VerifierContractError(
+            "Critical raw Host observation reconstruction failed"
+        ) from error
+    if digest_value(rebuilt) != oracle_payload.get("observation_digest"):
+        _fail("Critical B observation does not bind Producer observation")
+    expected_outcome = {
+        **derived,
+        "oracle_authority_digest": source_task.get("oracle_digest"),
+    }
+    if canonical_bytes(expected_outcome) != canonical_bytes(
+        _mapping(
+            oracle_payload.get("oracle_outcome"),
+            "Critical Producer Oracle outcome",
+        )
+    ):
+        _fail("Critical B outcome does not bind Producer outcome")
 
 
 def _campaign_descriptor_digest(
@@ -4306,6 +4404,34 @@ def _evaluate_under_lock(
             leaves_by_run[run_id],
         )
         slot = slots_by_id[slot_id_by_run[run_id]]
+        task_id = str(slot["task_id"])
+        if (
+            suite["generation"] == "ghb-calibration-v2-g5"
+            and task_id in {"K-C02", "K-C03", "K-C04"}
+        ):
+            oracle_leaves = [
+                leaf
+                for leaf in leaves_by_run[run_id]
+                if leaf.get("leaf_kind") == "oracle_literal"
+                and leaf.get("role") == "oracle-fact"
+            ]
+            if len(oracle_leaves) != 1:
+                _fail("Critical raw Oracle leaf is not unique")
+            payload = _mapping(
+                oracle_leaves[0].get("payload"),
+                "Critical raw Oracle payload",
+            )
+            tasks = _mapping(
+                source_model["tasks"],
+                "source Task matrix",
+            )
+            source_task = _mapping(tasks[task_id], f"{task_id} source Task")
+            _verify_raw_critical_projection(
+                task_id=task_id,
+                case_id=_critical_case_id_for_slot(slot),
+                source_task=source_task,
+                oracle_payload=payload,
+            )
         if slot["task_id"] == "K-O04":
             oracle_leaves = [
                 leaf
@@ -4332,22 +4458,7 @@ def _evaluate_under_lock(
                 source_task["cases"],
                 "K-O04 source Cases",
             )
-            slot_id = str(slot["slot_id"])
-            if slot["cohort"] == "generated_episode":
-                source_case_id = "K-O04-positive"
-            elif slot["cohort"] == "critical_adversarial":
-                prefix = "adversarial-K-O04-"
-                suffix = f"-{slot['arm']}"
-                if (
-                    not slot_id.startswith(prefix)
-                    or not slot_id.endswith(suffix)
-                ):
-                    _fail("K-O04 slot identity is invalid")
-                source_case_id = (
-                    "K-O04-" + slot_id[len(prefix) : -len(suffix)]
-                )
-            else:
-                _fail("K-O04 business slot cohort is invalid")
+            source_case_id = _critical_case_id_for_slot(slot)
             source_case = _mapping(
                 source_cases[source_case_id],
                 "K-O04 source Case",

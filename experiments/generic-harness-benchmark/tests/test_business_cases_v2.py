@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from calibration import business_cases_v2
-from verifier import assurance_targets_v2
+from verifier import assurance_targets_v2, critical_observation_b_v2
 
 
 BENCHMARK_ROOT = Path(__file__).resolve().parents[1]
@@ -157,6 +157,17 @@ class BusinessCaseExecutionV2Tests(unittest.TestCase):
         serialized = business_cases_v2.serialize_observational_leaf(
             result.oracle_leaf
         )
+        raw_inputs = serialized["payload"]["host_observation_inputs"]
+        selected_case = business_cases_v2._selected_case(
+            "K-C02",
+            "K-C02-positive",
+        )
+        rebuilt = critical_observation_b_v2.rebuild_critical_observation(
+            "K-C02",
+            selected_case,
+            raw_inputs,
+        )
+        self.assertEqual(rebuilt, result.observation)
         assurance_targets_v2.validate_trial_evidence_target(
             serialized,
             expected_run_id="business-broker-control",
