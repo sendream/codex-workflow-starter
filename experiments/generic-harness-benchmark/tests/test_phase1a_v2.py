@@ -5,7 +5,6 @@ import contextlib
 import dataclasses
 import io
 import json
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -22,6 +21,7 @@ from calibration import formal_namespace  # noqa: E402
 from calibration import cli  # noqa: E402
 from calibration import independent_oracle_runtime  # noqa: E402
 from calibration import instrument_policy_target  # noqa: E402
+from calibration import source_binding_v2  # noqa: E402
 from calibration import target_live_fs  # noqa: E402
 from calibration import v2_lane  # noqa: E402
 from shared.canonical import (  # noqa: E402
@@ -667,14 +667,14 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
         self.assertEqual(report["effective_run_per_slot"], "exactly_one")
         self.assertEqual(report["model_call_count"], 0)
         self.assertEqual(report["generation"], "ghb-calibration-v2-g5")
-        git_head = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=ROOT.parents[1],
-            check=True,
-            text=True,
-            stdout=subprocess.PIPE,
-        ).stdout.strip()
-        self.assertEqual(report["benchmark_head_commit"], git_head)
+        source_binding = source_binding_v2.observe_benchmark_source_binding(
+            ROOT.parents[1],
+            ROOT,
+        )
+        self.assertEqual(
+            report["benchmark_head_commit"],
+            source_binding.head_commit,
+        )
         self.assertRegex(
             report["source_binding_digest"],
             r"^sha256:[0-9a-f]{64}$",
