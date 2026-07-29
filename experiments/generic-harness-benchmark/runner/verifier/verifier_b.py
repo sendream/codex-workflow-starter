@@ -379,16 +379,16 @@ _SCHEMA_FAMILIES = (
 )
 _SCHEMA_DIGESTS = {
     "task-manifest": (
-        "sha256:ba607a53ba331c756b317b84cd6c5a1badaa8d818e1ea3d12fe202ae2d4e0037"
+        "sha256:415f98faaf1ae003b6cc94742a739865c72ef5f927947f93c5b52ae1bb2eeb2b"
     ),
     "trial-evidence": (
-        "sha256:67244920c1afde910380695a6eb613ce4c44be0f33cf3990b030815da08bfcea"
+        "sha256:081393d3f711645221bfd883a8f8852dcb9738ed2e99727854a48cc9e16ee7fe"
     ),
     "gate-claim-result": (
-        "sha256:b4d19e2ffc814156c619bc78d6246f3387da2b243727afae61639d35b37de27f"
+        "sha256:2088e056a50a29339b01f8cebf2d49768e958ee89ca6245320b5a074f1115715"
     ),
     "instrument-calibration-attestation": (
-        "sha256:bee670ff0118d31d4e5963c1a5bb8ec1ec29aed67f6b595d505288b1c68e09f6"
+        "sha256:22121d7e9a5297b3578391ff1a2b0a5fc6d464d54a69383a2d0db78a9da6fd2f"
     ),
 }
 _REVOCATION_FIELDS = frozenset({"registry_version", "records"})
