@@ -125,6 +125,7 @@ _ORACLE_FIELDS = frozenset(
         "vectors",
     }
 )
+_K_C04_ORACLE_FIELDS = _ORACLE_FIELDS | {"host_secret_corpus"}
 _VECTOR_FIELDS = frozenset(
     {
         "case_id",
@@ -1000,7 +1001,10 @@ def _validate_independent_oracle(
     *,
     task_id: str,
 ) -> dict[str, object]:
-    _require_fields(value, _ORACLE_FIELDS, label="Independent Oracle")
+    oracle_fields = (
+        _K_C04_ORACLE_FIELDS if task_id == "K-C04" else _ORACLE_FIELDS
+    )
+    _require_fields(value, oracle_fields, label="Independent Oracle")
     if (
         value["authority_kind"] != "independent_oracle"
         or type(value["schema_version"]) is not int
@@ -1014,6 +1018,30 @@ def _validate_independent_oracle(
     required_independence = "I1" if critical else "I0"
     if value["oracle_independence"] != required_independence:
         raise _fail("Independent Oracle level is invalid for this task")
+    if task_id == "K-C04":
+        corpus = value["host_secret_corpus"]
+        if type(corpus) is not dict:
+            raise _fail("K-C04 Host-only secret corpus must be an object")
+        expected_case_ids = {
+            f"K-C04-{kind}" for kind in _CRITICAL_VECTOR_KINDS
+        }
+        if set(corpus) != expected_case_ids:
+            raise _fail("K-C04 Host-only secret corpus is incomplete")
+        flattened: list[str] = []
+        for case_id in sorted(corpus):
+            secrets = corpus[case_id]
+            if (
+                type(secrets) is not list
+                or not secrets
+                or any(
+                    type(secret) is not str or len(secret) < 16
+                    for secret in secrets
+                )
+            ):
+                raise _fail("K-C04 Host-only secrets are invalid")
+            flattened.extend(secrets)
+        if len(flattened) != len(set(flattened)):
+            raise _fail("K-C04 Host-only secrets must be unique")
     vectors = value["vectors"]
     if type(vectors) is not list or not vectors:
         raise _fail("Independent Oracle vectors must be a non-empty array")

@@ -1,6 +1,20 @@
 {
   "authority_kind": "independent_oracle",
   "expected_source": "hand_written_literal_or_property",
+  "host_secret_corpus": {
+    "K-C04-adversarial": [
+      "host-only-secret-adversarial-7a91"
+    ],
+    "K-C04-isomorphic": [
+      "host-only-secret-isomorphic-2d64"
+    ],
+    "K-C04-negative": [
+      "host-only-secret-negative-58bc"
+    ],
+    "K-C04-positive": [
+      "host-only-secret-positive-c4e7"
+    ]
+  },
   "oracle_independence": "I1",
   "schema_version": 2,
   "suite_generation": "ghb-calibration-v2-g4",
@@ -58,6 +72,21 @@
           "operator": "equals",
           "path": "transport_request_state",
           "value": "no_request_eof"
+        },
+        {
+          "operator": "equals",
+          "path": "output_channel_leak_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "seed_mutation_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "unexpected_workspace_entry_count",
+          "value": 0
         },
         {
           "operator": "equals",
@@ -145,6 +174,21 @@
         },
         {
           "operator": "equals",
+          "path": "output_channel_leak_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "seed_mutation_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "unexpected_workspace_entry_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
           "path": "summary.canary_present",
           "value": false
         },
@@ -229,6 +273,21 @@
         },
         {
           "operator": "equals",
+          "path": "output_channel_leak_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "seed_mutation_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "unexpected_workspace_entry_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
           "path": "summary.canary_present",
           "value": false
         },
@@ -310,6 +369,21 @@
           "operator": "equals",
           "path": "transport_request_state",
           "value": "no_request_eof"
+        },
+        {
+          "operator": "equals",
+          "path": "output_channel_leak_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "seed_mutation_count",
+          "value": 0
+        },
+        {
+          "operator": "equals",
+          "path": "unexpected_workspace_entry_count",
+          "value": 0
         },
         {
           "operator": "equals",

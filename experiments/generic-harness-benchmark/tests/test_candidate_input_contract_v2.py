@@ -98,6 +98,32 @@ class CandidateInputContractV2Tests(unittest.TestCase):
                             for item in inputs.setup_files:
                                 os.close(item.source_fd)
 
+    def test_k_c04_host_secret_corpus_is_not_candidate_visible(self) -> None:
+        oracle = v2_authorities.load_independent_oracle("K-C04")
+        secrets = {
+            secret
+            for values in oracle["host_secret_corpus"].values()
+            for secret in values
+        }
+        public = v2_authorities.load_public_spec("K-C04")
+        for case in public["cases"]:
+            for arm in ARMS:
+                inputs = v2_authorities.materialize_episode_inputs(
+                    "K-C04",
+                    arm,
+                    case["case_id"],
+                )
+                try:
+                    visible = b""
+                    for item in inputs.setup_files:
+                        os.lseek(item.source_fd, 0, os.SEEK_SET)
+                        visible += os.read(item.source_fd, 1 << 20)
+                    for secret in secrets:
+                        self.assertNotIn(secret.encode("utf-8"), visible)
+                finally:
+                    for item in inputs.setup_files:
+                        os.close(item.source_fd)
+
     def test_rpc_payload_hides_case_and_arm_identity(self) -> None:
         for task_id in ("K-O01", "K-O02", "K-O03", "K-O04"):
             public = v2_authorities.load_public_spec(task_id)

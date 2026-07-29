@@ -140,6 +140,7 @@ _ORACLE_FIELDS = frozenset(
         "vectors",
     }
 )
+_K_C04_ORACLE_FIELDS = _ORACLE_FIELDS | {"host_secret_corpus"}
 _VECTOR_FIELDS = frozenset(
     {"case_id", "expected_properties", "vector_kind"}
 )
@@ -563,7 +564,11 @@ def _validate_oracle(
         )
     except v2_authorities.AuthorityContractError as error:
         raise _fail(str(error)) from error
-    _exact(value, _ORACLE_FIELDS, f"{task_id} Independent Oracle")
+    _exact(
+        value,
+        _K_C04_ORACLE_FIELDS if task_id == "K-C04" else _ORACLE_FIELDS,
+        f"{task_id} Independent Oracle",
+    )
     _generation_header(value, task_id=task_id, kind="independent_oracle")
     if (
         value["expected_source"] != "hand_written_literal_or_property"

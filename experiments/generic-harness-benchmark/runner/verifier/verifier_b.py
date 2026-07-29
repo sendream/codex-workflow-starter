@@ -1741,6 +1741,7 @@ def _validate_source_authorities(
             "vectors",
         }
     )
+    k_c04_oracle_fields = oracle_fields | {"host_secret_corpus"}
     oracle_vector_fields = frozenset(
         {"case_id", "expected_properties", "vector_kind"}
     )
@@ -1755,7 +1756,11 @@ def _validate_source_authorities(
         ]
         _exact(public, public_fields, f"{task_id} Public Spec")
         _exact(arms, arm_fields, f"{task_id} Arm Treatment")
-        _exact(oracle, oracle_fields, f"{task_id} Independent Oracle")
+        _exact(
+            oracle,
+            k_c04_oracle_fields if task_id == "K-C04" else oracle_fields,
+            f"{task_id} Independent Oracle",
+        )
         if (
             public["authority_kind"] != "public_spec"
             or arms["authority_kind"] != "arm_treatment"
@@ -1879,6 +1884,7 @@ def _validate_source_authorities(
             "public_digest": public_digest,
             "arm_digest": arm_digest,
             "oracle_digest": oracle_digest,
+            "oracle_content": oracle,
             "oracle_vectors": vector_by_id,
             "cases": case_by_id,
             "treatment_digests": treatment_digests,
@@ -1951,6 +1957,15 @@ def _verify_raw_critical_projection(
             task_id,
             selected_case,
             raw_inputs,
+            oracle_context=(
+                _mapping(
+                    source_task.get("oracle_content"),
+                    f"{task_id} source Oracle",
+                )
+                if task_id == "K-C04"
+                else None
+            ),
+            case_id=case_id,
         )
         derived = critical_observation_b_v2.evaluate_critical_oracle(
             task_id,
