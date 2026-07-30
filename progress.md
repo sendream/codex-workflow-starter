@@ -1,5 +1,31 @@
 # Progress
 
+## 2026-07-31 Stage C Executable-contract Revision
+
+- 第七次隔离复审绑定提交
+  `64c5b7f7a29b04b246a6ca1a44d1141f4ff316d9`，Verdict=`BLOCK`
+  （1 Critical、1 High）；报告为
+  `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/plan-review-seventh.md`，
+  SHA-256 为
+  `f8d1ff95f5b9958a3fbe83e634c917d08b5591fe3ed3c2cacd28eb0c5810aad3`。
+- T-01 经真实 RPC 发布路径确认：Stage-C 正常分支为九个 entries，
+  process/Crosswalk-only failure 分支为四个，实际 set reduction=5；
+  `1418-1` 不可满足真实 publication contract。
+- 当前冻结 g9 Formal root 另实测为 984 个 root names（含 lock），而
+  `evaluate_capacity()` 保持 985/1024；因此 985/1418 必须解释为
+  capacity envelope，global-M0 equality 改为 profile-bound exact
+  `eligible_entry_ids`，不能继续混用容量值与实际集合。
+- T-02 确认 Broker `candidate-result.json` missing、unsafe 或 unstable 时，
+  no-follow reader不能安全产生 byte count/SHA，原 failure union 不可满足。
+- 规格和 Task57/60 计划现改为：
+  - execution profile 绑定 closed `RunArtifactContract`；
+  - A/B 按 Slot/Channel/Branch 独立扩展 exact root entry-ID set；
+  - 禁止任何 `1418-N` 推导并拒绝 equal-count substitution；
+  - Broker result 使用 available/missing/unsafe/unstable exact union；
+  - 只有 available 携带 count/SHA，unsafe path 永不解引用。
+- benchmark 生产代码仍未开始；g9 保持冻结。下一步完成规格/计划自审与
+  绑定复审，只有无未解决 Critical/High 的 PASS 才进入 Task57。
+
 ## 2026-07-31 Stage C Cap-applicability Revision
 
 - 第六次隔离复审严格绑定提交
@@ -374,14 +400,17 @@
 ## Current Status
 
 - Active task id: `20260731-harness-global-m0-stage-c`
-- Lifecycle state: `critical-i2-pass / stage-c-design`
+- Lifecycle state:
+  `critical-i2-pass / stage-c-seventh-review-blocked /
+  executable-contract-rewrite`
 - g8=stale/I2-fail；g9 是唯一 active generation，Task 54–56 已完成。
 - g9 本地证据：787-test aggregate、122-slot fresh Campaign、独立
   Verifier B、四用途 Manifest 与 deterministic handoff 均已冻结。
 - Task56 bounded I2=`pass`，精确覆盖四 Critical task 与已核 provenance。
   当前 global M0=false、
   Attestation=false、Phase1B blocked。
-- 下一步：冻结并实施 Stage C global-M0。
+- 下一步：完成 exact branch artifact-set 与 Broker availability union
+  规格/计划复审；PASS 后按 Task57–70 实施 Stage C global-M0。
 
 ## Workflow Trace
 

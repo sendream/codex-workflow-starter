@@ -28,9 +28,11 @@ USTAR/gzip, the existing Formal Namespace, Evaluator A and Verifier B.
 **Blocking review retained at:**
 `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/pre-review.md`.
 
-**Plan status:** revised after the fourth `BLOCK` at
-`.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/plan-review-fourth.md`.
-All earlier reports remain immutable. This plan is not executable until a
+**Plan status:** executable-contract rewrite after the seventh `BLOCK` at
+`.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/plan-review-seventh.md`.
+All earlier reports remain immutable. This revision removes scalar Formal
+count inference, separates the capacity envelope from the eligible entry set
+and closes Broker result availability. It is not executable until a
 same-scope isolated rereview binds the exact full 40-character commit SHA and
 records `PASS` with no unresolved Critical/High finding.
 
@@ -106,7 +108,7 @@ All commits use explicit paths. Never use `git add .`.
 
 ### Task 57: Capture g9 baseline and make all generation consumers profile-driven
 
-**Review findings closed:** C-01, H-01.
+**Review findings closed:** C-01, H-01, T-01 contract/compiler.
 
 **Files:**
 
@@ -117,9 +119,13 @@ All commits use explicit paths. Never use `git add .`.
 - Create:
   `experiments/generic-harness-benchmark/runner/calibration/generation_execution_profile_v2.py`
 - Create:
+  `experiments/generic-harness-benchmark/runner/calibration/run_artifact_contract_v2.py`
+- Create:
   `experiments/generic-harness-benchmark/runner/verifier/authority_source_b_v2.py`
 - Create:
   `experiments/generic-harness-benchmark/runner/verifier/generation_execution_profile_b_v2.py`
+- Create:
+  `experiments/generic-harness-benchmark/runner/verifier/run_artifact_contract_b_v2.py`
 - Create:
   `experiments/generic-harness-benchmark/tests/stage_c_g9_baseline.py`
 - Create:
@@ -130,6 +136,8 @@ All commits use explicit paths. Never use `git add .`.
   `experiments/generic-harness-benchmark/tests/test_generation_execution_profile_v2.py`
 - Create:
   `experiments/generic-harness-benchmark/tests/test_generation_formal_limits_v2.py`
+- Create:
+  `experiments/generic-harness-benchmark/tests/test_run_artifact_contract_v2.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/v2_authorities.py`
 - Modify:
@@ -185,6 +193,20 @@ AuthoritySource(
     root_identity: str,
     authority_tree_digest: str,
 )
+
+parse_run_artifact_contract(
+    value: object,
+    *,
+    expected_generation: str,
+) -> RunArtifactContract
+
+expected_root_entry_ids(
+    contract: RunArtifactContract,
+    *,
+    run_ids_by_slot: Mapping[str, str],
+    branch_by_slot: Mapping[str, RunBranch],
+    replacement_run_ids: Mapping[str, str],
+) -> frozenset[str]
 ```
 
 Producer and B expose separate `open_authority_source()` implementations.
@@ -193,7 +215,10 @@ Normal CLI constructs only `active_tracked`. Tests construct
 
 Both sides independently parse the exact `GenerationExecutionProfile` from
 the design. No consumer infers channel, I0/I1, cohort, task mapping or
-cardinality from task-name prefixes.
+cardinality from task-name prefixes. Producer and B implement the two
+`parse_run_artifact_contract()` and `expected_root_entry_ids()` functions in
+different modules and may share only canonical JSON and identifier-digest
+primitives.
 
 - [ ] **Step 0: Capture the immutable g9 baseline before code writes**
 
@@ -226,20 +251,32 @@ Tests must demonstrate:
    routing and `167/63/95`;
 8. every current live g9-only consumer is reached by a successor-staging RED
    and uses the profile after GREEN;
-9. g9 preserves `985/1024`, while the complete g10 canonical artifact plan
-   produces exactly `1418/1536`, 118 remaining entries, total bytes within
-   536870912 and largest artifact within 4194304;
+9. g9 preserves its `985/1024` capacity envelope and exact captured baseline
+   root set, while the complete g10 canonical capacity envelope is at most
+   `1418/1536` with at least 118 remaining entries, total bytes within
+   536870912 and largest artifact within 4194304; the separately compiled
+   all-clean `eligible_entry_ids` set has a self-consistent count and digest;
 10. a g9 manifest with g10 limits, a g10 manifest with g9 limits and mixed
     semantic-cap maps fail independently on A and B;
 11. existing K-O04 B raw replay and Authority identity execute through the
     successor profile, while mixed-generation B inputs fail;
 12. the public `verifier_b.verify_generation_closure()` path accepts the real
-    g9 `985/1024` and generated g10 `1418/1536` roots, while rejecting g9
+    g9 baseline set under its `985/1024` capacity envelope and the generated
+    g10 eligible set under its `<=1418/1536` envelope, while rejecting g9
     with g10 limits, g10 with g9 limits, 1537 g10 entries and a cap map from
     another generation;
 13. `calibration/_formal_closure.py` and
     `verifier/formal_closure.py` each parse the generation profile with their
     own implementation and neither imports the other's parser or limits.
+14. the g10 `RunArtifactContract` expands every Slot/channel/branch to an
+    exact set of canonical Formal root entry IDs;
+15. Producer A and Verifier B independently reject equal-count entry
+    substitution, a missing or extra ID, an artifact from another branch,
+    a branch without its mandatory fact and any A/B set disagreement;
+16. the all-clean eligible set is generated independently from the branch
+    contract and fits the 1418-entry envelope, while real RPC outer failure,
+    Broker protocol/resource failure and clean capture failure each use their
+    own exact set and remain global-M0-ineligible.
 
 Run `test_authority_source_v2.py`. Expected RED: the interfaces do not exist.
 
@@ -259,18 +296,20 @@ parsed profile. g10 freezes 1536 root entries, 536870912 total bytes and
 4194304 single-artifact bytes; g9 retains
 1024/268435456/4194304. Capacity uses the complete canonical eligible
 Campaign ledger, including 64 Sandbox-clean `raw_case_facts`, and must derive
-the planned maximum of 1418 entries. An outer Sandbox/RPC Candidate failure
+a capacity envelope no larger than 1418 entries. An outer Sandbox/RPC Candidate failure
 has fewer actual entries and must fail the M0 gate rather than changing
-profile arithmetic. A/B Closure independently derive the only permitted
-actual-count reduction as one omitted raw artifact per exact
-process/Crosswalk Candidate-failure Run; every other missing/extra entry
-fails, and M0 requires zero reductions. The profile also freezes the exact
+profile arithmetic. The profile binds the declarative
+`RunArtifactContract`; A/B independently expand exact entry-ID sets for each
+observed branch and compare the complete set with the held root. They never
+derive a failure root by subtracting a scalar from the envelope. Every
+missing, extra, substituted or wrong-branch entry fails, and M0 requires the
+exact frozen `eligible_entry_ids` set. The profile also freezes the exact
 maximum raw-fact witness size at 1633805 canonical bytes.
 The g10 semantic cap map contains
 `raw_case_facts=2097152` and
 `workspace_capture_failure_fact=131072`; complete and workspace-failure
 capture leaves are mutually exclusive, so the new failure role does not add
-an entry to the 1418 ledger.
+an entry to the selected branch set.
 
 `stage_c_successor_authority.py` may materialize a temporary successor tree
 from declared data, but it must call the real loaders and cannot implement a
@@ -484,7 +523,7 @@ Commit message:
 
 ### Task 60: Give K-O01 and K-O02 independent raw replay
 
-**Review finding partially closed:** C-03.
+**Review findings partially closed:** C-03, T-01 production branches, T-02.
 
 **Files:**
 
@@ -504,6 +543,10 @@ Commit message:
   `experiments/generic-harness-benchmark/tests/test_global_m0_outcome_cases_v2.py`
 - Create:
   `experiments/generic-harness-benchmark/tests/test_global_m0_raw_replay_b_v2.py`
+- Create:
+  `experiments/generic-harness-benchmark/tests/test_candidate_result_capture_v2.py`
+- Create:
+  `experiments/generic-harness-benchmark/tests/test_branch_artifact_closure_v2.py`
 - Create:
   `experiments/generic-harness-benchmark/tests/test_raw_case_facts_v2.py`
 - Create:
@@ -593,9 +636,12 @@ fix, not an expected test error. A final applicability RED crosses the outer
 process/Crosswalk Candidate-failure path: no raw artifact, no replacement
 and no M0-eligible Campaign.
 The same RED must prove structural Closure can still report the negative Run
-at `1418 - 1` entries, while the M0 gate rejects it; an arbitrary
-`1418 - 1` root without the matching process/Crosswalk fact must fail
-Closure.
+using the exact process/Crosswalk-only branch set, while the M0 gate rejects
+it. The test first measures the real clean and failure entry-ID sets and must
+observe their actual set difference (the current RPC witness removes five
+entries after the Stage-C raw artifact is included, not one). An arbitrary
+equal-count root, an entry borrowed from another branch or a scalar
+envelope-minus-N approximation without the matching facts must fail Closure.
 
 - [ ] **Step 3: Implement independent A/B projections**
 
@@ -616,7 +662,7 @@ bytes; inner process digest binds the process leaf. Its snapshot digest binds
 exactly one workspace-capture leaf: normal `workspace-snapshot` for complete
 or channel-only overflow, or `workspace-observation-failure` for a
 workspace-related failure. These forms are mutually exclusive and therefore
-do not change the 1418-entry ledger. Case identity is independently
+do not change the selected branch cardinality. Case identity is independently
 recomputed. Assurance-target validation must reject the artifact as a leaf.
 The inner object uses the exact complete/failure discriminated union,
 reason-code precedence, content prohibitions and self-excluding digest from
@@ -636,6 +682,16 @@ ceiling, classifies the 131072-byte raw cap and only then parses a conforming
 result. stdout/stderr use the complete Sandbox-clean captures. Do not add an
 unbounded pipe/RPC recorder: outer Sandbox/protocol failures take the
 process/Crosswalk branch and are ineligible for raw replay.
+
+Broker capture uses the exact `candidate_result_capture` availability union
+from the design. Add RED tests for a regular result, missing result,
+symlink, hardlink, FIFO, directory, open/recheck race and metadata/parent
+drift. Only `availability=available` may contain `byte_count` and `sha256`;
+all other variants reject either field and never dereference the entry. A
+missing otherwise-safe result maps to `candidate_result_missing`; unsafe or
+unstable distinguished entries bind the corresponding
+workspace-observation-failure leaf and workspace reason. Oversized and
+malformed regular JSON remain available-byte failures.
 
 Implement the bounded Host observer before the strict Snapshot. It enumerates
 raw names descriptor-relatively, counts both parent directories and regular
@@ -683,6 +739,13 @@ workspace failure above and proves exactly one mandatory workspace leaf join,
 no partial content, Candidate-negative inclusion, no replacement and a
 Campaign that remains usable for its next slot. Neither test may call the
 raw-fact publisher directly as a shortcut.
+
+Three additional real-closure tests exercise (1) an RPC outer execution
+failure, (2) a Broker protocol/resource failure and (3) a Sandbox-clean
+capture failure. Each records the exact branch entry-ID set generated by the
+production publisher, requires A and B to reconstruct the same set after
+cleanup and proves that deleting one ID while adding another leaves the
+count unchanged but still fails Closure. Global M0 rejects all three.
 
 - [ ] **Step 4: Add two-sided tamper tests**
 
@@ -1183,9 +1246,10 @@ generation tests. Require:
 - all four new B task projectors are reached by Formal main-loop tests;
 - thirteen new mutations reach exact rejection seams;
 - old fifty mutation task mappings remain exact;
-- the complete canonical g10 artifact ledger derives exactly 1418 root
-  entries under the g10 1536/536870912/4194304 limits, while the unchanged
-  g9 ledger remains 985 under 1024/268435456/4194304;
+- the complete canonical g10 capacity envelope is no larger than 1418 root
+  entries under the g10 1536/536870912/4194304 limits; its exact all-clean
+  eligible entry-ID set is independently compiled and bound, while the
+  unchanged g9 baseline set and 985/1024 capacity envelope remain unchanged;
 - the public Verifier B Closure path—not only a Producer/helper path—accepts
   those two exact roots and rejects swapped limits, 1537 entries and
   cross-generation semantic caps;
@@ -1524,6 +1588,8 @@ requires a separate reviewed Stage D plan.
 | H-05 `target_task_id` all consumers | 63 |
 | M-01 generation-shaped result migration | 65, 67 |
 | M-02 fresh raw inclusion/replacement/failure tests | 65 |
+| T-01 exact per-branch Formal artifact set | 57, 60, 65 |
+| T-02 Broker candidate-result availability union | 60, 65 |
 
 ## Completion audit
 
@@ -1536,8 +1602,14 @@ Stage C is complete only when current evidence proves:
 - K-O03 uses Host-observed 1–3 Broker exchanges;
 - K-C01 uses exact Host workspace inventory;
 - the Campaign has exactly 167 slots, 63 mutation rows and 95 vectors;
-- the generation-bound Formal ledger has exactly 1418 planned entries under
-  the frozen g10 limits, while historical g9 remains 985/1024;
+- the generation-bound Formal capacity envelope is at most 1418 entries
+  under the frozen g10 limits, the exact eligible root set is profile-bound,
+  and historical g9 preserves its baseline set and 985/1024 envelope;
+- Producer A and Verifier B independently reconstruct the same exact
+  per-branch root entry-ID set; real RPC/Broker outer failures and clean
+  capture failures validate structurally but remain M0-ineligible, while
+  equal-count substitution and every scalar envelope-minus-N approximation
+  fail;
 - an eligible Campaign's 64 Sandbox-clean I1 adversarial runs each persist
   bounded `raw_case_facts` (complete or an exact narrower-raw-limit failure)
   that Verifier B replays after cleanup; an outer Sandbox/RPC failure instead
@@ -1545,10 +1617,14 @@ Stage C is complete only when current evidence proves:
   ledger, forbids replacement and makes global M0 ineligible;
 - both independent Formal Closure implementations consume generation limits
   from their own profile parser and the public B path proves
-  g9=985/1024, g10=1418/1536 and all cross-generation limit swaps fail;
+  g9 baseline under 985/1024, g10 eligible set under <=1418/1536 and all
+  cross-generation limit swaps fail;
 - the raw-fact maximum witness is exactly 1633805 canonical bytes, and its
   complete/failure union, precedence, content prohibitions, outer identity
   and execute→publish→seal→cleanup→verify lifecycle are mechanically tested;
+- Broker candidate-result capture distinguishes available, missing, unsafe
+  and unstable without dereferencing an unsafe path or inventing byte
+  counts/digests, and every variant reaches its registered rejection path;
 - all mutation rows bind an exact task and reach the registered rejection;
 - full regression, Campaign and Verifier B rebuild are fresh and passing;
 - source-complete handoff repacks byte-identically and works offline;
