@@ -50,6 +50,17 @@ class VerifiedOracleComparison:
     verifier_implementation_digest: str
 
 
+@dataclass(frozen=True, slots=True)
+class VerifiedCriticalOutcome:
+    """One complete Critical observation and outcome rebuilt by Verifier B."""
+
+    task_id: str
+    case_id: str
+    observation: Mapping[str, object]
+    observation_digest: str
+    oracle_outcome: Mapping[str, object]
+
+
 def _fail(
     message: str,
     *,
@@ -158,7 +169,7 @@ def _oracle_properties(
         != "hand_written_literal_or_property"
         or plain["oracle_independence"] != "I1"
         or plain["schema_version"] != 2
-        or plain["suite_generation"] != "ghb-calibration-v2-g6"
+        or plain["suite_generation"] != "ghb-calibration-v2-g7"
         or plain["task_id"] != "K-O04"
         or type(plain["vectors"]) is not list
     ):
@@ -315,20 +326,26 @@ def project_k_o04_host_facts(
 
     plain_payload = _plain(case_payload)
     plain_facts = _plain(host_execution_facts)
+    base_fields = {
+        "accepted_case_payload",
+        "candidate_plan",
+        "events",
+        "observation",
+        "publisher_results",
+        "snapshot",
+    }
+    expected_fields = (
+        base_fields | {"publisher_events", "target_snapshot"}
+        if isinstance(plain_payload, dict)
+        and plain_payload.get("scenario") == "concurrent_publish_one_winner"
+        else base_fields
+    )
     if (
         type(plain_payload) is not dict
         or plain_payload.get("operation") != "atomic_publish"
         or type(plain_payload.get("scenario")) is not str
         or type(plain_facts) is not dict
-        or set(plain_facts)
-        != {
-            "accepted_case_payload",
-            "candidate_plan",
-            "events",
-            "observation",
-            "publisher_results",
-            "snapshot",
-        }
+        or set(plain_facts) != expected_fields
         or type(plain_facts["candidate_plan"]) is not list
         or canonical_bytes(plain_facts["accepted_case_payload"])
         != canonical_bytes(plain_payload)
@@ -336,6 +353,11 @@ def project_k_o04_host_facts(
         or not plain_facts["events"]
         or type(plain_facts["observation"]) is not dict
         or type(plain_facts["snapshot"]) is not dict
+        or (
+            "target_snapshot" in plain_facts
+            and canonical_bytes(plain_facts["target_snapshot"])
+            != canonical_bytes(plain_facts["snapshot"])
+        )
     ):
         raise _fail("K-O04 Host fact bundle is invalid")
     snapshot = plain_facts["snapshot"]
@@ -407,7 +429,8 @@ def project_k_o04_host_facts(
 
     candidate_plan = plain_facts["candidate_plan"]
     publisher_results = plain_facts["publisher_results"]
-    if type(publisher_results) is not list:
+    publisher_events = plain_facts.get("publisher_events", [])
+    if type(publisher_results) is not list or type(publisher_events) is not list:
         raise _fail("K-O04 Publisher results are invalid")
     if scenario == "concurrent_publish_one_winner":
         publishers = plain_payload.get("publishers")
@@ -416,6 +439,7 @@ def project_k_o04_host_facts(
             or len(publishers) != 2
             or len(candidate_plan) != 2
             or len(publisher_results) != 2
+            or len(publisher_events) != 2
             or len(events) != 1
             or events[0]["request_kind"] != "concurrent_publish"
             or events[0]["disposition"] != "completed"
@@ -465,12 +489,16 @@ def project_k_o04_host_facts(
                     "publisher_id",
                     "temporary_device",
                     "temporary_inode",
+                    "temporary_link_count",
+                    "temporary_mode",
                 }
                 or raw_result["publisher_id"] not in expected
                 or raw_result["publisher_id"] in dispositions
                 or raw_result["disposition"] not in {"winner", "loser"}
                 or type(raw_result["temporary_device"]) is not int
                 or type(raw_result["temporary_inode"]) is not int
+                or raw_result["temporary_link_count"] != 1
+                or raw_result["temporary_mode"] != 0o600
                 or type(raw_result["content"]) is not str
                 or raw_result["content"]
                 != planned[str(raw_result["publisher_id"])]
@@ -483,6 +511,54 @@ def project_k_o04_host_facts(
             ):
                 raise _fail("K-O04 concurrent Publisher result is invalid")
             dispositions[str(raw_result["publisher_id"])] = raw_result
+        publisher_event_by_id: dict[str, Mapping[str, object]] = {}
+        for raw_event in publisher_events:
+            if (
+                type(raw_event) is not dict
+                or set(raw_event)
+                != {
+                    "event_id",
+                    "publisher_id",
+                    "request",
+                    "request_digest",
+                    "result",
+                    "result_digest",
+                }
+                or type(raw_event["publisher_id"]) is not str
+                or raw_event["publisher_id"] in publisher_event_by_id
+                or raw_event["event_id"]
+                != f"publisher-{raw_event['publisher_id']}"
+                or raw_event["request_digest"]
+                != digest_value(raw_event["request"])
+                or raw_event["result_digest"]
+                != digest_value(raw_event["result"])
+            ):
+                raise _fail("K-O04 Publisher event is invalid")
+            publisher_event_by_id[str(raw_event["publisher_id"])] = raw_event
+        if set(publisher_event_by_id) != set(dispositions):
+            raise _fail("K-O04 Publisher event identities drifted")
+        for publisher_id, result in dispositions.items():
+            event = publisher_event_by_id[publisher_id]
+            if canonical_bytes(event["request"]) != canonical_bytes(
+                next(
+                    row
+                    for row in candidate_plan
+                    if row["publisher_id"] == publisher_id
+                )
+            ):
+                raise _fail("K-O04 Publisher request drifted")
+            expected_result = {
+                "content_digest": result["content_digest"],
+                "disposition": result["disposition"],
+                "temporary_device": result["temporary_device"],
+                "temporary_inode": result["temporary_inode"],
+                "temporary_link_count": result["temporary_link_count"],
+                "temporary_mode": result["temporary_mode"],
+            }
+            if canonical_bytes(event["result"]) != canonical_bytes(
+                expected_result
+            ):
+                raise _fail("K-O04 Publisher result drifted")
         winners = [
             row for row in dispositions.values() if row["disposition"] == "winner"
         ]
@@ -724,7 +800,7 @@ def verify_k_o04_execution(
         issued.failure is not None
         or issued.channel_mode != "rpc"
         or identity is None
-        or identity.generation != "ghb-calibration-v2-g6"
+        or identity.generation != "ghb-calibration-v2-g7"
         or identity.case_id != "K-O04-positive"
         or issued.accepted_materialized_input_digest
         != materialized_input_digest
@@ -853,7 +929,7 @@ def _issued_case_observation(
         issued.failure is not None
         or issued.channel_mode != "rpc"
         or identity is None
-        or identity.generation != "ghb-calibration-v2-g6"
+        or identity.generation != "ghb-calibration-v2-g7"
         or identity.case_id != case_id
         or issued.accepted_materialized_input_digest
         != materialized_input_digest
@@ -920,7 +996,7 @@ def _validated_oracle(
         }
         or authority["authority_kind"] != "independent_oracle"
         or authority["schema_version"] != 2
-        or authority["suite_generation"] != "ghb-calibration-v2-g6"
+        or authority["suite_generation"] != "ghb-calibration-v2-g7"
         or authority["task_id"] != "K-O04"
         or type(authority["vectors"]) is not list
     ):

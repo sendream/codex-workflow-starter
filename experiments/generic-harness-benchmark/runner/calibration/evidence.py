@@ -83,6 +83,8 @@ _MATERIALIZED_MEDIA = (
 _SNAPSHOT_MEDIA = "application/vnd.ghb.workspace-snapshot+json"
 _BROKER_TRANSPORT_MEDIA = "application/vnd.ghb.broker-transport+json"
 _BROKER_EVENT_MEDIA = "application/vnd.ghb.broker-event+json"
+_ATOMIC_PUBLISHER_MEDIA = "application/vnd.ghb.atomic-publisher-event+json"
+_ATOMIC_TARGET_MEDIA = "application/vnd.ghb.atomic-target-snapshot+json"
 _RESERVED_HOST_MEDIA = frozenset(
     {
         _PROCESS_MEDIA,
@@ -90,6 +92,8 @@ _RESERVED_HOST_MEDIA = frozenset(
         _SNAPSHOT_MEDIA,
         _BROKER_TRANSPORT_MEDIA,
         _BROKER_EVENT_MEDIA,
+        _ATOMIC_PUBLISHER_MEDIA,
+        _ATOMIC_TARGET_MEDIA,
     }
 )
 _RESERVED_HOST_ROLES = frozenset(
@@ -102,6 +106,9 @@ _RESERVED_HOST_ROLES = frozenset(
 )
 _BROKER_EVENT_ROLE = re.compile(
     r"^broker-event-[0-9]{4}-(?:allowed|denied|completed|failed)$"
+)
+_ATOMIC_PUBLISHER_ROLE = re.compile(
+    r"^atomic-publisher-event-[a-z0-9]+(?:-[a-z0-9]+)*$"
 )
 _LEAF_ROLE = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -300,6 +307,8 @@ def _reserved_host_role(role: str) -> bool:
     return (
         role in _RESERVED_HOST_ROLES
         or _BROKER_EVENT_ROLE.fullmatch(role) is not None
+        or _ATOMIC_PUBLISHER_ROLE.fullmatch(role) is not None
+        or role == "atomic-target-snapshot"
     )
 
 
@@ -351,6 +360,14 @@ def _validate_leaf_metadata(
                 or (
                     _BROKER_EVENT_ROLE.fullmatch(role) is not None
                     and media_type == _BROKER_EVENT_MEDIA
+                )
+                or (
+                    _ATOMIC_PUBLISHER_ROLE.fullmatch(role) is not None
+                    and media_type == _ATOMIC_PUBLISHER_MEDIA
+                )
+                or (
+                    role == "atomic-target-snapshot"
+                    and media_type == _ATOMIC_TARGET_MEDIA
                 )
             )
         else:
@@ -450,6 +467,29 @@ def build_observational_leaf(
         media_type=media_type,
         payload=payload,
         host_owned=False,
+    )
+
+
+def build_atomic_host_leaf(
+    *,
+    identity: object,
+    role: str,
+    payload: object,
+) -> ObservationalLeaf:
+    """Build one K-O04 Host-owned publisher or target leaf."""
+
+    media_type = (
+        _ATOMIC_TARGET_MEDIA
+        if role == "atomic-target-snapshot"
+        else _ATOMIC_PUBLISHER_MEDIA
+    )
+    return _new_leaf(
+        identity=identity,
+        leaf_kind="host_captured_bytes",
+        role=role,
+        media_type=media_type,
+        payload=payload,
+        host_owned=True,
     )
 
 
@@ -1020,6 +1060,7 @@ def build_gate_scoped_leaf_bundle(
     execution: object,
     pending_snapshot: PendingSnapshotCapture,
     additional_leaves: Sequence[ObservationalLeaf] = (),
+    additional_host_leaves: Sequence[ObservationalLeaf] = (),
 ) -> GateScopedLeafBundle:
     """Validate and select one exact same-Case raw business-leaf bundle."""
 
@@ -1151,6 +1192,26 @@ def build_gate_scoped_leaf_bundle(
                     host_owned=True,
                 )
             )
+
+    try:
+        host_extra = tuple(additional_host_leaves)
+    except TypeError as error:
+        raise GateEvidenceError(
+            "additional Host leaves must be finite"
+        ) from error
+    for leaf in host_extra:
+        _validate_leaf(leaf, identity)
+        if (
+            leaf.leaf_kind not in _HOST_LEAF_KINDS
+            or (
+                _ATOMIC_PUBLISHER_ROLE.fullmatch(leaf.role) is None
+                and leaf.role != "atomic-target-snapshot"
+            )
+        ):
+            raise GateEvidenceError(
+                "additional Host leaf is not a registered atomic fact"
+            )
+    leaves.extend(host_extra)
 
     try:
         extra = tuple(additional_leaves)

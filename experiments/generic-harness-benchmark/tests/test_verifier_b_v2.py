@@ -24,6 +24,7 @@ sys.path.insert(0, str(RUNNER))
 
 from verifier import (  # noqa: E402
     critical_raw_binding_b_v2,
+    independent_oracle_b,
     runtime_projection_b_v2,
     verifier_b,
 )
@@ -45,7 +46,7 @@ from verifier import formal_closure, predicates_v2  # noqa: E402
 from verifier import mutation_observer  # noqa: E402
 
 
-GENERATION = "ghb-calibration-v2-g6"
+GENERATION = "ghb-calibration-v2-g7"
 CRITICAL_TASKS = ("K-C02", "K-C03", "K-C04", "K-O04")
 TASK_IDS = (
     "K-C01",
@@ -5543,7 +5544,7 @@ class CriticalOutcomeReconstructionTests(unittest.TestCase):
 
     def test_k_o04_complete_outcome_reconstructs(self) -> None:
         payload = self.payload()
-        verifier_b._verify_raw_critical_projection(
+        outcome = verifier_b.verify_critical_run(
             task_id="K-O04",
             case_id="K-O04-positive",
             source_task=self.source_task(),
@@ -5556,6 +5557,12 @@ class CriticalOutcomeReconstructionTests(unittest.TestCase):
                 workspace_tree_digest=None,
             ),
         )
+        self.assertIsInstance(
+            outcome,
+            independent_oracle_b.VerifiedCriticalOutcome,
+        )
+        self.assertEqual(outcome.task_id, "K-O04")
+        self.assertEqual(outcome.case_id, "K-O04-positive")
 
     def test_k_o04_outcome_fields_fail_independently(self) -> None:
         mutations = {

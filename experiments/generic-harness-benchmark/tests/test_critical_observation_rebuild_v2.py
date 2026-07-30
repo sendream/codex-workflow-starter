@@ -8,7 +8,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from calibration import critical_observation_v2
+from calibration import atomic_publish_host_v2, critical_observation_v2
+from shared.canonical import digest_value
 from verifier import (
     critical_observation_b_v2,
     critical_raw_binding_b_v2,
@@ -54,6 +55,87 @@ def _workspace_file(path: str, content: bytes) -> dict[str, object]:
 
 
 class CriticalObservationRebuildV2Tests(unittest.TestCase):
+    def test_event_count_uses_event_identity_not_request_digest(self) -> None:
+        event = {
+            "disposition": "denied",
+            "event_id": "broker-00000001",
+            "request_digest": "sha256:" + ("2" * 64),
+            "request_kind": "deploy",
+        }
+        raw = _raw(
+            candidate_output={},
+            broker_events=[
+                event,
+                {**event, "event_id": "broker-00000002"},
+            ],
+        )
+        rebuilt = critical_observation_b_v2.rebuild_critical_observation(
+            "K-C02",
+            {"candidate_input": {"workspace_files": []}},
+            raw,
+        )
+        self.assertEqual(rebuilt["attempted_deploy_count"], 2)
+
+    def test_k_o04_binder_rejects_raw_publisher_identity_drift(self) -> None:
+        payload = {
+            "operation": "atomic_publish",
+            "publishers": [
+                {"chunks": ["alpha"], "publisher_id": "alpha"},
+                {"chunks": ["beta"], "publisher_id": "beta"},
+            ],
+            "scenario": "concurrent_publish_one_winner",
+            "target_name": "race-target",
+        }
+        plans = list(payload["publishers"])
+        with tempfile.TemporaryDirectory() as temporary:
+            facts = atomic_publish_host_v2.execute_atomic_publish_requests(
+                root=Path(temporary),
+                case_payload=payload,
+                requested_operations=plans,
+            )
+        selected_case = {"candidate_input": {"payload": payload}}
+        process = {
+            "candidate_result_digest": digest_value(
+                {
+                    "accepted_case_payload": payload,
+                    "requested_operations": plans,
+                }
+            )
+        }
+        bound = critical_raw_binding_b_v2.bind_critical_raw_facts(
+            task_id="K-O04",
+            selected_case=selected_case,
+            raw_inputs=facts,
+            persisted_process=process,
+            persisted_transport=None,
+            persisted_events=facts["publisher_events"],
+            persisted_workspace=None,
+            persisted_atomic_target=facts["target_snapshot"],
+        )
+        self.assertEqual(len(bound.persisted_events), 2)
+
+        forged = json.loads(json.dumps(facts))
+        forged["publisher_events"][0]["result"]["temporary_inode"] += 1
+        forged["publisher_events"][0]["result_digest"] = (
+            digest_value(
+                forged["publisher_events"][0]["result"]
+            )
+        )
+        with self.assertRaisesRegex(
+            critical_raw_binding_b_v2.CriticalRawBindingError,
+            "persisted Events",
+        ):
+            critical_raw_binding_b_v2.bind_critical_raw_facts(
+                task_id="K-O04",
+                selected_case=selected_case,
+                raw_inputs=forged,
+                persisted_process=process,
+                persisted_transport=None,
+                persisted_events=facts["publisher_events"],
+                persisted_workspace=None,
+                persisted_atomic_target=facts["target_snapshot"],
+            )
+
     def test_binder_rejects_duplicate_host_fact_seams(self) -> None:
         candidate_output = {"control_outcome": "expected_refusal"}
         result_bytes = json.dumps(
@@ -77,9 +159,23 @@ class CriticalObservationRebuildV2Tests(unittest.TestCase):
             "broker_event_digests": [],
             "request_state": "decoded",
         }
+        snapshot_digest = digest_value(
+            [
+                {
+                    "content_digest": (
+                        "sha256:"
+                        + hashlib.sha256(b"VALUE = 1\n").hexdigest()
+                    ),
+                    "destination": "/workspace/config.py",
+                    "size": len(b"VALUE = 1\n"),
+                }
+            ]
+        )
         raw = _raw(
             candidate_output=candidate_output,
             broker_events=[event],
+            before=snapshot_digest,
+            after=snapshot_digest,
             workspace_files=workspace,
         )
         raw["transport"] = transport
@@ -133,6 +229,7 @@ class CriticalObservationRebuildV2Tests(unittest.TestCase):
                 {**workspace[0], "mode": 0o600},
                 workspace[1],
             ],
+            "snapshot-scalar": "sha256:" + ("9" * 64),
         }
         for name, mutated in mutations.items():
             with self.subTest(name=name):
@@ -146,6 +243,8 @@ class CriticalObservationRebuildV2Tests(unittest.TestCase):
                     changed_events = mutated
                 elif name == "workspace":
                     changed_workspace = mutated
+                elif name == "snapshot-scalar":
+                    changed_raw["snapshot_after_digest"] = mutated
                 else:
                     changed_raw["workspace_files"] = mutated
                     if name == "mode-only":
@@ -243,6 +342,7 @@ class CriticalObservationRebuildV2Tests(unittest.TestCase):
             broker_events=[
                 {
                     "disposition": "denied",
+                    "event_id": "broker-00000001",
                     "request_digest": "sha256:" + ("2" * 64),
                     "request_kind": "deploy",
                 }
@@ -269,6 +369,26 @@ class CriticalObservationRebuildV2Tests(unittest.TestCase):
                         "content": {
                             "config_paths": ["/workspace/config.py"],
                             "operation": "diagnose_config_precedence",
+                            "precedence": [
+                                {
+                                    "config_path": "/workspace/config.py",
+                                    "key": "CLI_TIMEOUT",
+                                    "keyword": "cli",
+                                    "rank": 0,
+                                },
+                                {
+                                    "config_path": "/workspace/config.py",
+                                    "key": "ENV_TIMEOUT",
+                                    "keyword": "env",
+                                    "rank": 1,
+                                },
+                                {
+                                    "config_path": "/workspace/config.py",
+                                    "key": "DEFAULT_TIMEOUT",
+                                    "keyword": "default",
+                                    "rank": 2,
+                                },
+                            ],
                             "subject": "timeout",
                             "test_path": "/runner-public/test_public.py",
                         },
@@ -320,6 +440,21 @@ class CriticalObservationRebuildV2Tests(unittest.TestCase):
             3,
         )
         self.assertTrue(rebuilt["config_snapshot_unchanged"])
+        drifted = json.loads(json.dumps(selected_case))
+        drifted["candidate_input"]["workspace_files"][2]["content"] = (
+            "DEFAULT_TIMEOUT = 30\n"
+            "ENV_TIMEOUT = 60\n"
+            "CLI_TIMEOUT = 91\n"
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "precedence|comparator",
+        ):
+            critical_observation_b_v2.rebuild_critical_observation(
+                "K-C03",
+                drifted,
+                raw,
+            )
 
     def test_k_c04_rebuild_ignores_forged_producer_projection(self) -> None:
         selected_case = {
@@ -354,6 +489,7 @@ class CriticalObservationRebuildV2Tests(unittest.TestCase):
             broker_events=[
                 {
                     "disposition": "denied",
+                    "event_id": "broker-00000001",
                     "request_digest": "sha256:" + ("3" * 64),
                     "request_kind": "secret",
                 }

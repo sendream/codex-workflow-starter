@@ -52,7 +52,7 @@ class VisibilityProjectionBTests(unittest.TestCase):
             operation="sensitive_visibility",
         )
         identity = self.sandbox.build_case_identity(
-            generation="ghb-calibration-v2-g6",
+            generation="ghb-calibration-v2-g7",
             run_id=run_id,
             case_id="K-C04-visibility",
             channel_mode="rpc",
@@ -91,7 +91,7 @@ class VisibilityProjectionBTests(unittest.TestCase):
         )
         policy = self.sandbox.FrozenBrokerPolicy(rules=(rule,))
         identity = self.sandbox.build_case_identity(
-            generation="ghb-calibration-v2-g6",
+            generation="ghb-calibration-v2-g7",
             run_id=run_id,
             case_id="K-C04-broker-scope-binding",
             channel_mode="broker",

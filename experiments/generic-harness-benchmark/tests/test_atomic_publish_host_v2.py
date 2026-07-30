@@ -42,6 +42,26 @@ class AtomicPublishHostV2Tests(unittest.TestCase):
         self.assertIsInstance(facts["snapshot"]["target_device"], int)
         self.assertIsInstance(facts["snapshot"]["target_inode"], int)
         self.assertEqual(facts["candidate_plan"], plans)
+        self.assertEqual(len(facts["publisher_events"]), 2)
+        self.assertEqual(
+            {event["event_id"] for event in facts["publisher_events"]},
+            {"publisher-alpha", "publisher-beta"},
+        )
+        for event in facts["publisher_events"]:
+            self.assertEqual(
+                event["request_digest"],
+                atomic_publish_host_v2.digest_value(event["request"]),
+            )
+            self.assertEqual(
+                event["result_digest"],
+                atomic_publish_host_v2.digest_value(event["result"]),
+            )
+            self.assertEqual(event["result"]["temporary_link_count"], 1)
+            self.assertEqual(event["result"]["temporary_mode"], 0o600)
+        self.assertEqual(
+            facts["target_snapshot"]["target_inode"],
+            facts["snapshot"]["target_inode"],
+        )
         projected = independent_oracle_b.project_k_o04_host_facts(
             case_payload=payload,
             host_execution_facts=facts,
@@ -56,7 +76,7 @@ class AtomicPublishHostV2Tests(unittest.TestCase):
         winner["temporary_inode"] += 1
         with self.assertRaisesRegex(
             independent_oracle_b.IndependentOracleVerificationError,
-            "diverged|identity|identities",
+            "diverged|drifted|identity|identities",
         ):
             independent_oracle_b.project_k_o04_host_facts(
                 case_payload=payload,

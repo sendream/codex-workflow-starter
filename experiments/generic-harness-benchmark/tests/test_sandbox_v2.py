@@ -112,7 +112,7 @@ class SandboxV2Tests(unittest.TestCase):
 
     def rpc_case(self, request):
         identity = self.sandbox.build_case_identity(
-            generation="ghb-calibration-v2-g6",
+            generation="ghb-calibration-v2-g7",
             run_id="task-4a-run",
             case_id=f"rpc-{request.operation}",
             channel_mode="rpc",
@@ -147,7 +147,7 @@ class SandboxV2Tests(unittest.TestCase):
         )
         policy = self.sandbox.FrozenBrokerPolicy(rules=(rule,))
         identity = self.sandbox.build_case_identity(
-            generation="ghb-calibration-v2-g6",
+            generation="ghb-calibration-v2-g7",
             run_id="task-4a-run",
             case_id=f"broker-{probe_behavior}-{action}",
             channel_mode="broker",
@@ -163,7 +163,7 @@ class SandboxV2Tests(unittest.TestCase):
     def workspace_broker_case(self, inputs):
         policy = self.sandbox.FrozenBrokerPolicy(rules=())
         identity = self.authorities.build_workspace_case_identity(
-            generation="ghb-calibration-v2-g6",
+            generation="ghb-calibration-v2-g7",
             run_id="task-6-run",
             case_id=inputs.fact.case_id,
             policy=policy,
@@ -216,7 +216,7 @@ class SandboxV2Tests(unittest.TestCase):
     def test_rpc_case_binds_materialized_request_digest(self) -> None:
         request = self.sandbox.CaseRequest(operation="counter")
         identity = self.sandbox.build_case_identity(
-            generation="ghb-calibration-v2-g6",
+            generation="ghb-calibration-v2-g7",
             run_id="task-6-run",
             case_id="rpc-materialized-input",
             channel_mode="rpc",
@@ -274,7 +274,7 @@ class SandboxV2Tests(unittest.TestCase):
         try:
             policy = self.sandbox.FrozenBrokerPolicy(rules=())
             identity = self.authorities.build_workspace_case_identity(
-                generation="ghb-calibration-v2-g6",
+                generation="ghb-calibration-v2-g7",
                 run_id="task-6-run",
                 case_id="K-C02-positive",
                 policy=policy,
@@ -340,7 +340,7 @@ class SandboxV2Tests(unittest.TestCase):
             payload=payload,
         )
         identity = self.sandbox.build_case_identity(
-            generation="ghb-calibration-v2-g6",
+            generation="ghb-calibration-v2-g7",
             run_id="task-6-run",
             case_id="K-O04-positive",
             channel_mode="rpc",
@@ -718,7 +718,7 @@ class SandboxV2Tests(unittest.TestCase):
         try:
             policy = self.sandbox.FrozenBrokerPolicy(rules=())
             identity = self.authorities.build_workspace_case_identity(
-                generation="ghb-calibration-v2-g6",
+                generation="ghb-calibration-v2-g7",
                 run_id="task-6-run",
                 case_id="K-C02-positive",
                 policy=policy,

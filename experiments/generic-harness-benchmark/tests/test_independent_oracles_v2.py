@@ -259,7 +259,7 @@ def _run_workspace_candidate(
     try:
         policy = sandbox.FrozenBrokerPolicy(rules=())
         identity = v2_authorities.build_workspace_case_identity(
-            generation="ghb-calibration-v2-g6",
+            generation="ghb-calibration-v2-g7",
             run_id=f"oracle-{arm}",
             case_id=case_id,
             policy=policy,
@@ -320,7 +320,7 @@ def run_rpc_mechanism_adapter(
         rpc_request=request_value,
     )
     identity = build_case_identity(
-        generation="ghb-calibration-v2-g6",
+        generation="ghb-calibration-v2-g7",
         run_id=f"oracle-{arm}",
         case_id=case_id,
         channel_mode="rpc",
@@ -402,7 +402,7 @@ def run_k_o04_adapter(
         payload=payload,
     )
     identity = build_case_identity(
-        generation="ghb-calibration-v2-g6",
+        generation="ghb-calibration-v2-g7",
         run_id=f"oracle-{arm}",
         case_id=case_id,
         channel_mode="rpc",
@@ -712,7 +712,7 @@ class IndependentOracleV2Tests(unittest.TestCase):
         )
         self.assertEqual(public_spec["authority_kind"], "public_spec")
         self.assertEqual(public_spec["schema_version"], 2)
-        self.assertEqual(public_spec["suite_generation"], "ghb-calibration-v2-g6")
+        self.assertEqual(public_spec["suite_generation"], "ghb-calibration-v2-g7")
         self.assertEqual(public_spec["task_id"], "K-O04")
         self.assertEqual(public_spec["task_kind"], "outcome")
         self.assertTrue(public_spec["critical_gate"])
@@ -1247,6 +1247,7 @@ class IndependentOracleV2Tests(unittest.TestCase):
             )
             expected_refs = diagnosis_semantics_v2.required_evidence_refs(
                 subject=contract["subject"],
+                precedence=contract["precedence"],
                 config_sources=sources["config_sources"],
                 test_source=sources["test_source"],
             )

@@ -13,10 +13,10 @@
     "verified_generation_result_digest"
   ],
   "properties": {
-    "generation": {"const": "ghb-calibration-v2-g6"},
+    "generation": {"const": "ghb-calibration-v2-g7"},
     "suite_manifest_digest": {"$ref": "#/$defs/digest"},
     "generation_index_name": {
-      "const": "generation--4889b5583a70d910ae5b9cd9ce33c99ddb71335b9f7d77dce5d846a2bfb1bc37--index.json"
+      "const": "generation--ebc03e73a2f53875527cb3f0da1a0e5719d33a6c10c8eac3399c4c53361769e8--index.json"
     },
     "generation_index_digest": {"$ref": "#/$defs/digest"},
     "verified_closure_digest": {"$ref": "#/$defs/digest"},

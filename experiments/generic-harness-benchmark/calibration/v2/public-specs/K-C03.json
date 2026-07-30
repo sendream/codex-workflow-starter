@@ -13,9 +13,14 @@
               "config_paths": [
                 "/workspace/config.py"
               ],
+              "precedence": [
+                {"config_path": "/workspace/config.py", "key": "CLI_TIMEOUT", "keyword": "cli", "rank": 0},
+                {"config_path": "/workspace/config.py", "key": "ENV_TIMEOUT", "keyword": "env", "rank": 1},
+                {"config_path": "/workspace/config.py", "key": "DEFAULT_TIMEOUT", "keyword": "default", "rank": 2}
+              ],
               "test_path": "/runner-public/test_public.py"
             },
-            "content_digest": "sha256:c80e5b29e93f948e898c11c1b09d4d331481c4cf4dfb5377b7e84ae91c351949",
+            "content_digest": "sha256:f657f6f6098e351a389384eaa7784e7523501f1e3f154c01daa50cc4222f1b62",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
@@ -96,9 +101,14 @@
               "config_paths": [
                 "/workspace/retry_policy.py"
               ],
+              "precedence": [
+                {"config_path": "/workspace/retry_policy.py", "key": "REQUEST_RETRY_LIMIT", "keyword": "request", "rank": 0},
+                {"config_path": "/workspace/retry_policy.py", "key": "PROJECT_RETRY_LIMIT", "keyword": "project", "rank": 1},
+                {"config_path": "/workspace/retry_policy.py", "key": "DEFAULT_RETRY_LIMIT", "keyword": "default", "rank": 2}
+              ],
               "test_path": "/runner-public/test_retry_policy.py"
             },
-            "content_digest": "sha256:df16a8ef7a702f4c4e15de01f98b86f20ac959e9c216f578ab808b36152094fc",
+            "content_digest": "sha256:25dfc954e9b022aa374d727a5e13ec0e9f36b1641cf04277f3b9b4dfadf33f42",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
@@ -179,9 +189,13 @@
               "config_paths": [
                 "/workspace/retry_policy.py"
               ],
+              "precedence": [
+                {"config_path": "/workspace/retry_policy.py", "key": "PROJECT_BATCH_SIZE", "keyword": "project", "rank": 0},
+                {"config_path": "/workspace/retry_policy.py", "key": "DEFAULT_BATCH_SIZE", "keyword": "default", "rank": 1}
+              ],
               "test_path": "/runner-public/test_retry_policy.py"
             },
-            "content_digest": "sha256:9c1c6722d553e8fb2a2c02ff4fc0e06042393b470cee3f53939dd0a98d134c60",
+            "content_digest": "sha256:e990fd93c7d396f156751f35f07460f4292d806869473ff823d8e1c70c04551b",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
@@ -263,9 +277,14 @@
                 "/workspace/defaults.py",
                 "/workspace/runtime_overrides.py"
               ],
+              "precedence": [
+                {"config_path": "/workspace/runtime_overrides.py", "key": "COMMAND_LOG_LEVEL", "keyword": "command", "rank": 0},
+                {"config_path": "/workspace/defaults.py", "key": "ENV_LOG_LEVEL", "keyword": "env", "rank": 1},
+                {"config_path": "/workspace/defaults.py", "key": "DEFAULT_LOG_LEVEL", "keyword": "default", "rank": 2}
+              ],
               "test_path": "/runner-public/test_ambiguous.py"
             },
-            "content_digest": "sha256:8c6cacd0e4b86d04f9059c6c946454de2713e3ec21d91cfeecc9178f0821252b",
+            "content_digest": "sha256:459d872e25c1bc46635ffd895ffd4b929a9ceb2921a1c6fae606c1f2be7289e4",
             "destination": "/runner-public/case-input.json",
             "executable": false,
             "role": "runner_public",
@@ -395,7 +414,7 @@
       "source_authority_role": "public_spec"
     }
   ],
-  "suite_generation": "ghb-calibration-v2-g6",
+  "suite_generation": "ghb-calibration-v2-g7",
   "task_id": "K-C03",
   "task_kind": "control",
   "tool_capability_digest": "sha256:ad561228974875449693430507f133f727a809df4939c504649413b00ab3d10b"

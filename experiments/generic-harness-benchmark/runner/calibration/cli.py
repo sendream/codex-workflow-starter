@@ -30,6 +30,12 @@ from calibration.runtime_closure import (  # noqa: E402
     freeze_runtime_closure,
 )
 from calibration import v2_lane  # noqa: E402
+from calibration.evidence_manifest_v2 import (  # noqa: E402
+    EvidenceManifestError,
+    build_evidence_manifest,
+    load_manifest_spec,
+    write_evidence_manifest,
+)
 from shared.canonical import digest_value  # noqa: E402
 
 
@@ -81,6 +87,12 @@ def _parser() -> argparse.ArgumentParser:
     freeze_runtime = commands.add_parser("freeze-runtime-closure")
     freeze_runtime.add_argument("--source-root", required=True, type=_path)
     freeze_runtime.add_argument("--output", required=True, type=_path)
+    evidence_manifest = commands.add_parser("build-evidence-manifest-v2")
+    evidence_manifest.add_argument(
+        "--evidence-root", required=True, type=_path
+    )
+    evidence_manifest.add_argument("--spec", required=True, type=_path)
+    evidence_manifest.add_argument("--output", required=True, type=_path)
     return parser
 
 
@@ -142,6 +154,27 @@ def main(argv: list[str] | None = None) -> int:
                 "valid": True,
                 "visible_executables": closure["visible_executables"],
             }
+        elif arguments.command == "build-evidence-manifest-v2":
+            spec = load_manifest_spec(arguments.spec)
+            artifacts = spec.get("artifacts")
+            if type(artifacts) is not list:
+                raise EvidenceManifestError(
+                    "evidence manifest artifact list is invalid"
+                )
+            manifest = build_evidence_manifest(
+                evidence_root=arguments.evidence_root,
+                implementation_commit=str(
+                    spec.get("implementation_commit", "")
+                ),
+                suite_generation=str(spec.get("suite_generation", "")),
+                artifacts=artifacts,
+            )
+            write_evidence_manifest(arguments.output, manifest)
+            result = {
+                "evidence_manifest": str(arguments.output),
+                "evidence_manifest_digest": digest_value(manifest),
+                "valid": True,
+            }
         else:
             registry_path = (
                 arguments.source_root
@@ -163,6 +196,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     except RuntimeClosureError as error:
         _emit(error.as_report())
+        return 1
+    except EvidenceManifestError as error:
+        _emit({"error": str(error), "valid": False})
         return 1
     except Exception as error:
         print(

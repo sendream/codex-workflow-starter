@@ -33,7 +33,7 @@ from calibration.runtime_closure import validate_runtime_closure
 from shared.canonical import canonical_bytes, digest_value
 
 
-_GENERATION = "ghb-calibration-v2-g6"
+_GENERATION = "ghb-calibration-v2-g7"
 _TASK_IDS = (
     "K-C01",
     "K-C02",
@@ -628,6 +628,7 @@ def execute_business_case(
     execution: object | None = None
     observation: dict[str, object]
     host_execution_facts: dict[str, object] | None = None
+    atomic_host_leaves: tuple[evidence.ObservationalLeaf, ...] = ()
     host_observation_inputs: dict[str, object] | None = None
     try:
         with sandbox.fresh_case(case, closure) as session:
@@ -668,6 +669,35 @@ def execute_business_case(
                             "K-O04 Host observation is invalid"
                         )
                     observation = dict(observation_value)
+                    publisher_events = host_execution_facts.get(
+                        "publisher_events"
+                    )
+                    target_snapshot = host_execution_facts.get(
+                        "target_snapshot"
+                    )
+                    if (
+                        isinstance(publisher_events, list)
+                        and isinstance(target_snapshot, Mapping)
+                    ):
+                        atomic_host_leaves = (
+                            *(
+                                evidence.build_atomic_host_leaf(
+                                    identity=case.identity,
+                                    role=(
+                                        "atomic-publisher-event-"
+                                        + str(event["publisher_id"])
+                                    ),
+                                    payload={"event": event},
+                                )
+                                for event in publisher_events
+                                if isinstance(event, Mapping)
+                            ),
+                            evidence.build_atomic_host_leaf(
+                                identity=case.identity,
+                                role="atomic-target-snapshot",
+                                payload={"snapshot": target_snapshot},
+                            ),
+                        )
                 else:
                     candidate_observation = result.get("observation")
                     if not isinstance(candidate_observation, Mapping):
@@ -810,6 +840,7 @@ def execute_business_case(
         execution=execution,
         pending_snapshot=pending,
         additional_leaves=(oracle_leaf,),
+        additional_host_leaves=atomic_host_leaves,
     )
     evidence.validate_gate_scoped_leaf_bundle(bundle)
     return _issue_business_case_result(

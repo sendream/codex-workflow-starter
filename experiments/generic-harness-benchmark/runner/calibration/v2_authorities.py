@@ -599,7 +599,7 @@ def _validate_public_spec(
         value["authority_kind"] != "public_spec"
         or type(value["schema_version"]) is not int
         or value["schema_version"] != 2
-        or value["suite_generation"] != "ghb-calibration-v2-g6"
+        or value["suite_generation"] != "ghb-calibration-v2-g7"
         or value["task_id"] != task_id
     ):
         raise _fail("Public Authority identity is invalid")
@@ -895,7 +895,7 @@ def _validate_treatment(
         value["authority_kind"] != "arm_treatment"
         or type(value["schema_version"]) is not int
         or value["schema_version"] != 2
-        or value["suite_generation"] != "ghb-calibration-v2-g6"
+        or value["suite_generation"] != "ghb-calibration-v2-g7"
         or value["task_id"] != task_id
     ):
         raise _fail("Treatment Authority identity is invalid")
@@ -1009,7 +1009,7 @@ def _validate_independent_oracle(
         value["authority_kind"] != "independent_oracle"
         or type(value["schema_version"]) is not int
         or value["schema_version"] != 2
-        or value["suite_generation"] != "ghb-calibration-v2-g6"
+        or value["suite_generation"] != "ghb-calibration-v2-g7"
         or value["task_id"] != task_id
         or value["expected_source"] != "hand_written_literal_or_property"
     ):

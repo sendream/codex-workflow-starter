@@ -51,7 +51,7 @@ _FORMAL_AUTHORITY_PROFILES = MappingProxyType(
         "ghb-calibration-v2": _FORMAL_V2_AUTHORITY_FIELDS,
         "ghb-calibration-v2-g2": _FORMAL_V2_AUTHORITY_FIELDS,
         "ghb-calibration-v2-g3": _FORMAL_V2_AUTHORITY_FIELDS,
-        "ghb-calibration-v2-g6": _FORMAL_V2_AUTHORITY_FIELDS,
+        "ghb-calibration-v2-g7": _FORMAL_V2_AUTHORITY_FIELDS,
     }
 )
 

@@ -576,7 +576,7 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
 
         expected_revocations = revocation.project_revocation_authority(
             ROOT,
-            active_generation="ghb-calibration-v2-g6",
+            active_generation="ghb-calibration-v2-g7",
         )
         self.assertEqual(
             frozen["generation_revocation_registry"],
@@ -597,7 +597,7 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
             )
         self.assertEqual(
             frozen["generation_revocation_registry"]["active_generation"],
-            "ghb-calibration-v2-g6",
+            "ghb-calibration-v2-g7",
         )
 
     def test_cli_routes_run_and_read_only_verify_v2_commands(self) -> None:
@@ -703,7 +703,7 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
         self.assertEqual(report["unmapped_completed_run_count"], 0)
         self.assertEqual(report["effective_run_per_slot"], "exactly_one")
         self.assertEqual(report["model_call_count"], 0)
-        self.assertEqual(report["generation"], "ghb-calibration-v2-g6")
+        self.assertEqual(report["generation"], "ghb-calibration-v2-g7")
         source_binding = source_binding_v2.observe_benchmark_source_binding(
             ROOT.parents[1],
             ROOT,

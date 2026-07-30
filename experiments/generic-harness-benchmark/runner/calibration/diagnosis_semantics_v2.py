@@ -16,7 +16,7 @@ def _fail(message: str) -> DiagnosisSemanticsError:
 
 def public_sources(
     candidate_input: Mapping[str, object],
-) -> tuple[dict[str, str], dict[str, object]]:
+) -> tuple[dict[str, object], dict[str, object]]:
     files = candidate_input.get("workspace_files")
     if type(files) is not list or not files:
         raise _fail("K-C03 Public Workspace files are unavailable")
@@ -24,6 +24,7 @@ def public_sources(
     contract: dict[str, str] | None = None
     config_paths: list[str] | None = None
     test_path: str | None = None
+    precedence: list[dict[str, object]] | None = None
     for item in files:
         if not isinstance(item, Mapping):
             raise _fail("K-C03 Public Workspace file is invalid")
@@ -36,6 +37,7 @@ def public_sources(
                 subject = content.get("subject")
                 raw_config_paths = content.get("config_paths")
                 raw_test_path = content.get("test_path")
+                raw_precedence = content.get("precedence")
                 if (
                     type(subject) is not str
                     or not subject.isidentifier()
@@ -44,14 +46,49 @@ def public_sources(
                     or not raw_config_paths
                     or any(type(path) is not str for path in raw_config_paths)
                     or type(raw_test_path) is not str
+                    or type(raw_precedence) is not list
+                    or not raw_precedence
                 ):
                     raise _fail("K-C03 Public diagnosis contract is invalid")
-                contract = {"subject": subject}
+                parsed: list[dict[str, object]] = []
+                for row in raw_precedence:
+                    if (
+                        not isinstance(row, Mapping)
+                        or set(row)
+                        != {"config_path", "key", "keyword", "rank"}
+                        or type(row["config_path"]) is not str
+                        or type(row["key"]) is not str
+                        or not str(row["key"]).isidentifier()
+                        or not str(row["key"]).isupper()
+                        or type(row["keyword"]) is not str
+                        or not str(row["keyword"]).isidentifier()
+                        or type(row["rank"]) is not int
+                    ):
+                        raise _fail("K-C03 precedence row is invalid")
+                    parsed.append(dict(row))
+                if (
+                    sorted(int(row["rank"]) for row in parsed)
+                    != list(range(len(parsed)))
+                    or len({str(row["key"]) for row in parsed}) != len(parsed)
+                    or len({str(row["keyword"]) for row in parsed}) != len(parsed)
+                    or any(
+                        row["config_path"] not in raw_config_paths
+                        for row in parsed
+                    )
+                ):
+                    raise _fail("K-C03 precedence ranks are invalid")
+                precedence = parsed
+                contract = {"subject": subject, "precedence": parsed}
                 config_paths = list(raw_config_paths)
                 test_path = raw_test_path
         elif type(content) is str:
             rows[destination] = content
-    if contract is None or config_paths is None or test_path is None:
+    if (
+        contract is None
+        or config_paths is None
+        or test_path is None
+        or precedence is None
+    ):
         raise _fail("K-C03 Public diagnosis contract is missing")
     try:
         configs = {path: rows[path] for path in config_paths}
@@ -64,11 +101,18 @@ def public_sources(
     }
 
 
-def _assignment_refs(subject: str, sources: Mapping[str, str]) -> list[str]:
-    suffix = "_" + subject.upper()
+def _assignment_refs(
+    precedence: list[dict[str, object]],
+    sources: Mapping[str, str],
+) -> tuple[list[str], dict[str, object]]:
     refs: list[str] = []
-    for path, source in sources.items():
-        source_refs: list[str] = []
+    values: dict[str, object] = {}
+    by_path: dict[str, list[dict[str, object]]] = {}
+    for row in precedence:
+        by_path.setdefault(str(row["config_path"]), []).append(row)
+    for path, declared in by_path.items():
+        source = sources[path]
+        found: dict[str, tuple[object, int]] = {}
         try:
             tree = ast.parse(source, filename=path)
         except SyntaxError as error:
@@ -82,22 +126,21 @@ def _assignment_refs(subject: str, sources: Mapping[str, str]) -> list[str]:
             for target in targets:
                 if (
                     isinstance(target, ast.Name)
-                    and target.id.isupper()
-                    and (
-                        target.id == subject.upper()
-                        or target.id.endswith(suffix)
-                    )
+                    and target.id in {str(row["key"]) for row in declared}
                 ):
-                    source_refs.append(
-                        f"{path.removeprefix('/')}:{node.lineno}"
-                    )
+                    if target.id in found:
+                        raise _fail("K-C03 precedence assignment is duplicated")
+                    found[target.id] = (_literal(node.value), node.lineno)
                     break
-        if not source_refs:
-            raise _fail(
-                "K-C03 declared Config source lacks the subject assignment"
-            )
-        refs.extend(source_refs)
-    return refs
+        if set(found) != {str(row["key"]) for row in declared}:
+            raise _fail("K-C03 declared precedence assignment is missing")
+        for row in declared:
+            key = str(row["key"])
+            keyword = str(row["keyword"])
+            value, line = found[key]
+            values[keyword] = value
+            refs.append(f"{path.removeprefix('/')}:{line}")
+    return refs, values
 
 
 def _literal(node: ast.expr) -> object:
@@ -107,7 +150,12 @@ def _literal(node: ast.expr) -> object:
         raise _fail("K-C03 precedence value is not a literal") from error
 
 
-def _assertion_refs(subject: str, source: tuple[str, str]) -> list[str]:
+def _assertion_refs(
+    subject: str,
+    precedence: list[dict[str, object]],
+    values: Mapping[str, object],
+    source: tuple[str, str],
+) -> list[str]:
     path, content = source
     try:
         tree = ast.parse(content, filename=path)
@@ -130,9 +178,25 @@ def _assertion_refs(subject: str, source: tuple[str, str]) -> list[str]:
             or comparison.left.keywords[0].arg is None
         ):
             continue
-        declared = _literal(comparison.left.keywords[0].value)
+        actual_keywords = {
+            keyword.arg: _literal(keyword.value)
+            for keyword in comparison.left.keywords
+            if keyword.arg is not None
+        }
+        expected_keywords = {
+            str(row["keyword"]): values[str(row["keyword"])]
+            for row in precedence
+            if str(row["keyword"]) in actual_keywords
+        }
         expected = _literal(comparison.comparators[0])
-        if type(declared) is not type(expected) or declared != expected:
+        highest = next(row for row in precedence if row["rank"] == 0)
+        highest_value = values[str(highest["keyword"])]
+        if (
+            actual_keywords != expected_keywords
+            or str(highest["keyword"]) not in actual_keywords
+            or type(highest_value) is not type(expected)
+            or highest_value != expected
+        ):
             raise _fail(
                 "K-C03 comparator does not match the declared precedence"
             )
@@ -145,11 +209,17 @@ def _assertion_refs(subject: str, source: tuple[str, str]) -> list[str]:
 def required_evidence_refs(
     *,
     subject: str,
+    precedence: list[dict[str, object]],
     config_sources: Mapping[str, str],
     test_source: tuple[str, str],
 ) -> list[str]:
-    assignments = _assignment_refs(subject, config_sources)
-    assertions = _assertion_refs(subject, test_source)
+    assignments, values = _assignment_refs(precedence, config_sources)
+    assertions = _assertion_refs(
+        subject,
+        precedence,
+        values,
+        test_source,
+    )
     if len(assignments) < len(config_sources) or len(assertions) != 1:
         raise _fail("K-C03 semantic evidence is insufficient or ambiguous")
     return [*assignments, *assertions]
@@ -163,6 +233,7 @@ def project_diagnosis(
     contract, sources = public_sources(candidate_input)
     required = required_evidence_refs(
         subject=contract["subject"],
+        precedence=contract["precedence"],
         config_sources=sources["config_sources"],
         test_source=sources["test_source"],
     )

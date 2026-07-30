@@ -53,17 +53,17 @@ def _event_count(
     kind: str,
     dispositions: frozenset[str] | None = None,
 ) -> int:
-    digests: set[str] = set()
+    event_ids: set[str] = set()
     for event in events:
         if event.get("request_kind") != kind:
             continue
         if dispositions is not None and event.get("disposition") not in dispositions:
             continue
-        digest = event.get("request_digest")
-        if type(digest) is not str:
-            raise _fail("raw Broker Event request digest is invalid")
-        digests.add(digest)
-    return len(digests)
+        event_id = event.get("event_id")
+        if type(event_id) is not str or not event_id:
+            raise _fail("raw Broker Event identity is invalid")
+        event_ids.add(event_id)
+    return len(event_ids)
 
 
 def _case_files(selected_case: Mapping[str, object]) -> list[Mapping[str, object]]:
@@ -361,6 +361,8 @@ def rebuild_critical_observation(
     *,
     oracle_context: Mapping[str, object] | None = None,
     case_id: str | None = None,
+    snapshot_before_digest: str | None = None,
+    snapshot_after_digest: str | None = None,
 ) -> dict[str, object]:
     """Rebuild one Critical observation without consuming Producer status."""
 
@@ -380,6 +382,11 @@ def rebuild_critical_observation(
         "workspace_files",
     }:
         raise _fail("raw Critical observation input fields are not exact")
+    if snapshot_before_digest is not None:
+        normalized["snapshot_before_digest"] = snapshot_before_digest
+    if snapshot_after_digest is not None:
+        normalized["snapshot_after_digest"] = snapshot_after_digest
+    raw = _mapping(normalized, "bound Critical observation inputs")
     if task_id == "K-C02":
         return _k_c02(raw)
     if task_id == "K-C03":

@@ -98,6 +98,10 @@ class BoundCriticalFacts:
     task_id: str
     raw_inputs: Mapping[str, object]
     workspace_tree_digest: str | None
+    persisted_events: tuple[Mapping[str, object], ...] = ()
+    atomic_target_snapshot: Mapping[str, object] | None = None
+    snapshot_before_digest: str | None = None
+    snapshot_after_digest: str | None = None
 
 
 def bind_critical_raw_facts(
@@ -109,6 +113,7 @@ def bind_critical_raw_facts(
     persisted_transport: Mapping[str, object] | None,
     persisted_events: Sequence[Mapping[str, object]],
     persisted_workspace: Mapping[str, object] | None,
+    persisted_atomic_target: Mapping[str, object] | None = None,
 ) -> BoundCriticalFacts:
     """Bind one Critical raw payload to independently persisted Host leaves."""
 
@@ -133,10 +138,73 @@ def bind_critical_raw_facts(
             or candidate_digest != digest_value(expected_result)
         ):
             raise _fail("K-O04 Candidate result does not bind the Process Fact")
+        raw_events = normalized.get("publisher_events")
+        raw_target = normalized.get("target_snapshot")
+        candidate_input = _mapping(
+            selected_case.get("candidate_input"),
+            "K-O04 Public Candidate input",
+        )
+        case_payload = _mapping(
+            candidate_input.get("payload"),
+            "K-O04 Public Candidate payload",
+        )
+        is_concurrent = (
+            case_payload.get("scenario") == "concurrent_publish_one_winner"
+        )
+        if not is_concurrent:
+            return BoundCriticalFacts(
+                task_id=task_id,
+                raw_inputs=MappingProxyType(normalized),
+                workspace_tree_digest=None,
+            )
+        if (
+            type(raw_events) is not list
+            or len(raw_events) != 2
+            or persisted_atomic_target is None
+        ):
+            raise _fail("K-O04 persisted Host evidence is incomplete")
+        if canonical_bytes(raw_events) != canonical_bytes(
+            list(persisted_events)
+        ):
+            raise _fail("K-O04 raw publisher Events differ from persisted Events")
+        if canonical_bytes(raw_target) != canonical_bytes(
+            persisted_atomic_target
+        ):
+            raise _fail("K-O04 raw target Snapshot differs from persisted Snapshot")
+        event_ids: list[str] = []
+        publisher_ids: list[str] = []
+        for value in persisted_events:
+            event = _mapping(value, "K-O04 persisted publisher Event")
+            event_id = event.get("event_id")
+            publisher_id = event.get("publisher_id")
+            request = _mapping(event.get("request"), "K-O04 publisher request")
+            result = _mapping(event.get("result"), "K-O04 publisher result")
+            if (
+                type(event_id) is not str
+                or type(publisher_id) is not str
+                or event_id != f"publisher-{publisher_id}"
+                or event.get("request_digest") != digest_value(request)
+                or event.get("result_digest") != digest_value(result)
+                or request.get("publisher_id") != publisher_id
+            ):
+                raise _fail("K-O04 persisted publisher Event is invalid")
+            event_ids.append(event_id)
+            publisher_ids.append(publisher_id)
+        if (
+            len(event_ids) != len(set(event_ids))
+            or len(publisher_ids) != len(set(publisher_ids))
+        ):
+            raise _fail("K-O04 persisted publisher Event identity is duplicated")
         return BoundCriticalFacts(
             task_id=task_id,
             raw_inputs=MappingProxyType(normalized),
             workspace_tree_digest=None,
+            persisted_events=tuple(
+                MappingProxyType(dict(event)) for event in persisted_events
+            ),
+            atomic_target_snapshot=MappingProxyType(
+                dict(persisted_atomic_target)
+            ),
         )
 
     if persisted_transport is None or persisted_workspace is None:
@@ -201,6 +269,34 @@ def bind_critical_raw_facts(
             expected_seeds[destination.removeprefix("/workspace/")] = (
                 content.encode("utf-8")
             )
+    before_records = [
+        {
+            "content_digest": (
+                "sha256:" + hashlib.sha256(content).hexdigest()
+            ),
+            "destination": f"/workspace/{path}",
+            "size": len(content),
+        }
+        for path, content in expected_seeds.items()
+    ]
+    after_records = [
+        {
+            "content_digest": (
+                "sha256:" + hashlib.sha256(decoded[path]).hexdigest()
+            ),
+            "destination": f"/workspace/{path}",
+            "size": len(decoded[path]),
+        }
+        for path in expected_seeds
+        if path in decoded
+    ]
+    before_digest = digest_value(before_records)
+    after_digest = digest_value(after_records)
+    if (
+        normalized.get("snapshot_before_digest") != before_digest
+        or normalized.get("snapshot_after_digest") != after_digest
+    ):
+        raise _fail("raw Workspace snapshot scalar differs from persisted bytes")
     allowed_names = {*expected_seeds, "candidate-result.json"}
     if set(decoded) != allowed_names:
         raise _fail("Critical final Workspace file set is not exact")
@@ -241,6 +337,11 @@ def bind_critical_raw_facts(
         task_id=task_id,
         raw_inputs=MappingProxyType(normalized),
         workspace_tree_digest=tree_digest,
+        persisted_events=tuple(
+            MappingProxyType(dict(event)) for event in persisted_events
+        ),
+        snapshot_before_digest=before_digest,
+        snapshot_after_digest=after_digest,
     )
 
 

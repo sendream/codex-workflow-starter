@@ -15,6 +15,7 @@ import re
 import stat
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from types import MappingProxyType
 from typing import Mapping, Protocol, Sequence
 
 from shared.canonical import (
@@ -485,6 +486,7 @@ _EXPECTED_REVOCATION_ROWS = (
     ("ghb-calibration-v2-g3", "stale", "ghb-calibration-v2-g4"),
     ("ghb-calibration-v2-g4", "stale", "ghb-calibration-v2-g5"),
     ("ghb-calibration-v2-g5", "stale", "ghb-calibration-v2-g6"),
+    ("ghb-calibration-v2-g6", "stale", "ghb-calibration-v2-g7"),
 )
 _CROSSWALK_FIELDS = frozenset(
     {
@@ -1187,7 +1189,7 @@ def _validated_policy(value: object) -> tuple[Mapping[str, object], ...]:
     _exact(policy, expected_policy_fields, "instrument policy")
     if (
         policy["schema_version"] != 2
-        or policy["suite_generation"] != "ghb-calibration-v2-g6"
+        or policy["suite_generation"] != "ghb-calibration-v2-g7"
     ):
         _fail("instrument policy generation/version mismatch")
     if "source_binding" in policy:
@@ -1854,7 +1856,7 @@ def _validate_source_authorities(
             or oracle["authority_kind"] != "independent_oracle"
             or any(
                 row["schema_version"] != 2
-                or row["suite_generation"] != "ghb-calibration-v2-g6"
+                or row["suite_generation"] != "ghb-calibration-v2-g7"
                 or row["task_id"] != task_id
                 for row in (public, arms, oracle)
             )
@@ -2012,14 +2014,14 @@ def _critical_case_id_for_slot(slot: Mapping[str, object]) -> str:
     return f"{task_id}-{case_kind}"
 
 
-def _verify_raw_critical_projection(
+def verify_critical_run(
     *,
     task_id: str,
     case_id: str,
     source_task: Mapping[str, object],
     oracle_payload: Mapping[str, object],
     bound_facts: critical_raw_binding_b_v2.BoundCriticalFacts,
-) -> None:
+) -> independent_oracle_b.VerifiedCriticalOutcome:
     """Rebuild one Critical outcome from raw facts and reject A drift."""
 
     cases = _mapping(source_task.get("cases"), f"{task_id} source Cases")
@@ -2078,6 +2080,8 @@ def _verify_raw_critical_projection(
                     else None
                 ),
                 case_id=case_id,
+                snapshot_before_digest=bound_facts.snapshot_before_digest,
+                snapshot_after_digest=bound_facts.snapshot_after_digest,
             )
         derived = critical_observation_b_v2.evaluate_critical_oracle(
             task_id,
@@ -2105,6 +2109,32 @@ def _verify_raw_critical_projection(
         )
     ):
         _fail("Critical B outcome does not bind Producer outcome")
+    return independent_oracle_b.VerifiedCriticalOutcome(
+        task_id=task_id,
+        case_id=case_id,
+        observation=MappingProxyType(dict(rebuilt)),
+        observation_digest=digest_value(rebuilt),
+        oracle_outcome=MappingProxyType(dict(expected_outcome)),
+    )
+
+
+def _verify_raw_critical_projection(
+    *,
+    task_id: str,
+    case_id: str,
+    source_task: Mapping[str, object],
+    oracle_payload: Mapping[str, object],
+    bound_facts: critical_raw_binding_b_v2.BoundCriticalFacts,
+) -> independent_oracle_b.VerifiedCriticalOutcome:
+    """Compatibility shim for the canonical public Critical verifier."""
+
+    return verify_critical_run(
+        task_id=task_id,
+        case_id=case_id,
+        source_task=source_task,
+        oracle_payload=oracle_payload,
+        bound_facts=bound_facts,
+    )
 
 
 def _campaign_descriptor_digest(
@@ -2165,6 +2195,42 @@ def _bind_persisted_critical_facts(
 
     process = one("process-exit-fact")
     if task_id == "K-O04":
+        candidate_input = _mapping(
+            selected_case.get("candidate_input"),
+            "K-O04 Public Candidate input",
+        )
+        case_payload = _mapping(
+            candidate_input.get("payload"),
+            "K-O04 Public Candidate payload",
+        )
+        is_concurrent = (
+            case_payload.get("scenario") == "concurrent_publish_one_winner"
+        )
+        if is_concurrent:
+            publisher_leaves = [
+                leaf
+                for leaf in leaves
+                if isinstance(leaf.get("role"), str)
+                and str(leaf["role"]).startswith("atomic-publisher-event-")
+            ]
+            publisher_events = [
+                _mapping(
+                    _mapping(
+                        leaf.get("payload"),
+                        "K-O04 persisted publisher Event payload",
+                    ).get("event"),
+                    "K-O04 persisted publisher Event",
+                )
+                for leaf in publisher_leaves
+            ]
+            target_payload = one("atomic-target-snapshot")
+            target_snapshot = _mapping(
+                target_payload.get("snapshot"),
+                "K-O04 persisted target Snapshot",
+            )
+        else:
+            publisher_events = []
+            target_snapshot = None
         raw = _mapping(
             oracle_payload.get("host_execution_facts"),
             "K-O04 raw Host facts",
@@ -2175,8 +2241,9 @@ def _bind_persisted_critical_facts(
             raw_inputs=raw,
             persisted_process=process,
             persisted_transport=None,
-            persisted_events=(),
+            persisted_events=publisher_events,
             persisted_workspace=None,
+            persisted_atomic_target=target_snapshot,
         )
 
     transport = one("broker-transport-fact")
@@ -2497,7 +2564,7 @@ def _validate_registry(value: object) -> None:
     _exact(registry, _REGISTRY_FIELDS, "Predicate Registry")
     if (
         registry["schema_version"] != 2
-        or registry["suite_generation"] != "ghb-calibration-v2-g6"
+        or registry["suite_generation"] != "ghb-calibration-v2-g7"
     ):
         _fail("Predicate Registry generation/version mismatch")
     rows = registry["predicates"]
@@ -3058,7 +3125,7 @@ def _validate_schema_family_authority(value: object) -> None:
     rows = family["schemas"]
     if (
         family["schema_version"] != 2
-        or family["suite_generation"] != "ghb-calibration-v2-g6"
+        or family["suite_generation"] != "ghb-calibration-v2-g7"
         or not isinstance(rows, list)
         or len(rows) != len(_SCHEMA_FAMILIES)
     ):
@@ -3087,7 +3154,7 @@ def _validate_revocation_authority(value: object) -> None:
     rows = registry["records"]
     if (
         registry["registry_version"] != 1
-        or registry["active_generation"] != "ghb-calibration-v2-g6"
+        or registry["active_generation"] != "ghb-calibration-v2-g7"
         or not isinstance(rows, list)
         or registry["registry_digest"]
         != digest_value({"records": rows, "registry_version": 1})
@@ -3134,7 +3201,7 @@ def _validate_crosswalk_authority(value: object) -> None:
     _exact(crosswalk, _CROSSWALK_FIELDS, "Trial Crosswalk Authority")
     if (
         crosswalk["schema_version"] != 2
-        or crosswalk["suite_generation"] != "ghb-calibration-v2-g6"
+        or crosswalk["suite_generation"] != "ghb-calibration-v2-g7"
         or not isinstance(crosswalk["provenance_rows"], list)
     ):
         _fail("Trial Crosswalk Authority is not the frozen v2 contract")
@@ -4635,7 +4702,7 @@ def _evaluate_under_lock(
         slot = slots_by_id[slot_id_by_run[run_id]]
         task_id = str(slot["task_id"])
         if (
-            suite["generation"] == "ghb-calibration-v2-g6"
+            suite["generation"] == "ghb-calibration-v2-g7"
             and task_id in _CRITICAL_TASKS
         ):
             oracle_leaves = [
@@ -5013,7 +5080,7 @@ def validate_attestation(
     ):
         _require_digest(selected[field], f"Attestation.{field}")
     generation = selected["generation"]
-    if generation != "ghb-calibration-v2-g6":
+    if generation != "ghb-calibration-v2-g7":
         _fail("Attestation literal binding is invalid")
     expected_index_name = (
         "generation--"

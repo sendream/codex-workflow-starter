@@ -32,6 +32,20 @@ class DiagnosisSemanticsV2Tests(unittest.TestCase):
                             "/workspace/defaults.py",
                             "/workspace/overrides.py",
                         ],
+                        "precedence": [
+                            {
+                                "config_path": "/workspace/overrides.py",
+                                "key": "CLI_TIMEOUT",
+                                "keyword": "cli",
+                                "rank": 0,
+                            },
+                            {
+                                "config_path": "/workspace/defaults.py",
+                                "key": "DEFAULT_TIMEOUT",
+                                "keyword": "default",
+                                "rank": 1,
+                            },
+                        ],
                         "test_path": "/runner-public/test_public.py",
                     },
                 },
@@ -231,6 +245,7 @@ class DiagnosisSemanticsV2Tests(unittest.TestCase):
                 )
                 required = diagnosis_semantics_v2.required_evidence_refs(
                     subject=contract["subject"],
+                    precedence=contract["precedence"],
                     config_sources=sources["config_sources"],
                     test_source=sources["test_source"],
                 )

@@ -18,7 +18,7 @@ def _leaf() -> dict[str, object]:
             "case_id": "case-001",
             "channel_contract_digest": _DIGEST_A,
             "channel_mode": "rpc",
-            "generation": "ghb-calibration-v2-g6",
+            "generation": "ghb-calibration-v2-g7",
             "run_id": "run-001",
         },
         "leaf_kind": "oracle_literal",
@@ -36,7 +36,7 @@ def _leaf() -> dict[str, object]:
 def _catalog() -> dict[str, object]:
     return {
         "schema_version": 2,
-        "suite_generation": "ghb-calibration-v2-g6",
+        "suite_generation": "ghb-calibration-v2-g7",
         "mutations": [
             {
                 "mutation_id": "m-1",

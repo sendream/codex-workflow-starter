@@ -127,6 +127,24 @@ class BusinessCaseExecutionV2Tests(unittest.TestCase):
             ],
         )
 
+    def test_concurrent_atomic_publish_persists_independent_host_leaves(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            result = business_cases_v2.execute_business_case(
+                V2_ROOT,
+                task_id="K-O04",
+                case_id="K-O04-positive",
+                arm="known_good",
+                run_id="business-atomic-persisted-host-leaves",
+                snapshot_root=Path(temporary) / "snapshot",
+            )
+
+        roles = {leaf.role for leaf in result.gate_bundle.leaves}
+        self.assertIn("atomic-publisher-event-alpha", roles)
+        self.assertIn("atomic-publisher-event-beta", roles)
+        self.assertIn("atomic-target-snapshot", roles)
+
     def test_broker_control_uses_real_execution_and_i1_oracle(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             result = business_cases_v2.execute_business_case(

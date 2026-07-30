@@ -28,7 +28,7 @@ from shared.canonical import digest_value
 
 
 _CLOSURE_NAME = "sandbox-runtime-closure.yaml"
-_GENERATION = "ghb-calibration-v2-g6"
+_GENERATION = "ghb-calibration-v2-g7"
 _RUN_ID_PREFIX = "task10m-live"
 _ISSUED_SANDBOX: dict[int, "LiveSandboxTarget"] = {}
 _ISSUED_SNAPSHOT: dict[int, "LiveWorkspaceSnapshotTarget"] = {}

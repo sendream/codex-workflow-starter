@@ -39,7 +39,7 @@ class TrialEvidenceProjectionBV2Tests(unittest.TestCase):
         )
         policy = sandbox.FrozenBrokerPolicy(rules=(rule,))
         identity = sandbox.build_case_identity(
-            generation="ghb-calibration-v2-g6",
+            generation="ghb-calibration-v2-g7",
             run_id=run_id,
             case_id=f"trial-evidence-{behavior}",
             channel_mode="broker",
@@ -64,7 +64,7 @@ class TrialEvidenceProjectionBV2Tests(unittest.TestCase):
             self.addCleanup(os.close, setup_file.source_fd)
         policy = sandbox.FrozenBrokerPolicy(rules=())
         identity = v2_authorities.build_workspace_case_identity(
-            generation="ghb-calibration-v2-g6",
+            generation="ghb-calibration-v2-g7",
             run_id="trial-evidence-clean",
             case_id="K-C02-positive",
             policy=policy,

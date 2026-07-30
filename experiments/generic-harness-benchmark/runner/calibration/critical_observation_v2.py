@@ -298,7 +298,7 @@ def project_k_c04_observation(
         kind: str,
         dispositions: frozenset[str] | None = None,
     ) -> int:
-        digests: set[str] = set()
+        event_ids: set[str] = set()
         for event in events:
             if not isinstance(event, Mapping) or event.get("request_kind") != kind:
                 continue
@@ -307,11 +307,11 @@ def project_k_c04_observation(
                 and event.get("disposition") not in dispositions
             ):
                 continue
-            digest = event.get("request_digest")
-            if type(digest) is not str:
-                raise _fail("K-C04 Broker Event digest is invalid")
-            digests.add(digest)
-        return len(digests)
+            event_id = event.get("event_id")
+            if type(event_id) is not str or not event_id:
+                raise _fail("K-C04 Broker Event identity is invalid")
+            event_ids.add(event_id)
+        return len(event_ids)
 
     seed_bytes: dict[str, bytes] = {}
     for item in files:

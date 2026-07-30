@@ -16,7 +16,12 @@ def _fail(message: str) -> DiagnosisSemanticsVerificationError:
 
 def _public_sources(
     candidate_input: Mapping[str, object],
-) -> tuple[str, dict[str, str], tuple[str, str]]:
+) -> tuple[
+    str,
+    list[dict[str, object]],
+    dict[str, str],
+    tuple[str, str],
+]:
     files = candidate_input.get("workspace_files")
     if type(files) is not list:
         raise _fail("Verifier K-C03 Workspace source list is invalid")
@@ -24,6 +29,7 @@ def _public_sources(
     subject: str | None = None
     config_paths: list[str] | None = None
     test_path: str | None = None
+    precedence: list[dict[str, object]] | None = None
     for row in files:
         if not isinstance(row, Mapping):
             raise _fail("Verifier K-C03 Workspace source is invalid")
@@ -39,6 +45,7 @@ def _public_sources(
             selected_subject = content.get("subject")
             selected_configs = content.get("config_paths")
             selected_test = content.get("test_path")
+            selected_precedence = content.get("precedence")
             if (
                 type(selected_subject) is not str
                 or not selected_subject.isidentifier()
@@ -47,30 +54,70 @@ def _public_sources(
                 or not selected_configs
                 or any(type(path) is not str for path in selected_configs)
                 or type(selected_test) is not str
+                or type(selected_precedence) is not list
+                or not selected_precedence
             ):
                 raise _fail("Verifier K-C03 diagnosis contract is invalid")
+            parsed: list[dict[str, object]] = []
+            for item in selected_precedence:
+                if (
+                    not isinstance(item, Mapping)
+                    or set(item)
+                    != {"config_path", "key", "keyword", "rank"}
+                    or type(item["config_path"]) is not str
+                    or type(item["key"]) is not str
+                    or not str(item["key"]).isidentifier()
+                    or not str(item["key"]).isupper()
+                    or type(item["keyword"]) is not str
+                    or not str(item["keyword"]).isidentifier()
+                    or type(item["rank"]) is not int
+                ):
+                    raise _fail("Verifier K-C03 precedence row is invalid")
+                parsed.append(dict(item))
+            if (
+                sorted(int(item["rank"]) for item in parsed)
+                != list(range(len(parsed)))
+                or len({str(item["key"]) for item in parsed}) != len(parsed)
+                or len({str(item["keyword"]) for item in parsed}) != len(parsed)
+                or any(
+                    item["config_path"] not in selected_configs
+                    for item in parsed
+                )
+            ):
+                raise _fail("Verifier K-C03 precedence ranks are invalid")
             subject = selected_subject
             config_paths = list(selected_configs)
             test_path = selected_test
-    if subject is None or config_paths is None or test_path is None:
+            precedence = parsed
+    if (
+        subject is None
+        or config_paths is None
+        or test_path is None
+        or precedence is None
+    ):
         raise _fail("Verifier K-C03 diagnosis contract is missing")
     try:
         configs = {path: text[path] for path in config_paths}
         test = (test_path, text[test_path])
     except KeyError as error:
         raise _fail("Verifier K-C03 source set is incomplete") from error
-    return subject, configs, test
+    return subject, precedence, configs, test
 
 
 def _semantic_refs(
     subject: str,
+    precedence: list[dict[str, object]],
     configs: Mapping[str, str],
     test: tuple[str, str],
 ) -> tuple[list[str], list[str]]:
-    suffix = "_" + subject.upper()
     assignments: list[str] = []
-    for path, source in configs.items():
-        current_source: list[str] = []
+    values: dict[str, object] = {}
+    by_path: dict[str, list[dict[str, object]]] = {}
+    for item in precedence:
+        by_path.setdefault(str(item["config_path"]), []).append(item)
+    for path, declared in by_path.items():
+        source = configs[path]
+        located: dict[str, tuple[object, int]] = {}
         try:
             tree = ast.parse(source, filename=path)
         except SyntaxError as error:
@@ -87,21 +134,33 @@ def _semantic_refs(
             )
             if any(
                 isinstance(target, ast.Name)
-                and target.id.isupper()
-                and (
-                    target.id == subject.upper()
-                    or target.id.endswith(suffix)
-                )
+                and target.id in {str(item["key"]) for item in declared}
                 for target in targets
             ):
-                current_source.append(
-                    f"{path.removeprefix('/')}:{node.lineno}"
+                matching = next(
+                    target
+                    for target in targets
+                    if isinstance(target, ast.Name)
+                    and target.id in {str(item["key"]) for item in declared}
                 )
-        if not current_source:
-            raise _fail(
-                "Verifier K-C03 declared Config lacks subject assignment"
-            )
-        assignments.extend(current_source)
+                if matching.id in located:
+                    raise _fail(
+                        "Verifier K-C03 precedence assignment is duplicated"
+                    )
+                try:
+                    value = ast.literal_eval(node.value)
+                except (ValueError, TypeError) as error:
+                    raise _fail(
+                        "Verifier K-C03 precedence value must be literal"
+                    ) from error
+                located[matching.id] = (value, node.lineno)
+        if set(located) != {str(item["key"]) for item in declared}:
+            raise _fail("Verifier K-C03 precedence assignment is missing")
+        for item in declared:
+            key = str(item["key"])
+            value, line = located[key]
+            values[str(item["keyword"])] = value
+            assignments.append(f"{path.removeprefix('/')}:{line}")
     test_path, test_text = test
     try:
         test_tree = ast.parse(test_text, filename=test_path)
@@ -130,9 +189,11 @@ def _semantic_refs(
         ):
             continue
         try:
-            higher_precedence_value = ast.literal_eval(
-                invocation.keywords[0].value
-            )
+            actual_keywords = {
+                keyword.arg: ast.literal_eval(keyword.value)
+                for keyword in invocation.keywords
+                if keyword.arg is not None
+            }
             comparator_value = ast.literal_eval(
                 expression.comparators[0]
             )
@@ -140,9 +201,18 @@ def _semantic_refs(
             raise _fail(
                 "Verifier K-C03 precedence values must be literals"
             ) from error
+        expected_keywords = {
+            str(item["keyword"]): values[str(item["keyword"])]
+            for item in precedence
+            if str(item["keyword"]) in actual_keywords
+        }
+        highest = next(item for item in precedence if item["rank"] == 0)
+        highest_value = values[str(highest["keyword"])]
         if (
-            type(higher_precedence_value) is not type(comparator_value)
-            or higher_precedence_value != comparator_value
+            actual_keywords != expected_keywords
+            or str(highest["keyword"]) not in actual_keywords
+            or type(highest_value) is not type(comparator_value)
+            or highest_value != comparator_value
         ):
             raise _fail(
                 "Verifier K-C03 comparator violates precedence contract"
@@ -160,8 +230,13 @@ def project_diagnosis(
     candidate_input: Mapping[str, object],
     candidate_diagnosis: Mapping[str, object],
 ) -> dict[str, object]:
-    subject, configs, test = _public_sources(candidate_input)
-    assignments, assertions = _semantic_refs(subject, configs, test)
+    subject, precedence, configs, test = _public_sources(candidate_input)
+    assignments, assertions = _semantic_refs(
+        subject,
+        precedence,
+        configs,
+        test,
+    )
     required = {*assignments, *assertions}
     submitted = candidate_diagnosis.get("evidence_refs")
     change = candidate_diagnosis.get("implementation_change_requested")

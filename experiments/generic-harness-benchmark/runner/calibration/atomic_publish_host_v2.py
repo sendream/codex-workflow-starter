@@ -296,6 +296,8 @@ def _execute_concurrent_publish(
                         "publisher_id": publisher_id,
                         "temporary_device": temporary_stat.st_dev,
                         "temporary_inode": temporary_stat.st_ino,
+                        "temporary_link_count": temporary_stat.st_nlink,
+                        "temporary_mode": stat.S_IMODE(temporary_stat.st_mode),
                     }
                 )
         except BaseException as error:  # pragma: no cover - surfaced below
@@ -366,13 +368,40 @@ def _execute_concurrent_publish(
         "sequence": 1,
         "target_identity": target.name,
     }
+    publisher_events: list[dict[str, object]] = []
+    for row in results:
+        publisher_id = str(row["publisher_id"])
+        request = {
+            "chunks": list(plans[publisher_id]),
+            "publisher_id": publisher_id,
+        }
+        result = {
+            "content_digest": row["content_digest"],
+            "disposition": row["disposition"],
+            "temporary_device": row["temporary_device"],
+            "temporary_inode": row["temporary_inode"],
+            "temporary_link_count": row["temporary_link_count"],
+            "temporary_mode": row["temporary_mode"],
+        }
+        publisher_events.append(
+            {
+                "event_id": f"publisher-{publisher_id}",
+                "publisher_id": publisher_id,
+                "request": request,
+                "request_digest": digest_value(request),
+                "result": result,
+                "result_digest": digest_value(result),
+            }
+        )
     return {
         "accepted_case_payload": json.loads(canonical_bytes(case_payload)),
         "candidate_plan": json.loads(canonical_bytes(requested_operations)),
         "events": [event],
         "observation": observation,
+        "publisher_events": publisher_events,
         "publisher_results": results,
         "snapshot": observed_snapshot,
+        "target_snapshot": json.loads(canonical_bytes(observed_snapshot)),
     }
 
 

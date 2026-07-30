@@ -161,7 +161,7 @@ def valid_suite_payload(
     selected = dict(sorted((authorities or authority_digests()).items()))
     return {
         "manifest_version": 2,
-        "generation": "ghb-calibration-v2-g6",
+        "generation": "ghb-calibration-v2-g7",
         "authority_tree_digest": canonical_digest(selected),
         "authority_digests": selected,
         "runtime_closure_digest": digest("runtime-closure"),
@@ -425,7 +425,7 @@ class BuildSuiteManifestTests(unittest.TestCase):
 
     def build(self, files: dict[str, Path]) -> object:
         return self.generation.build_suite_manifest(
-            generation="ghb-calibration-v2-g6",
+            generation="ghb-calibration-v2-g7",
             authority_files=files,
             runtime_closure_digest=digest("runtime-closure"),
             runtime_bundle_manifest_digest=digest(
