@@ -157,11 +157,43 @@ adversarial_slot_count
 mutation_row_count
 mutation_vector_count
 total_slot_count
+formal_namespace_limits
+artifact_value_limits
+raw_case_facts_limits
+expected_capacity:
+  root_entries
+  remaining_root_entries
 ```
 
 For g9 the profile reproduces the current four I1 tasks, one-shot channel
 rules and `122/50/82`. For g10 all eight tasks are I1; K-O03 alone uses
 `bounded_broker_sequence_v1`; the exact counts are `167/63/95`.
+
+The Formal contract is generation-bound rather than one global v2 constant:
+
+| generation | max root entries | max total bytes | max single artifact |
+|---|---:|---:|---:|
+| g9 | 1024 | 268435456 | 4194304 |
+| g10 | 1536 | 536870912 | 4194304 |
+
+The g9 values and historical bytes remain unchanged. The g10 entry limit is
+derived from the complete target plan:
+
+```text
+985 existing g9 entries
++ 304 global-M0 adversarial reservation/artifact/index entries
++ 65 thirteen one-vector mutation reservation/artifact/index entries
++ 64 raw_case_facts artifacts for the 64 I1 adversarial runs
+= 1418 exact planned entries
+1536 - 1418 = 118 entries of bounded headroom
+```
+
+The 512 MiB total limit is checked against a complete canonical worst-case
+artifact ledger, including every wrapper byte, not against file counts or an
+average. The preflight record freezes the exact calculated total and largest
+artifact sizes. A profile is invalid unless `root_entries=1418`, remaining
+entries are 118, total bytes fit 536870912 and the largest artifact fits
+4194304. g9 continues to require its existing `985/1024` result.
 
 Producer A and Verifier B own independent exact parsers. Every
 generation-shaped consumer receives the parsed profile rather than selecting
@@ -175,6 +207,7 @@ business_cases_v2
 campaign_contracts / campaign_contracts_b
 crosswalk_v2
 independent_oracle_runtime / independent_oracle_b
+generation / _formal_io / _formal_closure
 instrument_policy_target
 target_live_fs
 snapshot_crosswalk_projection_b
@@ -492,14 +525,42 @@ artifact_digest
 
 Regular-file content is stored only for the bounded synthetic Case workspace.
 Non-regular or unsafe entries record the Host-observed kind and failure
-disposition without dereferencing content. Channel limits remain 1 MiB each;
-the normalized workspace inventory is bounded at 16 MiB and 1024 entries.
-Limit overflow is a Candidate negative Outcome, not an infrastructure error.
+disposition without dereferencing content. The exact g10 capture limits are:
+
+```text
+candidate_result bytes <= 131072
+stdout bytes <= 131072
+stderr bytes <= 131072
+workspace regular-file content total <= 786432
+workspace entries <= 128
+UTF-8 relative path bytes per entry <= 256
+raw_case_facts canonical bytes <= 2097152
+```
+
+These limits are intentionally narrower than the Sandbox ceiling because the
+calibration tasks are bounded synthetic cases. A checked capacity-witness
+builder constructs the maximum conforming channels, 128 maximum-shape entries
+and 786432 content bytes, serializes the complete wrapper and proves it fits
+2097152. The witness is implemented independently on A and B and its exact
+canonical size is frozen in the profile.
+
+`raw_case_facts` is a tagged union. `capture_disposition=complete` requires
+all exact bytes and inventory fields. A channel, workspace, entry or unsafe
+object overflow produces a small Host-owned failure variant with exact
+observed counts/digests and no partial content. That variant is classified as
+a Candidate negative Outcome; it is never truncated, infra-invalid or
+replacement-eligible.
 
 The artifact is written before the live snapshot directory is removed and is
 bound to the Run, Case, process and snapshot identities. The existing
 trial-evidence schema and persisted mutation/evidence leaves bind its digest.
 It is included in Formal Closure, Evidence Manifest and handoff.
+
+The generation-bound semantic cap map adds
+`raw_case_facts=2097152`. Producer and B independently select the g9 or g10
+Formal Namespace limits from the exact execution profile. `_formal_io`,
+`_formal_closure`, preflight and Campaign A/B reject a cap map or Namespace
+limit from another generation.
 
 Verifier B reads exact bytes from the held Formal root and independently
 validates Base64, lengths, digests, inventory normalization and task

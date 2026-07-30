@@ -128,6 +128,8 @@ All commits use explicit paths. Never use `git add .`.
   `experiments/generic-harness-benchmark/tests/test_authority_source_v2.py`
 - Create:
   `experiments/generic-harness-benchmark/tests/test_generation_execution_profile_v2.py`
+- Create:
+  `experiments/generic-harness-benchmark/tests/test_generation_formal_limits_v2.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/v2_authorities.py`
 - Modify:
@@ -160,6 +162,14 @@ All commits use explicit paths. Never use `git add .`.
   `experiments/generic-harness-benchmark/runner/verifier/mutation_observer.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/v2_lane.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/generation.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/_formal_io.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/_formal_closure.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/verifier/independent_oracle_b.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/verifier/verifier_b.py`
 
@@ -213,7 +223,14 @@ Tests must demonstrate:
 7. the complete g10 profile compiles eight I1 tasks, K-O03 Broker-sequence
    routing and `167/63/95`;
 8. every current live g9-only consumer is reached by a successor-staging RED
-   and uses the profile after GREEN.
+   and uses the profile after GREEN;
+9. g9 preserves `985/1024`, while the complete g10 canonical artifact plan
+   produces exactly `1418/1536`, 118 remaining entries, total bytes within
+   536870912 and largest artifact within 4194304;
+10. a g9 manifest with g10 limits, a g10 manifest with g9 limits and mixed
+    semantic-cap maps fail independently on A and B;
+11. existing K-O04 B raw replay and Authority identity execute through the
+    successor profile, while mixed-generation B inputs fail.
 
 Run `test_authority_source_v2.py`. Expected RED: the interfaces do not exist.
 
@@ -225,6 +242,12 @@ then through preflight, slot compiler, Campaign A/B, Evidence, mutation,
 Evaluator, live-filesystem and Verifier entrypoints. Remove hidden
 generation/root decisions from the new path, but preserve the historical g9
 default behavior byte-for-byte.
+
+`FormalNamespaceLimits`, `_formal_io`, `_formal_closure` and both capacity
+compilers select only the exact limits carried by the profile. g10 freezes
+1536 root entries, 536870912 total bytes and 4194304 single-artifact bytes;
+g9 retains 1024/268435456/4194304. Capacity uses the complete canonical
+artifact ledger, including `raw_case_facts`, and must derive 1418 entries.
 
 `stage_c_successor_authority.py` may materialize a temporary successor tree
 from declared data, but it must call the real loaders and cannot implement a
@@ -238,6 +261,8 @@ Run:
 test_authority_source_v2.py
 test_preflight_v2.py
 test_business_cases_v2.py
+test_generation_formal_limits_v2.py
+test_independent_oracles_v2.py
 test_generation_v2.py
 test_verifier_b_v2.py
 ```
@@ -465,6 +490,16 @@ Commit message:
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/generation.py`
 - Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/preflight_v2.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/campaign_contracts.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/verifier/campaign_contracts_b.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/_formal_io.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/_formal_closure.py`
+- Modify:
   `experiments/generic-harness-benchmark/runner/calibration/evaluator_a.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/verifier/independent_oracle_b.py`
@@ -507,6 +542,14 @@ digests and Case/process/snapshot identities. B reads those persisted bytes
 after cleanup and independently checks Base64, limits, digests and semantics.
 It does not consume A observation or predicate context as truth. The artifact
 is included in Formal Closure, Evidence Manifest and handoff.
+
+Add independent A/B capacity-witness tests for the exact
+`131072/131072/131072` channel bounds, 786432 workspace-content bound, 128
+entry bound, 256-byte path bound and 2097152 canonical semantic cap. Test the
+complete maximum witness, every one-byte overflow and unsafe object variant.
+Overflow must persist the small failure union and become a Candidate negative
+Outcome. A conforming maximum artifact must publish through real
+`_formal_io`, seal in `_formal_closure` and replay after cleanup.
 
 - [ ] **Step 4: Add two-sided tamper tests**
 
@@ -612,6 +655,16 @@ Commit message:
   `experiments/generic-harness-benchmark/runner/calibration/evidence_manifest_v2.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/generation.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/preflight_v2.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/campaign_contracts.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/verifier/campaign_contracts_b.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/_formal_io.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/_formal_closure.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/evaluator_a.py`
 - Modify:
@@ -999,6 +1052,12 @@ generation tests. Require:
 - all four new B task projectors are reached by Formal main-loop tests;
 - thirteen new mutations reach exact rejection seams;
 - old fifty mutation task mappings remain exact;
+- the complete canonical g10 artifact ledger derives exactly 1418 root
+  entries under the g10 1536/536870912/4194304 limits, while the unchanged
+  g9 ledger remains 985 under 1024/268435456/4194304;
+- maximum conforming `raw_case_facts` publishes, seals and replays after
+  cleanup, while each one-byte/channel/workspace/entry overflow becomes a
+  Candidate negative Outcome;
 - g9 bounded record cannot establish global M0 or publish Attestation;
 - Phase 1B preflight rejects;
 - all g9 baseline bytes remain unchanged.
@@ -1333,6 +1392,10 @@ Stage C is complete only when current evidence proves:
 - K-O03 uses Host-observed 1–3 Broker exchanges;
 - K-C01 uses exact Host workspace inventory;
 - the Campaign has exactly 167 slots, 63 mutation rows and 95 vectors;
+- the generation-bound Formal ledger has exactly 1418 planned entries under
+  the frozen g10 limits, while historical g9 remains 985/1024;
+- all 64 I1 adversarial runs persist bounded `raw_case_facts` or an exact
+  Candidate-negative overflow fact that Verifier B replays after cleanup;
 - all mutation rows bind an exact task and reach the registered rejection;
 - full regression, Campaign and Verifier B rebuild are fresh and passing;
 - source-complete handoff repacks byte-identically and works offline;

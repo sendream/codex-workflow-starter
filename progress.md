@@ -1,5 +1,25 @@
 # Progress
 
+## 2026-07-31 Stage C Capacity-contract Revision
+
+- 第三次隔离复审绑定提交
+  `37a7771b45f8825913b12ba088ab02a0a5a8b110`，Verdict=`BLOCK`。
+  报告为
+  `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/plan-review-third.md`。
+- 复审确认 F-02、F-04–F-08 已在计划层关闭；N-01/N-02/N-03 仍阻塞：
+  旧 1024-entry Formal root 无法容纳 167 slots，原 raw facts 合同超过
+  Formal artifact limits，Task57 漏迁移 `independent_oracle_b`。
+- 第三版规格/计划现冻结 g9 limits=`1024/268435456/4194304`、g10
+  limits=`1536/536870912/4194304`，完整 g10 artifact ledger 必须机械
+  推导为 1418 entries、118 remaining。
+- `raw_case_facts` 收紧为每 channel 131072 bytes、Workspace content
+  786432 bytes/128 entries、canonical cap 2097152；A/B 均需构造最大
+  witness。任何超限保存小型 Host failure union 并形成 Candidate
+  negative Outcome。
+- Task57/60/62 已补入 `generation`、`_formal_io`、`_formal_closure`、
+  preflight/Campaign A/B 和 `independent_oracle_b`。benchmark 生产代码
+  仍未开始。下一步是提交纯计划修订并进行第四次同范围隔离复审。
+
 ## 2026-07-31 Stage C Global-M0 Second Plan Revision
 
 - Stage C 第一次隔离复审保持 `BLOCK`：5 Critical、3 High，报告固定在

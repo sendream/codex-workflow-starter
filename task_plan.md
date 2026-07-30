@@ -3,8 +3,8 @@
 ## Current phase
 
 - Active task id: `20260731-harness-global-m0-stage-c`
-- Lifecycle state: `critical-i2-pass / stage-c-plan-second-rewrite /
-  awaiting-bound-isolated-rereview`
+- Lifecycle state: `critical-i2-pass / stage-c-plan-capacity-rewrite /
+  awaiting-fourth-isolated-rereview`
 - 阶段：g8 隔离 I2 verdict=`FAIL` 且已 stale；g9 已完成原子迁移、
   787-test 完整回归、fresh 122-slot 零模型 Campaign、Verifier B 重建、
   Evidence Manifest、确定性交接包与 Task56 隔离 I2 审查。当前 g9
@@ -132,6 +132,8 @@
 | 35. Stage C plan pre-review | block / specification-revised | 隔离预审发现 6 Critical、5 High、2 Medium：真实 Authority staging、K-O03 多交换、四任务 B 侧 raw replay、13 个 mutation seam、Review/handoff 绑定、原子 Attestation、g9 前置基线、自包含 handoff、第二审机器记录、K-C01 精确 Workspace、schema 传播及 raw failure invariants 均需先闭合；未写生产代码。 |
 | 36. Stage C plan rewrite | complete / first-rereview-blocked | 第一轮重写补入原 13 项 finding，但隔离复审仍发现 F-01–F-08：完整 profile、持久 raw facts、95-vector schema、预冻结 migration、长文件 handoff、双审 validator、result shape 与审查 SHA 绑定仍未闭合。 |
 | 37. Stage C second plan rewrite | complete / awaiting-bound-rereview | 规格与 Task57–70 已同步 GenerationExecutionProfile、`raw_case_facts`、closed per-vector registry、content-addressed handoff、prefrozen migration patch、prefreeze second-review validator 和唯一 result shape；仍未修改 benchmark 生产代码。 |
+| 38. Stage C third plan review | block / capacity-rewrite | 精确 SHA 复审关闭 F-02、F-04–F-08，但发现 g10 167-slot 超过旧 1024-entry Formal 上限、原 `raw_case_facts` 超过 semantic/single-file cap，且 Task57 漏列 `independent_oracle_b`。 |
+| 39. Stage C capacity-contract rewrite | complete / awaiting-rereview | g9/g10 Formal limits 分代冻结；g10 完整 artifact ledger 目标 1418/1536；raw facts 收紧为 2 MiB canonical 合同和 Candidate-negative overflow union；Task57/60/62 补齐全部 A/B Formal 消费者。 |
 
 ## Reviewer Assessment
 
@@ -156,6 +158,7 @@
 | g9 isolated I2 review | pass / bounded | 精确覆盖 `K-O04/K-C02/K-C03/K-C04` 与已核 provenance；无未解决 Critical/High finding。Review Record 为 local-unsigned；global M0、Attestation、Phase1B 仍未建立。 |
 | Stage C implementation-plan pre-review | block / retained | 原 13 项承重 finding 与报告保持不可变。 |
 | Stage C implementation-plan first rereview | block / second-plan-rewrite-awaiting-review | 5 Critical + 3 High（F-01–F-08）已进入第二版规格和计划；只有绑定可解析完整 SHA 的隔离复审 PASS 后才可开始 Task57。 |
+| Stage C implementation-plan third review | block / capacity-contract-rewritten | 精确提交复审发现 2 Critical + 1 High（N-01–N-03）；容量、raw facts 上限和漏列 B consumer 已进入第三版规格/计划，等待新的完整 SHA 复审。 |
 
 ## Final Evidence Ledger
 
@@ -184,11 +187,11 @@
 
 ## Next Action
 
-Task 56 的有边界 g9 Critical Oracle I2 PASS 保持不变。Stage C 首次
-预审和第一次复审的两个 BLOCK 均保留。第二版规格与 Task57–70 计划
-已闭合完整 generation profile、持久 raw facts、95-vector typed registry、
-content-addressed handoff、prefrozen migration patch、冻结前双审 validator
-和 canonical result shape。下一步先提交这些纯文档字节，再以该可解析的
-完整 40-character SHA 进行同范围隔离复审；只有 PASS 后才从 Task57
-开始。
+Task 56 的有边界 g9 Critical Oracle I2 PASS 保持不变。Stage C 三次
+BLOCK 均保留。第三版规格/计划已进一步冻结 g9 与 g10 分代 Formal
+Namespace limits、1418/1536 完整 entry ledger、2 MiB
+`raw_case_facts` capacity witness/overflow union，并把
+`independent_oracle_b` 与全部发布/闭包消费者纳入 Task57/60/62。
+下一步提交这些纯文档字节，再以新的完整 40-character SHA 进行同范围
+隔离复审；只有 PASS 后才从 Task57 开始。
 global M0 PASS 之前不得签发 Attestation、冻结 Stage D 或运行模型 Trial。
