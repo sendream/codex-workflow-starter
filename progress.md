@@ -105,7 +105,10 @@
 - Scope is limited to K-C03 exact keyword sets, K-C02 event identity,
   Evidence Manifest authority cardinality and explicit
   `VerifiedCriticalOutcome` fields.
-- No implementation or g8 runtime artifact exists yet.
+- Detailed TDD plan:
+  `docs/superpowers/plans/2026-07-30-harness-i2-g8-exact-contract-closure-implementation.md`.
+- Implementation scope is frozen as Tasks 42–48; no implementation or g8
+  runtime artifact exists yet.
 - Current gates remain I2=false, M0=false, Attestation=false and Phase 1B
   blocked.
 
@@ -122,7 +125,7 @@
 ## Current Status
 
 - Active task id: `20260730-harness-i2-g8-exact-contract-closure`
-- Lifecycle state: `design-approved`
+- Lifecycle state: `planned`
 - Task 35–41 g7 实现、完整回归、零模型 Campaign、Verifier B 重建、
   Evidence Manifest 与确定性交接包已完成；g6 已 stale。
 - 当前 g7 disposition：I1=pass、I2=`fail`；g8=`design-only`，
@@ -131,7 +134,8 @@
   `docs/superpowers/specs/2026-07-30-harness-i2-g7-raw-evidence-closure-design.md`。
 - g7 TDD 计划：
   `docs/superpowers/plans/2026-07-30-harness-i2-g7-raw-evidence-closure-implementation.md`。
-- 下一步等待用户审阅 g8 书面规格；确认后编写 TDD 实施计划。
+- 用户已确认 g8 规格与立即实施；下一步按 Task 42–48 严格执行
+  RED→GREEN，并在新的零模型 I2 交接包处停止。
 
 ## Workflow Trace
 

@@ -49,6 +49,7 @@
 | I2-D6 | 采用单一 g8 successor，一次关闭 g7 的四项 finding；不原地修补 g7，也不拆成多个 generation。 | 保留失败证据不可变，同时避免重复闭包和复审成本。 |
 | I2-D7 | g8 K-C03 要求 actual keyword set 与完整声明集合精确相等；不再按 actual set 裁剪声明。 | 直接关闭隔离 reviewer 的正式路径误接受。 |
 | I2-D8 | g8 Evidence Manifest 使用 exact row，并对四种 authoritative purpose 各要求恰好一个。 | 消除多个相互竞争的权威 Campaign/Verifier/report。 |
+| I2-D9 | g8 实施拆为 Task 42–48，每个 finding 先进入独立 RED，再迁移 generation 和生成证据。 | 防止 migration 噪声掩盖行为修复，也防止本地回归结果被误写成 I2/M0。 |
 
 ## Verified Findings
 

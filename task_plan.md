@@ -3,7 +3,7 @@
 ## Current phase
 
 - Active task id: `20260730-harness-i2-g8-exact-contract-closure`
-- Lifecycle state: `design-approved`
+- Lifecycle state: `planned`
 - 阶段：g7 隔离 I2 复审 verdict=`FAIL`；K-C03 exact precedence set、
   K-C02 Producer A event identity、Evidence Manifest authority cardinality
   和 `VerifiedCriticalOutcome` 显式字段未闭合。用户已批准方案 A：
@@ -48,9 +48,9 @@
 ## Scope
 
 - 已完成的 Task 0–11 与 Task 4A 保留为历史工程实现。
-- 当前实施范围由
-  `docs/superpowers/specs/2026-07-30-harness-i2-g7-raw-evidence-closure-design.md`
-  定义，限于 Task 35–41。
+- 当前实施范围由 g8 规格与 TDD 计划定义，限于 Task 42–48：
+  - `docs/superpowers/specs/2026-07-30-harness-i2-g8-exact-contract-closure-design.md`
+  - `docs/superpowers/plans/2026-07-30-harness-i2-g8-exact-contract-closure-implementation.md`
 - 修改范围限于 `experiments/generic-harness-benchmark/`、计划/规格、根三文件
   和本轮零模型审阅包。
 
@@ -149,7 +149,6 @@
 
 ## Next Action
 
-请用户审阅已冻结的 g8 规格：
-`docs/superpowers/specs/2026-07-30-harness-i2-g8-exact-contract-closure-design.md`。
-书面确认后才进入 writing-plans；不得提前修改实现、签发 I2 Record、
-Attestation 或进入 Phase 1B。
+按 g8 TDD 计划执行 Task 42–48；每项先 RED 后 GREEN，完成零模型
+Campaign、Verifier B、Evidence Manifest 与交接包后停在 I2 外审门。
+不得签发 I2 Record、Attestation 或进入 Phase 1B。
