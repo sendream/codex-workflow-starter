@@ -547,7 +547,7 @@ def project_k_o04_host_facts(
                 )
             ):
                 raise _fail("K-O04 Publisher request drifted")
-            expected_result = {
+            projected_result = {
                 "content_digest": result["content_digest"],
                 "disposition": result["disposition"],
                 "temporary_device": result["temporary_device"],
@@ -556,7 +556,7 @@ def project_k_o04_host_facts(
                 "temporary_mode": result["temporary_mode"],
             }
             if canonical_bytes(event["result"]) != canonical_bytes(
-                expected_result
+                projected_result
             ):
                 raise _fail("K-O04 Publisher result drifted")
         winners = [
