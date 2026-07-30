@@ -132,6 +132,7 @@
 ## Authority
 
 - g7 修复规格：`docs/superpowers/specs/2026-07-30-harness-i2-g7-raw-evidence-closure-design.md`
+- g7 实施计划：`docs/superpowers/plans/2026-07-30-harness-i2-g7-raw-evidence-closure-implementation.md`
 - 当前修复计划：`docs/superpowers/plans/2026-07-30-harness-i2-g6-measurement-closure-implementation.md`
 - 当前修复规格：`docs/superpowers/specs/2026-07-30-harness-i2-g6-measurement-closure-design.md`
 - 实施计划：`docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md`
@@ -143,5 +144,6 @@
 
 ## Next Action
 
-编写 g7 Raw Evidence Closure 的逐任务 TDD 实施计划；计划不得扩展到
-syscall tracing、模型调用、Attestation 或 Phase 1B。
+按
+`docs/superpowers/plans/2026-07-30-harness-i2-g7-raw-evidence-closure-implementation.md`
+执行 Task 35–41；每项 RED→GREEN 后独立提交，最终停在新的隔离 I2 复审。

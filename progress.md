@@ -49,6 +49,8 @@
   implement `ghb-calibration-v2-g7` with the narrow raw-evidence closure.
 - Frozen g7 design:
   `docs/superpowers/specs/2026-07-30-harness-i2-g7-raw-evidence-closure-design.md`.
+- g7 TDD implementation plan:
+  `docs/superpowers/plans/2026-07-30-harness-i2-g7-raw-evidence-closure-implementation.md`.
 - Current gates: I2 false, M0 false, Attestation false, Phase 1B blocked.
 
 ## 2026-07-29 g5 Remediation Start
