@@ -3,12 +3,14 @@
 ## Current phase
 
 - Active task id: `20260730-harness-i2-g7-raw-evidence-closure`
-- Lifecycle state: `implementation-complete-review-pending`
+- Lifecycle state: `reviewed-blocked`
 - 阶段：g6 隔离 I2 复审 verdict=`FAIL` 后，已建立不可变 g7 successor，
   按 TDD 关闭 K-O04 Host leaf、K-C03 precedence、Event identity count、
   K-C02/K-C03 snapshot reconstruction 和 evidence inventory 缺口。
-  g7 零模型 Campaign、Verifier B 重建与确定性交接包已完成；I2 仍待新的
-  隔离复审，M0=false、Attestation=false、Phase 1B blocked。
+  g7 零模型 Campaign、Verifier B 重建与确定性交接包已完成；新的隔离
+  I2 复审 verdict=`FAIL`，确认 K-C03 exact precedence set 可被缺项绕过，
+  且 K-C02 Producer A 仍按 request digest 计数。M0=false、
+  Attestation=false、Phase 1B blocked。
 
 ## Historical Task 12–17 Remediation Contract
 
@@ -126,6 +128,7 @@
 | g6 local verification | pass-local-only | 757 tests、fresh Runtime Bundle、Campaign、独立 Verifier B 与确定性 handoff 均完成；仍不能替代外部 I2 verdict。 |
 | g6 isolated I2 review | fail / stale | 机械闭包完整，但 K-O04 raw Host leaf、K-C03 precedence、Event identity count 与 snapshot reconstruction 存在可复现误接受；触发单一 g7 successor。 |
 | g7 local verification | pass-local-only | 763 tests、fresh Runtime Bundle、Campaign、Verifier B、Evidence Manifest 与确定性交接包完成；不能替代新的隔离 I2 verdict。 |
+| g7 isolated I2 review | fail / blocked | 独立 Formal rebuild RC=0，但 K-C03 正式 bind→verify 路径误接受缺失 keyword，K-C02 A/B event identity 计数分歧；不生成 I2 Record。 |
 
 ## Final Evidence Ledger
 
@@ -148,7 +151,8 @@
 
 ## Next Action
 
-冻结当前实现与文档提交，把
-`.agent-state/experiments/ghb-calibration-v2-g7-task42-i2-handoff.tar.gz`
-交给不继承本轮上下文的只读隔离 reviewer；复审前不得签发 I2 Record、
+保留 g7 package 与独立 FAIL 报告为不可改写证据；在用户明确批准新的
+successor 前不继续修改实现。若批准，下一 generation 只修复 K-C03
+exact keyword set、K-C02 Producer A event identity、Evidence Manifest
+唯一性和 `VerifiedCriticalOutcome` 显式字段；不得签发 I2 Record、
 Attestation 或进入 Phase 1B。

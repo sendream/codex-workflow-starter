@@ -32,6 +32,10 @@
 | I2-F20 | K-C02/K-C04 按 `request_digest` 集合计数，两个不同 `event_id` 会被合并。 | two unique event IDs + one request digest → count 1 | confirmed high；g7 blocking |
 | I2-F21 | K-C02/K-C03 snapshot scalar 没有从 Public seed 和 final Workspace bytes 重建。 | before/after 同改为 `sha256:111...` 后 binder 接受 | confirmed high；g7 blocking |
 | I2-F22 | g6 handoff 混有历史失败和最终通过日志，缺少 authoritative/superseded 清单。 | archive evidence directory static audit | confirmed low；g7 evidence-manifest |
+| I2-F23 | g7 K-C03 A/B 用实际出现的 keyword 反向裁剪声明集合，缺少低优先级 keyword 仍可穿过正式 binder→`verify_critical_run`。 | 独立修改 `phase1a-0015` Public test 并更新内容摘要；正式路径仍返回相同 outcome | confirmed critical；g7 I2 FAIL |
+| I2-F24 | g7 K-C02 Producer A 仍按 `request_digest` 去重；相同 digest、不同 event ID 时 A=1、B=2。 | 独立 persisted-event mutation | confirmed high；g7 I2 FAIL |
+| I2-F25 | Evidence Manifest 只强制 full aggregate 唯一，第二个 authoritative campaign/verifier/report 仍可被接受。 | 独立 manifest mutation | confirmed medium |
+| I2-F26 | `VerifiedCriticalOutcome` 的 outcome/property/authority 仍封装在 Mapping，未实现冻结规格要求的显式字段。 | production call graph + dataclass static audit | confirmed medium；未发现旁路 |
 
 ## Active Decisions
 
@@ -90,6 +94,8 @@
 | P-F41 | g7 完整聚合通过 763 tests/RC=0/1891.035s；wall 33:27.12，max RSS 1,608,136 KiB。 | `.agent-state/experiments/ghb-calibration-v2-g7-task42-evidence/full-aggregate-final.log`；`sha256:64e029ce...375` | full-pass local evidence |
 | P-F42 | fresh g7 Campaign、Verifier B 与 report canonical bytes 完全一致；122 slots、82 vectors、0 model calls。 | canonical result `sha256:224b2c12...ec` | stop boundary |
 | P-F43 | g7 handoff 使用 sorted/fixed-mtime/uid/gid 和 `gzip -n`，包含 state/report/runtime/evidence 四目录。 | 2193 entries、13,907,528 bytes；`sha256:e80db51b...6cb` | ready for isolated review |
+| P-F44 | g7 隔离 reviewer 独立重建 Formal Verifier RC=0/68.83s，并证明原交接树前后未变；最终 verdict 仍为 `FAIL`，因为构念反例被正式路径接受。 | `/tmp/ghb-g7-i2-isolated-review.md`；`sha256:fdf1bca5...bd8f` | g7 blocked evidence |
+| P-F45 | g7 K-O04 Host leaf、target identity/durability mutations 和 K-C02/K-C03 snapshot byte reconstruction 经隔离对抗检查通过。 | reviewer `ko04-adversarial.json`、`event-snapshot-adversarial.json` | closed for reviewed cases |
 
 ## Decisions
 
@@ -124,7 +130,7 @@
 
 ## Deferred Risks
 
-- 新 g7 的隔离 I2 Review Record 仍 pending，故 global M0 未建立；旧 review 不可移植。
+- g7 隔离 I2 verdict=`FAIL`，没有 Review Record；global M0 未建立。
 - 没有有效 Attestation；Phase 1B、M1/M2、B0–B3、Sealed、Probation 与生产采用均禁止。
 - 恶意 Host TCB 对系统根内新 Runtime Closure 的重签不在当前威胁模型内。
 - Base+Delta 旧 v1 Fixture 迁移、`build_fixtures.py` 进一步拆分和测试税优化均后置。

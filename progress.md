@@ -74,6 +74,28 @@
 - Stop boundary remains enforced: I2 pending, M0=false, Attestation=false,
   Phase 1B blocked.
 
+## 2026-07-30 g7 Isolated I2 Review
+
+- Reviewer task: `/root/g7_i2_isolated_review`, `fork_turns=none`,
+  read-only, maximum reasoning.
+- Verdict: `FAIL`; no I2 Review Record was generated.
+- Independent archive audit and canonical repack matched
+  `sha256:e80db51b420c729de3a8a23fe4b84b60204055be76c8b99588426860e4f186cb`.
+- Independent Formal Verifier rebuild: RC=0, 68.83s; original handoff tree
+  inventory was unchanged.
+- Decisive Critical finding: K-C03 A/B accepted a missing precedence keyword
+  through persisted-fact binding and public `verify_critical_run`.
+- High finding: K-C02 Producer A counted equal requests by request digest,
+  producing A=1/B=2 for two distinct event IDs.
+- Medium findings: Evidence Manifest did not enforce unique authoritative
+  campaign/verifier/report rows; `VerifiedCriticalOutcome` did not expose all
+  frozen-design result fields explicitly.
+- K-O04 Host leaves and K-C02/K-C03 snapshot reconstruction passed the
+  reviewer's focused adversarial checks.
+- Report: `/tmp/ghb-g7-i2-isolated-review.md`,
+  `sha256:fdf1bca51aacf36e6d72292a8ef01b25a062dd18c140a8c5b04ab7ecaf65bd8f`.
+- M0=false, Attestation=false and Phase 1B blocked remain unchanged.
+
 ## 2026-07-29 g5 Remediation Start
 
 - Combined I2 disposition: g4 external record remains `INCONCLUSIVE`, while
@@ -87,16 +109,16 @@
 ## Current Status
 
 - Active task id: `20260730-harness-i2-g7-raw-evidence-closure`
-- Lifecycle state: `implementation-complete-review-pending`
+- Lifecycle state: `reviewed-blocked`
 - Task 35–41 g7 实现、完整回归、零模型 Campaign、Verifier B 重建、
   Evidence Manifest 与确定性交接包已完成；g6 已 stale。
-- 当前 g7 disposition：I1=pass、I2=`pending_external_oracle_review`、
+- 当前 g7 disposition：I1=pass、I2=`fail`、
   M0=false、Attestation=false、Phase1B blocked。
 - g7 修复规格：
   `docs/superpowers/specs/2026-07-30-harness-i2-g7-raw-evidence-closure-design.md`。
 - g7 TDD 计划：
   `docs/superpowers/plans/2026-07-30-harness-i2-g7-raw-evidence-closure-implementation.md`。
-- 下一步只允许新的隔离 I2 复审。
+- 下一步等待用户决定是否建立一个窄范围 successor；不得在 g7 内回填。
 
 ## Workflow Trace
 
@@ -111,7 +133,7 @@
 | Runtime bundle root | `.agent-state/experiments/ghb-calibration-v2-g7-task42-runtime-bundle` |
 | Runtime log root | `.agent-state/experiments/ghb-calibration-v2-g7-task42-evidence` |
 | I2 handoff | `.agent-state/experiments/ghb-calibration-v2-g7-task42-i2-handoff.tar.gz` |
-| Stop boundary | local commit only；no push、I2 Record、Attestation、Phase 1B |
+| Stop boundary | isolated I2 FAIL；no I2 Record、Attestation、Phase 1B |
 
 ## Changed Files Manifest
 
@@ -335,13 +357,14 @@ Generation Result。
 | Task35–40 implementation | completed | 关闭 g6 隔离 I2 的 raw-evidence、event identity、snapshot、precedence 与 evidence inventory findings |
 | Complete full-test policy | used | 本次在 33:27.12 完整结束，RC=0 |
 | New external I2 review | deferred | 本地作者不能把自己的回归结果升级为 I2 PASS |
-| I2 / Attestation / Phase 1B | deferred/prohibited | I2 pending，M0=false，无新授权 |
+| I2 / Attestation / Phase 1B | failed/prohibited | g7 I2 FAIL，M0=false，无新授权 |
 
 ## Handoff
 
-- 本轮止于本地 g7 closeout；不签发 I2 Record 或 Attestation。
+- 本轮止于 g7 隔离 I2 FAIL；不签发 I2 Record 或 Attestation。
 - 该 packet 是本地可重算证据，不是外部认证。
 - Task11 本地 reviewer 历史保留；后续外部 I2 的 `INCONCLUSIVE` 触发了本轮 g4 修复，不能被作者自测覆盖。
-- 下一步仅允许对 g7 handoff archive 进行新的隔离 I2 review；只有合法
-  PASS Review Record、全局 M0 条件和用户再次授权后，才可讨论
-  Attestation 或 Phase 1B。
+- g7 package 与 FAIL 报告保持不可改写；若用户批准 successor，只允许
+  修复本轮四项 finding 后重新生成 generation。只有合法 PASS Review
+  Record、全局 M0 条件和用户再次授权后，才可讨论 Attestation 或
+  Phase 1B。
