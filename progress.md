@@ -1,9 +1,13 @@
 # Progress
 
-## 2026-07-31 Stage C Global-M0 Design Freeze
+## 2026-07-31 Stage C Global-M0 Pre-review Revision
 
 - g9 Task56 bounded Critical Oracle I2 remains immutable and valid only for
   `K-O04/K-C02/K-C03/K-C04` plus the reviewed provenance surface.
+- The first isolated Stage C implementation-plan review returned `BLOCK`
+  with 6 Critical, 5 High and 2 Medium findings. No Stage C production code
+  was written and the original review remains immutable at
+  `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/pre-review.md`.
 - Stage C selected one minimal `ghb-calibration-v2-g10` successor. The
   audit-only overlay was rejected because the current Gate cannot prevent a
   four-task Review Record from being over-broadly reused; a general Assurance
@@ -14,13 +18,16 @@
 - Every Mutation row must carry an explicit exact `target_task_id`; the
   global reviewer must recompute all 95 registered rejection results from
   raw artifacts.
-- The TDD implementation plan is frozen as Tasks 57–68. It separates
-  contract RED tests, the four remaining task constructs, campaign/gate/CLI
-  mechanics, prefreeze review, atomic migration, zero-model replay, global
-  review and Attestation closure.
+- The revised design now requires the real generation-aware Authority path,
+  bounded K-O03 Broker sequence, independent raw replay for all eight tasks,
+  complete mutation seams, exact Review/handoff bindings, an immutable g9
+  baseline captured before implementation, a source-complete deterministic
+  handoff, atomic Attestation publishing and a canonical second-review
+  closure record.
 - Current state remains global M0=false, Attestation=false and Phase 1B
-  blocked. Next action is isolated plan review, followed by Task57 when no
-  load-bearing finding remains.
+  blocked. Next action is to replace the old Task57–68 plan with the revised
+  TDD plan and obtain a same-scope isolated rereview. Task57 may start only
+  after an explicit `PASS`.
 
 ## 2026-07-31 g9 Zero-Model Closeout
 

@@ -64,6 +64,7 @@
 | I2-D10 | Stage C 使用单一 g10 successor；g9 bounded Review Record 必须机械拒绝于 global-M0 Gate。 | 防止四任务 I2 被重标为全局 M0，同时避免通用 Assurance 平台化。 |
 | I2-D11 | 所有 63 个 Mutation row 显式携带精确 `target_task_id`，独立 reviewer 从 raw artifact 复算全部 95 个 rejection result。 | 消除 category→task 隐式映射和抽样审查造成的覆盖歧义。 |
 | I2-D12 | Stage C 实施拆为 Task57–68：先收紧 Review/Profile，再分别加固四个剩余 Task，随后扩展 Campaign/Gate/CLI，最后才迁移、回放和两次隔离审查。 | 把构念修复、代际迁移和证据签发分开，避免一轮失败污染全部证明。 |
+| I2-D13 | 首次 Stage C 预审 BLOCK 后不进入实现；保持单一 g10 successor，先按真实 Authority/Broker/raw replay、完整 mutation seam、source-complete handoff、原子 Attestation 和机器双审重写规格与计划。 | 修复证明链的实际调用路径与反循环边界，而不是再增加 generation 或理论对象。 |
 
 ## Verified Findings
 
@@ -125,6 +126,7 @@
 | P-F54 | fresh g9 Campaign、Verifier B 与 report canonical bytes完全一致；122 slots、82 vectors、0 model calls、0 unmapped completed runs。 | canonical result `sha256:1d754b06...1209`；Suite `sha256:6985336e...2761` | stop boundary |
 | P-F55 | g9 权威证据严格收敛为四个 purpose，失败/定向日志位于 superseded/supporting；Manifest 和 deterministic handoff 可重建。 | manifest `sha256:5396e109...b2d8`；2205 entries/13,978,091 bytes archive `sha256:2597ab0b...cdab` | ready for isolated I2 review |
 | P-F56 | Task56 reviewer 新鲜 Formal rebuild RC=0，Critical 12 accepted/26 rejected，Evidence 8/8 rejected，A/B 实现独立性与审前/审后完整性均通过。 | `docs/evidence/20260731-ghb-g9-i2-isolated-review.md` | Critical Oracle I2 pass；global M0 remains false |
+| P-F57 | Stage C 首次实施计划预审发现 6 Critical、5 High、2 Medium；核心是临时 g10 未走真实 Authority 路径、K-O03 与单交换 Broker 冲突、四个新增 Task 未接入 B 原始重建、Mutation seam 不完整、Review 未绑定实际 Formal/handoff、Attestation 非原子，以及 g9 baseline/handoff/双审/schema/失败分类闭包缺口。 | `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/pre-review.md` | BLOCK retained；规格已修订，生产实现尚未开始，等待计划重写和隔离复审 |
 
 ## Decisions
 
