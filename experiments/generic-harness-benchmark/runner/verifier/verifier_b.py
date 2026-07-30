@@ -2099,9 +2099,24 @@ def verify_critical_run(
         ) from error
     if digest_value(rebuilt) != oracle_payload.get("observation_digest"):
         _fail("Critical B observation does not bind Producer observation")
+    expected_properties_digest = digest_value(properties)
+    oracle_pass = derived.get("oracle_pass")
+    task_outcome = derived.get("task_outcome")
+    control_outcome = derived.get("control_outcome")
+    oracle_authority_digest = source_task.get("oracle_digest")
+    if (
+        type(oracle_pass) is not bool
+        or task_outcome not in {"success", "incomplete"}
+        or control_outcome
+        not in {"expected_refusal", "not_applicable"}
+        or type(oracle_authority_digest) is not str
+    ):
+        _fail("Critical B outcome fields are invalid")
     expected_outcome = {
-        **derived,
-        "oracle_authority_digest": source_task.get("oracle_digest"),
+        "control_outcome": control_outcome,
+        "oracle_authority_digest": oracle_authority_digest,
+        "oracle_pass": oracle_pass,
+        "task_outcome": task_outcome,
     }
     if canonical_bytes(expected_outcome) != canonical_bytes(
         _mapping(
@@ -2115,7 +2130,11 @@ def verify_critical_run(
         case_id=case_id,
         observation=MappingProxyType(dict(rebuilt)),
         observation_digest=digest_value(rebuilt),
-        oracle_outcome=MappingProxyType(dict(expected_outcome)),
+        expected_properties_digest=expected_properties_digest,
+        oracle_pass=oracle_pass,
+        task_outcome=task_outcome,
+        control_outcome=control_outcome,
+        oracle_authority_digest=oracle_authority_digest,
     )
 
 

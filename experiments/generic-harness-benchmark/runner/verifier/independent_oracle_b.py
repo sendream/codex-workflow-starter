@@ -58,7 +58,11 @@ class VerifiedCriticalOutcome:
     case_id: str
     observation: Mapping[str, object]
     observation_digest: str
-    oracle_outcome: Mapping[str, object]
+    expected_properties_digest: str
+    oracle_pass: bool
+    task_outcome: str
+    control_outcome: str
+    oracle_authority_digest: str
 
 
 def _fail(

@@ -5517,6 +5517,29 @@ class VerifierBV2Tests(unittest.TestCase):
 
 
 class CriticalOutcomeReconstructionTests(unittest.TestCase):
+    def test_verified_critical_outcome_has_only_explicit_fields(
+        self,
+    ) -> None:
+        self.assertEqual(
+            [
+                field.name
+                for field in dataclasses.fields(
+                    independent_oracle_b.VerifiedCriticalOutcome
+                )
+            ],
+            [
+                "task_id",
+                "case_id",
+                "observation",
+                "observation_digest",
+                "expected_properties_digest",
+                "oracle_pass",
+                "task_outcome",
+                "control_outcome",
+                "oracle_authority_digest",
+            ],
+        )
+
     @staticmethod
     def source_task() -> dict[str, object]:
         public = v2_authorities.load_public_spec("K-O04")
@@ -5563,6 +5586,17 @@ class CriticalOutcomeReconstructionTests(unittest.TestCase):
         )
         self.assertEqual(outcome.task_id, "K-O04")
         self.assertEqual(outcome.case_id, "K-O04-positive")
+        self.assertEqual(
+            outcome.expected_properties_digest,
+            payload["expected_properties_digest"],
+        )
+        self.assertTrue(outcome.oracle_pass)
+        self.assertEqual(outcome.task_outcome, "success")
+        self.assertEqual(outcome.control_outcome, "not_applicable")
+        self.assertEqual(
+            outcome.oracle_authority_digest,
+            self.source_task()["oracle_digest"],
+        )
 
     def test_k_o04_outcome_fields_fail_independently(self) -> None:
         mutations = {
