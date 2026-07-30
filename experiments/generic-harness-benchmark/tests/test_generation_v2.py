@@ -66,6 +66,7 @@ EXPECTED_SUITE_KEYS = {
     "runtime_closure_digest",
     "runtime_bundle_manifest_digest",
     "runtime_bundle_inventory_digest",
+    "runtime_bundle_binding_digest",
     "schema_family_digest",
     "benchmark_base_commit",
     "benchmark_head_commit",
@@ -167,6 +168,7 @@ def valid_suite_payload(
         "runtime_closure_digest": digest("runtime-closure"),
         "runtime_bundle_manifest_digest": digest("runtime-bundle-manifest"),
         "runtime_bundle_inventory_digest": digest("runtime-bundle-inventory"),
+        "runtime_bundle_binding_digest": digest("runtime-bundle-binding"),
         "schema_family_digest": digest("schema-family"),
         "benchmark_base_commit": "1" * 40,
         "benchmark_head_commit": "2" * 40,
@@ -388,6 +390,7 @@ class SuiteManifestV2Tests(unittest.TestCase):
             ("python_executable_digest", "f" * 64),
             ("runtime_bundle_manifest_digest", "sha256:not-a-digest"),
             ("runtime_bundle_inventory_digest", "f" * 64),
+            ("runtime_bundle_binding_digest", "f" * 64),
         )
         for field, value in invalid_values:
             payload = valid_suite_payload()
@@ -433,6 +436,9 @@ class BuildSuiteManifestTests(unittest.TestCase):
             ),
             runtime_bundle_inventory_digest=digest(
                 "runtime-bundle-inventory"
+            ),
+            runtime_bundle_binding_digest=digest(
+                "runtime-bundle-binding"
             ),
             schema_family_digest=digest("schema-family"),
             benchmark_base_commit="1" * 40,

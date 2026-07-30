@@ -25,6 +25,7 @@ sys.path.insert(0, str(RUNNER))
 from verifier import (  # noqa: E402
     critical_raw_binding_b_v2,
     independent_oracle_b,
+    runtime_binding_b_v2,
     runtime_projection_b_v2,
     verifier_b,
 )
@@ -1342,6 +1343,9 @@ def suite_manifest(
             "runtime_closure_digest": digest_value(
                 payloads["runtime_closure"]
             ),
+            "runtime_bundle_binding_digest": sha(
+                "runtime-bundle-binding"
+            ),
             "runtime_bundle_manifest_digest": sha(
                 "runtime-bundle-manifest"
             ),
@@ -1643,6 +1647,10 @@ class VerifierImplementationDigestTests(unittest.TestCase):
         )
         self.assertIn(
             Path(runtime_projection_b_v2.__file__).resolve(),
+            calls,
+        )
+        self.assertIn(
+            Path(runtime_binding_b_v2.__file__).resolve(),
             calls,
         )
 

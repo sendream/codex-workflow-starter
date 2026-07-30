@@ -5,6 +5,7 @@ import contextlib
 import dataclasses
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -25,7 +26,9 @@ from calibration import source_binding_v2  # noqa: E402
 from calibration import target_live_fs  # noqa: E402
 from calibration import v2_lane  # noqa: E402
 from calibration import runtime_bundle_v2  # noqa: E402
+from calibration import runtime_binding_v2  # noqa: E402
 from calibration import revocation  # noqa: E402
+from verifier import source_binding_b  # noqa: E402
 from shared.canonical import (  # noqa: E402
     canonical_bytes,
     digest_file,
@@ -67,6 +70,35 @@ LIVE_ROLES = (
 PURE_ROLES = tuple(
     role for role in EXPECTED_AVAILABLE_ROLES if role not in LIVE_ROLES
 )
+
+
+def _build_bound_runtime_bundle(
+    bundle_root: Path,
+    *,
+    generation: str,
+    implementation_commit: str,
+) -> dict[str, object]:
+    closure = json.loads(
+        (V2_ROOT / "sandbox-runtime-closure.yaml").read_bytes()
+    )
+    manifest = runtime_bundle_v2.build_runtime_bundle(
+        closure,
+        bundle_root,
+    )
+    identity = runtime_bundle_v2.runtime_bundle_identity(manifest)
+    binding = runtime_binding_v2.build_runtime_binding(
+        suite_generation=generation,
+        implementation_commit=implementation_commit,
+        runtime_closure_digest=digest_value(closure),
+        runtime_bundle_manifest_digest=identity[
+            "runtime_bundle_manifest_digest"
+        ],
+        runtime_bundle_inventory_digest=identity[
+            "runtime_bundle_inventory_digest"
+        ],
+    )
+    runtime_binding_v2.write_runtime_binding(bundle_root, binding)
+    return manifest
 
 
 class Phase1AV2MaterializerTests(unittest.TestCase):
@@ -555,20 +587,49 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
     def test_authority_freeze_includes_complete_successor_chain(
         self,
     ) -> None:
-        closure = json.loads(
-            (V2_ROOT / "sandbox-runtime-closure.yaml").read_bytes()
+        implementation_commit = subprocess.check_output(
+            ("git", "rev-parse", "HEAD"),
+            cwd=ROOT.parents[1],
+            text=True,
+        ).strip()
+        observed = source_binding_v2.ObservedSourceBinding(
+            head_commit=implementation_commit,
+            implementation_tree_digest=digest_value(
+                {"implementation": "test"}
+            ),
+            tracked_paths=("tracked/test.py",),
+            unrelated_untracked_paths=(),
         )
         with tempfile.TemporaryDirectory() as temporary:
-            manifest = runtime_bundle_v2.build_runtime_bundle(
-                closure,
-                Path(temporary) / "runtime-bundle",
+            bundle_root = Path(temporary) / "runtime-bundle"
+            manifest = _build_bound_runtime_bundle(
+                bundle_root,
+                generation="ghb-calibration-v2-g8",
+                implementation_commit=implementation_commit,
             )
-            authorities = v2_lane._freeze_phase1a_authorities(
-                V2_ROOT,
-                runtime_bundle_identity=(
-                    runtime_bundle_v2.runtime_bundle_identity(manifest)
-                ),
-            )
+            with mock.patch.object(
+                source_binding_v2,
+                "observe_benchmark_source_binding",
+                return_value=observed,
+            ), mock.patch.object(
+                source_binding_b,
+                "verify_policy_source_binding",
+                return_value={
+                    "head_commit": observed.head_commit,
+                    "implementation_tree_digest": (
+                        observed.implementation_tree_digest
+                    ),
+                    "tracked_paths": list(observed.tracked_paths),
+                    "unrelated_untracked_paths": [],
+                },
+            ):
+                authorities = v2_lane._freeze_phase1a_authorities(
+                    V2_ROOT,
+                    runtime_bundle_root=bundle_root,
+                    runtime_bundle_identity=(
+                        runtime_bundle_v2.runtime_bundle_identity(manifest)
+                    ),
+                )
         frozen = {
             artifact.role: json.loads(artifact.canonical_bytes)
             for artifact in authorities.verifier_inputs.artifacts
@@ -599,6 +660,74 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
             frozen["generation_revocation_registry"]["active_generation"],
             "ghb-calibration-v2-g8",
         )
+        self.assertRegex(
+            authorities.suite_build.manifest.runtime_bundle_binding_digest,
+            r"^sha256:[0-9a-f]{64}$",
+        )
+
+    def test_public_lane_rejects_stale_or_wrong_commit_runtime_binding(
+        self,
+    ) -> None:
+        implementation_commit = "b" * 40
+        observed = source_binding_v2.ObservedSourceBinding(
+            head_commit=implementation_commit,
+            implementation_tree_digest=digest_value(
+                {"implementation": "test"}
+            ),
+            tracked_paths=("tracked/test.py",),
+            unrelated_untracked_paths=(),
+        )
+        for mutation, generation, commit, message in (
+            (
+                "stale_generation",
+                "ghb-calibration-v2-g7",
+                implementation_commit,
+                "generation mismatch",
+            ),
+            (
+                "wrong_commit",
+                "ghb-calibration-v2-g8",
+                "c" * 40,
+                "implementation commit mismatch",
+            ),
+        ):
+            with (
+                self.subTest(mutation=mutation),
+                tempfile.TemporaryDirectory() as temporary,
+            ):
+                root = Path(temporary)
+                bundle_root = root / "runtime-bundle"
+                _build_bound_runtime_bundle(
+                    bundle_root,
+                    generation=generation,
+                    implementation_commit=commit,
+                )
+                with mock.patch.object(
+                    source_binding_v2,
+                    "observe_benchmark_source_binding",
+                    return_value=observed,
+                ), mock.patch.object(
+                    source_binding_b,
+                    "verify_policy_source_binding",
+                    return_value={
+                        "head_commit": observed.head_commit,
+                        "implementation_tree_digest": (
+                            observed.implementation_tree_digest
+                        ),
+                        "tracked_paths": list(observed.tracked_paths),
+                        "unrelated_untracked_paths": [],
+                    },
+                ):
+                    with self.assertRaisesRegex(
+                        runtime_binding_v2.RuntimeBindingError,
+                        message,
+                    ):
+                        v2_lane.run_phase1a_v2(
+                            V2_ROOT,
+                            state_root=root / "state",
+                            report_root=root / "reports",
+                            runtime_bundle_root=bundle_root,
+                        )
 
     def test_cli_routes_run_and_read_only_verify_v2_commands(self) -> None:
         expected = {
@@ -669,11 +798,16 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
             state_root = root / "state"
             report_root = root / "reports"
             runtime_bundle_root = root / "runtime-bundle"
-            runtime_bundle_v2.build_runtime_bundle(
-                json.loads(
-                    (V2_ROOT / "sandbox-runtime-closure.yaml").read_bytes()
-                ),
+            source_binding = (
+                source_binding_v2.observe_benchmark_source_binding(
+                    ROOT.parents[1],
+                    ROOT,
+                )
+            )
+            _build_bound_runtime_bundle(
                 runtime_bundle_root,
+                generation="ghb-calibration-v2-g8",
+                implementation_commit=source_binding.head_commit,
             )
             report = v2_lane.run_phase1a_v2(
                 V2_ROOT,
@@ -704,10 +838,6 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
         self.assertEqual(report["effective_run_per_slot"], "exactly_one")
         self.assertEqual(report["model_call_count"], 0)
         self.assertEqual(report["generation"], "ghb-calibration-v2-g8")
-        source_binding = source_binding_v2.observe_benchmark_source_binding(
-            ROOT.parents[1],
-            ROOT,
-        )
         self.assertEqual(
             report["benchmark_head_commit"],
             source_binding.head_commit,

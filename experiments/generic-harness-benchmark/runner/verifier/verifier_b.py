@@ -31,6 +31,7 @@ from . import (
     critical_raw_binding_b_v2,
     independent_oracle_b,
     predicates_v2,
+    runtime_binding_b_v2,
     runtime_projection_b_v2,
 )
 from .formal_closure import (
@@ -142,6 +143,34 @@ def build_verifier_runtime_projection(
             code="runtime_projection_invalid",
         )
     return projection
+
+
+def verify_runtime_bundle_binding(
+    *,
+    bundle_root: Path,
+    expected_generation: str,
+    expected_implementation_commit: str,
+    expected_runtime_closure_digest: str,
+    expected_manifest_digest: str,
+    expected_inventory_digest: str,
+) -> dict[str, str]:
+    """Recompute runtime provenance with Verifier B-owned code."""
+
+    try:
+        return runtime_binding_b_v2.verify_runtime_binding(
+            bundle_root=bundle_root,
+            expected_generation=expected_generation,
+            expected_implementation_commit=(
+                expected_implementation_commit
+            ),
+            expected_runtime_closure_digest=(
+                expected_runtime_closure_digest
+            ),
+            expected_manifest_digest=expected_manifest_digest,
+            expected_inventory_digest=expected_inventory_digest,
+        )
+    except runtime_binding_b_v2.RuntimeBindingBError as error:
+        _fail(str(error), code="runtime_binding_invalid")
 _FORBIDDEN_AUTHORITY_ROLES = frozenset(
     {
         "i2_review_record",
@@ -976,6 +1005,9 @@ def _implementation_digest() -> str:
             ),
             "runtime_projection_source_digest": digest_file(
                 Path(runtime_projection_b_v2.__file__).resolve()
+            ),
+            "runtime_binding_source_digest": digest_file(
+                Path(runtime_binding_b_v2.__file__).resolve()
             ),
             "assurance_target_validator_digest": digest_file(
                 Path(assurance_targets_v2.__file__).resolve()

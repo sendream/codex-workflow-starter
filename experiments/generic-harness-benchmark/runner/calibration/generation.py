@@ -62,6 +62,7 @@ SUITE_MANIFEST_FIELDS = frozenset(
         "authority_tree_digest",
         "authority_digests",
         "runtime_closure_digest",
+        "runtime_bundle_binding_digest",
         "runtime_bundle_manifest_digest",
         "runtime_bundle_inventory_digest",
         "schema_family_digest",
@@ -271,6 +272,7 @@ class SuiteManifest:
     authority_tree_digest: str
     authority_digests: Mapping[str, str]
     runtime_closure_digest: str
+    runtime_bundle_binding_digest: str
     runtime_bundle_manifest_digest: str
     runtime_bundle_inventory_digest: str
     schema_family_digest: str
@@ -320,6 +322,10 @@ class SuiteManifest:
         _require_digest(
             self.runtime_closure_digest,
             "runtime_closure_digest",
+        )
+        _require_digest(
+            self.runtime_bundle_binding_digest,
+            "runtime_bundle_binding_digest",
         )
         _require_digest(
             self.runtime_bundle_manifest_digest,
@@ -372,6 +378,9 @@ class SuiteManifest:
             authority_tree_digest=value["authority_tree_digest"],  # type: ignore[arg-type]
             authority_digests=value["authority_digests"],  # type: ignore[arg-type]
             runtime_closure_digest=value["runtime_closure_digest"],  # type: ignore[arg-type]
+            runtime_bundle_binding_digest=value[  # type: ignore[arg-type]
+                "runtime_bundle_binding_digest"
+            ],
             runtime_bundle_manifest_digest=value[  # type: ignore[arg-type]
                 "runtime_bundle_manifest_digest"
             ],
@@ -398,6 +407,9 @@ class SuiteManifest:
             "authority_tree_digest": self.authority_tree_digest,
             "authority_digests": dict(self.authority_digests),
             "runtime_closure_digest": self.runtime_closure_digest,
+            "runtime_bundle_binding_digest": (
+                self.runtime_bundle_binding_digest
+            ),
             "runtime_bundle_manifest_digest": (
                 self.runtime_bundle_manifest_digest
             ),
@@ -433,6 +445,7 @@ def build_suite_manifest(
     generation: str,
     authority_files: Mapping[str, Path],
     runtime_closure_digest: str,
+    runtime_bundle_binding_digest: str,
     runtime_bundle_manifest_digest: str,
     runtime_bundle_inventory_digest: str,
     schema_family_digest: str,
@@ -510,6 +523,7 @@ def build_suite_manifest(
         authority_tree_digest=digest_value(normalized_digests),
         authority_digests=normalized_digests,
         runtime_closure_digest=runtime_closure_digest,
+        runtime_bundle_binding_digest=runtime_bundle_binding_digest,
         runtime_bundle_manifest_digest=runtime_bundle_manifest_digest,
         runtime_bundle_inventory_digest=runtime_bundle_inventory_digest,
         schema_family_digest=schema_family_digest,

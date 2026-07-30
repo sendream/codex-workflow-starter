@@ -293,6 +293,7 @@ def build_phase1a_suite_manifest(
     authority_files: Mapping[str, Path],
     instrument_policy_path: Path,
     runtime_closure_digest: str,
+    runtime_bundle_binding_digest: str,
     runtime_bundle_manifest_digest: str,
     runtime_bundle_inventory_digest: str,
     schema_family_digest: str,
@@ -333,6 +334,7 @@ def build_phase1a_suite_manifest(
         generation="ghb-calibration-v2-g8",
         authority_files=bound_authorities,
         runtime_closure_digest=runtime_closure_digest,
+        runtime_bundle_binding_digest=runtime_bundle_binding_digest,
         runtime_bundle_manifest_digest=runtime_bundle_manifest_digest,
         runtime_bundle_inventory_digest=runtime_bundle_inventory_digest,
         schema_family_digest=schema_family_digest,
@@ -955,6 +957,7 @@ def _predicate_registry() -> dict[str, object]:
 def _freeze_phase1a_authorities(
     v2_root: Path,
     *,
+    runtime_bundle_root: Path,
     runtime_bundle_identity: Mapping[str, str],
 ) -> _Phase1AAuthorities:
     from calibration import (
@@ -962,6 +965,7 @@ def _freeze_phase1a_authorities(
         generation,
         preflight_v2,
         revocation,
+        runtime_binding_v2,
         source_binding_v2,
     )
 
@@ -1014,6 +1018,32 @@ def _freeze_phase1a_authorities(
         root / "sandbox-runtime-closure.yaml",
         "Runtime Closure",
     )
+    producer_runtime_identity = runtime_binding_v2.verify_runtime_binding(
+        bundle_root=runtime_bundle_root,
+        expected_generation=_GENERATION,
+        expected_implementation_commit=source_binding.head_commit,
+        expected_runtime_closure_digest=digest_value(runtime_closure),
+        expected_manifest_digest=runtime_bundle_identity[
+            "runtime_bundle_manifest_digest"
+        ],
+        expected_inventory_digest=runtime_bundle_identity[
+            "runtime_bundle_inventory_digest"
+        ],
+    )
+    verifier_runtime_identity = verifier_b.verify_runtime_bundle_binding(
+        bundle_root=runtime_bundle_root,
+        expected_generation=_GENERATION,
+        expected_implementation_commit=source_binding.head_commit,
+        expected_runtime_closure_digest=digest_value(runtime_closure),
+        expected_manifest_digest=runtime_bundle_identity[
+            "runtime_bundle_manifest_digest"
+        ],
+        expected_inventory_digest=runtime_bundle_identity[
+            "runtime_bundle_inventory_digest"
+        ],
+    )
+    if producer_runtime_identity != verifier_runtime_identity:
+        raise _fail("Campaign and Verifier runtime binding disagree")
     schema_family = _schema_family(benchmark_root)
     predicate_registry = _predicate_registry()
     trial_crosswalk = _json_object(
@@ -1117,6 +1147,9 @@ def _freeze_phase1a_authorities(
         ),
         authority_digests=dict(sorted(authority_digests.items())),
         runtime_closure_digest=digest_value(runtime_closure),
+        runtime_bundle_binding_digest=producer_runtime_identity[
+            "runtime_bundle_binding_digest"
+        ],
         runtime_bundle_manifest_digest=runtime_bundle_identity[
             "runtime_bundle_manifest_digest"
         ],
@@ -1335,6 +1368,7 @@ def run_phase1a_v2(
                         raise _fail(f"target profile did not accept: {role}")
             authorities = _freeze_phase1a_authorities(
                 root,
+                runtime_bundle_root=runtime_bundle_root,
                 runtime_bundle_identity=bundle_identity,
             )
             suite = authorities.suite_build.manifest
@@ -1533,6 +1567,7 @@ def verify_phase1a_v2(
         with runtime_closure.use_runtime_projection(projection):
             authorities = _freeze_phase1a_authorities(
                 root,
+                runtime_bundle_root=runtime_bundle_root,
                 runtime_bundle_identity=bundle_identity,
             )
             suite = authorities.suite_build.manifest

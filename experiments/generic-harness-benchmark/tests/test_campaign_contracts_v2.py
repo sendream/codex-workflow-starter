@@ -114,6 +114,9 @@ class CampaignContractsV2Tests(unittest.TestCase):
                 authority_files=authority_files,
                 instrument_policy_path=policy_path,
                 runtime_closure_digest=digest_value({"runtime": "closed"}),
+                runtime_bundle_binding_digest=digest_value(
+                    {"runtime_bundle": "binding"}
+                ),
                 runtime_bundle_manifest_digest=digest_value(
                     {"runtime_bundle": "manifest"}
                 ),

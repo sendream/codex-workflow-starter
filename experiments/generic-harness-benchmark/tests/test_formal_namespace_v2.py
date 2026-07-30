@@ -125,6 +125,9 @@ def suite_manifest(
             "authority_tree_digest": canonical_digest(authorities),
             "authority_digests": authorities,
             "runtime_closure_digest": digest("runtime-closure"),
+            "runtime_bundle_binding_digest": digest(
+                "runtime-bundle-binding"
+            ),
             "runtime_bundle_manifest_digest": digest(
                 "runtime-bundle-manifest"
             ),

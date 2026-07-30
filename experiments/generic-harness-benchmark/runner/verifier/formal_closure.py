@@ -44,6 +44,7 @@ _SUITE_FIELDS = frozenset(
         "authority_tree_digest",
         "authority_digests",
         "runtime_closure_digest",
+        "runtime_bundle_binding_digest",
         "runtime_bundle_manifest_digest",
         "runtime_bundle_inventory_digest",
         "schema_family_digest",
@@ -524,6 +525,7 @@ def _suite(
         _fail("Suite Authority tree digest mismatch")
     for field in (
         "runtime_closure_digest",
+        "runtime_bundle_binding_digest",
         "runtime_bundle_manifest_digest",
         "runtime_bundle_inventory_digest",
         "schema_family_digest",
