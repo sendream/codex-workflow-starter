@@ -132,6 +132,12 @@ comparison inputs only.
   `experiments/generic-harness-benchmark/tests/test_generation_v2.py`
 - Modify:
   `experiments/generic-harness-benchmark/tests/test_revocation_v2.py`
+- Modify: active g7 generation literals under
+  `experiments/generic-harness-benchmark/calibration/v2/`
+- Modify: active g7 generation literals under
+  `experiments/generic-harness-benchmark/runner/`
+- Modify: current-generation tests under
+  `experiments/generic-harness-benchmark/tests/`
 
 **Interfaces:**
 
@@ -140,6 +146,9 @@ comparison inputs only.
 - Evidence commit is the full SHA of the approved g8 design commit
   `1f21df827b8c979ee27a032fd0650f093235f31f`.
 - Reason code: `i2_exact_contract_closure_failed`.
+- Every active Authority object migrates atomically to g8 in the same commit,
+  so the repository never has a stale registry paired with active g7
+  Authorities.
 
 - [ ] **Step 1: Add failing authority tests**
 
@@ -151,6 +160,7 @@ def test_g7_evidence_commit_is_resolvable_ancestor(self): ...
 def test_g7_revocation_row_retains_complete_provenance(self): ...
 def test_g7_artifacts_cannot_be_accepted_as_g8(self): ...
 def test_only_g8_is_active(self): ...
+def test_all_current_authorities_are_g8(self): ...
 ```
 
 Include a mixed-generation negative case where a g7 record is relabelled g8.
@@ -167,10 +177,14 @@ python3 -m unittest \
 
 Expected: g8 is unknown and g7 is still active.
 
-- [ ] **Step 3: Add the immutable successor record**
+- [ ] **Step 3: Add the immutable successor record and migrate active authority**
 
 Append one canonical g7→g8 row. Do not alter any historical row. Extend the
 formal authority allowlist for g8 without relaxing older-generation rejection.
+In the same change, migrate current Public/Arm/Oracle/Schema/runtime/test
+authority literals to g8 and recompute canonical digests through existing
+helpers. Preserve every historical generation row and deliberate negative
+fixture.
 
 - [ ] **Step 4: Run GREEN**
 
@@ -542,21 +556,22 @@ fix(ghb): expose verified critical outcomes
 
 ---
 
-### Task 47: Migrate all active authority and fixtures to g8
+### Task 47: Audit g8 authority closure and reject mixed generations
 
 **Files:**
 
-- Modify: active g7 literals under
+- Modify only if the audit finds an active residual under:
   `experiments/generic-harness-benchmark/calibration/v2/`
-- Modify: active g7 literals under
+- Modify only if the audit finds an active residual under:
   `experiments/generic-harness-benchmark/runner/`
-- Modify: current-generation tests under
+- Modify: mixed-generation negative tests under
   `experiments/generic-harness-benchmark/tests/`
 - Preserve: historical g1–g7 fixtures, records and negative tests
 
 **Interfaces:**
 
-- Every active authority object says `ghb-calibration-v2-g8`.
+- Task 42's atomic migration is independently audited: every active authority
+  object says `ghb-calibration-v2-g8`.
 - g7 appears only in history, stale-chain expectations or deliberate negative
   fixtures.
 - Mixed g7/g8 Suite, runtime, record, manifest or evidence input fails closed.
@@ -589,9 +604,10 @@ python3 -m unittest \
   experiments/generic-harness-benchmark/tests/test_runtime_bundle_v2.py -v
 ```
 
-- [ ] **Step 3: Perform a bounded mechanical migration**
+- [ ] **Step 3: Correct only audited active residuals**
 
-Change only active current-generation values. Preserve all historical evidence
+If the audit finds an active g7 value missed by Task 42, add a failing
+classification test before correcting it. Preserve all historical evidence
 and explicit stale/revoked tests. Recompute canonical authority and schema
 digests through existing helpers.
 
@@ -766,4 +782,3 @@ against the exact implementation commit and complete read-only g8 handoff.
 - [ ] 122 slots, 82 vectors, zero model calls and no unmapped completed runs.
 - [ ] Evidence and deterministic handoff digests are recorded and reproducible.
 - [ ] I2 remains pending; M0, Attestation and Phase 1B remain false/blocked.
-
