@@ -25,9 +25,10 @@
   handoff, atomic Attestation publishing and a canonical second-review
   closure record.
 - Current state remains global M0=false, Attestation=false and Phase 1B
-  blocked. Next action is to replace the old Task57–68 plan with the revised
-  TDD plan and obtain a same-scope isolated rereview. Task57 may start only
-  after an explicit `PASS`.
+  blocked. The revised Task57–70 TDD plan now maps every original finding to
+  a production-path RED/GREEN task and preserves one pre-reviewed atomic
+  migration exception. Next action is the same-scope isolated rereview.
+  Task57 may start only after an explicit `PASS`.
 
 ## 2026-07-31 g9 Zero-Model Closeout
 

@@ -96,10 +96,13 @@ The transition follows this order:
 12. obtain a second canonical review record that independently rebuilds the
     same result and Attestation from the unchanged handoff.
 
-Any task, Oracle, Schema, Predicate, Crosswalk, mutation, Sandbox,
-Evaluator, Verifier or Attestation change after step 4 invalidates the
-generation and requires a successor. Documentation-only commits do not
-change the implementation identity when the benchmark subtree is unchanged.
+After step 4, the only permitted benchmark-source change is the exact
+pre-reviewed atomic migration patch whose target tree digest was frozen by
+the prefreeze gate. Any deviation invalidates the gate. After step 5, any
+task, Oracle, Schema, Predicate, Crosswalk, mutation, Sandbox, Evaluator,
+Verifier or Attestation change invalidates the generation and aborts Stage
+C. Documentation-only commits do not change the implementation identity when
+the benchmark subtree is unchanged.
 
 ### 4.1 Successor Authority staging
 
@@ -411,6 +414,22 @@ Each mutation must reach the real public bind, Campaign, Verifier or
 Attestation path and produce the exact registered rejection code. Digest-only
 change detection is not sufficient.
 
+Review-shaped self-proof mutations run before an external reviewer exists.
+Their baseline is therefore a frozen `mutation_input` envelope, not an
+external Review Record and never an eligibility leaf. The real review
+validator is split into a pure exact-field validator and an
+external-evidence eligibility gate:
+
+- the mutation Campaign may invoke only the exact-field validator and observe
+  its registered field-specific rejection;
+- the Formal global-M0 Gate requires `evidence_role=external_review` and
+  rejects every `mutation_input` envelope regardless of its field values;
+- no synthetic baseline, mutation certificate or observer result can be
+  promoted into `post_suite_i2_review`.
+
+This permits pre-I2 mutation coverage without manufacturing the future
+review evidence.
+
 Every one of the sixty-three mutation rows must carry an explicit
 `target_task_id` whose value is one of the exact eight calibration task IDs.
 The slot builder consumes that field directly; category-to-task inference or
@@ -609,7 +628,7 @@ review/global-m0-review-instructions.md
 The source bundle contains the exact implementation commit, benchmark base
 and the ancestry/objects needed to verify every bound tracked path without
 network access. `source-manifest.json` lists the required refs, commits,
-tracked paths and their Git blob IDs. The handoff manifest lists every
+tracked paths, Git tree modes and blob IDs. The handoff manifest lists every
 non-manifest regular file with path, size, mode and SHA-256, plus the source,
 Generation Index, verified closure, pre-I2 result, report, Evidence Manifest
 and Runtime Bundle aggregate digests. It excludes its own digest; external

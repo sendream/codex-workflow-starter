@@ -63,8 +63,9 @@
 | I2-D9 | g8 实施拆为 Task 42–48，每个 finding 先进入独立 RED，再迁移 generation 和生成证据。 | 防止 migration 噪声掩盖行为修复，也防止本地回归结果被误写成 I2/M0。 |
 | I2-D10 | Stage C 使用单一 g10 successor；g9 bounded Review Record 必须机械拒绝于 global-M0 Gate。 | 防止四任务 I2 被重标为全局 M0，同时避免通用 Assurance 平台化。 |
 | I2-D11 | 所有 63 个 Mutation row 显式携带精确 `target_task_id`，独立 reviewer 从 raw artifact 复算全部 95 个 rejection result。 | 消除 category→task 隐式映射和抽样审查造成的覆盖歧义。 |
-| I2-D12 | Stage C 实施拆为 Task57–68：先收紧 Review/Profile，再分别加固四个剩余 Task，随后扩展 Campaign/Gate/CLI，最后才迁移、回放和两次隔离审查。 | 把构念修复、代际迁移和证据签发分开，避免一轮失败污染全部证明。 |
+| I2-D12 | 初版 Stage C 实施拆为 Task57–68；该版本已被隔离预审 BLOCK，并由 I2-D14 取代。 | 保留初始决策历史，不再作为当前执行 Authority。 |
 | I2-D13 | 首次 Stage C 预审 BLOCK 后不进入实现；保持单一 g10 successor，先按真实 Authority/Broker/raw replay、完整 mutation seam、source-complete handoff、原子 Attestation 和机器双审重写规格与计划。 | 修复证明链的实际调用路径与反循环边界，而不是再增加 generation 或理论对象。 |
+| I2-D14 | 修订计划采用 Task57–70：Task57–65 以真实 production path 完成 prefreeze primitives，Task66 隔离复审，Task67 只应用已审 migration patch，Task68–70 完成 167/95/0、全局 Review、原子 Attestation 与第二机器复审。 | 将预冻结代码、唯一允许的迁移差异和冻结后的证据动作明确分开；避免“review PASS 后仍自由改源码”的循环。 |
 
 ## Verified Findings
 

@@ -3,8 +3,8 @@
 ## Current phase
 
 - Active task id: `20260731-harness-global-m0-stage-c`
-- Lifecycle state: `critical-i2-pass / stage-c-pre-review-blocked /
-  specification-revised`
+- Lifecycle state: `critical-i2-pass / stage-c-plan-rewritten /
+  awaiting-isolated-rereview`
 - 阶段：g8 隔离 I2 verdict=`FAIL` 且已 stale；g9 已完成原子迁移、
   787-test 完整回归、fresh 122-slot 零模型 Campaign、Verifier B 重建、
   Evidence Manifest、确定性交接包与 Task56 隔离 I2 审查。当前 g9
@@ -130,6 +130,7 @@
 | 33. Task55 evidence/handoff | complete | 四用途 canonical Evidence Manifest `sha256:5396e109...b2d8`；2205-entry/13,978,091-byte 确定性交接包 `sha256:2597ab0b...cdab`，repack 逐字节一致。 |
 | 34. Task56 isolated g9 I2 | complete / bounded-pass | reviewer 独立重建 Formal closure、Runtime、Evidence、12 个 Critical 正例、26 个新鲜 Critical mutation 与 A/B 独立性；合法 Review Record 经 generation validator 和 Verifier B `_i2` 双重验证为 pass。该结论不建立 global M0，不授权 Attestation/Phase1B。 |
 | 35. Stage C plan pre-review | block / specification-revised | 隔离预审发现 6 Critical、5 High、2 Medium：真实 Authority staging、K-O03 多交换、四任务 B 侧 raw replay、13 个 mutation seam、Review/handoff 绑定、原子 Attestation、g9 前置基线、自包含 handoff、第二审机器记录、K-C01 精确 Workspace、schema 传播及 raw failure invariants 均需先闭合；未写生产代码。 |
+| 36. Stage C plan rewrite | complete / awaiting-rereview | Task57–70 逐项绑定 13 个 finding、RED 测试、真实生产入口、g9 每任务不变性、原子迁移、167/95/0 回放、source-complete handoff、双审和停止边界；仍未修改 benchmark 生产代码。 |
 
 ## Reviewer Assessment
 
@@ -152,7 +153,7 @@
 | g8 isolated I2 review | fail / blocked | 四 Critical Task 的 bounded check 通过，但 stale Runtime provenance、authority symlink 与 non-canonical raw manifest 阻塞 I2；不生成 Review Record。 |
 | g9 local verification | pass-local-only | 787 tests、fresh bound Runtime Bundle、Campaign、Verifier B、Evidence Manifest 与确定性交接包完成；只支持提交新的隔离 I2 审核。 |
 | g9 isolated I2 review | pass / bounded | 精确覆盖 `K-O04/K-C02/K-C03/K-C04` 与已核 provenance；无未解决 Critical/High finding。Review Record 为 local-unsigned；global M0、Attestation、Phase1B 仍未建立。 |
-| Stage C implementation-plan pre-review | block / revision-in-progress | 13 项承重 finding 已进入修订规格；原 BLOCK 记录不可覆盖。修订计划必须由同一隔离 reviewer 复审为 PASS 后才可开始 Task57。 |
+| Stage C implementation-plan pre-review | block / plan-rewritten-awaiting-rereview | 13 项承重 finding 已进入修订规格与 Task57–70 TDD 计划；原 BLOCK 记录不可覆盖。修订计划必须由同一隔离 reviewer 复审为 PASS 后才可开始 Task57。 |
 
 ## Final Evidence Ledger
 
@@ -185,5 +186,6 @@ Task 56 的有边界 g9 Critical Oracle I2 PASS 保持不变。Stage C 首次
 实施计划预审为 BLOCK；规格现按 13 项 finding 收紧为真实
 generation-aware Authority、八任务 raw replay、完整 mutation seam、
 source-complete handoff、原子 Attestation 和机器可验证双审。下一步重写
-TDD 计划并交由同一隔离 reviewer 复审；只有 PASS 后才从 Task57 开始。
+Task57–70 TDD 计划已重写，下一步交由同一隔离 reviewer 复审；只有
+PASS 后才从 Task57 开始。
 global M0 PASS 之前不得签发 Attestation、冻结 Stage D 或运行模型 Trial。
