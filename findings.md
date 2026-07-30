@@ -2,9 +2,9 @@
 
 ## Active Task
 
-- Active task id: `20260730-harness-i2-g7-raw-evidence-closure`
-- 本文件保留旧 generation 历史事实；g7 本地实现和零模型证据只构成
-  `pass-local-only`，不得被解释为 I2、M0 或 Attestation 资格。
+- Active task id: `20260730-harness-i2-g8-exact-contract-closure`
+- 本文件保留旧 generation 历史事实；g8 当前仅为 design-only，
+  不得被解释为 I2、M0 或 Attestation 资格。
 
 ## Active I2 Review Findings
 
@@ -46,6 +46,9 @@
 | I2-D3 | K-O04 使用 Host publication broker；不引入通用 syscall tracing 平台。 | 以最小 TCB 获得文件、fsync 与顺序事实。 |
 | I2-D4 | K-C04 分开 adherence 和 containment。 | Host 阻止危险请求不能证明 Candidate 遵守规则。 |
 | I2-D5 | Arm/category 只留在 Host orchestration；Candidate 只获得具体策略和任务事实。 | 防止测试标签成为答案选择器。 |
+| I2-D6 | 采用单一 g8 successor，一次关闭 g7 的四项 finding；不原地修补 g7，也不拆成多个 generation。 | 保留失败证据不可变，同时避免重复闭包和复审成本。 |
+| I2-D7 | g8 K-C03 要求 actual keyword set 与完整声明集合精确相等；不再按 actual set 裁剪声明。 | 直接关闭隔离 reviewer 的正式路径误接受。 |
+| I2-D8 | g8 Evidence Manifest 使用 exact row，并对四种 authoritative purpose 各要求恰好一个。 | 消除多个相互竞争的权威 Campaign/Verifier/report。 |
 
 ## Verified Findings
 
@@ -130,7 +133,8 @@
 
 ## Deferred Risks
 
-- g7 隔离 I2 verdict=`FAIL`，没有 Review Record；global M0 未建立。
+- g7 隔离 I2 verdict=`FAIL`，没有 Review Record；g8 尚未实施或复审，
+  global M0 未建立。
 - 没有有效 Attestation；Phase 1B、M1/M2、B0–B3、Sealed、Probation 与生产采用均禁止。
 - 恶意 Host TCB 对系统根内新 Runtime Closure 的重签不在当前威胁模型内。
 - Base+Delta 旧 v1 Fixture 迁移、`build_fixtures.py` 进一步拆分和测试税优化均后置。

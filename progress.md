@@ -96,6 +96,19 @@
   `sha256:fdf1bca51aacf36e6d72292a8ef01b25a062dd18c140a8c5b04ab7ecaf65bd8f`.
 - M0=false, Attestation=false and Phase 1B blocked remain unchanged.
 
+## 2026-07-30 g8 Exact Contract Closure Design
+
+- User approved option A: one immutable g8 successor closes the four g7
+  findings without expanding Phase 1A.
+- Frozen design:
+  `docs/superpowers/specs/2026-07-30-harness-i2-g8-exact-contract-closure-design.md`.
+- Scope is limited to K-C03 exact keyword sets, K-C02 event identity,
+  Evidence Manifest authority cardinality and explicit
+  `VerifiedCriticalOutcome` fields.
+- No implementation or g8 runtime artifact exists yet.
+- Current gates remain I2=false, M0=false, Attestation=false and Phase 1B
+  blocked.
+
 ## 2026-07-29 g5 Remediation Start
 
 - Combined I2 disposition: g4 external record remains `INCONCLUSIVE`, while
@@ -108,17 +121,17 @@
 
 ## Current Status
 
-- Active task id: `20260730-harness-i2-g7-raw-evidence-closure`
-- Lifecycle state: `reviewed-blocked`
+- Active task id: `20260730-harness-i2-g8-exact-contract-closure`
+- Lifecycle state: `design-approved`
 - Task 35–41 g7 实现、完整回归、零模型 Campaign、Verifier B 重建、
   Evidence Manifest 与确定性交接包已完成；g6 已 stale。
-- 当前 g7 disposition：I1=pass、I2=`fail`、
+- 当前 g7 disposition：I1=pass、I2=`fail`；g8=`design-only`，
   M0=false、Attestation=false、Phase1B blocked。
 - g7 修复规格：
   `docs/superpowers/specs/2026-07-30-harness-i2-g7-raw-evidence-closure-design.md`。
 - g7 TDD 计划：
   `docs/superpowers/plans/2026-07-30-harness-i2-g7-raw-evidence-closure-implementation.md`。
-- 下一步等待用户决定是否建立一个窄范围 successor；不得在 g7 内回填。
+- 下一步等待用户审阅 g8 书面规格；确认后编写 TDD 实施计划。
 
 ## Workflow Trace
 
@@ -276,7 +289,7 @@ Generation Result。
 | Mode | implementation-authorized |
 | Write authorization | task |
 | Authorization source | user message: 同意方案A |
-| Allowed write scope | g7 raw-evidence closure specification、implementation plan、benchmark implementation、根三文件与零模型 g7 ignored Artifact |
+| Allowed write scope | g8 exact-contract closure specification、implementation plan、benchmark implementation、根三文件与零模型 g8 ignored Artifact |
 | Prohibited actions | Phase 1B / benchmark model Trial / starter-pack changes / business project / push / external certification |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |

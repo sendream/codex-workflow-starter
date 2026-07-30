@@ -2,14 +2,12 @@
 
 ## Current phase
 
-- Active task id: `20260730-harness-i2-g7-raw-evidence-closure`
-- Lifecycle state: `reviewed-blocked`
-- 阶段：g6 隔离 I2 复审 verdict=`FAIL` 后，已建立不可变 g7 successor，
-  按 TDD 关闭 K-O04 Host leaf、K-C03 precedence、Event identity count、
-  K-C02/K-C03 snapshot reconstruction 和 evidence inventory 缺口。
-  g7 零模型 Campaign、Verifier B 重建与确定性交接包已完成；新的隔离
-  I2 复审 verdict=`FAIL`，确认 K-C03 exact precedence set 可被缺项绕过，
-  且 K-C02 Producer A 仍按 request digest 计数。M0=false、
+- Active task id: `20260730-harness-i2-g8-exact-contract-closure`
+- Lifecycle state: `design-approved`
+- 阶段：g7 隔离 I2 复审 verdict=`FAIL`；K-C03 exact precedence set、
+  K-C02 Producer A event identity、Evidence Manifest authority cardinality
+  和 `VerifiedCriticalOutcome` 显式字段未闭合。用户已批准方案 A：
+  建立单一不可变 g8 successor，严格限于上述四项。M0=false、
   Attestation=false、Phase 1B blocked。
 
 ## Historical Task 12–17 Remediation Contract
@@ -151,8 +149,7 @@
 
 ## Next Action
 
-保留 g7 package 与独立 FAIL 报告为不可改写证据；在用户明确批准新的
-successor 前不继续修改实现。若批准，下一 generation 只修复 K-C03
-exact keyword set、K-C02 Producer A event identity、Evidence Manifest
-唯一性和 `VerifiedCriticalOutcome` 显式字段；不得签发 I2 Record、
+请用户审阅已冻结的 g8 规格：
+`docs/superpowers/specs/2026-07-30-harness-i2-g8-exact-contract-closure-design.md`。
+书面确认后才进入 writing-plans；不得提前修改实现、签发 I2 Record、
 Attestation 或进入 Phase 1B。
