@@ -142,6 +142,7 @@
 | P-F65 | g9 `evaluate_capacity()` 的 985 是容量 envelope，不是实际干净 Formal root 的 equality oracle；当前冻结 g9 root 实测 984 个 root names（含 lock），Generation Index 绑定 982 个 closure entries。 | `.agent-state/experiments/ghb-calibration-v2-g9-task55-state` descriptor count + generation-index bytes | g10 将 capacity envelope 与 exact eligible entry set 分离；M0 只比较 profile-bound exact set |
 | P-F66 | Stage C 第八次精确 SHA 复审仍为 BLOCK（1 Critical、1 High）：原 contract 强制全部 Slot 为 RPC/Broker、每 Slot 只有一个 Run，无法表示 mutation 或 replacement pair；Run ID 又来自 caller mapping，整 Run 等数改名可被 A/B 同时接受。 | `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/plan-review-eighth.md`；`sha256:f63af9b7daa978ccf49aa5ce71980afaa8279bca9c506cceea90a511720067d2` | T-01 confirmed；改为 exact slot-kind/outcome/run-instance Authority，Task57 继续阻塞 |
 | P-F67 | `candidate_result_missing` 已有 availability 状态但没有唯一 workspace join；原文既没有 missing disposition，也没有把它列入 complete normal Snapshot。 | eighth review + production Broker result seam | T-02 confirmed；stable missing 现冻结为 complete normal `workspace-snapshot`，unsafe/unstable 才使用 failure leaf |
+| P-F68 | 第九次精确 SHA 复审确认 T-01/T-02 机械闭合，business/mutation union、双 Run replacement、Authority-bound Run ID、exact root set 与 stable-missing join 均无未解决 Critical/High。 | `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/plan-review-ninth.md`；`sha256:5f705d503c5214b337fe24c0cf65bb6074ffa9da8891fc37eac18c808872253e` | plan PASS；允许从 Task57 开始 TDD，尚不代表任何 Stage C production/M0/Attestation |
 
 ## Decisions
 

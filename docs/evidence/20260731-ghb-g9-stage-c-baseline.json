@@ -1,0 +1,79 @@
+{
+  "capture_head_commit": "6f0270921c3f87bec1a333e6c2b7a2787d0ce4f2",
+  "generation": "ghb-calibration-v2-g9",
+  "handoff_repack_byte_identical": true,
+  "manifest_digest": "sha256:03745212fe5c5adf3b90cbffc0f88d3a0445ab4e42395857ce4782748b216cbf",
+  "record_type": "stage_c_g9_baseline",
+  "schema_version": 1,
+  "targets": [
+    {
+      "entry_count": 984,
+      "file_count": 984,
+      "object_kind": "directory",
+      "path": ".agent-state/experiments/ghb-calibration-v2-g9-task55-state",
+      "total_bytes": 2692517,
+      "tree_digest": "sha256:e2b95d528077317d69ddf8353f59e0c243da969cf67ae96367872a69108d3be9"
+    },
+    {
+      "entry_count": 1,
+      "file_count": 1,
+      "object_kind": "directory",
+      "path": ".agent-state/experiments/ghb-calibration-v2-g9-task55-reports",
+      "total_bytes": 1750,
+      "tree_digest": "sha256:dae657cd3e67efb474ad24c3d63a83cb8487dcd543b76392e7e853e720554e82"
+    },
+    {
+      "entry_count": 1200,
+      "file_count": 1199,
+      "object_kind": "directory",
+      "path": ".agent-state/experiments/ghb-calibration-v2-g9-task55-runtime-bundle",
+      "total_bytes": 37177058,
+      "tree_digest": "sha256:4be6b4451de255972cd329e020c5d70afdf4a95581f97fe3f36a2ecbd7cade31"
+    },
+    {
+      "entry_count": 16,
+      "file_count": 13,
+      "object_kind": "directory",
+      "path": ".agent-state/experiments/ghb-calibration-v2-g9-task55-evidence",
+      "total_bytes": 514783,
+      "tree_digest": "sha256:ecc93f33316144ab0381671e8517b70ee5700a3561234d57076ec2fefe80c91a"
+    },
+    {
+      "content_sha256": "sha256:2597ab0b29b5690ac4c46d304bb2fa01d2d80b0b0c6249cce982ade7f824cdab",
+      "entry_count": 1,
+      "file_count": 1,
+      "object_kind": "regular",
+      "path": ".agent-state/experiments/ghb-calibration-v2-g9-task55-i2-handoff.tar.gz",
+      "total_bytes": 13978091,
+      "tree_digest": "sha256:7802e60cc4f98106d52ffd9218289aa1c5ae4465fa12ac33931d838b863cf298"
+    },
+    {
+      "content_sha256": "sha256:2597ab0b29b5690ac4c46d304bb2fa01d2d80b0b0c6249cce982ade7f824cdab",
+      "entry_count": 1,
+      "file_count": 1,
+      "object_kind": "regular",
+      "path": ".agent-state/experiments/ghb-calibration-v2-g9-task55-i2-handoff-repack.tar.gz",
+      "total_bytes": 13978091,
+      "tree_digest": "sha256:7802e60cc4f98106d52ffd9218289aa1c5ae4465fa12ac33931d838b863cf298"
+    },
+    {
+      "content_sha256": "sha256:2ab05c59e17941e3fddf5ed6ca423b08ba3b3a0bfa2ba071410a64b3d064d097",
+      "entry_count": 1,
+      "file_count": 1,
+      "object_kind": "regular",
+      "path": "docs/evidence/20260731-ghb-g9-i2-review-record.json",
+      "total_bytes": 1398,
+      "tree_digest": "sha256:5d168a211f73b0480d742383f714e1fd29e35b2ff040d79a881995fdc2e13b30"
+    },
+    {
+      "content_sha256": "sha256:04b64a06439996860c87fe73113e5e975deae2faaafc45956b4e6a23e4e8c354",
+      "entry_count": 1,
+      "file_count": 1,
+      "object_kind": "regular",
+      "path": "docs/evidence/20260731-ghb-g9-i2-isolated-review.md",
+      "total_bytes": 10111,
+      "tree_digest": "sha256:bf14855f1329f806a430a3d844732f817b1e0724b4ec66b3d2d5aaa17ce65085"
+    }
+  ],
+  "tree_digest_algorithm": "canonical-json-v1-relative-path-object-kind-byte-count-content-sha256"
+}

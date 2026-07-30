@@ -1,5 +1,21 @@
 # Progress
 
+## 2026-07-31 Stage C Ninth Plan Review PASS / Task57 Start
+
+- 第九次隔离复审绑定
+  `6f0270921c3f87bec1a333e6c2b7a2787d0ce4f2`，Verdict=`PASS`；
+  报告为
+  `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/plan-review-ninth.md`，
+  SHA-256 为
+  `5f705d503c5214b337fe24c0cf65bb6074ffa9da8891fc37eac18c808872253e`。
+- reviewer 独立读取真实 g9 984-root baseline、122/50/82 compiler、
+  replacement publisher 和 A/B Formal Closure；未发现阻断 Task57 的
+  Critical/High。
+- 本 PASS 只放行已审 Task57–70 计划。g10 尚未实现/激活，
+  global M0=false、Attestation=false、Phase1B/StageD 仍 blocked。
+- Task57 现在按计划执行：先冻结 g9 byte baseline，再新增 RED，随后做
+  profile-driven 最小 GREEN，并在每次写后重验 g9 baseline。
+
 ## 2026-07-31 Stage C Exact Run/Outcome Contract Revision
 
 - 第八次隔离复审严格绑定提交
