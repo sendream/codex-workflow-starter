@@ -1143,18 +1143,24 @@ def _resolve_ordered_leaves(
         for index, leaf in enumerate(bundle.leaves)
         if index not in selected_index_set
     ]
-    selected_broker_event = any(
-        leaf.media_type == "application/vnd.ghb.broker-event+json"
+    variable_host_media = frozenset(
+        {
+            "application/vnd.ghb.broker-event+json",
+            "application/vnd.ghb.atomic-publisher-event+json",
+            "application/vnd.ghb.atomic-target-snapshot+json",
+        }
+    )
+    selected_variable_host = any(
+        leaf.media_type in variable_host_media
         for leaf in selected
     )
     if (
         len(selected_index_set) != len(selected_indices)
         or any(
-            leaf.media_type
-            != "application/vnd.ghb.broker-event+json"
+            leaf.media_type not in variable_host_media
             for leaf in unselected
         )
-        or (selected_broker_event and unselected)
+        or (selected_variable_host and unselected)
     ):
         raise _fail(
             "every Gate-scoped business leaf must be selected exactly once"
