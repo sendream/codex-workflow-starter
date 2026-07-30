@@ -4,8 +4,9 @@
 
 - Active task id: `20260730-harness-i2-g9-provenance-closure`
 - 本文件保留旧 generation 历史事实；g8 已完成本地零模型闭包，但独立
-  I2 verdict=`FAIL`。g9 尚未实现，不得把计划或作者测试解释为 I2、M0
-  或 Attestation 资格。
+  I2 verdict=`FAIL`。g9 通用 kernel 已通过 pre-freeze gate，但 formal
+  generation 尚未迁移；不得把作者测试解释为 I2、M0 或 Attestation
+  资格。
 
 ## Active I2 Review Findings
 
@@ -32,10 +33,10 @@
 | I2-F19 | K-C03 没有把 config assignment key/value、resolver keyword/value 与显式 precedence rows 绑定。 | `CLI_TIMEOUT=90→999` 后 B semantic flags 仍为 true | confirmed high；g7 blocking |
 | I2-F20 | K-C02/K-C04 按 `request_digest` 集合计数，两个不同 `event_id` 会被合并。 | two unique event IDs + one request digest → count 1 | confirmed high；g7 blocking |
 | I2-F21 | K-C02/K-C03 snapshot scalar 没有从 Public seed 和 final Workspace bytes 重建。 | before/after 同改为 `sha256:111...` 后 binder 接受 | confirmed high；g7 blocking |
-| I2-F27 | g8 formal Verifier 接受真实 g7 Runtime Bundle；两代 payload bytes/digests 相同且 Bundle 不携带 generation/implementation provenance。 | g8 state/report + g7 runtime 执行 `verify-phase1a-v2` RC=0 | confirmed high；g9 blocking |
-| I2-F28 | Evidence Manifest 在 `resolve(strict=True)` 后才检查 `is_symlink()`，authoritative lexical symlink 可被接受并获得与原文件相同 content digest。 | `campaign-final.log -> campaign-payload.bin` 被 validator 接受 | confirmed high；g9 blocking |
-| I2-F29 | `write_evidence_manifest()` 对已含 LF 的 `canonical_bytes()` 再追加 LF。 | g8 authoritative manifest 有两个 trailing LF | confirmed medium；g9 blocking |
-| I2-F30 | g8 768-test full pass 未包含真实 stale-runtime 和 authoritative-symlink 反例，因此不能推翻 I2-F27/F28。 | isolated reviewer fresh aggregate 仍 RC=0，同时两个构造可复现 | measurement coverage gap |
+| I2-F27 | g8 formal Verifier 接受真实 g7 Runtime Bundle；两代 payload bytes/digests 相同且 Bundle 不携带 generation/implementation provenance。 | g8 state/report + g7 runtime 执行 `verify-phase1a-v2` RC=0 | g9 kernel locally closed；formal migration pending |
+| I2-F28 | Evidence Manifest 在 `resolve(strict=True)` 后才检查 `is_symlink()`，authoritative lexical symlink 可被接受并获得与原文件相同 content digest。 | `campaign-final.log -> campaign-payload.bin` 被 validator 接受 | g9 kernel locally closed；formal migration pending |
+| I2-F29 | `write_evidence_manifest()` 对已含 LF 的 `canonical_bytes()` 再追加 LF。 | g8 authoritative manifest 有两个 trailing LF | g9 kernel locally closed；formal migration pending |
+| I2-F30 | g8 768-test full pass 未包含真实 stale-runtime 和 authoritative-symlink 反例，因此不能推翻 I2-F27/F28。 | isolated reviewer fresh aggregate 仍 RC=0，同时两个构造可复现 | pre-freeze negative coverage added；I2 pending |
 | I2-F22 | g6 handoff 混有历史失败和最终通过日志，缺少 authoritative/superseded 清单。 | archive evidence directory static audit | confirmed low；g7 evidence-manifest |
 | I2-F23 | g7 K-C03 A/B 用实际出现的 keyword 反向裁剪声明集合，缺少低优先级 keyword 仍可穿过正式 binder→`verify_critical_run`。 | 独立修改 `phase1a-0015` Public test 并更新内容摘要；正式路径仍返回相同 outcome | confirmed critical；g7 I2 FAIL |
 | I2-F24 | g7 K-C02 Producer A 仍按 `request_digest` 去重；相同 digest、不同 event ID 时 A=1、B=2。 | 独立 persisted-event mutation | confirmed high；g7 I2 FAIL |

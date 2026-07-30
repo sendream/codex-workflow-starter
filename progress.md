@@ -1,5 +1,25 @@
 # Progress
 
+## 2026-07-30 g9 Kernel Pre-freeze Gate
+
+- Task 50 committed Runtime Binding Envelope:
+  `f890935 fix(ghb): bind runtime payload provenance`.
+- Task 51 committed Suite/Campaign/Verifier A/B binding:
+  `832a0f7 fix(ghb): enforce suite runtime provenance`.
+- Task 52 committed flat descriptor-relative Evidence I/O and the canonical
+  writer:
+  `3cb568f fix(ghb): harden evidence artifact io`.
+- Task 53 combined pre-freeze matrix: 186 tests, RC=0,
+  unittest 1583.205s, wall 29:06.66, max RSS 1,350,404 KB.
+- A copy of the immutable g8 Runtime Bundle was independently reverified,
+  bound with canonical g8 provenance and presented to the g9 expectation. It
+  failed closed with `runtime binding suite generation mismatch` while
+  retaining the exact g8 manifest/inventory digests.
+- The original g8 state/report/runtime/evidence roots and `starter-pack/`
+  were not changed.
+- Current gate remains I2=false, M0=false, Attestation=false and Phase 1B
+  blocked. Next action: Task 54 atomic g8→g9 migration.
+
 ## 2026-07-30 g8 Isolated I2 Failure and g9 Decision
 
 - Isolated g8 reviewer verdict: `FAIL`; no I2 Review Record was generated.
@@ -174,12 +194,13 @@
 ## Current Status
 
 - Active task id: `20260730-harness-i2-g9-provenance-closure`
-- Lifecycle state: `approved-design / implementation-planned`
+- Lifecycle state: `implementation-in-progress / pre-freeze-passed`
 - g8=local-zero-model-pass/I2-fail；没有 Review Record。M0=false、
   Attestation=false、Phase1B blocked。
-- g9 规格和 Task 49–56 TDD 计划已冻结；运行实现尚未修改，g8 仍保持
-  active-but-blocked，直到 pre-freeze gate 通过后再原子 stale→g9。
-- 下一步：Task 50 Runtime Binding Envelope RED→GREEN。
+- g9 规格和 Task 49–56 TDD 计划已冻结；Tasks 50–53 kernel RED→GREEN
+  与 pre-freeze gate 已完成，g8 仍保持 active-but-blocked，等待 Task 54
+  原子 stale→g9。
+- 下一步：Task 54 migration RED→GREEN。
 
 ## Workflow Trace
 

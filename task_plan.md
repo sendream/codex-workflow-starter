@@ -3,7 +3,7 @@
 ## Current phase
 
 - Active task id: `20260730-harness-i2-g9-provenance-closure`
-- Lifecycle state: `approved-design / implementation-planned`
+- Lifecycle state: `implementation-in-progress / pre-freeze-passed`
 - 阶段：g8 本地零模型闭包完成，但隔离 I2 verdict=`FAIL`，没有 Review
   Record。四个 Critical Task 的定向构念检查通过；跨代 Runtime Bundle
   provenance、Evidence 权威文件 no-follow 和 canonical raw bytes 三项内核
@@ -117,7 +117,9 @@
 | 24. Task48 full regression and replay | complete | 首次完整回归暴露 generation-index/schema digest 迁移闭包并保留为失败证据；修复后 768 tests/RC=0。fresh g8 Campaign 与 Verifier B RC=0，122 slots、82 vectors、0 model calls，三份 canonical result bytes 相同。 |
 | 25. Task48 handoff and stop boundary | complete | 13,975,581 bytes、2200-entry 确定性归档 `sha256:b6f510df...80db`；I2 pending、M0=false、Attestation=false、Phase 1B blocked。 |
 | 26. g8 isolated I2 review | fail / complete | reviewer 独立复算 768 tests、122/82/0 和四 Critical Task；真实 g7 Runtime Bundle 被 g8 接受，Evidence symlink 被接受，writer 输出双 LF；无 I2 Record。 |
-| 27. Task49 g9 design/plan | in_progress | 冻结 Runtime Binding Envelope、descriptor-relative Evidence I/O 与 A→D gate；尚未修改运行实现。 |
+| 27. Task49 g9 design/plan | complete | 冻结 Runtime Binding Envelope、descriptor-relative Evidence I/O 与 A→D gate。 |
+| 28. Tasks50–52 g9 kernel implementation | complete | Runtime payload provenance envelope、Suite/Campaign/Verifier A/B binding、flat descriptor-relative Evidence I/O 与单一 canonical writer 均按 RED→GREEN 实现。 |
+| 29. Task53 pre-freeze gate | complete | 186 tests/RC=0/1583.205s，wall 29:06.66，max RSS 1,350,404 KB；真实 g8 payload 先重验闭包，再因 g8→g9 binding generation mismatch 被拒绝；g8 Artifact 与 starter-pack 未修改。 |
 
 ## Reviewer Assessment
 
@@ -160,7 +162,8 @@
 
 ## Next Action
 
-按 Task 50–53 先在不改写 g8 Artifact 的前提下完成 kernel RED→GREEN
-和 pre-freeze adversarial gate；随后 Task 54 原子迁移 g8→g9，Task 55
-执行 fresh 零模型闭包。只有 g9 独立 I2 PASS 才进入 Stage C global-M0；
-只有 global M0 PASS 才按 Stage D SAP 运行 Phase 1B。
+Task 50–53 已完成且 pre-freeze gate 通过。下一步按 Task 54 先写
+g8 stale→g9 only-active 的迁移 RED，再原子迁移全部 Authority、Schema、
+实现常量与 revocation chain；随后 Task 55 执行 fresh 零模型闭包。只有
+g9 独立 I2 PASS 才进入 Stage C global-M0；只有 global M0 PASS 才按
+Stage D SAP 运行 Phase 1B。
