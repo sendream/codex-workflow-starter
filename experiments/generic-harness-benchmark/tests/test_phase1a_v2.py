@@ -604,7 +604,7 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
             bundle_root = Path(temporary) / "runtime-bundle"
             manifest = _build_bound_runtime_bundle(
                 bundle_root,
-                generation="ghb-calibration-v2-g8",
+                generation="ghb-calibration-v2-g9",
                 implementation_commit=implementation_commit,
             )
             with mock.patch.object(
@@ -637,7 +637,7 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
 
         expected_revocations = revocation.project_revocation_authority(
             ROOT,
-            active_generation="ghb-calibration-v2-g8",
+            active_generation="ghb-calibration-v2-g9",
         )
         self.assertEqual(
             frozen["generation_revocation_registry"],
@@ -658,7 +658,7 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
             )
         self.assertEqual(
             frozen["generation_revocation_registry"]["active_generation"],
-            "ghb-calibration-v2-g8",
+            "ghb-calibration-v2-g9",
         )
         self.assertRegex(
             authorities.suite_build.manifest.runtime_bundle_binding_digest,
@@ -680,13 +680,13 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
         for mutation, generation, commit, message in (
             (
                 "stale_generation",
-                "ghb-calibration-v2-g7",
+                "ghb-calibration-v2-g8",
                 implementation_commit,
                 "generation mismatch",
             ),
             (
                 "wrong_commit",
-                "ghb-calibration-v2-g8",
+                "ghb-calibration-v2-g9",
                 "c" * 40,
                 "implementation commit mismatch",
             ),
@@ -806,7 +806,7 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
             )
             _build_bound_runtime_bundle(
                 runtime_bundle_root,
-                generation="ghb-calibration-v2-g8",
+                generation="ghb-calibration-v2-g9",
                 implementation_commit=source_binding.head_commit,
             )
             report = v2_lane.run_phase1a_v2(
@@ -837,7 +837,7 @@ class Phase1AV2OrchestrationTests(unittest.TestCase):
         self.assertEqual(report["unmapped_completed_run_count"], 0)
         self.assertEqual(report["effective_run_per_slot"], "exactly_one")
         self.assertEqual(report["model_call_count"], 0)
-        self.assertEqual(report["generation"], "ghb-calibration-v2-g8")
+        self.assertEqual(report["generation"], "ghb-calibration-v2-g9")
         self.assertEqual(
             report["benchmark_head_commit"],
             source_binding.head_commit,

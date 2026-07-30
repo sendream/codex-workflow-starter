@@ -253,7 +253,7 @@ def load_crosswalk_v2(
     if (
         type(payload["schema_version"]) is not int
         or payload["schema_version"] != 2
-        or payload["suite_generation"] != "ghb-calibration-v2-g8"
+        or payload["suite_generation"] != "ghb-calibration-v2-g9"
     ):
         raise _fail("v2 Trial Crosswalk identity is invalid")
     raw_rows = payload["provenance_rows"]

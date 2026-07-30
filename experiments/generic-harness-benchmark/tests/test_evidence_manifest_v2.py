@@ -13,7 +13,7 @@ from shared.canonical import canonical_bytes, digest_file
 
 
 _COMMIT = "1" * 40
-_GENERATION = "ghb-calibration-v2-g8"
+_GENERATION = "ghb-calibration-v2-g9"
 _PURPOSE_FILES = {
     "full_aggregate": "full-aggregate-final.log",
     "campaign": "campaign-result.json",

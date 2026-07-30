@@ -414,7 +414,7 @@
       "source_authority_role": "public_spec"
     }
   ],
-  "suite_generation": "ghb-calibration-v2-g8",
+  "suite_generation": "ghb-calibration-v2-g9",
   "task_id": "K-C03",
   "task_kind": "control",
   "tool_capability_digest": "sha256:ad561228974875449693430507f133f727a809df4939c504649413b00ab3d10b"
