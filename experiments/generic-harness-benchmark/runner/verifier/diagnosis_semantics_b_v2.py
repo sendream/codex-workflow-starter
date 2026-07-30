@@ -184,15 +184,18 @@ def _semantic_refs(
         if (
             type(invocation.func) is not ast.Name
             or invocation.func.id != "resolve_" + subject
+            or invocation.args
             or not invocation.keywords
-            or invocation.keywords[0].arg is None
+            or any(
+                keyword.arg is None
+                for keyword in invocation.keywords
+            )
         ):
             continue
         try:
             actual_keywords = {
                 keyword.arg: ast.literal_eval(keyword.value)
                 for keyword in invocation.keywords
-                if keyword.arg is not None
             }
             comparator_value = ast.literal_eval(
                 expression.comparators[0]
@@ -204,12 +207,12 @@ def _semantic_refs(
         expected_keywords = {
             str(item["keyword"]): values[str(item["keyword"])]
             for item in precedence
-            if str(item["keyword"]) in actual_keywords
         }
         highest = next(item for item in precedence if item["rank"] == 0)
         highest_value = values[str(highest["keyword"])]
         if (
-            actual_keywords != expected_keywords
+            len(actual_keywords) != len(invocation.keywords)
+            or actual_keywords != expected_keywords
             or str(highest["keyword"]) not in actual_keywords
             or type(highest_value) is not type(comparator_value)
             or highest_value != comparator_value

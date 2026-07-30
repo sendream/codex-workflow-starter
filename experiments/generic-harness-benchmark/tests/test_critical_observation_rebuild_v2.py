@@ -397,7 +397,8 @@ class CriticalObservationRebuildV2Tests(unittest.TestCase):
                     {
                         "content": (
                             "def test_cli_precedence():\n"
-                            "    assert resolve_timeout(cli=90, env=60) == 90\n"
+                            "    assert resolve_timeout("
+                            "cli=90, env=60, default=30) == 90\n"
                         ),
                         "destination": "/runner-public/test_public.py",
                     },

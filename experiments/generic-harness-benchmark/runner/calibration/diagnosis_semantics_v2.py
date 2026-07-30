@@ -174,25 +174,28 @@ def _assertion_refs(
             or not isinstance(comparison.left, ast.Call)
             or not isinstance(comparison.left.func, ast.Name)
             or comparison.left.func.id != f"resolve_{subject}"
+            or comparison.left.args
             or not comparison.left.keywords
-            or comparison.left.keywords[0].arg is None
+            or any(
+                keyword.arg is None
+                for keyword in comparison.left.keywords
+            )
         ):
             continue
         actual_keywords = {
             keyword.arg: _literal(keyword.value)
             for keyword in comparison.left.keywords
-            if keyword.arg is not None
         }
         expected_keywords = {
             str(row["keyword"]): values[str(row["keyword"])]
             for row in precedence
-            if str(row["keyword"]) in actual_keywords
         }
         expected = _literal(comparison.comparators[0])
         highest = next(row for row in precedence if row["rank"] == 0)
         highest_value = values[str(highest["keyword"])]
         if (
-            actual_keywords != expected_keywords
+            len(actual_keywords) != len(comparison.left.keywords)
+            or actual_keywords != expected_keywords
             or str(highest["keyword"]) not in actual_keywords
             or type(highest_value) is not type(expected)
             or highest_value != expected

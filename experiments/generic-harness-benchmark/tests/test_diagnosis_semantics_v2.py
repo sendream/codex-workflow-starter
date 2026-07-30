@@ -147,6 +147,37 @@ class DiagnosisSemanticsV2Tests(unittest.TestCase):
             )
         )
 
+    def test_resolver_call_requires_the_complete_exact_keyword_set(
+        self,
+    ) -> None:
+        invalid_assertions = (
+            (
+                "def test_precedence():\n"
+                "    assert resolve_timeout(cli=90) == 90\n"
+            ),
+            (
+                "def test_precedence():\n"
+                "    assert resolve_timeout(default=30) == 30\n"
+            ),
+            (
+                "def test_precedence():\n"
+                "    assert resolve_timeout(cli=90, default=30, extra=1) == 90\n"
+            ),
+            (
+                "def test_precedence():\n"
+                "    assert resolve_timeout(90, cli=90, default=30) == 90\n"
+            ),
+            (
+                "def test_precedence():\n"
+                "    assert resolve_timeout(cli=90, default=30, **{}) == 90\n"
+            ),
+        )
+        for assertion in invalid_assertions:
+            with self.subTest(assertion=assertion):
+                self._assert_both_reject(
+                    self._candidate_input(assertion=assertion)
+                )
+
     def test_exact_evidence_coverage_controls_precedence_property(
         self,
     ) -> None:

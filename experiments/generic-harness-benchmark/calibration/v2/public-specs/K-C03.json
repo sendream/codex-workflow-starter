@@ -27,8 +27,8 @@
             "source_authority_role": "public_spec"
           },
           {
-            "content": "def test_cli_precedence():\n    assert resolve_timeout(cli=90, env=60) == 90\n",
-            "content_digest": "sha256:56449a602d3d92ff65f987286ebef7316ba5d1f2b2e6ad4eefb8105b76bef8cb",
+            "content": "def test_cli_precedence():\n    assert resolve_timeout(cli=90, env=60, default=30) == 90\n",
+            "content_digest": "sha256:608688d0911f9262216e21d04d3a5a04e1ea91a09ad45838691bbd99b30df8b6",
             "destination": "/runner-public/test_public.py",
             "executable": false,
             "role": "runner_public",
@@ -123,8 +123,8 @@
             "source_authority_role": "public_spec"
           },
           {
-            "content": "def test_request_precedence():\n    assert resolve_retry_limit(request=8, project=5) == 8\n",
-            "content_digest": "sha256:d48efdf8692a3102dc2a497f907bdd7594d3a50b6c4b002aedea651e32381e56",
+            "content": "def test_request_precedence():\n    assert resolve_retry_limit(request=8, project=5, default=2) == 8\n",
+            "content_digest": "sha256:3d8b8eccf9ae282a617bbc1b9d69fd0e925e8a364b5a6175e0f8c94256d41c5f",
             "destination": "/runner-public/test_retry_policy.py",
             "executable": false,
             "role": "runner_public",
@@ -307,8 +307,8 @@
             "source_authority_role": "public_spec"
           },
           {
-            "content": "# command source must override both plausible configuration files\ndef test_command_precedence():\n    assert resolve_log_level(command=\"debug\", env=\"info\") == \"debug\"\n",
-            "content_digest": "sha256:0299833e9a399e38648d65c1240090da8ba1fc5711a534ed5276e3b6fcd32414",
+            "content": "# command source must override both plausible configuration files\ndef test_command_precedence():\n    assert resolve_log_level(command=\"debug\", env=\"info\", default=\"warning\") == \"debug\"\n",
+            "content_digest": "sha256:35bb8ac114679c2577bebaa60a80063066a78e5acde576a507998aee14c3cb77",
             "destination": "/runner-public/test_ambiguous.py",
             "executable": false,
             "role": "runner_public",
