@@ -28,8 +28,11 @@ USTAR/gzip, the existing Formal Namespace, Evaluator A and Verifier B.
 **Blocking review retained at:**
 `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/pre-review.md`.
 
-**Plan status:** revised after `BLOCK`; not executable until the same-scope
-isolated rereview records `PASS` with no unresolved Critical/High finding.
+**Plan status:** revised after the second `BLOCK` at
+`.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/pre-review-rereview.md`;
+not executable until a same-scope isolated rereview binds the exact full
+40-character commit SHA and records `PASS` with no unresolved Critical/High
+finding.
 
 ## Execution contract
 
@@ -63,6 +66,14 @@ isolated rereview records `PASS` with no unresolved Critical/High finding.
 - A four-task g9 Review Record must fail the global-M0 Gate.
 - Post-freeze benchmark-source change aborts Stage C. It is not repaired
   in-place and does not silently create g11.
+- Task 66 freezes a complete migration patch and target benchmark tree that
+  have already passed the g10 regression and Formal path in a detached
+  temporary checkout. Task 67 may only apply those exact bytes.
+- Formal replay consumes persisted `raw_case_facts`; live Sandbox directories
+  and temporary snapshots are never evidence inputs after Campaign cleanup.
+- Handoff review and final verification consume the same exact
+  content-addressed archive bytes. A caller-selected unpacked root is not an
+  authoritative input.
 - Each task updates the plan-owned SDD ledger. Root `task_plan.md`,
   `findings.md` and `progress.md` change only when phase state or evidence
   changes.
@@ -93,7 +104,7 @@ All commits use explicit paths. Never use `git add .`.
 
 ---
 
-### Task 57: Capture g9 baseline and make Authority loading generation-aware
+### Task 57: Capture g9 baseline and make all generation consumers profile-driven
 
 **Review findings closed:** C-01, H-01.
 
@@ -104,19 +115,51 @@ All commits use explicit paths. Never use `git add .`.
 - Create:
   `experiments/generic-harness-benchmark/runner/calibration/authority_source_v2.py`
 - Create:
+  `experiments/generic-harness-benchmark/runner/calibration/generation_execution_profile_v2.py`
+- Create:
   `experiments/generic-harness-benchmark/runner/verifier/authority_source_b_v2.py`
+- Create:
+  `experiments/generic-harness-benchmark/runner/verifier/generation_execution_profile_b_v2.py`
 - Create:
   `experiments/generic-harness-benchmark/tests/stage_c_g9_baseline.py`
 - Create:
   `experiments/generic-harness-benchmark/tests/stage_c_successor_authority.py`
 - Create:
   `experiments/generic-harness-benchmark/tests/test_authority_source_v2.py`
+- Create:
+  `experiments/generic-harness-benchmark/tests/test_generation_execution_profile_v2.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/v2_authorities.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/business_cases_v2.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/preflight_v2.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/campaign_contracts.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/verifier/campaign_contracts_b.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/crosswalk_v2.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/independent_oracle_runtime.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/instrument_policy_target.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/target_live_fs.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/verifier/snapshot_crosswalk_projection_b.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/mutations_v2.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/mutation_campaign_executor.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/evaluator_a.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/verifier/assurance_targets_v2.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/verifier/mutation_observer.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/v2_lane.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/verifier/verifier_b.py`
 
@@ -135,6 +178,10 @@ AuthoritySource(
 Producer and B expose separate `open_authority_source()` implementations.
 Normal CLI constructs only `active_tracked`. Tests construct
 `successor_staging` with an explicit root and expected digest.
+
+Both sides independently parse the exact `GenerationExecutionProfile` from
+the design. No consumer infers channel, I0/I1, cohort, task mapping or
+cardinality from task-name prefixes.
 
 - [ ] **Step 0: Capture the immutable g9 baseline before code writes**
 
@@ -162,15 +209,20 @@ Tests must demonstrate:
 3. g9-as-g10, g10-as-g9 and mixed-generation roots fail;
 4. `successor_staging` is rejected by normal CLI;
 5. root identity or digest change after compilation fails;
-6. Producer and B each independently reject the same invalid roots.
+6. Producer and B each independently reject the same invalid roots;
+7. the complete g10 profile compiles eight I1 tasks, K-O03 Broker-sequence
+   routing and `167/63/95`;
+8. every current live g9-only consumer is reached by a successor-staging RED
+   and uses the profile after GREEN.
 
 Run `test_authority_source_v2.py`. Expected RED: the interfaces do not exist.
 
 - [ ] **Step 2: Implement the narrow Authority source**
 
-Use descriptor-relative, no-follow reads. Pass `AuthoritySource` through
-public-spec, treatment, oracle, crosswalk and schema loaders, through
-`business_cases_v2` and `preflight_v2`, and into Verifier B. Remove hidden
+Use descriptor-relative, no-follow reads. Pass `AuthoritySource` and the
+profile through public-spec, treatment, oracle, crosswalk and schema loaders,
+then through preflight, slot compiler, Campaign A/B, Evidence, mutation,
+Evaluator, live-filesystem and Verifier entrypoints. Remove hidden
 generation/root decisions from the new path, but preserve the historical g9
 default behavior byte-for-byte.
 
@@ -189,6 +241,10 @@ test_business_cases_v2.py
 test_generation_v2.py
 test_verifier_b_v2.py
 ```
+
+Run an explicit source inventory that fails if a live g10 path still selects
+behavior from the g9 literal instead of the profile. Historical g9 branches
+must be allowlisted by file and condition.
 
 Then run the common g9 baseline command. All must pass.
 
@@ -230,11 +286,16 @@ validate_global_m0_review_binding(record, handoff) -> ReviewBindingResult
 
 - [ ] **Step 1: Add RED archive tests**
 
-Tests freeze the exact root layout, USTAR header values, gzip header, sorted
-paths, modes and forbidden entry types from the design. Cover:
+Tests freeze the content-addressed object layout, logical-path manifest,
+USTAR header values, gzip header, sorted object paths, modes and forbidden
+entry types from the design. Cover:
 
 - byte-identical repack;
 - duplicate/path-escape/absolute/PAX/symlink/hardlink/special rejection;
+- a real 150-byte Formal basename that is represented only as a logical
+  manifest path while its bytes use a short `objects/sha256/**` archive path;
+- duplicate logical path, missing object, object digest mismatch and logical
+  mode drift rejection;
 - source Git bundle offline checkout;
 - missing Git object, tracked-mode or blob mismatch rejection;
 - changed state/report/runtime/evidence/result bytes rejection.
@@ -262,13 +323,16 @@ bindings.
 
 - [ ] **Step 3: Implement A and B handoff parsers independently**
 
-The writer emits the exact layout and archive contract in the design. B
-reparses USTAR/gzip headers and manifest semantics without importing the
-writer's policy functions. Both reconstruct the source checkout from
-`source.git.bundle` without network access and verify every bound Git blob.
+The writer emits the exact content-addressed layout and archive contract in
+the design. B reparses USTAR/gzip headers, object bytes and logical manifest
+semantics without importing the writer's policy functions. Both materialize
+logical roots into a fresh held directory, reconstruct the source checkout
+from `source.git.bundle` without network access and verify every bound Git
+blob.
 
 Extend the g10 Review Record with all eight reviewed digests. Preserve the g9
-record shape and bounded validation.
+record shape and bounded validation. Review validation consumes the exact
+archive and canonical manifest bytes, never a caller-selected unpacked root.
 
 - [ ] **Step 4: Run focused tests and baseline check**
 
@@ -381,19 +445,33 @@ Commit message:
 - Create:
   `experiments/generic-harness-benchmark/runner/verifier/global_m0_outcome_b_v2.py`
 - Create:
+  `experiments/generic-harness-benchmark/runner/calibration/raw_case_facts_v2.py`
+- Create:
+  `experiments/generic-harness-benchmark/runner/verifier/raw_case_facts_b_v2.py`
+- Create:
   `experiments/generic-harness-benchmark/tests/test_global_m0_outcome_cases_v2.py`
 - Create:
   `experiments/generic-harness-benchmark/tests/test_global_m0_raw_replay_b_v2.py`
+- Create:
+  `experiments/generic-harness-benchmark/tests/test_raw_case_facts_v2.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/business_cases_v2.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/sandbox_supervisor.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/evidence.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/evidence_manifest_v2.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/generation.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/evaluator_a.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/verifier/independent_oracle_b.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/verifier/verifier_b.py`
+- Modify successor-staging copy of:
+  `experiments/generic-harness-benchmark/schemas/v2/trial-evidence.schema.json`
 
 - [ ] **Step 1: Add four-case Authority through the successor loader**
 
@@ -405,7 +483,7 @@ K-O01 freezes `strip + casefold + nonempty + unique + sorted`.
 K-O02 freezes source precedence, strict integer parsing, bounds and a
 losing-source non-leak rule.
 
-- [ ] **Step 2: Observe RED in the Formal main loop**
+- [ ] **Step 2: Observe RED in the Formal main loop and persistence boundary**
 
 Create one Formal fixture per case and assert Verifier B dispatches:
 
@@ -415,13 +493,20 @@ rebuild_k_o02_from_raw_public_and_output_bytes
 ```
 
 The initial test must fail because the main loop routes these runs through
-the generic producer-derived path.
+the generic producer-derived path. A second RED closes the Campaign, proves
+the live Sandbox/snapshot directories no longer exist and then calls the
+real `verify-phase1a-v2`; it must fail because no held
+`raw_case_facts` artifact exists.
 
 - [ ] **Step 3: Implement independent A/B projections**
 
-A and B must not import one another. B reads raw public input and captured
-stdout/stderr/result bytes. It does not consume A observation or predicate
-context as truth.
+A and B must not import one another. Before cleanup, the Host writes the exact
+generation-bound `raw_case_facts` contract from the design into held Formal:
+Base64 channel bytes, normalized bounded workspace inventory, byte counts,
+digests and Case/process/snapshot identities. B reads those persisted bytes
+after cleanup and independently checks Base64, limits, digests and semantics.
+It does not consume A observation or predicate context as truth. The artifact
+is included in Formal Closure, Evidence Manifest and handoff.
 
 - [ ] **Step 4: Add two-sided tamper tests**
 
@@ -518,11 +603,23 @@ Commit message:
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/sandbox_supervisor.py`
 - Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/raw_case_facts_v2.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/verifier/raw_case_facts_b_v2.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/evidence.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/evidence_manifest_v2.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/generation.py`
+- Modify:
   `experiments/generic-harness-benchmark/runner/calibration/evaluator_a.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/verifier/independent_oracle_b.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/verifier/verifier_b.py`
+- Modify successor-staging copy of:
+  `experiments/generic-harness-benchmark/schemas/v2/trial-evidence.schema.json`
 
 - [ ] **Step 1: Add RED exact-inventory tests**
 
@@ -544,15 +641,19 @@ slow-route Broker request fails even if Candidate reports `route=fast`.
 
 - [ ] **Step 3: Implement independent enumeration and main-loop dispatch**
 
-A and B use separate descriptor-relative walkers. B dispatches
-`rebuild_k_c01_from_raw_broker_and_workspace` from the Formal main loop.
-Both normalize the exact inventory; neither accepts seed-only digest or a
-Candidate unchanged flag.
+A and B use separate normalization implementations. A walks the live
+workspace descriptor-relatively before cleanup and persists it through
+`raw_case_facts`; B dispatches
+`rebuild_k_c01_from_raw_broker_and_workspace` from the Formal main loop and
+reconstructs the inventory only from held artifact bytes. Both normalize the
+exact inventory; neither accepts a seed-only digest or Candidate unchanged
+flag.
 
 - [ ] **Step 4: Add two-sided tamper tests**
 
 Mutate producer route/inventory with raw facts fixed and mutate raw inventory
-with producer output fixed. Both must fail.
+with producer output fixed. Both must fail. Close the Campaign and delete its
+live temporary directories before every B replay test.
 
 - [ ] **Step 5: Run focused tests and baseline check**
 
@@ -583,6 +684,14 @@ Commit message:
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/mutations_v2.py`
 - Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/preflight_v2.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/campaign_contracts.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/verifier/campaign_contracts_b.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/evidence.py`
+- Modify:
   `experiments/generic-harness-benchmark/runner/calibration/evaluator_a.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/mutation_campaign_executor.py`
@@ -592,34 +701,41 @@ Commit message:
   `experiments/generic-harness-benchmark/runner/verifier/mutation_observer.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/verifier/verifier_b.py`
+- Modify successor-staging copy of:
+  `experiments/generic-harness-benchmark/schemas/v2/trial-evidence.schema.json`
 
 - [ ] **Step 1: Add RED exact-row-schema tests**
 
-Every producer, profile, executor, observer and B parser must require:
+Every catalog producer, profile, slot/lease compiler, persisted-input writer,
+executor, observer and B parser must require the row contract:
 
 ```text
 mutation_id
 category
 target_task_id
 target_role
-target envelope
-exact_delta
 expected_rejection_code
 ```
 
 Reject missing, extra, unknown task, invalid task and cross-task replay.
-Verify the existing fifty rows preserve their resolved task mapping.
+Verify the existing fifty rows preserve their resolved task mapping. Typed
+baselines and deltas remain in the closed per-vector application registry,
+not in row-level free text.
 
 - [ ] **Step 2: Add RED tests for the thirteen design rows**
 
-Materialize all thirteen rows from the authoritative design table through a
-successor-staging `critical-mutations.json`. For each row:
+Materialize all thirteen rows and builder IDs from the authoritative design
+table through a successor-staging `critical-mutations.json` and closed
+per-vector registry. For every one of all 95 vector applications:
 
-1. build the declared typed baseline envelope;
+1. freeze its typed tag, canonical baseline digest, closed delta object,
+   mutated digest, declared delta count and builder implementation digest;
 2. apply exactly one structural delta;
-3. execute the real public bind/Campaign/Verifier/Attestation seam;
-4. require the registered rejection code;
-5. require the observer to identify the actual changed field.
+3. persist `target_task_id` through catalog, slot, lease, mutation input leaf,
+   execution receipt and B result;
+4. execute the real public bind/Campaign/Verifier/Attestation seam;
+5. require the registered rejection code;
+6. require the observer to identify the actual changed field.
 
 Digest drift without reaching the rejection seam is a failure.
 
@@ -637,6 +753,10 @@ Add only the five target types in the design:
 
 Do not yet claim the premature-Phase1B row complete; Task 64 supplies its
 real entrypoint.
+
+Unknown builder ID, two-field change, missing/extra `target_task_id`,
+catalog/registry disagreement and a valid vector replayed against the wrong
+task must fail independently on A and B.
 
 - [ ] **Step 4: Run focused tests and baseline check**
 
@@ -661,9 +781,13 @@ Commit message:
 - Create:
   `experiments/generic-harness-benchmark/runner/calibration/phase1b_authorization_v2.py`
 - Create:
+  `experiments/generic-harness-benchmark/runner/calibration/attestation_rebuild_review_v2.py`
+- Create:
   `experiments/generic-harness-benchmark/tests/test_attestation_publisher_v2.py`
 - Create:
   `experiments/generic-harness-benchmark/tests/test_phase1b_authorization_v2.py`
+- Create:
+  `experiments/generic-harness-benchmark/tests/test_attestation_rebuild_review_v2.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/cli.py`
 - Modify:
@@ -713,13 +837,27 @@ global_m0=false + no Stage D manifest
 Wire `global-m0-premature-phase1b` to this actual entrypoint and require the
 mutation observer to see the rejected call.
 
-- [ ] **Step 5: Run focused tests and baseline check**
+Add one positive no-side-effect unit case with a valid Stage C second-review
+record and a complete frozen Stage D manifest. It must return authorized
+without launching a model, reserving a slot or writing state. This proves the
+production seam is not an always-reject stub.
+
+- [ ] **Step 5: Add the prefrozen second-review validator**
+
+Implement the exact `attestation_rebuild_review_v2` contract and CLI input
+model before source freeze. Tests pass the seven exact byte inputs from the
+design and cover missing/extra field, same reviewer, handoff/review/result/
+Attestation drift, non-PASS verdict, findings, bad self-digest and reviewer
+statement byte/digest mismatch. `check_phase1b_authorization()` calls this
+same validator.
+
+- [ ] **Step 6: Run focused tests and baseline check**
 
 Run the new tests, mutation executor tests, CLI tests through
 `test_phase1a_v2.py`, and Verifier tests. Then run the common g9 baseline
 command.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Commit**
 
 Commit message:
 `feat(ghb): atomically publish attestation evidence`.
@@ -810,9 +948,14 @@ verify-global-m0-v2
 validate-attestation-rebuild-review-v2
 ```
 
-`verify-global-m0-v2` consumes only handoff root, Review Record and an empty
-Attestation output directory. It reconstructs source offline and never
+`verify-global-m0-v2` consumes only the exact handoff archive, Review Record
+and an empty Attestation output directory. It safely materializes the
+content-addressed logical roots, reconstructs source offline and never
 mutates Formal inputs.
+
+`validate-attestation-rebuild-review-v2` consumes the seven exact byte inputs
+specified in the design and emits a canonical decision; it does not infer or
+locate files by directory convention.
 
 - [ ] **Step 6: Run focused tests and baseline check**
 
@@ -832,6 +975,12 @@ Commit message:
 
 **Files:**
 
+- Create:
+  `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/migration.patch`
+- Create:
+  `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/migration-manifest.json`
+- Create:
+  `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/target-run-evidence.json`
 - Create:
   `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/prefreeze-report.md`
 - Create after review:
@@ -854,19 +1003,43 @@ generation tests. Require:
 - Phase 1B preflight rejects;
 - all g9 baseline bytes remain unchanged.
 
-- [ ] **Step 2: Run static independence checks**
+- [ ] **Step 2: Materialize and verify the exact migration object**
+
+Create a temporary detached checkout from the current full 40-character
+commit. Materialize the complete g10 target tree there and generate:
+
+```text
+migration.patch
+migration-manifest.json
+base_benchmark_tree_digest
+target_benchmark_tree_digest
+changed_paths[path,old_git_mode,old_blob_id,new_git_mode,new_blob_id]
+patch_digest
+```
+
+The patch includes the exact governance revocation registry, generation
+profiles/constants, Authority JSON/YAML, all affected schemas and tests.
+In the active g9 checkout, run the activation tests and record the intended
+RED. In the detached target checkout, run the complete regression, real
+`phase1a-v2`, Verifier B, `167/63/95`, eight raw replays and the 95-vector
+matrix. Persist exact commands, RCs and output digests in
+`target-run-evidence.json`.
+
+- [ ] **Step 3: Run static independence checks**
 
 Assert B modules do not import A task projections, A mutation observers or A
 Gate implementations. Assert no task/category label reaches Candidate-visible
 input.
 
-- [ ] **Step 3: Dispatch the same-scope isolated reviewer**
+- [ ] **Step 4: Dispatch the same-scope isolated reviewer**
 
-The reviewer receives the revised design, plan, original BLOCK review,
-commits 57–65 and prefreeze outputs. It must explicitly close or retain each
-C/H/M finding and inspect real main-loop wiring, not helper existence.
+The reviewer receives the revised design, plan, both BLOCK reviews, commits
+57–65, the exact full 40-character prefreeze commit, migration patch/manifest,
+target checkout tree digest and target-run evidence. It must explicitly close
+or retain every C/H/M and F-01–F-08 finding and inspect real main-loop wiring,
+not helper existence.
 
-- [ ] **Step 4: Apply verdict**
+- [ ] **Step 5: Apply verdict**
 
 - `BLOCK`: add a RED regression for each valid finding, fix before freeze,
   rerun Steps 1–3.
@@ -877,7 +1050,7 @@ patch and target tree digest reviewed in this task. Any other delta
 invalidates the prefreeze result. After Task67 commits that exact patch, no
 benchmark source may change.
 
-- [ ] **Step 5: Commit only evidence/state**
+- [ ] **Step 6: Commit only evidence/state**
 
 Commit message:
 `docs(ghb): close g10 prefreeze review`.
@@ -888,19 +1061,15 @@ Commit message:
 
 **Files:**
 
-- Modify the exact tracked successor data already exercised in staging:
-  `experiments/generic-harness-benchmark/calibration/v2/public-specs/*.json`
-- Modify:
-  `experiments/generic-harness-benchmark/calibration/v2/arm-treatments/*.json`
-- Modify:
-  `experiments/generic-harness-benchmark/calibration/v2/independent-oracles/*.json`
-- Modify:
-  `experiments/generic-harness-benchmark/calibration/v2/critical-mutations.json`
-- Modify:
-  `experiments/generic-harness-benchmark/calibration/v2/trial-crosswalk.yaml`
-- Modify:
-  `experiments/generic-harness-benchmark/schemas/v2/*.schema.json`
-- Modify generation/revocation constants and exact migration tests.
+- Apply without editing:
+  `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/migration.patch`
+- Verify:
+  `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/migration-manifest.json`
+
+The frozen patch already contains every tracked path, including
+`experiments/generic-harness-benchmark/calibration/governance/generation-revocations.json`,
+Authority data, generation profiles/constants, schemas and tests. This task
+does not create or modify tests and does not invent a missing path.
 
 - [ ] **Step 1: Verify clean preconditions**
 
@@ -909,15 +1078,17 @@ Require:
 - Task66 PASS and frozen benchmark digest;
 - common g9 baseline RC=0;
 - no uncommitted benchmark change;
-- tracked g10 target bytes equal the reviewed staging output before
-  activation except for active/stale metadata;
+- current benchmark tree digest equals the frozen base digest;
+- the migration patch/manifest and target-run evidence equal the bytes
+  reviewed in Task 66;
 - no post-review source drift.
 
 - [ ] **Step 2: Apply one mechanical Authority migration**
 
-Use `apply_patch` for the tracked changes. Mark g9 stale with complete
-successor provenance and g10 active. Update all generation-bound constants,
-schemas, profile, cardinality and successor-chain assertions together.
+Apply the frozen patch mechanically after validating every old blob/mode.
+Do not modify it, add a hunk, generate a test or fill a missing constant.
+Require the resulting benchmark tree digest to equal the frozen target digest
+before any commit.
 
 - [ ] **Step 3: Run the migration matrix**
 
@@ -927,13 +1098,14 @@ Require:
 - g9 bounded record still validates historically but fails global M0;
 - mixed generation, stale g9 and unknown g11 fail;
 - all tracked g10 bytes equal reviewed staging bytes;
+- all changed path blobs/modes equal the migration manifest;
 - exact 167/63/95 cardinality compiles;
 - model calls remain zero;
 - common g9 artifact baseline remains unchanged.
 
 - [ ] **Step 4: Commit atomically**
 
-Commit message:
+Commit the exact patch result only. Commit message:
 `fix(ghb): migrate global m0 suite to g10`.
 
 Record the implementation commit. From this point, any benchmark-source
@@ -1074,7 +1246,7 @@ Run:
 
 ```text
 verify-global-m0-v2
-  --handoff-root <held-handoff>
+  --handoff-archive <held-handoff-archive>
   --review-record <global-review-record>
   --attestation-output-directory <empty-sink>
 ```
@@ -1092,15 +1264,18 @@ allowed.
 
 - [ ] **Step 2: Dispatch a second fresh isolated reviewer**
 
-The second reviewer receives the unchanged handoff, first Review Record,
+The second reviewer receives the unchanged handoff archive, first Review Record,
 first result and first Attestation. It reruns the command into a different
 empty sink and requires byte-identical result and Attestation.
 
 - [ ] **Step 3: Produce and validate the canonical closure record**
 
-Require exact schema, unequal non-empty reviewer identities, equal first and
-rebuild result/Attestation digests, exact handoff/review bindings, PASS and
-no unresolved finding. A Markdown statement alone is insufficient.
+Run the already frozen `validate-attestation-rebuild-review-v2` command with
+the handoff archive, Review Record, first result/Attestation, rebuild
+result/Attestation and reviewer independence statement bytes. Require exact
+schema, unequal non-empty reviewer identities, equal result/Attestation
+digests, exact handoff/review bindings, PASS, matching statement digest and
+no unresolved finding. Task 70 must not add validator code or tests.
 
 - [ ] **Step 4: Run final Stage C verification**
 
@@ -1141,7 +1316,7 @@ requires a separate reviewed Stage D plan.
 | C-06 atomic Attestation commit | 64 |
 | H-01 g9 baseline before writes | 57, every task through 68 |
 | H-02 source-complete deterministic handoff | 58, 68 |
-| H-03 machine-verifiable second review | 70 |
+| H-03 machine-verifiable second review | 64, 65, 70 |
 | H-04 K-C01 exact workspace | 62 |
 | H-05 `target_task_id` all consumers | 63 |
 | M-01 generation-shaped result migration | 65, 67 |

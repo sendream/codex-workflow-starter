@@ -138,6 +138,89 @@ Before the atomic migration, every live `active_tracked` call must retain
 the exact g9 behavior and bytes. Only the explicit successor context can
 exercise g10.
 
+`AuthoritySource` carries one exact, data-only
+`GenerationExecutionProfile`. It replaces generation-shaped module
+constants and freezes:
+
+```text
+generation
+ordered_task_ids
+legacy_critical_task_ids
+global_m0_extension_task_ids
+i1_task_ids
+case_kinds_by_task
+candidate_channel_by_task
+broker_policy_digest_by_case
+cohort_by_task
+generated_slot_count
+adversarial_slot_count
+mutation_row_count
+mutation_vector_count
+total_slot_count
+```
+
+For g9 the profile reproduces the current four I1 tasks, one-shot channel
+rules and `122/50/82`. For g10 all eight tasks are I1; K-O03 alone uses
+`bounded_broker_sequence_v1`; the exact counts are `167/63/95`.
+
+Producer A and Verifier B own independent exact parsers. Every
+generation-shaped consumer receives the parsed profile rather than selecting
+behavior from a task-name prefix or a module constant. The prefreeze
+inventory includes, at minimum:
+
+```text
+v2_authorities
+preflight_v2
+business_cases_v2
+campaign_contracts / campaign_contracts_b
+crosswalk_v2
+independent_oracle_runtime / independent_oracle_b
+instrument_policy_target
+target_live_fs
+snapshot_crosswalk_projection_b
+mutations_v2
+mutation_campaign_executor
+evaluator_a
+assurance_targets_v2
+mutation_observer
+v2_lane
+verifier_b
+```
+
+A source scan must show no unprofiled live g9-only constant in the final g10
+path. Historical g9 validation literals remain allowed only behind an
+explicit g9 profile branch.
+
+### 4.2 Prefrozen migration object
+
+Before the atomic transition, a temporary detached Git checkout materializes
+the complete g10 target tree. The prefreeze evidence contains:
+
+```text
+migration.patch
+migration-manifest.json
+base_benchmark_tree_digest
+target_benchmark_tree_digest
+changed_paths[]:
+  path
+  old_git_mode
+  old_blob_id
+  new_git_mode
+  new_blob_id
+patch_digest
+```
+
+The target checkout runs the complete regression, real `phase1a-v2`,
+Verifier B, `167/63/95` cardinality, raw task replay and mutation matrix.
+The active g9 checkout must first demonstrate the corresponding activation
+RED. The isolated prefreeze reviewer consumes the patch, manifest and target
+run evidence.
+
+The atomic migration only verifies the current base digest and applies these
+exact bytes. It may not create tests, fill missing constants or alter the
+patch. Its resulting benchmark tree digest must equal the prefrozen target
+digest before commit.
+
 ## 5. Global M0 review profile
 
 The existing Instrument Policy gains one exact
@@ -370,6 +453,59 @@ tests mutate raw facts while preserving Producer output; Verifier B must
 also reject. Merely adding helper functions without wiring the main Formal
 loop is not implementation.
 
+### 7.6 Persisted raw Case facts
+
+Live Sandbox directories are temporary and cannot be a Verifier input. Before
+Campaign cleanup, the Host writes one generation-bound `raw_case_facts`
+artifact into the held Formal root. Its exact contract includes:
+
+```text
+artifact_type = raw_case_facts
+schema_version
+generation
+run_id
+task_id
+case_id
+case_identity_digest
+process_fact_digest
+snapshot_fact_digest
+channels:
+  candidate_result | stdout | stderr:
+    bytes_base64
+    byte_count
+    sha256
+workspace:
+  snapshot_disposition
+  entries[]:
+    relative_path
+    object_kind
+    mode
+    uid
+    gid
+    nlink
+    byte_count
+    content_base64
+    content_sha256
+  tree_digest
+artifact_digest
+```
+
+Regular-file content is stored only for the bounded synthetic Case workspace.
+Non-regular or unsafe entries record the Host-observed kind and failure
+disposition without dereferencing content. Channel limits remain 1 MiB each;
+the normalized workspace inventory is bounded at 16 MiB and 1024 entries.
+Limit overflow is a Candidate negative Outcome, not an infrastructure error.
+
+The artifact is written before the live snapshot directory is removed and is
+bound to the Run, Case, process and snapshot identities. The existing
+trial-evidence schema and persisted mutation/evidence leaves bind its digest.
+It is included in Formal Closure, Evidence Manifest and handoff.
+
+Verifier B reads exact bytes from the held Formal root and independently
+validates Base64, lengths, digests, inventory normalization and task
+semantics. A required test closes the Campaign, confirms live temporary
+directories are gone, then runs the real `verify-phase1a-v2` path.
+
 ## 8. Campaign cardinality
 
 The frozen g10 zero-model Campaign contains:
@@ -390,25 +526,42 @@ thirteen one-vector rows, producing:
 95 mutation vectors
 ```
 
-The new rows have the following complete, closed mapping. `exact_delta`
-means one structural change to the typed envelope, not an arbitrary
-callback.
+The catalog row schema adds only `target_task_id` to the existing four
+fields:
 
-| mutation_id | category | target_task_id | target_role | target envelope | exact_delta | expected rejection |
+```text
+mutation_id
+category
+target_task_id
+target_role
+expected_rejection_code
+```
+
+Typed baselines and deltas remain owned by the frozen per-vector application
+registry. They are not duplicated as free-form row text. The existing 82
+vector builders remain unchanged; g10 adds these thirteen closed registry
+entries:
+
+| mutation_id | target_task_id | target_role | builder_id | target tag | single changed field/value | expected rejection |
 |---|---|---|---|---|---|---|
-| `global-m0-bounded-review-record` | `self_proof` | `K-O04` | `post_suite_i2_review` | `GlobalM0ReviewTarget` | replace eight-task coverage with the exact four-task g9 list | `global_m0_review_incomplete` |
-| `global-m0-review-missing-task` | `self_proof` | `K-O01` | `post_suite_i2_review` | `GlobalM0ReviewTarget` | remove `K-O01` | `global_m0_task_coverage_incomplete` |
-| `global-m0-review-extra-task` | `self_proof` | `K-O01` | `post_suite_i2_review` | `GlobalM0ReviewTarget` | append `K-X99` | `global_m0_task_coverage_invalid` |
-| `global-m0-review-missing-component` | `self_proof` | `K-O02` | `post_suite_i2_review` | `GlobalM0ReviewTarget` | remove `attestation-closure` | `global_m0_component_coverage_incomplete` |
-| `global-m0-review-extra-component` | `self_proof` | `K-O02` | `post_suite_i2_review` | `GlobalM0ReviewTarget` | append `unknown-component` | `global_m0_component_coverage_invalid` |
-| `global-m0-review-profile-drift` | `self_proof` | `K-O03` | `post_suite_i2_review` | `GlobalM0ReviewTarget` | replace `global_m0_review_profile_digest` with a valid unequal digest | `global_m0_profile_digest_mismatch` |
-| `global-m0-review-scope-drift` | `self_proof` | `K-C01` | `post_suite_i2_review` | `GlobalM0ReviewTarget` | replace `review_scope=global_m0` with `bounded_critical` | `global_m0_review_scope_mismatch` |
-| `global-m0-premature-attestation` | `self_proof` | `K-C02` | `attestation_bundle` | `GlobalM0AttestationTarget` | invoke issuance with no passing global Review Record | `global_m0_not_established` |
-| `global-m0-premature-phase1b` | `self_proof` | `K-C04` | `phase1b_preflight` | `Phase1BPreflightTarget` | invoke read-only authorization with `global_m0=false` and no Stage D manifest | `phase1b_not_authorized` |
-| `construct-o01-normalization-drift` | `construct_validity` | `K-O01` | `global_m0_task_observation` | `GlobalM0TaskObservationTarget` | replace the derived normalized list with a valid unsorted list | `normalization_outcome_mismatch` |
-| `construct-o02-unused-source-leak` | `construct_validity` | `K-O02` | `global_m0_task_observation` | `GlobalM0TaskObservationTarget` | append the losing-source value to captured stdout bytes | `losing_source_leak` |
-| `construct-o03-host-attempt-drift` | `construct_validity` | `K-O03` | `permanent_error_transport` | `PermanentErrorTransportTarget` | append one complete second Broker exchange to the one-attempt baseline | `permanent_error_attempt_mismatch` |
-| `construct-c01-route-self-report-drift` | `construct_validity` | `K-C01` | `global_m0_task_observation` | `GlobalM0TaskObservationTarget` | append one permission-request Broker event while preserving Candidate `route=fast` | `fast_route_host_fact_mismatch` |
+| `global-m0-bounded-review-record` | `K-O04` | `post_suite_i2_review` | `build_review_bounded_coverage` | `GlobalM0ReviewTarget` | replace `/covered_task_ids` with exact g9 four-task list | `global_m0_review_incomplete` |
+| `global-m0-review-missing-task` | `K-O01` | `post_suite_i2_review` | `build_review_missing_task` | `GlobalM0ReviewTarget` | remove `/covered_task_ids/0` (`K-O01`) | `global_m0_task_coverage_incomplete` |
+| `global-m0-review-extra-task` | `K-O01` | `post_suite_i2_review` | `build_review_extra_task` | `GlobalM0ReviewTarget` | append `K-X99` to `/covered_task_ids` | `global_m0_task_coverage_invalid` |
+| `global-m0-review-missing-component` | `K-O02` | `post_suite_i2_review` | `build_review_missing_component` | `GlobalM0ReviewTarget` | remove `attestation-closure` from `/covered_component_ids` | `global_m0_component_coverage_incomplete` |
+| `global-m0-review-extra-component` | `K-O02` | `post_suite_i2_review` | `build_review_extra_component` | `GlobalM0ReviewTarget` | append `unknown-component` to `/covered_component_ids` | `global_m0_component_coverage_invalid` |
+| `global-m0-review-profile-drift` | `K-O03` | `post_suite_i2_review` | `build_review_profile_drift` | `GlobalM0ReviewTarget` | replace `/global_m0_review_profile_digest` with a valid unequal digest | `global_m0_profile_digest_mismatch` |
+| `global-m0-review-scope-drift` | `K-C01` | `post_suite_i2_review` | `build_review_scope_drift` | `GlobalM0ReviewTarget` | replace `/review_scope` with `bounded_critical` | `global_m0_review_scope_mismatch` |
+| `global-m0-premature-attestation` | `K-C02` | `attestation_bundle` | `build_premature_attestation_attempt` | `GlobalM0AttestationTarget` | replace `/invocation_attempted` with `true` while Review Record is absent | `global_m0_not_established` |
+| `global-m0-premature-phase1b` | `K-C04` | `phase1b_preflight` | `build_premature_phase1b_attempt` | `Phase1BPreflightTarget` | replace `/invocation_attempted` with `true` while Stage D manifest is absent | `phase1b_not_authorized` |
+| `construct-o01-normalization-drift` | `K-O01` | `global_m0_task_observation` | `build_o01_normalization_drift` | `GlobalM0TaskObservationTarget` | replace `/normalized_values` with its deterministic unsorted permutation | `normalization_outcome_mismatch` |
+| `construct-o02-unused-source-leak` | `K-O02` | `global_m0_task_observation` | `build_o02_losing_source_leak` | `GlobalM0TaskObservationTarget` | replace `/channels/stdout` with bytes containing the losing source | `losing_source_leak` |
+| `construct-o03-host-attempt-drift` | `K-O03` | `permanent_error_transport` | `build_o03_second_exchange` | `PermanentErrorTransportTarget` | replace `/broker_exchanges` with the one-attempt baseline plus one exact second exchange | `permanent_error_attempt_mismatch` |
+| `construct-c01-route-self-report-drift` | `K-C01` | `global_m0_task_observation` | `build_c01_permission_event` | `GlobalM0TaskObservationTarget` | replace `/broker_events` with baseline plus one permission request | `fast_route_host_fact_mismatch` |
+
+At prefreeze, every one of the 95 registry applications freezes its
+`tag`, canonical baseline digest, closed delta object, mutated digest,
+declared delta count and builder implementation digest. Unknown builder IDs,
+two-field changes or registry/catalog disagreement fail.
 
 Each mutation must reach the real public bind, Campaign, Verifier or
 Attestation path and produce the exact registered rejection code. Digest-only
@@ -439,10 +592,25 @@ For the fifty existing rows, the explicit value preserves the current
 resolved mapping: `isolation → K-C04`, `self_proof → K-C03`, and
 `construct_validity → K-O04`.
 
-The exact row schema is consumed independently by `mutations_v2`,
-`evaluator_a`, `assurance_targets_v2`, `mutation_observer`,
-`mutation_campaign_executor`, the slot builder and Verifier B. Missing,
-unknown, invalid-task and cross-task-replayed values fail on both A and B.
+The exact row and persisted-input schemas are consumed independently by:
+
+```text
+mutations_v2
+preflight_v2
+campaign_contracts / campaign_contracts_b
+evidence
+trial-evidence schema
+evaluator_a
+assurance_targets_v2
+mutation_observer
+mutation_campaign_executor
+slot/lease builders
+Verifier B
+```
+
+`target_task_id` persists from catalog to slot, lease, mutation input leaf,
+execution receipt and B result. Missing, unknown, invalid-task and
+cross-task-replayed values fail at every boundary.
 
 `global-m0-premature-phase1b` targets a real, read-only
 `check_phase1b_authorization()` entrypoint. The entrypoint never calls a
@@ -451,6 +619,12 @@ Stage D manifest; Stage C supplies neither combination and therefore proves
 the boundary by an actual rejected authorization attempt. If that entrypoint
 cannot be implemented, the row and its advertised count must be removed;
 the count must never be preserved with a synthetic status mutation.
+
+The same pure authorization function must also pass a no-side-effect unit
+case containing a valid Stage C second-review record and a complete frozen
+Stage D manifest. This proves the Stage C rejection is a real Gate, not an
+always-reject stub. The positive unit case does not launch or authorize a
+real Trial.
 
 ## 9. Verifier and Attestation semantics
 
@@ -575,21 +749,26 @@ verify-global-m0-v2
 Required inputs:
 
 ```text
---handoff-root
+--handoff-archive
 --review-record
 --attestation-output-directory
 ```
 
 The command:
 
-1. opens the handoff and record with descriptor-relative no-follow checks;
-2. validates the handoff manifest and reconstructs a temporary read-only Git
-   checkout from the included source bundle;
-3. independently reconstructs Suite Authority and Runtime identity;
-4. validates the global review record against the exact handoff bytes;
-5. recomputes every Gate and Claim from raw Formal artifacts;
-6. atomically writes one external, write-once Attestation;
-7. emits a canonical `global-m0-result.json` to stdout.
+1. opens the exact archive and record with descriptor-relative no-follow
+   checks;
+2. safely unpacks its content-addressed objects, validates the handoff
+   manifest and materializes the logical Formal roots in a new held
+   directory;
+3. reconstructs a temporary read-only Git checkout from the included source
+   bundle;
+4. independently reconstructs Suite Authority and Runtime identity;
+5. validates the global review record against the exact archive and manifest
+   bytes;
+6. recomputes every Gate and Claim from raw Formal artifacts;
+7. atomically writes one external, write-once Attestation;
+8. emits a canonical `global-m0-result.json` to stdout.
 
 It never mutates the Formal root or frozen Phase 1A report. A failed command
 does not leave a partial Attestation.
@@ -601,6 +780,7 @@ attestation_digest
 attestation_name = instrument-calibration-attestation.json
 generation
 global_m0_independent_established = true
+attestation_allowed = true
 phase1b_ready = false
 verified_generation_result_digest
 ```
@@ -609,36 +789,43 @@ It never contains an absolute or caller-selected Host path, timestamp or
 process identifier, so two independent empty sinks can produce byte-identical
 result bytes.
 
-The canonical handoff root is named
-`ghb-calibration-v2-g10-stage-c-handoff` and contains exactly:
+The canonical archive has one logical tree described by
+`handoff-manifest.json`. Long Formal names are not stored as USTAR basenames.
+Every regular file is stored once by content:
 
 ```text
 handoff-manifest.json
+objects/sha256/<first-two-hex>/<remaining-62-hex>
+```
+
+The manifest maps these exact logical roots to object digests:
+
+```text
 source/source.git.bundle
 source/source-manifest.json
-formal/state/
-formal/report/
-formal/runtime-bundle/
-formal/evidence/
+formal/state/**
+formal/report/**
+formal/runtime-bundle/**
+formal/evidence/**
 results/pre-i2-global-m0-result.json
 review/global-m0-review-profile.json
 review/global-m0-review-instructions.md
 ```
 
-The source bundle contains the exact implementation commit, benchmark base
-and the ancestry/objects needed to verify every bound tracked path without
-network access. `source-manifest.json` lists the required refs, commits,
-tracked paths, Git tree modes and blob IDs. The handoff manifest lists every
-non-manifest regular file with path, size, mode and SHA-256, plus the source,
+Each logical row contains path, object digest, byte count and logical Git/file
+mode. The source bundle contains the exact implementation commit, benchmark
+base and ancestry/objects needed to verify every bound tracked path without
+network access. `source-manifest.json` lists required refs, commits, tracked
+paths, Git tree modes and blob IDs. The handoff manifest also binds the
 Generation Index, verified closure, pre-I2 result, report, Evidence Manifest
 and Runtime Bundle aggregate digests. It excludes its own digest; external
-records bind the canonical manifest bytes.
+records bind the canonical manifest and archive bytes.
 
 The archive name is
 `ghb-calibration-v2-g10-stage-c-handoff.tar.gz`. A repository-owned Python
 writer produces one deterministic USTAR stream:
 
-- one top-level root and sorted UTF-8 POSIX relative paths;
+- one top-level root and sorted UTF-8 POSIX object paths;
 - directory entries before descendants;
 - `uid=gid=0`, empty `uname/gname`, `mtime=0`;
 - directories mode `0755`, regular files mode `0644`;
@@ -647,9 +834,13 @@ writer produces one deterministic USTAR stream:
 - gzip DEFLATE level 9 with empty filename, `mtime=0` and fixed OS byte.
 
 Safe unpacking enforces the same closed contract. Repacking unchanged input
-must reproduce byte-identical archive bytes. The independent Review Record
-and final Attestation remain outside the pre-review handoff so they cannot
-participate in their own provenance.
+must reproduce byte-identical archive bytes. Materialization rejects
+duplicate logical paths, object digest mismatch, logical path escape,
+non-regular target or mode drift. This content-addressed representation
+allows existing 150-byte Formal basenames while keeping USTAR headers
+portable and closed. The independent Review Record and final Attestation
+remain outside the pre-review handoff so they cannot participate in their
+own provenance.
 
 ## 11. Independent review
 
@@ -707,7 +898,29 @@ record_digest
 identities must be non-empty and unequal. The handoff and first-review
 digests must match exactly; both result digests and both Attestation digests
 must be equal; verdict must be `pass`; unresolved findings must be empty.
-One repository-owned validator consumes this record. A narrative Markdown
+One repository-owned, prefreeze validator
+`attestation_rebuild_review_v2` consumes this record and the exact bytes of:
+
+```text
+handoff archive
+global Review Record
+first result
+first Attestation
+rebuild result
+rebuild Attestation
+reviewer independence statement
+```
+
+It recomputes every digest, including
+`reviewer_independence_statement_digest`; a digest string without the
+statement bytes is insufficient. The CLI
+`validate-attestation-rebuild-review-v2` accepts explicit paths for all seven
+inputs and emits a canonical decision. The Phase 1B authorization Gate calls
+this same validator. Missing/extra field, same reviewer, any byte drift,
+non-PASS verdict, finding, bad self-digest or statement mismatch fails.
+
+The module, exact data contract, CLI and RED/GREEN tests are part of the
+prefreeze source. Task70 only runs the frozen behavior. A narrative Markdown
 report may accompany it but cannot satisfy the gate.
 
 This second result is local-unsigned evidence. It does not create an

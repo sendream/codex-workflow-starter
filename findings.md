@@ -128,6 +128,7 @@
 | P-F55 | g9 权威证据严格收敛为四个 purpose，失败/定向日志位于 superseded/supporting；Manifest 和 deterministic handoff 可重建。 | manifest `sha256:5396e109...b2d8`；2205 entries/13,978,091 bytes archive `sha256:2597ab0b...cdab` | ready for isolated I2 review |
 | P-F56 | Task56 reviewer 新鲜 Formal rebuild RC=0，Critical 12 accepted/26 rejected，Evidence 8/8 rejected，A/B 实现独立性与审前/审后完整性均通过。 | `docs/evidence/20260731-ghb-g9-i2-isolated-review.md` | Critical Oracle I2 pass；global M0 remains false |
 | P-F57 | Stage C 首次实施计划预审发现 6 Critical、5 High、2 Medium；核心是临时 g10 未走真实 Authority 路径、K-O03 与单交换 Broker 冲突、四个新增 Task 未接入 B 原始重建、Mutation seam 不完整、Review 未绑定实际 Formal/handoff、Attestation 非原子，以及 g9 baseline/handoff/双审/schema/失败分类闭包缺口。 | `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/pre-review.md` | BLOCK retained；规格已修订，生产实现尚未开始，等待计划重写和隔离复审 |
+| P-F58 | Stage C 第一次复审仍为 BLOCK（5 Critical、3 High）：successor staging 未覆盖完整真实主路径；95-vector schema/消费者不闭合；raw output/workspace bytes 未持久化；migration patch 未在 freeze 前生成运行；USTAR 无法表示真实长 basename；second-review validator 未冻结；result shape 冲突；请求 SHA 不存在。 | `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/pre-review-rereview.md` | BLOCK retained；第二版规格与计划已按 F-01–F-08 重写，benchmark 生产代码仍未开始 |
 
 ## Decisions
 

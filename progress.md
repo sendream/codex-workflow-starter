@@ -1,5 +1,21 @@
 # Progress
 
+## 2026-07-31 Stage C Global-M0 Second Plan Revision
+
+- Stage C 第一次隔离复审保持 `BLOCK`：5 Critical、3 High，报告固定在
+  `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/pre-review-rereview.md`。
+- 第二版规格和 Task57–70 计划现统一要求：
+  `GenerationExecutionProfile` 驱动全部 generation 消费者；
+  Campaign cleanup 前持久化 `raw_case_facts`；63-row/95-vector closed
+  registry 将 `target_task_id` 贯穿到 B；content-addressed USTAR handoff；
+  freeze 前生成并运行 exact migration patch/target tree；freeze 前实现双审
+  validator；final CLI 唯一包含 `attestation_allowed`。
+- Task67 只能机械应用 Task66 已审核 patch，不得首次添加测试或修补源码；
+  Task70 只能运行已冻结的 second-review validator。
+- 当前仍未修改 benchmark 生产代码。global M0=false、
+  Attestation=false、Phase 1B blocked。下一步是把纯设计/计划字节提交到
+  一个可解析的完整 SHA 并进行同范围隔离复审；PASS 前不得开始 Task57。
+
 ## 2026-07-31 Stage C Global-M0 Pre-review Revision
 
 - g9 Task56 bounded Critical Oracle I2 remains immutable and valid only for
