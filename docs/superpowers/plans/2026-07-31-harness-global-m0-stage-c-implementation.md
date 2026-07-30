@@ -259,7 +259,12 @@ parsed profile. g10 freezes 1536 root entries, 536870912 total bytes and
 4194304 single-artifact bytes; g9 retains
 1024/268435456/4194304. Capacity uses the complete canonical artifact ledger,
 including `raw_case_facts`, and must derive 1418 entries. The profile also
-freezes the exact maximum raw-fact witness size at 1633933 canonical bytes.
+freezes the exact maximum raw-fact witness size at 1633805 canonical bytes.
+The g10 semantic cap map contains
+`raw_case_facts=2097152` and
+`workspace_capture_failure_fact=131072`; complete and workspace-failure
+capture leaves are mutually exclusive, so the new failure role does not add
+an entry to the 1418 ledger.
 
 `stage_c_successor_authority.py` may materialize a temporary successor tree
 from declared data, but it must call the real loaders and cannot implement a
@@ -486,17 +491,25 @@ Commit message:
 - Create:
   `experiments/generic-harness-benchmark/runner/verifier/raw_case_facts_b_v2.py`
 - Create:
+  `experiments/generic-harness-benchmark/runner/calibration/workspace_observation_v2.py`
+- Create:
+  `experiments/generic-harness-benchmark/runner/verifier/workspace_observation_b_v2.py`
+- Create:
   `experiments/generic-harness-benchmark/tests/test_global_m0_outcome_cases_v2.py`
 - Create:
   `experiments/generic-harness-benchmark/tests/test_global_m0_raw_replay_b_v2.py`
 - Create:
   `experiments/generic-harness-benchmark/tests/test_raw_case_facts_v2.py`
+- Create:
+  `experiments/generic-harness-benchmark/tests/test_workspace_observation_failure_v2.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/business_cases_v2.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/sandbox_supervisor.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/evidence.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/snapshot.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/evidence_manifest_v2.py`
 - Modify:
@@ -555,7 +568,12 @@ real `verify-phase1a-v2`; it must fail because no held
 `raw_case_facts` artifact exists. A third RED proves the current
 `_leaf_semantic_role()`/Verifier dispatch rejects the frozen
 `raw_case_facts` outer identity rather than silently accepting it as an
-observational leaf.
+observational leaf. A fourth RED creates, through a real live Case, each of
+symlink, hardlink, FIFO, socket, device, mount-crossing, invalid-UTF-8 and
+path/depth/entry/content overflow plus parent-rename/recheck failure. The
+existing strict Snapshot exception must be
+observed to abort before `v2_lane`; this is the production defect to fix, not
+an expected test error.
 
 - [ ] **Step 3: Implement independent A/B projections**
 
@@ -572,24 +590,45 @@ inner record_type=raw_case_facts
 
 It is not an observational leaf. `semantic_role` selects the exact cap but is
 not added to the Formal wrapper. The Run Index entry reference binds the outer
-bytes; inner process/snapshot digests bind the existing leaves and Case
-identity is independently recomputed. Assurance-target validation must reject
-the artifact as a leaf. The inner object uses the exact complete/failure
-discriminated union, reason-code precedence, content prohibitions and
-self-excluding digest from the design.
+bytes; inner process digest binds the process leaf. Its snapshot digest binds
+exactly one workspace-capture leaf: normal `workspace-snapshot` for complete
+or channel-only overflow, or `workspace-observation-failure` for a
+workspace-related failure. These forms are mutually exclusive and therefore
+do not change the 1418-entry ledger. Case identity is independently
+recomputed. Assurance-target validation must reject the artifact as a leaf.
+The inner object uses the exact complete/failure discriminated union,
+reason-code precedence, content prohibitions and self-excluding digest from
+the design.
 B reads those persisted bytes after cleanup and independently checks Base64,
 limits, digests and semantics. It does not consume A observation or predicate
 context as truth. Missing, duplicate, wrong-ID, wrong-role, wrong
 semantic-role and leaf-shaped records fail. The artifact is included in both
 Formal Closures, Evidence Manifest and both Stage-C handoff implementations.
 
+Implement the bounded Host observer before the strict Snapshot. It enumerates
+raw names descriptor-relatively, counts both parent directories and regular
+files, stops at the exact decision bounds, never dereferences an unsafe
+object and emits the frozen observation journal. Extend the Case return type
+with `BusinessCaseCaptureFailure`: source-owned workspace failures cleanly
+close the Session, issue one Host-owned
+`workspace-observation-failure` leaf, return to the real `v2_lane`, publish
+one raw failure and Crosswalk Candidate-negative decision, then seal without
+closing the Campaign or requesting replacement. Destination/staging/Host I/O
+failures remain infra-invalid. Both A and B independently enforce the exact
+reason/disposition table, raw-byte path ordering and entry universe.
+Extend `SnapshotError` with the frozen `source|host` domain and offending-path
+context, then test every row of the design's Snapshot compatibility table;
+unknown/unmapped reasons fail closed rather than choosing a default.
+
 Add independent A/B capacity-witness tests for the exact
 `131072/131072/131072` channel bounds, 786432 workspace-content bound, 128
-entry bound, 256-byte path bound and 2097152 canonical semantic cap. Generate
-the frozen witness literals from the design and require exactly 1633933
+entry bound, 255-byte path bound and 2097152 canonical semantic cap. Generate
+the frozen witness literals from the design and require exactly 1633805
 canonical bytes on both sides. Test every one-byte overflow, every unsafe
-object kind, one multi-overflow precedence case, unknown key/reason, digest
-self-inclusion and partial-content injection. Overflow must persist the exact
+object kind, invalid UTF-8, parent rename/recheck, one multi-overflow
+precedence case, unknown key/reason/disposition, digest self-inclusion and
+partial-content injection. Include raw-byte-name, nested-directory,
+empty-directory, depth-33 and 129th-entry fixtures. Overflow must persist the exact
 small failure union and become a Candidate negative Outcome.
 
 One end-to-end test must execute a real I1 adversarial slot, construct the
@@ -598,7 +637,11 @@ maximum witness while the snapshot exists, publish it through
 Formal Closures, rebuild Evidence Manifest and handoff, then pass the real
 `verify-phase1a-v2`. A second end-to-end run follows the same
 execute→publish→seal→cleanup→verify path with a selected overflow failure
-variant. Neither test may call the raw-fact publisher directly as a shortcut.
+variant. A third table-driven end-to-end run covers every source-owned
+workspace failure above and proves exactly one mandatory workspace leaf join,
+no partial content, Candidate-negative inclusion, no replacement and a
+Campaign that remains usable for its next slot. Neither test may call the
+raw-fact publisher directly as a shortcut.
 
 - [ ] **Step 4: Add two-sided tamper tests**
 
@@ -1106,8 +1149,9 @@ generation tests. Require:
   those two exact roots and rejects swapped limits, 1537 entries and
   cross-generation semantic caps;
 - maximum conforming `raw_case_facts` publishes, seals and replays after
-  cleanup at exactly 1633933 canonical bytes, while each
-  one-byte/channel/workspace/entry overflow and unsafe-object branch selects
+  cleanup at exactly 1633805 canonical bytes, while each
+  one-byte/channel/workspace/entry overflow, unsafe-object, invalid-UTF-8 and
+  unstable-source branch selects
   the exact no-partial-content failure union and becomes a Candidate negative
   Outcome;
 - real `v2_lane` execution publishes exactly one non-leaf
@@ -1455,7 +1499,7 @@ Stage C is complete only when current evidence proves:
 - both independent Formal Closure implementations consume generation limits
   from their own profile parser and the public B path proves
   g9=985/1024, g10=1418/1536 and all cross-generation limit swaps fail;
-- the raw-fact maximum witness is exactly 1633933 canonical bytes, and its
+- the raw-fact maximum witness is exactly 1633805 canonical bytes, and its
   complete/failure union, precedence, content prohibitions, outer identity
   and execute→publish→seal→cleanup→verify lifecycle are mechanically tested;
 - all mutation rows bind an exact task and reach the registered rejection;

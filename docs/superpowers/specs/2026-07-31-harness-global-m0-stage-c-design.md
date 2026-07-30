@@ -197,7 +197,7 @@ average. The preflight record freezes the exact calculated total and largest
 artifact sizes. A profile is invalid unless `root_entries=1418`, remaining
 entries are 118, total bytes fit 536870912 and the largest artifact fits
 4194304. g9 continues to require its existing `985/1024` result. The g10
-maximum conforming `raw_case_facts` witness is exactly 1633933 canonical
+maximum conforming `raw_case_facts` witness is exactly 1633805 canonical
 bytes, including the trailing LF emitted by
 `shared.canonical.canonical_bytes()`; that value is carried by
 `raw_case_facts_maximum_witness_bytes`.
@@ -517,13 +517,79 @@ inner record_type = raw_case_facts
 It is not an observational leaf and cannot satisfy an Assurance target by
 itself. `semantic_role` is the cap-selection argument to the sole publisher;
 it is not a new Formal-wrapper field. The Run Index entry reference binds the
-outer artifact bytes and content digest. The inner
-`process_fact_digest`/`snapshot_fact_digest` must equal the corresponding
-existing observational-leaf digests, and `case_identity_digest` is recomputed
-from the frozen Case identity. No second leaf binds `artifact_digest`, which
-would add an unbudgeted entry and create a circular self-reference. Verifier B
-requires exactly one such artifact for every applicable run and rejects
+outer artifact bytes and content digest. `process_fact_digest` must equal the
+existing process observational-leaf digest. `snapshot_fact_digest` is the
+digest of exactly one mutually exclusive Host workspace-capture leaf: a
+normal `workspace-snapshot` leaf when the bounded observation and strict
+Snapshot both complete, or the `workspace-observation-failure` leaf defined
+below when a workspace failure prevents a safe Snapshot. Channel-only
+overflow continues to bind the normal safe Snapshot.
+`case_identity_digest` is recomputed from the frozen Case identity. No second
+leaf binds `artifact_digest`, which would add an unbudgeted entry and create a
+circular self-reference. Verifier B requires exactly one such artifact and
+one eligible workspace-capture leaf for every applicable run and rejects
 missing, duplicate, mistyped or observational-leaf forms.
+
+The failure-capable capture does not weaken `snapshot_workspace()`. Before
+calling that strict copier, `business_cases_v2` asks a new
+descriptor-relative Host observer to enumerate the live workspace under the
+raw-fact limits. The observer never follows an unsafe entry and returns one
+bounded, data-only journal. If it selects a workspace failure, the strict
+copier is not called. After the Session clean-close contract is satisfied,
+Evidence issues exactly one Host-owned observational leaf with:
+
+```text
+leaf_kind = host_captured_bytes
+role = workspace-observation-failure
+media_type = application/vnd.ghb.workspace-observation-failure+json
+payload exact keys:
+  identity
+  materialized_input_digest
+  namespace_id
+  process_binding_digest
+  observation:
+    snapshot_disposition
+    entry_count
+    regular_content_byte_count
+    entries
+    workspace_observation_sha256
+    failure_reason_code
+    first_offending_path_sha256
+    first_offending_object_kind
+```
+
+The leaf contains no file content or partial Snapshot. Its observation is the
+same exact bounded digest domain used by the raw failure record. The leaf
+replaces, rather than supplements, the normal `workspace-snapshot` leaf, so
+the 1418-entry capacity ledger does not change. The Formal semantic role is
+`workspace_capture_failure_fact`; both A and B cap it at 131072 canonical
+bytes. Publishing both workspace leaf forms, neither form, a failure leaf for
+a complete workspace, or a safe Snapshot for a workspace-related failure is
+an exact rejection.
+
+`execute_business_case()` therefore returns an exact result union rather than
+raising on a source-owned workspace capture failure:
+
+```text
+BusinessCaseResult
+  -> normal Gate/Oracle path with workspace-snapshot
+BusinessCaseCaptureFailure
+  -> clean-close process/materialized/channel leaves
+  -> exactly one workspace-observation-failure leaf
+  -> no Oracle success, no evaluator-success Candidate
+```
+
+Only Candidate-controlled source failures enter the second branch. A strict
+Snapshot error caused by source mount crossing, unsafe source type, invalid
+UTF-8, source binding/recheck drift or a raw workspace limit maps to the
+exact workspace reason above. Snapshot destination, staging, Host descriptor
+or Formal publication failure remains infrastructure-invalid. `v2_lane`
+consumes either branch while it still owns the Run lease, publishes the raw
+facts and Crosswalk decision, and seals a capture failure as a valid
+Candidate-negative Outcome. It does not close the Campaign or request a
+replacement. The Session/namespace is cleanly closed before the leaf becomes
+eligible, while all bytes needed for publication were captured before live
+workspace cleanup.
 
 The inner object is an exact discriminated union. Both variants have exactly
 these common keys:
@@ -569,16 +635,19 @@ workspace:
     uid
     gid
     nlink
+    # present only when object_kind=regular
     byte_count
     content_base64
     content_sha256
   tree_digest
 ```
 
-For a complete record every entry is a no-follow regular file with
-`nlink=1`; `snapshot_disposition` is the literal `complete`; the three channel
-keys are exact; and every channel/entry sub-object has exactly the keys shown.
-Unsafe objects never enter the complete inventory.
+For a complete record every entry is either a no-follow directory or a
+no-follow regular file with `nlink=1`; `snapshot_disposition` is the literal
+`complete`; and the three channel keys are exact. A regular entry has every
+regular-only key shown above. A directory forbids `byte_count`,
+`content_base64` and `content_sha256`. Unsafe objects never enter the complete
+inventory.
 `capture_disposition=failure` adds exactly:
 
 ```text
@@ -590,6 +659,7 @@ observed_counts:
   workspace_entries
   workspace_regular_content_bytes
   maximum_path_bytes
+  maximum_depth
 observed_digests:
   candidate_result_sha256
   stdout_sha256
@@ -613,7 +683,10 @@ If more than one condition is observed, the exact reason-code precedence is:
 
 ```text
 workspace_unsafe_object
+workspace_invalid_utf8_path
+workspace_unstable
 workspace_path_limit_exceeded
+workspace_depth_limit_exceeded
 workspace_entry_limit_exceeded
 workspace_content_limit_exceeded
 candidate_result_limit_exceeded
@@ -625,17 +698,83 @@ Channel counts and SHA-256 values cover the complete Host-captured byte
 strings even after a channel crosses its limit. The workspace-observation
 digest is the SHA-256 of canonical JSON with exact keys
 `snapshot_disposition,entry_count,regular_content_byte_count,entries`.
-Entries are sorted by raw UTF-8 path bytes. Every journal entry has exact
-keys `relative_path_bytes_base64,object_kind,mode,uid,gid,nlink`; a regular
-file additionally has `byte_count,content_sha256`, while every other kind
-forbids those two keys and is never dereferenced. This journal is an
-in-memory digest domain only and is not persisted as partial content. For the
-complete variant, `tree_digest` is the SHA-256 of canonical bytes of the
-exact persisted `workspace` object without `tree_digest`.
+Its `snapshot_disposition` is exactly one of:
 
-For `workspace_unsafe_object` and `workspace_path_limit_exceeded`,
+```text
+complete
+unsafe_object
+invalid_utf8_path
+unstable
+path_limit_exceeded
+depth_limit_exceeded
+entry_limit_exceeded
+content_limit_exceeded
+```
+
+The disposition maps one-to-one to the workspace reason with the same
+suffix; all three channel-only failures require `complete`. Entries are
+globally sorted by raw relative-path bytes. The entry universe is every
+non-root filesystem object: structural parent directories and regular files
+both count toward `entry_count`, enter the journal and consume the 128-entry
+limit. Empty directories therefore remain observable. Every journal entry
+has exact keys
+`relative_path_bytes_base64,object_kind,mode,uid,gid,nlink`; a regular file
+additionally has `byte_count,content_sha256`, while every other kind forbids
+those two keys and is never dereferenced.
+
+The observer enumerates names as raw bytes. A name that does not decode under
+strict UTF-8 selects `workspace_invalid_utf8_path`; its observed object kind
+is retained (for example `regular`, not rewritten to `other`). A
+descriptor/open/recheck or parent-rename race selects `workspace_unstable`;
+mount crossing selects `workspace_unsafe_object` with
+`first_offending_object_kind=mount_escape`. Symlink, hardlink, FIFO, socket
+and device use their corresponding object-kind value. Host destination,
+staging or Formal-I/O failure is not a workspace reason and remains
+infrastructure-invalid under the frozen Crosswalk.
+
+The observer uses raw-byte lexicographic depth-first traversal. At each entry
+it evaluates unsafe type, UTF-8, path length, depth, entry count and content
+count in that order and stops at the first selected workspace failure. The
+global reason precedence above applies to all conditions already observed at
+that decision point; it does not claim facts about an unvisited tail. This
+makes work and memory bounded while giving A and B one exact ordering.
+
+The exact strict-Snapshot compatibility map is:
+
+| Snapshot/source condition | raw disposition / reason | object kind |
+|---|---|---|
+| `source_name_not_utf8` | `invalid_utf8_path` / `workspace_invalid_utf8_path` | observed kind |
+| `source_link_count_invalid` | `unsafe_object` / `workspace_unsafe_object` | `hardlink` |
+| `source_mount_crossing` | `unsafe_object` / `workspace_unsafe_object` | `mount_escape` |
+| `unsupported_source_entry` | `unsafe_object` / `workspace_unsafe_object` | observed `symlink/fifo/socket/device/other` |
+| `source_binding_changed`, `source_directory_changed`, `source_directory_unavailable`, `source_metadata_changed`, `source_open_failed` | `unstable` / `workspace_unstable` | observed kind or `other` |
+| `snapshot_depth_exceeded` | `depth_limit_exceeded` / `workspace_depth_limit_exceeded` | observed kind |
+| `snapshot_file_count_exceeded` | `entry_limit_exceeded` / `workspace_entry_limit_exceeded` | observed kind |
+| `snapshot_single_file_exceeded`, `snapshot_total_bytes_exceeded` | `content_limit_exceeded` / `workspace_content_limit_exceeded` | `regular` |
+
+Task 60 extends `SnapshotError` with exact `fault_domain=source|host`, raw
+offending-path bytes and observed object kind. A source-domain
+`snapshot_io_failed` maps to `workspace_unstable`; a host-domain
+`snapshot_io_failed` remains infra-invalid. `invalid_workspace_fd`,
+`invalid_snapshot_limits`, every destination/parent/staging/publish/
+durability/fact/cleanup error and every Formal publication error are
+host/Runner failures and never enter the raw Candidate-failure union.
+
+The journal is bounded: it includes entries only through the first decision
+point in the precedence order, at most 129 observed entries, at most 786433
+regular-content bytes read, and no content bytes. For an entry overflow,
+`entry_count=129`; for a content overflow,
+`regular_content_byte_count=786433`; larger actual values are never claimed.
+This digest domain is persisted only through the exact failure-observation
+leaf fields above, never as partial file content. For the complete variant,
+`tree_digest` is the SHA-256 of canonical bytes of the exact persisted
+`workspace` object without `tree_digest`.
+
+For `workspace_unsafe_object`, `workspace_invalid_utf8_path`,
+`workspace_unstable` and `workspace_path_limit_exceeded`,
 `first_offending_path_sha256` hashes the raw offending path bytes and
-`first_offending_object_kind` is its observed kind. For entry overflow they
+`first_offending_object_kind` is its observed kind. The same rule applies to
+`workspace_depth_limit_exceeded`. For entry overflow they
 describe the first sorted entry after 128; for content overflow they describe
 the first sorted regular file whose complete content crosses 786432. For the
 three channel reasons both fields are null. The failure record is therefore
@@ -656,15 +795,17 @@ UTF-8 case_id bytes <= 64
 task_id is one of the eight frozen task IDs
 workspace regular-file content total <= 786432
 workspace entries <= 128
-UTF-8 relative path bytes per entry <= 256
+UTF-8 relative path bytes per entry <= 255
+workspace depth <= 32
 raw_case_facts canonical bytes <= 2097152
 ```
 
 These limits are intentionally narrower than the Sandbox ceiling because the
 calibration tasks are bounded synthetic cases. Independent A and B
 capacity-witness builders construct three 131072-byte channels, exactly 128
-entries with 256-byte UTF-8 paths, exactly 786432 regular-file content bytes
-and the complete wrapper. Both must produce exactly 1633933 canonical bytes,
+root-level regular files with 255-byte UTF-8 names, exactly 786432
+regular-file content bytes and the complete wrapper. Both must produce
+exactly 1633805 canonical bytes,
 which fits 2097152. Every one-byte overflow and every unsafe-object branch
 must select the exact failure union above. A failure variant is a Candidate
 negative Outcome; it is never truncated, infra-invalid or
@@ -675,22 +816,35 @@ The frozen witness uses `schema_version=1`,
 Case ID, `task_id=K-O01`, zero-valued opaque Case/process/snapshot identity
 digests, three 131072-byte `y` channel strings, and their computed SHA-256
 values. It contains 128 sorted entries. Entry `i` uses
-`p/<three digits>/` padded with `x` to exactly 256 UTF-8 bytes, a
+`<three digits>` padded with `x` to exactly 255 UTF-8 bytes as a root-level
+file name, a
 6144-byte `x` content string and its computed SHA-256,
 `object_kind=regular`, `mode=420`, `uid=0`, `gid=0` and `nlink=1`.
 `tree_digest` and `artifact_digest` are computed by the rules above.
 Implementations must generate this witness from those literals rather than
 checking only the declared size.
 
-The artifact is bound to the Run, Case, process and snapshot identities. Its
+The resulting canonical values are frozen:
+
+```text
+raw_case_facts bytes = 1633805
+workspace bytes = 1108406
+tree_digest = sha256:856fee464253db109052ccf329cc1b5fae0225460364a29caf4dffdcec14c159
+artifact_digest = sha256:46e90dee3aceb8f3a73734b6a087df8ac0208a8dfd2cf2751036f9cb0eba1e37
+```
+
+The artifact is bound to the Run, Case, process and mutually exclusive
+workspace-capture identities. Its
 complete consumer set is `v2_lane`, Run Index,
 Producer Formal I/O and Closure, Verifier B artifact dispatch and independent
 Closure, `raw_case_facts_b_v2`, Evidence Manifest, Stage-C handoff writer and
-reader, and the negative Assurance-target validator. It is included in
-Formal Closure, Evidence Manifest and handoff.
+reader, the normal/failure workspace-leaf validators, and the negative
+Assurance-target validator. It is included in Formal Closure, Evidence
+Manifest and handoff.
 
 The generation-bound semantic cap map adds
-`raw_case_facts=2097152`. Producer and B independently select the g9 or g10
+`raw_case_facts=2097152` and
+`workspace_capture_failure_fact=131072`. Producer and B independently select the g9 or g10
 Formal Namespace limits from the exact execution profile. `_formal_io`,
 Producer `calibration/_formal_closure.py`, B
 `verifier/formal_closure.py`, preflight and Campaign A/B reject a cap map or

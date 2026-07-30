@@ -1,5 +1,32 @@
 # Progress
 
+## 2026-07-31 Stage C Failure-capture Revision
+
+- 第五次隔离复审绑定提交
+  `36aeaf7c412c8e2b79c54d82a360c9bac17da287`，Verdict=`BLOCK`；
+  报告为
+  `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/plan-review-fifth.md`，
+  SHA-256 为
+  `1e8786cc4d6891d521ceb591c0f4798314d44251ba649a047a566b039a134c4e`。
+- 复审确认独立 B Closure、normal complete/failure union、正常
+  `v2_lane` publisher 和 maximum builder 已闭合；但 unsafe workspace
+  会在 `execute_business_case()` 返回前由 strict Snapshot 中止，既到不
+  了唯一 publisher，也没有可绑定的 workspace leaf。
+- 当前修订不放宽 strict Snapshot：在它之前增加 descriptor-relative、
+  bounded Host observer；正常运行继续绑定 `workspace-snapshot`，
+  source-owned failure 则互斥地绑定
+  `workspace-observation-failure`，并以 Candidate-negative result 返回
+  `v2_lane` 发布、seal，不关闭 Campaign、不申请 replacement。
+- failure journal 现冻结 disposition/reason 总映射、raw-byte path
+  排序、非法 UTF-8、race、mount 和所有目录/regular entry universe；
+  structural directory 计入 128-entry 上限。
+- maximum witness 改为 128 个 root-level、255-byte UTF-8 regular
+  filename，重算 canonical bytes=`1633805`、workspace bytes=`1108406`、
+  tree digest=`sha256:856fee...c159`、artifact digest=`sha256:46e90d...1e37`。
+- benchmark 生产代码仍未开始。下一步提交当前纯规格/计划/根状态字节，
+  绑定完整 SHA 进行第六次同范围隔离复审；只有无未解决
+  Critical/High 的 `PASS` 才开始 Task57。
+
 ## 2026-07-31 Stage C Exact-contract Revision
 
 - 第四次隔离复审绑定提交
