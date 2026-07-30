@@ -1,5 +1,22 @@
 # Progress
 
+## 2026-07-31 Stage C Global-M0 Design Freeze
+
+- g9 Task56 bounded Critical Oracle I2 remains immutable and valid only for
+  `K-O04/K-C02/K-C03/K-C04` plus the reviewed provenance surface.
+- Stage C selected one minimal `ghb-calibration-v2-g10` successor. The
+  audit-only overlay was rejected because the current Gate cannot prevent a
+  four-task Review Record from being over-broadly reused; a general Assurance
+  Runtime was rejected as out-of-scope platformization.
+- The frozen design requires exact all-eight-task and seventeen-component
+  review coverage, 167 zero-model slots, 63 mutation rows/95 vectors and two
+  isolated review gates before a local-unsigned M0 Attestation.
+- Every Mutation row must carry an explicit exact `target_task_id`; the
+  global reviewer must recompute all 95 registered rejection results from
+  raw artifacts.
+- Current state remains global M0=false, Attestation=false and Phase 1B
+  blocked. Next action is the detailed TDD implementation plan.
+
 ## 2026-07-31 g9 Zero-Model Closeout
 
 - Task 54 atomically migrated all active Authority, Schema, implementation

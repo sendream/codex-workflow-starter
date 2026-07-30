@@ -3,7 +3,7 @@
 ## Current phase
 
 - Active task id: `20260731-harness-global-m0-stage-c`
-- Lifecycle state: `critical-i2-pass / stage-c-design`
+- Lifecycle state: `critical-i2-pass / stage-c-design-frozen / planning`
 - 阶段：g8 隔离 I2 verdict=`FAIL` 且已 stale；g9 已完成原子迁移、
   787-test 完整回归、fresh 122-slot 零模型 Campaign、Verifier B 重建、
   Evidence Manifest、确定性交接包与 Task56 隔离 I2 审查。当前 g9
@@ -156,6 +156,8 @@
 
 ## Authority
 
+- Stage C global-M0 规格：
+  `docs/superpowers/specs/2026-07-31-harness-global-m0-stage-c-design.md`
 - g9 修复规格：`docs/superpowers/specs/2026-07-30-harness-i2-g9-provenance-closure-design.md`
 - g9 实施计划：`docs/superpowers/plans/2026-07-30-harness-i2-g9-provenance-closure-implementation.md`
 - g9 Task56 隔离 I2 报告：`docs/evidence/20260731-ghb-g9-i2-isolated-review.md`
@@ -171,7 +173,8 @@
 
 ## Next Action
 
-Task 56 已完成并获得有边界的 g9 Critical Oracle I2 PASS。下一步冻结
-Stage C global-M0 的主张、全八任务覆盖、独立验证和机械退出门，再按
-TDD 实施。只有 global M0 PASS 才可冻结 Stage D SAP 并运行固定模型
-Phase 1B；当前仍不得签发 Attestation 或运行模型 Trial。
+Task 56 已完成并获得有边界的 g9 Critical Oracle I2 PASS。Stage C
+global-M0 规格已冻结为单一 g10 successor：全八任务、十七组件、
+167 slots、63 mutation rows/95 vectors 与两次独立审查。下一步编写并
+预审 TDD 实施计划。只有 global M0 PASS 才可冻结 Stage D SAP 并运行
+固定模型 Phase 1B；当前仍不得签发 Attestation 或运行模型 Trial。

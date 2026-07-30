@@ -8,6 +8,9 @@
   closure、确定性交接包与 Task56 隔离 I2；后者只覆盖四个 Critical
   Oracle 与已核 provenance，不得外推为 global M0、Attestation 或
   Phase 1B 资格。
+- Stage C 采用最小 g10 successor，不接受 audit-only overlay，也不建设
+  通用 Assurance Runtime。g10 必须以精确全八任务、十七组件、
+  167 slots、63 mutation rows/95 vectors 的机器合同建立 global M0。
 
 ## Active I2 Review Findings
 
@@ -58,6 +61,8 @@
 | I2-D7 | g8 K-C03 要求 actual keyword set 与完整声明集合精确相等；不再按 actual set 裁剪声明。 | 直接关闭隔离 reviewer 的正式路径误接受。 |
 | I2-D8 | g8 Evidence Manifest 使用 exact row，并对四种 authoritative purpose 各要求恰好一个。 | 消除多个相互竞争的权威 Campaign/Verifier/report。 |
 | I2-D9 | g8 实施拆为 Task 42–48，每个 finding 先进入独立 RED，再迁移 generation 和生成证据。 | 防止 migration 噪声掩盖行为修复，也防止本地回归结果被误写成 I2/M0。 |
+| I2-D10 | Stage C 使用单一 g10 successor；g9 bounded Review Record 必须机械拒绝于 global-M0 Gate。 | 防止四任务 I2 被重标为全局 M0，同时避免通用 Assurance 平台化。 |
+| I2-D11 | 所有 63 个 Mutation row 显式携带精确 `target_task_id`，独立 reviewer 从 raw artifact 复算全部 95 个 rejection result。 | 消除 category→task 隐式映射和抽样审查造成的覆盖歧义。 |
 
 ## Verified Findings
 
