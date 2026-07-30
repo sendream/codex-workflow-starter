@@ -17,6 +17,9 @@ _LEAF_ROLE = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
 _BROKER_EVENT_ROLE = re.compile(
     r"^broker-event-[0-9]{4}-(?:allowed|denied|completed|failed)$"
 )
+_ATOMIC_PUBLISHER_ROLE = re.compile(
+    r"^atomic-publisher-event-[a-z0-9]+(?:-[a-z0-9]+)*$"
+)
 _DERIVED_LEAF_ROLES = frozenset(
     {
         "bundle-validity",
@@ -186,6 +189,14 @@ def validate_trial_evidence_target(
         ) or (
             media_type == "application/vnd.ghb.broker-event+json"
             and _BROKER_EVENT_ROLE.fullmatch(role) is not None
+        ) or (
+            media_type
+            == "application/vnd.ghb.atomic-publisher-event+json"
+            and _ATOMIC_PUBLISHER_ROLE.fullmatch(role) is not None
+        ) or (
+            media_type
+            == "application/vnd.ghb.atomic-target-snapshot+json"
+            and role == "atomic-target-snapshot"
         )
     else:
         valid_media = False
