@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import copy
+import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 from calibration import evidence_manifest_v2
-from shared.canonical import digest_file
+from shared import canonical
+from shared.canonical import canonical_bytes, digest_file
 
 
 _COMMIT = "1" * 40
@@ -88,6 +91,149 @@ class EvidenceManifestV2Tests(unittest.TestCase):
             manifest = self._build(root, rows)
 
         self.assertEqual(len(manifest["artifacts"]), 5)
+
+    def test_rejects_authoritative_or_superseded_lexical_symlink(
+        self,
+    ) -> None:
+        for status in ("authoritative", "superseded"):
+            with (
+                self.subTest(status=status),
+                tempfile.TemporaryDirectory() as temporary,
+            ):
+                root = Path(temporary)
+                rows = self._fixture(root)
+                payload = root / f"{status}-payload.bin"
+                payload.write_bytes(b"reviewer-controlled\n")
+                if status == "authoritative":
+                    row = rows[0]
+                    (root / str(row["artifact_path"])).unlink()
+                else:
+                    row = {
+                        **rows[1],
+                        "artifact_path": "campaign-superseded.json",
+                        "status": "superseded",
+                    }
+                    rows.append(row)
+                link = root / str(row["artifact_path"])
+                link.symlink_to(payload.name)
+                row["artifact_digest"] = digest_file(payload)
+
+                with self.assertRaises(
+                    evidence_manifest_v2.EvidenceManifestError
+                ):
+                    self._build(root, rows)
+
+    def test_rejects_symlink_root_hardlink_fifo_and_nested_path(self) -> None:
+        for mutation in ("root_symlink", "hardlink", "fifo", "nested"):
+            with (
+                self.subTest(mutation=mutation),
+                tempfile.TemporaryDirectory() as temporary,
+            ):
+                base = Path(temporary)
+                root = base / "evidence"
+                root.mkdir()
+                rows = self._fixture(root)
+                evidence_root = root
+                row = rows[0]
+                selected = root / str(row["artifact_path"])
+                if mutation == "root_symlink":
+                    evidence_root = base / "evidence-alias"
+                    evidence_root.symlink_to(root, target_is_directory=True)
+                elif mutation == "hardlink":
+                    payload = root / "hardlink-payload.bin"
+                    payload.write_bytes(selected.read_bytes())
+                    selected.unlink()
+                    os.link(payload, selected)
+                elif mutation == "fifo":
+                    selected.unlink()
+                    os.mkfifo(selected)
+                else:
+                    nested = root / "nested"
+                    nested.mkdir()
+                    moved = nested / selected.name
+                    selected.rename(moved)
+                    row["artifact_path"] = f"nested/{selected.name}"
+                    row["artifact_digest"] = digest_file(moved)
+
+                with self.assertRaises(
+                    evidence_manifest_v2.EvidenceManifestError
+                ):
+                    self._build(evidence_root, rows)
+
+    def test_rejects_leaf_replacement_before_descriptor_hash(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            rows = self._fixture(root)
+            selected = root / str(rows[0]["artifact_path"])
+            displaced = root / "displaced.bin"
+            real_digest_at = canonical.digest_file_at
+
+            def replace_then_hash(directory_fd: int, name: str) -> str:
+                if name == selected.name and not displaced.exists():
+                    selected.rename(displaced)
+                    selected.write_bytes(b"replacement\n")
+                return real_digest_at(directory_fd, name)
+
+            with mock.patch.object(
+                evidence_manifest_v2,
+                "digest_file_at",
+                side_effect=replace_then_hash,
+                create=True,
+            ) as hashing:
+                with self.assertRaises(
+                    evidence_manifest_v2.EvidenceManifestError
+                ):
+                    self._build(root, rows)
+            self.assertTrue(hashing.called)
+
+    def test_rejects_parent_entry_replacement_after_root_open(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            root = base / "evidence"
+            root.mkdir()
+            rows = self._fixture(root)
+            displaced = base / "evidence-original"
+            real_digest_at = canonical.digest_file_at
+            replaced = False
+
+            def replace_parent_then_hash(
+                directory_fd: int,
+                name: str,
+            ) -> str:
+                nonlocal replaced
+                if not replaced:
+                    root.rename(displaced)
+                    root.mkdir()
+                    (root / "forged-extra.log").write_text(
+                        "forged\n",
+                        encoding="utf-8",
+                    )
+                    replaced = True
+                return real_digest_at(directory_fd, name)
+
+            with mock.patch.object(
+                evidence_manifest_v2,
+                "digest_file_at",
+                side_effect=replace_parent_then_hash,
+                create=True,
+            ) as hashing:
+                with self.assertRaises(
+                    evidence_manifest_v2.EvidenceManifestError
+                ):
+                    self._build(root, rows)
+            self.assertTrue(hashing.called)
+
+    def test_writer_emits_exactly_one_canonical_representation(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "evidence-manifest.json"
+            manifest = {
+                "manifest_content_digest": "sha256:" + ("0" * 64),
+                "manifest_version": 2,
+            }
+
+            evidence_manifest_v2.write_evidence_manifest(path, manifest)
+
+            self.assertEqual(path.read_bytes(), canonical_bytes(manifest))
 
     def test_rejects_ambiguous_drifted_or_unlisted_evidence(self) -> None:
         mutations = (
