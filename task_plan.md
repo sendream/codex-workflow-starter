@@ -2,14 +2,13 @@
 
 ## Current phase
 
-- Active task id: `20260730-harness-i2-g8-exact-contract-closure`
-- Lifecycle state: `submitted-for-i2-review`
-- 阶段：Tasks 42–48 已按 TDD 完成，g7 已机械 stale，g8 是唯一 active
-  generation。K-C03 exact precedence set、K-C02 Producer A event identity、
-  Evidence Manifest v2 authority cardinality 和显式
-  `VerifiedCriticalOutcome` 均已闭合；fresh 零模型 Campaign、Verifier B
-  重建和确定性交接包已完成。I2=pending、M0=false、Attestation=false、
-  Phase 1B blocked。
+- Active task id: `20260730-harness-i2-g9-provenance-closure`
+- Lifecycle state: `approved-design / implementation-planned`
+- 阶段：g8 本地零模型闭包完成，但隔离 I2 verdict=`FAIL`，没有 Review
+  Record。四个 Critical Task 的定向构念检查通过；跨代 Runtime Bundle
+  provenance、Evidence 权威文件 no-follow 和 canonical raw bytes 三项内核
+  finding 触发 g9 successor。当前 I2=false、M0=false、
+  Attestation=false、Phase 1B blocked。
 
 ## Historical Task 12–17 Remediation Contract
 
@@ -44,14 +43,16 @@
 | P5 | Formal v2、Run Lease、Generation Closure 与 I2 状态机稳定。 | 只接受 direct-final regular files、held-root Closure 与独立恢复验证。 |
 | P6 | Critical Oracle 与 Mutation 必须走真实拒绝路径。 | 32 adversarial slots、50 Mutation rows/82 vectors 进入冻结 campaign。 |
 | P7 | 零模型 Phase 1A 只能产生阻塞报告。 | model calls=0、I2 pending、M0=false、Attestation=false、Phase1B blocked。 |
-| P8 | 最终结论必须由完整回归、仓库验证和真实独立审查支持。 | 768 tests full pass；迁移 validator、自检与 diff-check fresh RC=0；g8 只能交给新的隔离 I2 审核，当前不得自授 I2/M0。 |
+| P8 | 最终结论必须由完整回归、仓库验证和真实独立审查支持。 | g8 的 768-test 本地 pass 不覆盖 reviewer 复现的 stale-runtime/symlink finding；g9 必须增加真实负例、fresh replay 与新的独立审查。 |
+| P9 | Runtime 内容身份与代际 provenance 必须分离并同时绑定。 | generation-neutral payload + exact generation/commit/role binding envelope；Suite/A/B 各自重算。 |
+| P10 | Evidence Authority 必须使用 descriptor-relative no-follow I/O 和唯一 canonical bytes。 | symlink/hardlink/special/TOCTOU fail-closed；writer 只写 `canonical_bytes()`。 |
 
 ## Scope
 
 - 已完成的 Task 0–11 与 Task 4A 保留为历史工程实现。
-- 当前实施范围由 g8 规格与 TDD 计划定义，限于 Task 42–48：
-  - `docs/superpowers/specs/2026-07-30-harness-i2-g8-exact-contract-closure-design.md`
-  - `docs/superpowers/plans/2026-07-30-harness-i2-g8-exact-contract-closure-implementation.md`
+- 当前实施范围由 g9 规格与 TDD 计划定义，限于 Task 49–56：
+  - `docs/superpowers/specs/2026-07-30-harness-i2-g9-provenance-closure-design.md`
+  - `docs/superpowers/plans/2026-07-30-harness-i2-g9-provenance-closure-implementation.md`
 - 修改范围限于 `experiments/generic-harness-benchmark/`、计划/规格、根三文件
   和本轮零模型审阅包。
 
@@ -60,7 +61,9 @@
 - 不运行 Phase 1B 或任何模型 Trial。
 - 不签发或暗示有效 Attestation、M0/M1/M2、Qualification 或外部认证。
 - 不创建分支、worktree、依赖或服务；不修改 starter-pack、业务项目、Codex Home。
-- Task 48 在新零模型报告和独立复核包处停止；不生成 pass I2 Record。
+- g9 独立 Critical Oracle I2 PASS 只允许进入 Stage C global-M0，不直接
+  进入 Phase 1B。Stage D 仍要求 global M0 PASS 与独立冻结的 Phase 1B
+  SAP。
 
 ## Behavior Scenarios
 
@@ -113,6 +116,8 @@
 | 23. Tasks42–47 g8 implementation | complete | g7 stale→g8；K-C03 exact keyword set、K-C02 event-id count、四用途 Evidence Manifest v2 与九字段 VerifiedCriticalOutcome 均按 RED→GREEN 实现。 |
 | 24. Task48 full regression and replay | complete | 首次完整回归暴露 generation-index/schema digest 迁移闭包并保留为失败证据；修复后 768 tests/RC=0。fresh g8 Campaign 与 Verifier B RC=0，122 slots、82 vectors、0 model calls，三份 canonical result bytes 相同。 |
 | 25. Task48 handoff and stop boundary | complete | 13,975,581 bytes、2200-entry 确定性归档 `sha256:b6f510df...80db`；I2 pending、M0=false、Attestation=false、Phase 1B blocked。 |
+| 26. g8 isolated I2 review | fail / complete | reviewer 独立复算 768 tests、122/82/0 和四 Critical Task；真实 g7 Runtime Bundle 被 g8 接受，Evidence symlink 被接受，writer 输出双 LF；无 I2 Record。 |
+| 27. Task49 g9 design/plan | in_progress | 冻结 Runtime Binding Envelope、descriptor-relative Evidence I/O 与 A→D gate；尚未修改运行实现。 |
 
 ## Reviewer Assessment
 
@@ -132,6 +137,7 @@
 | g7 local verification | pass-local-only | 763 tests、fresh Runtime Bundle、Campaign、Verifier B、Evidence Manifest 与确定性交接包完成；不能替代新的隔离 I2 verdict。 |
 | g7 isolated I2 review | fail / blocked | 独立 Formal rebuild RC=0，但 K-C03 正式 bind→verify 路径误接受缺失 keyword，K-C02 A/B event identity 计数分歧；不生成 I2 Record。 |
 | g8 local verification | pass-local-only | 768 tests、fresh Runtime Bundle、Campaign、Verifier B、Evidence Manifest v2 与确定性交接包完成；只支持提交新的隔离 I2 审核。 |
+| g8 isolated I2 review | fail / blocked | 四 Critical Task 的 bounded check 通过，但 stale Runtime provenance、authority symlink 与 non-canonical raw manifest 阻塞 I2；不生成 Review Record。 |
 
 ## Final Evidence Ledger
 
@@ -141,8 +147,8 @@
 
 ## Authority
 
-- g8 修复规格：`docs/superpowers/specs/2026-07-30-harness-i2-g8-exact-contract-closure-design.md`
-- g8 实施计划：`docs/superpowers/plans/2026-07-30-harness-i2-g8-exact-contract-closure-implementation.md`
+- g9 修复规格：`docs/superpowers/specs/2026-07-30-harness-i2-g9-provenance-closure-design.md`
+- g9 实施计划：`docs/superpowers/plans/2026-07-30-harness-i2-g9-provenance-closure-implementation.md`
 - 历史 g6 计划：`docs/superpowers/plans/2026-07-30-harness-i2-g6-measurement-closure-implementation.md`
 - 历史 g6 规格：`docs/superpowers/specs/2026-07-30-harness-i2-g6-measurement-closure-design.md`
 - 实施计划：`docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md`
@@ -154,6 +160,7 @@
 
 ## Next Action
 
-将精确 implementation commit `bd8301ac63be82e0d8429053e1de469c15ad8466`
-与完整只读 g8 handoff 交给新的隔离 I2 reviewer。不得签发 I2 Record、
-Attestation 或进入 Phase 1B，除非外审合法 PASS 且用户再次授权。
+按 Task 50–53 先在不改写 g8 Artifact 的前提下完成 kernel RED→GREEN
+和 pre-freeze adversarial gate；随后 Task 54 原子迁移 g8→g9，Task 55
+执行 fresh 零模型闭包。只有 g9 独立 I2 PASS 才进入 Stage C global-M0；
+只有 global M0 PASS 才按 Stage D SAP 运行 Phase 1B。

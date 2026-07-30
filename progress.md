@@ -1,5 +1,27 @@
 # Progress
 
+## 2026-07-30 g8 Isolated I2 Failure and g9 Decision
+
+- Isolated g8 reviewer verdict: `FAIL`; no I2 Review Record was generated.
+- The reviewer independently reproduced the 768-test aggregate, exact
+  122-slot/82-vector/zero-model closure and the four bounded Critical task
+  checks.
+- Blocking findings:
+  - g8 accepted a real g7 Runtime Bundle because the payload had no
+    generation/implementation binding;
+  - Evidence Manifest accepted an authoritative lexical symlink because it
+    resolved before checking;
+  - Evidence Manifest raw output contained two trailing line feeds.
+- Review report:
+  `/tmp/ghb-g8-i2-isolated-review.md`
+  (`sha256:966f2b849511aa0038669e12f51f96cc9bb98e0dc6440228fb5d6436842e9fb3`).
+- User approved the A→D roadmap. The first delivery unit is the g9 provenance
+  closure:
+  `docs/superpowers/specs/2026-07-30-harness-i2-g9-provenance-closure-design.md`.
+- Detailed TDD plan:
+  `docs/superpowers/plans/2026-07-30-harness-i2-g9-provenance-closure-implementation.md`.
+- Current gates: I2=false, M0=false, Attestation=false, Phase 1B blocked.
+
 ## 2026-07-30 g6 Measurement Closure Design
 
 - g5 defensive independent I2 verdict: `FAIL`.
@@ -151,34 +173,28 @@
 
 ## Current Status
 
-- Active task id: `20260730-harness-i2-g8-exact-contract-closure`
-- Lifecycle state: `submitted-for-i2-review`
-- Task 42–48 g8 实现、完整回归、零模型 Campaign、Verifier B 重建、
-  Evidence Manifest v2 与确定性交接包已完成；g7 已 stale。
-- 当前 g7 disposition：I1=pass、I2=`fail`、generation=stale；
-  g8=local-zero-model-pass/I2-pending，M0=false、Attestation=false、
-  Phase1B blocked。
-- g8 修复规格：
-  `docs/superpowers/specs/2026-07-30-harness-i2-g8-exact-contract-closure-design.md`。
-- g8 TDD 计划：
-  `docs/superpowers/plans/2026-07-30-harness-i2-g8-exact-contract-closure-implementation.md`。
-- 用户已确认 g8 规格与立即实施；下一步按 Task 42–48 严格执行
-  RED→GREEN，并在新的零模型 I2 交接包处停止。
+- Active task id: `20260730-harness-i2-g9-provenance-closure`
+- Lifecycle state: `approved-design / implementation-planned`
+- g8=local-zero-model-pass/I2-fail；没有 Review Record。M0=false、
+  Attestation=false、Phase1B blocked。
+- g9 规格和 Task 49–56 TDD 计划已冻结；运行实现尚未修改，g8 仍保持
+  active-but-blocked，直到 pre-freeze gate 通过后再原子 stale→g9。
+- 下一步：Task 50 Runtime Binding Envelope RED→GREEN。
 
 ## Workflow Trace
 
 | item | value |
 |---|---|
 | Repository Task11 base | `fc550177cb554fb1a87aa422d03fd29c5c2ee779` |
-| Suite generation | `ghb-calibration-v2-g7` |
-| Suite implementation commit | `7c9b530b277bd5f10f9e2376c3a6b0d55871a601` |
+| Suite generation | `ghb-calibration-v2-g8` (active-but-I2-failed; g9 planned) |
+| Suite implementation commit | `bd8301ac63be82e0d8429053e1de469c15ad8466` |
 | TCB boundary | Host TCB、held Formal root、frozen Authority bytes、Verifier B source/runtime bindings；Candidate 与 repository text 不可信 |
-| Fresh state root | `.agent-state/experiments/ghb-calibration-v2-g7-task42-state` |
-| Fresh report root | `.agent-state/experiments/ghb-calibration-v2-g7-task42-reports` |
-| Runtime bundle root | `.agent-state/experiments/ghb-calibration-v2-g7-task42-runtime-bundle` |
-| Runtime log root | `.agent-state/experiments/ghb-calibration-v2-g7-task42-evidence` |
-| I2 handoff | `.agent-state/experiments/ghb-calibration-v2-g7-task42-i2-handoff.tar.gz` |
-| Stop boundary | isolated I2 FAIL；no I2 Record、Attestation、Phase 1B |
+| Fresh state root | `.agent-state/experiments/ghb-calibration-v2-g8-task48-state` |
+| Fresh report root | `.agent-state/experiments/ghb-calibration-v2-g8-task48-reports` |
+| Runtime bundle root | `.agent-state/experiments/ghb-calibration-v2-g8-task48-runtime-bundle` |
+| Runtime log root | `.agent-state/experiments/ghb-calibration-v2-g8-task48-evidence` |
+| I2 handoff | `.agent-state/experiments/ghb-calibration-v2-g8-task48-i2-handoff.tar.gz` |
+| Stop boundary | isolated g8 I2 FAIL；no Review Record、M0、Attestation or Phase 1B |
 
 ## Changed Files Manifest
 
