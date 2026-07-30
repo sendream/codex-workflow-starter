@@ -28,11 +28,11 @@ USTAR/gzip, the existing Formal Namespace, Evaluator A and Verifier B.
 **Blocking review retained at:**
 `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/pre-review.md`.
 
-**Plan status:** revised after the second `BLOCK` at
-`.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/pre-review-rereview.md`;
-not executable until a same-scope isolated rereview binds the exact full
-40-character commit SHA and records `PASS` with no unresolved Critical/High
-finding.
+**Plan status:** revised after the fourth `BLOCK` at
+`.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/plan-review-fourth.md`.
+All earlier reports remain immutable. This plan is not executable until a
+same-scope isolated rereview binds the exact full 40-character commit SHA and
+records `PASS` with no unresolved Critical/High finding.
 
 ## Execution contract
 
@@ -171,6 +171,8 @@ All commits use explicit paths. Never use `git add .`.
 - Modify:
   `experiments/generic-harness-benchmark/runner/verifier/independent_oracle_b.py`
 - Modify:
+  `experiments/generic-harness-benchmark/runner/verifier/formal_closure.py`
+- Modify:
   `experiments/generic-harness-benchmark/runner/verifier/verifier_b.py`
 
 **Interfaces:**
@@ -230,7 +232,14 @@ Tests must demonstrate:
 10. a g9 manifest with g10 limits, a g10 manifest with g9 limits and mixed
     semantic-cap maps fail independently on A and B;
 11. existing K-O04 B raw replay and Authority identity execute through the
-    successor profile, while mixed-generation B inputs fail.
+    successor profile, while mixed-generation B inputs fail;
+12. the public `verifier_b.verify_generation_closure()` path accepts the real
+    g9 `985/1024` and generated g10 `1418/1536` roots, while rejecting g9
+    with g10 limits, g10 with g9 limits, 1537 g10 entries and a cap map from
+    another generation;
+13. `calibration/_formal_closure.py` and
+    `verifier/formal_closure.py` each parse the generation profile with their
+    own implementation and neither imports the other's parser or limits.
 
 Run `test_authority_source_v2.py`. Expected RED: the interfaces do not exist.
 
@@ -243,11 +252,14 @@ Evaluator, live-filesystem and Verifier entrypoints. Remove hidden
 generation/root decisions from the new path, but preserve the historical g9
 default behavior byte-for-byte.
 
-`FormalNamespaceLimits`, `_formal_io`, `_formal_closure` and both capacity
-compilers select only the exact limits carried by the profile. g10 freezes
-1536 root entries, 536870912 total bytes and 4194304 single-artifact bytes;
-g9 retains 1024/268435456/4194304. Capacity uses the complete canonical
-artifact ledger, including `raw_case_facts`, and must derive 1418 entries.
+`FormalNamespaceLimits`, `_formal_io`, Producer
+`calibration/_formal_closure.py`, B `verifier/formal_closure.py` and both
+capacity compilers select only the exact limits carried by their independently
+parsed profile. g10 freezes 1536 root entries, 536870912 total bytes and
+4194304 single-artifact bytes; g9 retains
+1024/268435456/4194304. Capacity uses the complete canonical artifact ledger,
+including `raw_case_facts`, and must derive 1418 entries. The profile also
+freezes the exact maximum raw-fact witness size at 1633933 canonical bytes.
 
 `stage_c_successor_authority.py` may materialize a temporary successor tree
 from declared data, but it must call the real loaders and cannot implement a
@@ -490,6 +502,8 @@ Commit message:
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/generation.py`
 - Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/v2_lane.py`
+- Modify:
   `experiments/generic-harness-benchmark/runner/calibration/preflight_v2.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/campaign_contracts.py`
@@ -500,13 +514,19 @@ Commit message:
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/_formal_closure.py`
 - Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/stage_c_handoff_v2.py`
+- Modify:
   `experiments/generic-harness-benchmark/runner/calibration/evaluator_a.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/verifier/independent_oracle_b.py`
 - Modify:
+  `experiments/generic-harness-benchmark/runner/verifier/formal_closure.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/verifier/assurance_targets_v2.py`
+- Modify:
+  `experiments/generic-harness-benchmark/runner/verifier/stage_c_handoff_b_v2.py`
+- Modify:
   `experiments/generic-harness-benchmark/runner/verifier/verifier_b.py`
-- Modify successor-staging copy of:
-  `experiments/generic-harness-benchmark/schemas/v2/trial-evidence.schema.json`
 
 - [ ] **Step 1: Add four-case Authority through the successor loader**
 
@@ -528,28 +548,57 @@ rebuild_k_o02_from_raw_public_and_output_bytes
 ```
 
 The initial test must fail because the main loop routes these runs through
-the generic producer-derived path. A second RED closes the Campaign, proves
-the live Sandbox/snapshot directories no longer exist and then calls the
+the generic producer-derived path. A second RED executes a real Case through
+`v2_lane._execute_business_slot_unprotected()`, then closes the Campaign,
+proves the live Sandbox/snapshot directories no longer exist and calls the
 real `verify-phase1a-v2`; it must fail because no held
-`raw_case_facts` artifact exists.
+`raw_case_facts` artifact exists. A third RED proves the current
+`_leaf_semantic_role()`/Verifier dispatch rejects the frozen
+`raw_case_facts` outer identity rather than silently accepting it as an
+observational leaf.
 
 - [ ] **Step 3: Implement independent A/B projections**
 
-A and B must not import one another. Before cleanup, the Host writes the exact
-generation-bound `raw_case_facts` contract from the design into held Formal:
-Base64 channel bytes, normalized bounded workspace inventory, byte counts,
-digests and Case/process/snapshot identities. B reads those persisted bytes
-after cleanup and independently checks Base64, limits, digests and semantics.
-It does not consume A observation or predicate context as truth. The artifact
-is included in Formal Closure, Evidence Manifest and handoff.
+A and B must not import one another. `v2_lane` is the sole publisher and,
+after Case execution but before `seal_run()` and snapshot cleanup, publishes
+exactly one outer `run_artifact` with:
+
+```text
+artifact_id=raw-case-facts-v1
+artifact_role=run_artifact
+publication semantic_role=raw_case_facts
+inner record_type=raw_case_facts
+```
+
+It is not an observational leaf. `semantic_role` selects the exact cap but is
+not added to the Formal wrapper. The Run Index entry reference binds the outer
+bytes; inner process/snapshot digests bind the existing leaves and Case
+identity is independently recomputed. Assurance-target validation must reject
+the artifact as a leaf. The inner object uses the exact complete/failure
+discriminated union, reason-code precedence, content prohibitions and
+self-excluding digest from the design.
+B reads those persisted bytes after cleanup and independently checks Base64,
+limits, digests and semantics. It does not consume A observation or predicate
+context as truth. Missing, duplicate, wrong-ID, wrong-role, wrong
+semantic-role and leaf-shaped records fail. The artifact is included in both
+Formal Closures, Evidence Manifest and both Stage-C handoff implementations.
 
 Add independent A/B capacity-witness tests for the exact
 `131072/131072/131072` channel bounds, 786432 workspace-content bound, 128
-entry bound, 256-byte path bound and 2097152 canonical semantic cap. Test the
-complete maximum witness, every one-byte overflow and unsafe object variant.
-Overflow must persist the small failure union and become a Candidate negative
-Outcome. A conforming maximum artifact must publish through real
-`_formal_io`, seal in `_formal_closure` and replay after cleanup.
+entry bound, 256-byte path bound and 2097152 canonical semantic cap. Generate
+the frozen witness literals from the design and require exactly 1633933
+canonical bytes on both sides. Test every one-byte overflow, every unsafe
+object kind, one multi-overflow precedence case, unknown key/reason, digest
+self-inclusion and partial-content injection. Overflow must persist the exact
+small failure union and become a Candidate negative Outcome.
+
+One end-to-end test must execute a real I1 adversarial slot, construct the
+maximum witness while the snapshot exists, publish it through
+`publish_capped_run_artifact()`, seal, clean up, close Campaign, validate both
+Formal Closures, rebuild Evidence Manifest and handoff, then pass the real
+`verify-phase1a-v2`. A second end-to-end run follows the same
+execute→publish→seal→cleanup→verify path with a selected overflow failure
+variant. Neither test may call the raw-fact publisher directly as a shortcut.
 
 - [ ] **Step 4: Add two-sided tamper tests**
 
@@ -671,8 +720,6 @@ Commit message:
   `experiments/generic-harness-benchmark/runner/verifier/independent_oracle_b.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/verifier/verifier_b.py`
-- Modify successor-staging copy of:
-  `experiments/generic-harness-benchmark/schemas/v2/trial-evidence.schema.json`
 
 - [ ] **Step 1: Add RED exact-inventory tests**
 
@@ -1055,9 +1102,18 @@ generation tests. Require:
 - the complete canonical g10 artifact ledger derives exactly 1418 root
   entries under the g10 1536/536870912/4194304 limits, while the unchanged
   g9 ledger remains 985 under 1024/268435456/4194304;
+- the public Verifier B Closure path—not only a Producer/helper path—accepts
+  those two exact roots and rejects swapped limits, 1537 entries and
+  cross-generation semantic caps;
 - maximum conforming `raw_case_facts` publishes, seals and replays after
-  cleanup, while each one-byte/channel/workspace/entry overflow becomes a
-  Candidate negative Outcome;
+  cleanup at exactly 1633933 canonical bytes, while each
+  one-byte/channel/workspace/entry overflow and unsafe-object branch selects
+  the exact no-partial-content failure union and becomes a Candidate negative
+  Outcome;
+- real `v2_lane` execution publishes exactly one non-leaf
+  `raw-case-facts-v1` before seal/cleanup, and every Closure, manifest,
+  handoff and Verifier consumer rejects a missing, duplicate or mistyped
+  representation;
 - g9 bounded record cannot establish global M0 or publish Attestation;
 - Phase 1B preflight rejects;
 - all g9 baseline bytes remain unchanged.
@@ -1396,6 +1452,12 @@ Stage C is complete only when current evidence proves:
   the frozen g10 limits, while historical g9 remains 985/1024;
 - all 64 I1 adversarial runs persist bounded `raw_case_facts` or an exact
   Candidate-negative overflow fact that Verifier B replays after cleanup;
+- both independent Formal Closure implementations consume generation limits
+  from their own profile parser and the public B path proves
+  g9=985/1024, g10=1418/1536 and all cross-generation limit swaps fail;
+- the raw-fact maximum witness is exactly 1633933 canonical bytes, and its
+  complete/failure union, precedence, content prohibitions, outer identity
+  and execute→publish→seal→cleanup→verify lifecycle are mechanically tested;
 - all mutation rows bind an exact task and reach the registered rejection;
 - full regression, Campaign and Verifier B rebuild are fresh and passing;
 - source-complete handoff repacks byte-identically and works offline;

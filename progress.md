@@ -1,5 +1,26 @@
 # Progress
 
+## 2026-07-31 Stage C Exact-contract Revision
+
+- 第四次隔离复审绑定提交
+  `660c885e7e1023985f04d69252f4c6b901cc747f`，Verdict=`BLOCK`；
+  报告为
+  `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/plan-review-fourth.md`。
+- 复审独立确认 1418/1536 entry 算术和 2 MiB raw-fact 数值预算成立，
+  但真实 B `verifier/formal_closure.py` 仍固定 1024 entries，
+  `raw_case_facts` failure variant 尚非 exact tagged union，且 Task60
+  未包含唯一持有 Formal lease 的 `v2_lane` 发布入口。
+- 当前规格/计划已明确拆分 Producer/B Closure，冻结 complete/failure
+  全部 exact keys、reason precedence、digest domain、无 partial-content
+  规则，以及 1633933-byte maximum canonical witness。
+- `v2_lane` 现被指定为 Case 完成后、seal/cleanup 前的唯一 publisher；
+  `raw-case-facts-v1` 是非 observational-leaf 的单一 Run Artifact。
+  Task60 覆盖 Run Index、trial evidence、两侧 Closure、Verifier dispatch、
+  Assurance-target negative、Evidence Manifest 与双侧 handoff。
+- benchmark 生产代码仍未开始。下一步是提交当前纯规格/计划/根状态字节，
+  绑定完整 SHA 进行第五次同范围隔离复审；只有无未解决
+  Critical/High 的 `PASS` 才开始 Task57。
+
 ## 2026-07-31 Stage C Capacity-contract Revision
 
 - 第三次隔离复审绑定提交

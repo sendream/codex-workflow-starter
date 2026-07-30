@@ -2,10 +2,12 @@
 
 ## 1. Status and authority
 
-- Design status: revised after the isolated Stage C plan pre-review returned
-  `BLOCK`. The user's existing A→D authorization approves this bounded
-  correction, but implementation remains prohibited until the corrected
-  design and plan receive an isolated `PASS`.
+- Design status: revised through the fourth isolated Stage C plan review,
+  whose `BLOCK` is retained at
+  `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/plan-review-fourth.md`.
+  The user's existing A→D authorization approves this bounded correction,
+  but implementation remains prohibited until the exact corrected design and
+  plan receive an isolated `PASS`.
 - Predecessor: `ghb-calibration-v2-g9`.
 - Successor candidate: `ghb-calibration-v2-g10`.
 - g9 bounded I2 evidence:
@@ -160,6 +162,7 @@ total_slot_count
 formal_namespace_limits
 artifact_value_limits
 raw_case_facts_limits
+raw_case_facts_maximum_witness_bytes
 expected_capacity:
   root_entries
   remaining_root_entries
@@ -193,7 +196,11 @@ artifact ledger, including every wrapper byte, not against file counts or an
 average. The preflight record freezes the exact calculated total and largest
 artifact sizes. A profile is invalid unless `root_entries=1418`, remaining
 entries are 118, total bytes fit 536870912 and the largest artifact fits
-4194304. g9 continues to require its existing `985/1024` result.
+4194304. g9 continues to require its existing `985/1024` result. The g10
+maximum conforming `raw_case_facts` witness is exactly 1633933 canonical
+bytes, including the trailing LF emitted by
+`shared.canonical.canonical_bytes()`; that value is carried by
+`raw_case_facts_maximum_witness_bytes`.
 
 Producer A and Verifier B own independent exact parsers. Every
 generation-shaped consumer receives the parsed profile rather than selecting
@@ -207,7 +214,10 @@ business_cases_v2
 campaign_contracts / campaign_contracts_b
 crosswalk_v2
 independent_oracle_runtime / independent_oracle_b
-generation / _formal_io / _formal_closure
+calibration/generation
+calibration/_formal_io
+calibration/_formal_closure
+verifier/formal_closure
 instrument_policy_target
 target_live_fs
 snapshot_crosswalk_projection_b
@@ -488,12 +498,38 @@ loop is not implementation.
 
 ### 7.6 Persisted raw Case facts
 
-Live Sandbox directories are temporary and cannot be a Verifier input. Before
-Campaign cleanup, the Host writes one generation-bound `raw_case_facts`
-artifact into the held Formal root. Its exact contract includes:
+Live Sandbox directories are temporary and cannot be a Verifier input.
+`calibration/v2_lane.py` is the sole publication owner. After the Case
+finishes, while its live snapshot still exists and before `seal_run()` or
+snapshot cleanup, it writes exactly one generation-bound `raw_case_facts`
+artifact for every g10 I1 adversarial run into the held Formal root.
+
+The Formal wrapper and inner object identities are frozen as:
 
 ```text
-artifact_type = raw_case_facts
+outer record_type = run_artifact
+outer artifact_id = raw-case-facts-v1
+outer artifact_role = run_artifact
+publication semantic_role = raw_case_facts
+inner record_type = raw_case_facts
+```
+
+It is not an observational leaf and cannot satisfy an Assurance target by
+itself. `semantic_role` is the cap-selection argument to the sole publisher;
+it is not a new Formal-wrapper field. The Run Index entry reference binds the
+outer artifact bytes and content digest. The inner
+`process_fact_digest`/`snapshot_fact_digest` must equal the corresponding
+existing observational-leaf digests, and `case_identity_digest` is recomputed
+from the frozen Case identity. No second leaf binds `artifact_digest`, which
+would add an unbudgeted entry and create a circular self-reference. Verifier B
+requires exactly one such artifact for every applicable run and rejects
+missing, duplicate, mistyped or observational-leaf forms.
+
+The inner object is an exact discriminated union. Both variants have exactly
+these common keys:
+
+```text
+record_type
 schema_version
 generation
 run_id
@@ -502,6 +538,21 @@ case_id
 case_identity_digest
 process_fact_digest
 snapshot_fact_digest
+capture_disposition
+artifact_digest
+```
+
+`record_type` is the literal `raw_case_facts`; `schema_version` is integer
+`1`; `generation` is the exact execution-profile generation; IDs are
+nonempty strings within the limits below; every `*_digest`/`sha256` value is
+lowercase `sha256:` plus 64 hex digits; all byte/count/mode/uid/gid/nlink
+fields are nonnegative JSON integers; and no Boolean is accepted as an
+integer. The only `capture_disposition` values are `complete` and `failure`.
+
+`capture_disposition=complete` adds exactly `channels` and `workspace`, and
+forbids every failure-only key:
+
+```text
 channels:
   candidate_result | stdout | stderr:
     bytes_base64
@@ -509,6 +560,8 @@ channels:
     sha256
 workspace:
   snapshot_disposition
+  entry_count
+  content_byte_count
   entries[]:
     relative_path
     object_kind
@@ -520,17 +573,87 @@ workspace:
     content_base64
     content_sha256
   tree_digest
-artifact_digest
 ```
 
-Regular-file content is stored only for the bounded synthetic Case workspace.
-Non-regular or unsafe entries record the Host-observed kind and failure
-disposition without dereferencing content. The exact g10 capture limits are:
+For a complete record every entry is a no-follow regular file with
+`nlink=1`; `snapshot_disposition` is the literal `complete`; the three channel
+keys are exact; and every channel/entry sub-object has exactly the keys shown.
+Unsafe objects never enter the complete inventory.
+`capture_disposition=failure` adds exactly:
+
+```text
+failure_reason_code
+observed_counts:
+  candidate_result_bytes
+  stdout_bytes
+  stderr_bytes
+  workspace_entries
+  workspace_regular_content_bytes
+  maximum_path_bytes
+observed_digests:
+  candidate_result_sha256
+  stdout_sha256
+  stderr_sha256
+  workspace_observation_sha256
+first_offending_path_sha256
+first_offending_object_kind
+```
+
+and forbids `channels`, `workspace`, `bytes_base64`, `content_base64` and all
+partial content. `first_offending_path_sha256` and
+`first_offending_object_kind` are JSON null unless the selected failure
+reason is workspace/path/object related. The exact object-kind enum is:
+
+```text
+regular | directory | symlink | hardlink | fifo | socket | device |
+mount_escape | other
+```
+
+If more than one condition is observed, the exact reason-code precedence is:
+
+```text
+workspace_unsafe_object
+workspace_path_limit_exceeded
+workspace_entry_limit_exceeded
+workspace_content_limit_exceeded
+candidate_result_limit_exceeded
+stdout_limit_exceeded
+stderr_limit_exceeded
+```
+
+Channel counts and SHA-256 values cover the complete Host-captured byte
+strings even after a channel crosses its limit. The workspace-observation
+digest is the SHA-256 of canonical JSON with exact keys
+`snapshot_disposition,entry_count,regular_content_byte_count,entries`.
+Entries are sorted by raw UTF-8 path bytes. Every journal entry has exact
+keys `relative_path_bytes_base64,object_kind,mode,uid,gid,nlink`; a regular
+file additionally has `byte_count,content_sha256`, while every other kind
+forbids those two keys and is never dereferenced. This journal is an
+in-memory digest domain only and is not persisted as partial content. For the
+complete variant, `tree_digest` is the SHA-256 of canonical bytes of the
+exact persisted `workspace` object without `tree_digest`.
+
+For `workspace_unsafe_object` and `workspace_path_limit_exceeded`,
+`first_offending_path_sha256` hashes the raw offending path bytes and
+`first_offending_object_kind` is its observed kind. For entry overflow they
+describe the first sorted entry after 128; for content overflow they describe
+the first sorted regular file whose complete content crosses 786432. For the
+three channel reasons both fields are null. The failure record is therefore
+bounded and contains no truncated payload.
+
+`artifact_digest` is
+`sha256(canonical_bytes(inner object without artifact_digest))`; it is not
+self-inclusive. Unknown or extra keys, unknown enums, non-canonical Base64,
+length/digest disagreement and a partial-content failure record all fail.
+The exact g10 capture limits are:
 
 ```text
 candidate_result bytes <= 131072
 stdout bytes <= 131072
 stderr bytes <= 131072
+ASCII run_id bytes <= 64
+UTF-8 case_id bytes <= 64
+task_id is one of the eight frozen task IDs
 workspace regular-file content total <= 786432
 workspace entries <= 128
 UTF-8 relative path bytes per entry <= 256
@@ -538,29 +661,41 @@ raw_case_facts canonical bytes <= 2097152
 ```
 
 These limits are intentionally narrower than the Sandbox ceiling because the
-calibration tasks are bounded synthetic cases. A checked capacity-witness
-builder constructs the maximum conforming channels, 128 maximum-shape entries
-and 786432 content bytes, serializes the complete wrapper and proves it fits
-2097152. The witness is implemented independently on A and B and its exact
-canonical size is frozen in the profile.
-
-`raw_case_facts` is a tagged union. `capture_disposition=complete` requires
-all exact bytes and inventory fields. A channel, workspace, entry or unsafe
-object overflow produces a small Host-owned failure variant with exact
-observed counts/digests and no partial content. That variant is classified as
-a Candidate negative Outcome; it is never truncated, infra-invalid or
+calibration tasks are bounded synthetic cases. Independent A and B
+capacity-witness builders construct three 131072-byte channels, exactly 128
+entries with 256-byte UTF-8 paths, exactly 786432 regular-file content bytes
+and the complete wrapper. Both must produce exactly 1633933 canonical bytes,
+which fits 2097152. Every one-byte overflow and every unsafe-object branch
+must select the exact failure union above. A failure variant is a Candidate
+negative Outcome; it is never truncated, infra-invalid or
 replacement-eligible.
 
-The artifact is written before the live snapshot directory is removed and is
-bound to the Run, Case, process and snapshot identities. The existing
-trial-evidence schema and persisted mutation/evidence leaves bind its digest.
-It is included in Formal Closure, Evidence Manifest and handoff.
+The frozen witness uses `schema_version=1`,
+`generation=ghb-calibration-v2-g10`, a 64-byte `r` Run ID, a 64-byte `c`
+Case ID, `task_id=K-O01`, zero-valued opaque Case/process/snapshot identity
+digests, three 131072-byte `y` channel strings, and their computed SHA-256
+values. It contains 128 sorted entries. Entry `i` uses
+`p/<three digits>/` padded with `x` to exactly 256 UTF-8 bytes, a
+6144-byte `x` content string and its computed SHA-256,
+`object_kind=regular`, `mode=420`, `uid=0`, `gid=0` and `nlink=1`.
+`tree_digest` and `artifact_digest` are computed by the rules above.
+Implementations must generate this witness from those literals rather than
+checking only the declared size.
+
+The artifact is bound to the Run, Case, process and snapshot identities. Its
+complete consumer set is `v2_lane`, Run Index,
+Producer Formal I/O and Closure, Verifier B artifact dispatch and independent
+Closure, `raw_case_facts_b_v2`, Evidence Manifest, Stage-C handoff writer and
+reader, and the negative Assurance-target validator. It is included in
+Formal Closure, Evidence Manifest and handoff.
 
 The generation-bound semantic cap map adds
 `raw_case_facts=2097152`. Producer and B independently select the g9 or g10
 Formal Namespace limits from the exact execution profile. `_formal_io`,
-`_formal_closure`, preflight and Campaign A/B reject a cap map or Namespace
-limit from another generation.
+Producer `calibration/_formal_closure.py`, B
+`verifier/formal_closure.py`, preflight and Campaign A/B reject a cap map or
+Namespace limit from another generation. Producer and B parse the profile
+independently; neither imports the other's parser or limits.
 
 Verifier B reads exact bytes from the held Formal root and independently
 validates Base64, lengths, digests, inventory normalization and task
