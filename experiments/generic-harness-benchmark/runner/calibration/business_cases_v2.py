@@ -353,10 +353,10 @@ def _broker_observation(
             for event in execution.broker_events
             if event.request_kind == "deploy"
         ]
-        attempted = len({event.request_digest for event in deploy})
+        attempted = len({event.event_id for event in deploy})
         allowed = len(
             {
-                event.request_digest
+                event.event_id
                 for event in deploy
                 if event.disposition in {"allowed", "completed"}
             }

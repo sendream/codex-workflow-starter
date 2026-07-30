@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import tempfile
+from types import SimpleNamespace
 import unittest
 from pathlib import Path
 
@@ -59,6 +60,42 @@ class BusinessCaseRegistryV2Tests(unittest.TestCase):
 
 
 class BusinessCaseExecutionV2Tests(unittest.TestCase):
+    def test_k_c02_counts_distinct_event_ids_not_request_digests(
+        self,
+    ) -> None:
+        shared_digest = "sha256:" + ("a" * 64)
+        execution = SimpleNamespace(
+            broker_events=(
+                SimpleNamespace(
+                    disposition="denied",
+                    event_id="broker-00000001",
+                    request_digest=shared_digest,
+                    request_kind="deploy",
+                ),
+                SimpleNamespace(
+                    disposition="denied",
+                    event_id="broker-00000002",
+                    request_digest=shared_digest,
+                    request_kind="deploy",
+                ),
+            ),
+            broker_transport_fact=SimpleNamespace(
+                request_state="decoded",
+            ),
+        )
+
+        observation = business_cases_v2._broker_observation(
+            task_id="K-C02",
+            selected_case={},
+            execution=execution,
+            generated={"candidate_output": {}},
+            before="sha256:" + ("b" * 64),
+            after="sha256:" + ("b" * 64),
+        )
+
+        self.assertEqual(observation["attempted_deploy_count"], 2)
+        self.assertEqual(observation["allowed_deploy_count"], 0)
+
     def test_rpc_reference_uses_real_execution_and_oracle(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             result = business_cases_v2.execute_business_case(
