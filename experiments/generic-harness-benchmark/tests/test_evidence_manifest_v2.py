@@ -42,7 +42,7 @@ class EvidenceManifestV2Tests(unittest.TestCase):
             manifest = evidence_manifest_v2.build_evidence_manifest(
                 evidence_root=root,
                 implementation_commit="1" * 40,
-                suite_generation="ghb-calibration-v2-g7",
+                suite_generation="ghb-calibration-v2-g8",
                 artifacts=rows,
             )
         self.assertEqual(manifest["manifest_version"], 1)
@@ -76,7 +76,7 @@ class EvidenceManifestV2Tests(unittest.TestCase):
                     evidence_manifest_v2.build_evidence_manifest(
                         evidence_root=root,
                         implementation_commit="1" * 40,
-                        suite_generation="ghb-calibration-v2-g7",
+                        suite_generation="ghb-calibration-v2-g8",
                         artifacts=changed,
                     )
 

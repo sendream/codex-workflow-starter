@@ -313,7 +313,7 @@ def build_phase1a_suite_manifest(
     campaign = compile_phase1a_campaign(v2_root)
     policy = {
         "schema_version": 2,
-        "suite_generation": "ghb-calibration-v2-g7",
+        "suite_generation": "ghb-calibration-v2-g8",
         "campaign_requirements": campaign,
         "gates": _phase1a_business_gates(),
     }
@@ -330,7 +330,7 @@ def build_phase1a_suite_manifest(
     bound_authorities = dict(authority_files)
     bound_authorities["instrument_policy_digest"] = instrument_policy_path
     manifest = generation.build_suite_manifest(
-        generation="ghb-calibration-v2-g7",
+        generation="ghb-calibration-v2-g8",
         authority_files=bound_authorities,
         runtime_closure_digest=runtime_closure_digest,
         runtime_bundle_manifest_digest=runtime_bundle_manifest_digest,
@@ -516,7 +516,7 @@ def _execute_business_slot_unprotected(
         raise _fail("compiled business slot lost its exact Case binding")
     lease = formal_namespace.reserve_run(
         campaign.handle,
-        "ghb-calibration-v2-g7",
+        "ghb-calibration-v2-g8",
         run_id,
         formal_namespace.RunReservation(
             task_id=exact.task_id,
@@ -871,7 +871,7 @@ def execute_prechannel_replacement(
 
 Phase1AHardeningReport = dict[str, object]
 
-_GENERATION = "ghb-calibration-v2-g7"
+_GENERATION = "ghb-calibration-v2-g8"
 _REPORT_NAME = "phase1a-hardening-report.json"
 _BENCHMARK_BASE_COMMIT = "8bfc83e07ddc2554c35fe97a7417be0445bfedb7"
 _SCHEMA_FILES = (
@@ -1658,7 +1658,7 @@ def _trial_evidence_recipe(
             {"channel": "target-profile"}
         ),
         "channel_mode": "rpc",
-        "generation": "ghb-calibration-v2-g7",
+        "generation": "ghb-calibration-v2-g8",
         "run_id": "target-profile-run",
     }
     body: dict[str, object] = {

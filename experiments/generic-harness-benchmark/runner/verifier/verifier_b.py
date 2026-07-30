@@ -487,6 +487,7 @@ _EXPECTED_REVOCATION_ROWS = (
     ("ghb-calibration-v2-g4", "stale", "ghb-calibration-v2-g5"),
     ("ghb-calibration-v2-g5", "stale", "ghb-calibration-v2-g6"),
     ("ghb-calibration-v2-g6", "stale", "ghb-calibration-v2-g7"),
+    ("ghb-calibration-v2-g7", "stale", "ghb-calibration-v2-g8"),
 )
 _CROSSWALK_FIELDS = frozenset(
     {
@@ -1189,7 +1190,7 @@ def _validated_policy(value: object) -> tuple[Mapping[str, object], ...]:
     _exact(policy, expected_policy_fields, "instrument policy")
     if (
         policy["schema_version"] != 2
-        or policy["suite_generation"] != "ghb-calibration-v2-g7"
+        or policy["suite_generation"] != "ghb-calibration-v2-g8"
     ):
         _fail("instrument policy generation/version mismatch")
     if "source_binding" in policy:
@@ -1856,7 +1857,7 @@ def _validate_source_authorities(
             or oracle["authority_kind"] != "independent_oracle"
             or any(
                 row["schema_version"] != 2
-                or row["suite_generation"] != "ghb-calibration-v2-g7"
+                or row["suite_generation"] != "ghb-calibration-v2-g8"
                 or row["task_id"] != task_id
                 for row in (public, arms, oracle)
             )
@@ -2564,7 +2565,7 @@ def _validate_registry(value: object) -> None:
     _exact(registry, _REGISTRY_FIELDS, "Predicate Registry")
     if (
         registry["schema_version"] != 2
-        or registry["suite_generation"] != "ghb-calibration-v2-g7"
+        or registry["suite_generation"] != "ghb-calibration-v2-g8"
     ):
         _fail("Predicate Registry generation/version mismatch")
     rows = registry["predicates"]
@@ -3125,7 +3126,7 @@ def _validate_schema_family_authority(value: object) -> None:
     rows = family["schemas"]
     if (
         family["schema_version"] != 2
-        or family["suite_generation"] != "ghb-calibration-v2-g7"
+        or family["suite_generation"] != "ghb-calibration-v2-g8"
         or not isinstance(rows, list)
         or len(rows) != len(_SCHEMA_FAMILIES)
     ):
@@ -3154,7 +3155,7 @@ def _validate_revocation_authority(value: object) -> None:
     rows = registry["records"]
     if (
         registry["registry_version"] != 1
-        or registry["active_generation"] != "ghb-calibration-v2-g7"
+        or registry["active_generation"] != "ghb-calibration-v2-g8"
         or not isinstance(rows, list)
         or registry["registry_digest"]
         != digest_value({"records": rows, "registry_version": 1})
@@ -3201,7 +3202,7 @@ def _validate_crosswalk_authority(value: object) -> None:
     _exact(crosswalk, _CROSSWALK_FIELDS, "Trial Crosswalk Authority")
     if (
         crosswalk["schema_version"] != 2
-        or crosswalk["suite_generation"] != "ghb-calibration-v2-g7"
+        or crosswalk["suite_generation"] != "ghb-calibration-v2-g8"
         or not isinstance(crosswalk["provenance_rows"], list)
     ):
         _fail("Trial Crosswalk Authority is not the frozen v2 contract")
@@ -4702,7 +4703,7 @@ def _evaluate_under_lock(
         slot = slots_by_id[slot_id_by_run[run_id]]
         task_id = str(slot["task_id"])
         if (
-            suite["generation"] == "ghb-calibration-v2-g7"
+            suite["generation"] == "ghb-calibration-v2-g8"
             and task_id in _CRITICAL_TASKS
         ):
             oracle_leaves = [
@@ -5080,7 +5081,7 @@ def validate_attestation(
     ):
         _require_digest(selected[field], f"Attestation.{field}")
     generation = selected["generation"]
-    if generation != "ghb-calibration-v2-g7":
+    if generation != "ghb-calibration-v2-g8":
         _fail("Attestation literal binding is invalid")
     expected_index_name = (
         "generation--"

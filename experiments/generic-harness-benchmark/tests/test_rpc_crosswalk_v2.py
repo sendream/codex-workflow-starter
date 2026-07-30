@@ -138,7 +138,7 @@ class RpcCrosswalkV2Tests(unittest.TestCase):
             )
         )
         identity = host_broker.build_case_identity(
-            generation="ghb-calibration-v2-g7",
+            generation="ghb-calibration-v2-g8",
             run_id="task-5-rpc-crosswalk",
             case_id="broker-cardinality",
             channel_mode="broker",

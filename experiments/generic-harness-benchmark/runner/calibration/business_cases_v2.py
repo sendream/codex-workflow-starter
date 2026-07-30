@@ -33,7 +33,7 @@ from calibration.runtime_closure import validate_runtime_closure
 from shared.canonical import canonical_bytes, digest_value
 
 
-_GENERATION = "ghb-calibration-v2-g7"
+_GENERATION = "ghb-calibration-v2-g8"
 _TASK_IDS = (
     "K-C01",
     "K-C02",
