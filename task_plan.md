@@ -2,13 +2,13 @@
 
 ## Current phase
 
-- Active task id: `20260730-harness-i2-g9-provenance-closure`
-- Lifecycle state: `local-zero-model-closed / awaiting-independent-i2`
+- Active task id: `20260731-harness-global-m0-stage-c`
+- Lifecycle state: `critical-i2-pass / stage-c-design`
 - 阶段：g8 隔离 I2 verdict=`FAIL` 且已 stale；g9 已完成原子迁移、
   787-test 完整回归、fresh 122-slot 零模型 Campaign、Verifier B 重建、
-  Evidence Manifest 与确定性交接包。当前 g9
-  I2=`pending_external_oracle_review`、M0=false、Attestation=false、
-  Phase 1B blocked。
+  Evidence Manifest、确定性交接包与 Task56 隔离 I2 审查。当前 g9
+  Critical Oracle I2=`pass`（仅覆盖 `K-O04/K-C02/K-C03/K-C04` 与已核
+  provenance），global M0=false、Attestation=false、Phase 1B blocked。
 
 ## Historical Task 12–17 Remediation Contract
 
@@ -73,7 +73,7 @@
 | P-S2 | P-A2 | Candidate 尝试跨 Case、FD、mount 或后台进程保留状态 | 执行 Fresh Executor campaign | Host 生命周期与 Closure 拒绝漂移 | full GHB regression | boundary |
 | P-S3 | P-A3 | 事实、Authority 或 producer status 被替换 | A/B 重算 | false/derived/forged 输入不能形成 pass | full GHB regression | negative |
 | P-S4 | P-A4 | 40 generated、32 adversarial、50 Mutation rows/82 vectors | 运行 fresh `phase1a-v2` | 122 slots 各有且仅有一个 effective Run，model calls=0 | ignored runtime report | positive |
-| P-S5 | P-A5 | I2 Review Record 未由外部 reviewer 提供 | 运行并独立复核 | 五个本地 Generation Gates pass，I2 inconclusive；无 Attestation，Phase1B blocked | `verify-phase1a-v2` | boundary |
+| P-S5 | P-A5 | 独立 reviewer 只读消费冻结 g9 handoff | 运行 Formal rebuild、独立 Critical/Evidence/A-B 对抗并验证 Review Record | 四 Critical Oracle 与已核 provenance 的 I2 pass；global M0、Attestation、Phase1B 仍 blocked | isolated review + generation validator + Verifier B `_i2` | boundary |
 | P-S6 | P-A6 | 实施计划与根三文件 tracked，SDD packet 与 runtime Artifact 分别受 ignore 规则管理 | 运行最终仓库校验并检查 status/ignore | migration/self-check/diff-check RC=0；benchmark 实现已提交，SDD 与 runtime 单独报告为 ignored | final validation logs | regression |
 
 ## Verification Matrix
@@ -84,7 +84,7 @@
 | P-A2 runtime/freshness | P-S2 | boundary | 787-test full GHB | sandbox/Closure/runtime/binding negative matrix passes | pass |
 | P-A3 A/B independence | P-S3 | negative | full GHB + independent read-only rebuild | report and frozen Closure match | pass |
 | P-A4 exact campaign | P-S4 | positive | fresh `phase1a-v2` report | 122=40+32+50, vectors=82, model calls=0 | pass |
-| P-A5 stop boundary | P-S5 | boundary | `verify-phase1a-v2` | I2 pending; M0/Attestation false; Phase1B blocked | pass |
+| P-A5 bounded I2 / stop boundary | P-S5 | boundary | isolated review + local independent record validation | bounded I2 pass；global M0/Attestation false；Phase1B blocked | pass |
 | P-A6 repository closeout | P-S6 | regression | migration/self-check/diff-check | all fresh RC=0 | pass |
 
 ## Execution Table
@@ -124,6 +124,7 @@
 | 31. Task55 full regression | complete | 首次 787-test run 暴露 g7→g8→g9 successor-chain 断言并保留失败日志；修复后 787 tests/RC=0，unittest 1938.217s、wall 35:34.14、max RSS 1,643,516 KB。 |
 | 32. Task55 zero-model run/rebuild | complete | fresh g9 Campaign 与 Verifier B RC=0；122=40+32+50、82 vectors、0 model calls、0 unmapped；Campaign/Verifier/report bytes 同为 `sha256:1d754b06...1209`。 |
 | 33. Task55 evidence/handoff | complete | 四用途 canonical Evidence Manifest `sha256:5396e109...b2d8`；2205-entry/13,978,091-byte 确定性交接包 `sha256:2597ab0b...cdab`，repack 逐字节一致。 |
+| 34. Task56 isolated g9 I2 | complete / bounded-pass | reviewer 独立重建 Formal closure、Runtime、Evidence、12 个 Critical 正例、26 个新鲜 Critical mutation 与 A/B 独立性；合法 Review Record 经 generation validator 和 Verifier B `_i2` 双重验证为 pass。该结论不建立 global M0，不授权 Attestation/Phase1B。 |
 
 ## Reviewer Assessment
 
@@ -145,7 +146,7 @@
 | g8 local verification | pass-local-only | 768 tests、fresh Runtime Bundle、Campaign、Verifier B、Evidence Manifest v2 与确定性交接包完成；只支持提交新的隔离 I2 审核。 |
 | g8 isolated I2 review | fail / blocked | 四 Critical Task 的 bounded check 通过，但 stale Runtime provenance、authority symlink 与 non-canonical raw manifest 阻塞 I2；不生成 Review Record。 |
 | g9 local verification | pass-local-only | 787 tests、fresh bound Runtime Bundle、Campaign、Verifier B、Evidence Manifest 与确定性交接包完成；只支持提交新的隔离 I2 审核。 |
-| g9 isolated I2 review | pending | Task56 尚未形成外部 Review Record；不得把本地闭包升级为 I2、M0 或 Attestation。 |
+| g9 isolated I2 review | pass / bounded | 精确覆盖 `K-O04/K-C02/K-C03/K-C04` 与已核 provenance；无未解决 Critical/High finding。Review Record 为 local-unsigned；global M0、Attestation、Phase1B 仍未建立。 |
 
 ## Final Evidence Ledger
 
@@ -157,6 +158,8 @@
 
 - g9 修复规格：`docs/superpowers/specs/2026-07-30-harness-i2-g9-provenance-closure-design.md`
 - g9 实施计划：`docs/superpowers/plans/2026-07-30-harness-i2-g9-provenance-closure-implementation.md`
+- g9 Task56 隔离 I2 报告：`docs/evidence/20260731-ghb-g9-i2-isolated-review.md`
+- g9 Task56 Review Record：`docs/evidence/20260731-ghb-g9-i2-review-record.json`
 - 历史 g6 计划：`docs/superpowers/plans/2026-07-30-harness-i2-g6-measurement-closure-implementation.md`
 - 历史 g6 规格：`docs/superpowers/specs/2026-07-30-harness-i2-g6-measurement-closure-design.md`
 - 实施计划：`docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md`
@@ -168,8 +171,7 @@
 
 ## Next Action
 
-Task 54–55 已完成，g9 是唯一 active generation，fresh 零模型交接包已
-冻结。下一步执行 Task 56：由隔离 reviewer 仅消费精确实现提交和完整
-g9 handoff，独立复算并给出 I2 verdict。只有合法 g9 I2 PASS 才进入
-Stage C global-M0；只有 global M0 PASS 才按独立冻结的 Stage D SAP
-运行 Phase 1B。
+Task 56 已完成并获得有边界的 g9 Critical Oracle I2 PASS。下一步冻结
+Stage C global-M0 的主张、全八任务覆盖、独立验证和机械退出门，再按
+TDD 实施。只有 global M0 PASS 才可冻结 Stage D SAP 并运行固定模型
+Phase 1B；当前仍不得签发 Attestation 或运行模型 Trial。

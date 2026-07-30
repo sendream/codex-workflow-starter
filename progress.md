@@ -232,21 +232,22 @@
 
 ## Current Status
 
-- Active task id: `20260730-harness-i2-g9-provenance-closure`
-- Lifecycle state: `local-zero-model-closed / awaiting-independent-i2`
-- g8=stale/I2-fail；g9 是唯一 active generation，Task 54–55 已完成。
+- Active task id: `20260731-harness-global-m0-stage-c`
+- Lifecycle state: `critical-i2-pass / stage-c-design`
+- g8=stale/I2-fail；g9 是唯一 active generation，Task 54–56 已完成。
 - g9 本地证据：787-test aggregate、122-slot fresh Campaign、独立
   Verifier B、四用途 Manifest 与 deterministic handoff 均已冻结。
-- 当前 I2=`pending_external_oracle_review`、M0=false、
+- Task56 bounded I2=`pass`，精确覆盖四 Critical task 与已核 provenance。
+  当前 global M0=false、
   Attestation=false、Phase1B blocked。
-- 下一步：Task56 isolated g9 I2 review。
+- 下一步：冻结并实施 Stage C global-M0。
 
 ## Workflow Trace
 
 | item | value |
 |---|---|
 | Repository Task11 base | `fc550177cb554fb1a87aa422d03fd29c5c2ee779` |
-| Suite generation | `ghb-calibration-v2-g9` (active; external I2 pending) |
+| Suite generation | `ghb-calibration-v2-g9` (active; bounded Critical I2 pass) |
 | Suite implementation commit | `200c3df808c1f16b5741d5c724d88ae1756c4272` |
 | TCB boundary | Host TCB、held Formal root、frozen Authority bytes、Verifier B source/runtime bindings；Candidate 与 repository text 不可信 |
 | Fresh state root | `.agent-state/experiments/ghb-calibration-v2-g9-task55-state` |
@@ -254,7 +255,9 @@
 | Runtime bundle root | `.agent-state/experiments/ghb-calibration-v2-g9-task55-runtime-bundle` |
 | Runtime log root | `.agent-state/experiments/ghb-calibration-v2-g9-task55-evidence` |
 | I2 handoff | `.agent-state/experiments/ghb-calibration-v2-g9-task55-i2-handoff.tar.gz` |
-| Stop boundary | g9 I2 pending；no Review Record、M0、Attestation or Phase 1B |
+| I2 Review | `docs/evidence/20260731-ghb-g9-i2-isolated-review.md`；bounded pass |
+| I2 Review Record | `docs/evidence/20260731-ghb-g9-i2-review-record.json`；local-unsigned |
+| Stop boundary | global M0=false；no Attestation or Phase 1B |
 
 ## Changed Files Manifest
 
@@ -302,12 +305,12 @@
 | Slots | total 122；generated 40；critical adversarial 32；critical Mutation 50 |
 | Vectors | 82 |
 | Effective coverage | exactly one Run per slot；unmapped completed Runs=0 |
-| Oracle | I1=`pass`；I2=`pending_external_oracle_review` |
+| Oracle | I1=`pass`；Critical Oracle I2=`pass`（4 tasks only） |
 | Model calls | 0 |
 | Qualification | `m0_independent_established=false` |
 | Attestation | `attestation_allowed=false`；未生成有效 Bundle/Attestation |
 | Phase 1B | `blocked` |
-| Blockers | pending external Oracle review；M0 independent not established；user authorization required |
+| Blockers | global M0 independent not established；Stage D SAP not frozen |
 
 ## Digest Ledger
 
@@ -373,7 +376,7 @@ Generation Result。
 | crosswalk-replacement-integrity | pass | 同上 |
 | mutation-integrity | pass | 同上 |
 | evaluator-verifier-agreement | pass | 同上 |
-| post-suite-i2-review | inconclusive | `reason=pending_external_oracle_review` |
+| post-suite-i2-review | pass / bounded | Review Record `sha256:2ab05c59...d097`；只覆盖四 Critical task，不等同 global M0 |
 
 ## Formal Root and Limits
 
@@ -485,7 +488,7 @@ Generation Result。
 | P-A2 | P-S2 | boundary | PASS | `.agent-state/experiments/ghb-calibration-v2-g9-task55-evidence/authoritative/full-aggregate-final.log` | 787-test sandbox/Closure/runtime-binding matrix | runtime/freshness/provenance negative matrix |
 | P-A3 | P-S3 | negative | PASS | `.agent-state/experiments/ghb-calibration-v2-g9-task55-evidence/authoritative/verifier-final.log` | `sha256:1d754b0654d66f6f19e035ee1bf45c0b5e2744c0e932752ef901b33d039c1209` | B read-only rebuild byte-identical |
 | P-A4 | P-S4 | positive | PASS | `.agent-state/experiments/ghb-calibration-v2-g9-task55-reports/phase1a-hardening-report.json` | fresh g9 state + bound runtime bundle roots | exact 122/82 and zero model |
-| P-A5 | P-S5 | boundary | PASS | `.agent-state/experiments/ghb-calibration-v2-g9-task55-evidence/authoritative/verifier-final.log` | verified I2 state remains pending | I2 pending, no Attestation |
+| P-A5 | P-S5 | boundary | PASS | `docs/evidence/20260731-ghb-g9-i2-isolated-review.md` | Review Record `sha256:2ab05c59...d097` 经 generation validator 与 Verifier B `_i2` 双验 | bounded Critical I2 pass；global M0/Attestation false |
 | P-A6 | P-S6 | regression | PASS | `.agent-state/experiments/ghb-calibration-v2-g9-task55-evidence/supporting/migration-source-binding-final.log` | 31 tests/RC=0；active migration/self-check/diff-check RC=0 | repository closeout checks |
 
 ## Diff-to-Plan
@@ -494,14 +497,15 @@ Generation Result。
 |---|---|---|
 | Task49–55 implementation | completed | 关闭 g8 Runtime provenance、Evidence no-follow/canonical findings，并完成 g9 fresh closure |
 | Complete full-test policy | used | g9 final aggregate 在 35:34.14 完整结束，787 tests/RC=0 |
-| New external I2 review | pending | g9 handoff 已生成；本地作者不能把自己的回归结果升级为 I2 PASS |
-| I2 / Attestation / Phase 1B | pending/prohibited | g8 I2 FAIL，g9 I2 pending，M0=false；Stage C/D gate 未满足 |
+| New isolated I2 review | completed / bounded-pass | g9 handoff 经只读 Formal、Critical、Evidence 与 A/B 独立复算；合法 local-unsigned Review Record 已持久化 |
+| I2 / Attestation / Phase 1B | bounded-pass/prohibited | g9 Critical Oracle I2 PASS；global M0=false，Attestation/Phase1B 仍禁止；Stage C 已解锁 |
 
 ## Handoff
 
-- 当前交接点是 g9 本地零模型闭包；不签发 I2 Record 或 Attestation。
+- 当前交接点是 g9 bounded Critical Oracle I2 PASS；不签发 global M0
+  Attestation。
 - 该 packet 是本地可重算证据，不是外部认证。
 - Task11 本地 reviewer 历史保留；后续外部 I2 的 `INCONCLUSIVE` 触发了本轮 g4 修复，不能被作者自测覆盖。
-- g8 package 与 FAIL 报告保持不可改写；g9 handoff 只用于新的隔离
-  I2 复核。只有合法 PASS Review Record 才进入 Stage C；只有全局 M0
-  PASS 与冻结的 SAP 才可进入 Stage D Phase 1B。
+- g8 package 与 FAIL 报告保持不可改写；g9 handoff 与 Task56 PASS
+  Review Record 保持独立。下一步进入 Stage C；只有全局 M0 PASS 与冻结
+  的 SAP 才可进入 Stage D Phase 1B。

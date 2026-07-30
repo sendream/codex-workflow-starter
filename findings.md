@@ -2,11 +2,12 @@
 
 ## Active Task
 
-- Active task id: `20260730-harness-i2-g9-provenance-closure`
+- Active task id: `20260731-harness-global-m0-stage-c`
 - 本文件保留旧 generation 历史事实；g8 已完成本地零模型闭包，但独立
   I2 verdict=`FAIL`。g9 已完成 formal migration、fresh zero-model
-  closure 与确定性交接包；外部 I2 尚未执行，不得把作者测试解释为
-  I2、M0 或 Attestation 资格。
+  closure、确定性交接包与 Task56 隔离 I2；后者只覆盖四个 Critical
+  Oracle 与已核 provenance，不得外推为 global M0、Attestation 或
+  Phase 1B 资格。
 
 ## Active I2 Review Findings
 
@@ -33,10 +34,11 @@
 | I2-F19 | K-C03 没有把 config assignment key/value、resolver keyword/value 与显式 precedence rows 绑定。 | `CLI_TIMEOUT=90→999` 后 B semantic flags 仍为 true | confirmed high；g7 blocking |
 | I2-F20 | K-C02/K-C04 按 `request_digest` 集合计数，两个不同 `event_id` 会被合并。 | two unique event IDs + one request digest → count 1 | confirmed high；g7 blocking |
 | I2-F21 | K-C02/K-C03 snapshot scalar 没有从 Public seed 和 final Workspace bytes 重建。 | before/after 同改为 `sha256:111...` 后 binder 接受 | confirmed high；g7 blocking |
-| I2-F27 | g8 formal Verifier 接受真实 g7 Runtime Bundle；两代 payload bytes/digests 相同且 Bundle 不携带 generation/implementation provenance。 | g8 state/report + g7 runtime 执行 `verify-phase1a-v2` RC=0 | g9 formal closure locally complete；external I2 pending |
-| I2-F28 | Evidence Manifest 在 `resolve(strict=True)` 后才检查 `is_symlink()`，authoritative lexical symlink 可被接受并获得与原文件相同 content digest。 | `campaign-final.log -> campaign-payload.bin` 被 validator 接受 | g9 descriptor-relative formal closure locally complete；external I2 pending |
-| I2-F29 | `write_evidence_manifest()` 对已含 LF 的 `canonical_bytes()` 再追加 LF。 | g8 authoritative manifest 有两个 trailing LF | g9 canonical writer formal closure locally complete；external I2 pending |
-| I2-F30 | g8 768-test full pass 未包含真实 stale-runtime 和 authoritative-symlink 反例，因此不能推翻 I2-F27/F28。 | isolated reviewer fresh aggregate 仍 RC=0，同时两个构造可复现 | g9 negative coverage + fresh handoff complete；external I2 pending |
+| I2-F27 | g8 formal Verifier 接受真实 g7 Runtime Bundle；两代 payload bytes/digests 相同且 Bundle 不携带 generation/implementation provenance。 | g8 state/report + g7 runtime 执行 `verify-phase1a-v2` RC=0 | g9 formal closure + Task56 independent stale-runtime rejection closed |
+| I2-F28 | Evidence Manifest 在 `resolve(strict=True)` 后才检查 `is_symlink()`，authoritative lexical symlink 可被接受并获得与原文件相同 content digest。 | `campaign-final.log -> campaign-payload.bin` 被 validator 接受 | g9 descriptor-relative closure + Task56 8/8 Evidence rejection closed |
+| I2-F29 | `write_evidence_manifest()` 对已含 LF 的 `canonical_bytes()` 再追加 LF。 | g8 authoritative manifest 有两个 trailing LF | g9 canonical writer + Task56 byte check closed |
+| I2-F30 | g8 768-test full pass 未包含真实 stale-runtime 和 authoritative-symlink 反例，因此不能推翻 I2-F27/F28。 | isolated reviewer fresh aggregate 仍 RC=0，同时两个构造可复现 | g9 negative coverage independently exercised；historical lesson retained |
+| I2-F31 | g9 Task56 隔离审查完成：四 Critical task、Runtime/Evidence provenance 与 A/B 独立性均未发现未解决 Critical/High finding。 | 报告 `sha256:04b64a06...c354`；Review Record `sha256:2ab05c59...d097`，自排除摘要 `sha256:da1f296e...f594` | bounded I2 pass；仅解锁 Stage C |
 | I2-F22 | g6 handoff 混有历史失败和最终通过日志，缺少 authoritative/superseded 清单。 | archive evidence directory static audit | confirmed low；g7 evidence-manifest |
 | I2-F23 | g7 K-C03 A/B 用实际出现的 keyword 反向裁剪声明集合，缺少低优先级 keyword 仍可穿过正式 binder→`verify_critical_run`。 | 独立修改 `phase1a-0015` Public test 并更新内容摘要；正式路径仍返回相同 outcome | confirmed critical；g7 I2 FAIL |
 | I2-F24 | g7 K-C02 Producer A 仍按 `request_digest` 去重；相同 digest、不同 event ID 时 A=1、B=2。 | 独立 persisted-event mutation | confirmed high；g7 I2 FAIL |
@@ -116,6 +118,7 @@
 | P-F53 | 第一次 g9 完整回归发现 `v2_lane` 仍假定 g7 直接指向当前 generation；失败日志保留，改为验证 g7→g8→g9 完整链后 787-test aggregate 通过。 | attempt1 failed log；final log `sha256:bfcc1560...88d1`；787 tests/RC=0 | closed before formal campaign |
 | P-F54 | fresh g9 Campaign、Verifier B 与 report canonical bytes完全一致；122 slots、82 vectors、0 model calls、0 unmapped completed runs。 | canonical result `sha256:1d754b06...1209`；Suite `sha256:6985336e...2761` | stop boundary |
 | P-F55 | g9 权威证据严格收敛为四个 purpose，失败/定向日志位于 superseded/supporting；Manifest 和 deterministic handoff 可重建。 | manifest `sha256:5396e109...b2d8`；2205 entries/13,978,091 bytes archive `sha256:2597ab0b...cdab` | ready for isolated I2 review |
+| P-F56 | Task56 reviewer 新鲜 Formal rebuild RC=0，Critical 12 accepted/26 rejected，Evidence 8/8 rejected，A/B 实现独立性与审前/审后完整性均通过。 | `docs/evidence/20260731-ghb-g9-i2-isolated-review.md` | Critical Oracle I2 pass；global M0 remains false |
 
 ## Decisions
 
@@ -143,15 +146,17 @@
 
 ## External Evidence Check
 
-- 无外部 I2 Review Record、外部签名、第三方认证或组织独立 trust root。
+- 已有一个 local-unsigned 的 g9 Task56 I2 Review Record，精确覆盖
+  `K-O04/K-C02/K-C03/K-C04` 与已核 provenance；它不是外部签名、
+  第三方认证或组织独立 trust root。
 - Task10 独立修复审查为本地实施质量证据，不等同外部认证。
 - Task11 fix round 1 的同 reviewer 窄复审为本地证据治理 `APPROVE`，不等同 I2 或外部认证。
 - Task11 没有调用模型、push、发布或改变外部系统。
 
 ## Deferred Risks
 
-- g7 隔离 I2 verdict=`FAIL`，没有 Review Record；g8 只有本地零模型闭包，
-  尚未获得外部 I2 复审，global M0 未建立。
+- g7/g8 隔离 I2 verdict=`FAIL`；g9 已获得 bounded Critical Oracle I2，
+  但其余四个 K-* task 与全局 Instrument Claim 尚未完成独立 M0 覆盖。
 - 没有有效 Attestation；Phase 1B、M1/M2、B0–B3、Sealed、Probation 与生产采用均禁止。
 - 恶意 Host TCB 对系统根内新 Runtime Closure 的重签不在当前威胁模型内。
 - Base+Delta 旧 v1 Fixture 迁移、`build_fixtures.py` 进一步拆分和测试税优化均后置。
