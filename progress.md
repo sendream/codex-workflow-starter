@@ -1,5 +1,32 @@
 # Progress
 
+## 2026-07-31 Stage C Cap-applicability Revision
+
+- 第六次隔离复审严格绑定提交
+  `4c47381f399f485a85756e56f9016c3cb847da1e`，Verdict=`BLOCK`
+  （0 Critical、2 High）；报告为
+  `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/plan-review-sixth.md`，
+  SHA-256 为
+  `af8e809f4b0799728b043d92776b38b80b8b6aef0f86e70fa8df8b5556907a01`。
+- 复审机械确认 1633805-byte maximum witness、workspace bytes 与两个
+  digest 均精确；workspace failure lifecycle、raw-byte ordering 和
+  1418 ledger 的互斥 workspace leaf 已闭合。
+- 剩余 S-01 是两层 cap 的适用域，而不是 raw+1 不可实现：raw cap
+  为 131072，Sandbox stdout/stderr/RPC cap 为 1 MiB，Broker
+  single-file cap 为 4 MiB。现冻结 eligible Campaign 的 64 个
+  Sandbox-clean raw artifacts；outer failure 只走 process/Crosswalk
+  Candidate-negative、无 replacement，并使 global M0 ineligible。
+- raw channels 现必须在 Broker parser、JSON、task projection、Oracle
+  与 strict Snapshot 前冻结；Broker 131073-byte result 不得再由旧
+  131072-byte parser 提前中止。
+- S-02 现通过真正有界的 metadata-only failure journal 关闭：不读取
+  regular content、不写 `content_sha256`，只用稳定 no-follow metadata
+  与 saturating byte count；兼容表同时覆盖
+  `snapshot_entry_count_exceeded` 和 `snapshot_file_count_exceeded`。
+- benchmark 生产代码仍未开始。下一步提交当前纯规格/计划/根状态，
+  绑定新完整 SHA 做第七次同范围隔离复审；只有无未解决
+  Critical/High 的 `PASS` 才开始 Task57。
+
 ## 2026-07-31 Stage C Failure-capture Revision
 
 - 第五次隔离复审绑定提交

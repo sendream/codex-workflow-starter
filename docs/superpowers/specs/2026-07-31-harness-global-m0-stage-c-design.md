@@ -180,27 +180,47 @@ The Formal contract is generation-bound rather than one global v2 constant:
 | g10 | 1536 | 536870912 | 4194304 |
 
 The g9 values and historical bytes remain unchanged. The g10 entry limit is
-derived from the complete target plan:
+derived from the complete eligible target plan:
 
 ```text
 985 existing g9 entries
 + 304 global-M0 adversarial reservation/artifact/index entries
 + 65 thirteen one-vector mutation reservation/artifact/index entries
-+ 64 raw_case_facts artifacts for the 64 I1 adversarial runs
-= 1418 exact planned entries
++ 64 raw_case_facts artifacts for the 64 Sandbox-clean I1 adversarial runs
+= 1418 exact eligible/planned maximum entries
 1536 - 1418 = 118 entries of bounded headroom
 ```
 
-The 512 MiB total limit is checked against a complete canonical worst-case
+An outer Sandbox/RPC Candidate failure replaces its applicable raw artifact
+with the existing process/Crosswalk failure path, so its actual root has
+fewer entries and cannot satisfy global M0. The 512 MiB total limit is checked
+against a complete canonical worst-case
 artifact ledger, including every wrapper byte, not against file counts or an
 average. The preflight record freezes the exact calculated total and largest
-artifact sizes. A profile is invalid unless `root_entries=1418`, remaining
-entries are 118, total bytes fit 536870912 and the largest artifact fits
-4194304. g9 continues to require its existing `985/1024` result. The g10
+artifact sizes. A profile is invalid unless its eligible planned
+`root_entries=1418`, remaining entries are 118, total bytes fit 536870912 and
+the largest artifact fits 4194304. The final M0 gate independently requires
+the actual eligible Campaign to realize that ledger. g9 continues to require
+its existing `985/1024` result. The g10
 maximum conforming `raw_case_facts` witness is exactly 1633805 canonical
 bytes, including the trailing LF emitted by
 `shared.canonical.canonical_bytes()`; that value is carried by
 `raw_case_facts_maximum_witness_bytes`.
+
+Structural Formal Closure must still be reportable for a Candidate-negative
+Campaign. Producer A and Verifier B independently derive:
+
+```text
+expected_actual_root_entries
+  = 1418
+  - count(applicable I1 runs with an outer Sandbox/RPC Candidate failure)
+```
+
+Each subtraction requires the exact process/Crosswalk failure, no raw
+artifact and no replacement for that same Run. Any other missing entry,
+extra subtraction, raw artifact on an execution-failure Run or count
+disagreement fails Closure. The global-M0 gate additionally requires the
+subtraction count to be zero and actual entries to equal 1418.
 
 Producer A and Verifier B own independent exact parsers. Every
 generation-shaped consumer receives the parsed profile rather than selecting
@@ -499,10 +519,28 @@ loop is not implementation.
 ### 7.6 Persisted raw Case facts
 
 Live Sandbox directories are temporary and cannot be a Verifier input.
-`calibration/v2_lane.py` is the sole publication owner. After the Case
-finishes, while its live snapshot still exists and before `seal_run()` or
-snapshot cleanup, it writes exactly one generation-bound `raw_case_facts`
-artifact for every g10 I1 adversarial run into the held Formal root.
+`calibration/v2_lane.py` is the sole publication owner. For every
+Sandbox-clean g10 I1 adversarial run, after the Case finishes, while its live
+snapshot still exists and before `seal_run()` or snapshot cleanup, it writes
+exactly one generation-bound `raw_case_facts` artifact into the held Formal
+root. An eligible g10 campaign therefore contains all 64 planned artifacts.
+If a Candidate instead violates the outer Sandbox/RPC ceiling, the run uses
+the existing process/Crosswalk Candidate-failure path, publishes no
+`raw_case_facts`, cannot be replacement-eligible and makes the global-M0
+campaign ineligible. A Host/launcher/kernel capture failure remains
+infra-invalid. Verifier B derives this applicability from the independently
+rebuilt process/Crosswalk facts; it never infers it merely from a missing raw
+artifact.
+
+The two limit layers are deliberately distinct. The g10 raw-evidence limits
+below are 131072 bytes per channel; the frozen Sandbox limits remain 1 MiB
+for stdout/stderr and the RPC payload and 4 MiB for one Workspace file.
+Task 60 must exercise every 131073-byte raw-limit boundary end to end, which
+is still fully observable below the Sandbox ceiling. It does not promise to
+retain an unbounded stream after a Candidate crosses the outer Sandbox
+ceiling. The 1418-entry ledger is the exact eligible-campaign ledger and the
+maximum planned ledger; a Candidate execution-failure campaign has fewer
+entries and is forbidden from satisfying the M0 gate.
 
 The Formal wrapper and inner object identities are frozen as:
 
@@ -567,29 +605,59 @@ bytes. Publishing both workspace leaf forms, neither form, a failure leaf for
 a complete workspace, or a safe Snapshot for a workspace-related failure is
 an exact rejection.
 
+Raw channel capture happens before business parsing. Immediately after
+`session.run()` returns, and before `_read_workspace_file()`, JSON decoding,
+task projection, Oracle evaluation or strict Snapshot, the Host freezes:
+
+- the canonical RPC response payload bytes for an accepted canonical frame,
+  or the exact descriptor-relative `candidate-result.json` bytes for Broker
+  mode;
+- the complete Sandbox-captured stdout and stderr bytes; and
+- the bounded Workspace observation journal.
+
+The Broker reader may read through the frozen 4 MiB Sandbox single-file
+ceiling solely to count/hash the result; it applies the 131072-byte raw limit
+before JSON parsing and never calls the old 131072-byte parser as its capture
+primitive. For an accepted RPC frame, canonical reserialization is
+byte-identical because `rpc.decode_payload()` already rejects non-canonical
+JSON. Thus the three 131073-byte raw-limit tests require changes in
+`business_cases_v2`, not an unbounded pipe or RPC recorder. A Candidate
+Sandbox/protocol failure that prevents a complete accepted channel takes the
+separate process/Crosswalk branch above.
+
 `execute_business_case()` therefore returns an exact result union rather than
-raising on a source-owned workspace capture failure:
+raising on a source-owned raw-capture failure:
 
 ```text
 BusinessCaseResult
   -> normal Gate/Oracle path with workspace-snapshot
 BusinessCaseCaptureFailure
   -> clean-close process/materialized/channel leaves
-  -> exactly one workspace-observation-failure leaf
+  -> exactly one workspace-capture leaf:
+     workspace-snapshot for channel-only failure, otherwise
+     workspace-observation-failure
   -> no Oracle success, no evaluator-success Candidate
+BusinessCaseExecutionFailure
+  -> Candidate-owned Sandbox/protocol process failure
+  -> existing Crosswalk Candidate-negative decision
+  -> no raw_case_facts and no replacement
 ```
 
-Only Candidate-controlled source failures enter the second branch. A strict
+Only Sandbox-clean Candidate-controlled source failures enter the second
+branch. It covers the three raw channel limits, invalid bounded Candidate
+result bytes and the workspace failures below. A strict
 Snapshot error caused by source mount crossing, unsafe source type, invalid
 UTF-8, source binding/recheck drift or a raw workspace limit maps to the
 exact workspace reason above. Snapshot destination, staging, Host descriptor
 or Formal publication failure remains infrastructure-invalid. `v2_lane`
-consumes either branch while it still owns the Run lease, publishes the raw
-facts and Crosswalk decision, and seals a capture failure as a valid
-Candidate-negative Outcome. It does not close the Campaign or request a
-replacement. The Session/namespace is cleanly closed before the leaf becomes
-eligible, while all bytes needed for publication were captured before live
-workspace cleanup.
+consumes `BusinessCaseResult` and `BusinessCaseCaptureFailure` while it still
+owns the Run lease; the latter publishes the raw facts and Crosswalk decision
+and seals a capture failure as a valid Candidate-negative Outcome. It does
+not close the Campaign or request a replacement. `v2_lane` also consumes
+`BusinessCaseExecutionFailure` without routing it through the raw-fact
+publisher. The Session/namespace is cleanly closed before any leaf becomes
+eligible, while all bytes needed for a raw publication were captured before
+live workspace cleanup.
 
 The inner object is an exact discriminated union. Both variants have exactly
 these common keys:
@@ -692,10 +760,14 @@ workspace_content_limit_exceeded
 candidate_result_limit_exceeded
 stdout_limit_exceeded
 stderr_limit_exceeded
+candidate_result_invalid
 ```
 
-Channel counts and SHA-256 values cover the complete Host-captured byte
-strings even after a channel crosses its limit. The workspace-observation
+For a Sandbox-clean run, channel counts and SHA-256 values cover the complete
+Host-captured byte strings even after a channel crosses the narrower raw
+limit. They do not claim bytes beyond an outer Sandbox/RPC ceiling; such a
+run is represented by the mutually exclusive execution-failure branch. The
+workspace-observation
 digest is the SHA-256 of canonical JSON with exact keys
 `snapshot_disposition,entry_count,regular_content_byte_count,entries`.
 Its `snapshot_disposition` is exactly one of:
@@ -712,15 +784,19 @@ content_limit_exceeded
 ```
 
 The disposition maps one-to-one to the workspace reason with the same
-suffix; all three channel-only failures require `complete`. Entries are
-globally sorted by raw relative-path bytes. The entry universe is every
+suffix; all three channel-limit failures and `candidate_result_invalid`
+require `complete`. Entries are globally sorted by raw relative-path bytes.
+The entry universe is every
 non-root filesystem object: structural parent directories and regular files
 both count toward `entry_count`, enter the journal and consume the 128-entry
 limit. Empty directories therefore remain observable. Every journal entry
 has exact keys
 `relative_path_bytes_base64,object_kind,mode,uid,gid,nlink`; a regular file
-additionally has `byte_count,content_sha256`, while every other kind forbids
-those two keys and is never dereferenced.
+additionally has `byte_count`, while every other kind forbids that key and is
+never dereferenced. Failure-journal entries never contain
+`content_sha256`: the bounded observer uses stable no-follow metadata and a
+saturating content counter, while content bytes and content digests belong
+only to the complete Snapshot/raw-fact path.
 
 The observer enumerates names as raw bytes. A name that does not decode under
 strict UTF-8 selects `workspace_invalid_utf8_path`; its observed object kind
@@ -749,7 +825,7 @@ The exact strict-Snapshot compatibility map is:
 | `unsupported_source_entry` | `unsafe_object` / `workspace_unsafe_object` | observed `symlink/fifo/socket/device/other` |
 | `source_binding_changed`, `source_directory_changed`, `source_directory_unavailable`, `source_metadata_changed`, `source_open_failed` | `unstable` / `workspace_unstable` | observed kind or `other` |
 | `snapshot_depth_exceeded` | `depth_limit_exceeded` / `workspace_depth_limit_exceeded` | observed kind |
-| `snapshot_file_count_exceeded` | `entry_limit_exceeded` / `workspace_entry_limit_exceeded` | observed kind |
+| `snapshot_entry_count_exceeded`, `snapshot_file_count_exceeded` | `entry_limit_exceeded` / `workspace_entry_limit_exceeded` | observed kind |
 | `snapshot_single_file_exceeded`, `snapshot_total_bytes_exceeded` | `content_limit_exceeded` / `workspace_content_limit_exceeded` | `regular` |
 
 Task 60 extends `SnapshotError` with exact `fault_domain=source|host`, raw
@@ -761,10 +837,12 @@ durability/fact/cleanup error and every Formal publication error are
 host/Runner failures and never enter the raw Candidate-failure union.
 
 The journal is bounded: it includes entries only through the first decision
-point in the precedence order, at most 129 observed entries, at most 786433
-regular-content bytes read, and no content bytes. For an entry overflow,
-`entry_count=129`; for a content overflow,
-`regular_content_byte_count=786433`; larger actual values are never claimed.
+point in the precedence order, at most 129 observed entries, reads no regular
+file content and stores no content bytes or content digests. It derives each
+regular `byte_count` from stable no-follow metadata and advances
+`regular_content_byte_count` with saturating arithmetic. For an entry
+overflow, `entry_count=129`; for a content overflow,
+`regular_content_byte_count=786433`; larger totals are never claimed.
 This digest domain is persisted only through the exact failure-observation
 leaf fields above, never as partial file content. For the complete variant,
 `tree_digest` is the SHA-256 of canonical bytes of the exact persisted
@@ -777,8 +855,9 @@ For `workspace_unsafe_object`, `workspace_invalid_utf8_path`,
 `workspace_depth_limit_exceeded`. For entry overflow they
 describe the first sorted entry after 128; for content overflow they describe
 the first sorted regular file whose complete content crosses 786432. For the
-three channel reasons both fields are null. The failure record is therefore
-bounded and contains no truncated payload.
+three channel-limit reasons and `candidate_result_invalid`, both fields are
+null. The failure record is therefore bounded and contains no truncated
+payload.
 
 `artifact_digest` is
 `sha256(canonical_bytes(inner object without artifact_digest))`; it is not

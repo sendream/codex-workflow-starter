@@ -257,9 +257,15 @@ default behavior byte-for-byte.
 capacity compilers select only the exact limits carried by their independently
 parsed profile. g10 freezes 1536 root entries, 536870912 total bytes and
 4194304 single-artifact bytes; g9 retains
-1024/268435456/4194304. Capacity uses the complete canonical artifact ledger,
-including `raw_case_facts`, and must derive 1418 entries. The profile also
-freezes the exact maximum raw-fact witness size at 1633805 canonical bytes.
+1024/268435456/4194304. Capacity uses the complete canonical eligible
+Campaign ledger, including 64 Sandbox-clean `raw_case_facts`, and must derive
+the planned maximum of 1418 entries. An outer Sandbox/RPC Candidate failure
+has fewer actual entries and must fail the M0 gate rather than changing
+profile arithmetic. A/B Closure independently derive the only permitted
+actual-count reduction as one omitted raw artifact per exact
+process/Crosswalk Candidate-failure Run; every other missing/extra entry
+fails, and M0 requires zero reductions. The profile also freezes the exact
+maximum raw-fact witness size at 1633805 canonical bytes.
 The g10 semantic cap map contains
 `raw_case_facts=2097152` and
 `workspace_capture_failure_fact=131072`; complete and workspace-failure
@@ -517,6 +523,8 @@ Commit message:
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/v2_lane.py`
 - Modify:
+  `experiments/generic-harness-benchmark/runner/calibration/crosswalk_v2.py`
+- Modify:
   `experiments/generic-harness-benchmark/runner/calibration/preflight_v2.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/calibration/campaign_contracts.py`
@@ -540,6 +548,10 @@ Commit message:
   `experiments/generic-harness-benchmark/runner/verifier/stage_c_handoff_b_v2.py`
 - Modify:
   `experiments/generic-harness-benchmark/runner/verifier/verifier_b.py`
+- Modify:
+  `experiments/generic-harness-benchmark/tests/test_business_campaign_v2.py`
+- Modify:
+  `experiments/generic-harness-benchmark/tests/test_rpc_crosswalk_v2.py`
 
 - [ ] **Step 1: Add four-case Authority through the successor loader**
 
@@ -568,12 +580,22 @@ real `verify-phase1a-v2`; it must fail because no held
 `raw_case_facts` artifact exists. A third RED proves the current
 `_leaf_semantic_role()`/Verifier dispatch rejects the frozen
 `raw_case_facts` outer identity rather than silently accepting it as an
-observational leaf. A fourth RED creates, through a real live Case, each of
-symlink, hardlink, FIFO, socket, device, mount-crossing, invalid-UTF-8 and
-path/depth/entry/content overflow plus parent-rename/recheck failure. The
-existing strict Snapshot exception must be
-observed to abort before `v2_lane`; this is the production defect to fix, not
-an expected test error.
+observational leaf. A fourth RED drives Broker `candidate-result.json` to
+exactly 131073 bytes and proves the current 131072-byte parser raises before
+any raw failure returns to `v2_lane`; matching RPC/stdout/stderr REDs prove
+raw channels are currently classified after business parsing. A fifth RED
+creates, through a real live Case, each of symlink, hardlink, FIFO, socket,
+device, mount-crossing, invalid-UTF-8 and path/depth/entry/content overflow
+plus parent-rename/recheck failure. The existing strict Snapshot exception
+must be observed to abort before `v2_lane`; this is the production defect to
+fix, not an expected test error. A final applicability RED crosses the outer
+1 MiB Sandbox/RPC ceiling and proves it follows a mutually exclusive
+process/Crosswalk Candidate-failure path: no raw artifact, no replacement
+and no M0-eligible Campaign.
+The same RED must prove structural Closure can still report the negative Run
+at `1418 - 1` entries, while the M0 gate rejects it; an arbitrary
+`1418 - 1` root without the matching process/Crosswalk fact must fail
+Closure.
 
 - [ ] **Step 3: Implement independent A/B projections**
 
@@ -605,24 +627,43 @@ context as truth. Missing, duplicate, wrong-ID, wrong-role, wrong
 semantic-role and leaf-shaped records fail. The artifact is included in both
 Formal Closures, Evidence Manifest and both Stage-C handoff implementations.
 
+Freeze all three raw channels immediately after `session.run()` and before
+the execution-failure check, Broker result parser, JSON decoding, task
+projection, Oracle or strict Snapshot. An accepted RPC frame is recovered as
+its byte-identical canonical payload; Broker mode uses one
+descriptor-relative reader up to the frozen 4 MiB Sandbox single-file
+ceiling, classifies the 131072-byte raw cap and only then parses a conforming
+result. stdout/stderr use the complete Sandbox-clean captures. Do not add an
+unbounded pipe/RPC recorder: outer Sandbox/protocol failures take the
+process/Crosswalk branch and are ineligible for raw replay.
+
 Implement the bounded Host observer before the strict Snapshot. It enumerates
 raw names descriptor-relatively, counts both parent directories and regular
 files, stops at the exact decision bounds, never dereferences an unsafe
-object and emits the frozen observation journal. Extend the Case return type
-with `BusinessCaseCaptureFailure`: source-owned workspace failures cleanly
-close the Session, issue one Host-owned
-`workspace-observation-failure` leaf, return to the real `v2_lane`, publish
-one raw failure and Crosswalk Candidate-negative decision, then seal without
-closing the Campaign or requesting replacement. Destination/staging/Host I/O
+object, reads no regular-file content and emits the frozen metadata-only
+observation journal. Extend the Case return type with
+`BusinessCaseCaptureFailure`: Sandbox-clean raw-channel/workspace failures
+cleanly close the Session, issue exactly one normal or failure workspace
+leaf, return to the real `v2_lane`, publish one raw failure and Crosswalk
+Candidate-negative decision, then seal without closing the Campaign or
+requesting replacement. Add the mutually exclusive
+`BusinessCaseExecutionFailure` for Candidate-owned outer
+Sandbox/RPC failures; it publishes the existing process/Crosswalk negative
+path, no raw artifact and no replacement. Destination/staging/Host I/O
 failures remain infra-invalid. Both A and B independently enforce the exact
 reason/disposition table, raw-byte path ordering and entry universe.
 Extend `SnapshotError` with the frozen `source|host` domain and offending-path
 context, then test every row of the design's Snapshot compatibility table;
-unknown/unmapped reasons fail closed rather than choosing a default.
+that table must include both production `snapshot_entry_count_exceeded` and
+`snapshot_file_count_exceeded`. Unknown/unmapped reasons fail closed rather
+than choosing a default.
 
 Add independent A/B capacity-witness tests for the exact
 `131072/131072/131072` channel bounds, 786432 workspace-content bound, 128
-entry bound, 255-byte path bound and 2097152 canonical semantic cap. Generate
+entry bound, 255-byte path bound and 2097152 canonical semantic cap.
+Failure journals contain stable metadata and a saturating byte counter but
+never content bytes or `content_sha256`; complete raw facts retain both.
+Generate
 the frozen witness literals from the design and require exactly 1633805
 canonical bytes on both sides. Test every one-byte overflow, every unsafe
 object kind, invalid UTF-8, parent rename/recheck, one multi-overflow
@@ -1149,11 +1190,14 @@ generation tests. Require:
   those two exact roots and rejects swapped limits, 1537 entries and
   cross-generation semantic caps;
 - maximum conforming `raw_case_facts` publishes, seals and replays after
-  cleanup at exactly 1633805 canonical bytes, while each
-  one-byte/channel/workspace/entry overflow, unsafe-object, invalid-UTF-8 and
+  cleanup at exactly 1633805 canonical bytes, while each one-byte narrower
+  raw-channel/workspace/entry overflow, unsafe-object, invalid-UTF-8 and
   unstable-source branch selects
   the exact no-partial-content failure union and becomes a Candidate negative
   Outcome;
+- outer Sandbox/RPC-cap failures publish only the process/Crosswalk
+  Candidate-negative path, never a raw artifact or replacement, and make the
+  Campaign M0-ineligible;
 - real `v2_lane` execution publishes exactly one non-leaf
   `raw-case-facts-v1` before seal/cleanup, and every Closure, manifest,
   handoff and Verifier consumer rejects a missing, duplicate or mistyped
@@ -1494,8 +1538,11 @@ Stage C is complete only when current evidence proves:
 - the Campaign has exactly 167 slots, 63 mutation rows and 95 vectors;
 - the generation-bound Formal ledger has exactly 1418 planned entries under
   the frozen g10 limits, while historical g9 remains 985/1024;
-- all 64 I1 adversarial runs persist bounded `raw_case_facts` or an exact
-  Candidate-negative overflow fact that Verifier B replays after cleanup;
+- an eligible Campaign's 64 Sandbox-clean I1 adversarial runs each persist
+  bounded `raw_case_facts` (complete or an exact narrower-raw-limit failure)
+  that Verifier B replays after cleanup; an outer Sandbox/RPC failure instead
+  follows the process/Crosswalk Candidate-negative path, reduces the actual
+  ledger, forbids replacement and makes global M0 ineligible;
 - both independent Formal Closure implementations consume generation limits
   from their own profile parser and the public B path proves
   g9=985/1024, g10=1418/1536 and all cross-generation limit swaps fail;

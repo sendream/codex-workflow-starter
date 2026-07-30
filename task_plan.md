@@ -3,8 +3,8 @@
 ## Current phase
 
 - Active task id: `20260731-harness-global-m0-stage-c`
-- Lifecycle state: `critical-i2-pass / stage-c-plan-failure-capture-rewrite /
-  awaiting-sixth-isolated-rereview`
+- Lifecycle state: `critical-i2-pass / stage-c-plan-cap-applicability-rewrite /
+  awaiting-seventh-isolated-rereview`
 - 阶段：g8 隔离 I2 verdict=`FAIL` 且已 stale；g9 已完成原子迁移、
   787-test 完整回归、fresh 122-slot 零模型 Campaign、Verifier B 重建、
   Evidence Manifest、确定性交接包与 Task56 隔离 I2 审查。当前 g9
@@ -138,6 +138,8 @@
 | 41. Stage C exact-contract rewrite | complete / fifth-rereview-blocked | 明列独立 A/B Closure、冻结旧版 1633933-byte maximum witness 与 complete/failure exact union，并将真实 `v2_lane` execute→publish→seal→cleanup→verify 路径和全部消费者纳入 Task57/60/66；第五轮复审确认正常路径成立但 unsafe Snapshot 在 publisher 前中止。 |
 | 42. Stage C fifth plan review | block / failure-capture-rewrite | 精确 SHA 复审发现 R-01/R-02：unsafe workspace 没有可绑定的 Host failure leaf，且 failure journal 的 disposition、非 UTF-8 映射与目录 entry universe 不唯一。 |
 | 43. Stage C failure-capture rewrite | complete / awaiting-sixth-rereview | 保留 strict Snapshot，新增其前置有界 Host observer、互斥 failure-observation leaf、exact Case failure return、目录计数与 reason/disposition 总映射；maximum witness 改为 128 个 root-level 255-byte regular files、1633805 canonical bytes。 |
+| 44. Stage C sixth plan review | block / cap-applicability-rewrite | 精确 `4c47381` 复审为 0 Critical/2 High：raw 128 KiB 与外层 Sandbox/RPC cap 的适用域未冻结；Snapshot 映射漏掉 `snapshot_entry_count_exceeded`，failure journal 又要求在有界观察下计算越界内容摘要。 |
+| 45. Stage C cap-applicability rewrite | complete / awaiting-seventh-rereview | 冻结 eligible Campaign 的 64 个 Sandbox-clean raw artifacts、外层失败的 process/Crosswalk-only 路径和非资格 ledger；raw channel 在业务解析前冻结。failure journal 改为 metadata-only + saturating count，并映射两个生产 entry-count reason。 |
 
 ## Reviewer Assessment
 
@@ -165,6 +167,7 @@
 | Stage C implementation-plan third review | block / capacity-contract-rewritten | 精确提交复审发现 2 Critical + 1 High（N-01–N-03）；容量、raw facts 上限和漏列 B consumer 已进入第三版规格/计划，等待新的完整 SHA 复审。 |
 | Stage C implementation-plan fourth review | block / exact-contract-rewritten | 容量账本已成立，但 Q-01～Q-03 证明 B Closure、raw union 和真实发布生命周期仍未机械闭合；第五轮必须绑定新的完整 SHA 且无 Critical/High 才能开始 Task57。 |
 | Stage C implementation-plan fifth review | block / failure-capture-rewritten | Q-01、normal union、maximum builder 与正常 publisher 已关闭；R-01/R-02 证明 unsafe source 在 strict Snapshot 前缺少可持久 failure join，且 workspace digest 域不唯一。第六轮只复核该最小修订与历史回归。 |
+| Stage C implementation-plan sixth review | block / cap-applicability-rewritten | R-01/R-02 已关闭；S-01/S-02 要求区分 narrower raw cap 与 outer Sandbox cap，并把 failure journal 收敛为真正有界的 metadata digest domain。第七轮只复核这两项修订与既有闭包。 |
 
 ## Final Evidence Ledger
 
