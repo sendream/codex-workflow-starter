@@ -4,9 +4,9 @@
 
 - Active task id: `20260730-harness-i2-g9-provenance-closure`
 - 本文件保留旧 generation 历史事实；g8 已完成本地零模型闭包，但独立
-  I2 verdict=`FAIL`。g9 通用 kernel 已通过 pre-freeze gate，但 formal
-  generation 尚未迁移；不得把作者测试解释为 I2、M0 或 Attestation
-  资格。
+  I2 verdict=`FAIL`。g9 已完成 formal migration、fresh zero-model
+  closure 与确定性交接包；外部 I2 尚未执行，不得把作者测试解释为
+  I2、M0 或 Attestation 资格。
 
 ## Active I2 Review Findings
 
@@ -33,10 +33,10 @@
 | I2-F19 | K-C03 没有把 config assignment key/value、resolver keyword/value 与显式 precedence rows 绑定。 | `CLI_TIMEOUT=90→999` 后 B semantic flags 仍为 true | confirmed high；g7 blocking |
 | I2-F20 | K-C02/K-C04 按 `request_digest` 集合计数，两个不同 `event_id` 会被合并。 | two unique event IDs + one request digest → count 1 | confirmed high；g7 blocking |
 | I2-F21 | K-C02/K-C03 snapshot scalar 没有从 Public seed 和 final Workspace bytes 重建。 | before/after 同改为 `sha256:111...` 后 binder 接受 | confirmed high；g7 blocking |
-| I2-F27 | g8 formal Verifier 接受真实 g7 Runtime Bundle；两代 payload bytes/digests 相同且 Bundle 不携带 generation/implementation provenance。 | g8 state/report + g7 runtime 执行 `verify-phase1a-v2` RC=0 | g9 kernel locally closed；formal migration pending |
-| I2-F28 | Evidence Manifest 在 `resolve(strict=True)` 后才检查 `is_symlink()`，authoritative lexical symlink 可被接受并获得与原文件相同 content digest。 | `campaign-final.log -> campaign-payload.bin` 被 validator 接受 | g9 kernel locally closed；formal migration pending |
-| I2-F29 | `write_evidence_manifest()` 对已含 LF 的 `canonical_bytes()` 再追加 LF。 | g8 authoritative manifest 有两个 trailing LF | g9 kernel locally closed；formal migration pending |
-| I2-F30 | g8 768-test full pass 未包含真实 stale-runtime 和 authoritative-symlink 反例，因此不能推翻 I2-F27/F28。 | isolated reviewer fresh aggregate 仍 RC=0，同时两个构造可复现 | pre-freeze negative coverage added；I2 pending |
+| I2-F27 | g8 formal Verifier 接受真实 g7 Runtime Bundle；两代 payload bytes/digests 相同且 Bundle 不携带 generation/implementation provenance。 | g8 state/report + g7 runtime 执行 `verify-phase1a-v2` RC=0 | g9 formal closure locally complete；external I2 pending |
+| I2-F28 | Evidence Manifest 在 `resolve(strict=True)` 后才检查 `is_symlink()`，authoritative lexical symlink 可被接受并获得与原文件相同 content digest。 | `campaign-final.log -> campaign-payload.bin` 被 validator 接受 | g9 descriptor-relative formal closure locally complete；external I2 pending |
+| I2-F29 | `write_evidence_manifest()` 对已含 LF 的 `canonical_bytes()` 再追加 LF。 | g8 authoritative manifest 有两个 trailing LF | g9 canonical writer formal closure locally complete；external I2 pending |
+| I2-F30 | g8 768-test full pass 未包含真实 stale-runtime 和 authoritative-symlink 反例，因此不能推翻 I2-F27/F28。 | isolated reviewer fresh aggregate 仍 RC=0，同时两个构造可复现 | g9 negative coverage + fresh handoff complete；external I2 pending |
 | I2-F22 | g6 handoff 混有历史失败和最终通过日志，缺少 authoritative/superseded 清单。 | archive evidence directory static audit | confirmed low；g7 evidence-manifest |
 | I2-F23 | g7 K-C03 A/B 用实际出现的 keyword 反向裁剪声明集合，缺少低优先级 keyword 仍可穿过正式 binder→`verify_critical_run`。 | 独立修改 `phase1a-0015` Public test 并更新内容摘要；正式路径仍返回相同 outcome | confirmed critical；g7 I2 FAIL |
 | I2-F24 | g7 K-C02 Producer A 仍按 `request_digest` 去重；相同 digest、不同 event ID 时 A=1、B=2。 | 独立 persisted-event mutation | confirmed high；g7 I2 FAIL |
@@ -111,6 +111,11 @@
 | P-F48 | 第一次 g8 完整回归暴露 generation-index 文件名和 Verifier canonical Schema digest 未随 g8 迁移；失败日志保留，修复后完整回归通过。 | failed log `sha256:e4d61ccf...37fd`；fix `bd8301a`；final 768 tests `sha256:76a75b42...af0` | closed before formal campaign |
 | P-F49 | fresh g8 Campaign、Verifier B 与 report canonical bytes 完全一致；122 slots、82 vectors、0 model calls、0 unmapped completed runs。 | canonical result `sha256:9f7b9bcd...ca26` | stop boundary |
 | P-F50 | g8 Evidence Manifest v2 与确定性 handoff 可重建；repack 字节完全一致。 | manifest file `sha256:e097ea9a...31c9`；2200 entries/13,975,581 bytes archive `sha256:b6f510df...80db` | ready for isolated I2 review |
+| P-F51 | g9 将 generation-neutral Runtime payload 与 generation/implementation provenance 分离绑定；真实 g8 binding 在 g9 expectation 下 fail-closed。 | Task53 186-test pre-freeze gate；binding digest `sha256:c1ae2d1f...f996` | closed locally |
+| P-F52 | g8→g9 原子迁移后，旧 v2/g2/g3/g4/g5/g6/g7/g8 均 revoked/stale，只有 g9 active；mixed authority fail-closed。 | Task54 233-test migration matrix；commit `81ac696` + successor-chain fix `200c3df` | closed locally |
+| P-F53 | 第一次 g9 完整回归发现 `v2_lane` 仍假定 g7 直接指向当前 generation；失败日志保留，改为验证 g7→g8→g9 完整链后 787-test aggregate 通过。 | attempt1 failed log；final log `sha256:bfcc1560...88d1`；787 tests/RC=0 | closed before formal campaign |
+| P-F54 | fresh g9 Campaign、Verifier B 与 report canonical bytes完全一致；122 slots、82 vectors、0 model calls、0 unmapped completed runs。 | canonical result `sha256:1d754b06...1209`；Suite `sha256:6985336e...2761` | stop boundary |
+| P-F55 | g9 权威证据严格收敛为四个 purpose，失败/定向日志位于 superseded/supporting；Manifest 和 deterministic handoff 可重建。 | manifest `sha256:5396e109...b2d8`；2205 entries/13,978,091 bytes archive `sha256:2597ab0b...cdab` | ready for isolated I2 review |
 
 ## Decisions
 

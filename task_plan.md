@@ -3,12 +3,12 @@
 ## Current phase
 
 - Active task id: `20260730-harness-i2-g9-provenance-closure`
-- Lifecycle state: `implementation-in-progress / pre-freeze-passed`
-- 阶段：g8 本地零模型闭包完成，但隔离 I2 verdict=`FAIL`，没有 Review
-  Record。四个 Critical Task 的定向构念检查通过；跨代 Runtime Bundle
-  provenance、Evidence 权威文件 no-follow 和 canonical raw bytes 三项内核
-  finding 触发 g9 successor。当前 I2=false、M0=false、
-  Attestation=false、Phase 1B blocked。
+- Lifecycle state: `local-zero-model-closed / awaiting-independent-i2`
+- 阶段：g8 隔离 I2 verdict=`FAIL` 且已 stale；g9 已完成原子迁移、
+  787-test 完整回归、fresh 122-slot 零模型 Campaign、Verifier B 重建、
+  Evidence Manifest 与确定性交接包。当前 g9
+  I2=`pending_external_oracle_review`、M0=false、Attestation=false、
+  Phase 1B blocked。
 
 ## Historical Task 12–17 Remediation Contract
 
@@ -80,8 +80,8 @@
 
 | acceptance / risk | scenario_id | case_class | evidence method | oracle / expected observable | status |
 |---|---|---|---|---|---|
-| P-A1 generation revocation | P-S1 | negative | 768-test full GHB | v1 revoked；旧 v2/g2/g3/g4/g5/g6/g7 stale；only g8 active | pass |
-| P-A2 runtime/freshness | P-S2 | boundary | 768-test full GHB | sandbox/Closure/runtime-bundle negative matrix passes | pass |
+| P-A1 generation revocation | P-S1 | negative | 787-test full GHB | v1 revoked；旧 v2/g2/g3/g4/g5/g6/g7/g8 stale；only g9 active | pass |
+| P-A2 runtime/freshness | P-S2 | boundary | 787-test full GHB | sandbox/Closure/runtime/binding negative matrix passes | pass |
 | P-A3 A/B independence | P-S3 | negative | full GHB + independent read-only rebuild | report and frozen Closure match | pass |
 | P-A4 exact campaign | P-S4 | positive | fresh `phase1a-v2` report | 122=40+32+50, vectors=82, model calls=0 | pass |
 | P-A5 stop boundary | P-S5 | boundary | `verify-phase1a-v2` | I2 pending; M0/Attestation false; Phase1B blocked | pass |
@@ -120,6 +120,10 @@
 | 27. Task49 g9 design/plan | complete | 冻结 Runtime Binding Envelope、descriptor-relative Evidence I/O 与 A→D gate。 |
 | 28. Tasks50–52 g9 kernel implementation | complete | Runtime payload provenance envelope、Suite/Campaign/Verifier A/B binding、flat descriptor-relative Evidence I/O 与单一 canonical writer 均按 RED→GREEN 实现。 |
 | 29. Task53 pre-freeze gate | complete | 186 tests/RC=0/1583.205s，wall 29:06.66，max RSS 1,350,404 KB；真实 g8 payload 先重验闭包，再因 g8→g9 binding generation mismatch 被拒绝；g8 Artifact 与 starter-pack 未修改。 |
+| 30. Task54 atomic g9 migration | complete | g8 stale→g9，全部 Authority/Schema/实现常量同步；233-test migration matrix RC=0；only g9 active。 |
+| 31. Task55 full regression | complete | 首次 787-test run 暴露 g7→g8→g9 successor-chain 断言并保留失败日志；修复后 787 tests/RC=0，unittest 1938.217s、wall 35:34.14、max RSS 1,643,516 KB。 |
+| 32. Task55 zero-model run/rebuild | complete | fresh g9 Campaign 与 Verifier B RC=0；122=40+32+50、82 vectors、0 model calls、0 unmapped；Campaign/Verifier/report bytes 同为 `sha256:1d754b06...1209`。 |
+| 33. Task55 evidence/handoff | complete | 四用途 canonical Evidence Manifest `sha256:5396e109...b2d8`；2205-entry/13,978,091-byte 确定性交接包 `sha256:2597ab0b...cdab`，repack 逐字节一致。 |
 
 ## Reviewer Assessment
 
@@ -140,6 +144,8 @@
 | g7 isolated I2 review | fail / blocked | 独立 Formal rebuild RC=0，但 K-C03 正式 bind→verify 路径误接受缺失 keyword，K-C02 A/B event identity 计数分歧；不生成 I2 Record。 |
 | g8 local verification | pass-local-only | 768 tests、fresh Runtime Bundle、Campaign、Verifier B、Evidence Manifest v2 与确定性交接包完成；只支持提交新的隔离 I2 审核。 |
 | g8 isolated I2 review | fail / blocked | 四 Critical Task 的 bounded check 通过，但 stale Runtime provenance、authority symlink 与 non-canonical raw manifest 阻塞 I2；不生成 Review Record。 |
+| g9 local verification | pass-local-only | 787 tests、fresh bound Runtime Bundle、Campaign、Verifier B、Evidence Manifest 与确定性交接包完成；只支持提交新的隔离 I2 审核。 |
+| g9 isolated I2 review | pending | Task56 尚未形成外部 Review Record；不得把本地闭包升级为 I2、M0 或 Attestation。 |
 
 ## Final Evidence Ledger
 
@@ -162,8 +168,8 @@
 
 ## Next Action
 
-Task 50–53 已完成且 pre-freeze gate 通过。下一步按 Task 54 先写
-g8 stale→g9 only-active 的迁移 RED，再原子迁移全部 Authority、Schema、
-实现常量与 revocation chain；随后 Task 55 执行 fresh 零模型闭包。只有
-g9 独立 I2 PASS 才进入 Stage C global-M0；只有 global M0 PASS 才按
-Stage D SAP 运行 Phase 1B。
+Task 54–55 已完成，g9 是唯一 active generation，fresh 零模型交接包已
+冻结。下一步执行 Task 56：由隔离 reviewer 仅消费精确实现提交和完整
+g9 handoff，独立复算并给出 I2 verdict。只有合法 g9 I2 PASS 才进入
+Stage C global-M0；只有 global M0 PASS 才按独立冻结的 Stage D SAP
+运行 Phase 1B。

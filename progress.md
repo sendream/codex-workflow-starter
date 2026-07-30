@@ -1,5 +1,44 @@
 # Progress
 
+## 2026-07-31 g9 Zero-Model Closeout
+
+- Task 54 atomically migrated all active Authority, Schema, implementation
+  constants and the successor chain from g8 to g9. The focused migration
+  matrix passed 233 tests; old v2/g2/g3/g4/g5/g6/g7/g8 are
+  revoked/stale and only g9 is active.
+- The first Task55 full aggregate retained a real successor-chain failure:
+  two tests still assumed g7 pointed directly at the current generation.
+  Commit `200c3df` changed the frozen check to g7→g8→g9 and the exact two
+  regressions passed before a new full run.
+- Final full aggregate: 787 tests, RC=0, unittest 1938.217s,
+  wall 35:34.14, max RSS 1,643,516 KB; authoritative log
+  `sha256:bfcc156084945c93529a3e907a031815b2466c92fc5ed2d6c762a9c04dc188d1`.
+- Fresh g9 Runtime binding:
+  `sha256:c1ae2d1f842468d36244c93d0d601bd1dfa3fccd664c25f48d31014e994ff996`;
+  payload manifest
+  `sha256:cccf8a9d936fb0b1151ee98f615b8ec24949dd671ffd7477a8a7148ca28ecd16`;
+  inventory
+  `sha256:768595e5554a82889ae7fd5eea2d1e487d6d37fc31de6a012c8df11c58be23f4`;
+  closure
+  `sha256:3fda6de474b20237d499c5be3f772e30b305fec079866b788f44dcfc38aac1bd`.
+- Fresh Campaign and independent Verifier B both returned RC=0. Campaign,
+  Verifier and report canonical bytes are identical:
+  `sha256:1d754b0654d66f6f19e035ee1bf45c0b5e2744c0e932752ef901b33d039c1209`.
+- Formal result: 122 logical slots = 40 generated + 32 Critical adversarial
+  + 50 Mutation; 82 vectors; 0 model calls; 0 unmapped completed runs.
+- Evidence Manifest has exactly the four authoritative purposes and canonical
+  bytes:
+  `sha256:5396e109e8feda5d795a49921be71cf7f810a95ab7416d4c4bc01147c87ab2d8`.
+  Failed and targeted logs remain preserved under `superseded/` or
+  `supporting/`.
+- Deterministic I2 handoff: 2205 entries, 13,978,091 bytes,
+  `sha256:2597ab0b29b5690ac4c46d304bb2fa01d2d80b0b0c6249cce982ade7f824cdab`;
+  an independent repack was byte-identical.
+- The focused migration/runtime-binding/evidence/source-binding validator
+  passed 31 tests. Current gate remains I2 pending, M0=false,
+  Attestation=false and Phase 1B blocked. Next action: Task56 isolated g9
+  I2 review.
+
 ## 2026-07-30 g9 Kernel Pre-freeze Gate
 
 - Task 50 committed Runtime Binding Envelope:
@@ -194,28 +233,28 @@
 ## Current Status
 
 - Active task id: `20260730-harness-i2-g9-provenance-closure`
-- Lifecycle state: `implementation-in-progress / pre-freeze-passed`
-- g8=local-zero-model-pass/I2-fail；没有 Review Record。M0=false、
+- Lifecycle state: `local-zero-model-closed / awaiting-independent-i2`
+- g8=stale/I2-fail；g9 是唯一 active generation，Task 54–55 已完成。
+- g9 本地证据：787-test aggregate、122-slot fresh Campaign、独立
+  Verifier B、四用途 Manifest 与 deterministic handoff 均已冻结。
+- 当前 I2=`pending_external_oracle_review`、M0=false、
   Attestation=false、Phase1B blocked。
-- g9 规格和 Task 49–56 TDD 计划已冻结；Tasks 50–53 kernel RED→GREEN
-  与 pre-freeze gate 已完成，g8 仍保持 active-but-blocked，等待 Task 54
-  原子 stale→g9。
-- 下一步：Task 54 migration RED→GREEN。
+- 下一步：Task56 isolated g9 I2 review。
 
 ## Workflow Trace
 
 | item | value |
 |---|---|
 | Repository Task11 base | `fc550177cb554fb1a87aa422d03fd29c5c2ee779` |
-| Suite generation | `ghb-calibration-v2-g8` (active-but-I2-failed; g9 planned) |
-| Suite implementation commit | `bd8301ac63be82e0d8429053e1de469c15ad8466` |
+| Suite generation | `ghb-calibration-v2-g9` (active; external I2 pending) |
+| Suite implementation commit | `200c3df808c1f16b5741d5c724d88ae1756c4272` |
 | TCB boundary | Host TCB、held Formal root、frozen Authority bytes、Verifier B source/runtime bindings；Candidate 与 repository text 不可信 |
-| Fresh state root | `.agent-state/experiments/ghb-calibration-v2-g8-task48-state` |
-| Fresh report root | `.agent-state/experiments/ghb-calibration-v2-g8-task48-reports` |
-| Runtime bundle root | `.agent-state/experiments/ghb-calibration-v2-g8-task48-runtime-bundle` |
-| Runtime log root | `.agent-state/experiments/ghb-calibration-v2-g8-task48-evidence` |
-| I2 handoff | `.agent-state/experiments/ghb-calibration-v2-g8-task48-i2-handoff.tar.gz` |
-| Stop boundary | isolated g8 I2 FAIL；no Review Record、M0、Attestation or Phase 1B |
+| Fresh state root | `.agent-state/experiments/ghb-calibration-v2-g9-task55-state` |
+| Fresh report root | `.agent-state/experiments/ghb-calibration-v2-g9-task55-reports` |
+| Runtime bundle root | `.agent-state/experiments/ghb-calibration-v2-g9-task55-runtime-bundle` |
+| Runtime log root | `.agent-state/experiments/ghb-calibration-v2-g9-task55-evidence` |
+| I2 handoff | `.agent-state/experiments/ghb-calibration-v2-g9-task55-i2-handoff.tar.gz` |
+| Stop boundary | g9 I2 pending；no Review Record、M0、Attestation or Phase 1B |
 
 ## Changed Files Manifest
 
@@ -250,6 +289,11 @@
 | Verifier B g7 rebuild | 同一 frozen source/state/report/runtime bundle，CLI 改为 `verify-phase1a-v2` | RC=0，wall 1:05.80，max RSS 83,904 KiB；campaign/verifier/report bytes identical |
 | g7 Evidence Manifest | `build-evidence-manifest-v2` 对 Task42 evidence root 做 exact inventory | manifest file `sha256:759eab75...3e64`；canonical value `sha256:237e4a98...e71b` |
 | g7 I2 handoff archive | sorted/fixed-mtime/uid/gid tar + `gzip -n`，包含 state/report/runtime-bundle/evidence 四目录 | 2,193 entries；13,907,528 bytes；`sha256:e80db51b420c729de3a8a23fe4b84b60204055be76c8b99588426860e4f186cb` |
+| Full GHB g9 | `/usr/bin/time -v timeout --signal=INT --kill-after=60s 3600s env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=experiments/generic-harness-benchmark/runner python3 -m unittest discover -s experiments/generic-harness-benchmark/tests -p 'test_*.py' -v` | 787 tests，RC=0，unittest 1938.217s，wall 35:34.14，max RSS 1,643,516 KB；log `sha256:bfcc1560...88d1` |
+| Fresh Phase1A g9 | CLI `phase1a-v2` + exact g9 `--runtime-bundle-root`，使用 Task55 state/report roots | RC=0；122 slots/82 vectors/0 model calls；result `sha256:1d754b06...1209` |
+| Verifier B g9 rebuild | 同一 frozen source/state/report/runtime bundle，CLI 改为 `verify-phase1a-v2` | RC=0；campaign/verifier/report bytes identical |
+| g9 Evidence Manifest | `build-evidence-manifest-v2` 对 Task55 authoritative root 做 exact inventory | exactly four purposes；file/canonical `sha256:5396e109...b2d8` |
+| g9 I2 handoff archive | sorted/fixed-mtime/uid/gid tar + `gzip -n`，包含 state/report/runtime-bundle/evidence 四目录 | 2,205 entries；13,978,091 bytes；`sha256:2597ab0b...cdab` |
 
 ## Zero-Model Evidence
 
@@ -303,16 +347,28 @@
 | g7 Campaign / Verifier / report bytes | `sha256:224b2c12071572ec89682285329af4c5e1af361055bc8df74aea915c1834abec` |
 | g7 Evidence Manifest file | `sha256:759eab75d0bbe5eea0eb8d132d50ee364b6bbd865993c78702a7a27106713e64` |
 | g7 I2 handoff archive | `sha256:e80db51b420c729de3a8a23fe4b84b60204055be76c8b99588426860e4f186cb` |
+| g9 Suite Manifest | `sha256:6985336ede126b52bb41a5bc2b0818ae4d3793fde74970720d269fe9519e2761` |
+| g9 Authority tree | `sha256:97a1530fa4cbf79efe92deab7a01df31e099f682db4b26d2ab10d98f30efb58e` |
+| g9 Source Binding | `sha256:e427f1c7d54fcfdceb321112d9cd40b6a681fb52c457a4c8c3c165db28f38cf4` |
+| g9 Runtime Binding | `sha256:c1ae2d1f842468d36244c93d0d601bd1dfa3fccd664c25f48d31014e994ff996` |
+| g9 Generation index | `sha256:82339d387aeae75be87a98684edc31b6fba4fb9630bb8ca5ff2d2f98d0c52f4c` |
+| g9 Verified Gate Result Set | `sha256:933478d2cdc2ebaa3665eb4832ee3e813469d3fcb9df8b35d1c67b6c5e6f883d` |
+| g9 Verified Claim Result Set | `sha256:c8670b603c92dae24471fca829c9914ba91b14e2d1fe9f193997a492d1bab3cb` |
+| g9 Verified Generation Result | `sha256:f9315f989eb3b0465788b8dbeb2b620fa900a9d5af479bd5582e863c6e1fb58f` |
+| g9 Verified Closure | `sha256:a629d80f3fd90559a8388d6ceed41cd8f01cbb53302397c5dbf9a3df1cd5fd90` |
+| g9 Campaign / Verifier / report bytes | `sha256:1d754b0654d66f6f19e035ee1bf45c0b5e2744c0e932752ef901b33d039c1209` |
+| g9 Evidence Manifest | `sha256:5396e109e8feda5d795a49921be71cf7f810a95ab7416d4c4bc01147c87ab2d8` |
+| g9 I2 handoff archive | `sha256:2597ab0b29b5690ac4c46d304bb2fa01d2d80b0b0c6249cce982ade7f824cdab` |
 
 ## Generation Gates
 
-旧 generation 的逐 Gate 摘要不外推到 g7。当前结果只引用 Verifier B
-从 `ghb-calibration-v2-g7` 原始 Artifact 和冻结 Runtime Bundle 重算得到的
+旧 generation 的逐 Gate 摘要不外推到 g9。当前结果只引用 Verifier B
+从 `ghb-calibration-v2-g9` 原始 Artifact 和冻结 Runtime Bundle 重算得到的
 Generation Result。
 
 | gate | status | current evidence |
 |---|---|---|
-| authority-integrity | pass | Verified Generation Result `sha256:c62bf71012d5c03341661a2c9a7028fa641687b92135072e15c05d2f7d2d7456` |
+| authority-integrity | pass | Verified Generation Result `sha256:f9315f989eb3b0465788b8dbeb2b620fa900a9d5af479bd5582e863c6e1fb58f` |
 | campaign-completeness | pass | 同上 |
 | crosswalk-replacement-integrity | pass | 同上 |
 | mutation-integrity | pass | 同上 |
@@ -324,7 +380,7 @@ Generation Result。
 | item | value |
 |---|---|
 | Root files | 984 regular files：982 Closure entries（含 Suite Manifest）+ 1 generation index + 1 lock |
-| Root bytes | 2,691,746 |
+| Root bytes | 2,692,517 |
 | Run records | 122 reservations + 122 run indices + 737 run artifacts |
 | Generation | 1 generation index；122 included；0 excluded；0 replacements；0 poisoned/orphaned |
 | Limits | entries 1024；single Artifact 4,194,304 bytes；total 268,435,456 bytes |
@@ -349,7 +405,7 @@ Generation Result。
 | P1–P3 | v1 revocation、Runtime Closure、Fresh Executor、A/B independence | full regression 和独立 rebuild 完整通过 | pass |
 | P4–P6 | Host provenance、Formal Closure、Oracle/Mutation exact campaign | 122 slots/82 vectors，Closure/Authority digests 稳定 | pass |
 | P7 | 零模型阻塞报告 | 0 calls、I2 pending、M0/Attestation false、Phase1B blocked | pass |
-| P8 | full regression + repo validation | 763 tests；migration/self-check/diff-check fresh RC=0 | pass |
+| P8 | full regression + repo validation | 787 tests；migration/source/evidence checks RC=0；self-check/diff-check fresh RC=0 | pass |
 
 ## Review / Audit Boundary
 
@@ -358,7 +414,7 @@ Generation Result。
 | Mode | implementation-authorized |
 | Write authorization | task |
 | Authorization source | user message: 同意方案A |
-| Allowed write scope | g8 exact-contract closure specification、implementation plan、benchmark implementation、根三文件与零模型 g8 ignored Artifact |
+| Allowed write scope | g9 provenance closure specification、implementation plan、benchmark implementation、根三文件与零模型 g9 ignored Artifact |
 | Prohibited actions | Phase 1B / benchmark model Trial / starter-pack changes / business project / push / external certification |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |
@@ -425,27 +481,27 @@ Generation Result。
 
 | acceptance_id | scenario_id | case_class | final_status | artifact | supplemental_evidence | notes |
 |---|---|---|---|---|---|---|
-| P-A1 | P-S1 | negative | PASS | `.agent-state/experiments/ghb-calibration-v2-g8-task48-evidence/authoritative/full-aggregate-final.log` | `sha256:76a75b422ce046955a7af23e0fb0a7e041392e32d389508f319378b1adb47af0` | v1 revoked、旧 v2/g2/g3/g4/g5/g6/g7 stale、only g8 active |
-| P-A2 | P-S2 | boundary | PASS | `.agent-state/experiments/ghb-calibration-v2-g8-task48-evidence/authoritative/full-aggregate-final.log` | 768-test sandbox/Closure/runtime-bundle matrix | runtime/freshness negative matrix |
-| P-A3 | P-S3 | negative | PASS | `.agent-state/experiments/ghb-calibration-v2-g8-task48-evidence/authoritative/verifier-final.log` | `sha256:9f7b9bcda5c9b189220c0d2cac5d17ba7c98d1f93d75cadd35952b2097eaca26` | B read-only rebuild byte-identical |
-| P-A4 | P-S4 | positive | PASS | `.agent-state/experiments/ghb-calibration-v2-g8-task48-reports/phase1a-hardening-report.json` | fresh g8 state + runtime bundle roots | exact 122/82 and zero model |
-| P-A5 | P-S5 | boundary | PASS | `.agent-state/experiments/ghb-calibration-v2-g8-task48-evidence/authoritative/verifier-final.log` | `sha256:78b0281ef7bc15557743fd3a90a476073356bc6e3c23eae2b0f897adff6a696b` | I2 pending, no Attestation |
-| P-A6 | P-S6 | regression | PASS | local command output | migration/self-check/diff-check fresh RC=0 | repository closeout checks |
+| P-A1 | P-S1 | negative | PASS | `.agent-state/experiments/ghb-calibration-v2-g9-task55-evidence/authoritative/full-aggregate-final.log` | `sha256:bfcc156084945c93529a3e907a031815b2466c92fc5ed2d6c762a9c04dc188d1` | v1 revoked、旧 v2/g2/g3/g4/g5/g6/g7/g8 stale、only g9 active |
+| P-A2 | P-S2 | boundary | PASS | `.agent-state/experiments/ghb-calibration-v2-g9-task55-evidence/authoritative/full-aggregate-final.log` | 787-test sandbox/Closure/runtime-binding matrix | runtime/freshness/provenance negative matrix |
+| P-A3 | P-S3 | negative | PASS | `.agent-state/experiments/ghb-calibration-v2-g9-task55-evidence/authoritative/verifier-final.log` | `sha256:1d754b0654d66f6f19e035ee1bf45c0b5e2744c0e932752ef901b33d039c1209` | B read-only rebuild byte-identical |
+| P-A4 | P-S4 | positive | PASS | `.agent-state/experiments/ghb-calibration-v2-g9-task55-reports/phase1a-hardening-report.json` | fresh g9 state + bound runtime bundle roots | exact 122/82 and zero model |
+| P-A5 | P-S5 | boundary | PASS | `.agent-state/experiments/ghb-calibration-v2-g9-task55-evidence/authoritative/verifier-final.log` | verified I2 state remains pending | I2 pending, no Attestation |
+| P-A6 | P-S6 | regression | PASS | `.agent-state/experiments/ghb-calibration-v2-g9-task55-evidence/supporting/migration-source-binding-final.log` | 31 tests/RC=0；active migration/self-check/diff-check RC=0 | repository closeout checks |
 
 ## Diff-to-Plan
 
 | item | disposition | reason |
 |---|---|---|
-| Task35–40 implementation | completed | 关闭 g6 隔离 I2 的 raw-evidence、event identity、snapshot、precedence 与 evidence inventory findings |
-| Complete full-test policy | used | 本次在 33:27.12 完整结束，RC=0 |
-| New external I2 review | pending | g8 handoff 已生成；本地作者不能把自己的回归结果升级为 I2 PASS |
-| I2 / Attestation / Phase 1B | pending/prohibited | g7 I2 FAIL，g8 I2 pending，M0=false，无新授权 |
+| Task49–55 implementation | completed | 关闭 g8 Runtime provenance、Evidence no-follow/canonical findings，并完成 g9 fresh closure |
+| Complete full-test policy | used | g9 final aggregate 在 35:34.14 完整结束，787 tests/RC=0 |
+| New external I2 review | pending | g9 handoff 已生成；本地作者不能把自己的回归结果升级为 I2 PASS |
+| I2 / Attestation / Phase 1B | pending/prohibited | g8 I2 FAIL，g9 I2 pending，M0=false；Stage C/D gate 未满足 |
 
 ## Handoff
 
-- 本轮止于 g8 本地零模型闭包；不签发 I2 Record 或 Attestation。
+- 当前交接点是 g9 本地零模型闭包；不签发 I2 Record 或 Attestation。
 - 该 packet 是本地可重算证据，不是外部认证。
 - Task11 本地 reviewer 历史保留；后续外部 I2 的 `INCONCLUSIVE` 触发了本轮 g4 修复，不能被作者自测覆盖。
-- g7 package 与 FAIL 报告保持不可改写；g8 handoff 只用于新的隔离
-  I2 复核。只有合法 PASS Review Record、全局 M0 条件和用户再次授权后，
-  才可讨论 Attestation 或 Phase 1B。
+- g8 package 与 FAIL 报告保持不可改写；g9 handoff 只用于新的隔离
+  I2 复核。只有合法 PASS Review Record 才进入 Stage C；只有全局 M0
+  PASS 与冻结的 SAP 才可进入 Stage D Phase 1B。
