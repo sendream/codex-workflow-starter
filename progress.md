@@ -14,8 +14,13 @@
 - Every Mutation row must carry an explicit exact `target_task_id`; the
   global reviewer must recompute all 95 registered rejection results from
   raw artifacts.
+- The TDD implementation plan is frozen as Tasks 57–68. It separates
+  contract RED tests, the four remaining task constructs, campaign/gate/CLI
+  mechanics, prefreeze review, atomic migration, zero-model replay, global
+  review and Attestation closure.
 - Current state remains global M0=false, Attestation=false and Phase 1B
-  blocked. Next action is the detailed TDD implementation plan.
+  blocked. Next action is isolated plan review, followed by Task57 when no
+  load-bearing finding remains.
 
 ## 2026-07-31 g9 Zero-Model Closeout
 

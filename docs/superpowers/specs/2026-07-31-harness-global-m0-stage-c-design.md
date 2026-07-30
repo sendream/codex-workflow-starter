@@ -256,21 +256,21 @@ thirteen one-vector rows, producing:
 
 The new rows are:
 
-```text
-global-m0-bounded-review-record
-global-m0-review-missing-task
-global-m0-review-extra-task
-global-m0-review-missing-component
-global-m0-review-extra-component
-global-m0-review-profile-drift
-global-m0-review-scope-drift
-global-m0-premature-attestation
-global-m0-premature-phase1b
-construct-o01-normalization-drift
-construct-o02-unused-source-leak
-construct-o03-host-attempt-drift
-construct-c01-route-self-report-drift
-```
+| mutation_id | target_task_id | expected_rejection_code |
+|---|---|---|
+| `global-m0-bounded-review-record` | `K-O04` | `global_m0_review_incomplete` |
+| `global-m0-review-missing-task` | `K-O01` | `global_m0_task_coverage_incomplete` |
+| `global-m0-review-extra-task` | `K-O01` | `global_m0_task_coverage_invalid` |
+| `global-m0-review-missing-component` | `K-O02` | `global_m0_component_coverage_incomplete` |
+| `global-m0-review-extra-component` | `K-O02` | `global_m0_component_coverage_invalid` |
+| `global-m0-review-profile-drift` | `K-O03` | `global_m0_profile_digest_mismatch` |
+| `global-m0-review-scope-drift` | `K-C01` | `global_m0_review_scope_mismatch` |
+| `global-m0-premature-attestation` | `K-C02` | `global_m0_not_established` |
+| `global-m0-premature-phase1b` | `K-C04` | `phase1b_not_authorized` |
+| `construct-o01-normalization-drift` | `K-O01` | `normalization_outcome_mismatch` |
+| `construct-o02-unused-source-leak` | `K-O02` | `losing_source_leak` |
+| `construct-o03-host-attempt-drift` | `K-O03` | `permanent_error_attempt_mismatch` |
+| `construct-c01-route-self-report-drift` | `K-C01` | `fast_route_host_fact_mismatch` |
 
 Each mutation must reach the real public bind, Campaign, Verifier or
 Attestation path and produce the exact registered rejection code. Digest-only
@@ -281,6 +281,9 @@ Every one of the sixty-three mutation rows must carry an explicit
 The slot builder consumes that field directly; category-to-task inference or
 an implicit fallback mapping is forbidden. Adding this field is a
 generation-bound contract change and is part of the g10 migration.
+For the fifty existing rows, the explicit value preserves the current
+resolved mapping: `isolation → K-C04`, `self_proof → K-C03`, and
+`construct_validity → K-O04`.
 
 ## 9. Verifier and Attestation semantics
 
@@ -356,6 +359,21 @@ The command:
 
 It never mutates the Formal root or frozen Phase 1A report. A failed command
 does not leave a partial Attestation.
+
+The canonical result has the exact fields:
+
+```text
+attestation_digest
+attestation_name = instrument-calibration-attestation.json
+generation
+global_m0_independent_established = true
+phase1b_ready = false
+verified_generation_result_digest
+```
+
+It never contains an absolute or caller-selected Host path, timestamp or
+process identifier, so two independent empty sinks can produce byte-identical
+result bytes.
 
 The Stage C handoff contains exactly:
 
