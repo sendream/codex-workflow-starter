@@ -463,6 +463,10 @@ def _leaf_semantic_role(role: str) -> str:
     }
     if role.startswith("broker-event-"):
         return "broker_event_fact"
+    if role.startswith("atomic-publisher-event-"):
+        return "broker_event_fact"
+    if role == "atomic-target-snapshot":
+        return "safe_snapshot_fact"
     try:
         return mapping[role]
     except KeyError as error:
