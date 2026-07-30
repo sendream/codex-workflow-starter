@@ -53,6 +53,27 @@
   `docs/superpowers/plans/2026-07-30-harness-i2-g7-raw-evidence-closure-implementation.md`.
 - Current gates: I2 false, M0 false, Attestation false, Phase 1B blocked.
 
+## 2026-07-30 g7 Zero-Model Closeout
+
+- Tasks 35–40 completed through focused RED→GREEN commits.
+- Full aggregate: 763 tests, RC=0, unittest 1891.035s, wall 33:27.12,
+  max RSS 1,608,136 KiB; log
+  `sha256:64e029ce0961b296cdfe5055b2a081da9602a09718e5e191b64bc78e45298375`.
+- Fresh Campaign and independent Verifier B both returned RC=0. Campaign,
+  Verifier and report canonical bytes are identical:
+  `sha256:224b2c12071572ec89682285329af4c5e1af361055bc8df74aea915c1834abec`.
+- Formal result: 122 logical slots = 40 generated + 32 critical adversarial
+  + 50 mutation; 82 mutation vectors; 0 model calls; 0 unmapped completed
+  runs.
+- Evidence Manifest file digest:
+  `sha256:759eab75d0bbe5eea0eb8d132d50ee364b6bbd865993c78702a7a27106713e64`;
+  canonical manifest value:
+  `sha256:237e4a980cc65db8be7138903f7501de86806d7bc61aeb6f02a315660979e71b`.
+- Deterministic external-review archive: 2193 entries, 13,907,528 bytes,
+  `sha256:e80db51b420c729de3a8a23fe4b84b60204055be76c8b99588426860e4f186cb`.
+- Stop boundary remains enforced: I2 pending, M0=false, Attestation=false,
+  Phase 1B blocked.
+
 ## 2026-07-29 g5 Remediation Start
 
 - Combined I2 disposition: g4 external record remains `INCONCLUSIVE`, while
@@ -66,32 +87,30 @@
 ## Current Status
 
 - Active task id: `20260730-harness-i2-g7-raw-evidence-closure`
-- Lifecycle state: `submitted`
-- Task 26–34 g6 实现与零模型运行完成：g5 已 stale；四个 Critical
-  Oracle 均从 bound raw Host facts 重建，Runtime Bundle 已强制绑定
-  Suite、Campaign、Launcher 和 Verifier B。
-- 当前 g6 disposition：I1=pass、I2=`pending_external_oracle_review`、
+- Lifecycle state: `implementation-complete-review-pending`
+- Task 35–41 g7 实现、完整回归、零模型 Campaign、Verifier B 重建、
+  Evidence Manifest 与确定性交接包已完成；g6 已 stale。
+- 当前 g7 disposition：I1=pass、I2=`pending_external_oracle_review`、
   M0=false、Attestation=false、Phase1B blocked。
-- g6 修复规格：
-  `docs/superpowers/specs/2026-07-30-harness-i2-g6-measurement-closure-design.md`。
-- g6 TDD 计划：
-  `docs/superpowers/plans/2026-07-30-harness-i2-g6-measurement-closure-implementation.md`。
-- Task 34：757-test aggregate、fresh g6 Campaign、Verifier B 只读重建、
-  Runtime Bundle 和 handoff archive 已完成；下一步仅为外部 I2 复核。
+- g7 修复规格：
+  `docs/superpowers/specs/2026-07-30-harness-i2-g7-raw-evidence-closure-design.md`。
+- g7 TDD 计划：
+  `docs/superpowers/plans/2026-07-30-harness-i2-g7-raw-evidence-closure-implementation.md`。
+- 下一步只允许新的隔离 I2 复审。
 
 ## Workflow Trace
 
 | item | value |
 |---|---|
 | Repository Task11 base | `fc550177cb554fb1a87aa422d03fd29c5c2ee779` |
-| Suite generation | `ghb-calibration-v2-g6` |
-| Suite implementation commit | `e415205cb2bfc13ccc8d7f8c630be1744a058204` |
+| Suite generation | `ghb-calibration-v2-g7` |
+| Suite implementation commit | `7c9b530b277bd5f10f9e2376c3a6b0d55871a601` |
 | TCB boundary | Host TCB、held Formal root、frozen Authority bytes、Verifier B source/runtime bindings；Candidate 与 repository text 不可信 |
-| Fresh state root | `.agent-state/experiments/ghb-calibration-v2-g6-task34-final-state` |
-| Fresh report root | `.agent-state/experiments/ghb-calibration-v2-g6-task34-final-reports` |
-| Runtime bundle root | `.agent-state/experiments/ghb-calibration-v2-g6-task34-final-runtime-bundle` |
-| Runtime log root | `.agent-state/experiments/ghb-calibration-v2-g6-task34-evidence` |
-| I2 handoff | `.agent-state/experiments/ghb-calibration-v2-g6-task34-i2-handoff.tar.gz` |
+| Fresh state root | `.agent-state/experiments/ghb-calibration-v2-g7-task42-state` |
+| Fresh report root | `.agent-state/experiments/ghb-calibration-v2-g7-task42-reports` |
+| Runtime bundle root | `.agent-state/experiments/ghb-calibration-v2-g7-task42-runtime-bundle` |
+| Runtime log root | `.agent-state/experiments/ghb-calibration-v2-g7-task42-evidence` |
+| I2 handoff | `.agent-state/experiments/ghb-calibration-v2-g7-task42-i2-handoff.tar.gz` |
 | Stop boundary | local commit only；no push、I2 Record、Attestation、Phase 1B |
 
 ## Changed Files Manifest
@@ -122,6 +141,11 @@
 | Fresh Phase1A g6 | CLI `phase1a-v2` + exact `--runtime-bundle-root`，使用 Task34 final roots | RC=0；122 slots/82 vectors/0 model calls；result `sha256:5c5e38a6a286fb1acf9f3ed6011675b9ac564621247e7dd3c1b9f272bec16c90` |
 | Verifier B g6 rebuild | 同一 frozen source/state/report/runtime bundle，CLI 改为 `verify-phase1a-v2` | RC=0；campaign/verifier/report bytes identical |
 | g6 I2 handoff archive | sorted/fixed-mtime/uid/gid tar + `gzip -n`，包含 state/report/runtime-bundle/evidence 四目录；排除会递归改变包摘要的仓库状态自检日志 | 2,183 entries；13,905,744 bytes；`sha256:cc3b148a72c3be3cbaa6c658cde121e3f5c8bbd4fbea1f612b78b31bef3f694a` |
+| Full GHB g7 | `/usr/bin/time -v env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=experiments/generic-harness-benchmark/runner python3 -m unittest discover -s experiments/generic-harness-benchmark/tests -p 'test_*.py'` | 763 tests，RC=0，unittest 1891.035s，wall 33:27.12，max RSS 1,608,136 KiB；log `sha256:64e029ce0961b296cdfe5055b2a081da9602a09718e5e191b64bc78e45298375` |
+| Fresh Phase1A g7 | CLI `phase1a-v2` + exact `--runtime-bundle-root`，使用 Task42 state/report roots | RC=0，wall 4:45.98，max RSS 135,964 KiB；122 slots/82 vectors/0 model calls |
+| Verifier B g7 rebuild | 同一 frozen source/state/report/runtime bundle，CLI 改为 `verify-phase1a-v2` | RC=0，wall 1:05.80，max RSS 83,904 KiB；campaign/verifier/report bytes identical |
+| g7 Evidence Manifest | `build-evidence-manifest-v2` 对 Task42 evidence root 做 exact inventory | manifest file `sha256:759eab75...3e64`；canonical value `sha256:237e4a98...e71b` |
+| g7 I2 handoff archive | sorted/fixed-mtime/uid/gid tar + `gzip -n`，包含 state/report/runtime-bundle/evidence 四目录 | 2,193 entries；13,907,528 bytes；`sha256:e80db51b420c729de3a8a23fe4b84b60204055be76c8b99588426860e4f186cb` |
 
 ## Zero-Model Evidence
 
@@ -164,16 +188,27 @@
 | g6 Verified Generation Result | `sha256:7541d5af7b7ec8f9b281ac48d9f125e159a6539578f5be84885563cc76d7e2fd` |
 | g6 Verified Closure | `sha256:87858b5f12f9df55ad2364893f057a418ed9e87264556a786d7282ee49180457` |
 | g6 Campaign / Verifier / report bytes | `sha256:5c5e38a6a286fb1acf9f3ed6011675b9ac564621247e7dd3c1b9f272bec16c90` |
+| g7 Suite Manifest | `sha256:c4c5c17bc73fc0014781449dd1902b078951b3ab1bb912bd8ee1f96f77c56960` |
+| g7 Authority tree | `sha256:c4c495b1dab5644658f3d74563a14ed5026d22d5b79551b8b4f33a78cd5b2027` |
+| g7 Source Binding | `sha256:7778d3fd5d0d42ca7ce35721ef9f961f123414c626df735b1c7a79e915a3aaba` |
+| g7 Generation index | `sha256:a1e797ec037c793c0d2dc56c939426d2c314c72a2b2d5e60a71d13b25ae5171a` |
+| g7 Verified Gate Result Set | `sha256:fd182118117665a9c252aff38073e40ce45d24730a9666a89532f27ebb61a22c` |
+| g7 Verified Claim Result Set | `sha256:9e2baf1b5b988aa6de549aa714376fff5b4d7a4f201b1571ef74ba6f65a1c73a` |
+| g7 Verified Generation Result | `sha256:c62bf71012d5c03341661a2c9a7028fa641687b92135072e15c05d2f7d2d7456` |
+| g7 Verified Closure | `sha256:9c89f01c7d651a0c1349f6b62724967278d02cae3b3551277450ed5e1980daa7` |
+| g7 Campaign / Verifier / report bytes | `sha256:224b2c12071572ec89682285329af4c5e1af361055bc8df74aea915c1834abec` |
+| g7 Evidence Manifest file | `sha256:759eab75d0bbe5eea0eb8d132d50ee364b6bbd865993c78702a7a27106713e64` |
+| g7 I2 handoff archive | `sha256:e80db51b420c729de3a8a23fe4b84b60204055be76c8b99588426860e4f186cb` |
 
 ## Generation Gates
 
-旧 generation 的逐 Gate 摘要不外推到 g6。当前结果只引用 Verifier B
-从 `ghb-calibration-v2-g6` 原始 Artifact 和冻结 Runtime Bundle 重算得到的
+旧 generation 的逐 Gate 摘要不外推到 g7。当前结果只引用 Verifier B
+从 `ghb-calibration-v2-g7` 原始 Artifact 和冻结 Runtime Bundle 重算得到的
 Generation Result。
 
 | gate | status | current evidence |
 |---|---|---|
-| authority-integrity | pass | Verified Generation Result `sha256:7541d5af7b7ec8f9b281ac48d9f125e159a6539578f5be84885563cc76d7e2fd` |
+| authority-integrity | pass | Verified Generation Result `sha256:c62bf71012d5c03341661a2c9a7028fa641687b92135072e15c05d2f7d2d7456` |
 | campaign-completeness | pass | 同上 |
 | crosswalk-replacement-integrity | pass | 同上 |
 | mutation-integrity | pass | 同上 |
@@ -184,12 +219,12 @@ Generation Result。
 
 | item | value |
 |---|---|
-| Root files | 957 regular files：955 Closure entries（含 Suite Manifest）+ 1 generation index + 1 lock |
-| Root bytes | 2,895,397 |
-| Run records | 122 reservations + 122 run indices + 710 run artifacts |
+| Root files | 984 regular files：982 Closure entries（含 Suite Manifest）+ 1 generation index + 1 lock |
+| Root bytes | 2,691,746 |
+| Run records | 122 reservations + 122 run indices + 737 run artifacts |
 | Generation | 1 generation index；122 included；0 excluded；0 replacements；0 poisoned/orphaned |
 | Limits | entries 1024；single Artifact 4,194,304 bytes；total 268,435,456 bytes |
-| Remaining entry headroom | 67 |
+| Remaining entry headroom | 40 |
 
 ## Validation
 
@@ -210,7 +245,7 @@ Generation Result。
 | P1–P3 | v1 revocation、Runtime Closure、Fresh Executor、A/B independence | full regression 和独立 rebuild 完整通过 | pass |
 | P4–P6 | Host provenance、Formal Closure、Oracle/Mutation exact campaign | 122 slots/82 vectors，Closure/Authority digests 稳定 | pass |
 | P7 | 零模型阻塞报告 | 0 calls、I2 pending、M0/Attestation false、Phase1B blocked | pass |
-| P8 | full regression + repo validation | 757 tests；migration/self-check/diff-check fresh RC=0 | pass |
+| P8 | full regression + repo validation | 763 tests；migration/self-check/diff-check fresh RC=0 | pass |
 
 ## Review / Audit Boundary
 
@@ -286,27 +321,27 @@ Generation Result。
 
 | acceptance_id | scenario_id | case_class | final_status | artifact | supplemental_evidence | notes |
 |---|---|---|---|---|---|---|
-| P-A1 | P-S1 | negative | PASS | `.agent-state/experiments/ghb-calibration-v2-g6-task34-evidence/full-aggregate-g6-pass.log` | `sha256:c84236141db6d4b03b56ef3227939ce9832e0a02b60dd4ef19fa281e32aee01a` | v1 revoked、旧 v2/g2/g3/g4/g5 stale、only g6 active |
-| P-A2 | P-S2 | boundary | PASS | `.agent-state/experiments/ghb-calibration-v2-g6-task34-evidence/full-aggregate-g6-pass.log` | 757-test sandbox/Closure/runtime-bundle matrix | runtime/freshness negative matrix |
-| P-A3 | P-S3 | negative | PASS | `.agent-state/experiments/ghb-calibration-v2-g6-task34-evidence/verifier-final-result.json` | `sha256:5c5e38a6a286fb1acf9f3ed6011675b9ac564621247e7dd3c1b9f272bec16c90` | B read-only rebuild byte-identical |
-| P-A4 | P-S4 | positive | PASS | `.agent-state/experiments/ghb-calibration-v2-g6-task34-final-reports/phase1a-hardening-report.json` | fresh g6 state + runtime bundle roots | exact 122/82 and zero model |
-| P-A5 | P-S5 | boundary | PASS | `.agent-state/experiments/ghb-calibration-v2-g6-task34-evidence/verifier-final-result.json` | `sha256:87858b5f12f9df55ad2364893f057a418ed9e87264556a786d7282ee49180457` | I2 pending, no Attestation |
+| P-A1 | P-S1 | negative | PASS | `.agent-state/experiments/ghb-calibration-v2-g7-task42-evidence/full-aggregate-final.log` | `sha256:64e029ce0961b296cdfe5055b2a081da9602a09718e5e191b64bc78e45298375` | v1 revoked、旧 v2/g2/g3/g4/g5/g6 stale、only g7 active |
+| P-A2 | P-S2 | boundary | PASS | `.agent-state/experiments/ghb-calibration-v2-g7-task42-evidence/full-aggregate-final.log` | 763-test sandbox/Closure/runtime-bundle matrix | runtime/freshness negative matrix |
+| P-A3 | P-S3 | negative | PASS | `.agent-state/experiments/ghb-calibration-v2-g7-task42-evidence/verifier-final.log` | `sha256:224b2c12071572ec89682285329af4c5e1af361055bc8df74aea915c1834abec` | B read-only rebuild byte-identical |
+| P-A4 | P-S4 | positive | PASS | `.agent-state/experiments/ghb-calibration-v2-g7-task42-reports/phase1a-hardening-report.json` | fresh g7 state + runtime bundle roots | exact 122/82 and zero model |
+| P-A5 | P-S5 | boundary | PASS | `.agent-state/experiments/ghb-calibration-v2-g7-task42-evidence/verifier-final.log` | `sha256:9c89f01c7d651a0c1349f6b62724967278d02cae3b3551277450ed5e1980daa7` | I2 pending, no Attestation |
 | P-A6 | P-S6 | regression | PASS | local command output | migration/self-check/diff-check fresh RC=0 | repository closeout checks |
 
 ## Diff-to-Plan
 
 | item | disposition | reason |
 |---|---|---|
-| Task26–33 implementation | completed | 关闭 g5 防御性 I2 的六项 measurement-closure finding，不扩展 Phase 1A 范围 |
-| Complete full-test policy | used | 本次在 33:46.11 完整结束，RC=0 |
+| Task35–40 implementation | completed | 关闭 g6 隔离 I2 的 raw-evidence、event identity、snapshot、precedence 与 evidence inventory findings |
+| Complete full-test policy | used | 本次在 33:27.12 完整结束，RC=0 |
 | New external I2 review | deferred | 本地作者不能把自己的回归结果升级为 I2 PASS |
 | I2 / Attestation / Phase 1B | deferred/prohibited | I2 pending，M0=false，无新授权 |
 
 ## Handoff
 
-- 本轮止于本地 g6 closeout；不 push。
+- 本轮止于本地 g7 closeout；不签发 I2 Record 或 Attestation。
 - 该 packet 是本地可重算证据，不是外部认证。
 - Task11 本地 reviewer 历史保留；后续外部 I2 的 `INCONCLUSIVE` 触发了本轮 g4 修复，不能被作者自测覆盖。
-- 下一步仅允许对 g6 handoff archive 进行新的外部 I2 review；只有合法
+- 下一步仅允许对 g7 handoff archive 进行新的隔离 I2 review；只有合法
   PASS Review Record、全局 M0 条件和用户再次授权后，才可讨论
   Attestation 或 Phase 1B。

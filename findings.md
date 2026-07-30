@@ -3,8 +3,8 @@
 ## Active Task
 
 - Active task id: `20260730-harness-i2-g7-raw-evidence-closure`
-- 本文件保留 Task 0–11 的历史事实，并记录外部 I2 审核后 Task 12–17 的
-  新构念修复边界；旧的本地实施 `APPROVE` 不再被解释为 I2 资格。
+- 本文件保留旧 generation 历史事实；g7 本地实现和零模型证据只构成
+  `pass-local-only`，不得被解释为 I2、M0 或 Attestation 资格。
 
 ## Active I2 Review Findings
 
@@ -82,6 +82,14 @@
 | P-F33 | fresh g6 Campaign、Verifier B 与 report bytes 完全一致；122 slots、82 vectors、0 model calls、0 unmapped completed runs。 | 三份结果均 `sha256:5c5e38a6...6c90` | stop boundary |
 | P-F34 | g6 I2 handoff 以 fixed mtime/uid/gid、sorted tar、`gzip -n` 生成，2183 entries、13,905,744 bytes；仓库状态自检日志因会递归改变包摘要而明确不入包。 | `.agent-state/experiments/ghb-calibration-v2-g6-task34-i2-handoff.tar.gz`；`sha256:cc3b148a...694a` | ready for external review |
 | P-F35 | g6 隔离复审独立重跑 757 tests 与 Formal Verifier 均 RC=0，并完整重算 source/runtime/formal closure；FAIL 来自构念误接受而非工件缺失。 | isolated reviewer final report；full log `sha256:14d00306...b0c6` | g6 stale evidence |
+| P-F36 | g7 为两个 K-O04 publisher 和最终 target 分别持久化 Host-owned leaves；Binder/Verifier 从 leaf bytes 重建身份、内容、winner/loser 和 durability facts。 | focused atomic/binding tests + 763-test aggregate | closed locally |
+| P-F37 | K-C02/K-C04 按唯一 `event_id` 计数；重复 request digest 不再合并独立 Event。 | event-identity regression | closed locally |
+| P-F38 | K-C02/K-C03 的 before snapshot 从冻结 Public seed 重建，after snapshot 从持久化 Workspace bytes 重建；重复 scalar 只作为一致性检查。 | snapshot reconstruction regressions | closed locally |
+| P-F39 | K-C03 Authority 冻结每个来源的 assignment key/value、resolver keyword/value 和 rank；A/B 使用独立 AST 路径重算。 | precedence semantic regressions | closed locally |
+| P-F40 | g7 Evidence Manifest 精确列出 authoritative full aggregate、Campaign、Verifier 和 report；未列出的 JSON/JSONL/log 会被拒绝。 | manifest unit tests + Task42 evidence root | closed locally |
+| P-F41 | g7 完整聚合通过 763 tests/RC=0/1891.035s；wall 33:27.12，max RSS 1,608,136 KiB。 | `.agent-state/experiments/ghb-calibration-v2-g7-task42-evidence/full-aggregate-final.log`；`sha256:64e029ce...375` | full-pass local evidence |
+| P-F42 | fresh g7 Campaign、Verifier B 与 report canonical bytes 完全一致；122 slots、82 vectors、0 model calls。 | canonical result `sha256:224b2c12...ec` | stop boundary |
+| P-F43 | g7 handoff 使用 sorted/fixed-mtime/uid/gid 和 `gzip -n`，包含 state/report/runtime/evidence 四目录。 | 2193 entries、13,907,528 bytes；`sha256:e80db51b...6cb` | ready for isolated review |
 
 ## Decisions
 
@@ -116,11 +124,11 @@
 
 ## Deferred Risks
 
-- 新 g5 的 I2 external Review Record 仍 pending，故 global M0 未建立；旧 review 不可移植。
+- 新 g7 的隔离 I2 Review Record 仍 pending，故 global M0 未建立；旧 review 不可移植。
 - 没有有效 Attestation；Phase 1B、M1/M2、B0–B3、Sealed、Probation 与生产采用均禁止。
 - 恶意 Host TCB 对系统根内新 Runtime Closure 的重签不在当前威胁模型内。
 - Base+Delta 旧 v1 Fixture 迁移、`build_fixtures.py` 进一步拆分和测试税优化均后置。
-- 957/1024 Formal root entries 已使用，余量 67；未来新增 Artifact 必须重新做容量证明。
+- g7 Formal root 和 Runtime Bundle 只在当前冻结环境内可复算；跨 Host 行为等价仍不在当前主张内。
 
 ## Knowledge Promotion
 

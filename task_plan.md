@@ -3,12 +3,12 @@
 ## Current phase
 
 - Active task id: `20260730-harness-i2-g7-raw-evidence-closure`
-- Lifecycle state: `submitted`
-- 阶段：g6 隔离 I2 复审 verdict=`FAIL`；机械闭包与 757-test 回归通过，
-  但 K-O04 Host leaf、K-C03 precedence、Event identity count 和
-  K-C02/K-C03 snapshot reconstruction 未闭合。用户已批准方案 A：
-  建立不可变 g7 successor 并按 TDD 修复。M0=false、
-  Attestation=false、Phase 1B blocked。
+- Lifecycle state: `implementation-complete-review-pending`
+- 阶段：g6 隔离 I2 复审 verdict=`FAIL` 后，已建立不可变 g7 successor，
+  按 TDD 关闭 K-O04 Host leaf、K-C03 precedence、Event identity count、
+  K-C02/K-C03 snapshot reconstruction 和 evidence inventory 缺口。
+  g7 零模型 Campaign、Verifier B 重建与确定性交接包已完成；I2 仍待新的
+  隔离复审，M0=false、Attestation=false、Phase 1B blocked。
 
 ## Historical Task 12–17 Remediation Contract
 
@@ -43,14 +43,14 @@
 | P5 | Formal v2、Run Lease、Generation Closure 与 I2 状态机稳定。 | 只接受 direct-final regular files、held-root Closure 与独立恢复验证。 |
 | P6 | Critical Oracle 与 Mutation 必须走真实拒绝路径。 | 32 adversarial slots、50 Mutation rows/82 vectors 进入冻结 campaign。 |
 | P7 | 零模型 Phase 1A 只能产生阻塞报告。 | model calls=0、I2 pending、M0=false、Attestation=false、Phase1B blocked。 |
-| P8 | 最终结论必须由完整回归、仓库验证和真实独立审查支持。 | 757 tests full pass；迁移 validator、自检与 diff-check fresh RC=0；g6 只能交给新的外部 I2 审核，当前不得自授 I2/M0。 |
+| P8 | 最终结论必须由完整回归、仓库验证和真实独立审查支持。 | 763 tests full pass；迁移 validator、自检与 diff-check fresh RC=0；g7 只能交给新的隔离 I2 审核，当前不得自授 I2/M0。 |
 
 ## Scope
 
 - 已完成的 Task 0–11 与 Task 4A 保留为历史工程实现。
 - 当前实施范围由
-  `docs/superpowers/specs/2026-07-30-harness-i2-g6-measurement-closure-design.md`
-  定义，限于 Task 26–34。
+  `docs/superpowers/specs/2026-07-30-harness-i2-g7-raw-evidence-closure-design.md`
+  定义，限于 Task 35–41。
 - 修改范围限于 `experiments/generic-harness-benchmark/`、计划/规格、根三文件
   和本轮零模型审阅包。
 
@@ -59,7 +59,7 @@
 - 不运行 Phase 1B 或任何模型 Trial。
 - 不签发或暗示有效 Attestation、M0/M1/M2、Qualification 或外部认证。
 - 不创建分支、worktree、依赖或服务；不修改 starter-pack、业务项目、Codex Home。
-- Task 34 在新零模型报告和独立复核包处停止；不生成 pass I2 Record。
+- Task 41 在新零模型报告和独立复核包处停止；不生成 pass I2 Record。
 
 ## Behavior Scenarios
 
@@ -76,8 +76,8 @@
 
 | acceptance / risk | scenario_id | case_class | evidence method | oracle / expected observable | status |
 |---|---|---|---|---|---|
-| P-A1 generation revocation | P-S1 | negative | 757-test full GHB | v1 revoked；旧 v2/g2/g3/g4/g5 stale；only g6 active | pass |
-| P-A2 runtime/freshness | P-S2 | boundary | 757-test full GHB | sandbox/Closure/runtime-bundle negative matrix passes | pass |
+| P-A1 generation revocation | P-S1 | negative | 763-test full GHB | v1 revoked；旧 v2/g2/g3/g4/g5/g6 stale；only g7 active | pass |
+| P-A2 runtime/freshness | P-S2 | boundary | 763-test full GHB | sandbox/Closure/runtime-bundle negative matrix passes | pass |
 | P-A3 A/B independence | P-S3 | negative | full GHB + independent read-only rebuild | report and frozen Closure match | pass |
 | P-A4 exact campaign | P-S4 | positive | fresh `phase1a-v2` report | 122=40+32+50, vectors=82, model calls=0 | pass |
 | P-A5 stop boundary | P-S5 | boundary | `verify-phase1a-v2` | I2 pending; M0/Attestation false; Phase1B blocked | pass |
@@ -106,6 +106,9 @@
 | 17. Task34 full regression | complete | 757 tests，RC=0，unittest 1906.178s；wall 33:46.11，max RSS 1,599,536 KiB；日志 `sha256:c8423614...e01a`。 |
 | 18. Task34 zero-model run/rebuild | complete | g6 Campaign 与 Verifier B 均 RC=0；122 slots、82 vectors、0 model calls；campaign/verifier/report bytes 同为 `sha256:5c5e38a6...6c90`。 |
 | 19. Task34 handoff and stop boundary | complete | 13,905,744 bytes、2183-entry 确定性归档 `sha256:cc3b148a...694a`；I2 pending、M0=false、Attestation=false、Phase 1B blocked。 |
+| 20. Tasks35–40 g7 implementation | complete | 独立 Host leaves、event-id 计数、byte-derived snapshots、显式 precedence、统一 VerifiedCriticalOutcome 与权威 Evidence Manifest 均按 TDD 实现。 |
+| 21. Task41 full regression and replay | complete | 763 tests/RC=0；fresh g7 Campaign 与 Verifier B RC=0，122 slots、82 vectors、0 model calls，三份 canonical result bytes 相同。 |
+| 22. Task41 handoff and stop boundary | complete | 13,907,528 bytes、2193-entry 确定性归档 `sha256:e80db51b...6cb`；I2 pending、M0=false、Attestation=false、Phase 1B blocked。 |
 
 ## Reviewer Assessment
 
@@ -122,6 +125,7 @@
 | g5 defensive independent review | fail / stale | 六项 measurement-closure finding 触发单一 g6 successor；旧 g5 工件不得外推。 |
 | g6 local verification | pass-local-only | 757 tests、fresh Runtime Bundle、Campaign、独立 Verifier B 与确定性 handoff 均完成；仍不能替代外部 I2 verdict。 |
 | g6 isolated I2 review | fail / stale | 机械闭包完整，但 K-O04 raw Host leaf、K-C03 precedence、Event identity count 与 snapshot reconstruction 存在可复现误接受；触发单一 g7 successor。 |
+| g7 local verification | pass-local-only | 763 tests、fresh Runtime Bundle、Campaign、Verifier B、Evidence Manifest 与确定性交接包完成；不能替代新的隔离 I2 verdict。 |
 
 ## Final Evidence Ledger
 
@@ -144,6 +148,7 @@
 
 ## Next Action
 
-按
-`docs/superpowers/plans/2026-07-30-harness-i2-g7-raw-evidence-closure-implementation.md`
-执行 Task 35–41；每项 RED→GREEN 后独立提交，最终停在新的隔离 I2 复审。
+冻结当前实现与文档提交，把
+`.agent-state/experiments/ghb-calibration-v2-g7-task42-i2-handoff.tar.gz`
+交给不继承本轮上下文的只读隔离 reviewer；复审前不得签发 I2 Record、
+Attestation 或进入 Phase 1B。
