@@ -32,6 +32,25 @@
 - Stop boundary remains enforced: I2 pending, M0=false, Attestation=false,
   Phase 1B blocked.
 
+## 2026-07-30 g6 Isolated I2 Failure and g7 Decision
+
+- Isolated reviewer verdict: `FAIL`.
+- Mechanical evidence independently passed: Formal Verifier RC=0, 757-test
+  aggregate RC=0, 122 slots, 82 vectors, source/runtime/formal closure and
+  archive digests all reproduced.
+- Blocking construct findings:
+  - K-O04 publisher/target identity scalars were not bound to separate
+    persisted Host leaves;
+  - K-C03 did not bind assignment values to an explicit precedence contract;
+  - K-C02/K-C04 counted unique request digests instead of unique Event IDs;
+  - K-C02/K-C03 trusted duplicated snapshot scalars instead of rebuilding
+    them from bytes.
+- User approved successor option A: preserve g6 unchanged, mark it stale and
+  implement `ghb-calibration-v2-g7` with the narrow raw-evidence closure.
+- Frozen g7 design:
+  `docs/superpowers/specs/2026-07-30-harness-i2-g7-raw-evidence-closure-design.md`.
+- Current gates: I2 false, M0 false, Attestation false, Phase 1B blocked.
+
 ## 2026-07-29 g5 Remediation Start
 
 - Combined I2 disposition: g4 external record remains `INCONCLUSIVE`, while
@@ -44,7 +63,7 @@
 
 ## Current Status
 
-- Active task id: `20260730-harness-i2-g6-measurement-closure`
+- Active task id: `20260730-harness-i2-g7-raw-evidence-closure`
 - Lifecycle state: `submitted`
 - Task 26–34 g6 实现与零模型运行完成：g5 已 stale；四个 Critical
   Oracle 均从 bound raw Host facts 重建，Runtime Bundle 已强制绑定
@@ -197,8 +216,8 @@ Generation Result。
 |---|---|
 | Mode | implementation-authorized |
 | Write authorization | task |
-| Authorization source | user messages: 继续完成修复；继续推进；继续推进剩余任务直到完成 |
-| Allowed write scope | g6 Tasks 26–34、根三文件、零模型 g6 ignored Artifact |
+| Authorization source | user message: 同意方案A |
+| Allowed write scope | g7 raw-evidence closure specification、implementation plan、benchmark implementation、根三文件与零模型 g7 ignored Artifact |
 | Prohibited actions | Phase 1B / benchmark model Trial / starter-pack changes / business project / push / external certification |
 | Finding disposition policy | implementation-approved |
 | Transition decision | implement-authorized |

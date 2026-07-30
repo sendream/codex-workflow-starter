@@ -2,11 +2,12 @@
 
 ## Current phase
 
-- Active task id: `20260730-harness-i2-g6-measurement-closure`
+- Active task id: `20260730-harness-i2-g7-raw-evidence-closure`
 - Lifecycle state: `submitted`
-- 阶段：Task 26–34 已完成；g6 的 757-test 全量回归、122-slot
-  零模型 Campaign、独立 Verifier B 重建和确定性 I2 交接包均已生成。
-  当前停在外部 I2 审核边界：I2 pending、M0=false、
+- 阶段：g6 隔离 I2 复审 verdict=`FAIL`；机械闭包与 757-test 回归通过，
+  但 K-O04 Host leaf、K-C03 precedence、Event identity count 和
+  K-C02/K-C03 snapshot reconstruction 未闭合。用户已批准方案 A：
+  建立不可变 g7 successor 并按 TDD 修复。M0=false、
   Attestation=false、Phase 1B blocked。
 
 ## Historical Task 12–17 Remediation Contract
@@ -120,6 +121,7 @@
 | g4 remediation local verification | pass-local-only | 712 tests + fresh campaign + Verifier B rebuild；本地多视角复核同意 closeout，但不能替代新的外部 I2 verdict。 |
 | g5 defensive independent review | fail / stale | 六项 measurement-closure finding 触发单一 g6 successor；旧 g5 工件不得外推。 |
 | g6 local verification | pass-local-only | 757 tests、fresh Runtime Bundle、Campaign、独立 Verifier B 与确定性 handoff 均完成；仍不能替代外部 I2 verdict。 |
+| g6 isolated I2 review | fail / stale | 机械闭包完整，但 K-O04 raw Host leaf、K-C03 precedence、Event identity count 与 snapshot reconstruction 存在可复现误接受；触发单一 g7 successor。 |
 
 ## Final Evidence Ledger
 
@@ -129,6 +131,7 @@
 
 ## Authority
 
+- g7 修复规格：`docs/superpowers/specs/2026-07-30-harness-i2-g7-raw-evidence-closure-design.md`
 - 当前修复计划：`docs/superpowers/plans/2026-07-30-harness-i2-g6-measurement-closure-implementation.md`
 - 当前修复规格：`docs/superpowers/specs/2026-07-30-harness-i2-g6-measurement-closure-design.md`
 - 实施计划：`docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md`
@@ -140,7 +143,5 @@
 
 ## Next Action
 
-将
-`.agent-state/experiments/ghb-calibration-v2-g6-task34-i2-handoff.tar.gz`
-交给未参与 g6 实现的外部 I2 审核者。审核前不得生成 Attestation、
-不得进入 Phase 1B；外审非 PASS 时继续保持阻塞。
+编写 g7 Raw Evidence Closure 的逐任务 TDD 实施计划；计划不得扩展到
+syscall tracing、模型调用、Attestation 或 Phase 1B。

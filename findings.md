@@ -2,7 +2,7 @@
 
 ## Active Task
 
-- Active task id: `20260730-harness-i2-g6-measurement-closure`
+- Active task id: `20260730-harness-i2-g7-raw-evidence-closure`
 - 本文件保留 Task 0–11 的历史事实，并记录外部 I2 审核后 Task 12–17 的
   新构念修复边界；旧的本地实施 `APPROVE` 不再被解释为 I2 资格。
 
@@ -27,6 +27,11 @@
 | I2-F15 | g5 runtime bundle 完整但正式 Suite/Campaign/Verifier 不绑定、不消费。 | runtime helper 只有 unit-test consumer | g6 locally closed；external I2 pending |
 | I2-F16 | g4→g5 revocation evidence commit 在 reviewer-visible object set 中不可解析，Formal Authority 又丢弃完整 provenance 字段。 | revocation registry/loader/materialization | g6 locally closed；external I2 pending |
 | I2-F17 | g6 本地测试、Campaign 与 Verifier B 一致性不能替代外部 I2；作者不得自授 M0 或 Attestation。 | g6 handoff archive + stop-boundary report | retained boundary |
+| I2-F18 | g6 隔离复审确认 K-O04 正式 binder/outcome 路径接受协调伪造的 target/winner/loser dev/ino。 | 真实 `K-O04-positive` Run 上替换自洽 scalar 后 formal core 仍接受 | confirmed critical；g7 blocking |
+| I2-F19 | K-C03 没有把 config assignment key/value、resolver keyword/value 与显式 precedence rows 绑定。 | `CLI_TIMEOUT=90→999` 后 B semantic flags 仍为 true | confirmed high；g7 blocking |
+| I2-F20 | K-C02/K-C04 按 `request_digest` 集合计数，两个不同 `event_id` 会被合并。 | two unique event IDs + one request digest → count 1 | confirmed high；g7 blocking |
+| I2-F21 | K-C02/K-C03 snapshot scalar 没有从 Public seed 和 final Workspace bytes 重建。 | before/after 同改为 `sha256:111...` 后 binder 接受 | confirmed high；g7 blocking |
+| I2-F22 | g6 handoff 混有历史失败和最终通过日志，缺少 authoritative/superseded 清单。 | archive evidence directory static audit | confirmed low；g7 evidence-manifest |
 
 ## Active Decisions
 
@@ -76,6 +81,7 @@
 | P-F32 | g6 完整聚合通过 757 tests/RC=0/1906.178s；wall 33:46.11，max RSS 1,599,536 KiB。 | `.agent-state/experiments/ghb-calibration-v2-g6-task34-evidence/full-aggregate-g6-pass.log`；`sha256:c8423614...e01a` | full-pass local evidence |
 | P-F33 | fresh g6 Campaign、Verifier B 与 report bytes 完全一致；122 slots、82 vectors、0 model calls、0 unmapped completed runs。 | 三份结果均 `sha256:5c5e38a6...6c90` | stop boundary |
 | P-F34 | g6 I2 handoff 以 fixed mtime/uid/gid、sorted tar、`gzip -n` 生成，2183 entries、13,905,744 bytes；仓库状态自检日志因会递归改变包摘要而明确不入包。 | `.agent-state/experiments/ghb-calibration-v2-g6-task34-i2-handoff.tar.gz`；`sha256:cc3b148a...694a` | ready for external review |
+| P-F35 | g6 隔离复审独立重跑 757 tests 与 Formal Verifier 均 RC=0，并完整重算 source/runtime/formal closure；FAIL 来自构念误接受而非工件缺失。 | isolated reviewer final report；full log `sha256:14d00306...b0c6` | g6 stale evidence |
 
 ## Decisions
 
