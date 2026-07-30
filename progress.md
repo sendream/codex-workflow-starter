@@ -1,5 +1,32 @@
 # Progress
 
+## 2026-07-31 Stage C Exact Run/Outcome Contract Revision
+
+- 第八次隔离复审严格绑定提交
+  `da75bae8bc77ae516ae579b27d087d3a1d8ea945`，Verdict=`BLOCK`
+  （1 Critical、1 High）；报告为
+  `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/plan-review-eighth.md`，
+  SHA-256 为
+  `f63af9b7daa978ccf49aa5ce71980afaa8279bca9c506cceea90a511720067d2`。
+- 复审确认上一轮两项基础修订成立：g9 actual root 与 capacity envelope
+  已分开，Broker unavailable result 不再伪造 count/SHA。
+- T-01 经 production compiler/publisher 复核成立：mutation Slot 的
+  `channel_mode=None`，而 infra replacement 在一个 logical Slot 下同时
+  保留 excluded source Run 与 included replacement Run。原 caller
+  `run_ids_by_slot/replacement_run_ids` 不是 Authority，无法拒绝整 Run
+  等数改名。
+- 规格和 Task57 现将 `RunArtifactContract` 收敛为 business/mutation
+  exact union；每个 outcome 持有一到多个 profile-bound Run instance，
+  精确冻结 Run ID、attempt、included/excluded、artifact/fact role 与
+  source→replacement relation。
+- T-02 现唯一冻结：stable missing result 使用
+  `candidate_result_missing`、`snapshot_disposition=complete`、普通
+  `workspace-snapshot` 和 null offending fields；unsafe/unstable 才绑定
+  `workspace-observation-failure`。
+- benchmark 生产代码仍未开始；g9 保持冻结。下一步提交当前纯
+  规格/计划/根状态并绑定新完整 SHA 做第九次同范围隔离复审；只有
+  Critical/High 清零的 PASS 才进入 Task57。
+
 ## 2026-07-31 Stage C Executable-contract Revision
 
 - 第七次隔离复审绑定提交

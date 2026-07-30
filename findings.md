@@ -66,8 +66,10 @@
 | I2-D12 | 初版 Stage C 实施拆为 Task57–68；该版本已被隔离预审 BLOCK，并由 I2-D14 取代。 | 保留初始决策历史，不再作为当前执行 Authority。 |
 | I2-D13 | 首次 Stage C 预审 BLOCK 后不进入实现；保持单一 g10 successor，先按真实 Authority/Broker/raw replay、完整 mutation seam、source-complete handoff、原子 Attestation 和机器双审重写规格与计划。 | 修复证明链的实际调用路径与反循环边界，而不是再增加 generation 或理论对象。 |
 | I2-D14 | 修订计划采用 Task57–70：Task57–65 以真实 production path 完成 prefreeze primitives，Task66 隔离复审，Task67 只应用已审 migration patch，Task68–70 完成 167/95/0、全局 Review、原子 Attestation 与第二机器复审。 | 将预冻结代码、唯一允许的迁移差异和冻结后的证据动作明确分开；避免“review PASS 后仍自由改源码”的循环。 |
-| I2-D15 | Stage C Formal actual ledger 不再用 `1418-N`；执行 profile 绑定 closed `RunArtifactContract`，A/B 按 Slot、Channel 和 observed branch 独立扩展 exact root entry-ID set。 | 真实 RPC outer failure 的正常/失败路径相差五个 entries，标量减法既不能表达真实发布集合，也不能拒绝 equal-count substitution。 |
+| I2-D15 | Stage C Formal actual ledger 不再用 `1418-N`；执行 profile 绑定 closed `RunArtifactContract`，A/B 按 Slot 与 observed outcome 独立扩展 exact root entry-ID set。 | 真实 RPC outer failure 的正常/失败路径相差五个 entries，标量减法既不能表达真实发布集合，也不能拒绝 equal-count substitution。 |
 | I2-D16 | Broker `candidate-result.json` capture 使用 available/missing/unsafe/unstable exact union；只有 available 能携带 count/SHA，unsafe path 永不解引用。 | 将证据缺失与空内容分开，避免为了满足 Schema 而不安全读取或伪造摘要。 |
+| I2-D17 | `RunArtifactContract` 使用 business/mutation exact union，并把每个 outcome 表为一到多个 profile-bound Run instance；Run ID、attempt、included/excluded 与 replacement relation 都是 Authority，而不是 caller 输入。 | mutation Slot 没有 RPC/Broker channel；infra replacement 同一 Slot 同时保留 source 与 replacement 两个 Run；整 Run 改名必须被 exact Closure 拒绝。 |
+| I2-D18 | Stable missing Broker result 是 result-channel failure：绑定 `candidate_result_missing`、`snapshot_disposition=complete` 和普通 `workspace-snapshot`；unsafe/unstable 才绑定 failure leaf。 | 防止 A/B 对 missing 使用不同 workspace join 或引入未审 sentinel count/SHA。 |
 
 ## Verified Findings
 
@@ -138,6 +140,8 @@
 | P-F63 | Stage C 第七次精确 SHA 复审仍为 BLOCK（1 Critical、1 High）：RPC 正常路径加 raw 后为九个 entries，process/Crosswalk-only failure 只有四个，真实 reduction=5 而非 1；Broker result missing/symlink/hardlink/FIFO/race 时又不能安全提供 mandatory count/SHA。 | `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/plan-review-seventh.md`；`sha256:f8d1ff95f5b9958a3fbe83e634c917d08b5591fe3ed3c2cacd28eb0c5810aad3` | T-01/T-02 confirmed；Task57 继续阻塞，规格/计划改为 exact branch artifact set 与 candidate-result availability union |
 | P-F64 | 标量容量模型无法表达真实发布分支，也无法发现 equal-count substitution；不可用对象与空内容共用 count/SHA 会迫使实现不安全读取或伪造证据。 | g9 real RPC entry inventory + seventh review adversarial fixtures | executable-contract rewrite in progress；不增加平台或新 generation |
 | P-F65 | g9 `evaluate_capacity()` 的 985 是容量 envelope，不是实际干净 Formal root 的 equality oracle；当前冻结 g9 root 实测 984 个 root names（含 lock），Generation Index 绑定 982 个 closure entries。 | `.agent-state/experiments/ghb-calibration-v2-g9-task55-state` descriptor count + generation-index bytes | g10 将 capacity envelope 与 exact eligible entry set 分离；M0 只比较 profile-bound exact set |
+| P-F66 | Stage C 第八次精确 SHA 复审仍为 BLOCK（1 Critical、1 High）：原 contract 强制全部 Slot 为 RPC/Broker、每 Slot 只有一个 Run，无法表示 mutation 或 replacement pair；Run ID 又来自 caller mapping，整 Run 等数改名可被 A/B 同时接受。 | `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/plan-review-eighth.md`；`sha256:f63af9b7daa978ccf49aa5ce71980afaa8279bca9c506cceea90a511720067d2` | T-01 confirmed；改为 exact slot-kind/outcome/run-instance Authority，Task57 继续阻塞 |
+| P-F67 | `candidate_result_missing` 已有 availability 状态但没有唯一 workspace join；原文既没有 missing disposition，也没有把它列入 complete normal Snapshot。 | eighth review + production Broker result seam | T-02 confirmed；stable missing 现冻结为 complete normal `workspace-snapshot`，unsafe/unstable 才使用 failure leaf |
 
 ## Decisions
 

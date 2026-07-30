@@ -3,8 +3,8 @@
 ## Current phase
 
 - Active task id: `20260731-harness-global-m0-stage-c`
-- Lifecycle state: `critical-i2-pass / stage-c-seventh-review-blocked /
-  executable-contract-rewrite`
+- Lifecycle state: `critical-i2-pass / stage-c-eighth-review-blocked /
+  exact-run-outcome-contract-rewrite`
 - 阶段：g8 隔离 I2 verdict=`FAIL` 且已 stale；g9 已完成原子迁移、
   787-test 完整回归、fresh 122-slot 零模型 Campaign、Verifier B 重建、
   Evidence Manifest、确定性交接包与 Task56 隔离 I2 审查。当前 g9
@@ -141,7 +141,8 @@
 | 44. Stage C sixth plan review | block / cap-applicability-rewrite | 精确 `4c47381` 复审为 0 Critical/2 High：raw 128 KiB 与外层 Sandbox/RPC cap 的适用域未冻结；Snapshot 映射漏掉 `snapshot_entry_count_exceeded`，failure journal 又要求在有界观察下计算越界内容摘要。 |
 | 45. Stage C cap-applicability rewrite | complete / awaiting-seventh-rereview | 冻结 eligible Campaign 的 64 个 Sandbox-clean raw artifacts、外层失败的 process/Crosswalk-only 路径和非资格 ledger；raw channel 在业务解析前冻结。failure journal 改为 metadata-only + saturating count，并映射两个生产 entry-count reason。 |
 | 46. Stage C seventh plan review | block / executable-contract-rewrite | 精确 `64c5b7f` 复审为 1 Critical/1 High：outer failure 的真实分支比正常 RPC 少五个 entries，而计划只减一个；Broker `candidate-result.json` missing/unsafe/unstable 又没有合法的 count/SHA availability variant。 |
-| 47. Stage C executable-contract rewrite | in_progress | 删除 `1418-N` 推导，改为 A/B 独立扩展 per-slot/per-branch exact entry-ID set；Broker result 改为 available/missing/unsafe/unstable exact union，只有 available 可携带 count/SHA。 |
+| 47. Stage C executable-contract rewrite | complete / eighth-rereview-blocked | 删除 `1418-N` 推导并引入 candidate-result availability union；第八轮确认容量/equality 和不可用字节语义已关闭，但 Slot/Run multiplicity 与 stable-missing join 仍不闭合。 |
+| 48. Stage C exact Run/outcome contract rewrite | in_progress | `RunArtifactContract` 改为 business/mutation exact union；每个 outcome 持有一到多个 Authority-bound Run instance，replacement 同时绑定 source+replacement；stable missing 唯一绑定 complete normal Workspace Snapshot。 |
 
 ## Reviewer Assessment
 
@@ -171,6 +172,7 @@
 | Stage C implementation-plan fifth review | block / failure-capture-rewritten | Q-01、normal union、maximum builder 与正常 publisher 已关闭；R-01/R-02 证明 unsafe source 在 strict Snapshot 前缺少可持久 failure join，且 workspace digest 域不唯一。第六轮只复核该最小修订与历史回归。 |
 | Stage C implementation-plan sixth review | block / cap-applicability-rewritten | R-01/R-02 已关闭；S-01/S-02 要求区分 narrower raw cap 与 outer Sandbox cap，并把 failure journal 收敛为真正有界的 metadata digest domain。第七轮只复核这两项修订与既有闭包。 |
 | Stage C implementation-plan seventh review | block / executable-contract-rewrite | S-01/S-02 已关闭；T-01/T-02 要求按真实发布分支冻结 exact artifact set，并为 Broker result 冻结不可用状态。Task57 前必须将两项变成可执行合同和真实失败路径测试。 |
+| Stage C implementation-plan eighth review | block / exact-run-outcome-contract-rewrite | 容量 envelope/equality 分离与 availability union 已关闭；仍有 1 Critical/1 High：mutation Slot、双 Run replacement、Authority-bound Run ID 及 stable missing 的唯一 Snapshot join 未闭合。第九轮必须绑定新的完整 SHA 且无 Critical/High 才可开始 Task57。 |
 
 ## Final Evidence Ledger
 
@@ -199,11 +201,11 @@
 
 ## Next Action
 
-Task 56 的有边界 g9 Critical Oracle I2 PASS 保持不变。Stage C 七次
-BLOCK 均保留。当前规格/计划正把第七轮 T-01/T-02 转为可执行合同：
-Formal Closure 由 per-slot/per-branch exact entry-ID set 推导，禁止
-`1418-N`；Broker result 使用 available/missing/unsafe/unstable exact
-union，禁止为不可安全读取对象伪造 count/SHA。
-下一步完成规格与计划自审并提交纯文档字节，再做一次绑定完整 SHA 的
+Task 56 的有边界 g9 Critical Oracle I2 PASS 保持不变。Stage C 八次
+BLOCK 均保留。当前规格/计划正把第八轮 T-01/T-02 转为可执行合同：
+Formal Closure 由 per-slot/per-outcome exact Run-instance entry-ID set
+推导，mutation、source+replacement 和 Run ID 都由 profile Authority
+冻结；stable missing 唯一绑定 complete normal Workspace Snapshot。
+下一步完成自审并提交纯文档字节，再做一次绑定完整 SHA 的第九次
 同范围隔离复审；只有无 Critical/High 的 PASS 才从 Task57 开始。
 global M0 PASS 之前不得签发 Attestation、冻结 Stage D 或运行模型 Trial。

@@ -203,9 +203,7 @@ parse_run_artifact_contract(
 expected_root_entry_ids(
     contract: RunArtifactContract,
     *,
-    run_ids_by_slot: Mapping[str, str],
-    branch_by_slot: Mapping[str, RunBranch],
-    replacement_run_ids: Mapping[str, str],
+    outcome_by_slot: Mapping[str, RunOutcome],
 ) -> frozenset[str]
 ```
 
@@ -214,11 +212,14 @@ Normal CLI constructs only `active_tracked`. Tests construct
 `successor_staging` with an explicit root and expected digest.
 
 Both sides independently parse the exact `GenerationExecutionProfile` from
-the design. No consumer infers channel, I0/I1, cohort, task mapping or
-cardinality from task-name prefixes. Producer and B implement the two
-`parse_run_artifact_contract()` and `expected_root_entry_ids()` functions in
-different modules and may share only canonical JSON and identifier-digest
-primitives.
+the design. No consumer infers channel, I0/I1, cohort, task mapping,
+cardinality or Run identity from task-name prefixes, a live Run Index or a
+caller mapping. The profile-bound `RunArtifactContract` contains the exact
+slot kind, channel/mutation discriminator, primary Run ID and, where
+applicable, the source/replacement Run IDs, attempts and relation. Producer
+and B implement the two `parse_run_artifact_contract()` and
+`expected_root_entry_ids()` functions in different modules and may share
+only canonical JSON and identifier-digest primitives.
 
 - [ ] **Step 0: Capture the immutable g9 baseline before code writes**
 
@@ -268,15 +269,22 @@ Tests must demonstrate:
 13. `calibration/_formal_closure.py` and
     `verifier/formal_closure.py` each parse the generation profile with their
     own implementation and neither imports the other's parser or limits.
-14. the g10 `RunArtifactContract` expands every Slot/channel/branch to an
-    exact set of canonical Formal root entry IDs;
+14. the g10 `RunArtifactContract` expands every business RPC/Broker Slot and
+    every mutation Slot outcome to an exact set of canonical Formal root
+    entry IDs;
 15. Producer A and Verifier B independently reject equal-count entry
-    substitution, a missing or extra ID, an artifact from another branch,
-    a branch without its mandatory fact and any A/B set disagreement;
-16. the all-clean eligible set is generated independently from the branch
+    substitution, a missing or extra ID, an artifact from another outcome,
+    an outcome without its mandatory fact, a whole-Run rename and any A/B set
+    disagreement;
+16. the all-clean eligible set is generated independently from the outcome
     contract and fits the 1418-entry envelope, while real RPC outer failure,
     Broker protocol/resource failure and clean capture failure each use their
     own exact set and remain global-M0-ineligible.
+17. mutation Slots use the exact mutation variant and never masquerade as
+    RPC/Broker; `infra_replacement` expands the excluded attempt-1 source and
+    included attempt-2 replacement Runs together, and removing either Run or
+    changing either frozen Run ID fails on A and B; duplicate/non-contiguous
+    ordinals and a Run ID inconsistent with its ordinal fail compilation.
 
 Run `test_authority_source_v2.py`. Expected RED: the interfaces do not exist.
 
@@ -296,20 +304,25 @@ parsed profile. g10 freezes 1536 root entries, 536870912 total bytes and
 4194304 single-artifact bytes; g9 retains
 1024/268435456/4194304. Capacity uses the complete canonical eligible
 Campaign ledger, including 64 Sandbox-clean `raw_case_facts`, and must derive
-a capacity envelope no larger than 1418 entries. An outer Sandbox/RPC Candidate failure
-has fewer actual entries and must fail the M0 gate rather than changing
-profile arithmetic. The profile binds the declarative
+a capacity envelope no larger than 1418 entries. An outer Sandbox/RPC
+Candidate failure has fewer actual entries and must fail the M0 gate rather
+than changing profile arithmetic. The profile binds the declarative
 `RunArtifactContract`; A/B independently expand exact entry-ID sets for each
-observed branch and compare the complete set with the held root. They never
-derive a failure root by subtracting a scalar from the envelope. Every
-missing, extra, substituted or wrong-branch entry fails, and M0 requires the
-exact frozen `eligible_entry_ids` set. The profile also freezes the exact
-maximum raw-fact witness size at 1633805 canonical bytes.
+observed outcome and compare the complete set with the held root. The
+contract is an exact business/mutation union. It freezes
+`phase1a-<ordinal>` primary Run IDs and the exact
+`<primary>-replacement` ID, attempts, included/excluded dispositions and
+relation when a replacement exists. An infra-replacement outcome expands
+both Run instances; a caller-provided Run-ID mapping is never Authority.
+They never derive a failure root by subtracting a scalar from the envelope.
+Every missing, extra, substituted, renamed or wrong-outcome entry fails, and
+M0 requires the exact frozen `eligible_entry_ids` set. The profile also
+freezes the exact maximum raw-fact witness size at 1633805 canonical bytes.
 The g10 semantic cap map contains
 `raw_case_facts=2097152` and
 `workspace_capture_failure_fact=131072`; complete and workspace-failure
 capture leaves are mutually exclusive, so the new failure role does not add
-an entry to the selected branch set.
+an entry to the selected outcome set.
 
 `stage_c_successor_authority.py` may materialize a temporary successor tree
 from declared data, but it must call the real loaders and cannot implement a
@@ -636,11 +649,11 @@ fix, not an expected test error. A final applicability RED crosses the outer
 process/Crosswalk Candidate-failure path: no raw artifact, no replacement
 and no M0-eligible Campaign.
 The same RED must prove structural Closure can still report the negative Run
-using the exact process/Crosswalk-only branch set, while the M0 gate rejects
+using the exact process/Crosswalk-only outcome set, while the M0 gate rejects
 it. The test first measures the real clean and failure entry-ID sets and must
 observe their actual set difference (the current RPC witness removes five
 entries after the Stage-C raw artifact is included, not one). An arbitrary
-equal-count root, an entry borrowed from another branch or a scalar
+equal-count root, an entry borrowed from another outcome or a scalar
 envelope-minus-N approximation without the matching facts must fail Closure.
 
 - [ ] **Step 3: Implement independent A/B projections**
@@ -662,7 +675,7 @@ bytes; inner process digest binds the process leaf. Its snapshot digest binds
 exactly one workspace-capture leaf: normal `workspace-snapshot` for complete
 or channel-only overflow, or `workspace-observation-failure` for a
 workspace-related failure. These forms are mutually exclusive and therefore
-do not change the selected branch cardinality. Case identity is independently
+do not change the selected outcome cardinality. Case identity is independently
 recomputed. Assurance-target validation must reject the artifact as a leaf.
 The inner object uses the exact complete/failure discriminated union,
 reason-code precedence, content prohibitions and self-excluding digest from
@@ -681,7 +694,7 @@ descriptor-relative reader up to the frozen 4 MiB Sandbox single-file
 ceiling, classifies the 131072-byte raw cap and only then parses a conforming
 result. stdout/stderr use the complete Sandbox-clean captures. Do not add an
 unbounded pipe/RPC recorder: outer Sandbox/protocol failures take the
-process/Crosswalk branch and are ineligible for raw replay.
+process/Crosswalk outcome and are ineligible for raw replay.
 
 Broker capture uses the exact `candidate_result_capture` availability union
 from the design. Add RED tests for a regular result, missing result,
@@ -692,6 +705,29 @@ missing otherwise-safe result maps to `candidate_result_missing`; unsafe or
 unstable distinguished entries bind the corresponding
 workspace-observation-failure leaf and workspace reason. Oversized and
 malformed regular JSON remain available-byte failures.
+
+Freeze the exact distinguished-result join in A, B and the tests:
+
+```text
+available malformed/oversized
+  -> candidate_result_invalid/limit_exceeded
+  -> complete observation + normal workspace-snapshot
+missing + otherwise-safe workspace
+  -> candidate_result_missing
+  -> complete observation + normal workspace-snapshot
+  -> null offending path/kind
+unsafe object
+  -> workspace_unsafe_object
+  -> unsafe_object observation + workspace-observation-failure
+unstable binding
+  -> workspace_unstable
+  -> unstable observation + workspace-observation-failure
+```
+
+RED cases must reject a missing result paired with a failure workspace leaf,
+a non-`complete` snapshot disposition, non-null offending fields or sentinel
+count/SHA. The strict-Snapshot compatibility matrix must include
+`candidate_result_missing` as a complete normal-snapshot row.
 
 Implement the bounded Host observer before the strict Snapshot. It enumerates
 raw names descriptor-relatively, counts both parent directories and regular
@@ -742,7 +778,7 @@ raw-fact publisher directly as a shortcut.
 
 Three additional real-closure tests exercise (1) an RPC outer execution
 failure, (2) a Broker protocol/resource failure and (3) a Sandbox-clean
-capture failure. Each records the exact branch entry-ID set generated by the
+capture failure. Each records the exact outcome entry-ID set generated by the
 production publisher, requires A and B to reconstruct the same set after
 cleanup and proves that deleting one ID while adding another leaves the
 count unchanged but still fails Closure. Global M0 rejects all three.
@@ -1588,7 +1624,7 @@ requires a separate reviewed Stage D plan.
 | H-05 `target_task_id` all consumers | 63 |
 | M-01 generation-shaped result migration | 65, 67 |
 | M-02 fresh raw inclusion/replacement/failure tests | 65 |
-| T-01 exact per-branch Formal artifact set | 57, 60, 65 |
+| T-01 exact per-outcome Formal artifact set and Authority-bound Run instances | 57, 60, 65 |
 | T-02 Broker candidate-result availability union | 60, 65 |
 
 ## Completion audit
@@ -1606,10 +1642,11 @@ Stage C is complete only when current evidence proves:
   under the frozen g10 limits, the exact eligible root set is profile-bound,
   and historical g9 preserves its baseline set and 985/1024 envelope;
 - Producer A and Verifier B independently reconstruct the same exact
-  per-branch root entry-ID set; real RPC/Broker outer failures and clean
+  per-outcome root entry-ID set; real RPC/Broker outer failures and clean
   capture failures validate structurally but remain M0-ineligible, while
-  equal-count substitution and every scalar envelope-minus-N approximation
-  fail;
+  mutation Slot misclassification, a missing source/replacement instance,
+  whole-Run equal-count renaming, entry substitution and every scalar
+  envelope-minus-N approximation fail;
 - an eligible Campaign's 64 Sandbox-clean I1 adversarial runs each persist
   bounded `raw_case_facts` (complete or an exact narrower-raw-limit failure)
   that Verifier B replays after cleanup; an outer Sandbox/RPC failure instead
@@ -1624,7 +1661,9 @@ Stage C is complete only when current evidence proves:
   and execute→publish→seal→cleanup→verify lifecycle are mechanically tested;
 - Broker candidate-result capture distinguishes available, missing, unsafe
   and unstable without dereferencing an unsafe path or inventing byte
-  counts/digests, and every variant reaches its registered rejection path;
+  counts/digests; stable missing binds a complete normal Workspace Snapshot,
+  while unsafe/unstable bind the exact failure leaf, and every incompatible
+  join reaches its registered rejection path;
 - all mutation rows bind an exact task and reach the registered rejection;
 - full regression, Campaign and Verifier B rebuild are fresh and passing;
 - source-complete handoff repacks byte-identically and works offline;
