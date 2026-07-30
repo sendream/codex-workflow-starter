@@ -13,6 +13,26 @@ from shared.canonical import canonical_bytes, digest_file, digest_value
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
 _GENERATION = re.compile(r"^ghb-calibration-v2-g[1-9][0-9]*$")
 _RESULT_SUFFIXES = frozenset({".json", ".jsonl", ".log"})
+_PURPOSES = frozenset(
+    {
+        "full_aggregate",
+        "campaign",
+        "verifier",
+        "phase1a_report",
+    }
+)
+_ARTIFACT_FIELDS = frozenset(
+    {
+        "artifact_path",
+        "artifact_digest",
+        "command",
+        "exit_code",
+        "status",
+        "purpose",
+        "implementation_commit",
+        "suite_generation",
+    }
+)
 
 
 class EvidenceManifestError(ValueError):
@@ -50,32 +70,39 @@ def build_evidence_manifest(
         raise _fail("suite generation is invalid")
     rows: list[dict[str, object]] = []
     paths: set[str] = set()
-    authoritative_logs = 0
+    authoritative_purposes: dict[str, int] = {
+        purpose: 0
+        for purpose in _PURPOSES
+    }
     for artifact in artifacts:
-        if set(artifact) != {
-            "authority",
-            "exit_code",
-            "kind",
-            "path",
-            "sha256",
-        }:
+        if set(artifact) != _ARTIFACT_FIELDS:
             raise _fail("evidence artifact fields are not exact")
-        path = _relative(artifact["path"])
+        path = _relative(artifact["artifact_path"])
         if path in paths or path in {
             "evidence-manifest.json",
             "handoff.tar",
             "handoff.tar.gz",
         }:
             raise _fail("evidence artifact path is duplicated or reserved")
-        authority = artifact["authority"]
-        kind = artifact["kind"]
+        status = artifact["status"]
+        purpose = artifact["purpose"]
+        command = artifact["command"]
         exit_code = artifact["exit_code"]
         if (
-            authority not in {"authoritative", "superseded"}
-            or type(kind) is not str
-            or not kind
+            status not in {"authoritative", "superseded"}
+            or purpose not in _PURPOSES
+            or type(command) is not list
+            or not command
+            or any(
+                type(argument) is not str
+                or not argument
+                or argument.strip() != argument
+                for argument in command
+            )
             or type(exit_code) is not int
-            or type(artifact["sha256"]) is not str
+            or type(artifact["artifact_digest"]) is not str
+            or artifact["implementation_commit"] != implementation_commit
+            or artifact["suite_generation"] != suite_generation
         ):
             raise _fail("evidence artifact metadata is invalid")
         selected = (root / path).resolve(strict=True)
@@ -86,25 +113,29 @@ def build_evidence_manifest(
         if not selected.is_file() or selected.is_symlink():
             raise _fail("evidence artifact is not a regular file")
         actual = digest_file(selected)
-        if artifact["sha256"] != actual:
+        if artifact["artifact_digest"] != actual:
             raise _fail("evidence artifact digest drifted")
-        if authority == "authoritative":
+        if status == "authoritative":
             if exit_code != 0:
                 raise _fail("authoritative evidence command did not succeed")
-            if kind == "full_aggregate_log":
-                authoritative_logs += 1
+            authoritative_purposes[str(purpose)] += 1
         rows.append(
             {
-                "authority": authority,
+                "artifact_digest": actual,
+                "artifact_path": path,
+                "command": list(command),
                 "exit_code": exit_code,
-                "kind": kind,
-                "path": path,
-                "sha256": actual,
+                "implementation_commit": implementation_commit,
+                "purpose": purpose,
+                "status": status,
+                "suite_generation": suite_generation,
             }
         )
         paths.add(path)
-    if authoritative_logs != 1:
-        raise _fail("exactly one authoritative full aggregate log is required")
+    if any(count != 1 for count in authoritative_purposes.values()):
+        raise _fail(
+            "exactly one authoritative artifact is required per purpose"
+        )
     discovered = {
         str(path.relative_to(root))
         for path in root.rglob("*")
@@ -114,11 +145,11 @@ def build_evidence_manifest(
     }
     if discovered != paths:
         raise _fail("evidence result/report/log inventory is not exact")
-    rows.sort(key=lambda row: str(row["path"]))
+    rows.sort(key=lambda row: str(row["artifact_path"]))
     manifest = {
         "artifacts": rows,
         "implementation_commit": implementation_commit,
-        "manifest_version": 1,
+        "manifest_version": 2,
         "suite_generation": suite_generation,
     }
     return {
