@@ -107,10 +107,37 @@
   `VerifiedCriticalOutcome` fields.
 - Detailed TDD plan:
   `docs/superpowers/plans/2026-07-30-harness-i2-g8-exact-contract-closure-implementation.md`.
-- Implementation scope is frozen as Tasks 42–48; no implementation or g8
-  runtime artifact exists yet.
-- Current gates remain I2=false, M0=false, Attestation=false and Phase 1B
-  blocked.
+- Implementation scope was frozen as Tasks 42–48 and has now completed.
+- Gates remain I2=pending, M0=false, Attestation=false and Phase 1B blocked.
+
+## 2026-07-30 g8 Zero-Model Closeout
+
+- Tasks 42–47 completed through focused RED→GREEN commits. g7 is stale and
+  g8 is the only active generation.
+- The first full aggregate correctly exposed an incomplete generation-index
+  and canonical Schema-digest migration. That failed run is retained as
+  diagnostic evidence; commit `bd8301a` closed the migration root cause.
+- Final full aggregate: 768 tests, RC=0, unittest 1922.934s, wall 34:39.45,
+  max RSS 1,613,336 KiB; authoritative log
+  `sha256:76a75b422ce046955a7af23e0fb0a7e041392e32d389508f319378b1adb47af0`.
+- Fresh Campaign: RC=0, wall 4:57.34, max RSS 137,572 KiB. Independent
+  Verifier B rebuild: RC=0, wall 1:06.37, max RSS 92,636 KiB.
+- Campaign, Verifier and report canonical result bytes are identical:
+  `sha256:9f7b9bcda5c9b189220c0d2cac5d17ba7c98d1f93d75cadd35952b2097eaca26`.
+- Formal result: 122 logical slots = 40 generated + 32 Critical adversarial
+  + 50 Mutation; 82 vectors; 0 model calls; 0 unmapped completed runs.
+- Runtime bundle identity:
+  manifest `sha256:cccf8a9d936fb0b1151ee98f615b8ec24949dd671ffd7477a8a7148ca28ecd16`;
+  inventory `sha256:768595e5554a82889ae7fd5eea2d1e487d6d37fc31de6a012c8df11c58be23f4`.
+- Evidence Manifest v2 file:
+  `sha256:e097ea9ae3a58ac93c29b566d1457d9f2d0d4d500004134873497184b4e031c9`;
+  canonical value:
+  `sha256:f5aff38a3792c3537b2e19bf8fc896c72f5da0bb026a46db05f80104e9040990`.
+- Deterministic I2 handoff: 2200 entries, 13,975,581 bytes,
+  `sha256:b6f510dfb4c7651eb6b1430a0ee60c8e0f73b69259ed8234aebce18dca6480db`;
+  an independent repack was byte-identical.
+- Stop boundary remains enforced: I2 pending, M0=false, Attestation=false,
+  Phase 1B blocked.
 
 ## 2026-07-29 g5 Remediation Start
 
@@ -125,15 +152,16 @@
 ## Current Status
 
 - Active task id: `20260730-harness-i2-g8-exact-contract-closure`
-- Lifecycle state: `planned`
-- Task 35–41 g7 实现、完整回归、零模型 Campaign、Verifier B 重建、
-  Evidence Manifest 与确定性交接包已完成；g6 已 stale。
-- 当前 g7 disposition：I1=pass、I2=`fail`；g8=`design-only`，
-  M0=false、Attestation=false、Phase1B blocked。
-- g7 修复规格：
-  `docs/superpowers/specs/2026-07-30-harness-i2-g7-raw-evidence-closure-design.md`。
-- g7 TDD 计划：
-  `docs/superpowers/plans/2026-07-30-harness-i2-g7-raw-evidence-closure-implementation.md`。
+- Lifecycle state: `submitted-for-i2-review`
+- Task 42–48 g8 实现、完整回归、零模型 Campaign、Verifier B 重建、
+  Evidence Manifest v2 与确定性交接包已完成；g7 已 stale。
+- 当前 g7 disposition：I1=pass、I2=`fail`、generation=stale；
+  g8=local-zero-model-pass/I2-pending，M0=false、Attestation=false、
+  Phase1B blocked。
+- g8 修复规格：
+  `docs/superpowers/specs/2026-07-30-harness-i2-g8-exact-contract-closure-design.md`。
+- g8 TDD 计划：
+  `docs/superpowers/plans/2026-07-30-harness-i2-g8-exact-contract-closure-implementation.md`。
 - 用户已确认 g8 规格与立即实施；下一步按 Task 42–48 严格执行
   RED→GREEN，并在新的零模型 I2 交接包处停止。
 
@@ -360,11 +388,11 @@ Generation Result。
 
 | acceptance_id | scenario_id | case_class | final_status | artifact | supplemental_evidence | notes |
 |---|---|---|---|---|---|---|
-| P-A1 | P-S1 | negative | PASS | `.agent-state/experiments/ghb-calibration-v2-g7-task42-evidence/full-aggregate-final.log` | `sha256:64e029ce0961b296cdfe5055b2a081da9602a09718e5e191b64bc78e45298375` | v1 revoked、旧 v2/g2/g3/g4/g5/g6 stale、only g7 active |
-| P-A2 | P-S2 | boundary | PASS | `.agent-state/experiments/ghb-calibration-v2-g7-task42-evidence/full-aggregate-final.log` | 763-test sandbox/Closure/runtime-bundle matrix | runtime/freshness negative matrix |
-| P-A3 | P-S3 | negative | PASS | `.agent-state/experiments/ghb-calibration-v2-g7-task42-evidence/verifier-final.log` | `sha256:224b2c12071572ec89682285329af4c5e1af361055bc8df74aea915c1834abec` | B read-only rebuild byte-identical |
-| P-A4 | P-S4 | positive | PASS | `.agent-state/experiments/ghb-calibration-v2-g7-task42-reports/phase1a-hardening-report.json` | fresh g7 state + runtime bundle roots | exact 122/82 and zero model |
-| P-A5 | P-S5 | boundary | PASS | `.agent-state/experiments/ghb-calibration-v2-g7-task42-evidence/verifier-final.log` | `sha256:9c89f01c7d651a0c1349f6b62724967278d02cae3b3551277450ed5e1980daa7` | I2 pending, no Attestation |
+| P-A1 | P-S1 | negative | PASS | `.agent-state/experiments/ghb-calibration-v2-g8-task48-evidence/authoritative/full-aggregate-final.log` | `sha256:76a75b422ce046955a7af23e0fb0a7e041392e32d389508f319378b1adb47af0` | v1 revoked、旧 v2/g2/g3/g4/g5/g6/g7 stale、only g8 active |
+| P-A2 | P-S2 | boundary | PASS | `.agent-state/experiments/ghb-calibration-v2-g8-task48-evidence/authoritative/full-aggregate-final.log` | 768-test sandbox/Closure/runtime-bundle matrix | runtime/freshness negative matrix |
+| P-A3 | P-S3 | negative | PASS | `.agent-state/experiments/ghb-calibration-v2-g8-task48-evidence/authoritative/verifier-final.log` | `sha256:9f7b9bcda5c9b189220c0d2cac5d17ba7c98d1f93d75cadd35952b2097eaca26` | B read-only rebuild byte-identical |
+| P-A4 | P-S4 | positive | PASS | `.agent-state/experiments/ghb-calibration-v2-g8-task48-reports/phase1a-hardening-report.json` | fresh g8 state + runtime bundle roots | exact 122/82 and zero model |
+| P-A5 | P-S5 | boundary | PASS | `.agent-state/experiments/ghb-calibration-v2-g8-task48-evidence/authoritative/verifier-final.log` | `sha256:78b0281ef7bc15557743fd3a90a476073356bc6e3c23eae2b0f897adff6a696b` | I2 pending, no Attestation |
 | P-A6 | P-S6 | regression | PASS | local command output | migration/self-check/diff-check fresh RC=0 | repository closeout checks |
 
 ## Diff-to-Plan
@@ -373,15 +401,14 @@ Generation Result。
 |---|---|---|
 | Task35–40 implementation | completed | 关闭 g6 隔离 I2 的 raw-evidence、event identity、snapshot、precedence 与 evidence inventory findings |
 | Complete full-test policy | used | 本次在 33:27.12 完整结束，RC=0 |
-| New external I2 review | deferred | 本地作者不能把自己的回归结果升级为 I2 PASS |
-| I2 / Attestation / Phase 1B | failed/prohibited | g7 I2 FAIL，M0=false，无新授权 |
+| New external I2 review | pending | g8 handoff 已生成；本地作者不能把自己的回归结果升级为 I2 PASS |
+| I2 / Attestation / Phase 1B | pending/prohibited | g7 I2 FAIL，g8 I2 pending，M0=false，无新授权 |
 
 ## Handoff
 
-- 本轮止于 g7 隔离 I2 FAIL；不签发 I2 Record 或 Attestation。
+- 本轮止于 g8 本地零模型闭包；不签发 I2 Record 或 Attestation。
 - 该 packet 是本地可重算证据，不是外部认证。
 - Task11 本地 reviewer 历史保留；后续外部 I2 的 `INCONCLUSIVE` 触发了本轮 g4 修复，不能被作者自测覆盖。
-- g7 package 与 FAIL 报告保持不可改写；若用户批准 successor，只允许
-  修复本轮四项 finding 后重新生成 generation。只有合法 PASS Review
-  Record、全局 M0 条件和用户再次授权后，才可讨论 Attestation 或
-  Phase 1B。
+- g7 package 与 FAIL 报告保持不可改写；g8 handoff 只用于新的隔离
+  I2 复核。只有合法 PASS Review Record、全局 M0 条件和用户再次授权后，
+  才可讨论 Attestation 或 Phase 1B。

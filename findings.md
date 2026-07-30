@@ -3,8 +3,8 @@
 ## Active Task
 
 - Active task id: `20260730-harness-i2-g8-exact-contract-closure`
-- 本文件保留旧 generation 历史事实；g8 当前仅为 design-only，
-  不得被解释为 I2、M0 或 Attestation 资格。
+- 本文件保留旧 generation 历史事实；g8 已完成本地零模型闭包，
+  但不得被解释为 I2、M0 或 Attestation 资格。
 
 ## Active I2 Review Findings
 
@@ -100,6 +100,11 @@
 | P-F43 | g7 handoff 使用 sorted/fixed-mtime/uid/gid 和 `gzip -n`，包含 state/report/runtime/evidence 四目录。 | 2193 entries、13,907,528 bytes；`sha256:e80db51b...6cb` | ready for isolated review |
 | P-F44 | g7 隔离 reviewer 独立重建 Formal Verifier RC=0/68.83s，并证明原交接树前后未变；最终 verdict 仍为 `FAIL`，因为构念反例被正式路径接受。 | `/tmp/ghb-g7-i2-isolated-review.md`；`sha256:fdf1bca5...bd8f` | g7 blocked evidence |
 | P-F45 | g7 K-O04 Host leaf、target identity/durability mutations 和 K-C02/K-C03 snapshot byte reconstruction 经隔离对抗检查通过。 | reviewer `ko04-adversarial.json`、`event-snapshot-adversarial.json` | closed for reviewed cases |
+| P-F46 | g8 对 K-C03 使用完整声明 keyword set 精确比较，拒绝缺失、额外、位置参数与 star/kwargs；K-C02 Producer A 改按唯一 event ID 计数。 | focused diagnosis/oracle tests + 768-test aggregate | closed locally |
+| P-F47 | Evidence Manifest v2 对四种 purpose 各要求恰好一个 authoritative row，并冻结八字段 row；`VerifiedCriticalOutcome` 暴露九个 B-derived 显式字段。 | manifest/outcome focused tests + exact Task48 manifest | closed locally |
+| P-F48 | 第一次 g8 完整回归暴露 generation-index 文件名和 Verifier canonical Schema digest 未随 g8 迁移；失败日志保留，修复后完整回归通过。 | failed log `sha256:e4d61ccf...37fd`；fix `bd8301a`；final 768 tests `sha256:76a75b42...af0` | closed before formal campaign |
+| P-F49 | fresh g8 Campaign、Verifier B 与 report canonical bytes 完全一致；122 slots、82 vectors、0 model calls、0 unmapped completed runs。 | canonical result `sha256:9f7b9bcd...ca26` | stop boundary |
+| P-F50 | g8 Evidence Manifest v2 与确定性 handoff 可重建；repack 字节完全一致。 | manifest file `sha256:e097ea9a...31c9`；2200 entries/13,975,581 bytes archive `sha256:b6f510df...80db` | ready for isolated I2 review |
 
 ## Decisions
 
@@ -134,12 +139,12 @@
 
 ## Deferred Risks
 
-- g7 隔离 I2 verdict=`FAIL`，没有 Review Record；g8 尚未实施或复审，
-  global M0 未建立。
+- g7 隔离 I2 verdict=`FAIL`，没有 Review Record；g8 只有本地零模型闭包，
+  尚未获得外部 I2 复审，global M0 未建立。
 - 没有有效 Attestation；Phase 1B、M1/M2、B0–B3、Sealed、Probation 与生产采用均禁止。
 - 恶意 Host TCB 对系统根内新 Runtime Closure 的重签不在当前威胁模型内。
 - Base+Delta 旧 v1 Fixture 迁移、`build_fixtures.py` 进一步拆分和测试税优化均后置。
-- g7 Formal root 和 Runtime Bundle 只在当前冻结环境内可复算；跨 Host 行为等价仍不在当前主张内。
+- g8 Formal root 和 Runtime Bundle 只在当前冻结环境内可复算；跨 Host 行为等价仍不在当前主张内。
 
 ## Knowledge Promotion
 

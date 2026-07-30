@@ -3,12 +3,13 @@
 ## Current phase
 
 - Active task id: `20260730-harness-i2-g8-exact-contract-closure`
-- Lifecycle state: `planned`
-- 阶段：g7 隔离 I2 复审 verdict=`FAIL`；K-C03 exact precedence set、
-  K-C02 Producer A event identity、Evidence Manifest authority cardinality
-  和 `VerifiedCriticalOutcome` 显式字段未闭合。用户已批准方案 A：
-  建立单一不可变 g8 successor，严格限于上述四项。M0=false、
-  Attestation=false、Phase 1B blocked。
+- Lifecycle state: `submitted-for-i2-review`
+- 阶段：Tasks 42–48 已按 TDD 完成，g7 已机械 stale，g8 是唯一 active
+  generation。K-C03 exact precedence set、K-C02 Producer A event identity、
+  Evidence Manifest v2 authority cardinality 和显式
+  `VerifiedCriticalOutcome` 均已闭合；fresh 零模型 Campaign、Verifier B
+  重建和确定性交接包已完成。I2=pending、M0=false、Attestation=false、
+  Phase 1B blocked。
 
 ## Historical Task 12–17 Remediation Contract
 
@@ -43,7 +44,7 @@
 | P5 | Formal v2、Run Lease、Generation Closure 与 I2 状态机稳定。 | 只接受 direct-final regular files、held-root Closure 与独立恢复验证。 |
 | P6 | Critical Oracle 与 Mutation 必须走真实拒绝路径。 | 32 adversarial slots、50 Mutation rows/82 vectors 进入冻结 campaign。 |
 | P7 | 零模型 Phase 1A 只能产生阻塞报告。 | model calls=0、I2 pending、M0=false、Attestation=false、Phase1B blocked。 |
-| P8 | 最终结论必须由完整回归、仓库验证和真实独立审查支持。 | 763 tests full pass；迁移 validator、自检与 diff-check fresh RC=0；g7 只能交给新的隔离 I2 审核，当前不得自授 I2/M0。 |
+| P8 | 最终结论必须由完整回归、仓库验证和真实独立审查支持。 | 768 tests full pass；迁移 validator、自检与 diff-check fresh RC=0；g8 只能交给新的隔离 I2 审核，当前不得自授 I2/M0。 |
 
 ## Scope
 
@@ -59,7 +60,7 @@
 - 不运行 Phase 1B 或任何模型 Trial。
 - 不签发或暗示有效 Attestation、M0/M1/M2、Qualification 或外部认证。
 - 不创建分支、worktree、依赖或服务；不修改 starter-pack、业务项目、Codex Home。
-- Task 41 在新零模型报告和独立复核包处停止；不生成 pass I2 Record。
+- Task 48 在新零模型报告和独立复核包处停止；不生成 pass I2 Record。
 
 ## Behavior Scenarios
 
@@ -76,8 +77,8 @@
 
 | acceptance / risk | scenario_id | case_class | evidence method | oracle / expected observable | status |
 |---|---|---|---|---|---|
-| P-A1 generation revocation | P-S1 | negative | 763-test full GHB | v1 revoked；旧 v2/g2/g3/g4/g5/g6 stale；only g7 active | pass |
-| P-A2 runtime/freshness | P-S2 | boundary | 763-test full GHB | sandbox/Closure/runtime-bundle negative matrix passes | pass |
+| P-A1 generation revocation | P-S1 | negative | 768-test full GHB | v1 revoked；旧 v2/g2/g3/g4/g5/g6/g7 stale；only g8 active | pass |
+| P-A2 runtime/freshness | P-S2 | boundary | 768-test full GHB | sandbox/Closure/runtime-bundle negative matrix passes | pass |
 | P-A3 A/B independence | P-S3 | negative | full GHB + independent read-only rebuild | report and frozen Closure match | pass |
 | P-A4 exact campaign | P-S4 | positive | fresh `phase1a-v2` report | 122=40+32+50, vectors=82, model calls=0 | pass |
 | P-A5 stop boundary | P-S5 | boundary | `verify-phase1a-v2` | I2 pending; M0/Attestation false; Phase1B blocked | pass |
@@ -109,6 +110,9 @@
 | 20. Tasks35–40 g7 implementation | complete | 独立 Host leaves、event-id 计数、byte-derived snapshots、显式 precedence、统一 VerifiedCriticalOutcome 与权威 Evidence Manifest 均按 TDD 实现。 |
 | 21. Task41 full regression and replay | complete | 763 tests/RC=0；fresh g7 Campaign 与 Verifier B RC=0，122 slots、82 vectors、0 model calls，三份 canonical result bytes 相同。 |
 | 22. Task41 handoff and stop boundary | complete | 13,907,528 bytes、2193-entry 确定性归档 `sha256:e80db51b...6cb`；I2 pending、M0=false、Attestation=false、Phase 1B blocked。 |
+| 23. Tasks42–47 g8 implementation | complete | g7 stale→g8；K-C03 exact keyword set、K-C02 event-id count、四用途 Evidence Manifest v2 与九字段 VerifiedCriticalOutcome 均按 RED→GREEN 实现。 |
+| 24. Task48 full regression and replay | complete | 首次完整回归暴露 generation-index/schema digest 迁移闭包并保留为失败证据；修复后 768 tests/RC=0。fresh g8 Campaign 与 Verifier B RC=0，122 slots、82 vectors、0 model calls，三份 canonical result bytes 相同。 |
+| 25. Task48 handoff and stop boundary | complete | 13,975,581 bytes、2200-entry 确定性归档 `sha256:b6f510df...80db`；I2 pending、M0=false、Attestation=false、Phase 1B blocked。 |
 
 ## Reviewer Assessment
 
@@ -127,6 +131,7 @@
 | g6 isolated I2 review | fail / stale | 机械闭包完整，但 K-O04 raw Host leaf、K-C03 precedence、Event identity count 与 snapshot reconstruction 存在可复现误接受；触发单一 g7 successor。 |
 | g7 local verification | pass-local-only | 763 tests、fresh Runtime Bundle、Campaign、Verifier B、Evidence Manifest 与确定性交接包完成；不能替代新的隔离 I2 verdict。 |
 | g7 isolated I2 review | fail / blocked | 独立 Formal rebuild RC=0，但 K-C03 正式 bind→verify 路径误接受缺失 keyword，K-C02 A/B event identity 计数分歧；不生成 I2 Record。 |
+| g8 local verification | pass-local-only | 768 tests、fresh Runtime Bundle、Campaign、Verifier B、Evidence Manifest v2 与确定性交接包完成；只支持提交新的隔离 I2 审核。 |
 
 ## Final Evidence Ledger
 
@@ -136,10 +141,10 @@
 
 ## Authority
 
-- g7 修复规格：`docs/superpowers/specs/2026-07-30-harness-i2-g7-raw-evidence-closure-design.md`
-- g7 实施计划：`docs/superpowers/plans/2026-07-30-harness-i2-g7-raw-evidence-closure-implementation.md`
-- 当前修复计划：`docs/superpowers/plans/2026-07-30-harness-i2-g6-measurement-closure-implementation.md`
-- 当前修复规格：`docs/superpowers/specs/2026-07-30-harness-i2-g6-measurement-closure-design.md`
+- g8 修复规格：`docs/superpowers/specs/2026-07-30-harness-i2-g8-exact-contract-closure-design.md`
+- g8 实施计划：`docs/superpowers/plans/2026-07-30-harness-i2-g8-exact-contract-closure-implementation.md`
+- 历史 g6 计划：`docs/superpowers/plans/2026-07-30-harness-i2-g6-measurement-closure-implementation.md`
+- 历史 g6 规格：`docs/superpowers/specs/2026-07-30-harness-i2-g6-measurement-closure-design.md`
 - 实施计划：`docs/superpowers/plans/2026-07-26-harness-phase1a-hardening-implementation.md`
 - 安全规格：`docs/superpowers/specs/2026-07-26-harness-phase1a-hardening-design.md`
 - 科学合同：`docs/superpowers/specs/2026-07-25-harness-change-assurance-calibration-design.md`
@@ -149,6 +154,6 @@
 
 ## Next Action
 
-按 g8 TDD 计划执行 Task 42–48；每项先 RED 后 GREEN，完成零模型
-Campaign、Verifier B、Evidence Manifest 与交接包后停在 I2 外审门。
-不得签发 I2 Record、Attestation 或进入 Phase 1B。
+将精确 implementation commit `bd8301ac63be82e0d8429053e1de469c15ad8466`
+与完整只读 g8 handoff 交给新的隔离 I2 reviewer。不得签发 I2 Record、
+Attestation 或进入 Phase 1B，除非外审合法 PASS 且用户再次授权。
