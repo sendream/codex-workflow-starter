@@ -18,6 +18,9 @@
 - Task58 已在 `4d91eb3…` 完成并通过最终隔离复审：handoff archive、
   logical root、source bundle 与八项 Review digest 已绑定；当前活动实施为
   Task59。
+- Task59 已在 `f545d38…` 完成并通过最终窄审：bounded Broker sequence
+  贯穿真实 Sandbox/Evidence/Verifier，且 successor Authority、确定性
+  non-clean EOF 与 aggregate Evidence cap 均闭合；当前活动实施为 Task60。
 
 ## Stage C Verified Findings
 
@@ -31,6 +34,9 @@
 | SC-F58-2 | g10 Review Record 精确绑定 source bundle、Generation Index、verified Closure、pre-I2 result、Phase1A report、Evidence Manifest、handoff manifest/archive 八摘要；同 Suite 不同 root 不能重放。 | A/B standalone anti-replay tests + final isolated rereview | closed |
 | SC-F58-3 | Held handoff factory issuance、bounded streaming inflate、semantic candidate uniqueness、private Git cwd、exact-int version、descriptor-relative no-follow input/archive/materialization closure 均 fail-closed。 | final rereview `15ed5b8d…`，C/I/M=0 | closed |
 | SC-F58-4 | Task58 的 issuance 只证明缓存的 exact archive/digest；返回后的 live `logical_root` 不是永久 seal。Task65 必须在消费期重新建立 filesystem closure。 | final rereview live-root drift probe | retained Stage C boundary |
+| SC-F59-1 | g10 K-O03 可在同一 sealed FD 上执行 1–3 个 exact permanent-error probe；zero/four/partial/trailing/non-clean/wrong-kind/non-empty 与 event/count drift 都形成 Host-owned failure facts。 | `f545d38…`；Task59 28 tests | closed |
+| SC-F59-2 | B 从 raw request/response frames、连续 event IDs、完整 process/session facts 独立重建；Candidate counters 仅 diagnostic，bounded/one-shot mixed evidence fail-closed。 | focused 151 + Full Verifier 81/81 | closed |
+| SC-F59-3 | Case 必须持有同一 factory-issued g10 successor AuthoritySource 与真实 K-O03 materialization；Host protocol deadline 先于 outer deadline；complete 与第四失败帧最坏 journal 均受 2 MiB canonical cap。 | final isolated approval `22a63054…` | closed |
 
 ## Active I2 Review Findings
 

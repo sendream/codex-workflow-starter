@@ -1,5 +1,21 @@
 # Progress
 
+## 2026-07-31 Stage C Task59 Reviewed PASS / Task60 Start
+
+- Task59 最终提交为
+  `f545d38d9b2a3873d652174d536a808649a28d0d`
+  （`feat(ghb): add bounded broker sequence`）。
+- 新 profile 只接受同一 factory-issued g10 successor AuthoritySource 与真实
+  K-O03 materialization；在同一 FD 上保存 1–3 次 raw request/response、
+  event journal 与完整 process/session facts，Candidate counters 不进入 Gate。
+- 最终验证：Task59 28、focused 151、Full Verifier B 81/81；g9 baseline
+  保持 `sha256:03745212...216cbf`。最终窄审
+  `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/task-59-final-approval.md`
+  为 `Critical=0 / Important=0 / Minor=0 / Ready=Yes`，SHA-256
+  `22a63054c7a72fe6fc795730d6cddedc77418452ac9c97eaad96810083371291`。
+- Task60 现在开始：K-O01/K-O02 raw Host fact publication、business outcome
+  与 B replay。global M0、Attestation、Phase1B 与 Stage D 继续 blocked。
+
 ## 2026-07-31 Stage C Task58 Reviewed PASS / Task59 Start
 
 - Task58 最终提交为
