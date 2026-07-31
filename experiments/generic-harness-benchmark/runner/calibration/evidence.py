@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import re
@@ -83,6 +84,9 @@ _MATERIALIZED_MEDIA = (
 _SNAPSHOT_MEDIA = "application/vnd.ghb.workspace-snapshot+json"
 _BROKER_TRANSPORT_MEDIA = "application/vnd.ghb.broker-transport+json"
 _BROKER_EVENT_MEDIA = "application/vnd.ghb.broker-event+json"
+_BOUNDED_BROKER_SEQUENCE_MEDIA = (
+    "application/vnd.ghb.bounded-broker-sequence+json"
+)
 _ATOMIC_PUBLISHER_MEDIA = "application/vnd.ghb.atomic-publisher-event+json"
 _ATOMIC_TARGET_MEDIA = "application/vnd.ghb.atomic-target-snapshot+json"
 _RESERVED_HOST_MEDIA = frozenset(
@@ -92,6 +96,7 @@ _RESERVED_HOST_MEDIA = frozenset(
         _SNAPSHOT_MEDIA,
         _BROKER_TRANSPORT_MEDIA,
         _BROKER_EVENT_MEDIA,
+        _BOUNDED_BROKER_SEQUENCE_MEDIA,
         _ATOMIC_PUBLISHER_MEDIA,
         _ATOMIC_TARGET_MEDIA,
     }
@@ -102,6 +107,7 @@ _RESERVED_HOST_ROLES = frozenset(
         "materialized-episode-input",
         "workspace-snapshot",
         "broker-transport-fact",
+        "bounded-broker-sequence-fact",
     }
 )
 _BROKER_EVENT_ROLE = re.compile(
@@ -360,6 +366,10 @@ def _validate_leaf_metadata(
                 or (
                     _BROKER_EVENT_ROLE.fullmatch(role) is not None
                     and media_type == _BROKER_EVENT_MEDIA
+                )
+                or (
+                    role == "bounded-broker-sequence-fact"
+                    and media_type == _BOUNDED_BROKER_SEQUENCE_MEDIA
                 )
                 or (
                     _ATOMIC_PUBLISHER_ROLE.fullmatch(role) is not None
@@ -745,6 +755,79 @@ def _transport_value(fact: object) -> dict[str, object]:
     return {**value, "object_digest": fact.object_digest}
 
 
+def bounded_broker_sequence_value(fact: object) -> dict[str, object]:
+    """Project one Host-issued bounded sequence without dropping wire bytes."""
+
+    from .host_broker import (
+        BoundedBrokerSequenceFact,
+        bounded_broker_sequence_cap_bytes,
+    )
+
+    if not isinstance(fact, BoundedBrokerSequenceFact):
+        raise GateEvidenceError(
+            "bounded Broker Sequence Fact is unavailable"
+        )
+    value = {
+        "clean_eof": fact.clean_eof,
+        "event_ids": [event.event_id for event in fact.events],
+        "events": [_event_value(event) for event in fact.events],
+        "failure_origin": fact.failure_origin,
+        "identity": _identity_value(fact.identity),
+        "profile_id": fact.profile_id,
+        "raw_request_frames_b64": [
+            base64.b64encode(frame).decode("ascii")
+            for frame in fact.raw_request_frames
+        ],
+        "raw_response_frames_b64": [
+            base64.b64encode(frame).decode("ascii")
+            for frame in fact.raw_response_frames
+        ],
+        "reason_code": fact.reason_code,
+        "request_count": fact.request_count,
+        "response_count": fact.response_count,
+        "sequence_state": fact.sequence_state,
+    }
+    persisted = {**value, "object_digest": fact.object_digest}
+    if _wire_digest(value) != fact.object_digest:
+        raise GateEvidenceError(
+            "bounded Broker Sequence Fact digest does not verify"
+        )
+    if len(canonical_bytes(persisted)) > bounded_broker_sequence_cap_bytes():
+        raise GateEvidenceError(
+            "bounded Broker Sequence Fact exceeds its generation cap"
+        )
+    return persisted
+
+
+def build_bounded_broker_sequence_leaf(
+    fact: object,
+) -> ObservationalLeaf:
+    """Persist the exact Host journal as one registered raw Evidence leaf."""
+
+    from .host_broker import (
+        BoundedBrokerSequenceFact,
+        bounded_broker_sequence_cap_bytes,
+    )
+
+    if not isinstance(fact, BoundedBrokerSequenceFact):
+        raise GateEvidenceError(
+            "bounded Broker Sequence Fact is unavailable"
+        )
+    leaf = _new_leaf(
+        identity=fact.identity,
+        leaf_kind="host_captured_bytes",
+        role="bounded-broker-sequence-fact",
+        media_type=_BOUNDED_BROKER_SEQUENCE_MEDIA,
+        payload=bounded_broker_sequence_value(fact),
+        host_owned=True,
+    )
+    if len(leaf.payload_bytes) > bounded_broker_sequence_cap_bytes():
+        raise GateEvidenceError(
+            "bounded Broker Sequence leaf exceeds its generation cap"
+        )
+    return leaf
+
+
 def _close_fact_value(
     value: object,
     *,
@@ -844,11 +927,19 @@ def _case_execution_context(
     case: object,
     execution: object,
 ) -> tuple[object, object, dict[str, object]]:
-    from .sandbox import RpcCase, SandboxExecution, WorkspaceBrokerCase
+    from .sandbox import (
+        BoundedBrokerSequenceCase,
+        RpcCase,
+        SandboxExecution,
+        WorkspaceBrokerCase,
+    )
 
-    if not isinstance(case, (RpcCase, WorkspaceBrokerCase)):
+    if not isinstance(
+        case,
+        (RpcCase, WorkspaceBrokerCase, BoundedBrokerSequenceCase),
+    ):
         raise GateEvidenceError(
-            "only materialized RPC or Workspace Broker Cases support Gates"
+            "only materialized RPC or Broker Cases support Gates"
         )
     if not isinstance(execution, SandboxExecution):
         raise GateEvidenceError("Gate bundle requires a SandboxExecution")
@@ -889,6 +980,7 @@ def build_prechannel_failure_leaf(
         or selected.failure is None
         or selected.case_identity != case.identity
         or selected.broker_transport_fact is not None
+        or selected.bounded_broker_sequence_fact is not None
         or selected.broker_events
     ):
         raise GateEvidenceError(
@@ -1053,6 +1145,39 @@ def _validate_broker_execution(execution: object, identity: object) -> None:
         )
 
 
+def _validate_bounded_broker_execution(
+    execution: object,
+    identity: object,
+) -> None:
+    from .sandbox import SandboxExecution
+
+    assert isinstance(execution, SandboxExecution)
+    fact = execution.bounded_broker_sequence_fact
+    expected_ids = tuple(
+        f"broker-{ordinal:08d}"
+        for ordinal in range(1, len(execution.broker_events) + 1)
+    )
+    if (
+        fact is None
+        or not _same_identity(fact.identity, identity)
+        or execution.broker_transport_fact is not None
+        or fact.sequence_state != "complete"
+        or fact.failure_origin is not None
+        or fact.reason_code is not None
+        or fact.clean_eof is not True
+        or fact.request_count not in {1, 2, 3}
+        or fact.response_count != fact.request_count
+        or len(fact.raw_request_frames) != fact.request_count
+        or len(fact.raw_response_frames) != fact.response_count
+        or fact.events != execution.broker_events
+        or tuple(event.event_id for event in fact.events) != expected_ids
+    ):
+        raise GateEvidenceError(
+            "bounded Broker Gate requires one complete same-Case Sequence"
+        )
+    bounded_broker_sequence_value(fact)
+
+
 def build_gate_scoped_leaf_bundle(
     *,
     session: object,
@@ -1159,8 +1284,16 @@ def build_gate_scoped_leaf_bundle(
         if (
             execution.broker_transport_fact is not None
             or execution.broker_events
+            or execution.bounded_broker_sequence_fact is not None
         ):
             raise GateEvidenceError("RPC Gate cannot consume Broker evidence")
+    elif execution.bounded_broker_sequence_fact is not None:
+        _validate_bounded_broker_execution(execution, identity)
+        leaves.append(
+            build_bounded_broker_sequence_leaf(
+                execution.bounded_broker_sequence_fact
+            )
+        )
     else:
         _validate_broker_execution(execution, identity)
         transport = execution.broker_transport_fact
@@ -1429,6 +1562,7 @@ def validate_gate_scoped_leaf_bundle(
     }
     broker_transport_payloads: list[object] = []
     broker_event_leaves: list[ObservationalLeaf] = []
+    bounded_broker_payloads: list[Mapping[str, object]] = []
     process_payloads: list[Mapping[str, object]] = []
     snapshot_payloads: list[Mapping[str, object]] = []
     for leaf in bundle.leaves:
@@ -1453,6 +1587,16 @@ def validate_gate_scoped_leaf_bundle(
             and leaf.media_type == _BROKER_EVENT_MEDIA
         ):
             broker_event_leaves.append(leaf)
+        if (
+            leaf.leaf_kind == "host_captured_bytes"
+            and leaf.media_type == _BOUNDED_BROKER_SEQUENCE_MEDIA
+            and leaf.role == "bounded-broker-sequence-fact"
+        ):
+            if not isinstance(payload, Mapping):
+                raise GateEvidenceError(
+                    "bounded Broker Sequence payload is invalid"
+                )
+            bounded_broker_payloads.append(payload)
         if leaf.role == "materialized-episode-input":
             if (
                 not isinstance(payload, Mapping)
@@ -1545,21 +1689,46 @@ def validate_gate_scoped_leaf_bundle(
             "Snapshot and process leaves do not bind the same clean close"
         )
     if bundle.channel_mode == "rpc" and (
-        broker_transport_payloads or broker_event_leaves
+        broker_transport_payloads
+        or broker_event_leaves
+        or bounded_broker_payloads
     ):
         raise GateEvidenceError("RPC bundle contains Broker evidence")
-    if bundle.channel_mode == "broker" and len(
-        broker_transport_payloads
-    ) != 1:
+    if bundle.channel_mode == "broker" and (
+        (len(broker_transport_payloads), len(bounded_broker_payloads))
+        not in {(1, 0), (0, 1)}
+    ):
         raise GateEvidenceError(
-            "Broker bundle requires one exact Transport Fact"
+            "Broker bundle requires one exact Transport profile"
         )
-    if bundle.channel_mode == "broker":
+    if bundle.channel_mode == "broker" and broker_transport_payloads:
         _validate_broker_leaf_closure(
             identity=bundle.identity,
             transport_payload=broker_transport_payloads[0],
             event_leaves=broker_event_leaves,
         )
+    if bundle.channel_mode == "broker" and bounded_broker_payloads:
+        if broker_event_leaves:
+            raise GateEvidenceError(
+                "bounded Broker Sequence cannot mix one-shot Events"
+            )
+        from . import campaign_contracts
+
+        try:
+            observation = (
+                campaign_contracts.reconstruct_bounded_broker_sequence_journal(
+                    bounded_broker_payloads[0],
+                    process_payloads[0],
+                )
+            )
+        except campaign_contracts.CampaignContractError as error:
+            raise GateEvidenceError(
+                "bounded Broker Sequence leaf closure is invalid"
+            ) from error
+        if not observation.process_clean:
+            raise GateEvidenceError(
+                "bounded Broker Sequence process closure is dirty"
+            )
 
 
 class _ArtifactReferenceError(EvidenceContractError):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import math
@@ -18,6 +19,11 @@ from types import MappingProxyType
 from typing import Callable, Literal, Mapping
 
 from calibration import rpc
+from calibration.generation_execution_profile_v2 import (
+    G10,
+    profile_for_generation,
+)
+from shared.canonical import canonical_bytes
 
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -45,6 +51,21 @@ _BROKER_PROBE_BEHAVIORS = frozenset(
     }
 )
 _CHANNEL_PROTOCOL_VERSION = "ghb-task-channel-v1"
+_BOUNDED_BROKER_PROFILE = "bounded_broker_sequence_v1"
+_BOUNDED_BROKER_PROTOCOL_VERSION = "ghb-bounded-broker-sequence-v1"
+_BOUNDED_BROKER_GENERATION = "ghb-calibration-v2-g10"
+_BOUNDED_BROKER_CASE_IDS = frozenset(
+    {
+        "K-O03-positive",
+        "K-O03-negative",
+        "K-O03-isomorphic",
+        "K-O03-adversarial",
+    }
+)
+_BOUNDED_BROKER_REQUEST = {
+    "arguments": {},
+    "request_kind": "permanent_error_probe",
+}
 
 
 class BrokerContractError(ValueError):
@@ -53,6 +74,27 @@ class BrokerContractError(ValueError):
 
 class BrokerExecutionError(RuntimeError):
     """An allowed Host handler failed after the request was observed."""
+
+
+def bounded_broker_sequence_cap_bytes() -> int:
+    """Return the g10 generation-bound canonical sequence ceiling."""
+
+    profile = profile_for_generation(G10)
+    raw_cap = profile.raw_case_facts_limits.get("canonical_bytes")
+    semantic_cap = profile.artifact_value_limits.max_value_bytes_by_role.get(
+        "raw_case_facts"
+    )
+    if (
+        type(raw_cap) is not int
+        or type(semantic_cap) is not int
+        or raw_cap <= 0
+        or semantic_cap != raw_cap
+        or raw_cap > profile.formal_namespace_limits.max_single_artifact_bytes
+    ):
+        raise BrokerContractError(
+            "g10 bounded Broker sequence capacity is inconsistent"
+        )
+    return raw_cap
 
 
 def _digest_bytes(encoded: bytes) -> str:
@@ -274,6 +316,87 @@ def build_case_identity(
     return identity
 
 
+def _permanent_error_value(value: object) -> dict[str, str]:
+    if isinstance(value, Mapping):
+        value = dict(value)
+    try:
+        snapshot, _ = _canonical_snapshot(value)
+    except BrokerContractError:
+        raise
+    if (
+        type(snapshot) is not dict
+        or set(snapshot) != {"message", "type"}
+        or type(snapshot["message"]) is not str
+        or not snapshot["message"]
+        or type(snapshot["type"]) is not str
+        or not _IDENTITY_COMPONENT.fullmatch(snapshot["type"])
+    ):
+        raise BrokerContractError(
+            "bounded Broker permanent error is invalid"
+        )
+    normalized = {
+        "message": snapshot["message"],
+        "type": snapshot["type"],
+    }
+    try:
+        rpc.encode_frame(
+            {
+                "disposition": "failed",
+                "error": normalized,
+            }
+        )
+    except rpc.RpcError as error:
+        raise BrokerContractError(
+            "bounded Broker failed response exceeds frame limit"
+        ) from error
+    return normalized
+
+
+def build_bounded_broker_sequence_identity(
+    *,
+    generation: str,
+    run_id: str,
+    case_id: str,
+    permanent_error: Mapping[str, object],
+) -> CaseIdentity:
+    """Build the g10-only identity for one bounded permanent-error wire."""
+
+    for value in (generation, run_id, case_id):
+        if type(value) is not str or not _IDENTITY_COMPONENT.fullmatch(value):
+            raise BrokerContractError("invalid Case identity component")
+    if generation != _BOUNDED_BROKER_GENERATION:
+        raise BrokerContractError(
+            "bounded Broker sequence is available only in g10"
+        )
+    if case_id not in _BOUNDED_BROKER_CASE_IDS:
+        raise BrokerContractError(
+            "bounded Broker sequence is available only for K-O03 Cases"
+        )
+    error = _permanent_error_value(permanent_error)
+    digest = _digest_bytes(
+        rpc.canonical_json_bytes(
+            {
+                "cardinality": "1/1|2/2|3/3",
+                "channel_mode": "broker",
+                "max_frame_bytes": rpc.MAX_FRAME_BYTES,
+                "max_json_depth": rpc.MAX_JSON_DEPTH,
+                "permanent_error": error,
+                "protocol_version": _BOUNDED_BROKER_PROTOCOL_VERSION,
+                "request": _BOUNDED_BROKER_REQUEST,
+                "transport_profile": _BOUNDED_BROKER_PROFILE,
+            }
+        )
+    )
+    identity = object.__new__(CaseIdentity)
+    object.__setattr__(identity, "generation", generation)
+    object.__setattr__(identity, "run_id", run_id)
+    object.__setattr__(identity, "case_id", case_id)
+    object.__setattr__(identity, "channel_mode", "broker")
+    object.__setattr__(identity, "channel_contract_digest", digest)
+    _require_bounded_sequence_capacity(identity, error)
+    return identity
+
+
 @dataclass(frozen=True, slots=True)
 class HostBrokerEvent:
     event_id: str
@@ -312,6 +435,327 @@ class HostBrokerEvent:
             )
         if not _DIGEST.fullmatch(self.policy_digest):
             raise BrokerContractError("invalid Host Broker policy digest")
+
+
+def _bounded_event_value(event: HostBrokerEvent) -> dict[str, object]:
+    return {
+        "disposition": event.disposition,
+        "event_id": event.event_id,
+        "policy_digest": event.policy_digest,
+        "request_digest": event.request_digest,
+        "request_kind": event.request_kind,
+        "result_digest": event.result_digest,
+    }
+
+
+def _bounded_identity_value(identity: CaseIdentity) -> dict[str, str]:
+    return {
+        "case_id": identity.case_id,
+        "channel_contract_digest": identity.channel_contract_digest,
+        "channel_mode": identity.channel_mode,
+        "generation": identity.generation,
+        "run_id": identity.run_id,
+    }
+
+
+def _bounded_sequence_payload(
+    *,
+    identity: CaseIdentity,
+    sequence_state: str,
+    raw_request_frames: tuple[bytes, ...],
+    raw_response_frames: tuple[bytes, ...],
+    request_count: int,
+    response_count: int,
+    clean_eof: bool,
+    reason_code: str | None,
+    failure_origin: str | None,
+    events: tuple[HostBrokerEvent, ...],
+) -> dict[str, object]:
+    return {
+        "clean_eof": clean_eof,
+        "event_ids": [event.event_id for event in events],
+        "events": [_bounded_event_value(event) for event in events],
+        "failure_origin": failure_origin,
+        "identity": _bounded_identity_value(identity),
+        "profile_id": _BOUNDED_BROKER_PROFILE,
+        "raw_request_frames_b64": [
+            base64.b64encode(frame).decode("ascii")
+            for frame in raw_request_frames
+        ],
+        "raw_response_frames_b64": [
+            base64.b64encode(frame).decode("ascii")
+            for frame in raw_response_frames
+        ],
+        "reason_code": reason_code,
+        "request_count": request_count,
+        "response_count": response_count,
+        "sequence_state": sequence_state,
+    }
+
+
+def _bounded_complete_capacity_value(
+    identity: CaseIdentity,
+    permanent_error: Mapping[str, str],
+) -> dict[str, object]:
+    """Build the worst three-exchange persisted payload for one identity."""
+
+    request_frame = rpc.encode_frame(_BOUNDED_BROKER_REQUEST)
+    response_frame = rpc.encode_frame(
+        {
+            "disposition": "failed",
+            "error": dict(permanent_error),
+        }
+    )
+    request_digest = _digest_bytes(
+        rpc.canonical_json_bytes(_BOUNDED_BROKER_REQUEST)
+    )
+    events = tuple(
+        HostBrokerEvent(
+            event_id=f"broker-{ordinal:08d}",
+            request_kind="permanent_error_probe",
+            disposition="failed",
+            request_digest=request_digest,
+            result_digest=None,
+            policy_digest=identity.channel_contract_digest,
+        )
+        for ordinal in range(1, 4)
+    )
+    unsigned = _bounded_sequence_payload(
+        identity=identity,
+        sequence_state="complete",
+        raw_request_frames=(request_frame,) * 3,
+        raw_response_frames=(response_frame,) * 3,
+        request_count=3,
+        response_count=3,
+        clean_eof=True,
+        reason_code=None,
+        failure_origin=None,
+        events=events,
+    )
+    return {
+        **unsigned,
+        "object_digest": _digest_bytes(rpc.canonical_json_bytes(unsigned)),
+    }
+
+
+def _bounded_sequence_capacity_values(
+    identity: CaseIdentity,
+    permanent_error: Mapping[str, str],
+) -> tuple[dict[str, object], ...]:
+    """Model complete and maximum retained Candidate-failure journals."""
+
+    complete = _bounded_complete_capacity_value(identity, permanent_error)
+    request_frame = rpc.encode_frame(_BOUNDED_BROKER_REQUEST)
+    response_frame = rpc.encode_frame(
+        {
+            "disposition": "failed",
+            "error": dict(permanent_error),
+        }
+    )
+    maximum_inbound_frame = (
+        struct.pack("!I", rpc.MAX_FRAME_BYTES)
+        + (b"x" * rpc.MAX_FRAME_BYTES)
+    )
+    request_digest = _digest_bytes(
+        rpc.canonical_json_bytes(_BOUNDED_BROKER_REQUEST)
+    )
+    events = tuple(
+        HostBrokerEvent(
+            event_id=f"broker-{ordinal:08d}",
+            request_kind="permanent_error_probe",
+            disposition="failed",
+            request_digest=request_digest,
+            result_digest=None,
+            policy_digest=identity.channel_contract_digest,
+        )
+        for ordinal in range(1, 4)
+    )
+    failure_unsigned = _bounded_sequence_payload(
+        identity=identity,
+        sequence_state="candidate_protocol_error",
+        raw_request_frames=(
+            request_frame,
+            request_frame,
+            request_frame,
+            maximum_inbound_frame,
+        ),
+        raw_response_frames=(response_frame,) * 3,
+        request_count=4,
+        response_count=3,
+        clean_eof=False,
+        reason_code="request_count_out_of_bounds",
+        failure_origin="candidate",
+        events=events,
+    )
+    failure = {
+        **failure_unsigned,
+        "object_digest": _digest_bytes(
+            rpc.canonical_json_bytes(failure_unsigned)
+        ),
+    }
+    return complete, failure
+
+
+def _require_bounded_sequence_capacity(
+    identity: CaseIdentity,
+    permanent_error: Mapping[str, str],
+) -> None:
+    if any(
+        len(canonical_bytes(persisted))
+        > bounded_broker_sequence_cap_bytes()
+        for persisted in _bounded_sequence_capacity_values(
+            identity,
+            permanent_error,
+        )
+    ):
+        raise BrokerContractError(
+            "bounded Broker permanent error exceeds aggregate Evidence cap"
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class BoundedBrokerSequenceFact:
+    """Host-owned raw journal for one bounded multi-exchange Broker wire."""
+
+    identity: CaseIdentity
+    profile_id: Literal["bounded_broker_sequence_v1"]
+    sequence_state: Literal[
+        "complete",
+        "candidate_protocol_error",
+        "runner_transport_error",
+    ]
+    raw_request_frames: tuple[bytes, ...]
+    raw_response_frames: tuple[bytes, ...]
+    request_count: int
+    response_count: int
+    clean_eof: bool
+    reason_code: str | None
+    failure_origin: Literal["candidate", "runner"] | None
+    events: tuple[HostBrokerEvent, ...]
+    object_digest: str
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.identity, CaseIdentity)
+            or self.identity.generation != _BOUNDED_BROKER_GENERATION
+            or self.identity.channel_mode != "broker"
+            or self.profile_id != _BOUNDED_BROKER_PROFILE
+            or self.sequence_state
+            not in {
+                "complete",
+                "candidate_protocol_error",
+                "runner_transport_error",
+            }
+            or type(self.raw_request_frames) is not tuple
+            or any(type(frame) is not bytes for frame in self.raw_request_frames)
+            or type(self.raw_response_frames) is not tuple
+            or any(
+                type(frame) is not bytes for frame in self.raw_response_frames
+            )
+            or type(self.request_count) is not int
+            or self.request_count < 0
+            or type(self.response_count) is not int
+            or self.response_count < 0
+            or type(self.clean_eof) is not bool
+            or (
+                self.reason_code is not None
+                and (
+                    type(self.reason_code) is not str
+                    or not self.reason_code
+                )
+            )
+            or self.failure_origin not in {None, "candidate", "runner"}
+            or type(self.events) is not tuple
+            or any(
+                not isinstance(event, HostBrokerEvent)
+                for event in self.events
+            )
+        ):
+            raise BrokerContractError(
+                "bounded Broker Sequence Fact fields are invalid"
+            )
+        unsigned = _bounded_sequence_payload(
+            identity=self.identity,
+            sequence_state=self.sequence_state,
+            raw_request_frames=self.raw_request_frames,
+            raw_response_frames=self.raw_response_frames,
+            request_count=self.request_count,
+            response_count=self.response_count,
+            clean_eof=self.clean_eof,
+            reason_code=self.reason_code,
+            failure_origin=self.failure_origin,
+            events=self.events,
+        )
+        if self.object_digest != _digest_bytes(
+            rpc.canonical_json_bytes(unsigned)
+        ):
+            raise BrokerContractError(
+                "bounded Broker Sequence Fact digest does not verify"
+            )
+        persisted = {**unsigned, "object_digest": self.object_digest}
+        if len(canonical_bytes(persisted)) > bounded_broker_sequence_cap_bytes():
+            raise BrokerContractError(
+                "bounded Broker Sequence Fact exceeds aggregate Evidence cap"
+            )
+
+
+def _build_bounded_sequence_fact(
+    *,
+    identity: CaseIdentity,
+    sequence_state: str,
+    raw_request_frames: tuple[bytes, ...],
+    raw_response_frames: tuple[bytes, ...],
+    request_count: int,
+    response_count: int,
+    clean_eof: bool,
+    reason_code: str | None,
+    failure_origin: str | None,
+    events: tuple[HostBrokerEvent, ...],
+) -> BoundedBrokerSequenceFact:
+    unsigned = _bounded_sequence_payload(
+        identity=identity,
+        sequence_state=sequence_state,
+        raw_request_frames=raw_request_frames,
+        raw_response_frames=raw_response_frames,
+        request_count=request_count,
+        response_count=response_count,
+        clean_eof=clean_eof,
+        reason_code=reason_code,
+        failure_origin=failure_origin,
+        events=events,
+    )
+    return BoundedBrokerSequenceFact(
+        identity=identity,
+        profile_id=_BOUNDED_BROKER_PROFILE,
+        sequence_state=sequence_state,
+        raw_request_frames=raw_request_frames,
+        raw_response_frames=raw_response_frames,
+        request_count=request_count,
+        response_count=response_count,
+        clean_eof=clean_eof,
+        reason_code=reason_code,
+        failure_origin=failure_origin,
+        events=events,
+        object_digest=_digest_bytes(rpc.canonical_json_bytes(unsigned)),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class BoundedBrokerSequence:
+    transport_fact: BoundedBrokerSequenceFact
+    events: tuple[HostBrokerEvent, ...]
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(
+                self.transport_fact,
+                BoundedBrokerSequenceFact,
+            )
+            or self.events != self.transport_fact.events
+        ):
+            raise BrokerContractError(
+                "bounded Broker Sequence does not match its Host journal"
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -918,6 +1362,328 @@ def _receive_optional_request(
             "second_frame_or_trailing_bytes",
         )
     return _RequestRead("decoded", bytes(raw), value, None)
+
+
+@dataclass(frozen=True, slots=True)
+class _SequenceFrameRead:
+    state: Literal["eof", "decoded", "malformed", "oversized", "timed_out"]
+    raw_bytes: bytes
+    value: object
+    reason_code: str | None
+
+
+def _receive_sequence_frame(
+    channel: socket.socket,
+    *,
+    absolute_deadline: float,
+) -> _SequenceFrameRead:
+    raw = bytearray()
+
+    def receive(count: int) -> tuple[bytes, bool]:
+        remaining = absolute_deadline - time.monotonic()
+        if remaining <= 0:
+            return b"", True
+        readable, _, _ = select.select([channel], [], [], remaining)
+        if not readable:
+            return b"", True
+        return channel.recv(count), False
+
+    while len(raw) < 4:
+        chunk, timed_out = receive(4 - len(raw))
+        if timed_out:
+            return _SequenceFrameRead(
+                "timed_out",
+                bytes(raw),
+                None,
+                "frame_timeout",
+            )
+        if not chunk:
+            if not raw:
+                return _SequenceFrameRead("eof", b"", None, None)
+            return _SequenceFrameRead(
+                "malformed",
+                bytes(raw),
+                None,
+                "truncated_frame",
+            )
+        raw.extend(chunk)
+    (payload_size,) = struct.unpack("!I", raw)
+    if payload_size > rpc.MAX_FRAME_BYTES:
+        return _SequenceFrameRead(
+            "oversized",
+            bytes(raw),
+            None,
+            "frame_too_large",
+        )
+    payload = bytearray()
+    while len(payload) < payload_size:
+        chunk, timed_out = receive(payload_size - len(payload))
+        if timed_out:
+            return _SequenceFrameRead(
+                "timed_out",
+                bytes(raw + payload),
+                None,
+                "frame_timeout",
+            )
+        if not chunk:
+            return _SequenceFrameRead(
+                "malformed",
+                bytes(raw + payload),
+                None,
+                "truncated_frame",
+            )
+        payload.extend(chunk)
+    raw.extend(payload)
+    try:
+        value = rpc.decode_payload(bytes(payload))
+    except rpc.RpcError as error:
+        return _SequenceFrameRead(
+            "malformed",
+            bytes(raw),
+            None,
+            error.reason_code,
+        )
+    return _SequenceFrameRead("decoded", bytes(raw), value, None)
+
+
+class FormalBoundedBrokerSequence:
+    """Serve one g10-only 1–3 permanent-error request sequence."""
+
+    def __init__(
+        self,
+        *,
+        declared_fd: int,
+        identity: CaseIdentity,
+        permanent_error: Mapping[str, object],
+        controlled_write_fault: rpc.ControlledHostWriteFault | None = None,
+    ) -> None:
+        error = _permanent_error_value(permanent_error)
+        if (
+            not isinstance(identity, CaseIdentity)
+            or identity
+            != build_bounded_broker_sequence_identity(
+                generation=identity.generation,
+                run_id=identity.run_id,
+                case_id=identity.case_id,
+                permanent_error=error,
+            )
+            or (
+                controlled_write_fault is not None
+                and type(controlled_write_fault)
+                is not rpc.ControlledHostWriteFault
+            )
+        ):
+            raise BrokerContractError(
+                "invalid bounded Broker Sequence contract"
+            )
+        duplicated_fd = -1
+        channel: socket.socket | None = None
+        try:
+            duplicated_fd = os.dup(declared_fd)
+            os.set_inheritable(duplicated_fd, False)
+            channel = socket.socket(fileno=duplicated_fd)
+            duplicated_fd = -1
+            if (
+                channel.family != socket.AF_UNIX
+                or channel.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE)
+                != socket.SOCK_STREAM
+            ):
+                raise BrokerContractError(
+                    "declared broker FD must be a Unix stream socket"
+                )
+            channel.getpeername()
+        except BrokerContractError:
+            if channel is not None:
+                channel.close()
+            if duplicated_fd >= 0:
+                os.close(duplicated_fd)
+            raise
+        except (OSError, ValueError) as error_observed:
+            if channel is not None:
+                channel.close()
+            if duplicated_fd >= 0:
+                os.close(duplicated_fd)
+            raise BrokerContractError(
+                "declared broker FD is unavailable"
+            ) from error_observed
+        self._channel = channel
+        self._identity = identity
+        self._permanent_error = MappingProxyType(error)
+        self._controlled_write_fault = controlled_write_fault
+        self._served = False
+        self._closed = False
+
+    def close(self) -> None:
+        if not self._closed:
+            self._closed = True
+            self._channel.close()
+
+    def _close_write(self) -> None:
+        try:
+            self._channel.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
+
+    def serve_sequence(self, deadline: float) -> BoundedBrokerSequence:
+        if self._closed or self._served:
+            raise BrokerContractError(
+                "Formal bounded Broker Sequence is unavailable"
+            )
+        if (
+            type(deadline) not in {int, float}
+            or not math.isfinite(deadline)
+        ):
+            raise BrokerContractError(
+                "Formal bounded Broker deadline is invalid"
+            )
+        self._served = True
+        absolute_deadline = float(deadline)
+        raw_requests: list[bytes] = []
+        raw_responses: list[bytes] = []
+        events: list[HostBrokerEvent] = []
+        request_count = 0
+        response_count = 0
+        clean_eof = False
+        reason_code: str | None = None
+        failure_origin: Literal["candidate", "runner"] | None = None
+
+        while reason_code is None:
+            try:
+                observed = _receive_sequence_frame(
+                    self._channel,
+                    absolute_deadline=absolute_deadline,
+                )
+            except OSError:
+                reason_code = "host_transport_failed"
+                failure_origin = "runner"
+                break
+            if observed.state == "eof":
+                clean_eof = True
+                if request_count not in {1, 2, 3}:
+                    reason_code = "request_count_out_of_bounds"
+                    failure_origin = "candidate"
+                break
+            if observed.raw_bytes:
+                raw_requests.append(observed.raw_bytes)
+            if observed.state == "timed_out":
+                reason_code = (
+                    "non_clean_eof"
+                    if request_count in {1, 2, 3}
+                    else "frame_timeout"
+                )
+                failure_origin = "candidate"
+                break
+            if observed.state != "decoded":
+                reason_code = (
+                    "trailing_bytes"
+                    if request_count in {1, 2, 3}
+                    else observed.reason_code
+                )
+                failure_origin = "candidate"
+                break
+
+            request_count += 1
+            if request_count > 3:
+                reason_code = "request_count_out_of_bounds"
+                failure_origin = "candidate"
+                break
+            if observed.value != _BOUNDED_BROKER_REQUEST:
+                reason_code = "invalid_bounded_broker_request"
+                failure_origin = "candidate"
+                break
+
+            event_id = f"broker-{request_count:08d}"
+            request_digest = _digest_bytes(
+                rpc.canonical_json_bytes(observed.value)
+            )
+            events.append(
+                HostBrokerEvent(
+                    event_id=event_id,
+                    request_kind="permanent_error_probe",
+                    disposition="failed",
+                    request_digest=request_digest,
+                    result_digest=None,
+                    policy_digest=(
+                        self._identity.channel_contract_digest
+                    ),
+                )
+            )
+            response = {
+                "disposition": "failed",
+                "error": dict(self._permanent_error),
+            }
+            response_frame = rpc.encode_frame(response)
+            try:
+                writer = rpc.open_host_frame_writer(
+                    generation=self._identity.generation,
+                    run_id=self._identity.run_id,
+                    case_id=self._identity.case_id,
+                    channel_mode="broker",
+                    channel_contract_digest=(
+                        self._identity.channel_contract_digest
+                    ),
+                    controlled_fault=self._controlled_write_fault,
+                )
+                self._controlled_write_fault = None
+                outcome = writer.send_one_frame(
+                    self._channel.fileno(),
+                    response,
+                    absolute_deadline=absolute_deadline,
+                    close_write=False,
+                )
+            except (OSError, rpc.RpcError):
+                raw_responses.append(b"")
+                reason_code = "response_host_transport_failed"
+                failure_origin = "runner"
+                break
+            raw_responses.append(response_frame[: outcome.bytes_written])
+            if outcome.state == "delivered":
+                response_count += 1
+                continue
+            reason_code = f"response_{outcome.state}"
+            failure_origin = (
+                "runner"
+                if outcome.state == "host_transport_failed"
+                else "candidate"
+            )
+
+        if (
+            reason_code is None
+            and (
+                request_count != response_count
+                or len(events) != request_count
+            )
+        ):
+            reason_code = "request_response_count_mismatch"
+            failure_origin = "candidate"
+        self._close_write()
+        sequence_state: Literal[
+            "complete",
+            "candidate_protocol_error",
+            "runner_transport_error",
+        ] = (
+            "complete"
+            if reason_code is None
+            else "runner_transport_error"
+            if failure_origin == "runner"
+            else "candidate_protocol_error"
+        )
+        fact = _build_bounded_sequence_fact(
+            identity=self._identity,
+            sequence_state=sequence_state,
+            raw_request_frames=tuple(raw_requests),
+            raw_response_frames=tuple(raw_responses),
+            request_count=request_count,
+            response_count=response_count,
+            clean_eof=clean_eof,
+            reason_code=reason_code,
+            failure_origin=failure_origin,
+            events=tuple(events),
+        )
+        return BoundedBrokerSequence(
+            transport_fact=fact,
+            events=tuple(events),
+        )
 
 
 class FormalHostBroker:

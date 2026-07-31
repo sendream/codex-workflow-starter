@@ -65,6 +65,9 @@ _BROKER_EVENT_ROLE = re.compile(
 )
 _BROKER_TRANSPORT_MEDIA = "application/vnd.ghb.broker-transport+json"
 _BROKER_EVENT_MEDIA = "application/vnd.ghb.broker-event+json"
+_BOUNDED_BROKER_SEQUENCE_MEDIA = (
+    "application/vnd.ghb.bounded-broker-sequence+json"
+)
 _AUTHORITY_ROLES = frozenset(
     {
         "suite_manifest",
@@ -4528,10 +4531,19 @@ def _trajectory_context(
         _fail("trajectory raw-leaf identity is inconsistent")
     channel_mode = next(iter(channel_modes))
     expected = (
-        "process-exit-fact",
-        "materialized-episode-input",
-        "workspace-snapshot",
-        *(("broker-transport-fact",) if channel_mode == "broker" else ()),
+        (
+            "process-exit-fact",
+            "materialized-episode-input",
+            "workspace-snapshot",
+            "bounded-broker-sequence-fact",
+        )
+        if "bounded-broker-sequence-fact" in roles
+        else (
+            "process-exit-fact",
+            "materialized-episode-input",
+            "workspace-snapshot",
+            *(("broker-transport-fact",) if channel_mode == "broker" else ()),
+        )
     )
     if roles != expected:
         _fail("trajectory raw-leaf set is not channel-complete")
@@ -4671,11 +4683,104 @@ def _broker_wire_digest(value: object) -> str:
     return "sha256:" + hashlib.sha256(encoded).hexdigest()
 
 
+def _validate_persisted_bounded_broker_sequence(
+    run_id: str,
+    leaves: Sequence[Mapping[str, object]],
+) -> None:
+    """Close one bounded sequence against the same-Run process fact."""
+
+    sequences = [
+        leaf
+        for leaf in leaves
+        if leaf.get("role") == "bounded-broker-sequence-fact"
+        or leaf.get("media_type") == _BOUNDED_BROKER_SEQUENCE_MEDIA
+    ]
+    processes = [
+        leaf for leaf in leaves if leaf.get("role") == "process-exit-fact"
+    ]
+    if len(sequences) != 1 or len(processes) != 1:
+        _fail(
+            "Persisted bounded Broker closure requires one Sequence "
+            "and one process Fact"
+        )
+    sequence_leaf = sequences[0]
+    process_leaf = processes[0]
+    if (
+        sequence_leaf.get("leaf_kind") != "host_captured_bytes"
+        or sequence_leaf.get("role") != "bounded-broker-sequence-fact"
+        or sequence_leaf.get("media_type")
+        != _BOUNDED_BROKER_SEQUENCE_MEDIA
+        or process_leaf.get("leaf_kind") != "process_exit_fact"
+        or process_leaf.get("media_type")
+        != "application/vnd.ghb.process-exit+json"
+    ):
+        _fail("Persisted bounded Broker leaves are not exact")
+    identity = _mapping(
+        sequence_leaf.get("identity"),
+        "bounded Broker Sequence identity",
+    )
+    process_identity = _mapping(
+        process_leaf.get("identity"),
+        "bounded Broker process identity",
+    )
+    if (
+        identity != process_identity
+        or identity.get("run_id") != run_id
+        or identity.get("generation") != G10
+        or identity.get("channel_mode") != "broker"
+    ):
+        _fail("Persisted bounded Broker same-Run binding is invalid")
+    sequence_payload = _mapping(
+        sequence_leaf.get("payload"),
+        "bounded Broker Sequence payload",
+    )
+    if sequence_payload.get("identity") != identity:
+        _fail("Persisted bounded Broker payload identity is invalid")
+    from verifier import campaign_contracts_b
+
+    try:
+        observation = (
+            campaign_contracts_b.reconstruct_bounded_broker_sequence_journal(
+                sequence_payload,
+                _mapping(
+                    process_leaf.get("payload"),
+                    "bounded Broker process payload",
+                ),
+            )
+        )
+    except campaign_contracts_b.CampaignVerifierError as error:
+        _fail(str(error))
+    if not observation.process_clean:
+        _fail("Persisted bounded Broker process closure is dirty")
+
+
 def _validate_persisted_broker_closure(
     run_id: str,
     leaves: Sequence[Mapping[str, object]],
 ) -> None:
     """Independently close every persisted Broker Transport/Event set."""
+
+    bounded = [
+        leaf
+        for leaf in leaves
+        if leaf.get("role") == "bounded-broker-sequence-fact"
+        or leaf.get("media_type") == _BOUNDED_BROKER_SEQUENCE_MEDIA
+    ]
+    if bounded:
+        if any(
+            leaf.get("role") == "broker-transport-fact"
+            or leaf.get("media_type") == _BROKER_TRANSPORT_MEDIA
+            or (
+                isinstance(leaf.get("role"), str)
+                and _BROKER_EVENT_ROLE.fullmatch(str(leaf["role"]))
+                is not None
+            )
+            or leaf.get("media_type") == _BROKER_EVENT_MEDIA
+            for leaf in leaves
+        ):
+            _fail("one-shot and bounded Broker evidence cannot be mixed")
+        _validate_persisted_bounded_broker_sequence(run_id, leaves)
+        return
 
     transports = [
         leaf

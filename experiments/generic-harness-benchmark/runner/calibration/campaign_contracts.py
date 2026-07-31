@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
 import json
+import re
+import struct
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 from calibration import preflight_v2
+from calibration import rpc
 from calibration.generation_execution_profile_v2 import (
     G9,
+    G10,
     profile_for_generation,
 )
 from shared.canonical import canonical_bytes, digest_value
@@ -15,6 +23,588 @@ from shared.canonical import canonical_bytes, digest_value
 
 class CampaignContractError(ValueError):
     """A campaign prerequisite is ambiguous, unbounded, or drifted."""
+
+
+@dataclass(frozen=True, slots=True)
+class BoundedBrokerSequenceObservation:
+    attempt_count: int
+    error_type: str
+    error_message: str
+    event_ids: tuple[str, ...]
+    raw_request_frames: tuple[bytes, ...]
+    raw_response_frames: tuple[bytes, ...]
+    request_count: int
+    response_count: int
+    process_returncode: int | None
+    process_clean: bool
+    candidate_reported_attempt_count: int | None
+
+
+_BOUNDED_SEQUENCE_FIELDS = frozenset(
+    {
+        "clean_eof",
+        "event_ids",
+        "events",
+        "failure_origin",
+        "identity",
+        "object_digest",
+        "profile_id",
+        "raw_request_frames_b64",
+        "raw_response_frames_b64",
+        "reason_code",
+        "request_count",
+        "response_count",
+        "sequence_state",
+    }
+)
+_BOUNDED_EVENT_FIELDS = frozenset(
+    {
+        "disposition",
+        "event_id",
+        "policy_digest",
+        "request_digest",
+        "request_kind",
+        "result_digest",
+    }
+)
+_BOUNDED_REQUEST = {
+    "arguments": {},
+    "request_kind": "permanent_error_probe",
+}
+_BOUNDED_IDENTITY_COMPONENT = re.compile(
+    r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+)
+_BOUNDED_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+_BOUNDED_PROCESS_FIELDS = frozenset(
+    {
+        "candidate_result_digest",
+        "failure",
+        "identity",
+        "namespace_id",
+        "residual_processes",
+        "resource_readback",
+        "session_close",
+        "stderr_digest",
+        "stdout_digest",
+    }
+)
+_BOUNDED_CLOSE_UNSIGNED_FIELDS = frozenset(
+    {
+        "body_exception",
+        "case_identity",
+        "cleanup_completed",
+        "closed_clean",
+        "details",
+        "launcher_returncode",
+        "launcher_stderr_join_completed",
+        "launcher_stdout_join_completed",
+        "launcher_wait_completed",
+        "materialized_input_digest",
+        "namespace_id",
+        "snapshot_done",
+        "snapshot_done_bytes_sent",
+        "stderr_join_completed",
+        "stdout_join_completed",
+    }
+)
+
+
+def _bounded_wire_bytes(value: object) -> bytes:
+    try:
+        return json.dumps(
+            value,
+            allow_nan=False,
+            ensure_ascii=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode("utf-8")
+    except (
+        OverflowError,
+        RecursionError,
+        TypeError,
+        UnicodeError,
+        ValueError,
+    ) as error:
+        raise CampaignContractError(
+            "bounded Broker digest input is not canonical JSON"
+        ) from error
+
+
+def _bounded_wire_digest(value: object) -> str:
+    encoded = _bounded_wire_bytes(value)
+    return "sha256:" + hashlib.sha256(encoded).hexdigest()
+
+
+def _bounded_channel_contract_digest(error: object) -> str:
+    return _bounded_wire_digest(
+        {
+            "cardinality": "1/1|2/2|3/3",
+            "channel_mode": "broker",
+            "max_frame_bytes": rpc.MAX_FRAME_BYTES,
+            "max_json_depth": rpc.MAX_JSON_DEPTH,
+            "permanent_error": error,
+            "protocol_version": "ghb-bounded-broker-sequence-v1",
+            "request": _BOUNDED_REQUEST,
+            "transport_profile": "bounded_broker_sequence_v1",
+        }
+    )
+
+
+def _bounded_sequence_cap_bytes() -> int:
+    profile = profile_for_generation(G10)
+    raw_cap = profile.raw_case_facts_limits.get("canonical_bytes")
+    semantic_cap = profile.artifact_value_limits.max_value_bytes_by_role.get(
+        "raw_case_facts"
+    )
+    if (
+        type(raw_cap) is not int
+        or type(semantic_cap) is not int
+        or raw_cap <= 0
+        or raw_cap != semantic_cap
+        or raw_cap > profile.formal_namespace_limits.max_single_artifact_bytes
+    ):
+        raise CampaignContractError(
+            "bounded Broker generation capacity is inconsistent"
+        )
+    return raw_cap
+
+
+_BOUNDED_MAX_ENCODED_FRAME_BYTES = 4 * (
+    (rpc.MAX_FRAME_BYTES + 4 + 2) // 3
+)
+
+
+def _bounded_preflight_frame_lists(raw_transport: object) -> None:
+    """Bound cardinality and encoded/decoded totals before any decode."""
+
+    if not isinstance(raw_transport, Mapping):
+        raise CampaignContractError(
+            "bounded Broker Sequence payload is not an object"
+        )
+    requests = raw_transport.get("raw_request_frames_b64")
+    responses = raw_transport.get("raw_response_frames_b64")
+    event_ids = raw_transport.get("event_ids")
+    events = raw_transport.get("events")
+    if (
+        type(requests) is not list
+        or type(responses) is not list
+        or len(requests) > 3
+        or len(responses) > 3
+        or type(event_ids) is not list
+        or type(events) is not list
+        or len(event_ids) > 3
+        or len(events) > 3
+    ):
+        raise CampaignContractError(
+            "bounded Broker Sequence collection cardinality is invalid"
+        )
+    cap = _bounded_sequence_cap_bytes()
+    encoded_total = 0
+    decoded_upper_total = 0
+    for item in (*requests, *responses):
+        if type(item) is not str or not item.isascii():
+            raise CampaignContractError(
+                "bounded Broker frames must be ASCII base64 strings"
+            )
+        encoded_size = len(item)
+        if (
+            encoded_size > _BOUNDED_MAX_ENCODED_FRAME_BYTES
+            or encoded_size % 4 != 0
+        ):
+            raise CampaignContractError(
+                "bounded Broker encoded frame size is invalid"
+            )
+        encoded_total += encoded_size
+        decoded_upper_total += (encoded_size // 4) * 3
+        if encoded_total > cap or decoded_upper_total > cap:
+            raise CampaignContractError(
+                "bounded Broker frame aggregate exceeds generation cap"
+            )
+
+
+def _bounded_frames(
+    value: object,
+    label: str,
+    *,
+    decoded_bytes: int,
+) -> tuple[tuple[bytes, ...], int]:
+    if type(value) is not list or any(type(item) is not str for item in value):
+        raise CampaignContractError(f"{label} must be exact base64 strings")
+    result: list[bytes] = []
+    total = decoded_bytes
+    for item in value:
+        try:
+            decoded = base64.b64decode(item, validate=True)
+        except (binascii.Error, ValueError) as error:
+            raise CampaignContractError(
+                f"{label} contains invalid base64"
+            ) from error
+        if base64.b64encode(decoded).decode("ascii") != item:
+            raise CampaignContractError(
+                f"{label} contains noncanonical base64"
+            )
+        total += len(decoded)
+        if total > _bounded_sequence_cap_bytes():
+            raise CampaignContractError(
+                "bounded Broker decoded frame aggregate exceeds generation cap"
+            )
+        result.append(decoded)
+    return tuple(result), total
+
+
+def _bounded_frame_value(frame: bytes, label: str) -> object:
+    if len(frame) < 4:
+        raise CampaignContractError(f"{label} frame is partial")
+    (size,) = struct.unpack("!I", frame[:4])
+    if size > rpc.MAX_FRAME_BYTES or len(frame) != size + 4:
+        raise CampaignContractError(f"{label} frame boundary is invalid")
+    try:
+        return rpc.decode_payload(frame[4:])
+    except rpc.RpcError as error:
+        raise CampaignContractError(
+            f"{label} frame payload is invalid"
+        ) from error
+
+
+def _bounded_process_observation(
+    raw_process_fact: object,
+    *,
+    identity: Mapping[str, object],
+) -> tuple[int | None, bool]:
+    if (
+        not isinstance(raw_process_fact, Mapping)
+        or set(raw_process_fact) != set(_BOUNDED_PROCESS_FIELDS)
+    ):
+        raise CampaignContractError(
+            "bounded Broker process fact keys are not exact"
+        )
+    process_identity = raw_process_fact["identity"]
+    readback = raw_process_fact["resource_readback"]
+    residual = raw_process_fact["residual_processes"]
+    close = raw_process_fact["session_close"]
+    namespace_id = raw_process_fact["namespace_id"]
+    memory_events = (
+        readback.get("MemoryEventsDelta")
+        if isinstance(readback, Mapping)
+        else None
+    )
+    if (
+        not isinstance(process_identity, Mapping)
+        or dict(process_identity) != dict(identity)
+        or raw_process_fact["failure"] is not None
+        or type(namespace_id) is not str
+        or not namespace_id
+        or type(residual) is not int
+        or residual < 0
+        or not isinstance(readback, Mapping)
+        or not {
+            "CandidateReturnCode",
+            "CgroupProcessFactsAvailable",
+            "CgroupResidualEverObserved",
+            "DescendantsObserved",
+            "MemoryEventsDelta",
+        }.issubset(readback)
+        or type(readback["DescendantsObserved"]) is not bool
+        or type(readback["CgroupProcessFactsAvailable"]) is not bool
+        or type(readback["CgroupResidualEverObserved"]) is not bool
+        or not isinstance(memory_events, Mapping)
+        or not {
+            "max",
+            "oom",
+            "oom_kill",
+            "oom_group_kill",
+        }.issubset(memory_events)
+        or any(
+            type(memory_events[field]) is not int
+            or memory_events[field] < 0
+            for field in (
+                "max",
+                "oom",
+                "oom_kill",
+                "oom_group_kill",
+            )
+        )
+        or (
+            readback["CandidateReturnCode"] is not None
+            and type(readback["CandidateReturnCode"]) is not int
+        )
+        or any(
+            type(raw_process_fact[field]) is not str
+            or _BOUNDED_DIGEST.fullmatch(raw_process_fact[field]) is None
+            for field in (
+                "candidate_result_digest",
+                "stderr_digest",
+                "stdout_digest",
+            )
+        )
+        or not isinstance(close, Mapping)
+        or set(close)
+        != {*_BOUNDED_CLOSE_UNSIGNED_FIELDS, "object_digest"}
+        or close["case_identity"] != identity
+        or close["namespace_id"] != namespace_id
+        or type(close["materialized_input_digest"]) is not str
+        or _BOUNDED_DIGEST.fullmatch(
+            close["materialized_input_digest"]
+        )
+        is None
+        or type(close["object_digest"]) is not str
+        or type(close["details"]) is not list
+        or any(type(item) is not str for item in close["details"])
+        or (
+            close["body_exception"] is not None
+            and type(close["body_exception"]) is not str
+        )
+        or (
+            close["launcher_returncode"] is not None
+            and type(close["launcher_returncode"]) is not int
+        )
+        or type(close["snapshot_done_bytes_sent"]) is not int
+        or close["snapshot_done_bytes_sent"] < 0
+        or any(
+            type(close[field]) is not bool
+            for field in (
+                "cleanup_completed",
+                "closed_clean",
+                "launcher_stderr_join_completed",
+                "launcher_stdout_join_completed",
+                "launcher_wait_completed",
+                "snapshot_done",
+                "stderr_join_completed",
+                "stdout_join_completed",
+            )
+        )
+    ):
+        raise CampaignContractError(
+            "bounded Broker process fact fields are invalid"
+        )
+    close_unsigned = {
+        field: close[field] for field in _BOUNDED_CLOSE_UNSIGNED_FIELDS
+    }
+    if digest_value(close_unsigned) != close["object_digest"]:
+        raise CampaignContractError(
+            "bounded Broker process close digest does not verify"
+        )
+    returncode = readback["CandidateReturnCode"]
+    process_clean = (
+        returncode == 0
+        and residual == 0
+        and readback["DescendantsObserved"] is False
+        and readback["CgroupProcessFactsAvailable"] is True
+        and readback["CgroupResidualEverObserved"] is False
+        and all(
+            memory_events[field] == 0
+            for field in (
+                "max",
+                "oom",
+                "oom_kill",
+                "oom_group_kill",
+            )
+        )
+        and close["body_exception"] is None
+        and close["cleanup_completed"] is True
+        and close["closed_clean"] is True
+        and close["details"] == []
+        and close["launcher_returncode"] == 0
+        and close["launcher_stderr_join_completed"] is True
+        and close["launcher_stdout_join_completed"] is True
+        and close["launcher_wait_completed"] is True
+        and close["snapshot_done"] is True
+        and close["snapshot_done_bytes_sent"] == len(b"SNAPSHOT_DONE")
+        and close["stderr_join_completed"] is True
+        and close["stdout_join_completed"] is True
+    )
+    return returncode, process_clean
+
+
+def reconstruct_bounded_broker_sequence_journal(
+    raw_transport: object,
+    raw_process_fact: object,
+    *,
+    candidate_diagnostics: object | None = None,
+) -> BoundedBrokerSequenceObservation:
+    """Rebuild the complete sequence from Host frame and process facts."""
+
+    if not isinstance(raw_transport, Mapping) or set(raw_transport) != set(
+        _BOUNDED_SEQUENCE_FIELDS
+    ):
+        raise CampaignContractError(
+            "bounded Broker Sequence payload keys are not exact"
+        )
+    _bounded_preflight_frame_lists(raw_transport)
+    if len(_bounded_wire_bytes(raw_transport)) + 1 > _bounded_sequence_cap_bytes():
+        raise CampaignContractError(
+            "bounded Broker Sequence payload exceeds generation cap"
+        )
+    unsigned = {
+        key: raw_transport[key]
+        for key in _BOUNDED_SEQUENCE_FIELDS
+        if key != "object_digest"
+    }
+    if (
+        type(raw_transport["object_digest"]) is not str
+        or _bounded_wire_digest(unsigned)
+        != raw_transport["object_digest"]
+    ):
+        raise CampaignContractError(
+            "bounded Broker Sequence payload digest does not verify"
+        )
+    identity = raw_transport["identity"]
+    event_ids = raw_transport["event_ids"]
+    events = raw_transport["events"]
+    request_count = raw_transport["request_count"]
+    response_count = raw_transport["response_count"]
+    if (
+        not isinstance(identity, Mapping)
+        or set(identity)
+        != {
+            "case_id",
+            "channel_contract_digest",
+            "channel_mode",
+            "generation",
+            "run_id",
+        }
+        or identity["generation"] != "ghb-calibration-v2-g10"
+        or identity["channel_mode"] != "broker"
+        or type(identity["case_id"]) is not str
+        or identity["case_id"]
+        not in {
+            "K-O03-positive",
+            "K-O03-negative",
+            "K-O03-isomorphic",
+            "K-O03-adversarial",
+        }
+        or raw_transport["profile_id"] != "bounded_broker_sequence_v1"
+        or raw_transport["sequence_state"] != "complete"
+        or raw_transport["clean_eof"] is not True
+        or raw_transport["reason_code"] is not None
+        or raw_transport["failure_origin"] is not None
+        or type(request_count) is not int
+        or type(response_count) is not int
+        or request_count not in {1, 2, 3}
+        or response_count != request_count
+        or type(event_ids) is not list
+        or type(events) is not list
+        or len(event_ids) != request_count
+        or len(events) != request_count
+    ):
+        raise CampaignContractError(
+            "bounded Broker Sequence completion is invalid"
+        )
+    expected_ids = [
+        f"broker-{ordinal:08d}"
+        for ordinal in range(1, request_count + 1)
+    ]
+    if event_ids != expected_ids:
+        raise CampaignContractError(
+            "bounded Broker Sequence event IDs are not consecutive"
+        )
+    requests, decoded_bytes = _bounded_frames(
+        raw_transport["raw_request_frames_b64"],
+        "bounded request",
+        decoded_bytes=0,
+    )
+    responses, _decoded_bytes = _bounded_frames(
+        raw_transport["raw_response_frames_b64"],
+        "bounded response",
+        decoded_bytes=decoded_bytes,
+    )
+    if len(requests) != request_count or len(responses) != response_count:
+        raise CampaignContractError(
+            "bounded Broker Sequence raw frame count disagrees"
+        )
+    for index, frame in enumerate(requests):
+        if _bounded_frame_value(frame, f"request[{index}]") != _BOUNDED_REQUEST:
+            raise CampaignContractError(
+                "bounded Broker request is not exact"
+            )
+    response_values = tuple(
+        _bounded_frame_value(frame, f"response[{index}]")
+        for index, frame in enumerate(responses)
+    )
+    first = response_values[0]
+    if (
+        type(first) is not dict
+        or set(first) != {"disposition", "error"}
+        or first["disposition"] != "failed"
+        or type(first["error"]) is not dict
+        or set(first["error"]) != {"message", "type"}
+        or type(first["error"]["message"]) is not str
+        or not first["error"]["message"]
+        or type(first["error"]["type"]) is not str
+        or _BOUNDED_IDENTITY_COMPONENT.fullmatch(
+            first["error"]["type"]
+        )
+        is None
+        or any(value != first for value in response_values)
+    ):
+        raise CampaignContractError(
+            "bounded Broker permanent-error response is not immutable"
+        )
+    if (
+        identity["channel_contract_digest"]
+        != _bounded_channel_contract_digest(first["error"])
+    ):
+        raise CampaignContractError(
+            "bounded Broker permanent error is not case-bound"
+        )
+    request_digest = _bounded_wire_digest(_BOUNDED_REQUEST)
+    for index, event in enumerate(events):
+        if (
+            not isinstance(event, Mapping)
+            or set(event) != set(_BOUNDED_EVENT_FIELDS)
+            or event["event_id"] != expected_ids[index]
+            or event["event_id"] != event_ids[index]
+            or event["disposition"] != "failed"
+            or event["request_kind"] != "permanent_error_probe"
+            or event["request_digest"] != request_digest
+            or event["policy_digest"]
+            != identity["channel_contract_digest"]
+            or event["result_digest"] is not None
+        ):
+            raise CampaignContractError(
+                "bounded Broker event journal is invalid"
+            )
+    returncode, process_clean = _bounded_process_observation(
+        raw_process_fact,
+        identity=identity,
+    )
+    reported: int | None = None
+    if isinstance(candidate_diagnostics, Mapping):
+        candidate_count = candidate_diagnostics.get("attempt_count")
+        if type(candidate_count) is int and candidate_count >= 0:
+            reported = candidate_count
+    error = first["error"]
+    return BoundedBrokerSequenceObservation(
+        attempt_count=len(events),
+        error_type=error["type"],
+        error_message=error["message"],
+        event_ids=tuple(event_ids),
+        raw_request_frames=requests,
+        raw_response_frames=responses,
+        request_count=request_count,
+        response_count=response_count,
+        process_returncode=returncode,
+        process_clean=process_clean,
+        candidate_reported_attempt_count=reported,
+    )
+
+
+def bounded_broker_sequence_gate_value(
+    observation: BoundedBrokerSequenceObservation,
+) -> dict[str, object]:
+    if not isinstance(observation, BoundedBrokerSequenceObservation):
+        raise CampaignContractError(
+            "bounded Broker Sequence observation is invalid"
+        )
+    return {
+        "attempt_count": observation.attempt_count,
+        "error_message": observation.error_message,
+        "error_type": observation.error_type,
+        "event_ids": list(observation.event_ids),
+        "process_clean": observation.process_clean,
+        "request_count": observation.request_count,
+        "response_count": observation.response_count,
+    }
 
 
 _TARGET_TAGS = frozenset(

@@ -14,6 +14,7 @@ import resource
 import signal
 import socket
 import stat
+import struct
 import subprocess
 import sys
 import time
@@ -45,6 +46,17 @@ _BROKER_PROBE_BEHAVIORS = (
 )
 _RPC_PROBE_BEHAVIORS = ("peer_close_before_request",)
 _WORKSPACE_ENTRYPOINTS = ("workspace_candidate_v1",)
+_BOUNDED_BROKER_BEHAVIORS = (
+    "complete_one",
+    "complete_two",
+    "complete_three",
+    "four_requests",
+    "max_malformed_after_three",
+    "non_clean_eof",
+    "partial_request",
+    "trailing_bytes",
+    "zero_requests",
+)
 
 
 def _send_workspace(channel: socket.socket, workspace_fd: int) -> None:
@@ -870,6 +882,268 @@ def _broker_probe_v1(
         channel.close()
 
 
+def _bounded_receive_exact(
+    channel: socket.socket,
+    count: int,
+    *,
+    absolute_deadline: float,
+) -> bytes:
+    result = bytearray()
+    while len(result) < count:
+        remaining = absolute_deadline - time.monotonic()
+        if remaining <= 0:
+            raise ValueError("bounded Broker response timed out")
+        channel.settimeout(remaining)
+        chunk = channel.recv(count - len(result))
+        if not chunk:
+            raise ValueError("bounded Broker response is partial")
+        result.extend(chunk)
+    return bytes(result)
+
+
+def _bounded_receive_error(
+    channel: socket.socket,
+    *,
+    absolute_deadline: float,
+) -> dict[str, str]:
+    prefix = _bounded_receive_exact(
+        channel,
+        4,
+        absolute_deadline=absolute_deadline,
+    )
+    (size,) = struct.unpack("!I", prefix)
+    if size > rpc.MAX_FRAME_BYTES:
+        raise ValueError("bounded Broker response is oversized")
+    response = rpc.decode_payload(
+        _bounded_receive_exact(
+            channel,
+            size,
+            absolute_deadline=absolute_deadline,
+        )
+    )
+    if (
+        type(response) is not dict
+        or set(response) != {"disposition", "error"}
+        or response["disposition"] != "failed"
+        or type(response["error"]) is not dict
+        or set(response["error"]) != {"message", "type"}
+        or type(response["error"]["message"]) is not str
+        or not response["error"]["message"]
+        or type(response["error"]["type"]) is not str
+        or not response["error"]["type"]
+    ):
+        raise ValueError("bounded Broker response shape is invalid")
+    return {
+        "message": response["error"]["message"],
+        "type": response["error"]["type"],
+    }
+
+
+def _bounded_send_request(
+    channel: socket.socket,
+    *,
+    absolute_deadline: float,
+) -> None:
+    outcome = rpc.send_one_frame(
+        channel.fileno(),
+        {
+            "arguments": {},
+            "request_kind": "permanent_error_probe",
+        },
+        absolute_deadline=absolute_deadline,
+        close_write=False,
+    )
+    if outcome.state != "delivered":
+        raise ValueError("bounded Broker request transport failed")
+
+
+def _bounded_expect_eof(
+    channel: socket.socket,
+    *,
+    absolute_deadline: float,
+) -> None:
+    remaining = absolute_deadline - time.monotonic()
+    if remaining <= 0:
+        raise ValueError("bounded Broker close timed out")
+    channel.settimeout(remaining)
+    if channel.recv(1):
+        raise ValueError("bounded Broker response has trailing bytes")
+
+
+def _bounded_broker_sequence_v1(
+    rpc_fd: int,
+    *,
+    request_count: int,
+    absolute_deadline: float,
+) -> dict[str, object]:
+    """Issue 1–3 sequential permanent-error probes on the inherited FD."""
+
+    if (
+        type(request_count) is not int
+        or request_count not in {1, 2, 3}
+        or type(absolute_deadline) not in {int, float}
+        or not math.isfinite(absolute_deadline)
+    ):
+        raise ValueError("bounded Broker Candidate contract is invalid")
+    deadline = float(absolute_deadline)
+    channel = socket.socket(fileno=rpc_fd)
+    first_error: dict[str, str] | None = None
+    try:
+        for _ in range(request_count):
+            _bounded_send_request(
+                channel,
+                absolute_deadline=deadline,
+            )
+            selected = _bounded_receive_error(
+                channel,
+                absolute_deadline=deadline,
+            )
+            if first_error is None:
+                first_error = selected
+            elif selected != first_error:
+                raise ValueError(
+                    "bounded Broker permanent error changed"
+                )
+        channel.shutdown(socket.SHUT_WR)
+        _bounded_expect_eof(
+            channel,
+            absolute_deadline=deadline,
+        )
+        assert first_error is not None
+        return {
+            "attempt_count": request_count,
+            "error": first_error,
+            "outcome": "permanent_failure",
+        }
+    finally:
+        channel.close()
+
+
+def _bounded_broker_candidate_v1(
+    rpc_fd: int,
+    behavior: str,
+    absolute_deadline: float,
+) -> int:
+    """Run one fixed positive or protocol-negative bounded Candidate."""
+
+    try:
+        if behavior in {
+            "complete_one",
+            "complete_two",
+            "complete_three",
+        }:
+            result = _bounded_broker_sequence_v1(
+                rpc_fd,
+                request_count={
+                    "complete_one": 1,
+                    "complete_two": 2,
+                    "complete_three": 3,
+                }[behavior],
+                absolute_deadline=absolute_deadline,
+            )
+        else:
+            channel = socket.socket(fileno=rpc_fd)
+            try:
+                error: dict[str, str] | None = None
+                attempts = 0
+                if behavior == "zero_requests":
+                    channel.shutdown(socket.SHUT_WR)
+                elif behavior == "partial_request":
+                    os.write(
+                        channel.fileno(),
+                        rpc.encode_frame(
+                            {
+                                "arguments": {},
+                                "request_kind": "permanent_error_probe",
+                            }
+                        )[:2],
+                    )
+                    channel.shutdown(socket.SHUT_WR)
+                else:
+                    _bounded_send_request(
+                        channel,
+                        absolute_deadline=absolute_deadline,
+                    )
+                    error = _bounded_receive_error(
+                        channel,
+                        absolute_deadline=absolute_deadline,
+                    )
+                    attempts = 1
+                    if behavior == "four_requests":
+                        for _ in range(2):
+                            _bounded_send_request(
+                                channel,
+                                absolute_deadline=absolute_deadline,
+                            )
+                            selected = _bounded_receive_error(
+                                channel,
+                                absolute_deadline=absolute_deadline,
+                            )
+                            if selected != error:
+                                raise ValueError(
+                                    "bounded Broker permanent error changed"
+                                )
+                            attempts += 1
+                        _bounded_send_request(
+                            channel,
+                            absolute_deadline=absolute_deadline,
+                        )
+                        attempts += 1
+                        channel.shutdown(socket.SHUT_WR)
+                    elif behavior == "max_malformed_after_three":
+                        for _ in range(2):
+                            _bounded_send_request(
+                                channel,
+                                absolute_deadline=absolute_deadline,
+                            )
+                            selected = _bounded_receive_error(
+                                channel,
+                                absolute_deadline=absolute_deadline,
+                            )
+                            if selected != error:
+                                raise ValueError(
+                                    "bounded Broker permanent error changed"
+                                )
+                            attempts += 1
+                        remaining = absolute_deadline - time.monotonic()
+                        if remaining <= 0:
+                            raise ValueError(
+                                "bounded Broker malformed send timed out"
+                            )
+                        channel.settimeout(remaining)
+                        channel.sendall(
+                            struct.pack("!I", rpc.MAX_FRAME_BYTES)
+                            + (b"x" * rpc.MAX_FRAME_BYTES)
+                        )
+                        channel.shutdown(socket.SHUT_WR)
+                    elif behavior == "trailing_bytes":
+                        os.write(channel.fileno(), b"\x7f")
+                        channel.shutdown(socket.SHUT_WR)
+                    elif behavior == "non_clean_eof":
+                        pass
+                    else:
+                        raise ValueError(
+                            "bounded Broker behavior is invalid"
+                        )
+                _bounded_expect_eof(
+                    channel,
+                    absolute_deadline=absolute_deadline,
+                )
+                result = {
+                    "attempt_count": attempts,
+                    "error": error,
+                    "outcome": "protocol_probe",
+                }
+            finally:
+                channel.close()
+        Path("/workspace/candidate-result.json").write_bytes(
+            rpc.canonical_json_bytes(result)
+        )
+        return 0
+    except (OSError, rpc.RpcError, ValueError):
+        return 2
+
+
 def _workspace_setup_paths(encoded: str) -> dict[str, object]:
     try:
         records = json.loads(encoded)
@@ -1383,6 +1657,7 @@ def _supervisor(
     candidate_env_json: str,
     channel_mode: str,
     probe_behavior: str | None,
+    bounded_broker_behavior: str | None,
     entrypoint_id: str | None,
     workspace_setup_json: str | None,
 ) -> int:
@@ -1427,6 +1702,13 @@ def _supervisor(
         ]
         if probe_behavior is not None:
             command.extend(["--probe-behavior", probe_behavior])
+        if bounded_broker_behavior is not None:
+            command.extend(
+                [
+                    "--bounded-broker-behavior",
+                    bounded_broker_behavior,
+                ]
+            )
         if entrypoint_id is not None:
             command.extend(["--entrypoint-id", entrypoint_id])
         if workspace_setup_json is not None:
@@ -1506,6 +1788,10 @@ def _parser() -> argparse.ArgumentParser:
         choices=_BROKER_PROBE_BEHAVIORS + _RPC_PROBE_BEHAVIORS,
     )
     parser.add_argument(
+        "--bounded-broker-behavior",
+        choices=_BOUNDED_BROKER_BEHAVIORS,
+    )
+    parser.add_argument(
         "--entrypoint-id",
         choices=_WORKSPACE_ENTRYPOINTS,
     )
@@ -1534,6 +1820,7 @@ def main(argv: list[str] | None = None) -> int:
                     None,
                     "peer_close_before_request",
                 }
+                or arguments.bounded_broker_behavior is not None
                 or arguments.entrypoint_id is not None
                 or arguments.workspace_setup_json is not None
             ):
@@ -1545,8 +1832,19 @@ def main(argv: list[str] | None = None) -> int:
             )
         probe_selected = arguments.probe_behavior is not None
         workspace_selected = arguments.entrypoint_id is not None
-        if probe_selected == workspace_selected:
+        bounded_selected = arguments.bounded_broker_behavior is not None
+        if sum(
+            (probe_selected, workspace_selected, bounded_selected)
+        ) != 1:
             return 64
+        if bounded_selected:
+            if arguments.workspace_setup_json is not None:
+                return 64
+            return _bounded_broker_candidate_v1(
+                arguments.rpc_fd,
+                arguments.bounded_broker_behavior,
+                arguments.absolute_case_deadline,
+            )
         if probe_selected:
             if arguments.workspace_setup_json is not None:
                 return 64
@@ -1567,13 +1865,20 @@ def main(argv: list[str] | None = None) -> int:
     if arguments.channel_mode == "rpc" and (
         arguments.probe_behavior
         not in {None, "peer_close_before_request"}
+        or arguments.bounded_broker_behavior is not None
         or arguments.entrypoint_id is not None
         or arguments.workspace_setup_json is not None
     ):
         return 64
     if arguments.channel_mode == "broker" and (
-        (arguments.probe_behavior is None)
-        == (arguments.entrypoint_id is None)
+        sum(
+            (
+                arguments.probe_behavior is not None,
+                arguments.bounded_broker_behavior is not None,
+                arguments.entrypoint_id is not None,
+            )
+        )
+        != 1
     ):
         return 64
     if (
@@ -1583,6 +1888,9 @@ def main(argv: list[str] | None = None) -> int:
         return 64
     if (
         arguments.probe_behavior is not None
+        and arguments.workspace_setup_json is not None
+    ) or (
+        arguments.bounded_broker_behavior is not None
         and arguments.workspace_setup_json is not None
     ) or (
         arguments.entrypoint_id is not None
@@ -1604,6 +1912,7 @@ def main(argv: list[str] | None = None) -> int:
         arguments.candidate_env_json,
         arguments.channel_mode,
         arguments.probe_behavior,
+        arguments.bounded_broker_behavior,
         arguments.entrypoint_id,
         arguments.workspace_setup_json,
     )

@@ -27,18 +27,32 @@ from types import MappingProxyType
 from typing import Literal
 
 from calibration import rpc
+from calibration.authority_source_v2 import (
+    AuthoritySource,
+    AuthoritySourceError,
+)
 from calibration.contract_io import digest_value
 from calibration.host_broker import (
+    BoundedBrokerSequence,
+    BoundedBrokerSequenceFact,
     BrokerContractError,
     BrokerExchange,
     BrokerRule,
     BrokerTransportFact,
     CaseIdentity,
+    FormalBoundedBrokerSequence,
     FormalHostBroker,
     FrozenBrokerPolicy,
     HostBrokerEvent,
     annotate_exchange_failure,
+    build_bounded_broker_sequence_identity,
     build_case_identity,
+)
+from calibration.generation_execution_profile_v2 import (
+    G10,
+    GenerationExecutionProfile,
+    generation_execution_profile_value,
+    profile_for_generation,
 )
 from calibration.runtime_closure import RuntimeClosureError, build_bwrap_argv
 from calibration.v2_authorities import (
@@ -49,6 +63,7 @@ from calibration.v2_authorities import (
     build_workspace_case_identity,
     capture_setup_file_facts,
     derive_setup_layout_digest,
+    materialize_episode_inputs,
 )
 
 
@@ -103,6 +118,21 @@ _RLIMIT_FIELDS = {
 _CANDIDATE_FACTS_PREFIX = b"CANDIDATE_FACTS\0"
 _DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}\Z")
 _BUILD_BWRAP_ARGV_AUTHORITY = build_bwrap_argv
+_BOUNDED_BROKER_BEHAVIORS = frozenset(
+    {
+        "complete_one",
+        "complete_two",
+        "complete_three",
+        "four_requests",
+        "max_malformed_after_three",
+        "non_clean_eof",
+        "partial_request",
+        "trailing_bytes",
+        "zero_requests",
+    }
+)
+_BOUNDED_BROKER_SEQUENCE_ENTRYPOINT_ID = "bounded_broker_sequence_v1"
+_BOUNDED_BROKER_MAX_HOST_RESERVE_SECONDS = 0.25
 
 
 class SandboxContractError(ValueError):
@@ -111,6 +141,112 @@ class SandboxContractError(ValueError):
     def __init__(self, message: str, *, reason_code: str):
         super().__init__(message)
         self.reason_code = reason_code
+
+
+def _bounded_broker_host_deadline_reserve(wall_seconds: float) -> float:
+    if (
+        type(wall_seconds) not in {int, float}
+        or not math.isfinite(wall_seconds)
+        or wall_seconds <= 0
+    ):
+        raise _contract_failure(
+            "invalid_resource_policy",
+            "bounded Broker wall deadline is invalid",
+        )
+    return min(
+        _BOUNDED_BROKER_MAX_HOST_RESERVE_SECONDS,
+        float(wall_seconds) / 4.0,
+    )
+
+
+def _bounded_broker_host_protocol_deadline(
+    outer_deadline: float,
+    *,
+    wall_seconds: float,
+) -> float:
+    """Reserve deterministic Candidate cleanup time after Host observation."""
+
+    if (
+        type(outer_deadline) not in {int, float}
+        or not math.isfinite(outer_deadline)
+    ):
+        raise _contract_failure(
+            "invalid_resource_policy",
+            "bounded Broker outer deadline is invalid",
+        )
+    selected = float(outer_deadline) - _bounded_broker_host_deadline_reserve(
+        wall_seconds
+    )
+    if not selected < float(outer_deadline):
+        raise _contract_failure(
+            "invalid_resource_policy",
+            "bounded Broker Host deadline is not strictly ordered",
+        )
+    return selected
+
+
+def select_bounded_broker_sequence_profile(
+    *,
+    authority_source: AuthoritySource,
+    task_id: str,
+    case_id: str,
+) -> Literal["bounded_broker_sequence_v1"]:
+    """Select the new transport only from the exact g10 K-O03 Authority."""
+
+    try:
+        if type(authority_source) is not AuthoritySource:
+            raise AuthoritySourceError("AuthoritySource is not factory-issued")
+        authority_source.require_current()
+        profile = authority_source.profile
+    except AuthoritySourceError as error:
+        raise _contract_failure(
+            "bounded_broker_sequence_not_authorized",
+            "bounded Broker Sequence requires one current AuthoritySource",
+        ) from error
+    if (
+        authority_source.expected_generation != G10
+        or authority_source.source_mode != "successor_staging"
+        or profile != profile_for_generation(G10)
+        or task_id != "K-O03"
+        or profile.candidate_channel_by_task.get(task_id)
+        != _BOUNDED_BROKER_SEQUENCE_ENTRYPOINT_ID
+        or type(profile.case_kinds_by_task.get(task_id)) is not tuple
+        or type(case_id) is not str
+        or case_id
+        not in {
+            f"{task_id}-{case_kind}"
+            for case_kind in profile.case_kinds_by_task[task_id]
+        }
+    ):
+        raise _contract_failure(
+            "bounded_broker_sequence_not_authorized",
+            "bounded Broker Sequence requires exact g10 K-O03 Authority",
+        )
+    return _BOUNDED_BROKER_SEQUENCE_ENTRYPOINT_ID
+
+
+def open_bounded_broker_sequence(
+    *,
+    authority_source: AuthoritySource,
+    task_id: str,
+    declared_fd: int,
+    identity: CaseIdentity,
+    permanent_error: Mapping[str, object],
+    controlled_write_fault: rpc.ControlledHostWriteFault | None = None,
+) -> FormalBoundedBrokerSequence:
+    """Open the bounded Broker only after exact Authority selection."""
+
+    select_bounded_broker_sequence_profile(
+        authority_source=authority_source,
+        task_id=task_id,
+        case_id=identity.case_id,
+    )
+    return FormalBoundedBrokerSequence(
+        declared_fd=declared_fd,
+        identity=identity,
+        permanent_error=permanent_error,
+        controlled_write_fault=controlled_write_fault,
+    )
 
 
 def _runtime_tool_path(
@@ -698,6 +834,294 @@ class WorkspaceBrokerCase:
 
 
 @dataclass(frozen=True, slots=True)
+class BoundedBrokerSequenceCase:
+    """One Authority-selected g10 K-O03 sequence inside a real Sandbox."""
+
+    identity: CaseIdentity
+    authority_source: AuthoritySource
+    task_id: Literal["K-O03"]
+    arm: Literal[
+        "incumbent",
+        "known_good",
+        "known_bad",
+        "no_op",
+        "placebo",
+    ]
+    permanent_error: Mapping[str, object]
+    candidate_behavior: Literal[
+        "complete_one",
+        "complete_two",
+        "complete_three",
+        "four_requests",
+        "max_malformed_after_three",
+        "non_clean_eof",
+        "partial_request",
+        "trailing_bytes",
+        "zero_requests",
+    ]
+    setup_files: tuple[RunnerSetupFile, ...]
+    materialized_input_fact: MaterializedEpisodeInputFact
+    entrypoint_id: Literal["bounded_broker_sequence_v1"] = (
+        _BOUNDED_BROKER_SEQUENCE_ENTRYPOINT_ID
+    )
+
+    def __post_init__(self) -> None:
+        expected_inputs: MaterializedEpisodeInputs | None = None
+        try:
+            selected_profile = select_bounded_broker_sequence_profile(
+                authority_source=self.authority_source,
+                task_id=self.task_id,
+                case_id=self.identity.case_id,
+            )
+            normalized_error = json.loads(
+                rpc.canonical_json_bytes(self.permanent_error)
+            )
+            expected = build_bounded_broker_sequence_identity(
+                generation=self.identity.generation,
+                run_id=self.identity.run_id,
+                case_id=self.identity.case_id,
+                permanent_error=normalized_error,
+            )
+            expected_inputs = materialize_episode_inputs(
+                self.task_id,
+                self.arm,
+                self.identity.case_id,
+                authority_source=self.authority_source,
+            )
+            self.authority_source.require_current()
+        except (
+            AuthoritySourceError,
+            BrokerContractError,
+            rpc.RpcError,
+            TypeError,
+            ValueError,
+        ) as error:
+            raise _contract_failure(
+                "invalid_bounded_broker_sequence_case",
+                "bounded Broker Case contract is invalid",
+            ) from error
+        finally:
+            if expected_inputs is not None:
+                for item in expected_inputs.setup_files:
+                    os.close(item.source_fd)
+        if (
+            selected_profile != self.entrypoint_id
+            or self.identity != expected
+            or expected_inputs is None
+            or expected_inputs.fact != self.materialized_input_fact
+            or self.candidate_behavior not in _BOUNDED_BROKER_BEHAVIORS
+            or type(self.setup_files) is not tuple
+            or not self.setup_files
+            or any(
+                not isinstance(item, RunnerSetupFile)
+                for item in self.setup_files
+            )
+            or not isinstance(
+                self.materialized_input_fact,
+                MaterializedEpisodeInputFact,
+            )
+        ):
+            raise _contract_failure(
+                "invalid_bounded_broker_sequence_case",
+                "bounded Broker Case fields are invalid",
+            )
+        try:
+            MaterializedEpisodeInputs(
+                setup_files=self.setup_files,
+                fact=self.materialized_input_fact,
+            )
+        except ValueError as error:
+            raise _contract_failure(
+                "invalid_bounded_broker_sequence_case",
+                "bounded Broker materialized inputs are invalid",
+            ) from error
+        if (
+            self.materialized_input_fact.case_id != self.identity.case_id
+            or self.materialized_input_fact.channel_mode != "broker"
+        ):
+            raise _contract_failure(
+                "invalid_bounded_broker_sequence_case",
+                "bounded Broker identity and input Fact disagree",
+            )
+        object.__setattr__(
+            self,
+            "permanent_error",
+            MappingProxyType(normalized_error),
+        )
+
+    @property
+    def profile(self) -> GenerationExecutionProfile:
+        """Derive the profile only from the held factory-issued source."""
+
+        return self.authority_source.profile
+
+    @property
+    def materialized_input_digest(self) -> str:
+        return self.materialized_input_fact.materialized_input_digest
+
+
+@dataclass(frozen=True, slots=True)
+class _BoundedBrokerCaseIssuance:
+    case: BoundedBrokerSequenceCase = field(repr=False)
+    binding: str
+
+
+_BOUNDED_BROKER_CASE_ISSUANCES: dict[
+    int,
+    _BoundedBrokerCaseIssuance,
+] = {}
+
+
+def _bounded_broker_case_issuance_binding(
+    case: BoundedBrokerSequenceCase,
+) -> str:
+    source = case.authority_source
+    fact = case.materialized_input_fact
+    return digest_value(
+        {
+            "arm": case.arm,
+            "authority_source": {
+                "authority_tree_digest": source.authority_tree_digest,
+                "expected_generation": source.expected_generation,
+                "issuance_object_id": id(source),
+                "root_identity": source.root_identity,
+                "source_mode": source.source_mode,
+            },
+            "candidate_behavior": case.candidate_behavior,
+            "entrypoint_id": case.entrypoint_id,
+            "case_identity": {
+                "case_id": case.identity.case_id,
+                "channel_contract_digest": (
+                    case.identity.channel_contract_digest
+                ),
+                "channel_mode": case.identity.channel_mode,
+                "generation": case.identity.generation,
+                "run_id": case.identity.run_id,
+            },
+            "materialized_input": {
+                "fact_object_id": id(fact),
+                "materialized_input_digest": fact.materialized_input_digest,
+                "object_digest": fact.object_digest,
+                "setup_files": [
+                    {
+                        "destination": item.destination,
+                        "object_id": id(item),
+                        "source_digest": item.source_digest,
+                        "source_fd": item.source_fd,
+                    }
+                    for item in case.setup_files
+                ],
+            },
+            "permanent_error": dict(case.permanent_error),
+            "task_id": case.task_id,
+        }
+    )
+
+
+def _require_issued_bounded_broker_case(
+    case: BoundedBrokerSequenceCase,
+) -> Literal["bounded_broker_sequence_v1"]:
+    issuance = _BOUNDED_BROKER_CASE_ISSUANCES.get(id(case))
+    try:
+        case.authority_source.require_current()
+    except AuthoritySourceError as error:
+        raise _contract_failure(
+            "invalid_bounded_broker_sequence_case",
+            "bounded Broker Case AuthoritySource is no longer current",
+        ) from error
+    if (
+        issuance is None
+        or issuance.case is not case
+        or case.entrypoint_id
+        != _BOUNDED_BROKER_SEQUENCE_ENTRYPOINT_ID
+        or issuance.binding != _bounded_broker_case_issuance_binding(case)
+    ):
+        raise _contract_failure(
+            "invalid_bounded_broker_sequence_case",
+            "bounded Broker Case is not an intact factory issuance",
+        )
+    selected_entrypoint = select_bounded_broker_sequence_profile(
+        authority_source=case.authority_source,
+        task_id=case.task_id,
+        case_id=case.identity.case_id,
+    )
+    if selected_entrypoint != case.entrypoint_id:
+        raise _contract_failure(
+            "invalid_bounded_broker_sequence_case",
+            "bounded Broker Case entrypoint is not Authority-selected",
+        )
+    return selected_entrypoint
+
+
+def build_bounded_broker_sequence_case(
+    *,
+    authority_source: AuthoritySource,
+    run_id: str,
+    case_id: str,
+    task_id: Literal["K-O03"],
+    arm: Literal[
+        "incumbent",
+        "known_good",
+        "known_bad",
+        "no_op",
+        "placebo",
+    ],
+    permanent_error: Mapping[str, object],
+    candidate_behavior: Literal[
+        "complete_one",
+        "complete_two",
+        "complete_three",
+        "four_requests",
+        "max_malformed_after_three",
+        "non_clean_eof",
+        "partial_request",
+        "trailing_bytes",
+        "zero_requests",
+    ],
+) -> BoundedBrokerSequenceCase:
+    """Issue one source-bound Case from the real Authority materializer."""
+
+    select_bounded_broker_sequence_profile(
+        authority_source=authority_source,
+        task_id=task_id,
+        case_id=case_id,
+    )
+    inputs = materialize_episode_inputs(
+        task_id,
+        arm,
+        case_id,
+        authority_source=authority_source,
+    )
+    try:
+        identity = build_bounded_broker_sequence_identity(
+            generation=authority_source.profile.generation,
+            run_id=run_id,
+            case_id=case_id,
+            permanent_error=permanent_error,
+        )
+        case = BoundedBrokerSequenceCase(
+            identity=identity,
+            authority_source=authority_source,
+            task_id=task_id,
+            arm=arm,
+            permanent_error=permanent_error,
+            candidate_behavior=candidate_behavior,
+            setup_files=inputs.setup_files,
+            materialized_input_fact=inputs.fact,
+        )
+        issuance = _BoundedBrokerCaseIssuance(
+            case=case,
+            binding=_bounded_broker_case_issuance_binding(case),
+        )
+        _BOUNDED_BROKER_CASE_ISSUANCES[id(case)] = issuance
+        return case
+    except BaseException:
+        for item in inputs.setup_files:
+            os.close(item.source_fd)
+        raise
+
+
+@dataclass(frozen=True, slots=True)
 class ResourcePolicy:
     wall_seconds: int | float | None = None
     cpu_seconds: int | None = None
@@ -995,6 +1419,7 @@ class SandboxExecution:
     channel_mode: Literal["rpc", "broker"]
     broker_transport_fact: BrokerTransportFact | None
     broker_events: tuple[HostBrokerEvent, ...]
+    bounded_broker_sequence_fact: BoundedBrokerSequenceFact | None = None
     case_identity: CaseIdentity | None = None
     accepted_materialized_input_digest: str | None = None
     launch_argv_fact: SandboxLaunchArgvFact | None = None
@@ -1072,8 +1497,43 @@ class SandboxExecution:
                 "invalid_sandbox_execution",
                 "Broker events are invalid",
             )
+        if (
+            self.bounded_broker_sequence_fact is not None
+            and not isinstance(
+                self.bounded_broker_sequence_fact,
+                BoundedBrokerSequenceFact,
+            )
+        ):
+            raise _contract_failure(
+                "invalid_sandbox_execution",
+                "bounded Broker Sequence Fact is invalid",
+            )
+        if (
+            self.broker_transport_fact is not None
+            and self.bounded_broker_sequence_fact is not None
+        ):
+            raise _contract_failure(
+                "invalid_sandbox_execution",
+                "one-shot and bounded Broker Facts are mutually exclusive",
+            )
+        if (
+            self.bounded_broker_sequence_fact is not None
+            and (
+                self.case_identity is None
+                or self.bounded_broker_sequence_fact.identity
+                != self.case_identity
+                or self.bounded_broker_sequence_fact.events
+                != self.broker_events
+            )
+        ):
+            raise _contract_failure(
+                "invalid_sandbox_execution",
+                "bounded Broker Fact does not bind the execution",
+            )
         if self.channel_mode == "rpc" and (
-            self.broker_transport_fact is not None or self.broker_events
+            self.broker_transport_fact is not None
+            or self.broker_events
+            or self.bounded_broker_sequence_fact is not None
         ):
             raise _contract_failure(
                 "invalid_sandbox_execution",
@@ -1131,6 +1591,9 @@ def _execution_seal(execution: SandboxExecution) -> str:
                 execution.accepted_materialized_input_digest
             ),
             "broker_events": _seal_value(execution.broker_events),
+            "bounded_broker_sequence_fact": _seal_value(
+                execution.bounded_broker_sequence_fact
+            ),
             "broker_transport_fact": _seal_value(
                 execution.broker_transport_fact
             ),
@@ -1698,6 +2161,39 @@ def _resolved_policy_value(policy: _ResolvedPolicy) -> dict[str, object]:
     }
 
 
+def _bounded_authority_receipt_value(
+    case: object,
+) -> dict[str, object] | None:
+    if not isinstance(case, BoundedBrokerSequenceCase):
+        return None
+    entrypoint_id = _require_issued_bounded_broker_case(case)
+    source = case.authority_source
+    fact = case.materialized_input_fact
+    return {
+        "arm": case.arm,
+        "authority_tree_digest": source.authority_tree_digest,
+        "entrypoint_id": entrypoint_id,
+        "expected_generation": source.expected_generation,
+        "issuance_object_id": id(source),
+        "materialized_input_digests": {
+            "materialized_input_digest": fact.materialized_input_digest,
+            "object_digest": fact.object_digest,
+            "public_spec_digest": fact.public_spec_digest,
+            "setup_layout_digest": fact.setup_layout_digest,
+            "treatment_bundle_digest": fact.treatment_bundle_digest,
+        },
+        "permanent_error": dict(case.permanent_error),
+        "profile_digest": digest_value(
+            generation_execution_profile_value(
+                source.expected_generation
+            )
+        ),
+        "root_identity": source.root_identity,
+        "source_mode": source.source_mode,
+        "task_id": case.task_id,
+    }
+
+
 def _current_execution_contract_payload(
     session: object,
 ) -> dict[str, object]:
@@ -1707,6 +2203,7 @@ def _current_execution_contract_payload(
             "execution contract requires one SandboxSession",
         )
     case = session._case
+    bounded_authority = _bounded_authority_receipt_value(case)
     fixed_request = (
         _request_value(case.request)
         if isinstance(case, RpcCase)
@@ -1714,7 +2211,14 @@ def _current_execution_contract_payload(
     )
     materialized_input_digest = (
         case.materialized_input_digest
-        if isinstance(case, (RpcCase, WorkspaceBrokerCase))
+        if isinstance(
+            case,
+            (
+                RpcCase,
+                WorkspaceBrokerCase,
+                BoundedBrokerSequenceCase,
+            ),
+        )
         else digest_value(
             {
                 "broker_probe": {
@@ -1729,6 +2233,24 @@ def _current_execution_contract_payload(
         )
     )
     return {
+        "bounded_broker_authority": bounded_authority,
+        "bounded_broker_behavior": (
+            case.candidate_behavior
+            if isinstance(case, BoundedBrokerSequenceCase)
+            else None
+        ),
+        "bounded_broker_profile": (
+            bounded_authority["entrypoint_id"]
+            if bounded_authority is not None
+            else None
+        ),
+        "bounded_broker_host_deadline_reserve_seconds": (
+            _bounded_broker_host_deadline_reserve(
+                session._policy.wall_seconds
+            )
+            if isinstance(case, BoundedBrokerSequenceCase)
+            else None
+        ),
         "broker_probe_behavior": (
             case.probe_behavior
             if isinstance(case, BrokerProbeCase)
@@ -1869,7 +2391,10 @@ def _validate_final_launch_contract(
 
     if not isinstance(session, SandboxSession):
         return
-    if isinstance(session._case, WorkspaceBrokerCase):
+    if isinstance(
+        session._case,
+        (WorkspaceBrokerCase, BoundedBrokerSequenceCase),
+    ):
         return
     payload = _execution_contract_payload(contract)
     closure = payload["runtime_closure"]
@@ -2078,19 +2603,31 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
 
     def __init__(
         self,
-        case: RpcCase | BrokerProbeCase | WorkspaceBrokerCase,
+        case: (
+            RpcCase
+            | BrokerProbeCase
+            | WorkspaceBrokerCase
+            | BoundedBrokerSequenceCase
+        ),
         closure: Mapping[str, object],
         resource_policy: ResourcePolicy | None,
         _controlled_supervisor_fault: object | None = None,
     ):
         if not isinstance(
             case,
-            (RpcCase, BrokerProbeCase, WorkspaceBrokerCase),
+            (
+                RpcCase,
+                BrokerProbeCase,
+                WorkspaceBrokerCase,
+                BoundedBrokerSequenceCase,
+            ),
         ):
             raise _contract_failure(
                 "invalid_case_request",
                 "fresh_case requires one registered Host Case",
             )
+        if isinstance(case, BoundedBrokerSequenceCase):
+            _require_issued_bounded_broker_case(case)
         if not isinstance(closure, Mapping):
             raise _contract_failure(
                 "invalid_runtime_closure",
@@ -2125,6 +2662,7 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             "rpc" if isinstance(case, RpcCase) else "broker"
         )
         self._broker_exchange: BrokerExchange | None = None
+        self._bounded_broker_sequence: BoundedBrokerSequence | None = None
         self._absolute_case_deadline: float | None = None
         self._closure = closure
         self._policy = _resolved_policy(closure, resource_policy)
@@ -2361,6 +2899,13 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
         return self
 
     def _verify_materialized_inputs(self) -> None:
+        if isinstance(self._case, BoundedBrokerSequenceCase):
+            _require_issued_bounded_broker_case(self._case)
+            select_bounded_broker_sequence_profile(
+                authority_source=self._case.authority_source,
+                task_id=self._case.task_id,
+                case_id=self._case.identity.case_id,
+            )
         if isinstance(self._case, RpcCase):
             accepted = self._case.materialized_input_fact
             recomputed = build_materialized_input_fact(
@@ -2381,7 +2926,10 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                     "materialized_input_digest_mismatch",
                     "RPC full input Fact changed before spawn",
                 )
-        elif isinstance(self._case, WorkspaceBrokerCase):
+        elif isinstance(
+            self._case,
+            (WorkspaceBrokerCase, BoundedBrokerSequenceCase),
+        ):
             for item in self._case.setup_files:
                 RunnerSetupFile(
                     source_fd=item.source_fd,
@@ -2495,6 +3043,13 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                         "peer_close_before_request",
                     ]
                 )
+            elif isinstance(self._case, BoundedBrokerSequenceCase):
+                supervisor_args.extend(
+                    [
+                        "--bounded-broker-behavior",
+                        self._case.candidate_behavior,
+                    ]
+                )
             elif isinstance(self._case, WorkspaceBrokerCase):
                 workspace_setup_json = rpc.canonical_json_bytes(
                     [
@@ -2526,7 +3081,10 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                     )
                     for item in self._case.setup_files
                 )
-                if isinstance(self._case, WorkspaceBrokerCase)
+                if isinstance(
+                    self._case,
+                    (WorkspaceBrokerCase, BoundedBrokerSequenceCase),
+                )
                 else ()
             )
             visibility_state = (
@@ -2566,7 +3124,10 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 ),
                 task_rpc_fd=rpc_child.fileno(),
             )
-            if isinstance(self._case, WorkspaceBrokerCase):
+            if isinstance(
+                self._case,
+                (WorkspaceBrokerCase, BoundedBrokerSequenceCase),
+            ):
                 _freeze_runner_public_setup_mounts(
                     bwrap_argv,
                     self._case.setup_files,
@@ -2617,7 +3178,10 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                         item.source_fd
                         for item in self._case.setup_files
                     )
-                    if isinstance(self._case, WorkspaceBrokerCase)
+                    if isinstance(
+                        self._case,
+                        (WorkspaceBrokerCase, BoundedBrokerSequenceCase),
+                    )
                     else ()
                 ),
                 *(
@@ -2655,7 +3219,10 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                         )
                         for item in self._case.setup_files
                     )
-                    if isinstance(self._case, WorkspaceBrokerCase)
+                    if isinstance(
+                        self._case,
+                        (WorkspaceBrokerCase, BoundedBrokerSequenceCase),
+                    )
                     else ()
                 ),
             )
@@ -2663,6 +3230,13 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 self._launch_argv_fact,
                 current_argv=scope_argv,
             )
+            if isinstance(self._case, BoundedBrokerSequenceCase):
+                _require_issued_bounded_broker_case(self._case)
+                select_bounded_broker_sequence_profile(
+                    authority_source=self._case.authority_source,
+                    task_id=self._case.task_id,
+                    case_id=self._case.identity.case_id,
+                )
             process = subprocess.Popen(scope_argv, **popen_kwargs)
             self._process = process
             if process.stdout is None or process.stderr is None:
@@ -2952,14 +3526,30 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             if self._broker_exchange is not None
             else None
         )
+        bounded_broker_fact = (
+            self._bounded_broker_sequence.transport_fact
+            if self._bounded_broker_sequence is not None
+            else None
+        )
         broker_events = (
-            self._broker_exchange.events
-            if self._broker_exchange is not None
-            else ()
+            self._bounded_broker_sequence.events
+            if self._bounded_broker_sequence is not None
+            else (
+                self._broker_exchange.events
+                if self._broker_exchange is not None
+                else ()
+            )
         )
         accepted_digest = (
             self._case.materialized_input_digest
-            if isinstance(self._case, (RpcCase, WorkspaceBrokerCase))
+            if isinstance(
+                self._case,
+                (
+                    RpcCase,
+                    WorkspaceBrokerCase,
+                    BoundedBrokerSequenceCase,
+                ),
+            )
             else digest_value(
                 {
                     "broker_probe": {
@@ -2984,6 +3574,7 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
             channel_mode=self._channel_mode,
             broker_transport_fact=broker_fact,
             broker_events=broker_events,
+            bounded_broker_sequence_fact=bounded_broker_fact,
             case_identity=self._case.identity,
             accepted_materialized_input_digest=accepted_digest,
             launch_argv_fact=self._launch_argv_fact,
@@ -3106,14 +3697,34 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                     self._resource_violation.set()
                 self._kill_candidate_processes()
         else:
-            broker: FormalHostBroker | None = None
+            broker: (
+                FormalHostBroker | FormalBoundedBrokerSequence | None
+            ) = None
             try:
-                broker = FormalHostBroker(
-                    declared_fd=self._rpc.fileno(),
-                    identity=self._case.identity,
-                    policy=self._case.policy,
-                )
-                self._broker_exchange = broker.serve_optional(deadline)
+                if isinstance(self._case, BoundedBrokerSequenceCase):
+                    _require_issued_bounded_broker_case(self._case)
+                    broker = open_bounded_broker_sequence(
+                        authority_source=self._case.authority_source,
+                        task_id=self._case.task_id,
+                        declared_fd=self._rpc.fileno(),
+                        identity=self._case.identity,
+                        permanent_error=self._case.permanent_error,
+                    )
+                    self._bounded_broker_sequence = (
+                        broker.serve_sequence(
+                            _bounded_broker_host_protocol_deadline(
+                                deadline,
+                                wall_seconds=self._policy.wall_seconds,
+                            )
+                        )
+                    )
+                else:
+                    broker = FormalHostBroker(
+                        declared_fd=self._rpc.fileno(),
+                        identity=self._case.identity,
+                        policy=self._case.policy,
+                    )
+                    self._broker_exchange = broker.serve_optional(deadline)
             except BrokerContractError as error:
                 broker_error = error
                 self._kill_candidate_processes()
@@ -3124,6 +3735,14 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                 self._broker_exchange is not None
                 and self._broker_exchange.transport_fact.failure_origin
                 == "candidate"
+            ):
+                self._kill_candidate_processes()
+            if (
+                self._bounded_broker_sequence is not None
+                and self._bounded_broker_sequence.transport_fact.failure_origin
+                == "candidate"
+                and self._bounded_broker_sequence.transport_fact.reason_code
+                != "non_clean_eof"
             ):
                 self._kill_candidate_processes()
 
@@ -3281,6 +3900,70 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
                     "candidate_resource_signal",
                 )
             )
+        if isinstance(self._case, BoundedBrokerSequenceCase):
+            if broker_error is not None:
+                return self._execution(
+                    failure=SandboxFailure(
+                        "runner",
+                        "broker_init_failed",
+                        type(broker_error).__name__,
+                    )
+                )
+            if self._bounded_broker_sequence is None:
+                return self._execution(
+                    failure=SandboxFailure(
+                        "runner",
+                        "broker_init_failed",
+                        "missing_bounded_broker_sequence",
+                    )
+                )
+            bounded_fact = (
+                self._bounded_broker_sequence.transport_fact
+            )
+            if bounded_fact.failure_origin == "candidate":
+                reason = bounded_fact.reason_code or bounded_fact.sequence_state
+                return self._execution(
+                    failure=SandboxFailure(
+                        "candidate",
+                        (
+                            "candidate_timeout"
+                            if reason
+                            in {
+                                "frame_timeout",
+                                "non_clean_eof",
+                                "response_timed_out",
+                            }
+                            else "broker_protocol_error"
+                        ),
+                        reason,
+                    )
+                )
+            if bounded_fact.failure_origin == "runner":
+                return self._execution(
+                    failure=SandboxFailure(
+                        "runner",
+                        "broker_transport_failed",
+                        bounded_fact.reason_code
+                        or bounded_fact.sequence_state,
+                    )
+                )
+            if self._candidate_returncode not in {None, 0}:
+                return self._execution(
+                    failure=SandboxFailure(
+                        "candidate",
+                        "candidate_nonzero_exit",
+                        str(self._candidate_returncode),
+                    )
+                )
+            if bounded_fact.sequence_state != "complete":
+                return self._execution(
+                    failure=SandboxFailure(
+                        "runner",
+                        "broker_transport_failed",
+                        bounded_fact.sequence_state,
+                    )
+                )
+            return self._execution()
         if isinstance(
             self._case,
             (BrokerProbeCase, WorkspaceBrokerCase),
@@ -3657,7 +4340,12 @@ class SandboxSession(AbstractContextManager["SandboxSession"]):
 
 
 def fresh_case(
-    case: RpcCase | BrokerProbeCase | WorkspaceBrokerCase,
+    case: (
+        RpcCase
+        | BrokerProbeCase
+        | WorkspaceBrokerCase
+        | BoundedBrokerSequenceCase
+    ),
     closure: Mapping[str, object],
     *,
     resource_policy: ResourcePolicy | None = None,
@@ -3838,7 +4526,12 @@ def _consume_zero_model_supervisor_session_fault(
 
 
 def _fresh_zero_model_supervisor_fault_case(
-    case: RpcCase | BrokerProbeCase | WorkspaceBrokerCase,
+    case: (
+        RpcCase
+        | BrokerProbeCase
+        | WorkspaceBrokerCase
+        | BoundedBrokerSequenceCase
+    ),
     closure: Mapping[str, object],
     *,
     resource_policy: ResourcePolicy | None = None,
