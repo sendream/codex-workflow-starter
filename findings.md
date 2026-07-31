@@ -14,7 +14,10 @@
 - Task57 已在 `ad2d92b…` 完成并通过提交后隔离复审：A/B 独立解析 exact
   Authority/profile/RunArtifactContract；g10 无 AuthoritySource
   fail-closed；held payload 先判实际 role；Authority 全树 FD 在扫描结束后
-  统一复核；g9 baseline 摘要保持不变。当前活动实施为 Task58。
+  统一复核；g9 baseline 摘要保持不变。
+- Task58 已在 `4d91eb3…` 完成并通过最终隔离复审：handoff archive、
+  logical root、source bundle 与八项 Review digest 已绑定；当前活动实施为
+  Task59。
 
 ## Stage C Verified Findings
 
@@ -24,6 +27,10 @@
 | SC-F57-2 | A/B public closure 对 g10 强制 exact AuthoritySource，并从 held reservation/artifact/run/generation facts 独立核 attempt、disposition、fact role 与 replacement relation。 | Full Verifier 81/81；公开 wrong-attempt/cross-role negative probes | closed |
 | SC-F57-3 | A/B AuthoritySource 拒绝 direct/replace profile forge，并在完整三棵固定子树扫描后复核所有 leaf/ancestor FD 与 parent binding。 | 12 类 add/remove/rename/subtree/leaf race subtests；提交后隔离复审 Ready=Yes | closed |
 | SC-F57-4 | g10 最大合法单 replacement Formal ledger 为 1399 entries / 394177257 bytes，single artifact maximum 2097886 bytes；1418/1536 中余下 19 entries 仅是 count headroom，不授予新 Artifact 语义。 | real-codec byte witness + A/B profile tests | bounded contract |
+| SC-F58-1 | Stage C handoff 使用 canonical content-addressed USTAR/gzip image；150-byte logical basename 不进入 tar member path，A/B 独立重验 object/logical/mode/source tree 与离线 Git checkout。 | `4d91eb3…`；64 focused + Full Verifier 81/81 | closed |
+| SC-F58-2 | g10 Review Record 精确绑定 source bundle、Generation Index、verified Closure、pre-I2 result、Phase1A report、Evidence Manifest、handoff manifest/archive 八摘要；同 Suite 不同 root 不能重放。 | A/B standalone anti-replay tests + final isolated rereview | closed |
+| SC-F58-3 | Held handoff factory issuance、bounded streaming inflate、semantic candidate uniqueness、private Git cwd、exact-int version、descriptor-relative no-follow input/archive/materialization closure 均 fail-closed。 | final rereview `15ed5b8d…`，C/I/M=0 | closed |
+| SC-F58-4 | Task58 的 issuance 只证明缓存的 exact archive/digest；返回后的 live `logical_root` 不是永久 seal。Task65 必须在消费期重新建立 filesystem closure。 | final rereview live-root drift probe | retained Stage C boundary |
 
 ## Active I2 Review Findings
 

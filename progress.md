@@ -1,5 +1,22 @@
 # Progress
 
+## 2026-07-31 Stage C Task58 Reviewed PASS / Task59 Start
+
+- Task58 最终提交为
+  `4d91eb33dc2f9361ce244bed823e13df79754db1`
+  （`feat(ghb): bind global review to deterministic handoff`）。
+- 已实现确定性 content-addressed handoff、独立 A/B USTAR/gzip/object/logical
+  parser、离线 source bundle checkout 与八摘要 Review anti-replay binding；
+  g9 baseline digest 保持 `sha256:03745212...216cbf`。
+- 最终验证：64 focused、Full Verifier B 81/81；隔离最终复审
+  `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/task-58-final-rereview.md`
+  为 `Critical=0 / Important=0 / Minor=0 / Ready=Yes`，SHA-256
+  `15ed5b8dc109eade1c46c2563cedffe4bce174306855ae1055efe2d04784f77e`。
+- 保留边界：Task65 消费 live `logical_root` 时必须重新建立 filesystem
+  closure；Task58 issuance 不是永久 seal。
+- Task59 现在开始：有界 multi-exchange Broker primitive。global M0、
+  Attestation、Phase1B 与 Stage D 继续 blocked。
+
 ## 2026-07-31 Stage C Task57 Reviewed PASS / Task58 Start
 
 - Task57 最终提交为
