@@ -4,7 +4,7 @@
 
 - Active task id: `20260731-harness-global-m0-stage-c`
 - Lifecycle state: `critical-i2-pass / stage-c-plan-reviewed-pass /
-  task57-tdd-in-progress`
+  task57-reviewed-pass / task58-tdd-in-progress`
 - 阶段：g8 隔离 I2 verdict=`FAIL` 且已 stale；g9 已完成原子迁移、
   787-test 完整回归、fresh 122-slot 零模型 Campaign、Verifier B 重建、
   Evidence Manifest、确定性交接包与 Task56 隔离 I2 审查。当前 g9
@@ -51,7 +51,8 @@
 ## Scope
 
 - 已完成的 Task 0–11 与 Task 4A 保留为历史工程实现。
-- Stage C 尚未进入实现；当前只允许修订并复审：
+- Stage C 已按第九轮 PASS 的计划进入实现；Task57 已完成并通过提交后隔离复审，
+  当前只允许继续执行已审 Task58–70：
   - `docs/superpowers/specs/2026-07-31-harness-global-m0-stage-c-design.md`
   - `docs/superpowers/plans/2026-07-31-harness-global-m0-stage-c-implementation.md`
 - 已完成的 g9 实现范围由 Task 49–56 规格与计划定义：
@@ -143,7 +144,8 @@
 | 46. Stage C seventh plan review | block / executable-contract-rewrite | 精确 `64c5b7f` 复审为 1 Critical/1 High：outer failure 的真实分支比正常 RPC 少五个 entries，而计划只减一个；Broker `candidate-result.json` missing/unsafe/unstable 又没有合法的 count/SHA availability variant。 |
 | 47. Stage C executable-contract rewrite | complete / eighth-rereview-blocked | 删除 `1418-N` 推导并引入 candidate-result availability union；第八轮确认容量/equality 和不可用字节语义已关闭，但 Slot/Run multiplicity 与 stable-missing join 仍不闭合。 |
 | 48. Stage C exact Run/outcome contract rewrite | complete / ninth-rereview-pass | `RunArtifactContract` 改为 business/mutation exact union；每个 outcome 持有一到多个 Authority-bound Run instance，replacement 同时绑定 source+replacement；stable missing 唯一绑定 complete normal Workspace Snapshot。 |
-| 49. Stage C ninth plan review / Task57 start | review-pass / in_progress | 精确提交 `6f027092…` 隔离复审无 Critical/High；Task57 按 g9 baseline→RED→最小 GREEN→g9 recheck 开始。 |
+| 49. Stage C ninth plan review / Task57 start | review-pass / complete | 精确提交 `6f027092…` 隔离复审无 Critical/High；Task57 按 g9 baseline→RED→最小 GREEN→g9 recheck 开始。 |
+| 50. Task57 generation profile / exact Authority | complete / reviewed-pass | 提交 `ad2d92b…` 固化 A/B 独立 AuthoritySource、g9/g10 profile、exact RunArtifactContract 与最大 replacement byte witness；Full Verifier 81/81、Phase1A 22/22，提交后隔离复审 `Critical=0 / Important=0 / Minor=0 / Ready=Yes`。 |
 
 ## Reviewer Assessment
 
@@ -204,8 +206,7 @@
 ## Next Action
 
 Task 56 的有边界 g9 Critical Oracle I2 PASS 保持不变。Stage C 八次
-BLOCK 均保留。第九轮已对精确提交 `6f027092…` 给出 PASS；当前从
-Task57 开始：先冻结 g9 baseline，再以 RED 建立 profile-driven
-Authority、business/mutation outcome 和 exact Formal root set，随后做
-最小 GREEN 并重验 g9 bytes 不变。
+BLOCK 均保留。Task57 已在 `ad2d92b…` 完成并通过提交后隔离复审；当前进入
+Task58，以 RED 建立 source-complete deterministic handoff、离线 source
+bundle 重建及 global-M0 review anti-replay binding，并持续重验 g9 baseline。
 global M0 PASS 之前不得签发 Attestation、冻结 Stage D 或运行模型 Trial。

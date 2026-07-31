@@ -1,5 +1,23 @@
 # Progress
 
+## 2026-07-31 Stage C Task57 Reviewed PASS / Task58 Start
+
+- Task57 最终提交为
+  `ad2d92b46f0f917cd843ff0b46f3e25aecc33878`
+  （`feat(ghb): add generation aware authority source`）。
+- 已实现 A/B 独立 AuthoritySource、generation execution profile、
+  exact `RunArtifactContract`、held metadata/replacement gate 与 real-codec
+  capacity witness；g9 baseline manifest digest 保持
+  `sha256:03745212fe5c5adf3b90cbffc0f88d3a0445ab4e42395857ce4782748b216cbf`。
+- 最终验证：Full Verifier 81/81、Phase1A 22/22、其余回归 148/148；
+  提交后隔离复审
+  `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/task-57-final-review.md`
+  为 `Critical=0 / Important=0 / Minor=0 / Ready=Yes`，SHA-256
+  `d32956d91046bc33d05264c8a5d65e66e9e896468ee631a5685cb07545ae0d04`。
+- Task58 现在开始：确定性 source-complete handoff、离线 source bundle
+  重建和 review anti-replay binding。global M0、Attestation、Phase1B 与
+  Stage D 继续 blocked。
+
 ## 2026-07-31 Stage C Ninth Plan Review PASS / Task57 Start
 
 - 第九次隔离复审绑定

@@ -11,6 +11,19 @@
 - Stage C 采用最小 g10 successor，不接受 audit-only overlay，也不建设
   通用 Assurance Runtime。g10 必须以精确全八任务、十七组件、
   167 slots、63 mutation rows/95 vectors 的机器合同建立 global M0。
+- Task57 已在 `ad2d92b…` 完成并通过提交后隔离复审：A/B 独立解析 exact
+  Authority/profile/RunArtifactContract；g10 无 AuthoritySource
+  fail-closed；held payload 先判实际 role；Authority 全树 FD 在扫描结束后
+  统一复核；g9 baseline 摘要保持不变。当前活动实施为 Task58。
+
+## Stage C Verified Findings
+
+| id | finding | local evidence | disposition |
+|---|---|---|---|
+| SC-F57-1 | g9 与 g10 的 generation profile、Formal entry envelope、semantic caps 与 exact Run outcomes 已分代冻结；normal CLI 只使用 active g9，g10 仅 successor-staging。 | `ad2d92b…`；profile/contract/formal focused tests | closed |
+| SC-F57-2 | A/B public closure 对 g10 强制 exact AuthoritySource，并从 held reservation/artifact/run/generation facts 独立核 attempt、disposition、fact role 与 replacement relation。 | Full Verifier 81/81；公开 wrong-attempt/cross-role negative probes | closed |
+| SC-F57-3 | A/B AuthoritySource 拒绝 direct/replace profile forge，并在完整三棵固定子树扫描后复核所有 leaf/ancestor FD 与 parent binding。 | 12 类 add/remove/rename/subtree/leaf race subtests；提交后隔离复审 Ready=Yes | closed |
+| SC-F57-4 | g10 最大合法单 replacement Formal ledger 为 1399 entries / 394177257 bytes，single artifact maximum 2097886 bytes；1418/1536 中余下 19 entries 仅是 count headroom，不授予新 Artifact 语义。 | real-codec byte witness + A/B profile tests | bounded contract |
 
 ## Active I2 Review Findings
 
