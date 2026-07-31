@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -11,6 +12,7 @@ from typing import Mapping, Sequence
 
 from shared.canonical import (
     CanonicalContractError,
+    canonical_bytes,
     digest_file_at,
     digest_value,
     write_once_json,
@@ -37,6 +39,15 @@ _ARTIFACT_FIELDS = frozenset(
         "status",
         "purpose",
         "implementation_commit",
+        "suite_generation",
+    }
+)
+_MANIFEST_FIELDS = frozenset(
+    {
+        "artifacts",
+        "implementation_commit",
+        "manifest_content_digest",
+        "manifest_version",
         "suite_generation",
     }
 )
@@ -266,6 +277,64 @@ def load_manifest_spec(path: Path) -> Mapping[str, object]:
     return value
 
 
+def validate_evidence_manifest_binding(
+    raw: bytes,
+    *,
+    expected_generation: str,
+) -> str:
+    """Validate canonical self-bound manifest bytes and return their SHA-256."""
+
+    if not isinstance(raw, bytes) or not _GENERATION.fullmatch(
+        expected_generation
+    ):
+        raise _fail("evidence manifest binding input is invalid")
+
+    def reject_duplicate(
+        pairs: list[tuple[str, object]],
+    ) -> dict[str, object]:
+        selected: dict[str, object] = {}
+        for key, value in pairs:
+            if key in selected:
+                raise _fail("evidence manifest contains a duplicate key")
+            selected[key] = value
+        return selected
+
+    def reject_constant(value: str) -> None:
+        raise _fail("evidence manifest contains a non-standard constant")
+
+    try:
+        value = json.loads(
+            raw.decode("utf-8"),
+            object_pairs_hook=reject_duplicate,
+            parse_constant=reject_constant,
+        )
+    except EvidenceManifestError:
+        raise
+    except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as error:
+        raise _fail("evidence manifest binding bytes are not strict JSON") from error
+    if (
+        not isinstance(value, dict)
+        or set(value) != _MANIFEST_FIELDS
+        or type(value["manifest_version"]) is not int
+        or value["manifest_version"] != 2
+        or value["suite_generation"] != expected_generation
+        or not isinstance(value["implementation_commit"], str)
+        or _COMMIT.fullmatch(value["implementation_commit"]) is None
+        or not isinstance(value["artifacts"], list)
+    ):
+        raise _fail("evidence manifest binding fields are invalid")
+    if canonical_bytes(value) != raw:
+        raise _fail("evidence manifest binding bytes are not canonical")
+    body = {
+        key: item
+        for key, item in value.items()
+        if key != "manifest_content_digest"
+    }
+    if value["manifest_content_digest"] != digest_value(body):
+        raise _fail("evidence manifest content digest drifted")
+    return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
 def write_evidence_manifest(path: Path, manifest: Mapping[str, object]) -> None:
     try:
         write_once_json(Path(path), dict(manifest))
@@ -277,5 +346,6 @@ __all__ = [
     "EvidenceManifestError",
     "build_evidence_manifest",
     "load_manifest_spec",
+    "validate_evidence_manifest_binding",
     "write_evidence_manifest",
 ]

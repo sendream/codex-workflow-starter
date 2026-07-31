@@ -34,6 +34,7 @@ from . import (
     run_artifact_contract_b_v2,
     runtime_binding_b_v2,
     runtime_projection_b_v2,
+    stage_c_handoff_b_v2,
 )
 from .formal_closure import (
     VerifiedGenerationClosure,
@@ -45,6 +46,7 @@ from .formal_closure import verify_generation_closure as _verify_closure
 from .authority_source_b_v2 import AuthoritySourceB
 from .generation_execution_profile_b_v2 import (
     G9,
+    G10,
     GenerationExecutionProfile,
     profile_for_generation,
 )
@@ -942,6 +944,22 @@ _I2_FIELDS = frozenset(
         "record_digest",
     }
 )
+_REVIEWED_HANDOFF_FIELDS = (
+    "reviewed_source_bundle_digest",
+    "reviewed_generation_index_digest",
+    "reviewed_verified_closure_digest",
+    "reviewed_pre_i2_result_digest",
+    "reviewed_phase1a_report_digest",
+    "reviewed_evidence_manifest_digest",
+    "reviewed_handoff_manifest_digest",
+    "reviewed_handoff_archive_digest",
+)
+_I2_G10_FIELDS = frozenset(
+    {
+        *_I2_FIELDS,
+        *_REVIEWED_HANDOFF_FIELDS,
+    }
+)
 _CRITICAL_TASKS = frozenset({"K-O04", "K-C02", "K-C03", "K-C04"})
 _ATTESTATION_FIELDS = frozenset(
     {
@@ -1413,6 +1431,12 @@ class FrozenAuthorityInputs:
 class FrozenI2ReviewRecord:
     canonical_bytes: bytes
     digest: str
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewBindingResultB:
+    valid: bool
+    reason_codes: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -4833,6 +4857,58 @@ def _validate_persisted_broker_closure(
 PredicateError = predicates_v2.PredicateContractError
 
 
+def validate_global_m0_review_binding(
+    record: Mapping[str, object],
+    handoff: object,
+) -> ReviewBindingResultB:
+    """Independently bind g10 review fields to exact archive bytes."""
+
+    handoff_status = stage_c_handoff_b_v2._held_handoff_b_status(
+        handoff
+    )
+    if handoff_status is not None:
+        return ReviewBindingResultB(False, (handoff_status,))
+    if not isinstance(record, Mapping):
+        return ReviewBindingResultB(False, ("record_not_object",))
+    if any(not isinstance(key, str) for key in record):
+        return ReviewBindingResultB(False, ("record_key_not_string",))
+    reasons: list[str] = []
+    supplied = set(record)
+    for field in sorted(_I2_G10_FIELDS - supplied):
+        reasons.append(f"missing_field:{field}")
+    for field in sorted(supplied - _I2_G10_FIELDS):
+        reasons.append(f"unknown_field:{field}")
+    for field in _REVIEWED_HANDOFF_FIELDS:
+        if field not in record:
+            continue
+        value = record[field]
+        if not isinstance(value, str) or _DIGEST.fullmatch(value) is None:
+            reasons.append(f"invalid_digest:{field}")
+        elif value != handoff.review_digests[field]:  # type: ignore[union-attr]
+            reasons.append(f"{field}_mismatch")
+    if "record_digest" in record:
+        selected_digest = record["record_digest"]
+        if (
+            not isinstance(selected_digest, str)
+            or _DIGEST.fullmatch(selected_digest) is None
+        ):
+            reasons.append("invalid_digest:record_digest")
+        body = {
+            key: value
+            for key, value in record.items()
+            if key != "record_digest"
+        }
+        try:
+            expected_digest = digest_value(body)
+        except CanonicalContractError:
+            reasons.append("record_not_canonical_json")
+        else:
+            if selected_digest != expected_digest:
+                reasons.append("record_digest_mismatch")
+    unique = tuple(dict.fromkeys(reasons))
+    return ReviewBindingResultB(not unique, unique)
+
+
 def _i2(
     record: FrozenI2ReviewRecord | None,
     suite: Mapping[str, object],
@@ -4845,7 +4921,17 @@ def _i2(
     if not isinstance(record.canonical_bytes, bytes):
         _fail("I2 Review Record canonical_bytes must be bytes")
     value = _strict_json(record.canonical_bytes, "I2 Review Record")
-    _exact(value, _I2_FIELDS, "I2 Review Record")
+    generation = suite.get("generation")
+    _exact(
+        value,
+        _I2_G10_FIELDS if generation == G10 else _I2_FIELDS,
+        "I2 Review Record",
+    )
+    if generation == G10:
+        _fail(
+            "g10 I2 Review Record requires exact Stage C handoff binding",
+            code="global_m0_review_incomplete",
+        )
     body = {key: item for key, item in value.items() if key != "record_digest"}
     actual_digest = digest_value(body)
     if (
@@ -5776,11 +5862,13 @@ __all__ = (
     "FrozenAuthorityInputs",
     "FrozenI2ReviewRecord",
     "LockLike",
+    "ReviewBindingResultB",
     "VerifiedGenerationClosure",
     "VerifiedGenerationResult",
     "VerifierContractError",
     "validate_critical_mutation_catalog_authority",
     "validate_attestation",
+    "validate_global_m0_review_binding",
     "verifier_b_implementation_digest",
     "verify_and_build_attestation",
     "verify_generation_closure",

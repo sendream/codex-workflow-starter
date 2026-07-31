@@ -45,6 +45,16 @@ _REVIEW_AUTHORITY_FIELDS = (
     "verifier_b_digest",
     "critical_mutation_catalog_digest",
 )
+_REVIEWED_HANDOFF_FIELDS = (
+    "reviewed_source_bundle_digest",
+    "reviewed_generation_index_digest",
+    "reviewed_verified_closure_digest",
+    "reviewed_pre_i2_result_digest",
+    "reviewed_phase1a_report_digest",
+    "reviewed_evidence_manifest_digest",
+    "reviewed_handoff_manifest_digest",
+    "reviewed_handoff_archive_digest",
+)
 _FORMAL_V2_AUTHORITY_FIELDS = frozenset(
     {
         *_REVIEW_AUTHORITY_FIELDS,
@@ -111,6 +121,12 @@ I2_REVIEW_RECORD_FIELDS = frozenset(
         "reviewed_at",
         "signature_mode",
         "record_digest",
+    }
+)
+G10_I2_REVIEW_RECORD_FIELDS = frozenset(
+    {
+        *I2_REVIEW_RECORD_FIELDS,
+        *_REVIEWED_HANDOFF_FIELDS,
     }
 )
 
@@ -505,6 +521,12 @@ class I2ReviewValidation:
     reason_codes: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class ReviewBindingResult:
+    valid: bool
+    reason_codes: tuple[str, ...]
+
+
 def build_suite_manifest(
     generation: str,
     authority_files: Mapping[str, Path],
@@ -625,9 +647,66 @@ def _normalized_strings(
     return tuple(value)
 
 
+def validate_global_m0_review_binding(
+    record: Mapping[str, object],
+    handoff: object,
+) -> ReviewBindingResult:
+    """Bind g10 review fields to one live, exact Stage C archive."""
+
+    from .stage_c_handoff_v2 import _held_handoff_status
+
+    handoff_status = _held_handoff_status(handoff)
+    if handoff_status is not None:
+        return ReviewBindingResult(False, (handoff_status,))
+    if not isinstance(record, Mapping):
+        return ReviewBindingResult(False, ("record_not_object",))
+    if any(not isinstance(key, str) for key in record):
+        return ReviewBindingResult(False, ("record_key_not_string",))
+    reasons: list[str] = []
+    supplied = set(record)
+    for field in sorted(G10_I2_REVIEW_RECORD_FIELDS - supplied):
+        reasons.append(f"missing_field:{field}")
+    for field in sorted(supplied - G10_I2_REVIEW_RECORD_FIELDS):
+        reasons.append(f"unknown_field:{field}")
+    for field in _REVIEWED_HANDOFF_FIELDS:
+        if field not in record:
+            continue
+        selected = record[field]
+        if not isinstance(selected, str) or _DIGEST_PATTERN.fullmatch(
+            selected
+        ) is None:
+            reasons.append(f"invalid_digest:{field}")
+            continue
+        if selected != handoff.review_digests[field]:  # type: ignore[union-attr]
+            reasons.append(f"{field}_mismatch")
+    if "record_digest" in record:
+        selected_digest = record["record_digest"]
+        if (
+            not isinstance(selected_digest, str)
+            or _DIGEST_PATTERN.fullmatch(selected_digest) is None
+        ):
+            reasons.append("invalid_digest:record_digest")
+        body = {
+            key: value
+            for key, value in record.items()
+            if key != "record_digest"
+        }
+        try:
+            expected_digest = digest_value(body)
+        except CanonicalContractError:
+            reasons.append("record_not_canonical_json")
+        else:
+            if selected_digest != expected_digest:
+                reasons.append("record_digest_mismatch")
+    unique = tuple(dict.fromkeys(reasons))
+    return ReviewBindingResult(not unique, unique)
+
+
 def validate_i2_review_record(
     record: Mapping[str, object],
     manifest: SuiteManifest,
+    *,
+    handoff: object | None = None,
 ) -> I2ReviewValidation:
     """Validate post-Suite I2 evidence without changing the frozen Suite."""
 
@@ -649,8 +728,13 @@ def validate_i2_review_record(
         )
 
     reasons: list[str] = []
-    missing = sorted(I2_REVIEW_RECORD_FIELDS - set(record))
-    unknown = sorted(set(record) - I2_REVIEW_RECORD_FIELDS)
+    expected_fields = (
+        G10_I2_REVIEW_RECORD_FIELDS
+        if manifest.generation == _PROFILE_G10
+        else I2_REVIEW_RECORD_FIELDS
+    )
+    missing = sorted(expected_fields - set(record))
+    unknown = sorted(set(record) - expected_fields)
     reasons.extend(f"missing_field:{field}" for field in missing)
     reasons.extend(f"unknown_field:{field}" for field in unknown)
 
@@ -686,6 +770,11 @@ def validate_i2_review_record(
     for field in (
         "suite_manifest_digest",
         *_REVIEW_AUTHORITY_FIELDS,
+        *(
+            _REVIEWED_HANDOFF_FIELDS
+            if manifest.generation == _PROFILE_G10
+            else ()
+        ),
         "record_digest",
     ):
         if present(field) and (
@@ -754,6 +843,10 @@ def validate_i2_review_record(
         else:
             if record["record_digest"] != rebuilt_digest:
                 reasons.append("record_digest_mismatch")
+
+    if manifest.generation == _PROFILE_G10:
+        binding = validate_global_m0_review_binding(record, handoff)
+        reasons.extend(binding.reason_codes)
 
     unique_reasons = tuple(dict.fromkeys(reasons))
     valid = not unique_reasons
