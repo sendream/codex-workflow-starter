@@ -8,10 +8,94 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from shared.canonical import canonical_bytes, digest_value
+from verifier.generation_execution_profile_b_v2 import (
+    G9,
+    GenerationExecutionProfile,
+    generation_slot_descriptors,
+    profile_for_generation,
+)
 
 
 class CampaignVerifierError(ValueError):
     """B cannot independently establish a local campaign prerequisite."""
+
+
+def validate_campaign_requirements(
+    value: object,
+    *,
+    profile: GenerationExecutionProfile,
+) -> Mapping[str, object]:
+    """Independently bind a compiled Campaign to B's exact profile."""
+
+    if not isinstance(profile, GenerationExecutionProfile):
+        raise CampaignVerifierError("B campaign profile is invalid")
+    if not isinstance(value, Mapping) or set(value) != {
+        "profile_id",
+        "source_authorities",
+        "logical_slots",
+        "required_generation_gate_ids",
+        "max_replacements_per_generation",
+    }:
+        raise CampaignVerifierError("B campaign contract keys are not exact")
+    slots = value["logical_slots"]
+    if (
+        value["profile_id"] != "phase1a-hardening-v2"
+        or value["max_replacements_per_generation"] != 1
+        or not isinstance(value["source_authorities"], Mapping)
+        or not isinstance(slots, list)
+        or len(slots) != profile.total_slot_count
+    ):
+        raise CampaignVerifierError("B campaign contract header is invalid")
+    descriptors = generation_slot_descriptors(profile.generation)
+    business_gates = {
+        "rpc": (
+            "rpc-oracle-fact-present",
+            "rpc-trajectory-evidence-present",
+        ),
+        "broker": (
+            "broker-oracle-fact-present",
+            "broker-trajectory-evidence-present",
+        ),
+    }
+    for index, (raw_slot, descriptor) in enumerate(
+        zip(slots, descriptors, strict=True)
+    ):
+        if not isinstance(raw_slot, Mapping) or set(raw_slot) != {
+            "slot_id",
+            "cohort",
+            "task_id",
+            "arm",
+            "primary_attempt",
+            "trial_descriptor_digest",
+            "required_gate_ids",
+        }:
+            raise CampaignVerifierError("B campaign Slot keys are not exact")
+        expected_arm = (
+            "known_bad"
+            if descriptor["slot_kind"] == "mutation"
+            else descriptor["arm"]
+        )
+        expected_gates = (
+            ()
+            if descriptor["slot_kind"] == "mutation"
+            else business_gates[str(descriptor["channel_mode"])]
+        )
+        trial_digest = raw_slot["trial_descriptor_digest"]
+        if (
+            raw_slot["slot_id"] != descriptor["slot_id"]
+            or raw_slot["cohort"] != descriptor["cohort"]
+            or raw_slot["task_id"] != descriptor["task_id"]
+            or raw_slot["arm"] != expected_arm
+            or raw_slot["primary_attempt"] != 1
+            or not isinstance(trial_digest, str)
+            or len(trial_digest) != 71
+            or not trial_digest.startswith("sha256:")
+            or raw_slot["required_gate_ids"] != list(expected_gates)
+        ):
+            raise CampaignVerifierError(
+                f"B campaign Slot[{index}] disagrees with its profile"
+            )
+    return value
 
 
 _DECISION_FIELDS = frozenset(
@@ -27,18 +111,6 @@ _DECISION_FIELDS = frozenset(
         "replacement_allowed",
     }
 )
-_EXACT_ARTIFACT_CAPS = {
-    "process_exit_fact": 65_536,
-    "materialized_input_fact": 131_072,
-    "safe_snapshot_fact": 1_048_576,
-    "independent_oracle_result": 131_072,
-    "evaluator_a_candidate": 524_288,
-    "broker_transport_fact": 65_536,
-    "broker_event_fact": 65_536,
-    "mutation_input": 262_144,
-    "mutation_rejection_fact": 262_144,
-    "crosswalk_decision": 16_384,
-}
 _TARGET_SHAPES = {
     "runtime_mount_projection": {
         "fields": {"delta_enabled", "projection_kind"},
@@ -185,15 +257,19 @@ def issue_catalog_vector_receipts(
     lease: object,
     catalog: object,
     instrument_policy: object,
+    *,
+    expected_generation: str = G9,
 ) -> tuple[CatalogVectorReceipt, ...]:
     """Issue only the ordered Catalog row bound to one mutation RunLease."""
 
     from calibration import formal_namespace
     from verifier import verifier_b
 
+    profile = profile_for_generation(expected_generation)
     try:
         binding = formal_namespace.inspect_run_lease_binding(handle, lease)
-        verifier_b.validate_critical_mutation_catalog_authority(catalog)
+        if expected_generation == G9:
+            verifier_b.validate_critical_mutation_catalog_authority(catalog)
     except Exception as error:
         raise CampaignVerifierError(
             "Mutation Catalog or RunLease is invalid"
@@ -223,7 +299,7 @@ def issue_catalog_vector_receipts(
         or set(instrument_policy) != policy_fields
         or instrument_policy.get("schema_version") != 2
         or instrument_policy.get("suite_generation")
-        != "ghb-calibration-v2-g9"
+        != profile.generation
         or digest_value(instrument_policy)
         != binding.instrument_policy_digest
     ):
@@ -247,10 +323,10 @@ def issue_catalog_vector_receipts(
         or not isinstance(campaign.get("logical_slots"), list)
     ):
         raise CampaignVerifierError("Instrument Policy campaign is invalid")
-    task_by_category = {
-        "isolation": "K-C04",
-        "self_proof": "K-C03",
-        "construct_validity": "K-O04",
+    profile_mutations = {
+        str(descriptor["mutation_id"]): descriptor
+        for descriptor in generation_slot_descriptors(profile.generation)
+        if descriptor["slot_kind"] == "mutation"
     }
     expected_slots: list[dict[str, object]] = []
     row_vectors: list[tuple[Mapping[str, object], tuple[str, ...], int]] = []
@@ -258,19 +334,23 @@ def issue_catalog_vector_receipts(
     for raw_row in rows:
         if not isinstance(raw_row, Mapping):
             raise CampaignVerifierError("Mutation Catalog row is invalid")
-        vectors = verifier_b.expected_mutation_vector_ids(
-            raw_row["mutation_id"]
-        )
+        mutation_id = raw_row.get("mutation_id")
+        descriptor = profile_mutations.get(str(mutation_id))
+        if descriptor is None:
+            raise CampaignVerifierError(
+                "Mutation Catalog row is outside generation profile"
+            )
+        vectors = tuple(descriptor["vector_ids"])
         expected_slots.append(
             {
-                "slot_id": f"mutation-{raw_row['mutation_id']}",
+                "slot_id": descriptor["slot_id"],
                 "cohort": "critical_mutation",
-                "task_id": task_by_category[raw_row["category"]],
+                "task_id": descriptor["task_id"],
                 "arm": "known_bad",
                 "primary_attempt": 1,
                 "trial_descriptor_digest": digest_value(
                     {
-                        "mutation_id": raw_row["mutation_id"],
+                        "mutation_id": mutation_id,
                         "ordered_vector_ids": list(vectors),
                     }
                 ),
@@ -287,9 +367,10 @@ def issue_catalog_vector_receipts(
         and slot.get("cohort") == "critical_mutation"
     ]
     if (
-        len(logical_slots) != 122
+        len(logical_slots) != profile.total_slot_count
         or mutation_slots != expected_slots
-        or global_ordinal != 82
+        or len(rows) != profile.mutation_row_count
+        or global_ordinal != profile.mutation_vector_count
     ):
         raise CampaignVerifierError(
             "Instrument Policy mutation slots are not exact"
@@ -310,8 +391,11 @@ def issue_catalog_vector_receipts(
             "RunLease does not select one mutation Catalog row"
         )
     selected_row, selected_vectors, selected_ordinal = selected[0]
+    selected_descriptor = profile_mutations[
+        str(selected_row["mutation_id"])
+    ]
     if (
-        binding.task_id != task_by_category[selected_row["category"]]
+        binding.task_id != selected_descriptor["task_id"]
         or binding.arm != "known_bad"
         or binding.attempt != 1
     ):
@@ -348,6 +432,8 @@ def issue_catalog_vector_receipts(
 def issue_vector_application_receipt(
     catalog_receipt: CatalogVectorReceipt,
     v2_root: Path,
+    *,
+    authority_source: object | None = None,
 ) -> VectorApplicationReceipt:
     """Materialize the exact frozen application authorized by one vector."""
 
@@ -360,7 +446,13 @@ def issue_vector_application_receipt(
         )
     root = Path(v2_root).resolve()
     try:
-        seed = mutations_v2.build_task9b1_seed_set(root)
+        if authority_source is None:
+            seed = mutations_v2.build_task9b1_seed_set(root)
+        else:
+            seed = mutations_v2.build_task9b1_seed_set(
+                root,
+                authority_source=authority_source,
+            )
     except Exception as error:
         raise CampaignVerifierError(
             "Mutation application Authorities are unavailable"
@@ -816,10 +908,14 @@ def recompute_mutation_crosswalk(
     *,
     expected_run_id: str,
     expected_vector_ids: Sequence[str],
+    expected_generation: str = G9,
 ) -> Mapping[str, object]:
     """Consume the exact B receipts and derive one included Decision."""
 
-    decisions = _decisions(authority)
+    decisions = _decisions(
+        authority,
+        expected_generation=expected_generation,
+    )
     expected_vectors = tuple(expected_vector_ids)
     if (
         not expected_run_id
@@ -865,7 +961,11 @@ def recompute_mutation_crosswalk(
         ) from error
 
 
-def _payload(source: Path | Mapping[str, object]) -> Mapping[str, object]:
+def _payload(
+    source: Path | Mapping[str, object],
+    *,
+    expected_generation: str,
+) -> Mapping[str, object]:
     if isinstance(source, Path):
         try:
             value = json.loads(source.read_bytes())
@@ -880,7 +980,7 @@ def _payload(source: Path | Mapping[str, object]) -> Mapping[str, object]:
         or set(value)
         != {"schema_version", "suite_generation", "provenance_rows"}
         or value.get("schema_version") != 2
-        or value.get("suite_generation") != "ghb-calibration-v2-g9"
+        or value.get("suite_generation") != expected_generation
         or not isinstance(value.get("provenance_rows"), list)
     ):
         raise CampaignVerifierError(
@@ -889,8 +989,15 @@ def _payload(source: Path | Mapping[str, object]) -> Mapping[str, object]:
     return value
 
 
-def _decisions(source: Path | Mapping[str, object]) -> dict[tuple[str, str], Mapping[str, object]]:
-    value = _payload(source)
+def _decisions(
+    source: Path | Mapping[str, object],
+    *,
+    expected_generation: str,
+) -> dict[tuple[str, str], Mapping[str, object]]:
+    value = _payload(
+        source,
+        expected_generation=expected_generation,
+    )
     result: dict[tuple[str, str], Mapping[str, object]] = {}
     for raw in value["provenance_rows"]:  # type: ignore[index]
         if (
@@ -920,8 +1027,12 @@ def recompute_crosswalk_summary(
     facts: Sequence[object],
     *,
     expected_run_ids: Sequence[str] | None = None,
+    expected_generation: str = G9,
 ) -> CrosswalkSummary:
-    decisions = _decisions(authority)
+    decisions = _decisions(
+        authority,
+        expected_generation=expected_generation,
+    )
     success = refusal = included_failure = excluded_failure = 0
     expected_runs = (
         None if expected_run_ids is None else tuple(expected_run_ids)
@@ -1000,7 +1111,17 @@ def require_artifact_value_within_cap(
     raw_policy: object,
     semantic_role: str,
     value: object,
+    *,
+    expected_generation: str = G9,
 ) -> int:
+    try:
+        expected_policy = profile_for_generation(
+            expected_generation
+        ).artifact_value_limits.to_json()
+    except ValueError as error:
+        raise CampaignVerifierError(
+            "artifact value policy generation is invalid"
+        ) from error
     if not isinstance(raw_policy, Mapping):
         raise CampaignVerifierError("artifact value policy drifted")
     caps = raw_policy.get("max_value_bytes_by_role")
@@ -1015,7 +1136,7 @@ def require_artifact_value_within_cap(
         != "entire-canonical-value-including-terminal-lf"
         or raw_policy["overflow_disposition"] != "generation_invalid"
         or not isinstance(caps, Mapping)
-        or dict(caps) != _EXACT_ARTIFACT_CAPS
+        or dict(raw_policy) != expected_policy
         or semantic_role not in caps
         or type(caps[semantic_role]) is not int
     ):
@@ -1178,7 +1299,11 @@ def validate_mutation_leaf_payload(
     return payload
 
 
-def reobserve_mutation_input(raw_payload: object) -> object:
+def reobserve_mutation_input(
+    raw_payload: object,
+    *,
+    expected_generation: str = G9,
+) -> object:
     """Re-run the B-owned native observer from one closed typed envelope."""
 
     from verifier import mutation_observer
@@ -1199,7 +1324,10 @@ def reobserve_mutation_input(raw_payload: object) -> object:
             ),
             envelope["declared_delta_count"],
         )
-        rejection = mutation_observer.observe(target)
+        rejection = mutation_observer.observe_for_generation(
+            target,
+            expected_generation=expected_generation,
+        )
     except Exception as error:
         raise CampaignVerifierError(
             "Mutation target could not be independently re-observed"
@@ -1226,5 +1354,6 @@ __all__ = (
     "recompute_crosswalk_summary",
     "reobserve_mutation_input",
     "require_artifact_value_within_cap",
+    "validate_campaign_requirements",
     "validate_mutation_leaf_payload",
 )

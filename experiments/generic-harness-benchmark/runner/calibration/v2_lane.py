@@ -22,8 +22,23 @@ from calibration import (
     rpc,
     target_live_fs,
 )
+from calibration.authority_source_v2 import (
+    AuthoritySource,
+    inspect_authority_source_root,
+    open_authority_source,
+)
+from calibration.generation_execution_profile_v2 import (
+    G9,
+    GenerationExecutionProfile,
+    profile_for_generation,
+)
 from shared.canonical import canonical_bytes, digest_file, digest_value
 from verifier import assurance_targets_v2, source_binding_b, verifier_b
+from verifier.authority_source_b_v2 import (
+    AuthoritySourceB,
+    inspect_authority_source_root_b,
+    open_authority_source as open_authority_source_b,
+)
 
 
 _ROLES = (
@@ -117,6 +132,8 @@ class PreparedCampaign:
     slots: Mapping[str, object]
     authority_inputs: tuple[object, ...]
     artifact_value_limits: object
+    profile: GenerationExecutionProfile
+    authority_source: AuthoritySource | None
     snapshot_directory: tempfile.TemporaryDirectory[str]
     _closed: bool = False
 
@@ -188,16 +205,85 @@ def blocked_target_profile_requirements() -> Mapping[str, str]:
     return _BLOCKED_REQUIREMENTS
 
 
-def compile_phase1a_campaign(v2_root: Path) -> dict[str, object]:
-    """Build the sole executable 40+32+50 campaign from frozen Authorities."""
+def _open_normal_cli_authority_sources(
+    v2_root: Path,
+) -> tuple[AuthoritySource, AuthoritySourceB]:
+    root = Path(v2_root).resolve()
+    benchmark_root = root.parents[1]
+    if root != benchmark_root / "calibration" / "v2":
+        raise _fail("normal CLI v2 Authority root is invalid")
+    identity, tree_digest = inspect_authority_source_root(benchmark_root)
+    producer = open_authority_source(
+        root=benchmark_root,
+        expected_generation=G9,
+        source_mode="active_tracked",
+        root_identity=identity,
+        authority_tree_digest=tree_digest,
+        normal_cli=True,
+    )
+    b_identity, b_tree_digest = inspect_authority_source_root_b(
+        benchmark_root
+    )
+    verifier = open_authority_source_b(
+        root=benchmark_root,
+        expected_generation=G9,
+        source_mode="active_tracked",
+        root_identity=b_identity,
+        authority_tree_digest=b_tree_digest,
+        normal_cli=True,
+    )
+    return producer, verifier
+
+
+@contextlib.contextmanager
+def _held_revocation_source_root(
+    benchmark_root: Path,
+    authority_source: AuthoritySource | None,
+) -> Iterator[Path]:
+    if authority_source is None:
+        yield benchmark_root
+        return
+    raw = authority_source.load_revocation_registry_bytes()
+    with tempfile.TemporaryDirectory(
+        prefix="ghb-held-revocation-authority-"
+    ) as temporary:
+        root = Path(temporary)
+        governance = root / "calibration" / "governance"
+        governance.mkdir(parents=True, mode=0o700)
+        target = governance / "generation-revocations.json"
+        with target.open("xb") as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        yield root
+    authority_source.require_current()
+
+
+def compile_phase1a_campaign(
+    v2_root: Path | None = None,
+    *,
+    authority_source: AuthoritySource | None = None,
+) -> dict[str, object]:
+    """Build the executable campaign selected by one exact Authority source."""
 
     from calibration import campaign_contracts, preflight_v2
 
-    root = Path(v2_root)
-    contract = preflight_v2.compile_campaign_contract(
-        authority_root=root,
-        mutation_catalog_path=root / "critical-mutations.json",
-    )
+    if authority_source is None:
+        if v2_root is None:
+            raise _fail("tracked g9 campaign requires its v2 root")
+        root = Path(v2_root)
+        contract = preflight_v2.compile_campaign_contract(
+            authority_root=root,
+            mutation_catalog_path=root / "critical-mutations.json",
+        )
+    else:
+        if v2_root is not None:
+            expected = authority_source.root / "calibration" / "v2"
+            if Path(v2_root).resolve() != expected.resolve():
+                raise _fail("AuthoritySource and v2 root disagree")
+        contract = preflight_v2.compile_campaign_contract(
+            authority_source=authority_source,
+        )
     rpc_gates = (
         "rpc-oracle-fact-present",
         "rpc-trajectory-evidence-present",
@@ -288,7 +374,7 @@ def _phase1a_business_gates() -> list[dict[str, object]]:
 
 
 def build_phase1a_suite_manifest(
-    v2_root: Path,
+    v2_root: Path | None,
     *,
     authority_files: Mapping[str, Path],
     instrument_policy_path: Path,
@@ -306,15 +392,24 @@ def build_phase1a_suite_manifest(
     bwrap_digest: str,
     python_executable_path: str,
     python_executable_digest: str,
+    authority_source: AuthoritySource | None = None,
 ) -> Phase1ASuiteBuild:
     """Build the Suite Manifest from the sole compiled Phase 1A campaign."""
 
     from calibration import generation
 
-    campaign = compile_phase1a_campaign(v2_root)
+    profile = (
+        profile_for_generation(G9)
+        if authority_source is None
+        else authority_source.profile
+    )
+    campaign = compile_phase1a_campaign(
+        v2_root,
+        authority_source=authority_source,
+    )
     policy = {
         "schema_version": 2,
-        "suite_generation": "ghb-calibration-v2-g9",
+        "suite_generation": profile.generation,
         "campaign_requirements": campaign,
         "gates": _phase1a_business_gates(),
     }
@@ -331,7 +426,7 @@ def build_phase1a_suite_manifest(
     bound_authorities = dict(authority_files)
     bound_authorities["instrument_policy_digest"] = instrument_policy_path
     manifest = generation.build_suite_manifest(
-        generation="ghb-calibration-v2-g9",
+        generation=profile.generation,
         authority_files=bound_authorities,
         runtime_closure_digest=runtime_closure_digest,
         runtime_bundle_binding_digest=runtime_bundle_binding_digest,
@@ -364,12 +459,13 @@ def build_phase1a_suite_manifest(
 
 
 def prepare_campaign(
-    v2_root: Path,
+    v2_root: Path | None,
     *,
     state_root: Path,
     suite_build: Phase1ASuiteBuild,
     authority_inputs: tuple[object, ...],
     artifact_value_limits: object,
+    authority_source: AuthoritySource | None = None,
 ) -> PreparedCampaign:
     """Publish one compiled Suite while retaining its exact Formal handle."""
 
@@ -377,7 +473,15 @@ def prepare_campaign(
 
     if not isinstance(suite_build, Phase1ASuiteBuild):
         raise _fail("prepared campaign requires a Phase1ASuiteBuild")
-    campaign = compile_phase1a_campaign(v2_root)
+    profile = (
+        profile_for_generation(G9)
+        if authority_source is None
+        else authority_source.profile
+    )
+    campaign = compile_phase1a_campaign(
+        v2_root,
+        authority_source=authority_source,
+    )
     if digest_value(campaign) != suite_build.campaign_digest:
         raise _fail("Suite build does not bind the compiled campaign")
     authorities = tuple(authority_inputs)
@@ -440,13 +544,21 @@ def prepare_campaign(
             for slot in campaign["logical_slots"]
         }
         return PreparedCampaign(
-            v2_root=Path(v2_root).resolve(),
+            v2_root=(
+                Path(v2_root).resolve()
+                if authority_source is None
+                else (
+                    authority_source.root / "calibration" / "v2"
+                ).resolve()
+            ),
             handle=handle,
             suite_build=suite_build,
             campaign=MappingProxyType(campaign),
             slots=MappingProxyType(slots),
             authority_inputs=authorities,
             artifact_value_limits=artifact_value_limits,
+            profile=profile,
+            authority_source=authority_source,
             snapshot_directory=snapshots,
         )
     except BaseException:
@@ -500,11 +612,23 @@ def _execute_business_slot_unprotected(
     if not isinstance(raw_slot, Mapping):
         raise _fail("business slot is not in the compiled campaign")
     cohort = str(raw_slot["cohort"])
-    if cohort not in {"generated_episode", "critical_adversarial"}:
+    if cohort not in {
+        "generated_episode",
+        "critical_adversarial",
+        "global_m0_adversarial",
+    }:
         raise _fail("mutation slots are outside the business executor")
-    contract = preflight_v2.compile_campaign_contract(
-        authority_root=campaign.v2_root,
-        mutation_catalog_path=campaign.v2_root / "critical-mutations.json",
+    contract = (
+        preflight_v2.compile_campaign_contract(
+            authority_root=campaign.v2_root,
+            mutation_catalog_path=(
+                campaign.v2_root / "critical-mutations.json"
+            ),
+        )
+        if campaign.authority_source is None
+        else preflight_v2.compile_campaign_contract(
+            authority_source=campaign.authority_source,
+        )
     )
     exact = next(
         (
@@ -518,7 +642,7 @@ def _execute_business_slot_unprotected(
         raise _fail("compiled business slot lost its exact Case binding")
     lease = formal_namespace.reserve_run(
         campaign.handle,
-        "ghb-calibration-v2-g9",
+        campaign.profile.generation,
         run_id,
         formal_namespace.RunReservation(
             task_id=exact.task_id,
@@ -536,6 +660,7 @@ def _execute_business_slot_unprotected(
         snapshot_root=(
             Path(campaign.snapshot_directory.name) / run_id
         ),
+        authority_source=campaign.authority_source,
     )
     raw_leaf_values: list[tuple[object, dict[str, object]]] = []
     for index, leaf in enumerate(result.gate_bundle.leaves, start=1):
@@ -571,6 +696,7 @@ def _execute_business_slot_unprotected(
             ),
             authority_inputs=campaign.authority_inputs,
             gate_request={"gate_id": gate_id},
+            profile=campaign.profile,
         )
         for gate_id in gate_ids
     )
@@ -618,6 +744,7 @@ def _execute_business_slot_unprotected(
             semantic_role=_leaf_semantic_role(leaf.role),
             value=value,
             artifact_value_limits=campaign.artifact_value_limits,
+            expected_generation=campaign.profile.generation,
         )
         artifact_roles.append("run_artifact")
     authority_digests = {
@@ -646,6 +773,7 @@ def _execute_business_slot_unprotected(
         semantic_role="evaluator_a_candidate",
         value=candidate,
         artifact_value_limits=campaign.artifact_value_limits,
+        expected_generation=campaign.profile.generation,
     )
     artifact_roles.append("evaluator_a_candidate")
     if result.oracle_pass:
@@ -667,29 +795,52 @@ def _execute_business_slot_unprotected(
             },
         )
         expected_run_ids = None
+    crosswalk_authority = (
+        campaign.v2_root / "trial-crosswalk.yaml"
+        if campaign.authority_source is None
+        else campaign.authority_source.load_crosswalk()
+    )
     summary = campaign_contracts_b.recompute_crosswalk_summary(
-        campaign.v2_root / "trial-crosswalk.yaml",
+        crosswalk_authority,
         outcome_facts,
         expected_run_ids=expected_run_ids,
+        expected_generation=campaign.profile.generation,
     )
-    decision = (
-        crosswalk_v2.classify_included_summary_v2(
-            {
-                "included_successes": summary.included_successes,
-                "included_correct_refusals": (
-                    summary.included_correct_refusals
-                ),
-                "included_failures": summary.included_failures,
-                "excluded_failures": summary.excluded_failures,
-            },
-            campaign.v2_root / "trial-crosswalk.yaml",
-        )
-        if failure_provenance is None
-        else crosswalk_v2.classify_execution_v2(
+    summary_value = {
+        "included_successes": summary.included_successes,
+        "included_correct_refusals": summary.included_correct_refusals,
+        "included_failures": summary.included_failures,
+        "excluded_failures": summary.excluded_failures,
+    }
+    if failure_provenance is None:
+        if campaign.authority_source is None:
+            selected_decision = (
+                crosswalk_v2.classify_included_summary_v2(
+                    summary_value,
+                    campaign.v2_root / "trial-crosswalk.yaml",
+                )
+            )
+        else:
+            selected_decision = (
+                crosswalk_v2
+                .classify_included_summary_from_authority_v2(
+                    summary_value,
+                    campaign.authority_source,
+                )
+            )
+    elif campaign.authority_source is None:
+        selected_decision = crosswalk_v2.classify_execution_v2(
             failure_provenance,
             campaign.v2_root / "trial-crosswalk.yaml",
         )
-    ).to_json()
+    else:
+        selected_decision = (
+            crosswalk_v2.classify_execution_from_authority_v2(
+                failure_provenance,
+                campaign.authority_source,
+            )
+        )
+    decision = selected_decision.to_json()
     crosswalk_entry = campaign_contracts.publish_capped_run_artifact(
         handle=campaign.handle,
         lease=lease,
@@ -698,6 +849,7 @@ def _execute_business_slot_unprotected(
         semantic_role="crosswalk_decision",
         value=decision,
         artifact_value_limits=campaign.artifact_value_limits,
+        expected_generation=campaign.profile.generation,
     )
     artifact_roles.append("crosswalk_decision")
     formal_namespace.seal_run(
@@ -771,11 +923,17 @@ def execute_prechannel_replacement(
         raw_slot = campaign.slots.get(slot_id)
         if not isinstance(raw_slot, Mapping):
             raise _fail("replacement slot is not in the compiled campaign")
-        contract = preflight_v2.compile_campaign_contract(
-            authority_root=campaign.v2_root,
-            mutation_catalog_path=(
-                campaign.v2_root / "critical-mutations.json"
-            ),
+        contract = (
+            preflight_v2.compile_campaign_contract(
+                authority_root=campaign.v2_root,
+                mutation_catalog_path=(
+                    campaign.v2_root / "critical-mutations.json"
+                ),
+            )
+            if campaign.authority_source is None
+            else preflight_v2.compile_campaign_contract(
+                authority_source=campaign.authority_source,
+            )
         )
         exact = next(
             (
@@ -787,9 +945,33 @@ def execute_prechannel_replacement(
         )
         if exact is None or exact.channel_mode != "rpc":
             raise _fail("fixed pre-channel replacement requires an RPC slot")
+        if campaign.authority_source is not None:
+            slot_contract = (
+                campaign.profile.run_artifact_contract.slots.get(slot_id)
+            )
+            replacement_contract = (
+                None
+                if slot_contract is None
+                else slot_contract.outcomes.get("infra_replacement")
+            )
+            expected_run_ids = (
+                ()
+                if replacement_contract is None
+                else tuple(
+                    instance.run_id
+                    for instance in replacement_contract.run_instances
+                )
+            )
+            if expected_run_ids != (
+                source_run_id,
+                replacement_run_id,
+            ):
+                raise _fail(
+                    "replacement Run IDs do not match the Authority contract"
+                )
         lease = formal_namespace.reserve_run(
             campaign.handle,
-            _GENERATION,
+            campaign.profile.generation,
             source_run_id,
             formal_namespace.RunReservation(
                 task_id=exact.task_id,
@@ -804,6 +986,7 @@ def execute_prechannel_replacement(
             case_id=exact.case_id,
             arm=exact.arm,
             run_id=source_run_id,
+            authority_source=campaign.authority_source,
         )
         leaf_value = business_cases_v2.serialize_observational_leaf(
             result.leaf
@@ -811,20 +994,35 @@ def execute_prechannel_replacement(
         campaign_contracts.publish_capped_run_artifact(
             handle=campaign.handle,
             lease=lease,
-            artifact_id="raw-leaf-0001",
+            artifact_id=(
+                "raw-leaf-0001"
+                if campaign.authority_source is None
+                else "infra-invalid-source"
+            ),
             artifact_role="run_artifact",
             semantic_role="process_exit_fact",
             value=leaf_value,
             artifact_value_limits=campaign.artifact_value_limits,
+            expected_generation=campaign.profile.generation,
         )
         failure = result.leaf.payload["failure"]
-        decision = crosswalk_v2.classify_execution_v2(
-            {
-                "origin": failure["origin"],
-                "reason_code": failure["reason_code"],
-            },
-            campaign.v2_root / "trial-crosswalk.yaml",
-        ).to_json()
+        failure_provenance = {
+            "origin": failure["origin"],
+            "reason_code": failure["reason_code"],
+        }
+        if campaign.authority_source is None:
+            selected_decision = crosswalk_v2.classify_execution_v2(
+                failure_provenance,
+                campaign.v2_root / "trial-crosswalk.yaml",
+            )
+        else:
+            selected_decision = (
+                crosswalk_v2.classify_execution_from_authority_v2(
+                    failure_provenance,
+                    campaign.authority_source,
+                )
+            )
+        decision = selected_decision.to_json()
         crosswalk_entry = campaign_contracts.publish_capped_run_artifact(
             handle=campaign.handle,
             lease=lease,
@@ -833,6 +1031,7 @@ def execute_prechannel_replacement(
             semantic_role="crosswalk_decision",
             value=decision,
             artifact_value_limits=campaign.artifact_value_limits,
+            expected_generation=campaign.profile.generation,
         )
         formal_namespace.seal_run(
             campaign.handle,
@@ -907,11 +1106,19 @@ def _json_object(path: Path, label: str) -> dict[str, object]:
     return value
 
 
-def _schema_family(benchmark_root: Path) -> dict[str, object]:
+def _schema_family(
+    benchmark_root: Path,
+    *,
+    authority_source: AuthoritySource | None = None,
+) -> dict[str, object]:
     schema_root = benchmark_root / "schemas" / "v2"
     rows = []
     for family, filename in _SCHEMA_FILES:
-        schema = _json_object(schema_root / filename, f"{family} Schema")
+        schema = (
+            _json_object(schema_root / filename, f"{family} Schema")
+            if authority_source is None
+            else dict(authority_source.load_schema(filename))
+        )
         rows.append(
             {
                 "family": family,
@@ -922,18 +1129,24 @@ def _schema_family(benchmark_root: Path) -> dict[str, object]:
         )
     return {
         "schema_version": 2,
-        "suite_generation": _GENERATION,
+        "suite_generation": (
+            G9
+            if authority_source is None
+            else authority_source.profile.generation
+        ),
         "schemas": rows,
     }
 
 
-def _predicate_registry() -> dict[str, object]:
+def _predicate_registry(
+    generation: str = G9,
+) -> dict[str, object]:
     from calibration import predicates
 
     bindings = predicates.registry_bindings()
     return {
         "schema_version": 2,
-        "suite_generation": _GENERATION,
+        "suite_generation": generation,
         "predicates": [
             {
                 "predicate_id": predicate_id,
@@ -959,6 +1172,7 @@ def _freeze_phase1a_authorities(
     *,
     runtime_bundle_root: Path,
     runtime_bundle_identity: Mapping[str, str],
+    authority_source: AuthoritySource | None = None,
 ) -> _Phase1AAuthorities:
     from calibration import (
         evaluator_a,
@@ -971,20 +1185,44 @@ def _freeze_phase1a_authorities(
 
     root = Path(v2_root).resolve()
     benchmark_root = root.parents[1]
+    if (
+        authority_source is not None
+        and (
+            authority_source.root.resolve() != benchmark_root
+            or authority_source.profile.generation != G9
+        )
+    ):
+        raise _fail("normal Phase 1A AuthoritySource is not active tracked g9")
+    profile = (
+        profile_for_generation(G9)
+        if authority_source is None
+        else authority_source.profile
+    )
     repository_root = benchmark_root.parents[1]
     source_binding = source_binding_v2.observe_benchmark_source_binding(
         repository_root,
         benchmark_root,
     )
-    contract = preflight_v2.compile_campaign_contract(
-        authority_root=root,
-        mutation_catalog_path=root / "critical-mutations.json",
+    contract = (
+        preflight_v2.compile_campaign_contract(
+            authority_root=root,
+            mutation_catalog_path=root / "critical-mutations.json",
+        )
+        if authority_source is None
+        else preflight_v2.compile_campaign_contract(
+            authority_source=authority_source
+        )
     )
-    campaign = compile_phase1a_campaign(root)
+    campaign = compile_phase1a_campaign(
+        root,
+        authority_source=authority_source,
+    )
     if (
         contract.capacity.fits is not True
-        or contract.capacity.mutation_slot_count != 50
-        or contract.capacity.mutation_vector_count != 82
+        or contract.capacity.mutation_slot_count
+        != profile.mutation_row_count
+        or contract.capacity.mutation_vector_count
+        != profile.mutation_vector_count
     ):
         raise _fail("Phase 1A preflight did not establish exact capacity")
     binding_value = {
@@ -1009,18 +1247,22 @@ def _freeze_phase1a_authorities(
         ) from error
     instrument_policy: dict[str, object] = {
         "schema_version": 2,
-        "suite_generation": _GENERATION,
+        "suite_generation": profile.generation,
         "campaign_requirements": campaign,
         "gates": _phase1a_business_gates(),
         "source_binding": binding_value,
     }
-    runtime_closure = _json_object(
-        root / "sandbox-runtime-closure.yaml",
-        "Runtime Closure",
+    runtime_closure = (
+        _json_object(
+            root / "sandbox-runtime-closure.yaml",
+            "Runtime Closure",
+        )
+        if authority_source is None
+        else dict(authority_source.load_sandbox_contract())
     )
     producer_runtime_identity = runtime_binding_v2.verify_runtime_binding(
         bundle_root=runtime_bundle_root,
-        expected_generation=_GENERATION,
+        expected_generation=profile.generation,
         expected_implementation_commit=source_binding.head_commit,
         expected_runtime_closure_digest=digest_value(runtime_closure),
         expected_manifest_digest=runtime_bundle_identity[
@@ -1032,7 +1274,7 @@ def _freeze_phase1a_authorities(
     )
     verifier_runtime_identity = verifier_b.verify_runtime_bundle_binding(
         bundle_root=runtime_bundle_root,
-        expected_generation=_GENERATION,
+        expected_generation=profile.generation,
         expected_implementation_commit=source_binding.head_commit,
         expected_runtime_closure_digest=digest_value(runtime_closure),
         expected_manifest_digest=runtime_bundle_identity[
@@ -1044,69 +1286,84 @@ def _freeze_phase1a_authorities(
     )
     if producer_runtime_identity != verifier_runtime_identity:
         raise _fail("Campaign and Verifier runtime binding disagree")
-    schema_family = _schema_family(benchmark_root)
-    predicate_registry = _predicate_registry()
-    trial_crosswalk = _json_object(
-        root / "trial-crosswalk.yaml",
-        "Trial Crosswalk",
-    )
-    revoked = revocation.load_revocations(benchmark_root)
-    revocation.verify_registry_evidence(
+    schema_family = _schema_family(
         benchmark_root,
-        repo_root=benchmark_root.parents[1],
-        implementation_commit=source_binding.head_commit,
+        authority_source=authority_source,
     )
-    revocation.require_generation_active(
-        _GENERATION,
-        purpose="phase1a-v2-hardening",
-        source_root=benchmark_root,
+    predicate_registry = _predicate_registry(profile.generation)
+    trial_crosswalk = (
+        _json_object(
+            root / "trial-crosswalk.yaml",
+            "Trial Crosswalk",
+        )
+        if authority_source is None
+        else dict(authority_source.load_crosswalk())
     )
-    v1 = revoked.get("ghb-calibration-v1")
-    v2 = revoked.get("ghb-calibration-v2")
-    g2 = revoked.get("ghb-calibration-v2-g2")
-    g3 = revoked.get("ghb-calibration-v2-g3")
-    g4 = revoked.get("ghb-calibration-v2-g4")
-    g5 = revoked.get("ghb-calibration-v2-g5")
-    g6 = revoked.get("ghb-calibration-v2-g6")
-    g7 = revoked.get("ghb-calibration-v2-g7")
-    g8 = revoked.get("ghb-calibration-v2-g8")
-    if (
-        v1 is None
-        or v1.status != "revoked"
-        or v1.replacement_generation != "ghb-calibration-v2"
-        or v2 is None
-        or v2.status != "stale"
-        or v2.replacement_generation != "ghb-calibration-v2-g2"
-        or g2 is None
-        or g2.status != "stale"
-        or g2.replacement_generation != "ghb-calibration-v2-g3"
-        or g3 is None
-        or g3.status != "stale"
-        or g3.replacement_generation != "ghb-calibration-v2-g4"
-        or g4 is None
-        or g4.status != "stale"
-        or g4.replacement_generation != "ghb-calibration-v2-g5"
-        or g5 is None
-        or g5.status != "stale"
-        or g5.replacement_generation != "ghb-calibration-v2-g6"
-        or g6 is None
-        or g6.status != "stale"
-        or g6.replacement_generation != "ghb-calibration-v2-g7"
-        or g7 is None
-        or g7.status != "stale"
-        or g7.replacement_generation != "ghb-calibration-v2-g8"
-        or g8 is None
-        or g8.status != "stale"
-        or g8.replacement_generation != _GENERATION
-    ):
-        raise _fail("Generation revocation transition is not frozen")
-    revocations = revocation.project_revocation_authority(
+    with _held_revocation_source_root(
         benchmark_root,
-        active_generation=_GENERATION,
-    )
-    mutation_catalog = _json_object(
-        root / "critical-mutations.json",
-        "Critical Mutation Catalog",
+        authority_source,
+    ) as revocation_root:
+        revoked = revocation.load_revocations(revocation_root)
+        revocation.verify_registry_evidence(
+            revocation_root,
+            repo_root=benchmark_root.parents[1],
+            implementation_commit=source_binding.head_commit,
+        )
+        revocation.require_generation_active(
+            profile.generation,
+            purpose="phase1a-v2-hardening",
+            source_root=revocation_root,
+        )
+        v1 = revoked.get("ghb-calibration-v1")
+        v2 = revoked.get("ghb-calibration-v2")
+        g2 = revoked.get("ghb-calibration-v2-g2")
+        g3 = revoked.get("ghb-calibration-v2-g3")
+        g4 = revoked.get("ghb-calibration-v2-g4")
+        g5 = revoked.get("ghb-calibration-v2-g5")
+        g6 = revoked.get("ghb-calibration-v2-g6")
+        g7 = revoked.get("ghb-calibration-v2-g7")
+        g8 = revoked.get("ghb-calibration-v2-g8")
+        if (
+            v1 is None
+            or v1.status != "revoked"
+            or v1.replacement_generation != "ghb-calibration-v2"
+            or v2 is None
+            or v2.status != "stale"
+            or v2.replacement_generation != "ghb-calibration-v2-g2"
+            or g2 is None
+            or g2.status != "stale"
+            or g2.replacement_generation != "ghb-calibration-v2-g3"
+            or g3 is None
+            or g3.status != "stale"
+            or g3.replacement_generation != "ghb-calibration-v2-g4"
+            or g4 is None
+            or g4.status != "stale"
+            or g4.replacement_generation != "ghb-calibration-v2-g5"
+            or g5 is None
+            or g5.status != "stale"
+            or g5.replacement_generation != "ghb-calibration-v2-g6"
+            or g6 is None
+            or g6.status != "stale"
+            or g6.replacement_generation != "ghb-calibration-v2-g7"
+            or g7 is None
+            or g7.status != "stale"
+            or g7.replacement_generation != "ghb-calibration-v2-g8"
+            or g8 is None
+            or g8.status != "stale"
+            or g8.replacement_generation != profile.generation
+        ):
+            raise _fail("Generation revocation transition is not frozen")
+        revocations = revocation.project_revocation_authority(
+            revocation_root,
+            active_generation=profile.generation,
+        )
+    mutation_catalog = (
+        _json_object(
+            root / "critical-mutations.json",
+            "Critical Mutation Catalog",
+        )
+        if authority_source is None
+        else dict(authority_source.load_mutation_catalog())
     )
     source_digests = dict(contract.source_aggregate_digests)
     authority_digests = {
@@ -1145,7 +1402,7 @@ def _freeze_phase1a_authorities(
         raise _fail("Runtime Closure executable bindings are incomplete")
     manifest = generation.SuiteManifest(
         manifest_version=2,
-        generation=_GENERATION,
+        generation=profile.generation,
         authority_tree_digest=digest_value(
             dict(sorted(authority_digests.items()))
         ),
@@ -1170,7 +1427,11 @@ def _freeze_phase1a_authorities(
         bwrap_digest=str(bwrap["digest"]),
         python_executable_path=str(python["source"]),
         python_executable_digest=str(python["digest"]),
-        formal_namespace_limits=generation.FormalNamespaceLimits(),
+        formal_namespace_limits=(
+            generation.FormalNamespaceLimits.for_generation(
+                profile.generation
+            )
+        ),
     )
     payloads: dict[str, object] = {
         "suite_manifest": manifest.to_json(),
@@ -1335,15 +1596,15 @@ def run_phase1a_v2(
     )
 
     root = Path(v2_root).resolve()
+    producer_source, verifier_source = (
+        _open_normal_cli_authority_sources(root)
+    )
     state = Path(state_root)
     reports = Path(report_root)
     _validate_report_location(state, reports)
     if state.exists() or reports.exists():
         raise _fail("Phase 1A requires fresh state_root and report_root")
-    frozen_closure = _json_object(
-        root / "sandbox-runtime-closure.yaml",
-        "Runtime Closure",
-    )
+    frozen_closure = dict(producer_source.load_sandbox_contract())
     bundle_manifest = runtime_bundle_v2.verify_runtime_bundle(
         frozen_closure,
         runtime_bundle_root,
@@ -1367,13 +1628,19 @@ def run_phase1a_v2(
         )
         with runtime_closure.use_runtime_projection(projection):
             for role in available_target_profile_roles():
-                with materialize_target_profile(root, role) as receipt:
+                with materialize_target_profile(
+                    root,
+                    role,
+                    authority_source=producer_source,
+                    verifier_authority_source=verifier_source,
+                ) as receipt:
                     if not validate_baseline_acceptance(receipt):
                         raise _fail(f"target profile did not accept: {role}")
             authorities = _freeze_phase1a_authorities(
                 root,
                 runtime_bundle_root=runtime_bundle_root,
                 runtime_bundle_identity=bundle_identity,
+                authority_source=producer_source,
             )
             suite = authorities.suite_build.manifest
             business: list[BusinessRunPublication] = []
@@ -1383,7 +1650,10 @@ def run_phase1a_v2(
                 state_root=state,
                 suite_build=authorities.suite_build,
                 authority_inputs=authorities.evaluator_inputs,
-                artifact_value_limits=preflight_v2.ARTIFACT_VALUE_LIMITS,
+                artifact_value_limits=(
+                    producer_source.profile.artifact_value_limits.to_json()
+                ),
+                authority_source=producer_source,
             ) as campaign:
                 crosswalk_entries = []
                 included_run_ids = []
@@ -1447,6 +1717,8 @@ def run_phase1a_v2(
                         instrument_policy=authorities.instrument_policy,
                         mutation_catalog=authorities.mutation_catalog,
                         v2_root=root,
+                        profile=producer_source.profile,
+                        authority_source=producer_source,
                     )
                 )
                 crosswalk_entries.extend(
@@ -1466,6 +1738,13 @@ def run_phase1a_v2(
                 generation_entry = formal_namespace.seal_generation_index(
                     campaign.handle,
                     closure_plan,
+                    authority_source=producer_source,
+                )
+                verifier_b.verify_generation_closure(
+                    campaign.handle,
+                    producer_source.profile.generation,
+                    suite.digest,
+                    authority_source=verifier_source,
                 )
                 candidate_checked = verifier_b.verify_generation_evidence(
                     campaign.handle,
@@ -1540,13 +1819,13 @@ def verify_phase1a_v2(
     )
 
     root = Path(v2_root).resolve()
+    producer_source, verifier_source = (
+        _open_normal_cli_authority_sources(root)
+    )
     state = Path(state_root)
     reports = Path(report_root)
     _validate_report_location(state, reports)
-    frozen_closure = _json_object(
-        root / "sandbox-runtime-closure.yaml",
-        "Runtime Closure",
-    )
+    frozen_closure = dict(verifier_source.load_sandbox_contract())
     bundle_manifest = runtime_bundle_v2.verify_runtime_bundle(
         frozen_closure,
         runtime_bundle_root,
@@ -1573,6 +1852,7 @@ def verify_phase1a_v2(
                 root,
                 runtime_bundle_root=runtime_bundle_root,
                 runtime_bundle_identity=bundle_identity,
+                authority_source=producer_source,
             )
             suite = authorities.suite_build.manifest
             report = _json_object(
@@ -1602,6 +1882,7 @@ def verify_phase1a_v2(
                     handle,
                     _GENERATION,
                     suite.digest,
+                    authority_source=verifier_source,
                 )
     expected = _bounded_report(
         benchmark_head_commit=suite.benchmark_head_commit,
@@ -1691,17 +1972,43 @@ def _crosswalk_recipe(root: Path) -> tuple[dict[str, object], tuple[str, ...]]:
     }, (source_digest,)
 
 
-def _trial_evidence_recipe(
-    root: Path,
+def _crosswalk_recipe_from_authority(
+    authority_source: AuthoritySource,
 ) -> tuple[dict[str, object], tuple[str, ...]]:
-    del root
+    source_bytes = authority_source.load_authority_bytes(
+        "calibration/v2/trial-crosswalk.yaml"
+    )
+    source_digest = (
+        "sha256:" + hashlib.sha256(source_bytes).hexdigest()
+    )
+    raw = {
+        "origin": "candidate",
+        "reason_code": "candidate_nonzero_exit",
+    }
+    decision = (
+        crosswalk_v2.classify_execution_from_authority_v2(
+            raw,
+            authority_source,
+        ).to_json()
+    )
+    return {
+        "crosswalk_source_digest": source_digest,
+        "crosswalk_source_hex": source_bytes.hex(),
+        "decision": decision,
+        "raw": raw,
+    }, (source_digest,)
+
+
+def _trial_evidence_recipe_for_generation(
+    generation: str,
+) -> tuple[dict[str, object], tuple[str, ...]]:
     identity = {
         "case_id": "target-profile-case",
         "channel_contract_digest": digest_value(
             {"channel": "target-profile"}
         ),
         "channel_mode": "rpc",
-        "generation": "ghb-calibration-v2-g9",
+        "generation": generation,
         "run_id": "target-profile-run",
     }
     body: dict[str, object] = {
@@ -1716,6 +2023,13 @@ def _trial_evidence_recipe(
         **body,
         "leaf_digest": digest_value(body),
     }, ()
+
+
+def _trial_evidence_recipe(
+    root: Path,
+) -> tuple[dict[str, object], tuple[str, ...]]:
+    del root
+    return _trial_evidence_recipe_for_generation(G9)
 
 
 def _attestation_recipe(
@@ -1769,6 +2083,39 @@ def _catalog_recipe(
     except json.JSONDecodeError as error:
         raise _fail("Mutation Catalog is not valid JSON") from error
     verifier_b.validate_critical_mutation_catalog_authority(catalog)
+    return {
+        "b_authority_source_digest": authority_digest,
+        "catalog": catalog,
+        "catalog_source_digest": source_digest,
+        "catalog_source_hex": source_bytes.hex(),
+        "catalog_validator_source_digest": validator_digest,
+    }, (source_digest, validator_digest, authority_digest)
+
+
+def _catalog_recipe_from_authorities(
+    authority_source: AuthoritySource,
+    verifier_authority_source: AuthoritySourceB,
+) -> tuple[dict[str, object], tuple[str, ...]]:
+    source_bytes = authority_source.load_authority_bytes(
+        "calibration/v2/critical-mutations.json"
+    )
+    if source_bytes != verifier_authority_source.load_authority_bytes(
+        "calibration/v2/critical-mutations.json"
+    ):
+        raise _fail("A/B held Mutation Catalog bytes disagree")
+    source_digest = (
+        "sha256:" + hashlib.sha256(source_bytes).hexdigest()
+    )
+    validator_digest = _source_digest(_CATALOG_VALIDATOR_SOURCE)
+    authority_digest = _source_digest(_VERIFIER_B_SOURCE)
+    try:
+        catalog = json.loads(source_bytes)
+    except json.JSONDecodeError as error:
+        raise _fail("Mutation Catalog is not valid JSON") from error
+    verifier_b.validate_critical_mutation_catalog_authority(
+        catalog,
+        profile=verifier_authority_source.profile,
+    )
     return {
         "b_authority_source_digest": authority_digest,
         "catalog": catalog,
@@ -1922,7 +2269,32 @@ _ACCEPTORS: Mapping[
 def materialize_target_profile(
     v2_root: Path,
     target_role: str,
+    *,
+    authority_source: AuthoritySource | None = None,
+    verifier_authority_source: AuthoritySourceB | None = None,
 ) -> Iterator[object]:
+    selected_root = Path(v2_root).resolve()
+    if verifier_authority_source is not None and authority_source is None:
+        raise _fail("Verifier AuthoritySource requires Producer AuthoritySource")
+    if authority_source is not None:
+        expected_root = (
+            authority_source.root.resolve() / "calibration" / "v2"
+        )
+        if selected_root != expected_root:
+            raise _fail("target profile Authority root is mismatched")
+        authority_source.require_current()
+        if (
+            verifier_authority_source is not None
+            and (
+                verifier_authority_source.root.resolve()
+                != authority_source.root.resolve()
+                or verifier_authority_source.profile.generation
+                != authority_source.profile.generation
+            )
+        ):
+            raise _fail("target profile A/B Authorities are mismatched")
+        if verifier_authority_source is not None:
+            verifier_authority_source.require_current()
     if target_role in _BLOCKED_REQUIREMENTS:
         raise _fail(
             "target profile is blocked: "
@@ -1934,26 +2306,39 @@ def materialize_target_profile(
         try:
             if target_role == "sandbox_runtime":
                 with target_live_fs.hold_live_sandbox_target(
-                    Path(v2_root),
+                    selected_root,
                     probe="counter",
+                    authority_source=authority_source,
                 ) as live_receipt:
                     yield live_receipt
             elif target_role == "independent_oracle":
                 with independent_oracle_runtime.hold_live_k_o04_oracle(
-                    Path(v2_root)
+                    selected_root,
+                    authority_source=authority_source,
+                    verifier_authority_source=verifier_authority_source,
                 ) as live_receipt:
                     yield live_receipt
             elif target_role == "instrument_policy":
-                with (
-                    instrument_policy_target
-                    .hold_instrument_policy_target()
-                ) as live_receipt:
+                instrument_context = (
+                    instrument_policy_target.hold_instrument_policy_target()
+                    if authority_source is None
+                    else (
+                        instrument_policy_target
+                        .hold_instrument_policy_target_for_generation(
+                            expected_generation=(
+                                authority_source.profile.generation
+                            ),
+                        )
+                    )
+                )
+                with instrument_context as live_receipt:
                     yield live_receipt
             else:
                 with tempfile.TemporaryDirectory() as temporary:
                     with target_live_fs.hold_live_workspace_snapshot(
-                        Path(v2_root),
+                        selected_root,
                         destination=Path(temporary) / "snapshot",
+                        authority_source=authority_source,
                     ) as live_receipt:
                         yield live_receipt
         except (
@@ -1966,7 +2351,38 @@ def materialize_target_profile(
             ) from error
         return
     try:
-        payload, source_digests = _RECIPES[target_role](Path(v2_root))
+        if (
+            authority_source is not None
+            and target_role == "trial-crosswalk"
+        ):
+            payload, source_digests = _crosswalk_recipe_from_authority(
+                authority_source
+            )
+        elif (
+            authority_source is not None
+            and target_role == "critical_mutation_catalog"
+        ):
+            if verifier_authority_source is None:
+                raise _fail(
+                    "Mutation Catalog target requires B AuthoritySource"
+                )
+            payload, source_digests = _catalog_recipe_from_authorities(
+                authority_source,
+                verifier_authority_source,
+            )
+        elif (
+            authority_source is not None
+            and target_role == "trial_evidence"
+        ):
+            payload, source_digests = (
+                _trial_evidence_recipe_for_generation(
+                    authority_source.profile.generation
+                )
+            )
+        else:
+            payload, source_digests = _RECIPES[target_role](
+                selected_root
+            )
     except TargetMaterializationError:
         raise
     except Exception as error:

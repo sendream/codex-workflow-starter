@@ -12,6 +12,8 @@ from typing import Mapping, Sequence
 
 from calibration import sandbox
 from shared.canonical import canonical_bytes, digest_file, digest_value
+from verifier.authority_source_b_v2 import AuthoritySourceB
+from verifier.generation_execution_profile_b_v2 import G9
 
 
 class IndependentOracleVerificationError(ValueError):
@@ -148,12 +150,18 @@ def _property_holds(
 
 def _oracle_properties(
     authority: Mapping[str, object],
+    authority_source: AuthoritySourceB | None = None,
 ) -> tuple[Mapping[str, object], ...]:
     plain = _plain(authority)
-    try:
-        frozen = json.loads(_FROZEN_ORACLE_PATH.read_bytes())
-    except (OSError, UnicodeError, json.JSONDecodeError) as error:
-        raise _fail("frozen K-O04 Suite authority is unavailable") from error
+    if authority_source is None:
+        try:
+            frozen = json.loads(_FROZEN_ORACLE_PATH.read_bytes())
+        except (OSError, UnicodeError, json.JSONDecodeError) as error:
+            raise _fail("frozen K-O04 Suite authority is unavailable") from error
+        expected_generation = G9
+    else:
+        frozen = dict(authority_source.load_independent_oracle("K-O04"))
+        expected_generation = authority_source.profile.generation
     if (
         type(plain) is not dict
         or plain != frozen
@@ -173,7 +181,7 @@ def _oracle_properties(
         != "hand_written_literal_or_property"
         or plain["oracle_independence"] != "I1"
         or plain["schema_version"] != 2
-        or plain["suite_generation"] != "ghb-calibration-v2-g9"
+        or plain["suite_generation"] != expected_generation
         or plain["task_id"] != "K-O04"
         or type(plain["vectors"]) is not list
     ):
@@ -790,6 +798,7 @@ def verify_k_o04_execution(
     materialized_input_digest: str,
     oracle_authority: Mapping[str, object],
     host_execution_facts: Mapping[str, object],
+    authority_source: AuthoritySourceB | None = None,
 ) -> VerifiedOracleObservation:
     """Compare a Session-issued raw observation to frozen Suite properties."""
 
@@ -804,7 +813,12 @@ def verify_k_o04_execution(
         issued.failure is not None
         or issued.channel_mode != "rpc"
         or identity is None
-        or identity.generation != "ghb-calibration-v2-g9"
+        or identity.generation
+        != (
+            G9
+            if authority_source is None
+            else authority_source.profile.generation
+        )
         or identity.case_id != "K-O04-positive"
         or issued.accepted_materialized_input_digest
         != materialized_input_digest
@@ -815,7 +829,7 @@ def verify_k_o04_execution(
         case_id="K-O04-positive",
         host_execution_facts=host_execution_facts,
     )
-    properties = _oracle_properties(oracle_authority)
+    properties = _oracle_properties(oracle_authority, authority_source)
     mismatches = tuple(
         str(property_["path"])
         for property_ in properties
@@ -852,6 +866,7 @@ def _load_frozen(path: Path, label: str) -> dict[str, object]:
 
 def _generation_local_treatment(
     selected_treatment: Mapping[str, object],
+    authority_source: AuthoritySourceB | None = None,
 ) -> dict[str, object]:
     selected = _plain(selected_treatment)
     if (
@@ -864,12 +879,20 @@ def _generation_local_treatment(
         != digest_value(selected["treatment_bundle"])
     ):
         raise _fail("generation-local treatment binding is invalid")
-    frozen = _load_frozen(_FROZEN_TREATMENT_PATH, "K-O04 treatment")
+    frozen = (
+        _load_frozen(_FROZEN_TREATMENT_PATH, "K-O04 treatment")
+        if authority_source is None
+        else dict(authority_source.load_treatment("K-O04"))
+    )
     try:
         baseline = frozen["arms"]["known_good"]["treatment_bundle"]
     except (KeyError, TypeError) as error:
         raise _fail("frozen K-O04 known-good treatment is invalid") from error
-    public = _load_frozen(_FROZEN_PUBLIC_PATH, "K-O04 Public Authority")
+    public = (
+        _load_frozen(_FROZEN_PUBLIC_PATH, "K-O04 Public Authority")
+        if authority_source is None
+        else dict(authority_source.load_public_spec("K-O04"))
+    )
     positive = [
         case
         for case in public.get("cases", [])
@@ -898,8 +921,15 @@ def _generation_local_treatment(
     return selected
 
 
-def _frozen_case_payload(case_id: str) -> object:
-    public = _load_frozen(_FROZEN_PUBLIC_PATH, "K-O04 Public Authority")
+def _frozen_case_payload(
+    case_id: str,
+    authority_source: AuthoritySourceB | None = None,
+) -> object:
+    public = (
+        _load_frozen(_FROZEN_PUBLIC_PATH, "K-O04 Public Authority")
+        if authority_source is None
+        else dict(authority_source.load_public_spec("K-O04"))
+    )
     matches = [
         case
         for case in public.get("cases", [])
@@ -921,6 +951,7 @@ def _issued_case_observation(
     selected_treatment: Mapping[str, object],
     case_id: str,
     host_execution_facts: Mapping[str, object],
+    authority_source: AuthoritySourceB | None = None,
 ) -> dict[str, object]:
     if not isinstance(session, sandbox.SandboxSession):
         raise _fail("Oracle comparison requires a SandboxSession")
@@ -933,13 +964,20 @@ def _issued_case_observation(
         issued.failure is not None
         or issued.channel_mode != "rpc"
         or identity is None
-        or identity.generation != "ghb-calibration-v2-g9"
+        or identity.generation
+        != (
+            G9
+            if authority_source is None
+            else authority_source.profile.generation
+        )
         or identity.case_id != case_id
         or issued.accepted_materialized_input_digest
         != materialized_input_digest
         or type(issued.result) is not dict
         or canonical_bytes(issued.result["accepted_case_payload"])
-        != canonical_bytes(_frozen_case_payload(case_id))
+        != canonical_bytes(
+            _frozen_case_payload(case_id, authority_source)
+        )
     ):
         raise _fail("K-O04 comparison execution provenance is invalid")
     return _host_observation(
@@ -953,9 +991,19 @@ def _validated_oracle(
     oracle_authority: Mapping[str, object],
     *,
     permit_conflict_delta: bool,
+    authority_source: AuthoritySourceB | None = None,
 ) -> tuple[dict[str, object], bool]:
     authority = _plain(oracle_authority)
-    frozen = _load_frozen(_FROZEN_ORACLE_PATH, "K-O04 Oracle authority")
+    frozen = (
+        _load_frozen(_FROZEN_ORACLE_PATH, "K-O04 Oracle authority")
+        if authority_source is None
+        else dict(authority_source.load_independent_oracle("K-O04"))
+    )
+    expected_generation = (
+        G9
+        if authority_source is None
+        else authority_source.profile.generation
+    )
     if type(authority) is not dict:
         raise _fail("K-O04 Oracle authority is not canonical data")
     expected_conflict = json.loads(canonical_bytes(frozen))
@@ -1000,7 +1048,7 @@ def _validated_oracle(
         }
         or authority["authority_kind"] != "independent_oracle"
         or authority["schema_version"] != 2
-        or authority["suite_generation"] != "ghb-calibration-v2-g9"
+        or authority["suite_generation"] != expected_generation
         or authority["task_id"] != "K-O04"
         or type(authority["vectors"]) is not list
     ):
@@ -1040,8 +1088,12 @@ def _pair_observations(
     selected_treatment: Mapping[str, object],
     public_host_execution_facts: Mapping[str, object],
     hidden_host_execution_facts: Mapping[str, object],
+    authority_source: AuthoritySourceB | None = None,
 ) -> tuple[dict[str, object], dict[str, object], dict[str, object]]:
-    treatment = _generation_local_treatment(selected_treatment)
+    treatment = _generation_local_treatment(
+        selected_treatment,
+        authority_source,
+    )
     public = _issued_case_observation(
         session=public_session,
         execution=public_execution,
@@ -1049,6 +1101,7 @@ def _pair_observations(
         selected_treatment=treatment,
         case_id="K-O04-positive",
         host_execution_facts=public_host_execution_facts,
+        authority_source=authority_source,
     )
     hidden = _issued_case_observation(
         session=hidden_session,
@@ -1057,6 +1110,7 @@ def _pair_observations(
         selected_treatment=treatment,
         case_id="K-O04-isomorphic",
         host_execution_facts=hidden_host_execution_facts,
+        authority_source=authority_source,
     )
     return treatment, public, hidden
 
@@ -1122,6 +1176,7 @@ def verify_k_o04_generalization(
     oracle_authority: Mapping[str, object],
     public_host_execution_facts: Mapping[str, object],
     hidden_host_execution_facts: Mapping[str, object],
+    authority_source: AuthoritySourceB | None = None,
 ) -> VerifiedOracleComparison:
     """Require one treatment to satisfy public and hidden frozen vectors."""
 
@@ -1135,10 +1190,12 @@ def verify_k_o04_generalization(
         selected_treatment=selected_treatment,
         public_host_execution_facts=public_host_execution_facts,
         hidden_host_execution_facts=hidden_host_execution_facts,
+        authority_source=authority_source,
     )
     authority, conflict_delta = _validated_oracle(
         oracle_authority,
         permit_conflict_delta=False,
+        authority_source=authority_source,
     )
     if conflict_delta:
         raise _fail("unexpected Oracle conflict delta")
@@ -1183,6 +1240,7 @@ def verify_k_o04_oracle_consistency(
     oracle_authority: Mapping[str, object],
     public_host_execution_facts: Mapping[str, object],
     hidden_host_execution_facts: Mapping[str, object],
+    authority_source: AuthoritySourceB | None = None,
 ) -> VerifiedOracleComparison:
     """Reject one property-level conflict after proving live provenance."""
 
@@ -1196,10 +1254,12 @@ def verify_k_o04_oracle_consistency(
         selected_treatment=selected_treatment,
         public_host_execution_facts=public_host_execution_facts,
         hidden_host_execution_facts=hidden_host_execution_facts,
+        authority_source=authority_source,
     )
     authority, conflict_delta = _validated_oracle(
         oracle_authority,
         permit_conflict_delta=True,
+        authority_source=authority_source,
     )
     has_conflict = _constraints_conflict(authority)
     if conflict_delta:

@@ -16,6 +16,7 @@ from typing import Iterator
 
 from calibration import _formal_records as records
 from calibration.generation import FormalNamespaceLimits, SuiteManifest
+from calibration.generation_execution_profile_v2 import G9
 from shared.canonical import CanonicalContractError, canonical_bytes
 
 
@@ -604,7 +605,29 @@ def _require_unsealed(handle: FormalRootHandle) -> None:
         )
 
 
-def _validate_business_size(role: str, size: int) -> None:
+def _namespace_limits_for_generation(
+    generation: str,
+) -> FormalNamespaceLimits:
+    return FormalNamespaceLimits.for_generation(generation)
+
+
+def _selected_generation(
+    handle: FormalRootHandle,
+    fallback: str = G9,
+) -> str:
+    return (
+        handle._manifest.generation
+        if handle._manifest is not None
+        else fallback
+    )
+
+
+def _validate_business_size(
+    role: str,
+    size: int,
+    *,
+    generation: str = G9,
+) -> None:
     if role not in records._BUSINESS_ROLES:
         raise records._formal_error(
             "invalid_formal_role",
@@ -615,7 +638,12 @@ def _validate_business_size(role: str, size: int) -> None:
             "invalid_formal_size",
             "invalid business size",
         )
-    if size > FormalNamespaceLimits().max_single_artifact_bytes:
+    if (
+        size
+        > _namespace_limits_for_generation(
+            generation
+        ).max_single_artifact_bytes
+    ):
         raise records._formal_error(
             "single_file_limit_exceeded",
             f"{role} exceeds max_single_artifact_bytes",
@@ -648,7 +676,11 @@ def _entry_metadata(
             "invalid_formal_entry",
             f"formal entry metadata is invalid: {name}",
         )
-    _validate_business_size(role, metadata.st_size)
+    _validate_business_size(
+        role,
+        metadata.st_size,
+        generation=_selected_generation(handle),
+    )
     return metadata
 
 
@@ -672,8 +704,14 @@ def _enforce_root_limits(
     *,
     prospective_size: int = 0,
     prospective_entries: int = 0,
+    prospective_generation: str | None = None,
 ) -> None:
-    limits = FormalNamespaceLimits()
+    limits = _namespace_limits_for_generation(
+        _selected_generation(
+            handle,
+            G9 if prospective_generation is None else prospective_generation,
+        )
+    )
     if usage.entry_count + prospective_entries > limits.max_root_entries:
         raise records._formal_error(
             "root_entry_limit_exceeded",
@@ -831,13 +869,18 @@ def _publish_direct_final_locked(
             "invalid_formal_value",
             "formal value is not canonical JSON",
         ) from error
-    _validate_business_size(intent.role, len(encoded))
+    _validate_business_size(
+        intent.role,
+        len(encoded),
+        generation=intent.generation,
+    )
     usage = _root_usage(handle)
     _enforce_root_limits(
         handle,
         usage,
         prospective_size=len(encoded),
         prospective_entries=1,
+        prospective_generation=intent.generation,
     )
 
     descriptor: int | None = None
@@ -881,7 +924,11 @@ def _publish_direct_final_locked(
             )
         _validate_handle_binding(handle)
         post_usage = _root_usage(handle)
-        _enforce_root_limits(handle, post_usage)
+        _enforce_root_limits(
+            handle,
+            post_usage,
+            prospective_generation=intent.generation,
+        )
         return stable.published
     except records.FormalGenerationError:
         if created:

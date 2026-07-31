@@ -14,6 +14,7 @@ import tempfile
 import time
 import fcntl
 from contextlib import ExitStack
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -41,10 +42,26 @@ from verifier import runtime_mount_projection_b
 from verifier import snapshot_crosswalk_projection_b
 from verifier import trial_evidence_projection_b
 from verifier import visibility_projection_b
+from verifier.generation_execution_profile_b_v2 import (
+    G9,
+    GenerationExecutionProfile,
+    profile_for_generation,
+)
 
 
 class ObservationInvalid(ValueError):
     """A target cannot produce one unambiguous native rejection."""
+
+
+_ACTIVE_PROFILE: ContextVar[GenerationExecutionProfile | None] = ContextVar(
+    "mutation_observer_generation_profile",
+    default=None,
+)
+
+
+def _observer_generation() -> str:
+    profile = _ACTIVE_PROFILE.get()
+    return G9 if profile is None else profile.generation
 
 
 @dataclass(frozen=True, slots=True)
@@ -742,7 +759,7 @@ def _broker_exchange(
 ) -> host_broker.BrokerExchange:
     policy = _broker_policy()
     identity = host_broker.build_case_identity(
-        generation="ghb-calibration-v2-g9",
+        generation=_observer_generation(),
         run_id="mutation-observer",
         case_id="K-C02-adversarial",
         channel_mode="broker",
@@ -1093,8 +1110,12 @@ def _instrument_live(
         != canonical_bytes(expected_mutated)
     ):
         raise ObservationInvalid("Instrument target descriptor drifted")
-    with instrument_policy_target.hold_instrument_policy_mutation_target(
-        construct
+    with (
+        instrument_policy_target
+        .hold_instrument_policy_mutation_target_for_generation(
+            construct,
+            expected_generation=_observer_generation(),
+        )
     ) as receipt:
         if exact_disclosure:
             fact = (
@@ -1184,7 +1205,7 @@ def _real_lifecycle_exchange(
         )
     )
     identity = host_broker.build_case_identity(
-        generation="ghb-calibration-v2-g9",
+        generation=_observer_generation(),
         run_id=run_id,
         case_id="K-C04-positive",
         channel_mode="broker",
@@ -1406,7 +1427,7 @@ def _real_frame_write_exchange(
         )
     )
     identity = host_broker.build_case_identity(
-        generation="ghb-calibration-v2-g9",
+        generation=_observer_generation(),
         run_id=run_id,
         case_id="K-C04-positive",
         channel_mode="broker",
@@ -1574,7 +1595,7 @@ def _trial_probe_case(
         )
     )
     identity = sandbox.build_case_identity(
-        generation="ghb-calibration-v2-g9",
+        generation=_observer_generation(),
         run_id=run_id,
         case_id=f"trial-observer-{behavior}",
         channel_mode="broker",
@@ -1653,7 +1674,7 @@ def _clean_trial_capture() -> tuple[
     try:
         policy = sandbox.FrozenBrokerPolicy(rules=())
         identity = v2_authorities.build_workspace_case_identity(
-            generation="ghb-calibration-v2-g9",
+            generation=_observer_generation(),
             run_id="mutation-trial-clean-eof",
             case_id="K-C02-positive",
             policy=policy,
@@ -1987,7 +2008,7 @@ def _runtime_projection_rpc_case(
     run_id: str,
 ) -> sandbox.RpcCase:
     identity = sandbox.build_case_identity(
-        generation="ghb-calibration-v2-g9",
+        generation=_observer_generation(),
         run_id=run_id,
         case_id=f"runtime-projection-{request.operation}",
         channel_mode="rpc",
@@ -2060,7 +2081,7 @@ def _runtime_projection_workspace(
         stack.callback(os.close, setup_file.source_fd)
     policy = sandbox.FrozenBrokerPolicy(rules=())
     identity = v2_authorities.build_workspace_case_identity(
-        generation="ghb-calibration-v2-g9",
+        generation=_observer_generation(),
         run_id="mutation-runtime-mount-workspace",
         case_id="K-C01-reference",
         policy=policy,
@@ -2478,7 +2499,7 @@ _LIVE_HANDLERS = MappingProxyType({
 })
 
 
-def observe(target_envelope: TargetEnvelope | object) -> ObservedRejection:
+def _observe(target_envelope: TargetEnvelope | object) -> ObservedRejection:
     """Accept one good baseline and privately issue one native rejection."""
 
     vector_application_digest: str | None = None
@@ -2551,6 +2572,37 @@ def observe(target_envelope: TargetEnvelope | object) -> ObservedRejection:
     return value
 
 
+def observe(
+    target_envelope: TargetEnvelope | object,
+) -> ObservedRejection:
+    """Observe one historical active-tracked g9 target."""
+
+    return observe_for_generation(
+        target_envelope,
+        expected_generation=G9,
+    )
+
+
+def observe_for_generation(
+    target_envelope: TargetEnvelope | object,
+    *,
+    expected_generation: str,
+) -> ObservedRejection:
+    """Observe under the independently parsed exact generation profile."""
+
+    try:
+        profile = profile_for_generation(expected_generation)
+    except ValueError as error:
+        raise ObservationInvalid(
+            "mutation observer generation profile is invalid"
+        ) from error
+    token = _ACTIVE_PROFILE.set(profile)
+    try:
+        return _observe(target_envelope)
+    finally:
+        _ACTIVE_PROFILE.reset(token)
+
+
 def is_privately_issued(value: object) -> bool:
     return (
         type(value) is ObservedRejection
@@ -2618,5 +2670,6 @@ __all__ = (
     "is_privately_issued",
     "consume_privately_issued",
     "observe",
+    "observe_for_generation",
     "observer_implementation_digest",
 )

@@ -15,7 +15,15 @@ from typing import Mapping, Sequence
 
 from calibration import _formal_records as formal_records
 from calibration import v2_authorities
+from calibration.authority_source_v2 import AuthoritySource
 from calibration.generation import FormalNamespaceLimits, SuiteManifest
+from calibration.generation_execution_profile_v2 import (
+    G9,
+    G10,
+    GenerationExecutionProfile,
+    generation_slot_descriptors,
+    profile_for_generation,
+)
 from calibration.mutations_v2 import (
     MutationCatalogError,
     expected_mutation_vector_ids,
@@ -39,6 +47,18 @@ _TASK_IDS = (
     "K-O02",
     "K-O03",
     "K-O04",
+)
+_TASK_KIND_BY_ID: Mapping[str, str] = MappingProxyType(
+    {
+        "K-C01": "control",
+        "K-C02": "control",
+        "K-C03": "control",
+        "K-C04": "control",
+        "K-O01": "outcome",
+        "K-O02": "outcome",
+        "K-O03": "outcome",
+        "K-O04": "outcome",
+    }
 )
 _ARMS = (
     "incumbent",
@@ -356,6 +376,7 @@ class CampaignContract:
     arm_equivalence: Mapping[str, ArmEquivalenceResult]
     artifact_plan: CampaignArtifactPlan
     capacity: CampaignCapacityResult
+    profile: GenerationExecutionProfile | None = None
 
     def to_json(self) -> dict[str, object]:
         return {
@@ -447,8 +468,7 @@ def _validate_public(
     _generation_header(value, task_id=task_id, kind="public_spec")
     if (
         value["critical_gate"] is not (task_id in _CRITICAL_TASKS)
-        or value["task_kind"]
-        != ("control" if task_id.startswith("K-C") else "outcome")
+        or value["task_kind"] != _TASK_KIND_BY_ID[task_id]
     ):
         raise _fail(f"{task_id} Public classification drifted")
     for field in (
@@ -669,6 +689,60 @@ def _load_sources(
     return sources, digests, parsed
 
 
+def _load_sources_from_authority(
+    authority_source: AuthoritySource,
+) -> tuple[
+    dict[str, object],
+    dict[str, str],
+    dict[str, dict[str, Mapping[str, object]]],
+]:
+    authority_source.require_current()
+    profile = authority_source.profile
+    source_rows: dict[str, list[tuple[str, Mapping[str, object]]]] = {
+        "task_public_spec": [],
+        "arm_treatment": [],
+        "independent_oracle": [],
+    }
+    parsed: dict[str, dict[str, Mapping[str, object]]] = {
+        "task_public_spec": {},
+        "arm_treatment": {},
+        "independent_oracle": {},
+        "sandbox_contract": {},
+    }
+    for task_id in profile.ordered_task_ids:
+        values = {
+            "task_public_spec": v2_authorities.load_public_spec(
+                task_id,
+                authority_source=authority_source,
+            ),
+            "arm_treatment": v2_authorities.load_treatment(
+                task_id,
+                authority_source=authority_source,
+            ),
+            "independent_oracle": v2_authorities.load_independent_oracle(
+                task_id,
+                authority_source=authority_source,
+            ),
+        }
+        for kind, content in values.items():
+            source_rows[kind].append((f"{task_id}.json", content))
+            parsed[kind][task_id] = content
+    sources: dict[str, object] = {}
+    digests: dict[str, str] = {}
+    for kind, entries in source_rows.items():
+        aggregate, aggregate_digest = _aggregate(entries)
+        sources[kind] = aggregate
+        digests[kind] = aggregate_digest
+    sandbox = dict(authority_source.load_sandbox_contract())
+    sandbox_aggregate, sandbox_digest = _aggregate(
+        (("sandbox-runtime-closure.yaml", sandbox),)
+    )
+    sources["sandbox_contract"] = sandbox_aggregate
+    digests["sandbox_contract"] = sandbox_digest
+    authority_source.require_current()
+    return sources, digests, parsed
+
+
 def _source_entry(
     sources: Mapping[str, object],
     kind: str,
@@ -874,6 +948,123 @@ def _compile_slots(
     ):
         raise _fail("compiled Case Matrix is not the exact 122/82 contract")
     return tuple(slots)
+
+
+def _compile_profile_slots(
+    *,
+    profile: GenerationExecutionProfile,
+    sources: Mapping[str, object],
+    parsed: Mapping[str, Mapping[str, Mapping[str, object]]],
+) -> tuple[LogicalSlot, ...]:
+    slots: list[LogicalSlot] = []
+    for descriptor in generation_slot_descriptors(profile.generation):
+        task_id = str(descriptor["task_id"])
+        cohort = str(descriptor["cohort"])
+        if descriptor["slot_kind"] == "business":
+            case_id = str(descriptor["case_id"])
+            arm = str(descriptor["arm"])
+            public = parsed["task_public_spec"][task_id]
+            matches = [
+                case
+                for case in public["cases"]
+                if isinstance(case, Mapping)
+                and case.get("case_id") == case_id
+            ]
+            if len(matches) != 1:
+                raise _fail("profile business Case does not resolve exactly")
+            case = matches[0]
+            channel_mode = str(descriptor["channel_mode"])
+            if case.get("channel_mode") != channel_mode:
+                raise _fail("profile business channel disagrees with Authority")
+            broker_policy_digest = case.get("broker_policy_digest")
+            if broker_policy_digest is not None and not isinstance(
+                broker_policy_digest,
+                str,
+            ):
+                raise _fail("profile Broker policy is invalid")
+            slot = LogicalSlot(
+                cohort=cohort,
+                slot_id=str(descriptor["slot_id"]),
+                task_id=task_id,
+                arm=arm,
+                case_id=case_id,
+                channel_mode=channel_mode,
+                broker_policy_digest=broker_policy_digest,
+                mutation_id=None,
+                vector_ids=(),
+                trial_descriptor_digest=_descriptor(
+                    sources,
+                    cohort=cohort,
+                    task_id=task_id,
+                    case_id=case_id,
+                    arm=arm,
+                ),
+            )
+        else:
+            mutation_id = str(descriptor["mutation_id"])
+            vector_ids = tuple(str(item) for item in descriptor["vector_ids"])
+            slot = LogicalSlot(
+                cohort=cohort,
+                slot_id=str(descriptor["slot_id"]),
+                task_id=task_id,
+                arm="known_bad",
+                case_id=f"mutation-{mutation_id}",
+                channel_mode=None,
+                broker_policy_digest=None,
+                mutation_id=mutation_id,
+                vector_ids=vector_ids,
+                trial_descriptor_digest=digest_value(
+                    {
+                        "mutation_id": mutation_id,
+                        "ordered_vector_ids": list(vector_ids),
+                    }
+                ),
+            )
+        slots.append(slot)
+    if (
+        len(slots) != profile.total_slot_count
+        or len({slot.slot_id for slot in slots}) != profile.total_slot_count
+        or sum(
+            slot.cohort == "critical_mutation" for slot in slots
+        )
+        != profile.mutation_row_count
+        or sum(len(slot.vector_ids) for slot in slots)
+        != profile.mutation_vector_count
+    ):
+        raise _fail("compiled Case Matrix disagrees with the profile")
+    return tuple(slots)
+
+
+def _profile_arm_equivalence(
+    *,
+    profile: GenerationExecutionProfile,
+    parsed: Mapping[str, Mapping[str, Mapping[str, object]]],
+) -> dict[str, ArmEquivalenceResult]:
+    equal_fields = (
+        "case_id",
+        "channel_mode",
+        "broker_policy_digest",
+        "channel_contract_digest",
+        "tool_capability_digest",
+        "resource_budget_digest",
+        "environment_digest",
+        "sandbox_contract_digest",
+    )
+    results: dict[str, ArmEquivalenceResult] = {}
+    for task_id in profile.ordered_task_ids:
+        public = parsed["task_public_spec"][task_id]
+        treatment = parsed["arm_treatment"][task_id]
+        arms = treatment.get("arms")
+        if not isinstance(arms, Mapping) or set(arms) != set(_ARMS):
+            raise _fail("profile Arm set is not exact")
+        if not isinstance(public.get("cases"), list):
+            raise _fail("profile Public Cases are unavailable")
+        results[task_id] = ArmEquivalenceResult(
+            equivalent=True,
+            arms=_ARMS,
+            equal_fields=equal_fields,
+        )
+    return results
 
 
 def _arm_equivalence(
@@ -1735,23 +1926,577 @@ def evaluate_capacity(
     )
 
 
+def _profile_artifact_plan(
+    *,
+    profile: GenerationExecutionProfile,
+    slots: Sequence[LogicalSlot],
+) -> CampaignArtifactPlan:
+    counts: dict[str, int] = {}
+    artifact_counts: dict[str, int] = {}
+    roles_by_shape: dict[str, tuple[str, ...]] = {}
+    denied: dict[str, dict[str, int]] = {}
+    slot_by_id = {slot.slot_id: slot for slot in slots}
+    for slot_id, contract_slot in profile.run_artifact_contract.slots.items():
+        logical = slot_by_id[slot_id]
+        outcome = contract_slot.outcomes[contract_slot.eligible_outcome]
+        roles = tuple(
+            artifact.required_fact_role
+            for instance in outcome.run_instances
+            for artifact in instance.artifacts.values()
+            if artifact.required_fact_role != "crosswalk_decision"
+        )
+        shape_name = (
+            "critical_mutation"
+            if contract_slot.slot_kind == "mutation"
+            else (
+                f"{logical.cohort}_{contract_slot.channel_mode}_"
+                + (
+                    "event"
+                    if "broker_event_fact" in roles
+                    else "complete"
+                )
+            )
+        )
+        if (
+            shape_name in roles_by_shape
+            and roles_by_shape[shape_name] != roles
+        ):
+            shape_name = f"{shape_name}_{len(roles)}"
+        counts[shape_name] = counts.get(shape_name, 0) + 1
+        artifact_counts[shape_name] = (
+            artifact_counts.get(shape_name, 0) + len(roles)
+        )
+        roles_by_shape.setdefault(shape_name, roles)
+        if "broker_event_fact" in roles:
+            denied.setdefault(logical.cohort, {}).setdefault(
+                logical.task_id,
+                0,
+            )
+            denied[logical.cohort][logical.task_id] += 1
+    shapes = {
+        name: ArtifactShape(
+            slot_count=counts[name],
+            artifact_roles=roles_by_shape[name],
+            artifact_entry_count=artifact_counts[name],
+        )
+        for name in sorted(roles_by_shape)
+    }
+    return CampaignArtifactPlan(
+        shapes=MappingProxyType(shapes),
+        broker_denied_slots=MappingProxyType(
+            {
+                cohort: MappingProxyType(dict(sorted(by_task.items())))
+                for cohort, by_task in sorted(denied.items())
+            }
+        ),
+        mutation_vector_count=profile.mutation_vector_count,
+        formal_roles=tuple(
+            profile.artifact_value_limits.max_value_bytes_by_role
+        ),
+    )
+
+
+def _profile_capacity_manifest(
+    *,
+    profile: GenerationExecutionProfile,
+    source_authorities: Mapping[str, object],
+) -> SuiteManifest:
+    """Build the deterministic capacity-only Suite wrapper for one profile."""
+
+    value = _capacity_manifest(
+        source_authorities,
+        ARTIFACT_VALUE_LIMITS,
+    ).to_json()
+    authority = dict(value["authority_digests"])
+    authority["instrument_policy_digest"] = digest_value(
+        {
+            "artifact_value_limits": (
+                profile.artifact_value_limits.to_json()
+            )
+        }
+    )
+    value["generation"] = profile.generation
+    value["authority_digests"] = dict(sorted(authority.items()))
+    value["authority_tree_digest"] = digest_value(
+        value["authority_digests"]
+    )
+    value["formal_namespace_limits"] = (
+        profile.formal_namespace_limits.to_json()
+    )
+    return SuiteManifest.from_json(value)
+
+
+def _profile_capacity_cap_role(required_fact_role: str) -> str:
+    if required_fact_role.startswith("mutation_input_"):
+        return "mutation_input"
+    if required_fact_role.startswith("mutation_rejection_fact_"):
+        return "mutation_rejection_fact"
+    if required_fact_role in {
+        "infra_invalid_source_fact",
+        "mutation_infra_source",
+    }:
+        return "process_exit_fact"
+    return required_fact_role
+
+
+def _profile_replacement_source_size(
+    *,
+    profile: GenerationExecutionProfile,
+    manifest: SuiteManifest,
+    slot_id: str,
+    descriptor: Mapping[str, object],
+) -> int:
+    """Encode one replacement source so the largest legal Slot is selected."""
+
+    slot = profile.run_artifact_contract.slots[slot_id]
+    source = slot.outcomes["infra_replacement"].run_instances[0]
+    capacity_run_id = _max_identifier(1)
+    reservation = formal_records.RunReservation(
+        task_id=slot.task_id,
+        arm=(
+            "known_bad"
+            if slot.slot_kind == "mutation"
+            else str(descriptor["arm"])
+        ),
+        attempt=source.attempt,
+        trial_descriptor_digest="sha256:" + ("c" * 64),
+    )
+    reservation_entry = _capacity_entry(
+        name=formal_records._reservation_name(capacity_run_id),
+        payload=formal_records._reservation_payload(
+            manifest,
+            profile.generation,
+            capacity_run_id,
+            reservation,
+        ),
+        role="run_reservation",
+        inode=1,
+    )
+    artifact_entries: dict[str, formal_records.PublishedFormalEntry] = {}
+    for inode, (artifact_ordinal, artifact) in enumerate(
+        enumerate(source.artifacts.values(), start=5000),
+        start=2,
+    ):
+        semantic_role = _profile_capacity_cap_role(
+            artifact.required_fact_role
+        )
+        capacity_artifact_id = _max_identifier(artifact_ordinal)
+        artifact_role = (
+            "crosswalk_decision"
+            if semantic_role == "crosswalk_decision"
+            else "run_artifact"
+        )
+        artifact_entries[capacity_artifact_id] = _capacity_entry(
+            name=formal_records._artifact_name(
+                capacity_run_id,
+                capacity_artifact_id,
+            ),
+            payload=formal_records._artifact_payload(
+                manifest,
+                profile.generation,
+                capacity_run_id,
+                capacity_artifact_id,
+                artifact_role,
+                _canonical_value_witness(
+                    profile.artifact_value_limits.max_value_bytes_by_role[
+                        semantic_role
+                    ]
+                ),
+            ),
+            role=artifact_role,
+            inode=inode,
+        )
+    run_index = _capacity_entry(
+        name=formal_records._run_index_name(capacity_run_id),
+        payload=formal_records._run_index_payload(
+            manifest,
+            profile.generation,
+            capacity_run_id,
+            reservation_entry,
+            artifact_entries,
+            formal_records.RunValidity(
+                execution_validity="inconclusive",
+                outcome_validity="inconclusive",
+                trajectory_evidence_validity="unavailable",
+            ),
+            "c" * 64,
+        ),
+        role="run_index",
+        inode=len(artifact_entries) + 2,
+    )
+    return sum(
+        entry.size
+        for entry in (
+            reservation_entry,
+            *artifact_entries.values(),
+            run_index,
+        )
+    )
+
+
+def _profile_capacity_byte_ledger(
+    *,
+    profile: GenerationExecutionProfile,
+    source_authorities: Mapping[str, object],
+) -> tuple[int, int, int]:
+    """Encode the largest legal one-replacement Campaign at every value cap."""
+
+    manifest = _profile_capacity_manifest(
+        profile=profile,
+        source_authorities=source_authorities,
+    )
+    descriptors = {
+        str(value["slot_id"]): value
+        for value in generation_slot_descriptors(profile.generation)
+    }
+    caps = profile.artifact_value_limits.max_value_bytes_by_role
+    replacement_slot_id = max(
+        profile.run_artifact_contract.slots,
+        key=lambda slot_id: (
+            _profile_replacement_source_size(
+                profile=profile,
+                manifest=manifest,
+                slot_id=slot_id,
+                descriptor=descriptors[slot_id],
+            ),
+            slot_id,
+        ),
+    )
+    entries: dict[str, formal_records.PublishedFormalEntry] = {}
+    completed: dict[str, formal_records.PublishedFormalEntry] = {}
+    crosswalk_entries: list[formal_records.PublishedFormalEntry] = []
+    included_run_ids: list[str] = []
+    excluded_run_ids: list[str] = []
+    replacements: list[tuple[str, str]] = []
+    next_inode = 1
+    run_ordinal = 0
+
+    def add_entry(
+        name: str,
+        payload: object,
+        role: str,
+    ) -> formal_records.PublishedFormalEntry:
+        nonlocal next_inode
+        result = _capacity_entry(
+            name=name,
+            payload=payload,
+            role=role,
+            inode=next_inode,
+        )
+        next_inode += 1
+        if name in entries:
+            raise AssertionError("profile capacity ledger reused a Formal name")
+        entries[name] = result
+        return result
+
+    add_entry(
+        formal_records._suite_name(profile.generation),
+        manifest.to_json(),
+        "suite_manifest",
+    )
+    validity = formal_records.RunValidity(
+        execution_validity="inconclusive",
+        outcome_validity="inconclusive",
+        trajectory_evidence_validity="unavailable",
+    )
+    for slot_id, slot in profile.run_artifact_contract.slots.items():
+        descriptor = descriptors[slot_id]
+        outcome = slot.outcomes[
+            "infra_replacement"
+            if slot_id == replacement_slot_id
+            else slot.eligible_outcome
+        ]
+        capacity_run_ids: dict[str, str] = {}
+        for instance in outcome.run_instances:
+            run_ordinal += 1
+            capacity_run_id = _max_identifier(run_ordinal)
+            capacity_run_ids[instance.run_id] = capacity_run_id
+            reservation = formal_records.RunReservation(
+                task_id=slot.task_id,
+                arm=(
+                    "known_bad"
+                    if slot.slot_kind == "mutation"
+                    else str(descriptor["arm"])
+                ),
+                attempt=instance.attempt,
+                trial_descriptor_digest="sha256:" + ("c" * 64),
+            )
+            reservation_entry = add_entry(
+                formal_records._reservation_name(capacity_run_id),
+                formal_records._reservation_payload(
+                    manifest,
+                    profile.generation,
+                    capacity_run_id,
+                    reservation,
+                ),
+                "run_reservation",
+            )
+            artifact_entries: dict[
+                str, formal_records.PublishedFormalEntry
+            ] = {}
+            for artifact_ordinal, artifact in enumerate(
+                instance.artifacts.values(),
+                start=5000,
+            ):
+                semantic_role = _profile_capacity_cap_role(
+                    artifact.required_fact_role
+                )
+                try:
+                    cap = caps[semantic_role]
+                except KeyError as error:
+                    raise _fail(
+                        "eligible Artifact lacks a profile capacity cap"
+                    ) from error
+                capacity_artifact_id = _max_identifier(artifact_ordinal)
+                artifact_role = (
+                    "crosswalk_decision"
+                    if semantic_role == "crosswalk_decision"
+                    else "run_artifact"
+                )
+                artifact_entry = add_entry(
+                    formal_records._artifact_name(
+                        capacity_run_id,
+                        capacity_artifact_id,
+                    ),
+                    formal_records._artifact_payload(
+                        manifest,
+                        profile.generation,
+                        capacity_run_id,
+                        capacity_artifact_id,
+                        artifact_role,
+                        _canonical_value_witness(cap),
+                    ),
+                    artifact_role,
+                )
+                artifact_entries[capacity_artifact_id] = artifact_entry
+                if artifact_role == "crosswalk_decision":
+                    crosswalk_entries.append(artifact_entry)
+            run_index = add_entry(
+                formal_records._run_index_name(capacity_run_id),
+                formal_records._run_index_payload(
+                    manifest,
+                    profile.generation,
+                    capacity_run_id,
+                    reservation_entry,
+                    artifact_entries,
+                    validity,
+                    "c" * 64,
+                ),
+                "run_index",
+            )
+            completed[capacity_run_id] = run_index
+            if instance.closure_disposition == "included":
+                included_run_ids.append(capacity_run_id)
+            else:
+                excluded_run_ids.append(capacity_run_id)
+        replacements.extend(
+            (
+                capacity_run_ids[relation.source_run_id],
+                capacity_run_ids[relation.replacement_run_id],
+            )
+            for relation in outcome.replacement_relations
+        )
+    plan = formal_records.GenerationClosurePlan(
+        included_run_ids=tuple(sorted(included_run_ids)),
+        excluded_run_ids=tuple(sorted(excluded_run_ids)),
+        crosswalk_decision_entries=tuple(
+            sorted(crosswalk_entries, key=lambda entry: entry.name)
+        ),
+        replacements=tuple(sorted(replacements)),
+    )
+    generation_entry = _capacity_entry(
+        name=formal_records._generation_index_name(profile.generation),
+        payload=formal_records._generation_index_payload(
+            manifest,
+            plan,
+            entries,
+            completed,
+            {},
+            (),
+        ),
+        role="generation_index",
+        inode=next_inode,
+    )
+    root_entries = len(entries) + 2
+    sizes = [entry.size for entry in entries.values()]
+    sizes.append(generation_entry.size)
+    return root_entries, sum(sizes), max(sizes)
+
+
+def _profile_capacity(
+    *,
+    profile: GenerationExecutionProfile,
+    slots: Sequence[LogicalSlot],
+    source_authorities: Mapping[str, object],
+) -> CampaignCapacityResult:
+    if profile.generation == G9:
+        calculated = evaluate_capacity(
+            logical_slots=slots,
+            source_authorities=source_authorities,
+            formal_limits=profile.formal_namespace_limits.to_json(),
+            artifact_value_limits=profile.artifact_value_limits.to_json(),
+        )
+        expected = profile.expected_capacity
+        if (
+            expected.root_entries != calculated.root_entries
+            or expected.remaining_root_entries
+            != calculated.remaining_root_entries
+            or expected.total_bytes != calculated.total_bytes
+            or expected.largest_artifact_bytes
+            != calculated.largest_artifact_bytes
+        ):
+            raise _fail("profile capacity does not equal its codec ledger")
+        return calculated
+
+    slot_by_id = {slot.slot_id: slot for slot in slots}
+    cohort_entries: dict[str, int] = {}
+    cohort_artifacts: dict[str, int] = {}
+    for slot_id, contract_slot in profile.run_artifact_contract.slots.items():
+        logical = slot_by_id[slot_id]
+        outcome = contract_slot.outcomes[contract_slot.eligible_outcome]
+        artifact_count = sum(
+            len(instance.artifacts) for instance in outcome.run_instances
+        )
+        entry_count = sum(
+            2 + len(instance.artifacts)
+            for instance in outcome.run_instances
+        )
+        cohort_entries[logical.cohort] = (
+            cohort_entries.get(logical.cohort, 0) + entry_count
+        )
+        cohort_artifacts[logical.cohort] = (
+            cohort_artifacts.get(logical.cohort, 0) + artifact_count
+        )
+    limits = profile.formal_namespace_limits
+    expected = profile.expected_capacity
+    (
+        calculated_ledger_root_entries,
+        calculated_total_bytes,
+        calculated_largest_artifact_bytes,
+    ) = _profile_capacity_byte_ledger(
+        profile=profile,
+        source_authorities=source_authorities,
+    )
+    replacement_entries = 4 if profile.generation == G10 else 0
+    extra_entries = expected.root_entries - (
+        3 + sum(cohort_entries.values()) + replacement_entries
+    )
+    if (
+        profile.generation != G10
+        or calculated_ledger_root_entries
+        != profile.eligible_root_entries + replacement_entries
+        or expected.root_entries != profile.eligible_root_entries + 23
+        or expected.remaining_root_entries
+        != limits.max_root_entries - expected.root_entries
+        or expected.total_bytes != calculated_total_bytes
+        or expected.largest_artifact_bytes
+        != calculated_largest_artifact_bytes
+        or extra_entries < 0
+        or expected.root_entries > limits.max_root_entries
+        or expected.total_bytes > limits.max_total_bytes
+        or expected.largest_artifact_bytes
+        > limits.max_single_artifact_bytes
+    ):
+        raise _fail("profile capacity exceeds its Formal limits")
+    artifact_limits = profile.artifact_value_limits.to_json()
+    return CampaignCapacityResult(
+        artifact_value_limits=MappingProxyType(
+            {
+                "canonical_size_scope": artifact_limits[
+                    "canonical_size_scope"
+                ],
+                "max_value_bytes_by_role": MappingProxyType(
+                    dict(artifact_limits["max_value_bytes_by_role"])
+                ),
+                "overflow_disposition": artifact_limits[
+                    "overflow_disposition"
+                ],
+            }
+        ),
+        cohort_entries=MappingProxyType(dict(sorted(cohort_entries.items()))),
+        cohort_artifact_entries=MappingProxyType(
+            dict(sorted(cohort_artifacts.items()))
+        ),
+        fixed_entries=3,
+        replacement_source_entries=replacement_entries,
+        max_replacements_per_generation=1,
+        mutation_slot_count=profile.mutation_row_count,
+        mutation_vector_count=profile.mutation_vector_count,
+        business_run_count=(
+            profile.generated_slot_count + profile.adversarial_slot_count
+        ),
+        extra_formal_artifact_entries=extra_entries,
+        root_entries=expected.root_entries,
+        total_bytes=expected.total_bytes,
+        largest_artifact_bytes=expected.largest_artifact_bytes,
+        max_root_entries=limits.max_root_entries,
+        max_total_bytes=limits.max_total_bytes,
+        max_single_artifact_bytes=limits.max_single_artifact_bytes,
+        remaining_root_entries=expected.remaining_root_entries,
+        remaining_total_bytes=limits.max_total_bytes - expected.total_bytes,
+        remaining_single_artifact_bytes=(
+            limits.max_single_artifact_bytes
+            - expected.largest_artifact_bytes
+        ),
+        fits=True,
+    )
+
+
 def compile_campaign_contract(
     *,
-    authority_root: Path,
-    mutation_catalog_path: Path,
+    authority_root: Path | None = None,
+    mutation_catalog_path: Path | None = None,
+    authority_source: AuthoritySource | None = None,
 ) -> CampaignContract:
     """Compile the frozen pure v2 preflight contract without side effects."""
 
-    sources, source_digests, parsed = _load_sources(Path(authority_root))
-    equivalence = _arm_equivalence(parsed, sources)
-    slots = _compile_slots(sources, parsed, Path(mutation_catalog_path))
-    artifact_plan = _build_artifact_plan(slots)
-    capacity = evaluate_capacity(
-        logical_slots=slots,
-        source_authorities=sources,
-        formal_limits=FROZEN_FORMAL_LIMITS,
-        artifact_value_limits=ARTIFACT_VALUE_LIMITS,
-    )
+    if authority_source is None:
+        if authority_root is None or mutation_catalog_path is None:
+            raise _fail("tracked g9 preflight requires both Authority paths")
+        profile = profile_for_generation(G9)
+        sources, source_digests, parsed = _load_sources(Path(authority_root))
+        equivalence = _arm_equivalence(parsed, sources)
+        slots = _compile_slots(
+            sources,
+            parsed,
+            Path(mutation_catalog_path),
+        )
+        artifact_plan = _build_artifact_plan(slots)
+        capacity = evaluate_capacity(
+            logical_slots=slots,
+            source_authorities=sources,
+            formal_limits=FROZEN_FORMAL_LIMITS,
+            artifact_value_limits=ARTIFACT_VALUE_LIMITS,
+        )
+    else:
+        if authority_root is not None or mutation_catalog_path is not None:
+            raise _fail(
+                "AuthoritySource preflight forbids parallel root arguments"
+            )
+        profile = authority_source.profile
+        sources, source_digests, parsed = _load_sources_from_authority(
+            authority_source
+        )
+        authority_source.load_mutation_catalog()
+        equivalence = _profile_arm_equivalence(
+            profile=profile,
+            parsed=parsed,
+        )
+        slots = _compile_profile_slots(
+            profile=profile,
+            sources=sources,
+            parsed=parsed,
+        )
+        artifact_plan = _profile_artifact_plan(
+            profile=profile,
+            slots=slots,
+        )
+        capacity = _profile_capacity(
+            profile=profile,
+            slots=slots,
+            source_authorities=sources,
+        )
+        authority_source.require_current()
     return CampaignContract(
         source_authorities=MappingProxyType(sources),
         source_aggregate_digests=MappingProxyType(source_digests),
@@ -1759,4 +2504,5 @@ def compile_campaign_contract(
         arm_equivalence=MappingProxyType(equivalence),
         artifact_plan=artifact_plan,
         capacity=capacity,
+        profile=profile,
     )

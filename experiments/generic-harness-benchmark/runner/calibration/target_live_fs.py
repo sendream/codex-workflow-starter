@@ -19,7 +19,22 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Literal
 
-from calibration import evidence, sandbox, snapshot, v2_authorities
+from calibration import (
+    evidence,
+    runtime_closure as runtime_closure_contract,
+    sandbox,
+    snapshot,
+    v2_authorities,
+)
+from calibration.authority_source_v2 import (
+    AuthoritySource,
+    bind_runtime_projection,
+)
+from calibration.generation_execution_profile_v2 import (
+    G9,
+    GenerationExecutionProfile,
+    profile_for_generation,
+)
 from calibration.runtime_closure import (
     RuntimeClosureError,
     validate_runtime_closure,
@@ -28,7 +43,6 @@ from shared.canonical import digest_value
 
 
 _CLOSURE_NAME = "sandbox-runtime-closure.yaml"
-_GENERATION = "ghb-calibration-v2-g9"
 _RUN_ID_PREFIX = "task10m-live"
 _ISSUED_SANDBOX: dict[int, "LiveSandboxTarget"] = {}
 _ISSUED_SNAPSHOT: dict[int, "LiveWorkspaceSnapshotTarget"] = {}
@@ -120,11 +134,36 @@ def live_construct_support() -> Mapping[str, str]:
     return _SUPPORT
 
 
-def _load_closure(v2_root: Path) -> Mapping[str, object]:
+def _load_closure(
+    v2_root: Path,
+    authority_source: AuthoritySource | None = None,
+) -> Mapping[str, object]:
     path = Path(v2_root) / _CLOSURE_NAME
     try:
-        return validate_runtime_closure(path)
-    except (OSError, ValueError, RuntimeClosureError) as error:
+        if authority_source is None:
+            return validate_runtime_closure(path)
+        expected_root = (
+            authority_source.root.resolve() / "calibration" / "v2"
+        )
+        if Path(v2_root).resolve() != expected_root:
+            raise LiveTargetError(
+                "live target Authority root does not match its source"
+            )
+        authority_source.require_current()
+        value = dict(authority_source.load_sandbox_contract())
+        active = runtime_closure_contract._ACTIVE_RUNTIME_PROJECTION.get()
+        if active is None:
+            runtime_closure_contract._validate_against_host(value)
+            selected = value
+        else:
+            selected = bind_runtime_projection(value, active)
+        authority_source.require_current()
+        return selected
+    except (
+        OSError,
+        ValueError,
+        RuntimeClosureError,
+    ) as error:
         raise LiveTargetError(
             "sandbox Runtime Closure is unavailable or invalid"
         ) from error
@@ -142,9 +181,13 @@ def _build_rpc_case(
     request: sandbox.CaseRequest,
     *,
     context_nonce: str,
+    profile: GenerationExecutionProfile | None = None,
 ) -> sandbox.RpcCase:
+    selected_profile = (
+        profile_for_generation(G9) if profile is None else profile
+    )
     identity = sandbox.build_case_identity(
-        generation=_GENERATION,
+        generation=selected_profile.generation,
         run_id=f"{_RUN_ID_PREFIX}-{context_nonce}",
         case_id=f"live-{request.operation}-{context_nonce}",
         channel_mode="rpc",
@@ -306,15 +349,25 @@ def hold_live_sandbox_target(
     v2_root: Path,
     *,
     probe: _SandboxProbe = "counter",
+    authority_source: AuthoritySource | None = None,
 ) -> Iterator[LiveSandboxTarget]:
     """Run and hold one fresh production Candidate namespace."""
 
-    closure = _load_closure(v2_root)
+    closure = _load_closure(v2_root, authority_source)
+    profile = (
+        profile_for_generation(G9)
+        if authority_source is None
+        else authority_source.profile
+    )
     context_nonce = uuid.uuid4().hex
     receipt: LiveSandboxTarget | None = None
     with contextlib.ExitStack() as stack:
         request = _request_for_probe(probe, stack)
-        case = _build_rpc_case(request, context_nonce=context_nonce)
+        case = _build_rpc_case(
+            request,
+            context_nonce=context_nonce,
+            profile=profile,
+        )
         session = stack.enter_context(sandbox.fresh_case(case, closure))
         execution = session.run()
         if not session.namespace_alive or session.workspace_root_fd < 0:
@@ -340,14 +393,21 @@ def hold_live_workspace_snapshot(
     *,
     destination: Path,
     workspace_setup: Callable[[int], None] | None = None,
+    authority_source: AuthoritySource | None = None,
 ) -> Iterator[LiveWorkspaceSnapshotTarget]:
     """Capture and hold an exact pending Snapshot from a live root FD."""
 
-    closure = _load_closure(v2_root)
+    closure = _load_closure(v2_root, authority_source)
+    profile = (
+        profile_for_generation(G9)
+        if authority_source is None
+        else authority_source.profile
+    )
     context_nonce = uuid.uuid4().hex
     case = _build_rpc_case(
         sandbox.CaseRequest(operation="counter"),
         context_nonce=context_nonce,
+        profile=profile,
     )
     receipt: LiveWorkspaceSnapshotTarget | None = None
     deferred_error: Exception | None = None

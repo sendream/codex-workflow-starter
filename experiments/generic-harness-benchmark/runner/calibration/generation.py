@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import stat
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping
@@ -13,6 +14,13 @@ from shared.canonical import (
     CanonicalContractError,
     digest_file_with_identity,
     digest_value,
+)
+
+from .generation_execution_profile_v2 import (
+    G9 as _PROFILE_G9,
+    G10 as _PROFILE_G10,
+    generation_execution_profile_value,
+    parse_generation_execution_profile,
 )
 
 
@@ -53,6 +61,7 @@ _FORMAL_AUTHORITY_PROFILES = MappingProxyType(
         "ghb-calibration-v2-g3": _FORMAL_V2_AUTHORITY_FIELDS,
         "ghb-calibration-v2-g8": _FORMAL_V2_AUTHORITY_FIELDS,
         "ghb-calibration-v2-g9": _FORMAL_V2_AUTHORITY_FIELDS,
+        "ghb-calibration-v2-g10": _FORMAL_V2_AUTHORITY_FIELDS,
     }
 )
 
@@ -108,6 +117,16 @@ I2_REVIEW_RECORD_FIELDS = frozenset(
 _MAX_ROOT_ENTRIES = 1024
 _MAX_TOTAL_BYTES = 268435456
 _MAX_SINGLE_ARTIFACT_BYTES = 4194304
+_PROFILE_GENERATION_BY_MANIFEST_GENERATION = MappingProxyType(
+    {
+        "ghb-calibration-v2": _PROFILE_G9,
+        "ghb-calibration-v2-g2": _PROFILE_G9,
+        "ghb-calibration-v2-g3": _PROFILE_G9,
+        "ghb-calibration-v2-g8": _PROFILE_G9,
+        "ghb-calibration-v2-g9": _PROFILE_G9,
+        "ghb-calibration-v2-g10": _PROFILE_G10,
+    }
+)
 
 
 class FormalGenerationError(ValueError):
@@ -154,6 +173,23 @@ def _require_generation(value: object) -> str:
             "generation must be a calibration generation identifier"
         )
     return value
+
+
+@lru_cache(maxsize=6)
+def _formal_limits_for_generation(generation: str) -> Mapping[str, int]:
+    try:
+        profile_generation = _PROFILE_GENERATION_BY_MANIFEST_GENERATION[
+            generation
+        ]
+    except KeyError as exc:
+        raise FormalGenerationError(
+            f"no generation execution profile is registered for {generation}"
+        ) from exc
+    profile = parse_generation_execution_profile(
+        generation_execution_profile_value(profile_generation),
+        expected_generation=profile_generation,
+    )
+    return MappingProxyType(profile.formal_namespace_limits.to_json())
 
 
 def _require_commit(value: object, label: str) -> str:
@@ -226,20 +262,25 @@ class FormalNamespaceLimits:
             self.max_total_bytes,
             self.max_single_artifact_bytes,
         )
-        expected = (
-            _MAX_ROOT_ENTRIES,
-            _MAX_TOTAL_BYTES,
-            _MAX_SINGLE_ARTIFACT_BYTES,
+        allowed = (
+            (
+                _MAX_ROOT_ENTRIES,
+                _MAX_TOTAL_BYTES,
+                _MAX_SINGLE_ARTIFACT_BYTES,
+            ),
+            (1536, 536870912, 4194304),
         )
-        if any(type(item) is not int for item in actual) or actual != expected:
+        if any(type(item) is not int for item in actual) or actual not in allowed:
             raise FormalGenerationError(
-                "formal_namespace_limits must equal the frozen v2 limits"
+                "formal_namespace_limits must equal a frozen profile"
             )
 
     @classmethod
     def from_json(
         cls,
         value: Mapping[str, object],
+        *,
+        expected_generation: str = _PROFILE_G9,
     ) -> FormalNamespaceLimits:
         if not isinstance(value, Mapping):
             raise FormalGenerationError(
@@ -250,12 +291,26 @@ class FormalNamespaceLimits:
             FORMAL_NAMESPACE_LIMIT_FIELDS,
             "formal_namespace_limits",
         )
-        return cls(
+        result = cls(
             max_root_entries=value["max_root_entries"],  # type: ignore[arg-type]
             max_total_bytes=value["max_total_bytes"],  # type: ignore[arg-type]
             max_single_artifact_bytes=value[  # type: ignore[arg-type]
                 "max_single_artifact_bytes"
             ],
+        )
+        if result.to_json() != _formal_limits_for_generation(
+            expected_generation
+        ):
+            raise FormalGenerationError(
+                "formal_namespace_limits do not match the generation profile"
+            )
+        return result
+
+    @classmethod
+    def for_generation(cls, generation: str) -> FormalNamespaceLimits:
+        return cls.from_json(
+            _formal_limits_for_generation(generation),
+            expected_generation=generation,
         )
 
     def to_json(self) -> dict[str, int]:
@@ -359,6 +414,12 @@ class SuiteManifest:
             raise FormalGenerationError(
                 "formal_namespace_limits must be FormalNamespaceLimits"
             )
+        if self.formal_namespace_limits.to_json() != _formal_limits_for_generation(
+            selected_generation
+        ):
+            raise FormalGenerationError(
+                "formal_namespace_limits do not match the generation profile"
+            )
         object.__setattr__(
             self,
             "authority_digests",
@@ -370,12 +431,14 @@ class SuiteManifest:
         if not isinstance(value, Mapping):
             raise FormalGenerationError("Suite Manifest must be an object")
         _require_exact_keys(value, SUITE_MANIFEST_FIELDS, "Suite Manifest")
+        generation = _require_generation(value["generation"])
         limits = FormalNamespaceLimits.from_json(
-            value["formal_namespace_limits"]  # type: ignore[arg-type]
+            value["formal_namespace_limits"],  # type: ignore[arg-type]
+            expected_generation=generation,
         )
         return cls(
             manifest_version=value["manifest_version"],  # type: ignore[arg-type]
-            generation=value["generation"],  # type: ignore[arg-type]
+            generation=generation,
             authority_tree_digest=value["authority_tree_digest"],  # type: ignore[arg-type]
             authority_digests=value["authority_digests"],  # type: ignore[arg-type]
             runtime_closure_digest=value["runtime_closure_digest"],  # type: ignore[arg-type]
@@ -537,7 +600,9 @@ def build_suite_manifest(
         bwrap_digest=bwrap_digest,
         python_executable_path=python_executable_path,
         python_executable_digest=python_executable_digest,
-        formal_namespace_limits=FormalNamespaceLimits(),
+        formal_namespace_limits=FormalNamespaceLimits.for_generation(
+            selected_generation
+        ),
     )
 
 

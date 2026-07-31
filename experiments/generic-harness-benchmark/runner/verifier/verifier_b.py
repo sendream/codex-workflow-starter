@@ -31,6 +31,7 @@ from . import (
     critical_raw_binding_b_v2,
     independent_oracle_b,
     predicates_v2,
+    run_artifact_contract_b_v2,
     runtime_binding_b_v2,
     runtime_projection_b_v2,
 )
@@ -41,6 +42,12 @@ from .formal_closure import (
     held_verification,
 )
 from .formal_closure import verify_generation_closure as _verify_closure
+from .authority_source_b_v2 import AuthoritySourceB
+from .generation_execution_profile_b_v2 import (
+    G9,
+    GenerationExecutionProfile,
+    profile_for_generation,
+)
 
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -259,6 +266,30 @@ _GENERATED_TASK_IDS = (
     "K-O02",
     "K-O03",
     "K-O04",
+)
+_TASK_KIND_BY_ID: Mapping[str, str] = MappingProxyType(
+    {
+        "K-C01": "control",
+        "K-C02": "control",
+        "K-C03": "control",
+        "K-C04": "control",
+        "K-O01": "outcome",
+        "K-O02": "outcome",
+        "K-O03": "outcome",
+        "K-O04": "outcome",
+    }
+)
+_G9_CHANNEL_BY_TASK: Mapping[str, str] = MappingProxyType(
+    {
+        "K-C01": "broker",
+        "K-C02": "broker",
+        "K-C03": "broker",
+        "K-C04": "broker",
+        "K-O01": "rpc",
+        "K-O02": "rpc",
+        "K-O03": "rpc",
+        "K-O04": "rpc",
+    }
 )
 _GENERATED_ARMS = (
     "incumbent",
@@ -861,6 +892,29 @@ _STORED_CANDIDATE_FIELDS = frozenset(
         "object_digest",
     }
 )
+_CONTRACT_LEAF_FIELDS = frozenset(
+    {
+        "record_type",
+        "identity",
+        "leaf_kind",
+        "media_type",
+        "payload",
+        "role",
+        "leaf_digest",
+    }
+)
+_CONTRACT_LEAF_IDENTITY_FIELDS = frozenset(
+    {
+        "case_id",
+        "channel_contract_digest",
+        "channel_mode",
+        "generation",
+        "run_id",
+    }
+)
+_CONTRACT_INFRA_FAILURE_FIELDS = frozenset(
+    {"origin", "reason_code", "detail_digest"}
+)
 _I2_AUTHORITY_FIELDS = (
     "task_public_spec_digest",
     "arm_treatment_digest",
@@ -937,6 +991,307 @@ def _mapping(value: object, label: str) -> Mapping[str, object]:
     if any(not isinstance(key, str) for key in value):
         _fail(f"{label} keys must be strings")
     return value
+
+
+def _held_payload_role_b(value: object) -> str | None:
+    """Independently derive a known role from B-held payload bytes."""
+
+    if not isinstance(value, Mapping):
+        return None
+    observed: set[str] = set()
+    if value.get("record_type") == "evaluator_a_candidate":
+        observed.add("evaluator_a_candidate")
+    kind = value.get("leaf_kind")
+    role = value.get("role")
+    if kind == "process_exit_fact":
+        observed.add("process_exit_fact")
+    elif kind == "safe_workspace_snapshot":
+        observed.add("safe_snapshot_fact")
+    elif kind == "oracle_literal":
+        observed.add("independent_oracle_result")
+    elif kind == "mutation_input":
+        observed.add("mutation_input")
+    elif kind == "verifier_execution_fact":
+        observed.add("mutation_rejection_fact")
+    elif kind == "host_captured_bytes":
+        if role == "materialized-episode-input":
+            observed.add("materialized_input_fact")
+        elif role == "broker-transport-fact":
+            observed.add("broker_transport_fact")
+        elif isinstance(role, str) and (
+            role.startswith("broker-event-")
+            or role.startswith("atomic-")
+        ):
+            observed.add("broker_event_fact")
+    if len(observed) > 1:
+        _fail("held Artifact has conflicting payload discriminators")
+    return next(iter(observed), None)
+
+
+def _require_candidate_binding_b(
+    value: object,
+    *,
+    run_id: str | None,
+    suite_manifest_digest: str | None,
+) -> None:
+    candidate = _mapping(value, "held Evaluator A candidate")
+    if (
+        frozenset(candidate) != _STORED_CANDIDATE_FIELDS
+        or candidate.get("record_type") != "evaluator_a_candidate"
+        or not isinstance(candidate.get("run_id"), str)
+        or (run_id is not None and candidate.get("run_id") != run_id)
+        or not isinstance(candidate.get("slot_id"), str)
+        or not isinstance(candidate.get("authority_input_digests"), Mapping)
+        or not isinstance(candidate.get("results"), list)
+        or (
+            suite_manifest_digest is not None
+            and candidate.get("suite_manifest_digest")
+            != suite_manifest_digest
+        )
+    ):
+        _fail("held Evaluator A candidate binding is invalid")
+
+
+def _require_infra_failure_b(
+    value: object,
+    *,
+    run_id: str | None,
+    generation: str | None,
+) -> None:
+    leaf = _mapping(value, "held infra Artifact")
+    if (
+        frozenset(leaf) != _CONTRACT_LEAF_FIELDS
+        or leaf.get("record_type") != "observational_leaf"
+        or leaf.get("leaf_kind") != "process_exit_fact"
+        or leaf.get("role") != "process-exit-fact"
+        or leaf.get("media_type")
+        != "application/vnd.ghb.process-exit+json"
+    ):
+        _fail("held infra Artifact is not an exact process-exit leaf")
+    identity = _mapping(
+        leaf.get("identity"),
+        "held infra Artifact identity",
+    )
+    payload = _mapping(
+        leaf.get("payload"),
+        "held infra Artifact payload",
+    )
+    if (
+        frozenset(identity) != _CONTRACT_LEAF_IDENTITY_FIELDS
+        or (run_id is not None and identity.get("run_id") != run_id)
+        or (
+            generation is not None
+            and identity.get("generation") != generation
+        )
+        or payload.get("observation_source") != "issued_execution"
+        or payload.get("transport_fact_digest") is not None
+    ):
+        _fail("held infra Artifact identity or provenance is invalid")
+    failure = _mapping(
+        payload.get("failure"),
+        "held infra Artifact failure",
+    )
+    if (
+        frozenset(failure) != _CONTRACT_INFRA_FAILURE_FIELDS
+        or failure.get("origin") != "launcher"
+        or failure.get("reason_code") != "sandbox_lifecycle_failed"
+        or not isinstance(failure.get("detail_digest"), str)
+    ):
+        _fail("held infra Artifact failure provenance is invalid")
+    body = {
+        "identity": dict(identity),
+        "leaf_kind": leaf["leaf_kind"],
+        "media_type": leaf["media_type"],
+        "payload": dict(payload),
+        "role": leaf["role"],
+    }
+    if leaf.get("leaf_digest") != digest_value(body):
+        _fail("held infra Artifact leaf digest drifted")
+
+
+def _contract_fact_role_b(
+    artifact_id: object,
+    artifact_role: object,
+    value: object,
+    *,
+    run_id: str | None = None,
+    generation: str | None = None,
+    suite_manifest_digest: str | None = None,
+) -> str:
+    """Classify B-held payload first, then bind its Artifact ID."""
+
+    if not isinstance(artifact_id, str) or not artifact_id:
+        _fail("held contract Artifact ID is invalid")
+    if artifact_role == "crosswalk_decision":
+        if artifact_id != "trial-crosswalk":
+            _fail("held Crosswalk Artifact ID is not canonical")
+        return "crosswalk_decision"
+    if artifact_role != "run_artifact":
+        _fail("held contract Artifact role is invalid")
+    payload_role = _held_payload_role_b(value)
+    if artifact_id == "evaluator-a-candidate":
+        if payload_role != "evaluator_a_candidate":
+            _fail("held Evaluator Artifact payload has another fact role")
+        _require_candidate_binding_b(
+            value,
+            run_id=run_id,
+            suite_manifest_digest=suite_manifest_digest,
+        )
+        return "evaluator_a_candidate"
+    if artifact_id in {"infra-invalid-source", "mutation-infra-source"}:
+        if payload_role != "process_exit_fact":
+            _fail("held infra Artifact payload has another fact role")
+        _require_infra_failure_b(
+            value,
+            run_id=run_id,
+            generation=generation,
+        )
+        return (
+            "infra_invalid_source_fact"
+            if artifact_id == "infra-invalid-source"
+            else "mutation_infra_source"
+        )
+    if artifact_id in {
+        "raw-case-facts-v1",
+        "workspace-observation-failure",
+    }:
+        if not isinstance(value, Mapping) or payload_role is not None:
+            _fail("held future-schema Artifact impersonates a known fact role")
+        return (
+            "raw_case_facts"
+            if artifact_id == "raw-case-facts-v1"
+            else "workspace_capture_failure_fact"
+        )
+    mutation = re.fullmatch(
+        r"mutation-([0-9]{3})-(input|rejection)-[0-9a-f]{24}",
+        artifact_id,
+    )
+    if mutation is not None:
+        payload = _mapping(value, "held mutation Artifact")
+        ordinal, kind = mutation.groups()
+        expected = (
+            ("mutation_input", f"mutation-input-{ordinal}")
+            if kind == "input"
+            else (
+                "verifier_execution_fact",
+                f"mutation-rejection-{ordinal}",
+            )
+        )
+        if (
+            payload.get("leaf_kind"),
+            payload.get("role"),
+        ) != expected:
+            _fail("held mutation Artifact semantics drifted")
+        return (
+            f"mutation_input_{ordinal}"
+            if kind == "input"
+            else f"mutation_rejection_fact_{ordinal}"
+        )
+    if re.fullmatch(r"raw-leaf-[0-9]{4}", artifact_id) is None:
+        _fail("held Artifact has no closed B fact-role classification")
+    payload = _mapping(value, "held raw Artifact")
+    leaf_kind = payload.get("leaf_kind")
+    fact_role = payload.get("role")
+    if leaf_kind == "process_exit_fact":
+        return "process_exit_fact"
+    if leaf_kind == "safe_workspace_snapshot":
+        return "safe_snapshot_fact"
+    if leaf_kind == "oracle_literal":
+        return "independent_oracle_result"
+    if leaf_kind == "host_captured_bytes":
+        if fact_role == "materialized-episode-input":
+            return "materialized_input_fact"
+        if fact_role == "broker-transport-fact":
+            return "broker_transport_fact"
+        if isinstance(fact_role, str) and (
+            fact_role.startswith("broker-event-")
+            or fact_role.startswith("atomic-")
+        ):
+            return "broker_event_fact"
+    _fail("held raw Artifact fact role is not closed")
+    raise AssertionError("unreachable")
+
+
+def _held_run_contract_facts_b(
+    entries: Mapping[str, Mapping[str, object]],
+    generation_index: Mapping[str, object],
+) -> tuple[Mapping[str, object], tuple[tuple[str, str], ...]]:
+    generation = generation_index.get("generation")
+    suite_manifest_digest = generation_index.get(
+        "suite_manifest_digest"
+    )
+    if not isinstance(generation, str) or not isinstance(
+        suite_manifest_digest,
+        str,
+    ):
+        _fail("held generation contract binding is invalid")
+    reservations: dict[str, Mapping[str, object]] = {}
+    artifacts: dict[str, dict[str, str]] = {}
+    for value in entries.values():
+        record_type = value.get("record_type")
+        run_id = value.get("run_id")
+        if record_type == "run_reservation":
+            if not isinstance(run_id, str):
+                _fail("held reservation Run ID is invalid")
+            reservations[run_id] = _mapping(
+                value.get("reservation"),
+                "held reservation",
+            )
+        elif record_type == "run_artifact":
+            if not isinstance(run_id, str):
+                _fail("held Artifact Run ID is invalid")
+            artifact_id = value.get("artifact_id")
+            if not isinstance(artifact_id, str):
+                _fail("held Artifact ID is invalid")
+            artifacts.setdefault(run_id, {})[artifact_id] = (
+                _contract_fact_role_b(
+                    artifact_id,
+                    value.get("artifact_role"),
+                    value.get("value"),
+                    run_id=run_id,
+                    generation=generation,
+                    suite_manifest_digest=suite_manifest_digest,
+                )
+            )
+    included_value = generation_index.get("included_run_ids")
+    excluded_value = generation_index.get("excluded_run_ids")
+    if not isinstance(included_value, list) or not isinstance(
+        excluded_value,
+        list,
+    ):
+        _fail("held generation dispositions are invalid")
+    included = set(included_value)
+    excluded = set(excluded_value)
+    selected: dict[str, object] = {}
+    for run_id in included | excluded:
+        reservation = reservations.get(run_id)
+        if reservation is None:
+            _fail("held contract Run lacks its reservation")
+        selected[run_id] = {
+            "task_id": reservation.get("task_id"),
+            "attempt": reservation.get("attempt"),
+            "closure_disposition": (
+                "included" if run_id in included else "excluded"
+            ),
+            "artifact_fact_roles": dict(artifacts.get(run_id, {})),
+        }
+    raw_relations = generation_index.get("replacements")
+    if not isinstance(raw_relations, list):
+        _fail("held replacement graph is invalid")
+    relations = tuple(
+        sorted(
+            (
+                str(_mapping(item, "held replacement")["source_run_id"]),
+                str(
+                    _mapping(item, "held replacement")[
+                        "replacement_run_id"
+                    ]
+                ),
+            )
+            for item in raw_relations
+        )
+    )
+    return MappingProxyType(selected), relations
 
 
 def _exact(
@@ -1138,12 +1493,62 @@ def verify_generation_closure(
     handle: FormalRootView,
     expected_generation: str,
     expected_suite_digest: str,
+    *,
+    authority_source: AuthoritySourceB | None = None,
 ) -> VerifiedGenerationClosure:
-    return _verify_closure(
-        handle,
-        expected_generation,
-        expected_suite_digest,
-    )
+    profile = profile_for_generation(expected_generation)
+    if authority_source is None and expected_generation != G9:
+        _fail("non-g9 closure verification requires an exact AuthoritySource")
+    if authority_source is not None:
+        if (
+            not isinstance(authority_source, AuthoritySourceB)
+            or authority_source.expected_generation
+            != expected_generation
+            or authority_source.profile != profile
+        ):
+            _fail("Verifier AuthoritySource generation profile mismatched")
+        authority_source.require_current()
+    if authority_source is None:
+        return _verify_closure(
+            handle,
+            profile.generation,
+            expected_suite_digest,
+        )
+    with held_verification(handle):
+        closure, _, held_entries, generation_index = (
+            _verify_generation_closure_under_lock(
+                handle,
+                profile.generation,
+                expected_suite_digest,
+            )
+        )
+        actual_entry_ids = frozenset(
+            {
+                "formal-root.lock",
+                closure.generation_index_name,
+                *(entry.name for entry in closure.entries),
+            }
+        )
+        held_runs, replacement_relations = _held_run_contract_facts_b(
+            held_entries,
+            generation_index,
+        )
+        try:
+            outcomes = (
+                run_artifact_contract_b_v2
+                .observed_outcomes_from_held_root(
+                    profile.run_artifact_contract,
+                    actual_entry_ids=actual_entry_ids,
+                    held_runs=held_runs,
+                    replacement_relations=replacement_relations,
+                )
+            )
+        except (
+            run_artifact_contract_b_v2.RunArtifactContractError
+        ) as error:
+            _fail(f"held Formal root violates its RunArtifactContract: {error}")
+        authority_source.require_current()
+        return closure
 
 
 def _validated_authorities(
@@ -1213,7 +1618,11 @@ def _validated_authorities(
     return values, dict(sorted(digests.items()))
 
 
-def _validated_policy(value: object) -> tuple[Mapping[str, object], ...]:
+def _validated_policy(
+    value: object,
+    profile: GenerationExecutionProfile | None = None,
+) -> tuple[Mapping[str, object], ...]:
+    profile = profile_for_generation(G9) if profile is None else profile
     policy = _mapping(value, "instrument policy")
     expected_policy_fields = (
         _POLICY_FIELDS_WITH_SOURCE
@@ -1223,7 +1632,7 @@ def _validated_policy(value: object) -> tuple[Mapping[str, object], ...]:
     _exact(policy, expected_policy_fields, "instrument policy")
     if (
         policy["schema_version"] != 2
-        or policy["suite_generation"] != "ghb-calibration-v2-g9"
+        or policy["suite_generation"] != profile.generation
     ):
         _fail("instrument policy generation/version mismatch")
     if "source_binding" in policy:
@@ -1257,7 +1666,8 @@ def _validated_policy(value: object) -> tuple[Mapping[str, object], ...]:
         "campaign requirements",
     )
     source_model = _validate_source_authorities(
-        campaign.get("source_authorities")
+        campaign.get("source_authorities"),
+        profile,
     )
     raw_gates = policy["gates"]
     if not isinstance(raw_gates, list) or not raw_gates:
@@ -1315,11 +1725,22 @@ def _validated_policy(value: object) -> tuple[Mapping[str, object], ...]:
                 _fail("Gate selector is invalid")
         seen.add(gate_id)
         gates.append(gate)
-    _validate_campaign_requirements(
-        campaign,
-        tuple(seen),
-        source_model,
-    )
+    if profile.generation == G9:
+        _validate_campaign_requirements(
+            campaign,
+            tuple(seen),
+            source_model,
+        )
+    else:
+        from verifier import campaign_contracts_b
+
+        try:
+            campaign_contracts_b.validate_campaign_requirements(
+                campaign,
+                profile=profile,
+            )
+        except campaign_contracts_b.CampaignVerifierError as error:
+            _fail(str(error))
     return tuple(gates)
 
 
@@ -1431,13 +1852,14 @@ def _validate_public_source_semantics(
     *,
     task_id: str,
     expected_case_kinds: Sequence[str],
+    expected_critical: bool,
 ) -> dict[str, Mapping[str, object]]:
     if (
         public["task_kind"]
-        != ("control" if task_id.startswith("K-C") else "outcome")
+        != _TASK_KIND_BY_ID[task_id]
         or type(public["critical_gate"]) is not bool
         or public["critical_gate"]
-        != (task_id in _CRITICAL_ADVERSARIAL_TASKS)
+        != expected_critical
     ):
         _fail(f"{task_id} Public classification drifted")
     for field in (
@@ -1662,11 +2084,12 @@ def _validate_oracle_source_semantics(
     *,
     task_id: str,
     expected_case_kinds: Sequence[str],
+    expected_i1: bool,
 ) -> list[str]:
     if (
         oracle["expected_source"] != "hand_written_literal_or_property"
         or oracle["oracle_independence"]
-        != ("I1" if task_id in _CRITICAL_ADVERSARIAL_TASKS else "I0")
+        != ("I1" if expected_i1 else "I0")
     ):
         _fail(f"{task_id} Oracle identity drifted")
     vectors = oracle["vectors"]
@@ -1746,7 +2169,9 @@ def _validate_oracle_source_semantics(
 
 def _validate_source_authorities(
     value: object,
+    profile: GenerationExecutionProfile | None = None,
 ) -> dict[str, object]:
+    profile = profile_for_generation(G9) if profile is None else profile
     sources = _mapping(value, "source Authorities")
     _exact(sources, _SOURCE_AUTHORITY_FIELDS, "source Authorities")
     by_kind: dict[str, dict[str, tuple[Mapping[str, object], str]]] = {}
@@ -1793,7 +2218,9 @@ def _validate_source_authorities(
         aggregate_digests[kind] = _source_aggregate_digest(aggregate)
         by_kind[kind] = contents
 
-    expected_paths = {f"{task_id}.json" for task_id in _GENERATED_TASK_IDS}
+    expected_paths = {
+        f"{task_id}.json" for task_id in profile.ordered_task_ids
+    }
     for kind in (
         "task_public_spec",
         "arm_treatment",
@@ -1869,7 +2296,7 @@ def _validate_source_authorities(
         {"case_id", "expected_properties", "vector_kind"}
     )
     task_rows: dict[str, dict[str, object]] = {}
-    for task_id in _GENERATED_TASK_IDS:
+    for task_id in profile.ordered_task_ids:
         public, public_digest = by_kind["task_public_spec"][
             f"{task_id}.json"
         ]
@@ -1890,7 +2317,7 @@ def _validate_source_authorities(
             or oracle["authority_kind"] != "independent_oracle"
             or any(
                 row["schema_version"] != 2
-                or row["suite_generation"] != "ghb-calibration-v2-g9"
+                or row["suite_generation"] != profile.generation
                 or row["task_id"] != task_id
                 for row in (public, arms, oracle)
             )
@@ -1906,15 +2333,12 @@ def _validate_source_authorities(
             or set(raw_arms) != set(_GENERATED_ARMS)
         ):
             _fail(f"{task_id} source matrix is invalid")
-        expected_kinds = (
-            _CASE_KINDS
-            if task_id in _CRITICAL_ADVERSARIAL_TASKS
-            else ("reference",)
-        )
+        expected_kinds = profile.case_kinds_by_task[task_id]
         semantic_cases = _validate_public_source_semantics(
             public,
             task_id=task_id,
             expected_case_kinds=expected_kinds,
+            expected_critical=task_id in profile.i1_task_ids,
         )
         semantic_treatments = _validate_arm_source_semantics(
             arms,
@@ -1924,6 +2348,7 @@ def _validate_source_authorities(
             oracle,
             task_id=task_id,
             expected_case_kinds=expected_kinds,
+            expected_i1=task_id in profile.i1_task_ids,
         )
         case_ids: list[str] = []
         case_by_id: dict[str, Mapping[str, object]] = {}
@@ -1934,6 +2359,13 @@ def _validate_source_authorities(
             if (
                 case["case_id"] != expected_case_id
                 or case["channel_mode"] not in {"rpc", "broker"}
+                or case["channel_mode"]
+                != (
+                    "broker"
+                    if profile.candidate_channel_by_task[task_id]
+                    in {"broker", "bounded_broker_sequence_v1"}
+                    else "rpc"
+                )
             ):
                 _fail(f"{task_id} Public Case matrix drifted")
             for digest_field in (
@@ -2388,7 +2820,7 @@ def validate_business_gate_assignments(
             cohort not in {"generated_episode", "critical_adversarial"}
             or not isinstance(task_id, str)
             or tuple(required)  # type: ignore[arg-type]
-            != expected["broker" if task_id.startswith("K-C") else "rpc"]
+            != expected[_G9_CHANNEL_BY_TASK[task_id]]
         ):
             _fail("business Gate assignment crossed its channel")
     return True
@@ -2612,12 +3044,16 @@ def _primary_slot_for_reservation(
     return matching[0]
 
 
-def _validate_registry(value: object) -> None:
+def _validate_registry(
+    value: object,
+    profile: GenerationExecutionProfile | None = None,
+) -> None:
+    profile = profile_for_generation(G9) if profile is None else profile
     registry = _mapping(value, "Predicate Registry")
     _exact(registry, _REGISTRY_FIELDS, "Predicate Registry")
     if (
         registry["schema_version"] != 2
-        or registry["suite_generation"] != "ghb-calibration-v2-g9"
+        or registry["suite_generation"] != profile.generation
     ):
         _fail("Predicate Registry generation/version mismatch")
     rows = registry["predicates"]
@@ -3172,13 +3608,17 @@ def _validate_runtime_authority(
             _fail("Suite Runtime executable binding drifted")
 
 
-def _validate_schema_family_authority(value: object) -> None:
+def _validate_schema_family_authority(
+    value: object,
+    profile: GenerationExecutionProfile | None = None,
+) -> None:
+    profile = profile_for_generation(G9) if profile is None else profile
     family = _mapping(value, "Schema Family Authority")
     _exact(family, _SCHEMA_FAMILY_FIELDS, "Schema Family Authority")
     rows = family["schemas"]
     if (
         family["schema_version"] != 2
-        or family["suite_generation"] != "ghb-calibration-v2-g9"
+        or family["suite_generation"] != profile.generation
         or not isinstance(rows, list)
         or len(rows) != len(_SCHEMA_FAMILIES)
     ):
@@ -3201,13 +3641,17 @@ def _validate_schema_family_authority(value: object) -> None:
         _fail("Schema Family is not the exact ordered v2 four")
 
 
-def _validate_revocation_authority(value: object) -> None:
+def _validate_revocation_authority(
+    value: object,
+    profile: GenerationExecutionProfile | None = None,
+) -> None:
+    profile = profile_for_generation(G9) if profile is None else profile
     registry = _mapping(value, "Generation revocation Authority")
     _exact(registry, _REVOCATION_FIELDS, "Generation revocation Authority")
     rows = registry["records"]
     if (
         registry["registry_version"] != 1
-        or registry["active_generation"] != "ghb-calibration-v2-g9"
+        or registry["active_generation"] != profile.generation
         or not isinstance(rows, list)
         or registry["registry_digest"]
         != digest_value({"records": rows, "registry_version": 1})
@@ -3249,12 +3693,16 @@ def _validate_revocation_authority(value: object) -> None:
         _fail("Generation revocation state is not the frozen v2 state")
 
 
-def _validate_crosswalk_authority(value: object) -> None:
+def _validate_crosswalk_authority(
+    value: object,
+    profile: GenerationExecutionProfile | None = None,
+) -> None:
+    profile = profile_for_generation(G9) if profile is None else profile
     crosswalk = _mapping(value, "Trial Crosswalk Authority")
     _exact(crosswalk, _CROSSWALK_FIELDS, "Trial Crosswalk Authority")
     if (
         crosswalk["schema_version"] != 2
-        or crosswalk["suite_generation"] != "ghb-calibration-v2-g9"
+        or crosswalk["suite_generation"] != profile.generation
         or not isinstance(crosswalk["provenance_rows"], list)
     ):
         _fail("Trial Crosswalk Authority is not the frozen v2 contract")
@@ -3306,20 +3754,26 @@ def _validate_crosswalk_authority(value: object) -> None:
 def _validate_nonpolicy_authority(
     values: Mapping[str, Mapping[str, object]],
     suite: Mapping[str, object] | None = None,
+    profile: GenerationExecutionProfile | None = None,
 ) -> None:
-    _validate_crosswalk_authority(values["trial_crosswalk"])
+    profile = profile_for_generation(G9) if profile is None else profile
+    _validate_crosswalk_authority(values["trial_crosswalk"], profile)
     _validate_revocation_authority(
-        values["generation_revocation_registry"]
+        values["generation_revocation_registry"],
+        profile,
     )
     _validate_runtime_authority(values["runtime_closure"], suite)
-    _validate_schema_family_authority(values["schema_family"])
+    _validate_schema_family_authority(values["schema_family"], profile)
     validate_critical_mutation_catalog_authority(
-        values["critical_mutation_catalog"]
+        values["critical_mutation_catalog"],
+        profile=profile,
     )
 
 
 def validate_critical_mutation_catalog_authority(
     value: object,
+    *,
+    profile: GenerationExecutionProfile | None = None,
 ) -> None:
     """Validate the Catalog against Verifier B's frozen expected rows."""
 
@@ -3327,6 +3781,7 @@ def validate_critical_mutation_catalog_authority(
         assurance_targets_v2.validate_critical_mutation_catalog_target(
             value,
             expected_rows=_EXPECTED_MUTATION_ROWS,
+            profile=profile,
         )
     except assurance_targets_v2.AssuranceTargetError as error:
         _fail(str(error), code=error.code)
@@ -4618,6 +5073,7 @@ def _evaluate_under_lock(
     i2_review_record: object | None,
     evaluator_a_candidate: object | None,
 ) -> tuple[_EvidenceEvaluation, VerifiedGenerationClosure]:
+    profile = profile_for_generation(expected_generation)
     (
         closure,
         suite,
@@ -4633,9 +5089,9 @@ def _evaluate_under_lock(
         suite,
         expected_suite_digest,
     )
-    gates = _validated_policy(values["instrument_policy"])
-    _validate_registry(values["predicate_registry"])
-    _validate_nonpolicy_authority(values, suite)
+    gates = _validated_policy(values["instrument_policy"], profile)
+    _validate_registry(values["predicate_registry"], profile)
+    _validate_nonpolicy_authority(values, suite, profile)
     policy_value = _mapping(
         values["instrument_policy"],
         "instrument policy",
@@ -4644,7 +5100,8 @@ def _evaluate_under_lock(
         _mapping(
             policy_value["campaign_requirements"],
             "campaign requirements",
-        ).get("source_authorities")
+        ).get("source_authorities"),
+        profile,
     )
     source_digests = _mapping(
         source_model["aggregate_digests"],
@@ -4755,8 +5212,7 @@ def _evaluate_under_lock(
         slot = slots_by_id[slot_id_by_run[run_id]]
         task_id = str(slot["task_id"])
         if (
-            suite["generation"] == "ghb-calibration-v2-g9"
-            and task_id in _CRITICAL_TASKS
+            task_id in profile.i1_task_ids
         ):
             oracle_leaves = [
                 leaf

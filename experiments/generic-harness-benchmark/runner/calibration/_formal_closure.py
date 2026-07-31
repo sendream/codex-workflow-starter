@@ -3,30 +3,76 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Mapping, Sequence
 
 from calibration import _formal_io as formal_io
 from calibration import _formal_records as records
+from calibration import run_artifact_contract_v2
+from calibration.authority_source_v2 import AuthoritySource
 from calibration.generation import (
     FormalGenerationError,
     SuiteManifest,
 )
-from shared.canonical import canonical_bytes
+from calibration.generation_execution_profile_v2 import (
+    G9,
+    generation_execution_profile_value,
+    parse_generation_execution_profile,
+    profile_for_generation,
+)
+from shared.canonical import canonical_bytes, digest_value
 
 
-_SEMANTIC_VALUE_CAPS = {
-    "process_exit_fact": 65_536,
-    "materialized_input_fact": 131_072,
-    "safe_snapshot_fact": 1_048_576,
-    "independent_oracle_result": 131_072,
-    "evaluator_a_candidate": 524_288,
-    "broker_transport_fact": 65_536,
-    "broker_event_fact": 65_536,
-    "mutation_input": 262_144,
-    "mutation_rejection_fact": 262_144,
-    "crosswalk_decision": 16_384,
-}
+_EVALUATOR_CANDIDATE_FIELDS = frozenset(
+    {
+        "record_type",
+        "run_id",
+        "slot_id",
+        "trial_descriptor_digest",
+        "suite_manifest_digest",
+        "instrument_policy_digest",
+        "authority_tree_digest",
+        "authority_input_digests",
+        "results",
+        "evaluator_a_implementation_digest",
+        "object_digest",
+    }
+)
+_OBSERVATIONAL_LEAF_FIELDS = frozenset(
+    {
+        "record_type",
+        "identity",
+        "leaf_kind",
+        "media_type",
+        "payload",
+        "role",
+        "leaf_digest",
+    }
+)
+_OBSERVATIONAL_IDENTITY_FIELDS = frozenset(
+    {
+        "case_id",
+        "channel_contract_digest",
+        "channel_mode",
+        "generation",
+        "run_id",
+    }
+)
+_INFRA_FAILURE_FIELDS = frozenset(
+    {"origin", "reason_code", "detail_digest"}
+)
+
+
+@lru_cache(maxsize=2)
+def _artifact_value_limits_for_generation(
+    generation: str,
+) -> dict[str, object]:
+    profile = parse_generation_execution_profile(
+        generation_execution_profile_value(generation),
+        expected_generation=generation,
+    )
+    return profile.artifact_value_limits.to_json()
 
 
 def _semantic_value_role(artifact_role: str, value: object) -> str:
@@ -55,13 +101,281 @@ def _semantic_value_role(artifact_role: str, value: object) -> str:
     return "evaluator_a_candidate"
 
 
+def _recognized_payload_role(value: object) -> str | None:
+    """Derive a known fact role only from one held payload."""
+
+    if not isinstance(value, Mapping):
+        return None
+    roles: set[str] = set()
+    if value.get("record_type") == "evaluator_a_candidate":
+        roles.add("evaluator_a_candidate")
+    leaf_kind = value.get("leaf_kind")
+    leaf_role = value.get("role")
+    if leaf_kind == "process_exit_fact":
+        roles.add("process_exit_fact")
+    elif leaf_kind == "safe_workspace_snapshot":
+        roles.add("safe_snapshot_fact")
+    elif leaf_kind == "oracle_literal":
+        roles.add("independent_oracle_result")
+    elif leaf_kind == "mutation_input":
+        roles.add("mutation_input")
+    elif leaf_kind == "verifier_execution_fact":
+        roles.add("mutation_rejection_fact")
+    elif leaf_kind == "host_captured_bytes":
+        if leaf_role == "materialized-episode-input":
+            roles.add("materialized_input_fact")
+        elif leaf_role == "broker-transport-fact":
+            roles.add("broker_transport_fact")
+        elif isinstance(leaf_role, str) and (
+            leaf_role.startswith("broker-event-")
+            or leaf_role.startswith("atomic-")
+        ):
+            roles.add("broker_event_fact")
+    if len(roles) > 1:
+        raise records._formal_error(
+            "run_artifact_contract_mismatch",
+            "held Artifact payload has conflicting fact discriminators",
+        )
+    return next(iter(roles), None)
+
+
+def _require_evaluator_candidate_shape(
+    value: object,
+    *,
+    run_id: str | None,
+    suite_manifest_digest: str | None,
+) -> None:
+    if (
+        not isinstance(value, Mapping)
+        or frozenset(value) != _EVALUATOR_CANDIDATE_FIELDS
+        or value.get("record_type") != "evaluator_a_candidate"
+        or not isinstance(value.get("run_id"), str)
+        or (run_id is not None and value.get("run_id") != run_id)
+        or not isinstance(value.get("slot_id"), str)
+        or not isinstance(value.get("authority_input_digests"), Mapping)
+        or not isinstance(value.get("results"), list)
+        or (
+            suite_manifest_digest is not None
+            and value.get("suite_manifest_digest")
+            != suite_manifest_digest
+        )
+    ):
+        raise records._formal_error(
+            "run_artifact_contract_mismatch",
+            "held Evaluator A candidate binding is invalid",
+        )
+
+
+def _require_infra_failure_shape(
+    value: object,
+    *,
+    run_id: str | None,
+    generation: str | None,
+) -> None:
+    if (
+        not isinstance(value, Mapping)
+        or frozenset(value) != _OBSERVATIONAL_LEAF_FIELDS
+        or value.get("record_type") != "observational_leaf"
+        or value.get("leaf_kind") != "process_exit_fact"
+        or value.get("role") != "process-exit-fact"
+        or value.get("media_type")
+        != "application/vnd.ghb.process-exit+json"
+    ):
+        raise records._formal_error(
+            "run_artifact_contract_mismatch",
+            "held infra Artifact is not an exact process-exit leaf",
+        )
+    identity = value.get("identity")
+    payload = value.get("payload")
+    if (
+        not isinstance(identity, Mapping)
+        or frozenset(identity) != _OBSERVATIONAL_IDENTITY_FIELDS
+        or (run_id is not None and identity.get("run_id") != run_id)
+        or (
+            generation is not None
+            and identity.get("generation") != generation
+        )
+        or not isinstance(payload, Mapping)
+        or payload.get("observation_source") != "issued_execution"
+        or payload.get("transport_fact_digest") is not None
+    ):
+        raise records._formal_error(
+            "run_artifact_contract_mismatch",
+            "held infra Artifact identity or provenance is invalid",
+        )
+    failure = payload.get("failure")
+    if (
+        not isinstance(failure, Mapping)
+        or frozenset(failure) != _INFRA_FAILURE_FIELDS
+        or failure.get("origin") != "launcher"
+        or failure.get("reason_code") != "sandbox_lifecycle_failed"
+        or not isinstance(failure.get("detail_digest"), str)
+    ):
+        raise records._formal_error(
+            "run_artifact_contract_mismatch",
+            "held infra Artifact failure provenance is invalid",
+        )
+    leaf_body = {
+        "identity": dict(identity),
+        "leaf_kind": value["leaf_kind"],
+        "media_type": value["media_type"],
+        "payload": dict(payload),
+        "role": value["role"],
+    }
+    if value.get("leaf_digest") != digest_value(leaf_body):
+        raise records._formal_error(
+            "run_artifact_contract_mismatch",
+            "held infra Artifact leaf digest drifted",
+        )
+
+
+def _contract_fact_role(
+    artifact_id: str,
+    artifact_role: str,
+    value: object,
+    *,
+    run_id: str | None = None,
+    generation: str | None = None,
+    suite_manifest_digest: str | None = None,
+) -> str:
+    """Classify held payload first, then bind its Artifact ID."""
+
+    if artifact_role == "crosswalk_decision":
+        if artifact_id != "trial-crosswalk":
+            raise records._formal_error(
+                "run_artifact_contract_mismatch",
+                "held Crosswalk Artifact ID is not canonical",
+            )
+        return "crosswalk_decision"
+    if artifact_role != "run_artifact":
+        raise records._formal_error(
+            "run_artifact_contract_mismatch",
+            "held Artifact role is not contract-observable",
+        )
+    payload_role = _recognized_payload_role(value)
+    if artifact_id == "evaluator-a-candidate":
+        if payload_role != "evaluator_a_candidate":
+            raise records._formal_error(
+                "run_artifact_contract_mismatch",
+                "held Evaluator Artifact payload has another fact role",
+            )
+        _require_evaluator_candidate_shape(
+            value,
+            run_id=run_id,
+            suite_manifest_digest=suite_manifest_digest,
+        )
+        return "evaluator_a_candidate"
+    if artifact_id in {"infra-invalid-source", "mutation-infra-source"}:
+        if payload_role != "process_exit_fact":
+            raise records._formal_error(
+                "run_artifact_contract_mismatch",
+                "held infra Artifact payload has another fact role",
+            )
+        _require_infra_failure_shape(
+            value,
+            run_id=run_id,
+            generation=generation,
+        )
+        return (
+            "infra_invalid_source_fact"
+            if artifact_id == "infra-invalid-source"
+            else "mutation_infra_source"
+        )
+    if artifact_id in {
+        "raw-case-facts-v1",
+        "workspace-observation-failure",
+    }:
+        if not isinstance(value, Mapping) or payload_role is not None:
+            raise records._formal_error(
+                "run_artifact_contract_mismatch",
+                "held future-schema Artifact impersonates a known fact role",
+            )
+        return (
+            "raw_case_facts"
+            if artifact_id == "raw-case-facts-v1"
+            else "workspace_capture_failure_fact"
+        )
+    parts = artifact_id.split("-")
+    if (
+        len(parts) == 4
+        and parts[0] == "mutation"
+        and len(parts[1]) == 3
+        and parts[1].isdigit()
+        and parts[2] in {"input", "rejection"}
+        and isinstance(value, Mapping)
+    ):
+        ordinal = parts[1]
+        if (
+            parts[2] == "input"
+            and value.get("leaf_kind") == "mutation_input"
+            and value.get("role") == f"mutation-input-{ordinal}"
+        ):
+            return f"mutation_input_{ordinal}"
+        if (
+            parts[2] == "rejection"
+            and value.get("leaf_kind") == "verifier_execution_fact"
+            and value.get("role") == f"mutation-rejection-{ordinal}"
+        ):
+            return f"mutation_rejection_fact_{ordinal}"
+        raise records._formal_error(
+            "run_artifact_contract_mismatch",
+            "held mutation Artifact semantics drifted",
+        )
+    if not artifact_id.startswith("raw-leaf-") or not isinstance(
+        value,
+        Mapping,
+    ):
+        raise records._formal_error(
+            "run_artifact_contract_mismatch",
+            "held Artifact has no closed fact-role classification",
+        )
+    leaf_kind = value.get("leaf_kind")
+    leaf_role = value.get("role")
+    if leaf_kind == "process_exit_fact":
+        return "process_exit_fact"
+    if leaf_kind == "safe_workspace_snapshot":
+        return "safe_snapshot_fact"
+    if leaf_kind == "oracle_literal":
+        return "independent_oracle_result"
+    if leaf_kind == "host_captured_bytes":
+        if leaf_role == "materialized-episode-input":
+            return "materialized_input_fact"
+        if leaf_role == "broker-transport-fact":
+            return "broker_transport_fact"
+        if (
+            isinstance(leaf_role, str)
+            and (
+                leaf_role.startswith("broker-event-")
+                or leaf_role.startswith("atomic-")
+            )
+        ):
+            return "broker_event_fact"
+    raise records._formal_error(
+        "run_artifact_contract_mismatch",
+        "held raw Artifact fact role is not closed",
+    )
+
+
 def _require_semantic_value_cap(
+    handle: formal_io.FormalRootHandle,
     artifact_role: str,
     value: object,
 ) -> None:
     role = _semantic_value_role(artifact_role, value)
     size = len(canonical_bytes(value))
-    if size > _SEMANTIC_VALUE_CAPS[role]:
+    generation = (
+        handle._manifest.generation
+        if handle._manifest is not None
+        else G9
+    )
+    limit_value = _artifact_value_limits_for_generation(generation)
+    caps = limit_value["max_value_bytes_by_role"]
+    if not isinstance(caps, Mapping) or role not in caps:
+        raise records._formal_error(
+            "artifact_value_role_invalid",
+            f"artifact_value_role_invalid:{role}",
+        )
+    if size > caps[role]:
         raise records._formal_error(
             "artifact_value_overflow",
             f"artifact_value_overflow:{role}:{size}",
@@ -75,6 +389,8 @@ class _ClosureAnalysis:
     poisoned_runs: dict[str, tuple[records.PublishedFormalEntry, ...]]
     orphaned_entries: tuple[records.PublishedFormalEntry, ...]
     crosswalk_values: dict[str, tuple[str, Mapping[str, object]]]
+    reservations: dict[str, records.RunReservation]
+    artifact_fact_roles: dict[str, dict[str, str]]
 
 
 def _verify_suite_locked(handle: formal_io.FormalRootHandle) -> None:
@@ -225,7 +541,7 @@ def publish_run_artifact(
         selected_value = value
         if artifact_role == "crosswalk_decision":
             selected_value = records._snapshot_crosswalk_decision(value)
-        _require_semantic_value_cap(artifact_role, selected_value)
+        _require_semantic_value_cap(handle, artifact_role, selected_value)
         formal_io._require_unsealed(handle)
         _verify_suite_locked(handle)
         selected_lease = formal_io._require_active_lease(handle, lease)
@@ -318,7 +634,7 @@ def publish_run_artifact_pair(
             if artifact_role == "crosswalk_decision"
             else value
         )
-        _require_semantic_value_cap(artifact_role, selected_value)
+        _require_semantic_value_cap(handle, artifact_role, selected_value)
         artifact_key = records._identifier_key(selected_artifact)
         if artifact_key in artifact_keys:
             raise records._formal_error(
@@ -460,6 +776,8 @@ def seal_run(
 
 def _analyze_closure_locked(
     handle: formal_io.FormalRootHandle,
+    *,
+    classify_contract_facts: bool = False,
 ) -> _ClosureAnalysis:
     _verify_suite_locked(handle)
     manifest = handle._manifest
@@ -526,6 +844,8 @@ def _analyze_closure_locked(
         str,
         tuple[str, Mapping[str, object]],
     ] = {}
+    reservations: dict[str, records.RunReservation] = {}
+    artifact_fact_roles: dict[str, dict[str, str]] = {}
 
     for run_key, group_names in sorted(run_groups.items()):
         group_entries: dict[str, records.PublishedFormalEntry] = {}
@@ -543,6 +863,7 @@ def _analyze_closure_locked(
             dict[str, object],
             tuple[dict[str, object], ...],
         ] | None = None
+        run_fact_roles: dict[str, str] = {}
         parse_failed = False
 
         for name in sorted(group_names):
@@ -571,6 +892,17 @@ def _analyze_closure_locked(
                             match.group(2),
                         )
                     )
+                    artifact_id = value["artifact_id"]
+                    assert isinstance(artifact_id, str)
+                    if classify_contract_facts:
+                        run_fact_roles[artifact_id] = _contract_fact_role(
+                            artifact_id,
+                            artifact_role,
+                            artifact_value,
+                            run_id=run_id,
+                            generation=manifest.generation,
+                            suite_manifest_digest=manifest.digest,
+                        )
                     entry = records.PublishedFormalEntry(
                         name=entry.name,
                         digest=entry.digest,
@@ -615,6 +947,9 @@ def _analyze_closure_locked(
             if reservation_result is not None
             else None
         )
+        if run_id is not None and reservation_result is not None:
+            reservations[run_id] = reservation_result[1]
+            artifact_fact_roles[run_id] = dict(run_fact_roles)
         valid_completed = (
             not parse_failed
             and run_id is not None
@@ -681,6 +1016,8 @@ def _analyze_closure_locked(
             sorted(orphaned, key=lambda item: item.name)
         ),
         crosswalk_values=crosswalk_values,
+        reservations=reservations,
+        artifact_fact_roles=artifact_fact_roles,
     )
 
 
@@ -787,6 +1124,8 @@ def _validate_closure_plan(
 def seal_generation_index(
     handle: formal_io.FormalRootHandle,
     closure_plan: records.GenerationClosurePlan,
+    *,
+    authority_source: AuthoritySource | None = None,
 ) -> records.PublishedFormalEntry:
     if not isinstance(closure_plan, records.GenerationClosurePlan):
         raise records._formal_error(
@@ -796,10 +1135,69 @@ def seal_generation_index(
     with formal_io._exclusive_handle(handle):
         formal_io._require_unsealed(handle)
         _verify_suite_locked(handle)
-        analysis = _analyze_closure_locked(handle)
-        _validate_closure_plan(handle, closure_plan, analysis)
         manifest = handle._manifest
         assert manifest is not None
+        if authority_source is None and manifest.generation != G9:
+            raise records._formal_error(
+                "run_artifact_contract_mismatch",
+                "non-g9 Formal seal requires an exact AuthoritySource",
+            )
+        analysis = _analyze_closure_locked(
+            handle,
+            classify_contract_facts=authority_source is not None,
+        )
+        _validate_closure_plan(handle, closure_plan, analysis)
+        if authority_source is not None:
+            if (
+                not isinstance(authority_source, AuthoritySource)
+                or authority_source.expected_generation
+                != manifest.generation
+            ):
+                raise records._formal_error(
+                    "run_artifact_contract_mismatch",
+                    "AuthoritySource generation does not bind the Formal root",
+                )
+            authority_source.require_current()
+            exact_profile = profile_for_generation(manifest.generation)
+            actual_entry_ids = {
+                records._LOCK_NAME,
+                records._generation_index_name(manifest.generation),
+                *analysis.entries,
+            }
+            included = set(closure_plan.included_run_ids)
+            excluded = set(closure_plan.excluded_run_ids)
+            held_runs = {
+                run_id: {
+                    "task_id": reservation.task_id,
+                    "attempt": reservation.attempt,
+                    "closure_disposition": (
+                        "included" if run_id in included else "excluded"
+                    ),
+                    "artifact_fact_roles": dict(
+                        analysis.artifact_fact_roles.get(run_id, {})
+                    ),
+                }
+                for run_id, reservation in analysis.reservations.items()
+                if run_id in included or run_id in excluded
+            }
+            try:
+                outcomes = (
+                    run_artifact_contract_v2
+                    .observed_outcomes_from_held_root(
+                        exact_profile.run_artifact_contract,
+                        actual_entry_ids=actual_entry_ids,
+                        held_runs=held_runs,
+                        replacement_relations=closure_plan.replacements,
+                    )
+                )
+            except (
+                run_artifact_contract_v2.RunArtifactContractError
+            ) as error:
+                raise records._formal_error(
+                    "run_artifact_contract_mismatch",
+                    f"held Formal root violates its RunArtifactContract: {error}",
+                ) from error
+            authority_source.require_current()
         intent = records._PublicationIntent(
             role="generation_index",
             generation=manifest.generation,

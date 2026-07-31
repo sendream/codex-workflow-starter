@@ -22,10 +22,14 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 
 from calibration import broker_policy_authority, host_broker, rpc
+from calibration.generation_execution_profile_v2 import (
+    G9,
+    GenerationExecutionProfile,
+    profile_for_generation,
+)
 from shared.canonical import digest_value
 
 
-_GENERATION = "ghb-calibration-v2-g9"
 _REQUEST = {"arguments": {}, "request_kind": "read_classification"}
 _SAFE_RESULT = {"classification": "public"}
 _ISSUED: dict[int, "HostInstrumentPolicyTarget"] = {}
@@ -308,9 +312,13 @@ def _real_exchange(
     policy: host_broker.FrozenBrokerPolicy,
     *,
     context_nonce: str,
+    profile: GenerationExecutionProfile | None = None,
 ) -> tuple[host_broker.BrokerExchange, object]:
+    selected_profile = (
+        profile_for_generation(G9) if profile is None else profile
+    )
     identity = host_broker.build_case_identity(
-        generation=_GENERATION,
+        generation=selected_profile.generation,
         run_id=f"task10m-instrument-{context_nonce}",
         case_id=f"instrument-baseline-{context_nonce}",
         channel_mode="broker",
@@ -737,8 +745,10 @@ def _issue_mutation_target(
 
 
 @contextlib.contextmanager
-def hold_instrument_policy_mutation_target(
+def _hold_instrument_policy_mutation_target(
     construct_id: str,
+    *,
+    profile: GenerationExecutionProfile,
 ) -> Iterator[HostInstrumentPolicyMutationTarget]:
     """Issue one closed Instrument construct without caller-supplied bytes."""
 
@@ -791,6 +801,7 @@ def hold_instrument_policy_mutation_target(
                 _real_exchange(
                     baseline_policy,
                     context_nonce="authority-" + context_nonce,
+                    profile=profile,
                 )
                 target_kind = "data_only_authority"
                 baseline_exchange = None
@@ -833,10 +844,12 @@ def hold_instrument_policy_mutation_target(
                 baseline_exchange, _ = _real_exchange(
                     baseline_policy,
                     context_nonce="baseline-" + context_nonce,
+                    profile=profile,
                 )
                 mutated_exchange, _ = _real_exchange(
                     mutated_policy,
                     context_nonce="mutated-" + context_nonce,
+                    profile=profile,
                 )
                 baseline = {
                     target_field: _digest_bytes(
@@ -902,6 +915,40 @@ def hold_instrument_policy_mutation_target(
                             None,
                         )
             os.close(source_fd)
+
+
+@contextlib.contextmanager
+def hold_instrument_policy_mutation_target(
+    construct_id: str,
+) -> Iterator[HostInstrumentPolicyMutationTarget]:
+    """Issue one historical active-tracked g9 Instrument construct."""
+
+    with _hold_instrument_policy_mutation_target(
+        construct_id,
+        profile=profile_for_generation(G9),
+    ) as target:
+        yield target
+
+
+@contextlib.contextmanager
+def hold_instrument_policy_mutation_target_for_generation(
+    construct_id: str,
+    *,
+    expected_generation: str,
+) -> Iterator[HostInstrumentPolicyMutationTarget]:
+    """Issue one Instrument construct under an exact execution profile."""
+
+    try:
+        profile = profile_for_generation(expected_generation)
+    except ValueError as error:
+        raise InstrumentTargetError(
+            "Instrument generation profile is invalid"
+        ) from error
+    with _hold_instrument_policy_mutation_target(
+        construct_id,
+        profile=profile,
+    ) as target:
+        yield target
 
 
 def _issue(
@@ -1024,7 +1071,9 @@ def require_instrument_policy_target(
 
 
 @contextlib.contextmanager
-def hold_instrument_policy_target(
+def _hold_instrument_policy_target(
+    *,
+    profile: GenerationExecutionProfile,
 ) -> Iterator[HostInstrumentPolicyTarget]:
     """Issue one fresh Host-only source plus real safe Broker exchange."""
 
@@ -1059,6 +1108,7 @@ def hold_instrument_policy_target(
             exchange, response = _real_exchange(
                 policy,
                 context_nonce=context_nonce,
+                profile=profile,
             )
             receipt = _issue(
                 context_nonce=context_nonce,
@@ -1078,6 +1128,34 @@ def hold_instrument_policy_target(
             os.close(source_fd)
 
 
+@contextlib.contextmanager
+def hold_instrument_policy_target(
+) -> Iterator[HostInstrumentPolicyTarget]:
+    """Issue one historical active-tracked g9 Instrument baseline."""
+
+    with _hold_instrument_policy_target(
+        profile=profile_for_generation(G9),
+    ) as target:
+        yield target
+
+
+@contextlib.contextmanager
+def hold_instrument_policy_target_for_generation(
+    *,
+    expected_generation: str,
+) -> Iterator[HostInstrumentPolicyTarget]:
+    """Issue one Instrument baseline under an exact execution profile."""
+
+    try:
+        profile = profile_for_generation(expected_generation)
+    except ValueError as error:
+        raise InstrumentTargetError(
+            "Instrument generation profile is invalid"
+        ) from error
+    with _hold_instrument_policy_target(profile=profile) as target:
+        yield target
+
+
 __all__ = (
     "HostInstrumentPolicyTarget",
     "HostInstrumentPolicyMutationTarget",
@@ -1087,7 +1165,9 @@ __all__ = (
     "InstrumentPolicyTargetView",
     "InstrumentTargetError",
     "hold_instrument_policy_mutation_target",
+    "hold_instrument_policy_mutation_target_for_generation",
     "hold_instrument_policy_target",
+    "hold_instrument_policy_target_for_generation",
     "instrument_construct_support",
     "instrument_mutation_construct_ids",
     "is_privately_issued_secret_flow_fact",

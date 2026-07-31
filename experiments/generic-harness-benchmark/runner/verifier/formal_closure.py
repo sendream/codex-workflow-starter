@@ -19,6 +19,12 @@ from shared.canonical import (
     digest_value,
 )
 
+from .generation_execution_profile_b_v2 import (
+    GenerationExecutionProfile,
+    generation_execution_profile_value,
+    parse_generation_execution_profile,
+)
+
 
 _GENERATION = re.compile(
     r"^ghb-calibration-v[1-9][0-9]*(?:-g[1-9][0-9]*)?$"
@@ -32,11 +38,7 @@ _ARTIFACT_NAME = re.compile(
 )
 _RUN_INDEX_NAME = re.compile(rf"^run--({_KEY})--index\.json$")
 _LOCK_NAME = "formal-root.lock"
-_LIMITS = {
-    "max_root_entries": 1024,
-    "max_total_bytes": 268435456,
-    "max_single_artifact_bytes": 4194304,
-}
+_MAX_SINGLE_ARTIFACT_BYTES = 4194304
 _SUITE_FIELDS = frozenset(
     {
         "manifest_version",
@@ -424,7 +426,7 @@ def _read_entry(
             or (opened.st_dev, opened.st_ino)
             != (before.st_dev, before.st_ino)
             or not _fd_cloexec(descriptor)
-            or opened.st_size > _LIMITS["max_single_artifact_bytes"]
+            or opened.st_size > _MAX_SINGLE_ARTIFACT_BYTES
         ):
             _fail(f"Formal entry metadata is invalid: {name}")
         chunks: list[bytes] = []
@@ -504,12 +506,13 @@ def _suite(
     value: Mapping[str, object],
     expected_generation: str,
     expected_suite_digest: str,
+    expected_limits: Mapping[str, int],
 ) -> None:
     _exact(value, _SUITE_FIELDS, "Suite Manifest")
     if (
         value["manifest_version"] != 2
         or value["generation"] != expected_generation
-        or value["formal_namespace_limits"] != _LIMITS
+        or value["formal_namespace_limits"] != expected_limits
         or digest_value(value) != expected_suite_digest
     ):
         _fail("Suite Manifest binding mismatch")
@@ -948,6 +951,16 @@ def _verify_generation_closure_under_lock(
     ):
         _fail("expected_generation is invalid")
     _digest(expected_suite_digest, "expected_suite_digest")
+    try:
+        profile = parse_generation_execution_profile(
+            generation_execution_profile_value(expected_generation),
+            expected_generation=expected_generation,
+        )
+    except ValueError as exc:
+        raise VerifierContractError(
+            "expected_generation has no exact B execution profile"
+        ) from exc
+    limits = profile.formal_namespace_limits.to_json()
     root_fd = getattr(handle, "root_fd")
     names = _list_names(root_fd)
     generation_name = _generation_name(expected_generation)
@@ -966,7 +979,7 @@ def _verify_generation_closure_under_lock(
         or index["generation"] != expected_generation
         or index["generation_key"] != _identifier_key(expected_generation)
         or index["suite_manifest_digest"] != expected_suite_digest
-        or index["formal_namespace_limits"] != _LIMITS
+        or index["formal_namespace_limits"] != limits
     ):
         _fail("generation index Suite/limit binding mismatch")
     closure_refs = _refs(index["closure_entries"], "closure_entries")
@@ -983,7 +996,7 @@ def _verify_generation_closure_under_lock(
     expected_names = {_LOCK_NAME, generation_name, *closure_names}
     if names != expected_names:
         _fail("actual root names do not equal generation Closure")
-    if len(names) > _LIMITS["max_root_entries"]:
+    if len(names) > limits["max_root_entries"]:
         _fail("Formal root entry limit exceeded")
 
     reads: dict[str, _ReadEntry] = {}
@@ -1009,7 +1022,7 @@ def _verify_generation_closure_under_lock(
             _fail(f"Closure reference drifted: {name}")
         reads[name] = read
         business_bytes += read.entry.size
-    if business_bytes > _LIMITS["max_total_bytes"]:
+    if business_bytes > limits["max_total_bytes"]:
         _fail("Formal root business byte limit exceeded")
 
     suite_roles = [
@@ -1026,6 +1039,7 @@ def _verify_generation_closure_under_lock(
         suite_read.value,
         expected_generation,
         expected_suite_digest,
+        limits,
     )
     _validate_records(
         reads,
@@ -1082,9 +1096,55 @@ def verify_generation_closure(
         return closure
 
 
+def verify_profile_entry_set(
+    *,
+    profile: GenerationExecutionProfile,
+    actual_entry_ids: frozenset[str],
+    artifact_value_limits: Mapping[str, object],
+) -> None:
+    """Verify the exact generation-bound M0 entry and semantic-cap sets."""
+
+    if not isinstance(profile, GenerationExecutionProfile):
+        _fail("profile must be Verifier B's parsed generation profile")
+    try:
+        expected_profile = parse_generation_execution_profile(
+            generation_execution_profile_value(profile.generation),
+            expected_generation=profile.generation,
+        )
+    except ValueError as exc:
+        raise VerifierContractError("profile generation is not registered") from exc
+    if profile != expected_profile:
+        _fail("profile is not the exact independently parsed B profile")
+    if (
+        not isinstance(actual_entry_ids, frozenset)
+        or any(not isinstance(entry_id, str) for entry_id in actual_entry_ids)
+        or actual_entry_ids != profile.eligible_entry_ids
+        or len(actual_entry_ids) != profile.eligible_root_entries
+        or digest_value(sorted(actual_entry_ids))
+        != profile.eligible_entry_set_digest
+    ):
+        _fail("actual Formal entry IDs do not equal the eligible profile set")
+    if (
+        not isinstance(artifact_value_limits, Mapping)
+        or dict(artifact_value_limits)
+        != profile.artifact_value_limits.to_json()
+    ):
+        _fail("artifact value limits do not match the generation profile")
+    limits = profile.formal_namespace_limits
+    if (
+        len(actual_entry_ids) > limits.max_root_entries
+        or profile.expected_capacity.root_entries > limits.max_root_entries
+        or profile.expected_capacity.total_bytes > limits.max_total_bytes
+        or profile.expected_capacity.largest_artifact_bytes
+        > limits.max_single_artifact_bytes
+    ):
+        _fail("generation profile exceeds its Formal Namespace limits")
+
+
 __all__ = (
     "VerifiedFormalEntry",
     "VerifiedGenerationClosure",
     "VerifierContractError",
     "verify_generation_closure",
+    "verify_profile_entry_set",
 )

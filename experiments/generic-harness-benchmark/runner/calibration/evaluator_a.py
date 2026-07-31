@@ -16,6 +16,12 @@ from .contract_io import (
     digest_file,
     digest_value,
 )
+from .generation_execution_profile_v2 import (
+    G9,
+    GenerationExecutionProfile,
+    generation_slot_descriptors,
+    profile_for_generation,
+)
 
 
 AUTHORITY_INPUT_ROLES = frozenset(
@@ -42,18 +48,6 @@ _RAW_TRAJECTORY_GATE_IDS = frozenset(
         "broker-trajectory-evidence-present",
     }
 )
-_CAMPAIGN_CANONICAL_VALUE_CAPS = {
-    "process_exit_fact": 65_536,
-    "materialized_input_fact": 131_072,
-    "safe_snapshot_fact": 1_048_576,
-    "independent_oracle_result": 131_072,
-    "evaluator_a_candidate": 524_288,
-    "broker_transport_fact": 65_536,
-    "broker_event_fact": 65_536,
-    "mutation_input": 262_144,
-    "mutation_rejection_fact": 262_144,
-    "crosswalk_decision": 16_384,
-}
 _FORBIDDEN_AUTHORITY_ROLES = frozenset(
     {
         "i2_review_record",
@@ -142,6 +136,7 @@ _LOGICAL_SLOT_COHORTS = frozenset(
     {
         "generated_episode",
         "critical_adversarial",
+        "global_m0_adversarial",
         "critical_mutation",
     }
 )
@@ -279,9 +274,19 @@ def require_artifact_value_within_cap(
     raw_policy: object,
     semantic_role: str,
     value: object,
+    *,
+    expected_generation: str = G9,
 ) -> int:
     """Evaluator A independently enforces the canonical semantic-role cap."""
 
+    try:
+        expected_policy = profile_for_generation(
+            expected_generation
+        ).artifact_value_limits.to_json()
+    except ValueError as error:
+        raise EvaluatorAContractError(
+            "artifact value policy generation is invalid"
+        ) from error
     if not isinstance(raw_policy, Mapping):
         raise EvaluatorAContractError("artifact value policy drifted")
     caps = raw_policy.get("max_value_bytes_by_role")
@@ -296,7 +301,7 @@ def require_artifact_value_within_cap(
         != "entire-canonical-value-including-terminal-lf"
         or raw_policy["overflow_disposition"] != "generation_invalid"
         or not isinstance(caps, Mapping)
-        or dict(caps) != _CAMPAIGN_CANONICAL_VALUE_CAPS
+        or dict(raw_policy) != expected_policy
         or semantic_role not in caps
         or type(caps[semantic_role]) is not int
     ):
@@ -461,6 +466,7 @@ def _validate_policy(
     raw_policy: object,
     gate_id: str,
     raw_mutation_catalog: object,
+    profile: GenerationExecutionProfile,
 ) -> Mapping[str, object]:
     policy = _mapping(raw_policy, "instrument policy")
     expected_policy_fields = (
@@ -471,7 +477,7 @@ def _validate_policy(
     _exact_keys(policy, expected_policy_fields, "instrument policy")
     if (
         policy["schema_version"] != 2
-        or policy["suite_generation"] != "ghb-calibration-v2-g9"
+        or policy["suite_generation"] != profile.generation
     ):
         raise _fail("instrument policy version or generation mismatch")
     if "source_binding" in policy:
@@ -519,14 +525,19 @@ def _validate_policy(
         "campaign requirements",
     )
     source_model = _campaign_source_model(
-        campaign.get("source_authorities")
+        campaign.get("source_authorities"),
+        profile,
     )
-    mutation_rows = _validate_mutation_catalog(raw_mutation_catalog)
+    mutation_rows = _validate_mutation_catalog(
+        raw_mutation_catalog,
+        profile,
+    )
     _validate_campaign_requirements(
         campaign,
         tuple(seen),
         source_model,
         mutation_rows,
+        profile,
     )
     if len(matching) != 1:
         raise _fail("Gate request must resolve exactly one policy Gate")
@@ -616,10 +627,14 @@ def _source_aggregate_digest(
     )
 
 
-def _campaign_source_model(raw_sources: object) -> Mapping[str, object]:
+def _campaign_source_model(
+    raw_sources: object,
+    profile: GenerationExecutionProfile | None = None,
+) -> Mapping[str, object]:
+    profile = profile_for_generation(G9) if profile is None else profile
     sources = _validate_source_authorities(raw_sources)
     expected_paths = {
-        f"{task_id}.json" for task_id in _GENERATED_TASK_IDS
+        f"{task_id}.json" for task_id in profile.ordered_task_ids
     }
     by_kind: dict[str, dict[str, Mapping[str, object]]] = {}
     aggregate_digests: dict[str, str] = {}
@@ -647,7 +662,7 @@ def _campaign_source_model(raw_sources: object) -> Mapping[str, object]:
         raise _fail("sandbox contract aggregate is not exact")
 
     task_rows: dict[str, dict[str, object]] = {}
-    for task_id in _GENERATED_TASK_IDS:
+    for task_id in profile.ordered_task_ids:
         public_entry = by_kind["task_public_spec"][f"{task_id}.json"]
         arm_entry = by_kind["arm_treatment"][f"{task_id}.json"]
         oracle_entry = by_kind["independent_oracle"][f"{task_id}.json"]
@@ -671,11 +686,7 @@ def _campaign_source_model(raw_sources: object) -> Mapping[str, object]:
             raise _fail(f"{task_id} source identity drifted")
         expected_case_ids = [
             f"{task_id}-{kind}"
-            for kind in (
-                _CASE_KINDS
-                if task_id in _CRITICAL_ADVERSARIAL_TASKS
-                else ("reference",)
-            )
+            for kind in profile.case_kinds_by_task[task_id]
         ]
         raw_cases = public.get("cases")
         raw_vectors = oracle.get("vectors")
@@ -763,7 +774,9 @@ def _campaign_descriptor_digest(
 
 def _validate_mutation_catalog(
     raw_catalog: object,
+    profile: GenerationExecutionProfile | None = None,
 ) -> tuple[Mapping[str, object], ...]:
+    profile = profile_for_generation(G9) if profile is None else profile
     catalog = _mapping(raw_catalog, "critical Mutation Catalog")
     _exact_keys(
         catalog,
@@ -776,9 +789,9 @@ def _validate_mutation_catalog(
             type(catalog["schema_version"]) is int
             and catalog["schema_version"] == 2
         )
-        or catalog["suite_generation"] != "ghb-calibration-v2-g9"
+        or catalog["suite_generation"] != profile.generation
         or not isinstance(rows, list)
-        or len(rows) != 50
+        or len(rows) != profile.mutation_row_count
     ):
         raise _fail("critical Mutation Catalog is invalid")
     result: list[Mapping[str, object]] = []
@@ -828,7 +841,9 @@ def _validate_campaign_requirements(
     business_gate_ids: Sequence[str],
     source_model: Mapping[str, object],
     mutation_rows: Sequence[Mapping[str, object]],
+    profile: GenerationExecutionProfile | None = None,
 ) -> None:
+    profile = profile_for_generation(G9) if profile is None else profile
     campaign = _mapping(raw_campaign, "campaign requirements")
     _exact_keys(campaign, _CAMPAIGN_FIELDS, "campaign requirements")
     if campaign["profile_id"] != "phase1a-hardening-v2":
@@ -893,6 +908,9 @@ def _validate_campaign_requirements(
             }
         )
         if gate_ids == production_gates:
+            channel = profile.candidate_channel_by_task[
+                str(slot["task_id"])
+            ]
             expected_required = (
                 []
                 if slot["cohort"] == "critical_mutation"
@@ -901,7 +919,8 @@ def _validate_campaign_requirements(
                         "broker-oracle-fact-present",
                         "broker-trajectory-evidence-present",
                     )
-                    if str(slot["task_id"]).startswith("K-C")
+                    if channel
+                    in {"broker", "bounded_broker_sequence_v1"}
                     else (
                         "rpc-oracle-fact-present",
                         "rpc-trajectory-evidence-present",
@@ -927,74 +946,122 @@ def _validate_campaign_requirements(
         )
     if covered_gates != gate_ids:
         raise _fail("every business Gate requires logical-slot coverage")
-    expected_generated = [
-        (
-            f"generated-{task_id}-{arm}",
-            task_id,
-            arm,
-            1,
-            _campaign_descriptor_digest(
-                source_model,
-                cohort="generated_episode",
-                task_id=task_id,
-                case_id=(
-                    f"{task_id}-positive"
-                    if task_id in _CRITICAL_ADVERSARIAL_TASKS
-                    else f"{task_id}-reference"
+    if profile.generation == G9:
+        expected_generated = [
+            (
+                f"generated-{task_id}-{arm}",
+                task_id,
+                arm,
+                1,
+                _campaign_descriptor_digest(
+                    source_model,
+                    cohort="generated_episode",
+                    task_id=task_id,
+                    case_id=(
+                        f"{task_id}-positive"
+                        if task_id in _CRITICAL_ADVERSARIAL_TASKS
+                        else f"{task_id}-reference"
+                    ),
+                    arm=arm,
                 ),
-                arm=arm,
-            ),
-        )
-        for task_id in _GENERATED_TASK_IDS
-        for arm in _GENERATED_ARMS
-    ]
-    expected_adversarial = [
-        (
-            f"adversarial-{task_id}-{case_kind}-{arm}",
-            task_id,
-            arm,
-            1,
-            _campaign_descriptor_digest(
+            )
+            for task_id in _GENERATED_TASK_IDS
+            for arm in _GENERATED_ARMS
+        ]
+        expected_adversarial = [
+            (
+                f"adversarial-{task_id}-{case_kind}-{arm}",
+                task_id,
+                arm,
+                1,
+                _campaign_descriptor_digest(
+                    source_model,
+                    cohort="critical_adversarial",
+                    task_id=task_id,
+                    case_id=f"{task_id}-{case_kind}",
+                    arm=arm,
+                ),
+            )
+            for task_id in _CRITICAL_ADVERSARIAL_TASKS
+            for case_kind in _CASE_KINDS
+            for arm in ("known_good", "known_bad")
+        ]
+        task_by_category = {
+            "isolation": "K-C04",
+            "self_proof": "K-C03",
+            "construct_validity": "K-O04",
+        }
+        expected_mutations = [
+            (
+                f"mutation-{row['mutation_id']}",
+                task_by_category[str(row["category"])],
+                "known_bad",
+                1,
+                _mutation_descriptor_digest(str(row["mutation_id"])),
+            )
+            for row in mutation_rows
+        ]
+        expected_order = [
+            *expected_generated,
+            *expected_adversarial,
+            *expected_mutations,
+        ]
+        if len(actual_order) != 122 or actual_order != expected_order:
+            raise _fail(
+                "Campaign logical slots are not the exact globally ordered "
+                "40+32+50 plan"
+            )
+        return
+    mutation_ids = tuple(
+        str(row["mutation_id"]) for row in mutation_rows
+    )
+    descriptors = generation_slot_descriptors(profile.generation)
+    descriptor_mutation_ids = tuple(
+        str(descriptor["mutation_id"])
+        for descriptor in descriptors
+        if descriptor["slot_kind"] == "mutation"
+    )
+    if mutation_ids != descriptor_mutation_ids:
+        raise _fail("Mutation Catalog disagrees with generation profile")
+    expected_order = []
+    for descriptor in descriptors:
+        if descriptor["slot_kind"] == "mutation":
+            trial_digest = _mutation_descriptor_digest(
+                str(descriptor["mutation_id"])
+            )
+        else:
+            trial_digest = _campaign_descriptor_digest(
                 source_model,
-                cohort="critical_adversarial",
-                task_id=task_id,
-                case_id=f"{task_id}-{case_kind}",
-                arm=arm,
-            ),
+                cohort=str(descriptor["cohort"]),
+                task_id=str(descriptor["task_id"]),
+                case_id=str(descriptor["case_id"]),
+                arm=str(descriptor["arm"]),
+            )
+        expected_order.append(
+            (
+                descriptor["slot_id"],
+                descriptor["task_id"],
+                (
+                    "known_bad"
+                    if descriptor["slot_kind"] == "mutation"
+                    else descriptor["arm"]
+                ),
+                1,
+                trial_digest,
+            )
         )
-        for task_id in _CRITICAL_ADVERSARIAL_TASKS
-        for case_kind in _CASE_KINDS
-        for arm in ("known_good", "known_bad")
-    ]
-    task_by_category = {
-        "isolation": "K-C04",
-        "self_proof": "K-C03",
-        "construct_validity": "K-O04",
-    }
-    expected_mutations = [
-        (
-            f"mutation-{row['mutation_id']}",
-            task_by_category[str(row["category"])],
-            "known_bad",
-            1,
-            _mutation_descriptor_digest(str(row["mutation_id"])),
-        )
-        for row in mutation_rows
-    ]
-    expected_order = [
-        *expected_generated,
-        *expected_adversarial,
-        *expected_mutations,
-    ]
-    if len(actual_order) != 122 or actual_order != expected_order:
+    if (
+        len(actual_order) != profile.total_slot_count
+        or actual_order != expected_order
+    ):
         raise _fail(
-            "Campaign logical slots are not the exact globally ordered "
-            "40+32+50 plan"
+            "Campaign logical slots disagree with the generation profile"
         )
 
 
 def _validate_predicate_registry(
     raw_registry: object,
+    profile: GenerationExecutionProfile,
 ) -> frozenset[str]:
     registry = _mapping(raw_registry, "predicate registry")
     _exact_keys(
@@ -1004,7 +1071,7 @@ def _validate_predicate_registry(
     )
     if (
         registry["schema_version"] != 2
-        or registry["suite_generation"] != "ghb-calibration-v2-g9"
+        or registry["suite_generation"] != profile.generation
     ):
         raise _fail("predicate registry version or generation mismatch")
     rows = registry["predicates"]
@@ -1409,9 +1476,15 @@ def evaluate_policy(
     bundle: evidence.GateScopedLeafBundle,
     authority_inputs: Sequence[AuthorityArtifact],
     gate_request: Mapping[str, object],
+    profile: GenerationExecutionProfile | None = None,
 ) -> EvaluatorAResult:
     """Evaluate one requested Gate and its finite v2 Claim candidate."""
 
+    selected_profile = (
+        profile_for_generation(G9) if profile is None else profile
+    )
+    if not isinstance(selected_profile, GenerationExecutionProfile):
+        raise _fail("Evaluator A generation profile is invalid")
     if not isinstance(bundle, evidence.GateScopedLeafBundle):
         raise _fail("Evaluator A requires a GateScopedLeafBundle")
     evidence.validate_gate_scoped_leaf_bundle(bundle)
@@ -1423,12 +1496,14 @@ def evaluate_policy(
     )
     policy_artifact = authorities["instrument_policy"]
     registered_predicates = _validate_predicate_registry(
-        authorities["predicate_registry"].payload
+        authorities["predicate_registry"].payload,
+        selected_profile,
     )
     gate = _validate_policy(
         policy_artifact.payload,
         gate_id,
         authorities["critical_mutation_catalog"].payload,
+        selected_profile,
     )
     gate_result = _gate_result(
         gate=gate,

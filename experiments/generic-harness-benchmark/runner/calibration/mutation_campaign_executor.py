@@ -12,6 +12,12 @@ from calibration import (
     formal_namespace,
     preflight_v2,
 )
+from calibration.authority_source_v2 import AuthoritySource
+from calibration.generation_execution_profile_v2 import (
+    G9,
+    GenerationExecutionProfile,
+    profile_for_generation,
+)
 from shared.canonical import digest_value
 from verifier import campaign_contracts_b, mutation_observer
 
@@ -85,9 +91,14 @@ def execute_mutation_slot(
     instrument_policy: Mapping[str, object],
     mutation_catalog: Mapping[str, object],
     v2_root: Path,
+    profile: GenerationExecutionProfile | None = None,
+    authority_source: AuthoritySource | None = None,
 ) -> MutationSlotExecution:
     """Execute and seal one exact mutation row under its held RunLease."""
 
+    selected_profile = (
+        profile_for_generation(G9) if profile is None else profile
+    )
     try:
         binding = formal_namespace.inspect_run_lease_binding(handle, lease)
         slot = _require_slot(logical_slot, binding)
@@ -97,6 +108,7 @@ def execute_mutation_slot(
                 lease,
                 mutation_catalog,
                 instrument_policy,
+                expected_generation=selected_profile.generation,
             )
         )
     except Exception as error:
@@ -123,9 +135,13 @@ def execute_mutation_slot(
                 campaign_contracts_b.issue_vector_application_receipt(
                     catalog_receipt,
                     v2_root,
+                    authority_source=authority_source,
                 )
             )
-            rejection = mutation_observer.observe(application)
+            rejection = mutation_observer.observe_for_generation(
+                application,
+                expected_generation=selected_profile.generation,
+            )
             target_envelope = json.loads(
                 application.target_envelope_bytes
             )
@@ -171,11 +187,23 @@ def execute_mutation_slot(
         )
 
     try:
+        crosswalk_authority = (
+            v2_root / "trial-crosswalk.yaml"
+            if authority_source is None
+            else authority_source.load_crosswalk()
+        )
+        crosswalk_arguments = {
+            "expected_run_id": binding.run_id,
+            "expected_vector_ids": slot.vector_ids,
+        }
+        if authority_source is not None:
+            crosswalk_arguments["expected_generation"] = (
+                selected_profile.generation
+            )
         decision = campaign_contracts_b.recompute_mutation_crosswalk(
-            v2_root / "trial-crosswalk.yaml",
+            crosswalk_authority,
             outcome_receipts,
-            expected_run_id=binding.run_id,
-            expected_vector_ids=slot.vector_ids,
+            **crosswalk_arguments,
         )
         crosswalk_entry = formal_namespace.publish_run_artifact(
             handle,
@@ -216,19 +244,23 @@ def validate_mutation_campaign_plan(
     *,
     instrument_policy: Mapping[str, object],
     mutation_catalog: Mapping[str, object],
+    profile: GenerationExecutionProfile | None = None,
 ) -> MutationCampaignPlan:
     """Validate the exact 50/82 plan without publishing or consuming."""
 
+    selected_profile = (
+        profile_for_generation(G9) if profile is None else profile
+    )
     if (
         not isinstance(planned_runs, Sequence)
-        or len(planned_runs) != 50
+        or len(planned_runs) != selected_profile.mutation_row_count
         or any(
             not isinstance(item, tuple) or len(item) != 2
             for item in planned_runs
         )
     ):
         raise MutationCampaignExecutionError(
-            "Mutation campaign requires exactly 50 planned Runs"
+            "Mutation campaign Run count disagrees with its profile"
         )
     try:
         policy_slots = instrument_policy["campaign_requirements"][
@@ -267,9 +299,9 @@ def validate_mutation_campaign_plan(
     vector_count = sum(
         len(slot.vector_ids) for slot, _lease in planned_runs
     )
-    if vector_count != 82:
+    if vector_count != selected_profile.mutation_vector_count:
         raise MutationCampaignExecutionError(
-            "Mutation campaign is not the exact 50/82 closure"
+            "Mutation campaign vector count disagrees with its profile"
         )
     return MutationCampaignPlan(
         slot_count=len(planned_runs),
@@ -287,6 +319,8 @@ def execute_mutation_campaign(
     instrument_policy: Mapping[str, object],
     mutation_catalog: Mapping[str, object],
     v2_root: Path,
+    profile: GenerationExecutionProfile | None = None,
+    authority_source: AuthoritySource | None = None,
 ) -> MutationCampaignExecution:
     """Execute the exact ordered 50-slot/82-vector mutation campaign."""
 
@@ -295,6 +329,7 @@ def execute_mutation_campaign(
         planned_runs,
         instrument_policy=instrument_policy,
         mutation_catalog=mutation_catalog,
+        profile=profile,
     )
     slots = tuple(
         execute_mutation_slot(
@@ -304,13 +339,22 @@ def execute_mutation_campaign(
             instrument_policy=instrument_policy,
             mutation_catalog=mutation_catalog,
             v2_root=v2_root,
+            profile=profile,
+            authority_source=authority_source,
         )
         for slot, lease in planned_runs
     )
     vector_count = sum(len(slot.vectors) for slot in slots)
-    if vector_count != 82 or len({slot.mutation_id for slot in slots}) != 50:
+    selected_profile = (
+        profile_for_generation(G9) if profile is None else profile
+    )
+    if (
+        vector_count != selected_profile.mutation_vector_count
+        or len({slot.mutation_id for slot in slots})
+        != selected_profile.mutation_row_count
+    ):
         raise MutationCampaignExecutionError(
-            "Mutation campaign is not the exact 50/82 closure"
+            "Mutation campaign execution disagrees with its profile"
         )
     return MutationCampaignExecution(
         slots=slots,

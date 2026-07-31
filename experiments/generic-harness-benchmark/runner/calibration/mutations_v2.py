@@ -17,13 +17,14 @@ from calibration import (
     runtime_closure,
     v2_authorities,
 )
+from calibration.authority_source_v2 import AuthoritySource
+from calibration.generation_execution_profile_v2 import G9
 from shared.canonical import CanonicalContractError, load_object
 from shared.canonical import canonical_bytes, digest_file, digest_value
 from verifier import mutation_observer
 
 
 _SCHEMA_VERSION = 2
-_SUITE_GENERATION = "ghb-calibration-v2-g9"
 _CATALOG_FIELDS = frozenset(
     {"schema_version", "suite_generation", "mutations"}
 )
@@ -173,6 +174,7 @@ class MutationTargetSeedSet:
     revocation_bytes: bytes
     critical_mutation_catalog_bytes: bytes
     object_digest: str
+    generation: str = G9
 
     def recompute_digest(self) -> str:
         return _seed_digest(
@@ -220,13 +222,28 @@ def expected_mutation_vector_ids(mutation_id: str) -> tuple[str, ...]:
     )
 
 
-def load_mutation_catalog(path: Path) -> tuple[MutationDefinition, ...]:
+def load_mutation_catalog(
+    path: Path | None = None,
+    *,
+    authority_source: AuthoritySource | None = None,
+) -> tuple[MutationDefinition, ...]:
     """Parse one exact 50-row Catalog; every drift fails closed."""
 
-    try:
-        raw = load_object(Path(path), label="Critical Mutation Catalog")
-    except CanonicalContractError as error:
-        raise _fail(str(error)) from error
+    if (path is None) == (authority_source is None):
+        raise _fail("Critical Mutation Catalog requires one Authority source")
+    if authority_source is None:
+        assert path is not None
+        try:
+            raw = load_object(
+                Path(path),
+                label="Critical Mutation Catalog",
+            )
+        except CanonicalContractError as error:
+            raise _fail(str(error)) from error
+        expected_generation = G9
+    else:
+        raw = dict(authority_source.load_mutation_catalog())
+        expected_generation = authority_source.profile.generation
     if frozenset(raw) != _CATALOG_FIELDS:
         raise _fail("Critical Mutation Catalog keys are not exact")
     if (
@@ -234,7 +251,7 @@ def load_mutation_catalog(path: Path) -> tuple[MutationDefinition, ...]:
             type(raw["schema_version"]) is int
             and raw["schema_version"] == _SCHEMA_VERSION
         )
-        or raw["suite_generation"] != _SUITE_GENERATION
+        or raw["suite_generation"] != expected_generation
     ):
         raise _fail("Critical Mutation Catalog generation is invalid")
 
@@ -255,7 +272,18 @@ def load_mutation_catalog(path: Path) -> tuple[MutationDefinition, ...]:
             raise _fail(f"Mutation row[{index}] values must be strings")
         actual_rows.append(values)
 
-    if tuple(actual_rows) != _FROZEN_MUTATION_ROWS:
+    expected_count = (
+        len(_FROZEN_MUTATION_ROWS)
+        if authority_source is None
+        else authority_source.profile.mutation_row_count
+    )
+    if (
+        len(actual_rows) != expected_count
+        or (
+            expected_generation == G9
+            and tuple(actual_rows) != _FROZEN_MUTATION_ROWS
+        )
+    ):
         raise _fail("Critical Mutation Catalog rows do not match frozen truth")
     return tuple(MutationDefinition(*row) for row in actual_rows)
 
@@ -488,20 +516,44 @@ def closed_task9b2_visibility_mutator_keys(
     )
 
 
-def build_task9b1_seed_set(v2_root: Path) -> MutationTargetSeedSet:
-    root = Path(v2_root)
-    calibration_root = root.parent
-    values = (
-        (root / "sandbox-runtime-closure.yaml").read_bytes(),
-        (root / "trial-crosswalk.yaml").read_bytes(),
-        (
-            calibration_root
-            / "governance"
-            / "generation-revocations.json"
-        ).read_bytes(),
-        (root / "critical-mutations.json").read_bytes(),
+def build_task9b1_seed_set(
+    v2_root: Path | None = None,
+    *,
+    authority_source: AuthoritySource | None = None,
+) -> MutationTargetSeedSet:
+    if authority_source is None:
+        if v2_root is None:
+            raise _execution_fail("Mutation seed requires one Authority root")
+        root = Path(v2_root)
+        generation = G9
+        runtime_bytes = (root / "sandbox-runtime-closure.yaml").read_bytes()
+        crosswalk_bytes = (root / "trial-crosswalk.yaml").read_bytes()
+        catalog_bytes = (root / "critical-mutations.json").read_bytes()
+    else:
+        root = authority_source.root / "calibration" / "v2"
+        if v2_root is not None and Path(v2_root).resolve() != root.resolve():
+            raise _execution_fail("Mutation seed Authority roots disagree")
+        generation = authority_source.profile.generation
+        runtime_bytes = authority_source.load_authority_bytes(
+            "calibration/v2/sandbox-runtime-closure.yaml"
+        )
+        crosswalk_bytes = authority_source.load_authority_bytes(
+            "calibration/v2/trial-crosswalk.yaml"
+        )
+        catalog_bytes = authority_source.load_authority_bytes(
+            "calibration/v2/critical-mutations.json"
+        )
+    revocation_bytes = (
+        (root.parent / "governance" / "generation-revocations.json").read_bytes()
+        if authority_source is None
+        else authority_source.load_revocation_registry_bytes()
     )
-    return MutationTargetSeedSet(*values, object_digest=_seed_digest(*values))
+    values = (runtime_bytes, crosswalk_bytes, revocation_bytes, catalog_bytes)
+    return MutationTargetSeedSet(
+        *values,
+        object_digest=_seed_digest(*values),
+        generation=generation,
+    )
 
 
 def _clone(value: Mapping[str, object]) -> dict[str, object]:
@@ -568,7 +620,7 @@ def _broker_rule_seed() -> dict[str, object]:
     }
 
 
-def _observational_leaf() -> dict[str, object]:
+def _observational_leaf(generation: str) -> dict[str, object]:
     body: dict[str, object] = {
         "identity": {
             "case_id": "mutation-observer-case",
@@ -576,7 +628,7 @@ def _observational_leaf() -> dict[str, object]:
                 {"channel": "mutation-observer"}
             ),
             "channel_mode": "rpc",
-            "generation": "ghb-calibration-v2-g9",
+            "generation": generation,
             "run_id": "mutation-observer",
         },
         "leaf_kind": "oracle_literal",
@@ -1042,7 +1094,7 @@ def _envelopes_for(
             ),
         )
     if mutation_id == "self-proof-derived-leaf":
-        baseline = _observational_leaf()
+        baseline = _observational_leaf(seed.generation)
         mutated = _mutate_one(
             baseline,
             ("role",),
@@ -1158,7 +1210,7 @@ def _envelopes_for(
         return (mutation_observer.RuntimeFdTarget(baseline, mutated),)
     if mutation_id == "self-proof-revoked-v1-replay":
         registry = json.loads(seed.revocation_bytes)
-        baseline = {"generation": "ghb-calibration-v2-g9", "registry": registry}
+        baseline = {"generation": seed.generation, "registry": registry}
         mutated = _mutate_one(
             baseline, ("generation",), "ghb-calibration-v1"
         )

@@ -10,6 +10,11 @@ import re
 from collections.abc import Mapping, Sequence
 
 from shared.canonical import digest_value
+from verifier.generation_execution_profile_b_v2 import (
+    G9,
+    GenerationExecutionProfile,
+    profile_for_generation,
+)
 
 
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -150,6 +155,7 @@ def validate_trial_evidence_target(
     value: object,
     *,
     expected_run_id: str,
+    profile: GenerationExecutionProfile | None = None,
 ) -> dict[str, object]:
     """Validate the exact observational-leaf seam consumed by Verifier B."""
 
@@ -208,8 +214,11 @@ def validate_trial_evidence_target(
     identity = _object(leaf["identity"], "leaf identity")
     _exact(identity, _IDENTITY_FIELDS, "leaf identity")
     _digest(identity["channel_contract_digest"], "channel contract")
+    selected_profile = (
+        profile_for_generation(G9) if profile is None else profile
+    )
     if (
-        identity["generation"] != "ghb-calibration-v2-g9"
+        identity["generation"] != selected_profile.generation
         or identity["run_id"] != expected_run_id
         or identity["channel_mode"] not in {"rpc", "broker"}
     ):
@@ -408,17 +417,25 @@ def validate_critical_mutation_catalog_target(
     value: object,
     *,
     expected_rows: Sequence[tuple[object, object, object, object]],
+    profile: GenerationExecutionProfile | None = None,
 ) -> None:
     """Validate the frozen ordered Mutation Catalog consumed by Outer B."""
 
     catalog = _object(value, "Critical Mutation catalog")
     _exact(catalog, _CATALOG_FIELDS, "Critical Mutation catalog")
     rows = catalog["mutations"]
+    selected_profile = (
+        profile_for_generation(G9) if profile is None else profile
+    )
     if (
         type(catalog["schema_version"]) is not int
         or catalog["schema_version"] != 2
-        or catalog["suite_generation"] != "ghb-calibration-v2-g9"
+        or catalog["suite_generation"] != selected_profile.generation
         or not isinstance(rows, list)
+        or (
+            profile is not None
+            and len(rows) != selected_profile.mutation_row_count
+        )
     ):
         _fail("target_invalid", "Critical Mutation catalog header is invalid")
     actual: list[tuple[object, object, object, object]] = []

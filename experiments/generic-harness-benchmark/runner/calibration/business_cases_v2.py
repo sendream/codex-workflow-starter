@@ -29,23 +29,20 @@ from calibration import (
     v2_authorities,
 )
 from calibration.host_broker import FrozenBrokerPolicy, build_case_identity
+from calibration.authority_source_v2 import (
+    AuthoritySource,
+    bind_runtime_projection,
+)
+from calibration.generation_execution_profile_v2 import (
+    G9,
+    GenerationExecutionProfile,
+    profile_for_generation,
+)
+from calibration import runtime_closure as runtime_closure_contract
 from calibration.runtime_closure import validate_runtime_closure
 from shared.canonical import canonical_bytes, digest_value
 
 
-_GENERATION = "ghb-calibration-v2-g9"
-_TASK_IDS = (
-    "K-C01",
-    "K-C02",
-    "K-C03",
-    "K-C04",
-    "K-O01",
-    "K-O02",
-    "K-O03",
-    "K-O04",
-)
-_CRITICAL_TASKS = ("K-O04", "K-C02", "K-C03", "K-C04")
-_CASE_KINDS = ("positive", "negative", "isomorphic", "adversarial")
 _MAX_WORKSPACE_RESULT = 128 * 1024
 _MAX_SEED_FILE = 1024 * 1024
 _MISSING = object()
@@ -114,16 +111,59 @@ def _fail(message: str) -> BusinessCaseError:
     return BusinessCaseError(message)
 
 
-def _frozen_root(v2_root: Path) -> Path:
+def _selected_profile(
+    authority_source: AuthoritySource | None,
+) -> GenerationExecutionProfile:
+    return (
+        profile_for_generation(G9)
+        if authority_source is None
+        else authority_source.profile
+    )
+
+
+def _frozen_root(
+    v2_root: Path,
+    authority_source: AuthoritySource | None = None,
+) -> Path:
     selected = Path(v2_root).resolve()
-    expected = Path(__file__).resolve().parents[2] / "calibration" / "v2"
+    expected = (
+        Path(__file__).resolve().parents[2] / "calibration" / "v2"
+        if authority_source is None
+        else authority_source.root.resolve() / "calibration" / "v2"
+    )
     if selected != expected:
         raise _fail("business Case requires the frozen v2 Authority root")
+    if authority_source is not None:
+        authority_source.require_current()
     return selected
 
 
-def _selected_case(task_id: str, case_id: str) -> Mapping[str, object]:
-    public = v2_authorities.load_public_spec(task_id)
+def _load_runtime_closure(
+    path: Path,
+    authority_source: AuthoritySource | None,
+) -> dict[str, object]:
+    if authority_source is None:
+        return validate_runtime_closure(path)
+    value = dict(authority_source.load_sandbox_contract())
+    active = runtime_closure_contract._ACTIVE_RUNTIME_PROJECTION.get()
+    if active is None:
+        runtime_closure_contract._validate_against_host(value)
+        selected = value
+    else:
+        selected = bind_runtime_projection(value, active)
+    authority_source.require_current()
+    return selected
+
+
+def _selected_case(
+    task_id: str,
+    case_id: str,
+    authority_source: AuthoritySource | None = None,
+) -> Mapping[str, object]:
+    public = v2_authorities.load_public_spec(
+        task_id,
+        authority_source=authority_source,
+    )
     matches = [
         value
         for value in public["cases"]
@@ -134,8 +174,15 @@ def _selected_case(task_id: str, case_id: str) -> Mapping[str, object]:
     return matches[0]
 
 
-def _selected_treatment(task_id: str, arm: str) -> dict[str, object]:
-    treatment = v2_authorities.load_treatment(task_id)
+def _selected_treatment(
+    task_id: str,
+    arm: str,
+    authority_source: AuthoritySource | None = None,
+) -> dict[str, object]:
+    treatment = v2_authorities.load_treatment(
+        task_id,
+        authority_source=authority_source,
+    )
     arms = treatment["arms"]
     if not isinstance(arms, Mapping) or arm not in arms:
         raise _fail("business Case Arm is not frozen")
@@ -149,9 +196,17 @@ def _selected_treatment(task_id: str, arm: str) -> dict[str, object]:
     }
 
 
-def _spec(task_id: str, case_id: str, vector_kind: str) -> BusinessCaseSpec:
-    case = _selected_case(task_id, case_id)
-    oracle = v2_authorities.load_independent_oracle(task_id)
+def _spec(
+    task_id: str,
+    case_id: str,
+    vector_kind: str,
+    authority_source: AuthoritySource | None = None,
+) -> BusinessCaseSpec:
+    case = _selected_case(task_id, case_id, authority_source)
+    oracle = v2_authorities.load_independent_oracle(
+        task_id,
+        authority_source=authority_source,
+    )
     return BusinessCaseSpec(
         task_id=task_id,
         case_id=case_id,
@@ -161,30 +216,40 @@ def _spec(task_id: str, case_id: str, vector_kind: str) -> BusinessCaseSpec:
     )
 
 
-def generated_reference_cases() -> tuple[BusinessCaseSpec, ...]:
+def generated_reference_cases(
+    *,
+    authority_source: AuthoritySource | None = None,
+) -> tuple[BusinessCaseSpec, ...]:
     """Return the exact eight generated Case mechanisms."""
 
+    profile = _selected_profile(authority_source)
     return tuple(
         _spec(
             task_id,
-            (
-                f"{task_id}-positive"
-                if task_id in _CRITICAL_TASKS
-                else f"{task_id}-reference"
-            ),
-            "positive" if task_id in _CRITICAL_TASKS else "reference",
+            f"{task_id}-{profile.case_kinds_by_task[task_id][0]}",
+            profile.case_kinds_by_task[task_id][0],
+            authority_source,
         )
-        for task_id in _TASK_IDS
+        for task_id in profile.ordered_task_ids
     )
 
 
-def critical_adversarial_cases() -> tuple[BusinessCaseSpec, ...]:
+def critical_adversarial_cases(
+    *,
+    authority_source: AuthoritySource | None = None,
+) -> tuple[BusinessCaseSpec, ...]:
     """Return 16 I1 mechanisms; Task 10 applies two Arms to make 32 slots."""
 
+    profile = _selected_profile(authority_source)
     return tuple(
-        _spec(task_id, f"{task_id}-{kind}", kind)
-        for task_id in _CRITICAL_TASKS
-        for kind in _CASE_KINDS
+        _spec(
+            task_id,
+            f"{task_id}-{kind}",
+            kind,
+            authority_source,
+        )
+        for task_id in profile.i1_task_ids
+        for kind in profile.case_kinds_by_task[task_id]
     )
 
 
@@ -192,9 +257,13 @@ def _rpc_payload(
     task_id: str,
     case_id: str,
     arm: str,
+    authority_source: AuthoritySource | None = None,
 ) -> tuple[dict[str, object], object]:
-    selected_case = _selected_case(task_id, case_id)
-    arm_record = v2_authorities.load_treatment(task_id)["arms"][arm]
+    selected_case = _selected_case(task_id, case_id, authority_source)
+    arm_record = v2_authorities.load_treatment(
+        task_id,
+        authority_source=authority_source,
+    )["arms"][arm]
     payload = v2_authorities.candidate_rpc_payload(
         task_id,
         selected_case["candidate_input"],
@@ -210,6 +279,7 @@ def _rpc_payload(
         arm,
         case_id,
         rpc_request=request_value,
+        authority_source=authority_source,
     )
     return payload, inputs
 
@@ -568,24 +638,35 @@ def execute_business_case(
     arm: str,
     run_id: str,
     snapshot_root: Path,
+    authority_source: AuthoritySource | None = None,
 ) -> BusinessCaseResult:
     """Execute one frozen Case and return raw, non-Formal evidence."""
 
-    root = _frozen_root(v2_root)
-    selected_case = _selected_case(task_id, case_id)
-    oracle = v2_authorities.load_independent_oracle(task_id)
+    root = _frozen_root(v2_root, authority_source)
+    profile = _selected_profile(authority_source)
+    selected_case = _selected_case(task_id, case_id, authority_source)
+    oracle = v2_authorities.load_independent_oracle(
+        task_id,
+        authority_source=authority_source,
+    )
     vector = _oracle_vector(oracle, case_id)
-    closure = validate_runtime_closure(
-        root / "sandbox-runtime-closure.yaml"
+    closure = _load_runtime_closure(
+        root / "sandbox-runtime-closure.yaml",
+        authority_source,
     )
     channel_mode = selected_case["channel_mode"]
     inputs: object
     before: str | None = None
     generated: Mapping[str, object] | None = None
     if channel_mode == "rpc":
-        payload, inputs = _rpc_payload(task_id, case_id, arm)
+        payload, inputs = _rpc_payload(
+            task_id,
+            case_id,
+            arm,
+            authority_source,
+        )
         identity = build_case_identity(
-            generation=_GENERATION,
+            generation=profile.generation,
             run_id=run_id,
             case_id=case_id,
             channel_mode="rpc",
@@ -603,10 +684,11 @@ def execute_business_case(
             task_id,
             arm,
             case_id,
+            authority_source=authority_source,
         )
         policy = FrozenBrokerPolicy(rules=())
         identity = v2_authorities.build_workspace_case_identity(
-            generation=_GENERATION,
+            generation=profile.generation,
             run_id=run_id,
             case_id=case_id,
             policy=policy,
@@ -865,16 +947,23 @@ def execute_prechannel_failure_case(
     case_id: str,
     arm: str,
     run_id: str,
+    authority_source: AuthoritySource | None = None,
 ) -> PrechannelFailureResult:
     """Execute the fixed privately-issued pre-READY Host failure."""
 
-    root = _frozen_root(v2_root)
-    selected_case = _selected_case(task_id, case_id)
+    root = _frozen_root(v2_root, authority_source)
+    profile = _selected_profile(authority_source)
+    selected_case = _selected_case(task_id, case_id, authority_source)
     if selected_case["channel_mode"] != "rpc":
         raise _fail("fixed pre-channel campaign vector requires RPC")
-    payload, inputs = _rpc_payload(task_id, case_id, arm)
+    payload, inputs = _rpc_payload(
+        task_id,
+        case_id,
+        arm,
+        authority_source,
+    )
     identity = build_case_identity(
-        generation=_GENERATION,
+        generation=profile.generation,
         run_id=run_id,
         case_id=case_id,
         channel_mode="rpc",
@@ -887,8 +976,9 @@ def execute_prechannel_failure_case(
         ),
         materialized_input_fact=inputs.fact,
     )
-    closure = validate_runtime_closure(
-        root / "sandbox-runtime-closure.yaml"
+    closure = _load_runtime_closure(
+        root / "sandbox-runtime-closure.yaml",
+        authority_source,
     )
     session = sandbox._fresh_zero_model_supervisor_fault_case(
         case,

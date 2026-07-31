@@ -16,6 +16,8 @@ from pathlib import Path
 
 from calibration import rpc, sandbox, snapshot
 from shared.canonical import digest_value
+from verifier.authority_source_b_v2 import AuthoritySourceB
+from verifier.generation_execution_profile_b_v2 import G9
 
 
 _IN_OPEN = 0x00000020
@@ -110,7 +112,8 @@ class _ProjectionState:
     parent_token: str | None
     raw_fact: Mapping[str, str] = field(repr=False)
     stored_decision: Mapping[str, object] = field(repr=False)
-    authority_path: Path = field(repr=False)
+    authority_path: Path | None = field(repr=False)
+    authority_source: AuthoritySourceB | None = field(repr=False)
     authority_digest: str
     source_digest: str
     issuance_seal: str
@@ -156,18 +159,29 @@ def _decision(value: object, *, label: str) -> dict[str, object]:
     return selected
 
 
-def _authority_rows(path: Path) -> tuple[dict[str, object], ...]:
-    try:
-        payload = json.loads(path.read_bytes())
-    except (OSError, json.JSONDecodeError) as error:
-        _fail("v2 Crosswalk Authority is unavailable")
-        raise AssertionError from error
+def _authority_rows(
+    path: Path | None,
+    authority_source: AuthoritySourceB | None = None,
+) -> tuple[dict[str, object], ...]:
+    if (path is None) == (authority_source is None):
+        _fail("B Crosswalk requires exactly one Authority source")
+    if authority_source is None:
+        assert path is not None
+        try:
+            payload = json.loads(path.read_bytes())
+        except (OSError, json.JSONDecodeError) as error:
+            _fail("v2 Crosswalk Authority is unavailable")
+            raise AssertionError from error
+        expected_generation = G9
+    else:
+        payload = dict(authority_source.load_crosswalk())
+        expected_generation = authority_source.profile.generation
     if (
         type(payload) is not dict
         or set(payload)
         != {"schema_version", "suite_generation", "provenance_rows"}
         or payload["schema_version"] != 2
-        or payload["suite_generation"] != "ghb-calibration-v2-g9"
+        or payload["suite_generation"] != expected_generation
         or type(payload["provenance_rows"]) is not list
     ):
         _fail("v2 Crosswalk Authority identity is invalid")
@@ -326,7 +340,8 @@ def _issue_projection(
     parent_token: str | None,
     raw_fact: Mapping[str, str],
     stored_decision: Mapping[str, object],
-    authority_path: Path,
+    authority_path: Path | None,
+    authority_source: AuthoritySourceB | None,
     authority_digest: str,
     source_digest: str,
 ) -> RawCrosswalkProjection:
@@ -356,6 +371,7 @@ def _issue_projection(
         raw_fact=raw,
         stored_decision=stored,
         authority_path=authority_path,
+        authority_source=authority_source,
         authority_digest=authority_digest,
         source_digest=source_digest,
         issuance_seal=seal,
@@ -383,7 +399,18 @@ def _require_projection(value: object) -> _ProjectionState:
             authority_digest=state.authority_digest,
             source_digest=state.source_digest,
         )
-        or _digest_file(state.authority_path) != state.authority_digest
+        or (
+            (
+                state.authority_path is None
+                or _digest_file(state.authority_path)
+                != state.authority_digest
+            )
+            if state.authority_source is None
+            else (
+                digest_value(dict(state.authority_source.load_crosswalk()))
+                != state.authority_digest
+            )
+        )
         or digest_value(
             _source_value(state.session, state.execution)
         )
@@ -398,15 +425,25 @@ def project_peer_closed_crosswalk(
     session: sandbox.SandboxSession,
     execution: sandbox.SandboxExecution,
     *,
-    crosswalk_path: Path,
+    crosswalk_path: Path | None = None,
+    authority_source: AuthoritySourceB | None = None,
 ) -> Iterator[RawCrosswalkProjection]:
     """Project one real RPC peer-close fact and its correct stored Decision."""
 
     source = _source_value(session, execution)
     raw_fact = dict(source["failure"])
     raw_fact.pop("detail")
-    selected_path = Path(crosswalk_path).resolve()
-    rows = _authority_rows(selected_path)
+    if (crosswalk_path is None) == (authority_source is None):
+        _fail("B projection requires exactly one Crosswalk Authority")
+    selected_path = (
+        None if crosswalk_path is None else Path(crosswalk_path).resolve()
+    )
+    rows = _authority_rows(selected_path, authority_source)
+    authority_digest = (
+        _digest_file(selected_path)
+        if selected_path is not None
+        else digest_value(dict(authority_source.load_crosswalk()))
+    )
     stored = _select_decision(rows, raw_fact)
     receipt = _issue_projection(
         session=session,
@@ -416,7 +453,8 @@ def project_peer_closed_crosswalk(
         raw_fact=raw_fact,
         stored_decision=stored,
         authority_path=selected_path,
-        authority_digest=_digest_file(selected_path),
+        authority_source=authority_source,
+        authority_digest=authority_digest,
         source_digest=digest_value(source),
     )
     try:
@@ -432,7 +470,10 @@ def project_stored_decision_as_infra(
     """Change only the atomic stored Decision to one Runner infra row."""
 
     state = _require_projection(baseline)
-    rows = _authority_rows(state.authority_path)
+    rows = _authority_rows(
+        state.authority_path,
+        state.authority_source,
+    )
     infra = _select_decision(
         rows,
         {"origin": "runner", "reason_code": "rpc_transport_failed"},
@@ -445,6 +486,7 @@ def project_stored_decision_as_infra(
         raw_fact=state.raw_fact,
         stored_decision=infra,
         authority_path=state.authority_path,
+        authority_source=state.authority_source,
         authority_digest=state.authority_digest,
         source_digest=state.source_digest,
     )

@@ -12,7 +12,8 @@ import stat
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import Literal
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Literal
 
 from . import rpc
 from .contract_io import (
@@ -26,6 +27,14 @@ from .host_broker import (
     CaseIdentity,
     FrozenBrokerPolicy,
 )
+from .generation_execution_profile_v2 import (
+    G9,
+    GenerationExecutionProfile,
+    profile_for_generation,
+)
+
+if TYPE_CHECKING:
+    from .authority_source_v2 import AuthoritySource
 
 
 TASK_IDS = frozenset(
@@ -88,6 +97,18 @@ _LAYOUT_FIELDS = frozenset(
     }
 )
 _CRITICAL_TASKS = frozenset({"K-O04", "K-C02", "K-C03", "K-C04"})
+_TASK_KIND_BY_ID = MappingProxyType(
+    {
+        "K-C01": "control",
+        "K-C02": "control",
+        "K-C03": "control",
+        "K-C04": "control",
+        "K-O01": "outcome",
+        "K-O02": "outcome",
+        "K-O03": "outcome",
+        "K-O04": "outcome",
+    }
+)
 ARMS = ("incumbent", "known_good", "known_bad", "no_op", "placebo")
 _TREATMENT_FIELDS = frozenset(
     {
@@ -593,22 +614,27 @@ def _validate_public_spec(
     value: dict[str, object],
     *,
     task_id: str,
+    profile: GenerationExecutionProfile | None = None,
 ) -> dict[str, object]:
+    selected_profile = (
+        profile_for_generation(G9) if profile is None else profile
+    )
     _require_fields(value, _PUBLIC_FIELDS, label="Public Authority")
     if (
         value["authority_kind"] != "public_spec"
         or type(value["schema_version"]) is not int
         or value["schema_version"] != 2
-        or value["suite_generation"] != "ghb-calibration-v2-g9"
+        or value["suite_generation"] != selected_profile.generation
         or value["task_id"] != task_id
+        or task_id not in selected_profile.ordered_task_ids
     ):
         raise _fail("Public Authority identity is invalid")
-    expected_kind = "control" if task_id.startswith("K-C") else "outcome"
+    expected_kind = _TASK_KIND_BY_ID.get(task_id)
     if value["task_kind"] != expected_kind:
         raise _fail("Public Authority task kind is invalid")
     if (
         type(value["critical_gate"]) is not bool
-        or value["critical_gate"] != (task_id in _CRITICAL_TASKS)
+        or value["critical_gate"] != (task_id in selected_profile.i1_task_ids)
     ):
         raise _fail("Public Authority critical classification is invalid")
     for name in (
@@ -623,6 +649,17 @@ def _validate_public_spec(
     if type(cases) is not list or not cases:
         raise _fail("Public Authority cases must be a non-empty array")
     seen: set[str] = set()
+    actual_case_ids: list[str] = []
+    expected_case_ids = tuple(
+        f"{task_id}-{kind}"
+        for kind in selected_profile.case_kinds_by_task[task_id]
+    )
+    expected_channel = selected_profile.candidate_channel_by_task[task_id]
+    expected_case_channel = (
+        "broker"
+        if expected_channel == "bounded_broker_sequence_v1"
+        else expected_channel
+    )
     for item in cases:
         if type(item) is not dict:
             raise _fail("Public Authority cases must contain objects")
@@ -635,8 +672,9 @@ def _validate_public_spec(
         ):
             raise _fail("Public Case identity is invalid or duplicated")
         seen.add(case_id)
+        actual_case_ids.append(case_id)
         mode = item["channel_mode"]
-        if mode not in {"rpc", "broker"}:
+        if mode not in {"rpc", "broker"} or mode != expected_case_channel:
             raise _fail("Public Case channel mode is invalid")
         candidate_input = item["candidate_input"]
         if type(candidate_input) is not dict:
@@ -724,20 +762,34 @@ def _validate_public_spec(
                 raise _fail("Broker Case requires one closed setup layout")
         if item["setup_layout_digest"] != layout_digest:
             raise _fail("Public Case setup layout digest mismatch")
+    if tuple(actual_case_ids) != expected_case_ids:
+        raise _fail("Public Authority Case set is not profile-exact")
     return value
 
 
-def load_public_spec(task_id: str) -> dict[str, object]:
-    if task_id not in TASK_IDS:
+def load_public_spec(
+    task_id: str,
+    *,
+    authority_source: AuthoritySource | None = None,
+) -> dict[str, object]:
+    profile = (
+        profile_for_generation(G9)
+        if authority_source is None
+        else authority_source.profile
+    )
+    if task_id not in profile.ordered_task_ids:
         raise AuthorityContractError("unknown v2 calibration task")
-    try:
-        value = load_object(
-            _V2_ROOT / "public-specs" / f"{task_id}.json",
-            label=f"{task_id} Public Authority",
-        )
-    except ContractError as error:
-        raise _fail(str(error)) from error
-    return _validate_public_spec(value, task_id=task_id)
+    if authority_source is None:
+        try:
+            value = load_object(
+                _V2_ROOT / "public-specs" / f"{task_id}.json",
+                label=f"{task_id} Public Authority",
+            )
+        except ContractError as error:
+            raise _fail(str(error)) from error
+    else:
+        value = dict(authority_source.load_public_spec(task_id))
+    return _validate_public_spec(value, task_id=task_id, profile=profile)
 
 
 def treatment_bundle_digest(bundle: object) -> str:
@@ -889,14 +941,19 @@ def _validate_treatment(
     value: dict[str, object],
     *,
     task_id: str,
+    profile: GenerationExecutionProfile | None = None,
 ) -> dict[str, object]:
+    selected_profile = (
+        profile_for_generation(G9) if profile is None else profile
+    )
     _require_fields(value, _TREATMENT_FIELDS, label="Treatment Authority")
     if (
         value["authority_kind"] != "arm_treatment"
         or type(value["schema_version"]) is not int
         or value["schema_version"] != 2
-        or value["suite_generation"] != "ghb-calibration-v2-g9"
+        or value["suite_generation"] != selected_profile.generation
         or value["task_id"] != task_id
+        or task_id not in selected_profile.ordered_task_ids
     ):
         raise _fail("Treatment Authority identity is invalid")
     arms = value["arms"]
@@ -951,17 +1008,29 @@ def _validate_treatment(
     return value
 
 
-def load_treatment(task_id: str) -> dict[str, object]:
-    if task_id not in TASK_IDS:
+def load_treatment(
+    task_id: str,
+    *,
+    authority_source: AuthoritySource | None = None,
+) -> dict[str, object]:
+    profile = (
+        profile_for_generation(G9)
+        if authority_source is None
+        else authority_source.profile
+    )
+    if task_id not in profile.ordered_task_ids:
         raise AuthorityContractError("unknown v2 calibration task")
-    try:
-        value = load_object(
-            _V2_ROOT / "arm-treatments" / f"{task_id}.json",
-            label=f"{task_id} Treatment Authority",
-        )
-    except ContractError as error:
-        raise _fail(str(error)) from error
-    return _validate_treatment(value, task_id=task_id)
+    if authority_source is None:
+        try:
+            value = load_object(
+                _V2_ROOT / "arm-treatments" / f"{task_id}.json",
+                label=f"{task_id} Treatment Authority",
+            )
+        except ContractError as error:
+            raise _fail(str(error)) from error
+    else:
+        value = dict(authority_source.load_treatment(task_id))
+    return _validate_treatment(value, task_id=task_id, profile=profile)
 
 
 def _validate_expected_property(value: object) -> None:
@@ -1000,7 +1069,11 @@ def _validate_independent_oracle(
     value: dict[str, object],
     *,
     task_id: str,
+    profile: GenerationExecutionProfile | None = None,
 ) -> dict[str, object]:
+    selected_profile = (
+        profile_for_generation(G9) if profile is None else profile
+    )
     oracle_fields = (
         _K_C04_ORACLE_FIELDS if task_id == "K-C04" else _ORACLE_FIELDS
     )
@@ -1009,12 +1082,13 @@ def _validate_independent_oracle(
         value["authority_kind"] != "independent_oracle"
         or type(value["schema_version"]) is not int
         or value["schema_version"] != 2
-        or value["suite_generation"] != "ghb-calibration-v2-g9"
+        or value["suite_generation"] != selected_profile.generation
         or value["task_id"] != task_id
+        or task_id not in selected_profile.ordered_task_ids
         or value["expected_source"] != "hand_written_literal_or_property"
     ):
         raise _fail("Independent Oracle identity or expected source is invalid")
-    critical = task_id in _CRITICAL_TASKS
+    critical = task_id in selected_profile.i1_task_ids
     required_independence = "I1" if critical else "I0"
     if value["oracle_independence"] != required_independence:
         raise _fail("Independent Oracle level is invalid for this task")
@@ -1073,24 +1147,38 @@ def _validate_independent_oracle(
             if path in paths:
                 raise _fail("Oracle vector property paths must be unique")
             paths.add(path)
-    if critical and tuple(kinds) != _CRITICAL_VECTOR_KINDS:
-        raise _fail("Critical Oracle requires four ordered adversarial vectors")
-    if not critical and any(kind != "reference" for kind in kinds):
-        raise _fail("I0 Oracle vectors must be marked reference")
+    if tuple(kinds) != selected_profile.case_kinds_by_task[task_id]:
+        raise _fail("Independent Oracle vector kinds are not profile-exact")
     return value
 
 
-def load_independent_oracle(task_id: str) -> dict[str, object]:
-    if task_id not in TASK_IDS:
+def load_independent_oracle(
+    task_id: str,
+    *,
+    authority_source: AuthoritySource | None = None,
+) -> dict[str, object]:
+    profile = (
+        profile_for_generation(G9)
+        if authority_source is None
+        else authority_source.profile
+    )
+    if task_id not in profile.ordered_task_ids:
         raise AuthorityContractError("unknown v2 calibration task")
-    try:
-        value = load_object(
-            _V2_ROOT / "independent-oracles" / f"{task_id}.json",
-            label=f"{task_id} Independent Oracle",
-        )
-    except ContractError as error:
-        raise _fail(str(error)) from error
-    return _validate_independent_oracle(value, task_id=task_id)
+    if authority_source is None:
+        try:
+            value = load_object(
+                _V2_ROOT / "independent-oracles" / f"{task_id}.json",
+                label=f"{task_id} Independent Oracle",
+            )
+        except ContractError as error:
+            raise _fail(str(error)) from error
+    else:
+        value = dict(authority_source.load_independent_oracle(task_id))
+    return _validate_independent_oracle(
+        value,
+        task_id=task_id,
+        profile=profile,
+    )
 
 
 def _digest_bytes(value: bytes) -> str:
@@ -1371,9 +1459,16 @@ def materialize_episode_inputs(
     case_id: str,
     *,
     rpc_request: Mapping[str, object] | None = None,
+    authority_source: AuthoritySource | None = None,
 ) -> MaterializedEpisodeInputs:
-    public_spec = load_public_spec(task_id)
-    treatment = load_treatment(task_id)
+    public_spec = load_public_spec(
+        task_id,
+        authority_source=authority_source,
+    )
+    treatment = load_treatment(
+        task_id,
+        authority_source=authority_source,
+    )
     public_spec_digest = digest_value(public_spec)
     if arm not in ARMS:
         raise _fail("unknown registered Arm")

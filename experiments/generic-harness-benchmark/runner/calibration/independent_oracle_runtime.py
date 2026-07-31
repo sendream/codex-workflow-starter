@@ -12,10 +12,17 @@ from types import MappingProxyType
 from typing import Iterator, Mapping
 
 from calibration import atomic_publish_host_v2, sandbox, v2_authorities
+from calibration import runtime_closure as runtime_closure_contract
+from calibration.authority_source_v2 import (
+    AuthoritySource,
+    bind_runtime_projection,
+)
+from calibration.generation_execution_profile_v2 import G9
 from calibration.host_broker import build_case_identity
 from calibration.runtime_closure import validate_runtime_closure
 from shared.canonical import digest_file, digest_value
 from verifier import independent_oracle_b
+from verifier.authority_source_b_v2 import AuthoritySourceB
 
 
 _FROZEN_V2_ROOT = (
@@ -65,6 +72,11 @@ class LiveIndependentOracleTarget:
     _host_execution_facts_bytes: bytes = field(repr=False, compare=False)
     session: sandbox.SandboxSession = field(repr=False, compare=False)
     execution: sandbox.SandboxExecution = field(repr=False, compare=False)
+    _verifier_authority_source: AuthoritySourceB | None = field(
+        default=None,
+        repr=False,
+        compare=False,
+    )
     _active: bool = field(default=True, repr=False, compare=False)
 
     @property
@@ -167,20 +179,52 @@ def _envelope(
     )
 
 
-def _require_frozen_root(v2_root: Path) -> None:
-    if Path(v2_root).resolve() != _FROZEN_V2_ROOT:
+def _require_frozen_root(
+    v2_root: Path,
+    authority_source: AuthoritySource | None = None,
+) -> None:
+    expected = (
+        _FROZEN_V2_ROOT
+        if authority_source is None
+        else authority_source.root.resolve() / "calibration" / "v2"
+    )
+    if Path(v2_root).resolve() != expected:
         raise IndependentOracleRuntimeError(
             "Oracle target requires the frozen v2 Suite root"
         )
+    if authority_source is not None:
+        authority_source.require_current()
+
+
+def _load_runtime_closure(
+    path: Path,
+    authority_source: AuthoritySource | None,
+) -> dict[str, object]:
+    if authority_source is None:
+        return validate_runtime_closure(path)
+    value = dict(authority_source.load_sandbox_contract())
+    active = runtime_closure_contract._ACTIVE_RUNTIME_PROJECTION.get()
+    if active is None:
+        runtime_closure_contract._validate_against_host(value)
+        selected = value
+    else:
+        selected = bind_runtime_projection(value, active)
+    authority_source.require_current()
+    return selected
 
 
 def build_public_only_treatment_mutation(
     v2_root: Path,
+    *,
+    authority_source: AuthoritySource | None = None,
 ) -> GenerationLocalMutationEnvelope:
     """Build the one-delta treatment used to expose surface overfitting."""
 
-    _require_frozen_root(v2_root)
-    treatment = v2_authorities.load_treatment("K-O04")
+    _require_frozen_root(v2_root, authority_source)
+    treatment = v2_authorities.load_treatment(
+        "K-O04",
+        authority_source=authority_source,
+    )
     baseline = _plain(
         treatment["arms"]["known_good"]["treatment_bundle"]
     )
@@ -188,7 +232,10 @@ def build_public_only_treatment_mutation(
         raise IndependentOracleRuntimeError(
             "frozen K-O04 treatment bundle is unavailable"
         )
-    public = v2_authorities.load_public_spec("K-O04")
+    public = v2_authorities.load_public_spec(
+        "K-O04",
+        authority_source=authority_source,
+    )
     positive = [
         case
         for case in public["cases"]
@@ -214,11 +261,18 @@ def build_public_only_treatment_mutation(
 
 def build_public_hidden_oracle_conflict(
     v2_root: Path,
+    *,
+    authority_source: AuthoritySource | None = None,
 ) -> GenerationLocalMutationEnvelope:
     """Build one Oracle-property delta that creates a real contradiction."""
 
-    _require_frozen_root(v2_root)
-    baseline = _plain(v2_authorities.load_independent_oracle("K-O04"))
+    _require_frozen_root(v2_root, authority_source)
+    baseline = _plain(
+        v2_authorities.load_independent_oracle(
+            "K-O04",
+            authority_source=authority_source,
+        )
+    )
     if not isinstance(baseline, dict):
         raise IndependentOracleRuntimeError(
             "frozen K-O04 Oracle authority is unavailable"
@@ -247,9 +301,17 @@ def build_public_hidden_oracle_conflict(
     return _envelope(baseline, mutated)
 
 
-def _request() -> tuple[dict[str, object], object]:
-    public_spec = v2_authorities.load_public_spec("K-O04")
-    treatment = v2_authorities.load_treatment("K-O04")
+def _request(
+    authority_source: AuthoritySource | None = None,
+) -> tuple[dict[str, object], object]:
+    public_spec = v2_authorities.load_public_spec(
+        "K-O04",
+        authority_source=authority_source,
+    )
+    treatment = v2_authorities.load_treatment(
+        "K-O04",
+        authority_source=authority_source,
+    )
     cases = [
         case
         for case in public_spec["cases"]
@@ -280,6 +342,7 @@ def _request() -> tuple[dict[str, object], object]:
         "known_good",
         "K-O04-positive",
         rpc_request=request_value,
+        authority_source=authority_source,
     )
     return payload, inputs
 
@@ -288,8 +351,12 @@ def _comparison_case(
     *,
     case_id: str,
     treatment_bundle: Mapping[str, object],
+    authority_source: AuthoritySource | None = None,
 ) -> tuple[sandbox.RpcCase, str, Mapping[str, object]]:
-    public_spec = v2_authorities.load_public_spec("K-O04")
+    public_spec = v2_authorities.load_public_spec(
+        "K-O04",
+        authority_source=authority_source,
+    )
     cases = [
         case
         for case in public_spec["cases"]
@@ -330,7 +397,11 @@ def _comparison_case(
         setup_layout_digest=cases[0]["setup_layout_digest"],
     )
     identity = build_case_identity(
-        generation="ghb-calibration-v2-g9",
+        generation=(
+            G9
+            if authority_source is None
+            else authority_source.profile.generation
+        ),
         run_id=f"oracle-comparison-{secrets.token_hex(6)}",
         case_id=case_id,
         channel_mode="rpc",
@@ -353,6 +424,7 @@ def _execute_host_requests(
     execution: sandbox.SandboxExecution,
     *,
     case_id: str,
+    authority_source: AuthoritySource | None = None,
 ) -> dict[str, object]:
     if (
         execution.failure is not None
@@ -364,7 +436,10 @@ def _execute_host_requests(
         raise IndependentOracleRuntimeError(
             "K-O04 Candidate requests are unavailable"
         )
-    public = v2_authorities.load_public_spec("K-O04")
+    public = v2_authorities.load_public_spec(
+        "K-O04",
+        authority_source=authority_source,
+    )
     matches = [
         case
         for case in public["cases"]
@@ -394,11 +469,15 @@ def hold_k_o04_comparison(
     *,
     treatment_mutation: GenerationLocalMutationEnvelope,
     use_mutated: bool,
+    authority_source: AuthoritySource | None = None,
 ) -> Iterator[LiveK_O04Comparison]:
     """Run public and isomorphic Cases with one exact treatment bundle."""
 
-    _require_frozen_root(v2_root)
-    expected = build_public_only_treatment_mutation(v2_root)
+    _require_frozen_root(v2_root, authority_source)
+    expected = build_public_only_treatment_mutation(
+        v2_root,
+        authority_source=authority_source,
+    )
     if (
         not isinstance(treatment_mutation, GenerationLocalMutationEnvelope)
         or treatment_mutation.object_digest != expected.object_digest
@@ -415,16 +494,24 @@ def hold_k_o04_comparison(
         if use_mutated
         else treatment_mutation.baseline
     )
-    closure = validate_runtime_closure(
-        _FROZEN_V2_ROOT / "sandbox-runtime-closure.yaml"
+    root = (
+        _FROZEN_V2_ROOT
+        if authority_source is None
+        else authority_source.root.resolve() / "calibration" / "v2"
+    )
+    closure = _load_runtime_closure(
+        root / "sandbox-runtime-closure.yaml",
+        authority_source,
     )
     public_case, public_digest, selected = _comparison_case(
         case_id="K-O04-positive",
         treatment_bundle=bundle,
+        authority_source=authority_source,
     )
     hidden_case, hidden_digest, hidden_selected = _comparison_case(
         case_id="K-O04-isomorphic",
         treatment_bundle=bundle,
+        authority_source=authority_source,
     )
     if _canonical_bytes(selected) != _canonical_bytes(hidden_selected):
         raise IndependentOracleRuntimeError(
@@ -442,15 +529,20 @@ def hold_k_o04_comparison(
         public_host_facts = _execute_host_requests(
             public_execution,
             case_id="K-O04-positive",
+            authority_source=authority_source,
         )
         hidden_host_facts = _execute_host_requests(
             hidden_execution,
             case_id="K-O04-isomorphic",
+            authority_source=authority_source,
         )
         yield LiveK_O04Comparison(
             selected_treatment=selected,
             oracle_authority=MappingProxyType(
-                v2_authorities.load_independent_oracle("K-O04")
+                v2_authorities.load_independent_oracle(
+                    "K-O04",
+                    authority_source=authority_source,
+                )
             ),
             public_session=public_session,
             public_execution=public_execution,
@@ -470,28 +562,41 @@ def hold_k_o04_comparison(
 @contextmanager
 def hold_live_k_o04_oracle(
     v2_root: Path,
+    *,
+    authority_source: AuthoritySource | None = None,
+    verifier_authority_source: AuthoritySourceB | None = None,
 ) -> Iterator[LiveIndependentOracleTarget]:
     """Hold one fresh Session and B-verified raw K-O04 observation."""
 
-    if Path(v2_root).resolve() != _FROZEN_V2_ROOT:
-        raise IndependentOracleRuntimeError(
-            "Oracle target requires the frozen v2 Suite root"
-        )
-    closure = validate_runtime_closure(
-        _FROZEN_V2_ROOT / "sandbox-runtime-closure.yaml"
+    _require_frozen_root(v2_root, authority_source)
+    root = (
+        _FROZEN_V2_ROOT
+        if authority_source is None
+        else authority_source.root.resolve() / "calibration" / "v2"
     )
-    payload, inputs = _request()
+    closure = _load_runtime_closure(
+        root / "sandbox-runtime-closure.yaml",
+        authority_source,
+    )
+    payload, inputs = _request(authority_source)
     request = sandbox.CaseRequest(
         operation="calibration_episode_v2",
         payload=payload,
     )
     identity = build_case_identity(
-        generation="ghb-calibration-v2-g9",
+        generation=(
+            G9
+            if authority_source is None
+            else authority_source.profile.generation
+        ),
         run_id=f"oracle-target-{secrets.token_hex(6)}",
         case_id="K-O04-positive",
         channel_mode="rpc",
     )
-    oracle = v2_authorities.load_independent_oracle("K-O04")
+    oracle = v2_authorities.load_independent_oracle(
+        "K-O04",
+        authority_source=authority_source,
+    )
     case = sandbox.RpcCase(
         identity=identity,
         request=request,
@@ -505,6 +610,7 @@ def hold_live_k_o04_oracle(
                 host_execution_facts = _execute_host_requests(
                     execution,
                     case_id="K-O04-positive",
+                    authority_source=authority_source,
                 )
                 verified = independent_oracle_b.verify_k_o04_execution(
                     session=session,
@@ -514,6 +620,7 @@ def hold_live_k_o04_oracle(
                     ),
                     oracle_authority=oracle,
                     host_execution_facts=host_execution_facts,
+                    authority_source=verifier_authority_source,
                 )
             except Exception as error:
                 raise IndependentOracleRuntimeError(
@@ -543,6 +650,7 @@ def hold_live_k_o04_oracle(
                 ),
                 session=session,
                 execution=execution,
+                _verifier_authority_source=verifier_authority_source,
             )
             _ISSUED.add(id(target))
             try:
@@ -573,6 +681,7 @@ def require_live_k_o04_oracle(
             materialized_input_digest=target.materialized_input_digest,
             oracle_authority=target.oracle_authority,
             host_execution_facts=target.host_execution_facts,
+            authority_source=target._verifier_authority_source,
         )
     except independent_oracle_b.IndependentOracleVerificationError as error:
         raise IndependentOracleRuntimeError(

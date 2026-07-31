@@ -6,6 +6,10 @@ import json
 from collections.abc import Mapping
 
 from calibration import preflight_v2
+from calibration.generation_execution_profile_v2 import (
+    G9,
+    profile_for_generation,
+)
 from shared.canonical import canonical_bytes, digest_value
 
 
@@ -134,9 +138,6 @@ _REQUIRED_GENERATION_GATES = (
     "evaluator-verifier-agreement",
     "post-suite-i2-review",
 )
-_EXACT_ARTIFACT_CAPS = dict(preflight_v2.CAMPAIGN_CANONICAL_VALUE_CAPS)
-
-
 def _plain_object(value: object, label: str) -> dict[str, object]:
     if (
         not isinstance(value, Mapping)
@@ -429,22 +430,40 @@ def compile_campaign_requirements(
 
     if not isinstance(contract, preflight_v2.CampaignContract):
         raise CampaignContractError("campaign compiler requires preflight output")
+    profile = contract.profile
+    if profile is None:
+        from calibration.generation_execution_profile_v2 import (
+            G9,
+            profile_for_generation,
+        )
+
+        profile = profile_for_generation(G9)
     raw_slots = [slot.to_json() for slot in contract.logical_slots]
     cohorts = [slot["cohort"] for slot in raw_slots]
     if (
-        len(raw_slots) != 122
-        or cohorts.count("generated_episode") != 40
-        or cohorts.count("critical_adversarial") != 32
-        or cohorts.count("critical_mutation") != 50
+        len(raw_slots) != profile.total_slot_count
+        or cohorts.count("generated_episode")
+        != profile.generated_slot_count
+        or (
+            cohorts.count("critical_adversarial")
+            + cohorts.count("global_m0_adversarial")
+        )
+        != profile.adversarial_slot_count
+        or cohorts.count("critical_mutation")
+        != profile.mutation_row_count
         or sum(
             len(slot["vector_ids"])
             for slot in raw_slots
             if slot["cohort"] == "critical_mutation"
         )
-        != 82
+        != profile.mutation_vector_count
+        or tuple(str(slot["slot_id"]) for slot in raw_slots)
+        != tuple(profile.run_artifact_contract.slots)
         or any("run_id" in slot for slot in raw_slots)
     ):
-        raise CampaignContractError("campaign is not the exact 40+32+50 plan")
+        raise CampaignContractError(
+            "campaign does not equal its generation execution profile"
+        )
     slots = [
         {
             "slot_id": slot["slot_id"],
@@ -465,7 +484,7 @@ def compile_campaign_requirements(
                         "broker-oracle-fact-present",
                         "broker-trajectory-evidence-present",
                     )
-                    and str(slot["task_id"]).startswith("K-C")
+                    and slot["channel_mode"] == "broker"
                     else (
                         list(business_gate_ids[:2])
                         if business_gate_ids
@@ -495,7 +514,17 @@ def require_artifact_value_within_cap(
     raw_policy: object,
     semantic_role: str,
     value: object,
+    *,
+    expected_generation: str = G9,
 ) -> int:
+    try:
+        expected_policy = profile_for_generation(
+            expected_generation
+        ).artifact_value_limits.to_json()
+    except ValueError as error:
+        raise CampaignContractError(
+            "artifact value policy generation is invalid"
+        ) from error
     policy = _plain_object(raw_policy, "artifact value limits")
     caps = _plain_object(
         policy.get("max_value_bytes_by_role"),
@@ -505,7 +534,7 @@ def require_artifact_value_within_cap(
         policy.get("canonical_size_scope")
         != "entire-canonical-value-including-terminal-lf"
         or policy.get("overflow_disposition") != "generation_invalid"
-        or caps != _EXACT_ARTIFACT_CAPS
+        or policy != expected_policy
         or semantic_role not in caps
         or type(caps[semantic_role]) is not int
     ):
@@ -527,6 +556,7 @@ def publish_capped_run_artifact(
     semantic_role: str,
     value: object,
     artifact_value_limits: object,
+    expected_generation: str = G9,
 ) -> object:
     """The only Phase 1A campaign publication path for semantic artifacts."""
 
@@ -536,6 +566,7 @@ def publish_capped_run_artifact(
         artifact_value_limits,
         semantic_role,
         value,
+        expected_generation=expected_generation,
     )
     return formal_namespace.publish_run_artifact(
         handle,

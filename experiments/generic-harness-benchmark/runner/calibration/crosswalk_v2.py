@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
 
+from calibration.authority_source_v2 import AuthoritySource
+from calibration.generation_execution_profile_v2 import G9
 from shared.canonical import CanonicalContractError, load_object
 
 
@@ -239,21 +241,30 @@ def _decision_tuple(value: object, *, label: str) -> tuple[object, ...]:
 
 def load_crosswalk_v2(
     path: Path | None = None,
+    *,
+    authority_source: AuthoritySource | None = None,
 ) -> tuple[ProvenanceRow, ...]:
     """Load the one exact data-only v2 Crosswalk Authority."""
 
-    try:
-        payload = load_object(
-            path or _default_path(),
-            label="v2 Trial Crosswalk",
-        )
-    except CanonicalContractError as error:
-        raise _fail(str(error)) from error
+    if path is not None and authority_source is not None:
+        raise _fail("Crosswalk accepts one Authority source")
+    if authority_source is None:
+        try:
+            payload = load_object(
+                path or _default_path(),
+                label="v2 Trial Crosswalk",
+            )
+        except CanonicalContractError as error:
+            raise _fail(str(error)) from error
+        expected_generation = G9
+    else:
+        payload = dict(authority_source.load_crosswalk())
+        expected_generation = authority_source.profile.generation
     _exact_mapping(payload, _TOP_FIELDS, label="v2 Trial Crosswalk")
     if (
         type(payload["schema_version"]) is not int
         or payload["schema_version"] != 2
-        or payload["suite_generation"] != "ghb-calibration-v2-g9"
+        or payload["suite_generation"] != expected_generation
     ):
         raise _fail("v2 Trial Crosswalk identity is invalid")
     raw_rows = payload["provenance_rows"]
@@ -329,10 +340,32 @@ def classify_execution_v2(
 ) -> CrosswalkDecision:
     """Derive the nine-field Decision from raw Host provenance only."""
 
+    return _classify_execution(
+        raw_fact,
+        load_crosswalk_v2(crosswalk_path),
+    )
+
+
+def classify_execution_from_authority_v2(
+    raw_fact: Mapping[str, object],
+    authority_source: AuthoritySource,
+) -> CrosswalkDecision:
+    """Derive one Decision from an already held Authority source."""
+
+    return _classify_execution(
+        raw_fact,
+        load_crosswalk_v2(authority_source=authority_source),
+    )
+
+
+def _classify_execution(
+    raw_fact: Mapping[str, object],
+    rows: tuple[ProvenanceRow, ...],
+) -> CrosswalkDecision:
     origin, reason_code = _raw_key(raw_fact)
     matches = [
         row
-        for row in load_crosswalk_v2(crosswalk_path)
+        for row in rows
         if row.origin == origin and reason_code in row.reason_codes
     ]
     if len(matches) != 1:
@@ -347,7 +380,10 @@ def validate_stored_decision_v2(
 ) -> CrosswalkDecision:
     """Reject stored Decision fields that drift from raw provenance."""
 
-    derived = classify_execution_v2(raw_fact, crosswalk_path)
+    derived = classify_execution_v2(
+        raw_fact,
+        crosswalk_path,
+    )
     stored = _decision_tuple(stored_decision, label="stored Decision")
     actual = tuple(derived.to_json()[field] for field in DECISION_FIELDS)
     if stored != actual:
@@ -362,6 +398,22 @@ def classify_included_summary_v2(
     """Classify one B-verified included outcome under the frozen Authority."""
 
     load_crosswalk_v2(crosswalk_path)
+    return _classify_included_summary(raw_summary)
+
+
+def classify_included_summary_from_authority_v2(
+    raw_summary: Mapping[str, object],
+    authority_source: AuthoritySource,
+) -> CrosswalkDecision:
+    """Classify an included outcome from an already held Authority source."""
+
+    load_crosswalk_v2(authority_source=authority_source)
+    return _classify_included_summary(raw_summary)
+
+
+def _classify_included_summary(
+    raw_summary: Mapping[str, object],
+) -> CrosswalkDecision:
     expected_fields = {
         "included_successes",
         "included_correct_refusals",
@@ -401,7 +453,9 @@ __all__ = (
     "CrosswalkDecision",
     "CrosswalkV2Error",
     "ProvenanceRow",
+    "classify_execution_from_authority_v2",
     "classify_execution_v2",
+    "classify_included_summary_from_authority_v2",
     "classify_included_summary_v2",
     "load_crosswalk_v2",
     "validate_stored_decision_v2",
