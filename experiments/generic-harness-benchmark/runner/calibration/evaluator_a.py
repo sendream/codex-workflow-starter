@@ -12,6 +12,7 @@ from typing import Mapping, Sequence
 from . import (
     evidence,
     global_m0_outcome_v2,
+    permanent_error_v2,
     predicates,
     raw_case_facts_v2,
     workspace_observation_v2,
@@ -1151,6 +1152,9 @@ def _implementation_digest() -> str:
             ),
             "global_m0_outcome_source_digest": digest_file(
                 Path(global_m0_outcome_v2.__file__).resolve()
+            ),
+            "permanent_error_source_digest": digest_file(
+                Path(permanent_error_v2.__file__).resolve()
             ),
             "raw_case_facts_source_digest": digest_file(
                 Path(raw_case_facts_v2.__file__).resolve()

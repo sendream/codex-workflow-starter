@@ -1755,6 +1755,9 @@ class EvaluatorAV2Tests(unittest.TestCase):
                 "global_m0_outcome_source_digest": file_digest(
                     ROOT / "runner/calibration/global_m0_outcome_v2.py"
                 ),
+                "permanent_error_source_digest": file_digest(
+                    ROOT / "runner/calibration/permanent_error_v2.py"
+                ),
                 "raw_case_facts_source_digest": file_digest(
                     ROOT / "runner/calibration/raw_case_facts_v2.py"
                 ),

@@ -32,6 +32,7 @@ from . import (
     critical_raw_binding_b_v2,
     global_m0_outcome_b_v2,
     independent_oracle_b,
+    permanent_error_b_v2,
     predicates_v2,
     raw_case_facts_b_v2,
     run_artifact_contract_b_v2,
@@ -2126,6 +2127,9 @@ def _implementation_digest() -> str:
             "global_m0_outcome_source_digest": digest_file(
                 Path(global_m0_outcome_b_v2.__file__).resolve()
             ),
+            "permanent_error_source_digest": digest_file(
+                Path(permanent_error_b_v2.__file__).resolve()
+            ),
             "raw_case_facts_source_digest": digest_file(
                 Path(raw_case_facts_b_v2.__file__).resolve()
             ),
@@ -3254,7 +3258,7 @@ def _global_outcome_case_id_for_slot(slot: Mapping[str, object]) -> str:
     task_id = slot.get("task_id")
     slot_id = slot.get("slot_id")
     cohort = slot.get("cohort")
-    if task_id not in {"K-O01", "K-O02"} or not isinstance(slot_id, str):
+    if task_id not in {"K-O01", "K-O02", "K-O03"} or not isinstance(slot_id, str):
         _fail("global outcome slot identity is invalid")
     if cohort == "generated_episode":
         return f"{task_id}-positive"
@@ -3403,6 +3407,22 @@ def verify_critical_run(
                     dict(bound_facts.raw_inputs),
                     "K-O04 raw Host facts",
                 ),
+            )
+        elif task_id == "K-O03":
+            raw_inputs = _mapping(
+                dict(bound_facts.raw_inputs),
+                "K-O03 raw Host bounded sequence",
+            )
+            rebuilt = independent_oracle_b.verify_k_o03_from_raw_broker_sequence(
+                raw_transport=_mapping(
+                    raw_inputs.get("bounded_transport"),
+                    "K-O03 bounded Broker Sequence",
+                ),
+                raw_process_fact=_mapping(
+                    raw_inputs.get("process_fact"),
+                    "K-O03 process Fact",
+                ),
+                expected_case_id=case_id,
             )
         else:
             raw_inputs = _mapping(
@@ -3605,6 +3625,37 @@ def _bind_persisted_critical_facts(
             persisted_events=publisher_events,
             persisted_workspace=None,
             persisted_atomic_target=target_snapshot,
+        )
+
+    if task_id == "K-O03":
+        bounded = one("bounded-broker-sequence-fact")
+        bounded_identity = _mapping(
+            bounded.get("identity"),
+            "K-O03 bounded Broker identity",
+        )
+        process_identity = _mapping(
+            process.get("identity"),
+            "K-O03 process identity",
+        )
+        session_close = _mapping(
+            process.get("session_close"),
+            "K-O03 process session close",
+        )
+        if (
+            bounded_identity != process_identity
+            or session_close.get("case_identity") != process_identity
+            or bounded_identity.get("case_id") != case_id
+        ):
+            _fail("K-O03 persisted Host identity does not bind the requested Case")
+        return critical_raw_binding_b_v2.BoundCriticalFacts(
+            task_id=task_id,
+            raw_inputs=MappingProxyType(
+                {
+                    "bounded_transport": dict(bounded),
+                    "process_fact": dict(process),
+                }
+            ),
+            workspace_tree_digest=None,
         )
 
     transport = one("broker-transport-fact")

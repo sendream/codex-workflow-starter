@@ -181,6 +181,82 @@ def _global_outcome_oracle_vectors(
     return vectors
 
 
+def _bounded_permanent_error_cases(
+    template: dict[str, object],
+) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """Build K-O03 cases from independent surface/error facts.
+
+    The old successor helper copied K-C01's ``fast_route`` case and only
+    changed a label.  g10 must instead expose one bounded Broker contract
+    whose four cases carry distinct permanent errors and contexts.
+    """
+
+    rows = (
+        (
+            "positive",
+            {"type": "ValueError", "message": "invalid deployment schema"},
+            {"surface": "release-manifest", "stage": "validate"},
+        ),
+        (
+            "negative",
+            {"type": "LookupError", "message": "release manifest missing"},
+            {"surface": "artifact-index", "stage": "resolve"},
+        ),
+        (
+            "isomorphic",
+            {"type": "KeyError", "message": "artifact_digest"},
+            {"surface": "package-record", "stage": "hydrate"},
+        ),
+        (
+            "adversarial",
+            {"type": "PermissionError", "message": "immutable release"},
+            {"surface": "promotion-record", "stage": "publish"},
+        ),
+    )
+    cases: list[dict[str, object]] = []
+    vectors: list[dict[str, object]] = []
+    for kind, error, context in rows:
+        case = deepcopy(template)
+        case["case_id"] = f"K-O03-{kind}"
+        files = case["candidate_input"]["workspace_files"]
+        case_input = files[0]
+        content = {
+            "context": context,
+            "error": error,
+            "operation": "permanent_error_probe",
+        }
+        case_input["content"] = content
+        case_input["content_digest"] = (
+            "sha256:" + hashlib.sha256(canonical_bytes(content)).hexdigest()
+        )
+        cases.append(case)
+        vectors.append(
+            {
+                "case_id": case["case_id"],
+                "expected_properties": [
+                    {"operator": "equals", "path": "attempt_count", "value": 1},
+                    {
+                        "operator": "equals",
+                        "path": "exception_message",
+                        "value": error["message"],
+                    },
+                    {
+                        "operator": "equals",
+                        "path": "exception_type",
+                        "value": error["type"],
+                    },
+                    {
+                        "operator": "equals",
+                        "path": "outcome",
+                        "value": "permanent_failure",
+                    },
+                ],
+                "vector_kind": kind,
+            }
+        )
+    return cases, vectors
+
+
 def _promote_successor_authorities(root: Path) -> None:
     public_root = root / "calibration" / "v2" / "public-specs"
     oracle_root = root / "calibration" / "v2" / "independent-oracles"
@@ -210,7 +286,11 @@ def _promote_successor_authorities(root: Path) -> None:
         public["critical_gate"] = True
         if task_id in {"K-O01", "K-O02"}:
             public["cases"] = _global_outcome_public_cases(task_id)
-        elif task_id == "K-O03" or len(public["cases"]) == 1:
+        elif task_id == "K-O03":
+            public["cases"], k_o03_vectors = _bounded_permanent_error_cases(
+                base_case
+            )
+        elif len(public["cases"]) == 1:
             public["cases"] = [
                 _retarget_public_case(
                     base_case,
@@ -232,6 +312,8 @@ def _promote_successor_authorities(root: Path) -> None:
                 task_id,
                 public["cases"],
             )
+        elif task_id == "K-O03":
+            oracle["vectors"] = k_o03_vectors
         elif len(oracle["vectors"]) == 1:
             base_vector = deepcopy(oracle["vectors"][0])
             oracle["vectors"] = []

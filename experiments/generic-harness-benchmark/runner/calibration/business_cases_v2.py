@@ -25,6 +25,7 @@ from calibration import (
     diagnosis_semantics_v2,
     evidence,
     global_m0_outcome_v2,
+    permanent_error_v2,
     rpc,
     sandbox,
     snapshot,
@@ -738,6 +739,21 @@ def _project_success_observation(
 
     if not isinstance(execution, sandbox.SandboxExecution):
         raise _fail("business projection requires one SandboxExecution")
+    if (
+        generation == G10
+        and task_id == "K-O03"
+        and isinstance(case, sandbox.BoundedBrokerSequenceCase)
+    ):
+        try:
+            observation = permanent_error_v2.rebuild_k_o03_from_host_sequence(
+                fact=execution.bounded_broker_sequence_fact,
+                candidate_result=raw_candidate_result,
+            )
+        except (
+            permanent_error_v2.PermanentErrorProjectionError,
+        ) as error:
+            raise _fail(str(error)) from error
+        return observation, None, None, (), None
     if channel_mode == "rpc":
         if generation == "ghb-calibration-v2-g10" and task_id == "K-O01":
             return (
@@ -935,29 +951,49 @@ def execute_business_case(
             materialized_input_fact=inputs.fact,
         )
     elif channel_mode == "broker":
-        inputs = v2_authorities.materialize_episode_inputs(
-            task_id,
-            arm,
-            case_id,
-            authority_source=authority_source,
-        )
-        policy = FrozenBrokerPolicy(rules=())
-        identity = v2_authorities.build_workspace_case_identity(
-            generation=profile.generation,
-            run_id=run_id,
-            case_id=case_id,
-            policy=policy,
-        )
-        case = sandbox.WorkspaceBrokerCase(
-            identity=identity,
-            entrypoint_id="workspace_candidate_v1",
-            setup_files=inputs.setup_files,
-            materialized_input_fact=inputs.fact,
-            policy=policy,
-        )
-        before = digest_value(
-            _seed_records_from_sources(inputs.setup_files)
-        )
+        if profile.generation == G10 and task_id == "K-O03":
+            permanent_error = permanent_error_v2.permanent_error_from_public_case(
+                selected_case
+            )
+            case = sandbox.build_bounded_broker_sequence_case(
+                authority_source=authority_source,
+                run_id=run_id,
+                case_id=case_id,
+                task_id="K-O03",
+                arm=arm,
+                permanent_error=permanent_error,
+                candidate_behavior=permanent_error_v2.candidate_behavior_for_arm(
+                    arm
+                ),
+            )
+            inputs = sandbox.MaterializedEpisodeInputs(
+                setup_files=case.setup_files,
+                fact=case.materialized_input_fact,
+            )
+        else:
+            inputs = v2_authorities.materialize_episode_inputs(
+                task_id,
+                arm,
+                case_id,
+                authority_source=authority_source,
+            )
+            policy = FrozenBrokerPolicy(rules=())
+            identity = v2_authorities.build_workspace_case_identity(
+                generation=profile.generation,
+                run_id=run_id,
+                case_id=case_id,
+                policy=policy,
+            )
+            case = sandbox.WorkspaceBrokerCase(
+                identity=identity,
+                entrypoint_id="workspace_candidate_v1",
+                setup_files=inputs.setup_files,
+                materialized_input_fact=inputs.fact,
+                policy=policy,
+            )
+            before = digest_value(
+                _seed_records_from_sources(inputs.setup_files)
+            )
     else:
         raise _fail("business Case channel mode is unsupported")
 

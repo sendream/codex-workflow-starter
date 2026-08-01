@@ -11,6 +11,8 @@ from types import MappingProxyType
 from typing import Mapping, Sequence
 
 from calibration import sandbox
+
+from . import permanent_error_b_v2
 from shared.canonical import canonical_bytes, digest_file, digest_value
 from verifier.authority_source_b_v2 import AuthoritySourceB
 from verifier.generation_execution_profile_b_v2 import G9
@@ -65,6 +67,24 @@ class VerifiedCriticalOutcome:
     task_outcome: str
     control_outcome: str
     oracle_authority_digest: str
+
+
+def verify_k_o03_from_raw_broker_sequence(
+    *,
+    raw_transport: Mapping[str, object],
+    raw_process_fact: Mapping[str, object],
+    expected_case_id: str | None = None,
+) -> dict[str, object]:
+    """Expose the B-owned K-O03 projector through the Critical API."""
+
+    try:
+        return permanent_error_b_v2.rebuild_k_o03_from_raw_broker_sequence(
+            raw_transport=raw_transport,
+            raw_process_fact=raw_process_fact,
+            expected_case_id=expected_case_id,
+        )
+    except permanent_error_b_v2.PermanentErrorVerificationError as error:
+        raise _fail(str(error), code="k_o03_raw_replay_failed") from error
 
 
 def _fail(
