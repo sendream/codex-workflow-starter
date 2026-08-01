@@ -4,7 +4,7 @@
 
 - Active task id: `20260731-harness-global-m0-stage-c`
 - Lifecycle state: `critical-i2-pass / stage-c-plan-reviewed-pass /
-  task59-reviewed-pass / task60-tdd-in-progress`
+  task60-reviewed-pass / task61-tdd-pending`
 - 阶段：g8 隔离 I2 verdict=`FAIL` 且已 stale；g9 已完成原子迁移、
   787-test 完整回归、fresh 122-slot 零模型 Campaign、Verifier B 重建、
   Evidence Manifest、确定性交接包与 Task56 隔离 I2 审查。当前 g9
@@ -148,6 +148,7 @@
 | 50. Task57 generation profile / exact Authority | complete / reviewed-pass | 提交 `ad2d92b…` 固化 A/B 独立 AuthoritySource、g9/g10 profile、exact RunArtifactContract 与最大 replacement byte witness；Full Verifier 81/81、Phase1A 22/22，提交后隔离复审 `Critical=0 / Important=0 / Minor=0 / Ready=Yes`。 |
 | 51. Task58 deterministic handoff / review anti-replay | complete / reviewed-pass | 提交 `4d91eb3…` 实现 source-complete content-addressed handoff、独立 A/B USTAR/gzip/Git parser 与八摘要 Review binding；Full Verifier 81/81，最终隔离复审 `Critical=0 / Important=0 / Minor=0 / Ready=Yes`。 |
 | 52. Task59 bounded Broker sequence | complete / reviewed-pass | 提交 `f545d38…` 将 1–3 次同 FD permanent-error probe 接入真实 Sandbox/Evidence 与独立 B 重建；Full Verifier 81/81，最终窄审 `Critical=0 / Important=0 / Minor=0 / Ready=Yes`。 |
+| 53. Task60 independent global outcomes | complete / reviewed-pass | 提交 `229d1cc`；K-O01/K-O02 raw Host facts、source/workspace/candidate-result capture、A/B strict replay 与 failure-domain crosswalk 完成。Task60 scoped review `Critical=0 / High=0 / Medium=0 / Ready=Yes`；高权限 Verifier B 81/81、业务/Evaluator 134/134、提交后 Phase1A 22/22。全量 v2 发现为 854 tests，其中提交前仅因 source-binding dirty 产生 1 个预期错误，其余 853 通过；M0/Attestation/Phase1B 仍 blocked。 |
 
 ## Reviewer Assessment
 

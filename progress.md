@@ -1,5 +1,21 @@
 # Progress
 
+## 2026-08-02 Stage C Task60 Reviewed PASS / Task61 Pending
+
+- Task60 已提交为 `229d1cc`（`feat(ghb): independently replay global outcome tasks`）。
+- K-O01/K-O02 已从 Host-owned raw facts 独立重放：source/workspace、candidate-result、
+  stdout/stderr、Broker/RPC channel、process/session 与 failure-domain crosswalk
+  均在清理前由唯一 publisher 固化；A/B 对 complete/failure/unsafe/unstable
+  分支做 strict exact replay，Host I/O/resource fault 不再被洗成 Candidate failure。
+- 验证证据：高权限 Full Verifier B `81/81`（24:00.09，RC=0）；业务/Evaluator
+  聚焦组 `134/134`（1:30.90，RC=0）；提交后 Phase1A `22/22`（6:40.69，RC=0）；
+  Task60 隔离 scoped review `Critical=0 / High=0 / Medium=0 / Ready=Yes`。
+- 提交前全量 v2 discovery 为 `854 tests`，`853 pass + 1 expected source-binding
+  drift`；该唯一错误由未提交工作树触发，提交后通过 Phase1A 绑定测试闭合，未把
+  预提交全量结果冒充为完整 post-commit pass。
+- 当前边界不变：global M0=false、Attestation=false、Phase1B/Stage D blocked；
+  下一步只进入 Task61（K-O03 Host Broker permanent-error sequence），不运行模型。
+
 ## 2026-07-31 Stage C Task59 Reviewed PASS / Task60 Start
 
 - Task59 最终提交为

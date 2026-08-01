@@ -21,6 +21,12 @@
 - Task59 已在 `f545d38…` 完成并通过最终窄审：bounded Broker sequence
   贯穿真实 Sandbox/Evidence/Verifier，且 successor Authority、确定性
   non-clean EOF 与 aggregate Evidence cap 均闭合；当前活动实施为 Task60。
+- Task60 已在 `229d1cc` 完成并通过 scoped 独立复核：K-O01/K-O02 的
+  Host-owned raw outcome、source/workspace/candidate-result channel、A/B
+  strict replay、branch artifact closure 与 Host-vs-Candidate fault
+  separation 已闭合。高权限 Verifier B 81/81、业务/Evaluator 134/134、
+  提交后 Phase1A 22/22 均通过；全量 v2 discovery 的唯一 pre-commit
+  source-binding drift 不构成代码失败。Task61 仍待开始。
 
 ## Stage C Verified Findings
 
@@ -37,6 +43,8 @@
 | SC-F59-1 | g10 K-O03 可在同一 sealed FD 上执行 1–3 个 exact permanent-error probe；zero/four/partial/trailing/non-clean/wrong-kind/non-empty 与 event/count drift 都形成 Host-owned failure facts。 | `f545d38…`；Task59 28 tests | closed |
 | SC-F59-2 | B 从 raw request/response frames、连续 event IDs、完整 process/session facts 独立重建；Candidate counters 仅 diagnostic，bounded/one-shot mixed evidence fail-closed。 | focused 151 + Full Verifier 81/81 | closed |
 | SC-F59-3 | Case 必须持有同一 factory-issued g10 successor AuthoritySource 与真实 K-O03 materialization；Host protocol deadline 先于 outer deadline；complete 与第四失败帧最坏 journal 均受 2 MiB canonical cap。 | final isolated approval `22a63054…` | closed |
+| SC-F60-1 | K-O01/K-O02 business outcome 只能由 Host raw facts、source/workspace/candidate-result channel 与 process/session facts 构造；Candidate 自报 Observation、计数或摘要不能成为 Gate 输入。 | `229d1cc`；Task60 final review；高权限 Verifier B 81/81 | closed |
+| SC-F60-2 | Complete/failure/unsafe/unstable 分支的 artifact set、availability、digest domain 与 fault origin 由 A/B 独立 exact replay；Host I/O/resource errno 不再被归为 Candidate failure，重复观察 digest drift 进入 Candidate negative。 | `229d1cc`；业务/Evaluator 134/134；Phase1A 22/22 | closed |
 
 ## Active I2 Review Findings
 
