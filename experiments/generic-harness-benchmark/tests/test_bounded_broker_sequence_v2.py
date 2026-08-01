@@ -544,6 +544,10 @@ class BoundedBrokerSequenceV2Tests(unittest.TestCase):
         }
         return {
             "candidate_result_digest": digest_value("task-59-result"),
+            "candidate_result_wire_byte_count": None,
+            "candidate_result_wire_sha256": None,
+            "stderr_byte_count": 0,
+            "stdout_byte_count": 0,
             "failure": None,
             "identity": dict(identity),
             "namespace_id": namespace_id,

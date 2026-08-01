@@ -1752,6 +1752,16 @@ class EvaluatorAV2Tests(unittest.TestCase):
                 "predicate_implementation_digest": file_digest(
                     ROOT / "runner/calibration/predicates.py"
                 ),
+                "global_m0_outcome_source_digest": file_digest(
+                    ROOT / "runner/calibration/global_m0_outcome_v2.py"
+                ),
+                "raw_case_facts_source_digest": file_digest(
+                    ROOT / "runner/calibration/raw_case_facts_v2.py"
+                ),
+                "workspace_observation_source_digest": file_digest(
+                    ROOT
+                    / "runner/calibration/workspace_observation_v2.py"
+                ),
             }
         )
         self.assertEqual(

@@ -279,6 +279,7 @@ class PendingSnapshotCapture:
         "_namespace_id",
         "_session",
         "_snapshot_fact",
+        "_source_workspace_observation",
     )
 
     def __init__(self, *args: object, **kwargs: object) -> None:
@@ -607,18 +608,35 @@ def _pending_snapshot_seal(pending: PendingSnapshotCapture) -> str:
             ),
             "namespace_id": pending._namespace_id,
             "snapshot": _snapshot_value(pending._snapshot_fact),
+            "source_workspace_observation": (
+                pending._source_workspace_observation
+            ),
         }
     )
 
 
 def _validated_snapshot_mapping(value: object) -> Mapping[str, object]:
-    if not isinstance(value, Mapping) or set(value) != {
+    base_fields = {
         "destination",
         "directory_count",
         "file_count",
         "source_device",
         "total_bytes",
         "tree_digest",
+    }
+    g10_fields = base_fields | {
+        "candidate_result_file_byte_count",
+        "candidate_result_file_sha256",
+        "source_workspace_entry_count",
+        "source_workspace_maximum_depth",
+        "source_workspace_maximum_path_bytes",
+        "source_workspace_observation_sha256",
+        "source_workspace_regular_content_byte_count",
+        "workspace_content_tree_digest",
+    }
+    if not isinstance(value, Mapping) or frozenset(value) not in {
+        frozenset(base_fields),
+        frozenset(g10_fields),
     }:
         raise GateEvidenceError("Snapshot leaf payload fields are not exact")
     if (
@@ -637,7 +655,238 @@ def _validated_snapshot_mapping(value: object) -> Mapping[str, object]:
         )
     ):
         raise GateEvidenceError("Snapshot leaf payload is invalid")
+    if set(value) == g10_fields and (
+        not isinstance(value["workspace_content_tree_digest"], str)
+        or _DIGEST.fullmatch(value["workspace_content_tree_digest"]) is None
+        or (
+            value["candidate_result_file_byte_count"] is not None
+            and (
+                type(value["candidate_result_file_byte_count"]) is not int
+                or value["candidate_result_file_byte_count"] < 0
+            )
+        )
+        or (
+            value["candidate_result_file_sha256"] is not None
+            and (
+                not isinstance(value["candidate_result_file_sha256"], str)
+                or _DIGEST.fullmatch(value["candidate_result_file_sha256"])
+                is None
+            )
+        )
+        or (
+            (value["candidate_result_file_byte_count"] is None)
+            != (value["candidate_result_file_sha256"] is None)
+        )
+        or any(
+            type(value[field]) is not int or value[field] < 0
+            for field in (
+                "source_workspace_entry_count",
+                "source_workspace_maximum_depth",
+                "source_workspace_maximum_path_bytes",
+                "source_workspace_regular_content_byte_count",
+            )
+        )
+        or not isinstance(
+            value["source_workspace_observation_sha256"],
+            str,
+        )
+        or _DIGEST.fullmatch(
+            value["source_workspace_observation_sha256"]
+        )
+        is None
+    ):
+        raise GateEvidenceError("g10 Snapshot compatibility fields are invalid")
     return value
+
+
+def _snapshot_value_for_identity(
+    value: object,
+    identity: object,
+    *,
+    source_workspace_observation: object,
+) -> dict[str, object]:
+    selected = _snapshot_value(value)
+    identity_value = _identity_value(identity)
+    if identity_value["generation"] != "ghb-calibration-v2-g10":
+        return selected
+    from . import workspace_observation_v2
+
+    try:
+        workspace = workspace_observation_v2.capture_complete_snapshot(
+            Path(str(selected["destination"]))
+        )
+        source_observation = (
+            workspace_observation_v2.validate_workspace_observation(
+                source_workspace_observation
+            )
+        )
+    except workspace_observation_v2.WorkspaceObservationError as error:
+        raise GateEvidenceError(
+            "g10 Snapshot compatibility observation failed"
+        ) from error
+    if source_observation.get("snapshot_disposition") != "complete":
+        raise GateEvidenceError(
+            "g10 source Workspace changed after safe Snapshot"
+        )
+    candidate_digest: str | None = None
+    candidate_byte_count: int | None = None
+    content_manifest: list[dict[str, object]] = []
+    for entry in workspace["entries"]:
+        if not isinstance(entry, Mapping):
+            raise GateEvidenceError(
+                "g10 Snapshot compatibility entry is invalid"
+            )
+        normalized: dict[str, object] = {
+            "object_kind": entry.get("object_kind"),
+            "relative_path": entry.get("relative_path"),
+        }
+        if entry.get("object_kind") == "regular":
+            normalized.update(
+                {
+                    "byte_count": entry.get("byte_count"),
+                    "content_sha256": entry.get("content_sha256"),
+                }
+            )
+        content_manifest.append(normalized)
+        if (
+            entry.get("relative_path") == "candidate-result.json"
+            and entry.get("object_kind") == "regular"
+        ):
+            candidate_digest = str(entry["content_sha256"])
+            candidate_byte_count = int(entry["byte_count"])
+    selected.update(
+        {
+            "candidate_result_file_byte_count": candidate_byte_count,
+            "candidate_result_file_sha256": candidate_digest,
+            "source_workspace_entry_count": source_observation[
+                "entry_count"
+            ],
+            "source_workspace_maximum_depth": source_observation[
+                "maximum_depth"
+            ],
+            "source_workspace_maximum_path_bytes": source_observation[
+                "maximum_path_bytes"
+            ],
+            "source_workspace_observation_sha256": source_observation[
+                "workspace_observation_sha256"
+            ],
+            "source_workspace_regular_content_byte_count": (
+                source_observation["regular_content_byte_count"]
+            ),
+            "workspace_content_tree_digest": digest_value(
+                content_manifest
+            ),
+        }
+    )
+    return dict(_validated_snapshot_mapping(selected))
+
+
+def bind_complete_snapshot_to_source_observation(
+    snapshot: object,
+    source_observation: object,
+) -> dict[str, object]:
+    """Bind Grader-owned bytes to the original Workspace metadata domain."""
+
+    from . import workspace_observation_v2
+
+    def plain(value: object) -> object:
+        if isinstance(value, Mapping):
+            return {str(key): plain(item) for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [plain(item) for item in value]
+        return value
+
+    try:
+        captured = json.loads(canonical_bytes(snapshot))
+        observed = workspace_observation_v2.validate_workspace_observation(
+            plain(source_observation)
+        )
+    except (
+        TypeError,
+        ValueError,
+        json.JSONDecodeError,
+        workspace_observation_v2.WorkspaceObservationError,
+    ) as error:
+        raise GateEvidenceError(
+            "complete raw Workspace source binding is invalid"
+        ) from error
+    if (
+        type(captured) is not dict
+        or set(captured)
+        != {
+            "snapshot_disposition",
+            "entry_count",
+            "content_byte_count",
+            "entries",
+            "tree_digest",
+        }
+        or captured.get("snapshot_disposition") != "complete"
+        or captured.get("tree_digest")
+        != digest_value(
+            {key: value for key, value in captured.items() if key != "tree_digest"}
+        )
+    ):
+        raise GateEvidenceError("complete raw Snapshot contract is invalid")
+    if observed.get("snapshot_disposition") != "complete":
+        raise GateEvidenceError(
+            "complete raw Workspace requires one complete source observation"
+        )
+    observed_by_path: dict[str, Mapping[str, object]] = {}
+    for raw_entry in observed["entries"]:
+        if not isinstance(raw_entry, Mapping):
+            raise GateEvidenceError("source Workspace entry is invalid")
+        try:
+            path = base64.b64decode(
+                str(raw_entry["relative_path_bytes_base64"]),
+                validate=True,
+            ).decode("utf-8", errors="strict")
+        except (KeyError, UnicodeError, ValueError) as error:
+            raise GateEvidenceError(
+                "source Workspace path is not canonical UTF-8"
+            ) from error
+        if path in observed_by_path:
+            raise GateEvidenceError("source Workspace path is duplicated")
+        observed_by_path[path] = raw_entry
+    captured_entries = captured.get("entries")
+    if not isinstance(captured_entries, list):
+        raise GateEvidenceError("complete Snapshot entries are unavailable")
+    captured_paths = {
+        str(entry.get("relative_path"))
+        for entry in captured_entries
+        if isinstance(entry, Mapping)
+    }
+    if captured_paths != set(observed_by_path) or len(captured_paths) != len(
+        captured_entries
+    ):
+        raise GateEvidenceError(
+            "complete Snapshot and source Workspace paths disagree"
+        )
+    merged_entries: list[dict[str, object]] = []
+    for raw_entry in captured_entries:
+        if not isinstance(raw_entry, Mapping):
+            raise GateEvidenceError("complete Snapshot entry is invalid")
+        path = str(raw_entry["relative_path"])
+        source = observed_by_path[path]
+        if source.get("object_kind") != raw_entry.get("object_kind"):
+            raise GateEvidenceError(
+                "complete Snapshot object kind disagrees with source Workspace"
+            )
+        merged = dict(raw_entry)
+        for field in ("mode", "uid", "gid", "nlink"):
+            merged[field] = source.get(field)
+        if raw_entry.get("object_kind") == "regular" and source.get(
+            "byte_count"
+        ) != raw_entry.get("byte_count"):
+            raise GateEvidenceError(
+                "complete Snapshot bytes disagree with source Workspace"
+            )
+        merged_entries.append(merged)
+    result = dict(captured)
+    result["entries"] = merged_entries
+    unsigned = dict(result)
+    unsigned.pop("tree_digest", None)
+    result["tree_digest"] = digest_value(unsigned)
+    return result
 
 
 def _validated_close_mapping(
@@ -697,6 +946,49 @@ def _validated_close_mapping(
         or digest_value(unsigned) != value["object_digest"]
     ):
         raise GateEvidenceError("process close Fact digest does not verify")
+    return value
+
+
+def _validated_clean_resource_readback(value: object) -> Mapping[str, object]:
+    fields = {
+        "ActiveState",
+        "CandidateReturnCode",
+        "CgroupProcessFactsAvailable",
+        "CgroupResidualEverObserved",
+        "ControlGroup",
+        "DescendantsObserved",
+        "MemoryEventsBaseline",
+        "MemoryEventsDelta",
+        "MemoryMax",
+        "TasksMax",
+    }
+    event_fields = {"high", "low", "max", "oom", "oom_group_kill", "oom_kill"}
+    if (
+        not isinstance(value, Mapping)
+        or set(value) != fields
+        or not isinstance(value["ActiveState"], str)
+        or not value["ActiveState"]
+        or not isinstance(value["ControlGroup"], str)
+        or not str(value["ControlGroup"]).startswith("/")
+        or type(value["CandidateReturnCode"]) is not int
+        or value["CandidateReturnCode"] != 0
+        or type(value["MemoryMax"]) is not int
+        or value["MemoryMax"] < 0
+        or type(value["TasksMax"]) is not int
+        or value["TasksMax"] < 0
+        or value["CgroupProcessFactsAvailable"] is not True
+        or value["CgroupResidualEverObserved"] is not False
+        or value["DescendantsObserved"] is not False
+    ):
+        raise GateEvidenceError("process resource readback is not clean and exact")
+    for field in ("MemoryEventsBaseline", "MemoryEventsDelta"):
+        events = value[field]
+        if (
+            not isinstance(events, Mapping)
+            or set(events) != event_fields
+            or any(type(item) is not int or item < 0 for item in events.values())
+        ):
+            raise GateEvidenceError("process memory events are not exact")
     return value
 
 
@@ -918,6 +1210,38 @@ def _clean_process_value(
         "stderr_digest": _wire_digest(execution.stderr),
         "stdout_digest": _wire_digest(execution.stdout),
     }
+    identity_value = _identity_value(identity)
+    if identity_value["generation"] == "ghb-calibration-v2-g10":
+        process.update(
+            {
+                "stderr_byte_count": len(execution.stderr),
+                "stdout_byte_count": len(execution.stdout),
+            }
+        )
+        if identity_value["channel_mode"] == "rpc":
+            from . import rpc
+
+            try:
+                candidate_wire = rpc.canonical_json_bytes(execution.result)
+            except rpc.RpcError as error:
+                raise GateEvidenceError(
+                    "g10 RPC process Candidate wire is unavailable"
+                ) from error
+            process.update(
+                {
+                    "candidate_result_wire_byte_count": len(candidate_wire),
+                    "candidate_result_wire_sha256": _wire_digest(
+                        candidate_wire
+                    ),
+                }
+            )
+        else:
+            process.update(
+                {
+                    "candidate_result_wire_byte_count": None,
+                    "candidate_result_wire_sha256": None,
+                }
+            )
     if close_fact is not None:
         process["session_close"] = _close_fact_value(close_fact)
     return process
@@ -1026,6 +1350,127 @@ def build_prechannel_failure_leaf(
     )
 
 
+def build_candidate_execution_failure_leaf(
+    *,
+    session: object,
+    case: object,
+    execution: object,
+) -> ObservationalLeaf:
+    """Bind one Candidate-owned outer failure after exact Session cleanup."""
+
+    from . import sandbox
+
+    if not isinstance(session, sandbox.SandboxSession):
+        raise GateEvidenceError(
+            "Candidate failure requires one exact SandboxSession"
+        )
+    selected = session._require_issued_execution(execution)
+    if (
+        session._case is not case
+        or selected.failure is None
+        or selected.case_identity != case.identity
+        or selected.failure.origin != "candidate"
+    ):
+        raise GateEvidenceError(
+            "Candidate failure execution is not one Candidate-owned failure"
+        )
+    close_fact = sandbox.require_exact_closed_execution(session, selected)
+
+    def plain(value: object) -> object:
+        if isinstance(value, Mapping):
+            return {str(key): plain(item) for key, item in value.items()}
+        if type(value) in {list, tuple}:
+            return [plain(item) for item in value]
+        return value
+
+    failure = selected.failure
+    transport_digest = (
+        None
+        if selected.broker_transport_fact is None
+        else digest_value(_transport_value(selected.broker_transport_fact))
+    )
+    payload = {
+        "failure": {
+            "origin": failure.origin,
+            "reason_code": failure.reason_code,
+            "detail_digest": digest_value({"detail": failure.detail}),
+        },
+        "identity": _identity_value(case.identity),
+        "namespace_id": selected.namespace_id,
+        "observation_source": "issued_execution",
+        "residual_processes": selected.residual_processes,
+        "resource_readback": json.loads(
+            canonical_bytes(plain(selected.resource_readback))
+        ),
+        "session_close": _close_fact_value(close_fact, require_clean=False),
+        "transport_fact_digest": transport_digest,
+    }
+    return _new_leaf(
+        identity=case.identity,
+        leaf_kind="process_exit_fact",
+        role="process-exit-fact",
+        media_type=_PROCESS_MEDIA,
+        payload=payload,
+        host_owned=True,
+    )
+
+
+def build_clean_capture_prefix_bundle(
+    *,
+    session: object,
+    case: object,
+    execution: object,
+) -> GateScopedLeafBundle:
+    """Issue only process/materialized facts for a clean capture failure."""
+
+    from .sandbox import SandboxContractError, SandboxSession
+
+    if not isinstance(session, SandboxSession) or session._case is not case:
+        raise GateEvidenceError(
+            "capture prefix requires one exact SandboxSession"
+        )
+    try:
+        session._require_issued_execution(execution)
+        close_fact = session._require_clean_close(execution)
+    except SandboxContractError as error:
+        raise GateEvidenceError(
+            "capture prefix requires one unchanged clean execution"
+        ) from error
+    identity, fact, _ = _case_execution_context(case, execution)
+    process = _clean_process_value(
+        execution,
+        identity,
+        close_fact=close_fact,
+    )
+    materialized_value = {
+        "fact": _materialized_fact_value(fact),
+        "identity": _identity_value(identity),
+    }
+    return GateScopedLeafBundle(
+        identity=identity,
+        channel_mode=identity.channel_mode,
+        materialized_input_digest=fact.materialized_input_digest,
+        leaves=(
+            _new_leaf(
+                identity=identity,
+                leaf_kind="process_exit_fact",
+                role="process-exit-fact",
+                media_type=_PROCESS_MEDIA,
+                payload=process,
+                host_owned=True,
+            ),
+            _new_leaf(
+                identity=identity,
+                leaf_kind="host_captured_bytes",
+                role="materialized-episode-input",
+                media_type=_MATERIALIZED_MEDIA,
+                payload=materialized_value,
+                host_owned=True,
+            ),
+        ),
+    )
+
+
 def capture_pending_workspace_snapshot(
     *,
     session: object,
@@ -1033,6 +1478,7 @@ def capture_pending_workspace_snapshot(
     execution: object,
     destination: Path,
     limits: object,
+    source_workspace_observation: Mapping[str, object] | None = None,
 ) -> PendingSnapshotCapture:
     """Capture live bytes as an opaque capability pending trusted close."""
 
@@ -1066,6 +1512,32 @@ def capture_pending_workspace_snapshot(
         raise GateEvidenceError(
             "Snapshot session, Case and execution namespace disagree"
         )
+    if identity.generation == "ghb-calibration-v2-g10":
+        from . import workspace_observation_v2
+
+        try:
+            if source_workspace_observation is None:
+                source_workspace_observation = (
+                    workspace_observation_v2.observe_workspace(
+                        session.workspace_root_fd
+                    )
+                )
+            source_workspace_observation = (
+                workspace_observation_v2.validate_workspace_observation(
+                    dict(source_workspace_observation)
+                )
+            )
+        except workspace_observation_v2.WorkspaceObservationError as error:
+            raise GateEvidenceError(
+                "g10 source Workspace observation failed"
+            ) from error
+        if (
+            source_workspace_observation.get("snapshot_disposition")
+            != "complete"
+        ):
+            raise GateEvidenceError(
+                "g10 safe Snapshot requires a complete source observation"
+            )
     try:
         snapshot_fact = snapshot_workspace(
             session.workspace_root_fd,
@@ -1073,9 +1545,48 @@ def capture_pending_workspace_snapshot(
             limits,
         )
     except SnapshotError as error:
-        raise GateEvidenceError(
+        wrapped = GateEvidenceError(
             f"safe Workspace Snapshot failed: {error.reason_code}"
-        ) from error
+        )
+        wrapped.reason_code = error.reason_code  # type: ignore[attr-defined]
+        wrapped.fault_domain = error.fault_domain  # type: ignore[attr-defined]
+        wrapped.offending_path = error.offending_path  # type: ignore[attr-defined]
+        wrapped.object_kind = error.object_kind  # type: ignore[attr-defined]
+        raise wrapped from error
+    if identity.generation == "ghb-calibration-v2-g10":
+        try:
+            repeated_observation = workspace_observation_v2.observe_workspace(
+                session.workspace_root_fd
+            )
+        except workspace_observation_v2.WorkspaceObservationError as error:
+            raise GateEvidenceError(
+                "g10 source Workspace recheck failed"
+            ) from error
+        if (
+            repeated_observation.get("snapshot_disposition") != "complete"
+            or repeated_observation.get("workspace_observation_sha256")
+            != source_workspace_observation.get(
+                "workspace_observation_sha256"
+            )
+        ):
+            wrapped = GateEvidenceError(
+                "g10 source Workspace changed during safe Snapshot"
+            )
+            wrapped.fault_domain = "source"  # type: ignore[attr-defined]
+            wrapped.repeated_observation = repeated_observation  # type: ignore[attr-defined]
+            if repeated_observation.get("snapshot_disposition") == "complete":
+                wrapped.reason_code = "source_directory_changed"  # type: ignore[attr-defined]
+                wrapped.offending_path = "."  # type: ignore[attr-defined]
+                wrapped.object_kind = "directory"  # type: ignore[attr-defined]
+            else:
+                wrapped.reason_code = repeated_observation.get(  # type: ignore[attr-defined]
+                    "failure_reason_code"
+                )
+                wrapped.offending_path = None  # type: ignore[attr-defined]
+                wrapped.object_kind = repeated_observation.get(  # type: ignore[attr-defined]
+                    "first_offending_object_kind"
+                )
+            raise wrapped
     pending = object.__new__(PendingSnapshotCapture)
     object.__setattr__(pending, "_session", session)
     object.__setattr__(pending, "_case", case)
@@ -1087,6 +1598,11 @@ def capture_pending_workspace_snapshot(
     )
     object.__setattr__(pending, "_namespace_id", execution.namespace_id)
     object.__setattr__(pending, "_snapshot_fact", snapshot_fact)
+    object.__setattr__(
+        pending,
+        "_source_workspace_observation",
+        source_workspace_observation,
+    )
     try:
         session._bind_pending_snapshot(
             pending,
@@ -1223,7 +1739,13 @@ def build_gate_scoped_leaf_bundle(
         "materialized_input_digest": fact.materialized_input_digest,
         "namespace_id": execution.namespace_id,
         "process_binding_digest": digest_value(process),
-        "snapshot": _snapshot_value(pending_snapshot._snapshot_fact),
+        "snapshot": _snapshot_value_for_identity(
+            pending_snapshot._snapshot_fact,
+            identity,
+            source_workspace_observation=(
+                pending_snapshot._source_workspace_observation
+            ),
+        ),
     }
     if (
         pending_snapshot._materialized_input_digest
@@ -1637,20 +2159,27 @@ def validate_gate_scoped_leaf_bundle(
             _validated_snapshot_mapping(payload["snapshot"])
             snapshot_payloads.append(payload)
         if leaf.role == "process-exit-fact":
+            process_fields = {
+                "candidate_result_digest",
+                "failure",
+                "identity",
+                "namespace_id",
+                "residual_processes",
+                "resource_readback",
+                "session_close",
+                "stderr_digest",
+                "stdout_digest",
+            }
+            if bundle.identity.generation == "ghb-calibration-v2-g10":
+                process_fields |= {
+                    "candidate_result_wire_byte_count",
+                    "candidate_result_wire_sha256",
+                    "stderr_byte_count",
+                    "stdout_byte_count",
+                }
             if (
                 not isinstance(payload, Mapping)
-                or set(payload)
-                != {
-                    "candidate_result_digest",
-                    "failure",
-                    "identity",
-                    "namespace_id",
-                    "residual_processes",
-                    "resource_readback",
-                    "session_close",
-                    "stderr_digest",
-                    "stdout_digest",
-                }
+                or set(payload) != process_fields
                 or not isinstance(payload["candidate_result_digest"], str)
                 or _DIGEST.fullmatch(payload["candidate_result_digest"])
                 is None
@@ -1659,13 +2188,38 @@ def validate_gate_scoped_leaf_bundle(
                 or not isinstance(payload["namespace_id"], str)
                 or not payload["namespace_id"]
                 or payload["residual_processes"] != 0
-                or not isinstance(payload["resource_readback"], Mapping)
                 or not isinstance(payload["stderr_digest"], str)
                 or _DIGEST.fullmatch(payload["stderr_digest"]) is None
                 or not isinstance(payload["stdout_digest"], str)
                 or _DIGEST.fullmatch(payload["stdout_digest"]) is None
             ):
                 raise GateEvidenceError("process leaf is not clean and exact")
+            _validated_clean_resource_readback(payload["resource_readback"])
+            if bundle.identity.generation == "ghb-calibration-v2-g10":
+                wire_count = payload["candidate_result_wire_byte_count"]
+                wire_digest = payload["candidate_result_wire_sha256"]
+                if (
+                    type(payload["stderr_byte_count"]) is not int
+                    or payload["stderr_byte_count"] < 0
+                    or type(payload["stdout_byte_count"]) is not int
+                    or payload["stdout_byte_count"] < 0
+                    or (
+                    bundle.identity.channel_mode == "rpc"
+                    and (
+                        type(wire_count) is not int
+                        or wire_count < 0
+                        or not isinstance(wire_digest, str)
+                        or _DIGEST.fullmatch(wire_digest) is None
+                    )
+                    )
+                    or (
+                    bundle.identity.channel_mode == "broker"
+                    and (wire_count is not None or wire_digest is not None)
+                    )
+                ):
+                    raise GateEvidenceError(
+                        "g10 process Candidate wire binding is invalid"
+                    )
             _validated_close_mapping(
                 payload["session_close"],
                 identity=bundle.identity,

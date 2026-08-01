@@ -32,6 +32,7 @@ from calibration.stage_c_handoff_v2 import (  # noqa: E402
 )
 from calibration import stage_c_handoff_v2 as handoff_a  # noqa: E402
 from calibration import evidence_manifest_v2  # noqa: E402
+from calibration import raw_case_facts_v2  # noqa: E402
 from shared.canonical import canonical_bytes, digest_value  # noqa: E402
 from verifier.stage_c_handoff_b_v2 import (  # noqa: E402
     StageCHandoffBError,
@@ -873,6 +874,27 @@ class StageCHandoffArchiveTests(unittest.TestCase):
                 self.assertIn(
                     f"formal/state/{LONG_FORMAL_BASENAME}",
                     {row["path"] for row in rows},
+                )
+
+    def test_raw_case_facts_are_preserved_by_both_handoff_readers(self) -> None:
+        raw_name = (
+            "run--"
+            + hashlib.sha256(b"task60-max-witness").hexdigest()
+            + "--artifact--"
+            + hashlib.sha256(b"raw-case-facts-v1").hexdigest()
+            + ".json"
+        )
+        expected = canonical_bytes(raw_case_facts_v2.maximum_witness())
+        _write(self.fixture.state_root / raw_name, expected)
+        archive = self.fixture.archive("raw-case-facts")
+
+        for opener in (open_stage_c_handoff, open_stage_c_handoff_b):
+            with opener(archive) as held:
+                materialized = held.logical_root / "formal" / "state" / raw_name
+                self.assertEqual(materialized.read_bytes(), expected)
+                self.assertIn(
+                    f"formal/state/{raw_name}",
+                    {row["path"] for row in held.manifest["logical_files"]},
                 )
 
     def test_duplicate_escape_absolute_pax_links_and_special_are_rejected(self) -> None:

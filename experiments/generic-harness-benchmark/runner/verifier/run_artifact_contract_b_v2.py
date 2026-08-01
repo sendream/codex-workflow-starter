@@ -20,6 +20,7 @@ _ALL_OUTCOMES = frozenset(
     {
         "normal_complete",
         "capture_failure",
+        "channel_capture_failure",
         "candidate_execution_failure",
         "infra_invalid_source",
         "infra_replacement",
@@ -259,7 +260,12 @@ def _outcome(name: str, value: object, label: str) -> OutcomeDescriptor:
     return OutcomeDescriptor(name, instances, tuple(relations))
 
 
-def _slot(slot_id: str, value: object) -> SlotContract:
+def _slot(
+    slot_id: str,
+    value: object,
+    *,
+    expected_generation: str,
+) -> SlotContract:
     _id(slot_id, "slot_id")
     raw = _obj(value, f"slot {slot_id}")
     _keys(
@@ -291,6 +297,8 @@ def _slot(slot_id: str, value: object) -> SlotContract:
             "infra_invalid_source",
             "infra_replacement",
         }
+        if expected_generation == "ghb-calibration-v2-g10":
+            expected_outcomes.add("channel_capture_failure")
         eligible = "normal_complete"
         if raw["channel_mode"] not in {"rpc", "broker"} or raw["mutation_id"] is not None:
             raise _fail(f"slot {slot_id} business discriminator is invalid")
@@ -385,7 +393,14 @@ def parse_run_artifact_contract(
     slots_value = _obj(raw["slots"], "B RunArtifactContract.slots")
     if not slots_value:
         raise _fail("B RunArtifactContract has no slots")
-    slots = {slot_id: _slot(slot_id, item) for slot_id, item in slots_value.items()}
+    slots = {
+        slot_id: _slot(
+            slot_id,
+            item,
+            expected_generation=expected_generation,
+        )
+        for slot_id, item in slots_value.items()
+    }
     if tuple(item.slot_ordinal for item in slots.values()) != tuple(
         range(1, len(slots) + 1)
     ):
@@ -738,13 +753,33 @@ def build_run_artifact_contract_value(
                 ("raw-leaf-0002", "materialized_input_fact"),
                 ("workspace-observation-failure", "workspace_capture_failure_fact"),
             ]
-            if (
-                generation == "ghb-calibration-v2-g10"
-                and descriptor.get("cohort")
-                in {"critical_adversarial", "global_m0_adversarial"}
-            ):
+            if generation == "ghb-calibration-v2-g10":
                 capture.append(("raw-case-facts-v1", "raw_case_facts"))
             capture.append(("trial-crosswalk", "crosswalk_decision"))
+            channel_capture: list[tuple[str, str]] = [
+                ("raw-leaf-0001", "process_exit_fact"),
+                ("raw-leaf-0002", "materialized_input_fact"),
+                ("raw-leaf-0003", "safe_snapshot_fact"),
+            ]
+            if channel == "broker":
+                channel_capture.append(
+                    ("raw-leaf-0004", "broker_transport_fact")
+                )
+                channel_capture.extend(
+                    (
+                        f"raw-leaf-{ordinal:04d}",
+                        "broker_event_fact",
+                    )
+                    for ordinal in range(
+                        5,
+                        5 + broker_event_count,
+                    )
+                )
+            if generation == "ghb-calibration-v2-g10":
+                channel_capture.append(
+                    ("raw-case-facts-v1", "raw_case_facts")
+                )
+            channel_capture.append(("trial-crosswalk", "crosswalk_decision"))
             failed = (
                 ("raw-leaf-0001", "process_exit_fact"),
                 ("trial-crosswalk", "crosswalk_decision"),
@@ -753,8 +788,7 @@ def build_run_artifact_contract_value(
                 ("infra-invalid-source", "infra_invalid_source_fact"),
                 ("trial-crosswalk", "crosswalk_decision"),
             )
-            outcomes = _forbidden(
-                {
+            business_outcomes = {
                     "normal_complete": {
                         "run_instances": [_run("primary", primary, 1, "included", normal)],
                         "replacement_relations": [],
@@ -798,7 +832,20 @@ def build_run_artifact_contract_value(
                         ],
                     },
                 }
-            )
+            if generation == "ghb-calibration-v2-g10":
+                business_outcomes["channel_capture_failure"] = {
+                    "run_instances": [
+                        _run(
+                            "primary",
+                            primary,
+                            1,
+                            "included",
+                            channel_capture,
+                        )
+                    ],
+                    "replacement_relations": [],
+                }
+            outcomes = _forbidden(business_outcomes)
             mutation_id = None
             eligible = "normal_complete"
         elif kind == "mutation":

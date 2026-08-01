@@ -168,6 +168,28 @@ _FROZEN_ROWS = (
         _KERNEL_INCONCLUSIVE,
     ),
 )
+_G10_CAPTURE_REASONS = (
+    "workspace_unsafe_object",
+    "workspace_invalid_utf8_path",
+    "workspace_unstable",
+    "workspace_path_limit_exceeded",
+    "workspace_depth_limit_exceeded",
+    "workspace_entry_limit_exceeded",
+    "workspace_content_limit_exceeded",
+    "candidate_result_missing",
+    "candidate_result_limit_exceeded",
+    "stdout_limit_exceeded",
+    "stderr_limit_exceeded",
+    "candidate_result_invalid",
+)
+_G10_FROZEN_ROWS = _FROZEN_ROWS + (
+    (
+        "candidate-stage-c-capture-failure",
+        "candidate",
+        _G10_CAPTURE_REASONS,
+        _PRIMARY_AGENT_ERROR,
+    ),
+)
 
 
 class CrosswalkV2Error(ValueError):
@@ -320,7 +342,12 @@ def load_crosswalk_v2(
             ProvenanceRow(row_id, origin, reason_codes, decision)
         )
 
-    if tuple(actual) != _FROZEN_ROWS:
+    expected_rows = (
+        _G10_FROZEN_ROWS
+        if expected_generation == "ghb-calibration-v2-g10"
+        else _FROZEN_ROWS
+    )
+    if tuple(actual) != expected_rows:
         raise _fail("v2 provenance rows do not match frozen semantics")
     return tuple(parsed)
 

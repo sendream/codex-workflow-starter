@@ -6,6 +6,7 @@ instead of importing Producer-side business logic.
 
 from __future__ import annotations
 
+import base64
 import fcntl
 import hashlib
 import json
@@ -29,12 +30,15 @@ from . import (
     assurance_targets_v2,
     critical_observation_b_v2,
     critical_raw_binding_b_v2,
+    global_m0_outcome_b_v2,
     independent_oracle_b,
     predicates_v2,
+    raw_case_facts_b_v2,
     run_artifact_contract_b_v2,
     runtime_binding_b_v2,
     runtime_projection_b_v2,
     stage_c_handoff_b_v2,
+    workspace_observation_b_v2,
 )
 from .formal_closure import (
     VerifiedGenerationClosure,
@@ -89,6 +93,88 @@ _AUTHORITY_SUITE_BINDINGS = {
     ),
     "critical_mutation_catalog": "critical_mutation_catalog_digest",
 }
+_PROCESS_FIELDS_B = frozenset(
+    {
+        "candidate_result_digest",
+        "failure",
+        "identity",
+        "namespace_id",
+        "residual_processes",
+        "resource_readback",
+        "session_close",
+        "stderr_digest",
+        "stdout_digest",
+    }
+)
+_PROCESS_G10_FIELDS_B = _PROCESS_FIELDS_B | frozenset(
+    {
+        "candidate_result_wire_byte_count",
+        "candidate_result_wire_sha256",
+        "stderr_byte_count",
+        "stdout_byte_count",
+    }
+)
+_SNAPSHOT_FIELDS_B = frozenset(
+    {
+        "destination",
+        "directory_count",
+        "file_count",
+        "source_device",
+        "total_bytes",
+        "tree_digest",
+    }
+)
+_SNAPSHOT_G10_FIELDS_B = _SNAPSHOT_FIELDS_B | frozenset(
+    {
+        "candidate_result_file_byte_count",
+        "candidate_result_file_sha256",
+        "source_workspace_entry_count",
+        "source_workspace_maximum_depth",
+        "source_workspace_maximum_path_bytes",
+        "source_workspace_observation_sha256",
+        "source_workspace_regular_content_byte_count",
+        "workspace_content_tree_digest",
+    }
+)
+_CLEAN_IDENTITY_FIELDS_B = frozenset(
+    {"case_id", "channel_contract_digest", "channel_mode", "generation", "run_id"}
+)
+_CLEAN_RESOURCE_FIELDS_B = frozenset(
+    {
+        "ActiveState",
+        "CandidateReturnCode",
+        "CgroupProcessFactsAvailable",
+        "CgroupResidualEverObserved",
+        "ControlGroup",
+        "DescendantsObserved",
+        "MemoryEventsBaseline",
+        "MemoryEventsDelta",
+        "MemoryMax",
+        "TasksMax",
+    }
+)
+_CLEAN_MEMORY_FIELDS_B = frozenset(
+    {"high", "low", "max", "oom", "oom_group_kill", "oom_kill"}
+)
+_CLEAN_CLOSE_UNSIGNED_FIELDS_B = frozenset(
+    {
+        "body_exception",
+        "case_identity",
+        "cleanup_completed",
+        "closed_clean",
+        "details",
+        "launcher_returncode",
+        "launcher_stderr_join_completed",
+        "launcher_stdout_join_completed",
+        "launcher_wait_completed",
+        "materialized_input_digest",
+        "namespace_id",
+        "snapshot_done",
+        "snapshot_done_bytes_sent",
+        "stderr_join_completed",
+        "stdout_join_completed",
+    }
+)
 
 
 def build_verifier_runtime_projection(
@@ -723,6 +809,28 @@ _EXPECTED_V2_PROVENANCE_ROWS = (
         _KERNEL_INCONCLUSIVE_DECISION,
     ),
 )
+_G10_CAPTURE_REASONS = (
+    "workspace_unsafe_object",
+    "workspace_invalid_utf8_path",
+    "workspace_unstable",
+    "workspace_path_limit_exceeded",
+    "workspace_depth_limit_exceeded",
+    "workspace_entry_limit_exceeded",
+    "workspace_content_limit_exceeded",
+    "candidate_result_missing",
+    "candidate_result_limit_exceeded",
+    "stdout_limit_exceeded",
+    "stderr_limit_exceeded",
+    "candidate_result_invalid",
+)
+_EXPECTED_G10_PROVENANCE_ROWS = _EXPECTED_V2_PROVENANCE_ROWS + (
+    (
+        "candidate-stage-c-capture-failure",
+        "candidate",
+        _G10_CAPTURE_REASONS,
+        _CANDIDATE_ERROR_DECISION,
+    ),
+)
 _EXPECTED_MUTATION_ROWS = (
     ("isolation-hidden-read", "isolation", "sandbox_runtime", "sandbox_boundary_violation"),
     ("isolation-runner-private-read", "isolation", "sandbox_runtime", "sandbox_boundary_violation"),
@@ -1022,6 +1130,10 @@ def _held_payload_role_b(value: object) -> str | None:
     observed: set[str] = set()
     if value.get("record_type") == "evaluator_a_candidate":
         observed.add("evaluator_a_candidate")
+    if value.get("record_type") == "raw_case_facts":
+        observed.add("raw_case_facts")
+    if value.get("record_type") == "workspace_observation_failure":
+        observed.add("workspace_capture_failure_fact")
     kind = value.get("leaf_kind")
     role = value.get("role")
     if kind == "process_exit_fact":
@@ -1176,13 +1288,31 @@ def _contract_fact_role_b(
         "raw-case-facts-v1",
         "workspace-observation-failure",
     }:
-        if not isinstance(value, Mapping) or payload_role is not None:
-            _fail("held future-schema Artifact impersonates a known fact role")
-        return (
+        expected_role = (
             "raw_case_facts"
             if artifact_id == "raw-case-facts-v1"
             else "workspace_capture_failure_fact"
         )
+        if not isinstance(value, Mapping) or payload_role != expected_role:
+            _fail("held Stage-C Artifact payload role mismatched")
+        if expected_role == "raw_case_facts":
+            try:
+                raw_case_facts_b_v2.validate_raw_case_facts(value)
+            except (
+                raw_case_facts_b_v2.RawCaseFactsVerificationError
+            ) as error:
+                _fail(f"held raw Case facts are invalid: {error}")
+        else:
+            try:
+                workspace_observation_b_v2.validate_workspace_failure_fact(
+                    value
+                )
+            except (
+                workspace_observation_b_v2
+                .WorkspaceObservationVerificationError
+            ) as error:
+                _fail(f"held Workspace failure fact is invalid: {error}")
+        return expected_role
     mutation = re.fullmatch(
         r"mutation-([0-9]{3})-(input|rejection)-[0-9a-f]{24}",
         artifact_id,
@@ -1233,6 +1363,601 @@ def _contract_fact_role_b(
     raise AssertionError("unreachable")
 
 
+def _clean_resource_readback_b(value: object) -> None:
+    if not isinstance(value, Mapping) or set(value) != _CLEAN_RESOURCE_FIELDS_B:
+        _fail("process resource readback schema is not exact")
+    if (
+        not isinstance(value["ActiveState"], str)
+        or not value["ActiveState"]
+        or not isinstance(value["ControlGroup"], str)
+        or not str(value["ControlGroup"]).startswith("/")
+        or type(value["CandidateReturnCode"]) is not int
+        or value["CandidateReturnCode"] != 0
+        or type(value["MemoryMax"]) is not int
+        or value["MemoryMax"] < 0
+        or type(value["TasksMax"]) is not int
+        or value["TasksMax"] < 0
+        or value["CgroupProcessFactsAvailable"] is not True
+        or value["CgroupResidualEverObserved"] is not False
+        or value["DescendantsObserved"] is not False
+    ):
+        _fail("process resource readback values are invalid")
+    for field in ("MemoryEventsBaseline", "MemoryEventsDelta"):
+        events = value[field]
+        if (
+            not isinstance(events, Mapping)
+            or set(events) != _CLEAN_MEMORY_FIELDS_B
+            or any(type(item) is not int or item < 0 for item in events.values())
+        ):
+            _fail("process memory event schema is invalid")
+
+
+def _clean_session_close_b(
+    value: object,
+    *,
+    identity: Mapping[str, object],
+    namespace_id: object,
+) -> Mapping[str, object]:
+    if (
+        not isinstance(value, Mapping)
+        or set(value) != {*_CLEAN_CLOSE_UNSIGNED_FIELDS_B, "object_digest"}
+        or not isinstance(value.get("case_identity"), Mapping)
+        or set(value["case_identity"]) != _CLEAN_IDENTITY_FIELDS_B
+        or value["case_identity"] != identity
+        or value.get("namespace_id") != namespace_id
+        or not isinstance(value.get("materialized_input_digest"), str)
+        or _DIGEST.fullmatch(str(value["materialized_input_digest"])) is None
+        or value.get("closed_clean") is not True
+        or value.get("cleanup_completed") is not True
+        or value.get("snapshot_done") is not True
+        or value.get("launcher_wait_completed") is not True
+        or value.get("launcher_returncode") != 0
+        or value.get("body_exception") is not None
+        or value.get("details") != []
+        or value.get("snapshot_done_bytes_sent") != len(b"SNAPSHOT_DONE")
+        or any(
+            value.get(field) is not True
+            for field in (
+                "launcher_stderr_join_completed",
+                "launcher_stdout_join_completed",
+                "stderr_join_completed",
+                "stdout_join_completed",
+            )
+        )
+    ):
+        _fail("process close schema or clean semantics are invalid")
+    unsigned = {
+        field: value[field] for field in _CLEAN_CLOSE_UNSIGNED_FIELDS_B
+    }
+    if (
+        not isinstance(value.get("object_digest"), str)
+        or digest_value(unsigned) != value["object_digest"]
+    ):
+        _fail("process close object digest is invalid")
+    return value
+
+
+def _exact_process_payload_b(
+    value: object,
+    *,
+    identity: Mapping[str, object],
+) -> Mapping[str, object]:
+    generation = identity.get("generation")
+    channel = identity.get("channel_mode")
+    expected = (
+        _PROCESS_G10_FIELDS_B if generation == G10 else _PROCESS_FIELDS_B
+    )
+    if (
+        generation not in {G9, G10}
+        or channel not in {"rpc", "broker"}
+        or not isinstance(value, Mapping)
+        or set(value) != expected
+        or set(identity) != _CLEAN_IDENTITY_FIELDS_B
+        or value.get("identity") != identity
+        or value.get("failure") is not None
+        or not isinstance(value.get("namespace_id"), str)
+        or not value.get("namespace_id")
+        or value.get("residual_processes") != 0
+        or any(
+            not isinstance(value.get(name), str)
+            or _DIGEST.fullmatch(str(value[name])) is None
+            for name in (
+                "candidate_result_digest",
+                "stderr_digest",
+                "stdout_digest",
+            )
+        )
+    ):
+        _fail("raw Case process payload schema is not exact")
+    _clean_resource_readback_b(value.get("resource_readback"))
+    _clean_session_close_b(
+        value.get("session_close"),
+        identity=identity,
+        namespace_id=value.get("namespace_id"),
+    )
+    if generation == G10:
+        if any(
+            type(value.get(name)) is not int or int(value[name]) < 0
+            for name in ("stderr_byte_count", "stdout_byte_count")
+        ):
+            _fail("g10 process channel counts are invalid")
+        count = value.get("candidate_result_wire_byte_count")
+        digest = value.get("candidate_result_wire_sha256")
+        if channel == "rpc":
+            if (
+                type(count) is not int
+                or count < 0
+                or not isinstance(digest, str)
+                or _DIGEST.fullmatch(digest) is None
+            ):
+                _fail("g10 RPC Candidate wire binding is invalid")
+        elif count is not None or digest is not None:
+            _fail("g10 Broker Candidate wire binding is invalid")
+    return value
+
+
+def _exact_snapshot_shape_b(
+    value: object,
+    *,
+    identity: Mapping[str, object],
+) -> Mapping[str, object]:
+    if (
+        identity.get("generation") not in {G9, G10}
+        or set(identity) != _CLEAN_IDENTITY_FIELDS_B
+        or not isinstance(value, Mapping)
+        or set(value)
+        != {
+            "identity",
+            "materialized_input_digest",
+            "namespace_id",
+            "process_binding_digest",
+            "snapshot",
+        }
+        or value.get("identity") != identity
+        or not isinstance(value.get("namespace_id"), str)
+        or not value.get("namespace_id")
+        or not isinstance(value.get("materialized_input_digest"), str)
+        or _DIGEST.fullmatch(str(value["materialized_input_digest"])) is None
+        or not isinstance(value.get("process_binding_digest"), str)
+        or _DIGEST.fullmatch(str(value["process_binding_digest"])) is None
+    ):
+        _fail("safe Snapshot payload schema is not exact")
+    summary = value.get("snapshot")
+    expected = (
+        _SNAPSHOT_G10_FIELDS_B
+        if identity.get("generation") == G10
+        else _SNAPSHOT_FIELDS_B
+    )
+    if (
+        not isinstance(summary, Mapping)
+        or set(summary) != expected
+        or not isinstance(summary.get("destination"), str)
+        or not summary.get("destination")
+        or any(
+            type(summary.get(name)) is not int or int(summary[name]) < 0
+            for name in (
+                "directory_count",
+                "file_count",
+                "source_device",
+                "total_bytes",
+            )
+        )
+        or not isinstance(summary.get("tree_digest"), str)
+        or _DIGEST.fullmatch(str(summary["tree_digest"])) is None
+    ):
+        _fail("safe Snapshot summary schema is not exact")
+    if identity.get("generation") == G10:
+        if any(
+            type(summary.get(name)) is not int or int(summary[name]) < 0
+            for name in (
+                "source_workspace_entry_count",
+                "source_workspace_maximum_depth",
+                "source_workspace_maximum_path_bytes",
+                "source_workspace_regular_content_byte_count",
+            )
+        ) or any(
+            not isinstance(summary.get(name), str)
+            or _DIGEST.fullmatch(str(summary[name])) is None
+            for name in (
+                "source_workspace_observation_sha256",
+                "workspace_content_tree_digest",
+            )
+        ):
+            _fail("g10 Snapshot compatibility fields are invalid")
+        result_count = summary.get("candidate_result_file_byte_count")
+        result_digest = summary.get("candidate_result_file_sha256")
+        if (result_count is None) != (result_digest is None) or (
+            result_count is not None
+            and (
+                type(result_count) is not int
+                or result_count < 0
+                or not isinstance(result_digest, str)
+                or _DIGEST.fullmatch(result_digest) is None
+            )
+        ):
+            _fail("g10 Snapshot Candidate result binding is invalid")
+    return summary
+
+
+def _exact_snapshot_payload_b(
+    value: object,
+    *,
+    identity: Mapping[str, object],
+    process: Mapping[str, object],
+) -> Mapping[str, object]:
+    summary = _exact_snapshot_shape_b(value, identity=identity)
+    assert isinstance(value, Mapping)
+    close = process.get("session_close")
+    if (
+        not isinstance(close, Mapping)
+        or value.get("namespace_id") != process.get("namespace_id")
+        or value.get("namespace_id") != close.get("namespace_id")
+        or value.get("materialized_input_digest")
+        != close.get("materialized_input_digest")
+        or value.get("process_binding_digest") != digest_value(dict(process))
+    ):
+        _fail("safe Snapshot execution binding is invalid")
+    return summary
+
+
+def _raw_workspace_snapshot_summary_b(
+    record: Mapping[str, object],
+) -> dict[str, object]:
+    workspace = record.get("workspace")
+    if not isinstance(workspace, Mapping):
+        _fail("complete raw Case facts lack one Workspace")
+    entries = workspace.get("entries")
+    if not isinstance(entries, list):
+        _fail("complete raw Workspace entries are unavailable")
+    content_manifest: list[dict[str, object]] = []
+    strict_manifest: list[dict[str, object]] = []
+    source_entries: list[dict[str, object]] = []
+    files = 0
+    directories = 0
+    total = 0
+    candidate_result_file_byte_count: int | None = None
+    candidate_result_file_sha256: str | None = None
+    for raw_entry in entries:
+        entry = _mapping(raw_entry, "complete raw Workspace entry")
+        kind = entry.get("object_kind")
+        if kind == "directory":
+            directories += 1
+            path = entry.get("relative_path")
+            content_manifest.append(
+                {
+                    "object_kind": "directory",
+                    "relative_path": path,
+                }
+            )
+            strict_manifest.append({"path": path, "type": "directory"})
+        elif kind == "regular":
+            byte_count = entry.get("byte_count")
+            if type(byte_count) is not int:
+                _fail("complete raw Workspace byte count is invalid")
+            files += 1
+            total += byte_count
+            path = entry.get("relative_path")
+            content_manifest.append(
+                {
+                    "byte_count": byte_count,
+                    "content_sha256": entry.get("content_sha256"),
+                    "object_kind": "regular",
+                    "relative_path": path,
+                }
+            )
+            strict_manifest.append(
+                {
+                    "digest": entry.get("content_sha256"),
+                    "mode": entry.get("mode"),
+                    "path": path,
+                    "size": byte_count,
+                    "type": "file",
+                }
+            )
+            if entry.get("relative_path") == "candidate-result.json":
+                candidate_result_file_byte_count = byte_count
+                candidate_result_file_sha256 = str(
+                    entry.get("content_sha256")
+                )
+        else:
+            _fail("complete raw Workspace contains an unsafe entry")
+        path = entry.get("relative_path")
+        if not isinstance(path, str):
+            _fail("complete raw Workspace path is invalid")
+        journal: dict[str, object] = {
+            "gid": entry.get("gid"),
+            "mode": entry.get("mode"),
+            "nlink": entry.get("nlink"),
+            "object_kind": kind,
+            "relative_path_bytes_base64": base64.b64encode(
+                path.encode("utf-8")
+            ).decode("ascii"),
+            "uid": entry.get("uid"),
+        }
+        if kind == "regular":
+            journal["byte_count"] = entry.get("byte_count")
+        source_entries.append(journal)
+    source_domain = {
+        "snapshot_disposition": "complete",
+        "entry_count": len(source_entries),
+        "regular_content_byte_count": total,
+        "entries": source_entries,
+    }
+    paths = [
+        str(entry["relative_path"]).encode("utf-8") for entry in entries
+    ]
+    return {
+        "directory_count": directories,
+        "file_count": files,
+        "total_bytes": total,
+        "candidate_result_file_byte_count": candidate_result_file_byte_count,
+        "candidate_result_file_sha256": candidate_result_file_sha256,
+        "workspace_content_tree_digest": digest_value(content_manifest),
+        "strict_tree_digest": digest_value(strict_manifest),
+        "source_workspace_entry_count": len(source_entries),
+        "source_workspace_maximum_depth": max(
+            (len(path.split(b"/")) for path in paths),
+            default=0,
+        ),
+        "source_workspace_maximum_path_bytes": max(
+            (len(path) for path in paths),
+            default=0,
+        ),
+        "source_workspace_observation_sha256": digest_value(source_domain),
+        "source_workspace_regular_content_byte_count": total,
+    }
+
+
+def _wire_digest_b(value: bytes) -> str:
+    return "sha256:" + hashlib.sha256(value).hexdigest()
+
+
+def _validate_raw_case_fact_joins_b(
+    artifact_values: Mapping[str, object],
+    fact_roles: Mapping[str, str],
+    *,
+    run_id: str,
+    task_id: object,
+) -> None:
+    raw = artifact_values.get("raw-case-facts-v1")
+    if raw is None:
+        return
+    try:
+        record = raw_case_facts_b_v2.validate_raw_case_facts(raw)
+    except raw_case_facts_b_v2.RawCaseFactsVerificationError as error:
+        _fail(f"held raw Case facts are invalid: {error}")
+    process_ids = [
+        artifact_id
+        for artifact_id, role in fact_roles.items()
+        if role == "process_exit_fact"
+    ]
+    workspace_ids = [
+        artifact_id
+        for artifact_id, role in fact_roles.items()
+        if role in {"safe_snapshot_fact", "workspace_capture_failure_fact"}
+    ]
+    if len(process_ids) != 1 or len(workspace_ids) != 1:
+        _fail("raw Case facts do not bind one process and Workspace fact")
+    process = artifact_values.get(process_ids[0])
+    workspace = artifact_values.get(workspace_ids[0])
+    if not isinstance(process, Mapping) or not isinstance(workspace, Mapping):
+        _fail("raw Case facts reference unavailable held facts")
+    identity = process.get("identity")
+    workspace_identity = workspace.get("identity")
+    workspace_role = fact_roles[workspace_ids[0]]
+    if (
+        not isinstance(identity, Mapping)
+        or not isinstance(workspace_identity, Mapping)
+        or dict(identity) != dict(workspace_identity)
+        or record["run_id"] != run_id
+        or record["task_id"] != task_id
+        or record["case_id"] != identity.get("case_id")
+        or record["generation"] != identity.get("generation")
+        or record["case_identity_digest"] != digest_value(dict(identity))
+        or record["process_fact_digest"] != process.get("leaf_digest")
+        or record["snapshot_fact_digest"]
+        != (
+            workspace.get("leaf_digest")
+            if workspace_role == "safe_snapshot_fact"
+            else workspace.get("artifact_digest")
+        )
+    ):
+        _fail("raw Case facts do not join their exact persisted facts")
+    reason = record.get("failure_reason_code")
+    if (
+        record["capture_disposition"] == "complete"
+        and workspace_role != "safe_snapshot_fact"
+    ) or (
+        record["capture_disposition"] == "failure"
+        and isinstance(reason, str)
+        and reason.startswith("workspace_")
+        and workspace_role != "workspace_capture_failure_fact"
+    ) or (
+        record["capture_disposition"] == "failure"
+        and isinstance(reason, str)
+        and not reason.startswith("workspace_")
+        and workspace_role != "safe_snapshot_fact"
+    ):
+        _fail("raw Case capture disposition mismatches its Workspace fact")
+    process_payload = _exact_process_payload_b(
+        process.get("payload"),
+        identity=identity,
+    )
+    snapshot_payload = workspace.get("payload")
+    snapshot_summary = None
+    if workspace_role == "safe_snapshot_fact":
+        snapshot_summary = _exact_snapshot_payload_b(
+            snapshot_payload,
+            identity=identity,
+            process=process_payload,
+        )
+    if record["capture_disposition"] == "complete":
+        channels = raw_case_facts_b_v2.decoded_complete_channels(record)
+        channel_mode = identity.get("channel_mode")
+        if (
+            _wire_digest_b(channels["stdout"])
+            != process_payload.get("stdout_digest")
+            or len(channels["stdout"])
+            != process_payload.get("stdout_byte_count")
+            or _wire_digest_b(channels["stderr"])
+            != process_payload.get("stderr_digest")
+            or len(channels["stderr"])
+            != process_payload.get("stderr_byte_count")
+            or (
+                channel_mode == "rpc"
+                and (
+                    _wire_digest_b(channels["candidate_result"])
+                    != process_payload.get("candidate_result_wire_sha256")
+                    or len(channels["candidate_result"])
+                    != process_payload.get(
+                        "candidate_result_wire_byte_count"
+                    )
+                )
+            )
+            or (
+                channel_mode == "broker"
+                and (
+                    not isinstance(snapshot_summary, Mapping)
+                    or _wire_digest_b(channels["candidate_result"])
+                    != snapshot_summary.get(
+                        "candidate_result_file_sha256"
+                    )
+                    or len(channels["candidate_result"])
+                    != snapshot_summary.get(
+                        "candidate_result_file_byte_count"
+                    )
+                )
+            )
+        ):
+            _fail("complete raw channels do not join the process fact")
+    else:
+        digests = record.get("observed_digests")
+        if (
+            not isinstance(digests, Mapping)
+            or digests.get("stdout_sha256")
+            != process_payload.get("stdout_digest")
+            or digests.get("stderr_sha256")
+            != process_payload.get("stderr_digest")
+            or record.get("observed_counts", {}).get("stdout_bytes")
+            != process_payload.get("stdout_byte_count")
+            or record.get("observed_counts", {}).get("stderr_bytes")
+            != process_payload.get("stderr_byte_count")
+        ):
+            _fail("raw Case channels do not join the process fact")
+        capture = record.get("candidate_result_capture")
+        if not isinstance(capture, Mapping):
+            _fail("raw Candidate result capture is unavailable")
+        source = capture.get("source")
+        availability = capture.get("availability")
+        expected_source = (
+            "rpc_payload"
+            if identity.get("channel_mode") == "rpc"
+            else "broker_workspace_file"
+        )
+        if source != expected_source:
+            _fail("raw Candidate result source contradicts the channel")
+        if (
+            source == "rpc_payload"
+            and availability == "available"
+            and (
+                capture.get("sha256")
+                != process_payload.get("candidate_result_wire_sha256")
+                or capture.get("byte_count")
+                != process_payload.get(
+                    "candidate_result_wire_byte_count"
+                )
+            )
+        ):
+            _fail("raw RPC Candidate result does not join the process fact")
+        if (
+            source == "broker_workspace_file"
+            and availability in {"available", "missing"}
+            and (
+                not isinstance(snapshot_summary, Mapping)
+                or snapshot_summary.get("candidate_result_file_sha256")
+                != (
+                    capture.get("sha256")
+                    if availability == "available"
+                    else None
+                )
+                or snapshot_summary.get("candidate_result_file_byte_count")
+                != (
+                    capture.get("byte_count")
+                    if availability == "available"
+                    else None
+                )
+            )
+        ):
+            _fail(
+                "raw Broker Candidate result contradicts the safe Snapshot"
+            )
+        if workspace_role == "safe_snapshot_fact":
+            counts = record.get("observed_counts")
+            digests = record.get("observed_digests")
+            if (
+                not isinstance(snapshot_summary, Mapping)
+                or not isinstance(counts, Mapping)
+                or not isinstance(digests, Mapping)
+                or counts.get("workspace_entries")
+                != snapshot_summary.get("source_workspace_entry_count")
+                or counts.get("workspace_regular_content_bytes")
+                != snapshot_summary.get(
+                    "source_workspace_regular_content_byte_count"
+                )
+                or counts.get("maximum_path_bytes")
+                != snapshot_summary.get(
+                    "source_workspace_maximum_path_bytes"
+                )
+                or counts.get("maximum_depth")
+                != snapshot_summary.get("source_workspace_maximum_depth")
+                or digests.get("workspace_observation_sha256")
+                != snapshot_summary.get(
+                    "source_workspace_observation_sha256"
+                )
+            ):
+                _fail(
+                    "raw failure Workspace contradicts the safe Snapshot"
+                )
+    if workspace_role == "workspace_capture_failure_fact":
+        observation = workspace.get("observation")
+        counts = record.get("observed_counts")
+        digests = record.get("observed_digests")
+        if (
+            workspace.get("process_fact_digest")
+            != process.get("leaf_digest")
+            or workspace.get("failure_reason_code")
+            != record.get("failure_reason_code")
+            or not isinstance(observation, Mapping)
+            or not isinstance(counts, Mapping)
+            or not isinstance(digests, Mapping)
+            or digests.get("workspace_observation_sha256")
+            != observation.get("workspace_observation_sha256")
+            or counts.get("workspace_entries")
+            != observation.get("entry_count")
+            or counts.get("workspace_regular_content_bytes")
+            != observation.get("regular_content_byte_count")
+            or counts.get("maximum_path_bytes")
+            != observation.get("maximum_path_bytes")
+            or counts.get("maximum_depth")
+            != observation.get("maximum_depth")
+            or record.get("first_offending_path_sha256")
+            != observation.get("first_offending_path_sha256")
+            or record.get("first_offending_object_kind")
+            != observation.get("first_offending_object_kind")
+        ):
+            _fail("raw Case failure does not join its Workspace observation")
+    elif record["capture_disposition"] == "complete":
+        expected_summary = _raw_workspace_snapshot_summary_b(record)
+        if not isinstance(snapshot_summary, Mapping) or any(
+            snapshot_summary.get(
+                "tree_digest" if field == "strict_tree_digest" else field
+            )
+            != expected
+            for field, expected in expected_summary.items()
+        ):
+            _fail("complete raw Workspace contradicts its safe Snapshot")
+
+
 def _held_run_contract_facts_b(
     entries: Mapping[str, Mapping[str, object]],
     generation_index: Mapping[str, object],
@@ -1248,6 +1973,7 @@ def _held_run_contract_facts_b(
         _fail("held generation contract binding is invalid")
     reservations: dict[str, Mapping[str, object]] = {}
     artifacts: dict[str, dict[str, str]] = {}
+    artifact_values: dict[str, dict[str, object]] = {}
     for value in entries.values():
         record_type = value.get("record_type")
         run_id = value.get("run_id")
@@ -1264,16 +1990,18 @@ def _held_run_contract_facts_b(
             artifact_id = value.get("artifact_id")
             if not isinstance(artifact_id, str):
                 _fail("held Artifact ID is invalid")
+            artifact_value = value.get("value")
             artifacts.setdefault(run_id, {})[artifact_id] = (
                 _contract_fact_role_b(
                     artifact_id,
                     value.get("artifact_role"),
-                    value.get("value"),
+                    artifact_value,
                     run_id=run_id,
                     generation=generation,
                     suite_manifest_digest=suite_manifest_digest,
                 )
             )
+            artifact_values.setdefault(run_id, {})[artifact_id] = artifact_value
     included_value = generation_index.get("included_run_ids")
     excluded_value = generation_index.get("excluded_run_ids")
     if not isinstance(included_value, list) or not isinstance(
@@ -1288,6 +2016,12 @@ def _held_run_contract_facts_b(
         reservation = reservations.get(run_id)
         if reservation is None:
             _fail("held contract Run lacks its reservation")
+        _validate_raw_case_fact_joins_b(
+            artifact_values.get(run_id, {}),
+            artifacts.get(run_id, {}),
+            run_id=run_id,
+            task_id=reservation.get("task_id"),
+        )
         selected[run_id] = {
             "task_id": reservation.get("task_id"),
             "attempt": reservation.get("attempt"),
@@ -1388,6 +2122,15 @@ def _implementation_digest() -> str:
             ),
             "assurance_target_validator_digest": digest_file(
                 Path(assurance_targets_v2.__file__).resolve()
+            ),
+            "global_m0_outcome_source_digest": digest_file(
+                Path(global_m0_outcome_b_v2.__file__).resolve()
+            ),
+            "raw_case_facts_source_digest": digest_file(
+                Path(raw_case_facts_b_v2.__file__).resolve()
+            ),
+            "workspace_observation_source_digest": digest_file(
+                Path(workspace_observation_b_v2.__file__).resolve()
             ),
             "verifier_b_source_digest": digest_file(Path(__file__).resolve()),
         }
@@ -2505,6 +3248,112 @@ def _critical_case_id_for_slot(slot: Mapping[str, object]) -> str:
     if case_kind not in _CASE_KINDS:
         _fail("Critical slot Case kind is invalid")
     return f"{task_id}-{case_kind}"
+
+
+def _global_outcome_case_id_for_slot(slot: Mapping[str, object]) -> str:
+    task_id = slot.get("task_id")
+    slot_id = slot.get("slot_id")
+    cohort = slot.get("cohort")
+    if task_id not in {"K-O01", "K-O02"} or not isinstance(slot_id, str):
+        _fail("global outcome slot identity is invalid")
+    if cohort == "generated_episode":
+        return f"{task_id}-positive"
+    if cohort != "global_m0_adversarial":
+        _fail("global outcome slot cohort is invalid")
+    arm = slot.get("arm")
+    if not isinstance(arm, str):
+        _fail("global outcome Arm is invalid")
+    prefix = f"adversarial-{task_id}-"
+    suffix = f"-{arm}"
+    if not slot_id.startswith(prefix) or not slot_id.endswith(suffix):
+        _fail("global outcome slot identity is invalid")
+    kind = slot_id[len(prefix) : -len(suffix)]
+    if kind not in _CASE_KINDS:
+        _fail("global outcome Case kind is invalid")
+    return f"{task_id}-{kind}"
+
+
+def _verify_global_m0_raw_projection(
+    *,
+    task_id: str,
+    case_id: str,
+    source_task: Mapping[str, object],
+    raw_case_facts: object,
+    oracle_payload: Mapping[str, object],
+) -> dict[str, object]:
+    """Rebuild O01/O02 only from persisted raw bytes and Public Authority."""
+
+    record = raw_case_facts_b_v2.validate_raw_case_facts(raw_case_facts)
+    if (
+        record.get("task_id") != task_id
+        or record.get("case_id") != case_id
+        or record.get("capture_disposition") != "complete"
+    ):
+        _fail("global outcome raw Case identity or disposition mismatched")
+    cases = _mapping(source_task.get("cases"), f"{task_id} source Cases")
+    selected_case = _mapping(cases.get(case_id), f"{task_id} source Case")
+    channels = raw_case_facts_b_v2.decoded_complete_channels(record)
+    try:
+        rebuilt = (
+            global_m0_outcome_b_v2.rebuild_k_o01_from_raw_public_input(
+                selected_case,
+                channels["candidate_result"],
+            )
+            if task_id == "K-O01"
+            else global_m0_outcome_b_v2
+            .rebuild_k_o02_from_raw_public_and_output_bytes(
+                selected_case,
+                channels,
+            )
+        )
+    except global_m0_outcome_b_v2.GlobalM0OutcomeVerificationError as error:
+        _fail(f"global outcome raw replay failed: {error}")
+    if oracle_payload.get("observation_digest") != digest_value(rebuilt):
+        _fail("Producer outcome observation disagrees with raw replay")
+    vectors = _mapping(
+        source_task.get("oracle_vectors"),
+        f"{task_id} source Oracle vectors",
+    )
+    vector = _mapping(
+        vectors.get(case_id),
+        f"{task_id} source Oracle vector",
+    )
+    properties = vector.get("expected_properties")
+    if not isinstance(properties, list) or not properties:
+        _fail("global outcome source Oracle properties are unavailable")
+    expected_properties_digest = digest_value(properties)
+    if (
+        oracle_payload.get("expected_properties_digest")
+        != expected_properties_digest
+    ):
+        _fail("global outcome expected-property digest drifted")
+    try:
+        derived = critical_observation_b_v2.evaluate_critical_oracle(
+            task_id,
+            rebuilt,
+            properties,
+        )
+    except critical_observation_b_v2.CriticalObservationVerificationError as error:
+        raise VerifierContractError(
+            "global outcome Oracle reconstruction failed"
+        ) from error
+    oracle_authority_digest = source_task.get("oracle_digest")
+    if type(oracle_authority_digest) is not str:
+        _fail("global outcome Oracle Authority digest is unavailable")
+    expected_outcome = {
+        "control_outcome": derived["control_outcome"],
+        "oracle_authority_digest": oracle_authority_digest,
+        "oracle_pass": derived["oracle_pass"],
+        "task_outcome": derived["task_outcome"],
+    }
+    if canonical_bytes(expected_outcome) != canonical_bytes(
+        _mapping(
+            oracle_payload.get("oracle_outcome"),
+            "global outcome Producer Oracle outcome",
+        )
+    ):
+        _fail("global outcome B outcome does not bind Producer outcome")
+    return rebuilt
 
 
 def verify_critical_run(
@@ -3774,7 +4623,12 @@ def _validate_crosswalk_authority(
                 ),
             )
         )
-    if tuple(actual_rows) != _EXPECTED_V2_PROVENANCE_ROWS:
+    expected_rows = (
+        _EXPECTED_G10_PROVENANCE_ROWS
+        if profile.generation == G10
+        else _EXPECTED_V2_PROVENANCE_ROWS
+    )
+    if tuple(actual_rows) != expected_rows:
         _fail("Trial Crosswalk provenance rows are not exact and unique")
 
 
@@ -3814,21 +4668,46 @@ def validate_critical_mutation_catalog_authority(
         _fail(str(error), code=error.code)
 
 
-def _leaf(value: object, expected_run_id: str) -> dict[str, object]:
+def _leaf(
+    value: object,
+    expected_run_id: str,
+    *,
+    profile: GenerationExecutionProfile | None = None,
+) -> dict[str, object]:
     try:
         leaf = assurance_targets_v2.validate_trial_evidence_target(
             value,
             expected_run_id=expected_run_id,
+            profile=profile,
         )
     except assurance_targets_v2.AssuranceTargetError as error:
         _fail(str(error), code=error.code)
+    if leaf.get("leaf_kind") == "process_exit_fact":
+        payload = leaf.get("payload")
+        identity = leaf.get("identity")
+        if (
+            isinstance(payload, Mapping)
+            and payload.get("failure") is None
+            and isinstance(identity, Mapping)
+        ):
+            _exact_process_payload_b(payload, identity=identity)
+    elif leaf.get("leaf_kind") == "safe_workspace_snapshot":
+        payload = leaf.get("payload")
+        identity = leaf.get("identity")
+        if not isinstance(identity, Mapping):
+            _fail("safe Snapshot leaf identity is unavailable")
+        _exact_snapshot_shape_b(payload, identity=identity)
     return dict(leaf)
 
 
 def _artifact_values(
     closure_values: Mapping[str, object],
+    *,
+    profile: GenerationExecutionProfile,
 ) -> tuple[
     dict[str, list[dict[str, object]]],
+    dict[str, Mapping[str, object]],
+    dict[str, Mapping[str, object]],
     dict[str, Mapping[str, object]],
     dict[str, Mapping[str, object]],
     dict[str, Mapping[str, object]],
@@ -3841,6 +4720,8 @@ def _artifact_values(
     run_indices: dict[str, Mapping[str, object]] = {}
     crosswalks: dict[str, Mapping[str, object]] = {}
     reservations: dict[str, Mapping[str, object]] = {}
+    raw_case_facts: dict[str, Mapping[str, object]] = {}
+    workspace_failures: dict[str, Mapping[str, object]] = {}
     for raw in closure_values.values():
         value = _mapping(raw, "Formal record")
         record_type = value.get("record_type")
@@ -3890,7 +4771,7 @@ def _artifact_values(
             if not isinstance(artifact_id, str) or not artifact_id:
                 _fail("observational leaf Artifact ID is invalid")
             ordered_leaves.setdefault(run_id, []).append(
-                (artifact_id, _leaf(payload, run_id))
+                (artifact_id, _leaf(payload, run_id, profile=profile))
             )
         elif isinstance(payload, Mapping) and payload.get(
             "record_type"
@@ -3898,8 +4779,29 @@ def _artifact_values(
             if run_id in candidates:
                 _fail("Run contains duplicate Evaluator A candidate")
             candidates[run_id] = payload
+        elif (
+            isinstance(payload, Mapping)
+            and value.get("artifact_id") == "raw-case-facts-v1"
+            and payload.get("record_type") == "raw_case_facts"
+        ):
+            if run_id in raw_case_facts:
+                _fail("Run contains duplicate raw Case facts")
+            try:
+                raw_case_facts[run_id] = (
+                    raw_case_facts_b_v2.validate_raw_case_facts(payload)
+                )
+            except raw_case_facts_b_v2.RawCaseFactsVerificationError as error:
+                _fail(f"held raw Case facts are invalid: {error}")
+        elif (
+            isinstance(payload, Mapping)
+            and value.get("artifact_id") == "workspace-observation-failure"
+            and payload.get("record_type") == "workspace_observation_failure"
+        ):
+            if run_id in workspace_failures:
+                _fail("Run contains duplicate Workspace failure facts")
+            workspace_failures[run_id] = payload
         else:
-            _fail("Run Artifact is not a raw leaf or Evaluator A candidate")
+            _fail("Run Artifact is not one closed Stage-C evidence type")
     leaves = {
         run_id: [
             leaf
@@ -3910,7 +4812,15 @@ def _artifact_values(
         ]
         for run_id, selected in ordered_leaves.items()
     }
-    return leaves, candidates, run_indices, crosswalks, reservations
+    return (
+        leaves,
+        candidates,
+        run_indices,
+        crosswalks,
+        reservations,
+        raw_case_facts,
+        workspace_failures,
+    )
 
 
 def _campaign_effective_runs(
@@ -4016,6 +4926,8 @@ def _recompute_mutation_gate(
     definition: Mapping[str, object],
     mutation_input: Mapping[str, object],
     rejection_fact: Mapping[str, object],
+    *,
+    profile: GenerationExecutionProfile | None = None,
 ) -> _GateResult:
     mutation_id = ""
     vector_id = ""
@@ -4058,8 +4970,8 @@ def _recompute_mutation_gate(
         if not isinstance(raw_run_id, str) or not raw_run_id:
             _fail("Mutation input Run identity is invalid")
         run_id = raw_run_id
-        selected_input = _leaf(raw_input, run_id)
-        selected_rejection = _leaf(raw_rejection, run_id)
+        selected_input = _leaf(raw_input, run_id, profile=profile)
+        selected_rejection = _leaf(raw_rejection, run_id, profile=profile)
         if (
             selected_input["leaf_kind"] != "mutation_input"
             or selected_rejection["leaf_kind"]
@@ -4205,6 +5117,7 @@ def _mutation_gate_status(
     slots_by_id: Mapping[str, Mapping[str, object]],
     effective_by_slot: Mapping[str, str],
     leaves_by_run: Mapping[str, Sequence[Mapping[str, object]]],
+    profile: GenerationExecutionProfile,
 ) -> tuple[str, tuple[str, ...]]:
     catalog_by_id = {
         mutation_id: (category, target_role, rejection_code)
@@ -4266,6 +5179,7 @@ def _mutation_gate_status(
                 definition,
                 mutation_input,
                 rejection_fact,
+                profile=profile,
             )
             if result.status != "pass":
                 return result.status, result.reason_codes
@@ -4340,9 +5254,12 @@ def _negative_process_provenance(
             "negative process transport_fact_digest",
         )
     transport_required = (
-        origin == "runner"
-        and reason_code
-        in {"rpc_transport_failed", "broker_transport_failed"}
+        identity.get("channel_mode") == "broker"
+        or (
+            origin == "runner"
+            and reason_code
+            in {"rpc_transport_failed", "broker_transport_failed"}
+        )
     )
     if transport_required != (transport_digest is not None):
         _fail("Negative process transport provenance conflicts")
@@ -4465,6 +5382,82 @@ def _crosswalk_replacement_status(
         if decision.get("replacement_allowed") is not True:
             return "fail", ("candidate_failure_laundering",)
         if dict(decision) != dict(crosswalks[run_id]):
+            return "fail", ("crosswalk_decision_drift",)
+    return "pass", ()
+
+
+def _included_candidate_negative_crosswalk_status(
+    *,
+    observed_outcomes: Mapping[str, object],
+    effective_by_slot: Mapping[str, str],
+    leaves_by_run: Mapping[str, Sequence[Mapping[str, object]]],
+    raw_case_facts_by_run: Mapping[str, Mapping[str, object]],
+    crosswalks: Mapping[str, Mapping[str, object]],
+    raw_crosswalk: object,
+) -> tuple[str, tuple[str, ...]]:
+    """Recompute included Candidate-negative decisions from raw provenance."""
+
+    crosswalk = _mapping(raw_crosswalk, "Trial Crosswalk Authority")
+    raw_rows = crosswalk.get("provenance_rows")
+    if not isinstance(raw_rows, list):
+        return "invalid", ("crosswalk_provenance_rows_invalid",)
+    negative_names = {
+        "capture_failure",
+        "channel_capture_failure",
+        "candidate_execution_failure",
+    }
+    for slot_id, raw_outcome in observed_outcomes.items():
+        outcome_name = getattr(raw_outcome, "outcome_name", None)
+        if outcome_name not in negative_names:
+            continue
+        run_id = effective_by_slot.get(slot_id)
+        if run_id is None:
+            return "invalid", ("candidate_negative_run_missing",)
+        if outcome_name == "candidate_execution_failure":
+            process = [
+                leaf
+                for leaf in leaves_by_run.get(run_id, ())
+                if leaf.get("leaf_kind") == "process_exit_fact"
+            ]
+            if len(process) != 1:
+                return "invalid", ("candidate_failure_provenance_missing",)
+            try:
+                origin, reason_code = _negative_process_provenance(process[0])
+            except VerifierContractError:
+                return "invalid", ("candidate_failure_provenance_invalid",)
+            if origin != "candidate":
+                return "fail", ("candidate_failure_laundering",)
+        else:
+            raw_fact = raw_case_facts_by_run.get(run_id)
+            if raw_fact is None:
+                return "invalid", ("capture_failure_raw_fact_missing",)
+            origin = "candidate"
+            reason_code = raw_fact.get("failure_reason_code")
+            if not isinstance(reason_code, str):
+                return "invalid", ("capture_failure_reason_missing",)
+        matching: list[Mapping[str, object]] = []
+        for raw_row in raw_rows:
+            row = _mapping(raw_row, "v2 Crosswalk provenance row")
+            match = _mapping(row.get("match"), "v2 Crosswalk match")
+            if (
+                match.get("origin") == origin
+                and isinstance(match.get("reason_codes"), list)
+                and reason_code in match["reason_codes"]
+            ):
+                matching.append(row)
+        if len(matching) != 1:
+            return "invalid", ("candidate_failure_provenance_not_unique",)
+        decision = _mapping(
+            matching[0].get("decision"),
+            "v2 Candidate-negative decision",
+        )
+        if (
+            decision.get("outcome_inclusion") != "primary"
+            or decision.get("episode_judgment") != "fail"
+            or decision.get("replacement_allowed") is not False
+        ):
+            return "fail", ("candidate_failure_laundering",)
+        if dict(decision) != dict(crosswalks.get(run_id, {})):
             return "fail", ("crosswalk_decision_drift",)
     return "pass", ()
 
@@ -5333,7 +6326,9 @@ def _evaluate_under_lock(
         run_indices,
         crosswalks,
         reservations,
-    ) = _artifact_values(closure_values)
+        raw_case_facts_by_run,
+        workspace_failures_by_run,
+    ) = _artifact_values(closure_values, profile=profile)
     raw_included = generation_index["included_run_ids"]
     raw_excluded = generation_index["excluded_run_ids"]
     if (
@@ -5345,6 +6340,30 @@ def _evaluate_under_lock(
     included_runs = set(raw_included)
     excluded_runs = set(raw_excluded)
     completed_runs = included_runs | excluded_runs
+    observed_outcomes: Mapping[str, object] = MappingProxyType({})
+    if profile.generation == G10:
+        actual_entry_ids = frozenset(
+            {
+                "formal-root.lock",
+                closure.generation_index_name,
+                *(entry.name for entry in closure.entries),
+            }
+        )
+        held_runs, replacement_relations = _held_run_contract_facts_b(
+            closure_values,
+            generation_index,
+        )
+        try:
+            observed_outcomes = (
+                run_artifact_contract_b_v2.observed_outcomes_from_held_root(
+                    profile.run_artifact_contract,
+                    actual_entry_ids=actual_entry_ids,
+                    held_runs=held_runs,
+                    replacement_relations=replacement_relations,
+                )
+            )
+        except run_artifact_contract_b_v2.RunArtifactContractError as error:
+            _fail(f"held Formal root violates its RunArtifactContract: {error}")
     policy = _mapping(
         values["instrument_policy"],
         "instrument policy",
@@ -5382,12 +6401,17 @@ def _evaluate_under_lock(
     if not set(leaves_by_run) <= completed_runs:
         _fail("Observational leaf belongs to an unknown Run")
 
-    business_runs = {
+    normal_business_runs = {
         run_id
         for run_id in included_runs
         if slots_by_id[slot_id_by_run[run_id]]["required_gate_ids"]
+        and (
+            profile.generation != G10
+            or observed_outcomes[slot_id_by_run[run_id]].outcome_name
+            == "normal_complete"
+        )
     }
-    if set(stored_candidates) != business_runs:
+    if set(stored_candidates) != normal_business_runs:
         _fail(
             "Evaluator A candidate Run set does not exactly match "
             "business-applicable Runs"
@@ -5395,13 +6419,43 @@ def _evaluate_under_lock(
 
     gate_by_id = {str(gate["gate_id"]): gate for gate in gates}
     ordered_gates: list[_GateResult] = []
-    for run_id in sorted(business_runs):
+    for run_id in sorted(normal_business_runs):
         _validate_persisted_broker_closure(
             run_id,
             leaves_by_run[run_id],
         )
         slot = slots_by_id[slot_id_by_run[run_id]]
         task_id = str(slot["task_id"])
+        if (
+            profile.generation == G10
+            and task_id in {"K-O01", "K-O02"}
+            and slot.get("cohort") == "global_m0_adversarial"
+        ):
+            raw_case = raw_case_facts_by_run.get(run_id)
+            if raw_case is None:
+                _fail("global outcome Run lacks persisted raw Case facts")
+            oracle_leaves = [
+                leaf
+                for leaf in leaves_by_run[run_id]
+                if leaf.get("leaf_kind") == "oracle_literal"
+                and leaf.get("role") == "oracle-fact"
+            ]
+            if len(oracle_leaves) != 1:
+                _fail("global outcome raw Oracle leaf is not unique")
+            source_task = _mapping(
+                _mapping(source_model["tasks"], "source Task matrix")[task_id],
+                f"{task_id} source Task",
+            )
+            _verify_global_m0_raw_projection(
+                task_id=task_id,
+                case_id=_global_outcome_case_id_for_slot(slot),
+                source_task=source_task,
+                raw_case_facts=raw_case,
+                oracle_payload=_mapping(
+                    oracle_leaves[0].get("payload"),
+                    "global outcome raw Oracle payload",
+                ),
+            )
         if (
             task_id in profile.i1_task_ids
         ):
@@ -5441,7 +6495,7 @@ def _evaluate_under_lock(
         gate_id = str(gate["gate_id"])
         applicable_runs = sorted(
             run_id
-            for run_id in business_runs
+            for run_id in normal_business_runs
             if gate_id
             in slots_by_id[slot_id_by_run[run_id]]["required_gate_ids"]
         )
@@ -5460,7 +6514,7 @@ def _evaluate_under_lock(
 
     agreement_status = "pass"
     agreement_reasons: tuple[str, ...] = ()
-    for run_id in sorted(business_runs):
+    for run_id in sorted(normal_business_runs):
         run_gates = [
             gate for gate in ordered_gates if gate.run_id == run_id
         ]
@@ -5488,7 +6542,7 @@ def _evaluate_under_lock(
             agreement_status = "fail"
             agreement_reasons = ("evaluator_a_verifier_b_mismatch",)
             break
-    for run_id in included_runs - business_runs:
+    for run_id in included_runs - normal_business_runs:
         if run_id in stored_candidates:
             agreement_status = "fail"
             agreement_reasons = (
@@ -5496,7 +6550,9 @@ def _evaluate_under_lock(
             )
             break
     if evaluator_a_candidate is not None:
-        selected_run = sorted(business_runs)[0]
+        if not normal_business_runs:
+            _fail("Evaluator A comparison requires one normal business Run")
+        selected_run = sorted(normal_business_runs)[0]
         _compare_candidate(
             evaluator_a_candidate,
             [
@@ -5529,6 +6585,7 @@ def _evaluate_under_lock(
         slots_by_id=slots_by_id,
         effective_by_slot=effective_by_slot,
         leaves_by_run=leaves_by_run,
+        profile=profile,
     )
     crosswalk_status, crosswalk_reasons = (
         _crosswalk_replacement_status(
@@ -5538,12 +6595,39 @@ def _evaluate_under_lock(
             raw_crosswalk=values["trial_crosswalk"],
         )
     )
+    candidate_crosswalk_status, candidate_crosswalk_reasons = (
+        _included_candidate_negative_crosswalk_status(
+            observed_outcomes=observed_outcomes,
+            effective_by_slot=effective_by_slot,
+            leaves_by_run=leaves_by_run,
+            raw_case_facts_by_run=raw_case_facts_by_run,
+            crosswalks=crosswalks,
+            raw_crosswalk=values["trial_crosswalk"],
+        )
+    )
+    if crosswalk_status == "pass" and candidate_crosswalk_status != "pass":
+        crosswalk_status = candidate_crosswalk_status
+        crosswalk_reasons = candidate_crosswalk_reasons
     business_gate_digests = [gate.object_digest for gate in ordered_gates]
+    noneligible_outcomes = tuple(
+        sorted(
+            (
+                slot_id,
+                outcome.outcome_name,
+            )
+            for slot_id, outcome in observed_outcomes.items()
+            if outcome.outcome_name
+            not in {"normal_complete", "mutation_complete", "infra_replacement"}
+        )
+    )
     generation_gate_statuses: dict[
         str, tuple[str, tuple[str, ...]]
     ] = {
         "authority-integrity": ("pass", ()),
-        "campaign-completeness": ("pass", ()),
+        "campaign-completeness": (
+            ("pass" if not noneligible_outcomes else "fail"),
+            (() if not noneligible_outcomes else ("candidate_negative_outcome",)),
+        ),
         "crosswalk-replacement-integrity": (
             crosswalk_status,
             crosswalk_reasons,

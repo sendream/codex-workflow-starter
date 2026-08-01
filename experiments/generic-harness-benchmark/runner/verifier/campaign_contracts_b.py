@@ -327,9 +327,19 @@ def _bounded_process_observation(
     *,
     identity: Mapping[str, object],
 ) -> tuple[int | None, bool]:
+    expected_fields = set(_BOUNDED_PROCESS_FIELDS)
+    if identity.get("generation") == "ghb-calibration-v2-g10":
+        expected_fields.update(
+            {
+                "candidate_result_wire_byte_count",
+                "candidate_result_wire_sha256",
+                "stderr_byte_count",
+                "stdout_byte_count",
+            }
+        )
     if (
         not isinstance(raw_process_fact, Mapping)
-        or set(raw_process_fact) != set(_BOUNDED_PROCESS_FIELDS)
+        or set(raw_process_fact) != expected_fields
     ):
         raise CampaignVerifierError(
             "B bounded Broker process fact keys are not exact"
@@ -353,6 +363,19 @@ def _bounded_process_observation(
         or type(residual) is not int
         or residual < 0
         or not isinstance(readback, Mapping)
+        or (
+            identity.get("generation") == "ghb-calibration-v2-g10"
+            and (
+                raw_process_fact["candidate_result_wire_byte_count"]
+                is not None
+                or raw_process_fact["candidate_result_wire_sha256"]
+                is not None
+                or type(raw_process_fact["stderr_byte_count"]) is not int
+                or raw_process_fact["stderr_byte_count"] < 0
+                or type(raw_process_fact["stdout_byte_count"]) is not int
+                or raw_process_fact["stdout_byte_count"] < 0
+            )
+        )
         or not {
             "CandidateReturnCode",
             "CgroupProcessFactsAvailable",

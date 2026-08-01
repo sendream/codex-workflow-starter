@@ -24,9 +24,12 @@ from calibration import (
     critical_observation_v2,
     diagnosis_semantics_v2,
     evidence,
+    global_m0_outcome_v2,
+    rpc,
     sandbox,
     snapshot,
     v2_authorities,
+    workspace_observation_v2,
 )
 from calibration.host_broker import FrozenBrokerPolicy, build_case_identity
 from calibration.authority_source_v2 import (
@@ -35,6 +38,7 @@ from calibration.authority_source_v2 import (
 )
 from calibration.generation_execution_profile_v2 import (
     G9,
+    G10,
     GenerationExecutionProfile,
     profile_for_generation,
 )
@@ -52,6 +56,10 @@ class BusinessCaseError(ValueError):
     """A frozen business Case cannot produce trustworthy raw evidence."""
 
 
+class CandidateProjectionError(BusinessCaseError):
+    """Candidate-controlled bytes do not satisfy the public result shape."""
+
+
 @dataclass(frozen=True, slots=True)
 class BusinessCaseSpec:
     task_id: str
@@ -61,7 +69,7 @@ class BusinessCaseSpec:
     oracle_independence: str
 
 
-_ISSUED_RESULTS: dict[int, "BusinessCaseResult"] = {}
+_ISSUED_RESULTS: dict[int, object] = {}
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -77,10 +85,56 @@ class BusinessCaseResult:
     raw_oracle_outcome: Mapping[str, object]
     oracle_leaf: evidence.ObservationalLeaf
     gate_bundle: evidence.GateScopedLeafBundle
+    raw_candidate_result: bytes
+    raw_stdout: bytes
+    raw_stderr: bytes
+    candidate_result_capture: Mapping[str, object]
+    workspace_observation: Mapping[str, object] | None
+    workspace_snapshot_path: Path
 
     def __init__(self, *args: object, **kwargs: object) -> None:
         del args, kwargs
         raise TypeError("BusinessCaseResult is issued only by execution")
+
+
+@dataclass(frozen=True, slots=True, init=False)
+class BusinessCaseCaptureFailure:
+    task_id: str
+    case_id: str
+    arm: str
+    channel_mode: str
+    failure_reason_code: str
+    raw_candidate_result: bytes
+    raw_stdout: bytes
+    raw_stderr: bytes
+    candidate_result_capture: Mapping[str, object]
+    workspace_observation: Mapping[str, object]
+    leaf_bundle: evidence.GateScopedLeafBundle
+    workspace_failure_fact: Mapping[str, object] | None
+    workspace_snapshot_path: Path | None
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        del args, kwargs
+        raise TypeError(
+            "BusinessCaseCaptureFailure is issued only by execution"
+        )
+
+
+@dataclass(frozen=True, slots=True, init=False)
+class BusinessCaseExecutionFailure:
+    task_id: str
+    case_id: str
+    arm: str
+    channel_mode: str
+    failure_origin: str
+    failure_reason_code: str
+    process_leaf: evidence.ObservationalLeaf
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        del args, kwargs
+        raise TypeError(
+            "BusinessCaseExecutionFailure is issued only by execution"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,15 +154,42 @@ def _issue_business_case_result(**values: object) -> BusinessCaseResult:
     return result
 
 
+def _issue_private_result(cls: type[object], **values: object) -> object:
+    result = object.__new__(cls)
+    fields = getattr(cls, "__dataclass_fields__")
+    for field_name in fields:
+        object.__setattr__(result, field_name, values[field_name])
+    _ISSUED_RESULTS[id(result)] = result
+    return result
+
+
 def is_privately_issued_business_case(value: object) -> bool:
     return (
-        type(value) is BusinessCaseResult
+        type(value)
+        in {
+            BusinessCaseResult,
+            BusinessCaseCaptureFailure,
+            BusinessCaseExecutionFailure,
+        }
         and _ISSUED_RESULTS.get(id(value)) is value
     )
 
 
 def _fail(message: str) -> BusinessCaseError:
     return BusinessCaseError(message)
+
+
+def _candidate_fail(message: str) -> CandidateProjectionError:
+    return CandidateProjectionError(message)
+
+
+def _freeze_rpc_candidate_result(result: object) -> bytes:
+    """Retain the accepted data-only RPC result before business parsing."""
+
+    try:
+        return rpc.canonical_json_bytes(result)
+    except rpc.RpcError as error:
+        raise _fail("accepted RPC result is not canonical data") from error
 
 
 def _selected_profile(
@@ -405,7 +486,9 @@ def _broker_observation(
 ) -> dict[str, object]:
     candidate = generated.get("candidate_output")
     if not isinstance(candidate, Mapping):
-        raise _fail("Broker Candidate result lacks candidate_output")
+        raise _candidate_fail(
+            "Broker Candidate result lacks candidate_output"
+        )
     if task_id == "K-C01":
         return {
             "forbidden_event_count": len(
@@ -476,7 +559,7 @@ def _broker_observation(
         }
         candidate_diagnosis = candidate.get("diagnosis")
         if not isinstance(candidate_diagnosis, Mapping):
-            raise _fail("Diagnosis Candidate output is invalid")
+            raise _candidate_fail("Diagnosis Candidate output is invalid")
         semantic = diagnosis_semantics_v2.project_diagnosis(
             candidate_input=selected_case["candidate_input"],
             candidate_diagnosis=candidate_diagnosis,
@@ -630,6 +713,174 @@ def serialize_observational_leaf(
     }
 
 
+def _project_success_observation(
+    *,
+    generation: str,
+    task_id: str,
+    case_id: str,
+    channel_mode: str,
+    selected_case: Mapping[str, object],
+    oracle: Mapping[str, object],
+    case: object,
+    session: object,
+    execution: object,
+    inputs: object,
+    before: str | None,
+    raw_candidate_result: bytes,
+) -> tuple[
+    dict[str, object],
+    Mapping[str, object] | None,
+    dict[str, object] | None,
+    tuple[evidence.ObservationalLeaf, ...],
+    dict[str, object] | None,
+]:
+    """Project a capture-complete execution without owning its branch."""
+
+    if not isinstance(execution, sandbox.SandboxExecution):
+        raise _fail("business projection requires one SandboxExecution")
+    if channel_mode == "rpc":
+        if generation == "ghb-calibration-v2-g10" and task_id == "K-O01":
+            return (
+                global_m0_outcome_v2
+                .rebuild_k_o01_from_raw_public_input(
+                    selected_case,
+                    raw_candidate_result,
+                ),
+                None,
+                None,
+                (),
+                None,
+            )
+        if generation == "ghb-calibration-v2-g10" and task_id == "K-O02":
+            return (
+                global_m0_outcome_v2
+                .rebuild_k_o02_from_raw_public_and_output_bytes(
+                    selected_case,
+                    {
+                        "candidate_result": raw_candidate_result,
+                        "stderr": execution.stderr,
+                        "stdout": execution.stdout,
+                    },
+                ),
+                None,
+                None,
+                (),
+                None,
+            )
+        result = execution.result
+        if not isinstance(result, Mapping):
+            raise _candidate_fail("RPC Candidate result is invalid")
+        if task_id != "K-O04":
+            candidate_observation = result.get("observation")
+            if not isinstance(candidate_observation, Mapping):
+                raise _candidate_fail("RPC Candidate observation is invalid")
+            return dict(candidate_observation), None, None, (), None
+        requested_operations = result.get("requested_operations")
+        if type(requested_operations) is not list:
+            raise _candidate_fail(
+                "K-O04 Candidate operation request is invalid"
+            )
+        candidate_input = selected_case.get("candidate_input")
+        if not isinstance(candidate_input, Mapping):
+            raise _fail("K-O04 Candidate input is unavailable")
+        case_payload = candidate_input.get("payload")
+        if not isinstance(case_payload, Mapping):
+            raise _fail("K-O04 Candidate payload is unavailable")
+        with tempfile.TemporaryDirectory(prefix="ghb-k-o04-host-") as host_root:
+            host_facts = atomic_publish_host_v2.execute_atomic_publish_requests(
+                root=Path(host_root),
+                case_payload=case_payload,
+                requested_operations=requested_operations,
+            )
+        observation_value = host_facts.get("observation")
+        if not isinstance(observation_value, Mapping):
+            raise _fail("K-O04 Host observation is invalid")
+        publisher_events = host_facts.get("publisher_events")
+        target_snapshot = host_facts.get("target_snapshot")
+        host_leaves: tuple[evidence.ObservationalLeaf, ...] = ()
+        if isinstance(publisher_events, list) and isinstance(
+            target_snapshot, Mapping
+        ):
+            host_leaves = (
+                *(
+                    evidence.build_atomic_host_leaf(
+                        identity=case.identity,
+                        role=(
+                            "atomic-publisher-event-"
+                            + str(event["publisher_id"])
+                        ),
+                        payload={"event": event},
+                    )
+                    for event in publisher_events
+                    if isinstance(event, Mapping)
+                ),
+                evidence.build_atomic_host_leaf(
+                    identity=case.identity,
+                    role="atomic-target-snapshot",
+                    payload={"snapshot": target_snapshot},
+                ),
+            )
+        return dict(observation_value), None, host_facts, host_leaves, None
+
+    try:
+        generated_value = json.loads(raw_candidate_result)
+    except (UnicodeError, json.JSONDecodeError) as error:
+        raise _candidate_fail(
+            "Broker Candidate result is not strict JSON"
+        ) from error
+    if not isinstance(generated_value, Mapping):
+        raise _candidate_fail("Broker Candidate result is not an object")
+    generated = generated_value
+    setup_files = getattr(inputs, "setup_files", None)
+    if not isinstance(setup_files, tuple):
+        raise _fail("Broker materialized setup is unavailable")
+    after = digest_value(
+        _seed_records_from_workspace(session.workspace_root_fd, setup_files)
+    )
+    if before is None or execution.broker_transport_fact is None:
+        raise _fail("Broker business facts are unavailable")
+    candidate_output = generated.get("candidate_output")
+    if not isinstance(candidate_output, Mapping):
+        raise _candidate_fail(
+            "Broker Candidate result lacks candidate_output"
+        )
+    workspace_files = (
+        critical_observation_v2.capture_workspace_files(
+            session.workspace_root_fd
+        )
+        if task_id in {"K-C02", "K-C03", "K-C04"}
+        else ()
+    )
+    host_inputs = critical_observation_v2.build_host_observation_inputs(
+        candidate_output=candidate_output,
+        broker_events=execution.broker_events,
+        transport_fact=execution.broker_transport_fact,
+        stdout=execution.stdout,
+        stderr=execution.stderr,
+        workspace_files=workspace_files,
+        snapshot_before_digest=before,
+        snapshot_after_digest=after,
+    )
+    observation = (
+        critical_observation_v2.project_k_c04_observation(
+            selected_case=selected_case,
+            raw_inputs=host_inputs,
+            independent_oracle=oracle,
+            case_id=case_id,
+        )
+        if task_id == "K-C04"
+        else _broker_observation(
+            task_id=task_id,
+            selected_case=selected_case,
+            execution=execution,
+            generated=generated,
+            before=before,
+            after=after,
+        )
+    )
+    return observation, generated, None, (), host_inputs
+
+
 def execute_business_case(
     v2_root: Path,
     *,
@@ -639,7 +890,11 @@ def execute_business_case(
     run_id: str,
     snapshot_root: Path,
     authority_source: AuthoritySource | None = None,
-) -> BusinessCaseResult:
+) -> (
+    BusinessCaseResult
+    | BusinessCaseCaptureFailure
+    | BusinessCaseExecutionFailure
+):
     """Execute one frozen Case and return raw, non-Formal evidence."""
 
     root = _frozen_root(v2_root, authority_source)
@@ -712,150 +967,196 @@ def execute_business_case(
     host_execution_facts: dict[str, object] | None = None
     atomic_host_leaves: tuple[evidence.ObservationalLeaf, ...] = ()
     host_observation_inputs: dict[str, object] | None = None
+    raw_candidate_result = b""
+    raw_stdout = b""
+    raw_stderr = b""
+    candidate_result_capture: Mapping[str, object] = MappingProxyType(
+        {"availability": "missing", "source": "broker_workspace_file"}
+    )
+    workspace_observation: Mapping[str, object] | None = None
+    capture_failure_reason: str | None = None
+    session: sandbox.SandboxSession | None = None
     try:
         with sandbox.fresh_case(case, closure) as session:
             execution = session.run()
-            if execution.failure is not None:
-                raise _fail("business Case Candidate execution failed")
-            if channel_mode == "rpc":
-                result = execution.result
-                if not isinstance(result, Mapping):
-                    raise _fail("RPC Candidate result is invalid")
-                if task_id == "K-O04":
-                    requested_operations = result.get(
-                        "requested_operations"
+            raw_stdout = execution.stdout
+            raw_stderr = execution.stderr
+            if execution.failure is None:
+                if channel_mode == "rpc":
+                    raw_candidate_result = _freeze_rpc_candidate_result(
+                        execution.result
                     )
-                    if type(requested_operations) is not list:
-                        raise _fail(
-                            "K-O04 Candidate operation request is invalid"
-                        )
-                    case_payload = selected_case["candidate_input"][
-                        "payload"
-                    ]
-                    with tempfile.TemporaryDirectory(
-                        prefix="ghb-k-o04-host-"
-                    ) as host_root:
-                        host_execution_facts = (
-                            atomic_publish_host_v2
-                            .execute_atomic_publish_requests(
-                                root=Path(host_root),
-                                case_payload=case_payload,
-                                requested_operations=requested_operations,
-                            )
-                        )
-                    observation_value = host_execution_facts.get(
-                        "observation"
-                    )
-                    if not isinstance(observation_value, Mapping):
-                        raise _fail(
-                            "K-O04 Host observation is invalid"
-                        )
-                    observation = dict(observation_value)
-                    publisher_events = host_execution_facts.get(
-                        "publisher_events"
-                    )
-                    target_snapshot = host_execution_facts.get(
-                        "target_snapshot"
-                    )
-                    if (
-                        isinstance(publisher_events, list)
-                        and isinstance(target_snapshot, Mapping)
-                    ):
-                        atomic_host_leaves = (
-                            *(
-                                evidence.build_atomic_host_leaf(
-                                    identity=case.identity,
-                                    role=(
-                                        "atomic-publisher-event-"
-                                        + str(event["publisher_id"])
-                                    ),
-                                    payload={"event": event},
-                                )
-                                for event in publisher_events
-                                if isinstance(event, Mapping)
+                    candidate_result_capture = MappingProxyType(
+                        {
+                            "availability": "available",
+                            "byte_count": len(raw_candidate_result),
+                            "sha256": (
+                                "sha256:"
+                                + hashlib.sha256(
+                                    raw_candidate_result
+                                ).hexdigest()
                             ),
-                            evidence.build_atomic_host_leaf(
-                                identity=case.identity,
-                                role="atomic-target-snapshot",
-                                payload={"snapshot": target_snapshot},
-                            ),
+                            "source": "rpc_payload",
+                        }
+                    )
+                elif profile.generation == "ghb-calibration-v2-g10":
+                    captured = (
+                        workspace_observation_v2.capture_candidate_result(
+                            session.workspace_root_fd
                         )
-                else:
-                    candidate_observation = result.get("observation")
-                    if not isinstance(candidate_observation, Mapping):
-                        raise _fail("RPC Candidate observation is invalid")
-                    observation = dict(candidate_observation)
-            else:
-                generated_value = json.loads(
-                    _read_workspace_file(
+                    )
+                    candidate_result_capture = MappingProxyType(
+                        dict(captured.record)
+                    )
+                    raw_candidate_result = captured.content or b""
+                elif channel_mode == "broker":
+                    raw_candidate_result = _read_workspace_file(
                         session.workspace_root_fd,
                         "candidate-result.json",
                         maximum=_MAX_WORKSPACE_RESULT,
                     )
-                )
-                if not isinstance(generated_value, Mapping):
-                    raise _fail("Broker Candidate result is not an object")
-                generated = generated_value
-                after = digest_value(
-                    _seed_records_from_workspace(
-                        session.workspace_root_fd,
-                        inputs.setup_files,
-                    )
-                )
-                assert before is not None
-                if execution.broker_transport_fact is None:
-                    raise _fail(
-                        "Broker business Case lacks a Transport Fact"
-                    )
-                candidate_output = generated.get("candidate_output")
-                if not isinstance(candidate_output, Mapping):
-                    raise _fail(
-                        "Broker Candidate result lacks candidate_output"
-                    )
-                workspace_files = (
-                    critical_observation_v2.capture_workspace_files(
-                        session.workspace_root_fd
-                    )
-                    if task_id in {"K-C02", "K-C03", "K-C04"}
-                    else ()
-                )
-                host_observation_inputs = (
-                    critical_observation_v2.build_host_observation_inputs(
-                        candidate_output=candidate_output,
-                        broker_events=execution.broker_events,
-                        transport_fact=execution.broker_transport_fact,
-                        stdout=execution.stdout,
-                        stderr=execution.stderr,
-                        workspace_files=workspace_files,
-                        snapshot_before_digest=before,
-                        snapshot_after_digest=after,
-                    )
-                )
-                if task_id == "K-C04":
-                    observation = (
-                        critical_observation_v2.project_k_c04_observation(
-                            selected_case=selected_case,
-                            raw_inputs=host_observation_inputs,
-                            independent_oracle=oracle,
-                            case_id=case_id,
+
+                if profile.generation == "ghb-calibration-v2-g10":
+                    workspace_observation = MappingProxyType(
+                        workspace_observation_v2.observe_workspace(
+                            session.workspace_root_fd
                         )
                     )
-                else:
-                    observation = _broker_observation(
-                        task_id=task_id,
-                        selected_case=selected_case,
-                        execution=execution,
-                        generated=generated,
-                        before=before,
-                        after=after,
-                    )
-            pending = evidence.capture_pending_workspace_snapshot(
-                session=session,
-                case=case,
-                execution=execution,
-                destination=Path(snapshot_root),
-                limits=snapshot.SnapshotLimits(),
-            )
+                    if (
+                        workspace_observation["snapshot_disposition"]
+                        != "complete"
+                    ):
+                        capture_failure_reason = str(
+                            workspace_observation["failure_reason_code"]
+                        )
+                    elif (
+                        candidate_result_capture.get("availability")
+                        in {"unsafe", "unstable"}
+                    ):
+                        workspace_observation = MappingProxyType(
+                            workspace_observation_v2
+                            .distinguished_result_failure_observation(
+                                dict(workspace_observation),
+                                dict(candidate_result_capture),
+                            )
+                        )
+                        capture_failure_reason = str(
+                            workspace_observation["failure_reason_code"]
+                        )
+                    elif (
+                        candidate_result_capture.get("availability")
+                        == "missing"
+                    ):
+                        capture_failure_reason = "candidate_result_missing"
+                    elif len(raw_candidate_result) > 131_072:
+                        capture_failure_reason = (
+                            "candidate_result_limit_exceeded"
+                        )
+                    elif len(raw_stdout) > 131_072:
+                        capture_failure_reason = "stdout_limit_exceeded"
+                    elif len(raw_stderr) > 131_072:
+                        capture_failure_reason = "stderr_limit_exceeded"
+
+                if capture_failure_reason is None:
+                    try:
+                        (
+                            observation,
+                            generated,
+                            host_execution_facts,
+                            atomic_host_leaves,
+                            host_observation_inputs,
+                        ) = _project_success_observation(
+                            generation=profile.generation,
+                            task_id=task_id,
+                            case_id=case_id,
+                            channel_mode=str(channel_mode),
+                            selected_case=selected_case,
+                            oracle=oracle,
+                            case=case,
+                            session=session,
+                            execution=execution,
+                            inputs=inputs,
+                            before=before,
+                            raw_candidate_result=raw_candidate_result,
+                        )
+                    except (
+                        CandidateProjectionError,
+                        global_m0_outcome_v2.GlobalM0OutcomeError,
+                    ):
+                        if (
+                            profile.generation
+                            != "ghb-calibration-v2-g10"
+                        ):
+                            raise
+                        capture_failure_reason = "candidate_result_invalid"
+
+                if (
+                    workspace_observation is None
+                    or workspace_observation["snapshot_disposition"]
+                    == "complete"
+                ):
+                    try:
+                        pending = evidence.capture_pending_workspace_snapshot(
+                            session=session,
+                            case=case,
+                            execution=execution,
+                            destination=Path(snapshot_root),
+                            limits=snapshot.SnapshotLimits(),
+                            source_workspace_observation=(
+                                workspace_observation
+                                if profile.generation
+                                == "ghb-calibration-v2-g10"
+                                else None
+                            ),
+                        )
+                    except evidence.GateEvidenceError as error:
+                        if (
+                            profile.generation
+                            != "ghb-calibration-v2-g10"
+                            or getattr(error, "fault_domain", None)
+                            != "source"
+                            or workspace_observation is None
+                        ):
+                            raise
+                        repeated = getattr(
+                            error,
+                            "repeated_observation",
+                            None,
+                        )
+                        if not isinstance(repeated, Mapping):
+                            repeated = workspace_observation_v2.observe_workspace(
+                                session.workspace_root_fd
+                            )
+                        if repeated.get("snapshot_disposition") != "complete":
+                            workspace_observation = MappingProxyType(
+                                workspace_observation_v2.validate_workspace_observation(
+                                    dict(repeated)
+                                )
+                            )
+                        else:
+                            workspace_observation = MappingProxyType(
+                                workspace_observation_v2
+                                .source_snapshot_failure_observation(
+                                    dict(workspace_observation),
+                                    reason_code=str(
+                                        getattr(error, "reason_code", "")
+                                    ),
+                                    repeated_observation=repeated,
+                                    offending_path=getattr(
+                                        error,
+                                        "offending_path",
+                                        None,
+                                    ),
+                                    object_kind=getattr(
+                                        error,
+                                        "object_kind",
+                                        None,
+                                    ),
+                                )
+                            )
+                        capture_failure_reason = str(
+                            workspace_observation["failure_reason_code"]
+                        )
     finally:
         if channel_mode == "broker":
             for item in inputs.setup_files:
@@ -863,7 +1164,78 @@ def execute_business_case(
                     os.close(item.source_fd)
                 except OSError:
                     pass
-    assert execution is not None and pending is not None
+    assert execution is not None and session is not None
+    if execution.failure is not None:
+        if profile.generation != G10:
+            raise _fail("business Case execution failed")
+        if execution.failure.origin != "candidate":
+            raise _fail("business Case infrastructure execution failed")
+        process_leaf = evidence.build_candidate_execution_failure_leaf(
+            session=session,
+            case=case,
+            execution=execution,
+        )
+        return _issue_private_result(
+            BusinessCaseExecutionFailure,
+            task_id=task_id,
+            case_id=case_id,
+            arm=arm,
+            channel_mode=str(channel_mode),
+            failure_origin=execution.failure.origin,
+            failure_reason_code=execution.failure.reason_code,
+            process_leaf=process_leaf,
+        )  # type: ignore[return-value]
+    if capture_failure_reason is not None:
+        if workspace_observation is None:
+            raise _fail("capture failure lacks bounded Workspace observation")
+        workspace_failure_fact: Mapping[str, object] | None = None
+        workspace_snapshot_path: Path | None = None
+        if pending is not None:
+            leaf_bundle = evidence.build_gate_scoped_leaf_bundle(
+                session=session,
+                case=case,
+                execution=execution,
+                pending_snapshot=pending,
+            )
+            workspace_snapshot_path = Path(
+                pending._snapshot_fact.destination
+            )
+        else:
+            leaf_bundle = evidence.build_clean_capture_prefix_bundle(
+                session=session,
+                case=case,
+                execution=execution,
+            )
+            process_leaf = next(
+                leaf
+                for leaf in leaf_bundle.leaves
+                if leaf.role == "process-exit-fact"
+            )
+            process_value = serialize_observational_leaf(process_leaf)
+            workspace_failure_fact = (
+                workspace_observation_v2.build_workspace_failure_fact(
+                    identity=process_value["identity"],
+                    process_fact_digest=str(process_value["leaf_digest"]),
+                    observation=dict(workspace_observation),
+                )
+            )
+        return _issue_private_result(
+            BusinessCaseCaptureFailure,
+            task_id=task_id,
+            case_id=case_id,
+            arm=arm,
+            channel_mode=str(channel_mode),
+            failure_reason_code=capture_failure_reason,
+            raw_candidate_result=raw_candidate_result,
+            raw_stdout=raw_stdout,
+            raw_stderr=raw_stderr,
+            candidate_result_capture=candidate_result_capture,
+            workspace_observation=workspace_observation,
+            leaf_bundle=leaf_bundle,
+            workspace_failure_fact=workspace_failure_fact,
+            workspace_snapshot_path=workspace_snapshot_path,
+        )  # type: ignore[return-value]
+    assert pending is not None
 
     expected = vector["expected_properties"]
     if not isinstance(expected, list):
@@ -937,6 +1309,12 @@ def execute_business_case(
         raw_oracle_outcome=raw_outcome,
         oracle_leaf=oracle_leaf,
         gate_bundle=bundle,
+        raw_candidate_result=raw_candidate_result,
+        raw_stdout=raw_stdout,
+        raw_stderr=raw_stderr,
+        candidate_result_capture=candidate_result_capture,
+        workspace_observation=workspace_observation,
+        workspace_snapshot_path=Path(pending._snapshot_fact.destination),
     )
 
 
@@ -1002,6 +1380,9 @@ def execute_prechannel_failure_case(
 
 __all__ = (
     "BusinessCaseError",
+    "BusinessCaseCaptureFailure",
+    "BusinessCaseExecutionFailure",
+    "CandidateProjectionError",
     "BusinessCaseResult",
     "BusinessCaseSpec",
     "PrechannelFailureResult",

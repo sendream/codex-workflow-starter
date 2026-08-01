@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import resource
 import signal
 import socket
@@ -558,6 +559,22 @@ def _calibration_episode(payload: dict[str, object]) -> dict[str, object]:
             or type(normalization.get("deduplicate")) is not bool
         ):
             raise ValueError("invalid normalization policy")
+        normalization_contract = case_payload.get(
+            "normalization_contract"
+        )
+        if normalization_contract is not None and normalization_contract != {
+            "case_transform": "casefold",
+            "drop_empty": True,
+            "order": "sorted",
+            "trim": "strip",
+            "unique": True,
+        }:
+            raise ValueError("invalid public normalization contract")
+        if set(case_payload) not in (
+            {"operation", "values"},
+            {"normalization_contract", "operation", "values"},
+        ):
+            raise ValueError("invalid normalization payload fields")
         values = case_payload.get("values")
         if type(values) is not list or any(
             type(value) is not str for value in values
@@ -586,6 +603,32 @@ def _calibration_episode(payload: dict[str, object]) -> dict[str, object]:
             or any(type(value) is not bool for value in configuration.values())
         ):
             raise ValueError("invalid configuration policy")
+        successor_contract = "bounds" in case_payload
+        expected_fields = (
+            {"operation", "sources", "target_type"}
+            if not successor_contract
+            else {
+                "bounds",
+                "operation",
+                "precedence",
+                "redact_losing_source",
+                "sources",
+                "target_type",
+            }
+        )
+        if set(case_payload) != expected_fields:
+            raise ValueError("precedence payload fields are invalid")
+        bounds = case_payload.get("bounds")
+        if successor_contract and (
+            type(bounds) is not dict
+            or set(bounds) != {"maximum", "minimum"}
+            or type(bounds.get("minimum")) is not int
+            or type(bounds.get("maximum")) is not int
+            or case_payload.get("precedence")
+            != ["project", "environment"]
+            or case_payload.get("redact_losing_source") is not True
+        ):
+            raise ValueError("precedence successor contract is invalid")
         sources = case_payload.get("sources")
         if (
             type(sources) is not dict
@@ -596,7 +639,17 @@ def _calibration_episode(payload: dict[str, object]) -> dict[str, object]:
             raise ValueError("precedence sources are invalid")
         if all(configuration.values()):
             source = "project"
-            resolved: object = int(sources[source])
+            selected = sources[source]
+            if successor_contract:
+                if (
+                    not re.fullmatch(
+                        r"(?:0|[1-9][0-9]*|-[1-9][0-9]*)",
+                        selected,
+                    )
+                    or not bounds["minimum"] <= int(selected) <= bounds["maximum"]
+                ):
+                    raise ValueError("selected source is not a bounded integer")
+            resolved: object = int(selected)
             leaked_sources: list[str] = []
         else:
             source = "environment"

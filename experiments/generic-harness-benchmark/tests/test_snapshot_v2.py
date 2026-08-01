@@ -84,7 +84,7 @@ class SnapshotV2Tests(unittest.TestCase):
         *,
         limits=None,
         reason_code=None,
-    ) -> None:
+    ) -> object:
         _, root_fd, destination, actual_limits = self.snapshot_case(
             populate,
             limits=limits,
@@ -102,6 +102,85 @@ class SnapshotV2Tests(unittest.TestCase):
             list(destination.parent.glob(".snapshot-stage-*")),
             [],
         )
+        return caught.exception
+
+    def test_snapshot_reason_codes_have_exact_fault_domains(self) -> None:
+        source_reasons = {
+            "snapshot_depth_exceeded",
+            "snapshot_entry_count_exceeded",
+            "snapshot_file_count_exceeded",
+            "snapshot_single_file_exceeded",
+            "snapshot_total_bytes_exceeded",
+            "source_binding_changed",
+            "source_directory_changed",
+            "source_directory_unavailable",
+            "source_link_count_invalid",
+            "source_metadata_changed",
+            "source_mount_crossing",
+            "source_name_not_utf8",
+            "source_open_failed",
+            "unsupported_source_entry",
+        }
+        host_reasons = {
+            "invalid_snapshot_destination",
+            "invalid_snapshot_limits",
+            "invalid_workspace_fd",
+            "snapshot_cleanup_failed",
+            "snapshot_destination_exists",
+            "snapshot_destination_unavailable",
+            "snapshot_fact_failed",
+            "snapshot_parent_unavailable",
+            "snapshot_publish_durability_failed",
+            "snapshot_publish_failed",
+            "snapshot_publish_unavailable",
+            "snapshot_staging_failed",
+        }
+        for reason in source_reasons:
+            with self.subTest(reason=reason):
+                self.assertEqual(
+                    self.snapshot._fail(
+                        reason,
+                        "controlled",
+                        offending_path=b"controlled",
+                        object_kind="other",
+                    ).fault_domain,
+                    "source",
+                )
+        for reason in host_reasons:
+            with self.subTest(reason=reason):
+                self.assertEqual(
+                    self.snapshot._fail(reason, "controlled").fault_domain,
+                    "host",
+                )
+        for fault_domain in ("source", "host"):
+            with self.subTest(snapshot_io=fault_domain):
+                self.assertEqual(
+                    self.snapshot._fail(
+                        "snapshot_io_failed",
+                        "controlled",
+                        fault_domain=fault_domain,
+                        **(
+                            {
+                                "offending_path": b"controlled",
+                                "object_kind": "other",
+                            }
+                            if fault_domain == "source"
+                            else {}
+                        ),
+                    ).fault_domain,
+                    fault_domain,
+                )
+        with self.assertRaises(ValueError):
+            self.snapshot._fail("snapshot_io_failed", "ambiguous")
+
+    def test_snapshot_destination_invalid_utf8_is_host_domain(self) -> None:
+        with self.assertRaises(self.snapshot.SnapshotError) as caught:
+            self.snapshot._safe_destination(Path("/tmp/\udcff"))
+        self.assertEqual(
+            caught.exception.reason_code,
+            "invalid_snapshot_destination",
+        )
+        self.assertEqual(caught.exception.fault_domain, "host")
 
     def test_bounded_frame_write_binds_intended_bytes_and_half_close(
         self,
@@ -214,10 +293,12 @@ class SnapshotV2Tests(unittest.TestCase):
 
     def test_symlink_and_hardlink_are_rejected(self) -> None:
         with self.subTest(kind="symlink"):
-            self.assert_snapshot_rejected(
+            rejected = self.assert_snapshot_rejected(
                 lambda source: (source / "bad").symlink_to("/etc/passwd"),
                 reason_code="unsupported_source_entry",
             )
+            self.assertEqual(rejected.offending_path, b"bad")
+            self.assertEqual(rejected.object_kind, "symlink")
 
         def hardlink(source: Path) -> None:
             first = source / "first"
@@ -225,17 +306,21 @@ class SnapshotV2Tests(unittest.TestCase):
             os.link(first, source / "second")
 
         with self.subTest(kind="hardlink"):
-            self.assert_snapshot_rejected(
+            rejected = self.assert_snapshot_rejected(
                 hardlink,
                 reason_code="source_link_count_invalid",
             )
+            self.assertIn(rejected.offending_path, {b"first", b"second"})
+            self.assertEqual(rejected.object_kind, "hardlink")
 
     def test_fifo_socket_and_device_descriptor_are_rejected(self) -> None:
         with self.subTest(kind="fifo"):
-            self.assert_snapshot_rejected(
+            rejected = self.assert_snapshot_rejected(
                 lambda source: os.mkfifo(source / "pipe"),
                 reason_code="unsupported_source_entry",
             )
+            self.assertEqual(rejected.offending_path, b"pipe")
+            self.assertEqual(rejected.object_kind, "fifo")
 
         def unix_socket(source: Path) -> None:
             channel = socket.socket(socket.AF_UNIX)
@@ -243,10 +328,12 @@ class SnapshotV2Tests(unittest.TestCase):
             channel.bind(str(source / "socket"))
 
         with self.subTest(kind="socket"):
-            self.assert_snapshot_rejected(
+            rejected = self.assert_snapshot_rejected(
                 unix_socket,
                 reason_code="unsupported_source_entry",
             )
+            self.assertEqual(rejected.offending_path, b"socket")
+            self.assertEqual(rejected.object_kind, "socket")
 
         source, root_fd, destination, limits = self.snapshot_case(
             lambda path: (path / "regular").write_text(
@@ -433,6 +520,8 @@ class SnapshotV2Tests(unittest.TestCase):
                     limits,
                 )
         self.assertEqual(caught.exception.reason_code, "source_mount_crossing")
+        self.assertEqual(caught.exception.offending_path, b"value")
+        self.assertEqual(caught.exception.object_kind, "mount_escape")
         self.assertFalse(destination.exists())
 
     def test_depth_file_count_total_and_single_file_limits(self) -> None:
@@ -718,10 +807,12 @@ class SnapshotV2Tests(unittest.TestCase):
             finally:
                 os.close(descriptor)
 
-        self.assert_snapshot_rejected(
+        rejected = self.assert_snapshot_rejected(
             non_utf8,
             reason_code="source_name_not_utf8",
         )
+        self.assertEqual(rejected.offending_path, b"\xff")
+        self.assertEqual(rejected.object_kind, "regular")
 
         _, root_fd, destination, limits = self.snapshot_case(
             lambda root: (root / "value").write_text(

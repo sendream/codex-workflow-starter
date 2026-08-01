@@ -105,6 +105,21 @@ class BusinessRunPublication:
 
 
 @dataclass(frozen=True, slots=True)
+class NegativeBusinessRunPublication:
+    run_id: str
+    slot_id: str
+    attempt: int
+    channel_mode: str
+    outcome_name: str
+    failure_reason_code: str
+    raw_leaf_roles: tuple[str, ...]
+    artifact_roles: tuple[str, ...]
+    crosswalk_entry: object
+    crosswalk_decision: Mapping[str, object]
+    sealed: bool
+
+
+@dataclass(frozen=True, slots=True)
 class ExcludedInfraPublication:
     run_id: str
     slot_id: str
@@ -587,13 +602,230 @@ def _leaf_semantic_role(role: str) -> str:
         raise _fail(f"unsupported business leaf role: {role}") from error
 
 
+def _candidate_negative_decision(
+    campaign: PreparedCampaign,
+    *,
+    reason_code: str,
+) -> dict[str, object]:
+    provenance = {"origin": "candidate", "reason_code": reason_code}
+    if campaign.authority_source is None:
+        selected = crosswalk_v2.classify_execution_v2(
+            provenance,
+            campaign.v2_root / "trial-crosswalk.yaml",
+        )
+    else:
+        selected = crosswalk_v2.classify_execution_from_authority_v2(
+            provenance,
+            campaign.authority_source,
+        )
+    decision = selected.to_json()
+    if (
+        decision["outcome_inclusion"] != "primary"
+        or decision["episode_judgment"] != "fail"
+        or decision["replacement_allowed"] is not False
+    ):
+        raise _fail("Candidate-negative Crosswalk decision is not fail-closed")
+    return decision
+
+
+def _publish_candidate_negative_business_run(
+    campaign: PreparedCampaign,
+    *,
+    lease: object,
+    exact: object,
+    result: object,
+    run_id: str,
+    slot_id: str,
+    attempt: int,
+    raw_case_required: bool,
+) -> NegativeBusinessRunPublication:
+    """Persist one exact Candidate-negative branch without replacement."""
+
+    from calibration import (
+        business_cases_v2,
+        campaign_contracts,
+        formal_namespace,
+        raw_case_facts_v2,
+        workspace_observation_v2,
+    )
+
+    if not business_cases_v2.is_privately_issued_business_case(result):
+        raise _fail(
+            "Candidate-negative publisher requires a privately issued result"
+        )
+
+    artifact_roles: list[str] = []
+    if isinstance(result, business_cases_v2.BusinessCaseExecutionFailure):
+        leaves = (result.process_leaf,)
+        outcome_name = "candidate_execution_failure"
+        trajectory_validity = "unavailable"
+        reason_code = result.failure_reason_code
+    elif isinstance(result, business_cases_v2.BusinessCaseCaptureFailure):
+        leaves = result.leaf_bundle.leaves
+        reason_code = result.failure_reason_code
+        outcome_name = (
+            "capture_failure"
+            if result.workspace_failure_fact is not None
+            else "channel_capture_failure"
+        )
+        trajectory_validity = "partial"
+    else:
+        raise _fail("Candidate-negative publisher received a normal result")
+
+    values_by_role: dict[str, dict[str, object]] = {}
+    for index, leaf in enumerate(leaves, start=1):
+        value = business_cases_v2.serialize_observational_leaf(leaf)
+        values_by_role[leaf.role] = value
+        campaign_contracts.publish_capped_run_artifact(
+            handle=campaign.handle,
+            lease=lease,
+            artifact_id=f"raw-leaf-{index:04d}",
+            artifact_role="run_artifact",
+            semantic_role=_leaf_semantic_role(leaf.role),
+            value=value,
+            artifact_value_limits=campaign.artifact_value_limits,
+            expected_generation=campaign.profile.generation,
+        )
+        artifact_roles.append("run_artifact")
+
+    workspace_value: dict[str, object] | None = None
+    if (
+        isinstance(result, business_cases_v2.BusinessCaseCaptureFailure)
+        and result.workspace_failure_fact is not None
+    ):
+        workspace_value = dict(result.workspace_failure_fact)
+        campaign_contracts.publish_capped_run_artifact(
+            handle=campaign.handle,
+            lease=lease,
+            artifact_id="workspace-observation-failure",
+            artifact_role="run_artifact",
+            semantic_role="workspace_capture_failure_fact",
+            value=workspace_value,
+            artifact_value_limits=campaign.artifact_value_limits,
+            expected_generation=campaign.profile.generation,
+        )
+        artifact_roles.append("run_artifact")
+
+    if (
+        isinstance(result, business_cases_v2.BusinessCaseCaptureFailure)
+        and (
+            raw_case_required
+            or campaign.profile.generation
+            == "ghb-calibration-v2-g10"
+        )
+    ):
+        process_value = values_by_role.get("process-exit-fact")
+        if not isinstance(process_value, Mapping):
+            raise _fail("capture failure lacks one process fact")
+        identity_value = process_value.get("identity")
+        if not isinstance(identity_value, Mapping):
+            raise _fail("capture failure lacks one Case identity")
+        if workspace_value is not None:
+            snapshot_fact_digest = str(workspace_value["artifact_digest"])
+        else:
+            snapshot_value = values_by_role.get("workspace-snapshot")
+            if not isinstance(snapshot_value, Mapping):
+                raise _fail("channel capture failure lacks one safe snapshot")
+            snapshot_fact_digest = str(snapshot_value["leaf_digest"])
+
+        observation = workspace_observation_v2.validate_workspace_observation(
+            dict(result.workspace_observation)
+        )
+        raw_failure = raw_case_facts_v2.build_failure_record(
+            generation=campaign.profile.generation,
+            run_id=run_id,
+            task_id=result.task_id,
+            case_id=result.case_id,
+            case_identity_digest=digest_value(dict(identity_value)),
+            process_fact_digest=str(process_value["leaf_digest"]),
+            snapshot_fact_digest=snapshot_fact_digest,
+            failure_reason_code=reason_code,
+            candidate_result_capture=dict(result.candidate_result_capture),
+            observed_counts={
+                "maximum_depth": observation["maximum_depth"],
+                "maximum_path_bytes": observation["maximum_path_bytes"],
+                "stderr_bytes": len(result.raw_stderr),
+                "stdout_bytes": len(result.raw_stdout),
+                "workspace_entries": observation["entry_count"],
+                "workspace_regular_content_bytes": observation[
+                    "regular_content_byte_count"
+                ],
+            },
+            observed_digests={
+                "stderr_sha256": "sha256:"
+                + hashlib.sha256(result.raw_stderr).hexdigest(),
+                "stdout_sha256": "sha256:"
+                + hashlib.sha256(result.raw_stdout).hexdigest(),
+                "workspace_observation_sha256": observation[
+                    "workspace_observation_sha256"
+                ],
+            },
+            first_offending_path_sha256=observation[
+                "first_offending_path_sha256"
+            ],
+            first_offending_object_kind=observation[
+                "first_offending_object_kind"
+            ],
+        )
+        campaign_contracts.publish_capped_run_artifact(
+            handle=campaign.handle,
+            lease=lease,
+            artifact_id="raw-case-facts-v1",
+            artifact_role="run_artifact",
+            semantic_role="raw_case_facts",
+            value=raw_failure,
+            artifact_value_limits=campaign.artifact_value_limits,
+            expected_generation=campaign.profile.generation,
+        )
+        artifact_roles.append("raw_case_facts")
+
+    decision = _candidate_negative_decision(
+        campaign,
+        reason_code=reason_code,
+    )
+    crosswalk_entry = campaign_contracts.publish_capped_run_artifact(
+        handle=campaign.handle,
+        lease=lease,
+        artifact_id="trial-crosswalk",
+        artifact_role="crosswalk_decision",
+        semantic_role="crosswalk_decision",
+        value=decision,
+        artifact_value_limits=campaign.artifact_value_limits,
+        expected_generation=campaign.profile.generation,
+    )
+    artifact_roles.append("crosswalk_decision")
+    formal_namespace.seal_run(
+        campaign.handle,
+        lease,
+        formal_namespace.RunValidity(
+            execution_validity="valid",
+            outcome_validity="valid",
+            trajectory_evidence_validity=trajectory_validity,
+        ),
+        "completed",
+    )
+    return NegativeBusinessRunPublication(
+        run_id=run_id,
+        slot_id=slot_id,
+        attempt=attempt,
+        channel_mode=result.channel_mode,
+        outcome_name=outcome_name,
+        failure_reason_code=reason_code,
+        raw_leaf_roles=tuple(leaf.role for leaf in leaves),
+        artifact_roles=tuple(artifact_roles),
+        crosswalk_entry=crosswalk_entry,
+        crosswalk_decision=MappingProxyType(dict(decision)),
+        sealed=True,
+    )
+
+
 def _execute_business_slot_unprotected(
     campaign: PreparedCampaign,
     slot_id: str,
     *,
     run_id: str,
     attempt: int = 1,
-) -> BusinessRunPublication:
+) -> BusinessRunPublication | NegativeBusinessRunPublication:
     """Execute and seal one generated/adversarial zero-model business slot."""
 
     from calibration import (
@@ -603,6 +835,8 @@ def _execute_business_slot_unprotected(
         evaluator_a,
         formal_namespace,
         preflight_v2,
+        raw_case_facts_v2,
+        workspace_observation_v2,
     )
     from verifier import campaign_contracts_b
 
@@ -662,6 +896,24 @@ def _execute_business_slot_unprotected(
         ),
         authority_source=campaign.authority_source,
     )
+    if isinstance(
+        result,
+        (
+            business_cases_v2.BusinessCaseCaptureFailure,
+            business_cases_v2.BusinessCaseExecutionFailure,
+        ),
+    ):
+        return _publish_candidate_negative_business_run(
+            campaign,
+            lease=lease,
+            exact=exact,
+            result=result,
+            run_id=run_id,
+            slot_id=slot_id,
+            attempt=attempt,
+            raw_case_required=cohort
+            in {"critical_adversarial", "global_m0_adversarial"},
+        )
     raw_leaf_values: list[tuple[object, dict[str, object]]] = []
     for index, leaf in enumerate(result.gate_bundle.leaves, start=1):
         value = business_cases_v2.serialize_observational_leaf(leaf)
@@ -747,6 +999,52 @@ def _execute_business_slot_unprotected(
             expected_generation=campaign.profile.generation,
         )
         artifact_roles.append("run_artifact")
+    if (
+        campaign.profile.generation == "ghb-calibration-v2-g10"
+        and cohort in {"critical_adversarial", "global_m0_adversarial"}
+    ):
+        values_by_role = {
+            leaf.role: value for leaf, value in raw_leaf_values
+        }
+        process_value = values_by_role.get("process-exit-fact")
+        snapshot_value = values_by_role.get("workspace-snapshot")
+        if not isinstance(process_value, Mapping) or not isinstance(
+            snapshot_value, Mapping
+        ):
+            raise _fail("raw Case facts require exact process and snapshot leaves")
+        identity_value = process_value.get("identity")
+        if not isinstance(identity_value, Mapping):
+            raise _fail("raw Case facts require one persisted Case identity")
+        workspace = evidence.bind_complete_snapshot_to_source_observation(
+            workspace_observation_v2.capture_complete_snapshot(
+                result.workspace_snapshot_path
+            ),
+            result.workspace_observation,
+        )
+        raw_case_facts = raw_case_facts_v2.build_complete_record(
+            generation=campaign.profile.generation,
+            run_id=run_id,
+            task_id=result.task_id,
+            case_id=result.case_id,
+            case_identity_digest=digest_value(dict(identity_value)),
+            process_fact_digest=str(process_value["leaf_digest"]),
+            snapshot_fact_digest=str(snapshot_value["leaf_digest"]),
+            candidate_result=result.raw_candidate_result,
+            stdout=result.raw_stdout,
+            stderr=result.raw_stderr,
+            workspace=workspace,
+        )
+        campaign_contracts.publish_capped_run_artifact(
+            handle=campaign.handle,
+            lease=lease,
+            artifact_id="raw-case-facts-v1",
+            artifact_role="run_artifact",
+            semantic_role="raw_case_facts",
+            value=raw_case_facts,
+            artifact_value_limits=campaign.artifact_value_limits,
+            expected_generation=campaign.profile.generation,
+        )
+        artifact_roles.append("raw_case_facts")
     authority_digests = {
         artifact.role: artifact.digest
         for artifact in campaign.authority_inputs
@@ -886,7 +1184,7 @@ def execute_business_slot(
     slot_id: str,
     *,
     run_id: str,
-) -> BusinessRunPublication:
+) -> BusinessRunPublication | NegativeBusinessRunPublication:
     """Fail-close the held campaign after any incomplete business run."""
 
     try:

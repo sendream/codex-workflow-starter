@@ -248,6 +248,10 @@ class BoundedBrokerSequenceBV2Tests(unittest.TestCase):
             "candidate_result_digest": wire_digest(
                 {"candidate_result": count}
             ),
+            "candidate_result_wire_byte_count": None,
+            "candidate_result_wire_sha256": None,
+            "stderr_byte_count": 0,
+            "stdout_byte_count": 0,
             "failure": None,
             "identity": copy.deepcopy(payload["identity"]),
             "namespace_id": namespace_id,

@@ -202,6 +202,7 @@ class RunArtifactContractV2Tests(unittest.TestCase):
             for name in (
                 "normal_complete",
                 "capture_failure",
+                "channel_capture_failure",
                 "candidate_execution_failure",
                 "infra_invalid_source",
                 "infra_replacement",

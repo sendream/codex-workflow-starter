@@ -9,7 +9,13 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping, Sequence
 
-from . import evidence, predicates
+from . import (
+    evidence,
+    global_m0_outcome_v2,
+    predicates,
+    raw_case_facts_v2,
+    workspace_observation_v2,
+)
 from .contract_io import (
     ContractError,
     canonical_bytes,
@@ -1142,6 +1148,15 @@ def _implementation_digest() -> str:
             "evaluator_a_source_digest": digest_file(Path(__file__).resolve()),
             "predicate_implementation_digest": digest_file(
                 Path(predicate_source).resolve()
+            ),
+            "global_m0_outcome_source_digest": digest_file(
+                Path(global_m0_outcome_v2.__file__).resolve()
+            ),
+            "raw_case_facts_source_digest": digest_file(
+                Path(raw_case_facts_v2.__file__).resolve()
+            ),
+            "workspace_observation_source_digest": digest_file(
+                Path(workspace_observation_v2.__file__).resolve()
             ),
         }
     )

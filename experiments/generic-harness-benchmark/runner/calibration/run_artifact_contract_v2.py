@@ -20,6 +20,7 @@ _OUTCOMES = frozenset(
     {
         "normal_complete",
         "capture_failure",
+        "channel_capture_failure",
         "candidate_execution_failure",
         "infra_invalid_source",
         "infra_replacement",
@@ -329,6 +330,8 @@ def _parse_outcome(
 def _parse_slot(
     slot_id: str,
     value: object,
+    *,
+    expected_generation: str,
 ) -> SlotContract:
     _identifier(slot_id, "slot_id")
     raw = _object(value, f"slot {slot_id}")
@@ -367,6 +370,8 @@ def _parse_slot(
             "infra_invalid_source",
             "infra_replacement",
         }
+        if expected_generation == "ghb-calibration-v2-g10":
+            expected_outcomes.add("channel_capture_failure")
         expected_eligible = "normal_complete"
     elif kind == "mutation":
         if (
@@ -478,7 +483,11 @@ def parse_run_artifact_contract(
     if not slots_value:
         raise _fail("RunArtifactContract slots must not be empty")
     slots = {
-        slot_id: _parse_slot(slot_id, item)
+        slot_id: _parse_slot(
+            slot_id,
+            item,
+            expected_generation=expected_generation,
+        )
         for slot_id, item in slots_value.items()
     }
     ordinals = tuple(slot.slot_ordinal for slot in slots.values())
@@ -888,13 +897,33 @@ def build_run_artifact_contract_value(
                     "workspace_capture_failure_fact",
                 ),
             ]
-            if (
-                generation == "ghb-calibration-v2-g10"
-                and descriptor.get("cohort")
-                in {"critical_adversarial", "global_m0_adversarial"}
-            ):
+            if generation == "ghb-calibration-v2-g10":
                 capture.append(("raw-case-facts-v1", "raw_case_facts"))
             capture.append(("trial-crosswalk", "crosswalk_decision"))
+            channel_capture = [
+                ("raw-leaf-0001", "process_exit_fact"),
+                ("raw-leaf-0002", "materialized_input_fact"),
+                ("raw-leaf-0003", "safe_snapshot_fact"),
+            ]
+            if channel == "broker":
+                channel_capture.append(
+                    ("raw-leaf-0004", "broker_transport_fact")
+                )
+                channel_capture.extend(
+                    (
+                        f"raw-leaf-{ordinal:04d}",
+                        "broker_event_fact",
+                    )
+                    for ordinal in range(
+                        5,
+                        5 + broker_event_count,
+                    )
+                )
+            if generation == "ghb-calibration-v2-g10":
+                channel_capture.append(
+                    ("raw-case-facts-v1", "raw_case_facts")
+                )
+            channel_capture.append(("trial-crosswalk", "crosswalk_decision"))
             candidate = (
                 ("raw-leaf-0001", "process_exit_fact"),
                 ("trial-crosswalk", "crosswalk_decision"),
@@ -903,8 +932,7 @@ def build_run_artifact_contract_value(
                 ("infra-invalid-source", "infra_invalid_source_fact"),
                 ("trial-crosswalk", "crosswalk_decision"),
             )
-            outcomes = _with_forbidden(
-                {
+            business_outcomes = {
                     "normal_complete": {
                         "run_instances": [
                             _instance(
@@ -978,7 +1006,20 @@ def build_run_artifact_contract_value(
                         ],
                     },
                 }
-            )
+            if generation == "ghb-calibration-v2-g10":
+                business_outcomes["channel_capture_failure"] = {
+                    "run_instances": [
+                        _instance(
+                            run_role="primary",
+                            run_id=primary,
+                            attempt=1,
+                            disposition="included",
+                            artifacts=channel_capture,
+                        )
+                    ],
+                    "replacement_relations": [],
+                }
+            outcomes = _with_forbidden(business_outcomes)
             mutation_id = None
             eligible = "normal_complete"
         elif kind == "mutation":

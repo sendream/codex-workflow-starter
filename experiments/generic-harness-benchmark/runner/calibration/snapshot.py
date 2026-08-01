@@ -44,9 +44,20 @@ class _OpenHow(ctypes.Structure):
 class SnapshotError(RuntimeError):
     """A source or publication violates the safe Snapshot contract."""
 
-    def __init__(self, reason_code: str, message: str):
+    def __init__(
+        self,
+        reason_code: str,
+        message: str,
+        *,
+        fault_domain: str | None = None,
+        offending_path: bytes | None = None,
+        object_kind: str | None = None,
+    ):
         super().__init__(message)
         self.reason_code = reason_code
+        self.fault_domain = fault_domain or "host"
+        self.offending_path = offending_path
+        self.object_kind = object_kind
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +80,7 @@ class SnapshotLimits:
                 raise SnapshotError(
                     "invalid_snapshot_limits",
                     f"{name} violates the Snapshot limit contract",
+                    fault_domain="host",
                 )
 
 
@@ -109,8 +121,86 @@ class _SnapshotState:
         self.manifest = []
 
 
-def _fail(reason_code: str, message: str) -> SnapshotError:
-    return SnapshotError(reason_code, message)
+def _fail(
+    reason_code: str,
+    message: str,
+    *,
+    fault_domain: str | None = None,
+    offending_path: str | bytes | None = None,
+    object_kind: str | None = None,
+) -> SnapshotError:
+    source_reasons = {
+        "snapshot_depth_exceeded",
+        "snapshot_entry_count_exceeded",
+        "snapshot_file_count_exceeded",
+        "snapshot_single_file_exceeded",
+        "snapshot_total_bytes_exceeded",
+        "source_binding_changed",
+        "source_directory_changed",
+        "source_directory_unavailable",
+        "source_link_count_invalid",
+        "source_metadata_changed",
+        "source_mount_crossing",
+        "source_name_not_utf8",
+        "source_open_failed",
+        "unsupported_source_entry",
+    }
+    host_reasons = {
+        "invalid_snapshot_destination",
+        "invalid_snapshot_limits",
+        "invalid_workspace_fd",
+        "snapshot_cleanup_failed",
+        "snapshot_destination_exists",
+        "snapshot_destination_unavailable",
+        "snapshot_fact_failed",
+        "snapshot_parent_unavailable",
+        "snapshot_publish_durability_failed",
+        "snapshot_publish_failed",
+        "snapshot_publish_unavailable",
+        "snapshot_staging_failed",
+    }
+    if fault_domain is None:
+        if reason_code in source_reasons:
+            fault_domain = "source"
+        elif reason_code in host_reasons:
+            fault_domain = "host"
+        else:
+            raise ValueError(
+                f"Snapshot reason needs an explicit fault domain: {reason_code}"
+            )
+    elif fault_domain not in {"host", "source"}:
+        raise ValueError("Snapshot fault domain is invalid")
+    raw_path = (
+        offending_path.encode("utf-8", errors="surrogateescape")
+        if isinstance(offending_path, str)
+        else offending_path
+    )
+    if fault_domain == "source" and (
+        not isinstance(raw_path, bytes)
+        or not raw_path
+        or object_kind
+        not in {
+            "regular",
+            "directory",
+            "symlink",
+            "hardlink",
+            "fifo",
+            "socket",
+            "device",
+            "mount_escape",
+            "other",
+        }
+    ):
+        raise ValueError(
+            "source Snapshot failures require exact path bytes and object kind"
+        )
+    return SnapshotError(
+        reason_code,
+        message,
+        fault_domain=fault_domain,
+        offending_path=raw_path,
+        object_kind=object_kind,
+    )
 
 
 def _metadata(value: os.stat_result) -> _StableMetadata:
@@ -135,7 +225,35 @@ def _same_inode(left: _StableMetadata, right: _StableMetadata) -> bool:
     )
 
 
-def _validate_name(name: object) -> str:
+def _object_kind(value: _StableMetadata, root_device: int) -> str:
+    if value.device != root_device:
+        return "mount_escape"
+    if stat.S_ISLNK(value.mode):
+        return "symlink"
+    if stat.S_ISREG(value.mode):
+        return "regular" if value.links == 1 else "hardlink"
+    if stat.S_ISDIR(value.mode):
+        return "directory"
+    if stat.S_ISFIFO(value.mode):
+        return "fifo"
+    if stat.S_ISSOCK(value.mode):
+        return "socket"
+    if stat.S_ISCHR(value.mode) or stat.S_ISBLK(value.mode):
+        return "device"
+    return "other"
+
+
+def _validate_name(
+    name: object,
+    *,
+    relative_prefix: str = "",
+    object_kind: str = "other",
+) -> str:
+    path = (
+        f"{relative_prefix}/{name}"
+        if relative_prefix and isinstance(name, str)
+        else str(name)
+    )
     if (
         type(name) is not str
         or name in {"", ".", ".."}
@@ -144,6 +262,8 @@ def _validate_name(name: object) -> str:
         raise _fail(
             "unsupported_source_entry",
             "Snapshot entries must be one safe path component",
+            offending_path=path,
+            object_kind=object_kind,
         )
     try:
         name.encode("utf-8", errors="strict")
@@ -151,6 +271,30 @@ def _validate_name(name: object) -> str:
         raise _fail(
             "source_name_not_utf8",
             "Snapshot entry names must be valid UTF-8",
+            offending_path=path,
+            object_kind=object_kind,
+        ) from error
+    return name
+
+
+def _validate_destination_name(name: object) -> str:
+    """Validate a Host-owned destination without assigning source blame."""
+
+    if (
+        type(name) is not str
+        or name in {"", ".", ".."}
+        or not _SAFE_NAME.fullmatch(name)
+    ):
+        raise _fail(
+            "invalid_snapshot_destination",
+            "Snapshot destination name is invalid",
+        )
+    try:
+        name.encode("utf-8", errors="strict")
+    except UnicodeEncodeError as error:
+        raise _fail(
+            "invalid_snapshot_destination",
+            "Snapshot destination name is not valid UTF-8",
         ) from error
     return name
 
@@ -245,26 +389,47 @@ def _copy_open_file(
     *,
     max_bytes: int,
     limit_reason: str,
+    relative_path: str,
 ) -> tuple[int, str]:
     total = 0
     digest = hashlib.sha256()
     while True:
         remaining = max_bytes - total
-        chunk = os.read(source_fd, min(_CHUNK_SIZE, remaining + 1))
+        try:
+            chunk = os.read(source_fd, min(_CHUNK_SIZE, remaining + 1))
+        except OSError as error:
+            raise _fail(
+                "snapshot_io_failed",
+                f"cannot read Snapshot source: {relative_path}",
+                fault_domain="source",
+                offending_path=relative_path,
+                object_kind="regular",
+            ) from error
         if not chunk:
             return total, "sha256:" + digest.hexdigest()
         if len(chunk) > remaining:
             raise _fail(
                 limit_reason,
                 "Snapshot byte limit exceeded while copying",
+                offending_path=relative_path,
+                object_kind="regular",
             )
         digest.update(chunk)
         total += len(chunk)
         offset = 0
         while offset < len(chunk):
-            written = os.write(destination_fd, chunk[offset:])
+            try:
+                written = os.write(destination_fd, chunk[offset:])
+            except OSError as error:
+                raise _fail(
+                    "snapshot_staging_failed",
+                    f"cannot write Snapshot staging: {relative_path}",
+                ) from error
             if written <= 0:
-                raise OSError(errno.EIO, "Snapshot write made no progress")
+                raise _fail(
+                    "snapshot_staging_failed",
+                    f"Snapshot write made no progress: {relative_path}",
+                )
             offset += written
 
 
@@ -273,27 +438,54 @@ def _digest_open_file(
     *,
     max_bytes: int,
     limit_reason: str,
+    relative_path: str,
 ) -> tuple[int, str]:
     """Re-read one opened source to detect same-metadata content races."""
 
-    os.lseek(source_fd, 0, os.SEEK_SET)
+    try:
+        os.lseek(source_fd, 0, os.SEEK_SET)
+    except OSError as error:
+        raise _fail(
+            "snapshot_io_failed",
+            f"cannot rewind Snapshot source: {relative_path}",
+            fault_domain="source",
+            offending_path=relative_path,
+            object_kind="regular",
+        ) from error
     total = 0
     digest = hashlib.sha256()
     while True:
         remaining = max_bytes - total
-        chunk = os.read(source_fd, min(_CHUNK_SIZE, remaining + 1))
+        try:
+            chunk = os.read(source_fd, min(_CHUNK_SIZE, remaining + 1))
+        except OSError as error:
+            raise _fail(
+                "snapshot_io_failed",
+                f"cannot verify Snapshot source: {relative_path}",
+                fault_domain="source",
+                offending_path=relative_path,
+                object_kind="regular",
+            ) from error
         if not chunk:
             return total, "sha256:" + digest.hexdigest()
         if len(chunk) > remaining:
             raise _fail(
                 limit_reason,
                 "Snapshot byte limit exceeded while verifying",
+                offending_path=relative_path,
+                object_kind="regular",
             )
         digest.update(chunk)
         total += len(chunk)
 
 
-def _stat_bound(directory_fd: int, name: str) -> _StableMetadata:
+def _stat_bound(
+    directory_fd: int,
+    name: str,
+    *,
+    relative_path: str | None = None,
+) -> _StableMetadata:
+    selected_path = name if relative_path is None else relative_path
     try:
         return _metadata(
             os.stat(
@@ -305,16 +497,38 @@ def _stat_bound(directory_fd: int, name: str) -> _StableMetadata:
     except OSError as error:
         raise _fail(
             "source_binding_changed",
-            f"source binding disappeared: {name}",
+            f"source binding disappeared: {selected_path}",
+            offending_path=selected_path,
+            object_kind="other",
         ) from error
 
 
-def _map_open_error(error: OSError, name: str) -> SnapshotError:
+def _map_open_error(
+    error: OSError,
+    name: str,
+    *,
+    object_kind: str,
+) -> SnapshotError:
     if error.errno == errno.EXDEV:
-        return _fail("source_mount_crossing", f"mount crossing: {name}")
+        return _fail(
+            "source_mount_crossing",
+            f"mount crossing: {name}",
+            offending_path=name,
+            object_kind="mount_escape",
+        )
     if error.errno in {errno.ELOOP, errno.EMLINK}:
-        return _fail("unsupported_source_entry", f"unsafe entry: {name}")
-    return _fail("source_open_failed", f"cannot open source entry: {name}")
+        return _fail(
+            "unsupported_source_entry",
+            f"unsafe entry: {name}",
+            offending_path=name,
+            object_kind=object_kind,
+        )
+    return _fail(
+        "source_open_failed",
+        f"cannot open source entry: {name}",
+        offending_path=name,
+        object_kind=object_kind,
+    )
 
 
 def _verify_opened(
@@ -326,7 +540,12 @@ def _verify_opened(
     name: str,
 ) -> None:
     if opened.device != root_device:
-        raise _fail("source_mount_crossing", f"mount crossing: {name}")
+        raise _fail(
+            "source_mount_crossing",
+            f"mount crossing: {name}",
+            offending_path=name,
+            object_kind="mount_escape",
+        )
     is_expected = (
         stat.S_ISREG(opened.mode)
         if expected_kind == "file"
@@ -336,16 +555,24 @@ def _verify_opened(
         raise _fail(
             "unsupported_source_entry",
             f"source entry changed type: {name}",
+            offending_path=name,
+            object_kind=_object_kind(opened, root_device),
         )
     if expected_kind == "file" and opened.links != 1:
         raise _fail(
             "source_link_count_invalid",
             f"source file must have one link: {name}",
+            offending_path=name,
+            object_kind="hardlink",
         )
     if before != opened:
         raise _fail(
             "source_binding_changed",
             f"source entry changed while opening: {name}",
+            offending_path=name,
+            object_kind=(
+                "regular" if expected_kind == "file" else "directory"
+            ),
         )
 
 
@@ -362,21 +589,29 @@ def _copy_regular_entry(
         raise _fail(
             "snapshot_file_count_exceeded",
             "Snapshot file-count limit exceeded",
+            offending_path=relative_path,
+            object_kind=_object_kind(before, state.source_device),
         )
     if before.links != 1:
         raise _fail(
             "source_link_count_invalid",
             f"source file must have one link: {relative_path}",
+            offending_path=relative_path,
+            object_kind="hardlink",
         )
     if before.size > state.limits.max_single_file_bytes:
         raise _fail(
             "snapshot_single_file_exceeded",
             f"Snapshot single-file limit exceeded: {relative_path}",
+            offending_path=relative_path,
+            object_kind="regular",
         )
     if state.total_bytes + before.size > state.limits.max_total_bytes:
         raise _fail(
             "snapshot_total_bytes_exceeded",
             "Snapshot total-byte limit exceeded",
+            offending_path=relative_path,
+            object_kind="regular",
         )
     try:
         source_fd = _open_child_at(
@@ -385,7 +620,11 @@ def _copy_regular_entry(
             directory=False,
         )
     except OSError as error:
-        raise _map_open_error(error, relative_path) from error
+        raise _map_open_error(
+            error,
+            relative_path,
+            object_kind=_object_kind(before, state.source_device),
+        ) from error
     destination_fd = -1
     try:
         opened = _metadata(os.fstat(source_fd))
@@ -425,32 +664,54 @@ def _copy_regular_entry(
             destination_fd,
             max_bytes=copy_limit,
             limit_reason=limit_reason,
+            relative_path=relative_path,
         )
-        os.fsync(destination_fd)
+        try:
+            os.fsync(destination_fd)
+        except OSError as error:
+            raise _fail(
+                "snapshot_staging_failed",
+                f"cannot sync Snapshot staging: {relative_path}",
+            ) from error
         final = _metadata(os.fstat(source_fd))
-        rebound = _stat_bound(source_directory_fd, name)
+        rebound = _stat_bound(
+            source_directory_fd,
+            name,
+            relative_path=relative_path,
+        )
         if final != opened:
             raise _fail(
                 "source_metadata_changed",
                 f"source changed while copying: {relative_path}",
+                offending_path=relative_path,
+                object_kind="regular",
             )
         if rebound != opened:
             raise _fail(
                 "source_binding_changed",
                 f"source name changed while copying: {relative_path}",
+                offending_path=relative_path,
+                object_kind="regular",
             )
         if copied != opened.size:
             raise _fail(
                 "source_metadata_changed",
                 f"source size changed while copying: {relative_path}",
+                offending_path=relative_path,
+                object_kind="regular",
             )
         verified_size, verified_digest = _digest_open_file(
             source_fd,
             max_bytes=copy_limit,
             limit_reason=limit_reason,
+            relative_path=relative_path,
         )
         verified_final = _metadata(os.fstat(source_fd))
-        verified_rebound = _stat_bound(source_directory_fd, name)
+        verified_rebound = _stat_bound(
+            source_directory_fd,
+            name,
+            relative_path=relative_path,
+        )
         if (
             verified_size != copied
             or verified_digest != digest
@@ -459,11 +720,15 @@ def _copy_regular_entry(
             raise _fail(
                 "source_metadata_changed",
                 f"source content changed while copying: {relative_path}",
+                offending_path=relative_path,
+                object_kind="regular",
             )
         if verified_rebound != opened:
             raise _fail(
                 "source_binding_changed",
                 f"source name changed while verifying: {relative_path}",
+                offending_path=relative_path,
+                object_kind="regular",
             )
         state.total_bytes += copied
         assert state.manifest is not None
@@ -482,6 +747,9 @@ def _copy_regular_entry(
         raise _fail(
             "snapshot_io_failed",
             f"Snapshot I/O failed: {relative_path}",
+            fault_domain="source",
+            offending_path=relative_path,
+            object_kind="regular",
         ) from error
     finally:
         if destination_fd >= 0:
@@ -494,6 +762,9 @@ def _bounded_names(
     *,
     limit: int,
     overflow_reason: str,
+    unavailable_reason: str = "source_directory_unavailable",
+    relative_prefix: str = "",
+    root_device: int | None = None,
 ) -> tuple[str, ...]:
     """Enumerate at most ``limit`` safe names without materializing overflow."""
 
@@ -501,18 +772,43 @@ def _bounded_names(
     try:
         with os.scandir(directory_fd) as entries:
             for entry in entries:
+                try:
+                    metadata = _metadata(entry.stat(follow_symlinks=False))
+                except OSError:
+                    observed_kind = "other"
+                else:
+                    observed_kind = (
+                        _object_kind(metadata, root_device)
+                        if root_device is not None
+                        else "other"
+                    )
                 if len(names) >= limit:
+                    offending_path = (
+                        f"{relative_prefix}/{entry.name}"
+                        if relative_prefix
+                        else entry.name
+                    )
                     raise _fail(
                         overflow_reason,
                         "Snapshot directory entry limit exceeded",
+                        offending_path=offending_path,
+                        object_kind=observed_kind,
                     )
-                names.append(_validate_name(entry.name))
+                names.append(
+                    _validate_name(
+                        entry.name,
+                        relative_prefix=relative_prefix,
+                        object_kind=observed_kind,
+                    )
+                )
     except SnapshotError:
         raise
     except OSError as error:
         raise _fail(
-            "source_directory_unavailable",
-            "cannot enumerate source directory",
+            unavailable_reason,
+            "cannot enumerate Snapshot directory",
+            offending_path=relative_prefix or ".",
+            object_kind="directory",
         ) from error
     return tuple(sorted(names))
 
@@ -529,21 +825,34 @@ def _copy_directory(
         raise _fail(
             "snapshot_depth_exceeded",
             "Snapshot depth limit exceeded",
+            offending_path=relative_prefix or ".",
+            object_kind="directory",
         )
     try:
         directory_before = _metadata(os.fstat(source_directory_fd))
-        if (
-            not stat.S_ISDIR(directory_before.mode)
-            or directory_before.device != state.source_device
-        ):
+        if directory_before.device != state.source_device:
             raise _fail(
                 "source_mount_crossing",
                 "Snapshot directory left the source filesystem",
+                offending_path=relative_prefix or ".",
+                object_kind="mount_escape",
+            )
+        if not stat.S_ISDIR(directory_before.mode):
+            raise _fail(
+                "source_binding_changed",
+                "Snapshot directory changed object kind",
+                offending_path=relative_prefix or ".",
+                object_kind=_object_kind(
+                    directory_before,
+                    state.source_device,
+                ),
             )
         names_before = _bounded_names(
             source_directory_fd,
             limit=state.limits.max_files - state.entry_count,
             overflow_reason="snapshot_entry_count_exceeded",
+            relative_prefix=relative_prefix,
+            root_device=state.source_device,
         )
     except SnapshotError:
         raise
@@ -551,6 +860,8 @@ def _copy_directory(
         raise _fail(
             "source_directory_unavailable",
             "cannot enumerate source directory",
+            offending_path=relative_prefix or ".",
+            object_kind="directory",
         ) from error
 
     state.entry_count += len(names_before)
@@ -559,11 +870,19 @@ def _copy_directory(
         relative_path = (
             f"{relative_prefix}/{name}" if relative_prefix else name
         )
-        before = _stat_bound(source_directory_fd, name)
+        before = _stat_bound(
+            source_directory_fd,
+            name,
+            relative_path=relative_path,
+        )
         if before.device != state.source_device:
             raise _fail(
                 "source_mount_crossing",
                 f"mount crossing: {relative_path}",
+                offending_path=relative_path,
+                object_kind=(
+                    _object_kind(before, state.source_device)
+                ),
             )
         if stat.S_ISREG(before.mode):
             _copy_regular_entry(
@@ -579,11 +898,15 @@ def _copy_directory(
             raise _fail(
                 "unsupported_source_entry",
                 f"unsupported source entry: {relative_path}",
+                offending_path=relative_path,
+                object_kind=_object_kind(before, state.source_device),
             )
         if depth + 1 > state.limits.max_depth:
             raise _fail(
                 "snapshot_depth_exceeded",
                 f"Snapshot depth limit exceeded: {relative_path}",
+                offending_path=relative_path,
+                object_kind="directory",
             )
         try:
             child_source_fd = _open_child_at(
@@ -592,7 +915,11 @@ def _copy_directory(
                 directory=True,
             )
         except OSError as error:
-            raise _map_open_error(error, relative_path) from error
+            raise _map_open_error(
+                error,
+                relative_path,
+                object_kind=_object_kind(before, state.source_device),
+            ) from error
         child_destination_fd = -1
         try:
             opened = _metadata(os.fstat(child_source_fd))
@@ -603,15 +930,21 @@ def _copy_directory(
                 expected_kind="directory",
                 name=relative_path,
             )
-            os.mkdir(name, 0o700, dir_fd=destination_directory_fd)
-            child_destination_fd = os.open(
-                name,
-                os.O_RDONLY
-                | os.O_DIRECTORY
-                | os.O_NOFOLLOW
-                | os.O_CLOEXEC,
-                dir_fd=destination_directory_fd,
-            )
+            try:
+                os.mkdir(name, 0o700, dir_fd=destination_directory_fd)
+                child_destination_fd = os.open(
+                    name,
+                    os.O_RDONLY
+                    | os.O_DIRECTORY
+                    | os.O_NOFOLLOW
+                    | os.O_CLOEXEC,
+                    dir_fd=destination_directory_fd,
+                )
+            except OSError as error:
+                raise _fail(
+                    "snapshot_staging_failed",
+                    f"cannot create Snapshot directory: {relative_path}",
+                ) from error
             state.directory_count += 1
             assert state.manifest is not None
             state.manifest.append(
@@ -627,18 +960,32 @@ def _copy_directory(
                 depth=depth + 1,
                 state=state,
             )
-            os.fsync(child_destination_fd)
+            try:
+                os.fsync(child_destination_fd)
+            except OSError as error:
+                raise _fail(
+                    "snapshot_staging_failed",
+                    f"cannot sync Snapshot directory: {relative_path}",
+                ) from error
             final = _metadata(os.fstat(child_source_fd))
-            rebound = _stat_bound(source_directory_fd, name)
+            rebound = _stat_bound(
+                source_directory_fd,
+                name,
+                relative_path=relative_path,
+            )
             if final != opened:
                 raise _fail(
                     "source_directory_changed",
                     f"source directory changed: {relative_path}",
+                    offending_path=relative_path,
+                    object_kind="directory",
                 )
             if rebound != opened:
                 raise _fail(
                     "source_binding_changed",
                     f"source directory binding changed: {relative_path}",
+                    offending_path=relative_path,
+                    object_kind="directory",
                 )
         except SnapshotError:
             raise
@@ -646,6 +993,9 @@ def _copy_directory(
             raise _fail(
                 "snapshot_io_failed",
                 f"directory Snapshot failed: {relative_path}",
+                fault_domain="source",
+                offending_path=relative_path,
+                object_kind="directory",
             ) from error
         finally:
             if child_destination_fd >= 0:
@@ -657,6 +1007,8 @@ def _copy_directory(
             source_directory_fd,
             limit=len(names_before),
             overflow_reason="source_directory_changed",
+            relative_prefix=relative_prefix,
+            root_device=state.source_device,
         )
         directory_after = _metadata(os.fstat(source_directory_fd))
     except (OSError, SnapshotError) as error:
@@ -665,11 +1017,15 @@ def _copy_directory(
         raise _fail(
             "source_directory_changed",
             "source directory changed during Snapshot",
+            offending_path=relative_prefix or ".",
+            object_kind="directory",
         ) from error
     if names_after != names_before or directory_after != directory_before:
         raise _fail(
             "source_directory_changed",
             "source directory changed during Snapshot",
+            offending_path=relative_prefix or ".",
+            object_kind="directory",
         )
 
 
@@ -708,6 +1064,7 @@ def _remove_directory_contents(directory_fd: int) -> None:
         directory_fd,
         limit=1_000_000,
         overflow_reason="snapshot_cleanup_failed",
+        unavailable_reason="snapshot_cleanup_failed",
     )
     for name in names:
         before = _metadata(
@@ -819,7 +1176,7 @@ def _safe_destination(destination: Path) -> tuple[Path, str]:
             "invalid_snapshot_destination",
             "Snapshot destination must be absolute",
         )
-    name = _validate_name(selected.name)
+    name = _validate_destination_name(selected.name)
     if selected.parent == selected:
         raise _fail(
             "invalid_snapshot_destination",
@@ -867,6 +1224,8 @@ def snapshot_workspace(
         raise _fail(
             "source_binding_changed",
             "Workspace root changed while opening for enumeration",
+            offending_path=".",
+            object_kind="directory",
         )
 
     try:
@@ -940,8 +1299,14 @@ def snapshot_workspace(
             depth=0,
             state=state,
         )
-        os.fsync(staging_fd)
-        os.fsync(parent_fd)
+        try:
+            os.fsync(staging_fd)
+            os.fsync(parent_fd)
+        except OSError as error:
+            raise _fail(
+                "snapshot_staging_failed",
+                "cannot make the staged Snapshot durable",
+            ) from error
         assert state.manifest is not None
         try:
             fact = SnapshotFact(

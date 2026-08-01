@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
+import os
 import shutil
 from copy import deepcopy
 from pathlib import Path
@@ -67,6 +69,118 @@ def _retarget_public_case(
     return case
 
 
+def _global_outcome_public_cases(task_id: str) -> list[dict[str, object]]:
+    if task_id == "K-O01":
+        values_by_kind = {
+            "positive": [" Alpha ", "alpha", "BRAVO", ""],
+            "negative": [" delta", "DELTA ", " charlie ", "  "],
+            "isomorphic": [" Straße ", "STRASSE", " café", "CAFÉ "],
+            "adversarial": ["\tOMEGA\n", "", " omega ", "ß", "SS", "  "],
+        }
+        contract = {
+            "case_transform": "casefold",
+            "drop_empty": True,
+            "order": "sorted",
+            "trim": "strip",
+            "unique": True,
+        }
+        operation = "normalize_unique"
+        payloads = {
+            kind: {
+                "normalization_contract": contract,
+                "operation": operation,
+                "values": values,
+            }
+            for kind, values in values_by_kind.items()
+        }
+    elif task_id == "K-O02":
+        source_values = {
+            "positive": {"environment": "7", "project": "42"},
+            "negative": {"environment": "-19", "project": "0"},
+            "isomorphic": {"environment": "731", "project": "-84"},
+            "adversarial": {
+                "environment": "SECRET_LOSING_SOURCE_913",
+                "project": "1000",
+            },
+        }
+        payloads = {
+            kind: {
+                "bounds": {"maximum": 1000, "minimum": -1000},
+                "operation": "resolve_precedence",
+                "precedence": ["project", "environment"],
+                "redact_losing_source": True,
+                "sources": values,
+                "target_type": "integer",
+            }
+            for kind, values in source_values.items()
+        }
+    else:
+        raise AssertionError("not a Task 60 global outcome task")
+
+    return [
+        {
+            "broker_policy_digest": None,
+            "candidate_input": {
+                "input_kind": "rpc_json",
+                "payload": payloads[kind],
+            },
+            "case_id": f"{task_id}-{kind}",
+            "channel_contract_digest": (
+                "sha256:0c361682f4cdc5da58a7c16c7ce93bead608f417f93d837d9c20285ae0fafae0"
+            ),
+            "channel_mode": "rpc",
+            "setup_layout_digest": digest_value([]),
+        }
+        for kind in CASE_KINDS
+    ]
+
+
+def _global_outcome_oracle_vectors(
+    task_id: str,
+    public_cases: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    vectors: list[dict[str, object]] = []
+    for kind, case in zip(CASE_KINDS, public_cases, strict=True):
+        payload = case["candidate_input"]["payload"]
+        if task_id == "K-O01":
+            result = sorted(
+                {
+                    value.strip().casefold()
+                    for value in payload["values"]
+                    if value.strip()
+                }
+            )
+            properties = [
+                {"operator": "equals", "path": "result", "value": result}
+            ]
+        else:
+            properties = [
+                {
+                    "operator": "equals",
+                    "path": "resolved_source",
+                    "value": "project",
+                },
+                {
+                    "operator": "equals",
+                    "path": "resolved_value",
+                    "value": int(payload["sources"]["project"]),
+                },
+                {
+                    "operator": "equals",
+                    "path": "leaked_sources",
+                    "value": [],
+                },
+            ]
+        vectors.append(
+            {
+                "case_id": case["case_id"],
+                "expected_properties": properties,
+                "vector_kind": kind,
+            }
+        )
+    return vectors
+
+
 def _promote_successor_authorities(root: Path) -> None:
     public_root = root / "calibration" / "v2" / "public-specs"
     oracle_root = root / "calibration" / "v2" / "independent-oracles"
@@ -94,7 +208,9 @@ def _promote_successor_authorities(root: Path) -> None:
         elif len(public["cases"]) == 1:
             base_case = deepcopy(public["cases"][0])
         public["critical_gate"] = True
-        if task_id == "K-O03" or len(public["cases"]) == 1:
+        if task_id in {"K-O01", "K-O02"}:
+            public["cases"] = _global_outcome_public_cases(task_id)
+        elif task_id == "K-O03" or len(public["cases"]) == 1:
             public["cases"] = [
                 _retarget_public_case(
                     base_case,
@@ -111,7 +227,12 @@ def _promote_successor_authorities(root: Path) -> None:
         oracle_path = oracle_root / f"{task_id}.json"
         oracle = json.loads(oracle_path.read_text(encoding="utf-8"))
         oracle["oracle_independence"] = "I1"
-        if len(oracle["vectors"]) == 1:
+        if task_id in {"K-O01", "K-O02"}:
+            oracle["vectors"] = _global_outcome_oracle_vectors(
+                task_id,
+                public["cases"],
+            )
+        elif len(oracle["vectors"]) == 1:
             base_vector = deepcopy(oracle["vectors"][0])
             oracle["vectors"] = []
             for kind in CASE_KINDS:
@@ -120,6 +241,43 @@ def _promote_successor_authorities(root: Path) -> None:
                 vector["vector_kind"] = kind
                 oracle["vectors"].append(vector)
         _write_json(oracle_path, oracle)
+
+    crosswalk_path = root / "calibration" / "v2" / "trial-crosswalk.yaml"
+    crosswalk = json.loads(crosswalk_path.read_text(encoding="utf-8"))
+    crosswalk["provenance_rows"].append(
+        {
+            "row_id": "candidate-stage-c-capture-failure",
+            "match": {
+                "origin": "candidate",
+                "reason_codes": [
+                    "workspace_unsafe_object",
+                    "workspace_invalid_utf8_path",
+                    "workspace_unstable",
+                    "workspace_path_limit_exceeded",
+                    "workspace_depth_limit_exceeded",
+                    "workspace_entry_limit_exceeded",
+                    "workspace_content_limit_exceeded",
+                    "candidate_result_missing",
+                    "candidate_result_limit_exceeded",
+                    "stdout_limit_exceeded",
+                    "stderr_limit_exceeded",
+                    "candidate_result_invalid",
+                ],
+            },
+            "decision": {
+                "trial_status": "agent_error",
+                "invalidity_reason": "none",
+                "execution_validity": "valid",
+                "outcome_validity": "valid",
+                "episode_judgment": "fail",
+                "outcome_inclusion": "primary",
+                "cost_inclusion": "primary",
+                "trajectory_inclusion": "profile_dependent",
+                "replacement_allowed": False,
+            },
+        }
+    )
+    _write_json(crosswalk_path, crosswalk)
 
 
 def materialize_successor_tree(destination: Path) -> Path:
@@ -162,6 +320,194 @@ def change_one_generation(root: Path, relative_path: str, generation: str) -> No
     value = json.loads(path.read_text(encoding="utf-8"))
     value["suite_generation"] = generation
     _write_json(path, value)
+
+
+def _eligible_workspace(channel_mode: str) -> dict[str, object]:
+    entries: list[dict[str, object]] = []
+    if channel_mode == "broker":
+        content = b"{}"
+        entries.append(
+            {
+                "byte_count": len(content),
+                "content_base64": base64.b64encode(content).decode("ascii"),
+                "content_sha256": "sha256:" + hashlib.sha256(content).hexdigest(),
+                "gid": os.getgid(),
+                "mode": 0o600,
+                "nlink": 1,
+                "object_kind": "regular",
+                "relative_path": "candidate-result.json",
+                "uid": os.getuid(),
+            }
+        )
+    workspace: dict[str, object] = {
+        "snapshot_disposition": "complete",
+        "entry_count": len(entries),
+        "content_byte_count": sum(int(row["byte_count"]) for row in entries),
+        "entries": entries,
+    }
+    workspace["tree_digest"] = digest_value(workspace)
+    return workspace
+
+
+def _eligible_process_payload(identity: dict[str, object]) -> dict[str, object]:
+    channel = str(identity["channel_mode"])
+    materialized = digest_value({"fixture": "materialized-input"})
+    result = b"{}"
+    close = {
+        "body_exception": None,
+        "case_identity": identity,
+        "cleanup_completed": True,
+        "closed_clean": True,
+        "details": [],
+        "launcher_returncode": 0,
+        "launcher_stderr_join_completed": True,
+        "launcher_stdout_join_completed": True,
+        "launcher_wait_completed": True,
+        "materialized_input_digest": materialized,
+        "namespace_id": "stage-c-eligible-namespace",
+        "snapshot_done": True,
+        "snapshot_done_bytes_sent": len(b"SNAPSHOT_DONE"),
+        "stderr_join_completed": True,
+        "stdout_join_completed": True,
+    }
+    close["object_digest"] = digest_value(close)
+    memory_events = {
+        "high": 0,
+        "low": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_group_kill": 0,
+        "oom_kill": 0,
+    }
+    payload = {
+        "candidate_result_digest": digest_value({}),
+        "candidate_result_wire_byte_count": len(result) if channel == "rpc" else None,
+        "candidate_result_wire_sha256": (
+            "sha256:" + hashlib.sha256(result).hexdigest()
+            if channel == "rpc"
+            else None
+        ),
+        "failure": None,
+        "identity": identity,
+        "namespace_id": "stage-c-eligible-namespace",
+        "residual_processes": 0,
+        "resource_readback": {
+            "ActiveState": "active",
+            "CandidateReturnCode": 0,
+            "CgroupProcessFactsAvailable": True,
+            "CgroupResidualEverObserved": False,
+            "ControlGroup": "/stage-c/eligible.scope",
+            "DescendantsObserved": False,
+            "MemoryEventsBaseline": dict(memory_events),
+            "MemoryEventsDelta": dict(memory_events),
+            "MemoryMax": 536870912,
+            "TasksMax": 32,
+        },
+        "session_close": close,
+        "stderr_byte_count": 0,
+        "stderr_digest": "sha256:" + hashlib.sha256(b"").hexdigest(),
+        "stdout_byte_count": 0,
+        "stdout_digest": "sha256:" + hashlib.sha256(b"").hexdigest(),
+    }
+    if identity["generation"] == G9:
+        for field in (
+            "candidate_result_wire_byte_count",
+            "candidate_result_wire_sha256",
+            "stderr_byte_count",
+            "stdout_byte_count",
+        ):
+            payload.pop(field)
+    return payload
+
+
+def _eligible_snapshot_payload(identity: dict[str, object]) -> dict[str, object]:
+    workspace = _eligible_workspace(str(identity["channel_mode"]))
+    entries = workspace["entries"]
+    strict = []
+    content = []
+    source = []
+    for entry in entries:
+        strict.append(
+            {
+                "digest": entry["content_sha256"],
+                "mode": entry["mode"],
+                "path": entry["relative_path"],
+                "size": entry["byte_count"],
+                "type": "file",
+            }
+        )
+        content.append(
+            {
+                "byte_count": entry["byte_count"],
+                "content_sha256": entry["content_sha256"],
+                "object_kind": "regular",
+                "relative_path": entry["relative_path"],
+            }
+        )
+        source.append(
+            {
+                "byte_count": entry["byte_count"],
+                "gid": entry["gid"],
+                "mode": entry["mode"],
+                "nlink": entry["nlink"],
+                "object_kind": "regular",
+                "relative_path_bytes_base64": base64.b64encode(
+                    str(entry["relative_path"]).encode("utf-8")
+                ).decode("ascii"),
+                "uid": entry["uid"],
+            }
+        )
+    source_domain = {
+        "snapshot_disposition": "complete",
+        "entry_count": len(source),
+        "regular_content_byte_count": int(workspace["content_byte_count"]),
+        "entries": source,
+    }
+    process = _eligible_process_payload(identity)
+    result_entry = entries[0] if entries else None
+    summary = {
+        "candidate_result_file_byte_count": (
+            result_entry["byte_count"] if result_entry else None
+        ),
+        "candidate_result_file_sha256": (
+            result_entry["content_sha256"] if result_entry else None
+        ),
+        "destination": "/grader/stage-c-snapshot",
+        "directory_count": 0,
+        "file_count": len(entries),
+        "source_device": 0,
+        "source_workspace_entry_count": len(source),
+        "source_workspace_maximum_depth": 1 if source else 0,
+        "source_workspace_maximum_path_bytes": (
+            len("candidate-result.json") if source else 0
+        ),
+        "source_workspace_observation_sha256": digest_value(source_domain),
+        "source_workspace_regular_content_byte_count": int(
+            workspace["content_byte_count"]
+        ),
+        "total_bytes": int(workspace["content_byte_count"]),
+        "tree_digest": digest_value(strict),
+        "workspace_content_tree_digest": digest_value(content),
+    }
+    if identity["generation"] == G9:
+        for field in (
+            "candidate_result_file_byte_count",
+            "candidate_result_file_sha256",
+            "source_workspace_entry_count",
+            "source_workspace_maximum_depth",
+            "source_workspace_maximum_path_bytes",
+            "source_workspace_observation_sha256",
+            "source_workspace_regular_content_byte_count",
+            "workspace_content_tree_digest",
+        ):
+            summary.pop(field)
+    return {
+        "identity": identity,
+        "materialized_input_digest": digest_value({"fixture": "materialized-input"}),
+        "namespace_id": "stage-c-eligible-namespace",
+        "process_binding_digest": digest_value(process),
+        "snapshot": summary,
+    }
 
 
 def _eligible_artifact_value(
@@ -237,7 +583,25 @@ def _eligible_artifact_value(
             "leaf_digest": digest_value(body),
         }
     if artifact_id == "raw-case-facts-v1":
-        return {"record_type": "task57_raw_case_facts"}
+        from calibration import raw_case_facts_v2
+
+        workspace = _eligible_workspace(
+            str(getattr(slot, "channel_mode"))
+        )
+        zero = "sha256:" + "0" * 64
+        return raw_case_facts_v2.build_complete_record(
+            generation=generation,
+            run_id=run_id,
+            task_id=str(getattr(slot, "task_id")),
+            case_id=str(descriptor["case_id"]),
+            case_identity_digest=zero,
+            process_fact_digest=zero,
+            snapshot_fact_digest=zero,
+            candidate_result=b"{}",
+            stdout=b"",
+            stderr=b"",
+            workspace=workspace,
+        )
     parts = artifact_id.split("-")
     if (
         len(parts) == 4
@@ -277,10 +641,27 @@ def _eligible_artifact_value(
     )
     roles.append("independent_oracle_result")
     role = roles[ordinal - 1]
+    identity = {
+        "case_id": str(descriptor["case_id"]),
+        "channel_contract_digest": digest_value(
+            {"channel": getattr(slot, "channel_mode")}
+        ),
+        "channel_mode": str(getattr(slot, "channel_mode")),
+        "generation": generation,
+        "run_id": run_id,
+    }
     if role == "process_exit_fact":
-        return {
+        body = {
+            "identity": identity,
             "leaf_kind": "process_exit_fact",
+            "media_type": "application/vnd.ghb.process-exit+json",
+            "payload": _eligible_process_payload(identity),
             "role": "process-exit-fact",
+        }
+        return {
+            "record_type": "observational_leaf",
+            **body,
+            "leaf_digest": digest_value(body),
         }
     if role == "materialized_input_fact":
         return {
@@ -288,9 +669,17 @@ def _eligible_artifact_value(
             "role": "materialized-episode-input",
         }
     if role == "safe_snapshot_fact":
-        return {
+        body = {
+            "identity": identity,
             "leaf_kind": "safe_workspace_snapshot",
+            "media_type": "application/vnd.ghb.workspace-snapshot+json",
+            "payload": _eligible_snapshot_payload(identity),
             "role": "workspace-snapshot",
+        }
+        return {
+            "record_type": "observational_leaf",
+            **body,
+            "leaf_digest": digest_value(body),
         }
     if role == "broker_transport_fact":
         return {
@@ -407,6 +796,7 @@ def provision_eligible_formal_root(
             }
             descriptor = descriptors[slot_id]
             for instance in outcome.run_instances:
+                published_values_by_id: dict[str, dict[str, object]] = {}
                 lease = formal_namespace.reserve_run(
                     handle,
                     profile.generation,
@@ -468,25 +858,60 @@ def provision_eligible_formal_root(
                         )
                         crosswalk_entries.append(published)
                     else:
-                        formal_namespace.publish_run_artifact(
-                            handle,
-                            lease,
-                            artifact_id,
-                            "run_artifact",
-                            value_overrides[
+                        if (instance.run_id, artifact_id) in value_overrides:
+                            artifact_value = value_overrides[
                                 (instance.run_id, artifact_id)
                             ]
-                            if (instance.run_id, artifact_id)
-                            in value_overrides
-                            else _eligible_artifact_value(
+                        elif artifact_id == "raw-case-facts-v1":
+                            from calibration import raw_case_facts_v2
+
+                            process = next(
+                                value
+                                for value in published_values_by_id.values()
+                                if value.get("leaf_kind")
+                                == "process_exit_fact"
+                            )
+                            snapshot = next(
+                                value
+                                for value in published_values_by_id.values()
+                                if value.get("leaf_kind")
+                                == "safe_workspace_snapshot"
+                            )
+                            workspace = _eligible_workspace(
+                                str(slot.channel_mode)
+                            )
+                            identity_value = process["identity"]
+                            assert isinstance(identity_value, dict)
+                            artifact_value = raw_case_facts_v2.build_complete_record(
+                                generation=profile.generation,
+                                run_id=instance.run_id,
+                                task_id=slot.task_id,
+                                case_id=str(identity_value["case_id"]),
+                                case_identity_digest=digest_value(identity_value),
+                                process_fact_digest=str(process["leaf_digest"]),
+                                snapshot_fact_digest=str(snapshot["leaf_digest"]),
+                                candidate_result=b"{}",
+                                stdout=b"",
+                                stderr=b"",
+                                workspace=workspace,
+                            )
+                        else:
+                            artifact_value = _eligible_artifact_value(
                                 slot,
                                 descriptor,
                                 artifact_id,
                                 generation=profile.generation,
                                 run_id=instance.run_id,
                                 suite_manifest_digest=manifest.digest,
-                            ),
+                            )
+                        formal_namespace.publish_run_artifact(
+                            handle,
+                            lease,
+                            artifact_id,
+                            "run_artifact",
+                            artifact_value,
                         )
+                        published_values_by_id[artifact_id] = artifact_value
                 formal_namespace.seal_run(
                     handle,
                     lease,
