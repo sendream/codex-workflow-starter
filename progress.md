@@ -1,6 +1,27 @@
 # Progress
 
-## 2026-08-02 Stage C Task60 Reviewed PASS / Task61 Pending
+## 2026-08-02 Stage C Task61 Reviewed PASS / Task62 Pending
+
+- Task61 已提交为 `f13cc7e835ff3049c372504f72759712d5902159`
+  （`feat(ghb): derive permanent retry facts from host`）。
+- K-O03 现在使用四个不同永久错误/表面上下文，并经真实 bounded Broker
+  sequence 执行；known-good 保留一次 Host exchange，known-bad 产生三次，
+  attempt/error 只从 Host raw frames/events 派生，Candidate counter 仅作诊断。
+- Verifier B 通过独立 `permanent_error_b_v2` 重建 raw Broker/process facts；
+  persisted bounded/process/session identity 必须与请求 Case ID 完全一致，跨
+  Case 叶子与 Candidate counter tamper 均 fail-closed。
+- 验证证据：Task61 `7/7`（7.563s，RC=0）；bounded Broker `20/20`
+  （18.981s，RC=0）；business `8/8`（3.844s，RC=0）；Evaluator A `30/30`
+  （19.566s，RC=0）；Verifier B `81/81`（1415.442s，RC=0）；g9 immutable
+  baseline `PASS`，manifest `sha256:03745212...216cb`，targets=8；compileall
+  与 `git diff --check` 均 RC=0。
+- Task61 隔离 scoped review 为 `PASS`（Critical/High/Medium=0，Ready=yes），
+  记录在 ignored `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/task-61-final-review.md`，
+  SHA-256 `d636675ca6baaf5fdb73b41a1326a5d88688535a7dead4ef749587ab16f50c4c`。
+- 当前边界不变：global M0=false、Attestation=false、Phase1B/Stage D
+  blocked；下一步进入 Task62（K-C01 Host workspace inventory），不运行模型。
+
+## 2026-08-02 Stage C Task60 Reviewed PASS / Task61 Complete
 
 - Task60 已提交为 `229d1cc`（`feat(ghb): independently replay global outcome tasks`）。
 - K-O01/K-O02 已从 Host-owned raw facts 独立重放：source/workspace、candidate-result、
@@ -13,8 +34,9 @@
 - 提交前全量 v2 discovery 为 `854 tests`，`853 pass + 1 expected source-binding
   drift`；该唯一错误由未提交工作树触发，提交后通过 Phase1A 绑定测试闭合，未把
   预提交全量结果冒充为完整 post-commit pass。
-- 当前边界不变：global M0=false、Attestation=false、Phase1B/Stage D blocked；
-  下一步只进入 Task61（K-O03 Host Broker permanent-error sequence），不运行模型。
+- 历史边界记录：当时 global M0=false、Attestation=false、Phase1B/Stage D
+  blocked；下一步进入 Task61（K-O03 Host Broker permanent-error sequence），
+  不运行模型。
 
 ## 2026-07-31 Stage C Task59 Reviewed PASS / Task60 Start
 

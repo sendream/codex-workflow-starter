@@ -4,7 +4,7 @@
 
 - Active task id: `20260731-harness-global-m0-stage-c`
 - Lifecycle state: `critical-i2-pass / stage-c-plan-reviewed-pass /
-  task60-reviewed-pass / task61-tdd-pending`
+  task61-reviewed-pass / task62-tdd-pending`
 - 阶段：g8 隔离 I2 verdict=`FAIL` 且已 stale；g9 已完成原子迁移、
   787-test 完整回归、fresh 122-slot 零模型 Campaign、Verifier B 重建、
   Evidence Manifest、确定性交接包与 Task56 隔离 I2 审查。当前 g9
@@ -149,6 +149,7 @@
 | 51. Task58 deterministic handoff / review anti-replay | complete / reviewed-pass | 提交 `4d91eb3…` 实现 source-complete content-addressed handoff、独立 A/B USTAR/gzip/Git parser 与八摘要 Review binding；Full Verifier 81/81，最终隔离复审 `Critical=0 / Important=0 / Minor=0 / Ready=Yes`。 |
 | 52. Task59 bounded Broker sequence | complete / reviewed-pass | 提交 `f545d38…` 将 1–3 次同 FD permanent-error probe 接入真实 Sandbox/Evidence 与独立 B 重建；Full Verifier 81/81，最终窄审 `Critical=0 / Important=0 / Minor=0 / Ready=Yes`。 |
 | 53. Task60 independent global outcomes | complete / reviewed-pass | 提交 `229d1cc`；K-O01/K-O02 raw Host facts、source/workspace/candidate-result capture、A/B strict replay 与 failure-domain crosswalk 完成。Task60 scoped review `Critical=0 / High=0 / Medium=0 / Ready=Yes`；高权限 Verifier B 81/81、业务/Evaluator 134/134、提交后 Phase1A 22/22。全量 v2 发现为 854 tests，其中提交前仅因 source-binding dirty 产生 1 个预期错误，其余 853 通过；M0/Attestation/Phase1B 仍 blocked。 |
+| 54. Task61 K-O03 Host permanent-error replay | complete / reviewed-pass | 提交 `f13cc7e`；四种异构永久错误、Host bounded Broker raw replay、A/B 独立 Verifier 主路径与跨 Case identity 绑定完成。Task61 7/7、bounded 20/20、business 8/8、Evaluator 30/30、Verifier B 81/81；g9 baseline 保持 PASS；scoped review `Critical=0 / High=0 / Medium=0 / Ready=Yes`，记录 SHA-256 `d636675c…f50c4c`；M0/Attestation/Phase1B 仍 blocked。 |
 
 ## Reviewer Assessment
 
@@ -209,9 +210,9 @@
 ## Next Action
 
 Task 56 的有边界 g9 Critical Oracle I2 PASS 保持不变。Stage C 八次
-BLOCK 均保留。Task57–59 已完成并通过提交后隔离复审；当前进入 Task60，
-以 RED 将 K-O01/K-O02 的 raw Host facts、业务 outcome 与 B 独立重放接入
-真实 publish/closure 路径，并持续重验 g9 baseline。Task65 消费 held
-logical root 时必须重新建立 live filesystem closure，不能把 Task58 issuance
-当作永久 seal。
+BLOCK 均保留。Task57–61 已完成并通过提交后隔离 scoped review；当前进入
+Task62，以 RED 将 K-C01 的 Host workspace inventory 接入真实
+publish/closure 与 B 独立重放路径，并持续重验 g9 baseline。Task65 消费
+held logical root 时必须重新建立 live filesystem closure，不能把 Task58
+issuance 当作永久 seal。
 global M0 PASS 之前不得签发 Attestation、冻结 Stage D 或运行模型 Trial。

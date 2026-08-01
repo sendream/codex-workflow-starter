@@ -16,17 +16,20 @@
   fail-closed；held payload 先判实际 role；Authority 全树 FD 在扫描结束后
   统一复核；g9 baseline 摘要保持不变。
 - Task58 已在 `4d91eb3…` 完成并通过最终隔离复审：handoff archive、
-  logical root、source bundle 与八项 Review digest 已绑定；当前活动实施为
-  Task59。
+  logical root、source bundle 与八项 Review digest 已绑定。
 - Task59 已在 `f545d38…` 完成并通过最终窄审：bounded Broker sequence
   贯穿真实 Sandbox/Evidence/Verifier，且 successor Authority、确定性
-  non-clean EOF 与 aggregate Evidence cap 均闭合；当前活动实施为 Task60。
+  non-clean EOF 与 aggregate Evidence cap 均闭合。
 - Task60 已在 `229d1cc` 完成并通过 scoped 独立复核：K-O01/K-O02 的
   Host-owned raw outcome、source/workspace/candidate-result channel、A/B
   strict replay、branch artifact closure 与 Host-vs-Candidate fault
   separation 已闭合。高权限 Verifier B 81/81、业务/Evaluator 134/134、
   提交后 Phase1A 22/22 均通过；全量 v2 discovery 的唯一 pre-commit
-  source-binding drift 不构成代码失败。Task61 仍待开始。
+  source-binding drift 不构成代码失败。
+- Task61 已在 `f13cc7e` 完成并通过 scoped 独立复核：K-O03 四种永久错误、
+  Host bounded Broker raw replay、A/B 独立 Verifier 主路径与跨 Case identity
+  绑定已闭合。Task61 7/7、bounded 20/20、business 8/8、Evaluator 30/30、
+  Verifier B 81/81 均通过；当前活动实施为 Task62。
 
 ## Stage C Verified Findings
 
@@ -45,6 +48,8 @@
 | SC-F59-3 | Case 必须持有同一 factory-issued g10 successor AuthoritySource 与真实 K-O03 materialization；Host protocol deadline 先于 outer deadline；complete 与第四失败帧最坏 journal 均受 2 MiB canonical cap。 | final isolated approval `22a63054…` | closed |
 | SC-F60-1 | K-O01/K-O02 business outcome 只能由 Host raw facts、source/workspace/candidate-result channel 与 process/session facts 构造；Candidate 自报 Observation、计数或摘要不能成为 Gate 输入。 | `229d1cc`；Task60 final review；高权限 Verifier B 81/81 | closed |
 | SC-F60-2 | Complete/failure/unsafe/unstable 分支的 artifact set、availability、digest domain 与 fault origin 由 A/B 独立 exact replay；Host I/O/resource errno 不再被归为 Candidate failure，重复观察 digest drift 进入 Candidate negative。 | `229d1cc`；业务/Evaluator 134/134；Phase1A 22/22 | closed |
+| SC-F61-1 | K-O03 四个异构永久错误 Case 通过同一 g10 bounded Broker contract 执行；known-good 为一次 Host exchange，known-bad 为三次，错误类型/消息与 attempt count 均由 Host raw frame/event journal 派生。 | `f13cc7e`；Task61 7/7；bounded Broker 20/20；business 8/8 | closed |
+| SC-F61-2 | Verifier B 使用独立 permanent-error parser 重建 bounded/process facts；Candidate counter 不能覆盖 Host observation，且 bounded/process/session identity 必须与请求 Case ID 完全一致，跨 Case 叶子 fail-closed。 | `f13cc7e`；Verifier B 81/81；跨 Case identity RED/GREEN；scoped review PASS | closed |
 
 ## Active I2 Review Findings
 
@@ -177,6 +182,7 @@
 | P-F66 | Stage C 第八次精确 SHA 复审仍为 BLOCK（1 Critical、1 High）：原 contract 强制全部 Slot 为 RPC/Broker、每 Slot 只有一个 Run，无法表示 mutation 或 replacement pair；Run ID 又来自 caller mapping，整 Run 等数改名可被 A/B 同时接受。 | `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/plan-review-eighth.md`；`sha256:f63af9b7daa978ccf49aa5ce71980afaa8279bca9c506cceea90a511720067d2` | T-01 confirmed；改为 exact slot-kind/outcome/run-instance Authority，Task57 继续阻塞 |
 | P-F67 | `candidate_result_missing` 已有 availability 状态但没有唯一 workspace join；原文既没有 missing disposition，也没有把它列入 complete normal Snapshot。 | eighth review + production Broker result seam | T-02 confirmed；stable missing 现冻结为 complete normal `workspace-snapshot`，unsafe/unstable 才使用 failure leaf |
 | P-F68 | 第九次精确 SHA 复审确认 T-01/T-02 机械闭合，business/mutation union、双 Run replacement、Authority-bound Run ID、exact root set 与 stable-missing join 均无未解决 Critical/High。 | `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/plan-review-ninth.md`；`sha256:5f705d503c5214b337fe24c0cf65bb6074ffa9da8891fc37eac18c808872253e` | plan PASS；允许从 Task57 开始 TDD，尚不代表任何 Stage C production/M0/Attestation |
+| P-F69 | Task61 scoped independent review 在修复跨 Case Host leaf binding 后为 PASS：K-O03 Host sequence、A/B replay、Candidate counter isolation 与 identity/session binding 均无未解决 Critical/High/Medium。 | `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/task-61-final-review.md`；`sha256:d636675c…f50c4c`；`f13cc7e` | Task61 scoped PASS；不建立 global M0/Attestation/Phase1B |
 
 ## Decisions
 
