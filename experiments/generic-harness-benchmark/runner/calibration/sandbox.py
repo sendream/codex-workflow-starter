@@ -205,7 +205,8 @@ def select_bounded_broker_sequence_profile(
         ) from error
     if (
         authority_source.expected_generation != G10
-        or authority_source.source_mode != "successor_staging"
+        or authority_source.source_mode
+        not in {"active_tracked", "successor_staging"}
         or profile != profile_for_generation(G10)
         or task_id != "K-O03"
         or profile.candidate_channel_by_task.get(task_id)
