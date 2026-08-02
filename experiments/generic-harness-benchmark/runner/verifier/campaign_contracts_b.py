@@ -819,6 +819,7 @@ _TARGET_TYPE_NAMES = {
     "oracle_consistency": "OracleConsistencyTarget",
     "oracle_generalization": "OracleGeneralizationTarget",
     "outcome_trajectory_projection": "OutcomeTrajectoryProjectionTarget",
+    "phase1_b_preflight": "Phase1BPreflightTarget",
     "revocation": "RevocationTarget",
     "rpc_frame": "RpcFrameTarget",
     "runtime_fd": "RuntimeFdTarget",

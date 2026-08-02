@@ -668,6 +668,7 @@ _TARGET_TAGS = frozenset(
         "trial_zero_call_process",
         "frame_write_provenance",
         "outcome_trajectory_projection",
+        "phase1_b_preflight",
         "visibility_projection",
         "workspace_snapshot",
     }
@@ -721,6 +722,7 @@ _TYPE_TAGS = {
         "OracleConsistencyTarget",
         "OracleGeneralizationTarget",
         "OutcomeTrajectoryProjectionTarget",
+        "Phase1BPreflightTarget",
         "RevocationTarget",
         "RpcFrameTarget",
         "RuntimeFdTarget",
