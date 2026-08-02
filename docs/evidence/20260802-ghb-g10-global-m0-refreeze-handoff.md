@@ -36,9 +36,9 @@ phase1b_ready=false
 checkout repair 的三个 tracked blob：
 
 ```text
-calibration/stage_c_handoff_v2.py=70ac8827c257db6e51caec5eebe301e33b3de085
-verifier/stage_c_handoff_b_v2.py=1531f4d11d7f3625e66309d240d861c7efa9ae8e
-tests/test_stage_c_handoff_v2.py=d602820bc3fbd8a064706eee5aa4a3dd66bd0c7c
+experiments/generic-harness-benchmark/runner/calibration/stage_c_handoff_v2.py=70ac8827c257db6e51caec5eebe301e33b3de085
+experiments/generic-harness-benchmark/runner/verifier/stage_c_handoff_b_v2.py=1531f4d11d7f3625e66309d240d861c7efa9ae8e
+experiments/generic-harness-benchmark/tests/test_stage_c_handoff_v2.py=d602820bc3fbd8a064706eee5aa4a3dd66bd0c7c
 ```
 
 ## Runtime、Phase1A 与 review bindings

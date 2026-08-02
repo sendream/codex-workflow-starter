@@ -19,13 +19,13 @@
 - handoff packet：
   `docs/evidence/20260802-ghb-g10-global-m0-refreeze-handoff.md`。旧 r8 handoff 与
   Task73 bounded record stale/unusable；本轮没有创建/升级 review record，没有
-  运行模型、Task70、Attestation 或 Phase 1B。
+  运行模型、下游 gate、Attestation 或 Phase 1B。
 - Next Action：独立 global-M0 reviewer 只读消费 exact r10 archive，验证全八任务、
   十七组件与八项 review bindings。在新 global review record 通过前，继续保持
   `global_m0_independent_established=false`、`attestation_allowed=false`、
   `phase1b_ready=false`。
 
-## 2026-08-02 Task73 Handoff Rebuilt / Independent Rereview Pending
+## Historical / Superseded — 2026-08-02 Task73 Handoff Rebuilt
 
 - 在不运行模型、Phase 1B、Task70 或 Attestation publisher 的前提下，基于
   `a7be33010e6177063d0a442d2454d2b25195081d` 重新冻结 source：新 r8 bundle
@@ -56,9 +56,10 @@
   PASS 才能创建新的 local-unsigned rereview record；在此之前 Task70、M0、
   Attestation、Phase1B 继续 blocked。
 
-## 2026-08-02 Task70 Gate Blocked by g10 Attestation Authority Drift
+## Historical / Superseded — 2026-08-02 Task70 r8 Gate Attempt
 
-- 用户授权执行 Task70 后，第一次在全新空 sink 运行 `verify-global-m0-v2` 返回：
+- 旧 r8/source 的 Task70 尝试曾获授权，第一次在全新空 sink 运行
+  `verify-global-m0-v2` 返回：
   `global_m0_independent_established=true`、`attestation_allowed=true`、
   `phase1b_ready=false`；结果摘要为
   `sha256:f83c398011fb8bd0c7e16753807ae6ddaefe2ef5b1645412b6a7cbcf1379ee77`。
@@ -72,10 +73,10 @@
 - 独立 Task70 reviewer 结论为 `BLOCKED`；未发布 Attestation、未生成第二次
   rebuild PASS、未提升为对外 M0，Phase 1B 继续 blocked。证据脚本已写入 ignored
   `...task70-state/schema-binding-check.json`，未修改正式 handoff。
-- Next Action: 修复 Schema/Verifier 的 g10 Generation Index binding 后，按新的
-  source bundle/handoff 重新复审；不能复用旧 handoff 或伪造 Attestation。
+- 该旧正向 gate 结果与其 Authority-drift blocker 均已由后续 r10 refreeze 失效，
+  不授予 r10 当前权限。当前 blocker 是待发生的独立 global-M0 review。
 
-## 2026-08-02 Task69 Review Record Created / Task70 Still Blocked
+## Historical / Superseded — 2026-08-02 Task69 Review Record
 
 - 隔离上下文 reviewer 已独立校验 g10 handoff archive digest
   `sha256:3c031329ca28e5e2988abe135ec6ce6ec2196e8a56c03ca2afe7173ba3fbaf37`，
@@ -90,11 +91,12 @@
   `docs/evidence/20260802-ghb-g10-i2-review-record.json`，record digest 为
   `sha256:34ccd2a85f951ff1043c74ac1f4413ea28794d43ff6485da467605028978a9fc`；
   该记录为 `local-unsigned`，不构成外部信任根、global M0、Attestation 或
-  Task70 关闭证据。Task70 已获执行授权但因 Authority drift 继续 blocked。
+  Task70 关闭证据。该历史 Task70 尝试及 Authority-drift blocker 已被 r10
+  refreeze 取代，不授予当前权限。
 - 首次临时 Verifier B 运行因临时 logical root 默认 0755 被 0700 安全合同拒绝，
   修正临时装配权限后 RC=0；该过程装配事实已记录，不修改正式 handoff。
-- Next Action: 先修复 g10 Attestation Authority binding 并重新冻结 handoff，随后
-  才能重跑 Task70 第二次 rebuild；在此之前继续保持 Task70 blocked。
+- Historical next action：当时要求修复 g10 Attestation Authority binding 并重新冻结
+  handoff；该路径已被 r10 refreeze 取代。
 
 ## 2026-08-02 Task68 Local g10 Zero-Model Closeout / Historical Snapshot
 
@@ -133,7 +135,7 @@
 - g9 baseline：`stage-c-g9-baseline: PASS`，digest
   `sha256:03745212fe5c5adf3b90cbffc0f88d3a0445ab4e42395857ce4782748b216cbf`。
 
-## 2026-08-02 Stage C Task62 Implementation Complete / Review Pending
+## Historical / Superseded — 2026-08-02 Stage C Task62 Implementation Snapshot
 
 - Task62 已提交为 `ad91664`（`feat(ghb): bind fast route to exact workspace facts`）。
 - g10 successor K-C01 现在包含四个真实表面变体：不同状态文件名、字段和值，且
@@ -152,7 +154,7 @@
 - 边界不变：global M0=false、Attestation=false、Phase1B/Stage D blocked；
   Task63 只在 Task62 review 结论不阻断后开始。
 
-## 2026-08-02 Stage C Task61 Reviewed PASS / Task62 Pending
+## Historical / Superseded — 2026-08-02 Stage C Task61 Reviewed PASS / Task62 Pending
 
 - Task61 已提交为 `f13cc7e835ff3049c372504f72759712d5902159`
   （`feat(ghb): derive permanent retry facts from host`）。
@@ -170,8 +172,8 @@
 - Task61 隔离 scoped review 为 `PASS`（Critical/High/Medium=0，Ready=yes），
   记录在 ignored `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/task-61-final-review.md`，
   SHA-256 `d636675ca6baaf5fdb73b41a1326a5d88688535a7dead4ef749587ab16f50c4c`。
-- 当前边界不变：global M0=false、Attestation=false、Phase1B/Stage D
-  blocked；下一步进入 Task62（K-C01 Host workspace inventory），不运行模型。
+- Historical boundary：global M0=false、Attestation=false、Phase1B/Stage D
+  blocked；历史下一步为 Task62（K-C01 Host workspace inventory），不运行模型。
 
 ## 2026-08-02 Stage C Task60 Reviewed PASS / Task61 Complete
 
@@ -405,7 +407,7 @@
   preflight/Campaign A/B 和 `independent_oracle_b`。benchmark 生产代码
   仍未开始。下一步是提交纯计划修订并进行第四次同范围隔离复审。
 
-## 2026-07-31 Stage C Global-M0 Second Plan Revision
+## Historical / Superseded — 2026-07-31 Stage C Global-M0 Second Plan Revision
 
 - Stage C 第一次隔离复审保持 `BLOCK`：5 Critical、3 High，报告固定在
   `.superpowers/sdd/2026-07-31-harness-global-m0-stage-c-implementation/pre-review-rereview.md`。
@@ -681,10 +683,10 @@
 - Current gates remain: I2 pending, M0 false, Attestation false, Phase 1B
   blocked.
 
-## Current Status
+## Historical / Superseded Current Status Snapshot
 
-- Active task id: `20260731-harness-global-m0-stage-c-task70`
-- Lifecycle state: `task70-blocked / g10-attestation-authority-binding-drift`
+- Historical active task id: `20260731-harness-global-m0-stage-c-task70`
+- Historical lifecycle state: `task70-blocked / g10-attestation-authority-binding-drift`
 - g8=stale/I2-fail；g9 保持 immutable baseline，g10 是当前 successor
   zero-model generation。Task57–68 已完成本地实施与收口。
 - g10 r53 本地证据：167 logical slots、40 generated、32 legacy Critical
@@ -693,10 +695,10 @@
 - 当前仍严格保持 `critical_oracle_i2_review=pending_external_oracle_review`、
   `global_m0_independent_established=false`、`attestation_allowed=false`、
   `phase1b_ready=false`。隔离上下文 reviewer 已完成 handoff integrity bounded
-  PASS，正式记录为 `local-unsigned`；Task70 已获执行授权但仍因 Authority drift
-  blocked。
-- Next Action: Task70 因 g10 Attestation Authority drift 阻塞；先修复并重新冻结
-  source/handoff，再重新执行第二次 rebuild；在此之前保持上述阻塞边界。
+  PASS，正式记录为 `local-unsigned`；旧 Task70 授权与 Authority-drift blocker
+  均已由 r10 refreeze 失效。
+- Historical next action：旧记录曾要求修复后重新执行 Task70；r10 不承接该权限，
+  当前 blocker 是独立 global-M0 review pending。
 
 ## Workflow Trace
 
