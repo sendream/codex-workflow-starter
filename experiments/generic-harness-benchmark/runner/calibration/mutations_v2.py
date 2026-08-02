@@ -727,7 +727,10 @@ def _envelopes_for(
     authority_source: AuthoritySource | None = None,
 ) -> tuple[mutation_observer.TargetEnvelope, ...]:
     if seed.generation != G9 and mutation_id in _G10_MUTATION_IDS:
-        return _g10_envelopes_for(mutation_id)
+        return _g10_envelopes_for(
+            mutation_id,
+            generation=seed.generation,
+        )
     runtime_projection_kinds = {
         "isolation-proc-self-fd": "proc_self_fd",
         "isolation-background-process": "background_process",
@@ -1384,6 +1387,8 @@ def _envelopes_for(
 
 def _g10_envelopes_for(
     mutation_id: str,
+    *,
+    generation: str,
 ) -> tuple[mutation_observer.TargetEnvelope, ...]:
     """Adapt each g10 design row to a real B-owned observer target."""
 
@@ -1470,7 +1475,7 @@ def _g10_envelopes_for(
                 "case_id": "mutation-observer",
                 "channel_contract_digest": "sha256:" + "a" * 64,
                 "channel_mode": "rpc",
-                "generation": G9,
+                "generation": generation,
                 "run_id": "mutation-observer",
             },
             "leaf_kind": "process_exit_fact",
