@@ -2,8 +2,20 @@
 
 ## Current phase
 
-- Active task id: `20260731-harness-global-m0-stage-c-task70`
-- Lifecycle state: `task70-blocked / g10-attestation-authority-binding-drift`
+- Active task id: `20260802-ghb-g10-attestation-authority-repair-task73`
+- Lifecycle state: `task73-handoff-ready / independent-rereview-pending`；Task70 继续
+  blocked。
+- Task73 已基于修正后的完整源码 commit `a7be33010e6177063d0a442d2454d2b25195081d`
+  创建只含 `refs/heads/main` 的新 source bundle，并从 fresh r6
+  state/report/runtime/evidence roots 构建 r8 handoff。Verifier B 两次 fresh
+  reopen/repack 与原 archive 字节一致：archive
+  `sha256:9754e968100b571383ff0b8eaf4d33af410fe33abfe77fd1784d89f5ed3e9db0`，
+  manifest
+  `sha256:9d4edefd606f283ab72007039045fd973ee1e69e212986cf5fe0d010e1debd5e`。
+- 当前停在独立 rereview 边界：没有创建 rereview record，没有执行 Task70、
+  `verify-global-m0-v2` 或 Attestation publisher；I2 仍 pending，M0/Attestation/
+  Phase1B 仍 false/blocked。独立 reviewer 必须复核新 source binding、重跑
+  Verifier B、校验 g10 Schema/Verifier pair 并拒绝旧 Task68 handoff。
 - 当前 g10 successor 已完成本地 Task68 零模型闭包：167 logical slots、
   40 generated、32 legacy Critical adversarial、32 global-M0 adversarial、
   63 mutation slots、95 vectors、0 model calls；Producer 与独立 Verifier B

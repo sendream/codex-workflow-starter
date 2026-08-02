@@ -1,5 +1,36 @@
 # Progress
 
+## 2026-08-02 Task73 Handoff Rebuilt / Independent Rereview Pending
+
+- 在不运行模型、Phase 1B、Task70 或 Attestation publisher 的前提下，基于
+  `a7be33010e6177063d0a442d2454d2b25195081d` 重新冻结 source：新 r8 bundle
+  只含 `refs/heads/main`，digest 为
+  `sha256:ff6fc976cf646e50308a0926abe32bc83914600b66a14d8efc4e914376121c74`；
+  离线 checkout 的 847 个 tracked path/mode/blob 全部与 manifest 一致。
+- 使用 fresh Task73 r6 state/report/runtime/evidence roots 和新的 source binding
+  构建 r8 Stage C handoff。A 侧 build/reopen RC=0；Verifier B 在两个 fresh held
+  context 中分别重开、重打包，原 archive 与两次 repack 字节一致。archive 为
+  `sha256:9754e968100b571383ff0b8eaf4d33af410fe33abfe77fd1784d89f5ed3e9db0`，
+  manifest 为
+  `sha256:9d4edefd606f283ab72007039045fd973ee1e69e212986cf5fe0d010e1debd5e`，
+  共有 2619 logical files / 7 roots。
+- r6 source manifest 的 benchmark base commit 意外少一位，正式 builder RC=1
+  fail-closed；r6 保留不动，新 r8 manifest 恢复 40 位 base
+  `8bfc83e07ddc2554c35fe97a7417be0445bfedb7` 后通过 required commit、ancestry
+  和 tree inventory 校验。r7 `--all` bundle 未被使用。
+- 前置验证：78 个 current-generation focused tests 通过；`compileall`、
+  `git diff --check`、g9 immutable baseline RC=0，baseline digest 保持
+  `sha256:03745212fe5c5adf3b90cbffc0f88d3a0445ab4e42395857ce4782748b216cbf`。
+  历史 `test_verifier_b_v2.py` 仍因 revoked g9 fixtures RC=1（81 tests / 83
+  setup errors），按计划不是 current-generation gate，本轮未修改该 fixture。
+- r53→r6 正式报告仅 10 个 source/authority/verifier 派生摘要变化，其余 21 个
+  顶层语义字段不变。交接资料见
+  `docs/evidence/20260802-ghb-g10-attestation-binding-rereview.md`。
+- Next Action：由独立 reviewer 消费 r8 handoff，重跑 Verifier B、校验 g10
+  Attestation Schema/Verifier pair、拒绝旧 Task68 handoff。只有 clean bounded
+  PASS 才能创建新的 local-unsigned rereview record；在此之前 Task70、M0、
+  Attestation、Phase1B 继续 blocked。
+
 ## 2026-08-02 Task70 Gate Blocked by g10 Attestation Authority Drift
 
 - 用户授权执行 Task70 后，第一次在全新空 sink 运行 `verify-global-m0-v2` 返回：

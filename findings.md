@@ -2,7 +2,21 @@
 
 ## Active Task
 
-- Active task id: `20260731-harness-global-m0-stage-c-task70`
+- Active task id: `20260802-ghb-g10-attestation-authority-repair-task73`
+- Task73 r8 handoff 已准备给独立 reviewer：source bundle 精确只含
+  `refs/heads/main -> a7be33010e6177063d0a442d2454d2b25195081d`，847 个 tracked
+  path/mode/blob（含修正后的 Attestation Schema 与 Verifier B）均经离线重建
+  对齐。A build 与 B 两次 fresh reopen/repack 产生同一 archive
+  `sha256:9754e968100b571383ff0b8eaf4d33af410fe33abfe77fd1784d89f5ed3e9db0`
+  和 manifest
+  `sha256:9d4edefd606f283ab72007039045fd973ee1e69e212986cf5fe0d010e1debd5e`。
+- r6 source manifest 的 benchmark base SHA 原为 39 位，Stage C parser 已以
+  `source commit binding is invalid` fail-closed；未覆盖 r6，而是新建 canonical
+  r8 manifest，恢复实际 40 位 base
+  `8bfc83e07ddc2554c35fe97a7417be0445bfedb7` 后重新验证 ancestry 与完整 tree。
+- 新 handoff 尚未获得独立 rereview，不存在新的 local-unsigned Review Record；
+  Task70、M0、Attestation 与 Phase1B 均保持 blocked。旧 Task68/69 handoff 和
+  Review Record 只能作为历史输入，必须被新的 review/Task70 路径拒绝。
 - Task68 已完成本地 g10 fresh zero-model campaign 与独立 Verifier B rebuild：
   r53 report 的 `local_required_gates_passed=true`，167 slots（40 generated、
   32 legacy Critical adversarial、32 global-M0 adversarial、63 mutation）和
