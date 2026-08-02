@@ -2,25 +2,25 @@
 
 ## Active Task
 
-- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-refreeze`
-- checkout repair commit `21cd8aa874f60c2baeca1e68597cb400ed78c4d7`
-  已通过 task review；fresh r10 source bundle 只含
-  `refs/heads/main -> 21cd8aa…`，848 个 tracked path/mode/blob 均绑定 current
-  source。new runtime binding digest 为
-  `sha256:d4c05cb2fa6cf19c11a7d815ce896851ae2e8731cc13aea4baef1f248ae014ef`。
-- fresh r10 Producer/Verifier-B/正式 report 三方 bytes 一致，167 slots、63
-  mutation rows/95 vectors、0 model calls、0 unmapped；archive
-  `sha256:260971c84426a10e626b57f8c6be82ba6230e2b9cd3208780a4f07bba53f0d7a`
-  与 manifest
-  `sha256:1687de600d0e8ed1f0d3d394b3cd045e233e81725c2435a87e6420b35e7c5b86`
-  经 restrictive `umask 077` Producer/B fresh reopen/repack 后逐字节不变。
+- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r11-source-binding-remediation`。
+- r10 独立 global-M0 review 已 fail-closed：正式 Producer 在 source binding 中保留
+  了 `docs/evidence/20260802-ghb-g10-attestation-binding-rereview-record.json` 这个
+  非忽略未跟踪路径；该文件不在 r10 source bundle。干净恢复端正确得到空
+  `unrelated_untracked_paths`，从而重建出不同 binding、Instrument Policy 与 Suite。
+  根因的 A/B 独立调查报告均位于 Task74 SDD ledger，r10 不再是 handoff-ready。
+- r11 的受限修复不是排除该路径再继续 r10，而是让 A/B 对每个非忽略 `??` path
+  在任何 Authority/Suite digest 生成前 fail-closed；成功值保留兼容字段但固定
+  `unrelated_untracked_paths=[]`。ignored runtime state 继续不影响 source freeze。
+- 在最新 r11 clean commit、fresh Phase1A、fresh Verifier B、fresh source bundle/
+  handoff 和新的隔离 review 均完成前，任何 r10 local result、repack、report 或
+  handoff digest 都只属于历史失败记录，不能支持 M0、Attestation 或 Task70。
 - r6 source manifest 的 benchmark base SHA 原为 39 位，Stage C parser 已以
   `source commit binding is invalid` fail-closed；未覆盖 r6，而是新建 canonical
   r8 manifest，恢复实际 40 位 base
   `8bfc83e07ddc2554c35fe97a7417be0445bfedb7` 后重新验证 ancestry 与完整 tree。
-- r10 handoff 尚未获得独立 global-M0 review，不存在新的 global review record；
-  M0、Attestation 与 Phase1B 均保持 blocked。旧 r8 handoff 与 Task73 bounded
-  record 已因 source commit 改变而 stale/unusable；r10 不承接任何旧下游尝试。
+- r10 handoff 已获得独立 global-M0 review，但结论为 FAIL，且没有产生 review
+  record；M0、Attestation 与 Phase1B 均保持 blocked。旧 r8/Task73 与 r10 全部为
+  stale/unusable 的历史证据，r11 不承接任何旧下游尝试。
 - Task68 已完成本地 g10 fresh zero-model campaign 与独立 Verifier B rebuild：
   r53 report 的 `local_required_gates_passed=true`，167 slots（40 generated、
   32 legacy Critical adversarial、32 global-M0 adversarial、63 mutation）和

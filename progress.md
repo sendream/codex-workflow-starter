@@ -1,29 +1,26 @@
 # Progress
 
-## 2026-08-02 Task74 r10 Refreeze / Independent Global-M0 Review Pending
+## 2026-08-02 Task74 r10 Global-M0 Review Failed / r11 Remediation Planned
 
-- checkout repair `21cd8aa874f60c2baeca1e68597cb400ed78c4d7` 后，使用
-  fresh current-commit-bound runtime bundle 运行 r10 zero-model Phase1A 与独立
-  Verifier-B rebuild：167 slots、63 mutation rows/95 vectors、0 model calls、
-  0 unmapped；三份 report bytes digest 均为
-  `sha256:b98dca921f916ce46539a6b9a618bca5a51c8cf53e95830ae8fa0a58bcb5f0b5`。
-- source bundle 只含 `refs/heads/main -> 21cd8aa…`，source manifest 绑定 848
-  个 tracked path/mode/blob。fresh r10 archive digest 为
-  `sha256:260971c84426a10e626b57f8c6be82ba6230e2b9cd3208780a4f07bba53f0d7a`，
-  manifest digest 为
-  `sha256:1687de600d0e8ed1f0d3d394b3cd045e233e81725c2435a87e6420b35e7c5b86`。
-- Producer/Verifier-B 在 fresh process、caller `umask 077` 下独立 reopen/repack；
-  checkout HEAD 与 `0644/0755` modes 精确，原 archive 与两份 repack 三方
-  `cmp` RC=0。final current-generation focused matrix 79/79 PASS；g9 baseline
-  RC=0、targets=8、digest 保持 `sha256:03745212…16cbf`。
-- handoff packet：
-  `docs/evidence/20260802-ghb-g10-global-m0-refreeze-handoff.md`。旧 r8 handoff 与
-  Task73 bounded record stale/unusable；本轮没有创建/升级 review record，没有
-  运行模型、下游 gate、Attestation 或 Phase 1B。
-- Next Action：独立 global-M0 reviewer 只读消费 exact r10 archive，验证全八任务、
-  十七组件与八项 review bindings。在新 global review record 通过前，继续保持
-  `global_m0_independent_established=false`、`attestation_allowed=false`、
-  `phase1b_ready=false`。
+- r10 独立 global-M0 review 已经实际运行并 fail-closed；没有生成 PASS review
+  record。隔离恢复从 r10 source bundle 得到
+  `unrelated_untracked_paths=[]`，而 held Producer binding 包含未打包的 stale r8
+  review record。差异精确传播到 Instrument Policy 和 Suite digest，故 r10 的本地
+  Phase1A/Verifier-B/repack 成功不能作为可移植 formal evidence。
+- 两名独立 root-cause reviewer 分别从 held binding、clean source bundle 和 A/B
+  canonical digest 复现同一原因：当前 source binder 允许非忽略、closure 外的
+  `??` Git path 进入 `unrelated_untracked_paths`。这不是 verifier staging 或
+  reviewer 操作错误。
+- 已选择最小 fail-closed 修复：正式 Phase1A source binding 的 Producer A 与
+  Verifier B 都拒绝任何非忽略未跟踪路径，成功 binding 仅保留空兼容字段。已写入
+  r11 规格与 TDD 计划；stale record 将先存入 ignored historical archive 并逐字节
+  校验，再从 visible root 移除，随后才允许 clean r11 freeze。
+- r10 archive、source bundle、runtime、state、report、handoff 及其下游结果均标记
+  historical failed/stale，禁止复用。尚未运行模型、Task70、Attestation publisher
+  或 Phase 1B，并持续保持 `global_m0_independent_established=false`、
+  `attestation_allowed=false`、`phase1b_ready=false`。
+- Next Action：按 r11 TDD plan 修复 source binding、完成 task review、建立 clean
+  root，再从新的 implementation commit 全量 zero-model refreeze 和隔离 review。
 
 ## Historical / Superseded — 2026-08-02 Task73 Handoff Rebuilt
 

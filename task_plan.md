@@ -2,24 +2,24 @@
 
 ## Current phase
 
-- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-refreeze`
-- Lifecycle state: `r10-handoff-ready / independent-global-m0-review-pending`。
-- checkout repair commit `21cd8aa874f60c2baeca1e68597cb400ed78c4d7`
-  已通过 task review。fresh r10 Phase1A 与 Verifier-B rebuild 均 RC=0：167 slots、
-  63 mutation rows/95 vectors、0 model calls、0 unmapped；三份 report bytes digest
-  为 `sha256:b98dca921f916ce46539a6b9a618bca5a51c8cf53e95830ae8fa0a58bcb5f0b5`。
-- source bundle 只含 `refs/heads/main -> 21cd8aa…` 并绑定 848 个 tracked
-  path/mode/blob；r10 archive
-  `sha256:260971c84426a10e626b57f8c6be82ba6230e2b9cd3208780a4f07bba53f0d7a`、
-  manifest
-  `sha256:1687de600d0e8ed1f0d3d394b3cd045e233e81725c2435a87e6420b35e7c5b86`。
-  Producer/Verifier-B 在 caller `umask 077` 下独立 reopen/repack，三份 archive
-  逐字节一致，checkout tracked modes 精确为 `0644/0755`。
-- 当前停在独立 global-M0 review 边界：没有创建或升级 review record，没有执行
-  下游 gate、Attestation publisher、Phase 1B 或模型。旧 r8 handoff 与 Task73
-  bounded record stale/unusable；当前唯一 blocker 是待发生的独立 global-M0 review，
-  并保持 `global_m0_independent_established=false`、`attestation_allowed=false`、
-  `phase1b_ready=false`。r10 未授予任何旧 gate 的承接权限。
+- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r11-source-binding-remediation`。
+- Lifecycle state: `r10-global-m0-review-failed / r11-source-binding-remediation-planned`。
+- r10 的独立 global-M0 reviewer 没有创建 PASS record：held source binding 将一个
+  未被 source bundle 收录的非忽略未跟踪 r8 review record 摘要化；干净 source-bundle
+  recovery 因此重建出不同的 source-binding、Instrument Policy 与 Suite digest。
+  这是 Producer closure defect，r10 archive、runtime、report、source bundle、handoff
+  与所有下游 gate 均为历史失败证据，禁止复用或回填。
+- 已冻结的最小 r11 修复将要求 Producer A 与 Verifier B 在正式 Phase1A source
+  freeze 前对任何非忽略未跟踪 Git path fail-closed；ignored `.agent-state/` runtime
+  不进入 Git status，成功 binding 的 `unrelated_untracked_paths` 固定为空。规格与
+  TDD 实施计划分别位于：
+  `docs/superpowers/specs/2026-08-02-ghb-r11-reproducible-source-binding-design.md` 与
+  `docs/superpowers/plans/2026-08-02-ghb-r11-reproducible-source-binding-implementation.md`。
+- r11 必须从修复后的新 clean commit 全量重建 runtime、zero-model Phase1A、Verifier-B
+  rebuild、source bundle 和 Stage-C handoff；随后仍需一个全新的隔离 global-M0 review。
+  在该 review 的 bounded PASS 之前，保持
+  `global_m0_independent_established=false`、`attestation_allowed=false`、
+  `phase1b_ready=false`；禁止 Task70、Attestation publisher、Phase 1B 或模型。
 - 当前 g10 successor 已完成本地 Task68 零模型闭包：167 logical slots、
   40 generated、32 legacy Critical adversarial、32 global-M0 adversarial、
   63 mutation slots、95 vectors、0 model calls；Producer 与独立 Verifier B
