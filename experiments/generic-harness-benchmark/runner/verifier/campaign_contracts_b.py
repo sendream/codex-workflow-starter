@@ -737,10 +737,14 @@ def validate_campaign_requirements(
             if descriptor["slot_kind"] == "mutation"
             else descriptor["arm"]
         )
+        channel_key = profile.candidate_channel_by_task.get(
+            str(descriptor["task_id"]),
+            str(descriptor["channel_mode"]),
+        )
         expected_gates = (
             ()
             if descriptor["slot_kind"] == "mutation"
-            else business_gates[str(descriptor["channel_mode"])]
+            else business_gates[channel_key]
         )
         trial_digest = raw_slot["trial_descriptor_digest"]
         if (

@@ -1098,7 +1098,9 @@ def compile_campaign_requirements(
                             "bounded-broker-oracle-fact-present",
                             "bounded-broker-trajectory-evidence-present",
                         )
-                        if slot["channel_mode"]
+                        if profile.candidate_channel_by_task.get(
+                            str(slot["task_id"])
+                        )
                         == "bounded_broker_sequence_v1"
                         and len(business_gate_ids) == 6
                         else (
@@ -1106,13 +1108,17 @@ def compile_campaign_requirements(
                                 "broker-oracle-fact-present",
                                 "broker-trajectory-evidence-present",
                             )
-                            if slot["channel_mode"] == "broker"
+                            if profile.candidate_channel_by_task.get(
+                                str(slot["task_id"])
+                            ) == "broker"
                             and len(business_gate_ids) in {4, 6}
                             else (
                                 "rpc-oracle-fact-present",
                                 "rpc-trajectory-evidence-present",
                             )
-                            if slot["channel_mode"] == "rpc"
+                            if profile.candidate_channel_by_task.get(
+                                str(slot["task_id"])
+                            ) == "rpc"
                             and len(business_gate_ids) in {4, 6}
                             else business_gate_ids
                         )
