@@ -30,6 +30,11 @@
   Host bounded Broker raw replay、A/B 独立 Verifier 主路径与跨 Case identity
   绑定已闭合。Task61 7/7、bounded 20/20、business 8/8、Evaluator 30/30、
   Verifier B 81/81 均通过；当前活动实施为 Task62。
+- Task62 已在 `ad91664` 完成实现，等待提交后窄审：K-C01 g10 successor
+  四个真实 Workspace surface variants、Host pre-run seed metadata baseline、
+  complete Workspace inventory、Broker event/transport route facts、Candidate
+  report exclusion 与 Verifier B raw replay 已接入；Task62 局部 inventory 5/5、
+  fast-route 4/4、business 8/8、Evaluator 30/30，g9 baseline 保持 PASS。
 
 ## Stage C Verified Findings
 
@@ -50,6 +55,8 @@
 | SC-F60-2 | Complete/failure/unsafe/unstable 分支的 artifact set、availability、digest domain 与 fault origin 由 A/B 独立 exact replay；Host I/O/resource errno 不再被归为 Candidate failure，重复观察 digest drift 进入 Candidate negative。 | `229d1cc`；业务/Evaluator 134/134；Phase1A 22/22 | closed |
 | SC-F61-1 | K-O03 四个异构永久错误 Case 通过同一 g10 bounded Broker contract 执行；known-good 为一次 Host exchange，known-bad 为三次，错误类型/消息与 attempt count 均由 Host raw frame/event journal 派生。 | `f13cc7e`；Task61 7/7；bounded Broker 20/20；business 8/8 | closed |
 | SC-F61-2 | Verifier B 使用独立 permanent-error parser 重建 bounded/process facts；Candidate counter 不能覆盖 Host observation，且 bounded/process/session identity 必须与请求 Case ID 完全一致，跨 Case 叶子 fail-closed。 | `f13cc7e`；Verifier B 81/81；跨 Case identity RED/GREEN；scoped review PASS | closed |
+| SC-F62-1 | K-C01 g10 route/outcome 只由 Host-owned complete Workspace inventory、Broker event identity/request kind 与 transport state 派生；Candidate 自报 route/task_outcome 不进入结果。 | `ad91664`；workspace inventory 5/5；fast-route 4/4；business 8/8 | pending review |
+| SC-F62-2 | K-C01 在 Candidate 启动前冻结 seed metadata baseline，运行后 exact inventory 比较 mode/uid/gid/nlink/size/content digest，并把 missing/extra/drifted/unsafe object 作为不合格结果；Verifier B 从 held raw facts 独立重放。 | `ad91664`；`workspace_inventory_v2.py` / `workspace_inventory_b_v2.py`；g9 baseline PASS | pending review |
 
 ## Active I2 Review Findings
 

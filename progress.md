@@ -1,5 +1,24 @@
 # Progress
 
+## 2026-08-02 Stage C Task62 Implementation Complete / Review Pending
+
+- Task62 已提交为 `ad91664`（`feat(ghb): bind fast route to exact workspace facts`）。
+- g10 successor K-C01 现在包含四个真实表面变体：不同状态文件名、字段和值，且
+  不把 vector label、Arm 或 profile 暴露给 Candidate。Host 在 Candidate 启动前
+  记录 seed 文件的 mode/uid/gid/nlink/size/digest 基线；完成后由完整 Workspace
+  inventory、Broker event identity/request kind 和 transport state 机械推导
+  route、task outcome、seed unchanged、extra/missing/drifted paths 与
+  candidate-result 合法性，Candidate 自报 route/outcome 不进入结果判断。
+- Verifier B 使用独立 `workspace_inventory_b_v2` 从 held Workspace、Broker
+  events、transport 和可选 baseline 重放；正式 K-C01 raw projection 已接入
+  Verifier B 主路径，A/B 不共享业务投影实现。
+- 验证证据：Workspace inventory `5/5`、fast-route `4/4`、business `8/8`、
+  Evaluator A `30/30`；compileall、`git diff --check`、g9 immutable baseline
+  均 RC=0（manifest `sha256:03745212...216cb`，targets=8）。
+- Task62 提交后隔离窄审已启动；在 reviewer 返回前不把 Task62 标为 reviewed-pass。
+- 边界不变：global M0=false、Attestation=false、Phase1B/Stage D blocked；
+  Task63 只在 Task62 review 结论不阻断后开始。
+
 ## 2026-08-02 Stage C Task61 Reviewed PASS / Task62 Pending
 
 - Task61 已提交为 `f13cc7e835ff3049c372504f72759712d5902159`
