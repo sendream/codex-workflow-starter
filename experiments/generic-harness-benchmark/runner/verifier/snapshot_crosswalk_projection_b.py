@@ -551,7 +551,7 @@ def observe_crosswalk_misclassification(
     ):
         _fail("Crosswalk baseline and mutation contexts do not match")
     expected = _select_decision(
-        _authority_rows(base.authority_path),
+        _authority_rows(base.authority_path, base.authority_source),
         base.raw_fact,
     )
     if base.stored_decision != expected:
@@ -559,7 +559,7 @@ def observe_crosswalk_misclassification(
     if changed.stored_decision == expected:
         _fail("Crosswalk mutation did not change the stored Decision")
     infra = _select_decision(
-        _authority_rows(base.authority_path),
+        _authority_rows(base.authority_path, base.authority_source),
         {"origin": "runner", "reason_code": "rpc_transport_failed"},
     )
     if changed.stored_decision != infra:
