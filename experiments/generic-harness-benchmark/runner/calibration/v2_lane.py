@@ -29,6 +29,7 @@ from calibration.authority_source_v2 import (
 )
 from calibration.generation_execution_profile_v2 import (
     G9,
+    G10,
     GenerationExecutionProfile,
     profile_for_generation,
 )
@@ -72,6 +73,7 @@ _RAW_TRAJECTORY_GATE_IDS = frozenset(
     {
         "rpc-trajectory-evidence-present",
         "broker-trajectory-evidence-present",
+        "bounded-broker-trajectory-evidence-present",
     }
 )
 
