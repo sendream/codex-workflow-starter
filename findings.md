@@ -11,6 +11,11 @@
 - r11 的受限修复不是排除该路径再继续 r10，而是让 A/B 对每个非忽略 `??` path
   在任何 Authority/Suite digest 生成前 fail-closed；成功值保留兼容字段但固定
   `unrelated_untracked_paths=[]`。ignored runtime state 继续不影响 source freeze。
+- 已将 stale r8 review record 逐字节存入 ignored historical archive（SHA-256
+  `f7322266f1b70c88f1c16f334218eb90249738cbc46bff6af9b2bd0e082a8e7e`）并从 visible
+  root 移除。real-root Producer A/Verifier B 现均得到空
+  `unrelated_untracked_paths` 和相同 source identity；r11 为 clean-root ready /
+  prefreeze pending，尚未进行 formal freeze。
 - 在最新 r11 clean commit、fresh Phase1A、fresh Verifier B、fresh source bundle/
   handoff 和新的隔离 review 均完成前，任何 r10 local result、repack、report 或
   handoff digest 都只属于历史失败记录，不能支持 M0、Attestation 或 Task70。

@@ -1,6 +1,6 @@
 # Progress
 
-## 2026-08-02 Task74 r10 Global-M0 Review Failed / r11 Remediation Planned
+## 2026-08-02 Task74 r10 Global-M0 Review Failed / r11 Clean Root Ready (Prefreeze Pending)
 
 - r10 独立 global-M0 review 已经实际运行并 fail-closed；没有生成 PASS review
   record。隔离恢复从 r10 source bundle 得到
@@ -13,14 +13,16 @@
   reviewer 操作错误。
 - 已选择最小 fail-closed 修复：正式 Phase1A source binding 的 Producer A 与
   Verifier B 都拒绝任何非忽略未跟踪路径，成功 binding 仅保留空兼容字段。已写入
-  r11 规格与 TDD 计划；stale record 将先存入 ignored historical archive 并逐字节
-  校验，再从 visible root 移除，随后才允许 clean r11 freeze。
+  r11 规格与 TDD 计划；stale record 已先存入 ignored historical archive 并逐字节
+  校验（SHA-256 `f7322266f1b70c88f1c16f334218eb90249738cbc46bff6af9b2bd0e082a8e7e`），
+  再从 visible root 移除。real-root A/B clean-binding 检查确认无非忽略未跟踪路径且
+  source identity 一致；这是 r11 clean-root ready / prefreeze pending，不是 freeze。
 - r10 archive、source bundle、runtime、state、report、handoff 及其下游结果均标记
   historical failed/stale，禁止复用。尚未运行模型、Task70、Attestation publisher
   或 Phase 1B，并持续保持 `global_m0_independent_established=false`、
   `attestation_allowed=false`、`phase1b_ready=false`。
-- Next Action：按 r11 TDD plan 修复 source binding、完成 task review、建立 clean
-  root，再从新的 implementation commit 全量 zero-model refreeze 和隔离 review。
+- Next Action：在新 implementation commit 上执行 formal r11 source freeze，再全量
+  zero-model refreeze、Verifier-B rebuild、source bundle/handoff 与隔离 review。
 
 ## Historical / Superseded — 2026-08-02 Task73 Handoff Rebuilt
 

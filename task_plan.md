@@ -3,7 +3,7 @@
 ## Current phase
 
 - Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r11-source-binding-remediation`。
-- Lifecycle state: `r10-global-m0-review-failed / r11-source-binding-remediation-planned`。
+- Lifecycle state: `r10-global-m0-review-failed-stale / r11-clean-root-ready-prefreeze-pending`。
 - r10 的独立 global-M0 reviewer 没有创建 PASS record：held source binding 将一个
   未被 source bundle 收录的非忽略未跟踪 r8 review record 摘要化；干净 source-bundle
   recovery 因此重建出不同的 source-binding、Instrument Policy 与 Suite digest。
@@ -20,6 +20,10 @@
   在该 review 的 bounded PASS 之前，保持
   `global_m0_independent_established=false`、`attestation_allowed=false`、
   `phase1b_ready=false`；禁止 Task70、Attestation publisher、Phase 1B 或模型。
+- 本次仅完成 stale r8 review record 的逐字节 ignored archive 和 visible-root 清理；
+  real-root A/B 已确认无非忽略未跟踪路径且 source identity 一致。此状态是 r11
+  clean-root ready / prefreeze pending，不是 formal source freeze、Task70 或任何
+  Attestation/Phase 1B 授权。
 - 当前 g10 successor 已完成本地 Task68 零模型闭包：167 logical slots、
   40 generated、32 legacy Critical adversarial、32 global-M0 adversarial、
   63 mutation slots、95 vectors、0 model calls；Producer 与独立 Verifier B
