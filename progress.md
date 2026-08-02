@@ -1,5 +1,24 @@
 # Progress
 
+## 2026-08-02 Task70 Gate Blocked by g10 Attestation Authority Drift
+
+- 用户授权执行 Task70 后，第一次在全新空 sink 运行 `verify-global-m0-v2` 返回：
+  `global_m0_independent_established=true`、`attestation_allowed=true`、
+  `phase1b_ready=false`；结果摘要为
+  `sha256:f83c398011fb8bd0c7e16753807ae6ddaefe2ef5b1645412b6a7cbcf1379ee77`。
+- 发证前的独立 Schema/Verifier 复核发现冻结 g10 Authority 不闭合：handoff
+  的真实 Generation Index 是
+  `generation--51e9ce214f2229b27c8057ae9d189e9e34b988e0c18440f9741cfc88c54509e5--index.json`，
+  而 `schemas/v2/instrument-calibration-attestation.schema.json` 仍 const 为
+  g9 的 `generation--3db365112806…--index.json`；`verifier_b.validate_attestation`
+  仍要求 `ghb-calibration-v2-g9`。因此实际 g10 Attestation payload 无法通过权威
+  Schema，也会在 Verifier B 写出前被拒绝。
+- 独立 Task70 reviewer 结论为 `BLOCKED`；未发布 Attestation、未生成第二次
+  rebuild PASS、未提升为对外 M0，Phase 1B 继续 blocked。证据脚本已写入 ignored
+  `...task70-state/schema-binding-check.json`，未修改正式 handoff。
+- Next Action: 修复 Schema/Verifier 的 g10 Generation Index binding 后，按新的
+  source bundle/handoff 重新复审；不能复用旧 handoff 或伪造 Attestation。
+
 ## 2026-08-02 Task69 Review Record Created / Task70 Still Blocked
 
 - 隔离上下文 reviewer 已独立校验 g10 handoff archive digest
@@ -15,10 +34,11 @@
   `docs/evidence/20260802-ghb-g10-i2-review-record.json`，record digest 为
   `sha256:34ccd2a85f951ff1043c74ac1f4413ea28794d43ff6485da467605028978a9fc`；
   该记录为 `local-unsigned`，不构成外部信任根、global M0、Attestation 或
-  Task70 授权。Task70 继续 blocked。
+  Task70 关闭证据。Task70 已获执行授权但因 Authority drift 继续 blocked。
 - 首次临时 Verifier B 运行因临时 logical root 默认 0755 被 0700 安全合同拒绝，
   修正临时装配权限后 RC=0；该过程装配事实已记录，不修改正式 handoff。
-- Next Action: 等待用户单独授权 Task70 第二次重建；在此之前继续保持 Task70 blocked。
+- Next Action: 先修复 g10 Attestation Authority binding 并重新冻结 handoff，随后
+  才能重跑 Task70 第二次 rebuild；在此之前继续保持 Task70 blocked。
 
 ## 2026-08-02 Task68 Local g10 Zero-Model Closeout / Historical Snapshot
 
@@ -607,8 +627,8 @@
 
 ## Current Status
 
-- Active task id: `20260731-harness-global-m0-stage-c-task69`
-- Lifecycle state: `task69-formal-record-created / task70-second-rebuild-not-authorized`
+- Active task id: `20260731-harness-global-m0-stage-c-task70`
+- Lifecycle state: `task70-blocked / g10-attestation-authority-binding-drift`
 - g8=stale/I2-fail；g9 保持 immutable baseline，g10 是当前 successor
   zero-model generation。Task57–68 已完成本地实施与收口。
 - g10 r53 本地证据：167 logical slots、40 generated、32 legacy Critical
@@ -617,8 +637,10 @@
 - 当前仍严格保持 `critical_oracle_i2_review=pending_external_oracle_review`、
   `global_m0_independent_established=false`、`attestation_allowed=false`、
   `phase1b_ready=false`。隔离上下文 reviewer 已完成 handoff integrity bounded
-  PASS，正式记录为 `local-unsigned`；Task70 仍未授权。
-- Next Action: 等待用户单独授权 Task70 第二次重建；在此之前继续保持上述阻塞边界。
+  PASS，正式记录为 `local-unsigned`；Task70 已获执行授权但仍因 Authority drift
+  blocked。
+- Next Action: Task70 因 g10 Attestation Authority drift 阻塞；先修复并重新冻结
+  source/handoff，再重新执行第二次 rebuild；在此之前保持上述阻塞边界。
 
 ## Workflow Trace
 

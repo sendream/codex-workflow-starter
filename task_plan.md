@@ -2,8 +2,8 @@
 
 ## Current phase
 
-- Active task id: `20260731-harness-global-m0-stage-c-task69`
-- Lifecycle state: `task69-formal-record-created / task70-second-rebuild-not-authorized`
+- Active task id: `20260731-harness-global-m0-stage-c-task70`
+- Lifecycle state: `task70-blocked / g10-attestation-authority-binding-drift`
 - 当前 g10 successor 已完成本地 Task68 零模型闭包：167 logical slots、
   40 generated、32 legacy Critical adversarial、32 global-M0 adversarial、
   63 mutation slots、95 vectors、0 model calls；Producer 与独立 Verifier B
@@ -18,7 +18,15 @@
   独立与 1407-file closure 均通过，未发现 Critical/High/Medium。用户已授权将
   该 bounded PASS 落成 `local-unsigned` 的 `calibration_i2_review`，记录 digest
   为 `sha256:34ccd2a85f951ff1043c74ac1f4413ea28794d43ff6485da467605028978a9fc`；
-  它仍不构成外部信任根、global M0 或 Task70 授权。
+  它仍不构成外部信任根、global M0 或 Task70 关闭证据。
+- Task70 首次 `verify-global-m0-v2` gate 在空 sink 上通过，返回
+  `global_m0_independent_established=true`、`attestation_allowed=true`、
+  `phase1b_ready=false`；但发证前发现冻结 g10 Authority 不一致：handoff 的
+  Generation Index 为 `generation--51e9ce214f22…--index.json`，而
+  `schemas/v2/instrument-calibration-attestation.schema.json` 仍要求 g9 的
+  `generation--3db365112806…--index.json`，且 `verifier_b.validate_attestation`
+  仍硬编码 g9。实际 g10 Attestation 因此既不能通过权威 Schema，也不能通过
+  Verifier B；未发布 Attestation、未生成 Task70 PASS。
 
 ## Historical Task 12–17 Remediation Contract
 
@@ -166,7 +174,7 @@
 | 59. Task66 prefreeze / Task67 migration | complete / implementation-frozen | g10 migration `dbedf8e` 后，Authority、schema、broker/raw-case、capacity、revocation、Verifier B 绑定按真实路径收敛；后续只允许修复已发现的本地 Gate/绑定错误，不能把本地结果升级为外部 I2。 |
 | 60. Task68 fresh g10 zero-model evidence | complete / local-verifier-pass | r53 fresh campaign：167 slots、40+32+32 business/adversarial、63 mutation/95 vectors、0 model calls；Producer 与独立 `verify-phase1a-v2` 均 RC=0，`local_required_gates_passed=true`。handoff archive `sha256:3c031329...af37`、manifest `sha256:b086e9cc...38f2` 经 Verifier B 重开/重打包字节一致；报告仍保持 I2 pending/M0 false/Attestation false/Phase1B blocked。 |
 | 61. Task69 all-eight-task I2 handoff review | formal-record-created / local-unsigned | 隔离上下文 reviewer 独立校验 archive `sha256:3c031329...af37`、source commit `22b5d516…`、Verifier B RC=0（76.603s）、8 tasks/167 slots/95 vectors、79 raw facts、1407-file closure 与缺失/篡改 evidence 拒绝；用户授权后生成 `docs/evidence/20260802-ghb-g10-i2-review-record.json`，digest `sha256:34ccd2a8…a9fc`。该记录不等同外部认证。 |
-| 62. Task70 Attestation / second rebuild | blocked / not-authorized | 只有用户单独授权后才允许运行 `verify-global-m0-v2`、写入新 sink 并派出第二独立 reviewer；当前不得签发、不得改写 `global_m0_independent_established`。 |
+| 62. Task70 Attestation / second rebuild | blocked / authority-binding-drift | 第一次 global-M0 gate 已通过，但 g10 Schema 的 Generation Index const 仍指向 g9，Verifier B 的唯一 Attestation validator 仍拒绝 g10；未写入 Attestation，第二次重建无法合法闭合。需先修复并重新冻结受影响的 g10 Authority/source handoff，不能在旧 handoff 内回填。 |
 
 ## Reviewer Assessment
 
@@ -228,7 +236,8 @@
 
 Task69 的隔离上下文 reviewer 已完成 handoff integrity 重建并返回 bounded PASS；
 用户授权后已生成 `docs/evidence/20260802-ghb-g10-i2-review-record.json`，但它是
-`local-unsigned`，不自动授权 M0、Attestation 或 Task70。下一步必须获得用户对
-Task70 第二次重建的单独授权；在此之前继续保持 g10 frozen、
-`global_m0_independent_established=false`、`attestation_allowed=false`、
-`phase1b_ready=false`。
+`local-unsigned`，不自动授权外部 M0 或生产资格。Task70 的首次 gate 虽返回正向
+结果，发证前却由第二独立上下文确认 g10 Schema/Verifier 仍绑定 g9 Generation
+Index；因此保持 `attestation_allowed=false` 的对外处置、未生成 Attestation、
+Phase 1B 继续 blocked。下一步是先修复该 Authority binding，再按新冻结 handoff
+重新执行 Task70；不能在旧 handoff 内回填。

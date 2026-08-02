@@ -2,7 +2,7 @@
 
 ## Active Task
 
-- Active task id: `20260731-harness-global-m0-stage-c-task69`
+- Active task id: `20260731-harness-global-m0-stage-c-task70`
 - Task68 已完成本地 g10 fresh zero-model campaign 与独立 Verifier B rebuild：
   r53 report 的 `local_required_gates_passed=true`，167 slots（40 generated、
   32 legacy Critical adversarial、32 global-M0 adversarial、63 mutation）和
@@ -10,8 +10,9 @@
   global M0 证明。
 - 当前必须保持 `critical_oracle_i2_review=pending_external_oracle_review`、
   `global_m0_independent_established=false`、`attestation_allowed=false`、
-  `phase1b_ready=false`。Task69 等待真实 all-eight-task 外部审查；Task70
-  未授权。
+  `phase1b_ready=false`。Task69 的 bounded handoff review 已完成；Task70 虽已获
+  执行授权，仍因 g10 Attestation Authority binding drift 被阻断，不能把第一次
+  gate 正向结果升级为已发布 Attestation 或对外 M0。
 - 隔离上下文 reviewer 已完成 bounded handoff-integrity PASS：独立重建 8 tasks、
   167 slots、95 vectors、79 raw-case facts、1407-file closure 与 A/B digest
   independence，且缺失/篡改 evidence、跨任务绑定和 Claim/Gate 自证均被拒绝。
@@ -96,8 +97,9 @@
 | I2-F9 | K-C03 Candidate 固定实现内嵌 Hidden Oracle 的两个答案代码。 | `sandbox_supervisor.py` 与 K-C03 Oracle literal 逐字比较 | confirmed high；g5 blocker |
 | I2-F10 | g4 Runtime Closure 依赖当前 Host `/usr/bin/ldd`；Host 从 glibc 2.39-0ubuntu8.7 更新到 8.8 后历史重建失败。 | exact `41f4270` + g4 raw roots 重跑 B → `tool_digest_drift` | confirmed high；g5 blocker |
 | I2-F11 | K-O04 g4 Authority 未覆盖旧任务声明的并发唯一 winner，根状态却误称并发已关闭。 | g4 四 Case 与 `calibration/tasks/K-O04/public/TASK.md` 对照 | authority conflict；g5 must resolve |
-| I2-F12 | g10 Review Record 已由用户授权生成，但为 `local-unsigned` 的 bounded review formalization，不是外部 trust-root 认证；Task70 第二次重建仍未授权。 | `docs/evidence/20260802-ghb-g10-i2-review-record.json`；record digest `sha256:34ccd2a8…a9fc` | Task70 authorization pending |
+| I2-F12 | g10 Review Record 已由用户授权生成，但为 `local-unsigned` 的 bounded review formalization，不是外部 trust-root 认证；Task70 已获执行授权但尚未闭合。 | `docs/evidence/20260802-ghb-g10-i2-review-record.json`；record digest `sha256:34ccd2a8…a9fc` | Task70 blocked by Authority drift |
 | I2-F13 | g5 防御性独立审核 verdict=`FAIL`：K-O04 未进入统一 property/outcome 重建；Broker raw facts 与持久化 leaves/workspace bytes 未闭合。 | `/tmp/ghb-g5-i2-defensive-independent-review.md`；`sha256:d5c73fbc...8275e` | g6 locally closed；external I2 pending |
+| I2-F32 | Task70 发证前发现 g10 Attestation Authority 不一致：handoff 的 Generation Index 为 `generation--51e9ce214f22…--index.json`，但 v2 Schema const 仍是 g9 `generation--3db365112806…--index.json`；`verifier_b.validate_attestation` 也仍硬编码 g9。 | Task70 gate RC=0 正向结果；schema binding check `sha256:6cb83ca5…a6e05`；独立 reviewer 复核；g10 payload schema validation fail，g10 Verifier B validation fail | confirmed critical；Task70 blocked，需新冻结/重新审查 |
 | I2-F14 | g5 K-C03 AST 不足以证明每个 config source 与 expected precedence。 | `diagnosis_semantics_b_v2.py` 对照 g5 规格 | g6 locally closed；external I2 pending |
 | I2-F15 | g5 runtime bundle 完整但正式 Suite/Campaign/Verifier 不绑定、不消费。 | runtime helper 只有 unit-test consumer | g6 locally closed；external I2 pending |
 | I2-F16 | g4→g5 revocation evidence commit 在 reviewer-visible object set 中不可解析，Formal Authority 又丢弃完整 provenance 字段。 | revocation registry/loader/materialization | g6 locally closed；external I2 pending |
