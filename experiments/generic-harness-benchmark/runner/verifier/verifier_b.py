@@ -1074,7 +1074,9 @@ _I2_G10_FIELDS = frozenset(
         *_REVIEWED_HANDOFF_FIELDS,
     }
 )
-_CRITICAL_TASKS = frozenset({"K-O04", "K-C02", "K-C03", "K-C04"})
+_CRITICAL_TASKS = frozenset(
+    {"K-O04", "K-C01", "K-C02", "K-C03", "K-C04"}
+)
 _ATTESTATION_FIELDS = frozenset(
     {
         "generation",
