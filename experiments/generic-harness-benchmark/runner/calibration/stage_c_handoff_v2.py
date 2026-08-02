@@ -1605,6 +1605,16 @@ def _reconstruct_source(logical_root: Path, checkout: Path, generation: str) -> 
         except OSError as error:
             raise _fail("tracked checkout path is missing", "source_git_blob_mismatch") from error
         expected_mode = 0o755 if row["mode"] == "100755" else 0o644
+        if not stat.S_ISREG(metadata.st_mode):
+            raise _fail("tracked checkout mode drifted", "source_git_mode_mismatch")
+        try:
+            os.chmod(materialized, expected_mode, follow_symlinks=False)
+            metadata = os.stat(materialized, follow_symlinks=False)
+        except OSError as error:
+            raise _fail(
+                "tracked checkout mode cannot be normalized",
+                "source_git_mode_mismatch",
+            ) from error
         if not stat.S_ISREG(metadata.st_mode) or stat.S_IMODE(metadata.st_mode) != expected_mode:
             raise _fail("tracked checkout mode drifted", "source_git_mode_mismatch")
         expected_bytes = _run_git(["cat-file", "blob", blob], cwd=checkout)

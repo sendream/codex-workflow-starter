@@ -1217,6 +1217,39 @@ class StageCHandoffArchiveTests(unittest.TestCase):
                     self.fixture.head_commit,
                 )
 
+    def test_source_reconstruction_normalizes_modes_under_restrictive_umask(
+        self,
+    ) -> None:
+        archive = self.fixture.archive()
+        self.fixture.remove_source_repository()
+
+        original_umask = os.umask(0o077)
+        try:
+            for opener in (open_stage_c_handoff, open_stage_c_handoff_b):
+                with self.subTest(opener=opener.__module__):
+                    with opener(archive) as held:
+                        self.assertEqual(
+                            stat.S_IMODE(
+                                (
+                                    held.source_checkout
+                                    / "benchmark"
+                                    / "tracked.txt"
+                                ).stat().st_mode
+                            ),
+                            0o644,
+                        )
+                        self.assertEqual(
+                            stat.S_IMODE(
+                                (
+                                    held.source_checkout
+                                    / "runner.sh"
+                                ).stat().st_mode
+                            ),
+                            0o755,
+                        )
+        finally:
+            os.umask(original_umask)
+
     def test_source_reconstruction_is_invariant_to_caller_repository(
         self,
     ) -> None:

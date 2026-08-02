@@ -1435,6 +1435,19 @@ def _checkout_source(logical: Path, checkout: Path, generation: str) -> None:
                 "source_git_blob_mismatch",
             ) from error
         expected_mode = 0o755 if row["mode"] == "100755" else 0o644
+        if not stat.S_ISREG(info.st_mode):
+            raise _reject(
+                "tracked checkout path mode changed",
+                "source_git_mode_mismatch",
+            )
+        try:
+            materialized.chmod(expected_mode, follow_symlinks=False)
+            info = os.lstat(materialized)
+        except OSError as error:
+            raise _reject(
+                "tracked checkout path mode normalization failed",
+                "source_git_mode_mismatch",
+            ) from error
         if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != expected_mode:
             raise _reject(
                 "tracked checkout path mode changed",
