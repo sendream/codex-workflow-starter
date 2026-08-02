@@ -6701,7 +6701,7 @@ def _evaluate_under_lock(
                     "global outcome raw Oracle payload",
                 ),
             )
-        elif task_id in profile.i1_task_ids:
+        elif task_id in _CRITICAL_TASKS:
             oracle_leaves = [
                 leaf
                 for leaf in leaves_by_run[run_id]
