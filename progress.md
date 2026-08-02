@@ -2,9 +2,28 @@
 
 ## Current Phase
 
-- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r14-suite-contract-recovery`
-- Lifecycle state: `r12-failed-nonformal / r13-failed-nonformal / r14-recovery-planned`
-- Next Action: `完成 Task 1 修复复审后，按 r14 TDD 计划在全新 r14 roots 运行预检与契约测试；仅通过后才运行零模型 formal freeze。`
+- Active task id: `20260803-ghb-g10-attestation-authority-repair-task74-r15-opaque-manifest-handoff-recovery`
+- Lifecycle state: `r12-failed-nonformal / r13-failed-nonformal / r14-failed-nonformal / r15-recovery-planned`
+- Next Action: `完成 r15 Task 1 authority/state 复审与 Task 2 scalar-capture TDD；仅通过后才在全新 r15 roots 运行零模型 formal freeze。`
+
+## 2026-08-03 Task74 r14 Opaque-Manifest Stop / r15 Recovery Planned
+
+- r14 的 fresh g10 Producer A、Verifier B、report byte equality、evidence/source/handoff
+  与 Producer-A repackage 已完成，但 Task 4 试图把 parser-owned
+  `dict(held.manifest)` 交给 canonical JSON writer。nested `MappingProxyType` 非
+  可序列化，故 Task 4 非零停止、Producer B 未运行。r14 所有 formal/handoff/capture
+  roots 保留为 immutable failed evidence，禁止续跑、补建、删除、复制或作为 successor
+  formal input。
+- r15 不再把 immutable manifest 当作 operator payload。新 helper 只写 archive digest、
+  manifest digest、source head 与 sorted logical-root names；A/B archive bytes、parser
+  digest 与 scalar-capture bytes 同时一致才构成 bounded handoff proof。不会递归 thaw、
+  序列化 manifest 或读取 `_manifest_raw`。
+- r15 规格和 TDD 计划为
+  `docs/superpowers/specs/2026-08-03-ghb-r15-opaque-manifest-handoff-recovery-design.md`
+  与
+  `docs/superpowers/plans/2026-08-03-ghb-r15-opaque-manifest-handoff-recovery-implementation.md`。
+  r15 仍不运行模型、Task70、Attestation publisher 或 Phase 1B，所有 M0/Attestation/
+  Phase1B flags 保持 false/blocked。
 
 ## 2026-08-02 Task74 r11 Wrapper Stopped / r12 Formal Recovery Planned
 

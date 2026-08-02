@@ -2,7 +2,7 @@
 
 ## Active Task
 
-- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r14-suite-contract-recovery`
+- Active task id: `20260803-ghb-g10-attestation-authority-repair-task74-r15-opaque-manifest-handoff-recovery`
 - r11 在实际 Phase1A 与 Verifier-B CLI 均返回零之后，因 operator post-condition
   错误读取不存在的 `report["source_binding"]` 而以 `KeyError` fail-closed。其仅有
   runtime/state/report 三根 partial local evidence；不得续跑、补建 handoff、删除或
@@ -14,10 +14,13 @@
   source-binding/Suite 解析并错误读取 `suite["suite_generation"]`；实际 Suite
   contract 只有 `generation`。其在 evidence/source/handoff 前以 `KeyError` 非零
   停止，全部 r13 根不可复用。
-- r14 只保留固定 report-fact assertion，并通过 ignored thin adapter 直接调用 r12
-  已审 `validate_report_binding()`；不再由 r14 formal wrapper 读取 Suite JSON 或
-  重算 source binding。Stage-C consumer 仍仅接受 parser-defined non-empty `Mapping`，
-  不要求 mutable `dict`。该操作层恢复不修改 benchmark、Authority、测试或任何
+- r14 formal A/B、evidence/source/handoff 与 Producer-A repack 都是历史失败证据：
+  Task 4 在 `dict(held.manifest)` 传入 canonical JSON writer 时遇到 nested
+  `MappingProxyType`，Producer B 未执行。不得修补或复用 r14 任一根。
+- r15 只修复 operator boundary：Stage-C parser-owned manifest 保持 opaque，operator
+  只记录 parser-issued archive/manifest digest、source head 和 validated Mapping 的
+  sorted logical-root names。r15 禁止 manifest serialization、deep conversion、private
+  raw access 与 root-value publication；不改 benchmark、Authority、测试或任何
   downstream authorization。
 - r10 独立 global-M0 review 已 fail-closed：正式 Producer 在 source binding 中保留
   了 `docs/evidence/20260802-ghb-g10-attestation-binding-rereview-record.json` 这个
@@ -32,12 +35,13 @@
   root 移除。real-root Producer A/Verifier B 现均得到空
   `unrelated_untracked_paths` 和相同 source identity；r11 已 stopped/non-formal。
 - Historical / Superseded：此前指向 r13 fresh formal source freeze、fresh Phase1A、
-  Verifier B、source bundle/handoff/repack 与独立 global-M0 review 的执行序列已失效；
-  r10–r13 roots 一律不得续跑、补建、复用或作为 formal 输入。
-- 当前唯一允许的顺序是：在八个全新 r14 roots 上，按 r14 TDD 计划完成 preflight 与
-  契约测试 → fresh zero-model formal freeze、fresh A/B、fresh source/evidence/handoff、
-  A/B repackage → bounded isolated review。任何历史 r10–r13 local result、repack、report
-  或 handoff digest 均不能支持 M0、Attestation 或 Task70。
+  Verifier B、source bundle/handoff/repack 与 r14 handoff recovery 的执行序列均已失效；
+  r10–r14 roots 一律不得续跑、补建、复用或作为 formal 输入。
+- 当前唯一允许的顺序是：在八个全新 r15 roots 上，按 r15 TDD 计划完成 scalar-capture
+  contract/preflight → fresh zero-model formal freeze、fresh A/B、fresh
+  source/evidence/handoff、scalar-only A/B repackage → bounded isolated review。任何
+  历史 r10–r14 local result、repack、report 或 handoff digest 均不能支持 M0、Attestation
+  或 Task70。
 - Historical / Superseded：r6 source manifest 的 benchmark base SHA 原为 39 位，Stage C parser 已以
   `source commit binding is invalid` fail-closed；未覆盖 r6，而是新建 canonical
   r8 manifest，恢复实际 40 位 base
@@ -52,9 +56,9 @@
   global M0 证明。
 - 当前必须保持 `critical_oracle_i2_review=pending_external_oracle_review`、
   `global_m0_independent_established=false`、`attestation_allowed=false`、
-  `phase1b_ready=false`、`phase1b_readiness=blocked`。当前 blocker 是先按上述唯一 r14
-  序列完成 fresh preflight、formal freeze 与完整 fresh rebuild/handoff；只有随后才能进行
-  bounded isolated review。不存在可从 r10–r13 承接的下游 gate 或 Attestation 权限。
+  `phase1b_ready=false`、`phase1b_readiness=blocked`。当前 blocker 是先按上述唯一 r15
+  序列完成 fresh preflight、formal freeze 与完整 fresh scalar-only rebuild/handoff；只有随后才能进行
+  bounded isolated review。不存在可从 r10–r14 承接的下游 gate 或 Attestation 权限。
 - Historical / Superseded Task69：隔离上下文 reviewer 曾完成 bounded handoff-integrity PASS：独立重建 8 tasks、
   167 slots、95 vectors、79 raw-case facts、1407-file closure 与 A/B digest
   independence，且缺失/篡改 evidence、跨任务绑定和 Claim/Gate 自证均被拒绝。

@@ -2,8 +2,8 @@
 
 ## Current phase
 
-- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r14-suite-contract-recovery`
-- Lifecycle state: `r10-global-m0-review-failed-stale / r11-stopped-nonformal / r12-failed-nonformal / r13-failed-nonformal / r14-recovery-planned`。
+- Active task id: `20260803-ghb-g10-attestation-authority-repair-task74-r15-opaque-manifest-handoff-recovery`
+- Lifecycle state: `r10-global-m0-review-failed-stale / r11-stopped-nonformal / r12-failed-nonformal / r13-failed-nonformal / r14-failed-nonformal / r15-recovery-planned`。
 - r11 的 Producer A、Verifier B 与 report byte equality 均已完成，但外层 operator
   wrapper 在 post-CLI assertion 中读取不存在的 `report["source_binding"]`，实际以
   `KeyError` 返回非零。按 fail-closed 合同，r11 runtime/state/report 三根仅为保留的
@@ -16,13 +16,18 @@
   operator wrapper 又手写了一份 Suite/source-binding 后置解析，并读取不存在的
   `suite["suite_generation"]`，在 evidence/source/handoff 之前以 `KeyError` 非零
   停止。r13 八根全部是 failed/non-reusable evidence。
-- r14 是唯一允许的 fresh retry：它不再复制 Suite/source-binding 解析，而是只校验
-  r14 专属 report facts，并经 ignored thin adapter 调用 r12 已审的
-  `validate_report_binding()`（其 canonical Suite 字段为 `generation`）。r14 用新八根
-  输出重新执行全链路，并在 Stage-C consumer 中接受 parser-published non-empty
-  `collections.abc.Mapping` 而非 concrete `dict`。规格与计划为
-  `docs/superpowers/specs/2026-08-02-ghb-r14-suite-contract-recovery-design.md` 与
-  `docs/superpowers/plans/2026-08-02-ghb-r14-suite-contract-recovery-implementation.md`。
+- r14 的 fresh g10 formal run、evidence/source/handoff 与 Producer-A repack 已执行，
+  但 Task 4 在把 parser-owned `dict(held.manifest)` 写入 canonical JSON 时因 nested
+  `MappingProxyType` 非可序列化而非零停止；Producer B 从未运行。r14 八根及 capture
+  均为 immutable failed/non-reusable evidence，禁止续跑、补建、删除、复制或作为 formal
+  输入。
+- r15 是唯一允许的 fresh retry：parser-owned manifest 保持 opaque；operator 只消费
+  archive/manifest digest、source-head scalar 与经过 `require_logical_root_mapping()`
+  验证的 sorted logical-root names。它不得 `dict(held.manifest)`、深转换、读取
+  `_manifest_raw` 或发布 manifest/raw root values。规格与计划为
+  `docs/superpowers/specs/2026-08-03-ghb-r15-opaque-manifest-handoff-recovery-design.md`
+  与
+  `docs/superpowers/plans/2026-08-03-ghb-r15-opaque-manifest-handoff-recovery-implementation.md`。
 - r10 的独立 global-M0 reviewer 没有创建 PASS record：held source binding 将一个
   未被 source bundle 收录的非忽略未跟踪 r8 review record 摘要化；干净 source-bundle
   recovery 因此重建出不同的 source-binding、Instrument Policy 与 Suite digest。
@@ -34,14 +39,15 @@
   TDD 实施计划分别位于：
   `docs/superpowers/specs/2026-08-02-ghb-r11-reproducible-source-binding-design.md` 与
   `docs/superpowers/plans/2026-08-02-ghb-r11-reproducible-source-binding-implementation.md`。
-- Historical / Superseded：r11 原定的 fresh rebuild、r12 的 repackage recovery 与 r13
-  的 fresh-root full run 均已被各自 wrapper 的 fail-closed stop 取代；它们不是当前步骤，
-  不得续跑、补建或作为任何 formal 输入。r10–r13 的全部 retained facts 只可作为历史失败
-  证据，不能支持 source freeze、Task70、Attestation、Phase 1B 或模型。
-- 当前唯一允许的操作序列是以八个全新 r14 roots，按 r14 TDD 计划依次完成 preflight、
-  zero-model formal freeze、A/B、source/evidence/handoff、A/B repackage 与 bounded
-  isolated review；禁止复用或继续任何 r10–r13 root。
-- 在 r14 的任何结果之前，保持
+- Historical / Superseded：r11 原定的 fresh rebuild、r12 的 repackage recovery、r13
+  fresh-root full run 与 r14 handoff recovery 均已被各自 wrapper 的 fail-closed stop
+  取代；它们不是当前步骤，不得续跑、补建或作为任何 formal 输入。r10–r14 的 retained
+  facts 只可作为历史失败证据，不能支持 source freeze、Task70、Attestation、Phase 1B
+  或模型。
+- 当前唯一允许的操作序列是以八个全新 r15 roots，按 r15 TDD 计划依次完成 preflight、
+  zero-model formal freeze、A/B、source/evidence/handoff、scalar-only A/B repackage
+  与 bounded isolated review；禁止复用或继续任何 r10–r14 root。
+- 在 r15 的任何结果之前，保持
   `global_m0_independent_established=false`、`attestation_allowed=false`、
   `phase1b_ready=false`、`phase1b_readiness=blocked`；禁止 Task70、Attestation publisher、
   Phase 1B 或模型。
@@ -279,7 +285,7 @@ Generation Index 为 `generation--51e9ce214f22…--index.json`，而
 
 ## Next Action
 
-当前下一步只能在完成 Task 1 修复复审后，依 r14 TDD 计划以八个 fresh r14 roots 运行
-预检与契约测试；仅在这些门禁通过后，才可继续 r14 的 zero-model formal freeze。r10–r13
+当前下一步只能先完成 r15 Task 1 authority/state 复审与 Task 2 scalar-capture TDD；仅在
+这些门禁通过后，才可在八个 fresh r15 roots 运行 zero-model formal freeze。r10–r14
 不得被消费或承接。始终保持 `global_m0_independent_established=false`、
 `attestation_allowed=false`、`phase1b_ready=false`、`phase1b_readiness=blocked`。
