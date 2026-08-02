@@ -2427,6 +2427,9 @@ def _snapshot_crosswalk_projection_live(
         request = sandbox.CaseRequest(
             operation="peer_close_before_request"
         )
+        _producer_authority, verifier_authority = (
+            _active_k_o04_authority_sources()
+        )
         with ExitStack() as stack:
             session, execution = _runtime_projection_run_rpc(
                 stack,
@@ -2434,18 +2437,12 @@ def _snapshot_crosswalk_projection_live(
                 run_id="mutation-peer-close-crosswalk",
                 require_success=False,
             )
-            crosswalk_path = (
-                Path(sandbox.__file__).resolve().parents[2]
-                / "calibration"
-                / "v2"
-                / "trial-crosswalk.yaml"
-            )
             baseline_projection = stack.enter_context(
                 snapshot_crosswalk_projection_b
                 .project_peer_closed_crosswalk(
                     session,
                     execution,
-                    crosswalk_path=crosswalk_path,
+                    authority_source=verifier_authority,
                 )
             )
             changed = stack.enter_context(
