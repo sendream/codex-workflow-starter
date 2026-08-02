@@ -918,6 +918,7 @@ def _trial_evidence_assurance(
         assurance_targets_v2.validate_trial_evidence_target(
             value,
             expected_run_id="mutation-observer",
+            profile=profile_for_generation(_observer_generation()),
         )
     except assurance_targets_v2.AssuranceTargetError as error:
         if error.code == "derived_leaf_forbidden":
