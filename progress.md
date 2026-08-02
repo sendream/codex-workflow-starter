@@ -1,5 +1,41 @@
 # Progress
 
+## 2026-08-02 Task68 Local g10 Zero-Model Closeout / Task69 Blocked
+
+- Task63–65 的 g10 typed Mutation、atomic publisher/Phase1B preflight 和
+  global-M0 result contract 已落地；Task67 的 g9→g10 Authority migration
+  已完成，后续修复只收敛本地 generation binding、capacity、raw-case、broker
+  media 和 Verifier B gate 语义，不引入新架构对象。
+- 新增 `22b5d51` 修复 g10 Mutation gate：13 条 successor rows 的 vector set
+  与 `target_task_id` 现在由 Verifier B 按 generation 绑定，避免旧 50-row
+  helper 把 g10 row 误判为无效；新增回归测试覆盖全部 g10 mutation slots。
+- Task68 fresh r53 campaign 已完成：167 logical slots、40 generated、32
+  legacy Critical adversarial、32 global-M0 adversarial、63 mutation slots、
+  95 mutation vectors、0 model calls、0 unmapped runs。Producer 输出的报告为
+  `.agent-state/experiments/ghb-calibration-v2-g10-task68-reports-r53/
+  phase1a-hardening-report.json`，并由独立 `verify-phase1a-v2` 在同一 sealed
+  root 上 RC=0 重算。
+- r53 本地报告保留安全边界：`local_required_gates_passed=true`，但
+  `critical_oracle_i2_review=pending_external_oracle_review`、
+  `global_m0_independent_established=false`、`attestation_allowed=false`、
+  `phase1b_ready=false`。g9 immutable baseline 仍 PASS，targets=8。
+- Task69 仍未完成：缺少真实隔离外部 reviewer 的 all-eight-task PASS Record；
+  Task70 未授权，禁止签发 Attestation 或把本地 Verifier 结果升级为 M0。
+- Task68 handoff 已生成并由 Verifier B 独立重开/重打包：archive digest
+  `sha256:3c031329ca28e5e2988abe135ec6ce6ec2196e8a56c03ca2afe7173ba3fbaf37`，
+  manifest digest `sha256:b086e9ccb712297b4570cb6edb57cd7c5c520334ccd28d4df4d76627787038f2`；
+  source checkout 重建到 implementation commit `22b5d516837b26488657f7e56a2e56d64b162d4f`，
+  second repack 字节一致。该 handoff 仍只携带 blocked pre-I2 result，不能自行产生
+  外部 Review Record。
+
+## Validation snapshot
+
+- `test_g10_mutation_gate_binding_v2.py`：1/1 PASS。
+- `test_global_m0*.py` focused suite 已执行；完整 r53 Producer 与独立
+  Verifier B RC=0 是当前更强的集成证据。
+- g9 baseline：`stage-c-g9-baseline: PASS`，digest
+  `sha256:03745212fe5c5adf3b90cbffc0f88d3a0445ab4e42395857ce4782748b216cbf`。
+
 ## 2026-08-02 Stage C Task62 Implementation Complete / Review Pending
 
 - Task62 已提交为 `ad91664`（`feat(ghb): bind fast route to exact workspace facts`）。
@@ -550,18 +586,21 @@
 
 ## Current Status
 
-- Active task id: `20260731-harness-global-m0-stage-c`
+- Active task id: `20260731-harness-global-m0-stage-c-task69`
 - Lifecycle state:
-  `critical-i2-pass / stage-c-seventh-review-blocked /
-  executable-contract-rewrite`
-- g8=stale/I2-fail；g9 是唯一 active generation，Task 54–56 已完成。
-- g9 本地证据：787-test aggregate、122-slot fresh Campaign、独立
-  Verifier B、四用途 Manifest 与 deterministic handoff 均已冻结。
-- Task56 bounded I2=`pass`，精确覆盖四 Critical task 与已核 provenance。
-  当前 global M0=false、
-  Attestation=false、Phase1B blocked。
-- 下一步：完成 exact branch artifact-set 与 Broker availability union
-  规格/计划复审；PASS 后按 Task57–70 实施 Stage C global-M0。
+  `task68-local-zero-model-complete / task69-external-i2-blocked /
+  task70-not-authorized`
+- g8=stale/I2-fail；g9 保持 immutable baseline，g10 是当前 successor
+  zero-model generation。Task57–68 已完成本地实施与收口。
+- g10 r53 本地证据：167 logical slots、40 generated、32 legacy Critical
+  adversarial、32 global-M0 adversarial、63 mutation slots、95 vectors、0
+  model calls；Producer 与 Verifier B 均已在同一 sealed root 上重算通过。
+- 当前仍严格保持 `critical_oracle_i2_review=pending_external_oracle_review`、
+  `global_m0_independent_established=false`、`attestation_allowed=false`、
+  `phase1b_ready=false`。Task69 只等待真实 all-eight-task 外部 I2；Task70
+  未授权。
+- 下一步：将 g10 handoff 交给隔离外部 reviewer，要求从 source bundle、Formal
+  root 和原始 Artifact 独立重算；若非合法 PASS，继续保持上述阻塞边界。
 
 ## Workflow Trace
 

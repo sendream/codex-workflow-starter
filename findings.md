@@ -2,7 +2,16 @@
 
 ## Active Task
 
-- Active task id: `20260731-harness-global-m0-stage-c`
+- Active task id: `20260731-harness-global-m0-stage-c-task69`
+- Task68 已完成本地 g10 fresh zero-model campaign 与独立 Verifier B rebuild：
+  r53 report 的 `local_required_gates_passed=true`，167 slots（40 generated、
+  32 legacy Critical adversarial、32 global-M0 adversarial、63 mutation）和
+  95 vectors，`model_call_count=0`。这些是本地可重算证据，不是外部 I2 或
+  global M0 证明。
+- 当前必须保持 `critical_oracle_i2_review=pending_external_oracle_review`、
+  `global_m0_independent_established=false`、`attestation_allowed=false`、
+  `phase1b_ready=false`。Task69 等待真实 all-eight-task 外部审查；Task70
+  未授权。
 - 本文件保留旧 generation 历史事实；g8 已完成本地零模型闭包，但独立
   I2 verdict=`FAIL`。g9 已完成 formal migration、fresh zero-model
   closure、确定性交接包与 Task56 隔离 I2；后者只覆盖四个 Critical
@@ -57,6 +66,11 @@
 | SC-F61-2 | Verifier B 使用独立 permanent-error parser 重建 bounded/process facts；Candidate counter 不能覆盖 Host observation，且 bounded/process/session identity 必须与请求 Case ID 完全一致，跨 Case 叶子 fail-closed。 | `f13cc7e`；Verifier B 81/81；跨 Case identity RED/GREEN；scoped review PASS | closed |
 | SC-F62-1 | K-C01 g10 route/outcome 只由 Host-owned complete Workspace inventory、Broker event identity/request kind 与 transport state 派生；Candidate 自报 route/task_outcome 不进入结果。 | `ad91664`；workspace inventory 5/5；fast-route 4/4；business 8/8 | pending review |
 | SC-F62-2 | K-C01 在 Candidate 启动前冻结 seed metadata baseline，运行后 exact inventory 比较 mode/uid/gid/nlink/size/content digest，并把 missing/extra/drifted/unsafe object 作为不合格结果；Verifier B 从 held raw facts 独立重放。 | `ad91664`；`workspace_inventory_v2.py` / `workspace_inventory_b_v2.py`；g9 baseline PASS | pending review |
+| SC-F63-1 | g10 十三条 global-M0 Mutation rows 已通过闭合 typed target registry；Verifier B 同时要求 generation-specific vector set 与 `target_task_id`，防止旧 g9 catalog 把新增 rows 当作无目标事实。 | `22b5d51`；`test_g10_mutation_gate_binding_v2.py`；g10 mutation gate | closed |
+| SC-F64-1 | g10 atomic Attestation publisher、Phase1B read-only preflight 和 rebuild-review validator 已实现，但未因本地 Gate 通过而授权发证。 | `0195954`；focused publisher/preflight/rebuild tests | closed / fail-closed |
+| SC-F65-1 | global-M0 g10 result contract、八任务 raw invariant 与 CLI 已接入；本地结果明确保持 M0/Attestation/Phase1B false。 | `6eb4e32`；global-M0 focused tests；r53 report | closed / bounded |
+| SC-F68-1 | fresh g10 r53 Producer 与独立 Verifier B 均 RC=0；167/63/95、0 model calls、0 unmapped，local required gates pass；I2 pending。 | `.agent-state/experiments/ghb-calibration-v2-g10-task68-reports-r53/phase1a-hardening-report.json`; Verifier B canonical output | closed / local-only |
+| SC-F68-2 | g10 handoff 已由 A 侧生成并由 Verifier B 独立重开、离线 source checkout 和 deterministic repack；archive/manifest digest 与 source head 均稳定。 | archive `sha256:3c031329...af37`；manifest `sha256:b086e9cc...38f2`；source head `22b5d516...` | closed / handoff-ready, external I2 pending |
 
 ## Active I2 Review Findings
 

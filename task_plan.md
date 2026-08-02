@@ -2,14 +2,21 @@
 
 ## Current phase
 
-- Active task id: `20260731-harness-global-m0-stage-c`
-- Lifecycle state: `critical-i2-pass / stage-c-plan-reviewed-pass /
-  task61-reviewed-pass / task62-implementation-complete-review-pending`
-- 阶段：g8 隔离 I2 verdict=`FAIL` 且已 stale；g9 已完成原子迁移、
-  787-test 完整回归、fresh 122-slot 零模型 Campaign、Verifier B 重建、
-  Evidence Manifest、确定性交接包与 Task56 隔离 I2 审查。当前 g9
-  Critical Oracle I2=`pass`（仅覆盖 `K-O04/K-C02/K-C03/K-C04` 与已核
-  provenance），global M0=false、Attestation=false、Phase 1B blocked。
+- Active task id: `20260731-harness-global-m0-stage-c-task69`
+- Lifecycle state: `task68-local-zero-model-complete / task69-external-i2-blocked /
+  task70-not-authorized`
+- 当前 g10 successor 已完成本地 Task68 零模型闭包：167 logical slots、
+  40 generated、32 legacy Critical adversarial、32 global-M0 adversarial、
+  63 mutation slots、95 vectors、0 model calls；Producer 与独立 Verifier B
+  均通过本地 required gates。fresh r53 report 的
+  `local_required_gates_passed=true`，但 `critical_oracle_i2_review` 仍为
+  `pending_external_oracle_review`，`global_m0_independent_established=false`、
+  `attestation_allowed=false`、`phase1b_ready=false`。
+- g9 历史 baseline 仍通过 immutable check（targets=8，digest
+  `sha256:03745212fe5c5adf3b90cbffc0f88d3a0445ab4e42395857ce4782748b216cbf`）。
+- Task69 需要把 g10 的完整只读 handoff、原始 Formal root、Runtime Bundle、
+  Evidence Manifest 和两次独立复算交给真正隔离的外部 I2 reviewer；当前未取得
+  合法的 all-eight-task PASS Review Record，因此 Task70 不得启动。
 
 ## Historical Task 12–17 Remediation Contract
 
@@ -151,6 +158,13 @@
 | 53. Task60 independent global outcomes | complete / reviewed-pass | 提交 `229d1cc`；K-O01/K-O02 raw Host facts、source/workspace/candidate-result capture、A/B strict replay 与 failure-domain crosswalk 完成。Task60 scoped review `Critical=0 / High=0 / Medium=0 / Ready=Yes`；高权限 Verifier B 81/81、业务/Evaluator 134/134、提交后 Phase1A 22/22。全量 v2 发现为 854 tests，其中提交前仅因 source-binding dirty 产生 1 个预期错误，其余 853 通过；M0/Attestation/Phase1B 仍 blocked。 |
 | 54. Task61 K-O03 Host permanent-error replay | complete / reviewed-pass | 提交 `f13cc7e`；四种异构永久错误、Host bounded Broker raw replay、A/B 独立 Verifier 主路径与跨 Case identity 绑定完成。Task61 7/7、bounded 20/20、business 8/8、Evaluator 30/30、Verifier B 81/81；g9 baseline 保持 PASS；scoped review `Critical=0 / High=0 / Medium=0 / Ready=Yes`，记录 SHA-256 `d636675c…f50c4c`；M0/Attestation/Phase1B 仍 blocked。 |
 | 55. Task62 K-C01 Host Workspace inventory | complete / review-pending | 提交 `ad91664`；g10 successor K-C01 四个 Case 具备真实文件名、字段和值差异；Host 在 Candidate 启动前冻结 seed metadata 基线，运行后从完整 Workspace inventory、Broker event/transport 事实推导 route/outcome，Candidate 报告仅作诊断输入；Verifier B 独立从 held workspace/broker facts 重放，g9 baseline 保持 PASS。局部 inventory 5/5、fast-route 4/4、business 8/8、Evaluator 30/30；M0/Attestation/Phase1B 仍 blocked。 |
+| 56. Task63 typed global-M0 mutation seams | complete / local-verified | g10 十三条新增 Mutation rows 已通过 typed target registry、target task binding、95-vector production seam；提交链包含 `2a4833d` 与后续 generation-binding fixes，新增回归测试 `test_g10_mutation_gate_binding_v2.py`。 |
+| 57. Task64 atomic Attestation / Phase1B preflight | complete / local-verified | `0195954` 提供 g10-only atomic publisher、read-only Phase1B authorization 与 rebuild-review validator；当前仍 fail-closed，不产生 Attestation 或 Phase1B authorization。 |
+| 58. Task65 global-M0 contract | complete / local-verified | `6eb4e32` 闭合 g10 八任务结果形状、raw invariants、global result contract 和 CLI；任何本地 Gate 通过仍保持 `global_m0_independent_established=false`。 |
+| 59. Task66 prefreeze / Task67 migration | complete / implementation-frozen | g10 migration `dbedf8e` 后，Authority、schema、broker/raw-case、capacity、revocation、Verifier B 绑定按真实路径收敛；后续只允许修复已发现的本地 Gate/绑定错误，不能把本地结果升级为外部 I2。 |
+| 60. Task68 fresh g10 zero-model evidence | complete / local-verifier-pass | r53 fresh campaign：167 slots、40+32+32 business/adversarial、63 mutation/95 vectors、0 model calls；Producer 与独立 `verify-phase1a-v2` 均 RC=0，`local_required_gates_passed=true`。handoff archive `sha256:3c031329...af37`、manifest `sha256:b086e9cc...38f2` 经 Verifier B 重开/重打包字节一致；报告仍保持 I2 pending/M0 false/Attestation false/Phase1B blocked。 |
+| 61. Task69 all-eight-task external I2 | blocked / not-started | 必须取得真正隔离 reviewer 的原始 handoff 重建和 PASS Review Record；当前没有合法外部记录，不能由本地 Producer、Verifier B、历史 bounded g9 review 或作者状态文件替代。 |
+| 62. Task70 Attestation / second rebuild | blocked / not-authorized | 只有 Task69 PASS 后才允许运行 `verify-global-m0-v2`、写入新 sink 并派出第二独立 reviewer；当前不得签发、不得改写 `global_m0_independent_established`。 |
 
 ## Reviewer Assessment
 
@@ -210,10 +224,9 @@
 
 ## Next Action
 
-Task 56 的有边界 g9 Critical Oracle I2 PASS 保持不变。Stage C 八次
-BLOCK 均保留。Task57–61 已完成并通过提交后隔离 scoped review；Task62
-实现已提交，等待窄范围提交后审查。它将 K-C01 的 Host workspace inventory
-接入真实 publish/closure 与 B 独立重放路径，并持续重验 g9 baseline。Task65 消费
-held logical root 时必须重新建立 live filesystem closure，不能把 Task58
-issuance 当作永久 seal。
-global M0 PASS 之前不得签发 Attestation、冻结 Stage D 或运行模型 Trial。
+Task68 的本地 g10 零模型结果已经完成并由 Verifier B 独立重算；保留
+`local_required_gates_passed=true` 但不把它解释为 I2 或 global M0。下一步只做
+Task69：将同一冻结实现提交、Runtime Bundle、Formal root、Evidence Manifest、
+原始报告和交接包交给新的隔离外部 reviewer，并要求其重算全部八个任务、95 个
+Mutation vectors、A/B 独立性和原始事实闭包。若结果为 FAIL/INCONCLUSIVE，继续
+保持 g10 frozen、M0/Attestation/Phase1B blocked；只有合法 PASS 才能进入 Task70。
