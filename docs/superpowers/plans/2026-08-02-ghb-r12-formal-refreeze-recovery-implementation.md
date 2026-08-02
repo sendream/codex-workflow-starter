@@ -34,7 +34,7 @@
 
 Create a unittest that imports `validate_report_binding` from the planned helper, uses retained r11 report/state only as a schema fixture, and asserts that changing `source_binding_digest` to `sha256:` plus 64 zeroes raises `AssertionError`.
 
-Run: `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=experiments/generic-harness-benchmark/runner:.superpowers/sdd/2026-08-02-ghb-r11-reproducible-source-binding-implementation python3 -m unittest .superpowers/sdd/2026-08-02-ghb-r11-reproducible-source-binding-implementation/test_r12_report_binding_check.py -v`
+Run: `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=experiments/generic-harness-benchmark/runner:.superpowers/sdd/2026-08-02-ghb-r12-formal-refreeze-recovery-implementation python3 .superpowers/sdd/2026-08-02-ghb-r12-formal-refreeze-recovery-implementation/test_r12_report_binding_check.py -v`
 
 Expected: import failure because the helper does not exist. Record exact RED output in this plan's SDD ledger; do not alter r11 bytes.
 
