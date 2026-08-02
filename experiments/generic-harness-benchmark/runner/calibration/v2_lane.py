@@ -2156,9 +2156,12 @@ def run_phase1a_v2(
                     or local.attestation_allowed
                     or local.phase1b_ready
                     or local.m0_independent_established
-                    or len(business) != 72
-                    or mutation_result.slot_count != 50
-                    or mutation_result.vector_count != 82
+                    or len(business)
+                    != (104 if producer_source.profile.generation == G10 else 72)
+                    or mutation_result.slot_count
+                    != (63 if producer_source.profile.generation == G10 else 50)
+                    or mutation_result.vector_count
+                    != (95 if producer_source.profile.generation == G10 else 82)
                 ):
                     raise _fail(
                         "required local Phase 1A Gates did not pass"
