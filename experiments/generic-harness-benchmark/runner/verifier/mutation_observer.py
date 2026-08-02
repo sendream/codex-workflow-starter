@@ -2169,10 +2169,19 @@ def _runtime_projection_run_rpc(
 def _runtime_projection_workspace(
     stack: ExitStack,
 ) -> tuple[sandbox.SandboxSession, sandbox.SandboxExecution]:
+    producer_authority, _verifier_authority = (
+        _active_k_o04_authority_sources()
+    )
+    case_id = (
+        "K-C01-reference"
+        if _observer_generation() == G9
+        else "K-C01-positive"
+    )
     inputs = v2_authorities.materialize_episode_inputs(
         "K-C01",
         "known_good",
-        "K-C01-reference",
+        case_id,
+        authority_source=producer_authority,
     )
     for setup_file in inputs.setup_files:
         stack.callback(os.close, setup_file.source_fd)
@@ -2180,7 +2189,7 @@ def _runtime_projection_workspace(
     identity = v2_authorities.build_workspace_case_identity(
         generation=_observer_generation(),
         run_id="mutation-runtime-mount-workspace",
-        case_id="K-C01-reference",
+        case_id=case_id,
         policy=policy,
     )
     case = sandbox.WorkspaceBrokerCase(
