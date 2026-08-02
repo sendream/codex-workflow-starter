@@ -16,26 +16,29 @@
   root 移除。real-root Producer A/Verifier B 现均得到空
   `unrelated_untracked_paths` 和相同 source identity；r11 为 clean-root ready /
   prefreeze pending，尚未进行 formal freeze。
-- 在最新 r11 clean commit、fresh Phase1A、fresh Verifier B、fresh source bundle/
-  handoff 和新的隔离 review 均完成前，任何 r10 local result、repack、report 或
-  handoff digest 都只属于历史失败记录，不能支持 M0、Attestation 或 Task70。
-- r6 source manifest 的 benchmark base SHA 原为 39 位，Stage C parser 已以
+- 当前唯一允许的顺序是：r11 fresh formal source freeze → fresh Phase1A、fresh
+  Verifier B、fresh source bundle/handoff → 新的独立 global-M0 review。在这条序列
+  完成前，r11 仅为 clean-root ready / prefreeze pending；任何 r10 local result、
+  repack、report 或 handoff digest 都只属于历史失败记录，不能支持 M0、Attestation
+  或 Task70。
+- Historical / Superseded：r6 source manifest 的 benchmark base SHA 原为 39 位，Stage C parser 已以
   `source commit binding is invalid` fail-closed；未覆盖 r6，而是新建 canonical
   r8 manifest，恢复实际 40 位 base
   `8bfc83e07ddc2554c35fe97a7417be0445bfedb7` 后重新验证 ancestry 与完整 tree。
-- r10 handoff 已获得独立 global-M0 review，但结论为 FAIL，且没有产生 review
+- Historical / Superseded：r10 handoff 已获得独立 global-M0 review，但结论为 FAIL，且没有产生 review
   record；M0、Attestation 与 Phase1B 均保持 blocked。旧 r8/Task73 与 r10 全部为
   stale/unusable 的历史证据，r11 不承接任何旧下游尝试。
-- Task68 已完成本地 g10 fresh zero-model campaign 与独立 Verifier B rebuild：
+- Historical / Superseded Task68：曾完成本地 g10 fresh zero-model campaign 与独立 Verifier B rebuild：
   r53 report 的 `local_required_gates_passed=true`，167 slots（40 generated、
   32 legacy Critical adversarial、32 global-M0 adversarial、63 mutation）和
   95 vectors，`model_call_count=0`。这些是本地可重算证据，不是外部 I2 或
   global M0 证明。
 - 当前必须保持 `critical_oracle_i2_review=pending_external_oracle_review`、
   `global_m0_independent_established=false`、`attestation_allowed=false`、
-  `phase1b_ready=false`。当前唯一 blocker 是待发生的独立 global-M0 review；
+  `phase1b_ready=false`。当前 blocker 是先按上述顺序完成 r11 fresh formal freeze
+  与完整 fresh rebuild/handoff；只有随后才能进行新的独立 global-M0 review。
   不存在可承接到 r10 的下游 gate 或 Attestation 权限。
-- 隔离上下文 reviewer 已完成 bounded handoff-integrity PASS：独立重建 8 tasks、
+- Historical / Superseded Task69：隔离上下文 reviewer 曾完成 bounded handoff-integrity PASS：独立重建 8 tasks、
   167 slots、95 vectors、79 raw-case facts、1407-file closure 与 A/B digest
   independence，且缺失/篡改 evidence、跨任务绑定和 Claim/Gate 自证均被拒绝。
   用户已授权将它落成 `local-unsigned` 的
