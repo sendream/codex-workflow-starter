@@ -2284,7 +2284,15 @@ def _recover_state_locked(
     expected_suite_digest: str,
 ) -> None:
     usage = formal_io._root_usage(handle)
-    formal_io._enforce_root_limits(handle, usage)
+    # The Manifest is loaded below, so the handle cannot yet select the
+    # generation-specific namespace profile.  Apply the expected generation
+    # explicitly during this pre-load check; otherwise a valid g10 root is
+    # incorrectly checked against the g9 1024-entry limit.
+    formal_io._enforce_root_limits(
+        handle,
+        usage,
+        prospective_generation=expected_generation,
+    )
     names = formal_io._list_root_names(handle)
     suite_filename = records._suite_name(expected_generation)
     generation_filename = records._generation_index_name(
