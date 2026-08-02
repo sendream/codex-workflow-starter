@@ -643,6 +643,7 @@ _EXPECTED_REVOCATION_ROWS = (
     ("ghb-calibration-v2-g6", "stale", "ghb-calibration-v2-g7"),
     ("ghb-calibration-v2-g7", "stale", "ghb-calibration-v2-g8"),
     ("ghb-calibration-v2-g8", "stale", "ghb-calibration-v2-g9"),
+    ("ghb-calibration-v2-g9", "stale", "ghb-calibration-v2-g10"),
 )
 _CROSSWALK_FIELDS = frozenset(
     {
