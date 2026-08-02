@@ -1762,10 +1762,14 @@ def _clean_trial_capture() -> tuple[
     evidence.GateScopedLeafBundle,
     tempfile.TemporaryDirectory[str],
 ]:
+    producer_authority, _verifier_authority = (
+        _active_k_o04_authority_sources()
+    )
     inputs = v2_authorities.materialize_episode_inputs(
         "K-C02",
         "known_good",
         "K-C02-positive",
+        authority_source=producer_authority,
     )
     temporary = tempfile.TemporaryDirectory()
     try:
