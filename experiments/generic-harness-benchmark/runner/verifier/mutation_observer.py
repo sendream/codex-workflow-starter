@@ -1055,7 +1055,7 @@ def _active_k_o04_authority_sources() -> tuple[object | None, object | None]:
         open_authority_source,
     )
     from verifier.authority_source_b_v2 import (
-        inspect_authority_source_root as inspect_authority_source_root_b,
+        inspect_authority_source_root_b,
         open_authority_source as open_authority_source_b,
     )
 
