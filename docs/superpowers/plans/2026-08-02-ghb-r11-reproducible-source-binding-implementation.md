@@ -149,7 +149,9 @@ python3 -m compileall -q experiments/generic-harness-benchmark/runner
 git diff --check
 ~~~
 
-Expected: all commands return zero. The original in-tree untracked-source test still exercises the specific error, while the new root file exercises the general closure error.
+Expected hard gate: source-binding tests, compileall and diff check return zero. The original in-tree untracked-source test still exercises the specific error, while the new root file exercises the general closure error.
+
+The legacy `test_phase1a_v2.py` command is still required as a characterization command, but it is not a hard gate for this two-binder patch: its frozen g9 fixture currently fails before source binding against active g10 catalog/runtime/generation contracts. Record every failing test name and root exception. At this point the only permitted new source-binding error is the one visible stale record named in Task 4. Any additional failure, a different root exception, or a second source-binding traceback stops the plan. Task 4 must then establish a clean root, and Task 5 must use the current-generation Phase1A/Stage-C gate rather than treating this legacy fixture as a permanent allowlist.
 
 - [ ] **Step 4: Commit the production repair**
 
@@ -307,4 +309,3 @@ PASS requires every mandatory binding, fresh rebuild and no unresolved Critical/
 ## Completion audit
 
 This plan is complete only when Tasks 1–6 have their ledger entries, task reviews and fresh evidence. A passing code test does not by itself close Task74: r11 must be source-reproducible and independently reviewed. A passing r11 review does not authorize Phase 1B; it only restores the existing Task70 precondition under the local-unsigned boundary.
-
