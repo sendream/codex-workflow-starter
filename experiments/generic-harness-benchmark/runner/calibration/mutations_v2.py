@@ -1434,18 +1434,17 @@ def _g10_envelopes_for(
         )
     if mutation_id == "global-m0-premature-phase1b":
         baseline = {
-            "claim_id": "instrument-integrity",
-            "claim_type": "instrument_integrity",
-            "predicate_id": "instrument_integrity",
-            "expression_predicate_id": "instrument_integrity",
+            "review_record": None,
+            "stage_d_manifest": None,
+            "invocation_attempted": False,
         }
         mutated = _mutate_one(
             baseline,
-            ("expression_predicate_id",),
-            "phase1b_preflight",
+            ("invocation_attempted",),
+            True,
         )
         return (
-            mutation_observer.ClaimPolicyAssuranceTarget(baseline, mutated),
+            mutation_observer.Phase1BPreflightTarget(baseline, mutated),
         )
     if mutation_id in {
         "construct-o01-normalization-drift",

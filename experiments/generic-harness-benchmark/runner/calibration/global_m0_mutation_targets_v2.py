@@ -144,7 +144,7 @@ _ROWS = (
     ),
     MutationDesignRow(
         "global-m0-premature-phase1b", "self_proof", "K-C04",
-        "instrument_policy", "claim_policy_mismatch", "phase1b_preflight_target",
+        "instrument_policy", "phase1b_not_authorized", "phase1b_preflight_target",
         "Phase1BPreflightTarget",
     ),
     MutationDesignRow(

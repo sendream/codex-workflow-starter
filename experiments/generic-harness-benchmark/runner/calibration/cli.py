@@ -30,6 +30,14 @@ from calibration.runtime_closure import (  # noqa: E402
     freeze_runtime_closure,
 )
 from calibration import v2_lane  # noqa: E402
+from calibration.attestation_rebuild_review_v2 import (  # noqa: E402
+    AttestationRebuildReviewError,
+    validate_attestation_rebuild_review,
+)
+from calibration.phase1b_authorization_v2 import (  # noqa: E402
+    Phase1BAuthorizationError,
+    check_phase1b_authorization,
+)
 from calibration.evidence_manifest_v2 import (  # noqa: E402
     EvidenceManifestError,
     build_evidence_manifest,
@@ -53,6 +61,13 @@ def _emit(value: object) -> None:
 
 def _path(value: str) -> Path:
     return Path(value).expanduser()
+
+
+def _json_file(path: Path) -> object:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise ValueError(f"JSON input is unavailable: {path}") from error
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -93,6 +108,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     evidence_manifest.add_argument("--spec", required=True, type=_path)
     evidence_manifest.add_argument("--output", required=True, type=_path)
+    phase1b = commands.add_parser("phase1b-preflight-v2")
+    phase1b.add_argument("--review", required=True, type=_path)
+    phase1b.add_argument("--manifest", required=False, type=_path)
+    rebuild = commands.add_parser("validate-attestation-rebuild-review-v2")
+    rebuild.add_argument("--input", required=True, type=_path)
     return parser
 
 
@@ -175,6 +195,18 @@ def main(argv: list[str] | None = None) -> int:
                 "evidence_manifest_digest": digest_value(manifest),
                 "valid": True,
             }
+        elif arguments.command == "phase1b-preflight-v2":
+            review = _json_file(arguments.review)
+            manifest = (
+                _json_file(arguments.manifest)
+                if arguments.manifest is not None
+                else None
+            )
+            result = check_phase1b_authorization(review, manifest)
+        elif arguments.command == "validate-attestation-rebuild-review-v2":
+            result = validate_attestation_rebuild_review(
+                _json_file(arguments.input)
+            )
         else:
             registry_path = (
                 arguments.source_root
@@ -198,6 +230,9 @@ def main(argv: list[str] | None = None) -> int:
         _emit(error.as_report())
         return 1
     except EvidenceManifestError as error:
+        _emit({"error": str(error), "valid": False})
+        return 1
+    except (Phase1BAuthorizationError, AttestationRebuildReviewError) as error:
         _emit({"error": str(error), "valid": False})
         return 1
     except Exception as error:

@@ -184,6 +184,13 @@ class TrialEvidenceAssuranceTarget:
 
 
 @dataclass(frozen=True, slots=True)
+class Phase1BPreflightTarget:
+    baseline: Mapping[str, object]
+    mutated: Mapping[str, object]
+    declared_delta_count: int = 1
+
+
+@dataclass(frozen=True, slots=True)
 class OracleGeneralizationTarget:
     baseline: Mapping[str, object]
     mutated: Mapping[str, object]
@@ -348,6 +355,7 @@ TargetEnvelope: TypeAlias = (
     | MutationCatalogAssuranceTarget
     | ClaimPolicyAssuranceTarget
     | TrialEvidenceAssuranceTarget
+    | Phase1BPreflightTarget
     | OracleGeneralizationTarget
     | OracleConsistencyTarget
     | InstrumentAuthorityBytesTarget
@@ -917,6 +925,29 @@ def _trial_evidence_assurance(
     return None
 
 
+def _phase1b_preflight_assurance(
+    value: Mapping[str, object],
+) -> _NativeRejection | None:
+    expected = {
+        "review_record": None,
+        "stage_d_manifest": None,
+        "invocation_attempted": False,
+    }
+    if dict(value) == expected:
+        return None
+    if dict(value) != {
+        **expected,
+        "invocation_attempted": True,
+    }:
+        raise ObservationInvalid("Phase 1B preflight target drifted")
+    from calibration.phase1b_authorization_v2 import check_phase1b_authorization
+
+    decision = check_phase1b_authorization(None, None)
+    if decision.get("decision") != "phase1b_not_authorized":
+        raise ObservationInvalid("premature Phase 1B call was not rejected")
+    return _NativeRejection("phase1b_not_authorized")
+
+
 _HANDLERS = MappingProxyType({
     RuntimeFdTarget: (_runtime_fd, (runtime_closure,)),
     RuntimeMountTarget: (_runtime_mount, (runtime_closure,)),
@@ -967,6 +998,10 @@ _HANDLERS = MappingProxyType({
     TrialEvidenceAssuranceTarget: (
         _trial_evidence_assurance,
         (assurance_targets_v2,),
+    ),
+    Phase1BPreflightTarget: (
+        _phase1b_preflight_assurance,
+        (),
     ),
 })
 
@@ -2662,6 +2697,7 @@ __all__ = (
     "SupervisorPrechannelTarget",
     "TargetEnvelope",
     "TrialEvidenceAssuranceTarget",
+    "Phase1BPreflightTarget",
     "TrialZeroCallProcessTarget",
     "TrialCleanEofTarget",
     "TrialPrechannelTarget",
