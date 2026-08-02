@@ -5373,6 +5373,19 @@ def _mutation_gate_status(
             rejection_code,
         ) in _EXPECTED_MUTATION_ROWS
     }
+    if profile.generation != G9:
+        from calibration import global_m0_mutation_targets_v2
+
+        catalog_by_id.update(
+            {
+                row.mutation_id: (
+                    row.category,
+                    row.target_role,
+                    row.expected_rejection_code,
+                )
+                for row in global_m0_mutation_targets_v2.design_rows()
+            }
+        )
     mutation_slots = [
         (slot_id, slot)
         for slot_id, slot in slots_by_id.items()
