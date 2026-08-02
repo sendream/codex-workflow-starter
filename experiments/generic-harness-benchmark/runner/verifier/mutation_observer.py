@@ -884,7 +884,10 @@ def _mutation_catalog_assurance(
     value: Mapping[str, object],
 ) -> _NativeRejection | None:
     try:
-        verifier_b.validate_critical_mutation_catalog_authority(value)
+        verifier_b.validate_critical_mutation_catalog_authority(
+            value,
+            profile=verifier_b.profile_for_generation(_observer_generation()),
+        )
     except verifier_b.VerifierContractError as error:
         if error.code == "mutation_integrity_failed":
             return _NativeRejection(error.code)
