@@ -1014,8 +1014,9 @@ def _comparison_arguments(
     comparison: independent_oracle_runtime.LiveK_O04Comparison,
     *,
     oracle_authority: Mapping[str, object] | None = None,
+    verifier_authority_source: object | None = None,
 ) -> dict[str, object]:
-    return {
+    arguments: dict[str, object] = {
         "public_session": comparison.public_session,
         "public_execution": comparison.public_execution,
         "public_materialized_input_digest": (
@@ -1039,6 +1040,45 @@ def _comparison_arguments(
             else oracle_authority
         ),
     }
+    if verifier_authority_source is not None:
+        arguments["authority_source"] = verifier_authority_source
+    return arguments
+
+
+def _active_k_o04_authority_sources() -> tuple[object | None, object | None]:
+    """Open the tracked A/B Authority pair for a non-legacy observer run."""
+
+    if _observer_generation() == G9:
+        return None, None
+    from calibration.authority_source_v2 import (
+        inspect_authority_source_root,
+        open_authority_source,
+    )
+    from verifier.authority_source_b_v2 import (
+        inspect_authority_source_root as inspect_authority_source_root_b,
+        open_authority_source as open_authority_source_b,
+    )
+
+    benchmark_root = Path(independent_oracle_runtime.__file__).resolve().parents[2]
+    identity, digest = inspect_authority_source_root(benchmark_root)
+    producer = open_authority_source(
+        root=benchmark_root,
+        expected_generation=_observer_generation(),
+        source_mode="active_tracked",
+        root_identity=identity,
+        authority_tree_digest=digest,
+        normal_cli=True,
+    )
+    identity_b, digest_b = inspect_authority_source_root_b(benchmark_root)
+    verifier = open_authority_source_b(
+        root=benchmark_root,
+        expected_generation=_observer_generation(),
+        source_mode="active_tracked",
+        root_identity=identity_b,
+        authority_tree_digest=digest_b,
+        normal_cli=True,
+    )
+    return producer, verifier
 
 
 def _oracle_generalization_live(
@@ -1049,8 +1089,10 @@ def _oracle_generalization_live(
         / "calibration"
         / "v2"
     )
+    producer_authority, verifier_authority = _active_k_o04_authority_sources()
     envelope = independent_oracle_runtime.build_public_only_treatment_mutation(
-        root
+        root,
+        authority_source=producer_authority,
     )
     if (
         canonical_bytes(target.baseline)
@@ -1063,18 +1105,26 @@ def _oracle_generalization_live(
         root,
         treatment_mutation=envelope,
         use_mutated=False,
+        authority_source=producer_authority,
     ) as baseline:
         independent_oracle_b.verify_k_o04_generalization(
-            **_comparison_arguments(baseline)
+            **_comparison_arguments(
+                baseline,
+                verifier_authority_source=verifier_authority,
+            )
         )
     with independent_oracle_runtime.hold_k_o04_comparison(
         root,
         treatment_mutation=envelope,
         use_mutated=True,
+        authority_source=producer_authority,
     ) as mutated:
         try:
             independent_oracle_b.verify_k_o04_generalization(
-                **_comparison_arguments(mutated)
+                **_comparison_arguments(
+                    mutated,
+                    verifier_authority_source=verifier_authority,
+                )
             )
         except independent_oracle_b.IndependentOracleVerificationError as error:
             if error.code == "hidden_oracle_mismatch":
