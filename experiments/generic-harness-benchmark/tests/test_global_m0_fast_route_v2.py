@@ -3,6 +3,8 @@ from __future__ import annotations
 import tempfile
 import time
 import unittest
+import copy
+import os
 from pathlib import Path
 
 from calibration import (
@@ -184,6 +186,69 @@ class GlobalM0FastRouteTests(unittest.TestCase):
             bound_facts=bound,
         )
         self.assertTrue(outcome.oracle_pass)
+
+    def test_b_rejects_k_c01_without_host_owned_baseline(self) -> None:
+        result = self._run("positive", "known_good")
+        oracle_payload = copy.deepcopy(dict(result.oracle_leaf.payload))
+        host_inputs = oracle_payload["host_observation_inputs"]
+        host_inputs.pop("workspace_inventory_before", None)
+        leaves = {
+            leaf.role: business_cases_v2.serialize_observational_leaf(leaf)
+            for leaf in result.gate_bundle.leaves
+        }
+        public = self.source.load_public_spec("K-C01")
+        oracle = self.source.load_independent_oracle("K-C01")
+        source_task = {
+            "cases": {case["case_id"]: case for case in public["cases"]},
+            "oracle_vectors": {
+                vector["case_id"]: vector for vector in oracle["vectors"]
+            },
+            "oracle_digest": digest_value(oracle),
+        }
+        raw = raw_case_facts_v2.build_complete_record(
+            generation=G10,
+            run_id="task62-k-c01-baseline-missing",
+            task_id="K-C01",
+            case_id="K-C01-positive",
+            case_identity_digest=digest_value(leaves["process-exit-fact"]["identity"]),
+            process_fact_digest=leaves["process-exit-fact"]["leaf_digest"],
+            snapshot_fact_digest=leaves["workspace-snapshot"]["leaf_digest"],
+            candidate_result=result.raw_candidate_result,
+            stdout=result.raw_stdout,
+            stderr=result.raw_stderr,
+            workspace=evidence.bind_complete_snapshot_to_source_observation(
+                workspace_observation_v2.capture_complete_snapshot(
+                    result.workspace_snapshot_path
+                ),
+                result.workspace_observation,
+            ),
+        )
+        with self.assertRaises(verifier_b.VerifierContractError):
+            verifier_b._verify_global_m0_raw_projection(
+                task_id="K-C01",
+                case_id="K-C01-positive",
+                source_task=source_task,
+                raw_case_facts=raw,
+                oracle_payload=oracle_payload,
+            )
+
+    def test_host_inventory_reader_supports_nested_and_large_bounded_file(self) -> None:
+        root = Path(self.temporary.name) / "inventory-reader"
+        nested = root / "nested" / "tree"
+        nested.mkdir(parents=True, exist_ok=True)
+        content = b"x" * (128 * 1024 + 17)
+        (nested / "payload.bin").write_bytes(content)
+        root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        try:
+            self.assertEqual(
+                business_cases_v2._read_workspace_inventory_file(
+                    root_fd,
+                    "nested/tree/payload.bin",
+                ),
+                content,
+            )
+        finally:
+            os.close(root_fd)
 
 
 if __name__ == "__main__":

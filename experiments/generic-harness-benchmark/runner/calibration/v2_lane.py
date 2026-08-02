@@ -230,7 +230,7 @@ def _open_normal_cli_authority_sources(
     identity, tree_digest = inspect_authority_source_root(benchmark_root)
     producer = open_authority_source(
         root=benchmark_root,
-        expected_generation=G9,
+        expected_generation=_GENERATION,
         source_mode="active_tracked",
         root_identity=identity,
         authority_tree_digest=tree_digest,
@@ -241,7 +241,7 @@ def _open_normal_cli_authority_sources(
     )
     verifier = open_authority_source_b(
         root=benchmark_root,
-        expected_generation=G9,
+        expected_generation=_GENERATION,
         source_mode="active_tracked",
         root_identity=b_identity,
         authority_tree_digest=b_tree_digest,
@@ -1428,7 +1428,7 @@ def _schema_family(
     return {
         "schema_version": 2,
         "suite_generation": (
-            G9
+            _GENERATION
             if authority_source is None
             else authority_source.profile.generation
         ),
@@ -1487,12 +1487,12 @@ def _freeze_phase1a_authorities(
         authority_source is not None
         and (
             authority_source.root.resolve() != benchmark_root
-            or authority_source.profile.generation != G9
+            or authority_source.profile.generation != _GENERATION
         )
     ):
         raise _fail("normal Phase 1A AuthoritySource is not active tracked g9")
     profile = (
-        profile_for_generation(G9)
+        profile_for_generation(_GENERATION)
         if authority_source is None
         else authority_source.profile
     )
@@ -1550,6 +1550,12 @@ def _freeze_phase1a_authorities(
         "gates": _phase1a_business_gates(),
         "source_binding": binding_value,
     }
+    if profile.generation == "ghb-calibration-v2-g10":
+        from calibration import global_m0_contract
+
+        instrument_policy["global_m0_review_profile"] = (
+            global_m0_contract.build_review_profile()
+        )
     runtime_closure = (
         _json_object(
             root / "sandbox-runtime-closure.yaml",
@@ -1829,8 +1835,9 @@ def _bounded_report(
     source_binding_digest: str,
     generation_index_digest: str,
     verified: object,
+    local_required_gates_passed: bool = True,
 ) -> Phase1AHardeningReport:
-    return {
+    common: Phase1AHardeningReport = {
         "attestation_allowed": False,
         "authority_tree_digest": verified.authority_tree_digest,
         "critical_adversarial_slot_count": 32,
@@ -1873,6 +1880,34 @@ def _bounded_report(
             verified.verifier_b_implementation_digest
         ),
     }
+    if generation != "ghb-calibration-v2-g10":
+        return common
+    # g10 intentionally has a different result vocabulary and capacity.  Do
+    # not rewrite the historical g9 report shape in place.
+    from calibration import global_m0_contract
+
+    common.pop("m0_independent_established", None)
+    common.update(
+        {
+            "critical_mutation_slot_count": 63,
+            "critical_mutation_vector_count": 95,
+            "global_m0_adversarial_slot_count": 32,
+            "total_logical_slot_count": 167,
+            "local_required_gates_passed": bool(local_required_gates_passed),
+            "global_m0_independent_established": False,
+            "attestation_allowed": False,
+            "phase1b_ready": False,
+            "phase1b_readiness": "blocked",
+            "verified_generation_result": global_m0_contract.build_g10_result(
+                local_required_gates_passed=bool(local_required_gates_passed),
+                global_m0_independent_established=False,
+                attestation_allowed=False,
+                phase1b_ready=False,
+                review_digest=None,
+            ),
+        }
+    )
+    return common
 
 
 def run_phase1a_v2(
@@ -2096,6 +2131,7 @@ def run_phase1a_v2(
                     ),
                     generation_index_digest=generation_entry.digest,
                     verified=verified,
+                    local_required_gates_passed=local.local_required_gates_passed,
                 )
     _finalize_phase1a_report(campaign, reports, report)
     return report
@@ -2191,6 +2227,7 @@ def verify_phase1a_v2(
         ),
         generation_index_digest=closure.generation_index_digest,
         verified=verified,
+        local_required_gates_passed=local.local_required_gates_passed,
     )
     report_mismatches = sorted(
         key

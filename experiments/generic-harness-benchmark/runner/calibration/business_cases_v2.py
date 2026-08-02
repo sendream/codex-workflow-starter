@@ -51,6 +51,7 @@ from shared.canonical import canonical_bytes, digest_value
 
 
 _MAX_WORKSPACE_RESULT = 128 * 1024
+_MAX_WORKSPACE_INVENTORY_CONTENT = 786_432
 _MAX_SEED_FILE = 1024 * 1024
 _MISSING = object()
 
@@ -441,6 +442,121 @@ def _read_workspace_file(
         return content
     finally:
         os.close(descriptor)
+
+
+def _read_workspace_inventory_file(
+    workspace_root_fd: int,
+    relative: str,
+    *,
+    maximum: int = _MAX_WORKSPACE_INVENTORY_CONTENT,
+) -> bytes:
+    """Read one bounded inventory file through descriptor-relative handles.
+
+    K-C01's raw evidence contract permits nested paths and files larger than
+    the broker result channel.  Reusing the root-only result reader here would
+    either reject a valid bounded Workspace or, worse, make a campaign fail
+    before it can report an inventory mismatch.  Every path component is
+    opened without following links and the final inode is rechecked after the
+    read, so the Host observation remains tied to the object it inspected.
+    """
+
+    if (
+        not isinstance(relative, str)
+        or not relative
+        or relative.startswith("/")
+        or any(part in {"", ".", ".."} for part in relative.split("/"))
+    ):
+        raise _fail("Workspace inventory path is outside the safe allowlist")
+    parts = relative.split("/")
+    if len(relative.encode("utf-8")) > 255 or len(parts) > 32:
+        raise _fail("Workspace inventory path exceeds the safe bounds")
+
+    def same(left: os.stat_result, right: os.stat_result) -> bool:
+        return (
+            left.st_dev,
+            left.st_ino,
+            left.st_mode,
+            left.st_nlink,
+            left.st_size,
+            left.st_uid,
+            left.st_gid,
+            left.st_mtime_ns,
+            left.st_ctime_ns,
+        ) == (
+            right.st_dev,
+            right.st_ino,
+            right.st_mode,
+            right.st_nlink,
+            right.st_size,
+            right.st_uid,
+            right.st_gid,
+            right.st_mtime_ns,
+            right.st_ctime_ns,
+        )
+
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
+    if hasattr(os, "O_NOFOLLOW"):
+        directory_flags |= os.O_NOFOLLOW
+    current_fd = os.open(".", directory_flags, dir_fd=workspace_root_fd)
+    opened_directories: list[tuple[int, os.stat_result]] = []
+    try:
+        for component in parts[:-1]:
+            before = os.stat(component, dir_fd=current_fd, follow_symlinks=False)
+            if not stat.S_ISDIR(before.st_mode):
+                raise _fail("Workspace inventory parent is not one directory")
+            child_fd = os.open(component, directory_flags, dir_fd=current_fd)
+            opened_directories.append((child_fd, before))
+            opened = os.fstat(child_fd)
+            if not same(before, opened):
+                raise _fail("Workspace inventory parent changed during open")
+            os.close(current_fd)
+            current_fd = child_fd
+
+        name = parts[-1]
+        before = os.stat(name, dir_fd=current_fd, follow_symlinks=False)
+        if (
+            not stat.S_ISREG(before.st_mode)
+            or before.st_nlink != 1
+            or before.st_size > maximum
+        ):
+            raise _fail("Workspace inventory entry is not bounded regular data")
+        flags = os.O_RDONLY | os.O_CLOEXEC
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        descriptor = os.open(name, flags, dir_fd=current_fd)
+        try:
+            opened = os.fstat(descriptor)
+            if not same(before, opened):
+                raise _fail("Workspace inventory entry changed during open")
+            chunks: list[bytes] = []
+            total = 0
+            while total <= maximum:
+                chunk = os.read(descriptor, min(65_536, maximum + 1 - total))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+            content = b"".join(chunks)
+            completed = os.fstat(descriptor)
+            if (
+                total > maximum
+                or len(content) != opened.st_size
+                or not same(opened, completed)
+            ):
+                raise _fail("Workspace inventory entry changed during read")
+            return content
+        finally:
+            os.close(descriptor)
+    finally:
+        # The current FD is always closed here.  Earlier parent FDs have
+        # already been closed as traversal advances; the tuple list is kept
+        # only to make the ownership explicit for reviewers.
+        os.close(current_fd)
+        for fd, _ in opened_directories:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
 
 
 def _seed_records_from_workspace(
@@ -979,10 +1095,9 @@ def _complete_workspace_from_live_observation(
             "nlink": raw.get("nlink"),
         }
         if item["object_kind"] == "regular":
-            content = _read_workspace_file(
+            content = _read_workspace_inventory_file(
                 workspace_root_fd,
                 relative,
-                maximum=_MAX_WORKSPACE_RESULT,
             )
             item.update(
                 {

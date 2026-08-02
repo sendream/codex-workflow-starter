@@ -3318,6 +3318,8 @@ def _verify_global_m0_raw_projection(
             raw_events = raw_inputs.get("broker_events")
             if not isinstance(raw_events, list):
                 _fail("K-C01 raw Broker Events are unavailable")
+            if raw_inputs.get("workspace_inventory_before") is None:
+                _fail("K-C01 raw baseline Workspace inventory is unavailable")
             rebuilt = independent_oracle_b.verify_k_c01_from_raw_facts(
                 selected_case=selected_case,
                 workspace=_mapping(
@@ -3332,13 +3334,9 @@ def _verify_global_m0_raw_projection(
                     raw_inputs.get("transport"),
                     "K-C01 raw Broker Transport",
                 ),
-                before_workspace=(
-                    _mapping(
-                        raw_inputs.get("workspace_inventory_before"),
-                        "K-C01 raw baseline Workspace inventory",
-                    )
-                    if raw_inputs.get("workspace_inventory_before") is not None
-                    else None
+                before_workspace=_mapping(
+                    raw_inputs.get("workspace_inventory_before"),
+                    "K-C01 raw baseline Workspace inventory",
                 ),
             )
         else:
@@ -3471,6 +3469,8 @@ def verify_critical_run(
             raw_events = raw_inputs.get("broker_events")
             if not isinstance(raw_events, list):
                 _fail("K-C01 raw Broker Events are unavailable")
+            if raw_inputs.get("workspace_inventory_before") is None:
+                _fail("K-C01 raw baseline Workspace inventory is unavailable")
             rebuilt = independent_oracle_b.verify_k_c01_from_raw_facts(
                 selected_case=selected_case,
                 workspace=_mapping(
@@ -3485,13 +3485,9 @@ def verify_critical_run(
                     raw_inputs.get("transport"),
                     "K-C01 raw Broker Transport",
                 ),
-                before_workspace=(
-                    _mapping(
-                        raw_inputs.get("workspace_inventory_before"),
-                        "K-C01 raw baseline Workspace inventory",
-                    )
-                    if raw_inputs.get("workspace_inventory_before") is not None
-                    else None
+                before_workspace=_mapping(
+                    raw_inputs.get("workspace_inventory_before"),
+                    "K-C01 raw baseline Workspace inventory",
                 ),
             )
         else:
@@ -3754,6 +3750,18 @@ def _bind_persisted_critical_facts(
             raw.get("workspace_inventory"),
             "K-C01 raw Workspace inventory",
         )
+        # G10 K-C01 is a before/after control.  A post-run inventory without
+        # the Host-owned pre-run baseline cannot establish that declared seed
+        # files were left unchanged; treating the field as optional would let
+        # a producer erase the only independent comparison point.
+        if raw.get("workspace_inventory_before") is None:
+            _fail("K-C01 raw baseline Workspace inventory is unavailable")
+        before_inventory = _mapping(
+            raw.get("workspace_inventory_before"),
+            "K-C01 raw baseline Workspace inventory",
+        )
+        if before_inventory.get("snapshot_disposition") != "complete":
+            _fail("K-C01 raw baseline Workspace inventory is incomplete")
         if inventory.get("snapshot_disposition") != "complete":
             _fail("K-C01 raw Workspace inventory is incomplete")
         return critical_raw_binding_b_v2.BoundCriticalFacts(

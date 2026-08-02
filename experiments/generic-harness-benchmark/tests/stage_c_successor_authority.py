@@ -536,6 +536,15 @@ def materialize_successor_tree(destination: Path) -> Path:
             if "target_task_id" not in required:
                 required.append("target_task_id")
             required.sort()
+        elif path.name == "gate-claim-result.schema.json":
+            # The tracked g9 schema remains historical.  Successor staging
+            # materializes a generation-shaped copy rather than rewriting the
+            # source bytes, so g10 consumers cannot accidentally accept the
+            # bounded record under the old generation contract.
+            properties = value.get("properties")
+            if not isinstance(properties, dict):
+                raise AssertionError("gate-claim schema properties are invalid")
+            properties["suite_generation"] = {"const": G10}
         _write_json(path, value)
     for path in (
         root / "calibration" / "v2" / "trial-crosswalk.yaml",
