@@ -26,6 +26,7 @@ from .contract_io import (
 )
 from .generation_execution_profile_v2 import (
     G9,
+    G10,
     GenerationExecutionProfile,
     generation_slot_descriptors,
     profile_for_generation,
