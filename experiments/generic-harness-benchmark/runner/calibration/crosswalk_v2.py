@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Mapping
 
 from calibration.authority_source_v2 import AuthoritySource
-from calibration.generation_execution_profile_v2 import G9
+from calibration.generation_execution_profile_v2 import G9, G10
 from shared.canonical import CanonicalContractError, load_object
 
 
@@ -278,7 +278,10 @@ def load_crosswalk_v2(
             )
         except CanonicalContractError as error:
             raise _fail(str(error)) from error
-        expected_generation = G9
+        observed_generation = payload.get("suite_generation")
+        if observed_generation not in {G9, G10}:
+            raise _fail("v2 Trial Crosswalk generation is invalid")
+        expected_generation = str(observed_generation)
     else:
         payload = dict(authority_source.load_crosswalk())
         expected_generation = authority_source.profile.generation

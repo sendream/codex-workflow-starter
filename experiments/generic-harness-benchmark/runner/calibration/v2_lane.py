@@ -2522,9 +2522,16 @@ def _accept_crosswalk(payload: Mapping[str, object]) -> bool:
 
 
 def _accept_trial_evidence(payload: Mapping[str, object]) -> bool:
+    identity = payload.get("identity")
+    if not isinstance(identity, Mapping):
+        return False
+    generation = identity.get("generation")
+    if not isinstance(generation, str):
+        return False
     assurance_targets_v2.validate_trial_evidence_target(
         payload,
         expected_run_id="target-profile-run",
+        profile=profile_for_generation(generation),
     )
     return True
 
@@ -2584,7 +2591,13 @@ def _accept_catalog(payload: Mapping[str, object]) -> bool:
         != _source_digest(_VERIFIER_B_SOURCE)
     ):
         return False
-    verifier_b.validate_critical_mutation_catalog_authority(catalog)
+    generation = catalog.get("suite_generation")
+    if not isinstance(generation, str):
+        return False
+    verifier_b.validate_critical_mutation_catalog_authority(
+        catalog,
+        profile=profile_for_generation(generation),
+    )
     return True
 
 
@@ -2691,7 +2704,7 @@ def materialize_target_profile(
     try:
         if (
             authority_source is not None
-            and target_role == "trial-crosswalk"
+            and target_role == "trial_crosswalk"
         ):
             payload, source_digests = _crosswalk_recipe_from_authority(
                 authority_source
