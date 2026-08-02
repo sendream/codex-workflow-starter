@@ -1104,7 +1104,7 @@ def compile_campaign_requirements(
                             str(slot["task_id"])
                         )
                         == "bounded_broker_sequence_v1"
-                        and len(business_gate_ids) == 6
+                        and len(business_gate_ids) in {4, 6}
                         else (
                             (
                                 "broker-oracle-fact-present",

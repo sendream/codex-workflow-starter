@@ -357,6 +357,11 @@ def _broker_event_count(
     cohort: str,
     case_kind: str,
 ) -> int:
+    # g10 K-O03 embeds the bounded broker sequence in one transport fact;
+    # verifier-side closure must mirror Producer A and not invent duplicate
+    # broker-event leaves.
+    if generation == G10 and task_id == "K-O03":
+        return 0
     if task_id == "K-O04" and case_kind in {"positive", "isomorphic"}:
         return 3
     if cohort == "generated_episode":
@@ -370,11 +375,7 @@ def _broker_event_count(
         )
     else:
         required = (
-            task_id in {"K-C02", "K-C04"}
-            and arm == "known_bad"
-        ) or (
-            generation == G10
-            and task_id == "K-O03"
+            task_id in {"K-C01", "K-C02", "K-C04"}
             and arm == "known_bad"
         )
     return int(required)
@@ -594,12 +595,12 @@ def _body(generation: str) -> dict[str, object]:
                 "largest_artifact_bytes": 1049309,
             }
             if generation == G9
-            else {
-                "root_entries": 1418,
-                "remaining_root_entries": 118,
-                "total_bytes": 394177257,
-                "largest_artifact_bytes": 2097886,
-            }
+        else {
+            "root_entries": 1417,
+            "remaining_root_entries": 119,
+            "total_bytes": 394110274,
+            "largest_artifact_bytes": 2097886,
+        }
         ),
         "run_artifact_contract": contract_value,
         "run_artifact_contract_digest": contract.contract_digest,

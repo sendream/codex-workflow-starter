@@ -371,7 +371,7 @@ def _broker_event_count(
         )
     else:
         required = (
-            task_id in {"K-C02", "K-C04"}
+            task_id in {"K-C01", "K-C02", "K-C04"}
             and arm == "known_bad"
         )
     return int(required)
@@ -564,9 +564,9 @@ def _profile_body(generation: str) -> dict[str, object]:
         }
         if generation == G9
         else {
-            "root_entries": 1413,
-            "remaining_root_entries": 123,
-            "total_bytes": 393842342,
+            "root_entries": 1417,
+            "remaining_root_entries": 119,
+            "total_bytes": 394110274,
             "largest_artifact_bytes": 2097886,
         }
     )
