@@ -104,13 +104,12 @@ def observe_clean_source_binding(
     if len(head) != 40 or any(character not in "0123456789abcdef" for character in head):
         raise SourceBindingError("Git HEAD is not a full lowercase commit")
 
-    unrelated_untracked: list[str] = []
     bound = set(paths)
     for status, path in _status_entries(root):
         if status == "??":
             if path in bound or _inside_bound_tree(path, paths):
                 raise SourceBindingError(f"untracked source: {path}")
-            unrelated_untracked.append(path)
+            raise SourceBindingError(f"untracked repository state: {path}")
         elif path in bound:
             raise SourceBindingError(f"tracked source drift: {path}")
 
@@ -139,7 +138,7 @@ def observe_clean_source_binding(
         head_commit=head,
         implementation_tree_digest=digest_value(rows),
         tracked_paths=paths,
-        unrelated_untracked_paths=tuple(sorted(unrelated_untracked)),
+        unrelated_untracked_paths=(),
     )
 
 

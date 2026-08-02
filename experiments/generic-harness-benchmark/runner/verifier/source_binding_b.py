@@ -123,14 +123,15 @@ def recompute_benchmark_source_binding(
         )
 
     tracked_set = set(tracked)
-    unrelated_untracked: list[str] = []
     for status, path in _status_rows(repository):
         if status == "??":
             if _under_prefix(path, prefixes):
                 raise SourceBindingVerificationError(
                     f"untracked benchmark source: {path}"
                 )
-            unrelated_untracked.append(path)
+            raise SourceBindingVerificationError(
+                f"untracked repository state: {path}"
+            )
         elif path in tracked_set:
             raise SourceBindingVerificationError(
                 f"tracked benchmark source drift: {path}"
@@ -162,7 +163,7 @@ def recompute_benchmark_source_binding(
         "head_commit": head,
         "implementation_tree_digest": digest_value(content_rows),
         "tracked_paths": list(tracked),
-        "unrelated_untracked_paths": sorted(unrelated_untracked),
+        "unrelated_untracked_paths": [],
     }
 
 
