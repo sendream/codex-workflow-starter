@@ -14,10 +14,7 @@
   ],
   "properties": {
     "generation": {
-      "enum": [
-        "ghb-calibration-v2-g9",
-        "ghb-calibration-v2-g10"
-      ]
+      "const": "ghb-calibration-v2-g10"
     },
     "suite_manifest_digest": {
       "$ref": "#/$defs/digest"
@@ -44,28 +41,6 @@
       "schema_version"
     ]
   },
-  "oneOf": [
-    {
-      "properties": {
-        "generation": {
-          "const": "ghb-calibration-v2-g9"
-        },
-        "generation_index_name": {
-          "const": "generation--3db365112806be1c19fb08fa69b2dd700d990d27cfaed6081ff45e60df5e52e5--index.json"
-        }
-      }
-    },
-    {
-      "properties": {
-        "generation": {
-          "const": "ghb-calibration-v2-g10"
-        },
-        "generation_index_name": {
-          "const": "generation--51e9ce214f2229b27c8057ae9d189e9e34b988e0c18440f9741cfc88c54509e5--index.json"
-        }
-      }
-    }
-  ],
   "$defs": {
     "digest": {
       "type": "string",

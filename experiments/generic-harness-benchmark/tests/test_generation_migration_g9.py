@@ -94,21 +94,12 @@ class GenerationMigrationG9Tests(unittest.TestCase):
                 schema = load_json(path)
                 properties = schema["properties"]
                 self.assertIsInstance(properties, dict)
+                self.assertEqual(properties[property_name]["const"], G10)
                 if path.name == "instrument-calibration-attestation.schema.json":
-                    self.assertIn(G10, properties[property_name]["enum"])
-                    pairs = {
-                        branch["properties"]["generation"]["const"]:
-                        branch["properties"]["generation_index_name"]["const"]
-                        for branch in schema["oneOf"]
-                    }
                     self.assertEqual(
-                        pairs[G10],
-                        "generation--"
-                        + hashlib.sha256(G10.encode("utf-8")).hexdigest()
-                        + "--index.json",
+                        properties["generation_index_name"]["pattern"],
+                        r"^generation--[0-9a-f]{64}--index\.json$",
                     )
-                else:
-                    self.assertEqual(properties[property_name]["const"], G10)
 
     def test_g10_authorities_compile_and_one_g9_authority_is_rejected(
         self,

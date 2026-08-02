@@ -611,7 +611,7 @@ _SCHEMA_DIGESTS = {
         "sha256:5bc47f9fbb0fae41173ae4d0cc8ed9bf4a0d82a42cfd8bdcc40c849907483140"
     ),
     "instrument-calibration-attestation": (
-        "sha256:9775cd7b339c5a49adc274b3dbe94051018bac7d4bb58798ed73c842e42d7be7"
+        "sha256:9fe0ec212fe79faa4cd6e87ebc1dd6c10808457e6ca756708307b2f52eed361a"
     ),
 }
 _REVOCATION_FIELDS = frozenset(
@@ -1090,7 +1090,7 @@ _ATTESTATION_FIELDS = frozenset(
 )
 _ATTESTATION_NAME = "instrument-calibration-attestation.json"
 _ATTESTATION_GENERATIONS = frozenset(
-    {"ghb-calibration-v2-g9", "ghb-calibration-v2-g10"}
+    {"ghb-calibration-v2-g10"}
 )
 
 
