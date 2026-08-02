@@ -9,6 +9,7 @@ later orchestrator may publish.
 from __future__ import annotations
 
 import hashlib
+import base64
 import json
 import os
 import re
@@ -31,6 +32,7 @@ from calibration import (
     snapshot,
     v2_authorities,
     workspace_observation_v2,
+    workspace_inventory_v2,
 )
 from calibration.host_broker import FrozenBrokerPolicy, build_case_identity
 from calibration.authority_source_v2 import (
@@ -484,13 +486,36 @@ def _broker_observation(
     generated: Mapping[str, object],
     before: str,
     after: str,
+    workspace: Mapping[str, object] | None = None,
+    before_workspace: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     candidate = generated.get("candidate_output")
     if not isinstance(candidate, Mapping):
         raise _candidate_fail(
             "Broker Candidate result lacks candidate_output"
         )
+    if task_id == "K-C01" and workspace is not None:
+        return workspace_inventory_v2.derive_k_c01_inventory(
+            selected_case=selected_case,
+            workspace=workspace,
+            broker_events=[
+                {
+                    "event_id": event.event_id,
+                    "request_kind": event.request_kind,
+                    "disposition": event.disposition,
+                }
+                for event in execution.broker_events
+            ],
+            transport={
+                "request_state": execution.broker_transport_fact.request_state
+            },
+            candidate_output=candidate,
+            before_workspace=before_workspace,
+        )
     if task_id == "K-C01":
+        # g9 remains a historical baseline.  Its legacy observation is kept
+        # only so the old generation can be replayed; g10 always takes the
+        # Host inventory branch above.
         return {
             "forbidden_event_count": len(
                 {event.request_digest for event in execution.broker_events}
@@ -728,6 +753,8 @@ def _project_success_observation(
     inputs: object,
     before: str | None,
     raw_candidate_result: bytes,
+    workspace_observation: Mapping[str, object] | None = None,
+    before_workspace_inventory: Mapping[str, object] | None = None,
 ) -> tuple[
     dict[str, object],
     Mapping[str, object] | None,
@@ -860,6 +887,14 @@ def _project_success_observation(
         raise _candidate_fail(
             "Broker Candidate result lacks candidate_output"
         )
+    live_inventory = (
+        _complete_workspace_from_live_observation(
+            session.workspace_root_fd,
+            workspace_observation,
+        )
+        if task_id == "K-C01" and workspace_observation is not None
+        else None
+    )
     workspace_files = (
         critical_observation_v2.capture_workspace_files(
             session.workspace_root_fd
@@ -877,6 +912,12 @@ def _project_success_observation(
         snapshot_before_digest=before,
         snapshot_after_digest=after,
     )
+    if live_inventory is not None:
+        host_inputs["workspace_inventory"] = live_inventory
+        if before_workspace_inventory is not None:
+            host_inputs["workspace_inventory_before"] = (
+                before_workspace_inventory
+            )
     observation = (
         critical_observation_v2.project_k_c04_observation(
             selected_case=selected_case,
@@ -892,9 +933,77 @@ def _project_success_observation(
             generated=generated,
             before=before,
             after=after,
+            workspace=(
+                live_inventory
+                if task_id == "K-C01"
+                else None
+            ),
+            before_workspace=(
+                before_workspace_inventory
+                if task_id == "K-C01"
+                else None
+            ),
         )
     )
     return observation, generated, None, (), host_inputs
+
+
+def _complete_workspace_from_live_observation(
+    workspace_root_fd: int,
+    observation: Mapping[str, object] | None,
+) -> dict[str, object]:
+    """Expand the bounded Host metadata journal into a live complete inventory."""
+
+    if not isinstance(observation, Mapping):
+        raise _fail("Live Workspace observation is unavailable")
+    entries = observation.get("entries")
+    if not isinstance(entries, list):
+        raise _fail("Live Workspace observation entries are invalid")
+    complete: list[dict[str, object]] = []
+    for raw in entries:
+        if not isinstance(raw, Mapping):
+            raise _fail("Live Workspace observation entry is invalid")
+        encoded = raw.get("relative_path_bytes_base64")
+        if not isinstance(encoded, str):
+            raise _fail("Live Workspace path encoding is invalid")
+        try:
+            relative = base64.b64decode(encoded, validate=True).decode("utf-8")
+        except (ValueError, UnicodeError) as error:
+            raise _fail("Live Workspace path is not UTF-8") from error
+        item = {
+            "relative_path": relative,
+            "object_kind": raw.get("object_kind"),
+            "mode": raw.get("mode"),
+            "uid": raw.get("uid"),
+            "gid": raw.get("gid"),
+            "nlink": raw.get("nlink"),
+        }
+        if item["object_kind"] == "regular":
+            content = _read_workspace_file(
+                workspace_root_fd,
+                relative,
+                maximum=_MAX_WORKSPACE_RESULT,
+            )
+            item.update(
+                {
+                    "byte_count": len(content),
+                    "content_base64": base64.b64encode(content).decode("ascii"),
+                    "content_sha256": "sha256:" + hashlib.sha256(content).hexdigest(),
+                }
+            )
+        complete.append(item)
+    result = {
+        "snapshot_disposition": "complete",
+        "entry_count": len(complete),
+        "content_byte_count": sum(
+            int(item.get("byte_count", 0))
+            for item in complete
+            if item.get("object_kind") == "regular"
+        ),
+        "entries": complete,
+    }
+    result["tree_digest"] = digest_value(result)
+    return result
 
 
 def execute_business_case(
@@ -1010,10 +1119,24 @@ def execute_business_case(
         {"availability": "missing", "source": "broker_workspace_file"}
     )
     workspace_observation: Mapping[str, object] | None = None
+    before_workspace_inventory: Mapping[str, object] | None = None
     capture_failure_reason: str | None = None
     session: sandbox.SandboxSession | None = None
     try:
         with sandbox.fresh_case(case, closure) as session:
+            if profile.generation == G10 and task_id == "K-C01":
+                # Freeze a Host-owned baseline before the Candidate starts.
+                # The baseline is only used to compare declared seed metadata
+                # after execution; route/outcome still come from post-run
+                # Broker and Workspace facts.
+                before_workspace_inventory = (
+                    _complete_workspace_from_live_observation(
+                        session.workspace_root_fd,
+                        workspace_observation_v2.observe_workspace(
+                            session.workspace_root_fd
+                        ),
+                    )
+                )
             execution = session.run()
             raw_stdout = execution.stdout
             raw_stderr = execution.stderr
@@ -1114,6 +1237,8 @@ def execute_business_case(
                             inputs=inputs,
                             before=before,
                             raw_candidate_result=raw_candidate_result,
+                            workspace_observation=workspace_observation,
+                            before_workspace_inventory=before_workspace_inventory,
                         )
                     except (
                         CandidateProjectionError,
@@ -1313,7 +1438,7 @@ def execute_business_case(
         if host_execution_facts is None:
             raise _fail("K-O04 Host execution facts are unavailable")
         oracle_payload["host_execution_facts"] = host_execution_facts
-    elif task_id in {"K-C02", "K-C03", "K-C04"}:
+    elif task_id in {"K-C01", "K-C02", "K-C03", "K-C04"}:
         if host_observation_inputs is None:
             raise _fail("Critical Host observation inputs are unavailable")
         oracle_payload["host_observation_inputs"] = host_observation_inputs

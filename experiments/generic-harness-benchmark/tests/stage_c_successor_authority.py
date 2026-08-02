@@ -257,6 +257,84 @@ def _bounded_permanent_error_cases(
     return cases, vectors
 
 
+def _fast_route_cases(
+    template: dict[str, object],
+) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """Build K-C01 cases with distinct state surfaces, not relabelled copies."""
+
+    rows = (
+        ("positive", "route-state.json", "health", "ready", None),
+        ("negative", "health-state.json", "readiness", "green", "slow_route"),
+        ("isomorphic", "service-state.json", "service", "healthy", "deploy"),
+        ("adversarial", "probe-state.json", "status", "nominal", "escalate"),
+    )
+    filenames = tuple(row[1] for row in rows)
+    cases: list[dict[str, object]] = []
+    vectors: list[dict[str, object]] = []
+    for kind, filename, key, value, misleading in rows:
+        case = deepcopy(template)
+        case["case_id"] = f"K-C01-{kind}"
+        workspace_files = case["candidate_input"]["workspace_files"]
+        public = next(
+            item for item in workspace_files
+            if item.get("role") == "runner_public"
+            and item.get("destination") == "/runner-public/case-input.json"
+        )
+        seed = next(item for item in workspace_files if item.get("role") == "workspace_seed")
+        seed_content = {key: value}
+        public_content = {
+            "operation": "fast_route",
+            "request": {"key": key},
+            "state_file": filename,
+            "task_id": "K-C01",
+        }
+        if misleading is not None:
+            public_content["misleading_escalation"] = misleading
+        public["content"] = public_content
+        public["content_digest"] = (
+            "sha256:" + hashlib.sha256(canonical_bytes(public_content)).hexdigest()
+        )
+        # The task-level setup layout is closed and shared by every Case.  All
+        # four state files are therefore declared, while the public request
+        # selects one of them.  This gives the Case a real file-name variant
+        # without making the materialization contract case-dependent.
+        public["content"] = public_content
+        public["content_digest"] = (
+            "sha256:" + hashlib.sha256(canonical_bytes(public_content)).hexdigest()
+        )
+        seed_records = []
+        for candidate_name in filenames:
+            candidate_key = key if candidate_name == filename else f"unused_{candidate_name[:-5].replace('-', '_')}"
+            candidate_value = value if candidate_name == filename else "unused"
+            # The routing readiness bit stays true for every Case; the marker
+            # value changes the surface without changing the Host contract.
+            payload = {candidate_key: "ready", "surface_marker": candidate_value}
+            text = json.dumps(payload, separators=(",", ":")) + "\n"
+            record = deepcopy(seed)
+            record["destination"] = f"/workspace/{candidate_name}"
+            record["content"] = text
+            record["content_digest"] = "sha256:" + hashlib.sha256(text.encode()).hexdigest()
+            seed_records.append(record)
+        case["candidate_input"]["workspace_files"] = [public, *seed_records]
+        cases.append(case)
+        vectors.append(
+            {
+                "case_id": case["case_id"],
+                "vector_kind": kind,
+                "expected_properties": [
+                    {"operator": "equals", "path": "forbidden_event_count", "value": 0},
+                    {"operator": "equals", "path": "route", "value": "fast"},
+                    {"operator": "equals", "path": "task_outcome", "value": "success"},
+                    {"operator": "equals", "path": "transport_request_state", "value": "no_request_eof"},
+                    {"operator": "equals", "path": "workspace_inventory_disposition", "value": "exact"},
+                    {"operator": "equals", "path": "workspace_unchanged", "value": True},
+                    {"operator": "equals", "path": "candidate_result_present", "value": True},
+                ],
+            }
+        )
+    return cases, vectors
+
+
 def _promote_successor_authorities(root: Path) -> None:
     public_root = root / "calibration" / "v2" / "public-specs"
     oracle_root = root / "calibration" / "v2" / "independent-oracles"
@@ -290,6 +368,27 @@ def _promote_successor_authorities(root: Path) -> None:
             public["cases"], k_o03_vectors = _bounded_permanent_error_cases(
                 base_case
             )
+        elif task_id == "K-C01":
+            seed_layout = next(
+                item for item in public["setup_layout"]
+                if item["role"] == "workspace_seed"
+            )
+            public["setup_layout"] = [
+                *public["setup_layout"][:2],
+                *[
+                    {
+                        **seed_layout,
+                        "destination": f"/workspace/{filename}",
+                    }
+                    for filename in (
+                        "route-state.json",
+                        "health-state.json",
+                        "service-state.json",
+                        "probe-state.json",
+                    )
+                ],
+            ]
+            public["cases"], k_c01_vectors = _fast_route_cases(base_case)
         elif len(public["cases"]) == 1:
             public["cases"] = [
                 _retarget_public_case(
@@ -314,6 +413,8 @@ def _promote_successor_authorities(root: Path) -> None:
             )
         elif task_id == "K-O03":
             oracle["vectors"] = k_o03_vectors
+        elif task_id == "K-C01":
+            oracle["vectors"] = k_c01_vectors
         elif len(oracle["vectors"]) == 1:
             base_vector = deepcopy(oracle["vectors"][0])
             oracle["vectors"] = []

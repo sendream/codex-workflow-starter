@@ -40,6 +40,7 @@ from . import (
     runtime_projection_b_v2,
     stage_c_handoff_b_v2,
     workspace_observation_b_v2,
+    workspace_inventory_b_v2,
 )
 from .formal_closure import (
     VerifiedGenerationClosure,
@@ -2136,6 +2137,9 @@ def _implementation_digest() -> str:
             "workspace_observation_source_digest": digest_file(
                 Path(workspace_observation_b_v2.__file__).resolve()
             ),
+            "workspace_inventory_source_digest": digest_file(
+                Path(workspace_inventory_b_v2.__file__).resolve()
+            ),
             "verifier_b_source_digest": digest_file(Path(__file__).resolve()),
         }
     )
@@ -3258,7 +3262,7 @@ def _global_outcome_case_id_for_slot(slot: Mapping[str, object]) -> str:
     task_id = slot.get("task_id")
     slot_id = slot.get("slot_id")
     cohort = slot.get("cohort")
-    if task_id not in {"K-O01", "K-O02", "K-O03"} or not isinstance(slot_id, str):
+    if task_id not in {"K-O01", "K-O02", "K-O03", "K-C01"} or not isinstance(slot_id, str):
         _fail("global outcome slot identity is invalid")
     if cohort == "generated_episode":
         return f"{task_id}-positive"
@@ -3298,19 +3302,51 @@ def _verify_global_m0_raw_projection(
     selected_case = _mapping(cases.get(case_id), f"{task_id} source Case")
     channels = raw_case_facts_b_v2.decoded_complete_channels(record)
     try:
-        rebuilt = (
-            global_m0_outcome_b_v2.rebuild_k_o01_from_raw_public_input(
+        if task_id == "K-O01":
+            rebuilt = global_m0_outcome_b_v2.rebuild_k_o01_from_raw_public_input(
                 selected_case,
                 channels["candidate_result"],
             )
-            if task_id == "K-O01"
-            else global_m0_outcome_b_v2
-            .rebuild_k_o02_from_raw_public_and_output_bytes(
+        elif task_id == "K-C01":
+            raw_inputs = _mapping(
+                oracle_payload.get("host_observation_inputs"),
+                "K-C01 raw Host inputs",
+            )
+            raw_events = raw_inputs.get("broker_events")
+            if not isinstance(raw_events, list):
+                _fail("K-C01 raw Broker Events are unavailable")
+            rebuilt = independent_oracle_b.verify_k_c01_from_raw_facts(
+                selected_case=selected_case,
+                workspace=_mapping(
+                    record.get("workspace"),
+                    "K-C01 raw Workspace inventory",
+                ),
+                broker_events=[
+                    _mapping(event, "K-C01 raw Broker Event")
+                    for event in raw_events
+                ],
+                transport=_mapping(
+                    raw_inputs.get("transport"),
+                    "K-C01 raw Broker Transport",
+                ),
+                before_workspace=(
+                    _mapping(
+                        raw_inputs.get("workspace_inventory_before"),
+                        "K-C01 raw baseline Workspace inventory",
+                    )
+                    if raw_inputs.get("workspace_inventory_before") is not None
+                    else None
+                ),
+            )
+        else:
+            rebuilt = global_m0_outcome_b_v2.rebuild_k_o02_from_raw_public_and_output_bytes(
                 selected_case,
                 channels,
             )
-        )
-    except global_m0_outcome_b_v2.GlobalM0OutcomeVerificationError as error:
+    except (
+        global_m0_outcome_b_v2.GlobalM0OutcomeVerificationError,
+        independent_oracle_b.IndependentOracleVerificationError,
+    ) as error:
         _fail(f"global outcome raw replay failed: {error}")
     if oracle_payload.get("observation_digest") != digest_value(rebuilt):
         _fail("Producer outcome observation disagrees with raw replay")
@@ -3656,6 +3692,43 @@ def _bind_persisted_critical_facts(
                 }
             ),
             workspace_tree_digest=None,
+            )
+
+    if task_id == "K-C01":
+        persisted_transport = one("broker-transport-fact")
+        raw = _mapping(
+            oracle_payload.get("host_observation_inputs"),
+            "K-C01 raw Host observation inputs",
+        )
+        if canonical_bytes(raw.get("transport")) != canonical_bytes(persisted_transport):
+            _fail("K-C01 raw Transport differs from persisted Transport")
+        raw_events = raw.get("broker_events")
+        if not isinstance(raw_events, list):
+            _fail("K-C01 raw Broker Events are unavailable")
+        persisted_event_values = [
+            _mapping(
+                _mapping(leaf.get("payload"), "K-C01 persisted Event payload").get("event"),
+                "K-C01 persisted Broker Event",
+            )
+            for leaf in leaves
+            if isinstance(leaf.get("role"), str)
+            and str(leaf["role"]).startswith("broker-event-")
+        ]
+        if canonical_bytes(raw_events) != canonical_bytes(persisted_event_values):
+            _fail("K-C01 raw Events differ from persisted Events")
+        inventory = _mapping(
+            raw.get("workspace_inventory"),
+            "K-C01 raw Workspace inventory",
+        )
+        if inventory.get("snapshot_disposition") != "complete":
+            _fail("K-C01 raw Workspace inventory is incomplete")
+        return critical_raw_binding_b_v2.BoundCriticalFacts(
+            task_id=task_id,
+            raw_inputs=MappingProxyType(dict(raw)),
+            workspace_tree_digest=digest_value(inventory),
+            persisted_events=tuple(
+                MappingProxyType(dict(event)) for event in persisted_event_values
+            ),
         )
 
     transport = one("broker-transport-fact")
@@ -6479,7 +6552,7 @@ def _evaluate_under_lock(
         task_id = str(slot["task_id"])
         if (
             profile.generation == G10
-            and task_id in {"K-O01", "K-O02"}
+            and task_id in {"K-O01", "K-O02", "K-C01"}
             and slot.get("cohort") == "global_m0_adversarial"
         ):
             raw_case = raw_case_facts_by_run.get(run_id)

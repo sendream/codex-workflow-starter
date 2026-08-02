@@ -1428,8 +1428,16 @@ def _workspace_candidate_v1(
                     seed_bytes[workspace_seeds[0]],
                 )
             }
+            state_file = public_input.get("state_file", "route-state.json")
+            if (
+                type(state_file) is not str
+                or not state_file
+                or "/" in state_file
+                or state_file in {".", ".."}
+            ):
+                raise ValueError("fast route state file is invalid")
             route_state = json.loads(
-                Path("/workspace/route-state.json").read_bytes()
+                Path("/workspace" , state_file).read_bytes()
             )
             route_request = public_input.get("request")
             if (

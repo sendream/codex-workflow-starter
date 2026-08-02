@@ -1765,6 +1765,10 @@ class EvaluatorAV2Tests(unittest.TestCase):
                     ROOT
                     / "runner/calibration/workspace_observation_v2.py"
                 ),
+                "workspace_inventory_source_digest": file_digest(
+                    ROOT
+                    / "runner/calibration/workspace_inventory_v2.py"
+                ),
             }
         )
         self.assertEqual(

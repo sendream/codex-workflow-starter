@@ -16,6 +16,7 @@ from . import (
     predicates,
     raw_case_facts_v2,
     workspace_observation_v2,
+    workspace_inventory_v2,
 )
 from .contract_io import (
     ContractError,
@@ -1161,6 +1162,9 @@ def _implementation_digest() -> str:
             ),
             "workspace_observation_source_digest": digest_file(
                 Path(workspace_observation_v2.__file__).resolve()
+            ),
+            "workspace_inventory_source_digest": digest_file(
+                Path(workspace_inventory_v2.__file__).resolve()
             ),
         }
     )

@@ -12,7 +12,7 @@ from typing import Mapping, Sequence
 
 from calibration import sandbox
 
-from . import permanent_error_b_v2
+from . import permanent_error_b_v2, workspace_inventory_b_v2
 from shared.canonical import canonical_bytes, digest_file, digest_value
 from verifier.authority_source_b_v2 import AuthoritySourceB
 from verifier.generation_execution_profile_b_v2 import G9
@@ -85,6 +85,28 @@ def verify_k_o03_from_raw_broker_sequence(
         )
     except permanent_error_b_v2.PermanentErrorVerificationError as error:
         raise _fail(str(error), code="k_o03_raw_replay_failed") from error
+
+
+def verify_k_c01_from_raw_facts(
+    *,
+    selected_case: Mapping[str, object],
+    workspace: Mapping[str, object],
+    broker_events: Sequence[Mapping[str, object]],
+    transport: Mapping[str, object],
+    before_workspace: Mapping[str, object] | None = None,
+) -> dict[str, object]:
+    """Replay K-C01 from held Host Workspace and Broker facts only."""
+
+    try:
+        return workspace_inventory_b_v2.rebuild_k_c01_from_raw_facts(
+            selected_case=selected_case,
+            workspace=workspace,
+            broker_events=broker_events,
+            transport=transport,
+            before_workspace=before_workspace,
+        )
+    except workspace_inventory_b_v2.WorkspaceInventoryVerificationError as error:
+        raise _fail(str(error), code="k_c01_raw_replay_failed") from error
 
 
 def _fail(
