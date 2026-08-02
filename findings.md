@@ -2,16 +2,19 @@
 
 ## Active Task
 
-- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r12-formal-refreeze-recovery`
+- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r13-repack-mapping-recovery`
 - r11 在实际 Phase1A 与 Verifier-B CLI 均返回零之后，因 operator post-condition
   错误读取不存在的 `report["source_binding"]` 而以 `KeyError` fail-closed。其仅有
   runtime/state/report 三根 partial local evidence；不得续跑、补建 handoff、删除或
   复用。r12 必须使用八个全新根重新执行。
-- r12 的 wrapper 只读取 formal report 的 `benchmark_head_commit` 与
+- r12 的 fresh runtime/state/report binding 通过，但 Stage-C repackage wrapper
+  在实际调用 `repack()` 前将 parser-issued `MappingProxyType` 错断言为 `dict`。该
+  revision 非零停止，r12 的所有根均为失败证据，禁止续跑或作为 r13 输入。
+- r13 的 wrapper 只读取 formal report 的 `benchmark_head_commit` 与
   `source_binding_digest`，从 clean checkout 使用 Producer A 和 Verifier B 重建详细
-  binding，并校验空 `unrelated_untracked_paths`、canonical digest 与 raw Suite digest。
-  该修复解决 report-summary/object 混淆，不修改 benchmark、Authority、测试或任何
-  downstream authorization。
+  binding，并校验空 `unrelated_untracked_paths`、canonical digest 与 raw Suite digest；
+  Stage-C consumer 仅接受 parser-defined non-empty `Mapping`，不要求 mutable
+  `dict`。该操作层修复不修改 benchmark、Authority、测试或任何 downstream authorization。
 - r10 独立 global-M0 review 已 fail-closed：正式 Producer 在 source binding 中保留
   了 `docs/evidence/20260802-ghb-g10-attestation-binding-rereview-record.json` 这个
   非忽略未跟踪路径；该文件不在 r10 source bundle。干净恢复端正确得到空
@@ -24,9 +27,9 @@
   `f7322266f1b70c88f1c16f334218eb90249738cbc46bff6af9b2bd0e082a8e7e`）并从 visible
   root 移除。real-root Producer A/Verifier B 现均得到空
   `unrelated_untracked_paths` 和相同 source identity；r11 已 stopped/non-formal。
-- 当前唯一允许的顺序是：r12 fresh formal source freeze → fresh Phase1A、fresh
-  Verifier B、fresh source bundle/handoff → 新的独立 global-M0 review。在这条序列
-  完成前，任何 r10/r11 local result、repack、report 或 handoff digest 都只属于历史
+- 当前唯一允许的顺序是：r13 fresh formal source freeze → fresh Phase1A、fresh
+  Verifier B、fresh source bundle/handoff/repack → 新的独立 global-M0 review。在这条序列
+  完成前，任何 r10/r11/r12 local result、repack、report 或 handoff digest 都只属于历史
   失败记录，不能支持 M0、Attestation 或 Task70。
 - Historical / Superseded：r6 source manifest 的 benchmark base SHA 原为 39 位，Stage C parser 已以
   `source commit binding is invalid` fail-closed；未覆盖 r6，而是新建 canonical

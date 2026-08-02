@@ -2,9 +2,9 @@
 
 ## Current Phase
 
-- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r12-formal-refreeze-recovery`
-- Lifecycle state: `r12-recovery-in-progress`
-- Next Action: `完成 r12 clean pre-freeze gates，再创建全新 formal r12 roots。`
+- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r13-repack-mapping-recovery`
+- Lifecycle state: `r12-failed-nonformal / r13-recovery-in-progress`
+- Next Action: `提交 r13 规格后，从全新 r13 roots 运行零模型 formal freeze。`
 
 ## 2026-08-02 Task74 r11 Wrapper Stopped / r12 Formal Recovery Planned
 
@@ -19,6 +19,23 @@
 - r12 即使完成，仍仅能进入新的 bounded isolated global-M0 review；始终保持
   `global_m0_independent_established=false`、`attestation_allowed=false`、
   `phase1b_ready=false`，不运行模型、Task70、Attestation publisher 或 Phase1B。
+
+## 2026-08-02 Task74 r12 Repack Stop / r13 Mapping Recovery Planned
+
+- r12 fresh zero-model Phase1A、Verifier B 和 report-binding check 已在新 roots
+  完成；formal report 三份 canonical bytes 相同，且保留 167 slots、63 mutation
+  slots、95 vectors、0 model calls 与全部 M0/Attestation/Phase1B false/blocked。
+  这些事实不授权 r12 handoff。
+- r12 在 Stage-C A/B repackage 前的 operator wrapper 非零停止：`HeldStageCHandoff`
+  和 `HeldStageCHandoffB` 的 `manifest` 都经 `MappingProxyType` 冻结，nested
+  `logical_root_digests` 因而是 `collections.abc.Mapping` 而非 `dict`。wrapper 的
+  concrete-`dict` assertion 在调用 `repack()` 前失败；r12 八根全部 immutable
+  failed evidence，禁止续跑、删除、补建或复用。
+- r13 是唯一 successor。它只修正 ignored operator consumer 的 Mapping contract，
+  不修改 benchmark 生产代码；必须用八个新的 r13 roots 从 clean committed source
+  重新执行 preflight、A/B、source/evidence/handoff/repack 与独立 bounded review。
+  在此之前持续保持 `global_m0_independent_established=false`、
+  `attestation_allowed=false`、`phase1b_ready=false`。
 
 ## Historical / Superseded — 2026-08-02 Task74 r10 Failure / r11 Prefreeze Plan
 

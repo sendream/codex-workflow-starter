@@ -2,18 +2,23 @@
 
 ## Current phase
 
-- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r12-formal-refreeze-recovery`
-- Lifecycle state: `r10-global-m0-review-failed-stale / r11-stopped-nonformal / r12-recovery-planned`。
+- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r13-repack-mapping-recovery`
+- Lifecycle state: `r10-global-m0-review-failed-stale / r11-stopped-nonformal / r12-failed-nonformal / r13-recovery-planned`。
 - r11 的 Producer A、Verifier B 与 report byte equality 均已完成，但外层 operator
   wrapper 在 post-CLI assertion 中读取不存在的 `report["source_binding"]`，实际以
   `KeyError` 返回非零。按 fail-closed 合同，r11 runtime/state/report 三根仅为保留的
   partial local evidence，禁止续跑、补建 source/handoff、删除或复用。
-- r12 是唯一允许的 fresh retry：它用新八根输出重新执行全链路，并以实际 report
+- r12 已在 Stage-C repackage 前失败：其 A/B parser 正确发布不可变
+  `MappingProxyType`，但 operator wrapper 错误要求 nested
+  `logical_root_digests` 为 concrete `dict`；失败发生在 `repack()` 前。r12 的
+  runtime/state/report/evidence/source/handoff 全部是 failed/non-reusable evidence。
+- r13 是唯一允许的 fresh retry：它用新八根输出重新执行全链路，并以实际 report
   contract 校验 source binding（top-level `benchmark_head_commit` 与
   `source_binding_digest`，再由 A/B clean recomputation 重建详细 mapping），不把
-  bounded report 误当 Instrument Policy。规格与计划为
-  `docs/superpowers/specs/2026-08-02-ghb-r12-formal-refreeze-recovery-design.md` 与
-  `docs/superpowers/plans/2026-08-02-ghb-r12-formal-refreeze-recovery-implementation.md`。
+  bounded report 误当 Instrument Policy，并接受 parser-published non-empty
+  `collections.abc.Mapping` 而非 concrete `dict`。规格与计划为
+  `docs/superpowers/specs/2026-08-02-ghb-r13-repack-mapping-recovery-design.md` 与
+  `docs/superpowers/plans/2026-08-02-ghb-r13-repack-mapping-recovery-implementation.md`。
 - r10 的独立 global-M0 reviewer 没有创建 PASS record：held source binding 将一个
   未被 source bundle 收录的非忽略未跟踪 r8 review record 摘要化；干净 source-bundle
   recovery 因此重建出不同的 source-binding、Instrument Policy 与 Suite digest。
@@ -27,13 +32,14 @@
   `docs/superpowers/plans/2026-08-02-ghb-r11-reproducible-source-binding-implementation.md`。
 - r11 原本计划从修复后的新 clean commit 全量重建 runtime、zero-model Phase1A、Verifier-B
   rebuild、source bundle 和 Stage-C handoff；其 wrapper stop 后该计划不再可执行。r12
-  必须以新根完成全部步骤，随后仍需一个全新的隔离 global-M0 review。
+  的 repackage wrapper 同样非零停止，故 r13 必须以新根完成全部步骤，随后仍需一个
+  全新的隔离 global-M0 review。
   在该 review 的 bounded PASS 之前，保持
   `global_m0_independent_established=false`、`attestation_allowed=false`、
   `phase1b_ready=false`；禁止 Task70、Attestation publisher、Phase 1B 或模型。
 - stale r8 review record 已逐字节 archive 并从 visible root 清理；real-root A/B 已确认
-  无非忽略未跟踪路径且 source identity 一致。r11 retained partial facts 不能成为 formal
-  source freeze、Task70、Attestation 或 Phase1B 授权；r12 新根成功前亦然。
+  无非忽略未跟踪路径且 source identity 一致。r11/r12 retained facts 不能成为 formal
+  source freeze、Task70、Attestation 或 Phase1B 授权；r13 新根成功前亦然。
 - 当前 g10 successor 已完成本地 Task68 零模型闭包：167 logical slots、
   40 generated、32 legacy Critical adversarial、32 global-M0 adversarial、
   63 mutation slots、95 vectors、0 model calls；Producer 与独立 Verifier B
