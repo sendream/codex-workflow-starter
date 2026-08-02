@@ -483,12 +483,24 @@ def _validate_policy(
         if "source_binding" in policy
         else _POLICY_FIELDS
     )
+    if profile.generation == G10:
+        expected_policy_fields = expected_policy_fields | {
+            "global_m0_review_profile"
+        }
     _exact_keys(policy, expected_policy_fields, "instrument policy")
     if (
         policy["schema_version"] != 2
         or policy["suite_generation"] != profile.generation
     ):
         raise _fail("instrument policy version or generation mismatch")
+    if profile.generation == G10:
+        from calibration import global_m0_contract
+
+        if (
+            policy.get("global_m0_review_profile")
+            != global_m0_contract.build_review_profile()
+        ):
+            raise _fail("global-M0 review profile is not frozen")
     if "source_binding" in policy:
         binding = _mapping(policy["source_binding"], "source binding")
         _exact_keys(binding, _SOURCE_BINDING_FIELDS, "source binding")

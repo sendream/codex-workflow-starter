@@ -951,6 +951,8 @@ def issue_catalog_vector_receipts(
         "campaign_requirements",
         "gates",
     }
+    if profile.generation == G10:
+        policy_fields.add("global_m0_review_profile")
     if (
         isinstance(instrument_policy, Mapping)
         and "source_binding" in instrument_policy
@@ -968,6 +970,16 @@ def issue_catalog_vector_receipts(
         raise CampaignVerifierError(
             "Instrument Policy does not bind the mutation RunLease"
         )
+    if profile.generation == G10:
+        from verifier import global_m0_contract_b
+
+        if (
+            instrument_policy.get("global_m0_review_profile")
+            != global_m0_contract_b.build_review_profile()
+        ):
+            raise CampaignVerifierError(
+                "Instrument Policy Global-M0 review profile is not frozen"
+            )
     campaign = instrument_policy.get("campaign_requirements")
     if (
         not isinstance(campaign, Mapping)

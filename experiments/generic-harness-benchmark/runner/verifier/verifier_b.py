@@ -2410,12 +2410,24 @@ def _validated_policy(
         if "source_binding" in policy
         else _POLICY_FIELDS
     )
+    if profile.generation == G10:
+        expected_policy_fields = expected_policy_fields | {
+            "global_m0_review_profile"
+        }
     _exact(policy, expected_policy_fields, "instrument policy")
     if (
         policy["schema_version"] != 2
         or policy["suite_generation"] != profile.generation
     ):
         _fail("instrument policy generation/version mismatch")
+    if profile.generation == G10:
+        from verifier import global_m0_contract_b
+
+        if (
+            policy.get("global_m0_review_profile")
+            != global_m0_contract_b.build_review_profile()
+        ):
+            _fail("global-M0 review profile is not frozen")
     if "source_binding" in policy:
         binding = _mapping(policy["source_binding"], "source binding")
         _exact(binding, _SOURCE_BINDING_FIELDS, "source binding")
