@@ -195,6 +195,10 @@ def validate_trial_evidence_target(
             media_type == "application/vnd.ghb.broker-transport+json"
             and role == "broker-transport-fact"
         ) or (
+            media_type
+            == "application/vnd.ghb.bounded-broker-sequence+json"
+            and role == "bounded-broker-sequence-fact"
+        ) or (
             media_type == "application/vnd.ghb.broker-event+json"
             and _BROKER_EVENT_ROLE.fullmatch(role) is not None
         ) or (
