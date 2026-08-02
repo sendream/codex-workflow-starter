@@ -281,8 +281,6 @@ def _semantic_value_role(artifact_role: str, value: object) -> str:
                 "bounded-broker-sequence-fact",
             }:
                 return "broker_transport_fact"
-            if role == "atomic-target-snapshot":
-                return "safe_snapshot_fact"
             if isinstance(role, str) and (
                 role.startswith("broker-event-")
                 or role.startswith("atomic-publisher-event-")
@@ -323,11 +321,9 @@ def _recognized_payload_role(value: object) -> str | None:
             "bounded-broker-sequence-fact",
         }:
             roles.add("broker_transport_fact")
-        elif leaf_role == "atomic-target-snapshot":
-            roles.add("safe_snapshot_fact")
         elif isinstance(leaf_role, str) and (
             leaf_role.startswith("broker-event-")
-            or leaf_role.startswith("atomic-publisher-event-")
+            or leaf_role.startswith("atomic-")
         ):
             roles.add("broker_event_fact")
     if len(roles) > 1:
@@ -563,13 +559,11 @@ def _contract_fact_role(
             "bounded-broker-sequence-fact",
         }:
             return "broker_transport_fact"
-        if leaf_role == "atomic-target-snapshot":
-            return "safe_snapshot_fact"
         if (
             isinstance(leaf_role, str)
             and (
                 leaf_role.startswith("broker-event-")
-                or leaf_role.startswith("atomic-publisher-event-")
+                or leaf_role.startswith("atomic-")
             )
         ):
             return "broker_event_fact"
