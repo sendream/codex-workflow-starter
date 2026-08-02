@@ -564,9 +564,9 @@ def _profile_body(generation: str) -> dict[str, object]:
         }
         if generation == G9
         else {
-            "root_entries": 1417,
-            "remaining_root_entries": 119,
-            "total_bytes": 394110274,
+            "root_entries": 1432,
+            "remaining_root_entries": 104,
+            "total_bytes": 425589319,
             "largest_artifact_bytes": 2097886,
         }
     )

@@ -886,8 +886,15 @@ def build_run_artifact_contract_value(
                 generation=generation,
                 channel_mode=str(channel),
                 broker_event_count=broker_event_count,
-                raw_case_required=descriptor.get("cohort")
-                in {"critical_adversarial", "global_m0_adversarial"},
+                raw_case_required=(
+                    descriptor.get("cohort")
+                    in {"critical_adversarial", "global_m0_adversarial"}
+                    or (
+                        generation == "ghb-calibration-v2-g10"
+                        and descriptor.get("task_id")
+                        in {"K-O01", "K-O02", "K-C01"}
+                    )
+                ),
             )
             capture = [
                 ("raw-leaf-0001", "process_exit_fact"),

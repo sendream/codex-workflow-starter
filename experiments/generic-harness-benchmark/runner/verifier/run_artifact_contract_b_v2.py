@@ -745,8 +745,15 @@ def build_run_artifact_contract_value(
                 generation,
                 str(channel),
                 broker_event_count,
-                descriptor.get("cohort")
-                in {"critical_adversarial", "global_m0_adversarial"},
+                (
+                    descriptor.get("cohort")
+                    in {"critical_adversarial", "global_m0_adversarial"}
+                    or (
+                        generation == "ghb-calibration-v2-g10"
+                        and descriptor.get("task_id")
+                        in {"K-O01", "K-O02", "K-C01"}
+                    )
+                ),
             )
             capture: list[tuple[str, str]] = [
                 ("raw-leaf-0001", "process_exit_fact"),

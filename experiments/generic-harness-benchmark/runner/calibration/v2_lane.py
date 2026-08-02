@@ -1028,7 +1028,14 @@ def _execute_business_slot_unprotected(
         artifact_roles.append("run_artifact")
     if (
         campaign.profile.generation == "ghb-calibration-v2-g10"
-        and cohort in {"critical_adversarial", "global_m0_adversarial"}
+        and (
+            cohort in {"critical_adversarial", "global_m0_adversarial"}
+            or (
+                result.task_id in {"K-O01", "K-O02", "K-C01"}
+                and campaign.profile.generation
+                == "ghb-calibration-v2-g10"
+            )
+        )
     ):
         values_by_role = {
             leaf.role: value for leaf, value in raw_leaf_values

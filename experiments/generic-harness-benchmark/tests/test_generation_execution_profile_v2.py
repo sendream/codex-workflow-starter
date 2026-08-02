@@ -71,10 +71,10 @@ class GenerationExecutionProfileV2Tests(unittest.TestCase):
                 profile.formal_namespace_limits.max_single_artifact_bytes,
                 4194304,
             )
-            self.assertEqual(profile.expected_capacity.root_entries, 1417)
+            self.assertEqual(profile.expected_capacity.root_entries, 1432)
             self.assertGreaterEqual(
                 profile.expected_capacity.remaining_root_entries,
-                119,
+                104,
             )
             self.assertEqual(
                 profile.raw_case_facts_maximum_witness_bytes,
@@ -94,7 +94,7 @@ class GenerationExecutionProfileV2Tests(unittest.TestCase):
             )
             self.assertEqual(
                 profile.expected_capacity.total_bytes,
-                394110274,
+                425589319,
             )
             self.assertEqual(
                 profile.expected_capacity.largest_artifact_bytes,

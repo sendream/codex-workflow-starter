@@ -142,7 +142,7 @@ class AuthoritySourceV2Tests(unittest.TestCase):
             preflight_v2.compile_campaign_contract(
                 authority_source=producer,
             ).capacity.root_entries,
-            1417,
+            1432,
         )
         cli_producer, cli_verifier = (
             v2_lane._open_normal_cli_authority_sources(
@@ -251,8 +251,8 @@ class AuthoritySourceV2Tests(unittest.TestCase):
                 authority_source=producer
             )
             self.assertEqual(len(contract.logical_slots), 167)
-            self.assertEqual(contract.capacity.root_entries, 1417)
-            self.assertEqual(contract.capacity.total_bytes, 394110274)
+            self.assertEqual(contract.capacity.root_entries, 1432)
+            self.assertEqual(contract.capacity.total_bytes, 425589319)
             self.assertEqual(
                 contract.capacity.largest_artifact_bytes,
                 2097886,
@@ -262,7 +262,7 @@ class AuthoritySourceV2Tests(unittest.TestCase):
                     profile=producer.profile,
                     source_authorities=contract.source_authorities,
                 ),
-                (1398, 394110274, 2097886),
+                (1413, 425589319, 2097886),
             )
             drifted_profile = replace(
                 producer.profile,
