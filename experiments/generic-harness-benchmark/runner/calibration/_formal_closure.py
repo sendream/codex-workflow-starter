@@ -276,9 +276,17 @@ def _semantic_value_role(artifact_role: str, value: object) -> str:
         if leaf_kind == "host_captured_bytes":
             if role == "materialized-episode-input":
                 return "materialized_input_fact"
-            if role == "broker-transport-fact":
+            if role in {
+                "broker-transport-fact",
+                "bounded-broker-sequence-fact",
+            }:
                 return "broker_transport_fact"
-            if isinstance(role, str) and role.startswith("broker-event-"):
+            if role == "atomic-target-snapshot":
+                return "safe_snapshot_fact"
+            if isinstance(role, str) and (
+                role.startswith("broker-event-")
+                or role.startswith("atomic-publisher-event-")
+            ):
                 return "broker_event_fact"
     return "evaluator_a_candidate"
 
@@ -310,11 +318,16 @@ def _recognized_payload_role(value: object) -> str | None:
     elif leaf_kind == "host_captured_bytes":
         if leaf_role == "materialized-episode-input":
             roles.add("materialized_input_fact")
-        elif leaf_role == "broker-transport-fact":
+        elif leaf_role in {
+            "broker-transport-fact",
+            "bounded-broker-sequence-fact",
+        }:
             roles.add("broker_transport_fact")
+        elif leaf_role == "atomic-target-snapshot":
+            roles.add("safe_snapshot_fact")
         elif isinstance(leaf_role, str) and (
             leaf_role.startswith("broker-event-")
-            or leaf_role.startswith("atomic-")
+            or leaf_role.startswith("atomic-publisher-event-")
         ):
             roles.add("broker_event_fact")
     if len(roles) > 1:
@@ -545,13 +558,18 @@ def _contract_fact_role(
     if leaf_kind == "host_captured_bytes":
         if leaf_role == "materialized-episode-input":
             return "materialized_input_fact"
-        if leaf_role == "broker-transport-fact":
+        if leaf_role in {
+            "broker-transport-fact",
+            "bounded-broker-sequence-fact",
+        }:
             return "broker_transport_fact"
+        if leaf_role == "atomic-target-snapshot":
+            return "safe_snapshot_fact"
         if (
             isinstance(leaf_role, str)
             and (
                 leaf_role.startswith("broker-event-")
-                or leaf_role.startswith("atomic-")
+                or leaf_role.startswith("atomic-publisher-event-")
             )
         ):
             return "broker_event_fact"
