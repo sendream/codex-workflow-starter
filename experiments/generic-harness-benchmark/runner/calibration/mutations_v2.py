@@ -1186,8 +1186,14 @@ def _envelopes_for(
         )
     if mutation_id == "single-fd-arm-channel-policy-drift":
         baseline = {
-            "public_spec": v2_authorities.load_public_spec("K-O04"),
-            "treatment": v2_authorities.load_treatment("K-O04"),
+            "public_spec": v2_authorities.load_public_spec(
+                "K-O04",
+                authority_source=authority_source,
+            ),
+            "treatment": v2_authorities.load_treatment(
+                "K-O04",
+                authority_source=authority_source,
+            ),
         }
         envelopes: list[mutation_observer.TargetEnvelope] = []
         for vector_id in expected_mutation_vector_ids(mutation_id):

@@ -585,13 +585,21 @@ def _arm_authority(
         try:
             loaded_public = json.loads(public_path.read_bytes())
             loaded_treatment = json.loads(treatment_path.read_bytes())
+            from calibration.generation_execution_profile_v2 import (
+                profile_for_generation as producer_profile_for_generation,
+            )
+            producer_profile = producer_profile_for_generation(
+                _observer_generation()
+            )
             v2_authorities._validate_public_spec(
                 loaded_public,
                 task_id=task_id,
+                profile=producer_profile,
             )
             v2_authorities._validate_treatment(
                 loaded_treatment,
                 task_id=task_id,
+                profile=producer_profile,
             )
         except v2_authorities.AuthorityContractError as error:
             if str(error) == "Treatment Arm fields are not closed":
