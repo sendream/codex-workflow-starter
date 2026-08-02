@@ -151,6 +151,40 @@ class GlobalM0FastRouteTests(unittest.TestCase):
         )
         self.assertEqual(rebuilt, result.observation)
 
+    def test_main_critical_verifier_routes_k_c01_through_global_projection(
+        self,
+    ) -> None:
+        result = self._run("positive", "known_good")
+        leaves = [
+            business_cases_v2.serialize_observational_leaf(leaf)
+            for leaf in result.gate_bundle.leaves
+        ]
+        oracle_payload = dict(result.oracle_leaf.payload)
+        public = self.source.load_public_spec("K-C01")
+        oracle = self.source.load_independent_oracle("K-C01")
+        source_task = {
+            "cases": {case["case_id"]: case for case in public["cases"]},
+            "oracle_vectors": {
+                vector["case_id"]: vector for vector in oracle["vectors"]
+            },
+            "oracle_digest": digest_value(oracle),
+        }
+        bound = verifier_b._bind_persisted_critical_facts(
+            task_id="K-C01",
+            case_id="K-C01-positive",
+            source_task=source_task,
+            oracle_payload=oracle_payload,
+            leaves=leaves,
+        )
+        outcome = verifier_b.verify_critical_run(
+            task_id="K-C01",
+            case_id="K-C01-positive",
+            source_task=source_task,
+            oracle_payload=oracle_payload,
+            bound_facts=bound,
+        )
+        self.assertTrue(outcome.oracle_pass)
+
 
 if __name__ == "__main__":
     unittest.main()

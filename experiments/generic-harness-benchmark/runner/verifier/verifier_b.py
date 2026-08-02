@@ -54,6 +54,7 @@ from .generation_execution_profile_b_v2 import (
     G9,
     G10,
     GenerationExecutionProfile,
+    generation_slot_descriptors,
     profile_for_generation,
 )
 
@@ -3460,6 +3461,37 @@ def verify_critical_run(
                 ),
                 expected_case_id=case_id,
             )
+        elif task_id == "K-C01":
+            raw_inputs = _mapping(
+                dict(bound_facts.raw_inputs),
+                "K-C01 raw Host observation inputs",
+            )
+            raw_events = raw_inputs.get("broker_events")
+            if not isinstance(raw_events, list):
+                _fail("K-C01 raw Broker Events are unavailable")
+            rebuilt = independent_oracle_b.verify_k_c01_from_raw_facts(
+                selected_case=selected_case,
+                workspace=_mapping(
+                    raw_inputs.get("workspace_inventory"),
+                    "K-C01 raw Workspace inventory",
+                ),
+                broker_events=[
+                    _mapping(event, "K-C01 raw Broker Event")
+                    for event in raw_events
+                ],
+                transport=_mapping(
+                    raw_inputs.get("transport"),
+                    "K-C01 raw Broker Transport",
+                ),
+                before_workspace=(
+                    _mapping(
+                        raw_inputs.get("workspace_inventory_before"),
+                        "K-C01 raw baseline Workspace inventory",
+                    )
+                    if raw_inputs.get("workspace_inventory_before") is not None
+                    else None
+                ),
+            )
         else:
             raw_inputs = _mapping(
                 dict(bound_facts.raw_inputs),
@@ -4782,11 +4814,28 @@ def validate_critical_mutation_catalog_authority(
 ) -> None:
     """Validate the Catalog against Verifier B's frozen expected rows."""
 
+    selected_profile = profile_for_generation(G9) if profile is None else profile
+    expected_rows = _EXPECTED_MUTATION_ROWS
+    if selected_profile.generation == G10:
+        from calibration import global_m0_mutation_targets_v2
+
+        expected_rows = (
+            *_EXPECTED_MUTATION_ROWS,
+            *tuple(
+                (
+                    row.mutation_id,
+                    row.category,
+                    row.target_role,
+                    row.expected_rejection_code,
+                )
+                for row in global_m0_mutation_targets_v2.design_rows()
+            ),
+        )
     try:
         assurance_targets_v2.validate_critical_mutation_catalog_target(
             value,
-            expected_rows=_EXPECTED_MUTATION_ROWS,
-            profile=profile,
+            expected_rows=expected_rows,
+            profile=selected_profile,
         )
     except assurance_targets_v2.AssuranceTargetError as error:
         _fail(str(error), code=error.code)
@@ -5062,13 +5111,21 @@ def _recompute_mutation_gate(
     status = "invalid"
     reasons: tuple[str, ...] = ("mutation_evidence_invalid",)
     try:
+        selected_profile = (
+            profile_for_generation(G9) if profile is None else profile
+        )
         selected_definition = _mapping(
             definition,
             "Mutation definition",
         )
+        definition_fields = (
+            _MUTATION_ROW_FIELDS
+            if selected_profile.generation == G9
+            else _MUTATION_ROW_FIELDS | {"target_task_id"}
+        )
         _exact(
             selected_definition,
-            _MUTATION_ROW_FIELDS,
+            definition_fields,
             "Mutation definition",
         )
         definition_tuple = (
@@ -5077,9 +5134,43 @@ def _recompute_mutation_gate(
             selected_definition["target_role"],
             selected_definition["expected_rejection_code"],
         )
-        if definition_tuple not in _EXPECTED_MUTATION_ROWS:
+        expected_rows = _EXPECTED_MUTATION_ROWS
+        if selected_profile.generation != G9:
+            from calibration import global_m0_mutation_targets_v2
+
+            expected_rows = (
+                *_EXPECTED_MUTATION_ROWS,
+                *tuple(
+                    (
+                        row.mutation_id,
+                        row.category,
+                        row.target_role,
+                        row.expected_rejection_code,
+                    )
+                    for row in global_m0_mutation_targets_v2.design_rows()
+                ),
+            )
+        if definition_tuple not in expected_rows:
             _fail("Mutation definition is not in the frozen catalog")
         mutation_id = str(selected_definition["mutation_id"])
+        if selected_profile.generation != G9:
+            descriptor = next(
+                (
+                    item
+                    for item in generation_slot_descriptors(
+                        selected_profile.generation
+                    )
+                    if item.get("slot_kind") == "mutation"
+                    and item.get("mutation_id") == mutation_id
+                ),
+                None,
+            )
+            if (
+                descriptor is None
+                or selected_definition.get("target_task_id")
+                != descriptor["task_id"]
+            ):
+                _fail("Mutation definition target task binding drifted")
 
         raw_input = _mapping(mutation_input, "Mutation input leaf")
         raw_rejection = _mapping(
@@ -5117,6 +5208,7 @@ def _recompute_mutation_gate(
         input_payload = campaign_contracts_b.validate_mutation_leaf_payload(
             "mutation_input",
             input_payload,
+            expected_generation=selected_profile.generation,
         )
         fact_payload = campaign_contracts_b.validate_mutation_leaf_payload(
             "verifier_execution_fact",
@@ -5135,10 +5227,16 @@ def _recompute_mutation_gate(
             or fact_payload["vector_id"] != vector_id
             or fact_payload["mutation_input_digest"]
             != digest_value(input_payload)
+            or (
+                selected_profile.generation != G9
+                and input_payload.get("target_task_id")
+                != selected_definition.get("target_task_id")
+            )
         ):
             _fail("Mutation evidence does not bind its definition")
         observed = campaign_contracts_b.reobserve_mutation_input(
-            input_payload
+            input_payload,
+            expected_generation=selected_profile.generation,
         )
         if (
             input_payload["baseline_target_digest"]
@@ -6553,7 +6651,6 @@ def _evaluate_under_lock(
         if (
             profile.generation == G10
             and task_id in {"K-O01", "K-O02", "K-C01"}
-            and slot.get("cohort") == "global_m0_adversarial"
         ):
             raw_case = raw_case_facts_by_run.get(run_id)
             if raw_case is None:
@@ -6580,9 +6677,7 @@ def _evaluate_under_lock(
                     "global outcome raw Oracle payload",
                 ),
             )
-        if (
-            task_id in profile.i1_task_ids
-        ):
+        elif task_id in profile.i1_task_ids:
             oracle_leaves = [
                 leaf
                 for leaf in leaves_by_run[run_id]

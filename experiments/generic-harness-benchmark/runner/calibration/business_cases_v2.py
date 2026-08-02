@@ -1438,7 +1438,9 @@ def execute_business_case(
         if host_execution_facts is None:
             raise _fail("K-O04 Host execution facts are unavailable")
         oracle_payload["host_execution_facts"] = host_execution_facts
-    elif task_id in {"K-C01", "K-C02", "K-C03", "K-C04"}:
+    elif task_id in {"K-C02", "K-C03", "K-C04"} or (
+        task_id == "K-C01" and profile.generation == G10
+    ):
         if host_observation_inputs is None:
             raise _fail("Critical Host observation inputs are unavailable")
         oracle_payload["host_observation_inputs"] = host_observation_inputs

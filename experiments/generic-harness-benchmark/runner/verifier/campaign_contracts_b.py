@@ -870,6 +870,7 @@ _MUTATION_FACTS: dict[int, tuple[object, str, str]] = {}
 @dataclass(frozen=True, slots=True, init=False)
 class CatalogVectorReceipt:
     mutation_id: str
+    target_task_id: str | None
     category: str
     target_role: str
     expected_rejection_code: str
@@ -890,6 +891,7 @@ _CATALOG_ISSUED_LEASES: set[str] = set()
 @dataclass(frozen=True, slots=True, init=False)
 class VectorApplicationReceipt:
     mutation_id: str
+    target_task_id: str | None
     category: str
     target_role: str
     expected_rejection_code: str
@@ -926,8 +928,10 @@ def issue_catalog_vector_receipts(
     profile = profile_for_generation(expected_generation)
     try:
         binding = formal_namespace.inspect_run_lease_binding(handle, lease)
-        if expected_generation == G9:
-            verifier_b.validate_critical_mutation_catalog_authority(catalog)
+        verifier_b.validate_critical_mutation_catalog_authority(
+            catalog,
+            profile=profile,
+        )
     except Exception as error:
         raise CampaignVerifierError(
             "Mutation Catalog or RunLease is invalid"
@@ -1060,6 +1064,13 @@ def issue_catalog_vector_receipts(
         raise CampaignVerifierError(
             "RunLease reservation does not match its mutation slot"
         )
+    if expected_generation == G10 and (
+        selected_row.get("target_task_id")
+        != selected_descriptor["task_id"]
+    ):
+        raise CampaignVerifierError(
+            "Mutation Catalog target task binding drifted"
+        )
     catalog_digest = digest_value(catalog)
     receipts: list[CatalogVectorReceipt] = []
     for offset, vector_id in enumerate(selected_vectors):
@@ -1075,7 +1086,19 @@ def issue_catalog_vector_receipts(
             "catalog_digest": catalog_digest,
             "run_lease_digest": binding.binding_digest,
         }
+        if expected_generation == G10:
+            unsigned["target_task_id"] = selected_row["target_task_id"]
         receipt = object.__new__(CatalogVectorReceipt)
+        # The field is part of the receipt shape for both generations.  Keep
+        # the historical g9 receipt payload byte-for-byte compatible while
+        # materializing an explicit ``None`` for the new optional binding.
+        object.__setattr__(
+            receipt,
+            "target_task_id",
+            selected_row.get("target_task_id")
+            if expected_generation == G10
+            else None,
+        )
         for name, value in (
             *unsigned.items(),
             ("receipt_digest", digest_value(unsigned)),
@@ -1146,6 +1169,8 @@ def issue_vector_application_receipt(
         "target_envelope_digest": digest_value(envelope),
         "catalog_receipt_digest": catalog_receipt.receipt_digest,
     }
+    if catalog_receipt.target_task_id is not None:
+        application_unsigned["target_task_id"] = catalog_receipt.target_task_id
     application_digest = digest_value(application_unsigned)
     unsigned = {
         **application_unsigned,
@@ -1154,6 +1179,7 @@ def issue_vector_application_receipt(
     receipt = object.__new__(VectorApplicationReceipt)
     for name, value in (
         ("mutation_id", catalog_receipt.mutation_id),
+        ("target_task_id", catalog_receipt.target_task_id),
         ("category", catalog_receipt.category),
         ("target_role", catalog_receipt.target_role),
         (
@@ -1233,7 +1259,11 @@ def issue_oracle_outcome_receipt(result: object) -> OracleOutcomeReceipt:
     }
     if result.task_id == "K-O04":
         expected_payload_fields.add("host_execution_facts")
-    elif result.task_id in {"K-C02", "K-C03", "K-C04"}:
+    elif result.task_id in {"K-C02", "K-C03", "K-C04"} or (
+        result.task_id == "K-C01"
+        and isinstance(identity, Mapping)
+        and identity.get("generation") == G10
+    ):
         expected_payload_fields.add("host_observation_inputs")
     if (
         not isinstance(identity, Mapping)
@@ -1255,9 +1285,15 @@ def issue_oracle_outcome_receipt(result: object) -> OracleOutcomeReceipt:
             raise CampaignVerifierError(
                 "K-O04 raw Host facts do not bind the observation"
             )
-    elif result.task_id in {"K-C02", "K-C03", "K-C04"} and not isinstance(
-        payload["host_observation_inputs"],
-        Mapping,
+    elif (
+        result.task_id in {"K-C02", "K-C03", "K-C04"}
+        or (
+            result.task_id == "K-C01"
+            and isinstance(identity, Mapping)
+            and identity.get("generation") == G10
+        )
+    ) and not isinstance(
+        payload["host_observation_inputs"], Mapping
     ):
         raise CampaignVerifierError(
             "Critical raw Host observation inputs are invalid"
@@ -1356,6 +1392,7 @@ class MutationSink:
         validated = validate_mutation_leaf_payload(
             "mutation_input",
             mutation_input,
+            expected_generation=current.generation,
         )
         if (
             validated["mutation_id"] != expected_mutation_id
@@ -1375,7 +1412,10 @@ class MutationSink:
             raise CampaignVerifierError(
                 "Mutation input does not bind the observed rejection"
             )
-        independently_observed = reobserve_mutation_input(validated)
+        independently_observed = reobserve_mutation_input(
+            validated,
+            expected_generation=current.generation,
+        )
         if (
             independently_observed.actual_rejection_code
             != rejection.actual_rejection_code
@@ -1854,6 +1894,8 @@ def _apply_target_delta(baseline: object, raw_delta: object) -> object:
 def validate_mutation_leaf_payload(
     leaf_kind: str,
     raw_payload: object,
+    *,
+    expected_generation: str = G9,
 ) -> dict[str, object]:
     """B-owned exact validation without importing Producer Evidence code."""
 
@@ -1894,21 +1936,24 @@ def validate_mutation_leaf_payload(
                 )
         return payload
     envelope = payload.get("target_envelope")
+    expected_input_fields = {
+        "category",
+        "mutation_id",
+        "vector_id",
+        "target_role",
+        "target_envelope",
+        "baseline_target_digest",
+        "mutated_target_digest",
+        "delta_digest",
+        "observer_input_digest",
+        "sut_implementation_digest",
+    }
+    if expected_generation != G9:
+        expected_input_fields.add("target_task_id")
     if (
         leaf_kind != "mutation_input"
         or set(payload)
-        != {
-            "category",
-            "mutation_id",
-            "vector_id",
-            "target_role",
-            "target_envelope",
-            "baseline_target_digest",
-            "mutated_target_digest",
-            "delta_digest",
-            "observer_input_digest",
-            "sut_implementation_digest",
-        }
+        != expected_input_fields
         or not isinstance(envelope, Mapping)
         or set(envelope)
         != {"tag", "baseline", "mutated", "declared_delta_count"}
@@ -1917,6 +1962,13 @@ def validate_mutation_leaf_payload(
         or envelope.get("declared_delta_count") != 1
     ):
         raise CampaignVerifierError("Mutation input fields are not exact")
+    if expected_generation != G9 and (
+        not isinstance(payload.get("target_task_id"), str)
+        or not payload["target_task_id"]
+    ):
+        raise CampaignVerifierError(
+            "Mutation input target task binding is invalid"
+        )
     baseline = dict(envelope["baseline"])
     mutated = _apply_target_delta(baseline, envelope["mutated"])
     tag = envelope.get("tag")
@@ -1966,7 +2018,11 @@ def reobserve_mutation_input(
 
     from verifier import mutation_observer
 
-    payload = validate_mutation_leaf_payload("mutation_input", raw_payload)
+    payload = validate_mutation_leaf_payload(
+        "mutation_input",
+        raw_payload,
+        expected_generation=expected_generation,
+    )
     envelope = payload["target_envelope"]
     assert isinstance(envelope, Mapping)
     target_type_name = _TARGET_TYPE_NAMES[envelope["tag"]]

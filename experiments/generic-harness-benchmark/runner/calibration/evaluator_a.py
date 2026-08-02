@@ -211,6 +211,7 @@ _MUTATION_ROW_FIELDS = frozenset(
         "expected_rejection_code",
     }
 )
+_MUTATION_ROW_FIELDS_G10 = _MUTATION_ROW_FIELDS | {"target_task_id"}
 _MULTI_VECTOR_SUFFIXES = {
     "single-fd-broker-waits-case-request": (
         "wait-case-request",
@@ -804,11 +805,16 @@ def _validate_mutation_catalog(
         raise _fail("critical Mutation Catalog is invalid")
     result: list[Mapping[str, object]] = []
     seen: set[str] = set()
+    expected_fields = (
+        _MUTATION_ROW_FIELDS
+        if profile.generation == G9
+        else _MUTATION_ROW_FIELDS_G10
+    )
     for index, raw_row in enumerate(rows):
         row = _mapping(raw_row, f"Mutation row[{index}]")
         _exact_keys(
             row,
-            _MUTATION_ROW_FIELDS,
+            expected_fields,
             f"Mutation row[{index}]",
         )
         mutation_id = row["mutation_id"]
@@ -824,6 +830,33 @@ def _validate_mutation_catalog(
             or not row["expected_rejection_code"]
         ):
             raise _fail(f"Mutation row[{index}] is invalid")
+        if profile.generation != G9:
+            from . import global_m0_mutation_targets_v2
+
+            target_task_id = row.get("target_task_id")
+            if not isinstance(target_task_id, str):
+                raise _fail(f"Mutation row[{index}] task binding is invalid")
+            design_ids = {
+                item.mutation_id
+                for item in global_m0_mutation_targets_v2.design_rows()
+            }
+            if mutation_id in design_ids:
+                try:
+                    global_m0_mutation_targets_v2.validate_g10_mutation_row(row)
+                except ValueError as error:
+                    raise _fail(f"Mutation row[{index}] task binding is invalid") from error
+            else:
+                descriptor = next(
+                    (
+                        item
+                        for item in generation_slot_descriptors(profile.generation)
+                        if item.get("slot_kind") == "mutation"
+                        and item.get("mutation_id") == mutation_id
+                    ),
+                    None,
+                )
+                if descriptor is None or target_task_id != descriptor["task_id"]:
+                    raise _fail(f"Mutation row[{index}] task binding is invalid")
         seen.add(mutation_id)
         result.append(MappingProxyType(dict(row)))
     return tuple(result)

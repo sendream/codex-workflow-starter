@@ -9,6 +9,8 @@ from copy import deepcopy
 from pathlib import Path
 
 from shared.canonical import canonical_bytes, digest_value
+from calibration import global_m0_mutation_targets_v2
+from calibration.generation_execution_profile_v2 import generation_slot_descriptors
 
 
 G9 = "ghb-calibration-v2-g9"
@@ -462,6 +464,32 @@ def _promote_successor_authorities(root: Path) -> None:
     )
     _write_json(crosswalk_path, crosswalk)
 
+    # g9's four-field catalog is historical and remains byte-frozen.  The
+    # g10 successor carries the resolved task binding for every legacy row and
+    # appends the thirteen global-M0 rows from the closed design registry.
+    mutation_path = root / "calibration" / "v2" / "critical-mutations.json"
+    catalog = json.loads(mutation_path.read_text(encoding="utf-8"))
+    design_ids = {
+        row.mutation_id for row in global_m0_mutation_targets_v2.design_rows()
+    }
+    legacy_task_map = {
+        str(descriptor["mutation_id"]): str(descriptor["task_id"])
+        for descriptor in generation_slot_descriptors(G10)
+        if descriptor.get("slot_kind") == "mutation"
+        and descriptor["mutation_id"] not in design_ids
+    }
+    rows = []
+    for raw_row in catalog["mutations"]:
+        row = dict(raw_row)
+        row["target_task_id"] = legacy_task_map[row["mutation_id"]]
+        rows.append(row)
+    rows.extend(
+        row.to_json()
+        for row in global_m0_mutation_targets_v2.design_rows()
+    )
+    catalog["mutations"] = rows
+    _write_json(mutation_path, catalog)
+
 
 def materialize_successor_tree(destination: Path) -> Path:
     """Materialize declared g10 Authority data for real production loaders."""
@@ -481,6 +509,33 @@ def materialize_successor_tree(destination: Path) -> Path:
         value = _replace_generation(
             json.loads(path.read_text(encoding="utf-8"))
         )
+        if path.name == "trial-evidence.schema.json":
+            defs = value.get("$defs")
+            mutation_payload = (
+                defs.get("mutationInputPayload")
+                if isinstance(defs, dict)
+                else None
+            )
+            if not isinstance(mutation_payload, dict):
+                raise AssertionError(
+                    "trial-evidence schema lost mutationInputPayload"
+                )
+            properties = mutation_payload.setdefault("properties", {})
+            if not isinstance(properties, dict):
+                raise AssertionError(
+                    "trial-evidence mutation properties are invalid"
+                )
+            properties["target_task_id"] = {
+                "$ref": "#/$defs/nonEmptyString"
+            }
+            required = mutation_payload.setdefault("required", [])
+            if not isinstance(required, list):
+                raise AssertionError(
+                    "trial-evidence mutation required list is invalid"
+                )
+            if "target_task_id" not in required:
+                required.append("target_task_id")
+            required.sort()
         _write_json(path, value)
     for path in (
         root / "calibration" / "v2" / "trial-crosswalk.yaml",

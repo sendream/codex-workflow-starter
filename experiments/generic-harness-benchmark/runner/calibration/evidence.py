@@ -139,6 +139,8 @@ class GateEvidenceError(EvidenceContractError):
 def validate_campaign_mutation_leaf_payload(
     leaf_kind: str,
     raw_payload: object,
+    *,
+    expected_generation: str = "ghb-calibration-v2-g9",
 ) -> dict[str, object]:
     """Validate the exact persisted Phase 1A Mutation leaf payload."""
 
@@ -160,8 +162,16 @@ def validate_campaign_mutation_leaf_payload(
             "observer_input_digest",
             "sut_implementation_digest",
         }
+        if expected_generation != "ghb-calibration-v2-g9":
+            expected.add("target_task_id")
         if set(payload) != expected:
             raise GateEvidenceError("Mutation input fields are not exact")
+        if expected_generation != "ghb-calibration-v2-g9":
+            target_task_id = payload.get("target_task_id")
+            if not isinstance(target_task_id, str) or not target_task_id:
+                raise GateEvidenceError(
+                    "Mutation input target task binding is invalid"
+                )
         envelope = campaign_contracts.validate_mutation_target_envelope(
             payload["target_envelope"]
         )

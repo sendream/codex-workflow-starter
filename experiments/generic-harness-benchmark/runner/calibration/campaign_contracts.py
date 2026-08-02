@@ -978,6 +978,7 @@ def mutation_input_payload(
     target_role: str,
     target_envelope: Mapping[str, object],
     sut_implementation_digest: str,
+    target_task_id: str | None = None,
 ) -> dict[str, object]:
     envelope = validate_mutation_target_envelope(target_envelope)
     baseline_digest = digest_value(envelope["baseline"])
@@ -988,7 +989,7 @@ def mutation_input_payload(
         "baseline_target_digest": baseline_digest,
         "mutated_target_digest": mutated_digest,
     }
-    return {
+    payload = {
         "category": category,
         "mutation_id": mutation_id,
         "vector_id": vector_id,
@@ -1000,6 +1001,9 @@ def mutation_input_payload(
         "observer_input_digest": digest_value(envelope),
         "sut_implementation_digest": sut_implementation_digest,
     }
+    if target_task_id is not None:
+        payload["target_task_id"] = target_task_id
+    return payload
 
 
 def verifier_execution_fact_payload(

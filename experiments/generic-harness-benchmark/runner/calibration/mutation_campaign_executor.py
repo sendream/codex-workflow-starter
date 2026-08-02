@@ -154,6 +154,11 @@ def execute_mutation_slot(
                 sut_implementation_digest=(
                     rejection.sut_implementation_digest
                 ),
+                target_task_id=(
+                    application.target_task_id
+                    if selected_profile.generation != G9
+                    else None
+                ),
             )
             sink = campaign_contracts_b.open_mutation_sink(
                 handle,

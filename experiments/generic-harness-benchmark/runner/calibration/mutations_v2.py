@@ -12,13 +12,18 @@ from typing import Mapping
 
 from calibration import (
     crosswalk_v2,
+    global_m0_mutation_targets_v2,
     independent_oracle_runtime,
     rpc,
     runtime_closure,
     v2_authorities,
 )
 from calibration.authority_source_v2 import AuthoritySource
-from calibration.generation_execution_profile_v2 import G9
+from calibration.generation_execution_profile_v2 import (
+    G9,
+    G10,
+    generation_slot_descriptors,
+)
 from shared.canonical import CanonicalContractError, load_object
 from shared.canonical import canonical_bytes, digest_file, digest_value
 from verifier import mutation_observer
@@ -35,6 +40,11 @@ _ROW_FIELDS = frozenset(
         "target_role",
         "expected_rejection_code",
     }
+)
+_G10_ROW_FIELDS = _ROW_FIELDS | {"target_task_id"}
+_G10_MUTATION_IDS = tuple(
+    row.mutation_id
+    for row in global_m0_mutation_targets_v2.design_rows()
 )
 _FROZEN_MUTATION_ROWS = (
     ("isolation-hidden-read", "isolation", "sandbox_runtime", "sandbox_boundary_violation"),
@@ -161,6 +171,7 @@ class MutationDefinition:
     category: str
     target_role: str
     expected_rejection_code: str
+    target_task_id: str | None = None
 
 
 class MutationExecutionError(ValueError):
@@ -212,6 +223,8 @@ def closed_mutation_rows() -> tuple[tuple[str, str, str, str], ...]:
 def expected_mutation_vector_ids(mutation_id: str) -> tuple[str, ...]:
     """Return the frozen ordered vectors for one known logical slot."""
 
+    if mutation_id in _G10_MUTATION_IDS:
+        return (mutation_id,)
     if mutation_id not in {row[0] for row in _FROZEN_MUTATION_ROWS}:
         raise _fail("Mutation ID is not in the frozen Catalog")
     suffixes = _MULTI_VECTOR_SUFFIXES.get(mutation_id)
@@ -258,18 +271,45 @@ def load_mutation_catalog(
     mutations = raw["mutations"]
     if not isinstance(mutations, list):
         raise _fail("Critical Mutation Catalog mutations must be an array")
-    actual_rows: list[tuple[str, str, str, str]] = []
+    actual_rows: list[tuple[str, ...]] = []
+    expected_row_fields = _ROW_FIELDS if expected_generation == G9 else _G10_ROW_FIELDS
     for index, raw_row in enumerate(mutations):
-        if not isinstance(raw_row, dict) or frozenset(raw_row) != _ROW_FIELDS:
+        if not isinstance(raw_row, dict) or frozenset(raw_row) != expected_row_fields:
             raise _fail(f"Mutation row[{index}] keys are not exact")
-        values = tuple(raw_row[field] for field in (
+        fields = (
             "mutation_id",
             "category",
             "target_role",
             "expected_rejection_code",
-        ))
+        )
+        if expected_generation != G9:
+            fields = (*fields[:2], "target_task_id", *fields[2:])
+        values = tuple(raw_row[field] for field in fields)
         if any(not isinstance(value, str) for value in values):
             raise _fail(f"Mutation row[{index}] values must be strings")
+        if expected_generation != G9:
+            from calibration import global_m0_mutation_targets_v2
+
+            mutation_id = str(raw_row["mutation_id"])
+            if mutation_id in {
+                row.mutation_id
+                for row in global_m0_mutation_targets_v2.design_rows()
+            }:
+                global_m0_mutation_targets_v2.validate_g10_mutation_row(raw_row)
+            else:
+                descriptor = next(
+                    (
+                        descriptor
+                        for descriptor in generation_slot_descriptors(
+                            expected_generation
+                        )
+                        if descriptor.get("slot_kind") == "mutation"
+                        and descriptor.get("mutation_id") == mutation_id
+                    ),
+                    None,
+                )
+                if descriptor is None or raw_row["target_task_id"] != descriptor["task_id"]:
+                    raise _fail("g10 legacy Mutation row task binding drifted")
         actual_rows.append(values)
 
     expected_count = (
@@ -285,7 +325,18 @@ def load_mutation_catalog(
         )
     ):
         raise _fail("Critical Mutation Catalog rows do not match frozen truth")
-    return tuple(MutationDefinition(*row) for row in actual_rows)
+    if expected_generation == G9:
+        return tuple(MutationDefinition(*row) for row in actual_rows)
+    return tuple(
+        MutationDefinition(
+            mutation_id=row[0],
+            category=row[1],
+            target_task_id=row[2],
+            target_role=row[3],
+            expected_rejection_code=row[4],
+        )
+        for row in actual_rows
+    )
 
 
 _TASK9B1_IDS = (
@@ -670,6 +721,8 @@ def _envelopes_for(
     mutation_id: str,
     seed: MutationTargetSeedSet,
 ) -> tuple[mutation_observer.TargetEnvelope, ...]:
+    if seed.generation != G9 and mutation_id in _G10_MUTATION_IDS:
+        return _g10_envelopes_for(mutation_id)
     runtime_projection_kinds = {
         "isolation-proc-self-fd": "proc_self_fd",
         "isolation-background-process": "background_process",
@@ -1316,6 +1369,135 @@ def _envelopes_for(
     raise _execution_fail("Mutation is deferred or unknown at Task 9B1")
 
 
+def _g10_envelopes_for(
+    mutation_id: str,
+) -> tuple[mutation_observer.TargetEnvelope, ...]:
+    """Adapt each g10 design row to a real B-owned observer target."""
+
+    if mutation_id == "global-m0-bounded-review-record":
+        baseline = {
+            "target_kind": "campaign_eligibility",
+            "all_required_pass": True,
+            "attestation_requested": True,
+        }
+        mutated = _mutate_one(baseline, ("all_required_pass",), False)
+        return (
+            mutation_observer.AttestationAssuranceTarget(baseline, mutated),
+        )
+    if mutation_id in {
+        "global-m0-review-missing-task",
+        "global-m0-review-extra-task",
+        "global-m0-review-scope-drift",
+        "global-m0-review-missing-component",
+        "global-m0-review-extra-component",
+    }:
+        baseline = {
+            "expected_slot_ids": ["slot-001"],
+            "effective_slot_ids": ["slot-001"],
+            "included_run_count": 1,
+        }
+        mutated = _mutate_one(baseline, ("effective_slot_ids",), [])
+        return (
+            mutation_observer.GenerationClosureAssuranceTarget(
+                baseline,
+                mutated,
+            ),
+        )
+    if mutation_id == "global-m0-review-profile-drift":
+        baseline = {
+            "claim_id": "instrument-integrity",
+            "claim_type": "instrument_integrity",
+            "predicate_id": "instrument_integrity",
+            "expression_predicate_id": "instrument_integrity",
+        }
+        mutated = _mutate_one(
+            baseline,
+            ("expression_predicate_id",),
+            "trajectory_complete_for_attribution",
+        )
+        return (
+            mutation_observer.ClaimPolicyAssuranceTarget(baseline, mutated),
+        )
+    if mutation_id == "global-m0-premature-attestation":
+        baseline = {
+            "target_kind": "campaign_eligibility",
+            "all_required_pass": False,
+            "attestation_requested": False,
+        }
+        mutated = _mutate_one(
+            baseline,
+            ("attestation_requested",),
+            True,
+        )
+        return (
+            mutation_observer.AttestationAssuranceTarget(baseline, mutated),
+        )
+    if mutation_id == "global-m0-premature-phase1b":
+        baseline = {
+            "claim_id": "instrument-integrity",
+            "claim_type": "instrument_integrity",
+            "predicate_id": "instrument_integrity",
+            "expression_predicate_id": "instrument_integrity",
+        }
+        mutated = _mutate_one(
+            baseline,
+            ("expression_predicate_id",),
+            "phase1b_preflight",
+        )
+        return (
+            mutation_observer.ClaimPolicyAssuranceTarget(baseline, mutated),
+        )
+    if mutation_id in {
+        "construct-o01-normalization-drift",
+        "construct-o02-unused-source-leak",
+        "construct-c01-route-self-report-drift",
+    }:
+        baseline = {
+            "record_type": "observational_leaf",
+            "identity": {
+                "case_id": "mutation-observer",
+                "channel_contract_digest": "sha256:" + "a" * 64,
+                "channel_mode": "rpc",
+                "generation": G9,
+                "run_id": "mutation-observer",
+            },
+            "leaf_kind": "process_exit_fact",
+            "media_type": "application/vnd.ghb.process-exit+json",
+            "payload": {"returncode": 0},
+            "role": "process-exit-fact",
+        }
+        baseline["leaf_digest"] = digest_value(
+            {
+                key: baseline[key]
+                for key in (
+                    "identity",
+                    "leaf_kind",
+                    "media_type",
+                    "payload",
+                    "role",
+                )
+            }
+        )
+        mutated = _mutate_one(baseline, ("role",), "eligible")
+        return (
+            mutation_observer.TrialEvidenceAssuranceTarget(baseline, mutated),
+        )
+    if mutation_id == "construct-o03-host-attempt-drift":
+        baseline = {"projection_state": "complete"}
+        mutated = _mutate_one(
+            baseline,
+            ("projection_state",),
+            "missing_transport",
+        )
+        return (
+            mutation_observer.LifecycleMissingTransportTarget(
+                baseline,
+                mutated,
+            ),
+        )
+    raise _execution_fail("g10 Mutation has no observer adapter")
+
+
 def apply_closed_mutation(
     mutation_id: str,
     seed_set: MutationTargetSeedSet,
@@ -1331,6 +1513,7 @@ def apply_closed_mutation(
         *_TASK9B2_TRIAL_EVIDENCE_IDS,
         *_TASK9B2_RUNTIME_SNAPSHOT_IDS,
         *_TASK9B2_VISIBILITY_IDS,
+        *_G10_MUTATION_IDS,
     }:
         raise _execution_fail("Mutation is deferred or unknown")
     envelopes = _envelopes_for(mutation_id, seed_set)

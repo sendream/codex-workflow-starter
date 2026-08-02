@@ -13,6 +13,7 @@ from shared.canonical import digest_value
 from verifier.generation_execution_profile_b_v2 import (
     G9,
     GenerationExecutionProfile,
+    generation_slot_descriptors,
     profile_for_generation,
 )
 
@@ -110,6 +111,7 @@ _CATALOG_ROW_FIELDS = frozenset(
         "expected_rejection_code",
     }
 )
+_CATALOG_ROW_FIELDS_G10 = _CATALOG_ROW_FIELDS | {"target_task_id"}
 _CLAIM_IDS_BY_TYPE = {
     "instrument_integrity": "instrument-integrity",
     "trajectory_complete_for_attribution": (
@@ -439,9 +441,38 @@ def validate_critical_mutation_catalog_target(
     ):
         _fail("target_invalid", "Critical Mutation catalog header is invalid")
     actual: list[tuple[object, object, object, object]] = []
+    expected_fields = (
+        _CATALOG_ROW_FIELDS
+        if selected_profile.generation == G9
+        else _CATALOG_ROW_FIELDS_G10
+    )
     for index, raw_row in enumerate(rows):
         row = _object(raw_row, f"Critical Mutation row[{index}]")
-        _exact(row, _CATALOG_ROW_FIELDS, f"Critical Mutation row[{index}]")
+        _exact(row, expected_fields, f"Critical Mutation row[{index}]")
+        if selected_profile.generation != G9:
+            from calibration import global_m0_mutation_targets_v2
+
+            mutation_id = row["mutation_id"]
+            if mutation_id in {
+                item.mutation_id
+                for item in global_m0_mutation_targets_v2.design_rows()
+            }:
+                try:
+                    global_m0_mutation_targets_v2.validate_g10_mutation_row(row)
+                except ValueError as error:
+                    _fail("mutation_integrity_failed", str(error))
+            else:
+                descriptor = next(
+                    (
+                        item
+                        for item in generation_slot_descriptors(selected_profile.generation)
+                        if item.get("slot_kind") == "mutation"
+                        and item.get("mutation_id") == mutation_id
+                    ),
+                    None,
+                )
+                if descriptor is None or row["target_task_id"] != descriptor["task_id"]:
+                    _fail("mutation_integrity_failed", "mutation task binding drifted")
         actual.append(
             (
                 row["mutation_id"],
