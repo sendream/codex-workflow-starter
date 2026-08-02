@@ -1109,6 +1109,29 @@ def expected_mutation_vector_ids(mutation_id: str) -> tuple[str, ...]:
     )
 
 
+def _expected_mutation_vector_ids_for_profile(
+    mutation_id: str,
+    *,
+    profile: GenerationExecutionProfile,
+) -> tuple[str, ...]:
+    """Return the closed vector set for the selected generation.
+
+    g10 adds one vector per global-M0 target while retaining the historical
+    g9 catalog.  Keep the public historical helper strict and make the
+    generation extension explicit at the verifier boundary.
+    """
+
+    if profile.generation != G9:
+        from calibration import global_m0_mutation_targets_v2
+
+        if mutation_id in {
+            row.mutation_id
+            for row in global_m0_mutation_targets_v2.design_rows()
+        }:
+            return (mutation_id,)
+    return expected_mutation_vector_ids(mutation_id)
+
+
 def _mutation_descriptor_digest(mutation_id: str) -> str:
     return digest_value(
         {
@@ -5238,7 +5261,10 @@ def _recompute_mutation_gate(
             fact_payload,
         )
         vector_id = str(input_payload["vector_id"])
-        if vector_id not in expected_mutation_vector_ids(mutation_id):
+        if vector_id not in _expected_mutation_vector_ids_for_profile(
+            mutation_id,
+            profile=selected_profile,
+        ):
             _fail("Mutation vector is not in the frozen ordered set")
         if (
             input_payload["mutation_id"] != mutation_id
@@ -5406,7 +5432,15 @@ def _mutation_gate_status(
             return "invalid", ("mutation_slot_invalid",)
         leaves = leaves_by_run.get(run_id, ())
         category, target_role, rejection_code = expected
-        vector_ids = expected_mutation_vector_ids(mutation_id)
+        vector_ids = _expected_mutation_vector_ids_for_profile(
+            mutation_id,
+            profile=profile,
+        )
+        target_task_by_mutation = {
+            str(item["mutation_id"]): str(item["task_id"])
+            for item in generation_slot_descriptors(profile.generation)
+            if item.get("slot_kind") == "mutation"
+        }
         if len(leaves) != len(vector_ids) * 2:
             return "inconclusive", ("mutation_vector_set_incomplete",)
         definition = {
@@ -5415,6 +5449,11 @@ def _mutation_gate_status(
             "target_role": target_role,
             "expected_rejection_code": rejection_code,
         }
+        if profile.generation != G9:
+            target_task_id = target_task_by_mutation.get(mutation_id)
+            if target_task_id is None:
+                return "invalid", ("mutation_target_task_missing",)
+            definition["target_task_id"] = target_task_id
         for index, expected_vector_id in enumerate(vector_ids):
             mutation_input = leaves[index * 2]
             rejection_fact = leaves[index * 2 + 1]
