@@ -55,6 +55,7 @@ _RAW_TRAJECTORY_GATE_IDS = frozenset(
     {
         "rpc-trajectory-evidence-present",
         "broker-trajectory-evidence-present",
+        "bounded-broker-trajectory-evidence-present",
     }
 )
 _FORBIDDEN_AUTHORITY_ROLES = frozenset(
@@ -961,7 +962,13 @@ def _validate_campaign_requirements(
                 "broker-trajectory-evidence-present",
             }
         )
-        if gate_ids == production_gates:
+        extended_production_gates = production_gates | frozenset(
+            {
+                "bounded-broker-oracle-fact-present",
+                "bounded-broker-trajectory-evidence-present",
+            }
+        )
+        if gate_ids in {production_gates, extended_production_gates}:
             channel = profile.candidate_channel_by_task[
                 str(slot["task_id"])
             ]
@@ -970,8 +977,16 @@ def _validate_campaign_requirements(
                 if slot["cohort"] == "critical_mutation"
                 else list(
                     (
-                        "broker-oracle-fact-present",
-                        "broker-trajectory-evidence-present",
+                        (
+                            "bounded-broker-oracle-fact-present",
+                            "bounded-broker-trajectory-evidence-present",
+                        )
+                        if channel == "bounded_broker_sequence_v1"
+                        and gate_ids == extended_production_gates
+                        else (
+                            "broker-oracle-fact-present",
+                            "broker-trajectory-evidence-present",
+                        )
                     )
                     if channel
                     in {"broker", "bounded_broker_sequence_v1"}
@@ -1365,7 +1380,20 @@ def _trajectory_predicate_context(
         ),
     }
     channel = leaves[0].identity.channel_mode if leaves else ""
-    if channel not in expected or roles != expected[channel]:
+    valid_roles = (
+        (
+            expected[channel],
+            (
+                "process-exit-fact",
+                "materialized-episode-input",
+                "workspace-snapshot",
+                "bounded-broker-sequence-fact",
+            ),
+        )
+        if channel == "broker"
+        else (expected.get(channel, ()),)
+    )
+    if channel not in expected or roles not in valid_roles:
         raise _fail("trajectory raw-leaf set is not channel-complete")
     trace_id = f"trajectory-{leaves[0].identity.run_id}"
     steps = [

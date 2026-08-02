@@ -1093,25 +1093,29 @@ def compile_campaign_requirements(
                 []
                 if slot["cohort"] == "critical_mutation"
                 else (
-                    list(business_gate_ids[2:])
-                    if business_gate_ids
-                    == (
-                        "rpc-oracle-fact-present",
-                        "rpc-trajectory-evidence-present",
-                        "broker-oracle-fact-present",
-                        "broker-trajectory-evidence-present",
-                    )
-                    and slot["channel_mode"] == "broker"
-                    else (
-                        list(business_gate_ids[:2])
-                        if business_gate_ids
-                        == (
-                            "rpc-oracle-fact-present",
-                            "rpc-trajectory-evidence-present",
-                            "broker-oracle-fact-present",
-                            "broker-trajectory-evidence-present",
+                    list(
+                        (
+                            "bounded-broker-oracle-fact-present",
+                            "bounded-broker-trajectory-evidence-present",
                         )
-                        else list(business_gate_ids)
+                        if slot["channel_mode"]
+                        == "bounded_broker_sequence_v1"
+                        and len(business_gate_ids) == 6
+                        else (
+                            (
+                                "broker-oracle-fact-present",
+                                "broker-trajectory-evidence-present",
+                            )
+                            if slot["channel_mode"] == "broker"
+                            and len(business_gate_ids) in {4, 6}
+                            else (
+                                "rpc-oracle-fact-present",
+                                "rpc-trajectory-evidence-present",
+                            )
+                            if slot["channel_mode"] == "rpc"
+                            and len(business_gate_ids) in {4, 6}
+                            else business_gate_ids
+                        )
                     )
                 )
             ),

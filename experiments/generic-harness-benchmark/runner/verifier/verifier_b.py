@@ -5856,6 +5856,7 @@ def _gate_result(
                     in {
                         "rpc-trajectory-evidence-present",
                         "broker-trajectory-evidence-present",
+                        "bounded-broker-trajectory-evidence-present",
                     }
                     else _context(selected)
                 ),

@@ -714,6 +714,10 @@ def validate_campaign_requirements(
             "broker-oracle-fact-present",
             "broker-trajectory-evidence-present",
         ),
+        "bounded_broker_sequence_v1": (
+            "bounded-broker-oracle-fact-present",
+            "bounded-broker-trajectory-evidence-present",
+        ),
     }
     for index, (raw_slot, descriptor) in enumerate(
         zip(slots, descriptors, strict=True)

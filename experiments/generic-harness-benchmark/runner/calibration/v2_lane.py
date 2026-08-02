@@ -307,9 +307,16 @@ def compile_phase1a_campaign(
         "broker-oracle-fact-present",
         "broker-trajectory-evidence-present",
     )
+    bounded_broker_gates = (
+        "bounded-broker-oracle-fact-present",
+        "bounded-broker-trajectory-evidence-present",
+    )
+    business_gate_ids = (*rpc_gates, *broker_gates)
+    if contract.profile is not None and contract.profile.generation == G10:
+        business_gate_ids = (*business_gate_ids, *bounded_broker_gates)
     return campaign_contracts.compile_campaign_requirements(
         contract,
-        business_gate_ids=(*rpc_gates, *broker_gates),
+        business_gate_ids=business_gate_ids,
     )
 
 
@@ -343,10 +350,16 @@ def _phase1a_business_gates() -> list[dict[str, object]]:
         "media_type": "application/vnd.ghb.broker-transport+json",
         "role": "broker-transport-fact",
     }
+    bounded_broker = {
+        "leaf_kind": "host_captured_bytes",
+        "media_type": "application/vnd.ghb.bounded-broker-sequence+json",
+        "role": "bounded-broker-sequence-fact",
+    }
     gates: list[dict[str, object]] = []
     for channel, selectors in (
         ("rpc", [*common, oracle]),
         ("broker", [*common, broker, oracle]),
+        ("bounded-broker", [*common, bounded_broker, oracle]),
     ):
         for suffix, claim_id, claim_type in (
             (
@@ -918,15 +931,26 @@ def _execute_business_slot_unprotected(
     for index, leaf in enumerate(result.gate_bundle.leaves, start=1):
         value = business_cases_v2.serialize_observational_leaf(leaf)
         raw_leaf_values.append((leaf, value))
+    bounded_broker = any(
+        leaf.role == "bounded-broker-sequence-fact"
+        for leaf in result.gate_bundle.leaves
+    )
     gate_ids = (
         (
-            "broker-oracle-fact-present",
-            "broker-trajectory-evidence-present",
+            "bounded-broker-oracle-fact-present",
+            "bounded-broker-trajectory-evidence-present",
         )
-        if result.channel_mode == "broker"
+        if bounded_broker
         else (
-            "rpc-oracle-fact-present",
-            "rpc-trajectory-evidence-present",
+            (
+                "broker-oracle-fact-present",
+                "broker-trajectory-evidence-present",
+            )
+            if result.channel_mode == "broker"
+            else (
+                "rpc-oracle-fact-present",
+                "rpc-trajectory-evidence-present",
+            )
         )
     )
     evaluated = tuple(
