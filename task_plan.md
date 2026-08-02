@@ -2,8 +2,8 @@
 
 ## Current phase
 
-- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r13-repack-mapping-recovery`
-- Lifecycle state: `r10-global-m0-review-failed-stale / r11-stopped-nonformal / r12-failed-nonformal / r13-recovery-planned`。
+- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r14-suite-contract-recovery`
+- Lifecycle state: `r10-global-m0-review-failed-stale / r11-stopped-nonformal / r12-failed-nonformal / r13-failed-nonformal / r14-recovery-planned`。
 - r11 的 Producer A、Verifier B 与 report byte equality 均已完成，但外层 operator
   wrapper 在 post-CLI assertion 中读取不存在的 `report["source_binding"]`，实际以
   `KeyError` 返回非零。按 fail-closed 合同，r11 runtime/state/report 三根仅为保留的
@@ -12,13 +12,17 @@
   `MappingProxyType`，但 operator wrapper 错误要求 nested
   `logical_root_digests` 为 concrete `dict`；失败发生在 `repack()` 前。r12 的
   runtime/state/report/evidence/source/handoff 全部是 failed/non-reusable evidence。
-- r13 是唯一允许的 fresh retry：它用新八根输出重新执行全链路，并以实际 report
-  contract 校验 source binding（top-level `benchmark_head_commit` 与
-  `source_binding_digest`，再由 A/B clean recomputation 重建详细 mapping），不把
-  bounded report 误当 Instrument Policy，并接受 parser-published non-empty
+- r13 的 fresh Producer A/Verifier B 和 formal report byte equality 已完成，但 r13
+  operator wrapper 又手写了一份 Suite/source-binding 后置解析，并读取不存在的
+  `suite["suite_generation"]`，在 evidence/source/handoff 之前以 `KeyError` 非零
+  停止。r13 八根全部是 failed/non-reusable evidence。
+- r14 是唯一允许的 fresh retry：它不再复制 Suite/source-binding 解析，而是只校验
+  r14 专属 report facts，并经 ignored thin adapter 调用 r12 已审的
+  `validate_report_binding()`（其 canonical Suite 字段为 `generation`）。r14 用新八根
+  输出重新执行全链路，并在 Stage-C consumer 中接受 parser-published non-empty
   `collections.abc.Mapping` 而非 concrete `dict`。规格与计划为
-  `docs/superpowers/specs/2026-08-02-ghb-r13-repack-mapping-recovery-design.md` 与
-  `docs/superpowers/plans/2026-08-02-ghb-r13-repack-mapping-recovery-implementation.md`。
+  `docs/superpowers/specs/2026-08-02-ghb-r14-suite-contract-recovery-design.md` 与
+  `docs/superpowers/plans/2026-08-02-ghb-r14-suite-contract-recovery-implementation.md`。
 - r10 的独立 global-M0 reviewer 没有创建 PASS record：held source binding 将一个
   未被 source bundle 收录的非忽略未跟踪 r8 review record 摘要化；干净 source-bundle
   recovery 因此重建出不同的 source-binding、Instrument Policy 与 Suite digest。

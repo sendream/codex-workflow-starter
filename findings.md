@@ -2,7 +2,7 @@
 
 ## Active Task
 
-- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r13-repack-mapping-recovery`
+- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r14-suite-contract-recovery`
 - r11 在实际 Phase1A 与 Verifier-B CLI 均返回零之后，因 operator post-condition
   错误读取不存在的 `report["source_binding"]` 而以 `KeyError` fail-closed。其仅有
   runtime/state/report 三根 partial local evidence；不得续跑、补建 handoff、删除或
@@ -10,11 +10,15 @@
 - r12 的 fresh runtime/state/report binding 通过，但 Stage-C repackage wrapper
   在实际调用 `repack()` 前将 parser-issued `MappingProxyType` 错断言为 `dict`。该
   revision 非零停止，r12 的所有根均为失败证据，禁止续跑或作为 r13 输入。
-- r13 的 wrapper 只读取 formal report 的 `benchmark_head_commit` 与
-  `source_binding_digest`，从 clean checkout 使用 Producer A 和 Verifier B 重建详细
-  binding，并校验空 `unrelated_untracked_paths`、canonical digest 与 raw Suite digest；
-  Stage-C consumer 仅接受 parser-defined non-empty `Mapping`，不要求 mutable
-  `dict`。该操作层修复不修改 benchmark、Authority、测试或任何 downstream authorization。
+- r13 的 fresh Producer A/Verifier B 和 report bytes 已完成，但 wrapper 又复制
+  source-binding/Suite 解析并错误读取 `suite["suite_generation"]`；实际 Suite
+  contract 只有 `generation`。其在 evidence/source/handoff 前以 `KeyError` 非零
+  停止，全部 r13 根不可复用。
+- r14 只保留固定 report-fact assertion，并通过 ignored thin adapter 直接调用 r12
+  已审 `validate_report_binding()`；不再由 r14 formal wrapper 读取 Suite JSON 或
+  重算 source binding。Stage-C consumer 仍仅接受 parser-defined non-empty `Mapping`，
+  不要求 mutable `dict`。该操作层恢复不修改 benchmark、Authority、测试或任何
+  downstream authorization。
 - r10 独立 global-M0 review 已 fail-closed：正式 Producer 在 source binding 中保留
   了 `docs/evidence/20260802-ghb-g10-attestation-binding-rereview-record.json` 这个
   非忽略未跟踪路径；该文件不在 r10 source bundle。干净恢复端正确得到空

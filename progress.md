@@ -2,9 +2,9 @@
 
 ## Current Phase
 
-- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r13-repack-mapping-recovery`
-- Lifecycle state: `r12-failed-nonformal / r13-recovery-in-progress`
-- Next Action: `提交 r13 规格后，从全新 r13 roots 运行零模型 formal freeze。`
+- Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r14-suite-contract-recovery`
+- Lifecycle state: `r12-failed-nonformal / r13-failed-nonformal / r14-recovery-planned`
+- Next Action: `提交 r14 规格后，从全新 r14 roots 运行零模型 formal freeze。`
 
 ## 2026-08-02 Task74 r11 Wrapper Stopped / r12 Formal Recovery Planned
 
@@ -36,6 +36,23 @@
   重新执行 preflight、A/B、source/evidence/handoff/repack 与独立 bounded review。
   在此之前持续保持 `global_m0_independent_established=false`、
   `attestation_allowed=false`、`phase1b_ready=false`。
+
+## 2026-08-02 Task74 r13 Suite-Contract Stop / r14 Thin-Adapter Recovery Planned
+
+- r13 的 Producer A、Verifier B 和 formal report 三份 canonical bytes 均已完成，
+  但 r13 operator wrapper 在重复解析 Suite 时访问不存在的
+  `suite["suite_generation"]`，实际 canonical 字段为 `generation`。该 wrapper 在
+  evidence/source/handoff/repack 创建前以 `KeyError` 非零停止；r13 runtime/state/report
+  三根保留为 immutable failed evidence，不能续跑、删除、补建或复用。
+- r14 不修改 benchmark implementation、Authority、schema、Evaluator A 或 Verifier B。
+  它只在 ignored operator space 通过 `reconstruct_and_write()` 调用 r12 已审
+  `validate_report_binding()`，避免继续复制 Source Binding/Suite 语义。r14 必须使用
+  八个新根完成 fresh preflight、zero-model formal freeze、source/evidence/handoff、A/B
+  repackage 和 bounded isolated review。
+- 无论 r14 结果如何，持续保持
+  `global_m0_independent_established=false`、`attestation_allowed=false`、
+  `phase1b_ready=false`、`phase1b_readiness=blocked`；不运行模型、Task70、Attestation
+  publisher 或 Phase 1B。
 
 ## Historical / Superseded — 2026-08-02 Task74 r10 Failure / r11 Prefreeze Plan
 
