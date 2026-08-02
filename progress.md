@@ -4,7 +4,7 @@
 
 - Active task id: `20260802-ghb-g10-attestation-authority-repair-task74-r14-suite-contract-recovery`
 - Lifecycle state: `r12-failed-nonformal / r13-failed-nonformal / r14-recovery-planned`
-- Next Action: `提交 r14 规格后，从全新 r14 roots 运行零模型 formal freeze。`
+- Next Action: `完成 Task 1 修复复审后，按 r14 TDD 计划在全新 r14 roots 运行预检与契约测试；仅通过后才运行零模型 formal freeze。`
 
 ## 2026-08-02 Task74 r11 Wrapper Stopped / r12 Formal Recovery Planned
 

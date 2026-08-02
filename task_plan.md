@@ -34,16 +34,17 @@
   TDD 实施计划分别位于：
   `docs/superpowers/specs/2026-08-02-ghb-r11-reproducible-source-binding-design.md` 与
   `docs/superpowers/plans/2026-08-02-ghb-r11-reproducible-source-binding-implementation.md`。
-- r11 原本计划从修复后的新 clean commit 全量重建 runtime、zero-model Phase1A、Verifier-B
-  rebuild、source bundle 和 Stage-C handoff；其 wrapper stop 后该计划不再可执行。r12
-  的 repackage wrapper 同样非零停止，故 r13 必须以新根完成全部步骤，随后仍需一个
-  全新的隔离 global-M0 review。
-  在该 review 的 bounded PASS 之前，保持
+- Historical / Superseded：r11 原定的 fresh rebuild、r12 的 repackage recovery 与 r13
+  的 fresh-root full run 均已被各自 wrapper 的 fail-closed stop 取代；它们不是当前步骤，
+  不得续跑、补建或作为任何 formal 输入。r10–r13 的全部 retained facts 只可作为历史失败
+  证据，不能支持 source freeze、Task70、Attestation、Phase 1B 或模型。
+- 当前唯一允许的操作序列是以八个全新 r14 roots，按 r14 TDD 计划依次完成 preflight、
+  zero-model formal freeze、A/B、source/evidence/handoff、A/B repackage 与 bounded
+  isolated review；禁止复用或继续任何 r10–r13 root。
+- 在 r14 的任何结果之前，保持
   `global_m0_independent_established=false`、`attestation_allowed=false`、
-  `phase1b_ready=false`；禁止 Task70、Attestation publisher、Phase 1B 或模型。
-- stale r8 review record 已逐字节 archive 并从 visible root 清理；real-root A/B 已确认
-  无非忽略未跟踪路径且 source identity 一致。r11/r12 retained facts 不能成为 formal
-  source freeze、Task70、Attestation 或 Phase1B 授权；r13 新根成功前亦然。
+  `phase1b_ready=false`、`phase1b_readiness=blocked`；禁止 Task70、Attestation publisher、
+  Phase 1B 或模型。
 - 当前 g10 successor 已完成本地 Task68 零模型闭包：167 logical slots、
   40 generated、32 legacy Critical adversarial、32 global-M0 adversarial、
   63 mutation slots、95 vectors、0 model calls；Producer 与独立 Verifier B
@@ -278,7 +279,7 @@ Generation Index 为 `generation--51e9ce214f22…--index.json`，而
 
 ## Next Action
 
-r10 handoff 已冻结且仅具 handoff-ready 状态；不存在独立 global-M0 review record。
-下一步只能由独立 reviewer 消费 exact r10 archive 并生成与八项 bindings 一致的
-review record。在此之前，`global_m0_independent_established=false`、
-`attestation_allowed=false`、`phase1b_ready=false`；不得从任何历史尝试承接权限。
+当前下一步只能在完成 Task 1 修复复审后，依 r14 TDD 计划以八个 fresh r14 roots 运行
+预检与契约测试；仅在这些门禁通过后，才可继续 r14 的 zero-model formal freeze。r10–r13
+不得被消费或承接。始终保持 `global_m0_independent_established=false`、
+`attestation_allowed=false`、`phase1b_ready=false`、`phase1b_readiness=blocked`。

@@ -31,10 +31,13 @@
   `f7322266f1b70c88f1c16f334218eb90249738cbc46bff6af9b2bd0e082a8e7e`）并从 visible
   root 移除。real-root Producer A/Verifier B 现均得到空
   `unrelated_untracked_paths` 和相同 source identity；r11 已 stopped/non-formal。
-- 当前唯一允许的顺序是：r13 fresh formal source freeze → fresh Phase1A、fresh
-  Verifier B、fresh source bundle/handoff/repack → 新的独立 global-M0 review。在这条序列
-  完成前，任何 r10/r11/r12 local result、repack、report 或 handoff digest 都只属于历史
-  失败记录，不能支持 M0、Attestation 或 Task70。
+- Historical / Superseded：此前指向 r13 fresh formal source freeze、fresh Phase1A、
+  Verifier B、source bundle/handoff/repack 与独立 global-M0 review 的执行序列已失效；
+  r10–r13 roots 一律不得续跑、补建、复用或作为 formal 输入。
+- 当前唯一允许的顺序是：在八个全新 r14 roots 上，按 r14 TDD 计划完成 preflight 与
+  契约测试 → fresh zero-model formal freeze、fresh A/B、fresh source/evidence/handoff、
+  A/B repackage → bounded isolated review。任何历史 r10–r13 local result、repack、report
+  或 handoff digest 均不能支持 M0、Attestation 或 Task70。
 - Historical / Superseded：r6 source manifest 的 benchmark base SHA 原为 39 位，Stage C parser 已以
   `source commit binding is invalid` fail-closed；未覆盖 r6，而是新建 canonical
   r8 manifest，恢复实际 40 位 base
@@ -49,9 +52,9 @@
   global M0 证明。
 - 当前必须保持 `critical_oracle_i2_review=pending_external_oracle_review`、
   `global_m0_independent_established=false`、`attestation_allowed=false`、
-  `phase1b_ready=false`。当前 blocker 是先按上述顺序完成 r12 fresh formal freeze
-  与完整 fresh rebuild/handoff；只有随后才能进行新的独立 global-M0 review。
-  不存在可承接到 r10 的下游 gate 或 Attestation 权限。
+  `phase1b_ready=false`、`phase1b_readiness=blocked`。当前 blocker 是先按上述唯一 r14
+  序列完成 fresh preflight、formal freeze 与完整 fresh rebuild/handoff；只有随后才能进行
+  bounded isolated review。不存在可从 r10–r13 承接的下游 gate 或 Attestation 权限。
 - Historical / Superseded Task69：隔离上下文 reviewer 曾完成 bounded handoff-integrity PASS：独立重建 8 tasks、
   167 slots、95 vectors、79 raw-case facts、1407-file closure 与 A/B digest
   independence，且缺失/篡改 evidence、跨任务绑定和 Claim/Gate 自证均被拒绝。
