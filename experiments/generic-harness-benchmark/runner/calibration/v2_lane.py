@@ -603,6 +603,7 @@ def _leaf_semantic_role(role: str) -> str:
         "materialized-episode-input": "materialized_input_fact",
         "workspace-snapshot": "safe_snapshot_fact",
         "broker-transport-fact": "broker_transport_fact",
+        "bounded-broker-sequence-fact": "broker_transport_fact",
         "oracle-fact": "independent_oracle_result",
     }
     if role.startswith("broker-event-"):
